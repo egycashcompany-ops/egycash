@@ -65,3 +65,53 @@ export const atmStaffDepartments = (
     .map((unit) => unit.id);
   return { effectiveIds: byName, source: byName.length > 0 ? 'byName' : 'none' };
 };
+
+/**
+ * Where the ATM crew is drawn from now (docs/12-planning/atm-crew-board.md §21, RT-4): the job
+ * titles ticked on /atm/settings «طاقم الصراف الآلي — الوظائف» (`jobTitles`), or — none ticked —
+ * the leader list's departments, as before (`configured`, `byName`, `none`).
+ */
+export type AtmCrewPeopleSource = 'jobTitles' | AtmLeaderDepartmentsSource;
+
+/**
+ * The ATM crew's two axes (§21, RT-4, RT-15). `source` says which one lists the ATM crew's people;
+ * `jobTitleIds` the ticked titles, lower-cased, each once (`[]` while none is ticked); and
+ * `departmentIds` the staff list (`atmStaffDepartments`), carried on every path, because S8 takes
+ * away its people whatever the titles say.
+ */
+export interface AtmCrewStaff {
+  source: AtmCrewPeopleSource;
+  jobTitleIds: string[];
+  departmentIds: string[];
+}
+
+/**
+ * The owner, 2026-12-08: «عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير القطاع يظهر فى شاشة».
+ * Ticked titles → the titles list the crew; none → the staff list's own source, exactly as before.
+ * The ATM side calls it to choose its population (`atmCrewPeople`), Operations to subtract
+ * (`isAtmStaffPlacement`). Pure: the caller reads both settings.
+ */
+export const atmCrewStaff = (
+  crewJobTitleIds: readonly string[],
+  staffDepartments: AtmStaffDepartments,
+): AtmCrewStaff => {
+  const jobTitleIds = [...new Set(crewJobTitleIds.map((id) => id.toLowerCase()))];
+  return {
+    source: jobTitleIds.length > 0 ? 'jobTitles' : staffDepartments.source,
+    jobTitleIds,
+    departmentIds: [...staffDepartments.effectiveIds],
+  };
+};
+
+/**
+ * S8 by both axes (§21, RT-15) — is this HR placement ATM's, and so never offered on a
+ * cash-transfer crew screen? His department is on the staff list (S8-2, compared as today), OR,
+ * while titles are ticked, his job title is one of them. The UNION: nobody S8 took away before
+ * §21 comes back to a cash-transfer screen. A person with neither is not ATM's.
+ */
+export const isAtmStaffPlacement = (
+  staff: AtmCrewStaff,
+  placement: { departmentId: string | null | undefined; jobTitleId: string | null | undefined },
+): boolean =>
+  (placement.departmentId != null && staff.departmentIds.includes(placement.departmentId)) ||
+  (placement.jobTitleId != null && staff.jobTitleIds.includes(placement.jobTitleId.toLowerCase()));

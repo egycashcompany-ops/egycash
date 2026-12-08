@@ -51,6 +51,7 @@ import { buildAtmDisplayRouter } from './display/display.routes';
 import { refineAtmAuthContext } from './branch-links/link-context';
 import { buildAtmCrewRouter } from './crew/crew.routes';
 import { buildAtmCrewRolesRouter } from './crew-roles/crew-roles.routes';
+import { buildAtmCrewJobTitlesRouter } from './crew-roles/crew-job-titles.routes';
 
 const replenishmentPermissions = declarePermissions(
   'atm',
@@ -521,6 +522,8 @@ export const atmModule: ModuleManifest = {
     { prefix: '/atm/legacy-import', router: buildAtmLegacyHistoryRouter() },
     // The leader pickers' names, and the /atm/settings card that says whose they are.
     { prefix: '/atm/leaders', router: buildAtmLeadersRouter() },
+    // The ATM crew's HR job titles — the /atm/settings card (docs/12-planning/atm-crew-board.md §21).
+    { prefix: '/atm/crew-job-titles', router: buildAtmCrewJobTitlesRouter() },
     // How every ATM page reads — read by all of them, written by the /atm/settings card.
     { prefix: '/atm/display', router: buildAtmDisplayRouter() },
     // «لوحة تشغيلة الصراف الآلي» and «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md §8.9, §9.1).

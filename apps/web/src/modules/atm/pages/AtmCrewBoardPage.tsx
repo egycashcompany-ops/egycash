@@ -2123,6 +2123,12 @@ const AtmCrewBoard = (): JSX.Element => {
                 {t('atm.crew.roster.emptyBranch')} {settingsLink}
               </p>
             )}
+            {/* §21 (RT-5): titles ticked, nobody of the branch holding one. */}
+            {board.data?.peopleSource === 'jobTitles' && crew.length === 0 && (
+              <p className={NOTICE} data-atm-crew-notice="emptyTitles">
+                {t('atm.crew.roster.emptyTitles')} {settingsLink}
+              </p>
+            )}
 
             <div className={CREW_PLAN_GRID} data-crew-plan-grid="true">
               <div className={CREW_PLAN_POOLS}>

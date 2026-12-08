@@ -71,7 +71,7 @@ import {
   fleetVehicleTypeNames,
 } from '../fleet-boundary';
 import { isAtmVan } from '../crew/cash-vans';
-import { atmStaffDepartmentIds, isAtmPerson } from '../crew/crew-departments';
+import { isAtmPerson, readAtmStaff } from '../crew/crew-departments';
 import { slotIds } from '../crew/crew-slots';
 import { byCarForPicker, isUnidentified, uncodedOf } from '../crew/uncoded-vehicles';
 import { CREW_SLOT_FIELD, crewRolesOf, refuseWrongSlots } from '../crew/crew-roles';
@@ -315,10 +315,14 @@ class OperationsStandingCrewService {
 
     // Employee reference integrity through the directory seam: existence and not-exited. No
     // attendance or other flag check; the role a slot takes is asked below (Round 23). The one
-    // department asked is ATM's (S8): nobody of ATM's staff list is NEWLY seated on a vehicle — one
-    // already on that vehicle's standing row stays, by the day's rule.
+    // department asked is ATM's (S8) — with, since §21 (RT-15), a ticked ATM job title: nobody of
+    // ATM's staff is NEWLY seated on a vehicle — one already on that vehicle's standing row stays,
+    // by the day's rule.
     const people = [...new Set(input.rows.flatMap(rowCrew))];
-    const departmentOf = new Map<string, string | null>();
+    const placementOf = new Map<
+      string,
+      { departmentId: string | null; jobTitleId: string | null }
+    >();
     for (const employeeId of people) {
       const employee = await getDirectoryEmployee(employeeId);
       if (employee === null) {
@@ -329,17 +333,24 @@ class OperationsStandingCrewService {
       if (employee.status === 'exited') {
         throw new ConflictError(`employee ${employeeId} has exited and cannot be assigned`);
       }
-      departmentOf.set(employeeId, employee.departmentId);
+      placementOf.set(employeeId, {
+        departmentId: employee.departmentId,
+        jobTitleId: employee.jobTitleId ?? null,
+      });
     }
     if (people.length > 0) {
-      const atmStaff = await atmStaffDepartmentIds();
+      const atmStaff = await readAtmStaff();
       const storedByVehicle = new Map(storedRows.map((row) => [String(row.vehicleId), row]));
       for (const [index, row] of input.rows.entries()) {
         const stored = storedByVehicle.get(row.vehicleId);
         const already = new Set(stored === undefined ? [] : storedCrew(stored));
         const atm = rowCrew(row).find(
           (employeeId) =>
-            !already.has(employeeId) && isAtmPerson(atmStaff, departmentOf.get(employeeId)),
+            !already.has(employeeId) &&
+            isAtmPerson(
+              atmStaff,
+              placementOf.get(employeeId) ?? { departmentId: null, jobTitleId: null },
+            ),
         );
         if (atm === undefined) continue;
         throw new AppError(

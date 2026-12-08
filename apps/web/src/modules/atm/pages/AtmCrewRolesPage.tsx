@@ -212,6 +212,14 @@ const AtmCrewRoles = (): JSX.Element => {
     setSp(next, { replace: true });
   };
 
+  /** The source line's words (§21, RT-5): the job titles, the departments, or none for 'none'. */
+  const sourceKey =
+    roles.data === undefined || roles.data.peopleSource === 'none'
+      ? null
+      : roles.data.peopleSource === 'jobTitles'
+        ? 'atm.crewRoles.source.jobTitles'
+        : 'atm.crewRoles.source.departments';
+
   const settingsLink = can(ATM_SETTINGS_PERMISSION) ? (
     <Link
       to={ATM_SETTINGS_ROUTE}
@@ -389,6 +397,19 @@ const AtmCrewRoles = (): JSX.Element => {
           </span>
         </div>
 
+        {/* §21 (RT-5): which source lists the people — the ticked job titles, or the leader list's
+            departments; none for 'none', whose notice already says it. */}
+        {branch !== null && sourceKey !== null && (
+          <p
+            className="text-[11px] font-semibold leading-4 text-slate-500 dark:text-slate-400"
+            data-atm-crew-roles-source={
+              roles.data?.peopleSource === 'jobTitles' ? 'jobTitles' : 'departments'
+            }
+          >
+            {t(sourceKey)} {settingsLink}
+          </p>
+        )}
+
         {/* No branch shown (§10.1 step 4, §19): the context still answering, its refusal, or no branch
             offered — one line, and nothing more is asked or drawn. A branch offered is always shown. */}
         {branch === null ? (
@@ -424,6 +445,12 @@ const AtmCrewRoles = (): JSX.Element => {
             {roles.data?.peopleSource === 'configured' && people.length === 0 && (
               <p className={NOTICE} data-atm-crew-notice="emptyBranch">
                 {t('atm.crew.roster.emptyBranch')} {settingsLink}
+              </p>
+            )}
+            {/* §21 (RT-5): titles ticked, nobody of the branch holding one. */}
+            {roles.data?.peopleSource === 'jobTitles' && people.length === 0 && (
+              <p className={NOTICE} data-atm-crew-notice="emptyTitles">
+                {t('atm.crew.roster.emptyTitles')} {settingsLink}
               </p>
             )}
             {/* §20 — «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى»: whoever is not set yet

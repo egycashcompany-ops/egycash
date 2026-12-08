@@ -2,7 +2,8 @@
 // (docs/12-planning/atm-crew-board.md §9.1, B3, D9, DA-13).
 //
 // B3 «وعاوز شاشة اقدر احدد برضو هو اخصائى ولا قائد». Every ATM person of the branch
-// (crew/crew-people.ts: the leader list's departments, each in their branch) — with «قائد» or
+// (crew/crew-people.ts: the holders of the ATM crew's ticked job titles, or none ticked, the leader
+// list's departments — each in their branch, §21 RT-4) — with «قائد» or
 // «أخصائي». A press saves at once, one person at a time, last write wins, as «متطلبات الطاقم» does
 // on the CIT board; audited; then every desk of the branch is told (`atm.crewBoard`). Since §20
 // (RM-5) the board offers only those whose role is recorded here: a person with none reads

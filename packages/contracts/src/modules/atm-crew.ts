@@ -28,7 +28,8 @@ import {
   type OperationsShiftTypeDto,
 } from './operations.js';
 import { type OperationsUncodedVehicleDto } from './operations-vehicle-codes.js';
-import { ATM_BRANCH_LINKS_MAX, type AtmLeaderDepartmentsSource } from './atm-settings.js';
+import { ATM_BRANCH_LINKS_MAX } from './atm-settings.js';
+import type { AtmCrewPeopleSource } from './atm-departments.js';
 
 // ── The vocabularies ────────────────────────────────────────────────────────────────────────────
 
@@ -349,7 +350,7 @@ export interface AtmCrewBoardDto {
   /** Free ATM vans whose code and plate both name nothing — left out of `freeVans`, counted. */
   unidentifiedVehicles: number;
   people: AtmCrewPersonDto[];
-  peopleSource: AtmLeaderDepartmentsSource;
+  peopleSource: AtmCrewPeopleSource;
   sectors: OperationsSectorDto[];
   directions: string[];
   shiftTypes: OperationsShiftTypeDto[];
@@ -372,6 +373,6 @@ export interface AtmCrewRolePersonDto {
 export interface AtmCrewRolesDto {
   branch: { id: string; name: LocalizedString };
   canPlan: boolean;
-  peopleSource: AtmLeaderDepartmentsSource;
+  peopleSource: AtmCrewPeopleSource;
   people: AtmCrewRolePersonDto[];
 }

@@ -9,6 +9,7 @@ import {
   AtmBankCodeSchema,
   AtmRegisterBranchCodesSettingSchema,
   AtmSettingKeys,
+  ATM_CREW_JOB_TITLES_MAX,
   objectId,
 } from '@ecms/contracts';
 import { declareSetting } from '../../platform/settings';
@@ -32,8 +33,9 @@ export const registerAtmSettings = (): void => {
     key: AtmSettingKeys.MaintenanceLeaderDepartmentIds,
     description:
       'HR department ids whose employees populate the leader pickers (the maintenance close and ' +
-      'both kinds of edit dialog) and, each in their branch, «القادة والأخصائيون»; of them, the ' +
-      'ATM crew board offers only those whose role is set there. The legacy hardcoded the ' +
+      'both kinds of edit dialog) and, while no ATM crew job title is set (atm.crewJobTitleIds), ' +
+      '«القادة والأخصائيون», each in their branch; of them, the ATM crew board offers only those ' +
+      'whose role is set there. The legacy hardcoded the ' +
       'department NAME "الصراف الالى" ' +
       '(contad_app.js:1110-1112). Empty means that rule: every active department named for ATM ' +
       '("الصراف الآلي", "ATM"). A non-empty list replaces it — only the departments listed are ' +
@@ -43,6 +45,25 @@ export const registerAtmSettings = (): void => {
     defaultValue: [],
     // Organization only: who staffs the ATM department is one fact about the company, not a
     // per-branch opinion (the operations CrewDepartmentIds precedent).
+    allowedScopes: ['organization'],
+  });
+  declareSetting({
+    key: AtmSettingKeys.CrewJobTitleIds,
+    // The owner (2026-12-08): «atm/crew-roles عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير
+    // القطاع يظهر فى شاشة», and the titles «أعلّم عليها في الإعدادات» — ticked on the card, never
+    // written in code (docs/12-planning/atm-crew-board.md §21, RT-1).
+    description:
+      'HR job-title ids of the ATM crew. While it holds ids, «القادة والأخصائيون» lists every ' +
+      'employed holder of one of them, each in their branch and whatever their department, and ' +
+      'the ATM crew board offers only those whose role is set there; every cash-transfer crew ' +
+      'screen leaves them out (S8). Empty means the departments of ' +
+      'atm.maintenanceLeaderDepartmentIds decide, as before. A ticked title made inactive or ' +
+      'deleted in HR since still counts. Ticked on /atm/settings, «طاقم الصراف الآلي — ' +
+      'الوظائف», which shows how many hold them.',
+    schema: z.array(objectId()).max(ATM_CREW_JOB_TITLES_MAX),
+    defaultValue: [],
+    // Organization only: who is the ATM crew is one fact about the company, as the leader list's
+    // departments are.
     allowedScopes: ['organization'],
   });
   declareSetting({

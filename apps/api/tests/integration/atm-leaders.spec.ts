@@ -97,7 +97,11 @@ const call = (
   return body === undefined ? req : req.send(body);
 };
 
-const mkEmployee = async (fullNameAr: string, departmentId: string): Promise<string> => {
+const mkEmployee = async (
+  fullNameAr: string,
+  departmentId: string,
+  titleId: string = jobTitleId,
+): Promise<string> => {
   const res = await call('post', '/hr/employees/direct', adminToken, {
     personal: {
       identity: { fullNameAr, nationalId: nextNid(), nationality: 'Egyptian' },
@@ -108,7 +112,7 @@ const mkEmployee = async (fullNameAr: string, departmentId: string): Promise<str
       references: [],
     },
     employment: {
-      jobTitleId,
+      jobTitleId: titleId,
       departmentId,
       branchId,
       employmentType: 'fullTime',
@@ -595,5 +599,39 @@ describe('the maintenance close takes a name from the list', () => {
       leaderName: 'سامح فؤاد',
       leaderEmployeeId: null,
     });
+  });
+});
+
+// §21 (RT-4): the ATM crew's job titles change who «القادة والأخصائيون» lists — never the leader
+// pickers, which keep the departments.
+describe('the ATM crew’s job titles leave the leader pickers alone', () => {
+  it('titles ticked → /atm/leaders/options still lists the departments’ people, not the titles’', async () => {
+    const otherDepartment = await call('post', '/platform/departments', adminToken, {
+      code: 'SYN-9',
+      name: { ar: 'إدارة تجريبية', en: 'SYN department' },
+      branchId,
+    });
+    expect(otherDepartment.status, JSON.stringify(otherDepartment.body)).toBe(201);
+    const title = await call('post', '/platform/job-titles', adminToken, {
+      code: 'SYN-CREW',
+      name: { ar: 'وظيفة طاقم تجريبية', en: 'SYN crew title' },
+      jobGrade: 'G1',
+    });
+    expect(title.status).toBe(201);
+    const crewTitleId = data<{ id: string }>(title).id;
+    await mkEmployee('حامل وظيفة تجريبي', data<{ id: string }>(otherDepartment).id, crewTitleId);
+    const before = await optionNames(adminToken);
+
+    const ticked = await call('put', '/atm/crew-job-titles', adminToken, {
+      jobTitleIds: [crewTitleId],
+    });
+    expect(ticked.status, JSON.stringify(ticked.body)).toBe(200);
+    try {
+      const after = await optionNames(adminToken);
+      expect(after).toEqual(before);
+      expect(after).not.toContain('حامل وظيفة تجريبي');
+    } finally {
+      await call('put', '/atm/crew-job-titles', adminToken, { jobTitleIds: [] });
+    }
   });
 });

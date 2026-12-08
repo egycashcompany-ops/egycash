@@ -140,7 +140,7 @@ import { CREW_SLOT_FIELD, crewRolesOf, refuseWrongSlots } from './crew-roles';
 import { directionResolver } from './crew-direction';
 import { cashVanRule, isAtmVan, isCashVan } from './cash-vans';
 import { onBranchBoard, seesUnattributed } from './crew-branch';
-import { atmStaffDepartmentIds, isAtmPerson } from './crew-departments';
+import { isAtmPerson, readAtmStaff } from './crew-departments';
 import {
   byCarForPicker,
   byVehicleCodeNaturally,
@@ -813,7 +813,10 @@ class OperationsCrewService {
     // it in ATM's staff list (S8, §16 — configured or not, whatever «إدارات العمليات» ticks) and its
     // HR branch (docs/12-planning/atm-crew-board.md DC-9); no CIT department is checked.
     const people = [...new Set(input.rows.flatMap(rowCrew))];
-    const placement = new Map<string, { branchId: string | null; departmentId: string | null }>();
+    const placement = new Map<
+      string,
+      { branchId: string | null; departmentId: string | null; jobTitleId: string | null }
+    >();
     for (const employeeId of people) {
       const employee = await getDirectoryEmployee(employeeId);
       if (employee === null) {
@@ -827,12 +830,13 @@ class OperationsCrewService {
       placement.set(employeeId, {
         branchId: employee.branchId,
         departmentId: employee.departmentId,
+        jobTitleId: employee.jobTitleId ?? null,
       });
     }
-    // S8 — ATM's staff list, the one the ATM board offers (`crew-departments.ts`), on every install:
-    // a department ticked on «إدارات العمليات» and on ATM's card is ATM's. Read once, when the save
-    // names anybody.
-    const atmStaff = people.length === 0 ? null : await atmStaffDepartmentIds();
+    // S8 — ATM's staff, the ones the ATM board offers (`crew-departments.ts`), on every install: a
+    // department ticked on «إدارات العمليات» and on ATM's card is ATM's, and so is the holder of a
+    // ticked ATM job title (§21, RT-15). Read once, when the save names anybody.
+    const atmStaff = people.length === 0 ? null : await readAtmStaff();
 
     // Round 22: who of the save's people HR has away on the day — the pool's own answer
     // (`crewAvailabilityOn`), read once and outside the transaction: HR owns these facts.
@@ -1115,7 +1119,7 @@ class OperationsCrewService {
         for (const employeeId of rowCrew(row)) {
           if (already.has(employeeId)) continue;
           const placed = placement.get(employeeId);
-          if (atmStaff !== null && isAtmPerson(atmStaff, placed?.departmentId)) {
+          if (atmStaff !== null && placed !== undefined && isAtmPerson(atmStaff, placed)) {
             throw new AppError(
               ErrorCodes.OPERATIONS_CREW_MEMBER_ATM,
               422,

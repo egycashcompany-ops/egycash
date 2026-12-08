@@ -345,6 +345,46 @@ describe('the notices of §10.8 item 4', () => {
   });
 });
 
+// §21 (RT-5) — two sources can list the screen's people now; the screen says which one applies.
+describe('§21 — which source lists the people', () => {
+  /** The source line's element, whole. */
+  const sourceLine = (html: string): string =>
+    /<p[^>]*data-atm-crew-roles-source="[^"]*"[^>]*>[\s\S]*?<\/p>/u.exec(html)?.[0] ?? '';
+
+  it('titles ticked: the job-title line, with the link to the ATM settings for their holder', () => {
+    const html = render({ roles: { peopleSource: 'jobTitles' } });
+    const line = sourceLine(html);
+    expect(line).toContain('data-atm-crew-roles-source="jobTitles"');
+    expect(line).toContain(t('atm.crewRoles.source.jobTitles'));
+    expect(line).toContain('data-atm-crew-settings-link="true"');
+    expect(
+      sourceLine(render({ roles: { peopleSource: 'jobTitles' }, permissions: ['atmCrew.view'] })),
+    ).not.toContain('data-atm-crew-settings-link');
+  });
+
+  it('the departments, ticked or by name: the departments’ line', () => {
+    for (const peopleSource of ['configured', 'byName'] as const) {
+      const line = sourceLine(render({ roles: { peopleSource } }));
+      expect(line, peopleSource).toContain('data-atm-crew-roles-source="departments"');
+      expect(line, peopleSource).toContain(t('atm.crewRoles.source.departments'));
+    }
+  });
+
+  it('no source at all: no line — the notice already says it', () => {
+    const html = render({ roles: { people: [], peopleSource: 'none' } });
+    expect(html).not.toContain('data-atm-crew-roles-source');
+    expect(html).toContain('data-atm-crew-notice="rosterNone"');
+  });
+
+  it('titles ticked, nobody of this branch holding one: its own notice, not the departments’', () => {
+    const html = render({ roles: { people: [], peopleSource: 'jobTitles' } });
+    expect(html).toContain('data-atm-crew-notice="emptyTitles"');
+    expect(html).toContain(t('atm.crew.roster.emptyTitles'));
+    expect(html).not.toContain('data-atm-crew-notice="emptyBranch"');
+    expect(render({ roles: { peopleSource: 'jobTitles' } })).not.toContain('data-atm-crew-notice');
+  });
+});
+
 describe('a press saves at once — optimistic, rolled back on a refusal (DA-13, §10.6)', () => {
   afterEach(() => vi.mocked(api.setAtmCrewRole).mockReset());
 

@@ -421,6 +421,8 @@ const CREW_BOARD_KEYS = [
   'atm.crew.roster.none',
   'atm.crew.roster.link',
   'atm.crew.roster.emptyBranch',
+  // §21: titles ticked, nobody of the branch holding one.
+  'atm.crew.roster.emptyTitles',
   'atm.crew.pools.emptyLeaders',
   'atm.crew.pools.emptySpecialists',
   // §20: the pools when nobody of the branch has a role set, and the way to set them.
@@ -458,6 +460,9 @@ const CREW_ROLES_KEYS = [
   'atm.crewRoles.noMatch',
   // §20: whoever is not set yet is not on the board.
   'atm.crewRoles.unsetNotice',
+  // §21: which source lists the people.
+  'atm.crewRoles.source.jobTitles',
+  'atm.crewRoles.source.departments',
 ];
 
 describe('atm i18n catalog', () => {
@@ -626,14 +631,14 @@ describe('atm i18n catalog', () => {
   it.each([
     [
       'ar',
-      'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون»، كلٌّ في فرعه، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك قائدًا أو أخصائيًا.',
+      'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون»، كلٌّ في فرعه، ما لم تُحدَّد وظائف في «طاقم الصراف الآلي — الوظائف»، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره.',
     ],
     [
       'en',
-      'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited, and are listed on Leaders and specialists, each in their branch; the ATM crew board offers only those set there as a leader or a specialist.',
+      'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited, and are listed on Leaders and specialists, each in their branch, unless job titles are chosen in "ATM crew — job titles"; the ATM crew board offers only those whose role is set there.',
     ],
   ] as const)(
-    'the leader list’s hint: listed on «القادة والأخصائيون», offered once set (§20), in %s',
+    'the leader list’s hint: listed on «القادة والأخصائيون» unless titles are chosen (§20, §21), in %s',
     (locale, words) => {
       expect(translate(locale, 'atm.settings.leaders.hint')).toBe(words);
     },
@@ -643,14 +648,14 @@ describe('atm i18n catalog', () => {
   it.each([
     [
       'ar',
-      'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون»، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك قائدًا أو أخصائيًا. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
+      'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون» ما لم تُحدَّد وظائف طاقم الصراف الآلي، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
     ],
     [
       'en',
-      'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and are listed on Leaders and specialists; the ATM crew board offers only those set there as a leader or a specialist. When none is chosen, the department named ATM is used.',
+      'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and are listed on Leaders and specialists unless ATM crew job titles are chosen; the ATM crew board offers only those whose role is set there. When none is chosen, the department named ATM is used.',
     ],
   ] as const)(
-    'the System settings description of the leader list (§20), in %s',
+    'the System settings description of the leader list (§20, §21), in %s',
     (locale, words) => {
       expect(
         translate(locale, 'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds'),
@@ -690,6 +695,67 @@ describe('atm i18n catalog', () => {
       );
     },
   );
+
+  // §21 (RT-1–RT-5): the /atm/settings card «طاقم الصراف الآلي — الوظائف», its System settings row,
+  // and the roles screen's source line — word for word (§21.7), in both languages.
+  it.each([
+    [
+      'ar',
+      {
+        'atm.settings.crewTitles.title': 'طاقم الصراف الآلي — الوظائف',
+        'atm.settings.crewTitles.hint':
+          'يُدرَج في «القادة والأخصائيون» كلُّ موظف يشغل إحدى الوظائف المحددة هنا، كلٌّ في فرعه وأيًّا كانت إدارته، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. وإن لم تُحدَّد أي وظيفة، يُدرَج موظفو «موظفو الصراف الآلي — قائمة القائد».',
+        'atm.settings.crewTitles.label': 'الوظائف',
+        'atm.settings.crewTitles.empty':
+          'لم تُحدَّد أي وظيفة، لذلك يُدرَج موظفو «موظفو الصراف الآلي — قائمة القائد».',
+        'atm.settings.crewTitles.inactive': 'موقوفة',
+        'atm.settings.crewTitles.missing': 'غير موجودة',
+        'atm.settings.crewTitles.unknown': 'وظيفة غير معروفة',
+        'atm.settings.crewTitles.reset': 'استخدام موظفي قائمة القائد',
+        'atm.settings.crewTitles.saved': 'تم حفظ وظائف طاقم الصراف الآلي',
+        'systemAdmin.settings.keys.atm.crewJobTitleIds': 'وظائف طاقم الصراف الآلي',
+        'systemAdmin.settings.descriptions.atm.crewJobTitleIds':
+          'يُدرَج في «القادة والأخصائيون» موظفو الفروع الذين يشغلون هذه الوظائف أيًّا كانت إداراتهم، كلٌّ في فرعه، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. وإن لم تُحدَّد أي وظيفة، يُدرَج موظفو إدارات قائمة القائد.',
+        'systemAdmin.settings.sections.atm.crew': 'طاقم التشغيلة',
+        'atm.crewRoles.source.jobTitles':
+          'يُدرَج هنا موظفو الفرع الذين يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف».',
+        'atm.crewRoles.source.departments':
+          'يُدرَج هنا موظفو الفرع في إدارات «موظفو الصراف الآلي — قائمة القائد».',
+        'atm.crew.roster.emptyTitles':
+          'لا يوجد في هذا الفرع موظفون يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف» على «إعدادات الصراف الآلي».',
+      },
+    ],
+    [
+      'en',
+      {
+        'atm.settings.crewTitles.title': 'ATM crew — job titles',
+        'atm.settings.crewTitles.hint':
+          'Everyone holding one of the job titles chosen here is listed on Leaders and specialists, each in their branch and whatever their department; the ATM crew board offers only those whose role is set there. When none is chosen, the employees of "ATM employees — the leader list" are listed.',
+        'atm.settings.crewTitles.label': 'Job titles',
+        'atm.settings.crewTitles.empty':
+          'No job title is chosen, so the employees of "ATM employees — the leader list" are listed.',
+        'atm.settings.crewTitles.inactive': 'Inactive',
+        'atm.settings.crewTitles.missing': 'No longer exists',
+        'atm.settings.crewTitles.unknown': 'Unknown job title',
+        'atm.settings.crewTitles.reset': "Use the leader list's employees",
+        'atm.settings.crewTitles.saved': 'ATM crew job titles saved',
+        'systemAdmin.settings.keys.atm.crewJobTitleIds': 'ATM crew job titles',
+        'systemAdmin.settings.descriptions.atm.crewJobTitleIds':
+          "Employees holding these job titles are listed on Leaders and specialists, each in their branch and whatever their department; the ATM crew board offers only those whose role is set there. When none is chosen, the employees of the leader list's departments are listed.",
+        'systemAdmin.settings.sections.atm.crew': 'Crew',
+        'atm.crewRoles.source.jobTitles':
+          'Listed here: the branch\'s employees holding the job titles chosen in "ATM crew — job titles".',
+        'atm.crewRoles.source.departments':
+          'Listed here: the branch\'s employees in the departments of "ATM employees — the leader list".',
+        'atm.crew.roster.emptyTitles':
+          'No employee of this branch holds the job titles chosen in "ATM crew — job titles" on ATM settings.',
+      },
+    ],
+  ] as const)('the ATM crew’s job titles, word for word (§21.7), in %s', (locale, words) => {
+    for (const [key, value] of Object.entries(words))
+      expect(translate(locale, key), key).toBe(value);
+    expect(translate(locale, 'atm.settings.crewTitles.count', { count: '9' })).toContain('9');
+  });
 
   it.each(LOCALES)('every overview card resolves in %s', (locale) => {
     const missing = ATM_SHORTCUTS.flatMap((shortcut) => [

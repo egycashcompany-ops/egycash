@@ -549,6 +549,19 @@ describe('the notices of §10.8 item 4', () => {
     expect(render()).not.toContain('data-atm-crew-notice="emptyBranch"');
   });
 
+  // §21 (RT-5): titles ticked, nobody of the branch holding one — its own notice.
+  it('titles ticked, nobody of this branch holding one', () => {
+    const html = render({
+      board: { peopleSource: 'jobTitles', people: [person(L1, { inCrew: false })] },
+    });
+    expect(html).toContain('data-atm-crew-notice="emptyTitles"');
+    expect(html).toContain(t('atm.crew.roster.emptyTitles'));
+    expect(html).not.toContain('data-atm-crew-notice="emptyBranch"');
+    expect(render({ board: { peopleSource: 'jobTitles' } })).not.toContain(
+      'data-atm-crew-notice="emptyTitles"',
+    );
+  });
+
   it('none in reach — one line, and no table', () => {
     const none = render({ context: { branches: [], defaultBranchId: null } });
     expect(none).toContain(t('atm.crew.branchNone'));

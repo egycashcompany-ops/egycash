@@ -39,6 +39,7 @@ import { userService } from '../../src/platform/users';
 import { isSettingDeclared, settingsService } from '../../src/platform/settings';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { OperationsCrewRequirementsModel } from '../../src/modules/operations/crew/crew-requirements.model';
+import { SettingValueModel } from '../../src/platform/settings/setting-value.model';
 import { type AuthContext } from '../../src/shared/types';
 
 const PASSWORD = 'Str0ng#Pass!';
@@ -295,5 +296,36 @@ describe('ATM not loaded — the name rule alone', () => {
       rows: [{ vehicleId: vCash, captainEmployeeIds: [capA], specialist1EmployeeIds: [techEmp] }],
     });
     expect(fine.status, JSON.stringify(fine.body)).toBe(200);
+  });
+
+  // §21 (RT-15): the titles key is ATM's too — undeclared here, so never read. A value stored while
+  // ATM was loaded (written straight in: this server refuses the key) names nobody: a cash person
+  // holding that title is offered as before.
+  it('the titles key is not declared, never read — a cash holder of a would-be ATM title is offered', async () => {
+    expect(isSettingDeclared(AtmSettingKeys.CrewJobTitleIds)).toBe(false);
+    await SettingValueModel.create({
+      key: AtmSettingKeys.CrewJobTitleIds,
+      scope: 'organization',
+      scopeRef: null,
+      value: [jobTitleId],
+    });
+    try {
+      const pool = await call('get', `/operations/crew-board/directory?date=${DAY}&branchId=${A}`);
+      expect(pool.status, JSON.stringify(pool.body)).toBe(200);
+      const members = data<OperationsCrewBranchDirectoryDto>(pool).members.map((m) => m.employeeId);
+      expect(members).toEqual(expect.arrayContaining([capA, techEmp]));
+      const list = await call('get', '/operations/crew-board/directory');
+      expect(list.status, JSON.stringify(list.body)).toBe(200);
+      expect(data<OperationsCrewDirectoryDto>(list).members.map((m) => m.employeeId)).toContain(
+        capA,
+      );
+      const write = await call('put', `/operations/crew-board/requirements/${capA}`, {
+        isCaptain: true,
+        isSpecialist: true,
+      });
+      expect(write.status, JSON.stringify(write.body)).toBe(200);
+    } finally {
+      await SettingValueModel.deleteOne({ key: AtmSettingKeys.CrewJobTitleIds }).exec();
+    }
   });
 });

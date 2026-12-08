@@ -26,7 +26,8 @@ export const SETTING_SECTIONS: Record<SettingDepartment, readonly string[]> = {
   hr: ['attendance', 'leave', 'contracts', 'more'],
   fleet: ['maintenance', 'licences', 'vehicles', 'fuelPrices', 'fuelCards', 'reports', 'more'],
   operations: ['crew', 'more'],
-  atm: ['maintenance', 'mail', 'register', 'more'],
+  // «طاقم التشغيلة» (docs/12-planning/atm-crew-board.md §21) right after the leader list's section.
+  atm: ['maintenance', 'crew', 'mail', 'register', 'more'],
   it: ['helpdesk', 'assets', 'more'],
   other: ['more'],
 };
@@ -65,6 +66,7 @@ export const PLACEMENTS: ReadonlyArray<readonly [string, SettingDepartment, stri
   ['operations.', 'operations', 'crew'],
 
   ['atm.maintenanceLeaderDepartmentIds', 'atm', 'maintenance'],
+  ['atm.crewJobTitleIds', 'atm', 'crew'],
   ['atm.mail.', 'atm', 'mail'],
   ['atm.register.', 'atm', 'register'],
   ['atm.settlements.', 'atm', 'register'],
@@ -130,6 +132,8 @@ export interface ManagedElsewhere {
  */
 export const MANAGED_ELSEWHERE: Readonly<Record<string, ManagedElsewhere>> = {
   'atm.maintenanceLeaderDepartmentIds': { route: '/atm/settings', screen: 'atm.settings.title' },
+  // Ticked there, from HR's job titles by name (§21).
+  'atm.crewJobTitleIds': { route: '/atm/settings', screen: 'atm.settings.title' },
   // A fallback, and ATM Settings never writes it: each branch's category is set there, on its
   // mailbox row, and this list answers only for a branch with none.
   'atm.mail.branchCategories': {

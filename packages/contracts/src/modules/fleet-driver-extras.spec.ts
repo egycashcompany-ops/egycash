@@ -12,6 +12,7 @@ import {
   FleetDriverExtraSummaryQuerySchema,
   ListFleetDriverExtrasQuerySchema,
   UpdateFleetDriverExtraSchema,
+  isFleetDriverExtraYmd,
 } from './fleet-driver-extras.js';
 
 const DRIVER = '64b1f0dddddddddddddddd21';
@@ -79,6 +80,78 @@ describe('the day: the Cairo calendar day it names, at UTC midnight', () => {
     expect(summary(null, '2026-12-08').success).toBe(false);
     expect(summary('2026-12-08', 0).success).toBe(false);
     expect(summary(true, '2026-12-08').success).toBe(false);
+  });
+});
+
+describe('the day: only what is written as one', () => {
+  const takes = (date: unknown): boolean =>
+    CreateFleetDriverExtraSchema.safeParse({ employeeId: DRIVER, date, dutyId: DUTY }).success &&
+    UpdateFleetDriverExtraSchema.safeParse({ date, version: 0 }).success;
+
+  it('refuses a text `new Date()` would only guess at, rather than book another day (400)', () => {
+    for (const date of [
+      // Rolled into March by `new Date()` — the 2nd and the 3rd.
+      '2027-02-30',
+      '2027-02-31',
+      '2027-02-30T10:00:00.000Z',
+      // Read as 2001-01-01, 2027-01-01 and 2027-12-31.
+      '1',
+      '2027',
+      '12/31/2027',
+      // No zone: read in the server's own, whichever that is.
+      '2027-03-01T10:00',
+      '2027-03-01T10:00:00',
+      '2027-03-01 10:00:00Z',
+      '2027-3-1',
+    ]) {
+      expect(takes(date), date).toBe(false);
+      expect(summary(date, '2027-12-31').success, date).toBe(false);
+      expect(ListFleetDriverExtrasQuerySchema.safeParse({ to: date }).success, date).toBe(false);
+    }
+  });
+
+  it('says why, on the field itself', () => {
+    const refused = CreateFleetDriverExtraSchema.safeParse({
+      employeeId: DRIVER,
+      date: '2027-02-30',
+      dutyId: DUTY,
+    });
+    expect(refused.error?.issues.map((issue) => [issue.path.join('.'), issue.message])).toEqual([
+      ['date', 'a calendar day, YYYY-MM-DD'],
+    ]);
+  });
+
+  it('takes a day, and a full ISO instant with its zone', () => {
+    for (const date of [
+      '2027-03-01',
+      '2027-03-01T10:00Z',
+      '2027-03-01T10:00:00Z',
+      '2027-03-01T10:00:00.123Z',
+      '2027-03-01T10:00:00+02:00',
+      '2027-03-01T23:30:00-05:00',
+      new Date('2027-03-01T10:00:00.000Z'),
+    ]) {
+      expect(takes(date), String(date)).toBe(true);
+    }
+  });
+
+  it('`isFleetDriverExtraYmd` takes exactly the `YYYY-MM-DD` the schema takes', () => {
+    const cases: [string, boolean][] = [
+      ['1000-01-01', true],
+      ['2026-12-08', true],
+      ['9998-12-31', true],
+      // `isYmd` passes these three; the server does not.
+      ['0202-12-08', false],
+      ['0999-12-31', false],
+      ['9999-12-31', false],
+      ['2027-02-30', false],
+      ['0099-01-01', false],
+      ['', false],
+    ];
+    for (const [ymd, ok] of cases) {
+      expect(isFleetDriverExtraYmd(ymd), ymd).toBe(ok);
+      expect(ListFleetDriverExtrasQuerySchema.safeParse({ from: ymd }).success, ymd).toBe(ok);
+    }
   });
 });
 

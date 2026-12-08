@@ -10,7 +10,7 @@ import {
   FLEET_DRIVER_EXTRA_MAX_PERIOD_DAYS,
   cairoYmd,
   daysBetweenYmd,
-  isYmd,
+  isFleetDriverExtraYmd,
   type FleetDriverExtraDto,
   type FleetDriverExtraSummaryDto,
   type UpdateFleetDriverExtra,
@@ -124,8 +124,14 @@ export const driverExtraChanges = (
   ...(extraNotes(form.notes) !== record.notes ? { notes: extraNotes(form.notes) } : {}),
 });
 
-/** A `YYYY-MM-DD` from the address bar, or '' — a hand-edited value is no filter, not a 400. */
-export const ymdParam = (raw: string | null): string => (raw !== null && isYmd(raw) ? raw : '');
+/**
+ * A `YYYY-MM-DD` from the address bar, or '' — a hand-edited value is no filter, not a 400. The
+ * server's own test (`isFleetDriverExtraYmd`), not `isYmd` alone: that passes `0202-12-08` — a
+ * hand-edited link, or a year typed into the box and left at «202» — which the server refuses,
+ * and a refused list hides the table and both exports, on every visit the filter is remembered.
+ */
+export const ymdParam = (raw: string | null): string =>
+  raw !== null && isFleetDriverExtraYmd(raw) ? raw : '';
 
 export interface ExtraPeriod {
   from: string;

@@ -524,6 +524,27 @@ describe('the record form', () => {
     );
   });
 
+  it('heads each section with what is in it — «التمام» under the title that names it', () => {
+    expect(t('fleet.driverExtras.form.sections.shift')).toBe('السائق واليوم والتمام');
+    expect(t('fleet.driverExtras.form.sections.details')).toBe('الملاحظات');
+    expect(translate('en', 'fleet.driverExtras.form.sections.shift')).toBe('Driver, day and duty');
+    expect(translate('en', 'fleet.driverExtras.form.sections.details')).toBe('Notes');
+    const markup = form(null);
+    const first = markup.indexOf(`>${t('fleet.driverExtras.form.sections.shift')}<`);
+    const second = markup.indexOf(`>${t('fleet.driverExtras.form.sections.details')}<`);
+    expect(first, 'the first section is drawn').toBeGreaterThan(-1);
+    expect(second, 'the second section follows it').toBeGreaterThan(first);
+    const label = (key: string): string => `>${t(`fleet.driverExtras.fields.${key}`)}`;
+    const head = markup.slice(first, second);
+    const tail = markup.slice(second);
+    for (const key of ['driver', 'date', 'duty']) {
+      expect(head, key).toContain(label(key));
+      expect(tail, key).not.toContain(label(key));
+    }
+    expect(tail).toContain(label('notes'));
+    expect(head).not.toContain(label('notes'));
+  });
+
   it('opens a new record on Cairo’s today and an edit on the record’s day', () => {
     expect(form(null)).toContain(`value="${cairoYmd(new Date())}"`);
     expect(form(record())).toContain('value="2026-11-05"');

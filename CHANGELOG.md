@@ -160,10 +160,13 @@ its entry here in the same PR.
     for the same day, whether it is typed or edited into place, and the form says so on the date. A
     deleted record frees its day.
   - **«التمام» is a list the department keeps**, the new «تمام الإضافي» tab on «قوائم الحركة»,
-    opened with ATM, «عمليات» and «احتياطي». A record keeps a duty archived since; the filter offers
+    opened with ATM, «عمليات» and «احتياطي» — planted once, so a duty renamed there is not put back
+    under its old name by the next deploy. A record keeps a duty archived since; the filter offers
     the archived ones too, marked «مؤرشف», so their records can still be found.
   - **The day is Cairo's calendar day.** A new record opens on Cairo's today; an instant with a time
-    is the day it is in Cairo, and the period's limits count Cairo days.
+    is the day it is in Cairo, and the period's limits count Cairo days. A day that does not exist
+    («2027-02-30») is refused rather than booked on the next one, and a hand-edited date in the
+    address that the server would refuse is read as no date, not as an empty board.
   - **The table** in the look of «التمامات»: the driver as his badge, name and code (picked or
     searched by either), the day year first in Latin digits, «التمام», the notes. Every filter is
     kept in the address and remembered.

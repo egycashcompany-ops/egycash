@@ -130,7 +130,7 @@ Availability on date *D* is a **seam**: unavailable if a row covers *D*, **or** 
 | Field | Type | Notes |
 |---|---|---|
 | `employeeId` | ref | must hold a **driving seat** (`drivingSeatEmployeeIds`, the question the roster and «التمامات» ask); no fleet profile is required. Re-checked only when an edit CHANGES it, so a driver who has since left does not stop a correction of his old record's notes or day |
-| `date` | date-only — the **Cairo calendar day** | stored as UTC midnight of the Cairo day the value names. `YYYY-MM-DD` is kept as typed; an instant with a time is the day it is in Cairo (21:30 UTC on 6 October is the 7th). The contracts' `day` schema makes the reduction (`cairoCalendarDate`) before any rule runs, so the period's rules count the days the service stores; the service applies it again, a no-op on UTC midnight. `null`, `0` and `true` are refused (400), never booked on 1970-01-01 |
+| `date` | date-only — the **Cairo calendar day** | stored as UTC midnight of the Cairo day the value names. `YYYY-MM-DD` is kept as typed; an instant with a time is the day it is in Cairo (21:30 UTC on 6 October is the 7th). Text is either a real `YYYY-MM-DD` or a full ISO instant with its zone (`Z` or `±hh:mm`) on a real date, years 1000–9998: `2027-02-30`, `1`, `2027`, `12/31/2027` and an instant without a zone are refused (400) rather than rolled onto another day by `new Date()`; the browser holds its period filters to the same test (`isFleetDriverExtraYmd`). The contracts' `day` schema makes the reduction (`cairoCalendarDate`) before any rule runs, so the period's rules count the days the service stores; the service applies it again, a no-op on UTC midnight. `null`, `0` and `true` are refused (400), never booked on 1970-01-01 |
 | `dutyId` | ref → `extraShiftDuty` catalog | «التمام» (ATM, عمليات, احتياطي…). An ACTIVE item of that kind on create and when an edit changes it; a record keeps a duty archived since, and an edit that does not touch it does not resend it |
 | `notes` | string ≤ 500, nullable | `null`, never `''` |
 
@@ -294,7 +294,10 @@ the vehicle registry points at; they are **not seeded** — the admin names them
 `licenseClass` rows the system creates itself come from the rev-1.18 migration of real legacy
 values. `extraShiftDuty` («تمام الإضافي», rev 1.28) is what a driver's extra shift was on (§2.4b);
 it is **seeded** with the three the owner named — ATM, «عمليات», «احتياطي» — as built-in items
-(renamable and archivable, never deleted) and extended from `/fleet/catalogs`. It is read under
+(renamable and archivable, never deleted) and extended from `/fleet/catalogs`. The seed plants
+them **once**, on the boot that finds the kind empty (archived and deleted items counted), so a
+rename is never undone by the next deploy (a per-boot ensure, which looks an item up by its live
+Arabic name, would put the old name back beside the new one). It is read under
 `fleetDriverExtra.view` as well as the catalogs' own grants.
 `workType.meta.countsForAlarm: bool`. Append + rename + archive (legacy was append-only with no
 rename — an admin typo lived forever).

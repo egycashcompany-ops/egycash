@@ -27,6 +27,11 @@ import { moduleManifests } from '../../src/modules';
 import { fleetPermissions } from '../../src/modules/fleet/fleet.module';
 import { hrPermissions } from '../../src/modules/hr/hr.module';
 import { FleetDriverExtraModel } from '../../src/modules/fleet/driver-extras/driver-extra.model';
+import { FleetCatalogItemModel } from '../../src/modules/fleet/catalogs/catalog-item.model';
+import {
+  EXTRA_SHIFT_DUTIES,
+  seedExtraShiftDuties,
+} from '../../src/modules/fleet/driver-extras/extra-shift-duties';
 import { ONE_EXTRA_PER_DAY } from '../../src/modules/fleet/driver-extras/driver-extra.repository';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { rbacService } from '../../src/platform/rbac';
@@ -693,5 +698,39 @@ describe('the four keys', () => {
     // a save accepts.
     expect(listedIds).toEqual(expect.arrayContaining([driverA, driverB, driverC]));
     expect(listedIds, 'the roster is drivers only').not.toContain(office);
+  });
+});
+
+// Last in the file: the second case empties the kind, which no case after it could survive.
+describe('the boot plants «تمام الإضافي» once, and never again', () => {
+  it('leaves a seeded duty an admin renamed as he named it — the old name does not come back', async () => {
+    const before = await catalog('extraShiftDuty');
+    const current = before.find((item) => item.id === standby.id) as FleetCatalogItemDto;
+    const renamed = await request(app)
+      .patch(`/api/v1/fleet/catalog-items/${standby.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: { ar: 'احتياطى', en: 'Standby' }, version: current.version });
+    expect(renamed.status, JSON.stringify(renamed.body)).toBe(200);
+
+    // The next boot's step — what `seedFleet` runs on every deploy.
+    await seedExtraShiftDuties();
+
+    const after = await catalog('extraShiftDuty');
+    expect(after.map((item) => item.id).sort(), 'no item added').toEqual(
+      before.map((item) => item.id).sort(),
+    );
+    expect(after.map((item) => item.name.ar)).not.toContain('احتياطي');
+    expect(after.find((item) => item.id === standby.id)?.name.ar).toBe('احتياطى');
+  });
+
+  it('plants the three on a database whose kind is empty — as after the go-live reset — once', async () => {
+    await FleetCatalogItemModel.deleteMany({ kind: 'extraShiftDuty' }).exec();
+    await seedExtraShiftDuties();
+    await seedExtraShiftDuties();
+    const planted = await catalog('extraShiftDuty');
+    const pairs = (list: readonly { ar: string; en: string }[]): string[] =>
+      list.map((name) => `${name.ar}|${name.en}`).sort();
+    expect(pairs(planted.map((item) => item.name))).toEqual(pairs(EXTRA_SHIFT_DUTIES));
+    expect(planted.every((item) => item.builtIn && item.isActive)).toBe(true);
   });
 });

@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FLEET_DRIVER_EXTRA_MAX_PERIOD_DAYS,
+  ListFleetDriverExtrasQuerySchema,
   type FleetDriverExtraDto,
   type FleetDriverExtraSummaryDto,
 } from '@ecms/contracts';
@@ -259,6 +260,19 @@ describe('the period «ملخص الفترة» covers', () => {
     expect(ymdParam('2026-13-01')).toBe('');
     expect(ymdParam('yesterday')).toBe('');
     expect(ymdParam(null)).toBe('');
+  });
+
+  it('reads a real day the server would refuse as no date — never a 400 that empties the board', () => {
+    // `isYmd` passes the first three; the list's own schema does not, so they would be a 400.
+    for (const raw of ['0202-12-08', '0999-12-31', '9999-12-31']) {
+      expect(ListFleetDriverExtrasQuerySchema.safeParse({ from: raw }).success, raw).toBe(false);
+      expect(ymdParam(raw), raw).toBe('');
+    }
+    // The first and last years it takes, it keeps — and the server takes them too.
+    for (const raw of ['1000-01-01', '9998-12-31']) {
+      expect(ListFleetDriverExtrasQuerySchema.safeParse({ from: raw }).success, raw).toBe(true);
+      expect(ymdParam(raw), raw).toBe(raw);
+    }
   });
 });
 

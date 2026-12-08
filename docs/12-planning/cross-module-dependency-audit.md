@@ -52,7 +52,7 @@ be the one place it touches another module, saying in its own words what it take
 That turns a dependency into something a reviewer can see in one file instead of hunting for it.
 Two of the three edges do it. **HR → Automation does not** — see F3.
 
-**Settings read across modules — two, by their contracts keys (2026-12-01; the second 2026-12-08).** Since S8 of the crew
+**A setting read across modules — one, by its contracts key (2026-12-01).** Since S8 of the crew
 boards (`docs/12-planning/atm-crew-board.md` §16), Operations reads ONE setting ATM declares:
 `atm.maintenanceLeaderDepartmentIds` («موظفو الصراف الآلي — قائمة القائد», `atm/atm.settings.ts`),
 through `platform/settings` by `AtmSettingKeys.MaintenanceLeaderDepartmentIds` from
@@ -60,20 +60,17 @@ through `platform/settings` by `AtmSettingKeys.MaintenanceLeaderDepartmentIds` f
 The list's resolution (ticked units as saved, else every active department named for ATM) is ONE
 pure function, `atmStaffDepartments` in `packages/contracts/src/modules/atm-departments.ts`, called
 by ATM's `AtmLeadersService.source()` and by Operations' `crew/crew-departments.ts`
-(`readAtmStaff`, formerly `atmStaffDepartmentIds`). **Since 2026-12-08** (`atm-crew-board.md` §21,
-RT-15) Operations reads a second ATM key the same way — `atm.crewJobTitleIds`, the ATM crew's HR job
-titles — each key after its own `isSettingDeclared`, and subtracts the union through the pure pair
-`atmCrewStaff` / `isAtmStaffPlacement` of the same contracts file, which ATM's `atmCrewPeople` calls
-too. The owner asked that no cash-transfer crew screen show anything of ATM
+(`atmStaffDepartmentIds`). The owner asked that no cash-transfer crew screen show anything of ATM
 and the reverse («ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm والعكس»): both sides must read one
 list, or they drift. With ATM not loaded its key is undeclared; Operations asks
 `isSettingDeclared(key)` (`platform/settings`) first and falls back to the name rule — a thrown
-`SETTING_UNKNOWN_KEY` is not used as a probe.
+`SETTING_UNKNOWN_KEY` is not used as a probe. ATM's crew job titles (`atm.crewJobTitleIds`,
+2026-12-08, `atm-crew-board.md` §21) are ATM's alone: Operations does not read them — the owner,
+«نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى» (§21, RT-15, G-35).
 
 | reader | setting (owner) | via | what it takes |
 |---|---|---|---|
 | `operations` | `atm.maintenanceLeaderDepartmentIds` (`atm`) | `platform/settings` + `AtmSettingKeys` (contracts); `isSettingDeclared` first | ATM's staff list, subtracted from every cash-transfer crew screen (`atm-crew-board.md` §16) — read-only |
-| `operations` | `atm.crewJobTitleIds` (`atm`) | `platform/settings` + `AtmSettingKeys` (contracts); `isSettingDeclared` first | the ATM crew's job titles: their holders are subtracted from every cash-transfer crew screen too, beside the staff list (`atm-crew-board.md` §21, RT-15; one pure pair, `atmCrewStaff` / `isAtmStaffPlacement`, `@ecms/contracts`) — read-only |
 
 ### 1.2 Events — three edges, and one of them is invisible to a search
 

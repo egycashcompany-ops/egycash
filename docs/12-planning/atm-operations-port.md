@@ -960,8 +960,10 @@ are in `docs/12-planning/atm-crew-board.md` (D5–D12, §8–§10); what follows
   leader pickers keep the departments. A third role, «احتياطي», takes the leader's slot only («خانة
   القائد بس»): on the board the reserves are listed at the very end of «القادة» under «الاحتياطي · N»,
   in purple with their own word, last in «القائد»'s list, and refused in a specialist's slot by every
-  gesture and by the save (`RESERVE_SLOT`); somebody already seated stays. A titled ATM person in a
-  cash-transfer department is on no cash-transfer crew screen (S8 by both axes).
+  gesture and by the save (`RESERVE_SLOT`); somebody already seated stays. Cash transfer is not
+  changed («نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى هبقى ابعتهملك»): S8 stays by
+  department, so a titled ATM person in a cash-transfer department is offered on both crews until the
+  owner sends cash transfer's titles (`atm-crew-board.md` §21, G-35).
 - **Not carried in v1** (told to the owner): «الطاقم الثابت» (ATM has none yet), «ألوان الأنواع»
   (the type colours stay editable on «البيانات المرجعية» → «أنواع التشغيل»), the direction box's
   «إضافة إلى القائمة», and the «محصنات» counts. Nothing downstream reads the ATM plan yet — not

@@ -1406,3 +1406,77 @@ ran clean. It found two small things, both fixed with a test that fails without 
   press itself (§3.5);
 - a reader added back saw «هذه المهمة لم تعد متاحة لك» for a moment before the task, while the
   cached loss was read again; the page now waits for that answer (§7.4).
+
+## 13. After go-live: IT staff only, photos and first names, zoom (2026-12-08)
+
+The page went live on 2026-12-07 (PR #870). The next day the owner asked for three changes:
+
+1. «عايز بس اسماء اللى فى إدارة تكنولوجيا المعلومات هى اللى تظهر للى ممكن يتم إسناد إليهم المهام»
+2. «الصور فى التعليقات عايز إمكانية إنى أنعمل عليها Zoom»
+3. «كمان عايز صور الناس تظهر فى أيقونات اسمائهم وبجانبهم أول اسم»
+
+This section is the design for all three. Where it differs from an earlier section, this one wins,
+and the earlier section points here.
+
+### 13.1 Only IT staff can be given a task
+
+- **Who counts as IT staff.** A current employee (HR status not `exited`) of one of the departments
+  chosen in IT's existing setting `it.technicianDepartmentIds` («إدارات الفنيين», on IT's help-desk
+  settings page `/it/helpdesk-settings`). The help desk's technician picker and its ticket-assign
+  guard already read this list (`apps/api/src/modules/it/people/people.service.ts`,
+  `technicians` and `assertAssignableTechnician`). It is one fact about the company — who works in
+  IT — so the employee tasks read the same list, not a second one. Membership is the HR employee
+  record's department, read as the ticket guard reads it, not the login's own placement.
+  - In production on 2026-12-08 the list is still empty. The departments named «تكنولوجيا المعلومات»
+    (one per branch, six, all linked to one catalog entry) are chosen there by an administrator; until
+    then nobody can be given a task.
+- **The assignee check (§5.2) gains a step** between step 4 (an active employee login) and step 5
+  (holds the view key): the person is IT staff, else 422 `IT_EMPLOYEE_TASK_NOT_IT_STAFF`. With the
+  list empty, nobody is IT staff, and every new assignee is refused with the same code.
+- **It checks the people being added**, at create and at an edit's additions. People already on a
+  task stay on it, and an edit that keeps them is not refused (seven tasks existed on 2026-12-08).
+- **The assigner's reach does not change** (§5.2): the picker still offers only people the
+  assign key covers. A department-scoped manager of an IT department sees that department's staff; a
+  branch manager sees the IT staff of their branch.
+- **The picker** (`GET /people`) answers `{ configured, items, meta }`
+  (`ItEmployeeTaskPeoplePageDto`): only IT staff, inside the reach, as before otherwise.
+  `configured: false` when the list is empty, with no items; the dialog then says
+  «لم تُحدَّد إدارات تقنية المعلومات بعد — تُختار من «إدارات الفنيين» في إعدادات الدعم الفني.», with a
+  link to `/it/helpdesk-settings` for a reader who holds `itSlaPolicy.manage`.
+
+### 13.2 Photos and first names
+
+- **Where.** Every person's round icon on this page shows their HR employee photo when they have one,
+  and their initials otherwise, as before:
+  - the board cards' assignee row, where each icon now has the person's **first name** beside it
+    (the first word of their name in the reader's language): up to three people, then «+N»;
+  - the task page's assignee panel (the photo replaces the initials; the full name stays beside it);
+  - the thread's comment icons;
+  - the people picker's rows.
+- **The route.** `GET /api/v1/it/employee-tasks/people/:userId/photo` (view or assign) answers the
+  image bytes when the caller may see that person on this page:
+  - the person created, or is assigned to, at least one task the caller can read (§5.1's read rule);
+    or
+  - the caller holds the assign key and the person is one the picker would offer them (§13.1).
+
+  Anything else answers 404, never 403, so the route discloses nothing; so does a person with no
+  photo. The answer carries `Cache-Control: private, max-age=3600`.
+- **Where the photo comes from.** HR keeps employee photos. IT reads one through a new platform seam,
+  `registerEmployeePhotoReader` in `apps/api/src/platform/directory`, which HR registers in
+  `apps/api/src/modules/hr/directory-seams.ts` from its own photo store. IT never imports HR.
+- **In the browser.** One object URL per person for the whole session (requests for the same person
+  share one read), revoked at sign-out. A 404 is remembered as «no photo» for the session. A failed
+  read (a 5xx, a dropped connection) shows the initials and is tried once more on the next page
+  view.
+
+### 13.3 Zoom in the full-size view
+
+- The full-size view of an image (post and comment images alike, `EmployeeTaskImages`) gains zoom,
+  from 100% (the whole image fitted) up to 800%:
+  - buttons «تكبير», «تصغير» and «ملاءمة الشاشة», with the current percentage between them;
+  - the mouse wheel zooms around the pointer;
+  - when zoomed in, the image is dragged to move it;
+  - a double click or double tap toggles 200% at that point, and back;
+  - on a touch screen, two fingers pinch to zoom and move;
+  - the keyboard: `+` and `−` zoom, `0` fits, and the arrow keys move.
+- The image never leaves the view entirely. Opening another image starts at 100%.

@@ -93,6 +93,14 @@ export const atmVanSlotOf = (shift: AtmCrewShift): AtmCrewVanSlot =>
 
 const slot = () => objectId().nullable();
 
+/**
+ * A pair token (rev 5, the owner 2026-12-08: «لما بتكون صف من غير عربيه … خليه عادى يبقى فيه + ولما
+ * احط العربيه تتحطلهم فيهم الاتنين»): what ties a «صباحي» row without a van to the «مسائي» row «+»
+ * added for it, as a van ties its own two rows. Minted by the browser — 32 lowercase hex digits —
+ * and opaque to the server.
+ */
+export const ATM_CREW_PAIR_TOKEN = /^[0-9a-f]{32}$/;
+
 /** One row of the board's plan for the day. No `notes` (A2): the schema is strict. */
 export const SaveAtmCrewRowSchema = z
   .object({
@@ -117,12 +125,23 @@ export const SaveAtmCrewRowSchema = z
     leaderEmployeeId: slot(),
     specialist1EmployeeId: slot(),
     specialist2EmployeeId: slot(),
+    /**
+     * The row's pair token (`ATM_CREW_PAIR_TOKEN`), on a row without a van only; null for none.
+     * Absent → a saved row keeps the token it has while its shift is unchanged, a new row has none:
+     * a tab opened before rev 5 sends no token. Such a tab still leaves out a pair's blank «صباحي»
+     * row (it is no content there), and the whole-day save deletes it: reload open tabs.
+     */
+    pairToken: z.string().regex(ATM_CREW_PAIR_TOKEN).nullable().optional(),
   })
   .strict();
 export type SaveAtmCrewRow = z.infer<typeof SaveAtmCrewRowSchema>;
 
 export type AtmCrewPlanIssueCode =
-  'DUPLICATE_ROW_ID' | 'SAME_PERSON_IN_ROW' | 'VAN_SHIFT_TAKEN' | 'PERSON_SHIFT_TAKEN';
+  | 'DUPLICATE_ROW_ID'
+  | 'SAME_PERSON_IN_ROW'
+  | 'VAN_SHIFT_TAKEN'
+  | 'PAIR_TAKEN'
+  | 'PERSON_SHIFT_TAKEN';
 export interface AtmCrewPlanIssue {
   path: ['rows', number, string];
   code: AtmCrewPlanIssueCode;
@@ -144,12 +163,14 @@ export const ATM_CREW_SLOT_FIELD: Readonly<Record<AtmCrewSlot, AtmCrewSlotField>
 
 /**
  * §8.1 — every issue of a plan, in this order: a saved row named twice, one person in two slots of
- * a row, a van's two clashing rows (D6's van half), one person in two clashing rows (its person
- * half). An evening row takes a colour like any other (the owner, 2026-12-08, lifting DA-10). A
- * clash names the LATER row (or slot). The plan schema's `superRefine` and the web's pre-save check
- * run this one function. Ids are compared as the server stores them — lowercased: `objectId()`
- * takes capitals, and the save lowercases every id after this check, so one id spelled in two
- * cases is one row, one van, one person.
+ * a row, a van's two clashing rows (D6's van half), a pair token on a row with a van or on two
+ * clashing rows (rev 5: a pair is one «صباحي» row and one «مسائي» row, neither with a van), one
+ * person in two clashing rows (D6's person half). An evening row takes a colour like any other (the
+ * owner, 2026-12-08, lifting DA-10). A clash names the LATER row (or slot). The plan schema's
+ * `superRefine` and the web's pre-save check run this one function. Ids are compared as the server
+ * stores them — lowercased: `objectId()` takes capitals, and the save lowercases every id after this
+ * check, so one id spelled in two cases is one row, one van, one person. A pair token is compared as
+ * the browser minted it (lowercase only, `ATM_CREW_PAIR_TOKEN`).
  */
 export const atmCrewPlanIssues = (rows: readonly SaveAtmCrewRow[]): AtmCrewPlanIssue[] => {
   const issues: AtmCrewPlanIssue[] = [];
@@ -179,6 +200,22 @@ export const atmCrewPlanIssues = (rows: readonly SaveAtmCrewRow[]): AtmCrewPlanI
     const earlier = rows.slice(0, i);
     if (earlier.some((r) => same(r.vehicleId) === van && atmShiftsClash(r.shift, row.shift))) {
       add(i, 'shift', 'VAN_SHIFT_TAKEN');
+    }
+  });
+  rows.forEach((row, i) => {
+    const pair = row.pairToken ?? null;
+    if (pair === null) return;
+    const earlier = rows.slice(0, i);
+    if (
+      row.vehicleId !== null ||
+      earlier.some(
+        (r) =>
+          r.vehicleId === null &&
+          (r.pairToken ?? null) === pair &&
+          atmShiftsClash(r.shift, row.shift),
+      )
+    ) {
+      add(i, 'pairToken', 'PAIR_TAKEN');
     }
   });
   rows.forEach((row, i) => {
@@ -276,6 +313,8 @@ export interface AtmCrewRowDto {
   leaderEmployeeId: string | null;
   specialist1EmployeeId: string | null;
   specialist2EmployeeId: string | null;
+  /** A row without a van: the token tying it to its other shift's row (rev 5), or null. */
+  pairToken: string | null;
   /** ISO instant — the van-less rows' creation order (DA-24). */
   createdAt: string;
 }

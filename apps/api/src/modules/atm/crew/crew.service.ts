@@ -159,9 +159,13 @@ const toStored = (next: AtmCrewRowFacts): Partial<AtmCrewAssignmentDoc> => ({
   leaderEmployeeId: oidOrNull(next.leaderEmployeeId),
   specialist1EmployeeId: oidOrNull(next.specialist1EmployeeId),
   specialist2EmployeeId: oidOrNull(next.specialist2EmployeeId),
+  pairToken: next.pairToken,
 });
 
-/** A new row with no van, nobody and no field is nothing to save (§8.7). */
+/**
+ * A new row with no van, nobody, no field and no pair is nothing to save (§8.7). A pair's blank
+ * «مسائي» row is something: it holds the pair (rev 5).
+ */
 const isNothing = (next: AtmCrewRowFacts): boolean =>
   next.vehicleId === null &&
   next.leaderEmployeeId === null &&
@@ -171,7 +175,8 @@ const isNothing = (next: AtmCrewRowFacts): boolean =>
   next.direction === null &&
   next.plannedTime === null &&
   next.shiftTypeId === null &&
-  next.rowColour === null;
+  next.rowColour === null &&
+  next.pairToken === null;
 
 interface PendingAudit {
   entityId: string;
@@ -499,6 +504,18 @@ class AtmCrewService {
         leaderEmployeeId: row.leaderEmployeeId,
         specialist1EmployeeId: row.specialist1EmployeeId,
         specialist2EmployeeId: row.specialist2EmployeeId,
+        // Rev 5: a row with a van has no pair token — its van ties its rows. Absent (a tab from
+        // before rev 5) → the saved row keeps its own, but only while its shift is unchanged: a pair
+        // is a «صباحي» row and a «مسائي» row, and the pair check runs on the body only, so a kept
+        // token on a row that tab switched could store two rows of one token that clash.
+        pairToken:
+          row.vehicleId !== null
+            ? null
+            : row.pairToken !== undefined
+              ? row.pairToken
+              : before !== undefined && before.shift === row.shift
+                ? (before.pairToken ?? null)
+                : null,
       });
     }
     const named = new Set(rows.flatMap((row) => (row.id === undefined ? [] : [row.id])));

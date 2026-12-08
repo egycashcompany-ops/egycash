@@ -52,6 +52,8 @@ import {
   type FleetCatalogItemDto,
   type FleetVehicleTypeDto,
   type CreateFleetUnavailability,
+  type CreateFleetDriverExtra,
+  type UpdateFleetDriverExtra,
   type CreateFleetVehicle,
   type FleetRosterDayDto,
   type PlanFleetRoster,
@@ -84,6 +86,7 @@ import { nextViolationsPage } from '../lib/violations-paging';
 import { fetchWholeCatalog } from '../lib/whole-catalog';
 import { fetchWholeVehicleRegistry } from '../lib/whole-vehicle-registry';
 import { writeRefusalOf } from '../lib/write-refusal';
+import { isDuplicateExtraDay } from '../lib/driver-extras';
 import { makeFuelCardThumb } from '../lib/fuel-card-thumb';
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -127,6 +130,7 @@ const fleetKeys = {
   catalogs: featureKey(MODULE, 'catalogs'),
   drivers: featureKey(MODULE, 'drivers'),
   availability: featureKey(MODULE, 'availability'),
+  driverExtras: featureKey(MODULE, 'driverExtras'),
   odometer: featureKey(MODULE, 'odometer'),
   maintenance: featureKey(MODULE, 'maintenance'),
   roster: featureKey(MODULE, 'roster'),
@@ -479,6 +483,44 @@ export const useUnavailability = (params: FleetListParams, enabled = true) =>
     placeholderData: (prev) => prev,
     enabled,
   });
+
+// ── Drivers' extra shifts — إضافي السائقين ──────────────────────────────────
+export const useDriverExtras = (params: FleetListParams, enabled = true) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'driverExtras', params),
+    queryFn: () => api.listDriverExtras(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+// The form says the one-a-day refusal itself, on the date it refuses («لهذا السائق إضافي مسجَّل في
+// هذا اليوم بالفعل»); every other failure keeps the usual toast.
+export const useCreateDriverExtra = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateFleetDriverExtra) => api.createDriverExtra(body),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: fleetKeys.driverExtras }),
+    onError: toastUnlessSaid(isDuplicateExtraDay),
+  });
+};
+
+export const useUpdateDriverExtra = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: UpdateFleetDriverExtra }) =>
+      api.updateDriverExtra(id, body),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: fleetKeys.driverExtras }),
+    onError: toastUnlessSaid(isDuplicateExtraDay),
+  });
+};
+
+export const useDeleteDriverExtra = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.deleteDriverExtra(id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: fleetKeys.driverExtras }),
+  });
+};
 
 // ── Odometer + maintenance ──────────────────────────────────────────────────
 export const useOdometerLogs = (params: FleetListParams, enabled = true) =>

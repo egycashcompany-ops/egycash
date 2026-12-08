@@ -17,6 +17,7 @@ import { ensureVehicleContractDocsCategory } from './vehicle-contracts/vehicle-c
 import { runFleetMigrations } from './fleet.migration';
 import { ensureCustodyMemoCounter } from './custody/custody-memo.service';
 import { seedFuelSheetCodes } from './fuel-cards/reconcile/fuel-sheet-codes';
+import { seedExtraShiftDuties } from './driver-extras/extra-shift-duties';
 
 export const seedFleet = async (): Promise<void> => {
   // THE GO-LIVE RESET, FIRST. Once per database it clears the owner's test data off eight Fleet
@@ -115,6 +116,9 @@ export const seedFleet = async (): Promise<void> => {
       countsForAlarm: false,
     });
   }
+
+  // «تمام الإضافي» — ATM, عمليات, احتياطي — planted ONCE, never again; see the module for why.
+  await seedExtraShiftDuties();
 
   // The three catalogs added for the vehicle registry (licenseClass, operation, insuranceCompany)
   // are deliberately NOT seeded with values: the admin names them, and guessing a house's

@@ -532,6 +532,9 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['fleet', 'roster'],
     ...fleetDashboardNow,
   ],
+  // «إضافي السائقين» alone: an extra shift is its own register and its period summary, and no
+  // other screen or dashboard figure reads it.
+  'fleet.driverExtra': [['fleet', 'driverExtras']],
   'fleet.dutyAssignment': [['fleet', 'roster'], ['fleet', 'availability'], ...fleetDashboardNow],
   'fleet.fixedCrew': [['fleet', 'roster'], ...fleetDashboardNow],
   'fleet.maintenanceVisit': [

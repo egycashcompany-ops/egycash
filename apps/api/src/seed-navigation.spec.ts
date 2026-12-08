@@ -100,7 +100,8 @@ describe('the seeded navigation catalog', () => {
     // 162 → 164: ATM's crew board «لوحة تشغيلة الصراف الآلي» and «القادة والأخصائيون», after the
     //   dispatch data (docs/12-planning/atm-crew-board.md §11.1).
     // 164 → 165: «مهمات الموظفين», after «شبكة أجهزة البصمة» in IT (it-employee-tasks-design.md).
-    expect(rows).toHaveLength(165);
+    // 165 → 166: «إضافي السائقين», right after «التمامات» in Fleet.
+    expect(rows).toHaveLength(166);
   });
 
   /**
@@ -391,6 +392,14 @@ describe('the Fleet rail reads as the work the company actually does', () => {
     expect(rowOf('/fleet/vehicle-contracts')?.ar).toBe('عقود توريد السيارات');
     expect(iconOf('/fleet/vehicle-contracts')).toBe('offer');
     expect(rowOf('/fleet/vehicle-contracts')?.permission).toBe('fleetVehicleContract.view');
+  });
+
+  it('lists the drivers’ extra shifts right under the attendance, behind their own key', () => {
+    // A screen of its own grants (`fleetDriverExtra.*`), given to no role by default.
+    placedAfter('/fleet/driver-extras', '/fleet/attendance');
+    expect(rowOf('/fleet/driver-extras')?.ar).toBe('إضافي السائقين');
+    expect(iconOf('/fleet/driver-extras')).toBe('clock');
+    expect(rowOf('/fleet/driver-extras')?.permission).toBe('fleetDriverExtra.view');
   });
 
   it('corrects a live installation only while it still wears the old default', () => {

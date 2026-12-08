@@ -49,6 +49,8 @@ const FORMS: Record<string, number> = {
   // «تأكيد التحويل» — the transfer's day.
   'modules/fleet/components/CustodyConfirmTransferDialog.tsx': 1,
   'modules/fleet/components/DealershipInvoiceDialog.tsx': 1,
+  // «إضافي السائقين» — the driver, the day and the duty.
+  'modules/fleet/components/DriverExtraDialog.tsx': 1,
   // The drivers' counting bar and its cards.
   'modules/fleet/components/DriverViolationsPanel.tsx': 1,
   'modules/fleet/components/FuelCardDialog.tsx': 1,

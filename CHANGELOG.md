@@ -177,6 +177,36 @@ its entry here in the same PR.
     (`INDEX_SYNC_MODE=apply`). Until an administrator chooses the IT departments in «فنيو الدعم
     الفني», nobody can be given a new task.
 
+- **Fleet › «إضافي السائقين» — the days a driver worked an extra shift, and on what**
+  (`/fleet/driver-extras`, page `fleet.driver-extras`; `docs/12-planning/fleet-module-design.md`
+  §2.4b, rev 1.28). The owner's request, in order: pick the driver, the day and «التمام»; a table of
+  what was recorded, filtered by the driver, the day and «التمام»; edit and delete; and, for a
+  chosen period, each driver's name with how many extra shifts he had.
+  - **One extra shift a driver a day** — «إضافي واحد بس في اليوم». The database refuses a second one
+    for the same day, whether it is typed or edited into place, and the form says so on the date. A
+    deleted record frees its day.
+  - **«التمام» is a list the department keeps**, the new «تمام الإضافي» tab on «قوائم الحركة»,
+    opened with ATM, «عمليات» and «احتياطي» — planted once, so a duty renamed there is not put back
+    under its old name by the next deploy. A record keeps a duty archived since; the filter offers
+    the archived ones too, marked «مؤرشف», so their records can still be found.
+  - **The day is Cairo's calendar day.** A new record opens on Cairo's today; an instant with a time
+    is the day it is in Cairo, and the period's limits count Cairo days. A day that does not exist
+    («2027-02-30») is refused rather than booked on the next one, and a hand-edited date in the
+    address that the server would refuse is read as no date, not as an empty board.
+  - **The table** in the look of «التمامات»: the driver as his badge, name and code (picked or
+    searched by either), the day year first in Latin digits, «التمام», the notes. Every filter is
+    kept in the address and remembered.
+  - **Two Excel files**: the list as filtered, every page of it; and «ملخص الفترة» — each driver,
+    the most first, with his count under each «التمام» that period had and in all, and a totals
+    line. It covers the two dates, or the current month while neither is set, at most 366 days;
+    while it cannot be taken the button is off and says why.
+  - **The delete confirmation names the record** — the driver, «التمام» and the day — so the wrong
+    row's bin is caught before anything is gone.
+  - **Four new keys**, `fleetDriverExtra.view`, `.create`, `.edit` and `.delete`; the summary rides
+    `view`. The drivers' names and the picker are the drivers' roster, so a role for this page also
+    needs `fleetDriver.view` — that roster carries each driver's phone and address and was not
+    opened to the new keys. No event, no migration. One collection, `fleet_driver_extras`.
+
 - **Filters on «بيانات الموظفين»** (security module, SEC-1b). The register had a search box and
   two single-value filters; it now has a filter on every column that is about the employee.
   - **Branch, department, job title, qualification and military status each take several answers
@@ -998,6 +1028,25 @@ its entry here in the same PR.
     optional.
 
 ### Changed
+
+- **ATM crew board («لوحة تشغيلة الصراف الآلي») — a vehicle's morning and evening rows are one card,
+  and a row without a vehicle gets «+»** (`docs/12-planning/atm-crew-board.md`, revision 5). The owner
+  (2026-12-08): «عاوز كمان رقم العربيه لو فيه حاجه صباحى فى صف ونفس العربيه مسائى فى صف العربيه تكون
+  اكنها كارد على بعضه … لما بتكون صف من غير عربيه مبيكونش فيه + لا خليه عادى يبقى فيه ولما احط
+  العربيه تتحطلهم فيهم الاتنين».
+  - **One card for a vehicle's two rows.** When a vehicle has a morning row and an evening row, its
+    «السيارة» cell is drawn as one card over the two rows: one frame, no line between them in that
+    column, the vehicle's number shown once. Each row keeps its own colour.
+  - **«+» on a row without a vehicle** adds its evening row under it, tied to it: the two are drawn
+    as one card, deleted together from the morning row, and kept tied through a save and a reload. A
+    vehicle put on either row goes to both: the morning row becomes the vehicle's row, the evening
+    row its evening row. Releasing the vehicle leaves the two rows tied.
+  - The tie is stored on the row (`pairToken`, null on a row with a vehicle and on every row saved
+    before). A save that leaves it out keeps it while the row's shift is unchanged. The save refuses
+    a vehicle row that carries a tie, and a third row on a pair («الصف مرتبط بصف آخر في الوردية نفسها
+    — حدّث الصفحة», `PAIR_TAKEN`). Reload any board tab left open from before this release: its
+    older page leaves out a pair's empty morning row when it saves, which deletes that row.
+  - The cash-in-transit board is unchanged.
 
 - **Offline use: a sign-out made online now warns before it deletes forms not yet sent.** The
   owner's decision of 2026-12-06 («أيوه، حذّر قبل المسح»), raised by the S4 review

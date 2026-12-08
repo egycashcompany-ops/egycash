@@ -4,6 +4,7 @@ import { type Types } from 'mongoose';
 import {
   type FleetAccidentDto,
   type FleetCatalogItemDto,
+  type FleetDriverExtraDto,
   type FleetDriverProfileDto,
   type FleetDriverUnavailabilityDto,
   type FleetGrievanceDto,
@@ -18,6 +19,7 @@ import { type FleetVehicleTypeDoc } from './vehicle-types/vehicle-type.model';
 import { type FleetVehicleDoc } from './vehicles/vehicle.model';
 import { type FleetDriverProfileDoc } from './driver-profiles/driver-profile.model';
 import { type FleetUnavailabilityDoc } from './availability/unavailability.model';
+import { type FleetDriverExtraDoc } from './driver-extras/driver-extra.model';
 import { type FleetOdometerLogDoc } from './odometer/odometer.model';
 import { type FleetMaintenanceVisitDoc } from './maintenance/maintenance.model';
 import { type FleetAccidentDoc } from './accidents/accident.model';
@@ -137,6 +139,17 @@ export const toUnavailabilityDto = (doc: FleetUnavailabilityDoc): FleetDriverUna
   to: iso(doc.to),
   reason: doc.reason,
   notes: doc.notes,
+  version: doc.__v,
+  createdAt: iso(doc.createdAt),
+  updatedAt: iso(doc.updatedAt),
+});
+
+export const toDriverExtraDto = (doc: FleetDriverExtraDoc): FleetDriverExtraDto => ({
+  id: String(doc._id),
+  employeeId: String(doc.employeeId),
+  date: iso(doc.date),
+  dutyId: String(doc.dutyId),
+  notes: doc.notes ?? null,
   version: doc.__v,
   createdAt: iso(doc.createdAt),
   updatedAt: iso(doc.updatedAt),

@@ -203,10 +203,12 @@ import {
   ATM_SLOT_OF,
   ATM_SWAP_MODEL,
   addEvening,
+  atmCardHalves,
   atmChangeCount,
   atmCrewMember,
   atmIsBlank,
   atmLooseNumber,
+  atmPartnerOf,
   atmPlanRefusal,
   atmReleaseVan,
   atmRowShortfall,
@@ -223,6 +225,8 @@ import {
   isEveningRow,
   isRemovableAtmRow,
   isShiftRefusal,
+  isTiedEvening,
+  newAtmPairToken,
   orderAtmRows,
   patchAtmRow,
   placeAtm,
@@ -270,6 +274,8 @@ const PLAN_TABLE = cn(
   '[&_td_button[data-cell-control][data-cell-box]]:!h-8 [&_td_button[data-cell-control][data-cell-box]]:!w-full',
   CREW_PLAN_CELLS,
   '[&_tbody_tr_td]:!px-0.5 [&_thead_tr_th]:!px-0.5',
+  // The van's card across its two rows (rev 5): no line between its halves in the van's column.
+  '[&_tr[data-van-pair=bottom]>td:first-child]:[border-top-style:hidden]',
   '[&_tr[data-row-colour]_[data-crew-chip]:is([data-selected],[data-refused],[data-away],[data-wrong-slot])]:shadow-[0_0_0_3px_#fff]',
   'dark:[&_tr[data-row-colour]_[data-crew-chip]:is([data-selected],[data-refused],[data-away],[data-wrong-slot])]:shadow-[0_0_0_3px_#0b1226]',
 );
@@ -292,7 +298,14 @@ const NOTICE =
   'rounded-md bg-amber-50 px-2 py-1.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-200';
 
 /** The ATM board's own operations of «تراجع» (App. A.3); every other kind is the CIT board's word. */
-const ATM_UNDO_KINDS = new Set(['addEvening', 'removeEvening', 'shift', 'sector']);
+const ATM_UNDO_KINDS = new Set([
+  'addEvening',
+  'addEveningLoose',
+  'removeEvening',
+  'removeEveningLoose',
+  'shift',
+  'sector',
+]);
 
 /** What one press of «تراجع» puts back: the rows. */
 interface AtmCrewDraft {
@@ -314,9 +327,12 @@ const sameAtmDraft = (a: AtmCrewDraft, b: AtmCrewDraft): boolean =>
       );
     }));
 
-/** The shifts a row's chip offers (DA-7): a van's main row two, a row without a van three. */
-const shiftChoices = (row: AtmPlanRow): readonly AtmCrewShift[] =>
-  row.vehicleId === null ? ['morning', 'evening', 'both'] : ['morning', 'both'];
+/**
+ * The shifts a row's chip offers (DA-7): a van's main row two, a row without a van three — but a
+ * pair's «صباحي» row (rev 5) a van's two.
+ */
+const shiftChoices = (row: AtmPlanRow, paired: boolean): readonly AtmCrewShift[] =>
+  row.vehicleId === null && !paired ? ['morning', 'evening', 'both'] : ['morning', 'both'];
 
 const SHIFT_ICON = (shift: AtmCrewShift): JSX.Element =>
   shift === 'evening' ? (
@@ -345,7 +361,8 @@ const walk = (event: ReactKeyboardEvent<HTMLElement>): void => {
 /**
  * The row's shift on its second line (§10.9): a button on a main row and on a row without a van,
  * opening its choices — «صباحي ومسائي» held while the van has an evening row — each with its window
- * (`ATM_CREW_SHIFT_WINDOWS`) as its tip; on an evening row, and on a record, the chip alone. Its
+ * (`ATM_CREW_SHIFT_WINDOWS`) as its tip; on an evening row tied to its main row (`fixed` — a van's,
+ * or a pair's, rev 5), and on a record, the chip alone. Its
  * icons only (☀ · ☾ · ☀☾ in the shift's tone), the word in its label and tip: «صباحي ومسائي»
  * spelled out made the van's column twice the CIT board's and the board scroll sideways
  * (2026-12-08) — the board's acts' pattern (`ACT_WORD`). The list keeps the words. As the
@@ -355,11 +372,17 @@ const walk = (event: ReactKeyboardEvent<HTMLElement>): void => {
 const ShiftChip = ({
   row,
   canChange,
+  fixed,
+  choices,
   eveningExists,
   onChange,
 }: {
   row: AtmPlanRow;
   canChange: boolean;
+  /** An evening row tied to its main row: its shift is not switched (DA-7). */
+  fixed: boolean;
+  /** `shiftChoices`. */
+  choices: readonly AtmCrewShift[];
   eveningExists: boolean;
   onChange: (shift: AtmCrewShift) => void;
 }): JSX.Element => {
@@ -383,7 +406,7 @@ const ShiftChip = ({
       ? `${t('atm.crew.shift.window.morning')} · ${t('atm.crew.shift.window.evening')}`
       : t(`atm.crew.shift.window.${shift}`);
   const chip = cn(VAN_TAG, SHIFT_CHIP_TONE[row.shift]);
-  if (!canChange || isEveningRow(row)) {
+  if (!canChange || fixed) {
     return (
       <span
         role="img"
@@ -425,7 +448,7 @@ const ShiftChip = ({
         data-shift-list={row.key}
         onKeyDown={walk}
       >
-        {shiftChoices(row).map((shift) => {
+        {choices.map((shift) => {
           const held = shift === 'both' && eveningExists;
           return (
             <button
@@ -658,9 +681,11 @@ const AtmCrewBoard = (): JSX.Element => {
   const isShown = (row: AtmPlanRow): boolean =>
     matchesShiftType(row, typeFilter) &&
     matchesRowFilter(row, rowFilter, { memberOf, areaNames: directions });
-  // The drawn order (DA-3): each van's evening row directly under its main row.
+  // The drawn order (DA-3): each van's evening row directly under its main row — a pair's too.
   const drawn = orderAtmRows(rows);
   const shown = drawn.filter(isShown);
+  // Rev 5 — «كارد على بعضه»: the two rows of a van (or a pair) drawn one above the other are one card.
+  const halves = atmCardHalves(rows, shown);
   const clearFilters = (): void => {
     setTypeFilter('');
     setRowFilter(EMPTY_ROW_FILTER);
@@ -672,9 +697,9 @@ const AtmCrewBoard = (): JSX.Element => {
     t('operations.crewPlan.looseRow', {
       n: formatNumber(atmLooseNumber(among, row.key) ?? 0, locale),
     });
-  /** A row as its slots and lists are said: an evening row with its shift — its van has two rows. */
+  /** A row as its slots and lists are said: a tied evening row with its shift — its van has two rows. */
   const rowLabel = (row: AtmPlanRow): string =>
-    isEveningRow(row) ? `${rowName(row)} — ${t('atm.crew.shift.evening')}` : rowName(row);
+    isTiedEvening(rows, row) ? `${rowName(row)} — ${t('atm.crew.shift.evening')}` : rowName(row);
   /** A row by its key, as «تراجع» and the toasts say it — an evening row with its shift. */
   const nameOfRow = (key: string): string => {
     const row = rows.find((candidate) => candidate.key === key);
@@ -1089,16 +1114,24 @@ const AtmCrewBoard = (): JSX.Element => {
     clearFilters();
     bringIntoView(row.key);
   };
-  /** «+» (A3, DA-9): the van's evening row, blank, directly under it — one operation. */
+  /**
+   * «+» (A3, DA-9): the row's evening row, blank, directly under it — one operation. A row without a
+   * van (rev 5) and its evening row are tied by a fresh pair token.
+   */
   const addEveningRow = (row: AtmPlanRow): void => {
     sequence.current += 1;
     const n = sequence.current;
     const key = `new:${n}`;
-    applyRows({ kind: 'addEvening', vars: { row: rowName(row) } }, (current) =>
-      addEvening(current, row.key, n),
+    const token = newAtmPairToken();
+    applyRows(
+      {
+        kind: row.vehicleId === null ? 'addEveningLoose' : 'addEvening',
+        vars: { row: rowName(row) },
+      },
+      (current) => addEvening(current, row.key, n, token),
     );
     // What it added is what the planner fills next: no filter may hide it.
-    const added = addEvening(rows, row.key, n).find((candidate) => candidate.key === key);
+    const added = addEvening(rows, row.key, n, token).find((candidate) => candidate.key === key);
     if (added !== undefined && !isShown(added)) clearFilters();
     bringIntoView(key);
   };
@@ -1121,8 +1154,10 @@ const AtmCrewBoard = (): JSX.Element => {
   };
   /** The bin (DA-8): one operation, said as what it does to the row. */
   const discard = (row: AtmPlanRow): void => {
-    const kind = isEveningRow(row)
-      ? 'removeEvening'
+    const kind = isTiedEvening(rows, row)
+      ? row.vehicleId === null
+        ? 'removeEveningLoose'
+        : 'removeEvening'
       : isRemovableAtmRow(row)
         ? 'removeRow'
         : 'clearRow';
@@ -1132,10 +1167,15 @@ const AtmCrewBoard = (): JSX.Element => {
   /**
    * A row without a van is given one — not while somebody on it is away that day, nor while somebody
    * on it holds a seat his role does not fit (the CIT board's two checks, B2 as the ATM board reads
-   * it): the van would make each a new seat, which the save refuses.
+   * it): the van would make each a new seat, which the save refuses. A pair's row (rev 5) gives the
+   * van to both its rows, so the checks read both.
    */
   const giveVan = (row: AtmPlanRow, choice: VehicleChoice): void => {
-    const away = rowPeople(row).filter((employeeId) => awayOf(memberOf(employeeId)) !== null);
+    const partner = atmPartnerOf(rows, row);
+    const given = partner === null ? [row] : [row, partner];
+    const away = [...new Set(given.flatMap(rowPeople))].filter(
+      (employeeId) => awayOf(memberOf(employeeId)) !== null,
+    );
     if (away.length > 0) {
       toast.error(
         t('operations.crewPlan.vanAway'),
@@ -1145,11 +1185,18 @@ const AtmCrewBoard = (): JSX.Element => {
       );
       return;
     }
-    const misfits = CREW_SLOTS.flatMap((slot) =>
-      row.slots[slot].filter(
-        (employeeId) => byId.has(employeeId) && atmWrongSlotOf(roleOf(employeeId), slot) !== null,
+    const misfits = [
+      ...new Set(
+        given.flatMap((one) =>
+          CREW_SLOTS.flatMap((slot) =>
+            one.slots[slot].filter(
+              (employeeId) =>
+                byId.has(employeeId) && atmWrongSlotOf(roleOf(employeeId), slot) !== null,
+            ),
+          ),
+        ),
       ),
-    );
+    ];
     if (misfits.length > 0) {
       toast.error(
         t('operations.crewPlan.vanWrongSlot'),
@@ -1166,7 +1213,10 @@ const AtmCrewBoard = (): JSX.Element => {
     setRefusal((current) => (current?.key === row.key ? null : current));
     bringIntoView(choice.vanKey ?? row.key);
   };
-  /** The van a save refused, taken off the row it was given to here (CIT's «إزالة السيارة»). */
+  /**
+   * The van a save refused, taken off the row it was given to here (CIT's «إزالة السيارة») — and off
+   * its other shift's row given it here too, the two a pair again (rev 5).
+   */
   const dropVan = (row: AtmPlanRow): void => {
     applyRows(
       { kind: 'dropVan', vars: { code: vanName(row) ?? '', row: rowName(row) } },
@@ -1425,25 +1475,26 @@ const AtmCrewBoard = (): JSX.Element => {
     );
   };
 
-  const shiftChip = (row: AtmPlanRow): JSX.Element => (
-    <ShiftChip
-      row={row}
-      canChange={canPlan}
-      eveningExists={
-        row.vehicleId !== null &&
-        rows.some(
-          (other) =>
-            other.key !== row.key && isEveningRow(other) && other.vehicleId === row.vehicleId,
-        )
-      }
-      onChange={(shift) => changeShift(row, shift)}
-    />
-  );
+  const shiftChip = (row: AtmPlanRow): JSX.Element => {
+    const partner = atmPartnerOf(rows, row);
+    return (
+      <ShiftChip
+        row={row}
+        canChange={canPlan}
+        fixed={isTiedEvening(rows, row)}
+        choices={shiftChoices(row, partner !== null)}
+        eveningExists={row.shift !== 'evening' && partner !== null}
+        onChange={(shift) => changeShift(row, shift)}
+      />
+    );
+  };
 
   const columns: Column<AtmPlanRow>[] = [
     {
       key: 'vehicle',
       header: t('atm.crew.columns.vehicle'),
+      // The card's frame (rev 5) is laid over the cell, against its edges.
+      className: 'relative',
       render: (row) => {
         const short = atmShortWords(atmRowShortfall(row), t);
         const tinted = colourOfRow(row).colour !== null;
@@ -1460,8 +1511,27 @@ const AtmCrewBoard = (): JSX.Element => {
             </span>
           );
         const vanRefused = refusedOn(row, 'vehicle');
+        // Only whether a release would change anything.
         const releasable =
           vanRefused !== null && canPlan && atmReleaseVan(rows, serverRows, row.key) !== rows;
+        // Rev 5 — «كارد على بعضه»: a van's (or a pair's) two rows drawn as one card. The top half
+        // holds the van and its marks, the bottom half the evening row's own; its frame is laid
+        // over the two cells, the line between them hidden (`PLAN_TABLE`).
+        const half = halves.get(row.key);
+        const top = half !== 'bottom';
+        const frame =
+          half === undefined ? null : (
+            <span
+              aria-hidden
+              data-van-card={half}
+              className={cn(
+                'pointer-events-none absolute inset-x-0 border border-slate-300 dark:border-slate-700/80',
+                half === 'top'
+                  ? 'bottom-0 top-1 rounded-t-lg border-b-0'
+                  : 'bottom-1 top-0 rounded-b-lg border-t-0',
+              )}
+            />
+          );
         return row.vehicleId !== null ? (
           <div
             className={cn(
@@ -1472,21 +1542,27 @@ const AtmCrewBoard = (): JSX.Element => {
             title={vanRefused ?? undefined}
             data-van-refused={vanRefused === null ? undefined : 'true'}
           >
+            {frame}
             <span className="flex flex-col items-start gap-0.5" data-van-code-stack="true">
-              <CrewVehicleHoverCode
-                className={cn(
-                  NUM,
-                  'cursor-default font-black',
-                  row.uncoded == null
-                    ? 'text-[14px] leading-[18px]'
-                    : 'whitespace-normal text-[12.5px] leading-[16px]',
-                )}
-                code={vanName(row) ?? '…'}
-                vehicleCrew={planRowCard(row, memberOf)}
-              />
+              {top ? (
+                <CrewVehicleHoverCode
+                  className={cn(
+                    NUM,
+                    'cursor-default font-black',
+                    row.uncoded == null
+                      ? 'text-[14px] leading-[18px]'
+                      : 'whitespace-normal text-[12.5px] leading-[16px]',
+                  )}
+                  code={vanName(row) ?? '…'}
+                  vehicleCrew={planRowCard(row, memberOf)}
+                />
+              ) : (
+                // The card's top half says the van; its row still says it to a screen reader.
+                <span className="sr-only">{vanName(row) ?? '…'}</span>
+              )}
               <span className="flex flex-wrap items-center gap-0.5" data-van-second-line="true">
                 {shiftChip(row)}
-                {!row.isAtmVan && (
+                {top && !row.isAtmVan && (
                   <span
                     role="img"
                     data-van-not-atm="true"
@@ -1527,22 +1603,28 @@ const AtmCrewBoard = (): JSX.Element => {
                     </span>
                   )
                 )}
-                {row.uncoded != null && <NoCodeTag className="!px-0.5 !text-[9.5px]" />}
+                {top && row.uncoded != null && <NoCodeTag className="!px-0.5 !text-[9.5px]" />}
                 {swapPill(row)}
               </span>
             </span>
             {warn}
           </div>
         ) : (
-          <div className="flex min-h-[2.25rem] items-center gap-1" data-vehicleless="true">
+          <div className="flex min-h-[2.25rem] items-center gap-1 px-0.5" data-vehicleless="true">
+            {frame}
             <span className="flex flex-col items-start gap-0.5">
-              <VanPicker
-                rowKey={row.key}
-                open={vanPicker === row.key}
-                disabled={!canPlan}
-                refused={vanRefused}
-                onOpen={(from) => openVanPicker(row.key, from)}
-              />
+              {top ? (
+                // A pair's (rev 5): the van picked here goes to both its rows.
+                <VanPicker
+                  rowKey={row.key}
+                  open={vanPicker === row.key}
+                  disabled={!canPlan}
+                  refused={vanRefused}
+                  onOpen={(from) => openVanPicker(row.key, from)}
+                />
+              ) : (
+                <span className="sr-only">{rowName(row)}</span>
+              )}
               <span className="flex flex-wrap items-center gap-0.5">
                 {shiftChip(row)}
                 {notCrewTag(row)}
@@ -1626,13 +1708,15 @@ const AtmCrewBoard = (): JSX.Element => {
       key: 'actions',
       header: t('atm.crew.columns.actions'),
       render: (row) => {
-        const evening = isEveningRow(row);
+        const evening = isTiedEvening(rows, row);
         const removable = isRemovableAtmRow(row);
+        // The bin takes the evening row with it: an off-roster van's main row, a pair's (rev 5).
         const withEvening =
           !evening &&
-          row.vehicleId !== null &&
-          !row.onRoster &&
-          rows.some((other) => isEveningRow(other) && other.vehicleId === row.vehicleId);
+          (row.vehicleId === null
+            ? atmPartnerOf(rows, row) !== null
+            : !row.onRoster &&
+              rows.some((other) => isEveningRow(other) && other.vehicleId === row.vehicleId));
         const label = t(
           evening
             ? 'atm.crew.row.removeEvening'
@@ -1676,8 +1760,8 @@ const AtmCrewBoard = (): JSX.Element => {
               <button
                 type="button"
                 data-row-add-evening={row.key}
-                aria-label={t('atm.crew.row.addEvening', { van: vanName(row) ?? '' })}
-                title={t('atm.crew.row.addEvening', { van: vanName(row) ?? '' })}
+                aria-label={t('atm.crew.row.addEvening', { van: rowName(row) })}
+                title={t('atm.crew.row.addEvening', { van: rowName(row) })}
                 onClick={() => addEveningRow(row)}
                 className="flex items-center justify-center rounded-lg border border-indigo-300 bg-white text-indigo-700 transition hover:border-indigo-500 hover:bg-indigo-50 dark:border-indigo-500/50 dark:bg-[#0a1233] dark:text-indigo-200 dark:hover:bg-indigo-500/15"
               >
@@ -2203,6 +2287,8 @@ const AtmCrewBoard = (): JSX.Element => {
                       }
                       if (refusal?.key === row.key)
                         marks['data-row-refused'] = refusal.box ?? 'row';
+                      const half = halves.get(row.key);
+                      if (half !== undefined) marks['data-van-pair'] = half;
                       return marks as HTMLAttributes<HTMLTableRowElement>;
                     }}
                     stickyHead

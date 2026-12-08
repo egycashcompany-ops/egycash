@@ -201,6 +201,7 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'fleet.catalogItem': { permission: 'fleetCatalog.manage' },
   'fleet.driverProfile': { permission: 'fleetDriver.view' },
   'fleet.driverUnavailability': { permission: 'fleetAvailability.view' },
+  'fleet.driverExtra': { permission: 'fleetDriverExtra.view' },
   'fleet.dutyAssignment': { permission: 'fleetRoster.view' },
   'fleet.fixedCrew': { permission: 'fleetRoster.view' },
   'fleet.maintenanceVisit': { permission: 'fleetMaintenance.view' },

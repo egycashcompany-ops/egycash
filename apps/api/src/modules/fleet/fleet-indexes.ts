@@ -39,6 +39,7 @@ import { FleetVehicleTypeModel } from './vehicle-types/vehicle-type.model';
 import { FleetCatalogItemModel } from './catalogs/catalog-item.model';
 import { FleetDriverProfileModel } from './driver-profiles/driver-profile.model';
 import { FleetUnavailabilityModel } from './availability/unavailability.model';
+import { FleetDriverExtraModel } from './driver-extras/driver-extra.model';
 import { FleetDutyAssignmentModel } from './roster/duty-assignment.model';
 import { FleetFixedCrewModel } from './fixed-roster/fixed-crew.model';
 import { FleetMaintenanceVisitModel } from './maintenance/maintenance.model';
@@ -78,6 +79,7 @@ export const fleetIndexedModels = (): { collection: string; model: Model<never> 
       FleetCatalogItemModel,
       FleetDriverProfileModel,
       FleetUnavailabilityModel,
+      FleetDriverExtraModel,
       FleetDutyAssignmentModel,
       FleetFixedCrewModel,
       FleetMaintenanceVisitModel,

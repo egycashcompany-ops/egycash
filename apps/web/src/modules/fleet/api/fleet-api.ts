@@ -72,6 +72,10 @@ import {
   type OrderFleetVehicleTypes,
   type CreateFleetDriverProfile,
   type CreateFleetUnavailability,
+  type CreateFleetDriverExtra,
+  type FleetDriverExtraDto,
+  type FleetDriverExtraSummaryDto,
+  type UpdateFleetDriverExtra,
   type CreateFleetVehicle,
   type CreateFleetVehicleType,
   type FleetAccidentCarBalanceDto,
@@ -256,6 +260,23 @@ export const updateUnavailability = (
   patch<FleetDriverUnavailabilityDto>(`/fleet/availability/${id}`, body);
 export const cancelUnavailability = (id: string): Promise<void> =>
   del<void>(`/fleet/availability/${id}`);
+
+// ── Drivers' extra shifts — إضافي السائقين ──────────────────────────────────
+export const listDriverExtras = (
+  params: FleetListParams,
+): Promise<Paginated<FleetDriverExtraDto>> =>
+  getPage<FleetDriverExtraDto>(`/fleet/driver-extras${buildQuery(params)}`);
+/** «ملخص الفترة»: one row per driver over a period, under the list's own filters. Not paged. */
+export const driverExtraSummary = (params: FleetListParams): Promise<FleetDriverExtraSummaryDto> =>
+  get<FleetDriverExtraSummaryDto>(`/fleet/driver-extras/summary${buildQuery(params)}`);
+export const createDriverExtra = (body: CreateFleetDriverExtra): Promise<FleetDriverExtraDto> =>
+  post<FleetDriverExtraDto>('/fleet/driver-extras', body);
+export const updateDriverExtra = (
+  id: string,
+  body: UpdateFleetDriverExtra,
+): Promise<FleetDriverExtraDto> => patch<FleetDriverExtraDto>(`/fleet/driver-extras/${id}`, body);
+export const deleteDriverExtra = (id: string): Promise<void> =>
+  del<void>(`/fleet/driver-extras/${id}`);
 
 // ── Odometer (§4.3 — continuity; the SERVER computes km and the expected reading) ─
 export const listOdometerLogs = (

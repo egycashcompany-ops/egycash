@@ -1265,11 +1265,26 @@ describe('photos (design §13.2)', () => {
   });
 
   it('a person the reader may see who has no photo → 204, empty, never stored', async () => {
+    // Laila has no photo; Omar reads a task she is on.
+    await given(secHead, [empX1, empX2]);
     const res = await photo(empX1, empX2.id);
     expect(res.status).toBe(204);
     expect((res.body as Buffer).length).toBe(0);
     expect(res.headers['content-type']).toBeUndefined();
     expect(res.headers['cache-control']).toBe('private, no-store');
+  });
+
+  it('a person the reader may NOT see → 404, whether or not they have a photo', async () => {
+    // Laila has no photo and Omar has one: neither reader can read a task with them, so both are
+    // 404 — the visibility check runs before the photo is read, and a 204 would tell them she is
+    // there. An id that names no account is 404 too.
+    for (const who of [empB, outsider]) {
+      for (const userId of [empX2.id, empX1.id, String(new Types.ObjectId())]) {
+        const res = await photo(who, userId);
+        expect(res.status, `${who.code} → ${userId}`).toBe(404);
+        expect(refusal(res)).toBe(ErrorCodes.NOT_FOUND);
+      }
+    }
   });
 
   it('a reader who can read no task with the person → 404; one whose view key reaches one → 200', async () => {

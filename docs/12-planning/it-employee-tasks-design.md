@@ -1544,3 +1544,16 @@ It found seven problems. All are fixed, each with a test seen to fail without it
 - «ملاءمة الشاشة» stayed on at 100% on a phone;
 - two hints still described tickets only;
 - the API's English message used the old card name.
+
+**The second browser check and review (2026-12-08)** confirmed all seven fixes and found no
+regression. A fresh review of the fix commit found three more, all fixed with tests seen to fail
+without them:
+- a save that met no answer once it had left was titled «لم تُحفَظ المهمة», though it may have been
+  made. ADR-044 decision 2 forbids saying that. It is now a warning under «لم يصل رد الخادم», and the
+  board is read again;
+- nothing pinned that a person the reader may not see, with no photo, is still 404 (the visibility
+  check before the photo read);
+- the 204 test leaned on the test before it.
+
+The card's empty-state line now says that no task can be given either.
+

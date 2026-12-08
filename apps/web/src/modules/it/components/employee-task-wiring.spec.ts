@@ -373,4 +373,28 @@ describe('a save refused in the dialog', () => {
     expect(dialog.split('sayNotSaved(error);').length - 1).toBe(2);
     expect(dialog).not.toContain('toast.error(errorMessage(error, locale));');
   });
+
+  it('never calls a save that met no answer «not saved» — a warning, and the board read again', () => {
+    // ADR-044 decision 2: the request had left, so the task may exist.
+    const unknown = between(
+      dialog,
+      'const sayNotSaved = (error: unknown): void => {',
+      'const names',
+    );
+    expect(unknown).toContain("if (unansweredAs(error) === 'outcomeUnknown') {");
+    expect(unknown).toContain(
+      "toast.warning(t('it.employeeTasks.dialog.noAnswer'), errorMessage(error, locale));",
+    );
+    expect(unknown).not.toContain('notSaved');
+    const api = source('../api/employee-tasks-api.ts');
+    expect(between(api, 'const readAgainWhenUnknown', 'export const')).toContain(
+      "if (unansweredAs(error) === 'outcomeUnknown') refresh();",
+    );
+    for (const hook of [
+      'export const useCreateEmployeeTask',
+      'export const useUpdateEmployeeTask',
+    ]) {
+      expect(between(api, hook, '});'), hook).toContain('onError: readAgainWhenUnknown(refresh),');
+    }
+  });
 });

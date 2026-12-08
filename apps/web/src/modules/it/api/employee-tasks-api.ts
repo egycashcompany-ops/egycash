@@ -38,6 +38,7 @@ import {
   getPage,
   patch,
   post,
+  unansweredAs,
   uploadWithProgress,
 } from '../../../shared/lib/api-client';
 import {
@@ -258,6 +259,16 @@ export const useEmployeeTaskPeople = (search: string, enabled: boolean) =>
 // (shared/lib/query-client.ts), which would toast the same failure a second time.
 const pageOwnsTheError = (): void => undefined;
 
+/**
+ * The page says a save's failure itself — but a save that met no answer once it had left may have
+ * been made (ADR-044 decision 2), so the board and the task are read again to show it if it was.
+ */
+const readAgainWhenUnknown =
+  (refresh: () => void) =>
+  (error: unknown): void => {
+    if (unansweredAs(error) === 'outcomeUnknown') refresh();
+  };
+
 /** After any write: the board, the task and its thread are read again. */
 const useRefresh = () => {
   const qc = useQueryClient();
@@ -268,7 +279,7 @@ export const useCreateEmployeeTask = () => {
   const refresh = useRefresh();
   return useMutation({
     mutationFn: createEmployeeTask,
-    onError: pageOwnsTheError,
+    onError: readAgainWhenUnknown(refresh),
     onSuccess: refresh,
   });
 };
@@ -278,7 +289,7 @@ export const useUpdateEmployeeTask = () => {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateItEmployeeTask }) =>
       updateEmployeeTask(id, body),
-    onError: pageOwnsTheError,
+    onError: readAgainWhenUnknown(refresh),
     onSuccess: refresh,
   });
 };

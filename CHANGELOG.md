@@ -159,9 +159,10 @@ its entry here in the same PR.
     department chosen in the help-desk settings card «فنيو الدعم الفني»
     (`it.technicianDepartmentIds`, the list the help desk already uses). Anyone else gets 422
     `IT_EMPLOYEE_TASK_NOT_IT_STAFF`. Only people being added are checked; people already on a task
-    stay; the refusal names who, and the dialog says so. The picker answers `{ configured, items,
-    meta }`, and while no department is chosen it says so, with a link to the settings for a reader
-    who may change them (`itSlaPolicy.manage` and `setting.edit`), or «ask an administrator».
+    stay; the refusal names who, and the dialog says so. The picker's answer carries `configured`
+    beside the page of people, and while no department is chosen it says so, with a link to the
+    settings for a reader who may change them (`itSlaPolicy.manage` and `setting.edit`), or «ask an
+    administrator».
   - **Faces.** Every round icon on the board, the task page, the thread and the picker shows the
     person's HR photo, or their initials. On a card each face has the first name beside it, up to
     three, then «+N». The new route `GET /it/employee-tasks/people/:userId/photo` answers only for

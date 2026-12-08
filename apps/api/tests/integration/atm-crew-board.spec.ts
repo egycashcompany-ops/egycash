@@ -76,6 +76,7 @@ const D_PEOPLE = shift(47); // cases 15, 16
 const D_VANS = shift(48); // case 17
 const D_CATALOG = shift(49); // case 18
 const D_RACE = shift(50); // case 14b
+const D_COLOUR = shift(51); // case 11c
 const ROSTER_DAYS = [D_LINK, D_READ, D_REACH, D_RULES, D_TAKEN, D_WHOLE, D_STALE, D_PEOPLE, D_VANS];
 const PAST = shift(-2);
 
@@ -890,7 +891,7 @@ describe('D6 rules (POST)', () => {
     expect(errorOf(res).details).toEqual([{ field, code: 'CUSTOM', message: code }]);
   };
 
-  it('11 — one main and one evening row a van; one shift a person; no colour on an evening row', async () => {
+  it('11 — one main and one evening row a van; one shift a person', async () => {
     const both = await saved(D_RULES, A, [
       row({ vehicleId: t01, specialist1EmployeeId: specA1 }),
       row({ vehicleId: t01, shift: 'evening', specialist1EmployeeId: specA1 }),
@@ -922,14 +923,25 @@ describe('D6 rules (POST)', () => {
       'SAME_PERSON_IN_ROW',
       'body.rows.0.specialist2EmployeeId',
     );
-    await issue(
-      [row({ shift: 'evening', rowColour: 'sky' })],
-      'EVENING_ROW_COLOUR',
-      'body.rows.0.rowColour',
-    );
     // No notes anywhere (A2).
     const notes = await save(D_RULES, A, [{ ...row(), notes: 'x' } as SaveAtmCrewRow]);
     expect(notes.status).toBe(400);
+  });
+
+  it('11c — every row takes the colour picked on it, an evening row’s too, or «بدون لون» (2026-12-08)', async () => {
+    const day = await saved(D_COLOUR, A, [
+      row({ vehicleId: t01, rowColour: 'gold', specialist1EmployeeId: specA1 }),
+      row({ vehicleId: t01, shift: 'evening', rowColour: 'sky', specialist1EmployeeId: specA2 }),
+      row({ shift: 'evening', rowColour: 'none', plannedTime: '19:00' }),
+      row({ shift: 'both', rowColour: 'rose', plannedTime: '08:00' }),
+    ]);
+    const van = day.vans.find((v) => v.vehicleId === t01);
+    expect(van?.main?.rowColour).toBe('gold');
+    expect(van?.evening?.rowColour).toBe('sky');
+    expect(day.vehiclelessRows.map((r) => [r.shift, r.rowColour]).sort()).toEqual([
+      ['both', 'rose'],
+      ['evening', 'none'],
+    ]);
   });
 
   it('11b — an id spelled in two cases is one id: the D6 rules refuse it, and nothing is written', async () => {

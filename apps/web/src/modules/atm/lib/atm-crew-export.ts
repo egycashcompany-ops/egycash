@@ -1,6 +1,6 @@
 // «لوحة تشغيلة الصراف الآلي» — «Excel» (docs/12-planning/atm-crew-board.md §10.12): one sheet, the
 // table's columns in the table's order and «الوردية» after the van (DA-15 — on paper a van's two rows
-// are otherwise the same: the night tone does not export). No «ملاحظات» (A2). Exactly what is shown:
+// are otherwise the same: a row's colour does not export). No «ملاحظات» (A2). Exactly what is shown:
 // the rows the filters leave, in the drawn order, from the draft. The file name does not name the
 // branch (G-6).
 import { type OperationsCrewMemberDto } from '@ecms/contracts';

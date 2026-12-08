@@ -34,6 +34,7 @@ import {
   orderAtmRows,
   placeAtm,
   rebaseAtmDraft,
+  patchAtmRow,
   setShift,
   toAtmPlan,
   toAtmRows,
@@ -291,15 +292,26 @@ describe('setShift — DA-7', () => {
     expect(setShift(rows, `van:${V1}`, 'evening')).toBe(rows);
   });
 
-  it('a row without a van takes any of the three — «مسائي» drops its colour (DA-10)', () => {
+  it('a row without a van takes any of the three — and keeps its colour through them (2026-12-08)', () => {
+    // «لما بختار عربيه مسائى بيشيل اللون اللى احدد وانا مش عاوز كدا»: a shift is not a colour.
     const coloured = rows.map((row) =>
       row.vehicleId === null ? { ...row, rowColour: 'navy' as AtmPlanRow['rowColour'] } : row,
     );
-    const next = setShift(coloured, 'loose:r9000000000000000000a009', 'evening');
-    expect(rowOf(next as AtmPlanRow[], 'loose:r9000000000000000000a009')).toMatchObject({
-      shift: 'evening',
-      rowColour: null,
-    });
+    const key = 'loose:r9000000000000000000a009';
+    const evening = setShift(coloured, key, 'evening') as AtmPlanRow[];
+    expect(rowOf(evening, key)).toMatchObject({ shift: 'evening', rowColour: 'navy' });
+    const back = setShift(evening, key, 'morning') as AtmPlanRow[];
+    expect(rowOf(back, key)).toMatchObject({ shift: 'morning', rowColour: 'navy' });
+    const both = setShift(back, key, 'both') as AtmPlanRow[];
+    expect(rowOf(both, key)).toMatchObject({ shift: 'both', rowColour: 'navy' });
+  });
+
+  it('an evening row takes the colour picked on it, and «بدون لون» (2026-12-08)', () => {
+    const key = 'loose:r9000000000000000000a009';
+    const evening = setShift(rows, key, 'evening') as AtmPlanRow[];
+    const sky = patchAtmRow(evening, key, { rowColour: 'sky' });
+    expect(rowOf(sky, key)).toMatchObject({ shift: 'evening', rowColour: 'sky' });
+    expect(rowOf(patchAtmRow(sky, key, { rowColour: null }), key)?.rowColour).toBeNull();
   });
 });
 
@@ -518,6 +530,19 @@ describe('toAtmPlan — the content rule, the keys, `filedAs` sent back', () => 
   const answered = board();
   const rows = toAtmRows(answered);
 
+  it('sends an evening row’s colour as picked — not null (2026-12-08)', () => {
+    const key = 'loose:r9000000000000000000a009';
+    const evening = patchAtmRow(setShift(rows, key, 'evening') as AtmPlanRow[], key, {
+      rowColour: 'gold',
+    });
+    const plan = toAtmPlan('2099-01-15', BRANCH, answered.version, answered.filedAs, evening);
+    expect(
+      plan.body.rows.find((row) => row.shift === 'evening' && row.vehicleId === null),
+    ).toMatchObject({
+      rowColour: 'gold',
+    });
+  });
+
   it('sends every row that is content, in the drawn order, and the board’s version and filedAs', () => {
     const plan = toAtmPlan('2099-01-15', BRANCH, answered.version, answered.filedAs, rows);
     expect(plan.body).toMatchObject({ branchId: BRANCH, date: '2099-01-15', version: 4 });
@@ -634,11 +659,10 @@ describe('atmPlanRefusal — every detail code, on its row and box', () => {
   const fail = (code: string, field: string, detailCode: string, message: string) =>
     new ApiError(code, 'refused', 422, [{ field, code: detailCode, message }]);
 
-  it.each(['DUPLICATE_ROW_ID', 'VAN_SHIFT_TAKEN', 'EVENING_ROW_COLOUR'])(
+  it.each(['DUPLICATE_ROW_ID', 'VAN_SHIFT_TAKEN'])(
     'a CUSTOM detail carries the plan code %s in its message',
     (plan) => {
-      const field =
-        plan === 'DUPLICATE_ROW_ID' ? 'id' : plan === 'VAN_SHIFT_TAKEN' ? 'shift' : 'rowColour';
+      const field = plan === 'DUPLICATE_ROW_ID' ? 'id' : 'shift';
       const refusal = atmPlanRefusal(
         fail(ErrorCodes.VALIDATION_FAILED, `body.rows.1.${field}`, 'CUSTOM', plan),
         sent,

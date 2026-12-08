@@ -151,6 +151,25 @@ its entry here in the same PR.
 
 ### Added
 
+- **Filters on «بيانات الموظفين»** (security module, SEC-1b). The register had a search box and
+  two single-value filters; it now has a filter on every column that is about the employee.
+  - **Branch, department, job title, qualification and military status each take several answers
+    at once**, with a search box inside every list that folds Arabic spelling — «الاسكندريه» finds
+    «الإسكندرية». The picks of one filter are ORed, and the filters are ANDed: «المهندسين أو طنطا»
+    with «بكالوريوس» is the graduates of either branch.
+  - **Each list offers only what the register actually holds**, and only within what the reader may
+    see. No qualification nobody has, no branch with nobody in it — a tick that empties the table
+    teaches people to distrust the filter rather than to read it.
+  - **A department is listed by its name once**, not once per branch: picking «الصراف الآلى» finds
+    its people in every branch. A pick remembered in an old link whose department has since closed
+    returns an empty table rather than the whole register.
+  - **The «الإدارة» column now appears**, immediately before «الوظيفة».
+  - The status filter is unchanged, and the date of birth and the address are deliberately not
+    filters.
+  - The search still matches the employee code and the name only. **The national ID is not
+    searchable**: it is shown partly hidden, and a search that matched it would let anybody
+    confirm somebody's digits by trying prefixes.
+
 - **IT › «مهمات الموظفين» (Employee tasks, FR-23): a manager gives tasks to the people under
   them, each person reports their own step, and the manager confirms the task is done.** «عايز
   ازود Page جديدة فى الـ IT فيها المدير او رئيس القسم او مشرف كل إدارة .. يقدر يدى Tasks للأشخاص
@@ -289,8 +308,9 @@ its entry here in the same PR.
   people of «موظفو الصراف الآلي — قائمة القائد», the same list the leader pickers offer, each in
   their branch. The columns are «السيارة», «القائد», «أخصائي 1», «أخصائي 2», «القطاع» (from the new
   «القطاعات» list) before «الاتجاه», then «التوقيت», «النوع» and «اللون»; there are no notes. Each
-  van opens as its «صباحي» row, and «+» beside the bin adds its «مسائي» row under it, in the night
-  tone and taking no colour; a row may instead work «صباحي ومسائي». One person per slot: a specialist
+  van opens as its «صباحي» row, and «+» beside the bin adds its «مسائي» row under it; every row takes
+  the colour picked on it, or none (revised 2026-12-08, see Fixed); a row may instead work «صباحي
+  ومسائي». One person per slot: a specialist
   may sit in the leader's slot, a leader never in a specialist's. A person may work a morning row
   and an evening row, never two rows of one shift. The pools keep their search only. Carried from
   «لوحة التشغيلة»: a past day as a record, the counts, a row without a van, Excel (with a «الوردية»
@@ -1245,6 +1265,28 @@ its entry here in the same PR.
   the ZIP with the other attachments.
 
 ### Fixed
+
+- **ATM crew board («لوحة تشغيلة الصراف الآلي») — the shift switch, the sideways scroll and the
+  colours** (`docs/12-planning/atm-crew-board.md`, revision 4). The owner (2026-12-08): «دلوقتى فيه
+  اسكرول بيظهر وانا مش عاوز كدا — بيحصل bug فى موضوع المسائى والصباحى — لما بختار عربيه مسائى بيشيل
+  اللون اللى احدد — عاوز انا اللى احدد اللون … او محطش الوان خالص».
+  - **Changing a row's shift no longer crashes the page** («Maximum update depth exceeded»). The
+    shared column-width hook (`useSteadyColumns`) set its widths through an updater that React
+    replayed on a stale base, each replay a new map and another layout pass; it now decides against
+    the widths it last set and sets them only on a change. Every ATM table that keeps its columns
+    steady runs the same hook; the cash-in-transit board does not turn it on, so it never crashed.
+  - **No sideways scroll** with the menu in its narrow strip (measured at 1366–1920px): the shift
+    chip shows its icons only (☀ · ☾ · ☀☾ — the word in its label and tip), the cells' sides are
+    halved, «القطاع» and «الاتجاه» narrow on smaller screens. With the menu pinned open the board
+    still scrolls, as the cash-in-transit board does.
+  - **Every row takes the colour picked on it, or none** — the evening row too; switching a row's
+    shift never removes its colour; an evening row has no night tone of its own (its ☾ chip and its
+    place under its vehicle tell it); the type («النوع») no longer colours an ATM row by itself, and
+    the list offers the whole palette. The contract no longer refuses a colour on an evening row
+    (`EVENING_ROW_COLOUR` removed). The shared colour picker takes an optional `byHand` mode; the
+    cash-in-transit board is unchanged. A row saved earlier as «بدون لون» reads as no colour, and
+    picking «بدون لون» on it again leaves nothing to save. Reload any board tab left open from before
+    this release: its older page sends no colour for an evening row and would clear one on its save.
 
 - **A role still held by a deleted account stopped its holders' permissions being refreshed.**
   Deleting an account keeps its role assignments, and refreshing a role's holders threw `NOT_FOUND`

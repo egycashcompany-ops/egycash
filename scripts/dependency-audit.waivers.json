@@ -12,6 +12,12 @@
       "package": "react-router",
       "reason": "Owner-approved (2026-12-02) temporary waiver for 30 days («30-day waiver + v7 separately»). react-router 6.30.6 is the last 6.x release and every 6.x is in range; the fix starts at react-router 7.18.3, so the remedy is the move to react-router v7 (about 506 files import react-router-dom), done as its own change. Exposure is bounded meanwhile: the app routes only in the browser and the API does not use react-router, so a crafted URL can slow down only the tab of whoever opens it.",
       "until": "2027-01-01"
+    },
+    {
+      "id": "GHSA-2756-j7rr-9464",
+      "package": "unzipper",
+      "reason": "Owner-approved (2026-12-08) temporary waiver for 30 days («استثناء دلوقتي وتصليح بعدين»). unzipper reaches production only through exceljs 4.4.0, which asks for ^0.10.11, and no exceljs release accepts a patched unzipper. Forcing the patched 0.12.5 with an override breaks every streaming xlsx import: exceljs pauses the Parse stream for each entry and stops reading on 'end', which 0.12.x emits while entries are still buffered, so a small upload reads as empty (154 api tests fail on 0.12.5; all pass on 0.10.14). The remedy is a separate change that makes the xlsx readers independent of that timing, then the override and the end of this waiver. Exposure is bounded meanwhile: the advisory is a path-validation bypass in Extract, which writes zip entries to disk; nothing in ECMS or exceljs calls Extract — exceljs uses only Parse, and the app re-zips every upload before exceljs reads it.",
+      "until": "2027-01-07"
     }
   ],
   "outage": null

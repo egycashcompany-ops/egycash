@@ -18,6 +18,7 @@ import { type Model } from 'mongoose';
 import { FleetOdometerLogModel } from './odometer/odometer.model';
 import { FleetMaintenanceVisitModel } from './maintenance/maintenance.model';
 import { FleetAccidentModel } from './accidents/accident.model';
+import { FleetDriverExtraModel } from './driver-extras/driver-extra.model';
 import { fleetIndexedModels, indexBuildPlan } from './fleet-indexes';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -67,6 +68,15 @@ const REGISTERS = [
     keys: { isDeleted: 1, occurredAt: -1, _id: -1 },
     page: 'AccidentsPage.tsx',
     opens: 'occurredAt:desc',
+  },
+  {
+    register: 'the drivers’ extra shifts',
+    model: FleetDriverExtraModel as unknown as Model<never>,
+    collection: 'fleet_driver_extras',
+    name: 'ix_list_date',
+    keys: { isDeleted: 1, date: -1, _id: -1 },
+    page: 'DriverExtrasPage.tsx',
+    opens: 'date:desc',
   },
 ] as const;
 

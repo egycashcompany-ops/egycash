@@ -1,0 +1,143 @@
+// «إضافي السائقين» — the days a driver worked an extra shift, and on what («التمام»).
+//
+// One record is one driver on one day: a driver has at most ONE extra shift a day (owner,
+// 2026-12-08: «إضافي واحد بس في اليوم»), which the collection holds with a unique index over live
+// rows. «التمام» is a Fleet catalog item of kind `extraShiftDuty` — ATM, عمليات, احتياطي and
+// whatever the department adds in «قوائم الحركة» — never a string the record carries.
+//
+// The day is a CALENDAR day: the browser sends `YYYY-MM-DD`, the server stores it as UTC midnight
+// of that day and returns it as an ISO string, like the roster's duty day. An instant with a time
+// is the Cairo day it falls on (the service's `cairoDay`).
+import { z } from 'zod';
+import { MAX_PAGE_SIZE, PaginationQuerySchema, listQuery, objectId } from '../common/index.js';
+import { fleetSortQuery } from './fleet.js';
+
+/** The longest period one summary covers, in days — the dashboard's rule, for the same reason. */
+export const FLEET_DRIVER_EXTRA_MAX_PERIOD_DAYS = 366;
+
+export interface FleetDriverExtraDto {
+  id: string;
+  employeeId: string;
+  /** The day, as an ISO instant at UTC midnight. */
+  date: string;
+  /** A catalog item of kind `extraShiftDuty`. */
+  dutyId: string;
+  notes: string | null;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
+ * A day, as text or a Date — and nothing else. `z.coerce.date()` alone runs `new Date(input)`,
+ * which turns `null`, `0` and `true` into 1970-01-01: a required date sent as null would be
+ * recorded on the epoch, and a PATCH from a cleared date box would move the record there. The
+ * year is held to four digits, Cairo's day included (hence below 9999): the server's Cairo-day
+ * arithmetic is defined over `YYYY-MM-DD`, and anything wider would be a 500 rather than a 400.
+ */
+const day = z
+  .union([z.string(), z.date()])
+  .pipe(z.coerce.date())
+  .refine((value) => {
+    const year = value.getUTCFullYear();
+    return year >= 1000 && year < 9999;
+  }, 'a calendar day, YYYY-MM-DD');
+const notes = z.string().trim().min(1).max(500);
+
+export const CreateFleetDriverExtraSchema = z
+  .object({
+    employeeId: objectId(),
+    date: day,
+    dutyId: objectId(),
+    notes: notes.nullish(),
+  })
+  .strict();
+export type CreateFleetDriverExtra = z.infer<typeof CreateFleetDriverExtraSchema>;
+
+/**
+ * Every field may change, the driver included: a record entered under the wrong driver is fixed in
+ * place rather than deleted and typed again. The one-per-day rule is checked again on the result.
+ */
+export const UpdateFleetDriverExtraSchema = z
+  .object({
+    employeeId: objectId().optional(),
+    date: day.optional(),
+    dutyId: objectId().optional(),
+    notes: notes.nullish().optional(),
+    version: z.number().int().min(0),
+  })
+  .strict();
+export type UpdateFleetDriverExtra = z.infer<typeof UpdateFleetDriverExtraSchema>;
+
+/**
+ * The filters the list and the summary share. Code and name are resolved to ids in the browser
+ * from the drivers' roster (the screen's picker searches both), so the server filters on ids:
+ * at most a page's worth, and a caller whose search matches more refuses rather than send a
+ * truncated `$in` — a filter that lies.
+ */
+const extraFilters = {
+  driverEmployeeIds: listQuery(objectId(), MAX_PAGE_SIZE),
+  dutyIds: listQuery(objectId()),
+  /** The first day, inclusive. */
+  from: day.optional(),
+  /** The last day, inclusive. */
+  to: day.optional(),
+};
+
+const toNotBeforeFrom = (
+  value: { from?: Date | undefined; to?: Date | undefined },
+  ctx: z.RefinementCtx,
+): void => {
+  if (value.from !== undefined && value.to !== undefined && value.to < value.from) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['to'],
+      message: 'the period cannot end before it starts',
+    });
+  }
+};
+
+export const ListFleetDriverExtrasQuerySchema = PaginationQuerySchema.extend({
+  /** Several columns at once — see `parseFleetSort`. `sortBy`/`sortDir` still carry the first. */
+  sort: fleetSortQuery(),
+  ...extraFilters,
+})
+  .strict()
+  .superRefine(toNotBeforeFrom);
+export type ListFleetDriverExtrasQuery = z.infer<typeof ListFleetDriverExtrasQuerySchema>;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Both ends are required here: a summary is always OF a period, and the period is capped. */
+export const FleetDriverExtraSummaryQuerySchema = z
+  .object({ ...extraFilters, from: day, to: day })
+  .strict()
+  .superRefine((value, ctx) => {
+    toNotBeforeFrom(value, ctx);
+    const days = Math.floor((value.to.getTime() - value.from.getTime()) / DAY_MS) + 1;
+    if (days > FLEET_DRIVER_EXTRA_MAX_PERIOD_DAYS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['to'],
+        message: `a summary covers at most ${String(FLEET_DRIVER_EXTRA_MAX_PERIOD_DAYS)} days`,
+      });
+    }
+  });
+export type FleetDriverExtraSummaryQuery = z.infer<typeof FleetDriverExtraSummaryQuerySchema>;
+
+/** One driver over the period: how many extra shifts, and how many under each «التمام». */
+export interface FleetDriverExtraSummaryRowDto {
+  employeeId: string;
+  count: number;
+  byDuty: { dutyId: string; count: number }[];
+}
+
+export interface FleetDriverExtraSummaryDto {
+  /** The period actually summarised, as `YYYY-MM-DD`. */
+  from: string;
+  to: string;
+  /** Extra shifts in the period, over every driver. */
+  total: number;
+  /** One row per driver who had at least one, the most first. Not paged: a row per driver. */
+  rows: FleetDriverExtraSummaryRowDto[];
+}

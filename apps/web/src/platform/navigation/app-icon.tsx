@@ -23,6 +23,7 @@ import {
   FingerprintIcon,
   GoldIcon,
   GridIcon,
+  HistoryIcon,
   HomeIcon,
   InboxIcon,
   LayersIcon,
@@ -82,6 +83,9 @@ const REGISTRY: Record<string, NavIcon> = {
   // مخالفات السيارات — «خلى شاشة المخالفات x». The cross is what a mark against a car IS, and it
   // is the one glyph in the rail nobody has to be taught.
   x: CloseIcon,
+  // إضافي السائقين — the days a driver worked an extra shift: a clock, the one glyph about time
+  // worked that no Fleet row wears yet (the attendance row has the calendar).
+  clock: HistoryIcon,
   // Department (category) tiles — categories resolve through this same registry.
   briefcase: BriefcaseIcon,
   monitor: MonitorIcon,

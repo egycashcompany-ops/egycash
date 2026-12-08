@@ -77,6 +77,9 @@ export const FLEET_CATALOG_KINDS = [
   // «مصروفات التراخيص»: the items a licensing-expenses memo lists — «براءة ذمة», «تأمين إجباري»,
   // «ضرائب»… The department's own vocabulary, so the screen picks from a list an admin keeps.
   'licenseExpenseItem',
+  // «تمام الإضافي»: what a driver's extra shift was on — ATM, عمليات, احتياطي… — on «إضافي
+  // السائقين». A list the department keeps, seeded with those three and extended from the catalogs.
+  'extraShiftDuty',
 ] as const;
 export const FleetCatalogKindSchema = z.enum(FLEET_CATALOG_KINDS);
 export type FleetCatalogKind = z.infer<typeof FleetCatalogKindSchema>;

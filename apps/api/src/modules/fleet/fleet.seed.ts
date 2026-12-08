@@ -116,6 +116,17 @@ export const seedFleet = async (): Promise<void> => {
     });
   }
 
+  // «تمام الإضافي»: what a driver's extra shift was on, so «إضافي السائقين» opens with the three the
+  // owner named. Ordinary catalog data — renamable, archivable, extendable from /fleet/catalogs.
+  const extraShiftDuties: { ar: string; en: string }[] = [
+    { ar: 'ATM', en: 'ATM' },
+    { ar: 'عمليات', en: 'Operations' },
+    { ar: 'احتياطي', en: 'Standby' },
+  ];
+  for (const name of extraShiftDuties) {
+    await fleetCatalogItemService.ensure({ kind: 'extraShiftDuty', name, countsForAlarm: false });
+  }
+
   // The three catalogs added for the vehicle registry (licenseClass, operation, insuranceCompany)
   // are deliberately NOT seeded with values: the admin names them, and guessing a house's
   // operating groups or insurers would put fiction in a dropdown people then pick from. The

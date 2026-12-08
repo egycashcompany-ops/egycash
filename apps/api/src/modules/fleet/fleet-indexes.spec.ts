@@ -146,6 +146,8 @@ describe('the real Fleet schemas, planned', () => {
       'fleet_maintenance_visits.ux_open_visit',
       'fleet_odometer_logs.ux_open_period',
       'fleet_duty_assignments.ux_vehicle_date',
+      // One extra shift per driver per day (owner, 2026-12-08) — «إضافي السائقين».
+      'fleet_driver_extras.ux_driver_day',
       'fleet_fixed_crews.ux_fixed_vehicle',
       'fleet_driver_profiles.ux_employee_kind',
       'fleet_catalog_items.ux_kind_name_ar',

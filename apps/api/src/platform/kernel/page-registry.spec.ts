@@ -66,7 +66,9 @@ describe('the assembled page registry', () => {
   // `.manage`, `.transfer`, `.agent`), all on `it.fingerprint-machines`.
   // IT's employee tasks (FR-23) added one page and its two keys (`itEmployeeTask.view`, `.assign`),
   // both on `it.employee-tasks`.
-  it('declares 95 pages over 345 permissions', () => {
+  // Fleet's drivers' extra shifts added one page and its four keys (`fleetDriverExtra.view`,
+  // `.create`, `.edit`, `.delete`), all on `fleet.driver-extras`.
+  it('declares 96 pages over 349 permissions', () => {
     // The 89th is `hr.attendance-devices` (AT-D4), and it adds NO key: it is the screen the two
     // `attendanceDevice` keys were declared for in AT-D1 and left waiting on. A page arriving
     // without a permission is the healthy direction — a screen built for keys that already
@@ -79,8 +81,9 @@ describe('the assembled page registry', () => {
     // The 91st to 93rd are the phone check-in's areas, registered phones and refused attempts.
     // The 94th is IT's fingerprint machines (`it.fingerprint-machines`).
     // The 95th is IT's employee tasks (`it.employee-tasks`).
-    expect(pages).toHaveLength(95);
-    expect(permissions).toHaveLength(345);
+    // The 96th is Fleet's drivers' extra shifts (`fleet.driver-extras`).
+    expect(pages).toHaveLength(96);
+    expect(permissions).toHaveLength(349);
   });
 
   /**
@@ -184,8 +187,11 @@ describe('the assembled page registry', () => {
    *
    * IT's employee tasks add two keys over one page, both assigned to `it.employee-tasks`. The
    * unassigned count does not move.
+   *
+   * Fleet's drivers' extra shifts add four keys over one page, every one assigned to
+   * `fleet.driver-extras`. The unassigned count does not move.
    */
-  it('assigns 318 permissions to a page and leaves 27 deliberately unassigned', () => {
+  it('assigns 322 permissions to a page and leaves 27 deliberately unassigned', () => {
     const assigned = permissions.filter((p) => p.pageId !== null);
     // `hiringRequirement.manage` arrives WITH its page, so it lands here and the unassigned count
     // below does not move — the same shape as `insuranceJobTitle.manage` before it.
@@ -200,7 +206,8 @@ describe('the assembled page registry', () => {
     // 311: the phone check-in's five keys, each WITH its screen.
     // 316: IT's fingerprint machines' five keys, each WITH its screen.
     // 318: IT's employee tasks' two keys, each WITH its screen.
-    expect(assigned).toHaveLength(318);
+    // 322: Fleet's drivers' extra shifts' four keys, each WITH its screen.
+    expect(assigned).toHaveLength(322);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.
@@ -238,7 +245,8 @@ describe('the assembled page registry', () => {
     // HR's 42nd to 44th are the phone check-in's three screens (D13).
     // IT's thirteenth is the fingerprint machines (`it.fingerprint-machines`), and its fourteenth
     // the employee tasks (`it.employee-tasks`).
-    expect(Object.fromEntries(byModule)).toEqual({ platform: 18, hr: 44, fleet: 19, it: 14 });
+    // Fleet's twentieth is the drivers' extra shifts (`fleet.driver-extras`).
+    expect(Object.fromEntries(byModule)).toEqual({ platform: 18, hr: 44, fleet: 20, it: 14 });
   });
 
   // Named rather than counted, because "which permissions have no home" is the question a reviewer

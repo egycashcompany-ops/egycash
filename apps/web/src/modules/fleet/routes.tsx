@@ -8,6 +8,7 @@
 //   /fleet/vehicles (+/:id)   fleetVehicle.view            FW-3 / FW-4
 //   /fleet/drivers (+/:id)    fleetDriver.view             FW-5
 //   /fleet/attendance         fleetAvailability.view       FW-5
+//   /fleet/driver-extras      fleetDriverExtra.view        إضافي السائقين
 //   /fleet/odometer           fleetOdometer.view           FW-6
 //   /fleet/maintenance        fleetMaintenance.view        FW-6
 //   /fleet/maintenance-alarms fleetOdometer.view           FW-6
@@ -56,6 +57,7 @@ import { VehicleDetailPage } from './pages/VehicleDetailPage';
 import { DriversListPage } from './pages/DriversListPage';
 import { DriverProfilePage } from './pages/DriverProfilePage';
 import { AttendancePage } from './pages/AttendancePage';
+import { DriverExtrasPage } from './pages/DriverExtrasPage';
 import { OdometerPage } from './pages/OdometerPage';
 import { MaintenancePage } from './pages/MaintenancePage';
 import { MaintenanceAlarmsPage } from './pages/MaintenanceAlarmsPage';
@@ -144,6 +146,14 @@ export default function FleetRoutes(): JSX.Element {
             element={
               <RequirePermission permission="fleetAvailability.view">
                 <AttendancePage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="driver-extras"
+            element={
+              <RequirePermission permission="fleetDriverExtra.view">
+                <DriverExtrasPage />
               </RequirePermission>
             }
           />

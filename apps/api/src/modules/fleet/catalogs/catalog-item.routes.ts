@@ -35,6 +35,10 @@ export const buildFleetCatalogRouter = (): Router => {
    * was showing, and a violations clerk could not choose a type at all. Neither failure said
    * anything: the request 403s and the select is simply empty.
    *
+   * `fleetDriverExtra.view` reads `extraShiftDuty` — «التمام» on «إضافي السائقين». That screen
+   * also needs `fleetDriver.view`: its driver picker and the drivers' names come from
+   * `/fleet/people`, which answers under that grant and no other.
+   *
    * `fleetCatalog.manage` is in the list for a plainer reason — without it, whoever administers
    * the catalogs could create and rename items but could not LIST them.
    *
@@ -50,6 +54,7 @@ export const buildFleetCatalogRouter = (): Router => {
       'fleetMaintenance.view',
       'fleetRoster.view',
       'fleetViolation.view',
+      'fleetDriverExtra.view',
       'fleetCatalog.manage',
     ),
     validate({ query: ListFleetCatalogQuerySchema }),

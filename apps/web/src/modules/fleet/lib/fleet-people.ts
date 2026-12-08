@@ -13,6 +13,7 @@
 // `employee.view`; the roster is one list under Fleet's own grant, so the batching, the per-id
 // failure handling and the HR permission all go with it.
 import { type QueryClient } from '@tanstack/react-query';
+import { type FleetPersonDto } from '@ecms/contracts';
 import { listFleetPeople } from '../api/fleet-api';
 
 /** The one key this list lives under — the same one `useFleetPeople` subscribes to. */
@@ -59,4 +60,27 @@ export const personCell = (
 ): string => {
   if (employeeId === null) return legacyName ?? '';
   return names.get(employeeId) ?? employeeId.slice(-8);
+};
+
+/**
+ * Fleet's people, keyed by employee id — code and name both, for a sheet that prints the code.
+ *
+ * TODAY'S roster, the one the screen's own cells read, under the same key: the sheet and the
+ * table name the same people and leave the same ones as an id. The drivers who have LEFT are named
+ * on the violations screen and nowhere else (the owner's rule, `WithExitedDrivers`), so a sheet
+ * does not reach past it either. Unreadable answers EMPTY, as `fetchEmployeeNames` does.
+ */
+export const fetchFleetPeople = async (
+  queryClient: QueryClient,
+): Promise<Map<string, FleetPersonDto>> => {
+  try {
+    const roster = await queryClient.fetchQuery({
+      queryKey: FLEET_PEOPLE_KEY,
+      queryFn: () => listFleetPeople(),
+      staleTime: 5 * 60_000,
+    });
+    return new Map(roster.map((person) => [person.employeeId, person]));
+  } catch {
+    return new Map();
+  }
 };

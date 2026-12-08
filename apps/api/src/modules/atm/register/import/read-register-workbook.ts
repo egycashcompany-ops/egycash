@@ -13,7 +13,9 @@
 //      `ATMs` — each through a byte counter that stops the inflation past its cap (a zip bomb
 //      cannot grow further than that, and no other sheet is inflated at all);
 //   2. those five are re-zipped in memory, worksheet LAST, so the reader has the shared strings
-//      before it meets the sheet and parses the sheet straight from the stream;
+//      before it meets the sheet and parses the sheet straight from the stream. Only a trailer of
+//      zeros that the reader skips comes after it (`shared/xlsx/reader-trailer.ts`): without it,
+//      unzipper 0.12 reaches the end of a small zip before it has handed the sheet over;
 //   3. that reduced zip is streamed, row by row, and the loop stops at the `END` sentinel.
 //
 // Both libraries are CommonJS and are loaded with `await import` at the point of use — never at
@@ -37,6 +39,7 @@ import { ErrorCodes, type ApiErrorDetail } from '@ecms/contracts';
 // Type-only: erased at build, so JSZip itself is still loaded only by the `await import` below.
 import type { JSZipObject } from 'jszip';
 import { AppError } from '../../../../shared/errors';
+import { READER_TRAILER_PATH, readerTrailer } from '../../../../shared/xlsx/reader-trailer';
 import { EMPTY_CELL, unwrapCellValue, type RawCell } from './cell-convert';
 import {
   REGISTER_COLUMN_COUNT,
@@ -340,7 +343,10 @@ const sheetPathOf = (workbookXml: string, relsXml: string, sheetName: string): s
 };
 
 export interface ReducedWorkbook {
-  /** rels, workbook, styles, shared strings, then the named sheets — nothing else, STORE only. */
+  /**
+   * rels, workbook, styles, shared strings, the named sheets, then the reader trailer
+   * (`shared/xlsx/reader-trailer.ts`) — nothing else, STORE only.
+   */
   buffer: Buffer;
   /** Excel's 1904 date system flag (`<workbookPr date1904="1">`). */
   date1904: boolean;
@@ -438,8 +444,9 @@ export const reduceWorkbookToSheets = async (
 
   // JSZip writes entries in insertion order, so every sheet arrives after the shared strings. The
   // ORIGINAL path is kept when the reader recognises it; any other spelling gets the first free
-  // `sheetN.xml` (the reader then names nothing by it — `readSheetRows` goes by position).
-  // `createFolders: false` — exactly these entries, no directory records beside them.
+  // `sheetN.xml` (the reader then names nothing by it — `readSheetRows` goes by position). The
+  // reader trailer comes last, so that every sheet is handed over before unzipper reaches the end
+  // of the zip. `createFolders: false` — exactly these entries, no directory records beside them.
   const kept = new Set(sheets.map((s) => s.path).filter((p) => READER_SHEET_PATH.test(p)));
   const written = new Set<string>();
   const targetOf = (sheetPath: string): string => {
@@ -460,6 +467,7 @@ export const reduceWorkbookToSheets = async (
     written.add(target);
     reduced.file(target, sheetBytes[i] ?? Buffer.alloc(0), only);
   });
+  reduced.file(READER_TRAILER_PATH, readerTrailer(), only);
   const buffer = await reduced.generateAsync({ type: 'nodebuffer', compression: 'STORE' });
   const date1904 = startTags(workbookText, 'workbookPr').some((tag) =>
     [...attributes(tag)].some(

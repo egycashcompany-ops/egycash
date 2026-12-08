@@ -95,6 +95,7 @@ const ROW: SecurityEmployeeDto = {
   birthDate: '1991-04-11',
   educationLevel: 'secondary',
   militaryStatus: 'completed',
+  hiredAt: '2019-03-01',
 };
 
 const VIEW = 'securityEmployee.view';
@@ -208,5 +209,63 @@ describe('«بيانات الموظفين» — the filters come back from the U
     // added or closed.
     const html = render('/security/employees?dept=catalog%3Acat-atm');
     expect(html).toContain('الصراف الآلى');
+  });
+});
+
+/**
+ * «تاريخ التعيين» (SEC-1c) — the column's PLACE and the range's two boxes.
+ *
+ * The owner asked for it «ف اخر الجدول خالص مع المحافظه علي المسافات», and a column order is
+ * exactly the kind of thing that drifts back on the next edit unless something pins it.
+ */
+describe('«بيانات الموظفين» — the hire date', () => {
+  it('puts «تاريخ التعيين» last, after «العنوان»', () => {
+    // INSIDE THE HEAD ROW. The bar's own «تاريخ التعيين من» starts with the same words and is
+    // printed above the table, so a search of the whole document finds the filter, not the column.
+    const html = render();
+    const head = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
+    const hired = head.indexOf(ar('security.employees.columns.hiredAt'));
+    const address = head.indexOf(ar('security.employees.columns.address'));
+    expect(hired).toBeGreaterThan(-1);
+    expect(address).toBeGreaterThan(-1);
+    expect(hired).toBeGreaterThan(address);
+    // And nothing after it: it is the LAST header cell in the row.
+    expect(head.slice(hired)).not.toMatch(/<th\b/);
+  });
+
+  it('prints the day on the row', () => {
+    // The register's own date formatting, the same the birth date gets.
+    expect(render()).toContain('٢٠١٩');
+  });
+
+  it('offers the two day boxes on the filter bar', () => {
+    const html = render();
+    expect(html).toContain(ar('security.employees.filters.hiredFrom'));
+    expect(html).toContain(ar('security.employees.filters.hiredTo'));
+    expect(html).toMatch(/<input[^>]*type="date"/);
+  });
+
+  it('brings both days back from the URL', () => {
+    // A link kept from last month still asks the question it was written with.
+    const html = render('/security/employees?hiredFrom=2019-01-01&hiredTo=2025-12-31');
+    expect(html).toContain('value="2019-01-01"');
+    expect(html).toContain('value="2025-12-31"');
+  });
+
+  it('caps each box with the other, so a backwards range cannot be picked', () => {
+    // `max` on «من» and `min` on «إلى» — the picker itself refuses the impossible span, which is
+    // better than a table that empties and leaves the reader guessing why.
+    const html = render('/security/employees?hiredFrom=2019-01-01&hiredTo=2025-12-31');
+    expect(html).toContain('max="2025-12-31"');
+    expect(html).toContain('min="2019-01-01"');
+  });
+
+  it('counts a day on its own as a filter the reset can clear', () => {
+    // One box filled is a filtered register, so the bar offers its reset — which it only does
+    // once something is actually filtered. Either box alone has to be enough.
+    const clear = ar('common.filters.clear');
+    expect(render()).not.toContain(clear);
+    expect(render('/security/employees?hiredFrom=2019-01-01')).toContain(clear);
+    expect(render('/security/employees?hiredTo=2025-12-31')).toContain(clear);
   });
 });

@@ -161,7 +161,7 @@ export const CrewPlanSlot = ({
               : {
                   why: wrong,
                   badge: t(`operations.crewPlan.wrongSlot.badge.${wrong}`),
-                  // §20 — somebody marked neither has his own advice (`heldWordsOf`); §21 (P7) —
+                  // §20 — somebody marked neither has his own advice (`heldWordsOf`); §21 (P9) —
                   // the page's extra role (the ATM reserve) his own, for a slot of a specialist.
                   reason:
                     extra !== null && extra.has(member.employeeId) && wrong === 'notSpecialist'

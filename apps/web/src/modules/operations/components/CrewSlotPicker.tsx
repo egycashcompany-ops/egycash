@@ -156,8 +156,8 @@ export interface SlotPickerProps {
     list: (search: string) => { options: PickOption[]; free: number };
     roles: readonly CrewRole[];
     /**
-     * §21 (RT-12): the list ends with the page's extra role (P7, the ATM board's reserves) — the
-     * strip then ends «ثم {word}». Opt-in; it says nothing without P7.
+     * §21 (RT-12): the list ends with the page's extra role (P9, the ATM board's reserves) — the
+     * strip then ends «ثم {word}». Opt-in; it says nothing without P9.
      */
     extraLast?: boolean | undefined;
   };
@@ -193,7 +193,7 @@ export const useSlotPickerParts = ({
   const t = useT();
   // «في التشغيلة — اختياره ينقله إلى هنا» on the board; «في الطاقم الثابت — …» on its screen.
   const scope = useCrewPlanScope();
-  // P7 (§21): the page's extra role — its avatar's tone, and the strip's last words.
+  // P9 (§21): the page's extra role — its avatar's tone, and the strip's last words.
   const extra = useCrewPlanExtraRole();
   const locale = useAppSelector((state) => state.locale.locale);
   const id = useId();

@@ -110,6 +110,41 @@ class ItEmployeeTaskRepository extends BaseRepository<ItEmployeeTaskDoc> {
   }
 
   /**
+   * Whether the caller can read at least one task this person created, is an assignee of, or
+   * commented on — the photo route asks (§13.2). The read rule (§5.1) as one existence query; only
+   * when that finds none, one aggregation over the person's comments, so that a stand-in manager's
+   * or a removed assignee's comment shows their face too.
+   */
+  async hasReadableTaskWith(ctx: AuthContext, userId: string): Promise<boolean> {
+    if (!Types.ObjectId.isValid(userId)) return false;
+    const person = oid(userId);
+    const found = await this.model
+      .exists(this.readable(ctx, { $or: [{ createdBy: person }, { 'assignees.userId': person }] }))
+      .exec();
+    if (found !== null) return true;
+    const commentedOn = await ItEmployeeTaskEventModel.aggregate<{ _id: Types.ObjectId }>([
+      { $match: { actorUserId: person, type: 'commented', isDeleted: false } },
+      { $group: { _id: '$subjectId' } },
+      {
+        $lookup: {
+          from: this.model.collection.name,
+          let: { task: '$_id' },
+          pipeline: [
+            { $match: { $expr: { $eq: ['$_id', '$$task'] } } },
+            { $match: this.readable(ctx) },
+            { $limit: 1 },
+            { $project: { _id: 1 } },
+          ],
+          as: 'readable',
+        },
+      },
+      { $match: { 'readable.0': { $exists: true } } },
+      { $limit: 1 },
+    ]).exec();
+    return commentedOn.length > 0;
+  }
+
+  /**
    * The task this creator's request id already made — over every row, as the unique index counts
    * them: the id is that task's, whatever has happened to it since.
    */

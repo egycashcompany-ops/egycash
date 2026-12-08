@@ -33,7 +33,7 @@ import { Dialog } from '../../../shared/ui/Dialog';
 import { Button } from '../../../shared/ui/Button';
 import { Field, Input, Textarea } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { ApiError } from '../../../shared/lib/api-client';
+import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
 import { cn } from '../../../shared/lib/cn';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatNumber } from '../../../shared/lib/format';
@@ -42,7 +42,13 @@ import {
   useRefreshEmployeeTasks,
   useUpdateEmployeeTask,
 } from '../api/employee-tasks-api';
-import { ignoreFileDrops, rebaseTaskEdit, withinUploadWindow } from '../lib/employee-tasks';
+import {
+  ignoreFileDrops,
+  notItStaffIds,
+  personName,
+  rebaseTaskEdit,
+  withinUploadWindow,
+} from '../lib/employee-tasks';
 import { newClientId } from '../lib/vehicle-check-form';
 import { SoftwareProductPicker } from './SoftwareProductPicker';
 import { TaskPeoplePicker, type TaskPerson } from './TaskPeoplePicker';
@@ -176,6 +182,32 @@ export const EmployeeTaskDialog = ({
     }
   };
 
+  /**
+   * A save refused, said in full: a toast's title is one line, so the reason goes beneath a short
+   * title, and a `NOT_IT_STAFF` refusal names who is not IT staff (§13.1) — a department can be
+   * unticked between the pick and the press. A save that met no answer once it had left may have
+   * been made (ADR-044 decision 2): never «not saved», a warning under a neutral title, and the
+   * board is read again (the mutation's own `onError`). Pressing again is safe — the create's
+   * request id makes it the same task, and an edit carries its version.
+   */
+  const sayNotSaved = (error: unknown): void => {
+    if (unansweredAs(error) === 'outcomeUnknown') {
+      toast.warning(t('it.employeeTasks.dialog.noAnswer'), errorMessage(error, locale));
+      return;
+    }
+    const names = notItStaffIds(error)
+      .map((userId) => form.people.find((person) => person.userId === userId))
+      .filter((person): person is TaskPerson => person !== undefined)
+      .map((person) => personName(person.name, locale));
+    const reason = errorMessage(error, locale);
+    toast.error(
+      t('it.employeeTasks.dialog.notSaved'),
+      names.length === 0
+        ? reason
+        : `${t('it.employeeTasks.dialog.notItStaff', { names: names.join(locale === 'ar' ? '، ' : ', ') })} ${reason}`,
+    );
+  };
+
   const submitCreate = async (): Promise<void> => {
     try {
       const made = await create.mutateAsync({
@@ -195,7 +227,7 @@ export const EmployeeTaskDialog = ({
       setSaved(made);
       await sendImages(made);
     } catch (error) {
-      toast.error(errorMessage(error, locale));
+      sayNotSaved(error);
     }
   };
 
@@ -224,7 +256,7 @@ export const EmployeeTaskDialog = ({
         toast.warning(t('it.employeeTasks.stale'));
         return;
       }
-      toast.error(errorMessage(error, locale));
+      sayNotSaved(error);
     }
   };
 

@@ -14,6 +14,7 @@ import {
   MERGED_RANGES_MAX,
   readMergedRanges,
 } from './one-sheet-zip';
+import { READER_TRAILER_PATH } from './reader-trailer';
 
 class Refused extends Error {
   constructor(
@@ -96,13 +97,17 @@ const entries = async (buffer: Buffer): Promise<Record<string, string>> => {
   return out;
 };
 
+/** The kept parts, in order, without the reader trailer that ends every reduction. */
+const partsOf = (kept: Record<string, string>): string[] =>
+  Object.keys(kept).filter((name) => name !== READER_TRAILER_PATH);
+
 const TWO_TABS = [
   { name: 'Balances', path: 'xl/worksheets/sheet1.xml' },
   { name: 'Notes', path: 'xl/worksheets/sheet2.xml' },
 ];
 
 describe('which sheet is kept', () => {
-  it("'first' keeps the first tab only — rels, workbook, styles, shared strings, then the sheet", async () => {
+  it("'first' keeps the first tab only — rels, workbook, styles, shared strings, the sheet, then the reader trailer", async () => {
     const reduced = await reduceToOneSheet(
       await workbook(TWO_TABS),
       'first',
@@ -117,6 +122,7 @@ describe('which sheet is kept', () => {
       'xl/styles.xml',
       'xl/sharedStrings.xml',
       'xl/worksheets/sheet1.xml',
+      READER_TRAILER_PATH,
     ]);
     expect(kept['xl/worksheets/sheet1.xml']).toContain('Balances');
     expect(reduced.sheetName).toBe('Balances');
@@ -137,7 +143,7 @@ describe('which sheet is kept', () => {
       ERRORS,
     );
     const kept = await entries(reduced.buffer);
-    expect(Object.keys(kept).at(-1)).toBe('xl/worksheets/sheet3.xml');
+    expect(partsOf(kept).at(-1)).toBe('xl/worksheets/sheet3.xml');
     expect(Object.keys(kept)).not.toContain('xl/worksheets/sheet1.xml');
     expect(reduced.sheetName).toBe('عهدة فرع طنطا');
     // A tab with no state at all is visible; a workbook whose every tab is hidden has none.
@@ -173,7 +179,7 @@ describe('which sheet is kept', () => {
       ERRORS,
     );
     const kept = await entries(reduced.buffer);
-    expect(Object.keys(kept).at(-1)).toBe('xl/worksheets/sheet2.xml');
+    expect(partsOf(kept).at(-1)).toBe('xl/worksheets/sheet2.xml');
     expect(kept['xl/worksheets/sheet2.xml']).toContain('Notes');
     expect(Object.keys(kept)).not.toContain('xl/worksheets/sheet1.xml');
   });
@@ -186,7 +192,7 @@ describe('which sheet is kept', () => {
       later(),
       ERRORS,
     );
-    expect(Object.keys(await entries(reduced.buffer)).at(-1)).toBe('xl/worksheets/sheet1.xml');
+    expect(partsOf(await entries(reduced.buffer)).at(-1)).toBe('xl/worksheets/sheet1.xml');
   });
 
   it('no such tab, or a workbook with none → missingSheet', async () => {

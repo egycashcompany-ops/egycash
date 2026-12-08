@@ -3,6 +3,7 @@
 // for every step, edit, return, confirmation, cancellation and removed image — «أحمد علي: جارٍ العمل
 // عليها · 10:42». A removed assignee is named from the row itself, since they are no longer on the
 // task; a comment's images are the task's own (`images[].commentId`), which the page already holds.
+// A comment's round icon is its author's photo, or their initials (§13.2).
 import {
   isItEmployeeTaskClosed,
   type ItEmployeeTaskDto,
@@ -14,8 +15,9 @@ import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { cn } from '../../../shared/lib/cn';
 import { formatBusinessDateTime } from '../../../shared/lib/format';
-import { initialsOf, personName, STEP_DOT } from '../lib/employee-tasks';
+import { personName, STEP_DOT } from '../lib/employee-tasks';
 import { TaskImageThumbs } from './EmployeeTaskImages';
+import { PersonFace } from './PersonFace';
 
 /** May this reader remove this image: its poster while the task is open, or a manager at any time. */
 export const mayRemoveImage = (
@@ -89,12 +91,11 @@ export const EmployeeTaskThread = ({
               data-thread-comment={entry.id}
               className="flex gap-3 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
             >
-              <span
-                aria-hidden="true"
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-100 text-xs font-bold text-brand-800 dark:bg-brand-950 dark:text-brand-200"
-              >
-                {initialsOf(author)}
-              </span>
+              <PersonFace
+                userId={entry.actor?.userId ?? null}
+                name={author}
+                className="h-8 w-8 bg-brand-100 text-xs font-bold text-brand-800 dark:bg-brand-950 dark:text-brand-200"
+              />
               <div className="min-w-0 flex-1 space-y-2">
                 <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
                   <span className="font-semibold text-slate-900 dark:text-white">{author}</span>

@@ -4,13 +4,17 @@
 // What a mocked spec cannot see: the read rule's union of `own`, the view key's scope and the
 // assign key's scope over the assignees' placements; coverage and the stand-in rule against real
 // grants on real org paths (branches, departments and sections created through the organization
-// routes); the five-step assignee classification over the user service and RBAC; the retries,
-// the conditional comment update and the conditional image `$push` against a real replica set; the
-// Files category, the authorizer on the platform's own file routes; the notices as rows; and the
+// routes); the six-step assignee classification over the user service, the directory's IT staff
+// (§13.1) and RBAC; the retries, the conditional comment update and the conditional image `$push`
+// against a real replica set; the Files category, the authorizer on the platform's own file routes;
+// a person's photo read from HR through the directory seam (§13.2); the notices as rows; and the
 // events in the outbox.
 //
-// Every person here is invented. Employee logins are linked to an employee id planted on the user
-// (the compliance spec's way), and hold Employee Self-Service at `own`, as HR gives it.
+// Every person here is invented. Employee logins are linked to an HR employee record filed where the
+// login is placed (written straight to the collection, as the security specs file theirs), and hold
+// Employee Self-Service at `own`, as HR gives it. The fixture's three departments are the ones
+// chosen in «إدارات الفنيين» (`it.technicianDepartmentIds`), so their people are IT staff (§13.1);
+// a fourth, A3, is not chosen.
 import { randomUUID } from 'node:crypto';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
@@ -21,11 +25,14 @@ import {
   ErrorCodes,
   ItEmployeeTaskEvents,
   ItEmployeeTaskTemplates,
+  ItSettingKeys,
   SettingKeys,
   platformPermissions,
+  type ApiErrorDetail,
   type DataScope,
   type ItEmployeeTaskBoardDto,
   type ItEmployeeTaskDto,
+  type ItEmployeeTaskPeoplePageDto,
   type ItEmployeeTaskPersonDto,
   type ItEmployeeTaskReportableStep,
   type ItEmployeeTaskThreadEntryDto,
@@ -41,6 +48,8 @@ import {
   itEmployeeTaskRepository,
 } from '../../src/modules/it/employee-tasks';
 import { ItSoftwareProductModel } from '../../src/modules/it/software/product.model';
+import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import { employeeService } from '../../src/modules/hr/employee-management/employees';
 import { FileModel } from '../../src/platform/files/file.model';
 import { NotificationModel } from '../../src/platform/notifications/notification.model';
 import { OutboxModel } from '../../src/platform/kernel/outbox.model';
@@ -91,6 +100,7 @@ let branchB: string;
 let deptA1: string; // the section head's department, two sections
 let deptA2: string;
 let deptB1: string;
+let deptA3: string; // not one of «إدارات الفنيين»: its people are not IT staff
 let sectionX: string; // in A1
 let sectionY: string; // in A1
 
@@ -129,16 +139,89 @@ let essRoleId: string;
 let programId: string;
 let retiredProgramId: string;
 
+type Name = { first: { ar: string; en: string }; last: { ar: string; en: string } };
+
+/** Where HR files a login's employee record, when not where the login is placed (§13.1). */
+interface HrFile {
+  departmentId?: string;
+  status?: 'active' | 'exited';
+}
+
+let hrSeq = 0;
+
+/**
+ * The HR employee record behind an employee login: filed in the login's branch and department (a
+ * department nobody chose when the login has none), or where `hr` says; employed unless `hr` says
+ * the person left.
+ */
+const hrEmployee = async (
+  userId: string,
+  code: string,
+  name: Name,
+  placement: { branchId: string | null; departmentId: string | null },
+  hr: HrFile = {},
+): Promise<Types.ObjectId> => {
+  hrSeq += 1;
+  const hiredAt = new Date('2024-01-01T00:00:00.000Z');
+  const exitedAt = new Date('2026-06-30T00:00:00.000Z');
+  const branchId = new Types.ObjectId(placement.branchId ?? undefined);
+  const departmentId = new Types.ObjectId(hr.departmentId ?? placement.departmentId ?? undefined);
+  const exited = hr.status === 'exited';
+  const fullNameAr = `${name.first.ar} ${name.last.ar}`;
+  const [doc] = await EmployeeModel.create([
+    {
+      employeeNumber: String(9000 + hrSeq),
+      code,
+      status: hr.status ?? 'active',
+      personal: {
+        fullNameAr,
+        searchName: fullNameAr,
+        nationality: 'Egyptian',
+        nationalId: null,
+        contact: { primaryPhone: '01000000000', email: null },
+      },
+      employment: {
+        jobTitleId: new Types.ObjectId(),
+        departmentId,
+        sectionId: null,
+        branchId,
+        startDate: hiredAt,
+        salary: null,
+        employmentType: 'fullTime',
+        probationMonths: 3,
+      },
+      officer: null,
+      branchId,
+      departmentId,
+      sectionId: null,
+      userId: new Types.ObjectId(userId),
+      exit: exited
+        ? { type: 'resignation', reason: null, effectiveDate: exitedAt, eligibleForRehire: true }
+        : null,
+      hiredAt,
+      employmentPeriods: [
+        {
+          hiredAt,
+          exitedAt: exited ? exitedAt : null,
+          exitType: exited ? 'resignation' : null,
+        },
+      ],
+    },
+  ]);
+  return (doc as { _id: Types.ObjectId })._id;
+};
+
 const mkUser = async (
   email: string,
   options: {
     username: string;
-    name: { first: { ar: string; en: string }; last: { ar: string; en: string } };
+    name: Name;
     branchId: string | null;
     departmentId?: string | null;
     sectionId?: string | null;
     locale?: 'ar' | 'en';
     employee?: boolean;
+    hr?: HrFile;
     createdBy?: string;
   },
 ): Promise<string> => {
@@ -162,11 +245,39 @@ const mkUser = async (
   await userService.setPassword(id, PASSWORD, 'passwordReset');
   await userService.forceActivate(id);
   if (options.employee !== false) {
-    // An employee login: linked to an employee record (planted, as the compliance spec does).
-    await UserModel.updateOne({ _id: user._id }, { $set: { employeeId: new Types.ObjectId() } });
+    // An employee login: linked to its HR employee record, both ways, as HR links them.
+    const employeeId = await hrEmployee(
+      id,
+      options.username,
+      options.name,
+      { branchId: options.branchId, departmentId: options.departmentId ?? null },
+      options.hr,
+    );
+    await UserModel.updateOne({ _id: user._id }, { $set: { employeeId } });
   }
   return id;
 };
+
+/** The HR employee record behind a login. */
+const employeeOf = async (userId: string): Promise<string> =>
+  String((await UserModel.findById(userId).lean().exec())?.employeeId);
+
+/** «إدارات الفنيين» (`it.technicianDepartmentIds`), as an administrator chooses them. */
+const chooseItDepartments = (departmentIds: string[]): Promise<void> =>
+  settingsService.set(
+    {
+      userId: adminId,
+      sessionId: 'seed',
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+      locale: 'en',
+      permissions: { 'setting.edit': 'organization' },
+      permissionVersion: 1,
+      isPrivileged: true,
+    },
+    { key: ItSettingKeys.TechnicianDepartmentIds, scope: 'organization', value: departmentIds },
+  );
 
 const login = async (email: string): Promise<string> => {
   const res = await request(app).post('/api/v1/auth/login').send({ email, password: PASSWORD });
@@ -191,6 +302,7 @@ const person = async (
     assign?: DataScope;
     view?: DataScope;
     fileKeys?: boolean;
+    hr?: HrFile;
   },
 ): Promise<Person> => {
   const email = `et-${handle}@ecms.local`;
@@ -202,6 +314,7 @@ const person = async (
     departmentId: options.departmentId ?? null,
     sectionId: options.sectionId ?? null,
     ...(options.locale === undefined ? {} : { locale: options.locale }),
+    ...(options.hr === undefined ? {} : { hr: options.hr }),
   });
   await rbacService.ensureAssignment(id, essRoleId, 'own');
   if (options.assign !== undefined) {
@@ -425,6 +538,13 @@ beforeAll(async () => {
     departmentId: deptA1,
     name: { ar: 'المراجعة', en: 'Audit' },
   });
+  deptA3 = await org('/departments', {
+    code: 'ET-A3',
+    branchId: branchA,
+    name: { ar: 'الأمن', en: 'Security' },
+  });
+  // Only IT staff are given tasks (§13.1): the fixture's people work in these three.
+  await chooseItDepartments([deptA1, deptA2, deptB1]);
 
   // Self-service, as HR's seed built it and IT's seed widened it.
   const ess = await roleRepository.findByKey('employee-self-service');
@@ -749,13 +869,21 @@ describe('scope (design §5.1, §5.2)', () => {
 
 // ── People and assigning ────────────────────────────────────────────────────────────────────
 
-describe('people and assigning (design §5.2)', () => {
-  const picker = async (who: Person, query = ''): Promise<ItEmployeeTaskPersonDto[]> => {
-    const res = await as(who.token).get(`/people?pageSize=20${query}`);
-    expect(res.status, answer(res)).toBe(200);
-    return data<ItEmployeeTaskPersonDto[]>(res);
-  };
+/** One page of the picker, as `who` asks for it. */
+const pickerPage = async (who: Person, query = ''): Promise<ItEmployeeTaskPeoplePageDto> => {
+  const res = await as(who.token).get(`/people?pageSize=20${query}`);
+  expect(res.status, answer(res)).toBe(200);
+  return data<ItEmployeeTaskPeoplePageDto>(res);
+};
 
+/** The people the picker offers `who`, with IT departments chosen. */
+const picker = async (who: Person, query = ''): Promise<ItEmployeeTaskPersonDto[]> => {
+  const page = await pickerPage(who, query);
+  expect(page.configured).toBe(true);
+  return page.items;
+};
+
+describe('people and assigning (design §5.2)', () => {
   it('GET /people lists the active employee logins in scope, without the caller', async () => {
     const rows = await picker(secHead);
     const listed = rows.map((row) => row.userId).sort();
@@ -787,7 +915,11 @@ describe('people and assigning (design §5.2)', () => {
     expect(String(made?.createdBy)).toBe(ownAssigner.id);
     const res = await as(ownAssigner.token).get('/people');
     expect(res.status, answer(res)).toBe(200);
-    expect(data<unknown[]>(res)).toEqual([]);
+    expect(data<ItEmployeeTaskPeoplePageDto>(res)).toEqual({
+      configured: true,
+      items: [],
+      meta: { page: 1, pageSize: 20, totalItems: 0, totalPages: 1 },
+    });
   });
 
   it('the caller named → 422 SELF_ASSIGN', async () => {
@@ -887,6 +1019,351 @@ describe('people and assigning (design §5.2)', () => {
         'assigneeRemoved',
       ]),
     );
+  });
+});
+
+// ── IT staff only ───────────────────────────────────────────────────────────────────────────
+
+describe('IT staff only (design §13.1)', () => {
+  /** In section X — inside the section head's reach — and filed by HR in A3: not IT staff. */
+  let nonItX: string;
+  /** In section X, filed by HR in A1, and gone: HR says they left. */
+  let exitedX: string;
+  /** In section X, filed in A1: IT staff until HR moves them to A3 (below). */
+  let movedX: string;
+  /** Not IT staff, and without the view key: no role at all. */
+  let bareNonItX: string;
+
+  const inX = (): { branchId: string; departmentId: string; sectionId: string } => ({
+    branchId: branchA,
+    departmentId: deptA1,
+    sectionId: sectionX,
+  });
+
+  beforeAll(async () => {
+    nonItX = await mkUser('et-non-it-x@ecms.local', {
+      username: 'e-non-it-x',
+      name: { first: { ar: 'فريد', en: 'Farid' }, last: { ar: 'سالم', en: 'Salem' } },
+      ...inX(),
+      hr: { departmentId: deptA3 },
+    });
+    exitedX = await mkUser('et-exited-x@ecms.local', {
+      username: 'e-exited-x',
+      name: { first: { ar: 'نبيل', en: 'Nabil' }, last: { ar: 'جاد', en: 'Gad' } },
+      ...inX(),
+      hr: { status: 'exited' },
+    });
+    movedX = await mkUser('et-moved-x@ecms.local', {
+      username: 'e-moved-x',
+      name: { first: { ar: 'شريف', en: 'Sherif' }, last: { ar: 'وهبة', en: 'Wahba' } },
+      ...inX(),
+    });
+    for (const userId of [nonItX, exitedX, movedX]) {
+      await rbacService.ensureAssignment(userId, essRoleId, 'own');
+    }
+    bareNonItX = await mkUser('et-bare-non-it@ecms.local', {
+      username: 'e-bare-non-it',
+      name: { first: { ar: 'عادل', en: 'Adel' }, last: { ar: 'نور', en: 'Nour' } },
+      ...inX(),
+      hr: { departmentId: deptA3 },
+    });
+  });
+
+  it('the picker offers IT staff only, and pages over them alone', async () => {
+    const page = await pickerPage(secHead);
+    const offered = page.items.map((row) => row.userId);
+    expect(offered).toEqual(expect.arrayContaining([empX1.id, empX2.id, empX3.id, movedX]));
+    // In the reach, active employee logins — and not IT staff: filed in A3, or gone.
+    for (const userId of [nonItX, exitedX, bareNonItX]) expect(offered).not.toContain(userId);
+    expect(page.meta.totalItems).toBe(offered.length);
+    // Two a page: the pages hold exactly the same people, and count only them.
+    const walked: string[] = [];
+    for (let at = 1; ; at += 1) {
+      const res = await as(secHead.token).get(`/people?pageSize=2&page=${at}`);
+      expect(res.status, answer(res)).toBe(200);
+      const one = data<ItEmployeeTaskPeoplePageDto>(res);
+      expect(one.configured).toBe(true);
+      expect(one.meta.totalItems).toBe(offered.length);
+      expect(one.meta.totalPages).toBe(Math.ceil(offered.length / 2));
+      walked.push(...one.items.map((row) => row.userId));
+      if (at >= one.meta.totalPages) break;
+    }
+    expect(walked.sort()).toEqual([...offered].sort());
+  });
+
+  it('someone outside the IT departments, or who has left → 422 NOT_IT_STAFF at create', async () => {
+    for (const userId of [nonItX, exitedX]) {
+      const res = await create(secHead.token, { assigneeUserIds: [empX1.id, userId] });
+      expect(res.status, answer(res)).toBe(422);
+      expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF);
+    }
+  });
+
+  it('the refusal names each person refused, and only them, so the page can say who', async () => {
+    const res = await create(secHead.token, { assigneeUserIds: [empX1.id, nonItX, exitedX] });
+    expect(res.status, answer(res)).toBe(422);
+    const details = (res.body as { error: { details?: ApiErrorDetail[] } }).error.details ?? [];
+    expect(details.map((detail) => detail.message).sort()).toEqual([nonItX, exitedX].sort());
+    for (const detail of details) {
+      expect(detail).toEqual({
+        field: 'assigneeUserIds',
+        code: ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF,
+        message: detail.message,
+      });
+    }
+  });
+
+  it('… and at an edit’s addition, which changes nothing', async () => {
+    const task = await given(secHead, [empX1]);
+    const res = await as(secHead.token).patch(`/${task.id}`, {
+      version: task.version,
+      assigneeUserIds: [empX1.id, nonItX],
+    });
+    expect(res.status, answer(res)).toBe(422);
+    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF);
+    const after = await read(secHead, task.id);
+    expect(after.version).toBe(task.version);
+    expect(after.assignees.map((a) => a.userId)).toEqual([empX1.id]);
+  });
+
+  it('the check sits after «an active employee login» and before «holds the view key»', async () => {
+    // Not an employee login, so not IT staff either: the earlier step answers.
+    const login = await create(secHead.token, { assigneeUserIds: [systemX] });
+    expect(login.status, answer(login)).toBe(422);
+    expect(errorCode(login)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_ASSIGNABLE);
+    // Not IT staff, and without the view key: this step answers.
+    const staff = await create(secHead.token, { assigneeUserIds: [bareNonItX] });
+    expect(staff.status, answer(staff)).toBe(422);
+    expect(errorCode(staff)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF);
+  });
+
+  it('an edit keeps someone already on the task who has since left IT', async () => {
+    const task = await given(secHead, [movedX, empX1]);
+    // HR moves them to A3: no longer IT staff — not offered, and not given a new task.
+    const moved = new Types.ObjectId(deptA3);
+    await EmployeeModel.updateOne(
+      { _id: new Types.ObjectId(await employeeOf(movedX)) },
+      { $set: { departmentId: moved, 'employment.departmentId': moved } },
+    ).exec();
+    expect((await picker(secHead)).map((row) => row.userId)).not.toContain(movedX);
+    const fresh = await create(secHead.token, { assigneeUserIds: [movedX] });
+    expect(fresh.status, answer(fresh)).toBe(422);
+    expect(errorCode(fresh)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF);
+    // The edit keeps them, and adds somebody who is IT staff.
+    const res = await as(secHead.token).patch(`/${task.id}`, {
+      version: task.version,
+      title: 'تحديث برنامج الحسابات — بعد النقل',
+      assigneeUserIds: [movedX, empX1.id, empX2.id],
+    });
+    expect(res.status, answer(res)).toBe(200);
+    expect(data<ItEmployeeTaskDto>(res).assignees.map((a) => a.userId)).toEqual([
+      movedX,
+      empX1.id,
+      empX2.id,
+    ]);
+  });
+
+  it('with no department chosen nobody is IT staff: the picker says so, and a new assignee is refused', async () => {
+    await chooseItDepartments([]);
+    try {
+      expect(await pickerPage(secHead)).toEqual({
+        configured: false,
+        items: [],
+        meta: { page: 1, pageSize: 20, totalItems: 0, totalPages: 1 },
+      });
+      // At `own` too, which reads nobody either way.
+      expect((await pickerPage(ownAssigner)).configured).toBe(false);
+      const res = await create(secHead.token, { assigneeUserIds: [empX1.id] });
+      expect(res.status, answer(res)).toBe(422);
+      expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF);
+    } finally {
+      await chooseItDepartments([deptA1, deptA2, deptB1]);
+    }
+    expect((await picker(secHead)).map((row) => row.userId)).toContain(empX1.id);
+  });
+});
+
+// ── Photos ──────────────────────────────────────────────────────────────────────────────────
+
+describe('photos (design §13.2)', () => {
+  /** In section X, IT staff, and on no task: only the picker reaches them. */
+  let newcomerX: string;
+  /** In section X, inside the section head's reach, and not IT staff. */
+  let outsideItX: string;
+
+  /** The route's answer as bytes — a photo, or a refusal's JSON. */
+  const photo = (who: Person, userId: string) =>
+    request(app)
+      .get(`${PATH}/people/${userId}/photo`)
+      .set('Authorization', `Bearer ${who.token}`)
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      });
+  const refusal = (res: request.Response): string =>
+    (JSON.parse(String(res.body)) as { error?: { code?: string } }).error?.code ?? '';
+
+  /** HR files the photo of the employee behind `userId`, as its own photo route does. */
+  const givePhoto = async (userId: string): Promise<void> => {
+    await employeeService.setPhoto(
+      {
+        userId: adminId,
+        sessionId: 'seed',
+        branchId: null,
+        departmentId: null,
+        sectionId: null,
+        locale: 'en',
+        permissions: { 'employee.editPersonal': 'organization' },
+        permissionVersion: 1,
+        isPrivileged: false,
+      },
+      await employeeOf(userId),
+      { originalName: 'face.png', mime: 'image/png', size: PNG.length, buffer: PNG },
+      {
+        scope: 'organization',
+        userId: adminId,
+        branchId: null,
+        departmentId: null,
+        sectionId: null,
+      },
+    );
+  };
+
+  beforeAll(async () => {
+    const inX = { branchId: branchA, departmentId: deptA1, sectionId: sectionX };
+    newcomerX = await mkUser('et-newcomer-x@ecms.local', {
+      username: 'e-newcomer-x',
+      name: { first: { ar: 'هشام', en: 'Hesham' }, last: { ar: 'رضا', en: 'Reda' } },
+      ...inX,
+    });
+    outsideItX = await mkUser('et-outside-it-x@ecms.local', {
+      username: 'e-outside-it-x',
+      name: { first: { ar: 'سمير', en: 'Samir' }, last: { ar: 'لطفي', en: 'Lotfy' } },
+      ...inX,
+      hr: { departmentId: deptA3 },
+    });
+    for (const userId of [newcomerX, outsideItX]) {
+      await rbacService.ensureAssignment(userId, essRoleId, 'own');
+    }
+    // Photos for the section head, Omar, and the two above; Laila has none.
+    for (const userId of [secHead.id, empX1.id, newcomerX, outsideItX]) await givePhoto(userId);
+  });
+
+  it('a co-participant reads it: the bytes, as what they are, never stored by the browser', async () => {
+    await given(secHead, [empX1, empX2]);
+    const res = await photo(empX2, empX1.id);
+    expect(res.status, String(res.body)).toBe(200);
+    expect(res.headers['content-type']).toBe('image/png');
+    // The answer depends on who asks; the browser's cache would hand it to the next account.
+    expect(res.headers['cache-control']).toBe('private, no-store');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(Buffer.compare(res.body as Buffer, PNG)).toBe(0);
+    // The creator of a task the reader can read, too.
+    expect((await photo(empX2, secHead.id)).status).toBe(200);
+  });
+
+  it('a person the reader may see who has no photo → 204, empty, never stored', async () => {
+    // Laila has no photo; Omar reads a task she is on.
+    await given(secHead, [empX1, empX2]);
+    const res = await photo(empX1, empX2.id);
+    expect(res.status).toBe(204);
+    expect((res.body as Buffer).length).toBe(0);
+    expect(res.headers['content-type']).toBeUndefined();
+    expect(res.headers['cache-control']).toBe('private, no-store');
+  });
+
+  it('a person the reader may NOT see → 404, whether or not they have a photo', async () => {
+    // Laila has no photo and Omar has one: neither reader can read a task with them, so both are
+    // 404 — the visibility check runs before the photo is read, and a 204 would tell them she is
+    // there. An id that names no account is 404 too.
+    for (const who of [empB, outsider]) {
+      for (const userId of [empX2.id, empX1.id, String(new Types.ObjectId())]) {
+        const res = await photo(who, userId);
+        expect(res.status, `${who.code} → ${userId}`).toBe(404);
+        expect(refusal(res)).toBe(ErrorCodes.NOT_FOUND);
+      }
+    }
+  });
+
+  it('a reader who can read no task with the person → 404; one whose view key reaches one → 200', async () => {
+    // Omar is on many tasks in branch A; neither of these can read any of them.
+    for (const who of [empB, outsider]) {
+      const res = await photo(who, empX1.id);
+      expect(res.status, who.code).toBe(404);
+      expect(refusal(res)).toBe(ErrorCodes.NOT_FOUND);
+    }
+    // The branch-wide view reader reads every task with an assignee in branch A.
+    expect((await photo(viewer, empX1.id)).status).toBe(200);
+  });
+
+  it('an unrelated person → 404, though they have a photo', async () => {
+    // On no task at all, asked for by a participant who holds no assign key.
+    for (const userId of [newcomerX, outsideItX]) {
+      const res = await photo(empX2, userId);
+      expect(res.status).toBe(404);
+      expect(refusal(res)).toBe(ErrorCodes.NOT_FOUND);
+    }
+  });
+
+  it('an assigner reads the photo of someone the picker offers them, on no task yet → 200', async () => {
+    expect((await photo(secHead, newcomerX)).status).toBe(200);
+    expect((await photo(deptMgr, newcomerX)).status).toBe(200);
+    // …and of nobody it would not offer: outside IT, outside the reach, at `own`.
+    expect((await photo(secHead, outsideItX)).status).toBe(404);
+    expect((await photo(outsider, newcomerX)).status).toBe(404);
+    expect((await photo(ownAssigner, newcomerX)).status).toBe(404);
+  });
+
+  it('a userId that is not an id → 400', async () => {
+    expect((await photo(empX1, 'not-an-id')).status).toBe(400);
+  });
+
+  it('a commenter who is neither creator nor assignee — a stand-in manager, a removed assignee → 200', async () => {
+    // People of their own, so that no earlier task links them to the reader.
+    const inX = { branchId: branchA, departmentId: deptA1, sectionId: sectionX };
+    const standIn = await person('photo-standin', {
+      first: { ar: 'رامي', en: 'Rami' },
+      last: { ar: 'حلمي', en: 'Helmy' },
+      branchId: branchA,
+      departmentId: deptA1,
+      assign: 'department',
+    });
+    const reader = await person('photo-reader', {
+      first: { ar: 'دينا', en: 'Dina' },
+      last: { ar: 'فهمي', en: 'Fahmy' },
+      ...inX,
+    });
+    const leaver = await person('photo-leaver', {
+      first: { ar: 'طارق', en: 'Tarek' },
+      last: { ar: 'جلال', en: 'Galal' },
+      ...inX,
+    });
+    for (const who of [standIn, leaver]) await givePhoto(who.id);
+    const task = await given(secHead, [reader, leaver]);
+    expect((await photo(reader, standIn.id)).status).toBe(404);
+
+    for (const [who, body] of [
+      [standIn, 'تمت المتابعة'],
+      [leaver, 'بدأت العمل'],
+    ] as const) {
+      const res = await comment(who, task.id, body);
+      expect(res.status, answer(res)).toBe(201);
+    }
+    const edit = await as(secHead.token).patch(`/${task.id}`, {
+      version: task.version,
+      assigneeUserIds: [reader.id],
+    });
+    expect(edit.status, answer(edit)).toBe(200);
+
+    // Their comments stay in the thread the reader reads, and so do their faces.
+    expect((await photo(reader, standIn.id)).status).toBe(200);
+    expect((await photo(reader, leaver.id)).status).toBe(200);
+    // A reader of no task they commented on still learns nothing.
+    for (const who of [empB, outsider]) {
+      expect((await photo(who, standIn.id)).status, who.code).toBe(404);
+    }
   });
 });
 

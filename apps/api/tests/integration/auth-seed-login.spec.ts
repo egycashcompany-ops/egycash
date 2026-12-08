@@ -53,7 +53,8 @@ let app: Express;
 // 161 → 162: «لوحة المتابعة والتقارير» (SEC-6).
 // 162 → 164: ATM's crew board and «القادة والأخصائيون» (atm-crew-board.md §11.1).
 // 164 → 165: «مهمات الموظفين», after «شبكة أجهزة البصمة» in IT (it-employee-tasks-design.md).
-const SEEDED_APPLICATIONS = 165;
+// 165 → 166: «إضافي السائقين», right after «التمامات» in Fleet.
+const SEEDED_APPLICATIONS = 166;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -192,6 +193,8 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/fleet/custody-expenses');
     expect(routes).toContain('/fleet/fuel-cards/reconcile');
     expect(routes).toContain('/fleet/vehicle-contracts');
+    // «إضافي السائقين», beside the attendance.
+    expect(routes).toContain('/fleet/driver-extras');
     expect(routes).toContain('/organization/branches');
     expect(routes).toContain('/organization/applications');
     expect(routes).toContain('/contracts');
@@ -342,11 +345,12 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/security/equipment');
     expect(routes).toContain('/security/incidents');
     expect(routes).toContain('/security/dashboard');
-    // 34 (HR) + 24 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
+    // 34 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
     //   + 20 (ATM) + 6 (Administrative Affairs) + 12 (Administration) + 1 (Compliance and Risks)
     //   + 10 (Security Administration)
-    //   = 165 — IT 20 since «مهمات الموظفين» (it-employee-tasks-design.md); ATM 20 since its crew
-    //   board and «القادة والأخصائيون» (atm-crew-board.md §11.1); HR 34 since the phone check-in’s three screens
+    //   = 166 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
+    //   (it-employee-tasks-design.md); ATM 20 since its crew board and «القادة والأخصائيون»
+    //   (atm-crew-board.md §11.1); HR 34 since the phone check-in’s three screens
     //   (D13), Administration 12 since «الرسائل التلقائية»; Administrative
     //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
     //   register (P2.W1); Operations 19 since

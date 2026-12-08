@@ -195,6 +195,7 @@ describe('every Fleet date box opens through our calendar', () => {
       'pages/AttendancePage',
       'pages/CustodyPage',
       'pages/DealershipPage',
+      'pages/DriverExtrasPage',
       'pages/FuelCardsPage',
       'pages/LicenseExpensesPage',
       'pages/MaintenancePage',
@@ -205,6 +206,7 @@ describe('every Fleet date box opens through our calendar', () => {
     expectAll('DesignField', [
       'components/AccidentFormDialog',
       'components/CorrectOdometerDialog',
+      'components/DriverExtraDialog',
       'components/FuelCardDialog',
       'components/MaintenanceDialogs',
       'components/ReceiptDialog',

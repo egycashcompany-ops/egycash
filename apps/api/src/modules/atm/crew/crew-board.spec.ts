@@ -52,6 +52,7 @@ const doc = (over: Partial<AtmCrewAssignmentDoc>): AtmCrewAssignmentDoc => {
     leaderEmployeeId: null,
     specialist1EmployeeId: null,
     specialist2EmployeeId: null,
+    pairToken: null,
     schemaVersion: 1,
     isDeleted: false,
     deletedAt: null,

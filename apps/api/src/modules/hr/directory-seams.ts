@@ -16,6 +16,7 @@ import {
   registerEmployeeByCodeLookup,
   registerEmployeeLookup,
   registerEmployeeFacetsLookup,
+  registerEmployeePhotoReader,
   registerEmployeeSearchLookup,
   registerEmployeesByDepartmentLookup,
   registerEmployeesByJobTitlesLookup,
@@ -27,6 +28,7 @@ import {
 import { employeeRepository } from './employee-management/employees/employee.repository';
 import { EmployeeModel, type EmployeeDoc } from './employee-management/employees/employee.model';
 import { matchEmployeesByName } from './employee-management/employees/employee-name-match';
+import { employeeService } from './employee-management/employees/employee.service';
 import { LeaveRequestModel } from './leave-management/leave-requests/leave-request.model';
 import { AttendanceDayModel } from './attendance/day-records/day-record.model';
 
@@ -222,6 +224,14 @@ export const registerHrDirectorySeams = (): void => {
     const employee = await employeeRepository.findByUserIdSystem(userId);
     if (employee === null) return null;
     return toDirectoryEmployee(employee);
+  });
+
+  // The PHOTO — the bytes HR keeps, for another module's screen that shows faces: IT's employee
+  // tasks put each person's photo in their round icon (it-employee-tasks design §13.2). A system
+  // read under HR's own photo rules (`readPhotoForDirectory`); null when there is no photo.
+  registerEmployeePhotoReader(async (employeeId) => {
+    const photo = await employeeService.readPhotoForDirectory(employeeId);
+    return photo === null ? null : { buffer: photo.buffer, mimeType: photo.mime };
   });
 
   // B5 adds the ATTENDANCE-DAY lookup. Read-only and batch: the Operations crew board shows a

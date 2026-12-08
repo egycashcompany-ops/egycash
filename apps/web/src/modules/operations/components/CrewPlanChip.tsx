@@ -33,7 +33,7 @@
 // with the whole reason for a screen reader and on hover. Not removed: taking him out is the
 // planner's act. (The Round-20 board drew a quiet dot here and called it «marked, not refused».)
 //
-// ONE MORE ROLE (§21, P7): the ATM board's «احتياطي» is drawn in its own tone through
+// ONE MORE ROLE (§21, P9): the ATM board's «احتياطي» is drawn in its own tone through
 // `CrewPlanExtraRoleProvider` (crew-plan-tone.tsx), and its accessible name ends « — احتياطي». The
 // board's rules still read him as the captain he is adapted as (`data-role`).
 //
@@ -189,7 +189,7 @@ export const CrewPlanChip = ({
     attendance: <PlanAttendanceFact away={away} />,
   });
   const awayWord = away === null ? null : t(`operations.crewPlan.away.${away}`);
-  // P7 (§21): one more role in its own tone — the ATM board's reserve; none on CIT.
+  // P9 (§21): one more role in its own tone — the ATM board's reserve; none on CIT.
   const extra = useExtraRoleOf(member.employeeId);
   const fill = extra?.look.fill ?? ROLE_FILL[role];
   const pale = extra?.look.pale ?? ROLE_PALE[role];

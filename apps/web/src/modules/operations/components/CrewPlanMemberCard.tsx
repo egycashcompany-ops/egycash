@@ -104,7 +104,7 @@ export const PlanMemberCardBody = ({
   const scope = useCrewPlanScope();
   const role = crewRoleOf(member.requirements);
   const flags = flagsOf(member);
-  // P7 (§21): the ATM board's reserve — his pill in his tone and word; the data attributes keep the
+  // P9 (§21): the ATM board's reserve — his pill in his tone and word; the data attributes keep the
   // CIT role every rule reads.
   const extra = useExtraRoleOf(member.employeeId);
   return (

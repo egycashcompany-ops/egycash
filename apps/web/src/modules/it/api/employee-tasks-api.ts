@@ -10,6 +10,8 @@
 // IMAGES ARE PRIVATE FILES. Each is read with the reader's token (`fetchBlob`: an `<img src>` would
 // send none) and shown from an object URL kept per file id OUTSIDE the polled queries
 // (`components/EmployeeTaskImages.tsx`), so a refresh every 30 seconds never fetches one again.
+// A person's photo (§13.2) is read the same way, once for the whole session
+// (`components/PersonFace.tsx`).
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   IT_EMPLOYEE_TASK_PEOPLE_PAGE_MAX,
@@ -20,7 +22,7 @@ import {
   type CreateItEmployeeTaskComment,
   type ItEmployeeTaskBoardDto,
   type ItEmployeeTaskDto,
-  type ItEmployeeTaskPersonDto,
+  type ItEmployeeTaskPeoplePageDto,
   type ItEmployeeTaskThreadEntryDto,
   type ListItEmployeeTasksQuery,
   type Paginated,
@@ -36,10 +38,12 @@ import {
   getPage,
   patch,
   post,
+  unansweredAs,
   uploadWithProgress,
 } from '../../../shared/lib/api-client';
 import {
   keepTaskLoss,
+  peopleAnswerStaleMs,
   taskPollEvery,
   taskReadIsLost,
   type TaskImageUpload,
@@ -60,6 +64,8 @@ export const employeeTaskKeys = {
   task: (id: string) => [...KEY, 'task', id] as const,
   thread: (id: string) => [...KEY, 'thread', id] as const,
   people: (search: string) => [...KEY, 'people', search] as const,
+  /** Every search of the picker — asked again when the IT departments change (§13.1). */
+  peopleAll: [...KEY, 'people'] as const,
 };
 
 // ── Reads ───────────────────────────────────────────────────────────────────────────────────
@@ -69,13 +75,28 @@ export const getEmployeeTaskBoard = (
   query: ListItEmployeeTasksQuery,
 ): Promise<ItEmployeeTaskBoardDto> => get<ItEmployeeTaskBoardDto>(`${BASE}${buildQuery(query)}`);
 
-/** The people the assign key may give a task to: active employee logins, names and codes only. */
+/**
+ * The people the assign key may give a task to (§13.1): the IT staff among the active employee
+ * logins it reaches, names and codes only — and `configured: false`, with nobody, while no IT
+ * department is chosen in «فنيو الدعم الفني».
+ */
 export const listEmployeeTaskPeople = (
   search: string,
   page = 1,
   pageSize: number = IT_EMPLOYEE_TASK_PEOPLE_PAGE_MAX,
-): Promise<Paginated<ItEmployeeTaskPersonDto>> =>
-  getPage<ItEmployeeTaskPersonDto>(`${BASE}/people${buildQuery({ search, page, pageSize })}`);
+): Promise<ItEmployeeTaskPeoplePageDto> =>
+  get<ItEmployeeTaskPeoplePageDto>(`${BASE}/people${buildQuery({ search, page, pageSize })}`);
+
+/**
+ * One person's photo (§13.2), through the token — or null for a person without one (the route's
+ * 204). A 404 is a person the reader may not see on this page. Kept once for the session
+ * (`components/PersonFace.tsx`).
+ */
+export const fetchEmployeeTaskPersonPhoto = async (userId: string): Promise<Blob | null> => {
+  const blob = await fetchBlob(`${BASE}/people/${userId}/photo`);
+  // The route's 204: the person has no photo.
+  return blob.size === 0 ? null : blob;
+};
 
 /** One task, with the reader's `abilities` and each assignee's `loginActive`. */
 export const getEmployeeTask = (id: string): Promise<ItEmployeeTaskDto> =>
@@ -230,13 +251,23 @@ export const useEmployeeTaskPeople = (search: string, enabled: boolean) =>
     queryFn: () => listEmployeeTaskPeople(search.trim()),
     enabled: enabled && search.trim() !== '',
     placeholderData: keepPreviousData,
-    staleTime: 30_000,
+    staleTime: (query) => peopleAnswerStaleMs(query.state.data),
   });
 
 // THE PAGES OWN THESE ERRORS: each press's catch words it in the reader's language (a stale edit
 // reloads; a refused drop is said by the board). Declaring `onError` keeps the global notifier quiet
 // (shared/lib/query-client.ts), which would toast the same failure a second time.
 const pageOwnsTheError = (): void => undefined;
+
+/**
+ * The page says a save's failure itself — but a save that met no answer once it had left may have
+ * been made (ADR-044 decision 2), so the board and the task are read again to show it if it was.
+ */
+const readAgainWhenUnknown =
+  (refresh: () => void) =>
+  (error: unknown): void => {
+    if (unansweredAs(error) === 'outcomeUnknown') refresh();
+  };
 
 /** After any write: the board, the task and its thread are read again. */
 const useRefresh = () => {
@@ -248,7 +279,7 @@ export const useCreateEmployeeTask = () => {
   const refresh = useRefresh();
   return useMutation({
     mutationFn: createEmployeeTask,
-    onError: pageOwnsTheError,
+    onError: readAgainWhenUnknown(refresh),
     onSuccess: refresh,
   });
 };
@@ -258,7 +289,7 @@ export const useUpdateEmployeeTask = () => {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: UpdateItEmployeeTask }) =>
       updateEmployeeTask(id, body),
-    onError: pageOwnsTheError,
+    onError: readAgainWhenUnknown(refresh),
     onSuccess: refresh,
   });
 };

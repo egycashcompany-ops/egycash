@@ -374,7 +374,7 @@ export const CrewSwapDialog = <R extends PlanRow = PlanRow>({
           aria-hidden
           className={cn(
             'h-2.5 w-2.5 shrink-0 rounded-full',
-            // P7 (§21): the page's extra role in its own dot.
+            // P9 (§21): the page's extra role in its own dot.
             extra !== null && extra.has(employeeId)
               ? extra.look.dot
               : ROLE_DOT[role ?? 'specialist'],

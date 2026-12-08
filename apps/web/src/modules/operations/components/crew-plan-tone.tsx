@@ -1,4 +1,4 @@
-// One more role, drawn in its own tone (P7, docs/12-planning/atm-crew-board.md §21, RT-11, RT-16).
+// One more role, drawn in its own tone (P9, docs/12-planning/atm-crew-board.md §21, RT-11, RT-16).
 //
 // The ATM board's «احتياطي» (the owner, 2026-12-08: «الاحتياطى يظهر مكان القائد بس فى الاخر خالص لون
 // مختلف عن القادة») reaches the shared crew pieces as a «قائد» — `atmCrewMember`'s `isCaptain` — so

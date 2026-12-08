@@ -1,19 +1,14 @@
-// «لوحة تشغيلة الصراف الآلي» — the evening row's look (docs/12-planning/atm-crew-board.md §10.9, DA-10,
-// App. B.7). The owner, A3: «… يبقى يعتبر فيها صفين الاول الصباحى والتانى المسائى بلون مختلف».
+// «لوحة تشغيلة الصراف الآلي» — the shift's look (docs/12-planning/atm-crew-board.md §10.9).
 //
-// The night tone of an evening row (DA-10): hatched, so it is distinguishable from every palette tint
-// without relying on colour. The bar is CIT's ROW_BAR (shift-type-look.tsx), drawn in indigo through
-// `--row-bar`; the row's class is cn(EVENING_ROW, ROW_BAR), as `rowTint` combines a tint with the bar.
-// On evening rows only, the tone replaces the type's colour and any hand-picked colour; the type still
-// shows in its «النوع» cell. Morning and «صباحي ومسائي» rows keep the CIT colour rules.
-export const EVENING_ROW =
-  '[&>td]:!bg-[repeating-linear-gradient(135deg,rgb(30_27_75/0.10)_0_6px,rgb(30_27_75/0.04)_6px_12px)] ' +
-  'dark:[&>td]:!bg-[repeating-linear-gradient(135deg,rgb(165_180_252/0.10)_0_6px,rgb(165_180_252/0.04)_6px_12px)] ' +
-  '[--row-bar:theme(colors.indigo.950)] dark:[--row-bar:theme(colors.indigo.300)]';
+// An evening row wears no tone of its own any more: every row, whatever its shift, is coloured by the
+// colour picked on it, or not at all — the owner (2026-12-08): «عاوز انا اللى احدد اللون بتاع مسائى او
+// الصباحى او المسائى والصباحى كل صف فى العربيه لما يكونه مع بعض او محطش الوان خالص». An evening row is
+// told by its shift chip (☾, below) and its place under its van's main row.
 
 /**
  * The shift chip on a row's second line (§10.9): «صباحي» on the day's sky, «مسائي» in the night's
- * indigo, «صباحي ومسائي» between — each with its word, never by colour alone.
+ * indigo, «صباحي ومسائي» between — each with its icon (☀ · ☾ · ☀☾) and its word in the label and the
+ * tip, never by colour alone.
  */
 export const SHIFT_CHIP_TONE = {
   morning:
@@ -29,7 +24,7 @@ export const SHIFT_CHIP_TONE = {
  * dark: not the evening row's indigo above, not a role's green, blue or red (`CrewPlanChip`), not the
  * roles screen's amber leader or sky specialist. White text stays at or above 4.5:1 at rest and under
  * the hover (purple-600 5.4:1, -700 7.0:1, -800 8.7:1), so the hover darkens. Never colour alone: the
- * pool's heading «الاحتياطي · N», the chip's accessible name and the card's word say it (P7's keys).
+ * pool's heading «الاحتياطي · N», the chip's accessible name and the card's word say it (P9's keys).
  * The shared pieces draw it through `CrewPlanExtraRoleProvider`; `toggle` is the roles screen's.
  */
 export const RESERVE_LOOK = {

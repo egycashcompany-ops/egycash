@@ -833,6 +833,12 @@ export const ErrorCodes = {
   IT_EMPLOYEE_TASK_SELF_ASSIGN: 'IT_EMPLOYEE_TASK_SELF_ASSIGN',
   /** 422 — a person named is not an active employee login, or does not hold the view key. */
   IT_EMPLOYEE_TASK_NOT_ASSIGNABLE: 'IT_EMPLOYEE_TASK_NOT_ASSIGNABLE',
+  /**
+   * 422 — a person being added is not IT staff: not a current employee (HR status other than
+   * «exited») of a department chosen in «فنيو الدعم الفني» (`it.technicianDepartmentIds`). With no
+   * department chosen, nobody is. People already on a task are not asked again (design §13.1).
+   */
+  IT_EMPLOYEE_TASK_NOT_IT_STAFF: 'IT_EMPLOYEE_TASK_NOT_IT_STAFF',
   /** 422 — «مؤجلة» was reported without saying why. */
   IT_EMPLOYEE_TASK_NOTE_REQUIRED: 'IT_EMPLOYEE_TASK_NOTE_REQUIRED',
   /**

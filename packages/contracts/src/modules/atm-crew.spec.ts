@@ -7,11 +7,13 @@
 //   · Q-shifts: morning and evening may repeat a person, «صباحي ومسائي» works both shifts — so it
 //     clashes with each — and one van holds at most one main row and one evening row (D6);
 //   · A2 «الملاحظات هنشيلها»: no `notes` key anywhere;
-//   · A3 / DA-10: an evening row wears its night tone, never a row colour.
+//   · A3 / DA-10 (revised 2026-12-08): every row, the evening row too, takes a colour or none — no
+//     plan issue for it.
 // Every id is invented.
 import { describe, expect, it } from 'vitest';
 import { ATM_BRANCH_LINKS_MAX } from './atm-settings.js';
 import {
+  ATM_CREW_PAIR_TOKEN,
   ATM_CREW_ROLES,
   ATM_CREW_SHIFTS,
   ATM_CREW_SHIFT_WINDOWS,
@@ -41,6 +43,9 @@ const P1 = '64e0000000000000000000c1';
 const P2 = '64e0000000000000000000c2';
 const P3 = '64e0000000000000000000c3';
 const ROW_1 = '64e0000000000000000000d1';
+/** Rev 5 — two pair tokens, as the browser mints them. */
+const PAIR = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+const PAIR_2 = '0f1e2d3c4b5a69788796a5b4c3d2e1f0';
 
 const row = (over: Partial<SaveAtmCrewRow> = {}): SaveAtmCrewRow => ({
   vehicleId: null,
@@ -199,14 +204,12 @@ describe('atmCrewPlanIssues — every issue, the later row named', () => {
     ).toEqual([]);
   });
 
-  it('refuses a row colour on an evening row (DA-10), and takes one on a morning row', () => {
-    expect(atmCrewPlanIssues([row({ shift: 'evening', rowColour: 'sky' })])).toEqual([
-      { path: ['rows', 0, 'rowColour'], code: 'EVENING_ROW_COLOUR' },
-    ]);
-    expect(atmCrewPlanIssues([row({ rowColour: 'sky' })])).toEqual([]);
-    expect(atmCrewPlanIssues([row({ shift: 'evening', rowColour: 'none' })])).toEqual([
-      { path: ['rows', 0, 'rowColour'], code: 'EVENING_ROW_COLOUR' },
-    ]);
+  it('takes a colour, or none, on a row of every shift — an evening row’s too (2026-12-08)', () => {
+    for (const shift of ['morning', 'evening', 'both'] as const) {
+      expect(atmCrewPlanIssues([row({ shift, rowColour: 'sky' })])).toEqual([]);
+      expect(atmCrewPlanIssues([row({ shift, rowColour: 'none' })])).toEqual([]);
+      expect(atmCrewPlanIssues([row({ shift, rowColour: null })])).toEqual([]);
+    }
   });
 
   it('compares ids as the server stores them, lowercased — one id spelled in two cases is one', () => {
@@ -231,6 +234,42 @@ describe('atmCrewPlanIssues — every issue, the later row named', () => {
     ).toEqual([{ path: ['rows', 1, 'specialist1EmployeeId'], code: 'PERSON_SHIFT_TAKEN' }]);
   });
 
+  // Rev 5 — the owner, 2026-12-08: «لما بتكون صف من غير عربيه … ولما احط العربيه تتحطلهم فيهم الاتنين».
+  it('takes a pair: one «صباحي» and one «مسائي» row without a van, sharing a token', () => {
+    expect(
+      atmCrewPlanIssues([
+        row({ pairToken: PAIR, leaderEmployeeId: P1 }),
+        row({ leaderEmployeeId: P2 }),
+        row({ shift: 'evening', pairToken: PAIR, leaderEmployeeId: P1 }),
+        row({ pairToken: PAIR_2 }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('names a pair token on a row with a van, and on a second row of a pair’s shift — the later row', () => {
+    expect(atmCrewPlanIssues([row({ vehicleId: VAN_1, pairToken: PAIR })])).toEqual([
+      { path: ['rows', 0, 'pairToken'], code: 'PAIR_TAKEN' },
+    ]);
+    expect(
+      atmCrewPlanIssues([
+        row({ pairToken: PAIR }),
+        row({ shift: 'evening', pairToken: PAIR }),
+        row({ shift: 'evening', pairToken: PAIR }),
+        row({ pairToken: PAIR }),
+      ]),
+    ).toEqual([
+      { path: ['rows', 2, 'pairToken'], code: 'PAIR_TAKEN' },
+      { path: ['rows', 3, 'pairToken'], code: 'PAIR_TAKEN' },
+    ]);
+    // «صباحي ومسائي» works both shifts: it clashes with the pair's «مسائي» row.
+    expect(
+      atmCrewPlanIssues([
+        row({ shift: 'both', pairToken: PAIR }),
+        row({ shift: 'evening', pairToken: PAIR }),
+      ]),
+    ).toEqual([{ path: ['rows', 1, 'pairToken'], code: 'PAIR_TAKEN' }]);
+  });
+
   it('reports every issue at once, in the table’s order', () => {
     expect(
       atmCrewPlanIssues([
@@ -249,7 +288,6 @@ describe('atmCrewPlanIssues — every issue, the later row named', () => {
       { path: ['rows', 1, 'specialist1EmployeeId'], code: 'SAME_PERSON_IN_ROW' },
       { path: ['rows', 1, 'shift'], code: 'VAN_SHIFT_TAKEN' },
       { path: ['rows', 1, 'specialist2EmployeeId'], code: 'PERSON_SHIFT_TAKEN' },
-      { path: ['rows', 2, 'rowColour'], code: 'EVENING_ROW_COLOUR' },
     ]);
   });
 });
@@ -265,6 +303,25 @@ describe('SaveAtmCrewPlanSchema — the wire of a save', () => {
     expect(parsed.success, JSON.stringify(parsed)).toBe(true);
     // The direction is tidied as the CIT board tidies it.
     expect(parsed.data?.rows[0]?.direction).toBe('المعادي حلوان');
+  });
+
+  it('takes a pair token of 32 lowercase hex digits, or null, or none at all (rev 5)', () => {
+    expect(ATM_CREW_PAIR_TOKEN.test(PAIR)).toBe(true);
+    expect(SaveAtmCrewRowSchema.safeParse(row({ pairToken: PAIR })).success).toBe(true);
+    expect(SaveAtmCrewRowSchema.safeParse(row({ pairToken: null })).success).toBe(true);
+    // Absent: a tab from before rev 5 — the saved row keeps its token (§8.7 step 7).
+    const absent = SaveAtmCrewRowSchema.safeParse(row());
+    expect(absent.success).toBe(true);
+    expect(absent.data).not.toHaveProperty('pairToken');
+    for (const bad of [
+      '',
+      'A1B2C3D4E5F60718293A4B5C6D7E8F90',
+      PAIR.slice(1),
+      `${PAIR}0`,
+      'x'.repeat(32),
+    ]) {
+      expect(SaveAtmCrewRowSchema.safeParse(row({ pairToken: bad })).success, bad).toBe(false);
+    }
   });
 
   it('is strict: a `notes` key is refused (A2), on the row and on the plan', () => {
@@ -320,6 +377,7 @@ describe('SaveAtmCrewPlanSchema — the wire of a save', () => {
       ]),
     );
     expect(parsed.success).toBe(false);
+    // The evening row's colour is not an issue (2026-12-08): only the two clashes are.
     expect(
       parsed.error?.issues.map((issue) => ({
         code: issue.code,
@@ -329,7 +387,6 @@ describe('SaveAtmCrewPlanSchema — the wire of a save', () => {
     ).toEqual([
       { code: 'custom', path: ['rows', 1, 'specialist1EmployeeId'], message: 'SAME_PERSON_IN_ROW' },
       { code: 'custom', path: ['rows', 1, 'shift'], message: 'VAN_SHIFT_TAKEN' },
-      { code: 'custom', path: ['rows', 2, 'rowColour'], message: 'EVENING_ROW_COLOUR' },
     ]);
   });
 

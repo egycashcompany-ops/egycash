@@ -27,6 +27,7 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { localized } from '../../../shared/lib/format';
 import { featureKey } from '../../../shared/lib/query-keys';
 import { useItBranchOptions, useItDepartmentOptions } from '../api/it-queries';
+import { employeeTaskKeys } from '../api/employee-tasks-api';
 
 /** The setting's value, defended against a shape the server should never send but might. */
 const configuredIds = (value: unknown): string[] =>
@@ -47,8 +48,10 @@ export const TechnicianDepartmentsCard = (): JSX.Element | null => {
   const departments = useItDepartmentOptions(canEdit);
   const branches = useItBranchOptions();
   const save = useSetSetting(() => {
-    // Who is offered as a technician changes the moment this does.
+    // Who is offered as a technician changes the moment this does — and who can be given an
+    // employee task (§13.1): every search of that picker is asked again.
     void qc.invalidateQueries({ queryKey: featureKey('it', 'technicians') });
+    void qc.invalidateQueries({ queryKey: employeeTaskKeys.peopleAll });
   });
 
   const stored = configuredIds(

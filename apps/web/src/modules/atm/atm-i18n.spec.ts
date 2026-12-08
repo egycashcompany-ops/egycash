@@ -570,7 +570,6 @@ describe('atm i18n catalog', () => {
         'SAME_PERSON_IN_ROW',
         'VAN_SHIFT_TAKEN',
         'PERSON_SHIFT_TAKEN',
-        'EVENING_ROW_COLOUR',
         'UNKNOWN_ROW',
         'TOO_SMALL',
         'TOO_BIG',

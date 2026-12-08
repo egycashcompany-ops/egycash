@@ -2,10 +2,13 @@
 // §3.2, §3.3, §7.3, §7.4): the columns; every column drop for an assignee, a manager and a reader;
 // the next-step button; the drag's carry; the views; and the image rule (PNG and WebP up to 3 MB
 // kept, JPEG redrawn on white, over 3 MB redrawn, undecodable refused) and the one-at-a-time upload;
-// an edit rebased after a stale reload; a paste and a drop; and a stored image read again.
+// an edit rebased after a stale reload; a paste and a drop; and a stored image read again. After
+// go-live (§13.2, §13.3): a person's first name, their photo kept for the session, and the zoom of
+// the full-size view.
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ErrorCodes,
   IT_EMPLOYEE_TASK_SEARCH_MAX,
   IT_EMPLOYEE_TASK_STATUSES,
   ListItEmployeeTasksQuerySchema,
@@ -17,27 +20,42 @@ import {
 import { ApiError } from '../../../shared/lib/api-client';
 import {
   BOARD_COLUMNS,
+  DOUBLE_TAP_MS,
+  PEOPLE_ANSWER_STALE_MS,
   TASK_DRAG_TYPE,
   TASK_IMAGE_KEEP_MAX_BYTES,
   TASK_IMAGE_MAX_BYTES,
   TASK_IMAGE_READ_ATTEMPTS,
+  ZOOM_FIT,
+  ZOOM_MAX,
+  ZOOM_STEP,
   acceptsTaskDragOver,
   beginTaskDrag,
   boardColumns,
   boardFilterOptions,
   boardQuery,
   cardsByColumn,
+  clampZoomPan,
+  clampZoomScale,
   columnFromMark,
+  createPersonPhotoCache,
+  createPersonPhotoSession,
   createTaskImageReader,
   defaultView,
   droppedTask,
+  firstNameOf,
   ignoreFileDrops,
   initialsOf,
+  isDoubleTap,
   isOverdue,
   isTextField,
   nextStepFor,
+  notItStaffIds,
   offeredViews,
+  panZoom,
+  peopleAnswerStaleMs,
   pastedImages,
+  pinchZoom,
   prepareTaskImage,
   prepareTaskImagesInTurn,
   readView,
@@ -51,12 +69,18 @@ import {
   keepTaskLoss,
   taskPollEvery,
   taskReadIsLost,
+  toggleZoom,
   uploadTaskImagesInOrder,
   waitsOnOthers,
+  wheelZoomFactor,
   withinUploadWindow,
+  zoomAt,
+  zoomKeyAction,
+  zoomPercent,
   type PreparedTaskImage,
   type TaskDrop,
   type TaskEditFields,
+  type ZoomBox,
 } from './employee-tasks';
 
 const MB = 1024 * 1024;
@@ -1091,5 +1115,427 @@ describe('a stored image read again (§7.3)', () => {
     expect(revoked).toEqual(['blob:1']);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(reads).toEqual(['f1', 'f2']);
+  });
+});
+
+describe('a person’s first name (§13.2)', () => {
+  it('is the first word of the name', () => {
+    expect(firstNameOf('سامي فؤاد')).toBe('سامي');
+    expect(firstNameOf('  Sami   Fouad ')).toBe('Sami');
+    expect(firstNameOf('هالة')).toBe('هالة');
+    expect(firstNameOf('')).toBe('');
+    expect(firstNameOf('   ')).toBe('');
+  });
+
+  it('keeps «عبد» and «أبو» with the word after them: «عبد الله» is one first name', () => {
+    expect(firstNameOf('عبد الله محمد حسن')).toBe('عبد الله');
+    expect(firstNameOf('عبد الرحمن علي')).toBe('عبد الرحمن');
+    expect(firstNameOf('أبو بكر سالم')).toBe('أبو بكر');
+    expect(firstNameOf('ابو العلا محمود')).toBe('ابو العلا');
+    // Written with its marks, it is the same word — and comes back as written.
+    expect(firstNameOf('عَبْد الله محمد')).toBe('عَبْد الله');
+    // Written as one word, it is one word already.
+    expect(firstNameOf('عبدالله محمد')).toBe('عبدالله');
+    // «عبده» is a name of its own.
+    expect(firstNameOf('عبده محمد')).toBe('عبده');
+    // Nothing after it: the word alone.
+    expect(firstNameOf('عبد')).toBe('عبد');
+  });
+
+  it('keeps «الدين», «الله» and «الإسلام» with the word before them', () => {
+    expect(firstNameOf('نور الدين أحمد')).toBe('نور الدين');
+    expect(firstNameOf('جاد الله فهمي')).toBe('جاد الله');
+    expect(firstNameOf('سيف الإسلام كمال')).toBe('سيف الإسلام');
+  });
+
+  it('reads only the first words: a father named «عبد الله» or «السيد» is not part of it', () => {
+    expect(firstNameOf('محمد عبد الله')).toBe('محمد');
+    expect(firstNameOf('محمد السيد علي')).toBe('محمد');
+    expect(firstNameOf('أحمد فتح الله')).toBe('أحمد');
+  });
+
+  it('does the same in Latin letters, with the article written apart or joined', () => {
+    expect(firstNameOf('Abdel Rahman Ali')).toBe('Abdel Rahman');
+    expect(firstNameOf('Abd El Rahman Ali')).toBe('Abd El Rahman');
+    expect(firstNameOf('Abdul Aziz Fahmy')).toBe('Abdul Aziz');
+    expect(firstNameOf('Abu Bakr Salem')).toBe('Abu Bakr');
+    expect(firstNameOf('Nour Eldin Ahmed')).toBe('Nour Eldin');
+    expect(firstNameOf('Nour El Din Ahmed')).toBe('Nour El Din');
+    expect(firstNameOf('Gad Allah Fahmy')).toBe('Gad Allah');
+    expect(firstNameOf('Abdelrahman Ali')).toBe('Abdelrahman');
+    expect(firstNameOf('Mohamed El Sayed')).toBe('Mohamed');
+    expect(firstNameOf('Seif El Islam Kamal')).toBe('Seif El Islam');
+    expect(firstNameOf('Seif El-Islam Kamal')).toBe('Seif El-Islam');
+  });
+
+  it('a Latin name opening with its article keeps the next word: "El Sayed", never "El"', () => {
+    expect(firstNameOf('El Sayed Mohamed')).toBe('El Sayed');
+    expect(firstNameOf('Al Amir Fathy')).toBe('Al Amir');
+    expect(firstNameOf('el hussein ali')).toBe('el hussein');
+    // Nothing after it: the word alone.
+    expect(firstNameOf('El')).toBe('El');
+  });
+
+  it('a bare "Islam", "Eslam", "Din" or "Deen" second is the father\'s name, not part of the first', () => {
+    expect(firstNameOf('Ahmed Islam Mohamed')).toBe('Ahmed');
+    expect(firstNameOf('Ahmed Eslam Fahmy')).toBe('Ahmed');
+    expect(firstNameOf('Nour Din Ahmed')).toBe('Nour');
+    expect(firstNameOf('Karim Deen Ali')).toBe('Karim');
+    // With its article, it still closes the first name.
+    expect(firstNameOf('Seif Elislam Kamal')).toBe('Seif Elislam');
+  });
+});
+
+describe('the picker after the IT departments are chosen (§13.1)', () => {
+  it('keeps «no IT department chosen» fresh for no time, and a list of people for 30 seconds', () => {
+    expect(peopleAnswerStaleMs({ configured: false })).toBe(0);
+    expect(peopleAnswerStaleMs({ configured: true })).toBe(PEOPLE_ANSWER_STALE_MS);
+    expect(peopleAnswerStaleMs(undefined)).toBe(PEOPLE_ANSWER_STALE_MS);
+    expect(PEOPLE_ANSWER_STALE_MS).toBe(30_000);
+  });
+
+  it('reads whom a NOT_IT_STAFF refusal names, and nothing from any other refusal', () => {
+    const refused = new ApiError(ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF, 'not IT staff', 422, [
+      { field: 'assigneeUserIds', code: ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF, message: 'u-2' },
+      { field: 'assigneeUserIds', code: ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF, message: 'u-5' },
+      { field: 'title', code: 'OTHER', message: 'u-9' },
+    ]);
+    expect(notItStaffIds(refused)).toEqual(['u-2', 'u-5']);
+    expect(notItStaffIds(new ApiError(ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF, 'x', 422))).toEqual(
+      [],
+    );
+    const other = new ApiError(ErrorCodes.IT_EMPLOYEE_TASK_NOT_ASSIGNABLE, 'x', 422, [
+      { field: 'assigneeUserIds', code: 'X', message: 'u-2' },
+    ]);
+    expect(notItStaffIds(other)).toEqual([]);
+    expect(notItStaffIds(new TypeError('Failed to fetch'))).toEqual([]);
+  });
+});
+
+describe('a person’s photo, kept for the session (§13.2)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const photo = new Blob([new Uint8Array(4)], { type: 'image/png' });
+  const gone = (): ApiError => new ApiError('EXPORT_FAILED', 'export failed', 404);
+  const down = (): ApiError => new ApiError('EXPORT_FAILED', 'export failed', 502);
+
+  /** A cache over scripted answers: each read of a person takes the next one. */
+  const setup = (answers: Record<string, (Blob | Error | null)[]>) => {
+    const reads: string[] = [];
+    const made: string[] = [];
+    const revoked: string[] = [];
+    const waiting = new Map<string, (blob: Blob) => void>();
+    const photos = createPersonPhotoCache({
+      read: (userId) => {
+        reads.push(userId);
+        const next = answers[userId]?.shift();
+        if (next === undefined) {
+          return new Promise<Blob>((resolve) => waiting.set(userId, resolve));
+        }
+        return next instanceof Error ? Promise.reject(next) : Promise.resolve(next ?? null);
+      },
+      makeUrl: () => {
+        const url = `blob:${String(made.length + 1)}`;
+        made.push(url);
+        return url;
+      },
+      revokeUrl: (url) => revoked.push(url),
+    });
+    return { photos, reads, made, revoked, waiting };
+  };
+  const settle = async (): Promise<void> => {
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+  };
+
+  it('reads a person once, and shows the same URL to every face of them', async () => {
+    const { photos, reads } = setup({ u1: [photo] });
+    const heard: string[] = [];
+    photos.subscribe('u1', () => heard.push('a'));
+    photos.subscribe('u1', () => heard.push('b'));
+    expect(photos.url('u1')).toBeNull();
+    photos.want('u1');
+    photos.want('u1');
+    await settle();
+    photos.want('u1');
+    photos.pageView();
+    photos.want('u1');
+    await settle();
+    expect(reads).toEqual(['u1']);
+    expect(photos.url('u1')).toBe('blob:1');
+    expect(heard).toEqual(['a', 'b']);
+  });
+
+  it('shares one read between faces asking while it is on its way', async () => {
+    const { photos, reads, waiting } = setup({});
+    photos.want('u1');
+    photos.want('u1');
+    photos.pageView();
+    photos.want('u1');
+    await settle();
+    expect(reads).toEqual(['u1']);
+    waiting.get('u1')?.(photo);
+    await settle();
+    expect(photos.url('u1')).toBe('blob:1');
+  });
+
+  it('remembers no photo (the route’s 204, read as null) for the session — no URL, never read again', async () => {
+    const { photos, reads, made } = setup({ u1: [null] });
+    const heard: string[] = [];
+    photos.subscribe('u1', () => heard.push('told'));
+    photos.want('u1');
+    await settle();
+    expect(photos.url('u1')).toBeNull();
+    expect(heard).toEqual(['told']);
+    photos.pageView();
+    photos.want('u1');
+    photos.pageView();
+    await settle();
+    expect(reads).toEqual(['u1']);
+    expect(made).toEqual([]);
+  });
+
+  it('remembers a 404 as «no photo» for the session — never read again, not on a later view', async () => {
+    const { photos, reads } = setup({ u1: [gone()] });
+    photos.subscribe('u1', () => undefined);
+    photos.want('u1');
+    await settle();
+    expect(photos.url('u1')).toBeNull();
+    photos.pageView();
+    photos.want('u1');
+    photos.pageView();
+    await settle();
+    expect(reads).toEqual(['u1']);
+  });
+
+  it('shows the initials after any other failure, and reads once more on the next page view only', async () => {
+    const { photos, reads } = setup({ u1: [down(), new TypeError('Failed to fetch'), photo] });
+    photos.subscribe('u1', () => undefined);
+    photos.want('u1');
+    await settle();
+    expect(photos.url('u1')).toBeNull();
+    // The same page view: not asked again, however often a face asks.
+    photos.want('u1');
+    photos.want('u1');
+    await settle();
+    expect(reads).toEqual(['u1']);
+    // The next page view: once more — and failing again, it waits for the view after.
+    photos.pageView();
+    await settle();
+    photos.want('u1');
+    await settle();
+    expect(reads).toEqual(['u1', 'u1']);
+    expect(photos.url('u1')).toBeNull();
+    photos.pageView();
+    await settle();
+    expect(reads).toEqual(['u1', 'u1', 'u1']);
+    expect(photos.url('u1')).toBe('blob:1');
+  });
+
+  it('reads a failed person again when a face of them first appears on a later page view', async () => {
+    const { photos, reads } = setup({ u1: [down(), photo] });
+    const off = photos.subscribe('u1', () => undefined);
+    photos.want('u1');
+    await settle();
+    off();
+    // Nobody shows them as the next page opens…
+    photos.pageView();
+    await settle();
+    expect(reads).toEqual(['u1']);
+    // …until a face of them is drawn on it.
+    photos.want('u1');
+    await settle();
+    expect(reads).toEqual(['u1', 'u1']);
+    expect(photos.url('u1')).toBe('blob:1');
+  });
+
+  it('lets every URL go at sign-out, and makes none for a read that lands after it', async () => {
+    const { photos, made, revoked, waiting } = setup({ u1: [photo] });
+    photos.want('u1');
+    photos.want('u2');
+    await settle();
+    photos.dispose();
+    expect(revoked).toEqual(['blob:1']);
+    waiting.get('u2')?.(photo);
+    await settle();
+    expect(made).toEqual(['blob:1']);
+    expect(photos.url('u1')).toBeNull();
+    expect(photos.url('u2')).toBeNull();
+  });
+
+  it('keeps one cache per signed-in account, let go once the store names another or nobody', async () => {
+    const caches: ReturnType<typeof setup>[] = [];
+    const session = createPersonPhotoSession(() => {
+      const made = setup({ u1: [photo], u2: [photo] });
+      caches.push(made);
+      return made.photos;
+    });
+    const first = session.of('me');
+    expect(session.of('me')).toBe(first);
+    first.want('u1');
+    await settle();
+    // A dispatch that keeps the account changes nothing.
+    session.signedInAs('me');
+    expect(caches[0]?.revoked).toEqual([]);
+    // Signed out: every URL goes.
+    session.signedInAs(null);
+    expect(caches[0]?.revoked).toEqual(['blob:1']);
+    // The next account starts afresh.
+    const second = session.of('other');
+    expect(second).not.toBe(first);
+    expect(second.url('u1')).toBeNull();
+    // Another account signs in over this one: its URLs go too.
+    second.want('u2');
+    await settle();
+    session.signedInAs('third');
+    expect(caches[1]?.revoked).toEqual(['blob:1']);
+  });
+
+  it('tells the account’s cache of a page view, and does nothing with none', async () => {
+    const made = setup({ u1: [down(), photo] });
+    const session = createPersonPhotoSession(() => made.photos);
+    session.pageView();
+    const photos = session.of('me');
+    photos.subscribe('u1', () => undefined);
+    photos.want('u1');
+    await settle();
+    session.pageView();
+    await settle();
+    expect(made.reads).toEqual(['u1', 'u1']);
+  });
+});
+
+describe('the zoom of the full-size view (§13.3)', () => {
+  /** A 1000×500 view; the image fitted at 800×400, centred. */
+  const BOX: ZoomBox = { view: { width: 1000, height: 400 }, image: { width: 800, height: 400 } };
+  const close = (actual: number, expected: number): void => {
+    expect(actual).toBeCloseTo(expected, 6);
+  };
+
+  it('keeps the zoom between 100% and 800%', () => {
+    expect(clampZoomScale(0.5)).toBe(1);
+    expect(clampZoomScale(3)).toBe(3);
+    expect(clampZoomScale(20)).toBe(ZOOM_MAX);
+    expect(clampZoomScale(Number.NaN)).toBe(1);
+    expect(zoomPercent({ scale: 1.5, x: 0, y: 0 })).toBe(150);
+    expect(zoomPercent({ scale: 99, x: 0, y: 0 })).toBe(800);
+    expect(zoomAt(ZOOM_FIT, 0.2, { x: 0, y: 0 }, BOX)).toEqual(ZOOM_FIT);
+    expect(zoomAt(ZOOM_FIT, 50, { x: 0, y: 0 }, BOX).scale).toBe(ZOOM_MAX);
+  });
+
+  it('zooms around a point: the part of the image under it stays under it', () => {
+    const at = { x: 200, y: -100 };
+    const view = zoomAt(ZOOM_FIT, 2, at, BOX);
+    expect(view.scale).toBe(2);
+    // The image point under `at` was (at - 0) / 1; at 200% it is drawn at 2·200 + x.
+    close(2 * at.x + view.x, at.x);
+    close(2 * at.y + view.y, at.y);
+    // And again from there, to 400%.
+    const more = zoomAt(view, 4, at, BOX);
+    close((at.x - more.x) / 4, (at.x - view.x) / 2);
+    close((at.y - more.y) / 4, (at.y - view.y) / 2);
+  });
+
+  it('never lets the image leave the view: it covers it where larger, and stays centred where not', () => {
+    // At 100% nothing moves.
+    expect(clampZoomPan({ scale: 1, x: 300, y: -50 }, BOX)).toEqual(ZOOM_FIT);
+    // At 200% the image is 1600×800 in a 1000×400 view: 300 and 200 of room each way.
+    expect(clampZoomPan({ scale: 2, x: 5000, y: -5000 }, BOX)).toEqual({
+      scale: 2,
+      x: 300,
+      y: -200,
+    });
+    expect(clampZoomPan({ scale: 2, x: -120, y: 80 }, BOX)).toEqual({ scale: 2, x: -120, y: 80 });
+    // At 120% the image is 960 wide in a 1000 view: centred across, free to move only up and down.
+    const narrow = clampZoomPan({ scale: 1.2, x: 30, y: 30 }, BOX);
+    expect(narrow.x).toBe(0);
+    close(narrow.y, 30);
+    // A zoom out pulls a moved image back inside.
+    const out = zoomAt({ scale: 4, x: 1200, y: 600 }, 1.5, { x: 0, y: 0 }, BOX);
+    expect(Math.abs(out.x)).toBeLessThanOrEqual((800 * 1.5 - 1000) / 2);
+    expect(Math.abs(out.y)).toBeLessThanOrEqual((400 * 1.5 - 400) / 2);
+  });
+
+  it('back at 100% the image is fitted again, though the sizes measured round apart', () => {
+    // A phone: the view box is 198.75 px tall, the fitted image's height rounds to 199.
+    const phone: ZoomBox = {
+      view: { width: 342, height: 198.75 },
+      image: { width: 342, height: 199 },
+    };
+    const zoomed = zoomAt(ZOOM_FIT, 2, { x: 40, y: 60 }, phone);
+    expect(zoomed.y).not.toBe(0);
+    // The wheel back to 100%, around another point: exactly the fit, so «ملاءمة الشاشة» is off.
+    expect(zoomAt(zoomed, 1, { x: -20, y: 10 }, phone)).toEqual(ZOOM_FIT);
+    // Under half a pixel of room is no room, at any zoom.
+    expect(clampZoomPan({ scale: 1.001, x: 3, y: 3 }, phone)).toEqual({ scale: 1.001, x: 0, y: 0 });
+  });
+
+  it('moves a zoomed image by a drag or an arrow, as far as it allows', () => {
+    const zoomed = { scale: 2, x: 0, y: 0 };
+    expect(panZoom(zoomed, 100, -50, BOX)).toEqual({ scale: 2, x: 100, y: -50 });
+    expect(panZoom(zoomed, 900, -900, BOX)).toEqual({ scale: 2, x: 300, y: -200 });
+    expect(panZoom(ZOOM_FIT, 100, 100, BOX)).toEqual(ZOOM_FIT);
+  });
+
+  it('toggles 200% at the point of a double click or tap, and back to 100% from any zoom', () => {
+    const at = { x: -100, y: 50 };
+    const in2 = toggleZoom(ZOOM_FIT, at, BOX);
+    expect(in2.scale).toBe(2);
+    close(2 * at.x + in2.x, at.x);
+    expect(toggleZoom(in2, at, BOX)).toEqual(ZOOM_FIT);
+    expect(toggleZoom({ scale: 5, x: 10, y: 10 }, at, BOX)).toEqual(ZOOM_FIT);
+  });
+
+  it('pinches: the zoom follows the fingers’ spread, and the point between them stays between them', () => {
+    const pinch = { start: ZOOM_FIT, a: { x: -50, y: 0 }, b: { x: 50, y: 0 } };
+    // Spread to twice the distance, without moving: 200% about their midpoint.
+    expect(pinchZoom(pinch, { x: -100, y: 0 }, { x: 100, y: 0 }, BOX)).toEqual({
+      scale: 2,
+      x: 0,
+      y: 0,
+    });
+    // Spread and moved right by 40: the image moves with the fingers.
+    const moved = pinchZoom(pinch, { x: -60, y: 0 }, { x: 140, y: 0 }, BOX);
+    expect(moved.scale).toBe(2);
+    close(moved.x, 40);
+    // Pinched in below 100%: held at 100%, centred.
+    expect(pinchZoom(pinch, { x: -10, y: 0 }, { x: 10, y: 0 }, BOX)).toEqual(ZOOM_FIT);
+    // Past 800%: held there.
+    expect(pinchZoom(pinch, { x: -1000, y: 0 }, { x: 1000, y: 0 }, BOX).scale).toBe(ZOOM_MAX);
+    // Two fingers on one spot cannot divide by nothing.
+    const still = { start: ZOOM_FIT, a: { x: 0, y: 0 }, b: { x: 0, y: 0 } };
+    expect(pinchZoom(still, { x: 5, y: 0 }, { x: 5, y: 0 }, BOX)).toEqual(ZOOM_FIT);
+  });
+
+  it('zooms in as the wheel turns up, and out as it turns down', () => {
+    expect(wheelZoomFactor(-100)).toBeGreaterThan(1);
+    expect(wheelZoomFactor(100)).toBeLessThan(1);
+    expect(wheelZoomFactor(0)).toBe(1);
+    // Lines and pages count as pixels; a huge turn is bounded.
+    expect(wheelZoomFactor(-3, 1)).toBeCloseTo(wheelZoomFactor(-48), 10);
+    expect(wheelZoomFactor(-100_000)).toBeCloseTo(wheelZoomFactor(-400), 10);
+  });
+
+  it('tells a double tap from two taps apart in time or place', () => {
+    const first = { x: 10, y: 10, at: 1000 };
+    expect(isDoubleTap(null, first)).toBe(false);
+    expect(isDoubleTap(first, { x: 20, y: 15, at: 1000 + DOUBLE_TAP_MS })).toBe(true);
+    expect(isDoubleTap(first, { x: 20, y: 15, at: 1001 + DOUBLE_TAP_MS })).toBe(false);
+    expect(isDoubleTap(first, { x: 80, y: 10, at: 1100 })).toBe(false);
+  });
+
+  it('answers the keys: + and − zoom, 0 fits, the arrows move; any other key is left alone', () => {
+    expect(zoomKeyAction('+')).toEqual({ kind: 'zoom', factor: ZOOM_STEP });
+    expect(zoomKeyAction('=')).toEqual({ kind: 'zoom', factor: ZOOM_STEP });
+    expect(zoomKeyAction('-')).toEqual({ kind: 'zoom', factor: 1 / ZOOM_STEP });
+    expect(zoomKeyAction('−')).toEqual({ kind: 'zoom', factor: 1 / ZOOM_STEP });
+    expect(zoomKeyAction('0')).toEqual({ kind: 'fit' });
+    expect(zoomKeyAction('ArrowRight')).toEqual({ kind: 'pan', x: -1, y: 0 });
+    expect(zoomKeyAction('ArrowLeft')).toEqual({ kind: 'pan', x: 1, y: 0 });
+    expect(zoomKeyAction('ArrowUp')).toEqual({ kind: 'pan', x: 0, y: 1 });
+    expect(zoomKeyAction('ArrowDown')).toEqual({ kind: 'pan', x: 0, y: -1 });
+    expect(zoomKeyAction('Escape')).toBeNull();
+    expect(zoomKeyAction('a')).toBeNull();
   });
 });

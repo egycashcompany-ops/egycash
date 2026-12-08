@@ -155,7 +155,7 @@ export const CrewPlanPool = ({
   const locale = useAppSelector((state) => state.locale.locale);
   const title = t(`operations.crewPlan.pools.${pool}`);
   const narrowed = query.search.trim() !== '' || (flagFilters && query.flags.length > 0);
-  // P7 (§21): the tail heading's dot is the extra role's; without P7, no dot.
+  // P9 (§21): the tail heading's dot is the extra role's; without P9, no dot.
   const extra = useCrewPlanExtraRole();
   // The empty line and `emptyHint` only when the pool and its tail both list nobody.
   const nobody = listed.length === 0 && (tail?.listed.length ?? 0) === 0;

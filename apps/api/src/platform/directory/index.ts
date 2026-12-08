@@ -301,6 +301,21 @@ export interface DirectoryEmployeeQuery {
   jobTitleIds?: readonly string[] | undefined;
   educationLevels?: readonly string[] | undefined;
   militaryStatuses?: readonly string[] | undefined;
+  /**
+   * WHEN THEY WERE TAKEN ON — a span over `hiredAt`, both bounds INCLUSIVE Cairo days
+   * ('YYYY-MM-DD'), and either may stand alone.
+   *
+   * A RANGE where everything above is a list, because «تاريخ التعيين من / إلى» is one question
+   * about a continuum, not a pick from a set: the days between the bounds are not values anybody
+   * ticks. Strings rather than `Date`s on purpose — a day is what the asker means and what the
+   * column prints, and the one place that turns a day into instants is the repository, so no
+   * consumer has to rediscover that an inclusive end runs to that day's last moment.
+   *
+   * Absent narrows nothing. Unlike the lists here, an empty STRING is not «nobody»: it is a box
+   * the reader has not filled in, so it is treated as absent.
+   */
+  hiredFrom?: string | undefined;
+  hiredTo?: string | undefined;
   /** Exactly these people — a screen holding an id that wants the listing's facts for it. */
   employeeIds?: readonly string[] | undefined;
   sortBy?: 'name' | 'code' | undefined;
@@ -565,6 +580,30 @@ export const getSelfDirectoryEmployee = async (
   userId: string,
 ): Promise<DirectoryEmployee | null> =>
   selfEmployeeLookup === null ? null : selfEmployeeLookup(userId);
+
+/**
+ * AN EMPLOYEE'S PHOTO — the bytes HR keeps, for another module's screen that shows faces.
+ *
+ * IT's employee tasks put each person's photo in their round icon (it-employee-tasks design
+ * §13.2). HR keeps the photos and IT may not import HR, so HR registers the reader here and IT asks
+ * the platform. A SYSTEM read: the consumer has already decided that its reader may see this person
+ * on its own page, so the reader applies no caller scope. It answers the bytes and what they are,
+ * or null when there is no such employee or no photo. Fail-closed like every lookup here: nothing
+ * registered, no photo.
+ */
+export interface DirectoryEmployeePhoto {
+  buffer: Buffer;
+  mimeType: string;
+}
+type EmployeePhotoReader = (employeeId: string) => Promise<DirectoryEmployeePhoto | null>;
+let employeePhotoReader: EmployeePhotoReader | null = null;
+export const registerEmployeePhotoReader = (reader: EmployeePhotoReader): void => {
+  employeePhotoReader = reader;
+};
+export const readEmployeePhoto = async (
+  employeeId: string,
+): Promise<DirectoryEmployeePhoto | null> =>
+  employeePhotoReader === null ? null : employeePhotoReader(employeeId);
 
 /**
  * A day's attendance for a set of employees, or an EMPTY map when no attendance source is

@@ -113,6 +113,7 @@ filter, each taking SEVERAL answers:
 |---|---|
 | الفرع، الإدارة، الوظيفة، المؤهل العلمى، الموقف التجنيدى | lists of ticks, ORed within each and ANDed between them |
 | الحالة | **unchanged** — three choices, one of which («الجميع») already means every state, so ticks would offer the same question twice |
+| تاريخ التعيين | a **range** — «من / إلى», two day boxes (added 2026-12-08, same owner session) |
 | تاريخ الميلاد، العنوان | **not filters** (the owner, explicitly) |
 
 Four decisions inside that, each of which changes what the screen does:
@@ -133,6 +134,20 @@ Four decisions inside that, each of which changes what the screen does:
   is «nobody» rather than «everybody» — the second reads as the screen having ignored the reader.
 - **«الإدارة» sits immediately before «الوظيفة»** in the table (the owner), because the two read
   together. The department was already on the DTO and simply not shown.
+- **The hire date is a RANGE, and the only one on the bar.** «تاريخ التعيين من / إلى» — the days
+  between the bounds are not values anybody ticks, so it is two day boxes rather than a list. Each
+  box caps the other (`max`/`min`), so the picker refuses a backwards span before one is sent, and
+  either box works alone. The column sits **last in the table** (the owner: «ف اخر الجدول خالص مع
+  المحافظه علي المسافات»); the table keeps `DataTable`'s per-column floor, so a twelfth column
+  widens and scrolls rather than squeezing the eleven beside it.
+
+  Two properties are load-bearing and both are pinned by tests. **The bounds are inclusive at both
+  ends**, which is not free: `hiredAt` is not reliably midnight — a hire recorded without an
+  explicit day carries the moment it was recorded — so the clause runs `$gte from` to
+  `$lt to + 1 day`. An `$lte` on the end day would silently drop everybody hired after midnight on
+  it, which is the row a reader goes looking for. **And the column prints the day the range
+  compares against** (`ymdOf`, not `cairoYmd`): a column disagreeing with the filter beside it
+  would look broken to the one person able to check it by eye.
 
 And one thing that is deliberately NOT a filter: **the national ID is not searchable.** It is
 masked for every reader without `securityEmployee.viewSensitive`, and a search that matched it

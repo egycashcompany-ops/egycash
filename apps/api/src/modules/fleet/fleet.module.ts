@@ -14,6 +14,7 @@ import { driverProfileFileAuthorizer } from './driver-profiles/driver-files';
 import { buildFleetDriversRouter } from './driver-profiles/driver-profile.routes';
 import { fleetDriverProfileService } from './driver-profiles/driver-profile.service';
 import { buildFleetAvailabilityRouter } from './availability/unavailability.routes';
+import { buildFleetDriverExtrasRouter } from './driver-extras/driver-extra.routes';
 import { buildFleetOdometerRouter } from './odometer/odometer.routes';
 import { buildFleetMaintenanceRouter } from './maintenance/maintenance.routes';
 import { buildFleetRosterRouter } from './roster/roster.routes';
@@ -112,6 +113,22 @@ const availabilityPermissions = declarePermissions(
     },
   ],
   'fleet.attendance',
+);
+
+/**
+ * Drivers' extra shifts (إضافي السائقين) — the days a driver worked one, and on what. Its own
+ * grants rather than «التمامات»'s, so the two screens can be given to different people. The period
+ * export rides `view`, like every Fleet Excel button. A role for this screen also needs
+ * `fleetDriver.view`: the driver picker and the drivers' names are `/fleet/people`, under that
+ * grant — without it the rows show an id and no new record can be picked.
+ */
+const driverExtraPermissions = declarePermissions(
+  'fleet',
+  'fleetDriverExtra',
+  { en: 'drivers extra shifts', ar: 'إضافي السائقين' },
+  ['view', 'create', 'edit', 'delete'],
+  [],
+  'fleet.driver-extras',
 );
 
 const odometerPermissions = declarePermissions(
@@ -346,6 +363,7 @@ export const fleetPermissions: PermissionDef[] = [
   ...maintenanceRulePermissions,
   ...driverPermissions,
   ...availabilityPermissions,
+  ...driverExtraPermissions,
   ...odometerPermissions,
   ...maintenancePermissions,
   ...rosterPermissions,
@@ -389,6 +407,13 @@ export const fleetPages: PageDef[] = [
     name: { en: 'Attendance', ar: 'الحضور' },
     route: '/fleet/attendance',
     sortOrder: 30,
+  },
+  {
+    id: 'fleet.driver-extras',
+    moduleId: 'fleet',
+    name: { en: 'Drivers extra shifts', ar: 'إضافي السائقين' },
+    route: '/fleet/driver-extras',
+    sortOrder: 35,
   },
   {
     id: 'fleet.roster',
@@ -519,6 +544,7 @@ export const fleetModule: ModuleManifest = {
     { prefix: '/fleet/catalog-items', router: buildFleetCatalogRouter() },
     { prefix: '/fleet/drivers', router: buildFleetDriversRouter() },
     { prefix: '/fleet/availability', router: buildFleetAvailabilityRouter() },
+    { prefix: '/fleet/driver-extras', router: buildFleetDriverExtrasRouter() },
     { prefix: '/fleet/odometer', router: buildFleetOdometerRouter() },
     { prefix: '/fleet/maintenance', router: buildFleetMaintenanceRouter() },
     { prefix: '/fleet/roster', router: buildFleetRosterRouter() },
@@ -546,6 +572,7 @@ export const fleetModule: ModuleManifest = {
     'fleet_catalog_items',
     'fleet_driver_profiles',
     'fleet_driver_unavailability',
+    'fleet_driver_extras',
     'fleet_odometer_logs',
     'fleet_maintenance_visits',
     'fleet_sweep_marks',

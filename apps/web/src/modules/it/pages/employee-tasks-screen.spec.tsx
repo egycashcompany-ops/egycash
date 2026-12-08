@@ -4,7 +4,9 @@
 // the people and «الحساب موقوف»; the actions by abilities; the comment box absent for a reader;
 // «المهمة مغلقة» on a closed task; a failed background read that leaves the page as it is; and a
 // thumbnail that could not be shown, offered again. What a drop means and the image rule are
-// `lib/employee-tasks.spec.ts`.
+// `lib/employee-tasks.spec.ts`. After go-live (§13): the card's three people with their first names
+// and «+N», a face's photo or initials, the picker while no IT department is chosen, and the zoom's
+// buttons in the full-size view.
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
@@ -30,7 +32,9 @@ import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
 import { employeeTaskKeys } from '../api/employee-tasks-api';
 import { BOARD_COLUMNS } from '../lib/employee-tasks';
-import { PendingImageList, TaskImageThumbs } from '../components/EmployeeTaskImages';
+import { FullSizeImage, PendingImageList, TaskImageThumbs } from '../components/EmployeeTaskImages';
+import { FaceView } from '../components/PersonFace';
+import { TaskPeopleResults } from '../components/TaskPeoplePicker';
 import { EmployeeTasksPage } from './EmployeeTasksPage';
 import { EmployeeTaskPage } from './EmployeeTaskPage';
 
@@ -768,5 +772,238 @@ describe.each(LOCALES)('the task page — %s', (locale) => {
     expect(failed).toContain(tr('common.retry'));
     expect(text(failed)).toContain(tr('it.employeeTasks.images.failedToShow'));
     expect(block(thumbs(undefined), 'type="button"', 'button')).toContain('disabled=""');
+  });
+});
+
+// ── After go-live (§13) ───────────────────────────────────────────────────────────────────────
+
+describe.each(LOCALES)('the people’s faces and first names (§13.2) — %s', (locale) => {
+  const tr = (key: string, params?: Record<string, string | number>): string =>
+    translate(locale, key, params);
+  const digits = (n: number): string =>
+    new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US').format(n);
+
+  const FIVE = card({
+    id: 't-5',
+    code: 'TSK-00005',
+    assignees: [
+      { userId: 'u-1', name: { ar: 'عبد الله سالم', en: 'Abdel Rahman Salem' }, step: 'working' },
+      { userId: 'u-2', name: { ar: 'هالة منير', en: 'Hala Mounir' }, step: 'postponed' },
+      { userId: 'u-3', name: { ar: 'نور الدين فهمي', en: 'Nour Eldin Fahmy' }, step: 'received' },
+      { userId: 'u-4', name: { ar: 'سامح رأفت', en: 'Sameh Raafat' }, step: 'pending' },
+      { userId: 'u-5', name: { ar: 'منى عادل', en: 'Mona Adel' }, step: 'finished' },
+    ],
+  });
+
+  it('shows up to three people on a card, each with a face and a first name, then «+N»', () => {
+    const html = renderBoard(locale, MANAGER, { view: 'all' }, { ...BOARD, cards: [FIVE] });
+    const one = block(html, 'data-task-card="t-5"', 'article');
+    expect([...one.matchAll(/data-card-assignee="([^"]+)"/gu)].map((m) => m[1])).toEqual([
+      'working',
+      'postponed',
+      'received',
+    ]);
+    const firsts = [...one.matchAll(/<span[^>]*data-card-first-name=""[^>]*>([^<]*)</gu)].map(
+      (m) => m[1],
+    );
+    expect(firsts).toEqual(
+      locale === 'ar' ? ['عبد الله', 'هالة', 'نور الدين'] : ['Abdel Rahman', 'Hala', 'Nour Eldin'],
+    );
+    // The fourth and fifth are counted, not drawn.
+    expect(text(one)).not.toContain(locale === 'ar' ? 'سامح' : 'Sameh');
+    expect(text(block(one, 'data-card-more=""', 'li'))).toContain(`+${digits(2)}`);
+    // The full name and step stay for a screen reader and on hover.
+    expect(one).toContain(
+      `${locale === 'ar' ? 'هالة منير' : 'Hala Mounir'} — ${tr('it.employeeTasks.step.postponed')}`,
+    );
+    // No photo is known yet: the initials, as before.
+    expect(one).not.toContain('data-face-photo');
+    expect(text(one)).toContain(locale === 'ar' ? 'هم' : 'HM');
+  });
+
+  it('draws no «+N» for three people or fewer', () => {
+    const three = card({ id: 't-3p', assignees: FIVE.assignees.slice(0, 3) });
+    const html = renderBoard(locale, MANAGER, { view: 'all' }, { ...BOARD, cards: [three] });
+    const one = block(html, 'data-task-card="t-3p"', 'article');
+    expect([...one.matchAll(/data-card-first-name=""/gu)]).toHaveLength(3);
+    expect(one).not.toContain('data-card-more');
+  });
+
+  it('keeps the card inside its column: the chips wrap and a long first name is cut', () => {
+    const html = renderBoard(locale, MANAGER, { view: 'all' }, { ...BOARD, cards: [FIVE] });
+    const one = block(html, 'data-task-card="t-5"', 'article');
+    expect(one).toContain('class="flex min-w-0 flex-1 flex-wrap items-center gap-1"');
+    for (const name of one.matchAll(/<span[^>]*data-card-first-name=""[^>]*>/gu)) {
+      expect(name[0]).toContain('truncate');
+      expect(name[0]).toContain('max-w-[6rem]');
+    }
+  });
+
+  it('draws a face as the photo once known, and as the initials otherwise', () => {
+    const face = (photo: string | null): string =>
+      wrap(
+        locale,
+        EMPLOYEE,
+        '/',
+        '/',
+        <FaceView name="هالة منير" photo={photo} className="h-8 w-8" />,
+        new QueryClient(),
+      );
+    const shown = face('blob:hala');
+    expect(shown).toContain('data-face-photo=""');
+    expect(shown).toContain('src="blob:hala"');
+    expect(shown).toContain('alt=""');
+    expect(shown).toContain('aria-hidden="true"');
+    expect(text(shown)).not.toContain('هم');
+    const none = face(null);
+    expect(none).not.toContain('<img');
+    expect(text(none)).toContain('هم');
+  });
+
+  it('keeps the initials on the task page and the thread while no photo is known', () => {
+    const html = renderTask(locale, EMPLOYEE, task());
+    const people = block(html, 'data-task-assignees=""', 'ul');
+    expect(text(block(people, 'data-task-assignee="u-2"', 'li'))).toContain(
+      locale === 'ar' ? 'هم' : 'HM',
+    );
+    expect(text(block(html, 'data-thread-comment="c-1"', 'li'))).toContain(
+      locale === 'ar' ? 'هم' : 'HM',
+    );
+    expect(html).not.toContain('data-face-photo');
+  });
+});
+
+describe.each(LOCALES)('the people picker (§13.1) — %s', (locale) => {
+  const tr = (key: string, params?: Record<string, string | number>): string =>
+    translate(locale, key, params);
+  const results = (
+    permissions: Record<string, DataScope>,
+    configured: boolean,
+    names: { ar: string; en: string }[] = [],
+  ): string =>
+    wrap(
+      locale,
+      permissions,
+      '/',
+      '/',
+      <TaskPeopleResults
+        pending={false}
+        answer={{
+          configured,
+          items: names.map((name, i) => ({
+            userId: `u-${String(i)}`,
+            name,
+            code: `01-0000${String(i)}`,
+          })),
+          meta: { page: 1, pageSize: 20, totalItems: names.length, totalPages: 1 },
+        }}
+        chosen={new Set()}
+        full={false}
+        onToggle={() => undefined}
+      />,
+      new QueryClient(),
+    );
+
+  it('says no IT department is chosen yet, instead of «لا توجد نتائج»', () => {
+    const html = results(MANAGER, false);
+    expect(html).toContain('data-task-people-unconfigured=""');
+    expect(text(html)).toContain(tr('it.employeeTasks.people.notConfigured'));
+    expect(text(html)).not.toContain(tr('it.employeeTasks.people.noResults'));
+    // It names the settings card as the help-desk settings page shows it.
+    expect(tr('it.employeeTasks.people.notConfigured')).toContain(
+      `«${tr('it.technicians.title')}»`,
+    );
+  });
+
+  it('links to the help-desk settings only for a reader who may choose the departments', () => {
+    expect(results(MANAGER, false)).not.toContain('href="/it/helpdesk-settings"');
+    // The page asks `itSlaPolicy.manage`; its «فنيو الدعم الفني» card asks `setting.edit`.
+    const admin = results(
+      { ...MANAGER, 'itSlaPolicy.manage': 'organization', 'setting.edit': 'organization' },
+      false,
+    );
+    expect(admin).toContain('href="/it/helpdesk-settings"');
+    expect(text(admin)).toContain(tr('it.employeeTasks.people.openSettings'));
+    expect(admin).not.toContain('data-task-people-ask-admin');
+  });
+
+  it('tells anyone who cannot choose them to ask an administrator — the page alone is not enough', () => {
+    for (const permissions of [
+      MANAGER,
+      { ...MANAGER, 'itSlaPolicy.manage': 'organization' },
+      { ...MANAGER, 'setting.edit': 'organization' },
+    ] as Record<string, DataScope>[]) {
+      const html = results(permissions, false);
+      expect(html).not.toContain('href="/it/helpdesk-settings"');
+      expect(html).toContain('data-task-people-ask-admin=""');
+      expect(text(html)).toContain(tr('it.employeeTasks.people.askAdmin'));
+    }
+  });
+
+  it('says «لا توجد نتائج» for a search that matches no IT staff', () => {
+    const html = results(MANAGER, true);
+    expect(text(html)).toContain(tr('it.employeeTasks.people.noResults'));
+    expect(html).not.toContain('data-task-people-unconfigured');
+  });
+
+  it('shows each person found with a face, the name and the code', () => {
+    const html = results(MANAGER, true, [{ ar: 'هالة منير', en: 'Hala Mounir' }]);
+    const row = block(html, 'aria-pressed="false"', 'button');
+    expect(text(row)).toContain(locale === 'ar' ? 'هالة منير' : 'Hala Mounir');
+    expect(text(row)).toContain('01-00000');
+    expect(text(row)).toContain(locale === 'ar' ? 'هم' : 'HM');
+    expect(row).toContain('rounded-full');
+  });
+});
+
+describe.each(LOCALES)('the zoom of the full-size view (§13.3) — %s', (locale) => {
+  const tr = (key: string, params?: Record<string, string | number>): string =>
+    translate(locale, key, params);
+  const view = (): string =>
+    wrap(
+      locale,
+      EMPLOYEE,
+      '/',
+      '/',
+      <FullSizeImage open url="blob:screen" title="screen" onClose={() => undefined} />,
+      new QueryClient(),
+    );
+
+  it('opens at 100%, with «تكبير», «تصغير» and «ملاءمة الشاشة» around the percentage', () => {
+    const html = view();
+    const tools = block(html, 'data-zoom-tools=""', 'div');
+    const order = ['data-zoom-out', 'data-zoom-percent', 'data-zoom-in', 'data-zoom-fit'].map(
+      (mark) => tools.indexOf(mark),
+    );
+    expect(order.every((at) => at > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    const percent = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US').format(100);
+    expect(text(block(tools, 'data-zoom-percent=""', 'output'))).toContain(
+      tr('it.employeeTasks.zoom.percent', { percent }),
+    );
+    expect(block(tools, 'data-zoom-in=""', 'button')).toContain(
+      `aria-label="${tr('it.employeeTasks.zoom.in')}"`,
+    );
+    expect(block(tools, 'data-zoom-out=""', 'button')).toContain(
+      `aria-label="${tr('it.employeeTasks.zoom.out')}"`,
+    );
+    expect(text(block(tools, 'data-zoom-fit=""', 'button'))).toContain(
+      tr('it.employeeTasks.zoom.fit'),
+    );
+    // At 100% there is nothing to zoom out of, and nothing to fit.
+    expect(block(tools, 'data-zoom-out=""', 'button')).toContain('disabled=""');
+    expect(block(tools, 'data-zoom-fit=""', 'button')).toContain('disabled=""');
+    expect(block(tools, 'data-zoom-in=""', 'button')).not.toContain('disabled=""');
+  });
+
+  it('draws the image fitted, in a zoom area that takes the fingers and the keys', () => {
+    const html = view();
+    const area = block(html, 'data-zoom-area=""', 'div');
+    expect(area).toContain('touch-none');
+    expect(area).toContain('overflow-hidden');
+    expect(area).toContain('tabindex="0"');
+    expect(area).toContain(`aria-label="${tr('it.employeeTasks.zoom.area')}"`);
+    expect(area).toContain('max-h-[calc(70vh-2rem)]');
+    expect(area).toContain('transform:translate(0px, 0px) scale(1)');
   });
 });

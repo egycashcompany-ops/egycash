@@ -77,6 +77,7 @@ const D_VANS = shift(48); // case 17
 const D_CATALOG = shift(49); // case 18
 const D_RACE = shift(50); // case 14b
 const D_COLOUR = shift(51); // case 11c
+const D_PAIR = shift(52); // case 11d
 const ROSTER_DAYS = [D_LINK, D_READ, D_REACH, D_RULES, D_TAKEN, D_WHOLE, D_STALE, D_PEOPLE, D_VANS];
 const PAST = shift(-2);
 
@@ -942,6 +943,63 @@ describe('D6 rules (POST)', () => {
       ['both', 'rose'],
       ['evening', 'none'],
     ]);
+  });
+
+  // Rev 5 — the owner, 2026-12-08: «لما بتكون صف من غير عربيه مبيكونش فيه + لا خليه عادى يبقى فيه
+  // ولما احط العربيه تتحطلهم فيهم الاتنين».
+  it('11d — a pair without a van is saved and read back tied; a tab from before keeps it; a van ties it after', async () => {
+    const PAIR = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+    // A blank pair: its «مسائي» row is something to save — it holds the pair.
+    const first = await saved(D_PAIR, A, [
+      row({ pairToken: PAIR, specialist1EmployeeId: specA1 }),
+      row({ shift: 'evening', pairToken: PAIR }),
+    ]);
+    const pairOf = (dto: AtmCrewBoardDto) =>
+      dto.vehiclelessRows.filter((r) => r.pairToken === PAIR);
+    expect(pairOf(first).map((r) => r.shift)).toEqual(['morning', 'evening']);
+    const [morning, evening] = pairOf(first);
+    if (morning === undefined || evening === undefined) throw new Error('the pair was not saved');
+    // A row saved before rev 5 has no `pairToken` field at all; untouched, it is not written.
+    const oldId = await insertRow({ branchId: oid(A), date: D_PAIR, plannedTime: '09:00' });
+    await AtmCrewAssignmentModel.collection.updateOne(
+      { _id: oid(oldId) },
+      { $unset: { pairToken: '' } },
+    );
+    const before = await AtmCrewAssignmentModel.findById(oldId).lean().exec();
+    const old = (await board(D_PAIR, A)).vehiclelessRows.find((r) => r.id === oldId);
+    if (old === undefined) throw new Error('the old row is not on the board');
+    expect(old.pairToken).toBeNull();
+    // A tab from before rev 5 sends no `pairToken`: the saved rows keep theirs.
+    const stale = await saved(D_PAIR, A, [
+      kept(morning, { plannedTime: '07:30' }),
+      kept(evening),
+      kept(old),
+    ]);
+    expect(pairOf(stale).map((r) => [r.shift, r.plannedTime])).toEqual([
+      ['morning', '07:30'],
+      ['evening', null],
+    ]);
+    const after = await AtmCrewAssignmentModel.findById(oldId).lean().exec();
+    expect(after?.__v).toBe(before?.__v);
+    expect(after?.updatedAt).toEqual(before?.updatedAt);
+    // A token on a row with a van, or on two rows of one shift, is refused on the later row.
+    await issue([row({ vehicleId: t01, pairToken: PAIR })], 'PAIR_TAKEN', 'body.rows.0.pairToken');
+    await issue(
+      [row({ pairToken: PAIR }), row({ pairToken: PAIR, plannedTime: '08:00' })],
+      'PAIR_TAKEN',
+      'body.rows.1.pairToken',
+    );
+    // A van given to both rows: they are its main and evening rows, tied by it, the token gone —
+    // the browser's null, and a tab from before's absent token alike.
+    const onVan = await saved(D_PAIR, A, [
+      kept(morning, { vehicleId: t01, pairToken: null }),
+      kept(evening, { vehicleId: t01 }),
+      kept(old),
+    ]);
+    const van = onVan.vans.find((v) => v.vehicleId === t01);
+    expect(van?.main).toMatchObject({ id: morning.id, pairToken: null, shift: 'morning' });
+    expect(van?.evening).toMatchObject({ id: evening.id, pairToken: null, shift: 'evening' });
+    expect(pairOf(onVan)).toEqual([]);
   });
 
   it('11b — an id spelled in two cases is one id: the D6 rules refuse it, and nothing is written', async () => {

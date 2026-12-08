@@ -959,6 +959,24 @@ its entry here in the same PR.
 
 ### Changed
 
+- **ATM crew board («لوحة تشغيلة الصراف الآلي») — a vehicle's morning and evening rows are one card,
+  and a row without a vehicle gets «+»** (`docs/12-planning/atm-crew-board.md`, revision 5). The owner
+  (2026-12-08): «عاوز كمان رقم العربيه لو فيه حاجه صباحى فى صف ونفس العربيه مسائى فى صف العربيه تكون
+  اكنها كارد على بعضه … لما بتكون صف من غير عربيه مبيكونش فيه + لا خليه عادى يبقى فيه ولما احط
+  العربيه تتحطلهم فيهم الاتنين».
+  - **One card for a vehicle's two rows.** When a vehicle has a morning row and an evening row, its
+    «السيارة» cell is drawn as one card over the two rows: one frame, no line between them in that
+    column, the vehicle's number shown once. Each row keeps its own colour.
+  - **«+» on a row without a vehicle** adds its evening row under it, tied to it: the two are drawn
+    as one card, deleted together from the morning row, and kept tied through a save and a reload. A
+    vehicle put on either row goes to both: the morning row becomes the vehicle's row, the evening
+    row its evening row. Releasing the vehicle leaves the two rows tied.
+  - The tie is stored on the row (`pairToken`, null on a row with a vehicle and on every row saved
+    before). A save that leaves it out keeps it, so a board tab left open from before this release
+    neither breaks a pair nor makes one. The save refuses a vehicle row that carries a tie, and a
+    third row on a pair («الصف مرتبط بصف آخر في الوردية نفسها — حدّث الصفحة», `PAIR_TAKEN`).
+  - The cash-in-transit board is unchanged.
+
 - **Offline use: a sign-out made online now warns before it deletes forms not yet sent.** The
   owner's decision of 2026-12-06 («أيوه، حذّر قبل المسح»), raised by the S4 review
   (`docs/12-planning/offline-mode-design.md` §3.8, §3.14, §7 S4, §8). Until now the deliberate

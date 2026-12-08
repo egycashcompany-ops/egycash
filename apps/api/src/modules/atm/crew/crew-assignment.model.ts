@@ -53,6 +53,12 @@ export interface AtmCrewAssignmentDoc extends BaseDocFields {
   leaderEmployeeId: Types.ObjectId | null;
   specialist1EmployeeId: Types.ObjectId | null;
   specialist2EmployeeId: Types.ObjectId | null;
+  /**
+   * A row without a van: the token tying its «صباحي» row to the «مسائي» row «+» added for it, as a
+   * van ties its own two rows (rev 5) — null for none, and on every row holding a van. A row saved
+   * before rev 5 has no field: it reads as null (`atmCrewRowFacts`).
+   */
+  pairToken: string | null;
 }
 
 const person = { type: Schema.Types.ObjectId, default: null } as const;
@@ -76,6 +82,7 @@ const crewAssignmentSchema = new Schema<AtmCrewAssignmentDoc>(
     leaderEmployeeId: person,
     specialist1EmployeeId: person,
     specialist2EmployeeId: person,
+    pairToken: { type: String, default: null },
     ...baseFields,
   },
   baseSchemaOptions,

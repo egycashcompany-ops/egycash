@@ -70,6 +70,7 @@ export * from './modules/fleet-dashboard.js';
 export * from './modules/fleet-custody-paper-defaults.js';
 export * from './modules/fleet-odometer-bracket.js';
 export * from './modules/fleet-vehicle-contracts.js';
+export * from './modules/fleet-driver-extras.js';
 export * from './modules/it.js';
 export * from './modules/it-fingerprint-fleet.js';
 export * from './modules/it-employee-tasks.js';

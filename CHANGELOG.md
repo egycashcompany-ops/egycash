@@ -170,6 +170,20 @@ its entry here in the same PR.
     searchable**: it is shown partly hidden, and a search that matched it would let anybody
     confirm somebody's digits by trying prefixes.
 
+- **«تاريخ التعيين» on «بيانات الموظفين»: a column and a from/to range** (security module, SEC-1c).
+  - **The hire date is now the last column of the register.** The eleven columns beside it keep
+    their widths: the table grows and scrolls instead of squeezing them.
+  - **The filter bar takes a span — «تاريخ التعيين من / إلى».** Two day boxes rather than a list,
+    because the days between the two ends are not something anybody ticks. Either box works on its
+    own: «من» alone means from that day onwards, «إلى» alone up to that day.
+  - **Both ends are included.** Somebody hired on the last day of the range is in the result, even
+    when their record carries the hour they were entered rather than a plain date.
+  - **The day printed in the column is the day the filter compares against**, so a row at the edge
+    of a range is a row the range returns.
+  - Each box limits the other, so a range that runs backwards cannot be picked; typed into the
+    address bar, it returns nobody rather than everybody. Both are remembered with the other
+    filters and cleared with them.
+
 - **IT › «مهمات الموظفين» (Employee tasks, FR-23): a manager gives tasks to the people under
   them, each person reports their own step, and the manager confirms the task is done.** «عايز
   ازود Page جديدة فى الـ IT فيها المدير او رئيس القسم او مشرف كل إدارة .. يقدر يدى Tasks للأشخاص

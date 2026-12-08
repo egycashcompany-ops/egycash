@@ -12,7 +12,8 @@
 //     for ATM) — EVEN IF «إدارات العمليات» ticks that department, on the configured path and the
 //     unconfigured one alike;
 //   · and the reverse («والعكس»): the ATM board offers only ATM vans and ATM-list people, so nothing
-//     is offered on both sides.
+//     is offered on both sides — but, while ATM's crew job titles are ticked, a titled ATM person in
+//     a cash-transfer department, whom cash transfer still offers (§21, G-35; the last block).
 // Every read of the crew pool leaves ATM's staff out — the dialogs' and «توزيع المحصنات»'s unbranched
 // pool and «حضور الطاقم» too (code review 2026-12-02: the owner's words cover every cash-transfer
 // screen that offers crew people); the unbranched board keeps its answer. With ATM not loaded,
@@ -706,18 +707,14 @@ describe('downstream — the unbranched reads', () => {
   });
 });
 
-// §21 (RT-15) — S8 by both axes. The owner, 2026-12-08: the ATM crew is whoever holds a ticked ATM
-// job title, whatever his department; S8's «ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm» then
-// takes him off every cash-transfer crew screen, a cash department ticked on «إدارات العمليات» or
-// not. The UNION: an ATM-department person whose title is not ticked stays off them too.
-describe('§21 — a titled ATM employee in a cash-transfer department', () => {
-  const personRefused = (employeeId: string) => ({
-    code: ErrorCodes.OPERATIONS_CREW_MEMBER_ATM,
-    details: [
-      { field: 'employeeId', code: 'ATM_CREW', message: employeeId },
-      { field: 'rows', code: 'ROW_INDEX', message: '0' },
-    ],
-  });
+// §21 — cash transfer as on main (the code review of §21, 2026-12-08; G-35). The ATM crew is
+// whoever holds a ticked ATM job title, whatever his department (RT-4), but the owner, 2026-12-08:
+// «الصراف الالى له قادة واخصائيين لوحدهم اللى انا بعتهم / نقل الاموال ليه قادة واخصائيين تانيين ملكش
+// دعوة به دلوقتى هبقى ابعتهملك» — cash transfer is not changed now. So a ticked ATM title takes
+// nobody off a cash-transfer crew screen: S8 asks his department only (S8-2), and a titled ATM
+// person in a cash-transfer department is offered on both crews until the owner sends cash
+// transfer's titles (G-35).
+describe('§21 — a titled ATM employee in a cash-transfer department: cash transfer unchanged (G-35)', () => {
   const attendance = () =>
     ok<OperationsCrewAttendanceDayDto>(
       call('get', `/operations/crew-board/attendance?date=${D_TITLES}`),
@@ -733,22 +730,20 @@ describe('§21 — a titled ATM employee in a cash-transfer department', () => {
     expect(atmPeople(await atmBoard(D_TITLES))).not.toContain(titledEmp);
   });
 
-  it('ticked: on no list — the pool, «كشف الأطقم», «حضور الطاقم», the dialogs’ pool — ticked on «إدارات العمليات» or not', async () => {
+  it('ticked: still on every list — the pool, «كشف الأطقم», «حضور الطاقم», the dialogs’ pool — ticked on «إدارات العمليات» or not', async () => {
     await setSetting(AtmSettingKeys.CrewJobTitleIds, [atmTitleId.toUpperCase()]);
     for (const configured of [false, true]) {
       if (configured) await setSetting(OperationsSettingKeys.CrewDepartmentIds, [cashDeptA]);
-      expect(memberIds(await branchPool(D_TITLES))).not.toContain(titledEmp);
-      expect(memberIds(await crewList())).not.toContain(titledEmp);
-      expect(memberIds(await attendance())).not.toContain(titledEmp);
-      expect(memberIds(await datedPool())).not.toContain(titledEmp);
-      // The rest of the cash crew stays.
-      expect(memberIds(await branchPool(D_TITLES))).toEqual(expect.arrayContaining([capA, specA]));
+      expect(memberIds(await branchPool(D_TITLES))).toContain(titledEmp);
+      expect(memberIds(await crewList())).toContain(titledEmp);
+      expect(memberIds(await attendance())).toContain(titledEmp);
+      expect(memberIds(await datedPool())).toContain(titledEmp);
     }
-    // «والعكس»: he is the ATM board's now.
+    // G-35: the ATM board lists him too — on both crews until the owner sends cash transfer's titles.
     expect(atmPeople(await atmBoard(D_TITLES))).toContain(titledEmp);
   });
 
-  it('ticked: an ATM-department person without the title is still left out (the union)', async () => {
+  it('ticked: an ATM-department person without the title is still left out (S8 by department)', async () => {
     await setSetting(AtmSettingKeys.CrewJobTitleIds, [atmTitleId]);
     await setSetting(OperationsSettingKeys.CrewDepartmentIds, [cashDeptA, atmDeptA]);
     expect(memberIds(await branchPool(D_TITLES))).not.toContain(atmEmp);
@@ -757,31 +752,25 @@ describe('§21 — a titled ATM employee in a cash-transfer department', () => {
     expect(atmPeople(await atmBoard(D_TITLES))).not.toContain(atmEmp);
   });
 
-  it('ticked: refused by the board’s save, the standing crew’s save and the flag write', async () => {
+  it('ticked: taken by the flag write, the board’s save and the standing crew’s save, as before', async () => {
     await setSetting(AtmSettingKeys.CrewJobTitleIds, [atmTitleId]);
-    expect(
-      await refusal(
-        call('post', '/operations/crew-board', {
-          date: D_TITLES,
-          branchId: A,
-          rows: [{ vehicleId: vCash1, captainEmployeeIds: [titledEmp] }],
-        }),
-      ),
-    ).toEqual(personRefused(titledEmp));
-    expect(
-      await refusal(
-        call('put', '/operations/standing-crew', {
-          rows: [{ vehicleId: vOther, captainEmployeeIds: [titledEmp] }],
-        }),
-      ),
-    ).toEqual(personRefused(titledEmp));
-    expect(
-      await refusal(
-        call('put', `/operations/crew-board/requirements/${titledEmp}`, { isCaptain: true }),
-      ),
-    ).toEqual({
-      code: ErrorCodes.OPERATIONS_CREW_MEMBER_ATM,
-      details: [{ field: 'params.employeeId', code: 'ATM_CREW', message: titledEmp }],
+    const write = await call('put', `/operations/crew-board/requirements/${titledEmp}`, {
+      isCaptain: true,
     });
+    expect(write.status, JSON.stringify(write.body)).toBe(200);
+    const saved = await ok<OperationsCrewBranchBoardDto>(
+      plan(D_TITLES, [{ vehicleId: vCash1, captainEmployeeIds: [titledEmp] }]),
+    );
+    expect(saved.rows.find((row) => row.vehicleId === vCash1)?.crew).toMatchObject({
+      captainEmployeeIds: [titledEmp],
+    });
+    const standingSaved = await ok<OperationsStandingCrewBoardDto>(
+      call('put', '/operations/standing-crew', {
+        rows: [{ vehicleId: vOther, captainEmployeeIds: [titledEmp] }],
+      }),
+    );
+    expect(
+      standingSaved.rows.find((row) => row.vehicleId === vOther)?.captainEmployeeIds,
+    ).toEqual([titledEmp]);
   });
 });

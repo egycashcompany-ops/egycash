@@ -55,7 +55,7 @@ import { crewMembers } from './crew-slots';
 import { armedEmployeeIds } from './armed';
 import { NO_PRACTISING_LICENCE, practisingFlagsFor } from './practising';
 import { operationsCrewRequirementsRepository } from './crew-requirements.repository';
-import { isAtmPerson, readAtmStaff, resolveCrewDepartmentIds } from './crew-departments';
+import { atmStaffDepartmentIds, isAtmPerson, resolveCrewDepartmentIds } from './crew-departments';
 import { seesUnattributed } from './crew-branch';
 import { type OperationsCrewAssignmentDoc } from './crew-assignment.model';
 import { type AuthContext } from '../../../shared/types';
@@ -135,13 +135,8 @@ class OperationsCrewRequirementsService {
       throw new ConflictError(`employee ${employeeId} has exited and cannot be operations crew`);
     }
     // S8 — ATM's staff are not the cash crew's: «كشف الأطقم» records nothing about them, whatever
-    // «إدارات العمليات» ticks — by his department or, since §21 (RT-15), his ticked ATM job title.
-    if (
-      isAtmPerson(await readAtmStaff(), {
-        departmentId: employee.departmentId,
-        jobTitleId: employee.jobTitleId,
-      })
-    ) {
+    // «إدارات العمليات» ticks.
+    if (isAtmPerson(await atmStaffDepartmentIds(), employee.departmentId)) {
       throw new AppError(
         ErrorCodes.OPERATIONS_CREW_MEMBER_ATM,
         422,
@@ -285,15 +280,11 @@ class OperationsCrewRequirementsService {
         ? []
         : assignments.filter((row) => !onBoard(row)).flatMap((row) => crewMembers(row)),
     );
-    // S8 — ATM's staff (the ones the ATM board offers), taken away on the configured path and the
-    // fallback alike, from every pool: a branch's and the company's — by department, or by a
-    // ticked ATM job title (§21, RT-15).
-    const atmStaff = await readAtmStaff();
+    // S8 — ATM's staff list (the one the ATM board offers), taken away on the configured path and
+    // the fallback alike, from every pool: a branch's and the company's.
+    const atmStaff = await atmStaffDepartmentIds();
     const notAtm = (employee: DirectoryEmployee): boolean =>
-      !isAtmPerson(atmStaff, {
-        departmentId: employee.departmentId,
-        jobTitleId: employee.jobTitleId,
-      });
+      !isAtmPerson(atmStaff, employee.departmentId);
     const roster =
       branch === null
         ? crewList.filter(notAtm)

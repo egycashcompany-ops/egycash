@@ -17,24 +17,14 @@
 // active ones are what the department widens to.
 //
 // And the one ATM fact every cash-transfer crew screen asks (docs/12-planning/atm-crew-board.md §16,
-// S8; §21, RT-15): `readAtmStaff`, who is ATM's people. The owner, 2026-12-01: «انا اصلا عاوز
-// ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm والعكس». It is ATM's OWN answer — the
-// departments its leader pickers offer, and since §21 the job titles ticked as its crew — resolved by
-// the same pure functions (`atmStaffDepartments`, `atmCrewStaff`, `isAtmStaffPlacement`,
-// `@ecms/contracts`), so the two sides cannot drift: a department ticked on «إدارات العمليات» AND on
-// ATM's card is ATM's, and so is the holder of a ticked ATM title in a cash-transfer department. The
-// UNION of the two axes: nobody S8 took away before §21 comes back. ATM's two settings are read
-// through `platform/settings` by their contracts keys — nothing of ATM is imported — each only once
-// `isSettingDeclared` says it exists: with ATM not loaded neither is, the name rule answers alone and
-// no title counts.
-import {
-  AtmSettingKeys,
-  atmCrewStaff,
-  atmStaffDepartments,
-  expandOrgUnitSelection,
-  isAtmStaffPlacement,
-  type AtmCrewStaff,
-} from '@ecms/contracts';
+// S8): `atmStaffDepartmentIds`, the departments whose people are ATM's. The owner, 2026-12-01: «انا
+// اصلا عاوز ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm والعكس». It is ATM's OWN list — the
+// one its board, «القادة والأخصائيون» and the leader pickers offer — resolved by the same pure
+// function (`atmStaffDepartments`, `@ecms/contracts`), so the two sides cannot drift: a department
+// ticked on «إدارات العمليات» AND on ATM's card is ATM's, on the configured path and the fallback
+// alike. ATM's setting is read through `platform/settings` by its contracts key — nothing of ATM is
+// imported — and, with ATM not loaded, the key is undeclared and the name rule answers alone.
+import { AtmSettingKeys, atmStaffDepartments, expandOrgUnitSelection } from '@ecms/contracts';
 import { departmentService } from '../../../platform/organization';
 import { isSettingDeclared, settingsService } from '../../../platform/settings';
 
@@ -51,33 +41,23 @@ export const resolveCrewDepartmentIds = async (configured: readonly string[]): P
   return expandOrgUnitSelection(configured, population, active);
 };
 
-/** An ATM setting by its contracts key, or `[]` while ATM (or the key) is not loaded. */
-const readAtmIds = async (key: string): Promise<string[]> =>
-  isSettingDeclared(key) ? settingsService.resolve<string[]>(key, ORG_SUBJECT) : [];
-
 /**
- * S8 — ATM's staff as the ATM side reads it: the departments of `atm.maintenanceLeaderDepartmentIds`
- * as saved, or — none ticked — every ACTIVE department named for ATM (`isAtmDepartmentName`), and
- * the job titles of `atm.crewJobTitleIds` (§21, RT-15). Each key is read only once declared
- * (`isSettingDeclared`): with ATM not loaded the name rule answers and no title counts. Read once per
- * request by the board, the pool and each save that names a person.
+ * S8 — ATM's staff list as the ATM board reads it: `atm.maintenanceLeaderDepartmentIds` as saved,
+ * or — none ticked — every ACTIVE department named for ATM (`isAtmDepartmentName`). With the ATM
+ * module not loaded its setting is not declared (`isSettingDeclared`), and the name rule answers.
+ * Read once per request by the board, the pool and each save that names a person.
  */
-export const readAtmStaff = async (): Promise<AtmCrewStaff> => {
-  const departmentIds = await readAtmIds(AtmSettingKeys.MaintenanceLeaderDepartmentIds);
-  const jobTitleIds = await readAtmIds(AtmSettingKeys.CrewJobTitleIds);
+export const atmStaffDepartmentIds = async (): Promise<ReadonlySet<string>> => {
+  const key = AtmSettingKeys.MaintenanceLeaderDepartmentIds;
+  const configured = isSettingDeclared(key)
+    ? await settingsService.resolve<string[]>(key, ORG_SUBJECT)
+    : [];
   const active = await departmentService.options();
-  return atmCrewStaff(jobTitleIds, atmStaffDepartments(departmentIds, active));
+  return new Set(atmStaffDepartments(configured, active).effectiveIds);
 };
 
-/**
- * Is this HR placement ATM's — his department on the staff list, or his job title ticked as ATM's
- * crew? A person with neither is not.
- */
+/** Is this HR placement in ATM's staff list? A person with no department is not. */
 export const isAtmPerson = (
-  atmStaff: AtmCrewStaff,
-  placement: { departmentId: string | null | undefined; jobTitleId: string | null | undefined },
-): boolean =>
-  isAtmStaffPlacement(atmStaff, {
-    departmentId: placement.departmentId,
-    jobTitleId: placement.jobTitleId,
-  });
+  atmStaff: ReadonlySet<string>,
+  departmentId: string | null | undefined,
+): boolean => departmentId != null && atmStaff.has(departmentId);

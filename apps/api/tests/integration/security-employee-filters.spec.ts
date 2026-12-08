@@ -121,6 +121,7 @@ const plant = async (
   military: string,
   // One per person, varying only the governorate code, and all inside the reserved shape.
   nationalId: string = `29001010${code.slice(-1)}00001`,
+  hiredAt: Date = new Date('2024-01-01T00:00:00.000Z'),
 ): Promise<void> => {
   await EmployeeModel.collection.insertOne({
     _id: new Types.ObjectId(),
@@ -147,7 +148,7 @@ const plant = async (
     sectionId: null,
     userId: null,
     exit: null,
-    hiredAt: new Date('2024-01-01T00:00:00.000Z'),
+    hiredAt,
     isDeleted: false,
     deletedAt: null,
     __v: 0,
@@ -184,10 +185,40 @@ beforeAll(async () => {
     'bachelor',
     'completed',
     NATIONAL_ID,
+    new Date('2019-03-01T00:00:00.000Z'),
   );
-  await plant('0100002', MOHANDESSIN, TRANSPORT_MOH, JOB_DRIVER, 'secondary', 'exempted');
-  await plant('0100003', TANTA, ATM_TANTA, JOB_DRIVER, 'bachelor', 'postponed');
-  await plant('0100004', TANTA, ATM_TANTA, JOB_SPECIALIST, 'diploma', 'completed');
+  await plant(
+    '0100002',
+    MOHANDESSIN,
+    TRANSPORT_MOH,
+    JOB_DRIVER,
+    'secondary',
+    'exempted',
+    undefined,
+    new Date('2021-07-15T00:00:00.000Z'),
+  );
+  await plant(
+    '0100003',
+    TANTA,
+    ATM_TANTA,
+    JOB_DRIVER,
+    'bachelor',
+    'postponed',
+    undefined,
+    new Date('2023-02-05T00:00:00.000Z'),
+  );
+  // STAMPED WITH A TIME, not midnight — a hire recorded without an explicit day is written with
+  // the moment it was recorded, and this person is the one the inclusive end has to cover.
+  await plant(
+    '0100004',
+    TANTA,
+    ATM_TANTA,
+    JOB_SPECIALIST,
+    'diploma',
+    'completed',
+    undefined,
+    new Date('2024-09-01T21:45:00.000Z'),
+  );
 
   token = await clerk(['securityEmployee.view']);
   branchToken = await clerk(['securityEmployee.view'], 'branch', TANTA);
@@ -336,5 +367,86 @@ describe('GET /security/employees/filter-options', () => {
       .get(`${URL}/filter-options`)
       .set(...auth(stranger));
     expect(res.status).toBe(403);
+  });
+});
+
+/**
+ * «تاريخ التعيين من / إلى» (SEC-1c). The register's one RANGE, and the only filter on the bar
+ * whose arithmetic can be wrong in a way that still looks plausible.
+ *
+ * The four people were hired 2019-03-01, 2021-07-15, 2023-02-05 and — stamped with a TIME rather
+ * than midnight — 2024-09-01 21:45.
+ */
+describe('the hire date is a range, both bounds inclusive', () => {
+  it('reads «من» alone as «from this day onwards»', async () => {
+    expect(await codes(token, { hiredFrom: '2023-01-01' })).toEqual(['0100003', '0100004']);
+  });
+
+  it('reads «إلى» alone as «up to this day»', async () => {
+    expect(await codes(token, { hiredTo: '2021-12-31' })).toEqual(['0100001', '0100002']);
+  });
+
+  it('returns the people hired between the two days', async () => {
+    expect(await codes(token, { hiredFrom: '2021-01-01', hiredTo: '2023-12-31' })).toEqual([
+      '0100002',
+      '0100003',
+    ]);
+  });
+
+  it('includes somebody hired ON the first day', async () => {
+    expect(await codes(token, { hiredFrom: '2019-03-01', hiredTo: '2019-03-01' })).toEqual([
+      '0100001',
+    ]);
+  });
+
+  /**
+   * THE ONE THAT PINS THE ARITHMETIC. `hiredAt` is not reliably midnight, so an `$lte` on the end
+   * day itself would drop everybody hired after midnight on it — and the last day of a range is
+   * exactly the row a reader goes looking for. The clause runs to the START OF THE NEXT DAY.
+   */
+  it('includes somebody hired late in the evening of the last day', async () => {
+    expect(await codes(token, { hiredFrom: '2024-09-01', hiredTo: '2024-09-01' })).toEqual([
+      '0100004',
+    ]);
+  });
+
+  it('is ANDed with the other filters, not ORed', async () => {
+    // Two people were hired from 2021 on in Tanta's reach; only one of them is a driver.
+    expect(
+      await codes(token, { hiredFrom: '2021-01-01', branchId: String(TANTA) }),
+    ).toEqual(['0100003', '0100004']);
+    expect(
+      await codes(token, {
+        hiredFrom: '2021-01-01',
+        branchId: String(TANTA),
+        jobTitleId: String(JOB_DRIVER),
+      }),
+    ).toEqual(['0100003']);
+  });
+
+  it('answers «nobody» for a span nobody was hired in', async () => {
+    // Never «everybody»: a range that matches no one must empty the table, exactly as a closed
+    // department does. Dropping the filter would read as the screen ignoring the reader.
+    expect(await codes(token, { hiredFrom: '2030-01-01' })).toEqual([]);
+  });
+
+  it('answers «nobody» for a range that runs backwards', async () => {
+    // The screen's two boxes cap each other so this cannot be sent from the UI, but a typed URL
+    // can. An impossible span is empty, not unfiltered.
+    expect(await codes(token, { hiredFrom: '2024-01-01', hiredTo: '2020-01-01' })).toEqual([]);
+  });
+
+  it('prints on the row the very day the range bounds', async () => {
+    // The column and the filter must agree about which day somebody was hired, including for the
+    // one whose record carries a time. A reader checking the column against the range by eye is
+    // the only person who can catch this, and they would be right to call a disagreement a bug.
+    const res = await list(token, { hiredFrom: '2024-09-01', hiredTo: '2024-09-01' });
+    expect(res.status).toBe(200);
+    expect(data<SecurityEmployeeDto[]>(res)[0]?.hiredAt).toBe('2024-09-01');
+  });
+
+  it('refuses a day that is not a real date', async () => {
+    const res = await list(token, { hiredFrom: '2024-13-45' });
+    expect(res.status).toBe(400);
   });
 });

@@ -9,7 +9,7 @@ import JSZip from 'jszip';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ErrorCodes } from '@ecms/contracts';
 import { AppError } from '../../../../shared/errors';
-import { READER_TRAILER_PATH } from '../../../../shared/xlsx/reader-trailer';
+import { READER_TRAILER_PATH, readerTrailer } from '../../../../shared/xlsx/reader-trailer';
 import {
   atmRow,
   buildRegisterWorkbook,
@@ -159,8 +159,14 @@ describe('nothing touches the disk', () => {
       sheetBefore: { name: 'Sheet1', cells: { A1: FAKE_SECRET, B2: 123456 } },
     });
 
-    // Control: handed the upload as-is, the streaming reader writes the sheets to TMPDIR.
-    const direct = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(upload), {
+    // Control: handed the upload's own layout, the streaming reader writes the sheets to TMPDIR.
+    // The reader trailer goes after it, as after every reduction: this fixture's workbook part is its
+    // LAST entry, and unzipper 0.12 can end the zip before ExcelJS meets it (1 read in 6 then threw
+    // «reading 'sheets'»), which would make this control a race (`shared/xlsx/reader-trailer.ts`).
+    const layout = await JSZip.loadAsync(upload);
+    layout.file(READER_TRAILER_PATH, readerTrailer(), { createFolders: false });
+    const asUploaded = await layout.generateAsync({ type: 'nodebuffer', compression: 'STORE' });
+    const direct = new ExcelJS.stream.xlsx.WorkbookReader(Readable.from(asUploaded), {
       sharedStrings: 'cache',
       styles: 'cache',
       worksheets: 'emit',

@@ -22,7 +22,8 @@ its entry here in the same PR.
   `read-register-workbook.ts`) now ends with a 256 KiB entry of zeros that the reader skips
   (`shared/xlsx/reader-trailer.ts`). unzipper cannot pass it until the reader drains it, so every
   sheet is handed over first. The same race had lost a later sheet with 0.10 too, when a reader
-  yielded to the event loop between rows (now pinned by a spec).
+  yielded to the event loop between rows (now pinned by a spec). The 30-day waiver #874 added for
+  this advisory is removed: nothing is waived for it any more.
 - **أوراق التعيين: بيانات الشركة صارت إعدادات — the hiring papers' company facts left the code**
   (A29; `docs/12-planning/contracts-module-design.md` §13, `docs/09-guides/railway-deployment.md`
   §4b–§4c). The contract, «نموذج رقم (1)» and the bank letter printed the company's facts from text

@@ -151,6 +151,25 @@ its entry here in the same PR.
 
 ### Added
 
+- **Filters on «بيانات الموظفين»** (security module, SEC-1b). The register had a search box and
+  two single-value filters; it now has a filter on every column that is about the employee.
+  - **Branch, department, job title, qualification and military status each take several answers
+    at once**, with a search box inside every list that folds Arabic spelling — «الاسكندريه» finds
+    «الإسكندرية». The picks of one filter are ORed, and the filters are ANDed: «المهندسين أو طنطا»
+    with «بكالوريوس» is the graduates of either branch.
+  - **Each list offers only what the register actually holds**, and only within what the reader may
+    see. No qualification nobody has, no branch with nobody in it — a tick that empties the table
+    teaches people to distrust the filter rather than to read it.
+  - **A department is listed by its name once**, not once per branch: picking «الصراف الآلى» finds
+    its people in every branch. A pick remembered in an old link whose department has since closed
+    returns an empty table rather than the whole register.
+  - **The «الإدارة» column now appears**, immediately before «الوظيفة».
+  - The status filter is unchanged, and the date of birth and the address are deliberately not
+    filters.
+  - The search still matches the employee code and the name only. **The national ID is not
+    searchable**: it is shown partly hidden, and a search that matched it would let anybody
+    confirm somebody's digits by trying prefixes.
+
 - **IT › «مهمات الموظفين» (Employee tasks, FR-23): a manager gives tasks to the people under
   them, each person reports their own step, and the manager confirms the task is done.** «عايز
   ازود Page جديدة فى الـ IT فيها المدير او رئيس القسم او مشرف كل إدارة .. يقدر يدى Tasks للأشخاص

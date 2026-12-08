@@ -26,6 +26,14 @@ export const listSecurityEmployees = async (req: Request, res: Response): Promis
   ok(res, page.items, page.meta);
 };
 
+/** What the filter bar may offer — the values the people in the reader's scope actually hold. */
+export const getSecurityEmployeeFilterOptions = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  ok(res, await securityEmployeeService.filterOptions(scopeSelector(authContext(req), READ)));
+};
+
 export const getSecurityEmployee = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, { employeeId: string }>(req);
   ok(

@@ -13,7 +13,7 @@
 // an assignee of that same task, so nobody accepts their own work.
 import { z } from 'zod';
 import { isYmd } from '../common/cairo-date.js';
-import { booleanQuery, objectId } from '../common/index.js';
+import { booleanQuery, objectId, type PageMeta } from '../common/index.js';
 import { type LocalizedString } from '../common/localized.js';
 
 // ── Permissions (declared in apps/api/src/modules/it/it.module.ts) ───────────────────────────
@@ -236,6 +236,8 @@ export const ItEmployeeTaskIdParamSchema = z.object({ id: objectId() }).strict()
 export const ItEmployeeTaskFileParamSchema = z
   .object({ id: objectId(), fileId: objectId() })
   .strict();
+/** A person's photo (`GET /people/:userId/photo`, design §13.2): the login's id. */
+export const ItEmployeeTaskPersonParamSchema = z.object({ userId: objectId() }).strict();
 
 export const ListItEmployeeTasksQuerySchema = z
   .object({
@@ -386,6 +388,18 @@ export interface ItEmployeeTaskThreadEntryDto {
 export interface ItEmployeeTaskPersonDto extends ItEmployeeTaskPersonRefDto {
   /** The employee code (the login's username), so two people of one name can be told apart. */
   code: string | null;
+}
+
+/**
+ * The picker's answer (`GET /people`, design §13.1): one page of the IT staff inside the assign
+ * key's reach. `configured` is false while no department is chosen in «إدارات الفنيين»
+ * (`it.technicianDepartmentIds`); nobody is IT staff then, and `items` is empty. The dialog says
+ * which: «nobody is configured» is fixed in the help-desk settings, «nobody matches» is not.
+ */
+export interface ItEmployeeTaskPeoplePageDto {
+  configured: boolean;
+  items: ItEmployeeTaskPersonDto[];
+  meta: PageMeta;
 }
 
 // ── Notifications and events ────────────────────────────────────────────────────────────────

@@ -67,7 +67,8 @@ const called = (client: string): Set<string> => {
             .replace(/^\$\{BASE\}/u, '')
             .replace(/\$\{buildQuery\([^)]*\)\}/gu, '')
             .replace(/\$\{id\}/gu, ':id')
-            .replace(/\$\{fileId\}/gu, ':fileId');
+            .replace(/\$\{fileId\}/gu, ':fileId')
+            .replace(/\$\{userId\}/gu, ':userId');
     found.add(`${VERB[helper] ?? helper} ${path === '' ? '/' : path}`);
   }
   return found;
@@ -77,10 +78,17 @@ const READ = ['itEmployeeTask.assign', 'itEmployeeTask.view'];
 const ASSIGN = ['itEmployeeTask.assign'];
 const VIEW = ['itEmployeeTask.view'];
 
-/** §7.1, route by route: the verb, the path, the grant and what validates it. */
+/** §7.1 and §13.2, route by route: the verb, the path, the grant and what validates it. */
 const TABLE: readonly { verb: string; path: string; gate: string[]; schemas: string[] }[] = [
   { verb: 'get', path: '/', gate: READ, schemas: ['ListItEmployeeTasksQuerySchema'] },
   { verb: 'get', path: '/people', gate: ASSIGN, schemas: ['ListItEmployeeTaskPeopleQuerySchema'] },
+  // A person's photo (§13.2) rides either key; the service answers 404 unless the caller may see them.
+  {
+    verb: 'get',
+    path: '/people/:userId/photo',
+    gate: READ,
+    schemas: ['ItEmployeeTaskPersonParamSchema'],
+  },
   { verb: 'get', path: '/:id', gate: READ, schemas: ['ItEmployeeTaskIdParamSchema'] },
   {
     verb: 'get',
@@ -152,7 +160,7 @@ describe('employee tasks: the client’s calls exist on the API, each on the gra
     expect(CLIENT).toContain("const BASE = '/it/employee-tasks';");
   });
 
-  it('serves the fourteen routes of §7.1, and nothing else', () => {
+  it('serves the fourteen routes of §7.1 and the photo of §13.2, and nothing else', () => {
     expect(declared(ROUTES)).toEqual(new Set(TABLE.map((row) => `${row.verb} ${row.path}`)));
   });
 
@@ -169,13 +177,15 @@ describe('employee tasks: the client’s calls exist on the API, each on the gra
     },
   );
 
-  it('declares the literal `/people` before the id matcher, so it is never read as a task id', () => {
+  it('declares the literal `/people` routes before the id matcher, so neither is read as a task id', () => {
     const at = (path: string): number =>
       ROUTES.search(
         new RegExp(`router\\.(?:get|post|patch|delete)\\(\\s*'${path.replace(/[/:]/g, '\\$&')}'`),
       );
     expect(at('/people')).toBeGreaterThan(-1);
     expect(at('/people')).toBeLessThan(at('/:id'));
+    expect(at('/people/:userId/photo')).toBeGreaterThan(-1);
+    expect(at('/people/:userId/photo')).toBeLessThan(at('/:id'));
   });
 
   it('takes an image through IT’s own intake: the grant first, then one file in `file`', () => {
@@ -192,6 +202,19 @@ describe('employee tasks: the client’s calls exist on the API, each on the gra
 
   it('reads an image’s bytes through the token — an <img src> would send none', () => {
     expect(CLIENT).toContain('fetchBlob(`${BASE}/${id}/images/${fileId}`)');
+  });
+
+  it('reads a person’s photo through the token too (§13.2)', () => {
+    expect(CLIENT).toContain('fetchBlob(`${BASE}/people/${userId}/photo`)');
+  });
+
+  it('reads the picker’s answer whole — `configured`, `items` and `meta` in `data` (§13.1)', () => {
+    // `getPage` would take `data` for the items and look for `meta` beside it: the answer is one
+    // object now, `{ configured, items, meta }`.
+    const people = /export const listEmployeeTaskPeople[\s\S]*?;\n/u.exec(CLIENT)?.[0] ?? '';
+    expect(people).toContain('Promise<ItEmployeeTaskPeoplePageDto>');
+    expect(people).toContain('get<ItEmployeeTaskPeoplePageDto>(`${BASE}/people');
+    expect(people).not.toContain('getPage');
   });
 
   it('declares the two grants the routes ride, on the page they belong to', () => {

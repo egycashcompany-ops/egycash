@@ -29,6 +29,7 @@ import { itEmployeeTaskService } from './employee-task.service';
 
 type IdParam = { id: string };
 type FileParams = { id: string; fileId: string };
+type PersonParam = { userId: string };
 
 /** The board: `{ cards, counts, truncated }`. */
 export const listItEmployeeTasks = async (req: Request, res: Response): Promise<void> => {
@@ -36,11 +37,28 @@ export const listItEmployeeTasks = async (req: Request, res: Response): Promise<
   ok(res, await itEmployeeTaskService.board(authContext(req), query));
 };
 
-/** The picker: active employee logins the caller's assign key reaches — names and codes only. */
+/**
+ * The picker: the IT staff the caller's assign key reaches, as active employee logins — names and
+ * codes only — and whether any IT department is chosen: `{ configured, items, meta }`.
+ */
 export const listItEmployeeTaskPeople = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, ListItEmployeeTaskPeopleQuery>(req);
-  const page = await itEmployeeTaskService.people(authContext(req), query);
-  ok(res, page.items, page.meta);
+  ok(res, await itEmployeeTaskService.people(authContext(req), query));
+};
+
+/**
+ * A person's photo, shown in place in their round icon — the bytes, sent as a task image is (the
+ * app's headers add `X-Content-Type-Options: nosniff` to both). Never stored by the browser, as
+ * HR's own photo route: the answer depends on who asks, and a browser's cache is keyed by the URL
+ * alone, so the next account on a shared computer would be shown it without asking. The page keeps
+ * one copy per person for the signed-in session instead (§13.2).
+ */
+export const getItEmployeeTaskPersonPhoto = async (req: Request, res: Response): Promise<void> => {
+  const { params } = validated<never, never, PersonParam>(req);
+  const photo = await itEmployeeTaskService.photo(authContext(req), params.userId);
+  res.setHeader('Content-Type', photo.mimeType);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(photo.buffer);
 };
 
 export const getItEmployeeTask = async (req: Request, res: Response): Promise<void> => {

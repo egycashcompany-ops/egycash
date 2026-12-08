@@ -17583,6 +17583,7 @@ const en: Record<string, string> = {
   'it.employeeTasks.card.comments': 'Comments: {{count}}',
   'it.employeeTasks.card.images': 'Images: {{count}}',
   'it.employeeTasks.card.overdue': 'Overdue',
+  'it.employeeTasks.card.moreAssignees': 'More assignees: {{count}}',
   'it.employeeTasks.page.thread': 'Comments and updates',
   'it.employeeTasks.page.actions': 'Your actions',
   'it.employeeTasks.page.yourStep': 'Your step:',
@@ -17595,6 +17596,9 @@ const en: Record<string, string> = {
   'it.employeeTasks.people.chosen': 'Chosen assignees',
   'it.employeeTasks.people.noResults': 'Nobody found.',
   'it.employeeTasks.people.max': 'Up to {{count}} people',
+  'it.employeeTasks.people.notConfigured':
+    'No IT departments have been chosen yet — they are chosen in «Help desk technicians» in the help desk settings.',
+  'it.employeeTasks.people.openSettings': 'Open the help desk settings',
   'it.employeeTasks.dialog.editTitle': 'Edit the task',
   'it.employeeTasks.dialog.give': 'Assign the task',
   'it.employeeTasks.dialog.created': 'The task was assigned.',
@@ -17627,6 +17631,13 @@ const en: Record<string, string> = {
   'it.employeeTasks.images.tooLarge': 'The image is too large, even after it was made smaller.',
   'it.employeeTasks.images.windowClosed':
     'The 30 minutes to add images have passed — add a later image in a new comment.',
+  'it.employeeTasks.zoom.in': 'Zoom in',
+  'it.employeeTasks.zoom.out': 'Zoom out',
+  'it.employeeTasks.zoom.fit': 'Fit to screen',
+  'it.employeeTasks.zoom.percent': '{{percent}}%',
+  'it.employeeTasks.zoom.level': 'Zoom',
+  'it.employeeTasks.zoom.area':
+    'The image — + and − zoom, 0 fits it to the screen, and the arrow keys move it',
   'it.employeeTasks.actions.postponeTitle': 'Postpone the task',
   'it.employeeTasks.actions.postponeReason': 'Why is it postponed?',
   'it.employeeTasks.actions.finishTitle': 'Finish the task',
@@ -35967,6 +35978,7 @@ const ar: Record<string, string> = {
   'it.employeeTasks.card.comments': 'التعليقات: {{count}}',
   'it.employeeTasks.card.images': 'الصور: {{count}}',
   'it.employeeTasks.card.overdue': 'متأخرة',
+  'it.employeeTasks.card.moreAssignees': 'مكلَّفون آخرون: {{count}}',
   'it.employeeTasks.page.thread': 'التعليقات والتحديثات',
   'it.employeeTasks.page.actions': 'إجراءاتك',
   'it.employeeTasks.page.yourStep': 'خطوتك:',
@@ -35979,6 +35991,9 @@ const ar: Record<string, string> = {
   'it.employeeTasks.people.chosen': 'المكلَّفون المختارون',
   'it.employeeTasks.people.noResults': 'لا توجد نتائج.',
   'it.employeeTasks.people.max': 'حتى {{count}} شخصًا',
+  'it.employeeTasks.people.notConfigured':
+    'لم تُحدَّد إدارات تقنية المعلومات بعد — تُختار من «فنيو الدعم الفني» في إعدادات الدعم الفني.',
+  'it.employeeTasks.people.openSettings': 'فتح إعدادات الدعم الفني',
   'it.employeeTasks.dialog.editTitle': 'تعديل المهمة',
   'it.employeeTasks.dialog.give': 'إسناد المهمة',
   'it.employeeTasks.dialog.created': 'أُسندت المهمة.',
@@ -36010,6 +36025,13 @@ const ar: Record<string, string> = {
   'it.employeeTasks.images.tooLarge': 'الصورة كبيرة جدًا حتى بعد تصغيرها.',
   'it.employeeTasks.images.windowClosed':
     'انقضت الدقائق الثلاثون المتاحة لإضافة الصور — أضف الصورة اللاحقة في تعليق جديد.',
+  'it.employeeTasks.zoom.in': 'تكبير',
+  'it.employeeTasks.zoom.out': 'تصغير',
+  'it.employeeTasks.zoom.fit': 'ملاءمة الشاشة',
+  'it.employeeTasks.zoom.percent': '{{percent}}٪',
+  'it.employeeTasks.zoom.level': 'نسبة التكبير',
+  'it.employeeTasks.zoom.area':
+    'الصورة — يكبّرها المفتاح + ويصغّرها −، ويعيدها 0 إلى ملاءمة الشاشة، وتحرّكها مفاتيح الأسهم',
   'it.employeeTasks.actions.postponeTitle': 'تأجيل المهمة',
   'it.employeeTasks.actions.postponeReason': 'سبب التأجيل',
   'it.employeeTasks.actions.finishTitle': 'إنهاء المهمة',

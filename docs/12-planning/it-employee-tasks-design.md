@@ -1421,8 +1421,8 @@ and the earlier section points here.
 ### 13.1 Only IT staff can be given a task
 
 - **Who counts as IT staff.** A current employee (HR status not `exited`) of one of the departments
-  chosen in IT's existing setting `it.technicianDepartmentIds` («إدارات الفنيين», on IT's help-desk
-  settings page `/it/helpdesk-settings`). The help desk's technician picker and its ticket-assign
+  chosen in IT's existing setting `it.technicianDepartmentIds` (the card «فنيو الدعم الفني», "Help
+  desk technicians", on IT's help-desk settings page `/it/helpdesk-settings`). The help desk's technician picker and its ticket-assign
   guard already read this list (`apps/api/src/modules/it/people/people.service.ts`,
   `technicians` and `assertAssignableTechnician`). It is one fact about the company — who works in
   IT — so the employee tasks read the same list, not a second one. Membership is the HR employee
@@ -1441,26 +1441,41 @@ and the earlier section points here.
 - **The picker** (`GET /people`) answers `{ configured, items, meta }`
   (`ItEmployeeTaskPeoplePageDto`): only IT staff, inside the reach, as before otherwise.
   `configured: false` when the list is empty, with no items; the dialog then says
-  «لم تُحدَّد إدارات تقنية المعلومات بعد — تُختار من «إدارات الفنيين» في إعدادات الدعم الفني.», with a
-  link to `/it/helpdesk-settings` for a reader who holds `itSlaPolicy.manage`.
+  «لم تُحدَّد إدارات تقنية المعلومات بعد — تُختار من «فنيو الدعم الفني» في إعدادات الدعم الفني.», with
+  a link to `/it/helpdesk-settings` for a reader who holds `itSlaPolicy.manage`. The message and the
+  `NOT_IT_STAFF` text name the card as the page shows it, in both languages. The picker still asks
+  nothing until something is typed (§7.4), so the message shows after the first search.
 
 ### 13.2 Photos and first names
 
 - **Where.** Every person's round icon on this page shows their HR employee photo when they have one,
   and their initials otherwise, as before:
-  - the board cards' assignee row, where each icon now has the person's **first name** beside it
-    (the first word of their name in the reader's language): up to three people, then «+N»;
-  - the task page's assignee panel (the photo replaces the initials; the full name stays beside it);
+  - the board cards' assignee row, where each icon now has the person's **first name** beside it:
+    up to three people, then «+N»;
+  - the task page's assignee panel (the photo replaces the initials; the full name stays beside it),
+    and the post author's icon;
   - the thread's comment icons;
   - the people picker's rows.
+- **The first name** is the first word of the name in the reader's language, kept whole when it is
+  compound (`firstNameOf`, `apps/web/src/modules/it/lib/employee-tasks.ts`):
+  - «عبد» or «أبو» takes the next word: «عبد الله», «أبو بكر»; "Abdel Rahman", "Abd El Rahman";
+  - a second word «الدين», «الله» or «الإسلام» joins the first: «نور الدين», «جاد الله», «سيف الإسلام»;
+    in Latin letters only with its article ("Nour Eldin", "Salah El Din", "Seif El Islam") or
+    "Allah"/"Ullah" — a bare "Islam" or "Eslam" is a father's name: "Ahmed Islam" is "Ahmed";
+  - a Latin name that opens with its article as a word takes the next word: "El Sayed", "Al Amir".
+  - Only the first words are read: «محمد عبد الله» and «محمد السيد» are «محمد».
 - **The route.** `GET /api/v1/it/employee-tasks/people/:userId/photo` (view or assign) answers the
   image bytes when the caller may see that person on this page:
-  - the person created, or is assigned to, at least one task the caller can read (§5.1's read rule);
-    or
+  - the person created, is assigned to, or commented on at least one task the caller can read
+    (§5.1's read rule) — the last so that a stand-in manager's and a removed assignee's comments
+    show their faces too (one aggregation over `it_employee_task_events`, index
+    `ix_actor_type_subject`, asked only when the first check finds nothing); or
   - the caller holds the assign key and the person is one the picker would offer them (§13.1).
 
   Anything else answers 404, never 403, so the route discloses nothing; so does a person with no
-  photo. The answer carries `Cache-Control: private, max-age=3600`.
+  photo. The answer carries `Cache-Control: private, no-store`, as HR's own photo route: it depends
+  on who asks, and a browser's cache is keyed by the URL alone, so a stored answer would be shown
+  to the next account on a shared computer. The page keeps its own copy per session instead.
 - **Where the photo comes from.** HR keeps employee photos. IT reads one through a new platform seam,
   `registerEmployeePhotoReader` in `apps/api/src/platform/directory`, which HR registers in
   `apps/api/src/modules/hr/directory-seams.ts` from its own photo store. IT never imports HR.
@@ -1480,3 +1495,21 @@ and the earlier section points here.
   - on a touch screen, two fingers pinch to zoom and move;
   - the keyboard: `+` and `−` zoom, `0` fits, and the arrow keys move.
 - The image never leaves the view entirely. Opening another image starts at 100%.
+
+### 13.4 Review of the build (2026-12-08)
+
+Three fresh-context review lenses (API, web, conformance to this section) read the built change;
+each finding went to two skeptics told to refute it. Four were confirmed and one more was split
+one to one. All five are fixed, each with a test that was run with its fix taken out and seen to
+fail:
+
+- **A commenter's face.** A stand-in manager, or an assignee removed later, who commented on a task
+  showed initials, because the photo route knew only creators and current assignees. The route now
+  also answers for a person who commented on a task the caller can read (§13.2).
+- **The browser's own cache.** `max-age=3600` with no `Vary` let a browser hand one account's photo
+  answers to the next account on the same computer. The route now sends `private, no-store`.
+- **First names in Latin letters.** "El Sayed" showed as "El", and a father named Islam was joined
+  to the first name ("Ahmed Islam"). The rule in §13.2 now covers both.
+- **The settings card's name** (the split finding). The Arabic texts named «إدارات الفنيين», which no
+  screen shows; they now name the card «فنيو الدعم الفني», and a test ties each text to the card's
+  title in both languages.

@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErrorCodes, PERMISSION_NAME_AR, PERMISSION_NAME_EN } from '@ecms/contracts';
+import { translate } from '../../platform/localization/i18n';
 import { ApiError, get, post } from './api-client';
 import {
   companyFactsMissingToast,
@@ -361,6 +362,36 @@ describe('errorMessage', () => {
     const ar = errorMessage(refused, 'ar');
     expect(ar).toContain('كاتب المنشور أو التعليق، وخلال 30 دقيقة');
     expect(ar).toContain('فإذا أُغلقت فلا يزيلها إلا المسؤول عنها');
+  });
+
+  // Every refusal of a task is worded — read off the contracts, so one a later change adds
+  // (`IT_EMPLOYEE_TASK_NOT_IT_STAFF`, design §13.1) fails here until it has its words, in both
+  // languages, each its own, the Arabic in Arabic, never the server's English.
+  it('words every «مهمات الموظفين» refusal in both languages, each its own', () => {
+    const codes = Object.values(ErrorCodes).filter((code) => code.startsWith('IT_EMPLOYEE_TASK_'));
+    expect(codes).toContain(ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF);
+    for (const locale of ['ar', 'en'] as const) {
+      const words = codes.map((code) => {
+        const text = errorMessage(new ApiError(code, 'server english', 422), locale);
+        expect(text, `${locale}: ${code}`).not.toBe('server english');
+        if (locale === 'ar') expect(text, code).toMatch(/[ء-ي]/u);
+        return text;
+      });
+      expect(new Set(words).size, locale).toBe(words.length);
+    }
+  });
+
+  it('words IT_EMPLOYEE_TASK_NOT_IT_STAFF as the rule: IT staff only, chosen in the help-desk settings', () => {
+    const refused = new ApiError(ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF, 'not IT staff', 422);
+    expect(errorMessage(refused, 'en')).toContain('not IT staff');
+    expect(errorMessage(refused, 'en')).toContain('help desk settings');
+    expect(errorMessage(refused, 'ar')).toContain('من ليس من موظفي تقنية المعلومات');
+    // It names the settings card as the page shows it, in both languages.
+    for (const locale of ['ar', 'en'] as const) {
+      expect(errorMessage(refused, locale), locale).toContain(
+        `«${translate(locale, 'it.technicians.title')}»`,
+      );
+    }
   });
 });
 

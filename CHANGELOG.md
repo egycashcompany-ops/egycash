@@ -151,6 +151,28 @@ its entry here in the same PR.
 
 ### Added
 
+- **«مهمات الموظفين»: only IT staff can be given a task; faces with first names; zoom on images**
+  (design §13). The owner asked: «عايز بس اسماء اللى فى إدارة تكنولوجيا المعلومات هى اللى تظهر للى
+  ممكن يتم إسناد إليهم المهام», «الصور فى التعليقات عايز إمكانية إنى أنعمل عليها Zoom» and «كمان
+  عايز صور الناس تظهر فى أيقونات اسمائهم وبجانبهم أول اسم».
+  - **IT staff only.** A person can be given a task only when they are a current employee of a
+    department chosen in the help-desk settings card «فنيو الدعم الفني»
+    (`it.technicianDepartmentIds`, the list the help desk already uses). Anyone else gets 422
+    `IT_EMPLOYEE_TASK_NOT_IT_STAFF`. Only people being added are checked; people already on a task
+    stay. The picker answers `{ configured, items, meta }`, and while no department is chosen it
+    says so, with a link to the settings for a reader who may change them.
+  - **Faces.** Every round icon on the board, the task page, the thread and the picker shows the
+    person's HR photo, or their initials. On a card each face has the first name beside it, up to
+    three, then «+N». The new route `GET /it/employee-tasks/people/:userId/photo` answers only for
+    a person the caller can see on these pages; anything else is 404. It is sent `private,
+    no-store`, and the page keeps one copy per person for the session. HR serves the photo through
+    a new platform seam, `registerEmployeePhotoReader`; IT never imports HR.
+  - **Zoom** in the full-size image view, from 100% to 800%: buttons, the mouse wheel around the
+    pointer, drag to move, double click or tap for 200%, pinch on touch, and the keys `+`, `−`, `0`
+    and the arrows.
+  - **Deploy:** one new index, `it_employee_task_events.ix_actor_type_subject`, built on start
+    (`INDEX_SYNC_MODE=apply`). Until an administrator chooses the IT departments in «فنيو الدعم
+    الفني», nobody can be given a new task.
 - **IT › «مهمات الموظفين» (Employee tasks, FR-23): a manager gives tasks to the people under
   them, each person reports their own step, and the manager confirms the task is done.** «عايز
   ازود Page جديدة فى الـ IT فيها المدير او رئيس القسم او مشرف كل إدارة .. يقدر يدى Tasks للأشخاص

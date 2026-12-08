@@ -10,6 +10,8 @@
 // IMAGES ARE PRIVATE FILES. Each is read with the reader's token (`fetchBlob`: an `<img src>` would
 // send none) and shown from an object URL kept per file id OUTSIDE the polled queries
 // (`components/EmployeeTaskImages.tsx`), so a refresh every 30 seconds never fetches one again.
+// A person's photo (§13.2) is read the same way, once for the whole session
+// (`components/PersonFace.tsx`).
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   IT_EMPLOYEE_TASK_PEOPLE_PAGE_MAX,
@@ -20,7 +22,7 @@ import {
   type CreateItEmployeeTaskComment,
   type ItEmployeeTaskBoardDto,
   type ItEmployeeTaskDto,
-  type ItEmployeeTaskPersonDto,
+  type ItEmployeeTaskPeoplePageDto,
   type ItEmployeeTaskThreadEntryDto,
   type ListItEmployeeTasksQuery,
   type Paginated,
@@ -69,13 +71,24 @@ export const getEmployeeTaskBoard = (
   query: ListItEmployeeTasksQuery,
 ): Promise<ItEmployeeTaskBoardDto> => get<ItEmployeeTaskBoardDto>(`${BASE}${buildQuery(query)}`);
 
-/** The people the assign key may give a task to: active employee logins, names and codes only. */
+/**
+ * The people the assign key may give a task to (§13.1): the IT staff among the active employee
+ * logins it reaches, names and codes only — and `configured: false`, with nobody, while no IT
+ * department is chosen in «فنيو الدعم الفني».
+ */
 export const listEmployeeTaskPeople = (
   search: string,
   page = 1,
   pageSize: number = IT_EMPLOYEE_TASK_PEOPLE_PAGE_MAX,
-): Promise<Paginated<ItEmployeeTaskPersonDto>> =>
-  getPage<ItEmployeeTaskPersonDto>(`${BASE}/people${buildQuery({ search, page, pageSize })}`);
+): Promise<ItEmployeeTaskPeoplePageDto> =>
+  get<ItEmployeeTaskPeoplePageDto>(`${BASE}/people${buildQuery({ search, page, pageSize })}`);
+
+/**
+ * One person's photo (§13.2), through the token: a 404 for a person without one, or one the reader
+ * may not see on this page. Kept once for the session (`components/PersonFace.tsx`).
+ */
+export const fetchEmployeeTaskPersonPhoto = (userId: string): Promise<Blob> =>
+  fetchBlob(`${BASE}/people/${userId}/photo`);
 
 /** One task, with the reader's `abilities` and each assignee's `loginActive`. */
 export const getEmployeeTask = (id: string): Promise<ItEmployeeTaskDto> =>

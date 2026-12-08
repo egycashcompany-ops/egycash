@@ -96,6 +96,23 @@ import {
 
 const entityRef = (id: string) => ({ moduleId: 'hr', entityType: 'employee', entityId: id });
 
+/**
+ * Who reads a photo for the platform directory's photo seam (`readPhotoForDirectory`): nobody in
+ * particular. It holds `employee.view` company-wide and nothing else — the one key HR's own photo
+ * file rule asks a reader for — and only that method uses it.
+ */
+const PHOTO_SEAM_CTX: AuthContext = {
+  userId: 'system',
+  sessionId: 'system',
+  branchId: null,
+  departmentId: null,
+  sectionId: null,
+  locale: 'ar',
+  permissions: { 'employee.view': 'organization' },
+  permissionVersion: 0,
+  isPrivileged: false,
+};
+
 /** Probation-first entry (D1): months > 0 ⇒ unconfirmed probation; 0 ⇒ straight to active. */
 const entryProbation = (
   hiredAt: Date,
@@ -1610,6 +1627,30 @@ class EmployeeService {
   /** The caller's OWN photo: the employee comes from the token, exactly as `getMine` finds it. */
   async readMyPhoto(ctx: AuthContext): Promise<{ buffer: Buffer; mime: string; fileName: string }> {
     return this.photoBytes(ctx, await this.getMine(ctx.userId));
+  }
+
+  /**
+   * The photo's bytes for ANOTHER MODULE's screen, through the platform directory's photo seam
+   * (`registerEmployeePhotoReader`, registered in `directory-seams.ts`) — or null when there is no
+   * such employee or no photo.
+   *
+   * A SYSTEM read: the consumer has already decided that its reader may see this person on its own
+   * page (IT's employee tasks, it-employee-tasks design §13.2), so no caller scope applies here.
+   * Every other rule of `photoBytes` still does: the link must point at a file filed as THIS
+   * employee's photo, the virus scanner's verdict is honoured (a file still being scanned throws, as
+   * it does on HR's own photo route), and the bytes go out as what they are.
+   */
+  async readPhotoForDirectory(
+    employeeId: string,
+  ): Promise<{ buffer: Buffer; mime: string; fileName: string } | null> {
+    const employee = await employeeRepository.findById(employeeId);
+    if (employee === null) return null;
+    try {
+      return await this.photoBytes(PHOTO_SEAM_CTX, employee);
+    } catch (error) {
+      if (error instanceof NotFoundError) return null;
+      throw error;
+    }
   }
 
   /**

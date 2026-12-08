@@ -179,7 +179,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'The counter reading must be higher than the last reading recorded for this printer — if its counter was reset, tick «The printer’s counter was reset».',
     IT_CONSUMABLE_COUNTER_ABOVE_NEXT:
       'This reading is dated before a later reading of the same printer, so it must be lower than that one.',
-    // «مهمات الموظفين» (FR-23, it-employee-tasks-design.md §7.1) — the 13 refusals of a task.
+    // «مهمات الموظفين» (FR-23, it-employee-tasks-design.md §7.1, §13.1) — the 14 refusals of a task.
     IT_EMPLOYEE_TASK_NOT_ASSIGNEE:
       'You are not assigned to this task, so you have no step of your own to report on it.',
     IT_EMPLOYEE_TASK_NOT_MANAGER:
@@ -198,6 +198,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'A task is never given to the person who gives it — take yourself, or the task’s creator, off the assignees.',
     IT_EMPLOYEE_TASK_NOT_ASSIGNABLE:
       'Someone chosen cannot be given tasks: their account is not an active employee login, or cannot open employee tasks.',
+    IT_EMPLOYEE_TASK_NOT_IT_STAFF:
+      'Someone chosen is not IT staff: tasks are given only to current employees of the departments chosen in «Help desk technicians» in the help desk settings.',
     IT_EMPLOYEE_TASK_NOTE_REQUIRED: 'Say why the task is postponed, then try again.',
     IT_EMPLOYEE_TASK_UPLOAD_WINDOW:
       'Images are added only within 30 minutes of posting — add a later image in a new comment.',
@@ -395,6 +397,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'لا تُسنَد المهمة إلى من يسندها — احذف نفسك، أو منشئ المهمة، من المكلَّفين.',
     IT_EMPLOYEE_TASK_NOT_ASSIGNABLE:
       'لا يمكن إسناد مهام إلى أحد من اخترتهم: فحسابه ليس حساب موظف نشطًا، أو لا يملك صلاحية عرض مهمات الموظفين.',
+    IT_EMPLOYEE_TASK_NOT_IT_STAFF:
+      'بين من اخترتهم من ليس من موظفي تقنية المعلومات: لا تُسنَد المهام إلا إلى الموظفين الحاليين في الإدارات المختارة في «فنيو الدعم الفني» بإعدادات الدعم الفني.',
     IT_EMPLOYEE_TASK_NOTE_REQUIRED: 'اذكر سبب تأجيل المهمة، ثم أعد المحاولة.',
     IT_EMPLOYEE_TASK_UPLOAD_WINDOW:
       'لا تُضاف الصور إلا خلال 30 دقيقة من النشر — أضف الصورة اللاحقة في تعليق جديد.',

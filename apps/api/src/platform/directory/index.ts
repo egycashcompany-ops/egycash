@@ -505,6 +505,30 @@ export const getSelfDirectoryEmployee = async (
   selfEmployeeLookup === null ? null : selfEmployeeLookup(userId);
 
 /**
+ * AN EMPLOYEE'S PHOTO — the bytes HR keeps, for another module's screen that shows faces.
+ *
+ * IT's employee tasks put each person's photo in their round icon (it-employee-tasks design
+ * §13.2). HR keeps the photos and IT may not import HR, so HR registers the reader here and IT asks
+ * the platform. A SYSTEM read: the consumer has already decided that its reader may see this person
+ * on its own page, so the reader applies no caller scope. It answers the bytes and what they are,
+ * or null when there is no such employee or no photo. Fail-closed like every lookup here: nothing
+ * registered, no photo.
+ */
+export interface DirectoryEmployeePhoto {
+  buffer: Buffer;
+  mimeType: string;
+}
+type EmployeePhotoReader = (employeeId: string) => Promise<DirectoryEmployeePhoto | null>;
+let employeePhotoReader: EmployeePhotoReader | null = null;
+export const registerEmployeePhotoReader = (reader: EmployeePhotoReader): void => {
+  employeePhotoReader = reader;
+};
+export const readEmployeePhoto = async (
+  employeeId: string,
+): Promise<DirectoryEmployeePhoto | null> =>
+  employeePhotoReader === null ? null : employeePhotoReader(employeeId);
+
+/**
  * A day's attendance for a set of employees, or an EMPTY map when no attendance source is
  * registered.
  *

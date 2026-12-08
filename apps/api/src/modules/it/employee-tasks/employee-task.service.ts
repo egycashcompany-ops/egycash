@@ -31,7 +31,7 @@ import {
   type CreateItEmployeeTaskComment,
   type ItEmployeeTaskBoardDto,
   type ItEmployeeTaskDto,
-  type ItEmployeeTaskPersonDto,
+  type ItEmployeeTaskPeoplePageDto,
   type ItEmployeeTaskStatus,
   type ListItEmployeeTaskPeopleQuery,
   type ListItEmployeeTaskThreadQuery,
@@ -42,6 +42,7 @@ import {
   type UpdateItEmployeeTask,
 } from '@ecms/contracts';
 import { auditService } from '../../../platform/audit';
+import { readEmployeePhoto, type DirectoryEmployeePhoto } from '../../../platform/directory';
 import { emit } from '../../../platform/kernel/event-bus';
 import { unitOfWork } from '../../../platform/kernel/unit-of-work';
 import {
@@ -64,8 +65,10 @@ import {
 import {
   actorNamesOf,
   chooseItEmployeeTaskAssignees,
+  employeeIdOfLogin,
   loginActivity,
   pickItEmployeeTaskPeople,
+  pickerOffers,
 } from './employee-task-people';
 import {
   applyCancel,
@@ -180,12 +183,28 @@ class ItEmployeeTaskService {
     return itEmployeeTaskEventRepository.listForTask(id, query);
   }
 
-  /** The picker (`GET /people`). */
+  /** The picker (`GET /people`): IT staff only (§13.1). */
   async people(
     ctx: AuthContext,
     query: ListItEmployeeTaskPeopleQuery,
-  ): Promise<Paginated<ItEmployeeTaskPersonDto>> {
+  ): Promise<ItEmployeeTaskPeoplePageDto> {
     return pickItEmployeeTaskPeople(ctx, query);
+  }
+
+  /**
+   * A person's photo (§13.2), when the caller may see that person on this page: the person created,
+   * is assigned to, or commented on at least one task the caller can read (§5.1), or the caller's
+   * assign key would offer them in the picker (§13.1). Anything else is a 404, never a 403, so the
+   * route discloses nothing; so is a person with no photo.
+   */
+  async photo(ctx: AuthContext, userId: string): Promise<DirectoryEmployeePhoto> {
+    const visible =
+      (await itEmployeeTaskRepository.hasReadableTaskWith(ctx, userId)) ||
+      (await pickerOffers(ctx, userId));
+    const employeeId = visible ? await employeeIdOfLogin(userId) : null;
+    const photo = employeeId === null ? null : await readEmployeePhoto(employeeId);
+    if (photo === null) throw new NotFoundError('no photo of this person here');
+    return photo;
   }
 
   private async readable(

@@ -677,6 +677,11 @@ class UserService {
     holderIds?: readonly string[],
     /** Accounts to leave out — the current holders of `withoutRoleId`. */
     excludedIds?: readonly string[],
+    /**
+     * Only the logins linked to these employees (`employeeId`, the link's authority — ADR-017); an
+     * empty list narrows the list to nothing. IT's employee tasks offer only the IT staff (§13.1).
+     */
+    employeeIds?: readonly string[],
   ): Promise<Paginated<UserDoc>> {
     const filter: Record<string, unknown> = {};
     if (query.status !== undefined) filter.status = query.status;
@@ -705,6 +710,17 @@ class UserService {
       filter.employeeId = null;
       filter.externalSubject = null;
     }
+    // A login linked to one of these employees is an employee login, so this answers `kind:
+    // 'employee'` too; with `kind: 'system'` (no employee at all) it answers nobody.
+    if (employeeIds !== undefined)
+      filter.employeeId =
+        query.kind === 'system'
+          ? { $in: [] }
+          : {
+              $in: employeeIds
+                .filter((id) => Types.ObjectId.isValid(id))
+                .map((id) => new Types.ObjectId(id)),
+            };
     const search = query.search === undefined ? {} : userRepository.searchFilter(query.search);
     return userRepository.list({
       filter: { ...filter, ...search },

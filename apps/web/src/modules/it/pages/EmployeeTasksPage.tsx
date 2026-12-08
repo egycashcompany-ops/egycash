@@ -70,6 +70,7 @@ import {
   type TaskDrop,
 } from '../lib/employee-tasks';
 import { EmployeeTaskCard } from '../components/EmployeeTaskCard';
+import { usePersonPhotoPageView } from '../components/PersonFace';
 import { EmployeeTaskDialog } from '../components/EmployeeTaskDialog';
 import { STATUS_BAR } from '../components/EmployeeTaskBadges';
 import {
@@ -102,6 +103,8 @@ export const EmployeeTasksPage = (): JSX.Element => {
   const userId = me?.id ?? null;
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
+  // A page view: a photo that failed to be read earlier is read once more (§13.2).
+  usePersonPhotoPageView('board');
 
   const canAssign = can('itEmployeeTask.assign');
   const viewScope = me?.permissions['itEmployeeTask.view'];

@@ -1,28 +1,41 @@
-// Who may be given a task (design §5.2), read through the platform's user service and never through
-// HR — the placement on the login is the one every caller's scope is built from, and the HR
+// Who may be given a task (design §5.2, §13.1), read through the platform's user service and never
+// through HR — the placement on the login is the one every caller's scope is built from, and the HR
 // directory's listing has no section (and its one read that has it also carries the national ID).
 //
-//   • the PICKER (`GET /people`) — active employee logins the caller's assign key reaches at its
-//     HELD scope, without the caller: names and employee codes only. Empty at `own`, without a
-//     read: `own` over users would be the accounts the caller created.
-//   • CHOOSING ASSIGNEES (create and edit) — the same read with the ids asked for, then five steps
-//     in order: `own` covers nobody (403 OUT_OF_SCOPE, no read); the caller among them (422
-//     SELF_ASSIGN); an id the read did not return is outside the key's reach (403 OUT_OF_SCOPE); a
-//     person who is not an active employee login (422 NOT_ASSIGNABLE); a person without
-//     `itEmployeeTask.view` — the accounts the HR-only confinement restricts to HR — (422
+//   • IT STAFF (§13.1) — only they are given tasks: the current employees (HR status other than
+//     «exited») of the departments chosen in «إدارات الفنيين» (`it.technicianDepartmentIds`), the
+//     list the help desk's technician picker and ticket guard read. Membership is the HR employee
+//     record's department, not the login's own placement: the departments' people are read once
+//     through the platform directory, and a login counts when its employee (`employeeId`, the
+//     link's authority) is among them. Nobody is IT staff while no department is chosen.
+//   • the PICKER (`GET /people`) — the active employee logins of IT staff the caller's assign key
+//     reaches at its HELD scope, without the caller: names and employee codes only, one user read
+//     per page with the IT staff's employees as a filter. `configured: false` and nobody while no
+//     department is chosen; empty at `own`, without a user read: `own` over users would be the
+//     accounts the caller created.
+//   • CHOOSING ASSIGNEES (create, and an edit's additions — people already on a task are not asked
+//     again) — the same user read with the ids asked for, then six steps in order: `own` covers
+//     nobody (403 OUT_OF_SCOPE, no read); the caller among them (422 SELF_ASSIGN); an id the read
+//     did not return is outside the key's reach (403 OUT_OF_SCOPE); a person who is not an active
+//     employee login (422 NOT_ASSIGNABLE); a person who is not IT staff (422 NOT_IT_STAFF); a person
+//     without `itEmployeeTask.view` — the accounts the HR-only confinement restricts to HR — (422
 //     NOT_ASSIGNABLE). That last check reads each person's effective permissions, at most twenty
 //     reads, through RBAC's own cache.
 import { Types } from 'mongoose';
 import {
   ErrorCodes,
   IT_EMPLOYEE_TASK_VIEW,
+  ItSettingKeys,
   ListUsersQuerySchema,
+  type ItEmployeeTaskPeoplePageDto,
   type ItEmployeeTaskPersonDto,
   type ListItEmployeeTaskPeopleQuery,
   type LocalizedString,
   type Paginated,
 } from '@ecms/contracts';
+import { listDirectoryEmployeesByDepartment } from '../../../platform/directory';
 import { rbacService } from '../../../platform/rbac';
+import { settingsService } from '../../../platform/settings';
 import { userService, type UserDoc } from '../../../platform/users';
 import { BusinessRuleError } from '../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../shared/types';
@@ -68,30 +81,93 @@ const everywhere = (userId: string): ScopeSelector => ({
   sectionId: null,
 });
 
-/** The picker: one page of the active employee logins the caller's assign key reaches. */
+/** IT staff, as employee ids — and whether any department is chosen at all (§13.1). */
+interface ItStaff {
+  configured: boolean;
+  employeeIds: string[];
+}
+
+/** «إدارات الفنيين» — one company-wide list, the one the help desk reads too. */
+const itDepartmentIds = (): Promise<string[]> =>
+  settingsService.resolve<string[]>(ItSettingKeys.TechnicianDepartmentIds, {
+    userId: null,
+    branchId: null,
+  });
+
+/**
+ * Who works in IT today (§13.1): the current employees of the departments chosen in «إدارات
+ * الفنيين», in ONE directory read — the departments' people, which the org chart bounds. The
+ * directory answers the employed only (HR status other than «exited»), as the help desk's ticket
+ * guard counts them. Nobody while none is chosen.
+ */
+const itStaff = async (): Promise<ItStaff> => {
+  const departmentIds = await itDepartmentIds();
+  if (departmentIds.length === 0) return { configured: false, employeeIds: [] };
+  const people = await listDirectoryEmployeesByDepartment(departmentIds);
+  return { configured: true, employeeIds: people.map((employee) => employee.employeeId) };
+};
+
+/**
+ * The picker's read: one page of the active employee logins of `staff` the caller's assign key
+ * reaches at its held scope, without the caller — narrowed to `userIds` when given.
+ */
+const readPickable = (
+  ctx: AuthContext,
+  staff: ItStaff,
+  page: { page: number; pageSize: number; search?: string | undefined },
+  userIds?: readonly string[],
+): Promise<Paginated<UserDoc>> =>
+  userService.list(
+    ListUsersQuerySchema.parse({
+      page: page.page,
+      pageSize: page.pageSize,
+      status: 'active',
+      kind: 'employee',
+      ...(page.search === undefined || page.search === '' ? {} : { search: page.search }),
+    }),
+    heldAssignSelector(ctx),
+    userIds,
+    [ctx.userId],
+    staff.employeeIds,
+  );
+
+/**
+ * The picker: one page of the IT staff the caller's assign key reaches, as active employee logins.
+ * `configured: false`, with nobody, while no department is chosen in «إدارات الفنيين».
+ */
 export const pickItEmployeeTaskPeople = async (
   ctx: AuthContext,
   query: ListItEmployeeTaskPeopleQuery,
-): Promise<Paginated<ItEmployeeTaskPersonDto>> => {
-  if (coversNobody(ctx)) {
-    return {
-      items: [],
-      meta: { page: query.page, pageSize: query.pageSize, totalItems: 0, totalPages: 1 },
-    };
-  }
-  const page = await userService.list(
-    ListUsersQuerySchema.parse({
-      page: query.page,
-      pageSize: query.pageSize,
-      status: 'active',
-      kind: 'employee',
-      ...(query.search === undefined || query.search === '' ? {} : { search: query.search }),
-    }),
-    heldAssignSelector(ctx),
-    undefined,
-    [ctx.userId],
-  );
-  return { items: page.items.map(toItEmployeeTaskPersonDto), meta: page.meta };
+): Promise<ItEmployeeTaskPeoplePageDto> => {
+  const nobody = (configured: boolean): ItEmployeeTaskPeoplePageDto => ({
+    configured,
+    items: [],
+    meta: { page: query.page, pageSize: query.pageSize, totalItems: 0, totalPages: 1 },
+  });
+  if (coversNobody(ctx)) return nobody((await itDepartmentIds()).length > 0);
+  const staff = await itStaff();
+  if (!staff.configured) return nobody(false);
+  const page = await readPickable(ctx, staff, query);
+  return { configured: true, items: page.items.map(toItEmployeeTaskPersonDto), meta: page.meta };
+};
+
+/**
+ * Whether the picker would offer this caller the person behind `userId` (§13.1): inside the assign
+ * key's reach, IT staff, an active employee login, not the caller. One directory read and one user
+ * read of at most one row — the picker's own read, so the two never disagree.
+ */
+export const pickerOffers = async (ctx: AuthContext, userId: string): Promise<boolean> => {
+  if (coversNobody(ctx) || userId === ctx.userId || !Types.ObjectId.isValid(userId)) return false;
+  const staff = await itStaff();
+  if (staff.employeeIds.length === 0) return false;
+  const page = await readPickable(ctx, staff, { page: 1, pageSize: 1 }, [userId]);
+  return page.items.length === 1;
+};
+
+/** The employee behind a login (`employeeId`, the link's authority), or null. */
+export const employeeIdOfLogin = async (userId: string): Promise<string | null> => {
+  const user = await userService.findByIdSystem(userId);
+  return user === null || user.employeeId === null ? null : String(user.employeeId);
 };
 
 /** One assignee as stored: their name, code and placement copied from the login now. */
@@ -108,8 +184,8 @@ const toAssignee = (user: UserDoc): ItEmployeeTaskAssigneeSub => ({
 });
 
 /**
- * The five-step classification of the people being added, in the order of §5.2. Answers them in
- * the order asked, each starting at «لم تُستلم بعد».
+ * The six-step classification of the people being added, in the order of §5.2 and §13.1. Answers
+ * them in the order asked, each starting at «لم تُستلم بعد».
  */
 export const chooseItEmployeeTaskAssignees = async (
   ctx: AuthContext,
@@ -152,7 +228,16 @@ export const chooseItEmployeeTaskAssignees = async (
       ErrorCodes.IT_EMPLOYEE_TASK_NOT_ASSIGNABLE,
     );
   }
-  // 5. …who can open it: the view key, which every employee login holds through self-service and
+  // 5. …who works in IT today (§13.1): an employee of a department chosen in «إدارات الفنيين», not
+  //    exited. Nobody is while none is chosen.
+  const staff = new Set((await itStaff()).employeeIds);
+  if (people.some((user) => user.employeeId === null || !staff.has(String(user.employeeId)))) {
+    throw new BusinessRuleError(
+      'a task is given to IT staff only: a current employee of a department chosen in “Help desk technicians’ departments”',
+      ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF,
+    );
+  }
+  // 6. …who can open it: the view key, which every employee login holds through self-service and
   //    an account confined to HR does not.
   for (const user of people) {
     const effective = await rbacService.getEffectivePermissions(

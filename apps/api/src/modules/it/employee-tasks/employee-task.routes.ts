@@ -9,7 +9,9 @@
 // assignee reports one, and an assignee is never a manager.
 //
 // The keys are written out as literals, as on every IT router, so the route specs read the gates
-// from the source. The literal `/people` comes before `/:id`, so the id matcher never swallows it.
+// from the source. The literal `/people` routes come before `/:id`, so the id matcher never
+// swallows them. A person's photo (§13.2) rides either key; the service answers 404 unless the
+// caller may see that person on this page.
 import { Router } from 'express';
 import {
   CancelItEmployeeTaskSchema,
@@ -19,6 +21,7 @@ import {
   ItEmployeeTaskFileParamSchema,
   ItEmployeeTaskIdParamSchema,
   ItEmployeeTaskImageFieldsSchema,
+  ItEmployeeTaskPersonParamSchema,
   ListItEmployeeTaskPeopleQuerySchema,
   ListItEmployeeTaskThreadQuerySchema,
   ListItEmployeeTasksQuerySchema,
@@ -38,6 +41,7 @@ import {
   createItEmployeeTask,
   getItEmployeeTask,
   getItEmployeeTaskImage,
+  getItEmployeeTaskPersonPhoto,
   listItEmployeeTaskPeople,
   listItEmployeeTaskThread,
   listItEmployeeTasks,
@@ -62,6 +66,13 @@ export const buildItEmployeeTasksRouter = (): Router => {
     authorize('itEmployeeTask.assign'),
     validate({ query: ListItEmployeeTaskPeopleQuerySchema }),
     asyncHandler(listItEmployeeTaskPeople),
+  );
+  router.get(
+    '/people/:userId/photo',
+    authenticate,
+    authorizeAny('itEmployeeTask.view', 'itEmployeeTask.assign'),
+    validate({ params: ItEmployeeTaskPersonParamSchema }),
+    asyncHandler(getItEmployeeTaskPersonPhoto),
   );
   router.post(
     '/',

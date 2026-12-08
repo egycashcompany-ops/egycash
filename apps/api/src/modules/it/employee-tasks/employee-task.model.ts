@@ -239,5 +239,7 @@ export const ItEmployeeTaskEventModel = buildItTimelineModel<ItEmployeeTaskEvent
         partialFilterExpression: { clientRequestId: { $type: 'string' } },
       },
     ],
+    // The tasks a person commented on — the photo route's last check (§13.2).
+    [{ actorUserId: 1, type: 1, subjectId: 1 }, { name: 'ix_actor_type_subject' }],
   ],
 });

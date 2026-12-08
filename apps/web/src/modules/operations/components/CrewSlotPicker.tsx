@@ -58,6 +58,7 @@ import {
 import { AWAY_BADGE, ROLE_DOT } from './CrewPlanChip';
 import { CrewFlagMarks } from './crew-plan-icons';
 import { scopedKey, useCrewPlanScope } from './crew-plan-scope';
+import { useCrewPlanExtraRole } from './crew-plan-tone';
 
 /** The list's width and its tallest on a computer — a name, its code and its badge on one line. */
 const PICKER_WIDTH = 352;
@@ -154,6 +155,11 @@ export interface SlotPickerProps {
   offer?: {
     list: (search: string) => { options: PickOption[]; free: number };
     roles: readonly CrewRole[];
+    /**
+     * §21 (RT-12): the list ends with the page's extra role (P7, the ATM board's reserves) — the
+     * strip then ends «ثم {word}». Opt-in; it says nothing without P7.
+     */
+    extraLast?: boolean | undefined;
   };
 }
 
@@ -187,6 +193,8 @@ export const useSlotPickerParts = ({
   const t = useT();
   // «في التشغيلة — اختياره ينقله إلى هنا» on the board; «في الطاقم الثابت — …» on its screen.
   const scope = useCrewPlanScope();
+  // P7 (§21): the page's extra role — its avatar's tone, and the strip's last words.
+  const extra = useCrewPlanExtraRole();
   const locale = useAppSelector((state) => state.locale.locale);
   const id = useId();
   const [search, setSearch] = useState('');
@@ -279,6 +287,17 @@ export const useSlotPickerParts = ({
           </span>
         </Fragment>
       ))}
+      {offer?.extraLast === true && extra !== null && (
+        <>
+          <span className="text-slate-400 dark:text-slate-500">
+            {t('operations.crewPlan.picker.then')}
+          </span>
+          <span className="inline-flex items-center gap-1" data-picker-offers-extra="true">
+            <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-full', extra.look.dot)} />
+            <span className="text-slate-800 dark:text-slate-100">{t(extra.wordKey)}</span>
+          </span>
+        </>
+      )}
       {ready && (
         <span className="ms-auto shrink-0 rounded-full bg-white px-1.5 text-[11px] font-black text-slate-700 ring-1 ring-slate-900/5 dark:bg-slate-700 dark:text-slate-200 dark:ring-white/10">
           {t('operations.crewPlan.pools.free', { count: formatNumber(free, locale) })}
@@ -375,7 +394,9 @@ export const useSlotPickerParts = ({
           aria-hidden
           className={cn(
             'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white',
-            ROLE_MARK[crewRoleOf(member.requirements)],
+            extra !== null && extra.has(member.employeeId)
+              ? extra.look.mark
+              : ROLE_MARK[crewRoleOf(member.requirements)],
             !one.pickable && 'saturate-50',
           )}
         >

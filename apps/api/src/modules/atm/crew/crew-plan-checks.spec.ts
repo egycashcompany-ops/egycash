@@ -187,12 +187,15 @@ describe('step 4 — the vans newly placed (ATM_CREW_VEHICLE_REFUSED)', () => {
 });
 
 describe('step 5 — the people newly placed (ATM_CREW_PERSON_REFUSED)', () => {
-  // `roleRecorded`: set on «القادة والأخصائيون» — every one of them but P4 (§20).
+  // `roleRecorded`: set on «القادة والأخصائيون» — every one of them but P4 (§20). P5 and P6 are
+  // reserves («احتياطي», §21).
   const P4 = '64f4000000000000000000c7';
+  const P5 = '64f4000000000000000000c8';
+  const P6 = '64f4000000000000000000ca';
   const person = (
     status: string,
     inCrew: boolean,
-    role: 'leader' | 'specialist',
+    role: 'leader' | 'specialist' | 'reserve',
     roleRecorded = true,
   ) => ({
     status,
@@ -208,6 +211,10 @@ describe('step 5 — the people newly placed (ATM_CREW_PERSON_REFUSED)', () => {
     ['64f4000000000000000000c5', person('active', true, 'specialist')],
     ['64f4000000000000000000c6', person('active', true, 'specialist')],
     [P4, person('active', true, 'specialist', false)],
+    [P5, person('active', true, 'reserve')],
+    // A reserve not recorded cannot exist (no row = specialist, D7); an unrecorded one away today
+    // keeps the order of the checks honest.
+    [P6, person('active', true, 'reserve')],
   ]);
   const away = new Map([
     ['64f4000000000000000000c5', 'absent' as const],
@@ -283,6 +290,43 @@ describe('step 5 — the people newly placed (ATM_CREW_PERSON_REFUSED)', () => {
       { field: 'body.rows.1.specialist1EmployeeId', code: 'NO_ROLE', message: P4 },
       { field: 'body.rows.2.specialist2EmployeeId', code: 'NO_ROLE', message: P4 },
     ]);
+  });
+
+  // §21 (RT-7, RT-9) — «خانة القائد بس»: a reserve takes the leader's slot only, and a specialist's
+  // slot refuses him newly placed in words that name him a reserve (`RESERVE_SLOT`).
+  it('refuses a reserve newly in «أخصائي 1» and «أخصائي 2» (`RESERVE_SLOT`), takes him in «القائد»', () => {
+    expect(
+      personRefusalDetails(
+        [at(0, 'specialist1', P5), at(1, 'specialist2', P5), at(2, 'leader', P5)],
+        people,
+        away,
+      ),
+    ).toEqual([
+      { field: 'body.rows.0.specialist1EmployeeId', code: 'RESERVE_SLOT', message: P5 },
+      { field: 'body.rows.1.specialist2EmployeeId', code: 'RESERVE_SLOT', message: P5 },
+    ]);
+  });
+
+  it('keeps the order: away before the slot; a leader still `WRONG_SLOT`', () => {
+    expect(
+      personRefusalDetails(
+        [at(0, 'specialist1', P6), at(1, 'specialist1', P1), at(2, 'specialist1', P4)],
+        people,
+        new Map([[P6, 'absent' as const]]),
+      ),
+    ).toEqual([
+      { field: 'body.rows.0.specialist1EmployeeId', code: 'ABSENT', message: P6 },
+      { field: 'body.rows.1.specialist1EmployeeId', code: 'WRONG_SLOT', message: P1 },
+      // `NO_ROLE` still before the slot.
+      { field: 'body.rows.2.specialist1EmployeeId', code: 'NO_ROLE', message: P4 },
+    ]);
+  });
+
+  it('asks nothing of a reserve held in a specialist’s slot (§10.10’s held seat)', () => {
+    const before = savedMap(saved({ id: R1, specialist1EmployeeId: P5 }));
+    const placed = newlyPlacedPeople([row({ id: R1, specialist1EmployeeId: P5 })], before);
+    expect(placed).toEqual([]);
+    expect(personRefusalDetails(placed, people, away)).toEqual([]);
   });
 
   it('asks nothing of a kept seat: a leader kept in a specialist slot, a kept person away today', () => {

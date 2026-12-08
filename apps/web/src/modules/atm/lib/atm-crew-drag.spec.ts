@@ -35,6 +35,10 @@ describe('B2 — «وممكن احط اخصائى مكان القائد لكن �
     ['specialist', 'specialist2', 'place'],
     ['leader', 'specialist1', 'refuse'],
     ['leader', 'specialist2', 'refuse'],
+    // §21 (RT-7) — «خانة القائد بس»: a reserve takes the leader's slot only.
+    ['reserve', 'captain', 'place'],
+    ['reserve', 'specialist1', 'refuse'],
+    ['reserve', 'specialist2', 'refuse'],
   ] as const)('a %s aimed at %s → %s', (role, slot, kind) => {
     const decision = atmResolveDrop(
       rows,
@@ -260,5 +264,38 @@ describe('§20 — somebody with no role recorded takes no new seat', () => {
         from,
       ),
     ).toEqual({ kind: 'place', key: empty.key, slot: 'captain' });
+  });
+});
+
+// §21 (RT-7) — a reserve on the row lands in «القائد», as a leader does, and a full «القائد» refuses
+// him in the leader's words (`captainFull`, true of him); held in a specialist's slot, he stays.
+describe('§21 — a reserve', () => {
+  const R1 = 'e8000000000000000000a031';
+
+  it('on the row: «القائد»; a row whose leader’s slot is full refuses him', () => {
+    expect(atmRowDropSlots('reserve')).toEqual(['captain']);
+    expect(
+      atmResolveDrop(rows, { kind: 'row', key: empty.key }, R1, 'reserve', null, null),
+    ).toEqual({ kind: 'place', key: empty.key, slot: 'captain' });
+    expect(atmResolveDrop(rows, { kind: 'row', key: led.key }, R1, 'reserve', null, null)).toEqual({
+      kind: 'refuse',
+      key: led.key,
+      slots: ['captain'],
+      reason: 'captainFull',
+    });
+  });
+
+  it('held in a specialist’s slot: stays', () => {
+    const held = row('a009', { slots: { captain: [], specialist1: [R1], specialist2: [] } });
+    expect(
+      atmResolveDrop(
+        [held],
+        { kind: 'slot', key: held.key, slot: 'specialist1' },
+        R1,
+        'reserve',
+        null,
+        null,
+      ),
+    ).toEqual({ kind: 'stay' });
   });
 });

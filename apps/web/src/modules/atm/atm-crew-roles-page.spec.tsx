@@ -31,7 +31,12 @@ import {
   atmCrewRolesKey,
   useSetAtmCrewRole,
 } from './api/crew-queries';
-import { AtmCrewRolesPage, crewRoleCounts, crewRolesShown } from './pages/AtmCrewRolesPage';
+import {
+  AtmCrewRolesPage,
+  crewRoleCounts,
+  crewRolesShown,
+  roleStep,
+} from './pages/AtmCrewRolesPage';
 
 vi.mock('./api/crew-api', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
@@ -51,6 +56,7 @@ const OTHER = 'b7000000000000000000a002';
 const L1 = 'e7000000000000000000a001';
 const S1 = 'e7000000000000000000a002';
 const U1 = 'e7000000000000000000a003';
+const R1 = 'e7000000000000000000a004';
 
 const BRANCH_NAME = { ar: 'فرع تجريبي', en: 'Test branch' };
 
@@ -235,15 +241,18 @@ describe('the table (§10.13)', () => {
     expect(rowIds(html)).toEqual([L1, S1, U1]);
   });
 
-  it('the role is a two-option toggle, «قائد» / «أخصائي», the person’s own checked', () => {
+  // §21 (RT-13): «وانا احدد قائد ولا اخصائى ولا احتياطى» — three options.
+  it('the role is a three-option toggle, «قائد» / «أخصائي» / «احتياطي», the person’s own checked', () => {
     const html = render();
     expect(tagOf(html, `data-atm-crew-role="${L1}"`)).toContain('role="radiogroup"');
     const leader = html.slice(html.indexOf(`data-atm-crew-role="${L1}"`));
     expect(tagOf(leader, 'data-role-option="leader"')).toContain('aria-checked="true"');
     expect(tagOf(leader, 'data-role-option="specialist"')).toContain('aria-checked="false"');
     expect(tagOf(leader, 'data-role-option="leader"')).toContain('role="radio"');
+    expect(tagOf(leader, 'data-role-option="reserve"')).toContain('aria-checked="false"');
     expect(leader).toContain(`>${t('atm.crewRoles.role.leader')}<`);
     expect(leader).toContain(`>${t('atm.crewRoles.role.specialist')}<`);
+    expect(leader).toContain(`>${t('atm.crewRoles.role.reserve')}<`);
     const specialist = html.slice(html.indexOf(`data-atm-crew-role="${S1}"`));
     expect(tagOf(specialist, 'data-role-option="specialist"')).toContain('aria-checked="true"');
   });
@@ -269,13 +278,41 @@ describe('the table (§10.13)', () => {
     expect(allSet).not.toContain('data-atm-crew-roles-unset');
   });
 
-  it('counts the branch’s leaders, specialists and those not set yet, and says the rule (B2)', () => {
-    expect(crewRoleCounts(PEOPLE)).toEqual({ leaders: 1, specialists: 1, unset: 1 });
+  it('counts the branch’s leaders, specialists, reserves and those not set yet, and says the rule (B2)', () => {
+    expect(crewRoleCounts(PEOPLE)).toEqual({ leaders: 1, specialists: 1, reserves: 0, unset: 1 });
     const html = render();
     expect(html).toContain(
-      t('atm.crewRoles.counts', { leaders: '١', specialists: '١', unset: '١' }),
+      t('atm.crewRoles.counts', { leaders: '١', specialists: '١', reserves: '٠', unset: '١' }),
     );
     expect(html).toContain(t('atm.crewRoles.rule'));
+  });
+
+  // §21 (RT-13): the reserve, checked in his own tone; the four counts disjoint, adding up.
+  it('a reserve: «احتياطي» checked in its tone; the four counts add up to the list', () => {
+    const people = [...PEOPLE, rolePerson(R1, { role: 'reserve', fullNameAr: 'موظف تجريبي رابع' })];
+    const counts = crewRoleCounts(people);
+    expect(counts).toEqual({ leaders: 1, specialists: 1, reserves: 1, unset: 1 });
+    expect(counts.leaders + counts.specialists + counts.reserves + counts.unset).toBe(
+      people.length,
+    );
+    const html = render({ roles: { people } });
+    const reserve = html.slice(html.indexOf(`data-atm-crew-role="${R1}"`));
+    const option = tagOf(reserve, 'data-role-option="reserve"');
+    expect(option).toContain('aria-checked="true"');
+    expect(option).toContain('bg-purple-600');
+    expect(html).toContain(
+      t('atm.crewRoles.counts', { leaders: '١', specialists: '١', reserves: '١', unset: '١' }),
+    );
+    expect(PAGE).toContain("reserve: 'atm.crewRoles.saved.reserve',");
+  });
+
+  // G-29 stays open: an unrecorded person still shows «أخصائي» pressed, with «لم يُحدَّد بعد».
+  it('an unrecorded person still on «أخصائي» with «لم يُحدَّد بعد» (G-29 unchanged)', () => {
+    const html = render();
+    const unset = html.slice(html.indexOf(`data-atm-crew-role="${U1}"`));
+    expect(tagOf(unset, 'data-role-option="specialist"')).toContain('aria-checked="true"');
+    expect(tagOf(unset, 'data-role-option="reserve"')).toContain('aria-checked="false"');
+    expect(unset).toContain(t('atm.crewRoles.unset'));
   });
 
   it('says why it is empty: nobody in the branch’s crew', () => {
@@ -297,7 +334,7 @@ describe('the search («بحث بالاسم أو الكود», folded, remembere
     expect(rowIds(html)).toEqual([U1]);
     expect(tagOf(html, 'data-atm-crew-roles-search="true"')).toContain('value="ثالث"');
     expect(html).toContain(
-      t('atm.crewRoles.counts', { leaders: '١', specialists: '١', unset: '١' }),
+      t('atm.crewRoles.counts', { leaders: '١', specialists: '١', reserves: '٠', unset: '١' }),
     );
     expect(render({ query: '?q=zz' })).toContain(t('atm.crewRoles.noMatch', { term: 'zz' }));
   });
@@ -382,6 +419,50 @@ describe('§21 — which source lists the people', () => {
     expect(html).toContain(t('atm.crew.roster.emptyTitles'));
     expect(html).not.toContain('data-atm-crew-notice="emptyBranch"');
     expect(render({ roles: { peopleSource: 'jobTitles' } })).not.toContain('data-atm-crew-notice');
+  });
+});
+
+// §21 (RT-13) — the arrows of a radio group of three: the next and the previous option in the drawn
+// order, by the reading direction, round at either end; each arrow a press, saved at once.
+describe('§21 — the arrows (`roleStep`)', () => {
+  it('RTL: ArrowLeft and ArrowDown the next; ArrowRight and ArrowUp the previous', () => {
+    expect(roleStep('leader', 'ArrowLeft', 'rtl')).toBe('specialist');
+    expect(roleStep('leader', 'ArrowDown', 'rtl')).toBe('specialist');
+    expect(roleStep('specialist', 'ArrowLeft', 'rtl')).toBe('reserve');
+    expect(roleStep('specialist', 'ArrowRight', 'rtl')).toBe('leader');
+    expect(roleStep('reserve', 'ArrowUp', 'rtl')).toBe('specialist');
+  });
+
+  it('LTR: ArrowRight and ArrowDown the next; ArrowLeft and ArrowUp the previous', () => {
+    expect(roleStep('leader', 'ArrowRight', 'ltr')).toBe('specialist');
+    expect(roleStep('leader', 'ArrowDown', 'ltr')).toBe('specialist');
+    expect(roleStep('reserve', 'ArrowLeft', 'ltr')).toBe('specialist');
+    expect(roleStep('specialist', 'ArrowUp', 'ltr')).toBe('leader');
+  });
+
+  it('round at both ends: the next from «احتياطي» is «قائد», the previous from «قائد» «احتياطي»', () => {
+    for (const dir of ['rtl', 'ltr'] as const) {
+      expect(roleStep('reserve', 'ArrowDown', dir), dir).toBe('leader');
+      expect(roleStep('leader', 'ArrowUp', dir), dir).toBe('reserve');
+    }
+    expect(roleStep('reserve', 'ArrowLeft', 'rtl')).toBe('leader');
+    expect(roleStep('leader', 'ArrowRight', 'rtl')).toBe('reserve');
+    expect(roleStep('reserve', 'ArrowRight', 'ltr')).toBe('leader');
+    expect(roleStep('leader', 'ArrowLeft', 'ltr')).toBe('reserve');
+  });
+
+  it('any other key: null', () => {
+    expect(roleStep('leader', 'Enter', 'rtl')).toBeNull();
+    expect(roleStep('specialist', 'Home', 'ltr')).toBeNull();
+  });
+
+  it('an arrow is one press, saved at once, and moves the focus; the direction is the store’s', () => {
+    const arrow = PAGE.slice(PAGE.indexOf('const onArrow = ('), PAGE.indexOf('/** Another branch'));
+    expect(arrow).toContain('roleStep(person.role, event.key, dir)');
+    expect(arrow).toContain('press(person, next)');
+    expect(arrow).toContain('[data-role-option="${next}"]');
+    expect(arrow.match(/press\(/gu)).toHaveLength(1);
+    expect(PAGE).toContain('const dir = useAppSelector((state) => state.locale.dir);');
   });
 });
 

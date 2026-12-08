@@ -17747,7 +17747,8 @@ const en: Record<string, string> = {
   'atm.crew.pools.emptySpecialists': 'No specialists — they are set on Leaders and specialists',
   // §20 (docs/12-planning/atm-crew-board.md): nobody of the branch has a role set yet.
   'atm.crew.pools.noRoles':
-    "Nobody of this branch's crew is set as a leader or a specialist yet; the board offers only those whose role is set on Leaders and specialists.",
+    'Nobody of this branch\'s crew is set as a leader, a specialist or a reserve yet; the board offers only those whose role is set on Leaders and specialists.',
+  'atm.crew.pools.reserves': 'Reserves · {{count}}',
   'atm.crew.pools.rolesLink': 'Set the leaders and specialists',
   'atm.crew.viewOnly': 'You do not have permission to plan this board in this branch — view only',
   // ── «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md App. A.2–A.3, S6) ──
@@ -17828,6 +17829,10 @@ const en: Record<string, string> = {
   'atm.crew.refusal.person.WRONG_SLOT': "{{name}} is a leader and cannot take a specialist's slot",
   'atm.crew.refusal.person.NO_ROLE':
     '{{name}} has no role set on Leaders and specialists yet, so they cannot be placed until it is set',
+  'atm.crew.refusal.person.RESERVE_SLOT': '{{name}} is a reserve and takes the leader\'s slot only',
+  'atm.crew.drop.reserveSlot': 'A reserve does not go in a specialist\'s slot',
+  'atm.crew.wrongSlot.held.reserve':
+    'A reserve — kept in this slot from before they were set as one. Take them out, or move them to the leader\'s slot.',
   'atm.crew.refusal.plan.VAN_SHIFT_TAKEN': 'The vehicle has another row in the same shift',
   'atm.crew.refusal.plan.PERSON_SHIFT_TAKEN': '{{name}} is on two rows in the same shift',
   'atm.crew.refusal.plan.EVENING_ROW_COLOUR': 'An evening row takes no colour',
@@ -17852,22 +17857,26 @@ const en: Record<string, string> = {
   'atm.crewRoles.columns.role': 'Role',
   'atm.crewRoles.role.leader': 'Leader',
   'atm.crewRoles.role.specialist': 'Specialist',
+  'atm.crewRoles.role.reserve': 'Reserve',
   'atm.crewRoles.unset': 'Not set yet',
   'atm.crewRoles.search': 'Search by name or code',
-  'atm.crewRoles.counts': 'Leaders {{leaders}} · Specialists {{specialists}} · Not set {{unset}}',
-  'atm.crewRoles.rule': "A leader takes the leader's slot only; a specialist takes any slot",
+  'atm.crewRoles.counts':
+    'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not set {{unset}}',
+  'atm.crewRoles.rule':
+    'A leader or a reserve takes the leader\'s slot only; a specialist takes any slot',
   'atm.crewRoles.source.jobTitles':
     'Listed here: the branch\'s employees holding the job titles chosen in "ATM crew — job titles".',
   'atm.crewRoles.source.departments':
     'Listed here: the branch\'s employees in the departments of "ATM employees — the leader list".',
   'atm.crewRoles.saved.leader': 'Done: {{name}} is a leader',
   'atm.crewRoles.saved.specialist': 'Done: {{name}} is a specialist',
+  'atm.crewRoles.saved.reserve': 'Done: {{name}} is a reserve',
   'atm.crewRoles.failed': 'Could not save the role of {{name}}',
   'atm.crewRoles.empty': "No employees in this branch's ATM crew",
   'atm.crewRoles.noMatch': 'No results for "{{term}}"',
   // §20: whoever is not set yet is not offered on the board.
   'atm.crewRoles.unsetNotice':
-    'Anyone not set yet is not offered on the ATM crew board until set as a leader or a specialist.',
+    'Anyone not set yet is not offered on the ATM crew board until set as a leader, a specialist or a reserve.',
   // ── The attendance handoff of 22 November ───────────────────────────────────
   // «ساعات العمل» as a settings tab, the repeated-scan log, the daily sheet's new table and
   // hero, the employee pop-up, and «ملفات الموظفين» as folders.
@@ -36149,7 +36158,8 @@ const ar: Record<string, string> = {
   'atm.crew.pools.emptySpecialists': 'لا يوجد أخصائيون — يُحدَّدون في «القادة والأخصائيون»',
   // §20: لم يُحدَّد دور أي أحد من طاقم الفرع بعد.
   'atm.crew.pools.noRoles':
-    'لم يُحدَّد بعد قائد ولا أخصائي من طاقم هذا الفرع، ولا تعرض اللوحة إلا مَن حُدِّد دوره في «القادة والأخصائيون».',
+    'لم يُحدَّد بعد قائد ولا أخصائي ولا احتياطي من طاقم هذا الفرع، ولا تعرض اللوحة إلا مَن حُدِّد دوره في «القادة والأخصائيون».',
+  'atm.crew.pools.reserves': 'الاحتياطي · {{count}}',
   'atm.crew.pools.rolesLink': 'تحديد القادة والأخصائيين',
   'atm.crew.viewOnly': 'لا تملك صلاحية تخطيط هذه اللوحة في هذا الفرع — العرض فقط',
   // ── «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md App. A.2–A.3، S6) ──
@@ -36226,6 +36236,10 @@ const ar: Record<string, string> = {
   'atm.crew.refusal.person.WRONG_SLOT': '{{name}} قائد، فلا يوضع في خانة الأخصائي',
   'atm.crew.refusal.person.NO_ROLE':
     '{{name}} لم يُحدَّد دوره بعد في «القادة والأخصائيون»، فلا يُعيَّن على اللوحة حتى يُحدَّد',
+  'atm.crew.refusal.person.RESERVE_SLOT': '{{name}} احتياطي، فلا يوضع إلا في خانة القائد',
+  'atm.crew.drop.reserveSlot': 'لا يُعيَّن احتياطي في خانة أخصائي',
+  'atm.crew.wrongSlot.held.reserve':
+    'احتياطي — بقي في هذه الخانة من قبل أن يُحدَّد احتياطيًا. أخرِجه، أو انقله إلى خانة القائد.',
   'atm.crew.refusal.plan.VAN_SHIFT_TAKEN': 'للسيارة صف آخر في الوردية نفسها',
   'atm.crew.refusal.plan.PERSON_SHIFT_TAKEN': '{{name}} على صفين في الوردية نفسها',
   'atm.crew.refusal.plan.EVENING_ROW_COLOUR': 'الصف المسائي لا يُلوَّن',
@@ -36247,22 +36261,25 @@ const ar: Record<string, string> = {
   'atm.crewRoles.columns.role': 'الدور',
   'atm.crewRoles.role.leader': 'قائد',
   'atm.crewRoles.role.specialist': 'أخصائي',
+  'atm.crewRoles.role.reserve': 'احتياطي',
   'atm.crewRoles.unset': 'لم يُحدَّد بعد',
   'atm.crewRoles.search': 'بحث بالاسم أو الكود',
-  'atm.crewRoles.counts': 'القادة {{leaders}} · الأخصائيون {{specialists}} · لم يُحدَّد {{unset}}',
-  'atm.crewRoles.rule': 'القائد يوضع في خانة القائد فقط، والأخصائي في أي خانة',
+  'atm.crewRoles.counts':
+    'القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · لم يُحدَّد {{unset}}',
+  'atm.crewRoles.rule': 'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة',
   'atm.crewRoles.source.jobTitles':
     'يُدرَج هنا موظفو الفرع الذين يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف».',
   'atm.crewRoles.source.departments':
     'يُدرَج هنا موظفو الفرع في إدارات «موظفو الصراف الآلي — قائمة القائد».',
   'atm.crewRoles.saved.leader': 'تم: {{name}} قائدًا',
   'atm.crewRoles.saved.specialist': 'تم: {{name}} أخصائيًا',
+  'atm.crewRoles.saved.reserve': 'تم: {{name}} احتياطيًا',
   'atm.crewRoles.failed': 'تعذَّر حفظ دور {{name}}',
   'atm.crewRoles.empty': 'لا يوجد موظفون في طاقم الصراف الآلي لهذا الفرع',
   'atm.crewRoles.noMatch': 'لا توجد نتائج لـ «{{term}}»',
   // §20: مَن لم يُحدَّد دوره لا يظهر على اللوحة.
   'atm.crewRoles.unsetNotice':
-    'مَن لم يُحدَّد دوره بعد لا يظهر على لوحة تشغيلة الصراف الآلي حتى يُحدَّد قائدًا أو أخصائيًا.',
+    'مَن لم يُحدَّد دوره بعد لا يظهر على لوحة تشغيلة الصراف الآلي حتى يُحدَّد قائدًا أو أخصائيًا أو احتياطيًا.',
   // ── The attendance handoff of 22 November ───────────────────────────────────
   // «ساعات العمل» as a settings tab, the repeated-scan log, the daily sheet's new table and
   // hero, the employee pop-up, and «ملفات الموظفين» as folders.

@@ -449,12 +449,15 @@ const CREW_ROLES_KEYS = [
   ),
   'atm.crewRoles.role.leader',
   'atm.crewRoles.role.specialist',
+  // §21: «احتياطي».
+  'atm.crewRoles.role.reserve',
   'atm.crewRoles.unset',
   'atm.crewRoles.search',
   'atm.crewRoles.counts',
   'atm.crewRoles.rule',
   'atm.crewRoles.saved.leader',
   'atm.crewRoles.saved.specialist',
+  'atm.crewRoles.saved.reserve',
   'atm.crewRoles.failed',
   'atm.crewRoles.empty',
   'atm.crewRoles.noMatch',
@@ -604,9 +607,10 @@ describe('atm i18n catalog', () => {
   it.each(LOCALES)('the roles screen’s words name what they say, in %s', (locale) => {
     const filled = (key: string, params: Record<string, string>): string =>
       translate(locale, key, params);
-    expect(filled('atm.crewRoles.counts', { leaders: '4', specialists: '7', unset: '2' })).toMatch(
-      /4.*7.*2/u,
-    );
+    expect(
+      filled('atm.crewRoles.counts', { leaders: '4', specialists: '7', reserves: '3', unset: '2' }),
+    ).toMatch(/4.*7.*3.*2/u);
+    expect(filled('atm.crewRoles.saved.reserve', { name: 'N' })).toContain('N');
     expect(filled('atm.crewRoles.saved.leader', { name: 'N' })).toContain('N');
     expect(filled('atm.crewRoles.saved.specialist', { name: 'N' })).toContain('N');
     expect(filled('atm.crewRoles.failed', { name: 'N' })).toContain('N');
@@ -667,22 +671,22 @@ describe('atm i18n catalog', () => {
   it.each([
     [
       'ar',
-      'لم يُحدَّد بعد قائد ولا أخصائي من طاقم هذا الفرع، ولا تعرض اللوحة إلا مَن حُدِّد دوره في «القادة والأخصائيون».',
+      'لم يُحدَّد بعد قائد ولا أخصائي ولا احتياطي من طاقم هذا الفرع، ولا تعرض اللوحة إلا مَن حُدِّد دوره في «القادة والأخصائيون».',
       'تحديد القادة والأخصائيين',
       'لا يوجد أخصائيون — يُحدَّدون في «القادة والأخصائيون»',
       'N لم يُحدَّد دوره بعد في «القادة والأخصائيون»، فلا يُعيَّن على اللوحة حتى يُحدَّد',
-      'مَن لم يُحدَّد دوره بعد لا يظهر على لوحة تشغيلة الصراف الآلي حتى يُحدَّد قائدًا أو أخصائيًا.',
+      'مَن لم يُحدَّد دوره بعد لا يظهر على لوحة تشغيلة الصراف الآلي حتى يُحدَّد قائدًا أو أخصائيًا أو احتياطيًا.',
     ],
     [
       'en',
-      "Nobody of this branch's crew is set as a leader or a specialist yet; the board offers only those whose role is set on Leaders and specialists.",
+      "Nobody of this branch's crew is set as a leader, a specialist or a reserve yet; the board offers only those whose role is set on Leaders and specialists.",
       'Set the leaders and specialists',
       'No specialists — they are set on Leaders and specialists',
       'N has no role set on Leaders and specialists yet, so they cannot be placed until it is set',
-      'Anyone not set yet is not offered on the ATM crew board until set as a leader or a specialist.',
+      'Anyone not set yet is not offered on the ATM crew board until set as a leader, a specialist or a reserve.',
     ],
   ] as const)(
-    'the words of the roles set by hand (§20), in %s',
+    'the words of the roles set by hand (§20; the reserve since §21), in %s',
     (locale, noRoles, link, emptySpecialists, noRole, unset) => {
       expect(translate(locale, 'atm.crew.pools.noRoles')).toBe(noRoles);
       expect(translate(locale, 'atm.crew.pools.rolesLink')).toBe(link);
@@ -756,6 +760,54 @@ describe('atm i18n catalog', () => {
       expect(translate(locale, key), key).toBe(value);
     expect(translate(locale, 'atm.settings.crewTitles.count', { count: '9' })).toContain('9');
   });
+
+  // §21 (RT-6–RT-13): «احتياطي» — the roles screen, the board's pool, its refusals and its ring, word
+  // for word (§21.7), in both languages.
+  it.each([
+    [
+      'ar',
+      {
+        'atm.crewRoles.role.reserve': 'احتياطي',
+        'atm.crewRoles.counts':
+          'القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · لم يُحدَّد {{unset}}',
+        'atm.crewRoles.rule': 'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة',
+        'atm.crew.drop.reserveSlot': 'لا يُعيَّن احتياطي في خانة أخصائي',
+        'atm.crew.wrongSlot.held.reserve':
+          'احتياطي — بقي في هذه الخانة من قبل أن يُحدَّد احتياطيًا. أخرِجه، أو انقله إلى خانة القائد.',
+      },
+      'تم: N احتياطيًا',
+      'الاحتياطي · 3',
+      'N احتياطي، فلا يوضع إلا في خانة القائد',
+    ],
+    [
+      'en',
+      {
+        'atm.crewRoles.role.reserve': 'Reserve',
+        'atm.crewRoles.counts':
+          'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not set {{unset}}',
+        'atm.crewRoles.rule':
+          "A leader or a reserve takes the leader's slot only; a specialist takes any slot",
+        'atm.crew.drop.reserveSlot': "A reserve does not go in a specialist's slot",
+        'atm.crew.wrongSlot.held.reserve':
+          "A reserve — kept in this slot from before they were set as one. Take them out, or move them to the leader's slot.",
+      },
+      'Done: N is a reserve',
+      'Reserves · 3',
+      "N is a reserve and takes the leader's slot only",
+    ],
+  ] as const)(
+    'the reserve’s words, word for word (§21.7), in %s',
+    (locale, words, saved, heading, refusal) => {
+      for (const [key, value] of Object.entries(words)) {
+        expect(translate(locale, key), key).toBe(value);
+      }
+      expect(translate(locale, 'atm.crewRoles.saved.reserve', { name: 'N' })).toBe(saved);
+      expect(translate(locale, 'atm.crew.pools.reserves', { count: '3' })).toBe(heading);
+      expect(translate(locale, 'atm.crew.refusal.person.RESERVE_SLOT', { name: 'N' })).toBe(
+        refusal,
+      );
+    },
+  );
 
   it.each(LOCALES)('every overview card resolves in %s', (locale) => {
     const missing = ATM_SHORTCUTS.flatMap((shortcut) => [

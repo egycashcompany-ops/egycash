@@ -66,9 +66,10 @@ const plan = (rows: unknown[], over: Record<string, unknown> = {}) => ({
 });
 
 describe('the vocabularies', () => {
-  it('names three shifts, two roles, three slots and two van slots', () => {
+  // §21 (RT-6): the owner, 2026-12-08 — «وانا احدد قائد ولا اخصائى ولا احتياطى».
+  it('names three shifts, three roles, three slots and two van slots', () => {
     expect(ATM_CREW_SHIFTS).toEqual(['morning', 'evening', 'both']);
-    expect(ATM_CREW_ROLES).toEqual(['leader', 'specialist']);
+    expect(ATM_CREW_ROLES).toEqual(['leader', 'specialist', 'reserve']);
     expect(ATM_CREW_SLOTS).toEqual(['leader', 'specialist1', 'specialist2']);
     expect(ATM_CREW_VAN_SLOTS).toEqual(['main', 'evening']);
   });
@@ -89,6 +90,13 @@ describe('roles and slots (B2, D7)', () => {
     expect(atmCrewSlotFits('specialist', 'specialist2')).toBe(true);
     expect(atmCrewSlotFits('leader', 'specialist1')).toBe(false);
     expect(atmCrewSlotFits('leader', 'specialist2')).toBe(false);
+  });
+
+  // §21 (RT-7): «خانة القائد بس» — a reserve takes the leader's slot only, as a leader does.
+  it('lets a reserve take the leader’s slot only', () => {
+    expect(atmCrewSlotFits('reserve', 'leader')).toBe(true);
+    expect(atmCrewSlotFits('reserve', 'specialist1')).toBe(false);
+    expect(atmCrewSlotFits('reserve', 'specialist2')).toBe(false);
   });
 
   it('reads a person with no role recorded as a specialist', () => {
@@ -356,8 +364,12 @@ describe('the reads ask their branch (§8.5)', () => {
     expect(AtmCrewRolesQuerySchema.safeParse({ branchId: BRANCH }).success).toBe(true);
   });
 
-  it('takes a role for a branch, leader or specialist only', () => {
+  it('takes a role for a branch — leader, specialist or reserve only', () => {
     expect(SetAtmCrewRoleSchema.safeParse({ branchId: BRANCH, role: 'leader' }).success).toBe(true);
+    // §21 (RT-6): «احتياطي» is recorded as any role is.
+    expect(SetAtmCrewRoleSchema.safeParse({ branchId: BRANCH, role: 'reserve' }).success).toBe(
+      true,
+    );
     expect(SetAtmCrewRoleSchema.safeParse({ branchId: BRANCH, role: 'captain' }).success).toBe(
       false,
     );

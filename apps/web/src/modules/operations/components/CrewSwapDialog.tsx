@@ -99,6 +99,7 @@ import { NO_ROW_COLOUR } from '../lib/type-colours';
 import { AWAY_BADGE, ROLE_DOT } from './CrewPlanChip';
 import { PLAN_ICON } from './crew-plan-icons';
 import { scopedKey, useCrewPlanScope } from './crew-plan-scope';
+import { useCrewPlanExtraRole } from './crew-plan-tone';
 import { SwapArrows } from './crew-swap-arrows';
 import { NO_COLOUR_TONE, SHIFT_TYPE_TONE, ShiftTypeDot, shiftTypeName } from './shift-type-look';
 import { SHIPMENT_PATH } from './shipment-icons';
@@ -177,6 +178,7 @@ export const CrewSwapDialog = <R extends PlanRow = PlanRow>({
   const t = useT();
   // «قائد الطاقم» on the board, «القائد» on the ATM board (`scopedKey`).
   const scope = useCrewPlanScope();
+  const extra = useCrewPlanExtraRole();
   const model = given ?? (CIT_SWAP_MODEL as unknown as SwapModel<R>);
   const titleId = useId();
   const [bKey, setBKey] = useState<string | null>(initial?.bKey ?? null);
@@ -370,7 +372,13 @@ export const CrewSwapDialog = <R extends PlanRow = PlanRow>({
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <span
           aria-hidden
-          className={cn('h-2.5 w-2.5 shrink-0 rounded-full', ROLE_DOT[role ?? 'specialist'])}
+          className={cn(
+            'h-2.5 w-2.5 shrink-0 rounded-full',
+            // P7 (§21): the page's extra role in its own dot.
+            extra !== null && extra.has(employeeId)
+              ? extra.look.dot
+              : ROLE_DOT[role ?? 'specialist'],
+          )}
         />
         <span className="min-w-0 truncate font-bold text-slate-900 dark:text-white" dir="auto">
           {who.fullNameAr}

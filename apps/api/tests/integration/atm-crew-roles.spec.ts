@@ -448,8 +448,14 @@ describe('«القادة والأخصائيون» (B3, D9)', () => {
       expect((await board(A)).peopleSource).toBe('jobTitles');
       expect(ids((await board(A)).people.filter((p) => p.inCrew))).toEqual([titledA]);
 
-      // The titled person is set; the untitled one is no longer of the crew.
+      // The titled person is set — the board lists him with his role; the untitled one is no
+      // longer of the crew.
       expect((await setRole(titledA, { branchId: A, role: 'leader' })).status).toBe(200);
+      expect((await board(A)).people.find((p) => p.employeeId === titledA)).toMatchObject({
+        role: 'leader',
+        roleRecorded: true,
+        inCrew: true,
+      });
       const refused = await setRole(atmA1, { branchId: A, role: 'leader' });
       expect(refused.status).toBe(422);
       expect(JSON.stringify(refused.body)).toContain('NOT_CREW');
@@ -463,5 +469,28 @@ describe('«القادة والأخصائيون» (B3, D9)', () => {
     const today = await roles(A);
     expect(today.peopleSource).toBe('byName');
     expect(ids(today.people)).toEqual([atmA1, atmA2].sort());
+  });
+  // §21 (RT-6): «وانا احدد قائد ولا اخصائى ولا احتياطى» — the PUT records «احتياطي» as any role,
+  // audited and signalled; the list answers it.
+  it('23 — the PUT records a reserve, audited; the list and the board answer it', async () => {
+    const res = await setRole(atmA2, { branchId: A, role: 'reserve' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(data<AtmCrewRolePersonDto>(res)).toMatchObject({ role: 'reserve', roleRecorded: true });
+    expect((await roles(A)).people.find((p) => p.employeeId === atmA2)).toMatchObject({
+      role: 'reserve',
+      roleRecorded: true,
+    });
+    expect((await board(A)).people.find((p) => p.employeeId === atmA2)?.role).toBe('reserve');
+    const stored = await AtmCrewRoleModel.findOne({ employeeId: new Types.ObjectId(atmA2) })
+      .lean()
+      .exec();
+    expect(stored?.role).toBe('reserve');
+    const audits = await roleAudits(String(stored?._id), 1);
+    expect(audits.some((entry) => JSON.stringify(entry.changes ?? []).includes('reserve'))).toBe(
+      true,
+    );
+    // Any other word is refused.
+    expect((await setRole(atmA2, { branchId: A, role: 'captain' })).status).toBe(400);
+    expect((await setRole(atmA2, { branchId: A, role: 'specialist' })).status).toBe(200);
   });
 });

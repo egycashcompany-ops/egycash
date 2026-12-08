@@ -11,8 +11,9 @@
 //   · A2 «الملاحظات هنشيلها» — no notes, anywhere: the table, Excel, the swap's fields, «تراجع»;
 //   · A3 «العربية اللى هتظهر الافتراضى انها شفت صباحى ولما ادوس على + اللى جمب اللى بيمسح العربيه يبقى
 //     يعتبر فيها صفين الاول الصباحى والتانى المسائى بلون مختلف» — every van opens as its morning row;
-//     «+» right after the bin adds its evening row under it, in the hatched night tone; Q-shifts — a
-//     row may instead work «صباحي ومسائي», and a person may sit on a morning row and an evening row;
+//     «+» right after the bin adds its evening row under it, its ☾ chip on it, in the colour picked
+//     on it or none (2026-12-08); Q-shifts — a row may instead work «صباحي ومسائي», and a person may
+//     sit on a morning row and an evening row;
 //   · A4 «العربيات اللى تظهر اللى هى متعينه ATM فقط والقادة والاخصائيين اللى متعينين من الhr انهم ATM» —
 //     the server answers the branch's ATM vans and its ATM crew only;
 //   · A5 «الجزء بتاع الفلاتر اللى فوق الاخصائيين والقادة اللى تحت السيرش شيله بس سيب السيرش» — the pools

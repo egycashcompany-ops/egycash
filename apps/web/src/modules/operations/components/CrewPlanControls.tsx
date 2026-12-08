@@ -1142,6 +1142,17 @@ export const ShiftTypePicker = ({
 // ── The row's colour ─────────────────────────────────────────────────────────────────────────────
 
 /**
+ * Pure: does picking `next` change a row whose colour is `value`? By hand (`byHand`), «بدون لون» is
+ * null, and a row saved as `'none'` (the three-state picker's «بدون لون», before 2026-12-08) already
+ * has none — picking «بدون لون» on it changes nothing, so nothing is left to save.
+ */
+export const isColourChange = (
+  value: CrewRowColourSetting | null,
+  next: CrewRowColourSetting | null,
+  byHand = false,
+): boolean => next !== value && !(byHand && next === null && value === NO_ROW_COLOUR);
+
+/**
  * The «اللون» cell — Round 24b, «تلقائي ويتغيّر يدوي»: a row wears its TYPE's colour by itself, and a
  * colour picked here overrides it. The list offers exactly the palette shown on the board — as many
  * swatches as there are live types (`rowColourChoices`), each naming the types that wear it — and
@@ -1208,7 +1219,7 @@ export const RowColourPicker = ({
   const pick = (next: CrewRowColourSetting | null): void => {
     setOpen(false);
     anchor.current?.querySelector('button')?.focus({ preventScroll: true });
-    if (next !== value) onChange(next);
+    if (isColourChange(value, next, byHand)) onChange(next);
   };
   const none = value === NO_ROW_COLOUR;
   const shown = none ? null : (value ?? (byHand ? null : typeColour));

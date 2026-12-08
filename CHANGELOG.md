@@ -289,8 +289,9 @@ its entry here in the same PR.
   people of «موظفو الصراف الآلي — قائمة القائد», the same list the leader pickers offer, each in
   their branch. The columns are «السيارة», «القائد», «أخصائي 1», «أخصائي 2», «القطاع» (from the new
   «القطاعات» list) before «الاتجاه», then «التوقيت», «النوع» and «اللون»; there are no notes. Each
-  van opens as its «صباحي» row, and «+» beside the bin adds its «مسائي» row under it, in the night
-  tone and taking no colour; a row may instead work «صباحي ومسائي». One person per slot: a specialist
+  van opens as its «صباحي» row, and «+» beside the bin adds its «مسائي» row under it; every row takes
+  the colour picked on it, or none (revised 2026-12-08, see Fixed); a row may instead work «صباحي
+  ومسائي». One person per slot: a specialist
   may sit in the leader's slot, a leader never in a specialist's. A person may work a morning row
   and an evening row, never two rows of one shift. The pools keep their search only. Carried from
   «لوحة التشغيلة»: a past day as a record, the counts, a row without a van, Excel (with a «الوردية»
@@ -1253,7 +1254,8 @@ its entry here in the same PR.
   - **Changing a row's shift no longer crashes the page** («Maximum update depth exceeded»). The
     shared column-width hook (`useSteadyColumns`) set its widths through an updater that React
     replayed on a stale base, each replay a new map and another layout pass; it now decides against
-    the widths it last set and sets them only on a change. The cash-in-transit board shares it.
+    the widths it last set and sets them only on a change. Every ATM table that keeps its columns
+    steady runs the same hook; the cash-in-transit board does not turn it on, so it never crashed.
   - **No sideways scroll** with the menu in its narrow strip (measured at 1366–1920px): the shift
     chip shows its icons only (☀ · ☾ · ☀☾ — the word in its label and tip), the cells' sides are
     halved, «القطاع» and «الاتجاه» narrow on smaller screens. With the menu pinned open the board
@@ -1263,7 +1265,9 @@ its entry here in the same PR.
     place under its vehicle tell it); the type («النوع») no longer colours an ATM row by itself, and
     the list offers the whole palette. The contract no longer refuses a colour on an evening row
     (`EVENING_ROW_COLOUR` removed). The shared colour picker takes an optional `byHand` mode; the
-    cash-in-transit board is unchanged.
+    cash-in-transit board is unchanged. A row saved earlier as «بدون لون» reads as no colour, and
+    picking «بدون لون» on it again leaves nothing to save. Reload any board tab left open from before
+    this release: its older page sends no colour for an evening row and would clear one on its save.
 
 - **A role still held by a deleted account stopped its holders' permissions being refreshed.**
   Deleting an account keeps its role assignments, and refreshing a role's holders threw `NOT_FOUND`

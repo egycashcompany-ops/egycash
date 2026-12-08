@@ -1,10 +1,10 @@
 # Crew boards per branch: the cash-only CIT board, the ATM crew board, Sectors, and Leaders and Specialists — implementation spec
 
-**Status:** design for implementation, revision 3 (2026-12-01). Revision 1 joined two sections written
+**Status:** design for implementation, revision 4 (2026-12-08). Revision 1 joined two sections written
 side by side, one for the cash-in-transit board (CIT, decisions D1–D4) and one for the ATM board
 (D5–D12). Revision 2 applied the review of stages A–C; revision 3 applies the review of stages D–E
 and its one re-run, which changed five and then five more of the implementing session's decisions
-(§3.2). The review is complete. The **Review log** at the end records what changed and why. **Every
+(§3.2); revision 4 follows the owner's report on the built ATM board (the note after this one). The review is complete. The **Review log** at the end records what changed and why. **Every
 slice is built:** S0 to S7 (§15), as written here — S1 with the kind cards' layout for six (§6.3), S2
 with the build notes of §7.14 (what the text left open, filled in), S3 with those of §10.2.1 (among
 them one departure: «المعروض N من M» leaves the bar below 1536px, K-6), S4 with those of §8.10 (what
@@ -67,7 +67,7 @@ one shared function (`branchChoices`). No setting is added.
 No value from real data appears here. Names, codes and ids in tests and fixtures are invented
 (`ATM-T01`, `CIT-T01` …).
 
-**Revision 4 (2026-12-08), after the owner's report on the built ATM board.** His words:
+**Revision 4 (2026-12-08), after the owner's report on the built ATM board.** The owner's words:
 «دلوقتى فيه اسكرول بيظهر وانا مش عاوز كدا — بيحصل bug فى موضوع المسائى والصباحى دا سواء كنت بختار
 صباخى بس او مسائى بس او لمسائى والصباحى — لما بختار عربيه مسائى بيشيل اللون اللى احدد وانا مش عاوز
 كدا — عاوز انا اللى احدد اللون بتاع مسائى او الصباحى او المسائى والصباحى كل صف فى العربيه لما يكونه
@@ -78,7 +78,8 @@ No value from real data appears here. Names, codes and ids in tests and fixtures
   React replayed on a stale base (the resize observer's update in a lower lane, the layout effect's
   synchronous): each replay a new map, each map another layout effect — «Maximum update depth
   exceeded». The hook now decides against the widths it last set and sets the state only on a
-  change. The CIT board uses the same hook.
+  change. Every ATM table that keeps its columns steady (`DataTable steadyColumns`, and the three
+  page-level callers) runs this hook; the CIT board's table does not turn it on, so it never crashed.
 - **No sideways scroll** with the menu in its narrow strip, measured at 1366–1920px: the shift chip
   shows its icons only (☀ · ☾ · ☀☾, the word in its label and tip), the cells' sides are 2px, the
   «القطاع» box is 7rem below 1750px and «الاتجاه» 7rem below 1440px, the actions' gap 2px. With the
@@ -88,8 +89,11 @@ No value from real data appears here. Names, codes and ids in tests and fixtures
   longer paints an ATM row. Any row, morning, evening or «صباحي ومسائي», takes a colour of the whole
   palette or none; a shift switch never touches it; an evening row wears no tone of its own and is
   told by its ☾ chip and its place under its van's main row. The contract's `EVENING_ROW_COLOUR` is
-  gone; the shared `RowColourPicker` takes `byHand` (no «لون النوع», «بدون لون» is null), the CIT
-  board unchanged.
+  gone; the shared `RowColourPicker` takes `byHand` (no «لون النوع», «بدون لون» is null; P7 in §10.4),
+  the CIT board unchanged. A row saved earlier as `'none'` reads as no colour, and «بدون لون» on it
+  changes nothing (`isColourChange`). A tab still open on the page from before this revision sends
+  no colour for an evening row, so it clears one when it saves — reload open board tabs after the
+  release.
 
 Implementers follow §15: one pull request, eight slices (S0–S7) as commits in order, each with its own
 tests.
@@ -273,8 +277,8 @@ Arabic terms appear in «» everywhere in this document. A route is given where 
    (X-14), built as «أنواع التشغيل»: name, English name, dragged order, archive/restore, no delete,
    no seed.
 3. **«لوحة تشغيلة الصراف الآلي»** (`/atm/crew-board`, D6–D12): one branch, one day. Each ATM van of
-   the branch opens as a morning row; «+» beside its bin adds the evening row under it, in a night
-   tone; a row may instead be «صباحي ومسائي». Columns «السيارة · القائد · أخصائي 1 · أخصائي 2 ·
+   the branch opens as a morning row; «+» beside its bin adds the evening row under it, its ☾
+   chip on it; a row may instead be «صباحي ومسائي». Columns «السيارة · القائد · أخصائي 1 · أخصائي 2 ·
    القطاع · الاتجاه · التوقيت · النوع · اللون/الحذف/+». One person per slot; a specialist may lead, a
    leader never takes a specialist's slot. Pools with their search only. No notes.
 4. **«القادة والأخصائيون»** (`/atm/crew-roles`, D9): every ATM person of the branch with «قائد» /
@@ -479,7 +483,7 @@ other module") is updated to name the two boundaries. The cross-module audit's e
 | — | «operations/crew-board — الشاشة دى عاوز زيها بس للATM بس مع بعض التغيرات» | An ATM board built like the CIT board, with the changes below. |
 | A1 | «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه برضو» | A «القطاع» column before «الاتجاه», read from reference data. |
 | A2 | «الملاحظات هنشيلها» | No notes on the ATM board. |
-| A3 | «العربية اللى هتظهر الافتراضى انها شفت صباحى ولما ادوس على + اللى جمب اللى بيمسح العربيه يبقى يعتبر فيها صفين الاول الصباحى والتانى المسائى بلون مختلف» | A van opens as its morning row. «+» beside the bin adds its evening row under it, in another colour. |
+| A3 | «العربية اللى هتظهر الافتراضى انها شفت صباحى ولما ادوس على + اللى جمب اللى بيمسح العربيه يبقى يعتبر فيها صفين الاول الصباحى والتانى المسائى بلون مختلف» | A van opens as its morning row. «+» beside the bin adds its evening row under it, in another colour. Revised 2026-12-08: the colour is the one picked on the row, or none (DA-10). |
 | A4 | «العربيات اللى تظهر اللى هى متعينه ATM فقط والقادة والاخصائيين اللى متعينين من الhr انهم ATM» | ATM vans only; leaders and specialists HR places in ATM only. |
 | A5 | «الجزء بتاع الفلاتر اللى فوق الاخصائيين والقادة اللى تحت السيرش شيله بس سيب السيرش» | The pools keep their search; the filter row under it is not shown (ATM only). |
 | C1 | «وراجع كدا برضو شاشة نقل الاموال تاكد من حاجتين ان العربيات اللى ظاهره هناك نقل اموال بس والقادة والاخصائيين نقل اموال بس» | The CIT board shows cash vans only, and cash leaders and specialists only. |
@@ -493,7 +497,7 @@ other module") is updated to name the two boundaries. The cross-module audit's e
 |---|---|---|
 | Q-scope | «نقل الاموال و ATM كل فرع لوحده» | Both boards show one branch. |
 | Q-sector | «قايمة في البيانات المرجعية» | «القطاعات» is a new list on «البيانات المرجعية» (`/operations/catalogs`), and not the ATM map's zones. Where its tab sits is D5's wording, not the owner's (X-14). |
-| Q-shifts | «ممكن نعمل اوبشن لو هو هو الطاقم اللى هيكون صباحى ومسائى نعمل حاجه يبقى ان دا صباحى ومسائى لاكن لو هو عاوز يعمل صفين ل صباحى ومسائى وممكن حد يتكرر الصبح وبليل عادى خليه يتكرر ف صفيين» | Morning row by default; «+» adds the evening row in another colour; the same person may be on both; a row may instead be «صباحي ومسائي». |
+| Q-shifts | «ممكن نعمل اوبشن لو هو هو الطاقم اللى هيكون صباحى ومسائى نعمل حاجه يبقى ان دا صباحى ومسائى لاكن لو هو عاوز يعمل صفين ل صباحى ومسائى وممكن حد يتكرر الصبح وبليل عادى خليه يتكرر ف صفيين» | Morning row by default; «+» adds the evening row (its colour the one picked on it, or none — DA-10, revised 2026-12-08); the same person may be on both; a row may instead be «صباحي ومسائي». |
 | Q-when | «الاتنين مع بعض دلوقتي» | The CIT split ships now, in this same work. |
 | Q-class | «مش الحركة فى داتا بتاعت العربيات كلها واقدر افلتر نقل اموال ولا ATM هى دى الداتا اللى انت تعرف منها» | A van is cash or ATM by Fleet's «التشغيل» field, read with Fleet's own classification (`operationKind`, `apps/api/src/modules/fleet/dashboard/dashboard-kinds.ts:22-34`). |
 
@@ -669,9 +673,9 @@ D12 Web strategy: no copy of the 2,400-line CIT page. Either (a) one board engin
 | D7 | `atmCrewSlotFits`. "No role recorded counts as a specialist": **since §20 only for somebody already seated** — the board's pools offer nobody unrecorded and the save refuses him newly placed (RM-5, RM-6). | §8.1, §20 |
 | D8 | Changed above: the existing `atm.maintenanceLeaderDepartmentIds`, read as the leader list reads it, instead of a new setting and card (R-5); ATM branch links for people, vans and the board's rows (X-9), the board's `filedAs` sent back by the save, and a kept row left where it is filed (changed by the re-run). | §5.3, §5.5, §8.4, §8.6, §8.7 |
 | D9 | One row per person (X-10). | §9 |
-| D10 | As written, except its colour sentence («Evening tint wins …»), reversed by the owner on 2026-12-08: DA-10. | §10.9 |
+| D10 | As written, except its tint and colour sentences («drawn in a distinct evening tint», «Evening tint wins …»), reversed by the owner on 2026-12-08: DA-10. | §10.9 |
 | D11 | As written. Not carried: the one list of §1.4. | §10.8, §11 |
-| D12 | **(b)**, with six opt-in props. | §10.3–§10.4 |
+| D12 | **(b)**, with six opt-in props; a seventh, `byHand` (P7), added 2026-12-08. | §10.3–§10.4 |
 
 ---
 
@@ -756,7 +760,7 @@ Each row is the rule and where it is built; the evidence is in the section it po
 | DA-12 | «تبديل بين سيارتين» only between two rows of the same shift. | — | X-11. |
 | DA-13 | Roles: a toggle saves at once (one `PUT` per person, audited), as «متطلبات الطاقم» does (`operations/crew/crew.routes.ts:66-86`). A person with no role recorded shows «أخصائي» with «لم يُحدَّد بعد». (§18 showed his job title's role with «حسب الوظيفة»; **§20 restored this**, and the screen adds that whoever is not set yet is not on the board, RM-7.) | B3 | The rollout must see who is not set yet. |
 | DA-14 | A person seated on the day who is no longer of the branch's crew, and a van saved on the day that is no longer an active ATM van of the branch, are still shown on their row, marked, and kept by the save; neither is offered for a new seat. | A4 | D3's "nothing silently disappears", on ATM. |
-| DA-15 | Excel adds «الوردية» after «السيارة». | A3 | On paper the two rows of one van are otherwise indistinguishable (the tone does not export). |
+| DA-15 | Excel adds «الوردية» after «السيارة». | A3 | On paper the two rows of one van are otherwise indistinguishable (a row's colour does not export). |
 | DA-16 | A row holding anybody but missing its leader or a specialist shows ⚠; the save never refuses a short crew. | B1 | CIT's mark (`crew-plan.ts:146-149, 436-444`) with one-per-slot counts. |
 | DA-17 | Absent / on leave: the pool fades the person, a drop refuses them, the save refuses them only where newly placed; a seat held before the absence stays. | — | CIT's rule (T14; `crew-requirements.service.ts:81-125`), through the same pure decision (`crewAvailabilityFrom`, §8.3). |
 | DA-18 | The person-per-shift rule and the van-per-slot rule hold company-wide for the date across ATM boards. The van half is guarded by `ux_date_vehicle_slot` (step 10's E11000 → 409); step 9's van read only words the refusal. The person half is a read inside the save's transaction that another branch's concurrent save does not serialize with, so it is best-effort (G-20). | D6 | One person, one van, whatever ATM board planned them. A new seat is offered only to the board's own people (HR branch filed as the board's), and rows filed under a linked source are read on the target's board (§8.6), so two boards meet on one person only through a seat kept from before: a seat kept across an HR move (DA-14), or a row filed under a branch while a link pointed elsewhere (a link removed or re-pointed since). Across the two boards: R-12. |
@@ -2086,6 +2090,7 @@ carries these pieces.
 | P4 | `components/crew-plan-scope.tsx` | `CrewPlanScope = 'board' \| 'standing' \| 'atm'`; `ATM_WORDS` (App. A.3) in `scopedKey`; `showsDayFacts('atm') = true` (the day's facts — attendance, the van's drivers — today `scope === 'board'` only, `crew-plan-scope.tsx:23-24`); `showsRequirementFlags(scope) = scope !== 'atm'`; `crewReadKey(scope)` = `'atmCrew.view'` on atm, else `'operationsCrew.view'`; `ATM_WORD_KEYS`, read by `apps/web/src/modules/atm/atm-i18n.spec.ts` | `'board'` | `CrewPlanScopeProvider value="atm"` |
 | P5 | `components/CrewPlanMemberCard.tsx` | `can(crewReadKey(scope))` at `:210`; `<CardHeld>` (`:135`) only when `showsRequirementFlags(scope)` | as today | — (via P4) |
 | P6 | `lib/crew-swap.ts` + `components/CrewSwapDialog.tsx` | `SwapModel { capacity; fits(role, slot); fields: readonly SwapField[] }`, threaded through `swapRows` / `replaySwap`; `CIT_SWAP_MODEL = { CREW_SLOT_CAPACITY, fitsCrewSlot, SWAP_FIELDS }` replaces, in `crew-swap.ts`, the slot rule and capacity at `:265, 303` and `SWAP_FIELDS` at `:100, 337, 579, 620`; `SwapField` widened to the keys of the row type it is given (`R extends PlanRow`); the dialog takes `model?` and draws `model.fields` (`CrewSwapDialog.tsx:575`); its four slot labels (`:246, 409, 559, 566`) ask `operations.crewPlan.columns.<slot>` through `scopedKey(scope, …)` | `CIT_SWAP_MODEL` | `ATM_SWAP_MODEL` (§10.7) |
+| P7 | `components/CrewPlanControls.tsx` `RowColourPicker` / `RowColourSwatches` (2026-12-08) | `byHand?: boolean` — the row takes only the colour picked on it: no «لون النوع», «بدون لون» is null (a row saved as `'none'` counts as none, `isColourChange`), null draws no colour over the type's, a swatch names its colour alone | `false` (CIT's three states) | `true` (DA-10 revised) |
 
 **The `scopedKey` call sites.** Three pieces call a key ATM must say differently straight through
 `t()`, so `ATM_WORDS` would never reach them: the pool's empty line (`CrewPlanPools.tsx:228`), the
@@ -2465,9 +2470,10 @@ following:
   indigo with the moon, «صباحي ومسائي» sky with both (`SHIFT_CHIP_TONE`, `components/crew/atm-crew-
   look.ts`); a button opening a `FloatingPanel` list on a main row and a row without a van while
   planning, each choice with its window under it, «صباحي ومسائي» held with `atm.crew.shift.eveningExists`
-  as its words while the van has an evening row; the word alone on an evening row and on a record.
-- **The catalogs** come in the board's own answer (D5): the «النوع» list, the palette and «اللون»'s
-  list read `board.shiftTypes` (`catalogStateOf(board)`; «إعادة المحاولة» re-reads the board), «الاتجاه»
+  as its words while the van has an evening row; the chip alone on an evening row and on a record.
+  Since 2026-12-08 every form shows its icon only (☀ · ☾ · ☀☾), the word in its label and tip.
+- **The catalogs** come in the board's own answer (D5): the «النوع» list reads `board.shiftTypes`;
+  «اللون»'s list is the whole `PALETTE` (`byHand`, 2026-12-08) and reads no catalog; «الاتجاه»
   `board.directions` sorted in Arabic order, «القطاع» `board.sectors`. `SectorPicker` exports
   `sectorName` (the English name in English when there is one) and `sectorChoices`. Excel names an
   archived sector or type by its name alone.
@@ -2487,7 +2493,7 @@ following:
   refresh.
 - **Tests beyond §12.7's list:** the row-model spec also covers `atmReleaseVan`, `atmChangeCount` and
   `atmWrongSlotOf` / the swap model; the page spec renders the view-only reader (ATM's view-only words,
-  no acts) and an evening row without «اللون».
+  no acts) and an evening row with its own «اللون» (2026-12-08).
 
 ### 10.17 As built (S7) — what the text above left open, and how the code fills it
 
@@ -2795,7 +2801,7 @@ reach list); a branch-A viewer without plan; an own-scoped viewer in A.
 24. A second run writes nothing; `updatedAt` unchanged; a row a save stamped between the read and the
     write keeps the save's branch.
 
-### 12.4 API integration — ATM and Sectors (new, 23 cases; 25 with 11b and 14b)
+### 12.4 API integration — ATM and Sectors (new, 23 cases; 26 with 11b, 11c and 14b)
 
 Cases 1–19 in `apps/api/tests/integration/atm-crew-board.spec.ts` and 20–21 in
 `apps/api/tests/integration/atm-crew-roles.spec.ts` (S4); cases 22–23 in
@@ -2855,6 +2861,9 @@ the link is saved.
 11b. (code review 2026-12-02) The same rules with an id spelled in two cases — a person on two rows of
     one shift, in two slots of a row, a van «صباحي ومسائي» and «مسائي», a saved row named twice → 400
     with the plan code; nothing written, the head unmoved.
+11c. (2026-12-08, DA-10 revised) A colour on a row of every shift: a main row «gold», its evening row
+    «sky», a van-less evening row `'none'`, a van-less «صباحي ومسائي» row «rose» → 200, each read back
+    as saved.
 12. Another branch's row holds the van for the same slot / the person for the same shift → 409
     `ATM_CREW_VEHICLE_TAKEN` / `ATM_CREW_PERSON_TAKEN`; nothing written. A names B's row id → 400
     `UNKNOWN_ROW`; A's whole-day save leaves B's rows of the date live, unwritten (`__v`) and unaudited
@@ -2941,7 +2950,7 @@ All new, under `apps/web/src/modules/atm/`:
   imports the shared pieces of §10.3 and defines none of them; passes `flagFilters={false}`,
   `capacity={1}`, `offer=`, `model={ATM_SWAP_MODEL}`, `CrewPlanScopeProvider value="atm"`; «الفرع» first
   in the bar; no `notes` anywhere; D11's column order; «+» after the bin with `{{van}}` in its label;
-  `data-row-shift`; the evening row's class includes `ROW_BAR`; the four notices of §10.8 item 4; none
+  `data-row-shift`; an evening row with no colour picked is plain (no `ROW_BAR`, no tone — 2026-12-08); the four notices of §10.8 item 4; none
   of the acts of §1.4; every read sends `branchId`; `const REMEMBERED_FILTERS = ['branch'] as const;`
   declared in the page itself (§10.1 step 3). Code review 2026-12-02, revised 2026-12-08: every row —
   a van-less «مسائي» one too — carries the colour picker and wears only its own colour, no night
@@ -2972,6 +2981,11 @@ call sites under `CrewPlanScopeProvider value="atm"`: the leaders pool's empty l
 dialog's leader label `atm.crew.columns.leader` — each reading CIT's words under the default scope; P6
 `CIT_SWAP_MODEL` gives today's results on the existing fixtures, a capacity-1 model refuses a second
 person, a `sectorId` field crosses.
+
+P7 (2026-12-08, in `crew-plan-atm-props.spec.tsx`): by default «لون النوع» and «بدون لون» stand first
+and null draws the type's colour; `byHand` offers «بدون لون» alone, draws null as no colour, presses
+«بدون لون» for null and for a row saved as `'none'`, names a swatch by its colour alone, and
+`isColourChange('none', null, true)` is false.
 
 ### 12.9 Gates (the pull request, and each slice's commit)
 

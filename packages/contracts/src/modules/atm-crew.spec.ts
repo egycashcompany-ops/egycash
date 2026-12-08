@@ -7,7 +7,8 @@
 //   · Q-shifts: morning and evening may repeat a person, «صباحي ومسائي» works both shifts — so it
 //     clashes with each — and one van holds at most one main row and one evening row (D6);
 //   · A2 «الملاحظات هنشيلها»: no `notes` key anywhere;
-//   · A3 / DA-10: an evening row wears its night tone, never a row colour.
+//   · A3 / DA-10 (revised 2026-12-08): every row, the evening row too, takes a colour or none — no
+//     plan issue for it.
 // Every id is invented.
 import { describe, expect, it } from 'vitest';
 import { ATM_BRANCH_LINKS_MAX } from './atm-settings.js';

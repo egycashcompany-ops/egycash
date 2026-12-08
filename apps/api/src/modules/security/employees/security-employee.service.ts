@@ -17,11 +17,17 @@
 import {
   cairoYmd,
   maskNationalId,
+  EDUCATION_LEVELS,
+  MILITARY_STATUSES,
+  type EducationLevel,
   type ListSecurityEmployeesQuery,
+  type MilitaryStatus,
   type Paginated,
   type SecurityEmployeeDto,
+  type SecurityEmployeeFilterOptionsDto,
 } from '@ecms/contracts';
 import {
+  getDirectoryEmployeeFacets,
   getDirectoryIdentityFactsBatch,
   searchDirectoryEmployees,
   type DirectoryEmployeeListing,
@@ -70,7 +76,15 @@ class SecurityEmployeeService {
     const page = await searchDirectoryEmployees({
       search: query.search,
       status: query.status,
-      branchId: query.branchId,
+      // Every filter is a LIST, ORed within itself and ANDed with the others. They go to the seam
+      // as they arrived: the directory holds the collection, so the filtering happens in the one
+      // query that also pages and counts — a page filtered afterwards would return eleven rows out
+      // of twenty-five and a total that belongs to a different question.
+      branchIds: query.branchId,
+      departmentIds: query.departmentId,
+      jobTitleIds: query.jobTitleId,
+      educationLevels: query.educationLevel,
+      militaryStatuses: query.militaryStatus,
       sortBy: query.sortBy,
       sortDir: query.sortDir,
       scope,
@@ -108,6 +122,34 @@ class SecurityEmployeeService {
     if (person === undefined) throw new NotFoundError('employee not found');
     const facts = await getDirectoryIdentityFactsBatch([employeeId]);
     return toSecurityEmployeeDto(person, facts.get(employeeId), unmasked);
+  }
+
+  /**
+   * What the register's filters may be set to — only what its people actually hold (SEC-1b).
+   *
+   * «على حسب بياناته اللي موجودة في الجدول» (the owner, 2026-12-08). A filter offering a
+   * qualification nobody has is a filter whose every other pick empties the table, and the reader
+   * learns to distrust it rather than to read it.
+   *
+   * UNDER THE READER'S OWN SCOPE, which is the part that matters here: a branch manager is not
+   * offered another branch's departments, so the option list cannot be read as a census of the
+   * company by somebody who may not see the company.
+   *
+   * The two enum lists are sorted into the DECLARED order — «ابتدائي» before «ثانوي» before
+   * «بكالوريوس» — because a qualification is a ladder and a reader scanning it expects the rungs
+   * in order. Ids are left in the seam's own order; the screen sorts them by the name it prints.
+   */
+  async filterOptions(scope: ScopeSelector): Promise<SecurityEmployeeFilterOptionsDto> {
+    const facets = await getDirectoryEmployeeFacets(scope);
+    const inDeclaredOrder = <T extends string>(declared: readonly T[], held: string[]): T[] =>
+      declared.filter((value) => held.includes(value));
+    return {
+      branchIds: facets.branchIds,
+      departmentIds: facets.departmentIds,
+      jobTitleIds: facets.jobTitleIds,
+      educationLevels: inDeclaredOrder<EducationLevel>(EDUCATION_LEVELS, facets.educationLevels),
+      militaryStatuses: inDeclaredOrder<MilitaryStatus>(MILITARY_STATUSES, facets.militaryStatuses),
+    };
   }
 }
 

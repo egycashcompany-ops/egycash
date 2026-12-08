@@ -33,6 +33,18 @@ export const useSecurityEmployees = (params: SecurityEmployeeListParams, enabled
     enabled,
   });
 
+/**
+ * The filter bar's option lists. Cached for five minutes, as every catalogue read here is: they
+ * move when somebody is hired into a new department, which is not a thing a screen has to notice
+ * within the minute.
+ */
+export const useSecurityEmployeeFilterOptions = () =>
+  useQuery({
+    queryKey: listKey(MODULE, 'employeeFilterOptions', {}),
+    queryFn: () => api.getSecurityEmployeeFilterOptions(),
+    staleTime: 300_000,
+  });
+
 export const useSecurityEmployee = (employeeId: string, enabled = true) =>
   useQuery({
     queryKey: detailKey(MODULE, 'employees', employeeId),

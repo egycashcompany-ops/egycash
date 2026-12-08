@@ -11,13 +11,6 @@ its entry here in the same PR.
 
 ### Security
 
-- **The unzipper advisory is waived until 2027-01-07.** «استثناء مؤقت 30 يوم». GHSA-2756-j7rr-9464
-  (Zip Slip in unzipper ≤0.12.3, through exceljs 4.4.0) failed the dependency audit on every pull
-  request. Moving unzipper to 0.12.5 breaks ExcelJS's streaming reader on the workbooks the imports
-  re-zip in memory, so the owner approved a 30-day waiver (`scripts/dependency-audit.waivers.json`).
-  The flaw is in unzipper's `Extract`, which the API never calls: it reads workbooks in memory. The
-  remedy, reworking those readers for unzipper 0.12, is its own change before the new date.
-
 - **أوراق التعيين: بيانات الشركة صارت إعدادات — the hiring papers' company facts left the code**
   (A29; `docs/12-planning/contracts-module-design.md` §13, `docs/09-guides/railway-deployment.md`
   §4b–§4c). The contract, «نموذج رقم (1)» and the bank letter printed the company's facts from text
@@ -157,6 +150,25 @@ its entry here in the same PR.
     is in `.claude/skills/owner-files`.
 
 ### Added
+
+- **Filters on «بيانات الموظفين»** (security module, SEC-1b). The register had a search box and
+  two single-value filters; it now has a filter on every column that is about the employee.
+  - **Branch, department, job title, qualification and military status each take several answers
+    at once**, with a search box inside every list that folds Arabic spelling — «الاسكندريه» finds
+    «الإسكندرية». The picks of one filter are ORed, and the filters are ANDed: «المهندسين أو طنطا»
+    with «بكالوريوس» is the graduates of either branch.
+  - **Each list offers only what the register actually holds**, and only within what the reader may
+    see. No qualification nobody has, no branch with nobody in it — a tick that empties the table
+    teaches people to distrust the filter rather than to read it.
+  - **A department is listed by its name once**, not once per branch: picking «الصراف الآلى» finds
+    its people in every branch. A pick remembered in an old link whose department has since closed
+    returns an empty table rather than the whole register.
+  - **The «الإدارة» column now appears**, immediately before «الوظيفة».
+  - The status filter is unchanged, and the date of birth and the address are deliberately not
+    filters.
+  - The search still matches the employee code and the name only. **The national ID is not
+    searchable**: it is shown partly hidden, and a search that matched it would let anybody
+    confirm somebody's digits by trying prefixes.
 
 - **IT › «مهمات الموظفين» (Employee tasks, FR-23): a manager gives tasks to the people under
   them, each person reports their own step, and the manager confirms the task is done.** «عايز

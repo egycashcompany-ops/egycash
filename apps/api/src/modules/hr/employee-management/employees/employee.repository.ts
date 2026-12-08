@@ -33,6 +33,13 @@ export interface EmployeeListFilter {
   departmentId?: readonly string[] | undefined;
   sectionId?: readonly string[] | undefined;
   jobTitleId?: readonly string[] | undefined;
+  /**
+   * The qualification and the military state asked about, ORed — the Security register's own two
+   * filters (SEC-1b). They live on `personal`, beside the national ID, which is why they arrive
+   * here rather than through the placement lists above.
+   */
+  educationLevel?: readonly string[] | undefined;
+  militaryStatus?: readonly string[] | undefined;
   managerId?: string | undefined;
   employmentType?: string | undefined;
   search?: string | undefined;
@@ -496,10 +503,16 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
    * employees who have not exited. `jobsByDepartmentSystem` below stays as it is: «مستندات الوظائف»
    * groups by department only, and a section in its key would split its lines.
    */
-  async jobUnitsHeldSystem(): Promise<{ departmentId: string; sectionId: string | null; jobTitleId: string }[]> {
+  async jobUnitsHeldSystem(): Promise<
+    { departmentId: string; sectionId: string | null; jobTitleId: string }[]
+  > {
     const rows = await this.model
       .aggregate<{
-        _id: { departmentId: Types.ObjectId | null; sectionId: Types.ObjectId | null; jobTitleId: Types.ObjectId | null };
+        _id: {
+          departmentId: Types.ObjectId | null;
+          sectionId: Types.ObjectId | null;
+          jobTitleId: Types.ObjectId | null;
+        };
       }>([
         { $match: { isDeleted: false, status: { $ne: 'exited' } } },
         {
@@ -529,14 +542,23 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
    */
   async jobsByDepartmentSystem(): Promise<{ departmentId: string; jobTitleId: string }[]> {
     const rows = await this.model
-      .aggregate<{ _id: { departmentId: Types.ObjectId | null; jobTitleId: Types.ObjectId | null } }>([
+      .aggregate<{
+        _id: { departmentId: Types.ObjectId | null; jobTitleId: Types.ObjectId | null };
+      }>([
         { $match: { isDeleted: false, status: { $ne: 'exited' } } },
-        { $group: { _id: { departmentId: '$employment.departmentId', jobTitleId: '$employment.jobTitleId' } } },
+        {
+          $group: {
+            _id: { departmentId: '$employment.departmentId', jobTitleId: '$employment.jobTitleId' },
+          },
+        },
       ])
       .exec();
     return rows
       .filter((row) => row._id.departmentId != null && row._id.jobTitleId != null)
-      .map((row) => ({ departmentId: String(row._id.departmentId), jobTitleId: String(row._id.jobTitleId) }));
+      .map((row) => ({
+        departmentId: String(row._id.departmentId),
+        jobTitleId: String(row._id.jobTitleId),
+      }));
   }
 
   /** The employee a login belongs to (self-service own-resolution, leave design C1-R). */
@@ -762,10 +784,12 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       const valid = f.ids.filter((id) => Types.ObjectId.isValid(id));
       clauses.push({ _id: { $in: valid.map((id) => new Types.ObjectId(id)) } });
     }
-    if (f.status !== undefined && f.status.length > 0) clauses.push({ status: { $in: [...f.status] } });
+    if (f.status !== undefined && f.status.length > 0)
+      clauses.push({ status: { $in: [...f.status] } });
     if (f.employed !== undefined)
       clauses.push(f.employed ? { status: { $in: [...EMPLOYED_STATUSES] } } : { status: 'exited' });
-    if (f.origin !== undefined && f.origin.length > 0) clauses.push({ origin: { $in: [...f.origin] } });
+    if (f.origin !== undefined && f.origin.length > 0)
+      clauses.push({ origin: { $in: [...f.origin] } });
     if (f.applicantId !== undefined)
       clauses.push({ applicantId: new Types.ObjectId(f.applicantId) });
     if (f.jobOfferId !== undefined) clauses.push({ jobOfferId: new Types.ObjectId(f.jobOfferId) });
@@ -779,6 +803,10 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       clauses.push({
         'employment.jobTitleId': { $in: f.jobTitleId.map((id) => new Types.ObjectId(id)) },
       });
+    if (f.educationLevel !== undefined && f.educationLevel.length > 0)
+      clauses.push({ 'personal.education.level': { $in: [...f.educationLevel] } });
+    if (f.militaryStatus !== undefined && f.militaryStatus.length > 0)
+      clauses.push({ 'personal.military.status': { $in: [...f.militaryStatus] } });
     if (f.managerId !== undefined)
       clauses.push({ 'employment.managerId': new Types.ObjectId(f.managerId) });
     if (f.employmentType !== undefined)
@@ -824,10 +852,16 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     // well as zero. Waiting for its handover is split by whose turn it is: HR's (print the receipt)
     // or the employee's (sign it and take the card).
     if (f.idCard !== undefined && f.idCard.length > 0) {
-      const states: Record<NonNullable<EmployeeListFilter['idCard']>[number], FilterQuery<EmployeeDoc>> = {
+      const states: Record<
+        NonNullable<EmployeeListFilter['idCard']>[number],
+        FilterQuery<EmployeeDoc>
+      > = {
         received: { 'idCard.receivedCount': { $gte: 1 } },
         never: { 'idCard.receivedCount': { $not: { $gte: 1 } } },
-        awaiting: { 'idCard.awaitingHandover': true, 'idCard.receiptPrintedAt': { $exists: false } },
+        awaiting: {
+          'idCard.awaitingHandover': true,
+          'idCard.receiptPrintedAt': { $exists: false },
+        },
         receipt: { 'idCard.awaitingHandover': true, 'idCard.receiptPrintedAt': { $exists: true } },
       };
       const asked = [...new Set(f.idCard)].map((state) => states[state]);
@@ -883,16 +917,18 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       // The one authority for the hierarchy — the same filter every paged read is scoped by.
       this.scopeFilter(scope),
     ];
-    return this.model
-      .find({ $and: clauses })
-      // By code, which is the order the sheet shows and the order its pages are cut from.
-      // `numericOrdering` is what makes `9910099` sort before `9910100` on a plain `find`, without
-      // the derived numeric field the paged reads compute in an aggregation.
-      .sort({ code: 1 })
-      .collation({ locale: 'en', numericOrdering: true })
-      .limit(cap)
-      .lean<EmployeeDoc[]>()
-      .exec();
+    return (
+      this.model
+        .find({ $and: clauses })
+        // By code, which is the order the sheet shows and the order its pages are cut from.
+        // `numericOrdering` is what makes `9910099` sort before `9910100` on a plain `find`, without
+        // the derived numeric field the paged reads compute in an aggregation.
+        .sort({ code: 1 })
+        .collation({ locale: 'en', numericOrdering: true })
+        .limit(cap)
+        .lean<EmployeeDoc[]>()
+        .exec()
+    );
   }
 
   /**
@@ -909,6 +945,10 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     status: 'employed' | 'exited' | 'all';
     departmentIds?: readonly string[] | undefined;
     branchId?: string | undefined;
+    branchIds?: readonly string[] | undefined;
+    jobTitleIds?: readonly string[] | undefined;
+    educationLevels?: readonly string[] | undefined;
+    militaryStatuses?: readonly string[] | undefined;
     employeeIds?: readonly string[] | undefined;
     sortBy?: 'name' | 'code' | undefined;
     sortDir?: 'asc' | 'desc' | undefined;
@@ -921,7 +961,15 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       search: params.search,
       ...(params.status === 'all' ? {} : { employed: params.status === 'employed' }),
       departmentId: params.departmentIds,
-      branchId: params.branchId === undefined ? undefined : [params.branchId],
+      // The single branch and the list are both applied: a caller that sends one branch and a
+      // register that sends several are asking different questions, and neither widens the other.
+      branchId:
+        params.branchId === undefined
+          ? params.branchIds
+          : [params.branchId, ...(params.branchIds ?? [])],
+      jobTitleId: params.jobTitleIds,
+      educationLevel: params.educationLevels,
+      militaryStatus: params.militaryStatuses,
     });
     const ids = params.employeeIds
       ?.filter((id) => Types.ObjectId.isValid(id))
@@ -943,6 +991,53 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       ...employeeCodeSort('code', sortField, params.sortDir ?? 'asc'),
       ...(params.scope === undefined ? {} : { scope: params.scope }),
     });
+  }
+
+  /**
+   * Which placement and identity values the people in scope actually hold — a register's filter
+   * options (SEC-1b).
+   *
+   * ONE `$facet` rather than five queries: it is one scan of the same matched set, and five
+   * separate counts would be five chances for them to disagree about who is in view. Nulls are
+   * dropped here rather than by the caller — «no qualification on file» is not a qualification to
+   * offer as a filter, and an id that is null is nobody's branch.
+   */
+  async directoryFacets(scope?: ScopeSelector): Promise<{
+    branchIds: string[];
+    departmentIds: string[];
+    jobTitleIds: string[];
+    educationLevels: string[];
+    militaryStatuses: string[];
+  }> {
+    const [row] = await this.model
+      .aggregate<Record<string, { _id: unknown }[]>>([
+        { $match: this.baseFilter(scope, {}) },
+        {
+          $facet: {
+            branchIds: [{ $group: { _id: '$branchId' } }],
+            departmentIds: [{ $group: { _id: '$departmentId' } }],
+            jobTitleIds: [{ $group: { _id: '$employment.jobTitleId' } }],
+            educationLevels: [{ $group: { _id: '$personal.education.level' } }],
+            militaryStatuses: [{ $group: { _id: '$personal.military.status' } }],
+          },
+        },
+      ])
+      .exec();
+    const values = (key: string): string[] =>
+      (row?.[key] ?? [])
+        .map((entry) => entry._id)
+        .filter(
+          (value): value is NonNullable<typeof value> => value !== null && value !== undefined,
+        )
+        .map((value) => String(value))
+        .sort();
+    return {
+      branchIds: values('branchIds'),
+      departmentIds: values('departmentIds'),
+      jobTitleIds: values('jobTitleIds'),
+      educationLevels: values('educationLevels'),
+      militaryStatuses: values('militaryStatuses'),
+    };
   }
 
   /** The OR of each selector's own scope filter — see `searchDirectory`. */

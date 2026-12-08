@@ -8,6 +8,7 @@
 //
 // The web suite runs with `environment: 'node'` and no DOM: the table and the dialog are read out
 // of their static markup.
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +31,8 @@ import { translate } from '../../platform/localization/i18n';
 import { listKey } from '../../shared/lib/query-keys';
 import { DriverExtrasPage } from './pages/DriverExtrasPage';
 import { DriverExtraDialog } from './components/DriverExtraDialog';
+import { catalogMultiOptions } from './components/CatalogMultiSelect';
+import { MultiSelectOptionText } from '../../shared/ui/MultiSelect';
 import { cairoMonthRange } from './lib/driver-extras';
 import { ymd } from './components/FuelCardBoard';
 import { readSorts, sortQuery } from './lib/table-sort';
@@ -43,6 +46,7 @@ vi.mock('react-dom', async () => {
 });
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const PAGE_SOURCE = readFileSync(join(HERE, 'pages/DriverExtrasPage.tsx'), 'utf8');
 const t = (key: string, params?: Record<string, string>): string => translate('ar', key, params);
 
 const DRIVER_A = '64b1f0dddddddddddddddd11';
@@ -367,6 +371,28 @@ describe('the bar: the filters and the two workbooks', () => {
     expect(tbody(html), 'no rows of an unasked question').not.toContain('سائق التجربة');
   });
 
+  it('says WHY the summary is off when too many drivers are picked — not the period it would cover', () => {
+    const many = Array.from(
+      { length: 101 },
+      (_unused, index) => `64b1f0dddddddddddddd${String(index).padStart(4, '0')}`,
+    );
+    const reason = t('fleet.driverExtras.tooManyDrivers', { count: '101', max: '100' });
+    // The period on its own is a good one — the month while no date is set, or the two dates.
+    for (const period of ['', '&from=2026-11-01&to=2026-11-30']) {
+      const pill = summaryPill(
+        wrap(
+          <DriverExtrasPage />,
+          client([]),
+          ALL,
+          `/fleet/driver-extras?drv=${many.join(',')}${period}`,
+        ),
+      );
+      expect(pill, period).toContain('aria-disabled="true"');
+      expect(pill, period).toContain(`title="${attr(reason)}"`);
+      expect(pill, period).not.toContain('2026/11/01');
+    }
+  });
+
   it('holds the list back for a period that ends before it starts', () => {
     const html = wrap(
       <DriverExtrasPage />,
@@ -376,6 +402,89 @@ describe('the bar: the filters and the two workbooks', () => {
     );
     expect(html).toContain('data-driver-extras-held="period"');
     expect(html).toContain(t('fleet.driverExtras.periodBackwards'));
+  });
+});
+
+describe('the «التمام» filter offers the archived duties too, marked — on this board alone', () => {
+  const items = [
+    duty(OLD_DUTY, 'مأمورية قديمة', 'Old errand', false),
+    duty(ATM, 'ATM', 'ATM'),
+    duty(OPERATIONS, 'عمليات', 'Operations'),
+  ];
+  const archivedLabel = t('fleet.catalogs.archived');
+
+  it('offers every archived duty, after the live ones, wearing the catalogs screen’s badge', () => {
+    const options = catalogMultiOptions(items, [], {
+      locale: 'ar',
+      includeArchived: true,
+      archivedLabel,
+    });
+    expect(options.map((option) => option.label)).toEqual(['ATM', 'عمليات', 'مأمورية قديمة']);
+    const row = (value: string): string =>
+      renderToStaticMarkup(
+        <MultiSelectOptionText option={options.find((option) => option.value === value)!} />,
+      );
+    const old = row(OLD_DUTY);
+    expect(old).toContain(`data-catalog-archived="${OLD_DUTY}"`);
+    expect(old).toContain(`>${archivedLabel}<`);
+    expect(row(ATM), 'a live duty wears no badge').not.toContain('data-catalog-archived');
+  });
+
+  it('keeps today’s list for every other bar: the live items, and an archived one only while chosen', () => {
+    const plain = catalogMultiOptions(items, [], {
+      locale: 'ar',
+      includeArchived: false,
+      archivedLabel,
+    });
+    expect(plain.map((option) => option.value)).toEqual([ATM, OPERATIONS]);
+    const chosen = catalogMultiOptions(items, [OLD_DUTY], {
+      locale: 'ar',
+      includeArchived: false,
+      archivedLabel,
+    });
+    expect(chosen.map((option) => option.value)).toEqual([OLD_DUTY, ATM, OPERATIONS]);
+    expect(chosen.every((option) => option.tag === undefined), 'and unmarked, as before').toBe(
+      true,
+    );
+  });
+
+  it('is asked for by this board’s duty filter, and by no other caller', () => {
+    expect(PAGE_SOURCE).toMatch(/<CatalogMultiSelect\s+kind="extraShiftDuty"\s+includeArchived\b/u);
+    const control = readFileSync(join(HERE, 'components/CatalogMultiSelect.tsx'), 'utf8');
+    expect(control, 'off unless asked for').toContain('includeArchived = false,');
+    // Every other `<CatalogMultiSelect …>` in Fleet keeps today's list.
+    const askers = execFileSync('grep', ['-rl', 'includeArchived', '.'], {
+      cwd: HERE,
+      encoding: 'utf8',
+    })
+      .split('\n')
+      .filter((file) => file !== '' && !file.includes('.spec.'))
+      .sort();
+    expect(askers).toEqual(['./components/CatalogMultiSelect.tsx', './pages/DriverExtrasPage.tsx']);
+  });
+});
+
+describe('the delete confirmation names the record it deletes', () => {
+  it('says the driver (name and code, or the id’s tail), «التمام» and the day', () => {
+    expect(PAGE_SOURCE).toContain('description={deletingWhat}');
+    expect(PAGE_SOURCE).toContain("t('fleet.driverExtras.deleteWhat', {");
+    expect(PAGE_SOURCE).toContain('driver: driverWho(deleting.employeeId, roster),');
+    expect(PAGE_SOURCE).toContain('duty: dutyNameOf(deleting.dutyId, dutyName),');
+    expect(PAGE_SOURCE).toContain('date: ymd(deleting.date),');
+    // The roster the rows' own cells read.
+    expect(PAGE_SOURCE).toContain('const roster = useFleetPeopleMap();');
+    const line = t('fleet.driverExtras.deleteWhat', {
+      driver: 'سائق التجربة (D-701)',
+      duty: 'ATM',
+      date: '2026/11/05',
+    });
+    expect(line).toBe('السائق: سائق التجربة (D-701) · التمام: ATM · اليوم: 2026/11/05');
+    expect(line, 'Latin digits').not.toMatch(/[٠-٩]/u);
+  });
+
+  it('writes both sheets’ driver by the one rule the lib keeps', () => {
+    expect(PAGE_SOURCE).toContain('rows: all.map((row) => driverExtraListRow(row, people, dutyName)),');
+    expect(PAGE_SOURCE, 'no name read past an empty one').not.toContain('fullNameAr ??');
   });
 });
 

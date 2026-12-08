@@ -583,6 +583,38 @@ describe('the table and the period summary', () => {
     expect((await summary({ from: '2025-03-02', to: '2025-03-01' })).status).toBe(400);
     expect((await summary({ from: '2025-03-01' })).status, 'both ends are required').toBe(400);
   });
+
+  it('counts the period in CAIRO days: two instants of one Cairo day are that day, the later first', async () => {
+    // 21:30 UTC on 31 March is 23:30 on the 31st in Cairo (UTC+2); 22:30 UTC on the 30th is 00:30
+    // on the 31st. As instants the period ends before it starts; as Cairo days it is the 31st.
+    const window = { from: '2025-03-31T21:30:00.000Z', to: '2025-03-30T22:30:00.000Z' };
+    const res = await summary(window);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(data<FleetDriverExtraSummaryDto>(res)).toMatchObject({
+      from: '2025-03-31',
+      to: '2025-03-31',
+      total: 1,
+      rows: [{ employeeId: driverA, count: 1 }],
+    });
+    expect(await listed(window)).toEqual([ids['a31']]);
+    // The cap counts the same days. 2024-03-31 23:30 in Cairo to 2025-03-31 00:30 is 366 days,
+    // both ends counted; from the 30th it is 367 — though those two instants are only 365 days and
+    // an hour apart, which counted as raw time would have passed.
+    const year = await summary({
+      from: '2024-03-31T21:30:00.000Z',
+      to: '2025-03-30T22:30:00.000Z',
+    });
+    expect(year.status, JSON.stringify(year.body)).toBe(200);
+    expect(data<FleetDriverExtraSummaryDto>(year)).toMatchObject({
+      from: '2024-03-31',
+      to: '2025-03-31',
+    });
+    const tooLong = await summary({
+      from: '2024-03-30T21:30:00.000Z',
+      to: '2025-03-30T22:30:00.000Z',
+    });
+    expect(tooLong.status, '2024-03-30 … 2025-03-31 is 367 Cairo days').toBe(400);
+  });
 });
 
 describe('the four keys', () => {

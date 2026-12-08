@@ -8969,6 +8969,7 @@ const en: Record<string, string> = {
   'fleet.driverExtras.updated': 'Extra shift updated.',
   'fleet.driverExtras.deleted': 'Extra shift deleted.',
   'fleet.driverExtras.deleteTitle': 'Delete this extra shift?',
+  'fleet.driverExtras.deleteWhat': 'Driver: {{driver}} · Duty: {{duty}} · Day: {{date}}',
   'fleet.driverExtras.deleteBody':
     'The record leaves the list and the period summary. Its history stays in the audit log.',
   'fleet.driverExtras.duplicateDay': 'This driver already has an extra shift recorded on this day.',
@@ -27647,6 +27648,7 @@ const ar: Record<string, string> = {
   'fleet.driverExtras.updated': 'تم تعديل الإضافي.',
   'fleet.driverExtras.deleted': 'تم حذف الإضافي.',
   'fleet.driverExtras.deleteTitle': 'حذف هذا الإضافي؟',
+  'fleet.driverExtras.deleteWhat': 'السائق: {{driver}} · التمام: {{duty}} · اليوم: {{date}}',
   'fleet.driverExtras.deleteBody':
     'يُحذف السجل من القائمة ومن ملخص الفترة، ويبقى تاريخه في سجل التدقيق.',
   'fleet.driverExtras.duplicateDay': 'لهذا السائق إضافي مسجَّل في هذا اليوم بالفعل.',

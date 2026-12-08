@@ -13,7 +13,11 @@ import {
   cairoMonthRange,
   driverExtraChanges,
   driverExtraForm,
+  driverExtraListRow,
   driverExtraSummarySheet,
+  driverNameOf,
+  driverWho,
+  dutyNameOf,
   isDuplicateExtraDay,
   summaryPeriod,
   ymdParam,
@@ -41,9 +45,15 @@ const DUTIES = [
   { id: OPERATIONS, name: 'عمليات' },
   { id: STANDBY, name: 'احتياطي' },
 ];
+/** On the roster, with a code, but with no name — the screen draws him as the id's tail. */
+const NAMELESS = '64b1f0eeeeeeeeeeeeeeee03';
+/** On the roster with a name and no code. */
+const CODELESS = '64b1f0eeeeeeeeeeeeeeee04';
 const PEOPLE = new Map([
   [DRIVER_A, { code: 'D-501', fullNameAr: 'سائق أول' }],
   [DRIVER_B, { code: 'D-502', fullNameAr: 'سائق ثان' }],
+  [NAMELESS, { code: 'D-503', fullNameAr: '' }],
+  [CODELESS, { code: '', fullNameAr: 'سائق رابع' }],
 ]);
 
 const summary = (rows: FleetDriverExtraSummaryDto['rows']): FleetDriverExtraSummaryDto => ({
@@ -120,6 +130,16 @@ describe('the period summary sheet', () => {
     expect(odd.totals).toEqual(['', 'الإجمالي', 1, 1, 2]);
   });
 
+  it('names a driver the roster carries with an EMPTY name by the id’s tail — never an empty cell', () => {
+    const blank = driverExtraSummarySheet({
+      summary: summary([{ employeeId: NAMELESS, count: 1, byDuty: [{ dutyId: ATM, count: 1 }] }]),
+      duties: DUTIES,
+      people: PEOPLE,
+      labels: LABELS,
+    });
+    expect(blank.rows).toEqual([['D-503', NAMELESS.slice(-8), 1, 1]]);
+  });
+
   it('an empty period is a header and a totals line of nothing — no duty columns', () => {
     const none = driverExtraSummarySheet({
       summary: summary([]),
@@ -130,6 +150,70 @@ describe('the period summary sheet', () => {
     expect(none.header).toEqual(['كود الموظف', 'السائق', 'عدد مرات الإضافي']);
     expect(none.rows).toEqual([]);
     expect(none.totals).toEqual(['', 'الإجمالي', 0]);
+  });
+});
+
+describe('a driver named one way on both sheets and the delete dialog — as `DriverCell` draws him', () => {
+  it('is the roster’s name, else the id’s tail — an empty name is no name', () => {
+    expect(driverNameOf(DRIVER_A, PEOPLE)).toBe('سائق أول');
+    expect(driverNameOf(CODELESS, PEOPLE)).toBe('سائق رابع');
+    expect(driverNameOf(NAMELESS, PEOPLE), 'on the roster with an empty name').toBe(
+      NAMELESS.slice(-8),
+    );
+    expect(driverNameOf(STRANGER, PEOPLE), 'not on the roster').toBe(STRANGER.slice(-8));
+    expect(driverNameOf(DRIVER_A, new Map()), 'the roster could not be read').toBe(
+      DRIVER_A.slice(-8),
+    );
+  });
+
+  it('says who a record is about: the name and the code, or the id’s tail without a code', () => {
+    expect(driverWho(DRIVER_A, PEOPLE)).toBe('سائق أول (D-501)');
+    expect(driverWho(CODELESS, PEOPLE), 'no code, no empty brackets').toBe('سائق رابع');
+    // The screen draws these two as the id's tail and no code; so does the dialog.
+    expect(driverWho(NAMELESS, PEOPLE)).toBe(NAMELESS.slice(-8));
+    expect(driverWho(STRANGER, PEOPLE)).toBe(STRANGER.slice(-8));
+  });
+
+  it('names «التمام» from the catalog, or by the id’s tail it cannot name', () => {
+    const names = new Map([[ATM, 'ATM']]);
+    expect(dutyNameOf(ATM, names)).toBe('ATM');
+    expect(dutyNameOf(UNNAMED, names)).toBe(UNNAMED.slice(-8));
+  });
+
+  it('writes the list’s line: the day, the code, the driver, «التمام», the notes', () => {
+    const row = (employeeId: string, notes: string | null): FleetDriverExtraDto => ({
+      id: 'x1',
+      employeeId,
+      date: '2026-11-05T00:00:00.000Z',
+      dutyId: ATM,
+      notes,
+      version: 0,
+      createdAt: '2026-11-05T08:00:00.000Z',
+      updatedAt: '2026-11-05T08:00:00.000Z',
+    });
+    const names = new Map([[ATM, 'ATM']]);
+    expect(driverExtraListRow(row(DRIVER_A, 'بدل غياب'), PEOPLE, names)).toEqual([
+      '2026/11/05',
+      'D-501',
+      'سائق أول',
+      'ATM',
+      'بدل غياب',
+    ]);
+    // The rule the summary sheet keeps: an empty name is the id's tail, not an empty cell.
+    expect(driverExtraListRow(row(NAMELESS, null), PEOPLE, names)).toEqual([
+      '2026/11/05',
+      'D-503',
+      NAMELESS.slice(-8),
+      'ATM',
+      '',
+    ]);
+    expect(driverExtraListRow(row(STRANGER, null), PEOPLE, new Map())).toEqual([
+      '2026/11/05',
+      '',
+      STRANGER.slice(-8),
+      ATM.slice(-8),
+      '',
+    ]);
   });
 });
 

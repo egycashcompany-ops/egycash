@@ -44,6 +44,10 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * kept as it is. An instant with a time is the day the clerk in Cairo was living: 21:30 UTC on
  * 6 October is 00:30 on the 7th there, and cutting it to its UTC day would book the 6th, refuse
  * a real extra shift on the 6th and let a second one through on the 7th.
+ *
+ * The contracts' `day` has already made this reduction, so the period's rules count the same Cairo
+ * days; on its UTC midnight this is a no-op (Cairo is ahead of UTC, so UTC midnight is that same
+ * day there). Kept here so the stored day never depends on a caller having gone through the schema.
  */
 const cairoDay = (value: Date): Date => cairoCalendarDate(value);
 

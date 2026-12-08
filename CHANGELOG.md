@@ -958,6 +958,17 @@ its entry here in the same PR.
 
 ### Changed
 
+- **The ATM crew by job title, and «احتياطي»** (`docs/12-planning/atm-crew-board.md` §21, S13; the
+  owner, 2026-12-08: «atm/crew-roles عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير القطاع يظهر
+  فى شاشة / وانا احدد قائد ولا اخصائى ولا احتياطى / /atm/crew-board دى الاحتياطى يظهر مكان القائد بس
+  فى الاخر خالص لون مختلف عن القادة», then «خانة القائد بس» and «أعلّم عليها في الإعدادات»).
+  «القادة والأخصائيون» lists the ATM employees by job title once the titles are ticked on «إعدادات
+  الصراف الآلي» («طاقم الصراف الآلي — الوظائف», new; until then the leader list's departments, as
+  before), and sets each person «قائد», «أخصائي» or «احتياطي». On «لوحة تشغيلة الصراف الآلي» the
+  reserves are listed at the end of the leaders' pool, in a colour of their own, and take the leader's
+  slot only; somebody already seated stays. An employee holding a ticked title is offered on no
+  cash-transfer crew screen. (S13)
+
 - **Offline use: a sign-out made online now warns before it deletes forms not yet sent.** The
   owner's decision of 2026-12-06 («أيوه، حذّر قبل المسح»), raised by the S4 review
   (`docs/12-planning/offline-mode-design.md` §3.8, §3.14, §7 S4, §8). Until now the deliberate

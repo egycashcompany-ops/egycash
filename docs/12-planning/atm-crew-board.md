@@ -54,7 +54,7 @@ and makes K-8 intended; G-27 and G-28 are closed as moot. The code review of §2
 log) made every gesture of the boards refuse such a person a new seat, as the saves do; gave his held
 seat its own words; let the CIT saves find a marked person sent by an id in capitals; and corrected
 the contracts' and the ATM files' comments.
-**§21 is designed (S13), not built yet:** on 2026-12-08 the owner asked that «القادة والأخصائيون» list
+**§21 is built (S13, 2026-12-08; as built: §21.13):** on 2026-12-08 the owner asked that «القادة والأخصائيون» list
 everybody holding one of the ATM job titles he ticks — «عاوز ا ى حد الوظيفة بتاعته فى الوظايف دى ما عدا
 مدير القطاع يظهر فى شاشة» — and for a third role, «احتياطي», shown at the very end of the ATM board's
 leaders in a colour of its own; asked, a reserve sits in the leader's slot only («خانة القائد بس»), and
@@ -63,8 +63,9 @@ the titles are a setting he ticks («أعلّم عليها في الإعدادا
 subtraction by job title too; cash transfer is otherwise unchanged and G-29 stays open. It changes
 §20's ATM people source (RM-4) while a title is ticked, and B2 (RM-5) on every install; five gaps are
 new (G-30…G-34). Its Plan check is in the Review log.
-What is left is building S13 (§21.10), then the release work of §13.1–§13.2: the data checks, the
-deploy and the by-hand check of §10.15 in a browser.
+What is left is the release work of §13.1–§13.2: the data checks (§21.10's three counts among
+them), the deploy — then the owner ticks the titles and sets the reserves — and the by-hand check of
+§10.15 in a browser.
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
 D1–D12 (§3.2), both quoted in full. Every other claim cites code.
 **Targets:** module `operations` (the CIT board, the new «القطاعات» list), module `atm` (the new board
@@ -3336,7 +3337,7 @@ refuse him newly placed (anybody already on a row stays) — so mark the roles o
 use. §19: both boards, «القادة والأخصائيون» and the three crew-picking
 screens open with data at once — on the top bar's branch when it is offered, else the user's own
 branch, else the first «الفرع» lists — and «الفرع» stays to switch among several; where a page opens
-never widens what the user may read. §21 (when built): «القادة والأخصائيون» lists the holders of the job
+never widens what the user may read. §21 (built, S13): «القادة والأخصائيون» lists the holders of the job
 titles ticked on «طاقم الصراف الآلي — الوظائف» (until any is ticked, as before); «احتياطي» is a third
 role, listed last among the ATM board's leaders in a colour of its own, in «القائد» only; its colour
 is drawn on a reserve's seat too (G-33). Tick the titles, then set the reserves.
@@ -3358,7 +3359,7 @@ owner's request of that day; their files, decisions and tests are in §18 and §
 replaces S10 but its day box, the same day, as two commits (the contracts and the API, then the web)
 and this text; its files, decisions and tests are in §20. **S13** (§21) follows the merge of PR #869,
 the owner's request of 2026-12-08, as three commits (the titles setting, the reserve, the documents;
-§21.10); its files, decisions and tests are in §21.
+§21.10) — built; its files, decisions and tests are in §21, and what the build decided in §21.13.
 
 The work ships as **one pull request** (§13.2 item 1): the slices are its commits, in this order, so
 the history bisects on the pull request's branch before the merge. The merge squashes them into one
@@ -4447,7 +4448,8 @@ the Review log ("Superseded by §20").
 
 ## 21. The ATM crew by job title, and the reserve (S13)
 
-**Designed** on 2026-12-08, after the merge of PR #869 (§18–§20); **not built yet**. It answers the
+**Designed** on 2026-12-08, after the merge of PR #869 (§18–§20); **built** the same day as S13's
+three commits (§21.10; what the build decided or changed: §21.13). It answers the
 owner's request and two answers of §21.1. Its Plan check (the design-review method) ran the same day
 and is in the Review log ("Plan check of §21 — 2026-12-08"). Every statement about existing code
 cites `file:line`, a symbol or a section on branch `claude/atm-operations-ecms-442l5r` at `ac4ad0a6`
@@ -4835,6 +4837,52 @@ Not determined from the code, and not guessed: which HR records the owner's fift
 data was read; HR may hold two records of one title, as «رئيس قسم تشغيل صراف الى» and «رئيس قسم تشغيل
 الصراف الالى» suggest — he ticks them on the card); and how many people each path lists in production
 (§21.10's checks).
+
+### 21.13 As built (2026-12-08)
+
+S13 is three commits on `claude/atm-operations-ecms-442l5r`: the titles setting, the reserve, and
+these documents (§21.10). Everything of §21.1–§21.12 was built as written, but for the choices below,
+which the design left to the build or which the code asked for. None changes the owner's behaviour of
+§21.1; nothing is improved beyond it.
+
+**Decided in the build**
+
+| # | What | Where |
+|---|---|---|
+| B-1 | **The card's field.** The MultiSelect names the ticked titles in its trigger (`showSelectedValues`) and lists them as removable chips in its panel (`chips`), across the card (`fullWidth`): the vocabulary is open (fifteen titles of a long catalogue), so a count alone would not say which are ticked. Its options are a pure, exported `crewJobTitleOptions(active, retired, locale, t)` (the spec reads it: the static renderer cannot open the list); each id is compared lower-cased. | `apps/web/src/modules/atm/components/settings/CrewJobTitlesCard.tsx` |
+| B-2 | **The card's states.** While either read is pending, `common.loading`; the first failed read (the setting's, then HR's titles) draws its `ErrorState` with its retry; the field and the buttons only when both answered. | same |
+| B-3 | **`retired` classification.** A stored id absent from the active options and with no record → `missing`, `name: null`; a deleted record → `missing` with its name; a record not deleted whose status is `inactive` → `inactive`; a record not deleted and `active` (which the options would have listed) is not listed. The count is the employed holders of the stored titles (the seam answers employed only; an exited one is dropped as well), each once. | `apps/api/src/modules/atm/crew-roles/crew-job-titles.service.ts` |
+| B-4 | **S8's comparison.** `isAtmStaffPlacement` compares a department id exactly as `isAtmPerson` did before §21 (S8-2 unchanged), and a job title lower-cased (both sides of the comparison: `atmCrewStaff` lower-cases the ticked ids). `isAtmPerson(staff, placement)` takes the placement with BOTH keys required, so every one of its four callers passes the person's `jobTitleId` (none can forget it). `readAtmStaff()` reads the leader key, then the titles key, each after its own `isSettingDeclared`, then the active departments. | `packages/contracts/src/modules/atm-departments.ts`, `apps/api/src/modules/operations/crew/crew-departments.ts` |
+| B-5 | **P7's shape.** `crew-plan-tone.tsx` exports `CrewPlanExtraRoleProvider`, `useCrewPlanExtraRole()` and a helper `useExtraRoleOf(employeeId)` (the extra role when `has` names him, else null). `RESERVE_LOOK.fill` leaves out §21.6's `text-white`, which the chip adds itself to every fill; its `toggle` is the roles screen's (`ROLE_TOGGLE`). P8's `tail` and P3's `extraLast` accept `undefined` explicitly (`exactOptionalPropertyTypes`). | `apps/web/src/modules/operations/components/*`, `apps/web/src/modules/atm/components/crew/atm-crew-look.ts` |
+| B-6 | **The refusal toast's order.** `sayRefusal` asks `NO_ROLE` first, then the reserve's words (`refusedAsWrongSlot` and `roleOf(id) === 'reserve'`), then today's words — a reserve is always recorded, so the order never hides one from the other. | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx` |
+| B-7 | **The roles screen's order** stays the server's (`byRoleThenName`: leaders first, then the Arabic name), so a reserve sorts among the specialists by name, as RT-13 says; the toggle's three options are drawn in `ATM_CREW_ROLES`' order, which `roleStep` walks. | `apps/api/src/modules/atm/crew/crew-people.ts`, `AtmCrewRolesPage.tsx` |
+| B-8 | **Excel and the counts strip** are untouched (RT-14): a reserve in «القائد» is his name in «القائد»; no column is added. | `apps/web/src/modules/atm/lib/atm-crew-export.ts` (not edited) |
+
+**Deviations from §21.9 (tests and gates), recorded**
+
+- Test-first, as run. Seen failing for the right reason before their code: the contracts' cases
+  (both commits), the API's unit cases (`atm.settings`, `atm.module`, `crew-people`,
+  `crew-departments`, `crew-plan-checks`), the web libraries' cases and commit 1's page, card and
+  System settings cases (missing exports, the old answer). Written after their code, then seen
+  failing with it taken out: the titles endpoint's integration spec (the route unmounted: 9 of 9
+  fail) and S8's titles-axis cases (the titles read removed from `readAtmStaff`: 2 of 26 fail).
+  Written before their code but first run after it: the reserve's integration cases and commit 2's
+  page specs (they could not pass before — the role enum refused `reserve`, and `roleStep` and
+  `atmPoolListing` did not exist). The i18n keys of commit 1 went in before their pins. Two pins
+  cannot fail first by nature, as they guard behaviour §21 keeps: `/atm/leaders/options` unchanged
+  while titles are ticked (`atm-leaders.spec.ts`) and the titles key never read with ATM not loaded
+  (`operations-crew-atm-separation-no-atm.spec.ts`).
+- The roles PUT's reserve case asserts the stored row, the answer and its audit row; the board
+  signal is the unchanged code path of every role save (`crew-roles.service.ts`), not asserted again.
+- §21.9's gates "after each commit": after commits 1 and 2 the contracts' build and tests, the three
+  typechecks, the API's unit suite, the integration specs each commit touched, the web specs of the
+  ATM, Operations and System settings modules, lint over the changed files and the formal-Arabic
+  guard ran; the ten API shards and the three web shards ran once, before the last commit, with the
+  rest of the task's gate list.
+- The integration spec writes a raw value "through System settings" with `settingsService.set` (the
+  service behind `PATCH /platform/settings/values`) rather than over HTTP.
+
+**Gaps** — none new. G-29 and G-30–G-34 stay as §21.12 records them.
 
 ---
 

@@ -951,6 +951,17 @@ are in `docs/12-planning/atm-crew-board.md` (D5–D12, §8–§10); what follows
   here — a person not set yet is in neither pool, the save refuses him newly placed, and this screen
   says so; no job title decides anything. A role never edits a saved crew row: a leader already seated in
   a specialist's slot keeps the seat, and the board marks it.
+- **The crew by job title, and «احتياطي» (2026-12-08,** `atm-crew-board.md` §21**).** The owner:
+  «atm/crew-roles عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير القطاع يظهر فى شاشة / وانا احدد
+  قائد ولا اخصائى ولا احتياطى». A new card on «إعدادات الصراف الآلي», «طاقم الصراف الآلي — الوظائف»
+  (`atm.crewJobTitleIds`), ticks HR job titles; while any is ticked, «القادة والأخصائيون» and the board
+  list every employed holder of one of them in the branch, whatever the department (no title's name is
+  in code: «أعلّم عليها في الإعدادات»); none ticked, the leader list's departments as before. The
+  leader pickers keep the departments. A third role, «احتياطي», takes the leader's slot only («خانة
+  القائد بس»): on the board the reserves are listed at the very end of «القادة» under «الاحتياطي · N»,
+  in purple with their own word, last in «القائد»'s list, and refused in a specialist's slot by every
+  gesture and by the save (`RESERVE_SLOT`); somebody already seated stays. A titled ATM person in a
+  cash-transfer department is on no cash-transfer crew screen (S8 by both axes).
 - **Not carried in v1** (told to the owner): «الطاقم الثابت» (ATM has none yet), «ألوان الأنواع»
   (the type colours stay editable on «البيانات المرجعية» → «أنواع التشغيل»), the direction box's
   «إضافة إلى القائمة», and the «محصنات» counts. Nothing downstream reads the ATM plan yet — not

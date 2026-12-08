@@ -61,16 +61,19 @@ describe('the declaration of atm.crewJobTitleIds', () => {
     expect(schema?.safeParse(['driver']).success).toBe(false);
   });
 
+  // Cash transfer is not changed by the titles (the code review of §21, G-35 — the owner,
+  // 2026-12-08: «نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى هبقى ابعتهملك»), so the
+  // description promises no cash-transfer subtraction.
   it('says what it does, word for word (§21.7)', () => {
     registerAtmSettings();
     expect(getSettingDeclaration(AtmSettingKeys.CrewJobTitleIds)?.description).toBe(
       'HR job-title ids of the ATM crew. While it holds ids, «القادة والأخصائيون» lists every ' +
         'employed holder of one of them, each in their branch and whatever their department, and ' +
-        'the ATM crew board offers only those whose role is set there; every cash-transfer crew ' +
-        'screen leaves them out (S8). Empty means the departments of ' +
-        'atm.maintenanceLeaderDepartmentIds decide, as before. A ticked title made inactive or ' +
-        'deleted in HR since still counts. Ticked on /atm/settings, «طاقم الصراف الآلي — ' +
-        'الوظائف», which shows how many hold them.',
+        'the ATM crew board offers only those whose role is set there. Cash transfer does not ' +
+        'read it: a holder in a cash-transfer department is offered there as before. Empty means ' +
+        'the departments of atm.maintenanceLeaderDepartmentIds decide, as before. A ticked title ' +
+        'made inactive or deleted in HR since still counts. Ticked on /atm/settings, «طاقم الصراف ' +
+        'الآلي — الوظائف», which shows how many hold them.',
     );
   });
 });

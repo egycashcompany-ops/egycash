@@ -19,8 +19,8 @@
 //     people are the same ticks, each in their branch (docs/12-planning/atm-crew-board.md R-5, §10.6);
 //   · a crew job-titles save (§21, RT-17) stales the crew board and «القادة والأخصائيون», whose
 //     people are those titles' holders while any is ticked; the leader pickers keep the departments,
-//     so it leaves them alone. A cash-transfer screen reads the new subtraction (S8) on its next read
-//     (G-34), as after a leader-departments save;
+//     so it leaves them alone; nor does it stale a cash-transfer query, as cash transfer never reads
+//     the titles (§21, G-35); another desk's ATM screens read them on their next read (G-34);
 //   · a display save puts its own answer in the cache: every ATM page draws with it at once, the
 //     settings page's own preview included;
 //   · a move preview exists only for a STORED source — any other branch is a 404 — so a links save

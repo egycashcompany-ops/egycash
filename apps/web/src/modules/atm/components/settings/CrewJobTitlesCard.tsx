@@ -6,8 +6,9 @@
 // ticked here, from HR's own list of active job titles — a title added later is a tick, never a
 // release, and no title's name is written in code. While any is ticked, «القادة والأخصائيون» (and so
 // the ATM crew board) lists every holder of one of them, each in their branch and whatever their
-// department, and every cash-transfer crew screen leaves them out (S8). None ticked: the leader
-// list's departments decide, as before; «استخدام موظفي قائمة القائد» returns to them.
+// department. Cash transfer does not read them (§21, G-35: «نقل الاموال ليه قادة واخصائيين تانيين
+// ملكش دعوة به دلوقتى»). None ticked: the leader list's departments decide, as before; «استخدام
+// موظفي قائمة القائد» returns to them.
 //
 // The leader card's frame (LeaderDepartmentsCard): title, hint, the field, the count, the buttons. A
 // stored title retired in HR since is read as saved — its holders stay the crew — so it is listed

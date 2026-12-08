@@ -51,15 +51,16 @@ export const registerAtmSettings = (): void => {
     key: AtmSettingKeys.CrewJobTitleIds,
     // The owner (2026-12-08): «atm/crew-roles عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير
     // القطاع يظهر فى شاشة», and the titles «أعلّم عليها في الإعدادات» — ticked on the card, never
-    // written in code (docs/12-planning/atm-crew-board.md §21, RT-1).
+    // written in code (docs/12-planning/atm-crew-board.md §21, RT-1). Cash transfer never reads it:
+    // «نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى هبقى ابعتهملك» (§21, G-35).
     description:
       'HR job-title ids of the ATM crew. While it holds ids, «القادة والأخصائيون» lists every ' +
       'employed holder of one of them, each in their branch and whatever their department, and ' +
-      'the ATM crew board offers only those whose role is set there; every cash-transfer crew ' +
-      'screen leaves them out (S8). Empty means the departments of ' +
-      'atm.maintenanceLeaderDepartmentIds decide, as before. A ticked title made inactive or ' +
-      'deleted in HR since still counts. Ticked on /atm/settings, «طاقم الصراف الآلي — ' +
-      'الوظائف», which shows how many hold them.',
+      'the ATM crew board offers only those whose role is set there. Cash transfer does not ' +
+      'read it: a holder in a cash-transfer department is offered there as before. Empty means ' +
+      'the departments of atm.maintenanceLeaderDepartmentIds decide, as before. A ticked title ' +
+      'made inactive or deleted in HR since still counts. Ticked on /atm/settings, «طاقم الصراف ' +
+      'الآلي — الوظائف», which shows how many hold them.',
     schema: z.array(objectId()).max(ATM_CREW_JOB_TITLES_MAX),
     defaultValue: [],
     // Organization only: who is the ATM crew is one fact about the company, as the leader list's

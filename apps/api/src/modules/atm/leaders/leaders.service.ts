@@ -43,8 +43,8 @@ class AtmLeadersService {
    * §5.5, R-5): "who staffs the ATM department is one fact about the company" (atm.settings.ts). Since
    * §21 (RT-4) the crew reads it only while no ATM crew job title is ticked (`atm.crewJobTitleIds`,
    * `atmCrewPeople`); the leader pickers read it always. Since S8 every cash-transfer crew screen
-   * takes the same departments' people away (docs/12-planning/atm-crew-board.md §16), and since §21
-   * the ticked titles' holders too.
+   * takes the same departments' people away (docs/12-planning/atm-crew-board.md §16) — these
+   * departments only, never the ticked titles' holders (§21, G-35).
    */
   async source(): Promise<LeaderSource> {
     const configuredIds = await settingsService.resolve<string[]>(

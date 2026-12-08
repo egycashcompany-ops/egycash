@@ -17812,7 +17812,6 @@ const en: Record<string, string> = {
     '{{name}} has no role set on Leaders and specialists yet, so they cannot be placed until it is set',
   'atm.crew.refusal.plan.VAN_SHIFT_TAKEN': 'The vehicle has another row in the same shift',
   'atm.crew.refusal.plan.PERSON_SHIFT_TAKEN': '{{name}} is on two rows in the same shift',
-  'atm.crew.refusal.plan.EVENING_ROW_COLOUR': 'An evening row takes no colour',
   'atm.crew.refusal.plan.DUPLICATE_ROW_ID':
     'The same row is listed twice — refresh the page, then save',
   'atm.crew.refusal.plan.SAME_PERSON_IN_ROW': '{{name}} is in two slots of the same row',
@@ -36188,7 +36187,6 @@ const ar: Record<string, string> = {
     '{{name}} لم يُحدَّد دوره بعد في «القادة والأخصائيون»، فلا يُعيَّن على اللوحة حتى يُحدَّد',
   'atm.crew.refusal.plan.VAN_SHIFT_TAKEN': 'للسيارة صف آخر في الوردية نفسها',
   'atm.crew.refusal.plan.PERSON_SHIFT_TAKEN': '{{name}} على صفين في الوردية نفسها',
-  'atm.crew.refusal.plan.EVENING_ROW_COLOUR': 'الصف المسائي لا يُلوَّن',
   'atm.crew.refusal.plan.DUPLICATE_ROW_ID': 'الصف نفسه مذكور مرتين — حدّث الصفحة ثم احفظ',
   'atm.crew.refusal.plan.SAME_PERSON_IN_ROW': '{{name}} في خانتين من الصف نفسه',
   'atm.crew.refusal.plan.UNKNOWN_ROW': 'الصف لم يعد في لوحة هذا الفرع — حدّث الصفحة',

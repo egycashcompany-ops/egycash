@@ -9,6 +9,8 @@
 //   · the `scopedKey` call sites — the pool's and the slot list's empty lines, the swap window's slot
 //     labels — in ATM's words under `CrewPlanScopeProvider value="atm"`, in CIT's by default.
 // P6 (the swap's model) is driven in `lib/crew-swap-model.spec.ts`; this file draws its dialog half.
+// P7 `byHand` on the row's colour (2026-12-08, «عاوز انا اللى احدد اللون … او محطش الوان خالص»):
+//   only the colour picked on the row — no «لون النوع», «بدون لون» is null.
 //
 // The suite runs in node with no DOM (`vitest.config.ts`): the pieces are rendered to static markup,
 // the hooks read through a probe, and the one hover card that cannot open here read as source.
@@ -38,6 +40,8 @@ import { CrewPlanPool } from './CrewPlanPools';
 import { CrewPlanSlot } from './CrewPlanSlot';
 import { useSlotPickerParts, type SlotPickerProps } from './CrewSlotPicker';
 import { CrewSwapDialog } from './CrewSwapDialog';
+import { isColourChange, RowColourPicker, RowColourSwatches } from './CrewPlanControls';
+import { PALETTE, rowColourChoices } from '../lib/type-colours';
 import {
   ATM_WORD_KEYS,
   CrewPlanScopeProvider,
@@ -599,5 +603,92 @@ describe('P6 — `model` and `fieldWords`: the swap window lists the board’s o
     expect(html.indexOf('data-swap-item="field:sectorId"')).toBeLessThan(
       html.indexOf('data-swap-item="field:direction"'),
     );
+  });
+});
+
+describe('P7 — `byHand`: a row takes only the colour picked on it', () => {
+  const NONE_WORD = t('operations.crewPlan.colour.none');
+  const swatches = (value: 'sky' | 'none' | null, byHand?: boolean): string =>
+    render(
+      <RowColourSwatches
+        value={value}
+        typeColour="rose"
+        hasType
+        choices={rowColourChoices(PALETTE, value)}
+        wornBy={() => ['صيانة']}
+        {...(byHand === undefined ? {} : { byHand })}
+        onPick={() => undefined}
+      />,
+    );
+  const picker = (value: 'sky' | 'none' | null, byHand?: boolean): string =>
+    render(
+      <RowColourPicker
+        rowKey="van:v-1"
+        value={value}
+        typeColour="rose"
+        hasType
+        choices={rowColourChoices(PALETTE, value)}
+        wornBy={() => ['صيانة']}
+        catalog="ready"
+        onRetry={() => undefined}
+        disabled={false}
+        {...(byHand === undefined ? {} : { byHand })}
+        onChange={() => undefined}
+      />,
+    );
+  const offs = (html: string): string[] =>
+    [...html.matchAll(/data-colour="(type|none)"/g)].map((m) => m[1] ?? '');
+
+  it('by default the CIT board’s three states stay: «لون النوع» and «بدون لون» first', () => {
+    expect(offs(swatches(null))).toEqual(['type', 'none']);
+    // null draws the type's colour, dashed.
+    const auto = picker(null);
+    expect(auto).toContain('data-colour-source="type"');
+    expect(auto).toContain('data-colour-shown="rose"');
+    expect(auto).toContain('data-colour-value="type"');
+  });
+
+  it('by hand: no «لون النوع»; null is «بدون لون», drawn as no colour over the type’s', () => {
+    expect(offs(swatches(null, true))).toEqual(['none']);
+    const html = picker(null, true);
+    expect(html).toContain('data-colour-source="none"');
+    expect(html).toContain('data-colour-value="none"');
+    expect(html).not.toContain('data-colour-shown="rose"');
+    // Its name — its label and tip — says «بدون لون».
+    expect(html).toContain(NONE_WORD);
+  });
+
+  it('by hand: «بدون لون» is pressed for null and for a row saved as `none`, and only then', () => {
+    const pressed = (html: string) =>
+      /data-colour="none"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-colour="none"/.test(
+        html,
+      );
+    expect(pressed(swatches(null, true))).toBe(true);
+    expect(pressed(swatches('none', true))).toBe(true);
+    expect(pressed(swatches('sky', true))).toBe(false);
+  });
+
+  it('by hand: a swatch names its colour alone — not the types wearing it', () => {
+    const html = swatches(null, true);
+    expect(html).not.toContain('صيانة');
+    expect(swatches(null)).toContain('صيانة');
+  });
+
+  it('by hand: «بدون لون» on a row saved as `none` changes nothing — nothing to save', () => {
+    expect(isColourChange('none', null, true)).toBe(false);
+    expect(isColourChange(null, null, true)).toBe(false);
+    expect(isColourChange('sky', null, true)).toBe(true);
+    expect(isColourChange('none', 'sky', true)).toBe(true);
+    // The CIT board's three states: «لون النوع» (null) over «بدون لون» (`none`) is a change.
+    expect(isColourChange('none', null)).toBe(true);
+    expect(isColourChange('sky', 'sky')).toBe(false);
+  });
+
+  it('the picker asks `isColourChange` before it changes the row (read as source: nothing clicks here)', () => {
+    const source = read('./CrewPlanControls.tsx');
+    const picker = source.slice(source.indexOf('export const RowColourPicker = '));
+    const pick = picker.slice(picker.indexOf('const pick = '), picker.indexOf('const none = '));
+    expect(pick).toContain('if (isColourChange(value, next, byHand)) onChange(next);');
+    expect(pick).not.toContain('next !== value');
   });
 });

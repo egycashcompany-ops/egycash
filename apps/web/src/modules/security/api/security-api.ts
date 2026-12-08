@@ -35,7 +35,10 @@ import {
   type OpenSecurityVisitorVisit,
   type SaveSecurityLicenceRelatives,
   type SecurityEmployeeDocumentsDto,
+  type EducationLevel,
+  type MilitaryStatus,
   type SecurityEmployeeDto,
+  type SecurityEmployeeFilterOptionsDto,
   type SecurityEquipmentMovementDto,
   type SecurityLicenceRelativesDto,
   type SecurityReportsDto,
@@ -64,9 +67,29 @@ export interface SecurityEmployeeListParams {
   sortBy: 'name' | 'code';
   sortDir: 'asc' | 'desc';
   search?: string | undefined;
+  /** Three choices, one of which is «الجميع» — the one filter here that takes a single value. */
   status: 'employed' | 'exited' | 'all';
-  branchId?: string | undefined;
+  /**
+   * The lists the filter bar sends, each ORed within itself and ANDed with the others.
+   * `departmentId` carries EVERY BRANCH COPY of the company departments the reader picked by name.
+   */
+  branchId?: string[] | undefined;
+  departmentId?: string[] | undefined;
+  jobTitleId?: string[] | undefined;
+  educationLevel?: EducationLevel[] | undefined;
+  militaryStatus?: MilitaryStatus[] | undefined;
 }
+
+/**
+ * What the filter bar may offer — only what the register holds, under the reader's scope.
+ *
+ * Its own call rather than a corner of the list response: the lists do not change as the reader
+ * filters (by design — options that shrank under a filter would take away the pick somebody is
+ * reading), so asking for them once per screen is right, and asking for them on every page turn
+ * would be the same answer twenty times.
+ */
+export const getSecurityEmployeeFilterOptions = (): Promise<SecurityEmployeeFilterOptionsDto> =>
+  get<SecurityEmployeeFilterOptionsDto>('/security/employees/filter-options');
 
 export const listSecurityEmployees = (
   params: SecurityEmployeeListParams,

@@ -917,9 +917,27 @@ describe.each(LOCALES)('the people picker (§13.1) — %s', (locale) => {
 
   it('links to the help-desk settings only for a reader who may choose the departments', () => {
     expect(results(MANAGER, false)).not.toContain('href="/it/helpdesk-settings"');
-    const admin = results({ ...MANAGER, 'itSlaPolicy.manage': 'organization' }, false);
+    // The page asks `itSlaPolicy.manage`; its «فنيو الدعم الفني» card asks `setting.edit`.
+    const admin = results(
+      { ...MANAGER, 'itSlaPolicy.manage': 'organization', 'setting.edit': 'organization' },
+      false,
+    );
     expect(admin).toContain('href="/it/helpdesk-settings"');
     expect(text(admin)).toContain(tr('it.employeeTasks.people.openSettings'));
+    expect(admin).not.toContain('data-task-people-ask-admin');
+  });
+
+  it('tells anyone who cannot choose them to ask an administrator — the page alone is not enough', () => {
+    for (const permissions of [
+      MANAGER,
+      { ...MANAGER, 'itSlaPolicy.manage': 'organization' },
+      { ...MANAGER, 'setting.edit': 'organization' },
+    ] as Record<string, DataScope>[]) {
+      const html = results(permissions, false);
+      expect(html).not.toContain('href="/it/helpdesk-settings"');
+      expect(html).toContain('data-task-people-ask-admin=""');
+      expect(text(html)).toContain(tr('it.employeeTasks.people.askAdmin'));
+    }
   });
 
   it('says «لا توجد نتائج» for a search that matches no IT staff', () => {

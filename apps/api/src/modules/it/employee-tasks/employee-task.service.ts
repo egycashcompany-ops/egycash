@@ -195,16 +195,16 @@ class ItEmployeeTaskService {
    * A person's photo (§13.2), when the caller may see that person on this page: the person created,
    * is assigned to, or commented on at least one task the caller can read (§5.1), or the caller's
    * assign key would offer them in the picker (§13.1). Anything else is a 404, never a 403, so the
-   * route discloses nothing; so is a person with no photo.
+   * route discloses nothing. A person the caller may see who has no photo is null — the route's
+   * 204, which tells the caller nothing they cannot already see on the page.
    */
-  async photo(ctx: AuthContext, userId: string): Promise<DirectoryEmployeePhoto> {
+  async photo(ctx: AuthContext, userId: string): Promise<DirectoryEmployeePhoto | null> {
     const visible =
       (await itEmployeeTaskRepository.hasReadableTaskWith(ctx, userId)) ||
       (await pickerOffers(ctx, userId));
-    const employeeId = visible ? await employeeIdOfLogin(userId) : null;
-    const photo = employeeId === null ? null : await readEmployeePhoto(employeeId);
-    if (photo === null) throw new NotFoundError('no photo of this person here');
-    return photo;
+    if (!visible) throw new NotFoundError('no photo of this person here');
+    const employeeId = await employeeIdOfLogin(userId);
+    return employeeId === null ? null : readEmployeePhoto(employeeId);
   }
 
   private async readable(

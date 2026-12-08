@@ -2,8 +2,8 @@
 // reads of people, proven against the request that leaves the browser and the answer that comes back:
 //   · the picker's answer is one object in `data`, `{ configured, items, meta }`, read whole — a page
 //     reader would take the object for the items and find no `meta` beside it;
-//   · a person's photo is read with the reader's token, and a 404 reaches the photo cache as a 404,
-//     which it keeps as «no photo» for the session.
+//   · a person's photo is read with the reader's token; a person without one (the route's 204) is
+//     null, and a 404 reaches the photo cache as a 404 — both kept as «no photo» for the session.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ItEmployeeTaskPeoplePageDto } from '@ecms/contracts';
 import { ApiError, setAccessToken } from '../../../shared/lib/api-client';
@@ -67,14 +67,19 @@ describe('a person’s photo (§13.2)', () => {
   it('is read from the person’s own route, with the reader’s token', async () => {
     stub(() => answer(200, new Uint8Array([137, 80, 78, 71]), 'image/png'));
     const blob = await fetchEmployeeTaskPersonPhoto('65b000000000000000000042');
-    expect(blob.size).toBe(4);
+    expect(blob?.size).toBe(4);
     expect(asked[0]?.url.pathname).toMatch(
       /\/it\/employee-tasks\/people\/65b000000000000000000042\/photo$/u,
     );
     expect(asked[0]?.auth).toBe('Bearer token-1');
   });
 
-  it('fails with the 404 itself for a person without one, so the cache keeps «no photo»', async () => {
+  it('answers null for a person without one — the route’s 204 — so the cache keeps «no photo»', async () => {
+    stub(() => new Response(null, { status: 204 }));
+    await expect(fetchEmployeeTaskPersonPhoto('65b000000000000000000042')).resolves.toBeNull();
+  });
+
+  it('fails with the 404 itself for a person the reader may not see, so the cache keeps «no photo»', async () => {
     stub(() =>
       answer(
         404,

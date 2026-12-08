@@ -10,7 +10,9 @@
 //
 // ONLY IT STAFF (§13.1): the server offers only the current employees of the departments chosen in
 // «فنيو الدعم الفني». While none is chosen it answers `configured: false`, and the picker says so —
-// with a link to the help-desk settings for a reader who may choose them (`itSlaPolicy.manage`).
+// with a link to the help-desk settings for a reader who may choose them there: the page asks
+// `itSlaPolicy.manage`, and its «فنيو الدعم الفني» card `setting.edit`. Anyone else is told to ask
+// an administrator.
 // Each row shows the person's photo, or their initials (§13.2).
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -166,13 +168,15 @@ export const TaskPeopleResults = ({
           data-task-people-unconfigured=""
         >
           <p>{t('it.employeeTasks.people.notConfigured')}</p>
-          {can('itSlaPolicy.manage') && (
+          {can('itSlaPolicy.manage') && can('setting.edit') ? (
             <Link
               to="/it/helpdesk-settings"
               className="inline-block font-medium text-brand-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-300"
             >
               {t('it.employeeTasks.people.openSettings')}
             </Link>
+          ) : (
+            <p data-task-people-ask-admin="">{t('it.employeeTasks.people.askAdmin')}</p>
           )}
         </div>
       ) : rows.length === 0 ? (

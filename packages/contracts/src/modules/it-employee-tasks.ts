@@ -392,7 +392,7 @@ export interface ItEmployeeTaskPersonDto extends ItEmployeeTaskPersonRefDto {
 
 /**
  * The picker's answer (`GET /people`, design §13.1): one page of the IT staff inside the assign
- * key's reach. `configured` is false while no department is chosen in «إدارات الفنيين»
+ * key's reach. `configured` is false while no department is chosen in «فنيو الدعم الفني»
  * (`it.technicianDepartmentIds`); nobody is IT staff then, and `items` is empty. The dialog says
  * which: «nobody is configured» is fixed in the help-desk settings, «nobody matches» is not.
  */

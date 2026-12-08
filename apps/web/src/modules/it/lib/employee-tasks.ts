@@ -35,6 +35,7 @@ import {
   IT_EMPLOYEE_TASK_SEARCH_MAX,
   IT_EMPLOYEE_TASK_UPLOAD_WINDOW_MINUTES,
   IT_EMPLOYEE_TASK_VIEWS,
+  ErrorCodes,
   cairoYmd,
   isItEmployeeTaskClosed,
   type ItEmployeeTaskCardDto,
@@ -183,6 +184,24 @@ export const firstNameOf = (name: string): string => {
   }
   return words.slice(0, take).join(' ');
 };
+
+/** How long one search of the picker stays fresh (§7.4). */
+export const PEOPLE_ANSWER_STALE_MS = 30_000;
+
+/**
+ * How long a picker answer stays fresh: «no IT department chosen» not at all, so the search asked
+ * again once an administrator has chosen them finds the IT staff at once (§13.1).
+ */
+export const peopleAnswerStaleMs = (answer: { configured: boolean } | undefined): number =>
+  answer?.configured === false ? 0 : PEOPLE_ANSWER_STALE_MS;
+
+/** The people a `NOT_IT_STAFF` refusal names — their user ids, from its details (§13.1). */
+export const notItStaffIds = (error: unknown): string[] =>
+  error instanceof ApiError && error.code === ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF
+    ? (error.details ?? [])
+        .filter((detail) => detail.field === 'assigneeUserIds')
+        .map((detail) => detail.message)
+    : [];
 
 /** The due date is red once its Cairo day has passed and the task is not closed (§3.2). */
 export const isOverdue = (
@@ -977,7 +996,8 @@ export interface PersonPhotoCache {
 /**
  * The session's photos (§13.2): one object URL per person, made once and kept for the session, so a
  * board read again every 30 seconds never reads a photo again. Two faces of one person share one
- * read. A 404 is «no photo», remembered for the session. Any other failure (a 5xx, a dropped
+ * read. No photo — the route's 204, read as null — and a 404 are «no photo», remembered for the
+ * session. Any other failure (a 5xx, a dropped
  * connection, a file still being scanned) shows the initials, and is read once more on the next
  * page view — not on a timer and not on every render; failing again, it waits for the view after.
  */
@@ -986,7 +1006,7 @@ export const createPersonPhotoCache = ({
   makeUrl = (blob) => URL.createObjectURL(blob),
   revokeUrl = (url) => URL.revokeObjectURL(url),
 }: {
-  read: (userId: string) => Promise<Blob>;
+  read: (userId: string) => Promise<Blob | null>;
   makeUrl?: (blob: Blob) => string;
   revokeUrl?: (url: string) => void;
 }): PersonPhotoCache => {
@@ -1006,7 +1026,10 @@ export const createPersonPhotoCache = ({
       .then(
         (blob) => {
           if (disposed) return;
-          entries.set(userId, { state: 'shown', url: makeUrl(blob) });
+          entries.set(
+            userId,
+            blob === null ? { state: 'none' } : { state: 'shown', url: makeUrl(blob) },
+          );
           tell(userId);
         },
         (error: unknown) => {
@@ -1119,6 +1142,8 @@ export interface ZoomBox {
 }
 
 export const ZOOM_FIT: ZoomView = { scale: ZOOM_MIN, x: 0, y: 0 };
+/** Room to move under this many pixels is a rounding of the measured sizes, not room. */
+export const ZOOM_ROOM_MIN = 0.5;
 
 /** The zoom kept within 100%–800%. */
 export const clampZoomScale = (scale: number): number =>
@@ -1130,9 +1155,11 @@ export const clampZoomScale = (scale: number): number =>
  */
 export const clampZoomPan = (view: ZoomView, box: ZoomBox): ZoomView => {
   const scale = clampZoomScale(view.scale);
+  // At 100% the image is fitted: nothing to move. Less than half a pixel of room is a rounding of
+  // the measured sizes (a box 198.75 px tall round an image of 199), not room — never a move.
   const keep = (at: number, image: number, frame: number): number => {
-    const room = Math.max(0, (image * scale - frame) / 2);
-    return room === 0 ? 0 : Math.min(room, Math.max(-room, at));
+    const room = scale <= ZOOM_MIN ? 0 : (image * scale - frame) / 2;
+    return room < ZOOM_ROOM_MIN ? 0 : Math.min(room, Math.max(-room, at));
   };
   return {
     scale,

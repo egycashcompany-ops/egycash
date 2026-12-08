@@ -42,6 +42,7 @@ import {
 } from '../../../shared/lib/api-client';
 import {
   keepTaskLoss,
+  peopleAnswerStaleMs,
   taskPollEvery,
   taskReadIsLost,
   type TaskImageUpload,
@@ -62,6 +63,8 @@ export const employeeTaskKeys = {
   task: (id: string) => [...KEY, 'task', id] as const,
   thread: (id: string) => [...KEY, 'thread', id] as const,
   people: (search: string) => [...KEY, 'people', search] as const,
+  /** Every search of the picker — asked again when the IT departments change (§13.1). */
+  peopleAll: [...KEY, 'people'] as const,
 };
 
 // ── Reads ───────────────────────────────────────────────────────────────────────────────────
@@ -84,11 +87,15 @@ export const listEmployeeTaskPeople = (
   get<ItEmployeeTaskPeoplePageDto>(`${BASE}/people${buildQuery({ search, page, pageSize })}`);
 
 /**
- * One person's photo (§13.2), through the token: a 404 for a person without one, or one the reader
- * may not see on this page. Kept once for the session (`components/PersonFace.tsx`).
+ * One person's photo (§13.2), through the token — or null for a person without one (the route's
+ * 204). A 404 is a person the reader may not see on this page. Kept once for the session
+ * (`components/PersonFace.tsx`).
  */
-export const fetchEmployeeTaskPersonPhoto = (userId: string): Promise<Blob> =>
-  fetchBlob(`${BASE}/people/${userId}/photo`);
+export const fetchEmployeeTaskPersonPhoto = async (userId: string): Promise<Blob | null> => {
+  const blob = await fetchBlob(`${BASE}/people/${userId}/photo`);
+  // The route's 204: the person has no photo.
+  return blob.size === 0 ? null : blob;
+};
 
 /** One task, with the reader's `abilities` and each assignee's `loginActive`. */
 export const getEmployeeTask = (id: string): Promise<ItEmployeeTaskDto> =>
@@ -243,7 +250,7 @@ export const useEmployeeTaskPeople = (search: string, enabled: boolean) =>
     queryFn: () => listEmployeeTaskPeople(search.trim()),
     enabled: enabled && search.trim() !== '',
     placeholderData: keepPreviousData,
-    staleTime: 30_000,
+    staleTime: (query) => peopleAnswerStaleMs(query.state.data),
   });
 
 // THE PAGES OWN THESE ERRORS: each press's catch words it in the reader's language (a stale edit

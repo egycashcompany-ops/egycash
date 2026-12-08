@@ -159,13 +159,14 @@ its entry here in the same PR.
     department chosen in the help-desk settings card «فنيو الدعم الفني»
     (`it.technicianDepartmentIds`, the list the help desk already uses). Anyone else gets 422
     `IT_EMPLOYEE_TASK_NOT_IT_STAFF`. Only people being added are checked; people already on a task
-    stay. The picker answers `{ configured, items, meta }`, and while no department is chosen it
-    says so, with a link to the settings for a reader who may change them.
+    stay; the refusal names who, and the dialog says so. The picker answers `{ configured, items,
+    meta }`, and while no department is chosen it says so, with a link to the settings for a reader
+    who may change them (`itSlaPolicy.manage` and `setting.edit`), or «ask an administrator».
   - **Faces.** Every round icon on the board, the task page, the thread and the picker shows the
     person's HR photo, or their initials. On a card each face has the first name beside it, up to
     three, then «+N». The new route `GET /it/employee-tasks/people/:userId/photo` answers only for
-    a person the caller can see on these pages; anything else is 404. It is sent `private,
-    no-store`, and the page keeps one copy per person for the session. HR serves the photo through
+    a person the caller can see on these pages (204 when they have no photo); anything else is 404.
+    It is sent `private, no-store`, and the page keeps one copy per person for the session. HR serves the photo through
     a new platform seam, `registerEmployeePhotoReader`; IT never imports HR.
   - **Zoom** in the full-size image view, from 100% to 800%: buttons, the mouse wheel around the
     pointer, drag to move, double click or tap for 200%, pinch on touch, and the keys `+`, `−`, `0`

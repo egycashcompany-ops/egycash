@@ -51,13 +51,19 @@ export const listItEmployeeTaskPeople = async (req: Request, res: Response): Pro
  * app's headers add `X-Content-Type-Options: nosniff` to both). Never stored by the browser, as
  * HR's own photo route: the answer depends on who asks, and a browser's cache is keyed by the URL
  * alone, so the next account on a shared computer would be shown it without asking. The page keeps
- * one copy per person for the signed-in session instead (§13.2).
+ * one copy per person for the signed-in session instead (§13.2). A person the caller may see who has
+ * no photo answers 204, so a page of faces without photos fills no console with failed requests.
  */
 export const getItEmployeeTaskPersonPhoto = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, PersonParam>(req);
   const photo = await itEmployeeTaskService.photo(authContext(req), params.userId);
-  res.setHeader('Content-Type', photo.mimeType);
   res.setHeader('Cache-Control', 'private, no-store');
+  // No photo: an empty answer, not a failed one (§13.2) — the face shows the initials.
+  if (photo === null) {
+    res.status(204).end();
+    return;
+  }
+  res.setHeader('Content-Type', photo.mimeType);
   res.send(photo.buffer);
 };
 

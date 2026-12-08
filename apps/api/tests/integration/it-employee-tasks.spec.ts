@@ -28,6 +28,7 @@ import {
   ItSettingKeys,
   SettingKeys,
   platformPermissions,
+  type ApiErrorDetail,
   type DataScope,
   type ItEmployeeTaskBoardDto,
   type ItEmployeeTaskDto,
@@ -1098,6 +1099,20 @@ describe('IT staff only (design §13.1)', () => {
     }
   });
 
+  it('the refusal names each person refused, and only them, so the page can say who', async () => {
+    const res = await create(secHead.token, { assigneeUserIds: [empX1.id, nonItX, exitedX] });
+    expect(res.status, answer(res)).toBe(422);
+    const details = (res.body as { error: { details?: ApiErrorDetail[] } }).error.details ?? [];
+    expect(details.map((detail) => detail.message).sort()).toEqual([nonItX, exitedX].sort());
+    for (const detail of details) {
+      expect(detail).toEqual({
+        field: 'assigneeUserIds',
+        code: ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF,
+        message: detail.message,
+      });
+    }
+  });
+
   it('… and at an edit’s addition, which changes nothing', async () => {
     const task = await given(secHead, [empX1]);
     const res = await as(secHead.token).patch(`/${task.id}`, {
@@ -1249,10 +1264,12 @@ describe('photos (design §13.2)', () => {
     expect((await photo(empX2, secHead.id)).status).toBe(200);
   });
 
-  it('a person with no photo → 404', async () => {
+  it('a person the reader may see who has no photo → 204, empty, never stored', async () => {
     const res = await photo(empX1, empX2.id);
-    expect(res.status).toBe(404);
-    expect(refusal(res)).toBe(ErrorCodes.NOT_FOUND);
+    expect(res.status).toBe(204);
+    expect((res.body as Buffer).length).toBe(0);
+    expect(res.headers['content-type']).toBeUndefined();
+    expect(res.headers['cache-control']).toBe('private, no-store');
   });
 
   it('a reader who can read no task with the person → 404; one whose view key reaches one → 200', async () => {

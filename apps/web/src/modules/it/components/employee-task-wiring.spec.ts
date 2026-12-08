@@ -341,3 +341,36 @@ describe('the zoom of the full-size view (§13.3)', () => {
     expect(viewer).toContain('draggable={false}');
   });
 });
+
+describe('the picker once the IT departments change (§13.1)', () => {
+  const card = source('TechnicianDepartmentsCard.tsx');
+  const api = source('../api/employee-tasks-api.ts');
+
+  it('asks every search again when «فنيو الدعم الفني» is saved', () => {
+    expect(card).toContain("import { employeeTaskKeys } from '../api/employee-tasks-api';");
+    expect(between(card, 'const save = useSetSetting(() => {', 'const stored =')).toContain(
+      'void qc.invalidateQueries({ queryKey: employeeTaskKeys.peopleAll });',
+    );
+    expect(api).toContain("peopleAll: [...KEY, 'people'] as const,");
+  });
+
+  it('keeps «no IT department chosen» fresh for no time', () => {
+    const people = between(api, 'export const useEmployeeTaskPeople', '});');
+    expect(people).toContain('staleTime: (query) => peopleAnswerStaleMs(query.state.data),');
+  });
+});
+
+describe('a save refused in the dialog', () => {
+  const dialog = source('EmployeeTaskDialog.tsx');
+
+  it('says the reason beneath a short title, and names who is not IT staff', () => {
+    const say = between(dialog, 'const sayNotSaved = (error: unknown): void => {', '};');
+    expect(say).toContain('notItStaffIds(error)');
+    expect(say).toContain("toast.error( t('it.employeeTasks.dialog.notSaved'),");
+    expect(say).toContain("t('it.employeeTasks.dialog.notItStaff', {");
+    expect(say).toContain('const reason = errorMessage(error, locale);');
+    // Both saves use it, and no refusal is the title alone any more.
+    expect(dialog.split('sayNotSaved(error);').length - 1).toBe(2);
+    expect(dialog).not.toContain('toast.error(errorMessage(error, locale));');
+  });
+});

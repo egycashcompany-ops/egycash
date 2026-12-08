@@ -8,6 +8,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  ErrorCodes,
   IT_EMPLOYEE_TASK_SEARCH_MAX,
   IT_EMPLOYEE_TASK_STATUSES,
   ListItEmployeeTasksQuerySchema,
@@ -20,6 +21,7 @@ import { ApiError } from '../../../shared/lib/api-client';
 import {
   BOARD_COLUMNS,
   DOUBLE_TAP_MS,
+  PEOPLE_ANSWER_STALE_MS,
   TASK_DRAG_TYPE,
   TASK_IMAGE_KEEP_MAX_BYTES,
   TASK_IMAGE_MAX_BYTES,
@@ -48,8 +50,10 @@ import {
   isOverdue,
   isTextField,
   nextStepFor,
+  notItStaffIds,
   offeredViews,
   panZoom,
+  peopleAnswerStaleMs,
   pastedImages,
   pinchZoom,
   prepareTaskImage,
@@ -1182,6 +1186,32 @@ describe('a person’s first name (§13.2)', () => {
   });
 });
 
+describe('the picker after the IT departments are chosen (§13.1)', () => {
+  it('keeps «no IT department chosen» fresh for no time, and a list of people for 30 seconds', () => {
+    expect(peopleAnswerStaleMs({ configured: false })).toBe(0);
+    expect(peopleAnswerStaleMs({ configured: true })).toBe(PEOPLE_ANSWER_STALE_MS);
+    expect(peopleAnswerStaleMs(undefined)).toBe(PEOPLE_ANSWER_STALE_MS);
+    expect(PEOPLE_ANSWER_STALE_MS).toBe(30_000);
+  });
+
+  it('reads whom a NOT_IT_STAFF refusal names, and nothing from any other refusal', () => {
+    const refused = new ApiError(ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF, 'not IT staff', 422, [
+      { field: 'assigneeUserIds', code: ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF, message: 'u-2' },
+      { field: 'assigneeUserIds', code: ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF, message: 'u-5' },
+      { field: 'title', code: 'OTHER', message: 'u-9' },
+    ]);
+    expect(notItStaffIds(refused)).toEqual(['u-2', 'u-5']);
+    expect(notItStaffIds(new ApiError(ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF, 'x', 422))).toEqual(
+      [],
+    );
+    const other = new ApiError(ErrorCodes.IT_EMPLOYEE_TASK_NOT_ASSIGNABLE, 'x', 422, [
+      { field: 'assigneeUserIds', code: 'X', message: 'u-2' },
+    ]);
+    expect(notItStaffIds(other)).toEqual([]);
+    expect(notItStaffIds(new TypeError('Failed to fetch'))).toEqual([]);
+  });
+});
+
 describe('a person’s photo, kept for the session (§13.2)', () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -1192,7 +1222,7 @@ describe('a person’s photo, kept for the session (§13.2)', () => {
   const down = (): ApiError => new ApiError('EXPORT_FAILED', 'export failed', 502);
 
   /** A cache over scripted answers: each read of a person takes the next one. */
-  const setup = (answers: Record<string, (Blob | Error)[]>) => {
+  const setup = (answers: Record<string, (Blob | Error | null)[]>) => {
     const reads: string[] = [];
     const made: string[] = [];
     const revoked: string[] = [];
@@ -1204,7 +1234,7 @@ describe('a person’s photo, kept for the session (§13.2)', () => {
         if (next === undefined) {
           return new Promise<Blob>((resolve) => waiting.set(userId, resolve));
         }
-        return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
+        return next instanceof Error ? Promise.reject(next) : Promise.resolve(next ?? null);
       },
       makeUrl: () => {
         const url = `blob:${String(made.length + 1)}`;
@@ -1248,6 +1278,22 @@ describe('a person’s photo, kept for the session (§13.2)', () => {
     waiting.get('u1')?.(photo);
     await settle();
     expect(photos.url('u1')).toBe('blob:1');
+  });
+
+  it('remembers no photo (the route’s 204, read as null) for the session — no URL, never read again', async () => {
+    const { photos, reads, made } = setup({ u1: [null] });
+    const heard: string[] = [];
+    photos.subscribe('u1', () => heard.push('told'));
+    photos.want('u1');
+    await settle();
+    expect(photos.url('u1')).toBeNull();
+    expect(heard).toEqual(['told']);
+    photos.pageView();
+    photos.want('u1');
+    photos.pageView();
+    await settle();
+    expect(reads).toEqual(['u1']);
+    expect(made).toEqual([]);
   });
 
   it('remembers a 404 as «no photo» for the session — never read again, not on a later view', async () => {
@@ -1409,6 +1455,20 @@ describe('the zoom of the full-size view (§13.3)', () => {
     const out = zoomAt({ scale: 4, x: 1200, y: 600 }, 1.5, { x: 0, y: 0 }, BOX);
     expect(Math.abs(out.x)).toBeLessThanOrEqual((800 * 1.5 - 1000) / 2);
     expect(Math.abs(out.y)).toBeLessThanOrEqual((400 * 1.5 - 400) / 2);
+  });
+
+  it('back at 100% the image is fitted again, though the sizes measured round apart', () => {
+    // A phone: the view box is 198.75 px tall, the fitted image's height rounds to 199.
+    const phone: ZoomBox = {
+      view: { width: 342, height: 198.75 },
+      image: { width: 342, height: 199 },
+    };
+    const zoomed = zoomAt(ZOOM_FIT, 2, { x: 40, y: 60 }, phone);
+    expect(zoomed.y).not.toBe(0);
+    // The wheel back to 100%, around another point: exactly the fit, so «ملاءمة الشاشة» is off.
+    expect(zoomAt(zoomed, 1, { x: -20, y: 10 }, phone)).toEqual(ZOOM_FIT);
+    // Under half a pixel of room is no room, at any zoom.
+    expect(clampZoomPan({ scale: 1.001, x: 3, y: 3 }, phone)).toEqual({ scale: 1.001, x: 0, y: 0 });
   });
 
   it('moves a zoomed image by a drag or an arrow, as far as it allows', () => {

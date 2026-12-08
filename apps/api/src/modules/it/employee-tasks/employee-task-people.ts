@@ -3,7 +3,7 @@
 // directory's listing has no section (and its one read that has it also carries the national ID).
 //
 //   • IT STAFF (§13.1) — only they are given tasks: the current employees (HR status other than
-//     «exited») of the departments chosen in «إدارات الفنيين» (`it.technicianDepartmentIds`), the
+//     «exited») of the departments chosen in «فنيو الدعم الفني» (`it.technicianDepartmentIds`), the
 //     list the help desk's technician picker and ticket guard read. Membership is the HR employee
 //     record's department, not the login's own placement: the departments' people are read once
 //     through the platform directory, and a login counts when its employee (`employeeId`, the
@@ -87,7 +87,7 @@ interface ItStaff {
   employeeIds: string[];
 }
 
-/** «إدارات الفنيين» — one company-wide list, the one the help desk reads too. */
+/** «فنيو الدعم الفني» — one company-wide list, the one the help desk reads too. */
 const itDepartmentIds = (): Promise<string[]> =>
   settingsService.resolve<string[]>(ItSettingKeys.TechnicianDepartmentIds, {
     userId: null,
@@ -133,7 +133,7 @@ const readPickable = (
 
 /**
  * The picker: one page of the IT staff the caller's assign key reaches, as active employee logins.
- * `configured: false`, with nobody, while no department is chosen in «إدارات الفنيين».
+ * `configured: false`, with nobody, while no department is chosen in «فنيو الدعم الفني».
  */
 export const pickItEmployeeTaskPeople = async (
   ctx: AuthContext,
@@ -228,13 +228,23 @@ export const chooseItEmployeeTaskAssignees = async (
       ErrorCodes.IT_EMPLOYEE_TASK_NOT_ASSIGNABLE,
     );
   }
-  // 5. …who works in IT today (§13.1): an employee of a department chosen in «إدارات الفنيين», not
+  // 5. …who works in IT today (§13.1): an employee of a department chosen in «فنيو الدعم الفني», not
   //    exited. Nobody is while none is chosen.
+  //    The refusal names each person refused (their user id, in `details`), so the page can say
+  //    who — a list can lose someone between the pick and the press.
   const staff = new Set((await itStaff()).employeeIds);
-  if (people.some((user) => user.employeeId === null || !staff.has(String(user.employeeId)))) {
+  const notStaff = people.filter(
+    (user) => user.employeeId === null || !staff.has(String(user.employeeId)),
+  );
+  if (notStaff.length > 0) {
     throw new BusinessRuleError(
-      'a task is given to IT staff only: a current employee of a department chosen in “Help desk technicians’ departments”',
+      'a task is given to IT staff only: a current employee of a department chosen in “Help desk technicians” (help desk settings)',
       ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF,
+      notStaff.map((user) => ({
+        field: 'assigneeUserIds',
+        code: ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF,
+        message: String(user._id),
+      })),
     );
   }
   // 6. …who can open it: the view key, which every employee login holds through self-service and

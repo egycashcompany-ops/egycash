@@ -907,7 +907,7 @@ are in `docs/12-planning/atm-crew-board.md` (D5–D12, §8–§10); what follows
   (Operations' catalogs). «الملاحظات هنشيلها» — no notes anywhere: the table, Excel, the swap,
   «تراجع». «العربية اللى هتظهر الافتراضى انها شفت صباحى ولما ادوس على + اللى جمب اللى بيمسح العربيه
   يبقى يعتبر فيها صفين الاول الصباحى والتانى المسائى بلون مختلف» — each van opens as its «صباحي» row;
-  «+» right after the bin adds its «مسائي» row under it, in a night tone that takes no colour; a row
+  «+» right after the bin adds its «مسائي» row under it, in its own hand-picked colour or none (the night tone that took no colour was lifted on 2026-12-08, `atm-crew-board.md` revision 4); a row
   may instead work «صباحي ومسائي» (the shift windows are ATM's own, 06:00–16:00 and 16:00–06:00).
   «العربيات اللى تظهر اللى هى متعينه ATM فقط والقادة والاخصائيين اللى متعينين من الhr انهم ATM» —
   only ATM vans and ATM staff. «الجزء بتاع الفلاتر اللى فوق الاخصائيين والقادة اللى تحت السيرش شيله

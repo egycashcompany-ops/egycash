@@ -191,14 +191,12 @@ describe('atmCrewPlanIssues — every issue, the later row named', () => {
     ).toEqual([]);
   });
 
-  it('refuses a row colour on an evening row (DA-10), and takes one on a morning row', () => {
-    expect(atmCrewPlanIssues([row({ shift: 'evening', rowColour: 'sky' })])).toEqual([
-      { path: ['rows', 0, 'rowColour'], code: 'EVENING_ROW_COLOUR' },
-    ]);
-    expect(atmCrewPlanIssues([row({ rowColour: 'sky' })])).toEqual([]);
-    expect(atmCrewPlanIssues([row({ shift: 'evening', rowColour: 'none' })])).toEqual([
-      { path: ['rows', 0, 'rowColour'], code: 'EVENING_ROW_COLOUR' },
-    ]);
+  it('takes a colour, or none, on a row of every shift — an evening row’s too (2026-12-08)', () => {
+    for (const shift of ['morning', 'evening', 'both'] as const) {
+      expect(atmCrewPlanIssues([row({ shift, rowColour: 'sky' })])).toEqual([]);
+      expect(atmCrewPlanIssues([row({ shift, rowColour: 'none' })])).toEqual([]);
+      expect(atmCrewPlanIssues([row({ shift, rowColour: null })])).toEqual([]);
+    }
   });
 
   it('compares ids as the server stores them, lowercased — one id spelled in two cases is one', () => {
@@ -241,7 +239,6 @@ describe('atmCrewPlanIssues — every issue, the later row named', () => {
       { path: ['rows', 1, 'specialist1EmployeeId'], code: 'SAME_PERSON_IN_ROW' },
       { path: ['rows', 1, 'shift'], code: 'VAN_SHIFT_TAKEN' },
       { path: ['rows', 1, 'specialist2EmployeeId'], code: 'PERSON_SHIFT_TAKEN' },
-      { path: ['rows', 2, 'rowColour'], code: 'EVENING_ROW_COLOUR' },
     ]);
   });
 });
@@ -312,6 +309,7 @@ describe('SaveAtmCrewPlanSchema — the wire of a save', () => {
       ]),
     );
     expect(parsed.success).toBe(false);
+    // The evening row's colour is not an issue (2026-12-08): only the two clashes are.
     expect(
       parsed.error?.issues.map((issue) => ({
         code: issue.code,
@@ -321,7 +319,6 @@ describe('SaveAtmCrewPlanSchema — the wire of a save', () => {
     ).toEqual([
       { code: 'custom', path: ['rows', 1, 'specialist1EmployeeId'], message: 'SAME_PERSON_IN_ROW' },
       { code: 'custom', path: ['rows', 1, 'shift'], message: 'VAN_SHIFT_TAKEN' },
-      { code: 'custom', path: ['rows', 2, 'rowColour'], message: 'EVENING_ROW_COLOUR' },
     ]);
   });
 

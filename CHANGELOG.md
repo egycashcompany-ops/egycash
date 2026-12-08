@@ -1246,6 +1246,25 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **ATM crew board («لوحة تشغيلة الصراف الآلي») — the shift switch, the sideways scroll and the
+  colours** (`docs/12-planning/atm-crew-board.md`, revision 4). The owner (2026-12-08): «دلوقتى فيه
+  اسكرول بيظهر وانا مش عاوز كدا — بيحصل bug فى موضوع المسائى والصباحى — لما بختار عربيه مسائى بيشيل
+  اللون اللى احدد — عاوز انا اللى احدد اللون … او محطش الوان خالص».
+  - **Changing a row's shift no longer crashes the page** («Maximum update depth exceeded»). The
+    shared column-width hook (`useSteadyColumns`) set its widths through an updater that React
+    replayed on a stale base, each replay a new map and another layout pass; it now decides against
+    the widths it last set and sets them only on a change. The cash-in-transit board shares it.
+  - **No sideways scroll** with the menu in its narrow strip (measured at 1366–1920px): the shift
+    chip shows its icons only (☀ · ☾ · ☀☾ — the word in its label and tip), the cells' sides are
+    halved, «القطاع» and «الاتجاه» narrow on smaller screens. With the menu pinned open the board
+    still scrolls, as the cash-in-transit board does.
+  - **Every row takes the colour picked on it, or none** — the evening row too; switching a row's
+    shift never removes its colour; an evening row has no night tone of its own (its ☾ chip and its
+    place under its vehicle tell it); the type («النوع») no longer colours an ATM row by itself, and
+    the list offers the whole palette. The contract no longer refuses a colour on an evening row
+    (`EVENING_ROW_COLOUR` removed). The shared colour picker takes an optional `byHand` mode; the
+    cash-in-transit board is unchanged.
+
 - **A role still held by a deleted account stopped its holders' permissions being refreshed.**
   Deleting an account keeps its role assignments, and refreshing a role's holders threw `NOT_FOUND`
   at the first deleted one. The role change was already saved, but an administrator's edit of such a

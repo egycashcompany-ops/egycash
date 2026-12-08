@@ -116,7 +116,6 @@ import { ADD_BUTTON, BRAND_BUTTON } from '../../operations/components/ShipmentsB
 import { SHIPMENT_PATH } from '../../operations/components/shipment-icons';
 import {
   ON_TINT,
-  ROW_BAR,
   ShiftTypeDot,
   rowTint,
   shiftTypeName,
@@ -188,12 +187,9 @@ import { isCrewRecord } from '../../operations/lib/crew-record';
 import { useCairoToday } from '../../operations/lib/use-cairo-today';
 import {
   NO_ROW_COLOUR,
-  catalogStateOf,
-  colourWearers,
-  paletteFor,
+  PALETTE,
   resolveRowColour,
   rowColourChoices,
-  typeColourOf,
   type PaletteColour,
 } from '../../operations/lib/type-colours';
 import { saveReportWorkbook } from '../../operations/lib/report-export';
@@ -242,7 +238,7 @@ import {
 import { atmResolveDrop, type AtmSeat } from '../lib/atm-crew-drag';
 import { atmSlotPickList, atmSlotRoles } from '../lib/atm-crew-picker';
 import { atmCrewSheet } from '../lib/atm-crew-export';
-import { EVENING_ROW, SHIFT_CHIP_TONE } from '../components/crew/atm-crew-look';
+import { SHIFT_CHIP_TONE } from '../components/crew/atm-crew-look';
 import { SectorPicker, sectorName } from '../components/crew/SectorPicker';
 
 /**
@@ -261,11 +257,18 @@ const ATM_SETTINGS_ROUTE = '/atm/settings';
 const ATM_CREW_ROLES_ROUTE = '/atm/crew-roles';
 const ATM_SETTINGS_PERMISSION = 'atmSettings.manage';
 
-/** The CIT board's table, fitted to a row of controls (`CREW_PLAN_TABLE`), and its row halo. */
+/**
+ * The CIT board's table, fitted to a row of controls (`CREW_PLAN_TABLE`), and its row halo. The
+ * cells' sides are halved against the CIT board's (2px, more specific than `CREW_PLAN_CELLS` so it
+ * wins whatever the stylesheet's order): every cell holds a box or a chip that draws its own frame,
+ * the columns have no lines between them, and this board has one column more — «لا اسكرول»
+ * (2026-12-08), as «الشحنات» gave its icon cells' sides up (`ShipmentsBoard.tsx`).
+ */
 const PLAN_TABLE = cn(
   CREW_PLAN_TABLE,
   '[&_td_button[data-cell-control][data-cell-box]]:!h-8 [&_td_button[data-cell-control][data-cell-box]]:!w-full',
   CREW_PLAN_CELLS,
+  '[&_tbody_tr_td]:!px-0.5 [&_thead_tr_th]:!px-0.5',
   '[&_tr[data-row-colour]_[data-crew-chip]:is([data-selected],[data-refused],[data-away],[data-wrong-slot])]:shadow-[0_0_0_3px_#fff]',
   'dark:[&_tr[data-row-colour]_[data-crew-chip]:is([data-selected],[data-refused],[data-away],[data-wrong-slot])]:shadow-[0_0_0_3px_#0b1226]',
 );
@@ -341,7 +344,10 @@ const walk = (event: ReactKeyboardEvent<HTMLElement>): void => {
 /**
  * The row's shift on its second line (§10.9): a button on a main row and on a row without a van,
  * opening its choices — «صباحي ومسائي» held while the van has an evening row — each with its window
- * (`ATM_CREW_SHIFT_WINDOWS`) as its tip; on an evening row, and on a record, the word alone. As the
+ * (`ATM_CREW_SHIFT_WINDOWS`) as its tip; on an evening row, and on a record, the chip alone. Its
+ * icons only (☀ · ☾ · ☀☾ in the shift's tone), the word in its label and tip: «صباحي ومسائي»
+ * spelled out made the van's column twice the CIT board's and the board scroll sideways
+ * (2026-12-08) — the board's acts' pattern (`ACT_WORD`). The list keeps the words. As the
  * row's other lists: the focus moves into the list when it opens, the arrows walk it, Escape closes
  * it (`FloatingPanel`), and a pick gives the focus back to the chip.
  */
@@ -386,7 +392,6 @@ const ShiftChip = ({
         className={chip}
       >
         {SHIFT_ICON(row.shift)}
-        {word}
       </span>
     );
   }
@@ -407,7 +412,7 @@ const ShiftChip = ({
         )}
       >
         {SHIFT_ICON(row.shift)}
-        {word}
+        <span className="sr-only">{word}</span>
       </button>
       <FloatingPanel
         anchor={anchor}
@@ -632,14 +637,14 @@ const AtmCrewBoard = (): JSX.Element => {
       ? sectorName(sector, locale)
       : t('atm.crew.sector.archived', { name: sectorName(sector, locale) });
   };
-  const palette = useMemo(() => paletteFor(shiftTypes), [shiftTypes]);
-  const typesCatalog = catalogStateOf(board);
   const colourName = (colour: PaletteColour): string =>
     t(`operations.catalogs.shiftType.colours.${colour}`);
-  const wornBy = (colour: PaletteColour): string[] =>
-    colourWearers(shiftTypes, colour).map((type) => shiftTypeName(type, locale));
-  const colourOfRow = (row: AtmPlanRow) =>
-    resolveRowColour(row.rowColour, typeColourOf(shiftTypes, row.shiftTypeId));
+  /**
+   * A row's colour is the one picked on it, or none — never its type's (the owner, 2026-12-08:
+   * «عاوز انا اللى احدد اللون بتاع مسائى او الصباحى او المسائى والصباحى … او محطش الوان خالص»).
+   * A stored «بدون لون» reads as none.
+   */
+  const colourOfRow = (row: AtmPlanRow) => resolveRowColour(row.rowColour, null);
 
   // ── The view ─────────────────────────────────────────────────────────────────────────────────
   const [typeFilter, setTypeFilter] = useState<ShiftTypeFilter>('');
@@ -1007,13 +1012,12 @@ const AtmCrewBoard = (): JSX.Element => {
     );
     setRefusal((current) => (current?.key === key ? null : current));
   };
+  // By hand only: taking the colour off is «بدون لون», whatever it is stored as.
   const recolour = (key: string, rowColour: CrewRowColourSetting | null): void =>
     applyRows(
-      rowColour === null
-        ? { kind: 'colourAuto', vars: { row: nameOfRow(key) } }
-        : rowColour === NO_ROW_COLOUR
-          ? { kind: 'colourNone', vars: { row: nameOfRow(key) } }
-          : { kind: 'colour', vars: { row: nameOfRow(key), colour: colourName(rowColour) } },
+      rowColour === null || rowColour === NO_ROW_COLOUR
+        ? { kind: 'colourNone', vars: { row: nameOfRow(key) } }
+        : { kind: 'colour', vars: { row: nameOfRow(key), colour: colourName(rowColour) } },
       (current) => patchAtmRow(current, key, { rowColour }),
     );
   const selectChip = (employeeId: string, from: AtmSeat | null): void => {
@@ -1359,7 +1363,7 @@ const AtmCrewBoard = (): JSX.Element => {
       overDecision={overDecision}
       decide={(target, employeeId) => decide(target, employeeId, fromOf(employeeId))}
       listOpen={picker?.key === row.key && picker.slot === slot}
-      tinted={row.shift === 'evening' || colourOfRow(row).colour !== null}
+      tinted={colourOfRow(row).colour !== null}
       capacity={1}
       onSelect={(employeeId) => selectChip(employeeId, { key: row.key, slot })}
       onRemove={(employeeId) => free(employeeId, row.key)}
@@ -1441,7 +1445,7 @@ const AtmCrewBoard = (): JSX.Element => {
       header: t('atm.crew.columns.vehicle'),
       render: (row) => {
         const short = atmShortWords(atmRowShortfall(row), t);
-        const tinted = row.shift === 'evening' || colourOfRow(row).colour !== null;
+        const tinted = colourOfRow(row).colour !== null;
         const warn =
           short === null ? null : (
             <span
@@ -1558,7 +1562,7 @@ const AtmCrewBoard = (): JSX.Element => {
       key: 'sector',
       header: t('atm.crew.columns.sector'),
       render: (row) => (
-        <div className="w-[7.5rem] min-[1750px]:w-[8.5rem]">
+        <div className="w-[7rem] min-[1750px]:w-[8.5rem]">
           <SectorPicker
             rowKey={row.key}
             value={row.sectorId}
@@ -1575,7 +1579,7 @@ const AtmCrewBoard = (): JSX.Element => {
       key: 'direction',
       header: t('atm.crew.columns.direction'),
       render: (row) => (
-        <div className="w-[7.5rem] min-[1440px]:w-[8rem] min-[1750px]:w-[10rem]">
+        <div className="w-[7rem] min-[1440px]:w-[8rem] min-[1750px]:w-[10rem]">
           {/* No «إضافة إلى القائمة» (§1.4): it writes «المناطق», an Operations surface. */}
           <DirectionPicker
             rowKey={row.key}
@@ -1622,8 +1626,6 @@ const AtmCrewBoard = (): JSX.Element => {
       header: t('atm.crew.columns.actions'),
       render: (row) => {
         const evening = isEveningRow(row);
-        // DA-10 — any «مسائي» row, a row without a van too: the contract refuses it a colour.
-        const noColour = row.shift === 'evening';
         const removable = isRemovableAtmRow(row);
         const withEvening =
           !evening &&
@@ -1640,28 +1642,21 @@ const AtmCrewBoard = (): JSX.Element => {
                 : 'operations.crewPlan.row.clear',
         );
         return (
-          <span className="flex h-8 items-center gap-1" data-row-actions-line="true">
-            {/* DA-10 — an evening row takes no colour: the night tone is its colour. */}
-            {noColour ? (
-              <span
-                aria-hidden
-                className="inline-block h-7 w-7 shrink-0"
-                data-evening-tone="true"
-              />
-            ) : (
-              <RowColourPicker
-                rowKey={row.key}
-                value={row.rowColour}
-                typeColour={typeColourOf(shiftTypes, row.shiftTypeId)}
-                hasType={row.shiftTypeId !== null}
-                choices={rowColourChoices(palette, row.rowColour)}
-                wornBy={wornBy}
-                catalog={typesCatalog}
-                onRetry={() => void board.refetch()}
-                disabled={!canPlan}
-                onChange={(rowColour) => recolour(row.key, rowColour)}
-              />
-            )}
+          <span className="flex h-8 items-center gap-0.5" data-row-actions-line="true">
+            {/* Every row's colour is picked by hand — an evening row's too — or none (2026-12-08). */}
+            <RowColourPicker
+              rowKey={row.key}
+              value={row.rowColour}
+              typeColour={null}
+              hasType={false}
+              choices={rowColourChoices(PALETTE, row.rowColour)}
+              wornBy={() => []}
+              catalog="ready"
+              onRetry={() => void board.refetch()}
+              disabled={!canPlan}
+              byHand
+              onChange={(rowColour) => recolour(row.key, rowColour)}
+            />
             {canPlan && (
               <button
                 type="button"
@@ -2187,11 +2182,9 @@ const AtmCrewBoard = (): JSX.Element => {
                         ? t('operations.crew.noVehicles')
                         : t('operations.crewPlan.noneOfType')
                     }
-                    // A «مسائي» row (a van's evening row, or a row without a van) in the night tone
-                    // with the CIT row bar (DA-10, App. B.7); every other row in its colour — its
-                    // own, else its type's.
+                    // Every row, whatever its shift, in the colour picked on it — or plain (2026-12-08):
+                    // an evening row is told by its ☾ chip and its place under its van, not a tone.
                     rowClassName={(row) => {
-                      if (row.shift === 'evening') return cn(EVENING_ROW, ROW_BAR);
                       const { colour } = colourOfRow(row);
                       return colour === null ? undefined : rowTint(colour);
                     }}
@@ -2200,14 +2193,12 @@ const AtmCrewBoard = (): JSX.Element => {
                         'data-plan-row': row.key,
                         'data-row-shift': row.shift,
                       };
-                      if (row.shift !== 'evening') {
-                        const { colour, source } = colourOfRow(row);
-                        if (colour !== null) {
-                          marks['data-row-colour'] = colour;
-                          marks['data-row-colour-source'] = source ?? 'type';
-                        } else if (source === 'none') {
-                          marks['data-row-colour-source'] = 'none';
-                        }
+                      const { colour, source } = colourOfRow(row);
+                      if (colour !== null) {
+                        marks['data-row-colour'] = colour;
+                        marks['data-row-colour-source'] = source ?? 'row';
+                      } else if (source === 'none') {
+                        marks['data-row-colour-source'] = 'none';
                       }
                       if (refusal?.key === row.key)
                         marks['data-row-refused'] = refusal.box ?? 'row';

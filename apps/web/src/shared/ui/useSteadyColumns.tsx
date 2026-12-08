@@ -115,6 +115,13 @@ export const useSteadyColumns = ({
   const table = useRef<HTMLTableElement | null>(null);
   const observer = useRef<ResizeObserver | null>(null);
   const [kept, setKept] = useState(NOTHING_KEPT);
+  // The widths as last decided, read by every check. A check decides against THEM and sets the
+  // state only when something changes — never through an updater function. An updater was
+  // replayed by React on a stale base state (the resize observer's update waits in a lower lane
+  // while the layout effect's updates run synchronously): each replay built a new Map with the
+  // same widths, which re-ran the layout effect, which queued another — «Maximum update depth
+  // exceeded», the ATM crew board falling over when a row's shift was changed (2026-12-08).
+  const latest = useRef(NOTHING_KEPT);
   const shares = enabled ? (kept.get(signature)?.shares ?? null) : null;
 
   // What the check reads, as of the last render — the resize observer calls it between renders.
@@ -127,14 +134,14 @@ export const useSteadyColumns = ({
     const head = table.current?.tHead?.rows[0];
     if (head === undefined) return;
     const cells = Array.from(head.cells, (cell) => cell.getBoundingClientRect().width);
-    setKept((previous) => {
-      const next = nextColumns(previous.get(now.signature), cells, now.count, now.filtered);
-      if (next.action === 'keep') return previous;
-      const updated = new Map(previous);
-      if (next.action === 'release') updated.delete(now.signature);
-      else updated.set(now.signature, next.kept);
-      return updated;
-    });
+    const previous = latest.current;
+    const next = nextColumns(previous.get(now.signature), cells, now.count, now.filtered);
+    if (next.action === 'keep') return;
+    const updated = new Map(previous);
+    if (next.action === 'release') updated.delete(now.signature);
+    else updated.set(now.signature, next.kept);
+    latest.current = updated;
+    setKept(updated);
   }, []);
 
   // After a render that changed what the widths depend on — taken in a layout effect, so the kept

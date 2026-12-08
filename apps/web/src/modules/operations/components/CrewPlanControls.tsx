@@ -1168,6 +1168,7 @@ export const RowColourPicker = ({
   catalog,
   onRetry,
   disabled,
+  byHand = false,
   onChange,
 }: {
   rowKey: string;
@@ -1192,6 +1193,12 @@ export const RowColourPicker = ({
   /** Read the types again — after a failed read. */
   onRetry: () => void;
   disabled: boolean;
+  /**
+   * A board whose rows take ONLY the colour picked on them (the ATM crew board — «عاوز انا اللى
+   * احدد اللون … او محطش الوان خالص», 2026-12-08): no «لون النوع», «بدون لون» is null, and the
+   * swatches name only their colour. Left out: the CIT board's three states, as they are.
+   */
+  byHand?: boolean;
   onChange: (next: CrewRowColourSetting | null) => void;
 }): JSX.Element => {
   const t = useT();
@@ -1204,19 +1211,22 @@ export const RowColourPicker = ({
     if (next !== value) onChange(next);
   };
   const none = value === NO_ROW_COLOUR;
-  const shown = none ? null : (value ?? typeColour);
+  const shown = none ? null : (value ?? (byHand ? null : typeColour));
   const typed = hasType ?? typeColour !== null;
-  const name = none
-    ? t('operations.crewPlan.colour.none')
-    : value !== null
-      ? t(`operations.catalogs.shiftType.colours.${value}`)
-      : typeColour !== null
-        ? t('operations.crewPlan.colour.autoOf', {
-            colour: t(`operations.catalogs.shiftType.colours.${typeColour}`),
-          })
-        : typed
-          ? t('operations.crewPlan.colour.autoOf', { colour: t('operations.crewPlan.colour.none') })
-          : t('operations.crewPlan.colour.none');
+  const name =
+    none || (byHand && value === null)
+      ? t('operations.crewPlan.colour.none')
+      : value !== null
+        ? t(`operations.catalogs.shiftType.colours.${value}`)
+        : typeColour !== null
+          ? t('operations.crewPlan.colour.autoOf', {
+              colour: t(`operations.catalogs.shiftType.colours.${typeColour}`),
+            })
+          : typed
+            ? t('operations.crewPlan.colour.autoOf', {
+                colour: t('operations.crewPlan.colour.none'),
+              })
+            : t('operations.crewPlan.colour.none');
   return (
     <div ref={anchor} className="inline-block" data-colour-picker={rowKey}>
       <button
@@ -1225,13 +1235,19 @@ export const RowColourPicker = ({
         aria-expanded={open}
         aria-label={`${t('operations.crewPlan.colour.open')}: ${name}`}
         title={`${t('operations.crewPlan.colour.open')}: ${name}`}
-        data-colour-source={value !== null ? 'row' : typeColour !== null ? 'type' : 'none'}
-        data-colour-value={value ?? 'type'}
+        data-colour-source={
+          value !== null && !(byHand && none)
+            ? 'row'
+            : typeColour !== null && !byHand
+              ? 'type'
+              : 'none'
+        }
+        data-colour-value={value ?? (byHand ? 'none' : 'type')}
         disabled={disabled}
         onClick={() => setOpen((now) => !now)}
         className="flex items-center justify-center rounded-lg border border-slate-200 bg-white transition hover:border-brand-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:opacity-50 dark:border-slate-700 dark:bg-[#0a1233]"
       >
-        {none ? (
+        {none && !byHand ? (
           // «بدون لون» picked by hand — the struck ring, so it never reads as «nobody picked one».
           <span data-colour-shown="none" className="inline-flex">
             <NoColourSwatch size="md" />
@@ -1271,6 +1287,7 @@ export const RowColourPicker = ({
           wornBy={wornBy}
           catalog={catalog}
           onRetry={onRetry}
+          byHand={byHand}
           onPick={pick}
         />
       </FloatingPanel>
@@ -1297,6 +1314,7 @@ export const RowColourSwatches = ({
   wornBy,
   catalog = 'ready',
   onRetry,
+  byHand = false,
   onPick,
 }: {
   value: CrewRowColourSetting | null;
@@ -1307,6 +1325,8 @@ export const RowColourSwatches = ({
   wornBy: (colour: CrewRowColour) => readonly string[];
   catalog?: CatalogState;
   onRetry?: () => void;
+  /** Colours picked by hand only (`RowColourPicker`'s `byHand`). */
+  byHand?: boolean;
   onPick: (next: CrewRowColourSetting | null) => void;
 }): JSX.Element => {
   const typed = hasType ?? typeColour !== null;
@@ -1315,6 +1335,7 @@ export const RowColourSwatches = ({
   const colourName = (colour: CrewRowColour): string =>
     t(`operations.catalogs.shiftType.colours.${colour}`);
   const swatchWords = ({ colour, outside }: RowColourChoice): string => {
+    if (byHand) return colourName(colour);
     if (outside) return t('operations.crewPlan.colour.outside', { colour: colourName(colour) });
     const types = wornBy(colour);
     return types.length === 0
@@ -1343,57 +1364,60 @@ export const RowColourSwatches = ({
       {/* Round 34 C — the two ways a colour is taken off, first: «لون النوع» (the type's, or none
           when the type has none) and «بدون لون» (none, over the type's colour). */}
       <div className="mb-2 grid gap-1" data-colour-off="true">
-        <button
-          type="button"
-          data-colour="type"
-          aria-pressed={value === null}
-          title={t('operations.crewPlan.colour.autoHint')}
-          onClick={() => onPick(null)}
-          className={cn(
-            OPTION,
-            'justify-start border text-[12.5px] text-slate-600 dark:text-slate-300',
-            value === null
-              ? 'border-solid border-brand-400 bg-brand-500/10'
-              : 'border-dashed border-slate-300 dark:border-slate-600',
-          )}
-        >
-          {typeColour !== null ? (
-            <ShiftTypeDot colour={typeColour} size="sm" />
-          ) : typed ? (
-            // A type with no colour: its neutral ring.
-            <ShiftTypeDot colour={null} size="sm" />
-          ) : (
-            <span
-              aria-hidden
-              className="h-3 w-3 shrink-0 rounded-full border border-dashed border-slate-400"
-            />
-          )}
-          <span className="min-w-0 truncate">
-            {t('operations.crewPlan.colour.auto')}
-            {typeColour === null && (
-              <span
-                className="ms-1 font-semibold text-slate-500 dark:text-slate-400"
-                data-colour-type-none={typed ? 'true' : undefined}
-              >
-                (
-                {typed
-                  ? t('operations.crewPlan.colour.none')
-                  : t('operations.crewPlan.colour.noType')}
-                )
-              </span>
+        {!byHand && (
+          <button
+            type="button"
+            data-colour="type"
+            aria-pressed={value === null}
+            title={t('operations.crewPlan.colour.autoHint')}
+            onClick={() => onPick(null)}
+            className={cn(
+              OPTION,
+              'justify-start border text-[12.5px] text-slate-600 dark:text-slate-300',
+              value === null
+                ? 'border-solid border-brand-400 bg-brand-500/10'
+                : 'border-dashed border-slate-300 dark:border-slate-600',
             )}
-          </span>
-        </button>
+          >
+            {typeColour !== null ? (
+              <ShiftTypeDot colour={typeColour} size="sm" />
+            ) : typed ? (
+              // A type with no colour: its neutral ring.
+              <ShiftTypeDot colour={null} size="sm" />
+            ) : (
+              <span
+                aria-hidden
+                className="h-3 w-3 shrink-0 rounded-full border border-dashed border-slate-400"
+              />
+            )}
+            <span className="min-w-0 truncate">
+              {t('operations.crewPlan.colour.auto')}
+              {typeColour === null && (
+                <span
+                  className="ms-1 font-semibold text-slate-500 dark:text-slate-400"
+                  data-colour-type-none={typed ? 'true' : undefined}
+                >
+                  (
+                  {typed
+                    ? t('operations.crewPlan.colour.none')
+                    : t('operations.crewPlan.colour.noType')}
+                  )
+                </span>
+              )}
+            </span>
+          </button>
+        )}
         <button
           type="button"
           data-colour={NO_ROW_COLOUR}
-          aria-pressed={value === NO_ROW_COLOUR}
-          title={t('operations.crewPlan.colour.noneHint')}
-          onClick={() => onPick(NO_ROW_COLOUR)}
+          aria-pressed={value === NO_ROW_COLOUR || (byHand && value === null)}
+          title={byHand ? undefined : t('operations.crewPlan.colour.noneHint')}
+          // By hand, «بدون لون» is simply nothing picked.
+          onClick={() => onPick(byHand ? null : NO_ROW_COLOUR)}
           className={cn(
             OPTION,
             'justify-start border text-[12.5px] text-slate-600 dark:text-slate-300',
-            value === NO_ROW_COLOUR
+            value === NO_ROW_COLOUR || (byHand && value === null)
               ? 'border-solid border-brand-400 bg-brand-500/10'
               : 'border-dashed border-slate-300 dark:border-slate-600',
           )}
@@ -1402,7 +1426,7 @@ export const RowColourSwatches = ({
           <span className="min-w-0 truncate">{t('operations.crewPlan.colour.none')}</span>
         </button>
       </div>
-      {catalog === 'ready' && (
+      {catalog === 'ready' && !byHand && (
         <p className="mb-2 text-[11px] font-black text-slate-500 dark:text-slate-400">
           {t('operations.crewPlan.colour.palette', { count: formatNumber(palette, locale) })}
         </p>
@@ -1441,7 +1465,7 @@ export const RowColourSwatches = ({
           {choices.map((choice) => {
             const { colour, outside } = choice;
             const on = colour === value;
-            const automatic = value === null && colour === typeColour;
+            const automatic = !byHand && value === null && colour === typeColour;
             return (
               <button
                 key={`${colour}${outside ? ':outside' : ''}`}

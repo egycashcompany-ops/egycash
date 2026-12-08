@@ -35,7 +35,7 @@ import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
-import { Select } from '../../../shared/ui/form';
+import { Input, Select } from '../../../shared/ui/form';
 import { formatDate, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import {
@@ -55,6 +55,8 @@ const REMEMBERED_FILTERS = [
   'job',
   'edu',
   'mil',
+  'hiredFrom',
+  'hiredTo',
   'q',
   'status',
   'size',
@@ -99,6 +101,10 @@ export const SecurityEmployeesPage = (): JSX.Element => {
   const jobTitleIds = readList(sp.get('job'));
   const educationLevels = readList(sp.get('edu')) as EducationLevel[];
   const militaryStatuses = readList(sp.get('mil')) as MilitaryStatus[];
+  // The one RANGE on the bar: «تاريخ التعيين من / إلى». Spelled in the URL as the query spells
+  // them, because a register with a birth date on it must not claim the bare `from`/`to`.
+  const hiredFrom = sp.get('hiredFrom') ?? '';
+  const hiredTo = sp.get('hiredTo') ?? '';
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
   const [sortByRaw, sortDirRaw] = (sp.get('sort') ?? 'name:asc').split(':');
@@ -163,6 +169,8 @@ export const SecurityEmployeesPage = (): JSX.Element => {
       ...(jobTitleIds.length === 0 ? {} : { jobTitleId: jobTitleIds }),
       ...(educationLevels.length === 0 ? {} : { educationLevel: educationLevels }),
       ...(militaryStatuses.length === 0 ? {} : { militaryStatus: militaryStatuses }),
+      ...(hiredFrom === '' ? {} : { hiredFrom }),
+      ...(hiredTo === '' ? {} : { hiredTo }),
     }),
     [paramsKey, departmentIds],
   );
@@ -280,6 +288,19 @@ export const SecurityEmployeesPage = (): JSX.Element => {
       header: t('security.employees.columns.address'),
       render: (row) => row.address ?? DASH,
     },
+    {
+      // LAST, as the owner asked. The table keeps its per-column floor (`DataTable`'s 7.5rem),
+      // so the twelfth column widens the table and scrolls rather than squeezing the eleven
+      // beside it — which is «مع المحافظة على المسافات بين كل عمود و عمود».
+      key: 'hiredAt',
+      header: t('security.employees.columns.hiredAt'),
+      render: (row) =>
+        row.hiredAt === null ? (
+          DASH
+        ) : (
+          <span className="tabular-nums">{formatDate(row.hiredAt, locale)}</span>
+        ),
+    },
   ];
 
   return (
@@ -307,7 +328,9 @@ export const SecurityEmployeesPage = (): JSX.Element => {
             departmentKeys.length > 0 ||
             jobTitleIds.length > 0 ||
             educationLevels.length > 0 ||
-            militaryStatuses.length > 0
+            militaryStatuses.length > 0 ||
+            hiredFrom !== '' ||
+            hiredTo !== ''
           }
           onClear={() =>
             patch({
@@ -318,6 +341,8 @@ export const SecurityEmployeesPage = (): JSX.Element => {
               job: null,
               edu: null,
               mil: null,
+              hiredFrom: null,
+              hiredTo: null,
             })
           }
         >
@@ -387,6 +412,41 @@ export const SecurityEmployeesPage = (): JSX.Element => {
             }))}
             searchThreshold={ALWAYS_SEARCHABLE}
           />
+          {/* The hire date is a SPAN, so it is two boxes rather than a list of ticks — the days
+              between the bounds are not values anybody picks. Each box in its own label, as this
+              app's other registers write theirs: the label sizes to the box rather than the box
+              taking the bar's width, and names itself on screen from `sm`.
+
+              Each box CAPS THE OTHER (`max`/`min`), so the picker itself refuses a range that runs
+              backwards and the reader never sends one. */}
+          <label className="flex items-center gap-1.5 text-sm text-slate-500">
+            <span className="hidden whitespace-nowrap sm:inline">
+              {t('security.employees.filters.hiredFrom')}
+            </span>
+            <Input
+              type="date"
+              dir="ltr"
+              aria-label={t('security.employees.filters.hiredFrom')}
+              value={hiredFrom}
+              {...(hiredTo === '' ? {} : { max: hiredTo })}
+              onChange={(e) => patch({ hiredFrom: e.target.value || null })}
+              className="w-auto"
+            />
+          </label>
+          <label className="flex items-center gap-1.5 text-sm text-slate-500">
+            <span className="hidden whitespace-nowrap sm:inline">
+              {t('security.employees.filters.hiredTo')}
+            </span>
+            <Input
+              type="date"
+              dir="ltr"
+              aria-label={t('security.employees.filters.hiredTo')}
+              value={hiredTo}
+              {...(hiredFrom === '' ? {} : { min: hiredFrom })}
+              onChange={(e) => patch({ hiredTo: e.target.value || null })}
+              className="w-auto"
+            />
+          </label>
         </FilterBar>
 
         <div className={BOARD_TABLE_FILL_LOW}>

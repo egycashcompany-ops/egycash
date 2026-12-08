@@ -44,7 +44,11 @@ export interface AtmCrewAssignmentDoc extends BaseDocFields {
   plannedTime: string | null;
   /** «النوع» → operations_shift_types. */
   shiftTypeId: Types.ObjectId | null;
-  /** As on the CIT board — null «لون النوع», a palette colour, or 'none'; always null on an evening row. */
+  /**
+   * The colour picked on the row — on a row of any shift, the evening row's too — or no colour: null,
+   * or 'none' as rows saved before 2026-12-08 hold it. The type's colour never paints an ATM row
+   * (DA-10, revised 2026-12-08).
+   */
   rowColour: OperationsCrewRowColourSetting | null;
   leaderEmployeeId: Types.ObjectId | null;
   specialist1EmployeeId: Types.ObjectId | null;

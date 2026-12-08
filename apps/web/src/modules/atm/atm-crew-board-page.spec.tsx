@@ -23,7 +23,7 @@ import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { uiSlice } from '../../store/uiSlice';
 import { translate } from '../../platform/localization/i18n';
-import { ROW_BAR } from '../operations/components/shift-type-look';
+import { ROW_BAR, rowTint } from '../operations/components/shift-type-look';
 import { cairoToday } from '../operations/lib/shipment-history';
 import { AtmCrewBoardPage } from './pages/AtmCrewBoardPage';
 import { atmCrewBoardKey, atmCrewContextKey } from './api/crew-queries';
@@ -332,16 +332,17 @@ describe('the board as drawn', () => {
     expect(PAGE).not.toMatch(/\.notes\b|\bnotes:|columns\.notes/u);
   });
 
-  it('marks each row’s shift; the evening row in the night tone with the CIT row bar', () => {
+  it('marks each row’s shift; an evening row with no colour picked is plain — no night tone (2026-12-08)', () => {
     const html = render();
     expect(tagOf(html, `data-plan-row="van:${V1}"`)).toContain('data-row-shift="morning"');
     const evening = tagOf(html, `data-plan-row="van:${V2}:evening"`)
       .replaceAll('&amp;', '&')
       .replaceAll('&gt;', '>');
     expect(evening).toContain('data-row-shift="evening"');
-    for (const part of ROW_BAR.split(' ')) expect(evening).toContain(part);
-    expect(evening).toContain('repeating-linear-gradient');
-    expect(PAGE).toContain('cn(EVENING_ROW, ROW_BAR)');
+    expect(evening).not.toContain('repeating-linear-gradient');
+    expect(evening).not.toContain('data-row-colour=');
+    for (const part of ROW_BAR.split(' ')) expect(evening).not.toContain(part);
+    expect(PAGE).not.toContain('EVENING_ROW');
   });
 
   it('puts «+» right after the bin, its label naming the van — only on a «صباحي» row with no evening row', () => {
@@ -358,32 +359,41 @@ describe('the board as drawn', () => {
     expect(html).not.toContain(`data-row-add-evening="van:${V2}"`);
   });
 
-  it('no colour picker on an evening row (DA-10)', () => {
+  it('a colour picker on every row — the evening row’s too (2026-12-08)', () => {
     const html = render();
     expect(html).toContain(`data-colour-picker="van:${V2}"`);
-    expect(html).not.toContain(`data-colour-picker="van:${V2}:evening"`);
+    expect(html).toContain(`data-colour-picker="van:${V2}:evening"`);
   });
 
-  it('a row without a van working «مسائي» is an evening row to its colour: no picker, the night tone, no type tint', () => {
+  it('a row is coloured only by the colour picked on it — any shift; never by its type (2026-12-08)', () => {
     const LOOSE = 'r5000000000000000000a020';
+    const PICKED = 'r5000000000000000000a021';
     const html = render({
       board: {
-        vehiclelessRows: [saved(LOOSE, { shift: 'evening', shiftTypeId: TYPE })],
+        vehiclelessRows: [
+          saved(LOOSE, { shift: 'evening', shiftTypeId: TYPE }),
+          saved(PICKED, { shift: 'evening', shiftTypeId: TYPE, rowColour: 'sky' }),
+        ],
         shiftTypes: [shiftType(TYPE, 'violet')],
       },
     });
-    const tr = tagOf(html, `data-plan-row="loose:${LOOSE}"`)
-      .replaceAll('&amp;', '&')
-      .replaceAll('&gt;', '>');
-    expect(tr).toContain('data-row-shift="evening"');
-    expect(tr).not.toContain('data-row-colour');
-    expect(tr).toContain('repeating-linear-gradient');
-    for (const part of ROW_BAR.split(' ')) expect(tr).toContain(part);
+    const trOf = (key: string) =>
+      tagOf(html, `data-plan-row="loose:${key}"`).replaceAll('&amp;', '&').replaceAll('&gt;', '>');
+    // Its type wears violet, nothing picked: the row is plain.
+    const plain = trOf(LOOSE);
+    expect(plain).toContain('data-row-shift="evening"');
+    expect(plain).not.toContain('data-row-colour=');
+    expect(plain).not.toContain('repeating-linear-gradient');
+    // Sky picked on an evening row: the row is sky, marked as picked by hand.
+    const picked = trOf(PICKED);
+    expect(picked).toContain('data-row-colour="sky"');
+    expect(picked).toContain('data-row-colour-source="row"');
+    for (const part of rowTint('sky').split(' ')) expect(picked).toContain(part);
+    // Both carry the picker; the shift stays a button of three choices (DA-7).
+    expect(html).toContain(`data-colour-picker="loose:${LOOSE}"`);
+    expect(html).toContain(`data-colour-picker="loose:${PICKED}"`);
     const row = html.slice(html.indexOf(`data-plan-row="loose:${LOOSE}"`));
-    const actions = row.slice(row.indexOf('data-row-actions-line="true"'), row.indexOf('</tr>'));
-    expect(actions).toContain('data-evening-tone="true"');
-    expect(html).not.toContain(`data-colour-picker="loose:${LOOSE}"`);
-    // Its shift stays a button of three choices (DA-7).
+    expect(row).not.toContain('data-evening-tone');
     expect(tagOf(row, 'data-row-shift-chip="evening"')).toContain('data-cell-control="shift"');
   });
 

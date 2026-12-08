@@ -3,7 +3,7 @@
 // machinery (ADR-004, ADR-015, ADR-017) applies uniformly. System lookups (national-id guard,
 // due scheduled work) are deliberately unscoped — they serve boot/scheduler/guard flows.
 import { Types, type FilterQuery } from 'mongoose';
-import { EMPLOYED_STATUSES, type Paginated } from '@ecms/contracts';
+import { EMPLOYED_STATUSES, addDaysYmd, ymdToUtcDate, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
 import { normalizeArabic } from '../../shared/arabic';
@@ -40,6 +40,12 @@ export interface EmployeeListFilter {
    */
   educationLevel?: readonly string[] | undefined;
   militaryStatus?: readonly string[] | undefined;
+  /**
+   * WHEN THEY WERE TAKEN ON — inclusive Cairo days ('YYYY-MM-DD') bounding `hiredAt`, either
+   * alone. The Security register's «تاريخ التعيين من / إلى» (SEC-1c).
+   */
+  hiredFrom?: string | undefined;
+  hiredTo?: string | undefined;
   managerId?: string | undefined;
   employmentType?: string | undefined;
   search?: string | undefined;
@@ -807,6 +813,20 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       clauses.push({ 'personal.education.level': { $in: [...f.educationLevel] } });
     if (f.militaryStatus !== undefined && f.militaryStatus.length > 0)
       clauses.push({ 'personal.military.status': { $in: [...f.militaryStatus] } });
+    // `hiredAt` is NOT reliably midnight: a hire recorded without an explicit day is stamped with
+    // the moment it was recorded. So the inclusive end is the START OF THE NEXT DAY, `$lt` — an
+    // `$lte` on the day itself would drop everybody hired after midnight on the last day of the
+    // range, which is the one row the reader is most likely to go looking for. An empty string is
+    // a box nobody filled in, not a day, so it narrows nothing.
+    const hiredFrom = f.hiredFrom === undefined || f.hiredFrom === '' ? null : f.hiredFrom;
+    const hiredTo = f.hiredTo === undefined || f.hiredTo === '' ? null : f.hiredTo;
+    if (hiredFrom !== null || hiredTo !== null)
+      clauses.push({
+        hiredAt: {
+          ...(hiredFrom === null ? {} : { $gte: ymdToUtcDate(hiredFrom) }),
+          ...(hiredTo === null ? {} : { $lt: ymdToUtcDate(addDaysYmd(hiredTo, 1)) }),
+        },
+      });
     if (f.managerId !== undefined)
       clauses.push({ 'employment.managerId': new Types.ObjectId(f.managerId) });
     if (f.employmentType !== undefined)
@@ -949,6 +969,8 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     jobTitleIds?: readonly string[] | undefined;
     educationLevels?: readonly string[] | undefined;
     militaryStatuses?: readonly string[] | undefined;
+    hiredFrom?: string | undefined;
+    hiredTo?: string | undefined;
     employeeIds?: readonly string[] | undefined;
     sortBy?: 'name' | 'code' | undefined;
     sortDir?: 'asc' | 'desc' | undefined;
@@ -970,6 +992,8 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       jobTitleId: params.jobTitleIds,
       educationLevel: params.educationLevels,
       militaryStatus: params.militaryStatuses,
+      hiredFrom: params.hiredFrom,
+      hiredTo: params.hiredTo,
     });
     const ids = params.employeeIds
       ?.filter((id) => Types.ObjectId.isValid(id))

@@ -81,7 +81,7 @@ export const ATM_SLOT_OF: Readonly<Record<CrewSlot, AtmCrewSlot>> = {
 export const atmMainKey = (vehicleId: string): string => `van:${vehicleId}`;
 export const atmEveningKey = (vehicleId: string): string => `van:${vehicleId}:evening`;
 
-/** A van's evening row — drawn under its main row, in the night tone (D10). */
+/** A van's evening row — drawn under its main row, its «مسائي» chip on it (D10). */
 export const isEveningRow = (row: Pick<AtmPlanRow, 'vehicleId' | 'shift'>): boolean =>
   row.vehicleId !== null && row.shift === 'evening';
 
@@ -292,7 +292,10 @@ export type AtmRowPatch = Partial<
   Pick<AtmPlanRow, 'direction' | 'plannedTime' | 'shiftTypeId' | 'rowColour' | 'sectorId'>
 >;
 
-/** Change a row's own fields. A blank text is stored as null; an evening row takes no colour. */
+/**
+ * Change a row's own fields. A blank text is stored as null. A colour is the row's own whatever its
+ * shift — an evening row's too (the owner, 2026-12-08, lifting DA-10).
+ */
 export const patchAtmRow = (
   rows: readonly AtmPlanRow[],
   key: string,
@@ -305,7 +308,6 @@ export const patchAtmRow = (
       const value = next[field];
       if (typeof value === 'string' && value.trim() === '') next[field] = null;
     }
-    if (next.shift === 'evening') next.rowColour = null;
     return next;
   });
 
@@ -405,11 +407,9 @@ export const setShift = (
     );
     if (clash) return { refused: 'personClash', employeeId };
   }
-  return rows.map((candidate) =>
-    candidate.key === key
-      ? { ...candidate, shift, ...(shift === 'evening' ? { rowColour: null } : {}) }
-      : candidate,
-  );
+  // The row keeps its colour: a shift is not a colour (the owner, 2026-12-08 — «لما بختار عربيه
+  // مسائى بيشيل اللون اللى احدد وانا مش عاوز كدا»).
+  return rows.map((candidate) => (candidate.key === key ? { ...candidate, shift } : candidate));
 };
 
 /** A refused switch, told apart from the rows. */
@@ -810,7 +810,7 @@ export const toAtmPlan = (
         direction: row.direction,
         plannedTime: row.plannedTime,
         shiftTypeId: row.shiftTypeId,
-        rowColour: row.shift === 'evening' ? null : row.rowColour,
+        rowColour: row.rowColour,
         leaderEmployeeId: row.slots.captain[0] ?? null,
         specialist1EmployeeId: row.slots.specialist1[0] ?? null,
         specialist2EmployeeId: row.slots.specialist2[0] ?? null,
@@ -851,7 +851,6 @@ const PLAN_CODES = new Set([
   'SAME_PERSON_IN_ROW',
   'VAN_SHIFT_TAKEN',
   'PERSON_SHIFT_TAKEN',
-  'EVENING_ROW_COLOUR',
   'UNKNOWN_ROW',
   'TOO_SMALL',
   'TOO_BIG',

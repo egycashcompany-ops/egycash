@@ -2169,6 +2169,10 @@ carries these pieces.
 | P6 | `lib/crew-swap.ts` + `components/CrewSwapDialog.tsx` | `SwapModel { capacity; fits(role, slot); fields: readonly SwapField[] }`, threaded through `swapRows` / `replaySwap`; `CIT_SWAP_MODEL = { CREW_SLOT_CAPACITY, fitsCrewSlot, SWAP_FIELDS }` replaces, in `crew-swap.ts`, the slot rule and capacity at `:265, 303` and `SWAP_FIELDS` at `:100, 337, 579, 620`; `SwapField` widened to the keys of the row type it is given (`R extends PlanRow`); the dialog takes `model?` and draws `model.fields` (`CrewSwapDialog.tsx:575`); its four slot labels (`:246, 409, 559, 566`) ask `operations.crewPlan.columns.<slot>` through `scopedKey(scope, …)` | `CIT_SWAP_MODEL` | `ATM_SWAP_MODEL` (§10.7) |
 | P7 | `components/CrewPlanControls.tsx` `RowColourPicker` / `RowColourSwatches` (2026-12-08) | `byHand?: boolean` — the row takes only the colour picked on it: no «لون النوع», «بدون لون» is null (a row saved as `'none'` counts as none, `isColourChange`), null draws no colour over the type's, a swatch names its colour alone | `false` (CIT's three states) | `true` (DA-10 revised) |
 
+*Since §21 (RT-16): P8, a pool's `tail` (`CrewPlanPools.tsx`), P9, one more role in its own tone
+(`CrewPlanExtraRoleProvider`, `crew-plan-tone.tsx`), and P3's `extraLast` — each defaulting to
+today's, so CIT draws as before.*
+
 **The `scopedKey` call sites.** Three pieces call a key ATM must say differently straight through
 `t()`, so `ATM_WORDS` would never reach them: the pool's empty line (`CrewPlanPools.tsx:228`), the
 slot list's empty line (`CrewSlotPicker.tsx:404`), both ``t(`operations.crewPlan.pools.empty.${…}`)``,
@@ -4603,7 +4607,7 @@ only source (each item's decisions and reasons: §21.2):
 3. A third role «احتياطي» beside «قائد» and «أخصائي», on the roles screen (three options), its counts
    and its badges.
 4. On the board, the leaders' pool lists the leaders, then the reserves at the very end, each reserve
-   in a tone of its own (light and dark, not the evening tone), with a label so the colour is not the
+   in a tone of its own (light and dark, not the «مسائي» chip's indigo), with a label so the colour is not the
    only cue (RT-11). The specialists' pool is unchanged; search, counts and Excel keep working.
 5. B2 extended: «القائد» takes a leader, a specialist or a reserve; «أخصائي 1/2» a specialist only. A
    reserve newly placed in a specialist's slot is refused by every gesture and by the save, in words
@@ -4721,7 +4725,8 @@ today. The hint of §20 (`nobodyRecorded`,
 White text on `purple-600` (#9333ea) is 5.4:1, on `purple-700` (#7e22ce) 7.0:1 and on `purple-800`
 (#6b21a8) 8.7:1 — above AA's 4.5:1 at rest and under the hover alike. The hover darkens, unlike the
 roles' `ROLE_FILL` (`CrewPlanChip.tsx:56-60`), because `purple-500` under white is 4.0:1. The tone is
-not the evening row's indigo (`atm-crew-look.ts:9-12`, and its «مسائي» chip, `:21-22`), not a role's
+not the «مسائي» chip's indigo (`SHIFT_CHIP_TONE.evening`, `atm-crew-look.ts:16-17`; the evening row's
+own tone is gone, App. B.7), not a role's
 green, blue or red (`CrewPlanChip.tsx:56-60`), and not the roles screen's amber leader or sky
 specialist (`AtmCrewRolesPage.tsx:257-258`). The cues beside it: RT-11.
 
@@ -4996,6 +5001,17 @@ which the design left to the build or which the code asked for. None changes the
 
 **Gaps** — none new in the build. G-29 and G-30, G-31, G-33, G-34 stay as §21.12 records them; the
 code review of §21 recorded G-35 and folded G-32 into it.
+
+**After the merge of `origin/main` (revisions 4 and 5, 2026-12-08).** Main's `byHand` took the
+number P7 in §10.4, so §21's tone context is **P9** (P8, the pool's tail, keeps its number); the code,
+its specs and this section say P9. Nothing of §21 changes with the two revisions: the reserve's tone
+is a person's (his chip, his seat, the list's avatar, «تبديل»'s dot, his card's pill) and the colour
+picked by hand is a row's, so neither paints over the other; a van's two rows drawn as one card, and
+a van-less pair tied by «+», seat a reserve in «القائد» only, as any row does (B2 extended reads the
+slot, not the row's van or pair), and a van given to a pair is refused while either row holds a
+reserve in a specialist's slot, as it is for a leader there (`giveVan`, `atmWrongSlotOf`). The
+evening row's hatched tone the purple was first set against is gone (App. B.7); §21.6 names the
+«مسائي» chip's indigo instead.
 
 ---
 

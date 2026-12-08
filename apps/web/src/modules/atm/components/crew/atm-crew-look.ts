@@ -21,7 +21,7 @@ export const SHIFT_CHIP_TONE = {
 /**
  * «احتياطي» — the reserve's tone (docs/12-planning/atm-crew-board.md §21.6, RT-11): the owner,
  * 2026-12-08, «الاحتياطى يظهر مكان القائد بس فى الاخر خالص لون مختلف عن القادة». Purple, in light and
- * dark: not the evening row's indigo above, not a role's green, blue or red (`CrewPlanChip`), not the
+ * dark: not the «مسائي» chip's indigo above, not a role's green, blue or red (`CrewPlanChip`), not the
  * roles screen's amber leader or sky specialist. White text stays at or above 4.5:1 at rest and under
  * the hover (purple-600 5.4:1, -700 7.0:1, -800 8.7:1), so the hover darkens. Never colour alone: the
  * pool's heading «الاحتياطي · N», the chip's accessible name and the card's word say it (P9's keys).

@@ -1406,3 +1406,154 @@ ran clean. It found two small things, both fixed with a test that fails without 
   press itself (§3.5);
 - a reader added back saw «هذه المهمة لم تعد متاحة لك» for a moment before the task, while the
   cached loss was read again; the page now waits for that answer (§7.4).
+
+## 13. After go-live: IT staff only, photos and first names, zoom (2026-12-08)
+
+The page went live on 2026-12-07 (PR #870). The next day the owner asked for three changes:
+
+1. «عايز بس اسماء اللى فى إدارة تكنولوجيا المعلومات هى اللى تظهر للى ممكن يتم إسناد إليهم المهام»
+2. «الصور فى التعليقات عايز إمكانية إنى أنعمل عليها Zoom»
+3. «كمان عايز صور الناس تظهر فى أيقونات اسمائهم وبجانبهم أول اسم»
+
+This section is the design for all three. Where it differs from an earlier section, this one wins,
+and the earlier section points here.
+
+### 13.1 Only IT staff can be given a task
+
+- **Who counts as IT staff.** A current employee (HR status not `exited`) of one of the departments
+  chosen in IT's existing setting `it.technicianDepartmentIds` (the card «فنيو الدعم الفني», "Help
+  desk technicians", on IT's help-desk settings page `/it/helpdesk-settings`). The help desk's technician picker and its ticket-assign
+  guard already read this list (`apps/api/src/modules/it/people/people.service.ts`,
+  `technicians` and `assertAssignableTechnician`). It is one fact about the company — who works in
+  IT — so the employee tasks read the same list, not a second one. Membership is the HR employee
+  record's department, read as the ticket guard reads it, not the login's own placement.
+  - In production on 2026-12-08 the list is still empty. The departments named «تكنولوجيا المعلومات»
+    (one per branch, six, all linked to one catalog entry) are chosen there by an administrator; until
+    then nobody can be given a task.
+- **The assignee check (§5.2) gains a step** between step 4 (an active employee login) and step 5
+  (holds the view key): the person is IT staff, else 422 `IT_EMPLOYEE_TASK_NOT_IT_STAFF`. With the
+  list empty, nobody is IT staff, and every new assignee is refused with the same code. The refusal
+  names each person refused in its `details` (`field: 'assigneeUserIds'`, the user id as
+  `message`), and the dialog says who, under a short title: a department can be unticked between
+  the pick and the press.
+- **It checks the people being added**, at create and at an edit's additions. People already on a
+  task stay on it, and an edit that keeps them is not refused (seven tasks existed on 2026-12-08).
+- **The assigner's reach does not change** (§5.2): the picker still offers only people the
+  assign key covers. A department-scoped manager of an IT department sees that department's staff; a
+  branch manager sees the IT staff of their branch.
+- **The picker** (`GET /people`) answers `{ configured, items, meta }`
+  (`ItEmployeeTaskPeoplePageDto`): only IT staff, inside the reach, as before otherwise.
+  `configured: false` when the list is empty, with no items; the dialog then says
+  «لم تُحدَّد إدارات تقنية المعلومات بعد — تُختار من «فنيو الدعم الفني» في إعدادات الدعم الفني.», with
+  a link to `/it/helpdesk-settings` for a reader who can choose them there: the page asks
+  `itSlaPolicy.manage`, and its card `setting.edit`, so the link needs both. Anyone else reads
+  «اطلب من مسؤول النظام اختيارها.». The message and the `NOT_IT_STAFF` text name the card as the page
+  shows it, in both languages. The picker still asks nothing until something is typed (§7.4), so
+  the message shows after the first search.
+  - A «no department chosen» answer is never kept fresh, and saving the card asks every search
+    again, so the picker finds the IT staff at once after the save (a list of people is kept 30
+    seconds, as before). The card's hint and the picker's hint say the list is IT staff for tasks
+    too.
+
+### 13.2 Photos and first names
+
+- **Where.** Every person's round icon on this page shows their HR employee photo when they have one,
+  and their initials otherwise, as before:
+  - the board cards' assignee row, where each icon now has the person's **first name** beside it:
+    up to three people, then «+N»;
+  - the task page's assignee panel (the photo replaces the initials; the full name stays beside it),
+    and the post author's icon;
+  - the thread's comment icons;
+  - the people picker's rows.
+- **The first name** is the first word of the name in the reader's language, kept whole when it is
+  compound (`firstNameOf`, `apps/web/src/modules/it/lib/employee-tasks.ts`):
+  - «عبد» or «أبو» takes the next word: «عبد الله», «أبو بكر»; "Abdel Rahman", "Abd El Rahman";
+  - a second word «الدين», «الله» or «الإسلام» joins the first: «نور الدين», «جاد الله», «سيف الإسلام»;
+    in Latin letters only with its article ("Nour Eldin", "Salah El Din", "Seif El Islam") or
+    "Allah"/"Ullah" — a bare "Islam" or "Eslam" is a father's name: "Ahmed Islam" is "Ahmed";
+  - a Latin name that opens with its article as a word takes the next word: "El Sayed", "Al Amir".
+  - Only the first words are read: «محمد عبد الله» and «محمد السيد» are «محمد».
+- **The route.** `GET /api/v1/it/employee-tasks/people/:userId/photo` (view or assign) answers the
+  image bytes when the caller may see that person on this page:
+  - the person created, is assigned to, or commented on at least one task the caller can read
+    (§5.1's read rule) — the last so that a stand-in manager's and a removed assignee's comments
+    show their faces too (one aggregation over `it_employee_task_events`, index
+    `ix_actor_type_subject`, asked only when the first check finds nothing); or
+  - the caller holds the assign key and the person is one the picker would offer them (§13.1).
+
+  Anything else answers 404, never 403, so the route discloses nothing. A person the caller may see
+  who has no photo answers 204 (no body): it tells the caller nothing the page does not show, and a
+  page of faces without photos fills no browser console with failed requests. The answer carries
+  `Cache-Control: private, no-store`, as HR's own photo route: it depends
+  on who asks, and a browser's cache is keyed by the URL alone, so a stored answer would be shown
+  to the next account on a shared computer. The page keeps its own copy per session instead.
+- **Where the photo comes from.** HR keeps employee photos. IT reads one through a new platform seam,
+  `registerEmployeePhotoReader` in `apps/api/src/platform/directory`, which HR registers in
+  `apps/api/src/modules/hr/directory-seams.ts` from its own photo store. IT never imports HR.
+- **In the browser.** One object URL per person for the whole session (requests for the same person
+  share one read), revoked at sign-out. A 204 or a 404 is remembered as «no photo» for the session. A failed
+  read (a 5xx, a dropped connection) shows the initials and is tried once more on the next page
+  view.
+
+### 13.3 Zoom in the full-size view
+
+- The full-size view of an image (post and comment images alike, `EmployeeTaskImages`) gains zoom,
+  from 100% (the whole image fitted) up to 800%:
+  - buttons «تكبير», «تصغير» and «ملاءمة الشاشة», with the current percentage between them;
+  - the mouse wheel zooms around the pointer;
+  - when zoomed in, the image is dragged to move it;
+  - a double click or double tap toggles 200% at that point, and back;
+  - on a touch screen, two fingers pinch to zoom and move;
+  - the keyboard: `+` and `−` zoom, `0` fits, and the arrow keys move.
+- The image never leaves the view entirely. Opening another image starts at 100%. At 100% the image
+  is fitted and never moved, and less than half a pixel of room (measured sizes rounding apart) is
+  no room, so «ملاءمة الشاشة» turns off again on a phone.
+
+### 13.4 Review of the build (2026-12-08)
+
+Three fresh-context review lenses (API, web, conformance to this section) read the built change;
+each finding went to two skeptics told to refute it. Four were confirmed and one more was split
+one to one. All five are fixed, each with a test that was run with its fix taken out and seen to
+fail:
+
+- **A commenter's face.** A stand-in manager, or an assignee removed later, who commented on a task
+  showed initials, because the photo route knew only creators and current assignees. The route now
+  also answers for a person who commented on a task the caller can read (§13.2).
+- **The browser's own cache.** `max-age=3600` with no `Vary` let a browser hand one account's photo
+  answers to the next account on the same computer. The route now sends `private, no-store`.
+- **First names in Latin letters.** "El Sayed" showed as "El", and a father named Islam was joined
+  to the first name ("Ahmed Islam"). The rule in §13.2 now covers both.
+- **The settings card's name** (the split finding). The Arabic texts named «إدارات الفنيين», which no
+  screen shows; they now name the card «فنيو الدعم الفني», and a test ties each text to the card's
+  title in both languages.
+
+**The browser check (2026-12-08)** ran the built change on a local stack. Arabic and English,
+light and dark, 1440 px and 390 px, all passed:
+- the picker, unconfigured and configured;
+- IT staff only;
+- faces and compound first names;
+- comment icons, including a stand-in manager and a removed assignee;
+- one read per person, and sign-out;
+- zoom by buttons, wheel, drag, double click, keys and touch emulation.
+
+It found seven problems. All are fixed, each with a test seen to fail without its fix:
+- the picker kept «no department chosen» for 30 seconds after the save;
+- the link sent a manager without `setting.edit` to a page with no card to tick;
+- the toast cut the `NOT_IT_STAFF` reason short and did not say who;
+- every face without a photo logged a failed request (now 204);
+- «ملاءمة الشاشة» stayed on at 100% on a phone;
+- two hints still described tickets only;
+- the API's English message used the old card name.
+
+**The second browser check and review (2026-12-08)** confirmed all seven fixes and found no
+regression. A fresh review of the fix commit found three more, all fixed with tests seen to fail
+without them:
+- a save that met no answer once it had left was titled «لم تُحفَظ المهمة», though it may have been
+  made. ADR-044 decision 2 forbids saying that. It is now a warning under «لم يصل رد الخادم», and the
+  board is read again;
+- nothing pinned that a person the reader may not see, with no photo, is still 404 (the visibility
+  check before the photo read);
+- the 204 test leaned on the test before it.
+
+The card's empty-state line now says that no task can be given either.
+

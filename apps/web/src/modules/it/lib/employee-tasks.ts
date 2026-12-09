@@ -22,11 +22,20 @@
 //     progress; a failure is an outcome, never a throw, and is offered again for 30 minutes.
 //   · A STORED IMAGE whose read fails is read again, a little later each time (a fresh upload is
 //     still being scanned for a few seconds); a 403 or a 404 is final.
+//   · A PERSON'S FIRST NAME (§13.2) is the first word of their name in the reader's language, a
+//     compound first name kept whole: «عبد الله», «أبو بكر», «نور الدين»; "Abdel Rahman".
+//   · A PERSON'S PHOTO (§13.2) is read once for the whole session: one object URL per person,
+//     requests for the same person sharing one read; a 404 is «no photo» for the session; any other
+//     failure shows the initials and is read once more on the next page view; every URL is let go
+//     when the account signs out.
+//   · THE FULL-SIZE VIEW ZOOMS (§13.3) from 100% (the whole image fitted) to 800%, around a point,
+//     and never lets the image leave the view.
 import {
   IT_EMPLOYEE_TASK_IMAGE_MAX_MB,
   IT_EMPLOYEE_TASK_SEARCH_MAX,
   IT_EMPLOYEE_TASK_UPLOAD_WINDOW_MINUTES,
   IT_EMPLOYEE_TASK_VIEWS,
+  ErrorCodes,
   cairoYmd,
   isItEmployeeTaskClosed,
   type ItEmployeeTaskCardDto,
@@ -83,6 +92,116 @@ export const initialsOf = (name: string): string => {
     word === undefined ? '' : ([...word][0] ?? '');
   return `${letter(words[0])}${letter(words[1])}`.toLocaleUpperCase();
 };
+
+/** A word as the first-name rule compares it: no short vowels or tatweel, «أ/إ/آ» as «ا», lower case. */
+const plainWord = (word: string): string =>
+  word
+    .replace(/[ً-ْٰـ]/gu, '')
+    .replace(/[أإآ]/gu, 'ا')
+    .toLowerCase();
+
+/** The words that open a compound first name: «عبد الله», «أبو بكر»; "Abdel Rahman", "Abu Bakr". */
+const FIRST_NAME_OPENERS: ReadonlySet<string> = new Set([
+  'عبد',
+  'ابو',
+  'abd',
+  'abdel',
+  'abdul',
+  'abdal',
+  'abdol',
+  'abu',
+  'abou',
+  'abo',
+]);
+
+/**
+ * The words that close one: «نور الدين», «جاد الله», «سيف الإسلام»; "Nour Eldin", "Gad Allah". A
+ * closed list, each word carrying its article: a second word that merely starts with «ال» is usually
+ * the father's name — «محمد السيد» — and so is a bare "Islam" or "Eslam" — "Ahmed Islam Fahmy".
+ */
+const FIRST_NAME_CLOSERS: ReadonlySet<string> = new Set([
+  'الدين',
+  'الله',
+  'الاسلام',
+  'eldin',
+  'eldeen',
+  'aldin',
+  'el-din',
+  'al-din',
+  'eddin',
+  'ed-din',
+  'allah',
+  'ullah',
+  'elislam',
+  'el-islam',
+  'al-islam',
+]);
+
+/** The closers' bare words, which close a first name only after a separate article: "Salah El Din". */
+const CLOSERS_AFTER_ARTICLE: ReadonlySet<string> = new Set(['din', 'deen', 'islam', 'eslam']);
+
+/** The Latin article written as a word of its own: "Abd El Rahman", "Salah El Din". */
+const LATIN_ARTICLES: ReadonlySet<string> = new Set(['el', 'al', 'ul', 'ed']);
+
+/** The articles a Latin name can open with: "El Sayed", "Al Amir" — never one word alone. */
+const LEADING_ARTICLES: ReadonlySet<string> = new Set(['el', 'al']);
+
+/**
+ * A person's first name (§13.2): the first word of `name` — the name already in the reader's
+ * language (`personName`) — kept whole when it is compound:
+ *   · a first word «عبد» or «أبو» (Latin "Abd", "Abdel", "Abdul", "Abu", …) takes the next word with
+ *     it — «عبد الله», «أبو بكر», "Abdel Rahman" — and, in Latin, the word after a separate article
+ *     too: "Abd El Rahman";
+ *   · a second word «الدين», «الله» or «الإسلام» (Latin "Eldin", "Allah", "El-Islam", …; or "Din",
+ *     "Islam", … after a separate "El"/"Al") goes with the first — «نور الدين», «جاد الله», "Salah El
+ *     Din"; a bare "Islam" or "Eslam" is a father's name — "Ahmed Islam" is "Ahmed";
+ *   · a Latin name that opens with its article as a word of its own takes the next word with it —
+ *     "El Sayed", "Al Amir" (the Arabic article is written joined: «السيد»).
+ * Only the first words are read: «محمد عبد الله» is «محمد», and «محمد السيد» is «محمد». The words
+ * come back as written, their marks kept.
+ */
+export const firstNameOf = (name: string): string => {
+  const words = name
+    .trim()
+    .split(/\s+/u)
+    .filter((word) => word !== '');
+  const [first, second, third] = words.map(plainWord);
+  if (first === undefined) return '';
+  let take = 1;
+  if (FIRST_NAME_OPENERS.has(first) && second !== undefined) {
+    take = LATIN_ARTICLES.has(second) && third !== undefined ? 3 : 2;
+  } else if (LEADING_ARTICLES.has(first) && second !== undefined) {
+    take = 2;
+  } else if (second !== undefined && FIRST_NAME_CLOSERS.has(second)) {
+    take = 2;
+  } else if (
+    second !== undefined &&
+    LATIN_ARTICLES.has(second) &&
+    third !== undefined &&
+    (FIRST_NAME_CLOSERS.has(third) || CLOSERS_AFTER_ARTICLE.has(third))
+  ) {
+    take = 3;
+  }
+  return words.slice(0, take).join(' ');
+};
+
+/** How long one search of the picker stays fresh (§7.4). */
+export const PEOPLE_ANSWER_STALE_MS = 30_000;
+
+/**
+ * How long a picker answer stays fresh: «no IT department chosen» not at all, so the search asked
+ * again once an administrator has chosen them finds the IT staff at once (§13.1).
+ */
+export const peopleAnswerStaleMs = (answer: { configured: boolean } | undefined): number =>
+  answer?.configured === false ? 0 : PEOPLE_ANSWER_STALE_MS;
+
+/** The people a `NOT_IT_STAFF` refusal names — their user ids, from its details (§13.1). */
+export const notItStaffIds = (error: unknown): string[] =>
+  error instanceof ApiError && error.code === ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF
+    ? (error.details ?? [])
+        .filter((detail) => detail.field === 'assigneeUserIds')
+        .map((detail) => detail.message)
+    : [];
 
 /** The due date is red once its Cairo day has passed and the task is not closed (§3.2). */
 export const isOverdue = (
@@ -848,3 +967,304 @@ export const STEP_DOT: Readonly<Record<ItEmployeeTaskStep, string>> = {
   postponed: 'bg-amber-500 dark:bg-amber-400',
   finished: 'bg-emerald-500 dark:bg-emerald-400',
 };
+
+// ── People's photos (§13.2) ───────────────────────────────────────────────────────────────────
+
+/** Where one person's photo stands in the session's cache. */
+type PersonPhotoEntry =
+  | { state: 'reading' }
+  | { state: 'shown'; url: string }
+  | { state: 'none' }
+  | { state: 'failed'; view: number };
+
+export interface PersonPhotoCache {
+  /** The object URL to show, or null — the initials — while unread, being read, absent or failed. */
+  url: (userId: string) => string | null;
+  /**
+   * A person on screen: their photo is read unless it is held, being read, known to be absent, or
+   * failed on this page view already.
+   */
+  want: (userId: string) => void;
+  /** Hear a change of one person's photo; answers the unsubscribe. A listener marks them on screen. */
+  subscribe: (userId: string, listener: () => void) => () => void;
+  /** A new page view: a failed read of a person on screen is tried once more. */
+  pageView: () => void;
+  /** The account signed out: every URL let go; a read still out is dropped as it lands. */
+  dispose: () => void;
+}
+
+/**
+ * The session's photos (§13.2): one object URL per person, made once and kept for the session, so a
+ * board read again every 30 seconds never reads a photo again. Two faces of one person share one
+ * read. No photo — the route's 204, read as null — and a 404 are «no photo», remembered for the
+ * session. Any other failure (a 5xx, a dropped
+ * connection, a file still being scanned) shows the initials, and is read once more on the next
+ * page view — not on a timer and not on every render; failing again, it waits for the view after.
+ */
+export const createPersonPhotoCache = ({
+  read,
+  makeUrl = (blob) => URL.createObjectURL(blob),
+  revokeUrl = (url) => URL.revokeObjectURL(url),
+}: {
+  read: (userId: string) => Promise<Blob | null>;
+  makeUrl?: (blob: Blob) => string;
+  revokeUrl?: (url: string) => void;
+}): PersonPhotoCache => {
+  const entries = new Map<string, PersonPhotoEntry>();
+  const listeners = new Map<string, Set<() => void>>();
+  let view = 0;
+  let disposed = false;
+
+  const tell = (userId: string): void => {
+    for (const listener of [...(listeners.get(userId) ?? [])]) listener();
+  };
+
+  const start = (userId: string): void => {
+    entries.set(userId, { state: 'reading' });
+    void Promise.resolve()
+      .then(() => read(userId))
+      .then(
+        (blob) => {
+          if (disposed) return;
+          entries.set(
+            userId,
+            blob === null ? { state: 'none' } : { state: 'shown', url: makeUrl(blob) },
+          );
+          tell(userId);
+        },
+        (error: unknown) => {
+          if (disposed) return;
+          const absent = error instanceof ApiError && error.status === 404;
+          entries.set(userId, absent ? { state: 'none' } : { state: 'failed', view });
+          tell(userId);
+        },
+      );
+  };
+
+  const want = (userId: string): void => {
+    if (disposed) return;
+    const entry = entries.get(userId);
+    if (entry === undefined || (entry.state === 'failed' && entry.view < view)) start(userId);
+  };
+
+  return {
+    url: (userId) => {
+      const entry = entries.get(userId);
+      return entry?.state === 'shown' ? entry.url : null;
+    },
+    want,
+    subscribe: (userId, listener) => {
+      const set = listeners.get(userId) ?? new Set<() => void>();
+      set.add(listener);
+      listeners.set(userId, set);
+      return () => {
+        set.delete(listener);
+        if (set.size === 0 && listeners.get(userId) === set) listeners.delete(userId);
+      };
+    },
+    pageView: () => {
+      if (disposed) return;
+      view += 1;
+      // The faces of the new page subscribed before the page said so (a child's effects run
+      // first): those whose read failed on an earlier view are asked again now.
+      for (const userId of [...listeners.keys()]) want(userId);
+    },
+    dispose: () => {
+      disposed = true;
+      for (const entry of entries.values()) if (entry.state === 'shown') revokeUrl(entry.url);
+      entries.clear();
+      listeners.clear();
+    },
+  };
+};
+
+export interface PersonPhotoSession {
+  /** The signed-in account's photos; a new cache for a new account, the last one let go. */
+  of: (owner: string | null) => PersonPhotoCache;
+  /** The store's account now: once it is not the cache's (a sign-out, another sign-in), every URL goes. */
+  signedInAs: (owner: string | null) => void;
+  /** A new page view, for the account's cache if it has one. */
+  pageView: () => void;
+}
+
+/** One photo cache per signed-in account, let go at sign-out (§13.2). */
+export const createPersonPhotoSession = (create: () => PersonPhotoCache): PersonPhotoSession => {
+  let held: { owner: string | null; photos: PersonPhotoCache } | null = null;
+  const drop = (): void => {
+    held?.photos.dispose();
+    held = null;
+  };
+  return {
+    of: (owner) => {
+      if (held === null || held.owner !== owner) {
+        drop();
+        held = { owner, photos: create() };
+      }
+      return held.photos;
+    },
+    signedInAs: (owner) => {
+      if (held !== null && held.owner !== owner) drop();
+    },
+    pageView: () => held?.photos.pageView(),
+  };
+};
+
+// ── Zoom in the full-size view (§13.3) ────────────────────────────────────────────────────────
+
+/** 100%: the whole image fitted. */
+export const ZOOM_MIN = 1;
+/** 800%. */
+export const ZOOM_MAX = 8;
+/** What one press of «تكبير» or «تصغير», or of `+` or `−`, multiplies the zoom by. */
+export const ZOOM_STEP = 1.5;
+/** A double click or a double tap toggles this zoom at its point, and back. */
+export const ZOOM_DOUBLE = 2;
+/** How far one arrow key moves the image: this share of the view. */
+export const ZOOM_PAN_SHARE = 0.1;
+
+/** A point, in pixels from the centre of the view (the image's centre at 100%). */
+export interface ZoomPoint {
+  x: number;
+  y: number;
+}
+
+/** What is shown: the zoom, and how far the image's centre is moved from the view's. */
+export interface ZoomView {
+  scale: number;
+  x: number;
+  y: number;
+}
+
+/** The view's size, and the image's size at 100% (fitted, centred in the view). */
+export interface ZoomBox {
+  view: { width: number; height: number };
+  image: { width: number; height: number };
+}
+
+export const ZOOM_FIT: ZoomView = { scale: ZOOM_MIN, x: 0, y: 0 };
+/** Room to move under this many pixels is a rounding of the measured sizes, not room. */
+export const ZOOM_ROOM_MIN = 0.5;
+
+/** The zoom kept within 100%–800%. */
+export const clampZoomScale = (scale: number): number =>
+  Number.isFinite(scale) ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, scale)) : ZOOM_MIN;
+
+/**
+ * The image never leaves the view: on each side, where the zoomed image is larger than the view it
+ * always covers it, and where it is not it stays centred.
+ */
+export const clampZoomPan = (view: ZoomView, box: ZoomBox): ZoomView => {
+  const scale = clampZoomScale(view.scale);
+  // At 100% the image is fitted: nothing to move. Less than half a pixel of room is a rounding of
+  // the measured sizes (a box 198.75 px tall round an image of 199), not room — never a move.
+  const keep = (at: number, image: number, frame: number): number => {
+    const room = scale <= ZOOM_MIN ? 0 : (image * scale - frame) / 2;
+    return room < ZOOM_ROOM_MIN ? 0 : Math.min(room, Math.max(-room, at));
+  };
+  return {
+    scale,
+    x: keep(view.x, box.image.width, box.view.width),
+    y: keep(view.y, box.image.height, box.view.height),
+  };
+};
+
+/** Zoom to `scale`, the point of the image under `at` staying under it. */
+export const zoomAt = (view: ZoomView, scale: number, at: ZoomPoint, box: ZoomBox): ZoomView => {
+  const next = clampZoomScale(scale);
+  const k = next / view.scale;
+  return clampZoomPan(
+    { scale: next, x: at.x - (at.x - view.x) * k, y: at.y - (at.y - view.y) * k },
+    box,
+  );
+};
+
+/** The view moved by (dx, dy) pixels — a drag, or an arrow key — as far as the image allows. */
+export const panZoom = (view: ZoomView, dx: number, dy: number, box: ZoomBox): ZoomView =>
+  clampZoomPan({ scale: view.scale, x: view.x + dx, y: view.y + dy }, box);
+
+/** A double click or tap: 200% at its point from 100%, and back to 100% from any zoom. */
+export const toggleZoom = (view: ZoomView, at: ZoomPoint, box: ZoomBox): ZoomView =>
+  view.scale > ZOOM_MIN ? ZOOM_FIT : zoomAt(view, ZOOM_DOUBLE, at, box);
+
+/** What one turn of the wheel multiplies the zoom by: up zooms in, down out; lines and pages too. */
+export const wheelZoomFactor = (deltaY: number, deltaMode = 0): number => {
+  const pixels = deltaMode === 1 ? deltaY * 16 : deltaMode === 2 ? deltaY * 400 : deltaY;
+  return Math.exp(-Math.max(-400, Math.min(400, pixels)) * 0.002);
+};
+
+/** Two fingers, as they were when they touched, with the view then. */
+export interface ZoomPinch {
+  start: ZoomView;
+  a: ZoomPoint;
+  b: ZoomPoint;
+}
+
+const distance = (a: ZoomPoint, b: ZoomPoint): number => Math.hypot(a.x - b.x, a.y - b.y);
+const midpoint = (a: ZoomPoint, b: ZoomPoint): ZoomPoint => ({
+  x: (a.x + b.x) / 2,
+  y: (a.y + b.y) / 2,
+});
+
+/**
+ * Two fingers now at `a` and `b`: the zoom follows their spread, and the point of the image that
+ * was between them when they touched stays between them — so they zoom and move at once.
+ */
+export const pinchZoom = (pinch: ZoomPinch, a: ZoomPoint, b: ZoomPoint, box: ZoomBox): ZoomView => {
+  const before = distance(pinch.a, pinch.b);
+  const scale = clampZoomScale(pinch.start.scale * (before > 0 ? distance(a, b) / before : 1));
+  const k = scale / pinch.start.scale;
+  const from = midpoint(pinch.a, pinch.b);
+  const to = midpoint(a, b);
+  return clampZoomPan(
+    { scale, x: to.x - (from.x - pinch.start.x) * k, y: to.y - (from.y - pinch.start.y) * k },
+    box,
+  );
+};
+
+/** One tap: where and when it was lifted. */
+export interface ZoomTap extends ZoomPoint {
+  at: number;
+}
+
+/** Two taps this close in time (ms) and place (px) are a double tap. */
+export const DOUBLE_TAP_MS = 300;
+export const DOUBLE_TAP_PX = 30;
+
+export const isDoubleTap = (previous: ZoomTap | null, tap: ZoomTap): boolean =>
+  previous !== null &&
+  tap.at - previous.at <= DOUBLE_TAP_MS &&
+  distance(previous, tap) <= DOUBLE_TAP_PX;
+
+/** What a key does in the full-size view: `+` and `−` zoom, `0` fits, the arrows move it. */
+export type ZoomKeyAction =
+  | { kind: 'zoom'; factor: number }
+  | { kind: 'fit' }
+  | { kind: 'pan'; x: -1 | 0 | 1; y: -1 | 0 | 1 };
+
+export const zoomKeyAction = (key: string): ZoomKeyAction | null => {
+  switch (key) {
+    case '+':
+    case '=':
+      return { kind: 'zoom', factor: ZOOM_STEP };
+    case '-':
+    case '−':
+    case '_':
+      return { kind: 'zoom', factor: 1 / ZOOM_STEP };
+    case '0':
+      return { kind: 'fit' };
+    // The arrow says where the eye goes: → shows more of the right, so the image moves left.
+    case 'ArrowLeft':
+      return { kind: 'pan', x: 1, y: 0 };
+    case 'ArrowRight':
+      return { kind: 'pan', x: -1, y: 0 };
+    case 'ArrowUp':
+      return { kind: 'pan', x: 0, y: 1 };
+    case 'ArrowDown':
+      return { kind: 'pan', x: 0, y: -1 };
+    default:
+      return null;
+  }
+};
+
+/** The zoom as a whole percentage: 100 to 800. */
+export const zoomPercent = (view: ZoomView): number => Math.round(clampZoomScale(view.scale) * 100);

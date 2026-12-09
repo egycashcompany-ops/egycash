@@ -1032,9 +1032,14 @@ class ItFpLeaversService {
       return;
     }
     if (recheck.blocker !== null) {
+      // CANCELLED, not failed, and the difference is a button. Nothing went wrong here: the rules
+      // were read again at the moment of acting and said no — rehired over the weekend, made an
+      // admin, scanned this morning. A `failed` row offers «Try again», and inviting a second
+      // press on a person who has come back to work is the one thing this must not do. The row
+      // carries the reason instead, and the removal stays closed until somebody asks afresh.
       await this.close(
         r,
-        'failed',
+        'cancelled',
         this.blockerReason(recheck.blocker, {
           personId: r.userId,
           personName: r.personName,
@@ -1416,6 +1421,11 @@ class ItFpLeaversService {
       action: 'statusChange',
       changes: [{ field: 'status', old: 'pendingApproval', new: 'waiting' }],
     });
+    // Start it now rather than on the branch's next report: the person pressed «Approve» and is
+    // watching the row. `advance()` re-reads every rule first, and leaves it waiting if the branch
+    // is offline — which is what the queue is for.
+    const approved = await ItFpRemovalModel.findById(r._id).select({ backup: 0 }).lean<ItFpRemovalDoc>().exec();
+    if (approved !== null) await this.advance(approved, new Date());
     return this.read(id);
   }
 
@@ -1550,8 +1560,17 @@ class ItFpLeaversService {
   async onEmployeeExited(payload: { employeeId: string; code: string; exitType: string; effectiveDate: string }): Promise<void> {
     const policy = await this.policy();
     if (!policy.enabled) return; // the switch is off: the sweep catches up the day it is turned on
-    const exitDate = new Date(`${payload.effectiveDate}T00:00:00.000Z`);
-    if (Number.isNaN(exitDate.getTime())) return;
+    // `hr.employee.exited` carries the date DATE-ONLY («2026-12-09»), because the emit happens
+    // before the employee document is saved and a re-read would give the state from before the
+    // exit. A full timestamp is accepted too: a replay, an automation or a second producer sending
+    // one must not make this handler a silent no-op — in this path «nothing happened» means a
+    // leaver is never scheduled at all, and nobody would see it.
+    const raw = payload.effectiveDate;
+    const exitDate = /^\d{4}-\d{2}-\d{2}$/u.test(raw) ? new Date(`${raw}T00:00:00.000Z`) : new Date(raw);
+    if (Number.isNaN(exitDate.getTime())) {
+      logger.warn({ code: payload.code }, 'fingerprint leavers: an exit arrived with a date that cannot be read');
+      return;
+    }
     const dueAt = graceEndsAt(exitDate, policy.graceDays) ?? new Date();
     const allowed = new Set(policy.branchIds);
     const held = await this.machinesHolding(payload.employeeId, payload.code);

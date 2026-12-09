@@ -122,7 +122,12 @@ const post = async (path: string, body: object): Promise<string> => {
 };
 
 let nid = 0;
-const mkEmployee = async (fullNameAr: string, branchId: string, departmentId: string) => {
+const mkEmployee = async (
+  fullNameAr: string,
+  branchId: string,
+  departmentId: string,
+  titleId: string = jobTitleId,
+) => {
   nid += 1;
   const res = await call('post', '/hr/employees/direct', adminToken, {
     personal: {
@@ -138,7 +143,7 @@ const mkEmployee = async (fullNameAr: string, branchId: string, departmentId: st
       references: [],
     },
     employment: {
-      jobTitleId,
+      jobTitleId: titleId,
       departmentId,
       branchId,
       employmentType: 'fullTime',
@@ -167,6 +172,10 @@ const putLeaderDepartments = async (departmentIds: string[]) => {
   const res = await call('put', '/atm/leaders/departments', adminToken, { departmentIds });
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return data<AtmLeaderDepartmentsDto>(res);
+};
+const putCrewTitles = async (jobTitleIds: string[]) => {
+  const res = await call('put', '/atm/crew-job-titles', adminToken, { jobTitleIds });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
 };
 const leaderOptions = async (): Promise<AtmLeaderOptionDto[]> => {
   const res = await call('get', '/atm/leaders/options', adminToken);
@@ -414,5 +423,74 @@ describe('«القادة والأخصائيون» (B3, D9)', () => {
       'رامي تجريبي',
       'ماهر تجريبي',
     ]);
+  });
+  // §21 (RT-4, RT-5): the owner, 2026-12-08 — «عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير
+  // القطاع يظهر فى شاشة». With titles ticked on «طاقم الصراف الآلي — الوظائف», the screen lists every
+  // holder of one of them in the branch, whatever his department; an ATM-department person holding
+  // none is not listed; `[]` returns to the departments.
+  it('22 — titles ticked: the titled people of the branch, whatever their department', async () => {
+    const crewTitle = await post('/platform/job-titles', {
+      code: 'CR-CREW',
+      name: { ar: 'وظيفة طاقم تجريبية', en: 'SYN crew title' },
+      jobGrade: 'G1',
+    });
+    // A titled person in A's technicians' department (not ATM's), and one in B.
+    const titledA = await mkEmployee('ناصر تجريبي', A, techDeptA, crewTitle);
+    const titledB = await mkEmployee('فارس تجريبي', B, atmDeptB, crewTitle);
+
+    await putCrewTitles([crewTitle.toUpperCase()]);
+    try {
+      const listed = await roles(A);
+      expect(listed.peopleSource).toBe('jobTitles');
+      // atmA1 and atmA2 are of A's ATM department but hold no ticked title.
+      expect(ids(listed.people)).toEqual([titledA]);
+      expect(ids((await roles(B)).people)).toEqual([titledB]);
+      expect((await board(A)).peopleSource).toBe('jobTitles');
+      expect(ids((await board(A)).people.filter((p) => p.inCrew))).toEqual([titledA]);
+
+      // The titled person is set — the board lists him with his role; the untitled one is no
+      // longer of the crew.
+      expect((await setRole(titledA, { branchId: A, role: 'leader' })).status).toBe(200);
+      expect((await board(A)).people.find((p) => p.employeeId === titledA)).toMatchObject({
+        role: 'leader',
+        roleRecorded: true,
+        inCrew: true,
+      });
+      const refused = await setRole(atmA1, { branchId: A, role: 'leader' });
+      expect(refused.status).toBe(422);
+      expect(JSON.stringify(refused.body)).toContain('NOT_CREW');
+      // Another branch's titled person is not A's.
+      expect((await setRole(titledB, { branchId: A, role: 'leader' })).status).toBe(422);
+    } finally {
+      await putCrewTitles([]);
+    }
+
+    // `[]` → today's list.
+    const today = await roles(A);
+    expect(today.peopleSource).toBe('byName');
+    expect(ids(today.people)).toEqual([atmA1, atmA2].sort());
+  });
+  // §21 (RT-6): «وانا احدد قائد ولا اخصائى ولا احتياطى» — the PUT records «احتياطي» as any role,
+  // audited and signalled; the list answers it.
+  it('23 — the PUT records a reserve, audited; the list and the board answer it', async () => {
+    const res = await setRole(atmA2, { branchId: A, role: 'reserve' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(data<AtmCrewRolePersonDto>(res)).toMatchObject({ role: 'reserve', roleRecorded: true });
+    expect((await roles(A)).people.find((p) => p.employeeId === atmA2)).toMatchObject({
+      role: 'reserve',
+      roleRecorded: true,
+    });
+    expect((await board(A)).people.find((p) => p.employeeId === atmA2)?.role).toBe('reserve');
+    const stored = await AtmCrewRoleModel.findOne({ employeeId: new Types.ObjectId(atmA2) })
+      .lean()
+      .exec();
+    expect(stored?.role).toBe('reserve');
+    const audits = await roleAudits(String(stored?._id), 1);
+    expect(audits.some((entry) => JSON.stringify(entry.changes ?? []).includes('reserve'))).toBe(
+      true,
+    );
+    // Any other word is refused.
+    expect((await setRole(atmA2, { branchId: A, role: 'captain' })).status).toBe(400);
+    expect((await setRole(atmA2, { branchId: A, role: 'specialist' })).status).toBe(200);
   });
 });

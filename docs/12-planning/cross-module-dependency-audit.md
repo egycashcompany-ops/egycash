@@ -64,7 +64,9 @@ by ATM's `AtmLeadersService.source()` and by Operations' `crew/crew-departments.
 and the reverse («ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm والعكس»): both sides must read one
 list, or they drift. With ATM not loaded its key is undeclared; Operations asks
 `isSettingDeclared(key)` (`platform/settings`) first and falls back to the name rule — a thrown
-`SETTING_UNKNOWN_KEY` is not used as a probe.
+`SETTING_UNKNOWN_KEY` is not used as a probe. ATM's crew job titles (`atm.crewJobTitleIds`,
+2026-12-08, `atm-crew-board.md` §21) are ATM's alone: Operations does not read them — the owner,
+«نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى» (§21, RT-15, G-35).
 
 | reader | setting (owner) | via | what it takes |
 |---|---|---|---|

@@ -47,6 +47,7 @@ import {
   useCrewPlanScope,
 } from './crew-plan-scope';
 import { CardHeld, CarriesNothing, CrewPersonFacts, HeldChip } from './RosterMemberCard';
+import { useExtraRoleOf } from './crew-plan-tone';
 
 /** The role in the chip's own solid colour (`ROLE_FILL`, without its hover). */
 const ROLE_PILL: Record<CrewRole, string> = {
@@ -103,6 +104,9 @@ export const PlanMemberCardBody = ({
   const scope = useCrewPlanScope();
   const role = crewRoleOf(member.requirements);
   const flags = flagsOf(member);
+  // P9 (§21): the ATM board's reserve — his pill in his tone and word; the data attributes keep the
+  // CIT role every rule reads.
+  const extra = useExtraRoleOf(member.employeeId);
   return (
     <div data-plan-member-card={role}>
       <CardHead
@@ -110,12 +114,13 @@ export const PlanMemberCardBody = ({
         sub={
           <span
             data-plan-member-role={role}
+            data-role-tone={extra === null ? undefined : 'extra'}
             className={cn(
               'mt-1 inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-black leading-4 text-white',
-              ROLE_PILL[role],
+              extra?.look.pill ?? ROLE_PILL[role],
             )}
           >
-            {t(`operations.crewPlan.role.${role}`)}
+            {t(extra?.wordKey ?? `operations.crewPlan.role.${role}`)}
           </span>
         }
       >

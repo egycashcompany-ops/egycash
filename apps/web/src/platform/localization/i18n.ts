@@ -12333,6 +12333,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.departments.other': 'Other',
   'systemAdmin.settings.sections.atm.mail': 'Maintenance mail',
   'systemAdmin.settings.sections.atm.maintenance': 'Maintenance',
+  'systemAdmin.settings.sections.atm.crew': 'Crew',
   'systemAdmin.settings.sections.atm.more': 'Other settings',
   'systemAdmin.settings.sections.atm.register': 'Register, settlements and branches',
   'systemAdmin.settings.sections.fleet.fuelCards': 'Fuel cards',
@@ -12360,6 +12361,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.atm.branchLinks': 'Branches that work together',
   'systemAdmin.settings.keys.atm.mail.branchCategories': 'Outlook category per branch',
   'systemAdmin.settings.keys.atm.maintenanceLeaderDepartmentIds': 'Leader list departments',
+  'systemAdmin.settings.keys.atm.crewJobTitleIds': 'ATM crew job titles',
   'systemAdmin.settings.keys.atm.display': 'How the ATM pages read',
   'systemAdmin.settings.keys.atm.register.bankLabels': 'Bank names in the Operations list',
   'systemAdmin.settings.keys.atm.register.branchCodes': 'Branch codes in the register workbook',
@@ -12462,7 +12464,9 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
     'The Outlook category put on a maintenance mail to show which branch it was filed under. Used only for a branch that has no category of its own in ATM Settings; with none, the mail is still marked read.',
   'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds':
-    'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and are listed on Leaders and specialists; the ATM crew board offers only those set there as a leader or a specialist. When none is chosen, the department named ATM is used.',
+    'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and are listed on Leaders and specialists unless ATM crew job titles are chosen; the ATM crew board offers only those whose role is set there. When none is chosen, the department named ATM is used.',
+  'systemAdmin.settings.descriptions.atm.crewJobTitleIds':
+    'Employees holding these job titles are listed on Leaders and specialists, each in their branch and whatever their department; the ATM crew board offers only those whose role is set there. When none is chosen, the employees of the leader list\'s departments are listed.',
   'systemAdmin.settings.descriptions.atm.display':
     'The text size, bold or not, and how dark the tables\' lines are on every ATM page. Set in ATM settings, under «How the pages read».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -16921,7 +16925,7 @@ const en: Record<string, string> = {
   'atm.settings.links.added': 'The branches were linked.',
   'atm.settings.leaders.title': 'ATM employees — the leader list',
   'atm.settings.leaders.hint':
-    'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited, and are listed on Leaders and specialists, each in their branch; the ATM crew board offers only those set there as a leader or a specialist.',
+    'The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited, and are listed on Leaders and specialists, each in their branch, unless job titles are chosen in "ATM crew — job titles"; the ATM crew board offers only those whose role is set there.',
   'atm.settings.leaders.byName':
     'No department is ticked, so the ATM department is used by its name.',
   'atm.settings.leaders.noneFound':
@@ -16933,6 +16937,18 @@ const en: Record<string, string> = {
   'atm.settings.leaders.unknown': 'Department no longer active',
   'atm.settings.leaders.none': 'There are no active departments to choose from.',
   'atm.settings.leaders.saved': 'The departments of the leader list were saved.',
+  'atm.settings.crewTitles.title': 'ATM crew — job titles',
+  'atm.settings.crewTitles.hint':
+    'Everyone holding one of the job titles chosen here is listed on Leaders and specialists, each in their branch and whatever their department; the ATM crew board offers only those whose role is set there. When none is chosen, the employees of "ATM employees — the leader list" are listed.',
+  'atm.settings.crewTitles.label': 'Job titles',
+  'atm.settings.crewTitles.empty':
+    'No job title is chosen, so the employees of "ATM employees — the leader list" are listed.',
+  'atm.settings.crewTitles.count': 'Employees holding these job titles now: {{count}}',
+  'atm.settings.crewTitles.inactive': 'Inactive',
+  'atm.settings.crewTitles.missing': 'No longer exists',
+  'atm.settings.crewTitles.unknown': 'Unknown job title',
+  'atm.settings.crewTitles.reset': 'Use the leader list\'s employees',
+  'atm.settings.crewTitles.saved': 'ATM crew job titles saved',
   'atm.settings.display.title': 'How the pages read',
   'atm.settings.display.hint':
     'The text size, bold or not, and how dark the tables’ lines are — on every ATM page, for everyone. The data does not change, only how the pages draw it.',
@@ -17790,7 +17806,8 @@ const en: Record<string, string> = {
   'atm.crew.pools.emptySpecialists': 'No specialists — they are set on Leaders and specialists',
   // §20 (docs/12-planning/atm-crew-board.md): nobody of the branch has a role set yet.
   'atm.crew.pools.noRoles':
-    "Nobody of this branch's crew is set as a leader or a specialist yet; the board offers only those whose role is set on Leaders and specialists.",
+    'Nobody of this branch\'s crew is set as a leader, a specialist or a reserve yet; the board offers only those whose role is set on Leaders and specialists.',
+  'atm.crew.pools.reserves': 'Reserves · {{count}}',
   'atm.crew.pools.rolesLink': 'Set the leaders and specialists',
   'atm.crew.viewOnly': 'You do not have permission to plan this board in this branch — view only',
   // ── «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md App. A.2–A.3, S6) ──
@@ -17840,6 +17857,8 @@ const en: Record<string, string> = {
   'atm.crew.roster.link': 'ATM settings',
   'atm.crew.roster.emptyBranch':
     'This branch has no employees in the departments ticked in "ATM employees — the leader list" on ATM settings. Tick this branch\'s ATM department there.',
+  'atm.crew.roster.emptyTitles':
+    'No employee of this branch holds the job titles chosen in "ATM crew — job titles" on ATM settings.',
   'atm.crew.placedTwice': '{{morning}} morning · {{evening}} evening',
   'atm.crew.short.leader': 'No leader yet',
   'atm.crew.undo.kind.addEvening': 'Add an evening row for vehicle {{row}}',
@@ -17871,6 +17890,10 @@ const en: Record<string, string> = {
   'atm.crew.refusal.person.WRONG_SLOT': "{{name}} is a leader and cannot take a specialist's slot",
   'atm.crew.refusal.person.NO_ROLE':
     '{{name}} has no role set on Leaders and specialists yet, so they cannot be placed until it is set',
+  'atm.crew.refusal.person.RESERVE_SLOT': '{{name}} is a reserve and takes the leader\'s slot only',
+  'atm.crew.drop.reserveSlot': 'A reserve does not go in a specialist\'s slot',
+  'atm.crew.wrongSlot.held.reserve':
+    'A reserve — kept in this slot from before they were set as one. Take them out, or move them to the leader\'s slot.',
   'atm.crew.refusal.plan.VAN_SHIFT_TAKEN': 'The vehicle has another row in the same shift',
   'atm.crew.refusal.plan.PAIR_TAKEN':
     'The row is linked to another row in the same shift — refresh the page',
@@ -17896,18 +17919,26 @@ const en: Record<string, string> = {
   'atm.crewRoles.columns.role': 'Role',
   'atm.crewRoles.role.leader': 'Leader',
   'atm.crewRoles.role.specialist': 'Specialist',
+  'atm.crewRoles.role.reserve': 'Reserve',
   'atm.crewRoles.unset': 'Not set yet',
   'atm.crewRoles.search': 'Search by name or code',
-  'atm.crewRoles.counts': 'Leaders {{leaders}} · Specialists {{specialists}} · Not set {{unset}}',
-  'atm.crewRoles.rule': "A leader takes the leader's slot only; a specialist takes any slot",
+  'atm.crewRoles.counts':
+    'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not set {{unset}}',
+  'atm.crewRoles.rule':
+    'A leader or a reserve takes the leader\'s slot only; a specialist takes any slot',
+  'atm.crewRoles.source.jobTitles':
+    'Listed here: the branch\'s employees holding the job titles chosen in "ATM crew — job titles".',
+  'atm.crewRoles.source.departments':
+    'Listed here: the branch\'s employees in the departments of "ATM employees — the leader list".',
   'atm.crewRoles.saved.leader': 'Done: {{name}} is a leader',
   'atm.crewRoles.saved.specialist': 'Done: {{name}} is a specialist',
+  'atm.crewRoles.saved.reserve': 'Done: {{name}} is a reserve',
   'atm.crewRoles.failed': 'Could not save the role of {{name}}',
   'atm.crewRoles.empty': "No employees in this branch's ATM crew",
   'atm.crewRoles.noMatch': 'No results for "{{term}}"',
   // §20: whoever is not set yet is not offered on the board.
   'atm.crewRoles.unsetNotice':
-    'Anyone not set yet is not offered on the ATM crew board until set as a leader or a specialist.',
+    'Anyone not set yet is not offered on the ATM crew board until set as a leader, a specialist or a reserve.',
   // ── The attendance handoff of 22 November ───────────────────────────────────
   // «ساعات العمل» as a settings tab, the repeated-scan log, the daily sheet's new table and
   // hero, the employee pop-up, and «ملفات الموظفين» as folders.
@@ -30961,6 +30992,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.departments.other': 'أخرى',
   'systemAdmin.settings.sections.atm.mail': 'بريد الصيانة',
   'systemAdmin.settings.sections.atm.maintenance': 'الصيانة',
+  'systemAdmin.settings.sections.atm.crew': 'طاقم التشغيلة',
   'systemAdmin.settings.sections.atm.more': 'إعدادات أخرى',
   'systemAdmin.settings.sections.atm.register': 'سجل الماكينات والتسويات والفروع',
   'systemAdmin.settings.sections.fleet.fuelCards': 'بطاقات الوقود',
@@ -30988,6 +31020,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.keys.atm.branchLinks': 'فروع تعمل معًا',
   'systemAdmin.settings.keys.atm.mail.branchCategories': 'تصنيف Outlook لكل فرع',
   'systemAdmin.settings.keys.atm.maintenanceLeaderDepartmentIds': 'إدارات قائمة القائد',
+  'systemAdmin.settings.keys.atm.crewJobTitleIds': 'وظائف طاقم الصراف الآلي',
   'systemAdmin.settings.keys.atm.display': 'شكل صفحات الصراف الآلي',
   'systemAdmin.settings.keys.atm.register.bankLabels': 'أسماء البنوك في قائمة التشغيل',
   'systemAdmin.settings.keys.atm.register.branchCodes': 'أكواد الفروع في ملف سجل الماكينات',
@@ -31093,7 +31126,9 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
     'التصنيف الذي يُضاف في Outlook إلى رسالة الصيانة ليبيّن الفرع الذي سُجِّلت عليه. يُستخدم فقط للفرع الذي ليس له تصنيف في «إعدادات الصراف الآلي»، وإن لم يوجد تصنيف تُعلَّم الرسالة مقروءة دون تصنيف.',
   'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds':
-    'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون»، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك قائدًا أو أخصائيًا. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
+    'يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون» ما لم تُحدَّد وظائف طاقم الصراف الآلي، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها.',
+  'systemAdmin.settings.descriptions.atm.crewJobTitleIds':
+    'يُدرَج في «القادة والأخصائيون» موظفو الفروع الذين يشغلون هذه الوظائف أيًّا كانت إداراتهم، كلٌّ في فرعه، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. وإن لم تُحدَّد أي وظيفة، يُدرَج موظفو إدارات قائمة القائد.',
   'systemAdmin.settings.descriptions.atm.display':
     'حجم الكلام، وهل يكون عريضًا، ودرجة لون خطوط الجداول في كل صفحات الصراف الآلي. يُضبط من إعدادات الصراف الآلي، في «شكل الصفحات».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
@@ -35387,7 +35422,7 @@ const ar: Record<string, string> = {
   'atm.settings.links.added': 'تم ربط الفرعين.',
   'atm.settings.leaders.title': 'موظفو الصراف الآلي — قائمة القائد',
   'atm.settings.leaders.hint':
-    'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون»، كلٌّ في فرعه، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك قائدًا أو أخصائيًا.',
+    'يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون»، كلٌّ في فرعه، ما لم تُحدَّد وظائف في «طاقم الصراف الآلي — الوظائف»، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره.',
   'atm.settings.leaders.byName': 'لم تُحدَّد أي إدارة، لذلك تُستخدم إدارة الصراف الآلي باسمها.',
   'atm.settings.leaders.noneFound':
     'لم تُحدَّد أي إدارة ولا توجد إدارة باسم الصراف الآلي، لذلك قائمة القائد فارغة. حدّد إدارة موظفي الصراف الآلي.',
@@ -35398,6 +35433,18 @@ const ar: Record<string, string> = {
   'atm.settings.leaders.unknown': 'إدارة لم تعد نشطة',
   'atm.settings.leaders.none': 'لا توجد إدارات نشطة للاختيار منها.',
   'atm.settings.leaders.saved': 'تم حفظ إدارات قائمة القائد.',
+  'atm.settings.crewTitles.title': 'طاقم الصراف الآلي — الوظائف',
+  'atm.settings.crewTitles.hint':
+    'يُدرَج في «القادة والأخصائيون» كلُّ موظف يشغل إحدى الوظائف المحددة هنا، كلٌّ في فرعه وأيًّا كانت إدارته، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. وإن لم تُحدَّد أي وظيفة، يُدرَج موظفو «موظفو الصراف الآلي — قائمة القائد».',
+  'atm.settings.crewTitles.label': 'الوظائف',
+  'atm.settings.crewTitles.empty':
+    'لم تُحدَّد أي وظيفة، لذلك يُدرَج موظفو «موظفو الصراف الآلي — قائمة القائد».',
+  'atm.settings.crewTitles.count': 'عدد مَن يشغلون هذه الوظائف الآن: {{count}}',
+  'atm.settings.crewTitles.inactive': 'موقوفة',
+  'atm.settings.crewTitles.missing': 'غير موجودة',
+  'atm.settings.crewTitles.unknown': 'وظيفة غير معروفة',
+  'atm.settings.crewTitles.reset': 'استخدام موظفي قائمة القائد',
+  'atm.settings.crewTitles.saved': 'تم حفظ وظائف طاقم الصراف الآلي',
   'atm.settings.display.title': 'شكل الصفحات',
   'atm.settings.display.hint':
     'حجم الكلام، وهل يكون عريضًا، ودرجة لون خطوط الجداول — في كل صفحات الصراف الآلي ولكل المستخدمين. البيانات لا تتغير، يتغير شكل عرضها فقط.',
@@ -36233,7 +36280,8 @@ const ar: Record<string, string> = {
   'atm.crew.pools.emptySpecialists': 'لا يوجد أخصائيون — يُحدَّدون في «القادة والأخصائيون»',
   // §20: لم يُحدَّد دور أي أحد من طاقم الفرع بعد.
   'atm.crew.pools.noRoles':
-    'لم يُحدَّد بعد قائد ولا أخصائي من طاقم هذا الفرع، ولا تعرض اللوحة إلا مَن حُدِّد دوره في «القادة والأخصائيون».',
+    'لم يُحدَّد بعد قائد ولا أخصائي ولا احتياطي من طاقم هذا الفرع، ولا تعرض اللوحة إلا مَن حُدِّد دوره في «القادة والأخصائيون».',
+  'atm.crew.pools.reserves': 'الاحتياطي · {{count}}',
   'atm.crew.pools.rolesLink': 'تحديد القادة والأخصائيين',
   'atm.crew.viewOnly': 'لا تملك صلاحية تخطيط هذه اللوحة في هذا الفرع — العرض فقط',
   // ── «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md App. A.2–A.3، S6) ──
@@ -36281,6 +36329,8 @@ const ar: Record<string, string> = {
   'atm.crew.roster.link': 'إعدادات الصراف الآلي',
   'atm.crew.roster.emptyBranch':
     'لا يوجد في هذا الفرع موظفون في الإدارات المحددة في «موظفو الصراف الآلي — قائمة القائد» على «إعدادات الصراف الآلي». حدِّد هناك إدارة الصراف الآلي في هذا الفرع.',
+  'atm.crew.roster.emptyTitles':
+    'لا يوجد في هذا الفرع موظفون يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف» على «إعدادات الصراف الآلي».',
   'atm.crew.placedTwice': '{{morning}} صباحي · {{evening}} مسائي',
   'atm.crew.short.leader': 'لا يوجد قائد بعد',
   'atm.crew.undo.kind.addEvening': 'إضافة صف مسائي للسيارة {{row}}',
@@ -36310,6 +36360,10 @@ const ar: Record<string, string> = {
   'atm.crew.refusal.person.WRONG_SLOT': '{{name}} قائد، فلا يوضع في خانة الأخصائي',
   'atm.crew.refusal.person.NO_ROLE':
     '{{name}} لم يُحدَّد دوره بعد في «القادة والأخصائيون»، فلا يُعيَّن على اللوحة حتى يُحدَّد',
+  'atm.crew.refusal.person.RESERVE_SLOT': '{{name}} احتياطي، فلا يوضع إلا في خانة القائد',
+  'atm.crew.drop.reserveSlot': 'لا يُعيَّن احتياطي في خانة أخصائي',
+  'atm.crew.wrongSlot.held.reserve':
+    'احتياطي — بقي في هذه الخانة من قبل أن يُحدَّد احتياطيًا. أخرِجه، أو انقله إلى خانة القائد.',
   'atm.crew.refusal.plan.VAN_SHIFT_TAKEN': 'للسيارة صف آخر في الوردية نفسها',
   'atm.crew.refusal.plan.PAIR_TAKEN': 'الصف مرتبط بصف آخر في الوردية نفسها — حدّث الصفحة',
   'atm.crew.refusal.plan.PERSON_SHIFT_TAKEN': '{{name}} على صفين في الوردية نفسها',
@@ -36331,18 +36385,25 @@ const ar: Record<string, string> = {
   'atm.crewRoles.columns.role': 'الدور',
   'atm.crewRoles.role.leader': 'قائد',
   'atm.crewRoles.role.specialist': 'أخصائي',
+  'atm.crewRoles.role.reserve': 'احتياطي',
   'atm.crewRoles.unset': 'لم يُحدَّد بعد',
   'atm.crewRoles.search': 'بحث بالاسم أو الكود',
-  'atm.crewRoles.counts': 'القادة {{leaders}} · الأخصائيون {{specialists}} · لم يُحدَّد {{unset}}',
-  'atm.crewRoles.rule': 'القائد يوضع في خانة القائد فقط، والأخصائي في أي خانة',
+  'atm.crewRoles.counts':
+    'القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · لم يُحدَّد {{unset}}',
+  'atm.crewRoles.rule': 'القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة',
+  'atm.crewRoles.source.jobTitles':
+    'يُدرَج هنا موظفو الفرع الذين يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف».',
+  'atm.crewRoles.source.departments':
+    'يُدرَج هنا موظفو الفرع في إدارات «موظفو الصراف الآلي — قائمة القائد».',
   'atm.crewRoles.saved.leader': 'تم: {{name}} قائدًا',
   'atm.crewRoles.saved.specialist': 'تم: {{name}} أخصائيًا',
+  'atm.crewRoles.saved.reserve': 'تم: {{name}} احتياطيًا',
   'atm.crewRoles.failed': 'تعذَّر حفظ دور {{name}}',
   'atm.crewRoles.empty': 'لا يوجد موظفون في طاقم الصراف الآلي لهذا الفرع',
   'atm.crewRoles.noMatch': 'لا توجد نتائج لـ «{{term}}»',
   // §20: مَن لم يُحدَّد دوره لا يظهر على اللوحة.
   'atm.crewRoles.unsetNotice':
-    'مَن لم يُحدَّد دوره بعد لا يظهر على لوحة تشغيلة الصراف الآلي حتى يُحدَّد قائدًا أو أخصائيًا.',
+    'مَن لم يُحدَّد دوره بعد لا يظهر على لوحة تشغيلة الصراف الآلي حتى يُحدَّد قائدًا أو أخصائيًا أو احتياطيًا.',
   // ── The attendance handoff of 22 November ───────────────────────────────────
   // «ساعات العمل» as a settings tab, the repeated-scan log, the daily sheet's new table and
   // hero, the employee pop-up, and «ملفات الموظفين» as folders.

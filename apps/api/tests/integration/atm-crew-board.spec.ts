@@ -79,6 +79,7 @@ const D_RACE = shift(50); // case 14b
 const D_COLOUR = shift(51); // case 11c
 const D_PAIR = shift(52); // case 11d
 const D_PAIR_SHIFT = shift(53); // case 11d, a tab from before switching a pair's shift
+const D_RESERVE = shift(54); // case 15b (§21)
 const ROSTER_DAYS = [D_LINK, D_READ, D_REACH, D_RULES, D_TAKEN, D_WHOLE, D_STALE, D_PEOPLE, D_VANS];
 const PAST = shift(-2);
 
@@ -357,7 +358,11 @@ const saved = async (
   expect(res.status, JSON.stringify(res.body)).toBe(200);
   return data<AtmCrewPlanResultDto>(res);
 };
-const setRole = async (employeeId: string, roleName: 'leader' | 'specialist', branchId = A) => {
+const setRole = async (
+  employeeId: string,
+  roleName: 'leader' | 'specialist' | 'reserve',
+  branchId = A,
+) => {
   const res = await call('put', `/atm/crew-roles/${employeeId}`, token.org, {
     branchId,
     role: roleName,
@@ -1297,6 +1302,76 @@ describe('D7 / D10 / refusals', () => {
     const kept2 = await saved(D_PEOPLE, A, [kept(main, { plannedTime: '10:00' })]);
     expect(kept2.vans.find((v) => v.vehicleId === t01)?.main?.specialist2EmployeeId).toBe(specA3);
     await setRole(specA3, 'specialist');
+  });
+
+  // §21 (RT-7–RT-9) — the owner, 2026-12-08: a reserve sits «خانة القائد بس». Newly placed in a
+  // specialist's slot he is refused in his own words (`RESERVE_SLOT`); in «القائد» he is taken; a
+  // specialist re-set «احتياطي» while seated in «أخصائي 1» keeps that seat (§10.10), and is refused
+  // when moved to «أخصائي 2».
+  it('15b — a reserve takes the leader’s slot only; a seat held from before stays', async () => {
+    const refusedOn = async (rows: SaveAtmCrewRow[]) => {
+      const res = await save(D_RESERVE, A, rows);
+      expect(res.status, JSON.stringify(res.body)).toBe(422);
+      expect(errorOf(res).code).toBe(ErrorCodes.ATM_CREW_PERSON_REFUSED);
+      return errorOf(res).details ?? [];
+    };
+    await setRole(specA2, 'reserve');
+    try {
+      expect(await refusedOn([row({ specialist1EmployeeId: specA2 })])).toEqual([
+        { field: 'body.rows.0.specialist1EmployeeId', code: 'RESERVE_SLOT', message: specA2 },
+      ]);
+      expect(
+        await refusedOn([
+          row({ leaderEmployeeId: specA3 }),
+          row({ specialist2EmployeeId: specA2 }),
+        ]),
+      ).toEqual([
+        { field: 'body.rows.1.specialist2EmployeeId', code: 'RESERVE_SLOT', message: specA2 },
+      ]);
+      // «القائد» takes him; the board answers his role.
+      const led = await saved(D_RESERVE, A, [row({ leaderEmployeeId: specA2 })]);
+      expect(led.vehiclelessRows.map((r) => r.leaderEmployeeId)).toEqual([specA2]);
+      expect(led.people.find((p) => p.employeeId === specA2)).toMatchObject({
+        role: 'reserve',
+        roleRecorded: true,
+      });
+
+      // specA1 seated in «أخصائي 1», then re-set «احتياطي»: kept on a save that keeps him.
+      const first = led.vehiclelessRows[0];
+      if (first === undefined) throw new Error('the row is saved');
+      const seated = await saved(D_RESERVE, A, [
+        kept(first),
+        row({ shift: 'evening', specialist1EmployeeId: specA1 }),
+      ]);
+      const seat = seated.vehiclelessRows.find((r) => r.specialist1EmployeeId === specA1);
+      const lead = seated.vehiclelessRows.find((r) => r.leaderEmployeeId === specA2);
+      if (seat === undefined || lead === undefined) throw new Error('both rows are saved');
+      await setRole(specA1, 'reserve');
+      const keptSeat = await saved(D_RESERVE, A, [
+        kept(lead),
+        kept(seat, { plannedTime: '18:00' }),
+      ]);
+      expect(keptSeat.vehiclelessRows.find((r) => r.id === seat.id)?.specialist1EmployeeId).toBe(
+        specA1,
+      );
+      // Moved to «أخصائي 2»: a new seat, refused.
+      expect(
+        await refusedOn([
+          kept(lead),
+          kept(seat, { specialist1EmployeeId: null, specialist2EmployeeId: specA1 }),
+        ]),
+      ).toEqual([
+        { field: 'body.rows.1.specialist2EmployeeId', code: 'RESERVE_SLOT', message: specA1 },
+      ]);
+      // A leader in a specialist's slot keeps B2's own code.
+      await setRole(leaderA, 'leader');
+      expect(await refusedOn([row({ specialist1EmployeeId: leaderA })])).toEqual([
+        { field: 'body.rows.0.specialist1EmployeeId', code: 'WRONG_SLOT', message: leaderA },
+      ]);
+    } finally {
+      await setRole(specA1, 'specialist');
+      await setRole(specA2, 'specialist');
+    }
   });
 
   it('16 — the person newly placed must be of the crew, here, and at work', async () => {

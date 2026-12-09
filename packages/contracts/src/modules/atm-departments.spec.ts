@@ -8,7 +8,7 @@
 //   · none named either → nobody ('none').
 // The units are invented.
 import { describe, expect, it } from 'vitest';
-import { atmStaffDepartments, isAtmDepartmentName } from './atm-departments.js';
+import { atmCrewStaff, atmStaffDepartments, isAtmDepartmentName } from './atm-departments.js';
 
 const unit = (id: string, ar: string, en: string) => ({ id, name: { ar, en } });
 
@@ -57,5 +57,56 @@ describe('atmStaffDepartments — the one list both sides read', () => {
   it('reads names with the name test, unchanged («Treatment» is no ATM word)', () => {
     expect(isAtmDepartmentName(TECH.name)).toBe(false);
     expect(isAtmDepartmentName(ATM_B.name)).toBe(true);
+  });
+});
+
+// §21 (S13, RT-4) — the titles path. The owner, 2026-12-08: «عاوز اى حد الوظيفة بتاعته فى الوظايف دى
+// ما عدا مدير القطاع يظهر فى شاشة». While `atm.crewJobTitleIds` holds ids, the ATM crew is every
+// holder of one of them. Cash transfer is not changed by them (G-35): it reads the staff list
+// alone (`atmStaffDepartments`). The ids are invented.
+const TITLE_A = '64d000000000000000000c01';
+const TITLE_B = '64d000000000000000000c02';
+
+describe('atmCrewStaff — which path the ATM crew is drawn from (RT-4)', () => {
+  it('titles ticked: the titles path, the ids lower-cased, the departments still carried', () => {
+    const departments = atmStaffDepartments([ATM_A.id], ACTIVE);
+    expect(atmCrewStaff([TITLE_A.toUpperCase(), TITLE_B], departments)).toEqual({
+      source: 'jobTitles',
+      jobTitleIds: [TITLE_A, TITLE_B],
+      departmentIds: [ATM_A.id],
+    });
+  });
+
+  it('titles ticked twice in two cases: each once', () => {
+    const departments = atmStaffDepartments([], ACTIVE);
+    expect(atmCrewStaff([TITLE_A, TITLE_A.toUpperCase()], departments).jobTitleIds).toEqual([
+      TITLE_A,
+    ]);
+  });
+
+  it('no title: exactly the staff list’s source — configured, byName, none', () => {
+    expect(atmCrewStaff([], atmStaffDepartments([CASH_A.id], ACTIVE))).toEqual({
+      source: 'configured',
+      jobTitleIds: [],
+      departmentIds: [CASH_A.id],
+    });
+    expect(atmCrewStaff([], atmStaffDepartments([], ACTIVE))).toEqual({
+      source: 'byName',
+      jobTitleIds: [],
+      departmentIds: [ATM_A.id, ATM_B.id, ATM_EN.id],
+    });
+    expect(atmCrewStaff([], atmStaffDepartments([], [CASH_A]))).toEqual({
+      source: 'none',
+      jobTitleIds: [],
+      departmentIds: [],
+    });
+  });
+
+  it('copies, never the caller’s arrays', () => {
+    const titles = [TITLE_A];
+    const departments = atmStaffDepartments([ATM_A.id], ACTIVE);
+    const staff = atmCrewStaff(titles, departments);
+    expect(staff.jobTitleIds).not.toBe(titles);
+    expect(staff.departmentIds).not.toBe(departments.effectiveIds);
   });
 });

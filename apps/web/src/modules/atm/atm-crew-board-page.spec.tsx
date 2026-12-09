@@ -240,7 +240,7 @@ describe('assembled from the CIT board’s pieces (D12 option (b), §10.3)', () 
     expect(PAGE).toContain('flagFilters={false}');
     expect(PAGE).toContain('capacity={1}');
     expect(PAGE).toMatch(
-      /offer=\{\{\s*list: \(search\) => atmSlotPickList\(crew, rows, picker, search\),\s*roles: atmSlotRoles\(picker\.slot\),/u,
+      /offer=\{\{\s*list: \(search\) => atmSlotPickList\(crew, rows, picker, search, roleOf\),\s*roles: atmSlotRoles\(picker\.slot\),/u,
     );
     expect(PAGE).toContain('model={ATM_SWAP_MODEL}');
     // An archived «القطاع» stays on its row in the swap, as an archived type does: the save refuses
@@ -641,6 +641,19 @@ describe('the notices of §10.8 item 4', () => {
     expect(render()).not.toContain('data-atm-crew-notice="emptyBranch"');
   });
 
+  // §21 (RT-5): titles ticked, nobody of the branch holding one — its own notice.
+  it('titles ticked, nobody of this branch holding one', () => {
+    const html = render({
+      board: { peopleSource: 'jobTitles', people: [person(L1, { inCrew: false })] },
+    });
+    expect(html).toContain('data-atm-crew-notice="emptyTitles"');
+    expect(html).toContain(t('atm.crew.roster.emptyTitles'));
+    expect(html).not.toContain('data-atm-crew-notice="emptyBranch"');
+    expect(render({ board: { peopleSource: 'jobTitles' } })).not.toContain(
+      'data-atm-crew-notice="emptyTitles"',
+    );
+  });
+
   it('none in reach — one line, and no table', () => {
     const none = render({ context: { branches: [], defaultBranchId: null } });
     expect(none).toContain(t('atm.crew.branchNone'));
@@ -734,5 +747,115 @@ describe('who may plan', () => {
     expect(html).toContain(t('atm.crew.viewOnly'));
     expect(html).not.toContain('data-crew-plan-save');
     expect(html).not.toContain('data-row-add-evening');
+  });
+});
+
+// §21 (RT-9–RT-12) — the owner, 2026-12-08: «الاحتياطى يظهر مكان القائد بس فى الاخر خالص لون مختلف
+// عن القادة», and asked where he sits: «خانة القائد بس».
+describe('§21 — the reserve on the board', () => {
+  const R1 = 'e5000000000000000000a031';
+  const R2 = 'e5000000000000000000a032';
+  const S2 = 'e5000000000000000000a012';
+  const poolOf = (html: string, pool: 'captains' | 'specialists'): string => {
+    const at = html.indexOf(`data-plan-pool="${pool}"`);
+    expect(at, pool).toBeGreaterThan(-1);
+    return html.slice(at, html.indexOf('</section>', at));
+  };
+  const withReserves = (): AtmCrewPersonDto[] => [
+    person(R1, { role: 'reserve' }),
+    person(L1, { role: 'leader' }),
+    person(R2, { role: 'reserve' }),
+    person(S1),
+  ];
+
+  it('the leaders’ pool draws the reserves after every leader, under «الاحتياطي · N», in their tone', () => {
+    const html = render({ board: { people: withReserves() } });
+    const leaders = poolOf(html, 'captains');
+    const tail = leaders.indexOf('data-plan-pool-tail="true"');
+    expect(tail).toBeGreaterThan(leaders.indexOf(`data-crew-chip="${L1}"`));
+    expect(leaders.indexOf(`data-crew-chip="${R1}"`)).toBeGreaterThan(tail);
+    expect(leaders.indexOf(`data-crew-chip="${R2}"`)).toBeGreaterThan(tail);
+    expect(text(leaders)).toContain(t('atm.crew.pools.reserves', { count: '٢' }));
+    for (const id of [R1, R2]) {
+      const chip = tagOf(leaders, `data-crew-chip="${id}"`);
+      expect(chip).toContain('data-role-tone="extra"');
+      expect(chip).toContain('bg-purple-600');
+    }
+    expect(tagOf(leaders, `data-crew-chip="${L1}"`)).not.toContain('data-role-tone');
+    // Never colour alone: the chip says it.
+    expect(leaders).toMatch(
+      new RegExp(`aria-label="[^"]* — ${t('atm.crewRoles.role.reserve')}"`, 'u'),
+    );
+    // The specialists' pool is unchanged.
+    const specialists = poolOf(html, 'specialists');
+    expect(specialists).not.toContain('data-plan-pool-tail');
+    expect(specialists).not.toContain(`data-crew-chip="${R1}"`);
+  });
+
+  it('no reserve in the branch: no heading', () => {
+    expect(poolOf(render(), 'captains')).not.toContain('data-plan-pool-tail');
+  });
+
+  it('N is every reserve of the pool, before the search; the heading only while the tail lists one', () => {
+    const pools = PAGE.slice(PAGE.indexOf('{PLAN_POOLS.map((pool) => {'));
+    expect(pools).toContain('atmPoolListing(crew, pool, rows, queries[pool], isReserve)');
+    expect(pools).toMatch(
+      /listing\.reserves\.listed\.length > 0\s*\?\s*\{\s*heading: t\('atm\.crew\.pools\.reserves', \{\s*count: formatNumber\(listing\.reserves\.total, locale\),?\s*\}\),/u,
+    );
+  });
+
+  it('a refused drop of a reserve toasts his own words; a leader’s keeps WRONG_SLOT’s', () => {
+    const say = PAGE.slice(
+      PAGE.indexOf('const sayRefusal = ('),
+      PAGE.indexOf('// ── A slot’s list (P3)'),
+    );
+    expect(say).toMatch(
+      /refusedAsWrongSlot\(decision\.reason\) && roleOf\(employeeId\) === 'reserve'/u,
+    );
+    expect(say).toContain("t('atm.crew.drop.reserveSlot', vars)");
+    expect(say).toContain("t('atm.crew.refusal.person.RESERVE_SLOT', vars)");
+    expect(say).toContain("'atm.crew.refusal.person.WRONG_SLOT'");
+    expect(t('atm.crew.refusal.person.RESERVE_SLOT', { name: 'س' })).toContain('احتياطي');
+  });
+
+  it('«القائد»’s strip ends «ثم الاحتياطي» only while the branch has a reserve', () => {
+    expect(PAGE).toMatch(
+      /roles: atmSlotRoles\(picker\.slot\),[^}]*?extraLast:\s*picker\.slot === 'captain' && crew\.some\(\(member\) => isReserve\(member\.employeeId\)\),/u,
+    );
+  });
+
+  it('a reserve held in a specialist’s slot keeps it, ringed in his own words', () => {
+    const html = render({
+      board: {
+        people: [...withReserves(), person(S2)],
+        vans: [
+          {
+            vehicleId: V1,
+            vehicleCode: 'ATM-T51',
+            uncoded: null,
+            onRoster: true,
+            drivers: [],
+            isAtmVan: true,
+            main: saved('r5000000000000000000a001', {
+              vehicleId: V1,
+              specialist1EmployeeId: R1,
+            }),
+            evening: null,
+          },
+        ],
+      },
+    });
+    // His seat — the pool lists him too, placed.
+    expect(html).toMatch(
+      new RegExp(`data-crew-chip="${R1}"[^>]*data-wrong-slot="notSpecialist"`, 'u'),
+    );
+    expect(html).toContain(t('atm.crew.wrongSlot.held.reserve'));
+  });
+
+  it('the page gives the shared pieces the reserve’s tone through P9', () => {
+    expect(PAGE).toContain('<CrewPlanExtraRoleProvider value={extraRole}>');
+    expect(PAGE).toMatch(/has: isReserve,\s*look: RESERVE_LOOK,/u);
+    expect(PAGE).toContain("wordKey: 'atm.crewRoles.role.reserve'");
+    expect(PAGE).toContain("heldKey: 'atm.crew.wrongSlot.held.reserve'");
   });
 });

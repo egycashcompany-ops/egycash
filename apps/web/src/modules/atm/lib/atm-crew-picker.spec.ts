@@ -1,13 +1,23 @@
 // «لوحة تشغيلة الصراف الآلي» — the list a slot opens (docs/12-planning/atm-crew-board.md §10.10,
-// §12.7): its sections, the leader's list offering the leaders then the specialists, a specialist's
-// list never a leader. Invented ids and names only.
+// §12.7, §21 RT-12): its sections, the leader's list offering the leaders, then the specialists, then
+// the reserves last in each part; a specialist's list never a leader nor a reserve. The list reads
+// each person's ATM role through the page's `roleOf`. Invented ids and names only.
 import { describe, expect, it } from 'vitest';
-import { type AtmCrewPersonDto } from '@ecms/contracts';
+import { type AtmCrewPersonDto, type AtmCrewRole } from '@ecms/contracts';
 import { atmCrewMember, vehiclelessAtmRow, type AtmPlanRow } from './atm-crew-plan';
 import { atmSlotPickList, atmSlotRoles } from './atm-crew-picker';
 
-const person = (id: string, role: AtmCrewPersonDto['role'], over: Partial<AtmCrewPersonDto> = {}) =>
-  atmCrewMember({
+/** Each person's ATM role, as the page's `roleOf` reads it. */
+const ROLES = new Map<string, AtmCrewRole>();
+const roleOf = (employeeId: string): AtmCrewRole => ROLES.get(employeeId) ?? 'specialist';
+
+const person = (
+  id: string,
+  role: AtmCrewPersonDto['role'],
+  over: Partial<AtmCrewPersonDto> = {},
+) => {
+  ROLES.set(id, role);
+  return atmCrewMember({
     employeeId: id,
     code: id.slice(-4),
     fullNameAr: `موظف تجريبي ${id.slice(-2)}`,
@@ -21,6 +31,7 @@ const person = (id: string, role: AtmCrewPersonDto['role'], over: Partial<AtmCre
     availability: null,
     ...over,
   });
+};
 
 const L1 = 'e7000000000000000000a001';
 const L2 = 'e7000000000000000000a002';
@@ -67,6 +78,7 @@ describe('atmSlotPickList', () => {
       rows,
       { key: morning.key, slot: 'captain' },
       '',
+      roleOf,
     );
     expect(options.map((one) => [one.member.employeeId, one.section])).toEqual([
       [L1, 'free'],
@@ -90,8 +102,14 @@ describe('atmSlotPickList', () => {
   it('offers nobody whose role is not recorded, nor counts him free', () => {
     const unrecorded = person('e7000000000000000000a021', 'specialist', { roleRecorded: false });
     for (const slot of ['captain', 'specialist1', 'specialist2'] as const) {
-      const before = atmSlotPickList(members, rows, { key: morning.key, slot }, '');
-      const list = atmSlotPickList([...members, unrecorded], rows, { key: morning.key, slot }, '');
+      const before = atmSlotPickList(members, rows, { key: morning.key, slot }, '', roleOf);
+      const list = atmSlotPickList(
+        [...members, unrecorded],
+        rows,
+        { key: morning.key, slot },
+        '',
+        roleOf,
+      );
       expect(
         list.options.map((one) => one.member.employeeId),
         slot,
@@ -106,6 +124,7 @@ describe('atmSlotPickList', () => {
       rows,
       { key: morning.key, slot: 'specialist1' },
       '',
+      roleOf,
     );
     expect(options.map((one) => one.member.employeeId)).toEqual([S1, S2, S3]);
   });
@@ -116,6 +135,7 @@ describe('atmSlotPickList', () => {
       rows,
       { key: evening.key, slot: 'specialist2' },
       '',
+      roleOf,
     );
     expect(options.map((one) => [one.member.employeeId, one.section])).toEqual([
       [S2, 'free'],
@@ -125,9 +145,70 @@ describe('atmSlotPickList', () => {
   });
 
   it('never offers whoever sits in this very slot, and narrows by the search', () => {
-    const { options } = atmSlotPickList(members, rows, { key: busy.key, slot: 'captain' }, '');
+    const { options } = atmSlotPickList(
+      members,
+      rows,
+      { key: busy.key, slot: 'captain' },
+      '',
+      roleOf,
+    );
     expect(options.map((one) => one.member.employeeId)).not.toContain(L2);
-    const searched = atmSlotPickList(members, rows, { key: morning.key, slot: 'captain' }, 'a012');
+    const searched = atmSlotPickList(
+      members,
+      rows,
+      { key: morning.key, slot: 'captain' },
+      'a012',
+      roleOf,
+    );
     expect(searched.options.map((one) => one.member.employeeId)).toEqual([S2]);
+  });
+});
+
+// §21 (RT-12) — «فى الاخر خالص»: in «القائد»'s list the reserves come after the leaders and the
+// specialists, in each part; a specialist's list does not list them (B2 extended, «خانة القائد بس»).
+describe('atmSlotPickList — the reserves (§21)', () => {
+  const R1 = 'e7000000000000000000a031';
+  const R2 = 'e7000000000000000000a032';
+  const withReserves = [
+    person(R1, 'reserve'),
+    ...members,
+    person(R2, 'reserve', { availability: 'absent' }),
+  ];
+
+  it('«القائد»: leaders, specialists, then reserves — free, seated, away', () => {
+    const { options, free } = atmSlotPickList(
+      withReserves,
+      rows,
+      { key: morning.key, slot: 'captain' },
+      '',
+      roleOf,
+    );
+    expect(options.map((one) => [one.member.employeeId, one.section])).toEqual([
+      [L1, 'free'],
+      [S1, 'free'],
+      [S2, 'free'],
+      [R1, 'free'],
+      [L2, 'seated'],
+      [S3, 'away'],
+      [R2, 'away'],
+    ]);
+    expect(options.find((one) => one.member.employeeId === R1)?.pickable).toBe(true);
+    expect(free).toBe(3);
+  });
+
+  it('a specialist’s slot lists no reserve', () => {
+    for (const slot of ['specialist1', 'specialist2'] as const) {
+      const { options } = atmSlotPickList(
+        withReserves,
+        rows,
+        { key: morning.key, slot },
+        '',
+        roleOf,
+      );
+      expect(
+        options.map((one) => one.member.employeeId),
+        slot,
+      ).toEqual([S1, S2, S3]);
+    }
   });
 });

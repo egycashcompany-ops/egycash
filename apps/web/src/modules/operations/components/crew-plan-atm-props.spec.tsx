@@ -11,6 +11,8 @@
 // P6 (the swap's model) is driven in `lib/crew-swap-model.spec.ts`; this file draws its dialog half.
 // P7 `byHand` on the row's colour (2026-12-08, «عاوز انا اللى احدد اللون … او محطش الوان خالص»):
 //   only the colour picked on the row — no «لون النوع», «بدون لون» is null.
+// §21 (RT-16, «احتياطي»): P9 one more role in its own tone and word, P8 a pool's tail under its own
+//   heading, and P3's `extraLast`.
 //
 // The suite runs in node with no DOM (`vitest.config.ts`): the pieces are rendered to static markup,
 // the hooks read through a probe, and the one hover card that cannot open here read as source.
@@ -35,11 +37,13 @@ import { formatNumber } from '../../../shared/lib/format';
 import { EMPTY_POOL_QUERY, vehiclelessRow, type PlanPool, type PlanRow } from '../lib/crew-plan';
 import { type PickOption } from '../lib/crew-picker';
 import { type SwapModel, type SwapRules } from '../lib/crew-swap';
+import { CrewPlanChip } from './CrewPlanChip';
 import { PlanMemberCardBody } from './CrewPlanMemberCard';
 import { CrewPlanPool } from './CrewPlanPools';
 import { CrewPlanSlot } from './CrewPlanSlot';
 import { useSlotPickerParts, type SlotPickerProps } from './CrewSlotPicker';
 import { CrewSwapDialog } from './CrewSwapDialog';
+import { CrewPlanExtraRoleProvider, type CrewPlanExtraRole } from './crew-plan-tone';
 import { isColourChange, RowColourPicker, RowColourSwatches } from './CrewPlanControls';
 import { PALETTE, rowColourChoices } from '../lib/type-colours';
 import {
@@ -690,5 +694,293 @@ describe('P7 — `byHand`: a row takes only the colour picked on it', () => {
     const pick = picker.slice(picker.indexOf('const pick = '), picker.indexOf('const none = '));
     expect(pick).toContain('if (isColourChange(value, next, byHand)) onChange(next);');
     expect(pick).not.toContain('next !== value');
+  });
+});
+
+// ── P9 — one more role drawn in its own tone (§21, RT-16) ──────────────────────────────────────────
+// The ATM board's «احتياطي»: a reserve reaches these pieces as a «قائد» (`isCaptain`), and the page
+// says who he is through `CrewPlanExtraRoleProvider` — his tone, his word, his held ring's words.
+// CIT passes nothing, so every piece draws as today.
+
+const RESERVE = person('9300001', 'ماجد رفعت شكري', { isCaptain: true });
+const EXTRA: CrewPlanExtraRole = {
+  has: (employeeId) => employeeId === RESERVE.employeeId,
+  look: {
+    fill: 'test-extra-fill',
+    pale: 'test-extra-pale',
+    flat: 'test-extra-flat',
+    dot: 'test-extra-dot',
+    mark: 'test-extra-mark',
+    pill: 'test-extra-pill',
+  },
+  wordKey: 'atm.crewRoles.role.reserve',
+  heldKey: 'atm.crew.wrongSlot.held.reserve',
+};
+const extra = (node: ReactNode): JSX.Element => (
+  <CrewPlanExtraRoleProvider value={EXTRA}>{node}</CrewPlanExtraRoleProvider>
+);
+const word = t('atm.crewRoles.role.reserve');
+
+const chip = (
+  member: OperationsCrewMemberDto,
+  over: Partial<Parameters<typeof CrewPlanChip>[0]> = {},
+): JSX.Element => (
+  <CrewPlanChip
+    member={member}
+    variant="pool"
+    selected={false}
+    dragging={false}
+    canPlan
+    onSelect={() => undefined}
+    onRemove={() => undefined}
+    onDragStart={() => undefined}
+    onDragEnd={() => undefined}
+    {...over}
+  />
+);
+/** The opening tag of the chip of one person. */
+const chipTag = (html: string, member: OperationsCrewMemberDto): string =>
+  new RegExp(`<div[^>]*data-crew-chip="${member.employeeId}"[^>]*>`).exec(html)?.[0] ?? '';
+/** The chip's button's accessible name. */
+const chipName = (html: string): string =>
+  /data-cell-control="chip"[^>]*aria-label="([^"]*)"|aria-label="([^"]*)"[^>]*data-cell-control="chip"/u
+    .exec(html)
+    ?.slice(1)
+    .find((one) => one !== undefined) ?? '';
+
+describe('P9 — `CrewPlanExtraRoleProvider`: one more role, in its own tone and word', () => {
+  it('absent (CIT): every chip as today — the role’s own fill, no tone mark', () => {
+    const html = render(chip(RESERVE));
+    expect(chipTag(html, RESERVE)).toContain('data-role="captain"');
+    expect(chipTag(html, RESERVE)).not.toContain('data-role-tone');
+    expect(chipTag(html, RESERVE)).toContain('bg-emerald-600');
+    expect(chipName(html)).not.toContain(word);
+  });
+
+  it('present: the extra look and word for `has` only — a leader keeps his', () => {
+    const html = render(extra(chip(RESERVE)));
+    const tag = chipTag(html, RESERVE);
+    expect(tag).toContain('data-role-tone="extra"');
+    expect(tag).toContain('test-extra-fill');
+    expect(tag).not.toContain('bg-emerald-600');
+    // Still CIT's captain to every rule that reads the role.
+    expect(tag).toContain('data-role="captain"');
+    const leader = render(extra(chip(LEADER)));
+    expect(chipTag(leader, LEADER)).not.toContain('data-role-tone');
+    expect(chipTag(leader, LEADER)).toContain('bg-emerald-600');
+  });
+
+  it('the chip’s accessible name ends « — {word}» — plain, in a wrong slot, and away', () => {
+    expect(chipName(render(extra(chip(RESERVE))))).toMatch(new RegExp(` — ${word}$`, 'u'));
+    const wrong = render(
+      extra(
+        chip(RESERVE, {
+          variant: 'seat',
+          wrongSlot: { why: 'notSpecialist', badge: 'ب', reason: 'سبب تجريبي' },
+        }),
+      ),
+    );
+    expect(chipName(wrong)).toMatch(new RegExp(`سبب تجريبي — ${word}$`, 'u'));
+    const away = render(extra(chip({ ...RESERVE, availability: 'absent' })));
+    expect(chipTag(away, RESERVE)).toContain('test-extra-pale');
+    expect(chipName(away)).toMatch(new RegExp(` — ${word}$`, 'u'));
+  });
+
+  it('a seated chip’s ✕ sits on the extra flat tone', () => {
+    const html = render(extra(chip(RESERVE, { variant: 'seat' })));
+    expect(html).toMatch(
+      /data-chip-actions="true"[^>]*test-extra-flat|test-extra-flat[^>]*data-chip-actions/u,
+    );
+  });
+
+  it('the card: the pill in the extra tone and word; `data-plan-member-role` still CIT’s', () => {
+    const plain = render(<PlanMemberCardBody member={RESERVE} mayReadCrew seat={null} />);
+    expect(plain).not.toContain('data-role-tone');
+    expect(text(plain)).toContain(t('operations.crewPlan.role.captain'));
+    const html = render(extra(<PlanMemberCardBody member={RESERVE} mayReadCrew seat={null} />));
+    expect(html).toContain('data-plan-member-card="captain"');
+    expect(html).toMatch(
+      /data-plan-member-role="captain"[^>]*data-role-tone="extra"|data-role-tone="extra"[^>]*data-plan-member-role="captain"/u,
+    );
+    expect(html).toContain('test-extra-pill');
+    expect(text(html)).toContain(word);
+  });
+
+  it('a held ring says `heldKey` for `notSpecialist`; anybody else keeps today’s words', () => {
+    const held = (member: OperationsCrewMemberDto): JSX.Element => (
+      <CrewPlanSlot
+        rowKey="van:v-1"
+        rowName="ATM-T01"
+        slot="specialist1"
+        seats={[{ member, wrong: 'notSpecialist', refused: false, seatedAt: null }]}
+        canPlan
+        selected={null}
+        dragging={null}
+        overDecision={null}
+        decide={() => null}
+        listOpen={false}
+        onSelect={() => undefined}
+        onRemove={() => undefined}
+        onOpenList={() => undefined}
+        onPlace={() => undefined}
+        onDragStart={() => undefined}
+        onDragEnd={() => undefined}
+        capacity={1}
+      />
+    );
+    expect(render(extra(held(RESERVE)))).toContain(t('atm.crew.wrongSlot.held.reserve'));
+    const leader = render(extra(held(LEADER)));
+    expect(leader).not.toContain(t('atm.crew.wrongSlot.held.reserve'));
+    expect(leader).toContain(t('operations.crewPlan.wrongSlot.held.notSpecialist'));
+    expect(render(held(RESERVE))).not.toContain(t('atm.crew.wrongSlot.held.reserve'));
+  });
+
+  it('the slot list’s avatar takes the extra mark', () => {
+    const options: PickOption[] = [RESERVE, LEADER].map((member) => ({
+      member,
+      section: 'free',
+      seat: null,
+      away: null,
+      pickable: true,
+    }));
+    const offer = { list: () => ({ options, free: 2 }), roles: ['captain'] as const };
+    expect(picker({ offer })).not.toContain('test-extra-mark');
+    const html = render(
+      extra(
+        <Parts
+          target={{ key: LOOSE.key, slot: 'captain' }}
+          slotName={t('atm.crew.columns.leader')}
+          rowName="بدون سيارة (١)"
+          sheet={false}
+          members={[LEADER, RESERVE]}
+          rows={[LOOSE]}
+          ready
+          seatLabel={() => null}
+          onPick={() => undefined}
+          onClose={() => undefined}
+          offer={offer}
+        />,
+      ),
+    );
+    expect(html.match(/test-extra-mark/gu)).toHaveLength(1);
+  });
+
+  it('«تبديل»’s dot takes the extra dot', () => {
+    const rows = [
+      van('ATM-T01', {
+        slots: { captain: [RESERVE.employeeId], specialist1: [], specialist2: [] },
+      }),
+      van('ATM-T02'),
+    ];
+    const dialog = (
+      <CrewSwapDialog
+        aKey={rows[0]?.key ?? ''}
+        rows={rows}
+        rowName={(row) => row.vehicleCode ?? '—'}
+        member={() => RESERVE}
+        rules={{ roleOf: () => 'captain', awayOf: () => null, typeMayGo: () => true }}
+        shiftTypes={[]}
+        colourName={(colour) => colour}
+        locale="ar"
+        onApply={() => undefined}
+        onClose={() => undefined}
+        initial={{ bKey: rows[1]?.key ?? '' }}
+      />
+    );
+    expect(render(dialog)).not.toContain('test-extra-dot');
+    expect(render(extra(dialog))).toContain('test-extra-dot');
+  });
+});
+
+// ── P8 — a pool's tail under its own heading (§21, RT-10) ──────────────────────────────────────────
+
+describe('P8 — `tail`: more people after `listed`, under a heading of their own', () => {
+  const heading = 'الاحتياطي · ١';
+
+  it('absent: the pool as today', () => {
+    const html = render(pool());
+    expect(html).not.toContain('data-plan-pool-tail');
+  });
+
+  it('present: the tail after `listed`, under its heading, with P9’s dot', () => {
+    const html = render(extra(pool({ tail: { heading, listed: [RESERVE] } })));
+    expect(html).toContain('data-plan-pool-tail="true"');
+    expect(text(html)).toContain(heading);
+    expect(html.indexOf(`data-crew-chip="${LEADER.employeeId}"`)).toBeLessThan(
+      html.indexOf('data-plan-pool-tail'),
+    );
+    expect(html.indexOf('data-plan-pool-tail')).toBeLessThan(
+      html.indexOf(`data-crew-chip="${RESERVE.employeeId}"`),
+    );
+    expect(html).toContain('test-extra-dot');
+    // Without P9, no dot.
+    expect(render(pool({ tail: { heading, listed: [RESERVE] } }))).not.toContain('test-extra-dot');
+  });
+
+  it('the empty line and `emptyHint` only when both parts are empty', () => {
+    const hint = <span data-test-pool-hint="true">تلميح تجريبي</span>;
+    const tailOnly = render(
+      pool({ listed: [], total: 1, emptyHint: hint, tail: { heading, listed: [RESERVE] } }),
+    );
+    expect(tailOnly).not.toContain('data-test-pool-hint');
+    expect(text(tailOnly)).not.toContain(t('operations.crewPlan.pools.empty.captains'));
+    const searched = render(
+      pool({
+        listed: [],
+        total: 1,
+        query: { search: 'ماجد', flags: [] },
+        tail: { heading, listed: [RESERVE] },
+      }),
+    );
+    expect(text(searched)).not.toContain(t('operations.crewPlan.pools.noMatch'));
+    const both = render(
+      pool({ listed: [], total: 0, emptyHint: hint, tail: { heading, listed: [] } }),
+    );
+    expect(both).toContain('data-test-pool-hint');
+  });
+});
+
+// ── P3 — `extraLast`: «ثم {word}» at the end of the strip (§21, RT-12) ─────────────────────────────
+
+describe('P3 — `offer.extraLast`', () => {
+  const offer = (extraLast?: boolean) => ({
+    list: () => ({ options: [], free: 0 }),
+    roles: ['captain', 'specialist'] as const,
+    ...(extraLast === undefined ? {} : { extraLast }),
+  });
+  const strip = (html: string): string =>
+    /<div[^>]*data-picker-offers=[\s\S]*?<\/div>/u.exec(html)?.[0] ?? '';
+
+  const parts = (extraLast?: boolean): string =>
+    render(
+      extra(
+        <Parts
+          target={{ key: LOOSE.key, slot: 'captain' }}
+          slotName={t('atm.crew.columns.leader')}
+          rowName="بدون سيارة (١)"
+          sheet={false}
+          members={[]}
+          rows={[LOOSE]}
+          ready
+          seatLabel={() => null}
+          onPick={() => undefined}
+          onClose={() => undefined}
+          offer={offer(extraLast)}
+        />,
+      ),
+    );
+
+  it('absent or false: the strip as today', () => {
+    expect(strip(parts())).not.toContain('data-picker-offers-extra');
+    expect(strip(parts(false))).not.toContain('data-picker-offers-extra');
+    expect(strip(picker({ offer: offer(true) }))).not.toContain('data-picker-offers-extra');
+  });
+
+  it('true: ends «ثم {word}» with P9’s dot', () => {
+    const html = parts(true);
+    expect(html).toContain('data-picker-offers-extra="true"');
+    const after = text(html.slice(html.indexOf('data-picker-offers-role="specialist"')));
+    expect(after).toContain(`${t('operations.crewPlan.picker.then')} ${word}`);
+    expect(html).toContain('test-extra-dot');
   });
 });

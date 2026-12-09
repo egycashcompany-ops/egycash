@@ -99,6 +99,9 @@ describe('atmStaffDepartmentIds — ATM’s own list, the one the ATM board offe
     await atmStaffDepartmentIds();
     expect(calls.probed).toEqual([AtmSettingKeys.MaintenanceLeaderDepartmentIds]);
     expect(calls.resolved).toHaveLength(1);
+    // Never ATM's crew job titles: cash transfer is not changed by them (§21, G-35 — the owner,
+    // 2026-12-08: «نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى»).
+    expect(calls.probed).not.toContain(AtmSettingKeys.CrewJobTitleIds);
   });
 
   it('ATM not loaded (the key undeclared): the name rule alone, and the setting never read', async () => {

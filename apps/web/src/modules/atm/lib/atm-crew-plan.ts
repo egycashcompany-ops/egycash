@@ -53,10 +53,13 @@ import {
 import {
   CREW_SLOTS,
   isBlankRow,
+  listPool,
   rowPeople,
   sameRow,
   type CrewRole,
   type CrewSlot,
+  type PlanPool,
+  type PlanPoolQuery,
   type PlanRow,
   type WrongSlot,
 } from '../../operations/lib/crew-plan';
@@ -1159,7 +1162,9 @@ export const atmPlanRefusal = (
  * specialist (`CrewPlanChip`), with no flag. §20 (the owner, 2026-12-06: «هيعلم على الناس بس اللى
  * عنده ان يكون قائد او اخصائى»): «أخصائي» (`isSpecialist`) only when it is RECORDED on «القادة
  * والأخصائيون» — somebody with no role recorded holds neither mark, so he is in neither pool and no
- * slot's list offers him; where he already sits he still reads red (D7).
+ * slot's list offers him; where he already sits he still reads red (D7). §21 (RT-7, RT-16): a
+ * reserve («احتياطي», «خانة القائد بس») is `isCaptain` and not `isSpecialist` — CIT's pieces read him
+ * a captain-only: in «القادة», marked, fitting «القائد» only; P9 gives him his tone and word.
  */
 export const atmCrewMember = (person: AtmCrewPersonDto): OperationsCrewMemberDto => ({
   employeeId: person.employeeId,
@@ -1172,7 +1177,7 @@ export const atmCrewMember = (person: AtmCrewPersonDto): OperationsCrewMemberDto
   requirements: {
     id: `atm-role:${person.employeeId}`,
     employeeId: person.employeeId,
-    isCaptain: person.role === 'leader',
+    isCaptain: person.role === 'leader' || person.role === 'reserve',
     isSpecialist: person.role === 'specialist' && person.roleRecorded,
     hasWeapon: false,
     hasSignature: false,
@@ -1194,21 +1199,69 @@ export const atmCrewMember = (person: AtmCrewPersonDto): OperationsCrewMemberDto
   availability: person.availability,
 });
 
-/** The ATM role a board member was adapted with (`atmCrewMember`): a «قائد» is a leader. */
-export const atmRoleOfMember = (
-  member: Pick<OperationsCrewMemberDto, 'requirements'>,
-): AtmCrewRole => (member.requirements?.isCaptain === true ? 'leader' : 'specialist');
-
-/** CIT's role words (the shared pieces') for an ATM role: a leader is CIT's `captain`. */
+/**
+ * CIT's role words (the shared pieces') for an ATM role: a leader is CIT's `captain`, and so (§21) is
+ * a reserve — he fits «القائد» only, as a captain-only does; a specialist is CIT's `specialist`.
+ */
 export const citRoleOf = (role: AtmCrewRole): CrewRole =>
-  role === 'leader' ? 'captain' : 'specialist';
+  role === 'specialist' ? 'specialist' : 'captain';
 
 /**
- * A seat a role does not fit (B2), in the shared pieces' words — only a leader in a specialist's
- * slot (`notSpecialist`): a specialist in the leader's slot is not marked.
+ * A seat a role does not fit (B2), in the shared pieces' words — a leader or (§21) a reserve in a
+ * specialist's slot (`notSpecialist`): a specialist in the leader's slot is not marked.
  */
 export const atmWrongSlotOf = (role: AtmCrewRole, slot: CrewSlot): WrongSlot | null =>
   atmCrewSlotFits(role, ATM_SLOT_OF[slot]) ? null : 'notSpecialist';
+
+/** One pool as the ATM board lists it (§21, RT-10): its own part, then the reserves' tail. */
+export interface AtmPoolListing {
+  /** The pool's own people as `listPool` lists them — for «القادة», the leaders only. */
+  listed: OperationsCrewMemberDto[];
+  /** «القادة»'s tail: every reserve, listed after every leader; empty for «الأخصائيون». */
+  reserves: { listed: OperationsCrewMemberDto[]; total: number };
+  /** Both parts, counted before the search, as `listPool`'s are. */
+  total: number;
+  /** «متاح N» — both parts: on no row and not away. */
+  free: number;
+}
+
+/**
+ * The leaders' pool with the reserves at the very end — the owner, 2026-12-08: «الاحتياطى يظهر مكان
+ * القائد بس فى الاخر خالص» — after every leader, the placed and the away ones included; inside each
+ * part the pool's own order (free, placed, away; CIT's `listPool`, not edited). `total` and `free`
+ * add both parts before the search; `reserves.total` is every reserve of the pool before the search;
+ * the search narrows both. «الأخصائيون» is `listPool` as before, with an empty tail. `isReserve`:
+ * the page's own reading of the ATM role (`roleOf(id) === 'reserve'`).
+ */
+export const atmPoolListing = (
+  crew: readonly OperationsCrewMemberDto[],
+  pool: PlanPool,
+  rows: readonly PlanRow[],
+  query: PlanPoolQuery,
+  isReserve: (employeeId: string) => boolean,
+): AtmPoolListing => {
+  if (pool !== 'captains') {
+    return { ...listPool(crew, pool, rows, query), reserves: { listed: [], total: 0 } };
+  }
+  const leaders = listPool(
+    crew.filter((member) => !isReserve(member.employeeId)),
+    pool,
+    rows,
+    query,
+  );
+  const reserves = listPool(
+    crew.filter((member) => isReserve(member.employeeId)),
+    pool,
+    rows,
+    query,
+  );
+  return {
+    listed: leaders.listed,
+    reserves: { listed: reserves.listed, total: reserves.total },
+    total: leaders.total + reserves.total,
+    free: leaders.free + reserves.free,
+  };
+};
 
 // ── Marks and names ──────────────────────────────────────────────────────────────────────────────
 

@@ -225,6 +225,20 @@ describe('the way in is atmSettings.manage', () => {
   });
 });
 
+// ── §21 — «طاقم الصراف الآلي — الوظائف» ─────────────────────────────────────────
+describe('the ATM crew’s job titles card (§21, RT-1)', () => {
+  it('sits right after «موظفو الصراف الآلي — قائمة القائد»', () => {
+    const html = render(<AtmSettingsPage />);
+    /** Where a card's own title is drawn — as an element's whole text, never inside a hint. */
+    const titleAt = (key: string): number => html.indexOf(`>${t(key)}<`);
+    const leaders = titleAt('atm.settings.leaders.title');
+    const titles = titleAt('atm.settings.crewTitles.title');
+    expect(leaders).toBeGreaterThan(-1);
+    expect(titles).toBeGreaterThan(leaders);
+    expect(titleAt('atm.settings.display.title')).toBeGreaterThan(titles);
+  });
+});
+
 // ── The mailbox card ────────────────────────────────────────────────────────
 describe('«بريد الصيانة — بنك مصر»', () => {
   it('shows the stored values, and a stored secret as kept — never as a value', () => {

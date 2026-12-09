@@ -17,3 +17,22 @@ export const SHIFT_CHIP_TONE = {
     'border-indigo-400 bg-indigo-50 text-indigo-800 dark:border-indigo-400/60 dark:bg-indigo-500/15 dark:text-indigo-200',
   both: 'border-sky-400 bg-sky-50 text-sky-800 dark:border-sky-400/60 dark:bg-sky-500/15 dark:text-sky-200',
 } as const;
+
+/**
+ * «احتياطي» — the reserve's tone (docs/12-planning/atm-crew-board.md §21.6, RT-11): the owner,
+ * 2026-12-08, «الاحتياطى يظهر مكان القائد بس فى الاخر خالص لون مختلف عن القادة». Purple, in light and
+ * dark: not the «مسائي» chip's indigo above, not a role's green, blue or red (`CrewPlanChip`), not the
+ * roles screen's amber leader or sky specialist. White text stays at or above 4.5:1 at rest and under
+ * the hover (purple-600 5.4:1, -700 7.0:1, -800 8.7:1), so the hover darkens. Never colour alone: the
+ * pool's heading «الاحتياطي · N», the chip's accessible name and the card's word say it (P9's keys).
+ * The shared pieces draw it through `CrewPlanExtraRoleProvider`; `toggle` is the roles screen's.
+ */
+export const RESERVE_LOOK = {
+  fill: 'bg-purple-600 hover:bg-purple-700 dark:bg-purple-700 dark:hover:bg-purple-800',
+  pale: 'bg-purple-600/[0.12] text-purple-900/70 ring-1 ring-inset ring-purple-600/25 dark:bg-purple-400/[0.08] dark:text-purple-100/55 dark:ring-purple-400/20',
+  flat: 'bg-purple-700 dark:bg-purple-800',
+  dot: 'bg-purple-600 dark:bg-purple-500',
+  mark: 'bg-purple-600 dark:bg-purple-600',
+  pill: 'bg-purple-600 dark:bg-purple-700',
+  toggle: 'bg-purple-600 text-white shadow-sm dark:bg-purple-600/90',
+} as const;

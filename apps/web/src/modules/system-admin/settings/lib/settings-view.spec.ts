@@ -87,6 +87,7 @@ describe('placementOf — by department, then section, not by the code that decl
     ['fleet.report.endorsedByName', 'fleet', 'reports'],
     ['operations.crewDepartmentIds', 'operations', 'crew'],
     ['atm.maintenanceLeaderDepartmentIds', 'atm', 'maintenance'],
+    ['atm.crewJobTitleIds', 'atm', 'crew'],
     ['atm.mail.branchCategories', 'atm', 'mail'],
     ['atm.register.branchCodes', 'atm', 'register'],
     ['atm.settlements.banks', 'atm', 'register'],
@@ -102,6 +103,12 @@ describe('placementOf — by department, then section, not by the code that decl
   // why this is asserted now: the first flag would otherwise land under Other on the day it ships.
   it('knows the feature-flag namespace even though no flag exists yet', () => {
     expect(placementOf('flag.hr.ocrIntake')).toEqual({ department: 'general', section: 'featureFlags' });
+  });
+
+  // §21 (S13): the ATM crew's job titles get a section of their own, «طاقم التشغيلة», right after the
+  // leader list's.
+  it('lists ATM’s crew section right after its maintenance section', () => {
+    expect(SETTING_SECTIONS.atm).toEqual(['maintenance', 'crew', 'mail', 'register', 'more']);
   });
 
   it('puts a new key of a known department in that department’s «more» section, not in Other', () => {

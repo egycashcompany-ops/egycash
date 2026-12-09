@@ -13,6 +13,7 @@ import {
   ATM_BRANCH_LINK_ISSUES,
   ATM_BRANCH_LINKS_MAX,
   ATM_BRANCH_MOVE_BLOCKERS,
+  ATM_CREW_JOB_TITLES_MAX,
   ATM_BRANCH_MOVE_COLLECTIONS,
   ATM_BRANCH_MOVE_MERGES,
   ATM_BRANCH_MOVE_RUN_STATES,
@@ -22,6 +23,7 @@ import {
   AtmBranchMoveCollectionSchema,
   AtmBranchMoveParamsSchema,
   SaveAtmBranchLinksSchema,
+  SaveAtmCrewJobTitlesSchema,
   SaveAtmMailboxConfigSchema,
   atmBranchLinkIssues,
   atmBranchMoveTotal,
@@ -411,5 +413,37 @@ describe('the move of a linked source’s data — «نقل البيانات»',
   it('names its run states, and is audited under an action of its own', () => {
     expect(ATM_BRANCH_MOVE_RUN_STATES).toEqual(['running', 'done', 'failed']);
     expect(AUDIT_ACTIONS).toContain('atmBranchMove');
+  });
+});
+
+// §21 (S13, RT-1, RT-2) — the HR job titles of the ATM crew, ticked on /atm/settings «طاقم الصراف
+// الآلي — الوظائف». The owner, 2026-12-08: «أعلّم عليها في الإعدادات».
+describe('SaveAtmCrewJobTitlesSchema (atm.crewJobTitleIds)', () => {
+  it('is declared under its own key', () => {
+    expect(AtmSettingKeys.CrewJobTitleIds).toBe('atm.crewJobTitleIds');
+  });
+
+  it('takes a hundred ids, refuses a hundred and one', () => {
+    expect(ATM_CREW_JOB_TITLES_MAX).toBe(100);
+    expect(SaveAtmCrewJobTitlesSchema.safeParse({ jobTitleIds: ids(100) }).success).toBe(true);
+    expect(SaveAtmCrewJobTitlesSchema.safeParse({ jobTitleIds: ids(101) }).success).toBe(false);
+  });
+
+  it('takes none — the leader list’s departments decide again', () => {
+    expect(SaveAtmCrewJobTitlesSchema.parse({ jobTitleIds: [] })).toEqual({ jobTitleIds: [] });
+  });
+
+  it('is strict: an extra key is refused', () => {
+    expect(
+      SaveAtmCrewJobTitlesSchema.safeParse({ jobTitleIds: [], departmentIds: [] }).success,
+    ).toBe(false);
+  });
+
+  it('takes an id in capitals (the server lower-cases it) and refuses a word', () => {
+    const [id] = ids(1, 'a');
+    expect(
+      SaveAtmCrewJobTitlesSchema.safeParse({ jobTitleIds: [String(id).toUpperCase()] }).success,
+    ).toBe(true);
+    expect(SaveAtmCrewJobTitlesSchema.safeParse({ jobTitleIds: ['driver'] }).success).toBe(false);
   });
 });

@@ -97,6 +97,7 @@ describe('atm module manifest (ATM Operations port)', () => {
       '/atm/branch-links',
       '/atm/control',
       '/atm/crew-board',
+      '/atm/crew-job-titles',
       '/atm/crew-roles',
       '/atm/display',
       '/atm/leaders',

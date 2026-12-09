@@ -1366,6 +1366,19 @@ export const AtmSettingKeys = {
    */
   MaintenanceLeaderDepartmentIds: 'atm.maintenanceLeaderDepartmentIds',
   /**
+   * HR job-title ids of the ATM crew (docs/12-planning/atm-crew-board.md §21, RT-1). The owner,
+   * 2026-12-08: «atm/crew-roles عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير القطاع يظهر فى
+   * شاشة», and asked how the titles are chosen: «أعلّم عليها في الإعدادات» — ticked on /atm/settings
+   * «طاقم الصراف الآلي — الوظائف», so a title added later is a tick, never a release (no title's NAME
+   * is written in code). While it holds ids, «القادة والأخصائيون» lists every employed holder of one
+   * of them, each in their branch and whatever their department. DEFAULT EMPTY: the departments of
+   * `MaintenanceLeaderDepartmentIds` decide, exactly as before. The leader pickers never read it,
+   * and neither does cash transfer: its crew screens leave out the staff list's departments only
+   * (S8-2), so a titled holder in a cash-transfer department is offered there too (§21, G-35 — the
+   * owner: «نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى هبقى ابعتهملك»).
+   */
+  CrewJobTitleIds: 'atm.crewJobTitleIds',
+  /**
    * branchId → the mailbox category name that marks a mail as that branch's.
    *
    * The legacy reader tagged every message it stored with one hard-coded "Green Category"

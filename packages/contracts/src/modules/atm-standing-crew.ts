@@ -1,0 +1,102 @@
+// «الطاقم الثابت للصراف الآلي» — the ATM standing crew's wire (module `atm`;
+// docs/12-planning/atm-crew-board.md §22, §22.7.2).
+//
+// «/atm/crew-board عاوز اعمل منها الطاقم الثابت برضو» (ST-req) and «لا عاوزها زى الحركه كدا»
+// (ST-shape): a page of its own, like Fleet's «الطقم الثابت», drawn with the ATM board's pieces —
+// one branch, no date; the board shows it by itself on every day not yet saved (ST-alone). The
+// owner's answers, each a rule below:
+//   · ST-shifts «صباحي ومسائي» — each van has a standing main row («صباحي» or «صباحي ومسائي») and,
+//     when it has one, its standing «مسائي» row: a row is (van, van slot) and nothing else (SC-2);
+//   · ST-fields «كل حاجة في الصف» and ST-colour «يحفظ اللون كمان» — every field of the board's row
+//     is kept, the row's colour included (SC-3); no notes (A2), and no pair token: every standing
+//     row has its van, and the board's plan schema refuses a token on a row with one (SC-2).
+//
+// Derived from the board's row (`SaveAtmCrewRowSchema`), so a field the board's row gains reaches the
+// standing row too; the plan rules are the board's own refinement (SC-21).
+import { z } from 'zod';
+import { objectId, type LocalizedString } from '../common/index.js';
+import { type OperationsSectorDto, type OperationsShiftTypeDto } from './operations.js';
+import { type OperationsUncodedVehicleDto } from './operations-vehicle-codes.js';
+import { ATM_BRANCH_LINKS_MAX } from './atm-settings.js';
+import type { AtmCrewPeopleSource } from './atm-departments.js';
+import {
+  SaveAtmCrewRowSchema,
+  atmCrewPlanIssuesToZod,
+  type AtmCrewPersonDto,
+  type AtmCrewRowDto,
+} from './atm-crew.js';
+
+/** `GET /atm/standing-crew` — `branchId` required, as on the board; no date (SC-1). */
+export const AtmStandingCrewQuerySchema = z.object({ branchId: objectId() }).strict();
+export type AtmStandingCrewQuery = z.infer<typeof AtmStandingCrewQuerySchema>;
+
+/**
+ * One standing row: the board's row with a van required and no pair token (SC-2), its colour kept
+ * (SC-3). Strict: a `pairToken` (even null), notes or a date is refused.
+ */
+export const SaveAtmStandingRowSchema = SaveAtmCrewRowSchema.omit({ pairToken: true })
+  .extend({ vehicleId: objectId() })
+  .strict();
+export type SaveAtmStandingRow = z.infer<typeof SaveAtmStandingRowSchema>;
+
+/**
+ * `POST /atm/standing-crew` — the whole page of one branch under its version (SC-6, §22.7.3): a live
+ * row of the page's vans no `id` names is deleted. `version` is the page branch's head as read;
+ * `filedAs` the page's, sent back exactly — a link changed since the read answers 409 stale. The
+ * board's own refinement: a standing row is a board row with no token, so `PAIR_TAKEN` cannot arise.
+ */
+export const SaveAtmStandingCrewSchema = z
+  .object({
+    branchId: objectId(),
+    version: z.number().int().min(0),
+    filedAs: z
+      .array(objectId())
+      .min(1)
+      .max(ATM_BRANCH_LINKS_MAX + 1),
+    rows: z.array(SaveAtmStandingRowSchema).max(500),
+  })
+  .strict()
+  .superRefine(atmCrewPlanIssuesToZod);
+export type SaveAtmStandingCrew = z.infer<typeof SaveAtmStandingCrewSchema>;
+
+/** One saved standing row: the board's row, always with its van, never a pair token. */
+export type AtmStandingRowDto = Omit<AtmCrewRowDto, 'vehicleId' | 'pairToken'> & {
+  vehicleId: string;
+};
+
+/** One van of the standing page: every active ATM van of the branch is one (SC-4). */
+export interface AtmStandingVanDto {
+  vehicleId: string;
+  vehicleCode: string;
+  /** Named by its plate when its code names nothing (Round 32's rule). */
+  uncoded: OperationsUncodedVehicleDto | null;
+  /** Its standing «صباحي» or «صباحي ومسائي» row. */
+  main: AtmStandingRowDto | null;
+  /** Its standing «مسائي» row. */
+  evening: AtmStandingRowDto | null;
+}
+
+/** `GET /atm/standing-crew` — one branch, no date (§22.7.5). */
+export interface AtmStandingCrewDto {
+  branch: { id: string; name: LocalizedString };
+  canPlan: boolean;
+  /** The page branch's head; 0 before its first save. */
+  version: number;
+  /** The page branch, then every source linked to it — sent back by the save. */
+  filedAs: string[];
+  /** Every active ATM van filed as the branch, in Fleet's vehicle-code order (SC-4, SC-28). */
+  vans: AtmStandingVanDto[];
+  /** Today's workshop, as context only — never enforced (SC-20). */
+  workshopVehicleIds: string[];
+  /** Vans whose code and plate both name nothing and no standing row holds — left out, counted (SC-28). */
+  unidentifiedVehicles: number;
+  /** The branch's ATM crew and the seated outsiders, each with `availability: null` (SC-27). */
+  people: AtmCrewPersonDto[];
+  peopleSource: AtmCrewPeopleSource;
+  sectors: OperationsSectorDto[];
+  directions: string[];
+  shiftTypes: OperationsShiftTypeDto[];
+}
+
+/** `POST /atm/standing-crew`'s answer: the page as saved, and how many rows the save wrote. */
+export type AtmStandingCrewResultDto = AtmStandingCrewDto & { changedCount: number };

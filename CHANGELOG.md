@@ -11,6 +11,13 @@ its entry here in the same PR.
 
 ### Security
 
+- **Two MongoDB driver advisories are waived until 2027-01-08.** «سماح 30 يوم + ترقية لوحدها».
+  GHSA-qmhq-mh7j-xr7c (critical: SRV validation can redirect database traffic, mongodb <7.8.0) and
+  GHSA-77w5-j825-v4qm (high: a timeout can expose another user's reply, mongodb 6.11–6.21) were
+  published after main's last green audit (2026-12-08) and fail the dependency audit on every pull request. Every mongoose 8.x
+  pins the driver to ~6.20.0, so the fix is mongoose 9 (driver ~7.9), a major upgrade of the whole
+  API, done as its own change before the waivers expire.
+
 - **unzipper 0.10.14 → 0.12.5 (GHSA-2756-j7rr-9464, high: Zip Slip in `Extract`)** — fixed, not
   waived. exceljs 4.4.0, the latest release, pins `unzipper@^0.10.11`, so the root `overrides` now
   pin `"unzipper": "^0.12.5"`. The API uses only exceljs's streaming `WorkbookReader`

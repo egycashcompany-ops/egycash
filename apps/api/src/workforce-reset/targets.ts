@@ -193,6 +193,9 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   // is made of specific people, and a role is an attribute row about one person.
   atm_crew_assignments: { action: 'purge', why: 'an ATM crew made of specific people' },
   atm_crew_roles: { action: 'purge', why: 'somebody’s role on the ATM crews' },
+  // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.10.5, SC-23): a standing row
+  // is made of specific people; its head names nobody, so the walk never finds it.
+  atm_standing_crews: { action: 'purge', why: 'an ATM standing crew made of specific people' },
   it_asset_assignments: {
     action: 'purge',
     why: 'an asset held by somebody, or by a department on somebody’s signature — the ASSET survives',

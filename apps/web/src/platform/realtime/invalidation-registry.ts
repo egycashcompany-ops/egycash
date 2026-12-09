@@ -231,6 +231,12 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['atm', 'crewBoard'],
     ['atm', 'crewRoles'],
   ],
+  // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.10.4): a standing row's save
+  // refreshes the standing page and the board — every unsaved day shows the standing crew.
+  'atm.standingCrew': [
+    ['atm', 'standingCrew'],
+    ['atm', 'crewBoard'],
+  ],
 
   // ── Gold ───────────────────────────────────────────────────────────────────
   'gold.bar': goldStockSweep,

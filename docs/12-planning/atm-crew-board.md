@@ -5678,6 +5678,14 @@ van onto every day (SC-11). A blank evening row, and a main row whose shift is �
 content, as on the board. After commit: `auditService.recordMany` (SC-18), then `signalCrewBoard(b, null)`
 (`apps/api/src/modules/atm/crew/crew-signals.ts:17-30`). Answer: the page as read, plus `changedCount`.
 
+**As built (S14.2, 2026-12-09).** "Nothing but its van" also asks that the row has **no colour**
+(`isNothing`, `apps/api/src/modules/atm/standing-crew/standing-crew.service.ts`). The list above names
+no person, sector, direction, time or type, and says it is the web's rule; the web's rule reads the
+colour too (`atmIsBlank` → `isBlankRow`, `rowColour === null`,
+`apps/web/src/modules/operations/lib/crew-plan.ts:311-317`), so a main row holding only a colour is
+content there and is sent. Since the colour is kept (ST-colour «يحفظ اللون كمان»), dropping it on the
+server would lose the colour a desk picked. A main row with only a colour is therefore kept.
+
 #### 22.7.4 Error codes — `packages/contracts/src/errors/index.ts`, after the crew block (`:607-638`)
 
 | Code | HTTP | Details | ar | en |

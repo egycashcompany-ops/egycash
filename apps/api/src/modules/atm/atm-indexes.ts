@@ -53,6 +53,10 @@
 // one role per person. Their keys are ids and days; building them here also brings each collection
 // into being before its first insert, which otherwise happens inside the save's transaction.
 //
+// The standing crew's two collections joined the first group (docs/12-planning/atm-crew-board.md
+// §22.10.5, SC-24): `ux_vehicle_slot` keeps one standing main and one standing evening row per van,
+// `ux_branch` is the standing head's compare-and-set for version 0. Their keys are ids.
+//
 // THE DEFINITIONS ARE READ FROM THE SCHEMAS (`schema.indexes()`), never restated here. ONE INDEX AT
 // A TIME, so a duplicate costs exactly its own index. DUPLICATES ARE REPORTED, NEVER RESOLVED — a
 // legacy `atm_machines` loaded by `npm run atm:import` may violate `ux_branch_code` (risk R-9); the
@@ -86,6 +90,8 @@ import { AtmLegacyImportRunModel } from './migration/legacy-history-run.model';
 import { AtmCrewAssignmentModel } from './crew/crew-assignment.model';
 import { AtmCrewDayModel } from './crew/crew-day.model';
 import { AtmCrewRoleModel } from './crew-roles/crew-role.model';
+import { AtmStandingCrewModel } from './standing-crew/standing-crew.model';
+import { AtmStandingCrewHeadModel } from './standing-crew/standing-crew-head.model';
 import { RETIRED_OPEN_OPERATION_INDEX_NAMES } from './shared/open-operation';
 
 export interface AtmIndexedModel {
@@ -141,6 +147,8 @@ export const atmIndexedModels = (): AtmIndexedModel[] => [
       AtmCrewAssignmentModel,
       AtmCrewDayModel,
       AtmCrewRoleModel,
+      AtmStandingCrewModel,
+      AtmStandingCrewHeadModel,
     ] as unknown as Model<never>[]
   ).map((model) => ({ collection: model.collection.name, model, rowsInLog: true })),
   ...(

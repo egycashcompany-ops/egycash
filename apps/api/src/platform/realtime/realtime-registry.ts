@@ -55,6 +55,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'atm.crewAssignment': { permission: 'atmCrew.view' },
   'atm.crewRole': { permission: 'atmCrew.view' },
   'atm.crewBoard': { permission: 'atmCrew.view' },
+  // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.10.4, SC-17): a standing save
+  // audits each row on the board's key, then sends the branch signal `atm.crewBoard` (no date).
+  'atm.standingCrew': { permission: 'atmCrew.view' },
 
   // ── Gold ───────────────────────────────────────────────────────────────────
   'gold.bar': { permission: 'goldBar.view' },

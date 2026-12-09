@@ -289,9 +289,13 @@ export const LeaverTable = ({
       <table className="w-full min-w-[56rem] border-collapse text-[13px]">
         <thead>
           <tr className="border-b border-[var(--l)] text-start">
-            <th scope="col" className="w-10 px-3 py-2">
-              <span className="sr-only">{t('it.fp.lv.pick')}</span>
-            </th>
+            {/* No tick column at all for a reader: a column of checkboxes that refuse every press
+                reads as something broken rather than as something they may not do. */}
+            {canManage && (
+              <th scope="col" className="w-10 px-3 py-2">
+                <span className="sr-only">{t('it.fp.lv.pick')}</span>
+              </th>
+            )}
             <th scope="col" className="px-3 py-2 text-start font-semibold">
               {t('it.fp.lv.col.onMachine')}
             </th>
@@ -327,18 +331,20 @@ export const LeaverTable = ({
             const selectable = canManage && blocked === null && !open;
             return (
               <tr key={row.rowKey} className="border-b border-[var(--l)] align-top last:border-0">
-                <td className="px-3 py-2.5">
-                  <input
-                    type="checkbox"
-                    id={`lv-${row.rowKey}`}
-                    className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 disabled:opacity-40 dark:border-slate-600"
-                    checked={picked.has(row.rowKey)}
-                    disabled={!selectable}
-                    onChange={(e) => onPick(row.rowKey, e.target.checked)}
-                    aria-label={t('it.fp.lv.pickOne', { id: row.personId })}
-                    title={blocked ?? undefined}
-                  />
-                </td>
+                {canManage && (
+                  <td className="px-3 py-2.5">
+                    <input
+                      type="checkbox"
+                      id={`lv-${row.rowKey}`}
+                      className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 disabled:opacity-40 dark:border-slate-600"
+                      checked={picked.has(row.rowKey)}
+                      disabled={!selectable}
+                      onChange={(e) => onPick(row.rowKey, e.target.checked)}
+                      aria-label={t('it.fp.lv.pickOne', { id: row.personId })}
+                      title={blocked ?? undefined}
+                    />
+                  </td>
+                )}
                 <td className="px-3 py-2.5">
                   <span className="fps-mono block font-semibold">{row.personId}</span>
                   <span className="fps-dim block">{row.personName ?? t('it.fp.lv.noName')}</span>

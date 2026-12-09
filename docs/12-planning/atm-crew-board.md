@@ -66,9 +66,22 @@ transfer is unchanged, S8 included — the owner, later that day: «نقل ال�
 built (RT-15) — and G-29 stays open. It changes §20's ATM people source (RM-4) while a title is
 ticked, and B2 (RM-5) on every install; six gaps are new (G-30…G-35). Its Plan check and its code
 review are in the Review log.
+**§22 is designed, not built (S14; 2026-12-08, revised and reviewed 2026-12-09):** on 2026-12-08 the
+owner asked for a standing crew on the ATM board — «/atm/crew-board عاوز اعمل منها الطاقم الثابت برضو» —
+and, asked, wanted it like Fleet's («لا عاوزها زى الحركه كدا»), for a van's morning row and its evening
+row («صباحي ومسائي»), with everything in the row («كل حاجة في الصف»), shown by itself on every day
+(«يظهر لوحده زي الحركة»); on 2026-12-09 he answered three of its questions: a past day nobody saved
+shows the standing crew with a mark («الطاقم الثابت بعلامة»), a van with a standing crew that Fleet did
+not roster is brought on with its crew («تظهر بطاقمها»), and the row's colour is kept too («يحفظ اللون
+كمان»). §22 adds a page of its own, «الطاقم الثابت للصراف الآلي» (`/atm/standing-crew`), drawn with the
+board's pieces, and two ATM collections; on a day the branch never saved, the board's read answers the
+standing crew projected onto that day by the save's own checks — computed on each read, never written
+— and a saved day speaks as stored, even emptied. It reopens G-13 and supersedes D11's "not carried"
+for «الطاقم الثابت» (DA-11, §1.4); cash transfer is unchanged (SC-22). Its design review (Full
+preset, stages A–E and one re-run) is in the Review log; K-13, K-14 and G-36…G-40 are new.
 What is left is the release work of §13.1–§13.2: the data checks (§21.10's three counts among
 them), the deploy — then the owner ticks the titles and sets the reserves — and the by-hand check of
-§10.15 in a browser.
+§10.15 in a browser; and S14's seven commits (§22.12), then its release (§22.13, §13.2 item 10).
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
 D1–D12 (§3.2), both quoted in full. Every other claim cites code.
 **Targets:** module `operations` (the CIT board, the new «القطاعات» list), module `atm` (the new board
@@ -206,7 +219,8 @@ tests.
 18. The crew job titles, and the day box without its words (S10) — superseded by §20 except JT-9
 19. The crew pages open on a branch (S11)
 20. The crew roles set by hand (S12)
-21. The ATM crew by job title, and the reserve (S13) — designed, not built
+21. The ATM crew by job title, and the reserve (S13)
+22. The ATM standing crew («الطاقم الثابت»), shown by itself on every unsaved day (S14) — designed, not built
 - Appendix A. i18n keys (ar + en)
 - Appendix B. Code bodies
 - Appendix C. Existing specs each slice edits
@@ -223,6 +237,7 @@ tests.
 | OB-open, OB-cit | the owner's request that the crew pages open with data at once, and his answer for cash transfer (2026-12-06) | §3.1, §19.1 |
 | RH-cit, RH-cit-read, RH-told, RH-atm | the owner's words replacing the crew job titles with roles set by hand, as asked and told back (2026-12-06) | §3.1, §20.1 |
 | RT-req, RT-slot, RT-set, RT-cit | the owner's request for the ATM crew by job title and the reserve, his two answers, and his word that cash transfer is not changed now (2026-12-08) | §3.1, §21.1 |
+| ST-req, ST-shape, ST-shifts, ST-fields, ST-alone, ST-past, ST-off, ST-colour | the owner's request for the ATM standing crew and his answers (2026-12-08; ST-past, ST-off and ST-colour 2026-12-09) | §3.1, §22.1 |
 | D1–D12 | the binding decisions | §3.2 |
 | X-1…X-14 | where the code disagrees with a decision, and the smallest correction | §4.1 |
 | R-1…R-13 | resolutions between the two joined sections | §4.2 |
@@ -231,18 +246,22 @@ tests.
 | T1–T20 | today's steps of the CIT save, `plan()` | §7.6 |
 | T-1…T-7 | the stage D–E triage's items (not save steps): T-1…T-5 change the implementing session's decisions, T-6 and T-7 are declined Nits | Review log; §3.2's table |
 | items 47–50; #1…#46 | the review's merged findings (stages A–C; stages D–E) | Review log |
+| A1…A10, B1…B11, D1…D5, IR n, CB n, EY n, RI n, RC n, G1…G11 (in that entry only) | the reviewer items and the re-run's groups of §22's design review — never the owner's A1–A5 and B1–B3, the decisions D1–D12 or the gaps G-n | Review log, "Design review of §22" |
 | re-run Z1…Z6, re-run R1…R10 | the re-run's verified findings (zoom-out; implementation readiness), always written with «re-run» — not the resolutions R-1…R-13, nor stage D–E's reviewer items («zoom-out Z6», «readiness R8») | Review log; §3.2's second table |
-| P1–P6 | opt-in props on the shared web pieces | §10.4 |
-| S0–S13 | implementation slices (commits of one pull request; S8 after the owner's request of §16.1, S9 after his answer of §17.1; S10, after the merge of PR #859, after his request of §18.1; S11 after his request of §19.1; S12 after his words of §20.1, replacing S10 but its day box; S13, after the merge of PR #869, after his request of §21.1 — designed) | §15, §16, §17, §18, §19, §20, §21 |
+| P1–P9 | opt-in props on the shared web pieces (P7 `byHand`, 2026-12-08; P8 and P9 from §21, RT-16); P10 is only named, by §22's G-40, and not built | §10.4, §21.2, §22.14 |
+| S0–S14 | implementation slices (commits of one pull request; S8 after the owner's request of §16.1, S9 after his answer of §17.1; S10, after the merge of PR #859, after his request of §18.1; S11 after his request of §19.1; S12 after his words of §20.1, replacing S10 but its day box; S13, after the merge of PR #869, after his request of §21.1 — built; S14, seven commits S14.1–S14.7, after the merge of PR #883, after his request of §22.1 — designed, not built) | §15, §16, §17, §18, §19, §20, §21, §22.12 |
 | S8-1…S8-10 | S8's decisions | §16.2 |
 | CP-1…CP-12 | the crew-picking screens' decisions (S9) | §17.2 |
 | JT-1…JT-10 | the crew job titles' decisions (S10) — superseded by §20 but JT-9 | §18.2 |
 | OB-1…OB-7 | where the crew pages open (S11) | §19.2 |
 | RM-1…RM-9 | the crew roles set by hand (S12) | §20.2 |
 | RT-1…RT-17 | the ATM crew by job title, and the reserve (S13) | §21.2 |
-| K-1…K-12 | risks | §14.1 |
-| G-1…G-35 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3; G-22, G-23 from S8, G-22 closed by the code review of 2026-12-02; G-24 from that review; G-4 closed by §17; G-25, G-26 from §17; G-27, G-28 from §18, closed as moot by §20; G-29 from §20; G-30…G-34 from §21; G-35 from the code review of §21, which folded G-32 into it) | §14.2, §16.8, §17.7, §18.8, §20.8, §21.12 |
+| SC-1…SC-28 | the ATM standing crew (S14) | §22.4 |
+| save step 1…10; standing step 1…8 | the ATM board's save steps (`POST /atm/crew-board`) as §22 numbers them; the steps of §22's standing save (`POST /atm/standing-crew`) — not T1–T20 | §22.3.3, §22.7.3 |
+| K-1…K-14 | risks (K-13, K-14 from §22) | §14.1, §22.6.4 |
+| G-1…G-40 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3; G-22, G-23 from S8, G-22 closed by the code review of 2026-12-02; G-24 from that review; G-4 closed by §17; G-25, G-26 from §17; G-27, G-28 from §18, closed as moot by §20; G-29 from §20; G-30…G-34 from §21; G-35 from the code review of §21, which folded G-32 into it; G-13 reopened and decided by the owner, designed in §22; G-36…G-40 from §22, G-36 decided by the owner) | §14.2, §16.8, §17.7, §18.8, §20.8, §21.12, §22.14 |
 | F-1…F-6 | follow-ups, not in this work | §14.4 |
+| questions 1–22 | the owner questions of §14.3's batch (19–22 from §22: 19, 21 and 22 answered by the owner on 2026-12-09, 20 with its default) | §14.3, §21.12, §22.15 |
 | D-M1…D-M8, DM-n | decisions of the ATM map spec | `docs/12-planning/atm-map-zones.md` §2 |
 | PC-12 | the decision that wrote the branch-scope rule once in `shared/base` | `docs/12-planning/administration-module-decisions-and-phases.md:97` |
 | ADR-n | an architecture decision record | `docs/03-decisions/ADR-n-*.md` |
@@ -273,7 +292,7 @@ Arabic terms appear in «» everywhere in this document. A route is given where 
 | «متطلبات الطاقم» | crew requirement flags (captain, specialist, weapon, licences …) | `operations_crew_requirements` |
 | «كشف الأطقم» | the crew roster screen, where the flags are set | `/operations/requirements` |
 | «إدارات العمليات» | the CIT crew-departments screen | `/operations/crew-departments`; setting `operations.crewDepartmentIds` |
-| «الطاقم الثابت» | standing crew: a van's usual crew, loaded onto a day | `/operations/standing-crew` |
+| «الطاقم الثابت» | standing crew: a van's usual crew, loaded onto a day; on ATM (§22, designed), shown by itself on every day not yet saved | `/operations/standing-crew`; ATM: `/atm/standing-crew` (§22) |
 | «محصنة» / «محصنات» | a secured shipment / secured shipments, carried by a crew row as legs | `/operations/secured` |
 | «توزيع المحصنات» | secured distribution: the day's secured shipments onto the day's vans | `/operations/secured/distribution` |
 | «تسليم المحصنات» | secured handover: each van's load handed over | `/operations/vault/handover` |
@@ -364,7 +383,9 @@ department, and, with none ticked, anyone who ever got a requirements row, ATM s
 - **Not carried onto the ATM board** (D11, DA-11), and told to the owner (§14.5): «الطاقم الثابت»
   (ATM has none yet, G-13); «ألوان الأنواع» (it writes `operationsCatalog.manage`); the direction
   box's «إضافة إلى القائمة» (it writes `/operations/areas`); the «محصنات» counts (ATM carries no
-  secured shipments). Every other mention of this list points here.
+  secured shipments). Every other mention of this list points here. *«الطاقم الثابت»: reopened by the
+  owner on 2026-12-08 («/atm/crew-board عاوز اعمل منها الطاقم الثابت برضو») and designed in §22 (S14,
+  not built yet); once S14 ships it is carried, like Fleet's, and leaves this list (SC-1, G-13).*
 - **«الطاقم الثابت» and «كشف الأطقم» on CIT are not split by branch** (D2; F-1). The board only loads
   the branch's standing crews (DC-12). The standing crew screen, its save and its «إضافة سيارة» list
   were unchanged by S0–S7 (F-2); `PUT /operations/crew-board/requirements/:employeeId` («كشف
@@ -616,6 +637,21 @@ titles ticked, «مدير قطاع الصراف الالى» not (the list is in
 | RT-set (answer) | «أعلّم عليها في الإعدادات» | The titles are a setting he ticks on «إعدادات الصراف الآلي»; a title added later needs no code change (§21, RT-1). |
 | RT-cit (later the same day) | «الصراف الالى له قادة واخصائيين لوحدهم اللى انا بعتهم / نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى هبقى ابعتهملك» | ATM's leaders and specialists are the titles he sent; cash transfer has other titles, which he will send. Nothing of cash transfer changes now: S8 stays by department (§21, RT-15); until he sends them, G-35. |
 
+**Request and answers, 2026-12-08, and three answers, 2026-12-09** (§22) — the ATM standing crew;
+G-13 reopened by the owner. Each as asked or told, in this order.
+
+| # | Words | What it decides |
+|---|---|---|
+| ST-req (2026-12-08) | «/atm/crew-board عاوز اعمل منها الطاقم الثابت برضو» | A standing crew «الطاقم الثابت» for the ATM board, made from the board (§22, SC-1). It reopens G-13 and supersedes D11's "not carried" for this item. |
+| ST-shape (question) | whether it should be cash transfer's «الطاقم الثابت» (a load button on the board) or Fleet's (the question put to the owner) | — |
+| ST-shape (answer) | «لا عاوزها زى الحركه كدا» | Like Fleet's «الطقم الثابت» (`/fleet/fixed-roster`; «الحركة» is the Fleet module): a page of its own, and no load button (SC-1). |
+| ST-shifts (answer) | «صباحي ومسائي» | Each van has a standing crew for its morning row and, when it has one, its evening row; the day gets both (SC-2). |
+| ST-fields (answer) | «كل حاجة في الصف» | The crew, «القطاع», «الاتجاه», «التوقيت», «النوع» and the shift («صباحي ومسائي» included) are kept with the standing crew; recorded at the time as all of these but the row's colour — the colour by ST-colour below (SC-3). |
+| ST-alone (answer, on how a day gets it) | «يظهر لوحده زي الحركة» | Read with the request (§22.1): a page shaped like «لوحة تشغيلة الصراف الآلي» (drag and drop) where each van's morning and evening rows are set; every day not yet saved, the board opens with the standing crew by itself, with no load button — computed on each read and never written, Fleet's overlay (`apps/api/src/modules/fleet/roster/roster.service.ts:107-123`); a saved day speaks as stored, even emptied; a day changed and saved changes that day only, and the standing crew stays (SC-8, SC-9, SC-16). |
+| ST-past (2026-12-09, question 19) | «الطاقم الثابت بعلامة» | A past day nobody saved shows the standing crew as it is now, marked as not a record of that day, read-only (SC-10, G-36). |
+| ST-off (2026-12-09, question 21) | «تظهر بطاقمها» | A van with a standing crew that Fleet did not roster that day is brought onto the board with its crew, unless the workshop holds it that day (SC-11). |
+| ST-colour (2026-12-09, question 22, asked again after revision 4 made a row's colour hand-picked only) | «يحفظ اللون كمان» | The standing crew keeps the row's colour too, an evening row's included; a day changed and saved changes that day only. It supersedes the earlier record «ما عدا اللون» (SC-3). |
+
 **Approvals, 2026-12-01.** «انطلق» (after the first requests: go). «كمّل، ولما الـ CI يخضر أدمجه»
 (continue, and merge once CI is green): the approval to build this scope and merge the pull request
 when its checks pass. Implementation starts after this review's fixes (§15).
@@ -738,7 +774,7 @@ D12 Web strategy: no copy of the 2,400-line CIT page. Either (a) one board engin
 | D8 | Changed above: the existing `atm.maintenanceLeaderDepartmentIds`, read as the leader list reads it, instead of a new setting and card (R-5); ATM branch links for people, vans and the board's rows (X-9), the board's `filedAs` sent back by the save, and a kept row left where it is filed (changed by the re-run). | §5.3, §5.5, §8.4, §8.6, §8.7 |
 | D9 | One row per person (X-10). | §9 |
 | D10 | As written, except its tint and colour sentences («drawn in a distinct evening tint», «Evening tint wins …»), reversed by the owner on 2026-12-08: DA-10. | §10.9 |
-| D11 | As written. Not carried: the one list of §1.4. | §10.8, §11 |
+| D11 | As written. Not carried: the one list of §1.4 — but «الطاقم الثابت», which the owner reopened on 2026-12-08 (ST-req): **superseded for that item by §22** (SC-1; S14, not built yet). | §10.8, §11, §22 |
 | D12 | **(b)**, with six opt-in props; a seventh, `byHand` (P7), added 2026-12-08. | §10.3–§10.4 |
 
 ---
@@ -820,7 +856,7 @@ Each row is the rule and where it is built; the evidence is in the section it po
 | DA-8 | The bin: a roster van's main row is emptied (its evening row stays); an off-roster van's main row is deleted with its evening row (one step); an evening row and a van-less row are deleted — a van-less row tied to its evening row (revision 5) with that row, in one step, and the tied evening row alone, which unties its morning row. An off-roster van's evening row takes with it the unsaved blank «صباحي» row drawn above it (DA-3, or added when an evening row took the van): alone, that row would be saved as a new row (code review 2026-12-02). | A3 | CIT's bin (`crew-plan.ts:322-345`); an evening row never stands without its main row on screen (DA-3). |
 | DA-9 | «+» shows on a main row with a van, shift «صباحي», no evening row, while planning — and only on a van the save takes for a new seat (§8.7 step 4): an ATM van of the branch (`isAtmVan`, DA-14), off the roster not in the workshop (code review 2026-12-02). (Revised 2026-12-08, revision 5, the owner: «لما بتكون صف من غير عربيه مبيكونش فيه + لا خليه عادى يبقى فيه».) It also shows on a van-less «صباحي» row not yet tied to an evening row: it adds that row's evening row, tied by a new `pairToken`; a van later put on either row goes to both (`giveAtmVan`). | A3 | A «صباحي ومسائي» row has no second row to add. |
 | DA-10 | (Revised 2026-12-08, the owner: «عاوز انا اللى احدد اللون … او محطش الوان خالص».) Every row — «صباحي», «مسائي» or «صباحي ومسائي», with a van or without — takes the colour picked on it from the whole palette, or none; a shift switch never changes it; the type's colour never paints an ATM row. An evening row wears no tone of its own: its ☾ chip and its place directly under its van's main row tell it. Was: a hatched night tone on evening rows, no picker, `rowColour` null. | A3, D10 | The owner's own words; the chip says the shift without relying on colour. |
-| DA-11 | Not carried in v1: the list of §1.4. | D11 | Each writes or reads an Operations surface ATM readers do not hold; the owner is told (§14.5). |
+| DA-11 | Not carried in v1: the list of §1.4. *«الطاقم الثابت» excepted since §22 (SC-1): the owner asked for it on 2026-12-08.* | D11 | Each writes or reads an Operations surface ATM readers do not hold; the owner is told (§14.5). |
 | DA-12 | «تبديل بين سيارتين» only between two rows of the same shift. | — | X-11. |
 | DA-13 | Roles: a toggle saves at once (one `PUT` per person, audited), as «متطلبات الطاقم» does (`operations/crew/crew.routes.ts:66-86`). A person with no role recorded shows «أخصائي» with «لم يُحدَّد بعد». (§18 showed his job title's role with «حسب الوظيفة»; **§20 restored this**, and the screen adds that whoever is not set yet is not on the board, RM-7.) | B3 | The rollout must see who is not set yet. |
 | DA-14 | A person seated on the day who is no longer of the branch's crew, and a van saved on the day that is no longer an active ATM van of the branch, are still shown on their row, marked, and kept by the save; neither is offered for a new seat. | A4 | D3's "nothing silently disappears", on ATM. |
@@ -3158,6 +3194,8 @@ The steps CI runs (`.github/workflows/ci.yml`), each of which every commit passe
    without a role on «القادة والأخصائيون». Give the counts to the owner before the deploy, so the marks
    are set before the boards are used (§13.2 item 6).
 8. **The crew's job titles (§21).** Before the titles are ticked: §21.10's three counts.
+9. **The standing crew (§22).** None needed: its two collections are new and empty, and no existing
+   row changes meaning (§22.13).
 
 ### 13.2 Deploy, in order
 
@@ -3211,6 +3249,10 @@ The steps CI runs (`.github/workflows/ci.yml`), each of which every commit passe
    nobody; a lasting rollback retires them (`retireApplications`, `apps/api/src/seed-navigation.ts:1733`).
 9. **§21 (S13):** deploy, then tick the titles on «طاقم الصراف الآلي — الوظائف» and set the reserves on
    «القادة والأخصائيون» (§21.10); its rollback is §21.10's.
+10. **§22 (S14):** deploy (the two indexes report missing, and boot builds them), then **reload every
+    open board tab** before the first standing save; on staging, time an unsaved day's read against a
+    saved day's (K-13); no grant; then fill the standing crew per branch on «الطاقم الثابت للصراف
+    الآلي», after §21's titles and roles (§22.13); its rollback is §22.13's.
 
 ### 13.3 CHANGELOG and documents
 
@@ -3224,7 +3266,7 @@ entry's words on the leaders' pool, **S11** → one entry under «Changed» (§1
 S9 entry's words on where its screens open, and the S10 entry's on the settings' words (§18.5),
 **S12** → the S10 entry REPLACED by the final behaviour (§20: the roles set by hand; the day box's words
 kept), which amends the ATM entry's words on the leaders' pool again; the S11 entry kept; **S13** → one
-entry under «Changed» (§21.10). S2, S4, S5
+entry under «Changed» (§21.10); **S14** → one entry under «Added», in S14.7 (§22.13). S2, S4, S5
 and S6 add no entry, and their file lists name no `CHANGELOG.md` (§15).
 
 > **Changed** — `branchChoices` (shared): what a one-branch page offers, with each board's plan rule
@@ -3303,6 +3345,8 @@ Documents (in the slice that makes the change true):
 | K-10 | **ATM departments ticked, a branch's copy not ticked:** the leader list's setting is read raw (R-5), so a branch whose ATM department copy is not ticked gets an empty ATM board and roles screen. | The notice `atm.crew.roster.emptyBranch` names the card «موظفو الصراف الآلي — قائمة القائد» and links `/atm/settings` (§10.8); §13.1 item 3; §13.2 item 5. With none ticked, the name rule covers every branch. |
 | K-11 | **History is attributed at back-fill time:** a past CIT row is filed under its van's Fleet branch (else its first member's HR branch) as of the deploy, not as of its day, so a van moved between branches files its old rows under its new branch. | Past days are read-only records and nothing downstream reads `branchId`; the back-fill logs its counts (§13.2 item 2). Accepted. |
 | K-12 | **Security — the unbranched reads.** Any `operationsCrew.view` holder, branch-scoped included, read every branch's crews by leaving out `branchId`: the board, and the pool with each member's phone and branch (`crew-requirements.service.ts:311-312`; `crew.routes.ts:30-53`). Today's exposure, kept because D2 left the two dialogs and four screens that read them unchanged. | **Closed by §17 for the board (2026-12-02):** without `branchId` only an organization-wide holder reads the whole company's board; anyone else his readable branches (CP-10), and the three screens' saves check the reach (CP-8). **Open for the pool:** `/directory` and `/attendance` without `branchId` still answer every branch's people, with phone and branch, to any holder (CP-11) — the screens that read them were not in the owner's question; §14.3 question 15. What else still reaches every branch's crews: G-25, G-26. |
+| K-13 | **§22 (S14) — the read of an unsaved ATM day.** Every read of a day the branch never saved computes the standing crew's projection: four reads more than a saved day's, and one direction resolver; every standing save signals the branch with no date, so every open board of the branch refetches (§22.6.4). | The facts are read once per request and passed to a pure projection; a branch with no standing row stops after one indexed read; timed on staging against a saved day (§22.13 deploy step 2, §13.2 item 10). |
+| K-14 | **§22 (S14) — read to save.** The save accepts the projection as of the read; a fact it checks that changes in between refuses the save as for any draft, and Fleet's and HR's changes reach no open board (G-37) (§22.6.4). | The refusal lands on its row and box in the save's words; day, role and standing saves signal the branch and an untouched draft takes a fresh projection (SC-16); a reload re-reads every fact. |
 
 ### 14.2 Gaps
 
@@ -3320,7 +3364,7 @@ Documents (in the slice that makes the change true):
 | G-10 | Fleet's name rule tests «نقل» before «ATM» (`dashboard-kinds.ts:30-31`): an item named «نقل ATM» counts as cash. No ATM setting overrides it (D8 asked for none). | The name rule; §13.1 item 1 lists the items. | Owner |
 | G-11 | Does the sector narrow the direction list (sector → areas)? Not asked. | No link. | Owner |
 | G-12 | «النوع» on ATM uses Operations' «أنواع التشغيل», whose list includes CIT-only types («محصنة», «مسائي») — the latter now overlaps the evening row. | The whole list, as D5 says. | Owner |
-| G-13 | «الطاقم الثابت» for ATM (D11: not in v1). | Not built. | Owner (told, §14.5) |
+| G-13 | «الطاقم الثابت» for ATM (D11: not in v1). **Reopened by the owner and decided** (2026-12-08, ST-req…ST-alone; 2026-12-09, ST-past, ST-off, ST-colour): like Fleet's, a page of its own, shown by itself on every day not yet saved (§22, SC-1). | Designed in §22 (S14), not built yet. | Decided by the owner (§3.1, §22.1) |
 | G-14 | Does anything downstream read the ATM plan (Control's free-text route leader, `atm-settlements.ts:1453-1464`; the maintenance leader pickers)? | Nothing reads it. | Owner |
 | G-15 | A text size or width at which the ATM board's layout breaks (§10.15). | Found by the staging check. | Manual check |
 | G-16 | The `operationsCatalog.manage` label still says «إدارة البنوك والفروع والعملات» (`operations.module.ts:59-62`). | Unchanged. | Housekeeping |
@@ -3334,6 +3378,9 @@ Documents (in the slice that makes the change true):
 | G-23 | A person in a retired department named for ATM is ATM's on neither side (S8-5). | Counted before the deploy (§13.1 item 3; §16.8). | Data check, then owner |
 | G-25 | §17: a reader without `operationsCrew.view` who places محصنات on «توزيع المحصنات» sees every branch's vans, and the three crew-picking saves do not ask him the reach (§17.7). | Unchanged for him (CP-7). | Owner |
 | G-26 | §17: `GET /operations/secured/distribution` without a branch («تسليم المحصنات»'s read, and any reader of the vault's), `GET /operations/assignments/route` and `GET /operations/standing-crew`, and the saves `POST /operations/assignments/shipments/:id/assign-pickup` and `PUT /operations/assignments/order`, still reach every branch's crews (§17.7). | Unchanged (CP-12, F-1); «توزيع المحصنات» reads its branch on the server (CP-3). | Owner |
+
+*G-27…G-35 are recorded in §18.8, §20.8 and §21.12, and G-36…G-40 in §22.14 (G-36 decided by the
+owner on 2026-12-09).*
 
 ### 14.3 Questions for the owner (one batch)
 
@@ -3392,6 +3439,17 @@ Documents (in the slice that makes the change true):
 18. **G-35** (the code review of §21) — You will send cash transfer's own leader and specialist job
     titles («هبقى ابعتهملك»). Until then, a holder of a ticked ATM title whose department is a
     cash-transfer one is offered on the ATM board and on the cash-transfer crew screens alike.
+19. **G-36** (§22.15) — A past day nobody saved: show the standing crew, marked, read-only? **Answered
+    2026-12-09:** «الطاقم الثابت بعلامة» — the default (ST-past, SC-10).
+20. **SC-12** (§22.15) — A van in the workshop that Fleet still rosters that day: withdraw its standing
+    crew that day (Fleet's rule), or keep it? **Default applied:** withdraw the crew, keep the row's
+    sector, direction, time, type and colour (§22.6.2 row 3).
+21. **SC-11** (§22.15) — A van with a standing crew that Fleet did not roster that day: bring it onto
+    the board with its crew? **Answered 2026-12-09:** «تظهر بطاقمها» — the default, unless the
+    workshop holds it (ST-off).
+22. **SC-3** (§22.15) — The colour picked by hand on each row: kept with the standing crew? **Answered
+    2026-12-09** (asked again after the board's revision 4): «يحفظ اللون كمان» — kept, on every row,
+    evening rows too (ST-colour).
 
 Data checks before the owner sees counts: G-1, G-7 (§13.1).
 
@@ -3412,7 +3470,8 @@ Data checks before the owner sees counts: G-1, G-7 (§13.1).
 ### 14.5 To say to the owner with the release
 
 Not carried in v1 on the ATM board: the list of §1.4 (colours stay editable on «البيانات المرجعية» →
-«أنواع التشغيل»). The Excel has a «الوردية» column. The ATM board's pools hold only the people set on
+«أنواع التشغيل»); «الطاقم الثابت» leaves that list once §22 (S14) ships, and is said with its release
+in §22.13's words. The Excel has a «الوردية» column. The ATM board's pools hold only the people set on
 «القادة والأخصائيون» — the leaders' pool the leaders, the specialists' the specialists — so set the
 roles there before the board is used (§20; §18's job-title roles are gone). The ATM board draws its
 people from «موظفو الصراف الآلي — قائمة القائد», the same
@@ -3442,7 +3501,10 @@ titles ticked on «طاقم الصراف الآلي — الوظائف» (until 
 role, listed last among the ATM board's leaders in a colour of its own, in «القائد» only; its colour
 is drawn on a reserve's seat too (G-33). Tick the titles, then set the reserves. Cash transfer is
 unchanged: until you send its titles, a holder of a ticked ATM title in a cash-transfer department
-is offered on both crews (G-35).
+is offered on both crews (G-35). §22 (designed, S14; said when it ships): «الطاقم الثابت للصراف الآلي»
+shows on «لوحة تشغيلة الصراف الآلي» by itself on every day not yet saved, with its row colours; a day
+once saved no longer follows it, and there is no button to put it back (G-38); open board tabs are
+reloaded after the release, before the standing crew is filled — the whole of §22.13's words.
 
 ---
 
@@ -3462,6 +3524,9 @@ replaces S10 but its day box, the same day, as two commits (the contracts and th
 and this text; its files, decisions and tests are in §20. **S13** (§21) follows the merge of PR #869,
 the owner's request of 2026-12-08, as three commits (the titles setting, the reserve, the documents;
 §21.10) — built; its files, decisions and tests are in §21, and what the build decided in §21.13.
+**S14** (§22) follows the merge of PR #883, the owner's request of 2026-12-08 and his answers of
+2026-12-09, as seven commits (S14.1–S14.7, §22.12) — designed, not built; its files, decisions and
+tests are in §22.
 
 The work ships as **one pull request** (§13.2 item 1): the slices are its commits, in this order, so
 the history bisects on the pull request's branch before the merge. The merge squashes them into one
@@ -5015,6 +5080,1494 @@ evening row's hatched tone the purple was first set against is gone (App. B.7); 
 
 ---
 
+## 22. The ATM standing crew («الطاقم الثابت»), shown by itself on every unsaved day (S14)
+
+**Designed** on 2026-12-08, revised 2026-12-09; **not built** — slice **S14**, seven commits
+(S14.1–S14.7, §22.12), after the merge of PR #883 (§21). Reviewed by the design-review method (Full
+preset): stages A–E and the one re-run of Stage E (2026-12-09, against the code after the merge of
+main's board revisions 4 and 5), whose fixes are applied below; the review's record is in the Review
+log ("Design review of §22 — 2026-12-08 and 2026-12-09"). It answers the owner's request and his
+answers of §22.1: four of 2026-12-08, and three of 2026-12-09 — questions 19, 21 and 22, each
+answered by the owner; question 20 keeps its default (§22.15). Its IDs continue this document's:
+the owner's words ST-…, decisions SC-1…SC-28, risks K-13…K-14, gaps G-36…G-40, owner questions 19–22
+(§14.3's batch ran to 18 before §22). Where it changes an earlier statement of this document, §22.16 says
+which, and whether that statement points here already or will in S14.7.
+
+**References.** A section number «§n» is this document's; §22's own parts are §22.1…§22.16. An ID not
+defined in §22 is this document's (its «ID legend»); §22.3.4 glosses the ones §22 leans on. «Save step
+n» is a step of the board's save, `POST /atm/crew-board` (§8.7, listed in §22.3.3); «standing step n»
+is a step of §22's standing save (§22.7.3).
+
+**The problem.** Every day's ATM board starts empty: a desk drags each van's leader and two specialists
+in again, and picks its sector, direction, time and type again, though most vans run the same crew day
+after day. Cash transfer's standing crew was built for the same reason
+(`apps/web/src/modules/operations/pages/StandingCrewPage.tsx:3-6`).
+
+**What it answers.** The owner's request and four answers of 2026-12-08, and three answers of
+2026-12-09 (§22.1). It **reopens G-13 and replaces D11's "NOT carried in v1 (say so to the owner):
+standing crew «الطاقم الثابت» (ATM has none yet)"** — and with it DA-11 for this one item, §1.4's
+first bullet for this one item, §14.5's line about it, the page's header comment ("NOT CARRIED (§1.4,
+told to the owner): «الطاقم الثابت»", `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx:34-36`) and
+`docs/12-planning/atm-operations-port.md` §6h's "Not carried in v1 (told to the owner): «الطاقم
+الثابت» (ATM has none yet)". §22.16 lists the statements — of this document, the page's header and the
+port document — that then point here.
+
+**Code anchors.** Every claim about code cites `file:line` or a symbol on branch
+`claude/atm-operations-ecms-442l5r` at `9cf720bb`: after the merge of main (`b8a4d3af`) that brought
+the board's revisions 4 and 5. Stages A–E read `f5d2ed26`; the Stage E re-run re-anchored every claim
+into a file the merge changed (the Review log, "Design review of §22", its Stage E re-run). Every
+anchor holds at `c7406af9` too, where §22 was brought into this document (the branch restarted from
+`origin/main` after #883): between the two commits no file under `apps/` or `packages/` changed, and
+under `scripts/` only `dependency-audit.waivers.json` (#885). No data was read. Names, codes and ids in
+tests are invented (`ATM-T01` …).
+
+**The board's revisions 4 and 5, as §22 reads them** (this document's head, 2026-12-08). Revision 4:
+every row's colour is picked by hand, an evening row's too, or none, and the type's colour never
+paints an ATM row (DA-10 revised; `colourOfRow`, `AtmCrewBoardPage.tsx:687-692`; the model's comment,
+`apps/api/src/modules/atm/crew/crew-assignment.model.ts:47-51`). Revision 5: a van's main and evening
+rows are drawn as one card (`atmCardHalves`, `apps/web/src/modules/atm/lib/atm-crew-plan.ts:280-293`);
+a row without a van gets «+» too, its evening row tied to it by a pair token (`pairToken`,
+`packages/contracts/src/modules/atm-crew.ts:104-110, 142`), which the plan schema refuses on a row with
+a van (`PAIR_TAKEN`, `:213-228`). Here: the colour is kept with the standing crew, as the owner
+answered on 2026-12-09 («يحفظ اللون كمان», question 22, ST-colour; SC-3); no standing or projected row
+carries a pair token (SC-2); the standing page draws a van's two rows as one card (§22.8.2); the
+van-less rows, the van picker and the colour picker are the shared body's (SC-26, §22.8.1).
+
+**§21's state, as §22 reads it.** §21 is built: the titles setting (`5a439414`), the reserve
+(`ad3ff92e`), and its review's revert of the cash-transfer half (`eb3a928f`; RT-15 now reads "S8 —
+unchanged, by department only"). In code: `ATM_CREW_ROLES = ['leader', 'specialist', 'reserve']`
+(`packages/contracts/src/modules/atm-crew.ts:44`), `RESERVE_SLOT` in save step 5
+(`apps/api/src/modules/atm/crew/crew-plan-checks.ts:181-184`), the people by job title while titles are
+ticked (`apps/api/src/modules/atm/crew/crew-people.ts:64-78`). §22 uses §21's ATM half only; a titled
+ATM person whose department is a cash-transfer one is G-35's, on the standing page as on the board
+(SC-22). Cash transfer is not changed (SC-22; RT-cit).
+
+> **Governing rules** — the head of this document applies unchanged: the server decides which
+> branches a caller reads and plans, a branch the browser sends only selects inside that reach; a guard
+> an index or a version can hold is checked inside the write's transaction, Fleet's and HR's facts are
+> read before it (hints for the wording); the ATM changes stay on ATM, and every shared web piece the
+> ATM page changes gains an opt-in prop whose default is today's behaviour; no behaviour nobody asked
+> for, no invented data; UI strings ar + en in formal Arabic (`scripts/check-formal-arabic.mjs:50-58`),
+> `PageHeader` has no subtitle; `/home/user/ATM` and `/home/user/Automation` are not touched.
+
+**Its parts.** §22.1 the owner's words and answers · §22.2 what this builds, and what it does not ·
+§22.3 the model it mirrors (Fleet's overlay), what of cash transfer's load is not taken, and the ATM
+board today · §22.4 decisions SC-1…SC-28 · §22.5 data model · §22.6 the projection — what an unsaved
+day shows (and its risks, K-13…K-14) · §22.7 API · §22.8 web — «الطاقم الثابت للصراف الآلي», the
+standing page · §22.9 web — what changes on «لوحة تشغيلة الصراف الآلي» · §22.10 permissions,
+navigation, page registry, realtime, audit, indexes, workforce reset, branch move · §22.11 i18n keys
+(ar + en) · §22.12 implementation slices (S14.1–S14.7) · §22.13 rollout and CHANGELOG · §22.14 gaps
+(G-36…G-40) · §22.15 questions for the owner (19–22): 19, 21 and 22 answered, 20 with its default
+applied · §22.16 what §22 changes in this document. Its review: the Review log.
+
+### 22.1 The owner's words and answers
+
+The record of the owner's words for §22 (also in §3.1, ST-req…ST-colour), as §21.1 is for §21's. He
+was asked on 2026-12-08 and answered the same day; on 2026-12-09 he answered three of this design's
+questions (19, 21 and 22, §22.15). IDs ST-… (as RT-… are §21's).
+
+**ST-req — request, 2026-12-08, verbatim:**
+
+> «/atm/crew-board عاوز اعمل منها الطاقم الثابت برضو»
+
+(From /atm/crew-board I want to make the standing crew too.)
+
+**Answers, 2026-12-08 and 2026-12-09.** Each answer is verbatim in «»; the last column is this
+design's reading.
+
+| ID | About | Answer | Recorded meaning |
+|---|---|---|---|
+| ST-shape | the page's shape — cash transfer's «الطاقم الثابت» (a load button on the board) or Fleet's | «لا عاوزها زى الحركه كدا» ("No, I want it like Fleet.") | Like Fleet's «الطقم الثابت» (`/fleet/fixed-roster`); «الحركة» is the Fleet module. |
+| ST-shifts | which of a van's rows are standing | «صباحي ومسائي» ("morning and evening") | Each van has a standing crew for its morning row and, when it has one, its evening row; the day gets both. |
+| ST-fields | which fields of a row are standing | «كل حاجة في الصف» ("everything in the row") | The crew (leader, specialist 1, specialist 2), «القطاع», «الاتجاه», «التوقيت», «النوع» and the shift — «صباحي ومسائي» included — and, by ST-colour, the row's hand-picked colour («اللون»). The answer was recorded at the time as all of these but the colour; question 22 asked it again after the board's revision 4, and his answer of 2026-12-09 (ST-colour) supersedes that record (SC-3). |
+| ST-alone | how a day gets it | «يظهر لوحده زي الحركة» ("it shows by itself, like Fleet") | This design's reading: a page shaped like «لوحة تشغيلة الصراف الآلي» (drag and drop) where each van's morning and evening rows are set; every day the board opens with the standing crew by itself, with no load button; a day changed and saved changes that day only, and the standing crew stays — Fleet's computed overlay (`apps/api/src/modules/fleet/roster/roster.service.ts:107-123`). |
+| ST-past (2026-12-09) | a past day nobody saved — question 19 | «الطاقم الثابت بعلامة» ("the standing crew, with a mark") | Question 19's default, confirmed by the owner: a past unsaved day shows the standing crew as it is now, marked as not what worked that day, read-only (SC-10, G-36). |
+| ST-off (2026-12-09) | a van with a standing crew that Fleet did not roster that day — question 21 | «تظهر بطاقمها» ("it shows with its crew") | Question 21's default, confirmed by the owner: the van is brought onto the board with its crew, unless the workshop holds it that day (SC-11). |
+| ST-colour (2026-12-09) | the row's hand-picked colour — question 22, asked again after the board's revision 4 (a row's colour is picked by hand only; «النوع» no longer tints an ATM row) | «يحفظ اللون كمان» ("it keeps the colour too") | The standing crew keeps each row's colour, an evening row's too, with the rest of the row; a day changed and saved changes that day only, and the standing crew stays (SC-3, SC-16). It supersedes the earlier record, all but the colour («ما عدا اللون»). |
+
+**Other owner words §22 applies**, each cited where it is used: RT-cit (2026-12-08, §3.1)
+«الصراف الالى له قادة واخصائيين لوحدهم اللى انا بعتهم / نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة
+به دلوقتى هبقى ابعتهملك» ("ATM has its own leaders and specialists, the ones I sent; cash transfer has
+other leaders and specialists — leave it alone for now, I will send them") — SC-22; Q-scope «كل فرع
+لوحده» ("each branch on its own") — SC-4; S8 «ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm
+والعكس» ("there must be no way for cash transfer to show anything of ATM, and the reverse") — SC-22;
+Q-shifts (a person may repeat on a van's morning and evening rows) — SC-21; A2 (no notes) and A5 (the
+pools keep the search only) — SC-3, §22.8.2; the board's revision 4 (2026-12-08, this document's head) «عاوز انا اللى
+احدد اللون بتاع مسائى او الصباحى او المسائى والصباحى كل صف فى العربيه لما يكونه مع بعض او محطش الوان
+خالص» ("I want to pick the colour myself — the evening's, the morning's or the morning-and-evening's,
+each row of the van when they are together — or put no colours at all") — SC-3, ST-colour. No other
+answer of 2026-12-08 or 2026-12-09 bears on what the standing crew does (his word of 2026-12-09 on the
+mongoose upgrade, «انت بعد الطاقم الثابت», only puts that work after this one). Where
+his words are silent, §22.4 decides and §22.15 asks only what is a business question.
+
+### 22.2 What this builds, and what it does not
+
+**Builds:**
+
+1. **A page of its own, «الطاقم الثابت للصراف الآلي»** (`/atm/standing-crew`): one branch («الفرع»,
+   §19's default), no date. Every active ATM van of the branch is a row — its standing «صباحي» row
+   (or «صباحي ومسائي»), and under it, after «+», its standing «مسائي» row — drawn with the ATM board's
+   pieces (§22.8.2): the pools (reserves last, §21), drag and drop, the slot's list, «ضع هنا» (place here),
+   «تبديل» (swap), «تراجع» (undo), «القطاع», «الاتجاه», «التوقيت», «النوع», the shift and the row's
+   colour («اللون», picked by hand as on the board, SC-3); a van's two rows drawn as one card. No date,
+   no van-less row, no absence. «حفظ» saves the whole page under a version (SC-6).
+2. **The board shows it by itself.** On a day the branch's board never saved, `GET /atm/crew-board`
+   answers the standing crew **projected onto that day** — cut by that day's facts with the save's own
+   checks, so that the save accepts it as of the read (§22.6) — and the board draws it as the draft, with a
+   small mark «الطاقم الثابت» saying so and what was not carried (§22.9). A saved day is shown as stored,
+   even emptied. The projection is computed on each read and never written; the day's save never reads
+   the standing crew.
+3. **The first save of such a day** writes the rows as the board shows them, under the board's
+   existing whole-day save (`POST /atm/crew-board`, unchanged); from then that day is its own.
+
+**Does not build** (each recorded): a load or reset button (ST-shape; G-38); standing van-less rows, and
+so no standing pair token (SC-2); a standing crew on cash transfer (cash transfer is unchanged,
+SC-22); a reader of the ATM plan downstream (G-14 stays; SC-9 names the one read such a reader must use);
+a separate permission (SC-5).
+
+### 22.3 The model it mirrors — Fleet's overlay — what of cash transfer's load is not taken, and the ATM board today
+
+#### 22.3.1 Fleet («الحركة»), read from the code
+
+| Fleet does | Where |
+|---|---|
+| The standing crew is dateless, one row per vehicle, the vehicle alone its identity (`ux_fixed_vehicle`, partial on `isDeleted: false`). It stores no branch: the standing board shows the crews of the vehicles in scope, so a crew follows its car's branch. | `apps/api/src/modules/fleet/fixed-roster/fixed-crew.model.ts:1-12, 51-73`; `fixed-roster.service.ts:130-158` |
+| The day's board has **two sources, and one test decides which is shown — per vehicle and date**: a duty document for (vehicle, date) exists → that document IS the day, exactly as stored, even with its drivers null; none → the standing crew is what the day starts from. | `apps/api/src/modules/fleet/roster/roster.service.ts:107-123, 262-264` |
+| **The overlay is computed, never written**; the day's restrictions shape the projection — a car in the workshop carries nobody that day and keeps its crew in the standing configuration; a driver unavailable that day, already planned on another car, or carried by an earlier car is not carried. | `roster.service.ts:120-123, 246-275` |
+| Only a live, active car's crew is a standing crew today. | `roster.service.ts:205-206` |
+| The standing mission is carried even when the car is in the workshop (the crew is what the day withdraws); the note is not carried. | `roster.service.ts:335-350` |
+| **Every date is projected**: `board(date)` has no date floor; only `plan()` refuses a past day, and the page shows a past day read-only. | `roster.service.ts:125-128, 421-428`; `apps/web/src/modules/fleet/components/roster/RosterTouchBoard.tsx:646, 789` |
+| The day's save sends a projected row that holds something as if changed, so the dispatcher can commit it untouched; «حفظ» is live on such a day, and the day counts as unsaved work (`isDirty`, the unsaved marker). | `apps/web/src/modules/fleet/lib/daily-roster-board.ts:310-376` |
+| The standing board asks no date: its pool is not narrowed by the day's availability; the workshop is reported, never enforced. | `apps/api/src/modules/fleet/fixed-roster/fixed-roster.service.ts:134-136, 159-163` |
+| Its save is a per-row upsert with a per-row version, exclusivity checked against the end state in its transaction. | `fixed-roster.service.ts:185, 316-318` |
+| Same grants as the daily board — "a standing crew is that surface, not a new delegable decision". | `apps/api/src/modules/fleet/fixed-roster/fixed-roster.routes.ts:10-11` |
+| An Excel button on the standing board. | `apps/web/src/modules/fleet/pages/FixedRosterPage.tsx:17-18` |
+
+#### 22.3.2 Cash transfer's «الطاقم الثابت» — the convention taken, the button not
+
+Cash transfer (CIT, cash in transit) keeps one standing row per vehicle, with no branch
+(`ux_standing_vehicle`, `apps/api/src/modules/operations/standing-crew/standing-crew.model.ts:65-68`), on
+a page of its own over the board's pieces (`StandingCrewPage.tsx:8-13`). On «لوحة التشغيلة» the standing
+crew reaches a day only when a desk presses the toggle (`toggleStanding`,
+`apps/web/src/modules/operations/pages/CrewBoardPage.tsx:1106-1200`): it fills empty vans in the draft,
+and leaves off — **counted and named in a toast** — somebody away that day, somebody whose standing seat
+is not his role's, and somebody the branch's pool does not hold (`standingForDay`,
+`apps/web/src/modules/operations/lib/crew-plan.ts:766-817`), plus a direction the save would refuse
+(`load.directionsLeftBehind`). **Taken:** that convention — what the save would refuse is left off,
+counted and said, never silently dropped and never loaded to be refused. **Not taken:** the button
+(ST-shape «لا عاوزها زى الحركه كدا»).
+
+#### 22.3.3 The ATM board today — what this design changes (§8, §10)
+
+- **Rows.** One branch, one day. Each van Fleet rosters that day («تعيين السيارات», `dutyRowsOn`,
+  `apps/api/src/modules/atm/fleet-boundary.ts:50-57`) is a **roster van**: the board always draws its
+  main row (its saved row, else a blank «صباحي» row) and, after «+», an evening row. A desk can also add
+  a **van-less row** («إضافة صف بدون سيارة») and pick into its «بدون سيارة» ("no vehicle") cell a free ATM
+  van of the branch that Fleet did not roster; that van becomes an **off-roster van** of the day
+  (Round 24). A van holds at most one main row («صباحي» or «صباحي ومسائي») and one evening row
+  («مسائي») a day — its **van slot**, `main` / `evening` (`atmVanSlotOf`, X-7) — under
+  `ux_date_vehicle_slot`; «صباحي ومسائي» excludes an evening row (D6). Since revision 5 a van-less
+  row's «+» adds its evening row too, the two tied by a **pair token** (`pairToken`), and a van's two
+  rows — or a pair — are drawn as one card (`atmCardHalves`). Every row takes the colour picked on it,
+  or none (DA-10 revised).
+- **Saved as a whole.** «حفظ» sends every row with content, the board's `version` (the branch's day
+  head in `atm_crew_days`, X-6) and its `filedAs`; a saved row the body does not name is deleted.
+- **The save's steps** (`apps/api/src/modules/atm/crew/crew.service.ts:361-652`): **1** the write rule
+  and `filedAs` (400 `OUT_OF_REACH` when the branch is outside the caller's read reach, 403 when he reads
+  it but does not plan it, 409 stale for another `filedAs`); **2** a past day refused; **3** every `id`
+  names a saved row of the board; **4** vans **newly placed** (a new row's van, or a van its saved row did
+  not hold): active, ATM, of the branch, and — off the roster — not in the workshop; **5** people newly
+  placed: of the branch's ATM crew, not exited, not absent or on leave that day, a role recorded, the
+  role fitting the slot; **6** a sector or type newly chosen: active; **7** «الاتجاه» by the store
+  rule; **8** the compare-and-set on the day head, inside the transaction; **9** no other branch's live
+  row of the date holds a van of the plan in that van slot, or seats a person of it in a clashing shift
+  (the person half best-effort, G-20); **10** the writes. Before step 1 the plan schema
+  (`atmCrewPlanIssues`, `atm-crew.ts:183`) refuses two rows of a van in one van slot, a pair token on a
+  row with a van or on two clashing van-less rows (`PAIR_TAKEN`), one person twice in a row, and one
+  person on two rows of one shift. What a saved row already holds where it is — a
+  **held** seat, van, sector or type — is never asked again (`crew-plan-checks.ts:5-10`).
+- **«الاتجاه»** (direction) is stored as the areas it names, respelled as the areas catalog spells them,
+  or else as typed, up to 80 characters; a saved row's own text is kept as written
+  (`directionResolver`, `apps/api/src/modules/operations/crew/crew-direction.ts:50-81` — cash
+  transfer's rule, which both boards use).
+- **The people** (`atmCrewPeople`, `crew-people.ts:64-132`). The branch's ATM crew is, while job titles
+  are ticked in «إعدادات الصراف الآلي», every employed holder of one whose HR branch is the branch's;
+  while none is, the people of ATM's staff departments (RT-4, §21). Of those, the pools offer only
+  people whose role is recorded on «القادة والأخصائيون» (the roles screen, §20): «قائد» leader,
+  «أخصائي» specialist or «احتياطي» reserve. Somebody seated who is not of the crew is named on his seat
+  (`inCrew: false`) and never offered (DA-14). The slot rule (B2, `atmCrewSlotFits`, `atm-crew.ts:85-86`):
+  «القائد» takes a leader, a specialist or a reserve; «أخصائي 1» and «أخصائي 2» a specialist only.
+- **Branch links** (`atm.branchLinks`, X-9). A **source** branch works as its **target**: it is never
+  offered itself, a request naming it is resolved to the target, and the target's reads cover every
+  branch filed as it — `filedAs` = `branchesFiledAs(links, target)` = [the target, its sources]
+  (`apps/api/src/modules/atm/shared/atm-context.ts:129-138`). Rows filed under a source before its link
+  are the target's. The board's version is the target's head alone.
+- **Reach.** Reads follow `atmCrew.view`'s scope — the branches it covers; `own` covers none; a save
+  needs `atmCrew.plan` on the whole branch (`keyReachesBranch`,
+  `apps/api/src/modules/atm/crew/crew-branch.ts:38-97`).
+- **A past day** opens as its **record**: read only, with the record mark «سجل · للعرض فقط» ("record ·
+  view only") whose card says the crews are "as they were saved for that day" (`RecordMark`,
+  `apps/web/src/modules/operations/components/CrewPlanFrame.tsx:374`). Work left unsaved when midnight
+  passes is counted (`lostOnRecord`) and said once by a toast (§10.12).
+
+#### 22.3.4 IDs from the sections above that §22 leans on
+
+| ID | Meaning |
+|---|---|
+| A2, A5 | the owner's requests: no notes on ATM rows; the pools keep the search only |
+| B1, B2 | one person a slot; a specialist may sit in the leader's slot, a leader never in a specialist's |
+| D6 | the van and person rules: one main and one evening row a van a day; one person, one row a shift |
+| D11 | v1's scope, which left the standing crew out |
+| D12 | the ATM board is a page of its own over the cash-transfer board's shared pieces (§10.3) |
+| DA-1 | the day is a Cairo date string; the board opens on tomorrow |
+| DA-3 | row keys `van:<id>` (a van's main row), `van:<id>:evening` |
+| DA-7, DA-8, DA-9 | the shift switch «صباحي» ⇄ «صباحي ومسائي»; the bin; «+» for the evening row (revised: a van-less row's too, tied by a pair token) |
+| DA-10 | (revised 2026-12-08) every row, an evening row's too, takes the colour picked on it, or none; the type's colour never paints an ATM row |
+| DA-12 | «تبديل» only between two rows of one shift |
+| DA-14 | a seated person, or a saved van, no longer of the branch stays on its row, marked, never offered |
+| DA-16 | the short-crew mark ⚠ |
+| DA-22, OB-1 | «الفرع» first; where a page opens (top bar → own HR branch → first offered) |
+| X-6, X-7, X-9, X-13 | the day head; the van slot; branch links; the branch signal topic `atm.crewBoard` |
+| RT-4, RT-7, RT-8, RT-10, RT-15 | §21: who is ATM crew; B2 with the reserve; held seats stay; the reserves last in the leaders' pool; cash transfer unchanged |
+| G-14, G-20, G-21 | nothing downstream reads the ATM plan; the cross-branch person check is best-effort; «نقل البيانات» moves no crew row |
+| K-9 | the board's performance risk |
+| Round 24, Round 32 | cash-transfer rounds: a van picked into a van-less row; a van with no code and no plate is not offered |
+
+### 22.4 Decisions SC-1…SC-28
+
+| # | Decision | Reason | Replaces |
+|---|---|---|---|
+| SC-1 | **Shape.** A page of its own, `/atm/standing-crew` «الطاقم الثابت للصراف الآلي», drawn with the ATM board's pieces (§22.8), one branch, no date; the board shows it by itself (§22.6, §22.9). | ST-req «/atm/crew-board عاوز اعمل منها الطاقم الثابت», ST-shape (Fleet's board of its own, `/fleet/fixed-roster`), ST-alone. | D11's "NOT carried" line; G-13; DA-11 and §1.4's first bullet for this item; §14.5's line; the page's header comment; `atm-operations-port.md` §6h (§22.16) |
+| SC-2 | **Identity of a standing row: (van, van slot), and nothing else.** A van's main row (shift «صباحي» or «صباحي ومسائي») and its evening row («مسائي»), at most one each **in the company** — `ux_vehicle_slot` `{ vehicleId: 1, vanSlot: 1 }` unique, partial `{ isDeleted: false }`; `vanSlot = atmVanSlotOf(shift)` (`atm-crew.ts:97`), derived, never sent. «صباحي ومسائي» is a main row and excludes an evening row of the same van (D6, `atmCrewPlanIssues`, `atm-crew.ts:183`). **No branch**, no date and **no pair token** on the row; **no van-less standing row** (the schema requires a van). | ST-shifts. Fleet's standing crew is the vehicle alone and stores no branch (`fixed-crew.model.ts:1-8, 66-73`), and so is cash transfer's (`standing-crew.model.ts:65-68`); the day's identity is `ux_date_vehicle_slot` (§8.2) without the date (X-7). A van-less row is a day's makeshift (Round 24), and nothing could project it onto a van. A pair token ties two rows that have no van (revision 5, `atm-crew.ts:104-110`), and the plan schema refuses one on a row with a van (`PAIR_TAKEN`, `:213-228`): every standing row has its van, so the standing schema, both DTOs and the projection leave the field out (§22.7.2). | — |
+| SC-3 | **Fields kept:** the shift, «القطاع», «الاتجاه» (stored by the day rows' rule, §22.3.3), «التوقيت», «النوع», the row's colour («اللون»: a palette colour picked by hand on any row, an evening row's too, or none — DA-10 revised), «القائد», «أخصائي 1», «أخصائي 2». The colour by the owner's answer to question 22 (2026-12-09, ST-colour). **Not kept:** notes (none on ATM, A2); the pair token (SC-2). | ST-fields «كل حاجة في الصف»; ST-colour «يحفظ اللون كمان». The colour was recorded on 2026-12-08 as left out; asked again (question 22) after the board's revision 4, the owner answered that it is kept (§22.1). Since the board's revision 4 the colour picked on a row is the only colour an ATM row has: the type's never paints it (`colourOfRow`, `AtmCrewBoardPage.tsx:687-692`). The owner picks it per row of a van («عاوز انا اللى احدد اللون بتاع مسائى او الصباحى او المسائى والصباحى كل صف فى العربيه», the board's revision 4 at this document's head). Left out, every day shown from the standing crew would arrive with no colour at all. Cash transfer's standing crew leaves the colour out with the type, each "a fact about a day's crew" (`StandingCrewPage.tsx:34-36`). ATM keeps the type (ST-fields), so that precedent does not separate the two. Stored and read as the day rows' colour is: `OperationsCrewRowColourSchema` on the wire, and a stored `'none'` read through `canonicalCrewRowColour` (`crew-snapshot.ts:42`), which the web draws as none. | — |
+| SC-4 | **Per branch, by its vans.** The page shows one branch («الفرع»): every active ATM van filed as it (`atmVans(filedAs, …)`, `fleet-boundary.ts:30-33`), each with its live standing rows; the board's projection reads the same set (§22.6). A standing row belongs to its van, and its branch is the one Fleet gives the van now: a van Fleet moves to another branch arrives there with its standing rows — a person who is not of the new branch's crew is named on his seat (`inCrew: false`, DA-14) and left off the day (`NOT_CREW`); a van that stops being an active ATM van keeps its rows, unshown and never projected, and shows them again if it comes back. «الفرع» is the bar's first control, `?branch=` remembered, opening on §19's default through the board's `GET /atm/crew-board/context` (`crew.service.ts:200-216`) and `pickBoardBranch` (`apps/web/src/modules/operations/lib/crew-branch.ts:30`). | Q-scope «كل فرع لوحده»; Fleet's model: its standing board shows the crews of the vehicles in scope (`fixed-roster.service.ts:130-158`), and an inactive car's crew is not a standing crew (`roster.service.ts:204-206`). Weighed and rejected: a branch stored on the row — a van moved between branches would have left a row under its old branch that the new branch could neither see nor replace (the key is company-wide) and the old branch could not project. Two pages never show one van: Fleet places a van in one branch, and a branch is filed as exactly one target (X-9). One selector rule on every ATM crew screen (DA-22, OB-1). | — |
+| SC-5 | **Permissions: reuse `atmCrew.view` (read) and `atmCrew.plan` (save)**, the board's RBAC exactly: reads in `atmCrewReadableBranches` reach (`own` → nothing), a save needs `keyReachesBranch(ctx, 'atmCrew.plan', b)` (`crew-branch.ts:38-50, 84-97`). No key, no page, no matrix row added; the key's name is not changed. | Fleet's own precedent (`fixed-roster.routes.ts:10-11`) and cash transfer's («الطاقم الثابت» behind `operationsCrew.view`, `apps/api/src/seed-navigation.ts:722-730`). New keys would be grants nobody holds on deploy, and the owner asked for no separate delegation. The current name «تخطيط أطقم الصراف الآلي وتحديد القادة والأخصائيين» (`apps/api/src/modules/atm/atm.module.ts:349-364`) already covers planning a crew. | — |
+| SC-6 | **The standing page's save: the whole page under a version**, like the board — one head per page branch, `atm_standing_crew_heads` (`branchId`, `version`; `ux_branch`), moved by compare-and-set inside the save's transaction; a live row of the page's vans that the body does not name is deleted. **Not** Fleet's per-row upsert. | D6's person rule spans rows (one person, one row a shift), so per-row writes allow write skew — X-6's reason for `atm_crew_days`. One shape lets the page reuse the board's draft, rebase and stale handling. A dateless head in `atm_crew_days` would need a sentinel date — what Fleet's model avoids (`fixed-crew.model.ts:3-8`). | — |
+| SC-7 | **The standing save's checks** are the board's newly-placed checks with the day's taken out (§22.7.3): a van newly placed must be one of the page's vans — active, ATM, of the branch — with no workshop refusal; a person newly placed must be of the branch's ATM crew, not exited, with a role recorded, and fit the slot (`NO_ROLE`, `WRONG_SLOT`, `RESERVE_SLOT`; no absence); a sector or type newly chosen active; «الاتجاه» by `directionResolver`; the plan rules by `atmCrewPlanIssues`. Somebody already seated stays (a held seat), ringed as on the board. | The same pure functions as the board's save (`crew-plan-checks.ts:55-215`), so the two pages cannot disagree. Fleet: a standing crew asks no date (`fixed-roster.service.ts:159-163`), and "a car in the workshop today still has a standing crew" (`:12-13`). | — |
+| SC-8 | **An unsaved day** of a board: no day head and no live row of any branch filed as the board's (`branchId ∈ filedAs`) exists for the date — tested on the server, per (branch, day). A head saved empty under a linked source before its link counts: that day was saved. | Fleet's test is per (vehicle, day): a car with no duty document keeps its standing crew after other cars of that day are saved (`roster.service.ts:110-118, 262-264`). Per van does not hold here: the board stores no blank main row (`isAtmContent`, `atm-crew-plan.ts:884-893`) and its save deletes the rows it does not name, so a van a desk emptied for that day would come back with its standing crew on every read — the failure Fleet's comment names (`roster.service.ts:113-116`). So the first save of any part of a day writes every projected row, and from then a standing row added or changed later does not reach that day (G-38; said to the owner, §22.13). The head is created or moved by every save, an emptying one included (save step 8 runs before any write, `crew.service.ts:539-547`; `crew-assignment.repository.ts:95-106`), so "even emptied" holds. The board's version stays the target's head alone (`crew-day.model.ts:11-14`), and rows filed under a source before its link are the target's (§8.6). The link rule is X-9 / §8.5–§8.6, re-run Z1–Z2. | — |
+| SC-9 | **The overlay:** on an unsaved day the board read answers `projection` — the branch's standing crew as the day allows it (§22.6); computed on each read, never written; on a saved day `projection` is null and the rows are as stored. **The day's save never reads the standing crew.** The board's read — the rows-or-projection rule in `atmCrewService.read()`, reached through `atmCrewService.board()` (`crew.service.ts:218-226`) — is the one answer to "the day's crew": a later reader of the ATM plan (none today, G-14) asks it, never `atm_crew_assignments` alone, which holds nothing for a day that shows the standing crew. | ST-alone, Fleet's two sources (`roster.service.ts:107-123`). Weighed: (a) writing the standing crew into each day at a fixed point (a scheduled task of the ATM module, as `atm.mailPoll` is, `atm.module.ts:569-575`, when the day becomes today) — every day would keep a record, but rows would be written by no desk, and a change to the standing crew would no longer reach a day already written (against ST-alone); question 19 offered it for past days, and the owner chose the marked standing crew (ST-past, 2026-12-09); (b) computing the overlay in the browser, as cash transfer's load does (`standingForDay`) — the board's answer holds neither the other branches' rows of the date (save step 9) nor the HR facts of a standing seat outside the board's people, so it could not cut what the save refuses; (c) the server's read, chosen: it has every fact the save checks, and it is where Fleet computes its overlay. A save that read the standing crew would make a day's write depend on a template it does not show. | — |
+| SC-10 | **Which days: every date** — today, the future and the past. A past unsaved day is read-only as every past day is; it is not shown as a record — no record mark (§22.9.2) — and its standing mark says it shows the standing crew **as it is now, not a record of the day** (`atm.crew.standing.markHintPast`). "Past" is the page's record test (`isCrewRecord`: the server's `past`, or midnight passing on the screen), so a projected today left open past midnight turns to the past words at once. | Fleet projects every date (`roster.service.ts:125-128`; only `plan()` has a floor, `:421-428`). An empty past day would show nothing for every day nobody changed. **The owner's answer to question 19, 2026-12-09: «الطاقم الثابت بعلامة»** (ST-past, G-36). **Its cost**, all of it to keep a read-only view of the standing crew from passing as a record: the record mark withheld on a past day with a projection (§10.12 changed), the chip in its place beside «للعرض فقط», `markHintPast`, the Excel line's past words, S14.3's integration case (P9) and the page-spec cases for it. | §10.12's past-day rule (the record mark), on a past day with a projection |
+| SC-11 | **Which vans.** A standing row projects only onto an active ATM van of the board's branch (the set SC-4 reads). On the day's Fleet roster → its van's row. **Off the roster → brought onto the day as an off-roster van** — the van and row a desk makes by adding a van-less row and picking that van into it (§22.3.3, Round 24) — unless the workshop holds it that day. | The save takes such a van on a new row (save step 4 refuses an off-roster van only in the workshop, `crew-plan-checks.ts:130-138`). Fleet writes a duty row only when its dispatcher saves (`dutyRowsOn`, `fleet-boundary.ts:50-57`), so without this a day Fleet has not saved — tomorrow, the board's default (DA-1) — would show no standing crew at all. **The owner's answer to question 21, 2026-12-09: «تظهر بطاقمها»** (ST-off). | — |
+| SC-12 | **The day's restrictions** (§22.6.2): the projection asks every standing row the **save's own checks as a new row** — every van and every seat newly placed — and leaves off what they would refuse: the **row** (off the roster and in the workshop; held in that van slot by another branch's saved row), a **seat** (`NOT_CREW`, `EXITED`, `ABSENT`, `ON_LEAVE`, `NO_ROLE`, `WRONG_SLOT`, `RESERVE_SLOT`; another branch's saved row seating him in a clashing shift), a **field** (an archived or deleted sector or type; a direction the store rule refuses). A roster van in the workshop keeps its row and fields and **loses its crew** that day. Then `atmCrewPlanIssues` runs over the result as the last guard. Each thing left off is counted and said (§22.9.2). | The save's own pure checks (`crew-plan-checks.ts`) and its own direction rule (`directionResolver`, called by the read, §22.6.1): as of the read, the save accepts what is shown. Cash transfer's convention (§22.3.2) and Fleet's ("the day's restrictions shape the projection", `roster.service.ts:120-123`; the workshop withdraws the crew, keeps the mission, `:343-347`). Owner question 20 for the workshop. | — |
+| SC-13 | **What the board says.** While `projection` is not null the bar's actions (`AtmCrewBoardPage.tsx:1958-2073` today; the board page's `marks` slot from S14.4, §22.8.1) show a chip **«الطاقم الثابت»** with its description (today/future, or past), and «لم يُنقل N» ("N not carried") when something was left off, the list of what in its description (§22.9.2); before «للعرض فقط» (view only), and on a past day where the record mark stands on a saved one. Gone once the day is saved. | ST-alone «يظهر لوحده» — the desk must see that what it shows is not a saved day. The workshop chip's pattern (a focusable chip, its words in `title` and an `sr-only` description, `:1929-1948`): no new piece. | — |
+| SC-14 | **The first save of a projected day** writes the rows as the board shows them — the existing whole-day save, unchanged: every projected row is sent without an `id` (a new row), the board's `version` is 0 (no head yet), so the head is created at 1; a concurrent first save meets `ux_branch_date` → 409 `ATM_CREW_PLAN_STALE`, and the board rebases (`rebaseAtmDraft`). A projected seat is newly placed: the save asks it save step 5's checks. | The save's "newly placed" rule (`crew-plan-checks.ts:5-10, 88-100`) has no notion of a projection, and must not: a seat nobody saved is held by nobody. A seat that stops fitting between the read and the save is ringed with the held seat's words, as any new row's is today (G-40). | — |
+| SC-15 | **«حفظ» on an untouched projection** is enabled, without a count, with the hint «حفظ هذا اليوم كما يظهر، فلا يتغيّر إن تغيّر الطاقم الثابت» ("save this day as shown, so it no longer follows the standing crew"); the untouched day is **not** "dirty" (no leave dialog, no «حفظ (n)» count). Removing a projected row is a change (§22.9.1). The success toast counts the rows written (`changedCount`), not the desk's edits. | Fleet lets an untouched projected day be committed (`daily-roster-board.ts:365-376`) but counts it as unsaved work (`isDirty`, the unsaved marker); this design does not, and departs from Fleet there: nothing is lost by leaving, since the projection is computed again, and a leave dialog on every unsaved day would ask on every exit. Counting `pending` would say «(0)» for a save that wrote every row. | — |
+| SC-16 | **Editing the standing crew while a day is unsaved:** the day follows. The standing save signals the branch (`signalCrewBoard(branchId, null)`, every date); every open board that receives the signal refetches — an untouched draft takes the new projection, a touched draft keeps its own edits and takes the rest (`rebaseAtmDraft`, `apps/web/src/modules/atm/lib/atm-crew-plan.ts:949-972`), its version still 0 — and any other board takes it on its next read (the signal is best-effort, `crew-signals.ts:8`). **A saved day never changes.** | ST-alone, as §22.1 reads it: a day changed and saved changes that day only, and the standing crew stays — and the converse, Fleet's: an unplanned day is the standing crew. | — |
+| SC-17 | **Realtime:** a standing save audits each row as `atm.standingCrew` and then sends the branch signal `atm.crewBoard` (date null) — the topic branch-scoped desks hear (X-13). Web: `'atm.standingCrew'` → `['atm','standingCrew']`, `['atm','crewBoard']`; `'atm.crewBoard'` and `'atm.crewRole'` also refresh `['atm','standingCrew']`; the three catalogs' topics too (§22.10.4). | Audit signals carry no branch (§11.3); the board's own signal reaches the branch's rooms. One more refetch of the standing page after a day save is the cost of one topic. | — |
+| SC-18 | **Audit:** one row per created, updated or deleted standing row (`{ moduleId: 'atm', entityType: 'standingCrew' }`, a literal pair), the snapshot `vehicleId`, `shift`, `sectorId`, `direction`, `plannedTime`, `shiftTypeId`, `rowColour`, the three slots; an unchanged row is neither written nor audited; the head is not audited. A projected day's first save audits ordinary `atm.crewAssignment` creates (G-39). | §11.3's shape; a literal pair keeps `realtime-registry.spec.ts`'s source scan green (its `EXPECTED_DYNAMIC_SITES` untouched). | — |
+| SC-19 | **Excel.** The board exports what it shows, projection included; a projected day's sheet carries one line under the table with the mark's words (`markHint`, or `markHintPast` on a past day; `XlsxSheet.trailer`, `apps/web/src/shared/lib/xlsx-writer.ts:53-63`). The standing page exports its rows with the board's columns (`atmCrewSheet`, «الوردية» included), sheet named «الطاقم الثابت». | Fleet's standing board has Excel (`FixedRosterPage.tsx:17-18`); the sheet is the board's (`apps/web/src/modules/atm/lib/atm-crew-export.ts:13-51`). A projected future day can change after its sheet is handed on, and a past one shows today's standing crew: the line keeps the sheet from passing as a saved plan (the governing rules: no invented data). | §10.12's "the sheet marks nothing", on a projected day |
+| SC-20 | **Counts.** The board's strips count the draft's rows, projection included (unchanged code). The standing page keeps the type strip (rows by «النوع») and the short-crew mark (DA-16); drops the workshop count, «بدون سيارة» and every absence fade; shows «في الصيانة اليوم» ("in the workshop today") on a van's card as context only, never enforced. | Fleet reports the workshop on its standing board, never enforces it (`fixed-roster.service.ts:134-136`). Nothing that needs a day is counted on a page with none. | — |
+| SC-21 | **The board's rules hold on the standing page, by the same functions:** one person a slot (B1), one main and one evening row a van, never «صباحي ومسائي» with an evening row, one row a shift a person — morning and evening may repeat him (D6, Q-shifts); B2 with the reserve (`atmCrewSlotFits`, `atm-crew.ts:85`; RT-7); `NO_ROLE` (§20); held seats kept and ringed (§10.10, RT-8). Gestures are the board's (`atmResolveDrop`, the slot's list, «تبديل»). | The same functions, so the projection's restrictions only have to undo what changed since the standing save. | — |
+| SC-22 | **S8.** Everything newly placed on the standing crew is ATM's: a van must be an ATM van (`NOT_ATM`), a person of the ATM crew (`NOT_CREW`). No cash-transfer screen reads `atm_standing_crews`; cash transfer's «الطاقم الثابت» is untouched. A titled ATM person whose department is a cash-transfer one is offered here as on the board — G-35, unchanged. | S8 «ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm والعكس»; RT-cit «ملكش دعوة به دلوقتى» ("leave it alone for now"). | — |
+| SC-23 | **Workforce reset:** `atm_standing_crews` is classified `purge` («an ATM standing crew made of specific people»), beside `atm_crew_assignments` (`apps/api/src/workforce-reset/targets.ts:194-195`); the head names nobody, so the walk never finds it. **Branch move «نقل البيانات»:** nothing to move — a standing row has no branch, and its van's branch is Fleet's (SC-4); `ATM_BRANCH_MOVE_COLLECTIONS` (`packages/contracts/src/modules/atm-settings.ts:313-331`) is unchanged. | The reset refuses to start on an unclassified employee-scoped collection (`targets.ts:16-19`); the day rows' precedent (§11.1). | — |
+| SC-24 | **Indexes:** both collections in `atmIndexedModels()`'s first group (`apps/api/src/modules/atm/atm-indexes.ts:120-145`, `rowsInLog: true`: ids and keys only), so boot builds them before the first insert inside a save's transaction, and `db:sync-indexes` (`apps/api/package.json:16`) reaches them through the manifest's import (`apps/api/src/sync-indexes.models.ts:9-11`). | §11.4's rule for the crew collections. | — |
+| SC-25 | **Navigation and the page registry:** `/atm/standing-crew` is a **route of the page `atm.crew-board`**, as `/atm/crew-roles` is (no page, so `check-page-registry` and the permission matrix are unchanged); one navigation row right after the board's, icon `link`; one overview card after the board's. | §11.1's rule for `/atm/crew-roles`; cash transfer seats «الطاقم الثابت» directly beneath its board (`seed-navigation.ts:715-730`). `pin` (Fleet's choice) is the ATM map's (`seed-navigation.ts:1297`) and `users` the board's; `link` (`LinkIcon`, `apps/web/src/platform/navigation/app-icon.tsx:67`) is used by no ATM row. | — |
+| SC-26 | **Web strategy: one body, two pages.** The ATM board page's body moves out of `AtmCrewBoardPage.tsx` into `AtmCrewPlanBody` (§22.8.1, whose props are written out there), in a slice of its own that changes no behaviour (S14.4). The body is the table (the van's card with its two halves, the colour picker on every row), the pools, the bar's shared controls, the gestures, the draft with its undo and rebase, the leave guard, the pre-save check, the refusal on its row, the "no branch" prompt and the people notices. It also holds **the board's van-less rows**: «إضافة صف بدون سيارة», the «بدون سيارة» cell's `VanPicker`, the floating `CrewVehiclePicker`, giving a van and taking it back. They sit behind one prop, `vanless`, which is null on the standing page. It takes what both pages have (the branch and the context's state, `canPlan`, the rows, the people, the catalogs, the workshop set, `unidentifiedVehicles`), the key whose change starts a new draft (`identity`), whether the rows are a record (`frozen`, reporting the draft's lost count back), the save as a callback, and two slots for the day's own pieces (the day box; the record and standing marks), which receive the leave guard. Two thin pages own their read, their save and their marks: the board (`useAtmCrewBoard`, `useSaveAtmCrewPlan`, the day and its record — `isCrewRecord`, `lostOnRecord` from the body's report — the day box, the record and standing marks, `toAtmPlan`) and the standing page (`useAtmStandingCrew`, `useSaveAtmStandingCrew`, no date, never a record, `toAtmStandingPlan`). No day fact is invented for the standing page. | D12's precedent (§10.3): cash transfer's «الطاقم الثابت» is a page of its own over the board's pieces (`StandingCrewPage.tsx:8-13`); here the page-level flow is written once, in the body, instead of twice. Weighed and rejected: (a) one component with a `source` flag, which would switch two reads, two saves, two plan builders and two stale codes inside a 2,464-line component, and would need the standing answer dressed as a day (an invented `date` and `today`); (b) slots for the add-row act, the van-less cell and the colour picker. Since revision 5 these read state only the body holds: the filters a new row clears, the refusal a van clears, the scroll to a row, a pair's two rows (`atmPartnerOf`), the people's absence and roles, and the van picker's state, which closes and is closed by the slot list, the selection, «تبديل», «تراجع» and a view-only switch (`AtmCrewBoardPage.tsx:855-904, 1095-1101, 1140-1146, 1203-1245, 1289-1294, 1547-1564, 1643-1666`). Slots would have to hand all of that out. | — |
+| SC-27 | **The standing page's people** are the board's (`atmCrewPeople`, `crew-people.ts:64-132`: the ATM crew of the branch, seated outsiders named `inCrew: false`), each with `availability: null` — nobody fades, nobody is refused as away. | Fleet: "the STANDING crew asks no date, so the day's availability does not narrow it" (`fixed-roster.service.ts:161-163`). The day's absence is the projection's to apply (SC-12). | — |
+| SC-28 | **Vans with no code and no plate** (`isUnidentified`) that no standing row holds are left off the standing page and counted in a notice with the board's words (`operations.crewPlan.vehicles.unidentified`, §22.8.1; the board says them in its van picker, which the standing page does not have); one a standing row holds is drawn on its row, as the board draws an unidentified roster van. | Round 32's rule, which the board applies to the vans it offers, not to those it draws (`crew.service.ts:305-310`). A held van left off could not be cleared, and its rows would keep projecting. | — |
+
+### 22.5 Data model
+
+#### 22.5.1 `atm_standing_crews` — `apps/api/src/modules/atm/standing-crew/standing-crew.model.ts` (new)
+
+`baseFields` + `baseSchemaOptions` (`apps/api/src/shared/base/base.model.ts:17-29`), as the day rows
+(`apps/api/src/modules/atm/crew/crew-assignment.model.ts`).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `vehicleId` | ObjectId, required | the van — the row's only tie to a branch, which is the van's in Fleet (SC-2, SC-4; no van-less standing row) |
+| `shift` | `'morning' \| 'evening' \| 'both'`, default `'morning'` | «صباحي» · «مسائي» · «صباحي ومسائي» |
+| `vanSlot` | `'main' \| 'evening'`, required | `atmVanSlotOf(shift)`, derived in the service, never sent |
+| `sectorId` | ObjectId \| null | «القطاع» → `operations_sectors` |
+| `direction` | String \| null | «الاتجاه», stored by `directionResolver` (`crew-direction.ts:50-81`) |
+| `plannedTime` | String \| null | «التوقيت», free text ≤ 40 |
+| `shiftTypeId` | ObjectId \| null | «النوع» → `operations_shift_types` |
+| `rowColour` | palette name \| `'none'` \| null | «اللون», picked by hand on any row (SC-3; the owner's answer to question 22, ST-colour) — the day row's field (`crew-assignment.model.ts:47-52`); `'none'` reads as no colour |
+| `leaderEmployeeId`, `specialist1EmployeeId`, `specialist2EmployeeId` | ObjectId \| null | the three slots, one person each (B1) |
+
+No `branchId`, no `pairToken` (SC-2), no `notes`, no `date`.
+
+```ts
+{ vehicleId: 1, vanSlot: 1 }  unique, name 'ux_vehicle_slot', partialFilterExpression: { isDeleted: false }
+                              // also the page's and the board's read: vehicleId $in the branch's vans
+```
+
+#### 22.5.2 `atm_standing_crew_heads` — `apps/api/src/modules/atm/standing-crew/standing-crew-head.model.ts` (new)
+
+`branchId` (required: the page's branch, a target, never a source), `version` (≥ 0) + base fields;
+`{ branchId: 1 }` unique `ux_branch`. The day head's shape exactly
+(`apps/api/src/modules/atm/crew/crew-day.model.ts:18-39`): an absent document is version 0; the first
+save creates it at 1 (a duplicate key → 409 stale); every later save
+`findOneAndUpdate({ branchId, version: expected, isDeleted: false }, { $inc: { version: 1, __v: 1 } })`
+inside the save's transaction — `null` → 409 `ATM_STANDING_CREW_STALE`. Only the page branch's head is
+read and moved; once a branch becomes a linked source its head is never read again, and a link change is
+caught by `filedAs` sent back (standing step 1). Not audited; names nobody.
+
+#### 22.5.3 Repository — `apps/api/src/modules/atm/standing-crew/standing-crew.repository.ts` (new)
+
+The day repository's shape (`apps/api/src/modules/atm/crew/crew-assignment.repository.ts:20-163`),
+exported as `atmStandingCrewRepository`, `BaseRepository` with `{}` scope (the service applies the branch
+through the vans):
+`liveForVehicles(vehicleIds, session?)` (creation order, `ux_vehicle_slot`), `liveByIds(ids, session?)`
+(the live rows a save's ids name, whatever their van — standing step 2), `headVersion(branchId)`,
+`moveHead(branchId, expected, by, session)`, `softDeleteRow`, `writeRow`, `insertRow`.
+
+### 22.6 The projection — what an unsaved day shows
+
+#### 22.6.1 Where it runs
+
+`apps/api/src/modules/atm/standing-crew/standing-projection.ts` (new, **pure**): `projectStandingCrew(input)
+→ { rows: AtmCrewProjectedRowDto[]; leftOff: AtmCrewLeftOffDto[] }`. It builds each standing row as a
+`SaveAtmCrewRow` with no `id` and runs over them the save's own checks from
+`apps/api/src/modules/atm/crew/crew-plan-checks.ts` — `newlyPlacedVans` / `vanRefusalDetails` (`:71-140`),
+`newlyPlacedPeople` / `personRefusalDetails` (`:89-189`), `newlyChosen` / `catalogRefusalDetails`
+(`:192-215`), `takenElsewhereDetails` (`:223-246`) — with an empty `saved` map, then `atmCrewPlanIssues`
+(`atm-crew.ts:183`).
+
+- **The seam.** Each check gets a structured core, and the `…Details` function the save calls becomes
+  that core formatted as `ApiErrorDetail` (`body.rows.<i>.<field>`), unchanged on the wire. The
+  projection reads the cores and never parses a path:
+
+  ```ts
+  // crew-plan-checks.ts (S14.3) — the cores; each `…Details` = its core's answer mapped by `asDetail`
+  export interface AtmCheckRefusal {
+    index: number;                                               // the row's place in `rows`
+    field: 'vehicleId' | AtmCrewSlotField | 'sectorId' | 'shiftTypeId';
+    code: string;                                                // the detail code
+    message: string;                                             // a van's code, an employee id, a catalog id
+  }
+  export const asDetail = (r: AtmCheckRefusal): ApiErrorDetail =>
+    ({ field: `body.rows.${r.index}.${r.field}`, code: r.code, message: r.message });
+  export const vanRefusals: (placed: readonly PlacedVan[], facts: VanFacts) => AtmCheckRefusal[];
+  export const personRefusals: (placed: readonly PlacedPerson[], people: …, away: …) => AtmCheckRefusal[];
+  export const catalogRefusals: (chosen: …, active: …, field: 'sectorId' | 'shiftTypeId') => AtmCheckRefusal[];
+  export const takenElsewhere: (rows: …, others: readonly AtmSavedRow[], vanCode: …)
+    => { vans: AtmCheckRefusal[]; people: AtmCheckRefusal[] };   // the van / person split kept
+  ```
+
+  The parameters are today's `…Details` parameters (`crew-plan-checks.ts:116-246`); `VanFacts` names
+  `vanRefusalDetails`' `facts` object.
+- **The input.** One interface; the service reads every fact once per request and passes it in:
+
+  ```ts
+  // standing-projection.ts (S14.3)
+  export interface StandingProjectionRow {               // a standing row, its direction already judged
+    vehicleId: string; shift: AtmCrewShift; sectorId: string | null; plannedTime: string | null;
+    shiftTypeId: string | null;
+    rowColour: OperationsCrewRowColourSetting | null;    // as read, through `canonicalCrewRowColour` (SC-3)
+    leaderEmployeeId: string | null;
+    specialist1EmployeeId: string | null; specialist2EmployeeId: string | null;
+    direction: string | null;                            // the text the save will take (below)
+    directionRefused: 'TOO_SMALL' | 'TOO_BIG' | null;    // set → `direction` is null and it is left off
+  }
+  export interface StandingProjectionInput {
+    rows: readonly StandingProjectionRow[];  // the board's vans' standing rows: Fleet's code order, main first
+    vans: ReadonlyMap<string, AtmVanCheckFacts>;   // `vanFacts` of those vans
+    atmOperationIds: ReadonlySet<string>; filedAs: ReadonlySet<string>;
+    onRoster: ReadonlySet<string>;           // the day's Fleet roster (`dutyRowsOn`)
+    inWorkshop: ReadonlySet<string>;         // that day (`vansInWorkshop`)
+    people: ReadonlyMap<string, AtmPersonCheckFacts>;            // `atmCrewPeople` over the standing seats
+    away: ReadonlyMap<string, OperationsCrewAvailability>;      // that day (`atmCrewAvailabilityOn`)
+    activeSectors: ReadonlyMap<string, boolean>; activeTypes: ReadonlyMap<string, boolean>;
+    others: readonly AtmSavedRow[];          // other branches' live rows of the date (`liveForDate` minus `filedAs`)
+    vanCode: (vehicleId: string) => string;
+  }
+  export const projectStandingCrew: (input: StandingProjectionInput)
+    => { rows: AtmCrewProjectedRowDto[]; leftOff: AtmCrewLeftOffDto[] };
+  ```
+- **The direction** is resolved before the pure call, by the save's own `directionResolver()`
+  (`crew-direction.ts:50-81`) with no kept text. The text it returns is judged again by the same
+  resolver, because the save judges the text it is sent — the respelling, not the standing text
+  (Round 28b, `apps/web/src/modules/operations/lib/standing-load.ts:113-135`): the first of (the
+  respelling, the stored text) that the resolver takes is projected, and a `TOO_SMALL` / `TOO_BIG`
+  refusal becomes a left-off field. One resolver serves the read (one areas read).
+
+The board service (`crew.service.ts` `read()`, `:228-355`) calls it on an unsaved day.
+
+```mermaid
+sequenceDiagram
+  participant W as Board page
+  participant B as GET /atm/crew-board
+  participant D as atm_crew_days · atm_crew_assignments
+  participant S as atm_standing_crews
+  participant F as Fleet · HR · catalogs
+  W->>B: date, branchId
+  B->>D: the board branch's head first, then the heads and rows of every branch filed as the board's
+  alt a head or a row exists — the day is saved
+    B-->>W: projection null, rows as stored (even emptied)
+  else the day was never saved
+    B->>S: the standing rows of the board's vans
+    B->>F: ATM vans, the day's roster, workshop, people with roles and absence, catalogs, areas
+    B->>D: other branches' live rows of the date (save step 9's facts)
+    B->>B: each direction by directionResolver, then projectStandingCrew (the save's own checks on new rows), leaving off what they refuse
+    B-->>W: projection with rows and leftOff, version 0
+  end
+  Note over W: the draft starts from the projection, and «حفظ» writes it as new rows (SC-14)
+```
+
+#### 22.6.2 The restrictions, in order — each one the save's
+
+Rows are read for the board's vans only (SC-4), so a standing row's van is always an active ATM van of
+the board's branch: save step 4's `NOT_ACTIVE` / `NOT_ATM` / `OTHER_BRANCH` cannot arise. Save steps 1–3
+and 8 do not depend on a row — the write rule and `filedAs` (the board's, sent back), the past day (no
+past day is saved, projected or not), the ids (a projected row has none), the head (version 0, SC-14) —
+so the projection mirrors save steps 4–7 and 9 and the plan schema, one row each below. For each
+standing row of the board's vans, in Fleet's vehicle-code order (`atmVans`' order), main before evening:
+
+| # | Asked | If refused | `leftOff` | The save's rule it mirrors |
+|---|---|---|---|---|
+| 1 | off the day's Fleet roster: not in the workshop that day | the row is left off | `what: 'row'`, `IN_WORKSHOP` | save step 4 (`IN_WORKSHOP` only off the roster) |
+| 2 | no other branch's live row of the date holds the van in that van slot | the row is left off | `'row'`, `TAKEN` | save step 9 / `ux_date_vehicle_slot` |
+| 3 | on the roster and in the workshop | the row stays with its shift, sector, direction, time, type and colour; **every seat is withdrawn** | per seat, `IN_WORKSHOP`, with the person | none (the save allows it) — Fleet's rule, SC-12, question 20 |
+| 4 | each seat: of the crew, not exited, not absent or on leave that day, a role recorded, the role fits the slot | the seat is emptied | per seat, `NOT_CREW` / `EXITED` / `ABSENT` / `ON_LEAVE` / `NO_ROLE` / `WRONG_SLOT` / `RESERVE_SLOT` | save step 5, `personRefusalDetails` |
+| 5 | each seat: no other branch's live row of the date seats him in a clashing shift | the seat is emptied | per seat, `TAKEN` | save step 9, `takenElsewhereDetails` |
+| 6 | the sector, the type: live and active | the field is left empty | `'sectorId'` / `'shiftTypeId'`, `NOT_ACTIVE` | save step 6 |
+| 7 | the direction, as a new row's (§22.6.1) | the field is left empty | `'direction'`, `TOO_SMALL` / `TOO_BIG` | save step 7, `directionResolver` |
+| 8 | the result: `atmCrewPlanIssues`, again until it finds nothing | a later seat (`SAME_PERSON_IN_ROW`, `PERSON_SHIFT_TAKEN`) emptied, a later row (`VAN_SHIFT_TAKEN`) left off | the issue's code; `DUPLICATE_ROW_ID` and `PAIR_TAKEN` cannot arise (a projected row has no `id` and no pair token) and are skipped | the plan schema's `superRefine` |
+
+The time and the colour are carried as stored (SC-3); no projected row carries a pair token (SC-2). Of a van on the day's roster the projection
+carries only the standing row's fields and seats: Fleet's drivers on the van's card stay the day's. Row 8
+can fire: a linked source and its target had separate standing pages before the link, so one person may
+sit on a morning row of each; and a row left off by rows 1–2, or a seat emptied by rows 3–5, can change
+the issues of the rows after it — so the guard runs after rows 1–7 and again until it finds nothing.
+`standing-projection.spec.ts` pins both.
+
+The projection is at most two rows a van (SC-2), inside the save's cap of 500 rows (`atm-crew.ts:263-276`,
+K-9). The save accepts it **as of the read**: a fact the save checks that changes between the read and
+the save (a role set, an absence recorded, the van taken off Fleet's roster while in the workshop,
+another branch's save) refuses the save as it refuses any draft, and the board's realtime re-read
+brings a fresh projection to an untouched draft (SC-16, K-14). Row 3 is the projection's rule, not the
+save's: a roster van that enters the workshop after the read is saved with the seats the projection
+would now withdraw, as a desk's own seat on such a van is saved today.
+
+#### 22.6.3 The board's answer on an unsaved day
+
+- `vans` — the roster vans as today (`crew.service.ts:257-303`), each with `main: null`,
+  `evening: null`; then every **off-roster van a projected row holds** (SC-11), in Fleet's vehicle-code
+  order, `onRoster: false`, `isAtmVan: true`, no drivers.
+- `freeVans` — as today minus the vans projected rows hold (the web offers them again once a desk
+  removes their rows: `atmVanChoices` reads off-roster vans of the draft and of the answer,
+  `atm-crew-plan.ts:611-701`).
+- `workshopVehicleIds` — read for the shown vans and the projected off-roster ones.
+- `people` — `atmCrewPeople(branchId, standingSeats, links)`, so a person left off as `NOT_CREW` is
+  named (`inCrew: false`, never offered); `availability` for all of them (`atmCrewAvailabilityOn`).
+- `version: 0`, `projection: { rows, leftOff }`. No standing row on the branch's vans →
+  `projection: null` (nothing to show; the day reads as today).
+- A board tab opened before S14 reads no `projection`: it would draw such a day blank, and an
+  off-roster van above (`main: null`) as a blank main row that is content. §22.13's deploy step 1 has
+  open board tabs reloaded after the release.
+- **The order of the reads**, each only when the one before leaves the day unsaved: today's
+  `dayVersion(target, date)` and `liveForBranchDay(filedAs, date)` (unchanged; version 0 and no row
+  goes on); then `anyDayHead(filedAs, date): Promise<boolean>` (new in `crew-assignment.repository.ts`:
+  a live head of any branch filed as the board's on the date, `ux_branch_date`; true → saved,
+  `projection: null`); then the standing rows of the branch's vans (`liveForVehicles`, `ux_vehicle_slot`;
+  none → `projection: null`, no further read); then the projection's own facts — `liveForDate(date)`
+  for the other branches' rows (`ix_date`), the off-roster vans' and standing seats' facts, the
+  directions — K-13. `dayVersion` stays called once, for the target.
+
+#### 22.6.4 Risks
+
+| # | Risk | Mitigation |
+|---|---|---|
+| K-13 | **Performance.** Every read of an unsaved day computes the projection, and a day a branch leaves to the standing crew is never saved, so this is the board's ordinary read: four reads more than a saved day's (the heads of the branches filed as the board's, `anyDayHead`; the standing rows by `ux_vehicle_slot`; the other branches' rows of the date by `ix_date` — `liveForDate` reads the whole company's day, `crew-assignment.repository.ts:45-52`; the facts of the off-roster vans and standing seats it brings in) and one resolver for the directions. Every standing save signals the branch with no date (SC-16), so every open board of the branch, whatever its date, and the standing page refetch — as a role save does today. | The facts are read once per request and passed to the pure projection; one resolver serves every direction; a branch with no standing row stops after one indexed read (§22.6.3). Target: an unsaved day's read within a saved day's plus those reads, measured on staging as K-9's (§22.13, deploy step 2). Not determined from the code, and read there: how many ATM vans each branch runs, and how many days a branch leaves to the standing crew. |
+| K-14 | **Read to save.** The save accepts the projection as of the read. A fact the save checks that changes in between — a role set, an absence recorded, a van taken off Fleet's roster while in the workshop, another branch's save — refuses that save as it refuses any draft; Fleet's and HR's changes are not signalled to an open board (G-37). A roster van that enters the workshop after the read is not one of them: the save keeps the seats the projection would now withdraw (§22.6.2 row 3 is the projection's rule only). | The refusal lands on its row and box in the save's words, as for any draft; day saves, role saves and standing saves signal the branch, and an untouched draft takes a fresh projection (SC-16); a reload re-reads every fact. |
+
+### 22.7 API
+
+#### 22.7.1 Endpoints
+
+| Method & path | Guard | Validation | Answer | Notes |
+|---|---|---|---|---|
+| `GET /atm/standing-crew?branchId=` | `authenticate`, `authorize('atmCrew.view')` | query `AtmStandingCrewQuerySchema` | `AtmStandingCrewDto` | `requireAtmCrewReadable(…, 'query.branchId')` (`crew-branch.ts:63-81`): 400 `OUT_OF_REACH` outside the read reach; `branchId` missing → 400 (zod) |
+| `POST /atm/standing-crew` | `authenticate`, `authorize('atmCrew.plan')`, `rateLimit` `atm-standing-crew-save` 30/min per user | body `SaveAtmStandingCrewSchema` | `AtmStandingCrewResultDto` | §22.7.3 |
+| `GET /atm/crew-board/context` | unchanged | — | `AtmCrewContextDto` | the standing page reads it too (SC-4) |
+| `GET /atm/crew-board?date=&branchId=` | unchanged | unchanged | `AtmCrewBoardDto` **+ `projection`** | §22.6 |
+| `POST /atm/crew-board` | unchanged | unchanged | unchanged | a projected day's first save is an ordinary save (SC-14) |
+
+Folder `apps/api/src/modules/atm/standing-crew/` (new): the two models, the repository, the snapshot
+(`standing-crew-snapshot.ts`, the audited facts and the DTO), the projection, `standing-crew.service.ts`,
+`standing-crew.controller.ts` (thin, ADR-003), `standing-crew.routes.ts`. Mounted in
+`apps/api/src/modules/atm/atm.module.ts` beside `/atm/crew-board` (`:529-531`).
+
+#### 22.7.2 Contracts — `packages/contracts/src/modules/atm-standing-crew.ts` (new) and `atm-crew.ts`
+
+Sketches: the names and shapes to build, derived from the board's so that a field the board's row gains
+reaches the standing and projected rows too.
+
+```ts
+// atm-standing-crew.ts (new) — imports atm-crew.ts; exported from packages/contracts/src/index.ts beside atm-crew (:89)
+export const AtmStandingCrewQuerySchema = z.object({ branchId: objectId() }).strict();
+/** The board's row with a van required and no pair token (SC-2); its colour kept (SC-3); strict: a
+ *  `pairToken`, notes or a date is refused. */
+export const SaveAtmStandingRowSchema = SaveAtmCrewRowSchema
+  .omit({ pairToken: true })
+  .extend({ vehicleId: objectId() })
+  .strict();
+export const SaveAtmStandingCrewSchema = z.object({
+  branchId: objectId(), version: z.number().int().min(0),
+  filedAs: z.array(objectId()).min(1).max(ATM_BRANCH_LINKS_MAX + 1),
+  rows: z.array(SaveAtmStandingRowSchema).max(500),
+}).strict().superRefine(atmCrewPlanIssuesToZod); // the board's own: a standing row is a SaveAtmCrewRow
+                                                 // with no token, so PAIR_TAKEN cannot arise
+
+export type AtmStandingRowDto = Omit<AtmCrewRowDto, 'vehicleId' | 'pairToken'> & { vehicleId: string };
+export interface AtmStandingVanDto {
+  vehicleId: string; vehicleCode: string; uncoded: OperationsUncodedVehicleDto | null;
+  main: AtmStandingRowDto | null; evening: AtmStandingRowDto | null;
+}
+export interface AtmStandingCrewDto {
+  branch: { id: string; name: LocalizedString }; canPlan: boolean; version: number; filedAs: string[];
+  vans: AtmStandingVanDto[];      // every active ATM van of filedAs, in Fleet's vehicle-code order (SC-4, SC-28)
+  workshopVehicleIds: string[];   // today, context only (SC-20)
+  unidentifiedVehicles: number;   // SC-28
+  people: AtmCrewPersonDto[];     // availability: null (SC-27)
+  peopleSource: AtmCrewPeopleSource;
+  sectors: OperationsSectorDto[]; directions: string[]; shiftTypes: OperationsShiftTypeDto[];
+}
+export type AtmStandingCrewResultDto = AtmStandingCrewDto & { changedCount: number };
+```
+
+```ts
+// atm-crew.ts — the board's wire gains (the projection's types live here, so atm-crew.ts imports nothing new)
+export type AtmCrewProjectedRowDto =                // the colour carried (SC-3), no pair token (SC-2)
+  Omit<AtmCrewRowDto, 'id' | 'vehicleId' | 'pairToken' | 'createdAt'> & { vehicleId: string };
+export const ATM_STANDING_LEFT_OFF_WHAT = ['row', ...ATM_CREW_SLOT_FIELDS, 'sectorId', 'shiftTypeId', 'direction'] as const;
+export type AtmStandingLeftOffCode =
+  | 'IN_WORKSHOP' | 'TAKEN' | 'NOT_ACTIVE'
+  | 'NOT_CREW' | 'EXITED' | 'ABSENT' | 'ON_LEAVE' | 'NO_ROLE' | 'WRONG_SLOT' | 'RESERVE_SLOT'
+  | 'TOO_SMALL' | 'TOO_BIG' | 'SAME_PERSON_IN_ROW' | 'PERSON_SHIFT_TAKEN' | 'VAN_SHIFT_TAKEN';
+export interface AtmCrewLeftOffDto { vehicleId: string; vehicleCode: string; vanSlot: AtmCrewVanSlot;
+  shift: AtmCrewShift;                    // the standing row's, for «{{van}} ({{shift}})» (§22.9.2)
+  what: (typeof ATM_STANDING_LEFT_OFF_WHAT)[number]; code: AtmStandingLeftOffCode; employeeId: string | null; }
+export interface AtmCrewProjectionDto { rows: AtmCrewProjectedRowDto[]; leftOff: AtmCrewLeftOffDto[]; }
+export interface AtmCrewBoardDto {        // atm-crew.ts:377 — every field as today, and one more (S14.3):
+  /** SC-9 — null on a saved day, and when no standing row holds a van of the branch. */
+  projection: AtmCrewProjectionDto | null;
+}
+```
+
+The types above land in S14.1; the required `projection` field lands in S14.3, with the read that
+fills it and the two web fixtures that build a whole `AtmCrewBoardDto` (§22.12) — a field no code sets
+would fail the typecheck of S14.1 and S14.2.
+
+The codes are the save's own detail codes (`errors/index.ts:613-638`'s comments) and the plan issue
+codes; §22.9.2 says which words each takes.
+
+#### 22.7.3 `POST /atm/standing-crew` — `standingCrewService.save(input, ctx)` — every refusal writes nothing
+
+| Step | Check | Answer |
+|---|---|---|
+| 1 | the write rule on `body.branchId` (`requireAtmCrewPlannable`, `crew-branch.ts:88-97`); then `body.filedAs` equals, as a lowercased set, the current `branchesFiledAs(links, b)` | 400 `OUT_OF_REACH` (`body.branchId`) when the branch is outside the caller's read reach; 403 when he reads it but does not plan it; a different `filedAs` → 409 `ATM_STANDING_CREW_STALE` |
+| 2 | the page's vans read again (`atmVans(filedAs, …)`) and their live standing rows (`liveForVehicles`); the body's ids (lowercased first, as the board's save does, §8.10) read by id (`liveByIds`) | an id naming no live standing row → 400 `VALIDATION_FAILED` `{ field: 'body.rows.i.id', code: 'UNKNOWN_ROW', message: id }`; an id naming a live row whose van is no longer the page's (Fleet moved it, or it stopped being an active ATM van, since the read) → 409 `ATM_STANDING_CREW_STALE` |
+| 3 | vans newly placed (a new row's, or other than its saved row's): among the page's vans — `vanRefusalDetails` over `vanFacts`, the ATM operations and `filedAs`, every van treated as on the roster (**no workshop**) | 422 `ATM_CREW_VEHICLE_REFUSED` `{ field: 'body.rows.i.vehicleId', code: 'NOT_ACTIVE' \| 'NOT_ATM' \| 'OTHER_BRANCH', message: vehicleCode }` |
+| 4 | people newly placed: `atmCrewPeople(b, ids, links)`; **no absence** (`personRefusalDetails` with an empty `away` map) | 422 `ATM_CREW_PERSON_REFUSED` `{ field: 'body.rows.i.<slot>', code: 'NOT_CREW' \| 'EXITED' \| 'NO_ROLE' \| 'WRONG_SLOT' \| 'RESERVE_SLOT', message: employeeId }` |
+| 5 | a sector or type newly chosen: live and active (a kept archived one stays) | 422 `ATM_CREW_UNKNOWN_SECTOR` / `ATM_CREW_UNKNOWN_SHIFT_TYPE` `{ field, code: 'NOT_ACTIVE', message: id }` |
+| 6 | «الاتجاه»: `directionResolver()` with the saved row's text as `kept` (`operations-boundary.ts:54`) | 400 `TOO_SMALL` / `TOO_BIG` |
+| 7 | transaction (`unitOfWork`): the compare-and-set on `b`'s head | 409 `ATM_STANDING_CREW_STALE` |
+| 8 | writes: soft-delete the live rows of the page's vans that the body does not name, then updates (only when the facts differ), then creates; an E11000 on `ux_vehicle_slot` (another page saved that van slot first — a link changed under both) | 409 `ATM_STANDING_CREW_STALE` |
+
+At the validation edge, `atmCrewPlanIssuesToZod` (the board's own refinement) answers 400
+`VALIDATION_FAILED` with `CUSTOM` and the plan code in `message` (`DUPLICATE_ROW_ID`,
+`SAME_PERSON_IN_ROW`, `VAN_SHIFT_TAKEN`, `PERSON_SHIFT_TAKEN`), as the board's schema does (§8.1).
+`PAIR_TAKEN` cannot arise: the strict schema refuses a row that sends `pairToken` (400
+`VALIDATION_FAILED`, before the refinement runs). **A main row with nothing but its van**
+(`shift: 'morning'`, no person, no sector, direction, time or type) is nothing to keep: a new one is not
+created, and a saved one sent so is deleted. This is the web's rule (a listed van's blank «صباحي» row is
+not content and is never sent, §22.8.3), and it keeps a row that holds nothing from bringing an off-roster
+van onto every day (SC-11). A blank evening row, and a main row whose shift is «صباحي ومسائي», are
+content, as on the board. After commit: `auditService.recordMany` (SC-18), then `signalCrewBoard(b, null)`
+(`apps/api/src/modules/atm/crew/crew-signals.ts:17-30`). Answer: the page as read, plus `changedCount`.
+
+#### 22.7.4 Error codes — `packages/contracts/src/errors/index.ts`, after the crew block (`:607-638`)
+
+| Code | HTTP | Details | ar | en |
+|---|---|---|---|---|
+| `ATM_STANDING_CREW_STALE` (new) | 409 | — | تغيّر الطاقم الثابت في أثناء عملك: حفظه مكتب آخر، أو تغيّر ربط الفروع، أو نُقلت إحدى سياراته في «الحركة». عُرضت تغييراته مع تغييراتك؛ راجعها ثم احفظ مرة أخرى. | The standing crew changed while you worked: another desk saved it, the branch links changed, or Fleet moved one of its vehicles. Its changes are shown with yours; check them and save again. |
+| `ATM_CREW_VEHICLE_REFUSED` (reused) | 422 | `NOT_ACTIVE`, `NOT_ATM`, `OTHER_BRANCH` | the board's words (`atm.crew.refusal.vehicle.*`, e.g. «السيارة {{code}} ليست سيارة صراف آلي في «الحركة»») | the board's |
+| `ATM_CREW_PERSON_REFUSED` (reused) | 422 | `NOT_CREW`, `EXITED`, `NO_ROLE`, `WRONG_SLOT`, `RESERVE_SLOT` | the board's (`atm.crew.refusal.person.*`) | the board's |
+| `ATM_CREW_UNKNOWN_SECTOR` / `ATM_CREW_UNKNOWN_SHIFT_TYPE` (reused) | 422 | `NOT_ACTIVE` | the board's | the board's |
+| `VALIDATION_FAILED` (reused) | 400 | `OUT_OF_REACH`, `UNKNOWN_ROW`, `CUSTOM` + plan code, `TOO_SMALL`, `TOO_BIG` | the board's | the board's |
+
+Reused codes keep the web's refusal mapping (`atmPlanRefusal`, `atm-crew-plan.ts:1079`) generic: the
+standing body's rows carry the board's field names. Two changes make it serve both pages (§22.8.1): its
+`sent` is the shared row shape (`atmSentRows`' answer: the board's rows and their keys, in the order
+both pages send them), and it words `ATM_STANDING_CREW_STALE` (`atm.crew.error.ATM_STANDING_CREW_STALE`)
+as it words `ATM_CREW_PLAN_STALE` today (`:1090`) — without it the code would fall back to the server's
+English (`errorMessage`). `ATM_CREW_DAY_IN_PAST`, `IN_WORKSHOP`, `ABSENT`,
+`ON_LEAVE`, `ATM_CREW_PLAN_STALE`, `ATM_CREW_VEHICLE_TAKEN` and `ATM_CREW_PERSON_TAKEN` are never sent
+by the standing save.
+
+#### 22.7.5 The standing page's read — `standingCrewService.page(query, ctx)`
+
+1. The branch (`requireAtmCrewReadable`), `filedAs`.
+2. **First, on its own:** the head's version (the board's order, §8.6 step 2: a save between the two
+   reads gives newer rows under the older version, never the reverse). Then in parallel: `atmOperationIds()`,
+   sectors, shift types, area names, `vehicleTypeNames()`; then `vans = atmVans(filedAs, operationIds)`
+   and their live rows (`liveForVehicles`).
+3. Each van with its main and evening standing rows, in Fleet's vehicle-code order; the unidentified vans
+   no row holds left out and counted (SC-28).
+4. `workshopVehicleIds = vansInWorkshop(shown, today)` (context only).
+5. `people = atmCrewPeople(b, seats of the rows, links)`, `availability: null`.
+6. `canPlan = atmCrewPlans(ctx, b)` — no past term: the standing crew is no day's (as the roles list,
+   `apps/api/src/modules/atm/crew-roles/crew-roles.service.ts:52-53`).
+
+### 22.8 Web — «الطاقم الثابت للصراف الآلي», the standing page
+
+#### 22.8.1 Files
+
+- `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx` (new, S14.4): the body moved out of
+  `AtmCrewBoardPage.tsx` (SC-26). It holds:
+  - the bar's shared controls: «الفرع», the search, the filters, the type strip, Excel, «تراجع», «حفظ»;
+  - the table: the van's card with its two halves (`atmCardHalves`), the shift chip, the not-crew tag,
+    «تبديل», the short-crew mark, the slots, «القطاع» to «النوع», and the row actions — the colour
+    picker (`RowColourPicker byHand`) on every row, the bin, «+»;
+  - the pools, with P9's reserve tone (`CrewPlanExtraRoleProvider`, today `:2463`);
+  - the gestures, the slot list, the swap window, and the draft with its undo and rebase
+    (`rebaseAtmDraft`);
+  - the pre-save check (`atmCrewPlanIssues`), the refusal on its row and box, the leave guard
+    (`useUnsavedGuard`) and its dialog;
+  - the "no branch" prompt and the people notices (today `:2195-2241`);
+  - while `vanless` is set, the board's van-less rows: «إضافة صف بدون سيارة» (`addRow`), the «بدون
+    سيارة» cell's `VanPicker` on a card's top half, the floating `CrewVehiclePicker`, giving a van
+    (`giveVan`) and taking it back (`dropVan`).
+
+  The body reads no address parameter. Its props (a sketch of the names and shapes to build; the bodies
+  are today's code, moved):
+
+  ```ts
+  /** What a page's slot gets from the body. */
+  export interface AtmCrewPlanBodyApi {
+    canPlan: boolean;
+    /** The leave guard: `go` at once while clean, through the leave dialog while dirty. */
+    confirmLeave: (go: () => void) => void;
+  }
+  export interface AtmCrewPlanBodyProps {
+    /** A change of it starts a new draft; the same value rebases under a new answer (DC-16). The board:
+     *  its answer's `${date}|${branch.id}`; the standing page: its answer's `branch.id`; null before one. */
+    identity: string | null;
+    serverRows: readonly AtmPlanRow[];       // `toAtmRows(board)` / `toAtmStandingRows(dto)`
+    /** A record (the board's `isCrewRecord`): the server's rows are drawn, the draft is kept, and its
+     *  count of changes is reported through `onLost` (the board's `lostOnRecord`, its toast and mark). */
+    frozen: boolean;
+    onLost?: (count: number) => void;
+    /** S14.5 — the server's rows are a projection: «حفظ» is live on them untouched while one is content (§22.9.3). */
+    projected: boolean;
+    canPlan: boolean;                         // the page's rule: the plan key, the branch, not frozen
+    /** The table's read. `onRetry` also re-reads after a refused van and is the colour picker's retry. */
+    loading: boolean; error: unknown; onRetry: () => void;
+    noRows: string;                           // the table's empty words when there is no row at all
+    noVans: string | null;                    // the «no ATM van» notice's words, or null: no notice
+    /** «الفرع» and the context's state. `onChange` runs through the leave guard (another branch is another
+     *  draft). While `id` is null the body draws only the bar and one line: a spinner while `pending`, the
+     *  error with «إعادة المحاولة» (`onRetry`) on `error`, else `none`. */
+    branch: {
+      id: string | null; options: readonly AtmCrewContextDto['branches'][number][];
+      onChange: (id: string) => void;
+      pending: boolean; error: unknown; onRetry: () => void; none: string;
+    };
+    people: readonly AtmCrewPersonDto[]; peopleSource: AtmCrewPeopleSource;
+    sectors: readonly OperationsSectorDto[]; directions: readonly string[];
+    shiftTypes: readonly OperationsShiftTypeDto[];
+    workshopVehicleIds: readonly string[]; unidentifiedVehicles: number;
+    /** The board's van-less rows (above), over its free vans; null on the standing page: no add-row act,
+     *  no van picker, every row has a van, and `unidentifiedVehicles` is said in a notice instead (SC-28). */
+    vanless: { freeVans: readonly AtmCrewFreeVanDto[] } | null;
+    workshopChip: boolean;                    // the workshop count in the strip: the board only (SC-20)
+    head?: ReactNode;                         // S14.6 — above the frame: the standing page's header and rule line
+    /** «حفظ»: the body builds `sent = atmSentRows(rows)` and runs the pre-save check over `sent.rows`; a
+     *  clash is worded on its row as a refusal. Else it calls `save(rows)`: the page sends its own body,
+     *  built from the same draft (`toAtmPlan(…, draft)` / `toAtmStandingPlan(…, draft)`, whose rows and keys
+     *  are `atmSentRows(draft)`'s, the standing one without `pairToken`), and answers the saved rows
+     *  (`toAtmRows` / `toAtmStandingRows` of the answer) and `changedCount`, or throws the `ApiError` as
+     *  received. The body then starts the draft from the saved rows, or words the refusal with
+     *  `atmPlanRefusal(failure, sent, …)` on its row and box. */
+    save: (draft: readonly AtmPlanRow[]) => Promise<{ rows: readonly AtmPlanRow[]; changedCount: number }>;
+    savedKey: 'atm.crew.saved' | 'atm.standingCrew.saved';   // the success toast's words (S14.6 widens it)
+    excel: { stem: string; day: string; name?: string; trailer?: string | null };   // `atmCrewSheet`'s options
+    slots?: {
+      bar?: (api: AtmCrewPlanBodyApi) => ReactNode;       // after «الفرع»: the board's day box (`DayBox`, `:2102`)
+      marks?: (api: AtmCrewPlanBodyApi) => ReactNode;     // the acts, first: the record mark and «العودة إلى
+                                                          // اليوم» (`:1966-1990`), the standing mark (S14.5)
+    };
+  }
+  ```
+
+  Where today's code reads the page's state, the body reads a prop:
+
+  | Today (`AtmCrewBoardPage.tsx`) | In the body |
+  |---|---|
+  | `isRecord` (`:532-536`): the server's rows drawn, «للعرض فقط» withheld (`:1965`) | `frozen`: «للعرض فقط» is the body's while `!canPlan && !frozen`; on a frozen day the page's `marks` slot draws what stands there |
+  | `saveCrew.isPending`: the rebase test (`:563`), «تراجع» (`undoableStep`, `:1093`), «حفظ» (`:2054-2055`) | the body's own `saving` state, true while `save` runs |
+  | `board.refetch()`: a refused van (`:1365`), the colour picker's retry (`:1770`), the table (`:2314`) | `onRetry` |
+  | `board.data?.freeVans`: the van picker's choices (`:2396`), a refused van's code (`vanCodeOf`, `:1328-1335`) | `vanless.freeVans` (none while `vanless` is null) |
+  | `board.isPending`, `board.error` (`:2312-2313`) | `loading`, `error` |
+  | `context.isPending`, `isError`, `error`, `refetch`, and `atm.crew.branchNone` (`:2195-2218`) | `branch.pending`, `branch.error`, `branch.onRetry`, `branch.none` |
+  | `atmVanCount === 0` (`:1821-1827`) → `atm.crew.noVans` (`:2222-2226`) | `noVans`: the board passes those words when its count is 0 |
+  | `operations.crew.noVehicles` when there is no row (`:2315-2319`) | `noRows` |
+  | `setBranch` through `guard.confirmLeave` (`:1415-1420`) | `branch.onChange`, run by the body through its guard |
+  | `setDay` through `guard.confirmLeave` (`:1407-1414`) | the page's `bar` slot: `setDay` through `api.confirmLeave` |
+  | `lostOnRecord` (`:601-609`) and its toast | the body counts it while `frozen` and reports it through `onLost`; the page keeps the toast and the mark |
+  | `t('atm.crew.saved', { count: pending })` (`:1398`) | `t(savedKey, …)`: `pending` in S14.4, the answer's `changedCount` from S14.5 (§22.9.3) |
+
+  The people notices keep their words and conditions on both pages (`atm.crew.roster.*`,
+  `atm.crew.pools.noRoles` with the roles screen's link for `branch.id`; the settings link by the body's
+  own `useCan`). While `vanless` is null and `unidentifiedVehicles > 0`, one more notice
+  (`data-atm-crew-notice="unidentified"`) says `operations.crewPlan.vehicles.unidentified` with the
+  count (SC-28); the board says it in its van picker, as today. Who owns what: the body holds the
+  draft, `pending`, `dirty`, `saving`, the guard, the refusal and `sent`; the page holds the read,
+  `isRecord` (passed as `frozen`), `lostOnRecord` (from `onLost`), the day, and its marks. S14.4 builds
+  every prop its move needs (`vanless`, `noVans`, `branch`'s state and `none` included); `projected`
+  and `excel.trailer` arrive with S14.5, `head`, `excel.name` and the standing `savedKey` with S14.6 —
+  each with the slice that first reads it.
+- `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx` keeps the day: `?date=` and `?branch=`,
+  `useRememberedFilters`, `useAtmCrewContext`, `useAtmCrewBoard`, `useSaveAtmCrewPlan`, `isCrewRecord`
+  and `lostOnRecord` with its toast, the day box, the record mark and «العودة إلى اليوم» (back to
+  today), the standing mark (§22.9.2), `toAtmPlan`. It renders `AtmCrewPlanBody` with `identity`,
+  `frozen={isRecord}`, `projected: board.data?.projection != null` (S14.5), `vanless={{ freeVans:
+  board.data?.freeVans ?? [] }}`, `noVans` (`t('atm.crew.noVans')` when its count of ATM vans is 0,
+  else null), `noRows: t('operations.crew.noVehicles')`, `branch.none: t('atm.crew.branchNone')`,
+  `workshopChip: true`, `savedKey: 'atm.crew.saved'`, `excel: { stem: t('atm.crew.fileStem'), day: day
+  || 'board' }`, and the two slots. Its `save` is `(draft) =>` the mutation of `toAtmPlan(day, branch,
+  board.data.version, board.data.filedAs, draft).body` (`branch` and `board.data` are set whenever the
+  body draws a row), answering `toAtmRows(answer)` and `answer.changedCount`.
+- `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx` (new): `<CrewPlanScopeProvider value="atm">`
+  around `AtmStandingCrew` — `?branch=` remembered, `useAtmCrewContext()`, `useAtmStandingCrew(branch)`,
+  `useSaveAtmStandingCrew()`, and the body with `frozen: false`, `projected: false`, `vanless: null`,
+  `noVans: null` (its table's empty words say it: every active ATM van is a row), `noRows:
+  t('atm.standingCrew.noVans')`, `branch.none: t('atm.standingCrew.branchNone')`, `workshopChip: false`,
+  `head` (its `PageHeader` and rule line, §22.8.2), `savedKey: 'atm.standingCrew.saved'`, `excel: { stem:
+  t('atm.standingCrew.fileStem'), day: cairoToday(), name: t('atm.standingCrew.sheet') }` (the day it
+  was exported, as cash transfer's standing page names its file, `StandingCrewPage.tsx:893-898`), and
+  no slot. Its `save` is `(draft) =>` the mutation of `toAtmStandingPlan(branch, data.version,
+  data.filedAs, draft).body`, answering `toAtmStandingRows(answer)` and `answer.changedCount`. It reads
+  no `?date=`, imports neither `isCrewRecord` nor `useCairoToday`, is never a record and has no
+  midnight warning.
+- `apps/web/src/modules/atm/lib/atm-standing-plan.ts` (new, pure): `toAtmStandingRows(dto) →
+  AtmPlanRow[]` (each van's main row — its standing row, else a blank «صباحي» row — then its evening
+  row; `onRoster: true`, `isAtmVan: true`, `drivers: []`, `rowColour` the standing row's
+  (`canonicalCrewRowColour`, as `toAtmRows` reads it), `pairToken: null`, `crewId` the standing row's
+  id); `toAtmStandingPlan(branchId, version, filedAs, rows) → { body: SaveAtmStandingCrew; keys }`
+  (`toAtmPlan`'s shape): `atmSentRows(rows)`'s rows, each without `pairToken`, and its keys. Every row
+  of this page has a van (`vanless: null`); a sent row without one throws.
+- `apps/web/src/modules/atm/lib/atm-crew-plan.ts`: **`onRoster` stays, and is not renamed.** It is the
+  shared `PlanRow`'s field (`apps/web/src/modules/operations/lib/crew-plan.ts:116`), which shared code
+  requires (`CrewSwapDialog<R extends PlanRow>`, `CrewSwapDialog.tsx:125, 163`; `crew-undo.ts:198`), so a
+  rename would edit cash transfer. The standing page sets it `true` on every van: the page lists every
+  van by itself, as Fleet's roster lists a roster van on the board. The ATM rules that read it then
+  decide as for a roster van, with no change to them: the bin empties a van's main row (its evening
+  row kept) and deletes an evening row (`isRemovableAtmRow`, `:534`; `discardAtmRow`, `:546`), a blank
+  main row is not content (`isAtmContent`, `:884`), «+» ignores the workshop (`canAddEvening`,
+  `:424-434`), and the card has no off-roster mark («ليست على تعيين السيارات لهذا اليوم»). Cash
+  transfer's standing page sets it `false` (`apps/web/src/modules/operations/lib/standing-crew.ts:140-154`)
+  because its bin takes a van off its list; the ATM page's list is Fleet's active ATM vans (SC-4), which
+  no bin changes. **The save's rows, S14.4:**
+  - `atmSentRows(rows) → AtmSentRows` (new; `{ rows: SaveAtmCrewRow[]; keys: string[] }`) is today's
+    `toAtmPlan` row mapping moved (`:980-1012`): every row that is content, in the drawn order, a
+    van-less row's pair token sent only while its pair is whole (`atmPartnerOf`).
+  - `toAtmPlan(day, branchId, version, filedAs, rows)` keeps its signature and its answer
+    `{ body, keys }`: `body.rows` and `keys` are `atmSentRows(rows)`'s. Every existing `toAtmPlan` case
+    stays as written.
+  - `atmPlanRefusal(failure, sent: AtmSentRows, people, vans)` reads `sent.rows[i]` where today it reads
+    `sent.body.rows[i]` (`:1079-1100`). It words `ATM_STANDING_CREW_STALE` from S14.6 (§22.7.4).
+- `apps/web/src/modules/atm/lib/atm-crew-export.ts`: `atmCrewSheet(t, rows, memberOf, typeName,
+  sectorName, options?: { name?: string; trailer?: string | null })` — `name` defaults to
+  `t('atm.crew.title')` (today's), `trailer` to none; a trailer is one row under the table
+  (`XlsxSheet.trailer`, SC-19). The options land in S14.5; the standing page's `name` in S14.6.
+- `apps/web/src/modules/atm/api/crew-api.ts`: `getAtmStandingCrew(branchId)`, `saveAtmStandingCrew(body)`.
+- `apps/web/src/modules/atm/api/crew-queries.ts`: `atmCrewKeys.standing = featureKey('atm','standingCrew')`,
+  `atmStandingCrewKey(branchId)`, `useAtmStandingCrew(branchId)` (enabled with a branch),
+  `useSaveAtmStandingCrew()` (writes the answer into the read, re-reads on `ATM_STANDING_CREW_STALE` —
+  `useSaveAtmCrewPlan`'s shape, `:72-91` — and invalidates `atmCrewKeys.board`: every unsaved day of the
+  branch takes the new projection in this tab too). `useSetAtmCrewRole` also invalidates
+  `atmCrewKeys.standing` (today only `atmCrewKeys.board`, `:136-143`): the standing page's pools read
+  the role.
+
+#### 22.8.2 What the page draws — the board's pieces, and what it leaves to the board
+
+| Kept (the board's, through the body) | Not on the standing page |
+|---|---|
+| «الفرع» first, `?branch=` remembered (`REMEMBERED_FILTERS = ['branch']`, `AtmCrewBoardPage.tsx:261`; storage is keyed by pathname, so the two routes remember apart) | `?date=`, the day box (`DayBox`, `:2102`), the record mark and «العودة إلى اليوم» (`:1966-1990`): the board page's own slots (§22.8.1) |
+| the van's card, «في الصيانة اليوم» as context (SC-20); a van's main and evening rows drawn as one card (revision 5: `atmCardHalves`, `data-van-pair`, `data-van-card`) | Fleet's drivers on the card (a day's fact: `drivers: []`) |
+| the pools — leaders, then «الاحتياطي · N» (RT-10), specialists — with the search only (A5) | absence fading and every away refusal (`availability: null`, SC-27) |
+| drag and drop, the slot's list, «ضع هنا», «تبديل» within a shift (DA-12), «تراجع» | «إضافة صف بدون سيارة» (`:1992-2003`), the «بدون سيارة» cell and the van picker (`CrewVehiclePicker`, `:2387-2417`), a van-less pair and its token: the body's, off while `vanless` is null (SC-2) |
+| the shift switch «صباحي» ⇄ «صباحي ومسائي» (DA-7), «+» for the evening row (DA-9, any van of the page: no workshop), the bin (on a main row: emptied, its evening row kept; on an evening row: deleted) | the workshop count chip (`:1929-1948`) and cash transfer's «محصنات» counts (none on ATM) |
+| the colour picker on every row, an evening row's too (`RowColourPicker byHand`, `:1759-1774`; SC-3, ST-colour) | the standing mark (§22.9.2: never on this page) |
+| «القطاع», «الاتجاه», «التوقيت», «النوع»; the type strip; the short-crew mark (DA-16) | `lostOnRecord` and the midnight warning (never a record) |
+| held seats ringed (§10.10, RT-8) | — |
+| Excel, sheet «الطاقم الثابت», file `atm-standing-crew` (SC-19) | — |
+| «حفظ (n)» while dirty, the leave dialog with work unsaved, rebase under another desk's save, the refusal on its row and box | — |
+
+The header, through the body's `head`: `PageHeader` title «الطاقم الثابت للصراف الآلي», no subtitle, and
+under it one muted line, `atm.standingCrew.rule` — «يظهر هذا الطاقم على «لوحة تشغيلة الصراف الآلي» في
+كل يوم لم تُحفظ تشغيلته، ولا يغيّر يومًا محفوظًا.» The people notices are the body's, as on the board
+(`atm.crew.roster.*`, `atm.crew.pools.noRoles`). A branch with no active ATM van shows the table's empty
+words `atm.standingCrew.noVans` (`noRows`) and no second notice (`noVans: null`). Unidentified vans no
+row holds are counted in their own notice (SC-28, §22.8.1). A caller whose reach covers no branch sees
+`atm.standingCrew.branchNone`.
+
+#### 22.8.3 What «حفظ» sends
+
+`toAtmStandingPlan`: every row that is content (`isAtmContent`, `atm-crew-plan.ts:884-893`) in the
+drawn order (`atmSentRows`), each without its pair token — a van's blank «صباحي» main row is not
+content (the van is listed, `onRoster: true`), an evening row is — with the page's `version` and
+`filedAs` sent back. The pre-save check (`atmCrewPlanIssues`) is the body's, as the board's is today
+(`AtmCrewBoardPage.tsx:1371-1393`). Saved: the answer is the draft; the toast `atm.standingCrew.saved`
+with `changedCount`.
+
+### 22.9 Web — what changes on «لوحة تشغيلة الصراف الآلي»
+
+#### 22.9.1 The draft starts from the projection
+
+`toAtmRows(board)` (`atm-crew-plan.ts:197-240`): while `board.projection !== null`, a van's main row
+takes the projected main row's content and its evening row the projected evening row's — under the same
+keys (`van:<id>`, `van:<id>:evening`, DA-3), with `crewId: null`, the projected colour and `pairToken:
+null` (a projected row carries none, SC-2); `rowContent` (`:160-190`) reads a projected row as it reads a
+saved one, its parameter typed as the content fields both carry, `pairToken` optional. The projected
+off-roster vans arrive in `board.vans` and draw like any off-roster van. So `serverRows` **is** the projection: an
+untouched projected day counts no change (`atmChangeCount`, `:899-911`), rebase works unchanged, «تراجع»
+starts empty.
+
+**Removing a projected row is a change.** `atmChangeCount` counts today only the saved rows (with a
+`crewId`) the draft no longer holds, so it also counts each row of `serverRows` that is content, has no
+`crewId`, and whose key the draft no longer holds. On a saved day no such row exists (a row there without
+a saved id is a blank listed main row, which is not content), so today's counts are unchanged. Deleting a
+projected off-roster van (with its evening row, DA-8) or a projected evening row therefore shows «حفظ
+(n)», asks before leaving, and can be saved — down to an emptied day. `toAtmPlan` sends every projected
+row that is content without an `id` (`:980-1012`): the first save writes them as new rows (SC-14).
+
+#### 22.9.2 The mark «الطاقم الثابت»
+
+In the bar's actions — the board page's `marks` slot (§22.8.1; today's acts, `AtmCrewBoardPage.tsx:1958-2073`) — while `board.data.projection !== null`: a chip
+`data-standing-mark="true"` — the pin glyph (`PLAN_ICON.pin`,
+`apps/web/src/modules/operations/components/crew-plan-icons.tsx:76`), «الطاقم الثابت» and, when
+`leftOff` is not empty, «· لم يُنقل N» — focusable, `aria-describedby` an `sr-only` description and the
+same text in `title` (the workshop chip's pattern, `:1929-1948`):
+
+- today or later: `atm.crew.standing.markHint` — «لم تُحفظ تشغيلة هذا اليوم بعد: المعروض هو الطاقم
+  الثابت كما يسمح به هذا اليوم. يُحفظ هذا اليوم وحده عند «حفظ»، ويبقى الطاقم الثابت كما هو.»
+- a past day — the page's record test, `isRecord` (`isCrewRecord`: the server's `past`, or midnight
+  passing on the screen, SC-10): `atm.crew.standing.markHintPast` — «لم تُحفظ تشغيلة لهذا اليوم: المعروض
+  هو الطاقم الثابت كما هو الآن، وليس سجلًّا لما جرى فيه.» On such a day the chip stands where the record
+  mark stands on a saved past day, with «للعرض فقط» (`ViewOnlyMark`) beside it and «العودة إلى اليوم»
+  kept, all three drawn by the `marks` slot: the record mark is drawn only while `isRecord && projection === null`, since its words («سجل ·
+  للعرض فقط», "as they were saved for that day") are true only there (SC-10). Work left unsaved at
+  midnight is said by the toast, as today.
+- then, when anything was left off: `atm.crew.standing.leftOffTitle` and one line per entry
+  (`atm.crew.standing.leftOffLine`, «{{van}} ({{shift}}) — {{why}}», `{{shift}}` the entry's `shift`
+  in `atm.crew.shift.*`'s words), worded by the pure
+  `standingLeftOffLines(leftOff, nameOf, vanName, t)` (`apps/web/src/modules/atm/lib/atm-standing-words.ts`,
+  new): a row's `IN_WORKSHOP` → `atm.crew.refusal.vehicle.IN_WORKSHOP`; a seat's `IN_WORKSHOP` →
+  `atm.crew.standing.why.workshopSeat`; a seat's other codes → `atm.crew.refusal.person.<code>`; `TAKEN`
+  → `atm.crew.error.ATM_CREW_VEHICLE_TAKEN` / `ATM_CREW_PERSON_TAKEN`; the direction's `TOO_SMALL` /
+  `TOO_BIG` → `atm.crew.refusal.plan.TOO_SMALL` / `TOO_BIG`; the guard's codes →
+  `atm.crew.refusal.plan.<code>`; a sector's or a type's `NOT_ACTIVE` → `atm.crew.standing.why.sector` /
+  `why.type`. Three of these keys are new (§22.11).
+
+#### 22.9.3 «حفظ»
+
+The rule: «حفظ» is live while the draft differs from the server's rows (dirty, labelled «حفظ (n)»), and
+on an untouched projection while the draft holds a row that is content (the body's `projected` prop; labelled
+«حفظ», `title` `atm.crew.standing.keepHint`, SC-15); an untouched saved day stays disabled. The leave
+guard asks only while dirty. The toast counts `changedCount`. In code, in the body (where S14.4 moves
+these lines): `canSave = canPlan && (dirty || (projected && rows.some((row) => isAtmContent(rows,
+row))))` replaces `!dirty` in the button (`:2054` today) and in `save()`'s guard (`:1372`), and the toast
+reads the answer's `changedCount` (`:1398`, today `pending`).
+
+#### 22.9.4 Realtime and the settings cards
+
+`invalidation-registry.ts` (§22.10.4). The two `/atm/settings` cards that move the crew
+(`useSaveAtmLeaderDepartments` and the titles card's save, `apps/web/src/modules/atm/api/settings-queries.ts:197-199, 215-216`)
+also invalidate `atmCrewKeys.standing` in their own tab (G-34 unchanged for other desks), and so does
+the role press (`useSetAtmCrewRole`, §22.8.1); the standing save invalidates `atmCrewKeys.board`. Three
+specs pin those lists with `toEqual` and gain the key: `apps/web/src/modules/atm/settings-leaders.spec.tsx:209-223`,
+`apps/web/src/modules/atm/settings-crew-titles.spec.tsx:233-241` and
+`apps/web/src/modules/atm/atm-crew-roles-page.spec.tsx:521-523`.
+
+### 22.10 Permissions, navigation, page registry, realtime, audit, indexes, workforce reset, branch move
+
+#### 22.10.1 Manifest — `apps/api/src/modules/atm/atm.module.ts`
+
+- `routes` + `{ prefix: '/atm/standing-crew', router: buildAtmStandingCrewRouter() }` after
+  `/atm/crew-roles` (`:529-531`).
+- `collections` + `'atm_standing_crews'`, `'atm_standing_crew_heads'` after `'atm_crew_roles'`
+  (`:562-566`), with one comment line naming this design.
+- No permission (`crewPermissions`, `:349-364`, unchanged), no page (`atmPages`, `:476-481` unchanged).
+- Pins (`apps/api/src/modules/atm/atm.module.spec.ts`): the route list gains `'/atm/standing-crew'` (21 →
+  22 prefixes, `:95-117`), the collection list the two (27 → 29, `:118-146`); the header's "20 routes" —
+  one behind since `/atm/crew-job-titles` (§21) — is written as the lists say (22 routes, 29
+  collections).
+
+#### 22.10.2 Navigation — `apps/api/src/seed-navigation.ts`, after the board's row (`:1362-1368`)
+
+```ts
+{ en: 'ATM Standing Crew', ar: 'الطاقم الثابت للصراف الآلي', route: '/atm/standing-crew', icon: 'link', permission: 'atmCrew.view' },
+```
+
+`apps/api/src/seed-navigation.spec.ts`: rows 166 → 167 (`:104`; main's «إضافي السائقين» made it 166),
+with its history comment line «166 → 167: «الطاقم الثابت للصراف الآلي», right after ATM's crew board»
+after `:102`. Web:
+`apps/web/src/modules/atm/routes.tsx` — the header line `//   /atm/standing-crew          atmCrew.view
+(each van's usual crew — edits need atmCrew.plan)` beside `:41-43`, and a `<Route path="standing-crew">`
+behind `<RequirePermission permission="atmCrew.view">` after `crew-board` (`:249-256`);
+`ATM_SHORTCUTS` (`apps/web/src/modules/atm/pages/AtmOverviewPage.tsx:175-190`) gains, after the board's
+card, `{ to: '/atm/standing-crew', titleKey: 'atm.nav.standingCrew', descKey: 'atm.cards.standingCrew',
+icon: LinkIcon, permission: 'atmCrew.view' }` (`LinkIcon`, `apps/web/src/shared/ui/icons.tsx:327`).
+Census (`apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:103-106`):
+`['modules/atm/pages/AtmStandingCrewPage.tsx', []]` in COVERED (it remembers «الفرع» and reads no other
+parameter); the body reads none. `apps/web/src/modules/atm/atm-crew-navigation.spec.ts` changes in two
+places: its `SCREENS` table (`:38-41`) gains `['standing-crew', 'AtmStandingCrewPage', 'standingCrew',
+LinkIcon]`, and its case "the two cards come right after Control's, the board first" (`:84-88`) becomes
+three cards — board, standing crew, roles.
+
+#### 22.10.3 Page registry and the matrix
+
+`/atm/standing-crew` is a route of `atm.crew-board` (SC-25): `scripts/check-page-registry.mjs` reads
+pages and permissions only and is unchanged; `scripts/gen-permission-matrix.mjs --check` finds no diff;
+`seedAtm` grants nothing new (`apps/api/src/modules/atm/atm.seed.ts:33-34`).
+
+#### 22.10.4 Realtime and audit
+
+| Topic | Written by | API registry (`apps/api/src/platform/realtime/realtime-registry.ts:53-57`) | Web (`apps/web/src/platform/realtime/invalidation-registry.ts:222-233`) |
+|---|---|---|---|
+| `atm.standingCrew` (new; audit create / update / delete per row) | the standing save | `{ permission: 'atmCrew.view' }` | `[['atm','standingCrew'], ['atm','crewBoard']]` |
+| `atm.crewBoard` (signal; unchanged on the API) | every day save, role save and **standing save** (`signalCrewBoard`) | unchanged | + `['atm','standingCrew']` |
+| `atm.crewRole` | the role PUT | unchanged | + `['atm','standingCrew']` |
+| `operations.sector`, `operations.shiftType`, `operations.area` | the catalogs | unchanged | + `['atm','standingCrew']` (`:305-333`) |
+
+The web registry changes **in the same slice** as the API topic (`apps/web/src/platform/realtime/realtime.spec.ts`
+reads the API registry and fails on a server topic the web does not map — §11.3's rule): the
+`atm.standingCrew` row lands in both registries in S14.2. The other four web rows — `atm.crewBoard`,
+`atm.crewRole` and the three catalogs' topics gaining `['atm','standingCrew']` — land in S14.6, with the
+key's first reader (`useAtmStandingCrew`); no API topic changes with them.
+
+#### 22.10.5 Indexes, workforce reset, branch move
+
+| Collection | Index | Built by | Reset | Branch move |
+|---|---|---|---|---|
+| `atm_standing_crews` | `ux_vehicle_slot` | `atmIndexedModels()` first group at boot + `db:sync-indexes` | `purge` (`targets.ts`, beside `:194`) | nothing to move: no branch (SC-23) |
+| `atm_standing_crew_heads` | `ux_branch` | same | not found (names nobody) | not moved (a source's head is never read after its link) |
+
+`apps/api/src/modules/atm/atm-indexes.spec.ts:97-102`'s case lists both with `rowsInLog: true`;
+`apps/api/src/workforce-reset/targets.spec.ts:95-117` adds `'atm_standing_crews'` to the purge list.
+
+### 22.11 i18n keys (`apps/web/src/platform/localization/i18n.ts`, ar + en)
+
+All pass `scripts/check-formal-arabic.mjs`; each is listed in `apps/web/src/modules/atm/atm-i18n.spec.ts`.
+The board's keys (`atm.crew.standing.*`) land in S14.5; the standing page's (`atm.nav.standingCrew`,
+`atm.cards.standingCrew`, `atm.standingCrew.*`) and `atm.crew.error.ATM_STANDING_CREW_STALE` in S14.6,
+with the code that reads them.
+
+| Key | ar | en |
+|---|---|---|
+| `atm.nav.standingCrew` | الطاقم الثابت للصراف الآلي | ATM standing crew |
+| `atm.cards.standingCrew` | طاقم كل سيارة صراف آلي المعتاد صباحًا ومساءً؛ تبدأ منه لوحة التشغيلة كل يوم لم تُحفظ تشغيلته. | Each ATM vehicle's usual morning and evening crew; the crew board starts every day not yet saved from it. |
+| `atm.standingCrew.title` | الطاقم الثابت للصراف الآلي | ATM standing crew |
+| `atm.standingCrew.rule` | يظهر هذا الطاقم على «لوحة تشغيلة الصراف الآلي» في كل يوم لم تُحفظ تشغيلته، ولا يغيّر يومًا محفوظًا. | This crew shows on the ATM crew board on every day not yet saved, and changes no saved day. |
+| `atm.standingCrew.saved` | تم حفظ الطاقم الثابت ({{count}}) | Standing crew saved ({{count}}) |
+| `atm.standingCrew.noVans` | لا توجد في هذا الفرع سيارات صراف آلي نشطة في «الحركة». | This branch has no active ATM vehicles in Fleet. |
+| `atm.standingCrew.branchNone` | لا يصل حسابك إلى أي فرع في الطاقم الثابت للصراف الآلي. | Your account reaches no branch on the ATM standing crew. |
+| `atm.standingCrew.workshopToday` | في الصيانة اليوم | In the workshop today |
+| `atm.standingCrew.sheet` | الطاقم الثابت | Standing crew |
+| `atm.standingCrew.fileStem` | atm-standing-crew | atm-standing-crew |
+| `atm.crew.standing.mark` | الطاقم الثابت | Standing crew |
+| `atm.crew.standing.markHint` | لم تُحفظ تشغيلة هذا اليوم بعد: المعروض هو الطاقم الثابت كما يسمح به هذا اليوم. يُحفظ هذا اليوم وحده عند «حفظ»، ويبقى الطاقم الثابت كما هو. | This day's crews are not saved yet: what you see is the standing crew as this day allows it. «Save» saves this day only; the standing crew stays as it is. |
+| `atm.crew.standing.markHintPast` | لم تُحفظ تشغيلة لهذا اليوم: المعروض هو الطاقم الثابت كما هو الآن، وليس سجلًّا لما جرى فيه. | No crews were saved for this day: what you see is the standing crew as it is now, not a record of the day. |
+| `atm.crew.standing.leftOff` | لم يُنقل {{count}} | {{count}} not carried |
+| `atm.crew.standing.leftOffTitle` | لم يُنقل من الطاقم الثابت إلى هذا اليوم: | Not carried from the standing crew to this day: |
+| `atm.crew.standing.leftOffLine` | {{van}} ({{shift}}) — {{why}} | {{van}} ({{shift}}) — {{why}} |
+| `atm.crew.standing.why.sector` | القطاع موقوف أو محذوف | the sector is archived or deleted |
+| `atm.crew.standing.why.type` | النوع موقوف أو محذوف | the type is archived or deleted |
+| `atm.crew.standing.why.workshopSeat` | {{name}}: السيارة في الصيانة في هذا اليوم | {{name}}: the vehicle is in the workshop on this day |
+| `atm.crew.standing.keepHint` | حفظ هذا اليوم كما يظهر، فلا يتغيّر إن تغيّر الطاقم الثابت | Save this day as shown, so it no longer follows the standing crew |
+| `atm.crew.error.ATM_STANDING_CREW_STALE` | §22.7.4 | §22.7.4 |
+
+Reused, not new: `atm.crew.refusal.vehicle.*`, `atm.crew.refusal.person.*`, `atm.crew.refusal.plan.*`
+(`TOO_SMALL` and `TOO_BIG` for a direction included), `atm.crew.error.ATM_CREW_VEHICLE_TAKEN` /
+`ATM_CREW_PERSON_TAKEN`, `atm.crew.shift.*`, `atm.crew.columns.*`, `operations.crewPlan.viewOnlyMark`,
+`operations.crewPlan.vehicles.unidentified`.
+
+### 22.12 Implementation slices (S14.1–S14.7)
+
+One slice a commit, in order. Each builds and passes on its own commit what §21.13 ran after each
+of §21's commits: the formal-Arabic guard (`node scripts/check-formal-arabic.mjs`), lint over the
+changed files, the three typechecks (`npm run typecheck`), the contracts' build and tests, the API's
+unit suite, the integration specs the commit touches, and the web specs of the modules it touches.
+The whole of §12.9's gates runs once, before S14.7's commit: CI runs the API integration suite in
+four shards (`.github/workflows/ci.yml:182, 209`); locally it runs as §21.9 does, in ten
+(`cd apps/api && npx vitest run tests --shard=N/10`, N = 1…10), and the web suite in three
+(`cd apps/web && npx vitest run --shard=N/3`). **Test-first:** each new or edited spec given a "fails
+first" reason below is written first and seen failing for that reason, then the code; a spec said to
+stay green is run, not edited. In the file lists, "(new)" marks a new file; every other file exists
+and is edited. Depends on: §21's code commits (`5a439414`, `ad3ff92e`) and its review's revert
+(`eb3a928f`), and main's ATM board revisions 4 and 5 (merged into the branch at `b8a4d3af`), all on the
+branch at `9cf720bb`.
+
+#### S14.1 — Contracts: the standing wire, the projection's types, one code
+
+- **Does:** §22.7.2 and §22.7.4 — the standing schemas and DTOs, derived from the board's, in a new file; the
+  projection's types and `ATM_STANDING_LEFT_OFF_WHAT` in `atm-crew.ts` (not yet the board's `projection`
+  field, which lands with its read in S14.3); one error code; the export.
+- **Files:**
+  - `packages/contracts/src/modules/atm-standing-crew.ts` (new)
+  - `packages/contracts/src/modules/atm-standing-crew.spec.ts` (new)
+  - `packages/contracts/src/modules/atm-crew.ts`
+  - `packages/contracts/src/errors/index.ts`
+  - `packages/contracts/src/index.ts`
+- **Depends on:** nothing new.
+- **Tested by** `packages/contracts/src/modules/atm-standing-crew.spec.ts` (fails first: the module does
+  not exist): (1) a row without `vehicleId`, or with `pairToken` (even null), `notes` or `date`, is
+  refused (strict); every other field of `SaveAtmCrewRowSchema` is taken as the board's row takes it —
+  `rowColour` included: a palette name, `'none'`, a Round-20 name mapped, null; (2) two main rows of
+  one van, and «صباحي ومسائي» with an evening row → `VAN_SHIFT_TAKEN` on the later row's `shift`; (3) one
+  person on two morning rows → `PERSON_SHIFT_TAKEN`; on a morning and an evening row → no issue; (4) one
+  id written in upper case and in lower case is one person (the lowercase compare); one saved id on
+  two rows → `DUPLICATE_ROW_ID`; (5) `ATM_STANDING_LEFT_OFF_WHAT` is `['row', …the three slot fields,
+  'sectorId', 'shiftTypeId', 'direction']`.
+
+#### S14.2 — API: the standing crew (collections, page, save, routes, manifest, indexes, reset, realtime)
+
+- **Does:** §22.5, §22.7.1, §22.7.3, §22.7.5, §22.10.1, §22.10.4's `atm.standingCrew` row in both registries (the API's
+  and the web's, one slice), §22.10.5.
+- **Files:**
+  - `apps/api/src/modules/atm/standing-crew/standing-crew.model.ts` (new)
+  - `apps/api/src/modules/atm/standing-crew/standing-crew-head.model.ts` (new)
+  - `apps/api/src/modules/atm/standing-crew/standing-crew.model.spec.ts` (new)
+  - `apps/api/src/modules/atm/standing-crew/standing-crew.repository.ts` (new)
+  - `apps/api/src/modules/atm/standing-crew/standing-crew-snapshot.ts` (new)
+  - `apps/api/src/modules/atm/standing-crew/standing-crew.service.ts` (new)
+  - `apps/api/src/modules/atm/standing-crew/standing-crew.controller.ts` (new)
+  - `apps/api/src/modules/atm/standing-crew/standing-crew.routes.ts` (new)
+  - `apps/api/src/modules/atm/atm.module.ts`
+  - `apps/api/src/modules/atm/atm-indexes.ts`
+  - `apps/api/src/workforce-reset/targets.ts`
+  - `apps/api/src/platform/realtime/realtime-registry.ts`
+  - `apps/web/src/platform/realtime/invalidation-registry.ts`
+  - `apps/api/tests/integration/atm-standing-crew.spec.ts` (new)
+  - `apps/api/src/modules/atm/atm.module.spec.ts`
+  - `apps/api/src/modules/atm/atm-indexes.spec.ts`
+  - `apps/api/src/workforce-reset/targets.spec.ts`
+- **Depends on:** S14.1.
+- **Tested by** `apps/api/tests/integration/atm-standing-crew.spec.ts` (fails first: the route is not
+  mounted — 404 on every case): (1) 401 without a session, 403 without `atmCrew.view`; a
+  branch-scoped reader reads his branch, another branch is 400 `OUT_OF_REACH`; an `own` reader is 400
+  `OUT_OF_REACH` on every branch (his reach covers none, `crew-branch.ts:63-81`); (2) a viewer at
+  organization who plans B only: the GET answers `canPlan: false` on A and `true` on B, and
+  `POST /atm/standing-crew` on A is 403; (3) the page lists every active ATM van of the branch in
+  Fleet's vehicle-code order and no cash van; a van with no code and no plate is counted, not listed,
+  unless a standing row holds it; a linked source's vans and their rows are the target's; (4) people:
+  the branch's ATM crew with `availability: null`, roles as recorded, reserves included; (5) the whole
+  page: a live row of the page's vans the body does not name is soft-deleted; a new row sent with a van,
+  `shift: 'morning'` and nothing else is not created, and a saved row sent so is deleted (§22.7.3); a
+  blank evening row is created; a row's colour is stored and answered as sent; every write audited
+  `atm.standingCrew` with the snapshot, the branch signalled; an unchanged row writes nothing; a van slot's row deleted and another created for the same
+  van slot in one save → 200 (the delete runs first, and `ux_vehicle_slot` is partial on
+  `isDeleted: false`); (6) two saves from one version: the second is 409 `ATM_STANDING_CREW_STALE` and
+  writes nothing; a changed link → 409 stale; an id whose row's van Fleet moved since the read → 409
+  stale; an id naming no live standing row → 400 `UNKNOWN_ROW` on `body.rows.<i>.id`; an E11000 on
+  `ux_vehicle_slot` at the write (`vi.spyOn(atmStandingCrewRepository, 'insertRow')` rejecting with
+  `{ code: 11000 }`; `apps/api/tests/integration/atm-crew-board.spec.ts:1226-1227` spies the day
+  repository's `dayVersion` the same way) → 409 stale, nothing written; (7) a van rule and a person rule breach → 400 `CUSTOM` with the plan code; a row sending
+  `pairToken` → 400 `VALIDATION_FAILED`; morning + evening of one person saved; (8) a cash van, an inactive van, another branch's van newly placed → 422
+  `ATM_CREW_VEHICLE_REFUSED` with the code; **a van in the workshop today is saved**; (9) a person not
+  of the crew, exited, unrecorded, a leader in «أخصائي 1», a reserve in «أخصائي 2» → 422
+  `ATM_CREW_PERSON_REFUSED` `NOT_CREW` / `EXITED` / `NO_ROLE` / `WRONG_SLOT` / `RESERVE_SLOT`; **a
+  person absent today is saved**; a leader saved in «أخصائي 1» while he was a specialist, his role then
+  set to leader, stays there on the next save (a held seat); (10) an archived sector or type newly
+  chosen → 422; a kept one stays; «الاتجاه» by the day rows' rule (`TOO_BIG` for 81 typed characters);
+  (11) a van Fleet moved to another branch is listed on the new branch's page with its rows and gone
+  from the old one's; a person of the old branch's crew on it is named `inCrew: false`; (12) a van no
+  longer an ATM van: its rows are not listed, not deleted by a save, and listed again when it is an ATM
+  van again; (13) ids written in upper case are one id; (14) a role PUT sends the `atm.crewBoard`
+  signal, and the next `GET /atm/standing-crew` answers the new role; (15) the 31st save in a minute
+  from one user → 429 (`atm-standing-crew-save`).
+  `standing-crew.model.spec.ts` (unit; fails first: no models): `ux_vehicle_slot` is
+  `{ vehicleId: 1, vanSlot: 1 }`, unique, partial on `{ isDeleted: false }`; `ux_branch` is
+  `{ branchId: 1 }`, unique; each model declares only its own index (Fleet's
+  `fixed-crew-index.spec.ts:30-52` pattern). `atm.module.spec.ts` (fails first: the lists lack the
+  route and the two collections); `atm-indexes.spec.ts` (fails first: the collections are not listed);
+  `targets.spec.ts` (fails first: its purge case finds no target `atm_standing_crews`; once the model
+  exists, the existing case "is satisfied by the repository as it stands" (`:50-52`) fails until
+  `targets.ts` classifies it); `apps/web/src/platform/realtime/realtime.spec.ts` and
+  `apps/api/src/platform/realtime/realtime-registry.spec.ts` are not edited and fail until both
+  registries name `atm.standingCrew`.
+
+#### S14.3 — API: the board's projection, and `projection` on the board's answer
+
+- **Does:** §22.6 — the checks' structured cores, `projectStandingCrew` (pure), the directions through
+  `directionResolver`, the board read's unsaved-day branch with its reads in §22.6.3's order
+  (`anyDayHead` new in the day repository); the required `projection` field on `AtmCrewBoardDto`, set on
+  every board answer, the save's answer included (`plan()` answers `read()`), and `projection: null` in
+  the two web fixtures that build a whole board answer.
+- **Files:**
+  - `packages/contracts/src/modules/atm-crew.ts`
+  - `apps/api/src/modules/atm/crew/crew-plan-checks.ts`
+  - `apps/api/src/modules/atm/standing-crew/standing-projection.ts` (new)
+  - `apps/api/src/modules/atm/standing-crew/standing-projection.spec.ts` (new)
+  - `apps/api/src/modules/atm/crew/crew.service.ts`
+  - `apps/api/src/modules/atm/crew/crew-assignment.repository.ts`
+  - `apps/api/src/modules/atm/crew/crew-board.spec.ts`
+  - `apps/api/tests/integration/atm-crew-board-standing.spec.ts` (new)
+  - `apps/web/src/modules/atm/lib/atm-crew-plan.spec.ts` (its `board()` fixture, `:117`, gains `projection: null`)
+  - `apps/web/src/modules/atm/atm-crew-board-page.spec.tsx` (its `boardOf()` fixture, `:102`, gains `projection: null`)
+- **Depends on:** S14.2.
+- **Tested by** `standing-projection.spec.ts` (unit; fails first: the module does not exist), one case
+  per row of §22.6.2: (1) off-roster in the workshop → row left off `IN_WORKSHOP`; off-roster not in the
+  workshop → projected; (2) another branch's saved row holding the van slot → row left off `TAKEN`;
+  (3) on-roster in the workshop → row kept with its fields, seats withdrawn `IN_WORKSHOP` each; (4) each
+  person code of row 4, in the save's order (a person both exited and absent is `EXITED`); (5) another
+  branch's saved row seating the person in a clashing shift → seat left off `TAKEN`; in the other shift
+  → kept; (6) an archived sector, a deleted type → field empty; (7) a row with `directionRefused` →
+  field left off with its code; (8) the guard: one person on a morning row of a target's van and of a
+  linked source's → the later seat left off `PERSON_SHIFT_TAKEN`; a row left off by row 1 removes the
+  issue it would have caused; each left-off entry carries its row's `shift`; no projected row carries
+  an `id` or a `pairToken`, so no entry has `DUPLICATE_ROW_ID` or `PAIR_TAKEN`; (9) **the property:** for
+  a table of inputs, the projected rows passed to the save's checks (`newlyPlacedVans` /
+  `vanRefusalDetails` / `personRefusalDetails` / `catalogRefusalDetails` / `takenElsewhereDetails` /
+  `atmCrewPlanIssues`, empty `saved` map) yield no detail; (10) the module imports no repository and no
+  model (a source read: the projection is computed, never written, SC-9). `crew-plan-checks.spec.ts`
+  stays green unchanged (the `…Details` answers are the same). `crew-board.spec.ts` (unit; fails first:
+  no `projection` on the answer). Its mocks gain what the new branch reads: `anyDayHead` and
+  `liveForDate` on the day repository's mock (`:98-103`); a mock of
+  `../standing-crew/standing-crew.repository` exposing `liveForVehicles` alone (default `[]`), so any
+  other call — a write included — fails the case; `directionResolver` answering a resolver that keeps
+  the text. With those defaults every existing case (version 0, no rows) reads `anyDayHead` → false and
+  no standing row → `projection: null`, and `dayVersion` stays called once. New cases: a day with a
+  head → `projection: null` and no standing read; no head and no row, with standing rows → a
+  projection; a head saved empty under a linked source before its link → `projection: null`; rows filed
+  under a source → `projection: null`. `atm-crew-board-standing.spec.ts` (integration; fails first:
+  the answer has no projection): (P1) a branch with standing rows, tomorrow unsaved → `projection.rows`
+  equal the standing rows, their colour included and no `pairToken`, `version: 0`; (P2) Fleet has not rostered tomorrow → the
+  standing vans arrive as off-roster vans and are no longer in `freeVans`; (P3) **the first save of the projection
+  as the web sends it (no ids) is 200** and writes every row, `changedCount` = rows written; the next
+  read is `projection: null`; (P4) a save that empties the day → `projection: null`, the board stays
+  empty though the standing crew is unchanged; (P5) a standing save after that leaves the saved day as
+  stored and changes another unsaved day's projection; (P6) two first saves from version 0 → the second
+  409 `ATM_CREW_PLAN_STALE`; (P7) a person absent that day, a reserve whose standing seat is «أخصائي 1»
+  (stored there while he was a specialist), a person who left the branch → left off with their codes,
+  and P3's save still 200; (P8) another branch's saved row on the van slot → left off `TAKEN`, and the
+  save 200; (P9) a past unsaved day → a projection with `past: true`, `canPlan: false`; (P10) a linked
+  source's standing rows project onto the target's board; (P11) a branch with no standing row →
+  `projection: null` and the rows as before this design (`apps/api/tests/integration/atm-crew-board.spec.ts`
+  stays green); (P12) directions: an area direction is projected respelled, a hand-typed one as stored,
+  one the save refuses is left off — and P3's save of each still 200.
+
+#### S14.4 — Web: the board's body moved out, no change of behaviour
+
+- **Does:** SC-26's move. `AtmCrewPlanBody` takes §22.8.1's props, with what the body holds there: the
+  colour picker, the van's card, the "no branch" prompt and the notices, and the van-less rows behind
+  `vanless`. The board page renders it with its two slots (`bar`: the day box; `marks`: the record mark
+  and «العودة إلى اليوم»). `atmSentRows` is new, `toAtmPlan` is built over it with its signature
+  unchanged, and `atmPlanRefusal`'s `sent` is typed `AtmSentRows`. Nothing a desk sees or does changes:
+  there is no `projected` prop yet, the toast still counts `pending`, and the board passes `vanless`,
+  `noVans`, `noRows` and `branch.none` with today's values (§22.8.1).
+- **Files:**
+  - `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx` (new)
+  - `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`
+  - `apps/web/src/modules/atm/lib/atm-crew-plan.ts`
+  - `apps/web/src/modules/atm/lib/atm-crew-plan.spec.ts`
+  - `apps/web/src/modules/atm/atm-crew-board-page.spec.tsx`
+- **Depends on:** nothing new (it moves shipped code); after S14.3 in order.
+- **Tested by** `atm-crew-plan.spec.ts` (fails first: no `atmSentRows` export).
+  - `atmSentRows(rows)` answers exactly `toAtmPlan(…, rows).body.rows` and `.keys` for a saved day, a
+    day with van-less rows, a day with an evening row, and a day with a van-less pair. The pair's token
+    is sent while the pair is whole, and a row whose token no other row answers is sent with
+    `pairToken: null` (the `lone` draft of the existing pair case, `atm-crew-plan.spec.ts:649-651`).
+  - The `toAtmPlan` describe block (`:818`) and every other `toAtmPlan` case stay as written: its
+    signature and answer are unchanged.
+  - In the `atmPlanRefusal` describe block (`:969`), its one shared `const sent = toAtmPlan(…)` (`:971`)
+    becomes `const sent = atmSentRows(rows)`. Its 15 cases are otherwise unchanged and name the same
+    row and box.
+- **Tested by** `atm-crew-board-page.spec.tsx` (fails first: `BODY =
+  read('./components/crew/AtmCrewPlanBody.tsx')` beside `PAGE` (`:33`) reads a file that does not
+  exist).
+  - Each source assertion reads the file that holds its text after the move: `BODY` for moved code,
+    `PAGE` for the day's. A negative assertion (`not.toContain`, `not.toMatch`) reads both.
+  - Its server-rendered cases are unchanged and green: they render `AtmCrewBoardPage`, the body inside.
+  - Two cases change in more than their file:
+    - "imports the shared pieces and defines none of them" (`:205-236`) splits. `BODY` imports
+      `CrewPlanPool`, `CrewPlanSlot`, `CrewSlotPicker`, `CrewVehiclePicker`, `CrewSwapDialog`,
+      `CrewVehicleHoverCode`, `DirectionPicker`, `TimePicker`, `ShiftTypePicker`, `RowColourPicker`,
+      `VanPicker`, `CrewPlanHand`, `ViewOnlyMark` and the libraries `crew-drag`, `crew-undo` and
+      `crew-plan-filter`, from `'../../../operations/'` (the body sits one folder deeper). `PAGE` imports
+      `RecordMark` and the libraries `crew-record` and `crew-branch` from `'../../operations/'`. Neither
+      file defines any of them.
+    - "sends the branch with every read and the save" (`:259-266`). `PAGE` contains
+      `useAtmCrewBoard(date, branch)` and `toAtmPlan(day, branch, board.data.version, board.data.filedAs,
+      draft)`. `BODY` contains `const sent = atmSentRows(rows)` and `atmCrewPlanIssues(sent.rows)`. These
+      replace `:263`'s `…, rows)` and `:265`'s `sent.body.rows`.
+  - "passes the opt-in props" (`:238-253`) keeps `<CrewPlanScopeProvider value="atm">` on `PAGE`; its
+    other lines read `BODY`.
+  - One new source case. The page passes `frozen={isRecord}` and `vanless={{ freeVans:` and holds no
+    `useUnsavedGuard`, `applyRows` or `giveVan`. `BODY` holds all three.
+
+#### S14.5 — Web: the board shows the standing crew
+
+- **Does:** §22.9.1–§22.9.3 — the draft from the projection, a removed projected row counted, the mark and
+  its left-off list, the past day's marks, «حفظ» on an untouched projection (the body's `projected`
+  prop, new), the toast's count, the projected day's Excel line (`atmCrewSheet`'s options), the board's i18n keys
+  (`atm.crew.standing.*`, §22.11).
+- **Files:**
+  - `apps/web/src/modules/atm/lib/atm-crew-plan.ts`
+  - `apps/web/src/modules/atm/lib/atm-crew-plan.spec.ts`
+  - `apps/web/src/modules/atm/lib/atm-standing-words.ts` (new)
+  - `apps/web/src/modules/atm/lib/atm-standing-words.spec.ts` (new)
+  - `apps/web/src/modules/atm/lib/atm-crew-export.ts`
+  - `apps/web/src/modules/atm/lib/atm-crew-export.spec.ts`
+  - `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`
+  - `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`
+  - `apps/web/src/platform/localization/i18n.ts`
+  - `apps/web/src/modules/atm/atm-crew-board-page.spec.tsx`
+  - `apps/web/src/modules/atm/atm-i18n.spec.ts`
+- **Depends on:** S14.3 (the wire's `projection`), S14.4 (the body).
+- **Tested by** `atm-crew-plan.spec.ts` (fails first: `toAtmRows` ignores `projection`): projected main
+  and evening rows under `van:<id>` / `van:<id>:evening` with `crewId: null`, the projected colour and
+  `pairToken: null`; an untouched projection
+  counts 0 changes; **deleting a projected off-roster van counts 1 (with its evening row, 2), a
+  projected evening row 1, and deleting every projected row counts one per row, and `atmSentRows` of
+  that draft holds no row**; a saved day's counts as today; `toAtmPlan` sends the projected rows without
+  ids; a blank projected roster van's main row is not sent. `atm-standing-words.spec.ts` (fails first: no
+  module): one line per code family — a row's and a seat's `IN_WORKSHOP`, a person named, a van by its
+  code or plate, the shift's words from the entry's `shift`, the direction's plan keys, the guard's
+  codes. `atm-crew-export.spec.ts` (fails first: no options parameter): a sheet given a trailer ends
+  with that line (the board passes the mark's words, the past words on a past day); a sheet given a
+  `name` is named so («الطاقم الثابت» in the case); with neither, the sheet is as today. `atm-crew-board-page.spec.tsx` (fails first: no `data-standing-mark`), by
+  server-rendering a seeded cache: an unsaved day with a projection draws the mark with the future
+  words; a past one the past words with «للعرض فقط» and no record mark; a saved past day the record mark
+  and no standing mark; `leftOff` adds «لم يُنقل N» and its lines; «حفظ» enabled on an untouched
+  projection, disabled on an untouched saved day. By source assertion (the suite has no DOM and no
+  clicking, `apps/web/vitest.config.ts:6-14`): `BODY`'s `canSave` is §22.9.3's expression; its success
+  toast reads the answer's `changedCount`; `PAGE` passes `projected` from `board.data.projection`.
+  `atm-i18n.spec.ts` (fails first: the keys are missing): the board's new keys in both catalogs.
+
+#### S14.6 — Web: the standing page
+
+- **Does:** §22.8 (but the body's move, S14.4), §22.9.4, §22.10.2, and §22.10.4's four web rows that gain
+  `['atm','standingCrew']` (`atm.crewBoard`, `atm.crewRole`, `operations.sector`,
+  `operations.shiftType`, `operations.area`). It builds the standing page, its library, its client
+  and hooks with their invalidations, its route, its navigation row and card, `atmPlanRefusal`'s
+  stale words and the standing page's i18n keys (§22.11). The body gains `head`, `excel.name` and the
+  standing `savedKey`, the props this page first passes (§22.8.1).
+- **Files:**
+  - `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx` (new)
+  - `apps/web/src/modules/atm/lib/atm-standing-plan.ts` (new)
+  - `apps/web/src/modules/atm/lib/atm-standing-plan.spec.ts` (new)
+  - `apps/web/src/modules/atm/lib/atm-crew-plan.ts`
+  - `apps/web/src/modules/atm/lib/atm-crew-plan.spec.ts`
+  - `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`
+  - `apps/web/src/modules/atm/api/crew-api.ts`
+  - `apps/web/src/modules/atm/api/crew-queries.ts`
+  - `apps/web/src/modules/atm/api/settings-queries.ts`
+  - `apps/web/src/modules/atm/routes.tsx`
+  - `apps/web/src/modules/atm/pages/AtmOverviewPage.tsx`
+  - `apps/api/src/seed-navigation.ts`
+  - `apps/api/src/seed-navigation.spec.ts`
+  - `apps/web/src/platform/localization/i18n.ts`
+  - `apps/web/src/platform/realtime/invalidation-registry.ts`
+  - `apps/web/src/modules/atm/atm-standing-crew-page.spec.tsx` (new)
+  - `apps/web/src/modules/atm/atm-crew-navigation.spec.ts`
+  - `apps/web/src/modules/atm/atm-crew-roles-page.spec.tsx`
+  - `apps/web/src/modules/atm/settings-leaders.spec.tsx`
+  - `apps/web/src/modules/atm/settings-crew-titles.spec.tsx`
+  - `apps/web/src/modules/atm/atm-i18n.spec.ts`
+  - `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts`
+- **Depends on:** S14.2 (the endpoints), S14.5 (the board's changes and the export options).
+- **Tested by** `atm-standing-plan.spec.ts` (fails first: no module): `toAtmStandingRows` draws every
+  van a main row, its evening row under it, `onRoster: true`, `isAtmVan: true`, `pairToken: null`,
+  `rowColour` the standing row's; `toAtmStandingPlan` sends no blank main row, sends a blank evening
+  row, sends each row's colour, sends no `date` and no `pairToken`, keeps ids, and its `keys` are
+  `atmSentRows(rows).keys`; over those rows `canAddEvening` is true for a van in the workshop set and the
+  bin empties a main row (`discardAtmRow`). `atm-crew-plan.spec.ts` (fails first: the stale code is not
+  worded): `atmPlanRefusal` answers `atm.crew.error.ATM_STANDING_CREW_STALE` for a 409
+  `ATM_STANDING_CREW_STALE`, and names the row and box of a standing body's
+  `body.rows.1.leaderEmployeeId`. `atm-standing-crew-page.spec.tsx` (fails first: no page), by
+  server-rendering a seeded cache: «الفرع» first and no day box, the colour picker on every row, no
+  «إضافة صف بدون سيارة», no record mark; a van with a standing evening row drawn as one card
+  (`data-van-pair="top"` on its main row, `"bottom"` on its evening row); a branch with no ATM van
+  draws `atm.standingCrew.noVans` and no `data-atm-crew-notice="noVans"`; unidentified vans no row
+  holds counted in `data-atm-crew-notice="unidentified"`; at `?date=2020-01-01` the page draws as at no date and stays editable (no
+  «للعرض فقط»); «+» drawn on an ATM van in the workshop today; the reserves last in «القادة»; nobody
+  faded as away; the header and the rule line above the frame. By source assertion: the page passes
+  `frozen={false}` and `vanless={null}` and imports neither `isCrewRecord` nor `useCairoToday`; it
+  passes `savedKey: 'atm.standingCrew.saved'` and the Excel `name`. By a hook probe over a real `QueryClient` (the settings specs' pattern):
+  `useSaveAtmStandingCrew` writes the answer into the read and invalidates `['atm','crewBoard']`, and
+  re-reads the page on a 409 stale. The web registry maps `atm.crewBoard`, `atm.crewRole` and the
+  three catalogs' topics to `['atm','standingCrew']` too (fails first: the four rows lack it;
+  `atm.standingCrew`'s own row is S14.2's). `atm-crew-navigation.spec.ts` (fails first: the
+  route, the header line, the card and the nav row are missing): its `SCREENS` table gains the standing
+  page; `/atm/standing-crew` renders `AtmStandingCrewPage` behind `atmCrew.view` alone, named in the
+  header list, its card `LinkIcon`, its nav row the same key; the three cards come right after
+  Control's — board, standing crew, roles (`:84-88` rewritten). `atm-crew-roles-page.spec.tsx`,
+  `settings-leaders.spec.tsx`, `settings-crew-titles.spec.tsx` (fail first: the invalidation lists lack
+  `['atm','standingCrew']`): each list gains it (§22.9.4). `seed-navigation.spec.ts` (fails first: it pins
+  166 rows): 167, with the history line of §22.10.2.
+  `remembered-filters-coverage.spec.ts`: the new page in COVERED. `atm-i18n.spec.ts`: the standing
+  page's keys and the stale error's words in both catalogs.
+
+#### S14.7 — Documents
+
+- **Does:** the pointers §22.16 leaves to this slice — §22 itself, the pointers §22.16 lists as added
+  with it, and its review in the Review log were brought into this document on 2026-12-09, before the
+  build (documents only); the port document's §6h; the CHANGELOG (§22.13); the page's header comment.
+- **Files:**
+  - `docs/12-planning/atm-crew-board.md`
+  - `docs/12-planning/atm-operations-port.md`
+  - `CHANGELOG.md`
+  - `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx` (the header comment's «NOT CARRIED» line only)
+- **Depends on:** S14.1–S14.6.
+- **Tested by:** nothing new — the documents change no code but one comment line; the whole of
+  §12.9's gates runs before this commit (§22.12's head).
+
+### 22.13 Rollout and CHANGELOG
+
+**Data checks before deploy:** none needed — both collections are new and empty; no existing row
+changes meaning (a saved day shows the same rows as before; an unsaved day of a branch with no standing
+row shows the same rows as before, with `projection: null` and one indexed read more, SC-9, P11).
+
+**Deploy, in order:**
+
+1. Deploy S14. `db:sync-indexes` runs as the Railway pre-deploy command (`railway.json:8`): it reports
+   `ux_vehicle_slot` and `ux_branch` as missing, and builds them only with `INDEX_SYNC_MODE=apply`
+   (`apps/api/src/sync-indexes.cli.ts:3-8`); boot builds them in any case (`atmIndexedModels()`, SC-24),
+   before the first insert. **Then reload every open board tab**, before the first standing save (step
+   4). A tab open from before S14 runs the old `toAtmRows`, which reads no `projection`. On an unsaved
+   day it draws every van's row blank, and an off-roster van the projection brings (`main: null`,
+   `onRoster: false`, §22.6.3) as a blank main row that is content (`isAtmContent`,
+   `atm-crew-plan.ts:884-893`). Its first save writes a blank row for each such van (the save creates a
+   van's row however empty: `isNothing`, `crew.service.ts:169-179`, skips only a van-less one), and
+   from then the day no longer follows the standing crew (SC-8). The board's revisions 4 and 5 ask the
+   same, for the same kind of stale-tab write (this document's head).
+2. **On staging (K-13):** with one branch's standing crew filled, time the board's read of an unsaved
+   day against a saved day's of the same branch, as K-9's was timed (§13.2 item 7), and note how many
+   ATM vans each branch runs.
+3. **Grants:** none. `atmCrew.view` and `atmCrew.plan` already open and save the page; whoever plans
+   the board plans the standing crew.
+4. **Filling the standing crew:** on «الطاقم الثابت للصراف الآلي», per branch, each van's «صباحي»
+   (or «صباحي ومسائي») crew and, with «+», its «مسائي» crew, with «القطاع», «الاتجاه», «التوقيت»,
+   «النوع»; «حفظ». From that save, every day of that branch that is not saved — tomorrow, the board's
+   default, included — opens with it. §21's titles and roles come first: until a person's role is set
+   on «القادة والأخصائيون» he is in neither pool and the standing save refuses him (`NO_ROLE`).
+
+**Rollback:** revert and redeploy. The two collections stay stored and are read by nothing; every day
+saved meanwhile stays as saved; an unsaved day shows empty rows again, as before. Two things the revert
+leaves behind:
+
+- the seeded row «الطاقم الثابت للصراف الآلي» stays, visible to every holder of `atmCrew.view` (the key
+  is not S14's), and points to a route the reverted web does not serve; a lasting rollback retires it
+  with a `retired` entry for `/atm/standing-crew` (`retireApplications`,
+  `apps/api/src/seed-navigation.ts:1795`), as §13.2 item 8 does for the board's rows;
+- the reverted workforce reset walks the registered schemas only (`targets.ts:16-19`), so it no longer
+  finds `atm_standing_crews`, whose rows name employees; a lasting rollback drops both collections,
+  which nothing reads.
+
+**CHANGELOG** (`[Unreleased]`, «Added», in S14.7):
+
+> **Added** — «الطاقم الثابت للصراف الآلي» (`/atm/standing-crew`): each ATM van's usual crew for its
+> morning row and, with «+», its evening row — «القائد», «أخصائي 1», «أخصائي 2», «القطاع», «الاتجاه»,
+> «التوقيت», «النوع», the shift («صباحي ومسائي» included) and the row's colour — set by drag and drop
+> as on «لوحة تشغيلة الصراف الآلي». Every day not yet saved, the crew board opens with the standing crew by itself, marked
+> «الطاقم الثابت», and leaves off — and says — what that day's facts refuse: a van off the day's
+> roster and in the workshop, or one another branch holds; a person away, exited, not of the branch's
+> crew, with no role recorded or one that no longer fits the slot, seated by another branch in that
+> shift, or seated twice in one shift; an archived or deleted sector or type; a direction the board
+> would refuse. A van on the roster that is in the
+> workshop keeps its row without its crew. A projected day's Excel sheet says it is not a saved day;
+> saving the day saves that day only, and the standing crew stays. A vehicle Fleet moves to another
+> branch takes its standing rows there; whoever is not of the new branch's crew is not carried, and the
+> page names them. (S14)
+
+**To say to the owner with the release:** a day once saved — even with one row changed — no longer
+follows the standing crew: a van given a standing crew afterwards does not reach that day, and there is
+no button to put it back (G-38); a change to the standing crew reaches every day not yet saved, today
+included, the next time the board is read, and an open board as soon as it hears the change; a board
+left open from before the release must be reloaded before the standing crew is filled (deploy step 1);
+a past day nobody saved shows the standing crew as it is now, with a mark that it is not a record (his
+answer of 2026-12-09, «الطاقم الثابت بعلامة»); a van in the workshop that Fleet still rosters keeps its
+row that day without its crew (question 20); a van with a standing crew that Fleet did not roster that
+day is brought onto the board with its crew (his answer of 2026-12-09, «تظهر بطاقمها»); a vehicle Fleet
+moves to another branch takes its standing rows there, without whoever is not of that branch's crew;
+the colour picked on a row is kept with the standing crew and shows on every day not yet saved, and a
+day changed and saved keeps its own (his answer of 2026-12-09, «يحفظ اللون كمان»).
+
+### 22.14 Gaps (G-36…G-40)
+
+| # | Gap | What this design does until answered | Who decides |
+|---|---|---|---|
+| G-36 | **A past day nobody saved** shows the standing crew as it is now, not as it was that day (SC-10). | Shown, read-only, with the past words of the mark and no record mark — as the owner chose. | Decided by the owner, 2026-12-09: «الطاقم الثابت بعلامة» (question 19, ST-past) |
+| G-37 | **An open board does not hear Fleet's roster or workshop, nor HR's attendance**; its projection follows them on the next read — as the saved board's facts do today. | Unchanged; the save refuses what its own checks refuse, as for any draft — not a roster van that entered the workshop, whose seats it keeps (§22.6.2 row 3, K-14). | Follow-up |
+| G-38 | **A saved day never takes the standing crew again** — once any save of it, even one that changed a single row, has written the whole day (SC-8), a standing row added or changed afterwards does not reach it — and only a desk's own edit of that day brings a change there. | Not built: not asked, and Fleet has none either — a planned day is "exactly as stored", and its board offers no way back to the standing crew (`apps/api/src/modules/fleet/roster/roster.service.ts:110-116`; ST-shape). | Owner, if he asks |
+| G-39 | **The audit of a projected day's first save** records ordinary creates (`atm.crewAssignment`), not that they came from the standing crew. | Unchanged. | Follow-up |
+| G-40 | **A seat newly placed whose person's role changed under the draft** is ringed with the held seat's words («… بقي في هذه الخانة من قبل …»: the seat's `wrong`, `AtmCrewBoardPage.tsx:1436`; the ring's reason, `CrewPlanSlot.tsx:164-169`), though the save will refuse it in its own words — on a projected row as on any new row today. | Unchanged: the save refuses that seat, in its words, on its row; an untouched draft is re-projected after a role save (SC-16). Its own words would need a new wording on the shared slot — through an opt-in prop, as P9's `heldKey` is (the board's `extraRole`, `AtmCrewBoardPage.tsx:646-651`; read at `CrewPlanSlot.tsx:164-169`), so cash transfer would not change; it would be P10 (§10.4) — for a case nobody asked about (the governing rules: no behaviour nobody asked for). | Follow-up |
+
+How many ATM vans each branch runs, and how many days a branch leaves to the standing crew, is not
+determined from the code and not guessed: §22.13's staging step reads it, for K-13.
+
+### 22.15 Questions for the owner (19–22): 19, 21 and 22 answered, 20 with its default applied
+
+Only business questions. The owner answered questions 19, 21 and 22 on 2026-12-09, each with its
+default (§22.1, ST-past, ST-off and ST-colour), so their decisions stand as written. For question 20
+the design applies the default now; an answer that differs changes the decisions named and the
+sections they cite. Question 22's «kept» keeps the colour in §22.5.1, §22.6.1–§22.6.2, §22.7.2,
+§22.8.1–§22.8.2, S14.1's case (1), S14.2's case (5), S14.3's P1, S14.6's cases, the CHANGELOG draft and
+the release words (§22.13); nothing of its «not kept» option is built.
+
+| # | Question (ar, as it would be asked) | Options | Default applied, or the owner's answer | Decision |
+|---|---|---|---|---|
+| 19 | «يوم فات ومحدش حفظ تشغيلته: يظهر عليه الطاقم الثابت زي الحركة (بعلامة إنه مش سجل)، ولا يظهر فاضي، ولا نكتب الطاقم الثابت في كل يوم أول ما يبقى النهارده عشان اليوم اللي فات يفضل زي ما ظهر؟» | show the standing crew as it is now, marked, read-only (recommended) / show empty / write the standing crew into each day when it becomes today, so a past day keeps what it showed (a scheduled writer; a later change to the standing crew no longer reaches a day already written) | **Answered by the owner, 2026-12-09: «الطاقم الثابت بعلامة»** — the default, confirmed: show it, marked «… كما هو الآن، وليس سجلًّا». | SC-9, SC-10, G-36 |
+| 20 | «عربية في الصيانة يوم ما، والحركة لسه حاطاها في تعيين السيارات: نشيل طاقمها الثابت اليوم ده (زي الحركة) ولا نسيبه عليها؟» | withdraw the crew that day, keep the row's sector, direction, time, type and colour (recommended) / keep the crew on it | **Withdraw the crew that day** — Fleet's rule ("A car that cannot be assigned today carries nobody", `roster.service.ts:253`); the standing crew itself is untouched. | SC-12, §22.6.2 row 3 |
+| 21 | «عربية لها طاقم ثابت والحركة ما حطتهاش في تعيين السيارات لليوم ده: تظهر على لوحة الصراف بطاقمها، ولا تظهر بس العربيات اللي الحركة حطتها؟» | bring it with its crew (recommended) / only the vans Fleet rostered | **Answered by the owner, 2026-12-09: «تظهر بطاقمها»** — the default, confirmed: bring it with its crew, unless the workshop holds it that day. | SC-11 |
+| 22 | «اللون اللي بتختاره بإيدك لكل صف (صباحي أو مسائي أو صباحي ومسائي): يتحفظ مع الطاقم الثابت ويظهر لوحده كل يوم، ولا كل يوم يبدأ من غير ألوان وتختارها في يومها؟ (من آخر تعديل، لون «النوع» مبقاش بيلوّن الصف، فاللون ده هو لون الصف الوحيد)» | kept with the standing crew, on every row, evening rows too (recommended) / not kept: every day shown from the standing crew starts with no colour, picked that day | **Answered by the owner, 2026-12-09: «يحفظ اللون كمان»** — the default, confirmed (asked again after the board's revision 4): the colour is kept with the standing crew, on every row, evening rows too; a day changed and saved changes that day only. Its reasons: his words «كل حاجة في الصف»; since the board's revision 4 the colour picked on a row is the only colour an ATM row has (DA-10 revised, `AtmCrewBoardPage.tsx:687-692`), and he picks it per row of a van. | SC-3, ST-colour |
+
+### 22.16 What §22 changes in this document
+
+Every section number in this list is this document's. Each statement below gains a pointer to §22.
+
+**Pointed here when §22 was brought into this document (2026-12-09, documents only, before the
+build):**
+
+- the Status line (a paragraph for §22) and the Contents (22);
+- the ID legend: ST-req, ST-shape, ST-shifts, ST-fields, ST-alone, ST-past, ST-off, ST-colour (§3.1,
+  §22.1); SC-1…SC-28; S14 (S14.1–S14.7); K-13, K-14; G-36…G-40; save step and standing step; this
+  review's reviewer items (the Review log); the legend's K range (K-1…K-14), G range (G-1…G-40), S range
+  (S0–S14) and P range (P1–P9, and P10 named by G-40);
+- the glossary row «الطاقم الثابت» ("a van's usual crew, loaded onto a day") — on ATM, shown by itself;
+- §1.4's first bullet — «الطاقم الثابت» (ATM has none yet, G-13): reopened by the owner and designed
+  here; "not carried" no longer once S14 ships;
+- §3.1 — the owner's words ST-req…ST-alone, and his answers of 2026-12-09, ST-past, ST-off and
+  ST-colour;
+- §3.2's D11 row ("Not carried: the one list of §1.4") and DA-11 (§4.4) — for «الطاقم الثابت», see SC-1;
+- §13.1 item 9, §13.2 item 10 — the data checks (none), the deploy (open board tabs reloaded), the
+  staging timing, the filling and the rollback of §22.13; §13.3 — the mapping (S14 → its «Added» entry,
+  in S14.7);
+- §14.1 — K-13, K-14; §14.2 — G-13 reopened and decided by the owner, designed here; G-36…G-40 (G-36
+  decided by the owner) pointed to §22.14; §14.3 — questions 19–22 (19, 21 and 22 answered on
+  2026-12-09, 20 with its default); §14.5 — the release words of §22.13;
+- §15 — S14's slices (the paragraph that names S8–S13).
+
+**Left to S14.7, once the code each describes is built** (until then each still describes the code
+as it is):
+
+- §2.1 — the components diagram and its "New collections" list: `atm_standing_crews`,
+  `atm_standing_crew_heads`, the standing-crew folder;
+- §8.2 — two collections more; §8.6 — `projection` and the unsaved-day branch (§22.6); §8.8 — one code;
+- §10.3 — the board page's body in `AtmCrewPlanBody`, with its props, the van-less rows and the van
+  picker behind `vanless`, the colour picker and the card in the body (D12's cost line: the page-level
+  flow now once); §10.5 — the route, `ATM_SHORTCUTS`' card, the census entry; §10.6 — the client's
+  standing calls and hooks, the role press's and the settings cards' invalidated keys; §10.7 — `onRoster`
+  `true` on every standing van, `atmChangeCount` counting a removed projected row, `toAtmPlan` through
+  `atmSentRows`, `atmPlanRefusal`'s `sent` and its stale words; §10.8 / §10.12 — the board's mark, the
+  past day's marks (the record mark on a saved past day only), «حفظ» on an untouched projection, the
+  toast's count, a projected day's Excel line;
+- §11.1 — the route, the collections, the navigation row, the overview card; §11.3 — `atm.standingCrew`;
+  §11.4 — two indexes, `ux_vehicle_slot` and `ux_branch`; the workforce-reset classification;
+- §12.7 — the source spec reads the body's file too;
+- Appendix A — the keys of §22.11 (A.2 the navigation and card keys, A.3 `atm.crew.standing.*` and the
+  stale error); Appendix C — the existing specs S14 edits (C.1, C.5);
+- `CHANGELOG.md` — the «Added» entry of §22.13;
+- `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx:34-36` — the header's «NOT CARRIED» list loses
+  «الطاقم الثابت»; `docs/12-planning/atm-operations-port.md` §6h — the same line.
+
+---
+
 ## Appendix A. i18n keys (`apps/web/src/platform/localization/i18n.ts`, ar + en)
 
 Each English string carries the meaning of its Arabic. The formal-Arabic guard
@@ -5519,6 +7072,221 @@ some of them for D1–D4 (C.2, R-6). S5's own cases are in two new files (§12.8
 ---
 
 ## Review log
+
+### Design review of §22 — 2026-12-08 and 2026-12-09
+
+The review of §22 (S14), written while §22 was a design of its own, as its section 17; it moved here
+when §22 was brought into this document (2026-12-09), and its section numbers are §22's. Reviewer item
+IDs in this entry — Stage A's A1…A10, B's B1…B11, C's "design n", "structural n", "style n"; D's
+D1…D5, IR1…IR19, CB1…CB17, EY1…EY21; the re-run's RI1…RI11, RC1…RC11 and its groups G1…G11 — are
+this review's only: not the owner's A1–A5 or B1–B3, the decisions D1–D12, or the gaps G-n.
+
+**2026-12-08 — the design-review method, Full preset** (`.claude/skills/design-review/SKILL.md`). Every
+reviewer ran as its project subagent type (`.claude/agents/egm-*.md`); none failed, none ran by fallback,
+and every stage is complete. "Dropped" below means dropped under the skill's step 5, criteria (a)–(d).
+The one re-run of Stage E, 2026-12-09, is the third part below.
+
+**Stages A–C.**
+
+Reviewers: A `egm-zoom-out` (the whole design), B `egm-comprehension` (the whole design and nothing
+else), C `egm-design`, `egm-structural`, `egm-style` (the feature range: the top through §22.11).
+
+**Counts.** 67 findings raised (A 10, B 11, C 46: design 14, structural 13, style 19); 50 after merging
+duplicates (structural 5 has two halves: one merged with design 2, the other with design 3). Dropped:
+none. Fixed: 46. Fixed and escalated: 1 — past days (design 3 and structural 5's second half: SC-9 weighs
+the alternatives, and question 19 offers the third) — **answered by the owner on 2026-12-09, «الطاقم
+الثابت بعلامة»**, the default. Escalated, its default applied: 1 — the row colour (question 22; design
+5, structural 6) — re-worded by the Stage E re-run, its default now «kept» (the re-run, below); **answered «kept» by the owner on 2026-12-09, «يحفظ اللون كمان»**. Declined (Nits): 2 — A10 (code-level passages in §22.9.3 and §22.10.1:
+the host document's style; §22.9.3 now states the rule first, and §22.10.1's wrong counts were fixed under
+style 8) and style 18 (dense Reason cells: the host's table style; SC-2's, SC-4's and SC-8's were
+rewritten for other findings). Contested: none. Accepted: none. Open: none.
+
+**What changed.** The standing row stores no branch: it follows its van, as Fleet's and cash transfer's
+do, so a van Fleet moves takes its rows, and the filing rule, the marked vans, `ATM_STANDING_VEHICLE_TAKEN`
+and the draft's gaps for a moved van and for «نقل البيانات» are gone (A1, design 6). The web is one body
+and two thin pages, not a `source` flag over a day-shaped answer (A2, design 8). The direction goes
+through the save's own `directionResolver`, judged twice, instead of a third copy (A3, design 7, style
+7). Removing a projected row counts as a change, so an emptied projected day can be saved (design 1, the
+Blocker). A past day with a projection shows no record mark (structural 8); a projected day's Excel says
+it is not saved (design 4). SC-8 states the departure from Fleet's per-vehicle test, its reason and its
+cost (design 2, structural 5), SC-9 the alternatives weighed (design 3). The seat's own words for a new
+seat ringed as held (`atmSeatHeld`, numbered P9 in that draft — since the merge of main P9 is §21's
+tone context, §21.13) are deferred as G-40 (A4); the wire's `planned`
+flag is dropped (A5); the contract shapes are derived (A6); the checks get structured cores (A7); SC-9
+names the one read of a day's crew (A8). The IDs follow G-35 and question 18 (style 6); the
+references to this document were marked «AB» (B1, structural 2; here they are its own section numbers); §22.3.3–§22.3.4 describe the board, its
+save's steps, branch links, the crew and the slot rule, and gloss the IDs (B2–B4, B5–B9, B11); §22.1 is the
+record of the owner's words, without workflow notes (A9, B10, structural 3–4, style 1–4); §21's state is
+re-anchored at `f5d2ed26` (style 5); K-13 and K-14 are new (design 14, structural 7).
+
+**Stages D–E.**
+
+Reviewers: D `egm-zoom-out` (the whole design, with Stage A's findings: what changed since A, and
+whether the changes added risk or complexity); E `egm-implementation-readiness`, `egm-codebase-details`,
+`egm-style` (the detailed range: §22.12 to the end, this review included). Code checked at `f5d2ed26`. IDs: D1–D5; IR1–IR19
+(implementation readiness), CB1–CB17 (codebase details), EY1–EY21 (style). (The re-run, below, checked
+at `9cf720bb`.)
+
+**Counts.** 62 findings raised (D 5: 1 Major, 4 Nits; IR 19: 1 Blocker, 5 Major, 13 Nits; CB 17: 1
+Blocker, 7 Major, 9 Nits; EY 21: 6 Major, 15 Nits); 38 after merging duplicates into 16 groups — the
+body's props and seam (D1, IR2, CB3); `projection` before its read, the Blocker (IR1, CB1); the
+`onRoster` rename (IR3, CB2); page-spec cases needing clicks or a clock (IR4, CB14); the van-only main
+row and the save's untested paths (IR5, IR16, CB8); the standing stale code's words (IR6, CB4); unnamed
+functions and the unit spec's mocks (IR7, IR8, CB6, CB7); the gates rule and the shard counts (IR11,
+CB9, EY1); P11's phantom case (IR12, CB10, EY9); the navigation spec (IR13, CB15); same-tab refreshes
+and S14.2's case (14) (IR14, CB13, EY10); the i18n split (IR15, CB12); the rollback (IR17, CB17, EY4);
+K-13's measurement (IR18, EY18); file-list precision (IR19, CB11); §22.16's omissions (CB16, EY5).
+Dropped: none. **Fixed: 38**, all applied above. Contested: none. Accepted: none. Declined: none.
+Escalated: none new. Open: none. Items fixed in A–C and raised again, so re-opened and fixed again: A2
+(D1: the body's seam), A8 (D5: the read's name), A1's release words (D4), SC-10 (D3). A settled item
+(A10, style 18) was not raised again.
+
+**What changed.**
+- **Slices (D2, IR1, CB1).** Seven slices: the body's move is its own slice with no change of behaviour
+  (S14.4), before the board's projection lands on it (S14.5) and the standing page (S14.6). The board's
+  required `projection` field lands in S14.3 with the read that sets it and the two web fixtures, so no
+  slice fails its typecheck.
+- **The body (D1, IR2, CB3, IR10).** §22.8.1 writes out `AtmCrewPlanBodyProps` and the slots' API:
+  `identity` (what starts a new draft), `frozen` and `onLost` (a record), `projected`, the leave guard
+  handed to the slots, `save(sent)` over `atmSentRows`, `savedKey`, `onVanRefused`, the Excel options,
+  and where the colour picker and the van picker are drawn; who owns `isRecord`, `lostOnRecord`, the
+  guard and `sent`. (Revised by the re-run's G1–G2: the van-less rows and both pickers are the body's,
+  `save` takes the draft, and `onVanRefused` is gone.)
+- **No rename (IR3, CB2).** `onRoster` stays (the shared `PlanRow`'s); the standing page sets it `true`,
+  and the ATM rules decide as for a roster van. The fixture edits in three specs are gone.
+- **The save (IR5, IR16, CB8, CB6).** A main row with nothing but its van is not kept, in §22.7.3 and its
+  test alike; `liveByIds` lets a moved van's row answer 409, not 400; S14.2 tests `UNKNOWN_ROW`, the
+  E11000 path, a van slot deleted and re-created in one save, the rate limit, `canPlan`, the `own`
+  reader, and the two unique partial indexes.
+- **Named code (IR7, IR8, CB6, CB7).** The checks' cores (`AtmCheckRefusal`, `vanRefusals`, …), the
+  projection's input, `anyDayHead`, the order of the unsaved-day reads, and the unit spec's new mocks.
+- **The web's words (IR6, CB4, IR9, IR15, CB12).** `atmPlanRefusal` words `ATM_STANDING_CREW_STALE` and
+  takes the shared row shape; a left-off entry carries its `shift`; each slice adds the keys it reads.
+- **Tests that can be written (IR4, CB14, IR13, CB15, IR14, CB13, EY10, CB5).** Each interactive case is
+  a library case, a source assertion or a server render; the past words follow `isCrewRecord`; the
+  navigation spec's two edits, the three pinned invalidation lists, and the same-tab invalidations are
+  stated; S14.2's case (14) asserts what an API spec can see; `targets.spec.ts`'s failing reason is
+  corrected.
+- **Rollout (IR17, CB17, EY4, IR18, EY18, EY12, EY13).** The rollback retires the navigation row and
+  drops the collections the reverted reset would not find; a staging step measures K-13 and counts the
+  vans; the pre-deploy index command reports, and builds only in apply mode; "reads exactly as before"
+  is "shows the same rows".
+- **Accuracy of claims (D3, D4, D5, EY2, EY3, EY6, EY7, EY8, EY11, EY14–EY17, EY19–EY21, IR11, CB9, EY1,
+  IR12, CB10, EY9, IR19, CB11, CB16, EY5).** SC-10 names its cost; a moved van takes its rows, not its
+  people; SC-9 names `atmCrewService.read()`; the owner is told "the next time the board is read", "even
+  with one row changed", "the standing crew as it is now", and questions 20–21's defaults (21 answered
+  by the owner on 2026-12-09, «تظهر بطاقمها»); G-37, K-14 and
+  §22.6.2 say a roster van entering the workshop keeps its seats; the counts of Stages A–C add up; the gate rule is
+  one rule, with CI's four shards and the local ten; §22.16 lists §2.1, §10.5–§10.7, §13.2–§13.3 and
+  Appendices A and C; the CHANGELOG's list is complete; G-38 cites Fleet; G-40's reason is the
+  governing rule; §22.15's quote is the code's own words.
+
+**Re-run.** Stage E's fixes changed §22.8.1 and §22.12 materially (the body's props, the seventh slice); the
+one re-run of Stage E that the skill allows (step 7) ran on 2026-12-09: below.
+
+**Stage E re-run — 2026-12-09.**
+
+The one re-run the skill allows (step 7), after Stage E's fixes changed §22.8.1 and §22.12. Between Stages D–E
+and this run, the branch merged main's ATM board revisions 4 and 5 (`b8a4d3af`); the code was read at
+`9cf720bb`. Two reviewers' findings reached this triage: `egm-implementation-readiness` (RI1–RI11)
+and `egm-codebase-details` (RC1–RC11), over the detailed range
+(§22.12 to the end) and the sections §22.12 depends on (§22.5–§22.11). No `egm-style` findings were part of this
+run's input. Each finding was checked against the code at `9cf720bb`. The owner's two answers of
+2026-12-09 are applied with them.
+
+**Counts.** 22 findings raised (RI 11: 1 Blocker, 6 Major, 4 Nits; RC 11: 1 Blocker, 8 Major, 2 Nits);
+11 after merging duplicates. Dropped under (a)–(d): none — each statement about code was true at
+`9cf720bb`. **Fixed: 11**, all applied above; one of them (G4) stays escalated, re-worded. Contested:
+none. Accepted: none. Declined: none. Open: none. Settled items (A10, style 18; triage of A–C) were not
+raised again. Items of Stages A–E raised again: the body's seam (A2, D1) and the anchors (style 5),
+re-opened and fixed again; question 22 (design 5, structural 6), still escalated, its premise
+re-worded and its default changed (G4).
+
+**The groups, and what changed.**
+
+- **G1 — the body's seam (RI1 Blocker, RC2, RI11).** Verified: since revision 5 the van-less cell, the
+  add-row act, giving a van and the van picker read state only the body holds. That state is the
+  filters, the refusal, the scroll, a pair's rows, the people's absence and roles, and the picker's
+  exclusivity with the slot list, the selection, «تبديل» and «تراجع» (`AtmCrewBoardPage.tsx:855-904,
+  1095-1101, 1140-1146, 1203-1245, 1289-1294, 1547-1564, 1643-1666, 2387-2417`). The "no branch"
+  prompt and the notices read the context and the board's van count (`:1821-1850, 2195-2241`). Fix:
+  - The van-less rows, the van picker, the colour picker and the card move into the body: the van-less
+    rows and the picker behind `vanless`, null on the standing page.
+  - The slots are `bar` and `marks`, and their API is `canPlan` and `confirmLeave`.
+  - `branch` carries the context's state and its empty words.
+  - `noVans` and `noRows` say which «no vans» words show.
+  - The standing page counts unidentified vans in a notice (SC-28), and its header comes through `head`.
+  - §22.8.1 maps each piece of today's page state to the prop that replaces it; SC-26 records the slot
+    alternative and why it was rejected.
+  - One key is new: `atm.standingCrew.branchNone`.
+- **G2 — the save's rows (RI2, RC9).** `atmSentRows` is new; `toAtmPlan` keeps its signature and answer,
+  so its cases stay; `atmPlanRefusal`'s `sent` is `AtmSentRows`, and its spec's one shared `sent` line
+  changes. The body calls `save(draft)`, and each page builds its own body from the same draft. S14.4
+  names the page-spec cases that split or change (the imports, now from `'../../../operations/'` in the
+  body; the save path), and the rule for the rest.
+- **G3 — the pair token (RI3, RC3).** Verified: `pairToken` is in `SaveAtmCrewRowSchema`,
+  `AtmCrewRowDto` and `AtmPlanRow`, and `PAIR_TAKEN` is refused on a row with a van (`atm-crew.ts:142,
+  213-228, 325`; `atm-crew-plan.ts:77-81`). The fix leaves it out of the standing schema (strict, so a
+  sent token is a 400), both DTOs and the projection. `toAtmStandingPlan` strips it, and
+  `toAtmStandingRows` and a projected row set it null. The standing schema refines with the board's
+  own `atmCrewPlanIssuesToZod`, and §22.7.3 and §22.6.2's row 8 say why `PAIR_TAKEN` cannot arise. New
+  cases: S14.1 (1), S14.2 (7), S14.3 (8) and P1, S14.6.
+- **G4 — question 22 on a false premise (RC1 Blocker, RI4).** Verified: at `9cf720bb` the type's
+  colour never paints an ATM row, and an evening row takes a colour like any other
+  (`AtmCrewBoardPage.tsx:687-692, 1759-1774`; `crew-assignment.model.ts:47-51`). The question said the
+  type's colour stays visible, and its «kept» option said "never on an evening row"; both were false.
+  - The question is re-worded against the code.
+  - Its default is now **kept**, since its reasons fell: «كل حاجة في الصف», and the colour picked on a
+    row is now the only colour the row has. Not kept, every projected day would arrive uncoloured.
+  - SC-3, §22.1, §22.2, §22.3.4 (DA-10, DA-9), §22.5.1, §22.6.1–§22.6.2, §22.7.2, §22.8.1–§22.8.2, SC-18, S14.1–S14.3, S14.5–S14.6,
+    the CHANGELOG and the release words follow the new default.
+  - It stays a question for the owner (§22.15) — answered after this re-run, the same day: «يحفظ
+    اللون كمان», the default it set (ST-colour).
+- **G5 — the navigation count (RI5, RC5).** Verified `seed-navigation.spec.ts:102-104` pins 166 (main's
+  «إضافي السائقين»): §22.10.2 and S14.6 say 166 → 167 with its history line, failing first on 166.
+- **G6 — file lists (RI6, RC7).** The four web registry rows that gain `['atm','standingCrew']` land in
+  S14.6, which lists `invalidation-registry.ts`; §22.10.4 says which slice lands which row. S14.6 lists
+  `AtmCrewPlanBody.tsx` (`head`, `excel.name`, the standing `savedKey`). The export's `name` case moves
+  to S14.5, where the option lands and the case fails first, and `atm-crew-export.spec.ts` leaves S14.6.
+- **G7 — old tabs (RI7, RC8).** Verified: the old `toAtmRows` reads no projection, a projected
+  off-roster van's blank main row is content (`atm-crew-plan.ts:884-893`), and the save creates a van's
+  row however empty (`crew.service.ts:169-179`). §22.13's deploy step 1 now reloads open board tabs before
+  the first standing save; §22.6.3 and the release words say so, as revisions 4 and 5 do.
+- **G8 — the pair case (RI8, RC10; Nits).** S14.4's `atmSentRows` cases add a van-less pair: its token
+  is sent while the pair is whole, and as null once it is orphaned.
+- **G9 — P-numbers (RC6, RI9).** G-40 cites P9's `heldKey` (`CrewPlanSlot.tsx:164-169`, the board's
+  `extraRole` at `:646-651`), and its ring at `:1436`; a new prop would be P10. Stages A–C say its old P9
+  was renumbered. SC-10's "P9", a leftover that read as the prop, now says S14.3's integration case
+  (P9).
+- **G10 — anchors (RC4, RI10).** Re-stated at `9cf720bb` in every file the merge changed: the board
+  page, the row library and both its specs, `atm-crew.ts`, `crew.service.ts`, `crew-board.spec.ts`,
+  the integration spy (`:1226-1227`, on `dayVersion`), `seed-navigation.ts`, `targets.ts`,
+  `app-icon.tsx` and the contracts index. The head's code anchors and §22.12's Depends-on name the merge,
+  and the head summarises revisions 4 and 5 as this design reads them.
+- **G11 — the card on the standing page (RC11; Nit).** §22.8.2 keeps a van's two rows as one card
+  (`atmCardHalves`), and S14.6's page spec renders it.
+
+**The owner's answers (2026-12-09).** Question 19: «الطاقم الثابت بعلامة» and question 21: «تظهر
+بطاقمها», both the defaults; recorded in §22.1 (ST-past, ST-off), SC-9, SC-10, SC-11, G-36, §22.13's release
+words and §22.15. Question 20 stays with its default applied. **Question 22**, asked again after this re-run (the
+board's revision 4 had made the hand-picked colour a row's only colour), was answered the same day:
+«يحفظ اللون كمان» (ST-colour) — the default this re-run set, so no decision changed; SC-3, §22.1,
+§22.5.1, §22.8.2, §22.13's release words and §22.15 now record it as the owner's answer, and the words
+that called it a default or said "until he answers" are gone (when §22 was brought into this
+document).
+
+**Slices changed by main's merged revisions.** S14.1 (case (1): `pairToken` refused, the colour taken),
+S14.2 (cases (5), (6) and (7)), S14.3 (the fixture and mock anchors, case (8), P1), S14.4 (rewritten:
+the seam, `atmSentRows` and `toAtmPlan`, the page spec's cases), S14.5 (a projected row's colour and
+token, the export's `name`, `BODY` and `PAGE` assertions), S14.6 (the body and the web registry in its
+files, the export spec out; the colour picker, the card, the notices, 167 rows). S14.7 is unchanged.
+
+The skill allows one re-run of a stage; these fixes are not reviewed again.
+
+**When §22 was brought into this document (2026-12-09; not a review).** Its head and §22.16 were
+written for their new place, S14.7's «Does» names only what that move leaves to it, question 22's
+answer was recorded (above), and every section reference became this document's (§22.n for §22's own
+parts). No decision, slice or test changed.
 
 ### Code review of §21 — 2026-12-08
 

@@ -21,6 +21,11 @@ import {
   ItFpMachineKeyParamSchema,
   ItFpPeopleQuerySchema,
   ItFpRecordsQuerySchema,
+  ItFpRemovalParamSchema,
+  ItFpRemovalsQuerySchema,
+  RemoveItFpLeaversSchema,
+  SkipItFpRemovalSchema,
+  UpdateItFpLeaverPolicySchema,
   ItFpSearchPeopleQuerySchema,
   ItFpServerParamSchema,
   UpdateItFpScheduleSchema,
@@ -42,8 +47,19 @@ import {
   getMachine,
   getMachinePeople,
   getMachineRecords,
+  approveRemoval,
+  deleteRemovalBackup,
+  getLeaverPolicy,
+  getLeaversCheck,
+  getRemovals,
+  removeLeavers,
+  restoreRemoval,
+  retryRemoval,
+  runLeaversDryRun,
   searchPeople,
+  setLeaverPolicy,
   setServerSchedule,
+  skipRemoval,
 } from './fleet.controller';
 
 export const buildItFingerprintFleetRouter = (): Router => {
@@ -89,6 +105,66 @@ export const buildItFingerprintFleetRouter = (): Router => {
   );
   router.post('/commands', authenticate, authorizeAny(IT_FP_OPERATE, IT_FP_MANAGE), validate({ body: CreateItFpCommandSchema }), asyncHandler(createCommand));
   router.post('/transfers', authenticate, authorize(IT_FP_TRANSFER), validate({ body: CreateItFpTransferSchema }), asyncHandler(createTransfer));
+
+  // ── Leavers check ──────────────────────────────────────────────────────────────────────────
+  //
+  // The list and the history are READS, on `.view` like the rest of the dashboard. Everything that
+  // changes a machine or the automatic mode is on `.manage` — enforced here, not by hiding a
+  // button, and the service takes its scope from that same key.
+  //
+  // '/leavers/dry-run' is a POST on `.manage` although it changes nothing: it is the automatic
+  // mode's rehearsal, it reads the whole fleet, and it belongs to whoever may work the switch.
+  //
+  // These literal paths are declared after '/machines/:key' and are not reached by it: Express
+  // matches '/leavers' and '/removals' as their own routes, and the key matcher only ever sees a
+  // path under '/machines'.
+  router.get('/leavers', authenticate, authorize(IT_FP_VIEW), asyncHandler(getLeaversCheck));
+  router.get('/leavers/policy', authenticate, authorize(IT_FP_VIEW), asyncHandler(getLeaverPolicy));
+  router.put(
+    '/leavers/policy',
+    authenticate,
+    authorize(IT_FP_MANAGE),
+    validate({ body: UpdateItFpLeaverPolicySchema }),
+    asyncHandler(setLeaverPolicy),
+  );
+  router.post('/leavers/dry-run', authenticate, authorize(IT_FP_MANAGE), asyncHandler(runLeaversDryRun));
+  router.get('/removals', authenticate, authorize(IT_FP_VIEW), validate({ query: ItFpRemovalsQuerySchema }), asyncHandler(getRemovals));
+  router.post('/removals', authenticate, authorize(IT_FP_MANAGE), validate({ body: RemoveItFpLeaversSchema }), asyncHandler(removeLeavers));
+  router.post(
+    '/removals/:id/retry',
+    authenticate,
+    authorize(IT_FP_MANAGE),
+    validate({ params: ItFpRemovalParamSchema }),
+    asyncHandler(retryRemoval),
+  );
+  router.post(
+    '/removals/:id/skip',
+    authenticate,
+    authorize(IT_FP_MANAGE),
+    validate({ params: ItFpRemovalParamSchema, body: SkipItFpRemovalSchema }),
+    asyncHandler(skipRemoval),
+  );
+  router.post(
+    '/removals/:id/approve',
+    authenticate,
+    authorize(IT_FP_MANAGE),
+    validate({ params: ItFpRemovalParamSchema }),
+    asyncHandler(approveRemoval),
+  );
+  router.post(
+    '/removals/:id/restore',
+    authenticate,
+    authorize(IT_FP_MANAGE),
+    validate({ params: ItFpRemovalParamSchema }),
+    asyncHandler(restoreRemoval),
+  );
+  router.delete(
+    '/removals/:id/backup',
+    authenticate,
+    authorize(IT_FP_MANAGE),
+    validate({ params: ItFpRemovalParamSchema }),
+    asyncHandler(deleteRemovalBackup),
+  );
 
   return router;
 };

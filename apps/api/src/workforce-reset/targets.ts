@@ -208,6 +208,16 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
     action: 'purge',
     why: 'the memo somebody signed for the consumables they were issued',
   },
+  // Purged, and the backup is the reason it is not even a close call. The row records taking ONE
+  // person off ONE fingerprint machine, and it holds their fingerprint TEMPLATES, sealed, kept
+  // indefinitely so a rehire can be put back («keep fingerprint backups forever no expiry», owner,
+  // 2026-12-08). Reset the workforce and there is no rehire to put back and no person the
+  // templates describe — keeping them would leave the most personal thing this system stores
+  // behind a `keep` row whose only remaining content is whose fingers they were.
+  it_fp_removals: {
+    action: 'purge',
+    why: 'taking somebody off a fingerprint machine, with their sealed fingerprints on it',
+  },
   fleet_duty_assignments: { action: 'purge', why: 'a day’s duty roster, made of specific people' },
   fleet_fixed_crews: { action: 'purge', why: 'a fixed crew IS the pairing of two drivers' },
   // Purged, like the driver profile and the employment contract: a weapon licence is extracted FOR

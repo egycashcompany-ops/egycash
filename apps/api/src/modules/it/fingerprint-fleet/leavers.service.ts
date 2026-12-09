@@ -1521,6 +1521,315 @@ class ItFpLeaversService {
     if (doc === null) throw new NotFoundError('unknown removal');
     return this.removalDto(doc, names);
   }
+
+  // ── The automatic mode ────────────────────────────────────────────────────────────────────
+  //
+  // Three ways in, and the same gate at the end of all of them.
+  //
+  //   `EmployeeExited`  schedules the person, due when the grace period ends. It schedules ONLY —
+  //                     the event fires BEFORE the employee document is saved (the contract says
+  //                     so, and says why), so nothing it writes may be acted on from the facts it
+  //                     has. It is a reminder, and it is what fills the «will be removed on …»
+  //                     list with a «skip this person» beside each row.
+  //   the 02:00 sweep   re-reads everything through `scan()` and decides. It is the only place a
+  //                     removal becomes automatic, and it is where the safety limit lives.
+  //   `EmployeeRehired` cancels whatever is pending for that person, at once.
+  //
+  // A DRY RUN WRITES NOTHING. Not «writes less» — nothing: it computes the run, reports what it
+  // would have done, and leaves every row exactly where it was. That is the only version of the
+  // word with one meaning, and it is what makes «run a dry run now» a button with no consequences.
+
+  /**
+   * Somebody's service has ended: schedule them off the machines they are on, after the grace
+   * period.
+   *
+   * Nothing is asked of any machine here. The row is `scheduled` with its due date, which is what
+   * puts «will be removed on …» on the dashboard with a «skip this person» beside it — and the
+   * sweep re-verifies every rule before it acts, by which time the exit is saved and visible.
+   */
+  async onEmployeeExited(payload: { employeeId: string; code: string; exitType: string; effectiveDate: string }): Promise<void> {
+    const policy = await this.policy();
+    if (!policy.enabled) return; // the switch is off: the sweep catches up the day it is turned on
+    const exitDate = new Date(`${payload.effectiveDate}T00:00:00.000Z`);
+    if (Number.isNaN(exitDate.getTime())) return;
+    const dueAt = graceEndsAt(exitDate, policy.graceDays) ?? new Date();
+    const allowed = new Set(policy.branchIds);
+    const held = await this.machinesHolding(payload.employeeId, payload.code);
+    for (const h of held) {
+      const branch = h.machine.branchId === null ? null : String(h.machine.branchId);
+      // Empty means NOWHERE: a branch has to be ticked before anything is scheduled off a door in it.
+      if (branch === null || !allowed.has(branch)) continue;
+      if (h.person.admin) continue; // an admin is never automatic: it is listed as needing a person
+      const open = await ItFpRemovalModel.exists({ machineKey: h.machine.key, userId: h.person.id, status: { $in: [...OPEN] } }).exec();
+      if (open !== null) continue;
+      try {
+        await this.open(
+          {
+            machineKey: h.machine.key,
+            machineName: h.machine.name,
+            serverId: h.machine.serverId,
+            branchId: h.machine.branchId,
+            personId: h.person.id,
+            personName: h.person.name,
+            employeeId: payload.employeeId,
+            employeeCode: payload.code,
+            matchedBy: h.matchedBy,
+            serverOnline: false,
+          },
+          'auto',
+          dueAt,
+          new Date(),
+          { userId: null, name: null },
+        );
+      } catch (err) {
+        // Another path scheduled the same person a moment ago (the open-removal index refused this
+        // one). An exit must not fail because of the fingerprint machines, so it is logged only.
+        logger.warn(
+          { machineKey: h.machine.key, error: err instanceof Error ? err.name : 'unknown' },
+          'fingerprint leavers: scheduling an exited employee did not write a row',
+        );
+      }
+    }
+  }
+
+  /** Rehired: whatever is pending for that person comes off the queue now. */
+  async onEmployeeRehired(payload: { employeeId: string; code: string }): Promise<void> {
+    await ensure.removals();
+    const pending = await ItFpRemovalModel.find({
+      $or: [{ employeeId: new Types.ObjectId(payload.employeeId) }, { employeeCode: payload.code }],
+      status: { $in: [...OPEN] },
+    })
+      .select({ backup: 0 })
+      .lean<ItFpRemovalDoc[]>()
+      .exec();
+    for (const r of pending) {
+      await this.close(r, 'cancelled', `Cancelled: ${payload.code} was rehired, so this person stays on the machine.`, new Date());
+    }
+  }
+
+  /**
+   * Which machines hold this employee, and under which id.
+   *
+   * Two ways, the same two as the check and in the same order: the stored enrolment for a device,
+   * then the code rule. Used only by the exit event, which has one person to find rather than a
+   * fleet to read.
+   */
+  private async machinesHolding(
+    employeeId: string,
+    code: string,
+  ): Promise<{ machine: ItFpMachineDoc; person: ItFpPersonSub; matchedBy: ItFpMatchedByDto }[]> {
+    const enrollments = await AttendanceEnrollmentModel.find({ employeeId: new Types.ObjectId(employeeId) })
+      .select({ deviceId: 1, enrollmentNo: 1 })
+      .lean<{ deviceId: Types.ObjectId; enrollmentNo: string }[]>()
+      .exec();
+    const devices =
+      enrollments.length === 0
+        ? []
+        : await AttendanceDeviceModel.find({ _id: { $in: enrollments.map((e) => e.deviceId) } })
+            .select({ code: 1 })
+            .lean<{ _id: Types.ObjectId; code: string }[]>()
+            .exec();
+    const codeByDevice = new Map(devices.map((d) => [String(d._id), d.code]));
+    /** device code → the enrolment number that device knows this person by. */
+    const enrolledOn = new Map<string, string>();
+    for (const e of enrollments) {
+      const c = codeByDevice.get(String(e.deviceId));
+      if (c !== undefined) enrolledOn.set(normalizeDeviceCode(c), e.enrollmentNo);
+    }
+    // The terminal stores the id as a number, so the code arrives with its leading zero dropped.
+    const guessed = code.replace(/^0+/, '');
+    const ids = [...new Set([...enrolledOn.values(), guessed].filter((v) => v !== ''))];
+    if (ids.length === 0) return [];
+    const machines = await ItFpMachineModel.find({ isGone: false, 'people.id': { $in: ids } })
+      .lean<ItFpMachineDoc[]>()
+      .exec();
+    const out: { machine: ItFpMachineDoc; person: ItFpPersonSub; matchedBy: ItFpMatchedByDto }[] = [];
+    for (const machine of machines) {
+      const deviceCode = machine.deviceCode === null ? null : normalizeDeviceCode(machine.deviceCode);
+      const enrolledId = deviceCode === null ? undefined : enrolledOn.get(deviceCode);
+      const people = machinePeople(machine);
+      // The enrolment decides where it exists; only then the guess, and only if the enrolment did
+      // not already name a DIFFERENT id on this very machine.
+      const person =
+        (enrolledId === undefined ? undefined : people.find((p) => p.id === enrolledId)) ??
+        (enrolledId === undefined ? people.find((p) => p.id === guessed) : undefined);
+      if (person === undefined) continue;
+      out.push({ machine, person, matchedBy: person.id === enrolledId ? 'enrollment' : 'code' });
+    }
+    return out;
+  }
+
+  /**
+   * The nightly sweep — «a daily run (02:00) catches anything missed» — and the page's «run a dry
+   * run now», which is the same computation with `dryRunOnly` forced on.
+   *
+   * Four things can come of a run, and three of them delete nobody:
+   *
+   *   · the switch is off          → nothing happens at all (a dry run still reports, so somebody
+   *                                  can see what turning it on would do);
+   *   · DRY RUN                    → the run is computed and REPORTED, and not one row is written
+   *                                  or advanced. «Would have removed four» and nothing else;
+   *   · more than the safety limit → NOBODY is removed and the whole run is parked under «waiting
+   *                                  for approval», which is the owner's own brake: «if one run
+   *                                  wants to remove more than N people (default 20), it removes
+   *                                  nobody»;
+   *   · otherwise                  → each one goes into the queue and takes the ordinary path:
+   *                                  server-side re-check, fingerprints saved, then deleted.
+   *
+   * `dryRunOnly` is what the page's button sends, and it is forced by the HANDLER rather than
+   * trusted from the body — see `IT_FP_DRY_RUN_ONLY_NOTE`. It also runs with the switch off, which
+   * is the whole point of a rehearsal.
+   */
+  async sweep(now = new Date(), options: { dryRunOnly?: boolean } = {}): Promise<ItFpSweepReportDto> {
+    const policy = await this.policy();
+    const dryRunOnly = options.dryRunOnly === true;
+    const dryRun = dryRunOnly || policy.dryRun;
+    const report: ItFpSweepReportDto = {
+      enabled: policy.enabled,
+      dryRun,
+      considered: 0,
+      scheduled: 0,
+      queued: 0,
+      parked: 0,
+      cancelled: 0,
+      branches: policy.branchIds.length,
+    };
+    // The nightly run does nothing while the switch is off. A rehearsal still reports, because
+    // «what would this do if I turned it on» is the question it exists to answer.
+    if (!policy.enabled && !dryRunOnly) return report;
+
+    const scanned = await this.scan(null);
+    const allowed = new Set(policy.branchIds);
+    const inScope = (s: ScanRow): boolean => {
+      const b = s.machine.branchId === null ? null : String(s.machine.branchId);
+      return b !== null && allowed.has(b);
+    };
+    const mayGo = (s: ScanRow, graceDays: number): boolean =>
+      inScope(s) &&
+      mayRemoveAutomatically({
+        verdict: s.verdict,
+        person: s.person,
+        machine: s.machineFacts,
+        scans: s.scans,
+        graceDays,
+        now: scanned.now,
+      });
+
+    // A scheduled row that has come due. Its grace was decided when it was written, and `dueAt` IS
+    // that decision — so the rules are asked again with no grace, never a second time with one.
+    const due = (s: ScanRow): boolean =>
+      s.row.removal?.status === 'scheduled' && s.row.removal.dueAt !== null && new Date(s.row.removal.dueAt) <= now;
+
+    const ready = scanned.rows.filter((s) => due(s) && mayGo(s, 0));
+    const fresh = scanned.rows.filter((s) => s.row.removal === null && mayGo(s, policy.graceDays));
+    report.considered = ready.length + fresh.length;
+    report.scheduled = scanned.rows.filter((s) => s.row.removal?.status === 'scheduled').length;
+
+    // A DRY RUN STOPS HERE, having written nothing and asked no machine anything.
+    if (dryRun) {
+      logger.info({ ...report, dryRunOnly }, 'fingerprint leavers sweep: dry run, nothing written');
+      return report;
+    }
+
+    // A scheduled row that no longer qualifies comes off the list with the reason on it.
+    report.cancelled = await this.cancelStale(scanned, now, (s) => due(s) && !mayGo(s, 0));
+
+    if (report.considered > policy.runLimit) {
+      // Nobody goes. The whole run waits for a person — one unusually large night is exactly the
+      // shape of a mistake somewhere upstream, and this is the brake the owner asked for.
+      logger.warn(
+        { considered: report.considered, limit: policy.runLimit },
+        'fingerprint leavers sweep: over the safety limit, nobody was removed',
+      );
+      const park = `Waiting for approval: this run wanted ${report.considered} people, over the limit of ${policy.runLimit}.`;
+      for (const s of fresh) {
+        await this.parkFresh(s, now, park);
+        report.parked += 1;
+      }
+      for (const s of ready) {
+        await ItFpRemovalModel.updateOne(
+          { _id: new Types.ObjectId(s.row.removal?.id), status: 'scheduled' },
+          { $set: { status: 'pendingApproval', message: park } },
+        ).exec();
+        report.parked += 1;
+      }
+      return report;
+    }
+
+    for (const s of fresh) {
+      try {
+        await this.open(targetOf(s), 'auto', null, now, { userId: null, name: null });
+        report.queued += 1;
+      } catch (err) {
+        logger.warn({ rowKey: s.row.rowKey, error: err instanceof Error ? err.name : 'unknown' }, 'fingerprint leavers sweep: could not queue one row');
+      }
+    }
+    for (const s of ready) {
+      const moved = await ItFpRemovalModel.updateOne(
+        { _id: new Types.ObjectId(s.row.removal?.id), status: 'scheduled' },
+        { $set: { status: 'waiting', message: 'The grace period has passed. Reading the fingerprints before deleting.' } },
+      ).exec();
+      if (moved.modifiedCount === 0) continue;
+      report.queued += 1;
+      if (s.row.serverOnline) {
+        const doc = await ItFpRemovalModel.findById(s.row.removal?.id).select({ backup: 0 }).lean<ItFpRemovalDoc>().exec();
+        if (doc !== null) await this.advance(doc, now);
+      }
+    }
+    return report;
+  }
+
+  /** Write a parked row for a candidate the safety limit caught before it had a removal of its own. */
+  private async parkFresh(s: ScanRow, now: Date, message: string): Promise<void> {
+    try {
+      const created = await this.open(targetOf(s), 'auto', now, now, { userId: null, name: null });
+      await ItFpRemovalModel.updateOne(
+        { _id: created._id, status: 'scheduled' },
+        { $set: { status: 'pendingApproval', message } },
+      ).exec();
+    } catch (err) {
+      logger.warn({ rowKey: s.row.rowKey, error: err instanceof Error ? err.name : 'unknown' }, 'fingerprint leavers sweep: could not park a row');
+    }
+  }
+
+  /**
+   * Cancel the pending removals a run should no longer carry out.
+   *
+   * Two kinds: a row the scan still lists but something now blocks (`blocked` decides those), and
+   * a row that has left the list entirely — the person was rehired, or somebody took them off the
+   * machine at the branch. Only machines this scan could READ are judged for the second kind: a
+   * branch whose server was down tonight must not have its queue emptied for being quiet.
+   */
+  private async cancelStale(scanned: ScanResult, now: Date, blocked: (s: ScanRow) => boolean): Promise<number> {
+    const readable = new Set(scanned.dto.machines.map((m) => m.machineKey));
+    const listed = new Set(scanned.rows.map((s) => s.row.rowKey));
+    let n = 0;
+    for (const s of scanned.rows.filter(blocked)) {
+      const id = s.row.removal?.id;
+      if (id === undefined) continue;
+      const doc = await ItFpRemovalModel.findById(id).select({ backup: 0 }).lean<ItFpRemovalDoc>().exec();
+      if (doc === null) continue;
+      const why = s.row.blockers[0];
+      await this.close(
+        doc,
+        'cancelled',
+        why === undefined ? 'No longer due for automatic removal.' : this.blockerReason(why, blockedFromRow(s.row)),
+        now,
+      );
+      n += 1;
+    }
+    const pending = await ItFpRemovalModel.find({ status: { $in: ['scheduled', 'pendingApproval'] }, source: 'auto' })
+      .select({ backup: 0 })
+      .lean<ItFpRemovalDoc[]>()
+      .exec();
+    for (const doc of pending) {
+      const key = rowKeyOf(doc.machineKey, doc.userId);
+      if (listed.has(key) || !readable.has(doc.machineKey)) continue;
+      await this.close(doc, 'cancelled', 'Cancelled: this person is no longer on the leavers check for that machine.', now);
+      n += 1;
+    }
+    return n;
+  }
 }
 
 export const itFpLeaversService = new ItFpLeaversService();

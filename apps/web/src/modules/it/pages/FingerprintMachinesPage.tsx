@@ -33,7 +33,7 @@ import { Field, Input, Select } from '../../../shared/ui/form';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { HistoryIcon, PlusIcon, SwapIcon } from '../../../shared/ui/icons';
+import { HistoryIcon, PlusIcon, SwapIcon, UsersIcon } from '../../../shared/ui/icons';
 import { SideLayer } from '../../../shared/ui/SideLayer';
 import { cn } from '../../../shared/lib/cn';
 import { formatDateTime, formatNumber } from '../../../shared/lib/format';
@@ -59,6 +59,7 @@ import {
   Finder,
   FleetNumbers,
   FpsButton,
+  LINK_BUTTON,
   IssueList,
   Led,
   SignalLog,
@@ -276,6 +277,12 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                     </span>
                   )}
                 </FpsButton>
+                {/* A LINK, not a button: it goes somewhere, so the browser's own middle-click,
+                    «open in new tab» and focus ring all work. ECMS's secondary button look. */}
+                <Link to="/it/fingerprint-machines/leavers" className={cn(LINK_BUTTON, 'h-9 px-3.5')}>
+                  <UsersIcon className="h-4 w-4" />
+                  {t('it.fp.lv.open')}
+                </Link>
                 {canMove && (
                   <FpsButton
                     icon={<SwapIcon className="h-4 w-4" />}

@@ -1,6 +1,7 @@
 // "Generate batch" (RW8) — the one bulk action that CREATES. It opens over a phase's waiting
-// queue, offers exactly the applicants the server considers eligible, and hands the selection back
-// as a draft batch. Eligibility is never re-derived here: the candidates endpoint is the authority.
+// queue, offers exactly the applicants the server considers eligible (newest first, and only the
+// chosen days when «من يوم» / «إلى يوم» are set), and hands the selection back as a draft batch.
+// Eligibility is never re-derived here: the candidates endpoint is the authority.
 //
 // The same picker also ADDS to a draft batch (`addTo`): until a batch is issued its membership is
 // open, so the batch page offers the same eligible list and sends the ticks to that draft instead.
@@ -22,15 +23,14 @@ import {
 } from '../api/evaluation-batch-queries';
 
 /**
- * The calendar day a moment falls on, as the date box spells it (YYYY-MM-DD), in the officer's own
- * time zone — the same zone the «في الانتظار منذ» column is printed in. Comparing these strings is
- * what makes "from 15 to 15" show exactly the people of the 15th, whatever the hour.
+ * The chosen days as instants for the server: «من يوم» from its midnight, «إلى يوم» to the last
+ * moment of its day, both in the officer's own time zone — the zone the «في الانتظار منذ» column is
+ * printed in. So "from 15 to 15" asks for exactly the people of the 15th, whatever the hour.
  */
-const localDay = (value: string): string => {
-  const d = new Date(value);
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-};
+const dayRange = (fromDay: string, toDay: string): { createdFrom?: string; createdTo?: string } => ({
+  ...(fromDay === '' ? {} : { createdFrom: new Date(`${fromDay}T00:00:00`).toISOString() }),
+  ...(toDay === '' ? {} : { createdTo: new Date(`${toDay}T23:59:59.999`).toISOString() }),
+});
 
 export const GenerateBatchDialog = ({
   phaseId,
@@ -53,17 +53,11 @@ export const GenerateBatchDialog = ({
   const [fromDay, setFromDay] = useState('');
   const [toDay, setToDay] = useState('');
 
-  const { data, isLoading, isError, error, refetch } = useBatchCandidates(phaseId, open);
-  const all = useMemo(() => data ?? [], [data]);
-  // Only the people whose waiting day lies between the two days, both days included.
-  const rows = useMemo(() => {
-    if (fromDay === '' && toDay === '') return all;
-    return all.filter((c) => {
-      if (c.eligibleSince === null) return false;
-      const day = localDay(c.eligibleSince);
-      return (fromDay === '' || day >= fromDay) && (toDay === '' || day <= toDay);
-    });
-  }, [all, fromDay, toDay]);
+  const range = useMemo(() => dayRange(fromDay, toDay), [fromDay, toDay]);
+  const { data, isLoading, isError, error, refetch } = useBatchCandidates(phaseId, open, range);
+  // The server applies the days and reads the queue newest first, so the table is exactly what it
+  // returns: everyone of those days, the latest applicant at the top.
+  const rows = useMemo(() => data ?? [], [data]);
   const rowIds = useMemo(() => rows.map((c) => c.applicantId), [rows]);
   // The selection follows the rows on screen: someone hidden by the dates is never sent.
   const selection = useTableSelection(rowIds);
@@ -203,7 +197,7 @@ export const GenerateBatchDialog = ({
           )}
           {filtered && !isLoading && (
             <span className="pb-2 text-sm text-slate-500 dark:text-slate-400">
-              {t('batches.generate.shown', { n: rows.length, total: all.length })}
+              {t('batches.generate.shown', { n: rows.length })}
             </span>
           )}
         </div>

@@ -588,6 +588,24 @@ const employeePermissions = declarePermissions(
     {
       action: 'manageActions',
       name: { en: 'Manage personnel actions', ar: 'إدارة الإجراءات الوظيفية' },
+    {
+      /**
+       * «تعديل كل البيانات» — rewrite an employee's whole personal record, nothing required, and
+       * clear any field so its value is removed from the record (not kept beside it, and not
+       * written into the audit trail).
+       *
+       * BREAK-GLASS, beside `editPersonal` rather than inside it: the everyday edit changes values
+       * and can never empty one, which is what keeps a typo from erasing a phone number. Emptying
+       * fields is for the record entered wrong, and the owner gives it to the Super Admin alone
+       * («Superadmin only») — no role below it holds this unless an administrator grants it.
+       */
+      action: 'overridePersonal',
+      name: {
+        en: 'Edit or clear all employee personal data',
+        ar: 'تعديل أو مسح كل البيانات الشخصية للموظف',
+      },
+      breakGlass: true,
+    },
     },
     {
       action: 'manageCompensation',

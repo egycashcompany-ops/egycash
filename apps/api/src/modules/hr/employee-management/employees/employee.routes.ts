@@ -49,6 +49,7 @@ import {
   updateEmployeeInsurance,
   updateEmployeeOfficer,
   updateEmployeePersonal,
+  overrideEmployeePersonal,
   uploadEmployeePhoto,
 } from './employee.controller';
 import {
@@ -68,6 +69,7 @@ import {
   UpdateEmployeeInsuranceSchema,
   UpdateEmployeeOfficerSchema,
   UpdateEmployeePersonalSchema,
+  OverrideEmployeePersonalSchema,
 } from './employee.validation';
 import { importEmployeeRoster, ROSTER_MAX_MB } from './employee-roster-import';
 import { EMPLOYEE_PHOTO_MAX_BYTES, EMPLOYEE_PHOTO_SIZE_RULE } from './employee-photo.files';
@@ -272,6 +274,15 @@ export const buildEmployeesRouter = (): Router => {
     authorize('employee.editPersonal'),
     validate({ body: UpdateEmployeePersonalSchema, params: EmployeeIdParamSchema }),
     asyncHandler(updateEmployeePersonal),
+  );
+  // «تعديل كل البيانات» — the Super Admin's whole-record edit, behind its own break-glass key. PUT,
+  // not PATCH: the personal record is replaced by what is sent, and a field sent empty is cleared.
+  router.put(
+    '/:id/personal/override',
+    authenticate,
+    authorize('employee.overridePersonal'),
+    validate({ body: OverrideEmployeePersonalSchema, params: EmployeeIdParamSchema }),
+    asyncHandler(overrideEmployeePersonal),
   );
   // The Employee Code, changed by hand (ADR-017, amended 2026-11-01). Its own permission: a code is
   // on badges and contracts, and how the roster file names a person.

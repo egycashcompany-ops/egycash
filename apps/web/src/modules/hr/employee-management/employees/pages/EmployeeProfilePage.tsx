@@ -29,7 +29,6 @@ import { EmployeeInsuranceCard } from '../components/EmployeeInsuranceCard';
 import { EmployeeOfficerCard } from '../components/EmployeeOfficerCard';
 import { EmployeeNationalIdCard } from '../components/EmployeeNationalIdCard';
 import { EditPersonalDialog } from '../components/EditPersonalDialog';
-import { EditAllPersonalDialog } from '../components/EditAllPersonalDialog';
 import { EmployeeFileDocuments } from '../../employee-files/components/EmployeeFileDocuments';
 import { useEmployeeFiles } from '../../employee-files/api/employee-file-queries';
 import { CandidateTimeline } from '../../../recruitment/timeline/components/CandidateTimeline';
@@ -371,22 +370,13 @@ export const EmployeeProfilePage = (): JSX.Element => {
       {tab === 'overview' && <OverviewTab e={e} />}
       {tab === 'personal' && (
         <div className="space-y-4">
-          {/* The Super Admin's button opens the whole-record edit, where any field may be emptied. */}
-          {can('employee.overridePersonal') ? (
+          <Can permission="employee.editPersonal">
             <div className="flex justify-end">
               <Button size="sm" variant="secondary" onClick={() => setEditPersonal(true)}>
-                {t('employees.personal.editAll')}
+                {t('employees.personal.edit')}
               </Button>
             </div>
-          ) : (
-            <Can permission="employee.editPersonal">
-              <div className="flex justify-end">
-                <Button size="sm" variant="secondary" onClick={() => setEditPersonal(true)}>
-                  {t('employees.personal.edit')}
-                </Button>
-              </div>
-            </Can>
-          )}
+          </Can>
           <PersonalView personal={e.personal} />
           <EmployeeNationalIdCard employeeId={e.id} employeeCode={e.code} />
           {/*
@@ -397,22 +387,7 @@ export const EmployeeProfilePage = (): JSX.Element => {
           */}
           <EmployeeInsuranceCard e={e} />
           <EmployeeOfficerCard e={e} />
-          {can('employee.overridePersonal') ? (
-            // Mounted only while open, so each opening starts from the record as it is now.
-            editPersonal && (
-              <EditAllPersonalDialog
-                employee={e}
-                open={editPersonal}
-                onClose={() => setEditPersonal(false)}
-              />
-            )
-          ) : (
-            <EditPersonalDialog
-              employee={e}
-              open={editPersonal}
-              onClose={() => setEditPersonal(false)}
-            />
-          )}
+          <EditPersonalDialog employee={e} open={editPersonal} onClose={() => setEditPersonal(false)} />
         </div>
       )}
       {tab === 'employment' && (

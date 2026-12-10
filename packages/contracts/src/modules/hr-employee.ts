@@ -24,9 +24,6 @@ import {
   type Address,
   listQuery,
   arabicName,
-  englishName,
-  EmailSchema,
-  NationalIdSchema,
 } from '../common/index.js';
 import { UsernameSchema, type UserDto } from '../platform/users.js';
 import { type CredentialsDeliveryResultDto } from '../platform/auth.js';
@@ -38,17 +35,12 @@ import {
   type OfferAllowanceDto,
 } from './hr-job-offer.js';
 import {
-  ContactChannelSchema,
   ContactInputSchema,
   DrivingLicenseSchema,
-  EducationLevelSchema,
   EducationSchema,
   ExperienceEntrySchema,
-  GenderSchema,
   IdentityInputSchema,
-  MaritalStatusSchema,
   MilitaryServiceSchema,
-  MilitaryStatusSchema,
   ReferenceSchema,
   type ApplicantChannelContact,
   type EducationLevel,
@@ -176,120 +168,6 @@ export const UpdateEmployeePersonalSchema = z
   })
   .strict();
 export type UpdateEmployeePersonal = z.infer<typeof UpdateEmployeePersonalSchema>;
-
-// ── «تعديل كل البيانات» — the Super Admin's whole-record edit ───────────────
-//
-// `UpdateEmployeePersonalSchema` is the everyday edit: it changes what it is sent and keeps the
-// rest, so an emptied box keeps the old value and a wrong entry can never be removed. This is the
-// other edit, behind `employee.overridePersonal` (break-glass: the Super Admin role holds it, and
-// no role below it does unless an administrator grants it on purpose). It is sent the WHOLE
-// personal record, nothing in it is required, and whatever arrives empty is CLEARED — the value is
-// removed from the record, not kept beside it. Its audit entry names the fields that changed and
-// never their values: «i dont need history and anything just deleting the data».
-//
-// The national ID is the one field that is not always sent. The profile only ever sees it masked,
-// so the dialog cannot send back a number it never had: left out, it is kept; null clears it; a
-// number replaces it.
-
-/** Blank text (and a missing key) reads as null — "this field is empty". */
-const blankIsNull = (value: unknown): unknown =>
-  value === undefined || (typeof value === 'string' && value.trim() === '') ? null : value;
-
-const clearable = <T extends z.ZodTypeAny>(schema: T) =>
-  z.preprocess(blankIsNull, schema.nullable());
-
-const clearableText = (max: number) => clearable(z.string().trim().max(max));
-const clearableDate = clearable(z.coerce.date());
-
-const ClearableAddressSchema = z
-  .object({
-    line1: clearableText(300),
-    line2: clearableText(300),
-    city: clearableText(100),
-    governorate: clearableText(100),
-    postalCode: clearableText(20),
-  })
-  .strict()
-  .nullable();
-
-export const OverrideEmployeePersonalSchema = z
-  .object({
-    fullNameAr: clearable(arabicName(z.string().trim().max(200))),
-    fullNameEn: clearable(englishName(z.string().trim().max(200))),
-    nationalId: z.preprocess(
-      (value: unknown) => (typeof value === 'string' && value.trim() === '' ? null : value),
-      NationalIdSchema.nullable().optional(),
-    ),
-    birthDate: clearableDate,
-    gender: clearable(GenderSchema),
-    nationality: clearableText(100),
-    placeOfBirth: clearableText(100),
-    maritalStatus: clearable(MaritalStatusSchema),
-    religion: clearableText(100),
-    nationalIdExpiry: clearableDate,
-    dependentsCount: clearable(z.number().int().min(0).max(50)),
-    contact: z
-      .object({
-        primaryPhone: clearable(PhoneNumberSchema),
-        secondaryPhone: clearable(PhoneNumberSchema),
-        email: clearable(EmailSchema),
-        preferredContactChannel: clearable(ContactChannelSchema),
-      })
-      .strict(),
-    officialAddress: ClearableAddressSchema,
-    currentAddress: ClearableAddressSchema,
-    military: z
-      .object({
-        status: MilitaryStatusSchema,
-        certificateRef: clearableText(100),
-        completedAt: clearableDate,
-      })
-      .strict()
-      .nullable(),
-    education: z
-      .object({
-        level: EducationLevelSchema,
-        institution: clearableText(200),
-        specialization: clearableText(200),
-        graduationYear: clearable(z.number().int().min(1950).max(2100)),
-        grade: clearableText(50),
-      })
-      .strict()
-      .nullable(),
-    // A list row needs its one naming field (an employer, a licence class, a person's name); the
-    // dialog drops a row left blank rather than sending it.
-    experience: z
-      .array(
-        z
-          .object({
-            employer: z.string().trim().min(1).max(200),
-            position: clearableText(200),
-            from: clearableDate,
-            to: clearableDate,
-            leavingReason: clearableText(500),
-          })
-          .strict(),
-      )
-      .max(30),
-    drivingLicenses: z
-      .array(z.object({ class: z.string().trim().min(1).max(50), expiry: clearableDate }).strict())
-      .max(10),
-    certifications: z.array(z.string().trim().min(1).max(200)).max(50),
-    references: z
-      .array(
-        z
-          .object({
-            name: z.string().trim().min(1).max(200),
-            relationship: clearableText(100),
-            phone: clearableText(30),
-          })
-          .strict(),
-      )
-      .max(20),
-    version: z.number().int().min(0),
-  })
-  .strict();
-export type OverrideEmployeePersonal = z.infer<typeof OverrideEmployeePersonalSchema>;
 
 // ── Social insurance (التأمينات الاجتماعية) ─────────────────────────────────
 //

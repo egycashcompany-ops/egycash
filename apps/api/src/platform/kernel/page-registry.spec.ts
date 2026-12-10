@@ -68,9 +68,7 @@ describe('the assembled page registry', () => {
   // both on `it.employee-tasks`.
   // Fleet's drivers' extra shifts added one page and its four keys (`fleetDriverExtra.view`,
   // `.create`, `.edit`, `.delete`), all on `fleet.driver-extras`.
-  // «تعديل كل البيانات» added one key and no page: `employee.overridePersonal`, the Super Admin's
-  // whole-record personal edit, is a button on the employee profile and routes to `hr.employees`.
-  it('declares 96 pages over 350 permissions', () => {
+  it('declares 96 pages over 349 permissions', () => {
     // The 89th is `hr.attendance-devices` (AT-D4), and it adds NO key: it is the screen the two
     // `attendanceDevice` keys were declared for in AT-D1 and left waiting on. A page arriving
     // without a permission is the healthy direction — a screen built for keys that already
@@ -85,7 +83,7 @@ describe('the assembled page registry', () => {
     // The 95th is IT's employee tasks (`it.employee-tasks`).
     // The 96th is Fleet's drivers' extra shifts (`fleet.driver-extras`).
     expect(pages).toHaveLength(96);
-    expect(permissions).toHaveLength(350);
+    expect(permissions).toHaveLength(349);
   });
 
   /**
@@ -193,7 +191,7 @@ describe('the assembled page registry', () => {
    * Fleet's drivers' extra shifts add four keys over one page, every one assigned to
    * `fleet.driver-extras`. The unassigned count does not move.
    */
-  it('assigns 323 permissions to a page and leaves 27 deliberately unassigned', () => {
+  it('assigns 322 permissions to a page and leaves 27 deliberately unassigned', () => {
     const assigned = permissions.filter((p) => p.pageId !== null);
     // `hiringRequirement.manage` arrives WITH its page, so it lands here and the unassigned count
     // below does not move — the same shape as `insuranceJobTitle.manage` before it.
@@ -209,9 +207,7 @@ describe('the assembled page registry', () => {
     // 316: IT's fingerprint machines' five keys, each WITH its screen.
     // 318: IT's employee tasks' two keys, each WITH its screen.
     // 322: Fleet's drivers' extra shifts' four keys, each WITH its screen.
-    // 323: `employee.overridePersonal` routes to `hr.employees`, the screen its button sits on —
-    // the `employee.purge` shape — so the unassigned count below does not move.
-    expect(assigned).toHaveLength(323);
+    expect(assigned).toHaveLength(322);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.

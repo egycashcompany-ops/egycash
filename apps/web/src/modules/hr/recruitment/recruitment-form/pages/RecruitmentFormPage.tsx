@@ -267,6 +267,11 @@ export const RecruitmentFormPage = (): JSX.Element => {
                 {key === 'militaryService' && (
                   <p className="text-xs text-slate-500 dark:text-slate-400">{t('apply.papers.militaryMen')}</p>
                 )}
+                {key === 'nationalIdCard' && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {t('recruitmentForm.papers.nationalIdCardHint')}
+                  </p>
+                )}
               </div>
               <div
                 role="radiogroup"

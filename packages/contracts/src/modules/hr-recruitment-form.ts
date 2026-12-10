@@ -72,14 +72,21 @@ export const RECRUITMENT_FORM_DEFAULTS: readonly RecruitmentFormBuiltin[] = [
 // ── Papers ──────────────────────────────────────────────────────────────────
 
 /**
- * Everything the apply page can ask a candidate to upload: the CV and the papers filed in their
- * document folder. HR switches each one off, optional or required on «نموذج التقديم»; nothing is
- * hard-coded on the page any more.
+ * Everything the apply page can ask a candidate to upload: the National ID card photos, the CV
+ * and the papers filed in their document folder. HR switches each one off, optional or required
+ * on «نموذج التقديم»; nothing is hard-coded on the page any more.
  *
  * `militaryService` is only ever asked of men: «required» means required of men, and women never
  * see it whatever it is set to.
+ *
+ * `nationalIdCard` is the two card photos. «required» is the card gate as it always was: the card
+ * is read and must match the number typed. «optional» lets a candidate apply without them, and a
+ * card that cannot be read (or a reader that is down) no longer stops the application — it is
+ * kept unverified for HR to verify by hand; only a card that clearly reads a DIFFERENT number is
+ * still refused. «off» hides the step: every application arrives unverified.
  */
 export const PUBLIC_APPLY_PAPERS = [
+  'nationalIdCard',
   'cv',
   'birthCertificate',
   'militaryService',
@@ -100,6 +107,7 @@ export type ApplyPaperSettings = Record<PublicApplyPaper, ApplyPaperMode>;
  * «نموذج التقديم» when they want it.
  */
 export const DEFAULT_APPLY_PAPERS: ApplyPaperSettings = {
+  nationalIdCard: 'required',
   cv: 'optional',
   birthCertificate: 'optional',
   militaryService: 'required',
@@ -109,6 +117,9 @@ export const DEFAULT_APPLY_PAPERS: ApplyPaperSettings = {
 
 export const ApplyPaperSettingsSchema = z
   .object({
+    // Optional so a settings page loaded before this key existed can still save; a missing key
+    // reads as its default («required») through `resolveApplyPapers`.
+    nationalIdCard: ApplyPaperModeSchema.optional(),
     cv: ApplyPaperModeSchema,
     birthCertificate: ApplyPaperModeSchema,
     militaryService: ApplyPaperModeSchema,
@@ -292,8 +303,10 @@ export const SubmitRecruitmentFormSchema = z
     answers: z.record(z.string(), z.union([z.string().max(2000), z.boolean()])),
     /**
      * The National-ID card photos uploaded from the page (`POST /hr/public/apply/:token/national-id-card`).
-     * Required by the service: the card is read and must match the number typed before the
-     * application is accepted. Optional here only so the service can answer with a field error.
+     * Required by the service while the form's `papers.nationalIdCard` is «required»: the card is
+     * read and must match the number typed before the application is accepted. Optional here so
+     * the service can answer with a field error, and so a form that made the card optional or
+     * switched it off can be submitted without it.
      */
     nationalIdCard: z
       .object({ frontFileId: objectId(), backFileId: objectId() })

@@ -586,9 +586,6 @@ const employeePermissions = declarePermissions(
       name: { en: 'Edit employee personal data', ar: 'تعديل البيانات الشخصية للموظف' },
     },
     {
-      action: 'manageActions',
-      name: { en: 'Manage personnel actions', ar: 'إدارة الإجراءات الوظيفية' },
-    {
       /**
        * «تعديل كل البيانات» — rewrite an employee's whole personal record, nothing required, and
        * clear any field so its value is removed from the record (not kept beside it, and not
@@ -606,6 +603,9 @@ const employeePermissions = declarePermissions(
       },
       breakGlass: true,
     },
+    {
+      action: 'manageActions',
+      name: { en: 'Manage personnel actions', ar: 'إدارة الإجراءات الوظيفية' },
     },
     {
       action: 'manageCompensation',

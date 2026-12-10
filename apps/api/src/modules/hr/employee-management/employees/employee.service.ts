@@ -1167,17 +1167,6 @@ class EmployeeService {
   }
 
   /**
-   * Replace the social-insurance file whole. Like `updatePersonal` this is a plain audited update,
-   * NOT a personnel action: nobody was promoted or moved because the insurance authority reissued a
-   * number. The block is replaced rather than merged, so clearing a field is expressible — a filing
-   * that no longer carries an occupation code must be able to say so.
-   *
-   * The audit entry records the FIELDS that changed, never their values: these are wage figures.
-   */
-  async updateInsurance(
-    ctx: AuthContext,
-    id: string,
-  /**
    * «تعديل كل البيانات» — the Super Admin's whole-record edit (`employee.overridePersonal`).
    *
    * Unlike `updatePersonal`, the personal record is REPLACED by what was sent: nothing is required,
@@ -1302,6 +1291,17 @@ class EmployeeService {
     return updated;
   }
 
+  /**
+   * Replace the social-insurance file whole. Like `updatePersonal` this is a plain audited update,
+   * NOT a personnel action: nobody was promoted or moved because the insurance authority reissued a
+   * number. The block is replaced rather than merged, so clearing a field is expressible — a filing
+   * that no longer carries an occupation code must be able to say so.
+   *
+   * The audit entry records the FIELDS that changed, never their values: these are wage figures.
+   */
+  async updateInsurance(
+    ctx: AuthContext,
+    id: string,
     input: UpdateEmployeeInsurance,
     scope: ScopeSelector,
   ): Promise<EmployeeDoc> {

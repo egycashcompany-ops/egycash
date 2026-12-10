@@ -463,6 +463,14 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   // and records in memory.
   ['modules/it/pages/FingerprintMachinePage.tsx'],
   ['modules/it/pages/FingerprintMachinesPage.tsx'],
+  // «فحص من انتهت خدمتهم»: its four controls narrow, IN MEMORY, a list recomputed at the moment of
+  // the visit — and they must not be carried across one. The page exists to show everyone who
+  // should not be on the machines, and a narrowing restored from last week would let somebody
+  // press «select all» over a subset while the count, the confirmation and the typed number all
+  // agreed with each other and with the wrong thing. No note on the entry: the controls live in
+  // `components/fp-leavers.tsx`, so the detector does not flag the page, and this file's own rule
+  // calls a note it would not flag a stale look.
+  ['modules/it/pages/FingerprintLeaversPage.tsx'],
   ['modules/it/pages/ItEmployeeHistoryPage.tsx'],
   ['modules/it/pages/LicenseDetailPage.tsx'],
   ['modules/it/pages/MaintenanceOrderDetailPage.tsx'],

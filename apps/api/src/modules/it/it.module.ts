@@ -17,6 +17,7 @@
 // each assignee on their own step (it-employee-tasks-design.md); every employee login reads its own
 // through self-service, which IT's seed widens with the view key.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
+import { logger } from '../../infrastructure/logging/logger';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { buildItCatalogRouter } from './catalog-items';
 import { buildItLocationsRouter } from './locations';
@@ -52,7 +53,7 @@ import {
 import { buildItPeopleRouter, buildItTechniciansRouter } from './people';
 import { buildItDashboardRouter } from './dashboard';
 import { buildItVehicleChecksRouter, vehicleCheckFileAuthorizer } from './vehicle-checks';
-import { buildItFingerprintFleetRouter, itFingerprintFleetService } from './fingerprint-fleet';
+import { buildItFingerprintFleetRouter, itFingerprintFleetService, itFpLeaversService } from './fingerprint-fleet';
 import {
   buildItEmployeeTasksRouter,
   employeeTaskFileAuthorizer,
@@ -674,6 +675,24 @@ export const itModule: ModuleManifest = {
         await itFingerprintFleetService.expire();
       },
     },
+    {
+      // The leavers check's nightly run — «a daily run (02:00) catches anything missed».
+      //
+      // It does NOTHING while the switch is off, which is how it ships, and nothing in any branch
+      // that has not been ticked. With both on it still deletes nobody in three of its four
+      // outcomes: a dry run reports and writes nothing at all, a run over the safety limit parks
+      // everybody for approval, and a row that no longer qualifies is cancelled with the reason on
+      // it. Only the fourth queues a removal, and that one still saves the fingerprints first.
+      key: 'it.fingerprintLeaversSweep',
+      description:
+        'Remove leavers from the fingerprint machines automatically, when that switch is on (off by default)',
+      cron: '0 2 * * *',
+      ownerService: 'it',
+      handler: async () => {
+        const report = await itFpLeaversService.sweep();
+        logger.info({ ...report }, 'fingerprint leavers sweep');
+      },
+    },
   ],
   // ADR-023 — IT answers the Files service's "may this caller see the owning entity?" for its
   // file-carrying types. Declaring them is what makes ticket and comment attachments — and a
@@ -720,6 +739,50 @@ export const itModule: ModuleManifest = {
         const payload = envelope.payload as { employeeId?: string };
         if (typeof payload.employeeId === 'string') {
           await itMobileLineCustodyService.flagMobileLinesHeldByExitedEmployee(payload.employeeId);
+        }
+      },
+    },
+    {
+      // The leavers check's automatic mode: schedule the person off the fingerprint machines they
+      // are on, due when the grace period after the exit date ends. It SCHEDULES only — this event
+      // fires before the employee document is saved (the contract says so, and says why), so
+      // nothing it writes may be acted on from the facts it has. The 02:00 sweep re-reads
+      // everything and is the only place a removal actually goes ahead.
+      //
+      // Does nothing at all while the switch is off, and nothing in a branch nobody has ticked.
+      event: 'hr.employee.exited',
+      handlerId: 'it.scheduleFingerprintRemovalForExitedEmployee',
+      handler: async (envelope) => {
+        const payload = envelope.payload as {
+          employeeId?: string;
+          code?: string;
+          exitType?: string;
+          effectiveDate?: string;
+        };
+        if (
+          typeof payload.employeeId === 'string' &&
+          typeof payload.code === 'string' &&
+          typeof payload.effectiveDate === 'string'
+        ) {
+          await itFpLeaversService.onEmployeeExited({
+            employeeId: payload.employeeId,
+            code: payload.code,
+            exitType: payload.exitType ?? '',
+            effectiveDate: payload.effectiveDate,
+          });
+        }
+      },
+    },
+    {
+      // Rehired: whatever was pending for that person comes off the queue now, before the grace
+      // period ends and before any sweep could act. The case that actually happened — 100313 was
+      // rehired at 13:07 on the day the owner reviewed his list, while he was still on it.
+      event: 'hr.employee.rehired',
+      handlerId: 'it.cancelFingerprintRemovalForRehiredEmployee',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { employeeId?: string; code?: string };
+        if (typeof payload.employeeId === 'string' && typeof payload.code === 'string') {
+          await itFpLeaversService.onEmployeeRehired({ employeeId: payload.employeeId, code: payload.code });
         }
       },
     },

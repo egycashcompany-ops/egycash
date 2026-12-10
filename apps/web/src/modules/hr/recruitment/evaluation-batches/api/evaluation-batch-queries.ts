@@ -59,11 +59,25 @@ export const useEvaluationBatch = (id: string) =>
     },
   });
 
-/** The selection pool for a new batch — only fetched while the picker is open. */
-export const useBatchCandidates = (phaseId: string, enabled: boolean) =>
+/**
+ * The selection pool for a new batch — only fetched while the picker is open. The day range is
+ * part of the key: each range is its own read, so a day shows everyone of that day.
+ */
+export const useBatchCandidates = (
+  phaseId: string,
+  enabled: boolean,
+  range: { createdFrom?: string; createdTo?: string } = {},
+) =>
   useQuery({
-    queryKey: [MODULE, FEATURE, 'candidates', phaseId],
-    queryFn: () => api.listBatchCandidates(phaseId),
+    queryKey: [
+      MODULE,
+      FEATURE,
+      'candidates',
+      phaseId,
+      range.createdFrom ?? '',
+      range.createdTo ?? '',
+    ],
+    queryFn: () => api.listBatchCandidates(phaseId, undefined, range),
     enabled: enabled && phaseId !== '',
   });
 

@@ -35,12 +35,22 @@ import {
   type RosterImportAction,
   type RosterImportReportDto,
   type UpdateEmployeePersonal,
+  type OverrideEmployeePersonal,
   type UpdateUser,
   type UserDto,
   type PurgeEmployee,
   type EmployeePurgeReportDto,
 } from '@ecms/contracts';
-import { buildQuery, del, get, getPage, patch, patchWithMeta, post, upload,
+import {
+  buildQuery,
+  del,
+  get,
+  getPage,
+  patch,
+  patchWithMeta,
+  post,
+  put,
+  upload,
   type DataWithMeta,
   type QueryParams,
 } from '../../../../../shared/lib/api-client';
@@ -101,8 +111,16 @@ export const registerEmployeeExternal = (body: RegisterExternalEmployee): Promis
   post<EmployeeDto>('/hr/employees/external', body);
 
 /** Post-hire personal-data edits — plain audited updates, not personnel actions. */
-export const updateEmployeePersonal = (id: string, body: UpdateEmployeePersonal): Promise<EmployeeDto> =>
-  patch<EmployeeDto>(`/hr/employees/${id}/personal`, body);
+export const updateEmployeePersonal = (
+  id: string,
+  body: UpdateEmployeePersonal,
+): Promise<EmployeeDto> => patch<EmployeeDto>(`/hr/employees/${id}/personal`, body);
+
+/** «تعديل كل البيانات» — the Super Admin's whole-record edit: an emptied field is cleared. */
+export const overrideEmployeePersonal = (
+  id: string,
+  body: OverrideEmployeePersonal,
+): Promise<EmployeeDto> => put<EmployeeDto>(`/hr/employees/${id}/personal/override`, body);
 
 /** The social-insurance file — replaced whole, so clearing a field is expressible. */
 export const updateEmployeeInsurance = (

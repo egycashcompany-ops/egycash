@@ -22,6 +22,7 @@ import {
   type UpdateEmployeeInsurance,
   type UpdateEmployeeOfficer,
   type UpdateEmployeePersonal,
+  type OverrideEmployeePersonal,
   type PurgeEmployee,
   type EmployeePurgeReportDto,
 } from '@ecms/contracts';
@@ -160,6 +161,22 @@ export const updateEmployeePersonal = async (req: Request, res: Response): Promi
     params.id,
     body,
     scopeSelector(ctx, 'employee.editPersonal'),
+  );
+  ok(res, toEmployeeDto(doc, visibility(req), (await resolvePlacements([doc])).for(doc)));
+};
+
+/**
+ * «تعديل كل البيانات» — the Super Admin's whole-record edit (`employee.overridePersonal`): nothing
+ * is required, and a field sent empty is cleared from the record.
+ */
+export const overrideEmployeePersonal = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { body, params } = validated<OverrideEmployeePersonal, never, IdParam>(req);
+  const doc = await employeeService.overridePersonal(
+    ctx,
+    params.id,
+    body,
+    scopeSelector(ctx, 'employee.overridePersonal'),
   );
   ok(res, toEmployeeDto(doc, visibility(req), (await resolvePlacements([doc])).for(doc)));
 };

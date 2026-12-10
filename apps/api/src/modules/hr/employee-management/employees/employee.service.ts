@@ -28,6 +28,7 @@ import {
   type UpdateEmployeeInsurance,
   type UpdateEmployeeOfficer,
   type UpdateEmployeePersonal,
+  type OverrideEmployeePersonal,
   EMPLOYED_STATUSES,
   EMPLOYEE_NATIONAL_ID_CARD_ENTITY_TYPE,
   type FileDto,
@@ -1162,6 +1163,131 @@ class EmployeeService {
       { by: ctx.userId, version: input.version, scope },
     );
     await auditService.record({ entityRef: entityRef(id), action: 'update', changes });
+    return updated;
+  }
+
+  /**
+   * «تعديل كل البيانات» — the Super Admin's whole-record edit (`employee.overridePersonal`).
+   *
+   * Unlike `updatePersonal`, the personal record is REPLACED by what was sent: nothing is required,
+   * and a field sent empty is cleared. It is stored as null — or, for the three fields the rest of
+   * the system reads as plain strings (the Arabic name, the nationality, the main phone), as an
+   * empty string — so the old value is gone from the document rather than kept beside it. The
+   * photo is the one part not touched here: it has its own endpoints.
+   *
+   * The audit entry names the fields that changed and never their values, old or new: the owner
+   * asked that a cleared value be deleted, not kept in a history.
+   */
+  async overridePersonal(
+    ctx: AuthContext,
+    id: string,
+    input: OverrideEmployeePersonal,
+    scope: ScopeSelector,
+  ): Promise<EmployeeDoc> {
+    const before = await employeeRepository.getById(id, scope);
+    const was = before.personal;
+
+    // Left out, the number is kept (the dialog only ever saw it masked); null clears it.
+    let nationalId = was.nationalId;
+    if (input.nationalId !== undefined && input.nationalId !== was.nationalId) {
+      await this.assertPersonNotEmployed(input.nationalId);
+      nationalId = input.nationalId;
+    }
+
+    const address = (
+      a: OverrideEmployeePersonal['officialAddress'],
+    ): EmployeePersonalData['officialAddress'] => {
+      if (a === null) return null;
+      const { line1, line2, city, governorate, postalCode } = a;
+      if ([line1, line2, city, governorate, postalCode].every((v) => v === null)) return null;
+      return {
+        line1: line1 ?? '',
+        ...(line2 === null ? {} : { line2 }),
+        city: city ?? '',
+        governorate: governorate ?? '',
+        ...(postalCode === null ? {} : { postalCode }),
+      };
+    };
+
+    const fullNameAr = input.fullNameAr ?? '';
+    const personal: EmployeePersonalData = {
+      fullNameAr,
+      fullNameEn: input.fullNameEn,
+      searchName: normalizeArabic([fullNameAr, input.fullNameEn ?? ''].join(' ')),
+      nationalId,
+      birthDate: input.birthDate,
+      gender: input.gender,
+      nationality: input.nationality ?? '',
+      placeOfBirth: input.placeOfBirth,
+      photoFileId: was.photoFileId,
+      maritalStatus: input.maritalStatus,
+      religion: input.religion,
+      nationalIdExpiry: input.nationalIdExpiry,
+      dependentsCount: input.dependentsCount,
+      contact: {
+        primaryPhone: input.contact.primaryPhone ?? '',
+        secondaryPhone: input.contact.secondaryPhone,
+        email: input.contact.email,
+        preferredContactChannel: input.contact.preferredContactChannel,
+      },
+      officialAddress: address(input.officialAddress),
+      currentAddress: address(input.currentAddress),
+      military:
+        input.military === null
+          ? null
+          : {
+              status: input.military.status,
+              certificateRef: input.military.certificateRef,
+              completedAt: input.military.completedAt,
+            },
+      education:
+        input.education === null
+          ? null
+          : {
+              level: input.education.level,
+              institution: input.education.institution,
+              specialization: input.education.specialization,
+              graduationYear: input.education.graduationYear,
+              grade: input.education.grade,
+            },
+      experience: input.experience.map((x) => ({
+        employer: x.employer,
+        position: x.position,
+        from: x.from,
+        to: x.to,
+        leavingReason: x.leavingReason,
+      })),
+      drivingLicenses: input.drivingLicenses.map((d) => ({ class: d.class, expiry: d.expiry })),
+      certifications: [...input.certifications],
+      references: input.references.map((r) => ({
+        name: r.name,
+        relationship: r.relationship,
+        phone: r.phone,
+      })),
+    };
+
+    const same = (a: unknown, b: unknown): boolean =>
+      JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    const changed = (Object.keys(personal) as (keyof EmployeePersonalData)[]).filter(
+      (key) => key !== 'searchName' && key !== 'photoFileId' && !same(was[key], personal[key]),
+    );
+    if (changed.length === 0) return before;
+
+    const updated = await employeeRepository.updateById(
+      id,
+      { personal },
+      { by: ctx.userId, version: input.version, scope },
+    );
+    await auditService.record({
+      entityRef: entityRef(id),
+      action: 'update',
+      // Field names only — the values, old and new, are not kept anywhere.
+      changes: changed.map((field) => ({
+        field: `personal.${field}`,
+        old: '[redacted]',
+        new: '[redacted]',
+      })),
+    });
     return updated;
   }
 

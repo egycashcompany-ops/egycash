@@ -28,6 +28,7 @@ import {
   type IssueEvaluationBatch,
   type ListBatchCandidatesQuery,
   type ListEvaluationBatchesQuery,
+  MAX_PAGE_SIZE,
   type Paginated,
   type SetBatchItemAddress,
   type SetBatchItemMotherName,
@@ -67,9 +68,6 @@ const SECURITY_CHECK_PHASE_KEY = 'securityCheck';
 
 const isBlank = (value: string | null | undefined): boolean =>
   value === null || value === undefined || value.trim() === '';
-
-/** Catalogs are paged; evaluation phases are a handful, never hundreds. */
-const CANDIDATE_PAGE_SIZE = 500;
 
 /** Denormalized counts, always recomputed from `items` — never incremented in place. */
 const countsOf = (items: BatchItem[]): BatchCounts => ({
@@ -117,38 +115,51 @@ class EvaluationBatchService {
 
   /**
    * The selection pool for "Generate batch": applicants sitting in this phase's `waiting` queue
-   * who are not already held by an open batch of the same phase. Because a `waiting` evaluation
+   * who are not already held by an open batch of the same phase, NEWEST first, optionally only
+   * those who started waiting inside `createdFrom`..`createdTo`. Because a `waiting` evaluation
    * record exists for every applicable phase (I11), the pool is a plain indexed read.
+   *
+   * Read a page at a time: `BaseRepository.list` caps a page at MAX_PAGE_SIZE (100), so the one
+   * `pageSize: 500` read this replaces silently returned the OLDEST hundred — a queue of more than
+   * a hundred lost its newest days, and a day picked in the dialog showed only part of its people.
    */
   async listCandidates(
     query: ListBatchCandidatesQuery,
     scope: ScopeSelector,
   ): Promise<{ evaluation: EvaluationDoc; applicant: ApplicantDoc }[]> {
-    const waiting = await evaluationService.list(
-      {
-        page: 1,
-        pageSize: Math.min(query.limit, CANDIDATE_PAGE_SIZE),
-        sortDir: 'asc',
-        sortBy: 'createdAt',
-        phaseId: query.phaseId,
-        status: ['waiting'],
-        includeSuperseded: false,
-        // One branch, said in the list form the queue filter now takes.
-        ...(query.branchId === undefined ? {} : { branchId: [query.branchId] }),
-      },
-      scope,
-    );
-    const held = await evaluationBatchRepository.applicantsInOpenBatches(
-      query.phaseId,
-      waiting.items.map((e) => String(e.applicantId)),
-    );
     const out: { evaluation: EvaluationDoc; applicant: ApplicantDoc }[] = [];
-    for (const evaluation of waiting.items) {
-      const applicantId = String(evaluation.applicantId);
-      if (held.has(applicantId)) continue;
-      const applicant = await applicantService.findByIdSystem(applicantId);
-      if (applicant === null || applicant.status !== 'new') continue;
-      out.push({ evaluation, applicant });
+    for (let page = 1; out.length < query.limit; page += 1) {
+      const waiting = await evaluationService.list(
+        {
+          page,
+          pageSize: MAX_PAGE_SIZE,
+          sortDir: 'desc',
+          sortBy: 'createdAt',
+          phaseId: query.phaseId,
+          status: ['waiting'],
+          includeSuperseded: false,
+          // One branch, said in the list form the queue filter now takes.
+          ...(query.branchId === undefined ? {} : { branchId: [query.branchId] }),
+          ...(query.createdFrom === undefined ? {} : { createdFrom: query.createdFrom }),
+          ...(query.createdTo === undefined ? {} : { createdTo: query.createdTo }),
+        },
+        scope,
+      );
+      const ids = waiting.items.map((e) => String(e.applicantId));
+      const [held, applicants] = await Promise.all([
+        evaluationBatchRepository.applicantsInOpenBatches(query.phaseId, ids),
+        applicantService.findManyByIdsSystem(ids),
+      ]);
+      const byId = new Map(applicants.map((a) => [String(a._id), a]));
+      for (const evaluation of waiting.items) {
+        if (out.length >= query.limit) break;
+        const applicantId = String(evaluation.applicantId);
+        if (held.has(applicantId)) continue;
+        const applicant = byId.get(applicantId);
+        if (applicant === undefined || applicant.status !== 'new') continue;
+        out.push({ evaluation, applicant });
+      }
+      if (page >= waiting.meta.totalPages) break;
     }
     return out;
   }

@@ -211,6 +211,10 @@ export const ListBatchCandidatesQuerySchema = z
     phaseId: objectId(),
     branchId: objectId().optional(),
     limit: z.coerce.number().int().min(1).max(500).default(200),
+    // Only the people who started waiting inside these instants (the dialog's «من يوم» / «إلى يوم»,
+    // turned into the officer's own midnight-to-midnight by the page).
+    createdFrom: z.coerce.date().optional(),
+    createdTo: z.coerce.date().optional(),
   })
   .strict();
 export type ListBatchCandidatesQuery = z.infer<typeof ListBatchCandidatesQuerySchema>;

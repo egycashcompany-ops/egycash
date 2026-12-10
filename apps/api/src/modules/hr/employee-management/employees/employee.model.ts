@@ -312,13 +312,17 @@ const addressSchema = new Schema<Address>(
 
 const personalSchema = new Schema<EmployeePersonalData>(
   {
-    fullNameAr: { type: String, required: true },
+    // Not required, and neither are `nationality` and `contact.primaryPhone` below: the Super
+    // Admin's whole-record edit (`employee.overridePersonal`) may clear them, and a cleared value is
+    // stored as '' — still a string for everything that reads it, with nothing left in it. Every
+    // hire path validates them as required before they get here.
+    fullNameAr: { type: String, default: '' },
     fullNameEn: { type: String, default: null },
-    searchName: { type: String, required: true },
+    searchName: { type: String, default: '' },
     nationalId: { type: String, default: null },
     birthDate: { type: Date, default: null },
     gender: { type: String, default: null },
-    nationality: { type: String, required: true, default: 'Egyptian' },
+    nationality: { type: String, default: 'Egyptian' },
     placeOfBirth: { type: String, default: null },
     photoFileId: { type: Schema.Types.ObjectId, default: null },
     maritalStatus: { type: String, default: null },
@@ -328,7 +332,7 @@ const personalSchema = new Schema<EmployeePersonalData>(
     contact: {
       type: new Schema<EmployeeContact>(
         {
-          primaryPhone: { type: String, required: true },
+          primaryPhone: { type: String, default: '' },
           secondaryPhone: { type: String, default: null },
           email: { type: String, default: null },
           preferredContactChannel: { type: String, default: null },

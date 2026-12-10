@@ -20,7 +20,6 @@ import {
   type UpdateEmployeeInsurance,
   type UpdateEmployeeOfficer,
   type UpdateEmployeePersonal,
-  type OverrideEmployeePersonal,
   type UpdateUser,
   type PurgeEmployee,
 } from '@ecms/contracts';
@@ -157,18 +156,6 @@ export const useUpdateEmployeePersonal = (id: string) => {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: UpdateEmployeePersonal) => api.updateEmployeePersonal(id, body),
-    onSuccess: (updated: EmployeeDto) => {
-      qc.setQueryData(detailKey(MODULE, FEATURE, id), updated);
-      void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'timeline', id] });
-    },
-  });
-};
-
-/** «تعديل كل البيانات» — answers with the whole employee, like the everyday edit above. */
-export const useOverrideEmployeePersonal = (id: string) => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: OverrideEmployeePersonal) => api.overrideEmployeePersonal(id, body),
     onSuccess: (updated: EmployeeDto) => {
       qc.setQueryData(detailKey(MODULE, FEATURE, id), updated);
       void qc.invalidateQueries({ queryKey: [MODULE, FEATURE, 'timeline', id] });

@@ -16,7 +16,6 @@ export {
   UpdateEmployeeInsuranceSchema,
   UpdateEmployeeOfficerSchema,
   UpdateEmployeePersonalSchema,
-  OverrideEmployeePersonalSchema,
 } from '@ecms/contracts';
 
 import { z } from 'zod';

@@ -298,6 +298,34 @@ describe('batch candidates', () => {
     expect((after.body.data as BatchCandidateDto[]).map((c) => c.applicantId)).not.toContain(applicant.id);
   });
 
+  it('lists the newest applicant first, and only the days asked for', async () => {
+    const older = await readyApplicant();
+    const newer = await readyApplicant();
+    const phase = await phaseByKey('securityCheck');
+    const candidates = async (query: Record<string, string | number>): Promise<string[]> => {
+      const res = await request(app)
+        .get('/api/v1/hr/evaluation-batches/candidates')
+        .query({ phaseId: phase.id, limit: 500, ...query })
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(200);
+      return (res.body.data as BatchCandidateDto[]).map((c) => c.applicantId);
+    };
+
+    const all = await candidates({});
+    expect(all.indexOf(newer.id)).toBeGreaterThanOrEqual(0);
+    expect(all.indexOf(newer.id)).toBeLessThan(all.indexOf(older.id));
+
+    // A range that holds now keeps both; a range that ended a year ago or starts tomorrow has none.
+    const hour = 60 * 60 * 1000;
+    const now = await candidates({
+      createdFrom: new Date(Date.now() - hour).toISOString(),
+      createdTo: new Date(Date.now() + hour).toISOString(),
+    });
+    expect(now).toEqual(expect.arrayContaining([older.id, newer.id]));
+    expect(await candidates({ createdTo: new Date(Date.now() - 365 * 24 * hour).toISOString() })).not.toContain(newer.id);
+    expect(await candidates({ createdFrom: new Date(Date.now() + 24 * hour).toISOString() })).toEqual([]);
+  });
+
   it('refuses a phase the caller cannot manage (RW7)', async () => {
     const phase = await phaseByKey('securityCheck');
     const denied = await request(app)

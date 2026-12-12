@@ -3,11 +3,14 @@
 //
 // THE OWNER: «شاشة ATM عاوز اعدل بس ان القادة واحد بس و أخصائي 1 يبقى 1 بس و أخصائي 2 يبقى 1 بس / وممكن
 // احط اخصائى مكان القائد لكن العكس لا --- التعديلات دى فى ATM بس / وعاوز شاشى اقدر احدد برضو هو اخصائى
-// ولا قائد». So this screen lists every ATM person of the branch — the departments ticked on
-// «موظفو الصراف الآلي — قائمة القائد», each in their branch (R-5) — and sets each one «قائد» or
-// «أخصائي»; since §20 (2026-12-06: «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى») the
-// crew board offers only those whose role is set here (RM-5). The board reads it: the leader's
-// slot takes either, a specialist's slot never a leader (B2, the line under the search). A person
+// ولا قائد». So this screen lists every ATM person of the branch — the holders of the job titles
+// ticked on «طاقم الصراف الآلي — الوظائف», or none ticked the departments of «موظفو الصراف الآلي —
+// قائمة القائد», each in their branch (R-5, §21 RT-4; the line under the toolbar says which) — and
+// sets each one «قائد», «أخصائي» or, since 2026-12-08 («وانا احدد قائد ولا اخصائى ولا احتياطى»),
+// «احتياطي», who takes the leader's slot only; since §20 (2026-12-06: «هيعلم على الناس بس اللى عنده ان
+// يكون قائد او اخصائى») the crew board offers only those whose role is set here (RM-5). The board
+// reads it: the leader's slot takes any of them, a specialist's slot never a leader nor a reserve
+// (B2, the line under the search). A person
 // with no role recorded reads as a specialist there (D7) only on a seat he already holds, so he
 // reads «أخصائي» here, marked «لم يُحدَّد بعد» until one is pressed; the board offers him in
 // neither pool until then, and its save refuses him newly placed (`NO_ROLE`) — which the line
@@ -59,6 +62,7 @@ import { PLAN_ICON } from '../../operations/components/crew-plan-icons';
 import { CrewPlanScopeProvider } from '../../operations/components/crew-plan-scope';
 import { pickBoardBranch } from '../../operations/lib/crew-branch';
 import { useAtmCrewContext, useAtmCrewRoles, useSetAtmCrewRole } from '../api/crew-queries';
+import { RESERVE_LOOK } from '../components/crew/atm-crew-look';
 
 /**
  * Remembered across visits: «الفرع» and the search (docs/12-planning/atm-crew-board.md §10.1 step 3).
@@ -73,6 +77,14 @@ const ATM_SETTINGS_PERMISSION = 'atmSettings.manage';
 const SAVED_KEY: Record<AtmCrewRole, string> = {
   leader: 'atm.crewRoles.saved.leader',
   specialist: 'atm.crewRoles.saved.specialist',
+  reserve: 'atm.crewRoles.saved.reserve',
+};
+
+/** Each role's checked tone: the amber leader, the sky specialist, and (§21) the purple reserve. */
+const ROLE_TOGGLE: Record<AtmCrewRole, string> = {
+  leader: 'bg-amber-500 text-white shadow-sm dark:bg-amber-500/90',
+  specialist: 'bg-sky-600 text-white shadow-sm dark:bg-sky-500/90',
+  reserve: RESERVE_LOOK.toggle,
 };
 
 const BRANCH_SELECT =
@@ -85,15 +97,40 @@ const ROLES_TABLE = cn(CREW_PLAN_TABLE, '[&_th:last-child]:!text-center');
 const UNSET_TAG =
   'inline-flex h-5 shrink-0 items-center rounded border border-dashed border-amber-400 bg-amber-50 px-1.5 text-[10.5px] font-black leading-none text-amber-800 dark:border-amber-500/60 dark:bg-amber-500/10 dark:text-amber-200';
 
-/** The three counts of the toolbar, over every person of the branch (K-8: who is not set yet). */
+/**
+ * The four counts of the toolbar, over every person of the branch (K-8: who is not set yet; §21: the
+ * reserves) — disjoint, adding up to the list.
+ */
 export const crewRoleCounts = (
   people: readonly AtmCrewRolePersonDto[],
-): { leaders: number; specialists: number; unset: number } => ({
+): { leaders: number; specialists: number; reserves: number; unset: number } => ({
   leaders: people.filter((person) => person.roleRecorded && person.role === 'leader').length,
   specialists: people.filter((person) => person.roleRecorded && person.role === 'specialist')
     .length,
+  reserves: people.filter((person) => person.roleRecorded && person.role === 'reserve').length,
   unset: people.filter((person) => !person.roleRecorded).length,
 });
+
+/**
+ * §21 (RT-13) — an arrow of the radio group of three: the next or the previous option in the drawn
+ * order (`ATM_CREW_ROLES`), round at either end, as the WAI-ARIA radio group goes. ArrowDown and the
+ * reading direction's forward key (ArrowLeft in Arabic, ArrowRight in English) are the next; ArrowUp
+ * and the other the previous. Any other key: null.
+ */
+export const roleStep = (
+  current: AtmCrewRole,
+  key: string,
+  dir: 'rtl' | 'ltr',
+): AtmCrewRole | null => {
+  const forward = dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
+  const backward = dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft';
+  const step =
+    key === 'ArrowDown' || key === forward ? 1 : key === 'ArrowUp' || key === backward ? -1 : 0;
+  if (step === 0) return null;
+  const at = ATM_CREW_ROLES.indexOf(current);
+  const count = ATM_CREW_ROLES.length;
+  return ATM_CREW_ROLES[(at + step + count) % count] ?? null;
+};
 
 /** «بحث بالاسم أو الكود» — the name or the code, folded the way an Arabic typist writes it. */
 export const crewRolesShown = (
@@ -117,6 +154,7 @@ const AtmCrewRoles = (): JSX.Element => {
   const t = useT();
   const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  const dir = useAppSelector((state) => state.locale.dir);
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
   const search = sp.get('q') ?? '';
@@ -186,15 +224,19 @@ const AtmCrewRoles = (): JSX.Element => {
       .finally(() => settle(person.employeeId));
   };
 
-  /** A radio group's arrows move the choice — here, to the other of the two roles — and the focus. */
+  /**
+   * A radio group's arrows move the choice — to the next or the previous of the three roles, round at
+   * either end, by the reading direction (`roleStep`, §21) — and the focus; each arrow is a press,
+   * saved at once.
+   */
   const onArrow = (event: KeyboardEvent<HTMLButtonElement>, person: AtmCrewRolePersonDto): void => {
-    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    const next = roleStep(person.role, event.key, dir);
+    if (next === null) return;
     event.preventDefault();
     if (saving.has(person.employeeId)) return;
-    const other: AtmCrewRole = person.role === 'leader' ? 'specialist' : 'leader';
-    press(person, other);
+    press(person, next);
     event.currentTarget.parentElement
-      ?.querySelector<HTMLButtonElement>(`[data-role-option="${other}"]`)
+      ?.querySelector<HTMLButtonElement>(`[data-role-option="${next}"]`)
       ?.focus();
   };
 
@@ -211,6 +253,14 @@ const AtmCrewRoles = (): JSX.Element => {
     else next.set('q', value);
     setSp(next, { replace: true });
   };
+
+  /** The source line's words (§21, RT-5): the job titles, the departments, or none for 'none'. */
+  const sourceKey =
+    roles.data === undefined || roles.data.peopleSource === 'none'
+      ? null
+      : roles.data.peopleSource === 'jobTitles'
+        ? 'atm.crewRoles.source.jobTitles'
+        : 'atm.crewRoles.source.departments';
 
   const settingsLink = can(ATM_SETTINGS_PERMISSION) ? (
     <Link
@@ -253,9 +303,7 @@ const AtmCrewRoles = (): JSX.Element => {
                   'h-7 min-w-[4.5rem] rounded-md px-2.5 text-xs font-black transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
                   'disabled:cursor-not-allowed aria-disabled:cursor-wait',
                   checked
-                    ? role === 'leader'
-                      ? 'bg-amber-500 text-white shadow-sm dark:bg-amber-500/90'
-                      : 'bg-sky-600 text-white shadow-sm dark:bg-sky-500/90'
+                    ? ROLE_TOGGLE[role]
                     : 'text-slate-600 hover:bg-white disabled:hover:bg-transparent dark:text-slate-300 dark:hover:bg-slate-800',
                   !canPlan && !checked && 'opacity-60',
                 )}
@@ -376,6 +424,7 @@ const AtmCrewRoles = (): JSX.Element => {
               {t('atm.crewRoles.counts', {
                 leaders: formatNumber(counts.leaders, locale),
                 specialists: formatNumber(counts.specialists, locale),
+                reserves: formatNumber(counts.reserves, locale),
                 unset: formatNumber(counts.unset, locale),
               })}
             </span>
@@ -388,6 +437,19 @@ const AtmCrewRoles = (): JSX.Element => {
             {t('atm.crewRoles.rule')}
           </span>
         </div>
+
+        {/* §21 (RT-5): which source lists the people — the ticked job titles, or the leader list's
+            departments; none for 'none', whose notice already says it. */}
+        {branch !== null && sourceKey !== null && (
+          <p
+            className="text-[11px] font-semibold leading-4 text-slate-500 dark:text-slate-400"
+            data-atm-crew-roles-source={
+              roles.data?.peopleSource === 'jobTitles' ? 'jobTitles' : 'departments'
+            }
+          >
+            {t(sourceKey)} {settingsLink}
+          </p>
+        )}
 
         {/* No branch shown (§10.1 step 4, §19): the context still answering, its refusal, or no branch
             offered — one line, and nothing more is asked or drawn. A branch offered is always shown. */}
@@ -424,6 +486,12 @@ const AtmCrewRoles = (): JSX.Element => {
             {roles.data?.peopleSource === 'configured' && people.length === 0 && (
               <p className={NOTICE} data-atm-crew-notice="emptyBranch">
                 {t('atm.crew.roster.emptyBranch')} {settingsLink}
+              </p>
+            )}
+            {/* §21 (RT-5): titles ticked, nobody of the branch holding one. */}
+            {roles.data?.peopleSource === 'jobTitles' && people.length === 0 && (
+              <p className={NOTICE} data-atm-crew-notice="emptyTitles">
+                {t('atm.crew.roster.emptyTitles')} {settingsLink}
               </p>
             )}
             {/* §20 — «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى»: whoever is not set yet

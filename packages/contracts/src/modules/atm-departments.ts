@@ -65,3 +65,42 @@ export const atmStaffDepartments = (
     .map((unit) => unit.id);
   return { effectiveIds: byName, source: byName.length > 0 ? 'byName' : 'none' };
 };
+
+/**
+ * Where the ATM crew is drawn from now (docs/12-planning/atm-crew-board.md §21, RT-4): the job
+ * titles ticked on /atm/settings «طاقم الصراف الآلي — الوظائف» (`jobTitles`), or — none ticked —
+ * the leader list's departments, as before (`configured`, `byName`, `none`).
+ */
+export type AtmCrewPeopleSource = 'jobTitles' | AtmLeaderDepartmentsSource;
+
+/**
+ * The ATM crew's two paths (§21, RT-4). `source` says which one lists the ATM crew's people;
+ * `jobTitleIds` the ticked titles, lower-cased, each once (`[]` while none is ticked); and
+ * `departmentIds` the staff list (`atmStaffDepartments`), carried on every path. Cash transfer reads
+ * the staff list alone, through `atmStaffDepartments` (S8-2): a ticked title takes nobody off a
+ * cash-transfer crew screen (the code review of §21, G-35 — the owner, 2026-12-08: «نقل الاموال
+ * ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى هبقى ابعتهملك»).
+ */
+export interface AtmCrewStaff {
+  source: AtmCrewPeopleSource;
+  jobTitleIds: string[];
+  departmentIds: string[];
+}
+
+/**
+ * The owner, 2026-12-08: «عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير القطاع يظهر فى شاشة».
+ * Ticked titles → the titles list the crew; none → the staff list's own source, exactly as before.
+ * The ATM side calls it to choose its population (`atmCrewPeople`). Pure: the caller reads both
+ * settings.
+ */
+export const atmCrewStaff = (
+  crewJobTitleIds: readonly string[],
+  staffDepartments: AtmStaffDepartments,
+): AtmCrewStaff => {
+  const jobTitleIds = [...new Set(crewJobTitleIds.map((id) => id.toLowerCase()))];
+  return {
+    source: jobTitleIds.length > 0 ? 'jobTitles' : staffDepartments.source,
+    jobTitleIds,
+    departmentIds: [...staffDepartments.effectiveIds],
+  };
+};

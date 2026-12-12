@@ -5,8 +5,9 @@
 // "NEWLY PLACED" is the rule's whole reach, as on the CIT board (Round 24's "a van already held
 // stays"): a van a new row brings, or a van a saved row did not hold; a person in a slot the saved
 // row did not hold him in, or any person of a new row. What a saved row already holds where it is
-// stays — a leader kept in a specialist slot after his role changed (§10.10), a person kept who is
-// away today (DA-17), a van no longer an ATM van of the branch (DA-14), an archived sector or type.
+// stays — a leader (or, §21, a reserve) kept in a specialist slot after his role changed (§10.10), a
+// person kept who is away today (DA-17), a van no longer an ATM van of the branch (DA-14), an
+// archived sector or type.
 //
 // Ids arrive lowercased (the service's job): a saved row's ids are `String(ObjectId)`.
 import {
@@ -152,7 +153,9 @@ export interface AtmPersonCheckFacts {
  * that id, or he is not of the branch's crew), not have left (`EXITED`), not be away that day
  * (`ABSENT`, `ON_LEAVE`), have a role recorded on «القادة والأخصائيون» (`NO_ROLE`, §20 — the owner,
  * 2026-12-06: «هيعلم على الناس بس اللى عنده ان يكون قائد او اخصائى»; D7's specialist is only for a
- * seat he already holds) and fit the slot (`WRONG_SLOT`, B2). Named by the person's id.
+ * seat he already holds) and fit the slot (`WRONG_SLOT`, B2) — a reserve («احتياطي», §21: «خانة
+ * القائد بس») refused in a specialist's slot in words that name him one (`RESERVE_SLOT`). Named by
+ * the person's id.
  */
 export const personRefusalDetails = (
   placed: readonly PlacedPerson[],
@@ -176,7 +179,9 @@ export const personRefusalDetails = (
                 : !person.roleRecorded
                   ? 'NO_ROLE'
                   : !atmCrewSlotFits(person.role, slot)
-                    ? 'WRONG_SLOT'
+                    ? person.role === 'reserve'
+                      ? 'RESERVE_SLOT'
+                      : 'WRONG_SLOT'
                     : null;
     return code === null
       ? []

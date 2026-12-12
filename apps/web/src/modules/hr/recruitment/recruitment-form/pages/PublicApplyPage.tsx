@@ -4,7 +4,8 @@
 // answer is what the applicant is recorded under.
 //
 // Four sections: the details, how they heard of us, the National ID card (read and checked against
-// the typed number), and the papers — the military certificate (men only, required) and an
+// the typed number — or optional, or hidden, as «نموذج التقديم» sets it), and the papers — the
+// military certificate (men only, required) and an
 // optional licence and qualification, which land in the applicant's document folder for HR.
 import { useEffect, useMemo, useState } from 'react';
 import '@fontsource/cairo/400.css';
@@ -154,7 +155,14 @@ export const PublicApplyPage = (): JSX.Element => {
   // ── What is done ─────────────────────────────────────────────────────────
   const detailsDone = form.fields.every((f) => checkAnswer(f, answers) === undefined);
   const heardDone = heard !== '' && (heard !== OTHER || heardOther.trim() !== '');
-  const cardDone = front !== null && back !== null;
+  // The card follows the form's setting: «off» hides the step, «optional» lets the candidate skip
+  // it — but never half of it: one side alone cannot be read, so it is both sides or none.
+  const cardMode = paperModes.nationalIdCard;
+  const cardShown = cardMode !== 'off';
+  const cardRequired = cardMode === 'required';
+  const cardPair = front !== null && back !== null;
+  const cardHalf = (front === null) !== (back === null);
+  const cardDone = cardRequired ? cardPair : !cardHalf;
   // Done when every paper set to «required» is in (the military certificate only for men).
   const missingPaper = (
     ['birthCertificate', 'drivingLicense', 'qualification'] as const
@@ -166,7 +174,7 @@ export const PublicApplyPage = (): JSX.Element => {
   const steps: ApplyStep[] = [
     { id: 'apply-details', label: t('apply.step.details'), done: detailsDone },
     { id: 'apply-heard', label: t('apply.step.source'), done: heardDone },
-    { id: 'apply-id-card', label: t('apply.step.card'), done: cardDone },
+    ...(cardShown ? [{ id: 'apply-id-card', label: t('apply.step.card'), done: cardDone }] : []),
     { id: 'apply-papers', label: t('apply.step.papers'), done: papersDone },
   ];
 
@@ -254,8 +262,13 @@ export const PublicApplyPage = (): JSX.Element => {
       document.getElementById('heard-from')?.focus({ preventScroll: true });
       return;
     }
-    if (front === null || back === null) {
+    if (cardShown && cardRequired && !cardPair) {
       setCardError(t('apply.idCard.error.ID_CARD_REQUIRED'));
+      jumpTo('apply-id-card');
+      return;
+    }
+    if (cardShown && cardHalf) {
+      setCardError(t('apply.idCard.bothOrNone'));
       jumpTo('apply-id-card');
       return;
     }
@@ -280,7 +293,7 @@ export const PublicApplyPage = (): JSX.Element => {
     void submitPublicApplyForm(
       token,
       answers,
-      { frontFileId: front.fileId, backFileId: back.fileId },
+      cardShown && front !== null && back !== null ? { frontFileId: front.fileId, backFileId: back.fileId } : undefined,
       {
         heardFrom: heard === OTHER ? { sourceId: null, other: heardOther.trim() } : { sourceId: heard },
         // Only the papers this form asks for are sent.
@@ -404,36 +417,40 @@ export const PublicApplyPage = (): JSX.Element => {
               </div>
             </ApplySection>
 
-            <ApplySection id="apply-id-card" n={3} title={t('apply.idCard.title')} intro={t('apply.idCard.intro')} done={cardDone} prevDone={heardDone}>
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <CardPhotoBox
-                    label={t('apply.idCard.front')}
-                    art="idFront"
-                    upload={(file) => uploadPublicCardPhoto(token, file)}
-                    onChange={(p) => {
-                      setFront(p);
-                      setCardError(null);
-                    }}
-                    invalid={cardError !== null}
-                  />
-                  <CardPhotoBox
-                    label={t('apply.idCard.back')}
-                    art="idBack"
-                    upload={(file) => uploadPublicCardPhoto(token, file)}
-                    onChange={(p) => {
-                      setBack(p);
-                      setCardError(null);
-                    }}
-                    invalid={cardError !== null}
-                  />
+            {cardShown && (
+              <ApplySection id="apply-id-card" n={3} title={t('apply.idCard.title')} intro={t('apply.idCard.intro')} done={cardDone} prevDone={heardDone}>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <CardPhotoBox
+                      label={t('apply.idCard.front')}
+                      art="idFront"
+                      required={cardRequired}
+                      upload={(file) => uploadPublicCardPhoto(token, file)}
+                      onChange={(p) => {
+                        setFront(p);
+                        setCardError(null);
+                      }}
+                      invalid={cardError !== null}
+                    />
+                    <CardPhotoBox
+                      label={t('apply.idCard.back')}
+                      art="idBack"
+                      required={cardRequired}
+                      upload={(file) => uploadPublicCardPhoto(token, file)}
+                      onChange={(p) => {
+                        setBack(p);
+                        setCardError(null);
+                      }}
+                      invalid={cardError !== null}
+                    />
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{t('apply.idCard.hint')}</p>
+                  {cardError !== null && <ApplyError>{cardError}</ApplyError>}
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400">{t('apply.idCard.hint')}</p>
-                {cardError !== null && <ApplyError>{cardError}</ApplyError>}
-              </div>
-            </ApplySection>
+              </ApplySection>
+            )}
 
-            <ApplySection id="apply-papers" n={4} title={t('apply.papers.title')} intro={t('apply.papers.intro')} done={papersDone} prevDone={cardDone}>
+            <ApplySection id="apply-papers" n={cardShown ? 4 : 3} title={t('apply.papers.title')} intro={t('apply.papers.intro')} done={papersDone} prevDone={cardShown ? cardDone : heardDone}>
               <div className="space-y-3">
                 {paperModes.cv !== 'off' && (
                 <CvUploadRow

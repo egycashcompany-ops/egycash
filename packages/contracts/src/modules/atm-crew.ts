@@ -6,8 +6,9 @@
 //   · B1 «القادة واحد بس و أخصائي 1 يبقى 1 بس و أخصائي 2 يبقى 1 بس» — one person per slot: each slot
 //     is an id or null on the wire, never an array;
 //   · B2 «وممكن احط اخصائى مكان القائد لكن العكس لا» — the leader's slot takes a leader or a
-//     specialist, a specialist's slot a specialist only (`atmCrewSlotFits`); a person with no role
-//     recorded reads as a specialist (D7) only on a seat he already holds — since §20 the save
+//     specialist, a specialist's slot a specialist only (`atmCrewSlotFits`); since §21 a reserve
+//     («احتياطي», «خانة القائد بس») takes the leader's slot only, as a leader does. A person with no
+//     role recorded reads as a specialist (D7) only on a seat he already holds — since §20 the save
 //     refuses him newly placed in any slot (`NO_ROLE`);
 //   · A3 / Q-shifts — a van opens as its morning row, «+» adds its evening row, or one row works
 //     «صباحي ومسائي»; «ممكن حد يتكرر الصبح وبليل عادى»: morning and evening may repeat a person,
@@ -28,15 +29,19 @@ import {
   type OperationsShiftTypeDto,
 } from './operations.js';
 import { type OperationsUncodedVehicleDto } from './operations-vehicle-codes.js';
-import { ATM_BRANCH_LINKS_MAX, type AtmLeaderDepartmentsSource } from './atm-settings.js';
+import { ATM_BRANCH_LINKS_MAX } from './atm-settings.js';
+import type { AtmCrewPeopleSource } from './atm-departments.js';
 
 // ── The vocabularies ────────────────────────────────────────────────────────────────────────────
 
 /** «صباحي» «مسائي» «صباحي ومسائي». */
 export const ATM_CREW_SHIFTS = ['morning', 'evening', 'both'] as const;
 export type AtmCrewShift = (typeof ATM_CREW_SHIFTS)[number];
-/** «قائد» «أخصائي». */
-export const ATM_CREW_ROLES = ['leader', 'specialist'] as const;
+/**
+ * «قائد» «أخصائي» «احتياطي» — the third since §21 (the owner, 2026-12-08: «وانا احدد قائد ولا اخصائى
+ * ولا احتياطى»), ATM's only: a reserve takes the leader's slot only («خانة القائد بس»).
+ */
+export const ATM_CREW_ROLES = ['leader', 'specialist', 'reserve'] as const;
 export type AtmCrewRole = (typeof ATM_CREW_ROLES)[number];
 /** «القائد» «أخصائي 1» «أخصائي 2» — one person each (B1). */
 export const ATM_CREW_SLOTS = ['leader', 'specialist1', 'specialist2'] as const;
@@ -73,7 +78,10 @@ export const CrewDate: z.ZodType<string> = z
 export const atmCrewRoleOf = (recorded: AtmCrewRole | null | undefined): AtmCrewRole =>
   recorded ?? 'specialist';
 
-/** B2 — the leader's slot takes either role; a specialist's slot, a specialist only. */
+/**
+ * B2 — the leader's slot takes any of the three roles (a leader, a specialist, a reserve); a
+ * specialist's slot, a specialist only — so a reserve, like a leader, fits «القائد» alone (§21).
+ */
 export const atmCrewSlotFits = (role: AtmCrewRole, slot: AtmCrewSlot): boolean =>
   slot === 'leader' || role === 'specialist';
 
@@ -353,6 +361,7 @@ export interface AtmCrewPersonDto {
   jobTitle: { id: string; name: LocalizedString } | null;
   phone: string | null;
   branchId: string | null;
+  /** «قائد», «أخصائي» or (§21) «احتياطي» — as recorded, or D7's specialist when none is. */
   role: AtmCrewRole;
   /**
    * False — no role set yet on «القادة والأخصائيون»: on neither of the board's pools, and refused
@@ -384,7 +393,7 @@ export interface AtmCrewBoardDto {
   /** Free ATM vans whose code and plate both name nothing — left out of `freeVans`, counted. */
   unidentifiedVehicles: number;
   people: AtmCrewPersonDto[];
-  peopleSource: AtmLeaderDepartmentsSource;
+  peopleSource: AtmCrewPeopleSource;
   sectors: OperationsSectorDto[];
   directions: string[];
   shiftTypes: OperationsShiftTypeDto[];
@@ -407,6 +416,6 @@ export interface AtmCrewRolePersonDto {
 export interface AtmCrewRolesDto {
   branch: { id: string; name: LocalizedString };
   canPlan: boolean;
-  peopleSource: AtmLeaderDepartmentsSource;
+  peopleSource: AtmCrewPeopleSource;
   people: AtmCrewRolePersonDto[];
 }

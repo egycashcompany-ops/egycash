@@ -1,8 +1,9 @@
 // /atm/settings api/ surface (ADR-013, the `atm-api.ts` shape): one typed function per endpoint
 // of the things the page administers — the Banque Misr maintenance mailbox (`/atm/mailbox`), the
-// branches that work as one in ATM (`/atm/branch-links`) and the departments whose employees the
-// leader pickers offer (`/atm/leaders/departments`). All are `atmSettings.manage` at ORGANIZATION
-// scope on the server; nothing here decides anything.
+// branches that work as one in ATM (`/atm/branch-links`), the departments whose employees the
+// leader pickers offer (`/atm/leaders/departments`) and the HR job titles of the ATM crew
+// (`/atm/crew-job-titles`, docs/12-planning/atm-crew-board.md §21). All are `atmSettings.manage` at
+// ORGANIZATION scope on the server; nothing here decides anything.
 //
 // The client secret only ever travels TOWARD the server: it is sent on a save and never read back
 // (`AtmMailboxConfigDto.hasSecret` says whether one is stored), so no answer here can carry it.
@@ -23,11 +24,13 @@ import {
   type AtmLegacyUndoResultDto,
   type AtmBranchMovePreviewDto,
   type AtmBranchMoveResultDto,
+  type AtmCrewJobTitlesDto,
   type AtmLeaderDepartmentsDto,
   type AtmMailboxConfigDto,
   type AtmMailboxTestResultDto,
   type AtmMailPollRunDto,
   type SaveAtmBranchLinks,
+  type SaveAtmCrewJobTitles,
   type SaveAtmLeaderDepartments,
   type SaveAtmMailboxConfigInput,
 } from '@ecms/contracts';
@@ -36,6 +39,7 @@ import { api, get, post, put } from '../../../shared/lib/api-client';
 const MAILBOX = '/atm/mailbox';
 const BRANCH_LINKS = '/atm/branch-links';
 const LEADER_DEPARTMENTS = '/atm/leaders/departments';
+const CREW_JOB_TITLES = '/atm/crew-job-titles';
 const DISPLAY = '/atm/display';
 const LEGACY = '/atm/legacy-import';
 
@@ -92,6 +96,15 @@ export const getLeaderDepartments = (): Promise<AtmLeaderDepartmentsDto> =>
 export const saveLeaderDepartments = (
   body: SaveAtmLeaderDepartments,
 ): Promise<AtmLeaderDepartmentsDto> => put<AtmLeaderDepartmentsDto>(LEADER_DEPARTMENTS, body);
+
+// ── The ATM crew's HR job titles (§21) ─────────────────────────────────────
+/** The stored titles (lower case), the retired among them, and how many hold them now. */
+export const getCrewJobTitles = (): Promise<AtmCrewJobTitlesDto> =>
+  get<AtmCrewJobTitlesDto>(CREW_JOB_TITLES);
+
+/** The ticked titles, replacing the stored list; `[]` returns to the leader list's departments. */
+export const saveCrewJobTitles = (body: SaveAtmCrewJobTitles): Promise<AtmCrewJobTitlesDto> =>
+  put<AtmCrewJobTitlesDto>(CREW_JOB_TITLES, body);
 
 // ── How the ATM pages read ──────────────────────────────────────────────────
 /** The text size, bold or not, and the tables' lines every ATM page draws with. */

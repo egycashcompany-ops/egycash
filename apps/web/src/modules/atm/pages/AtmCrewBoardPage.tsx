@@ -22,6 +22,10 @@
 //     (`capacity={1}`); B2 «وممكن احط اخصائى مكان القائد لكن العكس لا» — the leader's slot takes a
 //     specialist too, a specialist's slot never a leader (`atmResolveDrop`, the slot list's `offer`,
 //     `ATM_SWAP_MODEL`);
+//   · §21 «احتياطي» — «الاحتياطى يظهر مكان القائد بس فى الاخر خالص لون مختلف عن القادة», «خانة القائد
+//     بس»: the reserves at the very end of «القادة» under «الاحتياطي · N» (`atmPoolListing`, P8), in
+//     their own tone with their own word (P9, `RESERVE_LOOK`), last in «القائد»'s list, refused by
+//     every gesture in a specialist's slot in words that name them reserves (`RESERVE_SLOT`);
 //   · Q-scope «نقل الاموال و ATM كل فرع لوحده» — one branch: «الفرع» is the bar's first control, the
 //     context answers which branches the caller may read and plan, and every read and the save name it
 //     (the server checks each against the caller's grants — a branch sent from here is no security
@@ -112,6 +116,10 @@ import { CrewSwapDialog } from '../../operations/components/CrewSwapDialog';
 import { CrewVehiclePicker, NoCodeTag } from '../../operations/components/CrewVehiclePicker';
 import { PLAN_ICON } from '../../operations/components/crew-plan-icons';
 import { CrewPlanScopeProvider } from '../../operations/components/crew-plan-scope';
+import {
+  CrewPlanExtraRoleProvider,
+  type CrewPlanExtraRole,
+} from '../../operations/components/crew-plan-tone';
 import { DayBox, dayText } from '../../operations/components/SecuredDistributionParts';
 import { ADD_BUTTON, BRAND_BUTTON } from '../../operations/components/ShipmentsBoard';
 import { SHIPMENT_PATH } from '../../operations/components/shipment-icons';
@@ -127,7 +135,6 @@ import {
   NO_SHIFT_TYPE,
   PLAN_POOLS,
   awayOf,
-  listPool,
   matchesShiftType,
   planRowCard,
   rowPeople,
@@ -210,6 +217,7 @@ import {
   atmLooseNumber,
   atmPartnerOf,
   atmPlanRefusal,
+  atmPoolListing,
   atmReleaseVan,
   atmRowShortfall,
   atmSameRow,
@@ -243,7 +251,7 @@ import {
 import { atmResolveDrop, type AtmSeat } from '../lib/atm-crew-drag';
 import { atmSlotPickList, atmSlotRoles } from '../lib/atm-crew-picker';
 import { atmCrewSheet } from '../lib/atm-crew-export';
-import { SHIFT_CHIP_TONE } from '../components/crew/atm-crew-look';
+import { RESERVE_LOOK, SHIFT_CHIP_TONE } from '../components/crew/atm-crew-look';
 import { SectorPicker, sectorName } from '../components/crew/SectorPicker';
 
 /**
@@ -629,6 +637,19 @@ const AtmCrewBoard = (): JSX.Element => {
   const roleOf = (employeeId: string): AtmCrewRole =>
     personById.get(employeeId)?.role ?? 'specialist';
   /**
+   * §21 — «احتياطي» (the owner, 2026-12-08: «الاحتياطى يظهر مكان القائد بس فى الاخر خالص لون مختلف عن
+   * القادة»): the shared pieces read him as the «قائد» he is adapted as (`atmCrewMember`); his tone,
+   * his word and his held ring's words come through P9, and his place at the end of «القادة» through
+   * `atmPoolListing`. The page's own reading of his role — never the adapter's.
+   */
+  const isReserve = (employeeId: string): boolean => roleOf(employeeId) === 'reserve';
+  const extraRole: CrewPlanExtraRole = {
+    has: isReserve,
+    look: RESERVE_LOOK,
+    wordKey: 'atm.crewRoles.role.reserve',
+    heldKey: 'atm.crew.wrongSlot.held.reserve',
+  };
+  /**
    * §20 — is his role recorded on «القادة والأخصائيون»? Without it the save refuses him in any slot
    * he does not hold (`NO_ROLE`): D7's specialist (`roleOf`) is only for a seat already held, so
    * every way of seating him anew — the drop, a pick, «ضع هنا», «تبديل» — refuses him. Somebody the
@@ -796,6 +817,15 @@ const AtmCrewBoard = (): JSX.Element => {
     // §20 — no role recorded: the save's own words for it (`NO_ROLE`), which say where it is set.
     if (refusedAsNoRole(decision.reason)) {
       toast.error(t('atm.crew.refusal.person.NO_ROLE', vars));
+      return;
+    }
+    // §21 (RT-9) — a reserve aimed at a specialist's slot: words that name him a reserve
+    // (`RESERVE_SLOT`, the save's), not a leader's.
+    if (refusedAsWrongSlot(decision.reason) && roleOf(employeeId) === 'reserve') {
+      toast.error(
+        t('atm.crew.drop.reserveSlot', vars),
+        t('atm.crew.refusal.person.RESERVE_SLOT', vars),
+      );
       return;
     }
     toast.error(
@@ -1851,7 +1881,8 @@ const AtmCrewBoard = (): JSX.Element => {
     );
   };
 
-  return (
+  // §21 (P9): the reserve's tone and words reach every shared piece the board draws.
+  const view = (
     <PageContainer fullHeight>
       <div className={BOARD_FRAME} data-crew-plan="true" data-atm-crew-board="true" {...boardDrop}>
         {/* The toolbar: the totals at its start, the acts at its end (the CIT board's head). */}
@@ -2043,7 +2074,7 @@ const AtmCrewBoard = (): JSX.Element => {
         </div>
 
         {/* «الفرع» first (DA-22), then the day, the van, the person, the direction and the type — ONE
-            line from 1280; «المعروض N من M» at its end from 1536 (K-6). No other filter (G-17). */}
+          line from 1280; «المعروض N من M» at its end from 1536 (K-6). No other filter (G-17). */}
         <div className={CREW_PLAN_BAR_LINE} data-crew-plan-bar="true">
           <FilterWithIcon
             icon={FILTER_ICON.branch}
@@ -2162,7 +2193,7 @@ const AtmCrewBoard = (): JSX.Element => {
         </div>
 
         {/* No branch shown (§10.1 step 4, §19): the context still answering, its refusal, or no branch
-            offered — one line, and nothing more is asked or drawn. A branch offered is always shown. */}
+          offered — one line, and nothing more is asked or drawn. A branch offered is always shown. */}
         {branch === null ? (
           <p
             className="rounded-md bg-slate-50 px-2 py-1.5 text-xs text-slate-700 dark:bg-slate-900 dark:text-slate-200"
@@ -2203,11 +2234,18 @@ const AtmCrewBoard = (): JSX.Element => {
                 {t('atm.crew.roster.emptyBranch')} {settingsLink}
               </p>
             )}
+            {/* §21 (RT-5): titles ticked, nobody of the branch holding one. */}
+            {board.data?.peopleSource === 'jobTitles' && crew.length === 0 && (
+              <p className={NOTICE} data-atm-crew-notice="emptyTitles">
+                {t('atm.crew.roster.emptyTitles')} {settingsLink}
+              </p>
+            )}
 
             <div className={CREW_PLAN_GRID} data-crew-plan-grid="true">
               <div className={CREW_PLAN_POOLS}>
                 {PLAN_POOLS.map((pool) => {
-                  const listing = listPool(crew, pool, rows, queries[pool]);
+                  // §21 (RT-10): «القادة» = the leaders, then the reserves at the very end.
+                  const listing = atmPoolListing(crew, pool, rows, queries[pool], isReserve);
                   return (
                     <CrewPlanPool
                       key={pool}
@@ -2245,6 +2283,18 @@ const AtmCrewBoard = (): JSX.Element => {
                             onReturn={() => free(selected, selectedFrom.key)}
                           />
                         ) : null
+                      }
+                      // «الاحتياطي · N» — N every reserve of the pool, before the search; drawn
+                      // only while the tail lists somebody (P8).
+                      tail={
+                        listing.reserves.listed.length > 0
+                          ? {
+                              heading: t('atm.crew.pools.reserves', {
+                                count: formatNumber(listing.reserves.total, locale),
+                              }),
+                              listed: listing.reserves.listed,
+                            }
+                          : undefined
                       }
                       flagFilters={false}
                       emptyHint={rolesHint}
@@ -2325,8 +2375,11 @@ const AtmCrewBoard = (): JSX.Element => {
           onPick={pickInto}
           onClose={closePicker}
           offer={{
-            list: (search) => atmSlotPickList(crew, rows, picker, search),
+            list: (search) => atmSlotPickList(crew, rows, picker, search, roleOf),
             roles: atmSlotRoles(picker.slot),
+            // §21 (RT-12): «ثم الاحتياطي» — never said of nobody.
+            extraLast:
+              picker.slot === 'captain' && crew.some((member) => isReserve(member.employeeId)),
           }}
         />
       )}
@@ -2407,4 +2460,5 @@ const AtmCrewBoard = (): JSX.Element => {
       </DesignDialog>
     </PageContainer>
   );
+  return <CrewPlanExtraRoleProvider value={extraRole}>{view}</CrewPlanExtraRoleProvider>;
 };

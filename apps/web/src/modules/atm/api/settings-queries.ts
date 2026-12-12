@@ -17,6 +17,10 @@
 //     close or edit dialog offers the people of the departments just ticked — and, after them, the
 //     crew board and «القادة والأخصائيون» (`['atm','crewBoard']`, `['atm','crewRoles']`), whose
 //     people are the same ticks, each in their branch (docs/12-planning/atm-crew-board.md R-5, §10.6);
+//   · a crew job-titles save (§21, RT-17) stales the crew board and «القادة والأخصائيون», whose
+//     people are those titles' holders while any is ticked; the leader pickers keep the departments,
+//     so it leaves them alone; nor does it stale a cash-transfer query, as cash transfer never reads
+//     the titles (§21, G-35); another desk's ATM screens read them on their next read (G-34);
 //   · a display save puts its own answer in the cache: every ATM page draws with it at once, the
 //     settings page's own preview included;
 //   · a move preview exists only for a STORED source — any other branch is a 404 — so a links save
@@ -37,6 +41,7 @@ import {
   type AtmLegacySource,
   type AtmLegacySourceDto,
   type SaveAtmBranchLinks,
+  type SaveAtmCrewJobTitles,
   type SaveAtmLeaderDepartments,
   type SaveAtmMailboxConfigInput,
 } from '@ecms/contracts';
@@ -59,6 +64,8 @@ export const atmMailboxKey = (): readonly unknown[] => listKey(MODULE, 'mailbox'
 export const atmBranchLinksKey = (): readonly unknown[] => listKey(MODULE, 'branchLinks');
 export const atmLeaderDepartmentsKey = (): readonly unknown[] =>
   listKey(MODULE, 'leaders', { kind: 'departments' });
+/** The ATM crew's HR job titles card (§21). */
+export const atmCrewJobTitlesKey = (): readonly unknown[] => listKey(MODULE, 'crewJobTitles');
 /** How every ATM page reads — one entry for the whole session, read by `AtmDisplayScope`. */
 export const atmDisplayKey = (): readonly unknown[] => listKey(MODULE, 'display');
 export const atmBranchMovePreviewKey = (sourceBranchId: string): readonly unknown[] =>
@@ -188,6 +195,23 @@ export const useSaveAtmLeaderDepartments = () => {
       // The pickers' names follow the departments just saved — and so do the crew board's people
       // and the roles screen's, the same ticks (R-5).
       void client.invalidateQueries({ queryKey: settingsKeys.leaders });
+      void client.invalidateQueries({ queryKey: atmCrewKeys.board });
+      void client.invalidateQueries({ queryKey: atmCrewKeys.roles });
+    },
+  });
+};
+
+// ── The ATM crew's HR job titles (§21) ─────────────────────────────────────
+export const useAtmCrewJobTitles = () =>
+  useQuery({ queryKey: atmCrewJobTitlesKey(), queryFn: () => api.getCrewJobTitles() });
+
+export const useSaveAtmCrewJobTitles = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SaveAtmCrewJobTitles) => api.saveCrewJobTitles(body),
+    onSuccess: (saved) => {
+      client.setQueryData(atmCrewJobTitlesKey(), saved);
+      // The crew board's people and the roles screen's are the titles' holders (RT-4).
       void client.invalidateQueries({ queryKey: atmCrewKeys.board });
       void client.invalidateQueries({ queryKey: atmCrewKeys.roles });
     },

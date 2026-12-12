@@ -23,14 +23,15 @@ import {
   atmLooseNumber,
   atmPartnerOf,
   atmPlanRefusal,
+  atmPoolListing,
   atmReleaseVan,
-  atmRoleOfMember,
   atmRowShortfall,
   atmSeatsOf,
   atmShortWords,
   atmVanChoices,
   atmWrongSlotOf,
   canAddEvening,
+  citRoleOf,
   discardAtmRow,
   freeAtm,
   giveAtmVan,
@@ -1182,7 +1183,6 @@ describe('the people, the marks, the names', () => {
     const unrecorded = atmCrewMember(person(S1, { role: 'specialist', roleRecorded: false }));
     expect(planPoolOf(unrecorded)).toBeNull();
     expect(crewRoleOf(unrecorded.requirements)).toBe('specialist');
-    expect(atmRoleOfMember(unrecorded)).toBe('specialist');
     expect(planPoolOf(atmCrewMember(person(S1, { role: 'specialist' })))).toBe('specialists');
     const pools = (members: OperationsCrewMemberDto[]) =>
       PLAN_POOLS.map((pool) =>
@@ -1195,6 +1195,25 @@ describe('the people, the marks, the names', () => {
         atmCrewMember(person(S2, { role: 'specialist' })),
       ]),
     ).toEqual([[L1], [S2]]);
+  });
+
+  // §21 (RT-7, RT-16) — a reserve reaches the CIT pieces as a «قائد» only: in «القادة», marked,
+  // fitting «القائد» alone; his tone and word are P9's.
+  it('atmCrewMember: a reserve is `isCaptain`, not `isSpecialist`', () => {
+    const reserve = atmCrewMember(person(S1, { role: 'reserve' }));
+    expect(reserve.requirements?.isCaptain).toBe(true);
+    expect(reserve.requirements?.isSpecialist).toBe(false);
+    expect(crewRoleOf(reserve.requirements)).toBe('captain');
+    expect(planPoolOf(reserve)).toBe('captains');
+  });
+
+  it('citRoleOf and atmWrongSlotOf read a reserve as a leader', () => {
+    expect(citRoleOf('reserve')).toBe('captain');
+    expect(citRoleOf('leader')).toBe('captain');
+    expect(citRoleOf('specialist')).toBe('specialist');
+    expect(atmWrongSlotOf('reserve', 'specialist1')).toBe('notSpecialist');
+    expect(atmWrongSlotOf('reserve', 'specialist2')).toBe('notSpecialist');
+    expect(atmWrongSlotOf('reserve', 'captain')).toBeNull();
   });
 
   it('B2 marks only a leader in a specialist’s slot', () => {
@@ -1230,5 +1249,96 @@ describe('the people, the marks, the names', () => {
     expect(atmShortWords(atmRowShortfall(loose), t)).toBe('لا يوجد قائد بعد · ينقصها أخصائي');
     const full = { ...loose, slots: { captain: [L1], specialist1: [S1], specialist2: [S2] } };
     expect(atmRowShortfall(full)).toBeNull();
+  });
+});
+
+// §21 (RT-10) — the owner, 2026-12-08: «الاحتياطى يظهر مكان القائد بس فى الاخر خالص». The leaders'
+// pool lists the leaders (free, placed, away), THEN the reserves (free, placed, away); the counts add
+// both parts before the search; the search narrows both. «الأخصائيون» is `listPool` as before.
+describe('atmPoolListing — the reserves at the very end of «القادة»', () => {
+  const L3 = 'e9000000000000000000a003';
+  const R1 = 'e9000000000000000000a021';
+  const R2 = 'e9000000000000000000a022';
+  const R3 = 'e9000000000000000000a023';
+  const crew = [
+    person(R1, { role: 'reserve' }),
+    person(L1, { role: 'leader' }),
+    person(R2, { role: 'reserve', availability: 'absent' }),
+    person(L2, { role: 'leader', availability: 'onLeave' }),
+    person(R3, { role: 'reserve' }),
+    person(L3, { role: 'leader' }),
+    person(S1),
+    person(S2),
+  ].map(atmCrewMember);
+  const reserves = new Set([R1, R2, R3]);
+  const isReserve = (employeeId: string): boolean => reserves.has(employeeId);
+  // L3 and R3 are placed on a row of the draft.
+  const rows: AtmPlanRow[] = [
+    {
+      ...vehiclelessAtmRow(1),
+      slots: { captain: [L3], specialist1: [], specialist2: [] },
+    },
+    {
+      ...vehiclelessAtmRow(2),
+      slots: { captain: [R3], specialist1: [], specialist2: [] },
+    },
+  ];
+  const none = { search: '', flags: [] };
+  const ids = (list: readonly OperationsCrewMemberDto[]) => list.map((m) => m.employeeId);
+
+  it('the leaders free, placed, away, then the reserves free, placed, away', () => {
+    const listing = atmPoolListing(crew, 'captains', rows, none, isReserve);
+    expect(ids(listing.listed)).toEqual([L1, L3, L2]);
+    expect(ids(listing.reserves.listed)).toEqual([R1, R3, R2]);
+  });
+
+  it('counts both parts before the search; `reserves.total` every reserve', () => {
+    const listing = atmPoolListing(
+      crew,
+      'captains',
+      rows,
+      { search: 'a021', flags: [] },
+      isReserve,
+    );
+    expect(listing.total).toBe(6);
+    // «متاح N»: on no row and not away — L1 and R1.
+    expect(listing.free).toBe(2);
+    expect(listing.reserves.total).toBe(3);
+  });
+
+  it('the search narrows both: none left of the reserves, or none of the leaders', () => {
+    const leadersOnly = atmPoolListing(
+      crew,
+      'captains',
+      rows,
+      { search: 'a001', flags: [] },
+      isReserve,
+    );
+    expect(ids(leadersOnly.listed)).toEqual([L1]);
+    expect(leadersOnly.reserves.listed).toEqual([]);
+    expect(leadersOnly.reserves.total).toBe(3);
+    const reserveOnly = atmPoolListing(
+      crew,
+      'captains',
+      rows,
+      { search: 'a022', flags: [] },
+      isReserve,
+    );
+    expect(reserveOnly.listed).toEqual([]);
+    expect(ids(reserveOnly.reserves.listed)).toEqual([R2]);
+  });
+
+  it('no reserve in the branch: an empty tail', () => {
+    const listing = atmPoolListing(crew, 'captains', rows, none, () => false);
+    expect(listing.reserves).toEqual({ listed: [], total: 0 });
+  });
+
+  it('«الأخصائيون»: `listPool` as before, with no tail', () => {
+    const listing = atmPoolListing(crew, 'specialists', rows, none, isReserve);
+    const cit = listPool(crew, 'specialists', rows, none);
+    expect(ids(listing.listed)).toEqual(ids(cit.listed));
+    expect(listing.total).toBe(cit.total);
+    expect(listing.free).toBe(cit.free);
+    expect(listing.reserves).toEqual({ listed: [], total: 0 });
   });
 });

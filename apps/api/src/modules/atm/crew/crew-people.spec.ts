@@ -57,15 +57,27 @@ const people = [
 ];
 const outsider = employee(E(9), 'نادر تجريبي', B, '64f3000000000000000000d9');
 
+// §21 (RT-4): the holders of a ticked ATM title, whatever their department.
+const ATM_TITLE = '64f3000000000000000000e2';
+const DEPT_CASH = '64f3000000000000000000d8'; // a cash-transfer department in A
+const titled = [
+  employee(E(21), 'حاتم تجريبي', A, DEPT_CASH, { jobTitleId: ATM_TITLE }),
+  employee(E(22), 'رامي تجريبي', B, DEPT_B, { jobTitleId: ATM_TITLE }),
+  employee(E(23), 'وائل تجريبي', A, DEPT_A, { jobTitleId: ATM_TITLE, status: 'exited' }),
+];
+
 const seams = vi.hoisted(() => ({
   source: vi.fn(),
+  titles: vi.fn(),
   byDepartment: vi.fn(),
+  byJobTitles: vi.fn(),
   employees: vi.fn(),
   roles: vi.fn(),
   links: new Map<string, string>(),
 }));
 vi.mock('../../../platform/directory', () => ({
   listDirectoryEmployeesByDepartment: seams.byDepartment,
+  listDirectoryEmployeesByJobTitles: seams.byJobTitles,
   getDirectoryEmployees: seams.employees,
 }));
 vi.mock('../../../platform/organization', () => ({
@@ -78,6 +90,9 @@ vi.mock('../../../platform/organization', () => ({
   },
 }));
 vi.mock('../leaders/leaders.service', () => ({ atmLeadersService: { source: seams.source } }));
+vi.mock('../crew-roles/crew-job-titles.service', () => ({
+  crewJobTitlesService: { configured: seams.titles },
+}));
 vi.mock('../crew-roles/crew-role.repository', () => ({
   atmCrewRoleRepository: { findByEmployees: seams.roles },
 }));
@@ -99,6 +114,12 @@ beforeEach(() => {
   seams.links = new Map();
   seams.source.mockReset();
   seams.source.mockResolvedValue(source([DEPT_A, DEPT_B, DEPT_L], 'byName'));
+  seams.titles.mockReset();
+  seams.titles.mockResolvedValue([]);
+  seams.byJobTitles.mockReset();
+  seams.byJobTitles.mockImplementation(async (ids: string[]) =>
+    titled.filter((p) => p.jobTitleId != null && ids.includes(p.jobTitleId)),
+  );
   seams.byDepartment.mockReset();
   seams.byDepartment.mockImplementation(async (ids: string[]) =>
     people.filter((p) => p.departmentId !== null && ids.includes(p.departmentId)),
@@ -158,6 +179,48 @@ describe('the leader list’s departments, per branch', () => {
 
   it('drops somebody who has left', async () => {
     expect(ids((await atmCrewPeople(A, [])).people)).not.toContain(E(3));
+  });
+});
+
+describe('the ticked job titles (§21, RT-4)', () => {
+  it('titles ticked: the job-title lookup, not the department one — a cash holder listed', async () => {
+    seams.titles.mockResolvedValue([ATM_TITLE]);
+    const a = await atmCrewPeople(A, []);
+    expect(a.source).toBe('jobTitles');
+    expect(seams.byJobTitles).toHaveBeenCalledWith([ATM_TITLE]);
+    expect(seams.byDepartment).not.toHaveBeenCalled();
+    // E(21) holds the title in a cash-transfer department; E(1), E(2), E(6) of the ATM department
+    // hold none of the ticked titles and are not listed.
+    expect(ids(a.people)).toEqual([E(21)]);
+    expect(a.people[0]).toMatchObject({ inCrew: true, branchId: A });
+  });
+
+  it('titles ticked: another branch’s holder and one who has left are not listed', async () => {
+    seams.titles.mockResolvedValue([ATM_TITLE]);
+    const a = await atmCrewPeople(A, []);
+    expect(ids(a.people)).not.toContain(E(22));
+    expect(ids(a.people)).not.toContain(E(23));
+    expect(ids((await atmCrewPeople(B, [])).people)).toEqual([E(22)]);
+  });
+
+  it('titles ticked: a seated person without one is named `inCrew: false`', async () => {
+    seams.titles.mockResolvedValue([ATM_TITLE]);
+    const a = await atmCrewPeople(A, [E(1)]);
+    expect(a.people.find((p) => p.employeeId === E(1))).toMatchObject({ inCrew: false });
+    expect(a.people.find((p) => p.employeeId === E(21))).toMatchObject({ inCrew: true });
+  });
+
+  it('titles ticked in capitals: asked lower-cased', async () => {
+    seams.titles.mockResolvedValue([ATM_TITLE.toUpperCase()]);
+    expect(ids((await atmCrewPeople(A, [])).people)).toEqual([E(21)]);
+    expect(seams.byJobTitles).toHaveBeenCalledWith([ATM_TITLE]);
+  });
+
+  it('no title: the department path, unchanged', async () => {
+    const a = await atmCrewPeople(A, []);
+    expect(a.source).toBe('byName');
+    expect(seams.byJobTitles).not.toHaveBeenCalled();
+    expect(ids(a.people).sort()).toEqual([E(1), E(2), E(6)].sort());
   });
 });
 

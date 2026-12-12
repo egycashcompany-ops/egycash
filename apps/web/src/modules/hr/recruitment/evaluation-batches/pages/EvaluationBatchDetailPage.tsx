@@ -32,7 +32,7 @@ const withTyped = (options: readonly string[], value: string): string[] =>
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Field, Input, Select } from '../../../../../shared/ui/form';
 import { DataTable, type Column } from '../../../../../shared/ui/DataTable';
-import { EditIcon } from '../../../../../shared/ui/icons';
+import { EditIcon, PlusIcon } from '../../../../../shared/ui/icons';
 import { BulkActionBar } from '../../../../../shared/ui/BulkActionBar';
 import { useTableSelection } from '../../../../../shared/ui/useTableSelection';
 import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
@@ -42,6 +42,7 @@ import { formatDate, formatDateTime, localized } from '../../../../../shared/lib
 import { downloadRecruitmentFile, fileDownloadTicket } from '../../applicants/api/applicant-api';
 import { IdCardHoverIcon } from '../../applicants/components/IdCardHoverIcon';
 import { BatchItemBadge, BatchPackageBadge, BatchStatusBadge } from '../components/BatchStatusBadge';
+import { GenerateBatchDialog } from '../components/GenerateBatchDialog';
 import {
   useBulkBatchItems,
   useCancelEvaluationBatch,
@@ -99,6 +100,8 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   const saveAddress = useSetBatchItemAddress(id);
   const [addressFor, setAddressFor] = useState<BatchItemDto | null>(null);
   const [address, setAddress] = useState({ line1: '', city: '', governorate: '' });
+  // Until the batch is issued its membership is open: more eligible applicants can join it.
+  const [addOpen, setAddOpen] = useState(false);
 
   const items = useMemo(() => batch?.items ?? [], [batch]);
   const rowIds = useMemo(() => items.filter((i) => i.result !== 'voided').map((i) => i.applicantId), [items]);
@@ -372,6 +375,12 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
         ]}
         actions={
           <div className="flex flex-wrap gap-2">
+            {isDraft && (
+              <Button variant="secondary" onClick={() => setAddOpen(true)}>
+                <PlusIcon className="h-4 w-4" />
+                {t('batches.add.open')}
+              </Button>
+            )}
             {isDraft && (
               <Button
                 loading={issue.isPending}
@@ -792,6 +801,16 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
           </Select>
         </Field>
       </Dialog>
+
+      {isDraft && (
+        <GenerateBatchDialog
+          phaseId={batch.phaseId}
+          open={addOpen}
+          addTo={{ id: batch.id, code: batch.code, version: batch.version }}
+          onClose={() => setAddOpen(false)}
+          onCreated={() => setAddOpen(false)}
+        />
+      )}
     </PageContainer>
   );
 };

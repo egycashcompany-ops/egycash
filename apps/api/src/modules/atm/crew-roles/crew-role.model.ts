@@ -1,7 +1,9 @@
-// «القادة والأخصائيون» — whether a person is a leader or a specialist on the ATM crew board
-// (docs/12-planning/atm-crew-board.md §8.2, §9, D9, X-10).
+// «القادة والأخصائيون» — whether a person is a leader, a specialist or (§21) a reserve on the ATM
+// crew board (docs/12-planning/atm-crew-board.md §8.2, §9, §21, D9, X-10).
 //
-// B3 «وعاوز شاشة اقدر احدد برضو هو اخصائى ولا قائد». A role is a fact about the PERSON, and HR may
+// B3 «وعاوز شاشة اقدر احدد برضو هو اخصائى ولا قائد», and since 2026-12-08 «وانا احدد قائد ولا اخصائى
+// ولا احتياطى»: the enum is `ATM_CREW_ROLES`, so a stored row keeps its role and no migration was
+// needed (RT-6). A role is a fact about the PERSON, and HR may
 // move the person: one row per employee, read by employee, so the role follows him. `branchId`
 // records the branch it was set under — for the audit and the branch signal — and decides nothing.
 // No row = specialist (D7).

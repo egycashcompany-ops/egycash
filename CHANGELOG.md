@@ -11,6 +11,13 @@ its entry here in the same PR.
 
 ### Security
 
+- **Two MongoDB driver advisories are waived until 2027-01-08.** «سماح 30 يوم + ترقية لوحدها».
+  GHSA-qmhq-mh7j-xr7c (critical: SRV validation can redirect database traffic, mongodb <7.8.0) and
+  GHSA-77w5-j825-v4qm (high: a timeout can expose another user's reply, mongodb 6.11–6.21) were
+  published after main's last green audit (2026-12-08) and fail the dependency audit on every pull request. Every mongoose 8.x
+  pins the driver to ~6.20.0, so the fix is mongoose 9 (driver ~7.9), a major upgrade of the whole
+  API, done as its own change before the waivers expire.
+
 - **unzipper 0.10.14 → 0.12.5 (GHSA-2756-j7rr-9464, high: Zip Slip in `Extract`)** — fixed, not
   waived. exceljs 4.4.0, the latest release, pins `unzipper@^0.10.11`, so the root `overrides` now
   pin `"unzipper": "^0.12.5"`. The API uses only exceljs's streaming `WorkbookReader`
@@ -1079,6 +1086,18 @@ its entry here in the same PR.
     for the 1,800 rows of a company-wide board, 3,900 for a branch's 900; now 1,800 and 900). The
     ATM boot index step builds the new ones and drops the old by name; dropping an index removes no
     row. Suite `tests/integration/atm-board-work-day.spec.ts`.
+- **The ATM crew by job title, and «احتياطي»** (`docs/12-planning/atm-crew-board.md` §21, S13; the
+  owner, 2026-12-08: «atm/crew-roles عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير القطاع يظهر
+  فى شاشة / وانا احدد قائد ولا اخصائى ولا احتياطى / /atm/crew-board دى الاحتياطى يظهر مكان القائد بس
+  فى الاخر خالص لون مختلف عن القادة», then «خانة القائد بس» and «أعلّم عليها في الإعدادات»; and of
+  cash transfer: «نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى هبقى ابعتهملك»).
+  «القادة والأخصائيون» lists the ATM employees by job title once the titles are ticked on «إعدادات
+  الصراف الآلي» («طاقم الصراف الآلي — الوظائف», new; until then the leader list's departments, as
+  before), and sets each person «قائد», «أخصائي» or «احتياطي». On «لوحة تشغيلة الصراف الآلي» the
+  reserves are listed at the end of the leaders' pool, in a colour of their own, and take the leader's
+  slot only; somebody already seated stays. Cash transfer is not changed: a holder of a ticked title
+  in a cash-transfer department is still offered there, until the owner sends cash transfer's own
+  titles. (S13)
 
 - **ATM crew board («لوحة تشغيلة الصراف الآلي») — a vehicle's morning and evening rows are one card,
   and a row without a vehicle gets «+»** (`docs/12-planning/atm-crew-board.md`, revision 5). The owner

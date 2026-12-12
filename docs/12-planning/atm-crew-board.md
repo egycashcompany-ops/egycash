@@ -55,14 +55,27 @@ and makes K-8 intended; G-27 and G-28 are closed as moot. The code review of §2
 log) made every gesture of the boards refuse such a person a new seat, as the saves do; gave his held
 seat its own words; let the CIT saves find a marked person sent by an id in capitals; and corrected
 the contracts' and the ATM files' comments.
-What is left is the release work of §13.1–§13.2: the data checks, the deploy and the by-hand check of
+**§21 is built (S13, 2026-12-08; as built: §21.13):** on 2026-12-08 the owner asked that «القادة والأخصائيون» list
+everybody holding one of the ATM job titles he ticks — «عاوز ا ى حد الوظيفة بتاعته فى الوظايف دى ما عدا
+مدير القطاع يظهر فى شاشة» — and for a third role, «احتياطي», shown at the very end of the ATM board's
+leaders in a colour of its own; asked, a reserve sits in the leader's slot only («خانة القائد بس»), and
+the titles are a setting he ticks («أعلّم عليها في الإعدادات»). §21 adds one ATM setting,
+`atm.crewJobTitleIds` (empty: today's people) and the role `reserve` with B2 extended to it; cash
+transfer is unchanged, S8 included — the owner, later that day: «نقل الاموال ليه قادة واخصائيين تانيين
+ملكش دعوة به دلوقتى» (RT-cit), so the code review of §21 reverted the subtraction by job title S13 had
+built (RT-15) — and G-29 stays open. It changes §20's ATM people source (RM-4) while a title is
+ticked, and B2 (RM-5) on every install; six gaps are new (G-30…G-35). Its Plan check and its code
+review are in the Review log.
+What is left is the release work of §13.1–§13.2: the data checks (§21.10's three counts among
+them), the deploy — then the owner ticks the titles and sets the reserves — and the by-hand check of
 §10.15 in a browser.
 **Sources:** this document is the record of the owner's words and answers (§3.1) and of the decisions
 D1–D12 (§3.2), both quoted in full. Every other claim cites code.
 **Targets:** module `operations` (the CIT board, the new «القطاعات» list), module `atm` (the new board
 and its roles screen; this manifest grows and no second one is added,
 `apps/api/src/modules/atm/atm.module.ts:1-10`), one Fleet read file, two new pure contract files and
-one shared function (`branchChoices`). No setting is added.
+one shared function (`branchChoices`). No setting is added — *since §21 (RT-1), one ATM setting:
+`atm.crewJobTitleIds`*.
 **Code anchors:** every claim about existing code cites `file:line` or a symbol on branch
 `claude/atm-operations-ecms-442l5r` at `20418203` (= main; the next commit adds only this document).
 No value from real data appears here. Names, codes and ids in tests and fixtures are invented
@@ -193,6 +206,7 @@ tests.
 18. The crew job titles, and the day box without its words (S10) — superseded by §20 except JT-9
 19. The crew pages open on a branch (S11)
 20. The crew roles set by hand (S12)
+21. The ATM crew by job title, and the reserve (S13) — designed, not built
 - Appendix A. i18n keys (ar + en)
 - Appendix B. Code bodies
 - Appendix C. Existing specs each slice edits
@@ -208,6 +222,7 @@ tests.
 | JT-words, JT-titles | the owner's request on the day box's words and the crew job titles (2026-12-06); JT-titles superseded by §20 | §3.1, §18.1 |
 | OB-open, OB-cit | the owner's request that the crew pages open with data at once, and his answer for cash transfer (2026-12-06) | §3.1, §19.1 |
 | RH-cit, RH-cit-read, RH-told, RH-atm | the owner's words replacing the crew job titles with roles set by hand, as asked and told back (2026-12-06) | §3.1, §20.1 |
+| RT-req, RT-slot, RT-set, RT-cit | the owner's request for the ATM crew by job title and the reserve, his two answers, and his word that cash transfer is not changed now (2026-12-08) | §3.1, §21.1 |
 | D1–D12 | the binding decisions | §3.2 |
 | X-1…X-14 | where the code disagrees with a decision, and the smallest correction | §4.1 |
 | R-1…R-13 | resolutions between the two joined sections | §4.2 |
@@ -218,14 +233,15 @@ tests.
 | items 47–50; #1…#46 | the review's merged findings (stages A–C; stages D–E) | Review log |
 | re-run Z1…Z6, re-run R1…R10 | the re-run's verified findings (zoom-out; implementation readiness), always written with «re-run» — not the resolutions R-1…R-13, nor stage D–E's reviewer items («zoom-out Z6», «readiness R8») | Review log; §3.2's second table |
 | P1–P6 | opt-in props on the shared web pieces | §10.4 |
-| S0–S12 | implementation slices (commits of one pull request; S8 after the owner's request of §16.1, S9 after his answer of §17.1; S10, after the merge of PR #859, after his request of §18.1; S11 after his request of §19.1; S12 after his words of §20.1, replacing S10 but its day box) | §15, §16, §17, §18, §19, §20 |
+| S0–S13 | implementation slices (commits of one pull request; S8 after the owner's request of §16.1, S9 after his answer of §17.1; S10, after the merge of PR #859, after his request of §18.1; S11 after his request of §19.1; S12 after his words of §20.1, replacing S10 but its day box; S13, after the merge of PR #869, after his request of §21.1 — designed) | §15, §16, §17, §18, §19, §20, §21 |
 | S8-1…S8-10 | S8's decisions | §16.2 |
 | CP-1…CP-12 | the crew-picking screens' decisions (S9) | §17.2 |
 | JT-1…JT-10 | the crew job titles' decisions (S10) — superseded by §20 but JT-9 | §18.2 |
 | OB-1…OB-7 | where the crew pages open (S11) | §19.2 |
 | RM-1…RM-9 | the crew roles set by hand (S12) | §20.2 |
+| RT-1…RT-17 | the ATM crew by job title, and the reserve (S13) | §21.2 |
 | K-1…K-12 | risks | §14.1 |
-| G-1…G-29 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3; G-22, G-23 from S8, G-22 closed by the code review of 2026-12-02; G-24 from that review; G-4 closed by §17; G-25, G-26 from §17; G-27, G-28 from §18, closed as moot by §20; G-29 from §20) | §14.2, §16.8, §17.7, §18.8, §20.8 |
+| G-1…G-35 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3; G-22, G-23 from S8, G-22 closed by the code review of 2026-12-02; G-24 from that review; G-4 closed by §17; G-25, G-26 from §17; G-27, G-28 from §18, closed as moot by §20; G-29 from §20; G-30…G-34 from §21; G-35 from the code review of §21, which folded G-32 into it) | §14.2, §16.8, §17.7, §18.8, §20.8, §21.12 |
 | F-1…F-6 | follow-ups, not in this work | §14.4 |
 | D-M1…D-M8, DM-n | decisions of the ATM map spec | `docs/12-planning/atm-map-zones.md` §2 |
 | PC-12 | the decision that wrote the branch-scope rule once in `shared/base` | `docs/12-planning/administration-module-decisions-and-phases.md:97` |
@@ -587,6 +603,18 @@ side; cash transfer — the ticked department decides who is in «كشف الأ�
 there; ATM — its people as they are, and he marks the roles on «القادة والأخصائيون»; on both boards an
 unmarked person does not show until marked; the removal of «يوم التشغيلة» (§18 JT-9) and the default
 branch (§19) stay.
+
+**Request and answers, 2026-12-08** (§21), with HR's «الوظيفة» multi-select pasted: fifteen ATM job
+titles ticked, «مدير قطاع الصراف الالى» not (the list is in §21.1).
+
+| # | Words | What it decides |
+|---|---|---|
+| RT-req | «atm/crew-roles عاوز ا ى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير القطاع يظهر فى شاشة / وانا احدد قائد ولا اخصائى ولا احتياطى / /atm/crew-board دى الاحتياطى يظهر مكان القائد بس فى الاخر خالص لون مختلف عن القادة» | «القادة والأخصائيون» lists everybody holding one of the ticked job titles (every ATM title but the sector manager's), whatever his department; the owner sets each «قائد», «أخصائي» or «احتياطي»; on the ATM board the reserves show in the leaders' pool, at its very end, in a colour of their own (§21, RT-1…RT-13). |
+| RT-slot (question) | where a reserve may sit (the question put to the owner) | — |
+| RT-slot (answer) | «خانة القائد بس» | A reserve sits in «القائد» only, never «أخصائي 1» or «أخصائي 2» (§21, RT-7). |
+| RT-set (question) | how the job titles are chosen (the question put to the owner) | — |
+| RT-set (answer) | «أعلّم عليها في الإعدادات» | The titles are a setting he ticks on «إعدادات الصراف الآلي»; a title added later needs no code change (§21, RT-1). |
+| RT-cit (later the same day) | «الصراف الالى له قادة واخصائيين لوحدهم اللى انا بعتهم / نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى هبقى ابعتهملك» | ATM's leaders and specialists are the titles he sent; cash transfer has other titles, which he will send. Nothing of cash transfer changes now: S8 stays by department (§21, RT-15); until he sends them, G-35. |
 
 **Approvals, 2026-12-01.** «انطلق» (after the first requests: go). «كمّل، ولما الـ CI يخضر أدمجه»
 (continue, and merge once CI is green): the approval to build this scope and merge the pull request
@@ -981,16 +1009,18 @@ newly placed (RM-3).
   derivation lives once in `atm/crew/crew-people.ts`; the board and the roles screen both call it
   (§8.6 step 8). §18 (JT-6) kept only an ATM crew job title; **§20 removed it** (RM-4): the people are
   the leader list's people of the branch again, whatever their title. The board's pools list only
-  those whose role is recorded on «القادة والأخصائيون» (RM-5).
+  those whose role is recorded on «القادة والأخصائيون» (RM-5). **Since §21 (RT-4):** while
+  `atm.crewJobTitleIds` holds titles, the people are the branch's employed holders of those titles,
+  whatever their department; while it is empty, as above.
 
 ### 5.6 Leader or specialist — the two boards decide differently
 
 | | CIT (unchanged) | ATM (new, B3/D9) |
 |---|---|---|
 | Fact | Operations' requirement flags `isCaptain` / `isSpecialist` on «متطلبات الطاقم» (`crew.routes.ts:66-86`; `crew-requirements.service.ts:155-195`) | `atm_crew_roles.role`, set on «القادة والأخصائيون» (§9) |
-| Roles | captain, specialist, dual (`crewRoleOf`, `operations.ts:2115-2122`) | leader, specialist |
+| Roles | captain, specialist, dual (`crewRoleOf`, `operations.ts:2115-2122`) | leader, specialist; **since §21 (RT-6)** reserve too |
 | No row | specialist; **since §20 (RM-2, RM-3)** in neither of the board's pools, and no slot takes him newly — the role is only the one marked | specialist (D7) where he already sits; **since §20 (RM-5, RM-6)** in neither of the board's pools, and the save refuses him newly placed (`NO_ROLE`) — §18's job-title role is gone |
-| Slot rule | `fitsCrewSlot`: captain slot ← captain or dual; specialist slots ← specialist or dual (`operations.ts:2132-2133`) | `atmCrewSlotFits`: leader slot ← either; specialist slots ← specialist only (B2) |
+| Slot rule | `fitsCrewSlot`: captain slot ← captain or dual; specialist slots ← specialist or dual (`operations.ts:2132-2133`) | `atmCrewSlotFits`: leader slot ← either; specialist slots ← specialist only (B2); **since §21 (RT-7)** the leader slot also ← a reserve, the specialist slots never |
 
 **Four things called "leader".** (1) The ATM board's «قائد»: role `leader` in `atm_crew_roles`, the
 person in the leader slot. (2) The **maintenance leader list**: the names the leader pickers offer when
@@ -1457,6 +1487,7 @@ no I/O: it also declares the board's wire — `AtmCrewBoardQuerySchema`, `SaveAt
 ```ts
 export const ATM_CREW_SHIFTS = ['morning', 'evening', 'both'] as const;   // «صباحي» «مسائي» «صباحي ومسائي»
 export const ATM_CREW_ROLES = ['leader', 'specialist'] as const;          // «قائد» «أخصائي»
+//   since §21 (RT-6): ['leader', 'specialist', 'reserve'] — «احتياطي», the leader's slot only (RT-7)
 export const ATM_CREW_SLOTS = ['leader', 'specialist1', 'specialist2'] as const;
 export const ATM_CREW_VAN_SLOTS = ['main', 'evening'] as const;
 /** D10 — what the two words mean, Cairo wall clock (atm.ts:1008-1011; atm/shared/cairo-time.ts:107-120). */
@@ -1549,7 +1580,7 @@ inside the save's transaction — `null` → 409 `ATM_CREW_PLAN_STALE`. The zone
 holds no fact).
 
 **`atm_crew_roles`** — `atm/crew-roles/crew-role.model.ts` (new, D9, X-10): `employeeId` (required),
-`role` (`'leader' | 'specialist'`), `branchId` (the branch it was set under: audit and the branch
+`role` (`'leader' | 'specialist'`; since §21, RT-6, `'reserve'` too), `branchId` (the branch it was set under: audit and the branch
 signal) + base fields; `{ employeeId: 1 }` unique partial `{ isDeleted: false }` `ux_employee`. Reads go
 by employee, so the role follows the person. No row = specialist.
 
@@ -1586,6 +1617,10 @@ catalogs do not cross:
   re-exports them, so its callers do not change.
 
 ### 8.4 Settings — none added; the leader list's setting is the crew list (D8, R-5)
+
+> **Since §21 (RT-1, RT-4):** one ATM setting is added, `atm.crewJobTitleIds` — the crew's HR job
+> titles, ticked on a card of its own. While it holds titles, the crew is their holders; the leader
+> list's setting below is the crew list only while it is empty. The leader pickers are unchanged.
 
 The ATM crew departments are the existing `atm.maintenanceLeaderDepartmentIds` (`atm/atm.settings.ts:31-44`),
 ticked on `/atm/settings` «موظفو الصراف الآلي — قائمة القائد», read through the leader list's own source
@@ -1760,7 +1795,7 @@ plus its van-less rows (K-9).
 | 2 | `date < today(Cairo)` | 422 `ATM_CREW_DAY_IN_PAST` `{ field: 'body.date', code: 'MIN_DATE', message: today }` |
 | 3 | every `id` names a live row of `branchId ∈ filedAs` and `date` | 400 `{ field: 'body.rows.i.id', code: 'UNKNOWN_ROW' }` |
 | 4 | newly placed vans (a new row with a van, or a van other than the saved row's): `vanFacts` + the ATM ids + `filedAs` + workshop on the day | 422 `ATM_CREW_VEHICLE_REFUSED`, one detail per row `{ field: 'body.rows.i.vehicleId', code: 'NOT_ACTIVE' \| 'NOT_ATM' \| 'OTHER_BRANCH' \| 'IN_WORKSHOP', message: vehicleCode }`; `IN_WORKSHOP` only for a van not on the day's Fleet roster (CIT's rule, T11); an id absent from `vanFacts` (Fleet holds no car with that id) → `NOT_ACTIVE`, message the id, as on CIT (§7.6; re-run R3) |
-| 5 | newly placed people (a person in a slot the saved row did not hold them in, or any person of a new row): in `people` with `inCrew`, not exited, not away, a role recorded (since §20, RM-6), role fits the slot | 422 `ATM_CREW_PERSON_REFUSED` `{ field: 'body.rows.i.<slot>', code: 'NOT_CREW' \| 'EXITED' \| 'ABSENT' \| 'ON_LEAVE' \| 'NO_ROLE' \| 'WRONG_SLOT', message: employeeId }` |
+| 5 | newly placed people (a person in a slot the saved row did not hold them in, or any person of a new row): in `people` with `inCrew`, not exited, not away, a role recorded (since §20, RM-6), role fits the slot | 422 `ATM_CREW_PERSON_REFUSED` `{ field: 'body.rows.i.<slot>', code: 'NOT_CREW' \| 'EXITED' \| 'ABSENT' \| 'ON_LEAVE' \| 'NO_ROLE' \| 'WRONG_SLOT', message: employeeId }`; since §21, `RESERVE_SLOT` for a reserve in a specialist's slot (RT-9) |
 | 6 | newly chosen `sectorId` / `shiftTypeId` live and active (a kept archived one stays) | 422 `ATM_CREW_UNKNOWN_SECTOR` / `ATM_CREW_UNKNOWN_SHIFT_TYPE` `{ field: 'body.rows.i.sectorId' \| 'body.rows.i.shiftTypeId' }` |
 | 7 | direction: `directionResolver()` with the saved row's text as `kept` | 400 `TOO_SMALL` / `TOO_BIG` (the CIT rule) |
 | 8 | transaction (`unitOfWork`, `platform/kernel/unit-of-work.ts:5`): the CAS on the board branch's day head, `(branchId, date)` (§8.2) | 409 `ATM_CREW_PLAN_STALE` |
@@ -1785,7 +1820,7 @@ a plan save sends its date; a role save sends `null` (every date of the branch).
 | `ATM_CREW_DAY_IN_PAST` | 422 | `MIN_DATE` |
 | `ATM_CREW_VEHICLE_REFUSED` | 422 | `NOT_ACTIVE`, `NOT_ATM`, `OTHER_BRANCH`, `IN_WORKSHOP` |
 | `ATM_CREW_VEHICLE_TAKEN` | 409 | — (another branch's row holds the van in that slot; the field names the row) |
-| `ATM_CREW_PERSON_REFUSED` | 422 | `NOT_CREW`, `EXITED`, `ABSENT`, `ON_LEAVE`, `NO_ROLE` (since §20), `WRONG_SLOT` |
+| `ATM_CREW_PERSON_REFUSED` | 422 | `NOT_CREW`, `EXITED`, `ABSENT`, `ON_LEAVE`, `NO_ROLE` (since §20), `WRONG_SLOT`, `RESERVE_SLOT` (since §21) |
 | `ATM_CREW_PERSON_TAKEN` | 409 | — (another branch's row seats the person in that shift) |
 | `ATM_CREW_UNKNOWN_SECTOR` | 422 | — |
 | `ATM_CREW_UNKNOWN_SHIFT_TYPE` | 422 | — |
@@ -1908,6 +1943,8 @@ The roles screen lists the people of §5.5: the leader list's departments (`atm.
 ticked on the existing card «موظفو الصراف الآلي — قائمة القائد». The card, its endpoints
 `GET/PUT /atm/leaders/departments` (`atm/leaders/leaders.routes.ts:36-48`) and their answers are not
 changed; only the card's hint gains the crew board's name (App. A.4). No new prefix, endpoint or card.
+*Since §21 (RT-1, RT-4): while `atm.crewJobTitleIds` holds titles, the roles screen lists their holders
+instead, and a new card on `/atm/settings` ticks them (`/atm/crew-job-titles`).*
 
 ---
 
@@ -2132,6 +2169,10 @@ carries these pieces.
 | P6 | `lib/crew-swap.ts` + `components/CrewSwapDialog.tsx` | `SwapModel { capacity; fits(role, slot); fields: readonly SwapField[] }`, threaded through `swapRows` / `replaySwap`; `CIT_SWAP_MODEL = { CREW_SLOT_CAPACITY, fitsCrewSlot, SWAP_FIELDS }` replaces, in `crew-swap.ts`, the slot rule and capacity at `:265, 303` and `SWAP_FIELDS` at `:100, 337, 579, 620`; `SwapField` widened to the keys of the row type it is given (`R extends PlanRow`); the dialog takes `model?` and draws `model.fields` (`CrewSwapDialog.tsx:575`); its four slot labels (`:246, 409, 559, 566`) ask `operations.crewPlan.columns.<slot>` through `scopedKey(scope, …)` | `CIT_SWAP_MODEL` | `ATM_SWAP_MODEL` (§10.7) |
 | P7 | `components/CrewPlanControls.tsx` `RowColourPicker` / `RowColourSwatches` (2026-12-08) | `byHand?: boolean` — the row takes only the colour picked on it: no «لون النوع», «بدون لون» is null (a row saved as `'none'` counts as none, `isColourChange`), null draws no colour over the type's, a swatch names its colour alone | `false` (CIT's three states) | `true` (DA-10 revised) |
 
+*Since §21 (RT-16): P8, a pool's `tail` (`CrewPlanPools.tsx`), P9, one more role in its own tone
+(`CrewPlanExtraRoleProvider`, `crew-plan-tone.tsx`), and P3's `extraLast` — each defaulting to
+today's, so CIT draws as before.*
+
 **The `scopedKey` call sites.** Three pieces call a key ATM must say differently straight through
 `t()`, so `ATM_WORDS` would never reach them: the pool's empty line (`CrewPlanPools.tsx:228`), the
 slot list's empty line (`CrewSlotPicker.tsx:404`), both ``t(`operations.crewPlan.pools.empty.${…}`)``,
@@ -2271,7 +2312,7 @@ export interface AtmPlanRow extends PlanRow {   // PlanRow: crew-plan.ts:98-143
 | `rebaseAtmDraft(draft, base, next)` | CIT `rebaseDraft` (`:941-964`) with `atmSameRow`; untouched → `next` |
 | `toAtmPlan(day, branchId, version, filedAs, rows)` → `{ body: SaveAtmCrewPlan; keys: string[] }` | `filedAs` sent back exactly as the board answered it (§8.7 step 1); every row that is content, in drawn order (`keys[i]` = the row of `rows[i]`, for refusals): a person, any field, an evening row, `shift !== 'morning'`, or an off-roster van with no evening row (the van is its content). Not sent: a blank «صباحي» main row of a roster van, or of a van whose evening row holds it; a blank van-less row; a NEW van-less row with no person and no field whatever its shift — the server creates none (`isNothing`, §8.7, §8.10; code review 2026-12-02). A saved van-less row keeps its shift as content: the server updates it. Revision 5: a row of a pair is content, and carries its `pairToken`; every other row sends `pairToken: null` |
 | `atmPlanRefusal(error, keys, people, vans)` | a server detail `body.rows.i.<field>` → `{ key, box, message }` (App. A.3) |
-| `atmCrewMember(person)` → `OperationsCrewMemberDto` | the one adapter: requirements `{ isCaptain: role === 'leader', isSpecialist: role === 'specialist', every other flag false }`, `hasWeapon/hasLicense/hasTemporaryLicense: false`, `assignedVehicleId: null`, `availability` — so every chip, pool and card reads green leader / red specialist (`CrewPlanChip.tsx:3-5`) |
+| `atmCrewMember(person)` → `OperationsCrewMemberDto` | the one adapter: requirements `{ isCaptain: role === 'leader', isSpecialist: role === 'specialist', every other flag false }`, `hasWeapon/hasLicense/hasTemporaryLicense: false`, `assignedVehicleId: null`, `availability` — so every chip, pool and card reads green leader / red specialist (`CrewPlanChip.tsx:3-5`). Since §21 (§21.5): a reserve is `isCaptain`, drawn in his own tone through P9 |
 | `atmRowShortfall(row)` | DA-16 |
 | `atmLooseNumber(rows, key)` | DA-24 |
 | `ATM_SWAP_MODEL` | `{ capacity: 1, fits: atmFitsForSwap, fields: ['sectorId','direction','plannedTime','shiftTypeId','rowColour'] }` |
@@ -2362,6 +2403,9 @@ No «ملاحظات» anywhere: table, Excel, swap fields, undo words (A2).
   clashing seat — picking moves the person), `away`.
 - **Hover card** — the CIT card through P4/P5: phone shown to `atmCrew.view`, no requirement flags,
   attendance line on.
+- **Since §21** (RT-7–RT-12): a reserve takes «القائد» only (B2 extended); he is listed at the very
+  end of «القادة» under «الاحتياطي · N» in his own tone, last in «القائد»'s list, and refused in a
+  specialist's slot in words that name him a reserve (RT-9); a seat he already holds stays.
 
 ### 10.11 The free-car list on ATM — the vans a van-less row may take
 
@@ -2423,6 +2467,8 @@ vans of the payload not held in the draft for S's van slot — group `other`, un
   optimistic, rolled back with a toast on refusal), a toast «تم: … قائدًا / أخصائيًا».
 - `canPlan === false` → the control is disabled and `ViewOnlyMark` states why.
 - `peopleSource === 'none'`, or configured with nobody in the branch → the notices of §10.8 item 4.
+- **Since §21** (RT-5, RT-13): three options «قائد» / «أخصائي» / «احتياطي», four counts, the line
+  that says which source lists the people, and `emptyTitles`; G-29 unchanged.
 
 ### 10.14 `/atm/settings` — no new card (R-5)
 
@@ -2431,6 +2477,8 @@ vans of the payload not held in the draft for S's van slot — group `other`, un
 name (App. A.4), because its ticks now choose the ATM board's people too (since §20 the hint says
 those people are listed on «القادة والأخصائيون» and the board offers only those set there, §20.5; §18's
 job-title words are gone); the card's save also marks the crew board stale (§10.6).
+*Since §21 (RT-1): one new card, «طاقم الصراف الآلي — الوظائف» (`CrewJobTitlesCard.tsx`), right after
+this one, and this card's hint says its people are listed only while no title is ticked (§21.7).*
 
 ### 10.15 `AtmDisplayScope` — the layout risk
 
@@ -3109,6 +3157,7 @@ The steps CI runs (`.github/workflows/ci.yml`), each of which every commit passe
    until ticked; anybody already on a row stays there); and the ATM people of each branch with and
    without a role on «القادة والأخصائيون». Give the counts to the owner before the deploy, so the marks
    are set before the boards are used (§13.2 item 6).
+8. **The crew's job titles (§21).** Before the titles are ticked: §21.10's three counts.
 
 ### 13.2 Deploy, in order
 
@@ -3135,7 +3184,7 @@ The steps CI runs (`.github/workflows/ci.yml`), each of which every commit passe
    shape on CIT plans its holder's home branch (`cashCrewPlansInBranch`, K-3; re-run Z6).
    `operationsCatalog.manage` (existing) maintains «القطاعات». CIT grants are
    unchanged; their scopes now matter (§13.1 item 4).
-5. **Settings:** nothing new. On `/atm/settings`, the existing card «موظفو الصراف الآلي — قائمة القائد»
+5. **Settings:** nothing new (since §21, one — item 9). On `/atm/settings`, the existing card «موظفو الصراف الآلي — قائمة القائد»
    now also chooses the ATM board's and «القادة والأخصائيون»'s people, each in their branch (R-5). Leave
    the name rule if each branch's ATM department is named «الصراف الآلي»; if departments are ticked,
    tick each branch's copy — a branch whose copy is not ticked has no crew, and its board says so
@@ -3160,6 +3209,8 @@ The steps CI runs (`.github/workflows/ci.yml`), each of which every commit passe
    have no reader; the ATM card's setting is the one it always was. The old permission sync deletes the `atmCrew.*`
    keys (`platform/rbac/rbac.service.ts:627`), so the two ATM navigation rows the new seed added reach
    nobody; a lasting rollback retires them (`retireApplications`, `apps/api/src/seed-navigation.ts:1733`).
+9. **§21 (S13):** deploy, then tick the titles on «طاقم الصراف الآلي — الوظائف» and set the reserves on
+   «القادة والأخصائيون» (§21.10); its rollback is §21.10's.
 
 ### 13.3 CHANGELOG and documents
 
@@ -3172,7 +3223,8 @@ right after the board's (§17), **S10** → one entry under «Changed» (§18), 
 entry's words on the leaders' pool, **S11** → one entry under «Changed» (§19), which also amends the
 S9 entry's words on where its screens open, and the S10 entry's on the settings' words (§18.5),
 **S12** → the S10 entry REPLACED by the final behaviour (§20: the roles set by hand; the day box's words
-kept), which amends the ATM entry's words on the leaders' pool again; the S11 entry kept. S2, S4, S5
+kept), which amends the ATM entry's words on the leaders' pool again; the S11 entry kept; **S13** → one
+entry under «Changed» (§21.10). S2, S4, S5
 and S6 add no entry, and their file lists name no `CHANGELOG.md` (§15).
 
 > **Changed** — `branchChoices` (shared): what a one-branch page offers, with each board's plan rule
@@ -3333,6 +3385,13 @@ Documents (in the slice that makes the change true):
     الطاقم» would list and count only his branches' people — F-3; «تسليم المحصنات»'s captain card
     would name only his branches' captains. Split them too, or keep them company-wide? Built only on
     an explicit yes.
+16. **G-30** (§21) — In the list «القائد» opens, should the reserves come last, after the specialists
+    (as designed: «فى الاخر خالص»), or right after the leaders?
+17. **G-33** (§21) — The reserves' colour is drawn wherever the ATM board draws a reserve — seated
+    too, not only in the leaders' pool. Is that what you want?
+18. **G-35** (the code review of §21) — You will send cash transfer's own leader and specialist job
+    titles («هبقى ابعتهملك»). Until then, a holder of a ticked ATM title whose department is a
+    cash-transfer one is offered on the ATM board and on the cash-transfer crew screens alike.
 
 Data checks before the owner sees counts: G-1, G-7 (§13.1).
 
@@ -3378,7 +3437,12 @@ refuse him newly placed (anybody already on a row stays) — so mark the roles o
 use. §19: both boards, «القادة والأخصائيون» and the three crew-picking
 screens open with data at once — on the top bar's branch when it is offered, else the user's own
 branch, else the first «الفرع» lists — and «الفرع» stays to switch among several; where a page opens
-never widens what the user may read.
+never widens what the user may read. §21 (built, S13): «القادة والأخصائيون» lists the holders of the job
+titles ticked on «طاقم الصراف الآلي — الوظائف» (until any is ticked, as before); «احتياطي» is a third
+role, listed last among the ATM board's leaders in a colour of its own, in «القائد» only; its colour
+is drawn on a reserve's seat too (G-33). Tick the titles, then set the reserves. Cash transfer is
+unchanged: until you send its titles, a holder of a ticked ATM title in a cash-transfer department
+is offered on both crews (G-35).
 
 ---
 
@@ -3395,7 +3459,9 @@ as two commits (the API, then the web, with the documents): the owner's answer t
 decisions and tests are in §17. **S10** (§18) and **S11** (§19) follow the merge of PR #859, each the
 owner's request of that day; their files, decisions and tests are in §18 and §19. **S12** (§20)
 replaces S10 but its day box, the same day, as two commits (the contracts and the API, then the web)
-and this text; its files, decisions and tests are in §20.
+and this text; its files, decisions and tests are in §20. **S13** (§21) follows the merge of PR #869,
+the owner's request of 2026-12-08, as three commits (the titles setting, the reserve, the documents;
+§21.10) — built; its files, decisions and tests are in §21, and what the build decided in §21.13.
 
 The work ships as **one pull request** (§13.2 item 1): the slices are its commits, in this order, so
 the history bisects on the pull request's branch before the merge. The merge squashes them into one
@@ -3764,7 +3830,7 @@ migration, no leftover display.
 | # | Decision | Reason | Replaces |
 |---|---|---|---|
 | S8-1 | **ATM van.** A van whose «التشغيل» is in `fleetOperationIdsOfKind('atm')` (Fleet's own name rule, `fleet/vehicles/vehicle-kinds.ts`). The CIT cash rule is (the setting's ids when it names any, else Fleet's cash ids) **minus** Fleet's ATM ids: `cashVanRule()` answers `{ cash, atm }` (`operations/crew/cash-vans.ts`), read once per request. | The ATM board offers exactly Fleet's ATM vans (§5.3); a cash setting that names an ATM operation would otherwise put one van on both boards — «والعكس». | D3's "the setting when it names any" (now less the ATM ids); `cashOperationIds()` (§5.2, App. B.3) |
-| S8-2 | **ATM person.** HR places him in a department of ATM's staff list: `atm.maintenanceLeaderDepartmentIds` as saved, or — none ticked — every ACTIVE department `isAtmDepartmentName` reads as ATM. Applied on every install, configured or not, whatever «إدارات العمليات» ticks. | «ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm». | DC-17 (the name test on the unconfigured fallback only); R-4's "a configured CIT crew list is not narrowed" |
+| S8-2 | **ATM person.** HR places him in a department of ATM's staff list: `atm.maintenanceLeaderDepartmentIds` as saved, or — none ticked — every ACTIVE department `isAtmDepartmentName` reads as ATM. Applied on every install, configured or not, whatever «إدارات العمليات» ticks. **§21 leaves it so (RT-15, RT-cit):** a ticked ATM job title is not asked; a titled ATM person in a cash-transfer department is G-35. | «ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm». | DC-17 (the name test on the unconfigured fallback only); R-4's "a configured CIT crew list is not narrowed" |
 | S8-3 | **One resolution.** The list is resolved once, by the pure `atmStaffDepartments(configuredIds, activeDepartments)` in `packages/contracts/src/modules/atm-departments.ts`, beside `isAtmDepartmentName`. `AtmLeadersService.source()` calls it (its answer is pinned unchanged, `leaders-source.spec.ts`), and Operations' `atmStaffDepartmentIds()` (`operations/crew/crew-departments.ts`) calls it. | Two readings of "who is ATM" drift; one function cannot. Operations imports no ATM code (§2.3's fence is unchanged). | `atmNamedDepartmentIds()` (DC-17) |
 | S8-4 | **A cross-module setting read.** Operations reads `atm.maintenanceLeaderDepartmentIds` through `platform/settings` by the contracts key `AtmSettingKeys.MaintenanceLeaderDepartmentIds`, at the organization subject — the first module to read another module's setting. When ATM is not loaded the key is undeclared: Operations asks the new non-throwing `isSettingDeclared(key)` (`platform/settings/settings.registry.ts`, exported from `platform/settings/index.ts`) first and falls back to the name rule; a thrown `SETTING_UNKNOWN_KEY` is never used as a probe. Recorded in `docs/12-planning/cross-module-dependency-audit.md` §1.1. | The owner's «ميبقاش ف اوبشن»: the CIT screens must subtract the list the ATM side offers, and that list is ATM's setting; both sides must use one list or they drift. Revision 3 refused this read (§2.4, alternative (c)) because the configured path was then not narrowed; the owner has now asked for it. | R-4's "no ATM setting is read"; §2.4's choice (d) |
 | S8-5 | **Active units only on the name path.** ATM's own reading takes active departments (`departmentService.options()`); DC-17 took inactive ones too. A person left in a retired ATM-named unit is not ATM's on either side. | One list (S8-3). He is on no ATM screen either, so nothing is on both sides. §13.1 item 3 counts such people before the deploy. | DC-17's "INACTIVE ones included" |
@@ -4358,10 +4424,10 @@ branch (§19) stay.
 | RM-1 | **No job title, anywhere.** §18's rule is removed whole: `packages/contracts/src/modules/crew-job-titles.ts` (and its spec and export), `apps/api/src/modules/operations/crew/crew-job-titles.ts`, the title filters and refusals in `crew-requirements.service.ts` `pool()`, `crew.service.ts`, `standing-crew.service.ts`, `atm/crew/crew-people.ts`, `crew-plan-checks.ts`, `atm/crew/crew.service.ts`, `crew-roles.service.ts`; `OPERATIONS_CREW_MEMBER_JOB_TITLE` and its words; `atmCrewRoleOfJobTitle` and `atmCrewRoleOf`'s title argument. Each file §18 changed only for the title is back to its pre-§18 code. The fold goes back into `atm-departments.ts` (nothing else needs it) and `arabic-name-fold.ts` is gone. | Items 1–4: «سواء اى ايا كان بقى المسمى». | JT-1…JT-8, JT-10; §18.3 |
 | RM-2 | **Cash transfer — the pools hold the marked only.** The pool (`pool()`: «كشف الأطقم», the board, «الطاقم الثابت», «حضور الطاقم», the pickers) is S8's again: the ticked departments (or the fallback), the branch, never ATM's staff. «كشف الأطقم» lists everyone of it, its flags editable as before. On the board's and «الطاقم الثابت»'s pools (`listPool` / `planPoolOf`, `apps/web/src/modules/operations/lib/crew-plan.ts`): «القادة» = ticked «قائد» (the captain-specialists last, Round 23 unchanged); «الأخصائيون» = ticked «أخصائي» and not «قائد»; ticked neither, or no requirements row = neither (`isCrewRoleMarked`). No slot's list offers him (`slotPickList`), and «تحميل الطاقم الثابت» leaves him off as a wrong seat (`standingForDay`). Somebody already seated stays drawn on his seat, and moves to no other seat by any gesture — a drop, a pick, «ضع هنا», «تبديل», a captain's move on «الطاقم الثابت» — nor is his row without a van given one (`mayBeSeatedAnew`, `mayTakeNewSeat`; the code review of §20, finding 3); his held seat in «قائد الطاقم» is worded as his own (`heldWordsOf`, finding 4). The first board's `CrewPools` / `splitPool` (`lib/crew-board.ts`), which no page draws today, follow the same rule. | Items 1–3. | §5.6's «No row» for CIT (Round 23 read him as a specialist) |
 | RM-3 | **Cash transfer — the saves.** Round 23's slot rule now reads only the marks (`crewMarksFitSlot`, contracts): nobody marked neither takes a slot newly — `OPERATIONS_CREW_MEMBER_WRONG_SLOT`, `NOT_A_CAPTAIN` in the captain's slot (as before) and `NOT_A_SPECIALIST` in a specialist's. The board's and the standing crew's saves (`crew-roles.ts` `refuseWrongSlots`); somebody already in that slot of that row stays. No new code: the two detail codes are true of him («ليس قائدًا», «ليس أخصائيًا»); the words of `refused.notSpecialist` and `errors.ts`'s `WRONG_SLOT` say so (§20.5). | Item 3: an unmarked person "does not show on the board" — the save agrees with the pools, as S8 and DC-9 do. The build instructions assumed Round 23 already refused him; it did not: `crewRoleOf` reads him as a specialist, and a specialist's slot took him (deviation recorded here). | Round 23's "nobody ticked is a specialist" for a NEW seat |
-| RM-4 | **ATM — the people as before §18.** `atmCrewPeople` (`crew-people.ts`) is its pre-§18 self: the leader list's people of the branch, not exited, whatever their title; the roles screen lists every one of them. The role is ONLY the one recorded on «القادة والأخصائيون» (`atmCrewRoleOf(recorded)`, D7's specialist only for a seat he already holds). | Item 4. | JT-6, JT-7 |
-| RM-5 | **ATM — the pools.** `atmCrewMember` gives «أخصائي» only when it is recorded, so an unrecorded person holds neither mark: he is in neither pool (the shared `planPoolOf`) and no slot's list offers him (`atmSlotPickList`); seated, he still reads red (D7), and moves to no other seat by a drop, a pick, «ضع هنا» or «تبديل» (`atmResolveDrop`'s `recorded`, the code review of §20, finding 3). B2 stands: the leader's slot takes a leader or a specialist, a specialist's slot a specialist only. | Item 4. | D7 for the pools |
+| RM-4 | **ATM — the people as before §18.** `atmCrewPeople` (`crew-people.ts`) is its pre-§18 self: the leader list's people of the branch, not exited, whatever their title; the roles screen lists every one of them. The role is ONLY the one recorded on «القادة والأخصائيون» (`atmCrewRoleOf(recorded)`, D7's specialist only for a seat he already holds). **Since §21 (RT-4):** while `atm.crewJobTitleIds` holds titles, the people are their holders instead. | Item 4. | JT-6, JT-7 |
+| RM-5 | **ATM — the pools.** `atmCrewMember` gives «أخصائي» only when it is recorded, so an unrecorded person holds neither mark: he is in neither pool (the shared `planPoolOf`) and no slot's list offers him (`atmSlotPickList`); seated, he still reads red (D7), and moves to no other seat by a drop, a pick, «ضع هنا» or «تبديل» (`atmResolveDrop`'s `recorded`, the code review of §20, finding 3). B2 stands: the leader's slot takes a leader or a specialist, a specialist's slot a specialist only. **Since §21 (RT-7):** the leader's slot takes a reserve too, a specialist's slot never. | Item 4. | D7 for the pools |
 | RM-6 | **ATM — the save.** A person newly placed who is of the crew but has no role recorded is refused: `ATM_CREW_PERSON_REFUSED` with the NEW detail code `NO_ROLE` (`crew-plan-checks.ts` step 5, after `ON_LEAVE`, before `WRONG_SLOT`); somebody already on that seat stays. A new code, because `NOT_CREW` («ليس من طاقم الصراف الآلي في هذا الفرع») and `WRONG_SLOT` («قائد، فلا يوضع في خانة الأخصائي») are not true of him; its words point to «القادة والأخصائيون». | Item 4; the save agrees with the pools. | — |
-| RM-7 | **«القادة والأخصائيون»** lists every ATM person of the branch, the counts as before §18 («القادة N · الأخصائيون N · لم يُحدَّد N»), an unrecorded person on «أخصائي» with the badge «لم يُحدَّد بعد» (the pre-§18 words), and — while anybody is not set — the line «مَن لم يُحدَّد دوره بعد لا يظهر على لوحة تشغيلة الصراف الآلي حتى يُحدَّد قائدًا أو أخصائيًا.» | Item 4; the screen must say what an unset person means now. | JT-8 |
+| RM-7 | **«القادة والأخصائيون»** lists every ATM person of the branch, the counts as before §18 («القادة N · الأخصائيون N · لم يُحدَّد N»), an unrecorded person on «أخصائي» with the badge «لم يُحدَّد بعد» (the pre-§18 words), and — while anybody is not set — the line «مَن لم يُحدَّد دوره بعد لا يظهر على لوحة تشغيلة الصراف الآلي حتى يُحدَّد قائدًا أو أخصائيًا.» **Since §21 (RT-13):** three roles, four counts with «الاحتياطي N», and the line names the reserve. | Item 4; the screen must say what an unset person means now. | JT-8 |
 | RM-8 | **The hints.** On cash transfer, a pool of the board or «الطاقم الثابت» that is empty because nobody on the roster is ticked for it says so — «لا يظهر بين القادة إلا مَن عُلِّم «قائد» في «كشف الأطقم»، ولا يوجد أحد كذلك بعد.» and the specialists' own — with a link to «كشف الأطقم» (`CrewPoolMarksHint`, through `CrewPlanPool`'s opt-in `emptyHint`); the first board's `CrewPools` says the same in both columns. On ATM, with the branch's crew but nobody of it recorded, both pools say so and link to `/atm/crew-roles?branch=` («تحديد القادة والأخصائيين»); an empty specialists' pool otherwise says where they are set («لا يوجد أخصائيون — يُحدَّدون في «القادة والأخصائيون»»). | Items 3–4: the boards now wait for the marks (K-8), and a pool empty for that reason must say why. The build instructions named the hint `operations.crew.pools.noCaptainsFlagged` as on the board; it was drawn only by the first board's `CrewPools`, which no page uses — so the live pools gained the opt-in prop to say it (deviation recorded here). | — |
 | RM-9 | **Not changed:** the pool's department, branch and ATM rules (S8); «كشف الأطقم»'s flag write; «حضور الطاقم» and the three crew-picking screens (they read the pool, not the pools); the leader pickers of maintenance; the day box (JT-9); where a page opens (§19); every reader after the board. | "No behaviour nobody asked for." | — |
 
@@ -4373,9 +4439,9 @@ branch (§19) stay.
 | «لوحة التشغيلة» | «القادة» the ticked «قائد» (blue last), «الأخصائيون» the ticked «أخصائي» alone; the unmarked in neither, in no slot's list; a pool empty for want of marks says so with a link to «كشف الأطقم». The save refuses the unmarked newly placed in any slot, and so does every gesture (the review's finding 3): seated, he moves to no other slot or row, and his row without a van gets none, said in his own words (`vanNoRoleWho`) whichever slot he holds. The bar keeps no «يوم التشغيلة». | `listPool`, `slotPickList`, `CrewPoolMarksHint`, `refuseWrongSlots`, `resolveDrop` (`marked`), `SwapRules.marked` |
 | «الطاقم الثابت» | The same pools and hint; its save the same refusal, and its gestures — a captain's riders included — the same rule. | `StandingCrewPage.tsx`, `refuseWrongSlots`, `mayTakeNewSeat` |
 | «تحميل الطاقم الثابت» on the board | Somebody unmarked is left off and counted as a seat that does not fit him. | `standingForDay` |
-| «لوحة تشغيلة الصراف الآلي» | People: ATM's staff of the branch, whatever their title. Pools: the recorded only; nobody recorded → both pools say so with a link to «القادة والأخصائيون». The save refuses an unrecorded person newly placed (`NO_ROLE`), and so does every gesture: a drop, a pick or «ضع هنا» in `NO_ROLE`'s words (its toast), «تبديل» in `swap.reason.noRole`'s and the slot under a drag in `wrongSlot.over.noRole`'s (§20.5; the second review of §20's fixes, finding 2). The bar keeps no «يوم التشغيلة». | `atmCrewMember`, `atmSlotPickList`, `personRefusalDetails`, `atmResolveDrop` (`recorded`), `SwapRules.marked` |
-| «القادة والأخصائيون» | Every ATM person of the branch; «لم يُحدَّد بعد» for the unrecorded; the counts as before §18; the line that the unset are not on the board. | `AtmCrewRolesPage.tsx` |
-| «إدارات العمليات», «موظفو الصراف الآلي — قائمة القائد», System settings | The hints and descriptions say the new rule (§20.5). | `i18n.ts`, `operations.settings.ts`, `atm.settings.ts` |
+| «لوحة تشغيلة الصراف الآلي» | People: ATM's staff of the branch, whatever their title (since §21, RT-4: the holders of the ticked titles while any is ticked; the reserves, §21.5). Pools: the recorded only; nobody recorded → both pools say so with a link to «القادة والأخصائيون». The save refuses an unrecorded person newly placed (`NO_ROLE`), and so does every gesture: a drop, a pick or «ضع هنا» in `NO_ROLE`'s words (its toast), «تبديل» in `swap.reason.noRole`'s and the slot under a drag in `wrongSlot.over.noRole`'s (§20.5; the second review of §20's fixes, finding 2). The bar keeps no «يوم التشغيلة». | `atmCrewMember`, `atmSlotPickList`, `personRefusalDetails`, `atmResolveDrop` (`recorded`), `SwapRules.marked` |
+| «القادة والأخصائيون» | Every ATM person of the branch; «لم يُحدَّد بعد» for the unrecorded; the counts as before §18; the line that the unset are not on the board. *Since §21: three roles, four counts, the source line (§21.8).* | `AtmCrewRolesPage.tsx` |
+| «إدارات العمليات», «موظفو الصراف الآلي — قائمة القائد», System settings | The hints and descriptions say the new rule (§20.5; the leader card's hint and its System settings description reworded again by §21.7). | `i18n.ts`, `operations.settings.ts`, `atm.settings.ts` |
 
 ### 20.4 The rule, in code
 
@@ -4479,6 +4545,473 @@ the Review log ("Superseded by §20").
 | # | Gap | What §20 does until answered | Who decides |
 |---|---|---|---|
 | G-29 | **The roles screen's toggle for an unrecorded person.** «القادة والأخصائيون» draws him on «أخصائي» with «لم يُحدَّد بعد» (D7, as before §18), though since §20 he is on neither pool of the board until a role is pressed. The words under the toolbar and the badge say he is not set; whether the toggle should show neither option pressed was not asked. | Unchanged (the pre-§18 screen, as the owner was told); the line of RM-7 says what it means. | Owner |
+
+---
+
+## 21. The ATM crew by job title, and the reserve (S13)
+
+**Designed** on 2026-12-08, after the merge of PR #869 (§18–§20); **built** the same day as S13's
+three commits (§21.10; what the build decided or changed: §21.13). It answers the
+owner's request and two answers of §21.1. Its Plan check (the design-review method) ran the same day
+and is in the Review log ("Plan check of §21 — 2026-12-08"). Every statement about existing code
+cites `file:line`, a symbol or a section on branch `claude/atm-operations-ecms-442l5r` at `ac4ad0a6`
+(the merge of `origin/main`), and §21.9 names the test that pins each new rule. It **changes §20's
+ATM people source (RM-4) while a title is ticked, and B2 (RM-5) on every install** — the reserve and
+his slot rule do not wait for a tick; where it changes an earlier statement of this document, that
+statement now says so and points here (§21.11). Cash transfer is unchanged, S8 included (RT-15:
+the job-title axis S13 first built was reverted by the code review of §21 on the owner's later words,
+RT-cit); «احتياطي» is ATM's only.
+
+### 21.1 The owner's words
+
+**Request, 2026-12-08** (also in §3.1, RT-req), with the HR «الوظيفة» multi-select pasted — fifteen
+ATM job titles ticked, «مدير قطاع الصراف الالى» not:
+
+> سائق صراف الى · اخصائى ثان صراف الى · مشرف تشغيل صراف الى · رئيس مجموعة صراف الى · قائد طاقم صراف
+> الى · اخصائى صراف الى · اخصائى تشغيل صراف الى · اخصائى صراف الى ( موتوسيكل ) · اخصائى ثان تشغيل صراف
+> الى · اخصائى اول تشغيل صراف الى · رئيس قسم تشغيل صراف الى · اخصائى اول صراف الى ( موتوسيكل ) · رئيس
+> قسم تشغيل الصراف الالى · اخصائى اول صراف الى · اخصائى صراف الى ( تحميل )
+
+> «atm/crew-roles عاوز ا ى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير القطاع يظهر فى شاشة /
+> وانا احدد قائد ولا اخصائى ولا احتياطى /
+> /atm/crew-board دى الاحتياطى يظهر مكان القائد بس فى الاخر خالص لون مختلف عن القادة»
+
+(On atm/crew-roles I want anyone whose job title is among these titles — all but the sector manager
+— to show on the screen, and I set leader, specialist or reserve. On /atm/crew-board the reserve shows
+in the leader's place, but at the very end, in a colour different from the leaders.)
+
+**Asked** where a reserve may sit — answer: «خانة القائد بس» (the leader's slot only), never «أخصائي 1»
+or «أخصائي 2» (RT-slot). **Asked** how the titles are chosen — answer: «أعلّم عليها في الإعدادات» (I
+tick them in the settings), so a title added later needs no code change (RT-set).
+
+**Later the same day** (RT-cit; after this section was designed and S13 built, and before its code
+review):
+
+> «الصراف الالى له قادة واخصائيين لوحدهم اللى انا بعتهم / نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى هبقى ابعتهملك»
+
+(ATM has its own leaders and specialists — the ones I sent; cash transfer has other leaders and
+specialists: leave it alone for now, I will send them to you.) So item 6 below is withdrawn: cash
+transfer stays exactly as before §21 (RT-15), and what that leaves open is G-35.
+
+**What §21 builds** — this design's reading of the request and the two answers above, which are its
+only source (each item's decisions and reasons: §21.2):
+
+1. A new ATM setting, the HR job titles of the ATM crew, ticked on `/atm/settings` beside «موظفو
+   الصراف الآلي — قائمة القائد», with a MultiSelect of HR's job titles; registered and described in
+   System settings like the other ATM settings.
+2. «القادة والأخصائيون» — and so the board — lists, while the setting holds titles, every employed
+   person of the branch (HR's probation, active, on leave and suspended; RT-4) whose HR job title is
+   one of them, whatever his department; while it is empty, exactly today's people (the leader list's
+   departments). Branch scope, the exited left out, and the read checks as today. The screen says
+   which source applies.
+3. A third role «احتياطي» beside «قائد» and «أخصائي», on the roles screen (three options), its counts
+   and its badges.
+4. On the board, the leaders' pool lists the leaders, then the reserves at the very end, each reserve
+   in a tone of its own (light and dark, not the «مسائي» chip's indigo), with a label so the colour is not the
+   only cue (RT-11). The specialists' pool is unchanged; search, counts and Excel keep working.
+5. B2 extended: «القائد» takes a leader, a specialist or a reserve; «أخصائي 1/2» a specialist only. A
+   reserve newly placed in a specialist's slot is refused by every gesture and by the save, in words
+   that name him a reserve (RT-9); somebody already seated stays (§10.10's held seat). Unrecorded
+   people keep §20's rule.
+6. **Withdrawn (RT-cit; the code review of §21).** As first designed: S8 stays true, a titled ATM
+   person in a cash-transfer department included. Now S8 stays as it is, by department (RT-15), and
+   such a person is offered on both crews until the owner sends cash transfer's titles (G-35).
+7. Cash transfer is unchanged; G-29 stays open.
+
+### 21.2 Decisions
+
+| # | Decision | Reason | Replaces |
+|---|---|---|---|
+| RT-1 | **The setting.** `atm.crewJobTitleIds` (`AtmSettingKeys.CrewJobTitleIds`, `packages/contracts/src/modules/atm.ts`, beside `MaintenanceLeaderDepartmentIds` `:1357-1367`): `string[]` of HR job-title ids, default `[]`, `allowedScopes: ['organization']`, declared in `apps/api/src/modules/atm/atm.settings.ts` beside the leader list's (`:31-47`). Ticked on a new `/atm/settings` card «طاقم الصراف الآلي — الوظائف», drawn right after `LeaderDepartmentsCard` (`AtmSettingsPage.tsx:28`), behind `atmSettings.manage` at organization scope (`shared/settings-authority.ts:13-19`), saved through the platform settings service with `asSettingsEditor` (`:28-31`), so it is audited `platform.setting` as the leader card's save is (`leaders.service.ts:138-142`). No job-title name is written in code. | RT-set «أعلّم عليها في الإعدادات»: a new title later is a tick, not a release — which a title's name written in code would contradict. One fact for the company, as every `/atm/settings` value (`atm.settings.ts:44-46`). | §8.4 "none added", §10.14 "no new card", the Targets line "No setting is added" |
+| RT-2 | **Its own endpoint and validation.** `GET /atm/crew-job-titles` and `PUT /atm/crew-job-titles` (`atmSettings.manage`, `authorize` then `assertAtmSettingsManager`, as `/atm/leaders/departments`, `leaders.routes.ts:36-48`), body `SaveAtmCrewJobTitlesSchema = z.object({ jobTitleIds: z.array(objectId()).max(ATM_CREW_JOB_TITLES_MAX) }).strict()`, `ATM_CREW_JOB_TITLES_MAX = 100`. Each id must be an ACTIVE job title (`jobTitleService.options()`, `job-title.service.ts:228-243`) or one already stored — else 400 `VALIDATION_FAILED` `{ field: 'body.jobTitleIds.<i>', code: 'JOB_TITLE_NOT_ACTIVE' }`, judged in the body's own order; the ids are stored lower-cased, each once, and the GET answers the stored ids lower-cased (a raw write through System settings may hold capitals); `[]` returns to the departments. The declaration's schema is `z.array(objectId()).max(ATM_CREW_JOB_TITLES_MAX)` — what a raw write through System settings (`setting.edit`) is held to, as the leader key's is. | The leader card's rule (`leaders.service.ts:113-143`), applied to job titles: a stored entry retired since may stay, so the card can be saved without unticking it first. 100: a ceiling on a hand-kept list of a flat company-wide catalogue (ADR-015), larger than a department list (the leader list's 50, `atm-settings.ts:760`); the owner ticked fifteen. Lower case: `objectId()` takes A–F (`packages/contracts/src/common/index.ts:10-11`), so an id may arrive in capitals (the code review of §20, finding 2, Review log). | — |
+| RT-3 | **Stored titles are read as saved.** A ticked title made inactive or deleted in HR since still counts — its holders stay the ATM crew (HR's lookup asks the employee's title id, not the title's state, `employee.repository.ts:675-686`) — and the card shows it so it can be unticked. The GET's `retired` lists each stored id that is not an active title (`jobTitleService.options()`), named from `jobTitleRepository.findByIdsSystem` (`base.repository.ts:315-322`, which returns deleted and inactive records too): **`inactive`** — a record not deleted whose `status` is `'inactive'` (`job-title.model.ts:23`), with its name, tagged «موقوفة»; **`missing`** — a deleted record (`softDelete`, `job-title.service.ts:190-194`; its name kept) or no record at all (`name: null`, labelled `atm.settings.crewTitles.unknown`), tagged «غير موجودة». An id no title has names nobody. | ATM's staff list reads its ticked departments as saved (`atm-departments.ts:62`) and its card shows a stale one to untick (`LeaderDepartmentsCard.tsx:127-131`); a title retired in HR does not move its holders, and silently dropping them would empty a board. | — |
+| RT-4 | **The people.** One function decides who is the branch's ATM crew, `atmCrewPeople` (`atm/crew/crew-people.ts:58-118`), read by the board (`crew.service.ts:321`), the save (`:432`) and both roles endpoints (`crew-roles.service.ts:47, 69`). It reads the titles through `crewJobTitlesService.configured()` (§21.8) beside `atmLeadersService.source()`, and `atmCrewStaff` (`packages/contracts/src/modules/atm-departments.ts`) chooses the path. While `atm.crewJobTitleIds` holds ids: `listDirectoryEmployeesByJobTitles(ids)` (`platform/directory/index.ts:549-556`; HR's employed statuses — probation, active, on leave, suspended — `employee.repository.ts:675-686`, `hr-employee.ts:123-128`), whatever the department, then today's filters unchanged: not exited, HR branch filed as the board's (`:68-69`, `branchesFiledAs`), seated outsiders named `inCrew: false` (DA-14). While it is empty: exactly today's (`atmLeadersService.source()` → `listDirectoryEmployeesByDepartment`, `:64-67`). The leader pickers are NOT changed: they keep the departments (`leaders.service.ts:59-62`). The answer's `peopleSource` becomes `AtmCrewPeopleSource = 'jobTitles' \| AtmLeaderDepartmentsSource` on `AtmCrewBoardDto` and `AtmCrewRolesDto` (`atm-crew.ts:352, 375`). | Item 2. The directory's job-title lookup has one reader already — Fleet's drivers are whoever holds a driving title (`fleet/driver-profiles/driving-seat-roster.ts:33-38`) — and it answers employed people only (`directory/index.ts:123-134`), as the department lookup does (`:112-122`). Empty = today's, so nothing changes until the owner ticks a title. | RM-4 and §5.5's "the leader list's people of the branch", while a title is ticked |
+| RT-5 | **The roles screen says which source applies.** One short muted line under the toolbar (§21.7): `atm.crewRoles.source.jobTitles` for `'jobTitles'`, `.departments` for `'configured'` and `'byName'`, and none for `'none'`, which the notice `atm.crew.roster.none` already says; with the `/atm/settings` link for `atmSettings.manage` holders (`AtmCrewRolesPage.tsx:215-223`'s link). With titles ticked and nobody of the branch holding one: the new notice `atm.crew.roster.emptyTitles` (board and roles screen), in place of `emptyBranch`, which stays the department path's (`AtmCrewRolesPage.tsx:424-428`, `AtmCrewBoardPage.tsx:2121-2125`). `none` cannot arise with titles. | Item 2: «the screen says which source applies» — two sources now exist, and the screen alone cannot show which one listed a person. | — |
+| RT-6 | **«احتياطي», a third role.** `ATM_CREW_ROLES = ['leader', 'specialist', 'reserve']` (`atm-crew.ts:39-40`). The model's enum is that list (`crew-role.model.ts:22`) and `SetAtmCrewRoleSchema` takes it (`atm-crew.ts:251-254`), so the roles PUT records `reserve` with no code of its own; audit and signal as today (`crew-roles.service.ts:81-98`). D7 unchanged: no row = specialist, on a seat already held only (`atm-crew.ts:73-74`). **No migration:** every stored row keeps its role; a new enum value invalidates no stored document (reads are `lean`, `crew-role.repository.ts:18-25`); `ux_employee` is unchanged. | RT-req «وانا احدد قائد ولا اخصائى ولا احتياطى». A role is a fact recorded by hand (§20); a reserve is one more such fact. | §5.6's "leader, specialist"; §8.1's two roles; §8.2's `role` |
+| RT-7 | **The slot rule — B2 extended** (table §21.5). `atmCrewSlotFits`'s body is UNCHANGED (`atm-crew.ts:77-78`: `slot === 'leader' \|\| role === 'specialist'`), so a reserve fits «القائد» only, as a leader does; its comment names the three roles. A drop on the row (DA-6, `atm-crew-drag.ts:27-28`) seats a reserve in «القائد» (`role === 'specialist' ? specialists : ['captain']`), refused `captainFull` when it is taken (`:88`). | RT-slot «خانة القائد بس»; B2 «وممكن احط اخصائى مكان القائد لكن العكس لا» stands for the leader and the specialist. | RM-5's "B2 stands" (two roles) |
+| RT-8 | **Held seats stay.** The rule reaches the newly placed only (`crew-plan-checks.ts:5-9, 87-99`; §10.10): somebody already in a slot keeps it — a person whose role changed to «احتياطي» while he sits in «أخصائي 1/2» included. He is ringed as a leader held there is (`atmWrongSlotOf` → `notSpecialist`, `atm-crew-plan.ts:1021-1022`), with the reserve's words for the ring (RT-9). | Item 5; §10.10's convention (a role change never edits a saved row, `crew-roles.service.ts:10-11`). | — |
+| RT-9 | **The reserve's own words.** Wherever the board or the save would call him a leader, the words say reserve: the save answers the NEW detail code `RESERVE_SLOT` (step 5, `crew-plan-checks.ts:178-179`, in place of `WRONG_SLOT` for a reserve; the order: §21.5); a drop, a pick from the list or «ضع هنا» refused by `atmResolveDrop` is toasted with `atm.crew.drop.reserveSlot` and `atm.crew.refusal.person.RESERVE_SLOT` (`sayRefusal`, `AtmCrewBoardPage.tsx:758-783`, when `refusedAsWrongSlot(decision.reason)` and the page's `roleOf(employeeId) === 'reserve'`; anybody else keeps today's words, CIT's «لا يُعيَّن قائد في خانة أخصائي» and ATM's «{{name}} قائد، فلا يوضع في خانة الأخصائي», `i18n.ts:32223, 36186`); his held ring says `atm.crew.wrongSlot.held.reserve` in place of «قائد فقط — …» (`i18n.ts:32239-32240`, through P9). The short words that say only «not a specialist» are true of him and stay: the slot under a drag «للأخصائيين فقط», the ring's badge «ليس أخصائيًا», «تبديل»'s reason «ليس أخصائيًا — خانتا الأخصائيين للأخصائيين فقط», and a van refused to his row («… من يجلس في خانة لا تناسبه», `i18n.ts:32228-32236, 32252-32253, 32482`). A specialist's slot list never lists him (RT-12), so the list has nothing to refuse. | Item 5 (words that name him a reserve); §20's precedent (RM-6: a new code where the old one's words are not true of him). `WRONG_SLOT`'s words say «قائد». | — |
+| RT-10 | **The leaders' pool: the leaders, then the reserves, at the very end.** New pure `atmPoolListing(crew, pool, rows, query, isReserve)` (`atm/lib/atm-crew-plan.ts`), `isReserve: (employeeId: string) => boolean` (the page passes `roleOf(id) === 'reserve'`), returns `AtmPoolListing = { listed; reserves: { listed; total }; total; free }` (members are `OperationsCrewMemberDto`). For «القادة», `listed` is CIT's `listPool` (`operations/lib/crew-plan.ts:735-751`) over the non-reserves and `reserves.listed` the same over the reserves — so every reserve, free or not, comes after every leader, the placed and the away ones included; inside each part the pool's own order (free, placed, away; `POOL_TAILS`, `:689-694`). `total` and `free` («متاح N») add both parts and are counted before the search, as `listPool`'s are (`:747-748`) and as CIT's «القادة» counts its captain-specialists (the blue chips, `dual`) with its captains (`planPoolOf`, `:624-629`). `reserves.total` is every reserve in the pool, before the search. The search narrows both parts. For «الأخصائيون» it is `listPool` as today, with `reserves: { listed: [], total: 0 }`. The page passes P8's `tail` only while `reserves.listed` is not empty, headed «الاحتياطي · N», N = `reserves.total`: no reserve in the branch, or a search that leaves none, draws no heading. The pool's empty line, or §20's hint, shows only when both parts list nobody (P8). | RT-req «الاحتياطى يظهر مكان القائد بس فى الاخر خالص»: after every leader, not where CIT puts its captain-specialists (free blue before placed green, `:680-688`), and ATM-only — CIT's `listPool` is not edited. N counts as the pool's own total does: everybody, before the search. | — |
+| RT-11 | **The reserve's tone** (the tokens, and the colours it is not: §21.6): purple, new tokens in light and dark. Drawn wherever the board draws him — his pool chip and his seat, the slot list's avatar and its «يعرض» strip, «تبديل»'s dot, his card's role pill — through one opt-in context (P9) whose default draws today's colours. Never colour alone: the pool's heading «الاحتياطي · N», his chip's accessible name ending « — احتياطي», and his card's role word «احتياطي». | Item 4 «لون مختلف عن القادة»; one person, one colour on one board — a reserve seated green would read as a leader. The owner asked for the pool; the seats, the lists, «تبديل» and the card are this design's extension, open as G-33. | — |
+| RT-12 | **The slot's list.** «القائد»'s list (`atmSlotPickList`, `atm/lib/atm-crew-picker.ts:42-91`) offers the leaders, then the specialists, then the reserves last in each part (free, on the board, away; `roleRank`, `:81-82`, gains a third rank), and its strip says so: `atmSlotRoles` unchanged, plus P3's `offer.extraLast`, which the page sets for «القائد»'s list while the branch's crew holds a reserve (`crew.some` of `isReserve`), so «ثم الاحتياطي» is never said of nobody. «أخصائي 1/2» list the specialists only (`atmCrewSlotFits`). The list takes the page's `roleOf` (`AtmCrewBoardPage.tsx:600-601`) instead of `atmRoleOfMember` (`atm-crew-plan.ts:1009-1011`), which cannot tell a reserve from a leader and goes. | «فى الاخر خالص» read literally; whether a reserve should come before the specialists in «القائد»'s list is G-30. | — |
+| RT-13 | **«القادة والأخصائيون».** Three options «قائد» / «أخصائي» / «احتياطي» (`ATM_CREW_ROLES.map`, `AtmCrewRolesPage.tsx:236`), the reserve checked in its tone; an arrow moves the choice and the focus to the next or the previous option in the drawn order — ArrowDown and the reading direction's forward key (ArrowLeft in Arabic, ArrowRight in English) the next, ArrowUp and the other the previous — round at either end, as the WAI-ARIA radio group and `kindStep` (`operations/lib/catalog-filters.ts:181-201`) go; the direction is the store's (`state.locale.dir`, as `CatalogsPage.tsx:316` reads it), through a new pure `roleStep(current, key, dir)` the page exports for its spec; each arrow is a press, saved at once as today (`press`, `:172-187`) — today it flips to "the other" (`:189-199`); counts «القادة N · الأخصائيون N · الاحتياطي N · لم يُحدَّد N», disjoint and adding up to the list (`crewRoleCounts`, `:89-96`, gains `reserves`); the rule line and the unset line reworded (§21.7); a saved press says «تم: {{name}} احتياطيًا» (`SAVED_KEY`, `:73-76`). The server's order is kept (`byRoleThenName`, `crew-people.ts:47-50`: leaders first, then the name). **G-29 is unchanged:** an unrecorded person still shows «أخصائي» pressed, with «لم يُحدَّد بعد». | RT-req «وانا احدد قائد ولا اخصائى ولا احتياطى». | RM-7's counts |
+| RT-14 | **Excel and the board's counts.** Unchanged. The sheet exports names, not roles (`atm-crew-export.ts:13-23, 43-45`): a reserve in «القائد» is his name in «القائد», and no column is added. The counts strip counts rows (§10.9), not people. | The sheet exports no role today, so a reserve needs no column; one added would be behaviour nobody asked for (the governing rules at the head of this document). | — |
+| RT-15 | **S8 — unchanged, by department only** (the code review of §21, 2026-12-08, on RT-cit). Every cash-transfer crew screen leaves out the people of ATM's staff list by HR department (S8-2), exactly as before §21: Operations' `atmStaffDepartmentIds()` (`operations/crew/crew-departments.ts:50-57`) reads `atm.maintenanceLeaderDepartmentIds` alone — never `atm.crewJobTitleIds` — and its four callers ask the person's department only: the pool (`crew-requirements.service.ts:285-287`), «كشف الأطقم»'s flag write (`:139`), the board's save (`crew.service.ts:835, 1118`) and the standing crew's save (`standing-crew.service.ts:335-342`). The codes are unchanged: `OPERATIONS_CREW_MEMBER_ATM`, detail `ATM_CREW`. `atmCrewStaff` (`packages/contracts/src/modules/atm-departments.ts`) is ATM's alone (RT-4). As first designed and built (commit `5a439414`), S8 also took away the holders of a ticked ATM title (`readAtmStaff()`, `isAtmStaffPlacement`); the review reverted it (commit `eb3a928f`). | RT-cit «نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى هبقى ابعتهملك»: nothing of cash transfer changes now — his later, more specific words over item 6's reading of S8's «والعكس». So a titled ATM person in a cash-transfer department is offered on both crews until he sends cash transfer's titles (G-35). A person of an ATM department whose title is not ticked stays off every cash-transfer screen by his department and off the ATM crew by his title (G-31). | — (S8-2 and S8-3 stand) |
+| RT-16 | **Shared pieces, opt-in** (§10.4's rule, defaults today's). **P9** (named P7 until the merge of `origin/main`, 2026-12-08, whose `byHand` took that number in §10.4) — `operations/components/crew-plan-tone.tsx` (new): `CrewPlanExtraRoleProvider value={{ has(employeeId), look: { fill, pale, flat, dot, mark, pill }, wordKey, heldKey }}` and `useCrewPlanExtraRole()`, default none; read by `CrewPlanChip.tsx` (the fill and pale where the chip applies them `:202-204`, the flat `:296`, its maps `:55-103`; `data-role-tone="extra"`; the accessible name `:225-231` ends « — {word}» in each of its three branches — away, wrong slot, plain), `CrewPlanMemberCard.tsx` (the role pill `ROLE_PILL` `:52-56, 115` → `look.pill`, its word `:118` → `wordKey`, `data-role-tone="extra"`; `data-plan-member-card` and `data-plan-member-role` keep CIT's `captain`, what CIT's rules read), `CrewSlotPicker.tsx` (the avatar `:378`; the strip `:250-289` ends «ثم {word}» when P3's `offer.extraLast` is true), `CrewSwapDialog.tsx` (the dot `:370-374`), `CrewPlanSlot.tsx` (a held ring's words `:163`: `heldKey` for `notSpecialist`) and `CrewPlanPools.tsx` (P8's heading dot, `look.dot`). **P8** — `CrewPlanPool`'s `tail?: { heading: string; listed: readonly OperationsCrewMemberDto[] }` (`CrewPlanPools.tsx:96-273`): drawn after `listed` under the heading (`data-plan-pool-tail`, P9's dot before the words; without P9, no dot), its chips with the pool's own `chips` handlers; the empty line and `emptyHint` only when `listed` and `tail.listed` are both empty (`:247-254`). **P3** gains `extraLast?: boolean`. | CIT never passes them, so «لوحة التشغيلة» and «الطاقم الثابت» draw as today; `OperationsCrewRole`, `crewRoleOf`, `listPool` and `planPoolOf` are not edited — «احتياطي» is ATM's (item 7). The reserve reaches the CIT pieces as a «قائد» (`atmCrewMember`'s `isCaptain`), so CIT's rules read him as §21.5's adapter paragraph says; only his colour and words need the context. | — |
+| RT-17 | **Not changed:** cash transfer's roles, pools, words, saves and S8 (RT-15); the maintenance leader pickers and the leader card; §20's unrecorded rule (`NO_ROLE`, neither pool, `noRole` gestures) and G-29; where the pages open (§19); the realtime topics — a role save signals as today (`atm.crewRole`, `atm.crewBoard`; `invalidation-registry.ts:222-233`), and a title save is a settings write (`platform.setting`, `:819`) whose card stales the ATM board and the roles screen in its own tab (`useSaveAtmLeaderDepartments`'s pattern, `settings-queries.ts:182-195`); what other screens read after it is G-34. | Item 7, and the governing rules at the head of this document (no behaviour nobody asked for); RT-11's colour beyond the pool is the one extension, open as G-33. | — |
+
+### 21.3 The setting — `atm.crewJobTitleIds`
+
+| | |
+|---|---|
+| Key | `atm.crewJobTitleIds` — `AtmSettingKeys.CrewJobTitleIds` (contracts) |
+| Shape | `string[]` — HR job-title record ids (`objectId()`), stored lower-cased, each once; answered lower-cased by the GET and by `configured()` |
+| Default | `[]` — the leader list's departments decide, exactly as before §21 (RT-4) |
+| Scope | `organization` only |
+| Max | `ATM_CREW_JOB_TITLES_MAX` = 100 (contracts, `atm-settings.ts` beside `ATM_LEADER_DEPARTMENTS_MAX` `:760`) |
+| Validation (the card's PUT) | each id an active job title or already stored, else 400 `JOB_TITLE_NOT_ACTIVE` at `body.jobTitleIds.<i>` (RT-2) |
+| Unknown / inactive / deleted ids | read as saved; an id no title has names nobody; the card names a stored one that is not active and tags it `inactive` or `missing` (RT-3) |
+| Read by | ATM only: `atmCrewPeople`, through `crewJobTitlesService.configured()` (its own module's key). Operations never reads it (RT-15, G-35) |
+| Registry | declared with its description in `atm.settings.ts` (§21.7 gives it word for word); System settings: title, description (ar + en), placed under ATM → a new section «طاقم التشغيلة», right after the leader key's section: `SETTING_SECTIONS.atm` becomes `['maintenance', 'crew', 'mail', 'register', 'more']` (`settings-catalog.ts:29`; an exact rule beside the leader key's `:67`), and `MANAGED_ELSEWHERE` → `/atm/settings` (`:131-142`), so its row counts the entries and links there instead of printing ids |
+| Endpoints | `GET /atm/crew-job-titles` → `AtmCrewJobTitlesDto { jobTitleIds: string[]; retired: { id: string; name: LocalizedString \| null; status: 'inactive' \| 'missing' }[]; employees: number }` — `jobTitleIds` the stored ids lower-cased; `retired` per RT-3; `employees` the employed holders of the stored titles company-wide, each once (the leader card's count, `leaders.service.ts:102-105`); `PUT` the same body as answer. Mounted in `atm.module.ts:520-528` beside `/atm/leaders` |
+| Card | `components/settings/CrewJobTitlesCard.tsx` (new), the leader card's frame (`LeaderDepartmentsCard.tsx:81-169`): title, hint, then a `MultiSelect` (`shared/ui/MultiSelect.tsx`). **Options:** HR's active job titles from the app's existing source — `useJobTitleReferenceOptions()` (`modules/organization/shared/references.ts:143-150`, `GET /platform/job-titles/options`, any signed-in user, `job-title.routes.ts:37`; ATM already reads `references.ts`, `BranchLinksCard.tsx:33`) — each labelled by its name in the locale and sorted by the Arabic name, as HR's own job-title filter, the list the owner pasted (`HiredEmployeesFilters.tsx:59-65`); then each `retired` entry, labelled by its name or, with `name: null`, `atm.settings.crewTitles.unknown`, with its tag (`MultiSelectOption.tag`, `MultiSelect.tsx:34-50`: «موقوفة» or «غير موجودة»). The ids are compared as the server answers them (lower case), so the card changes no case. **States:** `common.loading` while either query loads; the first failed query's `ErrorState` with its retry (the leader card's `:88-95`). **Lines:** the empty line `atm.settings.crewTitles.empty` while the draft is empty; the count while the stored list holds ids. **Buttons:** «حفظ» (held while the draft equals the stored list); «استخدام موظفي قائمة القائد» (saves `[]`) shown only while the stored list holds ids, as the leader card shows its reset only while `configured` (`:152-156`). A save makes the draft the server's answer (`:63-70`, the leader card's) |
+
+### 21.4 Who is on «القادة والأخصائيون» — the two sources
+
+| `atm.crewJobTitleIds` | Population (`atmCrewPeople`) | `peopleSource` | Notice with nobody in the branch |
+|---|---|---|---|
+| holds ids | the employed holders of those titles (`listDirectoryEmployeesByJobTitles`), whatever their department | `'jobTitles'` (new) | `atm.crew.roster.emptyTitles` (new) |
+| `[]`, departments ticked | the ticked departments' employed people, raw (today) | `'configured'` | `atm.crew.roster.emptyBranch` (today) |
+| `[]`, none ticked | the active departments named for ATM (today) | `'byName'` | — |
+| `[]`, none ticked, none named | nobody (today) | `'none'` | `atm.crew.roster.none` (today) |
+
+Then, on every path, today's filters (`crew-people.ts:66-74`): not exited; HR branch filed as the board's
+(`branchesFiledAs`, linked sources included); everybody seated on the day's rows who is not among them
+named `inCrew: false`. The roles each person holds are read as today (`:78-91`). Moving from one path to
+the other moves nobody's role: a role row stays with its person (`crew-role.model.ts:4-7`); a person
+who leaves the population keeps his stored role, unread until he returns (G-31).
+
+### 21.5 The reserve — the role, the slot rule, the board
+
+**The slot rule** (RT-7, RT-8; `atmCrewSlotFits`, `personRefusalDetails`):
+
+| Person | «القائد» | «أخصائي 1» / «أخصائي 2» | Newly placed where he does not fit → the save | Already seated there |
+|---|---|---|---|---|
+| «قائد» | yes | no | `WRONG_SLOT` (today) | stays, ringed «ليس أخصائيًا» (§10.10) |
+| «أخصائي» | yes (B2) | yes | — | — |
+| **«احتياطي»** (new) | **yes** | **no** | **`RESERVE_SLOT`** (new) | **stays, ringed «ليس أخصائيًا», with his own held words** |
+| no role recorded (§20) | no | no | `NO_ROLE` (today) | stays (D7 reads him a specialist) |
+| not of the crew (DA-14) | no | no | `NOT_CREW` (today) | stays, tagged |
+
+Step 5's order is unchanged (`crew-plan-checks.ts:165-180`): `NOT_CREW`, `EXITED`, `NOT_CREW`,
+`ABSENT`, `ON_LEAVE`, `NO_ROLE`, then the slot — `RESERVE_SLOT` for a reserve, `WRONG_SLOT` for anybody
+else who does not fit.
+
+**Every gesture** (the page's rule is the save's, §20's code review finding 3):
+
+| Gesture | A reserve aimed at «أخصائي 1/2» | Words |
+|---|---|---|
+| drag and drop on the slot | `atmResolveDrop` → `refuse 'notSpecialist'` (`atm-crew-drag.ts:68-70`, unchanged) | the slot under the drag «للأخصائيين فقط»; the toast `atm.crew.drop.reserveSlot` + `atm.crew.refusal.person.RESERVE_SLOT` (RT-9) |
+| drop on the row (DA-6) | lands in «القائد», or `captainFull` | `operations.crewPlan.drop.captainFull` (today's, true of him) |
+| the slot's list | a specialist's list does not list him (RT-12) | — |
+| «ضع هنا» | as the drop | as the drop |
+| «تبديل» | `SwapRules.roleOf` → `citRoleOf('reserve')` = `captain` (`atm-crew-plan.ts:1014-1015`, changed: today anything but a leader is `specialist`), so `atmFitsForSwap` refuses a specialist's slot on the other row | «ليس أخصائيًا — خانتا الأخصائيين للأخصائيين فقط» (true of him) |
+| a van given to his row | `giveVan`'s misfit check (`AtmCrewBoardPage.tsx:1143-1155`) holds the van while he sits in a specialist's slot | `vanWrongSlot` / `vanWrongSlotWho` (true of him) |
+| «حفظ» | 422 `ATM_CREW_PERSON_REFUSED` `RESERVE_SLOT`, put on his box (`atmPlanRefusal`, `atm-crew-plan.ts:937-943`, generic over the detail code) | `atm.crew.refusal.person.RESERVE_SLOT` |
+
+**The adapter** (`atmCrewMember`, `atm-crew-plan.ts:975-1006`): a reserve is `isCaptain: true` (today
+`role === 'leader'` only), `isSpecialist: false` — so CIT's pieces read him a captain-only: in «القادة»
+(`planPoolOf`), marked (`isCrewRoleMarked`), fitting «القائد» only — and P9 gives him his tone and word.
+A seated reserve's ring and the page's `roleOf` read his ATM role (`personById`, `AtmCrewBoardPage.tsx:
+578-601`), never the adapter's.
+
+**The pools** (RT-10, which says what N counts and when the heading is drawn): «القادة» = the leaders
+(free, placed, away), then «الاحتياطي · N» and the reserves (free, placed, away); «الأخصائيون» as
+today. The hint of §20 (`nobodyRecorded`,
+`AtmCrewBoardPage.tsx:1729`) is unchanged: a recorded reserve is recorded.
+
+### 21.6 The reserve's tone — `RESERVE_LOOK` (`apps/web/src/modules/atm/components/crew/atm-crew-look.ts`)
+
+| Token | Light | Dark | Where |
+|---|---|---|---|
+| `fill` | `bg-purple-600 hover:bg-purple-700 text-white` | `dark:bg-purple-700 dark:hover:bg-purple-800` | his chip in a pool and on a seat |
+| `pale` | `bg-purple-600/[0.12] text-purple-900/70 ring-1 ring-inset ring-purple-600/25` | `dark:bg-purple-400/[0.08] dark:text-purple-100/55 dark:ring-purple-400/20` | away that day, in a pool (`ROLE_PALE`'s pattern) |
+| `flat` | `bg-purple-700` | `dark:bg-purple-800` | under the ✕ of a seated chip (`ROLE_FLAT`'s) |
+| `dot` | `bg-purple-600` | `dark:bg-purple-500` | the pool's «الاحتياطي» heading, the slot list's strip, «تبديل» |
+| `mark` | `bg-purple-600` | `dark:bg-purple-600` | the slot list's avatar (`ROLE_MARK`'s) |
+| `pill` | `bg-purple-600` | `dark:bg-purple-700` | his card's role pill (`ROLE_PILL`'s, `CrewPlanMemberCard.tsx:52-56`) |
+| `toggle` | `bg-purple-600 text-white shadow-sm` | `dark:bg-purple-600/90` | «احتياطي» checked on «القادة والأخصائيون» |
+
+White text on `purple-600` (#9333ea) is 5.4:1, on `purple-700` (#7e22ce) 7.0:1 and on `purple-800`
+(#6b21a8) 8.7:1 — above AA's 4.5:1 at rest and under the hover alike. The hover darkens, unlike the
+roles' `ROLE_FILL` (`CrewPlanChip.tsx:56-60`), because `purple-500` under white is 4.0:1. The tone is
+not the «مسائي» chip's indigo (`SHIFT_CHIP_TONE.evening`, `atm-crew-look.ts:16-17`; the evening row's
+own tone is gone, App. B.7), not a role's
+green, blue or red (`CrewPlanChip.tsx:56-60`), and not the roles screen's amber leader or sky
+specialist (`AtmCrewRolesPage.tsx:257-258`). The cues beside it: RT-11.
+
+### 21.7 Error codes and words
+
+| Code | Status | Details | When |
+|---|---|---|---|
+| `ATM_CREW_PERSON_REFUSED` `RESERVE_SLOT` (new detail) | 422 | `{ field: 'body.rows.i.specialist1EmployeeId' \| '…specialist2EmployeeId', code: 'RESERVE_SLOT', message: <employee id> }` | a reserve newly placed in a specialist's slot (step 5, §21.5); documented in `packages/contracts/src/errors/index.ts:623-631` |
+| `VALIDATION_FAILED` `JOB_TITLE_NOT_ACTIVE` (new detail) | 400 | `{ field: 'body.jobTitleIds.<i>', code: 'JOB_TITLE_NOT_ACTIVE', message: 'the job title does not exist or is not active' }` | the card's PUT (RT-2) |
+| `OPERATIONS_CREW_MEMBER_ATM` | 422 | unchanged (`ATM_CREW`) | unchanged: ATM's staff list by department only, never a job title (RT-15) |
+
+Words (`apps/web/src/platform/localization/i18n.ts`, ar + en; formal Arabic, `scripts/check-formal-arabic.mjs`):
+
+| Key | ar | en |
+|---|---|---|
+| `atm.settings.crewTitles.title` (new) | طاقم الصراف الآلي — الوظائف | ATM crew — job titles |
+| `atm.settings.crewTitles.hint` (new) | يُدرَج في «القادة والأخصائيون» كلُّ موظف يشغل إحدى الوظائف المحددة هنا، كلٌّ في فرعه وأيًّا كانت إدارته، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. وإن لم تُحدَّد أي وظيفة، يُدرَج موظفو «موظفو الصراف الآلي — قائمة القائد». | Everyone holding one of the job titles chosen here is listed on Leaders and specialists, each in their branch and whatever their department; the ATM crew board offers only those whose role is set there. When none is chosen, the employees of "ATM employees — the leader list" are listed. |
+| `atm.settings.crewTitles.label` (new) | الوظائف | Job titles |
+| `atm.settings.crewTitles.empty` (new) | لم تُحدَّد أي وظيفة، لذلك يُدرَج موظفو «موظفو الصراف الآلي — قائمة القائد». | No job title is chosen, so the employees of "ATM employees — the leader list" are listed. |
+| `atm.settings.crewTitles.count` (new) | عدد مَن يشغلون هذه الوظائف الآن: {{count}} | Employees holding these job titles now: {{count}} |
+| `atm.settings.crewTitles.inactive` / `missing` (new; the tags, RT-3) | موقوفة / غير موجودة | Inactive / No longer exists |
+| `atm.settings.crewTitles.unknown` (new; a `missing` entry with no name) | وظيفة غير معروفة | Unknown job title |
+| `atm.settings.crewTitles.reset` (new) | استخدام موظفي قائمة القائد | Use the leader list's employees |
+| `atm.settings.crewTitles.saved` (new) | تم حفظ وظائف طاقم الصراف الآلي | ATM crew job titles saved |
+| `systemAdmin.settings.keys.atm.crewJobTitleIds` (new) | وظائف طاقم الصراف الآلي | ATM crew job titles |
+| `systemAdmin.settings.descriptions.atm.crewJobTitleIds` (new) | يُدرَج في «القادة والأخصائيون» موظفو الفروع الذين يشغلون هذه الوظائف أيًّا كانت إداراتهم، كلٌّ في فرعه، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. وإن لم تُحدَّد أي وظيفة، يُدرَج موظفو إدارات قائمة القائد. | Employees holding these job titles are listed on Leaders and specialists, each in their branch and whatever their department; the ATM crew board offers only those whose role is set there. When none is chosen, the employees of the leader list's departments are listed. |
+| `systemAdmin.settings.sections.atm.crew` (new) | طاقم التشغيلة | Crew |
+| `atm.settings.leaders.hint` (changed) | يظهر موظفو الإدارات المحددة هنا في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون»، كلٌّ في فرعه، ما لم تُحدَّد وظائف في «طاقم الصراف الآلي — الوظائف»، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. | The employees of the departments ticked here are offered as the leader when maintenance is closed and when a replenishment or a maintenance is edited, and are listed on Leaders and specialists, each in their branch, unless job titles are chosen in "ATM crew — job titles"; the ATM crew board offers only those whose role is set there. |
+| `systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds` (changed) | يظهر موظفو هذه الإدارات في قائمة القائد عند إغلاق الصيانة وعند تعديل التغذية أو الصيانة، ويُدرَجون في «القادة والأخصائيون» ما لم تُحدَّد وظائف طاقم الصراف الآلي، ولا تعرض لوحة تشغيلة الصراف الآلي منهم إلا مَن حُدِّد هناك دوره. إذا لم تُحدَّد أي إدارة، تُستخدم إدارة الصراف الآلي باسمها. | Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and are listed on Leaders and specialists unless ATM crew job titles are chosen; the ATM crew board offers only those whose role is set there. When none is chosen, the department named ATM is used. |
+| `atm.crewRoles.role.reserve` (new; also P9's word) | احتياطي | Reserve |
+| `atm.crewRoles.saved.reserve` (new) | تم: {{name}} احتياطيًا | Done: {{name}} is a reserve |
+| `atm.crewRoles.counts` (changed: `{{reserves}}`) | القادة {{leaders}} · الأخصائيون {{specialists}} · الاحتياطي {{reserves}} · لم يُحدَّد {{unset}} | Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not set {{unset}} |
+| `atm.crewRoles.rule` (changed) | القائد والاحتياطي يوضعان في خانة القائد فقط، والأخصائي في أي خانة | A leader or a reserve takes the leader's slot only; a specialist takes any slot |
+| `atm.crewRoles.unsetNotice` (changed) | مَن لم يُحدَّد دوره بعد لا يظهر على لوحة تشغيلة الصراف الآلي حتى يُحدَّد قائدًا أو أخصائيًا أو احتياطيًا. | Anyone not set yet is not offered on the ATM crew board until set as a leader, a specialist or a reserve. |
+| `atm.crewRoles.source.jobTitles` (new) | يُدرَج هنا موظفو الفرع الذين يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف». | Listed here: the branch's employees holding the job titles chosen in "ATM crew — job titles". |
+| `atm.crewRoles.source.departments` (new) | يُدرَج هنا موظفو الفرع في إدارات «موظفو الصراف الآلي — قائمة القائد». | Listed here: the branch's employees in the departments of "ATM employees — the leader list". |
+| `atm.crew.roster.emptyTitles` (new) | لا يوجد في هذا الفرع موظفون يشغلون الوظائف المحددة في «طاقم الصراف الآلي — الوظائف» على «إعدادات الصراف الآلي». | No employee of this branch holds the job titles chosen in "ATM crew — job titles" on ATM settings. |
+| `atm.crew.pools.reserves` (new; the heading, with its count) | الاحتياطي · {{count}} | Reserves · {{count}} |
+| `atm.crew.pools.noRoles` (changed) | لم يُحدَّد بعد قائد ولا أخصائي ولا احتياطي من طاقم هذا الفرع، ولا تعرض اللوحة إلا مَن حُدِّد دوره في «القادة والأخصائيون». | Nobody of this branch's crew is set as a leader, a specialist or a reserve yet; the board offers only those whose role is set on Leaders and specialists. |
+| `atm.crew.drop.reserveSlot` (new; a refused drop, pick or «ضع هنا», its title) | لا يُعيَّن احتياطي في خانة أخصائي | A reserve does not go in a specialist's slot |
+| `atm.crew.refusal.person.RESERVE_SLOT` (new; the save, and the toast's sentence) | {{name}} احتياطي، فلا يوضع إلا في خانة القائد | {{name}} is a reserve and takes the leader's slot only |
+| `atm.crew.wrongSlot.held.reserve` (new; P9's `heldKey`) | احتياطي — بقي في هذه الخانة من قبل أن يُحدَّد احتياطيًا. أخرِجه، أو انقله إلى خانة القائد. | A reserve — kept in this slot from before they were set as one. Take them out, or move them to the leader's slot. |
+
+The server's registry descriptions (`atm.settings.ts`; `atm.settings.spec.ts` pins both), word for word.
+`atm.maintenanceLeaderDepartmentIds` (`:33-41`): its first sentence becomes the one below; the rest,
+from "The legacy hardcoded", is unchanged.
+
+> HR department ids whose employees populate the leader pickers (the maintenance close and both kinds
+> of edit dialog) and, while no ATM crew job title is set (atm.crewJobTitleIds), «القادة والأخصائيون»,
+> each in their branch; of them, the ATM crew board offers only those whose role is set there.
+
+`atm.crewJobTitleIds` (new; its second sentence reworded by the code review of §21, RT-15):
+
+> HR job-title ids of the ATM crew. While it holds ids, «القادة والأخصائيون» lists every employed holder
+> of one of them, each in their branch and whatever their department, and the ATM crew board offers
+> only those whose role is set there. Cash transfer does not read it: a holder in a cash-transfer
+> department is offered there as before. Empty means the departments of
+> atm.maintenanceLeaderDepartmentIds decide, as before. A ticked title made inactive or deleted in HR
+> since still counts. Ticked on /atm/settings, «طاقم الصراف الآلي — الوظائف», which shows how many hold
+> them.
+
+### 21.8 What changes — per screen, and every file
+
+| Screen | Now | After §21 |
+|---|---|---|
+| `/atm/settings` | five cards | a sixth, «طاقم الصراف الآلي — الوظائف», right after «موظفو الصراف الآلي — قائمة القائد»; the leader card's hint reworded |
+| `/system/settings` | 75 settings; ATM's in maintenance, mail, register, more | 76; `atm.crewJobTitleIds` under ATM → «طاقم التشغيلة», a count and a link to `/atm/settings`; the leader key's description reworded |
+| «القادة والأخصائيون» | the leader list's departments' people; two options | titles ticked → the titled people of the branch; three options; four counts; the source line; `emptyTitles` |
+| «لوحة تشغيلة الصراف الآلي» | two roles | the reserves at the end of «القادة» in purple, under «الاحتياطي · N»; «القائد» lists them last; a specialist's slot refuses them in words that name them reserves; held seats stay |
+| CIT crew screens | less ATM's department staff | unchanged (RT-15); a titled ATM person in a cash-transfer department is offered there too (G-35) |
+
+| File | Change | RT |
+|---|---|---|
+| `packages/contracts/src/modules/atm.ts` | `AtmSettingKeys.CrewJobTitleIds` with its doc | RT-1 |
+| `packages/contracts/src/modules/atm-settings.ts` | `ATM_CREW_JOB_TITLES_MAX`, `SaveAtmCrewJobTitlesSchema`, `AtmCrewJobTitlesDto` | RT-2, RT-3 |
+| `packages/contracts/src/modules/atm-departments.ts` | `AtmCrewPeopleSource`, `AtmCrewStaff`, `atmCrewStaff` | RT-4 |
+| `packages/contracts/src/modules/atm-crew.ts` | `ATM_CREW_ROLES` + `reserve`; the comments of B2 (`:8-10`), `atmCrewRoleOf`, `atmCrewSlotFits`, `AtmCrewPersonDto.role` (commit 2); `peopleSource: AtmCrewPeopleSource` (commit 1) | RT-4, RT-6, RT-7 |
+| `packages/contracts/src/errors/index.ts` | `ATM_CREW_PERSON_REFUSED`'s doc: `RESERVE_SLOT` | RT-9 |
+| `apps/api/src/modules/atm/atm.settings.ts` | declare `atm.crewJobTitleIds`; the leader key's description | RT-1 |
+| `apps/api/src/modules/atm/crew-roles/crew-job-titles.service.ts` (new) | `crewJobTitlesService`: `configured()` (the stored ids, lower-cased, each once — the one ATM reader of the key), `get(ctx)`, `save(input, ctx)` (RT-2's checks, `asSettingsEditor`), `retired` per RT-3 | RT-1–RT-3 |
+| `apps/api/src/modules/atm/crew-roles/crew-job-titles.routes.ts` (new) | `GET /`, `PUT /` (`authenticate`, `authorize(ATM_SETTINGS_KEY)`, `validate`) | RT-2 |
+| `apps/api/src/modules/atm/atm.module.ts` | mount `/atm/crew-job-titles` (`:520-528`) | RT-2 |
+| `apps/api/src/modules/atm/crew/crew-people.ts` | reads `crewJobTitlesService.configured()` and `atmLeadersService.source()`; the population by `atmCrewStaff`; titles → `listDirectoryEmployeesByJobTitles`; `source: AtmCrewPeopleSource`; its head | RT-4 |
+| `apps/api/src/modules/atm/crew/crew-plan-checks.ts` | `RESERVE_SLOT` | RT-9 |
+| `apps/api/src/modules/atm/crew-roles/crew-roles.service.ts` | comments (the three roles; the source) | RT-6 |
+| `apps/api/src/modules/atm/crew-roles/crew-role.model.ts` | comment (`:1-7`: three roles) | RT-6 |
+| `apps/api/src/modules/atm/leaders/leaders.service.ts` | `source()`'s comment (`:40-46`): the crew reads it only while no title is ticked | RT-4 |
+| `apps/web/src/modules/atm/api/settings-api.ts` | `getCrewJobTitles`, `saveCrewJobTitles` (`/atm/crew-job-titles`) | RT-1 |
+| `apps/web/src/modules/atm/api/settings-queries.ts` | `atmCrewJobTitlesKey`, `useAtmCrewJobTitles`, `useSaveAtmCrewJobTitles` (its answer cached; stales `atmCrewKeys.board`, `atmCrewKeys.roles`); the head's list of invalidations | RT-1, RT-17 |
+| `apps/web/src/modules/atm/components/settings/CrewJobTitlesCard.tsx` (new) | the card (§21.3) | RT-1–RT-3 |
+| `apps/web/src/modules/atm/pages/AtmSettingsPage.tsx` | the card after `LeaderDepartmentsCard`; the head's list | RT-1 |
+| `apps/web/src/modules/atm/components/crew/atm-crew-look.ts` | `RESERVE_LOOK` (§21.6) | RT-11 |
+| `apps/web/src/modules/atm/lib/atm-crew-plan.ts` | `atmCrewMember` (reserve `isCaptain`), `citRoleOf` (reserve → `captain`), `atmPoolListing` and `AtmPoolListing` (new, RT-10), `atmRoleOfMember` removed; comments | RT-7, RT-10, RT-12 |
+| `apps/web/src/modules/atm/lib/atm-crew-picker.ts` | `atmSlotPickList(…, roleOf)`; `roleRank` leader 0, specialist 1, reserve 2; `atmSlotRoles` unchanged (the page sets `extraLast`, RT-12); its head | RT-12 |
+| `apps/web/src/modules/atm/lib/atm-crew-drag.ts` | `atmRowDropSlots` and the full reason by `role === 'specialist'`; the head's B2 line | RT-7 |
+| `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx` | P9's provider (`has` = `roleOf(id) === 'reserve'`, `RESERVE_LOOK`, the two keys); the pools by `atmPoolListing` with P8's tail (RT-10); `offer.extraLast` (RT-12); `sayRefusal`'s reserve words (RT-9); `emptyTitles`; `atmSlotPickList`'s `roleOf` | RT-5, RT-9–RT-12 |
+| `apps/web/src/modules/atm/pages/AtmCrewRolesPage.tsx` | three options and their tone; `roleStep` and the arrows; counts; `SAVED_KEY`; the source line; `emptyTitles`; head | RT-5, RT-13 |
+| `apps/web/src/modules/operations/components/crew-plan-tone.tsx` (new) | P9 | RT-16 |
+| `apps/web/src/modules/operations/components/CrewPlanChip.tsx` | P9: fill, pale, flat, `data-role-tone`, the accessible name's last words | RT-11, RT-16 |
+| `apps/web/src/modules/operations/components/CrewPlanPools.tsx` | P8 `tail`; P9: the tail heading's dot | RT-10, RT-16 |
+| `apps/web/src/modules/operations/components/CrewPlanMemberCard.tsx` | P9: the role pill's colour and word, `data-role-tone` | RT-11, RT-16 |
+| `apps/web/src/modules/operations/components/CrewSlotPicker.tsx` | P9: the avatar; P3 `extraLast` in the strip | RT-12, RT-16 |
+| `apps/web/src/modules/operations/components/CrewSwapDialog.tsx` | P9: the dot | RT-11, RT-16 |
+| `apps/web/src/modules/operations/components/CrewPlanSlot.tsx` | P9: a held ring's `heldKey` | RT-9, RT-16 |
+| `apps/web/src/modules/system-admin/settings/lib/settings-catalog.ts` | `SETTING_SECTIONS.atm` = `['maintenance', 'crew', 'mail', 'register', 'more']`; the placement rule; `MANAGED_ELSEWHERE` | RT-1 |
+| `apps/web/src/platform/localization/i18n.ts` | §21.7's keys, ar + en | all |
+| `CHANGELOG.md` | one entry under «Changed» (§21.10) | — |
+| `docs/12-planning/cross-module-dependency-audit.md` | §1.1: one sentence — Operations does not read `atm.crewJobTitleIds` | RT-15 |
+| `docs/12-planning/atm-operations-port.md` | §6h (`:898`): one paragraph — the titles setting and the reserve | — |
+| `docs/12-planning/atm-crew-board.md` | this section's "as built" note, the statements of §21.11 | — |
+
+Not edited: Operations' API (`operations/crew/*`, `operations/standing-crew/*`; RT-15 — S13's first
+commit edited four of its files, and the code review of §21 put them back as on main),
+`operations/lib/crew-plan.ts`, `crew-drag.ts`, `crew-swap.ts`, `crew-picker.ts`, the CIT pages,
+`platform/directory` (the seam exists), HR, Fleet, the realtime registry, `atm/leaders/*` but the
+comment, `/home/user/ATM` and `/home/user/Automation`.
+
+### 21.9 Tests — each written first, seen failing, then green
+
+| Spec | Seam | Covers (failing-first case in **bold**) |
+|---|---|---|
+| `packages/contracts/src/modules/atm-departments.spec.ts` (edited) | pure | **`atmCrewStaff`: titles → `jobTitles`, the ids lower-cased, the departments still carried**; `[]` → `configured` / `byName` / `none` exactly as `atmStaffDepartments`; copies, never the caller's arrays |
+| `packages/contracts/src/modules/atm-crew.spec.ts` (edited) | pure | **`ATM_CREW_ROLES` holds `reserve`**; **`atmCrewSlotFits('reserve', …)`: leader true, specialist1/2 false**; the leader and the specialist as before; `SetAtmCrewRoleSchema` takes `reserve`, refuses another word |
+| `packages/contracts/src/modules/atm-settings.spec.ts` (edited) | pure | **`SaveAtmCrewJobTitlesSchema`: 100 ids taken, 101 refused; an extra key refused (`strict`)**; an id in capitals taken (the server lower-cases it) |
+| `apps/api/src/modules/atm/crew/crew-plan-checks.spec.ts` (edited) | pure | **a reserve newly in «أخصائي 1» and «أخصائي 2» → `RESERVE_SLOT`**; in «القائد» → nothing; held there → nothing; `NO_ROLE` still before the slot; a leader still `WRONG_SLOT` |
+| `apps/api/src/modules/atm/crew/crew-people.spec.ts` (edited) | `vi.mock` of `../crew-roles/crew-job-titles.service` (`configured`) beside today's `../leaders/leaders.service`, directory (+ `listDirectoryEmployeesByJobTitles`), organization (`:60-83`) | **titles ticked → the job-title lookup, not the department one, a holder in a non-ATM department listed**; another branch's holder and an exited one left out; seated outsiders `inCrew: false`; `[]` → the department path, unchanged; `source: 'jobTitles'` |
+| `apps/api/src/modules/atm/atm.settings.spec.ts` (edited) | the registry | **`atm.crewJobTitleIds` declared: default `[]`, organization only, `max(100)`, its description**; the leader key's reworded description |
+| `apps/api/src/modules/atm/atm.module.spec.ts` (edited) | the manifest | **`/atm/crew-job-titles` among the prefixes** |
+| `apps/api/src/modules/operations/crew/crew-departments.spec.ts` (main's, one pin added by the code review of §21) | `vi.mock` of organization, settings | **`atmStaffDepartmentIds()` probes and reads the leader key only — never `atm.crewJobTitleIds`** (RT-15) |
+| `apps/api/tests/integration/atm-crew-job-titles.spec.ts` (new) | real HTTP, RBAC, database | the GET and the PUT: 403 without `atmSettings.manage` and for a branch-scoped holder; **an inactive title → 400 `JOB_TITLE_NOT_ACTIVE` at its index**; 101 ids and an extra key → 400; a stored one since deactivated may stay and is answered `retired` `inactive` with its name; **a stored one since deleted → `retired` `missing` with its name; a stored id with no record → `missing`, `name: null`**; ids in capitals stored lower-cased, once; capitals written through System settings answered lower-cased; `[]` → the departments again; the count; the save audited `platform.setting` |
+| `apps/api/tests/integration/atm-leaders.spec.ts` (edited) | real HTTP, RBAC, database | **titles ticked → `/atm/leaders/options` still lists the departments' people, not the titles' (RT-4)** |
+| `apps/api/tests/integration/atm-crew-roles.spec.ts` (edited) | real HTTP, RBAC, database | **titles ticked → the roles screen lists a titled employee of a cash department and not an ATM-department employee without a ticked title, `peopleSource: 'jobTitles'`**; the PUT records `reserve` (audited, signalled) and refuses the untitled `NOT_CREW`; another branch's titled person not listed; `[]` → today's list |
+| `apps/api/tests/integration/atm-crew-board.spec.ts` (edited) | real HTTP, RBAC, database | **a reserve newly in a specialist's slot → 422 `RESERVE_SLOT`, naming the row and slot**; in «القائد» → 200; **a specialist re-set «احتياطي» while seated in «أخصائي 1» stays on a save that keeps him, refused when moved to «أخصائي 2»**; the unrecorded still `NO_ROLE`; the board lists a titled person with his role |
+| `apps/api/tests/integration/operations-crew-atm-separation.spec.ts` (edited; its §21 block rewritten by the code review of §21) | real HTTP, RBAC, database | **titles ticked: a titled ATM employee in a cash-transfer department is still in the pool, «كشف الأطقم», «حضور الطاقم» and the dialogs' pool, «إدارات العمليات» ticking his department or not, and the flag write, the board's save and the standing crew's save take him** (RT-15); the ATM board lists him too (G-35); an ATM-department employee without a ticked title still left out (S8 by department); titles `[]` → S8's cases unchanged |
+| `apps/web/src/modules/atm/lib/atm-crew-plan.spec.ts` (edited) | pure | **`atmCrewMember`: a reserve is `isCaptain`, not `isSpecialist`**; **`atmPoolListing`: leaders free, placed, away, THEN reserves free, placed, away; `total` and `free` count both parts before the search; `reserves.total` every reserve before the search; the search narrows both — one leaving no reserve gives `reserves.listed` `[]`, one leaving no leader but a reserve gives `listed` `[]` and the reserve; no reserve → `{ listed: [], total: 0 }`; «الأخصائيون» as `listPool`**; `citRoleOf('reserve') === 'captain'`; `atmWrongSlotOf('reserve', 'specialist1') === 'notSpecialist'`; `atmRoleOfMember`'s import and its assertion (`:23, 830`) go with it |
+| `apps/web/src/modules/atm/lib/atm-crew-drag.spec.ts` (edited) | pure | **a reserve on a specialist's slot → refuse `notSpecialist`; on the row → «القائد», full → `captainFull`**; held → `stay` |
+| `apps/web/src/modules/atm/lib/atm-crew-picker.spec.ts` (edited) | pure | **«القائد»: leaders, specialists, then reserves, in each part; a specialist's slot lists no reserve**; every call passes `roleOf` |
+| `apps/web/src/modules/atm/atm-crew-board-page.spec.tsx` (edited) | render | **the leaders' pool draws the reserves after every leader under «الاحتياطي · N», each `data-role-tone="extra"` with the purple fill and an accessible name ending «احتياطي»**; N the reserves before the search; no heading without a reserve, or under a search that leaves none; the specialists' pool unchanged; **a refused drop toasts `atm.crew.drop.reserveSlot` and `RESERVE_SLOT`'s words**; a leader's refused drop keeps today's words (`WRONG_SLOT`); «القائد»'s strip ends «ثم الاحتياطي» only while the branch has a reserve; a held reserve's ring says `atm.crew.wrongSlot.held.reserve`; `emptyTitles` with `peopleSource: 'jobTitles'` and nobody |
+| `apps/web/src/modules/atm/atm-crew-roles-page.spec.tsx` (edited) | render, and `roleStep` pure | **three options, «احتياطي» checked in its tone**; the four counts add up; **`roleStep`: next and previous in both directions (RTL: ArrowLeft and ArrowDown next; LTR: ArrowRight and ArrowDown next), round at both ends (next from «احتياطي» is «قائد», previous from «قائد» is «احتياطي»), any other key null**; an arrow saves (one PUT) and moves the focus; the source line per `peopleSource` — none for `'none'` — with the `/atm/settings` link for a holder of `atmSettings.manage` only; `emptyTitles`; **an unrecorded person still on «أخصائي» with «لم يُحدَّد بعد» (G-29 unchanged)** |
+| `apps/web/src/modules/atm/settings-crew-titles.spec.tsx` (new) | render, the query client | **the card lists HR's active titles from `useJobTitleReferenceOptions`, by name; a stored retired title shown with its tag, a nameless `missing` one as `unknown`**; loading and either query's error; the empty line while nothing is ticked; the count and «استخدام موظفي قائمة القائد» only while titles are stored; save sends the ticked ids and stales the board and the roles; reset sends `[]` |
+| `apps/web/src/modules/atm/settings-page.spec.tsx` (edited) | render | **the new card right after the leader card** |
+| `apps/web/src/modules/operations/components/crew-plan-atm-props.spec.tsx` (edited) | render | **P9 absent → every chip, dot, avatar, card and ring as today (CIT); present → the extra look and words for `has` only — the card's pill too, its `data-plan-member-role` still `captain`; the chip's accessible name ends « — {word}» away, in a wrong slot and plain**; **P8 absent → as today; present → the tail after `listed` under its heading with P9's dot; the empty line and `emptyHint` only when both are empty**; P3 `extraLast` |
+| `apps/web/src/modules/atm/atm-i18n.spec.ts` (edited) | pure | every new key in both catalogs; every changed word of §21.7 pinned in both languages; the counts' four placeholders; the formal-Arabic guard over the new words |
+| `apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx` (edited) | render | **seventy-six keys** — every total of 75 becomes 76 (`:283-293`; "Showing … of 75" at `:484, 706, 713, 718, 721`); `atm.crewJobTitleIds`'s shape (`[]`); its title and description in both languages; its row links to `/atm/settings` |
+| `apps/web/src/modules/system-admin/settings/lib/settings-view.spec.ts` (edited) | pure | **`atm.crewJobTitleIds` → `atm` / `crew`** (`:89`'s table); `crew` right after `maintenance` in `SETTING_SECTIONS.atm` |
+
+Gates, after each commit of §21.10: §12.9's (`node scripts/check-formal-arabic.mjs`; `npm run
+lint`; `npm run typecheck`; the contracts' and the API's unit suites); the API integration suite one
+shard at a time (`cd apps/api && npx vitest run tests --shard=N/10`, N = 1…10), and the web suite
+(`cd apps/web && npx vitest run --shard=N/3`, N = 1…3); the known unrelated failure is
+`hr-leave.spec.ts` R12.
+
+### 21.10 Rollout, and the CHANGELOG
+
+**Slice S13**, in three commits, each a whole feature through contracts, API and web, so each builds
+and passes §21.9's gates on its own:
+
+1. **The titles setting** (RT-1–RT-5, RT-15): in the contracts the key, `ATM_CREW_JOB_TITLES_MAX`,
+   `SaveAtmCrewJobTitlesSchema`, `AtmCrewJobTitlesDto`, `atm-departments.ts`'s four and `peopleSource`'s
+   type; in the API the declaration, the endpoint, `atmCrewPeople` and Operations' `readAtmStaff()`
+   with its four callers (that Operations half, and `isAtmStaffPlacement`, reverted by the code
+   review of §21: RT-15); in the web the card, the settings catalog, the source line and `emptyTitles`
+   on both pages, and their words. `AtmCrewRole` is not touched, so no `Record<AtmCrewRole, …>`
+   (`AtmCrewRolesPage.tsx:73-76`) breaks.
+2. **The reserve** (RT-6–RT-14, RT-16): `ATM_CREW_ROLES` gains `reserve` in the same commit as every
+   reader of the widened type — `RESERVE_SLOT`, P9, P8, P3, `atmPoolListing`, the picker, the drag,
+   both pages (`SAVED_KEY`, three options, `roleStep`) — and their words, so the API never takes a
+   role the web cannot show.
+3. **The documents** and `CHANGELOG.md`.
+
+**Data checks before ticking** (read-only; counts only, no names; §13.1 item 8):
+
+1. Per branch, the employed holders of each title the owner pasted, and how many of them are in a
+   department that is not of ATM's staff list (they join the ATM crew).
+2. Of those, how many hold a «كشف الأطقم» row, a live cash-transfer crew row of today or later, or a
+   «الطاقم الثابت» seat (they stay on the cash-transfer crew screens and join the ATM crew: on both,
+   G-35).
+3. ATM's staff-list people holding none of the ticked titles, per branch, and how many of them hold a
+   role or a seat on the ATM board (they leave «القادة والأخصائيون» and both pools; a held seat stays
+   with DA-14's tag; the stored role stays, G-31).
+
+**Deploy, in order** (§13.2 item 9): deploy S13 — no migration, no index, no new permission; on
+`/atm/settings` «طاقم الصراف الآلي — الوظائف», tick every ATM title the owner pasted (all but «مدير قطاع
+الصراف الالى»; HR may hold two records of one title — tick each) and check the card's count; on «القادة
+والأخصائيون», set each reserve «احتياطي», and set each newly listed person «قائد», «أخصائي» or
+«احتياطي» — until set, they are in neither pool (§20). Rollback: revert and redeploy. The old code
+reads a stored `reserve` as neither a leader nor a specialist (`atmCrewMember`: neither pool; the old
+save fits him in «القائد» only, `atmCrewSlotFits`'s body being the same); the old PUT refuses
+`reserve` (the enum), so each such person is set again by hand; `atm.crewJobTitleIds` stays stored,
+undeclared and read by nothing, and the department list answers again.
+
+**CHANGELOG** (`[Unreleased]`, «Changed», in the documents' commit):
+
+> **Changed** — «القادة والأخصائيون» lists the ATM employees by job title once the titles are ticked on
+> «إعدادات الصراف الآلي» («طاقم الصراف الآلي — الوظائف», new; until then the leader list's departments,
+> as before), and sets each person «قائد», «أخصائي» or «احتياطي». On «لوحة تشغيلة الصراف الآلي» the
+> reserves are listed at the end of the leaders' pool, in a colour of their own, and take the leader's
+> slot only; somebody already seated stays. Cash transfer is not changed: a holder of a ticked title
+> in a cash-transfer department is still offered there, until the owner sends cash transfer's own
+> titles. (S13; the last sentence as reworded by the code review of §21)
+
+### 21.11 What §21 changes in this document
+
+Each statement below now carries a pointer here: the Status line; the Targets line ("No setting is
+added"); the Contents; the ID legend (RT-…, S13, G-…); §3.1 (the owner's words, RT-req…RT-cit);
+§5.5 (the people); §5.6 (the roles and the slot rule); §8.1 (`ATM_CREW_ROLES`); §8.2 (`role`); §8.4;
+§8.7 step 5; §8.8 (`RESERVE_SLOT`); §9.2; §10.7 (`atmCrewMember`); §10.10; §10.13; §10.14; §13.1 item
+8 and §13.2 item 9 (new); §13.3 (the mapping); §14.3 (questions 16–18); §14.5; §15 (the slices'
+paragraph: S13); S8-2 (§16.2); §20's RM-4, RM-5 and RM-7, and §20.3's ATM rows; Appendix A.4 (the
+roles screen's keys and the card's two values, whose new words are §21.7's).
+
+### 21.12 Gaps and questions
+
+| # | Gap | What §21 does until answered | Who decides |
+|---|---|---|---|
+| G-30 | **«القائد»'s list: reserves last, or after the leaders?** The owner placed the reserves «فى الاخر خالص» in the leaders' POOL, which holds no specialist. The slot's list of «القائد» also offers the specialists (B2), and nothing says whether a reserve comes before or after them there. | Last, after the specialists (RT-12): «فى الاخر خالص» read literally. | Owner (§14.3 question 16) |
+| G-31 | **ATM-department people without a ticked title** — for example a holder of «مدير قطاع الصراف الالى»; how many there are is §21.10 check 3 — leave «القادة والأخصائيون» and the board's pools once titles are ticked; their seats on the day stay (DA-14's tag), their stored roles stay unread; S8's department axis keeps them off every cash-transfer screen too (S8-2, RT-15), so they are on neither crew. | As described; counted before ticking (§21.10 check 3). | Data check, then owner |
+| G-32 | **Folded into G-35** by the code review of §21: S8 no longer takes a titled ATM person off the cash-transfer screens (RT-15), so he is not refused there newly, and what he holds on both boards is G-35's. | — | — |
+| G-33 | **The reserve's colour on a seat.** The owner asked for a colour of their own in the leaders' pool; §21 draws it wherever the board draws a reserve — seated, in the slot's list, in «تبديل», on his card — so one person reads one way (RT-11). | Drawn everywhere on the ATM board; nowhere on cash transfer. | Owner (told with the release; §14.3 question 17) |
+| G-34 | **The other screens after a title save.** The save is a settings write (`platform.setting`, which refreshes the settings screen only); the card stales the ATM board and the roles screen in its own tab (RT-17). Another desk's open ATM board or roles screen reads the new people on its next read, the same as after a leader-card save today (`useSaveAtmLeaderDepartments`, `settings-queries.ts:182-195`); cash transfer reads nothing of the titles (RT-15). | Unchanged. A crew signal from both cards' saves would close it for both, and for both modules. | Follow-up |
+| G-35 | **Cash transfer's own titles, and a titled ATM person in a cash-transfer department.** RT-cit: ATM's leaders and specialists are the titles the owner sent; cash transfer has other titles, which he will send («هبقى ابعتهملك»), and nothing of it changes now. So while titles are ticked, the holder of one whose HR department is a cash-transfer one is the ATM crew's (RT-4) and stays cash transfer's (S8 by department, RT-15): offered on «القادة والأخصائيون» and the ATM board, and on every cash-transfer crew screen — S8's «والعكس» does not hold for him. Pinned by `operations-crew-atm-separation.spec.ts` (§21 block). | Nothing subtracts him on either side; counted before ticking (§21.10 check 2); a person seated on both boards the same day is G-24's class. | Owner — he sends cash transfer's titles; how cash transfer then reads them is designed then |
+
+Not determined from the code, and not guessed: which HR records the owner's fifteen names are (no
+data was read; HR may hold two records of one title, as «رئيس قسم تشغيل صراف الى» and «رئيس قسم تشغيل
+الصراف الالى» suggest — he ticks them on the card); and how many people each path lists in production
+(§21.10's checks).
+
+### 21.13 As built (2026-12-08)
+
+S13 is three commits on `claude/atm-operations-ecms-442l5r`: the titles setting, the reserve, and
+these documents (§21.10). Everything of §21.1–§21.12 was built as written, but for the choices below,
+which the design left to the build or which the code asked for. None changes the owner's behaviour of
+§21.1; nothing is improved beyond it.
+
+**Decided in the build**
+
+| # | What | Where |
+|---|---|---|
+| B-1 | **The card's field.** The MultiSelect names the ticked titles in its trigger (`showSelectedValues`) and lists them as removable chips in its panel (`chips`), across the card (`fullWidth`): the vocabulary is open (fifteen titles of a long catalogue), so a count alone would not say which are ticked. Its options are a pure, exported `crewJobTitleOptions(active, retired, locale, t)` (the spec reads it: the static renderer cannot open the list); each id is compared lower-cased. | `apps/web/src/modules/atm/components/settings/CrewJobTitlesCard.tsx` |
+| B-2 | **The card's states.** While either read is pending, `common.loading`; the first failed read (the setting's, then HR's titles) draws its `ErrorState` with its retry; the field and the buttons only when both answered. | same |
+| B-3 | **`retired` classification.** A stored id absent from the active options and with no record → `missing`, `name: null`; a deleted record → `missing` with its name; a record not deleted whose status is `inactive` → `inactive`; a record not deleted and `active` (which the options would have listed) is not listed. The count is the employed holders of the stored titles (the seam answers employed only; an exited one is dropped as well), each once. | `apps/api/src/modules/atm/crew-roles/crew-job-titles.service.ts` |
+| B-4 | **S8's comparison** — reverted by the code review of §21 (RT-15). As built: `isAtmStaffPlacement` compared a department id as `isAtmPerson` did and a job title lower-cased; `isAtmPerson(staff, placement)` took both keys; `readAtmStaff()` read the leader key, then the titles key. All three are gone; Operations is as on main (`atmStaffDepartmentIds()`, `isAtmPerson(staff, departmentId)`). | `packages/contracts/src/modules/atm-departments.ts`, `apps/api/src/modules/operations/crew/crew-departments.ts` |
+| B-5 | **P9's shape.** `crew-plan-tone.tsx` exports `CrewPlanExtraRoleProvider`, `useCrewPlanExtraRole()` and a helper `useExtraRoleOf(employeeId)` (the extra role when `has` names him, else null). `RESERVE_LOOK.fill` leaves out §21.6's `text-white`, which the chip adds itself to every fill; its `toggle` is the roles screen's (`ROLE_TOGGLE`). P8's `tail` and P3's `extraLast` accept `undefined` explicitly (`exactOptionalPropertyTypes`). | `apps/web/src/modules/operations/components/*`, `apps/web/src/modules/atm/components/crew/atm-crew-look.ts` |
+| B-6 | **The refusal toast's order.** `sayRefusal` asks `NO_ROLE` first, then the reserve's words (`refusedAsWrongSlot` and `roleOf(id) === 'reserve'`), then today's words — a reserve is always recorded, so the order never hides one from the other. | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx` |
+| B-7 | **The roles screen's order** stays the server's (`byRoleThenName`: leaders first, then the Arabic name), so a reserve sorts among the specialists by name, as RT-13 says; the toggle's three options are drawn in `ATM_CREW_ROLES`' order, which `roleStep` walks. | `apps/api/src/modules/atm/crew/crew-people.ts`, `AtmCrewRolesPage.tsx` |
+| B-8 | **Excel and the counts strip** are untouched (RT-14): a reserve in «القائد» is his name in «القائد»; no column is added. | `apps/web/src/modules/atm/lib/atm-crew-export.ts` (not edited) |
+
+**Deviations from §21.9 (tests and gates), recorded**
+
+- Test-first, as run. Seen failing for the right reason before their code: the contracts' cases
+  (both commits), the API's unit cases (`atm.settings`, `atm.module`, `crew-people`,
+  `crew-departments`, `crew-plan-checks`), the web libraries' cases and commit 1's page, card and
+  System settings cases (missing exports, the old answer). Written after their code, then seen
+  failing with it taken out: the titles endpoint's integration spec (the route unmounted: 9 of 9
+  fail) and S8's titles-axis cases (the titles read removed from `readAtmStaff`: 2 of 26 fail; those
+  cases now pin the opposite, RT-15 as reverted by the code review of §21).
+  Written before their code but first run after it: the reserve's integration cases and commit 2's
+  page specs (they could not pass before — the role enum refused `reserve`, and `roleStep` and
+  `atmPoolListing` did not exist). The i18n keys of commit 1 went in before their pins. Two pins
+  cannot fail first by nature, as they guard behaviour §21 keeps: `/atm/leaders/options` unchanged
+  while titles are ticked (`atm-leaders.spec.ts`) and the titles key never read with ATM not loaded
+  (`operations-crew-atm-separation-no-atm.spec.ts`).
+- The roles PUT's reserve case asserts the stored row, the answer and its audit row; the board
+  signal is the unchanged code path of every role save (`crew-roles.service.ts`), not asserted again.
+- §21.9's gates "after each commit": after commits 1 and 2 the contracts' build and tests, the three
+  typechecks, the API's unit suite, the integration specs each commit touched, the web specs of the
+  ATM, Operations and System settings modules, lint over the changed files and the formal-Arabic
+  guard ran; the ten API shards and the three web shards ran once, before the last commit, with the
+  rest of the task's gate list.
+- The integration spec writes a raw value "through System settings" with `settingsService.set` (the
+  service behind `PATCH /platform/settings/values`) rather than over HTTP.
+
+**Gaps** — none new in the build. G-29 and G-30, G-31, G-33, G-34 stay as §21.12 records them; the
+code review of §21 recorded G-35 and folded G-32 into it.
+
+**After the merge of `origin/main` (revisions 4 and 5, 2026-12-08).** Main's `byHand` took the
+number P7 in §10.4, so §21's tone context is **P9** (P8, the pool's tail, keeps its number); the code,
+its specs and this section say P9. Nothing of §21 changes with the two revisions: the reserve's tone
+is a person's (his chip, his seat, the list's avatar, «تبديل»'s dot, his card's pill) and the colour
+picked by hand is a row's, so neither paints over the other; a van's two rows drawn as one card, and
+a van-less pair tied by «+», seat a reserve in «القائد» only, as any row does (B2 extended reads the
+slot, not the row's van or pair), and a van given to a pair is refused while either row holds a
+reserve in a specialist's slot, as it is for a leader there (`giveVan`, `atmWrongSlotOf`). The
+evening row's hatched tone the purple was first set against is gone (App. B.7); §21.6 names the
+«مسائي» chip's indigo instead.
 
 ---
 
@@ -4614,6 +5147,9 @@ CIT's `.drop.notSpecialistWhy`, which names CIT's «قائد وأخصائي مع
 « · », as CIT's `shortText` does (`CrewBoardPage.tsx:1512-1525`).
 
 ### A.4 Roles screen (S7), the card's changed words (S7), catalog (S1)
+
+*Since §21 (§21.7): `atm.crewRoles.role.*` and `saved.*` gain `reserve`; `counts` and `rule` change,
+and so do the card's hint and its System settings description below — §21.7 holds their new words.*
 
 | Key | ar | en |
 |---|---|---|
@@ -4983,6 +5519,93 @@ some of them for D1–D4 (C.2, R-6). S5's own cases are in two new files (§12.8
 ---
 
 ## Review log
+
+### Code review of §21 — 2026-12-08
+
+Two verified findings of a code review of §21 (S13), from two lenses (the API contracts, the web).
+They are one defect, fixed once. The behaviour's fix was written test first (the cases seen failing
+for the defect, then green); the words' fix is pinned by a test that reads them (seen failing on the
+old text). Neither was found not to be a defect: the owner's words of RT-cit came after §21's design
+and are the more specific, so they decide over item 6's reading of S8's «والعكس».
+
+| # | Finding | Fix | Test | Text changed |
+|---|---|---|---|---|
+| 1 | The cash-transfer half of §21 — S8 by job title (RT-15 as first written) — was built and still on the branch, against the owner's later words (RT-cit, «نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى هبقى ابعتهملك»: nothing of cash transfer changes now). Once titles were ticked, a holder of one in a cash-transfer department left the CIT pool, «كشف الأطقم», «حضور الطاقم» and the dialogs' pool, and the flag write, the board's save and the standing crew's save refused him `OPERATIONS_CREW_MEMBER_ATM`: a change to cash transfer. §21.13 said «Gaps — none new», though the owner's words leave one open. | Operations back to main (`eb3a928f`): `crew-departments.ts`, `crew-requirements.service.ts`, `crew.service.ts` and `standing-crew.service.ts` as at `ac4ad0a6` — `atmStaffDepartmentIds()` reads the leader key alone, and its four callers ask the department only. The contracts' `isAtmStaffPlacement`, which served that subtraction alone, is removed; `atmCrewStaff` stays (RT-4). `operations-crew-atm-separation-no-atm.spec.ts` is main's again (its §21 case pinned the titles read). The open question is G-35; G-32 is folded into it. | `operations-crew-atm-separation.spec.ts`, the §21 block: titles ticked, the titled cash employee is still on the four lists and taken by the three writes (2 of its 4 cases failed before the revert); `crew-departments.spec.ts`, main's spec, whose read pin now also says «never `atm.crewJobTitleIds`» | the Status line; the ID legend; §3.1 (RT-cit); S8-2; §14.3 (question 18); §14.5; §21's head; §21.1 (RT-cit, item 6 withdrawn); RT-4, RT-15, RT-17; §21.3; §21.7; §21.8; §21.9; §21.10 (commit 1, check 2, the CHANGELOG); §21.11; §21.12 (G-31, G-32, G-34, G-35); §21.13 (B-4, the tests, the gaps) |
+| 2 | The same defect seen from the web: the words promised it too — the registry description of `atm.crewJobTitleIds` («every cash-transfer crew screen leaves them out (S8)»), the key's contracts doc (`atm.ts`), `CrewJobTitlesCard.tsx`'s head, the leader service's `source()` comment, the settings queries' head, the CHANGELOG, `atm-operations-port.md` §6h and `cross-module-dependency-audit.md` §1.1. | Words only (`a9d4792d`, and the documents' commit): the registry description says cash transfer does not read the key and a holder in a cash-transfer department is offered there as before; each comment and document says the same; the audit's §1.1 is main's again, with one sentence that Operations does not read the titles key. No UI word changed: no `i18n.ts` key spoke of cash transfer. | `atm.settings.spec.ts` (the description word for word; failed on the old text) | §21.7 (the description); the CHANGELOG; `atm-operations-port.md` §6h; `cross-module-dependency-audit.md` §1.1 |
+
+### Plan check of §21 — 2026-12-08
+
+- **Preset:** Plan check (`.claude/skills/design-review`, steps 5–8), on §21 as first written (S13,
+  lines 4445–4797 then). **Reviewers run:** egm-implementation-readiness and egm-codebase-details
+  (`implementation-readiness-standard.md`), egm-style (its persona); each returned a complete review,
+  none was retried or not run. Step 5's checks were the author's, against the code at `ac4ad0a6`; no
+  separate verifier ran.
+- **41 reviewer items** (readiness 12, codebase 8, style 21) **merged into 31 findings** (11 Major, 20
+  Nit). **Dropped: none** — no finding contradicts an owner decision, an ADR, a recorded item or the
+  code. **Contested: none. Accepted: none. Escalated: none** — every finding is an engineering or
+  wording choice; G-30 and G-33 stay the owner's open questions (§14.3 questions 16, 17).
+- **Fixed, 31** (one Nit in part):
+  1. (Major; readiness 1, codebase 1) The first commit broke the web typecheck (`SAVED_KEY:
+     Record<AtmCrewRole, string>`). §21.10's commits are now whole features — the titles setting, then
+     the reserve with every reader of the widened type, then the documents — and §21.9 names the
+     gates after each.
+  2. (Major; readiness 2, codebase 3) `atmPoolListing`'s return (`AtmPoolListing`), `isReserve`'s
+     type, what N counts (every reserve, before the search) and when the heading is drawn (only while
+     the tail lists someone), and the empty line's gate: RT-10, P8, §21.9.
+  3. (Major; readiness 3, codebase 5 in part) The roles screen's arrows: both directions named, round
+     at either end, the direction from `state.locale.dir`, each arrow a press; `roleStep` and its end
+     cases: RT-13, §21.9.
+  4. (Major; codebase 2, readiness 6, style 19) The card's role pill had no token: P9 gains `pill`
+     (§21.6), the card keeps CIT's `captain` attributes; the chip's accessible name ends « — {word}» in
+     each of its three branches; `CrewPlanPools` reads P9 for the heading's dot: RT-16.
+  5. (Major; style 1) The opening and the Status line said B2 changes only while a title is ticked; it
+     changes on every install.
+  6. (Major; style 2) "The behaviour agreed" named no source: §21.1's list is now this design's reading
+     of the owner's words.
+  7. (Major; style 3) "(G-33 confirms)" and RT-17's reason: the colour beyond the pool is called this
+     design's extension, open as G-33.
+  8. (Major; style 4) "Active employee" → every employed person (HR's four employed statuses); "the
+     exited left out".
+  9. (Major; style 5) G-31 and RT-15 no longer claim to know who falls out: an example, and the count
+     is §21.10 check 3.
+  10. (Major; style 6) RT-1's and RT-14's reasons quoted rules not recorded here: restated as this
+      design's reasons, RT-14's on the governing rules at the head of this document.
+  11. (Major; style 7, readiness 10, codebase 6) The opening's "every" claims: citations may be a
+      symbol or a section; tests added for RT-3's `missing`, RT-4's unchanged leader pickers
+      (`atm-leaders.spec.ts`), RT-5's link, the heading's N, the schema's `max(100)` and `strict`
+      (`atm-settings.spec.ts`), a leader's refused drop, and `atmRoleOfMember`'s spec lines.
+  12. (Nit; readiness 4) `atmStaff()` clashed with its callers' `const atmStaff`: `readAtmStaff()`.
+  13. (Nit; readiness 5, codebase 4) Retired titles: `inactive` and `missing` defined from the record
+      (a deleted record is `missing`, its name kept); the `unknown` label; options by name, as HR's
+      own filter; the GET answers ids lower-cased; the card's states, count and reset: RT-3, §21.3.
+  14. (Nit; readiness 7, codebase 5 in part) `atmCrewPeople` reads the titles through
+      `crewJobTitlesService.configured()`; `crew-people.spec.ts` mocks that service: RT-4, §21.9.
+  15. (Nit; readiness 8, codebase 5 in part) `extraLast` only while the branch has a reserve; no source
+      line for `none`; `sayRefusal`'s test; the `crew` section right after `maintenance`.
+  16. (Nit; readiness 9, codebase 5 in part) Both registry descriptions written out (§21.7).
+  17. (Nit; readiness 11) The CHANGELOG says "offered on no cash-transfer crew screen" (G-32).
+  18. (Nit; readiness 12) A title save stales no cash-transfer query, as a leader-card save today:
+      recorded in G-34, no behaviour added.
+  19. (Nit; codebase 7, style 11) The hover under white was 4.0:1: the reserve's hover darkens
+      (`purple-700`, dark `purple-800`); the emerald aside dropped (§21.6).
+  20. (Nit; codebase 8, style 21) §21.11 lists §15 and Appendix A.4, both now pointing here; the Status
+      line says S13 is still to build.
+  21. (Nit; style 8) RT-15's first sentence rewritten.
+  22. (Nit; style 9) "Already treats right" → a pointer to §21.5's adapter.
+  23. (Nit; style 10) RT-2 is "the leader card's rule, applied to job titles".
+  24. (Nit; style 12) In part: the tone's "not" list and the cues now live in §21.6 and RT-11, the step-5
+      order in §21.5, the realtime clause in G-34. **Declined** the rest: item 7, RT-17 and §21.8's
+      "Not edited" are a summary, a decision and a file list.
+  25. (Nit; style 13) English strings quote card names in "…", not «…».
+  26. (Nit; style 14) "In his own words" → words that name him a reserve; "he" → the owner in RT-4;
+      "the seat axis" and "blue ones" replaced.
+  27. (Nit; style 15) G-30 quotes «فى الاخر خالص» as the owner wrote it.
+  28. (Nit; style 16) §21.1's quote separates the three messages with " / ", as §3.1.
+  29. (Nit; style 17) The deploy step names what is set for the newly listed.
+  30. (Nit; style 18) Every "of 75" in `SettingsPage.spec.tsx` is listed.
+  31. (Nit; style 20) Three citations corrected (`CrewPlanChip.tsx:202-204, 296`; `directory/index.ts:
+      112-122` and `:123-134`; `AtmCrewRolesPage.tsx:189-199`).
+- **Open:** none. No product code changed.
 
 ### Second review of §20's fixes — 2026-12-06
 

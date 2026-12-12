@@ -33,6 +33,10 @@
 // with the whole reason for a screen reader and on hover. Not removed: taking him out is the
 // planner's act. (The Round-20 board drew a quiet dot here and called it «marked, not refused».)
 //
+// ONE MORE ROLE (§21, P9): the ATM board's «احتياطي» is drawn in its own tone through
+// `CrewPlanExtraRoleProvider` (crew-plan-tone.tsx), and its accessible name ends « — احتياطي». The
+// board's rules still read him as the captain he is adapted as (`data-role`).
+//
 // «+» BESIDE THE ✕ (Round 22 E): a seated chip in a slot with room for one more carries the slot's
 // own «choose from the list» — «لما ادوس عليه يجيب قايمة الناس اللى اختار منهم» — where the ✕ is, so
 // the half-full slot keeps its one line.
@@ -51,6 +55,7 @@ import {
 } from '../lib/crew-plan';
 import { PlanAttendanceFact, usePlanMemberCard } from './CrewPlanMemberCard';
 import { CrewFlagMarks } from './crew-plan-icons';
+import { useExtraRoleOf } from './crew-plan-tone';
 
 /** The role's fill — solid, as legacy's, so a column of names reads by colour first. */
 export const ROLE_FILL: Record<CrewRole, string> = {
@@ -184,6 +189,14 @@ export const CrewPlanChip = ({
     attendance: <PlanAttendanceFact away={away} />,
   });
   const awayWord = away === null ? null : t(`operations.crewPlan.away.${away}`);
+  // P9 (§21): one more role in its own tone — the ATM board's reserve; none on CIT.
+  const extra = useExtraRoleOf(member.employeeId);
+  const fill = extra?.look.fill ?? ROLE_FILL[role];
+  const pale = extra?.look.pale ?? ROLE_PALE[role];
+  const flat = extra?.look.flat ?? ROLE_FLAT[role];
+  /** The accessible name, ending « — {word}» for the extra role so the colour is never the only cue. */
+  const named = (label: string): string =>
+    extra === null ? label : `${label} — ${t(extra.wordKey)}`;
 
   return (
     <div
@@ -192,6 +205,7 @@ export const CrewPlanChip = ({
       onDragEnd={movable ? onDragEnd : undefined}
       data-crew-chip={member.employeeId}
       data-role={role}
+      data-role-tone={extra === null ? undefined : 'extra'}
       data-placed={placed ? 'true' : undefined}
       data-selected={selected ? 'true' : undefined}
       data-away={away ?? undefined}
@@ -199,9 +213,7 @@ export const CrewPlanChip = ({
       data-refused={refused ? 'true' : undefined}
       className={cn(
         'group/chip relative flex min-w-0 items-stretch rounded-lg transition',
-        blocked
-          ? cn(ROLE_PALE[role], 'cursor-not-allowed')
-          : cn(ROLE_FILL[role], 'text-white shadow-sm'),
+        blocked ? cn(pale, 'cursor-not-allowed') : cn(fill, 'text-white shadow-sm'),
         movable && 'cursor-grab active:cursor-grabbing',
         placed && !blocked && 'opacity-50 saturate-50 hover:opacity-80',
         away !== null && variant === 'seat' && AWAY_SEATED[away],
@@ -222,13 +234,13 @@ export const CrewPlanChip = ({
         disabled={!canPlan}
         aria-disabled={blocked ? true : undefined}
         aria-pressed={blocked ? undefined : selected}
-        aria-label={
+        aria-label={named(
           blocked
             ? `${member.fullNameAr} — ${t(`operations.crewPlan.away.why.${away}`)}`
             : wrongSlot !== null
               ? `${t('operations.crewPlan.chip.select', { name: member.fullNameAr })} — ${wrongSlot.reason}`
-              : t('operations.crewPlan.chip.select', { name: member.fullNameAr })
-        }
+              : t('operations.crewPlan.chip.select', { name: member.fullNameAr }),
+        )}
         {...card.buttonProps}
         onClick={blocked ? undefined : onSelect}
         className={cn(
@@ -293,7 +305,7 @@ export const CrewPlanChip = ({
           data-chip-actions="true"
           className={cn(
             'absolute inset-y-0 end-0 flex items-stretch rounded-e-lg text-white opacity-0 transition focus-within:opacity-100 group-hover/chip:opacity-100',
-            ROLE_FLAT[role],
+            flat,
             selected && 'opacity-100',
           )}
         >

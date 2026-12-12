@@ -31,6 +31,7 @@ import {
 import { heldWordsOf, type CrewSlot, type WrongSlot } from '../lib/crew-plan';
 import { CrewPlanChip } from './CrewPlanChip';
 import { scopedKey, useCrewPlanScope } from './crew-plan-scope';
+import { useCrewPlanExtraRole } from './crew-plan-tone';
 import { ON_TINT } from './shift-type-look';
 
 /** One person in the slot, as the page knows him. */
@@ -98,6 +99,7 @@ export const CrewPlanSlot = ({
   const t = useT();
   // «قائد الطاقم» on the board, «القائد» on the ATM board (`scopedKey`).
   const scope = useCrewPlanScope();
+  const extra = useCrewPlanExtraRole();
   const zone = `${rowKey}|${slot}`;
   const moving = dragging ?? selected;
   // Armed: what is picked up or dragged would land here — the drop's own answer.
@@ -159,8 +161,12 @@ export const CrewPlanSlot = ({
               : {
                   why: wrong,
                   badge: t(`operations.crewPlan.wrongSlot.badge.${wrong}`),
-                  // §20 — somebody marked neither has his own advice (`heldWordsOf`).
-                  reason: t(`operations.crewPlan.wrongSlot.held.${heldWordsOf(member, wrong)}`),
+                  // §20 — somebody marked neither has his own advice (`heldWordsOf`); §21 (P9) —
+                  // the page's extra role (the ATM reserve) his own, for a slot of a specialist.
+                  reason:
+                    extra !== null && extra.has(member.employeeId) && wrong === 'notSpecialist'
+                      ? t(extra.heldKey)
+                      : t(`operations.crewPlan.wrongSlot.held.${heldWordsOf(member, wrong)}`),
                 }
           }
           refused={named}

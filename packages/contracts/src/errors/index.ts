@@ -623,10 +623,11 @@ export const ErrorCodes = {
   ATM_CREW_VEHICLE_TAKEN: 'ATM_CREW_VEHICLE_TAKEN',
   /**
    * 422 — a person newly placed is not one this slot may take: `{ field: 'body.rows.i.<slot>',
-   * code: 'NOT_CREW' | 'EXITED' | 'ABSENT' | 'ON_LEAVE' | 'NO_ROLE' | 'WRONG_SLOT', message:
-   * <employee id> }`. `NO_ROLE` (§20, docs/12-planning/atm-crew-board.md): of the branch's crew, but
-   * no role recorded for him on «القادة والأخصائيون» yet — the board offers nobody until his role is
-   * set there.
+   * code: 'NOT_CREW' | 'EXITED' | 'ABSENT' | 'ON_LEAVE' | 'NO_ROLE' | 'WRONG_SLOT' |
+   * 'RESERVE_SLOT', message: <employee id> }`. `NO_ROLE` (§20, docs/12-planning/atm-crew-board.md):
+   * of the branch's crew, but no role recorded for him on «القادة والأخصائيون» yet — the board offers
+   * nobody until his role is set there. `RESERVE_SLOT` (§21): a reserve («احتياطي») newly placed in a
+   * specialist's slot — he takes the leader's slot only («خانة القائد بس»); `WRONG_SLOT` is a leader's.
    */
   ATM_CREW_PERSON_REFUSED: 'ATM_CREW_PERSON_REFUSED',
   /** 409 — another branch's row seats the person in that shift. */

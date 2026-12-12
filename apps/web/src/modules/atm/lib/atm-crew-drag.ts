@@ -5,8 +5,9 @@
 //   · B1 «القادة واحد بس و أخصائي 1 يبقى 1 بس و أخصائي 2 يبقى 1 بس» — a filled slot refuses, never
 //     displaces (DA-5);
 //   · B2 «وممكن احط اخصائى مكان القائد لكن العكس لا» — a leader aimed at a specialist's slot is
-//     refused («لا يُعيَّن قائد في خانة أخصائي»); a specialist may take the leader's slot, when aimed at
-//     it: a drop on the row never puts a specialist in charge unasked (DA-6);
+//     refused («لا يُعيَّن قائد في خانة أخصائي»), and so (§21) is a reserve («خانة القائد بس»; the
+//     page says it in his words); a specialist may take the leader's slot, when aimed at it: a drop
+//     on the row never puts a specialist in charge unasked (DA-6) — a reserve's lands in «القائد»;
 //   · away that day (DA-17) — refused onto any row but his own;
 //   · §20 — no role recorded on «القادة والأخصائيون» (`recorded` false): the save refuses him in any
 //     slot he does not hold (`NO_ROLE`; D7's specialist is only for a seat already held), so every
@@ -23,17 +24,20 @@ export interface AtmSeat {
   slot: CrewSlot;
 }
 
-/** DA-6 — a drop on the row: a leader to the leader's slot, a specialist to «أخصائي 1», then «2». */
+/**
+ * DA-6 — a drop on the row: a specialist to «أخصائي 1», then «2»; a leader, or (§21) a reserve, to
+ * the leader's slot.
+ */
 export const atmRowDropSlots = (role: AtmCrewRole): readonly CrewSlot[] =>
-  role === 'leader' ? ['captain'] : ['specialist1', 'specialist2'];
+  role === 'specialist' ? ['specialist1', 'specialist2'] : ['captain'];
 
 /**
  * The drop's decision — the drag's, a pick from a slot's list, and «ضع هنا» alike (§10.10):
  *   · a pool → `free` when the chip came from a seat (`from`), else `stay`;
  *   · away → `refuse` (absent / on leave), unless he moves within a row he sits on;
  *   · §20, no role recorded → `refuse 'noRole'` anywhere but a slot he holds (`stay`);
- *   · a slot → `stay` where he already is, `refuse 'notSpecialist'` for a leader aimed at a
- *     specialist's slot (B2), `refuse 'full'` when it holds somebody (B1), else `place`;
+ *   · a slot → `stay` where he already is, `refuse 'notSpecialist'` for a leader or (§21) a reserve
+ *     aimed at a specialist's slot (B2), `refuse 'full'` when it holds somebody (B1), else `place`;
  *   · the row → DA-6's slots in order, `stay` for somebody already on it, `refuse` when they are full.
  */
 export const atmResolveDrop = (
@@ -85,7 +89,7 @@ export const atmResolveDrop = (
         kind: 'refuse',
         key: target.key,
         slots,
-        reason: role === 'leader' ? 'captainFull' : 'specialistsFull',
+        reason: role === 'specialist' ? 'specialistsFull' : 'captainFull',
       }
     : { kind: 'place', key: target.key, slot: open };
 };

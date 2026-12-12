@@ -795,6 +795,45 @@ export interface AtmLeaderDepartmentsDto {
   employees: number;
 }
 
+// ── The ATM crew's job titles (docs/12-planning/atm-crew-board.md §21, S13) ─────────────────────────
+//
+// The owner (2026-12-08): «atm/crew-roles عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير القطاع
+// يظهر فى شاشة», the titles «أعلّم عليها في الإعدادات». `atm.crewJobTitleIds` holds HR job-title ids;
+// while it holds any, «القادة والأخصائيون» (and so the ATM board) is every employed holder of one of
+// them, each in their branch; empty, the leader list's departments decide as before.
+//
+// GET/PUT /atm/crew-job-titles — `atmSettings.manage` at organization scope, like the leader card.
+
+/** A hand-kept list's ceiling on a flat company-wide catalogue (ADR-015) — the setting's schema. */
+export const ATM_CREW_JOB_TITLES_MAX = 100;
+
+/** PUT /atm/crew-job-titles — the ticked job titles; `[]` returns to the leader list's departments. */
+export const SaveAtmCrewJobTitlesSchema = z
+  .object({ jobTitleIds: z.array(objectId()).max(ATM_CREW_JOB_TITLES_MAX) })
+  .strict();
+export type SaveAtmCrewJobTitles = z.output<typeof SaveAtmCrewJobTitlesSchema>;
+
+/**
+ * A stored title that is not an active one (RT-3) — read as saved (its holders stay the crew) and
+ * shown on the card so it can be unticked: `inactive` — a record not deleted whose status is
+ * inactive, named; `missing` — a deleted record (its name kept) or no record at all (`name: null`).
+ */
+export interface AtmCrewRetiredJobTitleDto {
+  id: string;
+  name: LocalizedString | null;
+  status: 'inactive' | 'missing';
+}
+
+/** GET /atm/crew-job-titles, and the PUT's answer. */
+export interface AtmCrewJobTitlesDto {
+  /** The stored ids, lower-cased — `[]` while the leader list's departments decide. */
+  jobTitleIds: string[];
+  /** Each stored id that is not an active job title (RT-3). */
+  retired: AtmCrewRetiredJobTitleDto[];
+  /** The employed holders of the stored titles, company-wide, each once. */
+  employees: number;
+}
+
 // ── How the ATM pages read (2026-11-03) ────────────────────────────────────────────────────────
 // The owner: «خلى حجم الكلام فى الصفحات وإذا كان Bold أو لأ + درجة لون خطوط الجداول .. أقدر أتحكم
 // فيها من /atm/settings». One fact for the whole company, as the rest of /atm/settings is: every

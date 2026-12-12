@@ -33,6 +33,7 @@ import { PLAN_FLAGS, type PlanFlag, type PlanPool, type PlanPoolQuery } from '..
 import { CrewPlanChip } from './CrewPlanChip';
 import { FLAG_PATH, useFlagTip } from './crew-plan-icons';
 import { scopedKey, useCrewPlanScope } from './crew-plan-scope';
+import { useCrewPlanExtraRole } from './crew-plan-tone';
 
 /** The pool's colour along its top, as legacy's green and red columns. */
 const ACCENT: Record<PlanPool, string> = {
@@ -106,6 +107,7 @@ export const CrewPlanPool = ({
   returnSelected,
   flagFilters = true,
   emptyHint,
+  tail,
   className,
 }: {
   pool: PlanPool;
@@ -140,6 +142,12 @@ export const CrewPlanPool = ({
    * the pool's own words, as before; under a search, «no match» as before.
    */
   emptyHint?: ReactNode;
+  /**
+   * P8 (§21, RT-10) — more people after `listed`, under a heading of their own: the ATM board's
+   * reserves at the very end of «القادة» («الاحتياطى يظهر مكان القائد بس فى الاخر خالص»), their
+   * chips with the pool's own handlers. The page passes it only while it lists somebody. Opt-in.
+   */
+  tail?: { heading: string; listed: readonly OperationsCrewMemberDto[] } | undefined;
   className?: string;
 }): JSX.Element => {
   const t = useT();
@@ -147,6 +155,26 @@ export const CrewPlanPool = ({
   const locale = useAppSelector((state) => state.locale.locale);
   const title = t(`operations.crewPlan.pools.${pool}`);
   const narrowed = query.search.trim() !== '' || (flagFilters && query.flags.length > 0);
+  // P9 (§21): the tail heading's dot is the extra role's; without P9, no dot.
+  const extra = useCrewPlanExtraRole();
+  // The empty line and `emptyHint` only when the pool and its tail both list nobody.
+  const nobody = listed.length === 0 && (tail?.listed.length ?? 0) === 0;
+
+  const poolChip = (member: OperationsCrewMemberDto): JSX.Element => (
+    <CrewPlanChip
+      key={member.employeeId}
+      member={member}
+      variant="pool"
+      selected={chips.selected === member.employeeId}
+      dragging={chips.dragging === member.employeeId}
+      canPlan={chips.canPlan}
+      placedAt={chips.placedAt(member.employeeId)}
+      dragActive={chips.dragging !== null}
+      onSelect={() => chips.onSelect(member.employeeId)}
+      onDragStart={(event) => chips.onDragStart(member.employeeId, event)}
+      onDragEnd={chips.onDragEnd}
+    />
+  );
 
   const toggle = (flag: PlanFlag): void =>
     onQueryChange({
@@ -244,29 +272,29 @@ export const CrewPlanPool = ({
             {t(scopedKey(scope, 'operations.crewPlan.pools.dropBack'))}
           </p>
         )}
-        {ready && listed.length === 0 && (narrowed || emptyHint == null) && (
+        {ready && nobody && (narrowed || emptyHint == null) && (
           <p className="px-1 py-3 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
             {narrowed
               ? t('operations.crewPlan.pools.noMatch')
               : t(scopedKey(scope, `operations.crewPlan.pools.empty.${pool}`))}
           </p>
         )}
-        {ready && listed.length === 0 && !narrowed && emptyHint != null && emptyHint}
-        {listed.map((member) => (
-          <CrewPlanChip
-            key={member.employeeId}
-            member={member}
-            variant="pool"
-            selected={chips.selected === member.employeeId}
-            dragging={chips.dragging === member.employeeId}
-            canPlan={chips.canPlan}
-            placedAt={chips.placedAt(member.employeeId)}
-            dragActive={chips.dragging !== null}
-            onSelect={() => chips.onSelect(member.employeeId)}
-            onDragStart={(event) => chips.onDragStart(member.employeeId, event)}
-            onDragEnd={chips.onDragEnd}
-          />
-        ))}
+        {ready && nobody && !narrowed && emptyHint != null && emptyHint}
+        {listed.map((member) => poolChip(member))}
+        {tail !== undefined && tail.listed.length > 0 && (
+          <>
+            <p
+              data-plan-pool-tail="true"
+              className="flex items-center gap-1.5 px-1 pt-1.5 text-[11.5px] font-black text-slate-600 dark:text-slate-300"
+            >
+              {extra !== null && (
+                <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-full', extra.look.dot)} />
+              )}
+              {tail.heading}
+            </p>
+            {tail.listed.map((member) => poolChip(member))}
+          </>
+        )}
       </div>
     </section>
   );

@@ -1,17 +1,19 @@
 // The ATM people of a branch — whom «القادة والأخصائيون» lists and the ATM crew board names —
 // written ONCE here, read by both (docs/12-planning/atm-crew-board.md §5.5, §8.6 step 8, R-5, X-9,
-// DA-14, DA-19, §20).
+// DA-14, DA-19, §20, §21).
 //
-// A4 «القادة والاخصائيين اللى متعينين من الhr انهم ATM». Who is ATM in HR has ONE answer in this
-// system: the leader list's (`atmLeadersService.source()`), over the existing setting
-// `atm.maintenanceLeaderDepartmentIds` ticked on /atm/settings «موظفو الصراف الآلي — قائمة القائد» —
-// "who staffs the ATM department is one fact about the company" (atm.settings.ts). Ticked → exactly
-// the ticked units, RAW: a ticked unit is one branch's copy, so a branch whose copy is not ticked has
-// no ATM crew (DA-19, K-10). None ticked → every active department named for ATM, which covers every
-// branch. So these are the people the leader pickers offer, each in their branch. Of them, the
-// board's pools and slot lists offer only those whose role is recorded on «القادة والأخصائيون»
-// (§20, RM-5), and its save refuses anybody else newly placed (`NO_ROLE`): D7's specialist
-// (`atmCrewRoleOf`) holds only on a seat already held.
+// Who is ATM in HR has ONE answer in this system, on two paths (§21, RT-4; `atmCrewStaff`,
+// `@ecms/contracts`). While job titles are ticked on /atm/settings «طاقم الصراف الآلي — الوظائف»
+// (`atm.crewJobTitleIds`; the owner, 2026-12-08: «عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير
+// القطاع يظهر فى شاشة») → every employed holder of one of them, whatever his department. While none
+// is → A4 «القادة والاخصائيين اللى متعينين من الhr انهم ATM»: the leader list's departments
+// (`atmLeadersService.source()`), over `atm.maintenanceLeaderDepartmentIds` ticked on «موظفو الصراف
+// الآلي — قائمة القائد». Ticked → exactly the ticked units, RAW: a ticked unit is one branch's copy,
+// so a branch whose copy is not ticked has no ATM crew (DA-19, K-10). None ticked → every active
+// department named for ATM, which covers every branch. The leader pickers keep the departments
+// whatever the titles say. Of these people, the board's pools and slot lists offer only those whose
+// role is recorded on «القادة والأخصائيون» (§20, RM-5), and its save refuses anybody else newly
+// placed (`NO_ROLE`): D7's specialist (`atmCrewRoleOf`) holds only on a seat already held.
 //
 // "Of the branch" = HR's branch filed as the board's (`branchesFiledAs`, X-9): a linked source's
 // people are its target's, as everywhere on /atm. Nobody who has left. A person seated on the day
@@ -19,15 +21,18 @@
 // and is never offered (DA-14).
 import {
   atmCrewRoleOf,
+  atmCrewStaff,
+  type AtmCrewPeopleSource,
   type AtmCrewPersonDto,
-  type AtmLeaderDepartmentsSource,
 } from '@ecms/contracts';
 import {
   getDirectoryEmployees,
   listDirectoryEmployeesByDepartment,
+  listDirectoryEmployeesByJobTitles,
   type DirectoryEmployee,
 } from '../../../platform/directory';
 import { jobTitleRepository } from '../../../platform/organization';
+import { crewJobTitlesService } from '../crew-roles/crew-job-titles.service';
 import { atmCrewRoleRepository } from '../crew-roles/crew-role.repository';
 import { atmLeadersService } from '../leaders/leaders.service';
 import { branchesFiledAs, loadAtmBranchLinks } from '../shared/atm-context';
@@ -39,8 +44,8 @@ export type AtmCrewPersonFacts = Omit<AtmCrewPersonDto, 'availability'>;
 export interface AtmCrewPeople {
   /** The branch's ATM crew and the seated outsiders, leaders first, then Arabic name, then code. */
   people: AtmCrewPersonFacts[];
-  /** Where the leader list draws from: 'configured' | 'byName' | 'none'. */
-  source: AtmLeaderDepartmentsSource;
+  /** Where the crew is drawn from: 'jobTitles', or the leader list's 'configured' | 'byName' | 'none'. */
+  source: AtmCrewPeopleSource;
 }
 
 /** Leaders first, then the Arabic name, then the code — the same order on every client. */
@@ -50,8 +55,9 @@ const byRoleThenName = (a: AtmCrewPersonFacts, b: AtmCrewPersonFacts): number =>
   a.code.localeCompare(b.code);
 
 /**
- * The people of the board of `branchId` (already resolved through the links): the leader list's
- * employees whose HR branch is filed as it, not exited (`inCrew: true`), and every one of
+ * The people of the board of `branchId` (already resolved through the links): the ATM crew — the
+ * holders of the ticked job titles, or none ticked, the leader list's employees — whose HR branch is
+ * filed as it, not exited (`inCrew: true`), and every one of
  * `seatedIds` who is not among them (`inCrew: false`), read once together. `links`: the ones the
  * request already read, else the stored ones.
  */
@@ -61,10 +67,18 @@ export const atmCrewPeople = async (
   links?: AtmBranchLinks,
 ): Promise<AtmCrewPeople> => {
   const filedAs = new Set(branchesFiledAs(links ?? (await loadAtmBranchLinks()), branchId));
-  const { effectiveIds, source } = await atmLeadersService.source();
+  const [jobTitleIds, departments] = await Promise.all([
+    crewJobTitlesService.configured(),
+    atmLeadersService.source(),
+  ]);
+  const staff = atmCrewStaff(jobTitleIds, departments);
+  const population =
+    staff.source === 'jobTitles'
+      ? await listDirectoryEmployeesByJobTitles(staff.jobTitleIds)
+      : await listDirectoryEmployeesByDepartment(staff.departmentIds);
 
   const crew = new Map<string, DirectoryEmployee>();
-  for (const employee of await listDirectoryEmployeesByDepartment(effectiveIds)) {
+  for (const employee of population) {
     if (employee.status === 'exited' || employee.branchId === null) continue;
     if (!filedAs.has(employee.branchId.toLowerCase())) continue;
     if (!crew.has(employee.employeeId)) crew.set(employee.employeeId, employee);
@@ -113,6 +127,6 @@ export const atmCrewPeople = async (
       ...[...crew.values()].map((employee) => toFacts(employee, true)),
       ...outsiders.map((employee) => toFacts(employee, false)),
     ].sort(byRoleThenName),
-    source,
+    source: staff.source,
   };
 };

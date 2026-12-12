@@ -129,6 +129,21 @@ describe('the replenishment form’s force date', () => {
     expect(inputOf(morning, 'date')).toContain('min="2026-12-10"');
     expect(morning).toContain(t('atm.workDay.pastOpen'));
   });
+
+  it('starts, untouched, at the current work day — not the calendar date — and moves on with it at 06:00', () => {
+    // 10:00 on the 9th: the work day is the calendar date.
+    expect(inputOf(render(<OpenReplenishmentsForm now={NOW} />), 'date')).toContain(
+      'value="2026-12-09"',
+    );
+    // 02:00 on the 10th: still the 9th's work day — the date that opens now, on «اليوم».
+    const night = render(<OpenReplenishmentsForm now={TWO_AM} />);
+    expect(inputOf(night, 'date')).toContain('value="2026-12-09"');
+    expect(night).not.toContain(t('atm.workDay.pastOpen'));
+    // 06:00: the box the reader never touched moved on — no stale date turns red.
+    const morning = render(<OpenReplenishmentsForm now={SIX_AM} />);
+    expect(inputOf(morning, 'date')).toContain('value="2026-12-10"');
+    expect(morning).not.toContain(t('atm.workDay.pastOpen'));
+  });
 });
 
 describe('the maintenance form’s open time', () => {
@@ -227,7 +242,7 @@ describe('every submit stops on a past work day before it sends', () => {
   };
 
   it.each([
-    ['components/OpenReplenishmentsForm.tsx', 'isPastForceDate(forceDate, new Date())'],
+    ['components/OpenReplenishmentsForm.tsx', 'isPastForceDate(pickedDate, new Date())'],
     ['components/OpenMaintenancesForm.tsx', 'isPastOpenTime(openedAt, new Date())'],
     [
       'components/ReplenishmentDialogs.tsx',
@@ -242,6 +257,28 @@ describe('every submit stops on a past work day before it sends', () => {
     expect(submit).toContain(check);
     expect(submit).toMatch(/\) return;/);
   });
+});
+
+describe('what the submits send', () => {
+  const source = (file: string): string =>
+    readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), file), 'utf8');
+
+  it('the open form sends no date until the reader picks one — the box shows the work day, now', () => {
+    expect(source('components/OpenReplenishmentsForm.tsx')).toContain(
+      'forceDate: forceDateToSend(pickedDate)',
+    );
+  });
+
+  it.each(['components/ReplenishmentDialogs.tsx', 'components/MaintenanceDialogs.tsx'])(
+    '%s: the single edit sends the open time only when the reader changed it',
+    (file) => {
+      const text = source(file);
+      const edit = text.slice(text.indexOf('export const Edit'));
+      const single = edit.slice(edit.indexOf('updateOne.mutateAsync'), edit.indexOf('} else {'));
+      expect(single).toContain('...changedOpenTime(openedAt, ownOpenedAt)');
+      expect(single).not.toContain('new Date(openedAt)');
+    },
+  );
 });
 
 describe('a refusal the server words reaches the reader in its words', () => {

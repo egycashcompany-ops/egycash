@@ -27,7 +27,12 @@ import {
   useUpdateAtmMaintenance,
 } from '../api/atm-queries';
 import { LeaderField } from './ReplenishmentDialogs';
-import { editOpenTimeMin, isPastOpenTimeMove, toLocalInputValue } from '../lib/open-time-input';
+import {
+  changedOpenTime,
+  editOpenTimeMin,
+  isPastOpenTimeMove,
+  toLocalInputValue,
+} from '../lib/open-time-input';
 
 /** Pure: the one leader every row shares — blank when they differ, or none has one. */
 export const sharedLeader = (rows: readonly { leaderName: string | null }[]): string => {
@@ -204,7 +209,8 @@ export const EditMaintenanceDialog = ({
           body: {
             serviceType: serviceType === '' ? null : serviceType,
             notes: notes === '' ? null : notes,
-            ...(openedAt === '' ? {} : { openedAt: new Date(openedAt).toISOString() }),
+            // Only a time the reader changed: the untouched box (no seconds) is no move.
+            ...changedOpenTime(openedAt, ownOpenedAt),
             leaderName: leaderName === '' ? null : leaderName,
             cascadeLeader: shiftWide,
             version: single.version,

@@ -31,7 +31,12 @@ import {
   useBulkUpdateAtmReplenishments,
   useUpdateAtmReplenishment,
 } from '../api/atm-queries';
-import { editOpenTimeMin, isPastOpenTimeMove, toLocalInputValue } from '../lib/open-time-input';
+import {
+  changedOpenTime,
+  editOpenTimeMin,
+  isPastOpenTimeMove,
+  toLocalInputValue,
+} from '../lib/open-time-input';
 
 /** Pure: the leader picker's names — each once, in the server's (Arabic) order. */
 export const leaderNames = (options: readonly AtmLeaderOptionDto[]): string[] => [
@@ -183,7 +188,8 @@ export const EditReplenishmentDialog = ({
           id: single.id,
           body: {
             scheduleTime: scheduleTime === '' ? null : scheduleTime,
-            ...(openedAt === '' ? {} : { openedAt: new Date(openedAt).toISOString() }),
+            // Only a time the reader changed: the untouched box (no seconds) is no move.
+            ...changedOpenTime(openedAt, ownOpenedAt),
             leaderName: leaderName === '' ? null : leaderName,
             cascadeLeader: shiftWide,
             version: single.version,

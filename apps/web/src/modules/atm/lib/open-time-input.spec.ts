@@ -3,8 +3,10 @@
 // edit dialogs put on what is typed, before anything is sent.
 import { describe, expect, it } from 'vitest';
 import {
+  changedOpenTime,
   editOpenTimeMin,
   forceDateMin,
+  forceDateToSend,
   isPastForceDate,
   isPastOpenTime,
   isPastOpenTimeMove,
@@ -33,6 +35,15 @@ describe('the force date', () => {
     expect(isPastForceDate('2026-12-09', TWO_AM)).toBe(false);
     expect(forceDateMin(SIX_AM)).toBe('2026-12-10');
     expect(isPastForceDate('2026-12-09', SIX_AM)).toBe(true);
+  });
+});
+
+describe('the force date the open form sends', () => {
+  it('sends none — now — until the reader picks a date, or once they clear the box', () => {
+    // The untouched box SHOWS the current work day (`forceDateMin`), which opens now.
+    expect(forceDateToSend(null)).toBeNull();
+    expect(forceDateToSend('')).toBeNull();
+    expect(forceDateToSend('2026-12-10')).toBe('2026-12-10');
   });
 });
 
@@ -78,6 +89,17 @@ describe('the edit dialogs’ open time', () => {
     // A checked set's box starts empty: any time typed in it is a move.
     expect(isPastOpenTimeMove(box('2026-12-09T19:00:00.000Z'), '', SIX_AM)).toBe(true);
     expect(isPastOpenTimeMove('', '', SIX_AM)).toBe(false);
+  });
+
+  it('sends the open time only when the reader changed it — never the untouched box', () => {
+    // The box holds no seconds: sent back, 20:00:17 came back as 20:00 — read by the server as a
+    // move, which kept a new leader from being written under «الوردية».
+    expect(changedOpenTime(own, own)).toEqual({});
+    expect(changedOpenTime('', own)).toEqual({});
+    const moved = box('2026-12-09T19:00:00.000Z');
+    expect(changedOpenTime(moved, own)).toEqual({ openedAt: '2026-12-09T19:00:00.000Z' });
+    // The same minute typed again is no change either.
+    expect(changedOpenTime(box('2026-12-09T18:00:00.000Z'), own)).toEqual({});
   });
 
   it('puts the min at the work day’s 06:00 — down to the row’s own time when that is earlier', () => {

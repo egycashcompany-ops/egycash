@@ -22,8 +22,17 @@ export const toLocalInputValue = (iso: string): string => {
 export const forceDateMin = (now: Date): string => atmWorkDayOf(now);
 
 /**
+ * The force date the open form sends: none (now) while the reader has not picked one — the box
+ * then shows the current work day, which opens now — or a box they cleared; else the date picked.
+ * Sending none, not the shown date, keeps a press made just before 06:00 from reaching the server
+ * just after it as a date that has passed.
+ */
+export const forceDateToSend = (picked: string | null): string | null =>
+  picked === null || picked === '' ? null : picked;
+
+/**
  * Would this force date open on a work day that has passed? A force date opens at 06:00 of its
- * day — that work day's first instant — and the Cairo date of today opens now
+ * day — that work day's first instant — and the current work day's date opens now
  * (`resolveReplenishmentOpenTime`), so it is past exactly when it comes before the current work
  * day. An empty box opens now, never past.
  */
@@ -49,6 +58,18 @@ export const isPastOpenTime = (value: string, now: Date): boolean =>
  */
 export const isPastOpenTimeMove = (value: string, own: string, now: Date): boolean =>
   value !== own && isPastOpenTime(value, now);
+
+/**
+ * The open time a single-row edit sends: only a box CHANGED from the row's own time (`own`, as the
+ * box showed it), and nothing for a box emptied. The box holds no seconds, so sending it back
+ * untouched cut a row opened at 20:00:17 to 20:00 — and the server, comparing to the millisecond
+ * (the legacy's «is the time being moved»), read that as a move: a replenishment's new leader with
+ * «الوردية» ticked then neither went over the shift nor was written on the row, under a «تم الحفظ»
+ * (`update` in replenishment.service.ts). A time in the hour the autumn clock change repeats read
+ * back as its first pass, too. Untouched, the open time is not part of the edit at all.
+ */
+export const changedOpenTime = (value: string, own: string): { openedAt?: string } =>
+  value === '' || value === own ? {} : { openedAt: new Date(value).toISOString() };
 
 /**
  * The edit dialog's `min`: the current work day's 06:00 — or the row's own open time when that is

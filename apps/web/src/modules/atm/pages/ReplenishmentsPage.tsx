@@ -53,7 +53,7 @@ import {
   useOpenAtmReplenishmentsList,
   useRereadAtWorkDayTurn,
 } from '../api/atm-queries';
-import { actionTargets, cairoToday } from '../lib/operation-view';
+import { actionTargets } from '../lib/operation-view';
 import { COPY_TABLE_CLASS, useSelectBoardText } from '../lib/board-copy';
 import { useSelectAllReveal } from '../lib/select-all-reveal';
 import { useBoardView, useShownBoard } from '../lib/useBoardView';
@@ -246,9 +246,7 @@ export const ReplenishmentsPage = (): JSX.Element => {
           title={t('atm.replenishments.title')}
           toolbar={
             <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-              {can('atmReplenishment.create') && (
-                <OpenReplenishmentsForm defaultDate={cairoToday()} now={now} />
-              )}
+              {can('atmReplenishment.create') && <OpenReplenishmentsForm now={now} />}
 
               <div className="ms-auto flex flex-wrap items-end gap-2">
                 <MultiSelect

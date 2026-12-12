@@ -1070,13 +1070,24 @@ its entry here in the same PR.
   - **A late mail opens today.** Accepting a mail ticket on the work day it was received opens the
     maintenance at its received time, as before; on a later work day, at the accept. The ticket
     keeps its `receivedAt`.
+  - **The force date's «today» is the work day.** A replenishment force date equal to the current
+    work day opens now, and any later date at 06:00 of that date (`resolveReplenishmentOpenTime`).
+    The two differ from the calendar only from 00:00 to 06:00: at 01:30 on the 10th the 9th opens
+    now («اليوم») and the 10th at 06:00 this morning («غدًا»), as the 10th did at 23:59 the evening
+    before. Before, the 10th opened at 01:30, in the work day that ends at 06:00, and was hidden still
+    open before the day shift it was queued for. The form's date box starts at the current work day
+    and, until the reader picks a date, moves with it at 06:00 (sending no date: now).
   - **The screens.** The day switch has no «أيام سابقة لم تُغلق» button (a link with `?day=earlier`
     opens on today), and its views count by the work day (`apps/web/src/modules/atm/lib/board-day.ts`);
     a row the browser still holds leaves at 06:00 without waiting for a read. The force date, the
     maintenance open time and the edit dialogs' open time start at the current work day (`min`) and
     say the server's sentence on the field before anything is sent (`lib/open-time-input.ts`); an
-    edit dialog held open across 06:00 still saves a row's own time left as it was. The done pages
-    draw «إعادة فتح» off, its title giving the reason, for a row of a passed work day.
+    edit dialog held open across 06:00 still saves a row's own time left as it was. The single-row
+    edit dialogs now send the open time only when the reader changed it (`changedOpenTime`): sent
+    back untouched — the box holds no seconds — it read on the server as a move, so a
+    replenishment's new leader with «الوردية» ticked was neither cascaded nor written, under a
+    «تم الحفظ» (a fault older than this change). The done pages draw «إعادة فتح» off, its title
+    giving the reason, for a row of a passed work day.
   - **The branch move** no longer counts a hidden open replenishment or maintenance as work that
     holds a twin («نقل البيانات», `machineTwinOpen`): nothing on a screen could close it.
   - **Indexes.** The board reads are served by `ix_open_board_day` { openedAt } and

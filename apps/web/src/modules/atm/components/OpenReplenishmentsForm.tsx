@@ -16,7 +16,10 @@
 // replenishment opens at 06:00 of its date, and one opened on a day already over would be born
 // hidden — no board shows it (`lib/board-day.ts`). The box's `min` is the current work day, and a
 // date before it is refused in the server's words before anything is sent
-// (`lib/open-time-input.ts`).
+// (`lib/open-time-input.ts`). The box STARTS at the current work day too — the date that opens now
+// (`resolveReplenishmentOpenTime`), yesterday's before 06:00 — and, until the reader picks a date,
+// moves with it at 06:00 and sends no date (now): a board left open overnight never offers
+// yesterday's date as if the reader had chosen it. A date the reader picked stays as picked.
 //
 // The form renders BARE — no card, no bottom margin. The page wraps it and the bank/area filters
 // in one bordered row so entry and narrowing read as a single band (ReplenishmentsPage.tsx).
@@ -32,7 +35,7 @@ import { useRunUnloadGuard } from '../lib/useRunUnloadGuard';
 import { useOpenAtmReplenishments } from '../api/atm-queries';
 import { type ReplenishmentOpenRow } from '../api/atm-api';
 import { joinCodes } from '../lib/operation-view';
-import { forceDateMin, isPastForceDate } from '../lib/open-time-input';
+import { forceDateMin, forceDateToSend, isPastForceDate } from '../lib/open-time-input';
 import { LineListInput } from './LineListInput';
 import { OpenRefusalNotice } from './OpenRefusalNotice';
 import {
@@ -72,8 +75,9 @@ export const OpenReplenishmentsForm = ({
   defaultDate,
   now,
 }: {
-  defaultDate: string;
-  /** The board's clock — the work day the force date may not come before. */
+  /** A date to start from, held as if the reader had picked it; absent, the current work day. */
+  defaultDate?: string;
+  /** The board's clock — the work day the force date starts at and may not come before. */
   now: Date;
 }): JSX.Element => {
   const t = useT();
@@ -82,22 +86,27 @@ export const OpenReplenishmentsForm = ({
   useRunUnloadGuard(open.isPending);
   const [codes, setCodes] = useState('');
   const [schedules, setSchedules] = useState('');
-  const [forceDate, setForceDate] = useState(defaultDate);
+  // `null` until the reader picks a date: the box then shows the current work day, which opens now.
+  const [pickedDate, setPickedDate] = useState<string | null>(defaultDate ?? null);
+  const forceDate = pickedDate ?? forceDateMin(now);
   const [unknownCodes, setUnknownCodes] = useState<string[]>([]);
   const [stop, setStop] = useState<OpenStopState<ReplenishmentOpenRow>>(emptyOpenStop);
 
-  // A date left from a day the page stayed open through turns past at 06:00, and says so then.
+  // A date the reader picked on a day the page stayed open through turns past at 06:00, and says
+  // so then. The untouched box has moved on with the work day.
   const pastDate = isPastForceDate(forceDate, now);
 
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     const rows = buildReplenishmentRows(codes, schedules);
-    if (rows.length === 0 || isPastForceDate(forceDate, new Date())) return;
+    // An untouched box is the current work day whenever it is pressed — never past.
+    const pastPick = pickedDate !== null && isPastForceDate(pickedDate, new Date());
+    if (rows.length === 0 || pastPick) return;
     setStop(openPressStarted);
     try {
       const result = await open.mutateAsync({
         rows,
-        forceDate: forceDate === '' ? null : forceDate,
+        forceDate: forceDateToSend(pickedDate),
       });
       setUnknownCodes(result.unknownCodes);
       if (result.opened.length > 0) {
@@ -174,7 +183,7 @@ export const OpenReplenishmentsForm = ({
           min={forceDateMin(now)}
           error={pastDate}
           disabled={open.isPending}
-          onChange={(e) => setForceDate(e.target.value)}
+          onChange={(e) => setPickedDate(e.target.value)}
         />
       </Field>
       <Button type="submit" loading={open.isPending}>

@@ -28,12 +28,13 @@ const MINUTE_MS = 60_000;
 
 /**
  * An OPEN row's open time may not be MOVED onto a work day that has passed. An unchanged open time
- * (the edit dialog sends it back with every edit — a row hidden since 06:00 keeps its leader edit)
- * and a closed row's (on no board either way) are left alone. Unchanged is to the MINUTE: the
- * dialog's box holds no seconds, so a row opened by the system (at 20:00:17) comes back at 20:00
- * from a dialog nobody touched the time in — the screen's own test (`open-time-input.ts`), and no
- * move: dropping the seconds never crosses a work day's 06:00. (The leader cascade's own «is the
- * time moved» question is the legacy's, exact, and unchanged.)
+ * (a row hidden since 06:00 keeps its leader edit) and a closed row's (on no board either way) are
+ * left alone. Unchanged is to the MINUTE: the dialog's box holds no seconds, so a row opened by the
+ * system (at 20:00:17) would come back at 20:00 from a dialog nobody touched the time in — no move:
+ * dropping the seconds never crosses a work day's 06:00. Today's screens send the open time only
+ * when the reader changed it (`changedOpenTime`, `open-time-input.ts`); this stays the backstop for
+ * a client that sends it back. (The leader cascade's own «is the time moved» question is the
+ * legacy's, exact, and unchanged.)
  */
 export const refusePastWorkDayMove = (
   before: { openedAt: Date; closedAt: Date | null },

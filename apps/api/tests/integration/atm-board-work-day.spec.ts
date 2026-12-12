@@ -496,13 +496,24 @@ describe('nothing is opened, moved or reopened onto a work day that has passed',
     expect(ahead[0]?.openedAt).toBe(cairo('2027-01-29', 6).toISOString());
   });
 
-  it('replenishment open before 06:00: yesterday’s date is still the current work day — the day before is not', async () => {
-    await clockAt(cairo('2027-01-29', 3));
+  it('replenishment open before 06:00: yesterday’s date is the current work day and opens now; today’s opens at 06:00; the day before is refused', async () => {
+    const threeAm = cairo('2027-01-29', 3);
+    await clockAt(threeAm);
+    // The force date's «today» is the work day: yesterday's date opens NOW — on «اليوم» until 06:00.
     const yesterday = openedReps(await openReps(['W302'], '2027-01-28'));
-    expect(yesterday[0]?.openedAt).toBe(cairo('2027-01-28', 6).toISOString());
+    expect(yesterday[0]?.openedAt).toBe(threeAm.toISOString());
+    // Today's calendar date is the next work day: it opens at 06:00 this morning, not at 03:00 —
+    // a row opened now would be hidden, still open, before the day shift it was queued for.
+    const today = openedReps(await openReps(['W302'], '2027-01-29'));
+    expect(today[0]?.openedAt).toBe(cairo('2027-01-29', 6).toISOString());
     const refused = await openReps(['W302'], '2027-01-27');
     expect(refused.status).toBe(422);
     expect(errorMessage(refused)).toBe(ATM_PAST_WORK_DAY_MESSAGES.open);
+    // At 06:00 the one opened now leaves the board; the one opened at 06:00 stays on it.
+    await clockAt(cairo('2027-01-29', 6));
+    const shown = (await board(alexToken, '/atm/replenishments')).items.map((row) => row.id);
+    expect(shown).not.toContain(yesterday[0]?.id);
+    expect(shown).toContain(today[0]?.id);
   });
 
   it('maintenance open: a datetime before 06:00 today is refused for every line of the batch — 06:00, now and ahead open', async () => {

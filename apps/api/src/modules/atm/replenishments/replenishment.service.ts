@@ -3,6 +3,8 @@
 // deviation is a numbered decision in docs/12-planning/atm-operations-port.md.
 import {
   ATM_PAST_WORK_DAY_MESSAGES,
+  atmWorkDayOf,
+  atmWorkDayStart,
   isPastAtmWorkDay,
   normalizeAtmMachineCode,
   type AtmOpenBoardQuery,
@@ -29,7 +31,7 @@ import {
 } from '../shared/past-work-day';
 import { insertOpenLines, type OpenLine } from '../shared/open-batch';
 import { parseDoneRangeCursor, type DoneRangeCursor } from '../shared/operation-log.repository';
-import { cairoDateString, cairoWallClockUtc } from '../shared/cairo-time';
+import { cairoDateString } from '../shared/cairo-time';
 import { atmMachineRepository } from '../machines/machine.repository';
 import { type OpenBoard } from '../shared/operation-log.repository';
 import { atmReplenishmentRepository } from './replenishment.repository';
@@ -42,12 +44,19 @@ const entityRef = (id: string) => ({ moduleId: 'atm', entityType: 'replenishment
  * NOW; any other date opens at 06:00 of that day. 06:00 is the day-shift start the cascade also
  * uses — Cairo wall clock, per the T1 normalization — and, since 2026-12-09, the start of the
  * boards' work day (`atmWorkDayStart`): a forced date opens its own work day's first instant, so
- * it is on a work day that has passed exactly when the date is earlier than the current work day
- * (`atmWorkDayOf(now)`, which is yesterday's date before 06:00) — and `open` refuses it.
+ * it is on a work day that has passed exactly when the date is earlier than the current work day —
+ * and `open` refuses it.
+ *
+ * «Today» is the current WORK day (`atmWorkDayOf(now)`), not the calendar date: they differ only
+ * from 00:00 to 06:00, when the work day is still yesterday's. Then yesterday's date opens now (the
+ * night shift's own work day, on «اليوم»), and today's calendar date opens at 06:00 this morning —
+ * the next work day, on «غدًا» — as it does at 23:59 the evening before. With the calendar date, a
+ * row the night shift queued for «today» at 01:30 opened at 01:30, in the work day that ends at
+ * 06:00, and was hidden, still open, before the day shift it was meant for began.
  */
 export const resolveReplenishmentOpenTime = (forceDate: string | null, now: Date): Date => {
-  if (forceDate === null || forceDate === cairoDateString(now)) return now;
-  return cairoWallClockUtc(forceDate, 6);
+  if (forceDate === null || forceDate === atmWorkDayOf(now)) return now;
+  return atmWorkDayStart(forceDate);
 };
 
 const editSnapshot = (doc: AtmReplenishmentDoc) => ({
@@ -147,8 +156,8 @@ class AtmReplenishmentService {
    * NOTHING OPENS ON A WORK DAY THAT HAS PASSED (the owner, 2026-12-09 — «تظهر النهارده»): a row
    * opened below the board's floor would be born hidden — open, and on no screen. A force date
    * whose open time (`resolveReplenishmentOpenTime`) falls on such a day refuses the whole batch,
-   * before any machine is read or a row written (`ATM_PAST_WORK_DAY_MESSAGES.open`); today, a
-   * later day and, before 06:00, yesterday's date (still the current work day) open as before.
+   * before any machine is read or a row written (`ATM_PAST_WORK_DAY_MESSAGES.open`); the current
+   * work day (before 06:00, yesterday's date) opens now, and a later day at its 06:00.
    */
   async open(
     input: OpenAtmReplenishments,

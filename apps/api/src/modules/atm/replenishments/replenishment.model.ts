@@ -108,17 +108,20 @@ replenishmentSchema.index(branchDoneRangeIndexKeys(), {
   partialFilterExpression: doneRangeIndexFilter(),
 });
 replenishmentSchema.index({ branchId: 1, area: 1, openedAt: 1 }, { name: 'ix_branch_area_opened' });
-// The open board read whole (`listOpenBoard`, GET /atm/{kind}/board): the open, live rows in the
-// board order. `ix_branch_open_area` leads with the branch, so a caller with NO branch filter — an
-// organization-wide reader on «كل الشركة» — had no index at all and scanned the whole log, closed
-// history included (the Atlas «Scanned Objects / Returned» alert). Partial on exactly the board's
-// own predicate, so it holds only the rows on a board and hands them over already sorted. Built in
-// production by the boot index step (atm-indexes.ts), which reads it from this declaration.
+// The open board read whole (`listOpenBoard`, GET /atm/{kind}/board), the paged open list and
+// the dropdowns: the open, live rows keyed by open time, read from the work day's floor up (06:00
+// Cairo, 2026-12-09) — so the open rows of past work days, hidden but still open, are never walked.
+// For a caller with NO branch filter — an organization-wide reader on «كل الشركة»; without an index
+// of its own it scanned the whole log, closed history included (the Atlas «Scanned Objects /
+// Returned» alert). Partial on exactly the board's own predicate. It and the branch one below
+// replace the board-order `ix_open_board` / `ix_branch_open_board`, which the boot index step
+// (atm-indexes.ts) drops (shared/open-board-index.ts says why) and which builds these in production
+// from this declaration.
 replenishmentSchema.index(openBoardIndexKeys(), {
   name: OPEN_BOARD_INDEX_NAME,
   partialFilterExpression: openBoardIndexFilter(),
 });
-// The same board for a branch reader, led by the branch: one sorted range per branch in scope.
+// The same rows for a branch reader, led by the branch: one range per branch in scope.
 replenishmentSchema.index(branchOpenBoardIndexKeys(), {
   name: BRANCH_OPEN_BOARD_INDEX_NAME,
   partialFilterExpression: openBoardIndexFilter(),

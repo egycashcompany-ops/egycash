@@ -1,7 +1,7 @@
 // In-memory bilingual catalog for the recruitment frontend foundation. `translate` interpolates
 // `{{name}}` placeholders and falls back to the key. This grows into per-module catalogs served
 // by the localization service in a later phase; the call sites (useT) stay unchanged.
-import { type Locale } from '@ecms/contracts';
+import { ATM_PAST_WORK_DAY_MESSAGES, type Locale } from '@ecms/contracts';
 
 const en: Record<string, string> = {
   // The inactivity window (`auth.session.idleMinutes`). Worded for somebody who stepped away, not
@@ -15421,7 +15421,13 @@ const en: Record<string, string> = {
   'atm.board.day.today': 'Today',
   'atm.board.day.tomorrow': 'Tomorrow',
   'atm.board.day.upcoming': 'All scheduled',
-  'atm.board.day.earlier': 'Earlier, not closed',
+  // «تظهر النهارده» (2026-12-09): nothing is opened, moved or reopened onto a work day (06:00 Cairo
+  // to 06:00) that has passed — it would be on no board. The Arabic is the server's own refusal.
+  'atm.workDay.pastOpen':
+    'An operation cannot be opened on a work day that has ended; the work day starts at 6:00 AM. Choose the current day or a later one.',
+  'atm.workDay.pastMove':
+    'An operation’s open time cannot be moved onto a work day that has ended; the work day starts at 6:00 AM.',
+  'atm.workDay.pastReopen': 'An operation from an earlier day cannot be reopened.',
   'atm.export.department': 'ATM Department',
   'atm.export.serial': 'No.',
   'atm.export.empty': 'No operations in this statement.',
@@ -15440,7 +15446,6 @@ const en: Record<string, string> = {
   'atm.replenishments.empty.today': 'No replenishments for today.',
   'atm.replenishments.empty.tomorrow': 'No replenishments scheduled for tomorrow.',
   'atm.replenishments.empty.upcoming': 'No replenishments scheduled ahead.',
-  'atm.replenishments.empty.earlier': 'No replenishments left open from earlier days.',
   'atm.replenishments.closed': 'Closed.',
   'atm.replenishments.closeTitle': 'Close replenishments',
   'atm.replenishments.closeBody': 'Close {{count}} operation(s) now, recorded under your name?',
@@ -15479,7 +15484,6 @@ const en: Record<string, string> = {
   'atm.maintenance.empty.today': 'No maintenance for today.',
   'atm.maintenance.empty.tomorrow': 'No maintenance scheduled for tomorrow.',
   'atm.maintenance.empty.upcoming': 'No maintenance scheduled ahead.',
-  'atm.maintenance.empty.earlier': 'No maintenance left open from earlier days.',
   'atm.maintenance.closed': 'Closed.',
   'atm.maintenance.closeTitle': 'Close maintenance',
   'atm.maintenance.closeBody':
@@ -33976,7 +33980,11 @@ const ar: Record<string, string> = {
   'atm.board.day.today': 'اليوم',
   'atm.board.day.tomorrow': 'غدًا',
   'atm.board.day.upcoming': 'كل المجدول',
-  'atm.board.day.earlier': 'أيام سابقة لم تُغلق',
+  // The server's refusals word for word (`ATM_PAST_WORK_DAY_MESSAGES`): one wording, whichever side
+  // refuses first.
+  'atm.workDay.pastOpen': ATM_PAST_WORK_DAY_MESSAGES.open,
+  'atm.workDay.pastMove': ATM_PAST_WORK_DAY_MESSAGES.move,
+  'atm.workDay.pastReopen': ATM_PAST_WORK_DAY_MESSAGES.reopen,
   'atm.export.department': 'إدارة الصراف الآلي',
   'atm.export.serial': 'م',
   'atm.export.empty': 'لا توجد عمليات في هذا البيان.',
@@ -33995,7 +34003,6 @@ const ar: Record<string, string> = {
   'atm.replenishments.empty.today': 'لا توجد تغذيات لليوم.',
   'atm.replenishments.empty.tomorrow': 'لا توجد تغذيات مجدولة للغد.',
   'atm.replenishments.empty.upcoming': 'لا توجد تغذيات مجدولة قادمة.',
-  'atm.replenishments.empty.earlier': 'لا توجد تغذيات مفتوحة من أيام سابقة.',
   'atm.replenishments.closed': 'تم الإغلاق.',
   'atm.replenishments.closeTitle': 'إغلاق تغذيات',
   'atm.replenishments.closeBody': 'إغلاق {{count}} عملية الآن باسمك؟',
@@ -34034,7 +34041,6 @@ const ar: Record<string, string> = {
   'atm.maintenance.empty.today': 'لا توجد صيانات لليوم.',
   'atm.maintenance.empty.tomorrow': 'لا توجد صيانات مجدولة للغد.',
   'atm.maintenance.empty.upcoming': 'لا توجد صيانات مجدولة قادمة.',
-  'atm.maintenance.empty.earlier': 'لا توجد صيانات مفتوحة من أيام سابقة.',
   'atm.maintenance.closed': 'تم الإغلاق.',
   'atm.maintenance.closeTitle': 'إغلاق صيانة',
   'atm.maintenance.closeBody': 'إغلاق {{count}} عملية؟ العملية التي لها قائد طاقم تُغلق باسمه.',

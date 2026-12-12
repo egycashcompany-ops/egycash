@@ -84,7 +84,8 @@ ECMS" means.
   عمليات في هذا اليوم». No cap on the period: the answer is one row per bank per kind whatever its
   length, and the counts are one aggregation per kind over the operations in the caller's scope —
   one branch, or every branch on «كل الشركة».
-- **D4 — no `openedAt >= today` floor on the open lists.** The legacy floor (contad_app.js:263)
+- **D4 — no `openedAt >= today` floor on the open lists** (until 2026-12-09: the floor is back, at
+  the 06:00 work day — the last amendment below). The legacy floor (contad_app.js:263)
   made an open row with a past open date invisible on every screen forever — un-closable. Open is
   open; the client still renders non-today rows as the grey carried-over group with no timer,
   which is the visible legacy behaviour (atm_replenishment.ejs:1086). **Amended 2026-10-13 with
@@ -99,6 +100,26 @@ ECMS" means.
   and its rows keep the close control and the checkbox. With OD-1 narrowed to the day such a row no
   longer blocks today's open, and since OD-1b and OD-1c (2026-11-01, 2026-11-02) no open row blocks
   anything, but it is still open and still needs a place to be closed.
+  **Amended 2026-12-09 (OD-2, §4a): the floor is back — at the start of the WORK day, not at
+  midnight.** The owner withdrew the «أيام سابقة لم تُغلق» view: «مش عايز "أيام سابقة لم تُغلق"
+  الماكينات اللى يعدى عليها اليوم ومتتقفلش .. متظهرش خلاص». The board read, the paged open list and the
+  dropdowns (`GET /atm/{replenishments|maintenances}/board`, `GET /`, `GET /facets` — all three
+  through `openBoardPredicate`, `shared/operation-log.repository.ts`) answer only the open rows
+  opened since the current work day began: 06:00 Cairo, the end of the night shift
+  (`atmCurrentWorkDayStart`, `packages/contracts/src/modules/atm-work-day.ts`), so a row opened at
+  20:00 and still open at 02:00 is shown until 06:00. A row scheduled ahead is shown as before. What
+  made the legacy floor wrong — an open row nobody could ever close — is answered this time by the
+  rest of OD-2: the row is HIDDEN, not lost («إخفاء فقط»: it stays open in the log, and the daily
+  report still counts it open on its day), and no path writes a row below the floor any more (an
+  open, an edit of the open time and a reopen onto a passed work day are refused; a mail accepted on
+  a later work day opens at the accept — D6). The board's cap (`ATM_OPEN_BOARD_MAX_ROWS`) and its
+  `totalItems`, and the paged list's count, count only what is shown. The read is served by
+  day-keyed partial indexes, `ix_open_board_day` { openedAt } and `ix_branch_open_board_day`
+  { branchId, openedAt }, which replace the board-order `ix_open_board` / `ix_branch_open_board`
+  (dropped at boot by `atm-indexes.ts`; why in `shared/open-board-index.ts`), so the hidden rows
+  piling up are never fetched. Unchanged by decision: the daily report, the mail `duplication`
+  warning and the leader cascade still count a hidden open row; the branch move's twin check no
+  longer does (§6b).
 - **D5 — mail `duplication` computed at read, not written back during GET.** The legacy GET
   recomputed AND wrote it per render (contad_app.js:2674-2698); the screen shows the same live
   answer either way. The ingest-time value stays on the row for parity. (What it MEANS changed
@@ -107,7 +128,12 @@ ECMS" means.
   mail is accepted and opens another maintenance.)
 - **D6 — accepted mail opens maintenance at the ticket's stored `receivedAt`.** The legacy took
   it from the rendered cell text re-parsed client-side (mail_maintenance.ejs:903) — the same
-  intent, minus a timezone round-trip through `document.write`.
+  intent, minus a timezone round-trip through `document.write`. **Amended 2026-12-09 (OD-2):** on
+  the work day the ticket was received (06:00 → 06:00 Cairo) only. A ticket accepted on a later work
+  day opens its maintenance at the accept's own instant (`mailAcceptOpenTime`,
+  `shared/past-work-day.ts`): opened at a passed work day's time it would be born hidden, below the
+  board's floor (D4). The ticket keeps its `receivedAt`; the `duplication` warning still asks about
+  the ticket's own day (unchanged by decision).
 - **D8 — the bank and area filters work on their own and over the whole board** (2026-10-13,
   «الفلتر بتاع البنك والمنطقة اتأكد إنه شغال فيهم»). Both open boards, one rule set
   (`operation-log.repository.ts` `facets`/`listOpen`, `apps/web/src/modules/atm/lib/board-filters.ts`,
@@ -244,6 +270,7 @@ does not stop future mails for the same machine; force-date ≠ today opens at 0
 | OD-1a | 2026-10-27 | «خلى الرفض دا "لم تُفتح لأن للماكينة تغذية مفتوحة بالفعل أو لأن الكود مُدخل مرتين" يحصل فقط إذا كانت الماكينات مفتوحه في نفس اليوم ولم تُغلق ! مش يرفضها لو مفتوحه أمبارح ومتقفلتش» | — (OD-1 itself overrode the legacy) | **OD-1 is per Cairo day.** A machine has at most one open replenishment and at most one open maintenance ON ONE DAY — the Cairo calendar day of the open time, the day the boards show it on. One left open on an earlier day does not block a new open, a reopen or a mail accept; a second one on the same day still does. Moving an open operation's time onto a day its machine is already open on is refused too (new: the edits) |
 | OD-1b | 2026-11-01 | «عايزك تسمح فى التغذيات بإنى افتح تغذيه أكتر من واحده لنفس الماكينة عادى .. لأنه بيمنع دلوقتى» | One row per submitted line, no guard (contad_app.js:637-768) | **OD-1 no longer holds replenishments — the legacy again.** A machine may have several open replenishments on any day: every line of a known code opens (a repeat in the batch, or a machine already open, in any branch, included), a reopen is never refused for it, and an edit moves the open time onto any day. `alreadyOpenCodes` stays in the open's answer, always empty. Maintenance keeps OD-1 and OD-1a as they are, and an open replenishment never blocks a maintenance. The replenishment log's unique index is dropped at boot |
 | OD-1c | 2026-11-02 | «في الصيانة عايزك تسمح إنه يضيف أكتر من صيانة عادي» | One row per submitted line, no guard (contad_app.js:1896-1957); a mail accepted for a machine already in maintenance opened a second live row (:2806-2823) | **OD-1 no longer holds maintenance either — the legacy again; nothing of the rule is enforced.** A machine may have several open maintenances on any day: every line of a known code opens (a repeat in the batch, or a machine already in maintenance, in any branch, included), a reopen is never refused for it, an edit moves the open time onto any day, and the mail accept opens another maintenance for a ticket painted «مكررة» — `duplication` stays, a warning only (D5). `alreadyOpenCodes` and `meta.refused` stay in the answers, always empty; no path answers `ATM_OPERATION_ALREADY_OPEN`. The maintenance log's per-day unique index is dropped at boot; a new one, `ux_maintenance_per_mail_ticket` (one live maintenance per mail ticket), keeps two concurrent accepts of the same mail from opening two |
+| OD-2 | 2026-12-09 | «فى التغذيات والصيانة بتوع ATM /atm/replenishments /atm/maintenance مش عايز "أيام سابقة لم تُغلق" الماكينات اللى يعدى عليها اليوم ومتتقفلش .. متظهرش خلاص». Asked three questions, he answered: (1) what happens to such a row — «إخفاء فقط»; (2) when a board's day ends — at 06:00 Cairo, the end of the night shift (16:00 → 06:00), not at midnight; (3) work done today onto a past day — «تظهر النهارده» | The floor `open_time >= today 00:00` (contad_app.js:263): a row of an earlier calendar day vanished from every board, never to be closed — and a back-dated open, a reopen or a mail accepted the next day could still write one there | **An open operation whose work day has passed is hidden, not closed.** The work day runs 06:00 → 06:00 Cairo (`atm-work-day.ts` in the contracts). The boards, the paged lists and the dropdowns show the current work day and later (D4 as amended); the row stays open in the log, the daily report counts it open on its day, and the mail `duplication` warning and the leader cascade still see it; the branch move's twin check ignores it (§6b). Nothing is written below the floor: an open whose open time falls on a passed work day (a replenishment's force date — the current work day opens now, any other date at 06:00 of its date, so from 00:00 to 06:00 yesterday's date opens now and today's at 06:00 this morning (`resolveReplenishmentOpenTime`) — a maintenance's datetime, every line of a batch), an edit moving an OPEN row's open time onto one (single or bulk), and a reopen of a row of one are refused 422 `BUSINESS_RULE_VIOLATION` with `ATM_PAST_WORK_DAY_MESSAGES` (contracts) — `open`, `move`, `reopen`: «لا يمكن إرجاع عملية من يوم سابق.». An edit that leaves the open time as it was is no move — to the minute, what the edit dialog's box holds (`refusePastWorkDayMove`) — so a row hidden since 06:00 still takes its other edits; the single-row edit dialogs send the open time only when the reader changed it (`changedOpenTime`), so an untouched box is never read as a move (it kept a replenishment's new leader under «الوردية» from being written). A mail accepted on a later work day than it was received opens at the accept (D6 as amended). The screens check the same before they send (`apps/web/src/modules/atm/lib/open-time-input.ts`: the boxes' `min`, the field's error in the server's sentence; the done pages draw the reopen off). The legacy importer is exempt |
 
 **OD-1 in detail — HISTORICAL since OD-1c (2026-11-02).** Nothing below is enforced any more:
 replenishments left the rule with OD-1b (2026-11-01), maintenance with OD-1c, and the boot drops
@@ -303,7 +330,11 @@ service checks asked by the open time's own day range, so a row stored before th
 - **A carried-over row is closable where it is shown** (D4, amended): the grey group of rows
   opened on an earlier day — an overnight operation, a mail received yesterday and accepted today
   (D6), a back-dated open, a reopened older row, an imported stale row — blocks its machine like
-  any open row, so both boards give it the close button and the checkbox.
+  any open row, so both boards give it the close button and the checkbox. (Since OD-2, 2026-12-09,
+  there is no such group: a row of a passed work day is hidden, still open. Of these paths, an
+  overnight operation stays on the board until 06:00, a mail accepted on a later work day opens at
+  the accept, a back-dated open and a reopen of an older row are refused, and an imported stale row
+  is hidden.)
 - **Paths that cannot open a row and need no guard:** close, the leader cascade, soft delete — the
   mail restore's removal of the maintenance a ticket opened included (§6d); the edits when they
   leave the open time's day alone (since OD-1a an edit that moves it is guarded, above); no path
@@ -344,7 +375,8 @@ service checks asked by the open time's own day range, so a row stored before th
   index then refused every later accept of the ticket; such a leftover is now ADOPTED: a pending
   ticket that a live maintenance already carries is accepted onto it, no second one opened
   (audited `adopted: true`).
-- **A carried-over row is still closable where it is shown** (D4).
+- **A carried-over row is still closable where it is shown** (D4). Since OD-2 (2026-12-09) a row of
+  a passed work day is not shown at all — hidden, still open (§4a).
 - **The legacy importer writes every row** (§7).
 
 ## 5. GAPs (no clear legacy implementation — recorded, not guessed)
@@ -670,7 +702,10 @@ mail of those machines — stayed October's, readable only under «كل الشر
    where the target has none of its own. Refused 409 `ATM_BRANCH_MOVE_BLOCKED`, with each named,
    while a machine is active in both branches and the register does not say which stays, a twin to
    retire still holds open work (an open register entry, replenishment or maintenance, or a draft
-   or issued plan line), Note serials or a plan of one bank and day collide, the target
+   or issued plan line — since 2026-12-09 an open replenishment or maintenance counts only while it
+   is on the board: one of a passed work day is hidden and could never be closed to clear the way,
+   so it stays with the retired twin, open, as its history does — OD-2), Note serials or a plan of
+   one bank and day collide, the target
    would pass the map's caps, a Full list import is running, a register import is running (anywhere:
    its rows file wherever a code resolves), or another move runs; a blocker that
    appears part-way stops the run at that step (409 `ATM_BRANCH_MOVE_STOPPED`) and what moved stays
@@ -881,9 +916,10 @@ offered nobody, and the edit dialogs' leader stayed free text.
     So a column more than a pixel past its share (`outgrown`) re-takes the widths from the table as
     it then stands, once; only growth does, so they never swing. A `ResizeObserver` on the table
     runs the same check between renders.
-  - **One set per signature.** The boards' «اليوم» view adds the timer and another language renames
-    the heads: each set of columns keeps its own widths for the table's life, so a round trip
-    between views finds each as it was left, whatever is filtered on the way back.
+  - **One set per signature.** The boards' «اليوم» view (the current work day since 2026-12-09,
+    OD-2) adds the timer and another language renames the heads: each set of columns keeps its own
+    widths for the table's life, so a round trip between views finds each as it was left, whatever
+    is filtered on the way back.
 
   `DataTable steadyColumns` turns it on; every ATM `DataTable` passes it. The three filtered
   tables built by hand call the hook too: control's data (`useControlLineWidths`) and the plan's
@@ -1057,6 +1093,7 @@ argument for the suite existing at all:
 | — | OD-1b: the rule lifted for replenishments — several open per machine, the replenishment index dropped at boot, every legacy replenishment imported (§4a); suite `tests/integration/atm-no-double-open.spec.ts` | delivered |
 | — | OD-1c: the rule lifted for maintenance — several open per machine, a flagged mail accepted, the per-day index dropped at boot, one live maintenance per mail ticket (`ux_maintenance_per_mail_ticket`), every legacy maintenance imported (§4a); suite `tests/integration/atm-no-double-open.spec.ts` | delivered |
 | — | D8: bank/area filters — area without a bank, bank-change cascade, whole-board read, comma and spacing in names (§3); suite `tests/integration/atm-board-filters.spec.ts` | delivered |
+| — | OD-2: the boards' work day, 06:00 → 06:00 Cairo — a row of a passed work day hidden, not closed; nothing opened, moved or reopened onto one; a mail accepted on a later work day opens at the accept; the board read on day-keyed partial indexes, the board-order ones dropped at boot (§4a, D4, D6, §10); suites `tests/integration/atm-board-work-day.spec.ts`, `atm-board-filters.spec.ts`, `atm-branch-move.spec.ts`, `atm-no-double-open.spec.ts` | in progress (the server side done; ships with the screens as one release) |
 | — | Efficiency register, Data Report and the data-edit split — [atm-efficiency-register.md](atm-efficiency-register.md), §9 below | in progress (ships as one release) |
 | — | The bank catalog, bilingual areas and data-edit adds recorded in the register — register spec §1.3 (DEC-35–DEC-41), §9 below; suites `tests/integration/atm-banks.spec.ts`, `atm-area-labels.spec.ts`, `atm-data-edit-register.spec.ts` | in progress (ships as one release) |
 | — | Machine map and owner-drawn zones: `/atm/map`, `/atm/map/unlocated`, the location sync and the short-link resolver — [atm-map-zones.md](atm-map-zones.md) (no legacy counterpart: GAP, §1) | in progress (ships as one release) |
@@ -1180,6 +1217,11 @@ answers in the same conversation):
   answer for rows left open on an earlier day), each with its count. `?day=` carries the view;
   it is not remembered across visits — the board opens on today, as asked. The board is still
   read whole (D8); the view only picks the rows (`apps/web/src/modules/atm/lib/board-day.ts`).
+  **Amended 2026-12-09 (OD-2):** the «أيام سابقة لم تُغلق» view is gone — «مش عايز "أيام سابقة لم
+  تُغلق" … متظهرش خلاص» — and the server no longer sends a row of a passed work day (D4). The views
+  count by the WORK day, 06:00 → 06:00 Cairo (`atmWorkDayOf`): «اليوم» is the current work day, so a
+  row opened at 20:00 is in it until 06:00 the next morning; «غدًا» and «كل المجدول» are the work days
+  after it. A link still carrying `?day=earlier` opens on today.
 - **Copy columns.** «مش عايز كل الأعمدة تبقي Selectable عايز بس البنك والكود واسم الماكينة وتوقيت
   التغذية». The table is `select-none`; bank, code, name and the schedule time are `select-text`. On
   maintenance the fourth is the service type, not a time: «فى الـ Selection بتاع بيانات الجدول فى

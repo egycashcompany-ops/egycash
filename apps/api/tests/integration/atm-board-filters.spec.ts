@@ -11,7 +11,7 @@
 //   · a name holding a comma, a name stored with a stray trailing space, and an Arabic name all
 //     filter to exactly their own rows;
 //   · the dropdowns and the list read the same rows under the same scope, including the command
-//     bar's branch narrowing;
+//     bar's branch narrowing — and none of a work day that has passed (2026-12-09);
 //   · the board read (`GET …/board`, 2026-11) answers what the page walk adds up to — the same rows
 //     in the same order, filtered and scoped the same way — in ONE request, and refuses pages.
 //
@@ -25,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
 import {
   SettingKeys,
+  atmCurrentWorkDayStart,
   joinAtmNameList,
   platformPermissions,
   type AtmOpenBoardDto,
@@ -182,6 +183,7 @@ const ALEX_AREAS = [
 
 const seed = async (model: Model<never>, prefix: string): Promise<void> => {
   const docs: Record<string, unknown>[] = [];
+  const floor = atmCurrentWorkDayStart(new Date()).getTime();
   let n = 0;
   const row = (
     branchId: string,
@@ -190,7 +192,9 @@ const seed = async (model: Model<never>, prefix: string): Promise<void> => {
     extra: Record<string, unknown> = {},
   ): void => {
     n += 1;
-    const openedAt = new Date(Date.now() - (n % 9 === 0 ? 3 * DAY : 0) - n * 1000);
+    // Inside the current work day (since 06:00 Cairo, 2026-12-09) — every ninth one scheduled a
+    // day ahead, which is on the board too.
+    const openedAt = new Date(floor + n * 1000 + (n % 9 === 0 ? DAY : 0));
     docs.push({
       branchId: new Types.ObjectId(branchId),
       machineId: new Types.ObjectId(),
@@ -210,10 +214,13 @@ const seed = async (model: Model<never>, prefix: string): Promise<void> => {
   for (const [bank, area, count] of TANTA_OPEN) {
     for (let i = 0; i < count; i += 1) row(tantaBranchId, bank, area);
   }
-  // Neither a closed row nor a deleted one is on the board, or in its dropdowns.
+  // Neither a closed row nor a deleted one is on the board, or in its dropdowns — nor, since
+  // 2026-12-09, one left open by a work day that has passed (hidden, still open).
   row(alexBranchId, 'SYN OLD BANK', 'SYN Old Area', { closedAt: new Date() });
   row(alexBranchId, 'SYN OLD BANK', 'SYN Old Area', { closedAt: new Date() });
   row(alexBranchId, 'SYN GONE BANK', 'SYN Gone Area', { isDeleted: true, deletedAt: new Date() });
+  row(alexBranchId, 'SYN HIDDEN BANK', 'SYN Hidden Area', { openedAt: new Date(floor - 3 * DAY) });
+  row(tantaBranchId, 'SYN NBE', 'SYN Hidden Area', { openedAt: new Date(floor - 1) });
   await model.insertMany(docs);
 };
 

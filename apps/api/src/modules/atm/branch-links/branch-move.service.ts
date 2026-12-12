@@ -56,6 +56,7 @@ import {
   AtmSettingKeys,
   ErrorCodes,
   atmBranchMoveTotal,
+  atmCurrentWorkDayStart,
   emptyAtmBranchMoveCounts,
   emptyAtmBranchMoveMerges,
   type AtmBranchLinksSetting,
@@ -334,9 +335,24 @@ const labelRowsOf = async (branchId: Types.ObjectId): Promise<MoveLabelRow[]> =>
 };
 
 /**
+ * An open operation that still holds its machine against a retire: open, live, and on the board —
+ * opened since the current work day began (06:00 Cairo). One whose work day has passed is HIDDEN
+ * since 2026-12-09 (the owner: «الماكينات اللى يعدى عليها اليوم ومتتقفلش .. متظهرش خلاص»): kept
+ * open in the log but on no screen, so nothing could be closed to clear the blocker — it would
+ * refuse the move for good. It stays with the retired master, as its closed history does. The
+ * same predicate as the board's (`openBoardPredicate`, operation-log.repository.ts).
+ */
+const holdingOperation = (machineId: Types.ObjectId | { $in: Types.ObjectId[] }, now: Date) => ({
+  machineId,
+  closedAt: null,
+  isDeleted: false,
+  openedAt: { $gte: atmCurrentWorkDayStart(now) },
+});
+
+/**
  * The live masters of every code BOTH branches hold — found by grouping, not by a duplicate-key
- * error — with what each holds: an open register entry coupled to it, an open operation or a draft
- * or issued plan line naming it.
+ * error — with what each holds: an open register entry coupled to it, an open operation on the
+ * board (`holdingOperation`) or a draft or issued plan line naming it.
  */
 const machineTwinRows = async (pair: MovePair): Promise<MoveMachineRow[]> => {
   const groups = await AtmMachineModel.aggregate<{
@@ -355,7 +371,7 @@ const machineTwinRows = async (pair: MovePair): Promise<MoveMachineRow[]> => {
   ]).exec();
   const ids = groups.flatMap((group) => group.rows.map((row) => row.id));
   if (ids.length === 0) return [];
-  const open = { machineId: { $in: ids }, closedAt: null, isDeleted: false };
+  const open = holdingOperation({ $in: ids }, new Date());
   const [entries, replenishments, maintenances, planLines] = await Promise.all([
     AtmRegisterEntryModel.distinct('machineId', {
       machineId: { $in: ids },
@@ -614,7 +630,8 @@ const moveIds = async (
  * Inside a retire's transaction: the twin as it is NOW, against the plan. Gone (retired or deleted
  * meanwhile) is fine — the write then matches nothing. Reactivated or archived since, or holding
  * open work it did not hold when planned (an open entry, operation or draft/issued plan line), and
- * the run stops on it: `machineTwinOpen`, which a step turns into `ATM_BRANCH_MOVE_STOPPED`.
+ * the run stops on it: `machineTwinOpen`, which a step turns into `ATM_BRANCH_MOVE_STOPPED`. An
+ * open operation counts as the plan's does (`holdingOperation`): a hidden one never stops it.
  */
 const refuseChangedTwin = async (
   twin: MachineTwinPlan['retire'][number],
@@ -631,7 +648,7 @@ const refuseChangedTwin = async (
     .lean<Pick<AtmMachineDoc, 'isActive'>>()
     .exec();
   if (now === null) return;
-  const open = { machineId: id, closedAt: null, isDeleted: false };
+  const open = holdingOperation(id, new Date());
   const holdsWork =
     (await AtmRegisterEntryModel.exists({ machineId: id, status: 'open', isDeleted: false })
       .session(session)

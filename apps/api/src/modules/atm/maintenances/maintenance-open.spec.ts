@@ -1,9 +1,11 @@
 // The maintenance batch open's wiring, with the database mocked: the per-line service type and
 // reference ride their own line into ONE insert, unknown codes are reported, and the trail is one
-// batch. Over real HTTP and a real mongod: tests/integration/atm.spec.ts and
-// atm-no-double-open.spec.ts.
+// batch — and a datetime on a work day that has passed (2026-12-09) opens nothing. Over real HTTP
+// and a real mongod: tests/integration/atm.spec.ts, atm-no-double-open.spec.ts and
+// atm-board-work-day.spec.ts.
 import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ATM_PAST_WORK_DAY_MESSAGES } from '@ecms/contracts';
 import { type AuditEntry } from '../../../platform/audit';
 import { type AuthContext } from '../../../shared/types';
 import type * as AtmContextModule from '../shared/atm-context';
@@ -44,6 +46,9 @@ const machine = (code: string) =>
   }) as unknown as AtmMachineDoc;
 
 beforeEach(() => {
+  // 10:30 Cairo on 2026-11-04 — inside that day's work day (06:00 → 06:00).
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-04T08:30:00.000Z'));
   recordMany.mockClear();
   record.mockClear();
   vi.spyOn(atmMachineRepository, 'findActiveByCodes').mockResolvedValue(
@@ -55,6 +60,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -109,5 +115,27 @@ describe('atmMaintenanceService.open', () => {
         entityId: String(row._id),
       })),
     );
+  });
+
+  it('refuses a datetime on a work day that has passed — before a machine is read or a row written', async () => {
+    const find = vi.spyOn(atmMachineRepository, 'findActiveByCodes');
+    const insert = vi.spyOn(atmMaintenanceRepository, 'createManyUnordered');
+    // 05:59 Cairo this morning belongs to YESTERDAY's work day, which ended at 06:00; so does any
+    // time yesterday.
+    const open = (openedAt: Date) =>
+      atmMaintenanceService.open(
+        { rows: [{ machineCode: '101', serviceType: null, referenceNumber: null }], openedAt },
+        ctx,
+      );
+    await expect(open(new Date('2026-11-04T03:59:00.000Z'))).rejects.toMatchObject({
+      httpStatus: 422,
+      message: ATM_PAST_WORK_DAY_MESSAGES.open,
+    });
+    await expect(open(new Date('2026-11-03T08:00:00.000Z'))).rejects.toMatchObject({
+      message: ATM_PAST_WORK_DAY_MESSAGES.open,
+    });
+    expect(find).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
+    expect(recordMany).not.toHaveBeenCalled();
   });
 });

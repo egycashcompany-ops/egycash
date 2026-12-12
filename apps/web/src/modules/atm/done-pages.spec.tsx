@@ -7,7 +7,10 @@
 //     الجداول يكون Drop Down بـ Multi select»: a multi-select list of the values the column's cells
 //     show, that narrows the range's rows before the reader's order — a row kept when its cell IS
 //     one of the picks, the columns adding up — and says so when it hides every row. Each list
-//     offers the values of the range's rows, narrowed by the OTHER columns' picks, never its own.
+//     offers the values of the range's rows, narrowed by the OTHER columns' picks, never its own;
+//   · (2026-12-09, «تظهر النهارده») the reopen of an operation whose work day (06:00 Cairo to
+//     06:00) has passed is drawn off, its title saying why in the server's words; the others
+//     reopen.
 //
 // Every code and name below is synthetic.
 import { describe, expect, it, vi } from 'vitest';
@@ -80,6 +83,9 @@ const TODAY = cairoToday();
 const OPENED = new Date(`${TODAY}T08:00:00+02:00`).toISOString();
 const CLOSED = new Date(`${TODAY}T10:05:00+02:00`).toISOString();
 
+// Opened three days ago and closed today: its work day has passed, whatever the hour.
+const PASSED_OPEN = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
+
 const common = (n: number, area: string) => ({
   id: `650000000000000000000f0${String(n)}`,
   branchId: '650000000000000000000104',
@@ -112,14 +118,23 @@ const maint = (n: number, area: string): AtmMaintenanceDto => ({
   leaderEmployeeId: null,
 });
 
-const render = (kind: 'replenishments' | 'maintenances', values: Record<string, string[]> = {}) => {
+const render = (
+  kind: 'replenishments' | 'maintenances',
+  values: Record<string, string[]> = {},
+  /** Add a fourth row, 99990304, opened on a work day that has passed. */
+  withPassed = false,
+) => {
   columnValues = values;
   try {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const rows =
+    const base =
       kind === 'replenishments'
         ? [rep(1, 'الدقي'), rep(2, 'زايد'), rep(3, 'الدقي')]
         : [maint(1, 'الدقي'), maint(2, 'زايد'), maint(3, 'الدقي')];
+    const passed = kind === 'replenishments' ? rep(4, 'زايد') : maint(4, 'زايد');
+    const rows = withPassed
+      ? [...base, { ...passed, openedAt: PASSED_OPEN, createdAt: PASSED_OPEN }]
+      : base;
     const page: Paginated<AtmReplenishmentDto | AtmMaintenanceDto> = {
       items: rows,
       meta: { page: 1, pageSize: MAX_PAGE_SIZE, totalItems: rows.length, totalPages: 1 },
@@ -135,7 +150,13 @@ const render = (kind: 'replenishments' | 'maintenances', values: Record<string, 
         auth: {
           me: {
             id: 'u1',
-            permissions: { atmReplenishment: 'organization', atmMaintenance: 'organization' },
+            permissions: {
+              atmReplenishment: 'organization',
+              atmMaintenance: 'organization',
+              // The reopen is drawn for a reader who may close — its own permission.
+              'atmReplenishment.complete': 'organization',
+              'atmMaintenance.complete': 'organization',
+            },
           } as unknown as MeDto,
           status: 'signedIn' as const,
         },
@@ -292,3 +313,43 @@ describe.each(['replenishments', 'maintenances'] as const)('the %s done page', (
     ]);
   });
 });
+
+describe.each(['replenishments', 'maintenances'] as const)(
+  'the %s done page’s reopen, by the work day (2026-12-09)',
+  (kind) => {
+    /** One body row, from its `<tr` to its end, found by the machine code it shows. */
+    const rowOf = (markup: string, code: string): string => {
+      const at = markup.indexOf(`>${code}<`, markup.indexOf('<tbody>'));
+      expect(at, `the row of ${code} is rendered`).toBeGreaterThan(-1);
+      return markup.slice(markup.lastIndexOf('<tr', at), markup.indexOf('</tr>', at));
+    };
+    /** That row's reopen button, from its tag to its end. */
+    const reopenOf = (markup: string, code: string): string => {
+      const row = rowOf(markup, code);
+      const at = row.indexOf('↩');
+      expect(at, `the reopen of ${code} is drawn`).toBeGreaterThan(-1);
+      return row.slice(row.lastIndexOf('<button', at), at);
+    };
+
+    it('draws the reopen off for an operation whose work day has passed, saying why', () => {
+      const markup = render(kind, {}, true);
+      const passed = reopenOf(markup, '99990304');
+      expect(passed).toContain('disabled=""');
+      expect(passed).toContain('data-reopen-past="true"');
+      expect(passed).toContain(`title="${t('atm.workDay.pastReopen')}"`);
+      expect(t('atm.workDay.pastReopen')).toBe('لا يمكن إرجاع عملية من يوم سابق.');
+    });
+
+    it('keeps the reopen of an operation of the current work day as it was', () => {
+      const markup = render(kind, {}, true);
+      for (const code of ['99990301', '99990302', '99990303']) {
+        const button = reopenOf(markup, code);
+        expect(button, code).not.toContain('disabled=""');
+        expect(button, code).not.toContain('data-reopen-past');
+        expect(button, code).toContain(`title="${t('atm.done.reopen')}"`);
+      }
+      // The toast a reopen ends on is unchanged: «عادت للصفحة الحية».
+      expect(t('atm.done.reopened')).toContain('عادت للصفحة الحية');
+    });
+  },
+);

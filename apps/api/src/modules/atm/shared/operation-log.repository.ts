@@ -1,6 +1,19 @@
 // The query/write surface replenishments and maintenances SHARE — one lifecycle, two collections
 // (legacy `atm_rep_log` / `atm_maint_log` differ only in their extra fields). Everything here is
 // a port of a specific legacy query, cited inline.
+//
+// THE OPEN BOARD HAS A FLOOR AGAIN — the current work day (the owner, 2026-12-09, port doc D4 as
+// amended and OD-2): «مش عايز "أيام سابقة لم تُغلق" الماكينات اللى يعدى عليها اليوم ومتتقفلش ..
+// متظهرش خلاص». The board read, the paged open list and the dropdowns (`openBoardPredicate`) show
+// only the open rows opened since the work day began — 06:00 Cairo, the end of the night shift,
+// not midnight (`atmCurrentWorkDayStart`): a row opened at 20:00 and still open at 02:00 is shown
+// until 06:00. An open row whose work day has passed is HIDDEN, not closed («إخفاء فقط»): it stays
+// open in the log, the daily report still counts it as open on its day (`countsByBankForDay`,
+// unchanged), and so do the mail duplicate warning (`openMachineCodes`) and the leader cascade.
+// The paths that could write such a row — an open, an edit of the open time, a reopen — refuse to
+// (`ATM_PAST_WORK_DAY_MESSAGES`), and a mail accepted on a later work day opens now. The read is
+// served by the day-keyed partial indexes (`open-board-index.ts`), so the hidden rows piling up
+// are never walked.
 import { Types, type ClientSession, type FilterQuery, type UpdateQuery } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type BaseDocFields } from '../../../shared/base/base.model';
@@ -9,6 +22,7 @@ import {
   ATM_DONE_RANGE_CHUNK_ROWS,
   ATM_OPEN_BOARD_MAX_ROWS,
   MAX_PAGE_SIZE,
+  atmCurrentWorkDayStart,
   type Paginated,
 } from '@ecms/contracts';
 import { cairoDayRange, cairoShiftWindow } from './cairo-time';
@@ -41,7 +55,21 @@ export interface OpenBoardParams {
   banks?: readonly string[] | undefined;
   areas?: readonly string[] | undefined;
   scope: ScopeSelector;
+  /** The instant the board is read at — its floor is the work day this falls in. Default: now. */
+  now?: Date | undefined;
 }
+
+/**
+ * Pure: the rows every open-board read starts from — open, and opened since the work day `now`
+ * falls in began (06:00 Cairo; the owner, 2026-12-09). Rows opened later than now — a force date
+ * ahead, a maintenance scheduled for tomorrow — are on the board too, as they always were. Before
+ * scope and soft delete (`baseFilter` adds both); `isDeleted: false` and `closedAt: null` are the
+ * day-keyed indexes' partial filter, `openedAt` their key (`open-board-index.ts`).
+ */
+export const openBoardPredicate = (now: Date): Record<string, unknown> => ({
+  closedAt: null,
+  openedAt: { $gte: atmCurrentWorkDayStart(now) },
+});
 
 export interface OpenListParams extends OpenBoardParams {
   page: number;
@@ -125,11 +153,12 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
    * The open board (contad_app.js:263 / :1100): open rows, optionally narrowed by bank and area,
    * sorted by area DESC exactly as every legacy variant did (`.sort({ area: -1 })`).
    *
-   * One deliberate deviation, decision D4: the legacy floor `open_time >= today 00:00` made any
-   * open row with a PAST open date invisible on every screen forever — it could never be closed
-   * again. Open is open here; the client picks the day it shows (today by default, then tomorrow,
-   * everything scheduled ahead, or earlier days left open — 2026-10-27), and an earlier day's row
-   * keeps the close control the legacy grey group lacked (D4).
+   * The floor (decision D4, as amended 2026-12-09): the legacy floor `open_time >= today 00:00`
+   * made an open row with a past open date invisible forever, and D4 removed it — open was open,
+   * and an earlier day's row was the board's «أيام سابقة لم تُغلق» view. The owner withdrew that
+   * view: the floor is back, at the start of the WORK day (06:00 Cairo, `openBoardPredicate`), not
+   * at midnight, and the paths that could still write a row below it now refuse to. The client
+   * picks the day it shows among what is left (today, tomorrow, everything scheduled ahead).
    *
    * A requested bank or area matches every stored spelling of it that differs only by
    * surrounding spaces (`board-filter.ts`) — resolved to those spellings first, so the page itself
@@ -154,11 +183,15 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
    * again on every realtime signal by every viewer; this is one query per refresh.
    *
    * Cut at `cap` rows (`ATM_OPEN_BOARD_MAX_ROWS`): one row past it is asked for, so a board that
-   * fits is never counted, and only a board that does not is — once — to say how far it runs.
+   * fits is never counted, and only a board that does not is — once — to say how far it runs. Both
+   * count only what is shown: the rows above the work day's floor.
    *
-   * Index: an organization-wide caller has no `branchId` to lead `ix_branch_open_area` with, so
-   * without `ix_open_board` (partial on the open, live rows, keyed in the board order) its read
-   * was a scan of the whole log, closed history included. A branch caller is served by either.
+   * Index: the open, live rows keyed by open time (`ix_open_board_day`), led by the branch for a
+   * branch reader (`ix_branch_open_board_day`) — a range from the floor, so the hidden rows below
+   * it are never read, then the board order sorted in memory (at most `cap + 1` rows). The
+   * board-order indexes they replace (`ix_open_board`, `ix_branch_open_board`) hold every open row
+   * of every day, and the planner preferred them for a large board (they need no sort): every
+   * refresh would have walked the whole hidden backlog (port doc D4, 2026-12-09).
    */
   async listOpenBoard(
     params: OpenBoardParams,
@@ -178,16 +211,18 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
 
   /**
    * The open rows' filter for a bank and area choice, before scope and soft delete (`baseFilter`
-   * adds both). A requested name is resolved to every stored spelling of it first — over the open
-   * rows in scope, one read for both filters (`openNames`) — so the filter itself is a plain `$in`
-   * on the stored field.
+   * adds both): the board's own rows (`openBoardPredicate` — open, above the work day's floor). A
+   * requested name is resolved to every stored spelling of it first — over the same rows in scope,
+   * one read for both filters (`openNames`) — so the filter itself is a plain `$in` on the stored
+   * field.
    */
   private async openFilter(params: OpenBoardParams): Promise<FilterQuery<T>> {
-    const filter: Record<string, unknown> = { closedAt: null };
+    const now = params.now ?? new Date();
+    const filter: Record<string, unknown> = openBoardPredicate(now);
     const banks = params.banks ?? [];
     const areas = params.areas ?? [];
     if (banks.length === 0 && areas.length === 0) return filter as FilterQuery<T>;
-    const names = await this.openNames(params.scope);
+    const names = await this.openNames(params.scope, now);
     if (banks.length > 0) {
       filter.bankName = { $in: storedSpellingsOf(distinctOf(names, 'bankName'), banks) };
     }
@@ -250,19 +285,20 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
   }
 
   /**
-   * The bank and area of every open row in scope — what the dropdowns list and a filter's names
-   * resolve against (`storedSpellingsOf`), from ONE read.
+   * The bank and area of every row on the board in scope (`openBoardPredicate` — so a hidden row's
+   * bank or area is never offered) — what the dropdowns list and a filter's names resolve against
+   * (`storedSpellingsOf`), from ONE read.
    *
-   * A projected `find` in the board order, not a `distinct` per field: the planner only considers
-   * a partial index for a query that names its keys in a predicate or in the sort, and `distinct`
-   * has no sort — so for an organization-wide caller, with no branch to lead `ix_branch_open_area`
-   * with, every dropdown and every filtered board read scanned the whole log, closed history
-   * included. Sorted in the board order, the same rows come from `ix_open_board`, open rows only,
-   * and are made distinct here (`distinctOf`).
+   * A projected `find`, not a `distinct` per field: the planner only considers a partial index for
+   * a query that names its keys, and before the floor named `openedAt` a `distinct` named none —
+   * for an organization-wide caller every dropdown and every filtered board read scanned the whole
+   * log, closed history included. The same rows come from the day-keyed index the board reads,
+   * sorted in the board order (a few hundred projected rows), and are made distinct here
+   * (`distinctOf`).
    */
-  private async openNames(scope: ScopeSelector): Promise<OpenNames[]> {
+  private async openNames(scope: ScopeSelector, now: Date): Promise<OpenNames[]> {
     return this.model
-      .find(this.baseFilter(scope, { closedAt: null } as FilterQuery<T>))
+      .find(this.baseFilter(scope, openBoardPredicate(now) as FilterQuery<T>))
       .select({ bankName: 1, area: 1 })
       .sort(OPEN_BOARD_ORDER)
       .lean<OpenNames[]>()
@@ -283,11 +319,12 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
   async facets(
     scope: ScopeSelector,
     selectedBanks: readonly string[],
+    now: Date = new Date(),
   ): Promise<{ banks: string[]; areas: string[] }> {
-    // One read of the open rows' bank and area (`openNames`); the cascade narrows it here, to the
-    // rows of the chosen banks' every stored spelling — what a second query over `bankName $in`
+    // One read of the board's rows' bank and area (`openNames`); the cascade narrows it here, to
+    // the rows of the chosen banks' every stored spelling — what a second query over `bankName $in`
     // used to answer.
-    const names = await this.openNames(scope);
+    const names = await this.openNames(scope, now);
     const storedBanks = distinctOf(names, 'bankName');
     const chosen =
       selectedBanks.length > 0 ? new Set(storedSpellingsOf(storedBanks, selectedBanks)) : null;

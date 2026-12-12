@@ -3,6 +3,12 @@
 // (which day) and the shared `sort-rows` / `table-sort` (which order: «عايز الجدول يكون فيه Sort
 // للأعمده», 2026-10-27).
 //
+// AN OPEN BOARD'S ROWS ARE ITS WORK DAY'S AND LATER (the owner, 2026-12-09: «الماكينات اللى يعدى
+// عليها اليوم ومتتقفلش .. متظهرش خلاص»). `useShownBoard` drops a row whose work day has passed
+// ONCE, at the top of the page, so every whole-board use — the views and their counts, the column
+// lists, the empty message, the checked rows, the statement's filter line, the cut-short notice —
+// reads the same rows. The work day turns at 06:00 Cairo (`atmWorkDayOf`), and so do the memos.
+//
 // THE ORDER IS THE BROWSER'S, HONESTLY: every one of these tables is read whole, so there is no
 // second page for an arrow to be wrong about — the Fleet whole boards' rule. The screen's own order
 // (the server's: by area on a board, by close time on a done page — the legacy's) carries no arrow
@@ -14,6 +20,7 @@
 // grouped and keep the plain reader's order.
 import { useMemo } from 'react';
 import { type useSearchParams } from 'react-router-dom';
+import { atmWorkDayOf, type AtmOpenBoardDto } from '@ecms/contracts';
 import {
   columnFilterChoicesOf,
   filterRowsByColumns,
@@ -31,6 +38,7 @@ import {
   dayViewRange,
   readBoardDayView,
   rowsInDayView,
+  shownOnBoard,
   type BoardDayView,
 } from './board-day';
 import { boardAreaOrder, clickBoardSort, groupRowsByArea } from './area-groups';
@@ -40,7 +48,6 @@ import {
   type AtmOperationRow,
   type SheetColumn,
 } from './operation-sheet';
-import { cairoDay } from './operation-view';
 
 type SearchParams = ReturnType<typeof useSearchParams>;
 
@@ -173,11 +180,43 @@ export const useColumnFiltered = <T>(
   return { kept, choices: columnFilterChoicesOf(rows, values, textOf) };
 };
 
+export interface ShownBoard<T> {
+  /** The board's rows whose work day has not passed, in the board's order. */
+  rows: T[];
+  /**
+   * The board read as the cut-short notice counts it: its rows the shown ones, its total less the
+   * rows dropped — `undefined` while nothing is read.
+   */
+  board: AtmOpenBoardDto<T> | undefined;
+}
+
+/**
+ * The rows of an open board the page may show: none whose work day has passed (`shownOnBoard`,
+ * «إخفاء فقط» — hidden, still open in the data). The server stops sending them; a row the browser
+ * still holds from before 06:00 goes the moment the work day turns, not at the next read.
+ * Recomputed when the read changes or the work day does, not on every tick of `now`.
+ */
+export const useShownBoard = <T extends AtmOperationRow>(
+  read: AtmOpenBoardDto<T> | undefined,
+  now: Date,
+): ShownBoard<T> => {
+  const workDay = atmWorkDayOf(now);
+  return useMemo(() => {
+    if (read === undefined) return { rows: [], board: undefined };
+    const rows = shownOnBoard(read.items, now);
+    const dropped = read.items.length - rows.length;
+    return {
+      rows,
+      board: dropped === 0 ? read : { ...read, items: rows, totalItems: read.totalItems - dropped },
+    };
+  }, [read, workDay]);
+};
+
 /**
  * An open board: the rows of its day view (`?day=`, today by default), grouped by area, in the
- * reader's order inside each area. The column filters narrow the rows FIRST, so the day buttons'
- * counts and the area lines follow them, as they follow the bank and area filters; their lists
- * offer the values of the day view's rows.
+ * reader's order inside each area. `rows` are the board's shown rows (`useShownBoard`). The column
+ * filters narrow the rows FIRST, so the day buttons' counts and the area lines follow them, as they
+ * follow the bank and area filters; their lists offer the values of the day view's rows.
  */
 export const useBoardView = <T extends AtmOperationRow>(
   params: SearchParams,
@@ -187,8 +226,8 @@ export const useBoardView = <T extends AtmOperationRow>(
   columnFilters: ColumnFilterValues = NO_COLUMN_FILTERS,
 ): BoardView<T> => {
   const view = readBoardDayView(params[0].get('day'));
-  // The view moves on at Cairo midnight, not every second the timer ticks.
-  const today = cairoDay(now);
+  // The view moves on when the work day does — 06:00 Cairo — not every second the timer ticks.
+  const today = atmWorkDayOf(now);
   const textOf = useSheetCellText(columns);
   const kept = useMemo(
     () => filterRowsByColumns(rows, columnFilters, textOf),

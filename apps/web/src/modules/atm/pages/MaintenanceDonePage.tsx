@@ -2,12 +2,16 @@
 // parity: the replenishment done page's shape plus the maintenance facts (service, notes,
 // reference), with the same visible reopen the done icon's double-click performed.
 //
+// An operation whose work day (06:00 Cairo to 06:00) has passed does not reopen («تظهر النهارده»,
+// the owner, 2026-12-09): it would be open on no board. Its button is drawn off, its title saying
+// why, and the server refuses it in the same words.
+//
 // Read WHOLE — every row closed in the range, not the first hundred — so every column sorts in the
 // browser and the table leaves as Excel and PDF, «بيان صيانة ماكينات الصراف الآلي عن يوم … / عن
 // الفترة من … إلى …» of the days it closed on (2026-10-27).
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { type AtmMaintenanceDto } from '@ecms/contracts';
+import { isPastAtmWorkDay, type AtmMaintenanceDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
@@ -32,6 +36,7 @@ import { StatementExportButtons } from '../components/StatementExportButtons';
 import { ConfirmActionDialog } from '../components/ReplenishmentDialogs';
 import { DoneRangeBar, doneRangeWhole } from '../components/DoneRangeBar';
 import { FRESH_ON_OPEN } from '../lib/fresh-filters';
+import { useNowTick } from '../components/LiveTimer';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { ROW_PAGE_SIZES, useRowPages } from '../../../shared/lib/use-row-pages';
 
@@ -45,6 +50,9 @@ export const MaintenanceDonePage = (): JSX.Element => {
   const list = useDoneAtmMaintenances({ from, to });
   const reopen = useReopenAtmMaintenance();
   const [reopening, setReopening] = useState<AtmMaintenanceDto | null>(null);
+  // «تظهر النهارده» (2026-12-09): an operation whose work day has passed does not come back — it
+  // would be open on no board. Read on a minute's clock: the reopen turns off as 06:00 passes.
+  const now = useNowTick(60_000);
 
   const setRange = (next: { from: string; to: string }): void => {
     const nextParams = new URLSearchParams(sp);
@@ -55,12 +63,20 @@ export const MaintenanceDonePage = (): JSX.Element => {
 
   const confirmReopen = async (): Promise<void> => {
     if (reopening === null) return;
+    // The confirm stayed open across 06:00: refused here, in the server's words.
+    if (isPastAtmWorkDay(new Date(reopening.openedAt), new Date())) {
+      toast.error(t('atm.workDay.pastReopen'));
+      setReopening(null);
+      return;
+    }
     try {
       await reopen.mutateAsync({ id: reopening.id, version: reopening.version });
       toast.success(t('atm.done.reopened'));
       setReopening(null);
     } catch {
-      // Never the per-day rule: a maintenance reopens beside another open one (OD-1c).
+      // Never the per-day rule: a maintenance reopens beside another open one (OD-1c). A refusal
+      // the server words — a work day that has passed (`ATM_PAST_WORK_DAY_MESSAGES.reopen`) —
+      // reaches the reader in its own words through the shared failure toast (`toastFailure`).
       toast.error(t('atm.common.actionFailed'));
     }
   };
@@ -91,19 +107,25 @@ export const MaintenanceDonePage = (): JSX.Element => {
       key: 'actions',
       header: '',
       align: 'end',
-      render: (row) =>
-        can('atmMaintenance.complete') ? (
+      render: (row) => {
+        if (!can('atmMaintenance.complete')) return null;
+        // Drawn, but off, for an operation whose work day has passed — the title says why.
+        const past = isPastAtmWorkDay(new Date(row.openedAt), now);
+        return (
           <RowActions always>
             <Button
               size="icon"
               variant="ghost-warning"
-              title={t('atm.done.reopen')}
+              title={t(past ? 'atm.workDay.pastReopen' : 'atm.done.reopen')}
+              disabled={past}
+              data-reopen-past={past ? 'true' : undefined}
               onClick={() => setReopening(row)}
             >
               ↩
             </Button>
           </RowActions>
-        ) : null,
+        );
+      },
     },
   ];
 

@@ -1049,6 +1049,55 @@ its entry here in the same PR.
 
 ### Changed
 
+- **ATM boards: «أيام سابقة لم تُغلق» is gone — the boards show the current work day, 06:00 → 06:00
+  Cairo** (`docs/12-planning/atm-operations-port.md` OD-2, D4 and D6 amended). The owner
+  (2026-12-09): «فى التغذيات والصيانة بتوع ATM /atm/replenishments /atm/maintenance مش عايز "أيام سابقة
+  لم تُغلق" الماكينات اللى يعدى عليها اليوم ومتتقفلش .. متظهرش خلاص». His three answers: «إخفاء فقط»;
+  the day ends at 06:00, the end of the night shift, not at midnight; «تظهر النهارده».
+  - **Hidden, not closed.** `GET /atm/{replenishments|maintenances}/board`, the paged list and
+    `/facets` answer only the open rows opened since the current work day began (06:00 Cairo,
+    `atmCurrentWorkDayStart` in the contracts' `atm-work-day.ts`) or later: a row opened at 20:00
+    and still open at 02:00 is shown until 06:00. The board's cap and `totalItems` count only what is
+    shown. A row of a passed work day stays open in the log; the daily report still counts it open
+    on its day, and the mail duplicate warning and the leader cascade still see it.
+  - **Nothing is born hidden.** Refused 422 with one wording each, exported for the screens as
+    `ATM_PAST_WORK_DAY_MESSAGES` (contracts): an open whose open time falls on a passed work day — a
+    replenishment force date before the current work day, a maintenance datetime before its 06:00,
+    any line of a batch (`open`); an edit moving an open row's open time onto one, single or bulk
+    (`move`); a reopen from the done pages of a row of one — «لا يمكن إرجاع عملية من يوم سابق.»
+    (`reopen`). Other edits of such a row, and its unchanged open time, still save — unchanged to
+    the minute, since the edit dialog's box holds no seconds (`refusePastWorkDayMove`).
+  - **A late mail opens today.** Accepting a mail ticket on the work day it was received opens the
+    maintenance at its received time, as before; on a later work day, at the accept. The ticket
+    keeps its `receivedAt`.
+  - **The force date's «today» is the work day.** A replenishment force date equal to the current
+    work day opens now, and any later date at 06:00 of that date (`resolveReplenishmentOpenTime`).
+    The two differ from the calendar only from 00:00 to 06:00: at 01:30 on the 10th the 9th opens
+    now («اليوم») and the 10th at 06:00 this morning («غدًا»), as the 10th did at 23:59 the evening
+    before. Before, the 10th opened at 01:30, in the work day that ends at 06:00, and was hidden still
+    open before the day shift it was queued for. The form's date box starts at the current work day
+    and, until the reader picks a date, moves with it at 06:00 (sending no date: now).
+  - **The screens.** The day switch has no «أيام سابقة لم تُغلق» button (a link with `?day=earlier`
+    opens on today), and its views count by the work day (`apps/web/src/modules/atm/lib/board-day.ts`);
+    a row the browser still holds leaves at 06:00 without waiting for a read. The force date, the
+    maintenance open time and the edit dialogs' open time start at the current work day (`min`) and
+    say the server's sentence on the field before anything is sent (`lib/open-time-input.ts`); an
+    edit dialog held open across 06:00 still saves a row's own time left as it was. The single-row
+    edit dialogs now send the open time only when the reader changed it (`changedOpenTime`): sent
+    back untouched — the box holds no seconds — it read on the server as a move, so a
+    replenishment's new leader with «الوردية» ticked was neither cascaded nor written, under a
+    «تم الحفظ» (a fault older than this change). The done pages draw «إعادة فتح» off, its title
+    giving the reason, for a row of a passed work day.
+  - **The branch move** no longer counts a hidden open replenishment or maintenance as work that
+    holds a twin («نقل البيانات», `machineTwinOpen`): nothing on a screen could close it.
+  - **Indexes.** The board reads are served by `ix_open_board_day` { openedAt } and
+    `ix_branch_open_board_day` { branchId, openedAt }, both partial on the open live rows, which
+    replace the board-order `ix_open_board` / `ix_branch_open_board`: with those still in place the
+    planner read a busy board through them and fetched every hidden row (measured: 7,810 documents
+    for the 1,800 rows of a company-wide board, 3,900 for a branch's 900; now 1,800 and 900). The
+    ATM boot index step builds the new ones and drops the old by name; dropping an index removes no
+    row. Suite `tests/integration/atm-board-work-day.spec.ts`.
+
 - **The ATM crew by job title, and «احتياطي»** (`docs/12-planning/atm-crew-board.md` §21, S13; the
   owner, 2026-12-08: «atm/crew-roles عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير القطاع يظهر
   فى شاشة / وانا احدد قائد ولا اخصائى ولا احتياطى / /atm/crew-board دى الاحتياطى يظهر مكان القائد بس

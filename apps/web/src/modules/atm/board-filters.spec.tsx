@@ -8,8 +8,9 @@
 //   · a bank tick keeps the bank list on offer while the new banks' areas load, and never offers
 //     the previous selection's areas for the new one.
 // The screens, rendered:
-//   · every row of a board past one page is on the screen, in its two groups;
-//   · a board read cut at its cap says so;
+//   · every row of a board past one page is on the screen, one day view at a time — and a row
+//     whose work day has passed (06:00 Cairo, 2026-12-09) on none of them;
+//   · a board read cut at its cap says so, counting only the rows it can show;
 //   · an area chosen with no bank, and a name holding a comma, reach the board they name;
 //   · a filter matching nothing says so, instead of leaving an empty table that looks unfiltered.
 // When a bank change prunes its orphaned areas is `lib/board-filters.spec.ts`.
@@ -172,7 +173,10 @@ const row = (n: number, bankName: string, area: string, openedAt = TODAY): Row =
   leaderEmployeeId: null,
 });
 
-/** 130 open rows — more than one page — 120 of them today, ten carried over. */
+/**
+ * 130 open rows — more than one page — 120 of them today, ten left open on a work day that has
+ * passed (hidden: on no view, in no count).
+ */
 const busyDay = (): Row[] =>
   Array.from({ length: 130 }, (_unused, i) =>
     row(
@@ -372,16 +376,22 @@ describe.each(['replenishments', 'maintenances'] as const)('the %s screen', (kin
   const emptyToday =
     kind === 'replenishments' ? 'atm.replenishments.empty.today' : 'atm.maintenance.empty.today';
   const today = (rows: Row[]): Row[] => rows.filter((r) => r.openedAt === TODAY);
-  const earlier = (rows: Row[]): Row[] => rows.filter((r) => r.openedAt !== TODAY);
+  const passed = (rows: Row[]): Row[] => rows.filter((r) => r.openedAt !== TODAY);
 
   it('shows every row of a board past one page — one day view at a time', () => {
     const rows = busyDay();
     const onToday = renderBoard(kind, { rows });
     for (const r of today(rows)) expect(onToday).toContain(`>${r.machineCode}<`);
     expect(onToday).not.toContain('>99990121<');
-    const onEarlier = renderBoard(kind, { search: 'day=earlier', rows });
-    for (const r of earlier(rows)) expect(onEarlier).toContain(`>${r.machineCode}<`);
-    expect(onEarlier).not.toContain('>99990001<');
+  });
+
+  it('shows a row whose work day has passed on no view — an old «?day=earlier» link included', () => {
+    const rows = busyDay();
+    expect(passed(rows)).toHaveLength(10);
+    for (const search of ['', 'day=tomorrow', 'day=upcoming', 'day=earlier']) {
+      const markup = renderBoard(kind, { search, rows });
+      for (const r of passed(rows)) expect(markup, search).not.toContain(`>${r.machineCode}<`);
+    }
   });
 
   it('a board whole says nothing about a cap; a board cut at it says how far it runs', () => {
@@ -390,9 +400,11 @@ describe.each(['replenishments', 'maintenances'] as const)('the %s screen', (kin
     const cut = renderBoard(kind, { rows, totalItems: 5200 });
     expect(cut).toContain('data-board-cut-short="true"');
     expect(cut).toContain(t('atm.common.boardCutShort').split('{{')[0] ?? '');
-    // Arabic-Indic digits in the Arabic screen: the board's total and what is shown of it.
-    expect(cut).toContain('٥٬٢٠٠');
-    expect(cut).toContain('١٣٠');
+    // Arabic-Indic digits in the Arabic screen: the board's total and what is shown of it — the
+    // ten rows of a passed work day the read still held counted in neither.
+    expect(cut).toContain('٥٬١٩٠');
+    expect(cut).toContain('١٢٠');
+    expect(cut).not.toContain('١٣٠');
   });
 
   it('an area chosen with no bank reaches its board, and the trigger counts the choice', () => {
@@ -438,6 +450,21 @@ describe.each(['replenishments', 'maintenances'] as const)('the %s screen', (kin
     const markup = renderBoard(kind, { rows: [] });
     expect(markup).toContain(t(emptyToday));
     expect(markup).not.toContain(t('atm.common.emptyFiltered'));
+  });
+
+  it('reads a board holding only a passed work day’s rows as one with nothing open', () => {
+    const rows = passed(busyDay());
+    // Unfiltered: today's own message.
+    const plain = renderBoard(kind, { rows });
+    expect(plain).toContain(t(emptyToday));
+    expect(plain).not.toContain(t('atm.common.emptyFiltered'));
+    // Filtered: the filters match nothing the board can show — they say so.
+    const filtered = renderBoard(kind, {
+      search: 'areas=SYN+Smouha',
+      filters: { banks: [], areas: ['SYN Smouha'] },
+      rows: rows.filter((r) => r.area === 'SYN Smouha'),
+    });
+    expect(filtered).toContain(t('atm.common.emptyFiltered'));
   });
 });
 

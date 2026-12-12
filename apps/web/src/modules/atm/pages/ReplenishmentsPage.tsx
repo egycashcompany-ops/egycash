@@ -3,10 +3,14 @@
 //   · the multi-row open form: machine codes one per line, schedule times aligned BY LINE, one
 //     force date for the batch (:558-580);
 //   · ONE DAY AT A TIME (2026-10-27, «هنا يظهر فقط الماكينات اللى المفروض يتغذى … في اليوم دا مش
-//     عموماً»): today's rows by default, with the live timer; a switch shows tomorrow, everything
-//     scheduled ahead, or the earlier days left open (`lib/board-day.ts`). The legacy drew today
-//     and «other days» as two groups at once (:1013 / :1086); an earlier day's row keeps the close
-//     control and the checkbox the legacy grey group lacked (D4);
+//     عموماً»): today's rows by default, with the live timer; a switch shows tomorrow or everything
+//     scheduled ahead (`lib/board-day.ts`). The legacy drew today and «other days» as two groups at
+//     once (:1013 / :1086);
+//   · the day is the WORK day, 06:00 Cairo to 06:00 (the end of the night shift), and a row whose
+//     work day has passed without a close is on no view at all (the owner, 2026-12-09: «مش عايز
+//     "أيام سابقة لم تُغلق" … متظهرش خلاص» — hidden only, still open in the data and in the daily
+//     report). Nothing is opened, moved or reopened onto such a day: the force date and the edit's
+//     open time refuse it (`lib/open-time-input.ts`);
 //   · the timer counts from open and paints ≥1h green / ≥2h yellow / ≥3h crimson (:1915-1921);
 //   · bank/area narrowing — the legacy saved these per user server-side; the URL carries them
 //     here so a bookmark keeps a desk's view. An area can be chosen with no bank (the legacy
@@ -47,11 +51,12 @@ import {
   useCloseAtmReplenishments,
   useDeleteAtmReplenishments,
   useOpenAtmReplenishmentsList,
+  useRereadAtWorkDayTurn,
 } from '../api/atm-queries';
-import { actionTargets, cairoToday } from '../lib/operation-view';
+import { actionTargets } from '../lib/operation-view';
 import { COPY_TABLE_CLASS, useSelectBoardText } from '../lib/board-copy';
 import { useSelectAllReveal } from '../lib/select-all-reveal';
-import { useBoardView } from '../lib/useBoardView';
+import { useBoardView, useShownBoard } from '../lib/useBoardView';
 import { areaGroupLine } from '../lib/area-groups';
 import {
   columnFilterEntries,
@@ -88,7 +93,12 @@ export const ReplenishmentsPage = (): JSX.Element => {
   const list = useOpenAtmReplenishmentsList(filters, !filters.settling);
 
   const now = useNowTick();
-  const rows = list.data?.items ?? [];
+  // The board's rows less those whose work day has passed — once, here, so the views, the lists,
+  // the empty message, the checked rows and the cut-short notice all read the same rows.
+  const shown = useShownBoard(list.data, now);
+  const rows = shown.rows;
+  // The bank and area lists are the server's: read again when the work day turns, at 06:00.
+  useRereadAtWorkDayTurn('replenishments', now);
   const sheetColumns = replenishmentColumns(t, locale, 'open');
   // The row of lists under the table's head, one per column (2026-11-02, «فلتر لكل عمود», as
   // multi-pick drop-downs): they narrow the rows the bank and area filters brought back, before
@@ -236,9 +246,7 @@ export const ReplenishmentsPage = (): JSX.Element => {
           title={t('atm.replenishments.title')}
           toolbar={
             <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-              {can('atmReplenishment.create') && (
-                <OpenReplenishmentsForm defaultDate={cairoToday()} />
-              )}
+              {can('atmReplenishment.create') && <OpenReplenishmentsForm now={now} />}
 
               <div className="ms-auto flex flex-wrap items-end gap-2">
                 <MultiSelect
@@ -292,17 +300,13 @@ export const ReplenishmentsPage = (): JSX.Element => {
         </div>
 
         {/* The board's one read was cut at its cap — the table is not the whole board, and says so. */}
-        <OpenBoardCutShort board={list.data} />
+        <OpenBoardCutShort board={shown.board} />
 
-        {/* Unselectable as a whole; the copy columns take a selection back (`lib/board-copy.ts`). An
-          earlier day's rows keep the legacy grey of the «other days» group. */}
+        {/* Unselectable as a whole; the copy columns take a selection back
+          (`lib/board-copy.ts`). */}
         <div
           ref={tableRef}
-          className={cn(
-            COPY_TABLE_CLASS,
-            BOARD_TABLE_FILL,
-            board.view === 'earlier' && 'opacity-75',
-          )}
+          className={cn(COPY_TABLE_CLASS, BOARD_TABLE_FILL)}
           data-board-view={board.view}
         >
           <DataTable
@@ -361,6 +365,7 @@ export const ReplenishmentsPage = (): JSX.Element => {
       <EditReplenishmentDialog
         open={editing !== null}
         rows={editing ?? []}
+        now={now}
         onClose={() => {
           setEditing(null);
           selection.clear();

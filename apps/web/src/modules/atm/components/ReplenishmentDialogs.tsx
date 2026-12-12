@@ -3,7 +3,9 @@
 // rule the legacy applied silently: changing the LEADER on a single row renames the leader on
 // every open replenishment of the same area in the same shift (contad_app.js:854-868), and only
 // when the open time is not being moved in the same submit. On a checked set, the legacy changed
-// the checked rows only (:870-889).
+// the checked rows only (:870-889). The open time never moves onto a work day that has passed
+// («تظهر النهارده», 2026-12-09): the row would leave the board as it saved
+// (`lib/open-time-input.ts`).
 //
 // «الوردية» (2026-10-27): «يكون في Check Box بجانب عنوان المجال اسمة مثلاً شيفت. الطبيعي بتاعه
 // انه يبقي متعلم ودا اللى هينفذ الحالي … بس لو شيلت من عليه الـ Check يغير القائد للى معمول عليهم
@@ -29,13 +31,12 @@ import {
   useBulkUpdateAtmReplenishments,
   useUpdateAtmReplenishment,
 } from '../api/atm-queries';
-
-/** Instant → the value a `datetime-local` input edits (LOCAL wall clock, minute precision). */
-export const toLocalInputValue = (iso: string): string => {
-  const date = new Date(iso);
-  const pad = (v: number): string => String(v).padStart(2, '0');
-  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
+import {
+  changedOpenTime,
+  editOpenTimeMin,
+  isPastOpenTimeMove,
+  toLocalInputValue,
+} from '../lib/open-time-input';
 
 /** Pure: the leader picker's names — each once, in the server's (Arabic) order. */
 export const leaderNames = (options: readonly AtmLeaderOptionDto[]): string[] => [
@@ -145,10 +146,13 @@ export const ConfirmActionDialog = ({
 export const EditReplenishmentDialog = ({
   open,
   rows,
+  now,
   onClose,
 }: {
   open: boolean;
   rows: AtmReplenishmentDto[];
+  /** The board's clock: an open time on a work day that has passed is refused against it. */
+  now: Date;
   onClose: () => void;
 }): JSX.Element => {
   const t = useT();
@@ -169,15 +173,23 @@ export const EditReplenishmentDialog = ({
     setShiftWide(true);
   }, [open, single]);
 
+  // «تظهر النهارده» (2026-12-09): an open time moved onto a work day that has passed would hide the
+  // row the moment it saved — refused here, in the server's words, before anything is sent. The
+  // row's own time, left as the box shows it, is no move (`isPastOpenTimeMove`).
+  const ownOpenedAt = single === null ? '' : toLocalInputValue(single.openedAt);
+  const pastOpenTime = isPastOpenTimeMove(openedAt, ownOpenedAt, now);
+
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
+    if (isPastOpenTimeMove(openedAt, ownOpenedAt, new Date())) return;
     try {
       if (single !== null) {
         await updateOne.mutateAsync({
           id: single.id,
           body: {
             scheduleTime: scheduleTime === '' ? null : scheduleTime,
-            ...(openedAt === '' ? {} : { openedAt: new Date(openedAt).toISOString() }),
+            // Only a time the reader changed: the untouched box (no seconds) is no move.
+            ...changedOpenTime(openedAt, ownOpenedAt),
             leaderName: leaderName === '' ? null : leaderName,
             cascadeLeader: shiftWide,
             version: single.version,
@@ -217,10 +229,15 @@ export const EditReplenishmentDialog = ({
         <Field label={t('atm.replenishments.scheduleTime')}>
           <Input value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)} />
         </Field>
-        <Field label={t('atm.common.openTime')}>
+        <Field
+          label={t('atm.common.openTime')}
+          error={pastOpenTime ? t('atm.workDay.pastMove') : undefined}
+        >
           <Input
             type="datetime-local"
             value={openedAt}
+            min={editOpenTimeMin(ownOpenedAt, now)}
+            error={pastOpenTime}
             onChange={(e) => setOpenedAt(e.target.value)}
           />
         </Field>

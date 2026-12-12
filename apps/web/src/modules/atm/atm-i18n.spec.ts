@@ -8,6 +8,7 @@ import {
   ATM_BRANCH_MOVE_COLLECTIONS,
   ATM_BRANCH_MOVE_MERGES,
   ATM_MAIL_TICKET_STATUSES,
+  ATM_PAST_WORK_DAY_MESSAGES,
   ErrorCodes,
   type Locale,
 } from '@ecms/contracts';
@@ -75,7 +76,9 @@ const KEYS = [
   'atm.board.day.today',
   'atm.board.day.tomorrow',
   'atm.board.day.upcoming',
-  'atm.board.day.earlier',
+  'atm.workDay.pastOpen',
+  'atm.workDay.pastMove',
+  'atm.workDay.pastReopen',
   'atm.export.department',
   'atm.export.serial',
   'atm.export.empty',
@@ -93,7 +96,6 @@ const KEYS = [
   'atm.replenishments.empty.today',
   'atm.replenishments.empty.tomorrow',
   'atm.replenishments.empty.upcoming',
-  'atm.replenishments.empty.earlier',
   'atm.replenishments.closed',
   'atm.replenishments.closeTitle',
   'atm.replenishments.closeBody',
@@ -129,7 +131,6 @@ const KEYS = [
   'atm.maintenance.empty.today',
   'atm.maintenance.empty.tomorrow',
   'atm.maintenance.empty.upcoming',
-  'atm.maintenance.empty.earlier',
   'atm.maintenance.closed',
   'atm.maintenance.closeTitle',
   'atm.maintenance.closeBody',
@@ -472,6 +473,29 @@ describe('atm i18n catalog', () => {
   it.each(LOCALES)('every ATM key resolves in %s', (locale) => {
     const missing = KEYS.filter((key) => translate(locale, key) === key);
     expect(missing).toEqual([]);
+  });
+
+  // «أيام سابقة لم تُغلق» is gone from both boards (the owner, 2026-12-09): its button and its two
+  // empty messages left the catalog with it, in both languages.
+  it.each(LOCALES)('the removed «earlier» view leaves no words behind in %s', (locale) => {
+    for (const key of [
+      'atm.board.day.earlier',
+      'atm.replenishments.empty.earlier',
+      'atm.maintenance.empty.earlier',
+    ]) {
+      expect(translate(locale, key)).toBe(key);
+    }
+  });
+
+  // «تظهر النهارده»: a screen that refuses a past work day before sending says it in the server's
+  // own words, so the reader meets one sentence whichever side refused.
+  it('words the past work day refusals in Arabic exactly as the server does', () => {
+    expect(translate('ar', 'atm.workDay.pastOpen')).toBe(ATM_PAST_WORK_DAY_MESSAGES.open);
+    expect(translate('ar', 'atm.workDay.pastMove')).toBe(ATM_PAST_WORK_DAY_MESSAGES.move);
+    expect(translate('ar', 'atm.workDay.pastReopen')).toBe(ATM_PAST_WORK_DAY_MESSAGES.reopen);
+    for (const key of ['pastOpen', 'pastMove', 'pastReopen']) {
+      expect(translate('en', `atm.workDay.${key}`)).not.toMatch(/[\u0600-\u06FF]/u);
+    }
   });
 
   it.each(LOCALES)('every mail status label resolves in %s', (locale) => {

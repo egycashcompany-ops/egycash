@@ -32,3 +32,18 @@ export const atmCurrentWorkDayStart = (now: Date): Date => atmWorkDayStart(atmWo
 /** Has the work day of `openedAt` already ended at `now`? Such an operation is no longer shown. */
 export const isPastAtmWorkDay = (openedAt: Date, now: Date): boolean =>
   openedAt.getTime() < atmCurrentWorkDayStart(now).getTime();
+
+/**
+ * The refusals of «تظهر النهارده» (the owner, 2026-12-09): nothing may be opened, moved or reopened
+ * onto a work day that has passed, since it would be born hidden. ONE wording for the server's
+ * refusal (`BusinessRuleError`) and the screens' own checks before they send.
+ *   · open   — a replenishment whose open time (a force date opens at 06:00 of its day) or a
+ *              maintenance whose open time falls on a work day that has passed;
+ *   · move   — an edit that moves an OPEN operation's open time onto such a day;
+ *   · reopen — the done pages' «إعادة فتح» of an operation whose open time's work day has passed.
+ */
+export const ATM_PAST_WORK_DAY_MESSAGES = {
+  open: 'لا يمكن فتح عملية في يوم عمل انتهى؛ يبدأ يوم العمل الساعة 6:00 صباحًا. اختر اليوم الحالي أو يومًا قادمًا.',
+  move: 'لا يمكن نقل وقت فتح العملية إلى يوم عمل انتهى؛ يبدأ يوم العمل الساعة 6:00 صباحًا.',
+  reopen: 'لا يمكن إرجاع عملية من يوم سابق.',
+} as const;

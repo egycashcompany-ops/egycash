@@ -2,6 +2,8 @@
 // (contad_app.js:206-1036). Timing starts at open and the row stays open until closed; every
 // deviation is a numbered decision in docs/12-planning/atm-operations-port.md.
 import {
+  ATM_PAST_WORK_DAY_MESSAGES,
+  isPastAtmWorkDay,
   normalizeAtmMachineCode,
   type AtmOpenBoardQuery,
   type BulkUpdateAtmReplenishments,
@@ -20,6 +22,11 @@ import { diffChanges } from '../../../shared/utils/diff';
 import { assertNoBranchMoveRunning } from '../branch-links/move-fence';
 import { actorName, resolveAtmBranchId } from '../shared/atm-context';
 import { openDayOf } from '../shared/open-operation';
+import {
+  refusePastWorkDayMove,
+  refusePastWorkDayOpen,
+  refusePastWorkDayReopen,
+} from '../shared/past-work-day';
 import { insertOpenLines, type OpenLine } from '../shared/open-batch';
 import { parseDoneRangeCursor, type DoneRangeCursor } from '../shared/operation-log.repository';
 import { cairoDateString, cairoWallClockUtc } from '../shared/cairo-time';
@@ -33,7 +40,10 @@ const entityRef = (id: string) => ({ moduleId: 'atm', entityType: 'replenishment
 /**
  * The legacy force-date rule (contad_app.js:653-655, 726): the form's date equal to today opens
  * NOW; any other date opens at 06:00 of that day. 06:00 is the day-shift start the cascade also
- * uses — Cairo wall clock, per the T1 normalization.
+ * uses — Cairo wall clock, per the T1 normalization — and, since 2026-12-09, the start of the
+ * boards' work day (`atmWorkDayStart`): a forced date opens its own work day's first instant, so
+ * it is on a work day that has passed exactly when the date is earlier than the current work day
+ * (`atmWorkDayOf(now)`, which is yesterday's date before 06:00) — and `open` refuses it.
  */
 export const resolveReplenishmentOpenTime = (forceDate: string | null, now: Date): Date => {
   if (forceDate === null || forceDate === cairoDateString(now)) return now;
@@ -133,6 +143,12 @@ class AtmReplenishmentService {
    * unique index (`insertOpenLines`).
    *
    * Every known line is written in ONE insert, its audit rows in one queue add (`insertOpenLines`).
+   *
+   * NOTHING OPENS ON A WORK DAY THAT HAS PASSED (the owner, 2026-12-09 — «تظهر النهارده»): a row
+   * opened below the board's floor would be born hidden — open, and on no screen. A force date
+   * whose open time (`resolveReplenishmentOpenTime`) falls on such a day refuses the whole batch,
+   * before any machine is read or a row written (`ATM_PAST_WORK_DAY_MESSAGES.open`); today, a
+   * later day and, before 06:00, yesterday's date (still the current work day) open as before.
    */
   async open(
     input: OpenAtmReplenishments,
@@ -146,7 +162,9 @@ class AtmReplenishmentService {
     // twin between that plan and its retire would be orphaned (review finding).
     await assertNoBranchMoveRunning();
     const branchId = await resolveAtmBranchId(ctx, 'atmReplenishment.create');
-    const openedAt = resolveReplenishmentOpenTime(input.forceDate, new Date());
+    const now = new Date();
+    const openedAt = resolveReplenishmentOpenTime(input.forceDate, now);
+    refusePastWorkDayOpen(openedAt, now);
     const openDay = openDayOf(openedAt);
     const codes = input.rows.map((row) => normalizeAtmMachineCode(row.machineCode));
     const machines = await atmMachineRepository.findActiveByCodes(branchId, codes);
@@ -191,6 +209,7 @@ class AtmReplenishmentService {
         action: 'create',
         changes: diffChanges({}, { machineCode: line.code, openedAt: openedAt.toISOString() }),
       }),
+      now,
     );
     return { opened, unknownCodes, alreadyOpenCodes };
   }
@@ -221,12 +240,17 @@ class AtmReplenishmentService {
    * Reopen from the done page (contad_app.js:1031-1033): `closedAt` cleared, closer left as-is.
    * Never refused for another open replenishment of the machine (OD-1b, 2026-11-01). The row's
    * `openDay` is written with it, as on every open.
+   *
+   * Refused for a row whose open time's work day has passed (the owner, 2026-12-09): the reopen
+   * keeps the open time, so the row would be open below the board's floor — reopened onto no
+   * screen (`ATM_PAST_WORK_DAY_MESSAGES.reopen`).
    */
   async reopen(id: string, version: number, ctx: AuthContext): Promise<AtmReplenishmentDoc> {
     // A reopened operation is open work again (`machineTwinOpen`): it waits for a running move.
     await assertNoBranchMoveRunning();
     const scope = scopeSelector(ctx, 'atmReplenishment.complete');
     const row = await atmReplenishmentRepository.getById(id, scope);
+    refusePastWorkDayReopen(row.openedAt, new Date());
     const updated = await atmReplenishmentRepository.updateById(
       id,
       { closedAt: null, openDay: openDayOf(row.openedAt) },
@@ -244,6 +268,9 @@ class AtmReplenishmentService {
    * is written on this row alone.
    *
    * Moving an open row's time onto a day its machine is already open on is allowed (OD-1b).
+   * Moving it onto a work day that has passed is not (2026-12-09): the row would leave the board
+   * while still open (`refusePastWorkDayMove`). Any other edit of the row stands, its unchanged
+   * open time included.
    */
   async update(
     id: string,
@@ -252,6 +279,7 @@ class AtmReplenishmentService {
   ): Promise<AtmReplenishmentDoc> {
     const scope = scopeSelector(ctx, 'atmReplenishment.edit');
     const before = await atmReplenishmentRepository.getById(id, scope);
+    refusePastWorkDayMove(before, input.openedAt, new Date());
     const set: Record<string, unknown> = {};
     if (input.scheduleTime !== undefined) set.scheduleTime = input.scheduleTime;
     if (input.openedAt !== undefined) {
@@ -300,13 +328,18 @@ class AtmReplenishmentService {
    * edit's own rule: not when the open time is moved in the same submit.
    *
    * Moving the open time sets ONE instant on every checked row — two of one machine included
-   * (OD-1b: several open replenishments of a machine are allowed).
+   * (OD-1b: several open replenishments of a machine are allowed) — and never one on a work day
+   * that has passed (2026-12-09): the checked rows are the board's, open, and would all leave it.
+   * Refused before anything is written (`ATM_PAST_WORK_DAY_MESSAGES.move`).
    */
   async bulkUpdate(
     input: BulkUpdateAtmReplenishments,
     ctx: AuthContext,
   ): Promise<AtmReplenishmentDoc[]> {
     const scope = scopeSelector(ctx, 'atmReplenishment.edit');
+    if (input.openedAt !== undefined && isPastAtmWorkDay(input.openedAt, new Date())) {
+      throw new BusinessRuleError(ATM_PAST_WORK_DAY_MESSAGES.move);
+    }
     const set: Record<string, unknown> = {};
     if (input.scheduleTime !== undefined) set.scheduleTime = input.scheduleTime;
     if (input.openedAt !== undefined) {

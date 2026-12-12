@@ -10,6 +10,8 @@
 //     the row's area+shift unconditionally (contad_app.js:2019-2032), stated in the hint — unless
 //     the «الوردية» box beside it is unticked (2026-10-27): then the row, or the checked rows, only.
 //     Ticked on a checked set, it goes over each checked row's area and shift too.
+//     The open time never moves onto a work day that has passed («تظهر النهارده», 2026-12-09 —
+//     `lib/open-time-input.ts`).
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { atmLeaderNamed, type AtmLeaderOptionDto, type AtmMaintenanceDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -24,7 +26,8 @@ import {
   useCloseAtmMaintenances,
   useUpdateAtmMaintenance,
 } from '../api/atm-queries';
-import { LeaderField, toLocalInputValue } from './ReplenishmentDialogs';
+import { LeaderField } from './ReplenishmentDialogs';
+import { editOpenTimeMin, isPastOpenTimeMove, toLocalInputValue } from '../lib/open-time-input';
 
 /** Pure: the one leader every row shares — blank when they differ, or none has one. */
 export const sharedLeader = (rows: readonly { leaderName: string | null }[]): string => {
@@ -148,10 +151,13 @@ export const CloseMaintenanceDialog = ({
 export const EditMaintenanceDialog = ({
   open,
   rows,
+  now,
   onClose,
 }: {
   open: boolean;
   rows: AtmMaintenanceDto[];
+  /** The board's clock: an open time on a work day that has passed is refused against it. */
+  now: Date;
   onClose: () => void;
 }): JSX.Element => {
   const t = useT();
@@ -178,12 +184,21 @@ export const EditMaintenanceDialog = ({
     setShiftWide(true);
   }, [open, single, initialLeader]);
 
+  // «تظهر النهارده» (2026-12-09): an open time moved onto a work day that has passed would hide the
+  // row the moment it saved — refused here, in the server's words, before anything is sent. The
+  // row's own time, left as the box shows it, is no move (`isPastOpenTimeMove`). (The checked-set
+  // edit carries no open time.)
+  const ownOpenedAt = single === null ? '' : toLocalInputValue(single.openedAt);
+  const pastOpenTime = single !== null && isPastOpenTimeMove(openedAt, ownOpenedAt, now);
+
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
+    if (single !== null && isPastOpenTimeMove(openedAt, ownOpenedAt, new Date())) return;
     try {
       if (single !== null) {
-        // The open time moves onto any day — one the machine is already in maintenance on
-        // included: several open maintenances of a machine are allowed (port doc OD-1c).
+        // The open time moves onto any day not yet passed — one the machine is already in
+        // maintenance on included: several open maintenances of a machine are allowed (port doc
+        // OD-1c).
         await updateOne.mutateAsync({
           id: single.id,
           body: {
@@ -235,10 +250,15 @@ export const EditMaintenanceDialog = ({
             <Field label={t('atm.maintenance.notes')}>
               <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} />
             </Field>
-            <Field label={t('atm.common.openTime')}>
+            <Field
+              label={t('atm.common.openTime')}
+              error={pastOpenTime ? t('atm.workDay.pastMove') : undefined}
+            >
               <Input
                 type="datetime-local"
                 value={openedAt}
+                min={editOpenTimeMin(ownOpenedAt, now)}
+                error={pastOpenTime}
                 onChange={(e) => setOpenedAt(e.target.value)}
               />
             </Field>

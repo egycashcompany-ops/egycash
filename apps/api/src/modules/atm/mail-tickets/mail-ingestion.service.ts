@@ -117,7 +117,8 @@ class AtmMailIngestionService {
 
     // The ingest-time flags, as the legacy reader computed them (index.js:168-175): found = the
     // master lookup above succeeded; duplication = the machine already has an open maintenance —
-    // in any branch, on the day the mail was received (the day accept opens it on, D6) — so the
+    // in any branch, on the day the mail was received (the day accept opens it on when it is
+    // accepted the same work day, D6; on a later one it opens at the accept, 2026-12-09) — so the
     // stored value the log page shows asks the same question the pending screen does. A warning
     // only since OD-1c (2026-11-02): accept opens another maintenance all the same; while the
     // owner's rule held (OD-1) it was the condition accept refused.

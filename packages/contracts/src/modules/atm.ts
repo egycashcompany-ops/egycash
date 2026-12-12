@@ -909,7 +909,8 @@ export const ATM_DONE_RANGE_CHUNK_ROWS = 5000;
  * that very instant were already handed over (ties are ordered by id, so skipping them is exact).
  * Opaque to the screen, which only hands back what the server gave it.
  */
-export const ATM_DONE_RANGE_CURSOR_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z~\d{1,7}$/;
+export const ATM_DONE_RANGE_CURSOR_PATTERN =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z~\d{1,7}$/;
 
 /** The done range's query: the day range and where to continue. A `page` is refused. */
 export const AtmDoneRangeQuerySchema = z
@@ -966,6 +967,11 @@ export interface AtmReplenishmentDto {
  * The multi-row open form (contad_app.js:637-768): one line per machine with its schedule text.
  * `forceDate` today/absent → opened now; another date → opened at 06:00 Africa/Cairo of that day
  * (:726, normalized from the legacy's fake-UTC composition — port doc quirk T1).
+ *
+ * No minimum here — the server holds the clock: a `forceDate` before the current work day
+ * (`atmWorkDayOf(now)`, which is yesterday's date before 06:00 Cairo) is refused whole with
+ * `ATM_PAST_WORK_DAY_MESSAGES.open` (the owner, 2026-12-09: a row opened there would be born below
+ * the board's floor, hidden). A screen offers that work day as its earliest date.
  */
 export const OpenAtmReplenishmentsSchema = z
   .object({
@@ -1001,6 +1007,11 @@ export interface OpenAtmReplenishmentsResultDto {
   alreadyOpenCodes: string[];
 }
 
+/**
+ * The single edit. `openedAt` MOVED onto a work day that has passed is refused for an open row
+ * (`ATM_PAST_WORK_DAY_MESSAGES.move`, 2026-12-09); unchanged, or in the current work day or later,
+ * it applies as before.
+ */
 export const UpdateAtmReplenishmentSchema = z
   .object({
     scheduleTime: z.string().nullable().optional(),
@@ -1028,7 +1039,8 @@ export type UpdateAtmReplenishment = z.infer<typeof UpdateAtmReplenishmentSchema
  * `cascadeLeader: true` (the dialog's «الوردية» box, ticked) also carries the leader over the
  * shift of EVERY checked row — each one's area and shift window, as the single edit does, and
  * under its rule: not when the open time is moved in the same submit. Absent or false: the
- * checked rows only, the legacy's own asymmetry.
+ * checked rows only, the legacy's own asymmetry. An `openedAt` on a work day that has passed is
+ * refused (`ATM_PAST_WORK_DAY_MESSAGES.move`, 2026-12-09) and nothing is written.
  */
 export const BulkUpdateAtmReplenishmentsSchema = z
   .object({
@@ -1078,7 +1090,9 @@ export interface AtmMaintenanceDto {
 /**
  * The maintenance open form (contad_app.js:1896-1957): per-line service type and reference
  * number, and a free datetime (datetime-local) instead of replenishment's date-only.
- * `openedAt` absent → now.
+ * `openedAt` absent → now. An `openedAt` before the current work day began (06:00 Cairo) is
+ * refused whole with `ATM_PAST_WORK_DAY_MESSAGES.open` (the owner, 2026-12-09) — checked by the
+ * server, which holds the clock.
  */
 export const OpenAtmMaintenancesSchema = z
   .object({
@@ -1138,6 +1152,7 @@ export const CloseAtmMaintenancesSchema = z
   .strict();
 export type CloseAtmMaintenances = z.infer<typeof CloseAtmMaintenancesSchema>;
 
+/** The single edit — `openedAt` under the replenishment edit's rule (2026-12-09). */
 export const UpdateAtmMaintenanceSchema = z
   .object({
     serviceType: z.string().nullable().optional(),

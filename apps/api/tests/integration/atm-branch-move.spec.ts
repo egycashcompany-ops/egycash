@@ -1440,6 +1440,74 @@ describe('a twin stopped in a later retire batch', () => {
   });
 });
 
+describe('a twin whose only open operation is of a past work day (2026-12-09)', () => {
+  // «الماكينات اللى يعدى عليها اليوم ومتتقفلش .. متظهرش خلاص»: an open operation whose work day
+  // (06:00 → 06:00 Cairo) has passed is hidden on every board — still open in the log, but nobody
+  // can see it to close it. It no longer holds its machine against the retire; one on the board
+  // still does.
+  const DAY = 24 * 3_600_000;
+  const operationOf = (machineId: string, openedAt: Date) => ({
+    branchId: oid(MOH),
+    machineId: oid(machineId),
+    machineCode: 'WD7',
+    bankName: 'NBE',
+    machineName: 'ATM WD7',
+    area: 'الدقي',
+    openedAt,
+    closedAt: null,
+  });
+
+  it('is retired — the hidden row stays open with it — while one on the board still blocks', async () => {
+    const created = await call('post', '/platform/branches', adminToken, {
+      code: '88',
+      name: { ar: 'حلوان', en: 'Helwan' },
+    });
+    expect(created.status).toBe(201);
+    const HEL = data<{ id: string }>(created).id;
+    const current = data<{ links: { branchId: string; actsAsBranchId: string }[] }>(
+      await call('get', '/atm/branch-links', adminToken),
+    ).links.map((link) => ({ branchId: link.branchId, actsAsBranchId: link.actsAsBranchId }));
+    const saved = await call('put', '/atm/branch-links', adminToken, {
+      links: [...current, { branchId: HEL, actsAsBranchId: MOH }],
+    });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    await mkMachine(HEL, 'WD7'); // active: the master that stays
+    const twin = await mkMachine(MOH, 'WD7', { isActive: false }); // archived: the twin to retire
+
+    // Open for three days — its work day long over, on no board.
+    const hidden = await AtmMaintenanceModel.create(
+      operationOf(twin, new Date(Date.now() - 3 * DAY)),
+    );
+    const hiddenRep = await AtmReplenishmentModel.create(
+      operationOf(twin, new Date(Date.now() - 2 * DAY)),
+    );
+    const first = await preview(HEL);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(data<AtmBranchMovePreviewDto>(first).blockers).toEqual([]);
+
+    // Opened now — on today's board, closable: it blocks the retire, as every open operation did.
+    const shown = await AtmReplenishmentModel.create(operationOf(twin, new Date()));
+    const blocked = await preview(HEL);
+    expect(data<AtmBranchMovePreviewDto>(blocked).blockers).toEqual([
+      { kind: 'machineTwinOpen', codes: ['WD7'] },
+    ]);
+    expect((await move(HEL)).status).toBe(409);
+
+    // Closed, the way is clear: the twin is retired and the hidden rows stay open, as they were.
+    await AtmReplenishmentModel.updateOne({ _id: shown._id }, { $set: { closedAt: new Date() } });
+    const res = await move(HEL);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(await AtmMachineModel.findById(twin).lean().exec()).toMatchObject({
+      machineCode: 'WD7-D',
+      isDeleted: true,
+    });
+    expect((await AtmMaintenanceModel.findById(hidden._id).lean().exec())?.closedAt).toBeNull();
+    expect(
+      (await AtmReplenishmentModel.findById(hiddenRep._id).lean().exec())?.closedAt,
+    ).toBeNull();
+  });
+});
+
 describe('a name a linked branch remembers', () => {
   it('is never written back by the other branch — after a write, or by the boot repair', async () => {
     const countIn = (branchId: string, name: string) =>

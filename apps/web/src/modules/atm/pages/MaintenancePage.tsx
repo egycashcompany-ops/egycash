@@ -2,13 +2,17 @@
 // board as replenishments, with the maintenance-only facts: service type, notes, reference number,
 // and a CLOSE that requires assigning an employee (the modal). Rows can also arrive from an
 // accepted mail ticket — the badge names that source. As on replenishments (2026-10-27): one day
-// at a time, today's by default, with a switch to tomorrow, everything scheduled ahead or the
-// earlier days left open (an earlier day's row keeps its close control and checkbox, D4); the
-// rows are grouped by area, the areas in alphabetical order (2026-11-02, `lib/area-groups.ts`),
-// and every column sorts inside each area; only the bank, the code, the name and the service
-// type take a text selection; the head's «select all» appears on F8 only, and there is no bulk
-// bar — a button on a checked row acts on every checked row (`actionTargets`); the leader edit
-// carries the «الوردية» box; and the table leaves as Excel and PDF, «بيان صيانة ماكينات الصراف الآلي عن يوم …».
+// at a time, today's by default, with a switch to tomorrow or everything scheduled ahead — the day
+// being the WORK day, 06:00 Cairo to 06:00, and a row whose work day has passed without a close
+// shown on no view at all (the owner, 2026-12-09: «مش عايز "أيام سابقة لم تُغلق" … متظهرش خلاص» —
+// hidden only, still open in the data); nothing is opened or moved onto such a day (the open
+// form's time and the edit's, `lib/open-time-input.ts`), and a mail received on an earlier work day
+// opens when it is accepted (the server's rule); the rows are grouped by area, the areas in order
+// of the alphabet (2026-11-02, `lib/area-groups.ts`), and every column sorts inside each area;
+// only the bank, the code, the name and the service type take a text selection; the head's «select
+// all» appears on F8 only, and there is no bulk bar — a button on a checked row acts on every
+// checked row (`actionTargets`); the leader edit carries the «الوردية» box; and the table leaves
+// as Excel and PDF, «بيان صيانة ماكينات الصراف الآلي عن يوم …».
 // The bank/area filters work the same way — an area on its own, a bank change dropping the areas
 // it orphaned, every matching row read whole past one page (port doc D8) — and one reset clears
 // them.
@@ -34,10 +38,11 @@ import {
   useAtmMaintenanceFacets,
   useDeleteAtmMaintenances,
   useOpenAtmMaintenancesList,
+  useRereadAtWorkDayTurn,
 } from '../api/atm-queries';
 import { COPY_TABLE_CLASS, useSelectBoardText } from '../lib/board-copy';
 import { useSelectAllReveal } from '../lib/select-all-reveal';
-import { useBoardView } from '../lib/useBoardView';
+import { useBoardView, useShownBoard } from '../lib/useBoardView';
 import { areaGroupLine } from '../lib/area-groups';
 import {
   columnFilterEntries,
@@ -76,7 +81,12 @@ export const MaintenancePage = (): JSX.Element => {
   const list = useOpenAtmMaintenancesList(filters, !filters.settling);
 
   const now = useNowTick();
-  const rows = list.data?.items ?? [];
+  // The board's rows less those whose work day has passed — once, here, so the views, the lists,
+  // the empty message, the checked rows and the cut-short notice all read the same rows.
+  const shown = useShownBoard(list.data, now);
+  const rows = shown.rows;
+  // The bank and area lists are the server's: read again when the work day turns, at 06:00.
+  useRereadAtWorkDayTurn('maintenances', now);
   const sheetColumns = maintenanceColumns(t, locale, 'open');
   // The row of lists under the table's head, one per column (2026-11-02, «فلتر لكل عمود», as
   // multi-pick drop-downs): they narrow the rows the bank and area filters brought back, before
@@ -220,7 +230,7 @@ export const MaintenancePage = (): JSX.Element => {
           title={t('atm.maintenance.title')}
           toolbar={
             <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
-              {can('atmMaintenance.create') && <OpenMaintenancesForm />}
+              {can('atmMaintenance.create') && <OpenMaintenancesForm now={now} />}
 
               <div className="ms-auto flex flex-wrap items-end gap-2">
                 <MultiSelect
@@ -274,17 +284,13 @@ export const MaintenancePage = (): JSX.Element => {
         </div>
 
         {/* The board's one read was cut at its cap — the table is not the whole board, and says so. */}
-        <OpenBoardCutShort board={list.data} />
+        <OpenBoardCutShort board={shown.board} />
 
-        {/* Unselectable as a whole; the copy columns take a selection back (`lib/board-copy.ts`). An
-          earlier day's rows keep the legacy grey of the «other days» group. */}
+        {/* Unselectable as a whole; the copy columns take a selection back
+          (`lib/board-copy.ts`). */}
         <div
           ref={tableRef}
-          className={cn(
-            COPY_TABLE_CLASS,
-            BOARD_TABLE_FILL,
-            board.view === 'earlier' && 'opacity-75',
-          )}
+          className={cn(COPY_TABLE_CLASS, BOARD_TABLE_FILL)}
           data-board-view={board.view}
         >
           <DataTable
@@ -342,6 +348,7 @@ export const MaintenancePage = (): JSX.Element => {
       <EditMaintenanceDialog
         open={editing !== null}
         rows={editing ?? []}
+        now={now}
         onClose={() => {
           setEditing(null);
           selection.clear();

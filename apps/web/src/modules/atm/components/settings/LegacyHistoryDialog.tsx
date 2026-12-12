@@ -34,7 +34,7 @@ import {
   useStartAtmLegacyImport,
 } from '../../api/settings-queries';
 import { listSeparator } from '../../lib/register-import-view';
-import { toLocalInputValue } from '../ReplenishmentDialogs';
+import { toLocalInputValue } from '../../lib/open-time-input';
 import {
   cutoverFromLocal,
   isCommittableCut,

@@ -1086,6 +1086,7 @@ its entry here in the same PR.
     for the 1,800 rows of a company-wide board, 3,900 for a branch's 900; now 1,800 and 900). The
     ATM boot index step builds the new ones and drops the old by name; dropping an index removes no
     row. Suite `tests/integration/atm-board-work-day.spec.ts`.
+
 - **The ATM crew by job title, and «احتياطي»** (`docs/12-planning/atm-crew-board.md` §21, S13; the
   owner, 2026-12-08: «atm/crew-roles عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير القطاع يظهر
   فى شاشة / وانا احدد قائد ولا اخصائى ولا احتياطى / /atm/crew-board دى الاحتياطى يظهر مكان القائد بس

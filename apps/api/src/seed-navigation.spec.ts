@@ -394,6 +394,22 @@ describe('the Fleet rail reads as the work the company actually does', () => {
     expect(rowOf('/fleet/vehicle-contracts')?.permission).toBe('fleetVehicleContract.view');
   });
 
+  it('opens «الرئيسية» on its own key, corrected from the vehicles’ key only where still stored', () => {
+    // «انا عاوز كلمة الشاشة الرئيسيه دى ... اقدر افتحها لناس معينه وناس لا زى اى شاشة» (the owner,
+    // 2026-12-13): the row is keyed to `fleetDashboard.view`, the /fleet route guard, and given to
+    // nobody but the system administrator until a role is granted it («محدش لحد ما أديها»). A live
+    // row still on the key it shipped with is corrected; an administrator's own choice is not.
+    expect(rowOf('/fleet')).toMatchObject({
+      ar: 'الرئيسية',
+      en: 'Fleet Home',
+      permission: 'fleetDashboard.view',
+      previousPermission: 'fleetVehicle.view',
+    });
+    expect(routes[0], 'still the first Fleet row').toBe('/fleet');
+    // The vehicles keep their own row and key.
+    expect(rowOf('/fleet/vehicles')?.permission).toBe('fleetVehicle.view');
+  });
+
   it('lists the drivers’ extra shifts right under the attendance, behind their own key', () => {
     // A screen of its own grants (`fleetDriverExtra.*`), given to no role by default.
     placedAfter('/fleet/driver-extras', '/fleet/attendance');

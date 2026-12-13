@@ -433,11 +433,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
     // pick them up). With FW-10 the module is COMPLETE: all twelve applications are live.
     apps: [
       {
+        // «الرئيسية» opens by its own key since 2026-12-13 («اقدر افتحها لناس معينه وناس لا زى اى
+        // شاشة») — the /fleet route guard's. It shipped on the vehicles' key: corrected only while
+        // the stored row still holds it (`previousPermission`), so an administrator's choice stays.
         en: 'Fleet Home',
         ar: 'الرئيسية',
         route: '/fleet',
         icon: 'home',
-        permission: 'fleetVehicle.view',
+        permission: 'fleetDashboard.view',
+        previousPermission: 'fleetVehicle.view',
       },
       {
         en: 'Vehicles',

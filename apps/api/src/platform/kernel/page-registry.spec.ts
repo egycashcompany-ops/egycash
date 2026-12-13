@@ -68,7 +68,9 @@ describe('the assembled page registry', () => {
   // both on `it.employee-tasks`.
   // Fleet's drivers' extra shifts added one page and its four keys (`fleetDriverExtra.view`,
   // `.create`, `.edit`, `.delete`), all on `fleet.driver-extras`.
-  it('declares 96 pages over 349 permissions', () => {
+  // Fleet's «الرئيسية» (2026-12-13) added one page and its one key, `fleetDashboard.view`, on
+  // `fleet.dashboard` — the screen existed; what is new is that it can be granted on its own.
+  it('declares 97 pages over 350 permissions', () => {
     // The 89th is `hr.attendance-devices` (AT-D4), and it adds NO key: it is the screen the two
     // `attendanceDevice` keys were declared for in AT-D1 and left waiting on. A page arriving
     // without a permission is the healthy direction — a screen built for keys that already
@@ -82,8 +84,9 @@ describe('the assembled page registry', () => {
     // The 94th is IT's fingerprint machines (`it.fingerprint-machines`).
     // The 95th is IT's employee tasks (`it.employee-tasks`).
     // The 96th is Fleet's drivers' extra shifts (`fleet.driver-extras`).
-    expect(pages).toHaveLength(96);
-    expect(permissions).toHaveLength(349);
+    // The 97th is Fleet's «الرئيسية» (`fleet.dashboard`).
+    expect(pages).toHaveLength(97);
+    expect(permissions).toHaveLength(350);
   });
 
   /**
@@ -190,8 +193,12 @@ describe('the assembled page registry', () => {
    *
    * Fleet's drivers' extra shifts add four keys over one page, every one assigned to
    * `fleet.driver-extras`. The unassigned count does not move.
+   *
+   * Fleet's «الرئيسية» adds ONE key and one page: `fleetDashboard.view` on `fleet.dashboard`, the
+   * key that opens /fleet («اقدر افتحها لناس معينه وناس لا زى اى شاشة», 2026-12-13). Assigned, so
+   * the unassigned count does not move.
    */
-  it('assigns 322 permissions to a page and leaves 27 deliberately unassigned', () => {
+  it('assigns 323 permissions to a page and leaves 27 deliberately unassigned', () => {
     const assigned = permissions.filter((p) => p.pageId !== null);
     // `hiringRequirement.manage` arrives WITH its page, so it lands here and the unassigned count
     // below does not move — the same shape as `insuranceJobTitle.manage` before it.
@@ -207,7 +214,8 @@ describe('the assembled page registry', () => {
     // 316: IT's fingerprint machines' five keys, each WITH its screen.
     // 318: IT's employee tasks' two keys, each WITH its screen.
     // 322: Fleet's drivers' extra shifts' four keys, each WITH its screen.
-    expect(assigned).toHaveLength(322);
+    // 323: Fleet's «الرئيسية» key, WITH its page.
+    expect(assigned).toHaveLength(323);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.
@@ -245,8 +253,9 @@ describe('the assembled page registry', () => {
     // HR's 42nd to 44th are the phone check-in's three screens (D13).
     // IT's thirteenth is the fingerprint machines (`it.fingerprint-machines`), and its fourteenth
     // the employee tasks (`it.employee-tasks`).
-    // Fleet's twentieth is the drivers' extra shifts (`fleet.driver-extras`).
-    expect(Object.fromEntries(byModule)).toEqual({ platform: 18, hr: 44, fleet: 20, it: 14 });
+    // Fleet's twentieth is the drivers' extra shifts (`fleet.driver-extras`), its twenty-first
+    // «الرئيسية» (`fleet.dashboard`).
+    expect(Object.fromEntries(byModule)).toEqual({ platform: 18, hr: 44, fleet: 21, it: 14 });
   });
 
   // Named rather than counted, because "which permissions have no home" is the question a reviewer
@@ -351,6 +360,38 @@ describe('the assembled page registry', () => {
       ].sort(),
     );
     expect(keysOn('it.assets').every((key) => key.startsWith('itAsset.'))).toBe(true);
+  });
+
+  // «انا عاوز كلمة الشاشة الرئيسيه دى اللى هى فى الحركة اللى هى الداش بورد اقدر افتحها لناس معينه
+  // وناس لا زى اى شاشة» (the owner, 2026-12-13). The roles editor draws module → page → key, so the
+  // key sits under «الحركة» (the module), on the page «الرئيسية», first in the module's order — and
+  // it is the ONLY key on that page: every part inside keeps the key of its own screen.
+  it("gives Fleet's «الرئيسية» its own page, first under «الحركة», holding its one key", () => {
+    expect(fleetModule.name).toEqual({ en: 'Fleet', ar: 'الحركة' });
+    const page = pages.find((p) => p.id === 'fleet.dashboard');
+    expect(page).toEqual({
+      id: 'fleet.dashboard',
+      moduleId: 'fleet',
+      name: { en: 'Home', ar: 'الرئيسية' },
+      route: '/fleet',
+      sortOrder: 5,
+    });
+    const order = pages
+      .filter((p) => p.moduleId === 'fleet')
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      .map((p) => p.id);
+    expect(order[0]).toBe('fleet.dashboard');
+    const keys = permissions.filter((p) => p.pageId === 'fleet.dashboard');
+    expect(keys).toEqual([
+      {
+        key: 'fleetDashboard.view',
+        resource: 'fleetDashboard',
+        action: 'view',
+        moduleId: 'fleet',
+        name: { en: 'View fleet home', ar: 'عرض الرئيسية' },
+        pageId: 'fleet.dashboard',
+      },
+    ]);
   });
 
   // A page is organizational. Nothing here may grow into an authorization axis — if it ever does,

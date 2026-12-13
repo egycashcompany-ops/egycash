@@ -971,11 +971,43 @@ export const rebaseAtmDraft = (
   return [...out, ...draft.filter((row) => !answered.has(row.key) && touched(row))];
 };
 
+/** The rows «حفظ» sends, and the row each came from (`keys[i]` is `rows[i]`'s), for a refusal. */
+export interface AtmSentRows {
+  rows: SaveAtmCrewRow[];
+  keys: string[];
+}
+
 /**
- * What «حفظ» sends (`SaveAtmCrewPlanSchema`): the whole day of the board — every row that is content,
- * in the drawn order — with the board's `version` and its `filedAs` sent back exactly as the board
- * answered them (§8.7 step 1). `keys[i]` is the row `rows[i]` came from, for a refusal. A row sends
- * its pair token only while its pair is whole (rev 5): a token no other row answers goes back as none.
+ * The rows «حفظ» sends (§22 S14.4, `SaveAtmCrewRow`): every row that is content, in the drawn order.
+ * A row sends its pair token only while its pair is whole (rev 5): a token no other row answers goes
+ * back as none. `toAtmPlan` sends them; the body checks them before the save (`atmCrewPlanIssues`)
+ * and words a refusal over them (`atmPlanRefusal`).
+ */
+export const atmSentRows = (rows: readonly AtmPlanRow[]): AtmSentRows => {
+  const sent = orderAtmRows(rows).filter((row) => isAtmContent(rows, row));
+  return {
+    rows: sent.map((row): SaveAtmCrewRow => ({
+      ...(row.crewId === null ? {} : { id: row.crewId }),
+      vehicleId: row.vehicleId,
+      shift: row.shift,
+      sectorId: row.sectorId,
+      direction: row.direction,
+      plannedTime: row.plannedTime,
+      shiftTypeId: row.shiftTypeId,
+      rowColour: row.rowColour,
+      leaderEmployeeId: row.slots.captain[0] ?? null,
+      specialist1EmployeeId: row.slots.specialist1[0] ?? null,
+      specialist2EmployeeId: row.slots.specialist2[0] ?? null,
+      pairToken: row.vehicleId === null && atmPartnerOf(rows, row) !== null ? row.pairToken : null,
+    })),
+    keys: sent.map((row) => row.key),
+  };
+};
+
+/**
+ * What «حفظ» sends (`SaveAtmCrewPlanSchema`): the whole day of the board — its rows as `atmSentRows`
+ * answers them — with the board's `version` and its `filedAs` sent back exactly as the board
+ * answered them (§8.7 step 1). `keys[i]` is the row `rows[i]` came from, for a refusal.
  */
 export const toAtmPlan = (
   day: string,
@@ -984,30 +1016,10 @@ export const toAtmPlan = (
   filedAs: readonly string[],
   rows: readonly AtmPlanRow[],
 ): { body: SaveAtmCrewPlan; keys: string[] } => {
-  const sent = orderAtmRows(rows).filter((row) => isAtmContent(rows, row));
+  const sent = atmSentRows(rows);
   return {
-    body: {
-      branchId,
-      date: day,
-      version,
-      filedAs: [...filedAs],
-      rows: sent.map((row): SaveAtmCrewRow => ({
-        ...(row.crewId === null ? {} : { id: row.crewId }),
-        vehicleId: row.vehicleId,
-        shift: row.shift,
-        sectorId: row.sectorId,
-        direction: row.direction,
-        plannedTime: row.plannedTime,
-        shiftTypeId: row.shiftTypeId,
-        rowColour: row.rowColour,
-        leaderEmployeeId: row.slots.captain[0] ?? null,
-        specialist1EmployeeId: row.slots.specialist1[0] ?? null,
-        specialist2EmployeeId: row.slots.specialist2[0] ?? null,
-        pairToken:
-          row.vehicleId === null && atmPartnerOf(rows, row) !== null ? row.pairToken : null,
-      })),
-    },
-    keys: sent.map((row) => row.key),
+    body: { branchId, date: day, version, filedAs: [...filedAs], rows: sent.rows },
+    keys: sent.keys,
   };
 };
 
@@ -1070,10 +1082,10 @@ const said = (key: string): AtmPlanRefusal => ({
 
 /**
  * A refused save → its row, box and words (App. A.3). The server names a row by its place in the
- * save's `rows` (`body.rows.<i>.<field>`), the order `toAtmPlan` sent them in (`sent.keys`). Its codes
- * arrive two ways (ATM's convention, `lib/map-errors.ts`): the service's own in the detail's `code`,
- * the plan schema's refinements as `CUSTOM` with the code in `message`. The person a plan code names
- * is the one the browser sent in that row's slot. `people` names a person, `vans` a van by its id
+ * save's `rows` (`body.rows.<i>.<field>`), the order `atmSentRows` sent them in (`sent.keys`). Its
+ * codes arrive two ways (ATM's convention, `lib/map-errors.ts`): the service's own in the detail's
+ * `code`, the plan schema's refinements as `CUSTOM` with the code in `message`. The person a plan code
+ * names is the one the browser sent in that row's slot. `people` names a person, `vans` a van by its id
  * (when Fleet knows no car by it, the server names it by the id). Null: nothing this board words.
  */
 export const atmPlanRefusal = (
@@ -1081,7 +1093,7 @@ export const atmPlanRefusal = (
     | { code?: string | undefined; details?: readonly ApiErrorDetail[] | undefined }
     | null
     | undefined,
-  sent: { body: Pick<SaveAtmCrewPlan, 'rows'>; keys: readonly string[] },
+  sent: AtmSentRows,
   people: (employeeId: string) => string,
   vans: (vehicleId: string) => string | null,
 ): AtmPlanRefusal | null => {
@@ -1096,7 +1108,7 @@ export const atmPlanRefusal = (
     const index = Number(at[1]);
     const field = at[2] as string;
     const key = sent.keys[index];
-    const row = sent.body.rows[index];
+    const row = sent.rows[index];
     const box = BOX_OF[field];
     if (key === undefined || row === undefined || box === undefined) continue;
     const slotField = SLOT_OF_FIELD[field];

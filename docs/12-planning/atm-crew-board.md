@@ -6307,6 +6307,44 @@ branch at `9cf720bb`.
     other lines read `BODY`.
   - One new source case. The page passes `frozen={isRecord}` and `vanless={{ freeVans:` and holds no
     `useUnsavedGuard`, `applyRows` or `giveVan`. `BODY` holds all three.
+- **As built (2026-12-13).** The body is built as §22.8.1 sketches it, with today's code moved. The
+  page passes every prop with today's values. A few points the sketch left open are settled below.
+  None of them changes what a desk sees or does:
+  - **`peopleSource` is `AtmCrewPeopleSource | null`.** It is null before an answer
+    (`AtmCrewPlanBody.tsx:520`). The board drew no people notice before its read answered
+    (`board.data?.peopleSource === …`), and none of the source's three values does that.
+  - **`identity !== null` stands for "the read has answered".** It is the board's
+    `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:701`),
+    and «حفظ» sends nothing while it is null (`:1411`), as the page's save did. No prop of its own.
+  - **`branch.error` is null when there is no error.** The board passes
+    `context.isError ? context.error : null` (`AtmCrewBoardPage.tsx:243`).
+  - **`directions` arrive as answered.** The body sorts them with Arabic order, as the page did
+    (`:705`).
+  - **The body's own `saving` state replaces `saveCrew.isPending` (`:588`).** It is set before `save`
+    runs and cleared in a `finally`, in the same batch as the new draft. While it is set, the rebase
+    waits, «تراجع» is held and «حفظ» shows its spinner, as they did on `isPending`.
+  - **`onLost` is reported in a layout effect in the browser** (an ordinary effect on the server,
+    `:469`, `:646`). The record mark's lost count is drawn in the frame the record appears, as when
+    the page computed it in its own render.
+  - **The page's `save` throws** if no branch is shown or the board has not answered
+    (`AtmCrewBoardPage.tsx:157`). This never happens: the body's guard above stops «حفظ» first. The
+    throw is only there so the code can read `board.data.version`.
+  - **The seam grew by three exports for the `marks` slot:** `WORD_ACT`, `NARROW_WORD_ACT` and
+    `NARROW_WORD_ICON` (`AtmCrewPlanBody.tsx:261-263`). The record mark and «العودة إلى اليوم» keep
+    their classes.
+  - **What `vanless: null` takes away is built now, though only the standing page (S14.6) passes it.**
+    That is: the add-row act, the «بدون سيارة» `VanPicker` (a van-less top half then names its row to
+    a screen reader only, `:1679`), the floating van list, the release «إزالة السيارة» (`:1576`), and
+    the `unidentified` notice (SC-28, `:2225`). The board always passes `vanless`, so none of it shows
+    on the board.
+  - **`savedKey` is `'atm.crew.saved'` alone, and `excel` is `{ stem, day }`.** S14.5 and S14.6 widen
+    them, as §22.8.1 says.
+  - **Checked by markup.** A temporary spec (not committed) rendered the page before and after the
+    move on the server over 27 seeded caches, and the markup was the same in all of them. The caches
+    covered: ar and en; planner, reader, and a branch without the plan grant; pairs; off-roster and
+    uncoded vans; the workshop; reserves; the four people notices; no ATM van; no branch; the context
+    pending and refused; two branches; the board pending and refused; a past day. React's `useId`
+    values are renumbered, since the tree is one component deeper; nothing else differs.
 
 #### S14.5 — Web: the board shows the standing crew
 

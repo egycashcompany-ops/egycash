@@ -27,6 +27,7 @@ import {
   atmReleaseVan,
   atmRowShortfall,
   atmSeatsOf,
+  atmSentRows,
   atmShortWords,
   atmVanChoices,
   atmWrongSlotOf,
@@ -912,6 +913,56 @@ describe('toAtmPlan — the content rule, the keys, `filedAs` sent back', () => 
   });
 });
 
+// §22 S14.4 — the save's rows, apart from the day's body: the board sends them in `toAtmPlan`, the
+// body checks and words a refusal over them (`atmCrewPlanIssues`, `atmPlanRefusal`).
+describe('atmSentRows — the rows «حفظ» sends, and their keys', () => {
+  const answered = board();
+  const rows = toAtmRows(answered);
+  const LOOSE = 'loose:r9000000000000000000a009';
+  /** `atmSentRows(draft)` is exactly `toAtmPlan(…, draft)`'s rows and keys. */
+  const sentAsPlanned = (draft: readonly AtmPlanRow[]) => {
+    const plan = toAtmPlan('2099-01-15', BRANCH, answered.version, answered.filedAs, draft);
+    const sent = atmSentRows(draft);
+    expect(sent.rows).toEqual(plan.body.rows);
+    expect(sent.keys).toEqual(plan.keys);
+    return sent;
+  };
+
+  it('a saved day', () => {
+    const sent = sentAsPlanned(rows);
+    expect(sent.keys).toHaveLength(5);
+  });
+
+  it('a day with van-less rows — a blank new one not sent, one with a field sent', () => {
+    const sent = sentAsPlanned([
+      ...rows,
+      vehiclelessAtmRow(2),
+      { ...vehiclelessAtmRow(3), plannedTime: '08:00' },
+    ]);
+    expect(sent.keys).not.toContain('new:2');
+    expect(sent.keys).toContain('new:3');
+  });
+
+  it('a day with an evening row', () => {
+    const sent = sentAsPlanned(addEvening(rows, `van:${V1}`, 1, TOKEN));
+    expect(sent.rows[sent.keys.indexOf('new:1')]).toMatchObject({
+      vehicleId: V1,
+      shift: 'evening',
+      pairToken: null,
+    });
+  });
+
+  it('a day with a van-less pair — its token sent while the pair is whole; a lone token as none', () => {
+    const paired = sentAsPlanned(addEvening(rows, LOOSE, 7, TOKEN));
+    expect(paired.rows[paired.keys.indexOf(LOOSE)]).toMatchObject({ pairToken: TOKEN });
+    expect(paired.rows[paired.keys.indexOf('new:7')]).toMatchObject({ pairToken: TOKEN });
+    const lone = sentAsPlanned(
+      rows.map((row) => (row.key === LOOSE ? { ...row, pairToken: TOKEN2 } : row)),
+    );
+    expect(lone.rows[lone.keys.indexOf(LOOSE)]).toMatchObject({ pairToken: null });
+  });
+});
+
 describe('rebaseAtmDraft — another desk’s answer under the draft', () => {
   const base = toAtmRows(board());
 
@@ -969,7 +1020,7 @@ describe('rebaseAtmDraft — another desk’s answer under the draft', () => {
 
 describe('atmPlanRefusal — every detail code, on its row and box', () => {
   const rows = toAtmRows(board());
-  const sent = toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], rows);
+  const sent = atmSentRows(rows);
   const name = (employeeId: string): string => `name:${employeeId}`;
   const vans = (vehicleId: string): string | null => (vehicleId === V2 ? 'ATM-T02' : null);
   const fail = (code: string, field: string, detailCode: string, message: string) =>

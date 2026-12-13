@@ -364,6 +364,19 @@ its entry here in the same PR.
 
 ### Added
 
+- **«كود الموظف» beside the name on the three security sheets that printed a name alone** (owner,
+  2026-12-13: «انا عاوز جمب الاسم بقا الـ id»). «سجَّله» on «المواقف الأمنية», «فرد الأمن» on «حركة
+  الزوار», and «الآمر بالحركة» and «فرد الأمن» on «حركة الأجهزة» each gained a code column
+  IMMEDIATELY after the name it belongs to — the position is the point, because a code four columns
+  away is read off the wrong person. A name is not an identity: «محمود محمد محمود» is several
+  guards, and the code is what the roster keys on, so until now a reader could not check a gate row
+  against it. «عهدة السلاح», «رخص السلاح», «رخص مزاولة المهنة» and «بيانات الموظفين» already printed
+  one and are untouched.
+  - **Resolved, never stored.** The code comes from the same per-page directory read that already
+    answers the name (`reportedByCode` on the incident, `guardCode` and `authorizedByCode` on the
+    two gate logs), so a guard who marries and changes their name is still one person in the gate
+    book, and a row HR cannot answer for prints nothing rather than the code of the row above it.
+    No collection, no index, no stored field and no row is changed by any of this.
 - **«الطاقم الثابت للصراف الآلي» — the ATM standing crew, shown by itself on every day not yet saved**
   (`docs/12-planning/atm-crew-board.md` §22, S14). The owner, 2026-12-08: «/atm/crew-board عاوز اعمل
   منها الطاقم الثابت برضو», and, asked, «لا عاوزها زى الحركه كدا» (like Fleet's, not cash transfer's

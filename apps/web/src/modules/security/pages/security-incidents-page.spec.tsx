@@ -72,6 +72,7 @@ const incident = (
   branchName: 'فرع المهندسين',
   reportedByEmployeeId: 'e-1',
   reportedByName: 'محمود محمد محمود',
+  reportedByCode: '0100234',
   createdAt: '2026-11-30T07:00:00.000Z',
   updatedAt: '2026-11-30T07:00:00.000Z',
   version: 0,
@@ -127,6 +128,20 @@ const render = (
 
 const ar = (key: string, params?: Record<string, string | number>): string =>
   translate('ar', key, params);
+
+/**
+ * `code` is the heading of the column IMMEDIATELY after the one headed `name`.
+ *
+ * Asserted on the head, not on a cell, because «عاوز جمب الاسم بقا الـ id» is a question about
+ * column ORDER. Exactly one `<th` opens between the two headings — the code column's own.
+ */
+const headerFollows = (html: string, name: string, code: string): boolean => {
+  const head = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
+  const nameAt = head.indexOf(name);
+  const codeAt = head.indexOf(code);
+  if (nameAt === -1 || codeAt === -1 || codeAt < nameAt) return false;
+  return head.slice(nameAt, codeAt).split('<th').length - 1 === 1;
+};
 
 const VIEW = 'securityIncident.view';
 const CREATE = 'securityIncident.create';
@@ -198,5 +213,32 @@ describe('«المواقف الأمنية»', () => {
     expect(html).toContain('data-status-filter');
     expect(html).toContain(ar('security.incidents.from'));
     expect(html).toContain(ar('security.incidents.to'));
+  });
+
+  it('prints the code of whoever filed it in the column right after their name', () => {
+    const html = render([VIEW]);
+    expect(
+      headerFollows(
+        html,
+        ar('security.incidents.reportedBy'),
+        ar('security.incidents.reportedByCode'),
+      ),
+    ).toBe(true);
+    expect(html).toContain('0100234');
+  });
+
+  it('prints no code for a report whose filer HR cannot answer for', () => {
+    const html = render(
+      [VIEW],
+      [
+        incident('i-open', 'open', {
+          reportedByEmployeeId: null,
+          reportedByName: null,
+          reportedByCode: null,
+        }),
+      ],
+    );
+    expect(html).toContain('سرقة حافظة نقود من سيارة بالساحة');
+    expect(html).not.toContain('0100234');
   });
 });

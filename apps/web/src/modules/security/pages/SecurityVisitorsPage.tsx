@@ -187,6 +187,18 @@ export const SecurityVisitorsPage = (): JSX.Element => {
       render: (row) => row.guardName ?? DASH,
     },
     {
+      key: 'guardCode',
+      header: t('security.visitors.guardCode'),
+      render: (row) =>
+        row.guardCode === null ? (
+          DASH
+        ) : (
+          <span className="font-mono text-xs" dir="ltr">
+            {row.guardCode}
+          </span>
+        ),
+    },
+    {
       key: 'actions',
       header: t('common.actions'),
       align: 'end',

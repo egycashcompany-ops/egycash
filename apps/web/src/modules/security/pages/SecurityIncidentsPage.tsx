@@ -206,6 +206,18 @@ export const SecurityIncidentsPage = (): JSX.Element => {
       render: (row) => row.reportedByName ?? DASH,
     },
     {
+      key: 'reportedByCode',
+      header: t('security.incidents.reportedByCode'),
+      render: (row) =>
+        row.reportedByCode === null ? (
+          DASH
+        ) : (
+          <span className="font-mono text-xs" dir="ltr">
+            {row.reportedByCode}
+          </span>
+        ),
+    },
+    {
       key: 'actions',
       header: t('common.actions'),
       align: 'end',

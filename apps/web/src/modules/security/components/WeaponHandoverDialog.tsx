@@ -166,7 +166,16 @@ export const WeaponHandoverDialog = ({
           <span className="text-sm text-slate-600 dark:text-slate-300">
             {returning ? t('security.weapons.returnedOn') : t('security.weapons.columns.since')}
           </span>
-          <Input type="date" dir="ltr" value={at} onChange={(e) => setAt(e.target.value)} />
+          {/* A RETURN CANNOT PRECEDE THE HANDOVER, and the picker says so rather than letting the
+              server say it after the save. The server still refuses it — a typed URL is not a
+              picker — but the reader never reaches that refusal by clicking. */}
+          <Input
+            type="date"
+            dir="ltr"
+            value={at}
+            {...(returning && weapon?.holder != null ? { min: weapon.holder.since } : {})}
+            onChange={(e) => setAt(e.target.value)}
+          />
         </label>
         <label className="block space-y-1">
           <span className="text-sm text-slate-600 dark:text-slate-300">

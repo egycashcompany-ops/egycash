@@ -164,6 +164,25 @@ its entry here in the same PR.
 
 ### Added
 
+- **«فحص من انتهت خدمتهم»: who is on the fingerprint machines and no longer works here** (IT ›
+  أجهزة البصمة › `/it/fingerprint-machines/leavers`). The owner asked for a page where he runs the
+  check himself at any time, reviews the people it finds, removes them from the machines with one
+  click, and an automatic mode he can switch on or off.
+  - **The list is never stored.** «Check now» rebuilds it from each machine's own people list, the
+    employee records and the attendance enrolments. Somebody rehired under another code is not
+    listed.
+  - **No backup, no removal.** A removal saves the person's fingerprints, sealed, before it deletes
+    them from the machine, and can put them back. The backups are kept with no expiry;
+    «حذف البصمات المحفوظة» deletes one for good, asks first, and is audited.
+  - **The rules are read three times**: for the list, at the press, and again when the command is
+    made. A queued removal the rules no longer allow is closed as cancelled, not failed.
+  - **The automatic mode ships off**, with a switch per branch (no branch ticked means none), a
+    grace period (3 days), a limit per run (20; above it nobody goes and the run waits for a person)
+    and a dry run. «Run a dry run now» never removes anybody: the server forces the dry run.
+  - Read with `itFingerprint.view`; everything that changes a machine, a backup or the switch needs
+    `itFingerprint.manage`. No new permission. The removals collection (`it_fp_removals`) is purged
+    by the workforce reset.
+
 - **«مهمات الموظفين»: only IT staff can be given a task; faces with first names; zoom on images**
   (design §13). The owner asked: «عايز بس اسماء اللى فى إدارة تكنولوجيا المعلومات هى اللى تظهر للى
   ممكن يتم إسناد إليهم المهام», «الصور فى التعليقات عايز إمكانية إنى أنعمل عليها Zoom» and «كمان

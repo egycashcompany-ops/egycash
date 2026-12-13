@@ -277,6 +277,9 @@ const Dashboard = ({ custody }: { custody: CustodyFigures | null }): JSX.Element
   const pick = (tab: FleetDashboardTab): void => write({ tab });
   const onFilters = (next: PeriodFilters): void => write(periodFiltersPatch(next));
 
+  // The route opens on «الرئيسية»'s own key alone (`fleetDashboard.view`, routes.tsx, the owner
+  // 2026-12-13), so a holder of it with no part key lands here, as does a reader whose every
+  // section came back null: one clear message, and no read was sent for the first.
   if (visible.length === 0) {
     return (
       <div className="mx-auto w-full shrink-0 px-4 py-6 sm:px-6 lg:px-8">

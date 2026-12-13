@@ -4,12 +4,18 @@
 // figure opens: a figure whose screen answers 403 would be a link to nowhere. `FLEET_DASHBOARD_GATES`
 // names that guard (`page`) and that screen (`path`); this spec reads `routes.tsx` itself and pins the
 // two to each other, so a route guard that moves without the gate (or the other way) fails here.
+//
+// The home route itself opens on «الرئيسية»'s own key alone since 2026-12-13 («انا عاوز كلمة الشاشة
+// الرئيسيه دى ... اقدر افتحها لناس معينه وناس لا زى اى شاشة»), and the navigation row names the same
+// key; FLEET_DASHBOARD_PAGE_KEYS is no longer the route's guard but the keys of which one draws
+// something on the page — a holder of the screen's key with none of them meets the empty state.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   FLEET_DASHBOARD_GATES,
+  FLEET_DASHBOARD_KEY,
   FLEET_DASHBOARD_NOW_KEYS,
   FLEET_DASHBOARD_PAGELESS_SECTIONS,
   FLEET_DASHBOARD_PAGE_KEYS,
@@ -23,6 +29,21 @@ import { sectionPermitted } from './lib/fleet-dashboard-tabs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROUTES = readFileSync(join(HERE, 'routes.tsx'), 'utf8');
+/** The API's navigation seed, read as TEXT (another package; importing it boots mongoose). */
+const SEED = readFileSync(join(HERE, '../../../../api/src/seed-navigation.ts'), 'utf8');
+
+/** One seeded navigation row's key, and the key it is corrected from, by its route. */
+const seedRow = (route: string): { permission?: string; previousPermission?: string } => {
+  const at = SEED.indexOf(`route: '${route}',`);
+  expect(at, `${route} is a seeded row`).toBeGreaterThan(-1);
+  const block = SEED.slice(SEED.lastIndexOf('{', at), SEED.indexOf('}', at));
+  const permission = /\bpermission: '([^']+)'/u.exec(block)?.[1];
+  const previousPermission = /previousPermission: '([^']+)'/u.exec(block)?.[1];
+  return {
+    ...(permission === undefined ? {} : { permission }),
+    ...(previousPermission === undefined ? {} : { previousPermission }),
+  };
+};
 
 /** Each `<Route>` of the module: its path (`index` for the home) and every guard it is wrapped in. */
 const routeGuards = (): Map<string, string[]> => {
@@ -66,14 +87,35 @@ describe('every gate names the guard of the screen it links to', () => {
 });
 
 describe('the home route', () => {
-  it('opens for a reader holding ANY key of any section — the union of the gates, parts and PAGELESS left out', () => {
-    expect(GUARDS.get('index')).toEqual(['anyOf:FLEET_DASHBOARD_PAGE_KEYS']);
-    expect(ROUTES).toContain("import { FLEET_DASHBOARD_PAGE_KEYS } from '@ecms/contracts';");
-    const union = new Set(PAGE_SECTIONS.flatMap((section) => fleetDashboardGateKeys(section)));
-    expect([...FLEET_DASHBOARD_PAGE_KEYS].sort()).toEqual([...union].sort());
+  it('opens on «الرئيسية»’s own key alone, as any screen does (the owner, 2026-12-13)', () => {
+    expect(FLEET_DASHBOARD_KEY).toBe('fleetDashboard.view');
+    expect(GUARDS.get('index')).toEqual([FLEET_DASHBOARD_KEY]);
+    // No section union guards it any more: a reader holding every part key but not this one meets
+    // the forbidden page at /fleet, and the reads answer them 403 too (the API's own guard).
+    expect(ROUTES).not.toContain('FLEET_DASHBOARD_PAGE_KEYS');
   });
 
-  it('never opens on the supply contracts’ key alone — a part of «توزيع السيارات», not a section of the page', () => {
+  it('is offered in the navigation on the same key — corrected from the vehicles’ key it shipped with', () => {
+    expect(seedRow('/fleet')).toEqual({
+      permission: FLEET_DASHBOARD_KEY,
+      previousPermission: 'fleetVehicle.view',
+    });
+  });
+
+  it('draws something only for a part key — the union of the gates, parts and PAGELESS left out', () => {
+    const union = new Set(PAGE_SECTIONS.flatMap((section) => fleetDashboardGateKeys(section)));
+    expect([...FLEET_DASHBOARD_PAGE_KEYS].sort()).toEqual([...union].sort());
+    // The screen's key is no part key: alone it asks no read and mounts no custody hook — the page
+    // shows its empty state («لا يوجد ما يُعرض في اللوحة»).
+    expect(FLEET_DASHBOARD_PAGE_KEYS).not.toContain(FLEET_DASHBOARD_KEY);
+    expect(dashboardReads((key) => key === FLEET_DASHBOARD_KEY)).toEqual({
+      now: false,
+      period: false,
+      custody: false,
+    });
+  });
+
+  it('draws nothing on the supply contracts’ key alone — a part of «توزيع السيارات», not a section of the page', () => {
     expect(FLEET_DASHBOARD_PART_SECTIONS).toEqual(['supplyContracts']);
     // The part's gate IS the contracts screen's guard, so its «فتح» never lands on a 403…
     expect(GUARDS.get('vehicle-contracts')).toEqual(['fleetVehicleContract.view']);
@@ -87,7 +129,7 @@ describe('the home route', () => {
     });
   });
 
-  it('never opens on the licence expenses’ key alone — PAGELESS: it reads R2, it opens no page', () => {
+  it('draws nothing on the licence expenses’ key alone — PAGELESS: it reads R2, it opens no tab', () => {
     expect(FLEET_DASHBOARD_PAGELESS_SECTIONS).toEqual(['licenceSpend']);
     expect(GUARDS.get('license-expenses')).toEqual(['fleetLicenseExpense.view']);
     expect(fleetDashboardGateKeys('licenceSpend')).toEqual(['fleetLicenseExpense.view']);

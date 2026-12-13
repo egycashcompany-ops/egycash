@@ -717,59 +717,76 @@ from the server is shown in the dialog. On success the row leaves the list.
 
 ## 10. Delivery plan
 
-Five pull requests, each merged once CI is green, in this order.
+Five pull requests, each merged once CI is green, in this order. Paths are from the repository root.
+Every PR also updates this document's status lines and `CHANGELOG.md`; no other document lists these
+permissions, statuses or decision types today. A "page entry" below is a page declared in a module's
+`pages` (as `hr.module.ts` declares HR's); a "screen" is what the browser shows.
 
-**PR 1 — groups and the settings tab.**
+**PR 1 — groups and the settings tab** (§4.1, §4.2, §4.9).
 
-- contracts: `hr-attendance-status-officers.ts` (group schemas and DTOs); the hub tab `status-officers`
-  (group `attendance`, key `attendance.manageStatusOfficers`).
+- contracts: `hr-attendance-status-officers.ts` (group schemas and DTOs); the hub tab
+  `status-officers` in the hub's `attendance` section, on the permission
+  `attendance.manageStatusOfficers` (`platform/navigation-hubs.ts`).
 - api, `apps/api/src/modules/hr/attendance/status-officers/`: `group.model.ts`, `group.repository.ts`,
   `group.service.ts`, `group.routes.ts`, `group.controller.ts`, `members.ts`, `people.ts`.
-- api, elsewhere: the settings key and page in `hr.module.ts`; the router mount;
-  `go-live/status-officer-grants.ts` and its call in `server.ts`; the realtime classification; the
-  member count in `employee.repository.ts` (`countForAudience`); the new collection's rows in the
-  workforce reset (`workforce-reset/targets.ts`, `employee-name-copies.ts`).
-- web: `apps/web/src/modules/hr/status-officers/` (page, editor, people picker, API client);
+- api, elsewhere:
+  - in `hr.module.ts`: the settings permission, the page entry `hr.status-officers` and the router
+    mount;
+  - `go-live/status-officer-grants.ts` and its call in `server.ts`;
+  - the group topic `hr.attendanceStatusOfficerGroup` on the settings permission
+    (`platform/realtime/realtime-registry.ts`);
+  - the member count in `employee.repository.ts` (`countForAudience`);
+  - the new collection's rows in the workforce reset (`workforce-reset/targets.ts`,
+    `employee-name-copies.ts`).
+- web: `apps/web/src/modules/hr/status-officers/` (screen, editor, people picker, API client);
   `SETTINGS_SCREENS`; i18n; the invalidation registry row.
-- No officer key, role or page yet: a group grants nothing until PR 3.
+- No officer permission, role, page entry or screen yet: a group grants nothing until PR 3.
 
-**PR 2 — the outcomes.**
+**PR 2 — the three decision types and two day statuses** (§4.4).
 
-- contracts: the three decision types, the two statuses, labels and the bucket;
-  `CreateAttendanceDecisionSchema` gains the three types.
-- api: `deriveDay`, `day-inputs.ts`, `live-decision.ts`, payroll, the CSV, the sheet order and the
-  period figures; the decision fields `substituteFor` and `source`.
-- web: the status badge, view model, sheet counters, decision labels, the three outcomes in HR's
-  decision dialog, and i18n.
+- contracts: `ATTENDANCE_DECISION_TYPES`, `ATTENDANCE_DAY_STATUSES`, `ATTENDANCE_DISPLAY_STATUSES`,
+  `ATTENDANCE_DISPLAY_LABELS`, `displayStatusOf` and `attendanceBucket`; `CreateAttendanceDecisionSchema`
+  gains the three types.
+- api: `deriveDay`, `day-inputs.ts`, `live-decision.ts`, `ATTENDED_STATUSES`, `attendance-report.ts`,
+  `sheet-order.ts` and `period-figures.ts`; the decision fields `substituteFor` and `source`; the rest
+  of the lists in §4.4.
+- web: the status badge, view model, sheet counters, decision type labels, the three new types in the
+  decision dialog HR and managers use, and i18n.
 
-**PR 3 — the officer API.**
+**PR 3 — the officer API** (§4.2, §4.3, §4.5).
 
-- contracts: the officer key's DTOs and the outcome schema (without `leave` until PR 4).
+- contracts: the DTOs of the officer routes (`my-groups`, `my-days`, `decisions`) and the outcome
+  schema, without `leave` until PR 4.
 - api:
-  - the officer key, page and managed role (`officer-role.ts`), the grant sync in `group.service.ts`
-    and the reconcile in `hr.seed.ts`;
-  - `unsettled.ts` and the officer routes (`my-groups`, `my-days`, `decisions`);
+  - the officer permission, the page entry `hr.attendance-status-decisions` and the managed role
+    (`status-officers/officer-role.ts`), the grant sync in `group.service.ts` and the reconcile in
+    `hr.seed.ts`;
+  - the officer permission's classification in `realtime-registry.ts`;
+  - `status-officers/unsettled.ts` and the officer routes;
   - `decisionService.createRecorded`, the `present` time bound and the review-signal exclusion;
   - the unsettled and no-working-hours counts on `GET /groups`.
 - web: the counts on the group card.
 
-**PR 4 — the leave path.**
+**PR 4 — the leave path** (§4.6).
 
-- contracts: the outcome `leave`; the leave step `'officer'`.
-- api: `leaveRequestService.recordOnBehalf`; the leave-types route; the officer route accepting `leave`.
-- web: the `'officer'` step label on the leave request page.
+- contracts: the outcome `leave`; the approval step `'officer'` (`hr-leave.ts`).
+- api: `leaveRequestService.recordOnBehalf`; the route `my-days/:employeeId/leave-types`; the officer
+  route accepting `leave`.
+- web: the `'officer'` step label on the leave detail page.
 
-**PR 5 — the officer's page and the reminder.**
+**PR 5 — the officer's screen and the reminder** (§4.7, §4.9).
 
-- web: `modules/hr/attendance/pages/StatusDecisionsPage.tsx`, `components/StatusDecisionDialog.tsx`,
-  queries and i18n.
+- web: `apps/web/src/modules/hr/attendance/pages/StatusDecisionsPage.tsx`,
+  `apps/web/src/modules/hr/attendance/components/StatusDecisionDialog.tsx`, their queries and i18n.
 - api: the sidebar row in `seed-navigation.ts` and `seed-application-sections.ts`; the reminder job in
-  `hr.module.ts` `scheduledTasks` with its sweep in `status-officers/officer-reminder.ts`; the template
-  seed.
+  `hr.module.ts` `scheduledTasks`, with its logic in `status-officers/officer-reminder.ts`; the
+  `hr.attendance.statusOfficerDaysWaiting` template in `hr.seed.ts`.
 
-A mission can be recorded from PR 2 (by HR and managers) and PR 3 (by officers, through the API). E-1
-must be answered before the first payroll month that holds a mission is frozen. Until then the default
-stands, and changing it is a one-line change to `ATTENDED_STATUSES`.
+**E-1's deadline.** HR and managers can record a mission once PR 2 is merged, and officers through the
+API once PR 3 is merged. E-1 must therefore be answered before the payroll month in which PR 2 merges
+is frozen. Until it is answered the default stands. Changing it then means, for payroll, removing
+`mission` from `ATTENDED_STATUSES` and its test; the daily sheet's counter and `attendanceBucket` group
+`mission` with present and need the same decision.
 
 ## 11. Review
 

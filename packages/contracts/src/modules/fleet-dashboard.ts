@@ -415,7 +415,8 @@ export type FleetDashboardPeriodSection = (typeof FLEET_DASHBOARD_PERIOD_SECTION
 /**
  * Drawn only as a PART of a tab the reader already sees — never a key of a read or of the page, and
  * never a reason for a tab to show. `supplyContracts` = «عقود توريد السيارات» on «توزيع السيارات»:
- * a reader who holds only `fleetVehicleContract.view` still cannot open the dashboard.
+ * a reader who holds only `fleetVehicleContract.view` (with FLEET_DASHBOARD_KEY, which opens the
+ * page) sees no tab — the page's empty state.
  */
 export const FLEET_DASHBOARD_PART_SECTIONS = ['supplyContracts'] as const;
 export type FleetDashboardPartSection = (typeof FLEET_DASHBOARD_PART_SECTIONS)[number];
@@ -423,7 +424,8 @@ export type FleetDashboardPartSection = (typeof FLEET_DASHBOARD_PART_SECTIONS)[n
  * R2 sections whose key READS R2 but never opens the page: `licenceSpend` = «مصروفات التراخيص في
  * الفترة» on «التراخيص والتجديدات». `fleetLicenseExpense.view` is in FLEET_DASHBOARD_PERIOD_KEYS (so
  * a reader who sees the tab for its R1 figures gets the spend too) and NOT in
- * FLEET_DASHBOARD_PAGE_KEYS: a reader who holds only that key still cannot open `/fleet` (§11 A2).
+ * FLEET_DASHBOARD_PAGE_KEYS: a reader who holds only that key (with FLEET_DASHBOARD_KEY, which
+ * opens `/fleet`) sees no tab (§11 A2).
  * It is drawn only beside the tab's R1 figures (FLEET_DASHBOARD_TAB_PARTS), never a reason for the
  * tab to show.
  */
@@ -576,11 +578,28 @@ export const FLEET_DASHBOARD_NOW_KEYS: readonly string[] = keysOfRead('now');
  */
 export const FLEET_DASHBOARD_PERIOD_KEYS: readonly string[] = keysOfRead('period');
 /**
- * ∪ of all gates, custodyFund included, the PART and PAGELESS sections left out → the index route's
- * anyOf (so `fleetVehicleContract.view` alone, or `fleetLicenseExpense.view` alone, does not open
- * the dashboard).
+ * ∪ of all gates, custodyFund included, the PART and PAGELESS sections left out → the keys of which
+ * one makes the page draw something (so `fleetVehicleContract.view` alone, or
+ * `fleetLicenseExpense.view` alone, draws nothing). Until 2026-12-13 it was the index route's
+ * anyOf; the route now asks FLEET_DASHBOARD_KEY alone, and a holder of that key with none of these
+ * meets the page's empty state.
  */
 export const FLEET_DASHBOARD_PAGE_KEYS: readonly string[] = keysOfRead(null);
+
+/**
+ * «الرئيسية»'s own key — the one that OPENS `/fleet` («انا عاوز كلمة الشاشة الرئيسيه دى ... اقدر
+ * افتحها لناس معينه وناس لا زى اى شاشة», the owner, 2026-12-13). It is declared in the Fleet manifest
+ * on the page `fleet.dashboard`, and it asks:
+ *   · the index route (`RequirePermission permission="fleetDashboard.view"`, alone);
+ *   · the navigation row «الرئيسية» (`/fleet`);
+ *   · BOTH reads, before — never instead of — their section unions (`authorize` then
+ *     `authorizeAny`), so the screen's data cannot be read without the screen's key.
+ * It gates NO section and is in no union above: «اللي يخص شاشاته بس» — every part inside still
+ * shows only with its own screen's keys, so nothing becomes visible to anyone by it. At deploy
+ * nobody holds it but the Super Admin role, which tracks the whole catalog («محدش لحد ما أديها»):
+ * no migration grants it.
+ */
+export const FLEET_DASHBOARD_KEY = 'fleetDashboard.view';
 
 /**
  * The keys of the two reads that decide WHAT THE FIGURES COVER — the widest grant among them names
@@ -635,8 +654,8 @@ export const FLEET_DASHBOARD_TAB_SECTIONS: Readonly<
   /**
    * «التراخيص والتجديدات» (rebuilt under the old key), each KPI under its own gate: the cars'
    * licences (`fleetVehicle.view`), the drivers' licences (`fleetDriver.view`) and the board's open
-   * papers (`fleetLicensing.view` — so a licensing-only reader keeps `/fleet` and sees the tab with
-   * the papers alone, §11 A2). The fuel cards' expiry lives on «الوقود والمصروفات» now; the old
+   * papers (`fleetLicensing.view` — so a licensing-only reader, holding FLEET_DASHBOARD_KEY, sees
+   * the tab with the papers alone, §11 A2). The fuel cards' expiry lives on «الوقود والمصروفات» now; the old
    * «آخر ما سُجّل» (`recentWorkshop`, `recentAccidents`) is retired.
    */
   licences: ['licenceVehicles', 'licenceDrivers', 'papers'],

@@ -11,6 +11,7 @@ import {
   mayCancelEnrollment,
   mayDecide,
   occupiesSeat,
+  SEAT_HOLDING_STATUSES,
 } from './nomination-rules';
 
 describe('the approval machine (D3)', () => {
@@ -73,6 +74,20 @@ describe('what still counts as a taken seat (D5)', () => {
   it('frees a seat only when the enrollment is cancelled', () => {
     const freed = TRAINING_ENROLLMENT_STATUSES.filter((s) => !occupiesSeat(s));
     expect(freed).toEqual(['cancelled']);
+  });
+
+  /**
+   * The seat-holding statuses are SPELLED OUT, because they are the unique index's `$in` and
+   * MongoDB refuses `$ne` in a partial filter. So a status added to the vocabulary holds no seat —
+   * and is outside the guard against a second one — until somebody decides here that it does.
+   */
+  it('places every status: the seat-holding ones and cancelled, nothing left over', () => {
+    expect(
+      [...SEAT_HOLDING_STATUSES, 'cancelled'].sort(),
+      'a new enrollment status must be placed: add it to SEAT_HOLDING_STATUSES if it holds a ' +
+        'seat — that changes ux_live_employee_session, so give the index a new name too',
+    ).toEqual([...TRAINING_ENROLLMENT_STATUSES].sort());
+    expect(new Set(SEAT_HOLDING_STATUSES).size).toBe(SEAT_HOLDING_STATUSES.length);
   });
 
   it('still counts a seat that was marked absent', () => {

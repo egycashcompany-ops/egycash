@@ -29,6 +29,7 @@ import { startItMaskOutcomesGoLive } from './modules/it/go-live/mask-outcomes';
 import { startHrWorkingHoursGrantsGoLive } from './modules/hr/go-live/working-hours-grants';
 import { startHrApplicantReturnGrantsGoLive } from './modules/hr/go-live/applicant-return-grants';
 import { runHiringPaperFactsBeforeSync } from './modules/hr/go-live/hiring-paper-facts-to-db';
+import { startGoldIntegrityReport } from './modules/gold/gold-integrity';
 import { buildApp } from './app';
 
 const main = async (): Promise<void> => {
@@ -112,6 +113,12 @@ const main = async (): Promise<void> => {
   startHrWorkingHoursGrantsGoLive();
   // «إرجاع إلى مرحلة سابقة» to every role that already edits a candidate (owner, 6 December).
   startHrApplicantReturnGrantsGoLive();
+
+  // The gold vault's custody rules as the stored rows meet them — drawers in no vault, keys out on
+  // no drawer, and any group that keeps `ux_vault_cell`, `ux_vault_number` or
+  // `ux_drawer_active_key` from being built, each by id with what still points at it. READ ONLY:
+  // it changes no document. Every boot, NOT AWAITED; a clean database logs one line (see the file).
+  startGoldIntegrityReport();
 
   const app = buildApp();
   const server = app.listen(env.PORT, () => {

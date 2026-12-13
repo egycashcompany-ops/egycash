@@ -49,11 +49,24 @@ export const mayDecide = (nominatedBy: string | null, decider: string): boolean 
  * come, but nobody else could have been in it — and counting it as free would let a session
  * quietly overfill on the day it runs. T4's statuses are listed here rather than left to be
  * remembered when it lands.
+ *
+ * SPELLED OUT, NOT «EVERY STATUS BUT `cancelled`». This list is the partial filter of the
+ * enrollment's unique index (`liveSeatFilter`), and MongoDB refuses `$ne` in a partial filter, so
+ * the index can only say it as `$in` of these. A status added to the vocabulary is therefore in
+ * no seat until somebody puts it here — `nomination-rules.spec.ts` fails until they do — and
+ * changing the list changes the index, which then needs a new name: the deploy step builds a
+ * missing index by name and only reports one whose name exists with another filter.
  */
-const FREES_A_SEAT: readonly TrainingEnrollmentStatus[] = ['cancelled'];
+export const SEAT_HOLDING_STATUSES: readonly TrainingEnrollmentStatus[] = [
+  'enrolled',
+  'attended',
+  'absent',
+  'excused',
+  'completed',
+];
 
 export const occupiesSeat = (status: TrainingEnrollmentStatus): boolean =>
-  !FREES_A_SEAT.includes(status);
+  SEAT_HOLDING_STATUSES.includes(status);
 
 /** Whether a seat may still be taken back — a settled one is history (T4's statuses included). */
 export const mayCancelEnrollment = (status: TrainingEnrollmentStatus): boolean =>

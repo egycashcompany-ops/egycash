@@ -11,11 +11,14 @@
 //     for a last seat and only one may hold it, and refusing the second at nomination time would
 //     be deciding the question before anybody had asked it.
 //
-// THE INDEX IS THE RACE BACKSTOP, not this code. Two approvals reaching the last seat in the same
-// millisecond both pass the count and both try to insert; the enrollment's partial unique index
-// refuses the second, and that is reported as the conflict it is.
+// THE INDEX IS THE RACE BACKSTOP for one person's seat, not this code. Two requests seating the
+// same person in the same session at once both pass `findLive` and both try to insert; the
+// enrollment's partial unique index refuses the second, and that is reported as the conflict it
+// is. It is keyed on the person: two DIFFERENT people reaching the last seat together both pass
+// the count, and no index stands behind that.
 import { Types } from 'mongoose';
 import {
+  ErrorCodes,
   HrTrainingEnrollmentEvents,
   HrTrainingNominationEvents,
   type CancelTrainingEnrollment,
@@ -36,7 +39,12 @@ import { employeeService } from '../../employee-management/employees/employee.se
 import { acceptsEnrollments, hasSeat } from '../sessions/session-rules';
 import { trainingSessionRepository } from '../sessions/training-session.repository';
 import { trainingSessionService } from '../sessions/training-session.service';
-import { canTransition, mayCancelEnrollment, mayDecide } from './nomination-rules';
+import {
+  canTransition,
+  mayCancelEnrollment,
+  mayDecide,
+  SEAT_HOLDING_STATUSES,
+} from './nomination-rules';
 import {
   trainingEnrollmentRepository,
   trainingNominationRepository,
@@ -255,10 +263,7 @@ class TrainingNominationService {
           ? query.status
           : [query.status];
     // The ROSTER: who is expected in the room. A cancelled seat is not.
-    const status =
-      query.liveOnly === true
-        ? (['enrolled', 'attended', 'absent', 'excused', 'completed'] as const)
-        : explicit;
+    const status = query.liveOnly === true ? SEAT_HOLDING_STATUSES : explicit;
     return trainingEnrollmentRepository.listFiltered(
       { sessionId: query.sessionId, employeeId: query.employeeId, status },
       { page: query.page, pageSize: query.pageSize, sortBy: query.sortBy, sortDir: query.sortDir },
@@ -372,8 +377,9 @@ class TrainingNominationService {
       throw new ConflictError('this session is full');
     }
 
+    let doc: TrainingEnrollmentDoc;
     try {
-      const doc = await trainingEnrollmentRepository.create(
+      doc = await trainingEnrollmentRepository.create(
         {
           employeeId: new Types.ObjectId(input.employeeId),
           employeeCode: input.subject.code,
@@ -391,30 +397,32 @@ class TrainingNominationService {
         },
         { by: ctx.userId },
       );
-      await auditService.record({
-        entityRef: enrollmentRef(String(doc._id)),
-        action: 'create',
-        changes: [
-          { field: 'employee', old: null, new: input.subject.code },
-          { field: 'session', old: null, new: input.session.code },
-        ],
-      });
-      await emit(HrTrainingEnrollmentEvents.Created, {
-        enrollmentId: String(doc._id),
-        employeeId: input.employeeId,
-        sessionId,
-        sessionCode: input.session.code,
-        courseKey: input.session.courseKey,
-      });
-      return doc;
     } catch (error) {
-      // The partial unique index is the race backstop the count above cannot be: two approvals
-      // reaching the last seat together both pass the count, and one of them must lose here.
-      if (error instanceof Error && error.message.includes('E11000')) {
+      // The partial unique index is the race backstop the `findLive` above cannot be: two
+      // requests seating the same person together both find no seat, and one of them must lose
+      // here. The repository has already turned the server's E11000 into a DUPLICATE conflict, so
+      // that — not the raw message, which never reaches this far — is what names it.
+      if (error instanceof ConflictError && error.code === ErrorCodes.DUPLICATE) {
         throw new ConflictError('this employee already holds a seat in this session');
       }
       throw error;
     }
+    await auditService.record({
+      entityRef: enrollmentRef(String(doc._id)),
+      action: 'create',
+      changes: [
+        { field: 'employee', old: null, new: input.subject.code },
+        { field: 'session', old: null, new: input.session.code },
+      ],
+    });
+    await emit(HrTrainingEnrollmentEvents.Created, {
+      enrollmentId: String(doc._id),
+      employeeId: input.employeeId,
+      sessionId,
+      sessionCode: input.session.code,
+      courseKey: input.session.courseKey,
+    });
+    return doc;
   }
 
   // ── Event subscriber (P-HR-SEP F3) ────────────────────────────────────────

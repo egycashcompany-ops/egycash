@@ -198,10 +198,26 @@ cars per command); the answers are identical to the pipelines they replaced
 did. One read is slower than before: the count per car opens no row but costs a `$unionWith` branch
 per car (~35 ms against ~8 ms for one `$or` on mongod 8.0.4, 110 cars) — kept for the owner's «من غير
 ما يفتح السجلات»; switching back is the owner's call. New names, so the boot builder builds them;
-the three per-car indexes they widen stay as built. Not added: the Performance Advisor's
-`{ isDeleted, driver1EmployeeId, date, _id }` / `{ …driver2EmployeeId… }` for the register's driver
-filter — measured, a page of one driver reads 25 rows instead of ~1,000 and its total none instead of
-the month's ~2,900, but they were not among the owner's three points.
+the three per-car indexes they widen stay as built.
+
+**The driver filter (2026-12-13, «أيوه ضيف فهارس السائقين»).** «Which days did this person drive?» is
+one `$or` over both shift slots (`logFilter`), asked by the register's page, its total, «إجمالي
+الكيلومترات» and the driver's profile (his whole history, 100 rows a page). An `$or` is indexed only
+when every branch is, so each slot has its own index, partial on `isDeleted: false`:
+
+| Index | Keys | Why this order |
+|---|---|---|
+| `ix_live_driver1_date` | `{ driver1EmployeeId, date: -1, _id: -1, isDeleted }` | the slot, then the page's order (`date:desc` and the `_id` tie-break), so the two branches merge in order (`SORT_MERGE`) and a page sorts nothing in memory; `isDeleted` closes the key so the clause asked beside the `$or` is answered in each branch and the total is counted from the keys — at the end, so the index is never a candidate for a question without a driver |
+| `ix_live_driver2_date` | `{ driver2EmployeeId, date: -1, _id: -1, isDeleted }` | the same, for the second slot |
+
+Measured on 100 cars × 250 days (25,000 rows, 80 drivers; identical on mongod 7.0.24 and 8.0.4,
+`tests/integration/fleet-odometer-driver-indexes.spec.ts`): a page of one driver 1,307 rows opened →
+25; its total 24,307 → none (512 keys); his month's total 2,927 → none; his «إجمالي الكيلومترات» 24,307
+→ his own 510 rows; his profile's walk 245,333 → 510. The price: two more keys per row written — the
+two indexes are ~0.9 MiB of the register's ~9.8 MiB of indexes, and a bulk insert costs ~10–20% more
+per row; a single reading's insert is within the noise. New names, so the boot builder and the
+deploy's sync build them as missing. The permanent delete of an employee (`employee-purge.ts`) asks a
+slot without the soft delete, so it cannot use them and stays a scan — once per purge.
 
 ### 2.6 `fleet_maintenance_visits` — Workshop Visit
 

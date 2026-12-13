@@ -14,7 +14,11 @@ import {
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
 import { TrainingNominationModel, type TrainingNominationDoc } from './training-nomination.model';
-import { TrainingEnrollmentModel, type TrainingEnrollmentDoc } from './training-enrollment.model';
+import {
+  liveSeatFilter,
+  TrainingEnrollmentModel,
+  type TrainingEnrollmentDoc,
+} from './training-enrollment.model';
 
 export interface NominationListFilter {
   status?: readonly TrainingNominationStatus[] | undefined;
@@ -94,23 +98,28 @@ class TrainingEnrollmentRepository extends BaseRepository<TrainingEnrollmentDoc>
    * COUNTED UNSCOPED, deliberately: capacity is a property of the ROOM, and a department-scoped
    * approver must not be told there is space because the people already in it are somebody else's
    * department. Scope decides what a reader may SEE; it may not decide how many chairs there are.
+   *
+   * The seats are the ones the unique index holds (`liveSeatFilter`), so the count and the guard
+   * cannot disagree about what a seat is. Read through `ix_session_status`.
    */
   async countOccupied(sessionId: string): Promise<number> {
     if (!Types.ObjectId.isValid(sessionId)) return 0;
     return TrainingEnrollmentModel.countDocuments({
       sessionId: new Types.ObjectId(sessionId),
-      status: { $ne: 'cancelled' },
-      isDeleted: false,
+      ...liveSeatFilter(),
     }).exec();
   }
 
+  /**
+   * The seat that would collide with a new one — the read in front of `ux_live_employee_session`.
+   * Its predicate is the index's filter, so the server answers it from that index: one key.
+   */
   async findLive(employeeId: string, sessionId: string): Promise<TrainingEnrollmentDoc | null> {
     if (!Types.ObjectId.isValid(employeeId) || !Types.ObjectId.isValid(sessionId)) return null;
     return TrainingEnrollmentModel.findOne({
       employeeId: new Types.ObjectId(employeeId),
       sessionId: new Types.ObjectId(sessionId),
-      status: { $ne: 'cancelled' },
-      isDeleted: false,
+      ...liveSeatFilter(),
     })
       .lean<TrainingEnrollmentDoc>()
       .exec();

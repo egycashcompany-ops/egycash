@@ -11,6 +11,85 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Seven indexes production never had now build: the odometer register's driver filter, two
+  partial filters MongoDB refuses, and the gold vault's custody rules** (owner, 2026-12-13:
+  «أيوه ضيف فهارس السائقين وصلّح الفهارس المكسورة»). Every pre-deploy `db:sync-indexes` run (the
+  last one 2026-12-13 11:52 UTC, MongoDB 8.0 on Atlas) logged the same five as not built, so none of
+  those has ever existed in production; the two driver indexes are new. No row of any collection is
+  changed by any of this.
+  - **The driver filter.** «Which days did this person drive?» is one `$or` over both shift slots
+    (`logFilter`), asked by the register's page and its total, «إجمالي الكيلومترات» and the driver's
+    profile; with neither slot indexed, every page's total opened the whole register. Two indexes on
+    `fleet_odometer_logs`, partial on live rows — `ix_live_driver1_date` and `ix_live_driver2_date`,
+    `{ driverNEmployeeId, date: -1, _id: -1, isDeleted }`, one per slot because an `$or` is indexed
+    only when every branch is; `isDeleted` last so the soft delete is answered inside each branch
+    and the total is counted from the keys, without making them a candidate for any question that
+    names no driver. On 100 cars × 250 days (25,000 rows; identical on mongod 7.0.24 and 8.0.4,
+    `tests/integration/fleet-odometer-driver-indexes.spec.ts`), one driver: a page 1,307 rows opened
+    → 25 with no sort in memory; its total 24,307 → none (512 keys); his month's total 2,927 → none;
+    his «إجمالي الكيلومترات» 24,307 → his own 510; his profile's walk 245,333 → 510; a page with its
+    total ~51–80 ms → ~4–5 ms. The price: ~0.9 MiB of the register's ~9.8 MiB of indexes and
+    ~10–20% more per row on a bulk insert; a single reading is within the noise. The permanent
+    delete of an employee asks a slot without the soft delete and stays a scan, once per purge.
+    These are the Performance Advisor's two that the odometer entry below left out.
+  - **`$ne` in a partial filter.** `hr_training_enrollments.ux_live_employee_session` (one live seat
+    per employee per session) and `security_incidents.ix_incident_open` failed on every deploy with
+    CannotCreateIndex (67), «Expression not supported in partial index: `$not`». MongoDB rewrites
+    `$ne` as `$not: { $eq }`, and a partial filter refuses it — as it refuses `$nin`, `$not`,
+    `$exists: false`, `$regex` and `$nor` (measured on 7.0.24 and 8.0.4, recorded in
+    [Database Design §1.3](docs/05-database/database-design.md)). Both now say `$in` of the statuses
+    that remain — `SEAT_HOLDING_STATUSES` (enrolled, attended, absent, excused, completed) and
+    `UNSETTLED_INCIDENT_STATUSES` (open, underReview) — and keep their names, since no database has
+    either. The reads that need them (`findLive`, `countOccupied`, `countUnsettled`) spread the same
+    filter: a partial index serves only a query that implies it, so with `$ne` they would not have
+    used a built one either. Unsettled incidents of one branch: 2,000 rows read → 160; the live-seat
+    check 4 → 1. A second seat's 409 now says «this employee already holds a seat in this session»:
+    `createSeat`'s E11000 check could never match, because `BaseRepository.create` had already made
+    the error a `ConflictError`. Outside production `autoIndex` swallows a refused build, so
+    `tests/integration/partial-index-filters.spec.ts` now builds every declared index of every
+    registered model on an empty database through `db:sync-indexes` and fails on any refusal.
+  - **The gold custody indexes**, refused on every deploy as `ux_cell`, `ux_number` and
+    `ux_active_key_per_drawer`, on rows whose ids date from 2026-06-24 07:48:43 and 2026-07-07
+    07:40:36 / 07:42:15 — before the gold module (2026-08-19) or this repository (2026-07-08), so
+    no ECMS code wrote them. A unique index groups every row with no `vaultId` (no `drawerId`, for
+    keys) as one shared null, and that reproduces production's five-by-five groups exactly. They
+    are now `gold_drawers.ux_vault_cell` / `ux_vault_number` and
+    `gold_key_handovers.ux_drawer_active_key`, partial on the reference being an ObjectId (`$gte`
+    of the smallest one, which the plain `{ vaultId: <id> }` every read sends is proven to imply):
+    exactly the rows a vault read or the key check can reach. New names because the deploy step
+    never rewrites an index: where the old ones were built (development databases), a new
+    definition under an old name would be drift forever. The vault board reads `ux_vault_number`
+    in order (430 rows read for 200 → 200, no sort in memory) and the key check reads one row of
+    `ux_drawer_active_key` instead of a scan. Two handovers of one drawer at the same moment: the
+    index refuses the second, and the service answers it as its check would,
+    «هذا المفتاح مُسلّم بالفعل إلى …».
+  - **The gold boot report** (`gold-integrity.ts`, read-only, every boot, not awaited). The deploy
+    log cannot tell rows with NO reference from rows sharing ONE STRING reference (the vault's id
+    written as hex) — the second would be real duplicates inside a vault that no ECMS read sees,
+    and the new indexes, covering ObjectIds only, build over both. The report tells them apart:
+    the rows outside each rule split by the reference's BSON type; string references counted
+    (distinct values, id-shaped, naming a stored vault or drawer — those ids only, never another
+    value); groups that break a rule split into those an index is refused over and those it builds
+    over unseen; and for every row what points at it through the ECMS field names, by ObjectId or
+    its hex string.
+  - **What the next deploy should log.** Pre-deploy: `index sync: built` for
+    `fleet_odometer_logs.ix_live_driver1_date` and `.ix_live_driver2_date`,
+    `hr_training_enrollments.ux_live_employee_session`, `security_incidents.ix_incident_open`,
+    `gold_drawers.ux_vault_cell` and `.ux_vault_number`, and
+    `gold_key_handovers.ux_drawer_active_key`; none of the five old refusals; `index sync: done`
+    with `built: 7`. Two may instead read `unique index NOT built — existing rows violate it`, with
+    example ids: `ux_live_employee_session`, if two simultaneous approvals of one nomination have
+    already seated someone twice (possible while the index was missing — the orphan is the seat the
+    nomination's `enrollmentId` does not name); and a gold one, if rows holding the vault as an
+    ObjectId really share a cell or a number. API boot: `fleet: index sync complete` counting the
+    two driver indexes as already present, then the `gold integrity:` lines — if the rows carry no
+    reference, `drawers with no ObjectId vault reference` (`referenceTypes: { missing: … }`, created
+    in those three seconds) and `keys out with no ObjectId drawer reference`, then
+    `gold integrity: done` with `findings: 2` and all three indexes present. Any line about a vault
+    or drawer named **by its id as a string** means real duplicates that need the owner's decision
+    per group; [the gold port record §9](docs/12-planning/gold-module-port.md) says how to read each
+    line.
+
 - **The odometer page no longer reads the whole log on every refresh** (owner, 2026-12-13:
   «فهرس جديد على {vehicleId, date}، فيبقى العدّ والبحث بالعربية مباشر من غير ما يفتح السجلات»;
   «القراءة السابقة تتجاب بطلب صغير لكل عربية (آخر قراءة بس، limit 1)، بدل ما يقرا كل التاريخ القديم»;
@@ -61,9 +140,10 @@ its entry here in the same PR.
     remembered view in an effect, one render late, and used to ask the list and the total for the
     bare view first. `useRememberedFilters` now says when a render is that arrival
     (`restoresOnArrival`), and the odometer log asks nothing until the stored view is back.
-  - Not added: the Performance Advisor's `{ isDeleted, driver1EmployeeId, date, _id }` and
+  - Not added here: the Performance Advisor's `{ isDeleted, driver1EmployeeId, date, _id }` and
     `{ …driver2EmployeeId… }` for the driver filter — measured (a page of one driver: ~1,000 rows
-    read → 25; its month's total ~2,900 → none), but outside the three points approved.
+    read → 25; its month's total ~2,900 → none), but outside the three points approved. Added the
+    same day, in another shape, by the entry above (`ix_live_driver1_date`, `ix_live_driver2_date`).
 
 ### Security
 

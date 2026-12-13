@@ -240,10 +240,13 @@ its entry here in the same PR.
     «احتياطي» in «القائد» only; one row a shift per person; one «صباحي» and one «مسائي» row per
     vehicle). The standing crew asks no day: nobody is faded as absent, and the workshop is only said
     on the vehicle's card («في الصيانة اليوم»). «حفظ» saves the whole page under its version: if
-    another desk saved first, or Fleet moved onto the branch a vehicle that has a standing crew, its
-    changes are shown with yours to check (409 `ATM_STANDING_CREW_STALE`) and nothing is deleted
-    unseen. A row you changed on a vehicle Fleet then took off the branch is refused on its own row,
-    in the board's words, so you can clear it and save. A branch whose only ATM vehicles have no code
+    another desk saved first, Fleet moved onto the branch a vehicle that has a standing crew, or
+    another branch changed the standing crew of one of its vehicles while Fleet had it there, its
+    changes are shown with yours to check (409 `ATM_STANDING_CREW_STALE`) and nothing is overwritten
+    or deleted unseen. A row you changed on a vehicle Fleet then took off the branch is refused on its
+    own row, in the board's words (a vehicle with no Fleet code named by its plate, as on its row); the
+    bin takes that row off the page, and the vehicle's standing crew is untouched: it comes back with
+    the vehicle if Fleet brings it back. A branch whose only ATM vehicles have no code
     and no plate says «لا توجد سيارة تُعرض هنا.» under the notice that counts them. Excel, as the
     sheet «الطاقم الثابت».
   - **The crew board shows it by itself.** On a day no branch filed as the board's has ever saved,

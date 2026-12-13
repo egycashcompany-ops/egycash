@@ -17908,6 +17908,19 @@ const en: Record<string, string> = {
   'atm.crew.refusal.OUT_OF_REACH':
     'This branch is outside your access — refresh the page and choose a branch',
   'atm.crew.fileStem': 'atm-crew-board',
+  // ── «الطاقم الثابت» on the ATM crew board (docs/12-planning/atm-crew-board.md §22.9, §22.11, S14.5) ──
+  'atm.crew.standing.mark': 'Standing crew',
+  'atm.crew.standing.markHint':
+    "This day's crews are not saved yet: what you see is the standing crew as this day allows it. «Save» saves this day only; the standing crew stays as it is.",
+  'atm.crew.standing.markHintPast':
+    'No crews were saved for this day: what you see is the standing crew as it is now, not a record of the day.',
+  'atm.crew.standing.leftOff': '{{count}} not carried',
+  'atm.crew.standing.leftOffTitle': 'Not carried from the standing crew to this day:',
+  'atm.crew.standing.leftOffLine': '{{van}} ({{shift}}) — {{why}}',
+  'atm.crew.standing.why.sector': 'the sector is archived or deleted',
+  'atm.crew.standing.why.type': 'the type is archived or deleted',
+  'atm.crew.standing.why.workshopSeat': '{{name}}: the vehicle is in the workshop on this day',
+  'atm.crew.standing.keepHint': 'Save this day as shown, so it no longer follows the standing crew',
   // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2, A.4, S7) ──
   'atm.nav.crewRoles': 'Leaders and specialists',
   'atm.cards.crewRoles': 'Set who leads and who is a specialist on the ATM crews.',
@@ -36374,6 +36387,19 @@ const ar: Record<string, string> = {
   'atm.crew.refusal.plan.TOO_BIG': 'الاتجاه المكتوب يدويًا 80 حرفًا على الأكثر',
   'atm.crew.refusal.OUT_OF_REACH': 'هذا الفرع خارج صلاحيتك — حدّث الصفحة واختر فرعًا',
   'atm.crew.fileStem': 'atm-crew-board',
+  // ── «الطاقم الثابت» على لوحة تشغيلة الصراف الآلي (docs/12-planning/atm-crew-board.md §22.9، §22.11، S14.5) ──
+  'atm.crew.standing.mark': 'الطاقم الثابت',
+  'atm.crew.standing.markHint':
+    'لم تُحفظ تشغيلة هذا اليوم بعد: المعروض هو الطاقم الثابت كما يسمح به هذا اليوم. يُحفظ هذا اليوم وحده عند «حفظ»، ويبقى الطاقم الثابت كما هو.',
+  'atm.crew.standing.markHintPast':
+    'لم تُحفظ تشغيلة لهذا اليوم: المعروض هو الطاقم الثابت كما هو الآن، وليس سجلًّا لما جرى فيه.',
+  'atm.crew.standing.leftOff': 'لم يُنقل {{count}}',
+  'atm.crew.standing.leftOffTitle': 'لم يُنقل من الطاقم الثابت إلى هذا اليوم:',
+  'atm.crew.standing.leftOffLine': '{{van}} ({{shift}}) — {{why}}',
+  'atm.crew.standing.why.sector': 'القطاع موقوف أو محذوف',
+  'atm.crew.standing.why.type': 'النوع موقوف أو محذوف',
+  'atm.crew.standing.why.workshopSeat': '{{name}}: السيارة في الصيانة في هذا اليوم',
+  'atm.crew.standing.keepHint': 'حفظ هذا اليوم كما يظهر، فلا يتغيّر إن تغيّر الطاقم الثابت',
   // ── «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md App. A.2، A.4، S7) ──
   'atm.nav.crewRoles': 'القادة والأخصائيون',
   'atm.cards.crewRoles': 'تحديد من يعمل قائدًا ومن يعمل أخصائيًا في أطقم الصراف الآلي.',

@@ -40,8 +40,8 @@ import {
   type AtmCrewBoardDto,
   type AtmCrewFreeVanDto,
   type AtmCrewPersonDto,
+  type AtmCrewProjectedRowDto,
   type AtmCrewRole,
-  type AtmCrewRowDto,
   type AtmCrewShift,
   type AtmCrewSlot,
   type AtmCrewSlotField,
@@ -156,9 +156,12 @@ const EMPTY_SLOTS = (): Record<CrewSlot, string[]> => ({
   specialist2: [],
 });
 
-/** A row's crew and own fields, as the page edits them, from a saved row (or none). */
+/**
+ * A row's crew and own fields, as the page edits them, from a saved row — or (§22 S14.5) a projected
+ * one, which carries the same fields but no pair token (SC-2) — or none.
+ */
 const rowContent = (
-  saved: AtmCrewRowDto | null,
+  saved: (Omit<AtmCrewProjectedRowDto, 'vehicleId'> & { pairToken?: string | null }) | null,
   shift: AtmCrewShift,
 ): Pick<
   AtmPlanRow,
@@ -193,9 +196,21 @@ const rowContent = (
  * main row, else a blank «صباحي» row (a roster van's, and an off-roster van's whose only saved row is
  * its evening row) — then its saved evening row; then the rows without a van, in creation order.
  * No answer yet → no rows.
+ *
+ * §22 S14.5 (§22.9.1, «يظهر لوحده زي الحركة»): on a day the branch never saved, the answer carries
+ * the standing crew projected onto it (`projection`), and a van's main and evening rows take the
+ * projected rows' content under the same keys — no saved id, the colour as stored (SC-3), no pair
+ * token (SC-2). The projected off-roster vans arrive in `vans` as any off-roster van does. So the
+ * server's rows ARE the projection: untouched, it counts no change, and it rebases as any answer.
  */
 export const toAtmRows = (board: AtmCrewBoardDto | undefined): AtmPlanRow[] => {
   if (board === undefined) return [];
+  const projection = board.projection;
+  /** A van's projected row in a van slot, on a day that shows the standing crew. */
+  const projectedOf = (vehicleId: string, slot: 'main' | 'evening') =>
+    projection?.rows.find(
+      (row) => row.vehicleId === vehicleId && atmVanSlotOf(row.shift) === slot,
+    ) ?? null;
   const rows: AtmPlanRow[] = [];
   for (const van of board.vans) {
     const facts = {
@@ -207,6 +222,25 @@ export const toAtmRows = (board: AtmCrewBoardDto | undefined): AtmPlanRow[] => {
       isAtmVan: van.isAtmVan,
       shipments: 0,
     };
+    if (projection !== null) {
+      const main = projectedOf(van.vehicleId, 'main');
+      const evening = projectedOf(van.vehicleId, 'evening');
+      rows.push({
+        key: atmMainKey(van.vehicleId),
+        ...facts,
+        crewId: null,
+        ...rowContent(main, 'morning'),
+      });
+      if (evening !== null) {
+        rows.push({
+          key: atmEveningKey(van.vehicleId),
+          ...facts,
+          crewId: null,
+          ...rowContent(evening, 'evening'),
+        });
+      }
+      continue;
+    }
     rows.push({
       key: atmMainKey(van.vehicleId),
       ...facts,
@@ -894,7 +928,11 @@ export const isAtmContent = (rows: readonly AtmPlanRow[], row: AtmPlanRow): bool
 
 /**
  * «حفظ (n)»: the rows that differ from the server's — a row added here counted only when it is
- * content — and the saved rows no row on screen is any more.
+ * content — and the saved rows no row on screen is any more. §22 S14.5 (§22.9.1): removing a
+ * PROJECTED row is a change too — a row of the server's that is content, has no saved id, and whose
+ * key the draft no longer holds (a projected off-roster van, an evening row). On a saved day no such
+ * row exists (a row there without a saved id is a blank listed main row, which is not content), so
+ * its counts are as before.
  */
 export const atmChangeCount = (
   rows: readonly AtmPlanRow[],
@@ -902,12 +940,16 @@ export const atmChangeCount = (
 ): number => {
   const before = new Map(original.map((row) => [row.key, row]));
   const held = new Set(rows.flatMap((row) => (row.crewId === null ? [] : [row.crewId])));
+  const keys = new Set(rows.map((row) => row.key));
   const changed = rows.filter((row) => {
     const was = before.get(row.key);
     return was === undefined ? isAtmContent(rows, row) : !atmSameRow(row, was);
   }).length;
   const gone = original.filter((row) => row.crewId !== null && !held.has(row.crewId)).length;
-  return changed + gone;
+  const projectedGone = original.filter(
+    (row) => row.crewId === null && !keys.has(row.key) && isAtmContent(original, row),
+  ).length;
+  return changed + gone + projectedGone;
 };
 
 /**

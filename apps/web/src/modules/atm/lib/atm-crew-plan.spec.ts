@@ -963,6 +963,142 @@ describe('atmSentRows — the rows «حفظ» sends, and their keys', () => {
   });
 });
 
+// §22 S14.5 (§22.9.1) — «يظهر لوحده زي الحركة»: on a day the branch never saved, the board's answer
+// carries the standing crew projected onto it, and the draft starts from it — the same keys as a
+// saved row's, no saved id, the colour as stored, no pair token (SC-2, SC-3).
+describe('toAtmRows — the standing crew on an unsaved day (§22.9.1)', () => {
+  const PV1 = 'v9000000000000000000b001'; // roster: a projected main row and evening row
+  const PV2 = 'v9000000000000000000b002'; // roster, in the workshop: a projected main row, blank
+  const PV3 = 'v9000000000000000000b003'; // off the roster, brought on: a «صباحي ومسائي» row
+  const PV4 = 'v9000000000000000000b004'; // off the roster, brought on: a main and an evening row
+  const SECTOR = 'z9000000000000000000b001';
+  const projected = (
+    vehicleId: string,
+    over: Partial<NonNullable<AtmCrewBoardDto['projection']>['rows'][number]> = {},
+  ): NonNullable<AtmCrewBoardDto['projection']>['rows'][number] => ({
+    vehicleId,
+    shift: 'morning',
+    sectorId: null,
+    direction: null,
+    plannedTime: null,
+    shiftTypeId: null,
+    rowColour: null,
+    leaderEmployeeId: null,
+    specialist1EmployeeId: null,
+    specialist2EmployeeId: null,
+    ...over,
+  });
+  const unsaved = board({
+    version: 0,
+    vans: [
+      van(PV1, 'ATM-T11'),
+      van(PV2, 'ATM-T12'),
+      van(PV3, 'ATM-T13', { onRoster: false, drivers: [] }),
+      van(PV4, 'ATM-T14', { onRoster: false, drivers: [] }),
+    ],
+    vehiclelessRows: [],
+    freeVans: [],
+    workshopVehicleIds: [PV2],
+    projection: {
+      rows: [
+        projected(PV1, { leaderEmployeeId: L1, sectorId: SECTOR, rowColour: 'teal' }),
+        projected(PV1, { shift: 'evening', specialist1EmployeeId: S1, rowColour: 'sky' }),
+        projected(PV2),
+        projected(PV3, { shift: 'both', leaderEmployeeId: L2, specialist2EmployeeId: S2 }),
+        projected(PV4, { specialist1EmployeeId: S3, plannedTime: '07:30' }),
+        projected(PV4, { shift: 'evening', direction: 'منطقة تجريبية' }),
+      ],
+      leftOff: [],
+    },
+  });
+  const rows = toAtmRows(unsaved);
+  const without = (draft: readonly AtmPlanRow[], key: string): readonly AtmPlanRow[] =>
+    discardAtmRow(draft, key);
+
+  it('draws each projected row under its van’s keys: no saved id, the colour as stored, no token', () => {
+    expect(rows.map((row) => row.key)).toEqual([
+      `van:${PV1}`,
+      `van:${PV1}:evening`,
+      `van:${PV2}`,
+      `van:${PV3}`,
+      `van:${PV4}`,
+      `van:${PV4}:evening`,
+    ]);
+    expect(rowOf(rows, `van:${PV1}`)).toMatchObject({
+      crewId: null,
+      shift: 'morning',
+      sectorId: SECTOR,
+      rowColour: 'teal',
+      pairToken: null,
+      onRoster: true,
+      slots: { captain: [L1], specialist1: [], specialist2: [] },
+    });
+    expect(rowOf(rows, `van:${PV1}:evening`)).toMatchObject({
+      crewId: null,
+      shift: 'evening',
+      rowColour: 'sky',
+      pairToken: null,
+      slots: { captain: [], specialist1: [S1], specialist2: [] },
+    });
+    expect(rowOf(rows, `van:${PV3}`)).toMatchObject({
+      crewId: null,
+      shift: 'both',
+      onRoster: false,
+      slots: { captain: [L2], specialist1: [], specialist2: [S2] },
+    });
+    expect(rowOf(rows, `van:${PV4}:evening`)).toMatchObject({
+      crewId: null,
+      direction: 'منطقة تجريبية',
+    });
+    expect(rows.every((row) => row.crewId === null && row.pairToken === null)).toBe(true);
+  });
+
+  it('an untouched projection counts no change, and rebases as any answer does', () => {
+    expect(atmChangeCount(rows, rows)).toBe(0);
+    expect(rebaseAtmDraft(rows, rows, toAtmRows(unsaved))).toEqual(toAtmRows(unsaved));
+  });
+
+  it('removing a projected row is a change: an off-roster van 1 (with its evening row 2), an evening row 1', () => {
+    expect(atmChangeCount(without(rows, `van:${PV3}`), rows)).toBe(1);
+    expect(atmChangeCount(without(rows, `van:${PV4}`), rows)).toBe(2);
+    expect(atmChangeCount(without(rows, `van:${PV1}:evening`), rows)).toBe(1);
+  });
+
+  it('removing every projected row counts one a row, and sends no row', () => {
+    const emptied = [
+      `van:${PV1}:evening`,
+      `van:${PV1}`,
+      `van:${PV2}`,
+      `van:${PV3}`,
+      `van:${PV4}`,
+    ].reduce(without, rows);
+    // PV2's projected row is blank (its seats withdrawn by the workshop): nothing to remove.
+    expect(atmChangeCount(emptied, rows)).toBe(5);
+    expect(atmSentRows(emptied).rows).toEqual([]);
+  });
+
+  it('a saved day counts as before: a row without a saved id gone is no change', () => {
+    const saved = toAtmRows(board());
+    expect(atmChangeCount(discardAtmRow(saved, `van:${V3}`), saved)).toBe(1);
+    expect(atmChangeCount(discardAtmRow(saved, `van:${V3}:evening`), saved)).toBe(1);
+  });
+
+  it('«حفظ» sends the projected rows without ids; a blank projected roster van’s main row is not sent', () => {
+    const plan = toAtmPlan('2099-01-15', BRANCH, unsaved.version, unsaved.filedAs, rows);
+    expect(plan.body.version).toBe(0);
+    expect(plan.keys).toEqual([
+      `van:${PV1}`,
+      `van:${PV1}:evening`,
+      `van:${PV3}`,
+      `van:${PV4}`,
+      `van:${PV4}:evening`,
+    ]);
+    for (const row of plan.body.rows) expect(row).not.toHaveProperty('id');
+    expect(plan.body.rows[0]).toMatchObject({ vehicleId: PV1, rowColour: 'teal', pairToken: null });
+    expect(atmCrewPlanIssues(plan.body.rows)).toEqual([]);
+  });
+});
+
 describe('rebaseAtmDraft — another desk’s answer under the draft', () => {
   const base = toAtmRows(board());
 

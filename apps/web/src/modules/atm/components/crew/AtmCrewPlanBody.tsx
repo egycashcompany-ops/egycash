@@ -7,10 +7,12 @@
 // A page around it owns its read, its save and its marks: it passes the server's rows and the key
 // whose change starts a new draft (`identity`), whether the rows are a record (`frozen`, the lost
 // count reported back through `onLost`), the save as a callback, and two slots for the day's own
-// pieces (`bar`: the day box; `marks`: the record mark and «العودة إلى اليوم»), which receive the
-// leave guard. The board's van-less rows — «إضافة صف بدون سيارة», the «بدون سيارة» cell's van picker,
-// the floating van list, giving a van and taking it back — sit behind `vanless`. The body reads no
-// address parameter.
+// pieces (`bar`: the day box; `marks`: the record mark and «العودة إلى اليوم», and §22's standing
+// mark), which receive the leave guard. The board's van-less rows — «إضافة صف بدون سيارة», the «بدون
+// سيارة» cell's van picker, the floating van list, giving a van and taking it back — sit behind
+// `vanless`. The body reads no address parameter. §22 S14.5: `projected` says the server's rows are
+// the standing crew projected onto a day never saved — «حفظ» keeps such a day as shown, untouched
+// (§22.9.3).
 import {
   useEffect,
   useId,
@@ -204,6 +206,7 @@ import {
   discardAtmRow,
   freeAtm,
   giveAtmVan,
+  isAtmContent,
   isEveningRow,
   isRemovableAtmRow,
   isShiftRefusal,
@@ -491,6 +494,12 @@ export interface AtmCrewPlanBodyProps {
    */
   frozen: boolean;
   onLost?: (count: number) => void;
+  /**
+   * §22 S14.5 (§22.9.3, SC-15) — the server's rows are the standing crew projected onto a day never
+   * saved: «حفظ» is live on them untouched while one is content (it keeps the day as shown), without
+   * a count and with its own hint; the untouched draft is not dirty (no leave dialog).
+   */
+  projected: boolean;
   /** The page's rule: the plan key, the branch, not frozen. */
   canPlan: boolean;
   /** The table's read. `onRetry` also re-reads after a refused van and is the colour picker's retry. */
@@ -542,14 +551,20 @@ export interface AtmCrewPlanBodyProps {
   save: (
     draft: readonly AtmPlanRow[],
   ) => Promise<{ rows: readonly AtmPlanRow[]; changedCount: number }>;
-  /** The success toast's words. */
+  /** The success toast's words; its count is the rows the save wrote (`changedCount`). */
   savedKey: 'atm.crew.saved';
-  /** `saveReportWorkbook`'s file stem and day. */
-  excel: { stem: string; day: string };
+  /**
+   * `saveReportWorkbook`'s file stem and day; `trailer` (§22 S14.5, SC-19): one line under the
+   * sheet's table — a projected day's mark words — or none.
+   */
+  excel: { stem: string; day: string; trailer?: string | null };
   slots?: {
     /** After «الفرع»: the board's day box. */
     bar?: (api: AtmCrewPlanBodyApi) => ReactNode;
-    /** The acts, first (after «للعرض فقط»): the board's record mark and «العودة إلى اليوم». */
+    /**
+     * The acts, first (before the body's «للعرض فقط»): the board's record mark and «العودة إلى
+     * اليوم», and (§22 S14.5) its standing mark.
+     */
     marks?: (api: AtmCrewPlanBodyApi) => ReactNode;
   };
 }
@@ -559,6 +574,7 @@ export const AtmCrewPlanBody = ({
   serverRows,
   frozen,
   onLost,
+  projected,
   canPlan,
   loading,
   error,
@@ -640,6 +656,9 @@ export const AtmCrewPlanBody = ({
   const pending = atmChangeCount(rows, serverRows);
   const dirty = pending > 0;
   const guard = useUnsavedGuard({ dirty });
+  // §22.9.3 (SC-15) — «حفظ» is live while the draft differs from the server's rows, and on an
+  // untouched projection while it holds a row that is content: saving keeps the day as shown.
+  const canSave = canPlan && (dirty || (projected && rows.some((row) => isAtmContent(rows, row))));
   // The board left open past midnight with work not saved: the record no longer draws it — counted
   // here, and reported to the page, which says it (once as it happens, and on the record's mark).
   const lost = frozen ? atmChangeCount(history.now.rows, serverRows) : 0;
@@ -1358,8 +1377,13 @@ export const AtmCrewPlanBody = ({
   const exportExcel = (): void =>
     saveReportWorkbook(
       excel.stem,
-      // A sector by its name, an archived one too (§10.12) — the sheet marks nothing.
-      [atmCrewSheet(t, shown, memberOf, typeName, sectorPlainName)],
+      // A sector by its name, an archived one too (§10.12); a projected day's sheet says so under
+      // its table (`excel.trailer`, SC-19).
+      [
+        atmCrewSheet(t, shown, memberOf, typeName, sectorPlainName, {
+          trailer: excel.trailer ?? null,
+        }),
+      ],
       excel.day,
     );
 
@@ -1408,7 +1432,7 @@ export const AtmCrewPlanBody = ({
   };
 
   const save = async (): Promise<void> => {
-    if (!dirty || saving || branch.id === null || identity === null) return;
+    if (!canSave || saving || branch.id === null || identity === null) return;
     const sent = atmSentRows(rows);
     setRefusal(null);
     // The web's pre-save check (§8.1): the plan schema's own rules, run by the one function the
@@ -1435,7 +1459,8 @@ export const AtmCrewPlanBody = ({
       const answer = await saveDraft(rows);
       // Saved: the answered rows are the draft, and nothing is left to take back.
       setHistory(startHistory({ rows: answer.rows }));
-      toast.success(t(savedKey, { count: formatNumber(pending, locale) }));
+      // The rows the save wrote — on a projected day's first save, every row (SC-15).
+      toast.success(t(savedKey, { count: formatNumber(answer.changedCount, locale) }));
     } catch (failure) {
       sayRefused(failure, sent);
     } finally {
@@ -1989,8 +2014,8 @@ export const AtmCrewPlanBody = ({
             )}
             data-crew-plan-acts="true"
           >
-            {!canPlan && !frozen && <ViewOnlyMark className={WORD_ACT} />}
             {slots?.marks?.(api)}
+            {!canPlan && !frozen && <ViewOnlyMark className={WORD_ACT} />}
             {canPlan && vanless !== null && (
               <button
                 type="button"
@@ -2053,8 +2078,9 @@ export const AtmCrewPlanBody = ({
               <button
                 type="button"
                 data-crew-plan-save={String(pending)}
-                disabled={!dirty || saving}
+                disabled={!canSave || saving}
                 aria-busy={saving}
+                title={!dirty && canSave ? t('atm.crew.standing.keepHint') : undefined}
                 onClick={() => void save()}
                 className={cn(
                   dirty ? ADD_BUTTON : BRAND_BUTTON,

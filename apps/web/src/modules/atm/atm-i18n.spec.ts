@@ -808,6 +808,60 @@ describe('atm i18n catalog', () => {
     },
   );
 
+  // §22 S14.5 (§22.11) — «الطاقم الثابت» on the board: the mark, its words (a day to come, a past
+  // day), what was not carried, and «حفظ»'s hint on an untouched projection.
+  it.each([
+    [
+      'ar',
+      {
+        'atm.crew.standing.mark': 'الطاقم الثابت',
+        'atm.crew.standing.markHint':
+          'لم تُحفظ تشغيلة هذا اليوم بعد: المعروض هو الطاقم الثابت كما يسمح به هذا اليوم. يُحفظ هذا اليوم وحده عند «حفظ»، ويبقى الطاقم الثابت كما هو.',
+        'atm.crew.standing.markHintPast':
+          'لم تُحفظ تشغيلة لهذا اليوم: المعروض هو الطاقم الثابت كما هو الآن، وليس سجلًّا لما جرى فيه.',
+        'atm.crew.standing.leftOffTitle': 'لم يُنقل من الطاقم الثابت إلى هذا اليوم:',
+        'atm.crew.standing.why.sector': 'القطاع موقوف أو محذوف',
+        'atm.crew.standing.why.type': 'النوع موقوف أو محذوف',
+        'atm.crew.standing.keepHint': 'حفظ هذا اليوم كما يظهر، فلا يتغيّر إن تغيّر الطاقم الثابت',
+      },
+      'لم يُنقل 3',
+      'V (S) — W',
+      'N: السيارة في الصيانة في هذا اليوم',
+    ],
+    [
+      'en',
+      {
+        'atm.crew.standing.mark': 'Standing crew',
+        'atm.crew.standing.markHint':
+          "This day's crews are not saved yet: what you see is the standing crew as this day allows it. «Save» saves this day only; the standing crew stays as it is.",
+        'atm.crew.standing.markHintPast':
+          'No crews were saved for this day: what you see is the standing crew as it is now, not a record of the day.',
+        'atm.crew.standing.leftOffTitle': 'Not carried from the standing crew to this day:',
+        'atm.crew.standing.why.sector': 'the sector is archived or deleted',
+        'atm.crew.standing.why.type': 'the type is archived or deleted',
+        'atm.crew.standing.keepHint':
+          'Save this day as shown, so it no longer follows the standing crew',
+      },
+      '3 not carried',
+      'V (S) — W',
+      'N: the vehicle is in the workshop on this day',
+    ],
+  ] as const)(
+    'the board’s words for the standing crew (§22.11), in %s',
+    (locale, words, leftOff, line, workshopSeat) => {
+      for (const [key, value] of Object.entries(words)) {
+        expect(translate(locale, key), key).toBe(value);
+      }
+      expect(translate(locale, 'atm.crew.standing.leftOff', { count: '3' })).toBe(leftOff);
+      expect(
+        translate(locale, 'atm.crew.standing.leftOffLine', { van: 'V', shift: 'S', why: 'W' }),
+      ).toBe(line);
+      expect(translate(locale, 'atm.crew.standing.why.workshopSeat', { name: 'N' })).toBe(
+        workshopSeat,
+      );
+    },
+  );
+
   it.each(LOCALES)('every overview card resolves in %s', (locale) => {
     const missing = ATM_SHORTCUTS.flatMap((shortcut) => [
       shortcut.titleKey,

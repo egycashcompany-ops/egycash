@@ -42,7 +42,13 @@
 // the draft and «حفظ»'s checks — is `AtmCrewPlanBody` (`components/crew/AtmCrewPlanBody.tsx`). This page
 // keeps the day: the address, the reads, the save's body (`toAtmPlan`), the record (`isCrewRecord`,
 // the lost count's toast and mark), the day box and «العودة إلى اليوم».
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+//
+// §22 S14.5 (§22.9) — «يظهر لوحده زي الحركة»: on a day no branch filed as this one ever saved, the
+// read answers the standing crew «الطاقم الثابت» projected onto it (`projection`); the draft starts
+// from it (`toAtmRows`), the body keeps it with «حفظ» untouched (`projected`), and this page marks it —
+// «الطاقم الثابت», what was not carried, and on a past day the words «الطاقم الثابت بعلامة» asked for
+// in place of the record mark (SC-10, SC-13) — and says it under the Excel sheet's table (SC-19).
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -53,16 +59,19 @@ import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { useAppSelector } from '../../../store';
 import { BoardIcon } from '../../fleet/components/FuelCardBoard';
-import { RecordMark } from '../../operations/components/CrewPlanFrame';
+import { RecordMark, ViewOnlyMark } from '../../operations/components/CrewPlanFrame';
 import { CrewPlanScopeProvider } from '../../operations/components/crew-plan-scope';
 import { DayBox, dayText } from '../../operations/components/SecuredDistributionParts';
 import { BRAND_BUTTON } from '../../operations/components/ShipmentsBoard';
 import { SHIPMENT_PATH } from '../../operations/components/shipment-icons';
+import { PLAN_ICON } from '../../operations/components/crew-plan-icons';
 import { pickBoardBranch } from '../../operations/lib/crew-branch';
 import { isCrewRecord } from '../../operations/lib/crew-record';
 import { useCairoToday } from '../../operations/lib/use-cairo-today';
+import { vanName } from '../../operations/lib/crew-vehicles';
 import { useAtmCrewBoard, useAtmCrewContext, useSaveAtmCrewPlan } from '../api/crew-queries';
 import { toAtmPlan, toAtmRows, type AtmPlanRow } from '../lib/atm-crew-plan';
+import { standingLeftOffLines } from '../lib/atm-standing-words';
 import {
   AtmCrewPlanBody,
   NARROW_WORD_ACT,
@@ -83,6 +92,56 @@ const resolveDay = (raw: string | null): string | null =>
 
 /** No answer yet: nothing listed — one empty list, the same on every render. */
 const NONE: readonly never[] = [];
+
+/**
+ * §22.9.2 (SC-13) — «الطاقم الثابت»: the day shows the standing crew, not a saved plan. The workshop
+ * chip's pattern — focusable, its words in `title` and in a description a screen reader reads: the
+ * day's words (`hint`, a day to come or a past one), then what was not carried, one line each, and
+ * «· لم يُنقل N» on the chip when anything was.
+ */
+const StandingMark = ({
+  hint,
+  leftOff,
+}: {
+  hint: string;
+  leftOff: readonly string[];
+}): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const wordsId = useId();
+  const words = [
+    hint,
+    ...(leftOff.length === 0 ? [] : [t('atm.crew.standing.leftOffTitle'), ...leftOff]),
+  ];
+  return (
+    <>
+      <span
+        data-standing-mark="true"
+        data-standing-left-off={String(leftOff.length)}
+        tabIndex={0}
+        aria-describedby={wordsId}
+        title={words.join('\n')}
+        className={cn(
+          'inline-flex shrink-0 cursor-help items-center gap-1 whitespace-nowrap rounded-lg border border-violet-200 bg-violet-50 px-2 py-1.5 text-[11px] font-black text-violet-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500/60 sm:gap-1.5 sm:px-3 sm:py-2 sm:text-xs dark:border-violet-400/30 dark:bg-violet-400/10 dark:text-violet-200',
+          WORD_ACT,
+          NARROW_WORD_ACT,
+        )}
+      >
+        <BoardIcon d={PLAN_ICON.pin} className={cn('h-3.5 w-3.5', NARROW_WORD_ICON)} />
+        {t('atm.crew.standing.mark')}
+        {leftOff.length > 0 && (
+          <span>
+            {' · '}
+            {t('atm.crew.standing.leftOff', { count: formatNumber(leftOff.length, locale) })}
+          </span>
+        )}
+      </span>
+      <span id={wordsId} className="sr-only">
+        {words.join(' ')}
+      </span>
+    </>
+  );
+};
 
 export const AtmCrewBoardPage = (): JSX.Element => (
   <CrewPlanScopeProvider value="atm">
@@ -131,6 +190,27 @@ const AtmCrewBoard = (): JSX.Element => {
   const saveCrew = useSaveAtmCrewPlan();
 
   const serverRows = useMemo(() => toAtmRows(board.data), [board.data]);
+  // §22.9 — the standing crew projected onto a day never saved, or null (a saved day, or none).
+  const projection = board.data?.projection ?? null;
+  /** The mark's words (§22.9.2): a day to come, or a past day (the record test, SC-10). */
+  const standingHint =
+    projection === null
+      ? null
+      : t(isRecord ? 'atm.crew.standing.markHintPast' : 'atm.crew.standing.markHint');
+  /** What was not carried, one line each (`standingLeftOffLines`): a person, a van by its name. */
+  const leftOffLines = useMemo(() => {
+    if (projection === null || board.data === undefined) return [];
+    const people = new Map(board.data.people.map((one) => [one.employeeId, one.fullNameAr]));
+    const vans = new Map(
+      [...board.data.vans, ...board.data.freeVans].map((van) => [van.vehicleId, vanName(van)]),
+    );
+    return standingLeftOffLines(
+      projection.leftOff,
+      (employeeId) => people.get(employeeId) ?? t('operations.crewPlan.unknownPerson'),
+      (vehicleId) => vans.get(vehicleId) ?? null,
+      t,
+    );
+  }, [projection, board.data, t]);
   /** The draft's key (DC-16): another (day, branch) answered starts a new draft, the same one rebases. */
   const identity = board.data === undefined ? null : `${board.data.date}|${board.data.branch.id}`;
 
@@ -186,19 +266,32 @@ const AtmCrewBoard = (): JSX.Element => {
       <DayBox label={t('operations.crewPlan.day')} value={day} min="" onChange={setDay} hideLabel />
     );
   };
-  /** The acts' slot, first: a past day's record mark and «العودة إلى اليوم». */
-  const recordMarks = (api: AtmCrewPlanBodyApi): ReactNode => {
-    if (!isRecord) return null;
+  /**
+   * The acts' slot, first: a past day's record mark and «العودة إلى اليوم»; the standing mark on a
+   * day that shows the standing crew (§22.9.2). A past one is no record — its words say so — so the
+   * standing mark stands where the record mark would, with «للعرض فقط» beside it (SC-10).
+   */
+  const dayMarks = (api: AtmCrewPlanBodyApi): ReactNode => {
+    const standing =
+      standingHint === null ? null : <StandingMark hint={standingHint} leftOff={leftOffLines} />;
+    if (!isRecord) return standing;
     const setDay = daySetter(api);
     return (
       <>
-        <RecordMark
-          day={day}
-          dayLabel={dayText(`${day}T00:00:00.000Z`)}
-          lost={lostOnRecord}
-          className={cn(WORD_ACT, NARROW_WORD_ACT)}
-          iconClassName={NARROW_WORD_ICON}
-        />
+        {standing === null ? (
+          <RecordMark
+            day={day}
+            dayLabel={dayText(`${day}T00:00:00.000Z`)}
+            lost={lostOnRecord}
+            className={cn(WORD_ACT, NARROW_WORD_ACT)}
+            iconClassName={NARROW_WORD_ICON}
+          />
+        ) : (
+          <>
+            {standing}
+            <ViewOnlyMark className={WORD_ACT} />
+          </>
+        )}
         <button
           type="button"
           data-crew-record-today="true"
@@ -224,6 +317,7 @@ const AtmCrewBoard = (): JSX.Element => {
       serverRows={serverRows}
       frozen={isRecord}
       onLost={setLostOnRecord}
+      projected={board.data?.projection != null}
       canPlan={canPlan}
       loading={board.isPending}
       error={board.error}
@@ -255,8 +349,8 @@ const AtmCrewBoard = (): JSX.Element => {
       workshopChip
       save={save}
       savedKey="atm.crew.saved"
-      excel={{ stem: t('atm.crew.fileStem'), day: day || 'board' }}
-      slots={{ bar: dayBar, marks: recordMarks }}
+      excel={{ stem: t('atm.crew.fileStem'), day: day || 'board', trailer: standingHint }}
+      slots={{ bar: dayBar, marks: dayMarks }}
     />
   );
 };

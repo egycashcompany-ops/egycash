@@ -6384,6 +6384,32 @@ branch at `9cf720bb`.
   clicking, `apps/web/vitest.config.ts:6-14`): `BODY`'s `canSave` is §22.9.3's expression; its success
   toast reads the answer's `changedCount`; `PAGE` passes `projected` from `board.data.projection`.
   `atm-i18n.spec.ts` (fails first: the keys are missing): the board's new keys in both catalogs.
+- **As built (2026-12-13).** Built as §22.9 says. The tests failed first for the reasons given
+  (`toAtmRows` ignored `projection`; no `atm-standing-words` module; `atmCrewSheet` took no options; no
+  `data-standing-mark`; the keys missing). A few points the design left open are settled below:
+  - **The `marks` slot now comes before the body's «للعرض فقط»** (`AtmCrewPlanBody.tsx`, the acts).
+    SC-13 puts the chip before «للعرض فقط». The two never both drew before S14.5: the slot draws only
+    on a record (`frozen`), where the body draws no «للعرض فقط». So a saved day draws as before.
+  - **A removed projected row is counted among the server's rows.** `atmChangeCount` asks
+    `isAtmContent(original, row)` of a server row that has no saved id and whose key the draft no
+    longer holds, judged among the server's rows as they were answered.
+  - **`rowContent` takes the content fields both rows carry**:
+    `Omit<AtmCrewProjectedRowDto, 'vehicleId'> & { pairToken?: string | null }`.
+  - **On a projected day `toAtmRows` reads the projection only.** On such a day the server answers
+    `main` and `evening` null (§22.6.3), so nothing is lost.
+  - **The mark** (`StandingMark`, `AtmCrewBoardPage.tsx`) is a focusable chip with
+    `data-standing-left-off` set to the count. Its `title` joins the words by line, and its `sr-only`
+    description joins them by a space. A person the answer does not name reads
+    `operations.crewPlan.unknownPerson`, as on the body's chips. A van goes by `vanName` over the
+    answer's vans and free vans (an off-roster van left off is not brought on, so the answer lists it
+    among the free vans when it offers it), else by the entry's code.
+  - **Whether a seat or a row was left off is read from `what`**, a slot field or `'row'`, not from
+    `employeeId`.
+  - **«حفظ»'s `title` is `atm.crew.standing.keepHint` only on an untouched projection** (`!dirty &&
+    canSave`); a dirty draft keeps «حفظ (n)» with no title, as before.
+  - **The Excel line is the mark's hint alone**, `markHint` or `markHintPast` (SC-19), not the
+    left-off lines. It is written in the sheet's first column, one blank line under the table, as
+    `XlsxSheet.trailer` writes every trailer.
 
 #### S14.6 — Web: the standing page
 

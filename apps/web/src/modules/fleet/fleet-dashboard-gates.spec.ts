@@ -7,9 +7,10 @@
 //
 // The home route itself opens on «الرئيسية»'s own key alone since 2026-12-13 («انا عاوز كلمة الشاشة
 // الرئيسيه دى ... اقدر افتحها لناس معينه وناس لا زى اى شاشة»), and the navigation row names the same
-// key; FLEET_DASHBOARD_PAGE_KEYS is no longer the route's guard but the keys of which one draws
-// something on the page — a holder of the screen's key with none of them meets the empty state.
-import { readFileSync } from 'node:fs';
+// key. FLEET_DASHBOARD_PAGE_KEYS is no longer the route's guard, and no runtime code reads it: one
+// of its keys is needed for the page to draw a tab, not enough (`fleetFuelCharge.view` alone draws
+// none) — a holder of the screen's key with no whole section gate meets the empty state.
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -25,12 +26,29 @@ import {
   type FleetDashboardSection,
 } from '@ecms/contracts';
 import { dashboardReads } from './pages/FleetDashboardPage';
-import { sectionPermitted } from './lib/fleet-dashboard-tabs';
+import { sectionPermitted, visibleTabs } from './lib/fleet-dashboard-tabs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROUTES = readFileSync(join(HERE, 'routes.tsx'), 'utf8');
 /** The API's navigation seed, read as TEXT (another package; importing it boots mongoose). */
 const SEED = readFileSync(join(HERE, '../../../../api/src/seed-navigation.ts'), 'utf8');
+/** The repository root (this file is apps/web/src/modules/fleet/…). */
+const ROOT = join(HERE, '../../../../..');
+/** The JSDoc right above `export const FLEET_DASHBOARD_PAGE_KEYS` in the contracts' source. */
+const pageKeysDoc = (): string => {
+  const source = readFileSync(
+    join(ROOT, 'packages/contracts/src/modules/fleet-dashboard.ts'),
+    'utf8',
+  );
+  const at = source.indexOf('export const FLEET_DASHBOARD_PAGE_KEYS');
+  expect(at, 'FLEET_DASHBOARD_PAGE_KEYS is declared').toBeGreaterThan(-1);
+  return source.slice(source.lastIndexOf('/**', at), at);
+};
+/** Every non-spec `.ts`/`.tsx` file under a source folder, as a path from the repository root. */
+const runtimeSources = (dir: string): string[] =>
+  readdirSync(join(ROOT, dir), { recursive: true, encoding: 'utf8' })
+    .filter((rel) => /\.tsx?$/u.test(rel) && !/\.(?:spec|test)\.tsx?$/u.test(rel))
+    .map((rel) => `${dir}/${rel.split('\\').join('/')}`);
 
 /** One seeded navigation row's key, and the key it is corrected from, by its route. */
 const seedRow = (route: string): { permission?: string; previousPermission?: string } => {
@@ -100,6 +118,9 @@ describe('the home route', () => {
       permission: FLEET_DASHBOARD_KEY,
       previousPermission: 'fleetVehicle.view',
     });
+    // …and no comment in the seed still names the vehicles' key as the one Fleet Home rides (the
+    // Operations row once pointed to it as its model).
+    expect(SEED).not.toMatch(/Fleet Home[^\n]*`fleetVehicle\.view`/u);
   });
 
   it('draws something only for a part key — the union of the gates, parts and PAGELESS left out', () => {
@@ -113,6 +134,40 @@ describe('the home route', () => {
       period: false,
       custody: false,
     });
+  });
+
+  it('one of FLEET_DASHBOARD_PAGE_KEYS is needed for a tab, not enough — the fuel charges’ key draws none alone', () => {
+    const tabsFor = (held: readonly string[]): string[] =>
+      visibleTabs({ can: (key) => held.includes(key), now: undefined, period: undefined });
+    // Needed: the screen's key with every gate key OUTSIDE the set (the PART's and the PAGELESS
+    // one's) draws no tab.
+    const outside = [...new Set(SECTIONS.flatMap((section) => fleetDashboardGateKeys(section)))]
+      .filter((key) => !FLEET_DASHBOARD_PAGE_KEYS.includes(key))
+      .sort();
+    expect(outside).toEqual(['fleetLicenseExpense.view', 'fleetVehicleContract.view']);
+    expect(tabsFor([FLEET_DASHBOARD_KEY, ...outside])).toEqual([]);
+    // Not enough: a section shows only with EVERY key of its gate, and `fleetFuelCharge.view` is
+    // in no gate without the fuel cards' key — with the screen's key alone it meets the empty state.
+    const drawsNothingAlone = FLEET_DASHBOARD_PAGE_KEYS.filter(
+      (key) => tabsFor([FLEET_DASHBOARD_KEY, key]).length === 0,
+    );
+    expect(drawsNothingAlone).toEqual(['fleetFuelCharge.view']);
+    for (const section of SECTIONS.filter((s) =>
+      fleetDashboardGateKeys(s).includes('fleetFuelCharge.view'),
+    )) {
+      expect(fleetDashboardGateKeys(section), section).toContain('fleetFuelCard.view');
+    }
+    // The contracts' description names each such key, so it never reads as "one is enough".
+    const doc = pageKeysDoc();
+    for (const key of drawsNothingAlone) expect(doc).toContain(`\`${key}\``);
+  });
+
+  it('FLEET_DASHBOARD_PAGE_KEYS is read by no runtime code since the route dropped it — tests only', () => {
+    const readers = [...runtimeSources('apps/web/src'), ...runtimeSources('apps/api/src')].filter(
+      (file) => readFileSync(join(ROOT, file), 'utf8').includes('FLEET_DASHBOARD_PAGE_KEYS'),
+    );
+    // The one non-spec reader is the dashboard specs' shared fixtures (`ALL_KEYS`).
+    expect(readers).toEqual(['apps/web/src/modules/fleet/fleet-dashboard-fixtures.ts']);
   });
 
   it('draws nothing on the supply contracts’ key alone — a part of «توزيع السيارات», not a section of the page', () => {

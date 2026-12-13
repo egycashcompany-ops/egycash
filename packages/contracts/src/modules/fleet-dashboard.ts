@@ -578,11 +578,14 @@ export const FLEET_DASHBOARD_NOW_KEYS: readonly string[] = keysOfRead('now');
  */
 export const FLEET_DASHBOARD_PERIOD_KEYS: readonly string[] = keysOfRead('period');
 /**
- * ∪ of all gates, custodyFund included, the PART and PAGELESS sections left out → the keys of which
- * one makes the page draw something (so `fleetVehicleContract.view` alone, or
- * `fleetLicenseExpense.view` alone, draws nothing). Until 2026-12-13 it was the index route's
- * anyOf; the route now asks FLEET_DASHBOARD_KEY alone, and a holder of that key with none of these
- * meets the page's empty state.
+ * ∪ of all gates, custodyFund included, the PART and PAGELESS sections left out. One of these keys
+ * is NEEDED for the page to draw a tab, not enough: a section shows only with EVERY key of its gate
+ * (`sectionPermitted`, web), and `fleetFuelCharge.view` is in no gate without `fleetFuelCard.view`,
+ * so it alone draws nothing — as `fleetVehicleContract.view` alone, or `fleetLicenseExpense.view`
+ * alone, draws nothing (neither is in the set). Until 2026-12-13 it was the index route's anyOf;
+ * the route now asks FLEET_DASHBOARD_KEY alone, and no runtime code reads this set any more — the
+ * page decides section by section (`dashboardReads` for its reads, `visibleTabs` for its tabs).
+ * It is kept, pinned by the specs, and read by their shared fixtures only.
  */
 export const FLEET_DASHBOARD_PAGE_KEYS: readonly string[] = keysOfRead(null);
 

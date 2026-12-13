@@ -685,8 +685,8 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         ar: 'الرئيسية',
         route: '/operations',
         icon: 'home',
-        // The module's most basic read, exactly as Fleet Home rides `fleetVehicle.view`. The page
-        // itself shows only the cards the caller's own grants allow, so it is never a way in.
+        // The module's most basic read (as Fleet Home had the vehicles' key until 2026-12-13). The
+        // page itself shows only the cards the caller's own grants allow, so it is never a way in.
         permission: 'operationsShipment.view',
       },
       {

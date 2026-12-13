@@ -657,7 +657,7 @@ could withhold to keep somebody off the screen while leaving him his other scree
 
 - **The key: `fleetDashboard.view`** — the module's `fleet<Resource>.<action>` naming
   (`apps/api/src/modules/fleet/fleet.module.ts:55-62`), exported once as `FLEET_DASHBOARD_KEY`
-  (`packages/contracts/src/modules/fleet-dashboard.ts:602`). Its page is `fleet.dashboard`, named
+  (`packages/contracts/src/modules/fleet-dashboard.ts:605`). Its page is `fleet.dashboard`, named
   «الرئيسية» / "Home" — the navigation row's own label — at `/fleet`, first among Fleet's pages
   (`sortOrder` 5, `fleet.module.ts:408-414`). The roles editor draws module → page → key, so it reads
   «الحركة» › «الرئيسية» › «عرض الرئيسية» ("View fleet home").
@@ -673,7 +673,14 @@ could withhold to keep somebody off the screen while leaving him his other scree
   `FLEET_DASHBOARD_NOW_KEYS`, `_PERIOD_KEYS`, `_PAGE_KEYS`, `_SCOPE_KEYS` (pinned in
   `packages/contracts/src/modules/fleet-dashboard.spec.ts`): every tab and figure still shows only
   with its own screen's keys, exactly as before. `FLEET_DASHBOARD_PAGE_KEYS` is no longer a route
-  guard; it is the set of keys of which one makes the page draw something.
+  guard, and no runtime code reads it any more — only the specs and their shared fixtures
+  (`apps/web/src/modules/fleet/fleet-dashboard-fixtures.ts:994`). One of its keys is needed for the
+  page to draw a tab, not enough: a section shows only with every key of its gate (`sectionPermitted`,
+  `apps/web/src/modules/fleet/lib/fleet-dashboard-tabs.ts:37-40`), and `fleetFuelCharge.view` is in
+  no gate without `fleetFuelCard.view` (`packages/contracts/src/modules/fleet-dashboard.ts:483-500`),
+  so the screen's key with it alone meets the empty state, as that key alone did before (the page
+  still asks «الآن» for him, whose union holds it: `FleetDashboardPage.tsx:149`). Pinned in
+  `apps/web/src/modules/fleet/fleet-dashboard-gates.spec.ts:139-171`.
 - **The navigation row** «الرئيسية» (`/fleet`) is keyed to `fleetDashboard.view`, with
   `previousPermission: 'fleetVehicle.view'` (`apps/api/src/seed-navigation.ts:443-444`): a live row
   still on the vehicles' key is corrected at the next boot; a key an administrator chose by hand is

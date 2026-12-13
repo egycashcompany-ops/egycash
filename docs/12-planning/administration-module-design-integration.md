@@ -2377,8 +2377,10 @@ The board follows Fleet's pattern:
   (index and dashboard) is never route-guarded, as IT's, ATM's and Operations' indexes are not
   (§13.3, note ¹). Fleet's index is, since 2026-12-13, `RequirePermission permission="fleetDashboard.view"` — its own
   key, which its two reads also ask before their unions (`apps/web/src/modules/fleet/routes.tsx:111`;
-  `apps/api/src/modules/fleet/dashboard/dashboard.routes.ts:35-48`); `FLEET_DASHBOARD_PAGE_KEYS` now only decides whether
-  the page draws anything (`fleet-dashboard.ts:580-587`). Here no `RequirePermission anyOf`
+  `apps/api/src/modules/fleet/dashboard/dashboard.routes.ts:35-48`); `FLEET_DASHBOARD_PAGE_KEYS`, its guard until
+  then, is read by no runtime code now, only by the specs (`fleet-dashboard.ts:580-590`): what the page draws is decided
+  section by section, each with every key of its gate
+  (`apps/web/src/modules/fleet/lib/fleet-dashboard-tabs.ts:37-40, 64-69`). Here no `RequirePermission anyOf`
   wraps the board: its tiles are gated per section by the API, through this door and the `null` sections below. One key
   list in contracts feeds the door and the page's check before it asks for the board (§13.3). Fleet's page now asks a read only when the reader holds every key of at least
   one of its sections (`apps/web/src/modules/fleet/pages/FleetDashboardPage.tsx:126-156`); P9's re-detail chooses

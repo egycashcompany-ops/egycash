@@ -397,6 +397,12 @@ export interface AtmCrewBoardDto {
   sectors: OperationsSectorDto[];
   directions: string[];
   shiftTypes: OperationsShiftTypeDto[];
+  /**
+   * SC-9 — the standing crew «الطاقم الثابت» projected onto a day no branch filed as the board's
+   * ever saved (§22.6): computed on each read, never written. Null on a saved day — even emptied —
+   * and when no standing row holds a van of the branch.
+   */
+  projection: AtmCrewProjectionDto | null;
 }
 
 /** `POST /atm/crew-board`'s answer: the board as saved, and how many rows the save wrote. */

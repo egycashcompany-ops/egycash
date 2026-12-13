@@ -10,6 +10,12 @@
 // archived sector or type.
 //
 // Ids arrive lowercased (the service's job): a saved row's ids are `String(ObjectId)`.
+//
+// The seam (§22.6.1, S14.3): each check has a structured CORE (`vanRefusals`, `personRefusals`,
+// `catalogRefusals`, `takenElsewhere`) answering `AtmCheckRefusal`s, and the `…Details` function the
+// save calls is that core formatted by `asDetail` — unchanged on the wire. The standing crew's
+// projection onto an unsaved day (standing-crew/standing-projection.ts) reads the cores, so it asks
+// the save's own questions and never parses a path.
 import {
   ATM_CREW_SLOT_FIELDS,
   atmCrewSlotFits,
@@ -35,6 +41,24 @@ export interface AtmSavedRow {
   specialist1EmployeeId: string | null;
   specialist2EmployeeId: string | null;
 }
+
+/** One refusal of a check, before it is worded for the wire. */
+export interface AtmCheckRefusal {
+  /** The row's place in the `rows` the check was given. */
+  index: number;
+  field: 'vehicleId' | AtmCrewSlotField | 'sectorId' | 'shiftTypeId';
+  /** The detail code. */
+  code: string;
+  /** A van's code (or its id when Fleet does not know it), an employee id, a catalog id. */
+  message: string;
+}
+
+/** A refusal as the save sends it: `body.rows.<i>.<field>`. */
+export const asDetail = (refusal: AtmCheckRefusal): ApiErrorDetail => ({
+  field: `body.rows.${refusal.index}.${refusal.field}`,
+  code: refusal.code,
+  message: refusal.message,
+});
 
 const SLOT_OF: Readonly<Record<AtmCrewSlotField, AtmCrewSlot>> = {
   leaderEmployeeId: 'leader',
@@ -107,26 +131,27 @@ export interface AtmVanCheckFacts {
   branchId: string | null;
 }
 
+/** The facts step 4 reads — `vanRefusalDetails`' second argument. */
+export interface VanFacts {
+  vans: ReadonlyMap<string, AtmVanCheckFacts>;
+  atmOperationIds: ReadonlySet<string>;
+  filedAs: ReadonlySet<string>;
+  onRoster: ReadonlySet<string>;
+  inWorkshop: ReadonlySet<string>;
+}
+
 /**
  * Step 4 — a van newly placed must be an active car Fleet knows (`NOT_ACTIVE`; an id Fleet does not
  * know is named by the id, as on the CIT board), running an ATM «التشغيل» (`NOT_ATM`), of a branch
  * filed as the board's (`OTHER_BRANCH`), and — off the day's roster — not in the workshop that day
- * (`IN_WORKSHOP`, the CIT rule). One detail per row, named by the van's code.
+ * (`IN_WORKSHOP`, the CIT rule). One refusal per row, named by the van's code.
  */
-export const vanRefusalDetails = (
-  placed: readonly PlacedVan[],
-  facts: {
-    vans: ReadonlyMap<string, AtmVanCheckFacts>;
-    atmOperationIds: ReadonlySet<string>;
-    filedAs: ReadonlySet<string>;
-    onRoster: ReadonlySet<string>;
-    inWorkshop: ReadonlySet<string>;
-  },
-): ApiErrorDetail[] =>
+export const vanRefusals = (placed: readonly PlacedVan[], facts: VanFacts): AtmCheckRefusal[] =>
   placed.flatMap(({ index, vehicleId }) => {
-    const field = `body.rows.${index}.vehicleId`;
     const van = facts.vans.get(vehicleId);
-    if (van === undefined) return [{ field, code: 'NOT_ACTIVE', message: vehicleId }];
+    if (van === undefined) {
+      return [{ index, field: 'vehicleId' as const, code: 'NOT_ACTIVE', message: vehicleId }];
+    }
     const code = !van.active
       ? 'NOT_ACTIVE'
       : van.operationId === null || !facts.atmOperationIds.has(van.operationId)
@@ -136,8 +161,14 @@ export const vanRefusalDetails = (
           : !facts.onRoster.has(vehicleId) && facts.inWorkshop.has(vehicleId)
             ? 'IN_WORKSHOP'
             : null;
-    return code === null ? [] : [{ field, code, message: van.code }];
+    return code === null ? [] : [{ index, field: 'vehicleId' as const, code, message: van.code }];
   });
+
+/** Step 4 as the save sends it. */
+export const vanRefusalDetails = (
+  placed: readonly PlacedVan[],
+  facts: VanFacts,
+): ApiErrorDetail[] => vanRefusals(placed, facts).map(asDetail);
 
 /** A person as step 5 asks him. */
 export interface AtmPersonCheckFacts {
@@ -157,11 +188,11 @@ export interface AtmPersonCheckFacts {
  * القائد بس») refused in a specialist's slot in words that name him one (`RESERVE_SLOT`). Named by
  * the person's id.
  */
-export const personRefusalDetails = (
+export const personRefusals = (
   placed: readonly PlacedPerson[],
   people: ReadonlyMap<string, AtmPersonCheckFacts>,
   away: ReadonlyMap<string, OperationsCrewAvailability>,
-): ApiErrorDetail[] =>
+): AtmCheckRefusal[] =>
   placed.flatMap(({ index, field, slot, employeeId }) => {
     const person = people.get(employeeId);
     const availability = away.get(employeeId);
@@ -183,10 +214,15 @@ export const personRefusalDetails = (
                       ? 'RESERVE_SLOT'
                       : 'WRONG_SLOT'
                     : null;
-    return code === null
-      ? []
-      : [{ field: `body.rows.${index}.${field}`, code, message: employeeId }];
+    return code === null ? [] : [{ index, field, code, message: employeeId }];
   });
+
+/** Step 5 as the save sends it. */
+export const personRefusalDetails = (
+  placed: readonly PlacedPerson[],
+  people: ReadonlyMap<string, AtmPersonCheckFacts>,
+  away: ReadonlyMap<string, OperationsCrewAvailability>,
+): ApiErrorDetail[] => personRefusals(placed, people, away).map(asDetail);
 
 /** The sectors (or types) a save newly chooses: on a new row, or other than its saved row's. */
 export const newlyChosen = (
@@ -203,16 +239,21 @@ export const newlyChosen = (
  * Step 6 — each newly chosen sector (or type) must be live and active (`active`: id → isActive for
  * the live ones). A kept archived one is never asked.
  */
+export const catalogRefusals = (
+  chosen: readonly { index: number; id: string }[],
+  active: ReadonlyMap<string, boolean>,
+  field: 'sectorId' | 'shiftTypeId',
+): AtmCheckRefusal[] =>
+  chosen.flatMap(({ index, id }) =>
+    active.get(id) === true ? [] : [{ index, field, code: 'NOT_ACTIVE', message: id }],
+  );
+
+/** Step 6 as the save sends it. */
 export const catalogRefusalDetails = (
   chosen: readonly { index: number; id: string }[],
   active: ReadonlyMap<string, boolean>,
   field: 'sectorId' | 'shiftTypeId',
-): ApiErrorDetail[] =>
-  chosen.flatMap(({ index, id }) =>
-    active.get(id) === true
-      ? []
-      : [{ field: `body.rows.${index}.${field}`, code: 'NOT_ACTIVE', message: id }],
-  );
+): ApiErrorDetail[] => catalogRefusals(chosen, active, field).map(asDetail);
 
 /**
  * Step 9 — another branch's live rows of the date (DA-18): a van that one of them holds in the same
@@ -220,18 +261,18 @@ export const catalogRefusalDetails = (
  * person one of them seats in a clashing shift (best-effort, G-20). Every row of the plan is asked:
  * the rule is the day's end state, as the CIT board's Q11 is.
  */
-export const takenElsewhereDetails = (
+export const takenElsewhere = (
   rows: readonly SaveAtmCrewRow[],
   others: readonly AtmSavedRow[],
   vanCode: (vehicleId: string) => string,
-): { vans: ApiErrorDetail[]; people: ApiErrorDetail[] } => ({
+): { vans: AtmCheckRefusal[]; people: AtmCheckRefusal[] } => ({
   vans: rows.flatMap((row, index) =>
     row.vehicleId !== null &&
     others.some(
       (other) =>
         other.vehicleId === row.vehicleId && atmVanSlotOf(other.shift) === atmVanSlotOf(row.shift),
     )
-      ? [{ field: `body.rows.${index}.vehicleId`, code: 'TAKEN', message: vanCode(row.vehicleId) }]
+      ? [{ index, field: 'vehicleId' as const, code: 'TAKEN', message: vanCode(row.vehicleId) }]
       : [],
   ),
   people: rows.flatMap((row, index) => {
@@ -239,8 +280,18 @@ export const takenElsewhereDetails = (
     return ATM_CREW_SLOT_FIELDS.flatMap((field) => {
       const employeeId = row[field];
       return employeeId !== null && clashing.some((other) => seatsOf(other).includes(employeeId))
-        ? [{ field: `body.rows.${index}.${field}`, code: 'TAKEN', message: employeeId }]
+        ? [{ index, field, code: 'TAKEN', message: employeeId }]
         : [];
     });
   }),
 });
+
+/** Step 9 as the save sends it — the van and the person halves kept apart. */
+export const takenElsewhereDetails = (
+  rows: readonly SaveAtmCrewRow[],
+  others: readonly AtmSavedRow[],
+  vanCode: (vehicleId: string) => string,
+): { vans: ApiErrorDetail[]; people: ApiErrorDetail[] } => {
+  const taken = takenElsewhere(rows, others, vanCode);
+  return { vans: taken.vans.map(asDetail), people: taken.people.map(asDetail) };
+};

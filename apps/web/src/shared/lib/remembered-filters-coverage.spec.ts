@@ -73,6 +73,9 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // The practising-licence register (SEC-2) — the same shape as the weapon register beside it.
   ['modules/security/pages/SecurityProfessionalLicencesPage.tsx', []],
   ['modules/security/pages/SecurityWeaponLicensesPage.tsx', []],
+  // «عهدة السلاح» (SEC-7): the serial search, the state, and the model and branch lists. Nothing
+  // deliberately excluded — every box on its bar is a filter, and `page` is excluded everywhere.
+  ['modules/security/pages/SecurityWeaponsPage.tsx', []],
   ['modules/atm/pages/DataEditPage.tsx', ['tab']],
   // `q`: the free-text search from before the column filters (banks, codes, name, areas — all
   // remembered), only ever deleted so an old link or remembered view sheds it.

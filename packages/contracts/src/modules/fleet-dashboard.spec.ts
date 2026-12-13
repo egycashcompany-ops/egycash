@@ -15,6 +15,7 @@ import {
   FLEET_DASHBOARD_FUEL_CARD_ROWS,
   FLEET_DASHBOARD_FUEL_CARD_STATES,
   FLEET_DASHBOARD_GATES,
+  FLEET_DASHBOARD_KEY,
   FLEET_DASHBOARD_LICENCE_MONTHS,
   FLEET_DASHBOARD_LICENCE_ROWS,
   FLEET_DASHBOARD_MAX_CUSTOM_DAYS,
@@ -34,6 +35,7 @@ import {
   FLEET_DASHBOARD_TAB_READS,
   FLEET_DASHBOARD_TAB_SECTIONS,
   FLEET_DASHBOARD_TODAY_ROWS,
+  FLEET_DASHBOARD_UNSCOPED_KEYS,
   FLEET_DASHBOARD_VIOLATION_ROWS,
   FLEET_DASHBOARD_WORKSHOP_ROWS,
   FLEET_LICENCE_GREY_DAYS,
@@ -797,6 +799,32 @@ describe('the gate table', () => {
     expect(Object.isFrozen(FLEET_DASHBOARD_GATES)).toBe(true);
     expect(Object.isFrozen(FLEET_DASHBOARD_GATES.roster)).toBe(true);
     expect(Object.isFrozen(FLEET_DASHBOARD_PAGE_KEYS)).toBe(true);
+  });
+});
+
+describe('«الرئيسية»’s own key — FLEET_DASHBOARD_KEY (the owner, 2026-12-13)', () => {
+  // «انا عاوز كلمة الشاشة الرئيسيه دى اللى هى فى الحركة اللى هى الداش بورد اقدر افتحها لناس معينه
+  // وناس لا زى اى شاشة» — one key opens /fleet and its two reads; «اللي يخص شاشاته بس» — every part
+  // inside keeps its own gate, so the key is in no section's gate and in no union.
+  it('is `fleetDashboard.view`, a well-formed key, exported from the package root', () => {
+    expect(FLEET_DASHBOARD_KEY).toBe('fleetDashboard.view');
+    expect(contracts.PERMISSION_KEY_PATTERN.test(FLEET_DASHBOARD_KEY)).toBe(true);
+    expect(contracts.FLEET_DASHBOARD_KEY).toBe(FLEET_DASHBOARD_KEY);
+  });
+
+  it('gates no section and joins no union: nothing inside the page becomes visible by it', () => {
+    for (const section of Object.keys(FLEET_DASHBOARD_GATES) as FleetDashboardSection[]) {
+      expect(fleetDashboardGateKeys(section), section).not.toContain(FLEET_DASHBOARD_KEY);
+    }
+    for (const keys of [
+      FLEET_DASHBOARD_NOW_KEYS,
+      FLEET_DASHBOARD_PERIOD_KEYS,
+      FLEET_DASHBOARD_PAGE_KEYS,
+      FLEET_DASHBOARD_SCOPE_KEYS,
+      FLEET_DASHBOARD_UNSCOPED_KEYS,
+    ]) {
+      expect(keys).not.toContain(FLEET_DASHBOARD_KEY);
+    }
   });
 });
 

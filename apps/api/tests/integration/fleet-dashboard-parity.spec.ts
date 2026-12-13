@@ -28,6 +28,7 @@ import {
   FLEET_DASHBOARD_ALARM_ROWS,
   FLEET_DASHBOARD_DEALERSHIP_ROWS,
   FLEET_DASHBOARD_FUEL_CARD_ROWS,
+  FLEET_DASHBOARD_KEY,
   FLEET_DASHBOARD_NOW_KEYS,
   FLEET_DASHBOARD_PERIOD_KEYS,
   FLEET_DASHBOARD_VIOLATION_ROWS,
@@ -2102,7 +2103,11 @@ describe('«كل فروعي» parity — every figure is its screen with `branch
     const role = await rbacService.createRole(
       {
         name: { en: 'Dashboard reach', ar: 'قارئ الفروع' },
-        permissionKeys: [...new Set([...FLEET_DASHBOARD_NOW_KEYS, ...FLEET_DASHBOARD_PERIOD_KEYS])],
+        // «الرئيسية»'s own key beside every part key (the owner, 2026-12-13).
+        permissionKeys: [
+          FLEET_DASHBOARD_KEY,
+          ...new Set([...FLEET_DASHBOARD_NOW_KEYS, ...FLEET_DASHBOARD_PERIOD_KEYS]),
+        ],
       },
       adminId,
     );

@@ -9,7 +9,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { FLEET_DASHBOARD_PAGE_KEYS, FLEET_DASHBOARD_TABS } from '@ecms/contracts';
+import {
+  FLEET_DASHBOARD_KEY,
+  FLEET_DASHBOARD_PAGE_KEYS,
+  FLEET_DASHBOARD_TABS,
+} from '@ecms/contracts';
 import { translate } from '../../platform/localization/i18n';
 import { custodyQueryKeys } from './api/fleet-queries';
 import {
@@ -562,7 +566,7 @@ describe('the tabs a reader sees (R-28: permission first, then the server’s nu
     expect(asked).toEqual([]);
   });
 
-  it('never opens the page on the licence expenses’ key alone — PAGELESS: it reads R2 beside the tab, it opens no page', () => {
+  it('draws no tab on the licence expenses’ key alone — PAGELESS: it reads R2 beside the tab, never alone', () => {
     expect(FLEET_DASHBOARD_PAGE_KEYS).not.toContain('fleetLicenseExpense.view');
     // Rendered past the guard anyway, it shows no tab of its own: its period band sits beside
     // the licences' «الآن» sections, never alone.
@@ -594,6 +598,22 @@ describe('the tabs a reader sees (R-28: permission first, then the server’s nu
     });
     expect(html).not.toContain('data-dash-nav');
     expect(html).toContain(ar('fleet.dash.shell.nothingTitle'));
+  });
+
+  it('shows a holder of «الرئيسية»’s key and no part key the empty state, and asks nothing', () => {
+    // The owner, 2026-12-13: the key OPENS the screen («زى اى شاشة»); what is inside is «اللي يخص
+    // شاشاته بس». A holder with no part key passes the route guard and meets one clear message —
+    // never a broken page, never a read the server would refuse.
+    const client = dashboardClient({ now: null, period: null, custody: false });
+    const html = renderDashboard({ permissions: [FLEET_DASHBOARD_KEY], client });
+    expect(html).not.toContain('data-dash-nav');
+    expect(html).toContain(ar('fleet.dash.shell.nothingTitle'));
+    expect(html).toContain(ar('fleet.dash.shell.nothingNote'));
+    const asked = client
+      .getQueryCache()
+      .getAll()
+      .filter((query) => !query.isDisabled());
+    expect(asked).toEqual([]);
   });
 
   it('shows a dealership-only and an odometer-only reader «الصيانة والورش» with their own part', () => {

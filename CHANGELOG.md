@@ -1068,6 +1068,25 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Fleet «الرئيسية» (`/fleet`, «لوحة تحكم الحركة») opens by its own key, `fleetDashboard.view`**
+  (`docs/12-planning/fleet-module-design.md` §7, rev 1.29). The owner (2026-12-13): «انا عاوز كلمة
+  الشاشة الرئيسيه دى اللى هى فى الحركة اللى هى الداش بورد اقدر افتحها لناس معينه وناس لا زى اى
+  شاشة». His answers: «اللي يخص شاشاته بس», «محدش لحد ما أديها», «دلوقتي في PR لوحده».
+  - **The key.** «عرض الرئيسية» / "View fleet home", on its own page «الرئيسية» / "Home" — first
+    under «الحركة» in the roles editor. It asks the `/fleet` route (alone), the navigation row
+    «الرئيسية» (until now `fleetVehicle.view`; a stored row still on that key is corrected at boot,
+    a key an administrator chose is kept), and both dashboard reads, `GET /fleet/dashboard/now` and
+    `/period`, BEFORE their section keys (403 without it, audited with the key).
+  - **Inside, nothing changes.** Every tab and figure still shows only with its own screen's keys,
+    exactly as before; the new key opens the screen and shows nothing by itself. A holder of the
+    key with no part key sees the page's existing empty state («لا يوجد ما يُعرض في اللوحة»), and
+    the page asks him no read.
+  - **At deploy nobody holds it but the system administrator** — the Super Admin role tracks the
+    whole catalog at boot; no migration and no seed grants it to any other role. Every other Fleet
+    user loses «الرئيسية» (the row and the page) until granted, and keeps every other Fleet screen.
+  - **Rollout step:** «أعطِ الصلاحية الجديدة لمن يحتاج الرئيسية — لا أحد يراها بعد النشر غير مدير
+    النظام». No setting, no event, no data changed.
+
 - **ATM boards: «أيام سابقة لم تُغلق» is gone — the boards show the current work day, 06:00 → 06:00
   Cairo** (`docs/12-planning/atm-operations-port.md` OD-2, D4 and D6 amended). The owner
   (2026-12-09): «فى التغذيات والصيانة بتوع ATM /atm/replenishments /atm/maintenance مش عايز "أيام سابقة

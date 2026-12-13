@@ -59,6 +59,11 @@ workflowEventSchema.index({ applicantId: 1, occurredAt: -1 }, { name: 'ix_applic
 // The dispatcher's queue: undispatched events, oldest first.
 workflowEventSchema.index({ dispatchedAt: 1, occurredAt: 1 }, { name: 'ix_dispatch_queue' });
 workflowEventSchema.index({ name: 1, occurredAt: -1 }, { name: 'ix_name_occurredAt' });
+// The timeline repair's scan, every hour (`listForReconciliation`: every event, newest first, cut
+// at the batch). No index led with `occurredAt`, so each run read the whole outbox — which only
+// grows — to sort it for one batch (Atlas Performance Advisor, 2026-12-13). An event's instant is
+// the moment it is written, so the key only ever appends.
+workflowEventSchema.index({ occurredAt: -1 }, { name: 'ix_occurredAt' });
 
 export const WorkflowEventModel = model<WorkflowEventDoc>(
   'RecruitmentWorkflowEvent',

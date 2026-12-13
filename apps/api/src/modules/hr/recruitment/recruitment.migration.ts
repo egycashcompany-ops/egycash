@@ -93,13 +93,16 @@ const STAGE_MODELS: Model<StageLike>[] = [
 ] as unknown as Model<StageLike>[];
 
 /**
- * The one-shot unique indexes the attempt-based ones replace (§15.5). Dropping by name is
+ * The one-shot unique indexes the attempt-based ones replace (§15.5), and an index another one
+ * makes redundant: `hr_interviews.ix_stageId` `{stageId}`, a prefix of `ix_stage_status`
+ * `{stageId, status}` (Atlas Performance Advisor, 2026-12-13: never used). Dropping by name is
  * guarded — an index that is already gone is not an error, it is the steady state.
  */
 const REPLACED_INDEXES: { model: Model<StageLike>; name: string }[] = [
   { model: ScreeningModel as unknown as Model<StageLike>, name: 'ux_screening_applicant' },
   { model: EvaluationModel as unknown as Model<StageLike>, name: 'ux_applicant_phase' },
   { model: JobOfferModel as unknown as Model<StageLike>, name: 'ux_active_offer' },
+  { model: InterviewModel as unknown as Model<StageLike>, name: 'ix_stageId' },
 ];
 
 /** Phase typing derived from the seeded keys; admin-added phases keep the generic defaults. */
@@ -377,8 +380,9 @@ const backfillOfferTerms = async (): Promise<void> => {
 };
 
 /**
- * §15.5 — drop the one-shot unique indexes the attempt-based ones replace. Mongoose creates the
- * new indexes from the schema; only the removals need doing here, and only once.
+ * §15.5 — drop the one-shot unique indexes the attempt-based ones replace, and the redundant
+ * `ix_stageId` (`REPLACED_INDEXES`). Mongoose creates the new indexes from the schema; only the
+ * removals need doing here, and only once.
  */
 const dropReplacedIndexes = async (): Promise<void> => {
   for (const { model, name } of REPLACED_INDEXES) {

@@ -73,8 +73,7 @@ const observe = (permissions: string[]): Outcome => {
   );
   const all = qc.getQueryCache().findAll();
   const query = all[0] as
-    | { queryKey: unknown; options: { queryFn?: unknown; enabled?: unknown } }
-    | undefined;
+    { queryKey: unknown; options: { queryFn?: unknown; enabled?: unknown } } | undefined;
   const fn = query?.options.queryFn;
   return {
     entries: all.map((q) => JSON.stringify(q.queryKey)),
@@ -151,9 +150,12 @@ describe('one cache entry, whichever door', () => {
         'listMaintenanceAlarmsForMaintenance',
       );
       // …and passes no permission of its own: the argument that used to be here is what got the
-      // maintenance screen gated on the odometer permission.
-      expect(source, `${page} gates on nothing of its own`).not.toMatch(
-        /useMaintenanceAlarms\(\s*[^)\s]/,
+      // maintenance screen gated on the odometer permission. The odometer log passes one thing —
+      // whether its own list already computes the projection for this view (`odometerRequests`,
+      // «منع تكرار الطلب في الصفحة») — which names no permission and no door.
+      const argument = /useMaintenanceAlarms\(\s*([^)]*)\)/.exec(source)?.[1]?.trim() ?? '';
+      expect(argument, `${page} gates on nothing of its own`).toBe(
+        page === 'OdometerPage' ? 'send.alarms' : '',
       );
     }
   });

@@ -576,6 +576,35 @@ employeeSchema.index({ 'personal.nationalId': 1 }, { name: 'ix_nationalId' });
 employeeSchema.index({ 'idCard.receivedCount': -1 }, { name: 'ix_idCard_receivedCount' });
 // Direct reports (subordinates endpoint / exit direct-reports decision).
 employeeSchema.index({ 'employment.managerId': 1, status: 1 }, { name: 'ix_managerId_status' });
+// «الموظفين» as it opens (`EmployeesListPage`: the employed view, newest hire first) and every
+// status view of it — `listEmployees`, a page sorted `{ hiredAt, _id }` inside `isDeleted: false`
+// and the view's statuses, and the total beside it. Without it each opening read every employed
+// person and sorted them in memory, and the total fetched each one to look at `isDeleted`; with it
+// the page is the status ranges merged in hire order, cut at the page, and the total never leaves
+// the index (Atlas Performance Advisor, 2026-12-13; tests/integration/hr-advisor-indexes.spec.ts).
+employeeSchema.index(
+  { isDeleted: 1, status: 1, hiredAt: -1, _id: -1 },
+  { name: 'ix_list_status_hired' },
+);
+// How the person entered the registry: the two boot passes that ask for one origin or none
+// (`migrateEmployeesToRegistry` — `origin` missing; `migrateExternalEmployeeNumbers` — external),
+// «أخر كود للموظفين الخارجيين» (`findLastExternalCode`) and the list's origin filter. Each was a
+// read of every employee — the boot passes on every start (Atlas Performance Advisor, 2026-12-13).
+employeeSchema.index({ origin: 1 }, { name: 'ix_origin' });
+
+/**
+ * The filter that finds the employee a login belongs to, by `ux_userId`. It names the index's own
+ * `$type` condition: MongoDB uses a partial index only for a query that implies its filter, and an
+ * equality alone does not imply `$type: 'objectId'`, so `{ userId: id }` scanned the whole registry
+ * — on every self-service read that resolves «me» (`findByUserIdSystem`; Atlas Performance
+ * Advisor, 2026-12-13, `{isDeleted, userId}`). Same rule as `byClientRequestId`
+ * (attendance/regularizations/regularization.model.ts).
+ */
+export const byLinkedUserId = (
+  userId: Types.ObjectId,
+): { userId: { $eq: Types.ObjectId; $type: 'objectId' } } => ({
+  userId: { $eq: userId, $type: 'objectId' },
+});
 
 /** Hydrated (save-able) document — what the Personnel Actions engine mutates. */
 export type EmployeeEntity = HydratedDocument<EmployeeDoc>;

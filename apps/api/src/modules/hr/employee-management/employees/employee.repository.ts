@@ -7,7 +7,12 @@ import { EMPLOYED_STATUSES, addDaysYmd, ymdToUtcDate, type Paginated } from '@ec
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
 import { normalizeArabic } from '../../shared/arabic';
-import { EmployeeModel, type EmployeeDoc, type EmployeeEntity } from './employee.model';
+import {
+  EmployeeModel,
+  byLinkedUserId,
+  type EmployeeDoc,
+  type EmployeeEntity,
+} from './employee.model';
 import {
   codeNumberExpression,
   codeNumberKey,
@@ -652,11 +657,14 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       }));
   }
 
-  /** The employee a login belongs to (self-service own-resolution, leave design C1-R). */
+  /**
+   * The employee a login belongs to (self-service own-resolution, leave design C1-R) — by
+   * `ux_userId`, which the equality alone would not reach (`byLinkedUserId`).
+   */
   async findByUserIdSystem(userId: string): Promise<EmployeeDoc | null> {
     if (!Types.ObjectId.isValid(userId)) return null;
     return this.model
-      .findOne({ userId: new Types.ObjectId(userId), isDeleted: false })
+      .findOne({ ...byLinkedUserId(new Types.ObjectId(userId)), isDeleted: false })
       .lean<EmployeeDoc>()
       .exec();
   }

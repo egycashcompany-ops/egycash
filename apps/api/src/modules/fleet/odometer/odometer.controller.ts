@@ -4,13 +4,14 @@ import { type Request, type Response } from 'express';
 import {
   type CorrectFleetOdometer,
   type FleetOdometerBracketQuery,
+  type FleetOdometerListMetaDto,
   type FleetOdometerLogDto,
   type FleetOdometerSummaryQuery,
   type FleetVehicleIdQuery,
   type ListFleetOdometerQuery,
   type RecordFleetOdometer,
 } from '@ecms/contracts';
-import { created, noContent, ok, okPage, validated } from '../../../platform/web';
+import { created, noContent, ok, validated } from '../../../platform/web';
 import { authContext } from '../../../platform/auth';
 import { toOdometerLogDto } from '../fleet.mappers';
 import { fleetOdometerService } from './odometer.service';
@@ -32,12 +33,18 @@ const withGap = (
 export const listOdometerLogs = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, ListFleetOdometerQuery>(req);
   const page = await fleetOdometerService.list(query);
-  okPage(res, page, (doc) =>
-    withGap(
-      doc,
-      page.codes.get(String(doc.vehicleId)) ?? null,
-      page.gaps.get(String(doc._id)) ?? null,
+  // The page block, and what the request computed anyway for the screen beside it — see
+  // `FleetOdometerListMetaDto`. On a plain request `carried` is empty and the meta is the page's.
+  ok<FleetOdometerLogDto[], FleetOdometerListMetaDto>(
+    res,
+    page.items.map((doc) =>
+      withGap(
+        doc,
+        page.codes.get(String(doc.vehicleId)) ?? null,
+        page.gaps.get(String(doc._id)) ?? null,
+      ),
     ),
+    { ...page.meta, ...page.carried },
   );
 };
 

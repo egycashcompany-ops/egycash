@@ -152,6 +152,24 @@ export const runFilterPass = ({
 };
 
 /**
+ * Whether the pass now rendering is the ARRIVAL that is about to put a stored view back: nothing
+ * settled yet, the address bar bare, and a view (or a fallback) to restore.
+ *
+ * The restore is an effect, so it lands one render late. Everything that render asks the server is
+ * the BARE screen's question — the default month, the default order — and its answer is thrown
+ * away the moment the stored view is in the address bar, which asks again. The odometer log asked
+ * every request of its first view twice that way on every arrival from the sidebar (owner,
+ * 2026-12-13: «منع تكرار الطلب في الصفحة»). A screen holds its requests while this is true.
+ */
+export const restoresOnArrival = ({
+  settled,
+  current,
+  saved,
+  fallback,
+}: Omit<FilterPass, 'navigating'>): boolean =>
+  !settled && chooseInitialView(current, saved, fallback) !== '';
+
+/**
  * The URL a screen shows after switching tabs: everything the tab does not own, then what the tab
  * being opened had saved.
  *
@@ -173,6 +191,13 @@ export const scopedView = (
   return next.toString();
 };
 
+/**
+ * Restores a screen's remembered view on a bare arrival, and records the view as it changes.
+ *
+ * @returns whether this render is the arrival about to put a stored view back
+ * (`restoresOnArrival`): a screen that asks the server for its view holds those requests while it
+ * is true, so the first thing it asks is the view it will show. Ignoring it changes nothing else.
+ */
 export const useRememberedFilters = (
   [sp, setSp]: ReturnType<typeof useSearchParams>,
   /**
@@ -197,7 +222,7 @@ export const useRememberedFilters = (
    * handful want.
    */
   scope = '',
-): void => {
+): boolean => {
   const { pathname } = useLocation();
   const settled = useRef(false);
   const navigating = useRef(false);
@@ -208,6 +233,13 @@ export const useRememberedFilters = (
   const written = useRef<string | null>(null);
   const current = sp.toString();
   const keep = rememberedOnly(sp, remembered);
+  // Storage is read here only on the passes before the decision is taken — the arrival's.
+  const restoring = restoresOnArrival({
+    settled: settled.current,
+    current,
+    saved: settled.current ? '' : readDeclared(pathname, scope, remembered),
+    fallback,
+  });
 
   useEffect(() => {
     // A tab switch is the one move that changes which memory is in play without being an arrival.
@@ -240,4 +272,6 @@ export const useRememberedFilters = (
     written.current = entry;
     write(pathname, scope, keep);
   }, [pathname, scope, current, keep, fallback, remembered, sp, setSp]);
+
+  return restoring;
 };

@@ -3,6 +3,7 @@
 // below is invented; the ids are hex, so the server's own schema reads what is sent.
 import { describe, expect, it } from 'vitest';
 import {
+  ErrorCodes,
   SaveAtmStandingCrewSchema,
   type AtmStandingCrewDto,
   type AtmStandingRowDto,
@@ -10,9 +11,11 @@ import {
 } from '@ecms/contracts';
 import {
   addEvening,
+  atmPlanRefusal,
   atmSentRows,
   canAddEvening,
   discardAtmRow,
+  rebaseAtmDraft,
   type AtmPlanRow,
 } from './atm-crew-plan';
 import { toAtmStandingPlan, toAtmStandingRows } from './atm-standing-plan';
@@ -206,6 +209,48 @@ describe('toAtmStandingPlan — what «حفظ» sends', () => {
       specialist2EmployeeId: null,
     });
     expect(SaveAtmStandingCrewSchema.safeParse(plan.body).success).toBe(true);
+  });
+
+  it('a row the desk changed, on a van Fleet then took off the page: sent without its saved id, so the save names the van on that row (code review of §22)', () => {
+    // The desk changes ATM-T82's leader; Fleet moves the van, the stale save reads the page again,
+    // and the rebase keeps the changed row. Sent with its saved id it was 409 stale on every save
+    // after; sent as a new row, the server refuses the van in its own words, on that row.
+    const before = toAtmStandingRows(answered);
+    const L2 = 'e8000000000000000000a002';
+    const edited = before.map((row) =>
+      row.key === `van:${V2}` ? { ...row, slots: { ...row.slots, captain: [L2] } } : row,
+    );
+    const after = page({ vans: answered.vans.filter((one) => one.vehicleId !== V2) });
+    const rebased = rebaseAtmDraft(edited, before, toAtmStandingRows(after));
+    expect(rowOf(rebased, `van:${V2}`).crewId).toBe('f8000000000000000000a002');
+
+    const plan = toAtmStandingPlan(BRANCH, after, rebased);
+    const index = plan.keys.indexOf(`van:${V2}`);
+    expect(plan.body.rows[index]).not.toHaveProperty('id');
+    expect(plan.body.rows[index]).toMatchObject({ vehicleId: V2, leaderEmployeeId: L2 });
+    expect(plan.body.vehicleIds).toEqual([V1, V3]);
+    // A listed van's row keeps its id.
+    expect(plan.body.rows[plan.keys.indexOf(`van:${V3}`)]).toMatchObject({
+      id: 'f8000000000000000000a003',
+    });
+    expect(SaveAtmStandingCrewSchema.safeParse(plan.body).success).toBe(true);
+
+    // The server's answer to that row is worded on it — the board's words, its row and box.
+    const refusal = atmPlanRefusal(
+      {
+        code: ErrorCodes.ATM_CREW_VEHICLE_REFUSED,
+        details: [
+          { field: `body.rows.${index}.vehicleId`, code: 'OTHER_BRANCH', message: 'ATM-T82' },
+        ],
+      },
+      atmSentRows(rebased),
+      (id) => id,
+      () => null,
+    );
+    expect(refusal).toMatchObject({
+      key: `van:${V2}`,
+      message: { key: 'atm.crew.refusal.vehicle.OTHER_BRANCH', vars: { code: 'ATM-T82' } },
+    });
   });
 
   it('a row without a van is never sent from this page', () => {

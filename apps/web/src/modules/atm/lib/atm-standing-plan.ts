@@ -97,6 +97,12 @@ export const toAtmStandingRows = (dto: AtmStandingCrewDto | undefined): AtmPlanR
  * it drew (`vehicleIds`: the server tells by them a van that joined since the read holding standing
  * rows, SC-4; code review of §22). `keys[i]` is the row `rows[i]` came from, for a refusal. Every
  * row of this page has a van: one without throws.
+ *
+ * A row on a van the page no longer lists goes WITHOUT its saved id (code review of §22): a row the
+ * desk changed, whose van Fleet took off the page since (the rebase keeps a changed row). Its saved
+ * row is no longer this page's to name — named, every save would be 409 stale (§22.7.3 step 2) —
+ * so it is sent as a new row, and the server refuses the van in its own words on that row
+ * (`NOT_ACTIVE`, `NOT_ATM`, `OTHER_BRANCH`), as the board refuses a projected row's van.
  */
 export const toAtmStandingPlan = (
   branchId: string,
@@ -104,17 +110,19 @@ export const toAtmStandingPlan = (
   rows: readonly AtmPlanRow[],
 ): { body: SaveAtmStandingCrew; keys: string[] } => {
   const sent = atmSentRows(rows);
+  const vehicleIds = answered.vans.map((van) => van.vehicleId);
+  const listed = new Set(vehicleIds);
   return {
     body: {
       branchId,
       version: answered.version,
       filedAs: [...answered.filedAs],
-      vehicleIds: answered.vans.map((van) => van.vehicleId),
-      rows: sent.rows.map(({ pairToken: _none, vehicleId, ...row }): SaveAtmStandingRow => {
+      vehicleIds,
+      rows: sent.rows.map(({ pairToken: _none, vehicleId, id, ...row }): SaveAtmStandingRow => {
         if (vehicleId === null || vehicleId === undefined) {
           throw new Error('A standing row has its van');
         }
-        return { ...row, vehicleId };
+        return { ...(id === undefined || !listed.has(vehicleId) ? {} : { id }), ...row, vehicleId };
       }),
     },
     keys: sent.keys,

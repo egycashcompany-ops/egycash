@@ -11,6 +11,12 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **The actions column printed `common.actions` instead of «إجراءات»** — the translation key was
+  never added, so five screens headed their last column with the key itself, uppercased by the
+  head's own styling: «حركة الزوار», «حركة الأجهزة» and «المواقف الأمنية» in Security, «مرفقات
+  الأمن», and «حالة الأجهزة» in IT. Found while measuring those tables, because the untranslated
+  key is also about twice as wide as the word and was taking that width from the columns beside
+  it («و ظبط المسافات بين الأعمدة», 2026-12-13).
 - **Seven indexes production never had now build: the odometer register's driver filter, two
   partial filters MongoDB refuses, and the gold vault's custody rules** (owner, 2026-12-13:
   «أيوه ضيف فهارس السائقين وصلّح الفهارس المكسورة»). Every pre-deploy `db:sync-indexes` run (the
@@ -384,6 +390,15 @@ its entry here in the same PR.
     two gate logs), so a guard who marries and changes their name is still one person in the gate
     book, and a row HR cannot answer for prints nothing rather than the code of the row above it.
     No collection, no index, no stored field and no row is changed by any of this.
+  - **And every cell on one line** («يعني يكون مثلا اسم محمود محمد محمود جمب بعضه مفيش حاجه فوق او
+    تحت حاجه كل حاجه تاخد مساحتها»). An eighth, tenth or thirteenth column does not fit a laptop,
+    and a table squeezed into a narrower wrapper breaks its CELLS instead: «محمود محمد محمود»
+    stacked onto three lines, «على رأس العمل» spilling out of its badge. The seven registers now
+    keep each cell's words together and let each column take the width its content needs; the
+    wrapper scrolls sideways for whatever is left over, because a scrollbar is a thing a reader
+    can use and a broken name is not (`DataTable`'s new `nowrap`). The columns that hold a
+    sentence — an address, a reason, how an incident ended, a note — say so for themselves and
+    still wrap.
 - **«الطاقم الثابت للصراف الآلي» — the ATM standing crew, shown by itself on every day not yet saved**
   (`docs/12-planning/atm-crew-board.md` §22, S14). The owner, 2026-12-08: «/atm/crew-board عاوز اعمل
   منها الطاقم الثابت برضو», and, asked, «لا عاوزها زى الحركه كدا» (like Fleet's, not cash transfer's

@@ -161,6 +161,8 @@ export const SecurityVisitorsPage = (): JSX.Element => {
     {
       key: 'reason',
       header: t('security.visitors.reason'),
+      // Free text a guard typed, so it wraps where every other cell on this row does not.
+      className: 'whitespace-normal',
       render: (row) => row.reason ?? DASH,
     },
     {
@@ -322,6 +324,9 @@ export const SecurityVisitorsPage = (): JSX.Element => {
         loading={list.isLoading}
         error={list.error}
         empty={t('security.visitors.none')}
+        /* Every cell on one line, each column as wide as what it holds — «كل حاجه تاخد
+           مساحتها», 2026-12-13. The columns that hold a sentence say so for themselves. */
+        nowrap
       />
       <Pagination
         meta={list.data?.meta ?? { page, pageSize, totalItems: 0, totalPages: 1 }}

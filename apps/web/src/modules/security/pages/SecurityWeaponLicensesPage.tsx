@@ -327,6 +327,9 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
             onSortChange={changeSort}
             empty={t('security.weaponLicenses.empty')}
             stickyHead
+            /* Every cell on one line, each column as wide as what it holds — «كل حاجه تاخد
+               مساحتها», 2026-12-13. The columns that hold a sentence say so for themselves. */
+            nowrap
           />
         </div>
         {data !== undefined && data.meta.totalItems > 0 && (

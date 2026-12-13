@@ -379,6 +379,9 @@ export const SecurityEquipmentPage = (): JSX.Element => {
         loading={list.isLoading}
         error={list.error}
         empty={t('security.equipment.none')}
+        /* Every cell on one line, each column as wide as what it holds — «كل حاجه تاخد
+           مساحتها», 2026-12-13. The columns that hold a sentence say so for themselves. */
+        nowrap
       />
       <Pagination
         meta={list.data?.meta ?? { page, pageSize, totalItems: 0, totalPages: 1 }}

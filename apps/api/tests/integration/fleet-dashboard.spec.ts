@@ -29,6 +29,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import {
+  FLEET_DASHBOARD_KEY,
   SettingKeys,
   platformPermissions,
   type FleetCatalogItemDto,
@@ -174,7 +175,12 @@ const present = (dto: object, keys: readonly string[]): string[] =>
   keys.filter((key) => (dto as Record<string, unknown>)[key] !== null);
 
 let mailbox = 0;
-/** A user holding exactly these keys, through a real role at a real scope. */
+/**
+ * A user holding exactly these keys, through a real role at a real scope — and, with any key at all,
+ * «الرئيسية»'s own (`FLEET_DASHBOARD_KEY`, the owner 2026-12-13): every reader here is a reader of
+ * the dashboard, and what this file asks is which PARTS each part key opens. The screen key's own
+ * door — refused without it — is `fleet-dashboard-permission.spec.ts`.
+ */
 const reader = async (
   keys: string[],
   scope: 'organization' | 'branch' | 'own' = 'organization',
@@ -197,7 +203,7 @@ const reader = async (
     const role = await rbacService.createRole(
       {
         name: { en: `Dashboard reader ${mailbox}`, ar: `قارئ اللوحة ${mailbox}` },
-        permissionKeys: keys,
+        permissionKeys: [FLEET_DASHBOARD_KEY, ...keys],
       },
       adminUserId,
     );
@@ -213,7 +219,7 @@ const multiReader = async (keys: string[]): Promise<{ id: string; token: string 
   const role = await rbacService.createRole(
     {
       name: { en: `Dashboard reach ${mailbox}`, ar: `قارئ الفروع ${mailbox}` },
-      permissionKeys: keys,
+      permissionKeys: [FLEET_DASHBOARD_KEY, ...keys],
     },
     adminUserId,
   );

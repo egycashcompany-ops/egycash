@@ -5,6 +5,11 @@
 // is routed here in the SAME slice that ships it, and joins the navigation catalog at the same
 // moment; until then its URL falls through to the standard 404. With FW-10 the frozen IA is
 // COMPLETE — every route below is live, each behind its §7 permission:
+//   /fleet                    fleetDashboard.view          الرئيسية — its own key since 2026-12-13
+//                                                          («اقدر افتحها لناس معينه وناس لا زى اى
+//                                                          شاشة»); each part inside keeps its own
+//                                                          key, and a holder with none of them
+//                                                          meets the page's empty state
 //   /fleet/vehicles (+/:id)   fleetVehicle.view            FW-3 / FW-4
 //   /fleet/drivers (+/:id)    fleetDriver.view             FW-5
 //   /fleet/attendance         fleetAvailability.view       FW-5
@@ -46,7 +51,6 @@
 //   /fleet/catalogs           fleetCatalog.manage          FW-10
 //   /fleet/settings           fleetMaintenanceRule.manage  FW-10
 import { Route, Routes } from 'react-router-dom';
-import { FLEET_DASHBOARD_PAGE_KEYS } from '@ecms/contracts';
 import { FilterResetStyleContext } from '../../shared/ui/FilterBar';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
@@ -104,7 +108,7 @@ export default function FleetRoutes(): JSX.Element {
           <Route
             index
             element={
-              <RequirePermission anyOf={FLEET_DASHBOARD_PAGE_KEYS}>
+              <RequirePermission permission="fleetDashboard.view">
                 <FleetDashboardPage />
               </RequirePermission>
             }

@@ -67,4 +67,21 @@ describe('dashboard/ hygiene', () => {
     expect(routes).toContain('FLEET_DASHBOARD_PERIOD_KEYS');
     expect(routes).toContain('validate({ query: FleetDashboardPeriodQuerySchema })');
   });
+
+  it('asks «الرئيسية»’s own key on both reads, BEFORE their section unions (the owner, 2026-12-13)', () => {
+    // The screen's data cannot be read without the screen's key: `authorize(FLEET_DASHBOARD_KEY)`
+    // first, then — unchanged — `authorizeAny` over the read's union of section keys.
+    const routes = code(sources.find((s) => s.name === 'dashboard.routes.ts')?.text ?? '');
+    const chains = [...routes.matchAll(/router\.get\(\s*'([^']+)',([\s\S]*?)\);/g)].map((m) => ({
+      path: m[1],
+      chain: (m[2] ?? '').replace(/\s+/g, ' ').trim(),
+    }));
+    expect(chains.map((c) => c.path)).toEqual(['/now', '/period']);
+    for (const { path, chain } of chains) {
+      const key = chain.indexOf('authorize(FLEET_DASHBOARD_KEY)');
+      const union = chain.indexOf('authorizeAny(');
+      expect(key, `${path} asks the screen's key`).toBeGreaterThan(chain.indexOf('authenticate'));
+      expect(union, `${path} still asks its section union`).toBeGreaterThan(key);
+    }
+  });
 });

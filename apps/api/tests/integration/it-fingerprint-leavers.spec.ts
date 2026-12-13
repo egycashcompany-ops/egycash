@@ -153,8 +153,12 @@ interface Hr {
   deleted?: boolean;
 }
 
+/**
+ * The real clock, never a fixed date: the service under test reads the real one, so a pinned day
+ * turns «in three days» into the past once the calendar passes it.
+ */
+const NOW = new Date();
 const ago = (days: number): Date => new Date(NOW.getTime() - days * 86_400_000);
-const NOW = new Date('2026-12-09T09:00:00.000Z');
 
 let seq = 0;
 /** One sample employee file. Nothing here belongs to a real person. */

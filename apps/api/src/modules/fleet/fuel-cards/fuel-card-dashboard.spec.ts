@@ -165,7 +165,11 @@ const MOVES = [
 
 beforeAll(async () => {
   server = await MongoMemoryServer.create();
-  await mongoose.connect(server.getUri('ecms-fuel-card-dashboard'));
+  // As in production: no automatic index build. Car A carries three live Wataniya cards
+  // (`critical`, `expiringSoon`, `expiredCritical`) so one car's sums can be read, which
+  // `ux_fuel_card_vehicle_company` forbids. With the build left on, the insert below raced it and
+  // failed with E11000 whenever the index was built first. Nothing here reads through an index.
+  await mongoose.connect(server.getUri('ecms-fuel-card-dashboard'), { autoIndex: false });
   await FleetFuelCardModel.collection.insertMany(Object.values(K));
   await FleetFuelCardMovementModel.collection.insertMany(MOVES);
 });

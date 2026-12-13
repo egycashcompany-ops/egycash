@@ -409,7 +409,7 @@ class JobRequisitionService {
     const updated = await JobRequisitionModel.findOneAndUpdate(
       { _id: new Types.ObjectId(id), status: from, __v: version, isDeleted: false },
       { $set: { status: to, updatedBy: new Types.ObjectId(ctx.userId), ...extra }, $inc: { __v: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<JobRequisitionDoc>()
       .exec();

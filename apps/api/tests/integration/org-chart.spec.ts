@@ -618,7 +618,7 @@ describe('section writes from the chart (P-ORG-3 §5.3)', () => {
     const row = ops.rows[0];
     const _id = new Types.ObjectId();
     await SectionModel.create({
-      _id, branchId: row?.branchId, departmentId: row?._id, code: nextCode('S-'),
+      _id, branchId: row?.branchId as Types.ObjectId, departmentId: row?._id as Types.ObjectId, code: nextCode('S-'),
       name: { ar: 'الخزينه', en: 'Old treasury' }, catalogId: null, status: 'active',
       path: `${String(row?.branchId)}/${String(row?._id)}/${String(_id)}`,
     });
@@ -664,7 +664,7 @@ describe('section writes from the chart (P-ORG-3 §5.3)', () => {
     const second = ops.rows[1];
     const _id = new Types.ObjectId();
     await SectionModel.create({
-      _id, branchId: second?.branchId, departmentId: second?._id, code: nextCode('S-'),
+      _id, branchId: second?.branchId as Types.ObjectId, departmentId: second?._id as Types.ObjectId, code: nextCode('S-'),
       name: { ar: 'الخزينه', en: 'Treasury' }, catalogId: null, status: 'active',
       path: `${String(second?.branchId)}/${String(second?._id)}/${String(_id)}`,
     });

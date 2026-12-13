@@ -15,7 +15,7 @@ import {
   type GoldMonthlyMetalFlowDto,
   type GoldPurityWeightDto,
 } from '@ecms/contracts';
-import { type FilterQuery, type Model, type PipelineStage } from 'mongoose';
+import { type QueryFilter, type Model, type PipelineStage } from 'mongoose';
 import { type ScopeSelector } from '../../../shared/types';
 import { scopeClause } from '../shared/scope-clause';
 import { goldBarRepository } from '../bars/bar.repository';
@@ -84,7 +84,7 @@ const monthlyMetalFlow = async <T>(
 
 class GoldDashboardService {
   async stats(scope: ScopeSelector): Promise<GoldDashboardStatsDto> {
-    const inVault = { status: 'in_vault' } as FilterQuery<GoldBarDoc>;
+    const inVault = { status: 'in_vault' } as QueryFilter<GoldBarDoc>;
     const [totalVaults, totalDrawers, totalBars, weightAgg, byMetalAgg, totalCompanies] =
       await Promise.all([
         goldVaultRepository.count({}, scope),
@@ -116,7 +116,7 @@ class GoldDashboardService {
   }
 
   async charts(scope: ScopeSelector): Promise<GoldDashboardChartsDto> {
-    const inVault = { status: 'in_vault' } as FilterQuery<GoldBarDoc>;
+    const inVault = { status: 'in_vault' } as QueryFilter<GoldBarDoc>;
     const match = goldBarRepository.scopedMatch(scope, inVault) as PipelineStage.Match['$match'];
     const branch = scopeClause(scope);
 

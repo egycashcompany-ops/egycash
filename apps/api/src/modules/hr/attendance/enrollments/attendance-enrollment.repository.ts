@@ -1,5 +1,5 @@
 // Enrolment data access. The branch axis and the reason it is declared both live here.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -43,7 +43,7 @@ class AttendanceEnrollmentRepository extends BaseRepository<AttendanceEnrollment
     query: { page: number; pageSize: number; sortBy?: string | undefined; sortDir?: 'asc' | 'desc' | undefined },
     scope: ScopeSelector,
   ): Promise<Paginated<AttendanceEnrollmentDoc>> {
-    const clauses: FilterQuery<AttendanceEnrollmentDoc>[] = [];
+    const clauses: QueryFilter<AttendanceEnrollmentDoc>[] = [];
     if (f.deviceId !== undefined) clauses.push({ deviceId: new Types.ObjectId(f.deviceId) });
     if (f.employeeId !== undefined) clauses.push({ employeeId: new Types.ObjectId(f.employeeId) });
     if (f.search !== undefined) clauses.push({ enrollmentNo: new RegExp(escaped(f.search), 'i') });

@@ -20,7 +20,7 @@ import {
   type Paginated,
   type UpdateFleetMaintenance,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { ConflictError, StaleDocumentError, ValidationError } from '../../../shared/errors';
 import { getDirectoryEmployee, getSelfDirectoryEmployee } from '../../../platform/directory';
 import { auditService } from '../../../platform/audit';
@@ -606,7 +606,7 @@ class FleetMaintenanceService {
    */
   private async scopedFilter(
     query: MaintenanceFilterQuery,
-  ): Promise<{ filter: FilterQuery<FleetMaintenanceVisitDoc>; narrowed: boolean }> {
+  ): Promise<{ filter: QueryFilter<FleetMaintenanceVisitDoc>; narrowed: boolean }> {
     const vehicleIds = await this.vehicleScope(query);
     const filter = fleetMaintenanceRepository.withDriverFilter(
       fleetMaintenanceRepository.visitFilter({
@@ -627,7 +627,7 @@ class FleetMaintenanceService {
 
   private async filterFor(
     query: MaintenanceFilterQuery,
-  ): Promise<FilterQuery<FleetMaintenanceVisitDoc>> {
+  ): Promise<QueryFilter<FleetMaintenanceVisitDoc>> {
     return (await this.scopedFilter(query)).filter;
   }
 

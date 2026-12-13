@@ -152,7 +152,7 @@ describe('moving a person between branches', () => {
     expect(t).toMatchObject({ status: 'failed', payload: null, importCommandId: null });
     expect(t?.message).toMatch(/different person/u);
     expect(
-      await ItFpCommandModel.countDocuments({ transferId: t?._id, kind: 'import_person' }),
+      await ItFpCommandModel.countDocuments({ transferId: t?._id as Types.ObjectId, kind: 'import_person' }),
     ).toBe(0);
   });
 

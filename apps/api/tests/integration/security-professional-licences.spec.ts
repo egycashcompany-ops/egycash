@@ -25,7 +25,10 @@ import { bootPlatform } from '../../src/platform/kernel/bootstrap';
 import { emit } from '../../src/platform/kernel/event-bus';
 import { buildApp } from '../../src/app';
 import { moduleManifests } from '../../src/modules';
-import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import {
+  EmployeeModel,
+  type EmployeeDoc,
+} from '../../src/modules/hr/employee-management/employees/employee.model';
 import { branchService, departmentService, jobTitleService } from '../../src/platform/organization';
 import { authService } from '../../src/platform/auth';
 import { rbacService } from '../../src/platform/rbac';
@@ -203,7 +206,7 @@ beforeAll(async () => {
     employee(LEAVER, '9910043', 'طارق حسن', { status: 'exited' }),
     employee(OTHER_BRANCH, '9910044', 'وجدي سليمان', { branch: otherBranchId }),
     employee(LAPSED, '9910045', 'كريم عادل سعيد'),
-  ]);
+  ] as Partial<EmployeeDoc>[]);
 
   clerk = await mkUser('prl-clerk@ecms.local', [
     'professionalLicence.view',

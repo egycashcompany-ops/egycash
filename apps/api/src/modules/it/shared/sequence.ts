@@ -34,7 +34,7 @@ export const nextSequenceValue = async (key: string): Promise<number> => {
   const doc = await ItSequenceModel.findOneAndUpdate(
     { _id: key },
     { $inc: { value: 1 } },
-    { new: true, upsert: true },
+    { returnDocument: 'after', upsert: true },
   )
     .lean<SequenceDoc>()
     .exec();
@@ -73,7 +73,7 @@ export const reserveSequenceBlock = async (
   const doc = await ItSequenceModel.findOneAndUpdate(
     { _id: key },
     { $inc: { value: count } },
-    { new: true, upsert: true, session },
+    { returnDocument: 'after', upsert: true, session },
   )
     .lean<SequenceDoc>()
     .exec();

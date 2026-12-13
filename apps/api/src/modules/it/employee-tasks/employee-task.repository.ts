@@ -10,7 +10,7 @@
 // wider than `own` would lose sight of their own tasks. So the `$or` is built here, each part from
 // the base repository's own `scopeFilter` over `assignees.branchId` / `.departmentId` /
 // `.sectionId` — one field each, so a match always comes from one assignee.
-import { Types, type ClientSession, type FilterQuery, type UpdateQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type UpdateQuery } from 'mongoose';
 import {
   IT_EMPLOYEE_TASK_ASSIGN,
   IT_EMPLOYEE_TASK_BOARD_MAX,
@@ -32,7 +32,7 @@ import {
   type ItEmployeeTaskImageSub,
 } from './employee-task.model';
 
-type TaskFilter = FilterQuery<ItEmployeeTaskDoc>;
+type TaskFilter = QueryFilter<ItEmployeeTaskDoc>;
 
 const CLOSED: readonly string[] = IT_EMPLOYEE_TASK_CLOSED_STATUSES;
 
@@ -183,7 +183,7 @@ class ItEmployeeTaskRepository extends BaseRepository<ItEmployeeTaskDoc> {
       filters.push({ $or: [{ title: pattern }, { code: pattern }] });
     }
     const groups: TaskFilter[] = [
-      { status: { $nin: [...CLOSED] } },
+      { status: { $nin: [...CLOSED] } } as TaskFilter,
       searching
         ? { status: 'confirmed' }
         : { status: 'confirmed', confirmedAt: { $gte: doneSince } },
@@ -257,7 +257,7 @@ class ItEmployeeTaskRepository extends BaseRepository<ItEmployeeTaskDoc> {
           $push: { images: image },
           $set: { lastActivityAt: image.uploadedAt },
         } as UpdateQuery<ItEmployeeTaskDoc>,
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<ItEmployeeTaskDoc>()
       .exec();
@@ -286,7 +286,7 @@ class ItEmployeeTaskRepository extends BaseRepository<ItEmployeeTaskDoc> {
         {
           $set: { 'images.$.removedAt': at, 'images.$.removedBy': oid(by) },
         } as UpdateQuery<ItEmployeeTaskDoc>,
-        { new: true, session: options.session },
+        { returnDocument: 'after', session: options.session },
       )
       .lean<ItEmployeeTaskDoc>()
       .exec();
@@ -300,7 +300,7 @@ class ItEmployeeTaskRepository extends BaseRepository<ItEmployeeTaskDoc> {
   async countComment(id: string, at: Date, session: ClientSession): Promise<boolean> {
     const result = await this.model
       .updateOne(
-        { _id: oid(id), isDeleted: false, status: { $nin: [...CLOSED] } },
+        { _id: oid(id), isDeleted: false, status: { $nin: [...CLOSED] } } as TaskFilter,
         { $inc: { commentCount: 1 }, $set: { lastActivityAt: at } },
         { session },
       )

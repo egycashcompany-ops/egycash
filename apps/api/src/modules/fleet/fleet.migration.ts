@@ -10,6 +10,7 @@
 //      and vehicles with no license class stay null.
 //   3. RE-RUNNING CHANGES NOTHING. Only vehicles with a legacy value and no reference yet are
 //      touched, and the catalog write is create-if-missing, so a second boot is a no-op.
+import { type QueryFilter, type Types } from 'mongoose';
 import { logger } from '../../infrastructure/logging/logger';
 import { fleetCatalogItemService } from './catalogs/catalog-item.service';
 import { FleetCatalogItemModel } from './catalogs/catalog-item.model';
@@ -20,7 +21,10 @@ import {
 } from './catalogs/catalog-english';
 import { FleetVehicleTypeModel } from './vehicle-types/vehicle-type.model';
 import { FleetVehicleModel } from './vehicles/vehicle.model';
-import { FleetDriverProfileModel } from './driver-profiles/driver-profile.model';
+import {
+  FleetDriverProfileModel,
+  type FleetDriverProfileDoc,
+} from './driver-profiles/driver-profile.model';
 import { FleetOdometerLogModel } from './odometer/odometer.model';
 import { FleetMaintenanceVisitModel } from './maintenance/maintenance.model';
 import { FleetFuelCardModel } from './fuel-cards/fuel-card.model';
@@ -135,7 +139,7 @@ export const migrateViolationTypeSides = async (): Promise<{
     { kind: 'violationType', violationSide: null },
     { _id: 1, name: 1 },
   )
-    .lean<{ _id: unknown; name: { ar: string } }[]>()
+    .lean<{ _id: Types.ObjectId; name: { ar: string } }[]>()
     .exec();
   if (pending.length === 0) return { driver: 0, company: 0 };
 
@@ -191,10 +195,15 @@ export const migrateDriverSpecializations = async (): Promise<{
   unmapped: number;
 }> => {
   const pending = await FleetDriverProfileModel.find(
-    { isDeleted: false, specializationId: null, specialization: { $nin: [null, ''] } },
+    // `''` is outside the schema's enum, so mongoose 9's typed filter needs the cast.
+    {
+      isDeleted: false,
+      specializationId: null,
+      specialization: { $nin: [null, ''] },
+    } as QueryFilter<FleetDriverProfileDoc>,
     { _id: 1, specialization: 1 },
   )
-    .lean<{ _id: unknown; specialization: string | null }[]>()
+    .lean<{ _id: Types.ObjectId; specialization: string | null }[]>()
     .exec();
   if (pending.length === 0) return { converted: 0, unmapped: 0 };
 

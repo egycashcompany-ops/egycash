@@ -44,7 +44,7 @@ import {
   type Paginated,
   type UpdateOperationsShipment,
 } from '@ecms/contracts';
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   AppError,
   BusinessRuleError,
@@ -525,7 +525,7 @@ class OperationsShipmentService {
   }
 
   async list(query: ListOperationsShipmentsQuery): Promise<Paginated<OperationsShipmentDoc>> {
-    const filter: FilterQuery<OperationsShipmentDoc> = {};
+    const filter: QueryFilter<OperationsShipmentDoc> = {};
     if (query.shipmentType !== undefined) filter.shipmentType = query.shipmentType;
     if (query.status !== undefined) filter.status = { $in: query.status };
     if (query.mainBankId !== undefined) filter.mainBankId = query.mainBankId;

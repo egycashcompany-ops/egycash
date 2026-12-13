@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery, type UpdateQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type UpdateQuery } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { collectionReady } from '../mobile-lines/ensure-collection';
 import {
@@ -44,7 +44,7 @@ class ItConsumableMemoRepository extends BaseRepository<ItConsumableMemoDoc> {
         this.baseFilter(undefined, {
           _id: memoId,
           'lines.movementId': movementId,
-        } as FilterQuery<ItConsumableMemoDoc>),
+        } as QueryFilter<ItConsumableMemoDoc>),
         {
           $set: {
             'lines.$.assetId': device?.assetId ?? null,
@@ -54,7 +54,7 @@ class ItConsumableMemoRepository extends BaseRepository<ItConsumableMemoDoc> {
           },
           $inc: { __v: 1 },
         } as UpdateQuery<ItConsumableMemoDoc>,
-        { new: false, session: meta.session },
+        { returnDocument: 'before', session: meta.session },
       )
       .lean<ItConsumableMemoDoc>()
       .exec();

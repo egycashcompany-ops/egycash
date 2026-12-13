@@ -1,5 +1,5 @@
 // Record data access. Both axes declared (D14): a record is about a person.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -24,7 +24,7 @@ class TrainingRecordRepository extends BaseRepository<TrainingRecordDoc> {
     query: { page: number; pageSize: number; sortBy?: string | undefined; sortDir?: 'asc' | 'desc' | undefined },
     scope: ScopeSelector,
   ): Promise<Paginated<TrainingRecordDoc>> {
-    const clauses: FilterQuery<TrainingRecordDoc>[] = [];
+    const clauses: QueryFilter<TrainingRecordDoc>[] = [];
     if (f.employeeId !== undefined) clauses.push({ employeeId: new Types.ObjectId(f.employeeId) });
     if (f.courseId !== undefined) clauses.push({ courseId: new Types.ObjectId(f.courseId) });
     if (f.sessionId !== undefined) clauses.push({ sessionId: new Types.ObjectId(f.sessionId) });

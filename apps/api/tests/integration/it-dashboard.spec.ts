@@ -273,7 +273,7 @@ beforeAll(async () => {
   const d2 = await ItAssetAssignmentModel.findOne({ assetId: idOf('D2'), returnedAt: null }).exec();
   expect(d2?.receiptId).toBeInstanceOf(Types.ObjectId);
   await ItCustodyReceiptModel.updateOne(
-    { _id: d2?.receiptId },
+    { _id: d2?.receiptId as Types.ObjectId },
     {
       $set: {
         signedCopy: {

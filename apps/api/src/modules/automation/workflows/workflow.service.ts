@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   AutomationTriggerSchema,
   type AutomationWorkflowDto,
@@ -293,7 +293,7 @@ class AutomationWorkflowService {
       filter.$or = [{ key: pattern }, { 'name.ar': pattern }, { 'name.en': pattern }];
     }
     return automationWorkflowRepository.list({
-      filter: filter as FilterQuery<AutomationWorkflowDoc>,
+      filter: filter as QueryFilter<AutomationWorkflowDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,

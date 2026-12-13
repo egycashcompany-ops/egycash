@@ -1,5 +1,5 @@
 // Data access only (ADR-003) — the sole place Mongoose is queried for users.
-import { Types, type ClientSession, type FilterQuery, type UpdateQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type UpdateQuery } from 'mongoose';
 import { BaseRepository } from '../../shared/base/base.repository';
 import { orgScopeMatch } from '../../shared/base/org-scope-match';
 import { type ScopeSelector } from '../../shared/types';
@@ -124,7 +124,7 @@ class UserRepository extends BaseRepository<UserDoc> {
   ): Promise<UserDoc[]> {
     const ids = [...new Set(userIds)].filter((id) => Types.ObjectId.isValid(id));
     if (ids.length === 0) return [];
-    const filter: FilterQuery<UserDoc> = {
+    const filter: QueryFilter<UserDoc> = {
       _id: { $in: ids.map((id) => new Types.ObjectId(id)) },
       externalSubject: null,
     };
@@ -256,7 +256,7 @@ class UserRepository extends BaseRepository<UserDoc> {
   async clearActivationByHash(userId: string, tokenHash: string): Promise<boolean> {
     const result = await this.model
       .updateOne(
-        { _id: userId, 'activation.tokenHash': tokenHash, isDeleted: false } as FilterQuery<UserDoc>,
+        { _id: userId, 'activation.tokenHash': tokenHash, isDeleted: false } as QueryFilter<UserDoc>,
         { $set: { 'activation.tokenHash': null, 'activation.expiresAt': null } },
       )
       .exec();
@@ -283,15 +283,15 @@ class UserRepository extends BaseRepository<UserDoc> {
         'externalSubject.subjectType': subjectType,
         'externalSubject.subjectId': new Types.ObjectId(subjectId),
         isDeleted: false,
-      } as FilterQuery<UserDoc>)
+      } as QueryFilter<UserDoc>)
       .lean<UserDoc>()
       .exec();
   }
 
   async updateSecurity(userId: string, update: UpdateQuery<UserDoc>): Promise<UserDoc | null> {
     return this.model
-      .findOneAndUpdate({ _id: userId, isDeleted: false } as FilterQuery<UserDoc>, update, {
-        new: true,
+      .findOneAndUpdate({ _id: userId, isDeleted: false } as QueryFilter<UserDoc>, update, {
+        returnDocument: 'after',
       })
       .lean<UserDoc>()
       .exec();
@@ -301,14 +301,14 @@ class UserRepository extends BaseRepository<UserDoc> {
   async consumeBackupCode(userId: string, codeHash: string): Promise<boolean> {
     const result = await this.model
       .updateOne(
-        { _id: userId, 'security.totp.backupCodeHashes': codeHash } as FilterQuery<UserDoc>,
+        { _id: userId, 'security.totp.backupCodeHashes': codeHash } as QueryFilter<UserDoc>,
         { $pull: { 'security.totp.backupCodeHashes': codeHash } },
       )
       .exec();
     return result.modifiedCount === 1;
   }
 
-  searchFilter(search: string): FilterQuery<UserDoc> {
+  searchFilter(search: string): QueryFilter<UserDoc> {
     const pattern = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     return {
       $or: [

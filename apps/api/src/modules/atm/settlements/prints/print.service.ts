@@ -30,7 +30,7 @@ import {
   type AtmRoutesPrintDto,
   type AtmSettlementPrint,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { auditService } from '../../../../platform/audit';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import {
@@ -407,7 +407,7 @@ class AtmSettlementPrintService {
         { branchId, replenishDate: input.replenishDate },
         input.routeIds === undefined ? {} : { _id: { $in: input.routeIds.map(asId) } },
       ],
-    } as FilterQuery<AtmDispatchRouteDoc>)
+    } as QueryFilter<AtmDispatchRouteDoc>)
       .sort({ order: 1, _id: 1 })
       .lean<AtmDispatchRouteDoc[]>()
       .exec();
@@ -428,7 +428,7 @@ class AtmSettlementPrintService {
           { branchId, replenishDate: input.replenishDate },
           { status: { $in: ['issued', 'prepared'] } },
         ],
-      } as FilterQuery<AtmPlanLineDoc>)
+      } as QueryFilter<AtmPlanLineDoc>)
         .lean<AtmPlanLineDoc[]>()
         .exec(),
       AtmRouteAssignmentModel.find({

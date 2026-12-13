@@ -1,7 +1,7 @@
 // The register of mobile lines (FR-19) — «صفحة لإدارتهم … وبردو بفلتر لكل شبكة مع بيانات كل شبكة»:
 // register, edit, read, list with each line's holder, the per-network figures, a line's history and
 // the custody intervals across lines. The custody actions themselves live in `line-custody.service`.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   IT_MOBILE_NETWORKS,
   asciiDigits,
@@ -134,8 +134,8 @@ class ItMobileLineService {
    * through the line's own pointer to it: a line returned yesterday is not «held» by yesterday's
    * holder.
    */
-  private async registerFilter(query: RegisterFilters): Promise<FilterQuery<ItMobileLineDoc>> {
-    const filter: FilterQuery<ItMobileLineDoc> = {};
+  private async registerFilter(query: RegisterFilters): Promise<QueryFilter<ItMobileLineDoc>> {
+    const filter: QueryFilter<ItMobileLineDoc> = {};
     if (query.networks !== undefined) filter.network = { $in: query.networks };
     if (query.status !== undefined) filter.status = query.status;
     if (query.branchId !== undefined) filter.branchId = new Types.ObjectId(query.branchId);

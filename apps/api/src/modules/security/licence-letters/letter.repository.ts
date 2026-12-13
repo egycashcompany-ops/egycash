@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type ListSecurityLicenceLettersQuery, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
@@ -18,7 +18,7 @@ class SecurityLicenceLetterRepository extends BaseRepository<SecurityLicenceLett
     query: ListSecurityLicenceLettersQuery,
     scope: ScopeSelector,
   ): Promise<Paginated<SecurityLicenceLetterDoc>> {
-    const filter: FilterQuery<SecurityLicenceLetterDoc> = {};
+    const filter: QueryFilter<SecurityLicenceLetterDoc> = {};
     if (query.kind !== undefined) filter.kind = query.kind;
     if (query.employeeId !== undefined) filter.employeeIds = oid(query.employeeId);
     // Newest first and nothing else to choose: a letter is written once, so there is no column

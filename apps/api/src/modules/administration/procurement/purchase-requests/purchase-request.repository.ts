@@ -1,4 +1,4 @@
-import { Types, type FilterQuery, type UpdateQuery } from 'mongoose';
+import { Types, type QueryFilter, type UpdateQuery } from 'mongoose';
 import {
   ADMINISTRATION_MAX_LIST_ATTACHMENTS,
   APPROVAL_PENDING,
@@ -92,7 +92,7 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
    */
   protected override scopeFilter(
     selector: ScopeSelector | undefined,
-  ): FilterQuery<AdministrationPurchaseRequestDoc> {
+  ): QueryFilter<AdministrationPurchaseRequestDoc> {
     if (selector?.scope === 'section') return super.scopeFilter({ ...selector, scope: 'own' });
     return super.scopeFilter(selector);
   }
@@ -102,7 +102,7 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
    * atomic write as every edit, so a submission landing a moment earlier cannot be overtaken by an
    * edit read before it. Built from the guard set, so the filter and the set agree.
    */
-  protected override writeConditions(): FilterQuery<AdministrationPurchaseRequestDoc> {
+  protected override writeConditions(): QueryFilter<AdministrationPurchaseRequestDoc> {
     return { status: { $in: statusesWhere(CONTENT_EDITABLE) } };
   }
 
@@ -151,7 +151,7 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
    * the Cairo month of `createdAt` — the calendar the register's `from` and `to` bound it by.
    */
   async summarize(
-    filter: FilterQuery<AdministrationPurchaseRequestDoc>,
+    filter: QueryFilter<AdministrationPurchaseRequestDoc>,
     scope: ScopeSelector,
   ): Promise<PurchaseRequestCounts> {
     const group = (key: unknown) => [{ $group: { _id: key, count: { $sum: 1 } } }];
@@ -219,7 +219,7 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
           lines: { $not: { $elemMatch: { orderedQty: { $gt: 0 } } } },
         }),
         { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<AdministrationPurchaseRequestDoc>()
       .exec();
@@ -309,7 +309,7 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
           [`approvalSteps.${String(read.entries)}`]: { $exists: false },
         }),
         change,
-        { new: true, ...(arrayFilters.length === 0 ? {} : { arrayFilters }) },
+        { returnDocument: 'after', ...(arrayFilters.length === 0 ? {} : { arrayFilters }) },
       )
       .lean<AdministrationPurchaseRequestDoc>()
       .exec();
@@ -366,7 +366,7 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
   private async linkWrite(
     id: string,
     version: number,
-    condition: FilterQuery<AdministrationPurchaseRequestDoc>,
+    condition: QueryFilter<AdministrationPurchaseRequestDoc>,
     change: UpdateQuery<AdministrationPurchaseRequestDoc>,
     by: string,
     scope: ScopeSelector,
@@ -380,7 +380,7 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
           ...this.writeConditions(),
         }),
         { ...change, $set: { updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<AdministrationPurchaseRequestDoc>()
       .exec();

@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { OperationsShiftTypeModel, type OperationsShiftTypeDoc } from './shift-type.model';
 
@@ -12,7 +12,7 @@ class OperationsShiftTypeRepository extends BaseRepository<OperationsShiftTypeDo
    * A list of types is a dozen rows, never a growing history.
    */
   async listAll(
-    filter: FilterQuery<OperationsShiftTypeDoc> = {},
+    filter: QueryFilter<OperationsShiftTypeDoc> = {},
   ): Promise<OperationsShiftTypeDoc[]> {
     return this.model
       .find({ ...filter, isDeleted: false })

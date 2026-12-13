@@ -68,7 +68,11 @@ describe('next', () => {
       .spyOn(counter.model, 'findOneAndUpdate')
       .mockReturnValue(query({ key: 'k', seq: 8 }) as never);
     expect(await counter.next('k', session)).toBe(8);
-    expect(find).toHaveBeenCalledWith({ key: 'k' }, { $inc: { seq: 1 } }, { new: true, session });
+    expect(find).toHaveBeenCalledWith(
+      { key: 'k' },
+      { $inc: { seq: 1 } },
+      { returnDocument: 'after', session },
+    );
   });
 
   it('refuses with a conflict when the counter does not exist yet', async () => {

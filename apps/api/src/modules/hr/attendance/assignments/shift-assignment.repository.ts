@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type ListShiftAssignmentsQuery, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { ShiftAssignmentModel, type ShiftAssignmentDoc } from './shift-assignment.model';
@@ -16,7 +16,7 @@ class ShiftAssignmentRepository extends BaseRepository<ShiftAssignmentDoc> {
   }
 
   async listAssignments(query: ListShiftAssignmentsQuery): Promise<Paginated<ShiftAssignmentDoc>> {
-    const filter: FilterQuery<ShiftAssignmentDoc> = {};
+    const filter: QueryFilter<ShiftAssignmentDoc> = {};
     if (query.employeeId !== undefined) filter.employeeId = new Types.ObjectId(query.employeeId);
     if (query.shiftId !== undefined) filter.shiftId = new Types.ObjectId(query.shiftId);
     if (query.activeOn !== undefined) {

@@ -5,7 +5,7 @@
 // does not narrow: `scopeFilter` returns an empty filter and `baseFilter` drops it, which is how a
 // department-scoped reader ends up served the whole organization. `training-scope-guards.spec.ts`
 // holds both declarations.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   type Paginated,
   type TrainingEnrollmentStatus,
@@ -54,7 +54,7 @@ class TrainingNominationRepository extends BaseRepository<TrainingNominationDoc>
     query: { page: number; pageSize: number; sortBy?: string | undefined; sortDir?: 'asc' | 'desc' | undefined },
     scope: ScopeSelector,
   ): Promise<Paginated<TrainingNominationDoc>> {
-    const clauses: FilterQuery<TrainingNominationDoc>[] = [];
+    const clauses: QueryFilter<TrainingNominationDoc>[] = [];
     if (f.status !== undefined) clauses.push({ status: { $in: f.status } });
     if (f.sessionId !== undefined) clauses.push({ sessionId: new Types.ObjectId(f.sessionId) });
     if (f.employeeId !== undefined) clauses.push({ employeeId: new Types.ObjectId(f.employeeId) });
@@ -157,7 +157,7 @@ class TrainingEnrollmentRepository extends BaseRepository<TrainingEnrollmentDoc>
     return TrainingEnrollmentModel.findOneAndUpdate(
       { _id: new Types.ObjectId(id), status: 'enrolled', isDeleted: false },
       { $set: { status: 'cancelled', cancelledReason: reason }, $inc: { __v: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<TrainingEnrollmentDoc>()
       .exec();
@@ -172,7 +172,7 @@ class TrainingEnrollmentRepository extends BaseRepository<TrainingEnrollmentDoc>
     query: { page: number; pageSize: number; sortBy?: string | undefined; sortDir?: 'asc' | 'desc' | undefined },
     scope: ScopeSelector,
   ): Promise<Paginated<TrainingEnrollmentDoc>> {
-    const clauses: FilterQuery<TrainingEnrollmentDoc>[] = [];
+    const clauses: QueryFilter<TrainingEnrollmentDoc>[] = [];
     if (f.sessionId !== undefined) clauses.push({ sessionId: new Types.ObjectId(f.sessionId) });
     if (f.employeeId !== undefined) clauses.push({ employeeId: new Types.ObjectId(f.employeeId) });
     if (f.status !== undefined) clauses.push({ status: { $in: f.status } });

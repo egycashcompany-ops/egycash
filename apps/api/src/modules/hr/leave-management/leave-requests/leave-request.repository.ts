@@ -1,7 +1,7 @@
 // Leave request data access. Scoped by the denormalized placement fields; `own` additionally
 // matches the SUBJECT employee's user through `ownerUserField` (C1-R) — the standard
 // repo.list({scope}) idiom stays correct for self-service.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   LEAVE_BLOCKING_STATUSES,
   LEAVE_PENDING_STATUSES,
@@ -36,7 +36,7 @@ class LeaveRequestRepository extends BaseRepository<LeaveRequestDoc> {
     to: Date,
     excludeId?: string,
   ): Promise<LeaveRequestDoc[]> {
-    const filter: FilterQuery<LeaveRequestDoc> = {
+    const filter: QueryFilter<LeaveRequestDoc> = {
       employeeId: new Types.ObjectId(employeeId),
       status: { $in: [...LEAVE_BLOCKING_STATUSES] },
       startDate: { $lte: to },
@@ -115,7 +115,7 @@ class LeaveRequestRepository extends BaseRepository<LeaveRequestDoc> {
 
   /** Any pending request within a scope (the HR queue). */
   async findPendingScoped(scope: ScopeSelector | undefined): Promise<LeaveRequestDoc[]> {
-    const filter: FilterQuery<LeaveRequestDoc> = {
+    const filter: QueryFilter<LeaveRequestDoc> = {
       status: { $in: [...LEAVE_PENDING_STATUSES] },
       isDeleted: false,
     };
@@ -128,7 +128,7 @@ class LeaveRequestRepository extends BaseRepository<LeaveRequestDoc> {
 
   /** Approved/active spans crossing a range (frozen §7 — the team calendar read). */
   async findSpansInRange(from: Date, to: Date, scope: ScopeSelector | undefined): Promise<LeaveRequestDoc[]> {
-    const filter: FilterQuery<LeaveRequestDoc> = {
+    const filter: QueryFilter<LeaveRequestDoc> = {
       status: { $in: ['approved', 'active'] },
       startDate: { $lte: to },
       endDate: { $gte: from },
@@ -154,8 +154,8 @@ class LeaveRequestRepository extends BaseRepository<LeaveRequestDoc> {
       .exec();
   }
 
-  private buildFilter(q: ListLeaveRequestsQuery): FilterQuery<LeaveRequestDoc> {
-    const clauses: FilterQuery<LeaveRequestDoc>[] = [];
+  private buildFilter(q: ListLeaveRequestsQuery): QueryFilter<LeaveRequestDoc> {
+    const clauses: QueryFilter<LeaveRequestDoc>[] = [];
     if (q.status !== undefined && q.status.length > 0) clauses.push({ status: { $in: [...q.status] } });
     if (q.typeId !== undefined && q.typeId.length > 0)
       clauses.push({ typeId: { $in: q.typeId.map((id) => new Types.ObjectId(id)) } });
@@ -163,8 +163,8 @@ class LeaveRequestRepository extends BaseRepository<LeaveRequestDoc> {
     if (q.from !== undefined) clauses.push({ endDate: { $gte: q.from } });
     if (q.to !== undefined) clauses.push({ startDate: { $lte: q.to } });
     if (clauses.length === 0) return {};
-    if (clauses.length === 1) return clauses[0] as FilterQuery<LeaveRequestDoc>;
-    return { $and: clauses } as FilterQuery<LeaveRequestDoc>;
+    if (clauses.length === 1) return clauses[0] as QueryFilter<LeaveRequestDoc>;
+    return { $and: clauses } as QueryFilter<LeaveRequestDoc>;
   }
 
   async listRequests(

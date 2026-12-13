@@ -1,6 +1,6 @@
 // Job Offer data access (Stage 4). Branch-scoped via `branchId` so the platform
 // own/branch/organization machinery (ADR-004, ADR-015) applies uniformly.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import {
@@ -70,8 +70,8 @@ class JobOfferRepository extends BaseRepository<JobOfferDoc> {
    * same atomic write as the change, so a return-to-stage landing mid-request cannot be overtaken
    * by a caller that read the record a moment earlier.
    */
-  protected override writeConditions(): FilterQuery<JobOfferDoc> {
-    return LIVE_ATTEMPT_ONLY as FilterQuery<JobOfferDoc>;
+  protected override writeConditions(): QueryFilter<JobOfferDoc> {
+    return LIVE_ATTEMPT_ONLY as QueryFilter<JobOfferDoc>;
   }
 
   protected override assertWritable(current: JobOfferDoc): void {
@@ -265,10 +265,12 @@ class JobOfferRepository extends BaseRepository<JobOfferDoc> {
       .exec();
   }
 
-  private buildFilter(f: JobOfferListFilter): FilterQuery<JobOfferDoc> {
-    const clauses: FilterQuery<JobOfferDoc>[] = [];
-    if (f.includeSuperseded !== true) clauses.push({ supersededAt: null } as FilterQuery<JobOfferDoc>);
-    if (f.status !== undefined) clauses.push({ status: { $in: f.status } });
+  private buildFilter(f: JobOfferListFilter): QueryFilter<JobOfferDoc> {
+    const clauses: QueryFilter<JobOfferDoc>[] = [];
+    if (f.includeSuperseded !== true) clauses.push({ supersededAt: null } as QueryFilter<JobOfferDoc>);
+    if (f.status !== undefined) {
+      clauses.push({ status: { $in: f.status } } as QueryFilter<JobOfferDoc>);
+    }
     if (f.active === true) clauses.push({ status: { $in: ['waiting', 'draft', 'sent'] } });
     if (f.applicantId !== undefined)
       clauses.push({ applicantId: new Types.ObjectId(f.applicantId) });
@@ -276,9 +278,9 @@ class JobOfferRepository extends BaseRepository<JobOfferDoc> {
     // candidate's placement — and, for branch and department, the axis mirrored from the applicant.
     const placed = (field: 'branchId' | 'departmentId' | 'jobTitleId', ids: readonly string[]) => {
       const oids = { $in: ids.map((id) => new Types.ObjectId(id)) };
-      const unwritten: FilterQuery<JobOfferDoc>[] = [{ [`placementSnapshot.${field}`]: oids }];
+      const unwritten: QueryFilter<JobOfferDoc>[] = [{ [`placementSnapshot.${field}`]: oids }];
       if (field !== 'jobTitleId') unwritten.push({ [field]: oids });
-      return { $or: [{ [`terms.${field}`]: oids }, { terms: null, $or: unwritten }] } as FilterQuery<JobOfferDoc>;
+      return { $or: [{ [`terms.${field}`]: oids }, { terms: null, $or: unwritten }] } as QueryFilter<JobOfferDoc>;
     };
     if (f.branchId !== undefined) clauses.push(placed('branchId', f.branchId));
     if (f.departmentId !== undefined) clauses.push(placed('departmentId', f.departmentId));
@@ -287,24 +289,24 @@ class JobOfferRepository extends BaseRepository<JobOfferDoc> {
       clauses.push(
         (f.hired
           ? { hiredEmployeeId: { $ne: null } }
-          : { hiredEmployeeId: null }) as FilterQuery<JobOfferDoc>,
+          : { hiredEmployeeId: null }) as QueryFilter<JobOfferDoc>,
       );
     }
     if (f.search !== undefined && f.search.trim() !== '') {
       const re = new RegExp(escapeRegExp(f.search.trim()), 'i');
       clauses.push({
         $or: [{ code: re }, { applicantCode: re }, { applicantName: re }],
-      } as FilterQuery<JobOfferDoc>);
+      } as QueryFilter<JobOfferDoc>);
     }
     if (f.respondedFrom !== undefined || f.respondedTo !== undefined) {
       const range: Record<string, Date> = {};
       if (f.respondedFrom !== undefined) range.$gte = f.respondedFrom;
       if (f.respondedTo !== undefined) range.$lte = f.respondedTo;
-      clauses.push({ respondedAt: range } as FilterQuery<JobOfferDoc>);
+      clauses.push({ respondedAt: range } as QueryFilter<JobOfferDoc>);
     }
     if (clauses.length === 0) return {};
-    if (clauses.length === 1) return clauses[0] as FilterQuery<JobOfferDoc>;
-    return { $and: clauses } as FilterQuery<JobOfferDoc>;
+    if (clauses.length === 1) return clauses[0] as QueryFilter<JobOfferDoc>;
+    return { $and: clauses } as QueryFilter<JobOfferDoc>;
   }
 
   async listOffers(params: {

@@ -286,7 +286,7 @@ describe('importing the mobile lines', () => {
       status: 'assigned',
       notes: 'شريحة جهاز تتبع — Suzuki Carry',
     });
-    const carInterval = await ItMobileLineAssignmentModel.findOne({ lineId: tracker?._id })
+    const carInterval = await ItMobileLineAssignmentModel.findOne({ lineId: tracker?._id as Types.ObjectId })
       .lean()
       .exec();
     expect(carInterval).toMatchObject({
@@ -322,7 +322,7 @@ describe('importing the mobile lines', () => {
       currentAssignmentId: null,
       notes: 'خط موقوف، مسجّل باسم موظف ترك العمل: شريف ممدوح فاروق عزمي (9910001)',
     });
-    const history = await ItMobileLineEventModel.find({ subjectId: stopped?._id })
+    const history = await ItMobileLineEventModel.find({ subjectId: stopped?._id as Types.ObjectId })
       .sort({ at: -1, _id: -1 })
       .lean()
       .exec();

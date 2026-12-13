@@ -23,9 +23,9 @@
 // true at the time, and rewriting it to match a later decision is the one thing it must never do.
 //
 // Read and write are separate on purpose: `inspect` is what `--dry-run` runs and touches nothing.
-import { Types } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { AuditLogModel } from '../../../platform/audit/audit.model';
-import { FleetViolationModel } from './violation.model';
+import { FleetViolationModel, type FleetViolationDoc } from './violation.model';
 
 /** One carried fine and the car the trail says it came from. */
 export interface CarriedHomeRestore {
@@ -84,11 +84,12 @@ export const homeFromTrail = (
 
 /** What the trail can give back — READ ONLY. */
 export const inspectCarriedHomes = async (): Promise<CarriedHomeReport> => {
+  // The server's `'number'` alias is not in the driver's `$type` names, hence the cast.
   const carried = await FleetViolationModel.find({
     isDeleted: false,
     kind: 'driver',
     filedYear: { $type: 'number' },
-  })
+  } as unknown as QueryFilter<FleetViolationDoc>)
     .lean()
     .exec();
 

@@ -17,7 +17,7 @@ import {
   type Paginated,
   type UpdateFleetDriverProfile,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
 import { auditService } from '../../../platform/audit';
@@ -410,7 +410,7 @@ class FleetDriverProfileService {
   }
 
   async list(query: ListFleetDriversQuery): Promise<Paginated<FleetDriverProfileDoc>> {
-    const clauses: FilterQuery<FleetDriverProfileDoc>[] = [];
+    const clauses: QueryFilter<FleetDriverProfileDoc>[] = [];
     if (query.specialization !== undefined) {
       clauses.push({ specialization: query.specialization });
     }

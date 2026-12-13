@@ -1,6 +1,6 @@
 // Hiring Documents data access (Stage 6). Branch-scoped via `branchId` so the platform
 // own/branch/organization machinery (ADR-004, ADR-015) applies uniformly.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -30,18 +30,20 @@ class HiringDocumentsRepository extends BaseRepository<HiringDocumentsDoc> {
       .exec();
   }
 
-  private buildFilter(f: HiringDocumentsListFilter): FilterQuery<HiringDocumentsDoc> {
-    const clauses: FilterQuery<HiringDocumentsDoc>[] = [];
-    if (f.status !== undefined) clauses.push({ status: { $in: f.status } });
+  private buildFilter(f: HiringDocumentsListFilter): QueryFilter<HiringDocumentsDoc> {
+    const clauses: QueryFilter<HiringDocumentsDoc>[] = [];
+    if (f.status !== undefined) {
+      clauses.push({ status: { $in: f.status } } as QueryFilter<HiringDocumentsDoc>);
+    }
     if (f.employeeId !== undefined) clauses.push({ employeeId: new Types.ObjectId(f.employeeId) });
     if (f.branchId !== undefined) clauses.push({ branchId: new Types.ObjectId(f.branchId) });
     if (f.search !== undefined && f.search.trim() !== '') {
       const re = new RegExp(escapeRegExp(f.search.trim()), 'i');
-      clauses.push({ employeeCode: re } as FilterQuery<HiringDocumentsDoc>);
+      clauses.push({ employeeCode: re } as QueryFilter<HiringDocumentsDoc>);
     }
     if (clauses.length === 0) return {};
-    if (clauses.length === 1) return clauses[0] as FilterQuery<HiringDocumentsDoc>;
-    return { $and: clauses } as FilterQuery<HiringDocumentsDoc>;
+    if (clauses.length === 1) return clauses[0] as QueryFilter<HiringDocumentsDoc>;
+    return { $and: clauses } as QueryFilter<HiringDocumentsDoc>;
   }
 
   async listHiringDocuments(params: {

@@ -1,6 +1,6 @@
 // Screening data access (Sprint 4.2, Stage 2). Branch-scoped via `branchId` so the
 // platform own/branch/organization machinery (ADR-004, ADR-015) applies uniformly.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import {
@@ -69,8 +69,8 @@ class ScreeningRepository extends BaseRepository<ScreeningDoc> {
    * same atomic write as the change, so a return-to-stage landing mid-request cannot be overtaken
    * by a caller that read the record a moment earlier.
    */
-  protected override writeConditions(): FilterQuery<ScreeningDoc> {
-    return LIVE_ATTEMPT_ONLY as FilterQuery<ScreeningDoc>;
+  protected override writeConditions(): QueryFilter<ScreeningDoc> {
+    return LIVE_ATTEMPT_ONLY as QueryFilter<ScreeningDoc>;
   }
 
   protected override assertWritable(current: ScreeningDoc): void {
@@ -95,7 +95,7 @@ class ScreeningRepository extends BaseRepository<ScreeningDoc> {
     branchId: string | undefined,
     scope?: ScopeSelector,
   ): Promise<ScreeningDoc[]> {
-    const extra: FilterQuery<ScreeningDoc> = { status: 'accepted', isDeleted: false };
+    const extra: QueryFilter<ScreeningDoc> = { status: 'accepted', isDeleted: false };
     if (branchId !== undefined && Types.ObjectId.isValid(branchId)) {
       extra.branchId = new Types.ObjectId(branchId);
     }
@@ -107,10 +107,12 @@ class ScreeningRepository extends BaseRepository<ScreeningDoc> {
       .exec();
   }
 
-  private buildFilter(f: ScreeningListFilter): FilterQuery<ScreeningDoc> {
-    const clauses: FilterQuery<ScreeningDoc>[] = [];
-    if (f.includeSuperseded !== true) clauses.push({ supersededAt: null } as FilterQuery<ScreeningDoc>);
-    if (f.status !== undefined) clauses.push({ status: { $in: f.status } });
+  private buildFilter(f: ScreeningListFilter): QueryFilter<ScreeningDoc> {
+    const clauses: QueryFilter<ScreeningDoc>[] = [];
+    if (f.includeSuperseded !== true) clauses.push({ supersededAt: null } as QueryFilter<ScreeningDoc>);
+    if (f.status !== undefined) {
+      clauses.push({ status: { $in: f.status } } as QueryFilter<ScreeningDoc>);
+    }
     if (f.applicantId !== undefined) clauses.push({ applicantId: new Types.ObjectId(f.applicantId) });
     if (f.applicantIdIn !== undefined) clauses.push({ applicantId: { $in: f.applicantIdIn } });
     if (f.branchId !== undefined)
@@ -119,23 +121,23 @@ class ScreeningRepository extends BaseRepository<ScreeningDoc> {
       // Escaped, so a user typing `.` or `[` searches for that character rather than injecting a
       // pattern. Same shape as the other recruitment queues.
       const re = new RegExp(escapeRegExp(f.search.trim()), 'i');
-      clauses.push({ $or: [{ applicantCode: re }, { applicantName: re }] } as FilterQuery<ScreeningDoc>);
+      clauses.push({ $or: [{ applicantCode: re }, { applicantName: re }] } as QueryFilter<ScreeningDoc>);
     }
     if (f.decidedFrom !== undefined || f.decidedTo !== undefined) {
       const range: Record<string, Date> = {};
       if (f.decidedFrom !== undefined) range.$gte = f.decidedFrom;
       if (f.decidedTo !== undefined) range.$lte = f.decidedTo;
-      clauses.push({ decidedAt: range } as FilterQuery<ScreeningDoc>);
+      clauses.push({ decidedAt: range } as QueryFilter<ScreeningDoc>);
     }
     if (f.createdFrom !== undefined || f.createdTo !== undefined) {
       const range: Record<string, Date> = {};
       if (f.createdFrom !== undefined) range.$gte = f.createdFrom;
       if (f.createdTo !== undefined) range.$lte = f.createdTo;
-      clauses.push({ createdAt: range } as FilterQuery<ScreeningDoc>);
+      clauses.push({ createdAt: range } as QueryFilter<ScreeningDoc>);
     }
     if (clauses.length === 0) return {};
-    if (clauses.length === 1) return clauses[0] as FilterQuery<ScreeningDoc>;
-    return { $and: clauses } as FilterQuery<ScreeningDoc>;
+    if (clauses.length === 1) return clauses[0] as QueryFilter<ScreeningDoc>;
+    return { $and: clauses } as QueryFilter<ScreeningDoc>;
   }
 
   async listScreenings(params: {

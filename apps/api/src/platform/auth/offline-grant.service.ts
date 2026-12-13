@@ -30,7 +30,7 @@
 // class. The PIN's step-up (the password, and the TOTP code where the account has one) is run by
 // the controller through `authService.stepUp`, which hands this service its receipt.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   ErrorCodes,
   OFFLINE_MAX_HOURS,
@@ -528,7 +528,7 @@ export class OfflineGrantService {
           sessionId: oidOrNull(ctx.sessionId),
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<OfflineGrantDoc>()
       .exec();
@@ -623,7 +623,7 @@ export class OfflineGrantService {
   }
 
   /** Every unrevoked grant matching `filter`, revoked with `reason`. Answers how many this call did. */
-  private async revokeWhere(filter: FilterQuery<OfflineGrantDoc>, reason: string): Promise<number> {
+  private async revokeWhere(filter: QueryFilter<OfflineGrantDoc>, reason: string): Promise<number> {
     const grants = await OfflineGrantModel.find({ ...filter, revokedAt: null })
       .lean<OfflineGrantDoc[]>()
       .exec();

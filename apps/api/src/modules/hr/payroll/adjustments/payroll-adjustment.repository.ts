@@ -4,7 +4,7 @@
 // employee first and these rows follow, the same contract pay-item assignments and Personnel
 // Actions have. The organization-wide list (the approval queue) takes a scope of its own, because
 // there is no single employee to inherit from.
-import { Types } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { toMinorUnits, type ListPayrollAdjustmentsQuery, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { NotFoundError } from '../../../../shared/errors';
@@ -106,7 +106,7 @@ class PayrollAdjustmentRepository extends BaseRepository<PayrollAdjustmentDoc> {
       status: { $in: LIVE_STATUSES },
       isDeleted: false,
       ...(excludeId === undefined ? {} : { _id: { $ne: new Types.ObjectId(excludeId) } }),
-    })
+    } as QueryFilter<PayrollAdjustmentDoc>)
       .lean<PayrollAdjustmentDoc>()
       .exec();
   }

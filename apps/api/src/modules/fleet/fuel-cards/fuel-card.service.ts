@@ -1,6 +1,6 @@
 // Fuel cards: the registry of cards, the charging the clerk approves, and the transfers between
 // two cards. Every balance change is written with its movement in ONE transaction.
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   FLEET_DASHBOARD_FUEL_CARD_STATES,
   addDaysYmd,
@@ -228,7 +228,7 @@ class FleetFuelCardService {
    */
   private async filterFor(
     query: FleetFuelCardSummaryQuery,
-  ): Promise<FilterQuery<FleetFuelCardDoc>> {
+  ): Promise<QueryFilter<FleetFuelCardDoc>> {
     return (await this.filtersFor(query)).cards;
   }
 
@@ -238,8 +238,8 @@ class FleetFuelCardService {
    * waiting, a balance below a line). The car set is resolved once for both.
    */
   private async filtersFor(query: FleetFuelCardSummaryQuery): Promise<{
-    cards: FilterQuery<FleetFuelCardDoc>;
-    identity: FilterQuery<FleetFuelCardDoc>;
+    cards: QueryFilter<FleetFuelCardDoc>;
+    identity: QueryFilter<FleetFuelCardDoc>;
   }> {
     const [byCode, byBranch] = await Promise.all([
       query.vehicleCodes === undefined
@@ -579,10 +579,10 @@ class FleetFuelCardService {
   /** «تحويل رصيد بين كارتين» — out of one, into the other, both inside one transaction. */
   async transfer(input: TransferFleetFuelBalance, by: string): Promise<FleetFuelTransferResultDto> {
     const { from, to } = await unitOfWork(async (session) => {
-      const [from, to] = await Promise.all([
-        fleetFuelCardRepository.findLive(input.fromCardId, session),
-        fleetFuelCardRepository.findLive(input.toCardId, session),
-      ]);
+      // One after the other: the MongoDB driver 7 starts a transaction on its first REPLY, so two
+      // first reads sent together both try to start it and the server refuses the second.
+      const from = await fleetFuelCardRepository.findLive(input.fromCardId, session);
+      const to = await fleetFuelCardRepository.findLive(input.toCardId, session);
       if (from === null || to === null) throw new NotFoundError('card not found');
       // «لازم تكون نفس الشركه … وطنيه ل وطنيه ومينفعش وطنيه ل شيل اوت والعكس صحيح»: a balance is
       // the company's money on its own card network, and does not cross to the other one.
@@ -695,10 +695,10 @@ class FleetFuelCardService {
       for (const [t, transfer] of input.transfers.entries()) {
         for (const [g, target] of transfer.targets.entries()) {
           const at = `body.transfers.${t}.targets.${g}`;
-          const [from, to] = await Promise.all([
-            fleetFuelCardRepository.findLive(transfer.fromCardId, session),
-            fleetFuelCardRepository.findLive(target.toCardId, session),
-          ]);
+          // One after the other, as in `transfer`: two reads sent together cannot both start the
+          // transaction under the MongoDB driver 7.
+          const from = await fleetFuelCardRepository.findLive(transfer.fromCardId, session);
+          const to = await fleetFuelCardRepository.findLive(target.toCardId, session);
           if (from === null || to === null) throw new NotFoundError('card not found');
           if (from.company !== to.company) {
             throw new ValidationError([
@@ -992,7 +992,8 @@ class FleetFuelCardService {
               },
             },
           ],
-          { session },
+          // An update pipeline; mongoose 9 refuses one unless asked for it by name.
+          { session, updatePipeline: true },
         ).exec();
       }
       return { line: changed, changes };

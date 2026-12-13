@@ -40,7 +40,7 @@ import {
   type Paginated,
   type ReassignAtmMachineArea,
 } from '@ecms/contracts';
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { auditService } from '../../../platform/audit';
 import { unitOfWork } from '../../../platform/kernel/unit-of-work';
 import { type AuthContext, type ScopeSelector } from '../../../shared/types';
@@ -197,7 +197,7 @@ class AtmMachineService {
     const scope = scopeSelector(ctx, 'atmMachine.view');
     const filter = allOf(machineFilterClauses(query, await spellingsFor(query, scope)));
     return atmMachineRepository.list({
-      filter: filter as FilterQuery<AtmMachineDoc>,
+      filter: filter as QueryFilter<AtmMachineDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,
@@ -215,8 +215,8 @@ class AtmMachineService {
   async summary(query: AtmMachineFilterQuery, ctx: AuthContext): Promise<AtmMachinesSummaryDto> {
     const scope = scopeSelector(ctx, 'atmMachine.view');
     const spellings = await spellingsFor(query, scope);
-    const where = (leave?: AtmMachineFacet): FilterQuery<AtmMachineDoc> =>
-      allOf(machineFilterClauses(query, spellings, leave)) as FilterQuery<AtmMachineDoc>;
+    const where = (leave?: AtmMachineFacet): QueryFilter<AtmMachineDoc> =>
+      allOf(machineFilterClauses(query, spellings, leave)) as QueryFilter<AtmMachineDoc>;
     const [machines, banks, areas, bankOptions, areaOptions] = await Promise.all([
       atmMachineRepository.count(where(), scope),
       atmMachineRepository.distinctIn('bankName', where(), scope),
@@ -429,7 +429,7 @@ class AtmMachineService {
       const existing = await atmMachineRepository.findOne({
         branchId: new Types.ObjectId(branchId),
         machineCode,
-      } as FilterQuery<AtmMachineDoc>);
+      } as QueryFilter<AtmMachineDoc>);
       if (existing === null) {
         unknownCodes.push(machineCode);
         continue;

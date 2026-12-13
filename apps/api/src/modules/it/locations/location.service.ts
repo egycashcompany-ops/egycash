@@ -10,7 +10,7 @@
 // A place never changes branch, and is retired, never deleted: retiring is refused (409) while an
 // asset is held there — the custody would name a place nobody may pick again — and a past
 // consumables issue does not block it (it names the place as it was).
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   type CreateItLocation,
   type ItLocationOptionsQuery,
@@ -109,7 +109,7 @@ class ItLocationService {
     query: ListItLocationsQuery,
     ctx: AuthContext,
   ): Promise<{ page: Paginated<ItLocationDoc>; held: HeldCounts }> {
-    const clauses: FilterQuery<ItLocationDoc>[] = [];
+    const clauses: QueryFilter<ItLocationDoc>[] = [];
     if (query.branchId !== undefined) {
       clauses.push({ branchId: new Types.ObjectId(query.branchId) });
     }

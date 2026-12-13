@@ -64,7 +64,7 @@ import {
 import { operationsCrewRequirementsRepository } from '../../src/modules/operations/crew/crew-requirements.repository';
 import { FleetMaintenanceVisitModel } from '../../src/modules/fleet/maintenance/maintenance.model';
 import { FleetVehicleModel } from '../../src/modules/fleet/vehicles/vehicle.model';
-import { AttendanceDayModel } from '../../src/modules/hr/attendance';
+import { AttendanceDayModel, type AttendanceDayDoc } from '../../src/modules/hr/attendance';
 import { LeaveRequestModel } from '../../src/modules/hr/leave-management/leave-requests/leave-request.model';
 import { type AuthContext } from '../../src/shared/types';
 
@@ -1640,7 +1640,7 @@ describe('Round 22 — who is away cannot be put on a row («لو القائد �
   let freeSpec = ''; // no record, no leave
   let laterAway = ''; // planned first, recorded absent after — a captain-specialist (see below)
 
-  const dayRecord = (employeeId: string, status: string, date = AWAY_DAY) =>
+  const dayRecord = (employeeId: string, status: AttendanceDayDoc['status'], date = AWAY_DAY) =>
     AttendanceDayModel.create({
       employeeId: new Types.ObjectId(employeeId),
       workDate: at(date),

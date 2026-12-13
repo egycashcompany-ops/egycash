@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository, type ListParams } from '../../../shared/base/base.repository';
 import {
@@ -48,7 +48,7 @@ class FleetDriverProfileRepository extends BaseRepository<FleetDriverProfileDoc>
   async listDrivers(
     params: ListParams<FleetDriverProfileDoc>,
   ): Promise<Paginated<FleetDriverProfileDoc>> {
-    const kindFilter: FilterQuery<FleetDriverProfileDoc> = { kind: DRIVER_PROFILE_KIND };
+    const kindFilter: QueryFilter<FleetDriverProfileDoc> = { kind: DRIVER_PROFILE_KIND };
     return this.list({
       ...params,
       filter: { $and: [kindFilter, params.filter ?? {}] },

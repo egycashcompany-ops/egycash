@@ -543,7 +543,7 @@ describe('a leave chain written through the API, and leave run on it (R12)', () 
 // The rungs and readers the fix cases share, PX-1.2's and every later pull request's.
 const UNIT_RUNG = {
   permissionKey: 'leave.approve',
-  level: 'unit',
+  level: 'unit' as const,
   label: { ar: 'مدير الإدارة في الفرع', en: 'Unit manager' },
 };
 const BRANCH_RUNG = {
@@ -1139,7 +1139,7 @@ describe('a chain save names its type’s keys and the row it replaces (PX-1.6: 
     // chain in the requesters' branch, so it answers their requests ahead of the company default.
     // Every override holder and the administrator hold `leave.view` company-wide, so before PX-1.6
     // that rung was staffed, and its holders decided it as their own.
-    const OFF_TYPE_RUNG = { permissionKey: 'leave.view', level: 'organization', label: null };
+    const OFF_TYPE_RUNG = { permissionKey: 'leave.view', level: 'organization' as const, label: null };
     const stored = await ApprovalWorkflowModel.create({
       requestType: 'hr.leave',
       departmentCatalogId: new Types.ObjectId(CATALOG_ID),
@@ -1178,7 +1178,7 @@ describe('a chain save names its type’s keys and the row it replaces (PX-1.6: 
     // rung on `leave.view`, which every override holder holds company-wide. Before PX-1.6 a reader
     // was measured against every rung, so a `leave.view` holder stood on rung 1, above the waiting
     // rung, and decided it early, covering the unit rung and approving the request.
-    const OFF_TYPE_RUNG = { permissionKey: 'leave.view', level: 'organization', label: null };
+    const OFF_TYPE_RUNG = { permissionKey: 'leave.view', level: 'organization' as const, label: null };
     const stored = await ApprovalWorkflowModel.create({
       requestType: 'hr.leave',
       departmentCatalogId: new Types.ObjectId(CATALOG_ID),

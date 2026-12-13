@@ -1,5 +1,5 @@
 // Device data access. BOTH the branch axis and the reason it is declared live here.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -37,7 +37,7 @@ class AttendanceDeviceRepository extends BaseRepository<AttendanceDeviceDoc> {
     query: { page: number; pageSize: number; sortBy?: string | undefined; sortDir?: 'asc' | 'desc' | undefined },
     scope: ScopeSelector,
   ): Promise<Paginated<AttendanceDeviceDoc>> {
-    const clauses: FilterQuery<AttendanceDeviceDoc>[] = [];
+    const clauses: QueryFilter<AttendanceDeviceDoc>[] = [];
     if (f.branchId !== undefined) clauses.push({ branchId: new Types.ObjectId(f.branchId) });
     if (f.isActive !== undefined) clauses.push({ isActive: f.isActive });
     if (f.search !== undefined) {

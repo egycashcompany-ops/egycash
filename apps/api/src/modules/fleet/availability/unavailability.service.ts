@@ -9,7 +9,7 @@ import {
   type Paginated,
   type UpdateFleetUnavailability,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { ValidationError } from '../../../shared/errors';
 import { auditService } from '../../../platform/audit';
 import { emit } from '../../../platform/kernel/event-bus';
@@ -79,7 +79,7 @@ class FleetUnavailabilityService {
   }
 
   async list(query: ListFleetUnavailabilityQuery): Promise<Paginated<FleetUnavailabilityDoc>> {
-    const clauses: FilterQuery<FleetUnavailabilityDoc>[] = [];
+    const clauses: QueryFilter<FleetUnavailabilityDoc>[] = [];
     if (query.employeeId !== undefined) {
       clauses.push({ employeeId: new Types.ObjectId(query.employeeId) });
     }

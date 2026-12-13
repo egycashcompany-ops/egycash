@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { NotFoundError } from '../../../shared/errors';
 import { type ScopeSelector } from '../../../shared/types';
@@ -44,7 +44,7 @@ class ItAssetRepository extends BaseRepository<ItAssetDoc> {
    * chosen beside it). Not ordered here: Mongo would order them by code point, and the list is read
    * in Arabic order, which the service applies.
    */
-  async distinctNames(scope: ScopeSelector, filter?: FilterQuery<ItAssetDoc>): Promise<unknown[]> {
+  async distinctNames(scope: ScopeSelector, filter?: QueryFilter<ItAssetDoc>): Promise<unknown[]> {
     return this.model.distinct('name', this.baseFilter(scope, filter)).exec();
   }
 
@@ -54,7 +54,7 @@ class ItAssetRepository extends BaseRepository<ItAssetDoc> {
    * entry (FR-5), and bounded: the panel shows a handful, never a page.
    */
   async newestRegistered(
-    filter: FilterQuery<ItAssetDoc>,
+    filter: QueryFilter<ItAssetDoc>,
     scope: ScopeSelector,
     limit: number,
   ): Promise<ItAssetDoc[]> {
@@ -95,7 +95,7 @@ class ItAssetRepository extends BaseRepository<ItAssetDoc> {
    * ONE read: the caller wants the set, never the documents.
    */
   async idsMatching(
-    filter: FilterQuery<ItAssetDoc>,
+    filter: QueryFilter<ItAssetDoc>,
     scope?: ScopeSelector,
   ): Promise<Types.ObjectId[]> {
     const rows = await this.model

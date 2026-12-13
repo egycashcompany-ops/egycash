@@ -15,7 +15,7 @@ import {
   type AtmLayoutImportResultDto,
   type LayoutImportFields,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { ConflictError, ForbiddenError } from '../../../../shared/errors';
 import { scopeSelector, type AuthContext } from '../../../../shared/types';
 import { AtmMachineModel, type AtmMachineDoc } from '../../machines/machine.model';
@@ -62,7 +62,7 @@ const loadWorld = async (
         branchScopeMatch(scopeSelector(ctx, VIEW)),
         { branchId: new Types.ObjectId(branchId) },
       ],
-    } as FilterQuery<AtmMachineDoc>,
+    } as QueryFilter<AtmMachineDoc>,
     { machineCode: 1, name: 1, area: 1, bankName: 1, isActive: 1 },
   )
     .lean<WorldMachine[]>()

@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository, type ListParams } from '../../../shared/base/base.repository';
 import { FleetUnavailabilityModel, type FleetUnavailabilityDoc } from './unavailability.model';
@@ -9,7 +9,7 @@ class FleetUnavailabilityRepository extends BaseRepository<FleetUnavailabilityDo
   }
 
   /** Rows whose [from, to] covers the date — the roster's availability question (§4.5). */
-  coversDateFilter(date: Date): FilterQuery<FleetUnavailabilityDoc> {
+  coversDateFilter(date: Date): QueryFilter<FleetUnavailabilityDoc> {
     return { from: { $lte: date }, to: { $gte: date } };
   }
 

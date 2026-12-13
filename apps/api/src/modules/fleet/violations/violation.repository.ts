@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { FLEET_UNKNOWN_DRIVER_NAME, type Paginated } from '@ecms/contracts';
 import { BaseRepository, type ListParams } from '../../../shared/base/base.repository';
 import { VEHICLE_CODE_SORT } from '../vehicles/vehicle.repository';
@@ -192,8 +192,8 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
    * both halves. A statement row's `amount` is already its count × unit value, so a row adds its
    * amount as the rollup's `outstanding*Amount` does. Unrounded — the caller rounds to the piastre.
    */
-  async outstandingAmount(filter: FilterQuery<FleetViolationDoc>): Promise<number> {
-    const owed: FilterQuery<FleetViolationDoc> = { collected: { $ne: true } };
+  async outstandingAmount(filter: QueryFilter<FleetViolationDoc>): Promise<number> {
+    const owed: QueryFilter<FleetViolationDoc> = { collected: { $ne: true } };
     const [row] = await this.model
       .aggregate<{ amount: number }>([
         {
@@ -238,9 +238,9 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     dateFrom?: Date | undefined;
     /** …up to this instant (`$lte`) — the LAST instant of a calendar day, the whole day again. */
     dateBefore?: Date | undefined;
-  }): FilterQuery<FleetViolationDoc> {
-    const clauses: FilterQuery<FleetViolationDoc>[] = [];
-    if (query.kind !== undefined) clauses.push({ kind: query.kind });
+  }): QueryFilter<FleetViolationDoc> {
+    const clauses: QueryFilter<FleetViolationDoc>[] = [];
+    if (query.kind !== undefined) clauses.push({ kind: query.kind } as QueryFilter<FleetViolationDoc>);
     if (query.vehicleId !== undefined) {
       clauses.push({ vehicleId: new Types.ObjectId(query.vehicleId) });
     }
@@ -249,7 +249,7 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     }
     const unknown = query.unknownDriver === 'true';
     if (query.driverEmployeeId !== undefined || unknown) {
-      const drivers: FilterQuery<FleetViolationDoc>[] = [];
+      const drivers: QueryFilter<FleetViolationDoc>[] = [];
       if (query.driverEmployeeId !== undefined) {
         drivers.push({
           driverEmployeeId: { $in: query.driverEmployeeId.map((id) => new Types.ObjectId(id)) },
@@ -264,7 +264,7 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
         });
       }
       clauses.push(
-        drivers.length === 1 ? (drivers[0] as FilterQuery<FleetViolationDoc>) : { $or: drivers },
+        drivers.length === 1 ? (drivers[0] as QueryFilter<FleetViolationDoc>) : { $or: drivers },
       );
     }
     if (query.amount !== undefined) clauses.push({ amount: query.amount });
@@ -305,11 +305,11 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
    * either — «٢٠٢٤ و٢٠٢٦» is a perfectly ordinary comparison — so a `$gte`/`$lt` span would
    * quietly widen the question to include the year between them.
    */
-  private static yearsClause(years: readonly number[]): FilterQuery<FleetViolationDoc> {
+  private static yearsClause(years: readonly number[]): QueryFilter<FleetViolationDoc> {
     return { $or: violationYearBranches(years) };
   }
 
-  private static yearClause(year: number): FilterQuery<FleetViolationDoc> {
+  private static yearClause(year: number): QueryFilter<FleetViolationDoc> {
     return { $or: violationYearBranches([year]) };
   }
 
@@ -397,8 +397,11 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
         },
       ],
       // OMITTED rather than passed as undefined — `exactOptionalPropertyTypes` draws that
-      // distinction and mongoose's update options take a session or no key at all.
-      meta.session === undefined ? {} : { session: meta.session },
+      // distinction and mongoose's update options take a session or no key at all. And
+      // `updatePipeline`, which mongoose 9 asks for by name before it sends a pipeline.
+      meta.session === undefined
+        ? { updatePipeline: true }
+        : { session: meta.session, updatePipeline: true },
     );
     return result.modifiedCount;
   }
@@ -435,7 +438,9 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
           },
         },
       ],
-      meta.session === undefined ? {} : { session: meta.session },
+      meta.session === undefined
+        ? { updatePipeline: true }
+        : { session: meta.session, updatePipeline: true },
     );
     return result.modifiedCount;
   }
@@ -471,7 +476,7 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
       vehicleCodes?: readonly string[] | undefined;
     },
   ): Promise<DriverFineGroup[]> {
-    const clauses: FilterQuery<FleetViolationDoc>[] = [
+    const clauses: QueryFilter<FleetViolationDoc>[] = [
       { kind: 'driver' },
       // `$ne: true` and not `false`: the rollup's `$not: ['$collected']` counts a row whose flag
       // is missing as owed, and so must this.
@@ -522,7 +527,7 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
    * `kind: 'driver'` is asked here as well as by the caller: a company statement carries a year and
    * no day, and is never a period's — even under «هذه السنة».
    */
-  async periodDigest(filter: FilterQuery<FleetViolationDoc>): Promise<ViolationPeriodSums> {
+  async periodDigest(filter: QueryFilter<FleetViolationDoc>): Promise<ViolationPeriodSums> {
     const owed = { $ne: ['$collected', true] };
     const [facets] = await this.model
       .aggregate<{
@@ -599,7 +604,7 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
      * overwrite the first, and the board would answer for every year the moment a car was picked
      * — a filter silently widening, which is the failure this whole endpoint has just had.
      */
-    const clauses: FilterQuery<FleetViolationDoc>[] = [];
+    const clauses: QueryFilter<FleetViolationDoc>[] = [];
     // No years asked for means EVERY year — the board is read as a history, and «all of them»
     // is the answer an absent clause gives, not an empty `$or` that would match nothing.
     if (years !== undefined && years.length > 0) {
@@ -608,7 +613,7 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     if (scope?.vehicleIds !== undefined) {
       clauses.push(byVehicleOrBookCode(scope.vehicleIds, scope.vehicleCodes));
     }
-    const match: FilterQuery<FleetViolationDoc> = {
+    const match: QueryFilter<FleetViolationDoc> = {
       isDeleted: false,
       ...(clauses.length === 0 ? {} : { $and: clauses }),
     };
@@ -837,7 +842,7 @@ class FleetGrievanceRepository extends BaseRepository<FleetGrievanceDoc> {
     years: readonly number[] | undefined,
     vehicleIds?: readonly string[] | undefined,
   ): Promise<FleetGrievanceDoc[]> {
-    const filter: FilterQuery<FleetGrievanceDoc> = {
+    const filter: QueryFilter<FleetGrievanceDoc> = {
       isDeleted: false,
       // Nothing ticked is every year, exactly as it is for the sums beside it.
       ...(years === undefined || years.length === 0 ? {} : { year: { $in: [...years] } }),
@@ -871,17 +876,17 @@ class FleetGrievanceRepository extends BaseRepository<FleetGrievanceDoc> {
  *
  * Exported for its own test: it is pure, and it is where a multi-year filter goes wrong quietly.
  */
-export const violationYearBranches = (years: readonly number[]): FilterQuery<FleetViolationDoc>[] =>
+export const violationYearBranches = (years: readonly number[]): QueryFilter<FleetViolationDoc>[] =>
   years.flatMap((year) => [
-    { kind: 'vehicle', year } as FilterQuery<FleetViolationDoc>,
+    { kind: 'vehicle', year } as QueryFilter<FleetViolationDoc>,
     // Carried onto this year's statement, whatever day it happened on.
-    { kind: 'driver', filedYear: year } as FilterQuery<FleetViolationDoc>,
+    { kind: 'driver', filedYear: year } as QueryFilter<FleetViolationDoc>,
     // …and the ordinary case: nobody moved it, so its own date says which year it is in.
     {
       kind: 'driver',
       filedYear: null,
       date: { $gte: new Date(Date.UTC(year, 0, 1)), $lt: new Date(Date.UTC(year + 1, 0, 1)) },
-    } as FilterQuery<FleetViolationDoc>,
+    } as QueryFilter<FleetViolationDoc>,
   ]);
 
 /**
@@ -901,7 +906,7 @@ export const violationYearBranches = (years: readonly number[]): FilterQuery<Fle
  *
  * Exported and pure for its test — a filter is where a sweep goes wrong quietly.
  */
-export const violationsRecordedBefore = (cutoff: Date): FilterQuery<FleetViolationDoc> => ({
+export const violationsRecordedBefore = (cutoff: Date): QueryFilter<FleetViolationDoc> => ({
   isDeleted: false,
   createdAt: { $lt: cutoff },
   fromOldBook: { $ne: true },
@@ -919,7 +924,7 @@ export const violationsRecordedBefore = (cutoff: Date): FilterQuery<FleetViolati
  * owner said stays as it is; so it is left, and the book's figure for that year is then reported
  * beside it (`grievancesKept`) instead of written over it.
  */
-export const grievancesRecordedBefore = (cutoff: Date): FilterQuery<FleetGrievanceDoc> => ({
+export const grievancesRecordedBefore = (cutoff: Date): QueryFilter<FleetGrievanceDoc> => ({
   isDeleted: false,
   createdAt: { $lt: cutoff },
   updatedAt: { $lt: cutoff },

@@ -73,7 +73,7 @@ export const takeNoteSerials = async (
   const counter = await AtmNoteCounterModel.findOneAndUpdate(
     { key },
     { $inc: { seq: n } },
-    { new: true, session },
+    { returnDocument: 'after', session },
   )
     .lean<AtmNoteCounterDoc>()
     .exec();

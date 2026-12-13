@@ -953,7 +953,7 @@ class AuthService {
         },
         $push: { usedTokenHashes: { $each: [presentedHash], $slice: -USED_HASHES_KEPT } },
       },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<SessionDoc>()
       .exec();

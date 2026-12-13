@@ -1,5 +1,5 @@
 // Data access for files + version groups (ADR-003).
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { type EntityRef } from '@ecms/contracts';
 import { BaseRepository } from '../../shared/base/base.repository';
 import { NotFoundError } from '../../shared/errors';
@@ -27,7 +27,7 @@ class FileRepository extends BaseRepository<FileDoc> {
     const group = await FileGroupModel.findOneAndUpdate(
       { _id: groupId },
       { $inc: { latestVersion: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<FileGroupDoc>()
       .exec();
@@ -44,7 +44,7 @@ class FileRepository extends BaseRepository<FileDoc> {
 
   async listVersions(groupId: Types.ObjectId): Promise<FileDoc[]> {
     return this.model
-      .find({ groupId, isDeleted: false } as FilterQuery<FileDoc>)
+      .find({ groupId, isDeleted: false } as QueryFilter<FileDoc>)
       .sort({ fileVersion: -1 })
       .lean<FileDoc[]>()
       .exec();
@@ -86,7 +86,7 @@ class FileRepository extends BaseRepository<FileDoc> {
       'entityRef.entityType': ref.entityType,
     };
     const doc = await this.model
-      .findOne({ _id: new Types.ObjectId(fileId), ...owned } as FilterQuery<FileDoc>)
+      .findOne({ _id: new Types.ObjectId(fileId), ...owned } as QueryFilter<FileDoc>)
       .select({ groupId: 1 })
       .session(session)
       .lean<{ groupId: Types.ObjectId }>()
@@ -99,7 +99,7 @@ class FileRepository extends BaseRepository<FileDoc> {
       .session(session)
       .exec();
     const moved = await this.model
-      .updateMany({ groupId: doc.groupId, ...owned } as FilterQuery<FileDoc>, {
+      .updateMany({ groupId: doc.groupId, ...owned } as QueryFilter<FileDoc>, {
         $set: { 'entityRef.entityId': entityId },
       })
       .session(session)
@@ -159,7 +159,7 @@ class FileRepository extends BaseRepository<FileDoc> {
   async uploadedAtByIds(ids: readonly string[]): Promise<Map<string, Date>> {
     if (ids.length === 0) return new Map();
     const docs = await this.model
-      .find({ _id: { $in: [...ids] } } as FilterQuery<FileDoc>)
+      .find({ _id: { $in: [...ids] } } as QueryFilter<FileDoc>)
       .select({ uploadedAt: 1 })
       .lean<Array<Pick<FileDoc, '_id' | 'uploadedAt'>>>()
       .exec();
@@ -179,7 +179,7 @@ class FileRepository extends BaseRepository<FileDoc> {
       'entityRef.moduleId': moduleId,
       'entityRef.entityType': { $in: [...entityTypes] },
       'entityRef.entityId': { $in: [...entityIds] },
-    } as FilterQuery<FileDoc>);
+    } as QueryFilter<FileDoc>);
     return new Set(found.map((value) => String(value)));
   }
 

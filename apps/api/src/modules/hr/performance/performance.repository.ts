@@ -7,7 +7,7 @@
 // a department-scoped reader is served the whole organization. So the requirement is held in
 // source by `performance-scope-guards.spec.ts`, which names the review as needing both and the
 // cycle as exempt — an exemption stated is a decision; an exemption assumed is F-B1-1 again.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   type Paginated,
   type PerformanceCycleStatus,
@@ -72,14 +72,14 @@ class PerformanceCycleRepository extends BaseRepository<PerformanceCycleDoc> {
     },
     scope: ScopeSelector,
   ): Promise<Paginated<PerformanceCycleDoc>> {
-    const clauses: FilterQuery<PerformanceCycleDoc>[] = [];
+    const clauses: QueryFilter<PerformanceCycleDoc>[] = [];
     if (f.status !== undefined) clauses.push({ status: { $in: f.status } });
     if (f.search !== undefined && f.search.trim() !== '') {
       const pattern = escaped(f.search);
       clauses.push({ $or: [{ 'name.ar': pattern }, { 'name.en': pattern }] });
     }
     return this.list({
-      filter: (clauses.length === 0 ? {} : { $and: clauses }) as FilterQuery<PerformanceCycleDoc>,
+      filter: (clauses.length === 0 ? {} : { $and: clauses }) as QueryFilter<PerformanceCycleDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,
@@ -113,8 +113,8 @@ class PerformanceReviewRepository extends BaseRepository<PerformanceReviewDoc> {
    * record had no such seam; here the seam is the guard, and the spec beside it proves the seam
    * is declared rather than counting the callers who respect it.
    */
-  protected override writeConditions(): FilterQuery<PerformanceReviewDoc> {
-    return { status: { $nin: ['finalized', 'excused'] } } as FilterQuery<PerformanceReviewDoc>;
+  protected override writeConditions(): QueryFilter<PerformanceReviewDoc> {
+    return { status: { $nin: ['finalized', 'excused'] } } as QueryFilter<PerformanceReviewDoc>;
   }
 
   /**
@@ -140,7 +140,7 @@ class PerformanceReviewRepository extends BaseRepository<PerformanceReviewDoc> {
     },
     scope: ScopeSelector,
   ): Promise<Paginated<PerformanceReviewDoc>> {
-    const clauses: FilterQuery<PerformanceReviewDoc>[] = [];
+    const clauses: QueryFilter<PerformanceReviewDoc>[] = [];
     if (f.cycleId !== undefined) clauses.push({ cycleId: new Types.ObjectId(f.cycleId) });
     if (f.employeeId !== undefined) clauses.push({ employeeId: new Types.ObjectId(f.employeeId) });
     if (f.evaluatorId !== undefined)
@@ -155,7 +155,7 @@ class PerformanceReviewRepository extends BaseRepository<PerformanceReviewDoc> {
       clauses.push({ $or: [{ employeeName: pattern }, { employeeCode: pattern }] });
     }
     return this.list({
-      filter: (clauses.length === 0 ? {} : { $and: clauses }) as FilterQuery<PerformanceReviewDoc>,
+      filter: (clauses.length === 0 ? {} : { $and: clauses }) as QueryFilter<PerformanceReviewDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,
@@ -291,7 +291,7 @@ class PerformanceReviewRepository extends BaseRepository<PerformanceReviewDoc> {
         $set: { status: 'excused', excusedAt: new Date(), excusedBy: null, excusedReason: reason },
         $inc: { __v: 1 },
       },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<PerformanceReviewDoc>()
       .exec();
@@ -338,7 +338,7 @@ class PerformanceGoalRepository extends BaseRepository<PerformanceGoalDoc> {
     },
     scope: ScopeSelector,
   ): Promise<Paginated<PerformanceGoalDoc>> {
-    const clauses: FilterQuery<PerformanceGoalDoc>[] = [];
+    const clauses: QueryFilter<PerformanceGoalDoc>[] = [];
     if (f.reviewId !== undefined) clauses.push({ reviewId: new Types.ObjectId(f.reviewId) });
     if (f.cycleId !== undefined) clauses.push({ cycleId: new Types.ObjectId(f.cycleId) });
     if (f.employeeId !== undefined) clauses.push({ employeeId: new Types.ObjectId(f.employeeId) });
@@ -348,7 +348,7 @@ class PerformanceGoalRepository extends BaseRepository<PerformanceGoalDoc> {
       clauses.push({ $or: [{ title: pattern }, { employeeName: pattern }] });
     }
     return this.list({
-      filter: (clauses.length === 0 ? {} : { $and: clauses }) as FilterQuery<PerformanceGoalDoc>,
+      filter: (clauses.length === 0 ? {} : { $and: clauses }) as QueryFilter<PerformanceGoalDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,

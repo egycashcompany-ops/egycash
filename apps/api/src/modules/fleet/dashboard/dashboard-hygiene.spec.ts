@@ -3,7 +3,7 @@
 //   · ONE clock — `new Date(` appears in the controller alone; no `Date.now(` anywhere. Every other
 //     file gets the instant it is handed (R-01: one Cairo `today` per request);
 //   · NO FILTER OF ITS OWN — no query operator (`$match`, `$in`, `$gte` …), no model, no mongoose,
-//     no `FilterQuery`, and none of the field names the owning modules filter on written as a key.
+//     no `QueryFilter`, and none of the field names the owning modules filter on written as a key.
 //     A figure counted here with its own spelling of a filter would drift from the screen it links to;
 //   · THE OLD LANDING READ IS GONE — its service, repository and `'/'` route (P1-13).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -52,7 +52,7 @@ describe('dashboard/ hygiene', () => {
       expect(body, name).not.toMatch(
         /\b(isDeleted|licenseExpiresAt|outDate|inDate|occurredAt)\s*:/,
       );
-      expect(body, name).not.toMatch(/from 'mongoose'|FilterQuery|\.model'/);
+      expect(body, name).not.toMatch(/from 'mongoose'|QueryFilter|\.model'/);
       expect(body, name).not.toMatch(/\.aggregate\(|\.find\(\{|countDocuments/);
     }
   });

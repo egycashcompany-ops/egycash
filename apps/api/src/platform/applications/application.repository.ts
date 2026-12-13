@@ -1,4 +1,4 @@
-import { type FilterQuery } from 'mongoose';
+import { type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../shared/base/base.repository';
 import { ApplicationModel, type ApplicationDoc } from './application.model';
 
@@ -28,7 +28,7 @@ class ApplicationRepository extends BaseRepository<ApplicationDoc> {
     hubRoutes: readonly string[] = [],
   ): Promise<ApplicationDoc[]> {
     if (permissionKeys.length === 0 && hubRoutes.length === 0) return [];
-    const either: FilterQuery<ApplicationDoc>[] = [
+    const either: QueryFilter<ApplicationDoc>[] = [
       { permissionKey: { $in: [...new Set(permissionKeys)] } },
     ];
     if (hubRoutes.length > 0) {

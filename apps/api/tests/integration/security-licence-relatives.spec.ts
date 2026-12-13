@@ -27,7 +27,10 @@ import { bootPlatform } from '../../src/platform/kernel/bootstrap';
 import { buildApp } from '../../src/app';
 import { moduleManifests } from '../../src/modules';
 import { branchService, departmentService } from '../../src/platform/organization';
-import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import {
+  EmployeeModel,
+  type EmployeeDoc,
+} from '../../src/modules/hr/employee-management/employees/employee.model';
 import { SecurityLicenceRelativesModel } from '../../src/modules/security/licence-relatives';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { authService } from '../../src/platform/auth';
@@ -206,7 +209,7 @@ beforeAll(async () => {
     )
   )._id as Types.ObjectId;
 
-  await EmployeeModel.create([employee(GUARD, '0051', 'محمود محمد محمود أحمد', BRANCH)]);
+  await EmployeeModel.create([employee(GUARD, '0051', 'محمود محمد محمود أحمد', BRANCH)] as Partial<EmployeeDoc>[]);
 
   clerkToken = await clerk('rel-clerk@ecms.local', [
     'licenceRelatives.view',
@@ -420,7 +423,7 @@ describe('GET /print — the paper', () => {
 
   it('answers 404 for a guard no form has been filled for', async () => {
     const nobody = new Types.ObjectId();
-    await EmployeeModel.create([employee(nobody, '0052', 'سامح فؤاد إبراهيم', BRANCH)]);
+    await EmployeeModel.create([employee(nobody, '0052', 'سامح فؤاد إبراهيم', BRANCH)] as Partial<EmployeeDoc>[]);
     expect((await print(sensitiveToken, nobody)).status).toBe(404);
   });
 });

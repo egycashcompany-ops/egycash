@@ -86,12 +86,14 @@ export const collectRefPaths = (schema: Schema, prefix = ''): RefPath[] => {
       }
       continue;
     }
-    const caster = (type as { caster?: { instance?: string } }).caster;
+    // The element type of a plain array: `embeddedSchemaType` since mongoose 9, which removed the
+    // `caster` this read before. Missing it would skip every `*DepartmentIds` array silently.
+    const element = (type as { embeddedSchemaType?: { instance?: string } }).embeddedSchemaType;
     if (instance === 'ObjectId' && isDepartmentScalar(path)) {
       out.push({ path, kind: 'scalar' });
       continue;
     }
-    if (instance === 'Array' && caster?.instance === 'ObjectId' && isDepartmentArray(path)) {
+    if (instance === 'Array' && element?.instance === 'ObjectId' && isDepartmentArray(path)) {
       out.push({ path, kind: 'idArray' });
     }
   }

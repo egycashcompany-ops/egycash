@@ -9,7 +9,7 @@
 //     history keeps naming something real. Deletion stays available only while nothing uses it —
 //     PY-1 left that guard to the phase that created the first consumer, and PY-2 (employee
 //     assignments) is it, so `softDelete` now refuses an item any employee is assigned.
-import { type FilterQuery } from 'mongoose';
+import { type QueryFilter } from 'mongoose';
 import {
   type CreatePayItem,
   type ListPayItemsQuery,
@@ -115,7 +115,7 @@ class PayItemService {
       filter.$or = [{ 'name.ar': pattern }, { 'name.en': pattern }, { code: pattern }];
     }
     return payItemRepository.list({
-      filter: filter as FilterQuery<PayItemDoc>,
+      filter: filter as QueryFilter<PayItemDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy ?? 'sortOrder',

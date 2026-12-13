@@ -20,7 +20,7 @@ import {
   type LocalizedString,
   type RefusedApplicantFolderDto,
 } from '@ecms/contracts';
-import { type FilterQuery, type Types } from 'mongoose';
+import { type QueryFilter, type Types } from 'mongoose';
 import { logger } from '../../../../infrastructure/logging/logger';
 import { auditService } from '../../../../platform/audit';
 import { fileService, type FileAccessIntent, type FileDoc } from '../../../../platform/files';
@@ -251,7 +251,7 @@ class ApplicantFolderService {
    * folders, a page that comes back blank while later pages have folders on them.
    */
   private async hiddenFolderIds(
-    filter: FilterQuery<ApplicantDoc>,
+    filter: QueryFilter<ApplicantDoc>,
   ): Promise<Types.ObjectId[]> {
     const nominated = await ApplicantModel.find({
       ...filter,
@@ -276,7 +276,7 @@ class ApplicantFolderService {
     ctx: AuthContext,
     query: ListApplicantFoldersQuery,
   ): Promise<{ items: ApplicantFolderDto[]; total: number }> {
-    const filter: FilterQuery<ApplicantDoc> = { isDeleted: false };
+    const filter: QueryFilter<ApplicantDoc> = { isDeleted: false };
     const search = query.search?.trim() ?? '';
     if (search !== '') {
       const digits = search.replace(/\D/g, '');

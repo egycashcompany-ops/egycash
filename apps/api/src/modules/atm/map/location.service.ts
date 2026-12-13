@@ -43,7 +43,7 @@ import {
   type ResolveAtmMapLinks,
   type SyncAtmMapLocations,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { auditService } from '../../../platform/audit';
 import { getCache } from '../../../infrastructure/redis/cache';
 import { BaseRepository } from '../../../shared/base/base.repository';
@@ -476,7 +476,7 @@ const toDetailDto = (
 const batchScope = async (
   ctx: AuthContext,
   branchId: string | undefined,
-): Promise<{ match: FilterQuery<AtmMachineDoc>; branches: 'all' | string[] }> => {
+): Promise<{ match: QueryFilter<AtmMachineDoc>; branches: 'all' | string[] }> => {
   const view = scopeSelector(ctx, 'atmMap.view');
   const writable = await writableBranches(ctx, 'atmMachine.locate', mapScopeBranches(view));
   if (writable !== 'all' && writable.length === 0) {
@@ -494,7 +494,7 @@ const batchScope = async (
         writable === 'all' ? {} : { branchId: { $in: writable.map(oid) } },
         narrow,
       ],
-    } as FilterQuery<AtmMachineDoc>,
+    } as QueryFilter<AtmMachineDoc>,
     branches: branchId !== undefined ? [branchId] : writable,
   };
 };
@@ -1143,7 +1143,7 @@ class AtmMachineLocationService {
                   ],
                 },
                 { $set: { 'shortLink.claimedAt': at } },
-                { new: true, timestamps: false },
+                { returnDocument: 'after', timestamps: false },
               )
                 .lean()
                 .exec();

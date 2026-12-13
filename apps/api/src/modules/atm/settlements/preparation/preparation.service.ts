@@ -30,7 +30,7 @@ import {
   type AtmVersion,
   type SaveAtmPreparation,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { auditService } from '../../../../platform/audit';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import {
@@ -211,7 +211,7 @@ class AtmPreparationService {
         branchScopeMatch(view),
         { branchId: asId(branchId), replenishDate: date, bankCode: { $in: banks } },
       ],
-    } as FilterQuery<AtmReplenishmentPlanDoc>)
+    } as QueryFilter<AtmReplenishmentPlanDoc>)
       .sort({ bankCode: 1 })
       .lean<AtmReplenishmentPlanDoc[]>()
       .exec();
@@ -294,7 +294,7 @@ class AtmPreparationService {
         { lineId: asId(lineId), isDeleted: false },
         branchScopeMatch(scopeSelector(ctx, VIEW)),
       ],
-    } as FilterQuery<AtmLinePreparationDoc>)
+    } as QueryFilter<AtmLinePreparationDoc>)
       .lean<AtmLinePreparationDoc>()
       .exec();
     if (prep === null) throw new NotFoundError('no such line to prepare');

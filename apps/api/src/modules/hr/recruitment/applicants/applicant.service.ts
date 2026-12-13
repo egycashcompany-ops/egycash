@@ -3,7 +3,7 @@
 // built this sprint (OQ-17/18 open) but would call `register()` the same way. Requisition
 // reference and OCR extraction go through swappable seams (OQ-30). National-ID derivation
 // and applicant numbering are real (BD-002).
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   HrEvents,
   parseNationalId,
@@ -576,7 +576,7 @@ class ApplicantService {
     ageTo?: number | undefined;
     educationLevel?: readonly EducationLevel[] | undefined;
   }): Promise<Types.ObjectId[] | null> {
-    const conditions: FilterQuery<ApplicantDoc> = {};
+    const conditions: QueryFilter<ApplicantDoc> = {};
     const birthDate = birthDateRangeForAges(filter.ageFrom, filter.ageTo);
     if (birthDate !== null) conditions.birthDate = birthDate;
     if (filter.educationLevel !== undefined) conditions['education.level'] = { $in: filter.educationLevel };

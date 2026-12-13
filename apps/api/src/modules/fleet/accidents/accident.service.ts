@@ -26,7 +26,7 @@ import {
   type SetFleetAccidentStatus,
   type UpdateFleetAccident,
 } from '@ecms/contracts';
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { AppError, BusinessRuleError, ConflictError, NotFoundError } from '../../../shared/errors';
 import { auditService } from '../../../platform/audit';
 import { emit } from '../../../platform/kernel/event-bus';
@@ -410,7 +410,7 @@ class FleetAccidentService {
    */
   private async filterFor(
     query: FleetAccidentSummaryQuery,
-  ): Promise<FilterQuery<FleetAccidentDoc>> {
+  ): Promise<QueryFilter<FleetAccidentDoc>> {
     return fleetAccidentRepository.accidentFilter({
       vehicleId: query.vehicleId,
       ...(await this.vehicleClause(query)),
@@ -519,7 +519,7 @@ class FleetAccidentService {
     const vehicle = fleetAccidentRepository.accidentFilter(await this.vehicleClause(filter));
     return fleetAccidentRepository.count({
       $and: [vehicle, { occurredAt: null }],
-    } as FilterQuery<FleetAccidentDoc>);
+    } as QueryFilter<FleetAccidentDoc>);
   }
 
   /**
@@ -538,7 +538,7 @@ class FleetAccidentService {
     const docs = await fleetAccidentRepository.recentWritten(
       {
         $and: [vehicle, { occurredAt: { $ne: null, $gte: since } }],
-      } as FilterQuery<FleetAccidentDoc>,
+      } as QueryFilter<FleetAccidentDoc>,
       input.limit,
     );
     const codes = await fleetVehicleRepository.codesByIds([

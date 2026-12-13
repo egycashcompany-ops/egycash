@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
 import { AtmMachineModel, type AtmMachineDoc } from './machine.model';
@@ -20,7 +20,7 @@ class AtmMachineRepository extends BaseRepository<AtmMachineDoc> {
     const doc = await this.findOne({
       branchId: new Types.ObjectId(branchId),
       machineCode,
-    } as FilterQuery<AtmMachineDoc>);
+    } as QueryFilter<AtmMachineDoc>);
     return doc !== null && doc.isActive ? doc : null;
   }
 
@@ -30,7 +30,7 @@ class AtmMachineRepository extends BaseRepository<AtmMachineDoc> {
    */
   async distinctIn(
     field: 'bankName' | 'area',
-    filter: FilterQuery<AtmMachineDoc>,
+    filter: QueryFilter<AtmMachineDoc>,
     scope: ScopeSelector,
   ): Promise<string[]> {
     return (await this.model.distinct(field, this.baseFilter(scope, filter)).exec()) as string[];

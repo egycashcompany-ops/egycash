@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { collectionReady } from '../shared/collection-ready';
 import { ComplianceFolderModel, type ComplianceFolderDoc } from './folder.model';
@@ -27,7 +27,7 @@ class ComplianceFolderRepository extends BaseRepository<ComplianceFolderDoc> {
   shelfFilter(
     viewerId: string | null,
     search: string | undefined,
-  ): FilterQuery<ComplianceFolderDoc> {
+  ): QueryFilter<ComplianceFolderDoc> {
     return {
       ...(viewerId === null ? {} : { viewerUserIds: new Types.ObjectId(viewerId) }),
       ...(search === undefined || search === ''
@@ -44,7 +44,7 @@ class ComplianceFolderRepository extends BaseRepository<ComplianceFolderDoc> {
   /** Everyone on any live folder's list — the boot reconciliation's half of the reader set. */
   async allViewerIds(): Promise<string[]> {
     const ids = await this.model
-      .distinct('viewerUserIds', { isDeleted: false } as FilterQuery<ComplianceFolderDoc>)
+      .distinct('viewerUserIds', { isDeleted: false } as QueryFilter<ComplianceFolderDoc>)
       .exec();
     return ids.map(String);
   }

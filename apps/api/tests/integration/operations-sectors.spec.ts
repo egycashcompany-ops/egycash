@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
+  type AuditAction,
   ErrorCodes,
   SettingKeys,
   platformPermissions,
@@ -111,7 +112,7 @@ const create = async (body: Record<string, unknown>): Promise<OperationsSectorDt
 };
 
 /** The sector's audit rows, oldest first, waited for — the audit trail is written through its queue. */
-const auditsOf = async (entityId: string, action: string, at_least = 1) => {
+const auditsOf = async (entityId: string, action: AuditAction, at_least = 1) => {
   const deadline = Date.now() + 3000;
   for (;;) {
     const rows = await AuditLogModel.find({

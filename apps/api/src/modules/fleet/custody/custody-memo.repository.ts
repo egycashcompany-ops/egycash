@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   type FleetCustodyMemoStatus,
   type FleetReceiptMemoLinkDto,
@@ -27,7 +27,7 @@ class FleetCustodyMemoRepository extends BaseRepository<FleetCustodyMemoDoc> {
    * atomic write as every edit and delete, so a «استعاضة» landing a moment earlier cannot be
    * overtaken by a request that read the memo before it.
    */
-  protected override writeConditions(): FilterQuery<FleetCustodyMemoDoc> {
+  protected override writeConditions(): QueryFilter<FleetCustodyMemoDoc> {
     return { replenishmentId: null };
   }
 
@@ -206,7 +206,7 @@ class FleetCustodyMemoRepository extends BaseRepository<FleetCustodyMemoDoc> {
   private heldBy(
     ids: readonly string[],
     operationId: Types.ObjectId,
-  ): FilterQuery<FleetCustodyMemoDoc> {
+  ): QueryFilter<FleetCustodyMemoDoc> {
     const valid = [...new Set(ids.map((id) => id.toLowerCase()))].filter((id) =>
       Types.ObjectId.isValid(id),
     );
@@ -287,7 +287,7 @@ class FleetCustodyMemoRepository extends BaseRepository<FleetCustodyMemoDoc> {
     by: string | null,
     session: ClientSession,
   ): Promise<ReleasedMemo[]> {
-    const filter: FilterQuery<FleetCustodyMemoDoc> = {
+    const filter: QueryFilter<FleetCustodyMemoDoc> = {
       isDeleted: false,
       replenishmentId: operationId,
     };

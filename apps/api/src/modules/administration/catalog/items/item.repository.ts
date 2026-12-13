@@ -1,11 +1,11 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { collectionReady } from '../../shared/collection-ready';
 import { floorFrom, highestCodePipeline, ITEM_CODE_SERIES } from '../../shared/document-number';
 import { AdministrationItemModel, type AdministrationItemDoc } from './item.model';
 
 /** Every live row but `exceptId` — the row being edited never clashes with itself. */
-const others = (exceptId: string | undefined): FilterQuery<AdministrationItemDoc> =>
+const others = (exceptId: string | undefined): QueryFilter<AdministrationItemDoc> =>
   exceptId === undefined ? {} : { _id: { $ne: new Types.ObjectId(exceptId) } };
 
 class AdministrationItemRepository extends BaseRepository<AdministrationItemDoc> {

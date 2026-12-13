@@ -1,4 +1,4 @@
-import { type ClientSession, type FilterQuery, type Types } from 'mongoose';
+import { type ClientSession, type QueryFilter, type Types } from 'mongoose';
 import { AtmOperationLogRepository } from '../shared/operation-log.repository';
 import {
   AtmMaintenanceModel,
@@ -34,7 +34,7 @@ class AtmMaintenanceRepository extends AtmOperationLogRepository<AtmMaintenanceD
     // not over the branch's whole log (maintenance.model.ts).
     const filter = {
       $and: [{ branchId, mailTicketId: ticketId }, maintenanceFromTicketFilter()],
-    } as FilterQuery<AtmMaintenanceDoc>;
+    } as QueryFilter<AtmMaintenanceDoc>;
     return this.model.find(filter).session(session).lean<AtmMaintenanceDoc[]>().exec();
   }
 }

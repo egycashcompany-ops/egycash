@@ -68,7 +68,7 @@ describe('the memo line of a changed device', () => {
     });
     // The signed copy, the number, the signer and every other line are not in the write at all.
     expect(JSON.stringify(change)).not.toContain('signedCopy');
-    expect(options).toMatchObject({ new: false, session: SESSION });
+    expect(options).toMatchObject({ returnDocument: 'before', session: SESSION });
     // The line as the paper printed it before — the audit's «from».
     expect(line).toEqual(before.lines[1]);
   });

@@ -9,7 +9,7 @@
 // WHAT IS ATOMIC WITH WHAT. A contract edit and every delivery write carry the contract's version,
 // so «أكثر من المتبقي» (a delivery) and «أقل من المستلم» (a line edit), each checked on the version
 // read, still hold when the write lands — two at once on one version: one wins, the other is a 409.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   ErrorCodes,
   type ApiErrorDetail,
@@ -93,8 +93,8 @@ const deliverySnapshot = (delivery: Pick<FleetVehicleContractDeliveryDoc, 'date'
 const contractFilter = (
   query: FleetVehicleContractSummaryQuery,
   today: Date,
-): FilterQuery<FleetVehicleContractDoc> => {
-  const clauses: FilterQuery<FleetVehicleContractDoc>[] = [];
+): QueryFilter<FleetVehicleContractDoc> => {
+  const clauses: QueryFilter<FleetVehicleContractDoc>[] = [];
   if (query.from !== undefined || query.to !== undefined) {
     clauses.push({
       date: {
@@ -109,7 +109,7 @@ const contractFilter = (
   if (query.alarm !== undefined) clauses.push(alarmClause(query.alarm, today));
   if (clauses.length === 0) return {};
   return clauses.length === 1
-    ? (clauses[0] as FilterQuery<FleetVehicleContractDoc>)
+    ? (clauses[0] as QueryFilter<FleetVehicleContractDoc>)
     : { $and: clauses };
 };
 

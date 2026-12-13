@@ -156,9 +156,9 @@ export const seedRepairWorld = async (): Promise<void> => {
       { number: NEIGHBOURS.chill901, car: '901', name: 'EGYCASHTCS-0901-000901' },
       { number: NEIGHBOURS.chill941, car: EXTRA_CAR, name: 'EGYCASHTCS-941' },
     ].map(({ number, car, name }) => ({
-      vehicleId: world.vehicles.get(car),
+      vehicleId: world.vehicles.get(car) as Types.ObjectId,
       label: null,
-      company: 'chillout',
+      company: 'chillout' as const,
       name,
       number,
       expiresAt: new Date('2027-06-30T00:00:00.000Z'),
@@ -178,11 +178,11 @@ export const seedRepairWorld = async (): Promise<void> => {
       password: `P-${number.slice(-6)}t`,
       balance: 70,
     })),
-  ]);
+  ] as Partial<FleetFuelCardDoc>[]);
   // A few charges since go-live — information only on the dry run.
   const cardOn = async (car: string) =>
     (await FleetFuelCardModel.findOne({
-      vehicleId: world.vehicles.get(car),
+      vehicleId: world.vehicles.get(car) as Types.ObjectId,
       company: 'wataniya',
     })
       .lean<FleetFuelCardDoc>()
@@ -205,9 +205,9 @@ export const seedRepairWorld = async (): Promise<void> => {
   }
 };
 
-export const cardOnCar = async (car: string, company = 'wataniya') =>
+export const cardOnCar = async (car: string, company: FleetFuelCardDoc['company'] = 'wataniya') =>
   (await FleetFuelCardModel.findOne({
-    vehicleId: world.vehicles.get(car),
+    vehicleId: world.vehicles.get(car) as Types.ObjectId,
     company,
     isDeleted: false,
   })

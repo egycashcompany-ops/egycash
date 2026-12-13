@@ -2,10 +2,11 @@
 // come from the models; the one seeded row is the default GENERAL shift. No backfill of
 // historical attendance — the module starts from its go-live date, and this seed records nothing
 // that implies data that was never captured.
+import { type QueryFilter } from 'mongoose';
 import { logger } from '../../../infrastructure/logging/logger';
 import { rbacService } from '../../../platform/rbac';
 import { shiftService } from './shifts';
-import { AttendancePunchModel } from './punches/punch.model';
+import { AttendancePunchModel, type AttendancePunchDoc } from './punches/punch.model';
 
 /**
  * What Employee Self-Service may do with attendance (§6, AT-6): read their OWN month and file a
@@ -62,8 +63,14 @@ const SUPER_ADMIN_WORKING_HOURS_GRANTS = ['attendance.manageWorkingHours'];
  */
 const backfillPunchEmployeeBranch = async (): Promise<void> => {
   const result = await AttendancePunchModel.updateMany(
-    { employeeBranchId: { $in: [null, undefined] }, branchIdAtPunch: { $ne: null } },
+    // `undefined` casts to null exactly as before; the cast is for mongoose 9's filter typing.
+    {
+      employeeBranchId: { $in: [null, undefined] },
+      branchIdAtPunch: { $ne: null },
+    } as QueryFilter<AttendancePunchDoc>,
     [{ $set: { employeeBranchId: '$branchIdAtPunch' } }],
+    // An update pipeline; mongoose 9 refuses one unless asked for it by name.
+    { updatePipeline: true },
   ).exec();
   if (result.modifiedCount > 0) {
     logger.info(

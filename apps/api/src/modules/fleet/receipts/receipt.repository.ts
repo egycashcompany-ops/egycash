@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery, type PipelineStage } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type PipelineStage } from 'mongoose';
 import {
   FLEET_RECEIPT_KINDS,
   type FleetReceiptKind,
@@ -71,8 +71,8 @@ class FleetReceiptRepository extends BaseRepository<FleetReceiptDoc> {
   }
 
   /** The filter the list and the totals share — the rows behind the figures ARE the table's. */
-  receiptFilter(query: ReceiptFilterInput): FilterQuery<FleetReceiptDoc> {
-    const clauses: FilterQuery<FleetReceiptDoc>[] = [];
+  receiptFilter(query: ReceiptFilterInput): QueryFilter<FleetReceiptDoc> {
+    const clauses: QueryFilter<FleetReceiptDoc>[] = [];
     if (query.vehicleIds !== undefined) {
       clauses.push({ vehicleId: { $in: query.vehicleIds.map((id) => new Types.ObjectId(id)) } });
     }
@@ -135,7 +135,7 @@ class FleetReceiptRepository extends BaseRepository<FleetReceiptDoc> {
   }
 
   /** The figures over EVERY row `filter` matches — in the database, never over a page. */
-  async totals(filter: FilterQuery<FleetReceiptDoc>): Promise<FleetReceiptTotalsDto> {
+  async totals(filter: QueryFilter<FleetReceiptDoc>): Promise<FleetReceiptTotalsDto> {
     const pipeline: PipelineStage[] = [
       { $match: this.baseFilter(undefined, filter) },
       {
@@ -204,7 +204,7 @@ class FleetReceiptRepository extends BaseRepository<FleetReceiptDoc> {
    * aggregate, in the database, through `ix_receipt_source_date` when the filter names the custody
    * source and a day. The fleet dashboard's `custodyStates` puts each group where its memo stands.
    */
-  async custodyByMemo(filter: FilterQuery<FleetReceiptDoc>): Promise<ReceiptMemoGroup[]> {
+  async custodyByMemo(filter: QueryFilter<FleetReceiptDoc>): Promise<ReceiptMemoGroup[]> {
     const rows = await this.model
       .aggregate<{ _id: Types.ObjectId | null; count: number; piastres: number }>([
         { $match: this.baseFilter(undefined, filter) },
@@ -230,7 +230,7 @@ class FleetReceiptRepository extends BaseRepository<FleetReceiptDoc> {
    * the empty slots in.
    */
   async series(
-    filter: FilterQuery<FleetReceiptDoc>,
+    filter: QueryFilter<FleetReceiptDoc>,
     unit: 'day' | 'month',
   ): Promise<ReceiptSeriesRow[]> {
     const rows = await this.model

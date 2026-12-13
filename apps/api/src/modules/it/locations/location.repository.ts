@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
 import { ItAssetAssignmentModel, type ItAssetAssignmentDoc } from '../assets/assignment.model';
@@ -81,7 +81,7 @@ class HeldAtLocationReader extends BaseRepository<ItAssetAssignmentDoc> {
           $match: this.baseFilter(scope, {
             locationId: { $in: ids, $type: 'objectId' },
             returnedAt: null,
-          } as FilterQuery<ItAssetAssignmentDoc>),
+          } as QueryFilter<ItAssetAssignmentDoc>),
         },
         { $group: { _id: '$locationId', count: { $sum: 1 } } },
       ])
@@ -94,7 +94,7 @@ class HeldAtLocationReader extends BaseRepository<ItAssetAssignmentDoc> {
     return this.count({
       locationId: { $eq: oid(locationId), $type: 'objectId' },
       returnedAt: null,
-    } as FilterQuery<ItAssetAssignmentDoc>);
+    } as QueryFilter<ItAssetAssignmentDoc>);
   }
 }
 

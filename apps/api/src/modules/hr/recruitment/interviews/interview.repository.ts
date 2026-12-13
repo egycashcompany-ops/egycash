@@ -1,6 +1,6 @@
 // Interview data access (Stage 3). Branch-scoped via `branchId` so the platform
 // own/branch/organization machinery (ADR-004, ADR-015) applies uniformly.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import {
@@ -32,7 +32,7 @@ export interface InterviewListFilter {
 }
 
 /** Interviews at a stage that are not cancelled — i.e. that "occupy" the round. */
-const ACTIVE_STATUSES = ['scheduled', 'inProgress', 'completed'];
+const ACTIVE_STATUSES = ['scheduled', 'inProgress', 'completed'] as const;
 
 class InterviewRepository extends BaseRepository<InterviewDoc> {
   constructor() {
@@ -66,8 +66,8 @@ class InterviewRepository extends BaseRepository<InterviewDoc> {
    * same atomic write as the change, so a return-to-stage landing mid-request cannot be overtaken
    * by a caller that read the record a moment earlier.
    */
-  protected override writeConditions(): FilterQuery<InterviewDoc> {
-    return LIVE_ATTEMPT_ONLY as FilterQuery<InterviewDoc>;
+  protected override writeConditions(): QueryFilter<InterviewDoc> {
+    return LIVE_ATTEMPT_ONLY as QueryFilter<InterviewDoc>;
   }
 
   protected override assertWritable(current: InterviewDoc): void {
@@ -115,16 +115,20 @@ class InterviewRepository extends BaseRepository<InterviewDoc> {
     return found !== null;
   }
 
-  private buildFilter(f: InterviewListFilter): FilterQuery<InterviewDoc> {
-    const clauses: FilterQuery<InterviewDoc>[] = [];
-    if (f.includeSuperseded !== true) clauses.push({ supersededAt: null } as FilterQuery<InterviewDoc>);
-    if (f.status !== undefined) clauses.push({ status: { $in: f.status } });
-    if (f.outcome !== undefined) clauses.push({ outcome: { $in: f.outcome } });
+  private buildFilter(f: InterviewListFilter): QueryFilter<InterviewDoc> {
+    const clauses: QueryFilter<InterviewDoc>[] = [];
+    if (f.includeSuperseded !== true) clauses.push({ supersededAt: null } as QueryFilter<InterviewDoc>);
+    if (f.status !== undefined) {
+      clauses.push({ status: { $in: f.status } } as QueryFilter<InterviewDoc>);
+    }
+    if (f.outcome !== undefined) {
+      clauses.push({ outcome: { $in: f.outcome } } as QueryFilter<InterviewDoc>);
+    }
     if (f.applicantId !== undefined) clauses.push({ applicantId: new Types.ObjectId(f.applicantId) });
     if (f.stageId !== undefined)
       clauses.push({ stageId: { $in: f.stageId.map((id) => new Types.ObjectId(id)) } });
     if (f.interviewerId !== undefined) {
-      clauses.push({ 'panel.interviewerId': new Types.ObjectId(f.interviewerId) } as FilterQuery<InterviewDoc>);
+      clauses.push({ 'panel.interviewerId': new Types.ObjectId(f.interviewerId) } as QueryFilter<InterviewDoc>);
     }
     if (f.branchId !== undefined)
       clauses.push({ branchId: { $in: f.branchId.map((id) => new Types.ObjectId(id)) } });
@@ -133,17 +137,17 @@ class InterviewRepository extends BaseRepository<InterviewDoc> {
       // pattern. Matches the shape the offers queue already uses (minus `code`, which a round
       // does not have — an interview is addressed by its candidate).
       const re = new RegExp(escapeRegExp(f.search.trim()), 'i');
-      clauses.push({ $or: [{ applicantCode: re }, { applicantName: re }] } as FilterQuery<InterviewDoc>);
+      clauses.push({ $or: [{ applicantCode: re }, { applicantName: re }] } as QueryFilter<InterviewDoc>);
     }
     if (f.scheduledFrom !== undefined || f.scheduledTo !== undefined) {
       const range: Record<string, Date> = {};
       if (f.scheduledFrom !== undefined) range.$gte = f.scheduledFrom;
       if (f.scheduledTo !== undefined) range.$lte = f.scheduledTo;
-      clauses.push({ scheduledAt: range } as FilterQuery<InterviewDoc>);
+      clauses.push({ scheduledAt: range } as QueryFilter<InterviewDoc>);
     }
     if (clauses.length === 0) return {};
-    if (clauses.length === 1) return clauses[0] as FilterQuery<InterviewDoc>;
-    return { $and: clauses } as FilterQuery<InterviewDoc>;
+    if (clauses.length === 1) return clauses[0] as QueryFilter<InterviewDoc>;
+    return { $and: clauses } as QueryFilter<InterviewDoc>;
   }
 
   async listInterviews(params: {

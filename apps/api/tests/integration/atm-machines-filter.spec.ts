@@ -366,7 +366,7 @@ describe('each column filter alone', () => {
         'HDB-ATM 9501',
       ]);
     } finally {
-      await AtmMachineModel.deleteOne({ _id: spaced?._id });
+      await AtmMachineModel.deleteOne({ _id: spaced?._id as Types.ObjectId });
     }
   });
 

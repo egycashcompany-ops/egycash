@@ -27,7 +27,7 @@ import {
   type AtmSettlementPage,
   type SaveAtmCassetteLayout,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { auditService } from '../../../../platform/audit';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import {
@@ -216,7 +216,7 @@ class AtmCassetteLayoutService {
           { branchId: asId(branchId) },
           { _id: { $in: ids.map(asId) } },
         ],
-      } as FilterQuery<AtmMachineDoc>,
+      } as QueryFilter<AtmMachineDoc>,
       MACHINE_PROJECTION,
     )
       .sort({ machineCode: 1, _id: 1 })
@@ -264,7 +264,7 @@ class AtmCassetteLayoutService {
         { branchId: asId(branchId) },
         { bankCode: query.bankCode },
       ],
-    } as FilterQuery<AtmLayoutImportRunDoc>)
+    } as QueryFilter<AtmLayoutImportRunDoc>)
       .sort({ createdAt: -1 })
       .limit(10)
       .lean<AtmLayoutImportRunDoc[]>()
@@ -280,7 +280,7 @@ class AtmCassetteLayoutService {
           { _id: asId(machineId), isDeleted: false },
           branchScopeMatch(scopeSelector(ctx, VIEW)),
         ],
-      } as FilterQuery<AtmMachineDoc>,
+      } as QueryFilter<AtmMachineDoc>,
       MACHINE_PROJECTION,
     )
       .lean<LayoutMachine>()
@@ -432,7 +432,7 @@ class AtmCassetteLayoutService {
               },
               $inc: { __v: 1 },
             },
-            { new: true, session },
+            { returnDocument: 'after', session },
           )
             .lean<AtmCassetteLayoutDoc>()
             .exec();

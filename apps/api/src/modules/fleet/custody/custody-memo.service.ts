@@ -8,7 +8,7 @@
 //
 // Nothing beyond the arithmetic is required: a kind and one receipt. The name is free text shown
 // in the app only; the dates default to the receipts' own days.
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   FLEET_CUSTODY_MEMO_MAX_LINES,
   parseFleetSort,
@@ -144,15 +144,15 @@ const snapshot = (doc: FleetCustodyMemoDoc) => ({
  * «المذكرات»'s status filter: no replenishment yet; taken by one still waiting for its transfer;
  * replenished — a memo from before the hold has no `replenishmentHeld` and is replenished.
  */
-const STATUS_CLAUSES: Record<FleetCustodyMemoStatus, FilterQuery<FleetCustodyMemoDoc>> = {
+const STATUS_CLAUSES: Record<FleetCustodyMemoStatus, QueryFilter<FleetCustodyMemoDoc>> = {
   pending: { replenishmentId: null },
   held: { replenishmentId: { $ne: null }, replenishmentHeld: true },
   replenished: { replenishmentId: { $ne: null }, replenishmentHeld: { $ne: true } },
 };
 
 /** «المذكرات»'s filters as one database filter — the list's and its figures' alike. */
-const memoFilter = (query: FleetCustodyMemoSummaryQuery): FilterQuery<FleetCustodyMemoDoc> => {
-  const clauses: FilterQuery<FleetCustodyMemoDoc>[] = [];
+const memoFilter = (query: FleetCustodyMemoSummaryQuery): QueryFilter<FleetCustodyMemoDoc> => {
+  const clauses: QueryFilter<FleetCustodyMemoDoc>[] = [];
   if (query.kind !== undefined) clauses.push({ kind: { $in: [...query.kind] } });
   if (query.status !== undefined) clauses.push(STATUS_CLAUSES[query.status]);
   // The period OVERLAPS the filter's: it ends on or after `from`, and starts by the end of `to`.
@@ -318,7 +318,7 @@ class FleetCustodyMemoService {
    */
   async candidates(query: FleetCustodyMemoCandidatesQuery): Promise<FleetCustodyMemoCandidatesDto> {
     const cap = FLEET_CUSTODY_MEMO_MAX_LINES;
-    const base = { isDeleted: false, source: 'custody', kind: query.kind };
+    const base = { isDeleted: false, source: 'custody' as const, kind: query.kind };
     const own =
       query.memoId === undefined
         ? []

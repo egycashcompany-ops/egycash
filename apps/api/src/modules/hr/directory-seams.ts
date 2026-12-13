@@ -291,7 +291,7 @@ export const registerHrDirectorySeams = (): void => {
 
   // approved/active only — a pending request is not yet a fact a roster may plan around.
   const covering = (date: Date) => ({
-    status: { $in: ['approved', 'active'] },
+    status: { $in: ['approved', 'active'] as const },
     startDate: { $lte: date },
     endDate: { $gte: date },
   });

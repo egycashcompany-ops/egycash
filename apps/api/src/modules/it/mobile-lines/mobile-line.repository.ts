@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { NotFoundError } from '../../../shared/errors';
 import { type ScopeSelector } from '../../../shared/types';
@@ -67,7 +67,7 @@ class ItMobileLineRepository extends BaseRepository<ItMobileLineDoc> {
    * the register itself, so a card never counts a line its reader cannot list.
    */
   async countsByNetwork(
-    filter: FilterQuery<ItMobileLineDoc>,
+    filter: QueryFilter<ItMobileLineDoc>,
     scope: ScopeSelector,
   ): Promise<ItMobileLineCounts> {
     // `$ifNull`, because a field MISSING from a document drops out of a grouped `_id` altogether,

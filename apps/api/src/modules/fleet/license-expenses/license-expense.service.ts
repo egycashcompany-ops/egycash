@@ -1,6 +1,6 @@
 // «مصروفات التراخيص» — create, read, edit, soft-delete, and the set-up's signatures. Audited like
 // every Fleet record.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   FLEET_LICENSE_EXPENSE_KINDS,
   type CreateFleetLicenseExpense,
@@ -133,7 +133,7 @@ const snapshot = (doc: FleetLicenseExpenseDoc) => ({
 const settledClause = (
   part: FleetLicenseExpenseKind,
   status: FleetLicenseExpenseSettleStatus,
-): FilterQuery<FleetLicenseExpenseDoc> => ({
+): QueryFilter<FleetLicenseExpenseDoc> => ({
   [part]: { $ne: null },
   [settlementField(part)]: status === 'settled' ? { $ne: null } : null,
 });
@@ -145,7 +145,7 @@ const settledClause = (
 const statusClause = (
   status: FleetLicenseExpenseSettleStatus,
   kind: FleetLicenseExpenseKind | undefined,
-): FilterQuery<FleetLicenseExpenseDoc> =>
+): QueryFilter<FleetLicenseExpenseDoc> =>
   kind !== undefined
     ? settledClause(kind, status)
     : { $or: FLEET_LICENSE_EXPENSE_KINDS.map((part) => settledClause(part, status)) };
@@ -153,10 +153,10 @@ const statusClause = (
 /** The table's filters, as one database filter — the list's and its figures' alike. */
 const expenseFilter = async (
   query: FleetLicenseExpenseSummaryQuery,
-): Promise<FilterQuery<FleetLicenseExpenseDoc>> => {
+): Promise<QueryFilter<FleetLicenseExpenseDoc>> => {
   // One clause per filter, joined by `$and`: the cars and the status both need an `$or` of their
   // own, and two `$or` keys on one object would overwrite each other.
-  const clauses: FilterQuery<FleetLicenseExpenseDoc>[] = [];
+  const clauses: QueryFilter<FleetLicenseExpenseDoc>[] = [];
   if (query.vehicleCodes !== undefined) {
     const ids = (await fleetVehicleRepository.idsByCodes(query.vehicleCodes)).map(
       (id) => new Types.ObjectId(id),
@@ -180,7 +180,7 @@ const expenseFilter = async (
   }
   if (clauses.length === 0) return {};
   return clauses.length === 1
-    ? (clauses[0] as FilterQuery<FleetLicenseExpenseDoc>)
+    ? (clauses[0] as QueryFilter<FleetLicenseExpenseDoc>)
     : { $and: clauses };
 };
 

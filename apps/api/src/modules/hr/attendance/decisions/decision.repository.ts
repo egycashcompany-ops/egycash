@@ -2,7 +2,7 @@
 // directly — the service owns the status- and version-conditional updates that make the approval
 // race-safe — and this exists for the SCOPED reads, where BaseRepository is the only place data
 // scopes are enforced (ADR-004).
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   type AttendanceDecisionSignalsQuery,
   type ListAttendanceDecisionsQuery,
@@ -18,8 +18,8 @@ class DecisionRepository extends BaseRepository<AttendanceDecisionDoc> {
     super(AttendanceDecisionModel, { branchField: 'branchId' });
   }
 
-  private buildFilter(query: ListAttendanceDecisionsQuery): FilterQuery<AttendanceDecisionDoc> {
-    const filter: FilterQuery<AttendanceDecisionDoc> = {};
+  private buildFilter(query: ListAttendanceDecisionsQuery): QueryFilter<AttendanceDecisionDoc> {
+    const filter: QueryFilter<AttendanceDecisionDoc> = {};
     // Lists, ORed within each — the queue asks for one status, the review screen for several.
     if (query.status !== undefined && query.status.length > 0) filter.status = { $in: query.status };
     if (query.type !== undefined && query.type.length > 0) filter.type = { $in: query.type };
@@ -69,7 +69,7 @@ class DecisionRepository extends BaseRepository<AttendanceDecisionDoc> {
     query: AttendanceDecisionSignalsQuery,
     scope?: ScopeSelector,
   ): Promise<{ decidedBy: string; total: number; overrodePunch: number }[]> {
-    const filter: FilterQuery<AttendanceDecisionDoc> = {
+    const filter: QueryFilter<AttendanceDecisionDoc> = {
       workDate: { $gte: query.from, $lte: query.to },
       type: { $ne: 'revoke' },
       decidedBy: { $ne: null },
@@ -79,7 +79,7 @@ class DecisionRepository extends BaseRepository<AttendanceDecisionDoc> {
       filter.branchId = { $in: query.branchId.map((id) => new Types.ObjectId(id)) };
     }
     const reach = scope === undefined ? null : orgScopeMatch(scope, { branch: 'branchId' }, { finerNarrowsToBranch: true });
-    const match = reach == null ? filter : ({ $and: [filter, reach] } as FilterQuery<AttendanceDecisionDoc>);
+    const match = reach == null ? filter : ({ $and: [filter, reach] } as QueryFilter<AttendanceDecisionDoc>);
 
     const rows = await AttendanceDecisionModel.aggregate<{
       _id: Types.ObjectId;

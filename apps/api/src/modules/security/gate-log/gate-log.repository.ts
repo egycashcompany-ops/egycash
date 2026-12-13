@@ -3,7 +3,7 @@
 // Branch-scoped on the denormalized branch, as every register in this module is: a branch's gate
 // book is read by whoever holds the key in that branch, and «من بالداخل الآن» means «inside the
 // branches you can see».
-import { type FilterQuery } from 'mongoose';
+import { type QueryFilter } from 'mongoose';
 import { Types } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
@@ -57,7 +57,7 @@ class SecurityVisitorVisitRepository extends BaseRepository<SecurityVisitorVisit
     scope: ScopeSelector,
   ): Promise<Paginated<SecurityVisitorVisitDoc>> {
     const window = dayWindow(query.from, query.to);
-    const filter: FilterQuery<SecurityVisitorVisitDoc> = {
+    const filter: QueryFilter<SecurityVisitorVisitDoc> = {
       ...(query.branchId === undefined ? {} : { branchId: oid(query.branchId) }),
       ...(query.departmentId === undefined ? {} : { departmentId: oid(query.departmentId) }),
       ...(window === undefined ? {} : { visitDate: window }),
@@ -141,7 +141,7 @@ class SecurityEquipmentMovementRepository extends BaseRepository<SecurityEquipme
     scope: ScopeSelector,
   ): Promise<Paginated<SecurityEquipmentMovementDoc>> {
     const window = dayWindow(query.from, query.to);
-    const filter: FilterQuery<SecurityEquipmentMovementDoc> = {
+    const filter: QueryFilter<SecurityEquipmentMovementDoc> = {
       ...(query.branchId === undefined ? {} : { branchId: oid(query.branchId) }),
       ...(query.departmentId === undefined ? {} : { departmentId: oid(query.departmentId) }),
       ...(window === undefined ? {} : { movementDate: window }),

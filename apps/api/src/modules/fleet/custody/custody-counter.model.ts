@@ -71,7 +71,7 @@ export const nextCustodyNumber = async (key: string, session: ClientSession): Pr
   const counter = await FleetCustodyCounterModel.findOneAndUpdate(
     { key },
     { $inc: { seq: 1 } },
-    { new: true, session },
+    { returnDocument: 'after', session },
   )
     .lean<FleetCustodyCounterDoc>()
     .exec();

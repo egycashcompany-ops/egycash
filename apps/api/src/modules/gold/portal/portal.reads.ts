@@ -13,7 +13,7 @@
 //
 // Status: the customer sees CONFIRMED documents only. A draft is work the vault has not committed
 // to, and gold's own portal showing them is the one behaviour deliberately not carried across.
-import { type FilterQuery, type PipelineStage, type Types } from 'mongoose';
+import { type QueryFilter, type PipelineStage, type Types } from 'mongoose';
 import {
   type GoldPortalBarsQuery,
   type GoldPortalListQuery,
@@ -27,10 +27,10 @@ import { GoldTransferModel } from '../transfers/transfer.model';
 import { portalCompanyId, type PortalCompany } from './portal-scope';
 
 /** Live rows belonging to this customer, and nothing the caller can add may widen it. */
-const mine = <T>(company: PortalCompany, extra: FilterQuery<T> = {}): FilterQuery<T> =>
+const mine = <T>(company: PortalCompany, extra: QueryFilter<T> = {}): QueryFilter<T> =>
   ({
     $and: [{ isDeleted: false, companyId: portalCompanyId(company) }, extra],
-  }) as FilterQuery<T>;
+  }) as QueryFilter<T>;
 
 /** The confirmed-document clause, shared by receiving, delivery and transfers. */
 const CONFIRMED = { status: 'confirmed' } as const;
@@ -51,7 +51,7 @@ export const portalBars = async (
   company: PortalCompany,
   query: GoldPortalBarsQuery,
 ): Promise<PortalPage<GoldBarDoc>> => {
-  const extra: FilterQuery<GoldBarDoc> = {};
+  const extra: QueryFilter<GoldBarDoc> = {};
   if (query.metalType !== undefined) extra.metalType = query.metalType;
   if (query.search !== undefined && query.search !== '') {
     extra.serialNumber = new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
@@ -240,7 +240,7 @@ export interface PortalTotals {
 
 export const portalTotals = async (company: PortalCompany): Promise<PortalTotals> => {
   const id = portalCompanyId(company);
-  const inVault = { isDeleted: false, companyId: id, status: 'in_vault' };
+  const inVault = { isDeleted: false, companyId: id, status: 'in_vault' as const };
   const [totals, byMetal, drawerIds, receivingCount, deliveryCount, transferCount, keysCount, repsCount] =
     await Promise.all([
       GoldBarModel.aggregate<{ count: number; weight: number }>([

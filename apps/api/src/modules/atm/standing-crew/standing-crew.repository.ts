@@ -88,7 +88,7 @@ class AtmStandingCrewRepository extends BaseRepository<AtmStandingCrewDoc> {
     return AtmStandingCrewHeadModel.findOneAndUpdate(
       { branchId: branch, version: expected, isDeleted: false },
       { $inc: { version: 1, __v: 1 }, $set: { updatedBy: userId } },
-      { new: true, session },
+      { returnDocument: 'after', session },
     )
       .lean<AtmStandingCrewHeadDoc>()
       .exec();
@@ -120,7 +120,7 @@ class AtmStandingCrewRepository extends BaseRepository<AtmStandingCrewDoc> {
       .findOneAndUpdate(
         { _id: id, isDeleted: false },
         { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .lean<AtmStandingCrewDoc>()
       .exec();

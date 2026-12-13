@@ -5,7 +5,7 @@
 //
 // Branch-scoped via `branchId` so the platform own/branch/organization machinery applies
 // uniformly (ADR-004, ADR-015).
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { type BaseDocFields } from '../../../../shared/base/base.model';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -66,7 +66,7 @@ class RecruitmentTimelineRepository extends BaseRepository<RecruitmentTimelineDo
     scope?: ScopeSelector,
   ): Promise<RecruitmentTimelineDoc[]> {
     if (!Types.ObjectId.isValid(applicantId)) return [];
-    const extra: FilterQuery<RecruitmentTimelineDoc> = {
+    const extra: QueryFilter<RecruitmentTimelineDoc> = {
       applicantId: new Types.ObjectId(applicantId),
       ...this.buildFilter(filter),
     };
@@ -146,18 +146,22 @@ class RecruitmentTimelineRepository extends BaseRepository<RecruitmentTimelineDo
       .exec();
   }
 
-  private buildFilter(f: TimelineListFilter): FilterQuery<RecruitmentTimelineDoc> {
-    const filter: FilterQuery<RecruitmentTimelineDoc> = {};
-    if (f.type !== undefined) filter.type = f.type;
-    if (f.correlationType !== undefined) filter.correlationType = f.correlationType;
+  private buildFilter(f: TimelineListFilter): QueryFilter<RecruitmentTimelineDoc> {
+    const filter: QueryFilter<RecruitmentTimelineDoc> = {};
+    if (f.type !== undefined) filter.type = f.type as RecruitmentTimelineDoc['type'];
+    if (f.correlationType !== undefined) {
+      filter.correlationType = f.correlationType as RecruitmentTimelineDoc['correlationType'];
+    }
     if (f.correlationId !== undefined) filter.correlationId = f.correlationId;
-    if (f.stageKind !== undefined) filter.stageKind = f.stageKind;
+    if (f.stageKind !== undefined) {
+      filter.stageKind = f.stageKind as RecruitmentTimelineDoc['stageKind'];
+    }
     if (f.includeSuperseded === false) filter.supersededAt = null;
     if (f.from !== undefined || f.to !== undefined) {
       const range: Record<string, Date> = {};
       if (f.from !== undefined) range.$gte = f.from;
       if (f.to !== undefined) range.$lte = f.to;
-      filter.at = range as FilterQuery<RecruitmentTimelineDoc>['at'];
+      filter.at = range as NonNullable<QueryFilter<RecruitmentTimelineDoc>['at']>;
     }
     return filter;
   }

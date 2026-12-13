@@ -67,7 +67,7 @@ export const passkeyStore = {
   },
 
   async rename(id: Types.ObjectId, name: string): Promise<PasskeyDoc | null> {
-    return PasskeyModel.findOneAndUpdate({ _id: id }, { $set: { name } }, { new: true })
+    return PasskeyModel.findOneAndUpdate({ _id: id }, { $set: { name } }, { returnDocument: 'after' })
       .lean<PasskeyDoc>()
       .exec();
   },

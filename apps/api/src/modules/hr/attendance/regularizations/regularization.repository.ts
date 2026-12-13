@@ -1,7 +1,7 @@
 // The read seam for the AT-6 queue. Writes still go through the model directly (the service owns
 // the status/version-conditional updates that make the two-step chain race-safe); this exists for
 // the SCOPED reads, where BaseRepository is the only place data scopes are enforced (ADR-004).
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type ListAttendanceRegularizationsQuery, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -17,8 +17,8 @@ class RegularizationRepository extends BaseRepository<AttendanceRegularizationDo
 
   private buildFilter(
     query: ListAttendanceRegularizationsQuery,
-  ): FilterQuery<AttendanceRegularizationDoc> {
-    const filter: FilterQuery<AttendanceRegularizationDoc> = {};
+  ): QueryFilter<AttendanceRegularizationDoc> {
+    const filter: QueryFilter<AttendanceRegularizationDoc> = {};
     // Several statuses, ORed (the queue's filter takes several).
     if (query.status !== undefined && query.status.length > 0) filter.status = { $in: query.status };
     if (query.employeeId !== undefined) filter.employeeId = new Types.ObjectId(query.employeeId);
@@ -72,7 +72,7 @@ class RegularizationRepository extends BaseRepository<AttendanceRegularizationDo
       .find(
         this.baseFilter(scope, {
           status: { $in: ['pendingManager', 'pendingHr'] },
-        } as FilterQuery<AttendanceRegularizationDoc>),
+        } as QueryFilter<AttendanceRegularizationDoc>),
       )
       .lean<AttendanceRegularizationDoc[]>()
       .exec();

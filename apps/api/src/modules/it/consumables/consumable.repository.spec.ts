@@ -71,7 +71,7 @@ describe('taking stock out', () => {
     // No version bump: a movement touches none of the facts an edit form holds.
     expect(change.$inc).not.toHaveProperty('__v');
     expect(change.$set).toEqual({ updatedBy: new Types.ObjectId(USER) });
-    expect(options).toMatchObject({ new: true, session: SESSION });
+    expect(options).toMatchObject({ returnDocument: 'after', session: SESSION });
     expect(after.onHandQty).toBe(0);
   });
 

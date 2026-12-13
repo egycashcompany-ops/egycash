@@ -20,7 +20,7 @@
 // A WRITE IS JUDGED ON THE HOLDER'S BRANCH, not on the row's. They are the same thing by
 // construction (the branch IS the holder's), and saying it this way means the check happens before
 // anything is written rather than after.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   ymdOf,
   ymdToUtcDate,
@@ -181,7 +181,7 @@ class SecurityWeaponLicenseService {
     query: ListSecurityWeaponLicensesQuery,
     ctx: AuthContext,
   ): Promise<Paginated<SecurityWeaponLicenseDto>> {
-    const clauses: FilterQuery<SecurityWeaponLicenseDoc>[] = [];
+    const clauses: QueryFilter<SecurityWeaponLicenseDoc>[] = [];
     if (query.ownership !== undefined) clauses.push({ ownership: query.ownership });
     if (query.kind !== undefined) clauses.push({ kind: query.kind });
     if (query.employeeId !== undefined) {

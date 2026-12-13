@@ -541,7 +541,7 @@ class LeaveRequestService {
         },
         $inc: { __v: 1 },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) throw new ConflictError('the request was already decided');
 
@@ -643,7 +643,7 @@ class LeaveRequestService {
         },
         $inc: { __v: 1 },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) throw new ConflictError('the request was already decided');
 
@@ -787,7 +787,7 @@ class LeaveRequestService {
     const updated = await LeaveRequestModel.findOneAndUpdate(
       { _id: doc._id, status: 'approved', isDeleted: false },
       { $set: { status: 'active' }, $inc: { __v: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) return null;
 
@@ -873,7 +873,7 @@ class LeaveRequestService {
         $set: { status: 'completed', actualReturnDate },
         $inc: { __v: 1 },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) return;
 
@@ -1012,7 +1012,7 @@ class LeaveRequestService {
     const updated = await LeaveRequestModel.findOneAndUpdate(
       { _id: request._id, status: request.status, isDeleted: false },
       { $set: { status: 'cancelled', cancelReason: input.reason ?? null }, $inc: { __v: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) throw new ConflictError('the request changed — reload and retry');
 
@@ -1246,7 +1246,7 @@ class LeaveRequestService {
         const updated = await LeaveRequestModel.findOneAndUpdate(
           { _id: request._id, status: request.status },
           { $set: { status: 'cancelled', cancelReason: 'employee exited' }, $inc: { __v: 1 } },
-          { new: true },
+          { returnDocument: 'after' },
         ).exec();
         if (updated !== null) {
           await this.releaseAll(updated, type, null, 'employee exited');

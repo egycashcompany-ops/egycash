@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery, type PipelineStage } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type PipelineStage } from 'mongoose';
 import {
   fleetAccidentRemaining,
   type FleetAccidentTotalsDto,
@@ -133,7 +133,7 @@ class FleetAccidentRepository extends BaseRepository<FleetAccidentDoc> {
    * `baseFilter` is the same soft-delete and scope gate the list itself passes through, so the
    * rows behind the number are exactly the rows behind the table.
    */
-  async totals(filter: FilterQuery<FleetAccidentDoc>): Promise<FleetAccidentTotalsDto> {
+  async totals(filter: QueryFilter<FleetAccidentDoc>): Promise<FleetAccidentTotalsDto> {
     const pipeline: PipelineStage[] = [
       { $match: this.baseFilter(undefined, filter) },
       {
@@ -170,7 +170,7 @@ class FleetAccidentRepository extends BaseRepository<FleetAccidentDoc> {
    * at most `limit`; the fleet dashboard's «آخر ما سُجّل». Only the fields its row prints.
    */
   async recentWritten(
-    filter: FilterQuery<FleetAccidentDoc>,
+    filter: QueryFilter<FleetAccidentDoc>,
     limit: number,
   ): Promise<FleetAccidentDoc[]> {
     // `limit(0)` is «no limit» to Mongo, so a request for nothing is answered without asking.
@@ -402,8 +402,8 @@ class FleetAccidentRepository extends BaseRepository<FleetAccidentDoc> {
     status?: string | undefined;
     from?: Date | undefined;
     to?: Date | undefined;
-  }): FilterQuery<FleetAccidentDoc> {
-    const clauses: FilterQuery<FleetAccidentDoc>[] = [];
+  }): QueryFilter<FleetAccidentDoc> {
+    const clauses: QueryFilter<FleetAccidentDoc>[] = [];
     if (query.vehicleId !== undefined) {
       clauses.push({ vehicleId: new Types.ObjectId(query.vehicleId) });
     }
@@ -429,7 +429,7 @@ class FleetAccidentRepository extends BaseRepository<FleetAccidentDoc> {
     if (query.notes !== undefined) {
       clauses.push({ notes: new RegExp(query.notes.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') });
     }
-    if (query.status !== undefined) clauses.push({ status: query.status });
+    if (query.status !== undefined) clauses.push({ status: query.status } as QueryFilter<FleetAccidentDoc>);
     if (query.from !== undefined) clauses.push({ occurredAt: { $gte: query.from } });
     if (query.to !== undefined) clauses.push({ occurredAt: { $lte: query.to } });
     return clauses.length === 0 ? {} : { $and: clauses };

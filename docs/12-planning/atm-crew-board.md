@@ -88,7 +88,9 @@ page's empty words — corrected the as-built anchors, and recorded G-41. Its se
 (2026-12-13, the Review log) fixed three more: a van the page drew that Fleet moved away and back
 while another branch changed its standing rows (409 stale, by the stamp of the rows drawn, which also
 closes G-41 on the standing page), the bin on a row of a van Fleet took away (it leaves the page), and
-a refused van whose Fleet code names nothing (named by its plate).
+a refused van whose Fleet code names nothing (named by its plate). Its third code review
+(2026-12-13, the Review log) fixed one, on the board: a van another branch's row holds is named so
+too.
 What is left is the release work of §13.1–§13.2: the data checks (§21.10's three counts among
 them), the deploy — then the owner ticks the titles and sets the reserves — and the by-hand check of
 §10.15 in a browser; and S14's release (§22.13, §13.2 item 10): the indexes, open board tabs
@@ -2438,8 +2440,10 @@ a removed projected row (`:938-954`). The standing page's rows are `toAtmStandin
 true` on every row, so the rules above decide there as for a roster van (§22.8.1) — but for a row on a
 van the answer no longer lists, which the page's bin reads as off the roster (`discardStandingRow`,
 `:154`; the second code review of §22, §22.8.3). Since that review a refused van whose Fleet code
-names nothing is named by the page's name for it, its plate (`atm-crew-plan.ts:1183-1192`), on both
-pages.*
+names nothing is named by the page's name for it, its plate (`atm-crew-plan.ts:1183-1194`), on both
+pages; since the third code review of §22 (2026-12-13), on the board, a van another branch's row
+holds (`ATM_CREW_VEHICLE_TAKEN`, save steps 9 and 10, which send Fleet's code, or the id of a car
+Fleet does not know) is named the same way (`:1202-1204`).*
 
 ### 10.8 The ATM page — `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx` (new)
 
@@ -6126,7 +6130,7 @@ row for it, deleted the van's standing row unseen (SC-4). Now nothing of the van
 and when it comes back its rows arrive as saved. Unchanged: a changed row the desk does not bin keeps
 the desk's version when its van comes back, with its saved id again, as any changed row keeps it under
 another desk's save (`rebaseAtmDraft`, SC-16). A van whose Fleet code names nothing («0000») is refused
-by its plate, as its row names it (`atmPlanRefusal`, `apps/web/src/modules/atm/lib/atm-crew-plan.ts:1183-1192`),
+by its plate, as its row names it (`atmPlanRefusal`, `apps/web/src/modules/atm/lib/atm-crew-plan.ts:1183-1194`),
 not by the code the server sends. The pre-save check (`atmCrewPlanIssues`) is the body's, as the board's is today
 (`AtmCrewBoardPage.tsx:1371-1393`). Saved: the answer is the draft; the toast `atm.standingCrew.saved`
 with `changedCount`.
@@ -6997,7 +7001,7 @@ sentence marked «as built»):
 | The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:484-581`; the bin, `:1255-1277`; `canSave`, `:673`; «حفظ», `:1459-1491`; `keepHint`, `:2124`; «في الصيانة اليوم», `:1691-1706`; the unidentified notice, `:2291-2297` |
 | The board page (§22.9) | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`: `StandingMark`, `:103-145`; the mark's words, `:194-214`; `dayMarks`, `:275-313`; the body's props, `:315-355` |
 | The standing page (§22.8) | `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx:40-158` |
-| The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:207`; `atmChangeCount`, `:938-954`; `atmSentRows`, `:1018-1048`; `atmPlanRefusal`, `:1136`, its stale words `:1149-1150`, a refused van's name `:1183-1192`); `atm-standing-plan.ts:70-99, 117-141` (the bin, `:154-171`); `atm-standing-words.ts:56-70`; `atm-crew-export.ts:34-40` |
+| The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:207`; `atmChangeCount`, `:938-954`; `atmSentRows`, `:1018-1048`; `atmPlanRefusal`, `:1136`, its stale words `:1149-1150`, a refused van's name `:1183-1194`, a taken van's `:1202-1204`); `atm-standing-plan.ts:70-99, 117-141` (the bin, `:154-171`); `atm-standing-words.ts:56-70`; `atm-crew-export.ts:34-40` |
 | The client, keys and invalidations | `apps/web/src/modules/atm/api/crew-api.ts:64-71`; `crew-queries.ts:46, 57, 154, 170-201`; `settings-queries.ts:200, 219`; `apps/web/src/platform/realtime/invalidation-registry.ts:230, 235, 239-242, 318, 339, 347` |
 | Route, card, census | `apps/web/src/modules/atm/routes.tsx:43, 259-268`; `AtmOverviewPage.tsx:184-191`; `remembered-filters-coverage.spec.ts:109` |
 | The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:17911-17939` (en), `:36406-36434` (ar) |
@@ -7032,7 +7036,14 @@ the standing page's bin takes a row on a van the answer no longer lists off the 
 §10.7's pointer). The anchors above, S14.2's and S14.4's notes and the pointers of §10.7, §10.12 and
 §11.3 are moved to that code.
 
-**Gaps** — none new in the build. G-36 is decided by the owner; G-37…G-40 stay as §22.14 records
+**Since the third code review of §22 (2026-12-13)** (the Review log): on the board, a van another
+branch's row holds in that shift (409 `ATM_CREW_VEHICLE_TAKEN`) is named as a refused van is: by the
+page's name for it, its plate, when the server's word is a Fleet code that names nothing («0000») or
+the id of a car Fleet does not know (`atmPlanRefusal`, `apps/web/src/modules/atm/lib/atm-crew-plan.ts:1183-1191, 1202-1204`;
+§10.7's pointer). The standing save never sends that code (§22.7.4). The anchors above and §10.7's
+and §22.8.3's are moved to that code.
+
+**Gaps** — none new in the build, nor in the third code review. G-36 is decided by the owner; G-37…G-40 stay as §22.14 records
 them. G-41 is from the code review of §22 (2026-12-09), closed on the standing page by its second
 code review (2026-12-13) and open on the board's day save. Not determined from the code, and not guessed: how many ATM vans each branch runs and how many
 days a branch leaves to the standing crew (K-13; §22.13's staging step reads them).
@@ -7562,6 +7573,19 @@ some of them for D1–D4 (C.2, R-6). S5's own cases are in two new files (§12.8
 ---
 
 ## Review log
+
+### Third code review of §22 — 2026-12-13
+
+One verified finding of a third code review of §22, from its lens on the bin's and the refusals'
+words. The defect was on the board before §22 (§10.7's refusal words); the fixes of the second review
+did not bring it, but its finding 4 fixed the same harm for `ATM_CREW_VEHICLE_REFUSED` only, while
+§10.7's pointer and §22.17 said "on both pages". The fix was written test first and seen failing for
+the defect (the zeros, and the raw id, in the words), then green. It needed no owner decision: Round
+32's rule, an uncoded van goes by its plate, already decides it. No GAP is new.
+
+| # | Finding | Fix | Test | Text changed |
+|---|---|---|---|---|
+| 1 | **On the board, a van another branch's row holds was named by a Fleet code that names nothing** («السيارة 0000 معيَّنة في الوردية نفسها في فرع آخر»), not by the plate its row shows, and a car Fleet no longer knows by its id. Save step 9 (`apps/api/src/modules/atm/crew/crew.service.ts:717-737`) and step 10's E11000 (`:760-770`) send Fleet's code, or the id when Fleet has no car by it; `atmPlanRefusal` put the page's name in place of the server's word for `ATM_CREW_VEHICLE_REFUSED` only. Board-only: the standing save never sends the code (§22.7.4). Minor, there before §22. | `atmPlanRefusal` names a taken van as it names a refused one: one helper, `van()` (`apps/web/src/modules/atm/lib/atm-crew-plan.ts:1183-1191`), words both (`:1192-1194`, `:1202-1204`). A code that names a car is kept as sent; when the page cannot name the van either, the server's word stands. | `atm-crew-plan.spec.ts` («0000», «٠٠», «-», blank: by the plate; the server's word when the page cannot name it; an id: by the row's van; failed with the zeros and with the id); the existing TAKEN case keeps a real code | §10.7's pointer; §22.8.3 (its anchor); §22.17; the CHANGELOG |
 
 ### Second code review of §22 — 2026-12-13
 

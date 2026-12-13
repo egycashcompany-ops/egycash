@@ -258,7 +258,9 @@ its entry here in the same PR.
     crew reaches every day not yet saved, today included, and an open board as soon as it hears the
     change. A saved day shows as it was saved, even emptied. A past day nobody saved shows the
     standing crew as it is now, view only, with words that say it is not a record of that day, and no
-    record mark. A projected day's Excel sheet carries the mark's words under its table.
+    record mark. A projected day's Excel sheet carries the mark's words under its table. A save of
+    the board refused because a vehicle is refused, or because another branch's row holds it in that
+    shift, names a vehicle with no Fleet code by its plate, as on its row.
   - **The colour is kept** («يحفظ اللون كمان»): each row's hand-picked colour, an evening row's too,
     shows on every day not yet saved; a day changed and saved keeps its own.
   - **What a day leaves off, and says** — «· لم يُنقل N» on the mark, and one line each in the board's

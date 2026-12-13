@@ -441,6 +441,60 @@ Its events are **reliable**, unlike the gate logs' best-effort three (§6): an i
 thing in this module somebody has to be TOLD about, so the publish is not swallowed — a theft filed
 at three in the morning that nobody hears about is the failure this log exists to prevent.
 
+### 3.6 `security_weapons` — «عهدة السلاح» (SEC-7)
+
+**A new entity** (owner, 2026-12-13, with «كشف بالقادة المخصص لهم السلاح»: 38 weapons, two models,
+38 distinct serials, dated 29/12/2021).
+
+NOT §3.2. The weapon-licence register answers «is this MAN licensed to carry one?»; this answers
+«where is this WEAPON?». The owner keeps the two as separate documents and they key on different
+things — the licence sheet on a person, this one on «رقم السلاح». A register that merged them would
+have to invent an answer for a weapon in the safe that nobody holds, and for a licensed guard who
+has been handed nothing.
+
+| Field | Notes |
+|---|---|
+| `serial` | «رقم السلاح». The identity: unique among the live rows, and **not editable** |
+| `model` | «البيان», free text («مسدس حلوان 9 مم طرز 910»). Suggested from what the register holds, never a closed list — the next purchase is a third model |
+| `branchId` | Where the weapon is kept. This is what scopes the read: a weapon is an asset with a place |
+| `notes` | |
+| `handovers[]` | `{employeeId, employeeCode, at, returnedAt, note, returnNote}` — the custody history |
+
+Four decisions, each of which changes what the register can be trusted to say:
+
+- **The current holder is DERIVED, never stored.** There is no `holderId`: `state` and `holder` are
+  read off the one entry with `returnedAt: null`. A denormalized holder is a second place for the
+  same truth, and the one that stops agreeing with the history the first time a handover is
+  corrected. The same reasoning §3.1 applies to «منتهية» and ADR-025 applies to sweeps.
+- **Custody is a HISTORY, so a return closes an entry and never removes one.** A weapon moves
+  between people over years and «who has it» is only the latest answer; the register's value is
+  that the earlier ones survive. Embedded rather than a collection of its own because a weapon
+  changes hands a handful of times in its life.
+- **The day comes from the REQUEST, not the clock.** The first real input is a sheet dated
+  29/12/2021 entered in 2026. A stamped «today» would turn every historical handover into this
+  morning's, and the register would tell a reader a weapon has been out for a day when it has been
+  out for five years. The column prints that date — «مُسلَّم من», not «الحالي» — so the reader
+  judges for themselves how old the answer is.
+- **The unique index on `serial` is PARTIAL over the live rows.** The serial is not editable (a
+  changed serial is a different weapon, and the handovers and audit entries hanging off the row
+  would silently follow the new number), so withdrawing a weapon has to free its number — that is
+  the only way a mistyped one can ever be corrected.
+
+Refused rather than guessed, each with a sentence the clerk can act on: handing over a weapon
+somebody already has (one object, two hands), handing one to a leaver, returning one nobody holds,
+a return earlier than its handover (one of the two dates is wrong and only a human knows which),
+and withdrawing a weapon that is out with a man (it would lose the only record of who has it).
+
+`weapon.handover` is **its own permission key**, declared as a special action because
+`PERMISSION_ACTIONS` is a closed vocabulary. Correcting a typo in «البيان» and putting a pistol in
+a man's hand are different acts with different consequences, and a company that wants a clerk to
+keep the register tidy without letting them move weapons has no way to say so if both sit behind
+`edit`.
+
+**Not linked to §3.2 yet.** `security_weapon_licenses.weaponRef` is a free string that this
+collection's `serial` is the natural join for; wiring them is its own change and the owner has
+sequenced the licence work after this.
+
 ---
 
 ## 4. The professional-licence packet

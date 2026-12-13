@@ -1673,6 +1673,16 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         permission: 'weaponLicense.view',
       },
       {
+        en: 'Weapon custody',
+        ar: 'عهدة السلاح',
+        route: '/security/weapons',
+        // `warehouse` and not `shield`: the row above is the PAPER that licenses a man, this one
+        // is the company's stock of weapons and where each one is. Two shields side by side would
+        // read as one thing split in half.
+        icon: 'warehouse',
+        permission: 'weapon.view',
+      },
+      {
         en: 'Visitor log',
         ar: 'حركة الزوار',
         route: '/security/visitors',

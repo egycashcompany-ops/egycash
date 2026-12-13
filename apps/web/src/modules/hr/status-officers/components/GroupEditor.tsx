@@ -125,13 +125,21 @@ const useSettled = (value: string, ms: number): string => {
   return settled;
 };
 
+/** The server's refusals the editor shows on a field. */
+export interface GroupFieldErrors {
+  name?: string;
+  officers?: string;
+}
+
 export const GroupEditor = ({
   draft,
   options,
+  errors,
   onChange,
 }: {
   draft: GroupDraft;
   options: UnitOptions;
+  errors?: GroupFieldErrors | undefined;
   onChange: (next: GroupDraft) => void;
 }): JSX.Element => {
   const t = useT();
@@ -188,9 +196,10 @@ export const GroupEditor = ({
 
   return (
     <div className="space-y-5">
-      <Field label={t('hr.statusOfficers.field.name')} required>
+      <Field label={t('hr.statusOfficers.field.name')} required error={errors?.name}>
         <Input
           value={draft.name}
+          error={errors?.name !== undefined}
           maxLength={120}
           onChange={(e) => set('name', e.target.value)}
           placeholder={t('hr.statusOfficers.field.namePlaceholder')}
@@ -201,6 +210,7 @@ export const GroupEditor = ({
         label={t('hr.statusOfficers.field.officers')}
         required
         hint={t('hr.statusOfficers.field.officersHint')}
+        error={errors?.officers}
       >
         <PeoplePicker
           value={draft.officers}
@@ -211,7 +221,8 @@ export const GroupEditor = ({
       </Field>
 
       <fieldset className="space-y-4 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
-        <legend className="px-1 text-sm font-medium text-slate-800 dark:text-slate-100">
+        {/* Named for assistive technology; drawn like the family's filter box, with no title. */}
+        <legend className="sr-only">
           {t('hr.statusOfficers.filter.legend')}
         </legend>
         {/* Said once, plainly: a row of lists reads as an OR. */}

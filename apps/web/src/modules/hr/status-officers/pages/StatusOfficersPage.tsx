@@ -26,6 +26,8 @@ import {
 import { PlusIcon } from '../../../../shared/ui/icons';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { get } from '../../../../shared/lib/api-client';
+import { validationDetails } from '../../../../shared/lib/errors';
+import { toastFailure } from '../../../../shared/lib/query-client';
 import {
   createStatusOfficerGroup,
   deleteStatusOfficerGroup,
@@ -40,14 +42,32 @@ import {
   emptyDraft,
   filterOf,
   type GroupDraft,
+  type GroupFieldErrors,
 } from '../components/GroupEditor';
 import { personName } from '../components/PeoplePicker';
 
 const orgOptions = (path: string): Promise<OrgUnitOptionDto[]> =>
   get<OrgUnitOptionDto[]>(`/platform/${path}/options`);
 
-/** What is being edited: nothing, a new group, or an existing one at a known version. */
-type Editing = { group: StatusOfficerGroupDto | null; draft: GroupDraft } | null;
+/**
+ * What is being edited: nothing, a new group, or an existing one at a known version — with the
+ * server's last refusal, shown on the field it names until the draft changes.
+ */
+type Editing = {
+  group: StatusOfficerGroupDto | null;
+  draft: GroupDraft;
+  errors?: GroupFieldErrors;
+} | null;
+
+/** The group service's own refusals (`group.service.ts` `refuseUnusable`), by the field they name. */
+const REFUSALS: Record<string, { field: keyof GroupFieldErrors; key: string }> = {
+  STATUS_OFFICER_SELF_APPOINTMENT: { field: 'officers', key: 'hr.statusOfficers.error.self' },
+  STATUS_OFFICER_NOT_ACTIVE_EMPLOYEE_LOGIN: {
+    field: 'officers',
+    key: 'hr.statusOfficers.error.notActive',
+  },
+  STATUS_OFFICER_GROUP_NAME_TAKEN: { field: 'name', key: 'hr.statusOfficers.error.nameTaken' },
+};
 
 export const StatusOfficersPage = (): JSX.Element => {
   const t = useT();
@@ -102,6 +122,20 @@ export const StatusOfficersPage = (): JSX.Element => {
       toast.success(t('hr.statusOfficers.saved'));
       setEditing(null);
       refresh();
+    },
+    // A refusal the editor can place is said on its field, in the reader's language; anything
+    // else (a version conflict, a lost connection) is the global toast's, as before.
+    onError: (error) => {
+      const errors: GroupFieldErrors = {};
+      for (const detail of validationDetails(error)) {
+        const known = REFUSALS[(detail as { code?: string }).code ?? ''];
+        if (known !== undefined) errors[known.field] = t(known.key);
+      }
+      if (Object.keys(errors).length === 0) {
+        toastFailure(error);
+        return;
+      }
+      setEditing((current) => (current === null ? current : { ...current, errors }));
     },
   });
 
@@ -208,6 +242,8 @@ export const StatusOfficersPage = (): JSX.Element => {
           onClose={() => setEditing(null)}
           title={editing.group === null ? t('hr.statusOfficers.new') : t('hr.statusOfficers.edit')}
           size="xl"
+          // Tall, so the four unit lists open without being cut off at the bottom; not closed by a
+          // click outside, so a long draft is not lost to a stray click.
           tall
           dismissOnOutsideClick={false}
           footer={
@@ -227,6 +263,7 @@ export const StatusOfficersPage = (): JSX.Element => {
         >
           <GroupEditor
             draft={editing.draft}
+            errors={editing.errors}
             options={{
               branches: branches.data ?? [],
               departments: departments.data ?? [],

@@ -53,6 +53,12 @@ export interface SecurityVisitorVisitDto {
   guardEmployeeId: string | null;
   guardName: string | null;
   /**
+   * The code HR knows that guard by — RESOLVED through the directory beside the name, on the same
+   * terms and null on the same terms. The gate book prints both because a name is not an identity:
+   * «محمد أحمد» is several people, and the code is what a reader checks a row against.
+   */
+  guardCode: string | null;
+  /**
    * The guard who saw them OUT.
    *
    * Recorded separately because a night-shift handover means it is not always the same person
@@ -168,12 +174,16 @@ export interface SecurityEquipmentMovementDto {
   /** «الآمر بالخروج/الدخول» */
   authorizedBy: string | null;
   authorizedByName: string | null;
+  /** The authorizing officer's code — resolved with the name, the way the guard's is. */
+  authorizedByCode: string | null;
   /** «الشخص المسئول» */
   responsibleEmployeeId: string | null;
   responsibleName: string | null;
   cardHeld: boolean;
   guardEmployeeId: string | null;
   guardName: string | null;
+  /** The guard's code — resolved with the name, as on a visit. */
+  guardCode: string | null;
   branchId: string | null;
   createdAt: string;
   version: number;

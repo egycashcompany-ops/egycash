@@ -224,8 +224,10 @@ describe('«حركة الزوار» — one row, opened and closed (§5.4)', () 
     expect(visit.visitDate).toMatch(/^\d{4}-\d{2}-\d{2}$/u);
     expect(visit.exitedAt).toBeNull();
     expect(visit.cardHeld).toBe(true);
-    // The names are resolved for reading, not stored.
+    // The names are resolved for reading, not stored — and the code the gate book prints beside
+    // the name comes from the same read, because a name is not an identity.
     expect(visit.guardName).toBe('محمود محمد محمود');
+    expect(visit.guardCode).toBe('010000061');
     expect(visit.departmentName).toBe('الأمن');
   });
 
@@ -350,6 +352,9 @@ describe('«حركة الأجهزة» — «تحت الإصلاح» is a query, 
     );
     expect(out.returnedAt).toBeNull();
     expect(out.authorizedByName).toBe('محمود محمد محمود');
+    expect(out.authorizedByCode).toBe('010000061');
+    // Nobody was named as the guard on this movement, so there is no code to print either.
+    expect(out.guardCode).toBeNull();
 
     // «تحت الإصلاح» moved on its own — nobody set a status.
     const underRepair = meta<SecurityEquipmentMovementDto[]>(

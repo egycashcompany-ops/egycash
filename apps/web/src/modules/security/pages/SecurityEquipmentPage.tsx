@@ -196,9 +196,33 @@ export const SecurityEquipmentPage = (): JSX.Element => {
       render: (row) => row.authorizedByName ?? DASH,
     },
     {
+      key: 'authorizedByCode',
+      header: t('security.equipment.authorizedByCode'),
+      render: (row) =>
+        row.authorizedByCode === null ? (
+          DASH
+        ) : (
+          <span className="font-mono text-xs" dir="ltr">
+            {row.authorizedByCode}
+          </span>
+        ),
+    },
+    {
       key: 'guardName',
       header: t('security.equipment.guard'),
       render: (row) => row.guardName ?? DASH,
+    },
+    {
+      key: 'guardCode',
+      header: t('security.equipment.guardCode'),
+      render: (row) =>
+        row.guardCode === null ? (
+          DASH
+        ) : (
+          <span className="font-mono text-xs" dir="ltr">
+            {row.guardCode}
+          </span>
+        ),
     },
     {
       key: 'actions',

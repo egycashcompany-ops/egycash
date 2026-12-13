@@ -9,6 +9,7 @@
 //   /security/licence-relatives      licenceRelatives.view        (SEC-2b)
 //   /security/licence-letters        securityLicenceLetter.view   (SEC-2a)
 //   /security/weapon-licenses        weaponLicense.view           (SEC-3w)
+//   /security/weapons                weapon.view                  (SEC-7)
 //   /security/visitors               visitorVisit.view            (SEC-5)
 //   /security/equipment              equipmentMovement.view       (SEC-5)
 //   /security/incidents              securityIncident.view        (SEC-5b)
@@ -32,6 +33,7 @@ import { SecurityLicenceLettersPage } from './pages/SecurityLicenceLettersPage';
 import { SecurityProfessionalLicencesPage } from './pages/SecurityProfessionalLicencesPage';
 import { SecurityRelativesPage } from './pages/SecurityRelativesPage';
 import { SecurityVisitorsPage } from './pages/SecurityVisitorsPage';
+import { SecurityWeaponsPage } from './pages/SecurityWeaponsPage';
 import { SecurityWeaponLicensesPage } from './pages/SecurityWeaponLicensesPage';
 
 export default function SecurityRoutes(): JSX.Element {
@@ -92,6 +94,14 @@ export default function SecurityRoutes(): JSX.Element {
           element={
             <RequirePermission permission="weaponLicense.view">
               <SecurityWeaponLicensesPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="weapons"
+          element={
+            <RequirePermission permission="weapon.view">
+              <SecurityWeaponsPage />
             </RequirePermission>
           }
         />

@@ -101,4 +101,5 @@ export * from './modules/security-licence-letters.js';
 export * from './modules/security-licence-relatives.js';
 export * from './modules/security-professional-licence.js';
 export * from './modules/security-reports.js';
+export * from './modules/security-weapon-custody.js';
 export * from './modules/security-weapon-license.js';

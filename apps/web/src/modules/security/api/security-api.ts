@@ -9,6 +9,14 @@
 // routes, readable by any authenticated user, which is why they are called directly rather than
 // mirrored behind a security-owned endpoint.
 import {
+  type CreateSecurityWeapon,
+  type HandOverSecurityWeapon,
+  type ReturnSecurityWeapon,
+  type SecurityWeaponDetailDto,
+  type SecurityWeaponDto,
+  type SecurityWeaponFilterOptionsDto,
+  type UpdateSecurityWeapon,
+  type WeaponCustodyState,
   type CreateSecurityWeaponLicense,
   type GenerateSecurityLicenceLetter,
   type MoveSecurityProfessionalLicence,
@@ -107,6 +115,50 @@ export const listDepartmentOptions = (): Promise<OrgUnitOptionDto[]> =>
 
 export const listJobTitleOptions = (): Promise<OrgUnitOptionDto[]> =>
   get<OrgUnitOptionDto[]>('/platform/job-titles/options');
+
+// ── «عهدة السلاح» (SEC-7) ────────────────────────────────────────────────────
+
+export interface WeaponListParams {
+  page: number;
+  pageSize: number;
+  sortBy: 'serial' | 'model' | 'since';
+  sortDir: 'asc' | 'desc';
+  /** The serial as typed, partial. Never the holder's name — the contract says why. */
+  search?: string | undefined;
+  /** Lists, sent as comma strings the way every other register's filters are. */
+  model?: string[] | undefined;
+  branchId?: string[] | undefined;
+  state?: WeaponCustodyState | undefined;
+  holderEmployeeId?: string | undefined;
+}
+
+export const listWeapons = (params: WeaponListParams): Promise<Paginated<SecurityWeaponDto>> =>
+  getPage<SecurityWeaponDto>(`/security/weapons${buildQuery({ ...params })}`);
+
+/** What the register's filters may be set to — only the models and branches it holds. */
+export const listWeaponFilterOptions = (): Promise<SecurityWeaponFilterOptionsDto> =>
+  get<SecurityWeaponFilterOptionsDto>('/security/weapons/filter-options');
+
+/** One weapon with its whole custody history. */
+export const getWeapon = (id: string): Promise<SecurityWeaponDetailDto> =>
+  get<SecurityWeaponDetailDto>(`/security/weapons/${id}`);
+
+export const createWeapon = (body: CreateSecurityWeapon): Promise<SecurityWeaponDto> =>
+  post<SecurityWeaponDto>('/security/weapons', body);
+
+export const updateWeapon = (id: string, body: UpdateSecurityWeapon): Promise<SecurityWeaponDto> =>
+  patch<SecurityWeaponDto>(`/security/weapons/${id}`, body);
+
+/** Handing it over and taking it back are POSTs: each appends to the history, nothing is set. */
+export const handOverWeapon = (
+  id: string,
+  body: HandOverSecurityWeapon,
+): Promise<SecurityWeaponDto> => post<SecurityWeaponDto>(`/security/weapons/${id}/handover`, body);
+
+export const returnWeapon = (id: string, body: ReturnSecurityWeapon): Promise<SecurityWeaponDto> =>
+  post<SecurityWeaponDto>(`/security/weapons/${id}/return`, body);
+
+export const deleteWeapon = (id: string): Promise<void> => del<void>(`/security/weapons/${id}`);
 
 // ── «رخص السلاح» (SEC-3w) ────────────────────────────────────────────────────
 

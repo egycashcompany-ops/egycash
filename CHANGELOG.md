@@ -307,6 +307,24 @@ its entry here in the same PR.
 
 ### Added
 
+- **«عهدة السلاح»: a new register of the company's weapons and who is holding each one**
+  (security module, SEC-7; `docs/12-planning/security-module-design.md` §3.6). It is not the
+  weapon-licence register beside it: that one says a man may carry a weapon, this one says which
+  weapon he was given.
+  - **Each weapon is entered once, by its number.** The number is the weapon's identity: it cannot
+    be entered twice, and it cannot be edited — a mistyped one is withdrawn and entered again,
+    which frees the number for re-use.
+  - **Handing over and taking back are recorded with the day they happened**, not the day they were
+    typed. A sheet from 2021 entered today stays dated 2021, and the register prints «مُسلَّم من»
+    with that date rather than claiming it is today's position.
+  - **A weapon's whole history is kept.** Taking it back closes the entry; it never deletes one, so
+    everybody who has ever held it stays on its record.
+  - **Who holds a weapon is read from that history**, so the register can never disagree with it.
+  - The screen refuses what the armoury refuses: a weapon cannot be handed to two people, handed to
+    somebody who has left, taken back before it went out, or withdrawn while somebody has it.
+  - **Handing a weapon over is its own permission**, separate from editing the register: a company
+    can let a clerk keep the register tidy without letting them move weapons.
+
 - **«فحص من انتهت خدمتهم»: who is on the fingerprint machines and no longer works here** (IT ›
   أجهزة البصمة › `/it/fingerprint-machines/leavers`). The owner asked for a page where he runs the
   check himself at any time, reviews the people it finds, removes them from the machines with one

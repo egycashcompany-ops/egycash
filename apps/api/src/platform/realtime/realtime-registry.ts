@@ -302,6 +302,13 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // branch reaches the organization-wide room alone. The three write keys read nothing back, so a
   // clerk who may file but not view joins no room.
   'security.weaponLicense': { permission: 'weaponLicense.view' },
+  // «عهدة السلاح» (SEC-7): a weapon entered, handed over, taken back or withdrawn refreshes the
+  // register for whoever may read it. `view` and not `handover`, for the reason the licence
+  // register gives above: the room is for readers, and a clerk who may move a weapon but not read
+  // the register joins nothing. `signalWeapon` sends the weapon's BRANCH, so a branch-scoped
+  // reader hears only their own armoury; a weapon filed under no branch reaches the
+  // organization-wide room alone.
+  'security.weapon': { permission: 'weapon.view' },
   // «أوراق الترخيص» (SEC-2a): a letter produced adds a row to the log, and whoever is watching it
   // should see it without reloading. `view` and not `generate`: the room is for readers, and a
   // clerk who may produce a letter but not read the log joins nothing — the same split the weapon

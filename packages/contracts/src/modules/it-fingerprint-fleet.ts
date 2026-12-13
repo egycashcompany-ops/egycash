@@ -584,3 +584,536 @@ export const itFpKindLabel: Record<ItFpCommandKind, { en: string; ar: string }> 
   remove_machine: { en: 'Delete machine', ar: 'حذف الجهاز' },
   set_schedule: { en: 'Change sync times', ar: 'تغيير مواعيد المزامنة' },
 };
+
+// ── The leavers check (owner, 2026-12-08) ─────────────────────────────────────────────────────
+//
+// «A page where I run the leavers check myself any time, review the people it finds, remove them
+// from the fingerprint machines with one click, and an automatic mode I can switch on or off.»
+//
+// THE LIST IS NEVER STORED. It is rebuilt at the moment the button is pressed, from each machine's
+// latest people list, `hr_employees` and the attendance enrolments — because every one of those
+// three moves on its own: an exit is corrected, a leaver is rehired, a branch syncs. The machine's
+// own list is the truth about who is on the machine; ECMS's enrolment history is not (150
+// enrolments on one device name people the machine itself no longer holds). A saved list would be
+// a fourth version of the facts, stale the moment it was written, and it is what somebody would
+// tick. Employee 100313 was rehired at 13:07 on the day the owner reviewed his list, while he was
+// still on it.
+//
+// WHAT IS STORED is the act: one `it_fp_removals` row per person per machine, which outlives the
+// commands that carry it out and holds the fingerprint backup taken before the deletion.
+
+/**
+ * Days a person must have gone without a scan before they may be taken off a machine.
+ *
+ * The owner's own instance of the danger: ids 101889 and 101261 are on a machine with no ECMS
+ * record at all and scan every working day. The exit date says somebody left; the turnstile says
+ * they walked in this morning, and the turnstile is about today. A scan inside this window stops
+ * the removal outright — automatic and by hand alike — rather than warning about it.
+ */
+export const IT_FP_LEAVER_QUIET_DAYS = 14;
+/**
+ * An exit this recent is listed apart, with a warning, and is never in «select all».
+ *
+ * A wrong exit date and a same-week rehire both look exactly like a leaver on the day they happen,
+ * and this is the window in which that is still likely. These rows can be ticked — one at a time,
+ * with the warning in front of the person ticking them.
+ */
+export const IT_FP_LEAVER_RECENT_EXIT_DAYS = 30;
+/** The grace period the automatic mode ships with: days after the exit date before it acts. */
+export const IT_FP_LEAVER_GRACE_DAYS_DEFAULT = 3;
+/** The automatic mode's own brake: a run that wants to remove more than this removes nobody. */
+export const IT_FP_LEAVER_RUN_LIMIT_DEFAULT = 20;
+/** A people list older than this is stale: the check says so and offers a sync first. */
+export const IT_FP_PEOPLE_STALE_HOURS = 24;
+/** The most rows one check returns. Reached only by a fleet far larger than today's: see `truncated`. */
+export const IT_FP_CHECK_ROWS_MAX = 5000;
+
+/** How a machine person was matched to an employee; null on an unknown person. */
+export type ItFpMatchedByDto = 'enrollment' | 'code';
+
+/**
+ * Which section a row belongs to — and the sections are the whole point of the page.
+ *
+ * `leaver`      the employee is `exited` in ECMS, left longer ago than the recent window, and
+ *               nothing about them says otherwise. «Select all» covers THIS group and no other.
+ * `recentExit`  the same, but the exit is inside `IT_FP_LEAVER_RECENT_EXIT_DAYS`: shown with a
+ *               warning, never ticked by default.
+ * `unknown`     nobody has said who this id is. Ticked one at a time, with its own confirmation.
+ */
+export const IT_FP_LEAVER_GROUPS = ['leaver', 'recentExit', 'unknown'] as const;
+export type ItFpLeaverGroup = (typeof IT_FP_LEAVER_GROUPS)[number];
+
+/**
+ * Why a row cannot be removed at all. An empty list is the only thing that makes a row removable,
+ * and the server checks the same list again at the press — «every row says why it is or isn't
+ * selectable» is a promise about the checkbox, not a substitute for the rule.
+ *
+ * The first four are about the PERSON and no amount of waiting changes them; the last two are about
+ * the machine and name their own way out. A branch server merely being offline is NOT here: that
+ * removal is accepted and waits in the queue, which is what the queue is for.
+ */
+export const IT_FP_LEAVER_BLOCKERS = [
+  /** A machine admin. Deleting one is refused by the branch server: the role comes off first. */
+  'admin',
+  /** The employee's status is no longer `exited` — they work here today. */
+  'employedNow',
+  /** Another record with the same national id is not `exited`: the same person, rehired or moved. */
+  'liveRecord',
+  /** They scanned inside `IT_FP_LEAVER_QUIET_DAYS`. Whatever the file says, they are coming in. */
+  'recentScan',
+  /** The machine is turned off on its branch server. */
+  'machineOff',
+  /** ECMS has never read this machine's people list, so the row itself is a guess. */
+  'neverSynced',
+] as const;
+export type ItFpLeaverBlockerDto = (typeof IT_FP_LEAVER_BLOCKERS)[number];
+
+/**
+ * What else is true about a row, for the person reading it. Tags never decide anything on their
+ * own — `blockers` does that — they are what the owner asked to see before ticking.
+ */
+export const IT_FP_LEAVER_TAGS = [
+  /** The exit is inside the recent window. */
+  'leftRecently',
+  /** There are scans dated after the exit date. Something is wrong with one of the two. */
+  'scannedAfterExit',
+  /** An unknown id that has scanned inside the quiet window: a real person, whoever they are. */
+  'scanningNow',
+  /** The name or the id reads as a test entry rather than a person. */
+  'testEntry',
+  /** No scan from this id has ever reached ECMS. */
+  'neverScanned',
+  /** The name on the machine matches an employee's name, though no enrolment or code does. */
+  'possibleNameMatch',
+  /** The employee record carries no national id, so «employed elsewhere?» could not be asked. */
+  'noNationalId',
+] as const;
+export type ItFpLeaverTagDto = (typeof IT_FP_LEAVER_TAGS)[number];
+
+/** The employee a machine person was matched to, as the list shows them. */
+export interface ItFpLeaverEmployeeDto {
+  id: string;
+  code: string;
+  name: { ar: string; en: string | null };
+  /** The employee's own branch, which can differ from the branch of the machine they sit on. */
+  branch: ItFpBranchRefDto;
+  /** `probation | active | onLeave | suspended | exited` as it stands right now. */
+  status: string;
+  exitType: string | null;
+  exitDate: string | null;
+  daysSinceExit: number | null;
+  nationalIdKnown: boolean;
+}
+
+/**
+ * An employee an unknown person's NAME could mean — a lead, never a match.
+ *
+ * Offered because a machine holds names somebody typed at the terminal and a name is the only thing
+ * left to go on once the enrolment and the code have both come up empty. It is shown so a person
+ * can recognise the row; it never makes the row removable and the automatic mode cannot see it.
+ */
+export interface ItFpNameGuessDto {
+  employeeId: string;
+  code: string;
+  name: string;
+  status: string;
+}
+
+/** One person on one machine. The same person on two machines is two rows: two deletions. */
+export interface ItFpLeaverRowDto {
+  /** `<machineKey>|<personId>` — stable, so the page can key and tick rows. */
+  rowKey: string;
+  group: ItFpLeaverGroup;
+  machineKey: string;
+  machineName: string;
+  serverName: string;
+  serverOnline: boolean;
+  /** The machine's branch. */
+  branch: ItFpBranchRefDto;
+  /** The person as the machine holds them. */
+  personId: string;
+  personName: string | null;
+  admin: boolean;
+  matchedBy: ItFpMatchedByDto | null;
+  employee: ItFpLeaverEmployeeDto | null;
+  /** The last scan from this id that reached ECMS, on this machine. */
+  lastScanOnMachineAt: string | null;
+  /** The last scan anywhere — what the quiet-window rule is judged on. */
+  lastScanAt: string | null;
+  blockers: ItFpLeaverBlockerDto[];
+  tags: ItFpLeaverTagDto[];
+  nameGuesses: ItFpNameGuessDto[];
+  /** When this machine's people list was last read; null = never. */
+  peopleAt: string | null;
+  /** A removal already asked for this row — what came of it. Null = none. */
+  removal: ItFpRemovalDto | null;
+}
+
+/** A machine the check could not look inside, and why — «skip machines … and say so». */
+export interface ItFpCheckSkippedDto {
+  machineKey: string;
+  machineName: string;
+  branch: ItFpBranchRefDto;
+  /**
+   * `gone` the branch server no longer reports it; `neverSynced` its people list has never been
+   * read; `empty` it was read and holds nobody.
+   */
+  reason: 'gone' | 'neverSynced' | 'empty';
+}
+
+/** One machine's share of the check, for the per-machine counts and the staleness warning. */
+export interface ItFpCheckMachineDto {
+  machineKey: string;
+  machineName: string;
+  branch: ItFpBranchRefDto;
+  serverOnline: boolean;
+  people: number;
+  leavers: number;
+  recentExits: number;
+  unknown: number;
+  peopleAt: string | null;
+  lastSyncAt: string | null;
+  /** The people list is older than `IT_FP_PEOPLE_STALE_HOURS`: sync before trusting the row. */
+  stale: boolean;
+}
+
+export interface ItFpCheckDto {
+  /** Every listed row, all three groups together; `group` separates them. */
+  rows: ItFpLeaverRowDto[];
+  totals: {
+    leavers: number;
+    recentExits: number;
+    unknown: number;
+    /** Unknown ids that scanned inside the quiet window — real people with no ECMS record. */
+    unknownScanning: number;
+    testEntries: number;
+    /** Rows nothing is blocking: what «select all» would really queue. */
+    ready: number;
+    blocked: number;
+    machines: number;
+    branches: number;
+    byEnrollment: number;
+    byCode: number;
+  };
+  /** How many leavers (both exit groups) left in each year, newest first. */
+  exitYears: { year: number; count: number }[];
+  machines: ItFpCheckMachineDto[];
+  skipped: ItFpCheckSkippedDto[];
+  /** True when the fleet held more rows than `IT_FP_CHECK_ROWS_MAX`; the page says so. */
+  truncated: boolean;
+  /** «Show checked at …» — the moment this answer was computed, not when the page loaded. */
+  checkedAt: string;
+  /** The automatic mode as it stands, so its state shows at the top of the page. */
+  policy: ItFpLeaverPolicyDto;
+}
+
+// ── The automatic mode ─────────────────────────────────────────────────────────────────────────
+//
+// Its own record rather than a platform setting, for one reason: the owner put it behind
+// `itFingerprint.manage` («Only itFingerprint.manage can change it»), and the settings screen's
+// writes are gated on `setting.edit`. A knob that deletes people off doors belongs to whoever is
+// trusted with the doors, not to whoever may edit settings.
+
+export interface ItFpLeaverPolicyDto {
+  /** OFF until somebody turns it on. Nothing in this module turns it on by itself. */
+  enabled: boolean;
+  /** Days after the exit date before the automatic mode acts. 0 = the same day. */
+  graceDays: number;
+  /** A run that wants more than this removes nobody and parks them all for approval. */
+  runLimit: number;
+  /** On: the sweep works out what it would remove and writes nothing to any machine. */
+  dryRun: boolean;
+  /**
+   * The branches the automatic mode may act in — a switch PER BRANCH, and every one of them is off
+   * until it is ticked.
+   *
+   * EMPTY MEANS NOWHERE, which is the opposite of the usual «empty means everything» and is
+   * deliberate: the master switch and the branch list are two decisions, and reading an empty list
+   * as «all of them» would make the first one turn on seven branches at once. A branch has to be
+   * named before anything is taken off a door in it, and the page says so when the switch is on
+   * with nothing ticked.
+   */
+  branchIds: string[];
+  updatedAt: string | null;
+  updatedBy: { id: string; name: string | null } | null;
+}
+
+export const UpdateItFpLeaverPolicySchema = z
+  .object({
+    enabled: z.boolean(),
+    graceDays: z.number().int().min(0).max(180),
+    runLimit: z.number().int().min(1).max(500),
+    dryRun: z.boolean(),
+    branchIds: z.array(objectId()).max(100).default([]),
+  })
+  .strict();
+export type UpdateItFpLeaverPolicy = z.infer<typeof UpdateItFpLeaverPolicySchema>;
+
+/**
+ * What one run of the automatic mode came to.
+ *
+ * Returned by the nightly sweep's log and by «run a dry run now», which is the only way a person
+ * can see what the sweep would do without waiting for 02:00.
+ */
+export interface ItFpSweepReportDto {
+  enabled: boolean;
+  /**
+   * Whether this run was a dry run. TRUE for every run started from the page, whatever the policy
+   * says — see `IT_FP_DRY_RUN_ONLY_NOTE`.
+   */
+  dryRun: boolean;
+  /** Rows the run judged removable: the ones due from an exit, plus the ones it found itself. */
+  considered: number;
+  /** Rows written as «scheduled» or parked without being acted on. */
+  scheduled: number;
+  queued: number;
+  parked: number;
+  cancelled: number;
+  /** Branches the run was allowed to act in. Zero means it could act nowhere. */
+  branches: number;
+}
+
+/**
+ * «A "run now" button that only does a dry run.»
+ *
+ * The button exists because the sweep is at 02:00 and the owner wants to watch it for a week before
+ * trusting it — without a run-now, every trial costs a day. It is dry ON THE SERVER, not because
+ * the page asks nicely: the handler forces the dry flag on regardless of the stored policy, so a
+ * request crafted by hand cannot turn this into a real removal either. Nothing a person presses on
+ * this page deletes anybody except «Remove selected», which names the people and makes them type
+ * the count.
+ */
+export const IT_FP_DRY_RUN_ONLY_NOTE =
+  'the run-now button is always a dry run: the server forces it, whatever the stored policy says';
+
+// ── Removals: the act, and its backup ─────────────────────────────────────────────────────────
+//
+// A command nobody picks up in 15 minutes expires (`IT_FP_COMMAND_EXPIRE_MINUTES`), which is right
+// for «Sync now» and wrong for this: a branch whose server is off for the night would silently drop
+// every removal asked of it, and nobody would know until that person walked in. So a removal is its
+// own row that OUTLIVES its commands — it waits, acts whenever that branch server is up, and keeps
+// waiting if a command expires, until the machine says the person is gone or somebody cancels it.
+//
+// AND IT NEVER DELETES BLIND. The person's fingerprints are read off the machine with
+// `export_person` and sealed here first (platform crypto, AES-256-GCM, bound to this removal, the
+// same seal the branch-to-branch move uses). No backup, no deletion — so a rehire is put back on
+// the machine instead of standing at the door while somebody registers their fingers again.
+//
+// THE BACKUP IS KEPT INDEFINITELY, by the owner's instruction: «keep fingerprint backups forever no
+// expiry don't delete them automatically». Unlike a transfer's payload, which is wiped the moment
+// the new machine has it and never outlives 24 hours, this one survives the restore that used it
+// and every sweep. It is biometric data at rest, so it is sealed and never leaves the server; the
+// one way it goes is somebody with `itFingerprint.manage` asking, which is audited and cannot be
+// undone — the page says that in those words before it does it.
+
+export const IT_FP_REMOVAL_STATUSES = [
+  /** Automatic: waiting for its grace period to pass and the next sweep to pick it up. */
+  'scheduled',
+  /** The sweep's safety limit tripped: nobody was removed and this is waiting for a person. */
+  'pendingApproval',
+  /** A person said «not this one». Stays out of every run until the skip is undone. */
+  'skipped',
+  /** Accepted, and waiting for the branch server to come back. No command exists yet. */
+  'waiting',
+  /** `export_person` is with the branch server: the fingerprints are being read before the deletion. */
+  'backingUp',
+  /** The backup is sealed and `delete_person` is with the branch server. */
+  'commanded',
+  'done',
+  'failed',
+  'cancelled',
+] as const;
+export type ItFpRemovalStatus = (typeof IT_FP_REMOVAL_STATUSES)[number];
+
+/** The states that hold a person's place: one open removal per person per machine, no more. */
+export const IT_FP_REMOVAL_OPEN_STATUSES: readonly ItFpRemovalStatus[] = [
+  'scheduled',
+  'pendingApproval',
+  'skipped',
+  'waiting',
+  'backingUp',
+  'commanded',
+];
+/** The states that are over, one way or another. */
+export const IT_FP_REMOVAL_FINAL_STATUSES: readonly ItFpRemovalStatus[] = ['done', 'failed', 'cancelled'];
+
+/** Who asked. `auto` is the automatic mode; `manual` is a person who ticked a row. */
+export const IT_FP_REMOVAL_SOURCES = ['manual', 'auto'] as const;
+export type ItFpRemovalSource = (typeof IT_FP_REMOVAL_SOURCES)[number];
+
+export interface ItFpRemovalDto {
+  id: string;
+  machineKey: string;
+  machineName: string;
+  branch: ItFpBranchRefDto;
+  /** The person's id ON THE MACHINE — what `delete_person` names. */
+  userId: string;
+  personName: string | null;
+  employeeId: string | null;
+  employeeCode: string | null;
+  matchedBy: ItFpMatchedByDto | null;
+  status: ItFpRemovalStatus;
+  source: ItFpRemovalSource;
+  /** The branch server's own words when it failed, or what ECMS is waiting for. */
+  message: string | null;
+  /** How many times a command for this removal expired before one was picked up. */
+  attempts: number;
+  /** Automatic only: the day the grace period ends — «will be removed on …». */
+  dueAt: string | null;
+  /**
+   * When the person's fingerprints were read off the machine and sealed. Null = no backup held.
+   *
+   * It does NOT expire. Nothing in this module wipes one — not the expiry sweep, not a restore
+   * that used it, not the passage of time. A backup goes only when somebody with
+   * `itFingerprint.manage` asks for it to go.
+   */
+  backupAt: string | null;
+  /** How many fingerprints the backup holds. 0 is honest: a person with no fingerprint registered. */
+  backupFingers: number | null;
+  requestedBy: { id: string; name: string | null };
+  /** Who put the person back, and when. */
+  restoredAt: string | null;
+  restoredBy: { id: string; name: string | null } | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+/** What one item of a bulk removal came to, in the same order the page sent them. */
+export interface ItFpRemovalOutcomeDto {
+  machineKey: string;
+  userId: string;
+  /**
+   * `queued`  accepted: the backup has been asked for, or it is waiting for the branch.
+   * `refused` nothing was written — `reason` says which rule stopped it.
+   */
+  outcome: 'queued' | 'refused';
+  removal: ItFpRemovalDto | null;
+  reason: string | null;
+  blocker: ItFpLeaverBlockerDto | null;
+}
+
+export interface ItFpRemovalsDto {
+  removals: ItFpRemovalDto[];
+  totals: {
+    open: number;
+    waiting: number;
+    failed: number;
+    done: number;
+    skipped: number;
+    pendingApproval: number;
+  };
+}
+
+/**
+ * «Tick who to remove, and press delete.» One item is one person on one machine.
+ *
+ * `confirmCount` is the number the owner types into the confirmation, sent back so the server can
+ * refuse a press whose dialog disagreed with its own list — the one case where a person believes
+ * they are deleting eleven people and the page is holding twelve.
+ */
+export const RemoveItFpLeaversSchema = z
+  .object({
+    items: z
+      .array(z.object({ machineKey, userId: personId }).strict())
+      .min(1, 'tick at least one person')
+      .max(IT_FP_CHECK_ROWS_MAX),
+    confirmCount: z.number().int().min(1).max(IT_FP_CHECK_ROWS_MAX),
+    /**
+     * The owner's answer to «the branch server is offline»: queue it, and delete when the branch
+     * comes back. False refuses those rows instead, so a press meant for right now does not leave
+     * work waiting that nobody expects.
+     */
+    queueOffline: z.boolean().default(true),
+    /** Ticked an unknown person: the page's extra confirmation, asserted rather than assumed. */
+    confirmUnknown: z.boolean().default(false),
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    const seen = new Set<string>();
+    for (const [i, item] of v.items.entries()) {
+      const key = `${item.machineKey}|${item.userId}`;
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'the same person on the same machine is listed twice',
+          path: ['items', i],
+        });
+      }
+      seen.add(key);
+    }
+    if (v.confirmCount !== v.items.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'the number typed into the confirmation does not match the people ticked',
+        path: ['confirmCount'],
+      });
+    }
+  });
+export type RemoveItFpLeavers = z.infer<typeof RemoveItFpLeaversSchema>;
+
+export const ItFpRemovalParamSchema = z.object({ id: objectId() }).strict();
+
+/** «Skip this person» and the undo of it. One body, so the page cannot press the wrong one twice. */
+export const SkipItFpRemovalSchema = z.object({ on: z.boolean() }).strict();
+export type SkipItFpRemoval = z.infer<typeof SkipItFpRemovalSchema>;
+
+/** The history: what was removed, by whom, and whether a backup is still held. */
+export const ItFpRemovalsQuerySchema = z
+  .object({
+    status: z.enum(IT_FP_REMOVAL_STATUSES).optional(),
+    machineKey: machineKey.optional(),
+    /** `open` = the queue and the pending list; `history` = what is over. Both by default. */
+    phase: z.enum(['open', 'history']).optional(),
+    limit: z.coerce.number().int().min(1).max(500).default(200),
+  })
+  .strict();
+export type ItFpRemovalsQuery = z.infer<typeof ItFpRemovalsQuerySchema>;
+
+/** Plain-language name of a removal's state, for the page and the export. */
+export const itFpRemovalStatusLabel: Record<ItFpRemovalStatus, { en: string; ar: string }> = {
+  scheduled: { en: 'Scheduled', ar: 'مُقرر' },
+  pendingApproval: { en: 'Waiting for approval', ar: 'في انتظار الموافقة' },
+  skipped: { en: 'Skipped', ar: 'مُستثنى' },
+  waiting: { en: 'Waiting for the branch', ar: 'في انتظار الفرع' },
+  backingUp: { en: 'Saving the fingerprints', ar: 'جارٍ حفظ البصمات' },
+  commanded: { en: 'Sent to the machine', ar: 'أُرسل إلى الجهاز' },
+  done: { en: 'Removed', ar: 'تم الحذف' },
+  failed: { en: 'Failed', ar: 'فشل' },
+  cancelled: { en: 'Cancelled', ar: 'أُلغي' },
+};
+
+/** Why a row cannot go, in words — the page shows the way out beside each one. */
+export const itFpLeaverBlockerLabel: Record<ItFpLeaverBlockerDto, { en: string; ar: string }> = {
+  admin: {
+    en: 'Machine admin — remove the admin role first',
+    ar: 'مسؤول على الجهاز — يلزم إلغاء صلاحية المسؤول أولاً',
+  },
+  employedNow: {
+    en: 'This employee works here now — the exit was undone or corrected',
+    ar: 'الموظف على رأس العمل الآن — أُلغي انتهاء الخدمة أو عُدِّل',
+  },
+  liveRecord: {
+    en: 'The same national ID holds a record that has not ended — rehired or moved',
+    ar: 'الرقم القومي نفسه له سجل لم تنتهِ خدمته — إعادة تعيين أو نقل',
+  },
+  recentScan: {
+    en: 'Scanned within the last 14 days — this person is still coming in',
+    ar: 'سجّل بصمته خلال الأيام الأربعة عشر الماضية — ما زال يحضر',
+  },
+  machineOff: { en: 'The machine is turned off — turn it on first', ar: 'الجهاز مُطفأ — يلزم تشغيله أولاً' },
+  neverSynced: {
+    en: 'Never synced — sync the machine first',
+    ar: 'لم تتم مزامنته — يلزم مزامنة الجهاز أولاً',
+  },
+};
+
+/** What a tag says, for the page and the export. */
+export const itFpLeaverTagLabel: Record<ItFpLeaverTagDto, { en: string; ar: string }> = {
+  leftRecently: { en: 'Left in the last 30 days', ar: 'انتهت خدمته خلال ثلاثين يومًا' },
+  scannedAfterExit: { en: 'Scanned after the exit date', ar: 'سجّل بصمته بعد تاريخ انتهاء الخدمة' },
+  scanningNow: { en: 'Scanning now', ar: 'يسجّل بصمته حاليًا' },
+  testEntry: { en: 'Test entry', ar: 'سجل تجريبي' },
+  neverScanned: { en: 'Never scanned', ar: 'لم يسجّل بصمته قط' },
+  possibleNameMatch: { en: 'Possible name match', ar: 'تشابه محتمل في الاسم' },
+  noNationalId: { en: 'No national ID on file', ar: 'لا يوجد رقم قومي في الملف' },
+};

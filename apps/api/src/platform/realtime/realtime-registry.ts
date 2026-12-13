@@ -441,6 +441,17 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
     'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
   'it.fingerprintServer':
     'polled — the fingerprint network pages refetch every few seconds, as the branch servers report',
+  // The leavers check's two, excluded on the same ground and with a rhythm of their own. A REMOVAL
+  // moves while a branch server works through it, and the page follows the queue every 2 seconds
+  // while anything is open (15 when nothing is) and lays it over the rows it already holds — so a
+  // topic would refresh nothing the next poll does not, and the CHECK itself is deliberately not
+  // refreshed at all: a list that re-sorted itself under somebody ticking rows is the one way that
+  // screen could delete the wrong person. The POLICY changes only when a person presses save, and
+  // its own answer carries the new state back.
+  'it.fingerprintRemoval':
+    'polled — the leavers check follows its queue every 2 seconds while a removal is on its way',
+  'it.fingerprintLeaverPolicy':
+    'no list to refresh — the switch is read with the check and written back by its own save',
   // «مهمات الموظفين» (FR-23): rooms are per topic and branch, and the self-service readers — most of
   // a task's readers — join no room at `own`, so a topic would serve only the managers, who poll
   // anyway. The board and the task page read again every 30 seconds while visible

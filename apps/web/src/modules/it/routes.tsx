@@ -77,6 +77,7 @@ import { VehicleChecksPage } from './pages/VehicleChecksPage';
 import { VehicleCheckPage } from './mobile/VehicleCheckPage';
 import { FingerprintMachinesPage } from './pages/FingerprintMachinesPage';
 import { FingerprintMachinePage } from './pages/FingerprintMachinePage';
+import { FingerprintLeaversPage } from './pages/FingerprintLeaversPage';
 import { EmployeeTasksPage } from './pages/EmployeeTasksPage';
 import { EmployeeTaskPage } from './pages/EmployeeTaskPage';
 
@@ -192,6 +193,17 @@ export default function ItRoutes(): JSX.Element {
           element={
             <RequirePermission permission="itFingerprint.view">
               <FingerprintMachinesPage />
+            </RequirePermission>
+          }
+        />
+        {/* «فحص من انتهت خدمتهم» — who is still on the machines and no longer works here. BEFORE
+            the ':machineKey' route: a literal segment is ranked above a dynamic one, and declaring
+            it first says so plainly to anybody reading the file. */}
+        <Route
+          path="fingerprint-machines/leavers"
+          element={
+            <RequirePermission permission="itFingerprint.view">
+              <FingerprintLeaversPage />
             </RequirePermission>
           }
         />

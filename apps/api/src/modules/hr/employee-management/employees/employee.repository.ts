@@ -230,6 +230,91 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   }
 
   /**
+   * Several people by CODE, ANY state — soft-deleted rows included — projected to identity facts.
+   *
+   * Asked by IT › Fingerprint machines, whose leavers check reads a machine's own list of person
+   * ids and has to say who each one is. Soft-deleted rows are deliberately in: the question is
+   * «whose finger is this?», and a record HR removed is still the answer to it. Leaving them out
+   * would turn those people into «unknown», which is the one group the check never acts on — so a
+   * leaver would quietly become invisible instead of removable.
+   *
+   * Projected, because the caller wants a few facts about up to a few thousand ids and none of the
+   * history: the whole document for each would be megabytes of `statusHistory` nobody reads.
+   */
+  async findByCodesAnyStateSystem(codes: readonly string[]): Promise<EmployeeDoc[]> {
+    const distinct = [...new Set(codes)].filter((code) => code !== '');
+    if (distinct.length === 0) return [];
+    return this.model
+      .find({ code: { $in: distinct } })
+      .select('code status branchId exit personal.fullNameAr personal.fullNameEn personal.nationalId')
+      .lean<EmployeeDoc[]>()
+      .exec();
+  }
+
+  /**
+   * The same projected facts, by ID — for an enrolment, which names an employee by `_id` rather
+   * than by code.
+   *
+   * IT EXISTS BECAUSE THE OBVIOUS READ WAS SILENTLY WRONG. The first build of the leavers check
+   * reached for `findIdentityFactsByIdsSystem`, whose projection carries what an identity page
+   * prints and NOT `status` or `exit` — so every person matched by a stored enrolment read back
+   * with no status at all, was judged «still employed», and vanished from the list. Nothing threw;
+   * the leavers simply were not there. It also carries a raw national ID, which a list of machine
+   * people has no business decoding.
+   */
+  async findFactsByIdsSystem(ids: readonly string[]): Promise<EmployeeDoc[]> {
+    const valid = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id));
+    if (valid.length === 0) return [];
+    return this.model
+      .find({ _id: { $in: valid.map((id) => new Types.ObjectId(id)) } })
+      .select('code status branchId exit personal.fullNameAr personal.fullNameEn personal.nationalId')
+      .lean<EmployeeDoc[]>()
+      .exec();
+  }
+
+  /**
+   * Records that have NOT ended, by national id — «is this person employed somewhere else?».
+   *
+   * The rehire test behind the fingerprint leavers check: one person is one national id, and an
+   * `exited` record whose owner also holds a live one belongs to somebody who walks in tomorrow,
+   * usually on a new code. Employee 100313 was rehired at 13:07 on the day the owner reviewed his
+   * list, and was on it; this is the read that takes him off.
+   *
+   * Soft-deleted rows are OUT, unlike `findByCodesAnyStateSystem` above, and the difference is the
+   * question: that one asks who a finger belongs to, which a removed record still answers; this one
+   * asks whether somebody comes to work, which a removed record does not.
+   */
+  async findLiveByNationalIdsSystem(nationalIds: readonly string[]): Promise<EmployeeDoc[]> {
+    const distinct = [...new Set(nationalIds)].filter((id) => id !== '');
+    if (distinct.length === 0) return [];
+    return this.model
+      .find({
+        'personal.nationalId': { $in: distinct },
+        status: { $in: [...EMPLOYED_STATUSES] },
+        isDeleted: false,
+      })
+      .select('code status personal.nationalId')
+      .lean<EmployeeDoc[]>()
+      .exec();
+  }
+
+  /**
+   * Every name on file, projected — for a caller that can only go on a NAME.
+   *
+   * `listAllForNameMatchSystem` answers the same question with whole documents, which is right for
+   * a go-live step that runs once and wrong for a button somebody presses: the fingerprint leavers
+   * check offers an employee as a LEAD on an unknown person typed at a terminal, and it needs four
+   * fields per employee, not everybody's whole history.
+   */
+  async listNamesForMatchSystem(): Promise<EmployeeDoc[]> {
+    return this.model
+      .find({ isDeleted: false })
+      .select('code status personal.fullNameAr personal.fullNameEn')
+      .lean<EmployeeDoc[]>()
+      .exec();
+  }
+
+  /**
    * By code, INCLUDING soft-deleted rows — the question to ask before CREATING one.
    *
    * `ux_code` is deliberately not partial on `isDeleted`: the Employee Code is an identity nobody

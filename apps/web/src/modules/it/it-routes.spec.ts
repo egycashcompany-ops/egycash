@@ -56,6 +56,9 @@ describe('IT routes', () => {
         'vehicle-checks/new',
         // Every branch's fingerprint machines, on `itFingerprint.view`.
         'fingerprint-machines',
+        // «فحص من انتهت خدمتهم» — who is on the machines and no longer works here. A literal
+        // segment, declared BEFORE ':machineKey' so it is never read as a machine key.
+        'fingerprint-machines/leavers',
         // …and one machine, its own page (full control of that machine).
         'fingerprint-machines/:machineKey',
         // FR-23 — «مهمات الموظفين»: the board and one task, on `itEmployeeTask.view`.

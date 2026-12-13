@@ -1,5 +1,5 @@
 // «الطاقم الثابت للصراف الآلي» — docs/12-planning/atm-crew-board.md §22.7, §22.12 S14.2 (cases 1–15;
-// 16 from the code review of §22, 2026-12-09; 17 from its second code review, 2026-12-13),
+// 16 from the code review of §22, 2026-12-09; 17 and 18 from its second code review, 2026-12-13),
 // over real HTTP, real RBAC, a real database and real transactions:
 //   · ST-req «/atm/crew-board عاوز اعمل منها الطاقم الثابت برضو», ST-shape «لا عاوزها زى الحركه كدا» —
 //     a page of its own, one branch, no date, every active ATM van of the branch a row (SC-1, SC-4);
@@ -1100,6 +1100,34 @@ describe('vans Fleet moves (SC-4)', () => {
     expect(vanOf(saved, t07)?.evening?.id).toBe(t07Evening);
     await savedPage(A, []);
     expect(await liveOf(t07)).toEqual([]);
+  });
+
+  it('18 — G-41 on this page: a tab read on a source before a link, kept open through the link and its removal, is 409 stale once the target wrote its vans’ rows', async () => {
+    // Second code review of §22 (2026-12-13): the same `version` and `filedAs` come back, but the
+    // rows of the source's vans are not the ones the tab drew.
+    await putLinks([]);
+    try {
+      const onL = await savedPage(L, [sRow(t06, { plannedTime: '05:15' })]);
+      const t06Main = vanOf(onL, t06)!.main!;
+      const stale = await pageOf(L);
+      await putLinks([{ branchId: L, actsAsBranchId: A }]);
+      const viaA = await pageOf(A);
+      await savedPage(A, [
+        kept(vanOf(viaA, t06)!.main!, { plannedTime: '05:50' }),
+        sRow(t06, { shift: 'evening', plannedTime: '17:30' }),
+      ]);
+      await putLinks([]);
+      expect(await headOf(L)).toBe(stale.version);
+      const old = await savePage(L, [kept(t06Main)], token.org, { from: stale });
+      expect(old.status, JSON.stringify(old.body)).toBe(409);
+      expect(errorOf(old).code).toBe(ErrorCodes.ATM_STANDING_CREW_STALE);
+      const live = await liveOf(t06);
+      expect(live.map((row) => row.plannedTime).sort()).toEqual(['05:50', '17:30']);
+      await savedPage(L, []);
+    } finally {
+      await putLinks([{ branchId: L, actsAsBranchId: A }]);
+    }
+    expect(await liveOf(t06)).toEqual([]);
   });
 });
 

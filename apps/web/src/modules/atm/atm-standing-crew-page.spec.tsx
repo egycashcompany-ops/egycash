@@ -253,6 +253,13 @@ describe('the standing page as drawn', () => {
     expect(html).not.toContain('data-atm-crew-notice="noVans"');
   });
 
+  it('a branch whose only active ATM vans have no code and no plate: the notice counts them, and the table never says the branch has none (code review of §22)', () => {
+    const html = render({ page: { vans: [], workshopVehicleIds: [], unidentifiedVehicles: 2 } });
+    expect(html).toContain('data-atm-crew-notice="unidentified"');
+    expect(html).not.toContain(t('atm.standingCrew.noVans'));
+    expect(html).toContain(t('atm.standingCrew.noListedVans'));
+  });
+
   it('unidentified vans no row holds are counted in their own notice (SC-28)', () => {
     const html = render({ page: { unidentifiedVehicles: 2 } });
     expect(html).toContain('data-atm-crew-notice="unidentified"');

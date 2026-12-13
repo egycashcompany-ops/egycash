@@ -875,6 +875,7 @@ describe('atm i18n catalog', () => {
         'atm.standingCrew.rule':
           'يظهر هذا الطاقم على «لوحة تشغيلة الصراف الآلي» في كل يوم لم تُحفظ تشغيلته، ولا يغيّر يومًا محفوظًا.',
         'atm.standingCrew.noVans': 'لا توجد في هذا الفرع سيارات صراف آلي نشطة في «الحركة».',
+        'atm.standingCrew.noListedVans': 'لا توجد سيارة تُعرض هنا.',
         'atm.standingCrew.branchNone': 'لا يصل حسابك إلى أي فرع في الطاقم الثابت للصراف الآلي.',
         'atm.standingCrew.workshopToday': 'في الصيانة اليوم',
         'atm.standingCrew.sheet': 'الطاقم الثابت',
@@ -894,6 +895,7 @@ describe('atm i18n catalog', () => {
         'atm.standingCrew.rule':
           'This crew shows on the ATM crew board on every day not yet saved, and changes no saved day.',
         'atm.standingCrew.noVans': 'This branch has no active ATM vehicles in Fleet.',
+        'atm.standingCrew.noListedVans': 'No vehicle to show here.',
         'atm.standingCrew.branchNone': 'Your account reaches no branch on the ATM standing crew.',
         'atm.standingCrew.workshopToday': 'In the workshop today',
         'atm.standingCrew.sheet': 'Standing crew',

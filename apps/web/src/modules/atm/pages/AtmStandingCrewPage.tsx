@@ -113,7 +113,13 @@ const AtmStandingCrew = (): JSX.Element => {
       loading={standing.isPending}
       error={standing.error}
       onRetry={() => void standing.refetch()}
-      noRows={t('atm.standingCrew.noVans')}
+      // A branch with no active ATM van says so; one whose only vans have no code and no plate does
+      // not — the notice above the table counts them (SC-28; code review of §22).
+      noRows={
+        (data?.unidentifiedVehicles ?? 0) > 0
+          ? t('atm.standingCrew.noListedVans')
+          : t('atm.standingCrew.noVans')
+      }
       noVans={null}
       branch={{
         id: branch,

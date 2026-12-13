@@ -87,6 +87,7 @@ const page = (over: Partial<AtmStandingCrewDto> = {}): AtmStandingCrewDto => ({
   ],
   workshopVehicleIds: [V3],
   unidentifiedVehicles: 0,
+  rowsStamp: 'stamp-of-the-rows-read',
   people: [],
   peopleSource: 'configured',
   sectors: [],
@@ -189,6 +190,16 @@ describe('toAtmStandingPlan — what «حفظ» sends', () => {
     const plan = toAtmStandingPlan(BRANCH, answered, rows);
     expect(plan.body.vehicleIds).toEqual([V1, V2, V3]);
     expect(toAtmStandingPlan(BRANCH, page({ vans: [] }), []).body.vehicleIds).toEqual([]);
+  });
+
+  it('sends back the stamp of the rows the page drew, as the answer the draft stands on gave it (second code review of §22)', () => {
+    // The server tells by it a drawn van's rows another page wrote while Fleet had the van there.
+    expect(toAtmStandingPlan(BRANCH, answered, rows).body.rowsStamp).toBe('stamp-of-the-rows-read');
+    const next = page({ version: 4, rowsStamp: 'stamp-of-a-later-read' });
+    expect(toAtmStandingPlan(BRANCH, next, toAtmStandingRows(next)).body).toMatchObject({
+      version: 4,
+      rowsStamp: 'stamp-of-a-later-read',
+    });
   });
 
   it('sends a blank evening row; its keys are atmSentRows’', () => {

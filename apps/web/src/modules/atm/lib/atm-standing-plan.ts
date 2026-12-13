@@ -93,10 +93,12 @@ export const toAtmStandingRows = (dto: AtmStandingCrewDto | undefined): AtmPlanR
 /**
  * What «حفظ» sends (`SaveAtmStandingCrewSchema`, §22.8.3): the whole page of the branch — the rows
  * `atmSentRows` answers (every row that is content, in the drawn order), each without its pair token
- * — with the page's `version` and its `filedAs` sent back exactly as it answered them, and the vans
- * it drew (`vehicleIds`: the server tells by them a van that joined since the read holding standing
- * rows, SC-4; code review of §22). `keys[i]` is the row `rows[i]` came from, for a refusal. Every
- * row of this page has a van: one without throws.
+ * — with the page's `version` and its `filedAs` sent back exactly as it answered them, the vans it
+ * drew (`vehicleIds`: the server tells by them a van that joined since the read holding standing
+ * rows, SC-4; code review of §22) and the stamp of their rows (`rowsStamp`: the server tells by it
+ * a drawn van's rows another page wrote while Fleet had the van there; second code review of §22).
+ * `keys[i]` is the row `rows[i]` came from, for a refusal. Every row of this page has a van: one
+ * without throws.
  *
  * A row on a van the page no longer lists goes WITHOUT its saved id (code review of §22): a row the
  * desk changed, whose van Fleet took off the page since (the rebase keeps a changed row). Its saved
@@ -106,7 +108,7 @@ export const toAtmStandingRows = (dto: AtmStandingCrewDto | undefined): AtmPlanR
  */
 export const toAtmStandingPlan = (
   branchId: string,
-  answered: Pick<AtmStandingCrewDto, 'version' | 'filedAs' | 'vans'>,
+  answered: Pick<AtmStandingCrewDto, 'version' | 'filedAs' | 'vans' | 'rowsStamp'>,
   rows: readonly AtmPlanRow[],
 ): { body: SaveAtmStandingCrew; keys: string[] } => {
   const sent = atmSentRows(rows);
@@ -118,6 +120,7 @@ export const toAtmStandingPlan = (
       version: answered.version,
       filedAs: [...answered.filedAs],
       vehicleIds,
+      rowsStamp: answered.rowsStamp,
       rows: sent.rows.map(({ pairToken: _none, vehicleId, id, ...row }): SaveAtmStandingRow => {
         if (vehicleId === null || vehicleId === undefined) {
           throw new Error('A standing row has its van');

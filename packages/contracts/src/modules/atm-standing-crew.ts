@@ -45,9 +45,12 @@ export type SaveAtmStandingRow = z.infer<typeof SaveAtmStandingRowSchema>;
  * `filedAs` the page's, sent back exactly — a link changed since the read answers 409 stale.
  * `vehicleIds` the vans the page drew (its answer's `vans`): Fleet never moves the head, so a van
  * holding standing rows that joined the branch since the read is told by it from one whose rows the
- * desk emptied — 409 stale, never its rows deleted unseen (SC-4; code review of §22, 2026-12-09).
- * The board's own refinement: a standing row is a board row with no token, so `PAIR_TAKEN` cannot
- * arise.
+ * desk emptied — 409 stale (SC-4; code review of §22, 2026-12-09). `rowsStamp` the answer's, sent
+ * back as it came: the head moves only on this page's saves, so a drawn van's rows another page
+ * wrote while Fleet had the van there (moved away and back since the read) are told by it — 409
+ * stale, never those rows overwritten or deleted unseen (SC-4; second code review of §22,
+ * 2026-12-13). The board's own refinement: a standing row is a board row with no token, so
+ * `PAIR_TAKEN` cannot arise.
  */
 export const SaveAtmStandingCrewSchema = z
   .object({
@@ -58,6 +61,7 @@ export const SaveAtmStandingCrewSchema = z
       .min(1)
       .max(ATM_BRANCH_LINKS_MAX + 1),
     vehicleIds: z.array(objectId()).max(500),
+    rowsStamp: z.string().min(1).max(128),
     rows: z.array(SaveAtmStandingRowSchema).max(500),
   })
   .strict()
@@ -95,6 +99,11 @@ export interface AtmStandingCrewDto {
   workshopVehicleIds: string[];
   /** Vans whose code and plate both name nothing and no standing row holds — left out, counted (SC-28). */
   unidentifiedVehicles: number;
+  /**
+   * The live standing rows of `vans` as read — each one's id and write count, digested; sent back by
+   * the save, which answers 409 stale when they differ (second code review of §22). Opaque.
+   */
+  rowsStamp: string;
   /** The branch's ATM crew and the seated outsiders, each with `availability: null` (SC-27). */
   people: AtmCrewPersonDto[];
   peopleSource: AtmCrewPeopleSource;

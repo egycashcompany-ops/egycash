@@ -47,6 +47,7 @@ const page = (rows: unknown[], over: Record<string, unknown> = {}) => ({
   version: 0,
   filedAs: [BRANCH],
   vehicleIds: [VAN_1, VAN_2],
+  rowsStamp: 'a-stamp-the-read-answered',
   rows,
   ...over,
 });
@@ -160,6 +161,21 @@ describe('the whole page (SC-6, SC-21)', () => {
         page([row()], { vehicleIds: Array.from({ length: 501 }, () => VAN_1) }),
       ).success,
     ).toBe(false);
+  });
+
+  it('takes the stamp of the rows the page drew, required (second code review of §22, 2026-12-13): rows another page wrote while Fleet had a drawn van there are then told from the rows the page drew', () => {
+    const without: Record<string, unknown> = page([row()]);
+    delete without.rowsStamp;
+    expect(SaveAtmStandingCrewSchema.safeParse(without).success).toBe(false);
+    expect(SaveAtmStandingCrewSchema.safeParse(page([row()], { rowsStamp: '' })).success).toBe(
+      false,
+    );
+    expect(
+      SaveAtmStandingCrewSchema.safeParse(page([row()], { rowsStamp: 'x'.repeat(129) })).success,
+    ).toBe(false);
+    expect(SaveAtmStandingCrewSchema.safeParse(page([row()], { rowsStamp: 7 })).success).toBe(
+      false,
+    );
   });
 
   it('refuses two main rows of one van, and «صباحي ومسائي» with an evening row — on the later row’s shift', () => {

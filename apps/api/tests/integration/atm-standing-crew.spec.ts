@@ -1,5 +1,5 @@
 // «الطاقم الثابت للصراف الآلي» — docs/12-planning/atm-crew-board.md §22.7, §22.12 S14.2 (cases 1–15;
-// 16 from the code review of §22, 2026-12-09),
+// 16 from the code review of §22, 2026-12-09; 17 from its second code review, 2026-12-13),
 // over real HTTP, real RBAC, a real database and real transactions:
 //   · ST-req «/atm/crew-board عاوز اعمل منها الطاقم الثابت برضو», ST-shape «لا عاوزها زى الحركه كدا» —
 //     a page of its own, one branch, no date, every active ATM van of the branch a row (SC-1, SC-4);
@@ -304,7 +304,10 @@ const kept = (saved: AtmStandingRowDto, over: Partial<SaveAtmStandingRow> = {}) 
 /** The vans a page drew, as «حفظ» sends them back (`vehicleIds`). */
 const vansOf = (page: AtmStandingCrewDto): string[] => page.vans.map((van) => van.vehicleId);
 
-/** POST the page: `version`, `filedAs` and the vans drawn as a read answers them — `from`, else a fresh one. */
+/**
+ * POST the page: `version`, `filedAs`, the vans drawn and the stamp of their rows as a read answers
+ * them — `from`, else a fresh one.
+ */
 const savePage = async (
   branchId: string,
   rows: SaveAtmStandingRow[],
@@ -317,6 +320,7 @@ const savePage = async (
     version: over.version ?? read.version,
     filedAs: over.filedAs ?? read.filedAs,
     vehicleIds: vansOf(read),
+    rowsStamp: read.rowsStamp,
     rows,
   });
 };
@@ -594,7 +598,14 @@ describe('AuthZ per branch (SC-5)', () => {
       ]);
     }
 
-    const body = { branchId: A, version: 0, filedAs: [A, L], vehicleIds: [], rows: [] };
+    const body = {
+      branchId: A,
+      version: 0,
+      filedAs: [A, L],
+      vehicleIds: [],
+      rowsStamp: 'stamp',
+      rows: [],
+    };
     expect((await call('post', '/atm/standing-crew', null, body)).status).toBe(401);
     expect((await call('post', '/atm/standing-crew', token.noKey, body)).status).toBe(403);
     expect((await call('post', '/atm/standing-crew', token.aViewer, body)).status).toBe(403);
@@ -617,6 +628,7 @@ describe('AuthZ per branch (SC-5)', () => {
       version: 0,
       filedAs: [A, L],
       vehicleIds: [],
+      rowsStamp: 'stamp',
       rows: [],
     });
     expect(res.status).toBe(403);
@@ -1045,6 +1057,49 @@ describe('vans Fleet moves (SC-4)', () => {
       await moveVan(t05, { branchId: oid(B) });
     }
     await savedPage(A, []);
+  });
+
+  it('17 — a van the page drew, moved away, its rows changed on the other branch, moved back: 409 stale, the other branch’s rows kept', async () => {
+    // Second code review of §22 (2026-12-13): the van is in the body's `vehicleIds` and A's head
+    // never moved, so neither the head nor the vans tell the save that B wrote its rows meanwhile.
+    const withT07 = await savedPage(A, [sRow(t07, { plannedTime: '07:00' })]);
+    const t07Main = vanOf(withT07, t07)!.main!;
+    const stale = await pageOf(A);
+    await moveVan(t07, { branchId: oid(B) });
+    let t07Evening = '';
+    try {
+      const onB = await savedPage(B, [
+        kept(t07Main, { plannedTime: '07:45' }),
+        sRow(t07, { shift: 'evening', plannedTime: '18:00' }),
+      ]);
+      t07Evening = vanOf(onB, t07)!.evening!.id;
+    } finally {
+      await moveVan(t07, { branchId: oid(A) });
+    }
+    expect(await headOf(A)).toBe(stale.version);
+
+    const sent = [kept(t07Main), sRow(t01, { plannedTime: '08:10' })];
+    const back = await savePage(A, sent, token.org, { from: stale });
+    expect(back.status, JSON.stringify(back.body)).toBe(409);
+    expect(errorOf(back).code).toBe(ErrorCodes.ATM_STANDING_CREW_STALE);
+    const live = await liveOf(t07);
+    expect(live.map((row) => String(row._id)).sort()).toEqual([t07Main.id, t07Evening].sort());
+    expect(live.find((row) => String(row._id) === t07Main.id)?.plannedTime).toBe('07:45');
+    expect(await liveOf(t01)).toEqual([]);
+    expect(await headOf(A)).toBe(stale.version);
+
+    // Read again, it arrives with B's rows (SC-4); a save that names them keeps them.
+    const again = await pageOf(A);
+    expect(vanOf(again, t07)?.main?.plannedTime).toBe('07:45');
+    expect(vanOf(again, t07)?.evening?.id).toBe(t07Evening);
+    const saved = await savedPage(A, [
+      kept(vanOf(again, t07)!.main!),
+      kept(vanOf(again, t07)!.evening!),
+      sRow(t01, { plannedTime: '08:10' }),
+    ]);
+    expect(vanOf(saved, t07)?.evening?.id).toBe(t07Evening);
+    await savedPage(A, []);
+    expect(await liveOf(t07)).toEqual([]);
   });
 });
 

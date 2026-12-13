@@ -267,12 +267,18 @@ const sRow = (vehicleId: string, over: Partial<SaveAtmStandingRow> = {}): SaveAt
 const setStanding = async (rows: SaveAtmStandingRow[]) => {
   const read = await call('get', `/atm/standing-crew?branchId=${A}`, orgToken);
   expect(read.status, JSON.stringify(read.body)).toBe(200);
-  const page = data<{ version: number; filedAs: string[]; vans: { vehicleId: string }[] }>(read);
+  const page = data<{
+    version: number;
+    filedAs: string[];
+    vans: { vehicleId: string }[];
+    rowsStamp: string;
+  }>(read);
   const res = await call('post', '/atm/standing-crew', orgToken, {
     branchId: A,
     version: page.version,
     filedAs: page.filedAs,
     vehicleIds: page.vans.map((van) => van.vehicleId),
+    rowsStamp: page.rowsStamp,
     rows,
   });
   expect(res.status, JSON.stringify(res.body)).toBe(200);

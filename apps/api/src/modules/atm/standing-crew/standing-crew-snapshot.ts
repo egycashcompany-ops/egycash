@@ -7,6 +7,7 @@ import {
   type AtmStandingRowDto,
   type OperationsCrewRowColourSetting,
 } from '@ecms/contracts';
+import { createHash } from 'node:crypto';
 import { type Types } from 'mongoose';
 import { type AtmStandingCrewDoc } from './standing-crew.model';
 
@@ -56,3 +57,20 @@ export const toAtmStandingRowDto = (doc: AtmStandingCrewDoc): AtmStandingRowDto 
   ...atmStandingRowFacts(doc),
   createdAt: doc.createdAt.toISOString(),
 });
+
+/**
+ * The page's `rowsStamp` (second code review of §22): the live standing rows of the page's vans,
+ * each one's id and write count (`__v`, moved by every write and soft delete of the repository),
+ * in id order, digested. The read answers it and the save compares it, both over `liveForVehicles`
+ * of the vans read: a row created, changed or deleted between the two — by another page while Fleet
+ * had its van there — changes it.
+ */
+export const atmStandingRowsStamp = (docs: readonly AtmStandingCrewDoc[]): string =>
+  createHash('sha256')
+    .update(
+      docs
+        .map((doc) => `${String(doc._id)}:${String(doc.__v)}`)
+        .sort()
+        .join('\n'),
+    )
+    .digest('hex');

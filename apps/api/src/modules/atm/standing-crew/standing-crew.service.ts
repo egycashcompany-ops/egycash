@@ -74,6 +74,7 @@ import { type AtmStandingCrewDoc } from './standing-crew.model';
 import { atmStandingCrewRepository } from './standing-crew.repository';
 import {
   atmStandingRowFacts,
+  atmStandingRowsStamp,
   atmStandingSnapshot,
   toAtmStandingRowDto,
   type AtmStandingRowFacts,
@@ -88,7 +89,8 @@ const entityRef = (id: string) => ({
 
 /**
  * 409 — another desk saved the page, a link changed, or Fleet moved a van a named row holds, or one
- * holding standing rows onto the page, since the read.
+ * holding standing rows onto the page, or the rows of a van the page drew changed elsewhere, since
+ * the read.
  */
 const stale = (): AppError =>
   new AppError(
@@ -253,6 +255,7 @@ class AtmStandingCrewService {
       vans: standingVans,
       workshopVehicleIds: shownIds.filter((id) => inWorkshop.has(id)),
       unidentifiedVehicles: unidentified.length,
+      rowsStamp: atmStandingRowsStamp(rows),
       people: people.map((person) => ({ ...person, availability: null })),
       peopleSource: source,
       sectors,
@@ -280,7 +283,8 @@ class AtmStandingCrewService {
 
     // Step 2 — the page's vans read again and their live rows; every id names a live standing row
     // (400 `UNKNOWN_ROW`) of one of the page's vans (else Fleet moved it since the read: 409 stale),
-    // and every van holding one is a van the page drew (else it joined since the read: 409 stale).
+    // every van holding one is a van the page drew (else it joined since the read: 409 stale), and
+    // the rows are the ones the page drew (else another page wrote them since the read: 409 stale).
     const operations = await atmOperationIds();
     const vans = await atmVans(filedAs, operations);
     const pageVans = new Set(vans.map((car) => car.vehicleId));
@@ -300,6 +304,13 @@ class AtmStandingCrewService {
     // review of §22, 2026-12-09).
     const drawn = new Set(input.vehicleIds.map((id) => id.toLowerCase()));
     if (savedDocs.some((doc) => !drawn.has(String(doc.vehicleId)))) throw stale();
+    // A van the page drew whose rows another page wrote meanwhile: Fleet moved it to another branch
+    // since the read, that branch's page changed, added or deleted its rows (moving that branch's
+    // head alone), and Fleet moved it back. The head, the `filedAs` and the vans all still match, so
+    // step 8 would write the page's old rows over them and delete the new ones, unseen. The rows
+    // themselves tell it: their stamp is not the one the page read — 409 stale (SC-4; second code
+    // review of §22, 2026-12-13).
+    if (atmStandingRowsStamp(savedDocs) !== input.rowsStamp) throw stale();
     const saved = new Map(savedDocs.map((doc) => [String(doc._id), toSavedRow(doc)]));
 
     // Step 3 — the vans newly placed: among the page's vans, every one treated as on the roster —

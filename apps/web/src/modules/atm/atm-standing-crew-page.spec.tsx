@@ -126,6 +126,7 @@ const pageOf = (over: Partial<AtmStandingCrewDto> = {}): AtmStandingCrewDto => (
   ],
   workshopVehicleIds: [V3],
   unidentifiedVehicles: 0,
+  rowsStamp: 'stamp-of-the-rows-read',
   people: [person(R1, { role: 'reserve' }), person(L1, { role: 'leader' }), person(S1)],
   peopleSource: 'configured',
   sectors: [],
@@ -334,7 +335,14 @@ describe('useSaveAtmStandingCrew', () => {
       },
     };
   };
-  const body = { branchId: BRANCH, version: 2, filedAs: [BRANCH], vehicleIds: [], rows: [] };
+  const body = {
+    branchId: BRANCH,
+    version: 2,
+    filedAs: [BRANCH],
+    vehicleIds: [],
+    rowsStamp: 'stamp-of-the-rows-read',
+    rows: [],
+  };
 
   it('writes the answer into the read, without its count, and stales every board of the branch', async () => {
     vi.mocked(api.saveAtmStandingCrew).mockResolvedValueOnce(SAVED);

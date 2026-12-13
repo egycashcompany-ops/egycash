@@ -104,6 +104,9 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // «القادة والأخصائيون» — «الفرع» and the search (`branch`, `q`) are both remembered; a role is no
   // day's, so the screen reads nothing else (§10.1 step 3).
   ['modules/atm/pages/AtmCrewRolesPage.tsx', []],
+  // «الطاقم الثابت للصراف الآلي» — «الفرع» is remembered, and it reads nothing else: no day, the
+  // standing crew is no day's (docs/12-planning/atm-crew-board.md §22.10.2).
+  ['modules/atm/pages/AtmStandingCrewPage.tsx', []],
   ['modules/fleet/pages/AccidentsPage.tsx', []],
   ['modules/fleet/pages/AttendancePage.tsx', ['date']],
   // «إضافي السائقين»: the driver, the period and the duty are all remembered. The period summary's

@@ -1123,7 +1123,8 @@ const said = (key: string): AtmPlanRefusal => ({
 });
 
 /**
- * A refused save → its row, box and words (App. A.3). The server names a row by its place in the
+ * A refused save → its row, box and words (App. A.3) — the board's, and (§22.7.4) the standing
+ * page's, whose rows carry the board's field names. The server names a row by its place in the
  * save's `rows` (`body.rows.<i>.<field>`), the order `atmSentRows` sent them in (`sent.keys`). Its
  * codes arrive two ways (ATM's convention, `lib/map-errors.ts`): the service's own in the detail's
  * `code`, the plan schema's refinements as `CUSTOM` with the code in `message`. The person a plan code
@@ -1142,6 +1143,10 @@ export const atmPlanRefusal = (
   const code = failure?.code;
   if (code === undefined) return null;
   if (code === ErrorCodes.ATM_CREW_PLAN_STALE) return said('atm.crew.error.ATM_CREW_PLAN_STALE');
+  // §22 S14.6 (§22.7.4) — the standing page's save, in its own words, as the board's stale is.
+  if (code === ErrorCodes.ATM_STANDING_CREW_STALE) {
+    return said('atm.crew.error.ATM_STANDING_CREW_STALE');
+  }
   if (code === ErrorCodes.ATM_CREW_DAY_IN_PAST) return said('atm.crew.error.ATM_CREW_DAY_IN_PAST');
   for (const detail of failure?.details ?? []) {
     if (detail.code === 'OUT_OF_REACH') return said('atm.crew.refusal.OUT_OF_REACH');

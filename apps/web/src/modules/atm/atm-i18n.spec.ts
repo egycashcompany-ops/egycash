@@ -862,6 +862,54 @@ describe('atm i18n catalog', () => {
     },
   );
 
+  // §22 S14.6 (§22.11, §22.7.4) — «الطاقم الثابت للصراف الآلي»: the page's words, its card and nav
+  // name, and the standing save's stale refusal.
+  it.each([
+    [
+      'ar',
+      {
+        'atm.nav.standingCrew': 'الطاقم الثابت للصراف الآلي',
+        'atm.cards.standingCrew':
+          'طاقم كل سيارة صراف آلي المعتاد صباحًا ومساءً؛ تبدأ منه لوحة التشغيلة كل يوم لم تُحفظ تشغيلته.',
+        'atm.standingCrew.title': 'الطاقم الثابت للصراف الآلي',
+        'atm.standingCrew.rule':
+          'يظهر هذا الطاقم على «لوحة تشغيلة الصراف الآلي» في كل يوم لم تُحفظ تشغيلته، ولا يغيّر يومًا محفوظًا.',
+        'atm.standingCrew.noVans': 'لا توجد في هذا الفرع سيارات صراف آلي نشطة في «الحركة».',
+        'atm.standingCrew.branchNone': 'لا يصل حسابك إلى أي فرع في الطاقم الثابت للصراف الآلي.',
+        'atm.standingCrew.workshopToday': 'في الصيانة اليوم',
+        'atm.standingCrew.sheet': 'الطاقم الثابت',
+        'atm.standingCrew.fileStem': 'atm-standing-crew',
+        'atm.crew.error.ATM_STANDING_CREW_STALE':
+          'تغيّر الطاقم الثابت في أثناء عملك: حفظه مكتب آخر، أو تغيّر ربط الفروع، أو نُقلت إحدى سياراته في «الحركة». عُرضت تغييراته مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
+      },
+      'تم حفظ الطاقم الثابت (3)',
+    ],
+    [
+      'en',
+      {
+        'atm.nav.standingCrew': 'ATM standing crew',
+        'atm.cards.standingCrew':
+          "Each ATM vehicle's usual morning and evening crew; the crew board starts every day not yet saved from it.",
+        'atm.standingCrew.title': 'ATM standing crew',
+        'atm.standingCrew.rule':
+          'This crew shows on the ATM crew board on every day not yet saved, and changes no saved day.',
+        'atm.standingCrew.noVans': 'This branch has no active ATM vehicles in Fleet.',
+        'atm.standingCrew.branchNone': 'Your account reaches no branch on the ATM standing crew.',
+        'atm.standingCrew.workshopToday': 'In the workshop today',
+        'atm.standingCrew.sheet': 'Standing crew',
+        'atm.standingCrew.fileStem': 'atm-standing-crew',
+        'atm.crew.error.ATM_STANDING_CREW_STALE':
+          'The standing crew changed while you worked: another desk saved it, the branch links changed, or Fleet moved one of its vehicles. Its changes are shown with yours; check them and save again.',
+      },
+      'Standing crew saved (3)',
+    ],
+  ] as const)('the standing page’s words (§22.11), in %s', (locale, words, saved) => {
+    for (const [key, value] of Object.entries(words)) {
+      expect(translate(locale, key), key).toBe(value);
+    }
+    expect(translate(locale, 'atm.standingCrew.saved', { count: '3' })).toBe(saved);
+  });
+
   it.each(LOCALES)('every overview card resolves in %s', (locale) => {
     const missing = ATM_SHORTCUTS.flatMap((shortcut) => [
       shortcut.titleKey,

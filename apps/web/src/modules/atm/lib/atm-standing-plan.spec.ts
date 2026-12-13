@@ -1,0 +1,235 @@
+// «الطاقم الثابت للصراف الآلي» — the standing page's rows and what «حفظ» sends
+// (docs/12-planning/atm-crew-board.md §22.8.1, §22.8.3; SC-2, SC-3, SC-4). Every id, code and name
+// below is invented; the ids are hex, so the server's own schema reads what is sent.
+import { describe, expect, it } from 'vitest';
+import {
+  SaveAtmStandingCrewSchema,
+  type AtmStandingCrewDto,
+  type AtmStandingRowDto,
+  type AtmStandingVanDto,
+} from '@ecms/contracts';
+import {
+  addEvening,
+  atmSentRows,
+  canAddEvening,
+  discardAtmRow,
+  type AtmPlanRow,
+} from './atm-crew-plan';
+import { toAtmStandingPlan, toAtmStandingRows } from './atm-standing-plan';
+
+const BRANCH = 'b8000000000000000000a001';
+const LINKED = 'b8000000000000000000a002';
+const V1 = 'a8000000000000000000c001'; // nothing standing
+const V2 = 'a8000000000000000000c002'; // a standing main row and evening row
+const V3 = 'a8000000000000000000c003'; // a standing «صباحي ومسائي» row, in the workshop today
+const L1 = 'e8000000000000000000a001';
+const S1 = 'e8000000000000000000a011';
+const S2 = 'e8000000000000000000a012';
+
+const standing = (id: string, over: Partial<AtmStandingRowDto> = {}): AtmStandingRowDto => ({
+  id,
+  vehicleId: V2,
+  shift: 'morning',
+  sectorId: null,
+  direction: null,
+  plannedTime: null,
+  shiftTypeId: null,
+  rowColour: null,
+  leaderEmployeeId: null,
+  specialist1EmployeeId: null,
+  specialist2EmployeeId: null,
+  createdAt: '2099-01-01T08:00:00.000Z',
+  ...over,
+});
+
+const van = (
+  vehicleId: string,
+  code: string,
+  over: Partial<AtmStandingVanDto> = {},
+): AtmStandingVanDto => ({
+  vehicleId,
+  vehicleCode: code,
+  uncoded: null,
+  main: null,
+  evening: null,
+  ...over,
+});
+
+const page = (over: Partial<AtmStandingCrewDto> = {}): AtmStandingCrewDto => ({
+  branch: { id: BRANCH, name: { ar: 'فرع تجريبي', en: 'Test branch' } },
+  canPlan: true,
+  version: 3,
+  filedAs: [BRANCH, LINKED],
+  vans: [
+    van(V1, 'ATM-T81'),
+    van(V2, 'ATM-T82', {
+      main: standing('f8000000000000000000a002', {
+        leaderEmployeeId: L1,
+        sectorId: 'd8000000000000000000a001',
+        rowColour: 'teal',
+      }),
+      evening: standing('f8000000000000000000a012', {
+        shift: 'evening',
+        specialist1EmployeeId: S1,
+        rowColour: 'sky',
+      }),
+    }),
+    van(V3, 'ATM-T83', {
+      main: standing('f8000000000000000000a003', {
+        vehicleId: V3,
+        shift: 'both',
+        specialist2EmployeeId: S2,
+      }),
+    }),
+  ],
+  workshopVehicleIds: [V3],
+  unidentifiedVehicles: 0,
+  people: [],
+  peopleSource: 'configured',
+  sectors: [],
+  directions: [],
+  shiftTypes: [],
+  ...over,
+});
+
+const rowOf = (rows: readonly AtmPlanRow[], key: string): AtmPlanRow => {
+  const row = rows.find((candidate) => candidate.key === key);
+  if (row === undefined) throw new Error(`no row ${key}`);
+  return row;
+};
+
+describe('toAtmStandingRows — every van a row', () => {
+  const rows = toAtmStandingRows(page());
+
+  it('draws every van a main row, its evening row under it', () => {
+    expect(rows.map((row) => row.key)).toEqual([
+      `van:${V1}`,
+      `van:${V2}`,
+      `van:${V2}:evening`,
+      `van:${V3}`,
+    ]);
+    expect(rowOf(rows, `van:${V1}`)).toMatchObject({
+      shift: 'morning',
+      crewId: null,
+      slots: { captain: [], specialist1: [], specialist2: [] },
+    });
+  });
+
+  it('every row is a listed ATM van’s: on the list, an ATM van, no drivers, no pair token', () => {
+    for (const row of rows) {
+      expect(row, row.key).toMatchObject({
+        onRoster: true,
+        isAtmVan: true,
+        drivers: [],
+        pairToken: null,
+        notes: null,
+      });
+    }
+  });
+
+  it('keeps each row’s own: its saved id, its crew, its fields and its colour (ST-colour)', () => {
+    expect(rowOf(rows, `van:${V2}`)).toMatchObject({
+      crewId: 'f8000000000000000000a002',
+      vehicleCode: 'ATM-T82',
+      sectorId: 'd8000000000000000000a001',
+      rowColour: 'teal',
+      slots: { captain: [L1], specialist1: [], specialist2: [] },
+    });
+    expect(rowOf(rows, `van:${V2}:evening`)).toMatchObject({
+      crewId: 'f8000000000000000000a012',
+      shift: 'evening',
+      rowColour: 'sky',
+      slots: { captain: [], specialist1: [S1], specialist2: [] },
+    });
+    expect(rowOf(rows, `van:${V3}`)).toMatchObject({
+      shift: 'both',
+      crewId: 'f8000000000000000000a003',
+    });
+  });
+
+  it('no answer yet: no rows', () => {
+    expect(toAtmStandingRows(undefined)).toEqual([]);
+  });
+});
+
+describe('toAtmStandingPlan — what «حفظ» sends', () => {
+  const answered = page();
+  const rows = toAtmStandingRows(answered);
+
+  it('sends no blank main row, each row’s colour, no date and no pair token; keeps the ids', () => {
+    const plan = toAtmStandingPlan(BRANCH, answered.version, answered.filedAs, rows);
+    expect(plan.body).toMatchObject({ branchId: BRANCH, version: 3, filedAs: [BRANCH, LINKED] });
+    expect(plan.body).not.toHaveProperty('date');
+    expect(plan.keys).toEqual([`van:${V2}`, `van:${V2}:evening`, `van:${V3}`]);
+    expect(plan.body.rows[0]).toEqual({
+      id: 'f8000000000000000000a002',
+      vehicleId: V2,
+      shift: 'morning',
+      sectorId: 'd8000000000000000000a001',
+      direction: null,
+      plannedTime: null,
+      shiftTypeId: null,
+      rowColour: 'teal',
+      leaderEmployeeId: L1,
+      specialist1EmployeeId: null,
+      specialist2EmployeeId: null,
+    });
+    expect(plan.body.rows[1]).toMatchObject({ id: 'f8000000000000000000a012', rowColour: 'sky' });
+    for (const row of plan.body.rows) expect(row).not.toHaveProperty('pairToken');
+    // The server's own schema takes it as sent.
+    expect(SaveAtmStandingCrewSchema.safeParse(plan.body).success).toBe(true);
+  });
+
+  it('sends a blank evening row; its keys are atmSentRows’', () => {
+    const more = addEvening(rows, `van:${V1}`, 1, 'a1b2c3d4e5f60718293a4b5c6d7e8f90');
+    const plan = toAtmStandingPlan(BRANCH, 3, [BRANCH], more);
+    expect(plan.keys).toEqual(atmSentRows(more).keys);
+    expect(plan.keys).toContain('new:1');
+    expect(plan.body.rows[plan.keys.indexOf('new:1')]).toEqual({
+      vehicleId: V1,
+      shift: 'evening',
+      sectorId: null,
+      direction: null,
+      plannedTime: null,
+      shiftTypeId: null,
+      rowColour: null,
+      leaderEmployeeId: null,
+      specialist1EmployeeId: null,
+      specialist2EmployeeId: null,
+    });
+    expect(SaveAtmStandingCrewSchema.safeParse(plan.body).success).toBe(true);
+  });
+
+  it('a row without a van is never sent from this page', () => {
+    const loose: AtmPlanRow = {
+      ...rowOf(rows, `van:${V2}`),
+      key: 'new:9',
+      vehicleId: null,
+      crewId: null,
+    };
+    expect(() => toAtmStandingPlan(BRANCH, 3, [BRANCH], [...rows, loose])).toThrow();
+  });
+});
+
+describe('the board’s rules over the standing rows', () => {
+  const rows = toAtmStandingRows(page());
+
+  it('«+» on a van in the workshop today: the standing crew asks no day', () => {
+    expect(canAddEvening(rows, rowOf(rows, `van:${V1}`), new Set([V1, V3]))).toBe(true);
+  });
+
+  it('the bin empties a main row and keeps its evening row; it deletes an evening row', () => {
+    const emptied = discardAtmRow(rows, `van:${V2}`);
+    expect(rowOf(emptied, `van:${V2}`)).toMatchObject({
+      crewId: 'f8000000000000000000a002',
+      shift: 'morning',
+      rowColour: null,
+      sectorId: null,
+      slots: { captain: [], specialist1: [], specialist2: [] },
+    });
+    expect(emptied.some((row) => row.key === `van:${V2}:evening`)).toBe(true);
+    const evening = discardAtmRow(rows, `van:${V2}:evening`);
+    expect(evening.some((row) => row.key === `van:${V2}:evening`)).toBe(false);
+    expect(evening.some((row) => row.key === `van:${V2}`)).toBe(true);
+  });
+});

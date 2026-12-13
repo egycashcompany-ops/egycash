@@ -192,11 +192,12 @@ export const useSaveAtmLeaderDepartments = () => {
     mutationFn: (body: SaveAtmLeaderDepartments) => api.saveLeaderDepartments(body),
     onSuccess: (saved) => {
       client.setQueryData(atmLeaderDepartmentsKey(), saved);
-      // The pickers' names follow the departments just saved — and so do the crew board's people
-      // and the roles screen's, the same ticks (R-5).
+      // The pickers' names follow the departments just saved — and so do the crew board's people,
+      // the roles screen's and (§22.9.4) the standing page's, the same ticks (R-5).
       void client.invalidateQueries({ queryKey: settingsKeys.leaders });
       void client.invalidateQueries({ queryKey: atmCrewKeys.board });
       void client.invalidateQueries({ queryKey: atmCrewKeys.roles });
+      void client.invalidateQueries({ queryKey: atmCrewKeys.standing });
     },
   });
 };
@@ -211,9 +212,11 @@ export const useSaveAtmCrewJobTitles = () => {
     mutationFn: (body: SaveAtmCrewJobTitles) => api.saveCrewJobTitles(body),
     onSuccess: (saved) => {
       client.setQueryData(atmCrewJobTitlesKey(), saved);
-      // The crew board's people and the roles screen's are the titles' holders (RT-4).
+      // The crew board's people, the roles screen's and (§22.9.4) the standing page's are the
+      // titles' holders (RT-4).
       void client.invalidateQueries({ queryKey: atmCrewKeys.board });
       void client.invalidateQueries({ queryKey: atmCrewKeys.roles });
+      void client.invalidateQueries({ queryKey: atmCrewKeys.standing });
     },
   });
 };

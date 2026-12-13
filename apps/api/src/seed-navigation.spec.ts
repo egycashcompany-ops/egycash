@@ -101,7 +101,8 @@ describe('the seeded navigation catalog', () => {
     //   dispatch data (docs/12-planning/atm-crew-board.md §11.1).
     // 164 → 165: «مهمات الموظفين», after «شبكة أجهزة البصمة» in IT (it-employee-tasks-design.md).
     // 165 → 166: «إضافي السائقين», right after «التمامات» in Fleet.
-    expect(rows).toHaveLength(166);
+    // 166 → 167: «الطاقم الثابت للصراف الآلي», right after ATM's crew board.
+    expect(rows).toHaveLength(167);
   });
 
   /**

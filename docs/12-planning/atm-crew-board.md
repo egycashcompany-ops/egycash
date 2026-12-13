@@ -6474,6 +6474,32 @@ branch at `9cf720bb`.
   166 rows): 167, with the history line of §22.10.2.
   `remembered-filters-coverage.spec.ts`: the new page in COVERED. `atm-i18n.spec.ts`: the standing
   page's keys and the stale error's words in both catalogs.
+- **As built (2026-12-13).** Built as §22.8 says. The tests failed first for the reasons given:
+  no module or page; the stale code not worded; the four registry rows, the route, the header line,
+  the card and the nav row missing; the invalidation lists short of `['atm','standingCrew']`; 166 nav
+  rows; the keys missing. A few points the design left open are settled below:
+  - **SC-20's «في الصيانة اليوم» on a van's card reads `workshopChip`.** §22.8.1's props name no
+    prop for the card's tag, and the two say the same fact in two places. So `workshopChip` now says
+    where the day's workshop is told: `true` puts its count in the strip (the board, as before);
+    `false` puts «في الصيانة اليوم» on each such van's card (`data-van-workshop`, the standing page),
+    as context only.
+  - **The seed-login integration test pins the nav count too.** `apps/api/tests/integration/
+    auth-seed-login.spec.ts` moves from 166 to 167, and its ATM breakdown from 20 to 21 (the sum
+    re-added). It also names `/atm/standing-crew`. S14.6's file list leaves it out, but without this
+    change the API integration suite would fail.
+  - **`useSaveAtmStandingCrew` takes the body alone.** The page has no day, so there is no `asked`
+    key to write into. The answer goes into `atmStandingCrewKey(body.branchId)` without
+    `changedCount`.
+  - **`toAtmStandingPlan` maps `atmSentRows`' rows.** Each row loses its `pairToken`, and a row
+    without a van throws.
+  - **The page's `canPlan` is the board's rule without its record term**: `atmCrew.plan` and the
+    branch's `canPlan` in the context.
+  - **The `head` slot** holds the page's `PageHeader` (a title only) and the rule line, marked
+    `data-atm-standing-rule`.
+  - **The registry cases live in `atm-standing-crew-page.spec.tsx`**, as §22.12's list places them.
+    They read `keysForTopic`.
+  - **The ids in `atm-standing-plan.spec.ts` are hex**, so that the server's own
+    `SaveAtmStandingCrewSchema` can parse each body sent.
 
 #### S14.7 — Documents
 

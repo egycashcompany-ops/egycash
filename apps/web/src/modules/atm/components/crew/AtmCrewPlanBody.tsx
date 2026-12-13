@@ -12,7 +12,8 @@
 // سيارة» cell's van picker, the floating van list, giving a van and taking it back — sit behind
 // `vanless`. The body reads no address parameter. §22 S14.5: `projected` says the server's rows are
 // the standing crew projected onto a day never saved — «حفظ» keeps such a day as shown, untouched
-// (§22.9.3).
+// (§22.9.3). §22 S14.6: «الطاقم الثابت للصراف الآلي» (`pages/AtmStandingCrewPage.tsx`) is this body
+// over the standing rows — no van-less row, no day, its header above the frame (`head`).
 import {
   useEffect,
   useId,
@@ -538,8 +539,14 @@ export interface AtmCrewPlanBodyProps {
    * van picker, every row has a van, and `unidentifiedVehicles` is said in a notice instead (SC-28).
    */
   vanless: { freeVans: readonly AtmCrewFreeVanDto[] } | null;
-  /** The workshop count in the strip: the board only (SC-20). */
+  /**
+   * Where the day's workshop is said (SC-20): true — its count in the strip (the board); false —
+   * «في الصيانة اليوم» on each such van's card, as context only (the standing page, which asks no
+   * day: «+» and every gesture ignore it).
+   */
   workshopChip: boolean;
+  /** §22 S14.6 — above the frame: the standing page's header and its rule line. */
+  head?: ReactNode;
   /**
    * «حفظ»: the body builds `sent = atmSentRows(rows)` and runs the pre-save check over `sent.rows`; a
    * clash is worded on its row as a refusal. Else it calls `save(rows)`: the page sends its own body,
@@ -552,12 +559,13 @@ export interface AtmCrewPlanBodyProps {
     draft: readonly AtmPlanRow[],
   ) => Promise<{ rows: readonly AtmPlanRow[]; changedCount: number }>;
   /** The success toast's words; its count is the rows the save wrote (`changedCount`). */
-  savedKey: 'atm.crew.saved';
+  savedKey: 'atm.crew.saved' | 'atm.standingCrew.saved';
   /**
-   * `saveReportWorkbook`'s file stem and day; `trailer` (§22 S14.5, SC-19): one line under the
-   * sheet's table — a projected day's mark words — or none.
+   * `saveReportWorkbook`'s file stem and day; the sheet's `name` (§22 S14.6 — the board's title
+   * when none) and `trailer` (§22 S14.5, SC-19): one line under the sheet's table — a projected
+   * day's mark words — or none.
    */
-  excel: { stem: string; day: string; trailer?: string | null };
+  excel: { stem: string; day: string; name?: string; trailer?: string | null };
   slots?: {
     /** After «الفرع»: the board's day box. */
     bar?: (api: AtmCrewPlanBodyApi) => ReactNode;
@@ -591,6 +599,7 @@ export const AtmCrewPlanBody = ({
   unidentifiedVehicles,
   vanless,
   workshopChip,
+  head,
   save: saveDraft,
   savedKey,
   excel,
@@ -1381,6 +1390,7 @@ export const AtmCrewPlanBody = ({
       // its table (`excel.trailer`, SC-19).
       [
         atmCrewSheet(t, shown, memberOf, typeName, sectorPlainName, {
+          ...(excel.name === undefined ? {} : { name: excel.name }),
           trailer: excel.trailer ?? null,
         }),
       ],
@@ -1664,6 +1674,22 @@ export const AtmCrewPlanBody = ({
                     <BoardIcon d={PATH.warn} className="h-2.5 w-2.5" />
                   </span>
                 )}
+                {/* SC-20 — the standing page asks no day: the workshop is said, never enforced. */}
+                {top && !workshopChip && workshopIds.has(row.vehicleId) && (
+                  <span
+                    role="img"
+                    data-van-workshop="true"
+                    aria-label={t('atm.standingCrew.workshopToday')}
+                    title={t('atm.standingCrew.workshopToday')}
+                    className={cn(
+                      VAN_TAG,
+                      'border-rose-300 bg-rose-50 text-rose-800 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200',
+                    )}
+                  >
+                    <BoardIcon d={PLAN_ICON.wrench} className="h-2.5 w-2.5" />
+                    <span aria-hidden>{t('atm.standingCrew.workshopToday')}</span>
+                  </span>
+                )}
                 {notCrewTag(row)}
                 {releasable ? (
                   <button
@@ -1932,6 +1958,7 @@ export const AtmCrewPlanBody = ({
   // §21 (P9): the reserve's tone and words reach every shared piece the board draws.
   const view = (
     <PageContainer fullHeight>
+      {head}
       <div className={BOARD_FRAME} data-crew-plan="true" data-atm-crew-board="true" {...boardDrop}>
         {/* The toolbar: the totals at its start, the acts at its end (the CIT board's head). */}
         <div

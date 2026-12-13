@@ -16,13 +16,19 @@
 // «القادة والأخصائيون» (§10.13, DA-13): a press saves at once, one person at a time. The screen shows
 // the new role before the answer (optimistic) and puts that one person back as he was on a refusal,
 // which the screen alone words; the board's pools read the role, so a saved one stales the board.
+//
+// «الطاقم الثابت للصراف الآلي» (§22.8.1): one branch's standing crew, read and saved as a whole page,
+// as the board's day is. Its save stales every board of the branch in this tab — every day not yet
+// saved shows the standing crew (SC-16) — and a role saved here stales it, as its pools read the role.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ErrorCodes,
   type AtmCrewBoardDto,
   type AtmCrewRolePersonDto,
   type AtmCrewRolesDto,
+  type AtmStandingCrewDto,
   type SaveAtmCrewPlan,
+  type SaveAtmStandingCrew,
   type SetAtmCrewRole,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
@@ -36,6 +42,8 @@ export const atmCrewKeys = {
   context: featureKey(MODULE, 'crewContext'),
   board: featureKey(MODULE, 'crewBoard'),
   roles: featureKey(MODULE, 'crewRoles'),
+  /** «الطاقم الثابت للصراف الآلي» (§22.8.1). */
+  standing: featureKey(MODULE, 'standingCrew'),
 };
 
 export const atmCrewContextKey = (): readonly unknown[] => listKey(MODULE, 'crewContext');
@@ -45,6 +53,9 @@ export const atmCrewBoardKey = (date: string | null, branchId: string | null): r
 /** «القادة والأخصائيون» of one branch. */
 export const atmCrewRolesKey = (branchId: string | null): readonly unknown[] =>
   listKey(MODULE, 'crewRoles', { branchId });
+/** «الطاقم الثابت للصراف الآلي» of one branch — no date: the standing crew is no day's. */
+export const atmStandingCrewKey = (branchId: string | null): readonly unknown[] =>
+  listKey(MODULE, 'standingCrew', { branchId });
 
 const reportedByCaller = (): void => undefined;
 
@@ -138,8 +149,9 @@ export const useSetAtmCrewRole = () => {
         atmCrewRolesKey(body.branchId),
         patchRolePerson(employeeId, { role: person.role, roleRecorded: person.roleRecorded }),
       );
-      // The board's pools and its slot lists read the role (D7).
+      // The board's pools and its slot lists read the role (D7), and so do the standing page's.
       void client.invalidateQueries({ queryKey: atmCrewKeys.board });
+      void client.invalidateQueries({ queryKey: atmCrewKeys.standing });
     },
     onError: (_failure, { employeeId, body }, pressed) => {
       const before = pressed?.before;
@@ -148,6 +160,40 @@ export const useSetAtmCrewRole = () => {
           atmCrewRolesKey(body.branchId),
           patchRolePerson(employeeId, { role: before.role, roleRecorded: before.roleRecorded }),
         );
+      }
+      reportedByCaller();
+    },
+  });
+};
+
+/** «الطاقم الثابت للصراف الآلي» of ONE branch — asked only with a branch the context offered. */
+export const useAtmStandingCrew = (branchId: string | null) =>
+  useQuery({
+    queryKey: atmStandingCrewKey(branchId),
+    queryFn: () => api.getAtmStandingCrew(branchId ?? ''),
+    enabled: branchId !== null,
+  });
+
+/**
+ * «حفظ» on the standing page (§22.7.3): the whole page of the branch. On success the answered page is
+ * the page — written into its read, so the draft starts again from it — and every board of the branch
+ * is stale: each day not yet saved shows the standing crew (SC-16). A stale page re-reads, and the
+ * page rebases under it; the page alone words a refusal (`onError` opts out of the global toast).
+ */
+export const useSaveAtmStandingCrew = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SaveAtmStandingCrew) => api.saveAtmStandingCrew(body),
+    onSuccess: (answer, body) => {
+      // The page as a read answers it — without the save's own count.
+      const page: AtmStandingCrewDto & { changedCount?: number } = { ...answer };
+      delete page.changedCount;
+      client.setQueryData<AtmStandingCrewDto>(atmStandingCrewKey(body.branchId), page);
+      void client.invalidateQueries({ queryKey: atmCrewKeys.board });
+    },
+    onError: (failure, body) => {
+      if (failure instanceof ApiError && failure.code === ErrorCodes.ATM_STANDING_CREW_STALE) {
+        void client.invalidateQueries({ queryKey: atmStandingCrewKey(body.branchId) });
       }
       reportedByCaller();
     },

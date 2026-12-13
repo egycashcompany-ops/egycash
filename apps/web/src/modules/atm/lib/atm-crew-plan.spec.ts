@@ -1350,6 +1350,32 @@ describe('atmPlanRefusal — every detail code, on its row and box', () => {
     ).toBe('atm.crew.refusal.OUT_OF_REACH');
     expect(atmPlanRefusal(new ApiError('INTERNAL', 'x', 500), sent, name, vans)).toBeNull();
   });
+
+  // §22 S14.6 (§22.7.4) — the standing page's save words its refusals with the same function: the
+  // standing body's rows carry the board's field names, in the order `atmSentRows` sends them.
+  it('the standing page: its stale code in its own words, a refusal on its row and box', () => {
+    expect(
+      atmPlanRefusal(new ApiError(ErrorCodes.ATM_STANDING_CREW_STALE, 'x', 409), sent, name, vans),
+    ).toEqual({
+      key: null,
+      box: null,
+      message: { key: 'atm.crew.error.ATM_STANDING_CREW_STALE', vars: {} },
+    });
+    const standingSent = atmSentRows(toAtmRows(board()).filter((row) => row.vehicleId !== null));
+    expect(
+      atmPlanRefusal(
+        fail(ErrorCodes.ATM_CREW_PERSON_REFUSED, 'body.rows.1.leaderEmployeeId', 'NO_ROLE', L2),
+        standingSent,
+        name,
+        vans,
+      ),
+    ).toMatchObject({
+      key: standingSent.keys[1],
+      box: 'captain',
+      employeeId: L2,
+      message: { key: 'atm.crew.refusal.person.NO_ROLE', vars: { name: `name:${L2}` } },
+    });
+  });
 });
 
 describe('the people, the marks, the names', () => {

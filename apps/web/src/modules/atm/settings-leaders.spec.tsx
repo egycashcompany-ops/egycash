@@ -220,6 +220,8 @@ describe('«موظفو الصراف الآلي — قائمة القائد» on 
       ['atm', 'leaders'],
       ['atm', 'crewBoard'],
       ['atm', 'crewRoles'],
+      // §22.9.4 — the standing page's people are the same ticks.
+      ['atm', 'standingCrew'],
     ]);
     expect(qc.getQueryData(atmLeaderDepartmentsKey())).toEqual(SAVED);
     // The pickers' names live under the same feature, so the save reaches them.

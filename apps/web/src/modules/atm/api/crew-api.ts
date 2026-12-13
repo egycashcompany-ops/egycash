@@ -14,13 +14,21 @@
 //   · `getAtmCrewRoles` — every ATM person of ONE branch with his role (`branchId` required);
 //   · `setAtmCrewRole` — one person's role, under the branch the screen shows (the server checks the
 //     branch against the caller's plan grant, and the person against that branch's ATM crew).
+//
+// And of `/atm/standing-crew` — «الطاقم الثابت للصراف الآلي» (§22.7.1):
+//   · `getAtmStandingCrew` — ONE branch's standing crew, no date (`branchId` required);
+//   · `saveAtmStandingCrew` — the whole page of the branch, with the `version` and the `filedAs` it
+//     answered; a stale page is 409 `ATM_STANDING_CREW_STALE`, and nothing is written.
 import {
   type AtmCrewBoardDto,
   type AtmCrewContextDto,
   type AtmCrewPlanResultDto,
   type AtmCrewRolePersonDto,
   type AtmCrewRolesDto,
+  type AtmStandingCrewDto,
+  type AtmStandingCrewResultDto,
   type SaveAtmCrewPlan,
+  type SaveAtmStandingCrew,
   type SetAtmCrewRole,
 } from '@ecms/contracts';
 import { buildQuery, get, post, put } from '../../../shared/lib/api-client';
@@ -51,3 +59,13 @@ export const setAtmCrewRole = (
   body: SetAtmCrewRole,
 ): Promise<AtmCrewRolePersonDto> =>
   put<AtmCrewRolePersonDto>(`${ROLES}/${encodeURIComponent(employeeId)}`, body);
+
+const STANDING = '/atm/standing-crew';
+
+/** «الطاقم الثابت للصراف الآلي» of one branch: every active ATM van with its standing rows. */
+export const getAtmStandingCrew = (branchId: string): Promise<AtmStandingCrewDto> =>
+  get<AtmStandingCrewDto>(`${STANDING}${buildQuery({ branchId })}`);
+
+/** The whole standing page of one branch (§22.7.3): the page as saved, and how many rows it wrote. */
+export const saveAtmStandingCrew = (body: SaveAtmStandingCrew): Promise<AtmStandingCrewResultDto> =>
+  post<AtmStandingCrewResultDto>(STANDING, body);

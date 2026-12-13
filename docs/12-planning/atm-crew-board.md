@@ -81,7 +81,10 @@ standing crew projected onto that day by the save's own checks — computed on e
 for «الطاقم الثابت» (DA-11, §1.4); cash transfer is unchanged (SC-22). Its design review (Full
 preset, stages A–E and one re-run) is in the Review log; K-13, K-14 and G-36…G-40 are new. Everything
 of §22.1–§22.16 was built as written but for the points §22.17 records, which the design left to the
-build or the code asked for; none changes what the owner asked.
+build or the code asked for; none changes what the owner asked. Its code review (2026-12-09, the Review
+log) fixed three points in the code — a van that joined the page since the read keeps its standing
+rows (409 stale instead), a changed row on a van Fleet took away is refused on its row, the standing
+page's empty words — corrected the as-built anchors, and recorded G-41.
 What is left is the release work of §13.1–§13.2: the data checks (§21.10's three counts among
 them), the deploy — then the owner ticks the titles and sets the reserves — and the by-hand check of
 §10.15 in a browser; and S14's release (§22.13, §13.2 item 10): the indexes, open board tabs
@@ -265,7 +268,7 @@ tests.
 | SC-1…SC-28 | the ATM standing crew (S14) | §22.4 |
 | save step 1…10; standing step 1…8 | the ATM board's save steps (`POST /atm/crew-board`) as §22 numbers them; the steps of §22's standing save (`POST /atm/standing-crew`) — not T1–T20 | §22.3.3, §22.7.3 |
 | K-1…K-14 | risks (K-13, K-14 from §22) | §14.1, §22.6.4 |
-| G-1…G-40 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3; G-22, G-23 from S8, G-22 closed by the code review of 2026-12-02; G-24 from that review; G-4 closed by §17; G-25, G-26 from §17; G-27, G-28 from §18, closed as moot by §20; G-29 from §20; G-30…G-34 from §21; G-35 from the code review of §21, which folded G-32 into it; G-13 reopened and decided by the owner, designed in §22; G-36…G-40 from §22, G-36 decided by the owner) | §14.2, §16.8, §17.7, §18.8, §20.8, §21.12, §22.14 |
+| G-1…G-41 | gaps: questions the code and the owner have not answered (G-19 retired in revision 3; G-22, G-23 from S8, G-22 closed by the code review of 2026-12-02; G-24 from that review; G-4 closed by §17; G-25, G-26 from §17; G-27, G-28 from §18, closed as moot by §20; G-29 from §20; G-30…G-34 from §21; G-35 from the code review of §21, which folded G-32 into it; G-13 reopened and decided by the owner, designed in §22; G-36…G-40 from §22, G-36 decided by the owner; G-41 from the code review of §22) | §14.2, §16.8, §17.7, §18.8, §20.8, §21.12, §22.14 |
 | F-1…F-6 | follow-ups, not in this work | §14.4 |
 | questions 1–22 | the owner questions of §14.3's batch (19–22 from §22: 19, 21 and 22 answered by the owner on 2026-12-09, 20 with its default) | §14.3, §21.12, §22.15 |
 | D-M1…D-M8, DM-n | decisions of the ATM map spec | `docs/12-planning/atm-map-zones.md` §2 |
@@ -2427,7 +2430,7 @@ mapping, and `toAtmPlan` keeps its signature and answer over it (`:1054`); `atmP
 shows the standing crew `toAtmRows` builds each van's rows from `projection`, under the same keys, with
 no saved id, the colour as stored and no pair token (`:206`, §22.9.1), and `atmChangeCount` also counts
 a removed projected row (`:937-953`). The standing page's rows are `toAtmStandingRows` and its body
-`toAtmStandingPlan` (`apps/web/src/modules/atm/lib/atm-standing-plan.ts:62, 99`), with `onRoster:
+`toAtmStandingPlan` (`apps/web/src/modules/atm/lib/atm-standing-plan.ts:62, 107`), with `onRoster:
 true` on every row, so the rules above decide there as for a roster van (§22.8.1).*
 
 ### 10.8 The ATM page — `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx` (new)
@@ -3501,8 +3504,8 @@ Documents (in the slice that makes the change true):
 | G-25 | §17: a reader without `operationsCrew.view` who places محصنات on «توزيع المحصنات» sees every branch's vans, and the three crew-picking saves do not ask him the reach (§17.7). | Unchanged for him (CP-7). | Owner |
 | G-26 | §17: `GET /operations/secured/distribution` without a branch («تسليم المحصنات»'s read, and any reader of the vault's), `GET /operations/assignments/route` and `GET /operations/standing-crew`, and the saves `POST /operations/assignments/shipments/:id/assign-pickup` and `PUT /operations/assignments/order`, still reach every branch's crews (§17.7). | Unchanged (CP-12, F-1); «توزيع المحصنات» reads its branch on the server (CP-3). | Owner |
 
-*G-27…G-35 are recorded in §18.8, §20.8 and §21.12, and G-36…G-40 in §22.14 (G-36 decided by the
-owner on 2026-12-09).*
+*G-27…G-35 are recorded in §18.8, §20.8 and §21.12, and G-36…G-41 in §22.14 (G-36 decided by the
+owner on 2026-12-09; G-41 from the code review of §22).*
 
 ### 14.3 Questions for the owner (one batch)
 
@@ -5282,7 +5285,7 @@ day shows (and its risks, K-13…K-14) · §22.7 API · §22.8 web — «الط�
 standing page · §22.9 web — what changes on «لوحة تشغيلة الصراف الآلي» · §22.10 permissions,
 navigation, page registry, realtime, audit, indexes, workforce reset, branch move · §22.11 i18n keys
 (ar + en) · §22.12 implementation slices (S14.1–S14.7) · §22.13 rollout and CHANGELOG · §22.14 gaps
-(G-36…G-40) · §22.15 questions for the owner (19–22): 19, 21 and 22 answered, 20 with its default
+(G-36…G-41) · §22.15 questions for the owner (19–22): 19, 21 and 22 answered, 20 with its default
 applied · §22.16 what §22 changes in this document · §22.17 as built. Its review: the Review log.
 
 ### 22.1 The owner's words and answers
@@ -5736,6 +5739,7 @@ export const SaveAtmStandingRowSchema = SaveAtmCrewRowSchema
 export const SaveAtmStandingCrewSchema = z.object({
   branchId: objectId(), version: z.number().int().min(0),
   filedAs: z.array(objectId()).min(1).max(ATM_BRANCH_LINKS_MAX + 1),
+  vehicleIds: z.array(objectId()).max(500), // the vans the page drew (its `vans`) — the code review of §22
   rows: z.array(SaveAtmStandingRowSchema).max(500),
 }).strict().superRefine(atmCrewPlanIssuesToZod); // the board's own: a standing row is a SaveAtmCrewRow
                                                  // with no token, so PAIR_TAKEN cannot arise
@@ -5788,7 +5792,7 @@ codes; §22.9.2 says which words each takes.
 | Step | Check | Answer |
 |---|---|---|
 | 1 | the write rule on `body.branchId` (`requireAtmCrewPlannable`, `crew-branch.ts:88-97`); then `body.filedAs` equals, as a lowercased set, the current `branchesFiledAs(links, b)` | 400 `OUT_OF_REACH` (`body.branchId`) when the branch is outside the caller's read reach; 403 when he reads it but does not plan it; a different `filedAs` → 409 `ATM_STANDING_CREW_STALE` |
-| 2 | the page's vans read again (`atmVans(filedAs, …)`) and their live standing rows (`liveForVehicles`); the body's ids (lowercased first, as the board's save does, §8.10) read by id (`liveByIds`) | an id naming no live standing row → 400 `VALIDATION_FAILED` `{ field: 'body.rows.i.id', code: 'UNKNOWN_ROW', message: id }`; an id naming a live row whose van is no longer the page's (Fleet moved it, or it stopped being an active ATM van, since the read) → 409 `ATM_STANDING_CREW_STALE` |
+| 2 | the page's vans read again (`atmVans(filedAs, …)`) and their live standing rows (`liveForVehicles`); the body's ids (lowercased first, as the board's save does, §8.10) read by id (`liveByIds`); *since the code review of §22:* the body's `vehicleIds`, the vans the page drew | an id naming no live standing row → 400 `VALIDATION_FAILED` `{ field: 'body.rows.i.id', code: 'UNKNOWN_ROW', message: id }`; an id naming a live row whose van is no longer the page's (Fleet moved it, or it stopped being an active ATM van, since the read) → 409 `ATM_STANDING_CREW_STALE`; a van of the page holding a live standing row that `vehicleIds` does not list (Fleet moved it in, or made it an active ATM van again, since the read) → 409 `ATM_STANDING_CREW_STALE` — its rows arrive with it (SC-4) and are never deleted unseen |
 | 3 | vans newly placed (a new row's, or other than its saved row's): among the page's vans — `vanRefusalDetails` over `vanFacts`, the ATM operations and `filedAs`, every van treated as on the roster (**no workshop**) | 422 `ATM_CREW_VEHICLE_REFUSED` `{ field: 'body.rows.i.vehicleId', code: 'NOT_ACTIVE' \| 'NOT_ATM' \| 'OTHER_BRANCH', message: vehicleCode }` |
 | 4 | people newly placed: `atmCrewPeople(b, ids, links)`; **no absence** (`personRefusalDetails` with an empty `away` map) | 422 `ATM_CREW_PERSON_REFUSED` `{ field: 'body.rows.i.<slot>', code: 'NOT_CREW' \| 'EXITED' \| 'NO_ROLE' \| 'WRONG_SLOT' \| 'RESERVE_SLOT', message: employeeId }` |
 | 5 | a sector or type newly chosen: live and active (a kept archived one stays) | 422 `ATM_CREW_UNKNOWN_SECTOR` / `ATM_CREW_UNKNOWN_SHIFT_TYPE` `{ field, code: 'NOT_ACTIVE', message: id }` |
@@ -5817,6 +5821,19 @@ colour too (`atmIsBlank` → `isBlankRow`, `rowColour === null`,
 `apps/web/src/modules/operations/lib/crew-plan.ts:311-317`), so a main row holding only a colour is
 content there and is sent. Since the colour is kept (ST-colour «يحفظ اللون كمان»), dropping it on the
 server would lose the colour a desk picked. A main row with only a colour is therefore kept.
+
+**Since the code review of §22 (2026-12-09).** Step 2's last check, and `vehicleIds` in the body
+(§22.7.2), are new. The head moves only on this page's saves (`moveHead`,
+`standing-crew.repository.ts:68-95`), and Fleet never moves it. Step 8 deleted every live row of the
+vans read again at save time that the body did not name. A van Fleet moved into the branch, or made an
+active ATM van again, after the desk read the page therefore lost its standing rows unseen on the next
+save, with a 200 answer, against SC-4. The body did not say which vans the page drew, so the save could
+not tell such a van from one whose rows the desk emptied: both are named by no row. The web sends the
+vans of the answer it drew (§22.8.3), and the save refuses a page van that holds a live row and is not
+among them. A van that joined with no row is no conflict: nothing of it is lost. Step 8's "the live rows
+of the page's vans" is therefore always rows of vans the page drew. A tab read on a source before a
+link, kept open through the link and its removal, sends the same `version` and `filedAs` again, so this
+check does not catch it: G-41.
 
 #### 22.7.4 Error codes — `packages/contracts/src/errors/index.ts`, after the crew block (`:607-638`)
 
@@ -5975,12 +5992,14 @@ by the standing save.
   around `AtmStandingCrew` — `?branch=` remembered, `useAtmCrewContext()`, `useAtmStandingCrew(branch)`,
   `useSaveAtmStandingCrew()`, and the body with `frozen: false`, `projected: false`, `vanless: null`,
   `noVans: null` (its table's empty words say it: every active ATM van is a row), `noRows:
-  t('atm.standingCrew.noVans')`, `branch.none: t('atm.standingCrew.branchNone')`, `workshopChip: false`,
+  t('atm.standingCrew.noVans')` — *since the code review of §22:* `t('atm.standingCrew.noListedVans')`
+  while `unidentifiedVehicles > 0` (§22.8.2) —, `branch.none: t('atm.standingCrew.branchNone')`, `workshopChip: false`,
   `head` (its `PageHeader` and rule line, §22.8.2), `savedKey: 'atm.standingCrew.saved'`, `excel: { stem:
   t('atm.standingCrew.fileStem'), day: cairoToday(), name: t('atm.standingCrew.sheet') }` (the day it
   was exported, as cash transfer's standing page names its file, `StandingCrewPage.tsx:893-898`), and
   no slot. Its `save` is `(draft) =>` the mutation of `toAtmStandingPlan(branch, data.version,
-  data.filedAs, draft).body`, answering `toAtmStandingRows(answer)` and `answer.changedCount`. It reads
+  data.filedAs, draft).body` — *since the code review of §22:* `toAtmStandingPlan(branch, data, draft)`,
+  which also reads the answer's `vans` (§22.8.3) —, answering `toAtmStandingRows(answer)` and `answer.changedCount`. It reads
   no `?date=`, imports neither `isCrewRecord` nor `useCairoToday`, is never a record and has no
   midnight warning.
 - `apps/web/src/modules/atm/lib/atm-standing-plan.ts` (new, pure): `toAtmStandingRows(dto) →
@@ -5989,7 +6008,9 @@ by the standing save.
   (`canonicalCrewRowColour`, as `toAtmRows` reads it), `pairToken: null`, `crewId` the standing row's
   id); `toAtmStandingPlan(branchId, version, filedAs, rows) → { body: SaveAtmStandingCrew; keys }`
   (`toAtmPlan`'s shape): `atmSentRows(rows)`'s rows, each without `pairToken`, and its keys. Every row
-  of this page has a van (`vanless: null`); a sent row without one throws.
+  of this page has a van (`vanless: null`); a sent row without one throws. *Since the code review of
+  §22:* `toAtmStandingPlan(branchId, answered, rows)`, `answered` the page's answer (its `version`,
+  `filedAs` and `vans`), and the body's `vehicleIds` and the id rule of §22.8.3.
 - `apps/web/src/modules/atm/lib/atm-crew-plan.ts`: **`onRoster` stays, and is not renamed.** It is the
   shared `PlanRow`'s field (`apps/web/src/modules/operations/lib/crew-plan.ts:116`), which shared code
   requires (`CrewSwapDialog<R extends PlanRow>`, `CrewSwapDialog.tsx:125, 163`; `crew-undo.ts:198`), so a
@@ -6044,14 +6065,25 @@ under it one muted line, `atm.standingCrew.rule` — «يظهر هذا الطا�
 (`atm.crew.roster.*`, `atm.crew.pools.noRoles`). A branch with no active ATM van shows the table's empty
 words `atm.standingCrew.noVans` (`noRows`) and no second notice (`noVans: null`). Unidentified vans no
 row holds are counted in their own notice (SC-28, §22.8.1). A caller whose reach covers no branch sees
-`atm.standingCrew.branchNone`.
+`atm.standingCrew.branchNone`. *Since the code review of §22 (2026-12-09):* a branch whose only active
+ATM vans have no code and no plate is not "a branch with no active ATM van". Its table says
+`atm.standingCrew.noListedVans` («لا توجد سيارة تُعرض هنا.») under the unidentified notice, which
+counts them; `noVans` is said only while `unidentifiedVehicles` is 0. The board does the same: it
+counts its unidentified vans before it says `atm.crew.noVans` (`atmVanCount`).
 
 #### 22.8.3 What «حفظ» sends
 
 `toAtmStandingPlan`: every row that is content (`isAtmContent`, `atm-crew-plan.ts:884-893`) in the
 drawn order (`atmSentRows`), each without its pair token — a van's blank «صباحي» main row is not
 content (the van is listed, `onRoster: true`), an evening row is — with the page's `version` and
-`filedAs` sent back. The pre-save check (`atmCrewPlanIssues`) is the body's, as the board's is today
+`filedAs` sent back. *Since the code review of §22 (2026-12-09):* also `vehicleIds`, the vans of the
+answer the draft stands on, each one, a van with nothing standing too (§22.7.3 step 2). And a row on a
+van that answer no longer lists is sent **without its saved id**. This is a row the desk changed whose
+van Fleet then moved away, or made no longer an active ATM van; the rebase keeps a changed row
+(`rebaseAtmDraft`). Named, its id was 409 stale on every save after the re-read, and nothing pointed at
+the row. Sent as a new row, the save refuses its van in the board's words, on that row (`NOT_ACTIVE`,
+`NOT_ATM`, `OTHER_BRANCH`, step 3), as the board refuses a projected row's van. The desk clears the row
+(the bin) and saves. The pre-save check (`atmCrewPlanIssues`) is the body's, as the board's is today
 (`AtmCrewBoardPage.tsx:1371-1393`). Saved: the answer is the draft; the toast `atm.standingCrew.saved`
 with `changedCount`.
 
@@ -6206,6 +6238,7 @@ with the code that reads them.
 | `atm.standingCrew.rule` | يظهر هذا الطاقم على «لوحة تشغيلة الصراف الآلي» في كل يوم لم تُحفظ تشغيلته، ولا يغيّر يومًا محفوظًا. | This crew shows on the ATM crew board on every day not yet saved, and changes no saved day. |
 | `atm.standingCrew.saved` | تم حفظ الطاقم الثابت ({{count}}) | Standing crew saved ({{count}}) |
 | `atm.standingCrew.noVans` | لا توجد في هذا الفرع سيارات صراف آلي نشطة في «الحركة». | This branch has no active ATM vehicles in Fleet. |
+| `atm.standingCrew.noListedVans` (*since the code review of §22*) | لا توجد سيارة تُعرض هنا. | No vehicle to show here. |
 | `atm.standingCrew.branchNone` | لا يصل حسابك إلى أي فرع في الطاقم الثابت للصراف الآلي. | Your account reaches no branch on the ATM standing crew. |
 | `atm.standingCrew.workshopToday` | في الصيانة اليوم | In the workshop today |
 | `atm.standingCrew.sheet` | الطاقم الثابت | Standing crew |
@@ -6344,22 +6377,24 @@ branch at `9cf720bb`.
   failed first for the reasons given (404 on every integration case; no models; the lists, the
   collections and the purge target missing; the unmapped topic). Settled in the build, besides the
   colour of §22.7.3's own note:
-  - **The service is `atmStandingCrewService`** (`standing-crew.service.ts:486`, the class
+  - **The service is `atmStandingCrewService`**
+    (`apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:496`, the class
     `AtmStandingCrewService`), as the board's is `atmCrewService`; §22.7.3 and §22.7.5 name it so.
-    `page(query, ctx, now)` checks the branch (`:181`) and a private `read(branch, ctx, now)` answers
-    it (`:191`); `save(input, ctx, now)` (`:265`) answers that same read. `now` is the day whose
+    `page(query, ctx, now)` checks the branch (`:184`) and a private `read(branch, ctx, now)` answers
+    it (`:194`); `save(input, ctx, now)` (`:268`) answers that same read. `now` is the day whose
     workshop the page shows.
   - **Standing step 2's order:** an id naming no live standing row is refused first, 400
     `UNKNOWN_ROW`, by the board's own `unknownRowDetails` over the rows the ids name whatever their van
-    (`:287-291`); then an id whose row's van is no longer the page's is 409 stale (`:292`).
+    (`:290-295`); then an id whose row's van is no longer the page's is 409 stale (`:296`); then
+    (*since the code review of §22*) a page van holding a live row the page did not draw (`:297-302`).
   - **Every accepted save moves the head and signals the branch**, one that writes no row too
     (`changedCount: 0`), as the board's save does; the audit is recorded only when a row was written
-    (`:472-481`).
+    (`:482-491`).
   - **A second first save** meets `ux_branch` inside `moveHead`, which answers null for the duplicate
     key, so it is 409 stale like a moved version (`standing-crew.repository.ts:76-86`); a duplicate
-    key at a row's write is stale too (`isDuplicateKeyError`, `standing-crew.service.ts:423-430`).
+    key at a row's write is stale too (`isDuplicateKeyError`, `standing-crew.service.ts:433-440`).
   - **A row's facts are compared as JSON in one key order** (`atmStandingRowFacts`,
-    `standing-crew-snapshot.ts:180-192`), so an unchanged row is neither written nor audited; the
+    `standing-crew-snapshot.ts:34-46`), so an unchanged row is neither written nor audited; the
     snapshot is those facts (SC-18).
 
 #### S14.3 — API: the board's projection, and `projection` on the board's answer
@@ -6797,7 +6832,7 @@ moves to another branch takes its standing rows there, without whoever is not of
 the colour picked on a row is kept with the standing crew and shows on every day not yet saved, and a
 day changed and saved keeps its own (his answer of 2026-12-09, «يحفظ اللون كمان»).
 
-### 22.14 Gaps (G-36…G-40)
+### 22.14 Gaps (G-36…G-41)
 
 | # | Gap | What this design does until answered | Who decides |
 |---|---|---|---|
@@ -6806,6 +6841,7 @@ day changed and saved keeps its own (his answer of 2026-12-09, «يحفظ الل
 | G-38 | **A saved day never takes the standing crew again** — once any save of it, even one that changed a single row, has written the whole day (SC-8), a standing row added or changed afterwards does not reach it — and only a desk's own edit of that day brings a change there. | Not built: not asked, and Fleet has none either — a planned day is "exactly as stored", and its board offers no way back to the standing crew (`apps/api/src/modules/fleet/roster/roster.service.ts:110-116`; ST-shape). | Owner, if he asks |
 | G-39 | **The audit of a projected day's first save** records ordinary creates (`atm.crewAssignment`), not that they came from the standing crew. | Unchanged. | Follow-up |
 | G-40 | **A seat newly placed whose person's role changed under the draft** is ringed with the held seat's words («… بقي في هذه الخانة من قبل …»: the seat's `wrong`, `AtmCrewBoardPage.tsx:1436`; the ring's reason, `CrewPlanSlot.tsx:164-169`), though the save will refuse it in its own words — on a projected row as on any new row today. | Unchanged: the save refuses that seat, in its words, on its row; an untouched draft is re-projected after a role save (SC-16). Its own words would need a new wording on the shared slot — through an opt-in prop, as P9's `heldKey` is (the board's `extraRole`, `AtmCrewBoardPage.tsx:646-651`; read at `CrewPlanSlot.tsx:164-169`), so cash transfer would not change; it would be P10 (§10.4) — for a case nobody asked about (the governing rules: no behaviour nobody asked for). | Follow-up |
+| G-41 | **A tab read on a source before a link, kept open through the link and its removal** (*the code review of §22, 2026-12-09*). Source S's page is read at S's version v, with `filedAs: [S]`. S is linked to target T, whose saves change, add or delete the standing rows of S's vans (they are T's vans while the link stands, SC-4), moving T's head only. The link is removed. The old tab saves with `version` v and `filedAs: [S]`, which match again (standing step 1, `apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:278`; step 7, the compare-and-set on S's head alone, `:422-428`). Its untouched rows overwrite T's edits, and a row T's page created is deleted. A row T's page deleted is caught: its id names no live row (400 `UNKNOWN_ROW`). The board's day save has the same property: its version is the board branch's head alone, and a head filed under a linked source is ignored (§8.6; `apps/api/src/modules/atm/crew/crew.service.ts:376`, and save step 8's `moveDayHead(branch.branchId, …)`, `:708`). | Unchanged on both pages. Two link changes, each a settings write by an administrator, must fall inside one open tab's work. A way to close it, not built: a save also moves the heads of the sources filed as its branch, so a tab still on a source is stale after the target saved. That changes the board's day heads too (§8.6), which this review does not touch. | Follow-up |
 
 How many ATM vans each branch runs, and how many days a branch leaves to the standing crew, is not
 determined from the code and not guessed: §22.13's staging step reads it, for K-13.
@@ -6903,22 +6939,22 @@ sentence marked «as built»):
 
 | Piece | Where |
 |---|---|
-| The standing wire (SC-2, SC-3, SC-6) | `packages/contracts/src/modules/atm-standing-crew.ts:30-102`; exported, `packages/contracts/src/index.ts:90` |
+| The standing wire (SC-2, SC-3, SC-6) | `packages/contracts/src/modules/atm-standing-crew.ts:30-107`; exported, `packages/contracts/src/index.ts:90` |
 | The projection's types and the board's `projection` (SC-9) | `packages/contracts/src/modules/atm-crew.ts:405-472` |
 | `ATM_STANDING_CREW_STALE` | `packages/contracts/src/errors/index.ts:639-645` |
 | The two collections (§22.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.model.ts:48-82` (`ux_vehicle_slot`, `:73-76`); `standing-crew-head.model.ts:22-38` (`ux_branch`) |
 | The repository | `apps/api/src/modules/atm/standing-crew/standing-crew.repository.ts:20-146` |
-| The page's read and the save (§22.7.3, §22.7.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:181-259, 265-483` (`isNothing`, `:156-165`); routes, `standing-crew.routes.ts:139-158`; snapshot, `standing-crew-snapshot.ts:180-204` |
+| The page's read and the save (§22.7.3, §22.7.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:184-262, 268-493` (`isNothing`, `:159-168`; the van that joined since the read, `:297-302`); routes, `standing-crew.routes.ts:19-38`; snapshot, `standing-crew-snapshot.ts:34-58` |
 | The projection (§22.6.2) | `apps/api/src/modules/atm/standing-crew/standing-projection.ts:175-312` |
 | The board read's unsaved-day branch (§22.6.3) | `apps/api/src/modules/atm/crew/crew.service.ts:394-436` (`judgeDirection`, `:227-253`; `projectionOf`, `:273-322`); `anyDayHead`, `crew-assignment.repository.ts:67-82` |
 | Manifest, indexes, reset, realtime, navigation (§22.10) | `atm.module.ts:534, 572-573`; `atm-indexes.ts:150-151`; `apps/api/src/workforce-reset/targets.ts:198`; `apps/api/src/platform/realtime/realtime-registry.ts:60`; `apps/api/src/seed-navigation.ts:1369-1377` |
 | The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:483-578`; `canSave`, `:670`; «حفظ», `:1445-1477`; `keepHint`, `:2110`; «في الصيانة اليوم», `:1677-1692`; the unidentified notice, `:2277-2283` |
 | The board page (§22.9) | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`: `StandingMark`, `:103-145`; the mark's words, `:194-214`; `dayMarks`, `:275-313`; the body's props, `:315-355` |
-| The standing page (§22.8) | `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx:40-151` |
-| The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:206`; `atmChangeCount`, `:937-953`; `atmSentRows`, `:1017-1047`; `atmPlanRefusal`, `:1134`, its stale words `:1147-1148`); `atm-standing-plan.ts:62-91, 99-120`; `atm-standing-words.ts:56-70`; `atm-crew-export.ts:34-40` |
+| The standing page (§22.8) | `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx:40-158` |
+| The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:206`; `atmChangeCount`, `:937-953`; `atmSentRows`, `:1017-1047`; `atmPlanRefusal`, `:1134`, its stale words `:1147-1148`); `atm-standing-plan.ts:62-91, 107-130`; `atm-standing-words.ts:56-70`; `atm-crew-export.ts:34-40` |
 | The client, keys and invalidations | `apps/web/src/modules/atm/api/crew-api.ts:64-71`; `crew-queries.ts:46, 57, 154, 170-201`; `settings-queries.ts:200, 219`; `apps/web/src/platform/realtime/invalidation-registry.ts:230, 235, 239-242, 318, 339, 347` |
 | Route, card, census | `apps/web/src/modules/atm/routes.tsx:43, 259-268`; `AtmOverviewPage.tsx:184-191`; `remembered-filters-coverage.spec.ts:109` |
-| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:17911-17938` (en), `:36405-36432` (ar) |
+| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:17911-17939` (en), `:36406-36434` (ar) |
 
 **Corrected in this pass** (the doc, never the code; each now says what the code does):
 
@@ -6934,8 +6970,16 @@ sentence marked «as built»):
   with no standing row (§10.12's pointer; §22.9.2 already said `isRecord && projection === null`);
 - S14.4's anchors, moved to the code now on the branch.
 
+**Since the code review of §22 (2026-12-09)** (the Review log): the standing save's step 2 refuses a
+van that joined the page since the read holding standing rows, by the `vehicleIds` the body now sends
+(§22.7.2, §22.7.3); a row on a van the page no longer lists goes without its saved id (§22.8.3); the
+standing page's empty words while only unidentified vans exist (§22.8.2, `atm.standingCrew.noListedVans`);
+G-41 recorded. The anchors above are moved to that code, and three that pointed past the end of their
+files are corrected (the routes, the snapshot, and S14.2's note); a spec now holds every anchor of this
+section and of S14.2's note inside its file (`apps/api/src/modules/atm/standing-crew/standing-doc-anchors.spec.ts`).
+
 **Gaps** — none new in the build. G-36 is decided by the owner; G-37…G-40 stay as §22.14 records
-them. Not determined from the code, and not guessed: how many ATM vans each branch runs and how many
+them. G-41 is from the code review of §22 (2026-12-09). Not determined from the code, and not guessed: how many ATM vans each branch runs and how many
 days a branch leaves to the standing crew (K-13; §22.13's staging step reads them).
 
 **Left to the release** (§22.13, §13.2 item 10): `db:sync-indexes` with `INDEX_SYNC_MODE=apply` (or the
@@ -7463,6 +7507,24 @@ some of them for D1–D4 (C.2, R-6). S5's own cases are in two new files (§12.8
 ---
 
 ## Review log
+
+### Code review of §22 — 2026-12-09
+
+Five verified findings of a code review of §22 (S14), from three lenses (the API, the board's web, the
+standing page's web). Findings 1 and 4 are one defect, seen from the API and from the standing page,
+and are fixed once. Each behaviour fix was written test first: the case was seen failing for the
+defect (a 200 that deleted the van's rows; the saved id sent again; the false empty words), then green.
+The anchors are pinned by a spec that reads them, seen failing on the old text. None was found not to
+be a defect. The second case of finding 1, a tab kept open on a source through a link and its removal,
+is not closed by its fix and is recorded as G-41: the board's day save has the same property, and
+closing it would change the board's heads (§8.6).
+
+| # | Finding | Fix | Test | Text changed |
+|---|---|---|---|---|
+| 1, 4 | **A standing save deleted, unseen, the standing rows of a van that joined the page after the read.** Fleet moved the van into the branch, or made it an active ATM van again. The save read the vans again at save time and deleted every live row the body did not name. Fleet never moves the head, so the compare-and-set passed and the answer was 200. This went against SC-4 (a van "arrives there with its standing rows"). The stale words promise a Fleet move is caught, but only a van that left was caught. | `c69004e64`: the body sends the vans the page drew (`vehicleIds`, required, `packages/contracts/src/modules/atm-standing-crew.ts:60`). Standing step 2 answers 409 `ATM_STANDING_CREW_STALE` for a page van holding a live row that is not among them (`apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:297-302`). A van that joined with no row is no conflict. The web sends the answer's vans (`toAtmStandingPlan(branch, data, draft)`). | `atm-standing-crew.spec.ts` (contracts: required, ids, at most 500); integration case 16 (moved in, an ATM van again, joined with nothing; failed with 200 and the row deleted); `atm-standing-plan.spec.ts` (the vans sent); `atm-standing-crew-page.spec.tsx` (the page's call) | §22.7.2; §22.7.3 (step 2, its note); §22.8.1; §22.8.3; §22.14 (G-41); §22.17; S14.2's note; the ID legend and §14.2 (G-41); the CHANGELOG |
+| 2 | §22.17's table cited `standing-crew.routes.ts:139-158` and `standing-crew-snapshot.ts:180-204`, and S14.2's note cited `standing-crew-snapshot.ts:180-192`. All three are past the end of 38- and 58-line files, so they backed nothing. S14.2's note also never wrote a path out, and its bare `standing-crew.service.ts` names two files (cash transfer's and ATM's). | Words only (the documents' commit): routes `:19-38`, snapshot `:34-58` and `:34-46`; S14.2's note writes the service's path out. Every other anchor of §22.17 and of that note is moved to the code of this review. | `apps/api/src/modules/atm/standing-crew/standing-doc-anchors.spec.ts` (new): every anchor of §22.17 and of S14.2's note names lines its file has; a bare name resolves in the row's or note's folder, else must be the only file of that name. It failed on the old text with the three anchors and the ambiguous name. | §22.17; S14.2's note; §10.7's pointer (`atm-standing-plan.ts:62, 107`) |
+| 3 | **The standing page could not be saved after Fleet took away a van whose row the desk had changed.** The stale save's re-read dropped the van, but the rebase keeps a changed row with its saved id (`rebaseAtmDraft`, `atm-crew-plan.ts:1013`). Every later save sent that id again and was 409 stale again, with a toast that pointed at no row. | `6d6b47055`: `toAtmStandingPlan` sends a row on a van the answer no longer lists without its saved id (`apps/web/src/modules/atm/lib/atm-standing-plan.ts:107-130`). The save refuses that van on its row in the board's words (`NOT_ACTIVE`, `NOT_ATM`, `OTHER_BRANCH`, standing step 3), as the board refuses a projected row's van. The desk clears the row and saves. The shared rebase and the board are unchanged. | `atm-standing-plan.spec.ts`: the rebase keeps the changed row, the body sends it without its id, and the refusal is worded on its row (failed: the id was sent) | §22.8.3; §22.17; the CHANGELOG |
+| 5 | **A branch whose only active ATM vans have no code and no plate** showed the unidentified notice counting them and, under it, `atm.standingCrew.noVans` («لا توجد في هذا الفرع سيارات صراف آلي نشطة في «الحركة».»), which is false. | `a8ebb9dc4`: the page says `noVans` only while `unidentifiedVehicles` is 0, else the new `atm.standingCrew.noListedVans` («لا توجد سيارة تُعرض هنا.» / "No vehicle to show here."). The board counts its unidentified vans before it says it has none (`atmVanCount`). | `atm-standing-crew-page.spec.tsx` (the two drawn together; failed on the false words); `atm-i18n.spec.ts` (the key in ar and en) | §22.8.1; §22.8.2; §22.11; the CHANGELOG |
 
 ### Design review of §22 — 2026-12-08 and 2026-12-09
 

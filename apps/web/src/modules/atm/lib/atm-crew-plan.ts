@@ -36,12 +36,13 @@ import {
   atmShiftsClash,
   atmVanSlotOf,
   canonicalCrewRowColour,
+  vehicleCodeNamesNothing,
   type ApiErrorDetail,
   type AtmCrewBoardDto,
   type AtmCrewFreeVanDto,
   type AtmCrewPersonDto,
+  type AtmCrewProjectedRowDto,
   type AtmCrewRole,
-  type AtmCrewRowDto,
   type AtmCrewShift,
   type AtmCrewSlot,
   type AtmCrewSlotField,
@@ -156,9 +157,12 @@ const EMPTY_SLOTS = (): Record<CrewSlot, string[]> => ({
   specialist2: [],
 });
 
-/** A row's crew and own fields, as the page edits them, from a saved row (or none). */
+/**
+ * A row's crew and own fields, as the page edits them, from a saved row — or (§22 S14.5) a projected
+ * one, which carries the same fields but no pair token (SC-2) — or none.
+ */
 const rowContent = (
-  saved: AtmCrewRowDto | null,
+  saved: (Omit<AtmCrewProjectedRowDto, 'vehicleId'> & { pairToken?: string | null }) | null,
   shift: AtmCrewShift,
 ): Pick<
   AtmPlanRow,
@@ -193,9 +197,21 @@ const rowContent = (
  * main row, else a blank «صباحي» row (a roster van's, and an off-roster van's whose only saved row is
  * its evening row) — then its saved evening row; then the rows without a van, in creation order.
  * No answer yet → no rows.
+ *
+ * §22 S14.5 (§22.9.1, «يظهر لوحده زي الحركة»): on a day the branch never saved, the answer carries
+ * the standing crew projected onto it (`projection`), and a van's main and evening rows take the
+ * projected rows' content under the same keys — no saved id, the colour as stored (SC-3), no pair
+ * token (SC-2). The projected off-roster vans arrive in `vans` as any off-roster van does. So the
+ * server's rows ARE the projection: untouched, it counts no change, and it rebases as any answer.
  */
 export const toAtmRows = (board: AtmCrewBoardDto | undefined): AtmPlanRow[] => {
   if (board === undefined) return [];
+  const projection = board.projection;
+  /** A van's projected row in a van slot, on a day that shows the standing crew. */
+  const projectedOf = (vehicleId: string, slot: 'main' | 'evening') =>
+    projection?.rows.find(
+      (row) => row.vehicleId === vehicleId && atmVanSlotOf(row.shift) === slot,
+    ) ?? null;
   const rows: AtmPlanRow[] = [];
   for (const van of board.vans) {
     const facts = {
@@ -207,6 +223,25 @@ export const toAtmRows = (board: AtmCrewBoardDto | undefined): AtmPlanRow[] => {
       isAtmVan: van.isAtmVan,
       shipments: 0,
     };
+    if (projection !== null) {
+      const main = projectedOf(van.vehicleId, 'main');
+      const evening = projectedOf(van.vehicleId, 'evening');
+      rows.push({
+        key: atmMainKey(van.vehicleId),
+        ...facts,
+        crewId: null,
+        ...rowContent(main, 'morning'),
+      });
+      if (evening !== null) {
+        rows.push({
+          key: atmEveningKey(van.vehicleId),
+          ...facts,
+          crewId: null,
+          ...rowContent(evening, 'evening'),
+        });
+      }
+      continue;
+    }
     rows.push({
       key: atmMainKey(van.vehicleId),
       ...facts,
@@ -894,7 +929,11 @@ export const isAtmContent = (rows: readonly AtmPlanRow[], row: AtmPlanRow): bool
 
 /**
  * «حفظ (n)»: the rows that differ from the server's — a row added here counted only when it is
- * content — and the saved rows no row on screen is any more.
+ * content — and the saved rows no row on screen is any more. §22 S14.5 (§22.9.1): removing a
+ * PROJECTED row is a change too — a row of the server's that is content, has no saved id, and whose
+ * key the draft no longer holds (a projected off-roster van, an evening row). On a saved day no such
+ * row exists (a row there without a saved id is a blank listed main row, which is not content), so
+ * its counts are as before.
  */
 export const atmChangeCount = (
   rows: readonly AtmPlanRow[],
@@ -902,12 +941,16 @@ export const atmChangeCount = (
 ): number => {
   const before = new Map(original.map((row) => [row.key, row]));
   const held = new Set(rows.flatMap((row) => (row.crewId === null ? [] : [row.crewId])));
+  const keys = new Set(rows.map((row) => row.key));
   const changed = rows.filter((row) => {
     const was = before.get(row.key);
     return was === undefined ? isAtmContent(rows, row) : !atmSameRow(row, was);
   }).length;
   const gone = original.filter((row) => row.crewId !== null && !held.has(row.crewId)).length;
-  return changed + gone;
+  const projectedGone = original.filter(
+    (row) => row.crewId === null && !keys.has(row.key) && isAtmContent(original, row),
+  ).length;
+  return changed + gone + projectedGone;
 };
 
 /**
@@ -971,11 +1014,43 @@ export const rebaseAtmDraft = (
   return [...out, ...draft.filter((row) => !answered.has(row.key) && touched(row))];
 };
 
+/** The rows «حفظ» sends, and the row each came from (`keys[i]` is `rows[i]`'s), for a refusal. */
+export interface AtmSentRows {
+  rows: SaveAtmCrewRow[];
+  keys: string[];
+}
+
 /**
- * What «حفظ» sends (`SaveAtmCrewPlanSchema`): the whole day of the board — every row that is content,
- * in the drawn order — with the board's `version` and its `filedAs` sent back exactly as the board
- * answered them (§8.7 step 1). `keys[i]` is the row `rows[i]` came from, for a refusal. A row sends
- * its pair token only while its pair is whole (rev 5): a token no other row answers goes back as none.
+ * The rows «حفظ» sends (§22 S14.4, `SaveAtmCrewRow`): every row that is content, in the drawn order.
+ * A row sends its pair token only while its pair is whole (rev 5): a token no other row answers goes
+ * back as none. `toAtmPlan` sends them; the body checks them before the save (`atmCrewPlanIssues`)
+ * and words a refusal over them (`atmPlanRefusal`).
+ */
+export const atmSentRows = (rows: readonly AtmPlanRow[]): AtmSentRows => {
+  const sent = orderAtmRows(rows).filter((row) => isAtmContent(rows, row));
+  return {
+    rows: sent.map((row): SaveAtmCrewRow => ({
+      ...(row.crewId === null ? {} : { id: row.crewId }),
+      vehicleId: row.vehicleId,
+      shift: row.shift,
+      sectorId: row.sectorId,
+      direction: row.direction,
+      plannedTime: row.plannedTime,
+      shiftTypeId: row.shiftTypeId,
+      rowColour: row.rowColour,
+      leaderEmployeeId: row.slots.captain[0] ?? null,
+      specialist1EmployeeId: row.slots.specialist1[0] ?? null,
+      specialist2EmployeeId: row.slots.specialist2[0] ?? null,
+      pairToken: row.vehicleId === null && atmPartnerOf(rows, row) !== null ? row.pairToken : null,
+    })),
+    keys: sent.map((row) => row.key),
+  };
+};
+
+/**
+ * What «حفظ» sends (`SaveAtmCrewPlanSchema`): the whole day of the board — its rows as `atmSentRows`
+ * answers them — with the board's `version` and its `filedAs` sent back exactly as the board
+ * answered them (§8.7 step 1). `keys[i]` is the row `rows[i]` came from, for a refusal.
  */
 export const toAtmPlan = (
   day: string,
@@ -984,30 +1059,10 @@ export const toAtmPlan = (
   filedAs: readonly string[],
   rows: readonly AtmPlanRow[],
 ): { body: SaveAtmCrewPlan; keys: string[] } => {
-  const sent = orderAtmRows(rows).filter((row) => isAtmContent(rows, row));
+  const sent = atmSentRows(rows);
   return {
-    body: {
-      branchId,
-      date: day,
-      version,
-      filedAs: [...filedAs],
-      rows: sent.map((row): SaveAtmCrewRow => ({
-        ...(row.crewId === null ? {} : { id: row.crewId }),
-        vehicleId: row.vehicleId,
-        shift: row.shift,
-        sectorId: row.sectorId,
-        direction: row.direction,
-        plannedTime: row.plannedTime,
-        shiftTypeId: row.shiftTypeId,
-        rowColour: row.rowColour,
-        leaderEmployeeId: row.slots.captain[0] ?? null,
-        specialist1EmployeeId: row.slots.specialist1[0] ?? null,
-        specialist2EmployeeId: row.slots.specialist2[0] ?? null,
-        pairToken:
-          row.vehicleId === null && atmPartnerOf(rows, row) !== null ? row.pairToken : null,
-      })),
-    },
-    keys: sent.map((row) => row.key),
+    body: { branchId, date: day, version, filedAs: [...filedAs], rows: sent.rows },
+    keys: sent.keys,
   };
 };
 
@@ -1069,25 +1124,31 @@ const said = (key: string): AtmPlanRefusal => ({
 });
 
 /**
- * A refused save → its row, box and words (App. A.3). The server names a row by its place in the
- * save's `rows` (`body.rows.<i>.<field>`), the order `toAtmPlan` sent them in (`sent.keys`). Its codes
- * arrive two ways (ATM's convention, `lib/map-errors.ts`): the service's own in the detail's `code`,
- * the plan schema's refinements as `CUSTOM` with the code in `message`. The person a plan code names
- * is the one the browser sent in that row's slot. `people` names a person, `vans` a van by its id
- * (when Fleet knows no car by it, the server names it by the id). Null: nothing this board words.
+ * A refused save → its row, box and words (App. A.3) — the board's, and (§22.7.4) the standing
+ * page's, whose rows carry the board's field names. The server names a row by its place in the
+ * save's `rows` (`body.rows.<i>.<field>`), the order `atmSentRows` sent them in (`sent.keys`). Its
+ * codes arrive two ways (ATM's convention, `lib/map-errors.ts`): the service's own in the detail's
+ * `code`, the plan schema's refinements as `CUSTOM` with the code in `message`. The person a plan code
+ * names is the one the browser sent in that row's slot. `people` names a person, `vans` a van by its id
+ * (when Fleet knows no car by it, the server names it by the id; when its Fleet code names nothing,
+ * by that code). Null: nothing this board words.
  */
 export const atmPlanRefusal = (
   failure:
     | { code?: string | undefined; details?: readonly ApiErrorDetail[] | undefined }
     | null
     | undefined,
-  sent: { body: Pick<SaveAtmCrewPlan, 'rows'>; keys: readonly string[] },
+  sent: AtmSentRows,
   people: (employeeId: string) => string,
   vans: (vehicleId: string) => string | null,
 ): AtmPlanRefusal | null => {
   const code = failure?.code;
   if (code === undefined) return null;
   if (code === ErrorCodes.ATM_CREW_PLAN_STALE) return said('atm.crew.error.ATM_CREW_PLAN_STALE');
+  // §22 S14.6 (§22.7.4) — the standing page's save, in its own words, as the board's stale is.
+  if (code === ErrorCodes.ATM_STANDING_CREW_STALE) {
+    return said('atm.crew.error.ATM_STANDING_CREW_STALE');
+  }
   if (code === ErrorCodes.ATM_CREW_DAY_IN_PAST) return said('atm.crew.error.ATM_CREW_DAY_IN_PAST');
   for (const detail of failure?.details ?? []) {
     if (detail.code === 'OUT_OF_REACH') return said('atm.crew.refusal.OUT_OF_REACH');
@@ -1096,7 +1157,7 @@ export const atmPlanRefusal = (
     const index = Number(at[1]);
     const field = at[2] as string;
     const key = sent.keys[index];
-    const row = sent.body.rows[index];
+    const row = sent.rows[index];
     const box = BOX_OF[field];
     if (key === undefined || row === undefined || box === undefined) continue;
     const slotField = SLOT_OF_FIELD[field];
@@ -1119,12 +1180,17 @@ export const atmPlanRefusal = (
       }
       return named(`atm.crew.refusal.plan.${plan}`);
     }
+    // A refused or taken van, named as the page names it (`vanName`) when the server's word would
+    // not name it: the id of a car Fleet does not know, or a Fleet code that names nothing («0000»,
+    // blank) — the page says such a van by its plate (Round 32; the second code review of §22 for
+    // REFUSED, the third for TAKEN).
+    const van = (): string =>
+      row.vehicleId !== null &&
+      (detail.message === row.vehicleId || vehicleCodeNamesNothing(detail.message))
+        ? (vans(row.vehicleId) ?? detail.message)
+        : detail.message;
     if (code === ErrorCodes.ATM_CREW_VEHICLE_REFUSED) {
-      const van =
-        row.vehicleId !== null && detail.message === row.vehicleId
-          ? (vans(row.vehicleId) ?? detail.message)
-          : detail.message;
-      return named(`atm.crew.refusal.vehicle.${detail.code}`, { code: van });
+      return named(`atm.crew.refusal.vehicle.${detail.code}`, { code: van() });
     }
     if (code === ErrorCodes.ATM_CREW_PERSON_REFUSED) {
       return named(
@@ -1134,7 +1200,7 @@ export const atmPlanRefusal = (
       );
     }
     if (code === ErrorCodes.ATM_CREW_VEHICLE_TAKEN) {
-      return named('atm.crew.error.ATM_CREW_VEHICLE_TAKEN', { code: detail.message });
+      return named('atm.crew.error.ATM_CREW_VEHICLE_TAKEN', { code: van() });
     }
     if (code === ErrorCodes.ATM_CREW_PERSON_TAKEN) {
       return named(

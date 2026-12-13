@@ -40,6 +40,7 @@
 //
 // The crew board (docs/12-planning/atm-crew-board.md):
 //   /atm/crew-board            atmCrew.view            (one branch's day: vans, crews, morning/evening)
+//   /atm/standing-crew         atmCrew.view            (each van's usual crew — edits need atmCrew.plan)
 //   /atm/crew-roles            atmCrew.view            (leaders and specialists — edits need atmCrew.plan)
 //
 // The ATM settings (2026-10-28) — no legacy screen; the maintenance mailbox the reader polls and
@@ -71,6 +72,7 @@ import { PreparationPage } from './pages/PreparationPage';
 import { ControlPage } from './pages/ControlPage';
 import { AtmCrewBoardPage } from './pages/AtmCrewBoardPage';
 import { AtmCrewRolesPage } from './pages/AtmCrewRolesPage';
+import { AtmStandingCrewPage } from './pages/AtmStandingCrewPage';
 import { AtmSettingsPage } from './pages/AtmSettingsPage';
 import { AtmDisplayScope } from './components/AtmDisplayScope';
 
@@ -251,6 +253,16 @@ export default function AtmRoutes(): JSX.Element {
             element={
               <RequirePermission permission="atmCrew.view">
                 <AtmCrewBoardPage />
+              </RequirePermission>
+            }
+          />
+          {/* «الطاقم الثابت للصراف الآلي» — a route of the board's page (§22.10.2, SC-25): reading rides
+            the board's key; saving needs `atmCrew.plan`, which the page asks of the branch it shows. */}
+          <Route
+            path="standing-crew"
+            element={
+              <RequirePermission permission="atmCrew.view">
+                <AtmStandingCrewPage />
               </RequirePermission>
             }
           />

@@ -83,4 +83,66 @@ describe('atmCrewSheet', () => {
     expect(sheet.rows[1]?.slice(0, 2)).toEqual([t('operations.crewPlan.noVehicle'), 'مسائي']);
     expect(sheet.rows[1]?.slice(5)).toEqual(['', '', '', '']);
   });
+
+  // §22 S14.5 / S14.6 (SC-19): a projected day's sheet says under the table that it is not a saved
+  // day; the standing page's sheet is named «الطاقم الثابت».
+  it('with neither option, the sheet is as before: named for the board, nothing under the table', () => {
+    const sheet = atmCrewSheet(
+      t,
+      rows,
+      memberOf,
+      () => '',
+      () => '',
+    );
+    expect(sheet.name).toBe(t('atm.crew.title'));
+    expect(sheet.trailer).toBeUndefined();
+    expect(
+      atmCrewSheet(
+        t,
+        rows,
+        memberOf,
+        () => '',
+        () => '',
+        {},
+      ),
+    ).toEqual(sheet);
+    expect(
+      atmCrewSheet(
+        t,
+        rows,
+        memberOf,
+        () => '',
+        () => '',
+        { trailer: null },
+      ),
+    ).toEqual(sheet);
+  });
+
+  it('a sheet given a trailer ends with that line, under the table', () => {
+    const hint = t('atm.crew.standing.markHint');
+    const sheet = atmCrewSheet(
+      t,
+      rows,
+      memberOf,
+      () => '',
+      () => '',
+      { trailer: hint },
+    );
+    expect(sheet.trailer).toEqual([[hint]]);
+    expect(sheet.rows).toHaveLength(2);
+    expect(sheet.name).toBe(t('atm.crew.title'));
+  });
+
+  it('a sheet given a name is named so', () => {
+    const sheet = atmCrewSheet(
+      t,
+      rows,
+      memberOf,
+      () => '',
+      () => '',
+      { name: 'الطاقم الثابت' },
+    );
+    expect(sheet.name).toBe('الطاقم الثابت');
+    expect(sheet.trailer).toBeUndefined();
+  });
 });

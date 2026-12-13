@@ -1370,6 +1370,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'users',
         permission: 'atmCrew.view',
       },
+      // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.10.2, SC-25) — a route of
+      // the board's page, right after it, behind the board's view key; saving needs `atmCrew.plan`.
+      {
+        en: 'ATM Standing Crew',
+        ar: 'الطاقم الثابت للصراف الآلي',
+        route: '/atm/standing-crew',
+        icon: 'link',
+        permission: 'atmCrew.view',
+      },
       {
         en: 'Leaders and Specialists',
         ar: 'القادة والأخصائيون',

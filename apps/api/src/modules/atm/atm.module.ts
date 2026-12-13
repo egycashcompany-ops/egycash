@@ -51,6 +51,7 @@ import { buildAtmDisplayRouter } from './display/display.routes';
 import { refineAtmAuthContext } from './branch-links/link-context';
 import { buildAtmCrewRouter } from './crew/crew.routes';
 import { buildAtmCrewRolesRouter } from './crew-roles/crew-roles.routes';
+import { buildAtmStandingCrewRouter } from './standing-crew/standing-crew.routes';
 import { buildAtmCrewJobTitlesRouter } from './crew-roles/crew-job-titles.routes';
 
 const replenishmentPermissions = declarePermissions(
@@ -529,6 +530,8 @@ export const atmModule: ModuleManifest = {
     // «لوحة تشغيلة الصراف الآلي» and «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md §8.9, §9.1).
     { prefix: '/atm/crew-board', router: buildAtmCrewRouter() },
     { prefix: '/atm/crew-roles', router: buildAtmCrewRolesRouter() },
+    // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.7.1): no key, no page.
+    { prefix: '/atm/standing-crew', router: buildAtmStandingCrewRouter() },
   ],
   collections: [
     'atm_machines',
@@ -564,6 +567,10 @@ export const atmModule: ModuleManifest = {
     'atm_crew_assignments',
     'atm_crew_days',
     'atm_crew_roles',
+    // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.5): each van's standing rows,
+    // and the per-branch version head its save moves.
+    'atm_standing_crews',
+    'atm_standing_crew_heads',
   ],
   eventSubscriptions: [],
   scheduledTasks: [

@@ -221,15 +221,24 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'atm.mailboxConfig': [['atm', 'mailbox']],
   // The crew board and «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md §11.3): a row's save
   // refreshes the board; a role's, the roles screen and the board (its pools read the role); the
-  // branch signal after either, both — it is the one branch-scoped desks hear.
+  // branch signal after either, both — it is the one branch-scoped desks hear. §22.10.4: the standing
+  // page reads the people and their roles too, and the signal follows a standing save as well.
   'atm.crewAssignment': [['atm', 'crewBoard']],
   'atm.crewRole': [
     ['atm', 'crewRoles'],
     ['atm', 'crewBoard'],
+    ['atm', 'standingCrew'],
   ],
   'atm.crewBoard': [
     ['atm', 'crewBoard'],
     ['atm', 'crewRoles'],
+    ['atm', 'standingCrew'],
+  ],
+  // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.10.4): a standing row's save
+  // refreshes the standing page and the board — every unsaved day shows the standing crew.
+  'atm.standingCrew': [
+    ['atm', 'standingCrew'],
+    ['atm', 'crewBoard'],
   ],
 
   // ── Gold ───────────────────────────────────────────────────────────────────
@@ -305,6 +314,8 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'operations.area': [
     ['operations', 'areas'],
     ['atm', 'crewBoard'],
+    // «الطاقم الثابت للصراف الآلي» reads «الاتجاه»'s list in its own answer (§22.10.4).
+    ['atm', 'standingCrew'],
   ],
   'operations.bank': [
     ['operations', 'banks'],
@@ -325,12 +336,15 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'operations.shiftType': [
     ['operations', 'shiftTypes'],
     ['atm', 'crewBoard'],
+    ['atm', 'standingCrew'],
   ],
   // «القطاعات» (2026-12-01) — a sector renamed, archived or dragged on another desk: the reference
-  // tab's list, and the ATM crew board, which reads them in its own answer (DA-21).
+  // tab's list, and the ATM crew board and standing page, which read them in their own answers
+  // (DA-21, §22.10.4).
   'operations.sector': [
     ['operations', 'sectors'],
     ['atm', 'crewBoard'],
+    ['atm', 'standingCrew'],
   ],
 
   // ── HR ─────────────────────────────────────────────────────────────────────

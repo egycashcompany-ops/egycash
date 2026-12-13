@@ -636,6 +636,13 @@ export const ErrorCodes = {
   ATM_CREW_UNKNOWN_SECTOR: 'ATM_CREW_UNKNOWN_SECTOR',
   /** 422 — a type newly chosen is not a live, active type of «أنواع التشغيل». */
   ATM_CREW_UNKNOWN_SHIFT_TYPE: 'ATM_CREW_UNKNOWN_SHIFT_TYPE',
+  /**
+   * 409 — «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.7.3): another desk
+   * saved this branch's standing crew since the page was read (its head's version moved), a branch
+   * link changed (the `filedAs` sent back is not the current one), or Fleet moved a van a saved row
+   * the body names off the page since the read. Nothing written.
+   */
+  ATM_STANDING_CREW_STALE: 'ATM_STANDING_CREW_STALE',
 
   // ── ATM settings: moving a linked source's data (atm-settings.ts) ─────────────────────────────
   /**

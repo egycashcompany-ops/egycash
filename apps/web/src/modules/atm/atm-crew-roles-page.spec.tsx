@@ -518,8 +518,10 @@ describe('a press saves at once — optimistic, rolled back on a refusal (DA-13,
     expect(personIn(qc, U1)).toMatchObject({ role: 'leader', roleRecorded: true });
     // The others are untouched.
     expect(personIn(qc, L1)).toEqual(PEOPLE[0]);
+    // The board's pools read the role, and so do the standing page's (§22.9.4).
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
       ['atm', 'crewBoard'],
+      ['atm', 'standingCrew'],
     ]);
   });
 

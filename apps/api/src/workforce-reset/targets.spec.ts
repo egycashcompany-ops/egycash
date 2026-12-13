@@ -107,6 +107,7 @@ describe('what the classification decides', () => {
       'operations_crew_assignments',
       'atm_crew_assignments',
       'atm_crew_roles',
+      'atm_standing_crews',
       'fleet_driver_profiles',
       'it_asset_assignments',
       'it_consumable_memos',

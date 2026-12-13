@@ -237,6 +237,8 @@ describe('the save', () => {
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
       ['atm', 'crewBoard'],
       ['atm', 'crewRoles'],
+      // §22.9.4 — the standing page's people are the titles' holders too.
+      ['atm', 'standingCrew'],
     ]);
   });
 

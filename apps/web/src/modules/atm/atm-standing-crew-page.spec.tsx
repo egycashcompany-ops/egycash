@@ -50,6 +50,7 @@ afterEach(() => {
 const read = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 const PAGE = read('./pages/AtmStandingCrewPage.tsx');
+const BODY = read('./components/crew/AtmCrewPlanBody.tsx');
 
 const t = (key: string, params?: Record<string, string | number>, locale: Locale = 'ar'): string =>
   translate(locale, key, params);
@@ -309,6 +310,16 @@ describe('the standing page as written', () => {
     expect(PAGE).toMatch(/name: t\('atm\.standingCrew\.sheet'\)/u);
     expect(PAGE).toMatch(/stem: t\('atm\.standingCrew\.fileStem'\)/u);
     expect(PAGE).toContain("const REMEMBERED_FILTERS = ['branch'] as const;");
+  });
+
+  it('its bin, through the body: a row on a van the answer no longer lists leaves the page, and is said so (second code review of §22)', () => {
+    // `vanless={null}` is this page; the board's bin is unchanged.
+    expect(BODY).toMatch(
+      /vanless === null\s*\?\s*discardStandingRow\(current, serverRows, row\.key\)\s*:\s*discardAtmRow\(current, row\.key\)/u,
+    );
+    expect(BODY).toContain('vanless === null ? asStandingBinRow(row, serverRows) : row');
+    expect(BODY).toContain('isRemovableAtmRow(binned(row))');
+    expect(BODY).toContain('!binned(row).onRoster');
   });
 });
 

@@ -225,6 +225,7 @@ import {
   type AtmRowPatch,
   type AtmSentRows,
 } from '../../lib/atm-crew-plan';
+import { asStandingBinRow, discardStandingRow } from '../../lib/atm-standing-plan';
 import { atmResolveDrop, type AtmSeat } from '../../lib/atm-crew-drag';
 import { atmSlotPickList, atmSlotRoles } from '../../lib/atm-crew-picker';
 import { atmCrewSheet } from '../../lib/atm-crew-export';
@@ -537,6 +538,8 @@ export interface AtmCrewPlanBodyProps {
   /**
    * The board's van-less rows, over its free vans; null on a page without them: no add-row act, no
    * van picker, every row has a van, and `unidentifiedVehicles` is said in a notice instead (SC-28).
+   * There every van is one the answer lists, so a row on a van it no longer lists is binned as an
+   * off-roster van's — it leaves the page (`discardStandingRow`; second code review of §22).
    */
   vanless: { freeVans: readonly AtmCrewFreeVanDto[] } | null;
   /**
@@ -1249,16 +1252,27 @@ export const AtmCrewPlanBody = ({
     });
     setRefusal((current) => (current?.key === row.key ? null : current));
   };
+  /**
+   * The row as the bin reads it. Without van-less rows (the standing page) every row is a listed
+   * van's, so a row on a van the answer no longer lists reads as off the roster, and the bin takes it
+   * off the page (`discardStandingRow`; second code review of §22).
+   */
+  const binned = (row: AtmPlanRow): AtmPlanRow =>
+    vanless === null ? asStandingBinRow(row, serverRows) : row;
   /** The bin (DA-8): one operation, said as what it does to the row. */
   const discard = (row: AtmPlanRow): void => {
     const kind = isTiedEvening(rows, row)
       ? row.vehicleId === null
         ? 'removeEveningLoose'
         : 'removeEvening'
-      : isRemovableAtmRow(row)
+      : isRemovableAtmRow(binned(row))
         ? 'removeRow'
         : 'clearRow';
-    applyRows({ kind, vars: { row: rowName(row) } }, (current) => discardAtmRow(current, row.key));
+    applyRows({ kind, vars: { row: rowName(row) } }, (current) =>
+      vanless === null
+        ? discardStandingRow(current, serverRows, row.key)
+        : discardAtmRow(current, row.key),
+    );
     setRefusal((current) => (current?.key === row.key ? null : current));
   };
   /**
@@ -1823,13 +1837,13 @@ export const AtmCrewPlanBody = ({
       header: t('atm.crew.columns.actions'),
       render: (row) => {
         const evening = isTiedEvening(rows, row);
-        const removable = isRemovableAtmRow(row);
+        const removable = isRemovableAtmRow(binned(row));
         // The bin takes the evening row with it: an off-roster van's main row, a pair's (rev 5).
         const withEvening =
           !evening &&
           (row.vehicleId === null
             ? atmPartnerOf(rows, row) !== null
-            : !row.onRoster &&
+            : !binned(row).onRoster &&
               rows.some((other) => isEveningRow(other) && other.vehicleId === row.vehicleId));
         const label = t(
           evening

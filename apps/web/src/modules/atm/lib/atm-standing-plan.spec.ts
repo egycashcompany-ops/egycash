@@ -11,6 +11,7 @@ import {
 } from '@ecms/contracts';
 import {
   addEvening,
+  atmChangeCount,
   atmPlanRefusal,
   atmSentRows,
   canAddEvening,
@@ -18,7 +19,7 @@ import {
   rebaseAtmDraft,
   type AtmPlanRow,
 } from './atm-crew-plan';
-import { toAtmStandingPlan, toAtmStandingRows } from './atm-standing-plan';
+import { discardStandingRow, toAtmStandingPlan, toAtmStandingRows } from './atm-standing-plan';
 
 const BRANCH = 'b8000000000000000000a001';
 const LINKED = 'b8000000000000000000a002';
@@ -295,5 +296,81 @@ describe('the board’s rules over the standing rows', () => {
     const evening = discardAtmRow(rows, `van:${V2}:evening`);
     expect(evening.some((row) => row.key === `van:${V2}:evening`)).toBe(false);
     expect(evening.some((row) => row.key === `van:${V2}`)).toBe(true);
+  });
+});
+
+describe('the bin on a row of a van the page no longer lists (second code review of §22)', () => {
+  // The desk changes ATM-T82's leader; Fleet moves the van to another branch; the stale save reads
+  // the page again, the rebase keeps the changed row, and the save refuses its van on that row
+  // (OTHER_BRANCH). §22.8.3: the desk bins the row.
+  const answered = page();
+  const before = toAtmStandingRows(answered);
+  const L2 = 'e8000000000000000000a002';
+  const edited = before.map((row) =>
+    row.key === `van:${V2}` ? { ...row, slots: { ...row.slots, captain: [L2] } } : row,
+  );
+  const away = page({
+    version: 4,
+    rowsStamp: 'stamp-without-ATM-T82',
+    vans: answered.vans.filter((one) => one.vehicleId !== V2),
+  });
+  const awayRows = toAtmStandingRows(away);
+  const rebased = rebaseAtmDraft(edited, before, awayRows);
+
+  it('takes the row off the page: nothing of the van drawn, nothing left to save', () => {
+    expect(rowOf(rebased, `van:${V2}`).crewId).toBe('f8000000000000000000a002');
+    const binned = discardStandingRow(rebased, awayRows, `van:${V2}`);
+    expect(binned.filter((row) => row.vehicleId === V2)).toEqual([]);
+    expect(atmChangeCount(binned, awayRows)).toBe(0);
+    // Another answer without the van keeps it off.
+    const later = toAtmStandingRows(page({ ...away, version: 5 }));
+    expect(rebaseAtmDraft(binned, awayRows, later).filter((row) => row.vehicleId === V2)).toEqual(
+      [],
+    );
+  });
+
+  it('Fleet brings the van back with the rows the other branch changed: they arrive as saved, and «حفظ» names them — none deleted unseen (SC-4)', () => {
+    const binned = discardStandingRow(rebased, awayRows, `van:${V2}`);
+    const back = page({
+      version: 5,
+      rowsStamp: 'stamp-with-ATM-T82-back',
+      vans: answered.vans.map((one) =>
+        one.vehicleId === V2 && one.main !== null
+          ? { ...one, main: { ...one.main, plannedTime: '07:45' } }
+          : one,
+      ),
+    });
+    const backRows = toAtmStandingRows(back);
+    const drawn = rebaseAtmDraft(binned, awayRows, backRows);
+    expect(rowOf(drawn, `van:${V2}`)).toMatchObject({
+      crewId: 'f8000000000000000000a002',
+      plannedTime: '07:45',
+      rowColour: 'teal',
+      slots: { captain: [L1], specialist1: [], specialist2: [] },
+    });
+    expect(atmChangeCount(drawn, backRows)).toBe(0);
+    const ids = toAtmStandingPlan(BRANCH, back, drawn).body.rows.map((row) => row.id);
+    expect(ids).toEqual([
+      'f8000000000000000000a002',
+      'f8000000000000000000a012',
+      'f8000000000000000000a003',
+    ]);
+  });
+
+  it('its evening row the desk changed goes too, with the main row', () => {
+    const both = edited.map((row) =>
+      row.key === `van:${V2}:evening` ? { ...row, plannedTime: '19:00' } : row,
+    );
+    const kept = rebaseAtmDraft(both, before, awayRows);
+    expect(kept.filter((row) => row.vehicleId === V2)).toHaveLength(2);
+    expect(
+      discardStandingRow(kept, awayRows, `van:${V2}`).filter((row) => row.vehicleId === V2),
+    ).toEqual([]);
+  });
+
+  it('a listed van’s rows are binned as the board bins them', () => {
+    for (const key of [`van:${V2}`, `van:${V2}:evening`, `van:${V3}`]) {
+      expect(discardStandingRow(before, before, key), key).toEqual(discardAtmRow(before, key));
+    }
   });
 });

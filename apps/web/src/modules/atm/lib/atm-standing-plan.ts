@@ -12,7 +12,9 @@
 // it): the page lists every van by itself, as Fleet's roster lists a roster van on the board, so the
 // board's rules decide as for a roster van — the bin empties a main row and deletes an evening row,
 // a blank main row is not content, «+» asks no workshop, and no off-roster mark is drawn. No row
-// carries a pair token (SC-2) and no drivers (a day's fact).
+// carries a pair token (SC-2) and no drivers (a day's fact). The one row that is no listed van's is
+// a row the desk changed whose van Fleet then took off the page (the rebase keeps it): it is sent
+// without its saved id (`toAtmStandingPlan`) and the bin takes it off the page (`discardStandingRow`).
 import {
   canonicalCrewRowColour,
   type AtmStandingCrewDto,
@@ -20,7 +22,13 @@ import {
   type SaveAtmStandingCrew,
   type SaveAtmStandingRow,
 } from '@ecms/contracts';
-import { atmEveningKey, atmMainKey, atmSentRows, type AtmPlanRow } from './atm-crew-plan';
+import {
+  atmEveningKey,
+  atmMainKey,
+  atmSentRows,
+  discardAtmRow,
+  type AtmPlanRow,
+} from './atm-crew-plan';
 
 /** A standing row's crew and own fields, as the body edits them, from a saved one (or none). */
 const contentOf = (
@@ -131,3 +139,33 @@ export const toAtmStandingPlan = (
     keys: sent.keys,
   };
 };
+
+/**
+ * The bin on this page (§22.8.2, §22.8.3): the board's (`discardAtmRow`) over `rows`, the draft,
+ * with `listed` the rows of the answer it stands on. A listed van's main row is emptied — its saved
+ * row deleted by the save — and an evening row goes. A row on a van the answer no longer lists — a
+ * row the desk changed whose van Fleet then took off the page; the rebase keeps a changed row — is
+ * no listed van's: it is binned as the board bins an off-roster van's row, so it leaves the page, a
+ * main row with its van's evening row. Emptied instead (second code review of §22), it stayed on the
+ * page as a blank row nothing could save away, and when Fleet brought the van back the re-read gave
+ * it the van's saved id: sent blank, it deleted the van's standing row unseen (SC-4). Gone, the van
+ * arrives with its rows on the next answer that lists it.
+ */
+export const discardStandingRow = (
+  rows: readonly AtmPlanRow[],
+  listed: readonly AtmPlanRow[],
+  key: string,
+): readonly AtmPlanRow[] =>
+  discardAtmRow(
+    rows.map((row) => (row.key === key ? asStandingBinRow(row, listed) : row)),
+    key,
+  );
+
+/**
+ * A row as this page's bin reads it (`discardStandingRow`), for its words and «تراجع»'s: a row on a
+ * van `listed` no longer lists reads as off the roster; any other row as it is.
+ */
+export const asStandingBinRow = (row: AtmPlanRow, listed: readonly AtmPlanRow[]): AtmPlanRow =>
+  row.vehicleId === null || listed.some((other) => other.vehicleId === row.vehicleId)
+    ? row
+    : { ...row, onRoster: false };

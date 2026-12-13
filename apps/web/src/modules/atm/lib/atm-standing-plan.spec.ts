@@ -19,6 +19,7 @@ import {
   rebaseAtmDraft,
   type AtmPlanRow,
 } from './atm-crew-plan';
+import { vanName } from '../../operations/lib/crew-vehicles';
 import { discardStandingRow, toAtmStandingPlan, toAtmStandingRows } from './atm-standing-plan';
 
 const BRANCH = 'b8000000000000000000a001';
@@ -262,6 +263,47 @@ describe('toAtmStandingPlan — what «حفظ» sends', () => {
     expect(refusal).toMatchObject({
       key: `van:${V2}`,
       message: { key: 'atm.crew.refusal.vehicle.OTHER_BRANCH', vars: { code: 'ATM-T82' } },
+    });
+  });
+
+  it('that van, when its Fleet code names nothing, is refused by the plate its row shows (second code review of §22)', () => {
+    // «دى مشكلة بيظهر عربيات ايه الاصفار دى»: the page names such a van by its plate (Round 32).
+    const uncoded = page({
+      vans: answered.vans.map((one) =>
+        one.vehicleId === V2
+          ? { ...one, vehicleCode: '0000', uncoded: { plateNumber: 'ص ث 82', typeName: null } }
+          : one,
+      ),
+    });
+    const before = toAtmStandingRows(uncoded);
+    const edited = before.map((row) =>
+      row.key === `van:${V2}` ? { ...row, plannedTime: '06:30' } : row,
+    );
+    const after = page({ vans: uncoded.vans.filter((one) => one.vehicleId !== V2) });
+    const rebased = rebaseAtmDraft(edited, before, toAtmStandingRows(after));
+    const plan = toAtmStandingPlan(BRANCH, after, rebased);
+    const index = plan.keys.indexOf(`van:${V2}`);
+    expect(plan.body.rows[index]).not.toHaveProperty('id');
+    // The body's `vanCodeOf`: the van as a row on the page names it.
+    const named = (vehicleId: string): string | null => {
+      const onRow = rebased.find((row) => row.vehicleId === vehicleId);
+      return onRow === undefined ? null : vanName(onRow);
+    };
+    expect(
+      atmPlanRefusal(
+        {
+          code: ErrorCodes.ATM_CREW_VEHICLE_REFUSED,
+          details: [
+            { field: `body.rows.${index}.vehicleId`, code: 'OTHER_BRANCH', message: '0000' },
+          ],
+        },
+        atmSentRows(rebased),
+        (id) => id,
+        named,
+      ),
+    ).toMatchObject({
+      key: `van:${V2}`,
+      message: { key: 'atm.crew.refusal.vehicle.OTHER_BRANCH', vars: { code: 'ص ث 82' } },
     });
   });
 

@@ -36,6 +36,7 @@ import {
   atmShiftsClash,
   atmVanSlotOf,
   canonicalCrewRowColour,
+  vehicleCodeNamesNothing,
   type ApiErrorDetail,
   type AtmCrewBoardDto,
   type AtmCrewFreeVanDto,
@@ -1129,7 +1130,8 @@ const said = (key: string): AtmPlanRefusal => ({
  * codes arrive two ways (ATM's convention, `lib/map-errors.ts`): the service's own in the detail's
  * `code`, the plan schema's refinements as `CUSTOM` with the code in `message`. The person a plan code
  * names is the one the browser sent in that row's slot. `people` names a person, `vans` a van by its id
- * (when Fleet knows no car by it, the server names it by the id). Null: nothing this board words.
+ * (when Fleet knows no car by it, the server names it by the id; when its Fleet code names nothing,
+ * by that code). Null: nothing this board words.
  */
 export const atmPlanRefusal = (
   failure:
@@ -1179,8 +1181,12 @@ export const atmPlanRefusal = (
       return named(`atm.crew.refusal.plan.${plan}`);
     }
     if (code === ErrorCodes.ATM_CREW_VEHICLE_REFUSED) {
+      // Named as the page names the van (`vanName`) when the server's word would not name it: the
+      // id of a car Fleet does not know, or a Fleet code that names nothing («0000», blank) — the
+      // page says such a van by its plate (Round 32; second code review of §22).
       const van =
-        row.vehicleId !== null && detail.message === row.vehicleId
+        row.vehicleId !== null &&
+        (detail.message === row.vehicleId || vehicleCodeNamesNothing(detail.message))
           ? (vans(row.vehicleId) ?? detail.message)
           : detail.message;
       return named(`atm.crew.refusal.vehicle.${detail.code}`, { code: van });

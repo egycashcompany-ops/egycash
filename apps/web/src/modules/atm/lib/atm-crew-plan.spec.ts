@@ -1251,6 +1251,49 @@ describe('atmPlanRefusal — every detail code, on its row and box', () => {
     },
   );
 
+  it.each(['0000', '٠٠', '-', ''])(
+    'a van whose Fleet code «%s» names nothing is named as the page names it — its plate — not by that code (second code review of §22)',
+    (fleetCode) => {
+      const byPlate = (vehicleId: string): string | null => (vehicleId === V2 ? 'ص ث 81' : null);
+      const refusal = atmPlanRefusal(
+        fail(
+          ErrorCodes.ATM_CREW_VEHICLE_REFUSED,
+          'body.rows.0.vehicleId',
+          'OTHER_BRANCH',
+          fleetCode,
+        ),
+        sent,
+        name,
+        byPlate,
+      );
+      expect(refusal).toMatchObject({
+        key: `van:${V2}`,
+        box: 'vehicle',
+        message: { key: 'atm.crew.refusal.vehicle.OTHER_BRANCH', vars: { code: 'ص ث 81' } },
+      });
+      // The page cannot name it either: the server's word stands.
+      expect(
+        atmPlanRefusal(
+          fail(ErrorCodes.ATM_CREW_VEHICLE_REFUSED, 'body.rows.0.vehicleId', 'NOT_ATM', fleetCode),
+          sent,
+          name,
+          () => null,
+        )?.message.vars,
+      ).toEqual({ code: fleetCode });
+    },
+  );
+
+  it('a van whose Fleet code names it keeps the server’s code', () => {
+    expect(
+      atmPlanRefusal(
+        fail(ErrorCodes.ATM_CREW_VEHICLE_REFUSED, 'body.rows.0.vehicleId', 'NOT_ATM', 'ATM-T92'),
+        sent,
+        name,
+        vans,
+      )?.message.vars,
+    ).toEqual({ code: 'ATM-T92' });
+  });
+
   it('a van Fleet does not know is named by the row’s van, not by the id', () => {
     expect(
       atmPlanRefusal(

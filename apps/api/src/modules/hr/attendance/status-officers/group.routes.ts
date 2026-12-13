@@ -5,7 +5,7 @@
 // later, for somebody else — so the whole bound is applied here, as notification rules do for their
 // writes, their check and their audience options. A branch-scoped holder could otherwise write a
 // group reaching every branch, or read one: the list counts members company-wide, the preview names
-// them, and the people search lists every employee login.
+// them, the people search lists every employee login and the employee search every employee.
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import {
@@ -24,6 +24,7 @@ import {
   createStatusOfficerGroup,
   deleteStatusOfficerGroup,
   getStatusOfficerGroup,
+  listStatusOfficerEmployees,
   listStatusOfficerGroups,
   listStatusOfficerPeople,
   previewStatusOfficerGroup,
@@ -63,6 +64,12 @@ export const buildStatusOfficerGroupsRouter = (): Router => {
     ...guarded,
     validate({ query: ListStatusOfficerPeopleQuerySchema }),
     asyncHandler(listStatusOfficerPeople),
+  );
+  router.get(
+    '/employees',
+    ...guarded,
+    validate({ query: ListStatusOfficerPeopleQuerySchema }),
+    asyncHandler(listStatusOfficerEmployees),
   );
   router.post(
     '/groups/preview',

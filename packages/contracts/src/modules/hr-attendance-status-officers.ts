@@ -168,6 +168,7 @@ export interface StatusOfficerGroupPreviewDto {
   sample: StatusOfficerNamedEmployeeDto[];
 }
 
+/** The settings tab's two searches: the logins (officers, managers) and the employees (include, exclude). */
 export const ListStatusOfficerPeopleQuerySchema = z
   .object({
     search: z.string().trim().max(100).optional(),

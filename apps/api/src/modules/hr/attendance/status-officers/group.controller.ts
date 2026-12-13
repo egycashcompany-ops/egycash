@@ -40,6 +40,12 @@ export const previewStatusOfficerGroup = async (req: Request, res: Response): Pr
   ok(res, await statusOfficerGroupService.preview(body));
 };
 
+/** The include and exclude pickers: employed staff, company-wide, for the text typed. */
+export const listStatusOfficerEmployees = async (req: Request, res: Response): Promise<void> => {
+  const { query } = validated<unknown, ListStatusOfficerPeopleQuery>(req);
+  okPage(res, await statusOfficerGroupService.searchEmployees(query), (dto) => dto);
+};
+
 export const listStatusOfficerPeople = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<unknown, ListStatusOfficerPeopleQuery>(req);
   okPage(

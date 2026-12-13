@@ -19,6 +19,7 @@ import {
   platformPermissions,
   type StatusOfficerGroupDto,
   type StatusOfficerGroupPreviewDto,
+  type StatusOfficerNamedEmployeeDto,
 } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
 import { buildApp } from '../../src/app';
@@ -282,6 +283,7 @@ describe('handing the settings key to HR’s attendance managers', () => {
     const branchToken = await login('so-hr-branch@ecms.local');
     expect((await call('get', '/groups', branchToken)).status).toBe(403);
     expect((await call('get', '/people', branchToken)).status).toBe(403);
+    expect((await call('get', '/employees', branchToken)).status).toBe(403);
     expect(
       (
         await call('post', '/groups/preview', branchToken).send({
@@ -289,6 +291,24 @@ describe('handing the settings key to HR’s attendance managers', () => {
         })
       ).status,
     ).toBe(403);
+  });
+});
+
+describe('the include and exclude pickers', () => {
+  it('find employed staff company-wide without the employee register’s own key', async () => {
+    const token = await login('so-hr-org@ecms.local');
+    // The approvers' role holds no `employee.view`: the register itself refuses them.
+    const register = await request(app)
+      .get('/api/v1/hr/employees')
+      .set('Authorization', `Bearer ${token}`);
+    expect(register.status).toBe(403);
+
+    const res = await call('get', '/employees?search=SO&pageSize=50', token);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const ids = (res.body as { data: StatusOfficerNamedEmployeeDto[] }).data.map((e) => e.id);
+    // Both branches, though the caller's own file is in branch B; nobody who has left.
+    expect(ids).toEqual(expect.arrayContaining([...employeesA, employeeInB]));
+    expect(ids).not.toContain(exitedInA);
   });
 });
 

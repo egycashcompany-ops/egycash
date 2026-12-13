@@ -17,6 +17,7 @@ import {
   type PreviewStatusOfficerGroup,
   type StatusOfficerGroupDto,
   type StatusOfficerGroupFilter,
+  type StatusOfficerNamedEmployeeDto,
   type StatusOfficerPersonDto,
 } from '@ecms/contracts';
 import { useAppSelector } from '../../../../store';
@@ -25,14 +26,13 @@ import { localized } from '../../../../shared/lib/format';
 import { Field, Input, Checkbox } from '../../../../shared/ui/form';
 import { MultiSelect } from '../../../../shared/ui/MultiSelect';
 import { Spinner } from '../../../../shared/ui/Spinner';
-import { EmployeePicker, type PickedEmployee } from '../../announcements/components/EmployeePicker';
 import {
   departmentGroupsIn,
   sectionGroupsIn,
   type UnitGroup,
 } from '../../employee-management/employees/lib/placement-filters';
 import { previewStatusOfficerGroup, statusOfficerKeys } from '../api/status-officer-api';
-import { PeoplePicker } from './PeoplePicker';
+import { EmployeesPicker, PeoplePicker } from './PeoplePicker';
 
 export interface GroupDraft {
   name: string;
@@ -43,8 +43,8 @@ export interface GroupDraft {
   sectionIds: string[];
   jobTitleIds: string[];
   managers: StatusOfficerPersonDto[];
-  include: PickedEmployee[];
-  exclude: PickedEmployee[];
+  include: StatusOfficerNamedEmployeeDto[];
+  exclude: StatusOfficerNamedEmployeeDto[];
   isActive: boolean;
 }
 
@@ -61,7 +61,7 @@ export const emptyDraft = (): GroupDraft => ({
   isActive: true,
 });
 
-export const draftFrom = (group: StatusOfficerGroupDto, locale: Locale): GroupDraft => ({
+export const draftFrom = (group: StatusOfficerGroupDto): GroupDraft => ({
   name: group.name,
   officers: group.officers,
   branchIds: group.filter.branchIds,
@@ -69,16 +69,8 @@ export const draftFrom = (group: StatusOfficerGroupDto, locale: Locale): GroupDr
   sectionIds: group.filter.sectionIds,
   jobTitleIds: group.filter.jobTitleIds,
   managers: group.managers,
-  include: group.includeEmployees.map((e) => ({
-    id: e.id,
-    code: e.code,
-    name: localized(e.name, locale),
-  })),
-  exclude: group.excludeEmployees.map((e) => ({
-    id: e.id,
-    code: e.code,
-    name: localized(e.name, locale),
-  })),
+  include: group.includeEmployees,
+  exclude: group.excludeEmployees,
   isActive: group.isActive,
 });
 
@@ -222,9 +214,7 @@ export const GroupEditor = ({
 
       <fieldset className="space-y-4 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
         {/* Named for assistive technology; drawn like the family's filter box, with no title. */}
-        <legend className="sr-only">
-          {t('hr.statusOfficers.filter.legend')}
-        </legend>
+        <legend className="sr-only">{t('hr.statusOfficers.filter.legend')}</legend>
         {/* Said once, plainly: a row of lists reads as an OR. */}
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {t('hr.statusOfficers.filter.rule')}
@@ -273,13 +263,23 @@ export const GroupEditor = ({
           label={t('hr.statusOfficers.field.include')}
           hint={t('hr.statusOfficers.field.includeHint')}
         >
-          <EmployeePicker value={draft.include} onChange={(next) => set('include', next)} />
+          <EmployeesPicker
+            value={draft.include}
+            onChange={(next) => set('include', next)}
+            emptyText={t('hr.statusOfficers.employees.none')}
+            max={STATUS_OFFICER_GROUP_LIMITS.namedEmployees}
+          />
         </Field>
         <Field
           label={t('hr.statusOfficers.field.exclude')}
           hint={t('hr.statusOfficers.field.excludeHint')}
         >
-          <EmployeePicker value={draft.exclude} onChange={(next) => set('exclude', next)} />
+          <EmployeesPicker
+            value={draft.exclude}
+            onChange={(next) => set('exclude', next)}
+            emptyText={t('hr.statusOfficers.employees.none')}
+            max={STATUS_OFFICER_GROUP_LIMITS.namedEmployees}
+          />
         </Field>
       </div>
 

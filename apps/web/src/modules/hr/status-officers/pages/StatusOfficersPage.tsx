@@ -221,7 +221,7 @@ export const StatusOfficersPage = (): JSX.Element => {
                   <div className="flex shrink-0 gap-2">
                     <Button
                       variant="secondary"
-                      onClick={() => setEditing({ group, draft: draftFrom(group, locale) })}
+                      onClick={() => setEditing({ group, draft: draftFrom(group) })}
                     >
                       {t('common.edit')}
                     </Button>

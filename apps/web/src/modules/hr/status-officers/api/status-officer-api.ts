@@ -5,6 +5,7 @@ import {
   type PreviewStatusOfficerGroup,
   type StatusOfficerGroupDto,
   type StatusOfficerGroupPreviewDto,
+  type StatusOfficerNamedEmployeeDto,
   type StatusOfficerPersonDto,
   type UpdateStatusOfficerGroup,
 } from '@ecms/contracts';
@@ -16,6 +17,7 @@ export const statusOfficerKeys = {
   all: ['status-officers'] as const,
   groups: ['status-officers', 'groups'] as const,
   people: (search: string) => ['status-officers', 'people', search] as const,
+  employees: (search: string) => ['status-officers', 'employees', search] as const,
   preview: (draft: PreviewStatusOfficerGroup) => ['status-officers', 'preview', draft] as const,
 };
 
@@ -45,3 +47,11 @@ export const searchStatusOfficerPeople = (
   search: string,
 ): Promise<Paginated<StatusOfficerPersonDto>> =>
   getPage<StatusOfficerPersonDto>(`${BASE}/people${buildQuery({ search, pageSize: 20 })}`);
+
+/** Employed staff, company-wide, searched on the server: the include and exclude pickers. */
+export const searchStatusOfficerEmployees = (
+  search: string,
+): Promise<Paginated<StatusOfficerNamedEmployeeDto>> =>
+  getPage<StatusOfficerNamedEmployeeDto>(
+    `${BASE}/employees${buildQuery({ search, pageSize: 20 })}`,
+  );

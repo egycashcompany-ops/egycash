@@ -14,6 +14,8 @@
 import {
   foldOrgUnitName,
   type CreateStatusOfficerGroup,
+  type ListStatusOfficerPeopleQuery,
+  type Paginated,
   type PreviewStatusOfficerGroup,
   type StatusOfficerGroupDto,
   type StatusOfficerGroupPreviewDto,
@@ -107,6 +109,25 @@ class StatusOfficerGroupService {
       membersOf(input, units, PREVIEW_SAMPLE),
     ]);
     return { memberCount, sample: sample.map(namedEmployee) };
+  }
+
+  /**
+   * The include and exclude pickers: one page of employed staff matching the text typed, company-wide
+   * and by code. The screen's own search, under the screen's own key — the employee register's would
+   * ask for `employee.view` at the holder's own scope, which a holder of this key need not have, and
+   * a branch-scoped one would find only their branch's people for a group that reaches every branch.
+   */
+  async searchEmployees(
+    query: ListStatusOfficerPeopleQuery,
+  ): Promise<Paginated<StatusOfficerNamedEmployeeDto>> {
+    const page = await employeeRepository.searchDirectory({
+      ...(query.search === undefined || query.search === '' ? {} : { search: query.search }),
+      status: 'employed',
+      sortBy: 'code',
+      page: query.page,
+      pageSize: query.pageSize,
+    });
+    return { items: page.items.map(namedEmployee), meta: page.meta };
   }
 
   async create(ctx: AuthContext, input: CreateStatusOfficerGroup): Promise<StatusOfficerGroupDto> {

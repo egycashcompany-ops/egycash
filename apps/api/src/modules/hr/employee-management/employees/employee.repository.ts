@@ -710,12 +710,19 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   async listForAudience(
     criteria: QueryFilter<EmployeeDoc>,
     scope: ScopeSelector,
+    limit?: number,
   ): Promise<EmployeeDoc[]> {
-    return this.model
-      .find(this.baseFilter(scope, criteria))
-      .sort({ code: 1 })
-      .lean<EmployeeDoc[]>()
-      .exec();
+    const query = this.model.find(this.baseFilter(scope, criteria)).sort({ code: 1 });
+    if (limit !== undefined) query.limit(limit);
+    return query.lean<EmployeeDoc[]>().exec();
+  }
+
+  /** How many employees an audience query selects, without reading them. */
+  async countForAudience(
+    criteria: QueryFilter<EmployeeDoc>,
+    scope: ScopeSelector,
+  ): Promise<number> {
+    return this.model.countDocuments(this.baseFilter(scope, criteria)).exec();
   }
 
   /**

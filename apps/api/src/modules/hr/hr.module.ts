@@ -100,6 +100,7 @@ import {
   dayRecordService,
   registerHrAttendanceSettings,
 } from './attendance';
+import { buildStatusOfficerGroupsRouter } from './attendance/status-officers';
 import {
   buildCompensationRouter,
   buildEmployeePayItemsRouter,
@@ -894,6 +895,31 @@ const attendanceQueuePermissions = declarePermissions(
   'hr.attendance-regularizations',
 );
 
+// «مسؤولو المواقف» (docs/12-planning/attendance-status-officers-design.md §4.2) — the settings key.
+//
+// It opens the HR settings tab where groups are written: who settles the days nobody punched for,
+// and for whom. That is a power over who decides attendance, so every route asks for it at
+// organization scope, and a holder may not name THEMSELVES an officer (the group service refuses
+// it) — otherwise this one key would do what `decide` and `decideApprove` are split above to stop.
+//
+// A NEW KEY IS HELD BY NOBODY, so the deploy hands it out once, to every role and delegated grant
+// that already clears the old-day decision queue (`attendance.decideApprove`,
+// `go-live/status-officer-grants.ts`): the owner's decision D-SO-6, "HR's attendance managers".
+// The officer's own key arrives with the officer's endpoints (design §10, PR 3).
+const attendanceStatusOfficerAdminPermissions = declarePermissions(
+  'hr',
+  'attendance',
+  { en: 'attendance', ar: 'الحضور والانصراف' },
+  [],
+  [
+    {
+      action: 'manageStatusOfficers',
+      name: { en: 'Manage attendance status officers', ar: 'إدارة مسؤولي المواقف' },
+    },
+  ],
+  'hr.status-officers',
+);
+
 const attendanceUnassignedPermissions = declarePermissions(
   'hr',
   'attendance',
@@ -1367,6 +1393,7 @@ const attendancePermissions = [
   ...attendanceAssignPermissions,
   ...attendanceDailyPermissions,
   ...attendanceQueuePermissions,
+  ...attendanceStatusOfficerAdminPermissions,
   ...attendanceUnassignedPermissions,
 ];
 
@@ -1505,6 +1532,13 @@ export const hrPages: PageDef[] = [
     name: { en: 'Working hours', ar: 'ساعات العمل' },
     route: '/hr-settings/working-hours',
     sortOrder: 7,
+  },
+  {
+    id: 'hr.status-officers',
+    moduleId: 'hr',
+    name: { en: 'Status officers', ar: 'مسؤولو المواقف' },
+    route: '/hr-settings/status-officers',
+    sortOrder: 8,
   },
   {
     id: 'hr.applicants',
@@ -1887,6 +1921,7 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/attendance/punch-attempts', router: buildAttendancePunchAttemptsRouter() },
     { prefix: '/hr/attendance/shifts', router: buildAttendanceShiftsRouter() },
     { prefix: '/hr/attendance/working-hours', router: buildAttendanceWorkingHoursRouter() },
+    { prefix: '/hr/attendance/status-officers', router: buildStatusOfficerGroupsRouter() },
     { prefix: '/hr/attendance/assignments', router: buildAttendanceAssignmentsRouter() },
     { prefix: '/hr/attendance/devices', router: buildAttendanceDevicesRouter() },
     { prefix: '/hr/attendance/enrollments', router: buildAttendanceEnrollmentsRouter() },

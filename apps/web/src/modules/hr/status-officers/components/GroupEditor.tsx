@@ -1,0 +1,311 @@
+// Writing a group: who settles the days nobody punched for, and for whom (design §4.1, §4.9).
+//
+// The filter is the announcements builder's rule — every criterion given must hold, any value of
+// one qualifies — and it says so under the box, because a row of lists reads as an OR. A
+// department or a section is offered ONCE per company unit, the way the employees list shows them:
+// «الأمن» is eight rows in the database, one per site, and one choice here. Choosing it stores
+// every copy, and the server widens it again to a copy a site adds tomorrow.
+//
+// The preview answers the question the save cannot: who will this group actually reach? It asks
+// the server the same rule the officer's page will read, a moment after the draft stops changing.
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  STATUS_OFFICER_GROUP_LIMITS,
+  type Locale,
+  type OrgUnitOptionDto,
+  type PreviewStatusOfficerGroup,
+  type StatusOfficerGroupDto,
+  type StatusOfficerGroupFilter,
+  type StatusOfficerPersonDto,
+} from '@ecms/contracts';
+import { useAppSelector } from '../../../../store';
+import { useT } from '../../../../platform/localization/useT';
+import { localized } from '../../../../shared/lib/format';
+import { Field, Input, Checkbox } from '../../../../shared/ui/form';
+import { MultiSelect } from '../../../../shared/ui/MultiSelect';
+import { Spinner } from '../../../../shared/ui/Spinner';
+import { EmployeePicker, type PickedEmployee } from '../../announcements/components/EmployeePicker';
+import {
+  departmentGroupsIn,
+  sectionGroupsIn,
+  type UnitGroup,
+} from '../../employee-management/employees/lib/placement-filters';
+import { previewStatusOfficerGroup, statusOfficerKeys } from '../api/status-officer-api';
+import { PeoplePicker } from './PeoplePicker';
+
+export interface GroupDraft {
+  name: string;
+  officers: StatusOfficerPersonDto[];
+  branchIds: string[];
+  /** Stored unit ids; the lists show them folded to one choice per company unit. */
+  departmentIds: string[];
+  sectionIds: string[];
+  jobTitleIds: string[];
+  managers: StatusOfficerPersonDto[];
+  include: PickedEmployee[];
+  exclude: PickedEmployee[];
+  isActive: boolean;
+}
+
+export const emptyDraft = (): GroupDraft => ({
+  name: '',
+  officers: [],
+  branchIds: [],
+  departmentIds: [],
+  sectionIds: [],
+  jobTitleIds: [],
+  managers: [],
+  include: [],
+  exclude: [],
+  isActive: true,
+});
+
+export const draftFrom = (group: StatusOfficerGroupDto, locale: Locale): GroupDraft => ({
+  name: group.name,
+  officers: group.officers,
+  branchIds: group.filter.branchIds,
+  departmentIds: group.filter.departmentIds,
+  sectionIds: group.filter.sectionIds,
+  jobTitleIds: group.filter.jobTitleIds,
+  managers: group.managers,
+  include: group.includeEmployees.map((e) => ({
+    id: e.id,
+    code: e.code,
+    name: localized(e.name, locale),
+  })),
+  exclude: group.excludeEmployees.map((e) => ({
+    id: e.id,
+    code: e.code,
+    name: localized(e.name, locale),
+  })),
+  isActive: group.isActive,
+});
+
+export const filterOf = (draft: GroupDraft): StatusOfficerGroupFilter => ({
+  branchIds: draft.branchIds,
+  departmentIds: draft.departmentIds,
+  sectionIds: draft.sectionIds,
+  jobTitleIds: draft.jobTitleIds,
+  managerIds: draft.managers.map((person) => person.userId),
+});
+
+const hasCriteria = (filter: StatusOfficerGroupFilter): boolean =>
+  Object.values(filter).some((ids) => ids.length > 0);
+
+/** A group that can be saved: a name, an officer, and somebody it could select. */
+export const draftIsComplete = (draft: GroupDraft): boolean =>
+  draft.name.trim().length >= 2 &&
+  draft.officers.length > 0 &&
+  (hasCriteria(filterOf(draft)) || draft.include.length > 0);
+
+export interface UnitOptions {
+  branches: OrgUnitOptionDto[];
+  departments: OrgUnitOptionDto[];
+  sections: OrgUnitOptionDto[];
+  jobTitles: OrgUnitOptionDto[];
+}
+
+/** The folded choices whose copies the stored ids name. */
+const keysOf = (groups: readonly UnitGroup[], ids: readonly string[]): string[] => {
+  const chosen = new Set(ids);
+  return groups.filter((g) => g.ids.some((id) => chosen.has(id))).map((g) => g.key);
+};
+
+const idsOf = (groups: readonly UnitGroup[], keys: readonly string[]): string[] =>
+  groups.filter((g) => keys.includes(g.key)).flatMap((g) => g.ids);
+
+/** The draft as the preview reads it, settled for a moment so typing does not fire a request each key. */
+const useSettled = (value: string, ms: number): string => {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+};
+
+export const GroupEditor = ({
+  draft,
+  options,
+  onChange,
+}: {
+  draft: GroupDraft;
+  options: UnitOptions;
+  onChange: (next: GroupDraft) => void;
+}): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const set = <K extends keyof GroupDraft>(key: K, value: GroupDraft[K]): void =>
+    onChange({ ...draft, [key]: value });
+
+  const departmentGroups = useMemo(
+    () => departmentGroupsIn(options.departments, []),
+    [options.departments],
+  );
+  const departmentKeys = keysOf(departmentGroups, draft.departmentIds);
+  const sectionGroups = useMemo(
+    () => sectionGroupsIn(options.sections, options.departments, { branchIds: [], departmentKeys }),
+    // `departmentKeys` is rebuilt each render; its content is what matters.
+    [options.sections, options.departments, departmentKeys.join('|')],
+  );
+  const sectionKeys = keysOf(sectionGroups, draft.sectionIds);
+
+  const label = (unit: { name: OrgUnitOptionDto['name'] }): string => localized(unit.name, locale);
+
+  /** A change of departments drops the sections that no longer hang under them. */
+  const setDepartments = (keys: string[]): void => {
+    const nextSections = sectionGroupsIn(options.sections, options.departments, {
+      branchIds: [],
+      departmentKeys: keys,
+    });
+    const keep = new Set(nextSections.flatMap((g) => g.ids));
+    onChange({
+      ...draft,
+      departmentIds: idsOf(departmentGroups, keys),
+      sectionIds: draft.sectionIds.filter((id) => keep.has(id)),
+    });
+  };
+
+  const request: PreviewStatusOfficerGroup = {
+    filter: filterOf(draft),
+    includeEmployeeIds: draft.include.map((e) => e.id),
+    excludeEmployeeIds: draft.exclude.map((e) => e.id),
+  };
+  // Compared by content: the draft object is new on every render.
+  const settledJson = useSettled(JSON.stringify(request), 400);
+  const settled = useMemo(
+    () => JSON.parse(settledJson) as PreviewStatusOfficerGroup,
+    [settledJson],
+  );
+  const canPreview = hasCriteria(settled.filter) || settled.includeEmployeeIds.length > 0;
+  const preview = useQuery({
+    queryKey: statusOfficerKeys.preview(settled),
+    queryFn: () => previewStatusOfficerGroup(settled),
+    enabled: canPreview,
+    staleTime: 15_000,
+  });
+
+  return (
+    <div className="space-y-5">
+      <Field label={t('hr.statusOfficers.field.name')} required>
+        <Input
+          value={draft.name}
+          maxLength={120}
+          onChange={(e) => set('name', e.target.value)}
+          placeholder={t('hr.statusOfficers.field.namePlaceholder')}
+        />
+      </Field>
+
+      <Field
+        label={t('hr.statusOfficers.field.officers')}
+        required
+        hint={t('hr.statusOfficers.field.officersHint')}
+      >
+        <PeoplePicker
+          value={draft.officers}
+          onChange={(next) => set('officers', next)}
+          emptyText={t('hr.statusOfficers.field.officersNone')}
+          max={STATUS_OFFICER_GROUP_LIMITS.officers}
+        />
+      </Field>
+
+      <fieldset className="space-y-4 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+        <legend className="px-1 text-sm font-medium text-slate-800 dark:text-slate-100">
+          {t('hr.statusOfficers.filter.legend')}
+        </legend>
+        {/* Said once, plainly: a row of lists reads as an OR. */}
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          {t('hr.statusOfficers.filter.rule')}
+        </p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <MultiSelect
+            label={t('hr.statusOfficers.filter.branches')}
+            options={options.branches.map((u) => ({ value: u.id, label: label(u) }))}
+            value={draft.branchIds}
+            onChange={(v: string[]) => set('branchIds', v)}
+          />
+          <MultiSelect
+            label={t('hr.statusOfficers.filter.departments')}
+            options={departmentGroups.map((g) => ({ value: g.key, label: label(g) }))}
+            value={departmentKeys}
+            onChange={setDepartments}
+          />
+          <MultiSelect
+            label={t('hr.statusOfficers.filter.sections')}
+            options={sectionGroups.map((g) => ({ value: g.key, label: label(g) }))}
+            value={sectionKeys}
+            onChange={(keys: string[]) => set('sectionIds', idsOf(sectionGroups, keys))}
+          />
+          <MultiSelect
+            label={t('hr.statusOfficers.filter.jobTitles')}
+            options={options.jobTitles.map((u) => ({ value: u.id, label: label(u) }))}
+            value={draft.jobTitleIds}
+            onChange={(v: string[]) => set('jobTitleIds', v)}
+          />
+        </div>
+        <Field
+          label={t('hr.statusOfficers.filter.managers')}
+          hint={t('hr.statusOfficers.filter.managersHint')}
+        >
+          <PeoplePicker
+            value={draft.managers}
+            onChange={(next) => set('managers', next)}
+            emptyText={t('hr.statusOfficers.filter.managersNone')}
+            max={STATUS_OFFICER_GROUP_LIMITS.idsPerCriterion}
+          />
+        </Field>
+      </fieldset>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label={t('hr.statusOfficers.field.include')}
+          hint={t('hr.statusOfficers.field.includeHint')}
+        >
+          <EmployeePicker value={draft.include} onChange={(next) => set('include', next)} />
+        </Field>
+        <Field
+          label={t('hr.statusOfficers.field.exclude')}
+          hint={t('hr.statusOfficers.field.excludeHint')}
+        >
+          <EmployeePicker value={draft.exclude} onChange={(next) => set('exclude', next)} />
+        </Field>
+      </div>
+
+      <Checkbox
+        label={t('hr.statusOfficers.field.active')}
+        checked={draft.isActive}
+        onChange={(e) => set('isActive', e.target.checked)}
+      />
+
+      <section
+        aria-live="polite"
+        className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm dark:border-slate-700 dark:bg-slate-800/40"
+      >
+        {!canPreview ? (
+          <p className="text-slate-500 dark:text-slate-400">
+            {t('hr.statusOfficers.preview.nobody')}
+          </p>
+        ) : preview.isPending ? (
+          <Spinner />
+        ) : preview.data === undefined ? (
+          <p className="text-slate-500 dark:text-slate-400">
+            {t('hr.statusOfficers.preview.failed')}
+          </p>
+        ) : (
+          <>
+            <p className="font-medium text-slate-800 dark:text-slate-100">
+              {t('hr.statusOfficers.preview.count', { count: String(preview.data.memberCount) })}
+            </p>
+            {preview.data.sample.length > 0 && (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {preview.data.sample.map((e) => localized(e.name, locale)).join('، ')}
+                {preview.data.memberCount > preview.data.sample.length && ' …'}
+              </p>
+            )}
+          </>
+        )}
+      </section>
+    </div>
+  );
+};

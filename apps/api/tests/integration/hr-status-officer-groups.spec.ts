@@ -355,6 +355,32 @@ describe('a group', () => {
     expect(codesOf(res.body)).toContain('STATUS_OFFICER_NOT_ACTIVE_EMPLOYEE_LOGIN');
   });
 
+  it('refuses, and does not offer, the login of an employee who is suspended', async () => {
+    // A suspension may keep the login (`disableLogin: false`): the account is active, the
+    // employee is not serving, and E-4 says such a person settles nobody's days.
+    const suspendedId = await mkUser('so-suspended@ecms.local', branchBId);
+    const offered = async (): Promise<string[]> => {
+      const picker = await call('get', '/people?search=so-suspended', adminToken);
+      expect(picker.status).toBe(200);
+      return (picker.body as { data: { userId: string }[] }).data.map((p) => p.userId);
+    };
+    expect(await offered()).toContain(suspendedId);
+    const user = await UserModel.findById(suspendedId).lean<{ employeeId: Types.ObjectId }>();
+    expect(user).not.toBeNull();
+    await EmployeeModel.updateOne(
+      { _id: (user as { employeeId: Types.ObjectId }).employeeId },
+      { $set: { status: 'suspended' } },
+    );
+
+    const res = await call('post', '/groups', adminToken).send(
+      groupBody({ name: 'موقوف', officerUserIds: [suspendedId] }),
+    );
+    expect(res.status).toBe(400);
+    expect(codesOf(res.body)).toContain('STATUS_OFFICER_NOT_ACTIVE_EMPLOYEE_LOGIN');
+
+    expect(await offered()).not.toContain(suspendedId);
+  });
+
   it('refuses a caller adding themselves as an officer', async () => {
     const token = await login('so-hr-org@ecms.local');
     const created = await call('post', '/groups', token).send(

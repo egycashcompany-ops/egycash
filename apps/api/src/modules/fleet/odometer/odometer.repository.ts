@@ -77,6 +77,25 @@ const NEWEST_FIRST = { outReading: -1, _id: -1 } as const;
 const ON_THE_CHAIN = { outReading: { $ne: null } } as const;
 
 /**
+ * How many cars one command asks about when each car is its own question (`perCar`). A pipeline
+ * holds at most 1,000 stages and each car is one; the fleet is a hundred or two, so it is one
+ * command — a few hundred more cars would still be.
+ */
+const CARS_PER_COMMAND = 500;
+
+/**
+ * A car asked for a bound twice is cut at the LATER day: «before either day» is before the later.
+ */
+const latest = (held: Date, next: Date): Date => (next > held ? next : held);
+
+/**
+ * A car asked for its days twice counts from the EARLIER day — and from the start if either says
+ * so.
+ */
+const earliestOrAll = (held: Date | null, next: Date | null): Date | null =>
+  held === null || next === null ? null : next < held ? next : held;
+
+/**
  * «One of these cars»: by registry id, or — for a row kept from the old book on a car the
  * registry never had — by the code the book wrote. Shared by every register that keeps such rows.
  * An empty id list with no codes still narrows to NOTHING, as the callers' comments promise.
@@ -301,8 +320,8 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
   }
 
   /**
-   * The latest — and the newest — reading per vehicle in one pass: the alarm engine's read (§4.4),
-   * and the record dialog's «الخادم يتوقع» (`expectedReading`).
+   * The latest — and the newest — reading per vehicle in one command: the alarm engine's read
+   * (§4.4), and the record dialog's «الخادم يتوقع» (`expectedReading`).
    *
    * RANKED BY عداد الخروج (`outReading`), THEN BY DAY, THEN BY INSERT — the order the FR-2 guard
    * (`chainBounds`, `NEWEST_FIRST`) takes its floor in, so the hint and the guard name one row —
@@ -325,58 +344,93 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
    * closing reading — 200 — is the one reported. `_id` settles two rows of one day, so the answer is
    * a total order.
    *
-   * `newest` is the same figure for the newest-dated row (`{date:-1, _id:-1}`), taken by a `$max`
-   * over (date, _id, reading) in the same `$group`: BSON compares documents field by field, so the
-   * maximum is exactly the row that sorts first by date, then by `_id`.
+   * `newest` is the same figure for the newest-dated row — the latest day, then the later insert —
+   * as the register lists it first.
    *
-   * Only the fields the answer needs survive to the sort, which is in memory (no index carries the
-   * day between the reading and `_id`) and must stay far below the aggregation's memory limit on a
-   * fleet's history.
+   * ONE ROW PER CAR, NEVER THE CAR'S HISTORY (owner, 2026-12-13: «آخر قراءة بس، limit 1»). This was
+   * one `$group` over every live row of every asked car — the whole fleet's history sorted in
+   * memory to keep a hundred rows, on every refresh of the odometer page. Each answer is the FIRST
+   * row of the car in one order, so it is asked as exactly that: a `$sort` the index already holds,
+   * and a `$group` that keeps only `$first` — which the database answers by reading each car's
+   * first key and stepping to the next car (a distinct scan), one key per car. The two orders are
+   * two indexes, `ix_live_vehicle_reading` and `ix_live_vehicle_date`, so the two questions are two
+   * scans in one command. Each reports the effective reading of the row it picks — `$first` of the
+   * expression over that row's own fields: the same figure, from the same row, as a pass that
+   * computed it before sorting.
+   *
+   * ONE SNAPSHOT FOR BOTH SCANS (review, 2026-12-13). The old single `$group` filled `reading` and
+   * `newest` from one stream of rows; two scans at the default read concern are two moments, and a
+   * reading saved between them came back as `newest` while `reading` was still the row before it —
+   * a healthy car shown «أعلى قراءة ليست أحدث قراءة» for that refresh, and measured from the stale
+   * figure. So the command reads at `snapshot`: both scans, and any `getMore` past the first batch,
+   * see the register at one point in time. The deployment is a replica set (ADR-005), and nothing
+   * here runs in a session, so the read concern is the command's own. At one snapshot the two scans
+   * find the same cars; the fallback below (a car's own row as its newest) is only a guard.
    */
   async latestReadings(vehicleIds: readonly string[]): Promise<Map<string, LatestReading>> {
     if (vehicleIds.length === 0) return new Map();
-    const rows = await this.model.aggregate<{
-      _id: Types.ObjectId;
-      reading: number;
-      date: Date;
-      logId: Types.ObjectId;
-      newest: { date: Date; logId: Types.ObjectId; reading: number };
-    }>([
-      {
-        $match: {
-          vehicleId: { $in: vehicleIds.map((id) => new Types.ObjectId(id)) },
-          isDeleted: false,
-          ...ON_THE_CHAIN,
-        },
-      },
-      // `inReading` never sits below `outReading` on a stored row, but the max is taken anyway:
-      // the answer reports how far the picked row got, whatever a row holds.
-      { $project: { vehicleId: 1, date: 1, outReading: 1, top: EFFECTIVE_READING } },
-      // By the opening reading — never by `top`: an old row's closing reading must not win.
-      { $sort: { vehicleId: 1, outReading: -1, date: -1, _id: -1 } },
-      {
-        $group: {
-          _id: '$vehicleId',
-          reading: { $first: '$top' },
-          date: { $first: '$date' },
-          // The same `$first` on the same total order, so the id is the row the reading and the
-          // date were taken from.
-          logId: { $first: '$_id' },
-          newest: { $max: { date: '$date', logId: '$_id', reading: '$top' } },
-        },
-      },
-    ]);
-    return new Map(
-      rows.map((row) => [
-        String(row._id),
+    const live = {
+      vehicleId: { $in: vehicleIds.map((id) => new Types.ObjectId(id)) },
+      isDeleted: false,
+      ...ON_THE_CHAIN,
+    };
+    // The same `$first` on the same total order for every field, so the id is the row the reading
+    // and the date were taken from. `inReading` never sits below `outReading` on a stored row, but
+    // the max is taken anyway: the answer reports how far the picked row got, whatever a row holds.
+    const firstRow = {
+      _id: '$vehicleId',
+      logId: { $first: '$_id' },
+      date: { $first: '$date' },
+      reading: { $first: EFFECTIVE_READING },
+    };
+    const rows = await this.model
+      .aggregate<{
+        _id: Types.ObjectId;
+        kind: 'latest' | 'newest';
+        logId: Types.ObjectId;
+        date: Date;
+        reading: number;
+      }>([
+        { $match: live },
+        // By the opening reading — never by the effective one: an old row's closing reading must not
+        // win.
+        { $sort: { vehicleId: 1, outReading: -1, date: -1, _id: -1 } },
+        { $group: firstRow },
+        { $set: { kind: 'latest' } },
         {
-          vehicleId: String(row._id),
-          reading: row.reading,
-          date: row.date,
-          logId: String(row.logId),
-          newest: { reading: row.newest.reading, date: row.newest.date },
+          $unionWith: {
+            coll: this.model.collection.name,
+            pipeline: [
+              { $match: live },
+              { $sort: { vehicleId: 1, date: -1, _id: -1 } },
+              { $group: firstRow },
+              { $set: { kind: 'newest' } },
+            ],
+          },
         },
-      ]),
+      ])
+      .readConcern('snapshot');
+    const newest = new Map(
+      rows.flatMap((row) => (row.kind === 'newest' ? [[String(row._id), row] as const] : [])),
+    );
+    return new Map(
+      rows.flatMap((row) => {
+        if (row.kind !== 'latest') return [];
+        const id = String(row._id);
+        const last = newest.get(id) ?? row;
+        return [
+          [
+            id,
+            {
+              vehicleId: id,
+              reading: row.reading,
+              date: row.date,
+              logId: String(row.logId),
+              newest: { reading: last.reading, date: last.date },
+            },
+          ] as const,
+        ];
+      }),
     );
   }
 
@@ -459,32 +513,46 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
    * before it are already behind the baseline and cannot be part of the distance since.
    *
    * `since: null` counts every such day the car has, for a car with no baseline to count from.
+   *
+   * COUNTED FROM THE INDEX (owner, 2026-12-13: «العدّ … مباشر من غير ما يفتح السجلات»). Each car is
+   * its own count — its live rows with no reading, from its own day on — which is one stretch of
+   * `ix_live_vehicle_reading` (the car, then `null`, then the day), so no row is read to count it.
+   * It was one `$or` of a branch per car, planned branch by branch on every refresh.
+   *
+   * THE PRICE, MEASURED (review, 2026-12-13). Only a count is answered from the key alone (a
+   * `COUNT_SCAN`); a count per car is one `$unionWith` branch per car, and each branch costs its own
+   * parse and plan. On 100 cars × 250 days (mongod 8.0.4) this read opens 0 rows in ~28 ms, where
+   * the one `$or` on the same indexes opens the 268 rows it counts in ~6 ms (7.0.24: ~9 ms against
+   * ~4 ms and 536 rows). This is the one per-car read that got slower; it runs beside the bounds, and
+   * the page as a whole reads far less. Which of the two to keep is the owner's call.
    */
   async daysWithoutReadingSince(
     pairs: readonly { vehicleId: string; since: Date | null }[],
   ): Promise<Map<string, number>> {
     if (pairs.length === 0) return new Map();
-    const rows = await this.model.aggregate<{ _id: Types.ObjectId; days: number }>([
-      {
-        $match: {
-          isDeleted: false,
-          outReading: null,
-          $or: pairs.map((pair) =>
-            pair.since === null
-              ? { vehicleId: new Types.ObjectId(pair.vehicleId) }
-              : { vehicleId: new Types.ObjectId(pair.vehicleId), date: { $gte: pair.since } },
-          ),
-        },
-      },
-      { $group: { _id: '$vehicleId', days: { $sum: 1 } } },
-    ]);
-    return new Map(rows.map((row) => [String(row._id), row.days]));
+    const rows = await this.perCar<{ vehicleId: Types.ObjectId; days: number }>(
+      FleetOdometerRepository.perVehicle(pairs, (pair) => pair.since, earliestOrAll).map(
+        ([vehicleId, since]) => [
+          {
+            $match: {
+              vehicleId,
+              isDeleted: false,
+              outReading: null,
+              ...(since === null ? {} : { date: { $gte: since } }),
+            },
+          },
+          { $count: 'days' },
+          { $set: { vehicleId: { $literal: vehicleId } } },
+        ],
+      ),
+    );
+    return new Map(rows.map((row) => [String(row.vehicleId), row.days]));
   }
 
   /**
    * The LOWER bound for many vehicles at once, each against its OWN date — the alarm projection's
-   * read, where a per-vehicle round trip would be one query per car in the fleet. One pair per
-   * vehicle per call: the answer is keyed by the car.
+   * read, three times per projection (an exit counter, an entry counter, a visit with neither). One
+   * pair per vehicle per call: the answer is keyed by the car.
    *
    * Only the lower side: the projection already holds each vehicle's latest reading, which is the
    * tightest upper bound available to it without a second pass.
@@ -493,45 +561,88 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
    * held before that day, none of that day's own. The alarm judges a workshop counter that way
    * (R4): the register keeps no time of day, so a reading dated on the service day may well have
    * been taken after the counter was. The default keeps the day, as the bracket always has.
+   *
+   * ONE ROW PER CAR — «القراءة السابقة تتجاب بطلب صغير لكل عربية (آخر قراءة بس، limit 1)» (owner,
+   * 2026-12-13). It was one `$or` of a branch per car feeding a `$sort` and a `$group`: every live
+   * row each car had before its day was read, sorted in memory and thrown away but one — 17,744
+   * rows for 99 cars on the page's every refresh. Each car is now asked for its first row in the
+   * chain's own order (`NEWEST_FIRST`) before its own day, `$limit: 1`, which
+   * `ix_live_vehicle_chain` hands over with the day in the key: the rows dated on or after it are
+   * passed over in the index, and the answer is read off the key itself. A car asked twice is cut
+   * at the later of its days, as the one `$or` answered for it.
    */
   async lowerBoundsAt(
     pairs: readonly { vehicleId: string; on: Date }[],
     { includeDay = true }: { includeDay?: boolean } = {},
   ): Promise<Map<string, ChainBound>> {
     if (pairs.length === 0) return new Map();
-    const rows = await this.model.aggregate<{
-      _id: Types.ObjectId;
-      outReading: number;
-      date: Date;
-    }>([
-      {
-        $match: {
-          isDeleted: false,
-          ...ON_THE_CHAIN,
-          $or: pairs.map((pair) => ({
-            vehicleId: new Types.ObjectId(pair.vehicleId),
-            date: {
-              $lt: includeDay
-                ? FleetOdometerRepository.dayAfter(pair.on)
-                : FleetOdometerRepository.dayOf(pair.on),
-            },
-          })),
-        },
-      },
-      { $sort: { vehicleId: 1, outReading: -1, _id: -1 } },
-      {
-        $group: {
-          _id: '$vehicleId',
-          outReading: { $first: '$outReading' },
-          date: { $first: '$date' },
-        },
-      },
-    ]);
+    const cut = (on: Date): Date =>
+      includeDay ? FleetOdometerRepository.dayAfter(on) : FleetOdometerRepository.dayOf(on);
+    const rows = await this.perCar<{ vehicleId: Types.ObjectId; outReading: number; date: Date }>(
+      FleetOdometerRepository.perVehicle(pairs, (pair) => cut(pair.on), latest).map(
+        ([vehicleId, before]) => [
+          { $match: { vehicleId, isDeleted: false, ...ON_THE_CHAIN, date: { $lt: before } } },
+          { $sort: NEWEST_FIRST },
+          { $limit: 1 },
+          { $project: { _id: 0, vehicleId: 1, outReading: 1, date: 1 } },
+        ],
+      ),
+    );
     // The opening reading only, for the reason spelled out on `chainBounds` — the closing one was
     // measured on the NEXT row's date and does not belong to a bound cut at this one.
     return new Map(
-      rows.map((row) => [String(row._id), { reading: row.outReading, date: row.date }]),
+      rows.map((row) => [String(row.vehicleId), { reading: row.outReading, date: row.date }]),
     );
+  }
+
+  /**
+   * Each asked car ONCE, with the one day its question is cut at: `merge` folds the days asked of a
+   * car more than once into the day the old `$or` of one branch per pair amounted to.
+   */
+  private static perVehicle<P extends { vehicleId: string }, D>(
+    pairs: readonly P[],
+    askedDay: (pair: P) => D,
+    merge: (held: D, next: D) => D,
+  ): [Types.ObjectId, D][] {
+    const cars = new Map<string, [Types.ObjectId, D]>();
+    for (const pair of pairs) {
+      const vehicleId = new Types.ObjectId(pair.vehicleId);
+      const held = cars.get(String(vehicleId));
+      const day = askedDay(pair);
+      cars.set(String(vehicleId), [vehicleId, held === undefined ? day : merge(held[1], day)]);
+    }
+    return [...cars.values()];
+  }
+
+  /**
+   * MANY SMALL QUESTIONS, ONE ROUND TRIP — one per car, each a top-1 or a count over that car's own
+   * stretch of an index.
+   *
+   * A question cut at the car's OWN day cannot share one index scan with another car's, and as one
+   * `$or` it became one `$sort`+`$group` over every row before every car's day. Asked one by one
+   * from here it would be a round trip per car, a hundred on every refresh. So the first car's
+   * question is the pipeline and every other car's joins it through `$unionWith`: one command, each
+   * question still planned and limited on its own — and planned once, the rest taking the cached
+   * plan.
+   *
+   * A pipeline holds at most 1,000 stages, so a command asks at most `CARS_PER_COMMAND` cars; a
+   * larger fleet is asked in several commands at once.
+   */
+  private async perCar<T>(
+    questions: readonly PipelineStage.UnionWithPipelineStage[][],
+  ): Promise<T[]> {
+    const commands: PipelineStage[][] = [];
+    for (let at = 0; at < questions.length; at += CARS_PER_COMMAND) {
+      const [first = [], ...rest] = questions.slice(at, at + CARS_PER_COMMAND);
+      commands.push([
+        ...first,
+        ...rest.map((pipeline) => ({ $unionWith: { coll: this.model.collection.name, pipeline } })),
+      ]);
+    }
+    const answers = await Promise.all(
+      commands.map((pipeline) => this.model.aggregate<T>(pipeline)),
+    );
+    return answers.flat();
   }
 
   async listLogs(params: ListParams<FleetOdometerLogDoc>): Promise<Paginated<FleetOdometerLogDoc>> {
@@ -680,8 +791,16 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
   }
 
   /**
-   * R-07, step 1 — the cars that DO have a chain reading dated on or after `sinceYmd`: one bounded
-   * read over the recent days (the `{date: -1}` index), never a car's whole history.
+   * R-07, step 1 — the cars that DO have a chain reading dated on or after `sinceYmd`: one read,
+   * never a car's whole history.
+   *
+   * ORDERED BY THE DAY BEFORE IT IS GROUPED (review, 2026-12-13). A bare `$group` by the car is
+   * answered by a distinct scan, and the planner picks the index for one by its key, not by what the
+   * scan will cost: it took `ix_live_vehicle_reading`, where the day sits behind the reading, so a
+   * car with no reading since the cutoff — exactly the car this digest exists to find — was walked
+   * key by key through its whole live history (the whole index the morning after a holiday). The
+   * `$sort` names `ix_live_vehicle_date` instead: each car's first key there is its newest chain
+   * day, so the scan reads one key per car whether the car was read since or not.
    */
   readSincePipeline(vehicleIds: readonly string[], sinceYmd: string): PipelineStage[] {
     return [
@@ -693,7 +812,8 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
           date: { $gte: ymdToUtcDate(sinceYmd) },
         },
       },
-      { $group: { _id: '$vehicleId' } },
+      { $sort: { vehicleId: 1, date: -1 } },
+      { $group: { _id: '$vehicleId', newest: { $first: '$date' } } },
     ];
   }
 
@@ -711,7 +831,8 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
    * absent from the answer has never been read at all.
    *
    * ONE row per car, whatever its history: the pipeline runs over the REGISTRY (one document per
-   * asked id) and fetches each car's newest chain row through `ix_vehicle_date` with `$limit: 1`.
+   * asked id) and fetches each car's newest chain row with `$limit: 1` — through
+   * `ix_live_vehicle_date`, whose key holds the day and «on the chain», so no row is opened.
    * After a holiday every active car can be unread; a `$sort`+`$group` over the log would then read
    * every car's whole history on every refresh.
    */

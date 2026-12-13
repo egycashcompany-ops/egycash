@@ -4,6 +4,7 @@
 // and atm-no-double-open.spec.ts.
 import { Types } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cairoWallClockInstant } from '@ecms/contracts';
 import { type AuditEntry } from '../../../platform/audit';
 import { type AuthContext } from '../../../shared/types';
 import type * as AtmContextModule from '../shared/atm-context';
@@ -24,7 +25,8 @@ vi.mock('../shared/atm-context', async (importOriginal) => ({
 
 // The real audit service first, as the app loads it (see mail-ticket-reject.spec.ts).
 await import('../../../platform/audit/audit.service');
-const { atmReplenishmentService } = await import('./replenishment.service');
+const { atmReplenishmentService, resolveReplenishmentOpenTime } =
+  await import('./replenishment.service');
 const { atmReplenishmentRepository } = await import('./replenishment.repository');
 const { atmMachineRepository } = await import('../machines/machine.repository');
 
@@ -144,5 +146,39 @@ describe('atmReplenishmentService.open', () => {
     expect(result.opened.map((row) => row.machineCode)).toEqual(['101']);
     expect(result.alreadyOpenCodes).toEqual(['205']);
     expect(recordMany.mock.calls[0]?.[0]).toHaveLength(1);
+  });
+});
+
+describe('resolveReplenishmentOpenTime — the force date’s «today» is the current work day', () => {
+  // Cairo is UTC+2 in December. 06:00 Cairo on a date is that work day's first instant.
+  const at = (ymd: string, hour: number, minute = 0): Date =>
+    new Date(cairoWallClockInstant(ymd, hour).getTime() + minute * 60_000);
+
+  it('from 06:00 to midnight the work day is the calendar date: it opens now, a later date at 06:00', () => {
+    const now = at('2026-12-09', 23, 59);
+    expect(resolveReplenishmentOpenTime(null, now)).toBe(now);
+    expect(resolveReplenishmentOpenTime('2026-12-09', now)).toBe(now);
+    expect(resolveReplenishmentOpenTime('2026-12-10', now).toISOString()).toBe(
+      at('2026-12-10', 6).toISOString(),
+    );
+  });
+
+  it('from midnight to 06:00 yesterday’s date opens now, and today’s at 06:00 this morning', () => {
+    const now = at('2026-12-10', 1, 30);
+    expect(resolveReplenishmentOpenTime('2026-12-09', now)).toBe(now);
+    // The same choice as at 23:59 the evening before — the next work day, never 01:30.
+    expect(resolveReplenishmentOpenTime('2026-12-10', now).toISOString()).toBe(
+      at('2026-12-10', 6).toISOString(),
+    );
+    expect(resolveReplenishmentOpenTime('2026-12-11', now).toISOString()).toBe(
+      at('2026-12-11', 6).toISOString(),
+    );
+  });
+
+  it('a date before the current work day opens at its own 06:00 — which `open` refuses', () => {
+    const now = at('2026-12-10', 1, 30);
+    expect(resolveReplenishmentOpenTime('2026-12-08', now).toISOString()).toBe(
+      at('2026-12-08', 6).toISOString(),
+    );
   });
 });

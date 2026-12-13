@@ -15,9 +15,10 @@
 //     Every one of those writes can also file an area label on the server (DEC-38), so the
 //     dialogs' options go stale too;
 //   · a bank catalog write (DEC-35) stales every screen that names or orders banks.
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  atmWorkDayOf,
   type AtmBankDto,
   type AtmMachineDto,
   type AtmMachinesSummaryDto,
@@ -428,6 +429,27 @@ export const atmBoardFacetsQueries = {
     queryFn: () => api.maintenanceFacets(banks),
     placeholderData: previousFacets,
   }),
+};
+
+/**
+ * At 06:00 Cairo the work day turns, and the boards' floor with it (2026-12-09): an open row of the
+ * day that ended is shown nowhere. The rows the browser holds are cut at once (`useShownBoard`);
+ * the bank and area lists are the server's (`…/facets`), so the kind is read again then — a bank
+ * or area only that day's rows had leaves the lists too. One re-read per board per work day, the
+ * cost of one write's own refresh.
+ */
+export const useRereadAtWorkDayTurn = (
+  feature: 'replenishments' | 'maintenances',
+  now: Date,
+): void => {
+  const client = useQueryClient();
+  const workDay = atmWorkDayOf(now);
+  const seen = useRef(workDay);
+  useEffect(() => {
+    if (seen.current === workDay) return;
+    seen.current = workDay;
+    void client.invalidateQueries({ queryKey: atmKeys[feature] });
+  }, [client, feature, workDay]);
 };
 
 // ── Replenishments ──────────────────────────────────────────────────────────

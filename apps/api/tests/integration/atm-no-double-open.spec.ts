@@ -19,6 +19,11 @@
 // per-ticket one (reported, counts only, and skipped over stored duplicates), and the legacy
 // importer writes every row.
 //
+// A row of an EARLIER work day is written straight into the log here: since 2026-12-09 no path
+// opens, moves or reopens an operation onto a work day that has passed
+// (atm-board-work-day.spec.ts), and such a row — left open by an earlier day — is what these
+// scenarios need.
+//
 // Every code below is synthetic.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import mongoose, { Types } from 'mongoose';
@@ -617,9 +622,14 @@ describe('mail accept — a machine already in maintenance is accepted; the dupl
     );
 
     // Opened two days ago and never closed — an earlier day: no duplicate.
-    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString();
-    const stale = maintResult(await openMaints(alexToken, ['6001'], twoDaysAgo));
-    expect(stale.opened).toHaveLength(1);
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 3600 * 1000);
+    await AtmMaintenanceModel.collection.insertOne(
+      rawMaintenance({
+        machineCode: '6001',
+        openedAt: twoDaysAgo,
+        openDay: cairoDateString(twoDaysAgo),
+      }),
+    );
     expect((await pendingTickets(alexToken)).find((t) => t.id === ticketId)?.duplication).toBe(
       false,
     );
@@ -913,8 +923,18 @@ describe('any day — an operation open on the same day or an earlier one never 
     ]);
   });
 
-  it('replenishment: a machine opens yesterday, today, and again today — no day blocks it', async () => {
-    expect(repResult(await openRepsOn(['5101'], dayAt(-1))).opened).toHaveLength(1);
+  it('replenishment: a machine left open yesterday opens today, and again today — no day blocks it', async () => {
+    await AtmReplenishmentModel.create({
+      branchId: new Types.ObjectId(alexBranchId),
+      machineId: new Types.ObjectId(),
+      machineCode: '5101',
+      bankName: 'SYN BANK',
+      machineName: 'SYN 5101',
+      area: 'SYN AREA',
+      openedAt: cairoWallClockUtc(dayAt(-2), 12),
+      openDay: dayAt(-2),
+      closedAt: null,
+    });
     expect(repResult(await openReps(alexToken, ['5101'])).opened).toHaveLength(1);
     const again = repResult(await openReps(alexToken, ['5101']));
     expect(again.opened.map((r) => r.machineCode)).toEqual(['5101']);
@@ -951,9 +971,15 @@ describe('any day — an operation open on the same day or an earlier one never 
     expect(await openRows('rep', '5103')).toBe(3);
   });
 
-  it('maintenance: a machine opens two days ago, today, and again today — no day blocks it', async () => {
-    const twoDaysAgo = new Date(Date.now() - 2 * DAY).toISOString();
-    expect(maintResult(await openMaints(alexToken, ['5104'], twoDaysAgo)).opened).toHaveLength(1);
+  it('maintenance: a machine left open two days ago opens today, and again today — no day blocks it', async () => {
+    const twoDaysAgo = new Date(Date.now() - 2 * DAY);
+    await AtmMaintenanceModel.collection.insertOne(
+      rawMaintenance({
+        machineCode: '5104',
+        openedAt: twoDaysAgo,
+        openDay: cairoDateString(twoDaysAgo),
+      }),
+    );
     expect(maintResult(await openMaints(alexToken, ['5104'])).opened).toHaveLength(1);
     const again = maintResult(await openMaints(alexToken, ['5104']));
     expect(again.opened.map((m) => m.machineCode)).toEqual(['5104']);
@@ -961,29 +987,23 @@ describe('any day — an operation open on the same day or an earlier one never 
     expect(await openRows('maint', '5104')).toBe(3);
   });
 
-  it('maintenance: a reopen is never refused — yesterday’s row and today’s both reopen beside an open one', async () => {
-    const yesterday = cairoWallClockUtc(dayAt(-1), 12).toISOString();
-    const y = maintResult(await openMaints(alexToken, ['5105'], yesterday))
-      .opened[0] as AtmMaintenanceDto;
+  it('maintenance: a reopen is never refused for another open one — today’s row reopens beside an open one', async () => {
     const a = maintResult(await openMaints(alexToken, ['5105'])).opened[0] as AtmMaintenanceDto;
-    await closeMaintenanceDirectly(y.id);
     await closeMaintenanceDirectly(a.id);
     const b = maintResult(await openMaints(alexToken, ['5105'])).opened[0] as AtmMaintenanceDto;
     expect(b).toBeDefined();
-
-    const closedY = await AtmMaintenanceModel.findById(y.id).lean().exec();
-    const reopenY = await post(alexToken, `/atm/maintenances/${y.id}/reopen`, {
-      version: closedY?.__v,
-    });
-    expect(reopenY.status, JSON.stringify(reopenY.body)).toBe(200);
-    expect((await AtmMaintenanceModel.findById(y.id).lean().exec())?.openDay).toBe(dayAt(-1));
 
     const closedA = await AtmMaintenanceModel.findById(a.id).lean().exec();
     const reopenA = await post(alexToken, `/atm/maintenances/${a.id}/reopen`, {
       version: closedA?.__v,
     });
     expect(reopenA.status, 'today’s row: today already has an open one').toBe(200);
-    expect(await openRows('maint', '5105')).toBe(3);
+    expect((await AtmMaintenanceModel.findById(a.id).lean().exec())?.openDay).toBe(
+      cairoDateString(new Date(a.openedAt)),
+    );
+    expect(await openRows('maint', '5105')).toBe(2);
+    // A row of an earlier work day is never reopened since 2026-12-09 — for the work day, not for
+    // the machine (atm-board-work-day.spec.ts).
   });
 
   it('replenishment: an edit MOVING an open row onto a day its machine is already open is allowed — single and bulk', async () => {
@@ -1011,15 +1031,20 @@ describe('any day — an operation open on the same day or an earlier one never 
 
   it('maintenance: an edit MOVING an open row onto a day its machine is already in maintenance is allowed', async () => {
     const today = maintResult(await openMaints(alexToken, ['5107'])).opened[0] as AtmMaintenanceDto;
-    const earlier = maintResult(
-      await openMaints(alexToken, ['5107'], new Date(Date.now() - 2 * DAY).toISOString()),
-    ).opened[0] as AtmMaintenanceDto;
-    const moved = await patch(`/atm/maintenances/${earlier.id}`, {
+    // Left open two days ago — moved back onto today, beside today's: allowed.
+    const twoDaysAgo = new Date(Date.now() - 2 * DAY);
+    const earlier = rawMaintenance({
+      machineCode: '5107',
+      openedAt: twoDaysAgo,
+      openDay: cairoDateString(twoDaysAgo),
+    });
+    await AtmMaintenanceModel.collection.insertOne(earlier);
+    const moved = await patch(`/atm/maintenances/${String(earlier._id)}`, {
       openedAt: today.openedAt,
-      version: earlier.version,
+      version: 0,
     });
     expect(moved.status, JSON.stringify(moved.body)).toBe(200);
-    expect((await AtmMaintenanceModel.findById(earlier.id).lean().exec())?.openDay).toBe(dayAt(0));
+    expect((await AtmMaintenanceModel.findById(earlier._id).lean().exec())?.openDay).toBe(dayAt(0));
     expect(await openRows('maint', '5107')).toBe(2);
   });
 });

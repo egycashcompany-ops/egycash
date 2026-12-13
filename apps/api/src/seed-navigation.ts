@@ -433,11 +433,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
     // pick them up). With FW-10 the module is COMPLETE: all twelve applications are live.
     apps: [
       {
+        // «الرئيسية» opens by its own key since 2026-12-13 («اقدر افتحها لناس معينه وناس لا زى اى
+        // شاشة») — the /fleet route guard's. It shipped on the vehicles' key: corrected only while
+        // the stored row still holds it (`previousPermission`), so an administrator's choice stays.
         en: 'Fleet Home',
         ar: 'الرئيسية',
         route: '/fleet',
         icon: 'home',
-        permission: 'fleetVehicle.view',
+        permission: 'fleetDashboard.view',
+        previousPermission: 'fleetVehicle.view',
       },
       {
         en: 'Vehicles',
@@ -681,8 +685,8 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         ar: 'الرئيسية',
         route: '/operations',
         icon: 'home',
-        // The module's most basic read, exactly as Fleet Home rides `fleetVehicle.view`. The page
-        // itself shows only the cards the caller's own grants allow, so it is never a way in.
+        // The module's most basic read (as Fleet Home had the vehicles' key until 2026-12-13). The
+        // page itself shows only the cards the caller's own grants allow, so it is never a way in.
         permission: 'operationsShipment.view',
       },
       {
@@ -1676,6 +1680,16 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         route: '/security/weapon-licenses',
         icon: 'shield',
         permission: 'weaponLicense.view',
+      },
+      {
+        en: 'Weapon custody',
+        ar: 'عهدة السلاح',
+        route: '/security/weapons',
+        // `warehouse` and not `shield`: the row above is the PAPER that licenses a man, this one
+        // is the company's stock of weapons and where each one is. Two shields side by side would
+        // read as one thing split in half.
+        icon: 'warehouse',
+        permission: 'weapon.view',
       },
       {
         en: 'Visitor log',

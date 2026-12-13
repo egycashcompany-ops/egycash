@@ -127,6 +127,16 @@ punchSchema.index(
   { areaId: 1, at: 1 },
   { name: 'ix_mobile_area_at', partialFilterExpression: { source: 'mobile' } },
 );
+// AT-D2's reclassification, which runs on EVERY start (`reclassifyRegularizationPunches`,
+// attendance.migration.ts): `{ source: 'manual', note: /^regularization / }`. No index led with
+// either field, so each start read every punch — the device imports included — to find what is,
+// once the first start after AT-D2 has run, nothing (Atlas Performance Advisor, 2026-12-13,
+// `{source, note}`). Partial on the manual punches, so it holds only the few HR typed in and costs
+// the device and phone writes nothing; the anchored pattern is one range of it.
+punchSchema.index(
+  { note: 1 },
+  { name: 'ix_manual_note', partialFilterExpression: { source: 'manual' } },
+);
 
 export const AttendancePunchModel = model<AttendancePunchDoc>(
   'AttendancePunch',

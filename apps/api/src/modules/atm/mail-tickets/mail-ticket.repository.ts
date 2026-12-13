@@ -3,7 +3,11 @@ import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
 import { cairoDayRange } from '../shared/cairo-time';
-import { AtmMailTicketModel, type AtmMailTicketDoc } from './mail-ticket.model';
+import {
+  AtmMailTicketModel,
+  byProviderMessageId,
+  type AtmMailTicketDoc,
+} from './mail-ticket.model';
 
 class AtmMailTicketRepository extends BaseRepository<AtmMailTicketDoc> {
   constructor() {
@@ -53,8 +57,9 @@ class AtmMailTicketRepository extends BaseRepository<AtmMailTicketDoc> {
     return this.count({ status: 'pending' } as FilterQuery<AtmMailTicketDoc>, scope);
   }
 
+  /** By `ux_provider_message`, which a bare equality would not reach (`byProviderMessageId`). */
   async findByProviderMessageId(providerMessageId: string): Promise<AtmMailTicketDoc | null> {
-    return this.findOne({ providerMessageId } as FilterQuery<AtmMailTicketDoc>);
+    return this.findOne(byProviderMessageId(providerMessageId) as FilterQuery<AtmMailTicketDoc>);
   }
 
   /**

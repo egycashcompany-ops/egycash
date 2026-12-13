@@ -211,6 +211,16 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
     action: 'purge',
     why: 'the memo somebody signed for the consumables they were issued',
   },
+  // Purged, and the backup is the reason it is not even a close call. The row records taking ONE
+  // person off ONE fingerprint machine, and it holds their fingerprint TEMPLATES, sealed, kept
+  // indefinitely so a rehire can be put back («keep fingerprint backups forever no expiry», owner,
+  // 2026-12-08). Reset the workforce and there is no rehire to put back and no person the
+  // templates describe — keeping them would leave the most personal thing this system stores
+  // behind a `keep` row whose only remaining content is whose fingers they were.
+  it_fp_removals: {
+    action: 'purge',
+    why: 'taking somebody off a fingerprint machine, with their sealed fingerprints on it',
+  },
   fleet_duty_assignments: { action: 'purge', why: 'a day’s duty roster, made of specific people' },
   fleet_fixed_crews: { action: 'purge', why: 'a fixed crew IS the pairing of two drivers' },
   // Purged, like the driver profile and the employment contract: a weapon licence is extracted FOR
@@ -218,6 +228,17 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   // custody row — `weaponRef` names a weapon the company still owns, and the company's record of
   // owning it is not this row (ADR-042).
   security_weapon_licenses: { action: 'purge', why: 'somebody’s weapon licence' },
+  // KEPT, and the contrast with the licence above is the whole point. A weapon is the company's
+  // ASSET: the row is the company's record of owning it, and the handovers are the record of where
+  // it has been. Purging it to remove a man would destroy the register's answer to «فين السلاح
+  // ده؟» — which is what a weapon register exists for — and leave the company unable to say who
+  // last had a weapon it still owns. The handover keeps the id and the code it was written with,
+  // pointing at a deleted employee, which is the truthful state; the NAME was never stored here,
+  // so there is nothing to rewrite.
+  security_weapons: {
+    action: 'keep',
+    why: 'the company’s own weapon, and the record of whose hands it has been in',
+  },
   // Purged: a licence cycle IS the extraction of one person's practising licence — the five steps
   // are where THEIR papers are, and there is nothing left to be at a step once they are gone.
   security_professional_licenses: {

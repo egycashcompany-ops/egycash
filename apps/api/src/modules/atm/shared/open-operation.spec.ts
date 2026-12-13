@@ -65,13 +65,19 @@ describe('no open-operation index on either log — a machine may have several o
     const retired = Object.fromEntries(
       atmIndexedModels().map((entry) => [entry.collection, entry.retired ?? []]),
     );
+    // …and, since the boards' work-day floor (2026-12-09), the board-order indexes the day-keyed
+    // ones replaced (shared/open-board-index.ts).
     expect(retired['atm_replenishments']).toEqual([
       'ux_open_replenishment_per_code',
       'ux_open_replenishment_per_code_day',
+      'ix_open_board',
+      'ix_branch_open_board',
     ]);
     expect(retired['atm_maintenances']).toEqual([
       'ux_open_maintenance_per_code',
       'ux_open_maintenance_per_code_day',
+      'ix_open_board',
+      'ix_branch_open_board',
     ]);
   });
 

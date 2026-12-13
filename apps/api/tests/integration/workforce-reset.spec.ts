@@ -254,6 +254,10 @@ describe('a dry run', () => {
       // The visitor gate log (SEC-5): a visitor's visit, which names the guard on the gate. Its own
       // sweep deletes a row a year after the visit, so `keep` here is «not the reset's business».
       'security_visitor_visits',
+      // «عهدة السلاح» (SEC-7): the company's own WEAPON, and the record of whose hands it has
+      // been in. Purging it to remove a man would destroy the register's answer to «فين السلاح
+      // ده؟» and leave the company unable to say who last held a weapon it still owns.
+      'security_weapons',
     ]);
   }, 240_000);
 });
@@ -371,8 +375,8 @@ describe('the recruitment pipeline', () => {
     const report = await runReset({ write: false, includeRecruitment: true });
     expect(report.untouched.map((u) => u.collection)).not.toContain('hr_job_offers');
     expect(report.recruitment.map((r) => r.collection)).toContain('hr_job_offers');
-    // The other seventeen are still off limits.
-    expect(report.untouched).toHaveLength(17);
+    // The other eighteen are still off limits (seventeen until «عهدة السلاح», SEC-7).
+    expect(report.untouched).toHaveLength(18);
   }, 240_000);
 });
 

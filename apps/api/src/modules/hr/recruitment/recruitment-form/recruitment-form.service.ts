@@ -10,6 +10,7 @@ import { Types } from 'mongoose';
 import {
   PUBLIC_APPLY_DOCUMENTS,
   resolveApplyPapers,
+  type ApplyPaperMode,
   type ApplyPaperSettings,
   PUBLIC_HEARD_FROM_FIELD,
   PUBLIC_ID_CARD_FIELD,
@@ -300,6 +301,51 @@ class RecruitmentFormService {
   }
 
   /**
+   * The card as the form's setting asks for it (`papers.nationalIdCard`):
+   *  - «required»: the card gate below, unchanged — refused unless it reads and matches.
+   *  - «optional»: no photos is fine. Photos that cannot be read, or a reader that is down, no
+   *    longer stop the application: it is accepted UNVERIFIED with the photos kept for HR. A card
+   *    that reads clearly but shows a different number is still refused — the typed number is wrong.
+   *  - «off»: any photos are ignored and the application is accepted unverified.
+   * An unverified application keeps the number the candidate typed; HR verifies it by hand.
+   */
+  private async checkCard(
+    sourceId: string,
+    typedNationalId: string | undefined,
+    card: { frontFileId: string; backFileId: string } | undefined,
+    mode: ApplyPaperMode,
+  ): Promise<{
+    nationalId: string | undefined;
+    verified: boolean;
+    keptCard: { frontFileId: string; backFileId: string } | null;
+    portraitFileId: string | null;
+    address: string | null;
+    city: string | null;
+  }> {
+    const unverified = (kept: { frontFileId: string; backFileId: string } | null) => ({
+      nationalId: typedNationalId,
+      verified: false,
+      keptCard: kept,
+      portraitFileId: null,
+      address: null,
+      city: null,
+    });
+    if (mode === 'off' || (mode === 'optional' && card === undefined)) return unverified(null);
+    try {
+      const read = await this.verifyCard(sourceId, typedNationalId, card);
+      return { ...read, verified: true, keptCard: card ?? null };
+    } catch (error) {
+      // «required» refuses whatever went wrong. «optional» lets through only what is not the
+      // candidate's fault to fix now — a card the reader cannot read, or a reader that is down.
+      const code = error instanceof ValidationError ? error.details?.[0]?.code : undefined;
+      if (mode === 'optional' && (code === 'ID_CARD_UNREADABLE' || code === 'ID_OCR_UNAVAILABLE')) {
+        return unverified(card ?? null);
+      }
+      throw error;
+    }
+  }
+
+  /**
    * THE CARD GATE. The front and back photos are read by the OCR, and the application is accepted
    * only when the card reads clearly and its number is the number the applicant typed. Anything
    * else — no photos, the reader down, a blurred or unreadable card, a different number — refuses
@@ -547,7 +593,12 @@ class RecruitmentFormService {
       const message = 'Upload your CV again';
       throw new ValidationError([{ field: 'cv', code: 'required', message }], message);
     }
-    const { nationalId, portraitFileId, address, city } = await this.verifyCard(linkSourceId, typedId, card);
+    const { nationalId, verified, keptCard, portraitFileId, address, city } = await this.checkCard(
+      linkSourceId,
+      typedId,
+      card,
+      papers.nationalIdCard,
+    );
     const typedAddress = parsed.data.officialAddress;
     const cardAddress =
       address === null || (typedAddress !== undefined && typedAddress.line1 !== '')
@@ -562,10 +613,17 @@ class RecruitmentFormService {
     const verifiedBody = {
       ...parsed.data,
       ...cardAddress,
-      identity: { ...parsed.data.identity, nationalId },
-      // Filed on the application like HR's scan: under the person's name, front then back.
-      nationalIdCardFileIds: [card!.frontFileId, card!.backFileId, ...(portraitFileId === null ? [] : [portraitFileId])],
-      nationalIdCardSides: ['front', 'back', ...(portraitFileId === null ? [] : ['portrait'])] as (
+      // The number read off the card when it was verified; otherwise the one the candidate typed.
+      identity: { ...parsed.data.identity, nationalId: nationalId ?? parsed.data.identity.nationalId },
+      // Filed on the application like HR's scan: under the person's name, front then back. A form
+      // that let the candidate skip the card files none.
+      nationalIdCardFileIds:
+        keptCard === null
+          ? []
+          : [keptCard.frontFileId, keptCard.backFileId, ...(portraitFileId === null ? [] : [portraitFileId])],
+      nationalIdCardSides: (keptCard === null
+        ? []
+        : ['front', 'back', ...(portraitFileId === null ? [] : ['portrait'])]) as (
         | 'front'
         | 'back'
         | 'portrait'
@@ -574,7 +632,7 @@ class RecruitmentFormService {
 
     // The registrar of a public application is the system, not a user: nobody was logged in.
     const applicant = await applicantService.register(publicContext(), verifiedBody, {
-      identityVerified: true,
+      identityVerified: verified,
     });
     await recruitmentFormRepository.countSubmission(String(doc._id), token);
     await this.fileDocuments(String(applicant._id), documents);

@@ -19,6 +19,7 @@ import {
   type FleetDashboardNeverReadCarDto,
   type FleetDashboardPeriodKmDto,
   type FleetDashboardStaleCarDto,
+  type FleetMaintenanceAlarmDto,
   type FleetOdometerSummaryDto,
   type FleetOdometerSummaryQuery,
   type FleetVehicleLatestReadingDto,
@@ -126,6 +127,13 @@ export interface OdometerBracket {
 export type OdometerLogPage = Paginated<FleetOdometerLogDoc> & {
   codes: ReadonlyMap<string, string>;
   gaps: ReadonlyMap<string, number | null>;
+  /**
+   * Only when this request computed the alarm projection to order or filter by it: its rows for the
+   * cars on the page, and — under an `alerts` filter, when asked (`withSummary`) — the total over
+   * the same filter. What the screen would otherwise ask the projection for a second time
+   * (`FleetOdometerListMetaDto`).
+   */
+  carried: { alarms?: FleetMaintenanceAlarmDto[]; summary?: FleetOdometerSummaryDto };
 };
 
 /** The gap of the one row a write answers with. */
@@ -531,11 +539,36 @@ class FleetOdometerService {
     // The codes for the vehicles ON this page, in one query — bounded by the page, never by how
     // many vehicles the registry holds. And each row's gap AT ITS READING (D1), for the page only:
     // sorting by the column above still orders by the CAR's current figure.
-    const [codes, gaps] = await Promise.all([
+    //
+    // «منع تكرار الطلب في الصفحة» (owner, 2026-12-13). A screen ordered or filtered by the alarm
+    // used to have the projection computed twice for one view — here, to order or pick the rows,
+    // and again by `GET /fleet/odometer/alarms` for the column beside them (three times with the
+    // total under an alarm filter). What this request computed anyway is handed back with the page
+    // — the cars on it, and the total over the same filter — and the screen asks nothing more. A
+    // request that did not compute it computes nothing for this.
+    //
+    // The total only when ASKED (`withSummary`): unlike the cars' rows it is not free — it reads
+    // every matching row — so the next page of the same view, and every page of the Excel walk,
+    // must not pay for a figure they already have or never show (review, 2026-12-13).
+    const computed = alarms.asked();
+    const onPage = new Set(vehicleIdsOf(page.items));
+    const [codes, gaps, carriedAlarms, summary] = await Promise.all([
       fleetVehicleRepository.codesByIds(vehicleIdsOf(page.items)),
       loadServiceGaps(page.items),
+      computed?.then((rows) => rows.filter((row) => onPage.has(row.vehicleId))),
+      query.alerts !== undefined && query.withSummary === true
+        ? fleetOdometerRepository.summaryOf(filter)
+        : undefined,
     ]);
-    return { ...page, codes, gaps };
+    return {
+      ...page,
+      codes,
+      gaps,
+      carried: {
+        ...(carriedAlarms === undefined ? {} : { alarms: carriedAlarms }),
+        ...(summary === undefined ? {} : { summary }),
+      },
+    };
   }
 
   /**

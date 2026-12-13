@@ -11,6 +11,11 @@
 // (`OpenStopNotice`), to be checked in the table and put back by hand; they stay until then,
 // whatever is pressed meanwhile. The boxes are held while the run goes.
 //
+// The open time is never on a work day that has passed («تظهر النهارده», 2026-12-09): a maintenance
+// opened on a day already over would be born hidden — no board shows it (`lib/board-day.ts`). The
+// box's `min` is the current work day's 06:00, and a time before it is refused in the server's
+// words before anything is sent (`lib/open-time-input.ts`).
+//
 // The form renders BARE — no card, no bottom margin. The page wraps it and the bank/area filters
 // in one bordered row so entry and narrowing read as a single band (MaintenancePage.tsx).
 import { useState, type FormEvent } from 'react';
@@ -25,6 +30,7 @@ import { useRunUnloadGuard } from '../lib/useRunUnloadGuard';
 import { useOpenAtmMaintenances } from '../api/atm-queries';
 import { type MaintenanceOpenRow } from '../api/atm-api';
 import { joinCodes } from '../lib/operation-view';
+import { isPastOpenTime, openTimeMin } from '../lib/open-time-input';
 import { LineListInput } from './LineListInput';
 import { OpenRefusalNotice } from './OpenRefusalNotice';
 import {
@@ -65,7 +71,12 @@ export const maintenanceLines = (
   references: rows.map((row) => row.referenceNumber ?? '').join('\n'),
 });
 
-export const OpenMaintenancesForm = (): JSX.Element => {
+export const OpenMaintenancesForm = ({
+  now,
+}: {
+  /** The board's clock — the work day the open time may not come before. */
+  now: Date;
+}): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state) => state.locale.locale);
   const open = useOpenAtmMaintenances();
@@ -77,10 +88,12 @@ export const OpenMaintenancesForm = (): JSX.Element => {
   const [unknownCodes, setUnknownCodes] = useState<string[]>([]);
   const [stop, setStop] = useState<OpenStopState<MaintenanceOpenRow>>(emptyOpenStop);
 
+  const pastTime = isPastOpenTime(openedAt, now);
+
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     const rows = buildMaintenanceRows(codes, services, references);
-    if (rows.length === 0) return;
+    if (rows.length === 0 || isPastOpenTime(openedAt, new Date())) return;
     setStop(openPressStarted);
     try {
       const result = await open.mutateAsync({
@@ -163,10 +176,15 @@ export const OpenMaintenancesForm = (): JSX.Element => {
           placeholder={t('atm.maintenance.referenceNumbersHint')}
         />
       </Field>
-      <Field label={t('atm.common.openTime')}>
+      <Field
+        label={t('atm.common.openTime')}
+        error={pastTime ? t('atm.workDay.pastOpen') : undefined}
+      >
         <Input
           type="datetime-local"
           value={openedAt}
+          min={openTimeMin(now)}
+          error={pastTime}
           disabled={open.isPending}
           onChange={(e) => setOpenedAt(e.target.value)}
         />

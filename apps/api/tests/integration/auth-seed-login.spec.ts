@@ -55,7 +55,8 @@ let app: Express;
 // 164 → 165: «مهمات الموظفين», after «شبكة أجهزة البصمة» in IT (it-employee-tasks-design.md).
 // 165 → 166: «إضافي السائقين», right after «التمامات» in Fleet.
 // 166 → 167: «الطاقم الثابت للصراف الآلي», right after ATM's crew board (atm-crew-board.md §22.10.2).
-const SEEDED_APPLICATIONS = 167;
+// 167 → 168: «عهدة السلاح», after «رخص السلاح» in Security (SEC-7).
+const SEEDED_APPLICATIONS = 168;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -350,15 +351,15 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/security/dashboard');
     // 34 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
     //   + 21 (ATM) + 6 (Administrative Affairs) + 12 (Administration) + 1 (Compliance and Risks)
-    //   + 10 (Security Administration)
-    //   = 167 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
+    //   + 11 (Security Administration)
+    //   = 168 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
     //   (it-employee-tasks-design.md); ATM 21 since its crew board, «القادة والأخصائيون»
     //   (atm-crew-board.md §11.1) and «الطاقم الثابت للصراف الآلي» (§22.10.2); HR 34 since the
     //   phone check-in’s three screens (D13), Administration 12 since «الرسائل التلقائية»; Administrative
     //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
     //   register (P2.W1); Operations 19 since
-    //   «الشحنات المسلَّمة» (Round 33 B); Security Administration 10 since «لوحة المتابعة
-    //   والتقارير» (SEC-6). Re-counted from `seed-navigation.ts`, because an
+    //   «الشحنات المسلَّمة» (Round 33 B); Security Administration 11 since «عهدة السلاح»
+    //   (SEC-7). Re-counted from `seed-navigation.ts`, because an
     //   earlier breakdown said 103 while the constant beside it said 116 — it had
     //   drifted by fourteen rows and nothing added it up, which is the exact failure the note
     //   above it was written about. A breakdown that does not sum to the constant is worse than

@@ -92,6 +92,7 @@ import {
   type FleetGrievanceDto,
   type FleetMaintenanceAlarmDto,
   type FleetMaintenanceVisitDto,
+  type FleetOdometerListMetaDto,
   type FleetOdometerLogDto,
   type FleetGoLiveRunsDto,
   type FleetRosterDayDto,
@@ -134,6 +135,7 @@ import {
   fetchBlob,
   get,
   getPage,
+  getWithMeta,
   patch,
   post,
   upload,
@@ -279,10 +281,33 @@ export const deleteDriverExtra = (id: string): Promise<void> =>
   del<void>(`/fleet/driver-extras/${id}`);
 
 // ── Odometer (§4.3 — continuity; the SERVER computes km and the expected reading) ─
-export const listOdometerLogs = (
-  params: FleetListParams,
-): Promise<Paginated<FleetOdometerLogDto>> =>
-  getPage<FleetOdometerLogDto>(`/fleet/odometer${buildQuery(params)}`);
+/**
+ * A page of the log — and, when the request computed the alarm projection to order or filter its
+ * rows by, what it hands back for the screen beside them: the projection's rows for the cars on
+ * the page, and under an alarm filter the total (`FleetOdometerListMetaDto`). Absent otherwise.
+ */
+export type FleetOdometerLogPage = Paginated<FleetOdometerLogDto> &
+  Pick<FleetOdometerListMetaDto, 'alarms' | 'summary'>;
+
+export const listOdometerLogs = async (params: FleetListParams): Promise<FleetOdometerLogPage> => {
+  const { data, meta } = await getWithMeta<FleetOdometerLogDto[], FleetOdometerListMetaDto>(
+    `/fleet/odometer${buildQuery(params)}`,
+  );
+  // A page without a `meta` is the whole answer, as `getPage` reads one.
+  const whole: FleetOdometerListMetaDto = {
+    page: 1,
+    pageSize: data.length,
+    totalItems: data.length,
+    totalPages: 1,
+  };
+  const { alarms, summary, ...block } = meta ?? whole;
+  return {
+    items: data,
+    meta: block,
+    ...(alarms === undefined ? {} : { alarms }),
+    ...(summary === undefined ? {} : { summary }),
+  };
+};
 
 /** «عاوز اقدر امسح قراءه» — a soft delete; the server re-links the reading before it. */
 export const deleteOdometer = (id: string): Promise<void> => del<void>(`/fleet/odometer/${id}`);

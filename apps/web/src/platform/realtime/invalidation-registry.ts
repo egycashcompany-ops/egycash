@@ -800,6 +800,15 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['security', 'weaponLicenses'],
     ['security', 'reports'],
   ],
+  // «عهدة السلاح» (SEC-7): a handover on another desk changes who the register says is holding a
+  // weapon, and the filter options when a model nobody owned yet is entered. Not
+  // `['security','reports']`: no dashboard figure counts weapons — the seven the owner asked for
+  // count licences, visitors, machines and incidents.
+  'security.weapon': [
+    ['security', 'weapons'],
+    ['security', 'weaponFilterOptions'],
+    ['security', 'weapon'],
+  ],
   // «أوراق الترخيص» (SEC-2a): a letter produced on another desk adds a row to the log, and the log
   // is the only thing it changes — no employee, no licence, no count elsewhere.
   'security.licenceLetter': [['security', 'licenceLetters']],

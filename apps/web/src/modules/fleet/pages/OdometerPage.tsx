@@ -75,6 +75,11 @@ import {
   vehicleSetQuery,
 } from '../lib/vehicle-set-params';
 import { useOdometerSummary } from '../api/odometer-summary-queries';
+import {
+  listComputesAlarms,
+  odometerRequests,
+  summaryComputesAlarms,
+} from '../lib/odometer-requests';
 
 /**
  * Remembered across visits: this screen's filters and view preferences. `page` is derived, never kept.
@@ -158,7 +163,9 @@ export const OdometerPage = (): JSX.Element => {
   const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [urlSp, setSp] = useSearchParams();
-  useRememberedFilters([urlSp, setSp], REMEMBERED_FILTERS);
+  // True on the arrival pass that is about to put the remembered view back: nothing is asked of the
+  // server until it has (`odometerRequests`), so the first request is the view the reader sees.
+  const restoring = useRememberedFilters([urlSp, setSp], REMEMBERED_FILTERS);
   // Read through `withoutEveningDriverOrder`; the next change the reader makes writes it back clean.
   const sp = useMemo(() => withoutEveningDriverOrder(urlSp), [urlSp]);
   // The shared query cache, for the export's driver names — see `driverNames` below.
@@ -262,10 +269,33 @@ export const OdometerPage = (): JSX.Element => {
     () => ({ ...filters, page, pageSize, ...sortQuery(sorts) }),
     [filters, page, pageSize, sorts],
   );
-  const { data, isLoading, isError, error, refetch } = useOdometerLogs(params);
+  // ONE projection per view: which of the three requests are sent, and which one computes the
+  // whole fleet's alarm projection — the list when the view orders or filters by the alarm (it then
+  // hands back what this screen needs of it), `/alarms` otherwise. See `odometerRequests`.
+  const view = { alerts, sorts };
+  // Under an alarm filter the list also hands back the total — on the first page of the view, not
+  // on every page after it (`asksForTotal`).
+  const { data, isLoading, isError, error, refetch, isPlaceholderData } = useOdometerLogs(
+    params,
+    !restoring,
+    summaryComputesAlarms(view) ? filters : undefined,
+  );
+  const answered =
+    data === undefined || isPlaceholderData
+      ? null
+      : {
+          alarms: data.alarms !== undefined,
+          summary: data.summary !== undefined || !data.askedTotal,
+        };
+  const send = odometerRequests({ restoring, view, list: answered });
   const rows = data?.items ?? [];
-  // «إجمالي الكيلومترات» over the SAME filters, every matching row — not the page (R-14).
-  const summary = useOdometerSummary(filters);
+  // «إجمالي الكيلومترات» over the SAME filters, every matching row — not the page (R-14). Under an
+  // alarm filter the list hands it back with the first page of the view and files it under the
+  // total's own key, so the key holds the newest one whichever page brought it.
+  const summaryQuery = useOdometerSummary(filters, send.summary);
+  const summaryData = summaryComputesAlarms(view)
+    ? (summaryQuery.data ?? data?.summary)
+    : summaryQuery.data;
 
   /**
    * THE MONTH IS THE REASON THE TABLE IS EMPTY — say so, and offer the way out.
@@ -314,18 +344,23 @@ export const OdometerPage = (): JSX.Element => {
   // The maintenance figure, per vehicle, from the SAME derived projection the alarms board reads.
   // One call for the whole page; the join here is display only — the level filter is server-side.
   // The whole row is kept: a car the projection refused carries its reason and its facts with it.
-  const alarmsQuery = useMaintenanceAlarms();
+  // When the view orders or filters by the alarm, the list's own answer carries the rows of the
+  // cars on its page; otherwise `/alarms` is asked once and kept while the reader pages.
+  const alarmsQuery = useMaintenanceAlarms(send.alarms);
+  const carriedAlarms = listComputesAlarms(view) ? data?.alarms : undefined;
+  const alarmRows = carriedAlarms ?? alarmsQuery.data;
+  const alarmsAnswered = carriedAlarms !== undefined || alarmsQuery.isSuccess;
   const alarmByVehicle = useMemo(() => {
     const map = new Map<string, FleetMaintenanceAlarmDto>();
-    for (const alarm of alarmsQuery.data ?? []) map.set(alarm.vehicleId, alarm);
+    for (const alarm of alarmRows ?? []) map.set(alarm.vehicleId, alarm);
     return map;
-  }, [alarmsQuery.data]);
+  }, [alarmRows]);
   // «بدل «—» يظهر السبب في سطر آخر قراءة لكل عربية»: the ONE row per car that says why it has no
   // figure — the row of its latest reading, as the server names it (`reasonRows`). Only once the
   // projection has ANSWERED: while it loads, every car would read as absent from it.
   const reasons = useMemo(
-    () => reasonRows(rows, alarmByVehicle, alarmsQuery.isSuccess),
-    [rows, alarmByVehicle, alarmsQuery.isSuccess],
+    () => reasonRows(rows, alarmByVehicle, alarmsAnswered),
+    [rows, alarmByVehicle, alarmsAnswered],
   );
   // «مش بيزود على فارق الصيانه»: what is about the car NOW — its figure today, its level, what is
   // left of the interval, «كيف حُسب الفارق» — is said once, on the car's NEWEST row on this page;
@@ -391,9 +426,19 @@ export const OdometerPage = (): JSX.Element => {
    * money, so there are no money columns. The row's correct action is a control, so it is left out.
    */
   const exportSheet = async (): Promise<void> => {
-    const all = await fetchFilteredRows((pageNo, size) =>
-      fleetApi.listOdometerLogs({ ...filtersOnly(params), page: pageNo, pageSize: size }),
-    );
+    // The figures the file prints, by car: the screen's — and, in a view ordered or filtered by the
+    // alarm, what each page of the walk hands back for its own cars, since the screen holds only
+    // the cars of the page in front of it.
+    const sheetAlarms = new Map(alarmByVehicle);
+    const all = await fetchFilteredRows(async (pageNo, size) => {
+      const answer = await fleetApi.listOdometerLogs({
+        ...filtersOnly(params),
+        page: pageNo,
+        pageSize: size,
+      });
+      for (const alarm of answer.alarms ?? []) sheetAlarms.set(alarm.vehicleId, alarm);
+      return answer;
+    });
     const names = await driverNames(all);
     const newestOf = newestRows(all);
     saveSheet({
@@ -417,7 +462,7 @@ export const OdometerPage = (): JSX.Element => {
         // the projection deliberately withheld.
         const gap = sheetGapOf(
           log,
-          log.vehicleId === null ? undefined : alarmByVehicle.get(log.vehicleId),
+          log.vehicleId === null ? undefined : sheetAlarms.get(log.vehicleId),
           newestOf,
         );
         return [
@@ -774,23 +819,23 @@ export const OdometerPage = (): JSX.Element => {
           </span>
           {/* The distance those rows record, and the closed rows left out of it — the server's
               figures over the same filters; nothing is added up from the page. */}
-          {summary.data !== undefined && !isError && (
+          {summaryData !== undefined && !isError && (
             <span className="me-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-sm font-bold">
               <span
                 data-odometer-total
                 title={t('fleet.odometer.summary.totalHint')}
                 className="text-slate-700 dark:text-slate-200"
               >
-                {t('fleet.odometer.summary.total', { km: LATIN.format(summary.data.km) })}
+                {t('fleet.odometer.summary.total', { km: LATIN.format(summaryData.km) })}
               </span>
-              {summary.data.invalidRows > 0 && (
+              {summaryData.invalidRows > 0 && (
                 <span
                   data-odometer-review
                   title={t('fleet.odometer.summary.reviewHint')}
                   className="text-amber-700 dark:text-amber-300"
                 >
                   {t('fleet.odometer.summary.review', {
-                    count: LATIN.format(summary.data.invalidRows),
+                    count: LATIN.format(summaryData.invalidRows),
                   })}
                 </span>
               )}
@@ -1013,7 +1058,9 @@ export const OdometerPage = (): JSX.Element => {
             columns={columns}
             rows={rows}
             rowKey={(log) => log.id}
-            loading={isLoading}
+            // The arrival pass asks nothing (`restoring`): it is the remembered view loading, not
+            // an empty month.
+            loading={isLoading || restoring}
             error={isError ? error : undefined}
             onRetry={() => void refetch()}
             sort={sorts}

@@ -69,9 +69,13 @@ describe('the exit reaches all eight consumers', () => {
     const fleet = readFileSync(resolve(HR, '../fleet/fleet.module.ts'), 'utf8');
     const it = readFileSync(resolve(HR, '../it/it.module.ts'), 'utf8');
     expect(fleet).toContain("event: 'hr.employee.exited'");
-    expect(it.match(/event: 'hr\.employee\.exited'/g) ?? []).toHaveLength(2);
+    expect(it.match(/event: 'hr\.employee\.exited'/g) ?? []).toHaveLength(3);
     expect(it).toContain("handlerId: 'it.flagAssetsHeldByExitedEmployee'");
     expect(it).toContain("handlerId: 'it.flagMobileLinesHeldByExitedEmployee'");
+    // IT's third arrived with the fingerprint leavers check (2026-12-08): an exit SCHEDULES the
+    // person off the machines they are registered on, due after the grace period. Listed by name
+    // like the other two, so a fourth still has to be accounted for here.
+    expect(it).toContain("handlerId: 'it.scheduleFingerprintRemovalForExitedEmployee'");
   });
 
   it('wires the performance closeout by handler id and calls the service', () => {

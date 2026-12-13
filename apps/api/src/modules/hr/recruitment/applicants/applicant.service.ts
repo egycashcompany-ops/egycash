@@ -478,6 +478,19 @@ class ApplicantService {
   }
 
   /**
+   * `findByIdSystem` for a page of ids — ONE batched `$in`, never a per-row read (I3). Same rules:
+   * unscoped, live applicants only, the doc as stored. Order is not guaranteed; callers build a map.
+   */
+  async findManyByIdsSystem(ids: readonly string[]): Promise<ApplicantDoc[]> {
+    const valid = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id));
+    if (valid.length === 0) return [];
+    return ApplicantModel.find({
+      _id: { $in: valid.map((id) => new Types.ObjectId(id)) },
+      isDeleted: false,
+    }).exec();
+  }
+
+  /**
    * Set the applicant's OFFICIAL address from another screen (the batch's «بيانات ناقصة»). The
    * caller has checked `applicant.edit`; this writes the one field and audits it. Returns the
    * address before, for the history entry.

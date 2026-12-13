@@ -175,7 +175,8 @@ describe('«إجمالي الكيلومترات» and «قراءات تحتاج 
   });
 
   it('is asked with the list’s FILTERS only — no page, no order — under the register’s own key', () => {
-    expect(SOURCE).toContain('const summary = useOdometerSummary(filters);');
+    // Asked unless the view's own list hands the total back (an alarm filter — `odometerRequests`).
+    expect(SOURCE).toContain('const summaryQuery = useOdometerSummary(filters, send.summary);');
     // Every filter the page can send is a field the summary endpoint accepts (it is `.strict()`).
     const sent = {
       vehicleCodes: '150,151',

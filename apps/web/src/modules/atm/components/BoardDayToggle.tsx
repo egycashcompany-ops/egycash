@@ -1,6 +1,7 @@
-// The open boards' day switch — today by default, then tomorrow, everything scheduled ahead, and
-// the earlier days left open (`lib/board-day.ts`). One group of pressed/unpressed buttons, each
-// with how many rows it holds, so a reader on today's board can see that tomorrow already has some.
+// The open boards' day switch — today by default, then tomorrow and everything scheduled ahead, by
+// the 06:00 work day (`lib/board-day.ts`). One group of pressed/unpressed buttons, each with how
+// many rows it holds, so a reader on today's board can see that tomorrow already has some. There is
+// no button for the days that have passed: a row left open on one is shown nowhere (2026-12-09).
 //
 // The project has no shared segmented control; this is the pill group the Fleet notice setup and
 // license-expense screens write by hand (a bordered pill, the brand tint while pressed), kept here

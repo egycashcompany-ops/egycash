@@ -2,9 +2,12 @@
 // يتعمله صيانه في اليوم دا مش عموماً · وتعمل زرار Toggle يظهر اللى … اليوم اللى بعده أو متجدول في
 // المستقبل عموماً». These pin, on both boards, as drawn from a cache already holding the board:
 //
-//   · the board opens on TODAY's rows only, with the live timer; the switch shows tomorrow,
-//     everything scheduled ahead, and the earlier days left open — each view counted on its button;
-//   · an earlier day's row keeps the close control and the checkbox (D4), as today's does;
+//   · the board opens on TODAY's rows only, with the live timer; the switch shows tomorrow and
+//     everything scheduled ahead — each view counted on its button;
+//   · (2026-12-09) the day is the WORK day, 06:00 Cairo to 06:00: a row opened at 20:00 is still
+//     on today's board at 02:00, and on none from 06:00. A row whose work day has passed is on no
+//     view, in no count and in no column list — «مش عايز "أيام سابقة لم تُغلق" … متظهرش خلاص» — and
+//     there is no button for it; an old `?day=earlier` link opens today's board;
 //   · the head's «select all» is not drawn until F8 asks for it; the row boxes stay;
 //   · only the copy columns take a text selection — bank, code, name, and the schedule time
 //     (replenishment) or the service type (maintenance);
@@ -23,7 +26,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
@@ -31,6 +34,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   MAX_PAGE_SIZE,
+  addDaysYmd,
+  atmWorkDayOf,
+  cairoWallClockInstant,
   type AtmMaintenanceDto,
   type AtmReplenishmentDto,
   type Locale,
@@ -47,9 +53,7 @@ import { ReplenishmentsPage } from './pages/ReplenishmentsPage';
 import { MaintenancePage } from './pages/MaintenancePage';
 import { LeaderField } from './components/ReplenishmentDialogs';
 import { atmBoardKeys, atmLeaderOptionsKey } from './api/atm-queries';
-import { addDays } from './lib/board-day';
 import { maintenanceColumns, replenishmentColumns } from './lib/operation-sheet';
-import { cairoToday } from './lib/operation-view';
 
 // `Dialog` portals into `document.body`; the suite runs without a DOM.
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -96,13 +100,14 @@ const t = (key: string): string => translate('ar', key);
 
 const DAY = 24 * 3600 * 1000;
 const NOW = new Date().toISOString();
+// Left open three days ago: its work day has passed, whatever the hour the suite runs at.
 const THREE_DAYS_AGO = new Date(Date.now() - 3 * DAY).toISOString();
-// Days ahead by the CALENDAR, at Cairo noon: now + 24 h is still today on the 25-hour day Cairo
-// leaves summer time.
-const cairoNoonIn = (days: number): string =>
-  new Date(`${addDays(cairoToday(), days)}T12:00:00+02:00`).toISOString();
-const TOMORROW = cairoNoonIn(1);
-const IN_FIVE_DAYS = cairoNoonIn(5);
+// Work days ahead, at Cairo noon of each: by the WORK day — at 02:00 the current one is still
+// yesterday's date — and by the calendar, not by 24 h (a Cairo day can last 23 or 25).
+const workDayNoonIn = (days: number): string =>
+  cairoWallClockInstant(addDaysYmd(atmWorkDayOf(new Date()), days), 12).toISOString();
+const TOMORROW = workDayNoonIn(1);
+const IN_FIVE_DAYS = workDayNoonIn(5);
 
 const common = (id: string, code: string, openedAt: string) => ({
   id,
@@ -307,7 +312,7 @@ describe.each([
 ])(
   'the $kind board, one day at a time',
   ({ kind, rows, keys, complete, copyHeaders, plainHeaders }) => {
-    const [today, earlier, tomorrow, ahead] = rows.map((row) => `>${row.machineCode}<`) as [
+    const [today, passed, tomorrow, ahead] = rows.map((row) => `>${row.machineCode}<`) as [
       string,
       string,
       string,
@@ -318,42 +323,54 @@ describe.each([
       const board = table(renderBoard(kind, rows, keys));
       expect(board).toContain('data-board-view="today"');
       expect(board).toContain(today);
-      for (const other of [earlier, tomorrow, ahead]) expect(board).not.toContain(other);
+      for (const other of [passed, tomorrow, ahead]) expect(board).not.toContain(other);
       expect(board).toContain(`>${t('atm.common.takenTime')}<`);
       expect(count(board, closeButton)).toBe(1);
       expect(board).toContain('type="checkbox"');
     });
 
-    it('switches to tomorrow, to everything scheduled ahead, and to the earlier days left open', () => {
+    it('switches to tomorrow and to everything scheduled ahead — a passed work day’s row on neither', () => {
       const onTomorrow = table(renderBoard(kind, rows, keys, 'day=tomorrow'));
       expect(onTomorrow).toContain(tomorrow);
-      for (const other of [today, earlier, ahead]) expect(onTomorrow).not.toContain(other);
+      for (const other of [today, passed, ahead]) expect(onTomorrow).not.toContain(other);
       // A day not begun has no timer.
       expect(onTomorrow).not.toContain(`>${t('atm.common.takenTime')}<`);
 
       const onUpcoming = table(renderBoard(kind, rows, keys, 'day=upcoming'));
       expect(onUpcoming).toContain(tomorrow);
       expect(onUpcoming).toContain(ahead);
-      for (const other of [today, earlier]) expect(onUpcoming).not.toContain(other);
-
-      const onEarlier = table(renderBoard(kind, rows, keys, 'day=earlier'));
-      expect(onEarlier).toContain(earlier);
-      for (const other of [today, tomorrow, ahead]) expect(onEarlier).not.toContain(other);
-      // D4, kept: an earlier day's open row is closable where it is shown.
-      expect(count(onEarlier, closeButton)).toBe(1);
-      expect(onEarlier).toContain('type="checkbox"');
+      for (const other of [today, passed]) expect(onUpcoming).not.toContain(other);
     });
 
-    it('counts each view on its button, in the reader’s digits, and presses the one shown', () => {
+    it('opens an old «?day=earlier» link on today’s board — no button for it, no grey', () => {
+      const markup = renderBoard(kind, rows, keys, 'day=earlier');
+      const board = table(markup);
+      expect(board).toContain('data-board-view="today"');
+      expect(board).toContain(today);
+      for (const other of [passed, tomorrow, ahead]) expect(board).not.toContain(other);
+      expect(dayButton(markup, 'today')).toContain('aria-pressed="true"');
+      expect(markup).not.toContain('data-board-day="earlier"');
+      expect(markup).not.toContain('opacity-75');
+    });
+
+    it('counts each view on its button, in the reader’s digits — a passed work day nowhere', () => {
       const markup = renderBoard(kind, rows, keys);
       const one = `>${formatNumber(1, 'ar')}<`;
       expect(one).toBe('>١<');
+      expect([...markup.matchAll(/data-board-day="([^"]+)"/g)].map((m) => m[1])).toEqual([
+        'today',
+        'tomorrow',
+        'upcoming',
+      ]);
       expect(dayButton(markup, 'today')).toContain('aria-pressed="true"');
       expect(dayButton(markup, 'today')).toContain(one);
       expect(dayButton(markup, 'tomorrow')).toContain('aria-pressed="false"');
       expect(dayButton(markup, 'tomorrow')).toContain(one);
       expect(dayButton(markup, 'upcoming')).toContain(`>${formatNumber(2, 'ar')}<`);
-      expect(dayButton(markup, 'earlier')).toContain(one);
+      // The passed row is drawn on no view at all.
+      for (const search of ['', 'day=tomorrow', 'day=upcoming']) {
+        expect(renderBoard(kind, rows, keys, search)).not.toContain(passed);
+      }
     });
 
     it('draws no «select all» until F8 asks for it — the row boxes stay', () => {
@@ -383,7 +400,7 @@ describe.each([
       expect(plain).toContain('data-print="');
       expect(plain).not.toContain('data-board-reset');
       // The day is a view, not a filter — the Fleet day boards' rule.
-      expect(renderBoard(kind, rows, keys, 'day=earlier')).not.toContain('data-board-reset');
+      expect(renderBoard(kind, rows, keys, 'day=upcoming')).not.toContain('data-board-reset');
       // A bank chosen: the reset is offered; its board is still being read, so no file is offered
       // yet — a statement of «nothing» made while loading would read as the truth.
       const narrowed = renderBoard(kind, rows, keys, 'banks=SYN+OTHER');
@@ -447,7 +464,7 @@ describe.each([
 
     it('still hides close from a reader without the complete permission, on every view', () => {
       const without = keys.filter((key) => key !== complete);
-      for (const search of ['', 'day=earlier', 'day=upcoming']) {
+      for (const search of ['', 'day=tomorrow', 'day=upcoming']) {
         expect(count(renderBoard(kind, rows, without, search), closeButton)).toBe(0);
       }
     });
@@ -636,16 +653,31 @@ describe.each([
     });
 
     it('blame themselves only when they emptied the view — a day with nothing says so', () => {
+      const empty = (view: string): string =>
+        t(`atm.${kind === 'replenishments' ? 'replenishments' : 'maintenance'}.empty.${view}`);
       // Tomorrow has one row, in «الدقي»; «زايد» picked empties it — the column filters' message.
       expect(withPicks({ area: ['زايد'] }, 'day=tomorrow')).toContain(
         t('atm.common.emptyColumnFiltered'),
       );
-      // «أيام سابقة» has no row at all: its own message, whatever the lists hold.
-      const earlier = withPicks({ area: ['الدقي'] }, 'day=earlier');
-      expect(earlier).not.toContain(t('atm.common.emptyColumnFiltered'));
-      expect(earlier).toContain(
-        t(`atm.${kind === 'replenishments' ? 'replenishments' : 'maintenance'}.empty.earlier`),
-      );
+      // A board whose only other row's work day has passed: tomorrow has no row at all, and says
+      // so in its own words, whatever the lists hold — the hidden row is not one they emptied.
+      const passed = {
+        ...make('650000000000000000000d05', '99990205', THREE_DAYS_AGO),
+        area: 'الدقي',
+      };
+      columnValues = { area: ['الدقي'] };
+      try {
+        const markup = renderBoard(
+          kind,
+          [rows[0] as (typeof rows)[number], passed],
+          keys,
+          'day=tomorrow',
+        );
+        expect(markup).not.toContain(t('atm.common.emptyColumnFiltered'));
+        expect(markup).toContain(empty('tomorrow'));
+      } finally {
+        columnValues = {};
+      }
     });
 
     it('light the reset, and say so when they hide every row', () => {
@@ -668,8 +700,8 @@ describe.each([
   { kind: 'replenishments' as const, make: rep, keys: ['atmReplenishment.view'] },
   { kind: 'maintenances' as const, make: maint, keys: ['atmMaintenance.view'] },
 ])('the $kind board’s column lists offer the day view’s values', ({ kind, make, keys }) => {
-  // Three rows today in two areas; one tomorrow, one further ahead, one left from an earlier day —
-  // the earlier one in an area no other row has.
+  // Three rows today in two areas; one tomorrow, one further ahead, one left open on a work day
+  // that has passed — in an area no other row has, so a list offering it would show.
   const rows = [
     { ...make('650000000000000000000a41', '99990401', NOW), area: 'الدقي' },
     { ...make('650000000000000000000a42', '99990402', NOW), area: 'زايد' },
@@ -687,7 +719,7 @@ describe.each([
     }
   };
 
-  it('on «اليوم», list only today’s values — none of tomorrow’s, the days ahead or the earlier days', () => {
+  it('on «اليوم», list only today’s values — none of tomorrow’s, the days ahead or a passed day’s', () => {
     const board = withPicks({});
     expect(choicesOf(board, 'code')).toEqual(['99990401', '99990402', '99990403']);
     expect(choicesOf(board, 'area')).toEqual(['الدقي', 'زايد']);
@@ -697,9 +729,14 @@ describe.each([
   it('follow the day view switched to', () => {
     expect(choicesOf(withPicks({}, 'day=tomorrow'), 'code')).toEqual(['99990404']);
     expect(choicesOf(withPicks({}, 'day=upcoming'), 'code')).toEqual(['99990404', '99990405']);
-    const earlier = withPicks({}, 'day=earlier');
-    expect(choicesOf(earlier, 'code')).toEqual(['99990406']);
-    expect(choicesOf(earlier, 'area')).toEqual(['أكتوبر']);
+  });
+
+  it('never offer a passed work day’s values — on any view, an old «?day=earlier» link included', () => {
+    for (const search of ['', 'day=tomorrow', 'day=upcoming', 'day=earlier']) {
+      const board = withPicks({}, search);
+      expect(choicesOf(board, 'code'), search).not.toContain('99990406');
+      expect(choicesOf(board, 'area'), search).not.toContain('أكتوبر');
+    }
   });
 
   it('are not shrunk by their own column’s picks — another column’s picks narrow them', () => {
@@ -726,6 +763,51 @@ describe.each([
     expect(choicesOf(stale, 'area')).toEqual([]);
   });
 });
+
+describe.each([
+  { kind: 'replenishments' as const, make: rep, keys: ['atmReplenishment.view'] },
+  { kind: 'maintenances' as const, make: maint, keys: ['atmMaintenance.view'] },
+])(
+  'the $kind board through the night — the work day ends at 06:00 (2026-12-09)',
+  ({ kind, make, keys }) => {
+    // Opened at 20:00 Cairo on the 9th, never closed; the cache still holds it after 06:00.
+    const evening = make('650000000000000000000a51', '99990501', '2026-12-09T18:00:00.000Z');
+    const empty = `atm.${kind === 'replenishments' ? 'replenishments' : 'maintenance'}.empty.today`;
+    /** The board drawn with the clock at `iso` — the page reads it as its timer's `now`. */
+    const at = (iso: string, search = ''): string => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(iso));
+      try {
+        return renderBoard(kind, [evening], keys, search);
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('keeps it on today’s board at 02:00, its timer running from 20:00', () => {
+      const markup = at('2026-12-10T00:00:00.000Z');
+      expect(table(markup)).toContain('>99990501<');
+      expect(table(markup)).toContain('06h : 00m : 00s');
+      expect(dayButton(markup, 'today')).toContain(`>${formatNumber(1, 'ar')}<`);
+      // …and at the last minute of the night shift.
+      expect(table(at('2026-12-10T03:59:00.000Z'))).toContain('>99990501<');
+    });
+
+    it('shows it on no view from 06:00 — today’s board is empty, and says so in its own words', () => {
+      for (const search of ['', 'day=tomorrow', 'day=upcoming', 'day=earlier']) {
+        const markup = at('2026-12-10T04:00:00.000Z', search);
+        expect(markup, search).not.toContain('>99990501<');
+        for (const view of ['today', 'tomorrow', 'upcoming']) {
+          expect(dayButton(markup, view)).toContain(`>${formatNumber(0, 'ar')}<`);
+        }
+      }
+      expect(at('2026-12-10T04:00:00.000Z')).toContain(t(empty));
+    });
+  },
+);
 
 describe('the maintenance board’s «نوع الخدمة» list knows the «بريد» badge its cell shows', () => {
   it('lists a mail-opened service as its own value — picking it keeps the mail rows, the plain service the manual ones', () => {

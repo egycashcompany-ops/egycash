@@ -225,9 +225,11 @@ export interface MoveMachineRow {
   /** An open register entry is coupled to it (`machineId`): it holds the code's open period (D2). */
   holdsOpenEntry: boolean;
   /**
-   * An open replenishment or maintenance names it, or a draft or issued settlements plan line does
-   * (review finding: a retired twin's line could no longer be issued — `machinePlannable` reads
-   * live masters only). A prepared or cancelled line is history, kept as its snapshot.
+   * An open replenishment or maintenance on the board names it, or a draft or issued settlements
+   * plan line does (review finding: a retired twin's line could no longer be issued —
+   * `machinePlannable` reads live masters only). A prepared or cancelled line is history, kept as
+   * its snapshot; so is an open operation whose work day has passed — hidden since 2026-12-09, it
+   * could never be closed to clear the way (the service's `holdingOperation`).
    */
   holdsOpenOperation: boolean;
 }

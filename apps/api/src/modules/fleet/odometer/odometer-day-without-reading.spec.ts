@@ -195,13 +195,20 @@ describe('what the maintenance alarm says about it', () => {
     expect(body.slice(0, 900)).toContain('isDeleted: false');
   });
 
-  it('is one query for the whole fleet, not one per car', () => {
+  it('is one command for the whole fleet — a count per car inside it, never a round trip per car', () => {
+    // «العدّ … مباشر من غير ما يفتح السجلات» (owner, 2026-12-13): each car is its own count over
+    // its stretch of `ix_live_vehicle_reading`, and the counts travel together — one `$or` of a
+    // branch per car is gone, and so is any thought of a query per car.
     const repository = source('odometer.repository.ts');
     const body = repository.slice(
       repository.indexOf('daysWithoutReadingSince('),
       repository.indexOf('The LOWER bound for many vehicles'),
     );
-    expect((body.match(/\$or:/g) ?? []).length, 'every vehicle in one $or').toBe(1);
-    expect((body.match(/aggregate</g) ?? []).length).toBe(1);
+    expect(body, 'the cars are asked together').toContain('this.perCar<');
+    expect((body.match(/await /g) ?? []).length, 'one round trip').toBe(1);
+    expect(body, 'each car its own count').toContain("{ $count: 'days' }");
+    expect(body, 'no fleet-wide $or any more').not.toContain('$or:');
+    const helper = repository.slice(repository.indexOf('private async perCar<'));
+    expect(helper.slice(0, 900), 'joined into one command').toContain('$unionWith');
   });
 });

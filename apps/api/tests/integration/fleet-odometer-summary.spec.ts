@@ -669,10 +669,11 @@ describe('noReadingDigest — «بلا قراءة عداد منذ N أيام» (
 });
 
 describe('explain() — the period reads never scan the collection', () => {
-  // An index scan, and no collection scan anywhere in the plan.
+  // An index scan — or a distinct scan, one key per car (`ix_live_vehicle_date` lets the cars read
+  // since the cutoff be found that way) — and no collection scan anywhere in the plan.
   const noCollscan = (plan: unknown) => {
     const text = JSON.stringify(plan);
-    expect(text).toContain('IXSCAN');
+    expect(text).toMatch(/IXSCAN|DISTINCT_SCAN/);
     expect(text).not.toContain('COLLSCAN');
   };
 
@@ -706,7 +707,8 @@ describe('explain() — the period reads never scan the collection', () => {
       ).explain('queryPlanner'),
     );
     // Step 2 runs over the registry, one document per car, and seeks each car's newest chain row
-    // through ix_vehicle_date with `$limit: 1` — never the car's whole history.
+    // with `$limit: 1` — never the car's whole history — through ix_live_vehicle_date: the live
+    // rows by day, «on the chain» answered by the key (it was ix_vehicle_date until 2026-12-13).
     const plan = JSON.stringify(
       await FleetVehicleModel.aggregate(
         fleetOdometerRepository.latestChainDatesPipeline(ids),
@@ -717,7 +719,7 @@ describe('explain() — the period reads never scan the collection', () => {
       (stage) => '$lookup' in stage,
     );
     expect(lookup?.['collectionScans']).toBe(0);
-    expect(lookup?.['indexesUsed']).toEqual(['ix_vehicle_date']);
+    expect(lookup?.['indexesUsed']).toEqual(['ix_live_vehicle_date']);
     expect(Number(lookup?.['totalDocsExamined'])).toBeLessThanOrEqual(ids.length * 2);
   });
 });

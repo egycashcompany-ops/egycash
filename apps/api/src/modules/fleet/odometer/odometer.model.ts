@@ -99,13 +99,57 @@ odometerSchema.index({ date: -1 }, { name: 'ix_date' });
 // the total is counted from the index alone; `sortDir=asc` walks it backwards.
 odometerSchema.index({ isDeleted: 1, date: -1, _id: -1 }, { name: 'ix_list_date' });
 // The chain's TOTAL order per car — the opening reading, then the insert (`NEWEST_FIRST` in the
-// repository) — which the FR-2 bracket (`chainBounds`) and the alarm's bounds (`lowerBoundsAt`, three
-// times per projection, for every active car) sort by. `ix_vehicle_reading` stops at the reading, so
-// the `_id` that settles a tie forced a blocking sort over every row asked; with it in the key the
-// rows arrive in order. A NEW name rather than a widened `ix_vehicle_reading`: the boot builder
-// builds by name, so an existing name declared with other keys would be skipped as present and
-// never rebuilt — and reported as drift on every deploy.
+// repository) — which the FR-2 bracket (`chainBounds`) sorts by, and the alarm's bounds did until
+// `ix_live_vehicle_chain` below carried the day in the key too. `ix_vehicle_reading` stops at the
+// reading, so the `_id` that settles a tie forced a blocking sort over every row asked; with it in
+// the key the rows arrive in order. A NEW name rather than a widened `ix_vehicle_reading`: the boot
+// builder builds by name, so an existing name declared with other keys would be skipped as present
+// and never rebuilt — and reported as drift on every deploy.
 odometerSchema.index({ vehicleId: 1, outReading: -1, _id: -1 }, { name: 'ix_vehicle_chain' });
+
+// ── Each car's ONE row, without reading its history (owner, 2026-12-13) ──────────────────────
+//
+// «فهرس جديد على {vehicleId, date}، فيبقى العدّ والبحث بالعربية مباشر من غير ما يفتح السجلات» and
+// «القراءة السابقة تتجاب بطلب صغير لكل عربية (آخر قراءة بس، limit 1)». The alarm projection asks
+// four questions of every active car on every refresh of the odometer page — its latest reading,
+// its newest row, the highest reading before a service day, and its days recorded without a
+// reading — and each was ONE `$group` over the whole fleet's history: 24k rows read to keep a
+// hundred. Each is now a top-1 per car (`odometer.repository.ts`), and a top-1 is only one key when
+// the index hands the car's rows over in exactly that question's order, with every condition in
+// the key:
+//   • LIVE ROWS ONLY (partial on `isDeleted: false`): every chain question asks for live rows, so a
+//     deleted row is not in the index to be stepped over, and the smaller index is the whole cost;
+//   • the TIE-BREAK in the key — `date` and then `_id` — because MongoDB's sort is not stable and a
+//     tie settled in memory is a sort over every row that ties;
+//   • `outReading` in every key, so «on the chain» (`ON_THE_CHAIN`: a reading, not a day recorded
+//     without one) is answered by the index — a car's first key is its answer, never a row fetched
+//     only to be thrown away.
+// Three orders, so three indexes: no single key holds the reading order, the day order and the
+// bound's order at once, and each question walks exactly one of them. NEW NAMES, for the reason
+// `ix_vehicle_chain` gives above: the three indexes they widen stay as they were built.
+const LIVE = { partialFilterExpression: { isDeleted: false } };
+// The car's LATEST reading as `latestReadings` ranks it — the highest opening reading, then the
+// later day, then the later insert — so its first key IS the answer, one key per car in a single
+// distinct scan of the fleet. The `[null]` stretch of the same key is the car's days recorded
+// without a reading, by day: `daysWithoutReadingSince` counts them from the keys alone.
+odometerSchema.index(
+  { vehicleId: 1, outReading: -1, date: -1, _id: -1 },
+  { name: 'ix_live_vehicle_reading', ...LIVE },
+);
+// The LOWER BOUND before a day (`lowerBoundsAt`, `chainBounds`): the highest opening reading dated
+// before it, the later insert first — `NEWEST_FIRST` behind the car. The day closes the key, so the
+// rows dated on or after it are passed over in the index and the answer is read off the key itself.
+odometerSchema.index(
+  { vehicleId: 1, outReading: -1, _id: -1, date: 1 },
+  { name: 'ix_live_vehicle_chain', ...LIVE },
+);
+// {vehicleId, date} — the car's NEWEST row, the latest day and then the later insert (the alarm's
+// «آخر قراءة», C6), and its latest chain date (R-07). `ix_vehicle_date` stops at the day, so two
+// rows of one day were a sort over the car's whole history.
+odometerSchema.index(
+  { vehicleId: 1, date: -1, _id: -1, outReading: 1 },
+  { name: 'ix_live_vehicle_date', ...LIVE },
+);
 
 export const FleetOdometerLogModel = model<FleetOdometerLogDoc>(
   'FleetOdometerLog',

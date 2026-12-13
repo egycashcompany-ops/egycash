@@ -8,6 +8,10 @@ import {
   type OpenSecurityIncident,
   type UpdateSecurityIncident,
   type CloseSecurityVisitorVisit,
+  type CreateSecurityWeapon,
+  type HandOverSecurityWeapon,
+  type ReturnSecurityWeapon,
+  type UpdateSecurityWeapon,
   type CreateSecurityWeaponLicense,
   type OpenSecurityEquipmentMovement,
   type OpenSecurityVisitorVisit,
@@ -73,6 +77,74 @@ export const useSecurityJobTitleOptions = () =>
     queryFn: api.listJobTitleOptions,
     staleTime: 5 * 60_000,
   });
+
+// ── «عهدة السلاح» (SEC-7) ────────────────────────────────────────────────────
+
+const WEAPONS = [MODULE, 'weapons'] as const;
+
+export const useWeapons = (params: api.WeaponListParams, enabled = true) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'weapons', params),
+    queryFn: () => api.listWeapons(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+/**
+ * What the filters may be set to. ONE read per screen, not per page turn: the options are the
+ * register's own values and do not move as the reader filters — options that shrank under a
+ * filter would take away the pick somebody is reading (SEC-1b's rule).
+ */
+export const useWeaponFilterOptions = () =>
+  useQuery({
+    queryKey: listKey(MODULE, 'weaponFilterOptions', {}),
+    queryFn: api.listWeaponFilterOptions,
+    staleTime: 5 * 60_000,
+  });
+
+export const useWeapon = (id: string, enabled = true) =>
+  useQuery({
+    queryKey: listKey(MODULE, 'weapon', { id }),
+    queryFn: () => api.getWeapon(id),
+    enabled: enabled && id !== '',
+  });
+
+/**
+ * Every write invalidates the whole register AND the filter options: entering a weapon of a model
+ * nobody owned yet is exactly the case where a stale option list would hide the row the clerk
+ * just created.
+ */
+const useWeaponMutation = <TInput>(mutationFn: (input: TInput) => Promise<unknown>) => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: WEAPONS });
+      void qc.invalidateQueries({ queryKey: listKey(MODULE, 'weaponFilterOptions', {}) });
+      void qc.invalidateQueries({ queryKey: [MODULE, 'weapon'] });
+    },
+  });
+};
+
+export const useCreateWeapon = () =>
+  useWeaponMutation((body: CreateSecurityWeapon) => api.createWeapon(body));
+
+export const useUpdateWeapon = () =>
+  useWeaponMutation(({ id, body }: { id: string; body: UpdateSecurityWeapon }) =>
+    api.updateWeapon(id, body),
+  );
+
+export const useHandOverWeapon = () =>
+  useWeaponMutation(({ id, body }: { id: string; body: HandOverSecurityWeapon }) =>
+    api.handOverWeapon(id, body),
+  );
+
+export const useReturnWeapon = () =>
+  useWeaponMutation(({ id, body }: { id: string; body: ReturnSecurityWeapon }) =>
+    api.returnWeapon(id, body),
+  );
+
+export const useDeleteWeapon = () => useWeaponMutation((id: string) => api.deleteWeapon(id));
 
 // ── «رخص السلاح» (SEC-3w) ────────────────────────────────────────────────────
 

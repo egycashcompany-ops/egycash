@@ -9,6 +9,7 @@ import { type Express } from 'express';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
 import {
+  FLEET_DASHBOARD_KEY,
   type FleetFuelCardCompany,
   type FleetFuelCardMovementDto,
   type FleetFuelReconcileDto,
@@ -205,6 +206,9 @@ export const useFuelReconcileWorld = (tag: string): void => {
     world.tokens.clerk = await tokenWith(
       'reconcile-clerk@ecms.local',
       [
+        // «الرئيسية»'s own key (the owner, 2026-12-13): the decide spec reads the dashboard's
+        // «مطابقة شيت شركة الوقود» as this clerk.
+        FLEET_DASHBOARD_KEY,
         'fleetFuelCard.view',
         'fleetFuelCharge.view',
         'fleetFuelCharge.request',

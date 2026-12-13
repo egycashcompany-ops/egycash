@@ -27,6 +27,11 @@ import { assertNoBranchMoveRunning } from '../branch-links/move-fence';
 import { atmLeadersService } from '../leaders/leaders.service';
 import { actorName, resolveAtmBranchId } from '../shared/atm-context';
 import { openDayOf } from '../shared/open-operation';
+import {
+  refusePastWorkDayMove,
+  refusePastWorkDayOpen,
+  refusePastWorkDayReopen,
+} from '../shared/past-work-day';
 import { insertOpenLines, type OpenLine } from '../shared/open-batch';
 import { parseDoneRangeCursor, type DoneRangeCursor } from '../shared/operation-log.repository';
 import { cairoDateString } from '../shared/cairo-time';
@@ -167,6 +172,11 @@ class AtmMaintenanceService {
    * unless a database still carries a retired unique index (`insertOpenLines`).
    *
    * Every known line is written in ONE insert, its audit rows in one queue add (`insertOpenLines`).
+   *
+   * NOTHING OPENS ON A WORK DAY THAT HAS PASSED (the owner, 2026-12-09 — «تظهر النهارده»): a
+   * datetime on such a day would open the batch below the board's floor, born hidden. Refused
+   * whole, before any machine is read or a row written (`ATM_PAST_WORK_DAY_MESSAGES.open`); a
+   * datetime in the current work day (since 06:00 Cairo) or later opens as before.
    */
   async open(
     input: OpenAtmMaintenances,
@@ -175,7 +185,9 @@ class AtmMaintenanceService {
     // An open operation is work the move's twin plan reads (`machineTwinOpen`).
     await assertNoBranchMoveRunning();
     const branchId = await resolveAtmBranchId(ctx, 'atmMaintenance.create');
-    const openedAt = input.openedAt ?? new Date();
+    const now = new Date();
+    const openedAt = input.openedAt ?? now;
+    refusePastWorkDayOpen(openedAt, now);
     const openDay = openDayOf(openedAt);
     const codes = input.rows.map((row) => normalizeAtmMachineCode(row.machineCode));
     const machines = await atmMachineRepository.findActiveByCodes(branchId, codes);
@@ -225,14 +237,17 @@ class AtmMaintenanceService {
         action: 'create',
         changes: diffChanges({}, { machineCode: line.code, openedAt: openedAt.toISOString() }),
       }),
+      now,
     );
     return { opened, unknownCodes, alreadyOpenCodes };
   }
 
   /**
    * Acceptance of a mail ticket — the legacy insertMany rows (contad_app.js:2806-2823): zone '',
-   * reference '', open time = the ticket's received time (decision D6), service = the issue text.
-   * Called BY the mail-ticket service inside one accept; audited there as the accept.
+   * reference '', open time = what the caller decided (decision D6 as amended 2026-12-09: the
+   * ticket's received time when it is accepted on the same work day, the accept's instant when on a
+   * later one — `mailAcceptOpenTime`), service = the issue text. Called BY the mail-ticket service
+   * inside one accept; audited there as the accept.
    *
    * Opens even when the machine already has an open maintenance on the ticket's day — the row the
    * pending screen flags `duplication` (OD-1c, 2026-11-02; the legacy's own behaviour).
@@ -353,12 +368,17 @@ class AtmMaintenanceService {
    * Reopen from the done page (contad_app.js:2195-2197): `closedAt` cleared, the rest kept.
    * Never refused for another open maintenance of the machine (OD-1c, 2026-11-02). The row's
    * `openDay` is written with it, as on every open.
+   *
+   * Refused for a row whose open time's work day has passed (the owner, 2026-12-09): the reopen
+   * keeps the open time, so the row would be open below the board's floor — reopened onto no
+   * screen (`ATM_PAST_WORK_DAY_MESSAGES.reopen`).
    */
   async reopen(id: string, version: number, ctx: AuthContext): Promise<AtmMaintenanceDoc> {
     // A reopened operation is open work again (`machineTwinOpen`): it waits for a running move.
     await assertNoBranchMoveRunning();
     const scope = scopeSelector(ctx, 'atmMaintenance.complete');
     const row = await atmMaintenanceRepository.getById(id, scope);
+    refusePastWorkDayReopen(row.openedAt, new Date());
     const updated = await atmMaintenanceRepository.updateById(
       id,
       { closedAt: null, openDay: openDayOf(row.openedAt) },
@@ -376,7 +396,9 @@ class AtmMaintenanceService {
    * alone.
    *
    * Moving an open row's time onto a day its machine is already in maintenance on is allowed
-   * (OD-1c, 2026-11-02).
+   * (OD-1c, 2026-11-02). Moving it onto a work day that has passed is not (2026-12-09): the row
+   * would leave the board while still open (`refusePastWorkDayMove`). Any other edit of the row
+   * stands, its unchanged open time included.
    */
   async update(
     id: string,
@@ -385,6 +407,7 @@ class AtmMaintenanceService {
   ): Promise<AtmMaintenanceDoc> {
     const scope = scopeSelector(ctx, 'atmMaintenance.edit');
     const before = await atmMaintenanceRepository.getById(id, scope);
+    refusePastWorkDayMove(before, input.openedAt, new Date());
     const set: Record<string, unknown> = {};
     if (input.serviceType !== undefined) set.serviceType = input.serviceType;
     if (input.notes !== undefined) set.notes = input.notes;

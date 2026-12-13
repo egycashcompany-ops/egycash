@@ -44,6 +44,23 @@ import { seedFleet } from './fleet.seed';
 
 registerFleetSettings();
 
+/**
+ * «الرئيسية» — the module's home (/fleet, «لوحة تحكم الحركة») opens by its own key, as any screen
+ * does: «انا عاوز كلمة الشاشة الرئيسيه دى اللى هى فى الحركة اللى هى الداش بورد اقدر افتحها لناس معينه
+ * وناس لا زى اى شاشة» (the owner, 2026-12-13). The key only OPENS the screen — the route, the
+ * navigation row and both dashboard reads ask it — and every part inside keeps its own screen's key
+ * («اللي يخص شاشاته بس»; `FLEET_DASHBOARD_KEY` in contracts). Given to no role at deploy but the
+ * Super Admin, which tracks the whole catalog («محدش لحد ما أديها»).
+ */
+const dashboardPermissions = declarePermissions(
+  'fleet',
+  'fleetDashboard',
+  { en: 'fleet home', ar: 'الرئيسية' },
+  ['view'],
+  [],
+  'fleet.dashboard',
+);
+
 const vehiclePermissions = declarePermissions(
   'fleet',
   'fleetVehicle',
@@ -358,6 +375,7 @@ const vehicleContractPermissions = declarePermissions(
 );
 
 export const fleetPermissions: PermissionDef[] = [
+  ...dashboardPermissions,
   ...vehiclePermissions,
   ...catalogPermissions,
   ...maintenanceRulePermissions,
@@ -387,6 +405,13 @@ export const fleetPermissions: PermissionDef[] = [
  * administrator can edit.
  */
 export const fleetPages: PageDef[] = [
+  {
+    id: 'fleet.dashboard',
+    moduleId: 'fleet',
+    name: { en: 'Home', ar: 'الرئيسية' },
+    route: '/fleet',
+    sortOrder: 5,
+  },
   {
     id: 'fleet.vehicles',
     moduleId: 'fleet',

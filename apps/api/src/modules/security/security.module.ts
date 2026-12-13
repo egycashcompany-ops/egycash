@@ -54,6 +54,7 @@ import {
   registerSecuritySettings,
   sweepExpiringSecurityLicences,
 } from './reports';
+import { buildSecurityWeaponsRouter } from './weapon-custody';
 import { buildSecurityWeaponLicensesRouter, registerWeaponLicenceSeam } from './weapon-licenses';
 
 // ADR-042 consequence 2 — registered at module load, as HR registers its directory seams, so a
@@ -101,6 +102,30 @@ const employeePermissions = declarePermissions(
  * No `viewSensitive` here: a weapon licence carries no national ID. The sensitive value on this
  * screen is the HOLDER'S identity, and that is `securityEmployee.viewSensitive`'s to gate.
  */
+/**
+ * «عهدة السلاح» — the company's weapons and who is holding each one (SEC-7).
+ *
+ * `handover` IS ITS OWN KEY, and that is the decision worth reading. Correcting a typo in «البيان»
+ * and putting a pistol in a man's hand are different acts with different consequences; a company
+ * that wants a clerk to keep the register tidy without letting them move weapons has no way to
+ * say so if both sit behind `edit`. The same reasoning that split `view` from `manage` on the
+ * licence register, applied one level further in.
+ *
+ * NO `viewSensitive`: a weapon row carries no national ID. The sensitive value on this screen is
+ * the HOLDER'S identity, which is `securityEmployee.viewSensitive`'s to gate.
+ */
+const weaponPermissions = declarePermissions(
+  'security',
+  'weapon',
+  { en: 'weapon custody', ar: 'عهدة السلاح' },
+  ['view', 'create', 'edit', 'delete'],
+  // A SPECIAL, not a fifth action: `PERMISSION_ACTIONS` is a closed vocabulary (extending it takes
+  // an ADR), and «تسليم» is this resource's own verb rather than a new one every module gains.
+  // Declared here so it carries a real Arabic name instead of the key echoed back.
+  [{ action: 'handover', name: { en: 'Hand over a weapon', ar: 'تسليم واستلام السلاح' } }],
+  'security.weapons',
+);
+
 const weaponLicensePermissions = declarePermissions(
   'security',
   'weaponLicense',
@@ -304,6 +329,7 @@ const reportPermissions = declarePermissions(
 
 export const securityPermissions: PermissionDef[] = [
   ...employeePermissions,
+  ...weaponPermissions,
   ...weaponLicensePermissions,
   ...licenceLetterPermissions,
   ...professionalLicencePermissions,
@@ -388,6 +414,15 @@ export const securityPages: PageDef[] = [
     route: '/security/weapon-licenses',
     sortOrder: 30,
   },
+  {
+    id: 'security.weapons',
+    moduleId: 'security',
+    name: { en: 'Weapon custody', ar: 'عهدة السلاح' },
+    route: '/security/weapons',
+    // Immediately after «رخص السلاح»: the licence says a man may carry one, this says which one
+    // he was given, and the two are read together.
+    sortOrder: 31,
+  },
 ];
 
 export const securityModule: ModuleManifest = {
@@ -413,6 +448,7 @@ export const securityModule: ModuleManifest = {
       router: buildSecurityProfessionalLicencesRouter(),
     },
     { prefix: '/security/weapon-licenses', router: buildSecurityWeaponLicensesRouter() },
+    { prefix: '/security/weapons', router: buildSecurityWeaponsRouter() },
     { prefix: '/security/reports', router: buildSecurityReportsRouter() },
     { prefix: '/security/incidents', router: buildSecurityIncidentsRouter() },
     { prefix: '/security/visitor-visits', router: buildSecurityVisitorVisitsRouter() },

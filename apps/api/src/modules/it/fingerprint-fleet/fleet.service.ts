@@ -7,10 +7,8 @@ import {
   IT_FP_AGENT,
   IT_FP_COMMAND_EXPIRE_MINUTES,
   IT_FP_COOLDOWN_SECONDS,
-  IT_FP_FINAL_STATUSES,
   IT_FP_PAYLOAD_TTL_HOURS,
   IT_FP_RECORDS_FRESH_SECONDS,
-  IT_FP_SERVER_ONLINE_SECONDS,
   normalizeDeviceCode,
   type CreateItFpCommand,
   type CreateItFpMachine,
@@ -28,7 +26,6 @@ import {
   type ItFpAgentPeople,
   type ItFpAgentReport,
   type ItFpAgentResult,
-  type ItFpBranchRefDto,
   type ItFpCommandDto,
   type ItFpCommandKind,
   type ItFpCommandStatus,
@@ -43,12 +40,26 @@ import { auditService } from '../../../platform/audit';
 import { cryptoService } from '../../../platform/crypto/crypto.service';
 import { rbacService } from '../../../platform/rbac';
 import { userService } from '../../../platform/users';
-import { branchRepository } from '../../../platform/organization/branches';
 import { BusinessRuleError, ConflictError, NotFoundError, RateLimitedError } from '../../../shared/errors';
 import { keyReachesBranch, type AuthContext, type ScopeSelector } from '../../../shared/types';
 // HR's device registry, through its public surface (ADR-003).
 import { AttendanceDeviceModel, attendanceDeviceService } from '../../hr/attendance/devices';
 import { collectionReady } from '../mobile-lines/ensure-collection';
+import {
+  ONLINE_MS,
+  OPEN_STATUSES,
+  actorName,
+  branchFilter,
+  branchNames,
+  branchRef,
+  canSee,
+  commandRef,
+  isFinal,
+  isOnline,
+  mostCommonBranch,
+  oid,
+  visibleBranches,
+} from './fleet-shared';
 import {
   ItFpCommandModel,
   ItFpMachineModel,
@@ -61,8 +72,8 @@ import {
   type ItFpServerDoc,
   type ItFpTransferDoc,
 } from './fleet.model';
+import { itFpLeaversService } from './leavers.service';
 
-const ONLINE_MS = IT_FP_SERVER_ONLINE_SECONDS * 1000;
 const EXPIRE_MS = IT_FP_COMMAND_EXPIRE_MINUTES * 60_000;
 const PAYLOAD_TTL_MS = IT_FP_PAYLOAD_TTL_HOURS * 3_600_000;
 /**
@@ -72,7 +83,6 @@ const PAYLOAD_TTL_MS = IT_FP_PAYLOAD_TTL_HOURS * 3_600_000;
 const STUCK_MS = 2 * 3_600_000;
 /** How long one open dashboard keeps the servers it shows reporting quickly. */
 const WATCH_MS = 2 * 60_000;
-const OPEN_STATUSES: ItFpCommandStatus[] = ['waiting', 'sent', 'queued', 'running'];
 const RECORDS_FRESH_MS = IT_FP_RECORDS_FRESH_SECONDS * 1000;
 /** A Records tab that stopped asking (closed) stops costing the branch server anything after this. */
 const RECORDS_ASK_MS = 60_000;
@@ -110,64 +120,10 @@ const ensure = {
   records: collectionReady(ItFpRecordsModel),
 };
 
-const commandRef = (id: string) => ({ moduleId: 'it', entityType: 'fingerprintCommand', entityId: id });
 const transferRef = (id: string) => ({ moduleId: 'it', entityType: 'fingerprintTransfer', entityId: id });
 const payloadContext = (transferId: string) => `it_fp_transfers:${transferId}:payload`;
 
-const isFinal = (s: string): boolean => (IT_FP_FINAL_STATUSES as readonly string[]).includes(s);
-const oid = (id: string | null): Types.ObjectId | null =>
-  id !== null && Types.ObjectId.isValid(id) ? new Types.ObjectId(id) : null;
 
-/** The name the activity lists and the branch's own log show for the person who asked. */
-const actorName = (ctx: AuthContext): string | null => {
-  const n = ctx.identity?.displayName;
-  return (n?.en?.trim() || n?.ar?.trim() || null)?.slice(0, 80) ?? null;
-};
-
-// ── Scope ───────────────────────────────────────────────────────────────────────────────────
-
-/**
- * null = every branch (organization-wide); else the branches the reader's grant reaches: its whole
- * branches AND the branches its department copies sit in (a machine belongs to a branch, not to a
- * department), as `selectorBranches` reads a grant; the home branch when the grant names neither.
- */
-export const visibleBranches = (scope: ScopeSelector): string[] | null => {
-  if (scope.scope === 'organization') return null;
-  if (scope.scope === 'own') return [];
-  const list = [...(scope.branchIds ?? []), ...(scope.departmentBranchIds ?? [])];
-  return [...new Set(list.length > 0 ? list : scope.branchId !== null ? [scope.branchId] : [])];
-};
-
-const branchFilter = <T>(field: string, visible: string[] | null): FilterQuery<T> =>
-  (visible === null ? {} : { [field]: { $in: visible.filter(Types.ObjectId.isValid).map((b) => new Types.ObjectId(b)) } }) as FilterQuery<T>;
-
-/** The branch most often given (ties: the first one seen); null when none is. */
-export const mostCommonBranch = (branchIds: (string | null)[]): string | null => {
-  const count = new Map<string, number>();
-  for (const b of branchIds) if (b !== null) count.set(b, (count.get(b) ?? 0) + 1);
-  let best: string | null = null;
-  for (const [b, n] of count) if (best === null || n > (count.get(best) ?? 0)) best = b;
-  return best;
-};
-
-const canSee = (branchId: Types.ObjectId | null, visible: string[] | null): boolean =>
-  visible === null || (branchId !== null && visible.includes(String(branchId)));
-
-let branchCache: { at: number; names: Map<string, { ar: string; en: string }> } | null = null;
-const branchNames = async (): Promise<Map<string, { ar: string; en: string }>> => {
-  if (branchCache !== null && Date.now() - branchCache.at < 60_000) return branchCache.names;
-  const names = new Map<string, { ar: string; en: string }>();
-  for (const b of await branchRepository.listAll()) {
-    const name = (b as unknown as { name?: { ar?: string; en?: string } }).name;
-    names.set(String(b._id), { ar: name?.ar ?? '', en: name?.en ?? name?.ar ?? '' });
-  }
-  branchCache = { at: Date.now(), names };
-  return names;
-};
-const branchRef = (names: Map<string, { ar: string; en: string }>, id: Types.ObjectId | null): ItFpBranchRefDto => ({
-  id: id === null ? null : String(id),
-  name: id === null ? null : (names.get(String(id)) ?? null),
-});
 
 /** «put the zip there and run it … appears with the branch name»: the ECMS branch named like the server. */
 const branchNamed = (names: Map<string, { ar: string; en: string }>, serverName: string): Types.ObjectId | null => {
@@ -177,9 +133,6 @@ const branchNamed = (names: Map<string, { ar: string; en: string }>, serverName:
   for (const [id, n] of names) if ([n.en, n.ar].some((x) => x && norm(x) === want)) return new Types.ObjectId(id);
   return null;
 };
-
-const isOnline = (s: Pick<ItFpServerDoc, 'lastReportAt'> | undefined | null, now = Date.now()): boolean =>
-  s != null && now - s.lastReportAt.getTime() < ONLINE_MS;
 
 /** The comm key «same as» choices: a server's own machines, by their Settings id. */
 const configIdOf = (key: string): number => Number(key.split(':')[1] ?? 0);
@@ -540,6 +493,12 @@ class ItFingerprintFleetService {
     // 3. Commands nobody picked up in time are dropped; a sealed payload never outlives its TTL.
     await this.expire(now, report.serverId);
 
+    // 3b. This server is up, so the removals waiting on it get the command they are owed next —
+    // the fingerprints read, or the person deleted. A removal OUTLIVES its commands (see
+    // `leavers.service.ts`), which is the only way a branch that was off for the night does not
+    // silently drop every deletion asked of it.
+    await itFpLeaversService.drain(report.serverId, now);
+
     // 4. What this server has to do next.
     const pending = await ItFpCommandModel.find({ serverId: report.serverId, status: { $in: ['waiting', 'sent'] } })
       .sort({ createdAt: 1 })
@@ -557,8 +516,10 @@ class ItFingerprintFleetService {
         requestedBy: c.requestedByName,
       };
       if (c.kind === 'import_person') {
-        const payload = await this.openPayload(c);
-        if (payload === null) continue; // failed and recorded by openPayload
+        // A move's payload lives on its transfer; a RESTORE's lives on its removal. Both are
+        // sealed, both are opened by whoever owns them, and a failure to open is recorded there.
+        const payload = c.removalId !== null ? await itFpLeaversService.openBackup(c) : await this.openPayload(c);
+        if (payload === null) continue; // failed and recorded by whoever opened it
         dto.payload = payload;
       }
       commands.push(dto);
@@ -593,7 +554,10 @@ class ItFingerprintFleetService {
     if (server === null || !body.machineKey.startsWith(`${body.serverId}:`)) throw new NotFoundError('unknown machine');
     const res = await ItFpMachineModel.updateOne(
       { key: body.machineKey, serverId: body.serverId },
-      { $set: { people: body.people, storedPeopleHash: body.peopleHash, peopleCount: body.people.length } },
+      // `peopleAt` is this list's own timestamp. `updatedAt` cannot stand in for it: every report
+      // touches the row, so it would say «seconds ago» about a list last read in March, and the
+      // leavers check would trust a list that may name somebody no longer on the machine at all.
+      { $set: { people: body.people, storedPeopleHash: body.peopleHash, peopleCount: body.people.length, peopleAt: new Date() } },
     ).exec();
     if (res.matchedCount === 0) throw new NotFoundError('unknown machine');
   }
@@ -648,6 +612,12 @@ class ItFingerprintFleetService {
         changes: [{ field: 'status', old: cmd.status, new: r.status }],
         actor: { userId: null, ip: null, userAgent: null },
       });
+    }
+    // A leavers-check command: its outcome moves the REMOVAL on — the backup sealed and the
+    // deletion made, or the removal failed with the branch server's own words.
+    if (cmd.removalId !== null) {
+      await itFpLeaversService.applyCommandResult(cmd, r, payload, now);
+      return;
     }
     if (cmd.transferId === null) return;
     const transfer = await ItFpTransferModel.findById(cmd.transferId).lean<ItFpTransferDoc>().exec();
@@ -800,6 +770,9 @@ class ItFingerprintFleetService {
         const t = await ItFpTransferModel.findById(c.transferId).lean<ItFpTransferDoc>().exec();
         if (t !== null && t.status !== 'done' && t.status !== 'failed') await this.failTransfer(t, 'A branch server did not pick up its part of the move in time.', now);
       }
+      // A removal is NOT lost when its command expires: it goes back to waiting, with one more
+      // attempt on the clock, and is made again the next time that branch server reports.
+      if (c.removalId !== null) await itFpLeaversService.onCommandExpired(c);
     }
     const old = await ItFpTransferModel.find({ payload: { $ne: null }, payloadExpiresAt: { $lt: now } }).lean<ItFpTransferDoc[]>().exec();
     for (const t of old) await this.failTransfer(t, 'Held for 24 hours without reaching the new machine, so it was deleted.', now);
@@ -1402,5 +1375,9 @@ class ItFingerprintFleetService {
     return toTransferDto(fresh ?? (transfer.toObject() as ItFpTransferDoc), names);
   }
 }
+
+// Moved to `fleet-shared.ts` when the leavers check arrived; still reachable here, where the
+// dashboard's own spec and its callers have always looked for them.
+export { visibleBranches, mostCommonBranch };
 
 export const itFingerprintFleetService = new ItFingerprintFleetService();

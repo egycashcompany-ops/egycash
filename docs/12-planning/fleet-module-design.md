@@ -171,6 +171,38 @@ extra shift; the screen refreshes through the audit's realtime topic `fleet.driv
 The continuity rule (§4.3) is enforced here; a correction is a permissioned, audited edit — not a
 free rewrite.
 
+**Indexes** (`odometer.model.ts`, built by the Fleet boot step by name). `ux_open_period` — at most
+one live open period per car (§4.3). The register: `ix_list_date` `{ isDeleted, date: -1, _id: -1 }`
+(the page newest day first and its total from the index), `ix_date` (the dashboard's period reads),
+`ix_code_date` (the old book's car codes). Per car: `ix_vehicle_reading`, `ix_vehicle_date`,
+`ix_vehicle_chain` `{ vehicleId, outReading: -1, _id: -1 }` (the FR-2 bracket).
+
+**Each car's one row, from the key (2026-12-13).** «فهرس جديد على {vehicleId, date}، فيبقى العدّ
+والبحث بالعربية مباشر من غير ما يفتح السجلات» and «القراءة السابقة تتجاب بطلب صغير لكل عربية (آخر قراءة
+بس، limit 1)». The alarm projection (§4.4) asks four things of every active car on every refresh of
+the odometer page; each was one `$group` over the whole fleet's history (Atlas: ~84k documents and
+~2 s per page view). Each is now a top-1 or a count per car, over three indexes partial on
+`isDeleted: false`, each holding one question's order whole — the car, the order, the tie-break and
+`outReading`, so «on the chain» is answered by the key:
+
+| Index | Keys | Asked by |
+|---|---|---|
+| `ix_live_vehicle_reading` | `{ vehicleId, outReading: -1, date: -1, _id: -1 }` | the car's latest reading (`latestReadings`, a distinct scan: one key per car); its days without a reading (`daysWithoutReadingSince`, the `[null]` stretch of the key, counted without opening a row) |
+| `ix_live_vehicle_chain` | `{ vehicleId, outReading: -1, _id: -1, date: 1 }` | the lower bound before a day (`lowerBoundsAt`, `$limit: 1` per car; the rows on or after the day are passed over in the key, the bound read off it — no document opened) |
+| `ix_live_vehicle_date` | `{ vehicleId, date: -1, _id: -1, outReading: 1 }` | the car's newest row (`latestReadings.newest`, a distinct scan); the dashboard's R-07 steps — step 1 (`vehiclesReadSince`) through its `$sort { vehicleId, date: -1 }` before the group (a bare group took `ix_live_vehicle_reading` and walked each unread car's history), step 2 (`latestChainDates`) through its `$limit: 1` per car |
+
+The questions that cut each car at its own day travel as one command (`$unionWith`, at most 500
+cars per command); the answers are identical to the pipelines they replaced
+(`tests/integration/fleet-odometer-per-car.spec.ts`). `latestReadings`' two scans are read at
+`snapshot`, so `reading` and `newest` describe one state of the register, as the single `$group`'s
+did. One read is slower than before: the count per car opens no row but costs a `$unionWith` branch
+per car (~35 ms against ~8 ms for one `$or` on mongod 8.0.4, 110 cars) — kept for the owner's «من غير
+ما يفتح السجلات»; switching back is the owner's call. New names, so the boot builder builds them;
+the three per-car indexes they widen stay as built. Not added: the Performance Advisor's
+`{ isDeleted, driver1EmployeeId, date, _id }` / `{ …driver2EmployeeId… }` for the register's driver
+filter — measured, a page of one driver reads 25 rows instead of ~1,000 and its total none instead of
+the month's ~2,900, but they were not among the owner's three points.
+
 ### 2.6 `fleet_maintenance_visits` — Workshop Visit
 
 | Field | Type | Notes |
@@ -615,7 +647,7 @@ Driver events: single rows. All edits audited; deletes soft.
 
 | Screen | View needs | Operations on it |
 |---|---|---|
-| `/fleet` (home) | any fleet view permission | — |
+| `/fleet` (home) | `fleetDashboard.view` (since 2026-12-13; below) | — each part inside keeps its own key |
 | `/fleet/vehicles` | `fleetVehicle.view` | `fleetVehicle.create`, `.edit`, `.changeStatus`, `.delete` |
 | `/fleet/vehicles/:id` | `fleetVehicle.view` | tabs reuse their own view permissions |
 | `/fleet/drivers` | `fleetDriver.view` | `fleetDriver.manage` (profile create/edit/deactivate) |
@@ -641,6 +673,74 @@ driver's phone, address and hire date, which the drivers registry's own grant gu
 Data scopes apply on every read/write through the standard base-repository path: a branch-scoped
 user sees that branch's vehicles and everything hanging off them. All fleet permissions are
 declared in `packages/contracts` and land in the generated permission matrix.
+
+### `/fleet` «الرئيسية» opens by its own key (2026-12-13)
+
+**The owner's words.** «انا عاوز كلمة الشاشة الرئيسيه دى اللى هى فى الحركة اللى هى الداش بورد اقدر
+افتحها لناس معينه وناس لا زى اى شاشة». His answers: what a holder sees — «اللي يخص شاشاته بس»; at
+deploy — «محدش لحد ما أديها»; when — «دلوقتي في PR لوحده».
+
+**Before.** The route opened for ANY key of any dashboard section (`RequirePermission
+anyOf={FLEET_DASHBOARD_PAGE_KEYS}`), the navigation row «الرئيسية» showed to `fleetVehicle.view`,
+and the two reads admitted any key of their own section unions — there was no key an administrator
+could withhold to keep somebody off the screen while leaving him his other screens.
+
+**Decisions.**
+
+- **The key: `fleetDashboard.view`** — the module's `fleet<Resource>.<action>` naming
+  (`apps/api/src/modules/fleet/fleet.module.ts:55-62`), exported once as `FLEET_DASHBOARD_KEY`
+  (`packages/contracts/src/modules/fleet-dashboard.ts:605`). Its page is `fleet.dashboard`, named
+  «الرئيسية» / "Home" — the navigation row's own label — at `/fleet`, first among Fleet's pages
+  (`sortOrder` 5, `fleet.module.ts:408-414`). The roles editor draws module → page → key, so it reads
+  «الحركة» › «الرئيسية» › «عرض الرئيسية» ("View fleet home").
+- **The route asks the key ALONE** (`apps/web/src/modules/fleet/routes.tsx:111`), not "the key AND
+  a part key". A holder of the key with no part key passes the guard and meets the page's existing
+  empty state — «لا يوجد ما يُعرض في اللوحة» / «لا تشمل صلاحياتك أي قسم من أقسام هذه اللوحة.»
+  (`apps/web/src/modules/fleet/pages/FleetDashboardPage.tsx:280-292`; i18n
+  `fleet.dash.shell.nothingTitle` / `nothingNote`) — and the page asks no read for him
+  (`dashboardReads`, `FleetDashboardPage.tsx:146-158`). The "AND" form was set aside because it would
+  show that holder the forbidden page, which reads as "no access" to someone who was just granted
+  access. A reader holding part keys but not this key meets the forbidden page at `/fleet`.
+- **Inside, nothing changes** («اللي يخص شاشاته بس»). The key gates no section and is in none of
+  `FLEET_DASHBOARD_NOW_KEYS`, `_PERIOD_KEYS`, `_PAGE_KEYS`, `_SCOPE_KEYS` (pinned in
+  `packages/contracts/src/modules/fleet-dashboard.spec.ts`): every tab and figure still shows only
+  with its own screen's keys, exactly as before. `FLEET_DASHBOARD_PAGE_KEYS` is no longer a route
+  guard, and no runtime code reads it any more — only the specs and their shared fixtures
+  (`apps/web/src/modules/fleet/fleet-dashboard-fixtures.ts:994`). One of its keys is needed for the
+  page to draw a tab, not enough: a section shows only with every key of its gate (`sectionPermitted`,
+  `apps/web/src/modules/fleet/lib/fleet-dashboard-tabs.ts:37-40`), and `fleetFuelCharge.view` is in
+  no gate without `fleetFuelCard.view` (`packages/contracts/src/modules/fleet-dashboard.ts:483-500`),
+  so the screen's key with it alone meets the empty state, as that key alone did before (the page
+  still asks «الآن» for him, whose union holds it: `FleetDashboardPage.tsx:149`). Pinned in
+  `apps/web/src/modules/fleet/fleet-dashboard-gates.spec.ts:139-171`.
+- **The navigation row** «الرئيسية» (`/fleet`) is keyed to `fleetDashboard.view`, with
+  `previousPermission: 'fleetVehicle.view'` (`apps/api/src/seed-navigation.ts:443-444`): a live row
+  still on the vehicles' key is corrected at the next boot; a key an administrator chose by hand is
+  left alone (`correctApplicationPermission`, `seed-navigation.ts:1884`).
+- **The reads ask it too.** `GET /fleet/dashboard/now` and `/period` run `authorize(FLEET_DASHBOARD_KEY)`
+  BEFORE — never instead of — their section unions' `authorizeAny`
+  (`apps/api/src/modules/fleet/dashboard/dashboard.routes.ts:35-48`), so the screen's data cannot be
+  read without the screen's key; the refusal is a 403 whose audit row names `fleetDashboard.view`.
+  The key alone opens no read (no part key, nothing to read).
+- **At deploy: nobody but the system administrator.** The Super Admin role tracks the whole catalog
+  at every boot (`apps/api/src/platform/rbac/rbac.service.ts:653`), so it holds the key the moment it
+  ships; no other role gains it — no grant migration, no seed grant. Until the owner grants it in the
+  roles screen, every other Fleet user loses «الرئيسية» (the row and the page) and keeps every other
+  Fleet screen. Rollout step: «أعطِ الصلاحية الجديدة لمن يحتاج الرئيسية — لا أحد يراها بعد النشر غير
+  مدير النظام».
+
+**Not changed (recorded, not a gap the owner asked about):** the breadcrumbs of four Fleet pages
+link to `/fleet` for every reader (`CatalogsPage.tsx:290`, `DriverProfilePage.tsx:384`,
+`FleetSettingsPage.tsx:327`, `VehicleDetailPage.tsx:530`); a reader without the key who clicks one
+meets the forbidden page, as a reader holding no section key did before.
+**GAP — the generated permission matrix.** `scripts/gen-permission-matrix.mjs` lists the
+platform's keys only (`platformPermissions`), so regenerating it changes nothing: no Fleet key is
+in `docs/06-security/permission-matrix.generated.md`, despite the sentence above this subsection.
+The new key is in the manifest, the registry the boot syncs, and the roles editor.
+**GAP — the dashboard's own plan.** The dashboard code cites "plan §5", "R-28" and "§11 A2", a
+design that is not in this repository (searched `docs/` for `FleetDashboardPage`,
+`FLEET_DASHBOARD_PAGE_KEYS`, «الرئيسية», `R-28`). This section is therefore recorded here, the
+module's frozen design, rather than in that plan.
 
 ## 8. Events (the Automation Engine surface)
 
@@ -909,3 +1009,5 @@ The ten questions from revision 0.1 are carried into §13 (renumbered) — none 
 | 2026-11-22 | 1.26 — **«الطقم الثابت» without a page header** (owner request, over a picture of the header: «الجزء اللى فوق دا شيله بتاع العنوان واللى فوقه»; no new entity, endpoint, permission, event, contract field or migration). §4.5b: the breadcrumbs, the title and the divider are gone at every width, reversing answer 2 ج; the board's first row (the car count and the Excel pill on a computer, the car search and the Excel button on a phone or a tablet) is the top of the page, and only a visually hidden h1 stays. The daily «تعيين السيارات» is unchanged. |
 | 2026-11-23 | 1.27 — **Figures: Latin digits in both languages, and the car record's «المخالفات» count** (owner request: «اى ارقام خليها بالانجلش حتى لو عربى», «اى ارقام بالانجلش», «انا عاوزك تعدل حاجات الحركة فقط»; on the car record «أيوه صلحها» and «اه»; no new entity, endpoint, permission, event, contract field or migration, no data changed). §12 gains «Figures: Latin digits in both languages (2026-11-23)»: every figure of the Fleet screens, their print and Excel sheets and the custody Word letters in 0-9 through the module's own `lib/fleet-figures` (the shared helpers untouched, every other module unchanged), the module-wide guard `fleet-latin-figures.spec.ts`, and its named exceptions (Operations' zoom readout, five name-only `ar-EG` formatters, identifiers, typed text, numeric Excel cells, native date inputs, the insurer's printed year box). The car record's «المخالفات» is the rollup of the two halves its link opens, by code, old-book rows included; its four counts take Arabic's five forms. §10-H3 (input normalization) is unchanged. |
 | 2026-12-08 | 1.28 — **«إضافي السائقين» — drivers' extra shifts** (owner request: the day a driver worked an extra shift and its «التمام», a filtered table, edit and delete, «إضافي واحد بس في اليوم», and for a period each driver's name with how many he had; new screen, new collection, new catalog kind, four new permissions; no event, no migration, no data changed). §2.4b adds `fleet_driver_extras` — one row per driver per Cairo calendar day (UTC midnight; the contracts' `day` reduces an instant to its Cairo day before the period's rules run, so the summary's 366-day cap and the end-before-start check count Cairo days), «التمام» a reference to the new `extraShiftDuty` kind (§2.10, seeded with ATM, «عمليات», «احتياطي»), the one-a-day rule held by the partial unique `ux_driver_day` (409 `DUPLICATE`, on create and on an edit that lands on a taken day; a delete frees it), and `ix_list_date` / `ix_date_driver` for the register and the summary. §3 gains its line, §7 the page `fleet.driver-extras` with `fleetDriverExtra.view/create/edit/delete` — the period summary on `view`, «التمام» readable under `view`, and the drivers' roster still `fleetDriver.view`'s: `/fleet/people` was deliberately not widened, so a role for the page needs that key too. §12 records the screen. |
+| 2026-12-13 | 1.29 — **«الرئيسية» opens by its own key** (owner request «انا عاوز كلمة الشاشة الرئيسيه دى اللى هى فى الحركة اللى هى الداش بورد اقدر افتحها لناس معينه وناس لا زى اى شاشة»; answers «اللي يخص شاشاته بس», «محدش لحد ما أديها», «دلوقتي في PR لوحده»; one new permission and one new page, no entity, no event, no setting, no migration, no data changed). `fleetDashboard.view` on the page `fleet.dashboard` («الرئيسية», first under «الحركة» in the roles editor) now guards the `/fleet` route alone, the navigation row «الرئيسية» (corrected from `fleetVehicle.view` only where still stored), and both dashboard reads before their section unions. Nothing inside the page changes: every part keeps its own key; a holder of the key with no part key meets the existing empty state. Nobody holds it after the deploy but the Super Admin role (which tracks the catalog); the owner grants it in the roles screen. §7's table and its new subsection record the decisions. |
+| 2026-12-13 | 1.30 — **The odometer page reads each car's one row, and asks the alarm projection once** (owner, 2026-12-13: «فهرس جديد على {vehicleId, date}», «القراءة السابقة تتجاب بطلب صغير لكل عربية (آخر قراءة بس، limit 1)», «منع تكرار الطلب في الصفحة»; no new entity, no permission, no migration, no data changed). §2.5 records the odometer log's indexes and adds three partial on live rows — `ix_live_vehicle_reading`, `ix_live_vehicle_chain`, `ix_live_vehicle_date` — over which the alarm projection's per-car reads (latest and newest reading, the lower bound before a day, the days without a reading) are each a top-1 or a count per car, answering exactly what the fleet-wide `$group`s answered. `GET /fleet/odometer` hands back, in its `meta`, what a request that computed the alarm projection to order or filter by it computed anyway — the projection's rows for the cars on the page, and under an alarm filter, when asked (`withSummary`), the total — and the screen then asks neither `/alarms` nor `/summary`; it asks for the total only while it holds none for the filters, and the Excel walk never does; on a bare arrival it asks nothing until the remembered view is back. |

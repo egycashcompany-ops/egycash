@@ -51,13 +51,23 @@ export const listEvaluationBatches = (
 export const getEvaluationBatch = (id: string): Promise<EvaluationBatchDto> =>
   get<EvaluationBatchDto>(`/hr/evaluation-batches/${id}`);
 
-/** The selection pool for "Generate batch" — applicants waiting at the phase, not already batched. */
+/**
+ * The selection pool for "Generate batch" — applicants waiting at the phase, not already batched,
+ * newest first; with a range, only those who started waiting inside it (ISO instants).
+ */
 export const listBatchCandidates = (
   phaseId: string,
   branchId?: string,
+  range: { createdFrom?: string; createdTo?: string } = {},
 ): Promise<BatchCandidateDto[]> =>
   get<BatchCandidateDto[]>(
-    `/hr/evaluation-batches/candidates${buildQuery({ phaseId, branchId, limit: 500 })}`,
+    `/hr/evaluation-batches/candidates${buildQuery({
+      phaseId,
+      branchId,
+      createdFrom: range.createdFrom,
+      createdTo: range.createdTo,
+      limit: 500,
+    })}`,
   );
 
 export const createEvaluationBatch = (body: CreateEvaluationBatch): Promise<EvaluationBatchDto> =>

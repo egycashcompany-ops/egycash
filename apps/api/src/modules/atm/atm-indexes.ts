@@ -24,7 +24,10 @@
 // go on refusing a machine left open yesterday, which is exactly what the owner withdrew (OD-1a).
 // Its per-day form (`ux_open_*_per_code_day`) goes the same way: kept, it would refuse a second
 // open operation of a machine that day — the replenishment one since OD-1b, the maintenance one
-// since OD-1c. Dropping an index removes no document.
+// since OD-1c. So do the open boards' board-order indexes (`ix_open_board`, `ix_branch_open_board`)
+// since the boards' work-day floor (2026-12-09): they hold every open row of every day, and kept
+// beside the day-keyed ones that replace them the planner would read a large board through them,
+// hidden backlog and all (shared/open-board-index.ts). Dropping an index removes no document.
 //
 // The machine map's three collections joined the first group (docs/12-planning/atm-map-zones.md
 // §3.4): their keys are ids, never a K or S value, and building them here also brings each one into
@@ -93,6 +96,7 @@ import { AtmCrewRoleModel } from './crew-roles/crew-role.model';
 import { AtmStandingCrewModel } from './standing-crew/standing-crew.model';
 import { AtmStandingCrewHeadModel } from './standing-crew/standing-crew-head.model';
 import { RETIRED_OPEN_OPERATION_INDEX_NAMES } from './shared/open-operation';
+import { RETIRED_OPEN_BOARD_INDEX_NAMES } from './shared/open-board-index';
 
 export interface AtmIndexedModel {
   collection: string;
@@ -110,14 +114,16 @@ export interface AtmIndexedModel {
 /**
  * The indexes a collection must not carry any more — the open-operation rule's any-day form on the
  * two operation logs (OD-1a), and its per-day form on each (replenishments OD-1b, maintenance
- * OD-1c). Read by collection name, so the list below stays one list.
+ * OD-1c); and on both, the board-order indexes the work-day floor replaced with day-keyed ones
+ * (2026-12-09, shared/open-board-index.ts). Read by collection name, so the list below stays one
+ * list.
  */
 const retiredIndexes = (collection: string): readonly string[] => {
   if (collection === AtmReplenishmentModel.collection.name) {
-    return RETIRED_OPEN_OPERATION_INDEX_NAMES.replenishment;
+    return [...RETIRED_OPEN_OPERATION_INDEX_NAMES.replenishment, ...RETIRED_OPEN_BOARD_INDEX_NAMES];
   }
   if (collection === AtmMaintenanceModel.collection.name) {
-    return RETIRED_OPEN_OPERATION_INDEX_NAMES.maintenance;
+    return [...RETIRED_OPEN_OPERATION_INDEX_NAMES.maintenance, ...RETIRED_OPEN_BOARD_INDEX_NAMES];
   }
   return [];
 };

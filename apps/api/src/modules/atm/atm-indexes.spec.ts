@@ -3,7 +3,12 @@
 // log's one live maintenance per mail ticket, OD-1c). The report must name the collection and the
 // counts, never a machine code, a row id or a server message quoting a key.
 import { describe, expect, it } from 'vitest';
-import { atmIndexedModels, duplicateCounts, redactedErrorText } from './atm-indexes';
+import {
+  atmIndexBuildPlan,
+  atmIndexedModels,
+  duplicateCounts,
+  redactedErrorText,
+} from './atm-indexes';
 
 describe('duplicateCounts', () => {
   it('reduces the duplicate groups to how many and how many rows', () => {
@@ -110,5 +115,33 @@ describe('atmIndexedModels', () => {
     for (const collection of ['atm_standing_crews', 'atm_standing_crew_heads']) {
       expect(listed.get(collection), collection).toBe(true);
     }
+  });
+});
+
+// Atlas Performance Advisor, 2026-12-13: the machine master's two read paths that had no index of
+// their own — a code looked up in every branch (the mail reader, each mail of each minute) and a
+// branch's active machines by code (the machine list as it opens). The boot step builds them from
+// the schema; the planner's use of them is measured in
+// tests/integration/atm-advisor-indexes.spec.ts.
+describe('the machine master’s advisor indexes', () => {
+  const machines = atmIndexedModels().find((entry) => entry.collection === 'atm_machines');
+  const plan = atmIndexBuildPlan(machines?.model.schema.indexes() ?? []);
+  const named = (name: string) => plan.find((entry) => entry.options['name'] === name);
+
+  it('builds ix_code_active — the code first, over the live machines, constraining nothing', () => {
+    expect(machines).toBeDefined();
+    expect(named('ix_code_active')).toEqual({
+      keys: { machineCode: 1, isActive: 1 },
+      options: { name: 'ix_code_active', partialFilterExpression: { isDeleted: false } },
+      unique: false,
+    });
+  });
+
+  it('builds ix_branch_active_code — the list’s order, `_id` last, constraining nothing', () => {
+    expect(named('ix_branch_active_code')).toEqual({
+      keys: { branchId: 1, isActive: 1, machineCode: 1, _id: 1 },
+      options: { name: 'ix_branch_active_code', partialFilterExpression: { isDeleted: false } },
+      unique: false,
+    });
   });
 });

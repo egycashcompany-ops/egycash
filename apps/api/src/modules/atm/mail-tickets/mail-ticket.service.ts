@@ -5,10 +5,11 @@
 // from the log: «إسترجاع ويقدر يرجعه مفتوح لو قبل أو رفض غلط» (2026-10-28 — `restore`).
 //
 // The `duplication` flag the pending screen paints asks whether the ticket's machine already has an
-// open maintenance ON THE TICKET'S DAY (the day it was received, the day accept opens it on — D6),
-// any branch. A WARNING ONLY since 2026-11-02 (port doc OD-1c: «في الصيانة عايزك تسمح إنه يضيف أكتر
-// من صيانة عادي»): accepting such a ticket opens another maintenance for the machine, as the legacy
-// did. From 2026-10-13 to then the owner's rule (OD-1) refused it and left it pending.
+// open maintenance ON THE TICKET'S DAY (the day it was received — the day accept opens it on when
+// it is accepted the same work day, D6 as amended 2026-12-09), any branch. A WARNING ONLY since
+// 2026-11-02 (port doc OD-1c: «في الصيانة عايزك تسمح إنه يضيف أكتر من صيانة عادي»): accepting such a
+// ticket opens another maintenance for the machine, as the legacy did. From 2026-10-13 to then the
+// owner's rule (OD-1) refused it and left it pending.
 import {
   type AtmMailRestoreRefusalDto,
   type AtmMailRestoreRefusalReason,
@@ -28,6 +29,7 @@ import { diffChanges } from '../../../shared/utils/diff';
 import { assertNoBranchMoveRunning } from '../branch-links/move-fence';
 import { actorName } from '../shared/atm-context';
 import { openDayOf } from '../shared/open-operation';
+import { mailAcceptOpenTime } from '../shared/past-work-day';
 import { cairoDateString } from '../shared/cairo-time';
 import { atmMaintenanceService, isMailTicketTaken } from '../maintenances/maintenance.service';
 import { atmMaintenanceRepository } from '../maintenances/maintenance.repository';
@@ -142,7 +144,9 @@ class AtmMailTicketService {
 
   /**
    * Accept (contad_app.js:2797-2846): one maintenance row per accepted ticket — open time = the
-   * ticket's received time (decision D6), service = the issue text, zone/reference empty — then
+   * ticket's received time (decision D6) when the ticket is accepted on the work day it was
+   * received, the accept's instant when on a later one (2026-12-09, `mailAcceptOpenTime`) —
+   * service = the issue text, zone/reference empty — then
    * the ticket flips to accepted with the decider recorded. Already-decided tickets in the
    * selection are skipped, which is what the legacy's `status:0`-only screen guaranteed by
    * construction.
@@ -189,7 +193,7 @@ class AtmMailTicketService {
                         bankName: ticket.bankName,
                         machineName: ticket.machineName,
                         area: ticket.area,
-                        openedAt: ticket.receivedAt,
+                        openedAt: mailAcceptOpenTime(ticket.receivedAt, new Date()),
                         serviceType: ticket.issueText,
                         mailTicketId: ticket._id,
                       },
@@ -361,10 +365,12 @@ class AtmMailTicketService {
 
   /**
    * Live duplication for a set of tickets: "this machine has an OPEN maintenance on the ticket's
-   * day" — the Cairo day it was received, which is the day accept would open it on (D6) — in any
-   * branch. A warning (OD-1c): accept opens another one all the same. One query per distinct day on
-   * the page. A code only goes in and a yes/no comes out, so a maintenance in a branch the reader
-   * cannot see flags the row without describing anything.
+   * day" — the Cairo day it was received, the day accept opens it on when it is accepted the same
+   * work day (D6; a ticket accepted on a later work day opens at the accept, 2026-12-09, and the
+   * question is left as it was by the owner's decision) — in any branch. A warning (OD-1c):
+   * accept opens another one all the same. One query per distinct day on the page. A code only
+   * goes in and a yes/no comes out, so a maintenance in a branch the reader cannot see flags the
+   * row without describing anything.
    */
   async duplicationFor(tickets: readonly AtmMailTicketDoc[]): Promise<Map<string, boolean>> {
     const byDay = new Map<string, AtmMailTicketDoc[]>();

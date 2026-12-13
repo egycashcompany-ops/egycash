@@ -9,6 +9,62 @@ its entry here in the same PR.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The odometer page no longer reads the whole log on every refresh** (owner, 2026-12-13:
+  «فهرس جديد على {vehicleId, date}، فيبقى العدّ والبحث بالعربية مباشر من غير ما يفتح السجلات»;
+  «القراءة السابقة تتجاب بطلب صغير لكل عربية (آخر قراءة بس، limit 1)، بدل ما يقرا كل التاريخ القديم»;
+  «منع تكرار الطلب في الصفحة»). Atlas's profiler had each open of `/fleet/odometer` reading ~84,000
+  documents and spending ~2 s in the database: the alarm projection's per-car reads were each one
+  `$group` over the whole fleet's history (`latestReadings` 24,435 documents for 101 rows,
+  `lowerBoundsAt` 17,744 for 99 cars), and they ran twice.
+  - **Each car's one row, from the key.** Three indexes on `fleet_odometer_logs`, partial on live rows,
+    each holding one question's order whole — the car, the order, the tie-break, and `outReading` so
+    «on the chain» is answered by the key:
+    `ix_live_vehicle_reading` `{ vehicleId, outReading: -1, date: -1, _id: -1 }`,
+    `ix_live_vehicle_chain` `{ vehicleId, outReading: -1, _id: -1, date: 1 }` and
+    `ix_live_vehicle_date` `{ vehicleId, date: -1, _id: -1, outReading: 1 }` — new names, built at
+    boot by the Fleet index step. The car's latest and newest reading are two distinct scans (one key
+    and one row per car); the lower bound before a day is a `$limit: 1` per car that opens no row;
+    the days without a reading are a count per car from the index alone. The per-car questions travel
+    as one command (`$unionWith`, at most 500 cars each). On a register of 110 cars × 260 days
+    (`tests/integration/fleet-odometer-per-car.spec.ts`, mongod 8.0.4): the latest reading 28,340
+    documents / ~105 ms → 220 / ~4 ms, the bounds ~21,100 / ~80 ms → 0 / ~22 ms each; the answers are
+    identical to the pipelines they replace, which the spec keeps as its reference over 30
+    randomised registers (ties on the reading and the day, deleted rows, days with no reading,
+    closing readings missing or below, both cuts, a car asked twice, ids with no rows, the empty
+    question). The latest and the newest reading are two scans in one command, read at
+    `snapshot` so a reading saved between them cannot make a healthy car show «أعلى قراءة ليست أحدث
+    قراءة» for one refresh (under a writer: 0 split cars in ~300 reads, against ~300 at the default
+    read concern).
+  - **One read got slower, recorded:** the days without a reading open no row now (278 → 0) but take
+    longer — a count per car is a `$unionWith` branch per car, each parsed and planned on its own:
+    ~8 ms → ~35 ms on mongod 8.0.4 (~5 → ~9 ms on 7.0). It runs beside the bounds, and the page as
+    a whole reads far less; going back to one `$or` (a few hundred rows opened — on 8.0 exactly the
+    rows it counts) is left to the owner.
+  - **The dashboard's «بلا قراءة» step 1** (`vehiclesReadSince`) orders by the day before grouping by
+    the car, so its distinct scan runs on `ix_live_vehicle_date` — one key per car. Grouped bare, it
+    took `ix_live_vehicle_reading` once that index existed and walked each unread car's whole
+    history: the whole index (~19,600 keys) the morning after a holiday, now ~100.
+  - **One alarm projection per view.** A view ordered by «فارق عداد الصيانة» or filtered by «الإنذار»
+    — both remembered across visits — had the projection computed by the list (to order or pick the
+    rows) and again by `GET /fleet/odometer/alarms` for the column, and a third time by the total under
+    the filter. `GET /fleet/odometer` now hands back in its `meta` what such a request computed anyway
+    (`FleetOdometerListMetaDto`: the projection's rows for the cars on the page, and under the filter
+    the total), and the screen asks neither `/alarms` nor `/summary` in that view; the Excel collects
+    each page's rows. A plain view asks `/alarms` as before and the list computes nothing of it. The
+    total reads every matching row, so the list hands it back only when asked (`withSummary`): the
+    screen asks while it holds no total for the filters (none yet, one a write invalidated, or one
+    older than 30 s), the next pages of the view find it and ask nothing, and the Excel walk never
+    asks.
+  - **No request for a view about to be replaced.** On a bare arrival the screen restores the
+    remembered view in an effect, one render late, and used to ask the list and the total for the
+    bare view first. `useRememberedFilters` now says when a render is that arrival
+    (`restoresOnArrival`), and the odometer log asks nothing until the stored view is back.
+  - Not added: the Performance Advisor's `{ isDeleted, driver1EmployeeId, date, _id }` and
+    `{ …driver2EmployeeId… }` for the driver filter — measured (a page of one driver: ~1,000 rows
+    read → 25; its month's total ~2,900 → none), but outside the three points approved.
+
 ### Security
 
 - **Two MongoDB driver advisories are waived until 2027-01-08.** «سماح 30 يوم + ترقية لوحدها».
@@ -221,6 +277,43 @@ its entry here in the same PR.
     job titles and roles of «القادة والأخصائيون» (until a person's role is set he is in neither pool,
     and the save refuses him). Rollback: revert; the two collections stay, read by nothing, and every
     day saved meanwhile stays as saved. Cash transfer's «الطاقم الثابت» is unchanged. (S14)
+
+- **«عهدة السلاح»: a new register of the company's weapons and who is holding each one**
+  (security module, SEC-7; `docs/12-planning/security-module-design.md` §3.6). It is not the
+  weapon-licence register beside it: that one says a man may carry a weapon, this one says which
+  weapon he was given.
+  - **Each weapon is entered once, by its number.** The number is the weapon's identity: it cannot
+    be entered twice, and it cannot be edited — a mistyped one is withdrawn and entered again,
+    which frees the number for re-use.
+  - **Handing over and taking back are recorded with the day they happened**, not the day they were
+    typed. A sheet from 2021 entered today stays dated 2021, and the register prints «مُسلَّم من»
+    with that date rather than claiming it is today's position.
+  - **A weapon's whole history is kept.** Taking it back closes the entry; it never deletes one, so
+    everybody who has ever held it stays on its record.
+  - **Who holds a weapon is read from that history**, so the register can never disagree with it.
+  - The screen refuses what the armoury refuses: a weapon cannot be handed to two people, handed to
+    somebody who has left, taken back before it went out, or withdrawn while somebody has it.
+  - **Handing a weapon over is its own permission**, separate from editing the register: a company
+    can let a clerk keep the register tidy without letting them move weapons.
+
+- **«فحص من انتهت خدمتهم»: who is on the fingerprint machines and no longer works here** (IT ›
+  أجهزة البصمة › `/it/fingerprint-machines/leavers`). The owner asked for a page where he runs the
+  check himself at any time, reviews the people it finds, removes them from the machines with one
+  click, and an automatic mode he can switch on or off.
+  - **The list is never stored.** «Check now» rebuilds it from each machine's own people list, the
+    employee records and the attendance enrolments. Somebody rehired under another code is not
+    listed.
+  - **No backup, no removal.** A removal saves the person's fingerprints, sealed, before it deletes
+    them from the machine, and can put them back. The backups are kept with no expiry;
+    «حذف البصمات المحفوظة» deletes one for good, asks first, and is audited.
+  - **The rules are read three times**: for the list, at the press, and again when the command is
+    made. A queued removal the rules no longer allow is closed as cancelled, not failed.
+  - **The automatic mode ships off**, with a switch per branch (no branch ticked means none), a
+    grace period (3 days), a limit per run (20; above it nobody goes and the run waits for a person)
+    and a dry run. «Run a dry run now» never removes anybody: the server forces the dry run.
+  - Read with `itFingerprint.view`; everything that changes a machine, a backup or the switch needs
+    `itFingerprint.manage`. No new permission. The removals collection (`it_fp_removals`) is purged
+    by the workforce reset.
 
 - **«مهمات الموظفين»: only IT staff can be given a task; faces with first names; zoom on images**
   (design §13). The owner asked: «عايز بس اسماء اللى فى إدارة تكنولوجيا المعلومات هى اللى تظهر للى
@@ -1099,6 +1192,74 @@ its entry here in the same PR.
     optional.
 
 ### Changed
+
+- **Fleet «الرئيسية» (`/fleet`, «لوحة تحكم الحركة») opens by its own key, `fleetDashboard.view`**
+  (`docs/12-planning/fleet-module-design.md` §7, rev 1.29). The owner (2026-12-13): «انا عاوز كلمة
+  الشاشة الرئيسيه دى اللى هى فى الحركة اللى هى الداش بورد اقدر افتحها لناس معينه وناس لا زى اى
+  شاشة». His answers: «اللي يخص شاشاته بس», «محدش لحد ما أديها», «دلوقتي في PR لوحده».
+  - **The key.** «عرض الرئيسية» / "View fleet home", on its own page «الرئيسية» / "Home" — first
+    under «الحركة» in the roles editor. It asks the `/fleet` route (alone), the navigation row
+    «الرئيسية» (until now `fleetVehicle.view`; a stored row still on that key is corrected at boot,
+    a key an administrator chose is kept), and both dashboard reads, `GET /fleet/dashboard/now` and
+    `/period`, BEFORE their section keys (403 without it, audited with the key).
+  - **Inside, nothing changes.** Every tab and figure still shows only with its own screen's keys,
+    exactly as before; the new key opens the screen and shows nothing by itself. A holder of the
+    key with no part key sees the page's existing empty state («لا يوجد ما يُعرض في اللوحة»), and
+    the page asks him no read.
+  - **At deploy nobody holds it but the system administrator** — the Super Admin role tracks the
+    whole catalog at boot; no migration and no seed grants it to any other role. Every other Fleet
+    user loses «الرئيسية» (the row and the page) until granted, and keeps every other Fleet screen.
+  - **Rollout step:** «أعطِ الصلاحية الجديدة لمن يحتاج الرئيسية — لا أحد يراها بعد النشر غير مدير
+    النظام». No setting, no event, no data changed.
+
+- **ATM boards: «أيام سابقة لم تُغلق» is gone — the boards show the current work day, 06:00 → 06:00
+  Cairo** (`docs/12-planning/atm-operations-port.md` OD-2, D4 and D6 amended). The owner
+  (2026-12-09): «فى التغذيات والصيانة بتوع ATM /atm/replenishments /atm/maintenance مش عايز "أيام سابقة
+  لم تُغلق" الماكينات اللى يعدى عليها اليوم ومتتقفلش .. متظهرش خلاص». His three answers: «إخفاء فقط»;
+  the day ends at 06:00, the end of the night shift, not at midnight; «تظهر النهارده».
+  - **Hidden, not closed.** `GET /atm/{replenishments|maintenances}/board`, the paged list and
+    `/facets` answer only the open rows opened since the current work day began (06:00 Cairo,
+    `atmCurrentWorkDayStart` in the contracts' `atm-work-day.ts`) or later: a row opened at 20:00
+    and still open at 02:00 is shown until 06:00. The board's cap and `totalItems` count only what is
+    shown. A row of a passed work day stays open in the log; the daily report still counts it open
+    on its day, and the mail duplicate warning and the leader cascade still see it.
+  - **Nothing is born hidden.** Refused 422 with one wording each, exported for the screens as
+    `ATM_PAST_WORK_DAY_MESSAGES` (contracts): an open whose open time falls on a passed work day — a
+    replenishment force date before the current work day, a maintenance datetime before its 06:00,
+    any line of a batch (`open`); an edit moving an open row's open time onto one, single or bulk
+    (`move`); a reopen from the done pages of a row of one — «لا يمكن إرجاع عملية من يوم سابق.»
+    (`reopen`). Other edits of such a row, and its unchanged open time, still save — unchanged to
+    the minute, since the edit dialog's box holds no seconds (`refusePastWorkDayMove`).
+  - **A late mail opens today.** Accepting a mail ticket on the work day it was received opens the
+    maintenance at its received time, as before; on a later work day, at the accept. The ticket
+    keeps its `receivedAt`.
+  - **The force date's «today» is the work day.** A replenishment force date equal to the current
+    work day opens now, and any later date at 06:00 of that date (`resolveReplenishmentOpenTime`).
+    The two differ from the calendar only from 00:00 to 06:00: at 01:30 on the 10th the 9th opens
+    now («اليوم») and the 10th at 06:00 this morning («غدًا»), as the 10th did at 23:59 the evening
+    before. Before, the 10th opened at 01:30, in the work day that ends at 06:00, and was hidden still
+    open before the day shift it was queued for. The form's date box starts at the current work day
+    and, until the reader picks a date, moves with it at 06:00 (sending no date: now).
+  - **The screens.** The day switch has no «أيام سابقة لم تُغلق» button (a link with `?day=earlier`
+    opens on today), and its views count by the work day (`apps/web/src/modules/atm/lib/board-day.ts`);
+    a row the browser still holds leaves at 06:00 without waiting for a read. The force date, the
+    maintenance open time and the edit dialogs' open time start at the current work day (`min`) and
+    say the server's sentence on the field before anything is sent (`lib/open-time-input.ts`); an
+    edit dialog held open across 06:00 still saves a row's own time left as it was. The single-row
+    edit dialogs now send the open time only when the reader changed it (`changedOpenTime`): sent
+    back untouched — the box holds no seconds — it read on the server as a move, so a
+    replenishment's new leader with «الوردية» ticked was neither cascaded nor written, under a
+    «تم الحفظ» (a fault older than this change). The done pages draw «إعادة فتح» off, its title
+    giving the reason, for a row of a passed work day.
+  - **The branch move** no longer counts a hidden open replenishment or maintenance as work that
+    holds a twin («نقل البيانات», `machineTwinOpen`): nothing on a screen could close it.
+  - **Indexes.** The board reads are served by `ix_open_board_day` { openedAt } and
+    `ix_branch_open_board_day` { branchId, openedAt }, both partial on the open live rows, which
+    replace the board-order `ix_open_board` / `ix_branch_open_board`: with those still in place the
+    planner read a busy board through them and fetched every hidden row (measured: 7,810 documents
+    for the 1,800 rows of a company-wide board, 3,900 for a branch's 900; now 1,800 and 900). The
+    ATM boot index step builds the new ones and drops the old by name; dropping an index removes no
+    row. Suite `tests/integration/atm-board-work-day.spec.ts`.
 
 - **The ATM crew by job title, and «احتياطي»** (`docs/12-planning/atm-crew-board.md` §21, S13; the
   owner, 2026-12-08: «atm/crew-roles عاوز اى حد الوظيفة بتاعته فى الوظايف دى ما عدا مدير القطاع يظهر

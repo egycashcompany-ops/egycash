@@ -6,6 +6,7 @@ import { logger } from '../../../infrastructure/logging/logger';
 import { captureError } from '../../../infrastructure/observability/sentry';
 import { auditService, type AuditEntry } from '../../../platform/audit';
 import { PartialCreateError, type CreateManyResult } from '../../../shared/base/base.repository';
+import { refusePastWorkDayOpen } from './past-work-day';
 
 /** One line the open will write: the machine code the request named, and the row it becomes. */
 export interface OpenLine<T> {
@@ -27,12 +28,24 @@ export interface OpenLine<T> {
  * Any other failure is thrown, as before — but only AFTER the rows that landed anyway are audited:
  * the insert is unordered, so they are in the log whatever the request answers, and a row nobody
  * recorded opening is exactly what the audit trail exists to rule out.
+ *
+ * NO LINE IS WRITTEN ONTO A WORK DAY THAT HAS PASSED at `now` (the owner, 2026-12-09): such a row
+ * would be open below the boards' floor, on no screen. Both opens refuse it before they build their
+ * lines (`refusePastWorkDayOpen`); this is the batch write's own guarantee whoever calls it — one
+ * line's open time refuses the whole batch, before the insert, with the same message. `now` is the
+ * caller's, so an open made at «now» an instant before 06:00 is judged by the same clock it was
+ * opened by.
  */
 export const insertOpenLines = async <T>(
   lines: readonly OpenLine<T>[],
   write: (docs: Partial<T>[]) => Promise<CreateManyResult<T>>,
   auditOf: (doc: T, line: OpenLine<T>) => AuditEntry,
+  now: Date = new Date(),
 ): Promise<{ opened: T[]; alreadyOpenCodes: string[] }> => {
+  for (const line of lines) {
+    const openedAt = (line.doc as { openedAt?: unknown }).openedAt;
+    if (openedAt instanceof Date) refusePastWorkDayOpen(openedAt, now);
+  }
   let result: CreateManyResult<T>;
   let failure: { error: unknown } | null = null;
   try {

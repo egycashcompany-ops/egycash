@@ -1163,6 +1163,13 @@ const odometerFilters = {
 export const ListFleetOdometerQuerySchema = PaginationQuerySchema.extend({
   /** Several columns at once — see `parseFleetSort`. `sortBy`/`sortDir` still carry the first. */
   sort: fleetSortQuery(),
+  /**
+   * Hand back the total over the same filter (`FleetOdometerListMetaDto.summary`) — honoured only
+   * under an `alerts` filter, where the list computed the alarm projection anyway. OPT-IN, because
+   * the total reads every matching row: the screen asks for it while it holds no total for these
+   * filters, never on the next page of the same view, and the Excel walk never does.
+   */
+  withSummary: booleanQuery().optional(),
   ...odometerFilters,
 }).strict();
 export type ListFleetOdometerQuery = z.infer<typeof ListFleetOdometerQuerySchema>;
@@ -1187,6 +1194,29 @@ export interface FleetOdometerSummaryDto {
   invalidRows: number;
   /** Chain rows still open (km = null). */
   openRows: number;
+}
+
+/**
+ * The per-car maintenance figures a register may be ORDERED by — «فارق عداد الصيانة» and «المتبقي».
+ * Ordering by one makes the list compute the whole fleet's alarm projection to sort with, as
+ * filtering by `alerts` does; the screen reads this list to know when its own list will.
+ */
+export const FLEET_ALARM_SORT_KEYS = ['alarmSinceService', 'alarmRemaining'] as const;
+export type FleetAlarmSortKey = (typeof FLEET_ALARM_SORT_KEYS)[number];
+
+/**
+ * `GET /fleet/odometer`'s `meta`: the page block — and, on a request that computed the alarm
+ * projection to order or filter its rows, what the screen would otherwise have asked the
+ * projection a second time for (owner, 2026-12-13: «منع تكرار الطلب في الصفحة»):
+ *   • `alarms` — the projection's rows for the cars ON THIS PAGE (a car the projection does not
+ *     cover is absent, as from `GET /fleet/odometer/alarms`);
+ *   • `summary` — on a request filtered by `alerts` that asked for it (`withSummary`), R-14 over
+ *     the same filter, as `GET /fleet/odometer/summary` answers it.
+ * Absent on every other request: the screen then asks those two as before.
+ */
+export interface FleetOdometerListMetaDto extends PageMeta {
+  alarms?: FleetMaintenanceAlarmDto[];
+  summary?: FleetOdometerSummaryDto;
 }
 
 // ── Maintenance alarm (FR-3 — derived, never stored) ────────────────────────

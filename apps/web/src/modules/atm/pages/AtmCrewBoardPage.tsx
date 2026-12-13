@@ -31,9 +31,10 @@
 //     (the server checks each against the caller's grants — a branch sent from here is no security
 //     fact).
 //
-// NOT CARRIED (§1.4, told to the owner): «الطاقم الثابت», «ألوان الأنواع», the direction box's «إضافة
-// إلى القائمة», the «محصنات» counts. Nothing is written until «حفظ»: the whole day of the branch, with
-// the version and the `filedAs` the board answered (§8.7).
+// NOT CARRIED (§1.4, told to the owner): «ألوان الأنواع», the direction box's «إضافة إلى القائمة», the
+// «محصنات» counts. («الطاقم الثابت» left this list with §22: a page of its own, /atm/standing-crew,
+// that this board shows by itself on a day never saved — below.) Nothing is written until «حفظ»: the
+// whole day of the branch, with the version and the `filedAs` the board answered (§8.7).
 //
 // `?date=` and `?branch=` are what the URL holds: an empty date means TOMORROW on the Cairo calendar,
 // resolved by the server (DA-1); the branch is remembered, the day never.

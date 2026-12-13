@@ -964,10 +964,28 @@ are in `docs/12-planning/atm-crew-board.md` (D5–D12, §8–§10); what follows
   changed («نقل الاموال ليه قادة واخصائيين تانيين ملكش دعوة به دلوقتى هبقى ابعتهملك»): S8 stays by
   department, so a titled ATM person in a cash-transfer department is offered on both crews until the
   owner sends cash transfer's titles (`atm-crew-board.md` §21, G-35).
-- **Not carried in v1** (told to the owner): «الطاقم الثابت» (ATM has none yet), «ألوان الأنواع»
-  (the type colours stay editable on «البيانات المرجعية» → «أنواع التشغيل»), the direction box's
-  «إضافة إلى القائمة», and the «محصنات» counts. Nothing downstream reads the ATM plan yet — not
-  Control's crew lines, not the leader pickers.
+- **«الطاقم الثابت للصراف الآلي» (2026-12-08 and 2026-12-09,** `atm-crew-board.md` §22**).** The
+  owner: «/atm/crew-board عاوز اعمل منها الطاقم الثابت برضو», and, asked, «لا عاوزها زى الحركه كدا» —
+  like Fleet's «الطقم الثابت», not cash transfer's load button. The legacy had none, so nothing is
+  ported. `/atm/standing-crew` keeps, per branch, each active ATM van's usual «صباحي» (or «صباحي
+  ومسائي») crew and, with «+», its «مسائي» crew (the owner: «صباحي ومسائي»), with everything in the
+  row — the crew, «القطاع», «الاتجاه», «التوقيت», «النوع», the shift and the row's colour («كل حاجة في
+  الصف», «يحفظ اللون كمان») — set with the board's own body and rules, and saved whole under a version.
+  On every day no branch filed as the board's ever saved, the board opens with it by itself («يظهر
+  لوحده زي الحركة»): computed on each read, never written, cut by that day's facts with the save's own
+  checks, and marked «الطاقم الثابت» with what was not carried counted and named. A van Fleet did not
+  roster is brought on with its crew unless the workshop holds it that day («تظهر بطاقمها»), and a van
+  Fleet rosters while it is in the workshop keeps its row without its crew; a past day nobody saved
+  shows it as it is now, marked as no record («الطاقم الثابت بعلامة»); a saved day stays as saved, and
+  from then the standing crew no longer reaches it. The board's grants (`atmCrew.view`,
+  `atmCrew.plan`); two collections, `atm_standing_crews` (a row per van and van slot, with no branch:
+  it follows the van's branch in Fleet) and `atm_standing_crew_heads` (the per-branch version). Cash
+  transfer's «الطاقم الثابت» is unchanged.
+- **Not carried in v1** (told to the owner): «ألوان الأنواع» (the type colours stay editable on
+  «البيانات المرجعية» → «أنواع التشغيل»), the direction box's «إضافة إلى القائمة», and the «محصنات»
+  counts. («الطاقم الثابت» was on this list until the owner asked for it on 2026-12-08; it is the
+  bullet above.) Nothing downstream reads the ATM plan yet — not Control's crew lines, not the leader
+  pickers.
 
 ## 7. Migration (ATM-7 — delivered)
 

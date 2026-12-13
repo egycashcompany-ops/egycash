@@ -171,6 +171,53 @@ its entry here in the same PR.
 
 ### Added
 
+- **«الطاقم الثابت للصراف الآلي» — the ATM standing crew, shown by itself on every day not yet saved**
+  (`docs/12-planning/atm-crew-board.md` §22, S14). The owner, 2026-12-08: «/atm/crew-board عاوز اعمل
+  منها الطاقم الثابت برضو», and, asked, «لا عاوزها زى الحركه كدا» (like Fleet's, not cash transfer's
+  load button), «صباحي ومسائي», «كل حاجة في الصف» and «يظهر لوحده زي الحركة»; 2026-12-09: «الطاقم
+  الثابت بعلامة», «تظهر بطاقمها» and «يحفظ اللون كمان».
+  - **The page.** `/atm/standing-crew`: one branch, no date, «الفرع» first and remembered. Every active
+    ATM vehicle of the branch is a row — its «صباحي» (or «صباحي ومسائي») crew and, with «+», its «مسائي»
+    crew, drawn as one card — with «القائد», «أخصائي 1», «أخصائي 2», «القطاع», «الاتجاه», «التوقيت»,
+    «النوع», the shift and the row's colour, set by drag and drop with the crew board's own pieces and
+    rules (one person a slot; a specialist may take the leader's slot, a leader never a specialist's;
+    «احتياطي» in «القائد» only; one row a shift per person; one «صباحي» and one «مسائي» row per
+    vehicle). The standing crew asks no day: nobody is faded as absent, and the workshop is only said
+    on the vehicle's card («في الصيانة اليوم»). «حفظ» saves the whole page under its version: if
+    another desk saved first, its changes are shown with yours to check (409
+    `ATM_STANDING_CREW_STALE`). Excel, as the sheet «الطاقم الثابت».
+  - **The crew board shows it by itself.** On a day no branch filed as the board's has ever saved,
+    «لوحة تشغيلة الصراف الآلي» opens with the standing crew, marked «الطاقم الثابت» — computed on each
+    read, never written. A vehicle with a standing crew that Fleet did not roster that day is brought
+    on with its crew. «حفظ» is live on such a day untouched («حفظ هذا اليوم كما يظهر، فلا يتغيّر إن
+    تغيّر الطاقم الثابت»); saving a day, even one row of it, saves that day only, and from then the
+    standing crew no longer reaches it (there is no button to put it back). A change to the standing
+    crew reaches every day not yet saved, today included, and an open board as soon as it hears the
+    change. A saved day shows as it was saved, even emptied. A past day nobody saved shows the
+    standing crew as it is now, view only, with words that say it is not a record of that day, and no
+    record mark. A projected day's Excel sheet carries the mark's words under its table.
+  - **The colour is kept** («يحفظ اللون كمان»): each row's hand-picked colour, an evening row's too,
+    shows on every day not yet saved; a day changed and saved keeps its own.
+  - **What a day leaves off, and says** — «· لم يُنقل N» on the mark, and one line each in the board's
+    own refusal words: a vehicle off the day's roster and in the workshop, or one another branch's
+    saved row holds in that shift; a person absent or on leave that day, no longer employed, not of
+    the branch's ATM crew, with no role set on «القادة والأخصائيون», whose role no longer fits the slot,
+    seated by another branch in a clashing shift, or seated twice in one shift; an archived or deleted
+    sector or type; a direction the board would refuse. A vehicle Fleet still rosters while it is in
+    the workshop keeps its row that day without its crew. A vehicle Fleet moves to another branch
+    takes its standing rows there; whoever is not of the new branch's crew is named on the seat and
+    not carried.
+  - **Rollout.** (1) Indexes: `db:sync-indexes` (the Railway pre-deploy step) reports
+    `atm_standing_crews.ux_vehicle_slot` and `atm_standing_crew_heads.ux_branch` as missing; build them
+    with `INDEX_SYNC_MODE=apply` (the boot builds them too). Then reload every open crew-board tab
+    before the first standing save: a tab opened before this release draws such a day blank, and its
+    save would keep that day off the standing crew. (2) Grants: no new key — `atmCrew.view` opens the
+    page and `atmCrew.plan` saves it, as on the board; one navigation row and one overview card, right
+    after the board's. (3) Fill the standing crew per branch on «الطاقم الثابت للصراف الآلي», after the
+    job titles and roles of «القادة والأخصائيون» (until a person's role is set he is in neither pool,
+    and the save refuses him). Rollback: revert; the two collections stay, read by nothing, and every
+    day saved meanwhile stays as saved. Cash transfer's «الطاقم الثابت» is unchanged. (S14)
+
 - **«مهمات الموظفين»: only IT staff can be given a task; faces with first names; zoom on images**
   (design §13). The owner asked: «عايز بس اسماء اللى فى إدارة تكنولوجيا المعلومات هى اللى تظهر للى
   ممكن يتم إسناد إليهم المهام», «الصور فى التعليقات عايز إمكانية إنى أنعمل عليها Zoom» and «كمان
@@ -405,8 +452,8 @@ its entry here in the same PR.
   and an evening row, never two rows of one shift. The pools keep their search only. Carried from
   «لوحة التشغيلة»: a past day as a record, the counts, a row without a van, Excel (with a «الوردية»
   column), «تراجع», «تبديل», the save with its version, live updates between desks and the absence
-  warnings. Not carried: «الطاقم الثابت», «ألوان الأنواع», the direction box's «إضافة إلى القائمة» and
-  the «محصنات» counts. `/atm/crew-roles` lists the branch's ATM staff, each set «قائد» or «أخصائي» with
+  warnings. Not carried: «ألوان الأنواع», the direction box's «إضافة إلى القائمة» and the «محصنات»
+  counts («الطاقم الثابت», listed here at first, is carried since S14, see «Added»). `/atm/crew-roles` lists the branch's ATM staff, each set «قائد» or «أخصائي» with
   one press, saved at once; a person not set yet reads «أخصائي», marked «لم يُحدَّد بعد», and the
   board offers him in neither pool until his role is set there (see «Changed»: the crew roles set by
   hand). The card «موظفو الصراف الآلي — قائمة القائد» now

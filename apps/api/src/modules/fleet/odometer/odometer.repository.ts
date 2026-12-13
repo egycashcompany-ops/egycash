@@ -699,7 +699,9 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
     }
     if (query.driverEmployeeIds !== undefined) {
       // EITHER slot. "Which days did this person drive?" is one question, and answering it only
-      // for the morning shift would silently drop half the days they actually worked.
+      // for the morning shift would silently drop half the days they actually worked. Each branch
+      // has its own index (`ix_live_driver1_date`, `ix_live_driver2_date`): an `$or` is indexed
+      // only when every branch is, so a third slot needs a third index.
       const ids = query.driverEmployeeIds.map((id) => new Types.ObjectId(id));
       clauses.push({
         $or: [{ driver1EmployeeId: { $in: ids } }, { driver2EmployeeId: { $in: ids } }],

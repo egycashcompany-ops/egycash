@@ -48,6 +48,15 @@ and the Recruitment feature set. Visual relationships: [ER Diagrams](er-diagrams
   values; a declaration whose keys are indexed under another name, or whose name exists with
   another definition, is reported as a conflict or as drift and left as it is
   (`shared/base/index-sync.ts`).
+- A partial filter may use only what MongoDB builds: equality (null included), `$in`,
+  `$exists: true`, `$type`, `$gt`/`$gte`/`$lt`/`$lte`, `$and`, `$or`. `$ne`, `$nin`, `$not`,
+  `$exists: false`, `$regex` and `$nor` are refused at build time (CannotCreateIndex 67, measured
+  on 7.0 and 8.0) — silently in development, where `autoIndex` swallows the refusal. Write «every
+  status but X» as `$in` of the others, from one exported list the query spreads too: a partial
+  index serves only a query whose predicate implies its filter. `$ne` in two filters
+  (`hr_training_enrollments.ux_live_employee_session`, `security_incidents.ix_incident_open`) kept
+  both out of production until 2026-12-13; `tests/integration/partial-index-filters.spec.ts` now
+  builds every declared index on an empty database.
 
 ## 2. Platform Core — key schemas (abridged)
 

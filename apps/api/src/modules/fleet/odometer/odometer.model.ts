@@ -151,6 +151,42 @@ odometerSchema.index(
   { name: 'ix_live_vehicle_date', ...LIVE },
 );
 
+// ── «Which days did this person drive?» — the register's driver filter (owner, 2026-12-13) ─────
+//
+// «أيوه ضيف فهارس السائقين». The driver filter (`logFilter`) is ONE question asked of EITHER slot —
+// `$or: [{ driver1EmployeeId: { $in } }, { driver2EmployeeId: { $in } }]` — on the register's page,
+// its total, its «إجمالي الكيلومترات» and the driver's own profile (its whole history, page by
+// page). With no index on either slot the planner walked `ix_list_date` from the newest day and
+// opened every live row to look at its drivers: a page of one driver read ~1,000 rows to keep 25,
+// and its total read every row of the window — the whole register when no dates were given. An
+// `$or` is indexed only when EVERY branch is, so the two slots are two indexes, one per branch.
+//   • THE PAGE'S ORDER IN THE KEY — the driver, then `date: -1` and the `_id` tie-break, the order
+//     `BaseRepository.list` asks for the screen's opening `date:desc` (`sortDir=asc` walks it
+//     backwards). Each branch hands its rows over already sorted and the server merges the two
+//     (`SORT_MERGE`, a stream per driver per slot): a page reads its own 25 rows and sorts nothing
+//     in memory. A date window bounds the day in the key.
+//   • LIVE ROWS ONLY (partial on `isDeleted: false`), as `ix_live_vehicle_*` above: the register
+//     never lists a deleted row.
+//   • `isDeleted` CLOSES THE KEY, although every entry holds `false`. The soft delete is asked
+//     beside the `$or`, not inside it, and the planner only moves a clause into each branch when
+//     that branch's index has the field. Left out, `isDeleted: false` stayed above the two scans
+//     and every row of the total was opened to read a field the index already guaranteed; in the
+//     key, the total is counted from the keys alone. At the END of the key, not the start: an index
+//     that leads with the soft delete is a candidate for every live query on this collection, and
+//     this one is meant for nothing but a driver.
+// A NEW name each — no index on either slot ever existed, so the boot builder and the deploy's
+// sync build them as missing. The price: two more keys per row written, on a collection that gains
+// a row per car per day. Proved — plans, documents, timings, the write cost — in
+// `tests/integration/fleet-odometer-driver-indexes.spec.ts`.
+odometerSchema.index(
+  { driver1EmployeeId: 1, date: -1, _id: -1, isDeleted: 1 },
+  { name: 'ix_live_driver1_date', ...LIVE },
+);
+odometerSchema.index(
+  { driver2EmployeeId: 1, date: -1, _id: -1, isDeleted: 1 },
+  { name: 'ix_live_driver2_date', ...LIVE },
+);
+
 export const FleetOdometerLogModel = model<FleetOdometerLogDoc>(
   'FleetOdometerLog',
   odometerSchema,

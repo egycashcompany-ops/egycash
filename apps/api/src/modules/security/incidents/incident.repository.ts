@@ -7,7 +7,11 @@ import { Types, type FilterQuery } from 'mongoose';
 import { ymdToUtcDate, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
-import { SecurityIncidentModel, type SecurityIncidentDoc } from './incident.model';
+import {
+  SecurityIncidentModel,
+  unsettledIncidentFilter,
+  type SecurityIncidentDoc,
+} from './incident.model';
 
 /**
  * A Cairo-day window as instants, inclusive at both ends.
@@ -88,14 +92,20 @@ class SecurityIncidentRepository extends BaseRepository<SecurityIncidentDoc> {
       .exec();
   }
 
-  /** How many are open or under review — what a supervisor's screen leads with. */
+  /**
+   * How many are open or under review — what a supervisor's screen leads with.
+   *
+   * The status predicate is `ix_incident_open`'s own filter (`unsettledIncidentFilter`), which is
+   * what lets the server count a branch's from that index — the unsettled rows only — instead of
+   * walking every incident the branch ever filed.
+   */
   async countUnsettled(scope: ScopeSelector, branchId?: string): Promise<number> {
     return this.model
       .countDocuments(
         this.baseFilter(scope, {
           // The register's own `branchId` filter, which the scope beside it can only narrow.
           ...(branchId === undefined ? {} : { branchId: new Types.ObjectId(branchId) }),
-          status: { $ne: 'closed' },
+          ...unsettledIncidentFilter(),
         }),
       )
       .exec();

@@ -233,3 +233,82 @@ describe('no new name collides with one already declared', () => {
     }
   });
 });
+
+// «أيوه ضيف فهارس السائقين» (owner, 2026-12-13). The register's driver filter asks EITHER slot —
+// one `$or`, a branch per slot — and an `$or` is indexed only when every branch is, so each slot has
+// an index of its own: the slot, the page's order and its tie-break, and the soft delete closing the
+// key so the total is counted from the keys. Their plans, the documents they spare and what they
+// cost a write are `tests/integration/fleet-odometer-driver-indexes.spec.ts`; these are the
+// declarations.
+const DRIVER_SLOTS = [
+  { name: 'ix_live_driver1_date', slot: 'driver1EmployeeId' },
+  { name: 'ix_live_driver2_date', slot: 'driver2EmployeeId' },
+] as const;
+
+describe.each(DRIVER_SLOTS)('$name — one slot of the register’s driver filter', (row) => {
+  const odometer = FleetOdometerLogModel as unknown as Model<never>;
+  const keys = [
+    [row.slot, 1],
+    ['date', -1],
+    ['_id', -1],
+    ['isDeleted', 1],
+  ];
+
+  it('is the slot, then the newest day and the `_id` tie-break, then the soft delete — in that order', () => {
+    const [fields] = declared(odometer, row.name) ?? [];
+    expect(Object.entries(fields ?? {})).toEqual(keys);
+  });
+
+  it('serves the order the register and the driver’s profile open on', () => {
+    // `BaseRepository.list` sorts by the column, then `_id` the same way: the key's second and third
+    // fields, in the screen's direction.
+    expect(openingSort('OdometerPage.tsx')).toBe('date:desc');
+    const profile = readFileSync(join(PAGES, 'DriverProfilePage.tsx'), 'utf8');
+    expect(profile).toMatch(
+      /driverEmployeeIds: \[employeeId\],\s+page,\s+pageSize,\s+sortBy: 'date',\s+sortDir: 'desc'/,
+    );
+    expect(keys[1]).toEqual(['date', -1]);
+    expect(keys[2]).toEqual(['_id', -1]);
+  });
+
+  it('ends with the soft delete and never leads with it — it is meant for a driver and nothing else', () => {
+    // Leading with `isDeleted` would make it a candidate for every live query on the collection.
+    const [fields] = declared(odometer, row.name) ?? [];
+    const names = Object.keys(fields ?? {});
+    expect(names[0]).toBe(row.slot);
+    expect(names[names.length - 1]).toBe('isDeleted');
+  });
+
+  it('holds live rows only, and constrains nothing', () => {
+    const [, options] = declared(odometer, row.name) ?? [];
+    expect(options?.partialFilterExpression).toEqual({ isDeleted: false });
+    expect(options?.unique).not.toBe(true);
+    expect(options?.sparse).not.toBe(true);
+  });
+
+  it('is in the Fleet index step’s plan, by name, with its partial filter', () => {
+    const entry = planned('fleet_odometer_logs', row.name);
+    expect(Object.entries(entry?.keys ?? {})).toEqual(keys);
+    expect(entry?.unique).toBe(false);
+    expect(entry?.options['partialFilterExpression']).toEqual({ isDeleted: false });
+  });
+});
+
+describe('the driver filter — every branch of its `$or` has an index', () => {
+  it('each slot the repository asks leads an index of its own, and no slot is left unindexed', () => {
+    const repository = readFileSync(join(HERE, 'odometer/odometer.repository.ts'), 'utf8');
+    const clause = /\$or: \[(\{ \w+: \{ \$in: ids \} \}(?:, )?)+\]/.exec(repository)?.[0] ?? '';
+    const asked = [...clause.matchAll(/\{ (\w+): \{ \$in: ids \} \}/g)].map((m) => m[1]);
+    expect(asked).toEqual(DRIVER_SLOTS.map((row) => row.slot));
+    const odometer = FleetOdometerLogModel as unknown as Model<never>;
+    for (const slot of asked) {
+      const leading = (odometer.schema.indexes() as IndexSpec[]).filter(
+        ([fields]) => Object.keys(fields)[0] === slot,
+      );
+      expect(
+        leading.map(([, options]) => options?.name),
+        slot,
+      ).toEqual([DRIVER_SLOTS.find((row) => row.slot === slot)?.name]);
+    }
+  });
+});

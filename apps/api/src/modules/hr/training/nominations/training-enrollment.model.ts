@@ -14,6 +14,7 @@
 import { Schema, model, type Types } from 'mongoose';
 import { TRAINING_ENROLLMENT_STATUSES, type TrainingEnrollmentStatus } from '@ecms/contracts';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../../shared/base/base.model';
+import { SEAT_HOLDING_STATUSES } from './nomination-rules';
 
 export interface TrainingEnrollmentDoc extends BaseDocFields {
   employeeId: Types.ObjectId;
@@ -58,19 +59,48 @@ const trainingEnrollmentSchema = new Schema<TrainingEnrollmentDoc>(
 );
 
 /**
+ * A seat that still exists, as the database is asked it: one of the seat-holding statuses, and not
+ * deleted. The unique index's partial filter AND the predicate of every read that must use that
+ * index (`findLive`; `countOccupied` agrees with it) — one definition, because a partial index
+ * serves only a query whose predicate implies its filter, and `status: { $ne: 'cancelled' }` does
+ * not imply this (a row with no status matches it). A fresh object per call: Mongoose keeps the
+ * options it is handed.
+ *
+ * `$in`, NOT `$ne`. Until 2026-12-13 this said `{ status: { $ne: 'cancelled' } }`, which MongoDB
+ * refuses in a partial filter (CannotCreateIndex 67 — on 7.0 and 8.0 alike), so the index never
+ * existed in production. Measured then on both: equality, `$in`, `$exists: true`, `$type`, the
+ * comparisons, `$and` and `$or` are built; `$ne`, `$nin`, `$not`, `$exists: false`, `$regex` and
+ * `$nor` are refused (`tests/integration/partial-index-filters.spec.ts`).
+ *
+ * A row with no status, or with one outside the list, is a seat to neither the index nor the
+ * reads — never a state the app writes: `status` is required, from the enum, defaulting to
+ * `enrolled`, on every write path since the collection was created.
+ */
+export const liveSeatFilter = (): {
+  status: { $in: TrainingEnrollmentStatus[] };
+  isDeleted: false;
+} => ({ status: { $in: [...SEAT_HOLDING_STATUSES] }, isDeleted: false });
+
+/**
  * ONE LIVE SEAT PER (person, session), and the partial filter is the whole guard.
  *
  * `cancelled` is excluded so somebody whose seat was taken back can be put in again — which is
  * ordinary, and the reason this is not a plain unique index. Every other status is a seat that
- * still exists, so a second one cannot be created while it does. Two approvals racing for the last
- * seat meet this index, and one of them loses cleanly rather than both winning.
+ * still exists, so a second one cannot be created while it does. Two requests seating the SAME
+ * person in the same session at once — an approval and a direct enrollment, or one submitted
+ * twice — both pass `findLive`, meet this index, and one of them loses cleanly rather than both
+ * winning. It is keyed on the person, so it does not stop two DIFFERENT people taking the last
+ * seat together; capacity is the count in the service.
+ *
+ * The name is the one the `$ne` declaration carried. That declaration was refused by every server,
+ * so no database holds an index of this name, and the deploy step builds it as declared here.
  */
 trainingEnrollmentSchema.index(
   { employeeId: 1, sessionId: 1 },
   {
     name: 'ux_live_employee_session',
     unique: true,
-    partialFilterExpression: { status: { $ne: 'cancelled' }, isDeleted: false },
+    partialFilterExpression: liveSeatFilter(),
   },
 );
 trainingEnrollmentSchema.index({ sessionId: 1, status: 1 }, { name: 'ix_session_status' });

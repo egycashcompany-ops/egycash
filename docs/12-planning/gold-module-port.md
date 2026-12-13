@@ -284,3 +284,102 @@ already on the approved list above. The eleven that survived are fixed in this b
 The refutations are as much a part of the record as the fixes: dropped payload fields nothing
 rendered, dead endpoints no screen called, gold query parameters no caller could send, and the
 soft-delete/validation idioms that are the platform's by design, all stay as they are.
+
+---
+
+## 9. The custody indexes (2026-12-13)
+
+Three unique indexes carry the two custody rules into the database: a drawer's cell and its
+printed number are each unique **within its vault**, and a drawer's key is out to **one** delegate at
+a time. Gold has no index step of its own, so they reach production only through the pre-deploy
+`db:sync-indexes` (`shared/base/index-sync.ts`), which builds a missing index by name, reports a
+same-named one that differs, and never drops.
+
+**What production showed.** Every deploy's sync refused all three as first declared — `ux_cell`
+`{vaultId,row,col}`, `ux_number` `{vaultId,number}`, `ux_active_key_per_drawer` `{drawerId}` partial
+on `{isDeleted:false,status:'active'}` — so none of them has ever existed there, and the rules were
+held by the code alone (the vault's version gate around regenerate/reshape; the key service's
+check-then-insert). The rows it named have ids minted on 2026-06-24 07:48:43 and 2026-07-07
+07:40:36 / 07:42:15, before this module (2026-08-19) or this repository (2026-07-08) existed: no
+ECMS code wrote them. The groups' shape — a cell shared by five rows, three of one second; a number
+by exactly two; one group of live keys, all of the drawers' second — is reproduced exactly by rows
+that carry no `vaultId` / `drawerId` at all (three vault grids loaded in one second with numbering
+continued across them, two laid out again on 07-07): a unique index takes a missing field for null
+and reads every such row as part of one vault, or one drawer, called null. With real `vaultId`s a
+cell would hold two rows, and three rows of one load in one cell is a layout the numbering engine
+cannot produce. It is an inference from ids in a log; nobody has looked at the rows. The log fits a
+second reading as well: rows that share **one string value** as their `vaultId` (the vault's id
+written as 24 hex digits, as an export or a copy between systems can leave it) — and keys one
+string `drawerId` — collide on the old definitions in exactly the same way. Those would be real
+duplicates inside one vault that no ECMS read can see (every read asks for an ObjectId). The log
+cannot tell the two apart (it never prints key values); only the rows, and the boot report below,
+can.
+
+**What changed.**
+
+| Before | Now | Why |
+| --- | --- | --- |
+| `ux_cell`, `ux_number` over every row | `ux_vault_cell`, `ux_vault_number`, partial on `{ vaultId: { $gte: <smallest ObjectId> } }` | The rule is "within its vault"; this covers exactly the rows a vault read can return (`findForVault` asks for one vault by id) and nothing else is filtered out — not `isDeleted`, which no drawer read looks at. |
+| `ux_active_key_per_drawer` | `ux_drawer_active_key`, the same plus `drawerId: { $gte: <smallest ObjectId> }` | Exactly the set the service's check reads (`findActiveForDrawer`). |
+| A second handover racing the first got the platform's bare 409 | It gets gold's own «هذا المفتاح مُسلّم بالفعل إلى …», naming the holder | The index refuses the race; the service answers it as its check would have. |
+
+- **`$gte` of the smallest ObjectId** matches every ObjectId and nothing else (type bracketing). It is
+  used instead of `$type: 'objectId'` because the server proves a plain `{ vaultId: <id> }` implies
+  it, so the board, the count and the key check read the indexes unchanged — on 8.0.4 even a
+  restated `$type` query sorted the board in memory (`shared/reference-filter.ts`).
+- **New names, not new definitions under the old ones**, because the sync builds by name and never
+  rewrites: wherever the old ones were built (a development database, any copy with clean data), a
+  changed definition under the old name would be reported as drift forever and never built. The
+  new ones build beside the old (stricter, harmless, droppable by hand). Production has neither old
+  name, so nothing is left behind there.
+- **No data was changed.** If the rows carry no reference, or name it by a string, the next deploy
+  builds all three over them — the new filters cover an ObjectId only, so the deploy step's warning
+  goes quiet in both readings. If some are real duplicates holding the vault as an ObjectId, the new
+  ones are refused too and named.
+- **The boot report** (`gold-integrity.ts`, started from `server.ts`, read-only, every boot) is what
+  tells the readings apart. Per rule it logs:
+  - the rows the rule does not cover — drawers with no ObjectId `vaultId`, live keys with no
+    ObjectId `drawerId` — split by the reference's BSON type (`missing`, `null`, `string`, other);
+    for strings, how many distinct values, how many are shaped like an id and how many are the id of
+    a stored vault (a stored drawer, for keys), with up to five of those ids; their creation seconds;
+    the field names they carry that ECMS does not declare; and what still points at them;
+  - every group that breaks a rule, grouped as a unique index would group it except that an ObjectId
+    and its own hex string are one reference — split into the groups the index is refused over (two
+    or more rows hold the ObjectId) and the groups it does not see and builds over (the rest name
+    the reference by a string), each with its rows' ids, creation times, bars inside, bar
+    placements, live keys and receiving lines;
+  - drawers of a vault no screen shows; live keys on a drawer that is gone; which of the three
+    indexes exist.
+
+  Ids, counts, BSON type names and field names only — never a number, a cell, a label, or a string
+  reference that is not shaped like an id. A clean database logs one line, `gold integrity: done`.
+- **What «points at it» proves.** References are counted through ECMS's own field names only (a
+  bar's `currentDrawerId` and `history.toDrawerId`, a receiving line's `drawerId`, a key's
+  `drawerId`), holding the drawer's id as an ObjectId or as its hex string. A zero is evidence
+  about those names and those two forms, and about nothing else: a reference under a field name ECMS
+  does not declare is not counted (`undeclaredFields` names such fields on the drawers and keys).
+
+**How to read the next deploy's boot log.**
+
+| The boot report says | What the rows are |
+| --- | --- |
+| `drawers with no ObjectId vault reference`, `referenceTypes: { missing: … }`, and the same for keys; nothing else | The first reading: rows no ECMS read reaches. |
+| also `drawers naming a stored vault by its id as a string`, `drawers sharing a cell … the vault named by a string id` (and number, and keys) | The second reading: real duplicates inside a vault, which the new indexes built over. Each group needs a decision from its ids and references. |
+| `drawers sharing a cell of one vault — ux_vault_cell cannot be built …` (or number, or keys) | Real duplicates holding the vault as an ObjectId; the index stays missing until they are resolved. |
+
+**Left for the owner** — decisions this change does not take:
+
+- what to do with drawers in no vault and keys on no drawer once the report has shown them. No
+  vault board shows them, but the dashboard's and the Keys page's drawer totals count them, and the
+  Keys page lists the keys as out — for any reader whose scope reaches their branch — where they
+  can be returned or removed;
+- if any name their vault or drawer by a string: whether they are that vault's drawers and that
+  drawer's keys. None of the vault board, the key check or the new indexes sees them, so such a
+  drawer's key can be handed over a second time today;
+- any real duplicate the report names;
+- whether regenerating or deleting a vault should be refused while one of its drawers' keys is out.
+  Today it deletes the drawers and leaves the keys out on drawers that no longer exist, so the same
+  physical drawer can have its key handed over a second time.
+
+Proven on mongod 7.0.24 and 8.0.4 by `tests/integration/gold-drawer-key-indexes.spec.ts`, and pinned
+without a database by `src/modules/gold/gold-indexes.spec.ts`.

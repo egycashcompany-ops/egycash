@@ -67,35 +67,50 @@ class GoldKeyHandoverService {
     return { totalDrawers, active, holders, companies };
   }
 
+  /** The refusal names who holds the key — the operator at the counter needs to know who to call. */
+  private async alreadyHandedOver(existing: GoldKeyHandoverDoc): Promise<ConflictError> {
+    const [holders, companies] = await Promise.all([
+      goldRepresentativeRepository.namesOf([String(existing.representativeId)]),
+      goldCompanyRepository.namesOf([String(existing.companyId)]),
+    ]);
+    return new ConflictError(
+      `هذا المفتاح مُسلّم بالفعل إلى ${holders.get(String(existing.representativeId)) ?? '—'} (${companies.get(String(existing.companyId)) ?? '—'}) من قبل`,
+    );
+  }
+
   async create(input: CreateGoldKeyHandover, by: string): Promise<GoldKeyHandoverDoc> {
     const existing = await goldKeyHandoverRepository.findActiveForDrawer(input.drawerId);
-    if (existing !== null) {
-      const [holders, companies] = await Promise.all([
-        goldRepresentativeRepository.namesOf([String(existing.representativeId)]),
-        goldCompanyRepository.namesOf([String(existing.companyId)]),
-      ]);
-      throw new ConflictError(
-        `هذا المفتاح مُسلّم بالفعل إلى ${holders.get(String(existing.representativeId)) ?? '—'} (${companies.get(String(existing.companyId)) ?? '—'}) من قبل`,
-      );
-    }
+    if (existing !== null) throw await this.alreadyHandedOver(existing);
     const drawer = await goldDrawerRepository.findById(input.drawerId);
     if (drawer === null) throw new NotFoundError('Drawer not found');
 
-    const doc = await goldKeyHandoverRepository.create(
-      {
-        companyId: new Types.ObjectId(input.companyId),
-        representativeId: new Types.ObjectId(input.representativeId),
-        vaultId: new Types.ObjectId(input.vaultId),
-        drawerId: new Types.ObjectId(input.drawerId),
-        notes: input.notes ?? null,
-        handedOverByUserId: new Types.ObjectId(by),
-        handoverDate: new Date(),
-        status: 'active',
-        // The key follows the DRAWER's branch, not the operator's — the gold rule.
-        branchId: drawer.branchId,
-      },
-      { by },
-    );
+    let doc: GoldKeyHandoverDoc;
+    try {
+      doc = await goldKeyHandoverRepository.create(
+        {
+          companyId: new Types.ObjectId(input.companyId),
+          representativeId: new Types.ObjectId(input.representativeId),
+          vaultId: new Types.ObjectId(input.vaultId),
+          drawerId: new Types.ObjectId(input.drawerId),
+          notes: input.notes ?? null,
+          handedOverByUserId: new Types.ObjectId(by),
+          handoverDate: new Date(),
+          status: 'active',
+          // The key follows the DRAWER's branch, not the operator's — the gold rule.
+          branchId: drawer.branchId,
+        },
+        { by },
+      );
+    } catch (error) {
+      // Two handovers of one drawer at the same moment both pass the check above, and
+      // `ux_drawer_active_key` refuses the second. Answer it the way the check would have — who
+      // holds the key — rather than as a bare duplicate.
+      if (error instanceof ConflictError) {
+        const holder = await goldKeyHandoverRepository.findActiveForDrawer(input.drawerId);
+        if (holder !== null) throw await this.alreadyHandedOver(holder);
+      }
+      throw error;
+    }
     await auditService.record({
       entityRef: entityRef(String(doc._id)),
       action: 'create',

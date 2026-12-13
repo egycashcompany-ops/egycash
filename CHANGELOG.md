@@ -199,11 +199,17 @@ its entry here in the same PR.
     (`shared/base/index-plan.ts`), so `db:sync-indexes` builds the same indexes. A transaction that
     retries now waits a short, growing pause between attempts (driver 7), within the same 120-second
     limit: latency only.
-  - **Still on driver 6: the test tool only.** `mongodb-memory-server` 10.x (dev) keeps its own
-    mongodb 6.21.0 to start the in-memory server, so a full `npm audit` still lists it; the
-    production audit does not. Removing it means mongodb-memory-server 11 or later, whose default
-    test server is MongoDB 8.2 rather than today's 7.0.24 — a change to every integration run, left
-    for its own pull request.
+  - **No driver 6 left, the test tool included.** `mongodb-memory-server-core` 10.4.3 (dev) asks
+    for `mongodb ^6.9.0` and kept its own 6.21.0 (with bson 6.10.4), so a full `npm audit` (dev
+    included) still listed the two advisories as critical although the production audit did not.
+    The root `overrides` now give it mongoose's driver: under `mongodb-memory-server-core`,
+    `"mongodb": "~7.9"`, mongoose 9.13.4's own range. The lockfile holds one mongodb (7.9.1) and
+    one bson (7.3.4), and a full `npm audit` lists no mongodb or bson advisory.
+    mongodb-memory-server stays 10.4.3 and the test server it starts stays MongoDB 7.0.24: it uses
+    the driver only to connect, start the replica set and shut the server down, and on 7.9.1 the
+    replica set, a transaction and a standalone server start and stop as before. No upgrade to
+    mongodb-memory-server 11 is needed.
+    `src/infrastructure/database/mongodb-driver-tree.spec.ts` fails while a second driver is left.
 
 - **unzipper 0.10.14 → 0.12.5 (GHSA-2756-j7rr-9464, high: Zip Slip in `Extract`)** — fixed, not
   waived. exceljs 4.4.0, the latest release, pins `unzipper@^0.10.11`, so the root `overrides` now

@@ -75,6 +75,23 @@ mailTicketSchema.index(
   },
 );
 
+/**
+ * The filter that finds the ticket a mailbox message filed, by `ux_provider_message`. It names the
+ * index's own `$type` condition: MongoDB uses a partial index only for a query that implies its
+ * filter, and an equality alone does not imply `$type: 'string'`, so `{ providerMessageId: id }`
+ * scanned the whole collection — once for every message of every reading, every minute, and a
+ * message left unread (unmatched, or its branch not switched on yet) is read again each minute and
+ * misses, which is a full scan each time (Atlas Performance Advisor, 2026-12-13: the largest
+ * suggestion, `{isDeleted, providerMessageId}`). Checked with `explain` on mongod 7.0 and 8.0;
+ * `tests/integration/atm-advisor-indexes.spec.ts` pins it. Same rule as `byClientRequestId`
+ * (hr/attendance/regularizations/regularization.model.ts).
+ */
+export const byProviderMessageId = (
+  providerMessageId: string,
+): { providerMessageId: { $eq: string; $type: 'string' } } => ({
+  providerMessageId: { $eq: providerMessageId, $type: 'string' },
+});
+
 export const AtmMailTicketModel = model<AtmMailTicketDoc>(
   'AtmMailTicket',
   mailTicketSchema,

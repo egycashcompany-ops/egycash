@@ -88,6 +88,7 @@ import { fetchWholeVehicleRegistry } from '../lib/whole-vehicle-registry';
 import { writeRefusalOf } from '../lib/write-refusal';
 import { isDuplicateExtraDay } from '../lib/driver-extras';
 import { makeFuelCardThumb } from '../lib/fuel-card-thumb';
+import { asksForTotal } from '../lib/odometer-requests';
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 import { errorMessage } from '../../../shared/lib/errors';
 import { ApiError } from '../../../shared/lib/api-client';
@@ -97,6 +98,7 @@ import { useCan } from '../../../platform/rbac/Can';
 import { useSetSetting } from '../../../platform/settings/settings-api';
 import * as api from './fleet-api';
 import { type FleetListParams } from './fleet-api';
+import { odometerSummaryKey, type OdometerSummaryParams } from './odometer-summary-queries';
 
 const MODULE = 'fleet';
 
@@ -523,13 +525,52 @@ export const useDeleteDriverExtra = () => {
 };
 
 // ── Odometer + maintenance ──────────────────────────────────────────────────
-export const useOdometerLogs = (params: FleetListParams, enabled = true) =>
-  useQuery({
+/** A page of the log, and whether its request asked for the total over its filters. */
+export type OdometerLogsAnswer = api.FleetOdometerLogPage & { askedTotal: boolean };
+
+/**
+ * A page of the log.
+ *
+ * `carryTotalOf` — the register screen under an alarm filter: the filters whose total the list may
+ * hand back with the page (`withSummary`). Decided when the request is SENT, from what the screen
+ * holds under the total's own key (`asksForTotal`), so the decision is not part of the page's key:
+ * the first page of a view asks, the next pages find the total it brought and ask nothing. A total
+ * handed back fills that key, as `/summary` would have.
+ */
+export const useOdometerLogs = (
+  params: FleetListParams,
+  enabled = true,
+  carryTotalOf?: OdometerSummaryParams,
+) => {
+  const qc = useQueryClient();
+  return useQuery({
     queryKey: listKey(MODULE, 'odometer', params),
-    queryFn: () => api.listOdometerLogs(params),
+    queryFn: async (): Promise<OdometerLogsAnswer> => {
+      if (carryTotalOf === undefined) {
+        return { ...(await api.listOdometerLogs(params)), askedTotal: false };
+      }
+      const totalKey = odometerSummaryKey(carryTotalOf);
+      const state = qc.getQueryState(totalKey);
+      const askedTotal = asksForTotal(
+        state === undefined
+          ? undefined
+          : {
+              hasData: state.data !== undefined,
+              isInvalidated: state.isInvalidated,
+              updatedAt: state.dataUpdatedAt,
+            },
+        Date.now(),
+      );
+      const page = await api.listOdometerLogs(
+        askedTotal ? { ...params, withSummary: true } : params,
+      );
+      if (page.summary !== undefined) qc.setQueryData(totalKey, page.summary);
+      return { ...page, askedTotal };
+    },
     placeholderData: (prev) => prev,
     enabled,
   });
+};
 
 export const useExpectedReading = (vehicleId: string, enabled = true) =>
   useQuery({

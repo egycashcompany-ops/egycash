@@ -135,7 +135,10 @@ interviewSchema.index({ branchId: 1, status: 1 }, { name: 'ix_branchId_status' }
 // — a declared scope field with no index is a collection scan on every scoped list.
 interviewSchema.index({ departmentId: 1, status: 1 }, { name: 'ix_departmentId_status' });
 interviewSchema.index({ 'panel.interviewerId': 1, status: 1 }, { name: 'ix_interviewer_status' });
-interviewSchema.index({ stageId: 1 }, { name: 'ix_stageId' });
+// No `{ stageId }` index of its own: `ix_stage_status` above leads with `stageId`, so it serves
+// every read by the stage alone, and the separate `ix_stageId` was only another index to write
+// (Atlas Performance Advisor, 2026-12-13: redundant, never used). The boot drops it by name
+// (`REPLACED_INDEXES`, recruitment.migration.ts).
 
 // I3 — the aggregated stage counters (RW15) group the LIVE set by status, with no predicate to
 // narrow it: exactly the shape that would otherwise scan the collection and fetch every document

@@ -15,13 +15,20 @@
 // It lives HERE rather than beside the other sort keys because building it reads the registers,
 // and a repository that imported it would import itself back.
 import { Types } from 'mongoose';
-import { type FleetMaintenanceAlarmDto } from '@ecms/contracts';
+import {
+  FLEET_ALARM_SORT_KEYS,
+  type FleetAlarmSortKey,
+  type FleetMaintenanceAlarmDto,
+} from '@ecms/contracts';
 import { type SortDerivedField } from '../../../shared/base/base.repository';
 import { computeAlarms } from './maintenance-alarm';
 
-/** The two per-vehicle maintenance figures a register may be ordered by. */
-export const ALARM_SORT_KEYS = ['alarmSinceService', 'alarmRemaining'] as const;
-export type AlarmSortKey = (typeof ALARM_SORT_KEYS)[number];
+/**
+ * The two per-vehicle maintenance figures a register may be ordered by — the contracts' list, so
+ * the odometer screen knows from its own order when its list will compute the projection.
+ */
+export const ALARM_SORT_KEYS = FLEET_ALARM_SORT_KEYS;
+export type AlarmSortKey = FleetAlarmSortKey;
 
 export const isAlarmSortKey = (key: string): key is AlarmSortKey =>
   (ALARM_SORT_KEYS as readonly string[]).includes(key);
@@ -41,10 +48,20 @@ export type AlarmProjection = () => Promise<FleetMaintenanceAlarmDto[]>;
  * request that needs neither still pays nothing. Per request, never kept: the next request sees
  * the readings and the visits as they are by then.
  */
-export const sharedAlarmProjection = (): AlarmProjection => {
+export const sharedAlarmProjection = (): SharedAlarmProjection => {
   let pending: Promise<FleetMaintenanceAlarmDto[]> | undefined;
-  return () => (pending ??= computeAlarms());
+  return Object.assign(() => (pending ??= computeAlarms()), { asked: () => pending });
 };
+
+/**
+ * A request's one projection, and whether anything in the request has asked for it yet — so the
+ * answer can hand the screen what was computed anyway (`FleetOdometerListMetaDto.alarms`) without
+ * ever computing it for that alone.
+ */
+export interface SharedAlarmProjection extends AlarmProjection {
+  /** The projection this request computed (or is computing); `undefined` if nothing asked. */
+  asked: () => Promise<FleetMaintenanceAlarmDto[]> | undefined;
+}
 
 /**
  * The per-vehicle figures, as an expression the database can sort a register by.

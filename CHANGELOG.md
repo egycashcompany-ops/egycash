@@ -9,6 +9,62 @@ its entry here in the same PR.
 
 ## [Unreleased]
 
+### Fixed
+
+- **The odometer page no longer reads the whole log on every refresh** (owner, 2026-12-13:
+  «فهرس جديد على {vehicleId, date}، فيبقى العدّ والبحث بالعربية مباشر من غير ما يفتح السجلات»;
+  «القراءة السابقة تتجاب بطلب صغير لكل عربية (آخر قراءة بس، limit 1)، بدل ما يقرا كل التاريخ القديم»;
+  «منع تكرار الطلب في الصفحة»). Atlas's profiler had each open of `/fleet/odometer` reading ~84,000
+  documents and spending ~2 s in the database: the alarm projection's per-car reads were each one
+  `$group` over the whole fleet's history (`latestReadings` 24,435 documents for 101 rows,
+  `lowerBoundsAt` 17,744 for 99 cars), and they ran twice.
+  - **Each car's one row, from the key.** Three indexes on `fleet_odometer_logs`, partial on live rows,
+    each holding one question's order whole — the car, the order, the tie-break, and `outReading` so
+    «on the chain» is answered by the key:
+    `ix_live_vehicle_reading` `{ vehicleId, outReading: -1, date: -1, _id: -1 }`,
+    `ix_live_vehicle_chain` `{ vehicleId, outReading: -1, _id: -1, date: 1 }` and
+    `ix_live_vehicle_date` `{ vehicleId, date: -1, _id: -1, outReading: 1 }` — new names, built at
+    boot by the Fleet index step. The car's latest and newest reading are two distinct scans (one key
+    and one row per car); the lower bound before a day is a `$limit: 1` per car that opens no row;
+    the days without a reading are a count per car from the index alone. The per-car questions travel
+    as one command (`$unionWith`, at most 500 cars each). On a register of 110 cars × 260 days
+    (`tests/integration/fleet-odometer-per-car.spec.ts`, mongod 8.0.4): the latest reading 28,340
+    documents / ~105 ms → 220 / ~4 ms, the bounds ~21,100 / ~80 ms → 0 / ~22 ms each; the answers are
+    identical to the pipelines they replace, which the spec keeps as its reference over 30
+    randomised registers (ties on the reading and the day, deleted rows, days with no reading,
+    closing readings missing or below, both cuts, a car asked twice, ids with no rows, the empty
+    question). The latest and the newest reading are two scans in one command, read at
+    `snapshot` so a reading saved between them cannot make a healthy car show «أعلى قراءة ليست أحدث
+    قراءة» for one refresh (under a writer: 0 split cars in ~300 reads, against ~300 at the default
+    read concern).
+  - **One read got slower, recorded:** the days without a reading open no row now (278 → 0) but take
+    longer — a count per car is a `$unionWith` branch per car, each parsed and planned on its own:
+    ~8 ms → ~35 ms on mongod 8.0.4 (~5 → ~9 ms on 7.0). It runs beside the bounds, and the page as
+    a whole reads far less; going back to one `$or` (a few hundred rows opened — on 8.0 exactly the
+    rows it counts) is left to the owner.
+  - **The dashboard's «بلا قراءة» step 1** (`vehiclesReadSince`) orders by the day before grouping by
+    the car, so its distinct scan runs on `ix_live_vehicle_date` — one key per car. Grouped bare, it
+    took `ix_live_vehicle_reading` once that index existed and walked each unread car's whole
+    history: the whole index (~19,600 keys) the morning after a holiday, now ~100.
+  - **One alarm projection per view.** A view ordered by «فارق عداد الصيانة» or filtered by «الإنذار»
+    — both remembered across visits — had the projection computed by the list (to order or pick the
+    rows) and again by `GET /fleet/odometer/alarms` for the column, and a third time by the total under
+    the filter. `GET /fleet/odometer` now hands back in its `meta` what such a request computed anyway
+    (`FleetOdometerListMetaDto`: the projection's rows for the cars on the page, and under the filter
+    the total), and the screen asks neither `/alarms` nor `/summary` in that view; the Excel collects
+    each page's rows. A plain view asks `/alarms` as before and the list computes nothing of it. The
+    total reads every matching row, so the list hands it back only when asked (`withSummary`): the
+    screen asks while it holds no total for the filters (none yet, one a write invalidated, or one
+    older than 30 s), the next pages of the view find it and ask nothing, and the Excel walk never
+    asks.
+  - **No request for a view about to be replaced.** On a bare arrival the screen restores the
+    remembered view in an effect, one render late, and used to ask the list and the total for the
+    bare view first. `useRememberedFilters` now says when a render is that arrival
+    (`restoresOnArrival`), and the odometer log asks nothing until the stored view is back.
+  - Not added: the Performance Advisor's `{ isDeleted, driver1EmployeeId, date, _id }` and
+    `{ …driver2EmployeeId… }` for the driver filter — measured (a page of one driver: ~1,000 rows
+    read → 25; its month's total ~2,900 → none), but outside the three points approved.
+
 ### Security
 
 - **Two MongoDB driver advisories are waived until 2027-01-08.** «سماح 30 يوم + ترقية لوحدها».

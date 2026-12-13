@@ -58,10 +58,11 @@ describe('the UNBOUNDED read is different, and deliberately still takes the max'
     // the FR-2 floor.
     //
     // The max is what the read REPORTS for the row it picks (`EFFECTIVE_READING`, an aggregation
-    // `$max`) — how far that row got, its closing reading on a closed row.
+    // `$max`) — how far that row got, its closing reading on a closed row — taken as `$first` of
+    // the picked row's own fields, so the per-car distinct scan still reports the same figure.
     const body = methodBody('latestReadings');
     expect(body).toContain('EFFECTIVE_READING');
-    expect(body).toContain("reading: { $first: '$top' }");
+    expect(body).toContain('reading: { $first: EFFECTIVE_READING }');
     expect(source).toContain(
       "const EFFECTIVE_READING = {\n  $max: ['$outReading', { $ifNull: ['$inReading', '$outReading'] }],",
     );

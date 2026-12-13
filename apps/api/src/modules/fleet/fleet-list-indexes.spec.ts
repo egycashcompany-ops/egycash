@@ -126,10 +126,9 @@ describe('ix_vehicle_chain — each car’s chain in its TOTAL order', () => {
     expect(options?.unique).not.toBe(true);
     expect(options?.partialFilterExpression).toBeUndefined();
     // The order it serves is the repository's own constant, so the two cannot drift apart unseen.
+    // The alarm's bounds sort by it too — per car now, through `ix_live_vehicle_chain` below.
     expect(repository).toContain('const NEWEST_FIRST = { outReading: -1, _id: -1 } as const;');
-    expect(repository, 'the alarm’s bounds sort by it').toContain(
-      '{ $sort: { vehicleId: 1, outReading: -1, _id: -1 } }',
-    );
+    expect(repository, 'the alarm’s bounds sort by it').toContain('{ $sort: NEWEST_FIRST }');
   });
 
   it('is a NEW name — `ix_vehicle_reading` keeps the keys it was built with', () => {
@@ -146,6 +145,83 @@ describe('ix_vehicle_chain — each car’s chain in its TOTAL order', () => {
     const entry = planned('fleet_odometer_logs', 'ix_vehicle_chain');
     expect(entry?.keys).toEqual({ vehicleId: 1, outReading: -1, _id: -1 });
     expect(entry?.unique).toBe(false);
+  });
+});
+
+// «فهرس جديد على {vehicleId, date}، فيبقى العدّ والبحث بالعربية مباشر من غير ما يفتح السجلات» and
+// «القراءة السابقة تتجاب بطلب صغير لكل عربية (آخر قراءة بس، limit 1)» (owner, 2026-12-13). The alarm
+// projection's per-car reads each take the FIRST row of a car in one order, so each order is an
+// index that holds it whole: the car, the order, the tie-break, and `outReading` so «on the chain»
+// is answered by the key — over live rows only. Their behaviour, their plans and the answers they
+// keep identical are `tests/integration/fleet-odometer-per-car.spec.ts`; these are the declarations.
+const LIVE_CHAIN = [
+  {
+    name: 'ix_live_vehicle_reading',
+    keys: [
+      ['vehicleId', 1],
+      ['outReading', -1],
+      ['date', -1],
+      ['_id', -1],
+    ],
+    widens: 'ix_vehicle_reading',
+    // The order `latestReadings` picks the car's latest reading in.
+    order: '{ $sort: { vehicleId: 1, outReading: -1, date: -1, _id: -1 } }',
+  },
+  {
+    name: 'ix_live_vehicle_chain',
+    keys: [
+      ['vehicleId', 1],
+      ['outReading', -1],
+      ['_id', -1],
+      ['date', 1],
+    ],
+    widens: 'ix_vehicle_chain',
+    // `lowerBoundsAt`'s per-car question: `NEWEST_FIRST`, the day closing the key.
+    order: '{ $sort: NEWEST_FIRST }',
+  },
+  {
+    name: 'ix_live_vehicle_date',
+    keys: [
+      ['vehicleId', 1],
+      ['date', -1],
+      ['_id', -1],
+      ['outReading', 1],
+    ],
+    widens: 'ix_vehicle_date',
+    // The car's newest row, as `latestReadings` reports it beside the latest.
+    order: '{ $sort: { vehicleId: 1, date: -1, _id: -1 } }',
+  },
+] as const;
+
+describe.each(LIVE_CHAIN)('$name — each car’s one row, from the key', (row) => {
+  const odometer = FleetOdometerLogModel as unknown as Model<never>;
+  const repository = readFileSync(join(HERE, 'odometer/odometer.repository.ts'), 'utf8');
+
+  it('is the car, the question’s order and its tie-break, with `outReading` in the key', () => {
+    const [fields] = declared(odometer, row.name) ?? [];
+    expect(Object.entries(fields ?? {})).toEqual(row.keys);
+    expect(repository, 'the order it serves is the one the repository asks').toContain(row.order);
+  });
+
+  it('holds live rows only, and constrains nothing', () => {
+    const [, options] = declared(odometer, row.name) ?? [];
+    expect(options?.partialFilterExpression).toEqual({ isDeleted: false });
+    expect(options?.unique).not.toBe(true);
+    expect(options?.sparse).not.toBe(true);
+  });
+
+  it('is a NEW name — the index it widens keeps the keys it was built with', () => {
+    const [own] = declared(odometer, row.name) ?? [];
+    const [old] = declared(odometer, row.widens) ?? [];
+    expect(old, `${row.widens} is still declared`).toBeDefined();
+    expect(Object.keys(own ?? {}).length).toBeGreaterThan(Object.keys(old ?? {}).length);
+  });
+
+  it('is in the Fleet index step’s plan, by name, with its partial filter', () => {
+    const entry = planned('fleet_odometer_logs', row.name);
+    expect(Object.entries(entry?.keys ?? {})).toEqual(row.keys);
+    expect(entry?.unique).toBe(false);
+    expect(entry?.options['partialFilterExpression']).toEqual({ isDeleted: false });
   });
 });
 

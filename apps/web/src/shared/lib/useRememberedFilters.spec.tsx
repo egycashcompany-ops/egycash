@@ -270,10 +270,12 @@ describe('declaredView — what is restored is declared too', () => {
   it('is the hook’s only way into storage — both restores read through the declaration', () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const src = readFileSync(join(here, 'useRememberedFilters.ts'), 'utf8');
-    // `read(` is called once, inside the helper that filters it; the hook calls the helper.
+    // `read(` is called once, inside the helper that filters it; the hook calls the helper — for
+    // the two restores, and for the arrival's look ahead (`restoresOnArrival`) that tells a screen
+    // to hold its requests until the stored view is back.
     expect(src.match(/\bread\(pathname, scope\)/gu)).toHaveLength(1);
     expect(src).toContain('declaredView(read(pathname, scope), remembered)');
-    expect(src.match(/readDeclared\(pathname, scope, remembered\)/gu)).toHaveLength(2);
+    expect(src.match(/readDeclared\(pathname, scope, remembered\)/gu)).toHaveLength(3);
   });
 });
 

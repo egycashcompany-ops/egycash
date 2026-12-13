@@ -171,6 +171,38 @@ extra shift; the screen refreshes through the audit's realtime topic `fleet.driv
 The continuity rule (§4.3) is enforced here; a correction is a permissioned, audited edit — not a
 free rewrite.
 
+**Indexes** (`odometer.model.ts`, built by the Fleet boot step by name). `ux_open_period` — at most
+one live open period per car (§4.3). The register: `ix_list_date` `{ isDeleted, date: -1, _id: -1 }`
+(the page newest day first and its total from the index), `ix_date` (the dashboard's period reads),
+`ix_code_date` (the old book's car codes). Per car: `ix_vehicle_reading`, `ix_vehicle_date`,
+`ix_vehicle_chain` `{ vehicleId, outReading: -1, _id: -1 }` (the FR-2 bracket).
+
+**Each car's one row, from the key (2026-12-13).** «فهرس جديد على {vehicleId, date}، فيبقى العدّ
+والبحث بالعربية مباشر من غير ما يفتح السجلات» and «القراءة السابقة تتجاب بطلب صغير لكل عربية (آخر قراءة
+بس، limit 1)». The alarm projection (§4.4) asks four things of every active car on every refresh of
+the odometer page; each was one `$group` over the whole fleet's history (Atlas: ~84k documents and
+~2 s per page view). Each is now a top-1 or a count per car, over three indexes partial on
+`isDeleted: false`, each holding one question's order whole — the car, the order, the tie-break and
+`outReading`, so «on the chain» is answered by the key:
+
+| Index | Keys | Asked by |
+|---|---|---|
+| `ix_live_vehicle_reading` | `{ vehicleId, outReading: -1, date: -1, _id: -1 }` | the car's latest reading (`latestReadings`, a distinct scan: one key per car); its days without a reading (`daysWithoutReadingSince`, the `[null]` stretch of the key, counted without opening a row) |
+| `ix_live_vehicle_chain` | `{ vehicleId, outReading: -1, _id: -1, date: 1 }` | the lower bound before a day (`lowerBoundsAt`, `$limit: 1` per car; the rows on or after the day are passed over in the key, the bound read off it — no document opened) |
+| `ix_live_vehicle_date` | `{ vehicleId, date: -1, _id: -1, outReading: 1 }` | the car's newest row (`latestReadings.newest`, a distinct scan); the dashboard's R-07 steps — step 1 (`vehiclesReadSince`) through its `$sort { vehicleId, date: -1 }` before the group (a bare group took `ix_live_vehicle_reading` and walked each unread car's history), step 2 (`latestChainDates`) through its `$limit: 1` per car |
+
+The questions that cut each car at its own day travel as one command (`$unionWith`, at most 500
+cars per command); the answers are identical to the pipelines they replaced
+(`tests/integration/fleet-odometer-per-car.spec.ts`). `latestReadings`' two scans are read at
+`snapshot`, so `reading` and `newest` describe one state of the register, as the single `$group`'s
+did. One read is slower than before: the count per car opens no row but costs a `$unionWith` branch
+per car (~35 ms against ~8 ms for one `$or` on mongod 8.0.4, 110 cars) — kept for the owner's «من غير
+ما يفتح السجلات»; switching back is the owner's call. New names, so the boot builder builds them;
+the three per-car indexes they widen stay as built. Not added: the Performance Advisor's
+`{ isDeleted, driver1EmployeeId, date, _id }` / `{ …driver2EmployeeId… }` for the register's driver
+filter — measured, a page of one driver reads 25 rows instead of ~1,000 and its total none instead of
+the month's ~2,900, but they were not among the owner's three points.
+
 ### 2.6 `fleet_maintenance_visits` — Workshop Visit
 
 | Field | Type | Notes |
@@ -909,3 +941,4 @@ The ten questions from revision 0.1 are carried into §13 (renumbered) — none 
 | 2026-11-22 | 1.26 — **«الطقم الثابت» without a page header** (owner request, over a picture of the header: «الجزء اللى فوق دا شيله بتاع العنوان واللى فوقه»; no new entity, endpoint, permission, event, contract field or migration). §4.5b: the breadcrumbs, the title and the divider are gone at every width, reversing answer 2 ج; the board's first row (the car count and the Excel pill on a computer, the car search and the Excel button on a phone or a tablet) is the top of the page, and only a visually hidden h1 stays. The daily «تعيين السيارات» is unchanged. |
 | 2026-11-23 | 1.27 — **Figures: Latin digits in both languages, and the car record's «المخالفات» count** (owner request: «اى ارقام خليها بالانجلش حتى لو عربى», «اى ارقام بالانجلش», «انا عاوزك تعدل حاجات الحركة فقط»; on the car record «أيوه صلحها» and «اه»; no new entity, endpoint, permission, event, contract field or migration, no data changed). §12 gains «Figures: Latin digits in both languages (2026-11-23)»: every figure of the Fleet screens, their print and Excel sheets and the custody Word letters in 0-9 through the module's own `lib/fleet-figures` (the shared helpers untouched, every other module unchanged), the module-wide guard `fleet-latin-figures.spec.ts`, and its named exceptions (Operations' zoom readout, five name-only `ar-EG` formatters, identifiers, typed text, numeric Excel cells, native date inputs, the insurer's printed year box). The car record's «المخالفات» is the rollup of the two halves its link opens, by code, old-book rows included; its four counts take Arabic's five forms. §10-H3 (input normalization) is unchanged. |
 | 2026-12-08 | 1.28 — **«إضافي السائقين» — drivers' extra shifts** (owner request: the day a driver worked an extra shift and its «التمام», a filtered table, edit and delete, «إضافي واحد بس في اليوم», and for a period each driver's name with how many he had; new screen, new collection, new catalog kind, four new permissions; no event, no migration, no data changed). §2.4b adds `fleet_driver_extras` — one row per driver per Cairo calendar day (UTC midnight; the contracts' `day` reduces an instant to its Cairo day before the period's rules run, so the summary's 366-day cap and the end-before-start check count Cairo days), «التمام» a reference to the new `extraShiftDuty` kind (§2.10, seeded with ATM, «عمليات», «احتياطي»), the one-a-day rule held by the partial unique `ux_driver_day` (409 `DUPLICATE`, on create and on an edit that lands on a taken day; a delete frees it), and `ix_list_date` / `ix_date_driver` for the register and the summary. §3 gains its line, §7 the page `fleet.driver-extras` with `fleetDriverExtra.view/create/edit/delete` — the period summary on `view`, «التمام» readable under `view`, and the drivers' roster still `fleetDriver.view`'s: `/fleet/people` was deliberately not widened, so a role for the page needs that key too. §12 records the screen. |
+| 2026-12-13 | 1.29 — **The odometer page reads each car's one row, and asks the alarm projection once** (owner, 2026-12-13: «فهرس جديد على {vehicleId, date}», «القراءة السابقة تتجاب بطلب صغير لكل عربية (آخر قراءة بس، limit 1)», «منع تكرار الطلب في الصفحة»; no new entity, no permission, no migration, no data changed). §2.5 records the odometer log's indexes and adds three partial on live rows — `ix_live_vehicle_reading`, `ix_live_vehicle_chain`, `ix_live_vehicle_date` — over which the alarm projection's per-car reads (latest and newest reading, the lower bound before a day, the days without a reading) are each a top-1 or a count per car, answering exactly what the fleet-wide `$group`s answered. `GET /fleet/odometer` hands back, in its `meta`, what a request that computed the alarm projection to order or filter by it computed anyway — the projection's rows for the cars on the page, and under an alarm filter, when asked (`withSummary`), the total — and the screen then asks neither `/alarms` nor `/summary`; it asks for the total only while it holds none for the filters, and the Excel walk never does; on a bare arrival it asks nothing until the remembered view is back. |

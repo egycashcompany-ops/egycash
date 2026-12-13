@@ -138,7 +138,10 @@ export const BirthRow = ({
           }
         />
       </Field>
-      <Field label={t('security.relatives.residence')}>
+      <Field
+        label={t('security.relatives.residence')}
+        hint={t('security.relatives.residenceHint')}
+      >
         <Input
           data-relative-field="residence"
           value={row.residence ?? ''}
@@ -195,7 +198,10 @@ export const IdRow = ({
           }
         />
       </Field>
-      <Field label={t('security.relatives.residence')}>
+      <Field
+        label={t('security.relatives.residence')}
+        hint={t('security.relatives.residenceHint')}
+      >
         <Input
           data-relative-field="residence"
           value={row.residence ?? ''}
@@ -245,7 +251,10 @@ export const CoupleRow = ({
         masked={masked}
         onChange={(nationalId) => onChange({ ...row, nationalId })}
       />
-      <Field label={t('security.relatives.residence')}>
+      <Field
+        label={t('security.relatives.residence')}
+        hint={t('security.relatives.residenceHint')}
+      >
         <Input
           data-relative-field="residence"
           value={row.residence ?? ''}

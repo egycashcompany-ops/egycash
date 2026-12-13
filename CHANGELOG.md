@@ -370,8 +370,15 @@ its entry here in the same PR.
   IMMEDIATELY after the name it belongs to — the position is the point, because a code four columns
   away is read off the wrong person. A name is not an identity: «محمود محمد محمود» is several
   guards, and the code is what the roster keys on, so until now a reader could not check a gate row
-  against it. «عهدة السلاح», «رخص السلاح», «رخص مزاولة المهنة» and «بيانات الموظفين» already printed
-  one and are untouched.
+  against it.
+  - **And the same rule everywhere else** («خليه عمود لوحده بعد الاسم في كل الجداول»). The four
+    registers that already printed a code each printed it differently, so the owner's eye had to
+    look in a different place on every screen: «عهدة السلاح» put it INSIDE the holder's cell,
+    «رخص مزاولة المهنة» UNDER the name in small grey type, and «رخص السلاح» and «بيانات الموظفين»
+    in the FIRST column, several columns away from the name it belongs to. All four now do what
+    the three new ones do — one column of its own, immediately after the name — and «رخص السلاح»
+    renames its «الكود» to «كود الموظف» so the seven registers also read the same. Nothing is
+    added or removed from any row: the same codes, in one place.
   - **Resolved, never stored.** The code comes from the same per-page directory read that already
     answers the name (`reportedByCode` on the incident, `guardCode` and `authorizedByCode` on the
     two gate logs), so a guard who marries and changes their name is still one person in the gate

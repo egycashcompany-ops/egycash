@@ -130,6 +130,15 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
 
   const columns: Column<SecurityWeaponLicenseDto>[] = [
     {
+      key: 'holder',
+      header: t('security.weaponLicenses.columns.holder'),
+      // A holder the directory cannot name keeps their row: a licence is a fact about a weapon.
+      render: (row) => row.employeeNameAr ?? DASH,
+    },
+    {
+      // IMMEDIATELY after the name, as in every security register («خليه عمود لوحده بعد الاسم في
+      // كل الجداول», 2026-12-13) — and it is the one column that is never empty: the code is
+      // stored on the licence, so it answers even for a holder HR can no longer name.
       key: 'employeeCode',
       header: t('security.weaponLicenses.columns.code'),
       render: (row) => (
@@ -137,12 +146,6 @@ export const SecurityWeaponLicensesPage = (): JSX.Element => {
           {row.employeeCode}
         </span>
       ),
-    },
-    {
-      key: 'holder',
-      header: t('security.weaponLicenses.columns.holder'),
-      // A holder the directory cannot name keeps their row: a licence is a fact about a weapon.
-      render: (row) => row.employeeNameAr ?? DASH,
     },
     {
       key: 'ownership',

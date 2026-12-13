@@ -198,6 +198,15 @@ export const SecurityEmployeesPage = (): JSX.Element => {
 
   const columns: Column<SecurityEmployeeDto>[] = [
     {
+      key: 'name',
+      header: t('security.employees.columns.name'),
+      sortable: true,
+      render: (row) => row.fullNameAr,
+    },
+    {
+      // The code sits IMMEDIATELY after the name, here and in every other security register
+      // («خليه عمود لوحده بعد الاسم في كل الجداول», 2026-12-13): the name is what a reader looks
+      // for and the code is what they check it against, so the two have to be read together.
       key: 'code',
       header: t('security.employees.columns.code'),
       sortable: true,
@@ -206,12 +215,6 @@ export const SecurityEmployeesPage = (): JSX.Element => {
           {row.code}
         </span>
       ),
-    },
-    {
-      key: 'name',
-      header: t('security.employees.columns.name'),
-      sortable: true,
-      render: (row) => row.fullNameAr,
     },
     {
       key: 'status',

@@ -1305,6 +1305,47 @@ describe('atmPlanRefusal — every detail code, on its row and box', () => {
     ).toEqual({ code: 'ATM-T02' });
   });
 
+  // Third code review of §22 (2026-12-13): the board's TAKEN carries Fleet's code too (save step 9,
+  // and step 10's E11000) or, when Fleet does not know the car, its id — named as REFUSED names it.
+  it.each(['0000', '٠٠', '-', ''])(
+    'a van another branch holds whose Fleet code «%s» names nothing is named as the page names it — its plate — not by that code (third code review of §22)',
+    (fleetCode) => {
+      const byPlate = (vehicleId: string): string | null => (vehicleId === V2 ? 'ص ث 81' : null);
+      expect(
+        atmPlanRefusal(
+          fail(ErrorCodes.ATM_CREW_VEHICLE_TAKEN, 'body.rows.0.vehicleId', 'TAKEN', fleetCode),
+          sent,
+          name,
+          byPlate,
+        ),
+      ).toEqual({
+        key: `van:${V2}`,
+        box: 'vehicle',
+        message: { key: 'atm.crew.error.ATM_CREW_VEHICLE_TAKEN', vars: { code: 'ص ث 81' } },
+      });
+      // The page cannot name it either: the server's word stands.
+      expect(
+        atmPlanRefusal(
+          fail(ErrorCodes.ATM_CREW_VEHICLE_TAKEN, 'body.rows.0.vehicleId', 'TAKEN', fleetCode),
+          sent,
+          name,
+          () => null,
+        )?.message.vars,
+      ).toEqual({ code: fleetCode });
+    },
+  );
+
+  it('a van another branch holds that Fleet does not know is named by the row’s van, not by the id (third code review of §22)', () => {
+    expect(
+      atmPlanRefusal(
+        fail(ErrorCodes.ATM_CREW_VEHICLE_TAKEN, 'body.rows.0.vehicleId', 'TAKEN', V2),
+        sent,
+        name,
+        vans,
+      )?.message.vars,
+    ).toEqual({ code: 'ATM-T02' });
+  });
+
   it.each(['NOT_CREW', 'EXITED', 'ABSENT', 'ON_LEAVE', 'WRONG_SLOT'])(
     'a person refused %s, by name',
     (code) => {

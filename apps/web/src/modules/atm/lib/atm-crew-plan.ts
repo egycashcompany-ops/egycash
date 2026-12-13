@@ -1180,16 +1180,17 @@ export const atmPlanRefusal = (
       }
       return named(`atm.crew.refusal.plan.${plan}`);
     }
+    // A refused or taken van, named as the page names it (`vanName`) when the server's word would
+    // not name it: the id of a car Fleet does not know, or a Fleet code that names nothing («0000»,
+    // blank) — the page says such a van by its plate (Round 32; the second code review of §22 for
+    // REFUSED, the third for TAKEN).
+    const van = (): string =>
+      row.vehicleId !== null &&
+      (detail.message === row.vehicleId || vehicleCodeNamesNothing(detail.message))
+        ? (vans(row.vehicleId) ?? detail.message)
+        : detail.message;
     if (code === ErrorCodes.ATM_CREW_VEHICLE_REFUSED) {
-      // Named as the page names the van (`vanName`) when the server's word would not name it: the
-      // id of a car Fleet does not know, or a Fleet code that names nothing («0000», blank) — the
-      // page says such a van by its plate (Round 32; second code review of §22).
-      const van =
-        row.vehicleId !== null &&
-        (detail.message === row.vehicleId || vehicleCodeNamesNothing(detail.message))
-          ? (vans(row.vehicleId) ?? detail.message)
-          : detail.message;
-      return named(`atm.crew.refusal.vehicle.${detail.code}`, { code: van });
+      return named(`atm.crew.refusal.vehicle.${detail.code}`, { code: van() });
     }
     if (code === ErrorCodes.ATM_CREW_PERSON_REFUSED) {
       return named(
@@ -1199,7 +1200,7 @@ export const atmPlanRefusal = (
       );
     }
     if (code === ErrorCodes.ATM_CREW_VEHICLE_TAKEN) {
-      return named('atm.crew.error.ATM_CREW_VEHICLE_TAKEN', { code: detail.message });
+      return named('atm.crew.error.ATM_CREW_VEHICLE_TAKEN', { code: van() });
     }
     if (code === ErrorCodes.ATM_CREW_PERSON_TAKEN) {
       return named(

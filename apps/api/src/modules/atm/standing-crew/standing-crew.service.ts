@@ -86,7 +86,10 @@ const entityRef = (id: string) => ({
   entityId: id,
 });
 
-/** 409 — another desk saved the page, a link changed, or Fleet moved a van a named row holds. */
+/**
+ * 409 — another desk saved the page, a link changed, or Fleet moved a van a named row holds, or one
+ * holding standing rows onto the page, since the read.
+ */
 const stale = (): AppError =>
   new AppError(
     ErrorCodes.ATM_STANDING_CREW_STALE,
@@ -276,7 +279,8 @@ class AtmStandingCrewService {
     const rows = input.rows.map(normalized);
 
     // Step 2 — the page's vans read again and their live rows; every id names a live standing row
-    // (400 `UNKNOWN_ROW`) of one of the page's vans (else Fleet moved it since the read: 409 stale).
+    // (400 `UNKNOWN_ROW`) of one of the page's vans (else Fleet moved it since the read: 409 stale),
+    // and every van holding one is a van the page drew (else it joined since the read: 409 stale).
     const operations = await atmOperationIds();
     const vans = await atmVans(filedAs, operations);
     const pageVans = new Set(vans.map((car) => car.vehicleId));
@@ -290,6 +294,12 @@ class AtmStandingCrewService {
     );
     if (unknown.length > 0) throw new ValidationError(unknown);
     if (ids.some((id) => !savedById.has(id))) throw stale();
+    // A van of the page holding a live standing row that the page did not draw (`vehicleIds`):
+    // Fleet moved it in, or made it an active ATM van again, since the read — and Fleet never moves
+    // the head. Its rows arrive with it (SC-4), so they are never deleted unseen: 409 stale (code
+    // review of §22, 2026-12-09).
+    const drawn = new Set(input.vehicleIds.map((id) => id.toLowerCase()));
+    if (savedDocs.some((doc) => !drawn.has(String(doc.vehicleId)))) throw stale();
     const saved = new Map(savedDocs.map((doc) => [String(doc._id), toSavedRow(doc)]));
 
     // Step 3 — the vans newly placed: among the page's vans, every one treated as on the roster —

@@ -76,15 +76,16 @@ const AtmStandingCrew = (): JSX.Element => {
   const identity = data === undefined ? null : data.branch.id;
 
   /**
-   * «حفظ» (§22.7.3): the whole page of the branch, as the draft holds it, with the version and the
-   * `filedAs` the page answered. The answered page is the draft again; a refusal is thrown as received.
+   * «حفظ» (§22.7.3): the whole page of the branch, as the draft holds it, with the version, the
+   * `filedAs` and the vans the page answered. The answered page is the draft again; a refusal is
+   * thrown as received.
    */
   const save = async (
     draft: readonly AtmPlanRow[],
   ): Promise<{ rows: readonly AtmPlanRow[]; changedCount: number }> => {
     // Never: the body saves only once a branch is shown and the page has answered (`identity`).
     if (branch === null || data === undefined) throw new Error('No standing crew to save');
-    const sent = toAtmStandingPlan(branch, data.version, data.filedAs, draft);
+    const sent = toAtmStandingPlan(branch, data, draft);
     const answer = await saveStanding.mutateAsync(sent.body);
     return { rows: toAtmStandingRows(answer), changedCount: answer.changedCount };
   };

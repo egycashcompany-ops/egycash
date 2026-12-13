@@ -46,6 +46,7 @@ const page = (rows: unknown[], over: Record<string, unknown> = {}) => ({
   branchId: BRANCH,
   version: 0,
   filedAs: [BRANCH],
+  vehicleIds: [VAN_1, VAN_2],
   rows,
   ...over,
 });
@@ -126,7 +127,7 @@ describe('a standing row (SC-2, SC-3)', () => {
 });
 
 describe('the whole page (SC-6, SC-21)', () => {
-  it('takes the page’s branch, version, filedAs and rows', () => {
+  it('takes the page’s branch, version, filedAs, vans and rows', () => {
     expect(SaveAtmStandingCrewSchema.safeParse(page([row()])).success).toBe(true);
     expect(SaveAtmStandingCrewSchema.safeParse(page([])).success).toBe(true);
     expect(SaveAtmStandingCrewSchema.safeParse(page([row()], { version: -1 })).success).toBe(false);
@@ -141,6 +142,23 @@ describe('the whole page (SC-6, SC-21)', () => {
     );
     expect(
       SaveAtmStandingCrewSchema.safeParse(page(Array.from({ length: 501 }, () => row()))).success,
+    ).toBe(false);
+  });
+
+  it('takes the vans the page drew, required (code review of §22, 2026-12-09): a van holding standing rows that joined the branch since the read is then told from one the desk emptied', () => {
+    expect(SaveAtmStandingCrewSchema.safeParse(page([row()], { vehicleIds: [] })).success).toBe(
+      true,
+    );
+    const without: Record<string, unknown> = page([row()]);
+    delete without.vehicleIds;
+    expect(SaveAtmStandingCrewSchema.safeParse(without).success).toBe(false);
+    expect(
+      SaveAtmStandingCrewSchema.safeParse(page([row()], { vehicleIds: ['T07'] })).success,
+    ).toBe(false);
+    expect(
+      SaveAtmStandingCrewSchema.safeParse(
+        page([row()], { vehicleIds: Array.from({ length: 501 }, () => VAN_1) }),
+      ).success,
     ).toBe(false);
   });
 

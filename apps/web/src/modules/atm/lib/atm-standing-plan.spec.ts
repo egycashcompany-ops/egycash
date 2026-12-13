@@ -157,7 +157,7 @@ describe('toAtmStandingPlan — what «حفظ» sends', () => {
   const rows = toAtmStandingRows(answered);
 
   it('sends no blank main row, each row’s colour, no date and no pair token; keeps the ids', () => {
-    const plan = toAtmStandingPlan(BRANCH, answered.version, answered.filedAs, rows);
+    const plan = toAtmStandingPlan(BRANCH, answered, rows);
     expect(plan.body).toMatchObject({ branchId: BRANCH, version: 3, filedAs: [BRANCH, LINKED] });
     expect(plan.body).not.toHaveProperty('date');
     expect(plan.keys).toEqual([`van:${V2}`, `van:${V2}:evening`, `van:${V3}`]);
@@ -180,9 +180,17 @@ describe('toAtmStandingPlan — what «حفظ» sends', () => {
     expect(SaveAtmStandingCrewSchema.safeParse(plan.body).success).toBe(true);
   });
 
+  it('sends the vans the page drew, each one, a van with nothing standing too (code review of §22)', () => {
+    // The server tells by them a van that joined the branch since this read, holding standing rows
+    // the desk never saw, from one whose rows the desk emptied (SC-4).
+    const plan = toAtmStandingPlan(BRANCH, answered, rows);
+    expect(plan.body.vehicleIds).toEqual([V1, V2, V3]);
+    expect(toAtmStandingPlan(BRANCH, page({ vans: [] }), []).body.vehicleIds).toEqual([]);
+  });
+
   it('sends a blank evening row; its keys are atmSentRows’', () => {
     const more = addEvening(rows, `van:${V1}`, 1, 'a1b2c3d4e5f60718293a4b5c6d7e8f90');
-    const plan = toAtmStandingPlan(BRANCH, 3, [BRANCH], more);
+    const plan = toAtmStandingPlan(BRANCH, answered, more);
     expect(plan.keys).toEqual(atmSentRows(more).keys);
     expect(plan.keys).toContain('new:1');
     expect(plan.body.rows[plan.keys.indexOf('new:1')]).toEqual({
@@ -207,7 +215,7 @@ describe('toAtmStandingPlan — what «حفظ» sends', () => {
       vehicleId: null,
       crewId: null,
     };
-    expect(() => toAtmStandingPlan(BRANCH, 3, [BRANCH], [...rows, loose])).toThrow();
+    expect(() => toAtmStandingPlan(BRANCH, answered, [...rows, loose])).toThrow();
   });
 });
 

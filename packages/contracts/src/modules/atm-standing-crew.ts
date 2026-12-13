@@ -42,8 +42,12 @@ export type SaveAtmStandingRow = z.infer<typeof SaveAtmStandingRowSchema>;
 /**
  * `POST /atm/standing-crew` — the whole page of one branch under its version (SC-6, §22.7.3): a live
  * row of the page's vans no `id` names is deleted. `version` is the page branch's head as read;
- * `filedAs` the page's, sent back exactly — a link changed since the read answers 409 stale. The
- * board's own refinement: a standing row is a board row with no token, so `PAIR_TAKEN` cannot arise.
+ * `filedAs` the page's, sent back exactly — a link changed since the read answers 409 stale.
+ * `vehicleIds` the vans the page drew (its answer's `vans`): Fleet never moves the head, so a van
+ * holding standing rows that joined the branch since the read is told by it from one whose rows the
+ * desk emptied — 409 stale, never its rows deleted unseen (SC-4; code review of §22, 2026-12-09).
+ * The board's own refinement: a standing row is a board row with no token, so `PAIR_TAKEN` cannot
+ * arise.
  */
 export const SaveAtmStandingCrewSchema = z
   .object({
@@ -53,6 +57,7 @@ export const SaveAtmStandingCrewSchema = z
       .array(objectId())
       .min(1)
       .max(ATM_BRANCH_LINKS_MAX + 1),
+    vehicleIds: z.array(objectId()).max(500),
     rows: z.array(SaveAtmStandingRowSchema).max(500),
   })
   .strict()

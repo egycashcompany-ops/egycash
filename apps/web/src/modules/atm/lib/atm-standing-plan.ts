@@ -93,21 +93,23 @@ export const toAtmStandingRows = (dto: AtmStandingCrewDto | undefined): AtmPlanR
 /**
  * What «حفظ» sends (`SaveAtmStandingCrewSchema`, §22.8.3): the whole page of the branch — the rows
  * `atmSentRows` answers (every row that is content, in the drawn order), each without its pair token
- * — with the page's `version` and its `filedAs` sent back exactly as it answered them. `keys[i]` is
- * the row `rows[i]` came from, for a refusal. Every row of this page has a van: one without throws.
+ * — with the page's `version` and its `filedAs` sent back exactly as it answered them, and the vans
+ * it drew (`vehicleIds`: the server tells by them a van that joined since the read holding standing
+ * rows, SC-4; code review of §22). `keys[i]` is the row `rows[i]` came from, for a refusal. Every
+ * row of this page has a van: one without throws.
  */
 export const toAtmStandingPlan = (
   branchId: string,
-  version: number,
-  filedAs: readonly string[],
+  answered: Pick<AtmStandingCrewDto, 'version' | 'filedAs' | 'vans'>,
   rows: readonly AtmPlanRow[],
 ): { body: SaveAtmStandingCrew; keys: string[] } => {
   const sent = atmSentRows(rows);
   return {
     body: {
       branchId,
-      version,
-      filedAs: [...filedAs],
+      version: answered.version,
+      filedAs: [...answered.filedAs],
+      vehicleIds: answered.vans.map((van) => van.vehicleId),
       rows: sent.rows.map(({ pairToken: _none, vehicleId, ...row }): SaveAtmStandingRow => {
         if (vehicleId === null || vehicleId === undefined) {
           throw new Error('A standing row has its van');

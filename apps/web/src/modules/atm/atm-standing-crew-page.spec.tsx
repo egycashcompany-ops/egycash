@@ -295,7 +295,8 @@ describe('the standing page as written', () => {
 
   it('its own read and save, its toast, its sheet', () => {
     expect(PAGE).toContain('useAtmStandingCrew(branch)');
-    expect(PAGE).toContain('toAtmStandingPlan(branch, data.version, data.filedAs, draft)');
+    // The vans it drew go back too (code review of §22): `toAtmStandingPlan` reads them off `data`.
+    expect(PAGE).toContain('toAtmStandingPlan(branch, data, draft)');
     expect(PAGE).toContain('savedKey="atm.standingCrew.saved"');
     expect(PAGE).toMatch(/name: t\('atm\.standingCrew\.sheet'\)/u);
     expect(PAGE).toMatch(/stem: t\('atm\.standingCrew\.fileStem'\)/u);
@@ -326,7 +327,7 @@ describe('useSaveAtmStandingCrew', () => {
       },
     };
   };
-  const body = { branchId: BRANCH, version: 2, filedAs: [BRANCH], rows: [] };
+  const body = { branchId: BRANCH, version: 2, filedAs: [BRANCH], vehicleIds: [], rows: [] };
 
   it('writes the answer into the read, without its count, and stales every board of the branch', async () => {
     vi.mocked(api.saveAtmStandingCrew).mockResolvedValueOnce(SAVED);

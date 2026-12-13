@@ -1,4 +1,5 @@
-// «الطاقم الثابت للصراف الآلي» — docs/12-planning/atm-crew-board.md §22.7, §22.12 S14.2 (cases 1–15),
+// «الطاقم الثابت للصراف الآلي» — docs/12-planning/atm-crew-board.md §22.7, §22.12 S14.2 (cases 1–15;
+// 16 from the code review of §22, 2026-12-09),
 // over real HTTP, real RBAC, a real database and real transactions:
 //   · ST-req «/atm/crew-board عاوز اعمل منها الطاقم الثابت برضو», ST-shape «لا عاوزها زى الحركه كدا» —
 //     a page of its own, one branch, no date, every active ATM van of the branch a row (SC-1, SC-4);
@@ -300,19 +301,22 @@ const kept = (saved: AtmStandingRowDto, over: Partial<SaveAtmStandingRow> = {}) 
     ...over,
   });
 
-/** POST the page: `version` and `filedAs` as a fresh read answers them, unless given. */
+/** The vans a page drew, as «حفظ» sends them back (`vehicleIds`). */
+const vansOf = (page: AtmStandingCrewDto): string[] => page.vans.map((van) => van.vehicleId);
+
+/** POST the page: `version`, `filedAs` and the vans drawn as a read answers them — `from`, else a fresh one. */
 const savePage = async (
   branchId: string,
   rows: SaveAtmStandingRow[],
   as = token.org,
-  over: { version?: number; filedAs?: string[] } = {},
+  over: { version?: number; filedAs?: string[]; from?: AtmStandingCrewDto } = {},
 ): Promise<request.Response> => {
-  const read =
-    over.version === undefined || over.filedAs === undefined ? await pageOf(branchId) : null;
+  const read = over.from ?? (await pageOf(branchId));
   return call('post', '/atm/standing-crew', as, {
     branchId,
-    version: over.version ?? read?.version ?? 0,
-    filedAs: over.filedAs ?? read?.filedAs ?? [branchId],
+    version: over.version ?? read.version,
+    filedAs: over.filedAs ?? read.filedAs,
+    vehicleIds: vansOf(read),
     rows,
   });
 };
@@ -590,7 +594,7 @@ describe('AuthZ per branch (SC-5)', () => {
       ]);
     }
 
-    const body = { branchId: A, version: 0, filedAs: [A, L], rows: [] };
+    const body = { branchId: A, version: 0, filedAs: [A, L], vehicleIds: [], rows: [] };
     expect((await call('post', '/atm/standing-crew', null, body)).status).toBe(401);
     expect((await call('post', '/atm/standing-crew', token.noKey, body)).status).toBe(403);
     expect((await call('post', '/atm/standing-crew', token.aViewer, body)).status).toBe(403);
@@ -612,6 +616,7 @@ describe('AuthZ per branch (SC-5)', () => {
       branchId: A,
       version: 0,
       filedAs: [A, L],
+      vehicleIds: [],
       rows: [],
     });
     expect(res.status).toBe(403);
@@ -759,13 +764,11 @@ describe('the whole page (SC-6, §22.7.3)', () => {
   it('6 — stale: two saves from one version, a changed link, a van Fleet moved, an unknown id, a duplicate key', async () => {
     const read = await pageOf(A);
     const one = await savePage(A, [sRow(t01, { plannedTime: '09:00' })], token.org, {
-      version: read.version,
-      filedAs: read.filedAs,
+      from: read,
     });
     expect(one.status, JSON.stringify(one.body)).toBe(200);
     const two = await savePage(A, [sRow(t03, { plannedTime: '09:30' })], token.org, {
-      version: read.version,
-      filedAs: read.filedAs,
+      from: read,
     });
     expect(two.status).toBe(409);
     expect(errorOf(two).code).toBe(ErrorCodes.ATM_STANDING_CREW_STALE);
@@ -774,7 +777,7 @@ describe('the whole page (SC-6, §22.7.3)', () => {
 
     // A link changed since the read: the filedAs sent back is not the current one.
     const fresh = await pageOf(A);
-    const link = await savePage(A, [], token.org, { version: fresh.version, filedAs: [A] });
+    const link = await savePage(A, [], token.org, { from: fresh, filedAs: [A] });
     expect(link.status).toBe(409);
     expect(errorOf(link).code).toBe(ErrorCodes.ATM_STANDING_CREW_STALE);
 
@@ -783,10 +786,7 @@ describe('the whole page (SC-6, §22.7.3)', () => {
     const t07Main = vanOf(withT07, t07)!.main!;
     await moveVan(t07, { branchId: oid(B) });
     try {
-      const moved = await savePage(A, [kept(t07Main)], token.org, {
-        version: withT07.version,
-        filedAs: withT07.filedAs,
-      });
+      const moved = await savePage(A, [kept(t07Main)], token.org, { from: withT07 });
       expect(moved.status).toBe(409);
       expect(errorOf(moved).code).toBe(ErrorCodes.ATM_STANDING_CREW_STALE);
     } finally {
@@ -983,6 +983,67 @@ describe('vans Fleet moves (SC-4)', () => {
       await moveVan(t08, { operationId: oid(atmOp) });
     }
     expect(vanOf(await pageOf(A), t08)?.main?.plannedTime).toBe('05:30');
+    await savedPage(A, []);
+  });
+
+  it('16 — a van that joined the page since the read with its standing rows (moved in, or an ATM van again): 409 stale, its rows kept; one that joined with none is no conflict', async () => {
+    // Code review of §22 (2026-12-09): Fleet never moves the head, so the save tells such a van by
+    // the vans the page drew. B's van ATM-T05 is given a standing row on B's page.
+    const onB = await savedPage(B, [sRow(t05, { plannedTime: '06:15', rowColour: 'teal' })]);
+    const t05Main = vanOf(onB, t05)!.main!;
+    const read = await pageOf(A);
+    expect(vanOf(read, t05)).toBeUndefined();
+    await moveVan(t05, { branchId: oid(A) });
+    try {
+      const moved = await savePage(A, [sRow(t01, { plannedTime: '08:20' })], token.org, {
+        from: read,
+      });
+      expect(moved.status, JSON.stringify(moved.body)).toBe(409);
+      expect(errorOf(moved).code).toBe(ErrorCodes.ATM_STANDING_CREW_STALE);
+      expect((await liveOf(t05)).map((row) => String(row._id))).toEqual([t05Main.id]);
+      expect(await liveOf(t01)).toEqual([]);
+      expect(await headOf(A)).toBe(read.version);
+      // Read again, it arrives with its rows (SC-4); a save that names them keeps them.
+      const again = await pageOf(A);
+      expect(vanOf(again, t05)?.main).toMatchObject({ plannedTime: '06:15', rowColour: 'teal' });
+      const saved = await savedPage(A, [kept(t05Main), sRow(t01, { plannedTime: '08:20' })]);
+      expect(vanOf(saved, t05)?.main?.id).toBe(t05Main.id);
+    } finally {
+      await moveVan(t05, { branchId: oid(B) });
+    }
+    await savedPage(A, []);
+    await savedPage(B, []);
+    expect(await liveOf(t05)).toEqual([]);
+
+    // A van an ATM van again since the read, holding its row.
+    await savedPage(A, [sRow(t08, { plannedTime: '05:40' })]);
+    await moveVan(t08, { operationId: oid(cashOp) });
+    const away = await (async () => {
+      try {
+        return await pageOf(A);
+      } finally {
+        await moveVan(t08, { operationId: oid(atmOp) });
+      }
+    })();
+    expect(vanOf(away, t08)).toBeUndefined();
+    const back = await savePage(A, [], token.org, { from: away });
+    expect(back.status, JSON.stringify(back.body)).toBe(409);
+    expect(errorOf(back).code).toBe(ErrorCodes.ATM_STANDING_CREW_STALE);
+    expect(await liveOf(t08)).toHaveLength(1);
+    await savedPage(A, []);
+    expect(await liveOf(t08)).toEqual([]);
+
+    // A van that joined with no standing row: nothing of it to lose, so no conflict.
+    const before = await pageOf(A);
+    await moveVan(t05, { branchId: oid(A) });
+    try {
+      const plain = await savePage(A, [sRow(t01, { plannedTime: '08:25' })], token.org, {
+        from: before,
+      });
+      expect(plain.status, JSON.stringify(plain.body)).toBe(200);
+    } finally {
+      await moveVan(t05, { branchId: oid(B) });
+    }
     await savedPage(A, []);
   });
 });

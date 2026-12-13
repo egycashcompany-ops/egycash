@@ -309,6 +309,16 @@ screen; the boot restores its single key. `officer-role.ts` provides:
   it missed.
 - `reconcileOfficerGrants()`, run at boot from the HR seed. It covers everyone on a group plus everyone
   holding the module's grant.
+- Two event subscriptions in `hr.module.ts` re-sync one officer when their eligibility changes outside a
+  group save, so a grant taken away during a suspension comes back on reinstatement without a reboot:
+  - `hr.employee.actionApplied` for the `suspend` and `reinstate` actions, resolving the employee's
+    login. Not `hr.employee.statusChanged`: it is emitted before the employee is saved and before the
+    login is reactivated, and in-process handlers start on the next microtask, so they would read the
+    old status;
+  - `platform.user.statusChanged`, for an account deactivated or reactivated.
+- The serving check (§0) has a single-user and a batch form in `people.ts`
+  (`isServingEmployeeLogin`, `servingUserIds`), used by the sync, the per-request check and the
+  reminder.
 
 **The key opens the page; the groups decide what is on it.** Every officer request checks again that
 the caller is an active employee login (§0, reading the employee's status, not only the login's), and
@@ -589,8 +599,19 @@ takes no code.
 | 5. Frozen | Not frozen (`dayProblem`). | 422 `STATUS_OFFICER_DAY_FROZEN` |
 | 6. Still unsettled | `unsettledDays([subject], { from: workDate, to: workDate })` still returns the day. This catches a punch, a leave or a decision that arrived since the page was loaded, including another officer's outcome. | 409 `STATUS_OFFICER_DAY_SETTLED`, «اليوم له موقف بالفعل» / "This day already has a status" |
 
-A missing key is the usual 403 `FORBIDDEN` from `authorize`. A refusal from the leave rules (§4.6) keeps
-the leave module's own code and message.
+A missing key is the usual 403 `FORBIDDEN` from `authorize`. For `leave` (§4.6) there are two more
+officer refusals, both 422: `STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW` (the date is outside the direct
+window) and `STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED` (the type is outside E-9). A refusal from the leave
+rules themselves is a 422 `BUSINESS_RULE_VIOLATION` whose details name each broken rule
+(`[{ code: 'balance' }]` and the like), so the dialog words it as the leave form does. A leave that loses
+the race of §4.6 answers the leave module's 409, which carries the generic `DUPLICATE` code; the officer
+service rethrows it as `STATUS_OFFICER_DAY_SETTLED`, the same answer as any other settled day.
+
+The answer is a union declared in contracts, `StatusOfficerOutcomeResultDto`: `{ outcome, decision:
+AttendanceDecisionDto }` for the five decision outcomes, and from PR 4 `{ outcome: 'leave',
+leaveRequestId }`. The page tells «saved» from «sent to HR» by the decision's status. The map from
+outcome to decision type is typed over the outcomes other than `leave`, so adding `leave` in PR 4 does
+not break it.
 
 **Write.**
 
@@ -602,7 +623,7 @@ the leave module's own code and message.
   the window, `pendingHr` on an older day, which goes to HR's existing queue, E-5), the insert with
   `source` and `substituteFor`, the `attendanceDecision` audit (with `source` among its fields), and
   `computeDay` unless the decision is pending. The officer service calls it with
-  `source: 'statusOfficer'` and answers 201 with the existing `AttendanceDecisionDto`.
+  `source: 'statusOfficer'` and answers 201 with the decision variant of the result union.
 - `leave` goes through §4.6.
 
 **Two outcomes on one day.** Step 6 refuses a day that already has an outcome, so a second officer who
@@ -624,7 +645,8 @@ officer module.
 only for a date inside the direct window (E-5). It reuses `submit` through three private helpers
 extracted from it, so the two paths cannot drift:
 
-- `insertReserved(...)`: today's insert, atomic balance reservation and post-insert re-check of overlap
+- `insertReserved(...)`: today's insert, atomic balance reservation (whose failure now carries the
+  detail `balance`) and post-insert re-check of overlap
   and the yearly maximum, taking the initial status, the chain pin, `recordedBy` and the statuses the
   re-check counts. On a failed reservation the row is hard-deleted and the 422 'insufficient leave
   balance for the requested span' is rethrown. A request that loses the re-check has its reservation released with the note
@@ -644,16 +666,19 @@ extracted from it, so the two paths cannot drift:
    needs a certificate the officer does not have), draws on no balance, changes the employee's status, or
    does not match the employee's gender (`genderAllows`, which `validate`'s gender check also uses).
 2. Computes the one-day span `[date, date]`, full day, and its countable days.
-3. Runs `validate`. Every hard violation refuses except `backdate` (`OFFICER_WAIVED_RULES`): the officer
+3. Runs `validate`. Every hard violation refuses, with a `BusinessRuleError` whose details list the
+   rules broken (`submit` today throws without details; its message stays the same), except `backdate`
+   (`OFFICER_WAIVED_RULES`): the officer
    settles past days by design, and the direct window replaces that limit. Balance, overlap, countable
    days, probation, gender, the yearly maximum and a pending exit all still apply. Soft rules do not
    block, as for HR filing on someone's behalf. The overlap check counts `completed` leaves too (below).
 4. Calls `insertReserved` with status `pendingHr` and no chain pin. `pendingHr` covers no day, and only a
    holder of `leave.approve` could decide it; `submit`'s own routing would pin an approval chain that
    never decides this request, so `recordOnBehalf` never calls `chainFor`, `initialStatusFor` or `pinOf`.
-   The re-check counts `LEAVE_BLOCKING_STATUSES` plus `completed`: the winner of a race completes in the
-   same call, so without `completed` the loser would not see it. `findOverlapping` gains the statuses as
-   a parameter that defaults to `LEAVE_BLOCKING_STATUSES`.
+   The re-check counts `OFFICER_OVERLAP_STATUSES` (`LEAVE_BLOCKING_STATUSES` plus `completed`, declared in
+   `officer-leave-types.ts`; no such list exists today): the winner of a race completes in the same
+   call, so without `completed` the loser would not see it. `findOverlapping` gains the statuses as a
+   parameter that defaults to `LEAVE_BLOCKING_STATUSES`.
 5. Calls `recordFiled`, with an extra audited change `recordedBy: 'statusOfficer'`, so every leave on the
    bus still reads requested → decided → started → ended for rule and automation consumers.
 6. Approves with a guarded update, as `decide` does: `pendingHr` → `approved`, pushing one approval
@@ -692,7 +717,8 @@ step enum gaining `'officer'` is an additive change, so the payload keeps `Leave
 
 The dialog offers «إجازة» only on a row inside the direct window, with the leave types from
 `my-days/:employeeId/leave-types` (§4.3). A refusal from the
-server is shown in the dialog in the leave rule's own words, as the leave form shows them (§4.9). A message can say that the
+server is shown in the dialog in the leave rule's own words, `leave.rule.<rule>` from the refusal's
+details, as the leave form shows them (§4.9). A message can say that the
 balance is not enough; the officer is the approver of this leave, as a manager approving one is.
 
 ### 4.7 The morning notification
@@ -785,9 +811,11 @@ departure times, the replaced date, the leave type); the mandatory reason; Save 
   date. The officer's departure may fall on the next day, up to 12:00 (§4.5): a departure at or before
   the arrival means the next day. The Cairo wall-clock conversion moves out of `DayDecisionDialog` into a
   shared `cairo-instant.ts`, so both dialogs use one copy.
-- A refusal is shown in the dialog (`role="alert"`): the 409 `STATUS_OFFICER_DAY_SETTLED` and the other
-  officer codes in their own words (§4.10), anything else through `errorMessage`, which for a leave
-  refusal is the leave rule's own message, as the leave form shows it.
+- A refusal is shown in the dialog (`role="alert"`): the officer codes in their own words (§4.10, worded
+  once in the shared error table); a leave rule refusal as `leave.rule.<rule>` for each rule in its
+  details, as the leave form words them; anything else through `errorMessage`. `errorMessage` alone
+  would show the server's English sentence for a leave rule.
+- «يوم واحد» on the page filter sends `from` and `to` equal; the query has no date field.
 - On success the row leaves the list; on a 409 the list is fetched again, so a day someone else settled
   leaves it too.
 
@@ -809,6 +837,8 @@ departure times, the replaced date, the leave type); the mandatory reason; Save 
 | `STATUS_OFFICER_OWN_DAY` | لا يمكنك تحديد موقف يومك | You cannot set the status of your own day |
 | `STATUS_OFFICER_DAY_OUT_OF_RANGE` | هذا اليوم خارج الفترة المتاحة | This day is outside the period you can settle |
 | `STATUS_OFFICER_DAY_FROZEN` | هذا اليوم في شهر أُغلق للرواتب | This day is in a month closed for payroll |
+| `STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW` | لا يمكن تسجيل إجازة لهذا اليوم، فهو خارج مهلة القرار المباشر | Leave cannot be recorded for this day: it is outside the direct window |
+| `STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED` | لا يمكن تسجيل هذا النوع من الإجازات من هنا | This leave type cannot be recorded here |
 | Self-appointment refused | لا يمكنك تعيين نفسك مسؤول مواقف | You cannot make yourself a status officer |
 | Older day note | سيُرسَل إلى الموارد البشرية للاعتماد | Will be sent to HR for approval |
 | Morning notification | لديك {{count}} يوم بدون موقف لموظفيك — حدّد موقفهم | {{count}} days of your employees have no status — set them |
@@ -820,6 +850,8 @@ departure times, the replaced date, the leave type); the mandatory reason; Save 
 |---|---|---|
 | An officer is removed from every group | `syncOfficerGrants` takes the role back; the sidebar row disappears on their next request. Their outcomes stay, with their name. | §4.2 |
 | An officer is suspended or exits | An exit always suspends the login (`employee-action.service.ts`), so the officer cannot sign in. A suspension that keeps the login leaves the role until the next sync, but every officer request reads the employee's status (§0) and refuses, and the group save refuses to name them again. | §4.2, §4.5 step 1 |
+| An officer is reinstated, or their account reactivated | The `hr.employee.actionApplied` or `platform.user.statusChanged` subscription re-syncs their grant at once. | §4.2 |
+| A member is suspended | Their no-punch days are listed and counted, as the daily sheet lists them: neither attendance nor payroll knows suspension periods today, only the current status. The officer settles them like any other day, or leaves them to HR. | accepted |
 | A group is deactivated or deleted | Its officers lose the role unless another group names them. Its members are no longer covered by it. | §4.2 |
 | A punch, leave or decision arrives after the page loaded | The write re-checks §4.3 and answers 409. | §4.5 step 6 |
 | Two officers, or two outcomes, on one day | The second is refused by the re-check. Two saves in the same instant both land; the newer decision is in force, a leave beats a decision, and of two leaves `submit` keeps one. | §4.5 step 6, §3.1 |
@@ -1035,8 +1067,9 @@ three new decision types, which PR 2 adds.
   - `packages/contracts/src/modules/hr-attendance-status-officers.ts`: `STATUS_OFFICER_OUTCOMES`
     (`present`, `absent`, `rest`, `substitute`, `mission`; PR 4 adds `leave`),
     `RecordStatusOfficerOutcomeSchema` with the `present` time bound, `ListStatusOfficerDaysQuerySchema`,
-    `StatusOfficerMyGroupDto`, `StatusOfficerDayDto`, `statusOfficerListingFrom(todayYmd)`, and
-    `unsettledDayCount` and `noWorkingHoursCount` (`number | null`) on `StatusOfficerGroupDto`;
+    `StatusOfficerMyGroupDto`, `StatusOfficerDayDto`, `StatusOfficerOutcomeResultDto` (the decision
+    variant), `statusOfficerListingFrom(todayYmd)`, and `unsettledDayCount` and `noWorkingHoursCount`
+    (`number | null`) on `StatusOfficerGroupDto`;
   - `packages/contracts/src/errors/index.ts`: seven documented codes, the six of §4.5 and
     `STATUS_OFFICER_GROUP_NOT_YOURS` (§4.3).
 - api, new under `apps/api/src/modules/hr/attendance/status-officers/`:
@@ -1044,11 +1077,14 @@ three new decision types, which PR 2 adds.
   - `officer-role.ts`: the managed role `hr-status-officer` at `own` scope, `syncOfficerGrants`,
     `reconcileOfficerGrants` and a cache reset for tests, copied from
     `apps/api/src/modules/compliance/folders/reader-role.ts`;
-  - `officer.service.ts`: `myGroups`, `myDays` and `record` (§4.5);
+  - `officer.service.ts`: `myGroups`, `myDays` and `record` (§4.5). It builds `employeeCode` and
+    `employeeName` from the employee documents `unsettledDays` already loaded: `employee-labels.spec.ts`
+    forbids an attendance mapper that names those fields and pins the controllers that use
+    `labelFields`, so neither is added;
   - `officer.controller.ts` and `officer.routes.ts` (`buildStatusOfficerDecisionsRouter`).
 - api, modified:
-  - `status-officers/people.ts`: exports `isServingEmployeeLogin(userId)`, so the role sync and the
-    per-request check share the serving rule of §0;
+  - `status-officers/people.ts`: exports `isServingEmployeeLogin(userId)` and `servingUserIds(userIds)`,
+    so the role sync, the per-request check and PR 5's reminder share the serving rule of §0;
   - `status-officers/group.service.ts`: `syncOfficerGrants` after create, after update (the officers
     before and after, so a deactivation is covered) and after delete; the counts in `list()` for active
     groups only, null elsewhere and in the answers of get, create and update; its header comment, which
@@ -1058,7 +1094,8 @@ three new decision types, which PR 2 adds.
     permission and self gate plus `createRecorded` (§4.5);
   - `apps/api/src/modules/hr/hr.module.ts`: `attendanceStatusOfficerPermissions`, a block of its own
     declaring `attendance.decideAsStatusOfficer` with no page, added to `attendancePermissions`; the
-    second mount; the comment saying the officer's key arrives later;
+    second mount; the two `eventSubscriptions` of §4.2 that re-sync an officer on suspension,
+    reinstatement and account status; the comment saying the officer's key arrives later;
   - `apps/api/src/modules/hr/hr.seed.ts`: `reconcileOfficerGrants()` after `migrateAttendance()`, in a
     try/catch that logs a warning, as `compliance.seed.ts` does. It also restores the role's single key
     after an administrator edits it.
@@ -1067,7 +1104,9 @@ three new decision types, which PR 2 adds.
     member count on the group card, when not null;
   - `apps/web/src/platform/localization/i18n.ts`: `hr.statusOfficers.unsettledCount` and
     `noWorkingHoursCount`;
-  - `apps/web/src/shared/lib/errors.ts`: the `STATUS_OFFICER_*` codes in `FRIENDLY`, in both languages.
+  - `apps/web/src/shared/lib/errors.ts`: the `STATUS_OFFICER_*` codes in `FRIENDLY`, in both languages;
+  - `apps/web/src/platform/realtime/invalidation-registry.ts`: `['status-officers']` on
+    `hr.attendanceDayDecision`, so the group cards' counts follow decisions.
 - No realtime topic (§6). `realtime-registry.ts` classifies audited entity types, and PR 3 adds none.
 - Tests:
   - new `packages/contracts/src/modules/hr-attendance-status-officers.spec.ts`: every outcome accepted
@@ -1081,15 +1120,18 @@ three new decision types, which PR 2 adds.
     employment;
   - new `apps/api/tests/integration/hr-status-officer-decisions.spec.ts`:
     - the role: granted on naming; taken back on removal, deactivation and delete; kept while another
-      group names the officer; the reconcile restores a deleted grant and strips an added key; a
-      suspended officer loses it, and a grant left behind gives an empty page and
-      `STATUS_OFFICER_NOT_ELIGIBLE`;
+      group names the officer; the reconcile restores a deleted grant and strips an added key (after
+      `resetOfficerRoleCache()`, because the role id and its key reset are cached per process and the
+      test files run one process each); a suspended officer loses it, and a grant left behind gives an
+      empty page and `STATUS_OFFICER_NOT_ELIGIBLE`; reinstatement and account reactivation give it back
+      with no reboot;
     - `my-groups` and `my-days`: what is listed (a `noRecord` day, an `absent` day, a day with no stored
       row), what is not (own days, punches, approved and pending leave, an applied or `pendingHr`
       decision, weekend, holiday, no working hours, frozen, future, before the range, uncovered
       employees), a revoked decision's day listed again, the group filter and a foreign group, search,
       order, paging, and `landsPendingHr` per branch;
-    - `POST /decisions`: each outcome's stored type, `source` and daily-sheet status; `pendingHr` outside
+    - `POST /decisions`: the answer's shape `{ outcome, decision }`; each outcome's stored type, `source`
+      and daily-sheet status; `pendingHr` outside
       the window and in HR's queue; the day leaving `my-days`; every refusal code; the 400s; 403
       without the key; a branch-scoped holder not refused for its scope; the audit row; officer
       decisions absent from the review signals;
@@ -1110,33 +1152,43 @@ three new decision types, which PR 2 adds.
     `LeaveApprovalStepDto.step` and `LeaveDecidedPayloadV1.step`; `LEAVE_RECORDED_BY` and
     `LeaveRecordedBy`; `recordedBy` on `LeaveRequestDto`;
   - `packages/contracts/src/modules/hr-attendance-status-officers.ts`: the `leave` outcome with
-    `leaveTypeId`, the leave-types query (`date`) and `StatusOfficerLeaveTypeDto { id, code, name }`, and
-    the `leave` result `{ outcome: 'leave', leaveRequestId }`.
+    `leaveTypeId` (required on `leave` only), the leave-types query (`date`) and
+    `StatusOfficerLeaveTypeDto { id, code, name }`, and the `leave` variant of the result union;
+  - `packages/contracts/src/errors/index.ts`: `STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW` and
+    `STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED`.
 - api:
   - `apps/api/src/modules/hr/leave-management/leave-requests/leave-request.service.ts`: the three
     extracted helpers, `recordOnBehalf`, `typesRecordableFor(employee)`, and `validate` calling
-    `genderAllows` and taking the statuses the overlap check counts;
+    `genderAllows` and taking the statuses the overlap check counts; the hard-violation refusal and the
+    reservation failure carry the rules broken as details, with their messages unchanged;
   - `apps/api/src/modules/hr/leave-management/leave-requests/leave-request.repository.ts`:
     `findOverlapping` takes the statuses, defaulting to `LEAVE_BLOCKING_STATUSES`;
   - new `apps/api/src/modules/hr/leave-management/leave-requests/officer-leave-types.ts`:
-    `officerLeaveTypeProblem`, `genderAllows` and `OFFICER_WAIVED_RULES`;
+    `officerLeaveTypeProblem`, `genderAllows`, `OFFICER_WAIVED_RULES` and `OFFICER_OVERLAP_STATUSES`;
   - `leave-request.model.ts` and `leave-request.mapper.ts` in the same folder: `recordedBy`, and the
     step type from the shared constant;
-  - `status-officers/officer.service.ts` and `officer.routes.ts`: the `leave` outcome and the route
-    `my-days/:employeeId/leave-types`.
-- web: `leave.step.officer` in `apps/web/src/platform/localization/i18n.ts`, and `recordedBy: null` in
-  the fixture of `apps/web/src/modules/hr/leave-management/lib/leave-request-view.spec.ts`.
+  - `status-officers/officer.service.ts`, `officer.controller.ts` and `officer.routes.ts`: the `leave`
+    outcome and its result, the two refusals, the race loser's 409 rethrown as
+    `STATUS_OFFICER_DAY_SETTLED`, and the route `my-days/:employeeId/leave-types`.
+- web: `leave.step.officer` in `apps/web/src/platform/localization/i18n.ts`; the two codes in
+  `apps/web/src/shared/lib/errors.ts`; `recordedBy: null` in the fixture of
+  `apps/web/src/modules/hr/leave-management/lib/leave-request-view.spec.ts`.
 - Tests:
   - api unit: `officer-leave-types.spec.ts` (each E-9 condition, and the waived rule);
   - integration, `hr-status-officer-decisions.spec.ts`: a leave for today and for a past day inside the
     window (the request `completed`, `recordedBy` set, one `officer` approval, the balance consumed, the
     day `onLeave`, the employee notified, the four events in order, no approver notification); refused
     outside the window, for an E-9 type, for the wrong gender, with too little balance, and over an
-    existing leave including a `completed` one; two officers racing on one day leave one request
-    `completed` and one `rejected`; the leave-types list (empty outside the window, an uncovered employee
-    refused);
-  - `apps/api/tests/integration/hr-leave.spec.ts`: `submit` unchanged after the extraction (its own
-    cases pass).
+    existing leave including a `completed` one, each with the rule in the details and the two new codes;
+    two officers racing on one day leave one request `completed` and one `rejected`, the loser answered
+    409 `STATUS_OFFICER_DAY_SETTLED`; the leave-types list (empty outside the window, an uncovered
+    employee refused);
+  - `packages/contracts/src/modules/hr-attendance-status-officers.spec.ts`: `leave` accepted with a type
+    and the type refused on any other outcome (the PR 3 case refusing `leave` flips); the leave-types
+    query; both result variants;
+  - `apps/web/src/shared/lib/errors.spec.ts`: the two new codes worded;
+  - `apps/api/tests/integration/hr-leave.spec.ts`: `submit` unchanged after the extraction and with the
+    details added (its own cases pass).
 - Docs: this document, `docs/12-planning/leave-management-design.md` (the officer step and
   `recordedBy`), and `CHANGELOG.md`.
 
@@ -1148,9 +1200,10 @@ three new decision types, which PR 2 adds.
 - api:
   - new `apps/api/src/modules/hr/attendance/status-officers/officer-reminder.ts`: the reminder (§4.7),
     with its pure per-officer count exported for the unit spec; `status-officers/index.ts` exports it;
-  - `status-officers/people.ts`: a batch form of the serving check, if PR 3 did not add one;
   - `apps/api/src/modules/hr/hr.module.ts`: the scheduled task after `absenceNotifySweep`; the page entry
-    `hr.attendance-status-decisions` with its route, and its id passed to the officer key's block;
+    `{ id: 'hr.attendance-status-decisions', route: '/attendance/status-decisions', sortOrder: 201 }`
+    beside `hr.attendance-regularizations` (200; 201 is free), and its id passed to the officer key's
+    block;
   - `apps/api/src/modules/hr/hr.seed.ts`: the template, after `MissingCheckout`;
   - `apps/api/src/seed-navigation.ts`: the HR row { «تحديد موقف الموظفين» / "Set Employees' Status",
     `/attendance/status-decisions`, icon `clipboard`, `attendance.decideAsStatusOfficer` } after the
@@ -1161,7 +1214,8 @@ three new decision types, which PR 2 adds.
   - new under `apps/web/src/modules/hr/attendance/`: `pages/StatusDecisionsPage.tsx`,
     `components/StatusDecisionDialog.tsx`, `components/status-decision-form.ts` (the dialog's pure rules:
     which outcomes a row offers, which fields an outcome needs, the form's problems, the request body,
-    the departure's day, the refusal's words) and `components/cairo-instant.ts`;
+    the departure's day, the refusal's words from its code or its leave-rule details) and
+    `components/cairo-instant.ts`;
   - `components/DayDecisionDialog.tsx`: imports the conversion from `cairo-instant.ts`, unchanged
     otherwise;
   - `routes.tsx`: `status-decisions` behind `RequirePermission` on `attendance.decideAsStatusOfficer`,
@@ -1182,7 +1236,10 @@ three new decision types, which PR 2 adds.
     check that the page and dialog call only the officer endpoints;
   - new `apps/web/src/modules/hr/attendance/components/status-decision-form.spec.ts`: fields per outcome,
     the form's problems, the body (no times but on «حاضر», never `source`), the departure on the next
-    day and refused after 12:00, winter and summer offsets, the refusal's words;
+    day and refused after 12:00, winter and summer offsets; the refusal's words (an officer code from the
+    shared table, `leave.rule.balance` from details in both languages, several rules joined, no details
+    falling back to `errorMessage`); one day sent as `from` equal to `to`; «إجازة» offered only when
+    `landsPendingHr` is false;
   - new `apps/api/src/modules/hr/attendance/status-officers/officer-reminder.spec.ts`: the per-officer
     count (overlapping groups count a day once; own days left out; non-serving officers left out), the
     key's shape, the range to yesterday, no send at zero, one failure not stopping the rest;
@@ -1288,6 +1345,20 @@ the reviewers' labels, decided what was done.
 - The self-appointment rule refused every save of a group that named the caller; it now refuses only a
   save that adds the caller.
 
+**Plan check of §10 parts 3–5.** After Stage E, the plan for PRs 3, 4 and 5 was rewritten from the code
+by three read-only mappers, one per PR, and a fourth agent criticised their plans against each other and
+the code. Its findings, each checked against the code before it was applied:
+
+- Nothing gave an officer the grant back after a reinstatement; §4.2 now subscribes to
+  `hr.employee.actionApplied` and `platform.user.statusChanged` (not `hr.employee.statusChanged`, which
+  fires before the save).
+- The leave rules refuse with an English sentence and no details, so the dialog could not word them;
+  the refusals now carry the rules as details, and the race loser's generic 409 becomes
+  `STATUS_OFFICER_DAY_SETTLED`. The two officer-only leave refusals got codes.
+- `POST /decisions` answers a union declared in PR 3, so PR 4 adds a variant instead of changing a type.
+- PR 5 moves the page registry counts (it declares the page); the batch serving check is PR 3's.
+- The reconcile test needs the role cache reset first.
+
 **Contested:** none.
 
 **Accepted** (true, recorded, nothing changed):
@@ -1299,6 +1370,8 @@ the reviewers' labels, decided what was done.
   audit of every group change (§4.2).
 - `decideOnChain` already emits step values outside the declared enum (`'0'`, `'1'`, …); a separate,
   pre-existing gap, not this design's.
+- A suspended member's no-punch days are listed, as the daily sheet lists them; neither attendance nor
+  payroll knows suspension periods (§5).
 
 **Declined:** the remaining Nits on wording, quoting and numbering that the fixes did not already cover.
 

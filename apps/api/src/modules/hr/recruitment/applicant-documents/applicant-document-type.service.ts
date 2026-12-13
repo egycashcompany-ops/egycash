@@ -145,7 +145,7 @@ class ApplicantDocumentTypeService {
     const updated = await ApplicantDocumentTypeModel.findOneAndUpdate(
       { _id: id, isDeleted: false, __v: version },
       { $set: rest, $inc: { __v: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<ApplicantDocumentTypeDoc>()
       .exec();

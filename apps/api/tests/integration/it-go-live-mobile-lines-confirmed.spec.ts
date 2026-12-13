@@ -284,7 +284,7 @@ describe('handing over the lines matched by name', () => {
 
     // The history says who received it and on which paper — above the note taken off, which is
     // an edit of the line, as the register's own edit writes one.
-    const history = await ItMobileLineEventModel.find({ subjectId: waleed?._id })
+    const history = await ItMobileLineEventModel.find({ subjectId: waleed?._id as Types.ObjectId })
       .sort({ at: -1, _id: -1 })
       .lean()
       .exec();
@@ -317,7 +317,9 @@ describe('handing over the lines matched by name', () => {
       status: 'assigned',
       notes: registered('وليد صفوت جلال صفوت', '9900006'),
     });
-    expect(await ItMobileLineAssignmentModel.countDocuments({ lineId: held?._id }).exec()).toBe(1);
+    expect(
+      await ItMobileLineAssignmentModel.countDocuments({ lineId: held?._id as Types.ObjectId }).exec(),
+    ).toBe(1);
     expect(await lineByNumber('01122200030')).toMatchObject({
       status: 'inStock',
       currentAssignmentId: null,

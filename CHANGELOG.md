@@ -147,12 +147,69 @@ its entry here in the same PR.
 
 ### Security
 
-- **Two MongoDB driver advisories are waived until 2027-01-08.** «سماح 30 يوم + ترقية لوحدها».
-  GHSA-qmhq-mh7j-xr7c (critical: SRV validation can redirect database traffic, mongodb <7.8.0) and
-  GHSA-77w5-j825-v4qm (high: a timeout can expose another user's reply, mongodb 6.11–6.21) were
-  published after main's last green audit (2026-12-08) and fail the dependency audit on every pull request. Every mongoose 8.x
-  pins the driver to ~6.20.0, so the fix is mongoose 9 (driver ~7.9), a major upgrade of the whole
-  API, done as its own change before the waivers expire.
+- **Two MongoDB driver advisories were waived until 2027-01-08; they are now fixed and the waivers
+  are removed** (next entry). «سماح 30 يوم + ترقية لوحدها». GHSA-qmhq-mh7j-xr7c (critical: SRV
+  validation can redirect database traffic, mongodb <7.8.0) and GHSA-77w5-j825-v4qm (high: a timeout
+  can expose another user's reply, mongodb 6.11–6.21) were published after main's last green audit
+  (2026-12-08) and failed the dependency audit on every pull request. Every mongoose 8.x pins the
+  driver to ~6.20.0, so the fix was mongoose 9 (driver ~7.9), a major upgrade of the whole API, done
+  as its own change before the waivers expired.
+
+- **mongoose 8.24.10 → 9.13.4, so the MongoDB driver moves 6.20.0 → 7.9.1 (and bson 6.10.4 →
+  7.3.4): GHSA-qmhq-mh7j-xr7c and GHSA-77w5-j825-v4qm are closed.** The owner's «سماح 30 يوم +
+  ترقية لوحدها» (2026-12-09), then «انت بعد الطاقم الثابت»: the upgrade by itself, after the standing
+  crew. Both mongodb entries are gone from `scripts/dependency-audit.waivers.json` (the zod and
+  react-router waivers are untouched), and `node scripts/dependency-audit.mjs` passes with no mongodb
+  advisory in the production tree; driver 7.9.1 also closes the moderate GHSA-c5cf-gf4q-92vj.
+  `apps/api` asks for `mongoose ^9.13.4`. Every behaviour is meant to stay as it was; these are the
+  places mongoose 9 or driver 7 would have changed it, each pinned by a test that fails without its
+  change:
+  - **Update pipelines.** mongoose 9 throws on an update given as an array unless the call sets
+    `updatePipeline: true`. Four calls set it: the attendance boot backfill of `employeeBranchId`
+    (without it every boot stopped), the fuel-card line correction's re-balancing of the later
+    lines, and the violations «carry» and «put back» (`fileUnder`, `fileBackHome`). The pipelines
+    themselves are unchanged.
+  - **Two reads at the start of a transaction.** Driver 7 starts a transaction on its first reply
+    (driver 6: on its first command), so two reads sent together as a transaction's first operations
+    both try to start it and the replica set refuses the second («Only servers in a sharded cluster
+    can start a new transaction…»): a 500 instead of the answer, depending on timing. They now run
+    one after the other inside a transaction, as `readCustodyFundTerms` and `readAll` already did:
+    the odometer chain look-ups (`chainBounds`, `findNeighbors`; outside a transaction they still run
+    together), the fuel-card transfer and batch transfer, and the standard-load removal's in-use
+    check. A transaction reads one snapshot, so the answers are the same.
+    `tests/integration/transaction-first-reads.spec.ts` pins all five.
+  - **The department-merge migration's array finder.** mongoose 9 removed a schema array's `caster`;
+    `org-catalog-migration/references.ts` now reads its `embeddedSchemaType`, without which every
+    `*DepartmentIds` array was silently skipped.
+  - **`new: true` / `new: false` on `findOneAndUpdate`** (106 calls) became `returnDocument: 'after'`
+    / `'before'`, which mongoose maps them to anyway; mongoose 9 printed a deprecation warning on
+    every call with the old spelling.
+  - **Types only, everywhere else.** `FilterQuery` is now `QueryFilter`, and mongoose 9 checks
+    filter and `create()` values against the schema; about 160 places (most of them tests) say
+    `as const` or cast where a string, an enum value outside today's enum or a possibly missing id
+    is passed exactly as before. One test fixture builds its ids with `ObjectId.generate(seconds)`,
+    which is what `new ObjectId(seconds)` did before bson 7 removed that form.
+  - **Rollout: nothing to run or set.** No migration, environment variable or connection-string
+    change: the API connects with `{ monitorCommands: true }` only. The SRV check (the fix itself)
+    keeps driver 6's rule, that every host a `mongodb+srv` record lists shares the URI host's parent
+    domain, and only normalizes the names more strictly; an Atlas cluster's hosts are under its own
+    domain. Driver 7 needs Node 20.19 or later (the repo runs 22) and MongoDB 4.4 or later
+    (production runs 8.0). Indexes: mongoose 9 no longer sends `background: true`, which MongoDB
+    has ignored since 4.2 and which the deploy-time builder already strips
+    (`shared/base/index-plan.ts`), so `db:sync-indexes` builds the same indexes. A transaction that
+    retries now waits a short, growing pause between attempts (driver 7), within the same 120-second
+    limit: latency only.
+  - **No driver 6 left, the test tool included.** `mongodb-memory-server-core` 10.4.3 (dev) asks
+    for `mongodb ^6.9.0` and kept its own 6.21.0 (with bson 6.10.4), so a full `npm audit` (dev
+    included) still listed the two advisories as critical although the production audit did not.
+    The root `overrides` now give it mongoose's driver: under `mongodb-memory-server-core`,
+    `"mongodb": "~7.9"`, mongoose 9.13.4's own range. The lockfile holds one mongodb (7.9.1) and
+    one bson (7.3.4), and a full `npm audit` lists no mongodb or bson advisory.
+    mongodb-memory-server stays 10.4.3 and the test server it starts stays MongoDB 7.0.24: it uses
+    the driver only to connect, start the replica set and shut the server down, and on 7.9.1 the
+    replica set, a transaction and a standalone server start and stop as before. No upgrade to
+    mongodb-memory-server 11 is needed.
+    `src/infrastructure/database/mongodb-driver-tree.spec.ts` fails while a second driver is left.
 
 - **unzipper 0.10.14 → 0.12.5 (GHSA-2756-j7rr-9464, high: Zip Slip in `Extract`)** — fixed, not
   waived. exceljs 4.4.0, the latest release, pins `unzipper@^0.10.11`, so the root `overrides` now

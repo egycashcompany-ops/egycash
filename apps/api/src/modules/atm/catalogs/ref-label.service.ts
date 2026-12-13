@@ -19,7 +19,7 @@
 //   · Efficiency add AREAS with the register keys they already hold (`atmRegister.create` / `.edit`
 //     reaching the branch) — the register form's «+ منطقة»; never a bank spelling;
 //   · a rename keeps the old area name in `formerNames`, so no automatic label brings it back.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   ErrorCodes,
   type AtmBankCode,
@@ -262,7 +262,7 @@ class AtmRefLabelService {
     query: ListAtmRefLabelsQuery,
     ctx: AuthContext,
   ): Promise<Paginated<AtmRefLabelDoc>> {
-    const filter: FilterQuery<AtmRefLabelDoc> = { kind };
+    const filter: QueryFilter<AtmRefLabelDoc> = { kind };
     if (query.isActive !== undefined) filter.isActive = query.isActive;
     // A user who reaches several branches no longer sees their lists mixed (critic gap 2).
     if (query.branchId !== undefined) filter.branchId = new Types.ObjectId(query.branchId);

@@ -61,7 +61,7 @@ class ItSparePartRepository extends BaseRepository<ItSparePartDoc> {
     if (delta < 0) filter.onHandQty = { $gte: -delta };
 
     const updated = await this.model
-      .findOneAndUpdate(filter, { $inc: { onHandQty: delta } }, { new: true, session })
+      .findOneAndUpdate(filter, { $inc: { onHandQty: delta } }, { returnDocument: 'after', session })
       .lean<ItSparePartDoc>()
       .exec();
     if (updated !== null) return updated;

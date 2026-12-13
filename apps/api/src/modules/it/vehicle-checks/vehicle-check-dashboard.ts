@@ -5,7 +5,7 @@
 // overdue cars and what every filter means are decided here and pinned by this folder's spec; the
 // service only reads. Derived on every read — no collection and no stored figure, like the IT
 // home dashboard (`../dashboard/dashboard-rules.ts`).
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   IT_VEHICLE_CHECK_ITEMS,
   IT_VEHICLE_CHECK_OVERDUE_DAYS,
@@ -110,7 +110,7 @@ export type VehicleCheckListFilters = Omit<
  */
 export const vehicleCheckListFilter = (
   filters: VehicleCheckListFilters,
-): FilterQuery<ItVehicleCheckDoc> => {
+): QueryFilter<ItVehicleCheckDoc> => {
   const filter: Record<string, unknown> = {};
   if (filters.from !== undefined || filters.to !== undefined) {
     filter.checkDate = {
@@ -126,7 +126,7 @@ export const vehicleCheckListFilter = (
   if (filters.faultsOnly === true) {
     filter.$or = IT_VEHICLE_CHECK_ITEMS.map((item) => ({ [`items.${item}`]: 'notWorking' }));
   }
-  return filter as FilterQuery<ItVehicleCheckDoc>;
+  return filter as QueryFilter<ItVehicleCheckDoc>;
 };
 
 /**
@@ -137,7 +137,7 @@ export const vehicleCheckListFilter = (
 export const latestReportsFilter = (
   cars: readonly ItVehicleOnBoard[],
   branchId?: string,
-): FilterQuery<ItVehicleCheckDoc> => ({
+): QueryFilter<ItVehicleCheckDoc> => ({
   ...vehicleCheckListFilter(branchId === undefined ? {} : { branchId }),
   vehicleId: { $in: cars.map((car) => new Types.ObjectId(car.id)) },
 });

@@ -67,7 +67,7 @@ describe('the device an issued unit sits in', () => {
     expect(text).toContain('"isDeleted":false');
     // Scoped on the movement's store, as every read of the ledger is.
     expect(text).toContain(BRANCH);
-    expect(options).toMatchObject({ new: true, session: SESSION });
+    expect(options).toMatchObject({ returnDocument: 'after', session: SESSION });
     // The device and who changed it — nothing else of the row — the version moves on, and the
     // device it named before is kept for FR-5's delete guard.
     expect(change).toEqual({

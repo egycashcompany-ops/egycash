@@ -34,7 +34,7 @@ export const nextApplicantNumber = async (
   const doc = await HrSequenceModel.findOneAndUpdate(
     { _id: applicantSequenceKey(year) },
     { $inc: { value: 1 } },
-    { new: true, upsert: true, session: session ?? null },
+    { returnDocument: 'after', upsert: true, session: session ?? null },
   )
     .lean<SequenceDoc>()
     .exec();

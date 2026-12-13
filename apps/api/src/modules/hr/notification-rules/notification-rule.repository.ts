@@ -56,7 +56,7 @@ export const notificationRuleRepository = {
     return NotificationRuleModel.findOneAndUpdate(
       { _id: new Types.ObjectId(id), isDeleted: false, __v: version },
       { ...patch, $inc: { __v: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<NotificationRuleDoc>()
       .exec();

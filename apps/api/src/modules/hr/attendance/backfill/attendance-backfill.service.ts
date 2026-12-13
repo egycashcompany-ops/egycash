@@ -287,7 +287,7 @@ class AttendanceBackfillService {
         ],
       },
       { $set: { status: 'running', claimedAt: new Date() }, $inc: { attempts: 1 } },
-      { new: true, sort: { _id: 1 } },
+      { returnDocument: 'after', sort: { _id: 1 } },
     ).exec();
     if (chunk === null) {
       await this.finishIfDone(run);

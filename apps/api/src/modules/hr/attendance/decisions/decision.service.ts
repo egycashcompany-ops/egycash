@@ -201,7 +201,7 @@ class DecisionService {
         },
         $inc: { __v: 1 },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) {
       throw new BusinessRuleError('the decision changed under you — reload and retry');
@@ -259,7 +259,7 @@ class DecisionService {
     const retired = await AttendanceDecisionModel.findOneAndUpdate(
       { _id: doc._id, status: doc.status, __v: input.version, isDeleted: false },
       { $set: { status: 'revoked' }, $inc: { __v: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (retired === null) {
       throw new BusinessRuleError('the decision changed under you — reload and retry');

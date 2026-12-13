@@ -3,7 +3,7 @@
 //
 // Soft delete is DISABLED for this collection: a batch is permanent (RW8) and there is no delete
 // path at all — cancelling is the retirement action, and cancelled batches stay listed forever.
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -65,23 +65,23 @@ class EvaluationBatchRepository extends BaseRepository<EvaluationBatchDoc> {
     return held;
   }
 
-  private buildFilter(f: EvaluationBatchListFilter): FilterQuery<EvaluationBatchDoc> {
-    const clauses: FilterQuery<EvaluationBatchDoc>[] = [];
+  private buildFilter(f: EvaluationBatchListFilter): QueryFilter<EvaluationBatchDoc> {
+    const clauses: QueryFilter<EvaluationBatchDoc>[] = [];
     if (f.phaseId !== undefined) clauses.push({ phaseId: new Types.ObjectId(f.phaseId) });
     if (f.phaseIds !== undefined) {
-      clauses.push({ phaseId: { $in: f.phaseIds.map((id) => new Types.ObjectId(id)) } } as FilterQuery<EvaluationBatchDoc>);
+      clauses.push({ phaseId: { $in: f.phaseIds.map((id) => new Types.ObjectId(id)) } } as QueryFilter<EvaluationBatchDoc>);
     }
-    if (f.status !== undefined) clauses.push({ status: f.status });
+    if (f.status !== undefined) clauses.push({ status: f.status } as QueryFilter<EvaluationBatchDoc>);
     if (f.branchId !== undefined) clauses.push({ branchId: new Types.ObjectId(f.branchId) });
     if (f.issuedFrom !== undefined) clauses.push({ issuedAt: { $gte: f.issuedFrom } });
     if (f.issuedTo !== undefined) clauses.push({ issuedAt: { $lte: f.issuedTo } });
     if (f.search !== undefined && f.search.trim() !== '') {
       const rx = new RegExp(f.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      clauses.push({ $or: [{ code: rx }, { title: rx }] } as FilterQuery<EvaluationBatchDoc>);
+      clauses.push({ $or: [{ code: rx }, { title: rx }] } as QueryFilter<EvaluationBatchDoc>);
     }
     if (clauses.length === 0) return {};
-    if (clauses.length === 1) return clauses[0] as FilterQuery<EvaluationBatchDoc>;
-    return { $and: clauses } as FilterQuery<EvaluationBatchDoc>;
+    if (clauses.length === 1) return clauses[0] as QueryFilter<EvaluationBatchDoc>;
+    return { $and: clauses } as QueryFilter<EvaluationBatchDoc>;
   }
 
   async listBatches(params: {

@@ -50,7 +50,7 @@ import {
   type UpdateAtmRegisterEntry,
   type LocalizedString,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { auditService } from '../../../platform/audit';
 import { unitOfWork } from '../../../platform/kernel/unit-of-work';
 import { branchRepository } from '../../../platform/organization';
@@ -270,7 +270,7 @@ class AtmRegisterService {
         : undefined;
     const filter = this.buildFilter(query, await loadAtmBranchLinks());
     const page = await atmRegisterEntryRepository.list({
-      filter: filter as FilterQuery<AtmRegisterEntryDoc>,
+      filter: filter as QueryFilter<AtmRegisterEntryDoc>,
       page: query.page,
       pageSize: query.pageSize,
       // DEC-21: no sort asked for → the Excel's own order, oldest row first.

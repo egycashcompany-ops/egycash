@@ -10,7 +10,7 @@
 // THE REASON IS A COLUMN, not a note somewhere else. The whole evidential value of this file is
 // that it carries, for each change, who made it and why they said they made it.
 import { type Response } from 'express';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type ExportAttendanceDecisionsQuery } from '@ecms/contracts';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { orgScopeMatch } from '../../../../shared/base/org-scope-match';
@@ -75,8 +75,8 @@ const rowToCsv = (
 const buildFilter = async (
   query: ExportAttendanceDecisionsQuery,
   scope: ScopeSelector,
-): Promise<FilterQuery<AttendanceDecisionDoc>> => {
-  const filter: FilterQuery<AttendanceDecisionDoc> = {
+): Promise<QueryFilter<AttendanceDecisionDoc>> => {
+  const filter: QueryFilter<AttendanceDecisionDoc> = {
     workDate: { $gte: query.from, $lte: query.to },
     isDeleted: false,
   };
@@ -100,7 +100,7 @@ const buildFilter = async (
         : own._id;
   } else {
     const reach = orgScopeMatch(scope, { branch: 'branchId' }, { finerNarrowsToBranch: true });
-    if (reach != null) return { $and: [filter, reach] } as FilterQuery<AttendanceDecisionDoc>;
+    if (reach != null) return { $and: [filter, reach] } as QueryFilter<AttendanceDecisionDoc>;
   }
   return filter;
 };

@@ -582,7 +582,7 @@ describe('adding the branches’ custody', () => {
     expect(String(phone?.categoryId)).toBe(String(PHONE_CATEGORY));
     expect(
       await ItAssetEventModel.countDocuments({
-        subjectId: { $in: [screen?._id, phone?._id] },
+        subjectId: { $in: [screen?._id as Types.ObjectId, phone?._id as Types.ObjectId] },
       }).exec(),
     ).toBe(0);
     expect(

@@ -93,7 +93,7 @@ export const defineCounter = (modelName: string, collection: string): Counter =>
         { $inc: { seq: 1 } },
         // `?? null`: `exactOptionalPropertyTypes` makes mongoose's `session` take a session or
         // null, never undefined — and null is what "no transaction" means to the driver.
-        { new: true, session: session ?? null },
+        { returnDocument: 'after', session: session ?? null },
       )
         .lean<CounterDoc>()
         .exec();

@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { type FleetCustodyOperationKind, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import {
@@ -153,7 +153,7 @@ class FleetCustodyOperationRepository extends BaseRepository<FleetCustodyOperati
     const at: { $gte?: Date; $lt?: Date } = {};
     if (query.from !== undefined) at.$gte = query.from;
     if (query.before !== undefined) at.$lt = query.before;
-    const filter: FilterQuery<FleetCustodyOperationDoc> = {
+    const filter: QueryFilter<FleetCustodyOperationDoc> = {
       isDeleted: true,
       ...(query.kinds === undefined || query.kinds.length === 0
         ? {}

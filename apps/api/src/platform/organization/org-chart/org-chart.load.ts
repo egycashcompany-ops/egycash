@@ -56,7 +56,7 @@ export const loadOrgChart = async (options: LoadOptions = {}): Promise<ChartInpu
   const live = { isDeleted: false };
   const jobFilter =
     options.jobIds === undefined
-      ? { ...live, status: 'active' }
+      ? { ...live, status: 'active' as const }
       : { ...live, _id: { $in: options.jobIds.map((id) => new Types.ObjectId(id)) } };
 
   const [departments, sections, departmentEntries, sectionEntries, branches, jobs, places] =

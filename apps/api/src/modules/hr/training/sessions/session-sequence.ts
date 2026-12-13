@@ -36,7 +36,7 @@ export const nextSessionNumber = async (
   const doc = await HrSequenceModel.findOneAndUpdate(
     { _id: sessionSequenceKey(year) },
     { $inc: { value: 1 } },
-    { new: true, upsert: true, session: session ?? null },
+    { returnDocument: 'after', upsert: true, session: session ?? null },
   )
     .lean<SequenceDoc>()
     .exec();

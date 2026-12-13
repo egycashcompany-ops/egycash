@@ -1,6 +1,7 @@
 // F4 — retention governance. The ACTIVITY stream is a bounded, storage-cost-driven log
 // and is purged on a schedule; the AUDIT stream is a compliance record and has NO
 // delete path here or anywhere — this file never touches AuditLogModel for deletion.
+import { type Types } from 'mongoose';
 import { SettingKeys } from '@ecms/contracts';
 import { settingsService } from '../settings';
 import { auditService } from './audit.service';
@@ -43,7 +44,7 @@ export const runActivityRetention = async (): Promise<RetentionRunResult> => {
     const batch = await ActivityLogModel.find({ at: { $lt: cutoff } })
       .select('_id')
       .limit(DELETE_BATCH_SIZE)
-      .lean<{ _id: unknown }[]>()
+      .lean<{ _id: Types.ObjectId }[]>()
       .exec();
     if (batch.length === 0) break;
     const result = await ActivityLogModel.deleteMany({

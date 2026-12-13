@@ -878,10 +878,10 @@ in the *filter*, so the check and the write are one atomic `findOneAndUpdate`:
 ```ts
 const filter = this.baseFilter(meta.scope, {
   _id: new Types.ObjectId(id), __v: meta.version, ...this.writeConditions(),
-} as FilterQuery<T>);
+} as QueryFilter<T>);
 const updated = await this.model.findOneAndUpdate(
   filter, { $set: { ...set, updatedBy: by }, $inc: { __v: 1 } } as UpdateQuery<T>,
-  { new: true, session: meta.session ?? null }).lean<T>().exec();
+  { returnDocument: 'after', session: meta.session ?? null }).lean<T>().exec();
 if (updated !== null) return updated;
 const current = await this.findById(id, meta.scope);
 if (current === null) throw new NotFoundError();

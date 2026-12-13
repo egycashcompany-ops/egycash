@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery, type PipelineStage } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type PipelineStage } from 'mongoose';
 import { type FleetFuelCardCompany, type FleetFuelCardTotalsDto } from '@ecms/contracts';
 import { BaseRepository, type ListParams } from '../../../shared/base/base.repository';
 import { VEHICLE_CODE_SORT } from '../vehicles/vehicle.repository';
@@ -23,8 +23,8 @@ class FleetFuelCardRepository extends BaseRepository<FleetFuelCardDoc> {
     expiresFrom?: Date | undefined;
     requested?: boolean | undefined;
     balanceBelow?: number | undefined;
-  }): FilterQuery<FleetFuelCardDoc> {
-    const clauses: FilterQuery<FleetFuelCardDoc>[] = [];
+  }): QueryFilter<FleetFuelCardDoc> {
+    const clauses: QueryFilter<FleetFuelCardDoc>[] = [];
     if (query.vehicleIds !== undefined) {
       clauses.push({ vehicleId: { $in: query.vehicleIds.map((id) => new Types.ObjectId(id)) } });
     }
@@ -102,9 +102,9 @@ class FleetFuelCardRepository extends BaseRepository<FleetFuelCardDoc> {
    * fleet dashboard asks it once, of the summary that shows it.
    */
   async totals(
-    filter: FilterQuery<FleetFuelCardDoc>,
+    filter: QueryFilter<FleetFuelCardDoc>,
     now: Date,
-    opts: { charged?: boolean; chargedOver?: FilterQuery<FleetFuelCardDoc> } = {},
+    opts: { charged?: boolean; chargedOver?: QueryFilter<FleetFuelCardDoc> } = {},
   ): Promise<FleetFuelCardTotalsDto> {
     const match = this.baseFilter(undefined, filter);
     const pipeline: PipelineStage[] = [
@@ -166,7 +166,7 @@ class FleetFuelCardRepository extends BaseRepository<FleetFuelCardDoc> {
   }
 
   /** «شُحن اليوم» over the cards `filter` matches (every card when it is empty) — see `totals`. */
-  private async chargedToday(filter: FilterQuery<FleetFuelCardDoc>, now: Date): Promise<number> {
+  private async chargedToday(filter: QueryFilter<FleetFuelCardDoc>, now: Date): Promise<number> {
     const today = cairoDayRange(cairoDayOf(now));
     const narrowed = Object.keys(filter).length > 0;
     const cardIds = narrowed ? await this.idsOfAny(filter) : null;
@@ -190,7 +190,7 @@ class FleetFuelCardRepository extends BaseRepository<FleetFuelCardDoc> {
    * Every card `filter` matches, by id — a DELETED card too (no soft-delete clause): what a card
    * left behind (today's charges, a stored sheet's lines) is history and still counts by its car.
    */
-  async idsOfAny(filter: FilterQuery<FleetFuelCardDoc>): Promise<Types.ObjectId[]> {
+  async idsOfAny(filter: QueryFilter<FleetFuelCardDoc>): Promise<Types.ObjectId[]> {
     return this.model.distinct('_id', filter).exec() as Promise<Types.ObjectId[]>;
   }
 
@@ -198,7 +198,7 @@ class FleetFuelCardRepository extends BaseRepository<FleetFuelCardDoc> {
    * «أقربها» — the live card `filter` matches with the EARLIEST expiry (the window is the caller's
    * `expiresFrom` / `expiresBefore`), through `ix_fuel_card_expires`; `null` when none.
    */
-  async nearestExpiry(filter: FilterQuery<FleetFuelCardDoc>): Promise<Date | null> {
+  async nearestExpiry(filter: QueryFilter<FleetFuelCardDoc>): Promise<Date | null> {
     const card = await this.model
       .findOne(this.baseFilter(undefined, filter))
       .sort({ expiresAt: 1, _id: 1 })
@@ -215,7 +215,7 @@ class FleetFuelCardRepository extends BaseRepository<FleetFuelCardDoc> {
    * this only reads the flagged set (a fleet holds some 150 cards).
    */
   async flagged(
-    filter: FilterQuery<FleetFuelCardDoc>,
+    filter: QueryFilter<FleetFuelCardDoc>,
     rules: {
       expiredBefore: Date;
       expiringFrom: Date;
@@ -224,7 +224,7 @@ class FleetFuelCardRepository extends BaseRepository<FleetFuelCardDoc> {
       redAt: number;
     },
   ): Promise<FleetFuelCardDoc[]> {
-    const flaggedAnyWay: FilterQuery<FleetFuelCardDoc> = {
+    const flaggedAnyWay: QueryFilter<FleetFuelCardDoc> = {
       $or: [
         { expiresAt: { $lte: rules.expiredBefore } },
         { expiresAt: { $gte: rules.expiringFrom, $lte: rules.expiringBefore } },

@@ -4,7 +4,7 @@
 // service — the real code→vehicle resolution, the real `accidentFilter` — and read the filter it
 // produced. Nothing is asserted by reading source, and nothing is stubbed but the two boundaries:
 // the vehicle registry the code search has to consult, and the collection call itself.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { fleetVehicleRepository } from '../vehicles/vehicle.repository';
 import { fleetAccidentRepository } from './accident.repository';
@@ -14,12 +14,12 @@ import { type FleetAccidentDoc } from './accident.model';
 const oid = (tail: string): string => `65000000000000000000${tail.padStart(4, '0')}`;
 
 /** Every `$and` clause the service ended up sending, or `[]` when it filtered nothing. */
-const clausesOf = (filter: FilterQuery<FleetAccidentDoc>): Record<string, unknown>[] => {
+const clausesOf = (filter: QueryFilter<FleetAccidentDoc>): Record<string, unknown>[] => {
   const and = (filter as { $and?: Record<string, unknown>[] }).$and;
   return and ?? [];
 };
 
-let captured: FilterQuery<FleetAccidentDoc>;
+let captured: QueryFilter<FleetAccidentDoc>;
 let codeSearch: MockInstance<(term: string) => Promise<string[]>>;
 
 beforeEach(() => {
@@ -47,7 +47,7 @@ afterEach(() => vi.restoreAllMocks());
 /** Run the real list path with these filters and hand back the filter it built. */
 const filterFor = async (
   query: Record<string, unknown>,
-): Promise<FilterQuery<FleetAccidentDoc>> => {
+): Promise<QueryFilter<FleetAccidentDoc>> => {
   await fleetAccidentService.list({
     page: 1,
     pageSize: 25,

@@ -19,7 +19,7 @@ class GoldReceivingReceiptRepository extends BaseRepository<GoldReceivingReceipt
       .findOneAndUpdate(
         { _id: id, isDeleted: false },
         { $inc: { printCount: 1 }, $set: { lastPrintedAt: now } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<GoldReceivingReceiptDoc>()
       .exec();

@@ -24,7 +24,10 @@ import { bootPlatform } from '../../src/platform/kernel/bootstrap';
 import { buildApp } from '../../src/app';
 import { moduleManifests } from '../../src/modules';
 import { branchService, departmentService } from '../../src/platform/organization';
-import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import {
+  EmployeeModel,
+  type EmployeeDoc,
+} from '../../src/modules/hr/employee-management/employees/employee.model';
 import {
   SecurityVisitorVisitModel,
   sweepExpiredVisitorVisits,
@@ -182,7 +185,7 @@ beforeAll(async () => {
       ACTOR,
     )
   )._id as Types.ObjectId;
-  await EmployeeModel.create([employee(GUARD, '0061', 'محمود محمد محمود')]);
+  await EmployeeModel.create([employee(GUARD, '0061', 'محمود محمد محمود')] as Partial<EmployeeDoc>[]);
 
   const all = [
     'visitorVisit.view',

@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { OperationsCurrencyModel, type OperationsCurrencyDoc } from './currency.model';
 
@@ -20,7 +20,7 @@ class OperationsCurrencyRepository extends BaseRepository<OperationsCurrencyDoc>
    * service (numeric-aware codes are not a Mongo sort without a collation). A catalog of currencies
    * is a few dozen rows at most, never a growing history, so reading it whole costs nothing.
    */
-  async listAll(filter: FilterQuery<OperationsCurrencyDoc> = {}): Promise<OperationsCurrencyDoc[]> {
+  async listAll(filter: QueryFilter<OperationsCurrencyDoc> = {}): Promise<OperationsCurrencyDoc[]> {
     return this.model
       .find({ ...filter, isDeleted: false })
       .lean<OperationsCurrencyDoc[]>()

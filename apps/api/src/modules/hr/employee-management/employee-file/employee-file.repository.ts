@@ -1,6 +1,6 @@
 // Electronic Employee File data access (Stage 7). Branch-scoped via `branchId` so the platform
 // own/branch/organization machinery (ADR-004, ADR-015) applies uniformly.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -32,19 +32,21 @@ class EmployeeFileRepository extends BaseRepository<EmployeeFileDoc> {
       .exec();
   }
 
-  private buildFilter(f: EmployeeFileListFilter): FilterQuery<EmployeeFileDoc> {
-    const clauses: FilterQuery<EmployeeFileDoc>[] = [];
-    if (f.status !== undefined && f.status.length > 0) clauses.push({ status: { $in: [...f.status] } });
+  private buildFilter(f: EmployeeFileListFilter): QueryFilter<EmployeeFileDoc> {
+    const clauses: QueryFilter<EmployeeFileDoc>[] = [];
+    if (f.status !== undefined && f.status.length > 0) {
+      clauses.push({ status: { $in: [...f.status] } } as QueryFilter<EmployeeFileDoc>);
+    }
     if (f.employeeId !== undefined) clauses.push({ employeeId: new Types.ObjectId(f.employeeId) });
     if (f.applicantId !== undefined) clauses.push({ applicantId: new Types.ObjectId(f.applicantId) });
     if (f.branchId !== undefined) clauses.push({ branchId: new Types.ObjectId(f.branchId) });
     if (f.search !== undefined && f.search.trim() !== '') {
       const re = new RegExp(escapeRegExp(f.search.trim()), 'i');
-      clauses.push({ employeeCode: re } as FilterQuery<EmployeeFileDoc>);
+      clauses.push({ employeeCode: re } as QueryFilter<EmployeeFileDoc>);
     }
     if (clauses.length === 0) return {};
-    if (clauses.length === 1) return clauses[0] as FilterQuery<EmployeeFileDoc>;
-    return { $and: clauses } as FilterQuery<EmployeeFileDoc>;
+    if (clauses.length === 1) return clauses[0] as QueryFilter<EmployeeFileDoc>;
+    return { $and: clauses } as QueryFilter<EmployeeFileDoc>;
   }
 
   async listEmployeeFiles(params: {

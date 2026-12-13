@@ -1,6 +1,6 @@
 // Filled insurance notices — create, read, edit, soft-delete, the two scans, «✓», and each form's
 // set-up. Audited like every Fleet record.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   FLEET_DASHBOARD_NOTICE_ROWS,
   MAX_PAGE_SIZE,
@@ -79,8 +79,8 @@ const dayAfter = (day: Date): Date => new Date(day.getTime() + 24 * 60 * 60 * 10
  */
 const noticeFilter = async (
   query: FleetNoticesSummaryQuery,
-): Promise<FilterQuery<FleetNoticeDoc>> => {
-  const filter: FilterQuery<FleetNoticeDoc> = {};
+): Promise<QueryFilter<FleetNoticeDoc>> => {
+  const filter: QueryFilter<FleetNoticeDoc> = {};
   const templates = [
     ...(query.templates ?? []),
     ...(query.template === undefined ? [] : [query.template]),

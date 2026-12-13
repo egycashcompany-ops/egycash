@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { addDays, toDateOnly } from '../../shared/business-date';
 import { cairoInstant } from '../day-records/derive-day';
 import { type ListPunchesQuery, type Paginated } from '@ecms/contracts';
@@ -34,7 +34,7 @@ class PunchRepository extends BaseRepository<AttendancePunchDoc> {
     query: ListPunchesQuery,
     scope: ScopeSelector,
   ): Promise<Paginated<AttendancePunchDoc>> {
-    const filter: FilterQuery<AttendancePunchDoc> = {};
+    const filter: QueryFilter<AttendancePunchDoc> = {};
     if (query.employeeId !== undefined) filter.employeeId = new Types.ObjectId(query.employeeId);
     if (query.source !== undefined) filter.source = query.source;
     if (query.importBatchId !== undefined) filter.importBatchId = query.importBatchId;

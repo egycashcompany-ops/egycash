@@ -1,4 +1,4 @@
-import { type FilterQuery } from 'mongoose';
+import { type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { AutomationWorkflowModel, type AutomationWorkflowDoc } from './workflow.model';
 
@@ -20,7 +20,7 @@ class AutomationWorkflowRepository extends BaseRepository<AutomationWorkflowDoc>
   /** Every workflow a user owns, whatever its state — the input to suspend-on-deactivate. */
   async listByOwner(ownerUserId: string): Promise<AutomationWorkflowDoc[]> {
     return this.model
-      .find({ ownerUserId, isDeleted: false } as FilterQuery<AutomationWorkflowDoc>)
+      .find({ ownerUserId, isDeleted: false } as QueryFilter<AutomationWorkflowDoc>)
       .exec();
   }
 
@@ -53,7 +53,7 @@ class AutomationWorkflowRepository extends BaseRepository<AutomationWorkflowDoc>
         'trigger.event': eventName,
         status: 'active',
         isDeleted: false,
-      } as FilterQuery<AutomationWorkflowDoc>)
+      } as QueryFilter<AutomationWorkflowDoc>)
       .exec();
   }
 }

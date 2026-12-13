@@ -22,7 +22,7 @@ import {
   type AtmMapZonesQuery,
   type AtmBankCode,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { branchRepository } from '../../../platform/organization';
 import { keyReachesBranch, scopeSelector, type AuthContext } from '../../../shared/types';
 import { AtmMachineModel, type AtmMachineDoc } from '../machines/machine.model';
@@ -193,7 +193,7 @@ class AtmMapService {
         narrowToBranch(view, query.branchId),
         statusFilter(query.status),
       ],
-    } as FilterQuery<AtmMachineDoc>;
+    } as QueryFilter<AtmMachineDoc>;
     const machines = await AtmMachineModel.find(match, {
       branchId: 1,
       machineCode: 1,
@@ -306,7 +306,7 @@ class AtmMapService {
             : { branchId: { $in: writable.map((id) => new Types.ObjectId(id)) } },
           narrow,
         ],
-      } as FilterQuery<AtmMachineDoc>,
+      } as QueryFilter<AtmMachineDoc>,
       { _id: 1 },
     )
       .lean<Pick<AtmMachineDoc, '_id'>[]>()

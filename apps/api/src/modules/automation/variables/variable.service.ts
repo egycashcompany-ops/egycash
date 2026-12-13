@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   type AutomationVariableDto,
   type ListAutomationVariablesQuery,
@@ -92,7 +92,7 @@ class AutomationVariableService {
     if (query.branchId !== undefined) filter.branchId = new Types.ObjectId(query.branchId);
     if (query.workflowId !== undefined) filter.workflowId = new Types.ObjectId(query.workflowId);
     return automationVariableRepository.list({
-      filter: filter as FilterQuery<AutomationVariableDoc>,
+      filter: filter as QueryFilter<AutomationVariableDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,

@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { BusinessRuleError, NotFoundError } from '../../../shared/errors';
 import { type ScopeSelector } from '../../../shared/types';
@@ -85,7 +85,7 @@ class ItConsumableRepository extends BaseRepository<ItConsumableDoc> {
    * narrowed by facts of the ITEM (its type, its code or name). Ids only, in one read.
    */
   async idsMatching(
-    filter: FilterQuery<ItConsumableDoc>,
+    filter: QueryFilter<ItConsumableDoc>,
     scope?: ScopeSelector,
   ): Promise<Types.ObjectId[]> {
     const rows = await this.model
@@ -119,7 +119,7 @@ class ItConsumableRepository extends BaseRepository<ItConsumableDoc> {
   ): Promise<ItConsumableDoc> {
     if (!Types.ObjectId.isValid(id)) throw new NotFoundError('consumable not found');
     const _id = new Types.ObjectId(id);
-    const guard: FilterQuery<ItConsumableDoc> = { _id };
+    const guard: QueryFilter<ItConsumableDoc> = { _id };
     if (effect.onHand < 0) guard.onHandQty = { $gte: -effect.onHand };
     if (options.activeFor !== undefined) guard.active = true;
 
@@ -134,7 +134,7 @@ class ItConsumableRepository extends BaseRepository<ItConsumableDoc> {
           },
           $set: { updatedBy: options.by === null ? null : new Types.ObjectId(options.by) },
         },
-        { new: true, session: options.session },
+        { returnDocument: 'after', session: options.session },
       )
       .lean<ItConsumableDoc>()
       .exec();

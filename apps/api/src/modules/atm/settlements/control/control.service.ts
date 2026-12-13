@@ -26,7 +26,7 @@ import {
   type CreateAtmRoute,
   type UpdateAtmRoute,
 } from '@ecms/contracts';
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { auditService } from '../../../../platform/audit';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import {
@@ -191,7 +191,7 @@ class AtmControlService {
         branchScopeMatch(view),
         { branchId: asId(branchId), replenishDate: date, bankCode: { $in: banks } },
       ],
-    } as FilterQuery<AtmReplenishmentPlanDoc>)
+    } as QueryFilter<AtmReplenishmentPlanDoc>)
       .sort({ bankCode: 1 })
       .lean<AtmReplenishmentPlanDoc[]>()
       .exec();
@@ -295,7 +295,7 @@ class AtmControlService {
         { branchId: asId(branchId) },
         { isDeleted: false },
       ],
-    } as FilterQuery<AtmMapZoneDoc>)
+    } as QueryFilter<AtmMapZoneDoc>)
       .sort({ order: 1, _id: 1 })
       .lean<AtmMapZoneDoc[]>()
       .exec();
@@ -416,7 +416,7 @@ class AtmControlService {
   private async loadRoute(routeId: string, ctx: AuthContext): Promise<AtmDispatchRouteDoc> {
     const route = await AtmDispatchRouteModel.findOne({
       $and: [{ _id: asId(routeId), isDeleted: false }, branchScopeMatch(scopeSelector(ctx, VIEW))],
-    } as FilterQuery<AtmDispatchRouteDoc>)
+    } as QueryFilter<AtmDispatchRouteDoc>)
       .lean<AtmDispatchRouteDoc>()
       .exec();
     if (route === null) throw new NotFoundError('no such line');
@@ -448,7 +448,7 @@ class AtmControlService {
       updated = await AtmDispatchRouteModel.findOneAndUpdate(
         { _id: route._id, __v: input.version, isDeleted: false },
         { $set, $inc: { __v: 1 } },
-        { new: true },
+        { returnDocument: 'after' },
       )
         .lean<AtmDispatchRouteDoc>()
         .exec();

@@ -287,7 +287,7 @@ export const securityLicenceRelativesService = {
         employeeId: new Types.ObjectId(employeeId),
         isDeleted: false,
         createdBy: new Types.ObjectId(ctx.userId),
-      });
+      } as Partial<SecurityLicenceRelativesDoc>);
       updated = created.toObject() as SecurityLicenceRelativesDoc;
     } else {
       updated = await SecurityLicenceRelativesModel.findOneAndUpdate(
@@ -297,7 +297,7 @@ export const securityLicenceRelativesService = {
           ...(version === undefined ? {} : { __v: version }),
         },
         { $set: set, $inc: { __v: 1 } },
-        { new: true },
+        { returnDocument: 'after' },
       )
         .lean<SecurityLicenceRelativesDoc>()
         .exec();

@@ -123,7 +123,7 @@ class DelegatedGrantRepository extends BaseRepository<DelegatedGrantDoc> {
           $set: { updatedBy: null },
           $inc: { __v: 1 },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .lean<DelegatedGrantDoc>()
       .exec();

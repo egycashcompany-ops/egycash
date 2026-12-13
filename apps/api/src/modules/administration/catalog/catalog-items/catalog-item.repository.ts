@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type AdministrationCatalogKind } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { collectionReady } from '../../shared/collection-ready';
@@ -8,7 +8,7 @@ import {
 } from './catalog-item.model';
 
 /** Every live row but `exceptId` — the row being edited never clashes with itself. */
-const others = (exceptId: string | undefined): FilterQuery<AdministrationCatalogItemDoc> =>
+const others = (exceptId: string | undefined): QueryFilter<AdministrationCatalogItemDoc> =>
   exceptId === undefined ? {} : { _id: { $ne: new Types.ObjectId(exceptId) } };
 
 class AdministrationCatalogItemRepository extends BaseRepository<AdministrationCatalogItemDoc> {

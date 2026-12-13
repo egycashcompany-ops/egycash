@@ -1,4 +1,4 @@
-import { type ClientSession, type FilterQuery, Types } from 'mongoose';
+import { type ClientSession, type QueryFilter, Types } from 'mongoose';
 import { BaseRepository, type ListParams } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
 import {
@@ -752,7 +752,7 @@ const escaped = (term: string): RegExp =>
   new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
 
 /** Substring search over the four physical identifiers at once (design §2.1 list page). */
-export const vehicleSearchFilter = (term: string): FilterQuery<FleetVehicleDoc> => {
+export const vehicleSearchFilter = (term: string): QueryFilter<FleetVehicleDoc> => {
   const rx = escaped(term);
   return {
     $or: [{ code: rx }, { plateNumber: rx }, { chassisNumber: rx }, { motorNumber: rx }],
@@ -766,7 +766,7 @@ export const vehicleSearchFilter = (term: string): FilterQuery<FleetVehicleDoc> 
 export const vehicleIdentifierFilter = (
   field: 'code' | 'plateNumber' | 'chassisNumber' | 'motorNumber',
   term: string,
-): FilterQuery<FleetVehicleDoc> => ({ [field]: escaped(term) }) as FilterQuery<FleetVehicleDoc>;
+): QueryFilter<FleetVehicleDoc> => ({ [field]: escaped(term) }) as QueryFilter<FleetVehicleDoc>;
 
 /**
  * THE WHOLE REGISTRY FILTER, as one pure function — every control on the bar, in one place.
@@ -799,8 +799,8 @@ export const vehicleListFilter = (
     | 'licenseExpiryMonths'
     | 'search'
   >,
-): FilterQuery<FleetVehicleDoc> => {
-  const clauses: FilterQuery<FleetVehicleDoc>[] = [];
+): QueryFilter<FleetVehicleDoc> => {
+  const clauses: QueryFilter<FleetVehicleDoc>[] = [];
   // The status is a word, the other five are ids — same shape, different cast.
   if (query.status !== undefined) clauses.push({ status: { $in: [...query.status] } });
   for (const [values, field] of [

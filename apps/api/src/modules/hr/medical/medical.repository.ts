@@ -7,7 +7,7 @@
 // This is the inverse of the four scope guards elsewhere in HR, each of which REQUIRES the
 // declaration. `medical-visibility.spec.ts` holds the inversion in source so that somebody who
 // notices the «missing» field reads why before adding it.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type InsuranceCardStatus, type MedicalEventType, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { BusinessRuleError } from '../../../shared/errors';
@@ -60,14 +60,14 @@ class MedicalProfileRepository extends BaseRepository<MedicalProfileDoc> {
     },
     scope: ScopeSelector,
   ): Promise<Paginated<MedicalProfileDoc>> {
-    const clauses: FilterQuery<MedicalProfileDoc>[] = [];
+    const clauses: QueryFilter<MedicalProfileDoc>[] = [];
     if (f.employeeId !== undefined) clauses.push({ employeeId: new Types.ObjectId(f.employeeId) });
     if (f.search !== undefined && f.search.trim() !== '') {
       const pattern = escaped(f.search);
       clauses.push({ $or: [{ employeeName: pattern }, { employeeCode: pattern }] });
     }
     return this.list({
-      filter: (clauses.length === 0 ? {} : { $and: clauses }) as FilterQuery<MedicalProfileDoc>,
+      filter: (clauses.length === 0 ? {} : { $and: clauses }) as QueryFilter<MedicalProfileDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,
@@ -111,8 +111,8 @@ class MedicalEventRepository extends BaseRepository<MedicalEventDoc> {
    * holds until somebody adds a «fix a typo in the provider name» endpoint in good faith. This way
    * that endpoint does not work, and the person writing it finds out immediately.
    */
-  protected override writeConditions(): FilterQuery<MedicalEventDoc> {
-    return { _id: null } as unknown as FilterQuery<MedicalEventDoc>;
+  protected override writeConditions(): QueryFilter<MedicalEventDoc> {
+    return { _id: null } as unknown as QueryFilter<MedicalEventDoc>;
   }
 
   protected override assertWritable(): void {
@@ -131,13 +131,13 @@ class MedicalEventRepository extends BaseRepository<MedicalEventDoc> {
     },
     scope: ScopeSelector,
   ): Promise<Paginated<MedicalEventDoc>> {
-    const clauses: FilterQuery<MedicalEventDoc>[] = [];
+    const clauses: QueryFilter<MedicalEventDoc>[] = [];
     if (f.employeeId !== undefined) clauses.push({ employeeId: new Types.ObjectId(f.employeeId) });
     if (f.type !== undefined) clauses.push({ type: { $in: f.type } });
     if (f.from !== undefined) clauses.push({ occurredOn: { $gte: f.from } });
     if (f.to !== undefined) clauses.push({ occurredOn: { $lte: f.to } });
     return this.list({
-      filter: (clauses.length === 0 ? {} : { $and: clauses }) as FilterQuery<MedicalEventDoc>,
+      filter: (clauses.length === 0 ? {} : { $and: clauses }) as QueryFilter<MedicalEventDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy ?? 'occurredOn',
@@ -200,7 +200,7 @@ class InsuranceCardRepository extends BaseRepository<InsuranceCardDoc> {
     },
     scope: ScopeSelector,
   ): Promise<Paginated<InsuranceCardDoc>> {
-    const clauses: FilterQuery<InsuranceCardDoc>[] = [];
+    const clauses: QueryFilter<InsuranceCardDoc>[] = [];
     if (f.employeeId !== undefined) clauses.push({ employeeId: new Types.ObjectId(f.employeeId) });
     if (f.status !== undefined) clauses.push({ status: f.status });
     if (f.provider !== undefined && f.provider.trim() !== '') {
@@ -215,7 +215,7 @@ class InsuranceCardRepository extends BaseRepository<InsuranceCardDoc> {
       });
     }
     return this.list({
-      filter: (clauses.length === 0 ? {} : { $and: clauses }) as FilterQuery<InsuranceCardDoc>,
+      filter: (clauses.length === 0 ? {} : { $and: clauses }) as QueryFilter<InsuranceCardDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,

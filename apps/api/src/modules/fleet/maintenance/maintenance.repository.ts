@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery, type PipelineStage } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type PipelineStage } from 'mongoose';
 import {
   FLEET_DASHBOARD_WORKSHOP_ROWS,
   addDaysYmd,
@@ -194,7 +194,7 @@ class FleetMaintenanceRepository extends BaseRepository<FleetMaintenanceVisitDoc
     coveringDate?: Date,
   ): Promise<ReadonlySet<string>> {
     if (vehicleIds.length === 0) return new Set();
-    const filter: FilterQuery<FleetMaintenanceVisitDoc> = {
+    const filter: QueryFilter<FleetMaintenanceVisitDoc> = {
       vehicleId: { $in: vehicleIds.map((id) => new Types.ObjectId(id)) },
       outDate: null,
       isDeleted: false,
@@ -221,7 +221,7 @@ class FleetMaintenanceRepository extends BaseRepository<FleetMaintenanceVisitDoc
   workshopThroughoutFilter(
     vehicleIds: readonly string[],
     range: { from: string; to: string },
-  ): FilterQuery<FleetMaintenanceVisitDoc> {
+  ): QueryFilter<FleetMaintenanceVisitDoc> {
     return {
       vehicleId: { $in: vehicleIds.map((id) => new Types.ObjectId(id)) },
       isDeleted: false,
@@ -509,9 +509,9 @@ class FleetMaintenanceRepository extends BaseRepository<FleetMaintenanceVisitDoc
    * is the honest result rather than an unfiltered page.
    */
   withDriverFilter(
-    filter: FilterQuery<FleetMaintenanceVisitDoc>,
+    filter: QueryFilter<FleetMaintenanceVisitDoc>,
     driverEmployeeIds: readonly string[] | undefined,
-  ): FilterQuery<FleetMaintenanceVisitDoc> {
+  ): QueryFilter<FleetMaintenanceVisitDoc> {
     if (driverEmployeeIds === undefined) return filter;
     return {
       $and: [
@@ -544,8 +544,8 @@ class FleetMaintenanceRepository extends BaseRepository<FleetMaintenanceVisitDoc
     to?: Date | undefined;
     outFrom?: Date | undefined;
     outTo?: Date | undefined;
-  }): FilterQuery<FleetMaintenanceVisitDoc> {
-    const clauses: FilterQuery<FleetMaintenanceVisitDoc>[] = [];
+  }): QueryFilter<FleetMaintenanceVisitDoc> {
+    const clauses: QueryFilter<FleetMaintenanceVisitDoc>[] = [];
     if (query.vehicleId !== undefined) clauses.push({ vehicleId: oid(query.vehicleId) });
     if (query.vehicleIds !== undefined) {
       clauses.push(byVehicleOrBookCode(query.vehicleIds, query.vehicleCodes));
@@ -593,7 +593,7 @@ class FleetMaintenanceRepository extends BaseRepository<FleetMaintenanceVisitDoc
    * first of them), and the registry cars among them. A car has at most one open visit
    * (`ux_open_visit`), so the per-car list is bounded by the fleet.
    */
-  async openFacts(filter: FilterQuery<FleetMaintenanceVisitDoc>): Promise<OpenVisitFacts> {
+  async openFacts(filter: QueryFilter<FleetMaintenanceVisitDoc>): Promise<OpenVisitFacts> {
     const [facets] = await this.model.aggregate<{
       total: { n: number }[];
       longest: {
@@ -667,7 +667,7 @@ class FleetMaintenanceRepository extends BaseRepository<FleetMaintenanceVisitDoc
    * counts in every total. A visit kept from the old book, with no car at all, stays.
    */
   async recentWritten(
-    filter: FilterQuery<FleetMaintenanceVisitDoc>,
+    filter: QueryFilter<FleetMaintenanceVisitDoc>,
     since: Date,
     limit: number,
   ): Promise<FleetMaintenanceVisitDoc[]> {
@@ -677,7 +677,7 @@ class FleetMaintenanceRepository extends BaseRepository<FleetMaintenanceVisitDoc
       {
         $match: this.baseFilter(undefined, {
           $and: [filter, { $or: [{ inDate: { $gte: since } }, { outDate: { $gte: since } }] }],
-        } as FilterQuery<FleetMaintenanceVisitDoc>),
+        } as QueryFilter<FleetMaintenanceVisitDoc>),
       },
       { $sort: { createdAt: -1, _id: -1 } },
       {
@@ -707,7 +707,7 @@ class FleetMaintenanceRepository extends BaseRepository<FleetMaintenanceVisitDoc
    * A stay is `$dateDiff` in days, check-in → check-out: the calendar days crossed in UTC, which is
    * the day every visit date is read as (`ymdOf`) — the same day = 0, whatever the stored time.
    */
-  async breakdown(filter: FilterQuery<FleetMaintenanceVisitDoc>): Promise<VisitBreakdownFacts> {
+  async breakdown(filter: QueryFilter<FleetMaintenanceVisitDoc>): Promise<VisitBreakdownFacts> {
     // `$ifNull` so a field ABSENT on an old row reads as the `null` the list's `outDate: null`
     // matches — an aggregation `$eq` would tell missing and null apart, the find filter does not.
     const isNull = (field: string) => ({ $eq: [{ $ifNull: [field, null] }, null] });

@@ -18,7 +18,10 @@ import { type SecurityLicenceLetterDto } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
 import { buildApp } from '../../src/app';
 import { moduleManifests } from '../../src/modules';
-import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import {
+  EmployeeModel,
+  type EmployeeDoc,
+} from '../../src/modules/hr/employee-management/employees/employee.model';
 import { branchService, departmentService, jobTitleService } from '../../src/platform/organization';
 import { authService } from '../../src/platform/auth';
 import { rbacService } from '../../src/platform/rbac';
@@ -184,7 +187,7 @@ beforeAll(async () => {
     employee(GAPPY, '9910034', 'أيمن إسماعيل', { nationalId: null, address: false }),
     employee(LEAVER, '9910035', 'طارق حسن', { status: 'exited' }),
     employee(OTHER_BRANCH_GUARD, '9910036', 'وجدي سليمان', { branch: otherBranchId }),
-  ]);
+  ] as Partial<EmployeeDoc>[]);
 
   fullToken = await mkUser('letters-full@ecms.local', [
     'securityLicenceLetter.view',

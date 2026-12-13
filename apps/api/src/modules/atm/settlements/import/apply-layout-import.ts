@@ -229,7 +229,7 @@ export const applyLayoutImport = async (
                 },
                 $inc: { __v: 1 },
               },
-              { new: true, session },
+              { returnDocument: 'after', session },
             )
               .lean<AtmCassetteLayoutDoc>()
               .exec();

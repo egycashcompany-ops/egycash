@@ -30,7 +30,10 @@ import { buildApp } from '../../src/app';
 import { moduleManifests } from '../../src/modules';
 import { getEmployeeDocuments, hasEmployeeDocumentsProvider } from '../../src/platform/directory';
 import { branchService, departmentService } from '../../src/platform/organization';
-import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import {
+  EmployeeModel,
+  type EmployeeDoc,
+} from '../../src/modules/hr/employee-management/employees/employee.model';
 import { hiringDocumentTypeService } from '../../src/modules/hr/recruitment/hiring-documents';
 import { authService } from '../../src/platform/auth';
 import { rbacService } from '../../src/platform/rbac';
@@ -173,7 +176,7 @@ beforeAll(async () => {
   await EmployeeModel.create([
     employee(FILED, '0041', 'محمود محمد محمود', BRANCH),
     employee(FRESH, '0042', 'سامح فؤاد إبراهيم', BRANCH),
-  ]);
+  ] as Partial<EmployeeDoc>[]);
 
   // Two paper types the hiring seed does not define, so this file does not depend on which rows
   // that seed happens to have written: one required, one not.

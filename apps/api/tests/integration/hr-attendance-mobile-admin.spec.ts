@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
+  type MobilePunchRefusal,
   platformPermissions,
   SettingKeys,
   type AttendanceAreaDto,
@@ -490,7 +491,12 @@ describe('«موبايلات الحضور» — the registered phones', () => {
 
 describe('«محاولات الحضور المرفوضة» — the refused attempts', () => {
   beforeAll(async () => {
-    const attempt = (employee: EmployeeDto, branchId: string, minutesAgo: number, reason: string) =>
+    const attempt = (
+      employee: EmployeeDto,
+      branchId: string,
+      minutesAgo: number,
+      reason: MobilePunchRefusal,
+    ) =>
       PunchAttemptModel.create({
         employeeId: new Types.ObjectId(employee.id),
         userId: new Types.ObjectId(),

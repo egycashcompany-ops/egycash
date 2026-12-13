@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { IT_VEHICLE_CHECK_MAX_PHOTOS, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
@@ -26,7 +26,7 @@ class ItVehicleCheckRepository extends BaseRepository<ItVehicleCheckDoc> {
    * is the screen's and not the caller's to choose, so no `sortBy` from the query reaches it.
    */
   async listNewestFirst(
-    filter: FilterQuery<ItVehicleCheckDoc>,
+    filter: QueryFilter<ItVehicleCheckDoc>,
     page: { page: number; pageSize: number },
     scope: ScopeSelector,
   ): Promise<Paginated<ItVehicleCheckDoc>> {
@@ -50,7 +50,7 @@ class ItVehicleCheckRepository extends BaseRepository<ItVehicleCheckDoc> {
    * reduction can never see a report the list would not show.
    */
   async latestPerVehicle(
-    filter: FilterQuery<ItVehicleCheckDoc>,
+    filter: QueryFilter<ItVehicleCheckDoc>,
     scope: ScopeSelector,
   ): Promise<ItVehicleCheckDoc[]> {
     return this.model
@@ -70,7 +70,7 @@ class ItVehicleCheckRepository extends BaseRepository<ItVehicleCheckDoc> {
    * for the builder to count among the visible active cars (`carsCheckedOf`).
    */
   async windowFigures(
-    filter: FilterQuery<ItVehicleCheckDoc>,
+    filter: QueryFilter<ItVehicleCheckDoc>,
     scope: ScopeSelector,
   ): Promise<VehicleCheckWindowFigures> {
     const [row] = await this.model
@@ -144,7 +144,7 @@ class ItVehicleCheckRepository extends BaseRepository<ItVehicleCheckDoc> {
   ): Promise<ItVehicleCheckDoc | null> {
     if (!Types.ObjectId.isValid(id)) return null;
     const by = new Types.ObjectId(userId);
-    const filter: FilterQuery<ItVehicleCheckDoc> = {
+    const filter: QueryFilter<ItVehicleCheckDoc> = {
       _id: new Types.ObjectId(id),
       createdBy: by,
       isDeleted: false,
@@ -157,7 +157,7 @@ class ItVehicleCheckRepository extends BaseRepository<ItVehicleCheckDoc> {
       .findOneAndUpdate(
         filter,
         { $push: { photos: photo }, $set: { updatedBy: by }, $inc: { __v: 1 } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<ItVehicleCheckDoc>()
       .exec();

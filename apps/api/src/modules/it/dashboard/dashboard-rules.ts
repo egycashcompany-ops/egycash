@@ -5,7 +5,7 @@
 // Pure on purpose: what each filter means, how the grouped counts become the panels, and how a
 // history entry becomes a line of «آخر الحركات» are decided here and pinned by this folder's spec;
 // the service only reads. Derived on every read — no collection and no stored figure (§11).
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   IT_DASHBOARD_ACTIVITY_KINDS,
   type ItAssetStatusCountsDto,
@@ -36,8 +36,8 @@ export const ACTIVITY_EVENT_TYPES = IT_DASHBOARD_ACTIVITY_KINDS.filter(
  */
 export const dashboardAssetFilter = (
   filters: Pick<ItDashboardQuery, 'categoryId' | 'branchId'>,
-): FilterQuery<ItAssetDoc> => {
-  const filter: FilterQuery<ItAssetDoc> = {};
+): QueryFilter<ItAssetDoc> => {
+  const filter: QueryFilter<ItAssetDoc> = {};
   if (filters.categoryId !== undefined) {
     filter.categoryId = { $in: filters.categoryId.map((id) => new Types.ObjectId(id)) };
   }

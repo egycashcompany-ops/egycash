@@ -106,7 +106,7 @@ class OperationsShipmentAssignmentRepository extends BaseRepository<OperationsSh
   ): Promise<OperationsShipmentAssignmentDoc | null> {
     const stateFilter =
       from === 'pending'
-        ? { $or: [{ executionStatus: 'pending' }, { executionStatus: { $exists: false } }] }
+        ? { $or: [{ executionStatus: 'pending' as const }, { executionStatus: { $exists: false } }] }
         : { executionStatus: from };
     return this.model
       .findOneAndUpdate(
@@ -120,7 +120,7 @@ class OperationsShipmentAssignmentRepository extends BaseRepository<OperationsSh
           $set: { ...set, updatedBy: new Types.ObjectId(meta.by) },
           $inc: { __v: 1 },
         },
-        { new: true, session: meta.session ?? null },
+        { returnDocument: 'after', session: meta.session ?? null },
       )
       .lean<OperationsShipmentAssignmentDoc>()
       .exec();

@@ -17,6 +17,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import {
+  type AuditAction,
   SettingKeys,
   platformPermissions,
   type AtmMailAcceptMetaDto,
@@ -156,7 +157,7 @@ const pendingIds = async (): Promise<string[]> => {
   return data<AtmMailTicketDto[]>(res).map((ticket) => ticket.id);
 };
 
-const auditRows = async (entityType: string, entityId: string, action: string) =>
+const auditRows = async (entityType: string, entityId: string, action: AuditAction) =>
   AuditLogModel.find({
     'entityRef.moduleId': 'atm',
     'entityRef.entityType': entityType,

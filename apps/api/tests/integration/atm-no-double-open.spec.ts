@@ -52,7 +52,10 @@ import { logger } from '../../src/infrastructure/logging/logger';
 import { type AuthContext } from '../../src/shared/types';
 import { migrateAtmIndexes } from '../../src/modules/atm/atm-indexes';
 import { AtmReplenishmentModel } from '../../src/modules/atm/replenishments/replenishment.model';
-import { AtmMaintenanceModel } from '../../src/modules/atm/maintenances/maintenance.model';
+import {
+  AtmMaintenanceModel,
+  type AtmMaintenanceDoc,
+} from '../../src/modules/atm/maintenances/maintenance.model';
 import { AtmMailTicketModel } from '../../src/modules/atm/mail-tickets/mail-ticket.model';
 import { atmMaintenanceRepository } from '../../src/modules/atm/maintenances/maintenance.repository';
 import { atmMailTicketRepository } from '../../src/modules/atm/mail-tickets/mail-ticket.repository';
@@ -128,9 +131,9 @@ const maintResult = (res: request.Response): OpenAtmMaintenancesResultDto =>
 
 /** Open rows of one code and kind, company-wide, straight from the collection. */
 const openRows = async (kind: 'rep' | 'maint', machineCode: string): Promise<number> =>
-  (kind === 'rep' ? AtmReplenishmentModel : AtmMaintenanceModel)
-    .countDocuments({ machineCode, closedAt: null, isDeleted: false })
-    .exec();
+  kind === 'rep'
+    ? AtmReplenishmentModel.countDocuments({ machineCode, closedAt: null, isDeleted: false }).exec()
+    : AtmMaintenanceModel.countDocuments({ machineCode, closedAt: null, isDeleted: false }).exec();
 
 /**
  * Closing a maintenance needs a directory employee, which is not what this suite is about; the
@@ -742,7 +745,7 @@ describe('mail accept — a concurrent accept of the SAME ticket opens ONE maint
       closedAt: null,
       source: 'mail',
       mailTicketId: ticket?._id,
-    });
+    } as Partial<AtmMaintenanceDoc>);
     // Left by an accept from before the two writes were one transaction (a reject in between, a
     // crash): the ticket is still pending. Without adoption the per-ticket index would refuse
     // every accept of it from now on, and the ticket would sit pending for good.

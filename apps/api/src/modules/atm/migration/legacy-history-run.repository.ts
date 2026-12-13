@@ -83,7 +83,7 @@ export const atmLegacyImportRunRepository = {
       const run = await AtmLegacyImportRunModel.findOneAndUpdate(
         { state: 'running', lastStepAt: { $lt: freshSince(now) } },
         { $set: { state: 'failed', finishedAt: now, error: 'stale', leaseUntil: null } },
-        { new: true },
+        { returnDocument: 'after' },
       )
         .lean<AtmLegacyImportRunDoc>()
         .exec();
@@ -132,7 +132,7 @@ export const atmLegacyImportRunRepository = {
         $inc: { step: 1 },
         $set: { lastStepAt: now, leaseUntil: new Date(now.getTime() + LEGACY_STEP_LEASE_MS) },
       },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<AtmLegacyImportRunDoc>()
       .exec();

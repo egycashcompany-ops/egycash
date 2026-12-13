@@ -63,7 +63,7 @@ describe('administration_counters', () => {
     expect(take).toHaveBeenCalledWith(
       { key: 'item:global' },
       { $inc: { seq: 1 } },
-      { new: true, session },
+      { returnDocument: 'after', session },
     );
   });
 });

@@ -147,7 +147,7 @@ describe('stage queues use an index (I3)', () => {
     {
       name: 'screening queue, filtered by branch + status',
       run: () =>
-        ScreeningModel.find({ ...LIVE, branchId: BRANCHES[0], status: 'waiting' })
+        ScreeningModel.find({ ...LIVE, branchId: BRANCHES[0] as Types.ObjectId, status: 'waiting' })
           .limit(25)
           .explain('executionStats'),
     },
@@ -206,7 +206,8 @@ describe('stage counters are index-served and single-pass (I3)', () => {
 
     it(`${name}: touches only rows that match — no N+1, and retired rows are never looked at`, async () => {
       const explained = await model.aggregate(countersPipeline()).explain('executionStats');
-      const live = await model.countDocuments(LIVE).exec();
+      // `never`: a union of four models has no callable `countDocuments` in mongoose 9's types.
+      const live = await model.countDocuments(LIVE as never).exec();
       const keys = deepFind(explained, 'totalKeysExamined') ?? Number.MAX_SAFE_INTEGER;
       const docs = deepFind(explained, 'totalDocsExamined') ?? Number.MAX_SAFE_INTEGER;
 

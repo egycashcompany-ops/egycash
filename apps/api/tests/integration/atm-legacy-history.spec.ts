@@ -112,8 +112,10 @@ const call = (
 // A row's `_id` carries the moment it was written — the moment it was opened. Replenishments were
 // written as Cairo wall clock stamped UTC (the T1 bug): their open time sits two hours (November)
 // after that moment. Maintenances were written honestly: their open time IS that moment.
+// `generate(seconds)` is what `new ObjectId(seconds)` did before bson 7 dropped the number form:
+// that second, then the process bytes and the counter, so two ids of one second still differ.
 const writtenAt = (iso: string): Types.ObjectId =>
-  new Types.ObjectId(Math.floor(Date.parse(iso) / 1000));
+  new Types.ObjectId(Types.ObjectId.generate(Math.floor(Date.parse(iso) / 1000)));
 const at = (iso: string): Date => new Date(iso);
 const plus2h = (iso: string): Date => new Date(Date.parse(iso) + 2 * 3_600_000);
 

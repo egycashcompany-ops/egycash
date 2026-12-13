@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
 import { SecurityWeaponLicenseModel, type SecurityWeaponLicenseDoc } from './weapon-license.model';
@@ -30,7 +30,7 @@ class SecurityWeaponLicenseRepository extends BaseRepository<SecurityWeaponLicen
       .find(
         this.baseFilter(scope, {
           employeeId: oid(employeeId),
-        } as FilterQuery<SecurityWeaponLicenseDoc>),
+        } as QueryFilter<SecurityWeaponLicenseDoc>),
       )
       .sort({ expiresAt: -1 })
       .lean<SecurityWeaponLicenseDoc[]>()

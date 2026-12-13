@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { type ItAssetHolderKind, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
@@ -15,7 +15,7 @@ const dayWindow = (
   field: 'assignedAt' | 'returnedAt',
   from: Date | undefined,
   to: Date | undefined,
-): FilterQuery<ItAssetAssignmentDoc> | null =>
+): QueryFilter<ItAssetAssignmentDoc> | null =>
   from === undefined && to === undefined
     ? null
     : {
@@ -71,8 +71,8 @@ export interface ItAssignmentRegisterFilter {
  * A department interval, as a condition. An interval from before 2026-11-19 carries no
  * `holderKind` at all, so «an employee's» is «not a department's», never `holderKind: 'employee'`.
  */
-const DEPARTMENT_HELD: FilterQuery<ItAssetAssignmentDoc> = { holderKind: 'department' };
-const EMPLOYEE_HELD: FilterQuery<ItAssetAssignmentDoc> = { holderKind: { $ne: 'department' } };
+const DEPARTMENT_HELD: QueryFilter<ItAssetAssignmentDoc> = { holderKind: 'department' };
+const EMPLOYEE_HELD: QueryFilter<ItAssetAssignmentDoc> = { holderKind: { $ne: 'department' } };
 
 /** An id filter on a field the partial indexes cover — the `$type` lets the index serve it. */
 const idOn = (field: 'departmentId' | 'locationId' | 'responsibleEmployeeId', id: string) => ({
@@ -88,8 +88,8 @@ const idOn = (field: 'departmentId' | 'locationId' | 'responsibleEmployeeId', id
 export const assignmentRegisterFilter = (
   params: ItAssignmentRegisterFilter,
   now: Date,
-): FilterQuery<ItAssetAssignmentDoc> => {
-  const clauses: FilterQuery<ItAssetAssignmentDoc>[] = [];
+): QueryFilter<ItAssetAssignmentDoc> => {
+  const clauses: QueryFilter<ItAssetAssignmentDoc>[] = [];
   if (params.open === true) clauses.push({ returnedAt: null });
   if (params.open === false) clauses.push({ returnedAt: { $ne: null } });
   if (params.assetId !== undefined) clauses.push({ assetId: new Types.ObjectId(params.assetId) });
@@ -149,7 +149,7 @@ export const assignmentRegisterFilter = (
   }
   if (clauses.length === 0) return {};
   return clauses.length === 1
-    ? (clauses[0] as FilterQuery<ItAssetAssignmentDoc>)
+    ? (clauses[0] as QueryFilter<ItAssetAssignmentDoc>)
     : { $and: clauses };
 };
 
@@ -208,7 +208,7 @@ class ItAssetAssignmentRepository extends BaseRepository<ItAssetAssignmentDoc> {
    * — never an interval read, and never a directory read, per row.
    */
   async countByHolder(
-    filter: FilterQuery<ItAssetAssignmentDoc>,
+    filter: QueryFilter<ItAssetAssignmentDoc>,
     scope?: ScopeSelector,
   ): Promise<Map<string, number>> {
     const rows = await this.model

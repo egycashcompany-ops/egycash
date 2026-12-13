@@ -1,7 +1,7 @@
 // Shared shape + generic service for the fixed hierarchy Branch → Department → Section
 // (ADR-015, Review R11/R12). Job Titles are organization-level catalogs and reuse
 // only the schema helpers. Each unit feature stays canonical-shaped and thin.
-import { Schema, Types, type FilterQuery } from 'mongoose';
+import { Schema, Types, type QueryFilter } from 'mongoose';
 import {
   ErrorCodes,
   PlatformEvents,
@@ -272,7 +272,7 @@ export class OrgUnitService<TDoc extends OrgUnitDoc> {
   async list(
     query: ListOrgUnitsQuery,
     scope: ScopeSelector,
-    extraFilter: FilterQuery<TDoc> = {},
+    extraFilter: QueryFilter<TDoc> = {},
   ): Promise<Paginated<TDoc>> {
     const filter: Record<string, unknown> = { ...extraFilter };
     if (query.status !== undefined) filter.status = query.status;
@@ -281,7 +281,7 @@ export class OrgUnitService<TDoc extends OrgUnitDoc> {
       filter.$or = [{ code: pattern }, { 'name.ar': pattern }, { 'name.en': pattern }];
     }
     return this.repository.list({
-      filter: filter as FilterQuery<TDoc>,
+      filter: filter as QueryFilter<TDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,
@@ -309,7 +309,7 @@ export class OrgUnitService<TDoc extends OrgUnitDoc> {
     return collectOptions<TDoc>(
       (page, pageSize) =>
         this.repository.list({
-          filter: (includeInactive ? {} : { status: 'active' }) as FilterQuery<TDoc>,
+          filter: (includeInactive ? {} : { status: 'active' }) as QueryFilter<TDoc>,
           page,
           pageSize,
           sortBy: 'code',

@@ -178,7 +178,7 @@ describe('«إجمالي المتبقي» — computed, never stored', () => {
         paidAmount: car.paid,
       });
       const answered = await fleetAccidentRepository.listAccidents({
-        filter: { vehicleId: vehicleIds.get(car.code) },
+        filter: { vehicleId: vehicleIds.get(car.code) as Types.ObjectId },
         page: 1,
         pageSize: 1,
         sorts: parseFleetSort('remaining:asc'),

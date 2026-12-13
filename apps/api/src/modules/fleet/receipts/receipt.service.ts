@@ -8,7 +8,7 @@
 // live card in the system — the car's own, another car's, or one on no car («سفر 1», «اسبير»).
 // The money goes to and comes back from whichever card the receipt names; nothing here reads the
 // card as «this car's».
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   FLEET_FUEL_PRICE_KEY,
   addDaysYmd,
@@ -178,7 +178,7 @@ class FleetReceiptService {
    * vehicle set — «النوع / التشغيل / الفرع» (plan D10, `resolveVehicleFilterIds`, deleted cars
    * included), so a receipt on a car since removed still counts for that car's type.
    */
-  private async filterFor(query: FleetReceiptSummaryQuery): Promise<FilterQuery<FleetReceiptDoc>> {
+  private async filterFor(query: FleetReceiptSummaryQuery): Promise<QueryFilter<FleetReceiptDoc>> {
     const [byCode, bySet] = await Promise.all([
       query.vehicleCodes === undefined
         ? undefined

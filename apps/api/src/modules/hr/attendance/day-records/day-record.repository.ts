@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type ListAttendanceDaysQuery, type Paginated } from '@ecms/contracts';
 import { toDateOnly } from '../../shared/business-date';
 import { BaseRepository } from '../../../../shared/base/base.repository';
@@ -16,7 +16,7 @@ class DayRecordRepository extends BaseRepository<AttendanceDayDoc> {
    * same atomic update, so a freeze landing between a read and its write is never overtaken —
    * the same discipline the engine's upsert has carried since AT-3.
    */
-  protected override writeConditions(): FilterQuery<AttendanceDayDoc> {
+  protected override writeConditions(): QueryFilter<AttendanceDayDoc> {
     return { frozenAt: null };
   }
 
@@ -33,7 +33,7 @@ class DayRecordRepository extends BaseRepository<AttendanceDayDoc> {
       Partial<Pick<ListAttendanceDaysQuery, 'employeeId' | 'branchId'>>,
     options: { employeeIds?: string[] | undefined; scope?: ScopeSelector | undefined } = {},
   ): Promise<Paginated<AttendanceDayDoc>> {
-    const filter: FilterQuery<AttendanceDayDoc> = {
+    const filter: QueryFilter<AttendanceDayDoc> = {
       // DATE-ONLY AT BOTH ENDS. `workDate` is a UTC-midnight date-only field, so a `from` carrying
       // any time at all excludes its own day — the kind of off-by-one that answers «لا يوجد» for a
       // date whose rows are right there. Normalised here so every caller of this read is safe,

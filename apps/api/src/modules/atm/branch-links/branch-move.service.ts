@@ -1272,7 +1272,7 @@ class AtmBranchMoveService {
               },
               $inc: { __v: 1 },
             },
-            { session, new: false },
+            { session, returnDocument: 'before' },
           )
             .lean<AtmMachineDoc>()
             .exec();

@@ -24,7 +24,10 @@ import { moduleManifests } from '../../src/modules';
 import { fleetPermissions } from '../../src/modules/fleet/fleet.module';
 import { hrPermissions } from '../../src/modules/hr/hr.module';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
-import { FleetCatalogItemModel } from '../../src/modules/fleet/catalogs/catalog-item.model';
+import {
+  FleetCatalogItemModel,
+  type FleetCatalogItemDoc,
+} from '../../src/modules/fleet/catalogs/catalog-item.model';
 import { FleetDriverProfileModel } from '../../src/modules/fleet/driver-profiles/driver-profile.model';
 import { FleetGoLiveRunModel } from '../../src/modules/fleet/go-live/go-live-run.model';
 import {
@@ -135,7 +138,7 @@ const profileOf = async (employeeId: string) =>
     .lean<ProfileRow | null>()
     .exec();
 
-const itemId = async (kind: string, ar: string): Promise<string | null> => {
+const itemId = async (kind: FleetCatalogItemDoc['kind'], ar: string): Promise<string | null> => {
   const item = await FleetCatalogItemModel.findOne({ kind, 'name.ar': ar, isDeleted: false })
     .lean<{ _id: Types.ObjectId } | null>()
     .exec();

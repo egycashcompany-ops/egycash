@@ -12,7 +12,7 @@
 // READ functions only, and no data scope: the boards decide which branches a caller reaches; this
 // file answers facts about the fleet, the way `it/fleet-boundary.ts` walks the same list.
 import { MAX_PAGE_SIZE } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { fleetCatalogItemRepository } from '../catalogs/catalog-item.repository';
 import { idsOfKind, operationKind, type FleetKind } from '../dashboard/dashboard-kinds';
 import { type FleetVehicleDoc } from './vehicle.model';
@@ -67,7 +67,7 @@ export const fleetOperationIdsOfKind = async (kind: FleetKind): Promise<string[]
 export const fleetKindActiveVehicles = async (
   filter: { operationIds?: readonly string[]; branchIds?: readonly string[] } = {},
 ): Promise<FleetKindVehicle[]> => {
-  const where: FilterQuery<FleetVehicleDoc> = { status: 'active' };
+  const where: QueryFilter<FleetVehicleDoc> = { status: 'active' };
   if (filter.operationIds !== undefined) {
     const ids = objectIds(filter.operationIds);
     if (ids.length === 0) return [];

@@ -123,7 +123,7 @@ class AtmCrewAssignmentRepository extends BaseRepository<AtmCrewAssignmentDoc> {
     return AtmCrewDayModel.findOneAndUpdate(
       { branchId: branch, date, version: expected, isDeleted: false },
       { $inc: { version: 1, __v: 1 }, $set: { updatedBy: userId } },
-      { new: true, session },
+      { returnDocument: 'after', session },
     )
       .lean<AtmCrewDayDoc>()
       .exec();
@@ -155,7 +155,7 @@ class AtmCrewAssignmentRepository extends BaseRepository<AtmCrewAssignmentDoc> {
       .findOneAndUpdate(
         { _id: id, isDeleted: false },
         { $set: { ...set, updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .lean<AtmCrewAssignmentDoc>()
       .exec();

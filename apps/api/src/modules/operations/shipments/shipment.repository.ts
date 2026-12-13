@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   OPERATIONS_SHIPMENT_STATUSES,
   type OperationsShipmentType,
@@ -42,15 +42,15 @@ const boardFilter = (
   union: BoardUnion,
   deleted = false,
   type?: OperationsShipmentType,
-): FilterQuery<OperationsShipmentDoc> => {
+): QueryFilter<OperationsShipmentDoc> => {
   const range = { $gte: from, $lt: toExclusive };
-  const branches: FilterQuery<OperationsShipmentDoc>[] = [
+  const branches: QueryFilter<OperationsShipmentDoc>[] = [
     // The days' collection runs.
     { shipmentType: 'daily', collectionDate: range },
     // Secured shipments due out in the range — any stage.
     { shipmentType: 'secured', deliveryDate: range },
     // …and, over a history, the secured ones collected in it too.
-    ...(union === 'history' ? [{ shipmentType: 'secured', collectionDate: range }] : []),
+    ...(union === 'history' ? [{ shipmentType: 'secured' as const, collectionDate: range }] : []),
   ];
   return {
     // `deleted` reads the SAME union over the rows that were deleted from those days — the
@@ -70,7 +70,7 @@ const OPEN_SECURED_STATUSES = OPERATIONS_SHIPMENT_STATUSES.filter((s) => s !== '
  * an `$in` of the open statuses rather than `$ne`, so `ix_type_status_created` serves both the
  * match and the newest-first order.
  */
-const openSecuredFilter: FilterQuery<OperationsShipmentDoc> = {
+const openSecuredFilter: QueryFilter<OperationsShipmentDoc> = {
   isDeleted: false,
   shipmentType: 'secured',
   status: { $in: OPEN_SECURED_STATUSES },
@@ -87,7 +87,7 @@ const openSecuredFilter: FilterQuery<OperationsShipmentDoc> = {
  * rows without the field are the third branch's alone. Every branch rides `ix_type_status_created`'s
  * `{shipmentType, status}` prefix, as the whole set did.
  */
-const securedDraftFilter = (collectedBy?: Date): FilterQuery<OperationsShipmentDoc> => ({
+const securedDraftFilter = (collectedBy?: Date): QueryFilter<OperationsShipmentDoc> => ({
   isDeleted: false,
   shipmentType: 'secured',
   status: 'draft',
@@ -108,7 +108,7 @@ const securedDraftFilter = (collectedBy?: Date): FilterQuery<OperationsShipmentD
  * `ix_type_status_created`; with one, by `ix_type_delivery_date_status`. A shipment with no delivery
  * date matches only the unfiltered form — a day is a question about a date it lacks.
  */
-const inVaultFilter = (day: Date | undefined): FilterQuery<OperationsShipmentDoc> => ({
+const inVaultFilter = (day: Date | undefined): QueryFilter<OperationsShipmentDoc> => ({
   isDeleted: false,
   shipmentType: 'secured',
   status: 'inVault',
@@ -124,7 +124,7 @@ const inVaultFilter = (day: Date | undefined): FilterQuery<OperationsShipmentDoc
  * tomorrow's vans. Both branches ride `ix_type_delivery_date_status`. Dispatched and completed
  * ones are gone from the vault and are never here; a draft due another day is that day's.
  */
-const distributionFilter = (day: Date, today: Date): FilterQuery<OperationsShipmentDoc> => ({
+const distributionFilter = (day: Date, today: Date): QueryFilter<OperationsShipmentDoc> => ({
   isDeleted: false,
   shipmentType: 'secured',
   $or: [
@@ -144,7 +144,7 @@ const distributionFilter = (day: Date, today: Date): FilterQuery<OperationsShipm
 const distributionRecordFilter = (
   day: Date,
   riding: readonly string[],
-): FilterQuery<OperationsShipmentDoc> => ({
+): QueryFilter<OperationsShipmentDoc> => ({
   isDeleted: false,
   shipmentType: 'secured',
   $or: [
@@ -160,7 +160,7 @@ class OperationsShipmentRepository extends BaseRepository<OperationsShipmentDoc>
 
   async listShipments(
     params: Omit<ListParams<OperationsShipmentDoc>, 'sortableFields'> & {
-      filter: FilterQuery<OperationsShipmentDoc>;
+      filter: QueryFilter<OperationsShipmentDoc>;
     },
   ): Promise<Paginated<OperationsShipmentDoc>> {
     return this.list({
@@ -330,7 +330,7 @@ class OperationsShipmentRepository extends BaseRepository<OperationsShipmentDoc>
       .findOneAndUpdate(
         { _id: id, isDeleted: false, shipmentType: 'secured', status: 'draft', pickup: null },
         { $set: { pickup, updatedBy: pickup.userId }, $inc: { __v: 1 } },
-        { new: true, session: session ?? null },
+        { returnDocument: 'after', session: session ?? null },
       )
       .lean<OperationsShipmentDoc>()
       .exec();
@@ -359,7 +359,7 @@ class OperationsShipmentRepository extends BaseRepository<OperationsShipmentDoc>
           $set: { isDeleted: true, deletedAt: new Date(), deletedBy: actor, updatedBy: actor },
           $inc: { __v: 1 },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<OperationsShipmentDoc>()
       .exec();

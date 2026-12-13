@@ -33,7 +33,7 @@ export const nextEmployeeNumber = async (session?: ClientSession): Promise<strin
   const doc = await HrSequenceModel.findOneAndUpdate(
     { _id: EMPLOYEE_SEQUENCE_KEY },
     { $inc: { value: 1 } },
-    { new: true, upsert: true, session: session ?? null },
+    { returnDocument: 'after', upsert: true, session: session ?? null },
   )
     .lean<SequenceDoc>()
     .exec();

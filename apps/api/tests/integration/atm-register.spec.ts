@@ -26,6 +26,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
+  type AuditAction,
   AtmSettingKeys,
   REALTIME_BROADCAST_ACTIONS,
   SettingKeys,
@@ -238,7 +239,7 @@ const report = async (token: string): Promise<AtmRegisterReportDto> => {
 
 // Oldest first, said outright: with no sort the order is whatever index the planner picks —
 // `ix_action_at` ({action, at: -1}) hands these rows back newest first.
-const auditRows = async (entityId: string, action: string) =>
+const auditRows = async (entityId: string, action: AuditAction) =>
   AuditLogModel.find({ 'entityRef.entityId': entityId, action })
     .sort({ at: 1, _id: 1 })
     .lean()

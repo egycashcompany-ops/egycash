@@ -28,7 +28,7 @@ import {
   type Paginated,
   type RecordFleetOdometer,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { ConflictError, ValidationError } from '../../../shared/errors';
 import { auditService } from '../../../platform/audit';
 import { emit } from '../../../platform/kernel/event-bus';
@@ -578,7 +578,7 @@ class FleetOdometerService {
   private async filterFor(
     query: FleetOdometerSummaryQuery,
     alarms: AlarmProjection = computeAlarms,
-  ): Promise<FilterQuery<FleetOdometerLogDoc>> {
+  ): Promise<QueryFilter<FleetOdometerLogDoc>> {
     const clause = await this.vehicleClause(query, alarms);
     return fleetOdometerRepository.logFilter({ ...query, ...clause });
   }
@@ -639,7 +639,7 @@ class FleetOdometerService {
    * window that holds every successor that can make a row single-day (R-15). Public so the plan
    * behind it can be explained in a spec; nothing else needs it.
    */
-  async kmWindowFilter(query: OdometerKmQuery): Promise<FilterQuery<FleetOdometerLogDoc>> {
+  async kmWindowFilter(query: OdometerKmQuery): Promise<QueryFilter<FleetOdometerLogDoc>> {
     const clause = await this.vehicleClause(query);
     return this.kmFilterOf(query, clause);
   }
@@ -647,7 +647,7 @@ class FleetOdometerService {
   private kmFilterOf(
     query: OdometerKmQuery,
     clause: OdometerVehicleClause,
-  ): FilterQuery<FleetOdometerLogDoc> {
+  ): QueryFilter<FleetOdometerLogDoc> {
     return fleetOdometerRepository.logFilter({
       vehicleId: query.vehicleId,
       ...clause,

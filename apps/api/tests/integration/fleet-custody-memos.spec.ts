@@ -42,7 +42,10 @@ import { getCache } from '../../src/infrastructure/redis/cache';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { FleetVehicleModel } from '../../src/modules/fleet/vehicles/vehicle.model';
 import { FleetReceiptModel } from '../../src/modules/fleet/receipts/receipt.model';
-import { FleetCatalogItemModel } from '../../src/modules/fleet/catalogs/catalog-item.model';
+import {
+  FleetCatalogItemModel,
+  type FleetCatalogItemDoc,
+} from '../../src/modules/fleet/catalogs/catalog-item.model';
 import { FleetDutyAssignmentModel } from '../../src/modules/fleet/roster/duty-assignment.model';
 import { FleetFixedCrewModel } from '../../src/modules/fleet/fixed-roster/fixed-crew.model';
 import { FleetCustodyMemoModel } from '../../src/modules/fleet/custody/custody-memo.model';
@@ -386,7 +389,7 @@ describe('two memos at the same moment', () => {
     const r = new Types.ObjectId();
     const doc = (no: number) => ({
       no,
-      kind: 'tyres',
+      kind: 'tyres' as const,
       name: '',
       date: new Date(),
       from: new Date(),
@@ -586,7 +589,7 @@ describe('the editor’s candidates', () => {
   });
 
   it('suggests «المأمورية»: the day’s roster, else the fixed crew, else the car’s «التشغيل»', async () => {
-    const item = async (kind: string, ar: string) =>
+    const item = async (kind: FleetCatalogItemDoc['kind'], ar: string) =>
       (await FleetCatalogItemModel.create({ kind, name: { ar, en: ar } }))._id;
     const duty = await item('missionType', 'مأمورية الجدول');
     const crew = await item('missionType', 'مأمورية الطاقم');

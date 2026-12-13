@@ -268,7 +268,7 @@ class SettingsService {
       {
         $set: { value: parsed.data, updatedBy: new Types.ObjectId(ctx.userId) },
       },
-      { upsert: true, new: false },
+      { upsert: true, returnDocument: 'before' },
     )
       .lean()
       .exec();

@@ -5,7 +5,7 @@
 // the store supports it, app-level HMAC signing otherwise).
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   ErrorCodes,
   PlatformEvents,
@@ -455,7 +455,7 @@ class FileService {
       filter.$or = [{ originalName: pattern }, { displayName: pattern }, { description: pattern }];
     }
     const page = await fileRepository.list({
-      filter: filter as FilterQuery<FileDoc>,
+      filter: filter as QueryFilter<FileDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,

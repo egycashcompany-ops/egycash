@@ -1,5 +1,5 @@
 // Data access only (ADR-003). Scoped by the employee's branch (denormalized on the doc).
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type ListContractsQuery, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -13,7 +13,7 @@ class ContractRepository extends BaseRepository<ContractDoc> {
   }
 
   async listPage(query: ListContractsQuery, scope: ScopeSelector): Promise<Paginated<ContractDoc>> {
-    const filter: FilterQuery<ContractDoc> = {};
+    const filter: QueryFilter<ContractDoc> = {};
     if (query.employeeId !== undefined) filter.employeeId = new Types.ObjectId(query.employeeId);
     if (query.typeId !== undefined && query.typeId.length > 0)
       filter.typeId = { $in: query.typeId.map((id) => new Types.ObjectId(id)) };
@@ -33,7 +33,7 @@ class ContractRepository extends BaseRepository<ContractDoc> {
     if (query.expiringWithinDays !== undefined) {
       // «ينتهي خلال 30 يومًا» is about live contracts: it NARROWS the statuses picked to the live ones
       // among them, rather than replacing the picks (signed alone ticked used to list active ones too).
-      const live = ['active', 'signed'];
+      const live: ContractDoc['status'][] = ['active', 'signed'];
       const picked = query.status !== undefined && query.status.length > 0 ? query.status : live;
       filter.status = { $in: picked.filter((status) => live.includes(status)) };
       filter.endDate = {

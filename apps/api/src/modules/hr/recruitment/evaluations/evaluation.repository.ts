@@ -1,6 +1,6 @@
 // Evaluation data access. Scoped by branch via the denormalized `branchId`, so the platform
 // own→section→department→branch→organization machinery applies (ADR-004, ADR-015).
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import {
@@ -62,8 +62,8 @@ class EvaluationRepository extends BaseRepository<EvaluationDoc> {
    * same atomic write as the change, so a return-to-stage landing mid-request cannot be overtaken
    * by a caller that read the record a moment earlier.
    */
-  protected override writeConditions(): FilterQuery<EvaluationDoc> {
-    return LIVE_ATTEMPT_ONLY as FilterQuery<EvaluationDoc>;
+  protected override writeConditions(): QueryFilter<EvaluationDoc> {
+    return LIVE_ATTEMPT_ONLY as QueryFilter<EvaluationDoc>;
   }
 
   protected override assertWritable(current: EvaluationDoc): void {
@@ -118,29 +118,31 @@ class EvaluationRepository extends BaseRepository<EvaluationDoc> {
       .exec();
   }
 
-  private buildFilter(f: EvaluationListFilter): FilterQuery<EvaluationDoc> {
-    const clauses: FilterQuery<EvaluationDoc>[] = [];
-    if (f.includeSuperseded !== true) clauses.push({ supersededAt: null } as FilterQuery<EvaluationDoc>);
+  private buildFilter(f: EvaluationListFilter): QueryFilter<EvaluationDoc> {
+    const clauses: QueryFilter<EvaluationDoc>[] = [];
+    if (f.includeSuperseded !== true) clauses.push({ supersededAt: null } as QueryFilter<EvaluationDoc>);
     if (f.applicantId !== undefined) clauses.push({ applicantId: new Types.ObjectId(f.applicantId) });
     if (f.phaseId !== undefined) clauses.push({ phaseId: new Types.ObjectId(f.phaseId) });
-    if (f.status !== undefined && f.status.length > 0) clauses.push({ status: { $in: [...f.status] } });
+    if (f.status !== undefined && f.status.length > 0) {
+      clauses.push({ status: { $in: [...f.status] } } as QueryFilter<EvaluationDoc>);
+    }
     if (f.branchId !== undefined)
       clauses.push({ branchId: { $in: f.branchId.map((id) => new Types.ObjectId(id)) } });
     if (f.search !== undefined && f.search.trim() !== '') {
       // Escaped, so a user typing `.` or `[` searches for that character rather than injecting a
       // pattern. Same shape as the other recruitment queues.
       const re = new RegExp(escapeRegExp(f.search.trim()), 'i');
-      clauses.push({ $or: [{ applicantCode: re }, { applicantName: re }] } as FilterQuery<EvaluationDoc>);
+      clauses.push({ $or: [{ applicantCode: re }, { applicantName: re }] } as QueryFilter<EvaluationDoc>);
     }
     if (f.createdFrom !== undefined || f.createdTo !== undefined) {
       const range: Record<string, Date> = {};
       if (f.createdFrom !== undefined) range.$gte = f.createdFrom;
       if (f.createdTo !== undefined) range.$lte = f.createdTo;
-      clauses.push({ createdAt: range } as FilterQuery<EvaluationDoc>);
+      clauses.push({ createdAt: range } as QueryFilter<EvaluationDoc>);
     }
     if (clauses.length === 0) return {};
-    if (clauses.length === 1) return clauses[0] as FilterQuery<EvaluationDoc>;
-    return { $and: clauses } as FilterQuery<EvaluationDoc>;
+    if (clauses.length === 1) return clauses[0] as QueryFilter<EvaluationDoc>;
+    return { $and: clauses } as QueryFilter<EvaluationDoc>;
   }
 
   async listEvaluations(params: {

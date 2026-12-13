@@ -139,7 +139,7 @@ class LeaveBalanceService {
         },
       },
       { $inc: { reserved: days } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     return res !== null;
   }

@@ -30,7 +30,7 @@ export const atmBranchMoveRunRepository = {
       const run = await AtmBranchMoveRunModel.findOneAndUpdate(
         { state: 'running', startedAt: { $lt: freshSince(now) } },
         { $set: { state: 'failed', finishedAt: now, error: 'stale' } },
-        { new: true },
+        { returnDocument: 'after' },
       )
         .lean<AtmBranchMoveRunDoc>()
         .exec();

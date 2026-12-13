@@ -2,7 +2,7 @@
 // labels; custody (assign/return/transfer/dispose) and the asset event history are IT-2. Status
 // is derived (FR-2): registration is the only operation here, so every asset it touches is
 // `inStock`.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   ItEvents,
   type CreateItAsset,
@@ -241,7 +241,7 @@ class ItAssetService {
    * never offers a name the category filter beside it has already ruled out.
    */
   async names(scope: ScopeSelector, query: ListItAssetNamesQuery): Promise<ItAssetNamesDto> {
-    const filter: FilterQuery<ItAssetDoc> = {};
+    const filter: QueryFilter<ItAssetDoc> = {};
     if (query.categoryId !== undefined) filter.categoryId = categoriesIn(query.categoryId);
     const values = await itAssetRepository.distinctNames(scope, filter);
     const names = values

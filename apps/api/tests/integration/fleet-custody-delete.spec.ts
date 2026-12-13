@@ -19,6 +19,7 @@ import request from 'supertest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
+  type AuditAction,
   ListFleetCustodyLedgerQuerySchema,
   ListFleetCustodyMemosQuerySchema,
   UpdateFleetCustodyMemoSchema,
@@ -105,7 +106,7 @@ const memosWith = async (status: 'pending' | 'held' | 'replenished') =>
   (
     await fleetCustodyMemoService.list(ListFleetCustodyMemosQuerySchema.parse({ status }))
   ).items.map((row) => row.id);
-const auditOf = (entityType: string, entityId: string, action: string) =>
+const auditOf = (entityType: string, entityId: string, action: AuditAction) =>
   AuditLogModel.find({
     'entityRef.entityType': entityType,
     'entityRef.entityId': entityId,

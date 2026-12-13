@@ -1,5 +1,5 @@
 import { ymdToUtcDate } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
 import {
@@ -34,7 +34,7 @@ class SecurityProfessionalLicenceRepository extends BaseRepository<SecurityProfe
       .find(
         this.baseFilter(scope, {
           employeeId: oid(employeeId),
-        } as FilterQuery<SecurityProfessionalLicenceDoc>),
+        } as QueryFilter<SecurityProfessionalLicenceDoc>),
       )
       .sort({ createdAt: -1 })
       .lean<SecurityProfessionalLicenceDoc[]>()

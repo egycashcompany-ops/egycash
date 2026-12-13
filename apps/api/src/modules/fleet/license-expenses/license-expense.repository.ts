@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery, type PipelineStage } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type PipelineStage } from 'mongoose';
 import {
   FLEET_LICENSE_EXPENSE_KINDS,
   type FleetDashboardPeriodLicenceSpendDto,
@@ -234,7 +234,7 @@ class FleetLicenseExpenseRepository extends BaseRepository<FleetLicenseExpenseDo
    * condition rides inside the same atomic write, so a settlement landing between a read and its
    * write is never overtaken (license-expense-lock.ts).
    */
-  protected override writeConditions(): FilterQuery<FleetLicenseExpenseDoc> {
+  protected override writeConditions(): QueryFilter<FleetLicenseExpenseDoc> {
     return { ...LICENSE_EXPENSE_WRITABLE };
   }
 
@@ -361,7 +361,7 @@ class FleetLicenseExpenseRepository extends BaseRepository<FleetLicenseExpenseDo
    * dashboard's «مصروفات التراخيص في الفترة» agree to the piastre.
    */
   async totals(
-    filter: FilterQuery<FleetLicenseExpenseDoc>,
+    filter: QueryFilter<FleetLicenseExpenseDoc>,
     halves?: LicenseExpenseHalves,
   ): Promise<FleetLicenseExpenseTotalsDto> {
     const lines = matchedLines(halves);
@@ -395,7 +395,7 @@ class FleetLicenseExpenseRepository extends BaseRepository<FleetLicenseExpenseDo
    * extension = visa + cash = total. `halves` narrows to the matched memos exactly as `totals`.
    */
   async spendDigest(
-    filter: FilterQuery<FleetLicenseExpenseDoc>,
+    filter: QueryFilter<FleetLicenseExpenseDoc>,
     halves?: LicenseExpenseHalves,
   ): Promise<FleetDashboardPeriodLicenceSpendDto> {
     const lines = matchedLines(halves);

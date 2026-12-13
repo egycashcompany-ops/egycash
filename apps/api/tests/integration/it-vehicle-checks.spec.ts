@@ -24,6 +24,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
+  type AuditAction,
   ErrorCodes,
   IT_VEHICLE_CHECK_ITEMS,
   SettingKeys,
@@ -898,7 +899,7 @@ describe('the audit trail', () => {
   it('records create and update under the literal entity ref', async () => {
     const report = await filed('9');
     expect((await upload(report.id)).status).toBe(200);
-    const rowsOf = (action: string) =>
+    const rowsOf = (action: AuditAction) =>
       AuditLogModel.find({
         'entityRef.moduleId': 'it',
         'entityRef.entityType': 'vehicleCheck',

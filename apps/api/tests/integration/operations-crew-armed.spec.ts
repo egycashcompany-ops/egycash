@@ -36,7 +36,10 @@ import {
 import { branchService, departmentService } from '../../src/platform/organization';
 import { settingsService } from '../../src/platform/settings';
 import { type AuthContext } from '../../src/shared/types';
-import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import {
+  EmployeeModel,
+  type EmployeeDoc,
+} from '../../src/modules/hr/employee-management/employees/employee.model';
 import { OperationsCrewRequirementsModel } from '../../src/modules/operations/crew/crew-requirements.model';
 import { authService } from '../../src/platform/auth';
 import { rbacService } from '../../src/platform/rbac';
@@ -216,7 +219,7 @@ beforeAll(async () => {
     employee(LAPSED, '0032', 'سامح فؤاد إبراهيم'),
     employee(UNARMED, '0033', 'كريم عادل سعيد'),
     employee(EXPIRED, '0034', 'هاني صلاح عبد الله'),
-  ]);
+  ] as Partial<EmployeeDoc>[]);
 
   const role = await rbacService.createRole(
     {

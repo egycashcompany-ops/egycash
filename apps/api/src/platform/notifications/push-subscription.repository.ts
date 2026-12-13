@@ -34,7 +34,7 @@ export const pushSubscriptionRepository = {
         },
         $setOnInsert: { endpoint: params.endpoint, createdAt: params.now },
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     )
       .lean<PushSubscriptionDoc>()
       .exec();
@@ -82,7 +82,7 @@ export const pushSubscriptionRepository = {
     const doc = await PushSubscriptionModel.findOneAndUpdate(
       { endpoint },
       { $inc: { failureCount: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<PushSubscriptionDoc>()
       .exec();

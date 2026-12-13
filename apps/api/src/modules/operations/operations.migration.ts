@@ -17,7 +17,7 @@
 // field", not "the list disagrees with the scalar": the scalar is frozen at its pre-migration
 // value, so a disagreement is the NORMAL state of every row edited after the migration ran, and a
 // migration that reconciled them would undo real work on every restart.
-import { Types, type Model } from 'mongoose';
+import { Types, type Model, type QueryFilter } from 'mongoose';
 import { OPERATIONS_LEGACY_CREW_ROW_COLOURS } from '@ecms/contracts';
 import { logger } from '../../infrastructure/logging/logger';
 import { getDirectoryEmployees } from '../../platform/directory';
@@ -37,6 +37,9 @@ import { fleetVehicleFactsByIds } from './fleet-boundary';
  * still in the collection, and `lean()` hands back the raw BSON, so this file can still see what
  * it has to convert. Reading a retired column is exactly this file's job and no one else's.
  */
+/** The crew collection's filter type; the loose filters below are cast to it for mongoose 9. */
+type CrewFilter = QueryFilter<OperationsCrewAssignmentDoc>;
+
 type PendingCrewRow = {
   _id: unknown;
   captainEmployeeId?: Types.ObjectId | null;
@@ -94,7 +97,9 @@ export const migrateCrewSlotsToArrays = async (): Promise<{ rowsUpdated: number 
     // the captain report and the audit trail both reach it — and leaving it on the old shape would
     // make it the one row whose crew a widened reader cannot see.
     const pending = await OperationsCrewAssignmentModel.find(
-      after === null ? pendingFilter : { $and: [pendingFilter, { _id: { $gt: after } }] },
+      (after === null
+        ? pendingFilter
+        : { $and: [pendingFilter, { _id: { $gt: after } }] }) as CrewFilter,
       projection,
     )
       .sort({ _id: 1 })
@@ -122,7 +127,7 @@ export const migrateCrewSlotsToArrays = async (): Promise<{ rowsUpdated: number 
             // this, the migration would overwrite a live edit with a value derived from a frozen
             // column. `$exists: false` on the very fields being written makes the write a no-op in
             // exactly that case.
-            filter: { _id: row._id, ...pendingFilter },
+            filter: { _id: row._id, ...pendingFilter } as CrewFilter,
             update: { $set: set },
             // Timestamps OFF. `updatedAt` records when a human last changed this crew; a migration
             // did not change the crew, it changed how the crew is stored. Restamping every
@@ -199,7 +204,7 @@ export const migrateCrewRowColoursToPalette = async (): Promise<{ rowsUpdated: n
   for (const [legacy, palette] of Object.entries(OPERATIONS_LEGACY_CREW_ROW_COLOURS)) {
     if (legacy === palette) continue; // orange — already a palette name
     const result = await OperationsCrewAssignmentModel.updateMany(
-      { rowColour: legacy },
+      { rowColour: legacy } as CrewFilter,
       { $set: { rowColour: palette } },
       { timestamps: false },
     ).exec();
@@ -256,7 +261,9 @@ export const migrateCrewRowBranches = async (): Promise<{
   let after: unknown = null;
   for (;;) {
     const pending = await OperationsCrewAssignmentModel.find(
-      after === null ? pendingFilter : { $and: [pendingFilter, { _id: { $gt: after } }] },
+      (after === null
+        ? pendingFilter
+        : { $and: [pendingFilter, { _id: { $gt: after } }] }) as CrewFilter,
       projection,
     )
       .sort({ _id: 1 })

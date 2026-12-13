@@ -3,7 +3,7 @@
 // Deliberately NOT an authorization boundary: a section holds no permission key, and the
 // navigation resolver never consults it when deciding what a caller may see. It decides only how
 // the rows the caller may already see are grouped and ordered.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   ErrorCodes,
   type ApplicationSectionDto,
@@ -175,7 +175,7 @@ class ApplicationSectionService {
       filter.$or = [{ 'name.ar': pattern }, { 'name.en': pattern }];
     }
     return applicationSectionRepository.list({
-      filter: filter as FilterQuery<ApplicationSectionDoc>,
+      filter: filter as QueryFilter<ApplicationSectionDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy ?? 'sortOrder',

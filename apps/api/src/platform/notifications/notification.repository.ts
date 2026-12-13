@@ -1,7 +1,7 @@
 // Data access for the inbox (Sprint 3.3 plan §3/§6). Not a `BaseRepository` — the
 // collection has no own/branch/organization scope concept (ownership is direct
 // `recipientUserId` equality) and no soft-delete (archival is `archivedAt`).
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { MAX_PAGE_SIZE, type Paginated } from '@ecms/contracts';
 import { ConflictError } from '../../shared/errors';
 import { NotificationModel, type NotificationDoc } from './notification.model';
@@ -61,14 +61,14 @@ class NotificationRepository {
   async list(params: ListNotificationsFilter): Promise<Paginated<NotificationDoc>> {
     const pageSize = Math.min(params.pageSize, MAX_PAGE_SIZE);
     const page = Math.max(1, params.page);
-    const filter: FilterQuery<NotificationDoc> = {
+    const filter: QueryFilter<NotificationDoc> = {
       recipientUserId: new Types.ObjectId(params.recipientUserId),
       archivedAt: null,
     };
     if (params.unreadOnly) filter.readAt = null;
     if (params.entityType !== undefined) filter['entityRef.entityType'] = params.entityType;
     if (params.entityId !== undefined) filter['entityRef.entityId'] = params.entityId;
-    if (params.category !== undefined) filter.category = params.category;
+    if (params.category !== undefined) filter.category = params.category as NotificationDoc['category'];
 
     const [items, totalItems] = await Promise.all([
       NotificationModel.find(filter)
@@ -103,7 +103,7 @@ class NotificationRepository {
       },
       { $set: { readAt: at, 'channels.$[inApp].readAt': at, 'channels.$[inApp].status': 'read' } },
       {
-        new: true,
+        returnDocument: 'after',
         arrayFilters: [{ 'inApp.channel': 'inApp' }],
       },
     )
@@ -124,7 +124,7 @@ class NotificationRepository {
     return NotificationModel.findOneAndUpdate(
       { _id: new Types.ObjectId(id), recipientUserId: new Types.ObjectId(recipientUserId) },
       { $set: { archivedAt: at } },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<NotificationDoc>()
       .exec();

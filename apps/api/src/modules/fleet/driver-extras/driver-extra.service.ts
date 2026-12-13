@@ -12,7 +12,7 @@ import {
   type Paginated,
   type UpdateFleetDriverExtra,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { auditService } from '../../../platform/audit';
 import { ValidationError } from '../../../shared/errors';
 import { diffChanges } from '../../../shared/utils/diff';
@@ -60,8 +60,8 @@ const extraFilter = (query: {
   dutyIds?: readonly string[] | undefined;
   from?: Date | undefined;
   to?: Date | undefined;
-}): FilterQuery<FleetDriverExtraDoc> => {
-  const clauses: FilterQuery<FleetDriverExtraDoc>[] = [];
+}): QueryFilter<FleetDriverExtraDoc> => {
+  const clauses: QueryFilter<FleetDriverExtraDoc>[] = [];
   if (query.driverEmployeeIds !== undefined) {
     clauses.push({
       employeeId: { $in: query.driverEmployeeIds.map((id) => new Types.ObjectId(id)) },
@@ -80,7 +80,7 @@ const extraFilter = (query: {
   }
   if (clauses.length === 0) return {};
   return clauses.length === 1
-    ? (clauses[0] as FilterQuery<FleetDriverExtraDoc>)
+    ? (clauses[0] as QueryFilter<FleetDriverExtraDoc>)
     : { $and: clauses };
 };
 

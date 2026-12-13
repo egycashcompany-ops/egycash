@@ -292,6 +292,9 @@ beforeAll(async () => {
 
   manager = await regEmployee();
   managerAuth = await activateEssLogin(manager);
+  // The preflight spans below run from «today + 14» to «today + 20», so from mid-December they
+  // reach into the next leave year, which has no grant yet. Same guard the reservation tests use.
+  await grantNextYearHeadroom(manager.id);
 }, 180_000);
 
 afterAll(async () => {

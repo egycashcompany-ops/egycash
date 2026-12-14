@@ -389,7 +389,8 @@ class ItEmployeeTaskService {
     input: UpdateItEmployeeTask,
   ): Promise<ItEmployeeTaskDto> {
     const task = await this.readable(ctx, id);
-    if (!managesTask(ctx, managedFacts(task))) {
+    const facts = managedFacts(task);
+    if (!managesTask(ctx, facts)) {
       throw forbidden('IT_EMPLOYEE_TASK_NOT_MANAGER', 'only a manager of this task edits it');
     }
     assertOpen(task);
@@ -398,7 +399,10 @@ class ItEmployeeTaskService {
     let added: ItEmployeeTaskAssigneeSub[] = [];
     let removed: ItEmployeeTaskAssigneeSub[] = [];
     if (input.assigneeUserIds !== undefined) {
-      const plan = planAssignees(task.assignees, input.assigneeUserIds);
+      const plan = planAssignees(task.assignees, input.assigneeUserIds, {
+        callerId: ctx.userId,
+        creatorId: facts.createdBy,
+      });
       added = await chooseItEmployeeTaskAssignees(ctx, plan.added);
       removed = plan.removed;
       const byId = new Map(

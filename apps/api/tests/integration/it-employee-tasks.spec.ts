@@ -954,6 +954,24 @@ describe('people and assigning (design §5.2)', () => {
     expect(data<ItEmployeeTaskDto>(off).assignees.map((a) => a.userId)).toEqual([empX1.id]);
   });
 
+  it('another manager never adds themselves by an edit → 422 SELF_ASSIGN, and still manages it', async () => {
+    // deptMgr stands in for secHead; joined, he would no longer manage the task — an assignee never
+    // does unless they are its creator — so he could neither undo the edit nor confirm the task.
+    const task = await given(secHead, [empX1]);
+    const before = await read(deptMgr, task.id);
+    expect(before.abilities.manage).toBe(true);
+    const join = await as(deptMgr.token).patch(`/${task.id}`, {
+      version: task.version,
+      assigneeUserIds: [empX1.id, deptMgr.id],
+    });
+    expect(join.status, answer(join)).toBe(422);
+    expect(errorCode(join)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_SELF_ASSIGN);
+    const after = await read(deptMgr, task.id);
+    expect(after.assignees.map((a) => a.userId)).toEqual([empX1.id]);
+    expect(after.version).toBe(task.version);
+    expect(after.abilities.manage).toBe(true);
+  });
+
   it('a creator who is not IT staff is refused for themselves as anyone else is → 422 NOT_IT_STAFF', async () => {
     // Placed in section X, so the key reaches the section; filed by HR in a department that is not IT.
     const outsideIt = await person('self-outside-it', {

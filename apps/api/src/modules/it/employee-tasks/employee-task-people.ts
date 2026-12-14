@@ -9,11 +9,12 @@
 //     through the platform directory, and a login counts when its employee (`employeeId`, the
 //     link's authority) is among them. Nobody is IT staff while no department is chosen.
 //   • the PICKER (`GET /people`) — the active employee logins of IT staff the caller's assign key
-//     reaches at its HELD scope, the caller among them (§14: a creator may give a task to
-//     themselves, and every scope from `section` up holds the caller's own placement): names and
-//     employee codes only, one user read per page with the IT staff's employees as a filter.
-//     `configured: false` and nobody while no department is chosen; empty at `own`, without a user
-//     read: `own` over users would be the accounts the caller created.
+//     reaches at its HELD scope, the caller among them when it reaches their own placement (§14: a
+//     creator may give a task to themselves; from `section` up a key reaches it, unless it is held
+//     for, or narrowed to, other units only): names and employee codes only, one user read per page
+//     with the IT staff's employees as a filter. Only the creator adds themselves by an edit
+//     (`planAssignees`). `configured: false` and nobody while no department is chosen; empty at
+//     `own`, without a user read: `own` over users would be the accounts the caller created.
 //   • CHOOSING ASSIGNEES (create, and an edit's additions — people already on a task are not asked
 //     again) — the same user read with the ids asked for, then five steps in order: `own` covers
 //     nobody (403 OUT_OF_SCOPE, no read); an id the read did not return is outside the key's reach

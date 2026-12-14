@@ -1521,7 +1521,10 @@ its entry here in the same PR.
   - The picker lists the caller among the IT staff it reaches, marked «أنت» / "You". At create
     and by an edit, the creator may be an assignee, alone or with others, under the same checks as
     anyone else (within reach, an active employee login, IT staff, the view key).
-    `IT_EMPLOYEE_TASK_SELF_ASSIGN` is no longer raised and is removed.
+  - Only the creator: another manager who edits the task (a stand-in) may add the creator but not
+    themselves — once on it they would no longer manage it, so could neither undo the edit nor
+    confirm the task. `IT_EMPLOYEE_TASK_SELF_ASSIGN` (422) now means only this, and the edit
+    dialog does not offer them to themselves.
   - The creator still manages such a task: they report their own step and then confirm or return
     it. On the board they confirm it by dragging it onto «مكتملة». Any other assignee still never
     stands in as the task's manager.

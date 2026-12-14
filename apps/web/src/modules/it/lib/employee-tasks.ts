@@ -5,10 +5,11 @@
 //     «عرض الملغاة» is on.
 //   · THE NEXT-STEP BUTTON on a card is the assignee's own step after the one they are on:
 //     «استلمت المهمة» → «أعمل عليها» → «أنهيتها»; a postponed assignee is offered «أعمل عليها».
-//   · A DROP HAS ONE MEANING (§3.3): nobody is both an assignee and a manager of one task, so an
-//     assignee's drop sets their own step, a manager's drop from «بانتظار التأكيد» confirms or
-//     returns, and anything else is refused, out loud. What a drop means is read off the card's
-//     `abilities`, which the server works out: the web has no reach data (§7.2).
+//   · A DROP HAS ONE MEANING (§3.3): an assignee's drop sets their own step, a manager's drop from
+//     «بانتظار التأكيد» confirms or returns, and anything else is refused, out loud. Only a task's
+//     creator is both (§14): their drop sets their own step, except one on «مكتملة» once they may
+//     confirm, which confirms. What a drop means is read off the card's `abilities`, which the
+//     server works out: the web has no reach data (§7.2).
 //   · THE DRAG follows `operations/lib/crew-drag.ts` (Round 22): the dragged card's id is kept in a
 //     ref the page holds, never in React state; the whole board accepts our drag; the move is
 //     decided at the drop, from the column mark under the pointer; and nothing is gated on the
@@ -277,7 +278,8 @@ export const COLUMN_STEP: Readonly<
  * Why a drop is refused, each said in its own words (`it.employeeTasks.drop.*`):
  *   · `notAssignee` — «لا يمكن نقل مهمة لست مكلَّفًا بها», a reader who is neither;
  *   · `managerFromAwaiting` — «يؤكّد المسؤول المهمة أو يعيدها من «بانتظار التأكيد» فقط», a manager
- *     dropping anywhere else, or an assignee dropping on «مكتملة» or «ملغاة»;
+ *     dropping anywhere else, or an assignee dropping on «مكتملة» (unless a creator who may confirm
+ *     it, §14) or «ملغاة»;
  *   · `notBack` — an assignee dropping on «جديدة»: nobody moves back to «لم تُستلم بعد»;
  *   · `closed` — the card is confirmed or cancelled: «المهمة مغلقة».
  */

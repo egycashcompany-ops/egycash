@@ -193,19 +193,35 @@ describe('a manager’s actions', () => {
 
 describe('an edit’s assignee list', () => {
   it('works out who joins, who leaves and who stays', () => {
-    const plan = planAssignees([person(A, 'working'), person(B, 'finished')], [B, C]);
+    const plan = planAssignees([person(A, 'working'), person(B, 'finished')], [B, C], {
+      callerId: CREATOR,
+      creatorId: CREATOR,
+    });
     expect(plan.added).toEqual([C]);
     expect(plan.removed.map((assignee) => assignee.userId)).toEqual([A]);
     expect(plan.kept).toEqual([person(B, 'finished')]);
   });
 
   it('lets the creator join their own task, and leave it (§14)', () => {
-    const joined = planAssignees([person(A)], [A, CREATOR]);
+    const byCreator = { callerId: CREATOR, creatorId: CREATOR };
+    const joined = planAssignees([person(A)], [A, CREATOR], byCreator);
     expect(joined.added).toEqual([CREATOR]);
     expect(joined.removed).toEqual([]);
-    const left = planAssignees([person(A), person(CREATOR, 'working')], [A]);
+    const left = planAssignees([person(A), person(CREATOR, 'working')], [A], byCreator);
     expect(left.added).toEqual([]);
     expect(left.removed.map((assignee) => assignee.userId)).toEqual([CREATOR]);
+  });
+
+  it('lets another manager add the creator, never themselves (§14)', () => {
+    const byStandIn = { callerId: B, creatorId: CREATOR };
+    expect(planAssignees([person(A)], [A, CREATOR], byStandIn).added).toEqual([CREATOR]);
+    expect(refusal(() => planAssignees([person(A)], [A, B], byStandIn))).toEqual({
+      code: ErrorCodes.IT_EMPLOYEE_TASK_SELF_ASSIGN,
+      status: 422,
+    });
+    expect(
+      refusal(() => planAssignees([person(A)], [B], { callerId: B, creatorId: null })).code,
+    ).toBe(ErrorCodes.IT_EMPLOYEE_TASK_SELF_ASSIGN);
   });
 });
 

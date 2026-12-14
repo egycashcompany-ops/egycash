@@ -4,10 +4,10 @@
 // pick leaves the search open for the next (docs/12-planning/it-employee-tasks-design.md §3.5, §5.2).
 //
 // It searches the server — `GET /it/employee-tasks/people`, the active employee logins the reader's
-// assign key reaches, the reader too (§14: a creator may give a task to themselves, marked «أنت») —
-// and shows each with their employee code, so two people of one name can be told apart. The browser
-// never holds the staff list. Someone already on the task whose login was since suspended stays a
-// chip, marked «الحساب موقوف», until taken off.
+// assign key reaches, the reader too (§14: a creator may give a task to themselves, marked «أنت»;
+// not offered on an edit of a task someone else gave) — and shows each with their employee code, so
+// two people of one name can be told apart. The browser never holds the staff list. Someone already
+// on the task whose login was since suspended stays a chip, marked «الحساب موقوف», until taken off.
 //
 // ONLY IT STAFF (§13.1): the server offers only the current employees of the departments chosen in
 // «فنيو الدعم الفني». While none is chosen it answers `configured: false`, and the picker says so —
@@ -44,10 +44,16 @@ export const TaskPeoplePicker = ({
   value,
   onChange,
   invalid = false,
+  offerSelf = true,
 }: {
   value: TaskPerson[];
   onChange: (next: TaskPerson[]) => void;
   invalid?: boolean;
+  /**
+   * Whether the reader is offered to themselves: at create, and on an edit of a task they gave.
+   * Another manager never adds themselves (422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`, §14).
+   */
+  offerSelf?: boolean;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
@@ -130,6 +136,7 @@ export const TaskPeoplePicker = ({
           chosen={chosen}
           full={full}
           onToggle={toggle}
+          offerSelf={offerSelf}
         />
       )}
     </div>
@@ -159,6 +166,7 @@ export const TaskPeopleResults = ({
   chosen,
   full,
   onToggle,
+  offerSelf = true,
 }: {
   pending: boolean;
   answer: ItEmployeeTaskPeoplePageDto | undefined;
@@ -166,12 +174,14 @@ export const TaskPeopleResults = ({
   /** The task holds as many people as it may: nobody else can be picked. */
   full: boolean;
   onToggle: (person: TaskPerson) => void;
+  /** Whether the reader's own row is listed (`TaskPeoplePicker`'s `offerSelf`). */
+  offerSelf?: boolean;
 }): JSX.Element => {
   const t = useT();
   const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const me = useAppSelector((state) => state.auth.me?.id ?? null);
-  const rows = answer?.items ?? [];
+  const rows = (answer?.items ?? []).filter((person) => offerSelf || person.userId !== me);
   return (
     <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800">
       {pending ? (

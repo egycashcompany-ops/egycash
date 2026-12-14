@@ -31,7 +31,7 @@ const PersonLine = ({ row }: { row: ComplianceViewerReportDto }): JSX.Element =>
     <>
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
-          {personName(row.person, locale)}
+          {personName(row.person)}
         </span>
         <span className="block text-xs text-slate-500 dark:text-slate-400">
           {row.seen && row.lastAt !== null
@@ -154,7 +154,7 @@ export const SeenReportDialog = ({
           {data.viewers.length > 0 && (
             <ul className="space-y-2">
               {data.viewers.map((row) => (
-                <PersonLine key={row.person.userId} row={row} />
+                <PersonLine key={row.person.employeeId} row={row} />
               ))}
             </ul>
           )}
@@ -165,7 +165,7 @@ export const SeenReportDialog = ({
               </h5>
               <ul className="space-y-2">
                 {data.former.map((row) => (
-                  <PersonLine key={row.person.userId} row={row} />
+                  <PersonLine key={row.person.employeeId} row={row} />
                 ))}
               </ul>
             </section>

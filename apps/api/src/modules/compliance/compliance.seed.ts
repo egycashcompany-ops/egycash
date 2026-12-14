@@ -2,9 +2,11 @@
 //
 //   1. its indexes, FIRST — a folder's unique name index is the only race guard two racing
 //      creates meet;
-//   2. its two file categories, before any upload asks for them;
-//   3. its ready-made roles, as managed roles;
-//   4. the readers' grants, brought in line with the folders' lists (§4.2) — what a write that
+//   2. folders saved when they named logins moved to the employees those logins belong to, and old
+//      file openings given their employee (`viewer-migration.ts`) — before anything reads a list;
+//   3. its two file categories, before any upload asks for them;
+//   4. its ready-made roles, as managed roles;
+//   5. the readers' grants, brought in line with the folders' lists (§4.2) — what a write that
 //      could not change a grant left behind is put right here.
 //
 // It refuses nothing: a step that failed is a line in the log, and each is repeated where it is
@@ -16,6 +18,7 @@ import { reportLines, reportSummary, syncDeclaredIndexes } from '../../shared/ba
 import { complianceModels } from './compliance-indexes';
 import { COMPLIANCE_ROLE_BUNDLES } from './compliance-roles';
 import { reconcileReaderGrants } from './folders/reader-role';
+import { migrateViewersToEmployees } from './folders/viewer-migration';
 import { ensureComplianceFileCategory } from './shared/file-categories';
 
 export const seedCompliance = async (): Promise<void> => {
@@ -23,6 +26,8 @@ export const seedCompliance = async (): Promise<void> => {
   for (const line of [...reportLines(report), reportSummary(report)]) {
     logger[line.level]({ module: 'compliance', ...line.fields }, line.msg);
   }
+
+  const moved = await migrateViewersToEmployees();
 
   for (const which of ['documents', 'covers'] as const) {
     try {
@@ -36,6 +41,12 @@ export const seedCompliance = async (): Promise<void> => {
     await rbacService.ensureManagedRole(bundle.key, bundle.name, [...bundle.permissionKeys]);
   }
 
+  // Only once every folder names employees: the reconcile cannot see a folder still naming logins,
+  // and would take the role from everyone only that folder shares with. The next boot reconciles.
+  if (!moved) {
+    logger.warn({ module: 'compliance' }, 'the readers’ grants were left as they are this boot');
+    return;
+  }
   try {
     await reconcileReaderGrants();
   } catch (err) {

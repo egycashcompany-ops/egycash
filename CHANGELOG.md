@@ -11,6 +11,34 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«الطاقم الثابت للصراف الآلي» and «لوحة تشغيلة الصراف الآلي» no longer scroll sideways beside the
+  narrow menu, while the vans' codes are figures** (owner, 2026-12-14: «مش عاوز الاسكرول اللى تحت دا»).
+  On his 1920px screen the table ran 21px past its frame: a workshop van's tag «في الصيانة اليوم»,
+  spelled out, made the van's column more than twice as wide as its header. Four changes, on the two
+  ATM pages only:
+  - the tag is its wrench alone, its words its label and tip, as the shift chip's since 2026-12-08;
+    on the standing page the strip says «في الصيانة اليوم» beside a wrench while a van is in the
+    workshop, so a keyboard or a finger reads the wrench too;
+  - the ⚠ of a van short of crew sits beside its code, on a line that wraps: it no longer widens the
+    column, nor makes the row a line taller; an evening half, an uncoded van and a row without a van
+    keep it on the card's second line;
+  - «القطاع», «الاتجاه», «النوع» and the slot box take each larger width only where the table fits it
+    (the slot box through the ATM table's own rule, so the cash-transfer pages keep every width);
+  - the menu strip fits its icons beside its own scrollbar, so the 6px sideways bar at its foot is
+    gone there (every other page keeps the strip as it was).
+
+  Measured in Chromium with Windows' 15px scrollbars, at 1280, 1300 and every 10px from 1340 to 1920,
+  heights 900, 750 and 657 (549 cells): nothing scrolls sideways on either page, neither the table
+  nor the menu strip, where the table did at 1360–1520, 1700–1870 and 1900–1920 before. The
+  2026-12-08 fix's "1366–1920" had missed 1360–1374, 1750–1799, a laptop's height and the ⚠. A van
+  code with letters (Fleet allows up to 20 characters) still widens the van's column, and the table
+  then still scrolls sideways: by 3px at 1360, 1460 and 1700, and by 12–18px at a laptop's height,
+  with one van renamed «FLT-210». A van with no code and a row without a van, short of crew, are
+  still a line taller at some widths; on the saved board, two fully crewed vans off the day's roster
+  take a second line of tags at 1440, 1520 and 1880. With the menu pinned open the table still
+  scrolls, as the cash-transfer board's does. Nothing to run or set
+  (docs/12-planning/atm-crew-board.md, revision 6).
+
 - **«طاقم الصراف الآلي — الوظائف» lets a title be added again with many already ticked** (owner,
   2026-12-14: «ازاى اضيف تانى الحاجات اللى انا علمت عليها مش مخليانى اعرف احدد حاج تانى»). The open
   list showed the search and the ticked titles as chips and nothing else: the chips had no height of
@@ -1639,6 +1667,53 @@ its entry here in the same PR.
   - Notices never go to the person who acted, and each person gets one at most: a creator is not
     told they assigned themselves, that everyone finished when they finished last, or that they
     returned it to themselves, and a comment reaches a creator who is also an assignee once.
+
+- **Compliance and Risks — «الملفات»: a folder is shared with any employee, and the picker says who
+  can sign in** ([design](docs/12-planning/compliance-files-design.md) §3.1, §4.2, §4.3, §7). The
+  owner (2026-12-14): «عايز كل الموظفين يظهروا .. واللى ملهوش حساب مفعل يظهر جنبه ليس لديه حساب مفعل
+  بالأحمر واللى ليه حساب مفعل جنبه لديه حساب مفعل بالأخضر … ولما الشخص يفعل حسابه أو يتم إنشاء حساب ليه
+  يبقى يظهرله عادى».
+  - **Every employee.** The «من يطّلع على هذا المجلد» picker lists everybody who works for the
+    company, by name or employee code, not only active employee logins. Beside each name, on a
+    result and on a chosen chip: green «لديه حساب مفعل» or red «ليس لديه حساب مفعل»; somebody on a
+    list who has left since is marked «ترك العمل».
+  - **A folder names employees** (`viewerEmployeeIds`, was `viewerUserIds`), and reaches whichever
+    login is linked to each. An employee named before they have an account sees the page and the
+    folder once HR links a login to them (`hr.employee.loginLinked` gives the reader role) and it is
+    active — nobody saves the folder again. A login unlinked from its employee loses the role at once
+    (`hr.employee.loginUnlinked`, a new event).
+  - **Somebody who has left reads nothing**, through any login, even one still active or reactivated
+    since: the shelf and every folder go by the employee. A manager still sees them on a list, marked
+    «ترك العمل», until taken off.
+  - **The seen report is per employee**: each opening now records the employee as well as the login.
+  - **Saved data moves at boot**: a folder's old list of logins becomes the employees they belong to,
+    the old index is dropped, and old openings are given their employee (idempotent). The readers'
+    roles are reconciled only once every folder has moved, so a move cut short takes nobody's role;
+    a folder not moved yet reads as shared with nobody.
+  - **Workforce reset**: both Compliance collections are kept — a folder is the department's shelf,
+    and the «seen» log is evidence of who opened what.
+
+- **HR — «مسؤولو المواقف»: a group's officers are chosen from every employee, and the picker says who
+  can sign in** ([design](docs/12-planning/attendance-status-officers-design.md) Status, §0, §4.1,
+  §4.2, §4.9). The owner, in the same message: «ونفس الكلام فى الـ HR مسؤولو المواقف عند أختيار
+  المسؤولون».
+  - **Every serving employee.** The «المسؤولون» picker searches `GET /officers` — every employee on
+    probation, active or on leave, by name or code, with a login or without one — instead of active
+    employee logins. Beside each name, on a result and on a chip: green «لديه حساب مفعل» or red «ليس
+    لديه حساب مفعل»; a chosen officer who has stopped serving since is marked «ليس على رأس العمل».
+    The managers picker of the filter is unchanged.
+  - **A group names employees** (`officerEmployeeIds`, was `officerUserIds`); the save refuses one who
+    is not serving (`STATUS_OFFICER_NOT_SERVING_EMPLOYEE`, was
+    `STATUS_OFFICER_NOT_ACTIVE_EMPLOYEE_LOGIN`). An officer acts through the login linked to them, and
+    only while it is active: one named before they had an account gets the officer key once that login
+    is active — an active account HR links to them at once (`hr.employee.loginLinked`), a login HR
+    creates for them when they activate it (`platform.user.statusChanged`) — with nobody saving the
+    group again. A login unlinked from its employee loses the key at once
+    (`hr.employee.loginUnlinked`).
+  - **Saved groups move at boot**: their logins become the employees they belong to, a login that is
+    nobody's employee is dropped with a log line, and the old index `ix_officer_active` is dropped
+    (idempotent). The officer grants are reconciled only once every group has moved; a group not
+    moved yet reads as naming nobody.
 
 - **Fleet — «العدادات»: the «فارق عداد الصيانة» chip of a red or yellow car wears the alarms board's
   badge colours** (`docs/12-planning/fleet-module-design.md` §12, rev 1.32). The owner (2026-12-14):

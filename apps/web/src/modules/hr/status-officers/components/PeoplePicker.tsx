@@ -1,5 +1,5 @@
-// Choosing people by name — a group's officers and the direct managers its filter names (logins),
-// and the employees it adds or excludes one by one.
+// Choosing people by name — a group's officers (employees), the direct managers its filter names
+// (logins), and the employees it adds or excludes one by one.
 //
 // Written after Compliance's `PeoplePicker` (a search box over the module's OWN endpoint, results as
 // buttons, every pick a chip), and kept as ONE box for both kinds so the editor's four pickers look
@@ -7,6 +7,12 @@
 // browser never holds the staff list and a holder of the key needs nothing more to use them. A
 // login chosen earlier and suspended since stays a chip, marked as such, until removed — a group
 // whose officer quietly vanished from the editor would be saved without anybody deciding it.
+//
+// The officers picker lists every serving employee, with an account or without one: «كل الموظفين
+// يظهروا .. واللى ملهوش حساب مفعل يظهر جنبه ليس لديه حساب مفعل بالأحمر واللى ليه حساب مفعل جنبه لديه
+// حساب مفعل بالأخضر». One with no active account may still be named; the key reaches them once their
+// account is active. The badge follows the name, as Compliance's picker writes it, and an officer
+// who has stopped serving since is marked instead, until removed.
 import { useState } from 'react';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import {
@@ -14,6 +20,7 @@ import {
   type LocalizedString,
   type Paginated,
   type StatusOfficerNamedEmployeeDto,
+  type StatusOfficerOfficerDto,
   type StatusOfficerPersonDto,
 } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
@@ -24,6 +31,7 @@ import { Spinner } from '../../../../shared/ui/Spinner';
 import { CheckIcon, CloseIcon } from '../../../../shared/ui/icons';
 import {
   searchStatusOfficerEmployees,
+  searchStatusOfficerOfficers,
   searchStatusOfficerPeople,
   statusOfficerKeys,
 } from '../api/status-officer-api';
@@ -31,8 +39,24 @@ import {
 const nameIn = (name: LocalizedString, locale: Locale): string =>
   locale === 'en' && name.en.trim() !== '' ? name.en : name.ar;
 
-export const personName = (person: StatusOfficerPersonDto, locale: Locale): string =>
-  nameIn(person.name, locale);
+export const personName = (
+  person: Pick<StatusOfficerPersonDto | StatusOfficerOfficerDto, 'name'>,
+  locale: Locale,
+): string => nameIn(person.name, locale);
+
+/** Green when the officer can sign in now, red when they cannot — on a row and on a chip alike. */
+const AccountBadge = ({ officer }: { officer: StatusOfficerOfficerDto }): JSX.Element => {
+  const t = useT();
+  return officer.hasActiveAccount ? (
+    <Badge size="sm" tone="success">
+      {t('hr.statusOfficers.officers.accountActive')}
+    </Badge>
+  ) : (
+    <Badge size="sm" tone="danger">
+      {t('hr.statusOfficers.officers.accountInactive')}
+    </Badge>
+  );
+};
 
 interface Common<T> {
   value: T[];
@@ -52,6 +76,10 @@ interface Kind<T> {
   detailOnChip: boolean;
   /** A chosen person no longer active, marked on their chip. */
   inactive: (item: T) => boolean;
+  /** What that mark says. */
+  inactiveText: string;
+  /** A state written after the name, on a result row and on a chip (an officer's account). */
+  badgeOf?: (item: T) => JSX.Element | null;
   keyOf: (term: string) => QueryKey;
   search: (term: string) => Promise<Paginated<T>>;
   placeholder: string;
@@ -68,6 +96,8 @@ const SearchPicker = <T,>({
   detailOf,
   detailOnChip,
   inactive,
+  inactiveText,
+  badgeOf,
   keyOf,
   search: fetchPage,
   placeholder,
@@ -115,9 +145,7 @@ const SearchPicker = <T,>({
                     {detail}
                   </span>
                 )}
-                {inactive(item) && (
-                  <Badge size="sm">{t('hr.statusOfficers.people.suspended')}</Badge>
-                )}
+                {inactive(item) ? <Badge size="sm">{inactiveText}</Badge> : badgeOf?.(item)}
                 <button
                   type="button"
                   onClick={() => toggle(item)}
@@ -162,7 +190,8 @@ const SearchPicker = <T,>({
                     >
                       <span className="flex items-center gap-2">
                         {picked && <CheckIcon className="h-4 w-4" />}
-                        {nameOf(item, locale)}
+                        <span>{nameOf(item, locale)}</span>
+                        {badgeOf?.(item)}
                       </span>
                       {detail !== null && (
                         <span
@@ -184,7 +213,28 @@ const SearchPicker = <T,>({
   );
 };
 
-/** Active employee logins: a group's officers, and the managers its filter names. */
+/** Serving employees, with or without an account: a group's officers. */
+export const OfficersPicker = (props: Common<StatusOfficerOfficerDto>): JSX.Element => {
+  const t = useT();
+  return (
+    <SearchPicker
+      {...props}
+      idOf={(officer) => officer.employeeId}
+      nameOf={personName}
+      detailOf={(officer) => officer.code}
+      detailOnChip
+      inactive={(officer) => !officer.isServing}
+      inactiveText={t('hr.statusOfficers.officers.notServing')}
+      badgeOf={(officer) => <AccountBadge officer={officer} />}
+      keyOf={statusOfficerKeys.officers}
+      search={searchStatusOfficerOfficers}
+      placeholder={t('hr.statusOfficers.employees.placeholder')}
+      noResults={t('hr.statusOfficers.employees.noResults')}
+    />
+  );
+};
+
+/** Active employee logins: the managers a group's filter names. */
 export const PeoplePicker = (props: Common<StatusOfficerPersonDto>): JSX.Element => {
   const t = useT();
   return (
@@ -195,6 +245,7 @@ export const PeoplePicker = (props: Common<StatusOfficerPersonDto>): JSX.Element
       detailOf={(person) => person.username}
       detailOnChip={false}
       inactive={(person) => !person.isActive}
+      inactiveText={t('hr.statusOfficers.people.suspended')}
       keyOf={statusOfficerKeys.people}
       search={searchStatusOfficerPeople}
       placeholder={t('hr.statusOfficers.people.placeholder')}
@@ -214,6 +265,7 @@ export const EmployeesPicker = (props: Common<StatusOfficerNamedEmployeeDto>): J
       detailOf={(employee) => employee.code}
       detailOnChip
       inactive={() => false}
+      inactiveText=""
       keyOf={statusOfficerKeys.employees}
       search={searchStatusOfficerEmployees}
       placeholder={t('hr.statusOfficers.employees.placeholder')}

@@ -43,7 +43,7 @@ import {
 import { type StatusOfficerGroupDoc } from './group.model';
 import { statusOfficerGroupRepository } from './group.repository';
 import { countMembers, groupsCovering, loadUnitCatalog, membersOfAll } from './members';
-import { isServingEmployeeLogin } from './people';
+import { servingEmployeeOf } from './people';
 import { listingFromOf, unsettledDays, type UnsettledDay } from './unsettled';
 
 /**
@@ -91,14 +91,16 @@ const emptyPage = (query: ListStatusOfficerDaysQuery): Paginated<StatusOfficerDa
   meta: { page: query.page, pageSize: query.pageSize, totalItems: 0, totalPages: 1 },
 });
 
-const isOwnFile = (employee: EmployeeDoc, userId: string): boolean =>
-  employee.userId != null && String(employee.userId) === userId;
+/** The officer's own file — the employee their login acts for, which they never settle. */
+const isOwnFile = (employee: EmployeeDoc, selfEmployeeId: string): boolean =>
+  String(employee._id).toLowerCase() === selfEmployeeId;
 
 class StatusOfficerService {
   /** The reader's live, active groups, for the page's group filter. None for a reader who does not serve. */
   async myGroups(ctx: AuthContext): Promise<StatusOfficerMyGroupDto[]> {
-    if (!(await isServingEmployeeLogin(ctx.userId))) return [];
-    const groups = await statusOfficerGroupRepository.activeForOfficer(ctx.userId);
+    const self = await servingEmployeeOf(ctx.userId);
+    if (self === null) return [];
+    const groups = await statusOfficerGroupRepository.activeForOfficer(self);
     if (groups.length === 0) return [];
     const units = await loadUnitCatalog();
     const out: StatusOfficerMyGroupDto[] = [];
@@ -121,8 +123,9 @@ class StatusOfficerService {
     ctx: AuthContext,
     query: ListStatusOfficerDaysQuery,
   ): Promise<Paginated<StatusOfficerDayDto>> {
-    if (!(await isServingEmployeeLogin(ctx.userId))) return emptyPage(query);
-    const groups = await this.groupsNamed(ctx, query.groupId);
+    const self = await servingEmployeeOf(ctx.userId);
+    if (self === null) return emptyPage(query);
+    const groups = await this.groupsNamed(self, query.groupId);
     if (groups.length === 0) return emptyPage(query);
 
     const now = new Date();
@@ -137,7 +140,7 @@ class StatusOfficerService {
     // The search and the reader's own file narrow the members BEFORE the range scan, so it only
     // pays for the people the page can show.
     const { members } = await membersOfAll(groups, await loadUnitCatalog());
-    let subjects = members.filter((member) => !isOwnFile(member, ctx.userId));
+    let subjects = members.filter((member) => !isOwnFile(member, self));
     if (query.search !== undefined) {
       // The employees list's own match — code, applicant code, normalised name — as the sheet's.
       const matching = new Set(await employeeRepository.idsMatchingSearchSystem(query.search));
@@ -173,7 +176,8 @@ class StatusOfficerService {
     input: RecordStatusOfficerOutcome,
   ): Promise<StatusOfficerOutcomeResultDto> {
     // 1 — the caller serves.
-    if (!(await isServingEmployeeLogin(ctx.userId))) {
+    const self = await servingEmployeeOf(ctx.userId);
+    if (self === null) {
       throw refused(
         'STATUS_OFFICER_NOT_ELIGIBLE',
         'your login is not linked to a serving employee, so you cannot set statuses',
@@ -182,7 +186,7 @@ class StatusOfficerService {
 
     // 2 — one of the caller's groups covers the employee. An id that names nobody is answered
     // the same, so the refusal does not say whether the employee exists.
-    const groups = await statusOfficerGroupRepository.activeForOfficer(ctx.userId);
+    const groups = await statusOfficerGroupRepository.activeForOfficer(self);
     const covering =
       groups.length === 0
         ? []
@@ -194,7 +198,7 @@ class StatusOfficerService {
     }
 
     // 3 — nobody settles their own day: the manager's rule, in the manager's words.
-    const ownDay = decideProblem({ canDecide: true, isSubject: isOwnFile(subject, ctx.userId) });
+    const ownDay = decideProblem({ canDecide: true, isSubject: isOwnFile(subject, self) });
     if (ownDay !== null) throw refused('STATUS_OFFICER_OWN_DAY', ownDay);
 
     // 4 — the day is one the page lists: not in the future, not before the listing range.
@@ -250,15 +254,16 @@ class StatusOfficerService {
   }
 
   /**
-   * The reader's live, active groups, narrowed to the ids asked for. An id that is not one of
+   * The reader's live, active groups (by the employee their login acts for), narrowed to the ids
+   * asked for. An id that is not one of
    * theirs is refused rather than ignored: a page filtered by somebody else's group must not look
    * like a group with nothing waiting.
    */
   private async groupsNamed(
-    ctx: AuthContext,
+    employeeId: string,
     groupIds: readonly string[] | undefined,
   ): Promise<StatusOfficerGroupDoc[]> {
-    const groups = await statusOfficerGroupRepository.activeForOfficer(ctx.userId);
+    const groups = await statusOfficerGroupRepository.activeForOfficer(employeeId);
     if (groupIds === undefined) return groups;
     const asked = new Set(groupIds.map((id) => id.toLowerCase()));
     const mine = new Set(groups.map((group) => String(group._id)));

@@ -1032,9 +1032,10 @@ export const ErrorCodes = {
    */
   COMPLIANCE_FOLDER_NAME_TAKEN: 'COMPLIANCE_FOLDER_NAME_TAKEN',
   /**
-   * 422 — a folder is shared with an account that is not an active employee login; nothing was
-   * written. One detail per refused id, `field` 'viewerUserIds', `code` 'notEligible', `message`
-   * the id. A person already on the list whose account was since suspended stays on it.
+   * 422 — a folder is shared with someone who is not an employee working for the company (no such
+   * employee, or one who has left); whether they have a login does not matter. Nothing was
+   * written. One detail per refused id, `field` 'viewerEmployeeIds', `code` 'notEligible',
+   * `message` the id. Somebody already on the list who has since left stays on it.
    */
   COMPLIANCE_VIEWER_INVALID: 'COMPLIANCE_VIEWER_INVALID',
   /**

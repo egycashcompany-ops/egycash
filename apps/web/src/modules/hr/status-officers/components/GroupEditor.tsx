@@ -18,6 +18,7 @@ import {
   type StatusOfficerGroupDto,
   type StatusOfficerGroupFilter,
   type StatusOfficerNamedEmployeeDto,
+  type StatusOfficerOfficerDto,
   type StatusOfficerPersonDto,
 } from '@ecms/contracts';
 import { useAppSelector } from '../../../../store';
@@ -34,11 +35,11 @@ import {
   type UnitGroup,
 } from '../../employee-management/employees/lib/placement-filters';
 import { previewStatusOfficerGroup, statusOfficerKeys } from '../api/status-officer-api';
-import { EmployeesPicker, PeoplePicker } from './PeoplePicker';
+import { EmployeesPicker, OfficersPicker, PeoplePicker } from './PeoplePicker';
 
 export interface GroupDraft {
   name: string;
-  officers: StatusOfficerPersonDto[];
+  officers: StatusOfficerOfficerDto[];
   branchIds: string[];
   /** Stored unit ids; the lists show them folded to one choice per company unit. */
   departmentIds: string[];
@@ -207,7 +208,7 @@ export const GroupEditor = ({
         hint={t('hr.statusOfficers.field.officersHint')}
         error={errors?.officers}
       >
-        <PeoplePicker
+        <OfficersPicker
           value={draft.officers}
           onChange={(next) => set('officers', next)}
           emptyText={t('hr.statusOfficers.field.officersNone')}

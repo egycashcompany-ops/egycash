@@ -83,6 +83,7 @@ import {
   writeVehicleCheckDraft,
 } from './vehicle-check-draft';
 import { CARD, CARD_TITLE } from './vehicle-check-looks';
+import { useReaderNumeral } from '../../../shared/lib/figure-scope';
 
 const CAMERAS = IT_VEHICLE_CHECK_ITEMS.filter((item) => item.startsWith('camera'));
 
@@ -113,6 +114,7 @@ const restore = (): {
 
 export const VehicleCheckPage = (): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const carId = useId();
   const dateId = useId();
   const notesId = useId();
@@ -534,7 +536,7 @@ export const VehicleCheckPage = (): JSX.Element => {
                   aria-hidden="true"
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-bold tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300"
                 >
-                  {index + 1}
+                  {numeral(index + 1)}
                 </span>
                 <span className="min-w-0">{labels[item]}</span>
               </p>

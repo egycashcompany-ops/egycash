@@ -17,6 +17,7 @@ import { type Locale, type MeDto } from '@ecms/contracts';
 import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { uiSlice } from '../../store/uiSlice';
+import { digitsSlice } from '../../store/digitsSlice';
 import { translate } from '../localization/i18n';
 import { LoginPage } from './LoginPage';
 import { PortalLoginPage } from '../../modules/gold/portal/PortalLoginPage';
@@ -53,7 +54,12 @@ const render = (
 ): string => {
   const store = configureStore({
     // `ui` is here because the sign-in screens render the theme toggle, which reads it.
-    reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
+    reducer: {
+      locale: localeSlice.reducer,
+      auth: authSlice.reducer,
+      ui: uiSlice.reducer,
+      digits: digitsSlice.reducer,
+    },
     preloadedState: {
       locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
       auth: me === null ? { me: null, status: 'signedOut' as const } : { me, status: 'signedIn' as const },

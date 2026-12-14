@@ -25,6 +25,7 @@ import { type ControlDensity } from './form';
 import { foldIncludes } from '../lib/fold';
 import { useOnClickOutside } from '../lib/useOnClickOutside';
 import { useT } from '../../platform/localization/useT';
+import { useReaderNumeral } from '../lib/figure-scope';
 import { CheckIcon, ChevronIcon, CloseIcon, SearchIcon } from './icons';
 import { useFieldMissing } from './required-fields';
 
@@ -109,6 +110,8 @@ export const selectionSummary = (
   options: readonly MultiSelectOption[],
   value: readonly string[],
   max: number,
+  /** How the «+N» remainder is written — the reader's digits on screen (`useReaderNumeral`). */
+  numeral: (count: number) => string = String,
 ): string => {
   const shown = (v: string): string => optionLabel(options, v);
   // An ASCII comma rather than an Arabic one: the trigger is not branched by locale, and it
@@ -120,7 +123,7 @@ export const selectionSummary = (
     .slice(0, max - 1)
     .map(shown)
     .join(', ');
-  return `${head} +${value.length - (max - 1)}`;
+  return `${head} +${numeral(value.length - (max - 1))}`;
 };
 
 /**
@@ -562,6 +565,7 @@ export const MultiSelect = ({
   className?: string;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   // A `Field` marked missing turns this trigger red, as it does an `Input`.
   const missing = useFieldMissing();
   const [open, setOpen] = useState(false);
@@ -739,7 +743,7 @@ export const MultiSelect = ({
   // `null` = say the label, the way every bar that has not opted in still does.
   const summary =
     showSelectedValues && selected > 0
-      ? selectionSummary(options, value, summaryMax ?? SUMMARY_MAX)
+      ? selectionSummary(options, value, summaryMax ?? SUMMARY_MAX, numeral)
       : null;
   const toggle = (option: string): void => {
     onChange(value.includes(option) ? value.filter((v) => v !== option) : [...value, option]);
@@ -958,7 +962,7 @@ export const MultiSelect = ({
             It is redundant once the values are named, so it steps aside there. */}
           {summary === null && selected > 0 && (
             <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-600 px-1.5 text-xs font-semibold text-white">
-              {selected}
+              {numeral(selected)}
             </span>
           )}
           <ChevronIcon className="h-4 w-4 shrink-0 text-slate-400" />

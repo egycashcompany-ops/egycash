@@ -540,7 +540,7 @@ describe('the page around the grid', () => {
     const markup = render();
     expect(markup).toContain('data-page-size');
     expect(markup).toMatch(/<option value="100">/);
-    expect(markup).toContain(t('common.list.count', { count: '٧' }));
+    expect(markup).toContain(t('common.list.count', { count: '7' }));
   });
 });
 

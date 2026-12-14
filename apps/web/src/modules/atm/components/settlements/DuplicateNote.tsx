@@ -1,7 +1,8 @@
 // The duplicate warning for one field (S-7, DS-15, §9.6): what the form found at once, and what the
 // server found after a save — where else the same value is recorded, without revealing a line
 // outside the reader's reach. Warnings only: nothing here blocks a save or «تم التجهيز».
-import { type AtmSealDuplicateDto } from '@ecms/contracts';
+import { type AtmSealDuplicateDto, type Locale } from '@ecms/contracts';
+import { useAppSelector } from '../../../../store';
 import { useT } from '../../../../platform/localization/useT';
 import { formatPaperDate } from '../../lib/settlement-dates';
 import { type LocalDuplicate } from '../../lib/preparation-form';
@@ -25,6 +26,7 @@ export const duplicateTexts = (
   local: LocalDuplicate | undefined,
   server: AtmSealDuplicateDto | undefined,
   t: Translate,
+  locale: Locale = 'ar',
 ): string[] => {
   const out: string[] = [];
   if (local !== undefined) out.push(t(LOCAL_KEY[local.code]));
@@ -48,9 +50,9 @@ export const duplicateTexts = (
     if ('sameLine' in match) return [];
     if ('outsideReach' in match) return [t('atm.prep.duplicate.outsideReach')];
     const place = t('atm.prep.duplicate.where', {
-      serial: match.serial === null ? '—' : match.serial,
+      serial: match.serial === null ? '—' : String(match.serial),
       code: match.machineCode ?? match.spareCode ?? '—',
-      date: formatPaperDate(match.replenishDate),
+      date: formatPaperDate(match.replenishDate, locale),
     });
     if (match.matchedField === server.field) return [place];
     const as =
@@ -70,7 +72,8 @@ export const DuplicateNote = ({
   server: AtmSealDuplicateDto | undefined;
 }): JSX.Element | null => {
   const t = useT();
-  const texts = duplicateTexts(local, server, t);
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const texts = duplicateTexts(local, server, t, locale);
   if (texts.length === 0) return null;
   return (
     <span data-duplicate-note="true" className="block space-y-0.5">

@@ -67,7 +67,7 @@ import {
   useCrewPickBranch,
 } from './CrewBranchPick';
 import { deliveryAssignVersion, deliveryDayOf, heldCrewKey } from '../lib/secured-dispatch';
-import { ltrIsolate } from '../lib/shipment-log';
+import { ltrIsolate, readerStamp } from '../lib/shipment-log';
 import { SHIPMENT_PATH } from './shipment-icons';
 
 /** What the dialog is about: the row, and the line under the title that names it. */
@@ -261,7 +261,7 @@ export const AssignDeliveryCrewDialog = ({
         />
         <span>
           {/* Kept in its own order inside the Arabic sentence, year first. */}
-          {t('operations.secured.dispatch.assignDay', { date: ltrIsolate(day) })}
+          {t('operations.secured.dispatch.assignDay', { date: ltrIsolate(readerStamp(day)) })}
         </span>
       </div>
 

@@ -287,11 +287,11 @@ export const PlanLinePanel = ({
           {shared.map((d) => (
             <div key={d} className="flex items-center gap-2" data-denomination-total={d}>
               <span className="text-sm text-slate-700 dark:text-slate-200">
-                {t('atm.plan.panel.denominationTotal', { d })}
+                {t('atm.plan.panel.denominationTotal', { d: String(d) })}
               </span>
               <CountInput
                 value={sumOf(d)}
-                label={t('atm.plan.panel.denominationTotal', { d })}
+                label={t('atm.plan.panel.denominationTotal', { d: String(d) })}
                 disabled={busy}
                 onCommit={(notes) =>
                   onPatch({

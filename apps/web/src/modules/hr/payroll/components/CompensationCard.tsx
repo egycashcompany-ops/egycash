@@ -33,7 +33,13 @@ import { Card, CardBody, CardHeader } from '../../../../shared/ui/Card';
 import { Field, Input } from '../../../../shared/ui/form';
 import { ErrorState } from '../../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../../shared/ui/states/LoadingState';
-import { formatDateTime, formatMoney, localized } from '../../../../shared/lib/format';
+import {
+  formatDateTime,
+  formatMoney,
+  formatPercent,
+  localized,
+  toReaderNumeral,
+} from '../../../../shared/lib/format';
 import { useEmployeeCompensation } from '../api/payroll-queries';
 
 /** `YYYY-MM` of the current Cairo month — the same period key the API speaks. */
@@ -88,7 +94,9 @@ export const CompensationCard = ({ employee }: { employee: EmployeeDto }): JSX.E
       header: t('payroll.compensation.base'),
       render: (l) =>
         l.calcBasis === 'percentOfBase' ? (
-          <span dir="ltr" className="tabular-nums">{`${String(l.baseAmount)}%`}</span>
+          <span dir="ltr" className="tabular-nums">
+            {formatPercent(l.baseAmount, locale, { maximumFractionDigits: 2 })}
+          </span>
         ) : (
           <Amount value={l.baseAmount} currency={l.currency} />
         ),
@@ -98,7 +106,7 @@ export const CompensationCard = ({ employee }: { employee: EmployeeDto }): JSX.E
       header: t('payroll.compensation.inForce'),
       render: (l) => (
         <span dir="ltr" className="tabular-nums text-slate-500">
-          {`${String(l.daysInForce)} / ${String(l.daysInPeriod)}`}
+          {`${toReaderNumeral(l.daysInForce, locale)} / ${toReaderNumeral(l.daysInPeriod, locale)}`}
         </span>
       ),
     },
@@ -116,12 +124,12 @@ export const CompensationCard = ({ employee }: { employee: EmployeeDto }): JSX.E
           ) : (
             <span className="flex flex-col">
               <span dir="ltr" className="tabular-nums">
-                {`${String(l.quantity)} ${t('payroll.compensation.unit.days')}`}
+                {`${toReaderNumeral(l.quantity, locale)} ${t('payroll.compensation.unit.days')}`}
               </span>
               <span className="text-xs text-slate-400">
                 {t('payroll.compensation.leaveAtRate', {
                   type: l.leaveTypeCode ?? '',
-                  rate: String(l.leavePayRate ?? 0),
+                  rate: formatPercent(l.leavePayRate ?? 0, locale, { maximumFractionDigits: 2 }),
                 })}
               </span>
             </span>
@@ -134,7 +142,7 @@ export const CompensationCard = ({ employee }: { employee: EmployeeDto }): JSX.E
             <span dir="ltr" className="tabular-nums">
               {l.quantity === null
                 ? '—'
-                : `${String(l.quantity)} ${t(`payroll.compensation.unit.${l.quantityUnit ?? 'days'}`)}`}
+                : `${toReaderNumeral(l.quantity, locale)} ${t(`payroll.compensation.unit.${l.quantityUnit ?? 'days'}`)}`}
             </span>
             <span className="text-xs text-slate-400">
               {t(`payroll.quantitySource.${l.quantitySource}`)}
@@ -219,8 +227,8 @@ const Effects = ({
     <div className="space-y-4">
       <p className="text-sm text-slate-500">
         {t('payroll.compensation.employed', {
-          days: String(effects.employmentDaysInPeriod),
-          of: String(effects.daysInPeriod),
+          days: effects.employmentDaysInPeriod,
+          of: effects.daysInPeriod,
         })}
       </p>
 
@@ -267,9 +275,9 @@ const Effects = ({
       {effects.leave !== null && effects.leave.totalDays > 0 && (
         <p className="rounded border border-slate-200 px-3 py-2 text-xs text-slate-500 dark:border-slate-700">
           {t('payroll.compensation.leaveFacts', {
-            days: String(effects.leave.totalDays),
-            paid: String(effects.leave.paidDays),
-            unpaid: String(effects.leave.unpaidDays),
+            days: effects.leave.totalDays,
+            paid: effects.leave.paidDays,
+            unpaid: effects.leave.unpaidDays,
           })}
           {' · '}
           {t('payroll.compensation.leaveSnapshotAt', {

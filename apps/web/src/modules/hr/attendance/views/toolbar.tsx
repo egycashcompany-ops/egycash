@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '../../../../shared/lib/cn';
 import { DOT, FIG, INK, INK2, INK3, type Tone } from './view-parts';
+import { numeral } from './view-format';
 
 /** A button with a menu under it; closes on an outside press, Escape, or a pick. Menu stays in the DOM. */
 const Dropdown = ({
@@ -113,7 +114,7 @@ export const StatusSegments = <K extends string>({
           >
             {s.key !== allKey && <span className={cn('h-2 w-2 rounded-full', DOT[s.tone])} aria-hidden />}
             {s.label}
-            <bdi className={cn('text-[12px] font-semibold', FIG, on ? INK : INK3)}>{s.value}</bdi>
+            <bdi className={cn('text-[12px] font-semibold', FIG, on ? INK : INK3)}>{numeral(s.value)}</bdi>
           </button>
         );
       })}
@@ -129,7 +130,7 @@ export const StatusSegments = <K extends string>({
             >
               <span className={cn('h-2 w-2 rounded-full', DOT[s.tone])} aria-hidden />
               <span className="flex-1">{s.label}</span>
-              <bdi className={cn('text-[12px] font-semibold', FIG, INK3)}>{s.value}</bdi>
+              <bdi className={cn('text-[12px] font-semibold', FIG, INK3)}>{numeral(s.value)}</bdi>
             </button>
           ))}
         </Dropdown>

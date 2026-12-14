@@ -1,11 +1,30 @@
 import { store } from '../../../../store';
-// Figures for the attendance views. One digit style on every screen: Western digits, the same as
-// the counters, the codes and the rest of ECMS's tables, so a row never mixes ٠٩:٠٠ with 128.
+import {
+  formatDate,
+  formatNumber,
+  formatPercent,
+  toReaderDigits,
+  toReaderNumeral,
+} from '../../../../shared/lib/format';
+// Figures for the attendance views. Every clock, duration, hour tick, count and share here is in
+// the reader's «الأرقام» digits (the owner's decisions of 8 December 2026), as the day labels
+// («الاثنين، 16 نوفمبر») are: Latin by default, Arabic-Indic for an Arabic reader who chose them,
+// Latin in English — so a row reads in one system whatever the choice. The shapes are built by
+// hand and then written in the reader's digits; a count is never grouped unless it was (`num`).
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
 /** The screen's language, read from the store so every figure helper follows it. */
 const lang = (): 'ar' | 'en' => (store.getState().locale.locale === 'en' ? 'en' : 'ar');
+
+/** Text that already holds Latin digits — a clock, an hour label — in the reader's digits. */
+export const readerDigits = (text: string): string => toReaderDigits(text, lang());
+
+/** A count as the views write it — never grouped — in the reader's digits. */
+export const numeral = (n: number): string => toReaderNumeral(n, lang());
+
+/** A share of 0–100, «57%», with the percent sign the reader's number format writes. */
+export const percentText = (share: number): string => formatPercent(share, lang());
 
 /** Minutes after midnight → 12-hour clock «5:00 م» / «5:00 PM». Past midnight wraps. */
 export const clock = (minutes: number | null): string => {
@@ -15,7 +34,7 @@ export const clock = (minutes: number | null): string => {
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   const pm = h24 >= 12;
   const mark = lang() === 'en' ? (pm ? 'PM' : 'AM') : pm ? 'م' : 'ص';
-  return `${h12}:${pad(m % 60)} ${mark}`;
+  return readerDigits(`${h12}:${pad(m % 60)} ${mark}`);
 };
 
 /** «8:52 ص ← 5:05 م» — the arrow follows the reading direction. */
@@ -29,30 +48,31 @@ export const hourTick = (minutes: number): string => {
   const h24 = Math.floor((((Math.round(minutes) % 1440) + 1440) % 1440) / 60);
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   const pm = h24 >= 12;
-  return `${h12} ${lang() === 'en' ? (pm ? 'PM' : 'AM') : pm ? 'م' : 'ص'}`;
+  return readerDigits(`${h12} ${lang() === 'en' ? (pm ? 'PM' : 'AM') : pm ? 'م' : 'ص'}`);
 };
 
 /** A duration as hours:minutes «7:49» — one shape in both languages, no mixed-direction units. */
 export const duration = (minutes: number | null, _h?: string, _m?: string): string => {
   if (minutes === null) return '—';
   const total = Math.max(0, Math.round(minutes));
-  return `${Math.floor(total / 60)}:${pad(total % 60)}`;
+  return readerDigits(`${Math.floor(total / 60)}:${pad(total % 60)}`);
 };
 
 /** «0:42» for a short lateness cell. */
 export const shortDuration = (minutes: number): string =>
-  `${Math.floor(minutes / 60)}:${pad(Math.round(minutes) % 60)}`;
+  readerDigits(`${Math.floor(minutes / 60)}:${pad(Math.round(minutes) % 60)}`);
 
-export const num = (n: number): string => new Intl.NumberFormat('en-US').format(n);
+/** A count grouped as `en-US` grouped it («1,204»), in the reader's digits. */
+export const num = (n: number): string => formatNumber(n, lang());
 
-/** «الاثنين، 16 نوفمبر» / «Mon, 16 Nov» with Western digits. */
+/** «الاثنين، 16 نوفمبر» / «Mon, 16 Nov» in the reader's digits (Latin by default). */
 export const dayLabel = (iso: string, locale: 'ar' | 'en'): string =>
-  new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+  formatDate(`${iso}T00:00:00Z`, locale, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',
-  }).format(new Date(`${iso}T00:00:00Z`));
+  });
 
 /**
  * The first letters of the first two words.
@@ -79,7 +99,7 @@ export const hm = (minutes: number | null, locale: 'ar' | 'en'): string => {
   const h = Math.floor(total / 60);
   const m = total % 60;
   const [H, M] = locale === 'ar' ? [' س', ' د'] : ['h', 'm'];
-  if (h === 0) return `${m}${M}`;
-  if (m === 0) return `${h}${H}`;
-  return `${h}${H} ${m}${M}`;
+  if (h === 0) return toReaderDigits(`${m}${M}`, locale);
+  if (m === 0) return toReaderDigits(`${h}${H}`, locale);
+  return toReaderDigits(`${h}${H} ${m}${M}`, locale);
 };

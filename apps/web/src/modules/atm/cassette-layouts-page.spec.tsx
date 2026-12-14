@@ -241,10 +241,10 @@ describe('the layouts page', () => {
     expect(html).toContain(
       t('atm.layouts.lastImport', {
         date: '26/10/2026',
-        rows: '٤',
-        matched: '١',
-        notFound: '٢',
-        flags: '١',
+        rows: '4',
+        matched: '1',
+        notFound: '2',
+        flags: '1',
       }),
     );
     const noImport = layouts(context('layouts'), { ...LIST, can: { manage: true, import: false } });

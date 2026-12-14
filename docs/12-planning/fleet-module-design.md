@@ -710,7 +710,7 @@ could withhold to keep somebody off the screen while leaving him his other scree
   «الرئيسية» / "Home" — the navigation row's own label — at `/fleet`, first among Fleet's pages
   (`sortOrder` 5, `fleet.module.ts:408-414`). The roles editor draws module → page → key, so it reads
   «الحركة» › «الرئيسية» › «عرض الرئيسية» ("View fleet home").
-- **The route asks the key ALONE** (`apps/web/src/modules/fleet/routes.tsx:111`), not "the key AND
+- **The route asks the key ALONE** (`apps/web/src/modules/fleet/routes.tsx:124`), not "the key AND
   a part key". A holder of the key with no part key passes the guard and meets the page's existing
   empty state — «لا يوجد ما يُعرض في اللوحة» / «لا تشمل صلاحياتك أي قسم من أقسام هذه اللوحة.»
   (`apps/web/src/modules/fleet/pages/FleetDashboardPage.tsx:280-292`; i18n
@@ -914,7 +914,16 @@ every other module keeps the shared helpers' digits.
   twins of `shared/lib/format`'s `formatNumber` / `formatDate` / `formatDateTime`, whose English
   they equal byte for byte, and they carry distinct names so a file that also takes the shared
   money helpers reads unambiguously. The shared helpers are not changed. Money keeps
-  `formatMoney*` (already Latin); `translate()` writes a raw number in Latin.
+  `formatMoney*` (already Latin); `translate()` writes a number handed to a `fleet.*` text in
+  Latin whatever the reader chose (since «الأرقام», a number param of any other text follows the
+  reader).
+- **Fleet's pages are a Latin scope (since «الأرقام», 8 December 2026):** `routes.tsx` wraps every
+  page route in `<LatinFigures>` (`shared/lib/figure-scope.tsx`), as a pathless layout route inside
+  `AppShell` — so a shared component Fleet renders (a picker's count badge, a table's sort order,
+  `bulk.selected`) writes Latin on Fleet's pages while the shell around them (the bell, the
+  navigation counts) follows the reader. `FleetPager` always passes `latinFigures` to the shared
+  `NumberedPager`, so Fleet's page numbers are Latin even outside the scope; Operations' two
+  boards that wore `FleetPager` use `NumberedPager` itself now.
 - **The guard:** `modules/fleet/fleet-latin-figures.spec.ts` reads every non-spec Fleet source,
   comments stripped, the Arabic catalogue and `shared/`, and refuses (a) a shared digit helper,
   (b) any Arabic tag without `-u-nu-latn` (`ar-EG`, `ar-SA`, `ar-u-nu-arab`) or a numbering system
@@ -928,13 +937,17 @@ every other module keeps the shared helpers' digits.
   typed input, and (i) a shared component that writes the reader's digits (`Pagination`,
   `ListView`, `FileUploadList` and the barrel that re-exports them — found by reading `shared/`
   with rules (a) and (b)); (g) proves each rule bites and that the shared helpers still write
-  Arabic-Indic digits for the other modules. The scans share one reader,
+  Arabic-Indic digits for the other modules — since «الأرقام» (8 December 2026) for a reader who
+  chose them: Fleet's specs run as that reader (`shared/lib/reader-digits-fleet-setup.ts`), the
+  default being Latin. The scans share one reader,
   `modules/fleet/fleet-source-scan.ts`, with the image viewers' spec.
 - **The exceptions, each named in the guard:**
-  - `ZoomableImage`'s default readout — the shared `formatNumber` with
-    `fleet.licenseImage.zoomLevel` «{{value}}٪» — is Operations' shipment receipt viewer and stays
-    «١٠٠٪». Every Fleet viewer passes `latinFigures` and reads `fleet.licenseImage.zoomPercent`
-    «{{value}}%».
+  - `ZoomableImage`'s default readout — the shared `formatNumber` as a percentage, in
+    `fleet.licenseImage.zoomLevel` «{{value}}» — is Operations' shipment receipt viewer and keeps
+    the reader's digits and the reader's percent sign: «100%» by default, «١٠٠٪» for a reader who
+    chose Arabic-Indic (the catalogue text no longer writes the «٪» itself, so rule (e) holds every
+    Fleet word to no «٪»). Every Fleet viewer passes `latinFigures` and reads
+    `fleet.licenseImage.zoomPercent` «{{value}}%».
   - The five `ar-EG` formatters that write only a month's or a weekday's name (`monthName` in the
     dashboard blocks, the two dashboard charts, the roster's weekday, the custody memo's
     `monthOfDay`): a name has no digit, and the year beside it is Latin.
@@ -944,8 +957,8 @@ every other module keeps the shared helpers' digits.
   - The six code lines that READ a typed Arabic-Indic figure — the notice setup's fold, the plate's
     own digits in the notice render, the letter's two typed marks — named word for word in rule (h).
   - The fuel reconcile's file picker (`shared/ui/FileUpload`): its list of picked files writes
-    `ar-EG` sizes, but the card unmounts the picker the moment a file is picked and writes the
-    chosen file's size itself, in Latin.
+    sizes in the reader's digits (`ar-EG` before «الأرقام»), but the card unmounts the picker the
+    moment a file is picked and writes the chosen file's size itself, in Latin.
   - The numeric cells of every Excel file stay numbers; its date columns are text cells and follow
     the screens.
   - The browser's own date boxes (`<input type="date">`) show the digits of the browser's language.
@@ -1011,6 +1024,32 @@ every other module keeps the shared helpers' digits.
 - **What stays:** the alarms board opens on every car; «لا يوجد» is not split; branch-scoped readers
   still see every branch on both boards — §7's confinement is not done by this change.
 
+### «فارق عداد الصيانة» in the alarms board's colours (2026-12-14)
+
+**The request (owner, 2026-12-14):** «الاحمر والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة
+الانذارات». It reads two ways, so both were drawn for him over invented data: every reading of a red
+or yellow car in the board's row tint, or the figure's chip in the board's badge paint. Over the
+picture of the chip: «عاوز التصميم دا». The whole-row reading was not wanted and is not built.
+
+- **The chip.** On a red or yellow car's newest reading on the page, the patch around «فارق عداد
+  الصيانة» is the level badge's own paint — `SOLID_TONE` in `components/AlarmBadge.tsx`, what the
+  board paints «أحمر» / «أصفر» with: `bg-red-600` with white type and `bg-amber-400` with
+  `amber-950` type, the same in both themes (contrast about 4.8:1 on the red, 9.0:1 on the amber).
+  `alarmCellTint(level)` is exactly that paint plus the patch's shape (`rounded-md px-2 py-1`) and
+  has no colour of its own. The dim wash it replaces (`red-100/80` / `red-950/50`, `amber-100/80` /
+  `amber-950/50`) is gone, and `ALARM_TINT` now holds the row tint only (`alarmRowTint`, unchanged).
+- **Inside the chip** the figure's three accents follow the chip's type colour: the ⓘ
+  (`text-current`), the dotted underline (`decoration-current`) and the keyboard focus ring
+  (`focus-visible:ring-current`), in place of sky and slate (`NewestGapCell` passes `onChip` to the
+  trigger whenever it has a chip). The trigger stays focusable with its 2px ring, and hovering or
+  focusing it still opens «كيف حُسب الفارق», which says the level in words.
+- **What stays:** no row on «العدادات» is tinted or held — the page uses neither `alarmRowTint`
+  nor `ALARM_ROW_HOLD`, which still tint the rows of «إنذارات الصيانة» and «عقود توريد السيارات»,
+  unchanged. Only the car's newest reading carries the chip; every older reading shows its own gap,
+  uncoloured. A car with no alarm keeps its plain figure, sky ⓘ and slate dots. The board's rows
+  and pills are unchanged, and so is its «منذ الخدمة» figure: it is drawn by the same trigger, never
+  on a chip, and keeps its sky ⓘ, slate dots and sky ring.
+
 ## 13. Open Questions
 
 Answers refine defaults/labels; none reopen structure.
@@ -1073,3 +1112,5 @@ The ten questions from revision 0.1 are carried into §13 (renumbered) — none 
 | 2026-12-13 | 1.29 — **«الرئيسية» opens by its own key** (owner request «انا عاوز كلمة الشاشة الرئيسيه دى اللى هى فى الحركة اللى هى الداش بورد اقدر افتحها لناس معينه وناس لا زى اى شاشة»; answers «اللي يخص شاشاته بس», «محدش لحد ما أديها», «دلوقتي في PR لوحده»; one new permission and one new page, no entity, no event, no setting, no migration, no data changed). `fleetDashboard.view` on the page `fleet.dashboard` («الرئيسية», first under «الحركة» in the roles editor) now guards the `/fleet` route alone, the navigation row «الرئيسية» (corrected from `fleetVehicle.view` only where still stored), and both dashboard reads before their section unions. Nothing inside the page changes: every part keeps its own key; a holder of the key with no part key meets the existing empty state. Nobody holds it after the deploy but the Super Admin role (which tracks the catalog); the owner grants it in the roles screen. §7's table and its new subsection record the decisions. |
 | 2026-12-13 | 1.30 — **The odometer page reads each car's one row, and asks the alarm projection once** (owner, 2026-12-13: «فهرس جديد على {vehicleId, date}», «القراءة السابقة تتجاب بطلب صغير لكل عربية (آخر قراءة بس، limit 1)», «منع تكرار الطلب في الصفحة»; no new entity, no permission, no migration, no data changed). §2.5 records the odometer log's indexes and adds three partial on live rows — `ix_live_vehicle_reading`, `ix_live_vehicle_chain`, `ix_live_vehicle_date` — over which the alarm projection's per-car reads (latest and newest reading, the lower bound before a day, the days without a reading) are each a top-1 or a count per car, answering exactly what the fleet-wide `$group`s answered. `GET /fleet/odometer` hands back, in its `meta`, what a request that computed the alarm projection to order or filter by it computed anyway — the projection's rows for the cars on the page, and under an alarm filter, when asked (`withSummary`), the total — and the screen then asks neither `/alarms` nor `/summary`; it asks for the total only while it holds none for the filters, and the Excel walk never does; on a bare arrival it asks nothing until the remembered view is back. |
 | 2026-12-08 | 1.31 — **«الفرع» on «العدادات» and «إنذارات الصيانة», and the alarm filter fixes** (owner requests «إضافة بيان الفرع فى شاشة العدادات + الفلتر» and «مشكلة فى فلتر الأصفر والأحمر في إنذارات الصيانة» → «أيوه صلّحهم كلهم»; no new entity, endpoint, permission, event or migration, no data changed). `FleetOdometerLogDto` and `FleetMaintenanceAlarmDto` gain a required `branchId: string \| null` — the CAR's branch today, joined on read. Both boards draw «الفرع» right after the car (no arrow) and in their Excel files; the odometer's branch filter is always on the bar, the alarms board filters the branch in the browser and remembers it, never a one-car view. The dashboard's alarm links carry `level` + `branch`, «فتح» on a row the car alone; the level filter names its picks, always «أحمر, أصفر» (owner 2026-12-13); «أيام بدون قراءة» sorts by the days. §4.4 and §12 ("الفرع" on «العدادات» and «إنذارات الصيانة») record it. |
+| 2026-12-14 | 1.32 — **«فارق عداد الصيانة» in the alarms board's colours** (owner request «الاحمر والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة الانذارات», decided over the picture of the chip: «عاوز التصميم دا»; web only — no entity, endpoint, permission, event, setting or migration, no data changed). On «العدادات», the chip around a red or yellow car's figure on its newest reading wears the level badge's paint (`SOLID_TONE`: red-600 with white type, amber-400 with amber-950 type, in both themes) instead of the dim wash, and its ⓘ, dotted underline and focus ring follow the chip's type colour. The rows stay untinted: the whole-row reading shown beside it was not taken. §12 ("«فارق عداد الصيانة» in the alarms board's colours") records it. |
+| 2026-12-08 | 1.33 — **«الأرقام» around Fleet** (the owner's decisions of 8 December 2026: each person chooses Latin, the default, or Arabic-Indic for the other modules; Fleet stays Latin; no Fleet behaviour changed, no new entity, endpoint, permission or contract field). Round 1 corrected four notes of §12's figures: the shared helpers write the reader's digits now (Latin by default) rather than `ar-EG`'s, Fleet's specs run as a reader who chose Arabic-Indic, the fuel reconcile's file picker writes sizes in the reader's digits, and Operations' zoom readout read «100٪» by default. Round 2 records how Fleet stays Latin as the other modules' counts start to follow the reader: `routes.tsx` puts every page inside `LatinFigures`, a number handed to a `fleet.*` text is Latin in `translate`, `FleetPager` always passes `latinFigures`, Operations' two boards use the shared `NumberedPager`, and the zoom readout's text `fleet.licenseImage.zoomLevel` no longer writes «٪» (the shared percent format writes the sign: «100%» / «١٠٠٪»), so rule (e) has no «٪» exception. |

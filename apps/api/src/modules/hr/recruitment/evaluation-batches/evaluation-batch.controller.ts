@@ -12,6 +12,8 @@
 import { type Request, type Response } from 'express';
 import {
   type AddBatchItems,
+  type AddBatchManualEntry,
+  type RemoveBatchManualEntry,
   type BulkBatchItems,
   type BulkEvaluationBatches,
   type CancelEvaluationBatch,
@@ -37,8 +39,10 @@ import {
   anyPhaseViewScope,
   assertPhaseManage,
   assertPhaseView,
+  assertCanAddToList,
   batchManageScope,
   batchViewScope,
+  canSeeManualEntryActivity,
   canViewAnyPhase,
   phaseManageScope,
   phaseViewScope,
@@ -188,6 +192,44 @@ export const retryEvaluationBatchPackage = async (req: Request, res: Response): 
   const { params } = validated<never, never, IdParam>(req);
   const scope = await batchManageScope(ctx, params.id);
   ok(res, toEvaluationBatchDto(await evaluationBatchService.retryPackage(ctx, params.id, scope)));
+};
+
+// ── Manual entries (security check) ─────────────────────────────────────────
+
+type EntryParam = { id: string; entryId: string };
+
+export const addEvaluationBatchManualEntry = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { body, params } = validated<AddBatchManualEntry, never, IdParam>(req);
+  // The batch's own manage rule first (which batches, at what scope), then the list's own key.
+  const scope = await batchManageScope(ctx, params.id);
+  assertCanAddToList(ctx);
+  const card = req.file === undefined ? null : binaryOf(req);
+  created(res, toEvaluationBatchDto(await evaluationBatchService.addManualEntry(ctx, params.id, body, card, scope)));
+};
+
+export const removeEvaluationBatchManualEntry = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { body, params } = validated<RemoveBatchManualEntry, never, EntryParam>(req);
+  const scope = await batchManageScope(ctx, params.id);
+  assertCanAddToList(ctx);
+  ok(
+    res,
+    toEvaluationBatchDto(
+      await evaluationBatchService.removeManualEntry(ctx, params.id, params.entryId, body.version, scope),
+    ),
+  );
+};
+
+/** «السجل» under the hand-added list: who added, removed or opened the card of whom, newest first. */
+export const listEvaluationBatchManualEntryActivity = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { params } = validated<never, never, IdParam>(req);
+  const scope = await batchViewScope(ctx, params.id);
+  if (!canSeeManualEntryActivity(ctx)) throw new ForbiddenError();
+  // The batch is read at the caller's own scope first: a batch outside it is «not found».
+  await evaluationBatchService.getById(params.id, scope);
+  ok(res, await evaluationBatchService.manualEntryActivity(params.id));
 };
 
 // ── Results + decisions ─────────────────────────────────────────────────────

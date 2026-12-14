@@ -22,6 +22,7 @@ import {
   movementReason,
   type ConsumableMovementRegisterContext,
 } from './consumable-movement-register-export';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 const t = (key: string, params?: Record<string, string | number>): string =>
   translate('ar', key, params);
@@ -303,7 +304,7 @@ describe('the ledger’s columns', () => {
     const toner = movement({ qty: 1, counterReading: 12_480 });
     expect(consumableMovementRegisterLine(toner, context, '')[11]).toBe(12_480);
     const reset = movement({ qty: 1, counterReading: 1_250, counterReset: true });
-    expect(consumableMovementRegisterLine(reset, context, '')[11]).toBe('١٬٢٥٠ (تصفير)');
+    expect(consumableMovementRegisterLine(reset, context, '')[11]).toBe('1,250 (تصفير)');
     expect(movementCounterReading(t, reset, 'en')).toBe('1,250 (تصفير)');
     expect(movementCounterReading(t, movement(), 'ar')).toBeNull();
   });
@@ -393,10 +394,19 @@ describe('the printed ledger', () => {
   });
 
   it('writes the signed quantity in the reader’s digits, and a dash for a blank box', () => {
+    // «الأرقام»: Latin by default…
     const issued = report.rows[0]?.[5] ?? '';
-    expect(issued).toContain('٢');
+    expect(issued).toContain('2');
     expect(issued).toMatch(/[-−؜]/u);
-    expect(report.rows[1]?.[5]).toBe('٢٤');
+    expect(report.rows[1]?.[5]).toBe('24');
+    // …and Latin for a reader who chose Arabic-Indic too: a file the browser makes is Latin for
+    // everyone, whoever makes it (the owner's answer C of 8 December 2026).
+    const arabic = withReaderDigits('arab', () =>
+      consumableMovementRegisterReport([movement(), RECEIVED], context, 'كل الحركات'),
+    );
+    expect(arabic.rows[0]?.[5]).toBe(report.rows[0]?.[5]);
+    expect(arabic.rows[1]?.[5]).toBe('24');
+    expect(JSON.stringify(arabic)).not.toMatch(/[٠-٩٫٬٪]/u);
     expect(report.rows[1]?.[6]).toBe('—');
     expect(report.rows[1]?.[11]).toBe('—');
     expect(report.rows[1]?.[15]).toBe('—');

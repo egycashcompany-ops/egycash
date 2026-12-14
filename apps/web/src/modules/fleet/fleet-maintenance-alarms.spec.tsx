@@ -27,6 +27,7 @@ import { type FleetMaintenanceAlarmDto, type Locale, type MeDto } from '@ecms/co
 import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { translate } from '../../platform/localization/i18n';
+import { LatinFigures } from '../../shared/lib/figure-scope';
 import { MaintenanceAlarmsPage, levelsInTriageOrder } from './pages/MaintenanceAlarmsPage';
 import { selectionSummary } from '../../shared/ui/MultiSelect';
 import { boardVehicleOptions } from './lib/board-vehicle-options';
@@ -119,12 +120,16 @@ const store = () =>
     },
   });
 
+// Inside `LatinFigures`, as `routes.tsx` renders every Fleet page: the shared pickers' counts are
+// then Latin, whatever the reader chose (these specs read the app as an Arabic-Indic reader).
 const render = ({ route = '/fleet/maintenance-alarms', qc = client() } = {}): string =>
   renderToStaticMarkup(
     <Provider store={store()}>
       <QueryClientProvider client={qc}>
         <MemoryRouter initialEntries={[route]}>
-          <MaintenanceAlarmsPage />
+          <LatinFigures>
+            <MaintenanceAlarmsPage />
+          </LatinFigures>
         </MemoryRouter>
       </QueryClientProvider>
     </Provider>,

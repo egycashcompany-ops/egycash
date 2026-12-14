@@ -46,6 +46,7 @@ import {
   toggleDevice,
   type VehicleCheckFilters,
 } from './vehicle-check-dashboard';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 const t = (key: string, params?: Record<string, string | number>): string =>
   translate('ar', key, params);
@@ -407,20 +408,32 @@ describe('the bars', () => {
 });
 
 describe('the words', () => {
+  // «الأرقام»: as the sample has it — the reader who chose Arabic-Indic digits — and, by default,
+  // in Latin digits.
   it('name each device as the sample does, the camera’s number in Arabic digits', () => {
-    expect(deviceLabel(t, 'ar', 'screen')).toBe('الشاشة');
-    expect(deviceLabel(t, 'ar', 'camera1')).toBe('كاميرا ١ — أمام المركبة');
-    expect(deviceLabel(t, 'ar', 'radio')).toBe('جهاز الاتصال (موتورولا)');
+    withReaderDigits('arab', () => {
+      expect(deviceLabel(t, 'ar', 'screen')).toBe('الشاشة');
+      expect(deviceLabel(t, 'ar', 'camera1')).toBe('كاميرا ١ — أمام المركبة');
+      expect(deviceLabel(t, 'ar', 'radio')).toBe('جهاز الاتصال (موتورولا)');
+    });
+    expect(deviceLabel(t, 'ar', 'camera1')).toBe('كاميرا 1 — أمام المركبة');
   });
 
   // The form's own label writes «داخل الخزينة 1»; beside «كاميرا ٧» the two digit systems read as a
-  // mistake. The approved sample wrote «داخل الخزينة ١».
+  // mistake. The approved sample wrote «داخل الخزينة ١». One digit system in a label, whichever the
+  // reader chose («الأرقام»).
   it('write the reused label’s digits in Arabic too — one digit system in a label', () => {
     expect(t('it.vehicleCheck.item.camera7')).toBe('داخل الخزينة 1');
-    expect(deviceLabel(t, 'ar', 'camera7')).toBe('كاميرا ٧ — داخل الخزينة ١');
-    expect(deviceLabel(t, 'ar', 'camera8')).toBe('كاميرا ٨ — داخل الخزينة ٢');
+    withReaderDigits('arab', () => {
+      expect(deviceLabel(t, 'ar', 'camera7')).toBe('كاميرا ٧ — داخل الخزينة ١');
+      expect(deviceLabel(t, 'ar', 'camera8')).toBe('كاميرا ٨ — داخل الخزينة ٢');
+      for (const item of IT_VEHICLE_CHECK_ITEMS) {
+        expect(deviceLabel(t, 'ar', item), item).not.toMatch(/[0-9]/u);
+      }
+    });
+    expect(deviceLabel(t, 'ar', 'camera7')).toBe('كاميرا 7 — داخل الخزينة 1');
     for (const item of IT_VEHICLE_CHECK_ITEMS) {
-      expect(deviceLabel(t, 'ar', item), item).not.toMatch(/[0-9]/u);
+      expect(deviceLabel(t, 'ar', item), item).not.toMatch(/[٠-٩]/u);
     }
     // English keeps its own digits.
     const en = (key: string, params?: Record<string, string | number>): string =>
@@ -431,14 +444,14 @@ describe('the words', () => {
   it('name each matrix column head short', () => {
     expect(IT_VEHICLE_CHECK_ITEMS.map((item) => deviceShortLabel(t, 'ar', item))).toEqual([
       'الشاشة',
-      'ك١',
-      'ك٢',
-      'ك٣',
-      'ك٤',
-      'ك٥',
-      'ك٦',
-      'ك٧',
-      'ك٨',
+      'ك1',
+      'ك2',
+      'ك3',
+      'ك4',
+      'ك5',
+      'ك6',
+      'ك7',
+      'ك8',
       'DVR',
       'الاتصال',
     ]);
@@ -448,30 +461,30 @@ describe('the words', () => {
     expect([1, 2, 3, 11, 100].map((n) => counted(t, 'ar', 'faults', n))).toEqual([
       'عطل واحد',
       'عطلان',
-      '٣ أعطال',
-      '١١ عطلًا',
-      '١٠٠ عطل',
+      '3 أعطال',
+      '11 عطلًا',
+      '100 عطل',
     ]);
-    expect(counted(t, 'ar', 'days', 7)).toBe('٧ أيام');
-    expect(counted(t, 'ar', 'reporters', 12)).toBe('أرسلها ١٢ مستخدمًا');
-    expect(counted(t, 'ar', 'activeCars', 71)).toBe('من ٧١ سيارة نشطة');
+    expect(counted(t, 'ar', 'days', 7)).toBe('7 أيام');
+    expect(counted(t, 'ar', 'reporters', 12)).toBe('أرسلها 12 مستخدمًا');
+    expect(counted(t, 'ar', 'activeCars', 71)).toBe('من 71 سيارة نشطة');
     expect(photoWords(t, 'ar', 0)).toBe('بلا صور');
-    expect(photoWords(t, 'ar', 3)).toBe('٣ صور');
+    expect(photoWords(t, 'ar', 3)).toBe('3 صور');
   });
 
   it('say how long an overdue car has waited, or that it was never checked', () => {
     expect(overdueWords(t, 'ar', { lastCheckDate: '2026-10-30', daysSince: 11 })).toBe(
-      'آخر فحص منذ ١١ يومًا',
+      'آخر فحص منذ 11 يومًا',
     );
     expect(overdueWords(t, 'ar', { lastCheckDate: '2026-11-02', daysSince: 8 })).toBe(
-      'آخر فحص منذ ٨ أيام',
+      'آخر فحص منذ 8 أيام',
     );
     expect(overdueWords(t, 'ar', { lastCheckDate: null, daysSince: null })).toBe('لم تُفحص بعد');
   });
 
   it('say every active car was checked only when there is one — not «all of none»', () => {
     expect(overdueEmptyWords(t, 'ar', { overdueDays: 7, totals: { activeCars: 12 } })).toBe(
-      'فُحصت كل السيارات النشطة خلال آخر ٧ أيام.',
+      'فُحصت كل السيارات النشطة خلال آخر 7 أيام.',
     );
     expect(overdueEmptyWords(t, 'ar', { overdueDays: 7, totals: { activeCars: 0 } })).toBe(
       t('it.vehicleChecks.tiles.noActiveCars'),

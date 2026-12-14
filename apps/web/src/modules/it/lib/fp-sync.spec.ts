@@ -16,6 +16,7 @@ import {
   syncShown,
   syncStage,
 } from './fp-sync';
+import { formatDateTime } from '../../../shared/lib/format';
 
 const NOW = Date.parse('2026-12-01T12:00:00.000Z');
 const sync = (over: Partial<ItFpSyncRequestDto> = {}): ItFpSyncRequestDto => ({
@@ -97,10 +98,11 @@ describe('the words under the bar, in both languages', () => {
         t,
         locale,
       );
-      const time = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+      // The reader's digits («الأرقام»), Latin by default, through the shared helper.
+      const time = formatDateTime('2026-12-01T09:05:00.000Z', locale, {
         hour: '2-digit',
         minute: '2-digit',
-      }).format(new Date('2026-12-01T09:05:00.000Z'));
+      });
       expect(done).toBe(t('it.fp.syncing.done', { time }));
       // The branch server's words are shown as they are, isolated in their own direction.
       expect(

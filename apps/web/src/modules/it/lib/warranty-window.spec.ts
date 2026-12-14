@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { translate } from '../../../platform/localization/i18n';
 import { warrantyWindowOf, warrantyWindowOptions, warrantyWithin } from './warranty-window';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 const ar = (key: string, params?: Record<string, string | number>): string =>
   translate('ar', key, params);
@@ -33,12 +34,16 @@ describe('the bar’s options', () => {
 
 describe('the window in words', () => {
   it('counts the days as Arabic does, in the app’s digits', () => {
-    expect(warrantyWithin(ar, 'ar', 30)).toBe('ينتهي خلال ٣٠ يومًا');
-    expect(warrantyWithin(ar, 'ar', 90)).toBe('ينتهي خلال ٩٠ يومًا');
+    expect(warrantyWithin(ar, 'ar', 30)).toBe('ينتهي خلال 30 يومًا');
+    expect(warrantyWithin(ar, 'ar', 90)).toBe('ينتهي خلال 90 يومًا');
     expect(warrantyWithin(ar, 'ar', 1)).toBe('ينتهي خلال يوم واحد');
     expect(warrantyWithin(ar, 'ar', 2)).toBe('ينتهي خلال يومين');
-    expect(warrantyWithin(ar, 'ar', 7)).toBe('ينتهي خلال ٧ أيام');
-    expect(warrantyWithin(ar, 'ar', 100)).toBe('ينتهي خلال ١٠٠ يوم');
+    expect(warrantyWithin(ar, 'ar', 7)).toBe('ينتهي خلال 7 أيام');
+    expect(warrantyWithin(ar, 'ar', 100)).toBe('ينتهي خلال 100 يوم');
+    // «الأرقام»: Arabic-Indic for a reader who chose them.
+    expect(withReaderDigits('arab', () => warrantyWithin(ar, 'ar', 30))).toBe(
+      'ينتهي خلال ٣٠ يومًا',
+    );
   });
 
   it('and in English', () => {

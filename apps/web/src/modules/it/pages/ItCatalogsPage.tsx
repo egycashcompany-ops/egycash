@@ -29,6 +29,7 @@ import { useItCatalogItems } from '../api/it-queries';
 import { CatalogItemDialog } from '../components/CatalogItemDialog';
 import { LocationsTab } from '../components/LocationsTab';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
+import { useReaderNumeral } from '../../../shared/lib/figure-scope';
 
 /** The places' tab — `?kind=location`, outside the catalog's kinds. */
 const LOCATION_TAB = 'location';
@@ -47,6 +48,7 @@ const isKind = (value: string | null): value is ItCatalogKind =>
 
 export const ItCatalogsPage = (): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
 
@@ -102,7 +104,7 @@ export const ItCatalogsPage = (): JSX.Element => {
       key: 'sortOrder',
       header: t('it.catalogs.fields.sortOrder'),
       sortable: true,
-      render: (r) => <span className="tabular-nums">{r.sortOrder}</span>,
+      render: (r) => <span className="tabular-nums">{numeral(r.sortOrder)}</span>,
     },
     { key: 'name.ar', header: t('it.catalogs.fields.nameAr'), render: (r) => r.name.ar },
     {

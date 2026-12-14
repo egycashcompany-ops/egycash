@@ -26,6 +26,7 @@ import {
 import { pluralKey } from '../../../shared/lib/plural';
 import { localeSlice } from '../../../store/localeSlice';
 import { translate } from '../../../platform/localization/i18n';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { type Packaging } from '../lib/secured-distribution';
 import {
   ColumnFilterBar,
@@ -280,9 +281,11 @@ describe('A — the filters on the title’s line', () => {
     expect(column('narrow')).not.toContain('data-column-warn-glyph');
   });
 
-  it('R26 critic — every count on these screens in the figures’ face: «113», never «١١٣» beside a «113»', () => {
-    // The page's bar writes 113 (`formatAmount`, so a 0 is never a dot); the column's own count and
-    // «المعروض … من …» said ١١٣ — the same figure in two numeral systems on one screen.
+  it('R26 critic — every count on these screens in one face: «113», never «١١٣» beside a «113»', () => {
+    // The column's own count and «المعروض … من …» once said ١١٣ beside the bar's 113 — the same
+    // figure in two numeral systems on one screen. Every count is now `countText`, in the reader's
+    // digits («الأرقام», the owner's decision 2): Latin by default (a 0 never a dot), Arabic-Indic
+    // throughout for a reader who chose them — one system on the page either way.
     const html = render(
       <DistributionColumn
         title="بلا سيارة"
@@ -304,13 +307,39 @@ describe('A — the filters on the title’s line', () => {
       tr('ar', 'operations.distribution.filter.shown', { shown: '112', total: '113' }),
     );
     expect(bar).not.toMatch(/[\u0660-\u0669]/);
-    // The pages: a count goes through `formatAmount` — only a crew's NAME («بدون سيارة (n)», the
-    // board's own words) keeps the locale's digits.
+    // A reader who chose Arabic-Indic reads the column and its bar in one system too.
+    withReaderDigits('arab', () => {
+      const arabic = render(
+        <DistributionColumn
+          title="بلا سيارة"
+          count={113}
+          icon={['M0 0']}
+          data-distribution-column="x"
+        >
+          <p>body</p>
+        </DistributionColumn>,
+      );
+      expect(arabic).toContain('>١١٣</span>');
+      const arabicBar = render(
+        <ColumnFilterBar active narrow shown={112} total={113} onClear={() => undefined}>
+          <span />
+        </ColumnFilterBar>,
+      );
+      expect(arabicBar).toContain(
+        tr('ar', 'operations.distribution.filter.shown', { shown: '١١٢', total: '١١٣' }),
+      );
+    });
+    // The pages: a count goes through `countText` — only a crew's NAME («بدون سيارة (n)», the
+    // board's own words) is written by `formatNumber` at its site.
     for (const page of [DIST, HANDOVER]) {
       const uses = page.match(/formatNumber\([^)]*\)/g) ?? [];
       expect(uses).toEqual(['formatNumber(number, locale)']);
     }
-    expect(PARTS.match(/formatNumber\(/g) ?? []).toHaveLength(0);
+    // In the parts, `countText` is the one count writer.
+    expect(PARTS.match(/formatNumber\([^)]*\)/g) ?? []).toEqual(['formatNumber(value, locale)']);
+    expect(PARTS).toContain(
+      'export const countText = (value: number, locale: Locale): string => formatNumber(value, locale);',
+    );
   });
 
   it('a phone: the boxes on a line of their own under the fold’s toggle; folded, gone with the body', () => {

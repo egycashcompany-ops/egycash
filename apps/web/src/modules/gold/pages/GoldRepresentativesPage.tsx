@@ -5,8 +5,9 @@
 // is deliberately gone.
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { type GoldRepresentativeDto, type PageMeta } from '@ecms/contracts';
+import { type GoldRepresentativeDto, type PageMeta, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
 import { Can, useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
@@ -55,6 +56,7 @@ export const representativeActionsShown = (can: (permission: string) => boolean)
 
 export const GoldRepresentativesPage = (): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
   const search = sp.get('q') ?? '';
@@ -132,7 +134,7 @@ export const GoldRepresentativesPage = (): JSX.Element => {
     {
       key: 'joinDate',
       header: t('gold.representatives.joinDate'),
-      render: (r) => fmtDate(r.joinDate),
+      render: (r) => fmtDate(r.joinDate, locale),
     },
   ];
   if (representativeActionsShown(can)) {

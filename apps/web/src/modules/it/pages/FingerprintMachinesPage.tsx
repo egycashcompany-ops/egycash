@@ -36,7 +36,7 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { HistoryIcon, PlusIcon, SwapIcon, UsersIcon } from '../../../shared/ui/icons';
 import { SideLayer } from '../../../shared/ui/SideLayer';
 import { cn } from '../../../shared/lib/cn';
-import { formatDateTime, formatNumber } from '../../../shared/lib/format';
+import { formatDateTime, formatNumber, toReaderNumeral } from '../../../shared/lib/format';
 import {
   useActivity,
   useAddMachine,
@@ -700,7 +700,7 @@ const AddMachineDialog = ({
             {([1, 2, 3, 4] as const).map((n) => (
               <li key={n} className="flex gap-4">
                 <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-300">
-                  {n}
+                  {toReaderNumeral(n, locale)}
                 </span>
                 <div className="min-w-0 pt-1">
                   <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
@@ -1096,7 +1096,7 @@ export const MoveDialog = ({
                   </div>
                   {differs && (
                     <div className="mt-1 text-xs text-red-600">
-                      {t('it.fp.move.otherAlgorithm', { v: m.fpVersion ?? '?' })}
+                      {t('it.fp.move.otherAlgorithm', { v: String(m.fpVersion ?? '?') })}
                     </div>
                   )}
                   {!m.serverOnline && (

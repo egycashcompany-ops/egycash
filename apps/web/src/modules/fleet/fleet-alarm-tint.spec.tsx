@@ -33,7 +33,7 @@ import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { uiSlice } from '../../store/uiSlice';
 import { listKey } from '../../shared/lib/query-keys';
-import { ALARM_ROW_HOLD, alarmCellTint, alarmRowTint } from './components/AlarmBadge';
+import { ALARM_ROW_HOLD, SOLID_TONE, alarmCellTint, alarmRowTint } from './components/AlarmBadge';
 import { MaintenancePage } from './pages/MaintenancePage';
 import { MaintenanceAlarmsPage } from './pages/MaintenanceAlarmsPage';
 import { OdometerPage } from './pages/OdometerPage';
@@ -351,7 +351,11 @@ describe('the alarms board tints the ROW — there, a row is a vehicle', () => {
   it('the board’s level is a SOLID pill — the odometer has no pill, only its cell patch', () => {
     // The saturated pill is a variant of the one component, asked for by the board alone. The
     // odometer log's newest row lost its badge (the owner: «I want the rest of it removed, leaving
-    // only the exclamation mark next to the reading»); its cell patch is exactly what it was.
+    // only the exclamation mark next to the reading»).
+    //
+    // REWRITTEN ON PURPOSE («عاوز التصميم دا», 2026-12-14): its cell patch is no longer the dim
+    // `-100` / `-950` wash — it wears the pill's own paint, as a chip on the figure. Still no pill
+    // and no level word on the odometer.
     const board = alarmsBoard([
       alarm(),
       alarm({
@@ -370,10 +374,18 @@ describe('the alarms board tints the ROW — there, a row is a vehicle', () => {
     expect(onOdometer, 'no soft pill on the odometer any more').not.toContain(
       'bg-red-100 text-red-700',
     );
-    expect(onOdometer, 'nor the board’s').not.toContain('bg-red-600 text-white');
+    const [newest] = rows(onOdometer) as [string];
+    expect(newest, 'nor the board’s').not.toContain('rounded-full px-3 py-1 text-[15px]');
+    expect(newest, 'nor its word').not.toContain('أحمر');
     expect(onOdometer, 'the patch stays').toContain(alarmCellTint('red') as string);
-    expect(alarmCellTint('red')).toContain('bg-red-100/80 dark:bg-red-950/50');
-    expect(alarmCellTint('yellow')).toContain('bg-amber-100/80 dark:bg-amber-950/50');
+    expect(alarmCellTint('red')).toContain(
+      'bg-red-600 text-white ring-1 ring-inset ring-red-700/60 dark:bg-red-600 dark:text-white',
+    );
+    expect(alarmCellTint('yellow')).toContain(
+      'bg-amber-400 text-amber-950 ring-1 ring-inset ring-amber-500/70 dark:bg-amber-400 dark:text-amber-950',
+    );
+    expect(onOdometer, 'the dim patch is gone').not.toMatch(/bg-(?:red|amber)-100\/80/u);
+    expect(onOdometer).not.toMatch(/dark:bg-(?:red|amber)-950\/50/u);
   });
 });
 
@@ -410,6 +422,167 @@ describe('the odometer log tints the CELL — there, a row is a reading', () => 
   it('a quiet car’s reading is tinted nowhere at all', () => {
     const markup = odometer([QUIET_ALARM], [log({ vehicleId: QUIET, vehicleCode: '999' })]);
     expect(rows(markup)[0]).not.toMatch(/bg-(?:red|amber)/);
+  });
+});
+
+describe('«عاوز التصميم دا»: the odometer’s chip wears the alarms board’s badge paint', () => {
+  // The owner (2026-12-14), over the picture of this chip: «عاوز التصميم دا». He had asked «الاحمر
+  // والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة الانذارات» and was shown two readings of it:
+  // every reading's row in the board's row tint, or the figure's chip in the board's badge paint.
+  // He picked the chip. The rows stay as they are — the row guards above and below still hold.
+  const SHAPE = ['rounded-md', 'px-2', 'py-1'];
+  const paint = (level: 'red' | 'yellow'): string[] =>
+    (alarmCellTint(level) as string).split(' ').filter((token) => !SHAPE.includes(token));
+  const YELLOW_CAR = alarm({
+    vehicleId: '650000000000000000000003',
+    code: '151',
+    level: 'yellow',
+    remainingKm: 400,
+  });
+
+  it('red and yellow are the badge’s SOLID_TONE, token for token — in the light theme and the dark', () => {
+    for (const level of ['red', 'yellow'] as const) {
+      expect(paint(level), level).toEqual(SOLID_TONE[level].split(' '));
+      expect(alarmCellTint(level), `${level} keeps its shape`).toMatch(/rounded-md px-2 py-1$/u);
+    }
+    expect(paint('red')).toEqual(
+      expect.arrayContaining(['bg-red-600', 'text-white', 'dark:bg-red-600', 'dark:text-white']),
+    );
+    expect(paint('yellow')).toEqual(
+      expect.arrayContaining([
+        'bg-amber-400',
+        'text-amber-950',
+        'dark:bg-amber-400',
+        'dark:text-amber-950',
+      ]),
+    );
+    // …and `SOLID_TONE` is what the board's «أحمر» / «أصفر» are actually painted with.
+    const [red, yellow] = rows(alarmsBoard([alarm(), YELLOW_CAR])) as [string, string];
+    expect(red).toContain(`${SOLID_TONE.red}">أحمر<`);
+    expect(yellow).toContain(`${SOLID_TONE.yellow}">أصفر<`);
+    // …and the odometer draws exactly that chip around the figure.
+    for (const level of ['red', 'yellow'] as const) {
+      const [newest] = rows(odometer([alarm({ level })], [log()])) as [string];
+      expect(newest, level).toContain(
+        `class="inline-flex items-center justify-center ${alarmCellTint(level)}"`,
+      );
+    }
+  });
+
+  it('a plain car is drawn exactly as before: no chip, its sky ⓘ and its slate dots', () => {
+    const plain = alarm({ level: 'none', remainingKm: 3000, sinceServiceKm: 2000 });
+    const [row] = rows(odometer([plain], [log()])) as [string];
+    expect(row).toContain('data-odo-gap="newest"');
+    expect(row).toContain('>2,000<');
+    expect(row, 'no chip around it').toContain(
+      '<span class="inline-flex items-center justify-center"><span tabindex="0"',
+    );
+    expect(row).not.toMatch(/bg-(?:red|amber)-/u);
+    expect(row).toContain('text-sky-600 dark:text-sky-400');
+    expect(row).toContain('decoration-slate-400 dark:decoration-slate-500');
+    expect(row).toContain('focus-visible:ring-sky-500');
+    expect(row).not.toMatch(/(?:text|decoration|ring)-current/u);
+  });
+
+  it('the alarms board’s «منذ الخدمة» keeps its sky ⓘ, slate dots and sky ring — the chip is the odometer’s alone', () => {
+    // The trigger is SHARED: the board's figure (`BoardSinceCell`) is drawn by the same
+    // `FigureTrigger`. It sits on the board's row tint, never on a chip, so the chip's accents
+    // must not reach it — on a red car, a yellow one or a plain one.
+    const PLAIN_CAR = alarm({
+      vehicleId: '650000000000000000000004',
+      code: '152',
+      level: 'none',
+      remainingKm: 3000,
+      sinceServiceKm: 2000,
+    });
+    const board = alarmsBoard([alarm(), YELLOW_CAR, PLAIN_CAR]);
+    const figures = board.split('data-odo-gap="board"').slice(1);
+    expect(figures.length, 'one figure per car').toBe(3);
+    for (const code of ['150', '151', '152']) {
+      const figure = figures.find((one) => one.startsWith(` data-odo-car="${code}"`)) ?? '';
+      const trigger = figure.slice(0, figure.indexOf('</svg>'));
+      expect(trigger, `car ${code}`).toContain('data-odo-figure-trigger="true"');
+      expect(trigger, `car ${code}: the ring, exactly as before`).toContain(
+        'class="inline-flex cursor-help items-center gap-1.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-sky-500"',
+      );
+      expect(trigger, `car ${code}: the dots`).toContain(
+        'decoration-slate-400 dark:decoration-slate-500',
+      );
+      expect(trigger, `car ${code}: the ⓘ`).toMatch(
+        /<svg[^>]*class="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400"/u,
+      );
+      expect(trigger, `car ${code}`).not.toMatch(/(?:text|decoration|ring)-current/u);
+      expect(trigger, `car ${code}: no chip on the board`).not.toContain(
+        `${SOLID_TONE.red} rounded-md`,
+      );
+      expect(trigger, `car ${code}: no chip on the board`).not.toContain(
+        `${SOLID_TONE.yellow} rounded-md`,
+      );
+    }
+  });
+
+  it('the ⓘ, the dotted underline and the focus ring follow the chip’s type colour', () => {
+    for (const level of ['red', 'yellow'] as const) {
+      const [row] = rows(odometer([alarm({ level })], [log()])) as [string];
+      const at = row.indexOf(
+        `class="inline-flex items-center justify-center ${alarmCellTint(level)}"`,
+      );
+      expect(at, level).toBeGreaterThan(-1);
+      const chip = row.slice(at, row.indexOf('</svg>', at));
+      // The chip's type colour, white on the red and near-black on the amber…
+      expect(chip, level).toContain(level === 'red' ? 'text-white' : 'text-amber-950');
+      // …is what the three accents inside it take; none keeps its sky or its slate.
+      expect(chip, `${level}: the ⓘ`).toMatch(/<svg[^>]*class="[^"]*\btext-current"/u);
+      expect(chip, `${level}: the dots`).toContain(
+        'underline decoration-dotted decoration-2 underline-offset-[6px] decoration-current',
+      );
+      expect(chip, `${level}: the ring`).toContain(
+        'focus-visible:ring-2 focus-visible:ring-current',
+      );
+      expect(chip, level).not.toMatch(/text-sky-|decoration-slate-|ring-sky-/u);
+      // The keyboard still reaches it, and still sees where it is.
+      expect(chip, level).toContain('tabindex="0"');
+      expect(chip, level).toContain('outline-none focus-visible:ring-2');
+    }
+  });
+
+  it('only the car’s newest reading carries the chip, as before — and never its row', () => {
+    for (const level of ['red', 'yellow'] as const) {
+      const markup = odometer(
+        [alarm({ level })],
+        [
+          log(),
+          log({
+            id: 'log-2',
+            date: '2026-08-19T00:00:00.000Z',
+            outReading: 280_100,
+            serviceGapKm: 10_300,
+          }),
+          log({
+            id: 'log-3',
+            date: '2026-08-18T00:00:00.000Z',
+            outReading: 279_900,
+            serviceGapKm: 10_100,
+          }),
+        ],
+      );
+      const body = rows(markup);
+      expect(body.length, level).toBe(3);
+      const chip = alarmCellTint(level) as string;
+      const [newest, ...older] = body as [string, string, string];
+      expect(newest, level).toContain(chip);
+      for (const row of older) {
+        expect(row, `${level}: an older reading`).not.toContain(chip);
+        expect(row, `${level}: an older reading`).not.toMatch(/bg-(?:red|amber)/u);
+        expect(row, `${level}: its own gap`).toContain('data-odo-gap="row"');
+      }
+      for (const row of body) {
+        const tr = row.slice(0, row.indexOf('<td'));
+        expect(tr, `${level}: the row is not tinted`).not.toMatch(/bg-(?:red|amber)/u);
+        expect(tr, `${level}: nor held`).not.toContain('data-alarm');
+      }
+      expect(markup.split(chip).length - 1, `${level}: one chip for one car`).toBe(1);
+    }
   });
 });
 

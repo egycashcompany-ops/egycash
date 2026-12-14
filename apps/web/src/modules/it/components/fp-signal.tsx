@@ -638,10 +638,10 @@ const MachineTile = ({
   const synced = serverUtc(m.lastSync?.at);
   const syncedLine = synced
     ? t('it.fp.tile.synced', {
-        time: new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+        time: formatDateTime(new Date(synced), locale, {
           hour: '2-digit',
           minute: '2-digit',
-        }).format(new Date(synced)),
+        }),
         ago: since(synced, now, t, locale) ?? '',
       })
     : t('it.fp.tile.neverSynced');
@@ -1452,10 +1452,7 @@ const clockOf = (iso: string, locale: Locale): string => {
   if (Number.isNaN(d.getTime())) return '';
   const today = new Date().toDateString() === d.toDateString();
   return today
-    ? new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }).format(d)
+    ? formatDateTime(d, locale, { hour: '2-digit', minute: '2-digit' })
     : formatDateTime(iso, locale);
 };
 

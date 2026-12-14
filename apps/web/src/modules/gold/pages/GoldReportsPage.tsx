@@ -38,8 +38,9 @@ import {
 } from '../api/gold-queries';
 import { metalLabel, metalOptions } from '../components/gold-labels';
 import { listKey } from '../../../shared/lib/query-keys';
-import { fmtDecimal2, fmtNumber } from '../lib/gold-format';
+import { fmtCount, fmtDecimal2, fmtDigits, fmtNumber } from '../lib/gold-format';
 import { printFundClosingHtml, printReportHtml } from '../lib/gold-print';
+import { withLatinFigures } from '../../../shared/lib/format';
 
 type ReportId = 'gold' | 'silver' | 'control' | 'movement' | 'closing';
 
@@ -198,32 +199,35 @@ const BalancesReport = ({
   const title = t('gold.reports.balancesTitle');
 
   const doPrint = (): void => {
-    const ok = printReportHtml({
-      title,
-      subtitle,
-      branch,
-      note: t('gold.reports.metalNote', { metal: metalLabel(t, metalType) }),
-      table: {
-        head: [
-          t('gold.reports.serialColumn'),
-          t('gold.reports.clientName'),
-          t('gold.reports.barsCount'),
-          t('gold.reports.totalWeight'),
-        ],
-        rows: rows.map((row, index) => [
-          index + 1,
-          row.name,
-          fmtNumber(row.count),
-          fmtDecimal2(row.weight),
-        ]),
-        total: [
-          '',
-          t('gold.reports.vaultTotal'),
-          t('gold.reports.barsUnit', { count: fmtNumber(totals.count) }),
-          t('gold.reports.gramsUnit', { value: fmtDecimal2(totals.weight) }),
-        ],
-      },
-    });
+    // A paper is Latin for everyone, whoever prints it: its rows are built inside the wrap.
+    const ok = withLatinFigures(() =>
+      printReportHtml({
+        title,
+        subtitle,
+        branch,
+        note: t('gold.reports.metalNote', { metal: metalLabel(t, metalType) }),
+        table: {
+          head: [
+            t('gold.reports.serialColumn'),
+            t('gold.reports.clientName'),
+            t('gold.reports.barsCount'),
+            t('gold.reports.totalWeight'),
+          ],
+          rows: rows.map((row, index) => [
+            index + 1,
+            row.name,
+            fmtNumber(row.count),
+            fmtDecimal2(row.weight),
+          ]),
+          total: [
+            '',
+            t('gold.reports.vaultTotal'),
+            t('gold.reports.barsUnit', { count: fmtNumber(totals.count) }),
+            t('gold.reports.gramsUnit', { value: fmtDecimal2(totals.weight) }),
+          ],
+        },
+      }),
+    );
     if (!ok) toast.error(t('gold.common.popupBlocked'));
   };
 
@@ -277,7 +281,7 @@ const BalancesReport = ({
               )}
               {rows.map((row, index) => (
                 <tr key={row.companyId}>
-                  <Td>{index + 1}</Td>
+                  <Td>{fmtCount(index + 1)}</Td>
                   <Td className="font-medium">{row.name}</Td>
                   <Td>{fmtNumber(row.count)}</Td>
                   <Td>{fmtDecimal2(row.weight)}</Td>
@@ -433,33 +437,36 @@ const ControlReport = ({ branch }: { branch: string }): JSX.Element => {
   const title = t('gold.reports.controlTitle', { metal: metalLabel(t, metalType) });
 
   const doPrint = (): void => {
-    const ok = printReportHtml({
-      title,
-      subtitle: t('gold.reports.forMonth', { month, year }),
-      branch,
-      note: t('gold.reports.metalNote', { metal: metalLabel(t, metalType) }),
-      table: {
-        head: [
-          t('gold.reports.serialColumn'),
-          t('gold.reports.fundName'),
-          t('gold.reports.barsCount'),
-          t('gold.reports.barsWeightGrams'),
-        ],
-        rows: rows.map((row, index) => [
-          index + 1,
-          row.name,
-          fmtNumber(row.count),
-          fmtDecimal2(row.weight),
-        ]),
-        total: [
-          '',
-          t('gold.reports.grandTotal'),
-          fmtNumber(totals.count),
-          fmtDecimal2(totals.weight),
-        ],
-      },
-      signature: `<span class="line">${t('gold.reports.signatureLine')}</span><div class="who">${t('gold.reports.signatureWho')}</div>`,
-    });
+    // A paper is Latin for everyone, whoever prints it: its rows are built inside the wrap.
+    const ok = withLatinFigures(() =>
+      printReportHtml({
+        title,
+        subtitle: t('gold.reports.forMonth', { month, year }),
+        branch,
+        note: t('gold.reports.metalNote', { metal: metalLabel(t, metalType) }),
+        table: {
+          head: [
+            t('gold.reports.serialColumn'),
+            t('gold.reports.fundName'),
+            t('gold.reports.barsCount'),
+            t('gold.reports.barsWeightGrams'),
+          ],
+          rows: rows.map((row, index) => [
+            index + 1,
+            row.name,
+            fmtNumber(row.count),
+            fmtDecimal2(row.weight),
+          ]),
+          total: [
+            '',
+            t('gold.reports.grandTotal'),
+            fmtNumber(totals.count),
+            fmtDecimal2(totals.weight),
+          ],
+        },
+        signature: `<span class="line">${t('gold.reports.signatureLine')}</span><div class="who">${t('gold.reports.signatureWho')}</div>`,
+      }),
+    );
     if (!ok) toast.error(t('gold.common.popupBlocked'));
   };
 
@@ -508,7 +515,7 @@ const ControlReport = ({ branch }: { branch: string }): JSX.Element => {
               )}
               {rows.map((row, index) => (
                 <tr key={row.companyId}>
-                  <Td>{index + 1}</Td>
+                  <Td>{fmtCount(index + 1)}</Td>
                   <Td className="font-medium">{row.name}</Td>
                   <Td>{fmtNumber(row.count)}</Td>
                   <Td>{fmtDecimal2(row.weight)}</Td>
@@ -559,41 +566,44 @@ const MovementReport = ({ branch }: { branch: string }): JSX.Element => {
   ];
 
   const doPrint = (): void => {
-    const ok = printReportHtml({
-      title: t('gold.reports.movementTitle', { metal: metalLabel(t, metalType) }),
-      subtitle: t('gold.reports.period', { from: fromMonth, to: toMonth, year }),
-      branch,
-      note: t('gold.reports.metalNote', { metal: metalLabel(t, metalType) }),
-      table: {
-        head: heads,
-        rows: rows.map((row) => [
-          row.name,
-          row.inCount,
-          row.outCount,
-          fmtDecimal2(row.inWeight),
-          fmtDecimal2(row.outWeight),
-          fmtDecimal2(row.netWeight),
-          row.balanceCount,
-          fmtDecimal2(row.balanceWeight),
-        ]),
-        // The totals row is omitted entirely while the numbers are still loading, rather than
-        // printed as a row of zeros.
-        ...(totals === undefined
-          ? {}
-          : {
-              total: [
-                t('gold.reports.grandTotal'),
-                totals.inCount,
-                totals.outCount,
-                fmtDecimal2(totals.inWeight),
-                fmtDecimal2(totals.outWeight),
-                fmtDecimal2(totals.netWeight),
-                totals.balanceCount,
-                fmtDecimal2(totals.balanceWeight),
-              ],
-            }),
-      },
-    });
+    // A paper is Latin for everyone, whoever prints it: its rows are built inside the wrap.
+    const ok = withLatinFigures(() =>
+      printReportHtml({
+        title: t('gold.reports.movementTitle', { metal: metalLabel(t, metalType) }),
+        subtitle: t('gold.reports.period', { from: fromMonth, to: toMonth, year }),
+        branch,
+        note: t('gold.reports.metalNote', { metal: metalLabel(t, metalType) }),
+        table: {
+          head: heads,
+          rows: rows.map((row) => [
+            row.name,
+            row.inCount,
+            row.outCount,
+            fmtDecimal2(row.inWeight),
+            fmtDecimal2(row.outWeight),
+            fmtDecimal2(row.netWeight),
+            row.balanceCount,
+            fmtDecimal2(row.balanceWeight),
+          ]),
+          // The totals row is omitted entirely while the numbers are still loading, rather than
+          // printed as a row of zeros.
+          ...(totals === undefined
+            ? {}
+            : {
+                total: [
+                  t('gold.reports.grandTotal'),
+                  totals.inCount,
+                  totals.outCount,
+                  fmtDecimal2(totals.inWeight),
+                  fmtDecimal2(totals.outWeight),
+                  fmtDecimal2(totals.netWeight),
+                  totals.balanceCount,
+                  fmtDecimal2(totals.balanceWeight),
+                ],
+              }),
+        },
+      }),
+    );
     if (!ok) toast.error(t('gold.common.popupBlocked'));
   };
 
@@ -643,8 +653,8 @@ const MovementReport = ({ branch }: { branch: string }): JSX.Element => {
               {rows.map((row) => (
                 <tr key={row.companyId}>
                   <Td className="font-medium">{row.name}</Td>
-                  <Td>{row.inCount}</Td>
-                  <Td>{row.outCount}</Td>
+                  <Td>{fmtCount(row.inCount)}</Td>
+                  <Td>{fmtCount(row.outCount)}</Td>
                   <Td>{fmtDecimal2(row.inWeight)}</Td>
                   <Td>{fmtDecimal2(row.outWeight)}</Td>
                   <Td
@@ -656,7 +666,7 @@ const MovementReport = ({ branch }: { branch: string }): JSX.Element => {
                   >
                     {fmtDecimal2(row.netWeight)}
                   </Td>
-                  <Td>{row.balanceCount}</Td>
+                  <Td>{fmtCount(row.balanceCount)}</Td>
                   <Td>{fmtDecimal2(row.balanceWeight)}</Td>
                 </tr>
               ))}
@@ -665,12 +675,12 @@ const MovementReport = ({ branch }: { branch: string }): JSX.Element => {
               <tfoot>
                 <tr className="bg-brand-50 font-bold dark:bg-brand-950/40">
                   <Td className="font-bold">{t('gold.reports.grandTotal')}</Td>
-                  <Td className="font-bold">{totals.inCount}</Td>
-                  <Td className="font-bold">{totals.outCount}</Td>
+                  <Td className="font-bold">{fmtCount(totals.inCount)}</Td>
+                  <Td className="font-bold">{fmtCount(totals.outCount)}</Td>
                   <Td className="font-bold">{fmtDecimal2(totals.inWeight)}</Td>
                   <Td className="font-bold">{fmtDecimal2(totals.outWeight)}</Td>
                   <Td className="font-bold">{fmtDecimal2(totals.netWeight)}</Td>
-                  <Td className="font-bold">{totals.balanceCount}</Td>
+                  <Td className="font-bold">{fmtCount(totals.balanceCount)}</Td>
                   <Td className="font-bold">{fmtDecimal2(totals.balanceWeight)}</Td>
                 </tr>
               </tfoot>
@@ -710,12 +720,15 @@ const ClosingReport = ({ branch }: { branch: string }): JSX.Element => {
   ];
 
   const doPrint = (): void => {
-    const ok = printFundClosingHtml({
-      title: t('gold.reports.closingTitle'),
-      branch,
-      metalLabel: metalLabel(t, metalType),
-      funds: list.map((fund) => ({ name: fund.name, rows: fund.rows })),
-    });
+    // A paper is Latin for everyone, whoever prints it: its rows are built inside the wrap.
+    const ok = withLatinFigures(() =>
+      printFundClosingHtml({
+        title: t('gold.reports.closingTitle'),
+        branch,
+        metalLabel: metalLabel(t, metalType),
+        funds: list.map((fund) => ({ name: fund.name, rows: fund.rows })),
+      }),
+    );
     if (!ok) toast.error(t('gold.common.popupBlocked'));
   };
 
@@ -766,10 +779,10 @@ const ClosingReport = ({ branch }: { branch: string }): JSX.Element => {
                     {fund.rows.map((row) => (
                       <tr key={`${String(row.year)}-${String(row.month)}`}>
                         <Td className="font-medium">
-                          {row.year}-{String(row.month).padStart(2, '0')}
+                          {fmtDigits(`${String(row.year)}-${String(row.month).padStart(2, '0')}`)}
                         </Td>
-                        <Td>{row.inCount}</Td>
-                        <Td>{row.outCount}</Td>
+                        <Td>{fmtCount(row.inCount)}</Td>
+                        <Td>{fmtCount(row.outCount)}</Td>
                         <Td>{fmtDecimal2(row.inWeight)}</Td>
                         <Td>{fmtDecimal2(row.outWeight)}</Td>
                         <Td
@@ -781,7 +794,7 @@ const ClosingReport = ({ branch }: { branch: string }): JSX.Element => {
                         >
                           {fmtDecimal2(row.netWeight)}
                         </Td>
-                        <Td>{row.balanceCount}</Td>
+                        <Td>{fmtCount(row.balanceCount)}</Td>
                         <Td>{fmtDecimal2(row.balanceWeight)}</Td>
                       </tr>
                     ))}

@@ -117,8 +117,8 @@ const PayslipDetail = ({ slip }: { slip: PayslipDto }): JSX.Element => {
         <div className="space-y-3">
           <p className="text-sm text-slate-500">
             {t('payroll.compensation.employed', {
-              days: String(slip.employmentDaysInPeriod),
-              of: String(slip.daysInPeriod),
+              days: slip.employmentDaysInPeriod,
+              of: slip.daysInPeriod,
             })}
           </p>
 

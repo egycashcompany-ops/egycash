@@ -19,6 +19,7 @@ import { CloseIcon } from '../../../shared/ui/icons';
 import { listKey } from '../../../shared/lib/query-keys';
 import { useItSparePart } from '../api/it-queries';
 import * as api from '../api/it-api';
+import { useReaderNumeral } from '../../../shared/lib/figure-scope';
 
 const PAGE_SIZE = 8;
 
@@ -34,6 +35,7 @@ export const SparePartPicker = ({
   ariaLabel?: string;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const can = useCan();
   const [search, setSearch] = useState('');
   const allowed = can('itSparePart.view');
@@ -60,7 +62,7 @@ export const SparePartPicker = ({
               ? picked.isError
                 ? t('it.parts.pickedUnresolved')
                 : t('common.loading')
-              : `${picked.data.name} — ${String(picked.data.onHandQty)} ${picked.data.unit}`}
+              : `${picked.data.name} — ${numeral(picked.data.onHandQty)} ${picked.data.unit}`}
           </span>
           <button
             type="button"
@@ -108,7 +110,7 @@ export const SparePartPicker = ({
                   >
                     <span>{part.name}</span>
                     <span className="font-mono text-xs text-slate-500" dir="ltr">
-                      {part.onHandQty} {part.unit}
+                      {numeral(part.onHandQty)} {part.unit}
                     </span>
                   </button>
                 </li>

@@ -704,13 +704,20 @@ describe('the distance since the last service', () => {
 
   it('tints the figure by severity, not by text alone', () => {
     // The page's own cell tint (`alarmCellTint`), on the figure — red and yellow do not share one,
-    // and a car with no alarm has none.
+    // and a car with no alarm has none. REWRITTEN ON PURPOSE («عاوز التصميم دا», 2026-12-14): the
+    // tint is the alarms board's badge paint now — a full red with white type, a full amber with
+    // near-black type — no longer the dim `-100` wash.
     const red = tbody(withAlarm('red', 5300));
     const yellow = tbody(withAlarm('yellow', 4200));
-    expect(red).toContain('bg-red-100/80');
-    expect(yellow).toContain('bg-amber-100/80');
-    expect(red).not.toContain('bg-amber-100/80');
-    expect(tbody(withAlarm('none', 2000))).not.toMatch(/bg-(?:red|amber)-100\/80/u);
+    expect(red).toContain('bg-red-600 text-white');
+    expect(yellow).toContain('bg-amber-400 text-amber-950');
+    expect(red).not.toContain('bg-amber-400');
+    expect(yellow).not.toContain('bg-red-600');
+    expect(red).not.toContain('bg-red-100/80');
+    expect(yellow).not.toContain('bg-amber-100/80');
+    expect(tbody(withAlarm('none', 2000))).not.toMatch(
+      /bg-(?:red-600|amber-400|(?:red|amber)-100)/u,
+    );
   });
 
   // «بدل «—» يظهر السبب في سطر آخر قراءة لكل عربية» — a REVERSAL, on purpose: this column used to

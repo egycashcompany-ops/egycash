@@ -32,6 +32,7 @@ import {
   COUNT_LINKS,
   PENDING_REQUESTS_PARAMS,
 } from './AdministrationHomePage';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
 vi.mock('react-dom', async () => {
@@ -133,9 +134,13 @@ describe('the Administrative Affairs home', () => {
   it('counts the live rows of each register the reader may read, in the reader’s digits', () => {
     const html = render(ALL);
     expect(text(html)).toContain(ar('administration.home.activeWarehouses'));
-    expect(text(html)).toContain('٧');
+    expect(text(html)).toContain(`${ar('administration.home.activeWarehouses')}7`);
     expect(text(html)).toContain(ar('administration.home.activeItems'));
-    expect(text(html)).toContain('١٬٢٥٠');
+    expect(text(html)).toContain('1,250');
+    // «الأرقام»: Arabic-Indic for a reader who chose them.
+    const arabic = withReaderDigits('arab', () => render(ALL));
+    expect(text(arabic)).toContain('٧');
+    expect(text(arabic)).toContain('١٬٢٥٠');
     const itemsOnly = render(['administrationItem.view']);
     expect(itemsOnly).toContain(ar('administration.home.activeItems'));
     expect(itemsOnly).not.toContain(ar('administration.home.activeWarehouses'));
@@ -147,7 +152,7 @@ describe('the Administrative Affairs home', () => {
     expect(html).toContain('href="/administration/suppliers"');
     expect(html).toContain(ar('administration.home.cards.suppliers'));
     expect(text(html)).toContain(ar('administration.home.activeSuppliers'));
-    expect(text(html)).toContain('٤٢');
+    expect(text(html)).toContain('42');
     expect(html).not.toContain('href="/administration/items"');
     expect(html).not.toContain(ar('administration.home.activeItems'));
   });
@@ -186,8 +191,7 @@ describe('the Administrative Affairs home', () => {
     const html = render([PR_VIEW]);
     expect(html).toContain('href="/administration/purchase-requests"');
     expect(html).toContain(ar('administration.home.cards.purchaseRequests'));
-    expect(text(html)).toContain(ar('administration.home.pendingPurchaseRequests'));
-    expect(text(html)).toContain('٩');
+    expect(text(html)).toContain(`${ar('administration.home.pendingPurchaseRequests')}9`);
     // The approve key's count is not the read key's.
     expect(html).not.toContain(ar('administration.home.awaitingDecision'));
     expect(html).not.toContain('href="/administration/purchase-requests/awaiting-decision"');
@@ -195,8 +199,7 @@ describe('the Administrative Affairs home', () => {
 
   it('counts what awaits a decision within the reader’s reach, under the approve key alone', () => {
     const html = render([PR_APPROVE]);
-    expect(text(html)).toContain(ar('administration.home.awaitingDecision'));
-    expect(text(html)).toContain('٤');
+    expect(text(html)).toContain(`${ar('administration.home.awaitingDecision')}4`);
     expect(html).toContain('href="/administration/purchase-requests/awaiting-decision"');
     // No tile: the register opens under `.view` — and no no-access panel either, since the home
     // has a count for this reader (P2 plan §9.2).
@@ -256,7 +259,7 @@ describe('the Administrative Affairs home', () => {
       [warehouseListKey(COUNT)],
     );
     expect(html).toContain(ar('administration.home.countUnavailable'));
-    expect(text(html)).toContain('٣');
+    expect(text(html)).toContain(`${ar('administration.home.activeItems')}3`);
   });
 
   it('tells a reader who holds none of the screens so', () => {

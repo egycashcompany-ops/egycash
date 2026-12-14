@@ -40,7 +40,7 @@ import { createPortal } from 'react-dom';
 import { MAX_PAGE_SIZE, type Locale, type OperationsSecuredDispatchRowDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { cn } from '../../../shared/lib/cn';
-import { formatAmount } from '../../../shared/lib/format';
+import { formatAmount, formatNumber, withLatinFigures } from '../../../shared/lib/format';
 import { pluralKey } from '../../../shared/lib/plural';
 import { useAppSelector } from '../../../store';
 import { CARD, CardHead, NOTE } from '../../fleet/components/custody-dashboard-parts';
@@ -67,7 +67,7 @@ import {
   type DashboardFilterParam,
   type ScheduleBucket,
 } from '../lib/secured-dispatch-dashboard';
-import { ltrIsolate } from '../lib/shipment-log';
+import { ltrIsolate, readerStamp } from '../lib/shipment-log';
 import { ReportExportPair, ReportTable } from './ReportBoard';
 import {
   ReportFigureTiles,
@@ -104,7 +104,7 @@ interface DashboardProps extends SecuredDispatchDashboardActions {
 }
 
 /** «2026-11-14» → «11-14»: the year is this week's, and the column is narrow. */
-const monthDay = (day: string): string => day.slice(5);
+const monthDay = (day: string): string => readerStamp(day.slice(5));
 
 // ── The header's end: the day the dashboard is judged on ─────────────────────────────────────
 
@@ -121,7 +121,7 @@ const TodayChip = ({ today }: { today: string }): JSX.Element => {
     >
       {/* Live — the vault as the board reads it now: the custody dashboard's emerald dot. */}
       <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-      {t('operations.secured.dashboard.today', { day: ltrIsolate(today) })}
+      {t('operations.secured.dashboard.today', { day: ltrIsolate(readerStamp(today)) })}
     </span>
   );
 };
@@ -141,29 +141,37 @@ const FILTER_LABEL: Record<DashboardFilterParam | 'date', string> = {
   notes: 'operations.shipment.notes',
 };
 
-/** The filters in force as words — «اسم البنك: الأهلي» — for the line, and for the files' subtitle. */
+/**
+ * The filters in force as words — «اسم البنك: الأهلي» — for the line, and for the files' subtitle.
+ * The line's day is in the reader's digits; the subtitle is built inside `withLatinFigures`, so a
+ * file is Latin whoever makes it (the owner's answer C).
+ */
 const useFilterWords = (
   filters: DashboardProps['filters'],
   date: string | null,
 ): { chips: { param: string; text: string }[]; summary: string } => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const chips = dashboardFilterChips(filters, date).map(({ param, value }) => ({
-    param,
-    text: `${t(FILTER_LABEL[param])}: ${
-      param === 'stage'
-        ? t(`operations.board.stage.${value}`)
-        : param === 'date'
-          ? ltrIsolate(value)
-          : value
-    }`,
-  }));
+  const chipsOf = (): { param: string; text: string }[] =>
+    dashboardFilterChips(filters, date).map(({ param, value }) => ({
+      param,
+      text: `${t(FILTER_LABEL[param])}: ${
+        param === 'stage'
+          ? t(`operations.board.stage.${value}`)
+          : param === 'date'
+            ? ltrIsolate(readerStamp(value))
+            : value
+      }`,
+    }));
+  const chips = chipsOf();
   return {
     chips,
-    summary:
-      chips.length === 0
+    summary: withLatinFigures(() => {
+      const words = chipsOf();
+      return words.length === 0
         ? t('operations.secured.dashboard.filters.none')
-        : chips.map((chip) => chip.text).join(locale === 'ar' ? '، ' : ', '),
+        : words.map((chip) => chip.text).join(locale === 'ar' ? '، ' : ', ');
+    }),
   };
 };
 
@@ -299,7 +307,7 @@ const AlertBody = ({
             NUM,
           )}
         >
-          {formatAmount(figure.count, locale)}
+          {formatNumber(figure.count, locale)}
         </span>
         {/* «محصنة», «محصنتان», «محصنات» — the form the figure beside it takes (`pluralKey`). */}
         <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
@@ -368,7 +376,7 @@ const DispatchAlerts = ({
           const figure = alerts[alert];
           const day = dashboardAlertDay(alert, today);
           const hint = t(`operations.secured.dashboard.alerts.${alert}Hint`, {
-            day: day === null ? '' : ltrIsolate(day),
+            day: day === null ? '' : ltrIsolate(readerStamp(day)),
           });
           // A delivery day the board's own filter can show — and something there to show.
           const clickable = onShowDay !== undefined && day !== null && figure.count > 0;
@@ -492,7 +500,7 @@ const DeliverySchedule = ({
             pluralKey('operations.secured.dashboard.schedule.bar', locale, bucket.count),
             {
               label: full,
-              count: formatAmount(bucket.count, locale),
+              count: formatNumber(bucket.count, locale),
               egp: formatAmount(bucket.egp, locale),
             },
           );
@@ -517,7 +525,7 @@ const DeliverySchedule = ({
                     )}
                     style={{ bottom: `calc((100% - 1.25rem) * ${share} + 0.25rem)` }}
                   >
-                    {formatAmount(bucket.count, locale)}
+                    {formatNumber(bucket.count, locale)}
                   </span>
                   <span
                     aria-hidden
@@ -567,7 +575,7 @@ const DeliverySchedule = ({
       </div>
       <p className={cn(NOTE, 'mt-3')} data-dispatch-schedule-undated={undated.count}>
         {t('operations.secured.dashboard.schedule.undated', {
-          count: formatAmount(undated.count, locale),
+          count: formatNumber(undated.count, locale),
         })}
       </p>
     </section>
@@ -630,7 +638,7 @@ const VaultAging = ({
                         NUM,
                       )}
                     >
-                      {formatAmount(figure.count, locale)}
+                      {formatNumber(figure.count, locale)}
                     </span>
                     <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
                       {t(pluralKey('operations.secured.dashboard.unit', locale, figure.count))}
@@ -676,7 +684,7 @@ const VaultAging = ({
       {unknown > 0 && (
         <p className={cn(NOTE, 'mt-3')} data-dispatch-aging-unknown={unknown}>
           {t('operations.secured.dashboard.aging.unknown', {
-            count: formatAmount(unknown, locale),
+            count: formatNumber(unknown, locale),
           })}
         </p>
       )}

@@ -27,6 +27,7 @@ import { Field, Input, Select } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { errorMessage } from '../../../shared/lib/errors';
 import { useGenerateLicenceLetter, useSecurityEmployees } from '../api/security-queries';
+import { toReaderNumeral } from '../../../shared/lib/format';
 
 export interface LetterFormState {
   kind: SecurityLicenceLetterKind;
@@ -197,7 +198,9 @@ export const LicenceLetterDialog = ({
               {pickedRows.map((row, index) => (
                 <li key={form.picked[index]} className="flex items-center justify-between gap-2">
                   <span className="truncate">
-                    <span className="tabular-nums text-slate-400">{index + 1}.</span>{' '}
+                    <span className="tabular-nums text-slate-400">
+                      {toReaderNumeral(index + 1, locale)}.
+                    </span>{' '}
                     {row?.fullNameAr ?? form.picked[index]}
                     {row !== undefined && (
                       <span className="ms-1 text-xs tabular-nums text-slate-400">{row.code}</span>

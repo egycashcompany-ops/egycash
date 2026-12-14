@@ -6,8 +6,9 @@
 // documents behind them.
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { type GoldBarDto, type GoldMetalType } from '@ecms/contracts';
+import { type GoldBarDto, type GoldMetalType, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
 import { Can } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
@@ -71,6 +72,7 @@ export const HistoryDialog = ({
   onClose: () => void;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const { data, isLoading } = useGoldBarHistory(barId);
   return (
     <Dialog
@@ -95,7 +97,7 @@ export const HistoryDialog = ({
             ...(entry.reference === null ? {} : { meta: `· ${entry.reference}` }),
             // When it happened, at the far end of the line: without it the history is a list of
             // verbs, not a trail anyone can audit.
-            at: fmtDateTime(entry.at),
+            at: fmtDateTime(entry.at, locale),
           }))}
         />
       )}
@@ -282,7 +284,7 @@ export const GoldBarsPage = (): JSX.Element => {
       render: (b) =>
         b.currentVaultId === null
           ? '—'
-          : `${b.currentVaultCode ?? ''} / ${t('gold.common.drawerNumber', { number: b.currentDrawerNumber ?? '—' })}`,
+          : `${b.currentVaultCode ?? ''} / ${t('gold.common.drawerNumber', { number: String(b.currentDrawerNumber ?? '—') })}`,
     },
     {
       key: 'status',

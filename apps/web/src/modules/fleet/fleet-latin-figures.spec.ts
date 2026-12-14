@@ -17,7 +17,8 @@
 //   (d) a digit built from its code point (the custody letters' old Word numerals);
 //   (e) an Arabic-Indic digit, «٫», «٬» or «٪» in an Arabic word Fleet shows: every `fleet.*`
 //       word, and every other word a Fleet source names (`common.*`, `bulk.*` …);
-//   (f) an image viewer that forgets `latinFigures` (its default is the Operations readout «١٠٠٪»);
+//   (f) an image viewer that forgets `latinFigures` (its default is the Operations readout, the
+//       reader's own percentage);
 //   (h) an Arabic-Indic digit or mark written into the code itself — a literal, a `\u0660`-style
 //       escape, a `0x0660` code point or an HTML entity — but for the lines that READ one a person
 //       typed (the input folds, a plate's own digits);
@@ -27,12 +28,12 @@
 // their Arabic-Indic digits.
 //
 // The exceptions are named here, so that they cannot quietly grow, and each is asserted still
-// needed: `ZoomableImage`'s default path (Operations' shipment receipt viewer, «١٠٠٪», key
-// `fleet.licenseImage.zoomLevel`), the five month or weekday names, the input folds, and the
-// fuel reconcile's file picker (gone the moment a file is picked). Identifiers, typed text and
-// numeric Excel cells were Latin already; the native date inputs follow the browser's own language
-// and are not ours to write. The platform's chrome around every module (`AppShell`) is not a Fleet
-// screen and is not read.
+// needed: `ZoomableImage`'s default path (Operations' shipment receipt viewer, the reader's own
+// percentage, key `fleet.licenseImage.zoomLevel`), the five month or weekday names, the input
+// folds, and the fuel reconcile's file picker (gone the moment a file is picked). Identifiers,
+// typed text and numeric Excel cells were Latin already; the native date inputs follow the
+// browser's own language and are not ours to write. The platform's chrome around every module
+// (`AppShell`) is not a Fleet screen and is not read.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -109,7 +110,8 @@ const sharedDigitImports = (code: string): string[] => {
 
 /**
  * The one file allowed a shared digit helper, and which: the zoom readout's DEFAULT path, which
- * Operations' shipment receipt viewer renders («١٠٠٪»). Every Fleet host passes `latinFigures`.
+ * Operations' shipment receipt viewer renders (the reader's own percentage, «100%» / «١٠٠٪»).
+ * Every Fleet host passes `latinFigures`.
  */
 const SHARED_HELPER_ALLOWED: Readonly<Record<string, readonly string[]>> = {
   'components/ZoomableImage.tsx': ['formatNumber'],
@@ -248,8 +250,12 @@ const CODE_POINT_DIGIT =
 /** Arabic-Indic and Persian digits, and the Arabic decimal and thousands marks. */
 const ARABIC_INDIC = /[٠-٩۰-۹٫٬]/u;
 const ARABIC_PERCENT = '٪';
-/** The one Fleet word allowed «٪»: the zoom readout Operations reads («١٠٠٪»). */
-const PERCENT_ALLOWED = 'fleet.licenseImage.zoomLevel';
+/**
+ * The zoom readout Operations reads. It carried the one «٪» a Fleet word was allowed until the
+ * owner's answer A of 8 December 2026; it now takes the reader's percentage, sign and all, from
+ * its screen.
+ */
+const ZOOM_LEVEL = 'fleet.licenseImage.zoomLevel';
 
 /** Every key of the Arabic catalogue — a value may sit on the line after its key. */
 const arabicKeys = (): string[] => {
@@ -279,10 +285,7 @@ const namedWords = (code: string, keys: ReadonlySet<string>): string[] => {
 /** The Arabic words that carry an Arabic-Indic figure or mark. */
 const arabicIndicWords = (words: ReadonlyMap<string, string>): string[] =>
   [...words]
-    .filter(
-      ([key, value]) =>
-        ARABIC_INDIC.test(value) || (value.includes(ARABIC_PERCENT) && key !== PERCENT_ALLOWED),
-    )
+    .filter(([, value]) => ARABIC_INDIC.test(value) || value.includes(ARABIC_PERCENT))
     .map(([key, value]) => `${key}: ${value}`);
 
 // ── (h) figures written into the code ──────────────────────────────────────────────────────────
@@ -536,11 +539,14 @@ describe('every figure in «الحركة» is in Latin digits — the owner, 202
     const words = new Map(keys.map((key) => [key, translate('ar', key)]));
     for (const [key, value] of words) expect(value, `${key} exists`).not.toBe(key);
     expect(arabicIndicWords(words)).toEqual([]);
-    // The one «٪» is the Operations readout, and it is still there; Fleet's own ends in «%».
-    expect(translate('ar', PERCENT_ALLOWED)).toBe('{{value}}٪');
+    // The Operations readout writes no sign of its own — its screen hands it the reader's
+    // percentage — and Fleet's own ends in «%». In English the two read the same.
+    expect(translate('ar', ZOOM_LEVEL)).toBe('{{value}}');
     expect(translate('ar', 'fleet.licenseImage.zoomPercent')).toBe('{{value}}%');
-    expect(translate('en', 'fleet.licenseImage.zoomPercent')).toBe(
-      translate('en', PERCENT_ALLOWED),
+    expect(translate('en', 'fleet.licenseImage.zoomPercent', { value: latinNumber(100) })).toBe(
+      translate('en', ZOOM_LEVEL, {
+        value: formatNumber(1, 'en', { style: 'percent', maximumFractionDigits: 0 }),
+      }),
     );
   });
 
@@ -744,14 +750,14 @@ describe('(g) the guard bites — and the shared helpers did not move', () => {
     }
   });
 
-  it('reports an Arabic-Indic word, Fleet’s or not, and a «٪» outside the Operations readout', () => {
+  it('reports an Arabic-Indic word, Fleet’s or not, and a «٪» in any of them', () => {
     expect(arabicIndicWords(new Map([['fleet.synthetic.count', '٣ سيارات']]))).toEqual([
       'fleet.synthetic.count: ٣ سيارات',
     ]);
     expect(arabicIndicWords(new Map([['fleet.synthetic.share', '{{value}}٪']]))).toHaveLength(1);
     expect(arabicIndicWords(new Map([['common.synthetic.page', 'صفحة ١']]))).toHaveLength(1);
     expect(arabicIndicWords(new Map([['fleet.synthetic.count', '3 سيارات']]))).toEqual([]);
-    expect(arabicIndicWords(new Map([[PERCENT_ALLOWED, '{{value}}٪']]))).toEqual([]);
+    expect(arabicIndicWords(new Map([[ZOOM_LEVEL, '{{value}}٪']]))).toHaveLength(1);
     // A word is read whether it is handed to `t` or kept in a constant, and a family by its prefix.
     const keys = new Set([
       'common.list.count',

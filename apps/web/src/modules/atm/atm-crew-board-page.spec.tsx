@@ -32,6 +32,7 @@ import { cairoToday } from '../operations/lib/shipment-history';
 import { formatNumber } from '../../shared/lib/format';
 import { AtmCrewBoardPage } from './pages/AtmCrewBoardPage';
 import { atmCrewBoardKey, atmCrewContextKey } from './api/crew-queries';
+import { withReaderDigits } from '../../shared/lib/reader-digits-fixture';
 
 const read = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
@@ -883,7 +884,12 @@ describe('§21 — the reserve on the board', () => {
     expect(tail).toBeGreaterThan(leaders.indexOf(`data-crew-chip="${L1}"`));
     expect(leaders.indexOf(`data-crew-chip="${R1}"`)).toBeGreaterThan(tail);
     expect(leaders.indexOf(`data-crew-chip="${R2}"`)).toBeGreaterThan(tail);
-    expect(text(leaders)).toContain(t('atm.crew.pools.reserves', { count: '٢' }));
+    // The count in the reader's digits («الأرقام»): Latin by default, Arabic-Indic on request.
+    expect(text(leaders)).toContain(t('atm.crew.pools.reserves', { count: '2' }));
+    const arabic = withReaderDigits('arab', () =>
+      text(poolOf(render({ board: { people: withReserves() } }), 'captains')),
+    );
+    expect(arabic).toContain(t('atm.crew.pools.reserves', { count: '٢' }));
     for (const id of [R1, R2]) {
       const chip = tagOf(leaders, `data-crew-chip="${id}"`);
       expect(chip).toContain('data-role-tone="extra"');

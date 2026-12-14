@@ -118,7 +118,7 @@ export const MaintenancePlansPage = (): JSX.Element => {
     {
       key: 'intervalDays',
       header: t('it.plans.columns.interval'),
-      render: (plan) => t('it.plans.everyDays', { days: String(plan.intervalDays) }),
+      render: (plan) => t('it.plans.everyDays', { days: plan.intervalDays }),
     },
     {
       key: 'nextDueAt',

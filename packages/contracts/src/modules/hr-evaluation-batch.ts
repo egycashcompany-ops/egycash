@@ -11,7 +11,8 @@
 // Batches are PERMANENT: membership freezes at issue, items are voided (never removed), and the
 // collection is excluded from retention purge so the complete history stays available forever.
 import { z } from 'zod';
-import { objectId, PaginationQuerySchema, type LocalizedString } from '../common/index.js';
+import { NationalIdSchema, objectId, PaginationQuerySchema, type LocalizedString } from '../common/index.js';
+import { type ActorSnapshotDto } from '../platform/directory.js';
 import {
   BulkRequestBaseSchema,
   type PlacementDto,
@@ -298,6 +299,8 @@ export interface EvaluationBatchDto {
   };
   package: BatchPackageDto;
   returnedDocuments: BatchDocumentDto[];
+  /** People typed in by hand for THIS list only (security check). Never applicants, never in the cycle. */
+  manualEntries: BatchManualEntryDto[];
   issuedAt: string | null;
   issuedBy: string | null;
   closedAt: string | null;
@@ -311,7 +314,10 @@ export interface EvaluationBatchDto {
 }
 
 /** List rows never carry `items` (a batch may hold hundreds) — counts drive the table. */
-export type EvaluationBatchSummaryDto = Omit<EvaluationBatchDto, 'items' | 'returnedDocuments'>;
+export type EvaluationBatchSummaryDto = Omit<
+  EvaluationBatchDto,
+  'items' | 'returnedDocuments' | 'manualEntries'
+>;
 
 export interface BatchCandidateDto {
   applicantId: string;
@@ -393,3 +399,57 @@ export const SetBatchItemAddressSchema = z
   })
   .strict();
 export type SetBatchItemAddress = z.infer<typeof SetBatchItemAddressSchema>;
+
+// ── Manual entries (security check only) ────────────────────────────────────
+
+/**
+ * Add a person to ONE security-check list by hand: someone who is not an applicant (or not in this
+ * cycle) but must be on the sheet that goes out. The entry lives on the batch and nowhere else — it
+ * opens no applicant, no evaluation, no timeline entry, and it prints with the applicants on the
+ * PDF, followed by its front-of-card image. Multipart (`file` = the card front), so `version`
+ * is coerced.
+ */
+export const AddBatchManualEntrySchema = z
+  .object({
+    name: z.string().trim().min(2).max(200),
+    position: z.string().trim().max(200).optional(),
+    nationalId: NationalIdSchema,
+    address: z.string().trim().min(2).max(500),
+    motherName: z.string().trim().min(2).max(200),
+    version: z.coerce.number().int().min(0),
+  })
+  .strict();
+export type AddBatchManualEntry = z.infer<typeof AddBatchManualEntrySchema>;
+
+export const RemoveBatchManualEntrySchema = z.object({ version: z.number().int().min(0) }).strict();
+export type RemoveBatchManualEntry = z.infer<typeof RemoveBatchManualEntrySchema>;
+
+export interface BatchManualEntryDto {
+  id: string;
+  name: string;
+  position: string | null;
+  nationalIdMasked: string;
+  address: string;
+  motherName: string;
+  /** The front of the national-ID card, filed under the batch. */
+  cardFileId: string | null;
+  addedBy: string | null;
+  addedAt: string;
+}
+
+/** What the batch page's «السجل» shows: one act on the hand-added list, from the audit trail. */
+export const BATCH_MANUAL_ENTRY_ACTS = ['added', 'removed', 'cardViewed'] as const;
+export type BatchManualEntryAct = (typeof BATCH_MANUAL_ENTRY_ACTS)[number];
+
+export interface BatchManualEntryActivityDto {
+  id: string;
+  act: BatchManualEntryAct;
+  entryId: string | null;
+  /** The person as recorded at the time — a removed person keeps their name here. */
+  name: string | null;
+  /** Masked when it was written; the whole number is never in the trail. */
+  nationalIdMasked: string | null;
+  /** Who did it, as they were then. */
+  actor: ActorSnapshotDto | null;
+  at: string;
+}

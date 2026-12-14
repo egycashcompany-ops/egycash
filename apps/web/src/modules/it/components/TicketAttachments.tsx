@@ -22,7 +22,7 @@ import { EmptyState } from '../../../shared/ui/states/EmptyState';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { DownloadIcon, FileIcon, UploadIcon } from '../../../shared/ui/icons';
-import { formatDateTime } from '../../../shared/lib/format';
+import { formatDateTime, toReaderDigits, toReaderNumeral } from '../../../shared/lib/format';
 import { get } from '../../../shared/lib/api-client';
 import {
   useItCommentAttachments,
@@ -33,10 +33,11 @@ import {
 } from '../api/it-queries';
 
 /** Bytes → something a human reads. Presentation only; the server owns the limit. */
-const humanSize = (bytes: number): string => {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
+/** «340 KB», in the reader's digits (the units stay as written). */
+const humanSize = (bytes: number, locale: Locale): string => {
+  if (bytes < 1024) return toReaderDigits(`${bytes} B`, locale);
+  if (bytes < 1024 * 1024) return toReaderDigits(`${Math.round(bytes / 1024)} KB`, locale);
+  return `${toReaderNumeral(Math.round((bytes / (1024 * 1024)) * 10) / 10, locale)} MB`;
 };
 
 export const TicketAttachments = ({ ticketId }: { ticketId: string }): JSX.Element => {
@@ -136,7 +137,7 @@ export const TicketAttachments = ({ ticketId }: { ticketId: string }): JSX.Eleme
                 {file.displayName}
               </span>
               <span className="shrink-0 text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                {humanSize(file.size)}
+                {humanSize(file.size, locale)}
               </span>
               <span className="hidden shrink-0 text-xs tabular-nums text-slate-500 sm:inline dark:text-slate-400">
                 {formatDateTime(file.uploadedAt, locale)}

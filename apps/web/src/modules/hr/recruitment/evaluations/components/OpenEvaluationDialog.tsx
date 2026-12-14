@@ -9,7 +9,7 @@ import { useAppSelector } from '../../../../../store';
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Button } from '../../../../../shared/ui/Button';
 import { Field, Select } from '../../../../../shared/ui/form';
-import { localized } from '../../../../../shared/lib/format';
+import { localized, toReaderNumeral } from '../../../../../shared/lib/format';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { ApplicantPicker } from '../../shared/ApplicantPicker';
 import { useApplicantSearch } from '../../interviews/api/interview-queries';
@@ -102,7 +102,7 @@ export const OpenEvaluationDialog = ({
             <option value="">{t('offers.form.selectRef')}</option>
             {(phases.data ?? []).map((p) => (
               <option key={p.id} value={p.id}>
-                {p.order}. {localized(p.name, locale)}
+                {toReaderNumeral(p.order, locale)}. {localized(p.name, locale)}
                 {p.driversOnly ? ` (${t('evaluations.phase.driversOnly')})` : ''}
               </option>
             ))}

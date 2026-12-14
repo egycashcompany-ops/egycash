@@ -11,10 +11,14 @@
 //   2. **It takes effect from BOTH paths.** The administrator's edit and the user's own change
 //      write the same field, and until this phase only the placement fields dropped the snapshot —
 //      so an administrator switching someone's language left it stale. Asserted for both.
-//   3. **The audit trail is complete for `locale` and silent for the other two.** `locale` is in
+//   3. **The audit trail is complete for `locale` and silent for the others.** `locale` is in
 //      `auditSnapshot`, so an admin edit was already recorded; a self-service write that skipped
 //      the record would leave a partial trail on an audited field, which reads as "never changed".
 //      `theme` and `navLayout` carry no entry — presentation is not an act on the record.
+//
+// «الأرقام» (`digits`, 8 December 2026) joined `theme` and `navLayout` on the same footing: stored
+// on the account, validated by the shared schema, Latin (`latn`) for an account that never chose —
+// the owner's default for everyone — and, being presentation, neither audited nor cached.
 //
 // The screens that call this are proven separately in `apps/web`; nothing here goes through them.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
@@ -30,6 +34,7 @@ import { userService } from '../../src/platform/users';
 import { authService } from '../../src/platform/auth';
 import { settingsService } from '../../src/platform/settings';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
+import { UserModel } from '../../src/platform/users/user.model';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { getCache } from '../../src/infrastructure/redis/cache';
 import { userSnapshotKey } from '../../src/platform/auth/user-snapshot-cache';
@@ -158,15 +163,20 @@ beforeEach(async () => {
   await getCache().delByPrefix('rl:');
 });
 
-describe('the account carries all three preferences', () => {
-  it('answers the shipped defaults for an account that predates them', async () => {
+describe('the account carries its preferences', () => {
+  it('answers the shipped defaults for a new account', async () => {
     const me = await readMe();
     expect(me.navLayout).toBe('launchpad');
     expect(me.theme).toBe('system');
     expect(me.locale).toBe('ar');
+    // «الأرقام»: Latin for a new account — stored so by the model's default, not only answered so
+    // by `buildMe`'s fallback for an old row (that is the next block's case).
+    expect(me.digits).toBe('latn');
+    const stored = await UserModel.findById(adminId).lean().exec();
+    expect((stored as { preferences?: { digits?: unknown } }).preferences?.digits).toBe('latn');
   });
 
-  it('saves one preference without disturbing the other two', async () => {
+  it('saves one preference without disturbing the others', async () => {
     expect((await patch({ theme: 'dark' })).status).toBe(200);
     let me = await readMe();
     expect(me.theme).toBe('dark');
@@ -179,7 +189,7 @@ describe('the account carries all three preferences', () => {
     expect(me.theme).toBe('dark'); // still there — the second write did not clear the first
   });
 
-  it('saves all three in one call and survives a fresh /me', async () => {
+  it('saves the layout, the theme and the language in one call and survives a fresh /me', async () => {
     const response = await patch({ navLayout: 'launchpad', theme: 'light', locale: 'en' });
     expect(response.status).toBe(200);
     // The response is the whole `me`, so the client never has to guess what else moved.
@@ -196,6 +206,79 @@ describe('the account carries all three preferences', () => {
   it('stores `system` rather than resolving it', async () => {
     expect((await patch({ theme: 'system' })).status).toBe(200);
     expect((await readMe()).theme).toBe('system');
+  });
+});
+
+describe('«الأرقام» — the digits preference', () => {
+  // The estate on the day this ships: no account has the path at all. A Mongoose default does not
+  // fill a `.lean()` read of such a row, so this removes the path outright and reads it back.
+  it('answers `latn` for an account that has never chosen', async () => {
+    await UserModel.updateOne({ _id: adminId }, { $unset: { 'preferences.digits': 1 } }).exec();
+    const stored = await UserModel.findById(adminId).lean().exec();
+    expect((stored as { preferences?: { digits?: unknown } }).preferences?.digits).toBeUndefined();
+    expect((await readMe()).digits).toBe('latn');
+  });
+
+  it('saves digits alone without disturbing the other three, and survives a fresh /me', async () => {
+    const before = await readMe();
+    const response = await patch({ digits: 'arab' });
+    expect(response.status).toBe(200);
+    expect(data<MeDto>(response).digits).toBe('arab');
+
+    const me = await readMe();
+    expect(me.digits).toBe('arab');
+    expect([me.navLayout, me.theme, me.locale]).toEqual([
+      before.navLayout,
+      before.theme,
+      before.locale,
+    ]);
+  });
+
+  it('keeps the stored digits when another preference is saved', async () => {
+    expect((await patch({ digits: 'arab' })).status).toBe(200);
+    expect((await patch({ theme: 'light' })).status).toBe(200);
+    expect((await readMe()).digits).toBe('arab');
+  });
+
+  it('goes back to Latin when the user chooses it', async () => {
+    expect((await patch({ digits: 'arab' })).status).toBe(200);
+    expect((await patch({ digits: 'latn' })).status).toBe(200);
+    expect((await readMe()).digits).toBe('latn');
+  });
+
+  it('saves all four in one call', async () => {
+    const response = await patch({
+      navLayout: 'rail',
+      theme: 'dark',
+      locale: 'ar',
+      digits: 'arab',
+    });
+    expect(response.status).toBe(200);
+    const me = await readMe();
+    expect([me.navLayout, me.theme, me.locale, me.digits]).toEqual(['rail', 'dark', 'ar', 'arab']);
+    expect((await patch({ digits: 'latn' })).status).toBe(200);
+  });
+
+  it.each([
+    ['an unknown system', { digits: 'deva' }],
+    ['a near miss', { digits: 'arabic' }],
+    ['the wrong type', { digits: 1 }],
+    ['null', { digits: null }],
+  ])('refuses %s', async (_why, body) => {
+    expect((await patch(body)).status).toBe(400);
+  });
+
+  // Presentation, like theme and navLayout: no audit entry and no cached snapshot to drop.
+  it('records nothing in the audit trail and keeps the auth snapshot', async () => {
+    await readMe();
+    expect(await getCache().get(userSnapshotKey(adminId))).not.toBeNull();
+    const before = await AuditLogModel.countDocuments({ 'entityRef.entityId': adminId }).exec();
+    expect((await patch({ digits: 'arab' })).status).toBe(200);
+    expect((await patch({ digits: 'latn' })).status).toBe(200);
+    expect(await AuditLogModel.countDocuments({ 'entityRef.entityId': adminId }).exec()).toBe(
+      before,
+    );
+    expect(await getCache().get(userSnapshotKey(adminId))).not.toBeNull();
   });
 });
 
@@ -305,11 +388,12 @@ describe('what the endpoint refuses', () => {
   });
 
   // The reason this endpoint needs no permission: the subject is always the caller, and nothing
-  // outside the three named fields can ride along.
-  it('refuses a field that would reach past the three preferences', async () => {
+  // outside the four named fields can ride along.
+  it('refuses a field that would reach past the four preferences', async () => {
     expect((await patch({ locale: 'en', isPrivileged: true })).status).toBe(400);
     expect((await patch({ theme: 'dark', permissions: {} })).status).toBe(400);
     expect((await patch({ navLayout: 'rail', passwordHash: 'x' })).status).toBe(400);
+    expect((await patch({ digits: 'arab', status: 'active' })).status).toBe(400);
   });
 
   it('refuses an unauthenticated caller', async () => {

@@ -6,7 +6,8 @@
 // organization-wide grant; a group counts and previews exactly (filter ∪ include) − exclude, employed
 // people only; nobody can add themselves as an officer, yet a group that already names them stays
 // theirs to edit; an officer must be an active employee login; a stale edit is refused; a delete
-// is final.
+// is final. The list counts each active group's unsettled days and members with no working hours,
+// and naming a person hands them the officer key, which a delete takes back.
 //
 // Every role, account and employee below is invented.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
@@ -15,11 +16,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
+  HrAttendanceSettingKeys,
   SettingKeys,
   platformPermissions,
   type StatusOfficerGroupDto,
   type StatusOfficerGroupPreviewDto,
   type StatusOfficerNamedEmployeeDto,
+  type WorkCalendarDto,
 } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
 import { buildApp } from '../../src/app';
@@ -30,8 +33,21 @@ import { userService } from '../../src/platform/users';
 import { UserModel } from '../../src/platform/users/user.model';
 import { settingsService } from '../../src/platform/settings';
 import { RoleModel, type RoleDoc } from '../../src/platform/rbac/role.model';
+import { RoleAssignmentModel } from '../../src/platform/rbac/role-assignment.model';
+import { SettingValueModel } from '../../src/platform/settings/setting-value.model';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
+import { getCache } from '../../src/infrastructure/redis/cache';
+import {
+  addDays,
+  cairoToday,
+  dateOnlyIso,
+  isoWeekday,
+} from '../../src/modules/hr/shared/business-date';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import {
+  STATUS_OFFICER_ROLE,
+  listingFromOf,
+} from '../../src/modules/hr/attendance/status-officers';
 import { HrGoLiveRunModel } from '../../src/modules/hr/go-live/go-live-run.model';
 import {
   HR_STATUS_OFFICER_GRANTS_MARK,
@@ -165,6 +181,20 @@ const roleDoc = async (id: string): Promise<RoleDoc> => {
   const doc = await RoleModel.findById(id).lean<RoleDoc>().exec();
   expect(doc).not.toBeNull();
   return doc as RoleDoc;
+};
+
+/** Does this login hold the officer key, through the managed role the groups hand out (§4.2)? */
+const officerGrantHeldBy = async (userId: string): Promise<boolean> => {
+  const role = await RoleModel.findOne({ key: STATUS_OFFICER_ROLE.key }).lean().exec();
+  if (role === null) return false;
+  return (
+    (await RoleAssignmentModel.exists({
+      userId: new Types.ObjectId(userId),
+      roleId: role._id,
+      scope: 'own',
+      isDeleted: false,
+    }).exec()) !== null
+  );
 };
 
 const codesOf = (body: unknown): string[] =>
@@ -337,6 +367,8 @@ describe('a group', () => {
     const dto = (created.body as { data: StatusOfficerGroupDto }).data;
     expect(dto.memberCount).toBe(3);
     expect(dto.officers.map((officer) => officer.userId)).toEqual([officerId]);
+    // An active group's save answers without the counts too: only the list pays for the range scan.
+    expect(dto).toMatchObject({ unsettledDayCount: null, noWorkingHoursCount: null });
     groupId = dto.id;
     version = dto.version;
   });
@@ -421,10 +453,111 @@ describe('a group', () => {
     expect(res.status).toBe(409);
   });
 
+  it('hands the officer key to the people it names, and to nobody else', async () => {
+    expect(await officerGrantHeldBy(officerId)).toBe(true);
+    expect(await officerGrantHeldBy(hrOrgId)).toBe(true);
+    // Refused above, so never named.
+    expect(await officerGrantHeldBy(systemLoginId)).toBe(false);
+  });
+
+  it('counts, on the list only, an active group’s unsettled days and members with no working hours', async () => {
+    // Branch B's default pattern switched off: a member filed there has no working hours today,
+    // and no unsettled day either — nobody said when they were due.
+    const pattern = HrAttendanceSettingKeys.DefaultPatternEnabled;
+    const ctx: AuthContext = {
+      userId: new Types.ObjectId().toString(),
+      sessionId: 'seed',
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+      locale: 'en',
+      permissions: { 'setting.edit': 'organization' },
+      permissionVersion: 1,
+      isPrivileged: true,
+    };
+    await settingsService.set(ctx, {
+      key: pattern,
+      scope: 'branch',
+      scopeRef: branchBId,
+      value: false,
+    });
+    const inactive = await call('post', '/groups', adminToken).send(
+      groupBody({ name: 'متوقفة', isActive: false }),
+    );
+    expect(inactive.status, JSON.stringify(inactive.body)).toBe(201);
+    const inactiveDto = (inactive.body as { data: StatusOfficerGroupDto }).data;
+    try {
+      // A single read and a save answer without the counts: they do not pay for a range scan.
+      expect(inactiveDto).toMatchObject({ unsettledDayCount: null, noWorkingHoursCount: null });
+      const one = await call('get', `/groups/${groupId}`, adminToken);
+      expect(one.status).toBe(200);
+      const current = (one.body as { data: StatusOfficerGroupDto }).data;
+      expect(current).toMatchObject({ unsettledDayCount: null, noWorkingHoursCount: null });
+      // The save puts back the draft the group was made with — the edits above sent no names —
+      // so its members are two from branch A and the one named from branch B.
+      const saved = await call('patch', `/groups/${groupId}`, adminToken).send(
+        groupBody({
+          name: current.name,
+          officerUserIds: current.officerUserIds,
+          includeEmployeeIds: [employeeInB],
+          excludeEmployeeIds: [employeesA[0]],
+          version: current.version,
+        }),
+      );
+      expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+      expect((saved.body as { data: StatusOfficerGroupDto }).data).toMatchObject({
+        memberCount: 3,
+        unsettledDayCount: null,
+        noWorkingHoursCount: null,
+      });
+
+      // The listing range up to yesterday: today's hours may not be over.
+      const today = cairoToday();
+      const from = listingFromOf(today);
+      const calendarRes = await request(app)
+        .get(`/api/v1/hr/work-calendar?from=${dateOnlyIso(from)}&to=${dateOnlyIso(today)}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(calendarRes.status).toBe(200);
+      const calendar = calendarRes.body.data as WorkCalendarDto;
+      const holidays = new Set(calendar.holidays.map((holiday) => holiday.date.slice(0, 10)));
+      let workdays = 0;
+      for (let day = from; day < today; day = addDays(day, 1)) {
+        const off =
+          calendar.weekendDays.includes(isoWeekday(day)) || holidays.has(dateOnlyIso(day));
+        if (!off) workdays += 1;
+      }
+
+      const list = await call('get', '/groups', adminToken);
+      expect(list.status).toBe(200);
+      const byId = new Map(
+        (list.body as { data: StatusOfficerGroupDto[] }).data.map((group) => [group.id, group]),
+      );
+      // Branch A's two were due every workday, and nobody punched or decided anything.
+      expect(byId.get(groupId)).toMatchObject({
+        memberCount: 3,
+        unsettledDayCount: 2 * workdays,
+        noWorkingHoursCount: 1,
+      });
+      expect(byId.get(inactiveDto.id)).toMatchObject({
+        unsettledDayCount: null,
+        noWorkingHoursCount: null,
+      });
+    } finally {
+      await SettingValueModel.deleteMany({ key: pattern }).exec();
+      await getCache().delByPrefix(`settings:${pattern}:`);
+      expect((await call('delete', `/groups/${inactiveDto.id}`, adminToken)).status).toBe(204);
+    }
+  });
+
   it('is gone once deleted', async () => {
     expect((await call('delete', `/groups/${groupId}`, adminToken)).status).toBe(204);
     expect((await call('get', `/groups/${groupId}`, adminToken)).status).toBe(404);
     const list = await call('get', '/groups', adminToken);
     expect((list.body as { data: StatusOfficerGroupDto[] }).data).toEqual([]);
+  });
+
+  it('takes the officer key back from everybody it named', async () => {
+    expect(await officerGrantHeldBy(officerId)).toBe(false);
+    expect(await officerGrantHeldBy(hrOrgId)).toBe(false);
   });
 });

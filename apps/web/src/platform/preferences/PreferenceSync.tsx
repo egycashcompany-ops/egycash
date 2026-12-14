@@ -18,6 +18,7 @@
 // is the only store the pre-sign-in screens have. It is no longer the source of truth.
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useAppDispatch, useAppSelector } from '../../store';
+import { setDigits } from '../../store/digitsSlice';
 import { setLocale } from '../../store/localeSlice';
 import { setTheme } from '../../store/uiSlice';
 import { decidePreferenceSync } from './preference-sync';
@@ -32,6 +33,7 @@ export const PreferenceSync = ({ children }: { children: ReactNode }): JSX.Eleme
     synced.current = decision.syncedId;
     if (decision.locale !== undefined) dispatch(setLocale(decision.locale));
     if (decision.theme !== undefined) dispatch(setTheme(decision.theme));
+    if (decision.digits !== undefined) dispatch(setDigits(decision.digits));
   }, [me, dispatch]);
 
   return <>{children}</>;

@@ -171,9 +171,9 @@ describe('the toast, in Arabic’s count forms', () => {
   it('counts the assets moved as Arabic counts them', () => {
     expect(assetsMovedWords(t, 'ar', 1, 'أكتوبر')).toBe('نُقل أصل واحد إلى أكتوبر');
     expect(assetsMovedWords(t, 'ar', 2, 'أكتوبر')).toBe('نُقل أصلان إلى أكتوبر');
-    expect(assetsMovedWords(t, 'ar', 5, 'أكتوبر')).toBe('نُقل ٥ أصول إلى أكتوبر');
-    expect(assetsMovedWords(t, 'ar', 12, 'أكتوبر')).toBe('نُقل ١٢ أصلًا إلى أكتوبر');
-    expect(assetsMovedWords(t, 'ar', 100, 'أكتوبر')).toBe('نُقل ١٠٠ أصل إلى أكتوبر');
+    expect(assetsMovedWords(t, 'ar', 5, 'أكتوبر')).toBe('نُقل 5 أصول إلى أكتوبر');
+    expect(assetsMovedWords(t, 'ar', 12, 'أكتوبر')).toBe('نُقل 12 أصلًا إلى أكتوبر');
+    expect(assetsMovedWords(t, 'ar', 100, 'أكتوبر')).toBe('نُقل 100 أصل إلى أكتوبر');
   });
 
   it('and in English', () => {

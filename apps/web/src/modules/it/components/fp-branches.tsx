@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type ItFpMachineDto, type ItFpServerDto, type Locale } from '@ecms/contracts';
 import { cn } from '../../../shared/lib/cn';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatDateTime, formatNumber } from '../../../shared/lib/format';
 import { SideLayer } from '../../../shared/ui/SideLayer';
 import { CalendarIcon, CogIcon, EditIcon, LinkIcon, PlusIcon } from '../../../shared/ui/icons';
 import { Input } from '../../../shared/ui/form';
@@ -362,10 +362,10 @@ export const MachinePanel = ({
                         `${SYNC_STATES.includes(lastSync.status) ? t(`it.fp.sync.${lastSync.status}`) : lastSync.status} · ${since(synced, now, t, locale) ?? ''}`
                       : synced
                         ? t('it.fp.tile.synced', {
-                            time: new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+                            time: formatDateTime(new Date(synced), locale, {
                               hour: '2-digit',
                               minute: '2-digit',
-                            }).format(new Date(synced)),
+                            }),
                             ago: since(synced, now, t, locale) ?? '',
                           })
                         : t('it.fp.tile.neverSynced')}

@@ -5,11 +5,14 @@ import {
   type ApplicantFolderFileDto,
   type ApplicantFolderFileKind,
   type FileDto,
+  type Locale,
 } from '@ecms/contracts';
 import { useEffect, useState } from 'react';
 import { useT } from '../../../../../platform/localization/useT';
 import { fetchBlob } from '../../../../../shared/lib/api-client';
 import { cn } from '../../../../../shared/lib/cn';
+import { formatNumber, toReaderNumeral } from '../../../../../shared/lib/format';
+import { useAppSelector } from '../../../../../store';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { DownloadIcon, FileIcon, ImageIcon } from '../../../../../shared/ui/icons';
 import { type CardTileKind } from './applicant-folder-groups';
@@ -93,10 +96,18 @@ const useObjectUrl = (fileId: string | null): string | null => {
   return url;
 };
 
-export const sizeOf = (bytes: number): string =>
+/** «1.4 MB»: one decimal always, never grouped — what `toFixed(1)` wrote — in the reader's digits. */
+const MEGABYTES = {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  useGrouping: false,
+} as const;
+
+/** A file's size as a person reads it — «1.4 MB», «320 KB» — in the reader's digits. */
+export const sizeOf = (bytes: number, locale: Locale): string =>
   bytes >= 1024 * 1024
-    ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    ? `${formatNumber(bytes / 1024 / 1024, locale, MEGABYTES)} MB`
+    : `${toReaderNumeral(Math.max(1, Math.round(bytes / 1024)), locale)} KB`;
 
 /** The image itself, with a quiet placeholder until (or unless) it loads. */
 export const Preview = ({
@@ -223,6 +234,7 @@ export const FileRow = ({
   code: string;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const saveOne = useSaveOne();
   const edit = useFolderEdit();
   // A handed-in paper can be swapped for a clearer copy, or taken out.
@@ -254,7 +266,7 @@ export const FileRow = ({
           {item.file.displayName}
         </span>
         <span className="block text-xs text-slate-500 dark:text-slate-400">
-          {t(`hr.applicantFolders.kind.${item.kind}`)} · {sizeOf(item.file.size)}
+          {t(`hr.applicantFolders.kind.${item.kind}`)} · {sizeOf(item.file.size, locale)}
         </span>
       </span>
       <span className="flex shrink-0 flex-wrap items-center justify-end gap-2">

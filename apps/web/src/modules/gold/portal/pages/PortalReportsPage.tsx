@@ -19,7 +19,7 @@ import { LoadingState } from '../../../../shared/ui/states/LoadingState';
 import { PrinterIcon } from '../../../../shared/ui/icons';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { metalLabel, metalOptions } from '../../components/gold-labels';
-import { fmtDecimal2, fmtNumber } from '../../lib/gold-format';
+import { fmtDecimal2, fmtDigits, fmtNumber } from '../../lib/gold-format';
 import { printFundClosingHtml, printReportHtml } from '../../lib/gold-print';
 import {
   useGoldPortalClosing,
@@ -28,6 +28,7 @@ import {
 } from '../api/portal-queries';
 import { PortalSection } from '../PortalList';
 import { useRememberedFilters } from '../../../../shared/lib/useRememberedFilters';
+import { withLatinFigures } from '../../../../shared/lib/format';
 
 /**
  * Remembered across visits, PER TAB: only the metal. The reporting PERIOD stays local and
@@ -121,28 +122,31 @@ const MovementReport = ({
   ];
 
   const print = (): void => {
-    const opened = printReportHtml({
-      title: t('gold.reports.movementTitle', { metal: metalLabel(t, metalType) }),
-      subtitle: t('gold.reports.period', { from: fromMonth, to: toMonth, year }),
-      table: {
-        head,
-        rows: rows.map(asRow),
-        ...(totals === undefined
-          ? {}
-          : {
-              total: [
-                t('gold.reports.grandTotal'),
-                fmtNumber(totals.inCount),
-                fmtNumber(totals.outCount),
-                num(totals.inWeight),
-                num(totals.outWeight),
-                num(totals.netWeight),
-                fmtNumber(totals.balanceCount),
-                num(totals.balanceWeight),
-              ],
-            }),
-      },
-    });
+    // A paper is Latin for everyone, whoever prints it: its rows are built inside the wrap.
+    const opened = withLatinFigures(() =>
+      printReportHtml({
+        title: t('gold.reports.movementTitle', { metal: metalLabel(t, metalType) }),
+        subtitle: t('gold.reports.period', { from: fromMonth, to: toMonth, year }),
+        table: {
+          head,
+          rows: rows.map(asRow),
+          ...(totals === undefined
+            ? {}
+            : {
+                total: [
+                  t('gold.reports.grandTotal'),
+                  fmtNumber(totals.inCount),
+                  fmtNumber(totals.outCount),
+                  num(totals.inWeight),
+                  num(totals.outWeight),
+                  num(totals.netWeight),
+                  fmtNumber(totals.balanceCount),
+                  num(totals.balanceWeight),
+                ],
+              }),
+        },
+      }),
+    );
     announceIfBlocked(opened, t);
   };
 
@@ -211,7 +215,7 @@ const closingColumns = (t: ReturnType<typeof useT>): Column<GoldFundClosingMonth
   {
     key: 'month',
     header: t('gold.reports.monthYear'),
-    render: (r) => `${String(r.year)}-${String(r.month).padStart(2, '0')}`,
+    render: (r) => fmtDigits(`${String(r.year)}-${String(r.month).padStart(2, '0')}`),
   },
   {
     key: 'inCount',
@@ -265,10 +269,13 @@ const ClosingReport = ({
   const columns = closingColumns(t);
 
   const print = (): void => {
-    const opened = printFundClosingHtml({
-      metalLabel: metalLabel(t, metalType),
-      funds: funds.map((fund) => ({ name: fund.name, rows: fund.rows })),
-    });
+    // A paper is Latin for everyone, whoever prints it: its rows are built inside the wrap.
+    const opened = withLatinFigures(() =>
+      printFundClosingHtml({
+        metalLabel: metalLabel(t, metalType),
+        funds: funds.map((fund) => ({ name: fund.name, rows: fund.rows })),
+      }),
+    );
     announceIfBlocked(opened, t);
   };
 

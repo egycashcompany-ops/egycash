@@ -53,6 +53,7 @@ import {
   toggleChoice,
   type CrewDepartmentChoice,
 } from '../lib/crew-departments';
+import { toReaderNumeral } from '../../../shared/lib/format';
 
 /** The setting's value, defended against a shape the server should never send but might. */
 const configuredIds = (value: unknown): string[] =>
@@ -309,6 +310,7 @@ const ChoiceTile = ({
   onToggle: () => void;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   const branchList = choice.branches.map(
     (branch) => branch.name ?? t('operations.crew.departments.unnamedBranch'),
   );
@@ -362,7 +364,7 @@ const ChoiceTile = ({
           title={t('operations.crew.departments.branches', { count: choice.branches.length })}
         >
           <BuildingIcon className="h-3 w-3" />
-          <span aria-hidden="true">{choice.branches.length}</span>
+          <span aria-hidden="true">{toReaderNumeral(choice.branches.length, locale)}</span>
           <span className="sr-only">
             {t('operations.crew.departments.branches', { count: choice.branches.length })}
           </span>

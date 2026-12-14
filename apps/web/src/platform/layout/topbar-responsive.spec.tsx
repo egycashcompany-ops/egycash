@@ -23,6 +23,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type MeDto } from '@ecms/contracts';
 import { localeSlice } from '../../store/localeSlice';
 import { uiSlice } from '../../store/uiSlice';
+import { digitsSlice } from '../../store/digitsSlice';
 import { authSlice } from '../../store/authSlice';
 import { Topbar } from './Topbar';
 
@@ -53,7 +54,12 @@ const me: MeDto = {
 
 const render = (): string => {
   const store = configureStore({
-    reducer: { locale: localeSlice.reducer, ui: uiSlice.reducer, auth: authSlice.reducer },
+    reducer: {
+      locale: localeSlice.reducer,
+      ui: uiSlice.reducer,
+      auth: authSlice.reducer,
+      digits: digitsSlice.reducer,
+    },
     preloadedState: {
       locale: { locale: 'ar' as const, dir: 'rtl' as const },
       ui: { theme: 'dark' as const, sidebarOpen: false },

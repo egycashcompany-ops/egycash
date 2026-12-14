@@ -22,7 +22,9 @@ import {
 } from '@ecms/contracts';
 import { useAppSelector } from '../../../../store';
 import { useT } from '../../../../platform/localization/useT';
+import { cn } from '../../../../shared/lib/cn';
 import { localized } from '../../../../shared/lib/format';
+import { pluralKey } from '../../../../shared/lib/plural';
 import { Field, Input, Checkbox } from '../../../../shared/ui/form';
 import { MultiSelect } from '../../../../shared/ui/MultiSelect';
 import { Spinner } from '../../../../shared/ui/Spinner';
@@ -185,6 +187,7 @@ export const GroupEditor = ({
     enabled: canPreview,
     staleTime: 15_000,
   });
+  const coversNobody = canPreview && preview.data?.memberCount === 0;
 
   return (
     <div className="space-y-5">
@@ -289,9 +292,16 @@ export const GroupEditor = ({
         onChange={(e) => set('isActive', e.target.checked)}
       />
 
+      {/* A group that covers nobody is a group that looks installed and does nothing: amber, as
+          RuleEditor's verdict shows an audience that reaches nobody. */}
       <section
         aria-live="polite"
-        className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm dark:border-slate-700 dark:bg-slate-800/40"
+        className={cn(
+          'space-y-2 rounded-lg border p-4 text-sm',
+          coversNobody
+            ? 'border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950'
+            : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/40',
+        )}
       >
         {!canPreview ? (
           <p className="text-slate-500 dark:text-slate-400">
@@ -303,10 +313,16 @@ export const GroupEditor = ({
           <p className="text-slate-500 dark:text-slate-400">
             {t('hr.statusOfficers.preview.failed')}
           </p>
+        ) : coversNobody ? (
+          <p className="font-medium text-amber-800 dark:text-amber-200">
+            {t('hr.statusOfficers.preview.count.none')}
+          </p>
         ) : (
           <>
             <p className="font-medium text-slate-800 dark:text-slate-100">
-              {t('hr.statusOfficers.preview.count', { count: String(preview.data.memberCount) })}
+              {t(pluralKey('hr.statusOfficers.preview.count', locale, preview.data.memberCount), {
+                count: preview.data.memberCount,
+              })}
             </p>
             {preview.data.sample.length > 0 && (
               <p className="text-xs text-slate-500 dark:text-slate-400">

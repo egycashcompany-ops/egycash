@@ -24,6 +24,7 @@ import { CheckIcon, CloseIcon } from '../../../../../shared/ui/icons';
 import { useDecideInterview, useSubmitEvaluation } from '../api/interview-queries';
 import { UserName } from './UserName';
 import { DISPLAY, EYEBROW, SHEET } from './InterviewRoom';
+import { useReaderNumeral } from '../../../../../shared/lib/figure-scope';
 
 const REC_STYLE: Record<InterviewRecommendation, string> = {
   recommend: 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
@@ -47,6 +48,7 @@ export const InterviewEvaluationPanel = ({
   canDecide: boolean;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const evaluate = useSubmitEvaluation(iv.id);
   const decide = useDecideInterview(iv.id);
   const [recommendation, setRecommendation] = useState<InterviewRecommendation | null>(mine?.recommendation ?? null);
@@ -162,7 +164,7 @@ export const InterviewEvaluationPanel = ({
                   <button
                     key={n}
                     type="button"
-                    aria-label={String(n)}
+                    aria-label={numeral(n)}
                     onMouseEnter={() => setHoverRating(n)}
                     onClick={() => setRating(rating === n ? null : n)}
                     className={cn(
@@ -173,7 +175,7 @@ export const InterviewEvaluationPanel = ({
                         : 'border-slate-200 text-slate-400 hover:border-brand-300 dark:border-slate-700',
                     )}
                   >
-                    {n}
+                    {numeral(n)}
                   </button>
                 ))}
               </div>

@@ -2,13 +2,16 @@
 // shows selected files with a remove affordance. Emits the current File[] on every change.
 // RTL-safe. Wire to the platform Files service in a feature's api/ layer.
 import { useRef, useState, type DragEvent } from 'react';
+import { type Locale } from '@ecms/contracts';
 import { useAppSelector } from '../../store';
 import { useT } from '../../platform/localization/useT';
 import { toast } from './toast/toast-store';
 import { cn } from '../lib/cn';
+import { formatNumber } from '../lib/format';
 import { UploadIcon, CloseIcon, FileIcon } from './icons';
 
-const formatSize = (bytes: number, locale: string): string => {
+// A file's size in the reader's digits («الأرقام»), through the shared counts formatter.
+const formatSize = (bytes: number, locale: Locale): string => {
   const units = ['B', 'KB', 'MB', 'GB'];
   let value = bytes;
   let unit = 0;
@@ -16,7 +19,7 @@ const formatSize = (bytes: number, locale: string): string => {
     value /= 1024;
     unit += 1;
   }
-  return `${new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 1 }).format(value)} ${units[unit] ?? 'B'}`;
+  return `${formatNumber(value, locale, { maximumFractionDigits: 1 })} ${units[unit] ?? 'B'}`;
 };
 
 export const FileUpload = ({

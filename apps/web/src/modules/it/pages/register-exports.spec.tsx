@@ -326,7 +326,10 @@ describe('the dashboard’s filters in the files', () => {
   });
 
   it('the asset register names «الضمان»', () => {
-    expect(handed(ASSETS, 'assetRegisterFilters')).toMatch(/\bwarranty: warrantyLabel,/u);
+    // Built inside the file's Latin (`withLatinFigures`), not taken from the screen's own label.
+    expect(handed(ASSETS, 'assetRegisterFilters')).toMatch(
+      /\bwarranty: warrantyDays === null \? '' : warrantyWithin\(t, locale, warrantyDays\),/u,
+    );
     expect(ASSETS).toContain('warrantyEndsWithinDays: warrantyDays ?? undefined');
   });
 });

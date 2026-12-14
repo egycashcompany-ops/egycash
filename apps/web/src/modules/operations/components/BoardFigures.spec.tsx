@@ -9,7 +9,8 @@ import { configureStore } from '@reduxjs/toolkit';
 import { type OperationsCurrencyDto, type OperationsShipmentDto } from '@ecms/contracts';
 import { localeSlice } from '../../../store/localeSlice';
 import { translate } from '../../../platform/localization/i18n';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatNumber, formatPercent } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { otherCurrencies } from '../lib/day-board';
 import { BoardFigurePill, FIGURE_TONE, OtherCurrenciesList } from './BoardFigures';
 import { SHIPMENT_PATH } from './shipment-icons';
@@ -126,8 +127,28 @@ describe('OtherCurrenciesList — «كبرها وحسن الشكل»: a band, th
       cards.indexOf('data-other-currency="gbp"'),
     );
     expect(euro).toContain(translate('ar', 'operations.board.figures.inShipments.two'));
-    // 250,000 of 310,000.
-    expect(euro).toContain('81%');
+    // 250,000 of 310,000 — the percent sign the reader's number format writes (`formatPercent`).
+    expect(euro).toContain(formatPercent(81, 'ar'));
+    expect(euro).toContain('width:80.64');
+  });
+
+  it('writes the share in the reader’s digits («الأرقام»), the bar’s width as it was', () => {
+    const arab = withReaderDigits('arab', () =>
+      render(
+        <OtherCurrenciesList
+          cards={others.cards}
+          sum={others.sum}
+          shipments={others.shipments}
+          currencyOf={currencyOf}
+          locale="ar"
+        />,
+      ),
+    );
+    const euro = arab.slice(
+      arab.indexOf('data-other-currency="eur"'),
+      arab.indexOf('data-other-currency="gbp"'),
+    );
+    expect(euro).toContain('٨١٪');
     expect(euro).toContain('width:80.64');
   });
 

@@ -13,6 +13,7 @@ import {
   paperCells,
   type ConsumableRegisterContext,
 } from './consumable-register-export';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 const t = (key: string, params?: Record<string, string | number>): string =>
   translate('ar', key, params);
@@ -165,8 +166,21 @@ describe('the printed consumables register', () => {
   });
 
   it('writes the figures in the reader’s digits and marks a blank box with a dash', () => {
-    expect(report.rows[0]?.slice(5, 9)).toEqual(['١٣', '٤', '١', '٥']);
-    expect(report.rows[1]?.[5]).toBe('٠');
+    // «الأرقام»: Latin by default…
+    expect(report.rows[0]?.slice(5, 9)).toEqual(['13', '4', '1', '5']);
+    expect(report.rows[1]?.[5]).toBe('0');
+    // …and Latin for a reader who chose Arabic-Indic too: a file the browser makes is Latin for
+    // everyone, whoever makes it (the owner's answer C of 8 December 2026).
+    const arabic = withReaderDigits('arab', () =>
+      consumableRegisterReport(
+        [item(), item({ id: 'c-2', minQty: null, onHandQty: 0 })],
+        context,
+        'الأصناف النشطة',
+      ),
+    );
+    expect(arabic.rows[0]?.slice(5, 9)).toEqual(['13', '4', '1', '5']);
+    expect(arabic.rows[1]?.[5]).toBe('0');
+    expect(JSON.stringify(arabic)).not.toMatch(/[٠-٩٫٬٪]/u);
     expect(report.rows[1]?.[8]).toBe('—');
     for (const cell of report.rows[0] ?? []) expect(typeof cell).toBe('string');
   });

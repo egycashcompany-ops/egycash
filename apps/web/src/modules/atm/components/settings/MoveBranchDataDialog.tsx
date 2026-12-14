@@ -59,6 +59,13 @@ const LISTED = 10;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * How long a Full list import may sit `running` before the next one closes it — the server's
+ * `STALE_RUN_MS` (30 minutes, `apps/api/…/register/import/plan-import.ts`). A figure in the
+ * reader's digits, as the count beside it is, never one written into «… أكثر من 30 دقيقة».
+ */
+export const LAYOUT_IMPORT_STALE_MINUTES = 30;
+
 /** The collections holding rows, in the contract's order — a zero says nothing to the reader. */
 export const movedCollections = (counts: AtmBranchMoveCountsDto): AtmBranchMoveCollection[] =>
   ATM_BRANCH_MOVE_COLLECTIONS.filter((collection) => counts[collection] > 0);
@@ -98,7 +105,7 @@ export const blockerText = (
       ? shown
       : `${shown} ${t('atm.settings.move.more', { count: n(items.length - LISTED) })}`;
   };
-  const day = (value: string): string => (DAY.test(value) ? formatPaperDate(value) : value);
+  const day = (value: string): string => (DAY.test(value) ? formatPaperDate(value, locale) : value);
   const key = `atm.settings.move.blocker.${blocker.kind}`;
   switch (blocker.kind) {
     case 'machineActiveInBoth':
@@ -247,7 +254,11 @@ const PreviewBody = ({
           <ul className="list-disc space-y-0.5 ps-5 text-[13px]">
             {made.map((merge) => (
               <li key={merge} data-branch-move-merge={merge}>
-                {t(`atm.settings.move.merge.${merge}`, { count: n(merges[merge]), ...names })}
+                {t(`atm.settings.move.merge.${merge}`, {
+                  count: n(merges[merge]),
+                  minutes: LAYOUT_IMPORT_STALE_MINUTES,
+                  ...names,
+                })}
               </li>
             ))}
           </ul>

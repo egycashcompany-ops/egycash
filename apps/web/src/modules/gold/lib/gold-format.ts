@@ -1,40 +1,71 @@
 // Number, weight and date formatting for the Gold module — the gold system's `lib/format.js`,
 // carried across.
 //
-// Weights are grams with Latin digits, and dates are Arabic month names with Latin digits
-// (`ar-EG-u-nu-latn`). Both are deliberate and both are the gold system's: a vault operator reads
-// serial numbers and weights off a scale in Latin digits all day, and a receipt whose weight came
-// out in Arabic-Indic digits would not match the paper beside it.
-import { type GoldMetalType } from '@ecms/contracts';
+// Weights and counts are quantities, so they follow «الأرقام» like every other count (the owner's
+// decisions of 8 December 2026): Latin by default — what the gold system wrote, grouped as it
+// grouped them — and Arabic-Indic only for an Arabic reader who chose them. A paper is a file the
+// browser makes: `gold-print` builds it inside `withLatinFigures`, so a receipt's weights are Latin
+// for everyone, whoever prints it. Serial numbers are identifiers and are never reshaped.
+//
+// Dates are Arabic month names in either interface language, as the gold system wrote them. Their
+// digits follow «الأرقام» (the owner's decision of 8 December 2026) where the choice applies — the
+// Arabic interface: Latin by default, which is what the gold system wrote, Arabic-Indic only for a
+// reader who chose them. In the English interface they are Latin whatever the reader chose.
+import { type GoldMetalType, type Locale } from '@ecms/contracts';
+import { store } from '../../../store';
+import {
+  formatArabicDate,
+  formatNumber,
+  formatPercent,
+  toReaderDigits,
+  toReaderNumeral,
+} from '../../../shared/lib/format';
+
+/**
+ * The interface language, read at call time — the gold helpers below take no locale, as the gold
+ * system's did, and a change of language or digits re-renders the screen from the root.
+ */
+const interfaceLocale = (): Locale => store.getState().locale.locale;
 
 export const fmtNumber = (n: number | null | undefined): string =>
-  Number(n ?? 0).toLocaleString('en-US');
+  formatNumber(Number(n ?? 0), interfaceLocale());
 
 export const fmtWeightValue = (g: number | null | undefined): string =>
-  Number(g ?? 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+  formatNumber(Number(g ?? 0), interfaceLocale(), { maximumFractionDigits: 2 });
 
 export const fmtDecimal2 = (n: number | null | undefined): string =>
-  Number(n ?? 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-export const fmtKilos = (g: number | null | undefined): string =>
-  (Number(g ?? 0) / 1000).toLocaleString('en-US', {
+  formatNumber(Number(n ?? 0), interfaceLocale(), {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
 
-export const fmtDate = (iso: string | null | undefined): string =>
-  iso === null || iso === undefined || iso === ''
-    ? '—'
-    : new Date(iso).toLocaleDateString('ar-EG-u-nu-latn', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      });
+export const fmtKilos = (g: number | null | undefined): string =>
+  formatNumber(Number(g ?? 0) / 1000, interfaceLocale(), {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
-export const fmtDateTime = (iso: string | null | undefined): string =>
+/** A count as gold wrote it — no grouping — in the reader's digits (a row number, bars). */
+export const fmtCount = (n: number): string => toReaderNumeral(n, interfaceLocale());
+
+/** Text that already holds Latin digits — a month «2026-07», a chart tick «12K» — in the reader's. */
+export const fmtDigits = (text: string): string => toReaderDigits(text, interfaceLocale());
+
+/** A drawer's fill of 0–100, «57%» — the percent sign the reader's number format writes. */
+export const fmtPercent = (pct: number | null): string => formatPercent(pct, interfaceLocale());
+
+// The gold dates keep their Arabic month names whatever the interface language — as the gold
+// system's did. `locale` is the INTERFACE language: it decides the digits alone (the reader's in
+// Arabic, Latin in English), never the month names.
+export const fmtDate = (iso: string | null | undefined, locale: Locale): string =>
   iso === null || iso === undefined || iso === ''
     ? '—'
-    : new Date(iso).toLocaleString('ar-EG-u-nu-latn', {
+    : formatArabicDate(iso, locale, { year: 'numeric', month: 'short', day: 'numeric' });
+
+export const fmtDateTime = (iso: string | null | undefined, locale: Locale): string =>
+  iso === null || iso === undefined || iso === ''
+    ? '—'
+    : formatArabicDate(iso, locale, {
         year: 'numeric',
         month: 'short',
         day: 'numeric',

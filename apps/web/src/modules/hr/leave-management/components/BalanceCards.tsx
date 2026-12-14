@@ -4,9 +4,11 @@ import { useT } from '../../../../platform/localization/useT';
 import { Card, CardBody, ErrorState } from '../../../../shared/ui';
 import { useEmployeeLeaveBalances } from '../api/leave-queries';
 import { typeLabel } from './typeLabel';
+import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 
 export const BalanceCards = ({ employeeId, year }: { employeeId: string; year?: number }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const { data, isError, error, refetch } = useEmployeeLeaveBalances(employeeId, year);
   if (isError) {
     return <ErrorState error={error} onRetry={() => void refetch()} />;
@@ -22,16 +24,16 @@ export const BalanceCards = ({ employeeId, year }: { employeeId: string; year?: 
           <CardBody>
             <div className="flex items-baseline justify-between">
               <span className="text-sm font-medium">{typeLabel(t, b.typeCode)}</span>
-              <span className="text-xs text-slate-500">{b.year}</span>
+              <span className="text-xs text-slate-500">{numeral(b.year)}</span>
             </div>
             <div className="mt-2 text-2xl font-semibold">
-              {b.available}
+              {numeral(b.available)}
               <span className="ms-1 text-xs font-normal text-slate-500">{t('leave.balances.days')}</span>
             </div>
             <div className="mt-1 flex flex-wrap gap-3 text-xs text-slate-500">
-              <span>{t('leave.balances.granted')}: {b.granted + b.carriedOver + b.adjusted}</span>
-              <span>{t('leave.balances.reserved')}: {b.reserved}</span>
-              <span>{t('leave.balances.consumed')}: {b.consumed}</span>
+              <span>{t('leave.balances.granted')}: {numeral(b.granted + b.carriedOver + b.adjusted)}</span>
+              <span>{t('leave.balances.reserved')}: {numeral(b.reserved)}</span>
+              <span>{t('leave.balances.consumed')}: {numeral(b.consumed)}</span>
             </div>
           </CardBody>
         </Card>

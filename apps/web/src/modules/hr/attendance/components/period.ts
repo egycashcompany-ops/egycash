@@ -6,6 +6,7 @@
 // and midnight UTC — two hours every night in winter, three in summer, during which the sheet
 // would open on yesterday.
 import { type Locale } from '@ecms/contracts';
+import { formatDate } from '../../../../shared/lib/format';
 
 /** The four periods the screens offer. `custom` carries its own two dates. */
 export const PERIOD_KEYS = ['thisMonth', 'lastMonth', 'last30', 'custom'] as const;
@@ -57,8 +58,8 @@ const endOfMonth = (date: string): string => {
   return `${date.slice(0, 7)}-${String(last).padStart(2, '0')}`;
 };
 
-/** How many days `last30` spans, inclusive of today. */
-const LAST_N_DAYS = 30;
+/** How many days `last30` spans, inclusive of today — and the figure its label «آخر 30 يومًا» names. */
+export const LAST_N_DAYS = 30;
 
 /**
  * The dates a period key resolves to, on a given Cairo day.
@@ -81,11 +82,8 @@ export const periodRange = (
 
 /** `Mon, 19 Oct 2026 – Tue, 17 Nov 2026` — the daily record's subtitle. */
 export const rangeLabel = (range: PeriodRange, locale: Locale): string => {
-  const format = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
-    dateStyle: 'medium',
-    timeZone: 'UTC',
-  });
-  const at = (date: string): string => format.format(new Date(`${date}T00:00:00.000Z`));
+  const at = (date: string): string =>
+    formatDate(`${date}T00:00:00.000Z`, locale, { dateStyle: 'medium', timeZone: 'UTC' });
   return `${at(range.from)} – ${at(range.to)}`;
 };
 

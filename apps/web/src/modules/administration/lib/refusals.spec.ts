@@ -362,7 +362,7 @@ describe('a purchase request’s refusal, each detail in its place', () => {
     ]);
     // The submission's dialog shows no line: the line's words go to the alert, with its number.
     expect(requestRefusalAlert(lines, 'ar', t)).toBe(
-      t(`${R}.onLine`, { n: '٢', words: t(`${R}.itemInactive`) }),
+      t(`${R}.onLine`, { n: '2', words: t(`${R}.itemInactive`) }),
     );
     // The editor shows the line: the alert keeps the code's sentence, and the line its words.
     expect(requestRefusalAlert(lines, 'ar', t, (place) => 'line' in place)).toBe(
@@ -383,7 +383,7 @@ describe('a purchase request’s refusal, each detail in its place', () => {
     // Removed since the save: no box left beside it, so the alert says it with its number.
     const removed = linesShownOnForm(['new-1', 'a2'], [{ key: 'a2' }]);
     expect(requestRefusalAlert(retired, 'ar', t, removed)).toBe(
-      t(`${R}.onLine`, { n: '١', words: t(`${R}.itemInactive`) }),
+      t(`${R}.onLine`, { n: '1', words: t(`${R}.itemInactive`) }),
     );
     // A cut is never a line of the editor's.
     expect(onForm({ cut: 0 })).toBe(false);

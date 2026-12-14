@@ -41,6 +41,8 @@ import {
 } from '../lib/crew-board';
 import { CREW_DRAG_TYPE, CrewMemberCard } from './CrewMemberCard';
 import { CrewRosterNotice } from './CrewRosterNotice';
+import { toReaderNumeral } from '../../../shared/lib/format';
+import { useAppSelector } from '../../../store';
 
 /** One pool's narrowing: its own search and its own icon filters, as each legacy column had. */
 export interface PoolQuery {
@@ -97,6 +99,7 @@ const PoolColumn = ({
   hint: JSX.Element | null;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   const title = t(`operations.crew.pools.${kind}`);
   const narrowed = query.search.trim() !== '' || query.flags.length > 0;
 
@@ -114,7 +117,7 @@ const PoolColumn = ({
         <h2 className="flex items-baseline justify-between gap-2 text-sm font-semibold">
           <span>{title}</span>
           {ready && (
-            <span className="tabular-nums text-slate-500 dark:text-slate-400">({listed.length})</span>
+            <span className="tabular-nums text-slate-500 dark:text-slate-400">({toReaderNumeral(listed.length, locale)})</span>
           )}
         </h2>
         <Input

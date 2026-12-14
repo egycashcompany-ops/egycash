@@ -89,3 +89,34 @@ describe('locale', () => {
     expect((await me(undefined, 'en')).locale).toBe('en');
   });
 });
+
+// «الأرقام» (8 December 2026) — Latin is the owner's default for EVERY account, old and new. No
+// account has the path on the day it ships, so the `?? 'latn'` in `buildMe` answers for the whole
+// estate, exactly as the theme guard above does.
+describe('digits', () => {
+  it('answers `latn` for a row with no preferences object at all', async () => {
+    expect((await me(undefined)).digits).toBe('latn');
+  });
+
+  it('answers `latn` for a row that has navLayout and theme but no digits', async () => {
+    const result = await me({ navLayout: 'rail', theme: 'dark' });
+    expect(result.digits).toBe('latn');
+    expect(result.navLayout).toBe('rail');
+    expect(result.theme).toBe('dark');
+  });
+
+  it.each(['latn', 'arab'] as const)('returns the stored choice %s', async (digits) => {
+    expect((await me({ navLayout: 'launchpad', theme: 'system', digits })).digits).toBe(digits);
+  });
+
+  // The stored choice must not disturb the other three it sits beside.
+  it('keeps the other preferences and the language while returning the stored digits', async () => {
+    const result = await me({ navLayout: 'rail', theme: 'light', digits: 'arab' }, 'en');
+    expect(result).toMatchObject({
+      navLayout: 'rail',
+      theme: 'light',
+      digits: 'arab',
+      locale: 'en',
+    });
+  });
+});

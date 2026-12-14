@@ -109,14 +109,14 @@ describe('GoldBarsPage — the table', () => {
     state.meta = { page: 1, pageSize: 12, totalItems: 5, totalPages: 1 };
     const out = text(render(<GoldBarsPage />));
     // The shared pager prints its numbers in the locale's digits.
-    expect(out).not.toContain('صفحة ١ من ١');
+    expect(out).not.toContain('صفحة 1 من 1');
     expect(out).not.toContain('السابق');
   });
 
   it('shows the pager once there is a second page', () => {
     state.meta = { page: 1, pageSize: 12, totalItems: 20, totalPages: 2 };
     const out = text(render(<GoldBarsPage />));
-    expect(out).toContain('صفحة ١ من ٢');
+    expect(out).toContain('صفحة 1 من 2');
     expect(out).toContain('السابق');
   });
 });
@@ -144,8 +144,8 @@ describe('GoldBarsPage — a bar’s history', () => {
     };
     const out = text(render(<HistoryDialog barId="b-1" onClose={() => undefined} />));
     expect(out).toContain('سجل السبيكة SN-0001');
-    expect(out).toContain(`إدخال · RCV-0007 ${fmtDateTime('2026-12-01T10:00:00.000Z')}`);
-    expect(out).toContain(`تحويل · TRF-0012 ${fmtDateTime('2026-12-15T12:14:00.000Z')}`);
+    expect(out).toContain(`إدخال · RCV-0007 ${fmtDateTime('2026-12-01T10:00:00.000Z', 'ar')}`);
+    expect(out).toContain(`تحويل · TRF-0012 ${fmtDateTime('2026-12-15T12:14:00.000Z', 'ar')}`);
   });
 
   it('prints an action it has no word for as stored, never as a catalog key', () => {

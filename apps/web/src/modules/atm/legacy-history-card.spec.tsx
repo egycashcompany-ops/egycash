@@ -221,7 +221,7 @@ describe('the legacy history card', () => {
       /<button[^>]*disabled=""[^>]*data-legacy-action="resume"/u.test(rowOf(html, 'alex')),
     ).toBe(true);
     expect(rowOf(html, 'alex')).toContain(
-      t('atm.settings.legacy.runningElsewhere', { done: '٦٣٬٤٣١', total: '١٢٦٬١٠٢' }),
+      t('atm.settings.legacy.runningElsewhere', { done: '63,431', total: '126,102' }),
     );
     expect(actions('tanta')).toEqual(['resume', 'preview', 'undo']);
   });
@@ -255,10 +255,10 @@ describe('the legacy history card', () => {
   it('a run this window stopped is paused, whatever the server’s two minutes still say', () => {
     const entry = source({ lastRun: run({ state: 'running', active: true }) });
     expect(legacySourceStatus(entry, t, 'ar')).toContain(
-      t('atm.settings.legacy.runningElsewhere', { done: '٦٣٬٤٣١', total: '١٢٦٬١٠٢' }),
+      t('atm.settings.legacy.runningElsewhere', { done: '63,431', total: '126,102' }),
     );
     expect(legacySourceStatus(entry, t, 'ar', true)).toContain(
-      t('atm.settings.legacy.paused', { done: '٦٣٬٤٣١', total: '١٢٦٬١٠٢' }),
+      t('atm.settings.legacy.paused', { done: '63,431', total: '126,102' }),
     );
   });
 
@@ -345,7 +345,7 @@ describe('the preview and the body', () => {
     const text = unresolvedCodesText(many, t, 'ar');
     expect(text).toContain('9019');
     expect(text).not.toContain('9020');
-    expect(text.endsWith(t('atm.settings.move.more', { count: '٢٨' }))).toBe(true);
+    expect(text.endsWith(t('atm.settings.move.more', { count: '28' }))).toBe(true);
     expect(unresolvedCodesText(preview(), t, 'en')).toBe('');
   });
 

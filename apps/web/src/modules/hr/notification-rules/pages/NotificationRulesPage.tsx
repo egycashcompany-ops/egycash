@@ -141,14 +141,14 @@ export const NotificationRulesPage = (): JSX.Element => {
                     <p className="text-sm text-slate-600 dark:text-slate-300">
                       {t('hr.rules.when')} {eventLabel(rule.event)}
                       {rule.filters.length > 0 && ` · ${t('hr.rules.withConditions', {
-                        count: String(rule.filters.length),
+                        count: rule.filters.length,
                       })}`}
                     </p>
                     {/* The two numbers that separate a working rule from a decorative one. */}
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       {rule.firedCount === 0
                         ? t('hr.rules.neverFired')
-                        : t('hr.rules.firedCount', { count: String(rule.firedCount) })}
+                        : t('hr.rules.firedCount', { count: rule.firedCount })}
                       {rule.lastFiredAt !== null && ` · ${formatDateTime(rule.lastFiredAt, locale)}`}
                     </p>
                   </div>

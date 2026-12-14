@@ -428,6 +428,156 @@ its entry here in the same PR.
 
 ### Added
 
+- **HR: «إضافة شخص للكشف» — a person added by hand to a security-check list, behind two keys of its
+  own, with every act audited.** On a security-check batch that is not closed or cancelled, HR adds
+  a person who is not an applicant: name, job, national ID, mother's name, address, and the front of
+  their national-ID card (uploaded or photographed). They are listed under the applicants as
+  «مضافون يدويًا», printed on the batch PDF after the applicants with one numbering and their card on
+  its own page, and enter no other step of the hiring cycle.
+  - `securityCheck.addToList` «إضافة شخص لكشف الفحص الأمني» — adding and removing need it on top of
+    managing the batch; without it, 403, and the button and remove buttons are hidden.
+  - `securityCheck.viewIdCard` «عرض صورة بطاقة الشخص المضاف للكشف» — the person's card needs it on top
+    of seeing the batch; without it the file is «not found» and the eye button is hidden. A person
+    taken off the list keeps their card behind it too. Applicant cards are unchanged.
+  - Neither goes to any HR role: only the system administrator has them until granted by hand.
+  - Audit verbs `batchManualEntryAdded`, `batchManualEntryRemoved`, `batchManualEntryCardViewed`:
+    batch code, entry, name, and the national ID masked at write time. «السجل» on the batch page
+    shows the latest 50, newest first, to holders of either key or of `auditLog.view`
+    (`GET /hr/evaluation-batches/:id/manual-entries/activity`).
+  - The batch PDF still prints the cards: it is the document sent to the security authority, and it
+    is limited to people who can see the batch.
+  - The api and the worker deploy together (new audit verbs, RK-29).
+
+- **«الأرقام» — each person chooses the digits of their own screens (the owner's decision of
+  8 December 2026).** A new choice on «التفضيلات», beside the language and the colour scheme:
+  **Latin digits (0123456789), the default for every account, old and new**, or Arabic-Indic digits
+  (٠١٢٣٤٥٦٧٨٩). It changes the Arabic interface only; English is Latin either way.
+  - **What it governs:** every date, time, date-time, relative time («قبل 3 أيام»), count,
+    percentage and page number (the shared `Pagination`) the web app writes through a locale, in
+    every module but Fleet — all through `shared/lib/format`, which reads the reader's choice at
+    call time (new: `formatRelativeTime`, `toReaderDigits`, `readerDateTimeFormat`,
+    `readerNumberFormat`, `formatArabicDate`, and an `options` argument on `formatDate`,
+    `formatDateTime` and `formatNumber`). 34 files that built their own formatter now use the
+    helpers; their per-language formatter caches went with them (one cache, keyed by the tag, so a
+    change never serves the old digits). Gold keeps its Arabic month names in English too, and its
+    dates are Latin there whatever the reader chose (`formatArabicDate`).
+  - **Every count follows the reader too, not only those written through a locale** (the owner's
+    answers of 8 December 2026): a number handed to a catalogue text (`{{count}}` and every other
+    number param — `translate` shapes it, digit shapes only, never grouped; a string param, such
+    as a code, is left as it is); the counts, ordinals and badges a screen wrote raw (`{n}`,
+    `String(n)`, a template literal — through `toReaderNumeral` / `toReaderDigits`, so a count
+    that had no thousands mark still has none); the notification bell, the navigation counts, the
+    page numbers of every pager (`NumberedPager`, `Pagination`), the pickers' count badges, a
+    table's sort order and a form's step numbers; HR attendance's hand-built clocks, durations,
+    hour ticks, day numbers, charts and shares; the ATM Data Report's counts; the ATM
+    settlements' days and run times on the screens, and the open boards' live timer; Gold's
+    weights and counts; Operations' days, Cairo stamps and log times on its boards, dashboards and
+    dialogs, its counts (which the money helper wrote until now: the money stays Latin), its
+    catalogue counts and import sizes; file sizes, step badges and sort orders; the status
+    officers' counts (a group's size on its card and in the editor's preview, its unsettled days
+    and its members with no working hours) and the fingerprint leavers check's exit years. Under
+    the default nothing a person sees changes but the catalogue texts below, and those exit years,
+    which lose a thousands mark a year never had («2026», not «2,026»). A settlement line's serial
+    (the Note's own number) is an identifier and stays Latin, as codes do.
+  - **Catalogue texts:** the twelve Arabic texts with Arabic-Indic digits written into them («آخر
+    ٧ أيام», «شوالان (٤ كاسيتات في الشوال)» …) and the ten with a «٪» (the zoom readout of «مهمات
+    الموظفين» among them) now take their figures from the screen: «آخر 7 أيام», «57%» by default,
+    «آخر ٧ أيام», «٥٧٪» for a reader who chose
+    Arabic-Indic (the percent sign is the one the reader's number format writes,
+    `formatPercent`). Seven more texts that wrote a Latin figure beside a count that now follows
+    the reader take that figure from the screen too, so one sentence never mixes the two systems
+    («{{n}} من 4 خطوات مكتملة», «({{n}} من 3)», «… خلال آخر 30 يومًا», «… ليس من مضاعفات 100»,
+    «… منذ أكثر من 30 دقيقة», «آخر 7 أيام» and «آخر 14 يومًا» beside «30 يومًا»); under the
+    default they read as before. Only the «الأرقام» choice's own label shows Arabic-Indic
+    digits, by design; a guard holds the catalogue to it.
+  - **Files the browser makes are Latin for everyone**, whoever downloads or prints them and
+    whatever they chose (`withLatinFigures`): IT's registers (Excel and PDF), the vehicle-check
+    export, the fingerprint leavers check's workbook, IT's custody receipt, consumable memo and
+    mobile-line receipt, the ATM operation statements, crew sheet, import report, rep tape and
+    settlement papers, every gold paper (the key slip included), Operations' report files, crew
+    sheets, vault receipt and van load sheet, the organisation chart's print, and the HR ID card and
+    its handover receipt (what changes at deploy is under «Visible at deploy» below).
+  - **Fleet stays Latin** on every page, the shared components it renders included: its routes
+    sit inside `LatinFigures`, a number handed to a `fleet.*` text is always Latin, and its pager
+    (`FleetPager`) is Latin whatever the reader chose. Operations' two boards that wore Fleet's
+    pager now use the shared one, so their page numbers follow the reader. The receipt viewer's
+    zoom readout (a Fleet component on Operations' screen) writes the reader's percent there.
+  - **What it does not:** money amounts (`formatMoney`, `formatMoneyParts`, `formatAmount`) are
+    Latin for everyone — the expected salary on the interview screens, written in Arabic-Indic
+    until now, joins them; the Fleet module keeps its own Latin figures, unchanged; papers and
+    exports the server renders, what people type (folded to Latin as before), and codes, IDs and
+    phone numbers are untouched.
+  - **Visible at deploy:** the Arabic screens' dates and counts that were Arabic-Indic turn Latin
+    for everyone until a person chooses Arabic-Indic; IT's three custody papers and the HR ID card
+    and its receipt, which printed Arabic-Indic for everyone, print Latin (the other files already
+    printed Latin by default). No migration: an account with no stored choice reads Latin
+    (`buildMe` → `digits: 'latn'`).
+  - **Not yet — open owner questions:** some 160 Arabic texts still write a Latin figure of their
+    own — most an example, a format or a name, the rest a count, limit or duration («ينتهي خلال 30
+    يومًا», «حتى 10 ميجابايت», «70% من الراتب الشامل») — which stays Latin for a reader who chose
+    Arabic-Indic; spreadsheet row numbers in import messages
+    follow the reader; the ATM done pages' «2h : 25m» keeps its Latin letters; a performance
+    goal's value is written as a count, whatever its unit.
+  - **Stored like the other preferences:** `users.preferences.digits` (`latn|arab`), `MeDto.digits`
+    (optional, absent reads Latin), `PATCH /auth/me/preferences` with `{ digits }` — validated by
+    the shared schema, not audited and not cached (presentation, like the theme). The web mirrors
+    it once per session, applies a change at once (put back if the save fails), and keeps it in
+    `localStorage` (`ecms.digits`) for the first paint. The offline copy's `me` shape version is
+    raised to 2 (`MeDto` gained a field): a phone's saved copy opens again after one online open.
+  - **Guards:** `apps/web/src/shared/lib/reader-digits-guard.spec.ts` refuses, outside Fleet, an
+    Arabic locale tag, a direct `Intl`/`toLocale*` formatter not handed an English tag, a numbering
+    system, an Arabic-Indic digit, «٪», «٫» or «٬» in code but named lines, and money that reads
+    the choice; `platform/localization/catalogue-digits.spec.ts` refuses a written-in Arabic-Indic
+    figure or «٪» in the Arabic catalogue and pins the screens that fill the rewritten texts;
+    `platform/localization/translate-digits.spec.tsx` pins the central rule and the identifiers
+    sent as strings; `shared/ui/reader-digits-shell.spec.tsx` pins the bell, the navigation counts
+    and the pagers; `shared/lib/browser-files-latin.spec.ts` builds the browser's files under the
+    Arabic-Indic reader and refuses any Arabic-Indic figure in them. Fleet's own specs run as a
+    reader who chose Arabic-Indic digits (`reader-digits-fleet-setup.ts`).
+
+
+- **«مسؤولو المواقف», part 3 of 5: the officer's key, and the API that lists and settles their days**
+  ([design](docs/12-planning/attendance-status-officers-design.md) §4.2, §4.3, §4.5, §10 PR 3). The
+  owner, 2026-12-13: «ومديرهم او الشخص المسئول عن تحديد موقفهم هو اللى يقرر موقفهم», «وطبعاً لما يتضاف
+  شخص كمسئول مجموعة هو بس اللى يظهرله صفحة تحديد موقف موظفين» and «ok start with your recommendation».
+  - **The key follows the groups.** A new key, `attendance.decideAsStatusOfficer` («تحديد موقف
+    الموظفين»), is the only key of a managed role, `hr-status-officer` («مسؤول مواقف الحضور»). The
+    module gives it, at `own` scope, to every serving employee login a live, active group names (an
+    active account linked to an employee on probation, at work or on leave), and takes it back from
+    anybody else: after every group save, for the officers named before and after it; on a
+    suspension, a reinstatement or a rehire; and on an account switched off or on. The boot puts
+    right what a sync missed and restores the role's single key after an edit on the roles screen.
+    Nobody is meant to hand it out, and it is never on the integration role.
+  - **What an officer reads.** `GET /hr/attendance/status-officers/my-groups` lists their live,
+    active groups. `GET …/my-days` lists their members' unsettled days from the 1st of last month to
+    today, newest first and then by code: no punch, «لا يوجد تسجيل» or «غائب» as the daily sheet
+    resolves the day, no decision in force or waiting for HR (HR's revoke opens the day again), no
+    leave waiting for approval, and not frozen. It never lists the officer's own days, nor anybody
+    with no working hours (E-6). Each row says who, where they sit, the expected hours and whether an
+    outcome would wait for HR; never a punch, a balance or the employee file. Every request asks
+    again whether the caller serves, so a grant left behind shows an empty page.
+  - **What an officer records.** `POST …/decisions`: «حاضر» (an arrival on the day, a departure up to
+    12:00 the next day), «غياب بدون إذن», «راحة», «بدل» (with the day it replaces) or «مأمورية»,
+    always with a reason. Each is a decision with `source: 'statusOfficer'`, written by the same
+    code as HR's and managers' (`createRecorded`): in force inside the branch's direct window, in
+    HR's old-day queue on an older day, audited with its source, and undone by HR's revoke. HR and
+    managers still decide any day, and the newest decision still wins.
+  - **Seven refusals, each with a code and its own words in both languages:**
+    `STATUS_OFFICER_NOT_ELIGIBLE`, `STATUS_OFFICER_NOT_COVERED` (an unknown employee gets the same
+    answer), `STATUS_OFFICER_OWN_DAY` and `STATUS_OFFICER_GROUP_NOT_YOURS` (403);
+    `STATUS_OFFICER_DAY_OUT_OF_RANGE` and `STATUS_OFFICER_DAY_FROZEN` (422); and
+    `STATUS_OFFICER_DAY_SETTLED` (409, «هذا اليوم له موقف بالفعل»), for a day a punch, a leave or
+    another officer settled since the page was read.
+  - **What HR sees.** Each active group's card on «مسؤولو المواقف» now says how many days its members
+    have left without a status from the 1st of last month to yesterday, and how many of them have no
+    working hours today; a zero figure is left out. The counts follow every decision as it is made.
+    The card's and the editor's member counts now read in correct Arabic for every number («موظفًا
+    واحدًا», «موظفَين», «3 موظفين», «11 موظفًا»), and a group that covers nobody says so in words
+    («لا تشمل أي موظف الآن»), in amber in the editor's preview.
+  - **Not yet.** «إجازة» is refused until part 4. The officer's page «تحديد موقف الموظفين», its
+    sidebar row and the morning reminder are part 5: until then an officer holds the key and has no
+    screen.
+
 - **Fleet — «الفرع» on «العدادات» and «إنذارات الصيانة»** (`docs/12-planning/fleet-module-design.md`
   §12, revision 1.31). The owner (2026-12-08): «إضافة بيان الفرع فى شاشة العدادات + الفلتر», and for
   the alarms board «عاوز الفرع اللى العربيه متعينه عليه». «الفرع» is the CAR's branch today
@@ -1502,6 +1652,22 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Fleet — «العدادات»: the «فارق عداد الصيانة» chip of a red or yellow car wears the alarms board's
+  badge colours** (`docs/12-planning/fleet-module-design.md` §12, rev 1.32). The owner (2026-12-14):
+  «الاحمر والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة الانذارات». It reads two ways, so both
+  were drawn for him — every reading's row in the board's row tint, or the chip in the board's badge
+  colours — and over the picture of the chip he answered «عاوز التصميم دا».
+  - **The chip.** On a red or yellow car's newest reading, the patch around the figure is now the
+    board's «أحمر» / «أصفر» badge paint (`SOLID_TONE`): a full red with white type, a full amber with
+    near-black type, the same in the light theme and the dark. It was a dim red or amber wash with
+    the page's own type.
+  - **Inside the chip** the ⓘ, the dotted underline and the keyboard focus ring take the chip's type
+    colour (white on the red, near-black on the amber) instead of sky and slate, which all but
+    vanished on the amber. The figure still opens «كيف حُسب الفارق» on hover and on keyboard focus.
+  - **Unchanged:** the rows — no row on «العدادات» is tinted; the whole-row reading was not wanted. A
+    car with no alarm keeps its plain figure and sky ⓘ, a car's older readings show their own gap
+    without a chip, and the alarms board is as it was. No endpoint, permission, text or data changed.
+
 - **Fleet — the «السيارات» Excel file looks like a finished sheet** (owner 2026-12-08: «تعديل شكل
   استخراج الـ Excel» → «شاشة السيارات الاول», «الui يعنى مش الداتا»; he picked «الشكل 2» from three
   mocks and «يتكتب زي الشاشة» for the dates on 2026-12-13).
@@ -1518,6 +1684,7 @@ its entry here in the same PR.
   - **Nothing else changes:** the same columns, order, rows and other cells; the screen's PDF is
     unchanged. The look is opt-in in the shared sheet writer, so every other Excel file (Fleet,
     IT, Operations, ATM) is byte-identical (pinned by the writer's byte specs).
+
 
 - **Fleet «الرئيسية» (`/fleet`, «لوحة تحكم الحركة») opens by its own key, `fleetDashboard.view`**
   (`docs/12-planning/fleet-module-design.md` §7, rev 1.29). The owner (2026-12-13): «انا عاوز كلمة

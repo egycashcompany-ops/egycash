@@ -1,6 +1,7 @@
-// What the «من يطّلع على هذا المجلد» picker SAYS beside each chosen person (design §4.3): green «لديه
-// حساب مفعل» for one who can sign in now, red «ليس لديه حساب مفعل» for one who cannot yet, and
-// «ترك العمل» — no account badge — for one on the list who has left since.
+// What the «من يطّلع على هذا المجلد» picker SAYS beside each chosen person (design §4.3): their job
+// title, after the name; green «لديه حساب مفعل» for one who can sign in now, red «ليس لديه حساب مفعل»
+// for one who cannot yet, and «ترك العمل» — no account badge — for one on the list who has left
+// since.
 //
 // No DOM here, as in every web spec: the picker is rendered once with `renderToStaticMarkup`, and
 // each chip is read from its name to its remove button.
@@ -17,14 +18,29 @@ const person = (over: Partial<CompliancePersonDto>): CompliancePersonDto => ({
   employeeId: 'e-0',
   code: 'E-0000',
   name: 'م',
+  jobTitle: null,
   hasActiveAccount: true,
   isEmployed: true,
   ...over,
 });
 
 const CHOSEN = [
-  person({ employeeId: 'e-1', code: 'E-0001', name: 'منى حسن', hasActiveAccount: true }),
-  person({ employeeId: 'e-2', code: 'E-0002', name: 'كريم سعد', hasActiveAccount: false }),
+  person({
+    employeeId: 'e-1',
+    code: 'E-0001',
+    name: 'منى حسن',
+    jobTitle: { ar: 'مديرة فرع', en: 'Branch manager' },
+    hasActiveAccount: true,
+  }),
+  person({
+    employeeId: 'e-2',
+    code: 'E-0002',
+    name: 'كريم سعد',
+    // No English on file: the Arabic is shown in both languages.
+    jobTitle: { ar: 'أمين خزينة', en: ' ' },
+    hasActiveAccount: false,
+  }),
+  // No job title on file: nothing is written for it.
   person({ employeeId: 'e-3', code: 'E-0003', name: 'هالة نبيل', isEmployed: false }),
 ];
 
@@ -77,9 +93,25 @@ describe('the people picker’s chips', () => {
     expect(chipOf(markup, 'منى حسن')).toContain('dir="ltr">E-0001</span>');
   });
 
+  it('writes the job title after the name, before the code, in the chip’s quieter tone', () => {
+    const chip = chipOf(markup, 'منى حسن');
+    expect(chip).toContain(
+      '<span class="text-xs text-brand-700/80 dark:text-brand-300/80">مديرة فرع</span>',
+    );
+    expect(chip.indexOf('مديرة فرع')).toBeLessThan(chip.indexOf('E-0001'));
+  });
+
+  it('writes nothing for a job title that is not on file', () => {
+    const chip = chipOf(markup, 'هالة نبيل');
+    expect(chip).not.toContain('<span class="text-xs text-brand-700/80 dark:text-brand-300/80">');
+  });
+
   it('reads in English too', () => {
     const english = render('en');
     expect(chipOf(english, 'منى حسن')).toContain('Has an active account');
+    expect(chipOf(english, 'منى حسن')).toContain('>Branch manager</span>');
     expect(chipOf(english, 'كريم سعد')).toContain('No active account');
+    // A title with no English is written in Arabic rather than left blank.
+    expect(chipOf(english, 'كريم سعد')).toContain('>أمين خزينة</span>');
   });
 });

@@ -428,6 +428,18 @@ its entry here in the same PR.
 
 ### Added
 
+- **Compliance «الملفات» and HR «مسؤولو المواقف»: the people pickers write each person's job title**
+  ([Compliance design](docs/12-planning/compliance-files-design.md) §4.3,
+  [status officers design](docs/12-planning/attendance-status-officers-design.md) §4.1, §4.9). The
+  owner (2026-12-14): «عايز أزود المسمي الوظيفى لكل أسم بيظهر».
+  - **Where.** The «من يطّلع على هذا المجلد» picker and the «المسؤولون» picker: on a result, a second
+    line under the name, as IT's employee picker writes where a person works; on a chosen chip,
+    after the name. A person with no title on file shows none.
+  - **What.** `CompliancePersonDto.jobTitle` and `StatusOfficerOfficerDto.jobTitle`: the title HR
+    placed the person in, as the organization catalogue names it, read in one query per page. A
+    title retired from the catalogue since is still named. A folder's list, a group's officers and
+    the seen report carry it too.
+
 - **«مسؤولو المواقف», part 4 of 5: an officer can record «إجازة», a real leave from the employee's
   balance** ([design](docs/12-planning/attendance-status-officers-design.md) §4.3, §4.5, §4.6, §10
   PR 4). The owner, 2026-12-13: «مبصموش وملهومش تمام سواء راحة او بدل او اجازة» and «ok start with

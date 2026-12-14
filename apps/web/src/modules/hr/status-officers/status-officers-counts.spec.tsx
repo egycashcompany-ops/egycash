@@ -35,6 +35,7 @@ const group = (over: Partial<StatusOfficerGroupDto> = {}): StatusOfficerGroupDto
       employeeId: 'e-2',
       code: 'E-0002',
       name: { ar: 'منى حسن', en: 'Mona Hassan' },
+      jobTitle: { ar: 'مشرفة عمليات', en: 'Operations supervisor' },
       hasActiveAccount: true,
       isServing: true,
     },

@@ -14,15 +14,21 @@
 //   • the NAMES — the people a page of groups lists, in one read, whatever their status now;
 //   • the SERVING CHECK (`servingLogins`, `servingEmployeeOf`) — who may act as an officer now: an
 //     active login linked to a serving employee, asked again on every officer request (§4.2).
+//
+// An officer carries their job title, named by the organization catalogue, so the picker says who
+// somebody is as well as what they are called — the owner: «عايز أزود المسمي الوظيفى لكل أسم
+// بيظهر». The titles of a page are read in one query.
 import {
   ListUsersQuerySchema,
   type EmployeeStatus,
   type ListStatusOfficerPeopleQuery,
+  type LocalizedString,
   type Paginated,
   type StatusOfficerOfficerDto,
   type StatusOfficerPersonDto,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
+import { jobTitleRepository } from '../../../../platform/organization';
 import { userService, type UserDoc } from '../../../../platform/users';
 import { type ScopeSelector } from '../../../../shared/types';
 import { employeeRepository } from '../../employee-management/employees';
@@ -76,22 +82,59 @@ const serving = async (users: readonly UserDoc[]): Promise<UserDoc[]> => {
 
 const isServing = (status: EmployeeStatus): boolean => SERVING.has(status);
 
-/** An employee as an officer: their facts, and whether the login linked to them is active. */
+type OfficerFacts = Pick<EmployeeDoc, '_id' | 'code' | 'status' | 'personal'> & {
+  /** Only the job title is read; a projection may carry nothing else of the employment. */
+  employment?: { jobTitleId?: unknown } | null;
+};
+
+/** The job title an employee's file holds, as a lower-case id; null when there is none. */
+const jobTitleIdOf = (employee: OfficerFacts): string | null => {
+  const id = employee.employment?.jobTitleId;
+  return id === null || id === undefined ? null : String(id).toLowerCase();
+};
+
+/**
+ * The catalogue's name of each job title `employees` hold, by id (lower-case), in one read. A title
+ * retired since is still named — it is still the one HR placed them in.
+ */
+export const jobTitlesOf = async (
+  employees: readonly OfficerFacts[],
+): Promise<Map<string, LocalizedString>> => {
+  const ids = [...new Set(employees.map(jobTitleIdOf).filter((id): id is string => id !== null))];
+  if (ids.length === 0) return new Map();
+  const titles = await jobTitleRepository.findByIdsSystem(ids);
+  return new Map(
+    titles.map((title) => [
+      String(title._id).toLowerCase(),
+      { ar: title.name.ar, en: title.name.en },
+    ]),
+  );
+};
+
+/**
+ * An employee as an officer: their facts, their job title, and whether the login linked to them is
+ * active.
+ */
 export const toStatusOfficerOfficer = (
-  employee: Pick<EmployeeDoc, '_id' | 'code' | 'status' | 'personal'>,
+  employee: OfficerFacts,
   login: Pick<UserDoc, 'status'> | undefined,
-): StatusOfficerOfficerDto => ({
-  employeeId: String(employee._id).toLowerCase(),
-  code: employee.code,
-  name: {
-    ar: employee.personal.fullNameAr,
-    en: employee.personal.fullNameEn?.trim()
-      ? employee.personal.fullNameEn
-      : employee.personal.fullNameAr,
-  },
-  hasActiveAccount: login?.status === 'active',
-  isServing: isServing(employee.status),
-});
+  jobTitles: ReadonlyMap<string, LocalizedString>,
+): StatusOfficerOfficerDto => {
+  const jobTitleId = jobTitleIdOf(employee);
+  return {
+    employeeId: String(employee._id).toLowerCase(),
+    code: employee.code,
+    name: {
+      ar: employee.personal.fullNameAr,
+      en: employee.personal.fullNameEn?.trim()
+        ? employee.personal.fullNameEn
+        : employee.personal.fullNameAr,
+    },
+    jobTitle: jobTitleId === null ? null : (jobTitles.get(jobTitleId) ?? null),
+    hasActiveAccount: login?.status === 'active',
+    isServing: isServing(employee.status),
+  };
+};
 
 /** The login linked to each of `employeeIds`, by employee id (lower-case). */
 export const loginsOfEmployees = async (
@@ -135,10 +178,13 @@ class StatusOfficerPeopleService {
       pageSize: query.pageSize,
     });
     const rows = page.items;
-    const logins = await loginsOfEmployees(rows.map((employee) => String(employee._id)));
+    const [logins, jobTitles] = await Promise.all([
+      loginsOfEmployees(rows.map((employee) => String(employee._id))),
+      jobTitlesOf(rows),
+    ]);
     return {
       items: rows.map((employee) =>
-        toStatusOfficerOfficer(employee, logins.get(String(employee._id).toLowerCase())),
+        toStatusOfficerOfficer(employee, logins.get(String(employee._id).toLowerCase()), jobTitles),
       ),
       meta: page.meta,
     };
@@ -154,10 +200,11 @@ class StatusOfficerPeopleService {
       employeeRepository.findFactsByIdsSystem(wanted),
       loginsOfEmployees(wanted),
     ]);
+    const jobTitles = await jobTitlesOf(employees);
     return new Map(
       employees.map((employee) => {
         const id = String(employee._id).toLowerCase();
-        return [id, toStatusOfficerOfficer(employee, logins.get(id))];
+        return [id, toStatusOfficerOfficer(employee, logins.get(id), jobTitles)];
       }),
     );
   }

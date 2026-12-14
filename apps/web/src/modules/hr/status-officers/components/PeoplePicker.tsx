@@ -12,7 +12,10 @@
 // يظهروا .. واللى ملهوش حساب مفعل يظهر جنبه ليس لديه حساب مفعل بالأحمر واللى ليه حساب مفعل جنبه لديه
 // حساب مفعل بالأخضر». One with no active account may still be named; the key reaches them once their
 // account is active. The badge follows the name, as Compliance's picker writes it, and an officer
-// who has stopped serving since is marked instead, until removed.
+// who has stopped serving since is marked instead, until removed. Each officer's job title is
+// written too — «عايز أزود المسمي الوظيفى لكل أسم بيظهر»: on a result row a second line under the
+// name, as IT's `EmployeePicker` writes where a person works; on a chip, after the name in the
+// chip's quieter tone, so a chip stays one line.
 import { useState } from 'react';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import {
@@ -80,6 +83,11 @@ interface Kind<T> {
   inactiveText: string;
   /** A state written after the name, on a result row and on a chip (an officer's account). */
   badgeOf?: (item: T) => JSX.Element | null;
+  /**
+   * Who the person is, under the name on a result row and after it on a chip (an officer's job
+   * title). Null writes nothing.
+   */
+  subtitleOf?: (item: T, locale: Locale) => string | null;
   keyOf: (term: string) => QueryKey;
   search: (term: string) => Promise<Paginated<T>>;
   placeholder: string;
@@ -98,6 +106,7 @@ const SearchPicker = <T,>({
   inactive,
   inactiveText,
   badgeOf,
+  subtitleOf,
   keyOf,
   search: fetchPage,
   placeholder,
@@ -131,12 +140,18 @@ const SearchPicker = <T,>({
         <ul className="flex flex-wrap gap-2" aria-label={t('hr.statusOfficers.people.chosen')}>
           {value.map((item) => {
             const detail = detailOnChip ? detailOf(item) : null;
+            const subtitle = subtitleOf?.(item, locale) ?? null;
             return (
               <li
                 key={idOf(item)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 py-1 pe-1 ps-2.5 text-sm text-brand-800 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-200"
               >
                 <span>{nameOf(item, locale)}</span>
+                {subtitle !== null && (
+                  <span className="text-xs text-brand-700/80 dark:text-brand-300/80">
+                    {subtitle}
+                  </span>
+                )}
                 {detail !== null && (
                   <span
                     className="font-mono text-xs text-brand-700/80 dark:text-brand-300/80"
@@ -175,6 +190,7 @@ const SearchPicker = <T,>({
                 const id = idOf(item);
                 const picked = chosen.has(id);
                 const detail = detailOf(item);
+                const subtitle = subtitleOf?.(item, locale) ?? null;
                 return (
                   <li key={id}>
                     <button
@@ -190,8 +206,17 @@ const SearchPicker = <T,>({
                     >
                       <span className="flex items-center gap-2">
                         {picked && <CheckIcon className="h-4 w-4" />}
-                        <span>{nameOf(item, locale)}</span>
-                        {badgeOf?.(item)}
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                          <span className="flex items-center gap-2">
+                            <span>{nameOf(item, locale)}</span>
+                            {badgeOf?.(item)}
+                          </span>
+                          {subtitle !== null && (
+                            <span className="text-xs text-slate-500 dark:text-slate-400">
+                              {subtitle}
+                            </span>
+                          )}
+                        </span>
                       </span>
                       {detail !== null && (
                         <span
@@ -226,6 +251,9 @@ export const OfficersPicker = (props: Common<StatusOfficerOfficerDto>): JSX.Elem
       inactive={(officer) => !officer.isServing}
       inactiveText={t('hr.statusOfficers.officers.notServing')}
       badgeOf={(officer) => <AccountBadge officer={officer} />}
+      subtitleOf={(officer, locale) =>
+        officer.jobTitle === null ? null : nameIn(officer.jobTitle, locale)
+      }
       keyOf={statusOfficerKeys.officers}
       search={searchStatusOfficerOfficers}
       placeholder={t('hr.statusOfficers.employees.placeholder')}

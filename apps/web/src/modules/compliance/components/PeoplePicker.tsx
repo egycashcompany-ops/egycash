@@ -10,9 +10,14 @@
 // their account is active. The badge sits after the name and the code at the far end, as IT's
 // `TechnicianPicker` writes a person's state in its rows; a chip carries the code too, since two
 // employees can share a name.
+//
+// And each person's job title — «عايز أزود المسمي الوظيفى لكل أسم بيظهر»: on a result row a second
+// line under the name, as IT's `EmployeePicker` writes where a person works; on a chip, after the
+// name in the chip's quieter tone, so a chip stays one line.
 import { useState } from 'react';
-import { type CompliancePersonDto } from '@ecms/contracts';
+import { type CompliancePersonDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
 import { Badge } from '../../../shared/ui/Badge';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Spinner } from '../../../shared/ui/Spinner';
@@ -20,6 +25,14 @@ import { CheckIcon, CloseIcon } from '../../../shared/ui/icons';
 import { usePeopleSearch } from '../api/compliance-queries';
 
 export const personName = (person: CompliancePersonDto): string => person.name;
+
+/** The person's job title in the reader's language — Arabic when the English is blank. */
+export const jobTitleName = (person: CompliancePersonDto, locale: Locale): string | null => {
+  if (person.jobTitle === null) return null;
+  return locale === 'en' && person.jobTitle.en.trim() !== ''
+    ? person.jobTitle.en
+    : person.jobTitle.ar;
+};
 
 /** Green when the person can sign in now, red when they cannot — on a row and on a chip alike. */
 export const AccountBadge = ({ person }: { person: CompliancePersonDto }): JSX.Element => {
@@ -40,6 +53,19 @@ const Code = ({ person, className }: { person: CompliancePersonDto; className: s
     {person.code}
   </span>
 );
+
+/** The person's job title, or nothing when none is on file. */
+const JobTitle = ({
+  person,
+  className,
+}: {
+  person: CompliancePersonDto;
+  className: string;
+}): JSX.Element | null => {
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const title = jobTitleName(person, locale);
+  return title === null ? null : <span className={`text-xs ${className}`}>{title}</span>;
+};
 
 export const PeoplePicker = ({
   value,
@@ -76,6 +102,7 @@ export const PeoplePicker = ({
               className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 py-1 pe-1 ps-2.5 text-sm text-brand-800 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-200"
             >
               <span>{personName(person)}</span>
+              <JobTitle person={person} className="text-brand-700/80 dark:text-brand-300/80" />
               <Code person={person} className="text-brand-700/80 dark:text-brand-300/80" />
               {person.isEmployed ? (
                 <AccountBadge person={person} />
@@ -128,8 +155,16 @@ export const PeoplePicker = ({
                     >
                       <span className="flex items-center gap-2">
                         {picked && <CheckIcon className="h-4 w-4" />}
-                        <span>{personName(person)}</span>
-                        <AccountBadge person={person} />
+                        <span className="flex min-w-0 flex-col gap-0.5">
+                          <span className="flex items-center gap-2">
+                            <span>{personName(person)}</span>
+                            <AccountBadge person={person} />
+                          </span>
+                          <JobTitle
+                            person={person}
+                            className="text-slate-500 dark:text-slate-400"
+                          />
+                        </span>
                       </span>
                       <Code person={person} className="text-slate-500 dark:text-slate-400" />
                     </button>

@@ -272,13 +272,18 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
    * with no status at all, was judged «still employed», and vanished from the list. Nothing threw;
    * the leavers simply were not there. It also carries a raw national ID, which a list of machine
    * people has no business decoding.
+   *
+   * And the job title's id (`employment.jobTitleId` alone), which status officers print beside an
+   * officer's name.
    */
   async findFactsByIdsSystem(ids: readonly string[]): Promise<EmployeeDoc[]> {
     const valid = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id));
     if (valid.length === 0) return [];
     return this.model
       .find({ _id: { $in: valid.map((id) => new Types.ObjectId(id)) } })
-      .select('code status branchId exit personal.fullNameAr personal.fullNameEn personal.nationalId')
+      .select(
+        'code status branchId exit employment.jobTitleId personal.fullNameAr personal.fullNameEn personal.nationalId',
+      )
       .lean<EmployeeDoc[]>()
       .exec();
   }

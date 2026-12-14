@@ -293,7 +293,7 @@ organization scope (§6):
 | `PATCH /groups/:id` | Replaces a group's fields, with `version`; a stale version answers 409. |
 | `DELETE /groups/:id` | Soft-deletes a group. |
 | `POST /groups/preview` | Takes a draft's filter and lists; returns the member count and the first 20 members, so the editor shows who it selects before saving. |
-| `GET /officers?search=` | Searches serving employees (§0) company-wide by name or code, with a login or without one: employee id, code, name, whether the login linked to them is active (`hasActiveAccount`) and whether they are serving. The officers picker uses it. |
+| `GET /officers?search=` | Searches serving employees (§0) company-wide by name or code, with a login or without one: employee id, code, name, job title (`jobTitle`, the organization catalogue's name; null when none is on file), whether the login linked to them is active (`hasActiveAccount`) and whether they are serving. The officers picker uses it; a group's `officers` carry the same facts. |
 | `GET /people?search=` | Searches active employee logins of serving employees (§0) by name or username: user id, name, username and whether the login is active. The managers picker uses it. |
 | `GET /employees?search=` | Searches employed staff company-wide by name or code: id, code and name. The include and exclude pickers use it. The employee register's own search would need `employee.view` at the holder's own scope, which a holder of the settings key need not have. |
 
@@ -831,7 +831,9 @@ it with the five counted forms, as the group card's `unsettledCount` does, or wi
   - the name;
   - the officers (a search box over `GET /officers`: every serving employee, each with a green «لديه
     حساب مفعل» or a red «ليس لديه حساب مفعل» badge after the name and the code at the far end; a chosen
-    officer who has stopped serving since is marked «ليس على رأس العمل» until removed);
+    officer who has stopped serving since is marked «ليس على رأس العمل» until removed). Each officer's
+    job title is written too — «عايز أزود المسمي الوظيفى لكل أسم بيظهر»: on a result as a second line
+    under the name, on a chip after the name;
   - the filter: branches, company departments and sections (one choice per company unit, as the
     employees list shows them), job titles, and direct managers (the people picker);
   - the employees added by name and the employees excluded by name (the same search box over

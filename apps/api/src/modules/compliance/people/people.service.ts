@@ -12,10 +12,15 @@
 //   • the NAMES — the people a page of folders lists, in one read, whatever their status now: a
 //     person who has left since still shows, marked as such, until taken off;
 //   • the LOGINS — the account linked to each employee, which is who the folder actually reaches.
+//
+// Each person carries their job title, named by the organization catalogue, so the picker can say
+// who somebody is as well as what they are called — the owner: «عايز أزود المسمي الوظيفى لكل أسم
+// بيظهر». The titles of a page are read in one query.
 import {
   ListUsersQuerySchema,
   type CompliancePersonDto,
   type ListCompliancePeopleQuery,
+  type LocalizedString,
   type Paginated,
 } from '@ecms/contracts';
 import {
@@ -23,6 +28,7 @@ import {
   searchDirectoryEmployees,
   type DirectoryEmployee,
 } from '../../../platform/directory';
+import { jobTitleRepository } from '../../../platform/organization';
 import { userService, type UserDoc } from '../../../platform/users';
 import { type ScopeSelector } from '../../../shared/types';
 
@@ -53,13 +59,39 @@ const chunks = <T>(values: readonly T[]): T[][] => {
 /** Ids compared as the database spells them: lower-case hex. */
 const canonical = (id: string): string => id.toLowerCase();
 
+/**
+ * The catalogue's name of each job title `employees` hold, by id (lower-case), in one read. A title
+ * retired since is still named — it is still the one HR placed them in.
+ */
+const jobTitlesOf = async (
+  employees: readonly Pick<DirectoryEmployee, 'jobTitleId'>[],
+): Promise<Map<string, LocalizedString>> => {
+  const ids = [
+    ...new Set(
+      employees.flatMap((employee) =>
+        typeof employee.jobTitleId === 'string' ? [canonical(employee.jobTitleId)] : [],
+      ),
+    ),
+  ];
+  if (ids.length === 0) return new Map();
+  const titles = await jobTitleRepository.findByIdsSystem(ids);
+  return new Map(
+    titles.map((title) => [canonical(String(title._id)), { ar: title.name.ar, en: title.name.en }]),
+  );
+};
+
 export const toCompliancePerson = (
-  employee: Pick<DirectoryEmployee, 'employeeId' | 'code' | 'fullNameAr' | 'status'>,
+  employee: Pick<DirectoryEmployee, 'employeeId' | 'code' | 'fullNameAr' | 'status' | 'jobTitleId'>,
   login: Pick<UserDoc, 'status'> | undefined,
+  jobTitles: ReadonlyMap<string, LocalizedString>,
 ): CompliancePersonDto => ({
   employeeId: canonical(employee.employeeId),
   code: employee.code,
   name: employee.fullNameAr,
+  jobTitle:
+    typeof employee.jobTitleId === 'string'
+      ? (jobTitles.get(canonical(employee.jobTitleId)) ?? null)
+      : null,
   hasActiveAccount: login?.status === 'active',
   isEmployed: employee.status !== 'exited',
 });
@@ -78,10 +110,13 @@ class CompliancePeopleService {
       page: query.page,
       pageSize: query.pageSize,
     });
-    const logins = await this.loginsOf(page.items.map((employee) => employee.employeeId));
+    const [logins, jobTitles] = await Promise.all([
+      this.loginsOf(page.items.map((employee) => employee.employeeId)),
+      jobTitlesOf(page.items),
+    ]);
     return {
       items: page.items.map((employee) =>
-        toCompliancePerson(employee, logins.get(canonical(employee.employeeId))),
+        toCompliancePerson(employee, logins.get(canonical(employee.employeeId)), jobTitles),
       ),
       meta: page.meta,
     };
@@ -98,10 +133,11 @@ class CompliancePeopleService {
       getDirectoryEmployees(wanted),
       this.loginsOf(wanted),
     ]);
+    const jobTitles = await jobTitlesOf([...employees.values()]);
     const found = new Map<string, CompliancePersonDto>();
     for (const employee of employees.values()) {
       const id = canonical(employee.employeeId);
-      found.set(id, toCompliancePerson(employee, logins.get(id)));
+      found.set(id, toCompliancePerson(employee, logins.get(id), jobTitles));
     }
     return found;
   }

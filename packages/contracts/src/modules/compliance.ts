@@ -13,6 +13,7 @@
 // is no longer (§4.2). What a reader sees is decided by the folders' lists, never by the key.
 import { z } from 'zod';
 import { PaginationQuerySchema, objectId } from '../common/index.js';
+import { type LocalizedString } from '../common/localized.js';
 
 // ── Files: what may be kept, and how large (§5) ─────────────────────────────
 
@@ -102,6 +103,11 @@ export interface CompliancePersonDto {
   code: string;
   /** The name HR keeps (Arabic). */
   name: string;
+  /**
+   * The job title HR placed them in, as the organization catalogue names it — shown with the name
+   * («عايز أزود المسمي الوظيفى لكل أسم بيظهر»). Null when none is on file.
+   */
+  jobTitle: LocalizedString | null;
   /**
    * True while the employee has a login linked to them whose status is active — the only way the
    * folder reaches them. False with no login, a login not yet activated, or one suspended: they

@@ -162,6 +162,11 @@ export interface StatusOfficerOfficerDto {
   code: string;
   name: LocalizedString;
   /**
+   * The job title HR placed them in, as the organization catalogue names it — shown with the name
+   * («عايز أزود المسمي الوظيفى لكل أسم بيظهر»). Null when none is on file, or the record is gone.
+   */
+  jobTitle: LocalizedString | null;
+  /**
    * True while a login linked to the employee is active — how an officer signs in and settles days.
    * False with no login, one not yet activated, or one suspended: they stay on the group and act
    * once the account is active.

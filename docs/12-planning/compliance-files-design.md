@@ -114,7 +114,10 @@ owner: «عايز كل الموظفين يظهروا .. واللى ملهوش ح
 عادى». Searched on the server (`GET /compliance/people`, manage key) by name or employee code through
 the platform's directory, which HR registers. Each person carries `hasActiveAccount` — a login linked
 to them whose status is `active` — which the picker shows beside the name: green «لديه حساب مفعل»,
-red «ليس لديه حساب مفعل». A customer's portal login or a system account is no employee and cannot be
+red «ليس لديه حساب مفعل». Each also carries `jobTitle`, the job title HR placed them in as the
+organization catalogue names it (a title retired since still named; null when none is on file) —
+the owner: «عايز أزود المسمي الوظيفى لكل أسم بيظهر». The picker writes it on a result as a second line
+under the name, and on a chosen chip after the name. A customer's portal login or a system account is no employee and cannot be
 named. A person already on a list who has left since stays on it, marked «ترك العمل», until taken
 off; only the people a write **adds** are judged (422 `COMPLIANCE_VIEWER_INVALID`).
 

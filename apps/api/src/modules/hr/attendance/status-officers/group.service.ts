@@ -324,6 +324,7 @@ class StatusOfficerGroupService {
         employeeId: id,
         code: '',
         name: { ar: id, en: id },
+        jobTitle: null,
         hasActiveAccount: false,
         isServing: false,
       };

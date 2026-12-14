@@ -45,6 +45,7 @@ import {
   isoWeekday,
 } from '../../src/modules/hr/shared/business-date';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import { JobTitleModel } from '../../src/platform/organization/job-titles/job-title.model';
 import {
   STATUS_OFFICER_ROLE,
   listingFromOf,
@@ -426,6 +427,60 @@ describe('the officers picker', () => {
       hasActiveAccount: false,
       isServing: true,
     });
+  });
+
+  it('names each officer’s job title as the catalogue has it — a retired one included', async () => {
+    // «عايز أزود المسمي الوظيفى لكل أسم بيظهر».
+    const [current, retired] = await JobTitleModel.create([
+      { code: 'SO-SUPER', name: { ar: 'مشرف وردية', en: 'Shift supervisor' }, jobGrade: 'G3' },
+      {
+        code: 'SO-OLD',
+        name: { ar: 'رئيس قسم', en: 'Head of section' },
+        jobGrade: 'G4',
+        isDeleted: true,
+        deletedAt: new Date(),
+      },
+    ]);
+    const titled = await mkEmployee(branchBId);
+    const retiredHolder = await mkEmployee(branchBId);
+    const untitled = await mkEmployee(branchBId);
+    await EmployeeModel.updateOne(
+      { _id: new Types.ObjectId(titled) },
+      { $set: { 'employment.jobTitleId': current?._id } },
+    );
+    await EmployeeModel.updateOne(
+      { _id: new Types.ObjectId(retiredHolder) },
+      { $set: { 'employment.jobTitleId': retired?._id } },
+    );
+    const titleOf = async (employeeId: string): Promise<StatusOfficerOfficerDto['jobTitle']> => {
+      const res = await call('get', `/officers?search=${await codeOf(employeeId)}`, adminToken);
+      expect(res.status).toBe(200);
+      const rows = (res.body as { data: StatusOfficerOfficerDto[] }).data;
+      const row = rows.find((officer) => officer.employeeId === employeeId);
+      expect(row, employeeId).toBeDefined();
+      return row?.jobTitle ?? null;
+    };
+    expect(await titleOf(titled)).toEqual({ ar: 'مشرف وردية', en: 'Shift supervisor' });
+    // Retired from the catalogue since: still the title HR placed them in.
+    expect(await titleOf(retiredHolder)).toEqual({ ar: 'رئيس قسم', en: 'Head of section' });
+    // A title the catalogue does not hold is none on file.
+    expect(await titleOf(untitled)).toBeNull();
+
+    // A group's officers are named the same way.
+    const created = await call('post', '/groups', adminToken).send(
+      groupBody({ name: 'مسميات المسؤولين', officerEmployeeIds: [titled, untitled] }),
+    );
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const dto = (created.body as { data: StatusOfficerGroupDto }).data;
+    const titleIn = (group: StatusOfficerGroupDto, id: string) =>
+      group.officers.find((officer) => officer.employeeId === id)?.jobTitle;
+    expect(titleIn(dto, titled)).toEqual({ ar: 'مشرف وردية', en: 'Shift supervisor' });
+    expect(titleIn(dto, untitled)).toBeNull();
+    const read = (
+      (await call('get', `/groups/${dto.id}`, adminToken)).body as { data: StatusOfficerGroupDto }
+    ).data;
+    expect(titleIn(read, titled)).toEqual({ ar: 'مشرف وردية', en: 'Shift supervisor' });
+    expect((await call('delete', `/groups/${dto.id}`, adminToken)).status).toBe(204);
   });
 });
 

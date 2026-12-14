@@ -7,6 +7,7 @@ import {
 } from '@ecms/contracts';
 import { type ComplianceDocumentDoc } from './documents/document.model';
 import { type ComplianceFolderDoc } from './folders/folder.model';
+import { viewersOf } from './folders/folder-rules';
 
 /**
  * A folder for one caller. The list of who sees it goes to the responsible person only — a reader
@@ -27,8 +28,8 @@ export const toComplianceFolderDto = (
   viewers:
     people === null
       ? []
-      : doc.viewerEmployeeIds
-          .map((id) => people.get(String(id).toLowerCase()))
+      : viewersOf(doc)
+          .map((id) => people.get(id.toLowerCase()))
           .filter((person): person is CompliancePersonDto => person !== undefined),
   createdAt: doc.createdAt.toISOString(),
   updatedAt: doc.updatedAt.toISOString(),

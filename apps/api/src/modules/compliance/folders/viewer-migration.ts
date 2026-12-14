@@ -92,13 +92,33 @@ const nameOpenings = async (): Promise<number> => {
   return userIds.length;
 };
 
-/** Run both steps. Never throws: a step that failed is a line in the log and runs again next boot. */
-export const migrateViewersToEmployees = async (): Promise<void> => {
+/** Folders still naming logins — none once the move is complete. */
+const foldersLeft = (): Promise<number> =>
+  ComplianceFolderModel.collection.countDocuments({ viewerUserIds: { $exists: true } });
+
+/**
+ * Run both steps. Never throws: a step that failed is a line in the log and runs again next boot.
+ *
+ * Returns whether every folder names employees now. The seed reconciles the readers' grants only
+ * then: a folder left naming logins is not seen by that reconcile, which would take the role from
+ * everyone only it shares with (until a later boot moved it). A folder can be left by a step that
+ * failed, or written by the previous deployment while this one boots.
+ */
+export const migrateViewersToEmployees = async (): Promise<boolean> => {
+  let complete = false;
   try {
     const folders = await moveFolders();
     await dropOldIndex();
     if (folders > 0) {
       logger.warn({ module: 'compliance', folders }, 'folders now name employees, not logins');
+    }
+    const left = await foldersLeft();
+    complete = left === 0;
+    if (!complete) {
+      logger.warn(
+        { module: 'compliance', left },
+        'some folders still name logins — the next boot moves them',
+      );
     }
   } catch (err) {
     logger.warn({ module: 'compliance', err }, 'the folders were not moved to employees');
@@ -111,4 +131,5 @@ export const migrateViewersToEmployees = async (): Promise<void> => {
   } catch (err) {
     logger.warn({ module: 'compliance', err }, 'the file openings were not given their employee');
   }
+  return complete;
 };

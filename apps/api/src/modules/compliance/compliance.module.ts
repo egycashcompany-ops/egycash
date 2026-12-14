@@ -9,6 +9,7 @@
 import { Router } from 'express';
 import {
   EmployeeLoginLinkedPayloadV1,
+  EmployeeLoginUnlinkedPayloadV1,
   HrEmployeeEvents,
   declarePermissions,
   type PageDef,
@@ -89,6 +90,17 @@ export const complianceModule: ModuleManifest = {
       handlerId: 'compliance.readerGrantOnLoginLinked',
       handler: async (envelope) => {
         const payload = EmployeeLoginLinkedPayloadV1.safeParse(envelope.payload);
+        if (!payload.success) return;
+        await syncReaderLogins([payload.data.userId]);
+      },
+    },
+    {
+      // And unlinked: the login is nobody's employee now (or will be another's, which the link
+      // re-checks), so the reader role it held as theirs goes at once, not at the next boot.
+      event: HrEmployeeEvents.EmployeeLoginUnlinked,
+      handlerId: 'compliance.readerGrantOnLoginUnlinked',
+      handler: async (envelope) => {
+        const payload = EmployeeLoginUnlinkedPayloadV1.safeParse(envelope.payload);
         if (!payload.success) return;
         await syncReaderLogins([payload.data.userId]);
       },

@@ -2354,8 +2354,10 @@ export const hrModule: ModuleManifest = {
       },
     },
     {
-      // The other half of the same rule: an account switched off or back on. Never throws
-      // (`syncOfficerGrants` logs and carries on); the boot reconcile repairs what it missed.
+      // The other half of the same rule: an account switched off or back on — and an invited login
+      // activated for the first time, which is when an officer named before they had an account,
+      // for whom HR created one, gets the key. Never throws (`syncOfficerGrants` logs and carries
+      // on); the boot reconcile repairs what it missed.
       event: PlatformEvents.UserStatusChanged,
       handlerId: 'attendance.statusOfficerGrantOnAccountStatus',
       handler: async (envelope) => {
@@ -2365,11 +2367,22 @@ export const hrModule: ModuleManifest = {
     },
     {
       // And a login LINKED to an employee — created for them, or an existing account adopted. A
-      // group names employees, some with no login yet; this is the moment one of them gets one, so
-      // an officer named before they had an account holds the key from their first sign-in, with
-      // nobody saving the group again. Never throws; the boot reconcile repairs what it missed.
+      // group names employees, some with no login yet. An adopted account that is already active
+      // holds the key from here, with nobody saving the group again; a login HR creates is invited,
+      // serves nobody yet, and gets the key on its activation (the account-status event above).
+      // Never throws; the boot reconcile repairs what it missed.
       event: HrEmployeeEvents.EmployeeLoginLinked,
       handlerId: 'attendance.statusOfficerGrantOnLoginLinked',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { userId?: string };
+        if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);
+      },
+    },
+    {
+      // And UNLINKED: the login acts for nobody now, so the key it held as an officer's goes at
+      // once rather than at the next boot (every officer request re-checks meanwhile).
+      event: HrEmployeeEvents.EmployeeLoginUnlinked,
+      handlerId: 'attendance.statusOfficerGrantOnLoginUnlinked',
       handler: async (envelope) => {
         const payload = envelope.payload as { userId?: string };
         if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);

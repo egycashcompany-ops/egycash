@@ -7,7 +7,8 @@
 // taken back the moment they are on no list.
 //
 // A folder names employees, some with no login yet. The grant lands on a login, so it is also
-// re-checked when HR links a login to an employee (`hr.employee.loginLinked`, created or adopted):
+// re-checked when HR links a login to an employee (`hr.employee.loginLinked`, created or adopted),
+// and when HR unlinks one (`hr.employee.loginUnlinked`: the role it held as theirs goes):
 // the owner's «ولما الشخص يفعل حسابه أو يتم إنشاء حساب ليه يبقى يظهرله عادى». A login linked before it
 // is activated holds the grant already, and sees the page from its first sign-in.
 //
@@ -15,8 +16,7 @@
 // another scope is theirs and stays (`rbacService.removeAssignment` matches the scope).
 //
 // What a reader may open is never decided here: every read asks the folder's list. A grant left
-// behind (a login unlinked from its employee, which announces nothing) costs a sidebar row and opens
-// nothing; a grant MISSING closes the page to a listed person (its routes take the key) — which is
+// behind (a sync that failed) costs a sidebar row and opens nothing; a grant MISSING closes the page to a listed person (its routes take the key) — which is
 // why a removal is re-checked (`syncOne`) and the boot reconciles every grant.
 import { logger } from '../../../infrastructure/logging/logger';
 import { rbacService } from '../../../platform/rbac';
@@ -113,8 +113,8 @@ export const syncReaderGrants = async (employeeIds: Iterable<string>): Promise<v
 
 /**
  * At boot: the login of everyone on a list holds the grant, and everyone holding the module's grant
- * is the login of someone on a list. What a failed sync left behind — and a login unlinked from its
- * employee, which announces nothing — is put right here.
+ * is the login of someone on a list. What a failed sync left behind — a link or an unlink whose
+ * event this process missed, too — is put right here.
  */
 export const reconcileReaderGrants = async (): Promise<void> => {
   const id = await roleId();

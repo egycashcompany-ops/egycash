@@ -1548,10 +1548,16 @@ its entry here in the same PR.
   - **A folder names employees** (`viewerEmployeeIds`, was `viewerUserIds`), and reaches whichever
     login is linked to each. An employee named before they have an account sees the page and the
     folder once HR links a login to them (`hr.employee.loginLinked` gives the reader role) and it is
-    active — nobody saves the folder again.
+    active — nobody saves the folder again. A login unlinked from its employee loses the role at once
+    (`hr.employee.loginUnlinked`, a new event).
+  - **Somebody who has left reads nothing**, through any login, even one still active or reactivated
+    since: the shelf and every folder go by the employee. A manager still sees them on a list, marked
+    «ترك العمل», until taken off.
   - **The seen report is per employee**: each opening now records the employee as well as the login.
   - **Saved data moves at boot**: a folder's old list of logins becomes the employees they belong to,
-    the old index is dropped, and old openings are given their employee (idempotent).
+    the old index is dropped, and old openings are given their employee (idempotent). The readers'
+    roles are reconciled only once every folder has moved, so a move cut short takes nobody's role;
+    a folder not moved yet reads as shared with nobody.
   - **Workforce reset**: both Compliance collections are kept — a folder is the department's shelf,
     and the «seen» log is evidence of who opened what.
 
@@ -1567,11 +1573,15 @@ its entry here in the same PR.
   - **A group names employees** (`officerEmployeeIds`, was `officerUserIds`); the save refuses one who
     is not serving (`STATUS_OFFICER_NOT_SERVING_EMPLOYEE`, was
     `STATUS_OFFICER_NOT_ACTIVE_EMPLOYEE_LOGIN`). An officer acts through the login linked to them, and
-    only while it is active: one named before they had an account gets the officer key when HR links a
-    login to them (`hr.employee.loginLinked`), with nobody saving the group again.
+    only while it is active: one named before they had an account gets the officer key once that login
+    is active — an active account HR links to them at once (`hr.employee.loginLinked`), a login HR
+    creates for them when they activate it (`platform.user.statusChanged`) — with nobody saving the
+    group again. A login unlinked from its employee loses the key at once
+    (`hr.employee.loginUnlinked`).
   - **Saved groups move at boot**: their logins become the employees they belong to, a login that is
     nobody's employee is dropped with a log line, and the old index `ix_officer_active` is dropped
-    (idempotent).
+    (idempotent). The officer grants are reconciled only once every group has moved; a group not
+    moved yet reads as naming nobody.
 
 - **Fleet — «العدادات»: the «فارق عداد الصيانة» chip of a red or yellow car wears the alarms board's
   badge colours** (`docs/12-planning/fleet-module-design.md` §12, rev 1.32). The owner (2026-12-14):

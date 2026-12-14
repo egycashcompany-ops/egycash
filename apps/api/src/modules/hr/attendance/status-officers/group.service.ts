@@ -63,7 +63,11 @@ interface GroupCounts {
 }
 
 const oids = (ids: readonly string[]): Types.ObjectId[] => ids.map((id) => new Types.ObjectId(id));
-const strs = (ids: readonly Types.ObjectId[]): string[] => ids.map((id) => String(id));
+// Tolerant of a missing list: a group a boot did not finish moving (`officer-migration.ts`) has no
+// `officerEmployeeIds` yet, and lean reads apply no default. It lists with no officer until the
+// next boot moves it, rather than failing the whole list.
+const strs = (ids: readonly Types.ObjectId[] | undefined): string[] =>
+  (ids ?? []).map((id) => String(id));
 
 /** What audit remembers about a group — every part that changes who settles whose day. */
 const snapshot = (doc: StatusOfficerGroupDoc): Record<string, unknown> => ({

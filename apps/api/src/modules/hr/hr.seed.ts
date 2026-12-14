@@ -645,12 +645,17 @@ export const seedHrRecruitment = async (): Promise<void> => {
   // managed role, nobody else holds the module's grant of it, and the role's single key is put
   // back after an administrator's edit. What a group save or an event could not change is put
   // right here. It refuses nothing: a failure is a line in the log, and the next boot tries again.
-  // First, a group saved when officers were logins is moved to their employees.
-  await migrateStatusOfficersToEmployees();
-  try {
-    await reconcileOfficerGrants();
-  } catch (error) {
-    logger.warn({ err: error }, 'attendance: the status officers’ grants were not reconciled');
+  // First, a group saved when officers were logins is moved to their employees — and the grants
+  // are reconciled only once every group names employees: the reconcile cannot see a group still
+  // naming logins, and would take the key from everyone only it names. The next boot reconciles.
+  if (await migrateStatusOfficersToEmployees()) {
+    try {
+      await reconcileOfficerGrants();
+    } catch (error) {
+      logger.warn({ err: error }, 'attendance: the status officers’ grants were not reconciled');
+    }
+  } else {
+    logger.warn('attendance: the status officers’ grants were left as they are this boot');
   }
   // Payroll (P-SCOPE-1 stage 3): give the rows written before the department axis one, read from
   // the action log at each row's own date. Runs AFTER the employee migrations above, because it

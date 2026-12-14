@@ -27,7 +27,7 @@ export const seedCompliance = async (): Promise<void> => {
     logger[line.level]({ module: 'compliance', ...line.fields }, line.msg);
   }
 
-  await migrateViewersToEmployees();
+  const moved = await migrateViewersToEmployees();
 
   for (const which of ['documents', 'covers'] as const) {
     try {
@@ -41,6 +41,12 @@ export const seedCompliance = async (): Promise<void> => {
     await rbacService.ensureManagedRole(bundle.key, bundle.name, [...bundle.permissionKeys]);
   }
 
+  // Only once every folder names employees: the reconcile cannot see a folder still naming logins,
+  // and would take the role from everyone only that folder shares with. The next boot reconciles.
+  if (!moved) {
+    logger.warn({ module: 'compliance' }, 'the readers’ grants were left as they are this boot');
+    return;
+  }
   try {
     await reconcileReaderGrants();
   } catch (err) {

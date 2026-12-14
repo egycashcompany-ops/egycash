@@ -12,7 +12,7 @@
 // Every role, account and employee below is invented.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
@@ -57,7 +57,7 @@ import {
   HR_STATUS_OFFICER_GRANTS_MARK,
   copyHrStatusOfficerGrants,
 } from '../../src/modules/hr/go-live/status-officer-grants';
-import { type AuthContext } from '../../src/shared/types';
+import { type AuthContext, type ScopeSelector } from '../../src/shared/types';
 
 const PASSWORD = 'Str0ng#Pass!';
 const KEY = 'attendance.manageStatusOfficers';
@@ -171,6 +171,36 @@ const mkUser = async (email: string, employeeIn: string | null = null): Promise<
     employeeOfLogin.set(id, employeeId);
   }
   return id;
+};
+
+/** HR at work on an employee file: who links, unlinks and creates logins below. */
+const hrAt = (): { ctx: AuthContext; everywhere: ScopeSelector } => ({
+  ctx: {
+    userId: adminId,
+    sessionId: 'hr',
+    branchId: null,
+    departmentId: null,
+    sectionId: null,
+    locale: 'ar',
+    permissions: {},
+    permissionVersion: 1,
+    isPrivileged: true,
+  },
+  everywhere: {
+    scope: 'organization',
+    userId: adminId,
+    branchId: null,
+    departmentId: null,
+    sectionId: null,
+  },
+});
+
+/** Until `held` says what the event should have made true, or a second has passed. */
+const settle = async (held: () => Promise<boolean>): Promise<boolean> => {
+  for (let tries = 0; tries < 50 && !(await held()); tries += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  return held();
 };
 
 /** An employee's code, to find them in a picker. */
@@ -403,6 +433,7 @@ describe('a group', () => {
   let groupId: string;
   let version: number;
   let latecomerUserId: string;
+  let pendingUserId: string;
 
   it('previews and counts (filter ∪ include) − exclude, employed people only', async () => {
     const draft = {
@@ -468,6 +499,10 @@ describe('a group', () => {
     expect(codesOf(res.body)).toContain('STATUS_OFFICER_NOT_SERVING_EMPLOYEE');
 
     expect(await offered()).not.toContain(suspended);
+    // Left out by the query itself: the page's count does not hold them either, so a page of
+    // suspended people never reaches the picker as a short or empty list.
+    const page = await call('get', `/officers?search=${code}`, adminToken);
+    expect((page.body as { meta: { totalItems: number } }).meta.totalItems).toBe(0);
   });
 
   it('refuses a caller adding themselves as an officer', async () => {
@@ -574,6 +609,71 @@ describe('a group', () => {
     expect(again.officers.find((officer) => officer.employeeId === latecomer)).toMatchObject({
       hasActiveAccount: true,
     });
+
+    // Unlinked again: the login acts for nobody, and the key goes with the event — not at the next
+    // boot. The group still names the employee, for whichever login HR links next.
+    await employeeService.unlinkUser(hrCtx, latecomer, everywhere, everywhere);
+    for (let tries = 0; tries < 50 && (await officerGrantHeldBy(latecomerUserId)); tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(await officerGrantHeldBy(latecomerUserId)).toBe(false);
+    const unlinked = (
+      (await call('get', `/groups/${groupId}`, adminToken)).body as { data: StatusOfficerGroupDto }
+    ).data;
+    expect(unlinked.officers.find((officer) => officer.employeeId === latecomer)).toMatchObject({
+      hasActiveAccount: false,
+      isServing: true,
+    });
+  });
+
+  it('names an employee with no account, who gets the key when the login HR creates is activated', async () => {
+    // «لما الشخص يفعل حسابه أو يتم إنشاء حساب ليه»: HR creates the login (invited, a setup link),
+    // and the person activates it themselves.
+    const pending = await mkEmployee(branchBId);
+    const current = (
+      (await call('get', `/groups/${groupId}`, adminToken)).body as { data: StatusOfficerGroupDto }
+    ).data;
+    const named = await call('patch', `/groups/${groupId}`, adminToken).send(
+      groupBody({
+        name: current.name,
+        officerEmployeeIds: [...current.officerEmployeeIds, pending],
+        version: current.version,
+      }),
+    );
+    expect(named.status, JSON.stringify(named.body)).toBe(200);
+
+    // The fixture files employees under a department no org tree holds; a login placed there is
+    // refused, so this one is filed straight under its branch.
+    await EmployeeModel.updateOne({ _id: pending }, { $set: { departmentId: null } });
+    const { ctx, everywhere } = hrAt();
+    const { user, activationToken } = await employeeService.createLogin(
+      ctx,
+      pending,
+      {
+        email: 'so-pending@ecms.local',
+        firstName: { ar: 'م', en: 'P' },
+        lastName: { ar: 'م', en: 'P' },
+        locale: 'ar',
+      },
+      everywhere,
+    );
+    pendingUserId = String(user._id);
+    // Linked, not yet activated: nobody can sign in with it, and the key waits for it.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(await officerGrantHeldBy(pendingUserId)).toBe(false);
+
+    const activated = await request(app)
+      .post('/api/v1/auth/activate')
+      .send({ token: activationToken, password: PASSWORD });
+    expect(activated.status, JSON.stringify(activated.body)).toBe(204);
+    // The activation's own event gives it, with nobody saving the group again.
+    expect(await settle(() => officerGrantHeldBy(pendingUserId))).toBe(true);
+    const after = (
+      (await call('get', `/groups/${groupId}`, adminToken)).body as { data: StatusOfficerGroupDto }
+    ).data;
+    expect(after.officers.find((officer) => officer.employeeId === pending)).toMatchObject({
+      hasActiveAccount: true,
+    });
   });
 
   it('counts, on the list only, an active group’s unsettled days and members with no working hours', async () => {
@@ -676,6 +776,7 @@ describe('a group', () => {
     expect(await officerGrantHeldBy(officerId)).toBe(false);
     expect(await officerGrantHeldBy(hrOrgId)).toBe(false);
     expect(await officerGrantHeldBy(latecomerUserId)).toBe(false);
+    expect(await officerGrantHeldBy(pendingUserId)).toBe(false);
   });
 });
 
@@ -700,8 +801,24 @@ describe('a group saved when officers were logins', () => {
       { name: 'ix_officer_active' },
     );
 
-    await migrateStatusOfficersToEmployees();
-    await migrateStatusOfficersToEmployees();
+    // Not moved yet (a boot that failed part-way, or the previous deployment writing while this one
+    // boots): the list still answers, the group naming no officer until it is moved.
+    const before = await call('get', '/groups', adminToken);
+    expect(before.status, JSON.stringify(before.body)).toBe(200);
+    const listed = (before.body as { data: StatusOfficerGroupDto[] }).data.find((g) => g.id === id);
+    expect(listed?.officers).toEqual([]);
+
+    // A move that fails part-way says so, and the seed leaves the grants alone that boot.
+    const failing = vi
+      .spyOn(StatusOfficerGroupModel.collection, 'updateOne')
+      .mockRejectedValueOnce(new Error('not primary'));
+    try {
+      expect(await migrateStatusOfficersToEmployees()).toBe(false);
+    } finally {
+      failing.mockRestore();
+    }
+    expect(await migrateStatusOfficersToEmployees()).toBe(true);
+    expect(await migrateStatusOfficersToEmployees()).toBe(true); // idempotent
 
     const row = await StatusOfficerGroupModel.collection.findOne({ _id });
     expect(row).not.toBeNull();

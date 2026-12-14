@@ -96,12 +96,15 @@ keeps (`user.employeeId`, ADR-017). An employee named before they have a login g
 links one — created for them or an existing account adopted — on `hr.employee.loginLinked`, a
 contracts event, so the module imports nothing of HR's. A login linked before it is activated holds
 the grant already and sees the page from its first sign-in; nobody saves the folder again. A login
-unlinked from its employee announces nothing; the grant it keeps opens nothing (every read asks for
-the caller's employee) and the boot takes it back.
+unlinked from its employee loses the grant on `hr.employee.loginUnlinked`. Until that lands, the grant
+opens nothing (every read asks for the caller's employee), and the boot takes back any the event
+missed.
 
 What a person may open is never decided by the key: every read asks the folder's list for the
 employee the caller's login belongs to, and a person not on it is answered **404**, as if the folder did not exist — a file in a hidden folder and a file
-that does not exist get the same answer.
+that does not exist get the same answer. That employee must still work for the company: one who has
+left (`exited`) reads nothing, through any login, even one still active or reactivated since — their
+name stays on a list until taken off (§4.3), and the list reaches nobody through it.
 
 ### 4.3 Who can be chosen
 
@@ -117,7 +120,8 @@ off; only the people a write **adds** are judged (422 `COMPLIANCE_VIEWER_INVALID
 
 Until this change a list held user accounts (`viewerUserIds`). The seed moves such a folder to the
 employees those accounts belong to and removes the old field and its index (`viewer-migration.ts`,
-idempotent); an account that is nobody's employee leaves the list, with a line in the log.
+idempotent); an account that is nobody's employee (deleted, or unlinked) leaves the list, with a
+line in the log. A folder not moved yet reads as shared with nobody, never as an error.
 
 ## 5. Files
 
@@ -210,9 +214,20 @@ room (a signal names a folder id), and their page reads again on focus.
 
 ## 10. Boot
 
-`seedCompliance`: the module's indexes first (`syncDeclaredIndexes('apply', …)`), the two file
-categories, the two managed roles, then the readers' grants reconciled (§4.2). Each step that fails
-is a line in the log and is repeated where it is needed.
+`seedCompliance`, in order:
+
+1. the module's indexes (`syncDeclaredIndexes('apply', …)`) — a folder's unique name index is the
+   only guard two racing creates meet;
+2. the move of folders that still name logins, and of old openings, to employees (§4.3,
+   `viewer-migration.ts`), before anything reads a list;
+3. the two file categories;
+4. the two managed roles;
+5. the readers' grants reconciled (§4.2) — only when step 2 left no folder naming logins. The
+   reconcile reads the employee lists, so it would take the role from everyone only an unmoved
+   folder shares with; skipped, it is a line in the log and runs at the next boot that finishes the
+   move.
+
+Each step that fails is a line in the log and is repeated where it is needed.
 
 ## 11. The page
 

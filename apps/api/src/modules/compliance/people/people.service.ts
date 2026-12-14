@@ -149,6 +149,19 @@ class CompliancePeopleService {
     const user = await userService.findByIdSystem(userId);
     return user === null || user.employeeId === null ? null : canonical(String(user.employeeId));
   }
+
+  /**
+   * The same, while that employee works for the company: null too for a login whose employee has
+   * left. A leaver stays on a folder's list, marked «ترك العمل», until the responsible person takes
+   * them off (§4.3) — and their login, should an administrator switch it back on, does not reopen it.
+   */
+  async workingEmployeeOfLogin(userId: string): Promise<string | null> {
+    const employeeId = await this.employeeOfLogin(userId);
+    if (employeeId === null) return null;
+    const employees = await getDirectoryEmployees([employeeId]);
+    const employee = [...employees.values()].find((e) => canonical(e.employeeId) === employeeId);
+    return employee !== undefined && employee.status !== 'exited' ? employeeId : null;
+  }
 }
 
 export const compliancePeopleService = new CompliancePeopleService();

@@ -24,14 +24,20 @@ import { compliancePeopleService } from '../people/people.service';
 import { assertComplianceManager, isComplianceManager } from '../shared/authority';
 import { callerEmployeeId } from '../shared/caller';
 import { storeFolderFile } from '../shared/file-categories';
-import { folderNameTaken, mayReadFolder, viewerChanges, viewersRefused } from './folder-rules';
+import {
+  folderNameTaken,
+  mayReadFolder,
+  viewerChanges,
+  viewersOf,
+  viewersRefused,
+} from './folder-rules';
 import { type ComplianceFolderDoc } from './folder.model';
 import { complianceFolderRepository as repository } from './folder.repository';
 import { syncReaderGrants } from './reader-role';
 
 const snapshot = (doc: ComplianceFolderDoc): FolderSnapshot => ({
   name: doc.name,
-  viewerEmployeeIds: doc.viewerEmployeeIds.map(String).sort(),
+  viewerEmployeeIds: viewersOf(doc).sort(),
   cover: doc.cover === null ? null : String(doc.cover.fileId),
 });
 
@@ -67,7 +73,7 @@ class ComplianceFolderService {
       !mayReadFolder(
         isComplianceManager(ctx),
         isComplianceManager(ctx) ? null : await callerEmployeeId(ctx),
-        folder.viewerEmployeeIds.map(String),
+        viewersOf(folder),
       )
     ) {
       throw new NotFoundError('folder not found');
@@ -120,7 +126,7 @@ class ComplianceFolderService {
     }
     let changed: { added: string[]; removed: string[] } = { added: [], removed: [] };
     if (input.viewerEmployeeIds !== undefined) {
-      changed = viewerChanges(before.viewerEmployeeIds.map(String), input.viewerEmployeeIds);
+      changed = viewerChanges(viewersOf(before), input.viewerEmployeeIds);
       // Only the people ADDED are judged: someone already on the list who has left since stays
       // until they are taken off, rather than blocking every other change to the list.
       await this.assertEligible(changed.added);
@@ -166,7 +172,7 @@ class ComplianceFolderService {
       await fileService.softDelete(ctx, String(gone.cover.fileId)).catch(() => undefined);
     }
     await auditFolderDeleted(id, snapshot(gone));
-    await syncReaderGrants(gone.viewerEmployeeIds.map(String));
+    await syncReaderGrants(viewersOf(gone));
   }
 
   /**

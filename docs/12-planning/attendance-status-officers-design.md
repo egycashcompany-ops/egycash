@@ -319,7 +319,10 @@ screen; the boot restores its single key. `officer-role.ts` provides:
   after it lands, against a racing write. The sync never fails the group write; the boot repairs what
   it missed.
 - `reconcileOfficerGrants()`, run at boot from the HR seed. It covers everyone on a group plus everyone
-  holding the module's grant.
+  holding the module's grant. It runs only once `officer-migration.ts` has left no group naming logins:
+  the reconcile reads the employee lists, so it would take the key from everyone only an unmoved group
+  names. Skipped, it is a warning in the log and runs at the next boot that finishes the move; a group
+  not moved yet reads as naming nobody.
 - Two event subscriptions in `hr.module.ts` re-sync one officer when their eligibility changes outside a
   group save, so a grant taken away during a suspension comes back on reinstatement without a reboot:
   - `hr.employee.actionApplied` for the `suspend`, `reinstate` and `rehire` actions, resolving the
@@ -329,9 +332,14 @@ screen; the boot restores its single key. `officer-role.ts` provides:
     the grant, and leaves the groups naming the officer; a rehire with `reactivateLogin` reactivates
     the login before it saves the employee, so the account-status event below still reads an exited
     employee;
-  - `platform.user.statusChanged`, for an account deactivated or reactivated;
+  - `platform.user.statusChanged`, for an account deactivated or reactivated, and for an invited
+    login's first activation. A login HR creates for an officer named before they had an account is
+    `invited` and is not served yet (§0); the officer holds the key from the moment they activate it;
   - `hr.employee.loginLinked`, for a login created for an employee or an existing account linked to
-    one. An officer named before they had an account holds the key from their first sign-in.
+    one. An adopted account that is already active holds the key at once; a created one waits for
+    its activation (above);
+  - `hr.employee.loginUnlinked`, for a login unlinked from its employee. The login acts for nobody,
+    so the key it held as an officer's goes at once.
 - The serving check (§0) has a single-user and a batch form in `people.ts`
   (`isServingEmployeeLogin`, `servingUserIds`; `servingEmployeeOf(userId)` gives the employee a login
   acts for), used by the sync, the per-request check and the reminder.

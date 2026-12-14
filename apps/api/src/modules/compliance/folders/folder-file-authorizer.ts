@@ -15,7 +15,7 @@
 import { type FileEntityAuthorizer } from '../../../platform/files';
 import { isComplianceManager } from '../shared/authority';
 import { callerEmployeeId } from '../shared/caller';
-import { mayReadFolder } from './folder-rules';
+import { mayReadFolder, viewersOf } from './folder-rules';
 import { complianceFolderRepository } from './folder.repository';
 
 export const complianceFolderFileAuthorizer: FileEntityAuthorizer = {
@@ -32,10 +32,6 @@ export const complianceFolderFileAuthorizer: FileEntityAuthorizer = {
       const [deleted] = await complianceFolderRepository.findByIdsSystem([entityId]);
       return deleted !== undefined && deleted.isDeleted;
     }
-    return mayReadFolder(
-      manager,
-      manager ? null : await callerEmployeeId(ctx),
-      folder.viewerEmployeeIds.map(String),
-    );
+    return mayReadFolder(manager, manager ? null : await callerEmployeeId(ctx), viewersOf(folder));
   },
 };

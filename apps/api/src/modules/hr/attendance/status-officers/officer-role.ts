@@ -8,10 +8,12 @@
 // active group, serving, through an active login linked to them), taken back from anybody else.
 //
 // A group names employees, some with no login yet; the grant lands on a login. So the rule changes
-// outside a group save in three ways, and each is asked on every sync: a suspension that keeps the
-// login stops a person serving without touching any group; an account switched off or on; and a
-// login LINKED to an employee — created for them or adopted — which is the moment an officer named
-// before they had an account can act («ولما الشخص يفعل حسابه أو يتم إنشاء حساب ليه يبقى يظهرله
+// outside a group save in four ways, and each is asked on every sync: a suspension that keeps the
+// login stops a person serving without touching any group; an account switched off or on — and an
+// invited login activated for the first time; a login LINKED to an employee — created for them or
+// adopted; and a login UNLINKED, which acts for nobody after. An officer named before they had an
+// account can act once a login linked to them is active: an active account adopted at once, a login
+// HR creates when the person activates it («ولما الشخص يفعل حسابه أو يتم إنشاء حساب ليه يبقى يظهرله
 // عادى»). The event subscriptions in `hr.module.ts` re-sync one person when each happens.
 //
 // Only the module's own grant is ever taken back: the same role given by an administrator at
@@ -148,9 +150,9 @@ export const syncOfficerGrantOfEmployee = async (employeeId: string): Promise<vo
 
 /**
  * At boot: the login of everyone an active group names holds the grant if they serve, and everyone
- * holding the module's grant is an officer's login. What a failed sync left behind — and a login
- * unlinked from its employee, which announces nothing — is put right here, and the role's single
- * key is restored on the way (`roleId`).
+ * holding the module's grant is an officer's login. What a failed sync left behind — a link or an
+ * unlink whose event this process missed, too — is put right here, and the role's single key is
+ * restored on the way (`roleId`).
  */
 export const reconcileOfficerGrants = async (): Promise<void> => {
   const id = await roleId();

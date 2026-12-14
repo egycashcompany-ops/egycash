@@ -13,7 +13,7 @@ import request from 'supertest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import JSZip from 'jszip';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   SettingKeys,
   platformPermissions,
@@ -806,6 +806,109 @@ describe('an employee with no login yet', () => {
     expect(shelf.map((f) => f.id)).toEqual([shared.id]);
     const again = data<ComplianceFolderDto>(await api(manager).get(`/folders/${shared.id}`));
     expect(again.viewers[0]).toMatchObject({ hasActiveAccount: true });
+
+    // Unlinked again: the login is nobody's employee, and the role goes with the event — not at
+    // the next boot. The folder still names the employee, for whichever login HR links next.
+    await employeeService.unlinkUser(hrCtx, newcomerEmployeeId, everywhere, everywhere);
+    for (let tries = 0; tries < 50 && (await readerRoleHeldBy(userId)); tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(await readerRoleHeldBy(userId)).toBe(false);
+    const after = data<ComplianceFolderDto>(await api(manager).get(`/folders/${shared.id}`));
+    expect(after.viewers.map((viewer) => viewer.employeeId)).toEqual([newcomerEmployeeId]);
+    expect(after.viewers[0]).toMatchObject({ hasActiveAccount: false });
+  });
+});
+
+describe('a login HR creates for someone already on a list', () => {
+  it('holds the role before it is activated, and sees the folder once the person activates it', async () => {
+    // «لما الشخص يفعل حسابه أو يتم إنشاء حساب ليه»: HR creates the login (invited, a setup link), and
+    // the person activates it themselves.
+    const pendingEmployeeId = await hrEmployee('pending', null);
+    // The fixture files employees under a department no org tree holds; a login placed there is
+    // refused, so this one is filed under no department.
+    await EmployeeModel.updateOne({ _id: pendingEmployeeId }, { $set: { departmentId: null } });
+    const res = await api(manager).post('/folders', {
+      name: 'تعليمات المراجعة',
+      viewerEmployeeIds: [pendingEmployeeId],
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const folder = data<ComplianceFolderDto>(res);
+
+    const hrCtx: AuthContext = {
+      userId: adminId,
+      sessionId: 'hr',
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+      locale: 'ar',
+      permissions: {},
+      permissionVersion: 1,
+      isPrivileged: true,
+    };
+    const everywhere = {
+      scope: 'organization' as const,
+      userId: adminId,
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+    };
+    const email = 'compliance-pending@ecms.local';
+    const { user, activationToken } = await employeeService.createLogin(
+      hrCtx,
+      pendingEmployeeId,
+      { email, firstName: { ar: 'م', en: 'P' }, lastName: { ar: 'م', en: 'P' }, locale: 'ar' },
+      everywhere,
+    );
+    const userId = String(user._id);
+    for (let tries = 0; tries < 50 && !(await readerRoleHeldBy(userId)); tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(await readerRoleHeldBy(userId)).toBe(true);
+    // Still shown as having no active account: it cannot sign in until activated.
+    const named = data<ComplianceFolderDto>(await api(manager).get(`/folders/${folder.id}`));
+    expect(named.viewers[0]).toMatchObject({ hasActiveAccount: false });
+
+    const activated = await request(app)
+      .post('/api/v1/auth/activate')
+      .send({ token: activationToken, password: PASSWORD });
+    expect(activated.status, JSON.stringify(activated.body)).toBe(204);
+    const pending: Person = {
+      id: userId,
+      employeeId: pendingEmployeeId,
+      email,
+      token: await login(email),
+    };
+    const shelf = data<ComplianceFolderDto[]>(await api(pending).get('/folders'));
+    expect(shelf.map((f) => f.id)).toEqual([folder.id]);
+    const after = data<ComplianceFolderDto>(await api(manager).get(`/folders/${folder.id}`));
+    expect(after.viewers[0]).toMatchObject({ hasActiveAccount: true });
+  });
+});
+
+describe('somebody on a list who has left', () => {
+  it('opens nothing, even with their login switched back on', async () => {
+    const leaving = await person('leaving');
+    const res = await api(manager).post('/folders', {
+      name: 'سياسة الهدايا',
+      viewerEmployeeIds: [leaving.employeeId],
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const folder = data<ComplianceFolderDto>(res);
+    expect(
+      data<ComplianceFolderDto[]>(await api(leaving).get('/folders')).map((f) => f.id),
+    ).toEqual([folder.id]);
+
+    // Left the company; the login stays active (as an administrator switching it back on leaves it).
+    await EmployeeModel.updateOne(
+      { _id: new Types.ObjectId(leaving.employeeId) },
+      { $set: { status: 'exited' } },
+    );
+    expect(data<ComplianceFolderDto[]>(await api(leaving).get('/folders'))).toEqual([]);
+    expect((await api(leaving).get(`/folders/${folder.id}`)).status).toBe(404);
+    // Still on the list, marked as having left, until the responsible person takes them off.
+    const kept = data<ComplianceFolderDto>(await api(manager).get(`/folders/${folder.id}`));
+    expect(kept.viewers[0]).toMatchObject({ employeeId: leaving.employeeId, isEmployed: false });
   });
 });
 
@@ -843,8 +946,31 @@ describe('a folder saved when lists named logins', () => {
       __v: 0,
     });
 
-    await migrateViewersToEmployees();
-    await migrateViewersToEmployees(); // idempotent
+    // The index the old field had, as a database from before the change holds it.
+    await ComplianceFolderModel.collection.createIndex(
+      { viewerUserIds: 1, isDeleted: 1 },
+      { name: 'ix_viewer' },
+    );
+    expect((await ComplianceFolderModel.collection.indexes()).map((i) => i.name)).toContain(
+      'ix_viewer',
+    );
+
+    // Not moved yet (a boot that failed part-way, or the previous deployment writing while this one
+    // boots): the shelf still answers, the folder shared with nobody until it is moved.
+    const before = data<ComplianceFolderDto[]>(await api(manager).get('/folders'));
+    expect(before.find((folder) => folder.id === String(oldId))?.viewers).toEqual([]);
+
+    // A move that fails part-way says so, and the seed leaves the grants alone that boot.
+    const failing = vi
+      .spyOn(ComplianceFolderModel.collection, 'updateOne')
+      .mockRejectedValueOnce(new Error('not primary'));
+    try {
+      expect(await migrateViewersToEmployees()).toBe(false);
+    } finally {
+      failing.mockRestore();
+    }
+    expect(await migrateViewersToEmployees()).toBe(true);
+    expect(await migrateViewersToEmployees()).toBe(true); // idempotent
 
     const moved = await ComplianceFolderModel.collection.findOne({ _id: oldId });
     expect(moved?.viewerUserIds).toBeUndefined();

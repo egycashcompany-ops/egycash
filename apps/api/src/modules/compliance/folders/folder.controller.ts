@@ -17,6 +17,7 @@ import { compliancePeopleService } from '../people/people.service';
 import { isComplianceManager } from '../shared/authority';
 import { coverBinary, requireFile } from '../shared/file-intake';
 import { type ComplianceFolderDoc } from './folder.model';
+import { viewersOf } from './folder-rules';
 import { complianceFolderService as service } from './folder.service';
 
 type IdParam = { id: string };
@@ -29,7 +30,7 @@ const present = async (
   const ids = docs.map((doc) => String(doc._id));
   const stats = await complianceDocumentRepository.statsByFolder(ids);
   const people = isComplianceManager(ctx)
-    ? await compliancePeopleService.byIds(docs.flatMap((doc) => doc.viewerEmployeeIds.map(String)))
+    ? await compliancePeopleService.byIds(docs.flatMap((doc) => viewersOf(doc)))
     : null;
   return docs.map((doc) => toComplianceFolderDto(doc, stats.get(String(doc._id)), people));
 };

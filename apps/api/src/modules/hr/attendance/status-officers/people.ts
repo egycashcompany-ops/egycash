@@ -119,8 +119,8 @@ export const loginsOfEmployees = async (
 class StatusOfficerPeopleService {
   /**
    * The officers picker: one page of serving employees matching the text typed, company-wide and by
-   * name, each with whether the login linked to them is active. A suspended employee is left out, so
-   * a page can hold fewer rows than its size.
+   * name, each with whether the login linked to them is active. A suspended employee is left out by
+   * the query itself, so a page is full and its count is right.
    */
   async officerCandidates(
     query: ListStatusOfficerPeopleQuery,
@@ -128,12 +128,13 @@ class StatusOfficerPeopleService {
     const page = await employeeRepository.searchDirectory({
       ...(query.search === undefined || query.search === '' ? {} : { search: query.search }),
       status: 'employed',
+      statuses: [...SERVING],
       sortBy: 'name',
       sortDir: 'asc',
       page: query.page,
       pageSize: query.pageSize,
     });
-    const rows = page.items.filter((employee) => isServing(employee.status));
+    const rows = page.items;
     const logins = await loginsOfEmployees(rows.map((employee) => String(employee._id)));
     return {
       items: rows.map((employee) =>

@@ -27,6 +27,7 @@ import {
 } from '../compliance-audit';
 import { complianceFolderService } from '../folders/folder.service';
 import { type ComplianceFolderDoc } from '../folders/folder.model';
+import { viewersOf } from '../folders/folder-rules';
 import { compliancePeopleService } from '../people/people.service';
 import { assertComplianceManager, isComplianceManager } from '../shared/authority';
 import { callerEmployeeId } from '../shared/caller';
@@ -83,7 +84,7 @@ class ComplianceDocumentService {
     // The employees the folder is shared with whose record still exists: one removed since is
     // neither counted as shared with nor named in the report. One with no active account yet IS
     // counted — the folder is shared with them, and they have not seen the file.
-    const resolved = await compliancePeopleService.byIds(folder.viewerEmployeeIds.map(String));
+    const resolved = await compliancePeopleService.byIds(viewersOf(folder));
     const viewers = [...resolved.keys()];
     const counts = await complianceAccessRepository.seenCounts(
       page.items.map((doc) => String(doc._id)),
@@ -199,7 +200,7 @@ class ComplianceDocumentService {
     const { doc, folder } = await this.readable(ctx, id);
     const accesses = await complianceAccessRepository.byPerson(String(doc._id));
     const byEmployee = new Map(accesses.map((access) => [access.employeeId, access]));
-    const current = folder.viewerEmployeeIds.map(String);
+    const current = viewersOf(folder);
     const currentSet = new Set(current);
     const formerIds = accesses
       .map((access) => access.employeeId)
@@ -250,7 +251,7 @@ class ComplianceDocumentService {
     // to check it is not somebody it was meant for.
     const employeeId = await callerEmployeeId(ctx);
     if (employeeId === null) return;
-    const shared = folder.viewerEmployeeIds.some((id) => String(id) === employeeId);
+    const shared = viewersOf(folder).some((id) => id === employeeId.toLowerCase());
     if (!shared) return;
     await complianceAccessRepository.record({
       documentId: String(doc._id),

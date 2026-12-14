@@ -70,15 +70,35 @@ const dropOldIndex = async (): Promise<void> => {
   await StatusOfficerGroupModel.collection.dropIndex(OLD_INDEX);
 };
 
-/** Run the move. Never throws: a failure is a line in the log and runs again at the next boot. */
-export const migrateStatusOfficersToEmployees = async (): Promise<void> => {
+/** Groups still naming logins — none once the move is complete. */
+const groupsLeft = (): Promise<number> =>
+  StatusOfficerGroupModel.collection.countDocuments({ officerUserIds: { $exists: true } });
+
+/**
+ * Run the move. Never throws: a failure is a line in the log and runs again at the next boot.
+ *
+ * Returns whether every group names employees now. The seed reconciles the officers' grants only
+ * then: a group left naming logins is not seen by that reconcile, which would take the key from
+ * everyone only it names (until a later boot moved it). A group can be left by a step that failed,
+ * or written by the previous deployment while this one boots.
+ */
+export const migrateStatusOfficersToEmployees = async (): Promise<boolean> => {
   try {
     const groups = await moveGroups();
     await dropOldIndex();
     if (groups > 0) {
       logger.warn({ module: 'hr', groups }, 'attendance: status-officer groups now name employees');
     }
+    const left = await groupsLeft();
+    if (left > 0) {
+      logger.warn(
+        { module: 'hr', left },
+        'attendance: some status-officer groups still name logins — the next boot moves them',
+      );
+    }
+    return left === 0;
   } catch (err) {
     logger.warn({ module: 'hr', err }, 'attendance: the status-officer groups were not moved');
+    return false;
   }
 };

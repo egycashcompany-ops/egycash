@@ -364,6 +364,52 @@ its entry here in the same PR.
 
 ### Added
 
+- **«مسؤولو المواقف», part 2 of 5: a day can now be «راحة», «بدل» or «مأمورية»**
+  ([design](docs/12-planning/attendance-status-officers-design.md) §4.4, §10 PR 2). The owner,
+  2026-12-13: «مبصموش وملهومش تمام سواء راحة او بدل او اجازة» and «ok start with your
+  recommendation»; 2026-12-14, on whether a mission is an attended day: «تمام للأتنين» (E-1).
+  - **Three new decisions.** HR and managers find «تسجيل راحة», «تسجيل يوم بدل» and «تسجيل مأمورية» in
+    the day decision dialog, beside the three it had. Like «تسجيل غياب», each settles the day outright
+    and takes no times; leave, a holiday and the weekend still come first. «تسجيل يوم بدل» asks for
+    the day it replaces, which must be another day; the server refuses a «بدل» without one or with
+    `null`, and refuses a replaced day on any other type. Past the branch's threshold each waits for
+    HR, as any decision does.
+  - **What each day becomes.** «راحة» is `dayOff` («يوم راحة»), flagged as decided, so the weekend
+    keeps its own source. «بدل» is a new status, `substituteDay` («بدل»): not deducted, counted in no
+    payroll group, and not a day expected of the employee. «مأمورية» is a new status, `mission`: an
+    attended day for payroll (`attendedDays` 1, worked minutes 0), with the present ones on the daily
+    sheet and in the operations crew boards. «بدل» counts with «يوم راحة» on the sheet, not with
+    leave.
+  - **HR's decisions list** names the three types and shows the replaced day under «تسجيل يوم بدل».
+    The decisions CSV gains `substituteFor` and `source` after `type`. Decisions record `source`,
+    null until part 3 gives status officers their path; the decision-review counts will leave
+    officers' decisions out.
+  - **The dialog's note «هذا اليوم يحمل بصمات من الجهاز»** now shows only when the day has scans. It
+    showed for «تسجيل غياب» on any day with a stored row, which the nightly compute also writes for a
+    day nobody punched.
+
+- **«مسؤولو المواقف» — HR names who settles the days nobody punched, part 1 of 5: the groups**
+  ([design](docs/12-planning/attendance-status-officers-design.md) §4.1, §4.2, §10 PR 1). The owner,
+  2026-12-13: «فعايز بقى فى الـ HR يبقى فى صفحة Configuration للصفحة دى .. هنسميها مثلاً مسئولين
+  المواقف ومنها اقدر اختار مسئول مجموعة», «وممكن عادى يكون فى اكتر من مسئول لنفس المجموعة», and
+  «ok start with your recommendation».
+  - **The tab.** HR «الإعدادات» → «مسؤولو المواقف», after «ساعات العمل». A group has a name, one to 20
+    officers (active employee logins), a filter by branch, company department and section, job title
+    and direct manager, employees added and excluded by name, and an active switch. The editor
+    previews how many employees the group covers and the first names before it is saved; each card
+    shows the officers and the member count. Members are `(filter ∪ added) − excluded`, employed
+    people only, worked out when read, so a new hire who matches joins. An empty filter selects
+    nobody, never everybody.
+  - **Who may edit it.** A new key, `attendance.manageStatusOfficers` («إدارة مسؤولي المواقف»), and
+    only at organization scope: a group selects employees company-wide. On the first boot every role
+    and delegated grant holding `attendance.decideApprove` is given it once
+    (`go-live:hr-status-officer-grants:v1`), per the owner's D-SO-6. Nobody can add themselves as an
+    officer; a group another holder named them on stays theirs to edit.
+  - **Nothing else changes yet.** A group grants no access until part 3, which gives officers their
+    page; parts 2–5 are in the design's §10.
+  - The new collection, `hr_attendance_status_officer_groups`, is classified for the workforce reset
+    as kept configuration.
+
 - **«الطاقم الثابت للصراف الآلي» — the ATM standing crew, shown by itself on every day not yet saved**
   (`docs/12-planning/atm-crew-board.md` §22, S14). The owner, 2026-12-08: «/atm/crew-board عاوز اعمل
   منها الطاقم الثابت برضو», and, asked, «لا عاوزها زى الحركه كدا» (like Fleet's, not cash transfer's

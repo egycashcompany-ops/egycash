@@ -1,0 +1,223 @@
+// Choosing people by name — a group's officers and the direct managers its filter names (logins),
+// and the employees it adds or excludes one by one.
+//
+// Written after Compliance's `PeoplePicker` (a search box over the module's OWN endpoint, results as
+// buttons, every pick a chip), and kept as ONE box for both kinds so the editor's four pickers look
+// and behave alike. Both search on the server, under the screen's own key and company-wide, so the
+// browser never holds the staff list and a holder of the key needs nothing more to use them. A
+// login chosen earlier and suspended since stays a chip, marked as such, until removed — a group
+// whose officer quietly vanished from the editor would be saved without anybody deciding it.
+import { useState } from 'react';
+import { useQuery, type QueryKey } from '@tanstack/react-query';
+import {
+  type Locale,
+  type LocalizedString,
+  type Paginated,
+  type StatusOfficerNamedEmployeeDto,
+  type StatusOfficerPersonDto,
+} from '@ecms/contracts';
+import { useT } from '../../../../platform/localization/useT';
+import { useAppSelector } from '../../../../store';
+import { Badge } from '../../../../shared/ui/Badge';
+import { SearchInput } from '../../../../shared/ui/SearchInput';
+import { Spinner } from '../../../../shared/ui/Spinner';
+import { CheckIcon, CloseIcon } from '../../../../shared/ui/icons';
+import {
+  searchStatusOfficerEmployees,
+  searchStatusOfficerPeople,
+  statusOfficerKeys,
+} from '../api/status-officer-api';
+
+const nameIn = (name: LocalizedString, locale: Locale): string =>
+  locale === 'en' && name.en.trim() !== '' ? name.en : name.ar;
+
+export const personName = (person: StatusOfficerPersonDto, locale: Locale): string =>
+  nameIn(person.name, locale);
+
+interface Common<T> {
+  value: T[];
+  onChange: (next: T[]) => void;
+  /** What the box says while nobody is chosen. */
+  emptyText: string;
+  /** The most the list may hold; further picks are not offered. */
+  max: number;
+}
+
+interface Kind<T> {
+  idOf: (item: T) => string;
+  nameOf: (item: T, locale: Locale) => string;
+  /** The second fact on a result row — a username, an employee code — written left to right. */
+  detailOf: (item: T) => string | null;
+  /** Whether a chip carries that fact too: two employees can share a name, two logins cannot. */
+  detailOnChip: boolean;
+  /** A chosen person no longer active, marked on their chip. */
+  inactive: (item: T) => boolean;
+  keyOf: (term: string) => QueryKey;
+  search: (term: string) => Promise<Paginated<T>>;
+  placeholder: string;
+  noResults: string;
+}
+
+const SearchPicker = <T,>({
+  value,
+  onChange,
+  emptyText,
+  max,
+  idOf,
+  nameOf,
+  detailOf,
+  detailOnChip,
+  inactive,
+  keyOf,
+  search: fetchPage,
+  placeholder,
+  noResults,
+}: Common<T> & Kind<T>): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const [search, setSearch] = useState('');
+  const term = search.trim();
+  const results = useQuery({
+    queryKey: keyOf(term),
+    queryFn: () => fetchPage(term),
+    enabled: term !== '',
+    staleTime: 30_000,
+  });
+  const rows = results.data?.items ?? [];
+  const chosen = new Set(value.map(idOf));
+  const full = value.length >= max;
+
+  const toggle = (item: T): void => {
+    const id = idOf(item);
+    if (chosen.has(id)) onChange(value.filter((other) => idOf(other) !== id));
+    else if (!full) onChange([...value, item]);
+  };
+
+  return (
+    <div className="space-y-2">
+      {value.length === 0 ? (
+        <p className="text-sm text-slate-500 dark:text-slate-400">{emptyText}</p>
+      ) : (
+        <ul className="flex flex-wrap gap-2" aria-label={t('hr.statusOfficers.people.chosen')}>
+          {value.map((item) => {
+            const detail = detailOnChip ? detailOf(item) : null;
+            return (
+              <li
+                key={idOf(item)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 py-1 pe-1 ps-2.5 text-sm text-brand-800 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-200"
+              >
+                <span>{nameOf(item, locale)}</span>
+                {detail !== null && (
+                  <span
+                    className="font-mono text-xs text-brand-700/80 dark:text-brand-300/80"
+                    dir="ltr"
+                  >
+                    {detail}
+                  </span>
+                )}
+                {inactive(item) && (
+                  <Badge size="sm">{t('hr.statusOfficers.people.suspended')}</Badge>
+                )}
+                <button
+                  type="button"
+                  onClick={() => toggle(item)}
+                  aria-label={`${t('common.remove')} — ${nameOf(item, locale)}`}
+                  title={t('common.remove')}
+                  className="rounded-md p-1 text-brand-700 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-300 dark:hover:bg-brand-900/60"
+                >
+                  <CloseIcon className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <SearchInput value={search} onChange={setSearch} placeholder={placeholder} />
+      {term !== '' && (
+        <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          {results.isPending ? (
+            <div className="grid place-items-center p-4">
+              <Spinner />
+            </div>
+          ) : rows.length === 0 ? (
+            <p className="p-4 text-sm text-slate-500 dark:text-slate-400">{noResults}</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              {rows.map((item) => {
+                const id = idOf(item);
+                const picked = chosen.has(id);
+                const detail = detailOf(item);
+                return (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      aria-pressed={picked}
+                      disabled={!picked && full}
+                      onClick={() => toggle(item)}
+                      className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-slate-800/60 ${
+                        picked
+                          ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-950/40 dark:text-brand-300'
+                          : 'text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        {picked && <CheckIcon className="h-4 w-4" />}
+                        {nameOf(item, locale)}
+                      </span>
+                      {detail !== null && (
+                        <span
+                          className="font-mono text-xs text-slate-500 dark:text-slate-400"
+                          dir="ltr"
+                        >
+                          {detail}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** Active employee logins: a group's officers, and the managers its filter names. */
+export const PeoplePicker = (props: Common<StatusOfficerPersonDto>): JSX.Element => {
+  const t = useT();
+  return (
+    <SearchPicker
+      {...props}
+      idOf={(person) => person.userId}
+      nameOf={personName}
+      detailOf={(person) => person.username}
+      detailOnChip={false}
+      inactive={(person) => !person.isActive}
+      keyOf={statusOfficerKeys.people}
+      search={searchStatusOfficerPeople}
+      placeholder={t('hr.statusOfficers.people.placeholder')}
+      noResults={t('hr.statusOfficers.people.noResults')}
+    />
+  );
+};
+
+/** Employed staff: the employees a group adds or excludes by name. */
+export const EmployeesPicker = (props: Common<StatusOfficerNamedEmployeeDto>): JSX.Element => {
+  const t = useT();
+  return (
+    <SearchPicker
+      {...props}
+      idOf={(employee) => employee.id}
+      nameOf={(employee, locale) => nameIn(employee.name, locale)}
+      detailOf={(employee) => employee.code}
+      detailOnChip
+      inactive={() => false}
+      keyOf={statusOfficerKeys.employees}
+      search={searchStatusOfficerEmployees}
+      placeholder={t('hr.statusOfficers.employees.placeholder')}
+      noResults={t('hr.statusOfficers.employees.noResults')}
+    />
+  );
+};

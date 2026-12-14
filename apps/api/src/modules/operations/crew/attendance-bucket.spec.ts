@@ -1,4 +1,4 @@
-// The one piece of the attendance surface that is a decision rather than a read: how HR's ten day
+// The one piece of the attendance surface that is a decision rather than a read: how HR's day
 // statuses become the five buckets a planner counts by.
 //
 // It is tested on its own because the mapping is where this surface could quietly start lying —
@@ -14,6 +14,8 @@ describe('attendance buckets (B5)', () => {
     expect(attendanceBucket('late')).toBe('present');
     expect(attendanceBucket('earlyLeave')).toBe('present');
     expect(attendanceBucket('lateAndEarly')).toBe('present');
+    // A mission («مأمورية») is a day at work for the company, away from the post (E-1).
+    expect(attendanceBucket('mission')).toBe('present');
   });
 
   it('keeps absence and leave apart — HR distinguishes them and so does the header', () => {
@@ -29,6 +31,8 @@ describe('attendance buckets (B5)', () => {
     // board's question — can I count on this person today — has the same answer either way, so it
     // must not drift into `unknown` when the status was renamed.
     expect(attendanceBucket('noSchedule')).toBe('notScheduled');
+    // A «بدل» is a day off given in place of a worked one — a rest day as far as the board cares.
+    expect(attendanceBucket('substituteDay')).toBe('notScheduled');
   });
 
   it('treats "no answer" and "attendance could not decide" the same, and never as present', () => {
@@ -41,9 +45,9 @@ describe('attendance buckets (B5)', () => {
       const bucket = attendanceBucket(status);
       expect(['present', 'absent', 'onLeave', 'notScheduled', 'unknown']).toContain(bucket);
     }
-    // The guard that matters: exactly four statuses may ever mean "at work".
+    // The guard that matters: exactly five statuses may ever mean "at work".
     const atWork = ATTENDANCE_DAY_STATUSES.filter((s) => attendanceBucket(s) === 'present');
-    expect([...atWork]).toEqual(['present', 'late', 'earlyLeave', 'lateAndEarly']);
+    expect([...atWork]).toEqual(['present', 'late', 'earlyLeave', 'lateAndEarly', 'mission']);
   });
 });
 

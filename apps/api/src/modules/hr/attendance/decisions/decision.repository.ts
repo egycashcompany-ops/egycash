@@ -62,6 +62,10 @@ class DecisionRepository extends BaseRepository<AttendanceDecisionDoc> {
    * counting it would make a manager who corrected their own mistake look busier than one who left
    * it standing.
    *
+   * A status officer's decisions are excluded too. Settling the days nobody punched is an officer's
+   * whole job, and counting it would flag every busy officer. `$ne` also matches the rows written
+   * before `source` existed, which are all managers' and HR's.
+   *
    * The caller's data scope is applied here the way the list applies it, because this read answers
    * the same question over the same rows — a branch manager's review shows their branch.
    */
@@ -72,6 +76,7 @@ class DecisionRepository extends BaseRepository<AttendanceDecisionDoc> {
     const filter: QueryFilter<AttendanceDecisionDoc> = {
       workDate: { $gte: query.from, $lte: query.to },
       type: { $ne: 'revoke' },
+      source: { $ne: 'statusOfficer' },
       decidedBy: { $ne: null },
       isDeleted: false,
     };

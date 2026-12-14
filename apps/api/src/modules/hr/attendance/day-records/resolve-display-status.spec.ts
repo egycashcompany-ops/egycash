@@ -42,6 +42,12 @@ describe('a settled row is the answer', () => {
     }
   });
 
+  it('settles a «بدل» and a mission as stored — both are decisions somebody recorded', () => {
+    // Only a decision derives either, and a decision does not change as the clock moves.
+    expect(resolve('substituteDay', 'absent')).toBe('substituteDay');
+    expect(resolve('mission', 'absent')).toBe('mission');
+  });
+
   it('keeps a legacy `incomplete` row, because payroll still prices it as one', () => {
     // It is legacy and nothing derives it any more, but it carries real times and a frozen month
     // was priced from it. Re-labelling it on screen would make the screen disagree with the
@@ -68,14 +74,22 @@ describe('the three statuses that are re-decided', () => {
   });
 
   it('REGRESSION: a legacy `dayOff` row never holds a rest day over real punches', () => {
-    // Nothing derives `dayOff` any more, so every stored one predates `noSchedule`. These are the
-    // rows behind «12 and 15 November read يوم راحة although I scanned on both»: taking them at
-    // face value would keep a wrong answer on screen for as long as the row sits in the database.
+    // Only a `markRest` decision derives `dayOff` now, so a stored one with no such decision behind
+    // it predates `noSchedule`. These are the rows behind «12 and 15 November read يوم راحة
+    // although I scanned on both»: taking them at face value would keep a wrong answer on screen
+    // for as long as the row sits in the database.
     expect(resolve('dayOff', 'present')).toBe('present');
     expect(resolve('dayOff', 'checkedIn')).toBe('checkedIn');
     // And when the date really is a rest day, the calendar says so through the derivation.
     expect(resolve('dayOff', 'weekend')).toBe('weekend');
     expect(resolve('dayOff', 'holiday')).toBe('holiday');
+  });
+
+  it('keeps a rest day a decision recorded, because the derivation reads the same decision', () => {
+    // A `markRest` («راحة») is still live, so the derivation says `dayOff` again — re-resolving it
+    // costs nothing. Revoked, the day follows what the devices saw.
+    expect(resolve('dayOff', 'dayOff')).toBe('dayOff');
+    expect(resolve(null, 'dayOff')).toBe('dayOff');
   });
 });
 
@@ -116,7 +130,8 @@ describe('what a reader sees is what a recompute would store', () => {
     // resolve through here, so none of them can invent a status the engine would not write. The
     // ONE deliberate divergence is the inferred absence above, which is reported as the gap it is.
     for (const derived of ['present', 'checkedIn', 'late', 'earlyLeave', 'lateAndEarly',
-                           'pending', 'onLeave', 'weekend', 'holiday', 'noSchedule'] as const) {
+                           'pending', 'onLeave', 'weekend', 'holiday', 'noSchedule',
+                           'dayOff', 'substituteDay', 'mission'] as const) {
       expect(resolve(null, derived)).toBe(derived);
     }
   });

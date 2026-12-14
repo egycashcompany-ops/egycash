@@ -40,13 +40,18 @@ import { type AttendanceDayStatus } from '@ecms/contracts';
  * progress, and an `absent` written at ten in the morning is a statement about a day that had not
  * finished. Both are re-decided from the clock.
  *
- * `dayOff` is here because NOTHING DERIVES IT ANY MORE. Every stored `dayOff` is a legacy row from
- * before `noSchedule` existed, written when an employee with no shift assignment was reported as
- * owed no work. Production is full of them, and they are exactly the rows the owner is looking at
- * when he says that 12 and 15 November read «يوم راحة» although he scanned on both. Taking such a
- * row at face value would hold a wrong answer on screen for as long as it sits in the database; re-
- * resolving it means a day with punches shows the punches, and a day without them says which kind
- * of nothing it was.
+ * `dayOff` is here because MOST STORED `dayOff` ROWS ARE LEGACY, from before `noSchedule` existed,
+ * written when an employee with no shift assignment was reported as owed no work. Production is
+ * full of them, and they are exactly the rows the owner is looking at when he says that 12 and 15
+ * November read «يوم راحة» although he scanned on both. Taking such a row at face value would hold
+ * a wrong answer on screen for as long as it sits in the database; re-resolving it means a day with
+ * punches shows the punches, and a day without them says which kind of nothing it was.
+ *
+ * The one thing that derives `dayOff` now is a `markRest` decision («راحة»), and re-resolving costs
+ * it nothing: the live derivation reads the same decision and says `dayOff` again, and once the
+ * decision is revoked the day follows the punches, as it should. That is also why the batch inputs
+ * must carry every live decision type (`day-inputs.ts`): without `markRest` there, a rest day
+ * would re-resolve to «لا يوجد تسجيل».
  *
  * `incomplete` is deliberately NOT here. It is also legacy, but it carries real times and reads
  * correctly, and payroll prices frozen `incomplete` rows exactly as they were priced when the month
@@ -83,7 +88,7 @@ export interface DayResolutionInput {
  *     rostered reads «لا يوجد جدول».
  *
  *  4. **An absence must have been CONCLUDED, never inferred by a screen.** When the derivation would
- *     say `absent` but no row ever concluded this day — no row at all, or only a legacy `dayOff` —
+ *     say `absent` but no row ever concluded this day — no row at all, or only a `dayOff` —
  *     the honest answer is `noRecord`: nothing has been decided about this date and no scan was seen
  *     for it. A reader gets «لا يوجد تسجيل», not an accusation. This is the difference between "the
  *     backfill has not reached this day" and "this person did not come", and on a deployment whose

@@ -1927,9 +1927,13 @@ export const OPERATIONS_CREW_AVAILABILITIES = ['absent', 'onLeave'] as const;
 export type OperationsCrewAvailability = (typeof OPERATIONS_CREW_AVAILABILITIES)[number];
 
 /**
- * HR's ten day statuses → the five buckets a planner reads. Exported so the summary and any later
+ * HR's day statuses → the five buckets a planner reads. Exported so the summary and any later
  * consumer bucket identically; `incomplete` and an absent record both land in `unknown` because
  * neither is an answer.
+ *
+ * A `mission` («مأمورية») is `present`: the person is at work for the company, only not at their
+ * post, and payroll counts it as an attended day (E-1). A `substituteDay` («بدل») is a day off
+ * given in place of a worked one, so it sits with `dayOff` in `notScheduled`.
  *
  * MOVED UNCHANGED, with `crewAvailabilityFrom` below, from the API's
  * `operations/crew/crew-requirements.service.ts`, which re-exports both: the ATM crew board decides
@@ -1943,6 +1947,7 @@ export const attendanceBucket = (
     case 'late':
     case 'earlyLeave':
     case 'lateAndEarly':
+    case 'mission':
       return 'present';
     case 'absent':
       return 'absent';
@@ -1955,6 +1960,7 @@ export const attendanceBucket = (
     case 'weekend':
     case 'holiday':
     case 'dayOff':
+    case 'substituteDay':
     case 'noSchedule':
       return 'notScheduled';
     default:

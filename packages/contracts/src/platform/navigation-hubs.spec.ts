@@ -42,6 +42,8 @@ describe('navigation hubs', () => {
       // «ساعات العمل» — the department working hours, on their OWN key and not the shift
       // catalog's; last in the list.
       'attendance.manageWorkingHours',
+      // «مسؤولو المواقف» — beside «ساعات العمل», on its own key.
+      'attendance.manageStatusOfficers',
     ]);
     expect(hubPermissions('/applicants')).toEqual([]);
     expect(hubPermissions('/hr-settings/announcements')).toEqual([]);

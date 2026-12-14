@@ -124,6 +124,13 @@ describe('the day vocabulary, as the screens say it', () => {
     expect(toViewStatus('weekend')).toBe('dayOff');
     expect(toViewStatus('noSchedule')).toBe('noSchedule');
   });
+
+  it('calls «بدل» and «مأمورية» by their own names', () => {
+    // Neither is folded into a neighbour: «بدل» is not a plain rest day, which the owner keeps
+    // apart from it, and a mission is a day at work rather than any kind of absence.
+    expect(toViewStatus('substituteDay')).toBe('substituteDay');
+    expect(toViewStatus('mission')).toBe('mission');
+  });
 });
 
 describe('a line of the daily sheet', () => {
@@ -353,12 +360,15 @@ describe('the sheet’s counters are also its filter', () => {
   it('groups the statuses the way the screen reads them', () => {
     // `late` is a presence, but a supervisor scanning the band wants it called out, so it is its
     // own counter. `checkedIn` sits with `present`: on this payroll an arrival alone IS the
-    // ordinary present day, and a check-out alone («انصراف فقط») with it.
-    expect(FILTER_STATUSES.present).toEqual(['present', 'checkedIn', 'checkedOut']);
+    // ordinary present day, and a check-out alone («انصراف فقط») with it. So does a mission, which
+    // payroll counts as attended (E-1).
+    expect(FILTER_STATUSES.present).toEqual(['present', 'checkedIn', 'checkedOut', 'mission']);
     expect(FILTER_STATUSES.late).toEqual(['late', 'lateAndEarly', 'earlyLeave']);
     expect(FILTER_STATUSES.notYetIn).toEqual(['pending']);
     expect(FILTER_STATUSES.absent).toEqual(['absent']);
     expect(FILTER_STATUSES.onLeave).toEqual(['onLeave']);
+    // «بدل» is a day off that is not deducted, and not leave: it is counted with the rest days.
+    expect(FILTER_STATUSES.offDay).toEqual(['weekend', 'holiday', 'dayOff', 'substituteDay']);
   });
 
   it('covers every status a person can be in, once', () => {
@@ -366,6 +376,11 @@ describe('the sheet’s counters are also its filter', () => {
     expect(new Set(all).size).toBe(all.length);
     for (const status of all) {
       expect(ATTENDANCE_DAY_STATUSES).toContain(status);
+    }
+    // And the other direction: a status contracts gained and no counter took would be counted by
+    // the server, shown in the table, and in no counter at all — the band short of its own total.
+    for (const status of ATTENDANCE_DAY_STATUSES) {
+      expect(all, `${status} is in a counter`).toContain(status);
     }
   });
 });

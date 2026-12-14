@@ -130,6 +130,7 @@ export const APPLICATION_SECTION_DEFAULTS: Record<string, SectionDef[]> = {
       routes: [
         '/attendance/daily',
         '/attendance/regularizations',
+        '/attendance/status-decisions',
         '/leave',
         '/attendance/shifts',
         '/attendance/assignments',

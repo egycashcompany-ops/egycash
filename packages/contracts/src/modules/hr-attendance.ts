@@ -1798,6 +1798,12 @@ export const HrAttendanceTemplates = {
    */
   AbsenceRecorded: 'hr.attendance.absenceRecorded',
   MissingCheckout: 'hr.attendance.missingCheckout',
+  /**
+   * The status officer's morning count (docs/12-planning/attendance-status-officers-design.md
+   * §4.7): how many of their employees' days nobody has answered for yet. Sent to the officer,
+   * never to the employee, and it opens their page «تحديد موقف الموظفين».
+   */
+  StatusOfficerDaysWaiting: 'hr.attendance.statusOfficerDaysWaiting',
 } as const;
 export type HrAttendanceTemplateKey =
   (typeof HrAttendanceTemplates)[keyof typeof HrAttendanceTemplates];

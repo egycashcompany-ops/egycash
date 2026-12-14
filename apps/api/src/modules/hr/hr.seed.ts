@@ -753,6 +753,23 @@ export const seedHrRecruitment = async (): Promise<void> => {
     variables: ['workDate'],
     defaultExpiryHours: null,
   });
+  // The status officer's morning count (attendance-status-officers-design.md §4.7). The renderer
+  // only substitutes, and an Arabic counted noun takes five forms («يومان · 3 أيام · 11 يومًا»), so
+  // the number stands after a colon with no noun to agree with: «3 يوم» would read wrong for most
+  // counts, and so would "1 days".
+  await notificationTemplateService.ensure({
+    key: HrAttendanceTemplates.StatusOfficerDaysWaiting,
+    category: 'hr',
+    priority: 'normal',
+    subject: { ar: 'أيام بانتظار تحديد الموقف', en: 'Days waiting for a status' },
+    body: {
+      ar: 'أيام موظفيك بدون موقف: {{count}} — حدّد موقفهم.',
+      en: 'Days of your employees with no status: {{count}} — set their status.',
+    },
+    channels: ['inApp'],
+    variables: ['count'],
+    defaultExpiryHours: null,
+  });
 
   // ── Payroll decisions (P-HR-07) ───────────────────────────────────────────
   //

@@ -16,31 +16,10 @@ import { Button } from '../../../../shared/ui';
 import { Dialog } from '../../../../shared/ui/Dialog';
 import { Field, Input, Select, Textarea } from '../../../../shared/ui/form';
 import { useCreateAttendanceDecision } from '../api/attendance-queries';
+import { cairoInstant } from './cairo-instant';
 
 /** Read from the body the server validates, so a type it accepts cannot be missing here. */
 type DecisionType = CreateAttendanceDecision['type'];
-
-/** `datetime-local` wants the Cairo wall clock, which is the only clock this module speaks (R10). */
-const cairoLocal = (date: string, time: string): string => `${date}T${time}`;
-
-/**
- * The Cairo wall-clock string back to an instant. Cairo is UTC+2 in winter and UTC+3 under DST,
- * and which one applies depends on the DATE being decided rather than on today — so the offset is
- * read from the date itself instead of assumed.
- */
-const toInstant = (local: string): Date => {
-  const [datePart, timePart] = local.split('T');
-  if (datePart === undefined || timePart === undefined) return new Date(NaN);
-  const [y, m, d] = datePart.split('-').map(Number) as [number, number, number];
-  const [hh, mm] = timePart.split(':').map(Number) as [number, number];
-  // Probe the offset at midday on that date, which is never inside a DST transition.
-  const probe = new Date(Date.UTC(y, m - 1, d, 12));
-  const asCairo = new Date(
-    probe.toLocaleString('en-US', { timeZone: 'Africa/Cairo' }) + ' UTC',
-  ).getTime();
-  const offsetMinutes = Math.round((asCairo - probe.getTime()) / 60_000);
-  return new Date(Date.UTC(y, m - 1, d, hh, mm) - offsetMinutes * 60_000);
-};
 
 export const DayDecisionDialog = ({
   row,
@@ -79,8 +58,8 @@ export const DayDecisionDialog = ({
         // uses — the work date is a calendar day, never an instant.
         workDate: new Date(row.date),
         type,
-        ...(needsIn ? { inAt: toInstant(cairoLocal(row.date, inTime)) } : {}),
-        ...(needsOut ? { outAt: toInstant(cairoLocal(row.date, outTime)) } : {}),
+        ...(needsIn ? { inAt: cairoInstant(row.date, inTime) } : {}),
+        ...(needsOut ? { outAt: cairoInstant(row.date, outTime) } : {}),
         // A calendar day, like the work date: 'YYYY-MM-DD' at UTC midnight.
         ...(needsSubstituteFor ? { substituteFor: new Date(substituteFor) } : {}),
         reason: reason.trim(),

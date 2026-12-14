@@ -15,6 +15,7 @@ import {
   ATTENDANCE_DISPLAY_STATUSES,
   ATTENDANCE_PUNCH_SOURCES,
   ATTENDANCE_REGULARIZATION_STATUSES,
+  STATUS_OFFICER_OUTCOMES,
   type Locale,
 } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
@@ -46,6 +47,12 @@ const VOCABULARIES: { name: string; prefix: string; values: readonly string[] }[
   { name: 'queue tab', prefix: 'attendance.queue.tab', values: ['queue', 'all'] as const },
   // HR's decisions list names each row's type through a template key, `revoke` included.
   { name: 'decision type', prefix: 'attendance.decision.type', values: ATTENDANCE_DECISION_TYPES },
+  // «تحديد الموقف» names each outcome a status officer may record, «إجازة» included.
+  {
+    name: 'status officer outcome',
+    prefix: 'attendance.statusDecisions.outcome',
+    values: STATUS_OFFICER_OUTCOMES,
+  },
 ];
 
 const sources = (dir: string): string[] =>

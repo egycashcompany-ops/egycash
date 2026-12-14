@@ -51,6 +51,16 @@ describe('a notification about a record with a screen', () => {
       notificationTargetPath({ moduleId: 'hr', entityType: 'attendanceDay', entityId: ID }, 'n1'),
     ).toBe('/attendance/daily');
   });
+
+  it("opens a status officer's worklist for the count of days waiting for them", () => {
+    // The morning count names the officer, not a day: the page lists every day it counted.
+    expect(
+      notificationTargetPath(
+        { moduleId: 'hr', entityType: 'attendanceStatusDecisions', entityId: ID },
+        'n1',
+      ),
+    ).toBe('/attendance/status-decisions');
+  });
 });
 
 describe('a notification whose text IS the content', () => {

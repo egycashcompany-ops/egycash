@@ -6,6 +6,7 @@ export { statusOfficerService } from './officer.service';
 export { countMembers, groupsCovering, loadUnitCatalog, membersOf, membersOfAll } from './members';
 export { isServingEmployeeLogin, servingEmployeeOf, servingUserIds } from './people';
 export { listingFromOf, unsettledDays, type UnsettledDay } from './unsettled';
+export { statusOfficerReminderService } from './officer-reminder';
 export {
   STATUS_OFFICER_ROLE,
   reconcileOfficerGrants,

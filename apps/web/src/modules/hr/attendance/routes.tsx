@@ -13,6 +13,7 @@ import { DeviceHealthPage } from './pages/DeviceHealthPage';
 import { EmployeeMonthPage } from './pages/EmployeeMonthPage';
 import { MyAttendancePage } from './pages/MyAttendancePage';
 import { RegularizationQueuePage } from './pages/RegularizationQueuePage';
+import { StatusDecisionsPage } from './pages/StatusDecisionsPage';
 import { AttendanceAreasPage } from './mobile/pages/AttendanceAreasPage';
 import { MobileDevicesPage } from './mobile/pages/MobileDevicesPage';
 import { RefusedAttemptsPage } from './mobile/pages/RefusedAttemptsPage';
@@ -38,6 +39,19 @@ export default function AttendanceRoutes(): JSX.Element {
           element={
             <RequirePermission permission="attendance.decideRegularization">
               <RegularizationQueuePage />
+            </RequirePermission>
+          }
+        />
+        {/*
+          «تحديد موقف الموظفين» — the status officer's worklist (attendance-status-officers-design.md
+          §4.9). Its key is the managed role's, which the groups give and take back; what the page
+          lists is decided by those groups on the server, never by the key's scope.
+        */}
+        <Route
+          path="status-decisions"
+          element={
+            <RequirePermission permission="attendance.decideAsStatusOfficer">
+              <StatusDecisionsPage />
             </RequirePermission>
           }
         />

@@ -445,6 +445,51 @@ its entry here in the same PR.
 
 ### Added
 
+- **«مسؤولو المواقف», part 5 of 5: the officer's page «تحديد موقف الموظفين», and the morning
+  reminder** ([design](docs/12-planning/attendance-status-officers-design.md) §4.7, §4.9, §4.10, §10
+  PR 5). The owner, 2026-12-13: «وطبعاً لما يتضاف شخص كمسئول مجموعة هو بس اللى يظهرله صفحة تحديد موقف
+  موظفين». With this part the feature is complete.
+  - **Who sees it.** A sidebar row «تحديد موقف الموظفين» / "Set Employees' Status" in «الحضور
+    والإجازات», after «تسويات الحضور», with a people glyph of its own rather than the clipboard of the
+    two rows above it, and the page `/attendance/status-decisions`, both on
+    `attendance.decideAsStatusOfficer`, the key the module gives a group's officers. A super-admin
+    sees them too, since that role holds every key; the page lists nothing for one who is not an
+    officer. An existing database gains the row at boot.
+  - **What the officer sees.** Their members' days with no punch and nothing answering them, from
+    the 1st of last month to today, newest first: the date, code, name, department / section, job
+    title, branch, the day's status and the expected hours. A day older than the branch's direct
+    window says «سيُرسَل إلى الموارد البشرية للاعتماد» before anything is sent. The filters are one
+    day, the groups (only for an officer of two groups or more) and a name or code; they live in the
+    address bar and are not remembered between visits, so every visit opens on the whole list the
+    reminder counted. A link that names a group which is not the officer's (shared by another
+    officer, or a group HR has since stopped or taken them off), or a day that is not a date, opens
+    on the list without it rather than on an error. The list is asked again every minute while the
+    tab is shown and whenever the window comes back into focus. An empty list says that no day is
+    waiting; a later page emptied by settling its days moves back to the last page that has some.
+  - **What the officer does.** «تحديد الموقف» on a row opens a dialog with the outcomes as radio
+    buttons, none chosen: «حاضر» (an arrival, and an optional departure; one at or before the arrival
+    is the next day, up to 12:00), «غياب بدون إذن», «راحة», «بدل» (with the day it replaces),
+    «مأمورية» and, inside the direct window only, «إجازة», with the leave types this employee may take
+    that day, said in words when there is none. The reason is required, and Save stays off until the
+    form is complete. A saved outcome leaves the list with «حُفظ الموقف.», «حُفظ الموقف، وسيُرسَل إلى
+    الموارد البشرية للاعتماد.» on an older day, or «سُجِّلت الإجازة.». A refusal is said in the dialog,
+    in its own words: a leave refused by the leave rules names each rule broken as the leave form
+    does («الرصيد غير كافٍ»), and a day somebody settled meanwhile is answered «هذا اليوم له موقف
+    بالفعل» and leaves the list. The dialog stays open while it saves, its fields held, so its answer
+    is always said and answers what was sent. The page and the dialog call only the officer's four
+    endpoints.
+  - **The morning reminder.** A scheduled task, `hr.attendance.statusOfficerReminder`, every day at
+    06:20 UTC (08:20 Cairo in winter, 09:20 in summer), after the nightly compute and the absence
+    notices. Each serving officer with an active login gets one in-app notification, «أيام موظفيك
+    بدون موقف: {{count}} — حدّد موقفهم.», counting their members' unsettled days from the 1st of last
+    month to yesterday, each day once across overlapping groups and their own days left out. Nothing
+    is sent at zero or twice on one day, and the bell opens the page.
+  - **What HR sees.** Nothing new to do. The group cards' counts on «مسؤولو المواقف» fall as officers
+    settle days; an older day's outcome waits in HR's old-day queue; officer decisions are in HR's
+    decisions list with their types, and HR revokes them there; officer leaves are among the leave
+    requests with the step «مسؤول المواقف». HR's own sidebar gains no row, unless the person is also
+    an officer or holds the super-admin role.
+
 - **Compliance «الملفات» and HR «مسؤولو المواقف»: every name on the two screens comes with its job title**
   ([Compliance design](docs/12-planning/compliance-files-design.md) §4.3,
   [status officers design](docs/12-planning/attendance-status-officers-design.md) §4.1, §4.9). The

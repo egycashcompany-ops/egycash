@@ -347,8 +347,9 @@ screen; the boot restores its single key. `officer-role.ts` provides:
   - `hr.employee.loginUnlinked`, for a login unlinked from its employee. The login acts for nobody,
     so the key it held as an officer's goes at once.
 - The serving check (§0) has a single-user and a batch form in `people.ts`
-  (`isServingEmployeeLogin`, `servingUserIds`; `servingEmployeeOf(userId)` gives the employee a login
-  acts for), used by the sync, the per-request check and the reminder.
+  (`isServingEmployeeLogin`, `servingUserIds`, and `servingLogins`, which gives each serving login with
+  its employee; `servingEmployeeOf(userId)` gives the employee a login acts for), used by the sync, the
+  per-request check and the reminder.
 
 **The key opens the page; the groups decide what is on it.** Every officer request checks again that
 the caller is an active employee login (§0, reading the employee's status, not only the login's), and
@@ -778,23 +779,32 @@ nightly compute and the absence notices (`10 6 * * *` UTC). Its logic is
 2. Their members, once, through `membersOfAll(groups, units)`, with which groups each member is in.
 3. `unsettledDays` once over all those members, from the start of the listing range to **yesterday**.
    Today's shifts may not have ended.
-4. The officers: every officer of those groups who is a serving employee login (§0), checked in one
-   batch. Without this, an officer suspended with the login kept would be told of days their page shows
-   empty.
-5. For each officer, the unsettled days of the members their groups cover, each (member, date) once,
-   without their own days (`member.userId` equal to the officer).
-6. When the count is above zero, one in-app notification:
+4. The officers: every employee those groups name as an officer (`officerEmployeeIds`) who serves
+   and has an active login linked to them (§0), each with that login. Two batch reads, the grant sync's
+   own: `loginsOfEmployees(employeeIds)` for the logins linked to them, then `servingLogins(userIds)`
+   for the serving check over those logins. Without this, an officer suspended with the login kept would
+   be told of days their page shows empty; an officer with no login, or whose login is not active yet,
+   has no page to open.
+5. For each officer **employee**, the unsettled days of the members their groups cover, each (member,
+   date) once, without their own days (the member whose employee id is the officer's). This is the
+   rule of `isOwnFile` in `officer.service.ts`, so the count is the page's. The pure count is
+   `countsPerOfficer`, exported for the unit spec.
+6. When the count is above zero, one in-app notification to that officer's login:
    `notificationsService.notify({ template: HrAttendanceTemplates.StatusOfficerDaysWaiting, to: { userIds:
-   [officerId] }, data: { count }, entityRef: { moduleId: 'hr', entityType: 'attendanceStatusDecisions',
-   entityId: officerId } }, { idempotencyKey })`. The template is written literally at the call, because
-   `hr.seed.spec.ts` finds sends in that form.
+   [userId] }, data: { count }, entityRef: { moduleId: 'hr', entityType: 'attendanceStatusDecisions',
+   entityId: officerEmployeeId } }, { idempotencyKey })`. The template is written literally at the call,
+   because `hr.seed.spec.ts` finds sends in that form. The reference names the officer, who is an
+   employee (§0); the recipient is the login that reads the page.
    - A notification has no link field: the bell and the push open `notificationTargetPath(entityRef)`.
      `ENTITY_ROUTES` in `packages/contracts/src/platform/notification-target.ts` gains
      `'hr/attendanceStatusDecisions': () => '/attendance/status-decisions'`, which ignores the id as
      `hr/attendanceDay` does.
-   - The idempotency key is `hr.attendance.statusOfficerDaysWaiting:<userId>:<Cairo date>`. The platform
-     returns the existing notification for the same recipient and key, and its unique index turns a
-     racing duplicate into a conflict, which step 7 absorbs.
+   - The idempotency key is `hr.attendance.statusOfficerDaysWaiting:<userId>:<Cairo date>`, with the
+     login's user id: the platform keeps one notification per recipient and key, and the recipient is
+     the login, so the key names what the platform deduplicates on. It returns the existing
+     notification for the same recipient and key, and its unique index (`ux_recipient_idempotencyKey`)
+     turns a racing duplicate into a conflict, which step 7 absorbs. A second run the same day sends
+     nothing, even when the count has moved since.
 7. Each officer is handled in a try/catch: one failure is logged and does not stop the rest. The run
    logs the officers counted, notified and failed.
 
@@ -802,9 +812,17 @@ The template: key `HrAttendanceTemplates.StatusOfficerDaysWaiting` =
 `'hr.attendance.statusOfficerDaysWaiting'` in `packages/contracts/src/modules/hr-attendance.ts`, seeded in
 `hr.seed.ts` after `MissingCheckout` with category `hr`, priority `normal`, subject «أيام بانتظار تحديد
 الموقف» / "Days waiting for a status", the body of §4.10 with `{{count}}` in both languages, channel
-in-app only, variable `count`, and no expiry, like the other attendance templates. The §4.10 body puts
-`{{count}}` before a counted noun, which reads wrong for most numbers («3 يوم», «11 يوم»): PR 5 words
-it with the five counted forms, as the group card's `unsettledCount` does, or with no counted noun.
+in-app only, variable `count`, and no expiry, like the other attendance templates.
+
+The body has no counted noun after the number: «أيام موظفيك بدون موقف: {{count}} — حدّد موقفهم.» /
+"Days of your employees with no status: {{count}} — set their status." An Arabic counted noun takes five
+forms («يوم واحد · يومان · 3 أيام · 11 يومًا · 100 يوم»), which the group card's `unsettledCount` picks
+in the browser through `pluralKey`. A template body is rendered on the server by plain substitution
+(`notification.rendering.ts`: no conditionals, no plural forms), and the bell shows the rendered text, so
+the five forms cannot be chosen there; the leave templates' «({{days}} يوم)» shows what a noun after the
+number reads like for most counts. Passing the counted phrase in as data instead would need a second,
+server-side copy of `plural.ts` and would split one sentence across the template and the code. The
+number after a colon agrees with nothing, in either language.
 
 ### 4.8 What HR sees
 
@@ -847,15 +865,27 @@ it with the five counted forms, as the group card's `unsettledCount` does, or wi
     as `RuleEditor` shows an audience that reaches nobody.
 
 **Officer page «تحديد موقف الموظفين»** (`/attendance/status-decisions`), a sidebar row in «الحضور
-والإجازات» on `attendance.decideAsStatusOfficer`, from PR 5.
+والإجازات» on `attendance.decideAsStatusOfficer`, from PR 5. The super-admin role holds every key (§4.2),
+so a super-admin sees the row too; the page lists nothing for one who is not an officer (`myDays` finds
+no groups).
 
 - A table of unsettled days: date, code, name, department / section, job title, branch, the status
   badge and the expected hours. A row outside the direct window says its outcome will wait for HR.
+  The date is written isolated (`<bdi>`), here and in the dialog, never in a `dir="ltr"` box: an
+  Arabic date carries right-to-left marks between its parts, which a left-to-right box reorders
+  («142026/12/» for 14/12/2026).
 - Filters: one day or the whole range, groups (several, shown only to a reader with two or more), and
   search. They live in the address bar, as on the daily sheet, and are not remembered between visits:
   the morning notification counts the whole list, and a remembered narrowing would show fewer days than
-  it promised, or an empty list while days wait.
-- Each row has «تحديد الموقف». An empty state says nothing is waiting.
+  it promised, or an empty list while days wait. What the bar names that does not hold is ignored, so
+  the list still shows: a day that is not a date, and a group that is not one of the reader's — a link
+  another officer shared, or a group HR has since stopped, deleted or taken this officer off, which the
+  server would answer by refusing the whole list. Until the reader's groups are known, the bar's are
+  asked as they are.
+- Each row has «تحديد الموقف». An empty state says nothing is waiting. The list empties as it is
+  worked, so a page past the last (its rows settled, by this officer or by another between two polls)
+  moves back to the last page, and shows itself loading until that page's rows arrive: the empty state
+  never says nothing is waiting while days do.
 - It follows `MobileDevicesPage`, the attendance page that is a filtered table with a row action opening
   a dialog, and reuses `AttendanceDayStatusBadge`, `cairoTime` and the shared list components.
 - It calls only the four officer endpoints. An officer holds no other key, so the sheet, the branch
@@ -863,7 +893,12 @@ it with the five counted forms, as the group card's `unsettledCount` does, or wi
 
 **The dialog** («تحديد الموقف») has the outcomes as a native radio group with none chosen at first
 («إجازة» only on a row inside the direct window); the fields the chosen outcome needs (arrival and
-departure times, the replaced date, the leave type); the mandatory reason; Save and Cancel.
+departure times, the replaced date, the leave type); the mandatory reason; Save and Cancel. It stays
+open while a save runs (Cancel, the ×, Escape and an outside click do nothing then): the refusal is said
+in the dialog alone, and a closed dialog would drop the answer. Its fields are held then too (one
+disabled `fieldset`), so what is saved is what it shows, and a refusal answers the form on screen.
+The outcome group is named «الموقف» / "Outcome" (§4.10), not "Status", which in English is the page's
+status column.
 
 - `DayDecisionDialog` cannot serve: its «حاضر» sends no departure and places both times on the work
   date. The officer's departure may fall on the next day, up to 12:00 (§4.5): a departure at or before
@@ -884,6 +919,7 @@ departure times, the replaced date, the leave type); the mandatory reason; Save 
 | Settings tab | مسؤولو المواقف | Status officers |
 | Officer page and sidebar row | تحديد موقف الموظفين | Set employees' status |
 | Row action and dialog title | تحديد الموقف | Set status |
+| The dialog's outcome group (apart from the page's status column, «الحالة» / "Status") | الموقف | Outcome |
 | New group | مجموعة جديدة | New group |
 | Interface label of an officer | مسؤول المواقف | Status officer |
 | Managed role | مسؤول مواقف الحضور | Attendance status officer |
@@ -899,7 +935,8 @@ departure times, the replaced date, the leave type); the mandatory reason; Save 
 | `STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED` | لا يمكن تسجيل هذا النوع من الإجازات من هنا | This leave type cannot be recorded here |
 | Self-appointment refused | لا يمكنك تعيين نفسك مسؤول مواقف | You cannot make yourself a status officer |
 | Older day note | سيُرسَل إلى الموارد البشرية للاعتماد | Will be sent to HR for approval |
-| Morning notification | لديك {{count}} يوم بدون موقف لموظفيك — حدّد موقفهم | {{count}} days of your employees have no status — set them |
+| Morning notification (subject) | أيام بانتظار تحديد الموقف | Days waiting for a status |
+| Morning notification (body; no counted noun after the number, §4.7) | أيام موظفيك بدون موقف: {{count}} — حدّد موقفهم. | Days of your employees with no status: {{count}} — set their status. |
 | Leave approval step | مسؤول المواقف | Status officer |
 
 ## 5. Failure modes and edge cases
@@ -960,7 +997,9 @@ departure times, the replaced date, the leave type); the mandatory reason; Save 
   and the leave keys, which officers do not hold, and an `own` grant joins no room. The officer's page
   therefore gets no live push. It refetches after its own save, when the window regains focus (set
   explicitly: the app's default is off) and every
-  60 seconds; the §4.5 step-6 re-check (409) is what keeps a stale row from being settled twice.
+  60 seconds; the §4.5 step-6 re-check (409) is what keeps a stale row from being settled twice. The
+  morning notice's reference `hr/attendanceStatusDecisions` (§4.7) is excluded from the topics for the
+  same reason, and because nothing is audited under it.
 - Neither key goes on the `svc.attendance` integration role.
 
 ## 7. Observability
@@ -1298,23 +1337,62 @@ request's reason and again as the step's comment, so the `officer` step now carr
   the rule §4.6 relies on), and `CHANGELOG.md`.
 
 **PR 5 — the officer's screen and the reminder** (§4.7, §4.9). It needs PR 3 and PR 4 merged first.
+**Built.** Beyond the list below, the dialog checks the form against `RecordStatusOfficerOutcomeSchema`
+itself (`formProblems`), so Save is off for any body the server would refuse with 400, a reason over
+500 characters included, which has no message of its own; it asks for the leave types only once
+«إجازة» is chosen, and a refusal of that list is worded in the field by `refusalText`; and its success
+message says «حُفظ الموقف.», «حُفظ الموقف، وسيُرسَل إلى الموارد البشرية للاعتماد.» when the decision's
+status is `pendingHr`, or «سُجِّلت الإجازة.». The page exports its query (`statusDaysParams`), which the
+form spec tests; bounds «يوم واحد» from the listing range's first day to today; keeps the last page on
+screen while the next loads; and shows the pager on any page past the first. Its search box is sized
+to its hint (`SEARCH_FITS_TEXT`) and named by `ariaLabel`, the day filter is named beside its box as
+the regularizations tab names its dates (the label holds the shared `w-full` box to its own width), and
+the filter bar, table and pager sit in one `space-y-4` block, as on the other HR lists; the date,
+status, branch and expected-hours columns reuse `attendance.days.date`, `attendance.days.status`,
+`attendance.daily.branch` and `attendance.daily.expected`, and the status badge is the default size,
+as every status column draws it. A page past the last moves back to the last page
+(`statusDaysPageBeyondEnd`, the machines directory's rule), and the pager is hidden while it does. A
+saved row leaves the list by the invalidation, not by removing it in place. The dialog's outcome group
+is a `role="radiogroup"` named «الموقف» ("Outcome" in English, apart from the status column), a failed
+leave-type list is the type field's own `error`, and Cancel, the × and Escape are held while a save
+runs, and the fields with them (one disabled `fieldset`; the shared `Dialog`'s × has no disabled
+state, so it stays drawn as it is and does nothing). The date, on the page and in the dialog, is a
+`<bdi>`, not a `dir="ltr"` span, which scrambled the Arabic one. A day in the address bar that is not
+a date, and a group that is not one of the reader's, are ignored rather than asked. The page shows no
+counted number, so no plural keys were needed.
 
 - contracts:
   - `packages/contracts/src/modules/hr-attendance.ts`: `HrAttendanceTemplates.StatusOfficerDaysWaiting`;
   - `packages/contracts/src/platform/notification-target.ts`: the `hr/attendanceStatusDecisions` route.
 - api:
   - new `apps/api/src/modules/hr/attendance/status-officers/officer-reminder.ts`: the reminder (§4.7),
-    with its pure per-officer count exported for the unit spec; `status-officers/index.ts` exports it;
+    with its pure per-officer count (`countsPerOfficer`, by officer employee id), its key
+    (`reminderKey`) and its range (`reminderRange`) exported for the unit spec. It reuses what parts 3
+    and 4 built and adds no read of its own: `listActive`, `membersOfAll`, `unsettledDays` and
+    `listingFromOf`, and for the officers `loginsOfEmployees` then `servingLogins` from `people.ts`, the
+    pair the grant sync uses (§4.2), since a group names employees and the notice goes to the active
+    login linked to each. `status-officers/index.ts` exports `statusOfficerReminderService`;
   - `apps/api/src/modules/hr/hr.module.ts`: the scheduled task after `absenceNotifySweep`; the page entry
     `{ id: 'hr.attendance-status-decisions', route: '/attendance/status-decisions', sortOrder: 201 }`
     beside `hr.attendance-regularizations` (200; 201 is free), and its id passed to the officer key's
     block;
-  - `apps/api/src/modules/hr/hr.seed.ts`: the template, after `MissingCheckout`;
+  - `apps/api/src/modules/hr/hr.seed.ts`: the template, after `MissingCheckout`, with the body of §4.7
+    (no counted noun after the number). `ensure` inserts a missing key at every boot, so an existing
+    database gains it;
   - `apps/api/src/seed-navigation.ts`: the HR row { «تحديد موقف الموظفين» / "Set Employees' Status",
-    `/attendance/status-decisions`, icon `clipboard`, `attendance.decideAsStatusOfficer` } after the
-    regularizations row;
+    `/attendance/status-decisions`, icon `users`, `attendance.decideAsStatusOfficer` } after the
+    regularizations row. Not `clipboard`, which the plan first named: the two rows above it wear it,
+    and three alike in the collapsed rail cannot be told apart;
   - `apps/api/src/seed-application-sections.ts`: the route in «الحضور والإجازات», after
-    `/attendance/regularizations`.
+    `/attendance/regularizations`;
+  - `apps/api/src/platform/realtime/realtime-registry.ts`: `hr.attendanceStatusDecisions` in
+    `REALTIME_EXCLUDED_ENTITIES`, with its reason. The reminder's `entityRef` is a literal pair the
+    registry's completeness spec finds; it names the officer's worklist for the bell, nothing is
+    audited under it, and the officer joins no room (§6).
+
+  Both navigation seeds reach an existing database at boot: `syncNavigationCatalog` adds a row whose
+  route is missing between its stored neighbours, and `syncApplicationSections` files it in its
+  section (`server.ts`). The icon `users` is in the web's icon map (`app-icon.tsx`).
 - web:
   - new under `apps/web/src/modules/hr/attendance/`: `pages/StatusDecisionsPage.tsx`,
     `components/StatusDecisionDialog.tsx`, `components/status-decision-form.ts` (the dialog's pure rules:
@@ -1336,9 +1414,13 @@ request's reason and again as the step's comment, so the `officer` step now carr
     the wording of §4.10.
 - Tests:
   - new `apps/web/src/modules/hr/attendance/status-decisions.spec.tsx`: a row's columns, the old-day note
-    only outside the window, one action per row, the empty state, the group filter hidden for one group;
-    the dialog with no outcome chosen, «إجازة» only inside the window, the reason required; and a source
-    check that the page and dialog call only the officer endpoints;
+    only outside the window, one action per row, the empty state and a page past the last that does not
+    show it while days wait, the names of the search box and the day filter, the group filter hidden
+    for one group, a day that is not a date and a group that is not the reader's ignored, the Arabic
+    date isolated rather than in a `dir="ltr"` box; the dialog with no outcome chosen and its group
+    named apart from the status column, «إجازة» only inside the window, the reason required, the
+    fields held while a save is in flight; and a source check that the page and dialog call only the
+    officer endpoints;
   - new `apps/web/src/modules/hr/attendance/components/status-decision-form.spec.ts`: fields per outcome,
     the form's problems, the body (no times but on «حاضر», never `source`), the departure on the next
     day and refused after 12:00, winter and summer offsets; the refusal's words (an officer code from the
@@ -1346,11 +1428,15 @@ request's reason and again as the step's comment, so the `officer` step now carr
     falling back to `errorMessage`); one day sent as `from` equal to `to`; «إجازة» offered only when
     `landsPendingHr` is false;
   - new `apps/api/src/modules/hr/attendance/status-officers/officer-reminder.spec.ts`: the per-officer
-    count (overlapping groups count a day once; own days left out; non-serving officers left out), the
-    key's shape, the range to yesterday, no send at zero, one failure not stopping the rest;
+    count (overlapping groups count a day once; own days, the officer's own employee file, left out;
+    non-serving officers left out), the key's shape, the range to yesterday, no send at zero, nothing to
+    an officer with no login or one who does not serve, the notice to the officer's login with the
+    officer's employee id in its reference, one failure not stopping the rest;
   - new `apps/api/tests/integration/hr-status-officer-reminder.spec.ts`: one notification with the
-    template, the count and the link; none on a second run; own days, a suspended officer, an inactive or
-    deleted group, a decided day, a pending leave and today not counted; the task listed with its cron;
+    template, the count and the link; the count equal to what the officer's page lists up to yesterday;
+    none on a second run; own days, a suspended officer, an officer whose login is not active yet, an
+    inactive or deleted group, a decided day, a pending leave and today (a day concluded «لا يوجد تسجيل»
+    today, which the page lists) not counted; the task listed with its cron;
   - modified: `apps/web/src/modules/hr/attendance/attendance-routes.spec.ts` (paths 11 → 12, guards 8 →
     9, sidebar rows 7 → 8, the row's key equals the guard's, the new files in its sources, the
     notification target resolves to a declared path), `attendance-i18n.spec.ts` (the outcome vocabulary),
@@ -1358,15 +1444,20 @@ request's reason and again as the step's comment, so the `officer` step now carr
     `packages/contracts/src/modules/hr-attendance.spec.ts` (five templates → six).
 - Pinned counts:
   - `apps/api/src/platform/kernel/page-registry.spec.ts`: pages 98 → 99, HR pages 45 → 46, assigned
-    permissions 324 → 325, unassigned 28 → 27, with the titles, and the comment PR 3 added removed;
-  - `apps/api/src/seed-navigation.spec.ts`: rows 168 → 169, with a line in its changelog comment;
+    permissions 324 → 325, unassigned 30 → 29 (permissions stay 354), with the titles, and the comment
+    PR 3 added removed;
+  - `apps/api/src/seed-navigation.spec.ts`: rows 168 → 169, with a line in its changelog comment, and
+    the row's glyph apart from its two neighbours';
   - `apps/api/tests/integration/auth-seed-login.spec.ts`: `SEEDED_APPLICATIONS` 168 → 169 and its
     breakdown (HR 34 → 35), and the routes contain `/attendance/status-decisions`;
   - `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts`: the new page in `EXCLUDED`, with the
     reason of §4.9.
 
-  These are the values with PRs 1–4 merged; if another change lands first, each moves by one from
-  whatever it is then.
+  These are the values with PRs 1–4 merged and main as of «إضافة شخص للكشف», which added two unassigned
+  keys after this plan was written (unassigned 28 → 30); if another change lands first, each moves by
+  one from whatever it is then. `node scripts/check-page-registry.mjs`, which counts every module, moves
+  from 143 pages and 478 of 509 permissions assigned to 144 and 479; the permission matrix does not
+  change, as it lists only the platform's keys.
 - Docs: this document and `CHANGELOG.md`.
 
 **E-1.** The owner confirmed on 2026-12-14 that a mission counts as an attended day, so PR 2 builds it

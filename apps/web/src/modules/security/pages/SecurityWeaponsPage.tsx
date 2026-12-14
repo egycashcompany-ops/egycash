@@ -181,15 +181,20 @@ export const SecurityWeaponsPage = (): JSX.Element => {
     {
       key: 'holder',
       header: t('security.weapons.columns.holder'),
+      render: (row) => (row.holder === null ? DASH : (row.holder.employeeNameAr ?? DASH)),
+    },
+    {
+      // Its own column IMMEDIATELY after the name, as in every security register («خليه عمود
+      // لوحده بعد الاسم في كل الجداول», 2026-12-13) — it used to share the holder's cell, which
+      // reads as one run of text and cannot be scanned down the page.
+      key: 'holderCode',
+      header: t('security.weapons.columns.holderCode'),
       render: (row) =>
         row.holder === null ? (
           DASH
         ) : (
-          <span>
-            {row.holder.employeeNameAr ?? DASH}{' '}
-            <span className="font-mono text-xs text-slate-500" dir="ltr">
-              {row.holder.employeeCode}
-            </span>
+          <span className="font-mono text-xs" dir="ltr">
+            {row.holder.employeeCode}
           </span>
         ),
     },
@@ -213,6 +218,8 @@ export const SecurityWeaponsPage = (): JSX.Element => {
     {
       key: 'notes',
       header: t('security.weapons.columns.notes'),
+      // Free text, so it wraps where every other cell on this row does not.
+      className: 'whitespace-normal',
       render: (row) => row.notes ?? DASH,
     },
     {
@@ -310,6 +317,9 @@ export const SecurityWeaponsPage = (): JSX.Element => {
             onSortChange={changeSort}
             empty={t('security.weapons.empty')}
             stickyHead
+            /* Every cell on one line, each column as wide as what it holds — «كل حاجه تاخد
+               مساحتها», 2026-12-13. The columns that hold a sentence say so for themselves. */
+            nowrap
           />
         </div>
         {data !== undefined && data.meta.totalItems > 0 && (

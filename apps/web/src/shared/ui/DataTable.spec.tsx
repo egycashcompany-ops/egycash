@@ -99,6 +99,45 @@ describe('the width a table insists on', () => {
   });
 });
 
+describe('every cell on one line — `nowrap`', () => {
+  // «يعني يكون مثلا اسم محمود محمد محمود جمب بعضه مفيش حاجه فوق او تحت حاجه كل حاجه تاخد
+  // مساحتها» (2026-12-13). A register squeezed into a narrower wrapper breaks its cells instead:
+  // a three-word Arabic name stacks onto two lines and the rows stop being scannable. The cells
+  // keep their words together and the WRAPPER scrolls for what is left over.
+  const render = (extra: Record<string, unknown>, cols = columns(3)): string =>
+    renderToStaticMarkup(
+      <DataTable columns={cols} rows={ROWS} rowKey={(row) => row.id} {...extra} />,
+    );
+
+  it('is off unless asked for — every other table is laid out exactly as before', () => {
+    expect(render({})).not.toContain('whitespace-nowrap');
+  });
+
+  it('keeps the heads and the cells on one line together', () => {
+    // The head too, or a two-word heading stacks above cells that no longer do.
+    const markup = render({ nowrap: true });
+    const head = markup.slice(markup.indexOf('<thead'), markup.indexOf('</thead>'));
+    const body = markup.slice(markup.indexOf('<tbody'));
+    expect(head).toContain('whitespace-nowrap');
+    expect(body).toContain('whitespace-nowrap');
+  });
+
+  it('lets a column that holds a sentence say so and win', () => {
+    // `className` is applied after, so an address or a reason still wraps inside a table whose
+    // every other column does not.
+    const sentence: Column<Row>[] = [
+      { key: 'name', header: 'الاسم', render: () => 'محمود محمد محمود' },
+      { key: 'address', header: 'العنوان', className: 'whitespace-normal', render: () => 'شارع' },
+    ];
+    const markup = render({ nowrap: true }, sentence);
+    const body = markup.slice(markup.indexOf('<tbody'));
+    expect(body).toContain('whitespace-normal');
+    // And the order is what decides it: the column's own class comes last.
+    const cell = body.slice(body.indexOf('whitespace-nowrap'));
+    expect(cell.indexOf('whitespace-normal')).toBeGreaterThan(-1);
+  });
+});
+
 describe('a wide table stays inside its own scroll', () => {
   // «الشاشة بتبوس كده في التليفون» — the vehicles screen zoomed out on a phone. A cell's
   // `sr-only` label (absolutely positioned, no positioned ancestor) escaped the scroll's clip and

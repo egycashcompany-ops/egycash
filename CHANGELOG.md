@@ -400,6 +400,26 @@ its entry here in the same PR.
 
 ### Added
 
+- **HR: «إضافة شخص للكشف» — a person added by hand to a security-check list, behind two keys of its
+  own, with every act audited.** On a security-check batch that is not closed or cancelled, HR adds
+  a person who is not an applicant: name, job, national ID, mother's name, address, and the front of
+  their national-ID card (uploaded or photographed). They are listed under the applicants as
+  «مضافون يدويًا», printed on the batch PDF after the applicants with one numbering and their card on
+  its own page, and enter no other step of the hiring cycle.
+  - `securityCheck.addToList` «إضافة شخص لكشف الفحص الأمني» — adding and removing need it on top of
+    managing the batch; without it, 403, and the button and remove buttons are hidden.
+  - `securityCheck.viewIdCard` «عرض صورة بطاقة الشخص المضاف للكشف» — the person's card needs it on top
+    of seeing the batch; without it the file is «not found» and the eye button is hidden. A person
+    taken off the list keeps their card behind it too. Applicant cards are unchanged.
+  - Neither goes to any HR role: only the system administrator has them until granted by hand.
+  - Audit verbs `batchManualEntryAdded`, `batchManualEntryRemoved`, `batchManualEntryCardViewed`:
+    batch code, entry, name, and the national ID masked at write time. «السجل» on the batch page
+    shows the latest 50, newest first, to holders of either key or of `auditLog.view`
+    (`GET /hr/evaluation-batches/:id/manual-entries/activity`).
+  - The batch PDF still prints the cards: it is the document sent to the security authority, and it
+    is limited to people who can see the batch.
+  - The api and the worker deploy together (new audit verbs, RK-29).
+
 - **Fleet — «الفرع» on «العدادات» and «إنذارات الصيانة»** (`docs/12-planning/fleet-module-design.md`
   §12, revision 1.31). The owner (2026-12-08): «إضافة بيان الفرع فى شاشة العدادات + الفلتر», and for
   the alarms board «عاوز الفرع اللى العربيه متعينه عليه». «الفرع» is the CAR's branch today

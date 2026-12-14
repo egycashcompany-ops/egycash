@@ -996,10 +996,14 @@ describe('a group’s names, each with the job title on file', () => {
         const manager = (id: string) => group.managers.find((person) => person.userId === id);
         expect(manager(titledManager)?.jobTitle).toEqual(SUPERVISOR);
         // A file with no title, a record removed since and a login of nobody's: no title, and
-        // still listed so HR can see them.
+        // still listed so HR can see them — read from the login itself, its name and its state,
+        // not the stand-in the group writes for a login deleted since (its id as its name).
         for (const id of [untitledManager, goneManager, systemLoginId]) {
-          expect(manager(id), id).toBeDefined();
-          expect(manager(id)?.jobTitle, id).toBeNull();
+          expect(manager(id), id).toMatchObject({
+            name: { ar: 'م م', en: 'T T' },
+            isActive: true,
+            jobTitle: null,
+          });
         }
       }
     } finally {

@@ -18,6 +18,7 @@ import {
   type DrivingTestGrade,
   HrEvaluationBatchEvents,
   type AddBatchItems,
+  type AddBatchManualEntry,
   type BulkActionResultDto,
   type BulkBatchItems,
   type BulkEvaluationBatches,
@@ -613,6 +614,124 @@ class EvaluationBatchService {
       documentCount: returnedDocuments.length,
       returnedAt,
     });
+    return after;
+  }
+
+  // ── Manual entries (security check only) ──────────────────────────────────
+
+  /**
+   * Put a person on THIS list by hand. Nothing outside the batch is touched: no applicant is
+   * created, no evaluation opened, no timeline written — the entry exists to be printed. An issued
+   * batch has its list rebuilt so the PDF carries the new row and card page.
+   */
+  async addManualEntry(
+    ctx: AuthContext,
+    id: string,
+    input: AddBatchManualEntry,
+    card: UploadedBinary | null,
+    scope: ScopeSelector,
+  ): Promise<EvaluationBatchDoc> {
+    const before = await evaluationBatchRepository.getById(id, scope);
+    if (before.phaseKey !== SECURITY_CHECK_PHASE_KEY) {
+      throw new BusinessRuleError('only a security check list takes people added by hand');
+    }
+    this.assertNotTerminal(before);
+    if (card !== null && !card.mime.startsWith('image/')) {
+      throw new ValidationError([{ field: 'file', code: 'INVALID', message: 'the card must be a photo' }]);
+    }
+    const nationalId = input.nationalId;
+    const duplicate =
+      (before.manualEntries ?? []).some((e) => e.nationalId === nationalId) ||
+      before.items.some((i) => i.result !== 'voided' && i.nationalId === nationalId);
+    if (duplicate) {
+      throw new ValidationError([
+        { field: 'nationalId', code: 'DUPLICATE', message: 'this national ID is already on the list' },
+      ]);
+    }
+    const file =
+      card === null
+        ? null
+        : await fileService.upload(
+            ctx,
+            {
+              moduleId: 'hr',
+              entityType: 'evaluationBatch',
+              entityId: id,
+              categoryId: await resolveEvaluationBatchCategoryId(),
+              displayName: `${before.code} card — ${input.name}`,
+              visibility: 'private',
+              tags: [],
+            },
+            card,
+          );
+    const entry = {
+      _id: new Types.ObjectId(),
+      name: input.name.trim(),
+      position: input.position === undefined || input.position.trim() === '' ? null : input.position.trim(),
+      nationalId,
+      address: input.address.trim(),
+      motherName: input.motherName.trim(),
+      cardFileId: file === null ? null : file._id,
+      addedBy: new Types.ObjectId(ctx.userId),
+      addedAt: new Date(),
+    };
+    const rebuild = before.status === 'issued';
+    const after = await evaluationBatchRepository.updateById(
+      id,
+      {
+        manualEntries: [...(before.manualEntries ?? []), entry],
+        ...(rebuild ? { 'package.status': 'queued', 'package.error': null } : {}),
+      },
+      { by: ctx.userId, version: input.version, scope },
+    );
+    await auditService.record({
+      entityRef: entityRef(id),
+      action: 'update',
+      changes: [{ field: 'manualEntries', old: null, new: entry.name }],
+    });
+    if (rebuild) {
+      await emit(
+        HrEvaluationBatchEvents.BatchGenerated,
+        { batchId: id, code: before.code },
+        { reliable: true, actorId: ctx.userId },
+      );
+    }
+    return after;
+  }
+
+  /** Take a hand-added person off the list (the card file stays filed under the batch). */
+  async removeManualEntry(
+    ctx: AuthContext,
+    id: string,
+    entryId: string,
+    version: number,
+    scope: ScopeSelector,
+  ): Promise<EvaluationBatchDoc> {
+    const before = await evaluationBatchRepository.getById(id, scope);
+    this.assertNotTerminal(before);
+    const entry = (before.manualEntries ?? []).find((e) => String(e._id) === entryId);
+    if (entry === undefined) throw new NotFoundError('no such person on this list');
+    const rebuild = before.status === 'issued';
+    const after = await evaluationBatchRepository.updateById(
+      id,
+      {
+        manualEntries: before.manualEntries.filter((e) => String(e._id) !== entryId),
+        ...(rebuild ? { 'package.status': 'queued', 'package.error': null } : {}),
+      },
+      { by: ctx.userId, version, scope },
+    );
+    await auditService.record({
+      entityRef: entityRef(id),
+      action: 'update',
+      changes: [{ field: 'manualEntries', old: entry.name, new: null }],
+    });
+    if (rebuild) {
+      await emit(
+        HrEvaluationBatchEvents.BatchGenerated,
+        { batchId: id, code: before.code },
+        { reliable: true, actorId: ctx.userId },
+      );
+    }
     return after;
   }
 

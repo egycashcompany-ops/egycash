@@ -18,6 +18,8 @@ import { asyncHandler, validate } from '../../../../platform/web';
 import { authenticate } from '../../../../platform/auth';
 import {
   addEvaluationBatchItems,
+  addEvaluationBatchManualEntry,
+  removeEvaluationBatchManualEntry,
   bulkEvaluationBatchItems,
   bulkEvaluationBatches,
   cancelEvaluationBatch,
@@ -38,6 +40,9 @@ import {
 } from './evaluation-batch.controller';
 import {
   AddBatchItemsSchema,
+  AddBatchManualEntrySchema,
+  RemoveBatchManualEntrySchema,
+  EvaluationBatchEntryParamSchema,
   BulkBatchItemsSchema,
   BulkEvaluationBatchesSchema,
   CancelEvaluationBatchSchema,
@@ -183,6 +188,20 @@ export const buildEvaluationBatchesRouter = (): Router => {
     authenticate,
     validate({ body: VoidBatchItemSchema, params: EvaluationBatchItemParamSchema }),
     asyncHandler(voidEvaluationBatchItem),
+  );
+  // A person added by hand to ONE security-check list (multipart: `file` = the card front).
+  router.post(
+    '/:id/manual-entries',
+    authenticate,
+    multipartSingle(),
+    validate({ body: AddBatchManualEntrySchema, params: EvaluationBatchIdParamSchema }),
+    asyncHandler(addEvaluationBatchManualEntry),
+  );
+  router.delete(
+    '/:id/manual-entries/:entryId',
+    authenticate,
+    validate({ body: RemoveBatchManualEntrySchema, params: EvaluationBatchEntryParamSchema }),
+    asyncHandler(removeEvaluationBatchManualEntry),
   );
   router.post(
     '/:id/close',

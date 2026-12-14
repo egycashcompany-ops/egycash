@@ -12,6 +12,8 @@
 import { type Request, type Response } from 'express';
 import {
   type AddBatchItems,
+  type AddBatchManualEntry,
+  type RemoveBatchManualEntry,
   type BulkBatchItems,
   type BulkEvaluationBatches,
   type CancelEvaluationBatch,
@@ -188,6 +190,30 @@ export const retryEvaluationBatchPackage = async (req: Request, res: Response): 
   const { params } = validated<never, never, IdParam>(req);
   const scope = await batchManageScope(ctx, params.id);
   ok(res, toEvaluationBatchDto(await evaluationBatchService.retryPackage(ctx, params.id, scope)));
+};
+
+// ── Manual entries (security check) ─────────────────────────────────────────
+
+type EntryParam = { id: string; entryId: string };
+
+export const addEvaluationBatchManualEntry = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { body, params } = validated<AddBatchManualEntry, never, IdParam>(req);
+  const scope = await batchManageScope(ctx, params.id);
+  const card = req.file === undefined ? null : binaryOf(req);
+  created(res, toEvaluationBatchDto(await evaluationBatchService.addManualEntry(ctx, params.id, body, card, scope)));
+};
+
+export const removeEvaluationBatchManualEntry = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { body, params } = validated<RemoveBatchManualEntry, never, EntryParam>(req);
+  const scope = await batchManageScope(ctx, params.id);
+  ok(
+    res,
+    toEvaluationBatchDto(
+      await evaluationBatchService.removeManualEntry(ctx, params.id, params.entryId, body.version, scope),
+    ),
+  );
 };
 
 // ── Results + decisions ─────────────────────────────────────────────────────

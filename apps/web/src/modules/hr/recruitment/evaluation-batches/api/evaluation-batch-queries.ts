@@ -224,3 +224,22 @@ export const useBulkEvaluationBatches = (onApplied?: () => void) =>
     applyResult: (qc, result) => applyBulkWorkflowResult(qc, FEATURE, result),
     ...(onApplied === undefined ? {} : { onApplied }),
   });
+
+/** A person added by hand to this security-check list only. */
+export const useAddBatchManualEntry = (id: string) => {
+  const seed = useSeedBatch();
+  return useMutation({
+    mutationFn: (vars: { input: api.ManualEntryInput; card: File | null; version: number }) =>
+      api.addBatchManualEntry(id, vars.input, vars.card, vars.version),
+    onSuccess: seed,
+  });
+};
+
+export const useRemoveBatchManualEntry = (id: string) => {
+  const seed = useSeedBatch();
+  return useMutation({
+    mutationFn: (vars: { entryId: string; version: number }) =>
+      api.removeBatchManualEntry(id, vars.entryId, vars.version),
+    onSuccess: seed,
+  });
+};

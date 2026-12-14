@@ -5,6 +5,8 @@ import { objectId } from '@ecms/contracts';
 
 export {
   AddBatchItemsSchema,
+  AddBatchManualEntrySchema,
+  RemoveBatchManualEntrySchema,
   BulkBatchItemsSchema,
   BulkEvaluationBatchesSchema,
   CancelEvaluationBatchSchema,
@@ -27,4 +29,8 @@ export const EvaluationBatchIdParamSchema = z.object({ id: objectId() }).strict(
 /** Items are addressed by applicant inside their batch — there is no separate item id. */
 export const EvaluationBatchItemParamSchema = z
   .object({ id: objectId(), applicantId: objectId() })
+  .strict();
+
+export const EvaluationBatchEntryParamSchema = z
+  .object({ id: objectId(), entryId: objectId() })
   .strict();

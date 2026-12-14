@@ -119,6 +119,8 @@ export const CrewJobTitlesCard = (): JSX.Element => {
               onChange={(next) => setDraft(next.map((id) => id.toLowerCase()))}
               showSelectedValues
               chips
+              // Fifteen titles picked must leave the list room to pick a sixteenth (2026-12-14).
+              chipsScroll
               fullWidth
               // The list as wide as the box: at the default 14rem fifteen picked titles stood one
               // per line and a title's end — «( موتوسيكل )», «( تحميل )» — was cut off (2026-12-14).

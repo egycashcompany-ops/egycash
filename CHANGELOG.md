@@ -15,10 +15,11 @@ its entry here in the same PR.
   2026-12-14: «ازاى اضيف تانى الحاجات اللى انا علمت عليها مش مخليانى اعرف احدد حاج تانى»). The open
   list showed the search and the ticked titles as chips and nothing else: the chips had no height of
   their own, so in the 288px panel they pushed the titles' list out (eight ticked left it 31px, no
-  whole title; fifteen left it nothing). The shared `MultiSelect` now lays a panel that shows chips
-  out as a column whose list shrinks, its chips scrolling in a height of their own — what its
-  `clearable` lists already did; every other screen with chips is `clearable` and is unchanged. The
-  card's list is also as wide as the card, so the titles are not cut off. Nothing to run or set
+  whole title; fifteen left it nothing). The shared `MultiSelect` gains an opt-in, `chipsScroll`:
+  the panel is a column whose list shrinks, its chips scrolling in a height of their own — what its
+  `clearable` lists already did. Only this card turns it on, so every other list keeps the panel it
+  has (the single-driver pickers show chips without `clearable` too). The card's list is also as
+  wide as the card, so the titles are not cut off. Nothing to run or set
   (docs/12-planning/atm-crew-board.md, after §21.13).
 
 - **The actions column printed `common.actions` instead of «إجراءات»** — the translation key was

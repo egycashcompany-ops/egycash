@@ -5219,15 +5219,20 @@ evening row's hatched tone the purple was first set against is gone (App. B.7); 
 **The card's list, fixed (2026-12-14).** The owner, with fifteen titles ticked and the list open:
 «ازاى اضيف تانى الحاجات اللى انا علمت عليها مش مخليانى اعرف احدد حاج تانى». B-1's chips had no
 height of their own: the shared `MultiSelect` capped them, and made its panel a column whose list
-shrinks, only for a `clearable` or `floating` list — and this card is neither, the one `chips`
-caller without `clearable`. In a panel capped at 288px, eight chips one per line at the default
-14rem left the list 31px and no whole option; fifteen left it nothing, so no title could be added
-(measured in Chromium). Now a panel that shows chips is a column too (`panelIsColumn`) and its chips
-scroll in 6rem of their own, as a clearable panel's always did; and the card's list is as wide as the
-card (`panelWidth="w-full"`), so the titles sit several to a line and a title's end — «( موتوسيكل )»,
-«( تحميل )» — is not cut off. With fifteen ticked the list now shows three whole options and
-scrolls, and the search narrows it. Every other `chips` caller is `clearable` and draws as before.
-Pinned by `shared/ui/MultiSelect.spec.tsx` («chips never leave the list no room»).
+shrinks, only for a `clearable` or `floating` list, and this card is neither. In a panel capped at
+288px, eight chips one per line at the default 14rem left the list 31px and no whole option; fifteen
+left it nothing, so no title could be added (measured in Chromium). The shared piece gains an opt-in
+prop, as §10.4's rule asks of every shared piece the ATM pages change: `chipsScroll` makes the panel
+a column (`panelIsColumn`) whose chips scroll in 6rem of their own, as a clearable panel's always
+did. Only this card turns it on; every other list keeps its panel — among them the single-driver
+pickers (`DriverPickerFilter` through `RegistryDriverPicker`, `clearable={multiple}`), which show
+chips without `clearable` and whose «مسح التحديد» row sits below their list's 13rem, out of the
+panel, as before (not changed here). The card's list is also as wide as the card
+(`panelWidth="w-full"`), so the titles sit several to a line and a title's end — «( موتوسيكل )»,
+«( تحميل )» — is not cut off. With fifteen ticked the list shows two or three whole options,
+depending on the width, and scrolls; the search narrows it. Pinned by `shared/ui/MultiSelect.spec.tsx`
+(«chips never leave the list no room (opt-in)»); the independent review's finding (the shared rule
+at first reached the driver pickers too) is why the rule is opt-in.
 
 ---
 

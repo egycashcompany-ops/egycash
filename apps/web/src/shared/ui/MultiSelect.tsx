@@ -309,18 +309,20 @@ export const triggerPress = (open: boolean): { open: boolean; searchAfresh: bool
  * that keep theirs push the list itself out. «طاقم الصراف الآلي — الوظائف» showed exactly that:
  * with its titles picked as chips the panel held the search and the chips and nothing else, so no
  * title could be added («ازاى اضيف تانى الحاجات اللى انا علمت عليها مش مخليانى اعرف احدد حاج تانى»,
- * 2026-12-14). So a panel that shows chips is a column too, and its chips get a height of their
- * own and scroll (`max-h-24`), as a `clearable` panel's always have.
+ * 2026-12-14). A list that opts in (`chipsScroll`) is a column too, and its chips get a height of
+ * their own and scroll (`max-h-24`), as a `clearable` panel's always have. Opt-in: a list with
+ * chips that is neither — the single-driver pickers (`DriverPickerFilter` through
+ * `RegistryDriverPicker`, `clearable={multiple}`) — keeps the panel it has.
  */
 export const panelIsColumn = ({
-  chips,
+  chipsScroll,
   clearable,
   floating,
 }: {
-  chips: boolean;
+  chipsScroll: boolean;
   clearable: boolean;
   floating: boolean;
-}): boolean => chips || clearable || floating;
+}): boolean => chipsScroll || clearable || floating;
 
 const sameSpot = (a: FloatingSpot | null, b: FloatingSpot): boolean =>
   a !== null &&
@@ -346,6 +348,7 @@ export const MultiSelect = ({
   statusText,
   showSelectedValues = false,
   chips = false,
+  chipsScroll = false,
   density = 'default',
   placeholder,
   fullWidth = false,
@@ -455,6 +458,14 @@ export const MultiSelect = ({
    * under the trigger instead would push every filter bar that hosts one out of shape.
    */
   chips?: boolean;
+  /**
+   * With `chips`: the chips scroll in a height of their own and the list shrinks to stay in the
+   * panel, however many are picked — what a `clearable` list always does. For a list whose picks
+   * are many and are not cleared all at once: «طاقم الصراف الآلي — الوظائف» (2026-12-14), whose
+   * fifteen chips left no room for the list (`panelIsColumn`). Opt-in, so every other list keeps
+   * the panel it has.
+   */
+  chipsScroll?: boolean;
   placeholder?: string;
   /**
    * Fill the width this control was GIVEN, instead of sizing to its own contents.
@@ -860,7 +871,7 @@ export const MultiSelect = ({
   const showClear = clearable && selected > 0;
   // A floating panel goes to the page's body, out of every scrolling box around the trigger.
   // Keys and clicks on it still reach this box: React passes a portal's events up its own tree.
-  const column = panelIsColumn({ chips, clearable, floating });
+  const column = panelIsColumn({ chipsScroll, clearable, floating });
   const renderPanel = (panel: JSX.Element): React.ReactNode =>
     floating ? createPortal(panel, document.body) : panel;
 
@@ -1064,8 +1075,11 @@ export const MultiSelect = ({
 
             {chips && selected > 0 && (
               <div
-                // A height of its own: many chips must never leave the list no room (`panelIsColumn`).
-                className="flex max-h-24 shrink-0 flex-wrap gap-1 overflow-y-auto border-b border-slate-100 p-2 dark:border-slate-700"
+                className={cn(
+                  'flex flex-wrap gap-1 border-b border-slate-100 p-2 dark:border-slate-700',
+                  // A height of its own: many chips must never leave the list no room (`panelIsColumn`).
+                  (clearable || chipsScroll) && 'max-h-24 shrink-0 overflow-y-auto',
+                )}
               >
                 {value.map((selectedValue) => {
                   // A chip says what the OPTION says, not what the value is — `optionLabel`, the

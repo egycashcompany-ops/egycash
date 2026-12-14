@@ -1463,6 +1463,23 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Fleet — the «السيارات» Excel file looks like a finished sheet** (owner 2026-12-08: «تعديل شكل
+  استخراج الـ Excel» → «شاشة السيارات الاول», «الui يعنى مش الداتا»; he picked «الشكل 2» from three
+  mocks and «يتكتب زي الشاشة» for the dates on 2026-12-13).
+  - **The look:** a brand-indigo header with white bold text, frozen, with Excel's filter arrows;
+    thin light borders, centred cells, long text wrapped, light banding on every second row;
+    column widths fitted to their content; A4 landscape, one page wide, the header repeated on
+    every printed page; right to left as before.
+  - **The screen's colours:** «الحالة» as its badge (green, amber or grey), «في الورشة» = «نعم» in
+    light blue, «انتهاء الترخيص» red once expired and amber inside the screen's warning days.
+  - **Dates like the screen:** the joining date and the licence expiry are real Excel dates shown
+    as 2027/08/31 with Latin figures (`[$-409]yyyy/mm/dd`), the same day the screen shows, so Excel
+    sorts and filters them as dates. They were text with hidden direction marks that some readers
+    showed scrambled. A day Excel cannot hold is written as the screen's text.
+  - **Nothing else changes:** the same columns, order, rows and other cells; the screen's PDF is
+    unchanged. The look is opt-in in the shared sheet writer, so every other Excel file (Fleet,
+    IT, Operations, ATM) is byte-identical (pinned by the writer's byte specs).
+
 - **Fleet «الرئيسية» (`/fleet`, «لوحة تحكم الحركة») opens by its own key, `fleetDashboard.view`**
   (`docs/12-planning/fleet-module-design.md` §7, rev 1.29). The owner (2026-12-13): «انا عاوز كلمة
   الشاشة الرئيسيه دى اللى هى فى الحركة اللى هى الداش بورد اقدر افتحها لناس معينه وناس لا زى اى

@@ -1,7 +1,9 @@
 // What the «من يطّلع على هذا المجلد» picker SAYS beside each person (design §4.3): their job title —
 // on a result a second line under the name, on a chosen chip after the name; green «لديه حساب مفعل»
 // for one who can sign in now, red «ليس لديه حساب مفعل» for one who cannot yet, and «ترك العمل» — no
-// account badge — for one on the list who has left since.
+// account badge — for one on the list who has left since. And `personLabel`, a name as a sentence
+// lists it — «الاسم (المسمى)», the name alone with no title on file (a folder's «مشارك مع» is drawn
+// in `name-lines.spec.tsx`).
 //
 // No DOM here, as in every web spec: the picker is rendered with `renderToStaticMarkup`, and each
 // chip is read from its name to its remove button. Nothing can be typed, so what was typed is
@@ -16,7 +18,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type CompliancePersonDto, type Locale } from '@ecms/contracts';
 import { localeSlice } from '../../../store/localeSlice';
 import { peopleSearchKey } from '../api/compliance-keys';
-import { PeoplePicker } from './PeoplePicker';
+import { PeoplePicker, personLabel } from './PeoplePicker';
 
 const state = vi.hoisted(() => ({ typed: '' }));
 vi.mock('react', async (importOriginal) => {
@@ -189,5 +191,36 @@ describe('the people picker’s results', () => {
     expect(english).toContain(
       '<span class="text-xs text-slate-500 dark:text-slate-400">أمين خزينة</span>',
     );
+  });
+});
+
+// ── A person's name, as a sentence lists it ─────────────────────────────────
+
+describe('personLabel', () => {
+  const [titled, arabicOnly, untitled] = CHOSEN as [
+    CompliancePersonDto,
+    CompliancePersonDto,
+    CompliancePersonDto,
+  ];
+
+  it('writes a titled person as «الاسم (المسمى)»', () => {
+    expect(personLabel(titled, 'ar')).toBe('منى حسن (مديرة فرع)');
+  });
+
+  it('writes the name alone for one with no title on file, in either language', () => {
+    expect(personLabel(untitled, 'ar')).toBe('هالة نبيل');
+    expect(personLabel(untitled, 'en')).toBe('هالة نبيل');
+  });
+
+  it('writes the English title for an English reader', () => {
+    expect(personLabel(titled, 'en')).toBe('منى حسن (Branch manager)');
+  });
+
+  it('writes the Arabic title for an English reader when the English is blank', () => {
+    expect(personLabel(arabicOnly, 'en')).toBe('كريم سعد (أمين خزينة)');
+    expect(personLabel({ ...arabicOnly, jobTitle: { ar: 'أمين خزينة', en: '' } }, 'en')).toBe(
+      'كريم سعد (أمين خزينة)',
+    );
+    expect(personLabel(arabicOnly, 'ar')).toBe('كريم سعد (أمين خزينة)');
   });
 });

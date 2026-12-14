@@ -3,9 +3,10 @@
 // One line per person the folder is shared with — their name, and their job title under it as the
 // module's picker writes it («عايز أزود المسمي الوظيفى لكل أسم بيظهر») — seen or not, how many
 // times it was opened and downloaded, the first and the last time. Those who have not seen it come
-// first — they are who the report is for. A line opens in place (the review queue's expanding row) onto every opening and
-// download with its date and time, newest first. People who saw it while the folder was shared
-// with them and are no longer on its list are kept apart, under their own heading: it happened.
+// first — they are who the report is for. A line opens in place (the review queue's expanding row)
+// onto every opening and download with its date and time, newest first. People who saw it while the
+// folder was shared with them and are no longer on its list are kept apart, under their own
+// heading: it happened.
 import { useState } from 'react';
 import {
   type ComplianceDocumentDto,

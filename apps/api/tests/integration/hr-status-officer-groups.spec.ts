@@ -7,7 +7,9 @@
 // people only; nobody can add themselves as an officer, yet a group that already names them stays
 // theirs to edit; an officer must be an active employee login; a stale edit is refused; a delete
 // is final. The list counts each active group's unsettled days and members with no working hours,
-// and naming a person hands them the officer key, which a delete takes back.
+// and naming a person hands them the officer key, which a delete takes back. Every name the screen
+// shows — officer, manager, included or excluded employee, preview sample — carries the job title
+// the catalogue gives it, a retired one included («عايز أزود المسمي الوظيفى لكل أسم بيظهر»).
 //
 // Every role, account and employee below is invented.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
@@ -23,6 +25,7 @@ import {
   type StatusOfficerGroupPreviewDto,
   type StatusOfficerNamedEmployeeDto,
   type StatusOfficerOfficerDto,
+  type StatusOfficerPersonDto,
   type WorkCalendarDto,
 } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
@@ -218,6 +221,36 @@ const employeeOf = (userId: string): string => {
   return employeeId;
 };
 
+let titleSeq = 0;
+
+/** A job title in the organization catalogue; `retired` soft-deletes it, as retiring one does. */
+const mkJobTitle = async (
+  name: { ar: string; en: string },
+  options: { retired?: boolean } = {},
+): Promise<string> => {
+  titleSeq += 1;
+  const [doc] = await JobTitleModel.create([
+    {
+      code: `SO-TITLE-${titleSeq}`,
+      name,
+      jobGrade: 'G3',
+      ...(options.retired === true ? { isDeleted: true, deletedAt: new Date() } : {}),
+    },
+  ]);
+  return String((doc as { _id: Types.ObjectId })._id);
+};
+
+/**
+ * Files `employeeId` under the catalogue's `jobTitleId`. A file `mkEmployee` made and nobody placed
+ * holds a title the catalogue does not have: no title on file.
+ */
+const holdTitle = async (employeeId: string, jobTitleId: string): Promise<void> => {
+  await EmployeeModel.updateOne(
+    { _id: new Types.ObjectId(employeeId) },
+    { $set: { 'employment.jobTitleId': new Types.ObjectId(jobTitleId) } },
+  ).exec();
+};
+
 const login = async (email: string): Promise<string> => {
   const res = await request(app).post('/api/v1/auth/login').send({ email, password: PASSWORD });
   expect(res.status).toBe(200);
@@ -396,6 +429,59 @@ describe('the include and exclude pickers', () => {
     // Both branches, though the caller's own file is in branch B; nobody who has left.
     expect(ids).toEqual(expect.arrayContaining([...employeesA, employeeInB]));
     expect(ids).not.toContain(exitedInA);
+  });
+
+  it('name each employee’s job title as the catalogue has it — a retired one included', async () => {
+    // «عايز أزود المسمي الوظيفى لكل أسم بيظهر».
+    const current = await mkJobTitle({ ar: 'محاسب', en: 'Accountant' });
+    const retired = await mkJobTitle({ ar: 'أمين مخزن', en: 'Storekeeper' }, { retired: true });
+    // Filed in branch B, so no branch-A group below counts them.
+    const titled = await mkEmployee(branchBId);
+    const retiredHolder = await mkEmployee(branchBId);
+    const untitled = await mkEmployee(branchBId);
+    await holdTitle(titled, current);
+    await holdTitle(retiredHolder, retired);
+    const token = await login('so-hr-org@ecms.local');
+    const titleOf = async (
+      employeeId: string,
+    ): Promise<StatusOfficerNamedEmployeeDto['jobTitle'] | undefined> => {
+      const res = await call('get', `/employees?search=${await codeOf(employeeId)}`, token);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const rows = (res.body as { data: StatusOfficerNamedEmployeeDto[] }).data;
+      const row = rows.find((employee) => employee.id === employeeId);
+      expect(row, employeeId).toBeDefined();
+      return row?.jobTitle;
+    };
+    expect(await titleOf(titled)).toEqual({ ar: 'محاسب', en: 'Accountant' });
+    // Retired from the catalogue since: still the title HR placed them in.
+    expect(await titleOf(retiredHolder)).toEqual({ ar: 'أمين مخزن', en: 'Storekeeper' });
+    // A title the catalogue does not hold is none on file: null, not left out.
+    expect(await titleOf(untitled)).toBeNull();
+  });
+});
+
+describe('the managers picker', () => {
+  it('names each login by the job title on the employee file it is linked to', async () => {
+    const title = await mkJobTitle({ ar: 'مدير فرع', en: 'Branch manager' });
+    const titledLogin = await mkUser('so-mgr-titled@ecms.local', branchBId);
+    const untitledLogin = await mkUser('so-mgr-untitled@ecms.local', branchBId);
+    await holdTitle(employeeOf(titledLogin), title);
+
+    const res = await call('get', '/people?search=so-mgr-&pageSize=50', adminToken);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const byId = new Map(
+      (res.body as { data: StatusOfficerPersonDto[] }).data.map((person) => [
+        person.userId,
+        person,
+      ]),
+    );
+    expect(byId.get(titledLogin)).toMatchObject({
+      isActive: true,
+      jobTitle: { ar: 'مدير فرع', en: 'Branch manager' },
+    });
+    // Offered all the same, with no title beside the name.
+    expect(byId.get(untitledLogin)).toBeDefined();
+    expect(byId.get(untitledLogin)?.jobTitle).toBeNull();
   });
 });
 
@@ -832,6 +918,93 @@ describe('a group', () => {
     expect(await officerGrantHeldBy(hrOrgId)).toBe(false);
     expect(await officerGrantHeldBy(latecomerUserId)).toBe(false);
     expect(await officerGrantHeldBy(pendingUserId)).toBe(false);
+  });
+});
+
+describe('a group’s names, each with the job title on file', () => {
+  const DRIVER = { ar: 'سائق', en: 'Driver' };
+  const CLERK = { ar: 'كاتب', en: 'Clerk' };
+  const SUPERVISOR = { ar: 'مشرف مبيعات', en: 'Sales supervisor' };
+  let officer: string; // an employee with no login: naming them hands nobody the key
+  let titled: string;
+  let retiredHolder: string; // their title retired from the catalogue since
+  let untitled: string;
+  let titledManager: string; // a login, linked to an employee file holding a title
+  let untitledManager: string; // …linked to one holding none
+  let goneManager: string; // …linked to an employee record removed since
+
+  beforeAll(async () => {
+    const driver = await mkJobTitle(DRIVER);
+    const clerk = await mkJobTitle(CLERK, { retired: true });
+    const supervisor = await mkJobTitle(SUPERVISOR);
+    officer = await mkEmployee(branchBId);
+    titled = await mkEmployee(branchBId);
+    retiredHolder = await mkEmployee(branchBId);
+    untitled = await mkEmployee(branchBId);
+    await holdTitle(titled, driver);
+    await holdTitle(retiredHolder, clerk);
+    titledManager = await mkUser('so-group-mgr-titled@ecms.local', branchBId);
+    untitledManager = await mkUser('so-group-mgr-untitled@ecms.local', branchBId);
+    goneManager = await mkUser('so-group-mgr-gone@ecms.local', branchBId);
+    await holdTitle(employeeOf(titledManager), supervisor);
+    await holdTitle(employeeOf(goneManager), supervisor);
+    await EmployeeModel.deleteOne({ _id: new Types.ObjectId(employeeOf(goneManager)) }).exec();
+  });
+
+  it('previews its sample with each employee’s job title', async () => {
+    const preview = await call('post', '/groups/preview', adminToken).send({
+      filter: {},
+      includeEmployeeIds: [titled, retiredHolder, untitled],
+    });
+    expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+    const { sample } = (preview.body as { data: StatusOfficerGroupPreviewDto }).data;
+    const titleIn = (id: string) => sample.find((employee) => employee.id === id)?.jobTitle;
+    expect(sample.map((employee) => employee.id).sort()).toEqual(
+      [titled, retiredHolder, untitled].sort(),
+    );
+    expect(titleIn(titled)).toEqual(DRIVER);
+    expect(titleIn(retiredHolder)).toEqual(CLERK);
+    expect(titleIn(untitled)).toBeNull();
+  });
+
+  it('names its included and excluded employees and its managers with their job titles', async () => {
+    const created = await call('post', '/groups', adminToken).send(
+      groupBody({
+        name: 'مسميات المجموعة',
+        officerEmployeeIds: [officer],
+        filter: { managerIds: [titledManager, untitledManager, goneManager, systemLoginId] },
+        includeEmployeeIds: [titled, untitled],
+        excludeEmployeeIds: [retiredHolder],
+      }),
+    );
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const saved = (created.body as { data: StatusOfficerGroupDto }).data;
+    try {
+      const read = await call('get', `/groups/${saved.id}`, adminToken);
+      expect(read.status, JSON.stringify(read.body)).toBe(200);
+      // The save's answer and a later read name everybody alike.
+      for (const group of [saved, (read.body as { data: StatusOfficerGroupDto }).data]) {
+        const included = (id: string) =>
+          group.includeEmployees.find((employee) => employee.id === id);
+        expect(included(titled)?.jobTitle).toEqual(DRIVER);
+        expect(included(untitled)).toBeDefined();
+        expect(included(untitled)?.jobTitle).toBeNull();
+        expect(group.excludeEmployees).toEqual([
+          expect.objectContaining({ id: retiredHolder, jobTitle: CLERK }),
+        ]);
+
+        const manager = (id: string) => group.managers.find((person) => person.userId === id);
+        expect(manager(titledManager)?.jobTitle).toEqual(SUPERVISOR);
+        // A file with no title, a record removed since and a login of nobody's: no title, and
+        // still listed so HR can see them.
+        for (const id of [untitledManager, goneManager, systemLoginId]) {
+          expect(manager(id), id).toBeDefined();
+          expect(manager(id)?.jobTitle, id).toBeNull();
+        }
+      }
+    } finally {
+      expect((await call('delete', `/groups/${saved.id}`, adminToken)).status).toBe(204);
+    }
   });
 });
 

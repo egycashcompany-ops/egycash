@@ -114,7 +114,19 @@ export const DecisionsTable = ({
     {
       key: 'type',
       header: t('attendance.decision.type'),
-      render: (r) => <span className="text-sm">{t(`attendance.decision.type.${r.type}`)}</span>,
+      // A «بدل» carries the day it replaces, which is what HR has to see to judge it. It belongs to
+      // the decision rather than to the times, so it sits under the type as a second line.
+      render: (r) => (
+        <span className="text-sm">
+          {t(`attendance.decision.type.${r.type}`)}
+          {r.type === 'markSubstitute' && r.substituteFor !== null && (
+            <span className="block text-xs text-slate-500">
+              {t('attendance.decision.substituteFor')}{' '}
+              <span dir="ltr">{formatDate(r.substituteFor, locale)}</span>
+            </span>
+          )}
+        </span>
+      ),
     },
     {
       key: 'times',

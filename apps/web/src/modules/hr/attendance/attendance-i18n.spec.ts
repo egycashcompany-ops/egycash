@@ -11,6 +11,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ATTENDANCE_DAY_FLAGS,
   ATTENDANCE_DAY_STATUSES,
+  ATTENDANCE_DECISION_TYPES,
+  ATTENDANCE_DISPLAY_STATUSES,
   ATTENDANCE_PUNCH_SOURCES,
   ATTENDANCE_REGULARIZATION_STATUSES,
   type Locale,
@@ -19,21 +21,12 @@ import { translate } from '../../../platform/localization/i18n';
 import { VIEW_LABEL_KEYS } from './views/view-labels';
 import { type ViewStatus } from './views/view-types';
 
-/** Every word the views can put in the status column — the type's own values, spelled out. */
-const VIEW_STATUSES: ViewStatus[] = [
-  'present',
-  'late',
-  'earlyLeave',
-  'lateAndEarly',
-  'incomplete',
-  'notYetIn',
-  'absent',
-  'onLeave',
-  'dayOff',
-  'holiday',
-  'noSchedule',
-  'noRecord',
-];
+/**
+ * Every word the views can put in the status column — read from the contracts' display vocabulary,
+ * which is what `toViewStatus` returns. A hand-written copy here had already fallen behind it
+ * (`checkedOutOnly` was missing), so a status contracts gains is checked the day it arrives.
+ */
+const VIEW_STATUSES: readonly ViewStatus[] = ATTENDANCE_DISPLAY_STATUSES;
 
 const LOCALES: Locale[] = ['en', 'ar'];
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -51,6 +44,8 @@ const VOCABULARIES: { name: string; prefix: string; values: readonly string[] }[
   // The scan log's «device» column for a scan with no device — a phone check-in among them.
   { name: 'scan source', prefix: 'attendanceView.source', values: ATTENDANCE_PUNCH_SOURCES },
   { name: 'queue tab', prefix: 'attendance.queue.tab', values: ['queue', 'all'] as const },
+  // HR's decisions list names each row's type through a template key, `revoke` included.
+  { name: 'decision type', prefix: 'attendance.decision.type', values: ATTENDANCE_DECISION_TYPES },
 ];
 
 const sources = (dir: string): string[] =>

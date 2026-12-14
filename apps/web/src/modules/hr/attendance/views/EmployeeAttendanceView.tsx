@@ -46,7 +46,8 @@ export interface EmployeeAttendanceViewProps {
 }
 
 const LEGEND_GROUPS: { tone: Tone; statuses: ViewStatus[]; key: 'present' | 'late' | 'incomplete' | 'absent' | 'onLeave' }[] = [
-  { tone: 'ok', statuses: ['present'], key: 'present' },
+  // A mission is an attended day (E-1), so it is counted with present.
+  { tone: 'ok', statuses: ['present', 'mission'], key: 'present' },
   { tone: 'warn', statuses: ['late', 'earlyLeave', 'lateAndEarly'], key: 'late' },
   { tone: 'warn', statuses: ['incomplete', 'checkedOutOnly'], key: 'incomplete' },
   { tone: 'bad', statuses: ['absent'], key: 'absent' },
@@ -74,7 +75,7 @@ export const EmployeeAttendanceView = (p: EmployeeAttendanceViewProps): JSX.Elem
     {
       tone: 'muted' as const,
       label: t('legendOther'),
-      count: days.filter((d) => ['dayOff', 'holiday', 'noSchedule', 'noRecord', 'notYetIn'].includes(d.status)).length,
+      count: days.filter((d) => ['dayOff', 'holiday', 'noSchedule', 'noRecord', 'notYetIn', 'substituteDay'].includes(d.status)).length,
     },
   ];
 

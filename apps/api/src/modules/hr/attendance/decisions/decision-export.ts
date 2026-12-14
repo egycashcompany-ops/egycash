@@ -30,6 +30,8 @@ const CSV_COLUMNS = [
   'employeeName',
   'workDate',
   'type',
+  'substituteFor',
+  'source',
   'status',
   'inAt',
   'outAt',
@@ -56,6 +58,9 @@ const rowToCsv = (
     label?.name ?? '',
     dateOnlyIso(doc.workDate),
     doc.type,
+    // Loose checks: a lean row written before these two fields existed has neither.
+    doc.substituteFor == null ? '' : dateOnlyIso(doc.substituteFor),
+    doc.source ?? '',
     doc.status,
     doc.inAt === null ? '' : doc.inAt.toISOString(),
     doc.outAt === null ? '' : doc.outAt.toISOString(),

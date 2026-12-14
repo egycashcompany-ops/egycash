@@ -36,12 +36,17 @@ const STATUS_ORDER: readonly AttendanceDayStatus[] = [
   'checkedIn',
   'checkedOut',
   'incomplete',
+  // At work for the company, away from the post: with the people who are here, after the ones the
+  // devices saw.
+  'mission',
   'pending',
   'absent',
   'onLeave',
   'holiday',
   'weekend',
   'dayOff',
+  // A «بدل» is a day off in place of a worked one, so it sits beside the rest day.
+  'substituteDay',
   'noSchedule',
   'noRecord',
 ];

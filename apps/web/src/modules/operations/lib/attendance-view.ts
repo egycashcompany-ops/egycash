@@ -16,7 +16,10 @@ export type AttendanceTone = 'success' | 'danger' | 'warning' | 'info' | 'neutra
  */
 export const attendanceTone = (status: AttendanceDayStatus): AttendanceTone => {
   switch (status) {
+    // A mission is at work for the company, away from the post, and bucketed `present`
+    // (`attendanceBucket`), so a planner reads it as HR's badge does.
     case 'present':
+    case 'mission':
       return 'success';
     case 'late':
     case 'earlyLeave':
@@ -31,6 +34,7 @@ export const attendanceTone = (status: AttendanceDayStatus): AttendanceTone => {
     case 'weekend':
     case 'holiday':
     case 'dayOff':
+    case 'substituteDay':
       return 'neutral';
     default:
       return 'neutral';

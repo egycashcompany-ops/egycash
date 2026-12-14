@@ -399,6 +399,30 @@ its entry here in the same PR.
     can use and a broken name is not (`DataTable`'s new `nowrap`). The columns that hold a
     sentence — an address, a reason, how an incident ended, a note — say so for themselves and
     still wrap.
+- **«مسؤولو المواقف», part 2 of 5: a day can now be «راحة», «بدل» or «مأمورية»**
+  ([design](docs/12-planning/attendance-status-officers-design.md) §4.4, §10 PR 2). The owner,
+  2026-12-13: «مبصموش وملهومش تمام سواء راحة او بدل او اجازة» and «ok start with your
+  recommendation»; 2026-12-14, on whether a mission is an attended day: «تمام للأتنين» (E-1).
+  - **Three new decisions.** HR and managers find «تسجيل راحة», «تسجيل يوم بدل» and «تسجيل مأمورية» in
+    the day decision dialog, beside the three it had. Like «تسجيل غياب», each settles the day outright
+    and takes no times; leave, a holiday and the weekend still come first. «تسجيل يوم بدل» asks for
+    the day it replaces, which must be another day; the server refuses a «بدل» without one or with
+    `null`, and refuses a replaced day on any other type. Past the branch's threshold each waits for
+    HR, as any decision does.
+  - **What each day becomes.** «راحة» is `dayOff` («يوم راحة»), flagged as decided, so the weekend
+    keeps its own source. «بدل» is a new status, `substituteDay` («بدل»): not deducted, counted in no
+    payroll group, and not a day expected of the employee. «مأمورية» is a new status, `mission`: an
+    attended day for payroll (`attendedDays` 1, worked minutes 0), with the present ones on the daily
+    sheet and in the operations crew boards. «بدل» counts with «يوم راحة» on the sheet, not with
+    leave.
+  - **HR's decisions list** names the three types and shows the replaced day under «تسجيل يوم بدل».
+    The decisions CSV gains `substituteFor` and `source` after `type`. Decisions record `source`,
+    null until part 3 gives status officers their path; the decision-review counts will leave
+    officers' decisions out.
+  - **The dialog's note «هذا اليوم يحمل بصمات من الجهاز»** now shows only when the day has scans. It
+    showed for «تسجيل غياب» on any day with a stored row, which the nightly compute also writes for a
+    day nobody punched.
+
 - **«مسؤولو المواقف» — HR names who settles the days nobody punched, part 1 of 5: the groups**
   ([design](docs/12-planning/attendance-status-officers-design.md) §4.1, §4.2, §10 PR 1). The owner,
   2026-12-13: «فعايز بقى فى الـ HR يبقى فى صفحة Configuration للصفحة دى .. هنسميها مثلاً مسئولين

@@ -7,7 +7,8 @@ import { DOT, FIG, INK, INK2, INK3, StatusIcon, statusTone, type Tone } from './
 import { arrow, clock, shortDuration } from './view-format';
 import type { EmployeeDay, ViewStatus } from './view-types';
 
-const QUIET: ReadonlySet<ViewStatus> = new Set(['dayOff', 'noSchedule', 'noRecord', 'holiday']);
+// «بدل» is drawn like a rest day: a day nobody owed work. «مأمورية» is not here — it is a worked day.
+const QUIET: ReadonlySet<ViewStatus> = new Set(['dayOff', 'noSchedule', 'noRecord', 'holiday', 'substituteDay']);
 
 /** The day's tint — soft enough that a month of them reads as a pattern, not as noise. */
 const TINT: Record<Tone, string> = {

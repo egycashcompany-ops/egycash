@@ -50,7 +50,8 @@ export type PayItemCalcBasis = z.infer<typeof PayItemCalcBasisSchema>;
  * ITEM says it, once, at creation — and every value below is a direct derivation from a field the
  * frozen attendance feed already carries. Nothing here is inferred from a name.
  *
- *   • `attendedDays`            — days whose status is present, late, earlyLeave or lateAndEarly
+ *   • `attendedDays`            — days whose status is present, checkedIn, checkedOut, late,
+ *     earlyLeave, lateAndEarly or mission (a mission is an attended day by the owner's ruling, E-1)
  *   • `absentDays`              — days whose status is absent
  *   • `leaveDays`               — days whose status is onLeave
  *   • `workedMinutes`           — the sum of the feed's worked minutes
@@ -59,9 +60,10 @@ export type PayItemCalcBasis = z.infer<typeof PayItemCalcBasisSchema>;
  *   • `approvedOvertimeMinutes` — approved overtime only; derived-but-unapproved never crosses
  *     the feed at all (attendance D5), so this cannot accidentally price an unapproved minute.
  *
- * `incomplete`, `weekend`, `holiday` and `dayOff` belong to NO group. Whether a day with a missing
- * checkout counts as attendance, or a worked holiday counts twice, is a labour rule — and this
- * system has not been given one.
+ * Every other status belongs to NO group: `incomplete`, `weekend`, `holiday`, `dayOff`,
+ * `substituteDay`, `noSchedule`, `noRecord` and `pending`. Whether a day with a missing checkout
+ * counts as attendance, or a worked holiday counts twice, is a labour rule — and this system has
+ * not been given one.
  */
 export const PAY_ITEM_QUANTITY_SOURCES = [
   'attendedDays',

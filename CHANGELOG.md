@@ -11,6 +11,17 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«طاقم الصراف الآلي — الوظائف» lets a title be added again with many already ticked** (owner,
+  2026-12-14: «ازاى اضيف تانى الحاجات اللى انا علمت عليها مش مخليانى اعرف احدد حاج تانى»). The open
+  list showed the search and the ticked titles as chips and nothing else: the chips had no height of
+  their own, so in the 288px panel they pushed the titles' list out (eight ticked left it 31px, no
+  whole title; fifteen left it nothing). The shared `MultiSelect` gains an opt-in, `chipsScroll`:
+  the panel is a column whose list shrinks, its chips scrolling in a height of their own — what its
+  `clearable` lists already did. Only this card turns it on, so every other list keeps the panel it
+  has (the single-driver pickers show chips without `clearable` too). The card's list is also as
+  wide as the card, so the titles are not cut off. Nothing to run or set
+  (docs/12-planning/atm-crew-board.md, after §21.13).
+
 - **Fleet — «إنذارات الصيانة»: the red / yellow filter** (owner 2026-12-08: «مشكلة فى فلتر الأصفر
   والأحمر في إنذارات الصيانة» … «أيوه صلّحهم كلهم»; `docs/12-planning/fleet-module-design.md` §12).
   - **The level filter names its picks** — «أحمر, أصفر» or «أصفر» — as the same filter on «العدادات»

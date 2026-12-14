@@ -17,6 +17,8 @@ import {
   type OperationsShipmentLogField,
   type OperationsShipmentLogKind,
 } from '@ecms/contracts';
+import { toReaderDigits } from '../../../shared/lib/format';
+import { store } from '../../../store';
 import { PATH } from '../../fleet/components/FuelCardBoard';
 import { SHIPMENT_PATH } from '../components/shipment-icons';
 import { boardDateOf } from './day-board';
@@ -161,7 +163,8 @@ const CAIRO_STAMP = new Intl.DateTimeFormat('en-GB', {
 /**
  * When an act happened, on the desk's clock: the Cairo day and time («2026-11-11», «14:05»),
  * whatever the reader's browser zone — two people reading the same log must read the same hour.
- * Latin digits and the day written as the board writes it (year first, with dashes).
+ * The day written as the board writes it (year first, with dashes), in Latin digits: these parts
+ * are compared («today?») and keyed, so a screen shows them through {@link readerStamp}.
  */
 export const cairoStamp = (iso: string): { day: string; time: string } => {
   const at = new Date(iso);
@@ -174,10 +177,21 @@ export const cairoStamp = (iso: string): { day: string; time: string } => {
   };
 };
 
-/** «2026-11-11 14:05» — one Cairo stamp on one line. */
+/**
+ * A day, a time or a stamp the board writes as figures — «2026-11-11», «14:05» — in the reader's
+ * digits («الأرقام»): Arabic-Indic for an Arabic reader who chose them, unchanged otherwise (the
+ * owner's decision 2: dates and times follow the reader everywhere). The interface language is
+ * read at call time, the way the shared helpers read the digits; inside `withLatinFigures` — a
+ * paper or a file the browser makes — it stays Latin. For what a screen SHOWS: a value that is
+ * compared or keyed stays as `cairoStamp` gives it.
+ */
+export const readerStamp = (text: string): string =>
+  toReaderDigits(text, store.getState().locale.locale);
+
+/** «2026-11-11 14:05» — one Cairo stamp on one line, in the reader's digits. */
 export const cairoStampText = (iso: string): string => {
   const { day, time } = cairoStamp(iso);
-  return time === '' ? day : `${day} ${time}`;
+  return readerStamp(time === '' ? day : `${day} ${time}`);
 };
 
 /**
@@ -211,5 +225,5 @@ export const shipmentCaption = (
     0,
     10,
   );
-  return [bank === '' ? '…' : bank, route, ltrIsolate(day)].join(' · ');
+  return [bank === '' ? '…' : bank, route, ltrIsolate(readerStamp(day))].join(' · ');
 };

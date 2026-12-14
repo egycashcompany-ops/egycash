@@ -108,9 +108,7 @@ export const UnlocatedPanel = ({
             })}
           </span>
           <span className="text-slate-500 dark:text-slate-400">
-            {new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', {
-              style: 'percent',
-            }).format(pct / 100)}
+            {formatNumber(pct / 100, locale, { style: 'percent' })}
           </span>
         </div>
         <div

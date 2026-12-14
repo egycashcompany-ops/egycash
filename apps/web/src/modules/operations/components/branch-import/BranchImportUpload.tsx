@@ -13,6 +13,9 @@ import { CloseIcon } from '../../../../shared/ui/icons';
 import { cn } from '../../../../shared/lib/cn';
 import { BoardIcon, NUM, PATH } from '../../../fleet/components/FuelCardBoard';
 import { FileName } from '../../../fleet/components/fuel-reconcile/reconcile-cells';
+import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
+import { formatNumber } from '../../../../shared/lib/format';
+import { useAppSelector } from '../../../../store';
 
 const XLSX = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -30,20 +33,23 @@ export const Step = ({
   n: number;
   label: string;
   children?: ReactNode;
-}) => (
-  <span className="flex flex-wrap items-center gap-2 text-[15px] font-bold text-slate-900 dark:text-white">
-    <span
-      className={cn(
-        NUM,
-        'flex h-6 w-6 items-center justify-center rounded-full bg-[#5b4cff] text-xs text-white shadow-[0_0_14px_-3px_rgba(91,76,255,0.7)]',
-      )}
-    >
-      {n}
+}) => {
+  const numeral = useReaderNumeral();
+  return (
+    <span className="flex flex-wrap items-center gap-2 text-[15px] font-bold text-slate-900 dark:text-white">
+      <span
+        className={cn(
+          NUM,
+          'flex h-6 w-6 items-center justify-center rounded-full bg-[#5b4cff] text-xs text-white shadow-[0_0_14px_-3px_rgba(91,76,255,0.7)]',
+        )}
+      >
+        {numeral(n)}
+      </span>
+      {label}
+      {children}
     </span>
-    {label}
-    {children}
-  </span>
-);
+  );
+};
 
 export const BranchImportUpload = ({
   banks,
@@ -67,6 +73,7 @@ export const BranchImportUpload = ({
   onBack: () => void;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   return (
     <section
       data-branch-import-upload="true"
@@ -156,7 +163,7 @@ export const BranchImportUpload = ({
                   dir="ltr"
                   className={cn(NUM, 'text-end text-xs text-slate-500 dark:text-slate-400')}
                 >
-                  {(file.size / 1024).toLocaleString('en-US', { maximumFractionDigits: 1 })} KB
+                  {formatNumber(file.size / 1024, locale, { maximumFractionDigits: 1 })} KB
                 </span>
               </span>
               <button

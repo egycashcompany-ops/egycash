@@ -12,6 +12,8 @@ import {
   type Locale,
 } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
+import { withLatinFigures } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import {
   LOG_EMPTY_VALUE,
   LOG_KIND_LOOK,
@@ -23,6 +25,7 @@ import {
   logKindKey,
   logKindLook,
   logValue,
+  readerStamp,
   shipmentCaption,
   showsOldValues,
 } from './shipment-log';
@@ -175,7 +178,7 @@ describe('a change’s value', () => {
   });
 });
 
-describe('when — the Cairo day and hour, Latin digits', () => {
+describe('when — the Cairo day and hour, in the reader’s digits', () => {
   it('reads the desk’s clock, not the browser’s', () => {
     // Winter: Cairo is UTC+2 — 22:30Z is half past midnight the NEXT day in Cairo.
     expect(cairoStamp('2026-11-10T22:30:00.000Z')).toEqual({ day: '2026-11-11', time: '00:30' });
@@ -191,6 +194,21 @@ describe('when — the Cairo day and hour, Latin digits', () => {
 
   it('says a broken instant as the dash rather than «Invalid Date»', () => {
     expect(cairoStampText('not a date')).toBe(LOG_EMPTY_VALUE);
+  });
+
+  // «الأرقام» — the owner's decision 2: a date and a time follow the reader everywhere.
+  it('writes the stamp in the reader’s digits — Arabic-Indic for a reader who chose them', () => {
+    withReaderDigits('arab', () => {
+      expect(cairoStampText('2026-11-11T18:40:00.000Z')).toBe('٢٠٢٦-١١-١١ ٢٠:٤٠');
+      expect(readerStamp('2026-11-11')).toBe('٢٠٢٦-١١-١١');
+      // The parts stay Latin: they are compared («today?») and keyed.
+      expect(cairoStamp('2026-11-11T18:40:00.000Z')).toEqual({ day: '2026-11-11', time: '20:40' });
+    });
+    // Latin by default, and inside a file the browser makes (answer C).
+    expect(readerStamp('2026-11-11')).toBe('2026-11-11');
+    expect(withReaderDigits('arab', () => withLatinFigures(() => readerStamp('14:05')))).toBe(
+      '14:05',
+    );
   });
 });
 

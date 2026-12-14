@@ -54,7 +54,7 @@ import { FilterBar } from '../../../shared/ui/FilterBar';
 import { Input } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { cn } from '../../../shared/lib/cn';
-import { formatAmount } from '../../../shared/lib/format';
+import { formatAmount, formatNumber, withLatinFigures } from '../../../shared/lib/format';
 import { useAppSelector } from '../../../store';
 import { BOARD_FRAME } from '../../fleet/components/board-scroll';
 import { DARK_FILTER_BAR } from '../../fleet/components/dark-filter-bar';
@@ -305,10 +305,14 @@ export const ReportTable = ({
   const money = (line: ReportTableLine): ReportMoney =>
     moneyOf.get(line.key) ?? { egp: 0, usd: 0, others: [], othersSum: 0 };
 
-  // Counts and money in ONE set of digits, the boards' amounts' (Western, with thousands
-  // separators): a row reading «١٤» beside «48,500,000» reads as two different tables.
+  // Money is Latin whatever the reader chose (decision 3), with thousands separators; a count is
+  // in the reader's digits (decision 2: «الأرقام»), grouped the same way — Latin by default, so
+  // under the default the table reads in one set of digits.
   const figure = (value: number): JSX.Element => (
     <Figure value={formatAmount(value, locale)} dim={value === 0} />
+  );
+  const count = (value: number): JSX.Element => (
+    <Figure value={formatNumber(value, locale)} dim={value === 0} />
   );
 
   const columns: Column<ReportTableLine>[] = [
@@ -317,7 +321,7 @@ export const ReportTable = ({
       header: t('operations.reportBoard.serial'),
       align: 'center',
       headerClassName: 'w-12',
-      render: (line) => (line.kind === 'row' ? figure(line.serial) : null),
+      render: (line) => (line.kind === 'row' ? count(line.serial) : null),
     },
     {
       key: 'label',
@@ -368,7 +372,7 @@ export const ReportTable = ({
       header: countHeader,
       align: 'center',
       sortable,
-      render: (line) => figure(line.totals.shipmentCount),
+      render: (line) => count(line.totals.shipmentCount),
     },
     {
       key: 'egp',
@@ -421,21 +425,21 @@ export const ReportTable = ({
       sortable,
       header: t('operations.reportBoard.bags'),
       align: 'center',
-      render: (line) => figure(line.totals.bagCount),
+      render: (line) => count(line.totals.bagCount),
     },
     {
       key: 'cartons',
       sortable,
       header: t('operations.reportBoard.cartons'),
       align: 'center',
-      render: (line) => figure(line.totals.cartonCount),
+      render: (line) => count(line.totals.cartonCount),
     },
     {
       key: 'boxes',
       sortable,
       header: t('operations.reportBoard.boxes'),
       align: 'center',
-      render: (line) => figure(line.totals.boxCount),
+      render: (line) => count(line.totals.boxCount),
     },
     ...(rowAction === undefined
       ? []
@@ -628,15 +632,19 @@ export const ReportExportPair = ({
       extras: exportSpec.extraSections ?? [],
     };
   };
+  // Both files are built inside `withLatinFigures`: Latin for everyone, whoever makes them —
+  // the same table the screen shows in the reader's digits.
   const exportExcel = (): void => {
-    saveReportWorkbook(
-      exportSpec.name,
-      reportFileSheets(t('operations.reportBoard.serial'), files()),
-      cairoToday(),
+    withLatinFigures(() =>
+      saveReportWorkbook(
+        exportSpec.name,
+        reportFileSheets(t('operations.reportBoard.serial'), files()),
+        cairoToday(),
+      ),
     );
   };
   const exportPdf = (): void => {
-    if (!printReportDocs(reportFileDocs(t, locale, files()))) {
+    if (!withLatinFigures(() => printReportDocs(reportFileDocs(t, locale, files())))) {
       toast.error(t('operations.reportExport.popupBlocked'));
     }
   };

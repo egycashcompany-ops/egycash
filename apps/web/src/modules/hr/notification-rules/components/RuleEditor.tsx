@@ -511,7 +511,7 @@ export const RuleEditor = ({
         >
           {check.data.recipients === 0
             ? t('hr.rules.reach.nobody')
-            : t('hr.rules.reach.count', { count: String(check.data.recipients) })}
+            : t('hr.rules.reach.count', { count: check.data.recipients })}
         </p>
       )}
       {check.isSuccess && check.data.recipients === null && draft.audience.kind === 'subject' && (

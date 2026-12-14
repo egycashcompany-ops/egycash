@@ -36,7 +36,8 @@ import {
   ScaleGlyph,
   VaultGlyph,
 } from '../components/GoldStatCard';
-import { fmtKilos, fmtNumber, fmtWeightValue } from '../lib/gold-format';
+import { fmtDigits, fmtKilos, fmtNumber, fmtPercent, fmtWeightValue } from '../lib/gold-format';
+import { formatDate } from '../../../shared/lib/format';
 
 const METAL_COLOURS: Record<string, string> = { gold: '#d8b24e', silver: '#a8a8a8' };
 const PALETTE = ['#d8b24e', '#e7cd7a', '#a3762a', '#c69434', '#f3e3ad', '#26345f'];
@@ -44,11 +45,12 @@ const OWNER_COLOURS = ['#3ba88f', '#8b6fc7'];
 /** How many owners the bar chart shows before the picker is used. */
 const DEFAULT_OWNERS = 8;
 
+/** A chart tick, «12K», in the reader's digits. */
 const compact = (value: number): string => {
   const n = Number(value) || 0;
-  if (Math.abs(n) >= 1e6) return `${(n / 1e6).toFixed(n % 1e6 === 0 ? 0 : 1)}M`;
-  if (Math.abs(n) >= 1e3) return `${(n / 1e3).toFixed(n % 1e3 === 0 ? 0 : 1)}K`;
-  return String(n);
+  if (Math.abs(n) >= 1e6) return fmtDigits(`${(n / 1e6).toFixed(n % 1e6 === 0 ? 0 : 1)}M`);
+  if (Math.abs(n) >= 1e3) return fmtDigits(`${(n / 1e3).toFixed(n % 1e3 === 0 ? 0 : 1)}K`);
+  return fmtDigits(String(n));
 };
 
 /** The company picker remembers what you last looked at, as gold's dashboard did. */
@@ -146,7 +148,7 @@ const pieLabel = ({
       textAnchor="middle"
       dominantBaseline="central"
     >
-      {`${(percent * 100).toFixed(0)}%`}
+      {fmtPercent(percent * 100)}
     </text>
   );
 };
@@ -259,7 +261,8 @@ export const GoldDashboardPage = (): JSX.Element => {
           ).toFixed(2),
         );
       months.push({
-        name: d.toLocaleDateString('ar-EG', { month: 'short' }),
+        // A month NAME only — no digit — through the shared helper like every other date.
+        name: formatDate(d, 'ar', { month: 'short' }),
         [goldLabel]: net('gold'),
         [silverLabel]: net('silver'),
       });
@@ -486,9 +489,7 @@ export const GoldDashboardPage = (): JSX.Element => {
                     tickLine={false}
                     fontSize={11}
                   />
-                  <Tooltip
-                    formatter={(v: number) => t('gold.common.kilos', { value: String(v) })}
-                  />
+                  <Tooltip formatter={(v: number) => t('gold.common.kilos', { value: v })} />
                   <Legend onClick={flowLegend.toggle} formatter={flowLegend.legendLabel} />
                   <Bar
                     dataKey={goldLabel}

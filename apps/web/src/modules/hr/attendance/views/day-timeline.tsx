@@ -10,9 +10,10 @@
 // starts on the right, beside the arrival time. A day's scans open under it.
 import { useState, type CSSProperties } from 'react';
 import { cn } from '../../../../shared/lib/cn';
+import { formatRelativeTime, readerDateTimeFormat } from '../../../../shared/lib/format';
 import { useT } from '../../../../platform/localization/useT';
 import { EARLY_SOFT, FIG, INK, INK2, INK3, RowMenu, SOFT, StatusIcon, statusTone, type Tone } from './view-parts';
-import { clock, hm } from './view-format';
+import { clock, hm, numeral, readerDigits } from './view-format';
 import { useViewLabels } from './view-labels';
 import { hourLabel, pct, ticksOf, trackRangeFor, type TrackRange, type TrackScan } from './roster';
 import type { EmployeeDay, ScanEntry } from './view-types';
@@ -71,13 +72,12 @@ export const DayTimelineList = ({
   const [openDay, setOpenDay] = useState<string | null>(null);
   const withScans = days.map((d) => ({ day: d, marks: (d.scans ?? []).map((s): TrackScan => ({ at: scanMinute(s), role: s.role })) }));
   const range = trackRangeFor(withScans.map(({ day, marks }) => ({ inAt: day.inAt, outAt: day.outAt, expected: day.expected, scans: marks })));
-  const fmt = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
-  const rel = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar' : 'en', { numeric: 'auto' });
+  const fmt = readerDateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
   const dayTitle = (date: string): { main: string; sub: string | null } => {
     const diff = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000);
     const long = fmt.format(new Date(`${date}T00:00:00Z`));
     if (diff !== 0 && diff !== 1) return { main: long, sub: null };
-    const word = rel.format(-diff, 'day');
+    const word = formatRelativeTime(-diff, 'day', locale);
     return { main: `${word.charAt(0).toUpperCase()}${word.slice(1)}`, sub: long };
   };
 
@@ -195,7 +195,7 @@ export const DayTimelineList = ({
                         >
                           <span className={cn('font-semibold', FIG, INK)}>
                             {sc.time}
-                            {sc.dayOffset > 0 && <sup className={cn('ms-0.5 text-[9.5px]', INK3)}>+{sc.dayOffset}</sup>}
+                            {sc.dayOffset > 0 && <sup className={cn('ms-0.5 text-[9.5px]', INK3)}>+{numeral(sc.dayOffset)}</sup>}
                           </span>
                           <span className={cn('rounded-full px-1.5 text-[10.5px] font-semibold', SOFT[ROLE_TONE[sc.role]])}>{tt(`attendanceView.role.${sc.role}`)}</span>
                           <span className={INK3}>{sc.device ?? tt(`attendanceView.source.${sc.source}`)}</span>
@@ -228,7 +228,7 @@ const Ruler = ({ range }: { range: TrackRange }): JSX.Element => {
           className={cn('absolute text-[10.5px] leading-none', FIG, INK3, i === 0 ? '' : i === ticks.length - 1 ? '-translate-x-full rtl:translate-x-full' : '-translate-x-1/2 rtl:translate-x-1/2')}
           style={{ insetInlineStart: `${pct(m, range)}%` }}
         >
-          {hourLabel(m)}:00
+          {readerDigits(`${hourLabel(m)}:00`)}
         </span>
       ))}
     </div>

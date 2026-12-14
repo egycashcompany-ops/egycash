@@ -3,6 +3,7 @@
 // «… بأنني قد استلمت خط محمول رقم … وبياناته كالتالي:» with the line's facts in a small table.
 // Like every printed page of the app it carries no script of its own — the tab inherits the CSP.
 import { describe, expect, it } from 'vitest';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import {
   type ItMobileLineReceiptDocumentDto,
   type ItMobileLineReceiptLineDto,
@@ -65,8 +66,8 @@ describe('the line acknowledgment (إقرار استلام)', () => {
   it('states what was received — «خط محمول رقم …» — with the employee filled in', () => {
     const text = statement(html);
     expect(text).toContain('أقر أنا / وليد صفوت جلال صفوت بوظيفة محاسب');
-    expect(text).toContain('بشركة إيجي كاش للحلول النقدية، كود ٩٩١٠٠٢٦،');
-    expect(text).toContain('بطاقة رقم قومي ٢٩٠٠١٠١١٢٠٠٠٦٧');
+    expect(text).toContain('بشركة إيجي كاش للحلول النقدية، كود 9910026،');
+    expect(text).toContain('بطاقة رقم قومي 29001011200067');
     expect(text).toContain('بأنني قد استلمت خط محمول رقم 01012345678 وبياناته كالتالي:');
     // The number in the form's red, and kept on one line.
     expect(html).toContain('<span class="fill whole"><bdi>01012345678</bdi></span>');
@@ -111,7 +112,7 @@ describe('the line acknowledgment (إقرار استلام)', () => {
       LABELS,
     );
     expect(statement(withheld)).toContain(`بطاقة رقم قومي ${'.'.repeat(26)} بأنني`);
-    expect(withheld).not.toContain('٢٩٠٠١٠١١٢٠٠٠٦٧');
+    expect(withheld).not.toContain('29001011200067');
   });
 
   it('closes with the form’s undertaking, its oath and the signature block', () => {
@@ -143,5 +144,17 @@ describe('the line acknowledgment (إقرار استلام)', () => {
     expect(typed).not.toContain('<b>x</b>');
     expect(typed).not.toContain('<img src=x>');
     expect(typed).toContain('&lt;b&gt;x&lt;/b&gt; &amp; &quot;y&quot;');
+  });
+});
+
+// A paper is a file the browser makes: Latin for everyone, whoever prints it and whatever digits
+// they chose for their screens (the owner's answer C of 8 December 2026).
+describe('the paper under the Arabic-Indic reader', () => {
+  it('is the same paper, in Latin digits', () => {
+    const latin = buildMobileLineReceiptHtml(paper(), LABELS);
+    const arab = withReaderDigits('arab', () => buildMobileLineReceiptHtml(paper(), LABELS));
+    expect(arab).toBe(latin);
+    expect(arab).not.toMatch(/[٠-٩٫٬٪]/u);
+    expect(latin).toMatch(/[0-9]/u);
   });
 });

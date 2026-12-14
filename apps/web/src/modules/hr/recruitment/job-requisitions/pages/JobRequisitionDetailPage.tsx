@@ -26,7 +26,12 @@ import {
 } from '../../../../../shared/ui';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { get } from '../../../../../shared/lib/api-client';
-import { formatDate, formatDateTime, localized } from '../../../../../shared/lib/format';
+import {
+  formatDate,
+  formatDateTime,
+  localized,
+  toReaderNumeral,
+} from '../../../../../shared/lib/format';
 import {
   useCancelJobRequisition,
   useCloseJobRequisition,
@@ -214,7 +219,7 @@ export const JobRequisitionDetailPage = (): JSX.Element => {
             {fact(t('hr.requisitions.form.branch'), unitName(branches.data, dto.branchId))}
             {fact(
               t('hr.requisitions.columns.filled'),
-              `${String(dto.filledCount)} / ${String(dto.quantity)}`,
+              `${toReaderNumeral(dto.filledCount, locale)} / ${toReaderNumeral(dto.quantity, locale)}`,
             )}
             {fact(
               t('hr.requisitions.columns.neededBy'),

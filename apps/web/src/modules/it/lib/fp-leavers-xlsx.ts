@@ -9,6 +9,7 @@
 // apps/web carries no spreadsheet library, and «Excel» on a button has to mean a workbook rather
 // than a CSV with a misleading label.
 import { type ItFpCheckDto, type ItFpLeaverRowDto, type ItFpRemovalDto, type Locale } from '@ecms/contracts';
+import { withLatinFigures } from '../../../shared/lib/format';
 import { buildXlsxBook, sheetName, type XlsxSheet } from '../../../shared/lib/xlsx-writer';
 import { leaverBlockerText, leaverTagText, removalStatusText } from '../components/fp-leavers';
 
@@ -120,7 +121,7 @@ const removalSheet = (removals: readonly ItFpRemovalDto[], t: T, locale: Locale)
  * then the people. The `checkedAt` on it is the moment the list was computed, not the moment the
  * file was saved, so two exports of the same check are the same document.
  */
-export const leaversBook = (
+const buildLeaversBook = (
   check: ItFpCheckDto,
   shown: readonly ItFpLeaverRowDto[],
   removals: readonly ItFpRemovalDto[],
@@ -162,3 +163,15 @@ export const leaversBook = (
     ...(removals.length > 0 ? [removalSheet(removals, t, locale)] : []),
   ]);
 };
+
+/**
+ * The book, as the page saves it. A file is Latin for everyone, whoever downloads it, whatever
+ * digits they chose for their screens («الأرقام»): it is built inside `withLatinFigures`.
+ */
+export const leaversBook = (
+  check: ItFpCheckDto,
+  shown: readonly ItFpLeaverRowDto[],
+  removals: readonly ItFpRemovalDto[],
+  t: T,
+  locale: Locale,
+): Blob => withLatinFigures(() => buildLeaversBook(check, shown, removals, t, locale));

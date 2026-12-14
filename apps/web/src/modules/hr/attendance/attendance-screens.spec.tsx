@@ -34,13 +34,16 @@ import { store as appStore } from '../../../store';
 import { authSlice } from '../../../store/authSlice';
 import { uiSlice } from '../../../store/uiSlice';
 import { formatDate } from '../../../shared/lib/format';
+import { digitsSlice } from '../../../store/digitsSlice';
 import { listKey } from '../../../shared/lib/query-keys';
 import { DayDecisionDialog } from './components/DayDecisionDialog';
 import { DailySheetPage } from './pages/DailySheetPage';
 import { MyAttendancePage } from './pages/MyAttendancePage';
 import { RegularizationQueuePage } from './pages/RegularizationQueuePage';
 import { EmployeeMonthPage } from './pages/EmployeeMonthPage';
-import { cairoToday, periodRange } from './components/period';
+import { cairoToday, LAST_N_DAYS, periodRange } from './components/period';
+import { translate } from '../../../platform/localization/i18n';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 const seeds = vi.hoisted(() => ({
   list: [] as { when: (initial: unknown) => boolean; value: unknown }[],
@@ -167,7 +170,12 @@ const render = (
   } = {},
 ): string => {
   const store = configureStore({
-    reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
+    reducer: {
+      locale: localeSlice.reducer,
+      auth: authSlice.reducer,
+      ui: uiSlice.reducer,
+      digits: digitsSlice.reducer,
+    },
     preloadedState: {
       locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
       auth: { me: me(permissions, employeeId), status: 'signedIn' as const },
@@ -418,7 +426,16 @@ describe('the order of the sheet, and the URL that holds it', () => {
     // Every sortable heading is a real BUTTON, so it is in the tab order and answers Enter and
     // Space with no key handling of our own — «keyboard-accessible headers», his words.
     expect(html).toContain('title="Sort descending"');
-    for (const column of ['Employee', 'Code', 'Status', 'Arrived', 'Left', 'Worked', 'Late', 'Shortfall']) {
+    for (const column of [
+      'Employee',
+      'Code',
+      'Status',
+      'Arrived',
+      'Left',
+      'Worked',
+      'Late',
+      'Shortfall',
+    ]) {
       expect(html, column).toContain(column);
     }
   });
@@ -711,8 +728,7 @@ describe('the regularization queue reflects the two-step chain', () => {
       locale,
       permissions: ['attendance.decideRegularization'],
       path: '/attendance/regularizations',
-      seed: (qc) =>
-        qc.setQueryData(listKey('hr', 'attendancePendingRegularizations', {}), rows),
+      seed: (qc) => qc.setQueryData(listKey('hr', 'attendancePendingRegularizations', {}), rows),
     });
 
   it('shows both pending steps as awaiting a decision', () => {
@@ -798,7 +814,11 @@ describe('My Attendance is self-service only', () => {
 describe('the employee period', () => {
   const month = (
     rows: AttendanceEmployeeDayDto[],
-    options: { locale?: Locale; figures?: AttendanceEmployeeSummaryDto; permissions?: string[] } = {},
+    options: {
+      locale?: Locale;
+      figures?: AttendanceEmployeeSummaryDto;
+      permissions?: string[];
+    } = {},
   ): string =>
     render(<EmployeeMonthPage />, {
       locale: options.locale ?? 'en',
@@ -887,6 +907,23 @@ describe('the employee period', () => {
     expect(text).toContain('7:40');
   });
 
+  // The round-2 pictures caught «{{n}} يومًا» on the period picker: the preset was handed no
+  // days. They come from the window itself, a count in the reader's digits («الأرقام»).
+  it('names every period preset with its figure filled in, in the reader’s digits', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = month([resolved()], { locale });
+      expect(html).not.toContain('{{');
+      expect(html).toContain(translate(locale, 'attendance.period.last30', { n: LAST_N_DAYS }));
+      for (const key of ['thisMonth', 'lastMonth', 'custom'] as const)
+        expect(html).toContain(translate(locale, `attendance.period.${key}`));
+    }
+    expect(translate('ar', 'attendance.period.last30', { n: LAST_N_DAYS })).toBe('30 يومًا');
+    expect(translate('en', 'attendance.period.last30', { n: LAST_N_DAYS })).toBe('30 days');
+    const arabic = withReaderDigits('arab', () => month([resolved()], { locale: 'ar' }));
+    expect(arabic).toContain('٣٠ يومًا');
+    expect(arabic).not.toContain('{{');
+  });
+
   it('shows no figures at all until the server has sent them', () => {
     // A screen of zeros reads as «لم يحضر ولا يومًا», which is a claim about the person rather
     // than about a request still in flight.
@@ -908,19 +945,16 @@ describe('the employee period', () => {
       permissions: ['attendance.view'],
       path: `/attendance/employees/e-1?from=${past.from}&to=${past.to}`,
       seed: (qc) => {
-        qc.setQueryData(
-          listKey('hr', 'attendanceEmployeePeriod', { ...past, employeeId: 'e-1' }),
-          [
-            resolved({
-              date: '2026-10-05',
-              status: 'checkedIn',
-              firstInAt: '2026-10-05T07:20:00.000Z',
-              lastOutAt: null,
-              workedMinutes: 0,
-              lateMinutes: 0,
-            }),
-          ],
-        );
+        qc.setQueryData(listKey('hr', 'attendanceEmployeePeriod', { ...past, employeeId: 'e-1' }), [
+          resolved({
+            date: '2026-10-05',
+            status: 'checkedIn',
+            firstInAt: '2026-10-05T07:20:00.000Z',
+            lastOutAt: null,
+            workedMinutes: 0,
+            lateMinutes: 0,
+          }),
+        ]);
         qc.setQueryData(
           listKey('hr', 'attendanceEmployeeSummary', { employeeId: 'e-1', ...past }),
           summary({ ...past, incompleteDays: 1, avgWorkedMinutes: null, totalWorkedMinutes: 0 }),
@@ -940,16 +974,16 @@ describe('the employee period', () => {
   });
 
   it('offers the per-day decision only to a holder of attendance.decide', () => {
-    expect(month([resolved()], { permissions: ['attendance.view', 'attendance.decide'] })).toContain(
-      'Decide',
-    );
+    expect(
+      month([resolved()], { permissions: ['attendance.view', 'attendance.decide'] }),
+    ).toContain('Decide');
     expect(month([resolved()])).not.toContain('Decide');
   });
 
   it('offers the export only to a holder of attendance.export', () => {
-    expect(month([resolved()], { permissions: ['attendance.view', 'attendance.export'] })).toContain(
-      'Export CSV',
-    );
+    expect(
+      month([resolved()], { permissions: ['attendance.view', 'attendance.export'] }),
+    ).toContain('Export CSV');
     expect(month([resolved()])).not.toContain('Export CSV');
   });
 

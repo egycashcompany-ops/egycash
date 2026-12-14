@@ -21,7 +21,7 @@ import { Pagination } from '../../../shared/ui/Pagination';
 import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { Select } from '../../../shared/ui/form';
 import { EyeIcon } from '../../../shared/ui/icons';
-import { formatDate, localized } from '../../../shared/lib/format';
+import { formatDate, localized, toReaderNumeral } from '../../../shared/lib/format';
 import { useItBranchOptions, useItDepartmentOptions, useItPeople } from '../api/it-queries';
 import { PersonStatusBadge } from '../components/PersonStatusBadge';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
@@ -144,7 +144,7 @@ export const ItEmployeesPage = (): JSX.Element => {
               : 'tabular-nums text-slate-400'
           }
         >
-          {p.openCustodyCount}
+          {toReaderNumeral(p.openCustodyCount, locale)}
         </span>
       ),
     },

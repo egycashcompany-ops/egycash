@@ -31,6 +31,7 @@ import {
   preparationStatusKey,
   prepStateOf,
   runLabel,
+  serialText,
 } from '../../lib/settlement-view';
 import { formatTime12 } from '../../lib/settlement-dates';
 import { DuplicateNote } from './DuplicateNote';
@@ -153,7 +154,7 @@ export const CapturePanel = ({
           </strong>
           {line.serial !== null && (
             <span className="text-sm text-slate-500 dark:text-slate-400">
-              {t('atm.settlement.serial')} {formatNumber(line.serial, locale)}
+              {t('atm.settlement.serial')} {serialText(line.serial)}
             </span>
           )}
           <Badge
@@ -207,7 +208,7 @@ export const CapturePanel = ({
                   t('atm.prep.sealLabel', { slot: n }),
                   t('atm.prep.cassetteRow', {
                     slot: n,
-                    d: slot?.denomination ?? '—',
+                    d: String(slot?.denomination ?? '—'),
                     n: formatNumber(slot?.notes ?? 0, locale),
                   }),
                 );

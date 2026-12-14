@@ -3,10 +3,10 @@
 // with the toolbar's buttons, so they are pills of the same height (the ATM machines' figures are
 // the precedent for the shape), in the Fleet boards' palette and figures font.
 import { type ReactNode } from 'react';
-import { type OperationsCurrencyDto } from '@ecms/contracts';
+import { type OperationsCurrencyDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { cn } from '../../../shared/lib/cn';
-import { formatAmount, formatNumber } from '../../../shared/lib/format';
+import { formatAmount, formatNumber, formatPercent } from '../../../shared/lib/format';
 import { pluralForm } from '../../../shared/lib/plural';
 import { DesignCancel, DesignDialog } from '../../fleet/components/DesignDialog';
 import { BoardIcon, NUM } from '../../fleet/components/FuelCardBoard';
@@ -134,11 +134,11 @@ export const BoardFigurePill = ({
  * The cards are `otherCurrencies()` (lib/day-board.ts) — exactly the currencies the pill counted,
  * so the panel can never list one the figure did not add, or miss one it did.
  */
-const PERCENT = (share: number): string => {
-  if (share <= 0) return '0%';
+const PERCENT = (share: number, locale: Locale): string => {
+  if (share <= 0) return formatPercent(0, locale);
   const rounded = Math.round(share * 100);
   // A sliver still shows as something: «0%» beside a currency that IS in the sum reads as a bug.
-  return rounded === 0 ? '<1%' : `${String(rounded)}%`;
+  return rounded === 0 ? `<${formatPercent(1, locale)}` : formatPercent(rounded, locale);
 };
 
 /** The cards' columns: one card reads alone, two side by side, three or more three across. */
@@ -225,7 +225,7 @@ const CurrencyCard = ({
           dir="ltr"
           className={cn('shrink-0 text-xs font-bold text-slate-500 dark:text-slate-400', NUM)}
         >
-          {PERCENT(card.share)}
+          {PERCENT(card.share, locale)}
         </span>
       </div>
     </li>

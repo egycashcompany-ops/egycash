@@ -13,6 +13,7 @@ import { Link } from 'react-router-dom';
 import { type OperationsMobileStopDto, type OperationsRouteStopLocationDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { cn } from '../../../shared/lib/cn';
+import { useReaderNumeral } from '../../../shared/lib/figure-scope';
 import { CheckIcon, LockIcon, PinIcon } from '../../../shared/ui/icons';
 import { ShipmentTypeBadge } from '../components/ShipmentBadges';
 
@@ -57,6 +58,7 @@ export const StopCard = ({
   href: string;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const isCurrent = stop.progress === 'current';
   const isLocked = stop.progress === 'locked';
   const isDone = stop.progress === 'completed';
@@ -90,7 +92,7 @@ export const StopCard = ({
           )}
           aria-hidden="true"
         >
-          {isDone ? <CheckIcon className="h-4 w-4" /> : stop.sequence}
+          {isDone ? <CheckIcon className="h-4 w-4" /> : numeral(stop.sequence)}
         </span>
 
         <div className="min-w-0 flex-1">

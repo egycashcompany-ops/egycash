@@ -402,7 +402,7 @@ export const CassetteLayoutsPage = (): JSX.Element => {
           >
             <span>
               {t('atm.layouts.lastImport', {
-                date: formatPaperDate(cairoDay(last.at)),
+                date: formatPaperDate(cairoDay(last.at), locale),
                 rows: formatNumber(lastFigures.rows, locale),
                 matched: formatNumber(lastFigures.matched, locale),
                 notFound: formatNumber(lastFigures.notFound, locale),

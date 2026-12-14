@@ -47,7 +47,7 @@ import { EyeIcon, UsersIcon } from '../../../shared/ui/icons';
 import { CustodyReceiptActions } from '../components/CustodyReceipt';
 import { RegisterExportButtons } from '../components/RegisterExportButtons';
 import { AssignAssetDialog } from '../components/CustodyDialogs';
-import { formatDate, localized } from '../../../shared/lib/format';
+import { formatDate, localized, withLatinFigures } from '../../../shared/lib/format';
 import { cn } from '../../../shared/lib/cn';
 import * as api from '../api/it-api';
 import { useItAssignments, useItBranchOptions, useItCatalog, useItPerson } from '../api/it-queries';
@@ -354,47 +354,52 @@ export const CustodyPage = (): JSX.Element => {
   const allRows = () => gatherRegister(params, api.listAssignments);
   const exportSheet = async (): Promise<void> => {
     const rows = await allRows();
-    saveSheet({
-      name: t('it.nav.custody'),
-      serialHeader: t('it.export.serial'),
-      header: custodyRegisterHeader(t),
-      rows: rows.map((row) => custodyRegisterLine(row, exportContext, '')),
-    });
+    // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+    withLatinFigures(() =>
+      saveSheet({
+        name: t('it.nav.custody'),
+        serialHeader: t('it.export.serial'),
+        header: custodyRegisterHeader(t),
+        rows: rows.map((row) => custodyRegisterLine(row, exportContext, '')),
+      }),
+    );
   };
   const exportPdf = (): Promise<boolean> =>
     printItRegister(async () => {
       const rows = await allRows();
-      const subtitle = custodyRegisterSubtitle(t, {
-        ...custodyRegisterFilters({
-          locale,
-          openParam,
-          branchId,
-          branchName,
-          employeeId,
-          holderLabel,
-          holderExited,
-          holderKind,
-          departmentId,
-          departmentName: custodianFilters.departmentName,
-          locationId,
-          locationName: custodianFilters.locationName,
-          responsibleId,
-          responsibleLabel,
-          search,
-          categoryIds,
-          categoryName,
-          assetNames,
-          assignedFrom,
-          assignedTo,
-          overdue,
-          returnedFrom,
-          returnedTo,
-          receipt: receipt ?? '',
-          rows,
-        }),
-        asOf: formatDate(new Date().toISOString(), locale),
+      return withLatinFigures(() => {
+        const subtitle = custodyRegisterSubtitle(t, {
+          ...custodyRegisterFilters({
+            locale,
+            openParam,
+            branchId,
+            branchName,
+            employeeId,
+            holderLabel,
+            holderExited,
+            holderKind,
+            departmentId,
+            departmentName: custodianFilters.departmentName,
+            locationId,
+            locationName: custodianFilters.locationName,
+            responsibleId,
+            responsibleLabel,
+            search,
+            categoryIds,
+            categoryName,
+            assetNames,
+            assignedFrom,
+            assignedTo,
+            overdue,
+            returnedFrom,
+            returnedTo,
+            receipt: receipt ?? '',
+            rows,
+          }),
+          asOf: formatDate(new Date().toISOString(), locale),
+        });
+        return custodyRegisterReport(rows, exportContext, subtitle);
       });
-      return custodyRegisterReport(rows, exportContext, subtitle);
     }, t('it.export.preparing'));
 
   /**

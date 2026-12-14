@@ -22,6 +22,7 @@ import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { AlertIcon, PhoneIcon } from '../../../../../shared/ui/icons';
 import { errorMessage } from '../../../../../shared/lib/errors';
 import { cn } from '../../../../../shared/lib/cn';
+import { formatDateTime } from '../../../../../shared/lib/format';
 import { useRevokeMobileDevice } from '../mobile-attendance-api';
 
 type Translate = ReturnType<typeof useT>;
@@ -31,28 +32,23 @@ export const DEVICE_REASON_MAX = 300;
 
 // ── How a phone is named, everywhere on the screen ──────────────────────────
 
-const intlLocale = (locale: Locale): string => (locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
-
-// One formatter per language: a table of fifty rows writes three instants a row.
-const DATE_TIME = new Map<Locale, Intl.DateTimeFormat>();
-
-/** «29 نوفمبر 2026، 08:42» — Cairo's clock, whatever zone the reviewer's computer is in. */
-export const deviceDateTime = (iso: string, locale: Locale): string => {
-  let format = DATE_TIME.get(locale);
-  if (format === undefined) {
-    format = new Intl.DateTimeFormat(intlLocale(locale), {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-      timeZone: 'Africa/Cairo',
-    });
-    DATE_TIME.set(locale, format);
-  }
-  return format.format(new Date(iso));
+// A table of fifty rows writes three instants a row: the shared formatter caches one per tag.
+const DEVICE_DATE_TIME: Intl.DateTimeFormatOptions = {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZone: 'Africa/Cairo',
 };
+
+/**
+ * «29 نوفمبر 2026، 08:42» — Cairo's clock, whatever zone the reviewer's computer is in, in the
+ * reader's digits («الأرقام»).
+ */
+export const deviceDateTime = (iso: string, locale: Locale): string =>
+  formatDateTime(iso, locale, DEVICE_DATE_TIME);
 
 /** The English name where there is one and the page is in English; the Arabic name otherwise. */
 export const deviceEmployeeName = (

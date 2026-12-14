@@ -8,6 +8,7 @@
 // reading direction (`kindStep`) — choosing as they move, as the address bar's `?kind=` follows.
 //
 // A phone: the row scrolls sideways inside itself (the page never does), each card its own width.
+import { type Locale } from '@ecms/contracts';
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useT } from '../../../platform/localization/useT';
 import { cn } from '../../../shared/lib/cn';
@@ -16,6 +17,8 @@ import { FILTER_ICON } from '../../fleet/components/FilterWithIcon';
 import { kindStep, type CatalogKind } from '../lib/catalog-filters';
 import { SHIPMENT_PATH } from './shipment-icons';
 import { PLAN_ICON } from './crew-plan-icons';
+import { formatNumber } from '../../../shared/lib/format';
+import { useAppSelector } from '../../../store';
 
 /** Each kind's picture and colour — the boards' tones, one a kind. */
 const KIND_LOOK: Record<CatalogKind, { icon: readonly string[]; tone: string }> = {
@@ -46,8 +49,11 @@ const KIND_LOOK: Record<CatalogKind, { icon: readonly string[]; tone: string }> 
   },
 };
 
-/** A count in the boards' figures: Latin digits grouped with a comma, in Arabic as in English. */
-export const catalogFigure = (n: number): string => new Intl.NumberFormat('en-US').format(n);
+/**
+ * A count in the boards' figures, grouped with a comma, in the reader's digits («الأرقام»): Latin
+ * by default, in Arabic as in English; Arabic-Indic for an Arabic reader who chose them.
+ */
+export const catalogFigure = (n: number, locale: Locale): string => formatNumber(n, locale);
 
 /** The tab's id and its panel's — one screen of this kind is ever on a page. */
 export const catalogTabId = (kind: CatalogKind): string => `catalog-tab-${kind}`;
@@ -68,6 +74,7 @@ export const CatalogKindCards = ({
   onSelect: (kind: CatalogKind) => void;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   const refs = useRef<Partial<Record<CatalogKind, HTMLButtonElement | null>>>({});
   const list = useRef<HTMLDivElement | null>(null);
   // On a phone the row scrolls: the chosen card is brought into it (a link to «أنواع التشغيل»
@@ -179,7 +186,7 @@ export const CatalogKindCards = ({
                 )}
               >
                 <bdi dir="ltr" data-catalog-count={kind}>
-                  {count === null ? '—' : catalogFigure(count)}
+                  {count === null ? '—' : catalogFigure(count, locale)}
                 </bdi>
               </span>
             </span>

@@ -16,15 +16,15 @@ import { useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react
 import { type Locale } from '@ecms/contracts';
 import { useAppSelector } from '../../store';
 import { cn } from '../../shared/lib/cn';
+import { readerDateTimeFormat } from '../../shared/lib/format';
 import { useT } from '../localization/useT';
 
 /** Older than this, the data reads as possibly not current. */
 export const STALE_AFTER_MS = 24 * 60 * 60_000;
 
-const intlLocale = (locale: Locale): string => (locale === 'ar' ? 'ar-EG' : 'en-GB');
-
+// In the reader's digits («الأرقام»), from the shared formatter's cache.
 const dayOf = (at: number, locale: Locale, timeZone: string | undefined): string =>
-  new Intl.DateTimeFormat(intlLocale(locale), {
+  readerDateTimeFormat(locale, {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -44,7 +44,7 @@ export const formatCopyTime = (
 ): string => {
   const zone = timeZone === undefined ? {} : { timeZone };
   const today = dayOf(at, locale, timeZone) === dayOf(now, locale, timeZone);
-  return new Intl.DateTimeFormat(intlLocale(locale), {
+  return readerDateTimeFormat(locale, {
     ...(today ? {} : { weekday: 'short', day: 'numeric', month: 'short' }),
     hour: 'numeric',
     minute: '2-digit',

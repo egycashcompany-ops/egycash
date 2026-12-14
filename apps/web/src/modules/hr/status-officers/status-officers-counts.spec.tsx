@@ -7,6 +7,8 @@
 // none counted), and words each in the form Arabic gives that number — «يوم واحد · يومان · 3 أيام ·
 // 11 يومًا · 100 يوم». The editor's preview is rendered the same way, its count seeded under the
 // draft's preview key; a preview of nobody is amber, as RuleEditor's verdict of nobody.
+// Each count is handed to its text as a number, so it is written in the reader's digits («الأرقام»):
+// Latin by default and always in English, Arabic-Indic for an Arabic reader who chose them.
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
@@ -17,6 +19,7 @@ import { type Locale, type MeDto, type StatusOfficerGroupDto } from '@ecms/contr
 import { localeSlice } from '../../../store/localeSlice';
 import { authSlice } from '../../../store/authSlice';
 import { uiSlice } from '../../../store/uiSlice';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { statusOfficerKeys } from './api/status-officer-api';
 import { GroupEditor, emptyDraft, filterOf, type GroupDraft } from './components/GroupEditor';
 import { StatusOfficersPage } from './pages/StatusOfficersPage';
@@ -163,6 +166,24 @@ describe('the group card’s count line', () => {
     );
     expect(countLine([group({ memberCount: 0 })], 'en')).toBe('Covers no employees now');
   });
+
+  it('writes each figure in the reader’s digits, never grouped: Latin by default and in English', () => {
+    const groups = [group({ memberCount: 3, unsettledDayCount: 11, noWorkingHoursCount: 1250 })];
+    expect(countLine(groups)).toBe(
+      'تشمل 3 موظفين الآن · 11 يومًا بدون موقف من أول الشهر الماضي حتى أمس · 1250 موظفًا بلا ساعات عمل',
+    );
+    withReaderDigits('arab', () => {
+      expect(countLine(groups)).toBe(
+        'تشمل ٣ موظفين الآن · ١١ يومًا بدون موقف من أول الشهر الماضي حتى أمس · ١٢٥٠ موظفًا بلا ساعات عمل',
+      );
+      expect(countLine(groups, 'en')).toBe(
+        'Covers 3 employees now · 11 days with no status from the 1st of last month to yesterday · 1250 employees with no working hours',
+      );
+      expect(countLine([group({ memberCount: 1, unsettledDayCount: 2 })])).toBe(
+        'تشمل موظفًا واحدًا الآن · يومان بدون موقف من أول الشهر الماضي حتى أمس',
+      );
+    });
+  });
 });
 
 // ── The editor's preview ────────────────────────────────────────────────────
@@ -203,5 +224,14 @@ describe('the editor’s preview', () => {
     expect(preview(0)).toBe('لا تشمل المجموعة أي موظف');
     expect(previewMarkup(0)).toContain('border-amber-300');
     expect(previewMarkup(3)).not.toContain('border-amber-300');
+  });
+
+  it('writes the count in the reader’s digits, Latin by default', () => {
+    expect(preview(11)).toBe('تشمل المجموعة 11 موظفًا');
+    withReaderDigits('arab', () => {
+      expect(preview(11)).toBe('تشمل المجموعة ١١ موظفًا');
+      expect(preview(100)).toBe('تشمل المجموعة ١٠٠ موظف');
+      expect(preview(2)).toBe('تشمل المجموعة موظفَين');
+    });
   });
 });

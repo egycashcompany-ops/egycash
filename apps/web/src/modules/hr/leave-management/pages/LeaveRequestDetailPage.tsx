@@ -17,7 +17,7 @@ import {
   LoadingState,
 } from '../../../../shared/ui';
 import { Field, Input, Textarea } from '../../../../shared/ui/form';
-import { formatDate } from '../../../../shared/lib/format';
+import { formatDate, toReaderNumeral } from '../../../../shared/lib/format';
 import {
   useAttachToLeaveRequest,
   useCancelLeaveRequest,
@@ -140,7 +140,7 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
                 {request.halfDayEnd ? ` · ${t('leave.request.halfDayEnd')}` : ''}
               </dd>
               <dt className="text-slate-500">{t('leave.columns.days')}</dt>
-              <dd><strong>{request.days}</strong></dd>
+              <dd><strong>{toReaderNumeral(request.days, locale)}</strong></dd>
               {request.reason !== null && (
                 <>
                   <dt className="text-slate-500">{t('leave.detail.reason')}</dt>
@@ -181,7 +181,7 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
                   {attach.isPending ? t('common.loading') : t('leave.actions.attach')}
                 </label>
                 <p className="mt-1 text-xs text-slate-500">
-                  {t('leave.detail.attachments')}: {request.attachments.length}
+                  {t('leave.detail.attachments')}: {toReaderNumeral(request.attachments.length, locale)}
                 </p>
               </div>
             )}

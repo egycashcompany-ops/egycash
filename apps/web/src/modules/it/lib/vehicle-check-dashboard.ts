@@ -27,7 +27,13 @@ import {
   type ItVehicleCheckLatestDto,
   type Locale,
 } from '@ecms/contracts';
-import { formatBusinessDateTime, formatDate, formatNumber } from '../../../shared/lib/format';
+import {
+  formatBusinessDateTime,
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  toReaderDigits,
+} from '../../../shared/lib/format';
 import { detailKey } from '../../../shared/lib/query-keys';
 import { custodyPlural, type CustodyCountForm } from '../../fleet/lib/custody-words';
 import { type Translate } from './register-export';
@@ -314,23 +320,15 @@ export const cameraNumber = (item: ItVehicleCheckItem): number | null => {
   return match === null ? null : Number(match[1]);
 };
 
-/** Arabic-Indic zero (U+0660); the other nine follow it. */
-const AR_ZERO = 0x0660;
-
-/** A text's ASCII digits in the reader's: Arabic-Indic in Arabic, untouched in English. */
-const readerDigits = (text: string, locale: Locale): string =>
-  locale === 'ar'
-    ? text.replace(/[0-9]/gu, (digit) => String.fromCharCode(AR_ZERO + Number(digit)))
-    : text;
-
 /**
- * «كاميرا ٧ — داخل الخزينة ١» — the form's label, with the camera's number before it. The label is
- * the phone form's own, which writes «داخل الخزينة 1»; beside «كاميرا ٧» the two digit systems
- * read as a mistake, so in Arabic its digits are Arabic-Indic too, as the approved sample has it.
+ * «كاميرا 7 — داخل الخزينة 1» — the form's label, with the camera's number before it. The label is
+ * the phone form's own, which writes «داخل الخزينة 1»; beside the camera's number two digit systems
+ * would read as a mistake, so its digits are written in the reader's too (`toReaderDigits`):
+ * «كاميرا ٧ — داخل الخزينة ١» for a reader who chose Arabic-Indic, as the approved sample has it.
  */
 export const deviceLabel = (t: Translate, locale: Locale, item: ItVehicleCheckItem): string => {
   const n = cameraNumber(item);
-  const label = readerDigits(t(`it.vehicleCheck.item.${item}`), locale);
+  const label = toReaderDigits(t(`it.vehicleCheck.item.${item}`), locale);
   return n === null
     ? label
     : t('it.vehicleChecks.cameraLabel', { n: formatNumber(n, locale), label });
@@ -381,21 +379,12 @@ export const photoWords = (t: Translate, locale: Locale, n: number): string =>
 export const formatYmd = (day: string, locale: Locale): string =>
   formatDate(`${day}T00:00:00`, locale);
 
-/** One formatter per locale: the reports list formats a time on every card. */
-const cairoTimes = new Map<Locale, Intl.DateTimeFormat>();
-
-/** The Cairo clock time of an instant — when a report was sent, as the reporter's phone saw it. */
-export const cairoTime = (iso: string, locale: Locale): string => {
-  let format = cairoTimes.get(locale);
-  if (format === undefined) {
-    format = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
-      timeStyle: 'short',
-      timeZone: 'Africa/Cairo',
-    });
-    cairoTimes.set(locale, format);
-  }
-  return format.format(new Date(iso));
-};
+/**
+ * The Cairo clock time of an instant — when a report was sent, as the reporter's phone saw it —
+ * in the reader's digits. The shared formatter caches it: the reports list writes one per card.
+ */
+export const cairoTime = (iso: string, locale: Locale): string =>
+  formatDateTime(iso, locale, { timeStyle: 'short', timeZone: 'Africa/Cairo' });
 
 /**
  * When a report was sent, beside the day it is for. Sent the same Cairo day, the time is enough;

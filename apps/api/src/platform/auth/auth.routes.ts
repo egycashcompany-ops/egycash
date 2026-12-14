@@ -355,7 +355,7 @@ export const buildAuthRouter = (): Router => {
   // Self-service by construction: the subject is always the caller, so there is no
   // permission to check and nothing to scope.
   // Generous rather than strict: a toggle in the shell bar is meant to be pressed, and the write
-  // is bounded to three enumerated fields on the caller's own row. This is a runaway-client guard,
+  // is bounded to four enumerated fields on the caller's own row. This is a runaway-client guard,
   // not a credential guard — 60 per caller, with the same per-IP ceiling as renewal so an office
   // pressing toggles at once is not one shared bucket.
   router.patch(

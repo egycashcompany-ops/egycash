@@ -3,7 +3,19 @@
 import { describe, expect, it } from 'vitest';
 import { type OrgChartDepartmentDto, type OrgChartJobDto } from '@ecms/contracts';
 import { columnsOf } from './chart-model';
-import { buildChartPrintHtml, TREE_COLUMNS, type ChartPrintLabels } from './chart-print';
+import { translate } from '../../../../platform/localization/i18n';
+import { formatDate } from '../../../../shared/lib/format';
+import {
+  ARABIC_INDIC_FIGURE,
+  builtForBothReaders,
+  withReaderDigits,
+} from '../../../../shared/lib/reader-digits-fixture';
+import {
+  buildChartPrintHtml,
+  chartPaperHtml,
+  TREE_COLUMNS,
+  type ChartPrintLabels,
+} from './chart-print';
 
 const MARKETING = 'f'.repeat(24);
 const OPS = 'a'.repeat(24);
@@ -180,5 +192,28 @@ describe('the compact size follows the height a column will take, not only its c
     expect(html(tall)).toContain('<section class="page dense">');
     const short = Array.from({ length: 9 }, (_, i) => job(`s${String(i)}`, `أمين ${String(i)}`, OPS, first, i));
     expect(html(short)).toContain('<section class="page">');
+  });
+});
+
+// «الأرقام» — the chart's paper is a file the browser makes, so it is Latin for everyone, whoever
+// prints it (the owner's answer C of 8 December 2026): its counts and its printed-on day are
+// written inside `withLatinFigures` (`chartPaperHtml`), never handed in by the screen.
+describe('the paper the page prints', () => {
+  const t = (key: string, params?: Record<string, string | number>): string =>
+    translate('ar', key, params);
+  const now = new Date('2026-12-08T09:00:00.000Z');
+  const paper = (): string =>
+    chartPaperHtml({ chosen: [marketing, ops], jobs, locale: 'ar', t, now });
+
+  it('says when it was printed, from the catalogue', () => {
+    expect(paper()).toContain(t('organization.chart.printedOn', { date: formatDate(now, 'ar') }));
+  });
+
+  it('is the same paper, in Latin digits, for a reader who chose Arabic-Indic', () => {
+    const { latin, arabic } = builtForBothReaders(paper);
+    expect(arabic).toBe(latin);
+    expect(arabic).not.toMatch(ARABIC_INDIC_FIGURE);
+    // …while the screen writes the same day in the reader's digits.
+    expect(withReaderDigits('arab', () => formatDate(now, 'ar'))).toMatch(ARABIC_INDIC_FIGURE);
   });
 });

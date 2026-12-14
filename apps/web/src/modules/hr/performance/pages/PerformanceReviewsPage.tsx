@@ -43,6 +43,7 @@ import {
 import { GoalsDialog } from '../components/GoalsDialog';
 import { AssessmentDialog } from '../components/AssessmentDialog';
 import { useRememberedFilters } from '../../../../shared/lib/useRememberedFilters';
+import { toReaderNumeral } from '../../../../shared/lib/format';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = [
@@ -260,7 +261,7 @@ export const PerformanceReviewsPage = (): JSX.Element => {
       // a rating is the module's characteristic failure in miniature.
       key: 'rating',
       header: t('performance.review.rating'),
-      render: (r) => <span dir="ltr">{r.rating === null ? '—' : r.rating}</span>,
+      render: (r) => <span dir="ltr">{r.rating === null ? '—' : toReaderNumeral(r.rating, locale)}</span>,
     },
     {
       key: 'actions',

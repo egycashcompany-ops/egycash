@@ -267,8 +267,8 @@ describe('the network cards are the network filter', () => {
       html.indexOf('data-network-pick="vodafone"'),
       html.indexOf('data-network-pick="etisalat"'),
     );
-    expect(vodafone).toContain('٣١٢');
-    expect(vodafone).toContain('٢٦٨');
+    expect(vodafone).toContain('312');
+    expect(vodafone).toContain('268');
     for (const status of ['inStock', 'assigned', 'suspended']) {
       expect(vodafone).toContain(`data-network-count="${status}"`);
       expect(vodafone).toContain(ar(`it.mobileLines.status.${status}`));
@@ -304,7 +304,7 @@ describe('the network cards are the network filter', () => {
     // The compact block says what the full one does: the total, the three counts, the accounts.
     const at = card.indexOf('data-network-card="compact"');
     const compactHtml = card.slice(at, card.indexOf('data-network-card="full"', at));
-    expect(compactHtml).toContain('٣١٢');
+    expect(compactHtml).toContain('312');
     for (const status of ['inStock', 'assigned', 'suspended']) {
       expect(compactHtml).toContain(`data-network-count="${status}"`);
       expect(compactHtml).toContain(ar(`it.mobileLines.status.${status}`));
@@ -334,8 +334,8 @@ describe('the network cards are the network filter', () => {
     expect(compactHtml.match(/data-network-account="true"/gu)?.length).toBe(3);
     const more = /<span data-network-accounts-more="3" title="([^"]*)"[^>]*>/u.exec(compactHtml);
     expect(more, 'the «+N» chip').not.toBeNull();
-    expect(more![1]!.split('\n')).toEqual(['4.4 · ١٣', '5.5 · ١٤', '6.6 · ١٥']);
-    expect(compactHtml).toContain('+٣');
+    expect(more![1]!.split('\n')).toEqual(['4.4 · 13', '5.5 · 14', '6.6 · 15']);
+    expect(compactHtml).toContain('+3');
     // The full card, below `lg`, still names every account.
     const fullHtml = card.slice(card.indexOf('data-network-card="full"'));
     for (const value of ['1.1', '2.2', '3.3', '4.4', '5.5', '6.6'])

@@ -371,7 +371,7 @@ describe('«الضمان»', () => {
     const html = render();
     const select = html.slice(html.indexOf(`aria-label="${label}"`));
     expect(select).toMatch(
-      /^[^>]*>\s*<option value="" selected="">الضمان: الكل<\/option><option value="30">ينتهي خلال ٣٠ يومًا<\/option><option value="90">ينتهي خلال ٩٠ يومًا<\/option><\/select>/u,
+      /^[^>]*>\s*<option value="" selected="">الضمان: الكل<\/option><option value="30">ينتهي خلال 30 يومًا<\/option><option value="90">ينتهي خلال 90 يومًا<\/option><\/select>/u,
     );
   });
 
@@ -379,7 +379,7 @@ describe('«الضمان»', () => {
     const html = render('/it/assets?warrantyEndsWithinDays=30');
     expect(html).toContain('AST-00012');
     expect(html).not.toContain('AST-00014');
-    expect(html).toMatch(/<option value="30" selected="">ينتهي خلال ٣٠ يومًا<\/option>/u);
+    expect(html).toMatch(/<option value="30" selected="">ينتهي خلال 30 يومًا<\/option>/u);
     expect(html).toContain(`aria-label="${ar('common.filters.clear')}"`);
   });
 
@@ -387,7 +387,7 @@ describe('«الضمان»', () => {
     const html = render('/it/assets?warrantyEndsWithinDays=45');
     expect(html).toContain('AST-00014');
     expect(html).not.toContain('AST-00012');
-    expect(html).toMatch(/<option value="45" selected="">ينتهي خلال ٤٥ يومًا<\/option>/u);
+    expect(html).toMatch(/<option value="45" selected="">ينتهي خلال 45 يومًا<\/option>/u);
   });
 
   it('reads a window the API would refuse as none', () => {

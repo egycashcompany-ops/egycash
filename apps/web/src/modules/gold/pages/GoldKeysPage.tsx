@@ -5,7 +5,12 @@
 // until it comes back. The server refuses it and names who is holding it.
 import { useMemo, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { type GoldKeyHandoverDto, type GoldKeysOverviewDto, type PageMeta } from '@ecms/contracts';
+import {
+  type GoldKeyHandoverDto,
+  type GoldKeysOverviewDto,
+  type Locale,
+  type PageMeta,
+} from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { Can } from '../../../platform/rbac/Can';
 import { useAppSelector } from '../../../store';
@@ -40,7 +45,7 @@ import {
 import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
 import { useGoldCompanyOptions } from '../components/useGoldCompanyOptions';
 import { fmtDateTime, fmtNumber } from '../lib/gold-format';
-import { printReceiptHtml } from '../lib/gold-print';
+import { printKeySlip, type KeySlipFacts } from '../lib/key-slip';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
@@ -61,7 +66,7 @@ export const keysReturnQuestion = (
   row: Pick<GoldKeyHandoverDto, 'drawerNumber' | 'representativeName'>,
 ): GoldConfirmOptions => ({
   message: t('gold.keys.returnPrompt', {
-    drawer: row.drawerNumber ?? '—',
+    drawer: String(row.drawerNumber ?? '—'),
     holder: row.representativeName ?? '—',
   }),
   confirmLabel: t('gold.common.retrieve'),
@@ -117,18 +122,9 @@ const KEYS_COUNTER_LOOK: Record<KeysCounter, { icon: GoldStatIcon; tone: string 
 export const keysHasPager = (meta: PageMeta | undefined): boolean =>
   meta !== undefined && meta.totalPages > 1;
 
-interface SlipData {
-  company: string;
-  holder: string;
-  vault: string;
-  drawer: string;
-  handedBy: string;
-  date: string;
-  notes: string;
-}
-
 export const GoldKeysPage = (): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const me = useAppSelector((state) => state.auth.me);
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
@@ -157,21 +153,10 @@ export const GoldKeysPage = (): JSX.Element => {
   const [creating, setCreating] = useState(false);
   const { confirm, confirmElement } = useGoldConfirm();
 
-  const printSlip = (slip: SlipData): void => {
-    const ok = printReceiptHtml({
-      title: t('gold.keys.printTitle'),
-      number: '',
-      meta: [
-        [t('gold.keys.company'), slip.company],
-        [t('gold.keys.holder'), slip.holder],
-        [t('gold.common.vault'), slip.vault],
-        [t('gold.common.drawer'), slip.drawer],
-        [t('gold.keys.handedBy'), slip.handedBy],
-        [t('gold.common.date'), slip.date],
-      ],
-      footer: slip.notes === '' ? t('gold.keys.printPledge') : slip.notes,
-    });
-    if (!ok) toast.error(t('gold.common.popupBlocked'));
+  const printSlip = (slip: KeySlipFacts): void => {
+    // A paper is Latin for everyone, whoever prints it: `printKeySlip` writes its date and words
+    // inside `withLatinFigures` (`lib/key-slip.ts`).
+    if (!printKeySlip(slip, t, locale)) toast.error(t('gold.common.popupBlocked'));
   };
 
   const onReturn = async (row: GoldKeyHandoverDto): Promise<void> => {
@@ -210,7 +195,7 @@ export const GoldKeysPage = (): JSX.Element => {
       key: 'location',
       header: t('gold.keys.location'),
       render: (k) =>
-        `${k.vaultName ?? '—'} / ${t('gold.common.drawerNumber', { number: k.drawerNumber ?? '—' })}`,
+        `${k.vaultName ?? '—'} / ${t('gold.common.drawerNumber', { number: String(k.drawerNumber ?? '—') })}`,
     },
     {
       key: 'handedBy',
@@ -220,7 +205,7 @@ export const GoldKeysPage = (): JSX.Element => {
     {
       key: 'handoverDate',
       header: t('gold.keys.handoverDate'),
-      render: (k) => fmtDateTime(k.handoverDate),
+      render: (k) => fmtDateTime(k.handoverDate, locale),
     },
     {
       key: 'status',
@@ -250,13 +235,14 @@ export const GoldKeysPage = (): JSX.Element => {
               // does not say which of print / return / delete it is to a mouse user.
               title={t('gold.keys.printSlip')}
               onClick={() => {
+                // The slip is a paper: its date is written by `printKeySlip`, Latin for everyone.
                 printSlip({
                   company: k.companyName ?? '—',
                   holder: k.representativeName ?? '—',
                   vault: k.vaultName ?? '—',
-                  drawer: t('gold.common.drawerNumber', { number: k.drawerNumber ?? '—' }),
+                  drawer: t('gold.common.drawerNumber', { number: String(k.drawerNumber ?? '—') }),
                   handedBy: k.handedOverByName ?? '—',
-                  date: fmtDateTime(k.handoverDate),
+                  at: k.handoverDate,
                   notes: k.notes ?? '',
                 });
               }}
@@ -398,7 +384,7 @@ const KeyHandoverDialog = ({
   currentUserName,
 }: {
   onClose: () => void;
-  onPrint: (slip: SlipData) => void;
+  onPrint: (slip: KeySlipFacts) => void;
   currentUserName: string;
 }): JSX.Element => {
   const t = useT();
@@ -416,7 +402,7 @@ const KeyHandoverDialog = ({
 
   const complete = companyId !== '' && representativeId !== '' && vaultId !== '' && drawerId !== '';
 
-  const slip = (): SlipData => ({
+  const slip = (): KeySlipFacts => ({
     company: companies.find((c) => c.value === companyId)?.label ?? '—',
     holder: reps.data?.items.find((r) => r.id === representativeId)?.fullName ?? '—',
     vault: vaults.data?.items.find((v) => v.id === vaultId)?.name ?? '—',
@@ -424,7 +410,7 @@ const KeyHandoverDialog = ({
       drawers.data?.find((d) => d.id === drawerId)?.label ??
       t('gold.common.drawerNumber', { number: '—' }),
     handedBy: currentUserName,
-    date: fmtDateTime(new Date().toISOString()),
+    at: new Date().toISOString(),
     notes,
   });
 
@@ -460,6 +446,7 @@ const KeyHandoverDialog = ({
             disabled={!complete}
             leftIcon={<PrinterIcon className="h-4 w-4" />}
             onClick={() => {
+              // The slip is a paper: its date is written by `printKeySlip`, Latin for everyone.
               onPrint(slip());
             }}
           >
@@ -552,7 +539,7 @@ const KeyHandoverDialog = ({
               </option>
               {(drawers.data ?? []).map((drawer) => (
                 <option key={drawer.id} value={drawer.id}>
-                  {t('gold.common.drawerNumber', { number: drawer.number })}
+                  {t('gold.common.drawerNumber', { number: String(drawer.number) })}
                 </option>
               ))}
             </Select>

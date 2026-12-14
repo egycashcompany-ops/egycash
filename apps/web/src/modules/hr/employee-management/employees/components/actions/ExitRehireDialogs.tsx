@@ -119,7 +119,7 @@ export const ExitDialog = ({ employee, open, onClose }: DialogProps): JSX.Elemen
       {reportCount > 0 && (
         <div className="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-900 dark:bg-amber-950/40">
           <p className="text-sm text-amber-800 dark:text-amber-200">
-            {t('employees.actions.exit.reports', { count: String(reportCount) })}
+            {t('employees.actions.exit.reports', { count: reportCount })}
           </p>
           <div className="flex gap-4 text-sm">
             <label className="flex items-center gap-2">

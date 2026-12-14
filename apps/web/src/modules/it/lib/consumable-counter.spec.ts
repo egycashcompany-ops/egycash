@@ -429,7 +429,7 @@ describe('the server’s refusals, read back onto the line', () => {
     expect(words).toBe(
       counterProblemWords(t, { kind: 'belowPrevious', reading: 12_400, at: LATEST.at }, 'ar'),
     );
-    expect(words).toContain('١٢٬٤٠٠');
+    expect(words).toContain('12,400');
     expect(words).not.toBe(errorMessage(below, 'ar'));
     // A counter refusal that named no line of the memo: the platform's words for its code.
     expect(refusalAlertWords(t, [], below, 'ar')).toBe(errorMessage(below, 'ar'));
@@ -443,7 +443,7 @@ describe('the server’s refusals, read back onto the line', () => {
 describe('in words', () => {
   it('the last reading, its date, and the toner it was taken with', () => {
     expect(lastReadingWords(t, LATEST, 'ar')).toBe(
-      `آخر قراءة مسجّلة لهذه الطابعة: ١٢٬٤٠٠ — ${formatDateTime(LATEST.at, 'ar')}`,
+      `آخر قراءة مسجّلة لهذه الطابعة: 12,400 — ${formatDateTime(LATEST.at, 'ar')}`,
     );
     expect(readingToner(LATEST)).toBe('حبر HP 85A (CON-00004)');
     expect(readingToner({ consumableName: null, consumableCode: 'CON-00004' })).toBe('CON-00004');
@@ -454,15 +454,15 @@ describe('in words', () => {
     expect(
       counterProblemWords(t, { kind: 'belowPrevious', reading: 12_400, at: LATEST.at }, 'ar'),
     ).toBe(
-      `القراءة يجب أن تكون أكبر من آخر قراءة مسجّلة لهذه الطابعة (١٢٬٤٠٠ بتاريخ ${formatDateTime(LATEST.at, 'ar')}). وإذا صُفِّر عداد الطابعة فحدِّد «تم تصفير عداد الطابعة».`,
+      `القراءة يجب أن تكون أكبر من آخر قراءة مسجّلة لهذه الطابعة (12,400 بتاريخ ${formatDateTime(LATEST.at, 'ar')}). وإذا صُفِّر عداد الطابعة فحدِّد «تم تصفير عداد الطابعة».`,
     );
     expect(
       counterProblemWords(t, { kind: 'aboveNext', reading: 15_000, at: LATEST.at }, 'ar'),
-    ).toContain('١٥٬٠٠٠');
+    ).toContain('15,000');
     expect(counterProblemWords(t, { kind: 'belowPrevious', reading: null, at: null }, 'ar')).toBe(
       t('it.consumables.counter.belowPreviousBare'),
     );
-    expect(counterProblemWords(t, { kind: 'sameReading', line: 1 }, 'ar')).toContain('الصنف ١');
+    expect(counterProblemWords(t, { kind: 'sameReading', line: 1 }, 'ar')).toContain('الصنف 1');
   });
 
   it('every problem has its words in both languages', () => {

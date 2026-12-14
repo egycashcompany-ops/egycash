@@ -19,7 +19,7 @@ import { FilterBar } from '../../../../../shared/ui/FilterBar';
 import { MultiSelect } from '../../../../../shared/ui/MultiSelect';
 import { readList, writeList } from '../../../../../shared/lib/list-param';
 import { PlusIcon } from '../../../../../shared/ui/icons';
-import { formatDate, localized } from '../../../../../shared/lib/format';
+import { formatDate, localized, toReaderNumeral } from '../../../../../shared/lib/format';
 import { EvaluationStatusBadge } from '../components/EvaluationStatusBadge';
 import { OpenEvaluationDialog } from '../components/OpenEvaluationDialog';
 import { useBulkEvaluations, useEvaluations } from '../api/evaluation-queries';
@@ -109,7 +109,7 @@ export const EvaluationQueuePage = (): JSX.Element => {
       header: t('evaluations.columns.applicant'),
       render: (e) => <span>{e.applicantName}</span>,
     },
-    { key: 'phase', header: t('evaluations.columns.phase'), render: (e) => `${e.phaseOrder}. ${localized(e.phaseName, locale)}` },
+    { key: 'phase', header: t('evaluations.columns.phase'), render: (e) => `${toReaderNumeral(e.phaseOrder, locale)}. ${localized(e.phaseName, locale)}` },
     { key: 'status', header: t('evaluations.columns.status'), render: (e) => <EvaluationStatusBadge status={e.status} /> },
     {
       key: 'decidedAt',

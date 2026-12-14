@@ -6,6 +6,7 @@
 // And since the tab inherits the app's Content-Security-Policy, nothing in it may depend on a
 // script of its own.
 import { describe, expect, it } from 'vitest';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { type ItCustodyReceiptDocumentDto, type ItCustodyReceiptLineDto } from '@ecms/contracts';
 import {
   buildCustodyReceiptHtml,
@@ -233,16 +234,16 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
   });
 
   it('fills the employee code right after the company — «عايز بردو أضيف كود الموظف هنا»', () => {
-    // Whole, and in the form's digits, like the national ID after it.
+    // Whole, and as stored — Latin, like the national ID after it (a file is Latin for everyone).
     expect(html).toContain(
-      'بشركة إيجي كاش للحلول النقدية، كود <span class="fill whole"><bdi>٩٩١٠٠٢٦</bdi></span>، بطاقة رقم قومي',
+      'بشركة إيجي كاش للحلول النقدية، كود <span class="fill whole"><bdi>9910026</bdi></span>، بطاقة رقم قومي',
     );
   });
 
   it('fills the national ID from the system, straight into «بأنني قد استلمت»', () => {
     // «مفروض تملأها تلقائي من النظام … ورقمه القومي».
     expect(html).toContain(
-      'بطاقة رقم قومي <span class="fill whole"><bdi>٢٩٠٠١٠١١٢٠٠٠٦٧</bdi></span> بأنني قد استلمت',
+      'بطاقة رقم قومي <span class="fill whole"><bdi>29001011200067</bdi></span> بأنني قد استلمت',
     );
   });
 
@@ -253,7 +254,7 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
     expect(html).not.toContain('التسويات');
     expect(html).not.toContain('الإدارة المالية');
     // The paper's date is still there — in the signature block.
-    expect(html).toContain('<div>التاريخ: ٣٠ / ٨ / ٢٠٢٣</div>');
+    expect(html).toContain('<div>التاريخ: 30 / 8 / 2023</div>');
   });
 
   it('leaves the national ID for the pen when the reader may not see it', () => {
@@ -262,7 +263,7 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
       LABELS,
     );
     expect(withheld).toMatch(/بطاقة رقم قومي <span class="fill whole">\.{8,}<\/span> بأنني/u);
-    expect(withheld).not.toContain('٢٩٠٠١٠١١٢٠٠٠٦٧');
+    expect(withheld).not.toContain('29001011200067');
   });
 
   it('prints the specifications table the form has, its rows in its own words', () => {
@@ -280,9 +281,9 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
     expect(html.match(/<td>Network Adapter<\/td>/gu)).toHaveLength(2);
   });
 
-  it('lists the accessories, numbered in the form’s digits', () => {
+  it('lists the accessories, numbered in Latin digits', () => {
     expect(html).toContain('<p class="lead">ومشتملاته كالتالي:</p>');
-    expect(html).toContain('<div>١. شاحن لاب توب.</div>');
+    expect(html).toContain('<div>1. شاحن لاب توب.</div>');
   });
 
   it('keeps the undertaking word for word, and the signature block on the left', () => {
@@ -293,7 +294,7 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
     expect(html).toContain('<div>الاسم: وليد صفوت جلال</div>');
     expect(html).toContain('أقر أنا / <span class="fill"><bdi>وليد صفوت جلال صفوت</bdi></span>');
     expect(html).toContain('<div>التوقيع:</div>');
-    expect(html).toContain('<div>التاريخ: ٣٠ / ٨ / ٢٠٢٣</div>');
+    expect(html).toContain('<div>التاريخ: 30 / 8 / 2023</div>');
     // In a right-to-left page the left half is reached by padding the RIGHT one.
     const rule = /^\s*\.signs \{([^}]*)\}/mu.exec(html)?.[1] ?? '';
     expect(rule).toContain('padding-right: 50%');
@@ -381,13 +382,13 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
     expect(receiptNumberLabel(12345)).toBe('EGYCASH-IT-F-14-12345');
   });
 
-  it('dates the signature block day / month / year in Arabic digits', () => {
-    expect(receiptDate('2023-08-30T09:00:00.000Z')).toBe('٣٠ / ٨ / ٢٠٢٣');
+  it('dates the signature block day / month / year in Latin digits', () => {
+    expect(receiptDate('2023-08-30T09:00:00.000Z')).toBe('30 / 8 / 2023');
   });
 
-  it('writes a national ID digit for digit — nothing dropped, grouped or rounded', () => {
-    expect(formDigits('29001011200067')).toBe('٢٩٠٠١٠١١٢٠٠٠٦٧');
-    expect(formDigits('30001010000007')).toBe('٣٠٠٠١٠١٠٠٠٠٠٠٧');
+  it('writes a national ID digit for digit, as stored — nothing dropped, grouped, rounded or reshaped', () => {
+    expect(formDigits('29001011200067')).toBe('29001011200067');
+    expect(formDigits('30001010000007')).toBe('30001010000007');
   });
 
   it('shortens the signature name to three parts, compound parts whole', () => {
@@ -406,7 +407,7 @@ describe('the custody acknowledgment (إقرار استلام)', () => {
     );
     expect(hostile).not.toContain('<script>x</script>');
     expect(hostile).toContain('&lt;script&gt;');
-    expect(hostile).toContain('١. &lt;img src=x&gt;.');
+    expect(hostile).toContain('1. &lt;img src=x&gt;.');
     expect(hostile).toContain('Dell / &lt;b&gt;');
   });
 });
@@ -653,7 +654,7 @@ describe('a paper of several devices, on one sheet', () => {
     expect(html.match(/<p class="statement">/gu)).toHaveLength(1);
     expect(html).toContain('أقر أنا / <span class="fill"><bdi>وليد صفوت جلال صفوت</bdi></span>');
     expect(html).toContain(
-      'بأنني قد استلمت الأجهزة الآتية وعددها (<span class="fill">٣</span>) وبياناتها كالتالي:</p>',
+      'بأنني قد استلمت الأجهزة الآتية وعددها (<span class="fill">3</span>) وبياناتها كالتالي:</p>',
     );
     // No device is received one by one: no «برقم مسلسل», no per-device specifications table.
     expect(html).not.toContain('برقم مسلسل');
@@ -667,7 +668,7 @@ describe('a paper of several devices, on one sheet', () => {
     const [laptop = '', screen = '', mouse = ''] = rows(html);
     expect(rows(html)).toHaveLength(3);
     expect(laptop).toContain(
-      '<td class="n">١</td><td>لاب توب</td><td class="en"><bdi>Dell / N4050</bdi></td>',
+      '<td class="n">1</td><td>لاب توب</td><td class="en"><bdi>Dell / N4050</bdi></td>',
     );
     expect(laptop).toContain('<td class="en serial">TEST-AAAMMM03</td>');
     expect(laptop).toContain(
@@ -677,12 +678,12 @@ describe('a paper of several devices, on one sheet', () => {
     expect(laptop).toContain('<td>شاحن لاب توب</td></tr>');
     // A screen with no make or model on file is named by its own name, its kind not said twice.
     expect(screen).toContain(
-      '<td class="n">٢</td><td>شاشة</td><td class="en"><bdi>Dell Screen</bdi></td>',
+      '<td class="n">2</td><td>شاشة</td><td class="en"><bdi>Dell Screen</bdi></td>',
     );
     // No specifications or accessories: the cell says so rather than standing empty.
     expect(screen).toContain('<td class="en spec">—</td><td>—</td></tr>');
     expect(mouse).toContain(
-      '<td class="n">٣</td><td>ماوس</td><td class="en"><bdi>Logitech / M185</bdi></td>',
+      '<td class="n">3</td><td>ماوس</td><td class="en"><bdi>Logitech / M185</bdi></td>',
     );
   });
 
@@ -691,7 +692,7 @@ describe('a paper of several devices, on one sheet', () => {
     expect(html).toContain(`<p class="undertaking">${RECEIPT_UNDERTAKING_FEMININE}</p>`);
     expect(html.match(/<div>التوقيع:<\/div>/gu)).toHaveLength(1);
     expect(html).toContain('<div>الاسم: وليد صفوت جلال</div>');
-    expect(html).toContain('<div>التاريخ: ٣٠ / ٨ / ٢٠٢٣</div>');
+    expect(html).toContain('<div>التاريخ: 30 / 8 / 2023</div>');
   });
 
   it('carries the table’s rules — a row never split across two pages, a serial kept in its cell', () => {
@@ -784,7 +785,7 @@ describe('a paper of several devices, on one sheet', () => {
       LABELS,
     );
     expect(dept).toContain(
-      '، بصفتي المسؤول عن إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بأنني قد استلمت الأجهزة الآتية وعددها (<span class="fill">٢</span>) لتكون في عهدة إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بموقع <span class="fill"><bdi>غرفة السيرفرات</bdi></span> وبياناتها كالتالي:</p>',
+      '، بصفتي المسؤول عن إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بأنني قد استلمت الأجهزة الآتية وعددها (<span class="fill">2</span>) لتكون في عهدة إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بموقع <span class="fill"><bdi>غرفة السيرفرات</bdi></span> وبياناتها كالتالي:</p>',
     );
     expect(dept).not.toContain('ليكون في عهدة');
     expect(dept).toContain('<div>عن إدارة: تقنية المعلومات</div>');
@@ -802,7 +803,7 @@ describe('a paper of several devices, on one sheet', () => {
     const long = buildCustodyReceiptHtml(paper({ lines: many }), LABELS);
     expect(pages(long)).toHaveLength(1);
     expect(rows(long)).toHaveLength(20);
-    expect(long).toContain('وعددها (<span class="fill">٢٠</span>)');
+    expect(long).toContain('وعددها (<span class="fill">20</span>)');
   });
 });
 
@@ -837,5 +838,17 @@ describe('a device’s specifications in short (specSummary)', () => {
     };
     expect(specSummary(sparse)).toEqual([{ label: 'RAM', value: '8 GB' }]);
     expect(specSummary(SCREEN)).toEqual([]);
+  });
+});
+
+// A paper is a file the browser makes: Latin for everyone, whoever prints it and whatever digits
+// they chose for their screens (the owner's answer C of 8 December 2026).
+describe('the paper under the Arabic-Indic reader', () => {
+  it('is the same paper, in Latin digits', () => {
+    const latin = buildCustodyReceiptHtml(paper(), LABELS);
+    const arab = withReaderDigits('arab', () => buildCustodyReceiptHtml(paper(), LABELS));
+    expect(arab).toBe(latin);
+    expect(arab).not.toMatch(/[٠-٩٫٬٪]/u);
+    expect(latin).toMatch(/[0-9]/u);
   });
 });

@@ -15,16 +15,9 @@ import { useT } from '../../../platform/localization/useT';
 import { saveBlob } from '../../../shared/lib/api-client';
 import { openPrintDocument } from '../../../shared/lib/print-window';
 import { buildXlsxBook } from '../../../shared/lib/xlsx-writer';
-import { buildFleetReportHtml } from '../../fleet/lib/fleet-report-print';
 import { RegisterExportButtons } from '../../it/components/RegisterExportButtons';
-import {
-  statementFileName,
-  statementLines,
-  statementSheet,
-  statementTitle,
-  type AtmOperationKind,
-  type SheetColumn,
-} from '../lib/operation-sheet';
+import { statementFileName, type AtmOperationKind, type SheetColumn } from '../lib/operation-sheet';
+import { statementPdfHtml, statementWorkbookSheet } from '../lib/statement-files';
 
 export const StatementExportButtons = <T,>({
   kind,
@@ -49,41 +42,17 @@ export const StatementExportButtons = <T,>({
   filterLine: string;
 }): JSX.Element => {
   const t = useT();
-  const title = statementTitle(t, kind, range);
-  const header = columns.map((column) => column.header);
+  const file = { kind, sheetName, range, rows, columns, filterLine };
 
+  // Both files are built inside `withLatinFigures` (`lib/statement-files.ts`): Latin for everyone,
+  // whoever makes them — the same columns the table shows in the reader's digits.
   const excel = (): Promise<void> => {
-    saveBlob(
-      buildXlsxBook([
-        statementSheet({
-          name: sheetName,
-          title,
-          serialHeader: t('atm.export.serial'),
-          header,
-          // An empty cell is a filterable blank in a sheet.
-          lines: statementLines(rows, columns, ''),
-        }),
-      ]),
-      statementFileName(t, kind, range),
-    );
+    saveBlob(buildXlsxBook([statementWorkbookSheet(t, file)]), statementFileName(t, kind, range));
     return Promise.resolve();
   };
 
   const pdf = (): Promise<boolean> => {
-    const win = openPrintDocument(
-      buildFleetReportHtml({
-        title,
-        department: t('atm.export.department'),
-        subtitle: filterLine,
-        header,
-        // On paper an empty box reads as something left out, so it says «—».
-        rows: statementLines(rows, columns, '—'),
-        totals: [],
-        serialHeader: t('atm.export.serial'),
-        emptyLabel: t('atm.export.empty'),
-        orientation: 'landscape',
-      }),
-    );
+    const win = openPrintDocument(statementPdfHtml(t, file));
     return Promise.resolve(win !== null);
   };
 

@@ -25,6 +25,7 @@ import { Field, Input, Textarea } from '../../../../shared/ui/form';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { useCreateTrainingCourse, useTrainingCourses, useUpdateTrainingCourse } from '../api/training-queries';
 import { useRememberedFilters } from '../../../../shared/lib/useRememberedFilters';
+import { toReaderNumeral } from '../../../../shared/lib/format';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = [
@@ -186,7 +187,8 @@ export const TrainingCoursesPage = (): JSX.Element => {
       key: 'hours',
       header: t('training.course.hours'),
       align: 'end',
-      render: (c) => (c.defaultDurationHours === null ? '—' : String(c.defaultDurationHours)),
+      render: (c) =>
+        c.defaultDurationHours === null ? '—' : toReaderNumeral(c.defaultDurationHours, locale),
     },
     {
       key: 'active',

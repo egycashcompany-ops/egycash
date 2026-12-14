@@ -51,6 +51,7 @@ import {
 import { atmBanksKey } from './api/atm-queries';
 import { cairoTomorrow } from './lib/settlement-dates';
 import { runFirst } from './lib/settlement-view';
+import { withReaderDigits } from '../../shared/lib/reader-digits-fixture';
 
 // The column lists' picks, set per test: a static render cannot open a list to pick from it. Empty
 // by default, so every other test renders the plan unfiltered.
@@ -286,7 +287,7 @@ describe('the plan’s actions', () => {
     const html = render(context(), plan());
     expect(html).toContain('data-plan-action="receipt"');
     expect(html).toContain('data-plan-action="handover"');
-    expect(html).toContain(t('atm.plan.action.printNotes', { count: '١' }));
+    expect(html).toContain(t('atm.plan.action.printNotes', { count: '1' }));
     expect(html).toContain('data-plan-action="export"');
   });
 
@@ -294,7 +295,7 @@ describe('the plan’s actions', () => {
     const html = render(context(), plan({ can: { manage: true, print: false, export: true } }));
     expect(html).not.toContain('data-plan-action="receipt"');
     expect(html).not.toContain('data-plan-action="handover"');
-    expect(html).not.toContain(t('atm.plan.action.printNotes', { count: '١' }));
+    expect(html).not.toContain(t('atm.plan.action.printNotes', { count: '1' }));
     expect(html).toContain('data-plan-action="export"');
   });
 
@@ -307,7 +308,7 @@ describe('the plan’s actions', () => {
   it('offers adding and issuing only with manage', () => {
     const managed = render(context(), plan());
     expect(managed).toContain(t('atm.plan.action.addMachines'));
-    expect(managed).toContain(t('atm.plan.action.issue', { n: '١' }));
+    expect(managed).toContain(t('atm.plan.action.issue', { n: '1' }));
     const readOnly = render(context(), plan({ can: { manage: false, print: true, export: true } }));
     expect(readOnly).not.toContain(t('atm.plan.action.addMachines'));
     expect(readOnly).not.toContain(t('atm.plan.action.addSpare'));
@@ -363,7 +364,7 @@ describe('the stale-receipt notice', () => {
 describe('the lines table', () => {
   it('writes «—» for a draft’s serial and the issued line’s number', () => {
     const html = render(context(), plan());
-    expect(html).toMatch(new RegExp(`data-plan-serial="${line(1).id}">١٠١<`));
+    expect(html).toMatch(new RegExp(`data-plan-serial="${line(1).id}">101<`));
     expect(html).toMatch(new RegExp(`data-plan-serial="${line(2).id}">—<`));
   });
 
@@ -382,9 +383,16 @@ describe('the lines table', () => {
       serial: null,
       issues: [{ code: 'NO_TIME', severity: 'warning' }],
     });
-    const html = render(context(), plan({ lines: [line(1), warned] }));
+    // «الأرقام»: through the reader's digits, never a raw figure — told apart from one under the
+    // Arabic-Indic choice, where the two differ; Latin, the default, reads the same either way.
+    const html = withReaderDigits('arab', () =>
+      render(context(), plan({ lines: [line(1), warned] })),
+    );
     expect(html).toContain(t('atm.plan.issuesCount', { errors: '٠', warnings: '١' }));
     expect(html).not.toContain(t('atm.plan.issuesCount', { errors: 0, warnings: 1 }));
+    expect(render(context(), plan({ lines: [line(1), warned] }))).toContain(
+      t('atm.plan.issuesCount', { errors: '0', warnings: '1' }),
+    );
   });
 
   it('offers a print checkbox only on lines that have a Note', () => {
@@ -531,8 +539,8 @@ describe('the lines table’s column lists (2026-11-02, «فلتر لكل عمو
   });
 
   it('names the picks on the list’s trigger, and shows only the lines they keep', () => {
-    const html = withPicks({ serial: ['١٠١', '١٠٣'] });
-    expect(listOf(html, 'serial')).toContain('>١٠١, ١٠٣<');
+    const html = withPicks({ serial: ['101', '103'] });
+    expect(listOf(html, 'serial')).toContain('>101, 103<');
     expect(listOf(html, 'serial')).not.toContain(`>${t('common.filters.all')}<`);
     expect(listOf(html, 'code')).toContain(`>${t('common.filters.all')}<`);
     expect(shownLines(html)).toEqual([line(1).id, line(3).id]);
@@ -547,9 +555,17 @@ describe('the lines table’s column lists (2026-11-02, «فلتر لكل عمو
     expect(render(context(), plan({ lines }))).not.toContain(t('atm.common.emptyColumnFiltered'));
   });
 
-  it('lists the text each cell shows: the serial in the page’s digits, the run, the status', () => {
+  it('lists the text each cell shows: the serial as the Note’s number, the run, the status', () => {
     const one = line(1);
-    expect(planLineText(one, 'serial', t2, 'ar')).toBe('١٠١');
+    expect(planLineText(one, 'serial', t2, 'ar')).toBe('101');
+    // «الأرقام»: the serial is the Note's own number — an identifier (decision 5), so it keeps its
+    // Latin digits for a reader who chose Arabic-Indic too, as the duplicate warning quotes it.
+    expect(withReaderDigits('arab', () => planLineText(one, 'serial', t2, 'ar'))).toBe('101');
+    expect(withReaderDigits('arab', () => planLineText(one, 'serial', t2, 'en'))).toBe('101');
+    // Grouped as the screens have always written it, under either choice.
+    const big = { ...one, serial: 1012 };
+    expect(planLineText(big, 'serial', t2, 'ar')).toBe('1,012');
+    expect(withReaderDigits('arab', () => planLineText(big, 'serial', t2, 'ar'))).toBe('1,012');
     expect(planLineText(one, 'code', t2, 'ar')).toBe('BRKN9001');
     expect(planLineText(one, 'run', t2, 'ar')).toContain(t('atm.settlement.run.1'));
     expect(planLineText(one, 'status', t2, 'ar')).toBe(issued);
@@ -557,7 +573,7 @@ describe('the lines table’s column lists (2026-11-02, «فلتر لكل عمو
     const text = (l: AtmPlanLineDto, key: string): string | null => planLineText(l, key, t2, 'ar');
     // The serial's list: what the cells show, each once, in order — a draft's «—» the empty
     // value («(فارغ)»), last.
-    expect(columnFilterChoices(lines, {}, 'serial', text)).toEqual(['١٠١', '١٠٣', '']);
+    expect(columnFilterChoices(lines, {}, 'serial', text)).toEqual(['101', '103', '']);
     // A list offers only what the OTHER columns' picks leave: no value that would empty the table.
     expect(columnFilterChoices(lines, { code: ['BRKN9002'] }, 'status', text)).toEqual([draft]);
   });
@@ -584,9 +600,10 @@ describe('the lines table’s column lists (2026-11-02, «فلتر لكل عمو
 
   it('keeps the lines whose cell IS a pick — the serial picked as the page writes it', () => {
     expect(codes({})).toEqual(ALL);
-    expect(codes({ serial: ['١٠٣'] })).toEqual(['BRKN9003']);
-    // The pick is the cell's own text: «103» in Latin digits is no value the column shows.
-    expect(codes({ serial: ['103'] })).toEqual([]);
+    expect(codes({ serial: ['103'] })).toEqual(['BRKN9003']);
+    // The pick is the cell's own text: «١٠٣» in Arabic-Indic digits is no value the column shows
+    // to a reader with the default Latin digits («الأرقام»).
+    expect(codes({ serial: ['١٠٣'] })).toEqual([]);
     // The empty value keeps the draft whose serial shows «—» — picked as «(فارغ)», or as «—».
     expect(codes({ serial: [''] })).toEqual(['BRKN9002']);
     expect(codes({ serial: ['—'] })).toEqual(['BRKN9002']);
@@ -601,7 +618,7 @@ describe('the lines table’s column lists (2026-11-02, «فلتر لكل عمو
   });
 
   it('keeps a line that is ANY pick of a column, and only lines every column keeps', () => {
-    expect(codes({ serial: ['١٠١', '١٠٣'] })).toEqual(['BRKN9001', 'BRKN9003']);
+    expect(codes({ serial: ['101', '103'] })).toEqual(['BRKN9001', 'BRKN9003']);
     expect(codes({ status: [draft, issued] })).toEqual(ALL);
     expect(codes({ code: ['BRKN9001', 'BRKN9002'], status: [issued] })).toEqual(['BRKN9001']);
     expect(codes({ code: ['BRKN9001'], status: [draft] })).toEqual([]);
@@ -611,11 +628,11 @@ describe('the lines table’s column lists (2026-11-02, «فلتر لكل عمو
     const three = [line(1), line(2), line(3)];
     const ticked = new Set([line(1).id, line(3).id]);
     expect(shownTicks(three, ticked)).toEqual([line(1).id, line(3).id]);
-    const shown = filterPlanLines(three, { serial: ['١٠٣'] }, t2, 'ar');
+    const shown = filterPlanLines(three, { serial: ['103'] }, t2, 'ar');
     expect(shownTicks(shown, ticked)).toEqual([line(3).id]);
-    expect(shownTicks(filterPlanLines(three, { serial: ['١٠٢'] }, t2, 'ar'), ticked)).toEqual([]);
+    expect(shownTicks(filterPlanLines(three, { serial: ['102'] }, t2, 'ar'), ticked)).toEqual([]);
     expect(
-      shownTicks(filterPlanLines(three, { serial: ['١٠١', '١٠٢'] }, t2, 'ar'), ticked),
+      shownTicks(filterPlanLines(three, { serial: ['101', '102'] }, t2, 'ar'), ticked),
     ).toEqual([line(1).id]);
   });
 });

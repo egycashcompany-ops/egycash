@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { formatAmount, formatMoney, formatMoneyParts, formatNumber } from './format';
+import { withReaderDigits } from './reader-digits-fixture';
 
 describe('money groups, in ASCII digits, in both locales', () => {
   it('renders the reported figure as 1,000 — not 1000, and not ١٬٠٠٠', () => {
@@ -59,10 +60,12 @@ describe('money groups, in ASCII digits, in both locales', () => {
 });
 
 describe('counts are NOT money and keep the reader’s own digits', () => {
-  it('leaves formatNumber on the Arabic numbering system', () => {
-    // Deliberate: counts are small, they are not the record, and legacy left them alone. If this
-    // ever changes it must be a decision, not a side effect of a money fix.
-    expect(formatNumber(1000, 'ar')).toMatch(/[٠-٩]/);
+  it('leaves formatNumber on the reader’s numbering system', () => {
+    // The decision (8 December 2026, «الأرقام»): counts follow the reader — Latin by default,
+    // Arabic-Indic for a reader who chose them — while money stays Latin for everyone.
+    expect(formatNumber(1000, 'ar')).toBe('1,000');
+    expect(withReaderDigits('arab', () => formatNumber(1000, 'ar'))).toMatch(/[٠-٩]/);
+    expect(withReaderDigits('arab', () => formatMoney(1000, 'EGP', 'ar'))).not.toMatch(/[٠-٩]/);
     expect(formatNumber(1000, 'en')).toBe('1,000');
   });
 });

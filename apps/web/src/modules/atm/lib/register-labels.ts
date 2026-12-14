@@ -15,6 +15,7 @@ import {
   type Locale,
   type LocalizedString,
 } from '@ecms/contracts';
+import { readerDateTimeFormat } from '../../../shared/lib/format';
 
 const PLACEHOLDER = '—';
 const CAIRO_TZ = 'Africa/Cairo';
@@ -56,15 +57,17 @@ export const formatRegisterDate = (iso: string | null): string => {
 
 /**
  * The Data Report's as-of stamp — the Excel's U2 format `dd / MMMM / yyyy` (D7), on the Cairo
- * calendar day of the server's `generatedAt` (computation time = data time). Latin digits in both
- * languages, like every count on the page (`reportCount`) and like the sheet's own U2, whose
- * format carries no numeral system: an Arabic-Indic date above Latin counts read as two systems
- * (review finding WEB-5). The month stays in the reader's language.
+ * calendar day of the server's `generatedAt` (computation time = data time). In the reader's
+ * digits («الأرقام», the owner's decision of 8 December 2026): Latin by default, the same as every
+ * count on the page (`reportCount`) and as the sheet's own U2, whose format carries no numeral
+ * system. The counts are written raw, Latin whatever the reader chose, so for a reader who chose
+ * Arabic-Indic this date and the counts under it are two systems again — what review finding WEB-5
+ * had removed. Open owner question (the raw counts); the month stays in the reader's language.
  */
 export const formatAsOf = (generatedAt: string, locale: Locale): string => {
   const d = new Date(generatedAt);
   if (Number.isNaN(d.getTime())) return PLACEHOLDER;
-  const parts = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+  const parts = readerDateTimeFormat(locale, {
     timeZone: CAIRO_TZ,
     day: '2-digit',
     month: 'long',

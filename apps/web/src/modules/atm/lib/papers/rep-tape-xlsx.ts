@@ -31,6 +31,7 @@ import {
   type XlsxGridSheet,
   type XlsxGridStyle,
 } from '../../../../shared/lib/xlsx-writer';
+import { withLatinFigures } from '../../../../shared/lib/format';
 
 type RepTapeRow = AtmRepTapeExportDto['rows'][number];
 
@@ -302,7 +303,9 @@ export const atm2Sheet = (dto: AtmRepTapeExportDto): XlsxGridSheet => {
 };
 
 /** The workbook and the name it is saved under. */
-export const buildRepTapeXlsx = (dto: AtmRepTapeExportDto): { blob: Blob; filename: string } => ({
-  blob: buildXlsxBook([repTapeSheet(dto), atm2Sheet(dto)]),
-  filename: repTapeFilename(dto),
-});
+export const buildRepTapeXlsx = (dto: AtmRepTapeExportDto): { blob: Blob; filename: string } =>
+  // A file is Latin for everyone, whoever downloads it (`withLatinFigures`).
+  withLatinFigures(() => ({
+    blob: buildXlsxBook([repTapeSheet(dto), atm2Sheet(dto)]),
+    filename: repTapeFilename(dto),
+  }));

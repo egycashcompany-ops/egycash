@@ -19,7 +19,7 @@ import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../../../shared/ui/states/ErrorState';
 import { TrashIcon } from '../../../../../shared/ui/icons';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
-import { formatDateTime, localized } from '../../../../../shared/lib/format';
+import { formatDateTime, localized, toReaderNumeral } from '../../../../../shared/lib/format';
 import { EvaluationStatusBadge } from '../components/EvaluationStatusBadge';
 import { useApplicant } from '../../applicants/api/applicant-queries';
 import { RecommendationCard } from '../../shared/RecommendationCard';
@@ -238,7 +238,7 @@ export const EvaluationDetailPage = (): JSX.Element => {
                 </div>
                 <div>
                   <dt className="text-slate-400">{t('evaluations.columns.phase')}</dt>
-                  <dd>{ev.phaseOrder}. {localized(ev.phaseName, locale)}</dd>
+                  <dd>{toReaderNumeral(ev.phaseOrder, locale)}. {localized(ev.phaseName, locale)}</dd>
                 </div>
                 <div>
                   <dt className="text-slate-400">{t('evaluations.columns.status')}</dt>

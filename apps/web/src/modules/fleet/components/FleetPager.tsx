@@ -7,6 +7,8 @@
 //
 // Drawn by the shared numbered pager (`shared/ui/NumberedPager`) since another module's screen
 // wears it too; Fleet keeps its own words (`fleet.pager.*`) and its mark (`data-fleet-pager`).
+// Its figures are Latin wherever it is drawn (`latinFigures`): the shared pager writes the reader's
+// digits, and «الحركة» is Latin whatever the reader chose.
 import { type ComponentProps } from 'react';
 import { NumberedPager, type PagerWords } from '../../../shared/ui/NumberedPager';
 
@@ -20,5 +22,5 @@ const FLEET_WORDS: PagerWords = {
 };
 
 export const FleetPager = (
-  props: Omit<ComponentProps<typeof NumberedPager>, 'words' | 'mark'>,
-): JSX.Element => <NumberedPager {...props} words={FLEET_WORDS} mark="fleet-pager" />;
+  props: Omit<ComponentProps<typeof NumberedPager>, 'words' | 'mark' | 'latinFigures'>,
+): JSX.Element => <NumberedPager {...props} words={FLEET_WORDS} mark="fleet-pager" latinFigures />;

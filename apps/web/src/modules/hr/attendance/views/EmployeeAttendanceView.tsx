@@ -9,7 +9,7 @@ import { MonthCalendar, type CalendarLegendItem } from './MonthCalendar';
 import { DayRecord } from './DayRecord';
 import { RepeatScansLog, repeatDays } from './repeat-scans-log';
 import { AttendanceCanvas, DOT, FIG, INK, INK2, INK3, PageHeader, PersonAvatar, Sheet, SheetHead, Tag, type Tone } from './view-parts';
-import { arrow, clock, duration, num } from './view-format';
+import { arrow, clock, duration, num, numeral, percentText } from './view-format';
 import { useViewLabels } from './view-labels';
 import { sortEmployeeDays } from './day-order';
 import type {
@@ -120,11 +120,11 @@ export const EmployeeAttendanceView = (p: EmployeeAttendanceViewProps): JSX.Elem
       {/* KPI cards — one number each, large, with the one line that explains it. */}
       {/* Four cards, not six: attendance, punctuality, the usual day, and the hours. */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <Kpi tone="ok" label={t('daysPresent')} value={`${kpis.daysPresent}`} suffix={`/${kpis.daysExpected}`} note={`${presence}%`} bar={presence} />
+        <Kpi tone="ok" label={t('daysPresent')} value={numeral(kpis.daysPresent)} suffix={`/${numeral(kpis.daysExpected)}`} note={percentText(presence)} bar={presence} />
         <Kpi
           tone={kpis.lateDays > 0 ? 'warn' : 'ok'}
           label={t('onTimeRate')}
-          value={`${onTimeRate}%`}
+          value={percentText(onTimeRate)}
           note={`${num(kpis.lateDays)} ${t('lateDays')}`}
           bar={onTimeRate}
         />

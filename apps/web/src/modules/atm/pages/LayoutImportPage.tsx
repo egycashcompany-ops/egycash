@@ -315,7 +315,7 @@ export const LayoutImportPage = (): JSX.Element => {
             >
               <p className="text-slate-700 dark:text-slate-200">
                 {t('atm.layouts.lastImport', {
-                  date: formatPaperDate(cairoDay(last.at)),
+                  date: formatPaperDate(cairoDay(last.at), locale),
                   rows: formatNumber(lastFigures.rows, locale),
                   matched: formatNumber(lastFigures.matched, locale),
                   notFound: formatNumber(lastFigures.notFound, locale),

@@ -23,6 +23,7 @@ import { Spinner } from '../../../../shared/ui/Spinner';
 import { formatDate } from '../../../../shared/lib/format';
 import { useMyPerformanceReviews } from '../api/performance-queries';
 import { useSearchParams } from 'react-router-dom';
+import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 
 const PAGE_SIZE = 10;
 
@@ -34,6 +35,7 @@ const ReviewCard = ({
   locale: Locale;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   return (
     <Card>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -50,7 +52,7 @@ const ReviewCard = ({
           does not have would be worse than showing the number alone. */}
       {review.rating !== null && (
         <p className="mt-2 text-2xl font-semibold text-slate-900 dark:text-slate-100" dir="ltr">
-          {review.rating}
+          {numeral(review.rating)}
         </p>
       )}
 

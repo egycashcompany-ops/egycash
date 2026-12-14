@@ -35,6 +35,7 @@ import { Portrait } from '../../shared/ui/Portrait';
 import { CakeIcon, FileIcon, HistoryIcon } from '../../shared/ui/icons';
 import { pluralForm } from '../../shared/lib/plural';
 import { relativeTimeText } from '../../shared/lib/relative-time';
+import { formatDate } from '../../shared/lib/format';
 import { cn } from '../../shared/lib/cn';
 import { LoadingState } from '../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../shared/ui/states/ErrorState';
@@ -43,21 +44,20 @@ import { LastUpdated } from '../offline/LastUpdated';
 import { OfflineEnrolCard } from '../offline/OfflineEnrolCard';
 import { birthdayCountdown } from './birthday';
 import { MY_SUMMARY_KEY, useHasEmployee, useMyEmployeeSummary, useMyPhotoUrl } from './home-api';
+import { useReaderNumeral } from '../../shared/lib/figure-scope';
 
 /** What the page draws from the open copy: the summary card and the menu. */
 const COPY_KEYS = [MY_SUMMARY_KEY, myApplicationsQuery().queryKey] as const;
 
-// Western digits, as everywhere in the app; Cairo's calendar, whatever the device's.
-const intlLocale = (locale: Locale): string => (locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
-
+// The reader's digits («الأرقام», Latin by default); Cairo's calendar, whatever the device's.
 const longDate = (ymd: string, locale: Locale, weekday: boolean): string =>
-  new Intl.DateTimeFormat(intlLocale(locale), {
+  formatDate(`${ymd}T00:00:00Z`, locale, {
     ...(weekday ? { weekday: 'long' as const } : {}),
     day: 'numeric',
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
-  }).format(new Date(`${ymd}T00:00:00Z`));
+  });
 
 /** «قبل 5 دقائق», «أمس» — or nothing for a visit recorded before visits carried a time. */
 const relativeTime = (at: number, now: number, locale: Locale): string | null =>
@@ -143,6 +143,7 @@ const BirthdayCard = ({
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state) => state.locale.locale);
+  const numeral = useReaderNumeral();
 
   if (birthDate === null) {
     return (
@@ -190,7 +191,7 @@ const BirthdayCard = ({
       : countdown.days === 2
         ? { figure: null, text: t('home.birthday.dayAfter') }
         : {
-            figure: String(countdown.days),
+            figure: numeral(countdown.days),
             text: t(`home.birthday.daysLeft.${pluralForm(locale, countdown.days)}`),
           };
 

@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAppSelector } from '../../store';
+import { selectDigits } from '../../store/digitsSlice';
 import { bootstrapSession } from '../auth/api';
 import { LoginPage } from '../auth/LoginPage';
 import { ActivationPage } from '../auth/ActivationPage';
@@ -79,12 +80,23 @@ const AccountRoutes = lazy(() => import('../account/routes'));
 const AppShell = lazy(() => import('../layout/AppShell').then((m) => ({ default: m.AppShell })));
 const NotificationRoutes = lazy(() => import('../notifications/routes'));
 
+/**
+ * The page's language, direction and digits.
+ *
+ * «الأرقام» is selected HERE, at the root, on purpose: the shared formatters read the reader's
+ * digits at call time (`shared/lib/format`), so a change needs nothing but a re-render — and
+ * selecting it in `App` re-renders the whole tree below it, the shell and the open screen
+ * included, without remounting anything (no form loses what was typed). The `data-digits` stamp
+ * is for the record and for styling; nothing reads it back.
+ */
 const useDirection = (): void => {
   const { locale, dir } = useAppSelector((state) => state.locale);
+  const digits = useAppSelector(selectDigits);
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = dir;
-  }, [locale, dir]);
+    document.documentElement.dataset.digits = digits;
+  }, [locale, dir, digits]);
 };
 
 // Subpath deployments: the router mirrors Vite's base (BASE_URL is '/' at the root).

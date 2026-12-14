@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { itemKey } from '../api/administration-keys';
 import { ar, item, renderScreen, text } from '../screen-fixtures';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { ItemDetailPage } from './ItemDetailPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -55,7 +56,7 @@ describe('the item’s record', () => {
     expect(text(html)).toContain('ITM-00001');
   });
 
-  it('shows the item’s facts — the category under its parent, the unit, the levels in Arabic digits', () => {
+  it('shows the item’s facts — the category under its parent, the unit, the levels in the reader’s digits', () => {
     const html = render();
     // A code reads left to right inside its row, the row itself in the page's direction: only the
     // value is isolated, so in Arabic it sits under its right-aligned label, not across the cell.
@@ -64,9 +65,15 @@ describe('the item’s record', () => {
     expect(code).toContain('<span dir="ltr">ITM-00001</span>');
     expect(text(fact(html, ar('administration.items.fields.category')))).toBe('الأحبار — حبر ليزر');
     expect(text(fact(html, ar('administration.items.fields.unit')))).toBe('قطعة');
-    expect(text(fact(html, ar('administration.items.fields.minQty')))).toBe('٢');
-    expect(text(fact(html, ar('administration.items.fields.reorderPointQty')))).toBe('٥');
-    expect(text(fact(html, ar('administration.items.fields.maxQty')))).toBe('٢٠');
+    expect(text(fact(html, ar('administration.items.fields.minQty')))).toBe('2');
+    expect(text(fact(html, ar('administration.items.fields.reorderPointQty')))).toBe('5');
+    expect(text(fact(html, ar('administration.items.fields.maxQty')))).toBe('20');
+    // «الأرقام»: Latin by default (above), Arabic-Indic for a reader who chose them — the levels go
+    // through the reader's formatter, never a raw figure.
+    const arabic = withReaderDigits('arab', () => render());
+    expect(text(fact(arabic, ar('administration.items.fields.minQty')))).toBe('٢');
+    expect(text(fact(arabic, ar('administration.items.fields.reorderPointQty')))).toBe('٥');
+    expect(text(fact(arabic, ar('administration.items.fields.maxQty')))).toBe('٢٠');
     expect(text(fact(html, ar('administration.items.fields.nameEn')))).toBe('HP 85A toner');
     expect(fact(html, ar('administration.items.fields.nameEn'))).toMatch(
       /^<dd class="[^"]*"><span dir="ltr">HP 85A toner<\/span><\/dd>$/u,

@@ -57,10 +57,25 @@ export const THEME_MODES = ['light', 'dark', 'system'] as const;
 export type ThemeMode = (typeof THEME_MODES)[number];
 
 /**
- * The user's own presentation preferences, all three of them, on one endpoint.
+ * How the reader's figures are written — «الأرقام» on the preferences page (the owner's decision
+ * of 8 December 2026):
+ *   • `latn` — Latin digits, 0123456789. The DEFAULT, for every account: one with no stored value
+ *     reads as `latn`;
+ *   • `arab` — Arabic-Indic digits, ٠١٢٣٤٥٦٧٨٩.
+ *
+ * The values are the CLDR numbering-system ids, so a choice maps straight onto a `-u-nu-` locale
+ * tag. It governs the dates, times and counts the web app writes through the Arabic locale; an
+ * English screen is Latin either way. Money amounts and the Fleet module stay Latin whatever the
+ * choice, and papers the server renders are not touched.
+ */
+export const DIGIT_SYSTEMS = ['latn', 'arab'] as const;
+export type DigitSystem = (typeof DIGIT_SYSTEMS)[number];
+
+/**
+ * The user's own presentation preferences, all four of them, on one endpoint.
  *
  * Every field is optional so a screen can save the one control the user touched without restating
- * the other two — but `.strict()` still rejects anything not named here (mass-assignment defence,
+ * the others — but `.strict()` still rejects anything not named here (mass-assignment defence,
  * Security Architecture §4), and the refinement rejects an empty body, which would otherwise be a
  * silent no-op that looks like a successful save.
  */
@@ -69,6 +84,7 @@ export const UpdateMyPreferencesSchema = z
     navLayout: z.enum(NAV_LAYOUTS).optional(),
     locale: LocaleSchema.optional(),
     theme: z.enum(THEME_MODES).optional(),
+    digits: z.enum(DIGIT_SYSTEMS).optional(),
   })
   .strict()
   .refine((v) => Object.values(v).some((value) => value !== undefined), {
@@ -137,6 +153,12 @@ export interface MeDto {
   navLayout: NavLayout;
   /** Personal colour scheme; `system` is resolved by the client against the device. */
   theme: ThemeMode;
+  /**
+   * How the reader's figures are written in the Arabic UI (`DIGIT_SYSTEMS`). The server fills it
+   * on every `me`; optional, like `offlineEnabled`, so a `me` built without it (a fixture, an older
+   * server) still compiles — and an absent value reads as `latn`, the default.
+   */
+  digits?: DigitSystem;
   branchId: string | null;
   /**
    * Every branch the account's active grants reach — its own plus any added to it. Empty for an

@@ -10,7 +10,7 @@ import { type EmployeeDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
 import { cn } from '../../../../../shared/lib/cn';
-import { formatDate } from '../../../../../shared/lib/format';
+import { formatDate, toReaderNumeral } from '../../../../../shared/lib/format';
 
 /** An ID card: the photo on the left, two lines of text beside it. */
 export const IdCardGlyph = ({ className }: { className?: string }): JSX.Element => (
@@ -93,7 +93,7 @@ export const IdCardStatusButton = ({
       )}
       {printed && (
         <span className="absolute -end-1.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-white px-1 text-[10px] font-bold tabular-nums text-brand-700 shadow ring-1 ring-brand-200 dark:bg-slate-900 dark:text-brand-300 dark:ring-brand-800">
-          {count}
+          {toReaderNumeral(count, locale)}
         </span>
       )}
     </button>

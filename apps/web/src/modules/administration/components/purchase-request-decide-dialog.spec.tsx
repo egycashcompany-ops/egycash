@@ -85,7 +85,7 @@ describe('the decision dialog’s confirm', () => {
     expect(html.match(/data-cut-line=/gu)).toHaveLength(2);
     expect(confirmOf(html)).not.toContain('disabled=""');
     expect(html).not.toContain(ar(`${P}.refusals.nothingLeft`));
-    expect(html).toContain(translate('ar', `${P}.dialogs.decide.leaves`, { qty: '١' }));
+    expect(html).toContain(translate('ar', `${P}.dialogs.decide.leaves`, { qty: '1' }));
   });
 
   it('says a cut too large beside its box, never «reject instead»', () => {

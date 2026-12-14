@@ -139,7 +139,7 @@ describe('a draft’s edit', () => {
 
   it('names each line’s boxes by their line, for a screen reader among a hundred alike', () => {
     const html = editing();
-    for (const n of ['١', '٢']) {
+    for (const n of ['1', '2']) {
       expect(html).toContain(`aria-label="${translate('ar', `${P}.editor.lineQty`, { n })}"`);
       expect(html).toContain(`aria-label="${translate('ar', `${P}.editor.lineNotes`, { n })}"`);
       expect(html).toContain(`aria-label="${translate('ar', `${P}.editor.lineItem`, { n })}"`);
@@ -156,7 +156,7 @@ describe('a draft’s edit', () => {
     expect(html).toContain(translate('ar', `${P}.editor.qtyHint`, { unit: 'رزمة' }));
     expect(html).toContain('data-input-rule="integer"');
     expect(html).toContain('value="10"');
-    expect(html).toContain(`aria-label="${translate('ar', `${P}.editor.removeLine`, { n: '١' })}"`);
+    expect(html).toContain(`aria-label="${translate('ar', `${P}.editor.removeLine`, { n: '1' })}"`);
     expect(html.match(/maxLength="500"/gu)).toHaveLength(2);
   });
 

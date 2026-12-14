@@ -2,6 +2,8 @@
 // («اللى هيطبع هقولك عليه بعدين ايه هو»): what is pinned here is that it says what the screen shows of
 // the van and invents nothing, on the app's one report form.
 import { describe, expect, it } from 'vitest';
+import { formatAmount, formatNumber } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { type OperationsSecuredDistributionRowDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { buildFleetReportHtml } from '../../fleet/lib/fleet-report-print';
@@ -228,5 +230,20 @@ describe('the van’s load sheet (provisional)', () => {
     expect(html).toContain('عباس العقاد');
     expect(html).not.toContain('<script');
     expect(html).toContain('size: A4 landscape');
+  });
+});
+
+// A paper is a file the browser makes: Latin for everyone, whoever prints it (the owner's answer C
+// of 8 December 2026) — the counts the screen hands it included.
+describe('the load sheet under the Arabic-Indic reader', () => {
+  it('is the same paper, in Latin digits', () => {
+    const reader = input({
+      amount: (value) => formatAmount(value, 'ar'),
+      count: (value) => formatNumber(value, 'ar'),
+    });
+    const latin = buildFleetReportHtml(vanLoadSheet(reader));
+    const arab = withReaderDigits('arab', () => buildFleetReportHtml(vanLoadSheet(reader)));
+    expect(arab).toBe(latin);
+    expect(arab).not.toMatch(/[٠-٩٫٬٪]/u);
   });
 });

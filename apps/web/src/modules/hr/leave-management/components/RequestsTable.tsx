@@ -4,7 +4,7 @@ import { type LeaveRequestDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
 import { DataTable, type Column } from '../../../../shared/ui';
-import { formatDate } from '../../../../shared/lib/format';
+import { formatDate, toReaderNumeral } from '../../../../shared/lib/format';
 import { LeaveStatusBadge } from './LeaveStatusBadge';
 import { typeLabel } from './typeLabel';
 
@@ -51,7 +51,7 @@ export const RequestsTable = ({
         </span>
       ),
     },
-    { key: 'days', header: t('leave.columns.days'), render: (r) => <strong>{r.days}</strong> },
+    { key: 'days', header: t('leave.columns.days'), render: (r) => <strong>{toReaderNumeral(r.days, locale)}</strong> },
     { key: 'status', header: t('leave.columns.status'), render: (r) => <LeaveStatusBadge status={r.status} /> },
   ];
 

@@ -40,6 +40,7 @@ import { mapContextKey, mapKeys, mapPointsKey, mapZonesKey } from './api/map-que
 import { atmBanksKey } from './api/atm-queries';
 import { zoneBreakdown, zoneEditableFromDetail } from './lib/map-view';
 import { banksOnShow, makeBankLookup } from './lib/bank-catalog';
+import { withReaderDigits } from '../../shared/lib/reader-digits-fixture';
 
 const t = (key: string): string => translate('ar', key);
 
@@ -228,10 +229,10 @@ describe('what an editor who may locate is offered', () => {
   it('the figures are §6.4 over the visible points', () => {
     const value = (key: string): string | undefined =>
       new RegExp(`data-map-figure-value="${key}"[^>]*>([^<]*)<`).exec(html)?.[1];
-    expect(value('onMap')).toBe('٢');
-    expect(value('inZones')).toBe('١');
-    expect(value('outZones')).toBe('١');
-    expect(value('unlocated')).toBe('١');
+    expect(value('onMap')).toBe('2');
+    expect(value('inZones')).toBe('1');
+    expect(value('outZones')).toBe('1');
+    expect(value('unlocated')).toBe('1');
   });
 });
 
@@ -291,23 +292,30 @@ describe('ZoneDetail', () => {
     const membership = new Map(
       POINTS.points.map((p) => [p.machineId, { primary: ZONE_A.id, all: [ZONE_A.id] }]),
     );
-    const html = renderToStaticMarkup(
-      <Provider store={store(EDITOR)}>
-        <ZoneDetail
-          zone={ZONE_A}
-          breakdown={zoneBreakdown(ZONE_A.id, POINTS.points, membership)}
-          overlaps={3}
-          locale="ar"
-          banks={BANKS}
-          onBack={() => undefined}
-          onEdit={null}
-          onPickMachine={() => undefined}
-        />
-      </Provider>,
-    );
-    const counts = [...html.matchAll(/<strong class="tabular-nums">([^<]*)<\/strong>/g)].map(
-      (m) => m[1] ?? '',
-    );
+    const detail = (): string =>
+      renderToStaticMarkup(
+        <Provider store={store(EDITOR)}>
+          <ZoneDetail
+            zone={ZONE_A}
+            breakdown={zoneBreakdown(ZONE_A.id, POINTS.points, membership)}
+            overlaps={3}
+            locale="ar"
+            banks={BANKS}
+            onBack={() => undefined}
+            onEdit={null}
+            onPickMachine={() => undefined}
+          />
+        </Provider>,
+      );
+    const countsOf = (html: string): string[] =>
+      [...html.matchAll(/<strong class="tabular-nums">([^<]*)<\/strong>/g)].map((m) => m[1] ?? '');
+    // «الأرقام»: Latin by default…
+    const latin = detail();
+    expect(countsOf(latin).length).toBeGreaterThan(0);
+    for (const count of countsOf(latin)) expect(count).toMatch(/^[0-9,]+$/);
+    // …and Arabic-Indic for a reader who chose them, never a raw figure beside them.
+    const html = withReaderDigits('arab', detail);
+    const counts = countsOf(html);
     expect(counts.length).toBeGreaterThan(0);
     for (const count of counts) expect(count).toMatch(/^[٠-٩٬]+$/);
     expect(html).toContain('٣');
@@ -394,8 +402,8 @@ describe('a bank added to the catalog (DEC-35)', () => {
     const { html } = render({ permissions: EDITOR, search: 'banks=QNB', points: QNB_POINTS });
     const value = (key: string): string | undefined =>
       new RegExp(`data-map-figure-value="${key}"[^>]*>([^<]*)<`).exec(html)?.[1];
-    expect(value('onMap')).toBe('١');
-    expect(value('unlocated')).toBe('٠');
+    expect(value('onMap')).toBe('1');
+    expect(value('unlocated')).toBe('0');
   });
 
   it('ZoneDetail lists it with its catalog name', () => {

@@ -39,7 +39,7 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { cn } from '../../../shared/lib/cn';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatNumber, formatPercent } from '../../../shared/lib/format';
 import { fetchEmployeeTaskImage, uploadEmployeeTaskImage } from '../api/employee-tasks-api';
 import {
   TASK_IMAGE_ACCEPT,
@@ -403,8 +403,10 @@ export const FullSizeImage = ({
   };
 
   const zoomed = view.scale > ZOOM_MIN;
+  // The reader's digits and percent sign («100%», «١٠٠٪» for a reader who chose Arabic-Indic):
+  // the catalogue text writes no sign of its own («الأرقام»).
   const percent = t('it.employeeTasks.zoom.percent', {
-    percent: formatNumber(zoomPercent(view), locale),
+    percent: formatPercent(zoomPercent(view), locale),
   });
 
   return (
@@ -736,8 +738,9 @@ export const PendingImageList = ({
       case 'ready':
         return t('it.employeeTasks.images.waiting');
       case 'uploading':
+        // «جارٍ الرفع — 40%»: the percentage in the reader's digits and percent sign.
         return t('it.employeeTasks.images.uploading', {
-          percent: formatNumber(image.percent, locale),
+          percent: formatPercent(image.percent, locale),
         });
       case 'uploaded':
         return t('it.employeeTasks.images.uploaded');

@@ -679,7 +679,7 @@ describe('a toner issued with the printer’s counter moves with a reading', () 
     const html = dialog(seeded(), TONER);
     expect(html).toContain(
       ar('it.consumables.counter.belowPrevious', {
-        reading: '٣١٬٠٠٠',
+        reading: '31,000',
         date: formatDateTime(LAST_AT, 'ar'),
       }),
     );

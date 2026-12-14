@@ -35,7 +35,7 @@ import {
 } from '../api/operations-queries';
 import { branchCell, orderedBoardTotals } from '../lib/day-board';
 import { isHistoryTooLarge, type HistoryRange } from '../lib/shipment-history';
-import { cairoStampText, shipmentCaption } from '../lib/shipment-log';
+import { cairoStampText, readerStamp, shipmentCaption } from '../lib/shipment-log';
 import { ShipmentTypeBadge } from './ShipmentBadges';
 import { ShipmentLogDialog, type ShipmentLogTarget } from './ShipmentLogDialog';
 import { SHIPMENT_PATH } from './shipment-icons';
@@ -163,12 +163,14 @@ const DeletedShipmentCard = ({
           {row.shipmentType === 'secured' ? (
             <>
               <span className="block text-[11px] text-emerald-700 dark:text-emerald-400">
-                {row.collectionDate.slice(0, 10)}
+                {readerStamp(row.collectionDate.slice(0, 10))}
               </span>
-              <span className="block">{row.deliveryDate?.slice(0, 10) ?? '—'}</span>
+              <span className="block">
+                {row.deliveryDate === null ? '—' : readerStamp(row.deliveryDate.slice(0, 10))}
+              </span>
             </>
           ) : (
-            row.collectionDate.slice(0, 10)
+            readerStamp(row.collectionDate.slice(0, 10))
           )}
         </span>
       </div>

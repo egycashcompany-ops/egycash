@@ -1257,7 +1257,7 @@ describe('Round 34 D — the arrows are ACTIONS; the window works on a copy unti
         kept: formatNumber(0, 'ar'),
       }),
     );
-    expect(text(html)).toContain('نُقل: ٣ — استُبدل: ١ — بقي: ٠');
+    expect(text(html)).toContain('نُقل: 3 — استُبدل: 1 — بقي: 0');
     // Moved there and back: home again, no tag — and nothing to apply.
     const back = render({
       initial: {

@@ -9,6 +9,7 @@ import { useAppSelector } from '../../store';
 import { useT } from '../localization/useT';
 import { cn } from '../../shared/lib/cn';
 import { localized } from '../../shared/lib/format';
+import { useReaderNumeral } from '../../shared/lib/figure-scope';
 import { AlertIcon, ChevronIcon, FileIcon, InboxIcon, StarIcon } from '../../shared/ui/icons';
 import { Spinner } from '../../shared/ui/Spinner';
 import { resolveNavIcon } from '../navigation/app-icon';
@@ -31,8 +32,12 @@ export const rowClass = ({ isActive }: { isActive: boolean }): string =>
       : 'font-normal text-slate-600 hover:bg-slate-900/[0.04] hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/[0.05] dark:hover:text-slate-100',
   );
 
-/** A live queue count as a plain right-aligned number — quieter than any badge. Zero is silence. */
+/**
+ * A live queue count as a plain right-aligned number — quieter than any badge. Zero is silence.
+ * In the reader's digits («الأرقام»): «99+» / «٩٩+».
+ */
 export const Count = ({ count, active }: { count: number | null; active: boolean }): JSX.Element | null => {
+  const numeral = useReaderNumeral();
   if (count === null || count === 0) return null;
   return (
     <span
@@ -41,7 +46,7 @@ export const Count = ({ count, active }: { count: number | null; active: boolean
         active ? 'text-slate-500 dark:text-slate-400' : 'text-slate-400 dark:text-slate-500',
       )}
     >
-      {count > 99 ? '99+' : count}
+      {count > 99 ? `${numeral(99)}+` : numeral(count)}
     </span>
   );
 };

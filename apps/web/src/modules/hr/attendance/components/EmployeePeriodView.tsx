@@ -26,11 +26,12 @@ import { useAppSelector } from '../../../../store';
 import { Button } from '../../../../shared/ui';
 import { LoadingState } from '../../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../../shared/ui/states/ErrorState';
-import { formatBusinessDateTime } from '../../../../shared/lib/format';
+import { formatBusinessDateTime, formatDate } from '../../../../shared/lib/format';
 import { DayDecisionDialog } from './DayDecisionDialog';
 import { Input } from '../../../../shared/ui/form';
 import {
   addDays,
+  LAST_N_DAYS,
   MAX_PERIOD_DAYS,
   nextMonth,
   periodRange,
@@ -40,7 +41,10 @@ import {
   type PeriodRange,
 } from './period';
 import { cairoToday, datesBetween, toEmployeeDay } from '../view-model';
-import { EmployeeAttendanceView, Segmented, type EmployeeHeader,
+import {
+  EmployeeAttendanceView,
+  Segmented,
+  type EmployeeHeader,
   type EmployeeDaySort,
   type EmployeeDaysSort,
 } from '../views';
@@ -51,11 +55,11 @@ export interface PeriodState extends PeriodRange {
 
 /** `November 2026`: a saved period, by the month it starts in. */
 const monthLabel = (range: PeriodRange, locale: Locale): string =>
-  new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+  formatDate(`${range.from}T00:00:00.000Z`, locale, {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
-  }).format(new Date(`${range.from}T00:00:00.000Z`));
+  });
 
 /** The three presets the owner asked for, plus the custom range the screens already had. */
 const PERIOD_OPTIONS: PeriodKey[] = ['thisMonth', 'lastMonth', 'last30', 'custom'];
@@ -70,7 +74,10 @@ const PERIOD_OPTIONS: PeriodKey[] = ['thisMonth', 'lastMonth', 'last30', 'custom
  */
 const DAY_SORTS: readonly EmployeeDaySort[] = ['date', 'checkIn', 'checkOut', 'worked'];
 
-const useDaySort = (): { sort: EmployeeDaysSort; onSort: (by: EmployeeDaySort, dir: 'asc' | 'desc') => void } => {
+const useDaySort = (): {
+  sort: EmployeeDaysSort;
+  onSort: (by: EmployeeDaySort, dir: 'asc' | 'desc') => void;
+} => {
   const [sp, setSp] = useSearchParams();
   const asked = sp.get('sort') ?? '';
   const by: EmployeeDaySort = (DAY_SORTS as readonly string[]).includes(asked)
@@ -79,7 +86,13 @@ const useDaySort = (): { sort: EmployeeDaysSort; onSort: (by: EmployeeDaySort, d
   // A date column with no explicit direction reads newest first; any other column reads ascending,
   // which is the natural reading order for a time and for a duration alike.
   const dir: 'asc' | 'desc' =
-    sp.get('dir') === 'asc' ? 'asc' : sp.get('dir') === 'desc' ? 'desc' : by === 'date' ? 'desc' : 'asc';
+    sp.get('dir') === 'asc'
+      ? 'asc'
+      : sp.get('dir') === 'desc'
+        ? 'desc'
+        : by === 'date'
+          ? 'desc'
+          : 'asc';
   return {
     sort: { by, dir },
     onSort: (nextBy, nextDir) => {
@@ -234,7 +247,9 @@ export const EmployeePeriodView = ({
         value={period.key}
         options={PERIOD_OPTIONS.map((key) => ({
           value: key,
-          label: t(`attendance.period.${key}`),
+          // «آخر 30 يومًا»: the text takes its days from the window itself, a count in the
+          // reader's digits — handed nothing, it would show its own placeholder.
+          label: t(`attendance.period.${key}`, key === 'last30' ? { n: LAST_N_DAYS } : undefined),
         }))}
         onChange={(key) =>
           onPeriodChange(key === 'custom' ? { ...period, key } : { key, ...periodRange(key) })

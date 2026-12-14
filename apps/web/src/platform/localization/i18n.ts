@@ -1,7 +1,16 @@
 // In-memory bilingual catalog for the recruitment frontend foundation. `translate` interpolates
 // `{{name}}` placeholders and falls back to the key. This grows into per-module catalogs served
 // by the localization service in a later phase; the call sites (useT) stay unchanged.
-import { ATM_PAST_WORK_DAY_MESSAGES, type Locale } from '@ecms/contracts';
+//
+// No Arabic catalogue text writes an Arabic-Indic digit, an Arabic decimal or thousands mark, or
+// «٪» of its own, so that a figure on a screen is in the reader's digits («الأرقام»): a count is a
+// `{{placeholder}}` filled from the call site, a percentage comes from `formatPercent`.
+// `catalogue-digits.spec.ts` holds the Arabic texts to that; the one exception is the digits
+// choice itself, which shows both systems. Some texts still write a LATIN figure of their own — a
+// limit, a window, an example — which stays Latin for every reader (an open owner question); a
+// text that would set one beside a count of the reader's takes it from the call site instead.
+import { ATM_PAST_WORK_DAY_MESSAGES, type DigitSystem, type Locale } from '@ecms/contracts';
+import { toReaderNumeral } from '../../shared/lib/format';
 
 const en: Record<string, string> = {
   // The inactivity window (`auth.session.idleMinutes`). Worded for somebody who stepped away, not
@@ -34,11 +43,15 @@ const en: Record<string, string> = {
   'account.security.subtitle': 'Password, authenticator app, and active sessions for your account.',
   // P9-B — self-service preferences. Stored on the account, so they follow the user to any device.
   'account.preferences.title': 'Preferences',
-  'account.preferences.subtitle':
-    'Language, appearance and navigation for your account. These follow you to any device you sign in from.',
   'account.preferences.language': 'Language',
   'account.preferences.languageHint':
     'Sets the language of this interface and of the notifications sent to you.',
+  'account.preferences.digits': 'Digits',
+  'account.preferences.digitsHint':
+    'Sets how digits are written in dates, times and counts when the interface is in Arabic. Money amounts, the Fleet screens, exported files and printed papers always use Latin digits.',
+  'account.preferences.digits.latn': 'Latin digits (123)',
+  'account.preferences.digits.latnHint': 'The default.',
+  'account.preferences.digits.arab': 'Arabic-Indic digits (١٢٣)',
   'account.preferences.appearance': 'Appearance',
   'account.preferences.theme.legend': 'Colour scheme',
   'account.preferences.themeHint': 'Choose a fixed scheme, or follow the device you are using.',
@@ -1105,7 +1118,7 @@ const en: Record<string, string> = {
   'batches.manual.hint': 'Printed on this batch PDF only. No applicant is created and they do not enter the hiring cycle.',
   'batches.manual.name': 'Full name (four parts)',
   'batches.manual.quadruple': 'The form expects the four-part name.',
-  'batches.manual.badNationalId': 'Enter a valid 14-digit national ID.',
+  'batches.manual.badNationalId': 'Enter a valid {{n}}-digit national ID.',
   'batches.manual.required': 'Required',
   'batches.manual.cardFront': 'National ID — front',
   'batches.manual.cardRequired': 'Upload or take a photo of the front of the card.',
@@ -1462,7 +1475,7 @@ const en: Record<string, string> = {
     'The source recorded when a recruiter registers someone from inside the system.',
   'recruitmentForm.saved': 'Form saved',
   'apply.submit': 'Send application',
-  'apply.aside.time': 'Applying takes about 5 minutes.',
+  'apply.aside.time': 'Applying takes about {{minutes}} minutes.',
   'apply.aside.papers': 'CV, driving licence and qualification',
   'apply.aside.militaryNote': 'Required for men',
   'apply.aside.military': 'Military service certificate',
@@ -1483,7 +1496,7 @@ const en: Record<string, string> = {
   'apply.rail.stepTodo': 'not done yet',
   'apply.rail.stepDone': 'done',
   'apply.rail.checklist': 'Your application',
-  'apply.rail.intro': 'Applying takes about 5 minutes. Have your National ID card ready — and your military certificate if you are a man.',
+  'apply.rail.intro': 'Applying takes about {{minutes}} minutes. Have your National ID card ready — and your military certificate if you are a man.',
   'apply.required': 'Required',
   'apply.cv.title': 'CV',
   'apply.cv.hint': 'PDF, Word or a photo — up to 10 MB.',
@@ -1517,7 +1530,7 @@ const en: Record<string, string> = {
   'apply.papers.license': 'Driving licence',
   'apply.papers.qualification': 'Qualification certificate',
   'apply.papers.hint': 'The whole paper, readable, in one photo.',
-  'apply.progress': '{{n}} of 4 steps done',
+  'apply.progress': '{{n}} of {{total}} steps done',
   'apply.private': 'Your details go to the HR department only.',
   'apply.thanks': 'We received your application',
   'apply.reference': 'Your application number — keep it to follow up:',
@@ -2416,7 +2429,7 @@ const en: Record<string, string> = {
   'payroll.compensation.unit.minutes': 'minutes',
   'payroll.compensation.frozenAt': 'Attendance figures from the period frozen on {{at}}',
   'payroll.compensation.pendingLeave': 'No payroll run yet',
-  'payroll.compensation.leaveAtRate': '{{type}} · paid at {{rate}}%',
+  'payroll.compensation.leaveAtRate': '{{type}} · paid at {{rate}}',
   'payroll.compensation.leaveFacts': '{{days}} days of leave: {{paid}} paid, {{unpaid}} unpaid',
   'payroll.compensation.leaveSnapshotAt': 'pinned by the run on {{at}}',
   'payroll.payItems.quantitySource': 'Counts',
@@ -2620,7 +2633,7 @@ const en: Record<string, string> = {
   'attendance.period.label': 'Period',
   'attendance.period.thisMonth': 'This month',
   'attendance.period.lastMonth': 'Last month',
-  'attendance.period.last30': '30 days',
+  'attendance.period.last30': '{{n}} days',
   'attendance.period.custom': 'Custom',
   'attendance.period.from': 'From',
   'attendance.period.to': 'To',
@@ -2997,12 +3010,12 @@ const en: Record<string, string> = {
   'attendance.areas.shape.circle': 'Circle',
   'attendance.areas.status.active': 'Active',
   'attendance.areas.status.paused': 'Paused',
-  'attendance.areas.punches.none': 'No punches in the last 30 days',
-  'attendance.areas.punches.one': '1 punch in the last 30 days',
-  'attendance.areas.punches.two': '2 punches in the last 30 days',
-  'attendance.areas.punches.few': '{{count}} punches in the last 30 days',
-  'attendance.areas.punches.many': '{{count}} punches in the last 30 days',
-  'attendance.areas.punches.other': '{{count}} punches in the last 30 days',
+  'attendance.areas.punches.none': 'No punches in the last {{days}} days',
+  'attendance.areas.punches.one': '1 punch in the last {{days}} days',
+  'attendance.areas.punches.two': '2 punches in the last {{days}} days',
+  'attendance.areas.punches.few': '{{count}} punches in the last {{days}} days',
+  'attendance.areas.punches.many': '{{count}} punches in the last {{days}} days',
+  'attendance.areas.punches.other': '{{count}} punches in the last {{days}} days',
   'attendance.areas.updated': 'Last edited by {{who}} · {{when}}',
   'attendance.areas.updatedNoName': 'Last edited {{when}}',
   'attendance.areas.empty.title': 'No areas yet',
@@ -3841,7 +3854,7 @@ const en: Record<string, string> = {
   'employees.roster.appliedNotice': 'Done — the file has been applied.',
   'employees.roster.apply': 'Apply the changes',
   'employees.roster.nothingToDo': 'The file matches the registry. There is nothing to apply.',
-  'employees.roster.sampled': 'Showing the first 200. The counts above cover every row.',
+  'employees.roster.sampled': 'Showing the first {{n}}. The counts above cover every row.',
   'employees.roster.changesTitle': 'What would change',
   'employees.roster.additionsTitle': 'New employees',
   'employees.roster.addedServing': 'on the job',
@@ -9387,7 +9400,7 @@ const en: Record<string, string> = {
   'fleet.licenseImage.zoomIn': 'Zoom in',
   'fleet.licenseImage.zoomOut': 'Zoom out',
   'fleet.licenseImage.zoomReset': 'Fit to the frame',
-  'fleet.licenseImage.zoomLevel': '{{value}}%',
+  'fleet.licenseImage.zoomLevel': '{{value}}',
   'fleet.licenseImage.zoomPercent': '{{value}}%',
   'fleet.licenseImage.zoomHint': 'Scroll or double-click to zoom · drag to move',
   'fleet.goLive.step.vehicles': 'Vehicle import',
@@ -9955,7 +9968,7 @@ const en: Record<string, string> = {
   'it.dashboard.clearFilters': 'Clear filters',
   'it.dashboard.totalAssets': 'All assets',
   'it.dashboard.ofTotal': '{{share}} of the total',
-  'it.dashboard.percent': '{{value}}%',
+  'it.dashboard.percent': '{{value}}',
   'it.dashboard.statusSplit': 'Status split',
   'it.dashboard.byCategory.title': 'By category',
   'it.dashboard.byCategory.hint': 'Press a category to add it to the filter',
@@ -11200,8 +11213,8 @@ const en: Record<string, string> = {
   'it.vehicleChecks.newReport': 'New report',
   'it.vehicleChecks.filters.period': 'Period',
   'it.vehicleChecks.period.today': 'Today',
-  'it.vehicleChecks.period.7': 'Last 7 days',
-  'it.vehicleChecks.period.30': 'Last 30 days',
+  'it.vehicleChecks.period.7': 'Last {{n}} days',
+  'it.vehicleChecks.period.30': 'Last {{n}} days',
   'it.vehicleChecks.filters.faultsOnly': 'Only cars with a fault',
   'it.vehicleChecks.filters.deviceIs': 'Device: {{device}}',
   'it.vehicleChecks.filters.clearDevice': 'Clear the device filter',
@@ -14757,10 +14770,10 @@ const en: Record<string, string> = {
   'gold.vaults.noDrawers': 'No drawers — set them up in settings',
   'gold.vaults.drawerCount': '{{count}} drawers · {{weight}}',
   'gold.vaults.legendEmpty': 'Empty',
-  'gold.vaults.legendLow': '0–25%',
-  'gold.vaults.legendMid': '25–75%',
-  'gold.vaults.legendHigh': '75–100%',
-  'gold.vaults.legendOver': 'Over 100%',
+  'gold.vaults.legendLow': '{{from}}–{{to}}',
+  'gold.vaults.legendMid': '{{from}}–{{to}}',
+  'gold.vaults.legendHigh': '{{from}}–{{to}}',
+  'gold.vaults.legendOver': 'Over {{value}}',
   'gold.vaults.keyOut': 'Key handed over',
   'gold.vaults.keyIn': 'Key not handed over',
   'gold.vaults.showOwners': 'Owners',
@@ -15322,7 +15335,7 @@ const en: Record<string, string> = {
   'hr.applicantPortal.step.rejectedBody': 'Thank you for your time. Nothing further is required.',
   'hr.applicantPortal.documents.title': 'Your documents',
   'hr.applicantPortal.documents.hint':
-    'A clear photograph or a PDF, up to 10 MB. You can replace anything that has not been accepted yet.',
+    'A clear photograph or a PDF, up to {{mb}} MB. You can replace anything that has not been accepted yet.',
   'hr.applicantPortal.documents.upload': 'Upload',
   'hr.applicantPortal.documents.replace': 'Replace',
   'hr.applicantPortal.documents.locked': 'Accepted',
@@ -16556,7 +16569,7 @@ const en: Record<string, string> = {
   'atm.settlement.toast.notice': 'Please note',
   'atm.settlement.toast.done': 'Done',
   'atm.settlement.bags.one': 'One bag',
-  'atm.settlement.bags.two': 'Two bags (4 cassettes per bag)',
+  'atm.settlement.bags.two': 'Two bags ({{count}} cassettes per bag)',
   'atm.settlement.bag.1': 'First bag',
   'atm.settlement.bag.2': 'Second bag',
   'atm.settlement.bag.slots': '{{bag}}: cassettes {{from}} to {{to}}',
@@ -16588,7 +16601,8 @@ const en: Record<string, string> = {
   'atm.settlement.issue.DUPLICATE_IN_RUN': 'The machine appears twice in the same run.',
   'atm.settlement.issue.SPARE_TYPE_REQUIRED': 'Choose the spare set’s type.',
   'atm.settlement.issue.LAYOUT_INVALID': 'The line’s cassette denominations are not valid.',
-  'atm.settlement.issue.NOT_MULTIPLE_OF_100': 'Cassette {{slot}} is not a multiple of 100 notes.',
+  'atm.settlement.issue.NOT_MULTIPLE_OF_100':
+    'Cassette {{slot}} is not a multiple of {{step}} notes.',
   'atm.settlement.issue.LAYOUT_CHANGED':
     'The machine’s cassette denominations changed after the line was added.',
   'atm.settlement.issue.LAYOUT_CHANGED_AFTER_ISSUE':
@@ -17011,8 +17025,8 @@ const en: Record<string, string> = {
   'atm.settings.display.hint':
     'The text size, bold or not, and how dark the tables’ lines are — on every ATM page, for everyone. The data does not change, only how the pages draw it.',
   'atm.settings.display.textSize': 'Text size',
-  'atm.settings.display.size': '{{size}}%',
-  'atm.settings.display.sizeAsIs': '{{size}}% — as it is',
+  'atm.settings.display.size': '{{size}}',
+  'atm.settings.display.sizeAsIs': '{{size}} — as it is',
   'atm.settings.display.bold': 'Bold text',
   'atm.settings.display.tableLines': 'Table lines',
   'atm.settings.display.lines.soft': 'Lighter',
@@ -17088,7 +17102,7 @@ const en: Record<string, string> = {
   'atm.settings.move.merge.standardLoadDefaultsUnset':
     'Default standard loads unset because {{target}} already has a default for the bank: {{count}}',
   'atm.settings.move.merge.layoutImportRunsAbandoned':
-    'Full list imports stalled for over 30 minutes, closed: {{count}}',
+    'Full list imports stalled for over {{minutes}} minutes, closed: {{count}}',
   'atm.settings.move.merge.mailboxRepointed':
     'Maintenance mail switch-on moved from {{source}} to {{target}}',
   'atm.settings.move.merge.settingsRepointed':
@@ -17338,7 +17352,7 @@ const en: Record<string, string> = {
   'it.fp.att.title': 'Needs attention',
   'it.fp.att.unlinked': 'This branch server is not linked to a branch yet.',
   'it.fp.att.clock': 'Its clock is {{drift}}.',
-  'it.fp.att.memory': 'Its memory is {{pct}}% full.',
+  'it.fp.att.memory': 'Its memory is {{pct}} full.',
   'it.fp.att.retry': 'Try again',
   'it.fp.att.open': 'Open',
   'it.fp.board.title': 'Branches and machines',
@@ -17431,7 +17445,7 @@ const en: Record<string, string> = {
     'Step 1: the name is too long for the machine (at most 24 English letters, or about 12 Arabic letters).',
   'it.fp.m.enrol.why.finger': 'Step 2: click a finger on the hands.',
   'it.fp.m.enrol.progress.waiting': 'Waiting for the branch server to start…',
-  'it.fp.m.enrol.progress.press': 'Place the finger on the machine ({{n}} of 3)',
+  'it.fp.m.enrol.progress.press': 'Place the finger on the machine ({{n}} of {{total}})',
   'it.fp.m.enrol.progress.working': 'The machine is working on it…',
   'it.fp.m.enrol.progress.done': 'Fingerprint registered.',
   'it.fp.m.enrol.progress.added': 'Added to the machine.',
@@ -17924,7 +17938,7 @@ const en: Record<string, string> = {
   'it.employeeTasks.images.removeConfirm':
     'Remove this image? Its place will read «Image removed», and the thread records who removed it.',
   'it.employeeTasks.images.waiting': 'Waiting to go up',
-  'it.employeeTasks.images.uploading': 'Going up — {{percent}}%',
+  'it.employeeTasks.images.uploading': 'Going up — {{percent}}',
   'it.employeeTasks.images.uploaded': 'Uploaded',
   'it.employeeTasks.images.failed': 'Did not go up',
   'it.employeeTasks.images.refused': 'Refused: {{reason}}',
@@ -17935,7 +17949,7 @@ const en: Record<string, string> = {
   'it.employeeTasks.zoom.in': 'Zoom in',
   'it.employeeTasks.zoom.out': 'Zoom out',
   'it.employeeTasks.zoom.fit': 'Fit to screen',
-  'it.employeeTasks.zoom.percent': '{{percent}}%',
+  'it.employeeTasks.zoom.percent': '{{percent}}',
   'it.employeeTasks.zoom.level': 'Zoom',
   'it.employeeTasks.zoom.area':
     'The image — + and − zoom, 0 fits it to the screen, and the arrow keys move it',
@@ -18337,8 +18351,8 @@ const en: Record<string, string> = {
   'attendanceView.position': '{{i}} of {{n}}',
   'attendanceView.prevPerson': 'Previous employee',
   'attendanceView.nextPerson': 'Next employee',
-  'attendanceView.last7': 'Last 7 days',
-  'attendanceView.last14': 'Last 14 days',
+  'attendanceView.last7': 'Last {{n}} days',
+  'attendanceView.last14': 'Last {{n}} days',
   'attendanceView.employeeAttendance': 'Employee attendance',
   'attendanceView.jobTitle': 'Job title',
   'attendanceView.checkInOut': 'Check in – out',
@@ -19365,10 +19379,14 @@ const ar: Record<string, string> = {
   'account.security.subtitle': 'كلمة المرور وتطبيق المصادقة والجلسات النشطة لحسابك.',
   // P9-B — التفضيلات الشخصية. محفوظة على الحساب، فتتبع المستخدم إلى أي جهاز.
   'account.preferences.title': 'التفضيلات',
-  'account.preferences.subtitle':
-    'اللغة والمظهر والتنقّل الخاصة بحسابك. تتبعك إلى أي جهاز تسجّل الدخول منه.',
   'account.preferences.language': 'اللغة',
   'account.preferences.languageHint': 'تحدّد لغة هذه الواجهة ولغة الإشعارات المُرسلة إليك.',
+  'account.preferences.digits': 'الأرقام',
+  'account.preferences.digitsHint':
+    'تحدّد طريقة كتابة الأرقام في التواريخ والأوقات والأعداد عند عرض الواجهة باللغة العربية. تبقى المبالغ المالية وشاشات «الحركة» والملفات المُصدَّرة والأوراق المطبوعة بالأرقام الإنجليزية دائمًا.',
+  'account.preferences.digits.latn': 'أرقام إنجليزية (123)',
+  'account.preferences.digits.latnHint': 'الإعداد الافتراضي.',
+  'account.preferences.digits.arab': 'أرقام عربية (١٢٣)',
   'account.preferences.appearance': 'المظهر',
   'account.preferences.theme.legend': 'نظام الألوان',
   'account.preferences.themeHint': 'اختر نظامًا ثابتًا، أو اتبع إعداد الجهاز الذي تستخدمه.',
@@ -20417,7 +20435,7 @@ const ar: Record<string, string> = {
   'batches.manual.hint': 'يُطبع في كشف هذه الدفعة فقط. لا يُنشأ له ملف متقدم ولا يدخل دورة التعيين.',
   'batches.manual.name': 'الاسم رباعي',
   'batches.manual.quadruple': 'الكشف يطلب الاسم رباعيًا.',
-  'batches.manual.badNationalId': 'أدخل رقمًا قوميًا صحيحًا من ١٤ رقمًا.',
+  'batches.manual.badNationalId': 'أدخل رقمًا قوميًا صحيحًا من {{n}} رقمًا.',
   'batches.manual.required': 'مطلوب',
   'batches.manual.cardFront': 'البطاقة — الوجه الأمامي',
   'batches.manual.cardRequired': 'ارفع صورة وجه البطاقة أو صوّرها.',
@@ -20766,7 +20784,7 @@ const ar: Record<string, string> = {
     'المصدر الذي يُسجَّل به المتقدم عندما يسجّله موظف من داخل النظام.',
   'recruitmentForm.saved': 'تم حفظ النموذج',
   'apply.submit': 'إرسال الطلب',
-  'apply.aside.time': 'يستغرق التقديم حوالي ٥ دقائق.',
+  'apply.aside.time': 'يستغرق التقديم حوالي {{minutes}} دقائق.',
   'apply.aside.papers': 'السيرة الذاتية والرخصة والمؤهل',
   'apply.aside.militaryNote': 'مطلوبة للذكور',
   'apply.aside.military': 'شهادة الخدمة العسكرية',
@@ -20787,7 +20805,7 @@ const ar: Record<string, string> = {
   'apply.rail.stepTodo': 'لم تكتمل بعد',
   'apply.rail.stepDone': 'مكتملة',
   'apply.rail.checklist': 'خطوات التقديم',
-  'apply.rail.intro': 'يستغرق التقديم حوالي ٥ دقائق. جهّز بطاقة الرقم القومي، وشهادة الخدمة العسكرية للذكور.',
+  'apply.rail.intro': 'يستغرق التقديم حوالي {{minutes}} دقائق. جهّز بطاقة الرقم القومي، وشهادة الخدمة العسكرية للذكور.',
   'apply.required': 'مطلوب',
   'apply.cv.title': 'السيرة الذاتية (CV)',
   'apply.cv.hint': 'ملف PDF أو Word أو صورة — حتى 10 ميجابايت.',
@@ -20821,7 +20839,7 @@ const ar: Record<string, string> = {
   'apply.papers.license': 'رخصة القيادة',
   'apply.papers.qualification': 'شهادة المؤهل الدراسي',
   'apply.papers.hint': 'الورقة كاملة وواضحة في صورة واحدة.',
-  'apply.progress': '{{n}} من 4 خطوات مكتملة',
+  'apply.progress': '{{n}} من {{total}} خطوات مكتملة',
   'apply.private': 'بياناتك تصل إلى إدارة الموارد البشرية فقط.',
   'apply.thanks': 'استلمنا طلبك',
   'apply.reference': 'رقم طلبك — احتفظ به للمتابعة:',
@@ -21717,7 +21735,7 @@ const ar: Record<string, string> = {
   'payroll.compensation.unit.minutes': 'دقيقة',
   'payroll.compensation.frozenAt': 'أرقام الحضور من فترة جُمّدت في {{at}}',
   'payroll.compensation.pendingLeave': 'لا توجد دورة رواتب بعد',
-  'payroll.compensation.leaveAtRate': '{{type}} · بأجر {{rate}}%',
+  'payroll.compensation.leaveAtRate': '{{type}} · بأجر {{rate}}',
   'payroll.compensation.leaveFacts': '{{days}} يومًا إجازة: {{paid}} مدفوعة و{{unpaid}} غير مدفوعة',
   'payroll.compensation.leaveSnapshotAt': 'ثبّتتها الدورة في {{at}}',
   'payroll.payItems.quantitySource': 'يحتسب',
@@ -21908,7 +21926,7 @@ const ar: Record<string, string> = {
   'attendance.period.label': 'الفترة',
   'attendance.period.thisMonth': 'هذا الشهر',
   'attendance.period.lastMonth': 'الشهر الماضي',
-  'attendance.period.last30': '٣٠ يومًا',
+  'attendance.period.last30': '{{n}} يومًا',
   'attendance.period.custom': 'فترة محددة',
   'attendance.period.from': 'من',
   'attendance.period.to': 'إلى',
@@ -22272,12 +22290,12 @@ const ar: Record<string, string> = {
   'attendance.areas.shape.circle': 'دائرة',
   'attendance.areas.status.active': 'مفعّلة',
   'attendance.areas.status.paused': 'موقوفة',
-  'attendance.areas.punches.none': 'لا توجد بصمات خلال آخر 30 يومًا',
-  'attendance.areas.punches.one': 'بصمة واحدة خلال آخر 30 يومًا',
-  'attendance.areas.punches.two': 'بصمتان خلال آخر 30 يومًا',
-  'attendance.areas.punches.few': '{{count}} بصمات خلال آخر 30 يومًا',
-  'attendance.areas.punches.many': '{{count}} بصمة خلال آخر 30 يومًا',
-  'attendance.areas.punches.other': '{{count}} بصمة خلال آخر 30 يومًا',
+  'attendance.areas.punches.none': 'لا توجد بصمات خلال آخر {{days}} يومًا',
+  'attendance.areas.punches.one': 'بصمة واحدة خلال آخر {{days}} يومًا',
+  'attendance.areas.punches.two': 'بصمتان خلال آخر {{days}} يومًا',
+  'attendance.areas.punches.few': '{{count}} بصمات خلال آخر {{days}} يومًا',
+  'attendance.areas.punches.many': '{{count}} بصمة خلال آخر {{days}} يومًا',
+  'attendance.areas.punches.other': '{{count}} بصمة خلال آخر {{days}} يومًا',
   'attendance.areas.updated': 'آخر تعديل: {{who}} · {{when}}',
   'attendance.areas.updatedNoName': 'آخر تعديل: {{when}}',
   'attendance.areas.empty.title': 'لا توجد مناطق بعد',
@@ -23105,7 +23123,7 @@ const ar: Record<string, string> = {
   'employees.roster.apply': 'طبّق التعديلات',
   'employees.roster.nothingToDo':
     'الملف مطابق لما في النظام. لا يوجد ما يُطبَّق.',
-  'employees.roster.sampled': 'معروض أول ٢٠٠. الأرقام فوق شاملة كل الصفوف.',
+  'employees.roster.sampled': 'معروض أول {{n}}. الأرقام فوق شاملة كل الصفوف.',
   'employees.roster.changesTitle':
     'ما سيتغيّر',
   'employees.roster.additionsTitle':
@@ -28485,7 +28503,7 @@ const ar: Record<string, string> = {
   'fleet.licenseImage.zoomIn': 'تكبير',
   'fleet.licenseImage.zoomOut': 'تصغير',
   'fleet.licenseImage.zoomReset': 'ملء الإطار',
-  'fleet.licenseImage.zoomLevel': '{{value}}٪',
+  'fleet.licenseImage.zoomLevel': '{{value}}',
   'fleet.licenseImage.zoomPercent': '{{value}}%',
   'fleet.licenseImage.zoomHint': 'بعجلة الماوس أو بضغطتين للتكبير · اسحب للتحريك',
   'fleet.goLive.step.vehicles': 'استيراد السيارات',
@@ -29058,7 +29076,7 @@ const ar: Record<string, string> = {
   'it.dashboard.clearFilters': 'مسح الفلاتر',
   'it.dashboard.totalAssets': 'إجمالي الأصول',
   'it.dashboard.ofTotal': '{{share}} من الإجمالي',
-  'it.dashboard.percent': '{{value}}٪',
+  'it.dashboard.percent': '{{value}}',
   'it.dashboard.statusSplit': 'توزيع الحالة',
   'it.dashboard.byCategory.title': 'حسب الفئة',
   'it.dashboard.byCategory.hint': 'اضغط على فئة لإضافتها إلى الفلتر',
@@ -30270,8 +30288,8 @@ const ar: Record<string, string> = {
   'it.vehicleChecks.newReport': 'تقرير جديد',
   'it.vehicleChecks.filters.period': 'الفترة',
   'it.vehicleChecks.period.today': 'اليوم',
-  'it.vehicleChecks.period.7': 'آخر ٧ أيام',
-  'it.vehicleChecks.period.30': 'آخر ٣٠ يومًا',
+  'it.vehicleChecks.period.7': 'آخر {{n}} أيام',
+  'it.vehicleChecks.period.30': 'آخر {{n}} يومًا',
   'it.vehicleChecks.filters.faultsOnly': 'السيارات التي بها عطل فقط',
   'it.vehicleChecks.filters.deviceIs': 'الجهاز: {{device}}',
   'it.vehicleChecks.filters.clearDevice': 'إلغاء فلتر الجهاز',
@@ -33712,10 +33730,10 @@ const ar: Record<string, string> = {
   'gold.vaults.noDrawers': 'لا توجد أدراج — اضبطها من الإعدادات',
   'gold.vaults.drawerCount': '{{count}} درج · {{weight}}',
   'gold.vaults.legendEmpty': 'فارغ',
-  'gold.vaults.legendLow': '٠–٢٥٪',
-  'gold.vaults.legendMid': '٢٥–٧٥٪',
-  'gold.vaults.legendHigh': '٧٥–١٠٠٪',
-  'gold.vaults.legendOver': 'أعلى من ١٠٠٪',
+  'gold.vaults.legendLow': '{{from}}–{{to}}',
+  'gold.vaults.legendMid': '{{from}}–{{to}}',
+  'gold.vaults.legendHigh': '{{from}}–{{to}}',
+  'gold.vaults.legendOver': 'أعلى من {{value}}',
   'gold.vaults.keyOut': 'مفتاح مُسلّم',
   'gold.vaults.keyIn': 'مفتاح غير مُسلّم',
   'gold.vaults.showOwners': 'شركات',
@@ -34256,7 +34274,7 @@ const ar: Record<string, string> = {
   'hr.applicantPortal.step.rejectedBody': 'شكرًا لوقتك. لا مطلوب منك شيء بعد ذلك.',
   'hr.applicantPortal.documents.title': 'مستنداتك',
   'hr.applicantPortal.documents.hint':
-    'صورة واضحة أو ملف PDF، حتى ١٠ ميجابايت. يمكنك استبدال أي مستند لم يُقبل بعد.',
+    'صورة واضحة أو ملف PDF، حتى {{mb}} ميجابايت. يمكنك استبدال أي مستند لم يُقبل بعد.',
   'hr.applicantPortal.documents.upload': 'رفع',
   'hr.applicantPortal.documents.replace': 'استبدال',
   'hr.applicantPortal.documents.locked': 'مقبول',
@@ -35455,7 +35473,7 @@ const ar: Record<string, string> = {
   'atm.settlement.toast.notice': 'تنبيه',
   'atm.settlement.toast.done': 'تمّت العملية',
   'atm.settlement.bags.one': 'شوال واحد',
-  'atm.settlement.bags.two': 'شوالان (٤ كاسيتات في الشوال)',
+  'atm.settlement.bags.two': 'شوالان ({{count}} كاسيتات في الشوال)',
   'atm.settlement.bag.1': 'الشوال الأول',
   'atm.settlement.bag.2': 'الشوال الثاني',
   'atm.settlement.bag.slots': '{{bag}} — الكاسيتات {{from}} إلى {{to}}',
@@ -35487,7 +35505,8 @@ const ar: Record<string, string> = {
   'atm.settlement.issue.DUPLICATE_IN_RUN': 'الماكينة مكررة في التغذية نفسها.',
   'atm.settlement.issue.SPARE_TYPE_REQUIRED': 'حدّد نوع طقم السبير.',
   'atm.settlement.issue.LAYOUT_INVALID': 'فئات الكاسيتات في السطر غير صالحة.',
-  'atm.settlement.issue.NOT_MULTIPLE_OF_100': 'عدد الورق في الكاسيت {{slot}} ليس من مضاعفات 100.',
+  'atm.settlement.issue.NOT_MULTIPLE_OF_100':
+    'عدد الورق في الكاسيت {{slot}} ليس من مضاعفات {{step}}.',
   'atm.settlement.issue.LAYOUT_CHANGED': 'تغيّرت فئات كاسيتات الماكينة بعد إضافة السطر.',
   'atm.settlement.issue.LAYOUT_CHANGED_AFTER_ISSUE':
     'تغيّرت فئات كاسيتات الماكينة بعد اعتماد السطر؛ أعده إلى المسودة وأعد طباعة النوت إذا لزم الأمر.',
@@ -35894,8 +35913,8 @@ const ar: Record<string, string> = {
   'atm.settings.display.hint':
     'حجم الكلام، وهل يكون عريضًا، ودرجة لون خطوط الجداول — في كل صفحات الصراف الآلي ولكل المستخدمين. البيانات لا تتغير، يتغير شكل عرضها فقط.',
   'atm.settings.display.textSize': 'حجم الكلام',
-  'atm.settings.display.size': '{{size}}٪',
-  'atm.settings.display.sizeAsIs': '{{size}}٪ — كما هو',
+  'atm.settings.display.size': '{{size}}',
+  'atm.settings.display.sizeAsIs': '{{size}} — كما هو',
   'atm.settings.display.bold': 'كلام عريض (Bold)',
   'atm.settings.display.tableLines': 'خطوط الجداول',
   'atm.settings.display.lines.soft': 'أفتح',
@@ -35969,7 +35988,7 @@ const ar: Record<string, string> = {
   'atm.settings.move.merge.standardLoadDefaultsUnset':
     'إلغاء الحمولة الافتراضية لبنوك لها حمولة افتراضية في {{target}}: {{count}}',
   'atm.settings.move.merge.layoutImportRunsAbandoned':
-    'إنهاء عمليات استيراد من Full list متوقفة منذ أكثر من 30 دقيقة: {{count}}',
+    'إنهاء عمليات استيراد من Full list متوقفة منذ أكثر من {{minutes}} دقيقة: {{count}}',
   'atm.settings.move.merge.mailboxRepointed': 'نقل تفعيل بريد الصيانة من {{source}} إلى {{target}}',
   'atm.settings.move.merge.settingsRepointed':
     'توجيه إعدادات {{source}} (تصنيف البريد وربط سجل الماكينات) إلى {{target}}: {{count}}',
@@ -36216,7 +36235,7 @@ const ar: Record<string, string> = {
   'it.fp.att.title': 'تحتاج إلى متابعة',
   'it.fp.att.unlinked': 'خادم الفرع هذا غير مرتبط بفرع بعد.',
   'it.fp.att.clock': 'ساعته {{drift}}.',
-  'it.fp.att.memory': 'ذاكرته ممتلئة بنسبة {{pct}}%.',
+  'it.fp.att.memory': 'ذاكرته ممتلئة بنسبة {{pct}}.',
   'it.fp.att.retry': 'إعادة المحاولة',
   'it.fp.att.open': 'فتح',
   'it.fp.board.title': 'الفروع والأجهزة',
@@ -36307,7 +36326,7 @@ const ar: Record<string, string> = {
     'الخطوة 1: الاسم أطول مما يقبله الجهاز (24 حرفًا إنجليزيًا أو نحو 12 حرفًا عربيًا كحد أقصى).',
   'it.fp.m.enrol.why.finger': 'الخطوة 2: اضغط على إصبع في اليدين.',
   'it.fp.m.enrol.progress.waiting': 'في انتظار بدء خادم الفرع…',
-  'it.fp.m.enrol.progress.press': 'ضع الإصبع على الجهاز ({{n}} من 3)',
+  'it.fp.m.enrol.progress.press': 'ضع الإصبع على الجهاز ({{n}} من {{total}})',
   'it.fp.m.enrol.progress.working': 'الجهاز ينفذ الطلب…',
   'it.fp.m.enrol.progress.done': 'تم تسجيل البصمة.',
   'it.fp.m.enrol.progress.added': 'تمت الإضافة إلى الجهاز.',
@@ -36788,7 +36807,7 @@ const ar: Record<string, string> = {
   'it.employeeTasks.images.removeConfirm':
     'هل تريد إزالة هذه الصورة؟ سيظهر مكانها «أُزيلت الصورة»، ويُسجَّل في المتابعة من أزالها.',
   'it.employeeTasks.images.waiting': 'بانتظار الرفع',
-  'it.employeeTasks.images.uploading': 'جارٍ الرفع — {{percent}}٪',
+  'it.employeeTasks.images.uploading': 'جارٍ الرفع — {{percent}}',
   'it.employeeTasks.images.uploaded': 'رُفعت',
   'it.employeeTasks.images.failed': 'لم تُرفع',
   'it.employeeTasks.images.refused': 'رُفضت: {{reason}}',
@@ -36800,7 +36819,7 @@ const ar: Record<string, string> = {
   'it.employeeTasks.zoom.in': 'تكبير',
   'it.employeeTasks.zoom.out': 'تصغير',
   'it.employeeTasks.zoom.fit': 'ملاءمة الشاشة',
-  'it.employeeTasks.zoom.percent': '{{percent}}٪',
+  'it.employeeTasks.zoom.percent': '{{percent}}',
   'it.employeeTasks.zoom.level': 'نسبة التكبير',
   'it.employeeTasks.zoom.area':
     'الصورة — يكبّرها المفتاح + ويصغّرها −، ويعيدها 0 إلى ملاءمة الشاشة، وتحرّكها مفاتيح الأسهم',
@@ -37177,8 +37196,8 @@ const ar: Record<string, string> = {
   'attendanceView.position': '{{i}} من {{n}}',
   'attendanceView.prevPerson': 'الموظف السابق',
   'attendanceView.nextPerson': 'الموظف التالي',
-  'attendanceView.last7': 'آخر 7 أيام',
-  'attendanceView.last14': 'آخر 14 يومًا',
+  'attendanceView.last7': 'آخر {{n}} أيام',
+  'attendanceView.last14': 'آخر {{n}} يومًا',
   'attendanceView.employeeAttendance': 'حضور الموظفين',
   'attendanceView.jobTitle': 'الوظيفة',
   'attendanceView.checkInOut': 'الحضور – الانصراف',
@@ -38153,16 +38172,37 @@ const ar: Record<string, string> = {
 
 const catalogs: Record<Locale, Record<string, string>> = { en, ar };
 
-/** Look up a key and interpolate `{{name}}` placeholders from `params`. Falls back to the key. */
+/** The Fleet module's texts — their number params stay Latin («اى ارقام خليها بالانجلش»). */
+const FLEET_PREFIX = 'fleet.';
+
+/**
+ * Look up a key and interpolate `{{name}}` placeholders from `params`. Falls back to the key.
+ *
+ * A param that is a NUMBER — a count, a page, a size, a duration's minutes — is written in the
+ * reader's digits («الأرقام»): Arabic-Indic for an Arabic reader who chose them, Latin otherwise and
+ * in English, shape only (`toReaderNumeral`: never grouped, so `1671` reads `1671` / `١٦٧١`). A
+ * param that is a STRING is written as it is, so an identifier — a code, a version, a serial, a
+ * phone — and a figure already formatted travel as strings. `digits` overrides the reader's choice
+ * (`'latn'` inside Fleet's `LatinFigures`, through `useT`); a caller outside React passes none and
+ * the store is read now, as `format.ts` does. Inside `withLatinFigures` (a file the browser makes)
+ * every number is Latin.
+ *
+ * Fleet («الحركة») is Latin whatever the reader chose: a number param of a `fleet.*` text is
+ * written as it is, wherever that text is shown.
+ */
 export const translate = (
   locale: Locale,
   key: string,
   params?: Record<string, string | number>,
+  digits?: DigitSystem,
 ): string => {
   const template = catalogs[locale][key] ?? key;
   if (params === undefined) return template;
+  const latin = key.startsWith(FLEET_PREFIX);
   return template.replace(/\{\{(\w+)\}\}/g, (_full: string, name: string) => {
     const value = params[name];
-    return value === undefined ? `{{${name}}` : String(value);
+    if (value === undefined) return `{{${name}}`;
+    if (typeof value === 'number' && !latin) return toReaderNumeral(value, locale, digits);
+    return String(value);
   });
 };

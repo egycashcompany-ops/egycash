@@ -35,12 +35,14 @@ import { localeSlice } from '../../../store/localeSlice';
 import { uiSlice } from '../../../store/uiSlice';
 import { translate } from '../../../platform/localization/i18n';
 import { formatNumber } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import {
   ConfirmDropBackup,
   ConfirmRemove,
   DryRunReport,
   EMPTY_FILTERS,
   LeaverCards,
+  LeaverFilters,
   LeaverTable,
   MachineStrip,
   PolicyDialog,
@@ -649,6 +651,38 @@ describe('the filters narrow what is on screen, and nothing else', () => {
     // An id on the machine is searchable too: it is what the owner reads off the terminal.
     expect(keep({ search: '1009050' })).toEqual(['a']);
     expect(keep({ search: 'لا شيء' })).toEqual([]);
+  });
+
+  // «الأرقام»: a year is part of a date, so it follows the reader's digits as the count beside it
+  // does — and is never grouped («2,026» was what `formatNumber` wrote for it).
+  it('names each exit year in the reader’s digits, never grouped, beside its count', () => {
+    const years = (locale: Locale): string[][] =>
+      [
+        ...wrap(
+          locale,
+          <LeaverFilters check={check({ rows })} value={EMPTY_FILTERS} onChange={() => undefined} t={tOf(locale)} locale={locale} />,
+        ).matchAll(/<option value="(\d+)"[^>]*>(.*?)<\/option>/gu),
+      ].map((m) => [m[1] ?? '', (m[2] ?? '').replace(/<!-- -->/gu, '')]);
+
+    expect(years('ar')).toEqual([
+      ['2026', '2026 (2)'],
+      ['2025', '2025 (1)'],
+    ]);
+    expect(years('en')).toEqual([
+      ['2026', '2026 (2)'],
+      ['2025', '2025 (1)'],
+    ]);
+    withReaderDigits('arab', () => {
+      // The option's value stays the machine's year; only what the reader sees changes.
+      expect(years('ar')).toEqual([
+        ['2026', '٢٠٢٦ (٢)'],
+        ['2025', '٢٠٢٥ (١)'],
+      ]);
+      expect(years('en')).toEqual([
+        ['2026', '2026 (2)'],
+        ['2025', '2025 (1)'],
+      ]);
+    });
   });
 });
 

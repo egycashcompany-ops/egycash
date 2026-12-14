@@ -833,7 +833,9 @@ signed-in `me`; a spec pins the registered set. Entries 1–2 are the platform's
 *As built (S3a.2).* Each key of rows 4 and 6 is a read of its own, because each holds its own
 contract type and so its own shape version: `platform.myApplications` (row 2), `hr.mySummary`,
 `hr.myAttendancePeriod`, `hr.myAttendanceSummary`, `hr.myRegularizations`, `hr.myLeaveBalances` and
-`hr.leaveTypes`, each at version 1, and `ME_SHAPE_VERSION` 1.
+`hr.leaveTypes`, each at version 1, and `ME_SHAPE_VERSION` 1 — 2 since «الأرقام» (8 December
+2026), when `MeDto` gained `digits`: a copy saved before then reads `afterUpdate` until one online
+open writes `me` again.
 
 **Persisting** (`persist.ts`) uses TanStack's own `dehydrate`/`hydrate` from
 `@tanstack/react-query` 5.101.2 on the one `QueryClient` (ADR-013: TanStack Query is the only cache

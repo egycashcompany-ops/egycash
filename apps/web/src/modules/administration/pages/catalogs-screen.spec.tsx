@@ -98,7 +98,7 @@ describe('the catalogs screen', () => {
       ar('administration.catalogs.columns.actions'),
     ]);
     const box = rowOf(html, 'علبة');
-    expect(text(box[0] ?? '')).toBe('٢');
+    expect(text(box[0] ?? '')).toBe('2');
     expect(box[2]).toContain('dir="ltr"');
     expect(text(box[3] ?? '')).toBe('—');
     expect(text(box[4] ?? '')).toBe(ar('administration.status.inactive'));

@@ -23,6 +23,7 @@ import {
   statementTitle,
 } from './operation-sheet';
 import { buildXlsxBook } from '../../../shared/lib/xlsx-writer';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 const ar = (key: string, params?: Record<string, string | number>): string =>
   translate('ar', key, params);
@@ -152,10 +153,14 @@ describe('the columns, in the table’s order', () => {
     expect(at('opened')).toBe(`${LTR_MARK}02-11-2026 09:23`);
     expect(at('closed')).toBe(`${LTR_MARK}02-11-2026 10:38`);
     expect(at('duration')).toBe('1h : 15m');
-    // The screen keeps the reader's own: Arabic digits, the 12-hour clock.
-    const screen = columns.find((c) => c.key === 'opened')?.text(row, '') ?? '';
-    expect(screen).toMatch(/[٠-٩]/);
+    // The screen keeps the reader's own: the reader's digits («الأرقام» — Latin by default,
+    // Arabic-Indic for a reader who chose them) and the 12-hour clock.
+    const screenText = (): string => columns.find((c) => c.key === 'opened')?.text(row, '') ?? '';
+    const screen = screenText();
     expect(screen).not.toBe('02-11-2026 09:23');
+    expect(screen).toMatch(/9:23 ص/u);
+    expect(screen).not.toMatch(/[٠-٩]/);
+    expect(withReaderDigits('arab', screenText)).toMatch(/[٠-٩]/);
     // The same in the replenishment files, the open boards' too.
     const repColumns = replenishmentColumns(ar, 'ar', 'open');
     const [repLine] = statementLines([{ ...rep('1', '101'), openedAt: opened }], repColumns, '');

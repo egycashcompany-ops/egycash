@@ -45,6 +45,7 @@ import {
   useHiringPaperSettings,
   useSaveHiringPaperSettings,
 } from '../api/contract-queries';
+import { toReaderDigits } from '../../../../shared/lib/format';
 
 const GROUPS: readonly HiringPaperSettingGroup[] = ['contract', 'formOne', 'bankLetter'];
 
@@ -329,7 +330,9 @@ export const HiringPaperSettingsCard = (): JSX.Element => {
               </p>
               {data.updatedAt !== null && (
                 <p dir="auto">
-                  {t('contracts.paperSettings.lastSaved', { at: lastSavedText(data.updatedAt) })}
+                  {t('contracts.paperSettings.lastSaved', {
+                    at: toReaderDigits(lastSavedText(data.updatedAt), locale),
+                  })}
                 </p>
               )}
             </div>

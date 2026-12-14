@@ -20,6 +20,7 @@ import {
   compareAreas,
   groupRowsByArea,
 } from './area-groups';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 type Row = { id: string; area: string };
 const row = (id: string, area: string): Row => ({ id, area });
@@ -217,7 +218,9 @@ describe('the line above each area', () => {
     expect(line.of(row('1', ' الدقي '))).toBe('الدقي');
     expect(line.label('الدقي')).toBe('الدقي');
     expect(line.label('')).toBe('بدون منطقة');
-    expect(line.count(12)).toBe('١٢');
+    expect(line.count(12)).toBe('12');
+    // «الأرقام»: the reader's digits — Arabic-Indic for a reader who chose them.
+    expect(withReaderDigits('arab', () => line.count(12))).toBe('١٢');
     expect(areaGroupLine(t, 'en').count(12)).toBe('12');
   });
 });

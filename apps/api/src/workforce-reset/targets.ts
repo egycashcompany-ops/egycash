@@ -146,6 +146,13 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   },
   hr_attendance_mobile_devices: { action: 'purge', why: 'the phone somebody checks in from' },
   hr_attendance_punch_attempts: { action: 'purge', why: 'a refused check-in by somebody' },
+  // A status officers group is HR's configuration, not a fact about a person: its named include and
+  // exclude lists only narrow a filter. Kept, an id of somebody who is gone simply matches nobody,
+  // and the group's officers (user ids, the user rule's business) still see whoever is left.
+  hr_attendance_status_officer_groups: {
+    action: 'keep',
+    why: 'HR’s configuration — who settles whose days; a named id that is gone matches nobody',
+  },
   // Platform-owned, and purged for the same reason as the check-in phone above: an offline grant
   // (ADR-043) is the record that somebody's phone may keep a locked copy of THEIR data, with the
   // phone's label, address and browser on it. It means nothing once they are gone, and the phone's

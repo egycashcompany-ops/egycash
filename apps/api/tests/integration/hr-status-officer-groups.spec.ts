@@ -1,0 +1,430 @@
+// «مسؤولو المواقف» — the groups settings tab, against a real mongo and real RBAC
+// (docs/12-planning/attendance-status-officers-design.md §4.1, §4.2, §6).
+//
+// What a source-reading test cannot see: the go-live step hands the settings key to every role
+// holding `attendance.decideApprove` and to nobody else, once; the screen opens only on an
+// organization-wide grant; a group counts and previews exactly (filter ∪ include) − exclude, employed
+// people only; nobody can add themselves as an officer, yet a group that already names them stays
+// theirs to edit; an officer must be an active employee login; a stale edit is refused; a delete
+// is final.
+//
+// Every role, account and employee below is invented.
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { type Express } from 'express';
+import { Types } from 'mongoose';
+import {
+  SettingKeys,
+  platformPermissions,
+  type StatusOfficerGroupDto,
+  type StatusOfficerGroupPreviewDto,
+  type StatusOfficerNamedEmployeeDto,
+} from '@ecms/contracts';
+import { bootPlatform } from '../../src/platform/kernel/bootstrap';
+import { buildApp } from '../../src/app';
+import { moduleManifests } from '../../src/modules';
+import { hrPermissions } from '../../src/modules/hr/hr.module';
+import { rbacService } from '../../src/platform/rbac';
+import { userService } from '../../src/platform/users';
+import { UserModel } from '../../src/platform/users/user.model';
+import { settingsService } from '../../src/platform/settings';
+import { RoleModel, type RoleDoc } from '../../src/platform/rbac/role.model';
+import { disconnectMongo } from '../../src/infrastructure/database/mongo';
+import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import { HrGoLiveRunModel } from '../../src/modules/hr/go-live/go-live-run.model';
+import {
+  HR_STATUS_OFFICER_GRANTS_MARK,
+  copyHrStatusOfficerGrants,
+} from '../../src/modules/hr/go-live/status-officer-grants';
+import { type AuthContext } from '../../src/shared/types';
+
+const PASSWORD = 'Str0ng#Pass!';
+const KEY = 'attendance.manageStatusOfficers';
+const APPROVE = 'attendance.decideApprove';
+const BASE = '/hr/attendance/status-officers';
+
+let replSet: MongoMemoryReplSet | null = null;
+let app: Express;
+let adminToken: string;
+let approverRoleId: string; // attendance.decideApprove + attendance.view — HR's attendance managers
+let deciderRoleId: string; // attendance.decide alone — a manager, not HR
+let branchAId: string;
+let branchBId: string;
+let hrOrgId: string; // the approver role at organization scope; an employee login
+let officerId: string; // an employee login, named as an officer
+let systemLoginId: string; // a login with no employee behind it
+const employeesA: string[] = []; // three employed in branch A
+let exitedInA: string; // left the company, still filed in branch A
+let employeeInB: string;
+
+const resolveMongoUri = async (): Promise<string> => {
+  const external = process.env.MONGO_TEST_URI;
+  const dbName = `ecms-hr-status-officer-groups-test-${Date.now()}`;
+  if (external !== undefined && external !== '') {
+    const url = new URL(external);
+    url.pathname = `/${dbName}`;
+    return url.toString();
+  }
+  replSet = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  return replSet.getUri(dbName);
+};
+
+let seq = 0;
+
+/** An HR employee file in `branchId`; employed unless `exited`. */
+const mkEmployee = async (
+  branchId: string,
+  options: { exited?: boolean; userId?: string } = {},
+): Promise<string> => {
+  seq += 1;
+  const hiredAt = new Date('2024-01-01T00:00:00.000Z');
+  const exitedAt = new Date('2026-06-30T00:00:00.000Z');
+  const branch = new Types.ObjectId(branchId);
+  const departmentId = new Types.ObjectId();
+  const exited = options.exited === true;
+  const fullNameAr = `موظف ${seq}`;
+  const [doc] = await EmployeeModel.create([
+    {
+      employeeNumber: String(7000 + seq),
+      code: `SO${seq}`,
+      status: exited ? 'exited' : 'active',
+      personal: {
+        fullNameAr,
+        searchName: fullNameAr,
+        nationality: 'Egyptian',
+        nationalId: null,
+        contact: { primaryPhone: '01000000000', email: null },
+      },
+      employment: {
+        jobTitleId: new Types.ObjectId(),
+        departmentId,
+        sectionId: null,
+        branchId: branch,
+        startDate: hiredAt,
+        salary: null,
+        employmentType: 'fullTime',
+        probationMonths: 3,
+      },
+      officer: null,
+      branchId: branch,
+      departmentId,
+      sectionId: null,
+      userId: options.userId === undefined ? null : new Types.ObjectId(options.userId),
+      exit: exited
+        ? { type: 'resignation', reason: null, effectiveDate: exitedAt, eligibleForRehire: true }
+        : null,
+      hiredAt,
+      employmentPeriods: [
+        { hiredAt, exitedAt: exited ? exitedAt : null, exitType: exited ? 'resignation' : null },
+      ],
+    },
+  ]);
+  return String((doc as { _id: Types.ObjectId })._id);
+};
+
+/** A login; with `employeeIn`, an employee login filed in that branch. */
+const mkUser = async (email: string, employeeIn: string | null = null): Promise<string> => {
+  const { user } = await userService.create(
+    {
+      email,
+      firstName: { ar: 'م', en: 'T' },
+      lastName: { ar: 'م', en: 'T' },
+      locale: 'en',
+      organization: { branchId: employeeIn, departmentId: null, sectionId: null, jobTitleId: null },
+    },
+    null,
+  );
+  const id = String(user._id);
+  await userService.setPassword(id, PASSWORD, 'passwordReset');
+  await userService.forceActivate(id);
+  if (employeeIn !== null) {
+    const employeeId = await mkEmployee(employeeIn, { userId: id });
+    await UserModel.updateOne(
+      { _id: user._id },
+      { $set: { employeeId: new Types.ObjectId(employeeId) } },
+    ).exec();
+  }
+  return id;
+};
+
+const login = async (email: string): Promise<string> => {
+  const res = await request(app).post('/api/v1/auth/login').send({ email, password: PASSWORD });
+  expect(res.status).toBe(200);
+  return (res.body as { data: { accessToken: string } }).data.accessToken;
+};
+
+const call = (
+  method: 'get' | 'post' | 'patch' | 'delete',
+  path: string,
+  token: string,
+): request.Test =>
+  request(app)[method](`/api/v1${BASE}${path}`).set('Authorization', `Bearer ${token}`);
+
+const roleDoc = async (id: string): Promise<RoleDoc> => {
+  const doc = await RoleModel.findById(id).lean<RoleDoc>().exec();
+  expect(doc).not.toBeNull();
+  return doc as RoleDoc;
+};
+
+const codesOf = (body: unknown): string[] =>
+  ((body as { error?: { details?: { code?: string }[] } }).error?.details ?? []).map(
+    (detail) => detail.code ?? '',
+  );
+
+const groupBody = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  name: 'فرع أ',
+  officerUserIds: [officerId],
+  filter: { branchIds: [branchAId] },
+  includeEmployeeIds: [],
+  excludeEmployeeIds: [],
+  isActive: true,
+  ...overrides,
+});
+
+beforeAll(async () => {
+  await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
+  app = buildApp();
+
+  const adminKeys = [...platformPermissions, ...hrPermissions].map((permission) => permission.key);
+  const superAdmin = await rbacService.ensureSystemRole(
+    'super-admin',
+    { en: 'Super Admin', ar: 'مدير النظام الأعلى' },
+    adminKeys,
+  );
+  await RoleModel.updateOne(
+    { _id: superAdmin._id },
+    { $set: { permissionKeys: adminKeys } },
+  ).exec();
+
+  const adminId = await mkUser('so-admin@ecms.local');
+  await rbacService.ensureAssignment(adminId, String(superAdmin._id), 'organization');
+  const ctx: AuthContext = {
+    userId: adminId,
+    sessionId: 'seed',
+    branchId: null,
+    departmentId: null,
+    sectionId: null,
+    locale: 'en',
+    permissions: { 'setting.edit': 'organization' },
+    permissionVersion: 1,
+    isPrivileged: true,
+  };
+  await settingsService.set(ctx, {
+    key: SettingKeys.TotpEnforcedForPrivileged,
+    scope: 'organization',
+    value: false,
+  });
+  adminToken = await login('so-admin@ecms.local');
+
+  const branch = async (code: string, en: string, ar: string): Promise<string> => {
+    const res = await request(app)
+      .post('/api/v1/platform/branches')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ code, name: { ar, en } });
+    expect(res.status).toBe(201);
+    return (res.body as { data: { id: string } }).data.id;
+  };
+  branchAId = await branch('81', 'Branch A', 'فرع أ');
+  branchBId = await branch('82', 'Branch B', 'فرع ب');
+
+  const role = async (en: string, ar: string, permissionKeys: string[]): Promise<string> =>
+    String((await rbacService.createRole({ name: { en, ar }, permissionKeys }, adminId))._id);
+  approverRoleId = await role('Attendance approvers', 'معتمدو الحضور', [
+    APPROVE,
+    'attendance.view',
+  ]);
+  deciderRoleId = await role('Attendance deciders', 'متخذو قرارات الحضور', ['attendance.decide']);
+
+  // The officer and the HR approver are employee logins in branch B, so they are not members of a
+  // branch-A group and every count below is the employees created for it.
+  hrOrgId = await mkUser('so-hr-org@ecms.local', branchBId);
+  await rbacService.ensureAssignment(hrOrgId, approverRoleId, 'organization');
+  const hrBranchId = await mkUser('so-hr-branch@ecms.local', branchBId);
+  await rbacService.ensureAssignment(hrBranchId, approverRoleId, 'branch');
+  officerId = await mkUser('so-officer@ecms.local', branchBId);
+  systemLoginId = await mkUser('so-system@ecms.local');
+
+  for (let i = 0; i < 3; i += 1) employeesA.push(await mkEmployee(branchAId));
+  exitedInA = await mkEmployee(branchAId, { exited: true });
+  employeeInB = await mkEmployee(branchBId);
+}, 240_000);
+
+afterAll(async () => {
+  await disconnectMongo();
+  if (replSet !== null) await replSet.stop();
+});
+
+describe('handing the settings key to HR’s attendance managers', () => {
+  it('before the copy, approving decisions does not open the screen', async () => {
+    const token = await login('so-hr-org@ecms.local');
+    expect((await call('get', '/groups', token)).status).toBe(403);
+  });
+
+  it('adds the key to every role holding decideApprove — and to nothing else — once', async () => {
+    const deciderBefore = await roleDoc(deciderRoleId);
+    expect((await copyHrStatusOfficerGrants()).status).toBe('done');
+
+    expect([...(await roleDoc(approverRoleId)).permissionKeys].sort()).toEqual(
+      [APPROVE, KEY, 'attendance.view'].sort(),
+    );
+    const decider = await roleDoc(deciderRoleId);
+    expect(decider.permissionKeys).toEqual(deciderBefore.permissionKeys);
+    expect(decider.__v).toBe(deciderBefore.__v);
+
+    expect((await copyHrStatusOfficerGrants()).status).toBe('alreadyDone');
+    expect(
+      await HrGoLiveRunModel.countDocuments({ key: HR_STATUS_OFFICER_GRANTS_MARK }).exec(),
+    ).toBe(1);
+  });
+
+  it('opens the screen on an organization-wide grant only', async () => {
+    expect((await call('get', '/groups', await login('so-hr-org@ecms.local'))).status).toBe(200);
+    const branchToken = await login('so-hr-branch@ecms.local');
+    expect((await call('get', '/groups', branchToken)).status).toBe(403);
+    expect((await call('get', '/people', branchToken)).status).toBe(403);
+    expect((await call('get', '/employees', branchToken)).status).toBe(403);
+    expect(
+      (
+        await call('post', '/groups/preview', branchToken).send({
+          filter: { branchIds: [branchAId] },
+        })
+      ).status,
+    ).toBe(403);
+  });
+});
+
+describe('the include and exclude pickers', () => {
+  it('find employed staff company-wide without the employee register’s own key', async () => {
+    const token = await login('so-hr-org@ecms.local');
+    // The approvers' role holds no `employee.view`: the register itself refuses them.
+    const register = await request(app)
+      .get('/api/v1/hr/employees')
+      .set('Authorization', `Bearer ${token}`);
+    expect(register.status).toBe(403);
+
+    const res = await call('get', '/employees?search=SO&pageSize=50', token);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const ids = (res.body as { data: StatusOfficerNamedEmployeeDto[] }).data.map((e) => e.id);
+    // Both branches, though the caller's own file is in branch B; nobody who has left.
+    expect(ids).toEqual(expect.arrayContaining([...employeesA, employeeInB]));
+    expect(ids).not.toContain(exitedInA);
+  });
+});
+
+describe('a group', () => {
+  let groupId: string;
+  let version: number;
+
+  it('previews and counts (filter ∪ include) − exclude, employed people only', async () => {
+    const draft = {
+      filter: { branchIds: [branchAId] },
+      includeEmployeeIds: [employeeInB, exitedInA],
+      excludeEmployeeIds: [employeesA[0]],
+    };
+    const preview = await call('post', '/groups/preview', adminToken).send(draft);
+    expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+    const result = (preview.body as { data: StatusOfficerGroupPreviewDto }).data;
+    // Branch A's three employed, less the one excluded, plus the one named from branch B; the
+    // person who left is named and still not a member.
+    expect(result.memberCount).toBe(3);
+    expect(result.sample.map((employee) => employee.id).sort()).toEqual(
+      [employeesA[1], employeesA[2], employeeInB].sort(),
+    );
+
+    const created = await call('post', '/groups', adminToken).send(groupBody(draft));
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const dto = (created.body as { data: StatusOfficerGroupDto }).data;
+    expect(dto.memberCount).toBe(3);
+    expect(dto.officers.map((officer) => officer.userId)).toEqual([officerId]);
+    groupId = dto.id;
+    version = dto.version;
+  });
+
+  it('refuses a name another group has', async () => {
+    const res = await call('post', '/groups', adminToken).send(groupBody({ name: 'فرع  أ' }));
+    expect(res.status).toBe(400);
+    expect(codesOf(res.body)).toContain('STATUS_OFFICER_GROUP_NAME_TAKEN');
+  });
+
+  it('refuses an officer who is not an active employee login', async () => {
+    const res = await call('post', '/groups', adminToken).send(
+      groupBody({ name: 'بلا موظف', officerUserIds: [systemLoginId] }),
+    );
+    expect(res.status).toBe(400);
+    expect(codesOf(res.body)).toContain('STATUS_OFFICER_NOT_ACTIVE_EMPLOYEE_LOGIN');
+  });
+
+  it('refuses, and does not offer, the login of an employee who is suspended', async () => {
+    // A suspension may keep the login (`disableLogin: false`): the account is active, the
+    // employee is not serving, and E-4 says such a person settles nobody's days.
+    const suspendedId = await mkUser('so-suspended@ecms.local', branchBId);
+    const offered = async (): Promise<string[]> => {
+      const picker = await call('get', '/people?search=so-suspended', adminToken);
+      expect(picker.status).toBe(200);
+      return (picker.body as { data: { userId: string }[] }).data.map((p) => p.userId);
+    };
+    expect(await offered()).toContain(suspendedId);
+    const user = await UserModel.findById(suspendedId).lean<{ employeeId: Types.ObjectId }>();
+    expect(user).not.toBeNull();
+    await EmployeeModel.updateOne(
+      { _id: (user as { employeeId: Types.ObjectId }).employeeId },
+      { $set: { status: 'suspended' } },
+    );
+
+    const res = await call('post', '/groups', adminToken).send(
+      groupBody({ name: 'موقوف', officerUserIds: [suspendedId] }),
+    );
+    expect(res.status).toBe(400);
+    expect(codesOf(res.body)).toContain('STATUS_OFFICER_NOT_ACTIVE_EMPLOYEE_LOGIN');
+
+    expect(await offered()).not.toContain(suspendedId);
+  });
+
+  it('refuses a caller adding themselves as an officer', async () => {
+    const token = await login('so-hr-org@ecms.local');
+    const created = await call('post', '/groups', token).send(
+      groupBody({ name: 'مجموعتي', officerUserIds: [officerId, hrOrgId] }),
+    );
+    expect(created.status).toBe(400);
+    expect(codesOf(created.body)).toContain('STATUS_OFFICER_SELF_APPOINTMENT');
+
+    const updated = await call('patch', `/groups/${groupId}`, token).send(
+      groupBody({ officerUserIds: [officerId, hrOrgId], version }),
+    );
+    expect(updated.status).toBe(400);
+    expect(codesOf(updated.body)).toContain('STATUS_OFFICER_SELF_APPOINTMENT');
+  });
+
+  it('stays editable by an officer another holder named', async () => {
+    const named = await call('patch', `/groups/${groupId}`, adminToken).send(
+      groupBody({ officerUserIds: [officerId, hrOrgId], version }),
+    );
+    expect(named.status, JSON.stringify(named.body)).toBe(200);
+    version = (named.body as { data: StatusOfficerGroupDto }).data.version;
+
+    const renamed = await call(
+      'patch',
+      `/groups/${groupId}`,
+      await login('so-hr-org@ecms.local'),
+    ).send(groupBody({ name: 'فرع أ — الوردية', officerUserIds: [officerId, hrOrgId], version }));
+    expect(renamed.status, JSON.stringify(renamed.body)).toBe(200);
+    const dto = (renamed.body as { data: StatusOfficerGroupDto }).data;
+    expect(dto.name).toBe('فرع أ — الوردية');
+    expect(dto.version).toBe(version + 1);
+  });
+
+  it('refuses an edit made from a version somebody else has since changed', async () => {
+    const res = await call('patch', `/groups/${groupId}`, adminToken).send(
+      groupBody({ name: 'قديم', version }),
+    );
+    expect(res.status).toBe(409);
+  });
+
+  it('is gone once deleted', async () => {
+    expect((await call('delete', `/groups/${groupId}`, adminToken)).status).toBe(204);
+    expect((await call('get', `/groups/${groupId}`, adminToken)).status).toBe(404);
+    const list = await call('get', '/groups', adminToken);
+    expect((list.body as { data: StatusOfficerGroupDto[] }).data).toEqual([]);
+  });
+});

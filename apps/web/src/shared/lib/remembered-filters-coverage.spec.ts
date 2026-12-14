@@ -458,6 +458,9 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/hr/recruitment/recruitment-form/pages/RecruitmentFormPage.tsx'],
   ['modules/hr/recruitment/screening/pages/ScreeningDetailPage.tsx'],
   ['modules/hr/settings/HiringRequirementsPage.tsx'],
+  // «مسؤولو المواقف»: a tab of HR's settings listing the groups, with no search and no filter; the
+  // filter inside a group's editor is the group's own data, saved with it.
+  ['modules/hr/status-officers/pages/StatusOfficersPage.tsx'],
   ['modules/it/mobile/VehicleCheckPage.tsx'],
   ['modules/it/pages/AssetDetailPage.tsx'],
   ['modules/it/pages/AssetScanPage.tsx'],

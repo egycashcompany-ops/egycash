@@ -239,6 +239,9 @@ describe('a dry run', () => {
       'gold_delivery_receipts',
       'gold_receiving_receipts',
       'gold_transfers',
+      // «مسؤولو المواقف»: HR's configuration of who settles whose days. A named id that is gone
+      // matches nobody, so there is nothing to remove from it.
+      'hr_attendance_status_officer_groups',
       'hr_job_offers',
       // The consumables' stock ledger — every on-hand figure is the sum of its rows.
       'it_consumable_movements',
@@ -375,8 +378,9 @@ describe('the recruitment pipeline', () => {
     const report = await runReset({ write: false, includeRecruitment: true });
     expect(report.untouched.map((u) => u.collection)).not.toContain('hr_job_offers');
     expect(report.recruitment.map((r) => r.collection)).toContain('hr_job_offers');
-    // The other eighteen are still off limits (seventeen until «عهدة السلاح», SEC-7).
-    expect(report.untouched).toHaveLength(18);
+    // The other nineteen are still off limits (seventeen until «عهدة السلاح», SEC-7, eighteen until
+    // «مسؤولو المواقف»).
+    expect(report.untouched).toHaveLength(19);
   }, 240_000);
 });
 

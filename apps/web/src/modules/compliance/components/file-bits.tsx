@@ -2,16 +2,24 @@
 // labelled action button a file row carries, and opening or saving a file's bytes. The module's own
 // copies of what HR's shelf draws (`folder-file-bits.tsx` there), as the folder drawing is — and
 // every byte comes from the module's own endpoints, which count each opening and download.
-import { type ComplianceAccessAction } from '@ecms/contracts';
+import { type ComplianceAccessAction, type Locale } from '@ecms/contracts';
 import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from '../../../shared/lib/cn';
+import { formatNumber, toReaderNumeral } from '../../../shared/lib/format';
 import { documentBlob, folderCoverBlob } from '../api/compliance-api';
 
-/** A file's size as a person reads it: «1.4 MB», «320 KB». */
-export const sizeOf = (bytes: number): string =>
+/** «1.4 MB»: one decimal always, never grouped — what `toFixed(1)` wrote — in the reader's digits. */
+const MEGABYTES = {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  useGrouping: false,
+} as const;
+
+/** A file's size as a person reads it: «1.4 MB», «320 KB» — in the reader's digits. */
+export const sizeOf = (bytes: number, locale: Locale): string =>
   bytes >= 1024 * 1024
-    ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    ? `${formatNumber(bytes / 1024 / 1024, locale, MEGABYTES)} MB`
+    : `${toReaderNumeral(Math.max(1, Math.round(bytes / 1024)), locale)} KB`;
 
 /** Opens a file in a new tab — a PDF the browser shows itself. Counted as one opening. */
 export const openDocument = async (id: string): Promise<boolean> => {

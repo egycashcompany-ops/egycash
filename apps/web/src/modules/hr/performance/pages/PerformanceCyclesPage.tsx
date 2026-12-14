@@ -22,7 +22,7 @@ import { Dialog } from '../../../../shared/ui/Dialog';
 import { SearchInput } from '../../../../shared/ui';
 import { SEARCH_FITS_TEXT } from '../../recruitment/job-offers/components/OfferFilters';
 import { StatusBadge, type Tone } from '../../../../shared/ui/Badge';
-import { formatDate } from '../../../../shared/lib/format';
+import { formatDate, toReaderNumeral } from '../../../../shared/lib/format';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import {
   useClosePerformanceCycle,
@@ -30,6 +30,7 @@ import {
   usePerformanceCycles,
 } from '../api/performance-queries';
 import { useRememberedFilters } from '../../../../shared/lib/useRememberedFilters';
+import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = [
@@ -59,6 +60,7 @@ const OpenDialog = ({
   onClose: () => void;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const open = useOpenPerformanceCycle();
 
   const submit = async (): Promise<void> => {
@@ -68,9 +70,9 @@ const OpenDialog = ({
         body: { version: cycle.version },
       });
       toast.success(
-        `${t('performance.cycle.opened')} · ${String(result.created)}/${String(result.matched)}` +
+        `${t('performance.cycle.opened')} · ${numeral(result.created)}/${numeral(result.matched)}` +
           (result.unassigned > 0
-            ? ` · ${t('performance.cycle.unassigned')}: ${String(result.unassigned)}`
+            ? ` · ${t('performance.cycle.unassigned')}: ${numeral(result.unassigned)}`
             : ''),
       );
       onClose();
@@ -218,14 +220,16 @@ export const PerformanceCyclesPage = (): JSX.Element => {
       // makes «open» visibly the act that creates the work rather than a status somebody sets.
       key: 'reviewCount',
       header: t('performance.cycle.reviewCount'),
-      render: (c) => <span dir="ltr">{c.reviewCount}</span>,
+      render: (c) => <span dir="ltr">{toReaderNumeral(c.reviewCount, locale)}</span>,
     },
     {
       // The scale the round is rated on (D8), shown because a list of rounds on different scales is
       // exactly the thing §8 Q5 warns about — and a column is how somebody notices.
       key: 'scale',
       header: t('performance.cycle.scale'),
-      render: (c) => <span dir="ltr">{`${c.scale.min}–${c.scale.max}`}</span>,
+      render: (c) => (
+        <span dir="ltr">{`${toReaderNumeral(c.scale.min, locale)}–${toReaderNumeral(c.scale.max, locale)}`}</span>
+      ),
     },
     {
       key: 'actions',

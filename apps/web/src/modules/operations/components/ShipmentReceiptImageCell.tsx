@@ -41,6 +41,7 @@ import {
 } from '../../fleet/components/row-action-icons';
 import { fetchShipmentReceiptImage } from '../api/operations-api';
 import { isLockedRow } from '../lib/secured-stage';
+import { readerStamp } from '../lib/shipment-log';
 import {
   useDeleteShipmentReceiptImage,
   useUploadShipmentReceiptImage,
@@ -153,8 +154,8 @@ export const ShipmentReceiptImagePreviewDialog = ({
         size="xl"
         title={t('operations.shipment.receiptImage.title')}
         // The operating day, as the board's own date column prints it — a calendar day, so it is
-        // sliced rather than run through the browser's timezone.
-        description={row === null ? '' : row.collectionDate.slice(0, 10)}
+        // sliced rather than run through the browser's timezone; in the reader's digits.
+        description={row === null ? '' : readerStamp(row.collectionDate.slice(0, 10))}
         footer={
           <>
             <Button variant="secondary" onClick={onClose}>

@@ -16,6 +16,7 @@ import { Link } from 'react-router-dom';
 import { RECRUITMENT_STAGE_KINDS, type RecruitmentStageKind } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { cn } from '../../../../shared/lib/cn';
+import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 import { CheckIcon } from '../../../../shared/ui/icons';
 
 export const RecruitmentStepBar = ({
@@ -38,6 +39,7 @@ export const RecruitmentStepBar = ({
   details?: Partial<Record<RecruitmentStageKind, string>>;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const standing = current ?? viewing;
   const currentIndex = RECRUITMENT_STAGE_KINDS.indexOf(standing);
   const viewingIndex = RECRUITMENT_STAGE_KINDS.indexOf(viewing);
@@ -101,7 +103,7 @@ export const RecruitmentStepBar = ({
                         : 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500',
                   )}
                 >
-                  {done ? <CheckIcon className="h-2.5 w-2.5" /> : i + 1}
+                  {done ? <CheckIcon className="h-2.5 w-2.5" /> : numeral(i + 1)}
                 </span>
                 {/* The current step names itself always; the stage you are on names itself too when
                     it is somewhere else, because that is the whole thing this bar had to say. */}

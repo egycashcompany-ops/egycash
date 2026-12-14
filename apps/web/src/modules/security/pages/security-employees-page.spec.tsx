@@ -28,6 +28,8 @@ import { uiSlice } from '../../../store/uiSlice';
 import { translate } from '../../../platform/localization/i18n';
 import { listKey } from '../../../shared/lib/query-keys';
 import { SecurityEmployeesPage } from './SecurityEmployeesPage';
+import { formatDate } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
 vi.mock('react-dom', async () => {
@@ -260,9 +262,14 @@ describe('«بيانات الموظفين» — the hire date', () => {
     expect(head.slice(hired)).not.toMatch(/<th\b/);
   });
 
-  it('prints the day on the row', () => {
-    // The register's own date formatting, the same the birth date gets.
-    expect(render()).toContain('٢٠١٩');
+  it('prints the day on the row, in the reader’s digits', () => {
+    // The register's own date formatting, the same the birth date gets: Latin by default,
+    // Arabic-Indic for a reader who chose them («الأرقام»).
+    const html = render();
+    expect(formatDate('2019-03-01', 'ar')).toContain('2019');
+    expect(html).toContain(formatDate('2019-03-01', 'ar'));
+    expect(html).not.toContain('٢٠١٩');
+    expect(withReaderDigits('arab', () => render())).toContain('٢٠١٩');
   });
 
   it('offers the two day boxes on the filter bar', () => {

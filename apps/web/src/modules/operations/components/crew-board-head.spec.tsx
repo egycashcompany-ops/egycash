@@ -565,8 +565,7 @@ describe('Round 34 critic — on a phone the count is figures only, beside the t
         <FilteredCount shown={12} total={265} onClear={() => undefined} compact />,
         locale,
       );
-      const figures =
-        locale === 'ar' ? { shown: '١٢', total: '٢٦٥' } : { shown: '12', total: '265' };
+      const figures = { shown: '12', total: '265' };
       const words = t('operations.crewPlan.filter.shown', figures, locale);
       const clear = t('operations.crewPlan.filter.clear', undefined, locale);
       expect(html).toContain(`title="${words}"`);
@@ -579,15 +578,15 @@ describe('Round 34 critic — on a phone the count is figures only, beside the t
       expect(text(button)).toBe('');
       expect(button).toContain('h-[26px] w-[26px] justify-center !px-0');
     }
-    expect(t('operations.crewPlan.filter.shownShort', { shown: '١٢', total: '٢٦٥' })).toBe(
-      '١٢ من ٢٦٥',
+    expect(t('operations.crewPlan.filter.shownShort', { shown: '12', total: '265' })).toBe(
+      '12 من 265',
     );
   });
 
   it('elsewhere (and on «الطاقم الثابت») the count keeps its words, as before', () => {
     const html = render(<FilteredCount shown={12} total={265} onClear={() => undefined} />);
     expect(text(html)).toBe(
-      `${t('operations.crewPlan.filter.shown', { shown: '١٢', total: '٢٦٥' })} ${t('operations.crewPlan.filter.clear')}`,
+      `${t('operations.crewPlan.filter.shown', { shown: '12', total: '265' })} ${t('operations.crewPlan.filter.clear')}`,
     );
     expect(html).not.toContain('sr-only');
     expect(html).not.toContain('aria-label');
@@ -846,11 +845,7 @@ describe('Round 34 H — a past day takes no line of its own: the mark on the to
       const html = render(<RecordMark day={PAST} dayLabel="10/03/2025" lost={3} />, locale);
       const mark = tagOf(html, 'data-crew-record-mark="true"');
       const toggle = tagOf(html, 'data-crew-record-toggle="true"');
-      const unsaved = t(
-        'operations.crewPlan.record.unsaved',
-        { count: locale === 'ar' ? '٣' : '3' },
-        locale,
-      );
+      const unsaved = t('operations.crewPlan.record.unsaved', { count: '3' }, locale);
       expect(mark).toContain('data-crew-record-lost="3"');
       expect(html).not.toContain('title=');
       expect(toggle).toContain('border-amber-300 bg-amber-50 text-amber-900');
@@ -866,7 +861,7 @@ describe('Round 34 H — a past day takes no line of its own: the mark on the to
       );
       expect(html).toMatch(
         new RegExp(
-          `<span aria-hidden="true" data-crew-record-lost-count="true" class="[^"]*">${locale === 'ar' ? '٣' : '3'}</span>`,
+          `<span aria-hidden="true" data-crew-record-lost-count="true" class="[^"]*">3</span>`,
           'u',
         ),
       );

@@ -50,14 +50,18 @@ import {
   type Locale,
 } from '@ecms/contracts';
 import { NO_ZONE_GREY } from './map-colors';
+import { toReaderNumeral } from '../../../shared/lib/format';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
 /**
- * A count as the sheet shows it: Latin digits, no grouping (the cells are plain numbers), and `0`
- * written out — a zero is a fact on this report, never a blank (D7).
+ * A count as the sheet shows it: no grouping (the cells are plain numbers), and `0` written out — a
+ * zero is a fact on this report, never a blank (D7). In the reader's digits («الأرقام»): Latin by
+ * default, Arabic-Indic for an Arabic reader who chose them — the same digits as the page's
+ * «as of» stamp (`formatAsOf`).
  */
-export const reportCount = (value: number): string => String(value);
+export const reportCount = (value: number, locale: Locale): string =>
+  toReaderNumeral(value, locale);
 
 /** One bar of a single-series chart and the cell of the table under it. */
 export interface ReportBar {

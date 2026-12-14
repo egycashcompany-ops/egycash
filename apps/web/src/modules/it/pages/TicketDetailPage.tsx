@@ -32,7 +32,7 @@ import {
   ResetIcon,
   UsersIcon,
 } from '../../../shared/ui/icons';
-import { formatDateTime, localized } from '../../../shared/lib/format';
+import { formatDateTime, localized, toReaderNumeral } from '../../../shared/lib/format';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import {
   useChangeItTicketStatus,
@@ -161,8 +161,8 @@ export const TicketDetailPage = (): JSX.Element => {
   // row, which may have been edited since (§2.6).
   const minutes = (value: number): string =>
     value >= 60
-      ? t('it.priorities.hoursShort', { hours: String(Math.round((value / 60) * 10) / 10) })
-      : t('it.priorities.minutesShort', { minutes: String(value) });
+      ? t('it.priorities.hoursShort', { hours: Math.round((value / 60) * 10) / 10 })
+      : t('it.priorities.minutesShort', { minutes: value });
 
   const commentDisabled = ticket.status === 'cancelled';
 
@@ -299,7 +299,9 @@ export const TicketDetailPage = (): JSX.Element => {
               />
               <Fact
                 label={t('it.tickets.reopenCount')}
-                value={ticket.reopenCount === 0 ? null : String(ticket.reopenCount)}
+                value={
+                  ticket.reopenCount === 0 ? null : toReaderNumeral(ticket.reopenCount, locale)
+                }
               />
               {ticket.assetId !== null && (
                 <div className="sm:col-span-2">

@@ -178,7 +178,7 @@ describe('the unlocated screen for a locate holder', () => {
 
   it('agrees with «تم تحديد موقع n من m»', () => {
     expect(html).toContain(
-      t('atm.map.unlocated.progress').replace('{{done}}', '١').replace('{{total}}', '٤'),
+      t('atm.map.unlocated.progress').replace('{{done}}', '1').replace('{{total}}', '4'),
     );
   });
 
@@ -367,7 +367,7 @@ describe('the link card (DM-46)', () => {
     expect(html.match(/<button/g) ?? []).toHaveLength(1);
     expect(html).toContain(t('atm.map.links.start'));
     expect(html).toContain(
-      t('atm.map.links.progress').replace('{{done}}', '٠').replace('{{total}}', '٣'),
+      t('atm.map.links.progress').replace('{{done}}', '0').replace('{{total}}', '3'),
     );
   });
 });

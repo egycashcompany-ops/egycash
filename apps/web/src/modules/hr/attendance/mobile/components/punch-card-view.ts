@@ -18,6 +18,7 @@ import {
   type MyPunchDto,
 } from '@ecms/contracts';
 import { hasError } from '../../../../../shared/lib/errors';
+import { formatDate, formatDateTime, formatNumber } from '../../../../../shared/lib/format';
 import {
   fixIsFresh,
   fixIsPrecise,
@@ -342,29 +343,27 @@ export const derivePunchCard = (input: PunchCardInput): PunchCardView => {
 
 // ── Words and numbers ────────────────────────────────────────────────────────
 
-/** Western digits in both languages, as everywhere in the app. */
-export const intlLocale = (locale: Locale): string =>
-  locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
+// All in the reader's digits («الأرقام»): Latin unless the reader chose Arabic-Indic.
 
 /** The Cairo wall-clock time of an instant, «08:42» — never the phone's own zone. */
 export const cairoClock = (iso: string, locale: Locale): string =>
-  new Intl.DateTimeFormat(intlLocale(locale), {
+  formatDateTime(iso, locale, {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
     timeZone: 'Africa/Cairo',
-  }).format(new Date(iso));
+  });
 
 /** The work date the server named, «الأحد، 29 نوفمبر 2026» — a calendar day, so read as UTC. */
 export const workDayText = (workDate: string, locale: Locale): string =>
-  new Intl.DateTimeFormat(intlLocale(locale), {
+  formatDate(`${workDate.slice(0, 10)}T00:00:00Z`, locale, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
-  }).format(new Date(`${workDate.slice(0, 10)}T00:00:00Z`));
+  });
 
 /** A count of metres, grouped the reader's way. */
 export const metersText = (meters: number, locale: Locale): string =>
-  new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 0 }).format(meters);
+  formatNumber(meters, locale, { maximumFractionDigits: 0 });

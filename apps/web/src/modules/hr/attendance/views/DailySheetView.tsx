@@ -9,7 +9,7 @@ import { cn } from '../../../../shared/lib/cn';
 import { type ArrivalSlot } from './view-charts';
 import { SheetHero } from './sheet-hero';
 import { AttendanceCanvas, DayStepper, EARLY_INK, FIG, INK, INK2, INK3, PageHeader, PersonAvatar, RowMenu, Sheet, StatusPill, type Tone } from './view-parts';
-import { clock, num, shortDuration, timeSpan } from './view-format';
+import { clock, num, numeral, shortDuration, timeSpan } from './view-format';
 import { useViewLabels } from './view-labels';
 import { SortMenu, StatusSegments } from './toolbar';
 import type { SheetFilter, SheetRow, SheetSort, SheetSortKey, SheetSummary } from './view-types';
@@ -136,7 +136,7 @@ export const DailySheetView = (p: DailySheetViewProps): JSX.Element => {
             </svg>
             {t('filter')}
             {(p.filterCount ?? 0) > 0 && (
-              <bdi className={cn('rounded-full bg-[var(--att-accent)] px-1.5 text-[11px] font-semibold text-white', FIG)}>{p.filterCount}</bdi>
+              <bdi className={cn('rounded-full bg-[var(--att-accent)] px-1.5 text-[11px] font-semibold text-white', FIG)}>{numeral(p.filterCount ?? 0)}</bdi>
             )}
           </button>
           {p.onSort !== undefined && (

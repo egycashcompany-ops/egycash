@@ -5,6 +5,7 @@
 // واستلام الخزينه ممكن تستلم يكون القائد معلمش التسليم، او ان العمليات معملتش التسليم والخزنه تستلم
 // عادي».
 import { describe, expect, it } from 'vitest';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import {
   OPERATIONS_SECURED_RECEIVABLE_STAGES,
   type OperationsSecuredPickedUpBy,
@@ -222,5 +223,12 @@ describe('queueStampText — the time alone today, the day with it otherwise', (
   it('reads the Cairo day, not the UTC one', () => {
     // 23:30 UTC on the 13th is 01:30 on the 14th in Cairo.
     expect(queueStampText('2026-11-13T23:30:00.000Z', '2026-11-14')).toBe('01:30');
+  });
+
+  it('writes the stamp in the reader’s digits («الأرقام»)', () => {
+    expect(withReaderDigits('arab', () => queueStampText(stamp, '2026-11-14'))).toBe('٠٨:١٠');
+    expect(withReaderDigits('arab', () => queueStampText(stamp, '2026-11-15'))).toBe(
+      '٢٠٢٦-١١-١٤ ٠٨:١٠',
+    );
   });
 });

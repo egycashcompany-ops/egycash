@@ -35,7 +35,7 @@ import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { Input, Select } from '../../../shared/ui/form';
 import { cn } from '../../../shared/lib/cn';
-import { formatDate, fullName, localized } from '../../../shared/lib/format';
+import { formatDate, fullName, localized, withLatinFigures } from '../../../shared/lib/format';
 import * as api from '../api/it-api';
 import {
   useItAsset,
@@ -269,41 +269,46 @@ export const ConsumableMovementsPage = (): JSX.Element => {
   const toExcel = async (): Promise<void> => {
     const all = await allRows();
     const context = { t, locale, typeName, branchName, userName: await userNames(all) };
-    saveSheet({
-      name: t('it.nav.consumableMovements'),
-      serialHeader: t('it.export.serial'),
-      header: consumableMovementRegisterHeader(t),
-      rows: all.map((row) => consumableMovementRegisterLine(row, context, '')),
-    });
+    // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+    withLatinFigures(() =>
+      saveSheet({
+        name: t('it.nav.consumableMovements'),
+        serialHeader: t('it.export.serial'),
+        header: consumableMovementRegisterHeader(t),
+        rows: all.map((row) => consumableMovementRegisterLine(row, context, '')),
+      }),
+    );
   };
   const toPdf = (): Promise<boolean> =>
     printItRegister(async () => {
       const all = await allRows();
       const context = { t, locale, typeName, branchName, userName: await userNames(all) };
-      const subtitle = consumableMovementRegisterSubtitle(t, {
-        ...consumableMovementRegisterFilters({
-          locale,
-          kind,
-          typeId,
-          typeName,
-          branchId,
-          branchName,
-          employeeId,
-          employeeLabel,
-          departmentId,
-          departmentName: custodianFilters.departmentName,
-          locationId,
-          locationName: custodianFilters.locationName,
-          assetId,
-          assetLabel,
-          from,
-          to,
-          search,
-          rows: all,
-        }),
-        asOf: formatDate(new Date().toISOString(), locale),
+      return withLatinFigures(() => {
+        const subtitle = consumableMovementRegisterSubtitle(t, {
+          ...consumableMovementRegisterFilters({
+            locale,
+            kind,
+            typeId,
+            typeName,
+            branchId,
+            branchName,
+            employeeId,
+            employeeLabel,
+            departmentId,
+            departmentName: custodianFilters.departmentName,
+            locationId,
+            locationName: custodianFilters.locationName,
+            assetId,
+            assetLabel,
+            from,
+            to,
+            search,
+            rows: all,
+          }),
+          asOf: formatDate(new Date().toISOString(), locale),
+        });
+        return consumableMovementRegisterReport(all, context, subtitle);
       });
-      return consumableMovementRegisterReport(all, context, subtitle);
     }, t('it.export.preparing'));
 
   return (

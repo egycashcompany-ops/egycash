@@ -14,6 +14,7 @@ import {
   zoneEditableFromDetail,
 } from './map-view';
 import { type DraftZone } from './zone-editor';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 const B = 'branch-a';
 const point = (n: number, over: Partial<AtmMapPointDto> = {}): AtmMapPointDto => ({
@@ -140,9 +141,12 @@ describe('distance, areas, edit button', () => {
     expect(meters).toBeGreaterThan(1100);
     expect(meters).toBeLessThan(1120);
     expect(kilometresText(meters, 'en')).toBe('1.1');
-    // In the Arabic UI the figure is in the page's own digits (DM-21), never «8939.2».
-    expect(kilometresText(meters, 'ar')).toBe('١٫١');
-    expect(kilometresText(8_939_200, 'ar')).toBe('٨٬٩٣٩٫٢');
+    // In the Arabic UI the figure is in the page's own digits (DM-21), grouped — never «8939.2»:
+    // Latin by default, Arabic-Indic for a reader who chose them («الأرقام»).
+    expect(kilometresText(meters, 'ar')).toBe('1.1');
+    expect(kilometresText(8_939_200, 'ar')).toBe('8,939.2');
+    expect(withReaderDigits('arab', () => kilometresText(meters, 'ar'))).toBe('١٫١');
+    expect(withReaderDigits('arab', () => kilometresText(8_939_200, 'ar'))).toBe('٨٬٩٣٩٫٢');
   });
 
   it('offers each area once, sorted', () => {

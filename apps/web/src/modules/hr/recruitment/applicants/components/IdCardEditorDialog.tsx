@@ -220,7 +220,7 @@ export const IdCardEditorDialog = ({
           ? null
           : turns === 3
             ? t('applicants.idCard.edit.noteRotateLeft')
-            : t('applicants.idCard.edit.noteRotate', { deg: String(turns * 90) }),
+            : t('applicants.idCard.edit.noteRotate', { deg: turns * 90 }),
         box === null ? null : t('applicants.idCard.edit.noteCrop'),
       ]
         .filter((p): p is string => p !== null)

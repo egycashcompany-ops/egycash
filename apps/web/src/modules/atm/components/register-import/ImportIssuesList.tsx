@@ -6,7 +6,7 @@ import { useAppSelector } from '../../../../store';
 import { useT } from '../../../../platform/localization/useT';
 import { Card, CardBody, CardHeader } from '../../../../shared/ui/Card';
 import { Badge } from '../../../../shared/ui/Badge';
-import { formatNumber } from '../../../../shared/lib/format';
+import { formatNumber, toReaderNumeral } from '../../../../shared/lib/format';
 import { pageOf } from '../../lib/register-import-view';
 import { ClientPager } from './ImportCategoryCard';
 
@@ -60,7 +60,7 @@ export const ImportIssuesList = ({
                   {shown.map(({ key, row, issue }) => (
                     <tr key={key}>
                       <td className={`${TD} tabular-nums`} dir="ltr">
-                        {row.importRow}
+                        {toReaderNumeral(row.importRow, locale)}
                       </td>
                       <td className={TD}>
                         {t(`atm.register.issue.${issue.code}`)}

@@ -35,6 +35,7 @@ import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useProfessionalLicences } from '../api/security-queries';
 import { LicenceEditDialog } from '../components/LicenceEditDialog';
 import { LicenceStepDialog } from '../components/LicenceStepDialog';
+import { useReaderNumeral } from '../../../shared/lib/figure-scope';
 
 const REMEMBERED_FILTERS = ['q', 'status', 'kind', 'before', 'size', 'sort'] as const;
 const DEFAULT_PAGE_SIZE = 25;
@@ -55,6 +56,7 @@ const STATUS_TONE: Record<
 
 export const SecurityProfessionalLicencesPage = (): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const can = useCan();
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
@@ -170,7 +172,7 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
       key: 'documents',
       header: t('security.professionalLicences.columns.documents'),
       align: 'center',
-      render: (row) => <span className="tabular-nums">{row.documents.length}</span>,
+      render: (row) => <span className="tabular-nums">{numeral(row.documents.length)}</span>,
     },
     {
       key: 'actions',
@@ -201,7 +203,9 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
                 <Badge tone={STATUS_TONE[one]} size="sm">
                   {t(`security.professionalLicences.status.${one}`)}
                 </Badge>
-                <span className="tabular-nums text-slate-500">{atStage.get(one) ?? 0}</span>
+                <span className="tabular-nums text-slate-500">
+                  {numeral(atStage.get(one) ?? 0)}
+                </span>
               </span>
             ))}
           </div>

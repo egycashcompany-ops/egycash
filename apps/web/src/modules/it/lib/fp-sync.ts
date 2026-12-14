@@ -11,7 +11,7 @@ import {
   type Locale,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatDateTime, formatNumber } from '../../../shared/lib/format';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
@@ -72,10 +72,7 @@ export const syncShown = (
 };
 
 const clock = (iso: string, locale: Locale): string =>
-  new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(iso));
+  formatDateTime(iso, locale, { hour: '2-digit', minute: '2-digit' });
 
 /** The words under the bar: the stage, «Synced HH:MM», or the branch server's own message. */
 export const syncLine = (r: ItFpSyncRequestDto, t: T, locale: Locale): string => {

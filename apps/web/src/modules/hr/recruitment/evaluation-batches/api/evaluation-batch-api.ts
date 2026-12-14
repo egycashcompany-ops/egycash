@@ -11,6 +11,7 @@ import {
   type CloseEvaluationBatch,
   type CreateEvaluationBatch,
   type DecideBatchItem,
+  type BatchManualEntryActivityDto,
   type EvaluationBatchDto,
   type EvaluationBatchSummaryDto,
   type IssueEvaluationBatch,
@@ -24,6 +25,7 @@ import {
 import {
   api,
   buildQuery,
+  del,
   get,
   getPage,
   patch,
@@ -159,3 +161,41 @@ export const cancelEvaluationBatch = (
 
 export const bulkEvaluationBatches = (body: BulkEvaluationBatches): Promise<BulkWorkflowResultDto> =>
   post<BulkWorkflowResultDto>('/hr/evaluation-batches/bulk', body);
+
+/** The fields of a person added by hand to one security-check list. */
+export interface ManualEntryInput {
+  name: string;
+  position: string;
+  nationalId: string;
+  address: string;
+  motherName: string;
+}
+
+/** Add a person to THIS list only (multipart: `file` = the front of their national-ID card). */
+export const addBatchManualEntry = (
+  id: string,
+  input: ManualEntryInput,
+  card: File | null,
+  version: number,
+): Promise<EvaluationBatchDto> => {
+  const form = new FormData();
+  form.append('name', input.name.trim());
+  if (input.position.trim() !== '') form.append('position', input.position.trim());
+  form.append('nationalId', input.nationalId.trim());
+  form.append('address', input.address.trim());
+  form.append('motherName', input.motherName.trim());
+  form.append('version', String(version));
+  if (card !== null) form.append('file', card);
+  return upload<EvaluationBatchDto>(`/hr/evaluation-batches/${id}/manual-entries`, form);
+};
+
+export const removeBatchManualEntry = (
+  id: string,
+  entryId: string,
+  version: number,
+): Promise<EvaluationBatchDto> =>
+  del<EvaluationBatchDto>(`/hr/evaluation-batches/${id}/manual-entries/${entryId}`, { version });
+
+/** «السجل» of the hand-added list: who added, removed or opened the card of whom, newest first. */
+export const getBatchManualEntryActivity = (id: string): Promise<BatchManualEntryActivityDto[]> =>
+  get<BatchManualEntryActivityDto[]>(`/hr/evaluation-batches/${id}/manual-entries/activity`);

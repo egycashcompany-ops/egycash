@@ -14,6 +14,8 @@ import { SearchInput } from '../../../../shared/ui/SearchInput';
 import { cn } from '../../../../shared/lib/cn';
 import { BoardIcon, NUM } from '../../../fleet/components/FuelCardBoard';
 import { BRANCH_IMPORT_FILTERS, type BranchImportFilter } from '../../lib/branch-import';
+import { toReaderNumeral } from '../../../../shared/lib/format';
+import { useAppSelector } from '../../../../store';
 
 const W = 'operations.catalogs.branchImport.';
 
@@ -224,6 +226,7 @@ export const BranchImportTable = ({
   onSearch: (search: string) => void;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   return (
     <section
       data-branch-import-table="true"
@@ -250,7 +253,7 @@ export const BranchImportTable = ({
             >
               {t(`${W}filter.${option}`)}
               <span dir="ltr" className={cn(NUM, 'text-[11px] opacity-80')}>
-                {counts[option]}
+                {toReaderNumeral(counts[option], locale)}
               </span>
             </button>
           ))}
@@ -287,7 +290,7 @@ export const BranchImportTable = ({
               >
                 <td className={cn(TD, 'text-center')}>
                   <span dir="ltr" className={cn(NUM, 'text-xs text-slate-400 dark:text-slate-500')}>
-                    {row.row}
+                    {toReaderNumeral(row.row, locale)}
                   </span>
                 </td>
                 <td className={cn(TD, 'font-bold text-slate-900 dark:text-white')}>

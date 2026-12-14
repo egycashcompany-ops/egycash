@@ -5,6 +5,7 @@ import {
   type BatchCandidateDto,
   type BatchDocumentDto,
   type BatchItemDto,
+  type BatchManualEntryDto,
   type BatchPackageDto,
   type EvaluationBatchDto,
   type EvaluationBatchSummaryDto,
@@ -14,6 +15,7 @@ import { type ApplicantDoc } from '../applicants';
 import {
   type BatchDocument,
   type BatchItem,
+  type BatchManualEntry,
   type BatchPackage,
   type EvaluationBatchDoc,
 } from './evaluation-batch.model';
@@ -55,6 +57,18 @@ const documentDto = (d: BatchDocument): BatchDocumentDto => ({
   uploadedAt: d.uploadedAt.toISOString(),
 });
 
+const manualEntryDto = (e: BatchManualEntry): BatchManualEntryDto => ({
+  id: String(e._id),
+  name: e.name,
+  position: e.position ?? null,
+  nationalIdMasked: maskNationalId(e.nationalId),
+  address: e.address,
+  motherName: e.motherName,
+  cardFileId: e.cardFileId == null ? null : String(e.cardFileId),
+  addedBy: e.addedBy == null ? null : String(e.addedBy),
+  addedAt: e.addedAt.toISOString(),
+});
+
 const summaryFields = (doc: EvaluationBatchDoc): EvaluationBatchSummaryDto => ({
   id: String(doc._id),
   code: doc.code,
@@ -90,6 +104,7 @@ export const toEvaluationBatchDto = (doc: EvaluationBatchDoc): EvaluationBatchDt
   ...summaryFields(doc),
   items: (doc.items ?? []).map(batchItemDto),
   returnedDocuments: (doc.returnedDocuments ?? []).map(documentDto),
+  manualEntries: (doc.manualEntries ?? []).map(manualEntryDto),
 });
 
 export const toBatchCandidateDto = (

@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../../platform/localization/useT';
 import { cn } from '../lib/cn';
+import { useReaderNumeral } from '../lib/figure-scope';
 import { Button } from '../ui/Button';
 import { CheckIcon } from '../ui/icons';
 import { CardCamera, liveCameraSupported, type CardSide } from './CardCamera';
@@ -43,34 +44,38 @@ const CardScanIcon = ({ className }: { className?: string }): JSX.Element => (
 type StepState = 'done' | 'current' | 'next';
 
 /** One step of the progress track: done (green tick), the one to do now (brand), or still ahead. */
-const Step = ({ n, label, state }: { n: number; label: string; state: StepState }): JSX.Element => (
-  <li
-    className="flex items-center gap-2.5 lg:shrink-0"
-    aria-current={state === 'current' ? 'step' : undefined}
-  >
-    <span
-      className={cn(
-        'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold transition-all',
-        state === 'done' && 'bg-emerald-500 text-white',
-        state === 'current' &&
-          'bg-brand-600 text-white shadow-md shadow-brand-600/30 ring-4 ring-brand-500/15',
-        state === 'next' && 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
-      )}
+const Step = ({ n, label, state }: { n: number; label: string; state: StepState }): JSX.Element => {
+  // The step's number in the reader's digits («الأرقام»), Latin inside a Latin scope.
+  const numeral = useReaderNumeral();
+  return (
+    <li
+      className="flex items-center gap-2.5 lg:shrink-0"
+      aria-current={state === 'current' ? 'step' : undefined}
     >
-      {state === 'done' ? <CheckIcon className="h-4 w-4" /> : n}
-    </span>
-    <span
-      className={cn(
-        'whitespace-nowrap text-sm font-semibold',
-        state === 'done' && 'text-emerald-700 dark:text-emerald-300',
-        state === 'current' && 'text-slate-900 dark:text-white',
-        state === 'next' && 'text-slate-500 dark:text-slate-400',
-      )}
-    >
-      {label}
-    </span>
-  </li>
-);
+      <span
+        className={cn(
+          'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold transition-all',
+          state === 'done' && 'bg-emerald-500 text-white',
+          state === 'current' &&
+            'bg-brand-600 text-white shadow-md shadow-brand-600/30 ring-4 ring-brand-500/15',
+          state === 'next' && 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+        )}
+      >
+        {state === 'done' ? <CheckIcon className="h-4 w-4" /> : numeral(n)}
+      </span>
+      <span
+        className={cn(
+          'whitespace-nowrap text-sm font-semibold',
+          state === 'done' && 'text-emerald-700 dark:text-emerald-300',
+          state === 'current' && 'text-slate-900 dark:text-white',
+          state === 'next' && 'text-slate-500 dark:text-slate-400',
+        )}
+      >
+        {label}
+      </span>
+    </li>
+  );
+};
 
 /** The line between two steps, filled once the step before it is done. */
 const Link = ({ filled }: { filled: boolean }): JSX.Element => (

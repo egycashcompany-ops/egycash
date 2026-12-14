@@ -7,8 +7,11 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
 import {
+  maskNationalId,
   platformPermissions,
   SettingKeys,
+  type BatchManualEntryActivityDto,
+  type AuditAction,
   type ApplicantDto,
   type BatchCandidateDto,
   type EvaluationBatchDto,
@@ -31,6 +34,10 @@ import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
 import { bulkEnvelope, counter, envelope, mutated } from './helpers/workflow-envelope';
 import { nextNationalId } from './helpers/national-id';
+import { generatedJpeg } from './helpers/generated-jpeg';
+import { AuditLogModel } from '../../src/platform/audit/audit.model';
+import { fileService } from '../../src/platform/files';
+import { resolveNationalIdCardCategoryId } from '../../src/modules/hr/recruitment/applicants/national-id-card.files';
 
 const PASSWORD = 'Str0ng#Pass!';
 let replSet: MongoMemoryReplSet | null = null;
@@ -933,3 +940,206 @@ describe('a candidate sent back to an earlier stage leaves the batch they were s
     expect(after.counts.voided).toBe(1);
   });
 });
+
+/**
+ * «إضافة شخص للكشف» — a person put on ONE security-check list by hand. Two keys of their own:
+ * `securityCheck.addToList` on top of managing the batch, and `securityCheck.viewIdCard` on top of
+ * seeing it, for that person's card. Every add, removal and card view is its own audit act, with
+ * the national ID masked.
+ */
+describe('a person added by hand to a security-check list', () => {
+  /** Manages and sees security batches (and applicants) — but holds neither of the list's keys. */
+  let officerToken = '';
+  /** The same, plus `securityCheck.addToList`. */
+  let keeperToken = '';
+  let keeperId = '';
+  /** Sees security batches, plus `securityCheck.viewIdCard`. */
+  let viewerToken = '';
+  let viewerId = '';
+
+  const AUDIT_ACTS: AuditAction[] = ['batchManualEntryAdded', 'batchManualEntryRemoved', 'batchManualEntryCardViewed'];
+
+  beforeAll(async () => {
+    const role = async (en: string, permissionKeys: string[], email: string): Promise<string> => {
+      const created = await rbacService.createRole({ name: { en, ar: en }, permissionKeys }, adminId);
+      const userId = await mkUser(email);
+      await rbacService.ensureAssignment(userId, String(created._id), 'organization');
+      return userId;
+    };
+    const manage = ['securityCheck.view', 'securityCheck.manageBatch', 'applicant.view'];
+    await role('Security officer', manage, 'officer@ecms.local');
+    keeperId = await role('List keeper', [...manage, 'securityCheck.addToList'], 'keeper@ecms.local');
+    viewerId = await role('Card viewer', ['securityCheck.view', 'securityCheck.viewIdCard'], 'viewer@ecms.local');
+    officerToken = await login('officer@ecms.local');
+    keeperToken = await login('keeper@ecms.local');
+    viewerToken = await login('viewer@ecms.local');
+  });
+
+  const add = (batch: EvaluationBatchDto, nationalId: string, token: string) =>
+    request(app)
+      .post(`/api/v1/hr/evaluation-batches/${batch.id}/manual-entries`)
+      .set('Authorization', `Bearer ${token}`)
+      .field('name', 'محمود سيد أحمد علي')
+      .field('position', 'سائق')
+      .field('nationalId', nationalId)
+      .field('address', 'شارع النيل، العجوزة، الجيزة')
+      .field('motherName', 'فاطمة حسن')
+      .field('version', String(batch.version))
+      .attach('file', generatedJpeg(1600, 1000, `card-${nationalId}`), {
+        filename: 'card.jpg',
+        contentType: 'image/jpeg',
+      });
+
+  const remove = (batch: EvaluationBatchDto, entryId: string, token: string) =>
+    request(app)
+      .delete(`/api/v1/hr/evaluation-batches/${batch.id}/manual-entries/${entryId}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({ version: batch.version });
+
+  const openCard = (fileId: string, token: string) =>
+    request(app).get(`/api/v1/hr/recruitment-files/${fileId}/content`).set('Authorization', `Bearer ${token}`);
+
+  /** The batch's list acts in the trail, waiting a moment for the audit write to land. */
+  const listAudit = async (batchId: string, count: number) => {
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const rows = await AuditLogModel.find({
+        'entityRef.moduleId': 'hr',
+        'entityRef.entityType': 'evaluationBatch',
+        'entityRef.entityId': batchId,
+        action: { $in: AUDIT_ACTS },
+      })
+        .sort({ at: 1 })
+        .lean()
+        .exec();
+      if (rows.length >= count) return rows;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(`fewer than ${count} list acts in the trail of ${batchId}`);
+  };
+
+  const fieldOf = (row: { changes: { field: string; new: unknown }[] }, field: string): unknown =>
+    row.changes.find((c) => c.field === field)?.new;
+
+  it('refuses adding or removing without securityCheck.addToList, even to whoever manages the batch (403)', async () => {
+    const batch = await createBatch([(await readyApplicant()).id], 'كشف يدوي — بلا صلاحية');
+    const nationalId = nextNationalId();
+
+    const refused = await add(batch, nationalId, officerToken);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(403);
+    expect((await getBatch(batch.id)).manualEntries).toEqual([]);
+
+    const added = await add(batch, nationalId, adminToken);
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
+    const withEntry = added.body.data as EvaluationBatchDto;
+    const entryId = withEntry.manualEntries[0]?.id ?? '';
+
+    const notRemoved = await remove(withEntry, entryId, officerToken);
+    expect(notRemoved.status, JSON.stringify(notRemoved.body)).toBe(403);
+    expect((await getBatch(batch.id)).manualEntries.map((e) => e.id)).toEqual([entryId]);
+
+    // Nor «السجل»: the batch is theirs to see, the list's activity is not.
+    const activity = await request(app)
+      .get(`/api/v1/hr/evaluation-batches/${batch.id}/manual-entries/activity`)
+      .set('Authorization', `Bearer ${officerToken}`);
+    expect(activity.status).toBe(403);
+  });
+
+  it('with the key, adds and removes — one audit act of its own each, the national ID masked', async () => {
+    const batch = await createBatch([(await readyApplicant()).id], 'كشف يدوي — إضافة وحذف');
+    const nationalId = nextNationalId();
+
+    const added = await add(batch, nationalId, keeperToken);
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
+    const withEntry = added.body.data as EvaluationBatchDto;
+    const [entry] = withEntry.manualEntries;
+    expect(entry).toMatchObject({ name: 'محمود سيد أحمد علي', nationalIdMasked: maskNationalId(nationalId) });
+    expect(entry?.cardFileId).not.toBeNull();
+
+    const removed = await remove(withEntry, entry?.id ?? '', keeperToken);
+    expect(removed.status, JSON.stringify(removed.body)).toBe(200);
+    expect((removed.body.data as EvaluationBatchDto).manualEntries).toEqual([]);
+
+    const rows = await listAudit(batch.id, 2);
+    expect(rows.map((row) => row.action)).toEqual(['batchManualEntryAdded', 'batchManualEntryRemoved']);
+    for (const row of rows) {
+      expect(fieldOf(row, 'batchCode')).toBe(batch.code);
+      expect(fieldOf(row, 'entryId')).toBe(entry?.id);
+      expect(fieldOf(row, 'name')).toBe('محمود سيد أحمد علي');
+      expect(fieldOf(row, 'nationalIdMasked')).toBe(maskNationalId(nationalId));
+      expect(String(row.actor.userId)).toBe(keeperId);
+    }
+    // The whole number is nowhere in the batch's trail.
+    const everything = await AuditLogModel.find({ 'entityRef.entityId': batch.id }).lean().exec();
+    expect(JSON.stringify(everything)).not.toContain(nationalId);
+
+    // «السجل» for the keeper: newest first.
+    const activity = await request(app)
+      .get(`/api/v1/hr/evaluation-batches/${batch.id}/manual-entries/activity`)
+      .set('Authorization', `Bearer ${keeperToken}`);
+    expect(activity.status, JSON.stringify(activity.body)).toBe(200);
+    const acts = activity.body.data as BatchManualEntryActivityDto[];
+    expect(acts.map((a) => a.act)).toEqual(['removed', 'added']);
+    expect(acts[0]).toMatchObject({ entryId: entry?.id, nationalIdMasked: maskNationalId(nationalId) });
+    expect(JSON.stringify(acts)).not.toContain(nationalId);
+  });
+
+  it('opens a hand-added card only with securityCheck.viewIdCard — an applicant card is unaffected; each view audited', async () => {
+    const applicant = await readyApplicant();
+    const batch = await createBatch([applicant.id], 'كشف يدوي — البطاقة');
+    const nationalId = nextNationalId();
+    const added = await add(batch, nationalId, keeperToken);
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
+    const withEntry = added.body.data as EvaluationBatchDto;
+    const cardFileId = withEntry.manualEntries[0]?.cardFileId ?? '';
+
+    // Sees the batch, but not the card: the file does not exist for them.
+    expect((await openCard(cardFileId, officerToken)).status).toBe(404);
+    const shown = await openCard(cardFileId, viewerToken);
+    expect(shown.status).toBe(200);
+    expect(shown.headers['content-type']).toContain('image/jpeg');
+
+    // An applicant's own card, filed under the applicant, opens as it always did.
+    const ctx: AuthContext = {
+      userId: adminId,
+      sessionId: 'seed',
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+      locale: 'en',
+      permissions: { 'file.create': 'organization' },
+      permissionVersion: 1,
+      isPrivileged: true,
+    };
+    const applicantCard = await fileService.upload(
+      ctx,
+      {
+        moduleId: 'hr',
+        entityType: 'applicant',
+        entityId: applicant.id,
+        categoryId: await resolveNationalIdCardCategoryId(),
+        displayName: 'applicant card',
+        visibility: 'private',
+        tags: [],
+      },
+      { originalName: 'front.jpg', mime: 'image/jpeg', size: 64, buffer: generatedJpeg(1600, 1000, 'applicant') },
+    );
+    expect((await openCard(String(applicantCard._id), officerToken)).status).toBe(200);
+
+    // Taken off the list, the person's card stays behind the key.
+    const removed = await remove(withEntry, withEntry.manualEntries[0]?.id ?? '', keeperToken);
+    expect(removed.status).toBe(200);
+    expect((await openCard(cardFileId, officerToken)).status).toBe(404);
+    expect((await openCard(cardFileId, viewerToken)).status).toBe(200);
+
+    const rows = await listAudit(batch.id, 4);
+    const views = rows.filter((row) => row.action === 'batchManualEntryCardViewed');
+    expect(views).toHaveLength(2);
+    expect(views.every((row) => String(row.actor.userId) === viewerId)).toBe(true);
+    expect(fieldOf(views[0] as never, 'nationalIdMasked')).toBe(maskNationalId(nationalId));
+    expect(fieldOf(views[0] as never, 'name')).toBe('محمود سيد أحمد علي');
+    // A view after the removal still names the entry it was.
+    expect(fieldOf(views[1] as never, 'entryId')).toBe(withEntry.manualEntries[0]?.id);
+    expect(JSON.stringify(rows)).not.toContain(nationalId);
+  });
+});
+

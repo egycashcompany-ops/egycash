@@ -325,7 +325,7 @@ const lineOf = (html: string, index: number): string => {
 };
 
 const LAST_READING = ar('it.consumables.counter.lastReading', {
-  reading: '١٢٬٤٠٠',
+  reading: '12,400',
   date: formatDateTime(LAST_AT, 'ar'),
 });
 
@@ -396,7 +396,7 @@ describe('«صرف» — a toner goes onto its printer, with the printer’s cou
     const line = lineOf(html, 0);
     expect(line).toContain(
       ar('it.consumables.counter.belowPrevious', {
-        reading: '١٢٬٤٠٠',
+        reading: '12,400',
         date: formatDateTime(LAST_AT, 'ar'),
       }),
     );
@@ -411,7 +411,7 @@ describe('«صرف» — a toner goes onto its printer, with the printer’s cou
     const html = issue(client());
     expect(html).not.toContain(
       ar('it.consumables.counter.belowPrevious', {
-        reading: '١٢٬٤٠٠',
+        reading: '12,400',
         date: formatDateTime(LAST_AT, 'ar'),
       }),
     );
@@ -443,8 +443,8 @@ describe('«صرف» — a toner goes onto its printer, with the printer’s cou
       type_(1, '12600'),
     ];
     const html = issue(client());
-    expect(lineOf(html, 0)).not.toContain(ar('it.consumables.counter.sameReading', { n: '١' }));
-    expect(lineOf(html, 1)).toContain(ar('it.consumables.counter.sameReading', { n: '١' }));
+    expect(lineOf(html, 0)).not.toContain(ar('it.consumables.counter.sameReading', { n: '1' }));
+    expect(lineOf(html, 1)).toContain(ar('it.consumables.counter.sameReading', { n: '1' }));
     expect(submit(html)).toContain('disabled=""');
     // The same reading on both — one display, one moment — goes.
     opening.events = [
@@ -566,7 +566,7 @@ describe('a toner’s movements — its cartridges and their average', () => {
     movements(qc, TONER, []);
     const html = render(qc, <ConsumableMovementsDialog open onClose={() => {}} item={TONER} />);
     expect(dataAttr(html, 'data-consumable-cartridges')).toEqual([TONER.id]);
-    expect(html).toContain(ar('it.consumables.counter.average', { pages: '٢٬٣٥٠', n: '٢' }));
+    expect(html).toContain(ar('it.consumables.counter.average', { pages: '2,350', n: '2' }));
     expect(html).toContain(ar('it.consumables.counter.latestOfItem'));
     expect(dataAttr(html, 'data-counter-pages')).toEqual(['2500']);
     // The ledger's own column, on a toner.
@@ -633,7 +633,7 @@ describe('the ledger’s «قراءة العداد»', () => {
     const html = render(qc, <AssetConsumablesCard assetId={PRINTER.id} />, STORE);
     expect(html).toContain(ar('it.consumables.movements.columns.counter'));
     expect(dataAttr(html, 'data-counter-reading')).toEqual(['12400', '0']);
-    expect(html).toContain('١٢٬٤٠٠');
+    expect(html).toContain('12,400');
     expect(html.split(`>${ar('it.consumables.counter.resetBadge')}<`).length - 1).toBe(1);
   });
 });

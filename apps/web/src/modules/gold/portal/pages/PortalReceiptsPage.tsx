@@ -2,8 +2,9 @@
 //
 // Only confirmed documents reach here: a draft is work the vault has not committed to, and a
 // customer counting it as theirs would be counting metal that has not moved.
-import { type GoldPortalReceiptDto } from '@ecms/contracts';
+import { type GoldPortalReceiptDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
+import { useAppSelector } from '../../../../store';
 import { type Column } from '../../../../shared/ui/DataTable';
 import { docStatusTone } from '../../components/gold-labels';
 import { StatusBadge } from '../../../../shared/ui/Badge';
@@ -14,6 +15,7 @@ import { portalDocStatusLabel } from '../portal-labels';
 
 const Receipts = ({ kind }: { kind: 'receiving' | 'delivery' }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const [page, setPage] = usePortalPage();
   const params = { page, pageSize: PORTAL_PAGE_SIZE };
   // Both hooks are called unconditionally — hooks cannot be called in a branch — and the one that
@@ -29,7 +31,7 @@ const Receipts = ({ kind }: { kind: 'receiving' | 'delivery' }): JSX.Element => 
   // other portal tables show.
   const columns: Column<GoldPortalReceiptDto>[] = [
     { key: 'number', header: t('gold.receiving.number'), render: (r) => r.receiptNumber },
-    { key: 'date', header: t('gold.common.date'), render: (r) => fmtDate(r.receiptDate) },
+    { key: 'date', header: t('gold.common.date'), render: (r) => fmtDate(r.receiptDate, locale) },
     {
       key: 'rep',
       header: t('gold.portal.representative'),

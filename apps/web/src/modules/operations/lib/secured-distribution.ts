@@ -37,7 +37,7 @@ import {
 } from '@ecms/contracts';
 import { record, startHistory, type UndoHistory } from './crew-undo';
 import { boardFigures } from './day-board';
-import { cairoStamp, ltrIsolate } from './shipment-log';
+import { cairoStamp, ltrIsolate, readerStamp } from './shipment-log';
 
 /** The fields of a distribution row these rules read — the specs build rows with no more. */
 export type DistributionRowFacts = Pick<
@@ -672,12 +672,12 @@ export const vanHandoverRecord = (
 /**
  * When a record's محصنة left the vault, as its van and its card say it — the Cairo clock, whatever
  * the reader's browser zone («10:15»), with the Cairo day before it when that is not the record's
- * own day («2026-11-19 10:15»). Latin figures in a left-to-right isolate, so the Arabic sentence
- * around them never reorders them.
+ * own day («2026-11-19 10:15»). In the reader's digits (`readerStamp`), in a left-to-right
+ * isolate, so the Arabic sentence around them never reorders them.
  */
 export const handoverWhen = (at: string, day: string): string => {
   const { day: on, time } = cairoStamp(at);
-  return ltrIsolate(time === '' ? on : on === day ? time : `${on} ${time}`);
+  return ltrIsolate(readerStamp(time === '' ? on : on === day ? time : `${on} ${time}`));
 };
 
 /** A person's name as the cards print it — «…» where the directory could not name them. */

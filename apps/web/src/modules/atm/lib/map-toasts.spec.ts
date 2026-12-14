@@ -5,6 +5,7 @@ import { type Locale } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { locatedToast, noticeToast, syncDoneToast } from './map-toasts';
 import { NOTICE_KEYS } from './zone-editor';
+import { formatNumber } from '../../../shared/lib/format';
 
 const tr =
   (locale: Locale) =>
@@ -21,8 +22,8 @@ describe('map toasts', () => {
     it(`the sync result keeps all three counts, in the description (${locale})`, () => {
       const words = syncDoneToast({ located: 82, review: 14, unlocated: 20 }, t, locale);
       expect(words.title.length).toBeLessThanOrEqual(TITLE_MAX);
-      const n = (v: number): string =>
-        new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US').format(v);
+      // The reader's digits («الأرقام»): Latin by default, in both languages.
+      const n = (v: number): string => formatNumber(v, locale);
       for (const count of [82, 14, 20]) expect(words.description).toContain(n(count));
     });
 

@@ -24,6 +24,7 @@ import {
   sealSummary,
   sealSummaryText,
 } from './vault-receipt';
+import { withLatinFigures } from '../../../shared/lib/format';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -92,97 +93,101 @@ export const vaultReceiptReport = ({
   amount,
   count,
   when,
-}: VaultReceiptPrintInput): FleetReport => {
-  const draft = taken === null;
-  // After the receipt, the number AS STORED (trimmed; none is none); before it, as typed.
-  const number = draft ? receipt.receiptNumber.trim() : (taken.receiptNumber ?? '');
-  const row = (key: string, value: string): string[] => [t(key), orDash(value)];
-  const side = (branch: string, bank: string): string =>
-    branch.trim() === '' ? '' : bank.trim() === '' ? branch : `${branch} — ${bank}`;
+}: VaultReceiptPrintInput): FleetReport =>
+  // A paper is Latin for everyone, whoever prints it — its dates, its counts, every figure.
+  withLatinFigures(() => {
+    const draft = taken === null;
+    // After the receipt, the number AS STORED (trimmed; none is none); before it, as typed.
+    const number = draft ? receipt.receiptNumber.trim() : (taken.receiptNumber ?? '');
+    const row = (key: string, value: string): string[] => [t(key), orDash(value)];
+    const side = (branch: string, bank: string): string =>
+      branch.trim() === '' ? '' : bank.trim() === '' ? branch : `${branch} — ${bank}`;
 
-  const rows: string[][] = [
-    row('operations.secured.receive.receiptNumber', number),
-    row('operations.shipment.form.mainBank', shipment.mainBank),
-    row('operations.shipment.origin', side(shipment.origin, shipment.originBank)),
-    row('operations.shipment.destination', side(shipment.destination, shipment.destinationBank)),
-    row('operations.shipment.area', shipment.area),
-    ...(shipment.lines.length === 0
-      ? [row('operations.shipment.form.amount', '')]
-      : shipment.lines.map((line) => [
-          t('operations.secured.receive.print.line', { currency: line.currency }),
-          amount(line.amount),
-        ])),
-    row('operations.shipment.form.captain', shipment.captain),
-    row('operations.shipment.form.vehicle', shipment.vehicle),
-    row('operations.board.collectedOn', shipment.collectionDate),
-    row('operations.shipment.deliveryDate', shipment.deliveryDate),
-    row('operations.shipment.notes', shipment.notes),
-    [
-      t('operations.secured.receive.serial'),
-      t(shipment.serialTracked ? 'common.yes' : 'common.no'),
-    ],
-    [
-      t('operations.secured.receive.bags'),
-      receipt.bagCount === 0
-        ? count(0)
-        : t('operations.secured.receive.print.bags', {
-            count: count(receipt.bagCount),
-            per: count(receipt.bagSealsPerBag),
+    const rows: string[][] = [
+      row('operations.secured.receive.receiptNumber', number),
+      row('operations.shipment.form.mainBank', shipment.mainBank),
+      row('operations.shipment.origin', side(shipment.origin, shipment.originBank)),
+      row('operations.shipment.destination', side(shipment.destination, shipment.destinationBank)),
+      row('operations.shipment.area', shipment.area),
+      ...(shipment.lines.length === 0
+        ? [row('operations.shipment.form.amount', '')]
+        : shipment.lines.map((line) => [
+            t('operations.secured.receive.print.line', { currency: line.currency }),
+            amount(line.amount),
+          ])),
+      row('operations.shipment.form.captain', shipment.captain),
+      row('operations.shipment.form.vehicle', shipment.vehicle),
+      row('operations.board.collectedOn', shipment.collectionDate),
+      row('operations.shipment.deliveryDate', shipment.deliveryDate),
+      row('operations.shipment.notes', shipment.notes),
+      [
+        t('operations.secured.receive.serial'),
+        t(shipment.serialTracked ? 'common.yes' : 'common.no'),
+      ],
+      [
+        t('operations.secured.receive.bags'),
+        receipt.bagCount === 0
+          ? count(0)
+          : t('operations.secured.receive.print.bags', {
+              count: count(receipt.bagCount),
+              per: count(receipt.bagSealsPerBag),
+            }),
+      ],
+      [t('operations.secured.receive.boxes'), count(receipt.boxCount)],
+      [t('operations.secured.receive.cartons'), count(receipt.cartonCount)],
+      [t('operations.secured.receive.bagSeals'), sealsCell(t, receipt.bagSeals, count)],
+      [t('operations.secured.receive.boxSeals'), sealsCell(t, receipt.boxSeals, count)],
+      ...receipt.denominations.map((line) => [
+        t('operations.secured.receive.print.denomination', {
+          value: denominationLabel(line.value),
+        }),
+        t('operations.secured.receive.print.notes', {
+          count: count(line.count),
+          amount: amount(denominationsTotal([line])),
+        }),
+      ]),
+    ];
+
+    return {
+      title: draft
+        ? t('operations.secured.receive.print.titleDraft')
+        : t('operations.secured.receive.print.title'),
+      department: t('operations.secured.receive.print.department'),
+      subtitle: draft
+        ? t('operations.secured.receive.print.draftNote')
+        : t('operations.secured.receive.print.takenNote', {
+            at: when(taken.receivedAt),
+            name: taken.receivedByName ?? '—',
           }),
-    ],
-    [t('operations.secured.receive.boxes'), count(receipt.boxCount)],
-    [t('operations.secured.receive.cartons'), count(receipt.cartonCount)],
-    [t('operations.secured.receive.bagSeals'), sealsCell(t, receipt.bagSeals, count)],
-    [t('operations.secured.receive.boxSeals'), sealsCell(t, receipt.boxSeals, count)],
-    ...receipt.denominations.map((line) => [
-      t('operations.secured.receive.print.denomination', { value: denominationLabel(line.value) }),
-      t('operations.secured.receive.print.notes', {
-        count: count(line.count),
-        amount: amount(denominationsTotal([line])),
-      }),
-    ]),
-  ];
-
-  return {
-    title: draft
-      ? t('operations.secured.receive.print.titleDraft')
-      : t('operations.secured.receive.print.title'),
-    department: t('operations.secured.receive.print.department'),
-    subtitle: draft
-      ? t('operations.secured.receive.print.draftNote')
-      : t('operations.secured.receive.print.takenNote', {
-          at: when(taken.receivedAt),
-          name: taken.receivedByName ?? '—',
-        }),
-    header: [
-      t('operations.secured.receive.print.item'),
-      t('operations.secured.receive.print.value'),
-    ],
-    rows,
-    totals: draft
-      ? []
-      : [
-          {
-            label: t('operations.secured.receive.print.receivedBy'),
-            value: taken.receivedByName ?? '—',
-          },
-          {
-            label: t('operations.secured.receive.print.receivedAt'),
-            value: when(taken.receivedAt),
-          },
-        ],
-    // «عدد الورق من كل فئة» adds up to this — the bottom line of the table, as the reports print
-    // theirs. Left out when no note was counted: a total of nothing is not a figure.
-    ...(receipt.denominations.length === 0
-      ? {}
-      : {
-          totalRow: {
-            label: t('operations.secured.receive.denominationsTotal'),
-            value: amount(denominationsTotal(receipt.denominations)),
-          },
-        }),
-    serialHeader: t('operations.reportBoard.serial'),
-    emptyLabel: '—',
-    orientation: 'portrait',
-  };
-};
+      header: [
+        t('operations.secured.receive.print.item'),
+        t('operations.secured.receive.print.value'),
+      ],
+      rows,
+      totals: draft
+        ? []
+        : [
+            {
+              label: t('operations.secured.receive.print.receivedBy'),
+              value: taken.receivedByName ?? '—',
+            },
+            {
+              label: t('operations.secured.receive.print.receivedAt'),
+              value: when(taken.receivedAt),
+            },
+          ],
+      // «عدد الورق من كل فئة» adds up to this — the bottom line of the table, as the reports print
+      // theirs. Left out when no note was counted: a total of nothing is not a figure.
+      ...(receipt.denominations.length === 0
+        ? {}
+        : {
+            totalRow: {
+              label: t('operations.secured.receive.denominationsTotal'),
+              value: amount(denominationsTotal(receipt.denominations)),
+            },
+          }),
+      serialHeader: t('operations.reportBoard.serial'),
+      emptyLabel: '—',
+      orientation: 'portrait',
+    };
+  });

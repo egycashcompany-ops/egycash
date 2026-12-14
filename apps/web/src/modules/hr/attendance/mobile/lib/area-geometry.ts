@@ -34,6 +34,7 @@ import {
   type Locale,
   type UpdateAttendanceArea,
 } from '@ecms/contracts';
+import { formatDateTime, formatNumber } from '../../../../../shared/lib/format';
 
 /** The fields of an area that say where it is — a stored area and a draft both have them. */
 export type AreaGeometry = Pick<AttendanceAreaDto, 'shape' | 'points' | 'center' | 'radiusMeters'>;
@@ -505,24 +506,18 @@ export const draftIsDirty = (area: AttendanceAreaDto | null, draft: AreaDraft): 
 
 // ── Words and numbers ────────────────────────────────────────────────────────
 
-/** Western digits in both languages, as everywhere in the app. */
-export const areaIntlLocale = (locale: Locale): string =>
-  locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
-
-/** A whole number, grouped the reader's way, in Western digits. */
+/** A whole number, grouped the reader's way, in the reader's digits («الأرقام», Latin by default).
+ */
 export const areaNumberText = (n: number, locale: Locale): string =>
-  new Intl.NumberFormat(areaIntlLocale(locale), { maximumFractionDigits: 0 }).format(n);
+  formatNumber(n, locale, { maximumFractionDigits: 0 });
 
-/** When something happened, on Cairo's clock — never the browser's own zone. */
-export const areaDateTimeText = (iso: string, locale: Locale): string => {
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return '—';
-  return new Intl.DateTimeFormat(areaIntlLocale(locale), {
+/** When something happened, on Cairo's clock — never the browser's own zone. «—» when unreadable. */
+export const areaDateTimeText = (iso: string, locale: Locale): string =>
+  formatDateTime(iso, locale, {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone: 'Africa/Cairo',
-  }).format(at);
-};
+  });
 
 /**
  * A name typed by a person, set into a sentence of the other language: wrapped in Unicode

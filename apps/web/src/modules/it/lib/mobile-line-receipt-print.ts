@@ -38,6 +38,7 @@ import {
   receiptSheet,
   type ReceiptWindowLabels,
 } from './custody-receipt-print';
+import { withLatinFigures } from '../../../shared/lib/format';
 
 /** What an eSIM's serial row says: there is no card, so there is no ICCID to print. */
 export const ESIM_SERIAL = 'شريحة إلكترونية (eSIM)';
@@ -82,8 +83,16 @@ const LINE_STYLE = `  .facts { border-collapse: collapse; margin: 0 12mm 1mm; mi
   }
 `;
 
-/** The printable line acknowledgment. Exported for its own test — composing it is where the rules live. */
+/**
+ * The printable line acknowledgment. Exported for its own test — composing it is where the rules
+ * live. Latin for everyone (`withLatinFigures`), as every file the browser makes.
+ */
 export const buildMobileLineReceiptHtml = (
+  paper: ItMobileLineReceiptDocumentDto,
+  labels: Pick<ReceiptWindowLabels, 'print' | 'close'>,
+): string => withLatinFigures(() => lineReceiptHtml(paper, labels));
+
+const lineReceiptHtml = (
   paper: ItMobileLineReceiptDocumentDto,
   labels: Pick<ReceiptWindowLabels, 'print' | 'close'>,
 ): string => {

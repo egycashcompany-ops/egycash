@@ -22,7 +22,7 @@ import { Button } from '../../../../../shared/ui/Button';
 import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../../../shared/ui/states/ErrorState';
 import { cn } from '../../../../../shared/lib/cn';
-import { formatBusinessDateTime, formatDateTime, localized } from '../../../../../shared/lib/format';
+import { formatBusinessDateTime, formatDateTime, localized, toReaderNumeral } from '../../../../../shared/lib/format';
 import { CalendarIcon, CheckIcon, CloseIcon, PlayIcon, UsersIcon } from '../../../../../shared/ui/icons';
 import { PanelList } from '../components/PanelList';
 import { UserName } from '../components/UserName';
@@ -299,7 +299,7 @@ export const InterviewDetailPage = (): JSX.Element => {
                   {iv.rescheduleCount > 0 && (
                     <div className="flex justify-between gap-3">
                       <dt className="text-slate-400">{t('interviews.detail.rescheduled')}</dt>
-                      <dd className="font-medium text-slate-700 dark:text-slate-200">{iv.rescheduleCount}×</dd>
+                      <dd className="font-medium text-slate-700 dark:text-slate-200">{toReaderNumeral(iv.rescheduleCount, locale)}×</dd>
                     </div>
                   )}
                   {iv.notes !== null && iv.notes !== '' && (

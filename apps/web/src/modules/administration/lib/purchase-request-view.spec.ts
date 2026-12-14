@@ -273,7 +273,7 @@ describe('the register’s figures (P2.W2)', () => {
     try {
       for (const westOfGreenwich of [undefined, 'America/New_York']) {
         if (westOfGreenwich !== undefined) process.env.TZ = westOfGreenwich;
-        expect(formatYearMonth('2026-11', 'ar'), westOfGreenwich).toBe('نوفمبر ٢٠٢٦');
+        expect(formatYearMonth('2026-11', 'ar'), westOfGreenwich).toBe('نوفمبر 2026');
         expect(formatYearMonth('2026-01', 'en'), westOfGreenwich).toBe('January 2026');
       }
     } finally {

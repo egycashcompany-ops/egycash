@@ -140,6 +140,7 @@ describe('wipeDeviceCopy', () => {
     for (const [key, value] of [
       ['ecms.theme', 'dark'],
       ['ecms.locale', 'ar'],
+      ['ecms.digits', 'arab'],
       [`ecms.nav.recent.${USER}`, '[]'],
       [`ecms.offlineOffer.${USER}`, '1'],
       ['ecms.session.lastActivityAt', String(NOW)],
@@ -155,7 +156,8 @@ describe('wipeDeviceCopy', () => {
     expect(await readHeader()).toBeNull();
     expect(heldCopyKey()).toBeNull();
     expect(client.getQueryCache().getAll()).toEqual([]);
-    // The theme, the language and the account's keys are the sign-out's, not the wipe's.
+    // The theme, the language, the digits and the account's keys are the sign-out's, not the
+    // wipe's.
     expect(storage.snapshot()).toEqual(before);
     // Every other tab is told.
     expect(posted).toContainEqual({ kind: 'wipe' });

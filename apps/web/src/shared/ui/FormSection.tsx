@@ -4,6 +4,7 @@
 // how a long form reads, not how the product looks.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
+import { useReaderNumeral } from '../lib/figure-scope';
 
 export interface FormSectionItem {
   id: string;
@@ -27,33 +28,37 @@ export const FormSection = ({
   description?: string;
   actions?: ReactNode;
   children: ReactNode;
-}): JSX.Element => (
-  <section
-    id={id}
-    className="scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card transition-shadow focus-within:shadow-md dark:border-slate-800 dark:bg-slate-900"
-  >
-    <header className="flex items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-l from-slate-50/80 to-white px-5 py-3.5 dark:border-slate-800 dark:from-slate-800/40 dark:to-slate-900">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100 dark:bg-brand-950/60 dark:text-brand-300 dark:ring-brand-900">
-          {icon}
-          <span className="absolute -end-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-bold text-white ring-2 ring-white dark:ring-slate-900">
-            {index}
+}): JSX.Element => {
+  // The section's number is an ordinal, in the reader's digits («الأرقام»).
+  const numeral = useReaderNumeral();
+  return (
+    <section
+      id={id}
+      className="scroll-mt-24 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card transition-shadow focus-within:shadow-md dark:border-slate-800 dark:bg-slate-900"
+    >
+      <header className="flex items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-l from-slate-50/80 to-white px-5 py-3.5 dark:border-slate-800 dark:from-slate-800/40 dark:to-slate-900">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 ring-1 ring-brand-100 dark:bg-brand-950/60 dark:text-brand-300 dark:ring-brand-900">
+            {icon}
+            <span className="absolute -end-1.5 -top-1.5 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] font-bold text-white ring-2 ring-white dark:ring-slate-900">
+              {numeral(index)}
+            </span>
           </span>
-        </span>
-        <div className="min-w-0">
-          <h3 className="truncate text-[15px] font-bold text-slate-800 dark:text-slate-100">
-            {title}
-          </h3>
-          {description !== undefined && (
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{description}</p>
-          )}
+          <div className="min-w-0">
+            <h3 className="truncate text-[15px] font-bold text-slate-800 dark:text-slate-100">
+              {title}
+            </h3>
+            {description !== undefined && (
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{description}</p>
+            )}
+          </div>
         </div>
-      </div>
-      {actions !== undefined && <div className="shrink-0">{actions}</div>}
-    </header>
-    {children}
-  </section>
-);
+        {actions !== undefined && <div className="shrink-0">{actions}</div>}
+      </header>
+      {children}
+    </section>
+  );
+};
 
 /** The element that scrolls `el` — the app shell's main pane, or the page itself. */
 const scrollParent = (el: HTMLElement): HTMLElement | null => {
@@ -69,6 +74,7 @@ const JUMP_GAP = 12;
 
 /** Sticky chips for the form's sections: the one on screen is highlighted; a click jumps to it. */
 export const FormSectionNav = ({ items }: { items: FormSectionItem[] }): JSX.Element => {
+  const numeral = useReaderNumeral();
   const [active, setActive] = useState(items[0]?.id ?? '');
   const navRef = useRef<HTMLElement>(null);
   // While a jump's smooth scroll runs, the sections it passes must not steal the highlight.
@@ -186,7 +192,7 @@ export const FormSectionNav = ({ items }: { items: FormSectionItem[] }): JSX.Ele
                   active === item.id ? 'bg-white/20' : 'bg-slate-100 dark:bg-slate-800',
                 )}
               >
-                {i + 1}
+                {numeral(i + 1)}
               </span>
               {item.label}
             </button>

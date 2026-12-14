@@ -9,7 +9,7 @@ import { useState } from 'react';
 import { cn } from '../../../../shared/lib/cn';
 import { useT } from '../../../../platform/localization/useT';
 import { FIG, INK, INK2, INK3, SOFT, type Tone } from './view-parts';
-import { dayLabel, num } from './view-format';
+import { dayLabel, num, numeral } from './view-format';
 import type { EmployeeDay, ScanEntry } from './view-types';
 
 /** A day with this many check-ins or check-outs (or more) is marked as heavy. */
@@ -79,7 +79,7 @@ export const RepeatScansLog = ({ days, locale }: { days: EmployeeDay[]; locale: 
                     <tr key={`${s.time}-${i}`} className="border-t border-[color:var(--att-line)]">
                       <td className={cn('py-1.5 font-semibold', FIG, INK)}>
                         {s.time}
-                        {s.dayOffset > 0 && <sup className={cn('ms-0.5 text-[9.5px]', INK3)}>+{s.dayOffset}</sup>}
+                        {s.dayOffset > 0 && <sup className={cn('ms-0.5 text-[9.5px]', INK3)}>+{numeral(s.dayOffset)}</sup>}
                       </td>
                       <td className={cn('py-1.5', INK2)}>{t(`attendanceView.dir.${s.direction}`)}</td>
                       <td className={cn('py-1.5', INK3)}>{s.device ?? t(`attendanceView.source.${s.source}`)}</td>

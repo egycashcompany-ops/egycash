@@ -3,7 +3,8 @@
 // The shape is the one `NavLayoutToggle` established: the account is asked first, and the response
 // — the whole `me` — goes back into the store, so the shell never shows one thing while the record
 // says another. What P9-B adds is that `locale` and `theme` also drive CLIENT state (the locale
-// slice, the ui slice), and those are applied optimistically: waiting for a round trip before the
+// slice, the ui slice) — and «الأرقام» (`digits`, the digits slice) since 8 December 2026 — and
+// those are applied optimistically: waiting for a round trip before the
 // language flips would make a toggle feel broken on a slow link. If the save fails the local value
 // is put back, so the two never disagree for longer than the request takes.
 //
@@ -12,6 +13,7 @@
 // stops there, exactly as those screens behaved before this phase.
 import { useCallback, useState } from 'react';
 import {
+  type DigitSystem,
   type ThemeMode,
   type Locale,
   type NavLayout,
@@ -19,6 +21,7 @@ import {
 } from '@ecms/contracts';
 import { useAppDispatch, useAppSelector } from '../../store';
 import { signedIn } from '../../store/authSlice';
+import { selectDigits, setDigits } from '../../store/digitsSlice';
 import { setLocale } from '../../store/localeSlice';
 import { setTheme } from '../../store/uiSlice';
 import { updateMyPreferencesRequest } from '../auth/api';
@@ -29,6 +32,8 @@ export interface Preferences {
   locale: Locale;
   theme: ThemeMode;
   navLayout: NavLayout;
+  /** How figures are written in the Arabic UI; `latn` unless the reader chose otherwise. */
+  digits: DigitSystem;
 }
 
 export interface PreferencesApi extends Preferences {
@@ -44,18 +49,20 @@ export const usePreferences = (): PreferencesApi => {
   const me = useAppSelector((state) => state.auth.me);
   const locale = useAppSelector((state) => state.locale.locale);
   const theme = useAppSelector((state) => state.ui.theme);
+  const digits = useAppSelector(selectDigits);
   const [saving, setSaving] = useState(false);
 
-  // The shell reads `navLayout` from the account and nowhere else, so unlike the other two it has
-  // no local value to fall back on and simply defaults the way `buildMe` does.
+  // The shell reads `navLayout` from the account and nowhere else, so unlike the other three it
+  // has no local value to fall back on and simply defaults the way `buildMe` does.
   const navLayout: NavLayout = me?.navLayout ?? 'launchpad';
 
   const save = useCallback(
     (next: UpdateMyPreferences): void => {
-      const previous = { locale, theme };
-      // Local first: the language and the colour scheme change under the user's hand.
+      const previous = { locale, theme, digits };
+      // Local first: the language, the colour scheme and the digits change under the user's hand.
       if (next.locale !== undefined) dispatch(setLocale(next.locale));
       if (next.theme !== undefined) dispatch(setTheme(next.theme));
+      if (next.digits !== undefined) dispatch(setDigits(next.digits));
 
       if (me === null) return; // no account yet — the login screen's toggles end here
       setSaving(true);
@@ -67,12 +74,13 @@ export const usePreferences = (): PreferencesApi => {
           // moves and then silently moves back reads as a bug in the control.
           if (next.locale !== undefined) dispatch(setLocale(previous.locale));
           if (next.theme !== undefined) dispatch(setTheme(previous.theme));
+          if (next.digits !== undefined) dispatch(setDigits(previous.digits));
           toast.error(errorMessage(error, previous.locale));
         })
         .finally(() => setSaving(false));
     },
-    [dispatch, locale, me, theme],
+    [digits, dispatch, locale, me, theme],
   );
 
-  return { locale, theme, navLayout, saving, signedIn: me !== null, save };
+  return { locale, theme, navLayout, digits, saving, signedIn: me !== null, save };
 };

@@ -9,6 +9,7 @@ import { Button, Dialog, EmptyState } from '../../../../shared/ui';
 import { Field, Input, Textarea, Checkbox } from '../../../../shared/ui/form';
 import { SearchableSelect } from '../../../../shared/ui/SearchableSelect';
 import { useLeaveEligibility, useLeaveTypes, useSubmitLeaveRequest } from '../api/leave-queries';
+import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 
 export const RequestLeaveDialog = ({
   open,
@@ -23,6 +24,7 @@ export const RequestLeaveDialog = ({
   onBehalf?: boolean;
 }): JSX.Element | null => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const { data: types } = useLeaveTypes();
   const [typeId, setTypeId] = useState('');
   const [start, setStart] = useState('');
@@ -103,17 +105,17 @@ export const RequestLeaveDialog = ({
           <div className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
             <div className="flex flex-wrap gap-4">
               <span>
-                {t('leave.request.days')}: <strong>{eligibility.days}</strong>
+                {t('leave.request.days')}: <strong>{numeral(eligibility.days)}</strong>
               </span>
               {eligibility.available !== null && (
                 <>
                   <span>
-                    {t('leave.request.available')}: <strong>{eligibility.available}</strong>
+                    {t('leave.request.available')}: <strong>{numeral(eligibility.available)}</strong>
                   </span>
                   <span>
                     {t('leave.request.balanceAfter')}:{' '}
                     <strong className={eligibility.balanceAfter !== null && eligibility.balanceAfter < 0 ? 'text-red-600' : ''}>
-                      {eligibility.balanceAfter}
+                      {eligibility.balanceAfter === null ? null : numeral(eligibility.balanceAfter)}
                     </strong>
                   </span>
                 </>

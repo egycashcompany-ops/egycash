@@ -5,6 +5,7 @@
 // `dir="ltr"` so it reads from AD at the left like the sheet (DEC-19); every label keeps
 // `dir="auto"`. A zero is written `0`, never left blank (D7). Each value cell carries the sheet
 // cell's key (`s1.NXT`, `s3.EGYCASH-1.NBE` …), the same keys the import's 57-number check uses.
+import { useAppSelector } from '../../../../store';
 import { cn } from '../../../../shared/lib/cn';
 import { reportCount } from '../../lib/register-report-view';
 
@@ -41,6 +42,7 @@ export const ReportTable = ({
   columns: ReportTableColumn[];
   rows: ReportTableRow[];
 }): JSX.Element => {
+  const locale = useAppSelector((state) => state.locale.locale);
   const labelled = rows.some((row) => row.label !== null);
   return (
     <div dir="ltr" data-report-table={section} className="overflow-x-auto print:overflow-visible">
@@ -84,7 +86,7 @@ export const ReportTable = ({
                     cell.strong ? STRONG_TEXT : 'text-slate-800 dark:text-slate-100',
                   )}
                 >
-                  {reportCount(cell.value)}
+                  {reportCount(cell.value, locale)}
                 </td>
               ))}
             </tr>

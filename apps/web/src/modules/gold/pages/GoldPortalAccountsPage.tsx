@@ -11,8 +11,14 @@
 import { useMemo, useState, type SVGProps } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
-import { MAX_PAGE_SIZE, type GoldPortalAccountDto, type PageMeta } from '@ecms/contracts';
+import {
+  MAX_PAGE_SIZE,
+  type GoldPortalAccountDto,
+  type PageMeta,
+  type Locale,
+} from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
 import { Can } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
@@ -91,6 +97,7 @@ const PowerIcon = (props: SVGProps<SVGSVGElement>): JSX.Element => (
 
 export const GoldPortalAccountsPage = (): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
   const search = sp.get('q') ?? '';
@@ -199,7 +206,7 @@ export const GoldPortalAccountsPage = (): JSX.Element => {
     {
       key: 'lastLogin',
       header: t('gold.portalAccounts.lastLogin'),
-      render: (r) => (r.lastLoginAt === null ? '—' : fmtDate(r.lastLoginAt)),
+      render: (r) => (r.lastLoginAt === null ? '—' : fmtDate(r.lastLoginAt, locale)),
     },
     {
       key: 'actions',

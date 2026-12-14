@@ -4,9 +4,11 @@
 // email is retained. Platform/system accounts (e.g. the seeded super-admin) carry no employeeId.
 import { Schema, model, type Types } from 'mongoose';
 import {
+  DIGIT_SYSTEMS,
   NAV_LAYOUTS,
   THEME_MODES,
   USER_STATUSES,
+  type DigitSystem,
   type LocalizedString,
   type NavLayout,
   type ThemeMode,
@@ -40,6 +42,8 @@ export interface UserDoc extends BaseDocFields {
     navLayout: NavLayout;
     /** `system` means "follow the device" — resolved by the client, never by the server. */
     theme: ThemeMode;
+    /** «الأرقام» — how the reader's figures are written in the Arabic UI; `latn` is the default. */
+    digits: DigitSystem;
   };
   status: UserStatus;
   organization: {
@@ -124,9 +128,12 @@ const userSchema = new Schema<UserDoc>(
     // holds for `theme`, which every account predates: `buildMe` reads both through `?? `, and a
     // Mongoose default does not apply to a `.lean()` read of a document written before the path
     // existed — which is why the guard there is the thing that actually answers, not this line.
+    // `digits` (8 December 2026) is the same again: no account has it, `buildMe` reads it through
+    // `?? 'latn'`, and Latin is the owner's default for every account, old and new — no migration.
     preferences: {
       navLayout: { type: String, enum: NAV_LAYOUTS, default: 'launchpad' },
       theme: { type: String, enum: THEME_MODES, default: 'system' },
+      digits: { type: String, enum: DIGIT_SYSTEMS, default: 'latn' },
     },
     status: { type: String, enum: USER_STATUSES, default: 'invited' },
     organization: {

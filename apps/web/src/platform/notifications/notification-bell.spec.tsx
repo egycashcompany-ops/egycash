@@ -21,6 +21,8 @@ import { authSlice } from '../../store/authSlice';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { type Locale } from '@ecms/contracts';
+import { withReaderDigits } from '../../shared/lib/reader-digits-fixture';
 import { NotificationBell } from './NotificationBell';
 
 const SOURCE = readFileSync(
@@ -35,14 +37,14 @@ const SOURCE = readFileSync(
  * asserts that a count which reached the query reaches the badge, which is precisely the wiring
  * that was missing.
  */
-const render = (count: number | undefined, signedIn = true): string => {
+const render = (count: number | undefined, signedIn = true, locale: Locale = 'ar'): string => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   if (count !== undefined) client.setQueryData(['notifications', 'unread-count'], { count });
 
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, ui: uiSlice.reducer, auth: authSlice.reducer },
     preloadedState: {
-      locale: { locale: 'ar' as const, dir: 'rtl' as const },
+      locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
       ui: { theme: 'dark' as const, sidebarOpen: false },
       auth: { me: null, status: signedIn ? ('signedIn' as const) : ('signedOut' as const) },
     },
@@ -90,6 +92,30 @@ describe('the unread badge', () => {
     // First paint, cache cold. A badge invented while the answer is still in flight would flicker
     // a wrong number at every page load.
     expect(badgeText(render(undefined))).toBeNull();
+  });
+});
+
+// «الأرقام» — the badge is a count, so it is in the reader's digits (the owner's answer B of
+// 8 December 2026): Latin by default and in English, Arabic-Indic for a reader who chose them.
+describe('the badge in the reader’s digits', () => {
+  it('is Latin for the default reader — «5», «9+»', () => {
+    expect(badgeText(render(5))).toBe('5');
+    expect(badgeText(render(12))).toBe('9+');
+  });
+
+  it('is Arabic-Indic for a reader who chose them — «٥», «٩+»', () => {
+    withReaderDigits('arab', () => {
+      expect(badgeText(render(5))).toBe('٥');
+      expect(badgeText(render(12))).toBe('٩+');
+      expect(badgeText(render(0))).toBeNull();
+    });
+  });
+
+  it('is Latin in English under both choices', () => {
+    withReaderDigits('arab', () => {
+      expect(badgeText(render(5, true, 'en'))).toBe('5');
+      expect(badgeText(render(12, true, 'en'))).toBe('9+');
+    });
   });
 });
 

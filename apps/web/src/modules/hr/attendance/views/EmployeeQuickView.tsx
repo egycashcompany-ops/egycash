@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { cn } from '../../../../shared/lib/cn';
 import { useT } from '../../../../platform/localization/useT';
 import { FIG, INK, INK2, INK3, PersonAvatar, StatusPill, type Tone } from './view-parts';
-import { hm } from './view-format';
+import { hm, numeral, percentText } from './view-format';
 import { useViewLabels } from './view-labels';
 import { DayLegend, DayTimelineList } from './day-timeline';
 import type { EmployeeDay, ViewStatus } from './view-types';
@@ -141,8 +141,8 @@ export const EmployeeQuickView = (p: EmployeeQuickViewProps): JSX.Element => {
 
           {/* FIGURES — four, in words; absent / arrived-only only when there are any. */}
           <div className="mt-4 grid grid-cols-2 overflow-hidden rounded-xl border border-[var(--att-line)] bg-[var(--att-sheet)] lg:grid-cols-4 [&>*]:border-[var(--att-line)] [&>*]:border-b [&>*]:border-e">
-            <Figure label={t('daysPresent')} value={k === null ? null : `${k.daysPresent} ${t('of')} ${k.daysExpected}`} note={k === null ? undefined : `${presence}%`} tone="ok" />
-            <Figure label={t('lateDays')} value={k === null ? null : `${k.lateDays}`} note={k === null || k.lateMinutesTotal === 0 ? undefined : hm(k.lateMinutesTotal, p.locale)} tone="bad" />
+            <Figure label={t('daysPresent')} value={k === null ? null : `${numeral(k.daysPresent)} ${t('of')} ${numeral(k.daysExpected)}`} note={k === null ? undefined : percentText(presence)} tone="ok" />
+            <Figure label={t('lateDays')} value={k === null ? null : numeral(k.lateDays)} note={k === null || k.lateMinutesTotal === 0 ? undefined : hm(k.lateMinutesTotal, p.locale)} tone="bad" />
             <Figure label={t('shortfallCol')} value={k === null ? null : hm(k.shortfallTotal, p.locale)} tone="warn" />
             <Figure label={t('hoursPerDay')} value={k === null ? null : hm(k.avgWorked, p.locale)} tone="ok" />
           </div>
@@ -150,12 +150,12 @@ export const EmployeeQuickView = (p: EmployeeQuickViewProps): JSX.Element => {
             <div className="mt-2 flex flex-wrap gap-2 text-[12px]">
               {k.absentDays > 0 && (
                 <span className="rounded-full bg-[var(--att-bad-soft)] px-2.5 py-1 font-semibold text-[color:var(--att-bad)]">
-                  {t('absentDays')}: <bdi className={FIG}>{k.absentDays}</bdi>
+                  {t('absentDays')}: <bdi className={FIG}>{numeral(k.absentDays)}</bdi>
                 </span>
               )}
               {k.incompleteDays > 0 && (
                 <span className="rounded-full bg-[var(--att-muted-soft)] px-2.5 py-1 font-semibold text-[color:var(--att-ink-2)]">
-                  {tt('attendanceView.checkedInOnly')}: <bdi className={FIG}>{k.incompleteDays}</bdi>
+                  {tt('attendanceView.checkedInOnly')}: <bdi className={FIG}>{numeral(k.incompleteDays)}</bdi>
                 </span>
               )}
             </div>

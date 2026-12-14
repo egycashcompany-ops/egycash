@@ -19,6 +19,7 @@ import { type Locale, type MeDto } from '@ecms/contracts';
 import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { translate } from '../../platform/localization/i18n';
+import { formatNumber } from '../../shared/lib/format';
 import { ZoomableImage } from './components/ZoomableImage';
 import { OPTS_IN_LATIN, fleetSources, zoomableTags } from './fleet-source-scan';
 
@@ -78,10 +79,11 @@ describe('the zoom surface', () => {
 
   it('opens at 100٪, with the picture whole', () => {
     const markup = render();
-    // «١٠٠٪» — the DEFAULT path, which is Operations' (`ShipmentReceiptImageCell`): the readout in
-    // the reader's own digits, and the percent glyph from the catalogue rather than a literal in
-    // the component, because it is not the same glyph in English. Fleet's Latin rule is opt-in
-    // (`latinFigures`, below) precisely so that this stays as it was.
+    // «١٠٠٪» — the DEFAULT path, which is Operations' (`ShipmentReceiptImageCell`): the readout is
+    // the reader's own percentage — their digits, and the percent sign of their number format,
+    // which is not the same glyph in English or in Latin digits. These specs read the app as a
+    // reader who chose Arabic-Indic (`reader-digits-fleet-setup.ts`). Fleet's Latin rule is opt-in
+    // (`latinFigures`, below) precisely so that this stays the reader's.
     expect(markup).toContain('١٠٠٪');
     expect(render('en'), 'and the English one says 100%').toContain('100%');
     expect(markup, 'the transform is the identity at fit').toContain(
@@ -106,8 +108,11 @@ describe('the zoom surface', () => {
 
   it('keeps the default readout in the reader’s own digits — the Operations path', () => {
     expect(readout(render())).toBe(
-      translate('ar', 'fleet.licenseImage.zoomLevel', { value: '١٠٠' }),
+      translate('ar', 'fleet.licenseImage.zoomLevel', {
+        value: formatNumber(1, 'ar', { style: 'percent', maximumFractionDigits: 0 }),
+      }),
     );
+    expect(readout(render())).toContain('١٠٠٪');
     expect(readout(render('en'))).toBe('100%');
   });
 

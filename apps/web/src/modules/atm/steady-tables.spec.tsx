@@ -12,6 +12,7 @@ import { type Locale } from '@ecms/contracts';
 import { localeSlice } from '../../store/localeSlice';
 import { translate } from '../../platform/localization/i18n';
 import { LiveTimerCell } from './components/LiveTimer';
+import { withReaderDigits } from '../../shared/lib/reader-digits-fixture';
 import { RunChip } from './components/settlements/RunChip';
 import { COPY_COLUMN_CLASS } from './lib/board-copy';
 import { maintenanceColumns, replenishmentColumns, sheetColumnClass } from './lib/operation-sheet';
@@ -143,6 +144,16 @@ describe('a time stays on one line', () => {
     );
     expect(html).toContain('00h : 03m : 42s');
     expect(html).toContain(TIME_CELL_CLASS);
+    // «الأرقام»: in the reader's digits, as the done pages' duration is (the letters stay).
+    const arabic = withReaderDigits('arab', () =>
+      renderToStaticMarkup(
+        <LiveTimerCell
+          openedAt="2026-11-03T08:00:00.000Z"
+          now={new Date('2026-11-03T08:03:42Z')}
+        />,
+      ),
+    );
+    expect(arabic).toContain('٠٠h : ٠٣m : ٤٢s');
   });
 
   it('a run’s time on control, the plan and preparation — «10:15 ص» never split after its digits', () => {

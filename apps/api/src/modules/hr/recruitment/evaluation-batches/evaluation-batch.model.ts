@@ -70,6 +70,22 @@ export interface BatchDocument {
   uploadedAt: Date;
 }
 
+/**
+ * A person typed in by hand for THIS security-check list only — not an applicant, never in the
+ * cycle. Prints on the PDF after the applicants, with the front of their card.
+ */
+export interface BatchManualEntry {
+  _id: Types.ObjectId;
+  name: string;
+  position: string | null;
+  nationalId: string;
+  address: string;
+  motherName: string;
+  cardFileId: Types.ObjectId | null;
+  addedBy: Types.ObjectId | null;
+  addedAt: Date;
+}
+
 export interface BatchPackage {
   status: BatchPackageStatus;
   listPdfFileId: Types.ObjectId | null;
@@ -108,6 +124,7 @@ export interface EvaluationBatchDoc extends BaseDocFields {
   counts: BatchCounts;
   package: BatchPackage;
   returnedDocuments: BatchDocument[];
+  manualEntries: BatchManualEntry[];
   issuedAt: Date | null;
   issuedBy: Types.ObjectId | null;
   closedAt: Date | null;
@@ -152,6 +169,17 @@ const documentSchema = new Schema<BatchDocument>(
   },
   { _id: false },
 );
+
+const manualEntrySchema = new Schema<BatchManualEntry>({
+  name: { type: String, required: true },
+  position: { type: String, default: null },
+  nationalId: { type: String, required: true },
+  address: { type: String, required: true },
+  motherName: { type: String, required: true },
+  cardFileId: { type: Schema.Types.ObjectId, default: null },
+  addedBy: { type: Schema.Types.ObjectId, default: null },
+  addedAt: { type: Date, required: true },
+});
 
 const packageSchema = new Schema<BatchPackage>(
   {
@@ -204,6 +232,7 @@ const evaluationBatchSchema = new Schema<EvaluationBatchDoc>(
     counts: { type: countsSchema, default: () => ({}) },
     package: { type: packageSchema, default: () => ({}) },
     returnedDocuments: { type: [documentSchema], default: [] },
+    manualEntries: { type: [manualEntrySchema], default: [] },
     issuedAt: { type: Date, default: null },
     issuedBy: { type: Schema.Types.ObjectId, default: null },
     closedAt: { type: Date, default: null },

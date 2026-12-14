@@ -27,7 +27,7 @@ import { Dialog } from '../../../shared/ui/Dialog';
 import { Field, Input, Select } from '../../../shared/ui/form';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { cn } from '../../../shared/lib/cn';
-import { formatDate, formatDateTime, formatNumber } from '../../../shared/lib/format';
+import { formatDate, formatDateTime, formatNumber, toReaderNumeral } from '../../../shared/lib/format';
 import { AlertIcon } from '../../../shared/ui/icons';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
@@ -210,7 +210,7 @@ export const LeaverFilters = ({
           <option value="">{t('it.fp.lv.filter.all')}</option>
           {check.exitYears.map((y) => (
             <option key={y.year} value={String(y.year)}>
-              {formatNumber(y.year, 'en')} ({formatNumber(y.count, locale)})
+              {toReaderNumeral(y.year, locale)} ({formatNumber(y.count, locale)})
             </option>
           ))}
         </Select>

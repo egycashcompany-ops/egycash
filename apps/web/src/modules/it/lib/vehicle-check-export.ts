@@ -10,10 +10,11 @@
 // One line per report: the car, the branch it was filed under, the day it is for, when it was sent
 // and by whom, then the eleven devices in the owner's order — each in the form's own words, «يعمل»,
 // «لا يعمل» or «لم يُفحص» — then how many failed, the note, and how many photos it holds. In the
-// sheet the two counts are numbers a reader can sum; on paper every figure is in the reader's
-// digits, and an empty box reads «—».
+// sheet the two counts are numbers a reader can sum; on paper every figure is in Latin digits — a
+// file the browser makes is Latin for everyone, whoever makes it (`withLatinFigures`) — and an
+// empty box reads «—».
 import { IT_VEHICLE_CHECK_ITEMS, type ItVehicleCheckDto, type Locale } from '@ecms/contracts';
-import { formatBusinessDateTime, formatNumber } from '../../../shared/lib/format';
+import { formatBusinessDateTime, formatNumber, withLatinFigures } from '../../../shared/lib/format';
 import { type XlsxCell } from '../../../shared/lib/xlsx-writer';
 import { type FleetReport } from '../../fleet/lib/fleet-report-print';
 import { filterLine, itRegisterReport, namedFilter, type Translate } from './register-export';
@@ -70,13 +71,17 @@ const line = <F extends XlsxCell>(
 export const vehicleCheckSheetLine = (
   row: ItVehicleCheckDto,
   context: VehicleCheckRegisterContext,
-): XlsxCell[] => line<number>(row, context, '', (n) => n);
+): XlsxCell[] =>
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() => line<number>(row, context, '', (n) => n));
 
-/** One report as a line of the printed page: every figure in the reader's digits, «—» for nothing. */
+/** One report as a line of the printed page: every figure in Latin digits, «—» for nothing. */
 export const vehicleCheckPaperLine = (
   row: ItVehicleCheckDto,
   context: VehicleCheckRegisterContext,
-): string[] => line<string>(row, context, '—', (n) => formatNumber(n, context.locale));
+): string[] =>
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() => line<string>(row, context, '—', (n) => formatNumber(n, context.locale)));
 
 /** The filters in force, as the printed page names them — `null` where a filter is not set. */
 export interface VehicleCheckRegisterFilters {
@@ -151,16 +156,19 @@ export const vehicleCheckRegisterSubtitle = (
   t: Translate,
   filters: VehicleCheckRegisterFilters & { asOf: string },
 ): string =>
-  filterLine([
-    periodWords(t, filters.from, filters.to),
-    namedFilter(t, filters.branch, { all: 'it.assets.allBranches', one: 'it.export.oneBranch' }),
-    filters.car === null ? null : t('it.vehicleChecks.export.carIs', { code: filters.car }),
-    filters.faults ? t('it.vehicleChecks.export.faultsOnly') : null,
-    filters.device === null
-      ? null
-      : t('it.vehicleChecks.export.deviceIs', { device: filters.device }),
-    t('it.export.asOf', { date: filters.asOf }),
-  ]);
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() =>
+    filterLine([
+      periodWords(t, filters.from, filters.to),
+      namedFilter(t, filters.branch, { all: 'it.assets.allBranches', one: 'it.export.oneBranch' }),
+      filters.car === null ? null : t('it.vehicleChecks.export.carIs', { code: filters.car }),
+      filters.faults ? t('it.vehicleChecks.export.faultsOnly') : null,
+      filters.device === null
+        ? null
+        : t('it.vehicleChecks.export.deviceIs', { device: filters.device }),
+      t('it.export.asOf', { date: filters.asOf }),
+    ]),
+  );
 
 /** The printed register: the company's report form, landscape for nineteen columns. */
 export const vehicleCheckRegisterReport = (
@@ -168,11 +176,14 @@ export const vehicleCheckRegisterReport = (
   context: VehicleCheckRegisterContext,
   subtitle: string,
 ): FleetReport =>
-  itRegisterReport({
-    t: context.t,
-    title: context.t('it.vehicleChecks.title'),
-    header: vehicleCheckRegisterHeader(context.t, context.locale),
-    rows: rows.map((row) => vehicleCheckPaperLine(row, context)),
-    subtitle,
-    orientation: 'landscape',
-  });
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() =>
+    itRegisterReport({
+      t: context.t,
+      title: context.t('it.vehicleChecks.title'),
+      header: vehicleCheckRegisterHeader(context.t, context.locale),
+      rows: rows.map((row) => vehicleCheckPaperLine(row, context)),
+      subtitle,
+      orientation: 'landscape',
+    }),
+  );

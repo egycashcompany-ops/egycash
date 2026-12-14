@@ -11,7 +11,7 @@
 import { type AttendanceDecisionSignalsDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
-import { localized } from '../../../../shared/lib/format';
+import { localized, toReaderNumeral } from '../../../../shared/lib/format';
 
 export const DecisionSignals = ({
   data,
@@ -28,7 +28,7 @@ export const DecisionSignals = ({
         {t('attendance.signals.title')}
       </h2>
       <p className="mb-3 text-xs text-slate-500">
-        {t('attendance.signals.hint', { threshold: String(data.threshold) })}
+        {t('attendance.signals.hint', { threshold: data.threshold })}
       </p>
       <ul className="flex flex-wrap gap-2">
         {data.managers.map((manager) => (
@@ -42,12 +42,12 @@ export const DecisionSignals = ({
           >
             <span className="font-medium">{localized(manager.decidedByName, locale)}</span>{' '}
             <span dir="ltr" className="font-mono">
-              {manager.total}
+              {toReaderNumeral(manager.total, locale)}
             </span>
             {manager.overrodePunch > 0 && (
               <>
                 {' · '}
-                {t('attendance.signals.overrode', { count: String(manager.overrodePunch) })}
+                {t('attendance.signals.overrode', { count: manager.overrodePunch })}
               </>
             )}
           </li>

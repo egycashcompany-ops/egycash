@@ -61,7 +61,7 @@ import {
 import { useT } from '../../../platform/localization/useT';
 import { useCan } from '../../../platform/rbac/Can';
 import { cn } from '../../../shared/lib/cn';
-import { formatAmount } from '../../../shared/lib/format';
+import { formatAmount, formatNumber } from '../../../shared/lib/format';
 import { pluralKey } from '../../../shared/lib/plural';
 import { useAppSelector } from '../../../store';
 import { FILTER_ICON, FilterWithIcon } from '../../fleet/components/FilterWithIcon';
@@ -85,7 +85,7 @@ import {
   type PackagingRead,
   personName,
 } from '../lib/secured-distribution';
-import { ltrIsolate } from '../lib/shipment-log';
+import { ltrIsolate, readerStamp } from '../lib/shipment-log';
 import {
   PACKAGE_KINDS,
   vanCrewGroups,
@@ -141,11 +141,12 @@ export const VAN_GRID =
   'grid grid-cols-[repeat(auto-fill,minmax(min(100%,max(17.5rem,calc((100%_-_2.25rem)/4))),1fr))] items-start gap-3';
 
 /**
- * A count on these screens (R26 critic) — in the figures' face, Latin digits (`formatAmount`), as
- * the money, the van's code and the van card's counts are: one numeral system on the page, and a 0
- * that reads as zero, never as a dot. A crew's NAME («بدون سيارة (n)») keeps the board's own words.
+ * A count on these screens (R26 critic) — in the figures' face, grouped as the money is, and in the
+ * reader's digits («الأرقام», the owner's decision 2: a count follows the reader; money stays
+ * Latin). Latin by default, so a 0 reads as zero. A crew's NAME («بدون سيارة (n)») keeps the
+ * board's own words.
  */
-export const countText = (value: number, locale: Locale): string => formatAmount(value, locale);
+export const countText = (value: number, locale: Locale): string => formatNumber(value, locale);
 
 /**
  * The day's bar — the boards' filter surface (`DARK_FILTER_BAR`'s box and input colours) holding the
@@ -2814,6 +2815,7 @@ export const FilterAreaSelect = ({
   );
 };
 
-/** The delivery day a card names (an overdue one's), year first inside Arabic. */
+/** The delivery day a card names (an overdue one's), year first inside Arabic, in the reader's
+ *  digits. */
 export const dayText = (iso: string | null): string =>
-  iso === null ? '—' : ltrIsolate(iso.slice(0, 10));
+  iso === null ? '—' : ltrIsolate(readerStamp(iso.slice(0, 10)));

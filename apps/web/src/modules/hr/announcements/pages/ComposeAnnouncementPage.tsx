@@ -26,12 +26,14 @@ import { cn } from '../../../../shared/lib/cn';
 import { previewAudience, sendAnnouncement } from '../api/announcement-api';
 import { AudienceBuilder, type AudienceMode } from '../components/AudienceBuilder';
 import { type PickedEmployee } from '../components/EmployeePicker';
+import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 
 const orgOptions = (path: string): Promise<OrgUnitOptionDto[]> =>
   get<OrgUnitOptionDto[]>(`/platform/${path}/options`);
 
 export const ComposeAnnouncementPage = (): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [mode, setMode] = useState<AudienceMode>('filter');
@@ -87,7 +89,7 @@ export const ComposeAnnouncementPage = (): JSX.Element => {
       },
       {
         onSuccess: (dto) => {
-          toast.success(t('hr.announcements.sent', { count: String(dto.recipients) }));
+          toast.success(t('hr.announcements.sent', { count: dto.recipients }));
           setTitle('');
           setBody('');
           setFilter({});
@@ -211,7 +213,7 @@ export const ComposeAnnouncementPage = (): JSX.Element => {
                           : 'border-slate-200 dark:border-slate-700',
                       )}
                     >
-                      <p className="text-2xl font-semibold text-slate-900 dark:text-slate-50">{value}</p>
+                      <p className="text-2xl font-semibold text-slate-900 dark:text-slate-50">{numeral(Number(value))}</p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
                         {t(`hr.announcements.preview.${key}`)}
                       </p>

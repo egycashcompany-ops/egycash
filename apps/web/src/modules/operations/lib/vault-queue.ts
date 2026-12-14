@@ -17,7 +17,7 @@ import {
   OPERATIONS_SECURED_PICKED_UP_STAGES,
   type OperationsVaultQueueShipmentDto,
 } from '@ecms/contracts';
-import { cairoStamp } from './shipment-log';
+import { cairoStamp, readerStamp } from './shipment-log';
 import { rowTint, vaultHoldOf, vaultPickupOf } from './day-board';
 
 /**
@@ -96,14 +96,14 @@ export const vaultQueueCounts = (
 export const VAULT_LEGEND: readonly VaultQueueState[] = ['awaiting', 'pickedUp', 'received'];
 
 /**
- * A stamp under a status badge, in the board's figures (the Cairo clock, Latin digits): the time
+ * A stamp under a status badge, on the Cairo clock, in the reader's digits (`readerStamp`): the time
  * alone when it is TODAY — every receipt on this screen is, and most pickups — and the day before
  * it otherwise, so a pickup confirmed yesterday and still not in the vault says so. Two short
  * columns now share «الحالة»'s width, which a full day on every row would not fit.
  */
 export const queueStampText = (iso: string, today: string): string => {
   const { day, time } = cairoStamp(iso);
-  return day === today && time !== '' ? time : time === '' ? day : `${day} ${time}`;
+  return readerStamp(day === today && time !== '' ? time : time === '' ? day : `${day} ${time}`);
 };
 
 /**

@@ -3,8 +3,9 @@
 // thin bar of the hours worked against the hours the day required, so a glance answers «was he
 // here, when, and did he complete the day» without opening anything.
 import { cn } from '../../../../shared/lib/cn';
+import { readerDateTimeFormat } from '../../../../shared/lib/format';
 import { DOT, FIG, INK, INK2, INK3, StatusIcon, statusTone, type Tone } from './view-parts';
-import { arrow, clock, shortDuration } from './view-format';
+import { arrow, clock, numeral, shortDuration } from './view-format';
 import type { EmployeeDay, ViewStatus } from './view-types';
 
 // «بدل» is drawn like a rest day: a day nobody owed work. «مأمورية» is not here — it is a worked day.
@@ -62,12 +63,13 @@ export const MonthCalendar = ({
     if (list === undefined) months.set(key, [d]);
     else list.push(d);
   }
-  const monthFmt = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+  // The reader's digits («الأرقام»), from the shared formatter's cache.
+  const monthFmt = readerDateTimeFormat(locale, {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
   });
-  const longFmt = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+  const longFmt = readerDateTimeFormat(locale, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -87,7 +89,7 @@ export const MonthCalendar = ({
           >
             <span className={cn('h-2.5 w-2.5 rounded-full', DOT[item.tone])} />
             {item.label}
-            <bdi className={cn('font-semibold', FIG, INK)}>{item.count}</bdi>
+            <bdi className={cn('font-semibold', FIG, INK)}>{numeral(item.count)}</bdi>
           </span>
         ))}
       </div>
@@ -132,7 +134,7 @@ export const MonthCalendar = ({
                     <>
                       <span className="flex items-center justify-between gap-1">
                         <span className={cn('text-[13px] font-bold sm:text-[15px]', FIG, quiet ? INK3 : INK)}>
-                          {Number(d.date.slice(8))}
+                          {numeral(Number(d.date.slice(8)))}
                         </span>
                         {!quiet && <StatusIcon status={d.status} className={GLYPH[tone]} />}
                       </span>

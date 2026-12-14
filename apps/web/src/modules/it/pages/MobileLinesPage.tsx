@@ -54,7 +54,7 @@ import {
 } from '../../../shared/ui/icons';
 import { cn } from '../../../shared/lib/cn';
 import { errorMessage } from '../../../shared/lib/errors';
-import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
+import { formatDate, formatNumber, localized, withLatinFigures } from '../../../shared/lib/format';
 import * as api from '../api/it-api';
 import {
   useItBranchOptions,
@@ -404,31 +404,36 @@ export const MobileLinesPage = (): JSX.Element => {
   const allRows = () => gatherRegister(params, api.listMobileLines);
   const toExcel = async (): Promise<void> => {
     const all = await allRows();
-    saveSheet({
-      name: t('it.nav.mobileLines'),
-      serialHeader: t('it.export.serial'),
-      header: mobileLineRegisterHeader(t),
-      rows: all.map((row) => mobileLineRegisterLine(row, exportContext, '')),
-    });
+    // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+    withLatinFigures(() =>
+      saveSheet({
+        name: t('it.nav.mobileLines'),
+        serialHeader: t('it.export.serial'),
+        header: mobileLineRegisterHeader(t),
+        rows: all.map((row) => mobileLineRegisterLine(row, exportContext, '')),
+      }),
+    );
   };
   const toPdf = (): Promise<boolean> =>
     printItRegister(async () => {
       const all = await allRows();
-      const subtitle = mobileLineRegisterSubtitle(t, {
-        ...mobileLineRegisterFilters({
-          networks,
-          search,
-          status,
-          branchId,
-          branchName,
-          holderId,
-          holderLabel,
-          kind,
-          rows: all,
-        }),
-        asOf: formatDate(new Date().toISOString(), locale),
+      return withLatinFigures(() => {
+        const subtitle = mobileLineRegisterSubtitle(t, {
+          ...mobileLineRegisterFilters({
+            networks,
+            search,
+            status,
+            branchId,
+            branchName,
+            holderId,
+            holderLabel,
+            kind,
+            rows: all,
+          }),
+          asOf: formatDate(new Date().toISOString(), locale),
+        });
+        return mobileLineRegisterReport(all, exportContext, subtitle);
       });
-      return mobileLineRegisterReport(all, exportContext, subtitle);
     }, t('it.export.preparing'));
 
   const actionButton =

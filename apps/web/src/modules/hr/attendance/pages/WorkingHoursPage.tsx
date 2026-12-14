@@ -12,6 +12,7 @@ import { useSaveWorkingHours, useWorkingHours } from '../api/attendance-queries'
 import type { WorkingHoursDepartment } from '../api/attendance-api';
 import { WorkingHoursLog } from '../components/WorkingHoursLog';
 import { AttendanceCanvas, FIG, INK, INK2, INK3, PageHeader, Sheet } from '../views/view-parts';
+import { toReaderDigits, toReaderNumeral } from '../../../../shared/lib/format';
 
 const PRESETS = [8, 9, 10, 12, 24];
 
@@ -126,7 +127,7 @@ export const WorkingHoursPage = (): JSX.Element => {
           <Sheet className="px-5 py-5 sm:px-6">
             <p className={cn('text-[13px] font-medium', INK3)}>{t('attendance.workingHours.companyDefault')}</p>
             <p className={cn('mt-2 flex items-baseline gap-2 text-[44px] font-semibold leading-none', FIG, INK)}>
-              {company === undefined ? '—' : company.hours}
+              {company === undefined ? '—' : toReaderNumeral(company.hours, locale)}
               <span className={cn('text-base font-medium', INK3)}>{t('attendance.workingHours.hours')}</span>
             </p>
             {company !== undefined && (
@@ -157,7 +158,7 @@ export const WorkingHoursPage = (): JSX.Element => {
               onChange={(e) => setSearch(e.target.value)}
             />
             <span className={cn('text-[13px]', INK3)}>
-              <bdi className={FIG}>{visible.length}</bdi> {t('attendance.workingHours.department')}
+              <bdi className={FIG}>{toReaderNumeral(visible.length, locale)}</bdi> {t('attendance.workingHours.department')}
             </span>
           </div>
 
@@ -187,7 +188,7 @@ export const WorkingHoursPage = (): JSX.Element => {
                   <div className="min-w-0">
                     <p className={cn('truncate text-[15px] font-semibold', INK)}>{d.name[locale]}</p>
                     <p className={cn('mt-0.5 text-[12.5px]', INK3)}>
-                      {d.branchName?.[locale] ?? '—'} · <bdi className={FIG}>{d.employees}</bdi> {t('attendance.workingHours.employees')}
+                      {d.branchName?.[locale] ?? '—'} · <bdi className={FIG}>{toReaderNumeral(d.employees, locale)}</bdi> {t('attendance.workingHours.employees')}
                     </p>
                   </div>
 
@@ -245,7 +246,7 @@ export const WorkingHoursPage = (): JSX.Element => {
                               : cn('border-[var(--att-line)] hover:border-[var(--att-line-strong)]', INK2),
                           )}
                         >
-                          {h}
+                          {toReaderNumeral(h, locale)}
                         </button>
                       ))}
                     </div>
@@ -265,7 +266,7 @@ export const WorkingHoursPage = (): JSX.Element => {
                     </label>
                     <span className={cn('text-[12.5px]', INK3)}>
                       {t('attendance.workingHours.ends')}{' '}
-                      <bdi className={cn('font-semibold', FIG, INK)}>{end.time}</bdi>
+                      <bdi className={cn('font-semibold', FIG, INK)}>{toReaderDigits(end.time, locale)}</bdi>
                       {end.nextDay && <span className="ms-1 rounded-md bg-[var(--att-info-soft)] px-1.5 py-px text-[11px] font-semibold text-[color:var(--att-info)]">{t('attendance.workingHours.nextDay')}</span>}
                     </span>
                     {custom && (

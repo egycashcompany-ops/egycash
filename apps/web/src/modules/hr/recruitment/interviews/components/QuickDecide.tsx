@@ -10,6 +10,7 @@ import { Textarea } from '../../../../../shared/ui/form';
 import { CheckIcon, CloseIcon } from '../../../../../shared/ui/icons';
 import { useQuickDecideInterviews } from '../api/interview-queries';
 import { DISPLAY, SHEET } from './InterviewRoom';
+import { useReaderNumeral } from '../../../../../shared/lib/figure-scope';
 
 /** The dialog both entry points use: the outcome is chosen, the note is written here. */
 export const QuickDecideDialog = ({
@@ -36,6 +37,7 @@ export const QuickDecideDialog = ({
   onDone?: () => void;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const [notes, setNotes] = useState('');
   const run = useQuickDecideInterviews(() => {
     onDone?.();
@@ -70,7 +72,7 @@ export const QuickDecideDialog = ({
             }
           >
             {approve ? t('interviews.eval.approve') : t('interviews.eval.reject')}
-            {many && ` (${applicantIds.length})`}
+            {many && ` (${numeral(applicantIds.length)})`}
           </Button>
         </>
       }

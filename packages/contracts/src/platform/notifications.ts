@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number, zod3Record, zod3Url } from '../common/zod-compat.js';
 import { PaginationQuerySchema } from '../common/index.js';
 
 // Notification Service contracts (Sprint 3.3 plan: docs/12-planning/sprint-3.3-plan.md).
@@ -143,7 +144,7 @@ const contentAgreesWithVariables = (
 };
 
 /** Shared by create and update, so one rule cannot drift into two. */
-const withVariableAgreement = <T extends z.ZodTypeAny>(schema: T): z.ZodEffects<T> =>
+const withVariableAgreement = <T extends z.ZodTypeAny>(schema: T): T =>
   schema.superRefine((value, ctx) => {
     const verdict = contentAgreesWithVariables(value as TemplateContent);
     if (verdict.ok) return;
@@ -160,7 +161,7 @@ export const CreateNotificationTemplateSchema = withVariableAgreement(
       body: localizedBody,
       channels: z.array(NotificationChannelSchema).min(1),
       variables: z.array(z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/)).default([]),
-      defaultExpiryHours: z.number().int().min(1).max(8760).nullable().default(null),
+      defaultExpiryHours: zod3Number().check(integer()).min(1).max(8760).nullable().default(null),
     })
     .strict()
     .refine((v) => !v.channels.includes('email') || v.subject !== null, {
@@ -188,7 +189,7 @@ export const UpdateNotificationTemplateSchema = withVariableAgreement(
       body: localizedBody.optional(),
       channels: z.array(NotificationChannelSchema).min(1).optional(),
       variables: z.array(z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/)).optional(),
-      defaultExpiryHours: z.number().int().min(1).max(8760).nullable().optional(),
+      defaultExpiryHours: zod3Number().check(integer()).min(1).max(8760).nullable().optional(),
       status: TemplateStatusSchema.optional(),
     })
     .strict(),
@@ -216,13 +217,13 @@ export const ListNotificationTemplatesQuerySchema = PaginationQuerySchema.extend
 export type ListNotificationTemplatesQuery = z.infer<typeof ListNotificationTemplatesQuerySchema>;
 
 export const PreviewNotificationTemplateSchema = z
-  .object({ data: z.record(z.string(), z.string()).default({}) })
+  .object({ data: zod3Record(z.string(), z.string()).default({}) })
   .strict();
 export type PreviewNotificationTemplate = z.infer<typeof PreviewNotificationTemplateSchema>;
 
 export const TestSendNotificationTemplateSchema = z
   .object({
-    data: z.record(z.string(), z.string()).default({}),
+    data: zod3Record(z.string(), z.string()).default({}),
     channel: NotificationChannelSchema,
   })
   .strict();
@@ -260,8 +261,8 @@ export interface RenderedTemplateDto {
 
 export const ListNotificationsQuerySchema = PaginationQuerySchema.extend({
   unreadOnly: z.coerce.boolean().default(false),
-  entityType: z.string().max(100).optional(),
-  entityId: z.string().max(100).optional(),
+  entityType: z.string().check(utf16Max(100)).optional(),
+  entityId: z.string().check(utf16Max(100)).optional(),
   category: NotificationCategorySchema.optional(),
 }).strict();
 export type ListNotificationsQuery = z.infer<typeof ListNotificationsQuerySchema>;
@@ -340,11 +341,11 @@ export interface NotificationPreferencesDto {
  */
 export const PushSubscriptionInputSchema = z
   .object({
-    endpoint: z.string().url().max(2048),
+    endpoint: z.string().check(zod3Url()).check(utf16Max(2048)),
     keys: z
       .object({
-        p256dh: z.string().min(1).max(255),
-        auth: z.string().min(1).max(255),
+        p256dh: z.string().min(1).check(utf16Max(255)),
+        auth: z.string().min(1).check(utf16Max(255)),
       })
       .strict(),
   })
@@ -352,7 +353,7 @@ export const PushSubscriptionInputSchema = z
 export type PushSubscriptionInput = z.infer<typeof PushSubscriptionInputSchema>;
 
 export const DeletePushSubscriptionSchema = z
-  .object({ endpoint: z.string().url().max(2048) })
+  .object({ endpoint: z.string().check(zod3Url()).check(utf16Max(2048)) })
   .strict();
 export type DeletePushSubscription = z.infer<typeof DeletePushSubscriptionSchema>;
 

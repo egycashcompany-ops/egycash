@@ -17,6 +17,13 @@
 // gold returned all of that because its portal read the same `.lean()` documents the staff screens
 // did. Nothing a customer actually looked at is lost.
 import { z } from 'zod';
+import {
+  integer,
+  utf16Max,
+  utf16Min,
+  zod3CoercedNumber,
+  zod3Number,
+} from '../common/zod-compat.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 import {
   GoldMetalTypeSchema,
@@ -146,16 +153,16 @@ export type GoldPortalListQuery = z.infer<typeof GoldPortalListQuerySchema>;
 
 export const GoldPortalBarsQuerySchema = PaginationQuerySchema.extend({
   metalType: GoldMetalTypeSchema.optional(),
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
 }).strict();
 export type GoldPortalBarsQuery = z.infer<typeof GoldPortalBarsQuerySchema>;
 
 export const GoldPortalMovementQuerySchema = z
   .object({
     metalType: GoldMetalTypeSchema.default('gold'),
-    year: z.coerce.number().int().min(2000).max(2100),
-    fromMonth: z.coerce.number().int().min(1).max(12).default(1),
-    toMonth: z.coerce.number().int().min(1).max(12).default(12),
+    year: zod3CoercedNumber().check(integer()).min(2000).max(2100),
+    fromMonth: zod3CoercedNumber().check(integer()).min(1).max(12).default(1),
+    toMonth: zod3CoercedNumber().check(integer()).min(1).max(12).default(12),
   })
   .strict();
 export type GoldPortalMovementQuery = z.infer<typeof GoldPortalMovementQuerySchema>;
@@ -190,8 +197,8 @@ export interface GoldPortalAccountCreatedDto extends GoldPortalAccountDto {
 }
 
 const portalAccountName = z.object({
-  ar: z.string().trim().min(1).max(120),
-  en: z.string().trim().min(1).max(120),
+  ar: z.string().trim().min(1).check(utf16Max(120)),
+  en: z.string().trim().min(1).check(utf16Max(120)),
 });
 
 export const CreateGoldPortalAccountSchema = z
@@ -203,11 +210,11 @@ export const CreateGoldPortalAccountSchema = z
     username: z
       .string()
       .trim()
-      .min(3)
-      .max(64)
+      .check(utf16Min(3))
+      .check(utf16Max(64))
       .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/),
-    email: z.string().trim().email().max(200).optional(),
-    phone: z.string().trim().min(6).max(30).optional(),
+    email: z.string().trim().email().check(utf16Max(200)).optional(),
+    phone: z.string().trim().check(utf16Min(6)).check(utf16Max(30)).optional(),
   })
   .strict();
 export type CreateGoldPortalAccount = z.infer<typeof CreateGoldPortalAccountSchema>;
@@ -218,9 +225,9 @@ export const UpdateGoldPortalAccountSchema = z
     companyId: objectId().optional(),
     firstName: portalAccountName.optional(),
     lastName: portalAccountName.optional(),
-    email: z.string().trim().email().max(200).nullable().optional(),
-    phone: z.string().trim().min(6).max(30).nullable().optional(),
-    version: z.number().int().min(0),
+    email: z.string().trim().email().check(utf16Max(200)).nullable().optional(),
+    phone: z.string().trim().check(utf16Min(6)).check(utf16Max(30)).nullable().optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateGoldPortalAccount = z.infer<typeof UpdateGoldPortalAccountSchema>;
@@ -228,13 +235,13 @@ export type UpdateGoldPortalAccount = z.infer<typeof UpdateGoldPortalAccountSche
 export const ChangeGoldPortalAccountStatusSchema = z
   .object({
     status: z.enum(['active', 'suspended']),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type ChangeGoldPortalAccountStatus = z.infer<typeof ChangeGoldPortalAccountStatusSchema>;
 
 export const ListGoldPortalAccountsQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   companyId: objectId().optional(),
 }).strict();
 export type ListGoldPortalAccountsQuery = z.infer<typeof ListGoldPortalAccountsQuerySchema>;

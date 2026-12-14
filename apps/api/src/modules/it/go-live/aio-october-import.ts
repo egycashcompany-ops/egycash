@@ -16,6 +16,7 @@
 // NOBODY IS IN THE FILE. «ومش متسلم لحد»: every device goes to the branch's stock, so a row is a
 // serial and the sheet's row number, nothing else.
 import { z } from 'zod';
+import { utf16Max } from '@ecms/contracts';
 import type { ItAssetSpecsSub } from '../assets/asset.model';
 import {
   INVENTORY_BRANCHES,
@@ -31,7 +32,7 @@ export const AioDeviceSchema = z
   .object({
     /** «SN ايجي كاش صف 1» — the file and the row the serial came from; what the report names it by. */
     key: text,
-    serial: text.max(100),
+    serial: text.check(utf16Max(100)),
   })
   .strict();
 export type AioDevice = z.infer<typeof AioDeviceSchema>;

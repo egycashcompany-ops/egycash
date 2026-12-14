@@ -20,6 +20,7 @@
 //     counts it, nothing flags it, and nothing reports on who has lapsed — how long a certificate
 //     is valid, for which roles, and what follows from a lapse are three unstated decisions.
 import { z } from 'zod';
+import { firstCheckedOption, utf16Max } from '../common/zod-compat.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 
 /**
@@ -67,7 +68,7 @@ export const RecordMedicalEventSchema = z
     /** The day it happened, not the day somebody filed it. */
     occurredOn: z.coerce.date(),
     /** Who examined them, as written — most are not ECMS accounts. */
-    provider: z.string().trim().max(200).optional(),
+    provider: z.string().trim().check(utf16Max(200)).optional(),
     verdict: FitnessVerdictSchema.optional(),
     /**
      * The restriction, AS A SENTENCE (D8).
@@ -76,10 +77,10 @@ export const RecordMedicalEventSchema = z
      * the restriction is a verdict nobody can act on — and the person who has to act on it is a
      * manager reading this row, not a machine.
      */
-    restriction: z.string().trim().max(1000).optional(),
+    restriction: z.string().trim().check(utf16Max(1000)).optional(),
     /** What the certificate says, if it says a date. Nothing reads it (D13). */
     validUntil: z.coerce.date().optional(),
-    note: z.string().trim().max(2000).optional(),
+    note: z.string().trim().check(utf16Max(2000)).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -107,7 +108,10 @@ export type RecordMedicalEvent = z.infer<typeof RecordMedicalEventSchema>;
 
 export const ListMedicalEventsQuerySchema = PaginationQuerySchema.extend({
   employeeId: objectId().optional(),
-  type: z.union([MedicalEventTypeSchema, z.array(MedicalEventTypeSchema)]).optional(),
+  type: z
+    .union([MedicalEventTypeSchema, z.array(MedicalEventTypeSchema)])
+    .check(firstCheckedOption())
+    .optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
 }).strict();

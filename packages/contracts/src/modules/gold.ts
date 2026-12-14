@@ -23,6 +23,7 @@
 // Everything else — numbering, the draft → confirmed → reverted lifecycle, drawer counters, the
 // closing-balance arithmetic — is the gold logic verbatim.
 import { z } from 'zod';
+import { integer, utf16Max, zod3CoercedNumber, zod3Number } from '../common/zod-compat.js';
 import { PaginationQuerySchema, listQuery, objectId } from '../common/index.js';
 
 // ── Shared vocabularies (gold config/permissions.js + the models' enums) ────
@@ -83,7 +84,7 @@ interface GoldBranchScoped {
   branchName: string | null;
 }
 
-const optionalText = (max: number) => z.string().trim().max(max).optional();
+const optionalText = (max: number) => z.string().trim().check(utf16Max(max)).optional();
 
 // ── Companies / funds (gold models/Company.js) ─────────────────────────────
 
@@ -107,10 +108,10 @@ export interface GoldCompanyDto {
 }
 
 const companyCore = {
-  name: z.string().trim().min(1).max(200),
+  name: z.string().trim().min(1).check(utf16Max(200)),
   type: GoldCompanyTypeSchema.default('company'),
   phone: optionalText(30),
-  email: z.string().trim().email().max(200).optional(),
+  email: z.string().trim().email().check(utf16Max(200)).optional(),
   status: GoldActiveStatusSchema.default('active'),
   notes: optionalText(2000),
   logoFileId: objectId().optional(),
@@ -128,7 +129,7 @@ export const UpdateGoldCompanySchema = z
     status: GoldActiveStatusSchema.optional(),
     notes: companyCore.notes.nullable(),
     logoFileId: objectId().nullable().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateGoldCompany = z.infer<typeof UpdateGoldCompanySchema>;
@@ -160,7 +161,7 @@ export interface GoldRepresentativeDto {
 
 const representativeCore = {
   companyId: objectId(),
-  fullName: z.string().trim().min(1).max(200),
+  fullName: z.string().trim().min(1).check(utf16Max(200)),
   nationalId: optionalText(30),
   phone: optionalText(30),
   jobTitle: optionalText(120),
@@ -182,7 +183,7 @@ export const UpdateGoldRepresentativeSchema = z
     joinDate: z.coerce.date().nullable().optional(),
     status: GoldActiveStatusSchema.optional(),
     notes: representativeCore.notes.nullable(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateGoldRepresentative = z.infer<typeof UpdateGoldRepresentativeSchema>;
@@ -207,17 +208,17 @@ export interface GoldFloorDto extends GoldBranchScoped {
 
 export const CreateGoldFloorSchema = z
   .object({
-    name: z.string().trim().min(1).max(120),
-    order: z.number().int().min(0).optional(),
+    name: z.string().trim().min(1).check(utf16Max(120)),
+    order: zod3Number().check(integer()).min(0).optional(),
   })
   .strict();
 export type CreateGoldFloor = z.infer<typeof CreateGoldFloorSchema>;
 
 export const UpdateGoldFloorSchema = z
   .object({
-    name: z.string().trim().min(1).max(120).optional(),
-    order: z.number().int().min(0).optional(),
-    version: z.number().int().min(0),
+    name: z.string().trim().min(1).check(utf16Max(120)).optional(),
+    order: zod3Number().check(integer()).min(0).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateGoldFloor = z.infer<typeof UpdateGoldFloorSchema>;
@@ -226,7 +227,7 @@ export type UpdateGoldFloor = z.infer<typeof UpdateGoldFloorSchema>;
 export const ReorderGoldItemsSchema = z
   .object({
     items: z
-      .array(z.object({ id: objectId(), order: z.number().int().min(0) }).strict())
+      .array(z.object({ id: objectId(), order: zod3Number().check(integer()).min(0) }).strict())
       .min(1)
       .max(200),
   })
@@ -287,13 +288,13 @@ export interface GoldDrawerDto {
 
 export const CreateGoldVaultSchema = z
   .object({
-    name: z.string().trim().min(1).max(120),
+    name: z.string().trim().min(1).check(utf16Max(120)),
     /** Optional: the vault name doubles as its code, uniquified server-side (gold behaviour). */
     code: optionalText(120),
     description: optionalText(2000),
     status: GoldVaultStatusSchema.optional(),
     floorId: objectId().nullable().optional(),
-    order: z.number().int().min(0).optional(),
+    order: zod3Number().check(integer()).min(0).optional(),
   })
   .strict();
 export type CreateGoldVault = z.infer<typeof CreateGoldVaultSchema>;
@@ -301,12 +302,12 @@ export type CreateGoldVault = z.infer<typeof CreateGoldVaultSchema>;
 // Metadata only — the layout is changed through generate/reshape, exactly as gold had it.
 export const UpdateGoldVaultSchema = z
   .object({
-    name: z.string().trim().min(1).max(120).optional(),
+    name: z.string().trim().min(1).check(utf16Max(120)).optional(),
     description: optionalText(2000).nullable(),
     status: GoldVaultStatusSchema.optional(),
     floorId: objectId().nullable().optional(),
-    order: z.number().int().min(0).optional(),
-    version: z.number().int().min(0),
+    order: zod3Number().check(integer()).min(0).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateGoldVault = z.infer<typeof UpdateGoldVaultSchema>;
@@ -318,13 +319,13 @@ export const ListGoldVaultsQuerySchema = PaginationQuerySchema.extend({
 export type ListGoldVaultsQuery = z.infer<typeof ListGoldVaultsQuerySchema>;
 
 const layoutCore = {
-  rows: z.coerce.number().int().min(1).max(100),
-  cols: z.coerce.number().int().min(1).max(100),
+  rows: zod3CoercedNumber().check(integer()).min(1).max(100),
+  cols: zod3CoercedNumber().check(integer()).min(1).max(100),
   orientation: GoldOrientationSchema.default('horizontal'),
   horizontalDirection: GoldHDirectionSchema.default('ltr'),
   verticalDirection: GoldVDirectionSchema.default('ttb'),
-  startNumber: z.coerce.number().int().min(1).default(1),
-  drawerWeightLimit: z.coerce.number().min(0).default(0),
+  startNumber: zod3CoercedNumber().check(integer()).min(1).default(1),
+  drawerWeightLimit: zod3CoercedNumber().min(0).default(0),
 };
 
 /** Stateless preview — returns the would-be drawers without persisting anything. */
@@ -400,16 +401,16 @@ export interface GoldBarHistoryDto {
 
 export const CreateGoldBarSchema = z
   .object({
-    serialNumber: z.string().trim().min(1).max(120),
+    serialNumber: z.string().trim().min(1).check(utf16Max(120)),
     companyId: objectId(),
     parentCompanyId: objectId().optional(),
     metalType: GoldMetalTypeSchema.default('gold'),
     brand: optionalText(120),
     purity: optionalText(30),
-    weight: z.coerce.number().min(0),
+    weight: zod3CoercedNumber().min(0),
     sealed: z.boolean().optional(),
-    weightBeforeSeal: z.coerce.number().min(0).optional(),
-    weightAfterSeal: z.coerce.number().min(0).optional(),
+    weightBeforeSeal: zod3CoercedNumber().min(0).optional(),
+    weightAfterSeal: zod3CoercedNumber().min(0).optional(),
     currentVaultId: objectId().optional(),
     currentDrawerId: objectId().optional(),
     notes: optionalText(2000),
@@ -419,23 +420,23 @@ export type CreateGoldBar = z.infer<typeof CreateGoldBarSchema>;
 
 export const UpdateGoldBarSchema = z
   .object({
-    serialNumber: z.string().trim().min(1).max(120).optional(),
+    serialNumber: z.string().trim().min(1).check(utf16Max(120)).optional(),
     companyId: objectId().optional(),
     parentCompanyId: objectId().nullable().optional(),
     metalType: GoldMetalTypeSchema.optional(),
     purity: optionalText(30).nullable(),
     brand: optionalText(120).nullable(),
-    weight: z.coerce.number().min(0).optional(),
+    weight: zod3CoercedNumber().min(0).optional(),
     sealed: z.boolean().optional(),
-    weightBeforeSeal: z.coerce.number().min(0).nullable().optional(),
-    weightAfterSeal: z.coerce.number().min(0).nullable().optional(),
+    weightBeforeSeal: zod3CoercedNumber().min(0).nullable().optional(),
+    weightAfterSeal: zod3CoercedNumber().min(0).nullable().optional(),
     currentVaultId: objectId().nullable().optional(),
     currentDrawerId: objectId().nullable().optional(),
     status: GoldBarStatusSchema.optional(),
     notes: optionalText(2000).nullable(),
     /** Free-text reason recorded on the bar's history entry (gold `changeNote`). */
     changeNote: optionalText(500),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateGoldBar = z.infer<typeof UpdateGoldBarSchema>;
@@ -445,12 +446,12 @@ export const ListGoldBarsQuerySchema = PaginationQuerySchema.extend({
   serialNumber: optionalText(200),
   companyId: listQuery(objectId()),
   metalType: listQuery(GoldMetalTypeSchema),
-  purity: listQuery(z.string().trim().min(1).max(30)),
+  purity: listQuery(z.string().trim().min(1).check(utf16Max(30))),
   status: listQuery(GoldBarStatusSchema),
   vaultId: objectId().optional(),
   drawerId: objectId().optional(),
-  minWeight: z.coerce.number().min(0).optional(),
-  maxWeight: z.coerce.number().min(0).optional(),
+  minWeight: zod3CoercedNumber().min(0).optional(),
+  maxWeight: zod3CoercedNumber().min(0).optional(),
 }).strict();
 export type ListGoldBarsQuery = z.infer<typeof ListGoldBarsQuerySchema>;
 
@@ -532,10 +533,10 @@ export const GoldReceivingLineSchema = z
     serialNumber: optionalText(120),
     metalType: GoldMetalTypeSchema.default('gold'),
     purity: optionalText(30),
-    weight: z.coerce.number().min(0).default(0),
+    weight: zod3CoercedNumber().min(0).default(0),
     brand: optionalText(120),
-    weightBeforePacking: z.coerce.number().min(0).nullable().optional(),
-    weightAfterPacking: z.coerce.number().min(0).nullable().optional(),
+    weightBeforePacking: zod3CoercedNumber().min(0).nullable().optional(),
+    weightAfterPacking: zod3CoercedNumber().min(0).nullable().optional(),
     vaultId: objectId().nullable().optional(),
     drawerId: objectId().nullable().optional(),
   })
@@ -586,7 +587,7 @@ export const UpdateGoldReceivingSchema = z
     ...receivingHeader,
     receiptNumber: optionalText(60),
     lines: z.array(GoldReceivingLineSchema).max(2000).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateGoldReceiving = z.infer<typeof UpdateGoldReceivingSchema>;
@@ -601,7 +602,9 @@ export const ListGoldReceivingQuerySchema = PaginationQuerySchema.extend({
 export type ListGoldReceivingQuery = z.infer<typeof ListGoldReceivingQuerySchema>;
 
 /** Confirm / revert / print carry the version so two operators cannot approve the same draft. */
-export const GoldDocumentActionSchema = z.object({ version: z.number().int().min(0) }).strict();
+export const GoldDocumentActionSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type GoldDocumentAction = z.infer<typeof GoldDocumentActionSchema>;
 
 export interface GoldNextNumberDto {
@@ -675,7 +678,7 @@ export const UpdateGoldDeliverySchema = z
   .object({
     ...deliveryHeader,
     barIds: z.array(objectId()).max(2000).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateGoldDelivery = z.infer<typeof UpdateGoldDeliverySchema>;
@@ -749,7 +752,7 @@ export const UpdateGoldTransferSchema = z
   .object({
     ...transferHeader,
     barIds: z.array(objectId()).max(2000).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateGoldTransfer = z.infer<typeof UpdateGoldTransferSchema>;
@@ -904,9 +907,9 @@ export interface GoldClientBalancesDto {
 export const GoldFundMovementQuerySchema = z
   .object({
     metalType: GoldMetalTypeSchema.default('gold'),
-    year: z.coerce.number().int().min(2000).max(2200).optional(),
-    fromMonth: z.coerce.number().int().min(1).max(12).optional(),
-    toMonth: z.coerce.number().int().min(1).max(12).optional(),
+    year: zod3CoercedNumber().check(integer()).min(2000).max(2200).optional(),
+    fromMonth: zod3CoercedNumber().check(integer()).min(1).max(12).optional(),
+    toMonth: zod3CoercedNumber().check(integer()).min(1).max(12).optional(),
     funds: listQuery(objectId(), 500),
   })
   .strict();

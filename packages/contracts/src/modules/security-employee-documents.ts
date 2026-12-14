@@ -17,6 +17,7 @@
 // manager, no candidate, no `createdBy` — none of it is a security fact, and a seam that handed
 // over the row would be a seam to re-audit every time HR's row grew a field.
 import { z } from 'zod';
+import { utf16Max } from '../common/zod-compat.js';
 import type { LocalizedString } from '../common/index.js';
 
 /**
@@ -73,8 +74,8 @@ export interface SecurityEmployeeDocumentsDto {
  */
 export const UploadSecurityEmployeeDocumentSchema = z
   .object({
-    typeKey: z.string().trim().min(1).max(100),
-    notes: z.string().trim().max(500).optional(),
+    typeKey: z.string().trim().min(1).check(utf16Max(100)),
+    notes: z.string().trim().check(utf16Max(500)).optional(),
   })
   .strict();
 export type UploadSecurityEmployeeDocument = z.infer<typeof UploadSecurityEmployeeDocumentSchema>;

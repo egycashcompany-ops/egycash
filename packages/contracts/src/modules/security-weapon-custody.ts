@@ -19,6 +19,7 @@
 // to «منتهية»: a state that something has to run to keep true is a state that is wrong between
 // runs.
 import { z } from 'zod';
+import { integer, utf16Max, utf16Min, zod3Number } from '../common/zod-compat.js';
 import { PaginationQuerySchema, listQuery, objectId } from '../common/index.js';
 import { isYmd } from '../common/cairo-date.js';
 
@@ -41,13 +42,13 @@ export type WeaponCustodyState = z.infer<typeof WeaponCustodyStateSchema>;
  * somebody ships code. The register folds the values it finds into its filter instead, the same
  * way SEC-1b's filters offer only what the data holds.
  */
-const model = z.string().trim().min(2).max(120);
+const model = z.string().trim().check(utf16Min(2)).check(utf16Max(120));
 
 /**
  * «رقم السلاح». Trimmed and compared exactly — a serial is stamped on the frame, so a register
  * that normalised it would merge two weapons the armourer can tell apart by looking.
  */
-const serial = z.string().trim().min(1).max(60);
+const serial = z.string().trim().min(1).check(utf16Max(60));
 
 export const CreateSecurityWeaponSchema = z
   .object({
@@ -55,7 +56,7 @@ export const CreateSecurityWeaponSchema = z
     model,
     /** Where the weapon lives. Null while it has not been assigned to a branch. */
     branchId: objectId().nullish(),
-    notes: z.string().trim().max(500).nullish(),
+    notes: z.string().trim().check(utf16Max(500)).nullish(),
   })
   .strict();
 export type CreateSecurityWeapon = z.infer<typeof CreateSecurityWeaponSchema>;
@@ -69,8 +70,8 @@ export const UpdateSecurityWeaponSchema = z
   .object({
     model: model.optional(),
     branchId: objectId().nullish(),
-    notes: z.string().trim().max(500).nullish(),
-    version: z.number().int().min(0),
+    notes: z.string().trim().check(utf16Max(500)).nullish(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateSecurityWeapon = z.infer<typeof UpdateSecurityWeaponSchema>;
@@ -84,8 +85,8 @@ export const HandOverSecurityWeaponSchema = z
   .object({
     employeeId: objectId(),
     at: ymd(),
-    note: z.string().trim().max(500).nullish(),
-    version: z.number().int().min(0),
+    note: z.string().trim().check(utf16Max(500)).nullish(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type HandOverSecurityWeapon = z.infer<typeof HandOverSecurityWeaponSchema>;
@@ -94,8 +95,8 @@ export type HandOverSecurityWeapon = z.infer<typeof HandOverSecurityWeaponSchema
 export const ReturnSecurityWeaponSchema = z
   .object({
     at: ymd(),
-    note: z.string().trim().max(500).nullish(),
-    version: z.number().int().min(0),
+    note: z.string().trim().check(utf16Max(500)).nullish(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type ReturnSecurityWeapon = z.infer<typeof ReturnSecurityWeaponSchema>;
@@ -106,7 +107,7 @@ export const ListSecurityWeaponsQuerySchema = PaginationQuerySchema.extend({
    * HR, and matching it here would mean either paging the directory first or keeping a copy that
    * goes stale, exactly as `security-weapon-license.ts` reasons about its own search.
    */
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().check(utf16Max(100)).optional(),
   /** Lists, ORed within each and ANDed between — the shape every filter on SEC-1b took. */
   model: listQuery(model),
   branchId: listQuery(objectId()),

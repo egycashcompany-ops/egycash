@@ -690,10 +690,10 @@ row `action: 'permissionDenied'` then `next(new ForbiddenError())` (`:16-24`). `
 (`:35`) exists for record-dependent permissions. Path params get their own local schema
 (`vehicle.routes.ts:22`): `const IdParamSchema = z.object({ id: objectId() }).strict();`
 
-Zod wiring: `validate({ body?, query?, params? })` (`infrastructure/http/validate.ts:25-61`)
+Zod wiring: `validate({ body?, query?, params? })` (`infrastructure/http/validate.ts:27-63`)
 safe-parses each source, collects `ApiErrorDetail[]` with `field: 'body.rows.missionTypeId'`-style
 paths, throws `ValidationError` on any failure, else stashes `req.validated`. Controllers read it
-through `validated<TBody, TQuery, TParams>(req)` (`:64-67`) — "controllers and services receive
+through `validated<TBody, TQuery, TParams>(req)` (`:66-69`) — "controllers and services receive
 already-parsed, typed input and never re-validate" (`:1-2`).
 
 Response envelope (`infrastructure/http/respond.ts`): success is `{ success: true, data }` at 200

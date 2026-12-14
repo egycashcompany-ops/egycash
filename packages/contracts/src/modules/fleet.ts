@@ -4,6 +4,17 @@
 // level, "in workshop", "current driver") is absent from stored DTOs on purpose — FR-12 makes
 // derived facts query-time facts, and a field that does not exist cannot go stale.
 import { z } from 'zod';
+import {
+  integer,
+  partialKeepAbsent,
+  utf16Max,
+  utf16Min,
+  validBeforeTransform,
+  zod3CoercedNumber,
+  zod3Number,
+  zod3Record,
+  zod3Transform,
+} from '../common/zod-compat.js';
 import { LocalizedStringSchema, type LocalizedString } from '../common/localized.js';
 import {
   MAX_PAGE_SIZE,
@@ -15,7 +26,7 @@ import {
 } from '../common/index.js';
 
 /** Money in EGP. A plain nonnegative number — multi-currency is not a fleet fact. */
-const egp = () => z.number().nonnegative();
+const egp = () => zod3Number().nonnegative();
 
 // ── Vehicle types (catalog + the per-type maintenance rule) ─────────────────
 
@@ -35,7 +46,7 @@ export interface FleetVehicleTypeDto {
 export const CreateFleetVehicleTypeSchema = z
   .object({
     name: LocalizedStringSchema,
-    maintenanceIntervalKm: z.number().int().min(0).default(0),
+    maintenanceIntervalKm: zod3Number().check(integer()).min(0).default(0),
   })
   .strict();
 export type CreateFleetVehicleType = z.infer<typeof CreateFleetVehicleTypeSchema>;
@@ -43,9 +54,9 @@ export type CreateFleetVehicleType = z.infer<typeof CreateFleetVehicleTypeSchema
 export const UpdateFleetVehicleTypeSchema = z
   .object({
     name: LocalizedStringSchema.optional(),
-    maintenanceIntervalKm: z.number().int().min(0).optional(),
+    maintenanceIntervalKm: zod3Number().check(integer()).min(0).optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateFleetVehicleType = z.infer<typeof UpdateFleetVehicleTypeSchema>;
@@ -253,7 +264,7 @@ export const UpdateFleetCatalogItemSchema = z
     /** null puts the item back in both groups («كليهما»); refused by the service on another kind. */
     licenseExpensePaidBy: FleetLicenseExpensePaidBySchema.nullable().optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateFleetCatalogItem = z.infer<typeof UpdateFleetCatalogItemSchema>;
@@ -286,7 +297,7 @@ export interface FleetSortEntry {
 const SORT_FIELD = /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)*$/;
 
 /** The `sort=` parameter itself. Bounded, because it is a string a stranger can type. */
-export const fleetSortQuery = () => z.string().trim().max(200).optional();
+export const fleetSortQuery = () => z.string().trim().check(utf16Max(200)).optional();
 
 /**
  * `code:asc,licenseExpiresAt:desc` → the columns, in order.
@@ -409,11 +420,11 @@ export const fleetLicenseLetter = (name: string): 'م' | 'ت' | null => {
 };
 
 const vehicleCore = {
-  code: z.string().trim().min(1).max(20),
+  code: z.string().trim().min(1).check(utf16Max(20)),
   typeId: objectId(),
-  plateNumber: z.string().trim().min(1).max(30),
-  chassisNumber: z.string().trim().min(1).max(60),
-  motorNumber: z.string().trim().min(1).max(60),
+  plateNumber: z.string().trim().min(1).check(utf16Max(30)),
+  chassisNumber: z.string().trim().min(1).check(utf16Max(60)),
+  motorNumber: z.string().trim().min(1).check(utf16Max(60)),
   joinedAt: z.coerce.date(),
   licenseExpiresAt: z.coerce.date(),
   // The three catalog references. Optional facts — a vehicle may legitimately have no insurer on
@@ -428,8 +439,8 @@ const vehicleCore = {
   departmentId: objectId().nullish(),
   radio: z
     .object({
-      issi: z.string().trim().min(1).max(60).nullish(),
-      motorolaSn: z.string().trim().min(1).max(60).nullish(),
+      issi: z.string().trim().min(1).check(utf16Max(60)).nullish(),
+      motorolaSn: z.string().trim().min(1).check(utf16Max(60)).nullish(),
     })
     .strict()
     .default({}),
@@ -438,10 +449,8 @@ const vehicleCore = {
 export const CreateFleetVehicleSchema = z.object(vehicleCore).strict();
 export type CreateFleetVehicle = z.infer<typeof CreateFleetVehicleSchema>;
 
-export const UpdateFleetVehicleSchema = z
-  .object(vehicleCore)
-  .partial()
-  .extend({ version: z.number().int().min(0) })
+export const UpdateFleetVehicleSchema = partialKeepAbsent(z.object(vehicleCore))
+  .extend({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type UpdateFleetVehicle = z.infer<typeof UpdateFleetVehicleSchema>;
 
@@ -458,8 +467,8 @@ export interface FleetDefaultBranchDto {
 export const ChangeFleetVehicleStatusSchema = z
   .object({
     status: FleetVehicleStatusSchema,
-    reason: z.string().trim().min(1).max(500).optional(),
-    version: z.number().int().min(0),
+    reason: z.string().trim().min(1).check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -474,7 +483,7 @@ export const ChangeFleetVehicleStatusSchema = z
 export type ChangeFleetVehicleStatus = z.infer<typeof ChangeFleetVehicleStatusSchema>;
 
 /** One identifier filter: substring, case-insensitive — the list page's per-column search boxes. */
-const identifierFilter = () => z.string().trim().min(1).max(60).optional();
+const identifierFilter = () => z.string().trim().min(1).check(utf16Max(60)).optional();
 
 // ── Vehicle codes, as a filter (one control, six screens) ───────────────────
 //
@@ -612,7 +621,11 @@ export const vehicleCodesQuery = (max = 50) =>
       const codes = splitVehicleCodeList(raw as string | readonly string[]);
       return codes.length === 0 ? undefined : codes;
     },
-    z.array(z.string().trim().min(1).max(20)).min(1).max(max).optional(),
+    z
+      .array(z.string().trim().min(1).check(utf16Max(20)))
+      .min(1)
+      .max(max)
+      .optional(),
   );
 
 /**
@@ -668,7 +681,7 @@ export const ListFleetVehiclesQuerySchema = PaginationQuerySchema.extend({
   typeId: listQuery(objectId()),
   branchId: listQuery(objectId()),
   /** Substring match across code/plate/chassis/motor at once. */
-  search: z.string().trim().min(1).max(100).optional(),
+  search: z.string().trim().min(1).check(utf16Max(100)).optional(),
   /**
    * The cars named EXACTLY, ORed — the filter bar's vehicle-code picker (one control, six screens).
    *
@@ -784,26 +797,26 @@ export const CreateFleetDriverProfileSchema = z
      * Every reader treats it that way — a profile with no expiry is not reported as expiring, and
      * not reported as valid either; it simply cannot be judged on a date nobody has.
      */
-    licenseNumber: z.string().trim().min(1).max(60).nullish(),
+    licenseNumber: z.string().trim().min(1).check(utf16Max(60)).nullish(),
     licenseExpiresAt: z.coerce.date().nullish(),
     jobId: objectId().nullish(),
     specializationId: objectId().nullish(),
     licenseTypeId: objectId().nullish(),
-    area: z.string().trim().min(1).max(120).nullish(),
+    area: z.string().trim().min(1).check(utf16Max(120)).nullish(),
   })
   .strict();
 export type CreateFleetDriverProfile = z.infer<typeof CreateFleetDriverProfileSchema>;
 
 export const UpdateFleetDriverProfileSchema = z
   .object({
-    licenseNumber: z.string().trim().min(1).max(60).optional(),
+    licenseNumber: z.string().trim().min(1).check(utf16Max(60)).optional(),
     licenseExpiresAt: z.coerce.date().optional(),
     jobId: objectId().nullish().optional(),
     specializationId: objectId().nullish().optional(),
     licenseTypeId: objectId().nullish().optional(),
-    area: z.string().trim().min(1).max(120).nullish().optional(),
+    area: z.string().trim().min(1).check(utf16Max(120)).nullish().optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateFleetDriverProfile = z.infer<typeof UpdateFleetDriverProfileSchema>;
@@ -871,9 +884,9 @@ export const ListFleetDriversQuerySchema = PaginationQuerySchema.extend({
   /** `true` → only profiles with no licence expiry recorded («بلا تاريخ»). */
   licenseNotRecorded: booleanQuery().optional(),
   /** Substring match on the licence number (المنطقة has its own parameter). */
-  search: z.string().trim().min(1).max(100).optional(),
+  search: z.string().trim().min(1).check(utf16Max(100)).optional(),
   /** Substring match on the fleet-owned area (المنطقة). */
-  area: z.string().trim().min(1).max(120).optional(),
+  area: z.string().trim().min(1).check(utf16Max(120)).optional(),
   /** true → only drivers WITH a licence scan on file; false → only those without. */
   hasLicenseImage: booleanQuery().optional(),
   /**
@@ -915,8 +928,8 @@ export const CreateFleetUnavailabilitySchema = z
     employeeId: objectId(),
     from: z.coerce.date(),
     to: z.coerce.date(),
-    reason: z.string().trim().min(1).max(200),
-    notes: z.string().trim().min(1).max(1000).nullish(),
+    reason: z.string().trim().min(1).check(utf16Max(200)),
+    notes: z.string().trim().min(1).check(utf16Max(1000)).nullish(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -934,9 +947,9 @@ export const UpdateFleetUnavailabilitySchema = z
   .object({
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
-    reason: z.string().trim().min(1).max(200).optional(),
-    notes: z.string().trim().min(1).max(1000).nullish().optional(),
-    version: z.number().int().min(0),
+    reason: z.string().trim().min(1).check(utf16Max(200)).optional(),
+    notes: z.string().trim().min(1).check(utf16Max(1000)).nullish().optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateFleetUnavailability = z.infer<typeof UpdateFleetUnavailabilitySchema>;
@@ -1047,10 +1060,10 @@ export const RecordFleetOdometerSchema = z
      * decides it from the same bracket that already enforces FR-2, and refuses a missing reading
      * anywhere else.
      */
-    reading: z.number().int().min(0).nullish(),
+    reading: zod3Number().check(integer()).min(0).nullish(),
     driver1EmployeeId: objectId().nullish(),
     driver2EmployeeId: objectId().nullish(),
-    notes: z.string().trim().min(1).max(1000).nullish(),
+    notes: z.string().trim().min(1).check(utf16Max(1000)).nullish(),
   })
   .strict();
 export type RecordFleetOdometer = z.infer<typeof RecordFleetOdometerSchema>;
@@ -1058,13 +1071,13 @@ export type RecordFleetOdometer = z.infer<typeof RecordFleetOdometerSchema>;
 /** `fleetOdometer.correct` only — an audited exception to the monotonic guard, not an edit. */
 export const CorrectFleetOdometerSchema = z
   .object({
-    outReading: z.number().int().min(0).optional(),
-    inReading: z.number().int().min(0).nullish().optional(),
+    outReading: zod3Number().check(integer()).min(0).optional(),
+    inReading: zod3Number().check(integer()).min(0).nullish().optional(),
     date: z.coerce.date().optional(),
     driver1EmployeeId: objectId().nullish().optional(),
     driver2EmployeeId: objectId().nullish().optional(),
-    notes: z.string().trim().min(1).max(1000).nullish().optional(),
-    version: z.number().int().min(0),
+    notes: z.string().trim().min(1).check(utf16Max(1000)).nullish().optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type CorrectFleetOdometer = z.infer<typeof CorrectFleetOdometerSchema>;
@@ -1166,7 +1179,7 @@ const odometerFilters = {
    * runs to thousands of rows. Bounded and matched exactly as the accidents file and the workshop
    * visit search their own notes, so the three read alike.
    */
-  notes: z.string().trim().min(1).max(100).optional(),
+  notes: z.string().trim().min(1).check(utf16Max(100)).optional(),
   ...vehicleSetFilters(),
 };
 
@@ -1601,13 +1614,16 @@ export const CheckInFleetMaintenanceSchema = z
      * because guessing which part a spelling meant is exactly the silent data loss this replaces.
      * The web form does not send it.
      */
-    spareParts: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
+    spareParts: z
+      .array(z.string().trim().min(1).check(utf16Max(120)))
+      .max(50)
+      .optional(),
     /**
      * The counter on arrival. OPTIONAL — «مش اجبارى … انه يكتب عداد بس لو كتب ميدخلش اقل من القيمة
      * اللى قبلها»: absent or null is a visit with no counter; a counter below the last reading
      * before the visit is refused by the server.
      */
-    odometerAtService: z.number().int().min(0).nullish(),
+    odometerAtService: zod3Number().check(integer()).min(0).nullish(),
     /**
      * Who drove the vehicle in. OPTIONAL — «سائق الدخول ميكونش اجبارى يكون اختيارى».
      *
@@ -1627,7 +1643,7 @@ export const CheckInFleetMaintenanceSchema = z
      * fact stays recordable rather than silently lost. NOT the driver above.
      */
     takenInByEmployeeId: objectId().nullish(),
-    notes: z.string().trim().min(1).max(1000).nullish(),
+    notes: z.string().trim().min(1).check(utf16Max(1000)).nullish(),
   })
   .strict();
 export type CheckInFleetMaintenance = z.infer<typeof CheckInFleetMaintenanceSchema>;
@@ -1640,7 +1656,7 @@ export const CheckOutFleetMaintenanceSchema = z
      * baseline later maintenance calculations measure from, and it may not be below the arrival
      * counter or the last reading before the check-out.
      */
-    exitOdometer: z.number().int().min(0).nullish(),
+    exitOdometer: zod3Number().check(integer()).min(0).nullish(),
     /** Who drove the vehicle away. REQUIRED — this write also sets the alarm's baseline. */
     driverOutEmployeeId: objectId(),
     /**
@@ -1655,13 +1671,15 @@ export const CheckOutFleetMaintenanceSchema = z
     sparePartIds: z.array(objectId()).max(50).optional(),
     /** As on check-in: the server records the logged-in user; this is the fallback. */
     takenOutByEmployeeId: objectId().nullish(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type CheckOutFleetMaintenance = z.infer<typeof CheckOutFleetMaintenanceSchema>;
 
 /** Undo a mistaken check-out (legacy deleted_dock=5) — version-aware like every mutation. */
-export const ReopenFleetMaintenanceSchema = z.object({ version: z.number().int().min(0) }).strict();
+export const ReopenFleetMaintenanceSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type ReopenFleetMaintenance = z.infer<typeof ReopenFleetMaintenanceSchema>;
 
 export const UpdateFleetMaintenanceSchema = z
@@ -1671,9 +1689,12 @@ export const UpdateFleetMaintenanceSchema = z
     workTypeId: objectId().optional(),
     sparePartIds: z.array(objectId()).max(50).optional(),
     /** DEPRECATED, as on check-in — accepted, stored verbatim, never interpreted. */
-    spareParts: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
-    odometerAtService: z.number().int().min(0).nullish(),
-    exitOdometer: z.number().int().min(0).nullish().optional(),
+    spareParts: z
+      .array(z.string().trim().min(1).check(utf16Max(120)))
+      .max(50)
+      .optional(),
+    odometerAtService: zod3Number().check(integer()).min(0).nullish(),
+    exitOdometer: zod3Number().check(integer()).min(0).nullish().optional(),
     /**
      * Correctable, like the rest of the check-in facts this endpoint edits. A required field with
      * no correction path turns one mistyped driver into a permanent one.
@@ -1690,8 +1711,8 @@ export const UpdateFleetMaintenanceSchema = z
      */
     driverOutEmployeeId: objectId().optional(),
     takenInByEmployeeId: objectId().nullish().optional(),
-    notes: z.string().trim().min(1).max(1000).nullish().optional(),
-    version: z.number().int().min(0),
+    notes: z.string().trim().min(1).check(utf16Max(1000)).nullish().optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateFleetMaintenance = z.infer<typeof UpdateFleetMaintenanceSchema>;
@@ -1740,10 +1761,10 @@ export const ListFleetMaintenanceQuerySchema = PaginationQuerySchema.extend({
   /** «النوع» — visits of cars of these vehicle types, resolved like `operationIds`. */
   typeIds: listQuery(objectId()),
   /** Substring over the visit's own note. */
-  notes: z.string().trim().min(1).max(100).optional(),
+  notes: z.string().trim().min(1).check(utf16Max(100)).optional(),
   /** Inclusive bounds on the counter the vehicle went in on. */
-  odometerFrom: z.coerce.number().int().min(0).optional(),
-  odometerTo: z.coerce.number().int().min(0).optional(),
+  odometerFrom: zod3CoercedNumber().check(integer()).min(0).optional(),
+  odometerTo: zod3CoercedNumber().check(integer()).min(0).optional(),
   /** Check-IN date window. */
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
@@ -1770,7 +1791,10 @@ export type ListFleetMaintenanceQuery = z.infer<typeof ListFleetMaintenanceQuery
  * declared above the first schema that uses it because a `const` read before its declaration is a
  * TDZ error at import time, not a compile-time complaint.
  */
-const canonicalId = () => objectId().transform((id) => id.toLowerCase());
+const canonicalId = () =>
+  objectId()
+    .check(validBeforeTransform())
+    .transform((id) => id.toLowerCase());
 
 // ── Daily duty roster (§4.5) ────────────────────────────────────────────────
 
@@ -1888,7 +1912,7 @@ export const PlanFleetRosterRowSchema = z
     missionTypeId: canonicalId().nullish(),
     driver1EmployeeId: canonicalId().nullish(),
     driver2EmployeeId: canonicalId().nullish(),
-    notes: z.string().trim().min(1).max(500).nullish(),
+    notes: z.string().trim().min(1).check(utf16Max(500)).nullish(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -2022,7 +2046,7 @@ export const SaveFleetFixedCrewRowSchema = z
     // `.min(1)` rather than allowing '': a note is either something or nothing, and nothing is
     // spelled `null` — the same shape every other note in this module uses, so "cleared" and
     // "never written" cannot drift apart into two different empty values.
-    notes: z.string().trim().min(1).max(500).nullish(),
+    notes: z.string().trim().min(1).check(utf16Max(500)).nullish(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -2192,7 +2216,7 @@ const accidentCore = {
    * unknown car, «سائق الطرف الآخر» — and a record that could only name an employee could not be
    * filed for the commonest kind of accident there is.
    */
-  culprit: z.string().trim().min(1).max(200),
+  culprit: z.string().trim().min(1).check(utf16Max(200)),
   /**
    * …and WHICH DRIVER, when it was one of ours.
    *
@@ -2208,11 +2232,11 @@ const accidentCore = {
    * `culprit` then carries all their names.
    */
   culpritEmployeeIds: z.array(objectId()).max(20).optional(),
-  statement: z.string().trim().min(1).max(2000),
+  statement: z.string().trim().min(1).check(utf16Max(2000)),
   companyCost: egp(),
   amountCollected: egp(),
   paidAmount: egp(),
-  notes: z.string().trim().min(1).max(1000).nullish(),
+  notes: z.string().trim().min(1).check(utf16Max(1000)).nullish(),
 };
 
 /** A car cannot take from itself — that would move nothing and log a transfer. */
@@ -2247,7 +2271,7 @@ export const UpdateFleetAccidentSchema = z
   .object(accidentCore)
   .partial()
   .extend({
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
     transfer: FleetAccidentTransferInputSchema.optional(),
   })
   .strict()
@@ -2256,7 +2280,7 @@ export type UpdateFleetAccident = z.infer<typeof UpdateFleetAccidentSchema>;
 
 /** Open↔closed, both directions (legacy toggles; both audited + published). */
 export const SetFleetAccidentStatusSchema = z
-  .object({ status: FleetAccidentStatusSchema, version: z.number().int().min(0) })
+  .object({ status: FleetAccidentStatusSchema, version: zod3Number().check(integer()).min(0) })
   .strict();
 export type SetFleetAccidentStatus = z.infer<typeof SetFleetAccidentStatusSchema>;
 
@@ -2287,9 +2311,9 @@ const accidentFilters = {
    *
    * @deprecated Superseded by `vehicleCodes`, which is exact. Still honoured for saved links.
    */
-  code: z.string().trim().min(1).max(50).optional(),
+  code: z.string().trim().min(1).check(utf16Max(50)).optional(),
   /** Part of the at-fault name, matched case-insensitively — the only way to find a third party. */
-  culprit: z.string().trim().min(1).max(200).optional(),
+  culprit: z.string().trim().min(1).check(utf16Max(200)).optional(),
   /** The drivers asked about, ORed — exact, where the name search is a guess. */
   culpritEmployeeId: listQuery(objectId()),
   status: FleetAccidentStatusSchema.optional(),
@@ -2301,7 +2325,7 @@ const accidentFilters = {
    * back to one of them is the sentence somebody wrote on it. The workshop register searches
    * its own note the same way, with the same bound.
    */
-  notes: z.string().trim().min(1).max(100).optional(),
+  notes: z.string().trim().min(1).check(utf16Max(100)).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   ...vehicleSetFilters(),
@@ -2521,9 +2545,9 @@ export interface FleetViolationDto {
 export const RecordFleetVehicleViolationSchema = z
   .object({
     vehicleId: objectId(),
-    year: z.number().int().min(2000).max(2100),
+    year: zod3Number().check(integer()).min(2000).max(2100),
     violationTypeId: objectId(),
-    count: z.number().int().min(1),
+    count: zod3Number().check(integer()).min(1),
     unitValue: egp(),
     // no `amount`: FR-9 computes it server-side
   })
@@ -2571,15 +2595,15 @@ export const UpdateFleetViolationSchema = z
      * fix a typo. The service still owns which of the two each shape may carry.
      */
     vehicleId: objectId().optional(),
-    year: z.number().int().min(2000).max(2100).optional(),
+    year: zod3Number().check(integer()).min(2000).max(2100).optional(),
     violationTypeId: objectId().optional(),
-    count: z.number().int().min(1).optional(),
+    count: zod3Number().check(integer()).min(1).optional(),
     unitValue: egp().optional(),
     date: z.coerce.date().optional(),
     /** `null` sets the driver to «مجهول». */
     driverEmployeeId: objectId().nullable().optional(),
     amount: egp().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateFleetViolation = z.infer<typeof UpdateFleetViolationSchema>;
@@ -2614,7 +2638,7 @@ export const MoveFleetViolationsSchema = z
      */
     vehicleId: objectId().optional(),
     /** The year of that block. `null` puts each fine back on its own car, under its own date. */
-    filedYear: z.number().int().min(2000).max(2100).nullable(),
+    filedYear: zod3Number().check(integer()).min(2000).max(2100).nullable(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -2642,7 +2666,7 @@ export type MoveFleetViolations = z.infer<typeof MoveFleetViolationsSchema>;
  * change whether the money is in.
  */
 export const SetFleetViolationCollectedSchema = z
-  .object({ collected: z.boolean(), version: z.number().int().min(0) })
+  .object({ collected: z.boolean(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type SetFleetViolationCollected = z.infer<typeof SetFleetViolationCollectedSchema>;
 
@@ -2679,7 +2703,7 @@ export type RecordFleetDriverViolations = z.infer<typeof RecordFleetDriverViolat
 export const SetFleetGrievanceSchema = z
   .object({
     vehicleId: objectId(),
-    year: z.number().int().min(2000).max(2100),
+    year: zod3Number().check(integer()).min(2000).max(2100),
     totalBeforeGrievance: egp(),
   })
   .strict();
@@ -2727,7 +2751,7 @@ export const ListFleetViolationsQuerySchema = PaginationQuerySchema.extend({
    * the notice in front of them and wants the rows carrying it. A range would be a different
    * question, and one nobody on this screen has asked for.
    */
-  amount: z.coerce.number().min(0).optional(),
+  amount: zod3CoercedNumber().min(0).optional(),
   /**
    * WHICH KINDS of violation — «سرعة», «حزام», «رسوم قضائية» — by catalog id, ORed.
    *
@@ -2746,7 +2770,7 @@ export const ListFleetViolationsQuerySchema = PaginationQuerySchema.extend({
    * which on a paged board means reading every page.
    */
   collected: booleanQuery().optional(),
-  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  year: zod3CoercedNumber().check(integer()).min(2000).max(2100).optional(),
   /**
    * The FINE's day from (`$gte`), WHOLE days: the server takes the start of this calendar day — an
    * old-book row may be stored off midnight. A company statement carries a year and no day, so a
@@ -2788,7 +2812,7 @@ export const FleetViolationRollupQuerySchema = z
      * default: a fleet's whole history is a handful of years, and a longer list is a filter that
      * has stopped narrowing anything.
      */
-    year: listQuery(z.coerce.number().int().min(2000).max(2100), 20),
+    year: listQuery(zod3CoercedNumber().check(integer()).min(2000).max(2100), 20),
     /**
      * SEVERAL cars, BY CODE — what the board's picker has always written, and what it could not
      * send.
@@ -2874,7 +2898,7 @@ export interface FleetViolationRollupDto {
 export const SetRollupCollectedSchema = z
   .object({
     vehicleId: objectId(),
-    year: z.coerce.number().int().min(2000).max(2100),
+    year: zod3CoercedNumber().check(integer()).min(2000).max(2100),
     collected: z.boolean(),
   })
   .strict();
@@ -2959,9 +2983,9 @@ export const FleetOdometerRecordedPayloadV1 = z.object({
   vehicleId: objectId(),
   code: z.string(),
   logId: objectId(),
-  outReading: z.number().int(),
+  outReading: zod3Number().check(integer()),
   /** km of the period this reading CLOSED; null when it opened the vehicle's first period. */
-  closedKm: z.number().int().nullable(),
+  closedKm: zod3Number().check(integer()).nullable(),
 });
 
 export const FleetOdometerCorrectedPayloadV1 = z.object({
@@ -2978,14 +3002,14 @@ export const FleetMaintenancePayloadV1 = z.object({
   code: z.string(),
   workshopId: objectId(),
   workTypeId: objectId(),
-  odometerAtService: z.number().int().nullable(),
+  odometerAtService: zod3Number().check(integer()).nullable(),
 });
 
 export const FleetMaintenanceAlarmPayloadV1 = z.object({
   vehicleId: objectId(),
   code: z.string(),
   level: z.enum(['yellow', 'red']),
-  remainingKm: z.number().int(),
+  remainingKm: zod3Number().check(integer()),
 });
 
 export const FleetLicenseExpiryPayloadV1 = z.object({
@@ -2997,7 +3021,7 @@ export const FleetLicenseExpiryPayloadV1 = z.object({
 
 export const FleetRosterPlannedPayloadV1 = z.object({
   date: z.coerce.date(),
-  changedCount: z.number().int().min(0),
+  changedCount: zod3Number().check(integer()).min(0),
 });
 
 export const FleetAssignmentChangedPayloadV1 = z.object({
@@ -3020,9 +3044,9 @@ export const FleetAccidentPayloadV1 = z.object({
   accidentId: objectId(),
   vehicleId: objectId(),
   code: z.string(),
-  companyCost: z.number(),
-  amountCollected: z.number(),
-  paidAmount: z.number(),
+  companyCost: zod3Number(),
+  amountCollected: zod3Number(),
+  paidAmount: zod3Number(),
 });
 
 export const FleetViolationRecordedPayloadV1 = z.object({
@@ -3030,14 +3054,14 @@ export const FleetViolationRecordedPayloadV1 = z.object({
   kind: FleetViolationKindSchema,
   vehicleId: objectId(),
   driverEmployeeId: objectId().nullable(),
-  year: z.number().int().nullable(),
-  amount: z.number(),
+  year: zod3Number().check(integer()).nullable(),
+  amount: zod3Number(),
 });
 
 export const FleetGrievanceAppliedPayloadV1 = z.object({
   vehicleId: objectId(),
-  year: z.number().int(),
-  totalBeforeGrievance: z.number(),
+  year: zod3Number().check(integer()),
+  totalBeforeGrievance: zod3Number(),
 });
 
 // ── Files categories (platform Files; additive over legacy) ─────────────────
@@ -3336,12 +3360,14 @@ export type FleetNoticeTemplate = z.infer<typeof FleetNoticeTemplateSchema>;
  */
 const noticeKey = z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,59}$/u);
 
-const noticeValues = z
-  .record(noticeKey, z.string().max(2000))
-  .refine((values) => Object.keys(values).length <= 200, 'too many boxes');
-const noticeChecks = z
-  .record(noticeKey, z.array(z.string().trim().min(1).max(60)).max(20))
-  .refine((checks) => Object.keys(checks).length <= 50, 'too many choices');
+const noticeValues = zod3Record(noticeKey, z.string().check(utf16Max(2000))).refine(
+  (values) => Object.keys(values).length <= 200,
+  'too many boxes',
+);
+const noticeChecks = zod3Record(
+  noticeKey,
+  z.array(z.string().trim().min(1).check(utf16Max(60))).max(20),
+).refine((checks) => Object.keys(checks).length <= 50, 'too many choices');
 
 export const CreateFleetNoticeSchema = z
   .object({
@@ -3353,7 +3379,7 @@ export const CreateFleetNoticeSchema = z
     driverEmployeeId: objectId().nullish(),
     accidentId: objectId().nullish(),
     /** «رقم الإخطار» and its date — the two the notices table lists a notice by. */
-    noticeNumber: z.string().trim().max(60).nullish(),
+    noticeNumber: z.string().trim().check(utf16Max(60)).nullish(),
     noticeDate: z.coerce.date().nullish(),
   })
   .strict();
@@ -3366,9 +3392,9 @@ export const UpdateFleetNoticeSchema = z
     vehicleId: objectId().nullish(),
     driverEmployeeId: objectId().nullish(),
     accidentId: objectId().nullish(),
-    noticeNumber: z.string().trim().max(60).nullish(),
+    noticeNumber: z.string().trim().check(utf16Max(60)).nullish(),
     noticeDate: z.coerce.date().nullish(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateFleetNotice = z.infer<typeof UpdateFleetNoticeSchema>;
@@ -3392,7 +3418,7 @@ const noticeFilters = {
   template: FleetNoticeTemplateSchema.optional(),
   templates: listQuery(FleetNoticeTemplateSchema),
   vehicleCodes: vehicleCodesQuery(),
-  noticeNumber: z.string().trim().max(60).optional(),
+  noticeNumber: z.string().trim().check(utf16Max(60)).optional(),
   /** «التاريخ فى الفلاتر خليه من الى» — the notice's date, from and to, both days included. */
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
@@ -3493,7 +3519,7 @@ export const FLEET_NOTICE_FILE_CATEGORY = 'fleet-notices';
 
 /** «✓» on the notices table — close a notice, or open it again. */
 export const SetFleetNoticeDoneSchema = z
-  .object({ done: z.boolean(), version: z.number().int().min(0) })
+  .object({ done: z.boolean(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type SetFleetNoticeDone = z.infer<typeof SetFleetNoticeDoneSchema>;
 
@@ -3513,20 +3539,22 @@ export const FleetNoticeDefaultModeSchema = z.enum(FLEET_NOTICE_DEFAULT_MODES);
 export type FleetNoticeDefaultMode = z.infer<typeof FleetNoticeDefaultModeSchema>;
 
 const noticeDefault = z
-  .object({ mode: FleetNoticeDefaultModeSchema, value: z.string().max(2000).default('') })
+  .object({
+    mode: FleetNoticeDefaultModeSchema,
+    value: z.string().check(utf16Max(2000)).default(''),
+  })
   .strict();
 
 const noticeLink = z
   .object({
-    name: z.string().trim().min(1).max(60),
+    name: z.string().trim().min(1).check(utf16Max(60)),
     keys: z.array(noticeKey).min(2).max(20),
   })
   .strict();
 
 export const SaveFleetNoticeSettingsSchema = z
   .object({
-    defaults: z
-      .record(noticeKey, noticeDefault)
+    defaults: zod3Record(noticeKey, noticeDefault)
       .refine((values) => Object.keys(values).length <= 200, 'too many boxes')
       .default({}),
     links: z.array(noticeLink).max(30).default([]),
@@ -3537,7 +3565,7 @@ export const SaveFleetNoticeSettingsSchema = z
     numberField: noticeKey.nullish(),
     dateField: noticeKey.nullish(),
     /** The version read, or absent for a form never set up. */
-    version: z.number().int().min(0).optional(),
+    version: zod3Number().check(integer()).min(0).optional(),
   })
   .strict();
 export type SaveFleetNoticeSettings = z.infer<typeof SaveFleetNoticeSettingsSchema>;
@@ -3586,13 +3614,13 @@ export type FleetDealershipWorkKind = z.infer<typeof FleetDealershipWorkKindSche
  */
 export const UpdateFleetDealershipInvoiceSchema = z
   .object({
-    invoiceNumber: z.string().trim().min(1).max(60).nullish(),
+    invoiceNumber: z.string().trim().min(1).check(utf16Max(60)).nullish(),
     invoiceAmount: egp().nullish(),
     /** «ملاكي» — preset from the car's operation, and the clerk's to change. */
     privateCar: z.boolean().optional(),
     /** The insurer the clerk picks under the arrow — the car's own. `null` is «لا يوجد». */
     insuranceCompanyId: objectId().nullish(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateFleetDealershipInvoice = z.infer<typeof UpdateFleetDealershipInvoiceSchema>;
@@ -3708,8 +3736,8 @@ export const FLEET_FUEL_PRICE_KEY: Record<FleetFuelType, string> = {
  * A card's label and name as every card schema bounds them — exported so a value a company's sheet
  * puts on a card («ربط الكروت بالسيارات», «إضافة») is held to the same limits as one typed.
  */
-export const FleetFuelCardLabelSchema = z.string().trim().min(1).max(60);
-export const FleetFuelCardNameSchema = z.string().trim().min(1).max(120);
+export const FleetFuelCardLabelSchema = z.string().trim().min(1).check(utf16Max(60));
+export const FleetFuelCardNameSchema = z.string().trim().min(1).check(utf16Max(120));
 
 const fuelCardCore = {
   /**
@@ -3721,7 +3749,7 @@ const fuelCardCore = {
   label: FleetFuelCardLabelSchema.nullish(),
   company: FleetFuelCardCompanySchema,
   name: FleetFuelCardNameSchema,
-  number: z.string().trim().min(4).max(40),
+  number: z.string().trim().check(utf16Min(4)).check(utf16Max(40)),
   /**
    * REQUIRED — «تاريخ انتهاء الكارت اجبارى». The DTO still reads `null` for the few imported cards
    * neither the photos nor the sheets dated; any save of such a card must give it one.
@@ -3735,7 +3763,7 @@ const fuelCardCore = {
    * REQUIRED on a new card — «الباسورد اجبارى». Kept, shown only to a reader holding
    * `fleetFuelCard.reveal`.
    */
-  password: z.string().trim().min(1).max(120),
+  password: z.string().trim().min(1).check(utf16Max(120)),
 };
 
 /** A card on no car still needs a name to be found by. */
@@ -3768,7 +3796,7 @@ export const UpdateFleetFuelCardSchema = z
     expiresAt: fuelCardCore.expiresAt.optional(),
     /** Absent leaves it as it is; it can be changed, never removed. */
     password: fuelCardCore.password.optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .superRefine(cardOnACarOrNamed);
@@ -3778,14 +3806,14 @@ const fuelCardFilters = {
   vehicleCodes: vehicleCodesQuery(),
   company: FleetFuelCardCompanySchema.optional(),
   /** Part of the card number. */
-  number: z.string().trim().min(1).max(40).optional(),
+  number: z.string().trim().min(1).check(utf16Max(40)).optional(),
   expiresBefore: z.coerce.date().optional(),
   /** `$gte`, beside `expiresBefore` — the window a dashboard link names. */
   expiresFrom: z.coerce.date().optional(),
   /** `true` — only cards with a charge request waiting. */
   requested: booleanQuery().optional(),
   /** Only cards whose balance is below this. */
-  balanceBelow: z.coerce.number().nonnegative().optional(),
+  balanceBelow: zod3CoercedNumber().nonnegative().optional(),
   /**
    * «الفرع» — the branch of the card's CURRENT car (a car deleted since by its last branch), ORed.
    * A card on no car («سفر»، «اسبير») matches no branch, so it drops out under this filter.
@@ -3878,12 +3906,14 @@ export interface FleetFuelCardTotalsDto {
 
 /** «طلب رصيد» — write the amount; `null` takes the request back (the ✕). */
 export const RequestFleetFuelChargeSchema = z
-  .object({ amount: egp().positive().nullable(), version: z.number().int().min(0) })
+  .object({ amount: egp().positive().nullable(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type RequestFleetFuelCharge = z.infer<typeof RequestFleetFuelChargeSchema>;
 
 /** The ✓ — the requested amount joins the balance. */
-export const ApproveFleetFuelChargeSchema = z.object({ version: z.number().int().min(0) }).strict();
+export const ApproveFleetFuelChargeSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type ApproveFleetFuelCharge = z.infer<typeof ApproveFleetFuelChargeSchema>;
 
 export const TransferFleetFuelBalanceSchema = z
@@ -4154,19 +4184,22 @@ const fuelSheetDay = z
   .string()
   .trim()
   .nullish()
-  .transform((value, ctx): Date | null => {
-    if (value === undefined || value === null || value === '') return null;
-    const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    const day =
-      parts === null
-        ? null
-        : new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])));
-    if (day === null || day.toISOString().slice(0, 10) !== value) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'a sheet date is a day, YYYY-MM-DD' });
-      return z.NEVER;
-    }
-    return day;
-  });
+  .check(validBeforeTransform())
+  .transform(
+    zod3Transform((value: string | null | undefined, ctx): Date | null => {
+      if (value === undefined || value === null || value === '') return null;
+      const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+      const day =
+        parts === null
+          ? null
+          : new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])));
+      if (day === null || day.toISOString().slice(0, 10) !== value) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'a sheet date is a day, YYYY-MM-DD' });
+        return z.NEVER;
+      }
+      return day;
+    }),
+  );
 
 /** The multipart text fields beside `file`. */
 export const UploadFleetFuelSheetSchema = z
@@ -4552,7 +4585,7 @@ export interface FleetFuelLinkResultDto {
  */
 export const AddFleetFuelSheetCardSchema = z
   .object({
-    sheetRow: z.number().int().min(1),
+    sheetRow: zod3Number().check(integer()).min(1),
     number: fuelCardCore.number.optional(),
     expiresAt: fuelCardCore.expiresAt,
     password: fuelCardCore.password,
@@ -4885,7 +4918,7 @@ const receiptCore = {
   /** The driver, when one of Fleet's people; `null` for a name typed by hand. */
   driverEmployeeId: objectId().nullish(),
   /** The driver's name as shown — a snapshot for a known driver, the typed text otherwise. */
-  driverName: z.string().trim().min(1).max(200).nullish(),
+  driverName: z.string().trim().min(1).check(utf16Max(200)).nullish(),
   kind: FleetReceiptKindSchema,
   /**
    * The fuel card charged — fuel only; `null` means the custody fund paid. Any live card: the
@@ -4900,7 +4933,7 @@ const receiptCore = {
    * fuel only, never required. Kept on the receipt alone: it is not a reading on the odometer
    * screen and moves no chain or alarm.
    */
-  odometer: z.number().int().min(0).nullish(),
+  odometer: zod3Number().check(integer()).min(0).nullish(),
   /**
    * «الشركة» — which of the two fuel companies («وطنية» / «شل أوت») a fuel receipt paid from the
    * custody fund was bought from, so «لوحة تحكم» can split the fund's fuel by company. Optional
@@ -4976,7 +5009,7 @@ export const UpdateFleetReceiptSchema = z
     odometer: receiptCore.odometer,
     /** Absent keeps it; `null` clears it. A receipt that stops being custody fuel loses it. */
     company: receiptCore.company,
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .superRefine(receiptRules);
@@ -4988,7 +5021,7 @@ const receiptFilters = {
   kind: listQuery(FleetReceiptKindSchema),
   source: FleetReceiptSourceSchema.optional(),
   /** Part of the driver's name. */
-  driver: z.string().trim().min(1).max(200).optional(),
+  driver: z.string().trim().min(1).check(utf16Max(200)).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   ...vehicleSetFilters(),
@@ -5091,7 +5124,7 @@ const custodyFilters = {
   vehicleCodes: vehicleCodesQuery(),
   /** One source or several — `?source=maintenance,fuel`. A link with one still reads as before. */
   source: listQuery(FleetCustodySourceSchema),
-  driver: z.string().trim().min(1).max(200).optional(),
+  driver: z.string().trim().min(1).check(utf16Max(200)).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
 };
@@ -5115,7 +5148,7 @@ export const ListFleetCustodyMovementsQuerySchema = PaginationQuerySchema.extend
    * it now matches nothing. Both given, both must hold.
    */
   vehicleId: objectId().optional(),
-  bookCode: z.string().trim().min(1).max(100).optional(),
+  bookCode: z.string().trim().min(1).check(utf16Max(100)).optional(),
 }).strict();
 export type ListFleetCustodyMovementsQuery = z.infer<typeof ListFleetCustodyMovementsQuerySchema>;
 
@@ -5338,7 +5371,7 @@ const LicenseExpenseVehicleSchema = z
   .object({
     /** The registry's car, when it is one — `null` for a plate typed by hand. */
     vehicleId: objectId().nullable(),
-    plate: z.string().trim().max(40),
+    plate: z.string().trim().check(utf16Max(40)),
   })
   .strict();
 
@@ -5346,9 +5379,9 @@ const LicenseExpenseItemSchema = z
   .object({
     /** The `licenseExpenseItem` it was picked from — `null` for one written by hand. */
     itemId: objectId().nullable(),
-    label: z.string().trim().max(120),
+    label: z.string().trim().check(utf16Max(120)),
     amount: egp().max(100_000_000).nullable(),
-    count: z.number().int().min(1).max(10_000),
+    count: zod3Number().check(integer()).min(1).max(10_000),
     paidBy: FleetLicenseExpensePaidBySchema,
     /** «متوافر إيصال» when true, «لا يوجد» when false. */
     receipt: z.boolean(),
@@ -5366,11 +5399,11 @@ export type FleetLicenseExpensePart = z.infer<typeof LicenseExpensePartSchema>;
 export const FleetLicenseExpenseSignaturesSchema = z
   .object({
     /** مندوب التراخيص */
-    agent: z.string().trim().max(200),
+    agent: z.string().trim().check(utf16Max(200)),
     /** مدير إدارة الحركة */
-    director: z.string().trim().max(200),
+    director: z.string().trim().check(utf16Max(200)),
     /** The general manager's block, several lines. */
-    generalManager: z.string().trim().max(1000),
+    generalManager: z.string().trim().check(utf16Max(1000)),
   })
   .strict();
 export type FleetLicenseExpenseSignatures = z.infer<typeof FleetLicenseExpenseSignaturesSchema>;
@@ -5392,7 +5425,7 @@ export const CreateFleetLicenseExpenseSchema = z
 export type CreateFleetLicenseExpense = z.infer<typeof CreateFleetLicenseExpenseSchema>;
 
 export const UpdateFleetLicenseExpenseSchema = z
-  .object({ ...licenseExpenseBody, version: z.number().int().min(0) })
+  .object({ ...licenseExpenseBody, version: zod3Number().check(integer()).min(0) })
   .strict()
   .refine(eitherKind, { message: 'a renewal, an extension, or both', path: ['renewal'] });
 export type UpdateFleetLicenseExpense = z.infer<typeof UpdateFleetLicenseExpenseSchema>;
@@ -5498,9 +5531,9 @@ export interface FleetLicenseExpenseDto {
 const LicenseExpenseTemplateLineSchema = z
   .object({
     itemId: objectId().nullable(),
-    label: z.string().trim().max(120),
+    label: z.string().trim().check(utf16Max(120)),
     amount: egp().max(100_000_000).nullable(),
-    count: z.number().int().min(1).max(10_000),
+    count: zod3Number().check(integer()).min(1).max(10_000),
     receipt: z.boolean(),
   })
   .strict();
@@ -5535,7 +5568,7 @@ export const SaveFleetLicenseExpenseSettingsSchema = z
     signatures: FleetLicenseExpenseSignaturesSchema,
     /** Left out, the saved templates stay as they are. */
     templates: FleetLicenseExpenseTemplatesSchema.optional(),
-    version: z.number().int().min(0).optional(),
+    version: zod3Number().check(integer()).min(0).optional(),
   })
   .strict();
 export type SaveFleetLicenseExpenseSettings = z.infer<typeof SaveFleetLicenseExpenseSettingsSchema>;
@@ -5554,7 +5587,7 @@ export type SaveFleetLicenseExpenseSettings = z.infer<typeof SaveFleetLicenseExp
 // Nothing here is required beyond what the arithmetic needs: a memo needs its kind and one
 // receipt, a charge its amount, a replenishment one memo, a settlement one licensing memo.
 
-const custodyText = (max: number) => z.string().trim().max(max).default('');
+const custodyText = (max: number) => z.string().trim().check(utf16Max(max)).default('');
 const custodyFromTo = (
   value: { from?: Date | null | undefined; to?: Date | null | undefined },
   ctx: z.RefinementCtx,
@@ -5622,9 +5655,9 @@ export const FleetCustodySignBlockSchema = z
   .object({
     role: FleetCustodySignRoleSchema,
     /** The office — «مشرف الصيانه». Trims the ENDS only: his inner double spaces are kept. */
-    office: z.string().trim().max(200),
+    office: z.string().trim().check(utf16Max(200)),
     /** The name exactly as it prints — «النقيب / هشام ناجي عطا». */
-    name: z.string().trim().max(300),
+    name: z.string().trim().check(utf16Max(300)),
     /** Printed on this paper? The settle letter leaves the general manager off. */
     on: z.boolean(),
   })
@@ -5634,7 +5667,7 @@ export const FleetCustodyPaperSignaturesSchema = z
   .object({
     blocks: z.array(FleetCustodySignBlockSchema).min(1).max(4),
     /** The memos' underlined review line over the endorser; '' on fuel and the letters. */
-    note: z.string().trim().max(300),
+    note: z.string().trim().check(utf16Max(300)),
   })
   .strict();
 export type FleetCustodyPaperSignatures = z.infer<typeof FleetCustodyPaperSignaturesSchema>;
@@ -5683,7 +5716,7 @@ export interface FleetCustodyPaperSettingsDto {
 export const SaveFleetCustodyPaperSettingsSchema = z
   .object({
     papers: FleetCustodyPaperSetSchema,
-    version: z.number().int().min(0).optional(),
+    version: zod3Number().check(integer()).min(0).optional(),
   })
   .strict();
 export type SaveFleetCustodyPaperSettings = z.infer<typeof SaveFleetCustodyPaperSettingsSchema>;
@@ -5797,7 +5830,7 @@ export type CreateFleetCustodyMemo = z.infer<typeof CreateFleetCustodyMemoSchema
  * `date` absent keeps the stored day; `from` / `to` absent or null are recomputed from the lines.
  */
 export const UpdateFleetCustodyMemoSchema = z
-  .object({ ...custodyMemoBody, version: z.number().int().min(0) })
+  .object({ ...custodyMemoBody, version: zod3Number().check(integer()).min(0) })
   .strict()
   .superRefine(custodyMemoRules);
 export type UpdateFleetCustodyMemo = z.infer<typeof UpdateFleetCustodyMemoSchema>;
@@ -5957,7 +5990,7 @@ export type CancelFleetCustodyReplenishment = z.infer<typeof CancelFleetCustodyR
  * it, so a delete never lands on an operation somebody changed in between.
  */
 export const DeleteFleetCustodyOperationSchema = z
-  .object({ reason: custodyText(500), version: z.number().int().min(0) })
+  .object({ reason: custodyText(500), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type DeleteFleetCustodyOperation = z.infer<typeof DeleteFleetCustodyOperationSchema>;
 /** A deleted operation's deletion — who, when, why, and what it did to the fund. */

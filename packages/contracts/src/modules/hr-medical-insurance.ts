@@ -19,6 +19,7 @@
 // are each deliberately stopped at — and a claims ledger is a different and much larger product
 // that happens to share a noun with this one.
 import { z } from 'zod';
+import { integer, utf16Max, utf16Min, zod3Number } from '../common/zod-compat.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 
 /**
@@ -43,9 +44,9 @@ export type InsuranceCardStatus = z.infer<typeof InsuranceCardStatusSchema>;
  */
 export const DependantSchema = z
   .object({
-    name: z.string().trim().min(2).max(200),
+    name: z.string().trim().check(utf16Min(2)).check(utf16Max(200)),
     /** As written: «زوجة», «ابن», «والدة». Not a closed list — nobody has given one. */
-    relationship: z.string().trim().min(2).max(60),
+    relationship: z.string().trim().check(utf16Min(2)).check(utf16Max(60)),
   })
   .strict();
 export type Dependant = z.infer<typeof DependantSchema>;
@@ -54,7 +55,7 @@ export const IssueInsuranceCardSchema = z
   .object({
     employeeId: objectId(),
     /** The company, as written. Not a catalogue: nobody has asked for one to be maintained. */
-    provider: z.string().trim().min(2).max(200),
+    provider: z.string().trim().check(utf16Min(2)).check(utf16Max(200)),
     /**
      * The number on the card.
      *
@@ -62,7 +63,7 @@ export const IssueInsuranceCardSchema = z
      * a payroll deduction is calculated from, which this module does not hold (D2). The guard bans
      * the other name outright; this one says what it actually is.
      */
-    cardNumber: z.string().trim().min(1).max(60),
+    cardNumber: z.string().trim().min(1).check(utf16Max(60)),
     /**
      * The tier AS WRITTEN, and never derived (§8 Q2).
      *
@@ -70,12 +71,12 @@ export const IssueInsuranceCardSchema = z
      * means the answer is whatever the policy document says, and changing bands later is an
      * administrator's afternoon rather than a migration.
      */
-    tier: z.string().trim().max(100).optional(),
+    tier: z.string().trim().check(utf16Max(100)).optional(),
     startsOn: z.coerce.date(),
     /** When the policy says cover ends. Stored, shown, and never swept (D13). */
     endsOn: z.coerce.date().optional(),
     dependants: z.array(DependantSchema).max(20).optional(),
-    note: z.string().trim().max(1000).optional(),
+    note: z.string().trim().check(utf16Max(1000)).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -92,13 +93,13 @@ export type IssueInsuranceCard = z.infer<typeof IssueInsuranceCardSchema>;
 /** Correcting a live card — a typo in a number, a dependant added, a tier changed at renewal. */
 export const UpdateInsuranceCardSchema = z
   .object({
-    provider: z.string().trim().min(2).max(200).optional(),
-    cardNumber: z.string().trim().min(1).max(60).optional(),
-    tier: z.string().trim().max(100).nullable().optional(),
+    provider: z.string().trim().check(utf16Min(2)).check(utf16Max(200)).optional(),
+    cardNumber: z.string().trim().min(1).check(utf16Max(60)).optional(),
+    tier: z.string().trim().check(utf16Max(100)).nullable().optional(),
     endsOn: z.coerce.date().nullable().optional(),
     dependants: z.array(DependantSchema).max(20).optional(),
-    note: z.string().trim().max(1000).nullable().optional(),
-    version: z.number().int().min(0),
+    note: z.string().trim().check(utf16Max(1000)).nullable().optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateInsuranceCard = z.infer<typeof UpdateInsuranceCardSchema>;
@@ -113,8 +114,8 @@ export type UpdateInsuranceCard = z.infer<typeof UpdateInsuranceCardSchema>;
 export const EndInsuranceCardSchema = z
   .object({
     endedOn: z.coerce.date(),
-    reason: z.string().trim().max(500).optional(),
-    version: z.number().int().min(0),
+    reason: z.string().trim().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type EndInsuranceCard = z.infer<typeof EndInsuranceCardSchema>;
@@ -122,8 +123,8 @@ export type EndInsuranceCard = z.infer<typeof EndInsuranceCardSchema>;
 export const ListInsuranceCardsQuerySchema = PaginationQuerySchema.extend({
   employeeId: objectId().optional(),
   status: InsuranceCardStatusSchema.optional(),
-  provider: z.string().max(200).optional(),
-  search: z.string().max(100).optional(),
+  provider: z.string().check(utf16Max(200)).optional(),
+  search: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListInsuranceCardsQuery = z.infer<typeof ListInsuranceCardsQuerySchema>;
 

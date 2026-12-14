@@ -19,6 +19,14 @@
 // new machine has it, and after 24 hours whatever happened. The old machine is never changed: a move
 // is a copy, and taking the person off the old branch is its own, separate action.
 import { z } from 'zod';
+import {
+  integer,
+  utf16Max,
+  utf16Min,
+  zod3CoercedNumber,
+  zod3Number,
+  zod3Record,
+} from '../common/zod-compat.js';
 import { objectId } from '../common/index.js';
 
 // ── Permissions (declared in apps/api/src/modules/it/it.module.ts) ───────────────────────────
@@ -131,13 +139,13 @@ export const IT_FP_COOLDOWN_SECONDS = 30;
 
 /** The machine's own person ID: digits, no leading zero (the terminal's rule). */
 const personId = z.string().regex(/^[1-9][0-9]{0,8}$/, 'a machine person ID is 1–9 digits, not starting with 0');
-const machineKey = z.string().trim().min(3).max(120);
-const isoOrNull = z.string().max(40).nullable();
+const machineKey = z.string().trim().check(utf16Min(3)).check(utf16Max(120));
+const isoOrNull = z.string().check(utf16Max(40)).nullable();
 const ipOrHost = z
   .string()
   .trim()
   .min(1)
-  .max(253)
+  .check(utf16Max(253))
   .regex(/^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/, 'an IP address such as 192.168.1.50')
   .refine((v) => !/^\d+(\.\d+){3}$/.test(v) || v.split('.').every((n) => Number(n) <= 255), 'that IP address is not valid');
 /** A person's name as the terminal stores it. */
@@ -148,28 +156,32 @@ const personName = z
   .refine((v) => new TextEncoder().encode(v).length <= 24, 'too long for the machine (24 letters in English, fewer in Arabic)')
   // \p{Cc}: the control characters (tab, newline, NUL, DEL…) — written as a class, not as raw codes.
   .refine((v) => !/\p{Cc}/u.test(v), 'the machine cannot store these characters');
-const short = (n: number) => z.string().max(n);
+const short = (n: number) => z.string().check(utf16Max(n));
 
 // ── Agent: the report ─────────────────────────────────────────────────────────────────────────
 
 const AgentPersonSchema = z
-  .object({ id: z.string().min(1).max(32), name: short(80).nullable(), admin: z.boolean() })
+  .object({
+    id: z.string().min(1).check(utf16Max(32)),
+    name: short(80).nullable(),
+    admin: z.boolean(),
+  })
   .strict();
 
 const AgentMachineSchema = z
   .object({
     key: machineKey,
-    configId: z.number().int().nonnegative(),
+    configId: zod3Number().check(integer()).nonnegative(),
     name: short(80),
     ip: short(255),
-    port: z.number().int().min(1).max(65535),
+    port: zod3Number().check(integer()).min(1).max(65535),
     role: z.enum(['attendance', 'enroll']),
     enabled: z.boolean(),
     serial: short(80).nullable(),
     deviceCode: short(100).nullable(),
     model: short(80).nullable(),
     firmware: short(80).nullable(),
-    fpVersion: z.number().int().min(0).max(255).nullable(),
+    fpVersion: zod3Number().check(integer()).min(0).max(255).nullable(),
     lastSeenAt: isoOrNull,
     lastSync: z
       .object({ status: short(20), at: isoOrNull, message: short(500).nullable() })
@@ -179,17 +191,17 @@ const AgentMachineSchema = z
     live: z.object({ state: short(30), message: short(500).nullable(), at: short(40) }).strict().nullable(),
     capacity: z
       .object({
-        users: z.number().int().nonnegative(),
-        usersCap: z.number().int().nonnegative(),
-        fingers: z.number().int().nonnegative(),
-        fingersCap: z.number().int().nonnegative(),
-        records: z.number().int().nonnegative(),
-        recordsCap: z.number().int().nonnegative(),
+        users: zod3Number().check(integer()).nonnegative(),
+        usersCap: zod3Number().check(integer()).nonnegative(),
+        fingers: zod3Number().check(integer()).nonnegative(),
+        fingersCap: zod3Number().check(integer()).nonnegative(),
+        records: zod3Number().check(integer()).nonnegative(),
+        recordsCap: zod3Number().check(integer()).nonnegative(),
         at: short(40),
       })
       .strict()
       .nullable(),
-    people: z.number().int().nonnegative(),
+    people: zod3Number().check(integer()).nonnegative(),
     admins: z.array(AgentPersonSchema).max(200),
     peopleHash: short(64),
     /**
@@ -197,7 +209,10 @@ const AgentMachineSchema = z
      * machine is ahead). Optional: a branch server older than this leaves it out.
      */
     clock: z
-      .object({ driftSeconds: z.number().int().min(-1_000_000_000).max(1_000_000_000), at: short(40) })
+      .object({
+        driftSeconds: zod3Number().check(integer()).min(-1_000_000_000).max(1_000_000_000),
+        at: short(40),
+      })
       .strict()
       .nullish(),
   })
@@ -222,17 +237,17 @@ const AgentResultSchema = z
     message: short(1000).nullish(),
     // Open on purpose: each kind reports its own facts. `payload` (export_person only) is taken off
     // and sealed before anything is stored; the rest is kept as the command's outcome.
-    result: z.record(z.unknown()).nullish(),
+    result: zod3Record(z.string(), z.unknown()).nullish(),
   })
   .strict();
 
 export const ItFpAgentReportSchema = z
   .object({
-    serverId: z.string().uuid(),
+    serverId: z.string().guid(),
     serverName: short(80).min(1),
     version: short(20).nullable(),
     connectorOnline: z.boolean(),
-    reportedAt: z.string().max(40),
+    reportedAt: z.string().check(utf16Max(40)),
     machines: z.array(AgentMachineSchema).max(50),
     results: z.array(AgentResultSchema).max(50),
     /** Optional: a branch server older than the sync-times control leaves it out. */
@@ -246,7 +261,7 @@ export type ItFpPerson = z.infer<typeof AgentPersonSchema>;
 
 export const ItFpAgentPeopleSchema = z
   .object({
-    serverId: z.string().uuid(),
+    serverId: z.string().guid(),
     machineKey,
     peopleHash: short(64),
     people: z.array(AgentPersonSchema).max(5000),
@@ -256,18 +271,18 @@ export type ItFpAgentPeople = z.infer<typeof ItFpAgentPeopleSchema>;
 
 export const ItFpAgentRecordsSchema = z
   .object({
-    serverId: z.string().uuid(),
+    serverId: z.string().guid(),
     machineKey,
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     records: z
       .array(
         z
           .object({
-            userId: z.string().min(1).max(32),
+            userId: z.string().min(1).check(utf16Max(32)),
             name: short(80).nullable(),
             at: short(40),
-            punch: z.number().int(),
-            verify: z.number().int().nullable(),
+            punch: zod3Number().check(integer()),
+            verify: zod3Number().check(integer()).nullable(),
           })
           .strict(),
       )
@@ -468,17 +483,20 @@ export interface ItFpTransferDto {
 export const ItFpMachineKeyParamSchema = z.object({ key: machineKey }).strict();
 
 export const ItFpPeopleQuerySchema = z
-  .object({ search: z.string().trim().max(80).optional() })
+  .object({ search: z.string().trim().check(utf16Max(80)).optional() })
   .strict();
 export type ItFpPeopleQuery = z.infer<typeof ItFpPeopleQuerySchema>;
 
 export const ItFpSearchPeopleQuerySchema = z
-  .object({ search: z.string().trim().min(2).max(80) })
+  .object({ search: z.string().trim().check(utf16Min(2)).check(utf16Max(80)) })
   .strict();
 export type ItFpSearchPeopleQuery = z.infer<typeof ItFpSearchPeopleQuerySchema>;
 
 export const ItFpActivityQuerySchema = z
-  .object({ machineKey: machineKey.optional(), limit: z.coerce.number().int().min(1).max(100).default(30) })
+  .object({
+    machineKey: machineKey.optional(),
+    limit: zod3CoercedNumber().check(integer()).min(1).max(100).default(30),
+  })
   .strict();
 export type ItFpActivityQuery = z.infer<typeof ItFpActivityQuerySchema>;
 
@@ -498,10 +516,10 @@ export const CreateItFpCommandSchema = z
       .object({
         name: personName.optional(),
         admin: z.boolean().optional(),
-        finger: z.number().int().min(0).max(9).optional(),
-        machineName: z.string().trim().min(1).max(60).optional(),
+        finger: zod3Number().check(integer()).min(0).max(9).optional(),
+        machineName: z.string().trim().min(1).check(utf16Max(60)).optional(),
         ip: ipOrHost.optional(),
-        port: z.number().int().min(1).max(65535).optional(),
+        port: zod3Number().check(integer()).min(1).max(65535).optional(),
         enabled: z.boolean().optional(),
       })
       .strict()
@@ -529,18 +547,18 @@ export type CreateItFpCommand = z.infer<typeof CreateItFpCommandSchema>;
 /** «adding machine»: a machine joins a branch server that already reports. */
 export const CreateItFpMachineSchema = z
   .object({
-    serverId: z.string().uuid(),
-    name: z.string().trim().min(1).max(60),
+    serverId: z.string().guid(),
+    name: z.string().trim().min(1).check(utf16Max(60)),
     ip: ipOrHost,
-    port: z.number().int().min(1).max(65535).default(4370),
+    port: zod3Number().check(integer()).min(1).max(65535).default(4370),
     role: z.enum(['attendance', 'enroll']).default('attendance'),
     /** Use the comm key of this machine of the same server; null = the machine has none. */
-    commKeyFrom: z.number().int().positive().nullable().default(null),
+    commKeyFrom: zod3Number().check(integer()).positive().nullable().default(null),
   })
   .strict();
 export type CreateItFpMachine = z.infer<typeof CreateItFpMachineSchema>;
 
-export const ItFpServerParamSchema = z.object({ serverId: z.string().uuid() }).strict();
+export const ItFpServerParamSchema = z.object({ serverId: z.string().guid() }).strict();
 
 /** A branch server's new sync times, from the dashboard. The same time twice makes no sense. */
 export const UpdateItFpScheduleSchema = ItFpScheduleSchema.refine((v) => new Set(v.times).size === v.times.length, {
@@ -841,8 +859,8 @@ export interface ItFpLeaverPolicyDto {
 export const UpdateItFpLeaverPolicySchema = z
   .object({
     enabled: z.boolean(),
-    graceDays: z.number().int().min(0).max(180),
-    runLimit: z.number().int().min(1).max(500),
+    graceDays: zod3Number().check(integer()).min(0).max(180),
+    runLimit: zod3Number().check(integer()).min(1).max(500),
     dryRun: z.boolean(),
     branchIds: z.array(objectId()).max(100).default([]),
   })
@@ -1017,7 +1035,7 @@ export const RemoveItFpLeaversSchema = z
       .array(z.object({ machineKey, userId: personId }).strict())
       .min(1, 'tick at least one person')
       .max(IT_FP_CHECK_ROWS_MAX),
-    confirmCount: z.number().int().min(1).max(IT_FP_CHECK_ROWS_MAX),
+    confirmCount: zod3Number().check(integer()).min(1).max(IT_FP_CHECK_ROWS_MAX),
     /**
      * The owner's answer to «the branch server is offline»: queue it, and delete when the branch
      * comes back. False refuses those rows instead, so a press meant for right now does not leave
@@ -1064,7 +1082,7 @@ export const ItFpRemovalsQuerySchema = z
     machineKey: machineKey.optional(),
     /** `open` = the queue and the pending list; `history` = what is over. Both by default. */
     phase: z.enum(['open', 'history']).optional(),
-    limit: z.coerce.number().int().min(1).max(500).default(200),
+    limit: zod3CoercedNumber().check(integer()).min(1).max(500).default(200),
   })
   .strict();
 export type ItFpRemovalsQuery = z.infer<typeof ItFpRemovalsQuerySchema>;

@@ -1,5 +1,12 @@
 import { z } from 'zod';
 import {
+  integer,
+  partialKeepAbsent,
+  utf16Max,
+  utf16Min,
+  zod3Number,
+} from '../common/zod-compat.js';
+import {
   listQuery,
   objectId,
   LocaleSchema,
@@ -54,8 +61,8 @@ export interface ExternalSubjectDto {
 export const UsernameSchema = z
   .string()
   .trim()
-  .min(3)
-  .max(64)
+  .check(utf16Min(3))
+  .check(utf16Max(64))
   .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/, 'letters, digits, dot, underscore or hyphen');
 
 const UserOrganizationSchema = z
@@ -124,8 +131,8 @@ export const UpdateUserSchema = z
     locale: LocaleSchema.optional(),
     /** Administrators may change the username later (the Employee Code is never editable). */
     username: UsernameSchema.optional(),
-    organization: UserOrganizationSchema.partial().optional(),
-    version: z.number().int().min(0),
+    organization: partialKeepAbsent(UserOrganizationSchema).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   // `.strict()` is the guard that keeps `employeeId` out: the employee ↔ login link is owned by HR
   // (ADR-017) and is written only through its service, so an update that named it would be a
@@ -136,7 +143,7 @@ export type UpdateUser = z.infer<typeof UpdateUserSchema>;
 export const ChangeUserStatusSchema = z
   .object({
     status: z.enum(['active', 'suspended', 'archived']),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type ChangeUserStatus = z.infer<typeof ChangeUserStatusSchema>;
@@ -144,7 +151,7 @@ export type ChangeUserStatus = z.infer<typeof ChangeUserStatusSchema>;
 export const ListUsersQuerySchema = PaginationQuerySchema.extend({
   status: UserStatusSchema.optional(),
   branchId: objectId().optional(),
-  search: z.string().max(200).optional(),
+  search: z.string().check(utf16Max(200)).optional(),
   /** Narrow to one population — the pickers ask for `employee` so a customer is never offered. */
   kind: UserKindSchema.optional(),
   /**

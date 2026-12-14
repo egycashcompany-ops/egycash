@@ -10,6 +10,7 @@
 // written 0 at creation and never changed (models/atm_rep_log.js:19). Here the open state IS
 // `closedAt: null` — the fleet maintenance-visit precedent ("no status field to forget to flip").
 import { z } from 'zod';
+import { integer, utf16Max, validBeforeTransform, zod3Number } from '../common/zod-compat.js';
 import {
   PaginationQuerySchema,
   booleanQuery,
@@ -383,7 +384,7 @@ export const UpdateAtmMachineSchema = z
     name: z.string().min(1).optional(),
     area: z.string().min(1).optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAtmMachine = z.infer<typeof UpdateAtmMachineSchema>;
@@ -400,7 +401,7 @@ export type ReassignAtmMachineArea = z.infer<typeof ReassignAtmMachineAreaSchema
  * machine is grouped without any other authority over the master. Versioned like every edit.
  */
 export const UpdateAtmMachineAreaSchema = z
-  .object({ area: z.string().trim().min(1), version: z.number().int().min(0) })
+  .object({ area: z.string().trim().min(1), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type UpdateAtmMachineArea = z.infer<typeof UpdateAtmMachineAreaSchema>;
 
@@ -460,7 +461,7 @@ export interface AtmRefLabelDto {
 }
 
 /** A label's text: trimmed (JS `\s` covers NBSP and TAB); the register's area limit. */
-const refLabelText = () => z.string().trim().min(1).max(120);
+const refLabelText = () => z.string().trim().min(1).check(utf16Max(120));
 
 /** A spelling's bank as input — upper-cased, then the catalog code's shape. */
 const refLabelBankCode = () => z.string().trim().toUpperCase().regex(ATM_BANK_CODE_PATTERN);
@@ -492,7 +493,8 @@ export type CreateAtmRefLabel = z.infer<typeof CreateAtmRefLabelSchema>;
 const refLabelDisplayName = () =>
   z
     .string()
-    .max(120)
+    .check(utf16Max(120))
+    .check(validBeforeTransform())
     .transform((s) => (s.trim() === '' ? null : s.trim()))
     .nullable()
     .optional();
@@ -513,7 +515,7 @@ export const UpdateAtmRefLabelSchema = z
     nameEn: refLabelDisplayName(),
     bankCode: refLabelBankCode().nullable().optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAtmRefLabel = z.infer<typeof UpdateAtmRefLabelSchema>;
@@ -805,7 +807,11 @@ export const atmMachineCodesQuery = (max = ATM_MACHINE_CODES_MAX) =>
       const codes = splitAtmMachineCodeList(raw as string | readonly string[]);
       return codes.length === 0 ? undefined : codes;
     },
-    z.array(z.string().min(1).max(50)).min(1).max(max).optional(),
+    z
+      .array(z.string().min(1).check(utf16Max(50)))
+      .min(1)
+      .max(max)
+      .optional(),
   );
 
 /**
@@ -828,8 +834,8 @@ const atmMachineFilterFields = {
   banks: atmNameListQuery(200),
   areas: atmNameListQuery(200),
   codes: atmMachineCodesQuery(),
-  code: z.string().trim().max(50).optional(),
-  name: z.string().trim().max(100).optional(),
+  code: z.string().trim().check(utf16Max(50)).optional(),
+  name: z.string().trim().check(utf16Max(100)).optional(),
 };
 
 export const ListAtmMachinesQuerySchema =
@@ -1029,7 +1035,7 @@ export const UpdateAtmReplenishmentSchema = z
      * row only, whether or not the open time moves in the same submit.
      */
     cascadeLeader: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAtmReplenishment = z.infer<typeof UpdateAtmReplenishmentSchema>;
@@ -1162,7 +1168,7 @@ export const UpdateAtmMaintenanceSchema = z
     leaderName: z.string().nullable().optional(),
     /** The «الوردية» box, as on `UpdateAtmReplenishmentSchema`: false = this row only. */
     cascadeLeader: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAtmMaintenance = z.infer<typeof UpdateAtmMaintenanceSchema>;

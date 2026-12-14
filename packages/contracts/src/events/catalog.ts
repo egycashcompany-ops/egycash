@@ -14,6 +14,7 @@
 // is simply its first consumer.
 import type { z } from 'zod';
 import type { LocalizedString } from '../common/localized.js';
+import { ZOD3_CHECKS } from '../common/zod-compat.js';
 import {
   EVENT_SCHEMA_VERSIONS,
   PlatformEvents,
@@ -386,28 +387,54 @@ export interface EventCatalogSource {
 }
 
 // ── Zod introspection ───────────────────────────────────────────────────────
-// Zod 3 exposes its structure through `_def`; this is the only place in the codebase that reaches
-// for it, and it is deliberately defensive — an unrecognised node degrades to `unknown` rather
-// than throwing, because a catalogue that fails to build takes the whole trigger picker down.
+// Zod exposes a schema's structure through `schema._zod.def` (`def.type` names the node); this is
+// the only place in the codebase that reaches for it, and it is deliberately defensive — an
+// unrecognised node degrades to `unknown` rather than throwing, because a catalogue that fails to
+// build takes the whole trigger picker down.
+//
+// The catalogue reads a schema the way zod 3 built it, so what it publishes did not change with
+// zod 4 (2026-12): a refinement is a check on the schema itself, where zod 3 wrapped the schema in
+// a `ZodEffects` this walk peeled off; a `.transform()` is a pipe INTO a transform and a
+// `z.preprocess()` a pipe OUT of one, both peeled as that wrapper was; a `.pipe()` between two
+// schemas was zod 3's `ZodPipeline`, which was never peeled.
 
-interface ZodCheck {
-  kind: string;
-  value?: number;
-  regex?: RegExp;
-}
-
-interface ZodDefLike {
-  typeName?: string;
-  innerType?: z.ZodTypeAny;
-  schema?: z.ZodTypeAny;
-  type?: z.ZodTypeAny;
-  values?: readonly string[];
-  checks?: readonly ZodCheck[];
-  valueType?: z.ZodTypeAny;
+interface ZodCheckDef {
+  check: string;
+  format?: string;
+  pattern?: RegExp;
+  minimum?: number;
+  maximum?: number;
   value?: unknown;
 }
 
-const defOf = (schema: z.ZodTypeAny): ZodDefLike => schema._def as unknown as ZodDefLike;
+interface ZodDefLike {
+  type?: string;
+  /** optional, nullable, default, prefault, catch, readonly */
+  innerType?: z.ZodTypeAny;
+  /** pipe */
+  in?: z.ZodTypeAny;
+  out?: z.ZodTypeAny;
+  /** array */
+  element?: z.ZodTypeAny;
+  /** enum */
+  entries?: Readonly<Record<string, string | number>>;
+  /** literal */
+  values?: readonly unknown[];
+  checks?: readonly { _zod: { def: ZodCheckDef } }[];
+  valueType?: z.ZodTypeAny;
+}
+
+const defOf = (schema: z.ZodTypeAny): ZodDefLike => schema._zod.def as ZodDefLike;
+
+/** The schema a zod 3 `ZodEffects` held, when this node is one zod 4 builds as a pipe. */
+const effectInner = (def: ZodDefLike): z.ZodTypeAny | undefined => {
+  if (def.type !== 'pipe' || def.in === undefined || def.out === undefined) return undefined;
+  if (defOf(def.out).type === 'transform') return def.in;
+  if (defOf(def.in).type === 'transform') return def.out;
+  return undefined;
+};
+
+const enumValues = (def: ZodDefLike): (string | number)[] => Object.values(def.entries ?? {});
 
 /** Wrappers that carry no shape of their own — peel them off, remembering what they mean. */
 const unwrap = (
@@ -419,28 +446,32 @@ const unwrap = (
 
   for (let guard = 0; guard < 20; guard += 1) {
     const def = defOf(inner);
-    switch (def.typeName) {
+    switch (def.type) {
       // A defaulted field is optional ON THE WIRE, which is what a filter author needs to know.
-      case 'ZodOptional':
-      case 'ZodDefault':
-      case 'ZodCatch':
-        optional = optional || def.typeName !== 'ZodCatch';
+      // (`prefault` is a default too: zod 3's `.default()`, which parsed its value.)
+      case 'optional':
+      case 'default':
+      case 'prefault':
+      case 'catch':
+        optional = optional || def.type !== 'catch';
         if (def.innerType === undefined) return { inner, optional, nullable };
         inner = def.innerType;
         break;
-      case 'ZodNullable':
+      case 'nullable':
         nullable = true;
         if (def.innerType === undefined) return { inner, optional, nullable };
         inner = def.innerType;
         break;
-      case 'ZodReadonly':
+      case 'readonly':
         if (def.innerType === undefined) return { inner, optional, nullable };
         inner = def.innerType;
         break;
-      case 'ZodEffects':
-        if (def.schema === undefined) return { inner, optional, nullable };
-        inner = def.schema;
+      case 'pipe': {
+        const wrapped = effectInner(def);
+        if (wrapped === undefined) return { inner, optional, nullable };
+        inner = wrapped;
         break;
+      }
       default:
         return { inner, optional, nullable };
     }
@@ -449,17 +480,16 @@ const unwrap = (
 };
 
 const FIELD_TYPE_BY_ZOD: Readonly<Record<string, EventFieldType>> = {
-  ZodString: 'string',
-  ZodNumber: 'number',
-  ZodBigInt: 'number',
-  ZodBoolean: 'boolean',
-  ZodDate: 'date',
-  ZodEnum: 'enum',
-  ZodNativeEnum: 'enum',
-  ZodObject: 'object',
-  ZodArray: 'array',
-  ZodRecord: 'record',
-  ZodMap: 'record',
+  string: 'string',
+  number: 'number',
+  bigint: 'number',
+  boolean: 'boolean',
+  date: 'date',
+  enum: 'enum',
+  object: 'object',
+  array: 'array',
+  record: 'record',
+  map: 'record',
 };
 
 const shapeOf = (schema: z.ZodTypeAny): Record<string, z.ZodTypeAny> =>
@@ -468,8 +498,8 @@ const shapeOf = (schema: z.ZodTypeAny): Record<string, z.ZodTypeAny> =>
 const describeField = (schema: z.ZodTypeAny, path: string): EventPayloadField[] => {
   const { inner, optional, nullable } = unwrap(schema);
   const def = defOf(inner);
-  const type = FIELD_TYPE_BY_ZOD[def.typeName ?? ''] ?? 'unknown';
-  const values = type === 'enum' && def.values !== undefined ? [...def.values] : undefined;
+  const type = FIELD_TYPE_BY_ZOD[def.type ?? ''] ?? 'unknown';
+  const values = type === 'enum' ? enumValues(def).map(String) : undefined;
   const self: EventPayloadField = {
     path,
     type,
@@ -486,9 +516,9 @@ const describeField = (schema: z.ZodTypeAny, path: string): EventPayloadField[] 
     return path === '' ? children : [self, ...children];
   }
 
-  if (type === 'array' && def.type !== undefined) {
-    const element = unwrap(def.type);
-    if (defOf(element.inner).typeName === 'ZodObject') {
+  if (type === 'array' && def.element !== undefined) {
+    const element = unwrap(def.element);
+    if (defOf(element.inner).type === 'object') {
       const children = Object.entries(shapeOf(element.inner)).flatMap(([key, child]) =>
         describeField(child, `${path}[].${key}`),
       );
@@ -519,35 +549,46 @@ const STRING_CANDIDATES = [
 ] as const;
 const SAMPLE_INSTANT = '2026-01-01T09:00:00.000Z';
 
+/**
+ * The string WITHOUT its refinements, which is what a candidate is tried against: zod 3 kept a
+ * string's refinements on the wrapper `unwrap` peeled, so its own checks were all that were asked.
+ */
+const withoutRefinements = (schema: z.ZodTypeAny): z.ZodTypeAny => {
+  const def = schema._zod.def;
+  const checks = (def.checks ?? []).filter((check) => check._zod.def.check !== 'custom');
+  return checks.length === (def.checks ?? []).length ? schema : schema.clone({ ...def, checks });
+};
+
 const sampleFor = (schema: z.ZodTypeAny): unknown => {
   const { inner } = unwrap(schema);
   const def = defOf(inner);
 
-  switch (def.typeName) {
-    case 'ZodString':
-      return STRING_CANDIDATES.find((c) => inner.safeParse(c).success) ?? 'example';
-    case 'ZodNumber':
-    case 'ZodBigInt':
+  switch (def.type) {
+    case 'string': {
+      const plain = withoutRefinements(inner);
+      return STRING_CANDIDATES.find((c) => plain.safeParse(c).success) ?? 'example';
+    }
+    case 'number':
+    case 'bigint':
       return 1;
-    case 'ZodBoolean':
+    case 'boolean':
       return true;
-    case 'ZodDate':
+    case 'date':
       // Payloads travel as JSON, so the sample shows what actually arrives: an ISO string.
       return SAMPLE_INSTANT;
-    case 'ZodEnum':
-    case 'ZodNativeEnum':
-      return def.values?.[0] ?? null;
-    case 'ZodObject':
+    case 'enum':
+      return enumValues(def)[0] ?? null;
+    case 'object':
       return Object.fromEntries(
         Object.entries(shapeOf(inner)).map(([key, child]) => [key, sampleFor(child)]),
       );
-    case 'ZodArray':
-      return def.type === undefined ? [] : [sampleFor(def.type)];
-    case 'ZodRecord':
-    case 'ZodMap':
+    case 'array':
+      return def.element === undefined ? [] : [sampleFor(def.element)];
+    case 'record':
+    case 'map':
       return {};
-    case 'ZodLiteral':
-      return (def as unknown as { value: unknown }).value;
+    case 'literal':
+      return def.values?.[0];
     default:
       return null;
   }
@@ -582,28 +623,51 @@ export interface JsonSchemaNode {
 
 export const JSON_SCHEMA_DIALECT = 'https://json-schema.org/draft/2020-12/schema';
 
-const checkOf = (def: ZodDefLike, kind: string): ZodCheck | undefined =>
-  def.checks?.find((c) => c.kind === kind);
+/** The first check that `is` one of a kind — zod 3's `checks.find`, so the first one wins. */
+const checkOf = (def: ZodDefLike, is: (check: ZodCheckDef) => boolean): ZodCheckDef | undefined =>
+  def.checks?.map((check) => check._zod.def).find(is);
+
+const isFormat =
+  (...formats: string[]) =>
+  (check: ZodCheckDef): boolean =>
+    check.check === 'string_format' && formats.includes(check.format ?? '');
+
+/** A bound's value: zod's own checks name it `minimum` / `maximum`, zod-compat's `value`. */
+const boundOf = (check: ZodCheckDef | undefined): number | undefined => {
+  const bound = check?.minimum ?? check?.maximum ?? check?.value;
+  return typeof bound === 'number' ? bound : undefined;
+};
 
 const stringNode = (def: ZodDefLike): JsonSchemaNode => {
   const node: JsonSchemaNode = { type: 'string' };
-  const min = checkOf(def, 'min')?.value;
-  const max = checkOf(def, 'max')?.value;
-  const pattern = checkOf(def, 'regex')?.regex?.source;
+  const min = boundOf(
+    checkOf(def, (c) => c.check === 'min_length' || c.check === ZOD3_CHECKS.utf16Min),
+  );
+  const max = boundOf(
+    checkOf(def, (c) => c.check === 'max_length' || c.check === ZOD3_CHECKS.utf16Max),
+  );
+  const pattern = checkOf(def, isFormat('regex'))?.pattern?.source;
   if (min !== undefined) node.minLength = min;
   if (max !== undefined) node.maxLength = max;
   if (pattern !== undefined) node.pattern = pattern;
-  if (checkOf(def, 'email') !== undefined) node.format = 'email';
-  if (checkOf(def, 'uuid') !== undefined) node.format = 'uuid';
+  if (checkOf(def, isFormat('email')) !== undefined) node.format = 'email';
+  // `.guid()` is zod 3's `.uuid()` (zod-compat): any 8-4-4-4-12 hex id.
+  if (checkOf(def, isFormat('uuid', 'guid')) !== undefined) node.format = 'uuid';
   return node;
 };
 
+const isInteger = (check: ZodCheckDef): boolean =>
+  check.check === ZOD3_CHECKS.integer ||
+  (check.check === 'number_format' && (check.format ?? '').includes('int'));
+
 const numberNode = (def: ZodDefLike): JsonSchemaNode => {
-  const node: JsonSchemaNode = { type: checkOf(def, 'int') === undefined ? 'number' : 'integer' };
-  const min = checkOf(def, 'min')?.value;
-  const max = checkOf(def, 'max')?.value;
-  if (min !== undefined) node.minimum = min;
-  if (max !== undefined) node.maximum = max;
+  const node: JsonSchemaNode = {
+    type: checkOf(def, isInteger) === undefined ? 'number' : 'integer',
+  };
+  const min = checkOf(def, (c) => c.check === 'greater_than')?.value;
+  const max = checkOf(def, (c) => c.check === 'less_than')?.value;
+  if (typeof min === 'number') node.minimum = min;
+  if (typeof max === 'number') node.maximum = max;
   return node;
 };
 
@@ -616,23 +680,22 @@ const toJsonSchemaNode = (schema: z.ZodTypeAny): JsonSchemaNode => {
   const { inner, nullable } = unwrap(schema);
   const def = defOf(inner);
 
-  switch (def.typeName) {
-    case 'ZodString':
+  switch (def.type) {
+    case 'string':
       return withNull(stringNode(def), nullable);
-    case 'ZodNumber':
-    case 'ZodBigInt':
+    case 'number':
+    case 'bigint':
       return withNull(numberNode(def), nullable);
-    case 'ZodBoolean':
+    case 'boolean':
       return withNull({ type: 'boolean' }, nullable);
-    case 'ZodDate':
+    case 'date':
       // Payloads travel as JSON. A consumer generating a client sees the wire type, not `Date`.
       return withNull({ type: 'string', format: 'date-time' }, nullable);
-    case 'ZodEnum':
-    case 'ZodNativeEnum':
-      return withNull({ type: 'string', enum: [...(def.values ?? [])] }, nullable);
-    case 'ZodLiteral':
-      return withNull({ const: def.value }, nullable);
-    case 'ZodObject': {
+    case 'enum':
+      return withNull({ type: 'string', enum: enumValues(def).map(String) }, nullable);
+    case 'literal':
+      return withNull({ const: def.values?.[0] }, nullable);
+    case 'object': {
       const shape = shapeOf(inner);
       const properties: Record<string, JsonSchemaNode> = {};
       const required: string[] = [];
@@ -653,13 +716,16 @@ const toJsonSchemaNode = (schema: z.ZodTypeAny): JsonSchemaNode => {
         nullable,
       );
     }
-    case 'ZodArray':
+    case 'array':
       return withNull(
-        { type: 'array', ...(def.type === undefined ? {} : { items: toJsonSchemaNode(def.type) }) },
+        {
+          type: 'array',
+          ...(def.element === undefined ? {} : { items: toJsonSchemaNode(def.element) }),
+        },
         nullable,
       );
-    case 'ZodRecord':
-    case 'ZodMap':
+    case 'record':
+    case 'map':
       return withNull(
         {
           type: 'object',

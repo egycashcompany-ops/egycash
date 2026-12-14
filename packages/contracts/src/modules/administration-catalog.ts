@@ -7,6 +7,7 @@
 // `nameKey`: the service folds it from `name.ar` (`foldName`, §2.1), so a client cannot store two
 // spellings of one name as two keys. No schema takes a stock figure either (ADR-024).
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { foldName } from '../common/fold-name.js';
 import { type LocalizedString } from '../common/localized.js';
 import { PaginationQuerySchema, booleanQuery, objectId } from '../common/index.js';
@@ -25,18 +26,18 @@ export const AdministrationNameSchema = z
       .string()
       .trim()
       .min(1)
-      .max(200)
+      .check(utf16Max(200))
       .refine((ar) => foldName(ar) !== '', {
         message: 'the Arabic name needs a letter or a digit, not marks alone',
       }),
-    en: z.string().trim().min(1).max(200),
+    en: z.string().trim().min(1).check(utf16Max(200)),
   })
   .strict();
 
 /** A typed short code (OD-05 A): a unit's symbol, a category's code. Optional; unique when set. */
-const typedCode = z.string().trim().min(1).max(30);
-const description = z.string().trim().max(500);
-const sortOrder = z.number().int().min(0);
+const typedCode = z.string().trim().min(1).check(utf16Max(30));
+const description = z.string().trim().check(utf16Max(500));
+const sortOrder = zod3Number().check(integer()).min(0);
 
 /**
  * What a duplicate refusal names (`ADMINISTRATION_DUPLICATE`'s detail `field`). An item's barcode
@@ -87,7 +88,7 @@ export const UpdateAdministrationCatalogItemSchema = z
     description: description.nullable().optional(),
     sortOrder: sortOrder.optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAdministrationCatalogItem = z.infer<typeof UpdateAdministrationCatalogItemSchema>;
@@ -95,7 +96,7 @@ export type UpdateAdministrationCatalogItem = z.infer<typeof UpdateAdministratio
 /** `kind` is required: the list is always one catalog, so a screen never reads two by mistake. */
 export const ListAdministrationCatalogItemsQuerySchema = PaginationQuerySchema.extend({
   kind: AdministrationCatalogKindSchema,
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   isActive: booleanQuery().optional(),
 }).strict();
 export type ListAdministrationCatalogItemsQuery = z.infer<
@@ -157,7 +158,7 @@ export const UpdateAdministrationItemCategorySchema = z
     description: description.nullable().optional(),
     sortOrder: sortOrder.optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAdministrationItemCategory = z.infer<
@@ -171,7 +172,7 @@ export type UpdateAdministrationItemCategory = z.infer<
 export const ListAdministrationItemCategoriesQuerySchema = PaginationQuerySchema.extend({
   parentId: objectId().optional(),
   topLevel: booleanQuery().optional(),
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   isActive: booleanQuery().optional(),
 })
   .strict()
@@ -191,9 +192,8 @@ export type ListAdministrationItemCategoriesQuery = z.infer<
  * level reaches and that keeps every later sum exact.
  */
 export const ADMINISTRATION_STOCK_LEVEL_MAX = 1_000_000;
-export const AdministrationStockLevelSchema = z
-  .number()
-  .int()
+export const AdministrationStockLevelSchema = zod3Number()
+  .check(integer())
   .min(0)
   .max(ADMINISTRATION_STOCK_LEVEL_MAX);
 
@@ -217,9 +217,9 @@ const barcode = z
   .string()
   .trim()
   .min(1)
-  .max(64)
+  .check(utf16Max(64))
   .regex(/^\S+$/, { message: 'a barcode has no spaces' });
-const notes = z.string().trim().max(2000);
+const notes = z.string().trim().check(utf16Max(2000));
 
 export interface AdministrationItemDto {
   id: string;
@@ -294,7 +294,7 @@ export const UpdateAdministrationItemSchema = z
     /** Never null: an item is one kind or the other. */
     stockTracked: z.boolean().optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAdministrationItem = z.infer<typeof UpdateAdministrationItemSchema>;
@@ -306,7 +306,7 @@ export type UpdateAdministrationItem = z.infer<typeof UpdateAdministrationItemSc
  * is no `stockTracked` filter: no screen asks for one in P2.
  */
 export const ListAdministrationItemsQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   categoryId: objectId().optional(),
   unitId: objectId().optional(),
   isActive: booleanQuery().optional(),

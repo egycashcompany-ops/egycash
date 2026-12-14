@@ -11,6 +11,7 @@ import {
   AtmSettingKeys,
   ATM_CREW_JOB_TITLES_MAX,
   objectId,
+  utf16Max,
 } from '@ecms/contracts';
 import { declareSetting } from '../../platform/settings';
 
@@ -76,7 +77,11 @@ export const registerAtmSettings = (): void => {
       'central reader needs the tag to say which branch. Empty means nothing is tagged — the ' +
       'message is still marked read, because the ticket is the record and the tag a convenience.',
     schema: z
-      .array(z.object({ branchId: objectId(), category: z.string().min(1).max(64) }).strict())
+      .array(
+        z
+          .object({ branchId: objectId(), category: z.string().min(1).check(utf16Max(64)) })
+          .strict(),
+      )
       .max(100),
     defaultValue: [],
     // Organization only: which colour means which branch is one fact about one shared mailbox.

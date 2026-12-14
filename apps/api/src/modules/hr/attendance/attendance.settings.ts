@@ -4,7 +4,12 @@
 // (AT-5), and `absenceNotify` with its sweep (AT-7) — a setting nothing reads would be a lie on
 // the settings screen.
 import { z } from 'zod';
-import { DepartmentHoursMapSchema, HrAttendanceSettingKeys } from '@ecms/contracts';
+import {
+  DepartmentHoursMapSchema,
+  HrAttendanceSettingKeys,
+  integer,
+  zod3Number,
+} from '@ecms/contracts';
 import { declareSetting } from '../../../platform/settings';
 
 /**
@@ -28,7 +33,7 @@ export const registerHrAttendanceSettings = (): void => {
   declareSetting({
     key: HrAttendanceSettingKeys.AutoComputeHour,
     description: 'Cairo hour (0–23) at which the nightly compute derives the previous day',
-    schema: z.number().int().min(0).max(23),
+    schema: zod3Number().check(integer()).min(0).max(23),
     defaultValue: 2,
     allowedScopes: ['organization'],
   });
@@ -85,14 +90,14 @@ export const registerHrAttendanceSettings = (): void => {
   declareSetting({
     key: HrAttendanceSettingKeys.DefaultPatternBreakMinutes,
     description: 'Default working pattern: unpaid break in minutes, subtracted from worked time',
-    schema: z.number().int().min(0).max(480),
+    schema: zod3Number().check(integer()).min(0).max(480),
     defaultValue: 0,
     allowedScopes: ['organization', 'branch'],
   });
   declareSetting({
     key: HrAttendanceSettingKeys.DefaultPatternGraceInMinutes,
     description: 'Default working pattern: minutes after the start that are not counted as late',
-    schema: z.number().int().min(0).max(240),
+    schema: zod3Number().check(integer()).min(0).max(240),
     // NO GRACE, by the owner's ruling: «Check-in at 09:00 or earlier = on time. 09:01 or later =
     // late.» The fifteen minutes this replaces were a guess made before anybody had ruled. The
     // flexibility the grace used to provide now comes from the eight-hour rule instead, which is
@@ -104,7 +109,7 @@ export const registerHrAttendanceSettings = (): void => {
     key: HrAttendanceSettingKeys.DefaultPatternGraceOutMinutes,
     description:
       'Default working pattern: minutes before the end that are not counted as leaving early',
-    schema: z.number().int().min(0).max(240),
+    schema: zod3Number().check(integer()).min(0).max(240),
     defaultValue: 0,
     allowedScopes: ['organization', 'branch'],
   });
@@ -121,7 +126,7 @@ export const registerHrAttendanceSettings = (): void => {
     key: HrAttendanceSettingKeys.DecisionWeeklyReviewThreshold,
     description:
       'Decisions by one manager in a week above which the review screen flags them for a look',
-    schema: z.number().int().min(1).max(1000),
+    schema: zod3Number().check(integer()).min(1).max(1000),
     defaultValue: 20,
     allowedScopes: ['organization', 'branch'],
   });
@@ -129,7 +134,7 @@ export const registerHrAttendanceSettings = (): void => {
     key: HrAttendanceSettingKeys.ImportMaxAgeDays,
     description:
       'How old a device scan may be and still be imported, in days — 0 means no limit (history backfill)',
-    schema: z.number().int().min(0).max(3650),
+    schema: zod3Number().check(integer()).min(0).max(3650),
     // NO LIMIT BY DEFAULT. The 90-day constant this replaces was not protecting anything the
     // future guard does not already protect; what it was doing was hiding two years of attendance
     // that the branch machines had been holding all along.
@@ -140,7 +145,7 @@ export const registerHrAttendanceSettings = (): void => {
     key: HrAttendanceSettingKeys.MinPunchGapMinutes,
     description:
       'How close two scans must be to count as one visit to the reader, in minutes — 0 pairs every scan',
-    schema: z.number().int().min(0).max(240),
+    schema: zod3Number().check(integer()).min(0).max(240),
     // TEN MINUTES, and the number is chosen from both ends. A re-tap — a finger that read poorly,
     // presented again — is seconds to a minute or two apart, so ten covers even a stubborn one.
     // And no worked day is ten minutes long, so nothing real is collapsed by it.
@@ -181,7 +186,7 @@ export const registerHrAttendanceSettings = (): void => {
     key: HrAttendanceSettingKeys.DecisionApprovalAfterDays,
     description:
       'Days back a manager may decide an attendance day alone; older days wait for HR approval',
-    schema: z.number().int().min(0).max(366),
+    schema: zod3Number().check(integer()).min(0).max(366),
     defaultValue: 7,
     allowedScopes: ['organization', 'branch'],
   });

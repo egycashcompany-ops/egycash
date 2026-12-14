@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { utf16Max } from '../common/zod-compat.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 import { type ActorSnapshotDto } from './directory.js';
 
@@ -288,12 +289,12 @@ export interface AuditLogDto {
 }
 
 export const ListAuditLogsQuerySchema = PaginationQuerySchema.extend({
-  entityType: z.string().max(100).optional(),
-  entityId: z.string().max(100).optional(),
+  entityType: z.string().check(utf16Max(100)).optional(),
+  entityId: z.string().check(utf16Max(100)).optional(),
   actorUserId: objectId().optional(),
   action: AuditActionSchema.optional(),
   /** F5 — filters `entityRef.moduleId` (owning module, e.g. `platform`). */
-  moduleId: z.string().max(100).optional(),
+  moduleId: z.string().check(utf16Max(100)).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
 }).strict();
@@ -302,11 +303,11 @@ export type ListAuditLogsQuery = z.infer<typeof ListAuditLogsQuerySchema>;
 /** Same filter set as the list, without pagination — export streams up to the row cap. */
 export const ExportAuditLogsQuerySchema = z
   .object({
-    entityType: z.string().max(100).optional(),
-    entityId: z.string().max(100).optional(),
+    entityType: z.string().check(utf16Max(100)).optional(),
+    entityId: z.string().check(utf16Max(100)).optional(),
     actorUserId: objectId().optional(),
     action: AuditActionSchema.optional(),
-    moduleId: z.string().max(100).optional(),
+    moduleId: z.string().check(utf16Max(100)).optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
   })
@@ -325,8 +326,8 @@ export interface ActivityLogDto {
 }
 
 export const ListActivityLogsQuerySchema = PaginationQuerySchema.extend({
-  entityType: z.string().max(100).optional(),
-  entityId: z.string().max(100).optional(),
+  entityType: z.string().check(utf16Max(100)).optional(),
+  entityId: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListActivityLogsQuery = z.infer<typeof ListActivityLogsQuerySchema>;
 
@@ -355,8 +356,8 @@ export interface TimelineEntryDto {
 }
 
 export const TimelineQuerySchema = PaginationQuerySchema.extend({
-  entityType: z.string().min(1).max(100),
-  entityId: z.string().min(1).max(100),
+  entityType: z.string().min(1).check(utf16Max(100)),
+  entityId: z.string().min(1).check(utf16Max(100)),
 }).strict();
 export type TimelineQuery = z.infer<typeof TimelineQuerySchema>;
 

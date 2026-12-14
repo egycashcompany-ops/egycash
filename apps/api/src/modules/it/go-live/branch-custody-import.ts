@@ -25,7 +25,7 @@
 // NOBODY IS IN THE FILE. The sheets say whose desk a device is on; none of it travels — a line is
 // its sheet and row, the device's identifiers, kind and specifications, and what the review decided.
 import { z } from 'zod';
-import { ItAssetAccessoriesSchema } from '@ecms/contracts';
+import { ItAssetAccessoriesSchema, integer, utf16Max, zod3Number } from '@ecms/contracts';
 import type { ItAssetSpecsSub } from '../assets/asset.model';
 import { copySpecs } from './aio-october-import';
 import { sameSpec } from './asset-specs-import';
@@ -75,9 +75,9 @@ export const CUSTODY_FIELD_LABELS: Readonly<Record<CustodyField, string>> = {
 
 const text = z.string().trim().min(1);
 /** The register's own limit for a serial or a printed tag. */
-const identifier = text.max(120);
+const identifier = text.check(utf16Max(120));
 /** The register's own limit for one row of the table. */
-const specValue = text.max(200);
+const specValue = text.check(utf16Max(200));
 
 export const CustodySpecsSchema = z
   .object({
@@ -92,12 +92,12 @@ export type CustodySpecs = z.infer<typeof CustodySpecsSchema>;
 
 const rowBase = {
   /** «عهدة فرع بورسعيد» — the sheet the line is on; with `row`, what the report names it by. */
-  sheet: text.max(100),
+  sheet: text.check(utf16Max(100)),
   /** The sheet's own row number — its first is the header. */
-  row: z.number().int().min(2),
+  row: zod3Number().check(integer()).min(2),
   branch: z.enum(INVENTORY_BRANCHES),
   /** The sheet's word for the device — «كمبيوتر مكتبي», «شاشة», «هاتف IP», «طابعة», «لابتوب». */
-  kind: text.max(100),
+  kind: text.check(utf16Max(100)),
   serial: identifier.nullable(),
   /** The tag column: a Dell's service tag, which the register keeps as its serial. */
   tag: identifier.nullable(),
@@ -135,11 +135,11 @@ export const CustodyNewRowSchema = z
     ...rowBase,
     action: z.literal('new'),
     category: z.enum(INVENTORY_CATEGORY_KEYS),
-    name: text.max(200),
-    manufacturer: text.max(120).nullable(),
-    model: text.max(120).nullable(),
+    name: text.check(utf16Max(200)),
+    manufacturer: text.check(utf16Max(120)).nullable(),
+    model: text.check(utf16Max(120)).nullable(),
     /** What the sheet says that is no field of the register — «رقم الهاتف في الملف: 2007». */
-    note: text.max(500).nullable(),
+    note: text.check(utf16Max(500)).nullable(),
     ...additions,
   })
   .strict();

@@ -15,6 +15,14 @@
 // converted once with `fromMinorUnits` by whoever formats it. The largest line, 8 × 100,000 × 200 ×
 // 100, stays far below 2⁵³.
 import { z } from 'zod';
+import {
+  firstCheckedOption,
+  integer,
+  utf16Max,
+  validBeforeTransform,
+  zod3CoercedNumber,
+  zod3Number,
+} from '../common/zod-compat.js';
 import { objectId, type LocalizedString } from '../common/index.js';
 import { ATM_BULK_MAX_IDS } from './atm.js';
 import { AtmBankCodeSchema, type AtmBankCode } from './atm-register.js';
@@ -300,12 +308,12 @@ export const ATM_SEAL_VALUE_MAX = 64;
 export const AtmBagQrSchema = z
   .string()
   .min(1)
-  .max(ATM_BAG_QR_MAX)
+  .check(utf16Max(ATM_BAG_QR_MAX))
   .regex(/^[^\p{Cc}]+$/u);
 export const AtmSealValueSchema = z
   .string()
   .min(1)
-  .max(ATM_SEAL_VALUE_MAX)
+  .check(utf16Max(ATM_SEAL_VALUE_MAX))
   .regex(/^[^\p{Cc}]+$/u);
 
 // ── §3.6 Lines, runs, times and totals ──────────────────────────────────────────────────────────
@@ -692,29 +700,32 @@ export const ATM_LAYOUT_IMPORT_PREVIEW_ROWS_MAX = 2_000;
 /** Every free-text field refuses control characters after trimming (SEC-14). */
 const NoControl = /^[^\p{Cc}]*$/u;
 const DateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const Text = (max: number) => z.string().trim().max(max).regex(NoControl);
+const Text = (max: number) => z.string().trim().check(utf16Max(max)).regex(NoControl);
 /** Normalised per row by `normalizeScheduleTime` (§3.6). */
-const RawTimeSchema = z.string().max(20).nullable();
+const RawTimeSchema = z.string().check(utf16Max(20)).nullable();
 const TimeSchema = z.string().regex(ATM_SCHEDULE_TIME).nullable();
-const VersionSchema = z.number().int().min(0);
-const EgpDenominationSchema = z.union([
-  z.literal(200),
-  z.literal(100),
-  z.literal(50),
-  z.literal(20),
-  z.literal(10),
-  z.literal(5),
-]);
-const RunSchema = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+const VersionSchema = zod3Number().check(integer()).min(0);
+const EgpDenominationSchema = z
+  .union([
+    z.literal(200),
+    z.literal(100),
+    z.literal(50),
+    z.literal(20),
+    z.literal(10),
+    z.literal(5),
+  ])
+  .check(firstCheckedOption());
+const RunSchema = z.union([z.literal(1), z.literal(2), z.literal(3)]).check(firstCheckedOption());
 
 const SlotSchema = z
   .object({
-    slot: z.number().int().min(1).max(ATM_LAYOUT_SLOTS_MAX),
+    slot: zod3Number().check(integer()).min(1).max(ATM_LAYOUT_SLOTS_MAX),
     kind: AtmSlotKindSchema,
-    denomination: z.number().int().positive().max(1000).nullable(),
+    denomination: zod3Number().check(integer()).positive().max(1000).nullable(),
     currency: z
       .string()
       .regex(/^[A-Za-z]{3}$/)
+      .check(validBeforeTransform())
       .transform((c) => c.toUpperCase())
       .nullable(),
   })
@@ -755,7 +766,11 @@ const reportLayoutIssues = (
 };
 
 const PreviewRevisionsSchema = z
-  .array(z.object({ machineId: objectId(), revision: z.number().int().min(1).nullable() }).strict())
+  .array(
+    z
+      .object({ machineId: objectId(), revision: zod3Number().check(integer()).min(1).nullable() })
+      .strict(),
+  )
   .max(ATM_LAYOUT_IMPORT_PREVIEW_ROWS_MAX);
 export type AtmLayoutImportPreviewRevision = z.infer<typeof PreviewRevisionsSchema>[number];
 
@@ -783,17 +798,19 @@ export const LayoutImportFieldsSchema = z
     apply: z
       .string()
       .optional()
+      .check(validBeforeTransform())
       .transform((v) => v === 'true'),
     mode: z.enum(ATM_LAYOUT_IMPORT_MODES).optional(),
     standardLoads: z
       .string()
       .optional()
+      .check(validBeforeTransform())
       .transform((v) => v === 'true'),
     fileSha256: z
       .string()
       .regex(/^[0-9a-f]{64}$/)
       .optional(),
-    previewRevisions: z.string().max(200_000).optional(),
+    previewRevisions: z.string().check(utf16Max(200_000)).optional(),
   })
   .strict()
   .superRefine((fields, ctx) => {
@@ -818,6 +835,7 @@ export const LayoutImportFieldsSchema = z
       });
     }
   })
+  .check(validBeforeTransform())
   .transform(({ previewRevisions, ...fields }) => ({
     ...fields,
     previewRevisions:
@@ -846,7 +864,7 @@ const StandardNotesSchema = z
     z
       .object({
         denomination: EgpDenominationSchema,
-        notes: z.number().int().min(0).max(ATM_CASSETTE_NOTES_MAX),
+        notes: zod3Number().check(integer()).min(0).max(ATM_CASSETTE_NOTES_MAX),
       })
       .strict(),
   )
@@ -879,16 +897,15 @@ export type CreateAtmPlan = z.infer<typeof CreateAtmPlanSchema>;
 
 const SlotNotesSchema = z
   .object({
-    slot: z.number().int().min(1).max(ATM_LAYOUT_SLOTS_MAX),
-    notes: z.number().int().min(0).max(ATM_CASSETTE_NOTES_MAX),
+    slot: zod3Number().check(integer()).min(1).max(ATM_LAYOUT_SLOTS_MAX),
+    notes: zod3Number().check(integer()).min(0).max(ATM_CASSETTE_NOTES_MAX),
   })
   .strict();
 const DenominationNotesSchema = z
   .object({
     denomination: EgpDenominationSchema,
-    notes: z
-      .number()
-      .int()
+    notes: zod3Number()
+      .check(integer())
       .min(0)
       .max(ATM_LAYOUT_SLOTS_MAX * ATM_CASSETTE_NOTES_MAX),
   })
@@ -909,7 +926,7 @@ export const AddAtmPlanLinesSchema = z
       .array(
         z
           .object({
-            machineCode: z.string().trim().min(1).max(40),
+            machineCode: z.string().trim().min(1).check(utf16Max(40)),
             scheduleTime: RawTimeSchema,
           })
           .strict(),
@@ -973,7 +990,7 @@ export const AtmLineReasonSchema = z
 export type AtmLineReason = z.infer<typeof AtmLineReasonSchema>;
 
 export const AtmSpareUseSchema = z
-  .object({ version: VersionSchema, machineCode: z.string().trim().min(1).max(40) })
+  .object({ version: VersionSchema, machineCode: z.string().trim().min(1).check(utf16Max(40)) })
   .strict();
 export type AtmSpareUse = z.infer<typeof AtmSpareUseSchema>;
 
@@ -1005,8 +1022,8 @@ export const SaveAtmPreparationSchema = z
       .array(
         z
           .object({
-            bag: z.union([z.literal(1), z.literal(2)]),
-            qr: z.string().max(400).nullable(),
+            bag: z.union([z.literal(1), z.literal(2)]).check(firstCheckedOption()),
+            qr: z.string().check(utf16Max(400)).nullable(),
           })
           .strict(),
       )
@@ -1016,8 +1033,8 @@ export const SaveAtmPreparationSchema = z
       .array(
         z
           .object({
-            slot: z.number().int().min(1).max(ATM_LAYOUT_SLOTS_MAX),
-            value: z.string().max(400).nullable(),
+            slot: zod3Number().check(integer()).min(1).max(ATM_LAYOUT_SLOTS_MAX),
+            value: z.string().check(utf16Max(400)).nullable(),
           })
           .strict(),
       )
@@ -1047,7 +1064,7 @@ export const UpdateAtmRouteSchema = z
     version: VersionSchema,
     name: Text(60).pipe(z.string().min(1)).optional(),
     leaderName: Text(80).nullable().optional(),
-    order: z.number().int().min(0).optional(),
+    order: zod3Number().check(integer()).min(0).optional(),
   })
   .strict();
 export type UpdateAtmRoute = z.infer<typeof UpdateAtmRouteSchema>;
@@ -1117,7 +1134,9 @@ export const AtmSettlementDayQuerySchema = z
 export type AtmSettlementDayQuery = z.infer<typeof AtmSettlementDayQuerySchema>;
 
 /** S10, S17, C5: `?version=`. */
-export const AtmVersionQuerySchema = z.object({ version: z.coerce.number().int().min(0) }).strict();
+export const AtmVersionQuerySchema = z
+  .object({ version: zod3CoercedNumber().check(integer()).min(0) })
+  .strict();
 export type AtmVersionQuery = z.infer<typeof AtmVersionQuerySchema>;
 
 // ── §6.1 DTOs (JSON-safe; money in EGP minor units; dates as ISO strings) ───────────────────────

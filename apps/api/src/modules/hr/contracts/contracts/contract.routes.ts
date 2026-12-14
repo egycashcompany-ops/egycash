@@ -53,6 +53,9 @@ import {
   type UpdateContractDraft,
   VerifyContractQuerySchema,
   type VerifyContractQuery,
+  integer,
+  zod3CoercedNumber,
+  zod3Number,
 } from '@ecms/contracts';
 import { AppError, BusinessRuleError } from '../../../../shared/errors';
 import { asyncHandler, created, ok, okPage, validate, validated } from '../../../../platform/web';
@@ -73,7 +76,7 @@ const IdParamSchema = z.object({ id: objectId() }).strict();
 const AttachmentParamSchema = z.object({ id: objectId(), attachmentId: objectId() }).strict();
 /** Multipart fields arrive as strings — coerce the concurrency version. */
 const UploadAttachmentFieldsSchema = AddContractAttachmentSchema.omit({ fileId: true }).extend({
-  version: z.coerce.number().int().min(0),
+  version: zod3CoercedNumber().check(integer()).min(0),
 });
 
 const ATTACHMENT_MAX_MB = 20;
@@ -405,7 +408,7 @@ export const buildContractsRouter = (): Router => {
   router.post('/:id/archive', ...guard('contract.terminate'), validate({ body: ContractVersionOnlySchema, params: IdParamSchema }),
     asyncHandler(act<ContractVersionOnly>((ctx, id, body) => contractService.archive(ctx, id, body.version, scopeSelector(ctx, 'contract.terminate')))));
   router.post('/:id/attachments', ...guard('contract.create'),
-    validate({ body: AddContractAttachmentSchema.extend({ version: z.number().int().min(0) }), params: IdParamSchema }),
+    validate({ body: AddContractAttachmentSchema.extend({ version: zod3Number().check(integer()).min(0) }), params: IdParamSchema }),
     asyncHandler(act<AddContractAttachment & { version: number }>((ctx, id, body) =>
       contractService.addAttachment(ctx, id, body, body.version, scopeSelector(ctx, 'contract.create')))));
   router.post('/:id/attachments/upload', ...guard('contract.create'), multipartSingle(),

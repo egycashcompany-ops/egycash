@@ -4,6 +4,14 @@
 // verifies before production (decision L4). The balance ledger is append-only truth; the
 // balance row is a rebuildable cache and the atomic reservation gate (R1).
 import { z } from 'zod';
+import {
+  integer,
+  partialKeepAbsent,
+  utf16Max,
+  utf16Min,
+  zod3CoercedNumber,
+  zod3Number,
+} from '../common/zod-compat.js';
 import { type ApprovalTrailDto } from '../platform/approvals.js';
 import { listQuery, objectId } from '../common/index.js';
 import { LocalizedStringSchema } from '../common/localized.js';
@@ -16,7 +24,10 @@ export type LeavePayModel = z.infer<typeof LeavePayModelSchema>;
 
 /** Ordered partial-pay tiers (sick leave): first `days` at `payRate`%, then the next tier. */
 export const LeavePayTierSchema = z
-  .object({ days: z.number().int().min(1).max(730), payRate: z.number().min(0).max(100) })
+  .object({
+    days: zod3Number().check(integer()).min(1).max(730),
+    payRate: zod3Number().min(0).max(100),
+  })
   .strict();
 export type LeavePayTier = z.infer<typeof LeavePayTierSchema>;
 
@@ -47,7 +58,10 @@ export type LeaveCarryoverMode = z.infer<typeof LeaveCarryoverModeSchema>;
 
 /** Service-years entitlement step: from `afterServiceYears` onward the grant is `days`. */
 export const LeaveEntitlementStepSchema = z
-  .object({ afterServiceYears: z.number().int().min(1).max(50), days: z.number().min(0).max(365) })
+  .object({
+    afterServiceYears: zod3Number().check(integer()).min(1).max(50),
+    days: zod3Number().min(0).max(365),
+  })
   .strict();
 export type LeaveEntitlementStep = z.infer<typeof LeaveEntitlementStepSchema>;
 
@@ -58,38 +72,38 @@ const leaveTypeConfigFields = {
   /** Required when balanceSource = otherType: the type whose balance is consumed. */
   balanceTypeId: objectId().nullable().default(null),
   /** Banked grant per leave-year; null for untracked types. */
-  baseDays: z.number().min(0).max(365).nullable().default(null),
+  baseDays: zod3Number().min(0).max(365).nullable().default(null),
   entitlementSteps: z.array(LeaveEntitlementStepSchema).max(10).default([]),
   /** Age-based step (annual: 30 days at age 50 — Egyptian law). */
-  ageStepAge: z.number().int().min(18).max(70).nullable().default(null),
-  ageStepDays: z.number().min(0).max(365).nullable().default(null),
-  minServiceMonths: z.number().int().min(0).max(240).default(0),
+  ageStepAge: zod3Number().check(integer()).min(18).max(70).nullable().default(null),
+  ageStepDays: zod3Number().min(0).max(365).nullable().default(null),
+  minServiceMonths: zod3Number().check(integer()).min(0).max(240).default(0),
   gender: z.enum(['male', 'female']).nullable().default(null),
   /** Lifetime cap across the whole service (Hajj 1, maternity 3); null = unlimited. */
-  maxPerService: z.number().int().min(1).max(20).nullable().default(null),
+  maxPerService: zod3Number().check(integer()).min(1).max(20).nullable().default(null),
   allowedDuringProbation: z.boolean().default(true),
-  minNoticeDays: z.number().int().min(0).max(90).default(0),
-  maxConsecutiveDays: z.number().int().min(1).max(730).nullable().default(null),
+  minNoticeDays: zod3Number().check(integer()).min(0).max(90).default(0),
+  maxConsecutiveDays: zod3Number().check(integer()).min(1).max(730).nullable().default(null),
   /** Yearly usage cap in days (casual 6); independent of the balance gate. */
-  maxPerYearDays: z.number().min(0).max(365).nullable().default(null),
+  maxPerYearDays: zod3Number().min(0).max(365).nullable().default(null),
   /** Per-occasion cap in days (casual 2). */
-  maxPerOccasionDays: z.number().min(0).max(365).nullable().default(null),
+  maxPerOccasionDays: zod3Number().min(0).max(365).nullable().default(null),
   /** How many days in the past a request may start (sick/casual call-ins). */
-  backdateDays: z.number().int().min(0).max(90).default(0),
+  backdateDays: zod3Number().check(integer()).min(0).max(90).default(0),
   requiresAttachment: z.boolean().default(false),
   attachmentStage: LeaveAttachmentStageSchema.default('beforeApproval'),
   allowHalfDay: z.boolean().default(false),
   countingMode: LeaveCountingModeSchema.default('workdays'),
   affectsEmployeeStatus: z.boolean().default(false),
   /** For unpaid leave: only spans LONGER than this drive the employee to onLeave. */
-  statusThresholdDays: z.number().int().min(0).max(365).nullable().default(null),
+  statusThresholdDays: zod3Number().check(integer()).min(0).max(365).nullable().default(null),
   approvalShape: LeaveApprovalShapeSchema.default('managerOnly'),
   carryoverMode: LeaveCarryoverModeSchema.default('carryAll'),
-  carryoverCapDays: z.number().min(0).max(365).nullable().default(null),
-  carryoverExpiryMonths: z.number().int().min(1).max(24).nullable().default(null),
+  carryoverCapDays: zod3Number().min(0).max(365).nullable().default(null),
+  carryoverExpiryMonths: zod3Number().check(integer()).min(1).max(24).nullable().default(null),
   /** L5: how far below zero the balance may go. Default 0 = never negative. */
-  negativeCapDays: z.number().min(0).max(90).default(0),
-  sortOrder: z.number().int().min(0).max(1000).default(0),
+  negativeCapDays: zod3Number().min(0).max(90).default(0),
+  sortOrder: zod3Number().check(integer()).min(0).max(1000).default(0),
 };
 
 /** R13 + structural coherence for the catalog. */
@@ -126,11 +140,11 @@ export const CreateLeaveTypeSchema = z
 export type CreateLeaveType = z.infer<typeof CreateLeaveTypeSchema>;
 
 /** Partial config update; the SERVICE re-validates coherence on the merged result. */
-export const UpdateLeaveTypeSchema = LeaveTypeConfigSchema.partial()
+export const UpdateLeaveTypeSchema = partialKeepAbsent(LeaveTypeConfigSchema)
   .extend({
     name: LocalizedStringSchema.optional(),
     active: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateLeaveType = z.infer<typeof UpdateLeaveTypeSchema>;
@@ -185,7 +199,7 @@ export const UpdateHolidaySchema = z
   .object({
     date: z.coerce.date().optional(),
     name: LocalizedStringSchema.optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateHoliday = z.infer<typeof UpdateHolidaySchema>;
@@ -259,7 +273,7 @@ export const CreateLeaveRequestSchema = z
     halfDayStart: z.boolean().default(false),
     /** Last day is a half-day. */
     halfDayEnd: z.boolean().default(false),
-    reason: z.string().max(1000).optional(),
+    reason: z.string().check(utf16Max(1000)).optional(),
   })
   .strict()
   .refine((v) => v.startDate <= v.endDate, {
@@ -276,24 +290,30 @@ export const CreateLeaveRequestSchema = z
 export type CreateLeaveRequest = z.infer<typeof CreateLeaveRequestSchema>;
 
 export const DecideLeaveRequestSchema = z
-  .object({ comment: z.string().max(1000).optional(), version: z.number().int().min(0) })
+  .object({
+    comment: z.string().check(utf16Max(1000)).optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type DecideLeaveRequest = z.infer<typeof DecideLeaveRequestSchema>;
 
 export const CancelLeaveRequestSchema = z
-  .object({ reason: z.string().max(500).optional(), version: z.number().int().min(0) })
+  .object({
+    reason: z.string().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type CancelLeaveRequest = z.infer<typeof CancelLeaveRequestSchema>;
 
 export const ReturnLeaveRequestSchema = z
-  .object({ actualReturnDate: z.coerce.date(), version: z.number().int().min(0) })
+  .object({ actualReturnDate: z.coerce.date(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type ReturnLeaveRequest = z.infer<typeof ReturnLeaveRequestSchema>;
 
 export const ListLeaveRequestsQuerySchema = z
   .object({
-    page: z.coerce.number().int().min(1).default(1),
-    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    page: zod3CoercedNumber().check(integer()).min(1).default(1),
+    pageSize: zod3CoercedNumber().check(integer()).min(1).max(100).default(20),
     /** Status and type are LISTS — «هنخلي كل الفلترز multi» — each ORed; one value still parses. */
     status: listQuery(LeaveRequestStatusSchema),
     typeId: listQuery(objectId()),
@@ -439,29 +459,28 @@ export interface LeaveBalanceDto {
 export const AdjustLeaveBalanceSchema = z
   .object({
     typeId: objectId(),
-    year: z.number().int().min(2000).max(2100),
+    year: zod3Number().check(integer()).min(2000).max(2100),
     /** Signed, half-day granularity. */
-    days: z
-      .number()
+    days: zod3Number()
       .refine((d) => d !== 0 && Number.isInteger(d * 2), {
         message: 'non-zero, in half-day steps',
       }),
-    reason: z.string().min(3).max(500),
+    reason: z.string().check(utf16Min(3)).check(utf16Max(500)),
   })
   .strict();
 export type AdjustLeaveBalance = z.infer<typeof AdjustLeaveBalanceSchema>;
 
 export const LeaveBalancesQuerySchema = z
-  .object({ year: z.coerce.number().int().min(2000).max(2100).optional() })
+  .object({ year: zod3CoercedNumber().check(integer()).min(2000).max(2100).optional() })
   .strict();
 export type LeaveBalancesQuery = z.infer<typeof LeaveBalancesQuerySchema>;
 
 export const LeaveLedgerQuerySchema = z
   .object({
     typeId: objectId().optional(),
-    year: z.coerce.number().int().min(2000).max(2100).optional(),
-    page: z.coerce.number().int().min(1).default(1),
-    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    year: zod3CoercedNumber().check(integer()).min(2000).max(2100).optional(),
+    page: zod3CoercedNumber().check(integer()).min(1).default(1),
+    pageSize: zod3CoercedNumber().check(integer()).min(1).max(100).default(20),
   })
   .strict();
 export type LeaveLedgerQuery = z.infer<typeof LeaveLedgerQuerySchema>;
@@ -553,8 +572,8 @@ export const LeaveCancelledPayloadV1 = z.object({
 export const LeaveBalanceAdjustedPayloadV1 = z.object({
   employeeId: objectId(),
   typeId: objectId(),
-  year: z.number().int(),
-  days: z.number(),
+  year: zod3Number().check(integer()),
+  days: zod3Number(),
 });
 
 // ── Notification templates (§9) ─────────────────────────────────────────────

@@ -12,12 +12,13 @@
 // `updatedAt` and `addedAt` are full ISO strings. Every name here starts with `FleetVehicleContract`
 // or `FleetSupply`, so nothing collides with HR's `hr-contract.ts`.
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { type LocalizedString } from '../common/localized.js';
 import { PaginationQuerySchema, listQuery, objectId } from '../common/index.js';
 import { fleetSortQuery } from './fleet.js';
 
 /** Money in EGP. */
-const egp = () => z.number().nonnegative();
+const egp = () => zod3Number().nonnegative();
 /** To the piastre. */
 const atMostTwoDecimals = (value: number): boolean =>
   Math.abs(value * 100 - Math.round(value * 100)) < 1e-6;
@@ -62,7 +63,7 @@ export const FleetVehicleContractLineInputSchema = z
     /** The saved line an edit keeps; `null` (or absent) for a new line. */
     id: objectId().nullable().default(null),
     typeId: objectId(),
-    count: z.number().int().min(1).max(FLEET_VEHICLE_CONTRACT_MAX_COUNT),
+    count: zod3Number().check(integer()).min(1).max(FLEET_VEHICLE_CONTRACT_MAX_COUNT),
     /** Excluding VAT; `null` (or absent) when not given — it then counts as 0 in the totals. */
     unitPrice: egp()
       .max(FLEET_VEHICLE_CONTRACT_UNIT_PRICE_MAX)
@@ -75,11 +76,11 @@ export type FleetVehicleContractLineInput = z.infer<typeof FleetVehicleContractL
 
 const contractBody = {
   /** '' when not given — the screens then say «عقد رقم N». */
-  name: z.string().trim().max(200).default(''),
+  name: z.string().trim().check(utf16Max(200)).default(''),
   date: z.coerce.date(),
   /** «آخر موعد للتوريد»; `null` (or absent) when none — such a contract never raises the alarm. */
   deadline: z.coerce.date().nullable().default(null),
-  supplier: z.string().trim().max(200).default(''),
+  supplier: z.string().trim().check(utf16Max(200)).default(''),
   lines: z.array(FleetVehicleContractLineInputSchema).min(1).max(FLEET_VEHICLE_CONTRACT_MAX_LINES),
 };
 const distinctLineIds = (body: { lines: { id: string | null }[] }): boolean =>
@@ -95,7 +96,7 @@ const distinctLineIds = (body: { lines: { id: string | null }[] }): boolean =>
 export const FleetVehicleContractCreateLineInputSchema = FleetVehicleContractLineInputSchema.extend(
   {
     /** «المستلم حتى الآن» — recorded as the contract's first delivery; 0 (or absent) = nothing. */
-    received: z.number().int().min(0).max(FLEET_VEHICLE_CONTRACT_MAX_COUNT).default(0),
+    received: zod3Number().check(integer()).min(0).max(FLEET_VEHICLE_CONTRACT_MAX_COUNT).default(0),
   },
 );
 export type FleetVehicleContractCreateLineInput = z.infer<
@@ -135,7 +136,7 @@ export type CreateFleetVehicleContract = z.infer<typeof CreateFleetVehicleContra
 
 /** The whole contract again, with its version; a saved line left out is removed. */
 export const UpdateFleetVehicleContractSchema = z
-  .object({ ...contractBody, version: z.number().int().min(0) })
+  .object({ ...contractBody, version: zod3Number().check(integer()).min(0) })
   .strict()
   .refine(distinctLineIds, { path: ['lines'], message: 'a line is named twice' });
 export type UpdateFleetVehicleContract = z.infer<typeof UpdateFleetVehicleContractSchema>;
@@ -143,7 +144,7 @@ export type UpdateFleetVehicleContract = z.infer<typeof UpdateFleetVehicleContra
 const DeliveryCountSchema = z
   .object({
     lineId: objectId(),
-    count: z.number().int().min(0).max(FLEET_VEHICLE_CONTRACT_MAX_COUNT),
+    count: zod3Number().check(integer()).min(0).max(FLEET_VEHICLE_CONTRACT_MAX_COUNT),
   })
   .strict();
 /**
@@ -154,7 +155,7 @@ export const SaveFleetVehicleContractDeliverySchema = z
   .object({
     date: z.coerce.date(),
     counts: z.array(DeliveryCountSchema).min(1).max(FLEET_VEHICLE_CONTRACT_MAX_LINES),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .refine((body) => body.counts.some((entry) => entry.count > 0), {
@@ -187,7 +188,7 @@ const filters = {
    * Exact supplier names. `listQuery` splits on the ASCII comma, so a name holding one cannot be
    * named through this filter (the Arabic «،» is unaffected).
    */
-  suppliers: listQuery(z.string().trim().min(1).max(200)),
+  suppliers: listQuery(z.string().trim().min(1).check(utf16Max(200))),
   /** «الماركة» — contracts with a line of any of these makes. */
   typeIds: listQuery(objectId()),
   /** «إنذار التوريد» — contracts whose alarm is at any of these levels. */

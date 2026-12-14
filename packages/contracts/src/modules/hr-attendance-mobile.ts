@@ -20,6 +20,7 @@
 // Changing it is HR's one action — removing the registered phone — after which the employee
 // registers the new one the same way.
 import { z } from 'zod';
+import { integer, utf16Max, validBeforeTransform, zod3Number } from '../common/zod-compat.js';
 import { isYmd } from '../common/cairo-date.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 import { ErrorCodes } from '../errors/index.js';
@@ -32,13 +33,14 @@ import { type AttendancePunchDirection } from './hr-attendance.js';
 
 export type GeoPoint = AtmMapLatLng;
 
-const latitude = () => z.number().finite().min(-90).max(90);
-const longitude = () => z.number().finite().min(-180).max(180);
+const latitude = () => zod3Number().finite().min(-90).max(90);
+const longitude = () => zod3Number().finite().min(-180).max(180);
 
 /** A point as every map in the app stores it: 6 decimals (DM-48). */
 export const GeoPointSchema = z
   .object({ lat: latitude(), lng: longitude() })
   .strict()
+  .check(validBeforeTransform())
   .transform((p): GeoPoint => ({ lat: round6(p.lat), lng: round6(p.lng) }));
 
 // ── Areas: where a phone punch is accepted ──────────────────────────────────
@@ -71,8 +73,8 @@ export interface AttendanceAreaDto {
 }
 
 const AreaFields = {
-  name: z.string().trim().min(1).max(ATTENDANCE_AREA_NAME_MAX),
-  note: z.string().trim().max(500).nullable().optional(),
+  name: z.string().trim().min(1).check(utf16Max(ATTENDANCE_AREA_NAME_MAX)),
+  note: z.string().trim().check(utf16Max(500)).nullable().optional(),
 };
 
 export const CreateAttendanceAreaSchema = z.discriminatedUnion('shape', [
@@ -87,9 +89,8 @@ export const CreateAttendanceAreaSchema = z.discriminatedUnion('shape', [
     .object({
       shape: z.literal('circle'),
       center: GeoPointSchema,
-      radiusMeters: z
-        .number()
-        .int()
+      radiusMeters: zod3Number()
+        .check(integer())
         .min(ATTENDANCE_AREA_MIN_RADIUS_M)
         .max(ATTENDANCE_AREA_MAX_RADIUS_M),
       ...AreaFields,
@@ -105,9 +106,8 @@ export const UpdateAttendanceAreaSchema = z
     isActive: z.boolean().optional(),
     points: z.array(GeoPointSchema).min(3).max(ATTENDANCE_AREA_MAX_POINTS).optional(),
     center: GeoPointSchema.optional(),
-    radiusMeters: z
-      .number()
-      .int()
+    radiusMeters: zod3Number()
+      .check(integer())
       .min(ATTENDANCE_AREA_MIN_RADIUS_M)
       .max(ATTENDANCE_AREA_MAX_RADIUS_M)
       .optional(),
@@ -149,13 +149,13 @@ export interface MobileAttendanceDeviceDto {
 export const ListMobileDevicesQuerySchema = PaginationQuerySchema.extend({
   status: MobileDeviceStatusSchema.optional(),
   employeeId: objectId().optional(),
-  q: z.string().trim().max(100).optional(),
+  q: z.string().trim().check(utf16Max(100)).optional(),
 }).strict();
 export type ListMobileDevicesQuery = z.infer<typeof ListMobileDevicesQuerySchema>;
 
 /** HR removes a registered phone (a new phone, a lost one): the employee then registers again. */
 export const RevokeMobileDeviceSchema = z
-  .object({ reason: z.string().trim().min(1).max(300) })
+  .object({ reason: z.string().trim().min(1).check(utf16Max(300)) })
   .strict();
 export type RevokeMobileDevice = z.infer<typeof RevokeMobileDeviceSchema>;
 
@@ -306,7 +306,7 @@ export const MobilePositionSchema = z
   .object({
     lat: latitude(),
     lng: longitude(),
-    accuracyMeters: z.number().finite().min(0).max(100_000),
+    accuracyMeters: zod3Number().finite().min(0).max(100_000),
     /** When the phone took the fix — a stale one is refused. */
     fixedAt: z.coerce.date(),
   })
@@ -344,10 +344,11 @@ export const DevicePublicKeySchema = z
   .object({
     kty: z.literal('EC'),
     crv: z.literal('P-256'),
-    x: z.string().min(1).max(64),
-    y: z.string().min(1).max(64),
+    x: z.string().min(1).check(utf16Max(64)),
+    y: z.string().min(1).check(utf16Max(64)),
   })
   .passthrough()
+  .check(validBeforeTransform())
   .transform(({ kty, crv, x, y }) => ({ kty, crv, x, y }));
 export type DevicePublicKey = z.infer<typeof DevicePublicKeySchema>;
 
@@ -381,7 +382,7 @@ export const RegisterMobileDeviceSchema = z
     keyId: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
     publicKey: DevicePublicKeySchema,
     credential: PasskeyRegistrationResponseSchema,
-    label: z.string().trim().min(1).max(120),
+    label: z.string().trim().min(1).check(utf16Max(120)),
     platform: z.enum(['android', 'ios', 'other']),
   })
   .strict();

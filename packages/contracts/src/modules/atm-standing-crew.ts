@@ -14,6 +14,7 @@
 // Derived from the board's row (`SaveAtmCrewRowSchema`), so a field the board's row gains reaches the
 // standing row too; the plan rules are the board's own refinement (SC-21).
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { objectId, type LocalizedString } from '../common/index.js';
 import { type OperationsSectorDto, type OperationsShiftTypeDto } from './operations.js';
 import { type OperationsUncodedVehicleDto } from './operations-vehicle-codes.js';
@@ -55,13 +56,13 @@ export type SaveAtmStandingRow = z.infer<typeof SaveAtmStandingRowSchema>;
 export const SaveAtmStandingCrewSchema = z
   .object({
     branchId: objectId(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
     filedAs: z
       .array(objectId())
       .min(1)
       .max(ATM_BRANCH_LINKS_MAX + 1),
     vehicleIds: z.array(objectId()).max(500),
-    rowsStamp: z.string().min(1).max(128),
+    rowsStamp: z.string().min(1).check(utf16Max(128)),
     rows: z.array(SaveAtmStandingRowSchema).max(500),
   })
   .strict()

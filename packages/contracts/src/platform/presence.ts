@@ -11,6 +11,7 @@
 //     marks one minute of the Cairo day; the minutes are a SET, so two tabs, two devices or a
 //     retried request never count the same minute twice. "Time on the system" is that count.
 import { z } from 'zod';
+import { utf16Max } from '../common/zod-compat.js';
 import { objectId, type LocalizedString } from '../common/index.js';
 
 /** A heartbeat this recent means the person is working now; older, and an open session is idle. */
@@ -36,7 +37,7 @@ export const ListActiveUsersQuerySchema = z
   .object({
     day: YmdSchema.optional(),
     status: PresenceStatusSchema.optional(),
-    search: z.string().trim().max(100).optional(),
+    search: z.string().trim().check(utf16Max(100)).optional(),
     branchId: objectId().optional(),
   })
   .strict();

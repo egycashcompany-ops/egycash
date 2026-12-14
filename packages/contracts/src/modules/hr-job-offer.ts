@@ -6,6 +6,7 @@
 // (Stage 5) or later — the only forward hook is "the latest offer must be Accepted before
 // Employee Creation", enforced by that later stage against this aggregate.
 import { z } from 'zod';
+import { integer, utf16Length, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { booleanQuery, objectId, PaginationQuerySchema,
   listQuery,
 } from '../common/index.js';
@@ -55,14 +56,17 @@ export type EmploymentType = z.infer<typeof EmploymentTypeSchema>;
 // ── Money / package sub-objects ─────────────────────────────────────────────
 
 export const MoneySchema = z
-  .object({ amount: z.number().nonnegative(), currency: z.string().length(3).default('EGP') })
+  .object({
+    amount: zod3Number().nonnegative(),
+    currency: z.string().check(utf16Length(3)).default('EGP'),
+  })
   .strict();
 
 export const AllowanceSchema = z
   .object({
-    name: z.string().min(1).max(100),
-    amount: z.number().nonnegative(),
-    currency: z.string().length(3).default('EGP'),
+    name: z.string().min(1).check(utf16Max(100)),
+    amount: zod3Number().nonnegative(),
+    currency: z.string().check(utf16Length(3)).default('EGP'),
   })
   .strict();
 
@@ -93,17 +97,20 @@ export const OfferTermsSchema = z
      * مش باين مين المدير اقدر اكتبو انا مانيوال»). Shown on the offer; never notified, and never
      * linked as the employee's manager — that needs `managerId`. Ignored when `managerId` is set.
      */
-    managerName: z.string().trim().max(150).nullish(),
+    managerName: z.string().trim().check(utf16Max(150)).nullish(),
     employmentType: EmploymentTypeSchema,
     /** Compensation package. OPTIONAL — may be null/omitted. */
     salary: MoneySchema.nullish(),
     allowances: z.array(AllowanceSchema).max(30).default([]),
-    benefits: z.array(z.string().min(1).max(200)).max(50).default([]),
-    probationMonths: z.number().int().min(0).max(24),
+    benefits: z
+      .array(z.string().min(1).check(utf16Max(200)))
+      .max(50)
+      .default([]),
+    probationMonths: zod3Number().check(integer()).min(0).max(24),
     startDate: z.coerce.date(),
     /** Offer validity — the offer auto-expires after this instant while still `sent`. */
     validUntil: z.coerce.date(),
-    notes: z.string().max(2000).optional(),
+    notes: z.string().check(utf16Max(2000)).optional(),
   })
   .strict();
 export type OfferTerms = z.infer<typeof OfferTermsSchema>;
@@ -122,30 +129,38 @@ export type CreateJobOffer = z.infer<typeof CreateJobOfferSchema>;
 
 /** Revise the package (keeps the prior version in history). Allowed while draft or sent. */
 export const ReviseJobOfferSchema = z
-  .object({ terms: OfferTermsSchema, version: z.number().int().min(0) })
+  .object({ terms: OfferTermsSchema, version: zod3Number().check(integer()).min(0) })
   .strict();
 export type ReviseJobOffer = z.infer<typeof ReviseJobOfferSchema>;
 
-export const SendJobOfferSchema = z.object({ version: z.number().int().min(0) }).strict();
+export const SendJobOfferSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type SendJobOffer = z.infer<typeof SendJobOfferSchema>;
 
 /** The applicant's acceptance (recorded by HR on their behalf — applicants are not users). */
 export const AcceptJobOfferSchema = z
-  .object({ note: z.string().max(2000).optional(), version: z.number().int().min(0) })
+  .object({
+    note: z.string().check(utf16Max(2000)).optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type AcceptJobOffer = z.infer<typeof AcceptJobOfferSchema>;
 
 export const RejectJobOfferSchema = z
   .object({
-    reason: z.string().min(1).max(2000),
-    note: z.string().max(2000).optional(),
-    version: z.number().int().min(0),
+    reason: z.string().min(1).check(utf16Max(2000)),
+    note: z.string().check(utf16Max(2000)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type RejectJobOffer = z.infer<typeof RejectJobOfferSchema>;
 
 export const WithdrawJobOfferSchema = z
-  .object({ reason: z.string().min(1).max(2000), version: z.number().int().min(0) })
+  .object({
+    reason: z.string().min(1).check(utf16Max(2000)),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type WithdrawJobOffer = z.infer<typeof WithdrawJobOfferSchema>;
 
@@ -163,7 +178,7 @@ export const ListJobOffersQuerySchema = PaginationQuerySchema.extend({
   departmentId: listQuery(objectId(), 500),
   jobTitleId: listQuery(objectId()),
   /** Free-text over the offer number (`code`) and applicant code (partial, case-insensitive). */
-  search: z.string().max(100).optional(),
+  search: z.string().check(utf16Max(100)).optional(),
   /**
    * Whether the offer has already produced an Employee. `false` is what the Employees Ready
    * queue asks for (A6/RW15) — an accepted offer nobody has hired yet — so the page and the
@@ -198,7 +213,7 @@ export const BulkJobOffersSchema = z
   .object({
     action: BulkJobOfferActionSchema,
     ids: z.array(objectId()).min(1).max(200),
-    reason: z.string().min(1).max(2000).optional(),
+    reason: z.string().min(1).check(utf16Max(2000)).optional(),
   })
   .strict()
   .refine((v) => v.action !== 'withdraw' || (v.reason !== undefined && v.reason.length > 0), {
@@ -328,7 +343,7 @@ export interface AwaitingOfferCandidateDto {
 }
 
 export const ListAwaitingOfferQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().max(100).optional(),
+  search: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListAwaitingOfferQuery = z.infer<typeof ListAwaitingOfferQuerySchema>;
 

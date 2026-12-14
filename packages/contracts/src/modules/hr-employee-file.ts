@@ -10,6 +10,7 @@
 // one chronological history of a candidate; the file exposes it as `recruitmentTimeline`, read
 // at request time, and keeps no second copy that could drift from it.
 import { z } from 'zod';
+import { integer, utf16Max, zod3CoercedNumber, zod3Number } from '../common/zod-compat.js';
 import { listQuery, objectId, PaginationQuerySchema } from '../common/index.js';
 import { type RecruitmentTimelineEntryDto } from './hr-recruitment-workflow.js';
 
@@ -42,19 +43,25 @@ export type CreateEmployeeFile = z.infer<typeof CreateEmployeeFileSchema>;
 
 /** Append a free-form note to the Employee Timeline (keeps the timeline growable). */
 export const AddEmployeeFileNoteSchema = z
-  .object({ note: z.string().min(1).max(2000), version: z.number().int().min(0) })
+  .object({
+    note: z.string().min(1).check(utf16Max(2000)),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type AddEmployeeFileNote = z.infer<typeof AddEmployeeFileNoteSchema>;
 
 /** Upload an additional custom document (multipart `file`) with a user-defined name. */
 export const UploadEmployeeFileDocumentSchema = z
-  .object({ name: z.string().trim().min(1).max(200), version: z.coerce.number().int().min(0) })
+  .object({
+    name: z.string().trim().min(1).check(utf16Max(200)),
+    version: zod3CoercedNumber().check(integer()).min(0),
+  })
   .strict();
 export type UploadEmployeeFileDocument = z.infer<typeof UploadEmployeeFileDocumentSchema>;
 
 /** Remove a document from the Employee File (its independent copy — never the original). */
 export const RemoveEmployeeFileDocumentSchema = z
-  .object({ version: z.number().int().min(0) })
+  .object({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type RemoveEmployeeFileDocument = z.infer<typeof RemoveEmployeeFileDocumentSchema>;
 
@@ -64,7 +71,7 @@ export const ListEmployeeFilesQuerySchema = PaginationQuerySchema.extend({
   employeeId: objectId().optional(),
   applicantId: objectId().optional(),
   branchId: objectId().optional(),
-  search: z.string().max(100).optional(),
+  search: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListEmployeeFilesQuery = z.infer<typeof ListEmployeeFilesQuerySchema>;
 

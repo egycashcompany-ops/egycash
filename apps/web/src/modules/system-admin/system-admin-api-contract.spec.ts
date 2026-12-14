@@ -283,7 +283,7 @@ describe('the assignment PATCH is version-checked at the contract boundary', () 
       RBAC_CONTRACT,
     )?.[0];
     expect(schema, 'UpdateRoleAssignmentSchema not found').toBeDefined();
-    expect(schema).toMatch(/version: z\.number\(\)\.int\(\)\.min\(0\)/);
+    expect(schema).toMatch(/version: zod3Number\(\)\.check\(integer\(\)\)\.min\(0\)/);
     expect(schema).toContain('.strict()');
     // Not `.optional()` anywhere near the version — that would reintroduce the fallback.
     expect(schema).not.toMatch(/version:[^\n]*optional/);

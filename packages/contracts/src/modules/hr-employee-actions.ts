@@ -13,6 +13,7 @@
 //   /actions/exit          → employee.exit
 //   /actions/rehire        → employee.rehire (+ employee.rehireOverride when the exit said no)
 import { z } from 'zod';
+import { firstCheckedOption, integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 import { AllowanceSchema, MoneySchema } from './hr-job-offer.js';
 import { DirectEmploymentTermsSchema, EmployeeExitTypeSchema } from './hr-employee.js';
@@ -97,7 +98,7 @@ export const SALARY_BEARING_ACTION_TYPES: readonly EmployeeActionType[] = [
 const base = {
   /** The date the change takes business effect. Defaults to now; past applies immediately; future ⇒ scheduled. */
   effectiveDate: z.coerce.date().optional(),
-  note: z.string().max(1000).optional(),
+  note: z.string().check(utf16Max(1000)).optional(),
   /**
    * The supporting document — a resignation letter, a signed raise approval (HR3-C).
    *
@@ -108,7 +109,7 @@ const base = {
    */
   attachmentFileId: objectId().optional(),
   /** Optimistic concurrency on the EMPLOYEE aggregate (API Standards §6). */
-  version: z.number().int().min(0),
+  version: zod3Number().check(integer()).min(0),
 };
 
 // Employment group — employee.manageActions
@@ -120,7 +121,7 @@ const PromotionSchema = z
     jobTitleId: objectId(),
     /** Optional salary revision folded into the promotion. */
     salary: MoneySchema.nullish(),
-    reason: z.string().max(500).optional(),
+    reason: z.string().check(utf16Max(500)).optional(),
     ...base,
   })
   .strict();
@@ -142,7 +143,7 @@ const TransferSchema = z
      * job follows the new one, exactly as on a promotion (P-HR-22), and pay set by hand stays.
      */
     jobTitleId: objectId().optional(),
-    reason: z.string().max(500).optional(),
+    reason: z.string().check(utf16Max(500)).optional(),
     ...base,
   })
   .strict();
@@ -154,7 +155,7 @@ const ManagerChangeSchema = z
     type: z.literal('managerChange'),
     /** null clears the manager. */
     managerId: objectId().nullable(),
-    reason: z.string().max(500).optional(),
+    reason: z.string().check(utf16Max(500)).optional(),
     ...base,
   })
   .strict();
@@ -165,7 +166,7 @@ const ProbationExtendSchema = z
   .object({
     type: z.literal('probationExtend'),
     newEndDate: z.coerce.date(),
-    reason: z.string().max(500).optional(),
+    reason: z.string().check(utf16Max(500)).optional(),
     ...base,
   })
   .strict();
@@ -174,7 +175,7 @@ const ProbationExtendSchema = z
 const ProbationFailSchema = z
   .object({
     type: z.literal('probationFail'),
-    reason: z.string().trim().min(1).max(500),
+    reason: z.string().trim().min(1).check(utf16Max(500)),
     eligibleForRehire: z.boolean().default(false),
     ...base,
   })
@@ -183,7 +184,7 @@ const ProbationFailSchema = z
 const SuspendSchema = z
   .object({
     type: z.literal('suspend'),
-    reason: z.string().trim().min(1).max(500),
+    reason: z.string().trim().min(1).check(utf16Max(500)),
     /** D6 — checked by default in the UI; HR may untick. */
     disableLogin: z.boolean().default(true),
     ...base,
@@ -195,13 +196,17 @@ const ReinstateSchema = z
     type: z.literal('reinstate'),
     /** Re-enable a login disabled by the suspension. */
     enableLogin: z.boolean().default(true),
-    reason: z.string().max(500).optional(),
+    reason: z.string().check(utf16Max(500)).optional(),
     ...base,
   })
   .strict();
 
 const LeaveStartSchema = z
-  .object({ type: z.literal('leaveStart'), reason: z.string().max(500).optional(), ...base })
+  .object({
+    type: z.literal('leaveStart'),
+    reason: z.string().check(utf16Max(500)).optional(),
+    ...base,
+  })
   .strict();
 
 const LeaveEndSchema = z.object({ type: z.literal('leaveEnd'), ...base }).strict();
@@ -212,7 +217,7 @@ const DataCorrectionSchema = z
     type: z.literal('dataCorrection'),
     /** The only correctable fact for now; extend deliberately. */
     hiringDate: z.coerce.date(),
-    reason: z.string().trim().min(1).max(500),
+    reason: z.string().trim().min(1).check(utf16Max(500)),
     ...base,
   })
   .strict();
@@ -240,8 +245,11 @@ export const CompensationActionSchema = z
     /** null clears the salary (rare; kept symmetric with the offer contract). */
     salary: MoneySchema.nullish(),
     allowances: z.array(AllowanceSchema).max(30).optional(),
-    benefits: z.array(z.string().min(1).max(200)).max(50).optional(),
-    reason: z.string().max(500).optional(),
+    benefits: z
+      .array(z.string().min(1).check(utf16Max(200)))
+      .max(50)
+      .optional(),
+    reason: z.string().check(utf16Max(500)).optional(),
     ...base,
   })
   .strict()
@@ -253,16 +261,18 @@ export type CompensationAction = z.infer<typeof CompensationActionSchema>;
 // Exit group — employee.exit
 
 /** What happens to the exiting employee's direct reports (required when they have any). */
-export const DirectReportsDecisionSchema = z.union([
-  z.object({ reassignToEmployeeId: objectId() }).strict(),
-  z.object({ leaveUnassigned: z.literal(true) }).strict(),
-]);
+export const DirectReportsDecisionSchema = z
+  .union([
+    z.object({ reassignToEmployeeId: objectId() }).strict(),
+    z.object({ leaveUnassigned: z.literal(true) }).strict(),
+  ])
+  .check(firstCheckedOption());
 export type DirectReportsDecision = z.infer<typeof DirectReportsDecisionSchema>;
 
 export const ExitActionSchema = z
   .object({
     type: EmployeeExitTypeSchema,
-    reason: z.string().max(500).optional(),
+    reason: z.string().check(utf16Max(500)).optional(),
     /** The explicit rehire-eligibility decision recorded at exit (D2). */
     eligibleForRehire: z.boolean(),
     /** Required server-side when the employee has direct reports. */
@@ -292,7 +302,7 @@ export const RehireActionSchema = z
     hiringDate: z.coerce.date().optional(),
     /** Reactivate the previous login account (if any) instead of leaving it suspended. */
     reactivateLogin: z.boolean().default(false),
-    reason: z.string().max(500).optional(),
+    reason: z.string().check(utf16Max(500)).optional(),
     ...base,
   })
   .strict()
@@ -304,7 +314,10 @@ export type RehireAction = z.infer<typeof RehireActionSchema>;
 // Cancel a scheduled action (append-only: status → cancelled).
 
 export const CancelEmployeeActionSchema = z
-  .object({ reason: z.string().max(500).optional(), version: z.number().int().min(0) })
+  .object({
+    reason: z.string().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type CancelEmployeeAction = z.infer<typeof CancelEmployeeActionSchema>;
 

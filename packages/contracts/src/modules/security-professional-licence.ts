@@ -20,6 +20,7 @@
 // «مؤمنة» replaces it when the full licence comes through. Two stages of one licence, never two
 // rows — so the register can show somebody who has been sitting on a temporary licence too long.
 import { z } from 'zod';
+import { integer, utf16Max, zod3CoercedNumber } from '../common/zod-compat.js';
 import { PaginationQuerySchema, objectId } from '../common/index.js';
 import { isYmd } from '../common/cairo-date.js';
 import type { SECURITY_LICENCE_LETTER_KINDS } from './security-licence-letters.js';
@@ -127,7 +128,7 @@ export interface SecurityProfessionalLicenceDto {
 export const OpenSecurityProfessionalLicenceSchema = z
   .object({
     employeeId: objectId(),
-    notes: z.string().max(2000).optional(),
+    notes: z.string().check(utf16Max(2000)).optional(),
   })
   .strict();
 export type OpenSecurityProfessionalLicence = z.infer<typeof OpenSecurityProfessionalLicenceSchema>;
@@ -145,9 +146,9 @@ export const UpdateSecurityProfessionalLicenceSchema = z
     issuedAt: ymd().nullable().optional(),
     renewedAt: ymd().nullable().optional(),
     expiresAt: ymd().nullable().optional(),
-    policeStation: z.string().min(1).max(200).nullable().optional(),
-    notes: z.string().max(2000).nullable().optional(),
-    version: z.coerce.number().int().min(0),
+    policeStation: z.string().min(1).check(utf16Max(200)).nullable().optional(),
+    notes: z.string().check(utf16Max(2000)).nullable().optional(),
+    version: zod3CoercedNumber().check(integer()).min(0),
   })
   .strict();
 export type UpdateSecurityProfessionalLicence = z.infer<
@@ -166,15 +167,15 @@ export const MoveSecurityProfessionalLicenceSchema = z
      * it. Both are the answers somebody asks about later, and «مرفوضة» with no reason is a dead
      * end on a register whose whole purpose is saying where a licence is stuck.
      */
-    reason: z.string().min(1).max(1000).optional(),
-    version: z.coerce.number().int().min(0),
+    reason: z.string().min(1).check(utf16Max(1000)).optional(),
+    version: zod3CoercedNumber().check(integer()).min(0),
   })
   .strict();
 export type MoveSecurityProfessionalLicence = z.infer<typeof MoveSecurityProfessionalLicenceSchema>;
 
 export const ListSecurityProfessionalLicencesQuerySchema = PaginationQuerySchema.extend({
   /** The employee's code — this collection's own field, as the weapon register searches. */
-  search: z.string().min(1).max(100).optional(),
+  search: z.string().min(1).check(utf16Max(100)).optional(),
   status: ProfessionalLicenceStatusSchema.optional(),
   kind: ProfessionalLicenceKindSchema.optional(),
   branchId: objectId().optional(),

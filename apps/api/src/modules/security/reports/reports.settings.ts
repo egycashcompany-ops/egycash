@@ -6,8 +6,12 @@
 // company policy about dealings with police stations, not a preference a branch sets for itself —
 // and two branches with different windows would produce two renewal queues that disagree about
 // the same licence.
-import { z } from 'zod';
-import { SECURITY_LICENCE_WARN_DAYS_DEFAULT, SecuritySettingKeys } from '@ecms/contracts';
+import {
+  SECURITY_LICENCE_WARN_DAYS_DEFAULT,
+  SecuritySettingKeys,
+  integer,
+  zod3Number,
+} from '@ecms/contracts';
 import { declareSetting } from '../../../platform/settings';
 
 export const registerSecuritySettings = (): void => {
@@ -15,7 +19,7 @@ export const registerSecuritySettings = (): void => {
     key: SecuritySettingKeys.WeaponLicenceWarnDays,
     description:
       'Days before a weapon licence expires that it joins the renewal queue and raises a notification. 0 disables the early warning; an expired licence is always announced',
-    schema: z.number().int().min(0).max(365),
+    schema: zod3Number().check(integer()).min(0).max(365),
     defaultValue: SECURITY_LICENCE_WARN_DAYS_DEFAULT,
     allowedScopes: ['organization'],
   });
@@ -23,7 +27,7 @@ export const registerSecuritySettings = (): void => {
     key: SecuritySettingKeys.PractisingLicenceWarnDays,
     description:
       'Days before a practising licence expires that it joins the renewal queue and raises a notification. 0 disables the early warning; an expired licence is always announced',
-    schema: z.number().int().min(0).max(365),
+    schema: zod3Number().check(integer()).min(0).max(365),
     defaultValue: SECURITY_LICENCE_WARN_DAYS_DEFAULT,
     allowedScopes: ['organization'],
   });

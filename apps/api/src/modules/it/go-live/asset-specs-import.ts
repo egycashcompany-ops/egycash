@@ -15,6 +15,7 @@
 // NOTHING BUT THE DEVICE IS IN THE FILE. The sheet also says whose desk and which department; none
 // of it travels — a row is a serial and three values, which is all «تزودها» asks for.
 import { z } from 'zod';
+import { utf16Max } from '@ecms/contracts';
 import type { ItAssetSpecsSub } from '../assets/asset.model';
 
 /** The rows of the acknowledgment's table the sheet fills — and only these. */
@@ -23,16 +24,16 @@ export type SheetSpecField = (typeof SHEET_SPEC_FIELDS)[number];
 
 const text = z.string().trim().min(1);
 /** The register's own limit for one row of the table. */
-const specValue = text.max(200);
+const specValue = text.check(utf16Max(200));
 
 export const AssetSpecsRowSchema = z
   .object({
     /** «جرد الأجهزة صف 2» — the file and the row; what the report names it by. */
     key: text,
     /** The serial as the sheet writes it. */
-    serial: text.max(100),
+    serial: text.check(utf16Max(100)),
     /** The register's spelling of a serial the sheet mistyped — the one looked for; null when the sheet's is. */
-    registerSerial: text.max(100).nullable(),
+    registerSerial: text.check(utf16Max(100)).nullable(),
     processor: specValue,
     memory: specValue,
     storage: specValue,

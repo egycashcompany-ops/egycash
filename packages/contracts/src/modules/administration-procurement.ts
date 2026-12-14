@@ -12,6 +12,7 @@
 // service folds `name.ar`, §2.1), and every write schema is strict, so a stray key is refused
 // rather than dropped.
 import { z } from 'zod';
+import { integer, utf16Max, zod3CoercedNumber, zod3Number } from '../common/zod-compat.js';
 import {
   PaginationQuerySchema,
   booleanQuery,
@@ -35,18 +36,18 @@ import { AdministrationNameSchema } from './administration-catalog.js';
 // ── Field shapes ────────────────────────────────────────────────────────────
 
 /** The IT vendor card's bounds (§2.3.6: "the IT vendor card"), so one phone fits either form. */
-const phone = z.string().trim().max(30);
-const email = z.string().trim().email().max(200);
-const address = z.string().trim().max(500);
+const phone = z.string().trim().check(utf16Max(30));
+const email = z.string().trim().email().check(utf16Max(200));
+const address = z.string().trim().check(utf16Max(500));
 /**
  * A registration number as the paper prints it, trimmed. Bounded as the Organization's own
  * `taxNumber` and `commercialRegistry` are (50), whose names these are (§2.3.6). No format is
  * imposed: the design gives none, and a supplier's papers are what the number is checked against.
  */
-const registryNumber = z.string().trim().min(1).max(50);
+const registryNumber = z.string().trim().min(1).check(utf16Max(50));
 /** Free text until OD-29 structures payment terms (OD-11 A). */
-const paymentTerms = z.string().trim().max(500);
-const notes = z.string().trim().max(2000);
+const paymentTerms = z.string().trim().check(utf16Max(500));
+const notes = z.string().trim().check(utf16Max(2000));
 
 /** A supplier lists at most 20 contact people (§2.3.6): reality bounds the list, IT's rule. */
 export const ADMINISTRATION_SUPPLIER_MAX_CONTACTS = 20;
@@ -75,8 +76,8 @@ export type AdministrationSupplierReferenceField =
 
 export const AdministrationSupplierContactSchema = z
   .object({
-    name: z.string().trim().min(1).max(120),
-    role: z.string().trim().max(120).optional(),
+    name: z.string().trim().min(1).check(utf16Max(120)),
+    role: z.string().trim().check(utf16Max(120)).optional(),
     phone: phone.optional(),
     email: email.optional(),
   })
@@ -114,8 +115,8 @@ export const ADMINISTRATION_SUPPLIER_DOCUMENT_MAX_MB = 10;
  */
 export const AddAdministrationSupplierAttachmentSchema = z
   .object({
-    label: z.string().trim().min(1).max(200),
-    version: z.coerce.number().int().min(0),
+    label: z.string().trim().min(1).check(utf16Max(200)),
+    version: zod3CoercedNumber().check(integer()).min(0),
   })
   .strict();
 export type AddAdministrationSupplierAttachment = z.infer<
@@ -124,7 +125,7 @@ export type AddAdministrationSupplierAttachment = z.infer<
 
 /** `?version=` on a paper's removal — a DELETE carries no body. */
 export const AdministrationSupplierAttachmentVersionQuerySchema = z
-  .object({ version: z.coerce.number().int().min(0) })
+  .object({ version: zod3CoercedNumber().check(integer()).min(0) })
   .strict();
 export type AdministrationSupplierAttachmentVersionQuery = z.infer<
   typeof AdministrationSupplierAttachmentVersionQuerySchema
@@ -251,7 +252,7 @@ export const UpdateAdministrationSupplierSchema = z
     paymentTerms: paymentTerms.nullable().optional(),
     notes: notes.nullable().optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAdministrationSupplier = z.infer<typeof UpdateAdministrationSupplierSchema>;
@@ -262,7 +263,7 @@ export type UpdateAdministrationSupplier = z.infer<typeof UpdateAdministrationSu
  * level down.
  */
 export const ListAdministrationSuppliersQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   categoryId: objectId().optional(),
   isActive: booleanQuery().optional(),
 }).strict();
@@ -442,10 +443,10 @@ export type AdministrationPurchaseRequestCancelProblem =
   (typeof ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS)[number];
 
 /** A line's quantity, in the item's base unit (design §2.1, Quantities). */
-const requestQty = z.number().int().min(1).max(1_000_000);
+const requestQty = zod3Number().check(integer()).min(1).max(1_000_000);
 /** The catalog's `notes` bound (`administration-catalog.ts`), for the request's two texts. */
-const requestText = z.string().trim().max(2000);
-const lineNotes = z.string().trim().max(500);
+const requestText = z.string().trim().check(utf16Max(2000));
+const lineNotes = z.string().trim().check(utf16Max(500));
 /**
  * A Cairo calendar date, 'YYYY-MM-DD'. A past one is allowed: a returned draft may carry one, and
  * the design sets no rule against it.
@@ -514,7 +515,7 @@ export const UpdateAdministrationPurchaseRequestSchema = z
         });
       })
       .optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAdministrationPurchaseRequest = z.infer<
@@ -526,14 +527,14 @@ export type UpdateAdministrationPurchaseRequest = z.infer<
  * else — the number, the business date, the chain and its pin are the server's.
  */
 export const SubmitAdministrationPurchaseRequestSchema = z
-  .object({ version: z.number().int().min(0) })
+  .object({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type SubmitAdministrationPurchaseRequest = z.infer<
   typeof SubmitAdministrationPurchaseRequestSchema
 >;
 
 /** A decision's, a return's or a cancel's reason (phase-2 §5): 1 to 1,000 characters, trimmed. */
-const reason = z.string().trim().min(1).max(1000);
+const reason = z.string().trim().min(1).check(utf16Max(1000));
 
 /**
  * One cut (OD-17 (ii); phase-2 §7.3): the amount an approver removes from a line's open quantity,
@@ -553,7 +554,7 @@ export type AdministrationPurchaseRequestCut = z.infer<
  * only, the cuts. A line is cut at most once per decision; a rejection lowers nothing.
  */
 export const DecideAdministrationPurchaseRequestSchema = DecideApprovalSchema.extend({
-  version: z.number().int().min(0),
+  version: zod3Number().check(integer()).min(0),
   cuts: z
     .array(AdministrationPurchaseRequestCutSchema)
     .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
@@ -592,7 +593,7 @@ export type DecideAdministrationPurchaseRequest = z.infer<
  * kept and its round archived, with the reason the requester reads.
  */
 export const ReturnAdministrationPurchaseRequestSchema = z
-  .object({ version: z.number().int().min(0), reason })
+  .object({ version: zod3Number().check(integer()).min(0), reason })
   .strict();
 export type ReturnAdministrationPurchaseRequest = z.infer<
   typeof ReturnAdministrationPurchaseRequestSchema
@@ -606,7 +607,7 @@ export type ReturnAdministrationPurchaseRequest = z.infer<
  * number ends without one.
  */
 export const CancelAdministrationPurchaseRequestSchema = z
-  .object({ version: z.number().int().min(0), reason: reason.optional() })
+  .object({ version: zod3Number().check(integer()).min(0), reason: reason.optional() })
   .strict();
 export type CancelAdministrationPurchaseRequest = z.infer<
   typeof CancelAdministrationPurchaseRequestSchema
@@ -639,7 +640,7 @@ export const ADMINISTRATION_PURCHASE_REQUEST_SORTS = [
  */
 export const ListAdministrationPurchaseRequestsQuerySchema = PaginationQuerySchema.extend({
   sortBy: z.enum(ADMINISTRATION_PURCHASE_REQUEST_SORTS).default('createdAt'),
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().check(utf16Max(100)).optional(),
   status: listQuery(z.enum(ADMINISTRATION_PURCHASE_REQUEST_STATUSES)),
   departmentIds: listQuery(objectId(), 200),
   requesterUserId: objectId().optional(),
@@ -815,8 +816,8 @@ export interface AdministrationPurchaseRequestDetailDto extends AdministrationPu
  */
 export const AddAdministrationPurchaseRequestAttachmentSchema = z
   .object({
-    label: z.string().trim().min(1).max(200),
-    version: z.coerce.number().int().min(0),
+    label: z.string().trim().min(1).check(utf16Max(200)),
+    version: zod3CoercedNumber().check(integer()).min(0),
   })
   .strict();
 export type AddAdministrationPurchaseRequestAttachment = z.infer<
@@ -825,7 +826,7 @@ export type AddAdministrationPurchaseRequestAttachment = z.infer<
 
 /** `?version=` on a file's removal — a DELETE carries no body. */
 export const AdministrationPurchaseRequestAttachmentVersionQuerySchema = z
-  .object({ version: z.coerce.number().int().min(0) })
+  .object({ version: zod3CoercedNumber().check(integer()).min(0) })
   .strict();
 export type AdministrationPurchaseRequestAttachmentVersionQuery = z.infer<
   typeof AdministrationPurchaseRequestAttachmentVersionQuerySchema

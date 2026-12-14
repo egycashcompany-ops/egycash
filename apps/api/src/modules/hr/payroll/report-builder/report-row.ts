@@ -17,6 +17,7 @@ import {
   validateExpression,
   type ExpressionFieldCatalog,
   type PayrollReportColumn,
+  zod3Number,
 } from '@ecms/contracts';
 import { ValidationError } from '../../../../shared/errors';
 
@@ -28,10 +29,10 @@ import { ValidationError } from '../../../../shared/errors';
  * column may reference either without the report having to have asked for it.
  */
 export const ReportRowSchema = z.object({
-  lineCount: z.number(),
-  amountMinor: z.number(),
+  lineCount: zod3Number(),
+  amountMinor: zod3Number(),
   /** The major-unit form, through the same conversion every other payroll total uses. */
-  amount: z.number(),
+  amount: zod3Number(),
 });
 
 export const REPORT_ROW_CATALOG: ExpressionFieldCatalog = expressionCatalogFromSchema(

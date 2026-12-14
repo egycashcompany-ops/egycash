@@ -20,6 +20,7 @@
 // the catalogs' DTOs and the uncoded-car DTO — the contract-level face of the documented web
 // exception (§10.3): the ATM board is assembled from the CIT board's pieces.
 import { z } from 'zod';
+import { integer, utf16Max, validBeforeTransform, zod3Number } from '../common/zod-compat.js';
 import { isYmd, objectId, type LocalizedString } from '../common/index.js';
 import {
   OperationsCrewRowColourSchema,
@@ -120,9 +121,14 @@ export const SaveAtmCrewRowSchema = z
     /** «القطاع» → «القطاعات» (operations_sectors). */
     sectorId: objectId().nullable(),
     /** «الاتجاه» — tidied as the CIT board tidies it; its store rule is the CIT one (§8.3). */
-    direction: z.string().min(1).transform(normalizeOperationsDirection).nullable(),
+    direction: z
+      .string()
+      .min(1)
+      .check(validBeforeTransform())
+      .transform(normalizeOperationsDirection)
+      .nullable(),
     /** «التوقيت» — free text, as on the CIT board. */
-    plannedTime: z.string().min(1).max(40).nullable(),
+    plannedTime: z.string().min(1).check(utf16Max(40)).nullable(),
     /** «النوع» → «أنواع التشغيل» (operations_shift_types). */
     shiftTypeId: objectId().nullable(),
     /**
@@ -264,7 +270,7 @@ export const SaveAtmCrewPlanSchema = z
   .object({
     branchId: objectId(),
     date: CrewDate,
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
     /** The board's `filedAs`, sent back (§8.7 step 1). A target and at most every source linked to it. */
     filedAs: z
       .array(objectId())

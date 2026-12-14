@@ -113,6 +113,27 @@ export type ExpressionNode =
   | ExpressionBinaryNode;
 
 /**
+ * A field path's length, 1 to `EXPRESSION_MAX_FIELD_PATH`, counted in UTF-16 units as zod 3's
+ * `.min()` / `.max()` counted it (zod 4's count code points). Written here rather than taken from
+ * zod-compat because the engine imports nothing but zod (G2, `expression-guards.spec.ts`); it
+ * raises the same issues, which the installed zod 3 error map words the same way.
+ */
+const pathLength = (path: string, ctx: z.RefinementCtx): void => {
+  if (path.length < 1) {
+    ctx.addIssue({ code: 'too_small', origin: 'string', minimum: 1, inclusive: true, input: path });
+  }
+  if (path.length > EXPRESSION_MAX_FIELD_PATH) {
+    ctx.addIssue({
+      code: 'too_big',
+      origin: 'string',
+      maximum: EXPRESSION_MAX_FIELD_PATH,
+      inclusive: true,
+      input: path,
+    });
+  }
+};
+
+/**
  * The recursive schema.
  *
  * `z.lazy` is what allows a node to contain a node; the explicit `z.ZodType<ExpressionNode>`
@@ -134,7 +155,7 @@ export const ExpressionNodeSchema: z.ZodType<ExpressionNode> = z.lazy(() =>
     z
       .object({
         kind: z.literal('field'),
-        path: z.string().min(1).max(EXPRESSION_MAX_FIELD_PATH),
+        path: z.string().superRefine(pathLength),
       })
       .strict(),
     z

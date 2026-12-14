@@ -6,6 +6,13 @@
 // catalogue names the triggers, the automation filter form states the conditions, and the
 // announcement audience shapes say who hears about it.
 import { z } from 'zod';
+import {
+  integer,
+  partialKeepAbsent,
+  utf16Max,
+  zod3CoercedNumber,
+  zod3Number,
+} from '../common/zod-compat.js';
 import { type LocalizedString } from '../common/localized.js';
 import { AutomationFilterSchema } from '../platform/automation.js';
 import { AnnouncementAudienceSchema } from './hr-announcement.js';
@@ -48,7 +55,7 @@ export const RuleAudienceSchema = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('subject'),
       /** Dot path into the payload holding an EMPLOYEE id — from the event's own field list. */
-      path: z.string().min(1).max(200),
+      path: z.string().min(1).check(utf16Max(200)),
       /** Also tell their reporting manager, when they have one. */
       includeManager: z.boolean().default(false),
     })
@@ -75,17 +82,23 @@ export type RuleAudience = z.infer<typeof RuleAudienceSchema>;
  * field name visible instead of silent.
  */
 const ruleText = z
-  .object({ ar: z.string().trim().min(1).max(200), en: z.string().trim().min(1).max(200) })
+  .object({
+    ar: z.string().trim().min(1).check(utf16Max(200)),
+    en: z.string().trim().min(1).check(utf16Max(200)),
+  })
   .strict();
 const ruleBody = z
-  .object({ ar: z.string().trim().min(1).max(2000), en: z.string().trim().min(1).max(2000) })
+  .object({
+    ar: z.string().trim().min(1).check(utf16Max(2000)),
+    en: z.string().trim().min(1).check(utf16Max(2000)),
+  })
   .strict();
 
 export const CreateNotificationRuleSchema = z
   .object({
-    name: z.string().trim().min(1).max(120),
+    name: z.string().trim().min(1).check(utf16Max(120)),
     /** An event name from the platform catalogue — validated against it on the server. */
-    event: z.string().min(1).max(200),
+    event: z.string().min(1).check(utf16Max(200)),
     /** Every condition must hold, in the same restricted form automation triggers already use. */
     filters: z.array(AutomationFilterSchema).max(20).default([]),
     audience: RuleAudienceSchema,
@@ -96,8 +109,8 @@ export const CreateNotificationRuleSchema = z
   .strict();
 export type CreateNotificationRule = z.infer<typeof CreateNotificationRuleSchema>;
 
-export const UpdateNotificationRuleSchema = CreateNotificationRuleSchema.partial()
-  .extend({ version: z.number().int().min(0) })
+export const UpdateNotificationRuleSchema = partialKeepAbsent(CreateNotificationRuleSchema)
+  .extend({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type UpdateNotificationRule = z.infer<typeof UpdateNotificationRuleSchema>;
 
@@ -125,7 +138,7 @@ export interface NotificationRuleDto {
  */
 export const PreviewNotificationRuleSchema = z
   .object({
-    event: z.string().min(1).max(200),
+    event: z.string().min(1).check(utf16Max(200)),
     filters: z.array(AutomationFilterSchema).max(20).default([]),
     audience: RuleAudienceSchema,
   })
@@ -155,8 +168,8 @@ export interface NotificationRuleCheckDto {
 
 export const ListNotificationRulesQuerySchema = z
   .object({
-    page: z.coerce.number().int().min(1).default(1),
-    pageSize: z.coerce.number().int().min(1).max(100).default(50),
+    page: zod3CoercedNumber().check(integer()).min(1).default(1),
+    pageSize: zod3CoercedNumber().check(integer()).min(1).max(100).default(50),
   })
   .strict();
 export type ListNotificationRulesQuery = z.infer<typeof ListNotificationRulesQuerySchema>;

@@ -12,6 +12,15 @@
 // (design §4.3, §4.5) — the second half of this file.
 import { z } from 'zod';
 import {
+  firstCheckedOption,
+  integer,
+  utf16Max,
+  utf16Min,
+  validBeforeTransform,
+  zod3CoercedNumber,
+  zod3Number,
+} from '../common/zod-compat.js';
+import {
   addDaysYmd,
   cairoWallClockInstant,
   cairoYmd,
@@ -35,6 +44,7 @@ const idList = (max: number = STATUS_OFFICER_GROUP_LIMITS.idsPerCriterion) =>
   z
     .array(objectId())
     .max(max)
+    .check(validBeforeTransform())
     .transform((ids) => [...new Set(ids.map((id) => id.toLowerCase()))]);
 
 /**
@@ -69,7 +79,7 @@ export const statusOfficerFilterHasCriteria = (filter: StatusOfficerGroupFilter)
   filter.managerIds.length > 0;
 
 const groupShape = {
-  name: z.string().trim().min(2).max(120),
+  name: z.string().trim().check(utf16Min(2)).check(utf16Max(120)),
   /**
    * The officers, as EMPLOYEES — any serving employee, with a login or not (the owner: «عايز كل
    * الموظفين يظهروا … ولما الشخص يفعل حسابه أو يتم إنشاء حساب ليه يبقى يظهرله عادى»). One acts
@@ -126,7 +136,7 @@ export type CreateStatusOfficerGroup = z.infer<typeof CreateStatusOfficerGroupSc
 export const UpdateStatusOfficerGroupSchema = z
   .object({
     ...groupShape,
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .superRefine(checkGroup);
@@ -236,9 +246,9 @@ export interface StatusOfficerGroupPreviewDto {
  */
 export const ListStatusOfficerPeopleQuerySchema = z
   .object({
-    search: z.string().trim().max(100).optional(),
-    page: z.coerce.number().int().min(1).default(1),
-    pageSize: z.coerce.number().int().min(1).max(50).default(20),
+    search: z.string().trim().check(utf16Max(100)).optional(),
+    page: zod3CoercedNumber().check(integer()).min(1).default(1),
+    pageSize: zod3CoercedNumber().check(integer()).min(1).max(50).default(20),
   })
   .strict();
 export type ListStatusOfficerPeopleQuery = z.infer<typeof ListStatusOfficerPeopleQuerySchema>;
@@ -315,9 +325,13 @@ export const RecordStatusOfficerOutcomeSchema = z
     outAt: z.coerce.date().optional(),
     // A date string or a Date, as on the manager's decision: coercing `null` or `0` would name
     // 1 January 1970, a replaced day nobody chose.
-    substituteFor: z.union([z.string(), z.date()]).pipe(z.coerce.date()).optional(),
+    substituteFor: z
+      .union([z.string(), z.date()])
+      .check(firstCheckedOption())
+      .pipe(z.coerce.date())
+      .optional(),
     leaveTypeId: objectId().optional(),
-    reason: z.string().trim().min(3).max(500),
+    reason: z.string().trim().check(utf16Min(3)).check(utf16Max(500)),
   })
   .strict()
   .refine((v) => isYmd(ymdOf(v.workDate)), {
@@ -387,9 +401,9 @@ export const ListStatusOfficerDaysQuerySchema = z
     to: z.coerce.date().optional(),
     groupId: listQuery(objectId()),
     /** Name or code, matched the way the daily sheet matches them. */
-    search: z.string().trim().min(1).max(100).optional(),
-    page: z.coerce.number().int().min(1).default(1),
-    pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(25),
+    search: z.string().trim().min(1).check(utf16Max(100)).optional(),
+    page: zod3CoercedNumber().check(integer()).min(1).default(1),
+    pageSize: zod3CoercedNumber().check(integer()).min(1).max(MAX_PAGE_SIZE).default(25),
   })
   .strict();
 export type ListStatusOfficerDaysQuery = z.infer<typeof ListStatusOfficerDaysQuerySchema>;

@@ -5,6 +5,7 @@
 // Thursday, the new payroll cut-off is the 25th — and it is the one notification whose recipients
 // are chosen rather than derived. That choice is this file's subject.
 import { z } from 'zod';
+import { integer, utf16Max, zod3CoercedNumber } from '../common/zod-compat.js';
 import { EMPLOYEE_STATUSES } from './hr-employee.js';
 import { EMPLOYMENT_TYPES } from './hr-job-offer.js';
 import { GENDERS, MARITAL_STATUSES } from './hr-recruitment.js';
@@ -44,8 +45,16 @@ export const EmployeeAudienceFilterSchema = z
      * company. It is stored on the employee file already; this only reads it.
      */
     genders: z.array(z.enum(GENDERS)).min(1).optional(),
-    religions: z.array(z.string().trim().min(1).max(60)).min(1).max(20).optional(),
-    nationalities: z.array(z.string().trim().min(1).max(60)).min(1).max(20).optional(),
+    religions: z
+      .array(z.string().trim().min(1).check(utf16Max(60)))
+      .min(1)
+      .max(20)
+      .optional(),
+    nationalities: z
+      .array(z.string().trim().min(1).check(utf16Max(60)))
+      .min(1)
+      .max(20)
+      .optional(),
     maritalStatuses: z.array(z.enum(MARITAL_STATUSES)).min(1).optional(),
     /**
      * Employment status. Omitted means the employed ones — anybody whose employment has ENDED is
@@ -102,8 +111,8 @@ export type AnnouncementAudience = z.infer<typeof AnnouncementAudienceSchema>;
  */
 export const CreateAnnouncementSchema = z
   .object({
-    title: z.string().trim().min(1).max(200),
-    body: z.string().trim().min(1).max(4000),
+    title: z.string().trim().min(1).check(utf16Max(200)),
+    body: z.string().trim().min(1).check(utf16Max(4000)),
     audience: AnnouncementAudienceSchema,
     priority: z.enum(['low', 'normal', 'high']).default('normal'),
     channels: z.array(NotificationChannelSchema).min(1).optional(),
@@ -157,8 +166,8 @@ export interface AnnouncementDto {
 
 export const ListAnnouncementsQuerySchema = z
   .object({
-    page: z.coerce.number().int().min(1).default(1),
-    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    page: zod3CoercedNumber().check(integer()).min(1).default(1),
+    pageSize: zod3CoercedNumber().check(integer()).min(1).max(100).default(20),
   })
   .strict();
 export type ListAnnouncementsQuery = z.infer<typeof ListAnnouncementsQuerySchema>;

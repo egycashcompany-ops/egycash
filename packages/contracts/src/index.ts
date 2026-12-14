@@ -1,3 +1,5 @@
+// First: installs zod 3's messages for every schema below (common/zod-compat.ts).
+export * from './common/zod-compat.js';
 export * from './common/index.js';
 export * from './expression/index.js';
 export * from './errors/index.js';

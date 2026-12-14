@@ -9,6 +9,7 @@
 // optionally narrowed to one of that department's section entries. A job may have several. It
 // describes; nothing checks a person's registration against it, and it carries no headcount (ADR-030).
 import { z } from 'zod';
+import { integer, zod3Number } from '../common/zod-compat.js';
 import { objectId, LocalizedStringSchema } from '../common/index.js';
 
 /** One job place as a write names it: the department entry, and a section entry of it or none. */
@@ -51,12 +52,14 @@ export type AddChartSection = z.infer<typeof AddChartSectionSchema>;
 
 /** «تغيير الاسم»: the section entry and every row of its group, with the entry's version. */
 export const RenameChartSectionSchema = z
-  .object({ name: LocalizedStringSchema, version: z.number().int().min(0) })
+  .object({ name: LocalizedStringSchema, version: zod3Number().check(integer()).min(0) })
   .strict();
 export type RenameChartSection = z.infer<typeof RenameChartSectionSchema>;
 
 /** «إيقاف القسم»: the section entry and every active row of its group stop. */
-export const StopChartSectionSchema = z.object({ version: z.number().int().min(0) }).strict();
+export const StopChartSectionSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type StopChartSection = z.infer<typeof StopChartSectionSchema>;
 
 /**

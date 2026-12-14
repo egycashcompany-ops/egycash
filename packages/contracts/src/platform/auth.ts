@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { integer, utf16Max, utf16Min, zod3Number, zod3Record } from '../common/zod-compat.js';
 import { objectId, LocaleSchema, type DataScope, type LocalizedString } from '../common/index.js';
 
 // API input is strict (mass-assignment defense, Security Architecture §4).
@@ -32,7 +33,7 @@ export type TotpVerify = z.infer<typeof TotpVerifySchema>;
 export const ChangePasswordSchema = z
   .object({
     currentPassword: z.string().min(1),
-    newPassword: z.string().min(8).max(128),
+    newPassword: z.string().check(utf16Min(8)).check(utf16Max(128)),
   })
   .strict();
 export type ChangePassword = z.infer<typeof ChangePasswordSchema>;
@@ -95,7 +96,7 @@ export type UpdateMyPreferences = z.infer<typeof UpdateMyPreferencesSchema>;
 export const ActivateAccountSchema = z
   .object({
     token: z.string().min(1),
-    password: z.string().min(8).max(128),
+    password: z.string().check(utf16Min(8)).check(utf16Max(128)),
   })
   .strict();
 export type ActivateAccount = z.infer<typeof ActivateAccountSchema>;
@@ -115,9 +116,9 @@ export type ActivateAccount = z.infer<typeof ActivateAccountSchema>;
  */
 export const SelfActivationSchema = z
   .object({
-    employeeCode: z.string().trim().min(1).max(64),
-    phone: z.string().trim().min(6).max(32),
-    nationalId: z.string().trim().min(6).max(32),
+    employeeCode: z.string().trim().min(1).check(utf16Max(64)),
+    phone: z.string().trim().check(utf16Min(6)).check(utf16Max(32)),
+    nationalId: z.string().trim().check(utf16Min(6)).check(utf16Max(32)),
   })
   .strict();
 export type SelfActivation = z.infer<typeof SelfActivationSchema>;
@@ -265,8 +266,13 @@ export interface SessionDto {
  * WebAuthn's JSON encoding of binary fields. Bounded so a request cannot carry megabytes into the
  * verifier; the real check is cryptographic and happens on the server.
  */
-const base64url = (max = 4096) => z.string().min(1).max(max).regex(/^[A-Za-z0-9_-]+$/, 'base64url');
-const clientExtensionResults = z.record(z.string(), z.unknown());
+const base64url = (max = 4096) =>
+  z
+    .string()
+    .min(1)
+    .check(utf16Max(max))
+    .regex(/^[A-Za-z0-9_-]+$/, 'base64url');
+const clientExtensionResults = zod3Record(z.string(), z.unknown());
 /** WebAuthn allows a credential id of up to 1023 bytes: 1364 characters of unpadded base64url. */
 const CREDENTIAL_ID_MAX = 1364;
 const authenticatorAttachment = z.enum(['platform', 'cross-platform']).nullable().optional();
@@ -307,8 +313,11 @@ export const PasskeyRegistrationResponseSchema = z
         clientDataJSON: base64url(),
         attestationObject: base64url(16384),
         authenticatorData: base64url(8192).optional(),
-        transports: z.array(z.string().max(32)).max(10).optional(),
-        publicKeyAlgorithm: z.number().int().optional(),
+        transports: z
+          .array(z.string().check(utf16Max(32)))
+          .max(10)
+          .optional(),
+        publicKeyAlgorithm: zod3Number().check(integer()).optional(),
         publicKey: base64url(4096).optional(),
       })
       .strict(),
@@ -325,7 +334,7 @@ export type PasskeyRegistrationResponse = z.infer<typeof PasskeyRegistrationResp
  */
 export const PasskeyRegistrationOptionsSchema = z
   .object({
-    password: z.string().min(1).max(256),
+    password: z.string().min(1).check(utf16Max(256)),
     totpCode: z
       .string()
       .regex(/^\d{6}$/)
@@ -334,7 +343,7 @@ export const PasskeyRegistrationOptionsSchema = z
   .strict();
 export type PasskeyRegistrationOptions = z.infer<typeof PasskeyRegistrationOptionsSchema>;
 
-const passkeyName = z.string().trim().min(1).max(60);
+const passkeyName = z.string().trim().min(1).check(utf16Max(60));
 
 export const PasskeyRegistrationVerifySchema = z
   .object({ response: PasskeyRegistrationResponseSchema, name: passkeyName.optional() })

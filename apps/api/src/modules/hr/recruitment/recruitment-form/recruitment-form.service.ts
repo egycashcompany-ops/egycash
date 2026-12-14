@@ -30,6 +30,7 @@ import {
   type RecruitmentFormLinkDto,
   type RecruitmentFormSubmissionDto,
   type UpdateRecruitmentForm,
+  zod3Issues,
 } from '@ecms/contracts';
 import { ConflictError, NotFoundError, ValidationError } from '../../../../shared/errors';
 import { auditService } from '../../../../platform/audit';
@@ -568,7 +569,7 @@ class RecruitmentFormService {
     });
     if (!parsed.success) {
       throw new ValidationError(
-        parsed.error.issues.map((i) => ({
+        zod3Issues(parsed.error.issues).map((i) => ({
           // Report the FIELD the candidate filled, not the API path it maps to: "contact.email"
           // means nothing on a page whose box is labelled "البريد الإلكتروني".
           field: builtinFor(i.path.map(String)),

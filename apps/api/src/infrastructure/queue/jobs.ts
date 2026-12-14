@@ -3,6 +3,7 @@
 // inline so suites stay hermetic (no Redis).
 import { Queue, Worker, type BulkJobOptions, type JobsOptions } from 'bullmq';
 import { z } from 'zod';
+import { integer, zod3Number } from '@ecms/contracts';
 import { env, isTest } from '../config/env';
 import { logger } from '../logging/logger';
 import { getRequestId, newRequestId, runWithContext } from '../http/request-context';
@@ -41,7 +42,8 @@ export const JobEnvelopeSchema = z.object({
   /** v1. Kept as-is: the request that produced the job. Also the correlation id's default. */
   requestId: z.string(),
   /** v1. The handler's own payload — opaque to the queue. */
-  data: z.unknown(),
+  // Optional: zod 3 let an `unknown` key be absent; zod 4 requires it unless optional.
+  data: z.unknown().optional(),
 
   // ── Added in A-1. All optional; readers default them. ──
   /** Follows a chain of work across services and retries. Defaults to `requestId`. */
@@ -57,8 +59,8 @@ export const JobEnvelopeSchema = z.object({
   /** When the job was CREATED. Distinct from when it ran, which is what makes lag visible. */
   enqueuedAt: z.coerce.date().optional(),
   /** Which attempt this is, 1-based, and the ceiling the queue will allow. */
-  attempt: z.number().int().min(1).optional(),
-  maxAttempts: z.number().int().min(1).optional(),
+  attempt: zod3Number().check(integer()).min(1).optional(),
+  maxAttempts: zod3Number().check(integer()).min(1).optional(),
 });
 export type JobEnvelope = z.infer<typeof JobEnvelopeSchema>;
 

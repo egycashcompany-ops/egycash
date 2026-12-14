@@ -400,6 +400,48 @@ its entry here in the same PR.
 
 ### Added
 
+- **«مسؤولو المواقف», part 3 of 5: the officer's key, and the API that lists and settles their days**
+  ([design](docs/12-planning/attendance-status-officers-design.md) §4.2, §4.3, §4.5, §10 PR 3). The
+  owner, 2026-12-13: «ومديرهم او الشخص المسئول عن تحديد موقفهم هو اللى يقرر موقفهم», «وطبعاً لما يتضاف
+  شخص كمسئول مجموعة هو بس اللى يظهرله صفحة تحديد موقف موظفين» and «ok start with your recommendation».
+  - **The key follows the groups.** A new key, `attendance.decideAsStatusOfficer` («تحديد موقف
+    الموظفين»), is the only key of a managed role, `hr-status-officer` («مسؤول مواقف الحضور»). The
+    module gives it, at `own` scope, to every serving employee login a live, active group names (an
+    active account linked to an employee on probation, at work or on leave), and takes it back from
+    anybody else: after every group save, for the officers named before and after it; on a
+    suspension, a reinstatement or a rehire; and on an account switched off or on. The boot puts
+    right what a sync missed and restores the role's single key after an edit on the roles screen.
+    Nobody is meant to hand it out, and it is never on the integration role.
+  - **What an officer reads.** `GET /hr/attendance/status-officers/my-groups` lists their live,
+    active groups. `GET …/my-days` lists their members' unsettled days from the 1st of last month to
+    today, newest first and then by code: no punch, «لا يوجد تسجيل» or «غائب» as the daily sheet
+    resolves the day, no decision in force or waiting for HR (HR's revoke opens the day again), no
+    leave waiting for approval, and not frozen. It never lists the officer's own days, nor anybody
+    with no working hours (E-6). Each row says who, where they sit, the expected hours and whether an
+    outcome would wait for HR; never a punch, a balance or the employee file. Every request asks
+    again whether the caller serves, so a grant left behind shows an empty page.
+  - **What an officer records.** `POST …/decisions`: «حاضر» (an arrival on the day, a departure up to
+    12:00 the next day), «غياب بدون إذن», «راحة», «بدل» (with the day it replaces) or «مأمورية»,
+    always with a reason. Each is a decision with `source: 'statusOfficer'`, written by the same
+    code as HR's and managers' (`createRecorded`): in force inside the branch's direct window, in
+    HR's old-day queue on an older day, audited with its source, and undone by HR's revoke. HR and
+    managers still decide any day, and the newest decision still wins.
+  - **Seven refusals, each with a code and its own words in both languages:**
+    `STATUS_OFFICER_NOT_ELIGIBLE`, `STATUS_OFFICER_NOT_COVERED` (an unknown employee gets the same
+    answer), `STATUS_OFFICER_OWN_DAY` and `STATUS_OFFICER_GROUP_NOT_YOURS` (403);
+    `STATUS_OFFICER_DAY_OUT_OF_RANGE` and `STATUS_OFFICER_DAY_FROZEN` (422); and
+    `STATUS_OFFICER_DAY_SETTLED` (409, «هذا اليوم له موقف بالفعل»), for a day a punch, a leave or
+    another officer settled since the page was read.
+  - **What HR sees.** Each active group's card on «مسؤولو المواقف» now says how many days its members
+    have left without a status from the 1st of last month to yesterday, and how many of them have no
+    working hours today; a zero figure is left out. The counts follow every decision as it is made.
+    The card's and the editor's member counts now read in correct Arabic for every number («موظفًا
+    واحدًا», «موظفَين», «3 موظفين», «11 موظفًا»), and a group that covers nobody says so in words
+    («لا تشمل أي موظف الآن»), in amber in the editor's preview.
+  - **Not yet.** «إجازة» is refused until part 4. The officer's page «تحديد موقف الموظفين», its
+    sidebar row and the morning reminder are part 5: until then an officer holds the key and has no
+    screen.
+
 - **Fleet — «الفرع» on «العدادات» and «إنذارات الصيانة»** (`docs/12-planning/fleet-module-design.md`
   §12, revision 1.31). The owner (2026-12-08): «إضافة بيان الفرع فى شاشة العدادات + الفلتر», and for
   the alarms board «عاوز الفرع اللى العربيه متعينه عليه». «الفرع» is the CAR's branch today

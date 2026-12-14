@@ -7,9 +7,22 @@
 // Members are COMPUTED, never stored: the filter selects (AND across criteria, OR within one, as an
 // announcement filter does), the include list adds, the exclude list removes, and only employees
 // who have not exited count. A new hire who matches is a member from the next request.
+//
+// An OFFICER reads the unsettled days of their groups' members and records an outcome for one
+// (design §4.3, §4.5) — the second half of this file.
 import { z } from 'zod';
-import { objectId } from '../common/index.js';
+import {
+  addDaysYmd,
+  cairoWallClockInstant,
+  cairoYmd,
+  isYmd,
+  listQuery,
+  MAX_PAGE_SIZE,
+  objectId,
+  ymdOf,
+} from '../common/index.js';
 import { type LocalizedString } from '../common/localized.js';
+import { type AttendanceDayStatus, type AttendanceDecisionDto } from './hr-attendance.js';
 
 /** How many officers one group may name, and how many people it may name one by one. */
 export const STATUS_OFFICER_GROUP_LIMITS = {
@@ -157,6 +170,14 @@ export interface StatusOfficerGroupDto {
   isActive: boolean;
   /** How many employees the group selects right now. */
   memberCount: number;
+  /**
+   * The group's unsettled days over the listing range up to yesterday, every member's included —
+   * an officer's own too (§4.8). Null where it is not counted: on an inactive group, and in the
+   * answer of a single read or a save, which do not pay for a range scan.
+   */
+  unsettledDayCount: number | null;
+  /** How many members have no working hours today (E-6); null wherever `unsettledDayCount` is. */
+  noWorkingHoursCount: number | null;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -177,3 +198,182 @@ export const ListStatusOfficerPeopleQuerySchema = z
   })
   .strict();
 export type ListStatusOfficerPeopleQuery = z.infer<typeof ListStatusOfficerPeopleQuerySchema>;
+
+// ── The officer's side (design §4.3, §4.5) ──────────────────────────────────────────────────────
+
+/**
+ * The first day the officer's page lists: the 1st of the previous Cairo month, for `todayYmd`, the
+ * Cairo date of today ('2026-12-14' → '2026-11-01'). Long enough that a month closed late is still
+ * in reach; short of payroll's earlier months, most of which are frozen anyway.
+ */
+export const statusOfficerListingFrom = (todayYmd: string): string => {
+  if (!isYmd(todayYmd)) {
+    throw new RangeError(`today must be a real 'YYYY-MM-DD' date, got '${todayYmd}'`);
+  }
+  const firstOfMonth = (ymd: string): string => `${ymd.slice(0, 8)}01`;
+  // The day before this month's 1st is in the previous month, whatever its length or year.
+  return firstOfMonth(addDaysYmd(firstOfMonth(todayYmd), -1));
+};
+
+/**
+ * What an officer records for an unsettled day (D-SO-1): «حاضر», «غياب بدون إذن», «راحة», «بدل»
+ * and «مأمورية». Each is recorded as a decision; which decision type is the server's business and
+ * never goes on the wire. «إجازة» (`leave`) arrives with the leave path (§4.6) and is refused until
+ * then.
+ */
+export const STATUS_OFFICER_OUTCOMES = [
+  'present',
+  'absent',
+  'rest',
+  'substitute',
+  'mission',
+] as const;
+export const StatusOfficerOutcomeSchema = z.enum(STATUS_OFFICER_OUTCOMES);
+export type StatusOfficerOutcome = z.infer<typeof StatusOfficerOutcomeSchema>;
+
+/** The outcomes recorded as a decision: every one but «إجازة», which is recorded as a leave. */
+export type StatusOfficerDecisionOutcome = Exclude<StatusOfficerOutcome, 'leave'>;
+
+/**
+ * The latest departure «حاضر» may record: 12:00 Cairo on the day after `workDate`. Null when either
+ * day is not a 'YYYY-MM-DD' calendar date (a year before 100 or after 9999): the Cairo helpers throw
+ * a RangeError there, and a refinement that throws answers a 500 instead of a 400.
+ */
+const latestDepartureOf = (workDate: Date): Date | null => {
+  const day = ymdOf(workDate);
+  if (!isYmd(day)) return null;
+  const next = addDaysYmd(day, 1);
+  return isYmd(next) ? cairoWallClockInstant(next, 12) : null;
+};
+
+/**
+ * An officer's outcome for one employee-day. A REASON IS ALWAYS REQUIRED, as on every decision.
+ *
+ * The times belong to «حاضر» alone. The arrival falls on the work date's Cairo day; the departure
+ * is optional, after the arrival, and no later than 12:00 on the next Cairo day — a night shift
+ * ends the morning after, and nothing later can honestly belong to the same day. That bound is
+ * this path's own: `CreateAttendanceDecisionSchema` is unchanged.
+ *
+ * `substituteFor` is the day a «بدل» replaces: required on `substitute`, refused on every other
+ * outcome, and never the work date itself (E-7).
+ */
+export const RecordStatusOfficerOutcomeSchema = z
+  .object({
+    employeeId: objectId(),
+    workDate: z.coerce.date(),
+    outcome: StatusOfficerOutcomeSchema,
+    inAt: z.coerce.date().optional(),
+    outAt: z.coerce.date().optional(),
+    // A date string or a Date, as on the manager's decision: coercing `null` or `0` would name
+    // 1 January 1970, a replaced day nobody chose.
+    substituteFor: z.union([z.string(), z.date()]).pipe(z.coerce.date()).optional(),
+    reason: z.string().trim().min(3).max(500),
+  })
+  .strict()
+  .refine((v) => isYmd(ymdOf(v.workDate)), {
+    path: ['workDate'],
+    message: 'the work date must be a calendar date between the years 100 and 9999',
+  })
+  .refine((v) => v.outcome === 'present' || (v.inAt === undefined && v.outAt === undefined), {
+    path: ['inAt'],
+    message: 'only «حاضر» records times — the other outcomes decide the day, not describe it',
+  })
+  .refine((v) => v.outcome !== 'present' || v.inAt !== undefined, {
+    path: ['inAt'],
+    message: 'an arrival time is required',
+  })
+  .refine((v) => v.inAt === undefined || cairoYmd(v.inAt) === ymdOf(v.workDate), {
+    path: ['inAt'],
+    message: 'the arrival must fall on the work date (Cairo time)',
+  })
+  .refine((v) => v.outAt === undefined || v.inAt === undefined || v.outAt > v.inAt, {
+    path: ['outAt'],
+    message: 'the departure must be after the arrival',
+  })
+  .refine(
+    (v) => {
+      if (v.outAt === undefined) return true;
+      // No bound to hold it to: an impossible work date is refused above, and 9999-12-31 is a
+      // future day, which the server refuses.
+      const latest = latestDepartureOf(v.workDate);
+      return latest === null || v.outAt <= latest;
+    },
+    {
+      path: ['outAt'],
+      message: 'the departure can be no later than 12:00 on the day after the work date',
+    },
+  )
+  .refine((v) => v.outcome !== 'substitute' || v.substituteFor !== undefined, {
+    path: ['substituteFor'],
+    message: 'a substitute day names the day it replaces',
+  })
+  .refine((v) => v.outcome === 'substitute' || v.substituteFor === undefined, {
+    path: ['substituteFor'],
+    message: 'only a substitute day names a day it replaces',
+  })
+  .refine((v) => v.substituteFor === undefined || ymdOf(v.substituteFor) !== ymdOf(v.workDate), {
+    path: ['substituteFor'],
+    message: 'a day cannot stand in for itself',
+  });
+export type RecordStatusOfficerOutcome = z.infer<typeof RecordStatusOfficerOutcomeSchema>;
+
+/**
+ * The officer's page. `from` and `to` are CLAMPED by the server to the listing range —
+ * `statusOfficerListingFrom(today)` to today — never refused; `from` after `to` is an empty page.
+ * `groupId` narrows to members of any of the groups named, each of which must be one of the
+ * reader's own. No sort: the order is fixed, the newest date first, then the employee code.
+ */
+export const ListStatusOfficerDaysQuerySchema = z
+  .object({
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+    groupId: listQuery(objectId()),
+    /** Name or code, matched the way the daily sheet matches them. */
+    search: z.string().trim().min(1).max(100).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(25),
+  })
+  .strict();
+export type ListStatusOfficerDaysQuery = z.infer<typeof ListStatusOfficerDaysQuerySchema>;
+
+/** One of the reader's live, active groups, for the page's group filter. */
+export interface StatusOfficerMyGroupDto {
+  id: string;
+  name: string;
+  memberCount: number;
+}
+
+/**
+ * One unsettled day of a member (§4.3). It says who, where they sit, and what was expected of
+ * them — never a punch, a balance or anything from the employee file (§6).
+ */
+export interface StatusOfficerDayDto {
+  employeeId: string;
+  employeeCode: string;
+  /** The plain Arabic name the attendance screens show. */
+  employeeName: string;
+  employeeBranch: LocalizedString | null;
+  employeeDepartment: LocalizedString | null;
+  employeeSection: LocalizedString | null;
+  employeeJobTitle: LocalizedString | null;
+  /** 'YYYY-MM-DD'. */
+  date: string;
+  status: Extract<AttendanceDayStatus, 'noRecord' | 'absent'>;
+  expectedStartAt: string | null;
+  expectedEndAt: string | null;
+  /**
+   * The date is outside the direct window for the employee's branch, so an outcome recorded for
+   * it waits for HR (`pendingHr`), as any decision on an older day does.
+   */
+  landsPendingHr: boolean;
+}
+
+/**
+ * What recording an outcome answers: the decision it wrote. The page tells «saved» from «sent to
+ * HR» by the decision's status.
+ */
+export interface StatusOfficerDecisionResultDto {
+  outcome: StatusOfficerDecisionOutcome;
+  decision: AttendanceDecisionDto;
+}
+export type StatusOfficerOutcomeResultDto = StatusOfficerDecisionResultDto;

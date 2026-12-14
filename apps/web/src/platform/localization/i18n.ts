@@ -18201,7 +18201,31 @@ const en: Record<string, string> = {
   'hr.statusOfficers.empty.body':
     'A group names the employees whose days without a punch its officers settle. Add the first one.',
   'hr.statusOfficers.card.officers': 'Officers:',
-  'hr.statusOfficers.card.members': 'Covers {{count}} employees now',
+  'hr.statusOfficers.card.members.none': 'Covers no employees now',
+  'hr.statusOfficers.card.members.one': 'Covers one employee now',
+  'hr.statusOfficers.card.members.two': 'Covers two employees now',
+  'hr.statusOfficers.card.members.few': 'Covers {{count}} employees now',
+  'hr.statusOfficers.card.members.many': 'Covers {{count}} employees now',
+  'hr.statusOfficers.card.members.other': 'Covers {{count}} employees now',
+  // Counted for an active group only (design §4.8): the days its members have left without a
+  // status over the officer's listing range up to yesterday, and the members with no working hours.
+  // They are «بلا ساعات عمل», not the day badge's «لا يوجد جدول»: the words name the tab
+  // «ساعات العمل» where HR gives them hours (E-6), as the attendance notes say «لا توجد ساعات عمل».
+  'hr.statusOfficers.unsettledCount.one':
+    'One day with no status from the 1st of last month to yesterday',
+  'hr.statusOfficers.unsettledCount.two':
+    'Two days with no status from the 1st of last month to yesterday',
+  'hr.statusOfficers.unsettledCount.few':
+    '{{count}} days with no status from the 1st of last month to yesterday',
+  'hr.statusOfficers.unsettledCount.many':
+    '{{count}} days with no status from the 1st of last month to yesterday',
+  'hr.statusOfficers.unsettledCount.other':
+    '{{count}} days with no status from the 1st of last month to yesterday',
+  'hr.statusOfficers.noWorkingHoursCount.one': 'One employee with no working hours',
+  'hr.statusOfficers.noWorkingHoursCount.two': 'Two employees with no working hours',
+  'hr.statusOfficers.noWorkingHoursCount.few': '{{count}} employees with no working hours',
+  'hr.statusOfficers.noWorkingHoursCount.many': '{{count}} employees with no working hours',
+  'hr.statusOfficers.noWorkingHoursCount.other': '{{count}} employees with no working hours',
   'hr.statusOfficers.delete.title': 'Delete group',
   'hr.statusOfficers.delete.confirm': 'Delete group',
   'hr.statusOfficers.delete.body':
@@ -18232,7 +18256,12 @@ const en: Record<string, string> = {
   'hr.statusOfficers.preview.nobody':
     'Choose a filter or add employees by name to see who the group covers.',
   'hr.statusOfficers.preview.failed': 'Could not count the employees this group covers.',
-  'hr.statusOfficers.preview.count': 'The group covers {{count}} employees',
+  'hr.statusOfficers.preview.count.none': 'The group covers no employees',
+  'hr.statusOfficers.preview.count.one': 'The group covers one employee',
+  'hr.statusOfficers.preview.count.two': 'The group covers two employees',
+  'hr.statusOfficers.preview.count.few': 'The group covers {{count}} employees',
+  'hr.statusOfficers.preview.count.many': 'The group covers {{count}} employees',
+  'hr.statusOfficers.preview.count.other': 'The group covers {{count}} employees',
   'hr.statusOfficers.employees.none': 'No employee chosen',
   'hr.statusOfficers.employees.placeholder': 'Search by name or employee code',
   'hr.statusOfficers.employees.noResults': 'No employee matches',
@@ -36992,7 +37021,22 @@ const ar: Record<string, string> = {
   'hr.statusOfficers.empty.body':
     'تحدد المجموعة الموظفين الذين يحدد مسؤولوها موقف أيامهم التي بلا بصمة. أضف أول مجموعة.',
   'hr.statusOfficers.card.officers': 'المسؤولون:',
-  'hr.statusOfficers.card.members': 'تشمل {{count}} موظفًا الآن',
+  'hr.statusOfficers.card.members.none': 'لا تشمل أي موظف الآن',
+  'hr.statusOfficers.card.members.one': 'تشمل موظفًا واحدًا الآن',
+  'hr.statusOfficers.card.members.two': 'تشمل موظفَين الآن',
+  'hr.statusOfficers.card.members.few': 'تشمل {{count}} موظفين الآن',
+  'hr.statusOfficers.card.members.many': 'تشمل {{count}} موظفًا الآن',
+  'hr.statusOfficers.card.members.other': 'تشمل {{count}} موظف الآن',
+  'hr.statusOfficers.unsettledCount.one': 'يوم واحد بدون موقف من أول الشهر الماضي حتى أمس',
+  'hr.statusOfficers.unsettledCount.two': 'يومان بدون موقف من أول الشهر الماضي حتى أمس',
+  'hr.statusOfficers.unsettledCount.few': '{{count}} أيام بدون موقف من أول الشهر الماضي حتى أمس',
+  'hr.statusOfficers.unsettledCount.many': '{{count}} يومًا بدون موقف من أول الشهر الماضي حتى أمس',
+  'hr.statusOfficers.unsettledCount.other': '{{count}} يوم بدون موقف من أول الشهر الماضي حتى أمس',
+  'hr.statusOfficers.noWorkingHoursCount.one': 'موظف واحد بلا ساعات عمل',
+  'hr.statusOfficers.noWorkingHoursCount.two': 'موظفان بلا ساعات عمل',
+  'hr.statusOfficers.noWorkingHoursCount.few': '{{count}} موظفين بلا ساعات عمل',
+  'hr.statusOfficers.noWorkingHoursCount.many': '{{count}} موظفًا بلا ساعات عمل',
+  'hr.statusOfficers.noWorkingHoursCount.other': '{{count}} موظف بلا ساعات عمل',
   'hr.statusOfficers.delete.title': 'حذف المجموعة',
   'hr.statusOfficers.delete.confirm': 'حذف المجموعة',
   'hr.statusOfficers.delete.body':
@@ -37021,7 +37065,12 @@ const ar: Record<string, string> = {
   'hr.statusOfficers.filter.managersNone': 'لم يُختر مدير',
   'hr.statusOfficers.preview.nobody': 'اختر فلترًا أو أضف موظفين بالاسم لترى من تشملهم المجموعة.',
   'hr.statusOfficers.preview.failed': 'تعذَّر عدّ الموظفين الذين تشملهم المجموعة.',
-  'hr.statusOfficers.preview.count': 'تشمل المجموعة {{count}} موظفًا',
+  'hr.statusOfficers.preview.count.none': 'لا تشمل المجموعة أي موظف',
+  'hr.statusOfficers.preview.count.one': 'تشمل المجموعة موظفًا واحدًا',
+  'hr.statusOfficers.preview.count.two': 'تشمل المجموعة موظفَين',
+  'hr.statusOfficers.preview.count.few': 'تشمل المجموعة {{count}} موظفين',
+  'hr.statusOfficers.preview.count.many': 'تشمل المجموعة {{count}} موظفًا',
+  'hr.statusOfficers.preview.count.other': 'تشمل المجموعة {{count}} موظف',
   'hr.statusOfficers.employees.none': 'لم يُختر موظف',
   'hr.statusOfficers.employees.placeholder': 'ابحث بالاسم أو كود الموظف',
   'hr.statusOfficers.employees.noResults': 'لا يوجد موظف مطابق',

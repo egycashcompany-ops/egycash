@@ -11,6 +11,42 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«طاقم الصراف الآلي — الوظائف» lets a title be added again with many already ticked** (owner,
+  2026-12-14: «ازاى اضيف تانى الحاجات اللى انا علمت عليها مش مخليانى اعرف احدد حاج تانى»). The open
+  list showed the search and the ticked titles as chips and nothing else: the chips had no height of
+  their own, so in the 288px panel they pushed the titles' list out (eight ticked left it 31px, no
+  whole title; fifteen left it nothing). The shared `MultiSelect` gains an opt-in, `chipsScroll`:
+  the panel is a column whose list shrinks, its chips scrolling in a height of their own — what its
+  `clearable` lists already did. Only this card turns it on, so every other list keeps the panel it
+  has (the single-driver pickers show chips without `clearable` too). The card's list is also as
+  wide as the card, so the titles are not cut off. Nothing to run or set
+  (docs/12-planning/atm-crew-board.md, after §21.13).
+
+- **Fleet — «إنذارات الصيانة»: the red / yellow filter** (owner 2026-12-08: «مشكلة فى فلتر الأصفر
+  والأحمر في إنذارات الصيانة» … «أيوه صلّحهم كلهم»; `docs/12-planning/fleet-module-design.md` §12).
+  - **The level filter names its picks** — «أحمر, أصفر» or «أصفر» — as the same filter on «العدادات»
+    does. It read «كل الإنذارات» with a count (① over a yellow-only board), which said «every alarm».
+    Nothing picked still reads «كل الإنذارات». The picks are always listed red first, «أحمر, أصفر»,
+    whatever order they were ticked in (owner 2026-12-13); the shared list control still names
+    picks in the order they were chosen on every other screen. «الفرع» keeps its count, as on
+    «الصيانة».
+  - **«فتح» on a dashboard row opens the board on that car alone**, at the level it has now. It also
+    sent the dashboard's level, which could be minutes old and open the board on no car.
+  - **A one-car view is no longer remembered.** The board remembers its levels, branches and order,
+    never `vehicleCodes` (the dashboard's «فتح», the odometer's reason card). A one-car visit still
+    replaces the remembered view, because the board records what any link it is opened on asks
+    for, so the next visit from the sidebar opens on every car; keeping the earlier view is the
+    owner's call.
+  - **The «أيام بدون قراءة» arrow sorts by the days.** It sorted by nothing and dropped the red-first
+    order.
+
+- **The actions column printed `common.actions` instead of «إجراءات»** — the translation key was
+  never added, so five screens headed their last column with the key itself, uppercased by the
+  head's own styling: «حركة الزوار», «حركة الأجهزة» and «المواقف الأمنية» in Security, «مرفقات
+  الأمن», and «حالة الأجهزة» in IT. Found while measuring those tables, because the untranslated
+  key is also about twice as wide as the word and was taking that width from the columns beside
+  it («و ظبط المسافات بين الأعمدة», 2026-12-13).
+
 - **Seven indexes production never had now build: the odometer register's driver filter, two
   partial filters MongoDB refuses, and the gold vault's custody rules** (owner, 2026-12-13:
   «أيوه ضيف فهارس السائقين وصلّح الفهارس المكسورة»). Every pre-deploy `db:sync-indexes` run (the
@@ -405,6 +441,63 @@ its entry here in the same PR.
   - **Not yet.** «إجازة» is refused until part 4. The officer's page «تحديد موقف الموظفين», its
     sidebar row and the morning reminder are part 5: until then an officer holds the key and has no
     screen.
+
+- **Fleet — «الفرع» on «العدادات» and «إنذارات الصيانة»** (`docs/12-planning/fleet-module-design.md`
+  §12, revision 1.31). The owner (2026-12-08): «إضافة بيان الفرع فى شاشة العدادات + الفلتر», and for
+  the alarms board «عاوز الفرع اللى العربيه متعينه عليه». «الفرع» is the CAR's branch today
+  (`vehicle.branchId`), as on «الصيانة»: a car that moved shows its old readings under its new
+  branch, and the filter matches that same branch.
+  - **«العدادات»:** a «الفرع» column right after «السيارة» (plain text, a dash for an old-book row or a
+    car with none, a closed branch by its name, no sort arrow); the branch filter is always on the bar
+    now, several branches at once, right after the car filter (it showed only while a dashboard link
+    narrowed the cars), and «النوع» / «التشغيل» still show only while a link narrows by them; the
+    Excel file gets «الفرع» right after the car code. The server already filtered by `branchIds`.
+  - **«إنذارات الصيانة»:** a «الفرع» column right after the car, an always-visible multi-branch
+    filter run in the browser like the level and remembered with it, and «الفرع» in the Excel file
+    right after the car.
+  - **The dashboard's alarm links** carry `level` and, under a branch, `branch` — never the level's
+    cars as codes — so ticking «أصفر» on the board under a branch now shows that branch's yellow cars,
+    and a branch with more than 50 red cars keeps its link. A reader whose reach holds no branch gets
+    no such link (D21). Old bookmarks with `vehicleCodes` still work.
+  - **Contract:** `FleetOdometerLogDto` and `FleetMaintenanceAlarmDto` gain a required
+    `branchId: string | null`, joined on read. The odometer page takes it in one lookup at most: a
+    list ordered or filtered by the alarm reuses each active car's branch from the projection it
+    computed anyway (#894) and asks `branchIdsByIds` only for the other cars; a plain page, and the
+    record and correct answers, ask `branchIdsByIds`. The alarm projection's one car read selects
+    `branchId`. No stored field, no migration, no index, no permission, no new UI text.
+  - **Not changed:** branch-scoped readers still see every branch on both boards (the links give them
+    their branch as a starting filter only); the alarms board still opens on every car; «لا يوجد» is
+    not split.
+
+- **«كود الموظف» beside the name on the three security sheets that printed a name alone** (owner,
+  2026-12-13: «انا عاوز جمب الاسم بقا الـ id»). «سجَّله» on «المواقف الأمنية», «فرد الأمن» on «حركة
+  الزوار», and «الآمر بالحركة» and «فرد الأمن» on «حركة الأجهزة» each gained a code column
+  IMMEDIATELY after the name it belongs to — the position is the point, because a code four columns
+  away is read off the wrong person. A name is not an identity: «محمود محمد محمود» is several
+  guards, and the code is what the roster keys on, so until now a reader could not check a gate row
+  against it.
+  - **And the same rule everywhere else** («خليه عمود لوحده بعد الاسم في كل الجداول»). The four
+    registers that already printed a code each printed it differently, so the owner's eye had to
+    look in a different place on every screen: «عهدة السلاح» put it INSIDE the holder's cell,
+    «رخص مزاولة المهنة» UNDER the name in small grey type, and «رخص السلاح» and «بيانات الموظفين»
+    in the FIRST column, several columns away from the name it belongs to. All four now do what
+    the three new ones do — one column of its own, immediately after the name — and «رخص السلاح»
+    renames its «الكود» to «كود الموظف» so the seven registers also read the same. Nothing is
+    added or removed from any row: the same codes, in one place.
+  - **Resolved, never stored.** The code comes from the same per-page directory read that already
+    answers the name (`reportedByCode` on the incident, `guardCode` and `authorizedByCode` on the
+    two gate logs), so a guard who marries and changes their name is still one person in the gate
+    book, and a row HR cannot answer for prints nothing rather than the code of the row above it.
+    No collection, no index, no stored field and no row is changed by any of this.
+  - **And every cell on one line** («يعني يكون مثلا اسم محمود محمد محمود جمب بعضه مفيش حاجه فوق او
+    تحت حاجه كل حاجه تاخد مساحتها»). An eighth, tenth or thirteenth column does not fit a laptop,
+    and a table squeezed into a narrower wrapper breaks its CELLS instead: «محمود محمد محمود»
+    stacked onto three lines, «على رأس العمل» spilling out of its badge. The seven registers now
+    keep each cell's words together and let each column take the width its content needs; the
+    wrapper scrolls sideways for whatever is left over, because a scrollbar is a thing a reader
+    can use and a broken name is not (`DataTable`'s new `nowrap`). The columns that hold a
+    sentence — an address, a reason, how an incident ended, a note — say so for themselves and
+    still wrap.
 
 - **«مسؤولو المواقف», part 2 of 5: a day can now be «راحة», «بدل» or «مأمورية»**
   ([design](docs/12-planning/attendance-status-officers-design.md) §4.4, §10 PR 2). The owner,
@@ -1422,6 +1515,40 @@ its entry here in the same PR.
     optional.
 
 ### Changed
+
+- **Fleet — «العدادات»: the «فارق عداد الصيانة» chip of a red or yellow car wears the alarms board's
+  badge colours** (`docs/12-planning/fleet-module-design.md` §12, rev 1.32). The owner (2026-12-14):
+  «الاحمر والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة الانذارات». It reads two ways, so both
+  were drawn for him — every reading's row in the board's row tint, or the chip in the board's badge
+  colours — and over the picture of the chip he answered «عاوز التصميم دا».
+  - **The chip.** On a red or yellow car's newest reading, the patch around the figure is now the
+    board's «أحمر» / «أصفر» badge paint (`SOLID_TONE`): a full red with white type, a full amber with
+    near-black type, the same in the light theme and the dark. It was a dim red or amber wash with
+    the page's own type.
+  - **Inside the chip** the ⓘ, the dotted underline and the keyboard focus ring take the chip's type
+    colour (white on the red, near-black on the amber) instead of sky and slate, which all but
+    vanished on the amber. The figure still opens «كيف حُسب الفارق» on hover and on keyboard focus.
+  - **Unchanged:** the rows — no row on «العدادات» is tinted; the whole-row reading was not wanted. A
+    car with no alarm keeps its plain figure and sky ⓘ, a car's older readings show their own gap
+    without a chip, and the alarms board is as it was. No endpoint, permission, text or data changed.
+
+- **Fleet — the «السيارات» Excel file looks like a finished sheet** (owner 2026-12-08: «تعديل شكل
+  استخراج الـ Excel» → «شاشة السيارات الاول», «الui يعنى مش الداتا»; he picked «الشكل 2» from three
+  mocks and «يتكتب زي الشاشة» for the dates on 2026-12-13).
+  - **The look:** a brand-indigo header with white bold text, frozen, with Excel's filter arrows;
+    thin light borders, centred cells, long text wrapped, light banding on every second row;
+    column widths fitted to their content; A4 landscape, one page wide, the header repeated on
+    every printed page; right to left as before.
+  - **The screen's colours:** «الحالة» as its badge (green, amber or grey), «في الورشة» = «نعم» in
+    light blue, «انتهاء الترخيص» red once expired and amber inside the screen's warning days.
+  - **Dates like the screen:** the joining date and the licence expiry are real Excel dates shown
+    as 2027/08/31 with Latin figures (`[$-409]yyyy/mm/dd`), the same day the screen shows, so Excel
+    sorts and filters them as dates. They were text with hidden direction marks that some readers
+    showed scrambled. A day Excel cannot hold is written as the screen's text.
+  - **Nothing else changes:** the same columns, order, rows and other cells; the screen's PDF is
+    unchanged. The look is opt-in in the shared sheet writer, so every other Excel file (Fleet,
+    IT, Operations, ATM) is byte-identical (pinned by the writer's byte specs).
+
 
 - **Fleet «الرئيسية» (`/fleet`, «لوحة تحكم الحركة») opens by its own key, `fleetDashboard.view`**
   (`docs/12-planning/fleet-module-design.md` §7, rev 1.29). The owner (2026-12-13): «انا عاوز كلمة

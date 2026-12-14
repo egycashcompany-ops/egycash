@@ -453,7 +453,8 @@ For each vehicle with `type.maintenanceIntervalKm > 0`:
 `sinceService = latestReading − baseline(latest closed alarm-counting visit)`,
 `remaining = interval − sinceService`; `remaining ≤ FleetAlarmRedKm` → red, `≤ FleetAlarmYellowKm`
 → yellow. Guards preserved from legacy: newest entry only, entry date after last service date.
-Never stored — computed on read. **Additive over legacy:** a daily scheduler sweep publishes
+Never stored — computed on read. Each projected row carries the car's `branchId` today, read with
+the car (rev 1.31). **Additive over legacy:** a daily scheduler sweep publishes
 `fleet.maintenanceAlarm.raised` on first crossing into yellow/red (idempotent per vehicle+level+
 service-baseline), so the alarm reaches people instead of waiting to be looked at.
 
@@ -966,6 +967,76 @@ every other module keeps the shared helpers' digits.
   zero read as `few`): «حادث واحد · حادثان · 3 حوادث · 11 حادثًا · 100 حادث». The odometer
   screen's count beside its filters uses the same words, so the record and the screen agree.
 
+### "الفرع" on «العدادات» and «إنذارات الصيانة» (2026-12-08)
+
+**The requests (owner, 2026-12-08):** «إضافة بيان الفرع فى شاشة العدادات + الفلتر»; for
+«إنذارات الصيانة» «مشكلة فى فلتر الأصفر والأحمر» → «أيوه صلّحهم كلهم» and «عاوز الفرع اللى العربيه
+متعينه عليه».
+
+- **The rule: the CAR's branch today** (`vehicle.branchId`), exactly as on «الصيانة» (rev 1.23). A
+  reading or an alarm stores no branch; it is joined on read. A car that moved shows its old
+  readings under its new branch, and the filters match that same branch — the one the dashboard's
+  km and alarm counts read. A soft-deleted car keeps its branch; an old-book reading has none.
+- **«العدادات»:** `FleetOdometerLogDto.branchId`, joined for the page in one lookup at most. A list
+  that computed the alarm projection anyway (ordered or filtered by the alarm, rev 1.30) takes each
+  active car's branch from it, and `branchIdsByIds` names the other cars; a plain page, and the one
+  car of a record or a correction answer, ask `branchIdsByIds`. The column «الفرع» sits right after
+  «السيارة»; the Excel column right after the car code. The branch filter (`branch` → `branchIds`,
+  filtered by the server as before) is always on the bar, several branches at once, right after
+  the car filter. Below a computer's width it holds a fixed width and the note box takes the
+  leftover; on a computer the bar is one row and every filter takes an even share, as before.
+  «النوع» and «التشغيل» still show only while a link narrows by them.
+- **«إنذارات الصيانة»:** `FleetMaintenanceAlarmDto.branchId`, read with the car in the
+  projection's one read (§4.4). The column «الفرع» sits right after the car; the Excel column
+  right after the car. The branch filter runs in the browser like the level (the projection takes
+  no query). The board remembers `level`, `branch` and `sort` — never `vehicleCodes`
+  (D4, «أيوه صلّحهم كلهم»): a car looked at once is not a view to come back to. The shared hook
+  still records the declared part of every address the board is opened on, so a one-car visit
+  replaces the remembered view and the next sidebar visit opens on every car; keeping the earlier
+  view instead is an open question for the owner.
+- **No sort arrow on either «الفرع» column**, as on «الصيانة». Names come from the branch list that
+  keeps closed branches (`useBranchNames`); a car with none is a dash on screen and an empty cell
+  in the Excel file.
+- **The dashboard's links to the alarms board** take four shapes: `?level=red` (the company),
+  `?level=red&branch=<id>` or `branch=a,b` (a branch, or «كل فروعي»), `?vehicleCodes=<code>` alone
+  for a row's «فتح» (the car at the level it has now), and none at all for a reader whose reach
+  holds no branch (D21). The level's cars no longer travel as codes, so the rule «filters travel as
+  filters» has no exception left; `FleetDashboardNowAlarmDto.codes` stays for the overview's red
+  car chips. Old bookmarks with `vehicleCodes` still read as they say.
+- **The level filter names its picks** («أحمر, أصفر» / «أصفر») as on «العدادات»; nothing picked reads
+  «كل الإنذارات». The picks are always listed in triage order, «أحمر, أصفر», whatever order they
+  were ticked in (owner 2026-12-13, «أيوه افتحه وادمجه»); the board orders them itself and the
+  shared list control keeps naming picks in the order they were chosen elsewhere. «الفرع» keeps its
+  count, as on «الصيانة». **«أيام بدون قراءة» sorts by the days.**
+- **What stays:** the alarms board opens on every car; «لا يوجد» is not split; branch-scoped readers
+  still see every branch on both boards — §7's confinement is not done by this change.
+
+### «فارق عداد الصيانة» in the alarms board's colours (2026-12-14)
+
+**The request (owner, 2026-12-14):** «الاحمر والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة
+الانذارات». It reads two ways, so both were drawn for him over invented data: every reading of a red
+or yellow car in the board's row tint, or the figure's chip in the board's badge paint. Over the
+picture of the chip: «عاوز التصميم دا». The whole-row reading was not wanted and is not built.
+
+- **The chip.** On a red or yellow car's newest reading on the page, the patch around «فارق عداد
+  الصيانة» is the level badge's own paint — `SOLID_TONE` in `components/AlarmBadge.tsx`, what the
+  board paints «أحمر» / «أصفر» with: `bg-red-600` with white type and `bg-amber-400` with
+  `amber-950` type, the same in both themes (contrast about 4.8:1 on the red, 9.0:1 on the amber).
+  `alarmCellTint(level)` is exactly that paint plus the patch's shape (`rounded-md px-2 py-1`) and
+  has no colour of its own. The dim wash it replaces (`red-100/80` / `red-950/50`, `amber-100/80` /
+  `amber-950/50`) is gone, and `ALARM_TINT` now holds the row tint only (`alarmRowTint`, unchanged).
+- **Inside the chip** the figure's three accents follow the chip's type colour: the ⓘ
+  (`text-current`), the dotted underline (`decoration-current`) and the keyboard focus ring
+  (`focus-visible:ring-current`), in place of sky and slate (`NewestGapCell` passes `onChip` to the
+  trigger whenever it has a chip). The trigger stays focusable with its 2px ring, and hovering or
+  focusing it still opens «كيف حُسب الفارق», which says the level in words.
+- **What stays:** no row on «العدادات» is tinted or held — the page uses neither `alarmRowTint`
+  nor `ALARM_ROW_HOLD`, which still tint the rows of «إنذارات الصيانة» and «عقود توريد السيارات»,
+  unchanged. Only the car's newest reading carries the chip; every older reading shows its own gap,
+  uncoloured. A car with no alarm keeps its plain figure, sky ⓘ and slate dots. The board's rows
+  and pills are unchanged, and so is its «منذ الخدمة» figure: it is drawn by the same trigger, never
+  on a chip, and keeps its sky ⓘ, slate dots and sky ring.
+
 ## 13. Open Questions
 
 Answers refine defaults/labels; none reopen structure.
@@ -1027,3 +1098,5 @@ The ten questions from revision 0.1 are carried into §13 (renumbered) — none 
 | 2026-12-08 | 1.28 — **«إضافي السائقين» — drivers' extra shifts** (owner request: the day a driver worked an extra shift and its «التمام», a filtered table, edit and delete, «إضافي واحد بس في اليوم», and for a period each driver's name with how many he had; new screen, new collection, new catalog kind, four new permissions; no event, no migration, no data changed). §2.4b adds `fleet_driver_extras` — one row per driver per Cairo calendar day (UTC midnight; the contracts' `day` reduces an instant to its Cairo day before the period's rules run, so the summary's 366-day cap and the end-before-start check count Cairo days), «التمام» a reference to the new `extraShiftDuty` kind (§2.10, seeded with ATM, «عمليات», «احتياطي»), the one-a-day rule held by the partial unique `ux_driver_day` (409 `DUPLICATE`, on create and on an edit that lands on a taken day; a delete frees it), and `ix_list_date` / `ix_date_driver` for the register and the summary. §3 gains its line, §7 the page `fleet.driver-extras` with `fleetDriverExtra.view/create/edit/delete` — the period summary on `view`, «التمام» readable under `view`, and the drivers' roster still `fleetDriver.view`'s: `/fleet/people` was deliberately not widened, so a role for the page needs that key too. §12 records the screen. |
 | 2026-12-13 | 1.29 — **«الرئيسية» opens by its own key** (owner request «انا عاوز كلمة الشاشة الرئيسيه دى اللى هى فى الحركة اللى هى الداش بورد اقدر افتحها لناس معينه وناس لا زى اى شاشة»; answers «اللي يخص شاشاته بس», «محدش لحد ما أديها», «دلوقتي في PR لوحده»; one new permission and one new page, no entity, no event, no setting, no migration, no data changed). `fleetDashboard.view` on the page `fleet.dashboard` («الرئيسية», first under «الحركة» in the roles editor) now guards the `/fleet` route alone, the navigation row «الرئيسية» (corrected from `fleetVehicle.view` only where still stored), and both dashboard reads before their section unions. Nothing inside the page changes: every part keeps its own key; a holder of the key with no part key meets the existing empty state. Nobody holds it after the deploy but the Super Admin role (which tracks the catalog); the owner grants it in the roles screen. §7's table and its new subsection record the decisions. |
 | 2026-12-13 | 1.30 — **The odometer page reads each car's one row, and asks the alarm projection once** (owner, 2026-12-13: «فهرس جديد على {vehicleId, date}», «القراءة السابقة تتجاب بطلب صغير لكل عربية (آخر قراءة بس، limit 1)», «منع تكرار الطلب في الصفحة»; no new entity, no permission, no migration, no data changed). §2.5 records the odometer log's indexes and adds three partial on live rows — `ix_live_vehicle_reading`, `ix_live_vehicle_chain`, `ix_live_vehicle_date` — over which the alarm projection's per-car reads (latest and newest reading, the lower bound before a day, the days without a reading) are each a top-1 or a count per car, answering exactly what the fleet-wide `$group`s answered. `GET /fleet/odometer` hands back, in its `meta`, what a request that computed the alarm projection to order or filter by it computed anyway — the projection's rows for the cars on the page, and under an alarm filter, when asked (`withSummary`), the total — and the screen then asks neither `/alarms` nor `/summary`; it asks for the total only while it holds none for the filters, and the Excel walk never does; on a bare arrival it asks nothing until the remembered view is back. |
+| 2026-12-08 | 1.31 — **«الفرع» on «العدادات» and «إنذارات الصيانة», and the alarm filter fixes** (owner requests «إضافة بيان الفرع فى شاشة العدادات + الفلتر» and «مشكلة فى فلتر الأصفر والأحمر في إنذارات الصيانة» → «أيوه صلّحهم كلهم»; no new entity, endpoint, permission, event or migration, no data changed). `FleetOdometerLogDto` and `FleetMaintenanceAlarmDto` gain a required `branchId: string \| null` — the CAR's branch today, joined on read. Both boards draw «الفرع» right after the car (no arrow) and in their Excel files; the odometer's branch filter is always on the bar, the alarms board filters the branch in the browser and remembers it, never a one-car view. The dashboard's alarm links carry `level` + `branch`, «فتح» on a row the car alone; the level filter names its picks, always «أحمر, أصفر» (owner 2026-12-13); «أيام بدون قراءة» sorts by the days. §4.4 and §12 ("الفرع" on «العدادات» and «إنذارات الصيانة») record it. |
+| 2026-12-14 | 1.32 — **«فارق عداد الصيانة» in the alarms board's colours** (owner request «الاحمر والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة الانذارات», decided over the picture of the chip: «عاوز التصميم دا»; web only — no entity, endpoint, permission, event, setting or migration, no data changed). On «العدادات», the chip around a red or yellow car's figure on its newest reading wears the level badge's paint (`SOLID_TONE`: red-600 with white type, amber-400 with amber-950 type, in both themes) instead of the dim wash, and its ⓘ, dotted underline and focus ring follow the chip's type colour. The rows stay untinted: the whole-row reading shown beside it was not taken. §12 ("«فارق عداد الصيانة» in the alarms board's colours") records it. |

@@ -149,7 +149,34 @@ const render = (url = '/security/employees'): string => {
 
 const ar = (key: string): string => translate('ar', key);
 
+/**
+ * `code` is the heading of the column IMMEDIATELY after the one headed `name`.
+ *
+ * One rule for every security register («خليه عمود لوحده بعد الاسم في كل الجداول», 2026-12-13):
+ * a code inside the name's own cell, under it, or four columns away each answers a different
+ * question. Exactly one `<th` opens between the two headings — the code column's own.
+ */
+const headerFollows = (html: string, name: string, code: string): boolean => {
+  const head = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
+  const nameAt = head.indexOf(name);
+  const codeAt = head.indexOf(code);
+  if (nameAt === -1 || codeAt === -1 || codeAt < nameAt) return false;
+  return head.slice(nameAt, codeAt).split('<th').length - 1 === 1;
+};
+
 describe('«بيانات الموظفين» — the columns', () => {
+  it('puts «كود الموظف» immediately after «اسم الموظف»', () => {
+    const html = render();
+    expect(
+      headerFollows(
+        html,
+        ar('security.employees.columns.name'),
+        ar('security.employees.columns.code'),
+      ),
+    ).toBe(true);
+    expect(html).toContain('0100412');
+  });
+
   it('puts «الإدارة» immediately before «الوظيفة»', () => {
     const html = render();
     const department = html.indexOf(ar('security.employees.columns.department'));

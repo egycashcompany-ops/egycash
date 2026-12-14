@@ -2314,6 +2314,9 @@ describe('the alarm projection has two permission doors and one answer', () => {
       expect(Object.keys(row).sort()).toEqual(
         [
           'code',
+          // The car's «الفرع» today, read with the car in the projection's one read — the alarms
+          // board names and filters it (owner 2026-12-08: «عاوز الفرع اللى العربيه متعينه عليه»).
+          'branchId',
           // How many days of this cycle nobody measured — see the DTO. It rides the projection
           // rather than a second query so the two doors keep answering the same thing.
           'daysWithoutReading',

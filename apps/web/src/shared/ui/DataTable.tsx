@@ -151,6 +151,20 @@ export interface DataTableProps<T> {
    */
   minColumnWidth?: number;
   /**
+   * EVERY CELL ON ONE LINE, and each column as wide as what it holds — «يعني يكون مثلا اسم محمود
+   * محمد محمود جمب بعضه مفيش حاجه فوق او تحت حاجه كل حاجه تاخد مساحتها» (2026-12-13).
+   *
+   * A table squeezed into a narrower wrapper breaks its cells instead: a three-word Arabic name
+   * stacks onto two or three lines, the rows grow, and a register somebody reads down the page
+   * stops being scannable. With this on, the cells keep their words together, the columns take
+   * the width their content needs, and the WRAPPER scrolls sideways for whatever is left over —
+   * a scrollbar is a thing a reader can use, a broken name is not.
+   *
+   * A column that genuinely holds a sentence — an address, a reason, how an incident ended —
+   * says so for itself with `className: 'whitespace-normal'`, which is applied after this.
+   */
+  nowrap?: boolean;
+  /**
    * Trim the side gutter by 8px a column. For a board that has to live inside half a screen: it
    * buys back the width that decides between «everything is visible» and a sideways scrollbar,
    * and it costs nothing vertical — the row height and the type size are untouched.
@@ -264,6 +278,7 @@ export const DataTable = <T,>({
   rowClassName,
   textScale = 'compact',
   minColumnWidth = 7.5,
+  nowrap = false,
   tightGutter = false,
   stickyHead = false,
   steadyColumns = false,
@@ -444,6 +459,8 @@ export const DataTable = <T,>({
                 alignClass[c.align ?? 'start'],
                 // Numeric (end-aligned) columns line up cleanly with lining figures.
                 c.align === 'end' && 'tabular-nums',
+                nowrap && 'whitespace-nowrap',
+                // Last, so a column that must wrap says so and wins.
                 c.className,
               )}
             >
@@ -521,6 +538,7 @@ export const DataTable = <T,>({
                     // Emphasize the column the table is currently sorted by.
                     active && 'text-slate-700 dark:text-slate-200',
                     alignClass[c.align ?? 'start'],
+                    nowrap && 'whitespace-nowrap',
                     c.headerClassName,
                   )}
                 >

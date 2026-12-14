@@ -54,6 +54,7 @@ const VISIT = '650000000000000000000091';
 const ALARM: FleetMaintenanceAlarmDto = {
   vehicleId: VEHICLE,
   code: '150',
+  branchId: null,
   level: 'red',
   remainingKm: -250,
   sinceServiceKm: 5250,

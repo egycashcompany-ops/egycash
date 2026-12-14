@@ -199,8 +199,8 @@ const useVehicleMutation = <TInput, TResult extends { id: string } | void>(
     onSuccess: (doc) => {
       if (doc !== undefined) qc.setQueryData(detailKey(MODULE, 'vehicles', doc.id), doc);
       void qc.invalidateQueries({ queryKey: fleetKeys.vehicles });
-      // A car's status, type and code are inputs to the alarm projection (active cars only, the
-      // interval per type, the code it is shown under).
+      // A car's status, type, code and branch are inputs to the alarm projection (active cars
+      // only, the interval per type, the code it is shown under, the «الفرع» the board filters).
       void qc.invalidateQueries({ queryKey: fleetKeys.alarms });
     },
   });

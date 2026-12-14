@@ -82,6 +82,11 @@ export interface SecurityIncidentDto {
   /** Who filed it, by directory id — the name is resolved for reading. */
   reportedByEmployeeId: string | null;
   reportedByName: string | null;
+  /**
+   * Their code, resolved from the same read as the name and null on the same terms. The register
+   * prints it beside the name because a name is not an identity — the code is.
+   */
+  reportedByCode: string | null;
   /** ISO instants. `createdAt` is when it was FILED, which is a different fact from `occurredAt`. */
   createdAt: string;
   updatedAt: string;

@@ -19,7 +19,6 @@ import {
   addDaysYmd,
   licenceWindows,
   parseFleetSort,
-  type FleetDashboardNowAlarmDto,
   type FleetDashboardNowFuelCardRowDto,
   type FleetDashboardSection,
   type FleetDashboardVehicleScopeDto,
@@ -90,20 +89,6 @@ const ONE_SET: FleetDashboardVehicleScopeDto = { ...NO_SET, count: 20, scopeBran
 /** The empty reach on R2 (D21). */
 const NONE_SET: FleetDashboardVehicleScopeDto = { ...NO_SET, count: 0, scopeBranches: [] };
 const RANGE = { from: '2026-10-01', to: '2026-10-31' };
-/** An alarm as R1 sends it: `codes` null for the company, per level (≤ 50, else `[]`) narrowed. */
-const ALARM = (
-  red: number,
-  yellow: number,
-  codes: FleetDashboardNowAlarmDto['codes'],
-): FleetDashboardNowAlarmDto => ({
-  red,
-  overdue: 0,
-  yellow,
-  codes,
-  redKm: 300,
-  yellowKm: 1000,
-  rows: [],
-});
 
 /** A row of «كروت تحتاج متابعة»: a wataniya card on car 214 unless told otherwise. */
 const CARD = (over: Partial<FleetDashboardNowFuelCardRowDto>): FleetDashboardNowFuelCardRowDto => ({
@@ -131,11 +116,10 @@ const everyLink = (): DashLink[] => {
       L.rosterAbsentAll(),
       L.rosterUnavailableAll(),
       L.violationsOpen(),
-      L.alarm('red', null),
-      L.alarm('yellow', ['133']),
-      L.alarmRow('red', '133'),
-      L.alarmsAll(ALARM(2, 1, null)),
-      L.alarmsAll(ALARM(1, 1, { red: ['133'], yellow: ['141'] })),
+      L.alarm('red'),
+      L.alarm('yellow'),
+      L.alarmRow('133'),
+      L.alarmsAll(),
       L.workshopCar('141'),
       L.supplyContracts('supplyContracts.open'),
       L.supplyContracts('supplyContracts.red', 'red'),
@@ -661,8 +645,10 @@ describe('the links of «نظرة عامة» and «الحركة اليوم»', (
   });
 
   it('opens a «الآن» row of «الصيانة والورش» on its own car: the alarms board, the open visit', () => {
-    expect(NOW.alarmRow('red', '247')).toEqual({
-      to: '/fleet/maintenance-alarms?level=red&vehicleCodes=247',
+    // The car alone — no level: the board shows it at the level it has NOW, never the dashboard's
+    // possibly minutes-old one (owner 2026-12-08, D3).
+    expect(NOW.alarmRow('247')).toEqual({
+      to: '/fleet/maintenance-alarms?vehicleCodes=247',
       metric: 'maintenanceAlarm.row',
     });
     expect(NOW.workshopCar('247')).toEqual({
@@ -675,25 +661,29 @@ describe('the links of «نظرة عامة» and «الحركة اليوم»', (
     expect(NOW_MINE.workshopCar('247')?.to).toBe(
       `/fleet/maintenance?state=open&to=${TODAY}&vehicleCodes=247&branch=b1,b2`,
     );
-    // The alarms board has no branch filter: a row names its car, whatever the scope.
-    expect(NOW_BRANCH.alarmRow('yellow', '305').to).toBe(
-      '/fleet/maintenance-alarms?level=yellow&vehicleCodes=305',
-    );
+    // A row names its own car, whatever the scope: no level and no branch beside it.
+    expect(NOW_BRANCH.alarmRow('305').to).toBe('/fleet/maintenance-alarms?vehicleCodes=305');
+    expect(NOW_MINE.alarmRow('305').to).toBe('/fleet/maintenance-alarms?vehicleCodes=305');
+    expect(parse(NOW_BRANCH.alarmRow('305')).params.has('level')).toBe(false);
   });
 
-  it('opens «كل إنذارات الصيانة» on both levels — under a branch, on the branch’s cars by code', () => {
-    expect(NOW.alarmsAll(ALARM(2, 6, null))).toEqual({
+  it('opens «كل إنذارات الصيانة» on both levels — under a branch, with the branch as `branch`', () => {
+    expect(NOW.alarmsAll()).toEqual({
       to: '/fleet/maintenance-alarms?level=red,yellow',
       metric: 'maintenanceAlarm.all',
     });
-    expect(NOW_BRANCH.alarmsAll(ALARM(1, 2, { red: ['133'], yellow: ['141', '207'] }))).toEqual({
-      to: '/fleet/maintenance-alarms?level=red,yellow&vehicleCodes=133,141,207',
+    expect(NOW_BRANCH.alarmsAll()).toEqual({
+      to: '/fleet/maintenance-alarms?level=red,yellow&branch=b1',
       metric: 'maintenanceAlarm.all',
     });
-    // A level with no car names no codes, and needs none.
-    expect(NOW_BRANCH.alarmsAll(ALARM(0, 1, { red: [], yellow: ['141'] }))?.to).toBe(
-      '/fleet/maintenance-alarms?level=red,yellow&vehicleCodes=141',
+    expect(NOW_ONE.alarmsAll()?.to).toBe('/fleet/maintenance-alarms?level=red,yellow&branch=b1');
+    expect(NOW_MINE.alarmsAll()?.to).toBe(
+      '/fleet/maintenance-alarms?level=red,yellow&branch=b1,b2',
     );
+    // Never a list of the levels' cars.
+    for (const L of [NOW, NOW_BRANCH, NOW_ONE, NOW_MINE]) {
+      expect(parse(L.alarmsAll()).params.has('vehicleCodes')).toBe(false);
+    }
   });
 
   it('opens the supply contracts dated in today’s year — with one alarm level for red / yellow', () => {
@@ -778,29 +768,29 @@ describe('the links of «نظرة عامة» and «الحركة اليوم»', (
 });
 
 describe('a figure with no exact list has no link', () => {
-  it('narrows the alarms to the branch’s cars, and drops the link over the screens’ cap (D19)', () => {
-    expect(NOW.alarm('red', null)?.to).toBe('/fleet/maintenance-alarms?level=red');
-    expect(NOW.alarm('red', ['133', '207'])?.to).toBe(
-      '/fleet/maintenance-alarms?level=red&vehicleCodes=133,207',
-    );
-    expect(NOW.alarm('red', [])).toBeNull();
-    expect(NOW.alarm('red', codes(LINK_CODES_CAP + 1))).toBeNull();
-    expect(NOW.alarm('red', codes(LINK_CODES_CAP))).not.toBeNull();
-  });
-
-  it('gives «كل إنذارات الصيانة» no link under a branch over the cap — a level’s list or the two together', () => {
-    // A level with cars whose list came back `[]` is over the screens' cap.
-    expect(NOW_BRANCH.alarmsAll(ALARM(60, 1, { red: [], yellow: ['141'] }))).toBeNull();
-    expect(NOW_BRANCH.alarmsAll(ALARM(1, 60, { red: ['133'], yellow: [] }))).toBeNull();
-    // Each level fits, the two together do not.
-    expect(
-      NOW_BRANCH.alarmsAll(ALARM(30, 30, { red: codes(30), yellow: codes(60).slice(30) })),
-    ).toBeNull();
-    expect(
-      NOW_BRANCH.alarmsAll(ALARM(25, 25, { red: codes(25), yellow: codes(50).slice(25) })),
-    ).not.toBeNull();
-    // No car in alarm under the branch: nothing to open.
-    expect(NOW_BRANCH.alarmsAll(ALARM(0, 0, { red: [], yellow: [] }))).toBeNull();
+  it('the alarms travel as `level` and `branch` — never the level’s cars as codes (owner 2026-12-08)', () => {
+    // The board filters «الفرع» itself now, so the links follow the file's own rule: a branch goes
+    // as `branch`. Ticking «أصفر» on the board then still shows the branch's yellow cars (D2).
+    expect(NOW.alarm('red')).toEqual({
+      to: '/fleet/maintenance-alarms?level=red',
+      metric: 'maintenanceAlarm.red',
+    });
+    expect(NOW.alarm('yellow')?.to).toBe('/fleet/maintenance-alarms?level=yellow');
+    expect(NOW_BRANCH.alarm('red')?.to).toBe('/fleet/maintenance-alarms?level=red&branch=b1');
+    expect(NOW_ONE.alarm('yellow')?.to).toBe('/fleet/maintenance-alarms?level=yellow&branch=b1');
+    expect(NOW_MINE.alarm('red')?.to).toBe('/fleet/maintenance-alarms?level=red&branch=b1,b2');
+    for (const L of [NOW, NOW_BRANCH, NOW_ONE, NOW_MINE]) {
+      for (const level of ['red', 'yellow'] as const) {
+        expect(parse(L.alarm(level)).params.has('vehicleCodes'), level).toBe(false);
+      }
+    }
+    // No builder takes the codes any more, so a branch with more red cars than the screens' cap
+    // (it used to lose its link) still links.
+    expect(NOW_BRANCH.alarm.length).toBe(1);
+    expect(NOW_BRANCH.alarmsAll.length).toBe(0);
+    // The reader whose reach holds no branch: no link (D21).
+    expect(NOW_NONE.alarm('red')).toBeNull();
+    expect(NOW_NONE.alarmsAll()).toBeNull();
   });
 
   it('opens the stale cars’ whole history, and gives no link past 50 of them (T1.12)', () => {
@@ -1107,9 +1097,9 @@ describe('the links of «الوقود والمصروفات» (exact URLs, plan �
 
 /** Every builder of `nowLinks`, called with representative arguments (D21's rule is per builder). */
 const NOW_CALLS: [keyof NowLinks, (L: NowLinks) => DashLink | null][] = [
-  ['alarm', (L) => L.alarm('red', ['133'])],
-  ['alarmRow', (L) => L.alarmRow('red', '133')],
-  ['alarmsAll', (L) => L.alarmsAll(ALARM(1, 1, null))],
+  ['alarm', (L) => L.alarm('red')],
+  ['alarmRow', (L) => L.alarmRow('133')],
+  ['alarmsAll', (L) => L.alarmsAll()],
   ['vehicleLicencesExpired', (L) => L.vehicleLicencesExpired()],
   ['vehicleLicencesExpiring', (L) => L.vehicleLicencesExpiring(30)],
   ['vehicleLicencesSoon', (L) => L.vehicleLicencesSoon(30)],
@@ -1341,7 +1331,10 @@ describe('the audit’s link fixes (D07, D10, D20, D21, D37)', () => {
         'dealershipPending',
       ]),
     );
-    expect(dropped).toHaveLength(30);
+    // 32: the alarms' two (`alarm`, `alarmsAll`) carry the branch now (owner 2026-12-08).
+    expect(dropped).toEqual(expect.arrayContaining(['alarm', 'alarmsAll']));
+    expect(dropped).not.toContain('alarmRow');
+    expect(dropped).toHaveLength(32);
     // Before the fix these opened the whole company: `/fleet/accidents?status=open`.
     expect(NOW_NONE.accidentsOpen()).toBeNull();
     expect(NOW_NONE.noticesOpenAll('notices.all')).toBeNull();

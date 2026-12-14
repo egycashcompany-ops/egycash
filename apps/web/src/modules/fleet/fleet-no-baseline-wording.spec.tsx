@@ -38,6 +38,7 @@ const REASON = translate('ar', 'fleet.alarms.noAlarmReason.noService');
 const NO_SERVICE: FleetMaintenanceAlarmDto = {
   vehicleId: VEHICLE,
   code: '150',
+  branchId: null,
   level: 'none',
   remainingKm: null,
   sinceServiceKm: null,

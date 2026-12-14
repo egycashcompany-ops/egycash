@@ -4,8 +4,8 @@
 //
 // Lifted from the retired «التنبيهات» tab's line model: the same section reads and the same link
 // builders, the first of its old buttons now the row's only one (the owner: «خلي الزراير كلها
-// فتح»). A line whose first link is `null` (the alarm or no-reading codes over the screens' cap of 50
-// under a branch) has no button: there is no exact list to open.
+// فتح»). A line whose first link is `null` (the no-reading codes over the screens' cap of 50 under a
+// branch, or a reader whose reach holds no branch) has no button: there is no exact list to open.
 //
 // Every number is the server's — the line's count (`alerts`) and its section's parts — and the
 // custody line's count is the custody screen's own banner (D3). «الشركة كلها» on the one line the
@@ -141,7 +141,8 @@ export const useActionLine = (
       case 'maintenanceRed': {
         const alarm = now.maintenanceAlarm;
         if (alarm === null) return null;
-        // The company view sends no codes (the board lists them); a branch view names its cars.
+        // The company view sends no codes (the board lists them); a branch view names its red cars
+        // here as chips. The links carry `level` and `branch`, never these codes (owner 2026-12-08).
         const codes = alarm.codes?.red ?? null;
         const parts: ReactNode[] = [];
         if (alarm.overdue > 0) {
@@ -171,11 +172,7 @@ export const useActionLine = (
               key="yellow"
               text={k('yellow')}
               parts={{
-                count: (
-                  <B link={links.alarm('yellow', alarm.codes?.yellow ?? null)}>
-                    {count(alarm.yellow)}
-                  </B>
-                ),
+                count: <B link={links.alarm('yellow')}>{count(alarm.yellow)}</B>,
               }}
             />,
           );
@@ -186,7 +183,7 @@ export const useActionLine = (
           title: k('title'),
           sub: parts.length === 0 ? null : <Parts parts={parts} />,
           noun: 'car',
-          link: links.alarm('red', codes),
+          link: links.alarm('red'),
         };
       }
       case 'vehicleLicenceExpired': {

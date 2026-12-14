@@ -23,6 +23,7 @@ import { type SecurityIncidentDto } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
 import { buildApp } from '../../src/app';
 import { moduleManifests } from '../../src/modules';
+import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import { branchService } from '../../src/platform/organization';
 import { authService } from '../../src/platform/auth';
 import { rbacService } from '../../src/platform/rbac';
@@ -41,6 +42,9 @@ let guardToken: string;
 /** Reads only. */
 let readerToken: string;
 let BRANCH = new Types.ObjectId();
+/** The officer a report is filed under — the register prints his name and his code. */
+const OFFICER = new Types.ObjectId();
+const OFFICER_CODE = '9900011';
 
 const data = <T>(res: request.Response): T => (res.body as { data: T }).data;
 const paged = <T>(res: request.Response): { data: T; meta: { totalItems: number } } =>
@@ -67,6 +71,38 @@ const clerk = async (email: string, keys: string[]): Promise<string> => {
   await userService.forceActivate(userId);
   await rbacService.ensureAssignment(userId, String(role._id), 'organization');
   return authService.signAccessToken(userId, new Types.ObjectId().toString(), 0);
+};
+
+/** An HR record for the officer, written past validation — this suite is not testing HR. */
+const plantOfficer = async (): Promise<void> => {
+  await EmployeeModel.collection.insertOne({
+    _id: OFFICER,
+    employeeNumber: OFFICER_CODE.slice(-4),
+    code: OFFICER_CODE,
+    status: 'active',
+    personal: {
+      fullNameAr: 'محمود محمد محمود',
+      searchName: 'محمود محمد محمود',
+      nationalId: '29001010100001',
+      birthDate: new Date('1990-03-14T00:00:00.000Z'),
+      officialAddress: { line1: 'شارع', city: 'مدينة', governorate: 'محافظة' },
+    },
+    employment: {
+      jobTitleId: new Types.ObjectId(),
+      departmentId: new Types.ObjectId(),
+      sectionId: null,
+      branchId: BRANCH,
+    },
+    branchId: BRANCH,
+    departmentId: new Types.ObjectId(),
+    sectionId: null,
+    userId: null,
+    exit: null,
+    hiredAt: new Date('2020-01-01T00:00:00.000Z'),
+    isDeleted: false,
+    deletedAt: null,
+    __v: 0,
+  });
 };
 
 const file = (bearer: string, body: object) =>
@@ -114,6 +150,7 @@ beforeAll(async () => {
     'securityIncident.create',
   ]);
   readerToken = await clerk('inc-reader@ecms.local', ['securityIncident.view']);
+  await plantOfficer();
 }, 180_000);
 
 afterAll(async () => {
@@ -138,6 +175,38 @@ describe('filing', () => {
     // Filed later than it happened — the two dates are different facts and both are kept.
     expect(new Date(incident.createdAt) > new Date(incident.occurredAt)).toBe(true);
     expect(incident.branchName).toBe('فرع المهندسين');
+  });
+
+  it('answers with the filing officer\u2019s name AND the code beside it', async () => {
+    const incident = data<SecurityIncidentDto>(
+      await file(supervisorToken, {
+        kind: 'trespass',
+        description: 'شخص بلا تصريح داخل الساحة',
+        occurredAt: '2026-11-30T02:00:00.000Z',
+        branchId: String(BRANCH),
+        reportedByEmployeeId: OFFICER.toString(),
+      }),
+    );
+    // Both are RESOLVED through the directory, neither is stored: the register has to print the
+    // code beside the name because a name is not an identity — «محمود محمد محمود» is several men.
+    expect(incident.reportedByEmployeeId).toBe(OFFICER.toString());
+    expect(incident.reportedByName).toBe('محمود محمد محمود');
+    expect(incident.reportedByCode).toBe(OFFICER_CODE);
+  });
+
+  it('leaves both empty when nothing says who filed it', async () => {
+    const incident = data<SecurityIncidentDto>(
+      await file(supervisorToken, {
+        kind: 'falseAlarm',
+        description: 'إنذار كاذب من حساس الحركة',
+        occurredAt: '2026-11-30T03:00:00.000Z',
+        branchId: String(BRANCH),
+      }),
+    );
+    // The writer is a clerk with no HR record, so the seam cannot answer — and a row with no
+    // answer prints nothing rather than the last code the reader saw.
+    expect(incident.reportedByName).toBeNull();
+    expect(incident.reportedByCode).toBeNull();
   });
 
   it('refuses one dated in the future — it would sit outside every period report', async () => {

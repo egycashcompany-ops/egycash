@@ -193,17 +193,19 @@ describe('a manager’s actions', () => {
 
 describe('an edit’s assignee list', () => {
   it('works out who joins, who leaves and who stays', () => {
-    const plan = planAssignees([person(A, 'working'), person(B, 'finished')], [B, C], CREATOR);
+    const plan = planAssignees([person(A, 'working'), person(B, 'finished')], [B, C]);
     expect(plan.added).toEqual([C]);
     expect(plan.removed.map((assignee) => assignee.userId)).toEqual([A]);
     expect(plan.kept).toEqual([person(B, 'finished')]);
   });
 
-  it('never makes the creator an assignee', () => {
-    expect(refusal(() => planAssignees([person(A)], [A, CREATOR], CREATOR))).toEqual({
-      code: ErrorCodes.IT_EMPLOYEE_TASK_SELF_ASSIGN,
-      status: 422,
-    });
+  it('lets the creator join their own task, and leave it (§14)', () => {
+    const joined = planAssignees([person(A)], [A, CREATOR]);
+    expect(joined.added).toEqual([CREATOR]);
+    expect(joined.removed).toEqual([]);
+    const left = planAssignees([person(A), person(CREATOR, 'working')], [A]);
+    expect(left.added).toEqual([]);
+    expect(left.removed.map((assignee) => assignee.userId)).toEqual([CREATOR]);
   });
 });
 

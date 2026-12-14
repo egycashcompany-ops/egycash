@@ -372,6 +372,7 @@ class ItEmployeeTaskService {
       task,
       task.assignees.map((assignee) => String(assignee.userId)),
       actorNamesOf(ctx),
+      ctx.userId,
     );
     return { task: await this.dto(ctx, task), created: true };
   }
@@ -397,11 +398,7 @@ class ItEmployeeTaskService {
     let added: ItEmployeeTaskAssigneeSub[] = [];
     let removed: ItEmployeeTaskAssigneeSub[] = [];
     if (input.assigneeUserIds !== undefined) {
-      const plan = planAssignees(
-        task.assignees,
-        input.assigneeUserIds,
-        task.createdBy === null ? null : String(task.createdBy),
-      );
+      const plan = planAssignees(task.assignees, input.assigneeUserIds);
       added = await chooseItEmployeeTaskAssignees(ctx, plan.added);
       removed = plan.removed;
       const byId = new Map(
@@ -468,6 +465,7 @@ class ItEmployeeTaskService {
       updated,
       added.map((assignee) => String(assignee.userId)),
       actorNamesOf(ctx),
+      ctx.userId,
     );
     return this.dto(ctx, updated);
   }
@@ -522,7 +520,7 @@ class ItEmployeeTaskService {
       }),
     );
     if (result.to === 'awaitingConfirmation' && result.from !== 'awaitingConfirmation') {
-      await notifyAwaitingConfirmation(result.doc);
+      await notifyAwaitingConfirmation(result.doc, ctx.userId);
     }
     return this.dto(ctx, result.doc);
   }
@@ -622,7 +620,7 @@ class ItEmployeeTaskService {
         extra: outcome.returned.map((assignee) => String(assignee.userId)),
       };
     });
-    await notifyReturned(doc, extra, input.note, actorNamesOf(ctx));
+    await notifyReturned(doc, extra, input.note, actorNamesOf(ctx), ctx.userId);
     return this.dto(ctx, doc);
   }
 

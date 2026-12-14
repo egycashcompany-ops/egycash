@@ -884,14 +884,14 @@ const picker = async (who: Person, query = ''): Promise<ItEmployeeTaskPersonDto[
 };
 
 describe('people and assigning (design §5.2)', () => {
-  it('GET /people lists the active employee logins in scope, without the caller', async () => {
+  it('GET /people lists the active employee logins in scope, the caller among them (§14)', async () => {
     const rows = await picker(secHead);
     const listed = rows.map((row) => row.userId).sort();
     // The picker reads no grants (§5.2): an account confined to HR is an active employee login in
-    // scope, so it is listed, and refused at the create (step 5, below).
-    expect(listed).toEqual([...ids(empX1, empX2, empX3, ownAssigner), confinedX].sort());
-    // Left out: the caller, a suspended login, a login that is no employee's, another section.
-    expect(listed).not.toContain(secHead.id);
+    // scope, so it is listed, and refused at the create (step 5, below). The caller is listed too:
+    // a creator may give a task to themselves.
+    expect(listed).toEqual([...ids(empX1, empX2, empX3, ownAssigner, secHead), confinedX].sort());
+    // Left out: a suspended login, a login that is no employee's, another section.
     expect(listed).not.toContain(suspendedX);
     expect(listed).not.toContain(systemX);
     expect(listed).not.toContain(empY.id);
@@ -922,20 +922,67 @@ describe('people and assigning (design §5.2)', () => {
     });
   });
 
-  it('the caller named → 422 SELF_ASSIGN', async () => {
+  it('the creator may give the task to themselves, with others or alone (§14)', async () => {
     const res = await create(secHead.token, { assigneeUserIds: [empX1.id, secHead.id] });
-    expect(res.status, answer(res)).toBe(422);
-    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_SELF_ASSIGN);
+    expect(res.status, answer(res)).toBe(201);
+    const made = data<ItEmployeeTaskDto>(res);
+    expect(made.assignees.map((a) => a.userId).sort()).toEqual(ids(empX1, secHead));
+    // Both an assignee, who reports a step, and its creator, who manages it.
+    expect(made.abilities.report).toBe(true);
+    expect(made.abilities.manage).toBe(true);
+    // In «المسندة إليّ» and in «التي أسندتها» alike.
+    expect((await board(secHead, 'view=assignedToMe')).cards.map((c) => c.id)).toContain(made.id);
+    expect((await board(secHead, 'view=createdByMe')).cards.map((c) => c.id)).toContain(made.id);
+    const alone = await create(secHead.token, { assigneeUserIds: [secHead.id] });
+    expect(alone.status, answer(alone)).toBe(201);
   });
 
-  it('an edit naming the creator → 422 SELF_ASSIGN', async () => {
+  it('an edit may add the creator, and take them off again', async () => {
     const task = await given(secHead, [empX1]);
-    const res = await as(deptMgr.token).patch(`/${task.id}`, {
+    const add = await as(deptMgr.token).patch(`/${task.id}`, {
       version: task.version,
       assigneeUserIds: [empX1.id, secHead.id],
     });
+    expect(add.status, answer(add)).toBe(200);
+    const added = data<ItEmployeeTaskDto>(add);
+    expect(added.assignees.map((a) => a.userId).sort()).toEqual(ids(empX1, secHead));
+    const off = await as(secHead.token).patch(`/${task.id}`, {
+      version: added.version,
+      assigneeUserIds: [empX1.id],
+    });
+    expect(off.status, answer(off)).toBe(200);
+    expect(data<ItEmployeeTaskDto>(off).assignees.map((a) => a.userId)).toEqual([empX1.id]);
+  });
+
+  it('a creator who is not IT staff is refused for themselves as anyone else is → 422 NOT_IT_STAFF', async () => {
+    // Placed in section X, so the key reaches the section; filed by HR in a department that is not IT.
+    const outsideIt = await person('self-outside-it', {
+      first: { ar: 'جمال', en: 'Gamal' },
+      last: { ar: 'سرور', en: 'Sorour' },
+      branchId: branchA,
+      departmentId: deptA1,
+      sectionId: sectionX,
+      assign: 'section',
+      hr: { departmentId: deptA3 },
+    });
+    const res = await create(outsideIt.token, { assigneeUserIds: [empX1.id, outsideIt.id] });
     expect(res.status, answer(res)).toBe(422);
-    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_SELF_ASSIGN);
+    expect(errorCode(res)).toBe(ErrorCodes.IT_EMPLOYEE_TASK_NOT_IT_STAFF);
+    const details = (res.body as { error: { details?: ApiErrorDetail[] } }).error.details ?? [];
+    expect(details.map((detail) => detail.message)).toEqual([outsideIt.id]);
+    // …and the picker does not offer them to themselves.
+    expect((await picker(outsideIt)).map((row) => row.userId)).not.toContain(outsideIt.id);
+  });
+
+  it('on a task of one’s own: each step, finished, then confirmed by the same person', async () => {
+    const task = await given(secHead, [secHead]);
+    expect((await step(secHead, task.id, 'working')).status).toBe(200);
+    const done = await finishAll(task.id, [secHead]);
+    expect(done.status).toBe('awaitingConfirmation');
+    expect(done.abilities.confirm).toBe(true);
+    const confirmed = await as(secHead.token).post(`/${task.id}/confirm`, {});
+    expect(confirmed.status, answer(confirmed)).toBe(200);
+    expect(data<ItEmployeeTaskDto>(confirmed).status).toBe('confirmed');
   });
 
   it('an inactive login in scope, or a login that is no employee’s → 422 NOT_ASSIGNABLE', async () => {
@@ -2018,6 +2065,34 @@ describe('notices and events (design §7.5)', () => {
       .exec();
     expect(assigned?.body.ar).toBe(`أسند إليك ${secHead.name.ar} المهمة «${task.title}».`);
     expect(assigned?.title.ar).toBe(`مهمة جديدة: ${task.code}`);
+  });
+
+  it('a creator on their own task is told only what someone else did (§14)', async () => {
+    const task = await given(secHead, [secHead, empX1]);
+    // Assigned: the other assignee, never the creator who assigned themselves.
+    expect(await recipients(ItEmployeeTaskTemplates.Assigned, task.id)).toEqual(ids(empX1));
+    // A comment by the other assignee: the creator once — not once as creator and again as assignee.
+    expect((await comment(empX1, task.id, 'بدأت في تجهيز الجهاز')).status).toBe(201);
+    expect(await told(ItEmployeeTaskTemplates.Commented, task.id, secHead.id)).toBe(1);
+    // The creator's own comment: the other assignee alone.
+    expect((await comment(secHead, task.id, 'تمام، سأراجع الإعدادات')).status).toBe(201);
+    expect(await told(ItEmployeeTaskTemplates.Commented, task.id, empX1.id)).toBe(1);
+    expect(await told(ItEmployeeTaskTemplates.Commented, task.id, secHead.id)).toBe(1);
+    // The creator finishes last: they are not told that everyone has finished.
+    await finishAll(task.id, [empX1, secHead]);
+    expect(await recipients(ItEmployeeTaskTemplates.AwaitingConfirmation, task.id)).toEqual([]);
+    // Returned by the creator to both: the other assignee is told, the creator is not.
+    const back = await as(secHead.token).post(`/${task.id}/return`, {
+      note: 'نعيد الفحص معًا',
+      assigneeUserIds: [empX1.id, secHead.id],
+    });
+    expect(back.status, answer(back)).toBe(200);
+    expect(await recipients(ItEmployeeTaskTemplates.Returned, task.id)).toEqual(ids(empX1));
+    // Someone else finishes last: now the creator is told.
+    await finishAll(task.id, [secHead, empX1]);
+    expect(await recipients(ItEmployeeTaskTemplates.AwaitingConfirmation, task.id)).toEqual(
+      ids(secHead),
+    );
   });
 
   it('an assignee who can no longer open the task is told nothing; another one still is', async () => {

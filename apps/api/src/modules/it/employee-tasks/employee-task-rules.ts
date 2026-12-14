@@ -195,21 +195,14 @@ export interface AssigneePlan<A extends { userId: RuleId }> {
 }
 
 /**
- * An edit's assignee list is the WHOLE new list. The guards the schema cannot see: the creator is
- * never an assignee (422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`). The schema already refuses an empty list,
- * more than twenty and the same person twice.
+ * An edit's assignee list is the WHOLE new list: who joins, who leaves and who stays. The creator
+ * may be among them (§14). The schema already refuses an empty list, more than twenty and the same
+ * person twice.
  */
 export const planAssignees = <A extends { userId: RuleId }>(
   current: readonly A[],
   next: readonly string[],
-  creatorId: string | null,
 ): AssigneePlan<A> => {
-  if (creatorId !== null && next.includes(creatorId)) {
-    throw new BusinessRuleError(
-      "the task's creator cannot be one of its assignees",
-      ErrorCodes.IT_EMPLOYEE_TASK_SELF_ASSIGN,
-    );
-  }
   const wanted = new Set(next);
   return {
     added: next.filter((id) => !current.some((assignee) => same(assignee.userId, id))),

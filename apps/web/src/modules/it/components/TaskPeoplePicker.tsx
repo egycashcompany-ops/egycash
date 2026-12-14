@@ -4,9 +4,10 @@
 // pick leaves the search open for the next (docs/12-planning/it-employee-tasks-design.md §3.5, §5.2).
 //
 // It searches the server — `GET /it/employee-tasks/people`, the active employee logins the reader's
-// assign key reaches, never the reader — and shows each with their employee code, so two people of
-// one name can be told apart. The browser never holds the staff list. Someone already on the task
-// whose login was since suspended stays a chip, marked «الحساب موقوف», until taken off.
+// assign key reaches, the reader too (§14: a creator may give a task to themselves, marked «أنت») —
+// and shows each with their employee code, so two people of one name can be told apart. The browser
+// never holds the staff list. Someone already on the task whose login was since suspended stays a
+// chip, marked «الحساب موقوف», until taken off.
 //
 // ONLY IT STAFF (§13.1): the server offers only the current employees of the departments chosen in
 // «فنيو الدعم الفني». While none is chosen it answers `configured: false`, and the picker says so —
@@ -50,6 +51,7 @@ export const TaskPeoplePicker = ({
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  const me = useAppSelector((state) => state.auth.me?.id ?? null);
   const [search, setSearch] = useState('');
   const results = useEmployeeTaskPeople(search, true);
   const chosen = new Set(value.map((person) => person.userId));
@@ -81,6 +83,7 @@ export const TaskPeoplePicker = ({
               className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 py-1 pe-1 ps-2.5 text-sm text-brand-800 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-200"
             >
               <span>{personName(person.name, locale)}</span>
+              {person.userId === me && <YouMark />}
               {person.code !== null && (
                 <span
                   className="font-mono text-xs text-brand-700/80 dark:text-brand-300/80"
@@ -133,6 +136,18 @@ export const TaskPeoplePicker = ({
   );
 };
 
+/** «أنت» beside the reader's own name: a creator may give a task to themselves (§14). */
+const YouMark = (): JSX.Element => {
+  const t = useT();
+  return (
+    <span data-task-person-me="" className="shrink-0">
+      <Badge size="sm" tone="info">
+        {t('it.employeeTasks.people.you')}
+      </Badge>
+    </span>
+  );
+};
+
 /**
  * What a search found: the people, each with their photo or initials and their code; «لا توجد
  * نتائج»; or, while no IT department is chosen (`configured: false`, §13.1), why nobody can be
@@ -155,6 +170,7 @@ export const TaskPeopleResults = ({
   const t = useT();
   const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  const me = useAppSelector((state) => state.auth.me?.id ?? null);
   const rows = answer?.items ?? [];
   return (
     <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-200 dark:border-slate-800">
@@ -207,6 +223,7 @@ export const TaskPeopleResults = ({
                       className="h-7 w-7 bg-slate-200 text-[10px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-100"
                     />
                     <span className="min-w-0 break-words">{personName(person.name, locale)}</span>
+                    {person.userId === me && <YouMark />}
                     {picked && <CheckIcon className="h-4 w-4 shrink-0" />}
                   </span>
                   {person.code !== null && (

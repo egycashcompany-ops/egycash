@@ -321,6 +321,8 @@ export const resolveTaskDrop = (
     // own step, unless they are already on it.
     if (step === undefined) {
       if (column === card.status) return { kind: 'stay' };
+      // A creator on their own task (§14) confirms it with the drop a manager makes.
+      if (column === 'confirmed' && card.abilities.confirm) return { kind: 'confirm' };
       return refuse(column === 'new' ? 'notBack' : 'managerFromAwaiting');
     }
     return myAssignee(card, userId)?.step === step ? { kind: 'stay' } : { kind: 'step', step };

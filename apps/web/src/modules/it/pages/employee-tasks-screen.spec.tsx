@@ -946,6 +946,36 @@ describe.each(LOCALES)('the people picker (§13.1) — %s', (locale) => {
     expect(html).not.toContain('data-task-people-unconfigured');
   });
 
+  it('marks the reader’s own row «أنت» — a creator may give a task to themselves (§14)', () => {
+    const html = (wrapResults: { userId: string; name: { ar: string; en: string } }[]): string =>
+      wrap(
+        locale,
+        MANAGER,
+        '/',
+        '/',
+        <TaskPeopleResults
+          pending={false}
+          answer={{
+            configured: true,
+            items: wrapResults.map((row, i) => ({ ...row, code: `01-0000${String(i)}` })),
+            meta: { page: 1, pageSize: 20, totalItems: wrapResults.length, totalPages: 1 },
+          }}
+          chosen={new Set()}
+          full={false}
+          onToggle={() => undefined}
+        />,
+        new QueryClient(),
+      );
+    const rows = html([
+      { userId: ME, name: { ar: 'سامي فؤاد', en: 'Sami Fouad' } },
+      { userId: 'u-2', name: { ar: 'هالة منير', en: 'Hala Mounir' } },
+    ]);
+    expect(rows.split('data-task-person-me=""').length - 1).toBe(1);
+    const mine = block(rows, 'aria-pressed="false"', 'button');
+    expect(text(mine)).toContain(locale === 'ar' ? 'سامي فؤاد' : 'Sami Fouad');
+    expect(text(mine)).toContain(tr('it.employeeTasks.people.you'));
+  });
+
   it('shows each person found with a face, the name and the code', () => {
     const html = results(MANAGER, true, [{ ar: 'هالة منير', en: 'Hala Mounir' }]);
     const row = block(html, 'aria-pressed="false"', 'button');

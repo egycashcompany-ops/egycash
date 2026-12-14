@@ -110,15 +110,16 @@ export const isAssigneeOf = (
 ): boolean => task.assignees.some((assignee) => assignee.userId === ctx.userId);
 
 /**
- * A reader manages a task when they hold the assign key, are not one of its assignees, and are its
- * creator — or hold the key at `creatorScope` or wider with `assignCovers` true for EVERY assignee.
- * So a department manager stands in for a section head who is away, and a section head never takes
- * over a task their department manager gave. Nobody accepts their own work.
+ * A reader manages a task when they hold the assign key and are its creator — even when they gave
+ * it to themselves too (§14: the one who gives a task confirms it) — or, not being one of its
+ * assignees, hold the key at `creatorScope` or wider with `assignCovers` true for EVERY assignee.
+ * So a department manager stands in for a section head who is away, a section head never takes over
+ * a task their department manager gave, and an assignee never stands in on a task they work on.
  */
 export const managesTask = (ctx: AuthContext, task: ManagedTaskFacts): boolean => {
   if (!hasPermission(ctx, IT_EMPLOYEE_TASK_ASSIGN)) return false;
-  if (isAssigneeOf(ctx, task)) return false;
   if (task.createdBy !== null && task.createdBy === ctx.userId) return true;
+  if (isAssigneeOf(ctx, task)) return false;
   const held = heldAssignScope(ctx);
   if (held === undefined || held === 'own') return false;
   if (DATA_SCOPE_RANK[held] < DATA_SCOPE_RANK[task.creatorScope]) return false;

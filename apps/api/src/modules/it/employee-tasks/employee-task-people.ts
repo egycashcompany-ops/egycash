@@ -9,18 +9,18 @@
 //     through the platform directory, and a login counts when its employee (`employeeId`, the
 //     link's authority) is among them. Nobody is IT staff while no department is chosen.
 //   • the PICKER (`GET /people`) — the active employee logins of IT staff the caller's assign key
-//     reaches at its HELD scope, without the caller: names and employee codes only, one user read
-//     per page with the IT staff's employees as a filter. `configured: false` and nobody while no
-//     department is chosen; empty at `own`, without a user read: `own` over users would be the
-//     accounts the caller created.
+//     reaches at its HELD scope, the caller among them (§14: a creator may give a task to
+//     themselves, and every scope from `section` up holds the caller's own placement): names and
+//     employee codes only, one user read per page with the IT staff's employees as a filter.
+//     `configured: false` and nobody while no department is chosen; empty at `own`, without a user
+//     read: `own` over users would be the accounts the caller created.
 //   • CHOOSING ASSIGNEES (create, and an edit's additions — people already on a task are not asked
-//     again) — the same user read with the ids asked for, then six steps in order: `own` covers
-//     nobody (403 OUT_OF_SCOPE, no read); the caller among them (422 SELF_ASSIGN); an id the read
-//     did not return is outside the key's reach (403 OUT_OF_SCOPE); a person who is not an active
-//     employee login (422 NOT_ASSIGNABLE); a person who is not IT staff (422 NOT_IT_STAFF); a person
-//     without `itEmployeeTask.view` — the accounts the HR-only confinement restricts to HR — (422
-//     NOT_ASSIGNABLE). That last check reads each person's effective permissions, at most twenty
-//     reads, through RBAC's own cache.
+//     again) — the same user read with the ids asked for, then five steps in order: `own` covers
+//     nobody (403 OUT_OF_SCOPE, no read); an id the read did not return is outside the key's reach
+//     (403 OUT_OF_SCOPE); a person who is not an active employee login (422 NOT_ASSIGNABLE); a
+//     person who is not IT staff (422 NOT_IT_STAFF); a person without `itEmployeeTask.view` — the
+//     accounts the HR-only confinement restricts to HR — (422 NOT_ASSIGNABLE). That last check
+//     reads each person's effective permissions, at most twenty reads, through RBAC's own cache.
 import { Types } from 'mongoose';
 import {
   ErrorCodes,
@@ -127,7 +127,7 @@ const readPickable = (
     }),
     heldAssignSelector(ctx),
     userIds,
-    [ctx.userId],
+    [],
     staff.employeeIds,
   );
 
@@ -153,11 +153,11 @@ export const pickItEmployeeTaskPeople = async (
 
 /**
  * Whether the picker would offer this caller the person behind `userId` (§13.1): inside the assign
- * key's reach, IT staff, an active employee login, not the caller. One directory read and one user
- * read of at most one row — the picker's own read, so the two never disagree.
+ * key's reach, IT staff, an active employee login — the caller too (§14). One directory read and one
+ * user read of at most one row — the picker's own read, so the two never disagree.
  */
 export const pickerOffers = async (ctx: AuthContext, userId: string): Promise<boolean> => {
-  if (coversNobody(ctx) || userId === ctx.userId || !Types.ObjectId.isValid(userId)) return false;
+  if (coversNobody(ctx) || !Types.ObjectId.isValid(userId)) return false;
   const staff = await itStaff();
   if (staff.employeeIds.length === 0) return false;
   const page = await readPickable(ctx, staff, { page: 1, pageSize: 1 }, [userId]);
@@ -199,13 +199,8 @@ export const chooseItEmployeeTaskAssignees = async (
       'the assign key at this scope covers nobody; it gives tasks from section scope up',
     );
   }
-  // 2. Nobody gives a task to themselves.
-  if (userIds.includes(ctx.userId)) {
-    throw new BusinessRuleError(
-      'a task is given to the people under you, never to yourself',
-      ErrorCodes.IT_EMPLOYEE_TASK_SELF_ASSIGN,
-    );
-  }
+  // The caller may be among them (§14): a creator gives a task to themselves under the same rules
+  // as anyone else — within their own reach, an active employee login, IT staff, the view key.
   const ids = [...new Set(userIds)].filter((id) => Types.ObjectId.isValid(id));
   const page = await userService.list(
     ListUsersQuerySchema.parse({ page: 1, pageSize: Math.max(1, ids.length) }),
@@ -213,7 +208,7 @@ export const chooseItEmployeeTaskAssignees = async (
     ids,
   );
   const found = new Map(page.items.map((user) => [String(user._id), user]));
-  // 3. Outside the key's reach (or no such account): the read did not return them.
+  // 2. Outside the key's reach (or no such account): the read did not return them.
   if (userIds.some((id) => !found.has(id))) {
     throw forbidden(
       'IT_EMPLOYEE_TASK_OUT_OF_SCOPE',
@@ -221,14 +216,14 @@ export const chooseItEmployeeTaskAssignees = async (
     );
   }
   const people = userIds.map((id) => found.get(id) as UserDoc);
-  // 4. Only an active employee login can be given a task.
+  // 3. Only an active employee login can be given a task.
   if (people.some((user) => !isEmployeeLogin(user))) {
     throw new BusinessRuleError(
       'a task is given to an active employee login only',
       ErrorCodes.IT_EMPLOYEE_TASK_NOT_ASSIGNABLE,
     );
   }
-  // 5. …who works in IT today (§13.1): an employee of a department chosen in «فنيو الدعم الفني», not
+  // 4. …who works in IT today (§13.1): an employee of a department chosen in «فنيو الدعم الفني», not
   //    exited. Nobody is while none is chosen.
   //    The refusal names each person refused (their user id, in `details`), so the page can say
   //    who — a list can lose someone between the pick and the press.
@@ -247,7 +242,7 @@ export const chooseItEmployeeTaskAssignees = async (
       })),
     );
   }
-  // 6. …who can open it: the view key, which every employee login holds through self-service and
+  // 5. …who can open it: the view key, which every employee login holds through self-service and
   //    an account confined to HR does not.
   for (const user of people) {
     const effective = await rbacService.getEffectivePermissions(

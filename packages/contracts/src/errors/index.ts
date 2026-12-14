@@ -833,11 +833,6 @@ export const ErrorCodes = {
   IT_EMPLOYEE_TASK_CLOSED: 'IT_EMPLOYEE_TASK_CLOSED',
   /** 422 — a confirm or a return before every assignee reported «منتهية». */
   IT_EMPLOYEE_TASK_NOT_AWAITING: 'IT_EMPLOYEE_TASK_NOT_AWAITING',
-  /**
-   * 422 — the caller, or the task's creator, was named as an assignee: nobody is given their own
-   * task, so nobody accepts their own work.
-   */
-  IT_EMPLOYEE_TASK_SELF_ASSIGN: 'IT_EMPLOYEE_TASK_SELF_ASSIGN',
   /** 422 — a person named is not an active employee login, or does not hold the view key. */
   IT_EMPLOYEE_TASK_NOT_ASSIGNABLE: 'IT_EMPLOYEE_TASK_NOT_ASSIGNABLE',
   /**

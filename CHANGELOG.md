@@ -1516,6 +1516,19 @@ its entry here in the same PR.
 
 ### Changed
 
+- **«مهمات الموظفين»: the person who gives a task may give it to themselves** (design §14). The
+  owner (2026-12-14): «اللى بيعمل تاسك مينفعش يحدد نفسه انا عاوز عادى ينفع».
+  - The picker lists the caller among the IT staff it reaches, marked «أنت» / "You". At create
+    and by an edit, the creator may be an assignee, alone or with others, under the same checks as
+    anyone else (within reach, an active employee login, IT staff, the view key).
+    `IT_EMPLOYEE_TASK_SELF_ASSIGN` is no longer raised and is removed.
+  - The creator still manages such a task: they report their own step and then confirm or return
+    it. On the board they confirm it by dragging it onto «مكتملة». Any other assignee still never
+    stands in as the task's manager.
+  - Notices never go to the person who acted, and each person gets one at most: a creator is not
+    told they assigned themselves, that everyone finished when they finished last, or that they
+    returned it to themselves, and a comment reaches a creator who is also an assignee once.
+
 - **Fleet — «العدادات»: the «فارق عداد الصيانة» chip of a red or yellow car wears the alarms board's
   badge colours** (`docs/12-planning/fleet-module-design.md` §12, rev 1.32). The owner (2026-12-14):
   «الاحمر والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة الانذارات». It reads two ways, so both

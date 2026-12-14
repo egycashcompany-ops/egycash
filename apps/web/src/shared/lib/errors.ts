@@ -194,8 +194,6 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'This task is closed — it was confirmed or cancelled — so it can no longer change.',
     IT_EMPLOYEE_TASK_NOT_AWAITING:
       'Not every assignee has finished yet — the task is confirmed or returned only once they all have.',
-    IT_EMPLOYEE_TASK_SELF_ASSIGN:
-      'A task is never given to the person who gives it — take yourself, or the task’s creator, off the assignees.',
     IT_EMPLOYEE_TASK_NOT_ASSIGNABLE:
       'Someone chosen cannot be given tasks: their account is not an active employee login, or cannot open employee tasks.',
     IT_EMPLOYEE_TASK_NOT_IT_STAFF:
@@ -404,8 +402,6 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     IT_EMPLOYEE_TASK_CLOSED: 'هذه المهمة مغلقة — فقد أُكِّد إنجازها أو أُلغيت — فلا يمكن تغييرها.',
     IT_EMPLOYEE_TASK_NOT_AWAITING:
       'لم ينهِ جميع المكلَّفين المهمة بعد — ولا تُؤكَّد المهمة أو تُعاد إلا بعد أن ينهوها جميعًا.',
-    IT_EMPLOYEE_TASK_SELF_ASSIGN:
-      'لا تُسنَد المهمة إلى من يسندها — احذف نفسك، أو منشئ المهمة، من المكلَّفين.',
     IT_EMPLOYEE_TASK_NOT_ASSIGNABLE:
       'لا يمكن إسناد مهام إلى أحد من اخترتهم: فحسابه ليس حساب موظف نشطًا، أو لا يملك صلاحية عرض مهمات الموظفين.',
     IT_EMPLOYEE_TASK_NOT_IT_STAFF:

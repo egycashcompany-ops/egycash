@@ -114,8 +114,12 @@ owner: «عايز كل الموظفين يظهروا .. واللى ملهوش ح
 عادى». Searched on the server (`GET /compliance/people`, manage key) by name or employee code through
 the platform's directory, which HR registers. Each person carries `hasActiveAccount` — a login linked
 to them whose status is `active` — which the picker shows beside the name: green «لديه حساب مفعل»,
-red «ليس لديه حساب مفعل». A customer's portal login or a system account is no employee and cannot be
-named. A person already on a list who has left since stays on it, marked «ترك العمل», until taken
+red «ليس لديه حساب مفعل». Each also carries `jobTitle`, the job title HR placed them in as the
+organization catalogue names it (a title retired since still named; null when none is on file) —
+the owner: «عايز أزود المسمي الوظيفى لكل أسم بيظهر». The picker writes it on a result as a second line
+under the name, and on a chosen chip after the name; the folder's «مشارك مع» line writes each name
+with its title in brackets, «الاسم (المسمى)»; the seen report writes it on its own line under the
+name (§7). A customer's portal login or a system account is no employee and cannot be named. A person already on a list who has left since stays on it, marked «ترك العمل», until taken
 off; only the people a write **adds** are judged (422 `COMPLIANCE_VIEWER_INVALID`).
 
 Until this change a list held user accounts (`viewerUserIds`). The seed moves such a folder to the
@@ -177,8 +181,8 @@ employee; a row written before rows named their employee is given it by the same
 `GET /compliance/documents/:id/views` (manage key) answers, per person on the folder's list: seen or
 not, the number of views and of downloads, the first and last time, and the latest 100 events with
 their date and time — those who have not seen it first. People who saw the file while it was shared
-with them and are no longer on the list are listed apart (`former`). Each file's row on the page
-carries «اطّلع n من m».
+with them and are no longer on the list are listed apart (`former`). Each person carries their job
+title (§4.3), written under their name. Each file's row on the page carries «اطّلع n من m».
 
 ## 8. API
 
@@ -244,7 +248,8 @@ Built after HR's `/applicant-documents` shelf, with the module's **own copy** of
   person, when a file was last added for a reader; a search remembered in the URL; edit/delete
   controls on the caption row for the responsible person; «مجلد جديد» in the header;
 - the folder — its files, a hundred at a time with «عرض مزيد من الملفات», each with «عرض» and
-  «تنزيل», and «تنزيل الكل» over every file; for the responsible person, who it is shared with,
+  «تنزيل», and «تنزيل الكل» over every file; for the responsible person, who it is shared with (each
+  name with its job title in brackets),
   «رفع ملف», and per file «اطّلع n من m», «تغيير الاسم» and «حذف»; the screens read again when the
   window regains focus;
 - dialogs for the folder (name, people, picture — through the shared `PhotoPickButton`), the upload

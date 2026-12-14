@@ -1,10 +1,12 @@
 // Who has seen one file — «المسئول يشوف هما عملوا Seen ولا لأ وكام مره بالتوقيت والتاريخ».
 //
-// One line per person the folder is shared with: seen or not, how many times it was opened and
-// downloaded, the first and the last time. Those who have not seen it come first — they are who the
-// report is for. A line opens in place (the review queue's expanding row) onto every opening and
-// download with its date and time, newest first. People who saw it while the folder was shared
-// with them and are no longer on its list are kept apart, under their own heading: it happened.
+// One line per person the folder is shared with — their name, and their job title under it as the
+// module's picker writes it («عايز أزود المسمي الوظيفى لكل أسم بيظهر») — seen or not, how many
+// times it was opened and downloaded, the first and the last time. Those who have not seen it come
+// first — they are who the report is for. A line opens in place (the review queue's expanding row)
+// onto every opening and download with its date and time, newest first. People who saw it while the
+// folder was shared with them and are no longer on its list are kept apart, under their own
+// heading: it happened.
 import { useState } from 'react';
 import {
   type ComplianceDocumentDto,
@@ -21,18 +23,24 @@ import { LoadingState } from '../../../shared/ui';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { ChevronIcon, DownloadIcon, EyeIcon } from '../../../shared/ui/icons';
 import { useSeenReport } from '../api/compliance-queries';
-import { personName } from './PeoplePicker';
+import { jobTitleName, personName } from './PeoplePicker';
 
 const PersonLine = ({ row }: { row: ComplianceViewerReportDto }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [open, setOpen] = useState(false);
+  const title = jobTitleName(row.person, locale);
   const summary = (
     <>
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold text-slate-900 dark:text-slate-100">
           {personName(row.person)}
         </span>
+        {title !== null && (
+          <span className="block text-xs text-slate-500 dark:text-slate-400" data-job-title="">
+            {title}
+          </span>
+        )}
         <span className="block text-xs text-slate-500 dark:text-slate-400">
           {row.seen && row.lastAt !== null
             ? t('compliance.seen.lastAt', { at: formatDateTime(row.lastAt, locale) })

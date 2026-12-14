@@ -17,6 +17,7 @@ import {
   foldOrgUnitName,
   type CreateStatusOfficerGroup,
   type ListStatusOfficerPeopleQuery,
+  type LocalizedString,
   type Paginated,
   type PreviewStatusOfficerGroup,
   type StatusOfficerGroupDto,
@@ -44,7 +45,7 @@ import {
   type UnitCatalog,
 } from './members';
 import { syncOfficerGrantsOfEmployees } from './officer-role';
-import { employeeOfLogin, statusOfficerPeopleService } from './people';
+import { employeeOfLogin, jobTitleOf, jobTitlesOf, statusOfficerPeopleService } from './people';
 import { listingFromOf, unsettledDays } from './unsettled';
 
 const entityRef = (id: string) => ({
@@ -83,14 +84,26 @@ const snapshot = (doc: StatusOfficerGroupDoc): Record<string, unknown> => ({
   isActive: doc.isActive,
 });
 
-const namedEmployee = (row: EmployeeDoc): StatusOfficerNamedEmployeeDto => ({
+const namedEmployee = (
+  row: EmployeeDoc,
+  jobTitles: ReadonlyMap<string, LocalizedString>,
+): StatusOfficerNamedEmployeeDto => ({
   id: String(row._id),
   code: row.code,
   name: {
     ar: row.personal.fullNameAr,
     en: row.personal.fullNameEn?.trim() ? row.personal.fullNameEn : row.personal.fullNameAr,
   },
+  jobTitle: jobTitleOf(row, jobTitles),
 });
+
+/** Employee rows as a group names them, with their job titles read in one query. */
+const namedEmployees = async (
+  rows: readonly EmployeeDoc[],
+): Promise<StatusOfficerNamedEmployeeDto[]> => {
+  const jobTitles = await jobTitlesOf(rows);
+  return rows.map((row) => namedEmployee(row, jobTitles));
+};
 
 /** The stored shape of a write, from the validated input. */
 const storedFields = (input: CreateStatusOfficerGroup | UpdateStatusOfficerGroup) => ({
@@ -135,7 +148,7 @@ class StatusOfficerGroupService {
       countMembers(input, units),
       membersOf(input, units, PREVIEW_SAMPLE),
     ]);
-    return { memberCount, sample: sample.map(namedEmployee) };
+    return { memberCount, sample: await namedEmployees(sample) };
   }
 
   /**
@@ -154,7 +167,7 @@ class StatusOfficerGroupService {
       page: query.page,
       pageSize: query.pageSize,
     });
-    return { items: page.items.map(namedEmployee), meta: page.meta };
+    return { items: await namedEmployees(page.items), meta: page.meta };
   }
 
   async create(ctx: AuthContext, input: CreateStatusOfficerGroup): Promise<StatusOfficerGroupDto> {
@@ -306,16 +319,17 @@ class StatusOfficerGroupService {
     const [people, officers, employees, units] = await Promise.all([
       statusOfficerPeopleService.byIds(managerIds, ctx.userId),
       statusOfficerPeopleService.officersByIds(officerIds),
-      employeeRepository.findByIdsSystem([...new Set(employeeIds)]),
+      employeeRepository.findByIdsSystem([...new Set(employeeIds)]).then(namedEmployees),
       loadUnitCatalog(),
     ]);
-    const employeeById = new Map(employees.map((row) => [String(row._id), namedEmployee(row)]));
+    const employeeById = new Map(employees.map((row) => [row.id, row]));
     const personOf = (id: string): StatusOfficerPersonDto =>
       people.get(id.toLowerCase()) ?? {
         // A login deleted since: still listed, by id, so HR can see and remove it.
         userId: id,
         name: { ar: id, en: id },
         username: null,
+        jobTitle: null,
         isActive: false,
       };
     const officerOf = (id: string): StatusOfficerOfficerDto =>
@@ -324,6 +338,7 @@ class StatusOfficerGroupService {
         employeeId: id,
         code: '',
         name: { ar: id, en: id },
+        jobTitle: null,
         hasActiveAccount: false,
         isServing: false,
       };

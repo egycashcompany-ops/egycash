@@ -445,6 +445,23 @@ its entry here in the same PR.
 
 ### Added
 
+- **Compliance «الملفات» and HR «مسؤولو المواقف»: every name on the two screens comes with its job title**
+  ([Compliance design](docs/12-planning/compliance-files-design.md) §4.3,
+  [status officers design](docs/12-planning/attendance-status-officers-design.md) §4.1, §4.9). The
+  owner (2026-12-14): «عايز أزود المسمي الوظيفى لكل أسم بيظهر», for the pickers, then for every other
+  name on the same two screens.
+  - **Pickers.** Compliance «من يطّلع على هذا المجلد», and HR's three: officers, direct managers, and
+    the employees added or excluded by name. On a result, a second line under the name, as IT's
+    employee picker writes where a person works; on a chosen chip, after the name.
+  - **Lists of names.** A folder's «مشارك مع» line, a group card's officers and the group editor's
+    preview write each name as «الاسم (المسمى)», as HR's announcements preview lists one fact after
+    each name. The seen report writes the title on its own line under the name.
+  - **What.** `jobTitle` on `CompliancePersonDto`, `StatusOfficerOfficerDto`,
+    `StatusOfficerNamedEmployeeDto` and `StatusOfficerPersonDto`: the title HR placed the person in,
+    as the organization catalogue names it, read in one query per page. A manager is a login: theirs
+    is the title on the employee file the login is linked to. A title retired from the catalogue
+    since is still named; a person with no title on file shows none.
+
 - **«مسؤولو المواقف», part 4 of 5: an officer can record «إجازة», a real leave from the employee's
   balance** ([design](docs/12-planning/attendance-status-officers-design.md) §4.3, §4.5, §4.6, §10
   PR 4). The owner, 2026-12-13: «مبصموش وملهومش تمام سواء راحة او بدل او اجازة» and «ok start with

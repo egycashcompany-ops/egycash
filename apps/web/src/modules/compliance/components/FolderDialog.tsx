@@ -39,7 +39,7 @@ import {
 import { listAllDocuments } from '../api/compliance-api';
 import { ConfirmDeleteDialog } from './ConfirmDeleteDialog';
 import { RowButton, downloadDocument, openDocument, sizeOf } from './file-bits';
-import { personName } from './PeoplePicker';
+import { personLabel } from './PeoplePicker';
 import { PreviewDialog } from './PreviewDialog';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 import { SeenReportDialog } from './SeenReportDialog';
@@ -265,7 +265,9 @@ export const FolderDialog = ({
                     {current.viewers.length === 0
                       ? t('compliance.folder.notShared')
                       : t('compliance.folder.sharedWith', {
-                          names: current.viewers.map((person) => personName(person)).join('، '),
+                          names: current.viewers
+                            .map((person) => personLabel(person, locale))
+                            .join('، '),
                         })}
                   </span>
                 </p>

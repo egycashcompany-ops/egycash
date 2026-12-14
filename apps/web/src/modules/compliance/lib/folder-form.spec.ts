@@ -6,6 +6,7 @@ const person = (employeeId: string): CompliancePersonDto => ({
   employeeId,
   code: 'E-1',
   name: 'م',
+  jobTitle: null,
   hasActiveAccount: true,
   isEmployed: true,
 });

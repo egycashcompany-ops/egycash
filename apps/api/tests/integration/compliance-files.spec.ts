@@ -33,6 +33,7 @@ import { RoleModel } from '../../src/platform/rbac/role.model';
 import { RoleAssignmentModel } from '../../src/platform/rbac/role-assignment.model';
 import { userService } from '../../src/platform/users';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import { JobTitleModel } from '../../src/platform/organization/job-titles/job-title.model';
 import { employeeService } from '../../src/modules/hr/employee-management/employees/employee.service';
 import { ComplianceFolderModel } from '../../src/modules/compliance/folders/folder.model';
 import { ComplianceAccessModel } from '../../src/modules/compliance/access-log/access.model';
@@ -751,6 +752,57 @@ describe('the people picker', () => {
 
   it('is the responsible person’s alone', async () => {
     expect((await api(readerB).get('/people')).status).toBe(403);
+  });
+
+  it('names each person’s job title as the catalogue has it — a retired one included', async () => {
+    // «عايز أزود المسمي الوظيفى لكل أسم بيظهر».
+    const [current, retired] = await JobTitleModel.create([
+      { code: 'CMP-AUDIT', name: { ar: 'مراجع داخلي', en: 'Internal auditor' }, jobGrade: 'G3' },
+      {
+        code: 'CMP-OLD',
+        name: { ar: 'مسؤول التزام', en: 'Compliance officer' },
+        jobGrade: 'G4',
+        isDeleted: true,
+        deletedAt: new Date(),
+      },
+    ]);
+    const titled = await hrEmployee('titled', null);
+    const retiredHolder = await hrEmployee('retired-title', null);
+    await EmployeeModel.updateOne(
+      { _id: new Types.ObjectId(titled) },
+      { $set: { 'employment.jobTitleId': current?._id } },
+    );
+    await EmployeeModel.updateOne(
+      { _id: new Types.ObjectId(retiredHolder) },
+      { $set: { 'employment.jobTitleId': retired?._id } },
+    );
+
+    const people = data<CompliancePersonDto[]>(
+      await api(manager).get('/people?search=CMP&pageSize=100'),
+    );
+    const byId = new Map(people.map((p) => [p.employeeId, p]));
+    expect(byId.get(titled)?.jobTitle).toEqual({ ar: 'مراجع داخلي', en: 'Internal auditor' });
+    // Retired from the catalogue since: still the title HR placed them in.
+    expect(byId.get(retiredHolder)?.jobTitle).toEqual({
+      ar: 'مسؤول التزام',
+      en: 'Compliance officer',
+    });
+    // A title the catalogue does not hold is none on file.
+    expect(byId.get(newcomerEmployeeId)?.jobTitle).toBeNull();
+
+    // A folder's list names them the same way.
+    const created = await api(manager).post('/folders', {
+      name: 'مهام المراجعة الداخلية',
+      viewerEmployeeIds: [titled],
+    });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const folder = data<ComplianceFolderDto>(created);
+    expect(folder.viewers[0]?.jobTitle).toEqual({ ar: 'مراجع داخلي', en: 'Internal auditor' });
+    const read = data<ComplianceFolderDto>(await api(manager).get(`/folders/${folder.id}`));
+    expect(read.viewers[0]?.jobTitle).toEqual({ ar: 'مراجع داخلي', en: 'Internal auditor' });
+    expect(
+      (await api(manager).delete(`/folders/${folder.id}?version=${folder.version}`)).status,
+    ).toBe(204);
   });
 });
 

@@ -150,6 +150,12 @@ export interface StatusOfficerPersonDto {
   userId: string;
   name: LocalizedString;
   username: string | null;
+  /**
+   * The job title on the employee file the login is linked to, as the organization catalogue names
+   * it — shown with the name («عايز أزود المسمي الوظيفى لكل أسم بيظهر»). Null when the login is
+   * linked to no employee, the file holds no title, or the record is gone.
+   */
+  jobTitle: LocalizedString | null;
   /** False for a login suspended since it was chosen — still shown, marked, until removed. */
   isActive: boolean;
 }
@@ -161,6 +167,11 @@ export interface StatusOfficerOfficerDto {
   employeeId: string;
   code: string;
   name: LocalizedString;
+  /**
+   * The job title HR placed them in, as the organization catalogue names it — shown with the name
+   * («عايز أزود المسمي الوظيفى لكل أسم بيظهر»). Null when none is on file, or the record is gone.
+   */
+  jobTitle: LocalizedString | null;
   /**
    * True while a login linked to the employee is active — how an officer signs in and settles days.
    * False with no login, one not yet activated, or one suspended: they stay on the group and act
@@ -179,6 +190,8 @@ export interface StatusOfficerNamedEmployeeDto {
   id: string;
   code: string;
   name: LocalizedString;
+  /** The job title HR placed them in, as the catalogue names it; null when none is on file. */
+  jobTitle: LocalizedString | null;
 }
 
 export interface StatusOfficerGroupDto {

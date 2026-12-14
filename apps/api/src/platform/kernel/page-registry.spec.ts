@@ -70,7 +70,9 @@ describe('the assembled page registry', () => {
   // `.create`, `.edit`, `.delete`), all on `fleet.driver-extras`.
   // Fleet's «الرئيسية» (2026-12-13) added one page and its one key, `fleetDashboard.view`, on
   // `fleet.dashboard` — the screen existed; what is new is that it can be granted on its own.
-  it('declares 98 pages over 351 permissions', () => {
+  // «إضافة شخص للكشف» added two keys and no page: `securityCheck.addToList` and
+  // `securityCheck.viewIdCard`, which stay with the rest of their resource (see below).
+  it('declares 98 pages over 353 permissions', () => {
     // The 89th is `hr.attendance-devices` (AT-D4), and it adds NO key: it is the screen the two
     // `attendanceDevice` keys were declared for in AT-D1 and left waiting on. A page arriving
     // without a permission is the healthy direction — a screen built for keys that already
@@ -88,7 +90,7 @@ describe('the assembled page registry', () => {
     // The 98th is «مسؤولو المواقف» (`hr.status-officers`), WITH its own key,
     // `attendance.manageStatusOfficers` (attendance-status-officers-design.md §4.2).
     expect(pages).toHaveLength(98);
-    expect(permissions).toHaveLength(351);
+    expect(permissions).toHaveLength(353);
   });
 
   /**
@@ -200,7 +202,7 @@ describe('the assembled page registry', () => {
    * key that opens /fleet («اقدر افتحها لناس معينه وناس لا زى اى شاشة», 2026-12-13). Assigned, so
    * the unassigned count does not move.
    */
-  it('assigns 324 permissions to a page and leaves 27 deliberately unassigned', () => {
+  it('assigns 324 permissions to a page and leaves 29 deliberately unassigned', () => {
     const assigned = permissions.filter((p) => p.pageId !== null);
     // `hiringRequirement.manage` arrives WITH its page, so it lands here and the unassigned count
     // below does not move — the same shape as `insuranceJobTitle.manage` before it.
@@ -237,7 +239,12 @@ describe('the assembled page registry', () => {
     // this list exists to record — the screen they belong on is the device HEALTH screen, and
     // health is AT-D4. Routing them to an unrelated page to keep a number still would make this
     // registry describe a system nobody can open.
-    expect(permissions.length - assigned.length).toBe(27);
+    //
+    // «إضافة شخص للكشف» added two more the same way: `securityCheck.addToList` and
+    // `securityCheck.viewIdCard`. The whole `securityCheck` resource has no page of its own — its
+    // acts live on the evaluation-batch and evaluation screens, which every phase shares — so the
+    // two stay with their resource under Other / Unassigned rather than inventing a page for them.
+    expect(permissions.length - assigned.length).toBe(29);
   });
 
   it('splits the pages across the four modules as declared', () => {

@@ -1004,7 +1004,7 @@ the leave management design). A "page entry" below is a page declared in a modul
 - No officer permission, role, page entry or screen yet: a group grants nothing until PR 3.
 
 **PR 2 — the three decision types and two day statuses** (§4.4). Every value is given in §4.4.
-**Built.**
+**Built:** pull request #904.
 
 - contracts, modified:
   - `packages/contracts/src/modules/hr-attendance.ts`: `ATTENDANCE_DAY_STATUSES` (`substituteDay` and

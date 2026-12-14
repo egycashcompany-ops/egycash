@@ -415,6 +415,21 @@ const securityCheckPermissions = declarePermissions(
       name: { en: 'Manage security check batches', ar: 'إدارة دفعات التحريات الأمنية' },
     },
     { action: 'export', name: { en: 'Export security checks', ar: 'تصدير التحريات الأمنية' } },
+    // A person typed in by hand onto ONE security-check list (never an applicant). Its own key, on
+    // top of `manageBatch`: managing a batch is not the same as putting a stranger on the sheet that
+    // goes to the security authority. Held by the system administrator only until granted by hand.
+    {
+      action: 'addToList',
+      name: { en: 'Add a person to the security check list', ar: 'إضافة شخص لكشف الفحص الأمني' },
+    },
+    // That person's national-ID card photo — on top of `view`: seeing the list is not seeing the card.
+    {
+      action: 'viewIdCard',
+      name: {
+        en: 'View the ID card of a person added to the security list',
+        ar: 'عرض صورة بطاقة الشخص المضاف للكشف',
+      },
+    },
   ],
 );
 

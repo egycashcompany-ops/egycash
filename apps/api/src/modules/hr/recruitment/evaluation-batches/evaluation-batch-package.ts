@@ -113,15 +113,32 @@ const securityCheckHtml = (
   branding: { logoDataUri: string | null; headerText: string; primaryColor: string },
   cards: readonly BatchCard[],
 ): string => {
-  const rows = liveItems(doc)
+  // Applicants first, then the people HR added to this list by hand — one numbering for both.
+  const people = [
+    ...liveItems(doc).map((item) => ({
+      name: item.applicantName ?? '',
+      position: item.placementSnapshotLabel.position ?? '',
+      nationalId: item.nationalId ?? '',
+      address: item.address ?? '',
+      motherName: item.motherName ?? '',
+    })),
+    ...(doc.manualEntries ?? []).map((e) => ({
+      name: e.name,
+      position: e.position ?? '',
+      nationalId: e.nationalId,
+      address: e.address,
+      motherName: e.motherName,
+    })),
+  ];
+  const rows = people
     .map(
-      (item, index) => `<tr>
+      (p, index) => `<tr>
       <td class="num">${index + 1}</td>
-      <td>${escapeHtml(item.applicantName ?? '')}</td>
-      <td>${escapeHtml(item.placementSnapshotLabel.position ?? '')}</td>
-      <td dir="ltr">${escapeHtml(item.nationalId ?? '')}</td>
-      <td>${escapeHtml(item.address ?? '')}</td>
-      <td>${escapeHtml(item.motherName ?? '')}</td>
+      <td>${escapeHtml(p.name)}</td>
+      <td>${escapeHtml(p.position)}</td>
+      <td dir="ltr">${escapeHtml(p.nationalId)}</td>
+      <td>${escapeHtml(p.address)}</td>
+      <td>${escapeHtml(p.motherName)}</td>
     </tr>`,
     )
     .join('\n');
@@ -131,7 +148,7 @@ const securityCheckHtml = (
   const cardPages = cards
     .map(
       (card) => `<section class="card-page">
-      <div class="card-name">${escapeHtml(card.applicantName)} — ${escapeHtml(card.applicantCode)}</div>
+      <div class="card-name">${escapeHtml(card.applicantName)}${card.applicantCode === '' ? '' : ` — ${escapeHtml(card.applicantCode)}`}</div>
       ${card.images.map((src) => `<img class="card" src="${src}" alt="" />`).join('\n')}
       ${card.images.length === 0 ? '<div class="card-missing">لا توجد صورة بطاقة مرفقة</div>' : ''}
     </section>`,
@@ -151,7 +168,7 @@ const securityCheckHtml = (
   <div class="meta">
     <span>رقم الدفعة: ${escapeHtml(doc.code)}</span>
     <span>التاريخ: ${issued}</span>
-    <span>العدد: ${liveItems(doc).length}</span>
+    <span>العدد: ${people.length}</span>
   </div>
   <table>
     <thead><tr>
@@ -364,6 +381,22 @@ const cardsOf = async (
   return out;
 };
 
+/** The card fronts of the people added to the list by hand, in list order. */
+const manualCardsOf = async (ctx: AuthContext, doc: EvaluationBatchDoc): Promise<BatchCard[]> => {
+  const out: BatchCard[] = [];
+  for (const entry of doc.manualEntries ?? []) {
+    const images: string[] = [];
+    if (entry.cardFileId !== null) {
+      const read = await fileService.readBuffer(ctx, String(entry.cardFileId)).catch(() => null);
+      if (read !== null && read.doc.mime.startsWith('image/')) {
+        images.push(`data:${read.doc.mime};base64,${read.buffer.toString('base64')}`);
+      }
+    }
+    out.push({ applicantCode: '', applicantName: entry.name, images });
+  }
+  return out;
+};
+
 /** Collect an applicant's attachments as ZIP entries; a missing file never fails the package. */
 const attachmentsOf = async (
   ctx: AuthContext,
@@ -414,7 +447,10 @@ export const buildEvaluationBatchPackage = async (batchId: string): Promise<void
     // base64 every image in a batch that will never print one.
     const cards =
       doc.phaseKey === 'securityCheck'
-        ? await cardsOf(ctx, liveItems(doc), await resolveNationalIdCardCategoryId()).catch(() => [])
+        ? [
+            ...(await cardsOf(ctx, liveItems(doc), await resolveNationalIdCardCategoryId()).catch(() => [])),
+            ...(await manualCardsOf(ctx, doc)),
+          ]
         : [];
     // «الوظيفة» prints the job the applicant holds NOW; the snapshot taken when they joined the
     // batch is often empty (no job had been chosen yet) and only fills in when nothing newer exists.

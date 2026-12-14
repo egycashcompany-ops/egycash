@@ -104,6 +104,7 @@ import {
 import {
   buildStatusOfficerDecisionsRouter,
   buildStatusOfficerGroupsRouter,
+  statusOfficerReminderService,
   syncOfficerGrantOfEmployee,
   syncOfficerGrants,
 } from './attendance/status-officers';
@@ -947,9 +948,8 @@ const attendanceStatusOfficerAdminPermissions = declarePermissions(
 // is no longer one (`status-officers/officer-role.ts`). The key opens the officer's routes; what
 // is on them is decided by the groups on every request, never by the grant's scope.
 //
-// NO PAGE YET. The officer's screen is part 5 of the design (§10), which declares
-// `hr.attendance-status-decisions` with its route and passes the id here; a page declared with no
-// route and no screen would describe a system nobody can open.
+// Its page is the officer's worklist, `hr.attendance-status-decisions` («تحديد موقف الموظفين»),
+// which part 5 of the design (§10) built for the key part 3 declared without one.
 //
 // Not break-glass, and never on the `svc.attendance` integration role.
 const attendanceStatusOfficerPermissions = declarePermissions(
@@ -963,6 +963,7 @@ const attendanceStatusOfficerPermissions = declarePermissions(
       name: { en: "Set employees' status", ar: 'تحديد موقف الموظفين' },
     },
   ],
+  'hr.attendance-status-decisions',
 );
 
 const attendanceUnassignedPermissions = declarePermissions(
@@ -1759,6 +1760,15 @@ export const hrPages: PageDef[] = [
     name: { en: 'Attendance regularizations', ar: 'تسويات الحضور' },
     route: '/attendance/regularizations',
     sortOrder: 200,
+  },
+  // The status officer's worklist (attendance-status-officers-design.md §4.9): the days nobody
+  // punched for and nothing answers, beside the other attendance queue.
+  {
+    id: 'hr.attendance-status-decisions',
+    moduleId: 'hr',
+    name: { en: "Set employees' status", ar: 'تحديد موقف الموظفين' },
+    route: '/attendance/status-decisions',
+    sortOrder: 201,
   },
   // D13 — the phone check-in's three HR screens, after the attendance surfaces they serve.
   {
@@ -2582,6 +2592,19 @@ export const hrModule: ModuleManifest = {
       ownerService: 'hr',
       handler: async () => {
         await attendanceSweepService.sweepAbsenceNotices();
+      },
+    },
+    {
+      // «مسؤولو المواقف» (attendance-status-officers-design.md §4.7): each status officer's count of
+      // the days waiting for them, after the nightly compute and the absence notices. Idempotent
+      // through the notice's key (the officer's login and the Cairo date), so the default retry is
+      // safe.
+      key: 'hr.attendance.statusOfficerReminder',
+      description: "Tell each status officer how many of their employees' days are waiting for a status",
+      cron: '20 6 * * *',
+      ownerService: 'hr',
+      handler: async () => {
+        await statusOfficerReminderService.remindAll();
       },
     },
   ],

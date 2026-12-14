@@ -71,10 +71,11 @@ describe('the assembled page registry', () => {
   // Fleet's «الرئيسية» (2026-12-13) added one page and its one key, `fleetDashboard.view`, on
   // `fleet.dashboard` — the screen existed; what is new is that it can be granted on its own.
   // «مسؤولو المواقف» part 3 then added ONE key and no page: `attendance.decideAsStatusOfficer`, the
-  // officer's key, arrives with the officer's API and before the officer's screen (part 5).
+  // officer's key, arrived with the officer's API and before the officer's screen; part 5 added
+  // that screen's page and no key.
   // «إضافة شخص للكشف» added two keys and no page: `securityCheck.addToList` and
   // `securityCheck.viewIdCard`, which stay with the rest of their resource (see below).
-  it('declares 98 pages over 354 permissions', () => {
+  it('declares 99 pages over 354 permissions', () => {
     // The 89th is `hr.attendance-devices` (AT-D4), and it adds NO key: it is the screen the two
     // `attendanceDevice` keys were declared for in AT-D1 and left waiting on. A page arriving
     // without a permission is the healthy direction — a screen built for keys that already
@@ -91,7 +92,10 @@ describe('the assembled page registry', () => {
     // The 97th is Fleet's «الرئيسية» (`fleet.dashboard`).
     // The 98th is «مسؤولو المواقف» (`hr.status-officers`), WITH its own key,
     // `attendance.manageStatusOfficers` (attendance-status-officers-design.md §4.2).
-    expect(pages).toHaveLength(98);
+    // The 99th is «تحديد موقف الموظفين» (`hr.attendance-status-decisions`), the officer's worklist,
+    // and it adds NO key: `attendance.decideAsStatusOfficer` was declared for it in part 3 — the
+    // `hr.attendance-devices` shape again.
+    expect(pages).toHaveLength(99);
     expect(permissions).toHaveLength(354);
   });
 
@@ -203,8 +207,12 @@ describe('the assembled page registry', () => {
    * Fleet's «الرئيسية» adds ONE key and one page: `fleetDashboard.view` on `fleet.dashboard`, the
    * key that opens /fleet («اقدر افتحها لناس معينه وناس لا زى اى شاشة», 2026-12-13). Assigned, so
    * the unassigned count does not move.
+   *
+   * «تحديد موقف الموظفين» adds one page and no key: the officer's screen, built for the key part 3
+   * declared without one, moves `attendance.decideAsStatusOfficer` from the unassigned count to
+   * the assigned one — the `employeeLoan` movement.
    */
-  it('assigns 324 permissions to a page and leaves 30 deliberately unassigned', () => {
+  it('assigns 325 permissions to a page and leaves 29 deliberately unassigned', () => {
     const assigned = permissions.filter((p) => p.pageId !== null);
     // `hiringRequirement.manage` arrives WITH its page, so it lands here and the unassigned count
     // below does not move — the same shape as `insuranceJobTitle.manage` before it.
@@ -222,7 +230,8 @@ describe('the assembled page registry', () => {
     // 322: Fleet's drivers' extra shifts' four keys, each WITH its screen.
     // 323: Fleet's «الرئيسية» key, WITH its page.
     // 324: «مسؤولو المواقف»'s key, WITH its settings tab.
-    expect(assigned).toHaveLength(324);
+    // 325: the status officer's key, routed to the screen part 5 built for it.
+    expect(assigned).toHaveLength(325);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.
@@ -242,16 +251,11 @@ describe('the assembled page registry', () => {
     // health is AT-D4. Routing them to an unrelated page to keep a number still would make this
     // registry describe a system nobody can open.
     //
-    // «مسؤولو المواقف» adds one the same way: `attendance.decideAsStatusOfficer` opens the
-    // officer's API now, and stays unrouted until part 5 builds its screen
-    // (`hr.attendance-status-decisions`), which moves it to the assigned count above — in that
-    // change, never before.
-    //
     // «إضافة شخص للكشف» added two more the same way: `securityCheck.addToList` and
     // `securityCheck.viewIdCard`. The whole `securityCheck` resource has no page of its own — its
     // acts live on the evaluation-batch and evaluation screens, which every phase shares — so the
     // two stay with their resource under Other / Unassigned rather than inventing a page for them.
-    expect(permissions.length - assigned.length).toBe(30);
+    expect(permissions.length - assigned.length).toBe(29);
   });
 
   it('splits the pages across the four modules as declared', () => {
@@ -268,12 +272,13 @@ describe('the assembled page registry', () => {
     // HR's 41st is «ساعات العمل» (`hr.working-hours`, 22 November) — a tab of «الإعدادات» that sets
     // the hours each department owes for the employees with no shift assignment.
     // HR's 42nd to 44th are the phone check-in's three screens (D13), and its 45th «مسؤولو المواقف»
-    // (`hr.status-officers`), another tab of «الإعدادات».
+    // (`hr.status-officers`), another tab of «الإعدادات». Its 46th is the officer's worklist
+    // «تحديد موقف الموظفين» (`hr.attendance-status-decisions`).
     // IT's thirteenth is the fingerprint machines (`it.fingerprint-machines`), and its fourteenth
     // the employee tasks (`it.employee-tasks`).
     // Fleet's twentieth is the drivers' extra shifts (`fleet.driver-extras`), its twenty-first
     // «الرئيسية» (`fleet.dashboard`).
-    expect(Object.fromEntries(byModule)).toEqual({ platform: 18, hr: 45, fleet: 21, it: 14 });
+    expect(Object.fromEntries(byModule)).toEqual({ platform: 18, hr: 46, fleet: 21, it: 14 });
   });
 
   // Named rather than counted, because "which permissions have no home" is the question a reviewer

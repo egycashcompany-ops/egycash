@@ -414,6 +414,12 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // leave this map in the change that builds a surface for them, never before.
   'hr.attendanceQuarantine': 'no screen until AT-D4 builds device health',
   'hr.attendanceBackfill': 'progress is polled over the API — no screen reacts to a backfill',
+  // The status officers' morning notice points at the officer's worklist with this reference, the
+  // way a notice names what it is about; nothing is audited under it. The days it counts move on
+  // `hr.attendanceDayDecision` and `hr.leaveRequest`, whose rooms an officer does not join, so the
+  // worklist polls instead (attendance-status-officers-design.md §6).
+  'hr.attendanceStatusDecisions':
+    'a notification reference to the status officer’s worklist — nothing is audited under it, and the officer joins no room; the page polls',
   // A decision is audited on the CHAIN, whose id is «type:rung» and not a record anybody lists.
   // The screen that has to refresh is the request's own — a leave request, a regularization — and
   // that request's entity topic already fires from the same decision, because deciding writes the

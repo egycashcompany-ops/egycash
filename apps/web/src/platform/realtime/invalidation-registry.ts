@@ -42,6 +42,9 @@ const attendanceDaySweep: readonly KeyPrefix[] = [
   // And the decisions themselves (stage 3): approving or revoking one changes both the day and
   // the queue it was sitting in.
   ['hr', 'attendanceDecisions'],
+  // The status officer's worklist is a reading of the same days. An officer joins no room (status
+  // officers design §6) and polls instead; this reaches a reader who also holds `attendance.view`.
+  ['hr', 'attendanceStatusDays'],
 ];
 
 /**

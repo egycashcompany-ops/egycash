@@ -56,7 +56,8 @@ let app: Express;
 // 165 → 166: «إضافي السائقين», right after «التمامات» in Fleet.
 // 166 → 167: «الطاقم الثابت للصراف الآلي», right after ATM's crew board (atm-crew-board.md §22.10.2).
 // 167 → 168: «عهدة السلاح», after «رخص السلاح» in Security (SEC-7).
-const SEEDED_APPLICATIONS = 168;
+// 168 → 169: «تحديد موقف الموظفين», the status officer's worklist, after «تسويات الحضور» in HR.
+const SEEDED_APPLICATIONS = 169;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -254,6 +255,9 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/attendance/assignments');
     expect(routes).toContain('/attendance/daily');
     expect(routes).toContain('/attendance/regularizations');
+    // «مسؤولو المواقف» part 5: the status officer's worklist (attendance-status-officers-design.md
+    // §4.9).
+    expect(routes).toContain('/attendance/status-decisions');
     // D13 — the phone check-in's three HR screens: the areas, the registered phones, the refused
     // attempts. The employee's own card has no row; it is on the welcome page.
     expect(routes).toContain('/attendance/areas');
@@ -349,15 +353,15 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/security/equipment');
     expect(routes).toContain('/security/incidents');
     expect(routes).toContain('/security/dashboard');
-    // 34 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
+    // 35 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
     //   + 21 (ATM) + 6 (Administrative Affairs) + 12 (Administration) + 1 (Compliance and Risks)
     //   + 11 (Security Administration)
-    //   = 168 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
+    //   = 169 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
     //   (it-employee-tasks-design.md); ATM 21 since its crew board, «القادة والأخصائيون»
-    //   (atm-crew-board.md §11.1) and «الطاقم الثابت للصراف الآلي» (§22.10.2); HR 34 since the
-    //   phone check-in’s three screens (D13), Administration 12 since «الرسائل التلقائية»; Administrative
-    //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
-    //   register (P2.W1); Operations 19 since
+    //   (atm-crew-board.md §11.1) and «الطاقم الثابت للصراف الآلي» (§22.10.2); HR 35 since the
+    //   phone check-in’s three screens (D13) and «تحديد موقف الموظفين», Administration 12 since
+    //   «الرسائل التلقائية»; Administrative Affairs' five Phase 1 rows (four in P1a.W, the
+    //   suppliers in P1b.W) and its purchase-request register (P2.W1); Operations 19 since
     //   «الشحنات المسلَّمة» (Round 33 B); Security Administration 11 since «عهدة السلاح»
     //   (SEC-7). Re-counted from `seed-navigation.ts`, because an
     //   earlier breakdown said 103 while the constant beside it said 116 — it had

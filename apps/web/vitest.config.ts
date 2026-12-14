@@ -12,6 +12,9 @@ export default defineConfig({
   test: {
     include: ['src/**/*.spec.ts', 'src/**/*.spec.tsx'],
     environment: 'node',
+    // «الأرقام»: the Fleet module's specs run as a reader who chose Arabic-Indic digits — Fleet is
+    // Latin whatever the reader chose; every other spec runs under the default, Latin.
+    setupFiles: ['./src/shared/lib/reader-digits-fleet-setup.ts'],
     reporters: ['default', 'hanging-process'],
   },
 });

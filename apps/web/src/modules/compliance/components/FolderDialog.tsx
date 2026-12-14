@@ -93,7 +93,7 @@ const FileRow = ({
           {doc.name}
         </span>
         <span className="block truncate text-xs text-slate-500 dark:text-slate-400">
-          {t(`compliance.kind.${doc.kind}`)} · {sizeOf(doc.size)} ·{' '}
+          {t(`compliance.kind.${doc.kind}`)} · {sizeOf(doc.size, locale)} ·{' '}
           {formatDateTime(doc.uploadedAt, locale)}
         </span>
       </span>

@@ -33,6 +33,7 @@ import {
   lineStatusKey,
   runFirst,
   runLabel,
+  serialText,
 } from '../../lib/settlement-view';
 import { LineChips, lineChipsText } from './LineChips';
 import { RunChip } from './RunChip';
@@ -83,7 +84,7 @@ export const planLineText = (
 ): string | null => {
   switch (key) {
     case 'serial':
-      return line.serial === null ? '—' : formatNumber(line.serial, locale);
+      return line.serial === null ? '—' : serialText(line.serial);
     case 'code':
       return lineCode(line);
     case 'name':

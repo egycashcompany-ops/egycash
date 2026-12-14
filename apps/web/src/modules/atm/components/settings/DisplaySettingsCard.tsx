@@ -22,7 +22,7 @@ import { Button } from '../../../../shared/ui/Button';
 import { Checkbox, Field, Select } from '../../../../shared/ui/form';
 import { ErrorState } from '../../../../shared/ui/states/ErrorState';
 import { toast } from '../../../../shared/ui/toast/toast-store';
-import { formatNumber } from '../../../../shared/lib/format';
+import { formatPercent } from '../../../../shared/lib/format';
 import { useAtmDisplay, useSaveAtmDisplay } from '../../api/settings-queries';
 import { atmDisplayScopeProps } from '../../lib/atm-display';
 
@@ -58,10 +58,11 @@ export const DisplaySettingsCard = (): JSX.Element => {
     save.mutate(next, { onSuccess: () => toast.success(t('atm.settings.display.saved')) });
   };
 
+  /** «100% — كما هو» / «٨٥٪»: the text size as a percentage, in the reader's digits and sign. */
   const sizeLabel = (size: AtmTextSize): string =>
     size === 100
-      ? t('atm.settings.display.sizeAsIs', { size: formatNumber(size, locale) })
-      : t('atm.settings.display.size', { size: formatNumber(size, locale) });
+      ? t('atm.settings.display.sizeAsIs', { size: formatPercent(size, locale) })
+      : t('atm.settings.display.size', { size: formatPercent(size, locale) });
 
   return (
     <Card>

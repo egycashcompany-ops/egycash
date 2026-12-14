@@ -28,6 +28,8 @@ import { useColumnFilters } from '../../../shared/ui/useColumnFilters';
 import { useAtmDailyReport } from '../api/atm-queries';
 import { DoneRangeBar } from '../components/DoneRangeBar';
 import { cairoToday, doneRange } from '../lib/operation-view';
+import { toReaderNumeral } from '../../../shared/lib/format';
+import { useAppSelector } from '../../../store';
 
 /** Legacy footer arithmetic: the report's own totals across banks. */
 export const sumBankCounts = (rows: readonly AtmBankCountsDto[]): { total: number; open: number } =>
@@ -71,6 +73,7 @@ const CountsTable = ({
   emptyLabel: string;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   // This table's own column filters: each table of the page narrows its own banks.
   const columnFilters = useColumnFilters();
   const shown = useMemo(
@@ -92,7 +95,9 @@ const CountsTable = ({
       align: 'center',
       // The legacy's red: the number that still needs somebody.
       render: (row) => (
-        <span className="font-semibold text-red-600 dark:text-red-400">{row.open}</span>
+        <span className="font-semibold text-red-600 dark:text-red-400">
+          {toReaderNumeral(row.open, locale)}
+        </span>
       ),
       filterable: true,
     },
@@ -101,7 +106,9 @@ const CountsTable = ({
       header: t('atm.reports.total'),
       align: 'center',
       render: (row) => (
-        <span className="font-semibold text-green-700 dark:text-green-400">{row.total}</span>
+        <span className="font-semibold text-green-700 dark:text-green-400">
+          {toReaderNumeral(row.total, locale)}
+        </span>
       ),
       filterable: true,
     },

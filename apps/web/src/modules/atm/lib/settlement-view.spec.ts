@@ -28,11 +28,13 @@ import {
   prepStateOf,
   preparationStatusKey,
   runLabel,
+  serialText,
   settlementErrorText,
   settlementErrorToast,
   TOAST_TITLE_MAX,
   toastWords,
 } from './settlement-view';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 const ar = (key: string, params?: Record<string, string | number>): string =>
   translate('ar', key, params);
@@ -84,8 +86,14 @@ describe('lineChips', () => {
 describe('the words', () => {
   it('bagsText: one bag or two', () => {
     expect(bagsText(1, ar)).toBe('شوال واحد');
-    expect(bagsText(2, ar)).toBe('شوالان (٤ كاسيتات في الشوال)');
+    // The cassettes per bag are a count, in the reader's digits («الأرقام»): Latin by default…
+    expect(bagsText(2, ar)).toBe('شوالان (4 كاسيتات في الشوال)');
     expect(bagsText(2, en)).toBe('Two bags (4 cassettes per bag)');
+    // …Arabic-Indic for a reader who chose them, and Latin in English either way.
+    withReaderDigits('arab', () => {
+      expect(bagsText(2, ar)).toBe('شوالان (٤ كاسيتات في الشوال)');
+      expect(bagsText(2, en)).toBe('Two bags (4 cassettes per bag)');
+    });
   });
 
   it('issueText words every issue code, in both languages, a slot issue naming its cassette', () => {
@@ -140,6 +148,17 @@ describe('a line’s code and bags', () => {
     expect(lineBags([slot(1, 'empty', null, 0, null), slot(2, 'withdrawal', 200, 10)])).toEqual([
       { bag: 1, slots: [2] },
     ]);
+  });
+});
+
+describe('a line’s serial — the Note’s number, an identifier (decision 5)', () => {
+  it('keeps its Latin digits for every reader, grouped as the screens write it', () => {
+    expect(serialText(101)).toBe('101');
+    expect(serialText(1012)).toBe('1,012');
+    // «الأرقام»: a reader who chose Arabic-Indic reads the same number the desk types and the
+    // duplicate warning quotes («مسلسل 1012»), never «١٬٠١٢».
+    expect(withReaderDigits('arab', () => serialText(101))).toBe('101');
+    expect(withReaderDigits('arab', () => serialText(1012))).toBe('1,012');
   });
 });
 
@@ -202,7 +221,7 @@ describe('settlementErrorText', () => {
           { field: 'draftLines', code: 'IN_USE', message: '2' },
         ]),
       ),
-    ).toBe(ar('atm.layouts.error.inUse', { layouts: '٣', draftLines: '٢' }));
+    ).toBe(ar('atm.layouts.error.inUse', { layouts: '3', draftLines: '2' }));
     expect(
       text(
         apiError(ErrorCodes.ATM_PREPARATION_INCOMPLETE, [
@@ -233,7 +252,7 @@ describe('settlementErrorText', () => {
     expect(text(field('SLOT_NOT_FILLABLE'))).toBe(ar('atm.plan.error.slotNotFillable'));
     // A typed total whose even split overfills a cassette (MONEY-1).
     expect(text(field('CASSETTE_NOTES_MAX'))).toBe(
-      ar('atm.plan.error.cassetteNotesMax', { max: '١٠٠٬٠٠٠' }),
+      ar('atm.plan.error.cassetteNotesMax', { max: '100,000' }),
     );
     expect(text(field('INVALID_SEAL'))).toBe(ar('atm.prep.error.invalidSeal'));
     expect(text(field('DUPLICATE_NAME'))).toBe(ar('atm.control.error.duplicateName'));
@@ -315,10 +334,17 @@ describe('a bag’s heading (LIVE-8)', () => {
   const t = (key: string, params?: Record<string, string | number>): string =>
     translate('ar', key, params);
   it('names its cassettes «من … إلى …» in the UI’s digits', () => {
-    expect(bagSlotsText(1, [1, 2, 3, 4], t, 'ar')).toBe('الشوال الأول — الكاسيتات ١ إلى ٤');
+    expect(bagSlotsText(1, [1, 2, 3, 4], t, 'ar')).toBe('الشوال الأول — الكاسيتات 1 إلى 4');
+    // «الأرقام»: Arabic-Indic for a reader who chose them.
+    expect(withReaderDigits('arab', () => bagSlotsText(1, [1, 2, 3, 4], t, 'ar'))).toBe(
+      'الشوال الأول — الكاسيتات ١ إلى ٤',
+    );
   });
   it('names a single cassette «الكاسيت ٥», never «الكاسيتات ٥ إلى ٥»', () => {
-    expect(bagSlotsText(2, [5], t, 'ar')).toBe('الشوال الثاني — الكاسيت ٥');
+    expect(bagSlotsText(2, [5], t, 'ar')).toBe('الشوال الثاني — الكاسيت 5');
+    expect(withReaderDigits('arab', () => bagSlotsText(2, [5], t, 'ar'))).toBe(
+      'الشوال الثاني — الكاسيت ٥',
+    );
     expect(bagSlotsText(2, [5], (k, p) => translate('en', k, p), 'en')).toBe(
       `${translate('en', 'atm.settlement.bag.2')}: cassette 5`,
     );

@@ -45,6 +45,7 @@ import {
   reportCount,
   singleChartLayout,
 } from './register-report-view';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 const GROUPS: AtmRegisterReportGroup[] = [
   { branchCode: 'EGYCASH-1', bankCode: 'NBE', count: 40 },
@@ -176,7 +177,15 @@ describe('section 2 — the branches, then the total', () => {
   it('writes a zero for an empty branch, never leaves it out', () => {
     const { section2 } = viewOf();
     expect(section2.bars.map((bar) => bar.value)).toEqual([2, 52, 0, 0, 8, 0, 1, 63]);
-    expect(reportCount(0)).toBe('0');
+    expect(reportCount(0, 'ar')).toBe('0');
+  });
+
+  it('writes a count in the reader’s digits («الأرقام»), never grouped', () => {
+    expect(reportCount(1234, 'ar')).toBe('1234');
+    expect(withReaderDigits('arab', () => reportCount(1234, 'ar'))).toBe('١٢٣٤');
+    expect(withReaderDigits('arab', () => reportCount(0, 'ar'))).toBe('٠');
+    // English is Latin whatever the reader chose.
+    expect(withReaderDigits('arab', () => reportCount(1234, 'en'))).toBe('1234');
   });
 });
 

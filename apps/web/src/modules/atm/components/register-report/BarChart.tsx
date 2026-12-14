@@ -126,6 +126,7 @@ export const ChartFrame = ({
   // The tooltip is a sentence in the reader's language around names in either script: it takes
   // the page's direction, and each name is isolated so a Latin bank name cannot reorder it.
   const dir = useAppSelector((state) => state.locale.dir);
+  const locale = useAppSelector((state) => state.locale.locale);
   const scroller = useRef<HTMLDivElement>(null);
   const tipX = tip?.cx ?? null;
   // A bar reached with the keyboard may lie outside the scrolled part of a wide chart: bring it in.
@@ -181,7 +182,7 @@ export const ChartFrame = ({
                 >
                   <span dir={dir}>
                     <bdi>{tip.category}</bdi> · <bdi>{tip.series}</bdi>:{' '}
-                    <bdi>{reportCount(tip.value)}</bdi>
+                    <bdi>{reportCount(tip.value, locale)}</bdi>
                   </span>
                 </span>
               )}
@@ -230,6 +231,7 @@ const tipStyle = (tip: ChartTip, layout: ChartLayout): CSSProperties => {
 /** Charts 1 and 2. */
 export const BarChart = ({ section }: { section: ReportSingleSection }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   const layout = singleChartLayout(section.bars);
   const { active, setActive, frame } = useActiveBar(layout.marks.length);
   const labelOf = new Map(section.bars.map((bar) => [bar.key, bar.label]));
@@ -251,7 +253,7 @@ export const BarChart = ({ section }: { section: ReportSingleSection }): JSX.Ele
       title={section.title}
       summary={t('atm.registerReport.chartSummary', {
         title: section.title,
-        total: reportCount(section.total),
+        total: reportCount(section.total, locale),
       })}
       layout={layout}
       labels={section.bars.map((bar) => ({ key: bar.key, text: bar.label, strong: bar.isTotal }))}
@@ -280,7 +282,7 @@ export const BarChart = ({ section }: { section: ReportSingleSection }): JSX.Ele
             textAnchor="middle"
             className={cn(VALUE_TEXT, 'text-xs', mark.isTotal && 'font-bold')}
           >
-            {reportCount(mark.value)}
+            {reportCount(mark.value, locale)}
           </text>
         </g>
       ))}

@@ -33,7 +33,7 @@ import { FilterBar } from '../../../../shared/ui/FilterBar';
 import { MultiSelect } from '../../../../shared/ui/MultiSelect';
 import { readList, writeList } from '../../../../shared/lib/list-param';
 import { SEARCH_FITS_TEXT } from '../../recruitment/job-offers/components/OfferFilters';
-import { formatDate } from '../../../../shared/lib/format';
+import { formatDate, toReaderNumeral } from '../../../../shared/lib/format';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { SessionStatusBadge } from '../components/SessionStatusBadge';
 import { CompleteSessionDialog } from '../components/CompleteSessionDialog';
@@ -278,7 +278,10 @@ export const TrainingSessionsPage = (): JSX.Element => {
       header: t('training.session.seats'),
       align: 'end',
       // «—» while nothing can hold a seat (T3). Not «0 of 20», which would imply we had counted.
-      render: (s) => (s.capacity === null ? '—' : `${String(s.enrolledCount)} / ${String(s.capacity)}`),
+      render: (s) =>
+        s.capacity === null
+          ? '—'
+          : `${toReaderNumeral(s.enrolledCount, locale)} / ${toReaderNumeral(s.capacity, locale)}`,
     },
     {
       key: 'status',

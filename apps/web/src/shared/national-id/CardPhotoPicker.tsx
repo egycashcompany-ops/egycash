@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { useT } from '../../platform/localization/useT';
 import { cn } from '../lib/cn';
+import { useReaderNumeral } from '../lib/figure-scope';
 import { BrandMark } from '../ui/BrandMark';
 import { CheckIcon, TrashIcon, UploadIcon } from '../ui/icons';
 import { liveCameraSupported } from './CardCamera';
@@ -100,6 +101,7 @@ export const CardPhotoPicker = ({
   onCamera?: () => void;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const inputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -168,7 +170,7 @@ export const CardPhotoPicker = ({
             filled ? 'bg-emerald-500' : 'bg-brand-600',
           )}
         >
-          {filled ? <CheckIcon className="h-4 w-4" /> : step}
+          {filled ? <CheckIcon className="h-4 w-4" /> : numeral(step)}
         </span>
         <span className="min-w-0 flex-1 truncate text-[15px] font-bold text-slate-800 dark:text-slate-100">
           {label}

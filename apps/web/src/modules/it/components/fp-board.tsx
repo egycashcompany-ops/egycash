@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type ItFpMachineDto, type ItFpServerDto, type Locale } from '@ecms/contracts';
 import { cn } from '../../../shared/lib/cn';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatNumber, formatPercent } from '../../../shared/lib/format';
 import { machineState } from './terminal3d/machine-light';
 import { CLOCK_WARN_SECONDS, clockText } from './fp-schedule';
 
@@ -166,7 +166,7 @@ export const attentionFor = (
     }
     const pct = memoryPct(m);
     if (pct !== null && pct >= 85) {
-      out.push({ key: `mem:${m.key}`, tone: pct >= 95 ? 'danger' : 'warning', what: m.name, detail: t('it.fp.att.memory', { pct: formatNumber(pct, locale) }), machine: m, server: null, fix: 'open' });
+      out.push({ key: `mem:${m.key}`, tone: pct >= 95 ? 'danger' : 'warning', what: m.name, detail: t('it.fp.att.memory', { pct: formatPercent(pct, locale) }), machine: m, server: null, fix: 'open' });
     }
   }
   return out.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === 'danger' ? -1 : 1));

@@ -2,6 +2,8 @@
 // احطها على العربيه او المحصنة اللى نفس الاتجاه بتاع العربيه تتحط تلقائى ولما يحفظ … بس لما يدوس تسليم
 // المحصنات هتتسلم ساعتها وخلاص مش هتبقى ف الخزنة».
 import { describe, expect, it, vi } from 'vitest';
+import { withLatinFigures } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import {
   operationsDirectionAreas,
   operationsDirectionMatchesArea,
@@ -223,6 +225,15 @@ describe('«تسليم المحصنات» on a past day — what was handed over
     expect(handoverWhen('2026-11-10T23:30:00.000Z', DAY)).toBe('\u206601:30\u2069');
     // Another Cairo day says its day.
     expect(handoverWhen('2026-11-12T08:15:00.000Z', DAY)).toBe('\u20662026-11-12 10:15\u2069');
+    // «الأرقام»: in the reader's digits — and Latin on the van's paper, built inside the wrap.
+    expect(withReaderDigits('arab', () => handoverWhen('2026-11-12T08:15:00.000Z', DAY))).toBe(
+      '\u2066٢٠٢٦-١١-١٢ ١٠:١٥\u2069',
+    );
+    expect(
+      withReaderDigits('arab', () =>
+        withLatinFigures(() => handoverWhen('2026-11-12T08:15:00.000Z', DAY)),
+      ),
+    ).toBe('\u20662026-11-12 10:15\u2069');
   });
 });
 

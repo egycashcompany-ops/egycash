@@ -146,7 +146,7 @@ export const CountPhrase = ({
       {after !== undefined && (
         <>
           <bdi dir="ltr" className={cn('font-black text-slate-900 dark:text-white', NUM)}>
-            {catalogFigure(count)}
+            {catalogFigure(count, locale)}
           </bdi>
           {after}
         </>

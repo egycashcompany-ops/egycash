@@ -7,7 +7,7 @@ import { PageContainer, PageHeader } from '../../../../platform/layout/PageConta
 import { Button, DataTable, Dialog, type Column } from '../../../../shared/ui';
 import { Field, Input } from '../../../../shared/ui/form';
 import { PlusIcon } from '../../../../shared/ui/icons';
-import { formatDate } from '../../../../shared/lib/format';
+import { formatDate, toReaderNumeral } from '../../../../shared/lib/format';
 import { useCreateHoliday, useDeleteHoliday, useWorkCalendar } from '../api/leave-queries';
 
 export const HolidaysPage = (): JSX.Element => {
@@ -65,7 +65,7 @@ export const HolidaysPage = (): JSX.Element => {
         actions={
           <div className="flex items-center gap-2">
             <Button size="sm" variant="secondary" onClick={() => setRangeYear(rangeYear - 1)}>←</Button>
-            <span className="text-sm font-medium" dir="ltr">{rangeYear}</span>
+            <span className="text-sm font-medium" dir="ltr">{toReaderNumeral(rangeYear, locale)}</span>
             <Button size="sm" variant="secondary" onClick={() => setRangeYear(rangeYear + 1)}>→</Button>
             <Button size="sm" leftIcon={<PlusIcon className="h-4 w-4" />} onClick={() => setAdding(true)}>
               {t('leave.holidays.add')}

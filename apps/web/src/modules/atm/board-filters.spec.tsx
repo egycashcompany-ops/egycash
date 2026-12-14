@@ -46,6 +46,7 @@ import {
 } from './api/atm-queries';
 import { boardFilterLists, facetsState, withBoardFilter } from './lib/board-filters';
 import type * as AtmApiModule from './api/atm-api';
+import { withReaderDigits } from '../../shared/lib/reader-digits-fixture';
 
 // `Dialog` portals into `document.body`; the suite runs without a DOM.
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -400,11 +401,19 @@ describe.each(['replenishments', 'maintenances'] as const)('the %s screen', (kin
     const cut = renderBoard(kind, { rows, totalItems: 5200 });
     expect(cut).toContain('data-board-cut-short="true"');
     expect(cut).toContain(t('atm.common.boardCutShort').split('{{')[0] ?? '');
-    // Arabic-Indic digits in the Arabic screen: the board's total and what is shown of it — the
-    // ten rows of a passed work day the read still held counted in neither.
-    expect(cut).toContain('٥٬١٩٠');
-    expect(cut).toContain('١٢٠');
-    expect(cut).not.toContain('١٣٠');
+    // The reader's digits in the Arabic screen: the board's total and what is shown of it — the
+    // ten rows of a passed work day the read still held counted in neither. Latin by default,
+    // Arabic-Indic for a reader who chose them («الأرقام»). The whole sentence: a bare «120» would
+    // also be found in the board's own machine code 99990120.
+    expect(cut).toContain(
+      translate('ar', 'atm.common.boardCutShort', { total: '5,190', shown: '120' }),
+    );
+    expect(cut).not.toContain('130');
+    const arabic = withReaderDigits('arab', () => renderBoard(kind, { rows, totalItems: 5200 }));
+    expect(arabic).toContain(
+      translate('ar', 'atm.common.boardCutShort', { total: '٥٬١٩٠', shown: '١٢٠' }),
+    );
+    expect(arabic).not.toContain('١٣٠');
   });
 
   it('an area chosen with no bank reaches its board, and the trigger counts the choice', () => {

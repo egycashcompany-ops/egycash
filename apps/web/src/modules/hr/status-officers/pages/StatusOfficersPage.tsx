@@ -227,7 +227,7 @@ export const StatusOfficersPage = (): JSX.Element => {
                         ? t('hr.statusOfficers.card.members.none')
                         : t(
                             pluralKey('hr.statusOfficers.card.members', locale, group.memberCount),
-                            { count: String(group.memberCount) },
+                            { count: group.memberCount },
                           )}
                       {group.unsettledDayCount !== null &&
                         group.unsettledDayCount > 0 &&
@@ -237,7 +237,7 @@ export const StatusOfficersPage = (): JSX.Element => {
                             locale,
                             group.unsettledDayCount,
                           ),
-                          { count: String(group.unsettledDayCount) },
+                          { count: group.unsettledDayCount },
                         )}`}
                       {group.noWorkingHoursCount !== null &&
                         group.noWorkingHoursCount > 0 &&
@@ -247,7 +247,7 @@ export const StatusOfficersPage = (): JSX.Element => {
                             locale,
                             group.noWorkingHoursCount,
                           ),
-                          { count: String(group.noWorkingHoursCount) },
+                          { count: group.noWorkingHoursCount },
                         )}`}
                     </p>
                   </div>

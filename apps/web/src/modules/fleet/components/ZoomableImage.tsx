@@ -48,9 +48,9 @@ const control =
  *
  * `latinFigures` — every Fleet host passes it: in «الحركة» the readout is «100%» in Arabic too
  * (owner, 2026-11-23: «اى ارقام خليها بالانجلش حتى لو عربى» / «انا عاوزك تعدل حاجات الحركة
- * فقط»). Without it the readout is what it always was — the reader's own digits — because
- * Operations renders this viewer too (`operations/components/ShipmentReceiptImageCell.tsx`) and
- * keeps its Arabic-Indic readout.
+ * فقط»). Without it the readout is the reader's own — their digits and the percent sign of their
+ * number format, «100%» by default, «١٠٠٪» for a reader who chose Arabic-Indic — because
+ * Operations renders this viewer too (`operations/components/ShipmentReceiptImageCell.tsx`).
  */
 export const ZoomableImage = ({
   src,
@@ -268,8 +268,8 @@ export const ZoomableImage = ({
         </button>
         {/* The readout is a LABEL, not a control: it says where the reader is, and the reset
             beside it is what takes them back. In Fleet (`latinFigures`) it is Latin in both
-            languages, «100%», like every other Fleet figure; elsewhere (Operations) it keeps the
-            reader's own digits and the catalogue's Arabic percent sign. */}
+            languages, «100%», like every other Fleet figure; elsewhere (Operations) it is the
+            reader's own percentage — the digits and the sign of the reader's number format. */}
         <span
           data-zoom-level=""
           className="min-w-[3.5rem] text-center text-xs font-medium tabular-nums text-slate-600 dark:text-slate-300"
@@ -277,7 +277,10 @@ export const ZoomableImage = ({
           {latinFigures
             ? t('fleet.licenseImage.zoomPercent', { value: latinNumber(zoomPercent(zoom)) })
             : t('fleet.licenseImage.zoomLevel', {
-                value: formatNumber(zoomPercent(zoom), locale),
+                value: formatNumber(zoomPercent(zoom) / 100, locale, {
+                  style: 'percent',
+                  maximumFractionDigits: 0,
+                }),
               })}
         </span>
         <button

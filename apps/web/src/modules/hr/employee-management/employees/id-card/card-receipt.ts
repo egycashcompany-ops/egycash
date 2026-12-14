@@ -4,8 +4,9 @@
 // the card's own (the copy number is the print just recorded, so the paper names the card it is
 // for), a picture of the card's front is on it, and the only signature is the receiver's.
 //
-// Pure HTML — no React — printed by `printHtml` from its own frame.
-import { toArabicDigits } from './card-render';
+// Pure HTML — no React — printed by `printHtml` from its own frame. A paper the browser makes is
+// Latin for everyone, whoever prints it (the owner's answer C of 8 December 2026): the date, the
+// copy number, and the numbers exactly as they are stored.
 
 export interface CardReceipt {
   name: string;
@@ -38,8 +39,7 @@ const ORDINALS = [
 ];
 
 /** «الأول» … «العاشر», then the number itself. */
-export const copyLabel = (n: number): string =>
-  ORDINALS[n - 1] ?? `رقم ${toArabicDigits(String(n))}`;
+export const copyLabel = (n: number): string => ORDINALS[n - 1] ?? `رقم ${String(n)}`;
 
 const escape = (text: string): string =>
   text.replace(
@@ -50,9 +50,7 @@ const escape = (text: string): string =>
 const dash = (text: string): string => (text.trim() === '' ? '—' : escape(text));
 
 const dateOf = (date: Date): string =>
-  toArabicDigits(
-    `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`,
-  );
+  `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}/${date.getFullYear()}`;
 
 export const RECEIPT_STYLE = `
 @page { size: A4; margin: 12mm 15mm; }
@@ -101,8 +99,8 @@ export const receiptHtml = (r: CardReceipt): string => {
     <table>
       <tr><th>الاسم</th><td><b>${dash(r.name)}</b></td></tr>
       <tr><th>كود الموظف</th><td class="num">${dash(r.code)}</td></tr>
-      <tr><th>الرقم الوظيفي</th><td class="num">${dash(toArabicDigits(r.employeeNumber))}</td></tr>
-      <tr><th>الرقم القومي</th><td class="num">${dash(toArabicDigits(r.nationalId))}</td></tr>
+      <tr><th>الرقم الوظيفي</th><td class="num">${dash(r.employeeNumber)}</td></tr>
+      <tr><th>الرقم القومي</th><td class="num">${dash(r.nationalId)}</td></tr>
       <tr><th>الوظيفة</th><td>${dash(r.jobTitle)}</td></tr>
       <tr><th>الفرع</th><td>${dash(r.branch)}</td></tr>
       <tr><th>الإدارة</th><td>${dash(r.department)}</td></tr>

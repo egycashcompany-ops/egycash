@@ -32,7 +32,7 @@ apps/web/src/
     lib/               # api-client (typed REST + multipart + silent refresh), errors,
                        # query-keys, format, cn, useOnClickOutside
     ui/                # the shared kit (below), imported via shared/ui barrel
-  store/               # auth · locale · ui (theme/sidebar) slices + preference persistence
+  store/               # auth · locale · ui (theme/sidebar) · digits («الأرقام») slices + preference persistence
   modules/hr/recruitment/
     RecruitmentLayout · nav · routes (lazy) · pages/(Overview, StagePlaceholder)
 ```
@@ -68,6 +68,9 @@ All components are RTL-safe (logical `ps/pe/ms/me/start/end` utilities) and dark
   (→ 403). Both are **UX only**; the server remains the enforcement authority.
 - **Theme** — `ThemeProvider` applies light/dark/system to `<html>` (class strategy) and reacts to
   the OS; the choice persists to `localStorage`.
+- **Digits** — «الأرقام» (the digits slice, mirrored from `me.digits`, kept in `localStorage` as
+  `ecms.digits`): Latin by default, Arabic-Indic on request; the shared formatters read it at call
+  time and `App` selects it, so a change re-renders the screen. Money and Fleet stay Latin.
 - **RTL & i18n** — Arabic is the default locale (RTL); direction is stamped on `<html>` and every
   component uses logical utilities. `useT` looks up the bilingual catalog with `{{param}}`
   interpolation.

@@ -6,8 +6,9 @@
 // bar, receipt and transfer names its owner.
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { type GoldCompanyDto, type PageMeta } from '@ecms/contracts';
+import { type GoldCompanyDto, type PageMeta, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
 import { Can, useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
@@ -67,6 +68,7 @@ export const companyActionsShown = (can: (permission: string) => boolean): boole
 
 export const GoldCompaniesPage = (): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
   const search = sp.get('q') ?? '';
@@ -151,7 +153,7 @@ export const GoldCompaniesPage = (): JSX.Element => {
     {
       key: 'createdAt',
       header: t('gold.companies.createdAt'),
-      render: (c) => fmtDate(c.createdAt),
+      render: (c) => fmtDate(c.createdAt, locale),
     },
   ];
   if (companyActionsShown(can)) {

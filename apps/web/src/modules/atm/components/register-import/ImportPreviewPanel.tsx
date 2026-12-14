@@ -16,7 +16,7 @@ import { Card, CardBody, CardHeader } from '../../../../shared/ui/Card';
 import { Button } from '../../../../shared/ui/Button';
 import { Checkbox } from '../../../../shared/ui/form';
 import { StatStrip } from '../../../../shared/ui/StatStrip';
-import { formatNumber, localized } from '../../../../shared/lib/format';
+import { formatNumber, localized, toReaderNumeral } from '../../../../shared/lib/format';
 import { ConfirmActionDialog } from '../ReplenishmentDialogs';
 import { branchLabel } from '../../lib/register-labels';
 import {
@@ -143,7 +143,7 @@ export const ImportPreviewPanel = ({
               <p className="text-xs text-slate-600 dark:text-slate-300">
                 {t('atm.registerImport.item.row')}:{' '}
                 <span dir="ltr" className="tabular-nums">
-                  {unreadableRows.map((row) => row.importRow).join(', ')}
+                  {unreadableRows.map((row) => toReaderNumeral(row.importRow, locale)).join(', ')}
                 </span>
               </p>
             )}

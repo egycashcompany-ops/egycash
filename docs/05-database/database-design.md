@@ -71,6 +71,10 @@ and the Recruitment feature set. Visual relationships: [ER Diagrams](er-diagrams
 { "email": "unique", "phone": "…", "passwordHash": "argon2id",
   "profile": { "firstName": {"ar":"…","en":"…"}, "lastName": {…}, "avatarFileId": null },
   "locale": "ar", "status": "active|suspended|archived",
+  "preferences": { "navLayout": "launchpad|rail", "theme": "light|dark|system",
+                   "digits": "latn|arab" },   // «الأرقام» is `digits`. Each absent value reads
+                                              // its default (launchpad, system, latn); no index,
+                                              // no migration
   "organization": { "companyId": "…", "branchId": "…", "departmentId": "…",
                     "sectionId": "…", "jobTitleId": "…" },
   "security": { "passwordChangedAt": "…", "failedLogins": 0, "lockedUntil": null,

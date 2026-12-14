@@ -33,7 +33,7 @@ import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { Pagination } from '../../../shared/ui/Pagination';
 import { Skeleton } from '../../../shared/ui/Skeleton';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
-import { formatDate, localized } from '../../../shared/lib/format';
+import { formatDate, localized, toReaderNumeral } from '../../../shared/lib/format';
 import { cn } from '../../../shared/lib/cn';
 import {
   useItAssignments,
@@ -426,7 +426,10 @@ export const ItEmployeeHistoryPage = (): JSX.Element => {
                 label={t('it.employees.columns.exitedAt')}
                 value={p.exitedAt === null ? null : formatDate(p.exitedAt, locale)}
               />
-              <Fact label={t('it.employees.columns.holding')} value={String(p.openCustodyCount)} />
+              <Fact
+                label={t('it.employees.columns.holding')}
+                value={toReaderNumeral(p.openCustodyCount, locale)}
+              />
             </dl>
           </CardBody>
         </Card>

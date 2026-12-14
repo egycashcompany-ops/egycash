@@ -36,7 +36,7 @@
 // حدي أنا عايز يتطبعوا فى ورقه واحده». A hand-over was always one receipt under one number, but it
 // printed a page per device, each with its own statement and signature, and a page per device
 // reads as a receipt per device. Now a paper of one device is the form above, word for word, and a
-// paper of several is ONE statement — «بأنني قد استلمت الأجهزة الآتية وعددها (٣) وبياناتها
+// paper of several is ONE statement — «بأنني قد استلمت الأجهزة الآتية وعددها (3) وبياناتها
 // كالتالي:» — a table with a row per device (its kind, make and model, serial, its specifications in
 // short, its accessories), ONE undertaking and ONE signature. The owner approved it from a sample.
 // The devices are «هي», as Arabic calls a plural of things, so the undertaking is the form's own
@@ -65,6 +65,7 @@ import {
 import { EGYCASH_LOGO } from '../../gold/lib/egycash-logo';
 import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import { bareDepartmentName } from './custody-holder';
+import { withLatinFigures } from '../../../shared/lib/format';
 
 /** The words the tab around the paper shows, in the reader's language — the paper is Arabic. */
 export interface ReceiptWindowLabels {
@@ -98,26 +99,30 @@ export const esc = (value: string): string =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
 
-/** Arabic-Indic digits, never grouped — «٢٠٢٣», not «٢٬٠٢٣». */
-const arabicDigits = new Intl.NumberFormat('ar-EG', { useGrouping: false });
+/**
+ * The paper's digits: Latin, never grouped — «2023», not «2,023». A paper is a file the browser
+ * makes, and a file is Latin for everyone, whoever prints it and whatever digits they chose for
+ * their screens (the owner's answer C of 8 December 2026).
+ */
+const paperDigits = new Intl.NumberFormat('en-US', { useGrouping: false });
 
 /**
- * «التاريخ: ٣٠ / ٨ / ٢٠٢٣» — day, month, year, as the form writes it, in the reader's own clock:
+ * «التاريخ: 30 / 8 / 2023» — day, month, year, as the form writes it, in the reader's own clock:
  * a hand-over at 01:00 Cairo time is that day's paper, not the previous UTC day's.
  */
 export const receiptDate = (iso: string): string => {
   const at = new Date(iso);
   return [at.getDate(), at.getMonth() + 1, at.getFullYear()]
-    .map((part) => arabicDigits.format(part))
+    .map((part) => paperDigits.format(part))
     .join(' / ');
 };
 
 /**
- * «٢٩٠٠١٠١١٢٠٠٠٦٧» — a number written in the form's digits, character by character: a national ID
- * is a string of digits, not a quantity, so nothing may be dropped, grouped or rounded.
+ * A code or a national ID on the paper, exactly as it is stored — Latin digits, character by
+ * character: an identifier is a string of digits, not a quantity, so nothing may be dropped,
+ * grouped, rounded or reshaped (the owner's decisions 5 and C of 8 December 2026).
  */
-export const formDigits = (value: string): string =>
-  value.replace(/[0-9]/gu, (digit) => arabicDigits.format(Number(digit)));
+export const formDigits = (value: string): string => value;
 
 /** The name under the signature: the first three parts, compound parts kept whole. */
 export const signatureName = (fullName: string | null): string =>
@@ -355,7 +360,7 @@ const accessoryList = (items: readonly string[]): string =>
     .map((item, index) => {
       const text = item.trim();
       const closed = /[.،؛:!؟]$/u.test(text) ? text : `${text}.`;
-      return `<div>${arabicDigits.format(index + 1)}. ${esc(closed)}</div>`;
+      return `<div>${paperDigits.format(index + 1)}. ${esc(closed)}</div>`;
     })
     .join('');
 
@@ -570,7 +575,7 @@ const deviceRow = (line: ItCustodyReceiptLineDto, index: number): string => {
     .filter((item) => item !== '')
     .map(esc)
     .join('، ');
-  return `<tr><td class="n">${arabicDigits.format(index + 1)}</td><td>${esc(deviceKind(line))}</td><td class="en"><bdi>${esc(deviceName(line))}</bdi></td><td class="en serial">${esc(line.serialNumber?.trim() ?? '')}</td><td class="en spec">${specs === '' ? NOTHING : specs}</td><td>${accessories === '' ? NOTHING : accessories}</td></tr>`;
+  return `<tr><td class="n">${paperDigits.format(index + 1)}</td><td>${esc(deviceKind(line))}</td><td class="en"><bdi>${esc(deviceName(line))}</bdi></td><td class="en serial">${esc(line.serialNumber?.trim() ?? '')}</td><td class="en spec">${specs === '' ? NOTHING : specs}</td><td>${accessories === '' ? NOTHING : accessories}</td></tr>`;
 };
 
 /**
@@ -583,7 +588,7 @@ const deviceRow = (line: ItCustodyReceiptLineDto, index: number): string => {
 const devicesSheet = (paper: ItCustodyReceiptDocumentDto): string =>
   receiptSheet({
     paper,
-    body: `<p class="statement">${statementOpening(paper)} بأنني قد استلمت الأجهزة الآتية وعددها (<span class="fill">${arabicDigits.format(paper.lines.length)}</span>)${heldAt(paper, 'لتكون')} وبياناتها كالتالي:</p>
+    body: `<p class="statement">${statementOpening(paper)} بأنني قد استلمت الأجهزة الآتية وعددها (<span class="fill">${paperDigits.format(paper.lines.length)}</span>)${heldAt(paper, 'لتكون')} وبياناتها كالتالي:</p>
   <table class="devices">
     <colgroup><col class="n" /><col class="k" /><col class="m" /><col class="s" /><col /><col class="a" /></colgroup>
     <thead><tr class="ref"><th colspan="6">${esc(receiptNumberLabel(paper.formNumber))}</th></tr><tr><th>م</th><th>الجهاز</th><th>الماركة / الموديل</th><th>الرقم المسلسل</th><th>المواصفات</th><th>المشتملات</th></tr></thead>
@@ -764,18 +769,23 @@ export const receiptDocument = ({
   });
 };
 
-/** The printable acknowledgment. Exported for its own test — composing it is where the rules live. */
+/**
+ * The printable acknowledgment. Exported for its own test — composing it is where the rules live.
+ * Latin for everyone (`withLatinFigures`), as every file the browser makes.
+ */
 export const buildCustodyReceiptHtml = (
   paper: ItCustodyReceiptDocumentDto,
   labels: Pick<ReceiptWindowLabels, 'print' | 'close'>,
 ): string =>
-  paper.lines.length > 1
-    ? receiptDocument({ paper, labels, sheets: devicesSheet(paper), style: DEVICES_STYLE })
-    : receiptDocument({
-        paper,
-        labels,
-        sheets: paper.lines.map((line) => page(paper, line)).join('\n'),
-      });
+  withLatinFigures(() =>
+    paper.lines.length > 1
+      ? receiptDocument({ paper, labels, sheets: devicesSheet(paper), style: DEVICES_STYLE })
+      : receiptDocument({
+          paper,
+          labels,
+          sheets: paper.lines.map((line) => page(paper, line)).join('\n'),
+        }),
+  );
 
 /** Write the composed acknowledgment into a tab `openPrintWindow` opened; it prints itself. */
 export const writeCustodyReceipt = (

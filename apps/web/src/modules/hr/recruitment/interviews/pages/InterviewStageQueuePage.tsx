@@ -22,7 +22,11 @@ import { Button } from '../../../../../shared/ui/Button';
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Field, Input } from '../../../../../shared/ui/form';
 import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
-import { formatBusinessDateTime, localized } from '../../../../../shared/lib/format';
+import {
+  formatBusinessDateTime,
+  localized,
+  toReaderNumeral,
+} from '../../../../../shared/lib/format';
 import { StageBuckets } from '../../shared/StageBuckets';
 import { useRecruitmentStageCounts } from '../../counters/stage-counts-queries';
 import { InterviewStatusBadge } from '../components/InterviewStatusBadge';
@@ -288,7 +292,7 @@ export const InterviewStageQueuePage = (): JSX.Element => {
       key: 'panel',
       header: t('interviews.columns.panel'),
       align: 'center',
-      render: (i) => i.panel.length,
+      render: (i) => toReaderNumeral(i.panel.length, locale),
     },
     {
       key: 'actions',

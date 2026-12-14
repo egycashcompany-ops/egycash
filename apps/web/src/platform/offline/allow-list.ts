@@ -68,8 +68,11 @@ export interface OfflineRoute {
   load: () => Promise<unknown>;
 }
 
-/** The platform's version for the `me` record (the session's `MeDto`, §3.6). */
-export const ME_SHAPE_VERSION = 1;
+/**
+ * The platform's version for the `me` record (the session's `MeDto`, §3.6). 2: `MeDto.digits`
+ * («الأرقام», 8 December 2026).
+ */
+export const ME_SHAPE_VERSION = 2;
 
 /** The record id `me` is the platform's own; no read takes it. */
 const ME_ID = 'me';

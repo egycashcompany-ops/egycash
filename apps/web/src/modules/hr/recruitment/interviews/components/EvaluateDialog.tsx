@@ -13,6 +13,7 @@ import { Button } from '../../../../../shared/ui/Button';
 import { Field, Select, Textarea } from '../../../../../shared/ui/form';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { useSubmitEvaluation } from '../api/interview-queries';
+import { useReaderNumeral } from '../../../../../shared/lib/figure-scope';
 
 const RATINGS = [1, 2, 3, 4, 5] as const;
 
@@ -30,6 +31,7 @@ export const EvaluateDialog = ({
   existing: InterviewPanelistDto | null;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const evaluate = useSubmitEvaluation(interviewId);
   const [recommendation, setRecommendation] = useState<'' | InterviewRecommendation>(existing?.recommendation ?? '');
   const [rating, setRating] = useState<string>(existing?.rating != null ? String(existing.rating) : '');
@@ -79,7 +81,7 @@ export const EvaluateDialog = ({
           <Select value={rating} onChange={(e) => setRating(e.target.value)}>
             <option value="">{t('interviews.evaluate.noRating')}</option>
             {RATINGS.map((r) => (
-              <option key={r} value={r}>{r}</option>
+              <option key={r} value={r}>{numeral(r)}</option>
             ))}
           </Select>
         </Field>

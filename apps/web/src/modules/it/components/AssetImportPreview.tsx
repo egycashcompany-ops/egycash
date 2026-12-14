@@ -23,7 +23,7 @@ import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { AlertIcon, CheckIcon } from '../../../shared/ui/icons';
 import { cn } from '../../../shared/lib/cn';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatNumber, toReaderNumeral } from '../../../shared/lib/format';
 import { ItCatalogSelect } from './ItCatalogSelect';
 import {
   IMPORT_DECISION_TONE,
@@ -199,7 +199,7 @@ export const AssetImportPreview = ({
     {
       key: 'row',
       header: t('it.assets.import.columns.row'),
-      render: (row) => <span className="tabular-nums">{row.row}</span>,
+      render: (row) => <span className="tabular-nums">{toReaderNumeral(row.row, locale)}</span>,
     },
     { key: 'kind', header: t('it.assets.import.columns.kind'), render: (row) => row.kind ?? '—' },
     { key: 'name', header: t('it.assets.import.columns.name'), render: (row) => row.name ?? '—' },

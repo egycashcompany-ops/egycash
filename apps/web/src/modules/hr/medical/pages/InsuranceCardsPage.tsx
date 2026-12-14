@@ -23,7 +23,7 @@ import { Button } from '../../../../shared/ui/Button';
 import { SearchInput } from '../../../../shared/ui';
 import { SEARCH_FITS_TEXT } from '../../recruitment/job-offers/components/OfferFilters';
 import { StatusBadge, type Tone } from '../../../../shared/ui/Badge';
-import { formatDate } from '../../../../shared/lib/format';
+import { formatDate, toReaderNumeral } from '../../../../shared/lib/format';
 import { useInsuranceCards } from '../api/medical-queries';
 import { InsuranceCardDialog } from '../components/InsuranceCardDialog';
 
@@ -102,7 +102,7 @@ export const InsuranceCardsPage = (): JSX.Element => {
     {
       key: 'dependants',
       header: t('medical.insurance.dependants'),
-      render: (r) => <span dir="ltr">{r.dependants.length}</span>,
+      render: (r) => <span dir="ltr">{toReaderNumeral(r.dependants.length, locale)}</span>,
     },
     {
       key: 'status',

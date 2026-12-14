@@ -27,7 +27,7 @@ import { Card, CardBody, CardHeader } from '../../../../shared/ui/Card';
 import { Dialog } from '../../../../shared/ui/Dialog';
 import { Field, Input, Textarea } from '../../../../shared/ui/form';
 import { toast } from '../../../../shared/ui/toast/toast-store';
-import { formatMoney } from '../../../../shared/lib/format';
+import { formatMoney, toReaderNumeral } from '../../../../shared/lib/format';
 import {
   useAccelerateLoan,
   useCancelLoan,
@@ -197,7 +197,7 @@ const LoanCard = ({
     loan.status === 'draft' || loan.status === 'pendingApproval' || loan.status === 'approved';
 
   const columns: Column<EmployeeLoanDetailDto['installments'][number]>[] = [
-    { key: 'seq', header: '#', render: (r) => String(r.seq) },
+    { key: 'seq', header: '#', render: (r) => toReaderNumeral(r.seq, locale) },
     { key: 'period', header: t('loans.period'), render: (r) => r.period },
     {
       key: 'amount',
@@ -275,7 +275,7 @@ const LoanCard = ({
           </div>
           <div>
             <dt className="text-slate-500">{t('loans.installmentCount')}</dt>
-            <dd>{String(loan.installmentCount)}</dd>
+            <dd>{toReaderNumeral(loan.installmentCount, locale)}</dd>
           </div>
           <div>
             <dt className="text-slate-500">{t('loans.firstPeriod')}</dt>

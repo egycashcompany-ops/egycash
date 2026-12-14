@@ -15,7 +15,7 @@ import {
   type ItAssignmentReceiptState,
   type Locale,
 } from '@ecms/contracts';
-import { formatDate } from '../../../shared/lib/format';
+import { formatDate, withLatinFigures } from '../../../shared/lib/format';
 import { type FleetReport } from '../../fleet/lib/fleet-report-print';
 import {
   holderCode,
@@ -69,36 +69,38 @@ export const custodyRegisterLine = (
   row: ItAssetAssignmentDto,
   { t, locale, branchName }: CustodyRegisterContext,
   empty: string,
-): string[] => {
-  const day = (iso: string | null): string => (iso === null ? empty : formatDate(iso, locale));
-  const holder = holderOfAssignment(row);
-  const department = holder.kind === 'department';
-  return [
-    // The table's own fallbacks: an asset outside the reader's scope says so, and a holder HR
-    // cannot name is shown by the id the row carries rather than by a guess.
-    row.assetName ?? t('it.custody.assetUnknown'),
-    row.assetCode ?? empty,
-    // A blank for an asset registered without one — and for one outside the reader's scope, whose
-    // serial is no more theirs to read than its name.
-    row.assetSerialNumber ?? empty,
-    day(row.assignedAt),
-    holderMain(holder, locale, t),
-    holderCode(holder) ?? empty,
-    department ? locationText(holder, locale) : empty,
-    department ? responsibleText(holder) : empty,
-    branchName.get(row.branchId) ?? empty,
-    day(row.expectedReturnAt),
-    row.returnedAt === null ? t('it.custody.open') : t('it.custody.closed'),
-    day(row.returnedAt),
-    // The receipt column's words, as its badge: signed, or waiting for the signature. An interval
-    // with no receipt — handed over before receipts existed — has nothing to say.
-    row.receiptId === null
-      ? empty
-      : row.receiptSigned === true
-        ? t('it.custody.receipt.signed')
-        : t('it.custody.receipt.awaitingSignature'),
-  ];
-};
+): string[] =>
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() => {
+    const day = (iso: string | null): string => (iso === null ? empty : formatDate(iso, locale));
+    const holder = holderOfAssignment(row);
+    const department = holder.kind === 'department';
+    return [
+      // The table's own fallbacks: an asset outside the reader's scope says so, and a holder HR
+      // cannot name is shown by the id the row carries rather than by a guess.
+      row.assetName ?? t('it.custody.assetUnknown'),
+      row.assetCode ?? empty,
+      // A blank for an asset registered without one — and for one outside the reader's scope, whose
+      // serial is no more theirs to read than its name.
+      row.assetSerialNumber ?? empty,
+      day(row.assignedAt),
+      holderMain(holder, locale, t),
+      holderCode(holder) ?? empty,
+      department ? locationText(holder, locale) : empty,
+      department ? responsibleText(holder) : empty,
+      branchName.get(row.branchId) ?? empty,
+      day(row.expectedReturnAt),
+      row.returnedAt === null ? t('it.custody.open') : t('it.custody.closed'),
+      day(row.returnedAt),
+      // The receipt column's words, as its badge: signed, or waiting for the signature. An interval
+      // with no receipt — handed over before receipts existed — has nothing to say.
+      row.receiptId === null
+        ? empty
+        : row.receiptSigned === true
+          ? t('it.custody.receipt.signed')
+          : t('it.custody.receipt.awaitingSignature'),
+    ];
+  });
 
 /** The screen's `receipt` param as a receipt state — anything else is no receipt filter at all. */
 export const receiptStateOf = (value: string): ItAssignmentReceiptState | null =>
@@ -288,62 +290,64 @@ const receiptText = (t: Translate, state: ItAssignmentReceiptState): string =>
 export const custodyRegisterSubtitle = (
   t: Translate,
   filters: CustodyRegisterFilters & { asOf: string },
-): string => {
-  const assetNames = namesPhrase(filters.assetNames);
-  return filterLine([
-    filters.open === 'true'
-      ? t('it.custody.filterOpen')
-      : filters.open === 'false'
-        ? t('it.custody.filterClosed')
-        : t('it.custody.filterAll'),
-    namedFilter(t, filters.branch, { all: 'it.assets.allBranches', one: 'it.export.oneBranch' }),
-    filters.holder === null ? null : t('it.export.holderIs', { name: filters.holder }),
-    filters.holderExited === null
-      ? null
-      : t('it.custody.export.holderStateIs', {
-          state: filters.holderExited
-            ? t('it.custody.filters.holderExited')
-            : t('it.custody.filters.holderEmployed'),
-        }),
-    filters.holderKind === null
-      ? null
-      : t('it.custody.department.export.holderKindIs', {
-          kind: t(`it.custody.department.kind.${filters.holderKind}`),
-        }),
-    filters.department === null
-      ? null
-      : t('it.custody.department.export.departmentIs', {
-          name: filters.department || t('it.custody.department.export.oneDepartment'),
-        }),
-    filters.location === null
-      ? null
-      : t('it.custody.department.export.locationIs', {
-          name: filters.location || t('it.custody.department.export.oneLocation'),
-        }),
-    filters.responsible === null
-      ? null
-      : t('it.custody.department.export.responsibleIs', { name: filters.responsible }),
-    filters.search === null ? null : t('it.export.searchIs', { q: filters.search }),
-    filters.categories === null
-      ? null
-      : namedFilters(t, filters.categories, {
-          all: 'it.assets.allCategories',
-          one: 'it.export.oneCategory',
-        }),
-    assetNames === null ? null : t('it.custody.export.assetIs', { name: assetNames }),
-    filters.assigned === null
-      ? null
-      : t('it.custody.export.assignedIs', { range: windowText(t, filters.assigned) }),
-    filters.overdue ? t('it.custody.filters.overdue') : null,
-    filters.returned === null
-      ? null
-      : t('it.custody.export.returnedIs', { range: windowText(t, filters.returned) }),
-    filters.receipt === null
-      ? null
-      : t('it.custody.export.receiptIs', { state: receiptText(t, filters.receipt) }),
-    t('it.export.asOf', { date: filters.asOf }),
-  ]);
-};
+): string =>
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() => {
+    const assetNames = namesPhrase(filters.assetNames);
+    return filterLine([
+      filters.open === 'true'
+        ? t('it.custody.filterOpen')
+        : filters.open === 'false'
+          ? t('it.custody.filterClosed')
+          : t('it.custody.filterAll'),
+      namedFilter(t, filters.branch, { all: 'it.assets.allBranches', one: 'it.export.oneBranch' }),
+      filters.holder === null ? null : t('it.export.holderIs', { name: filters.holder }),
+      filters.holderExited === null
+        ? null
+        : t('it.custody.export.holderStateIs', {
+            state: filters.holderExited
+              ? t('it.custody.filters.holderExited')
+              : t('it.custody.filters.holderEmployed'),
+          }),
+      filters.holderKind === null
+        ? null
+        : t('it.custody.department.export.holderKindIs', {
+            kind: t(`it.custody.department.kind.${filters.holderKind}`),
+          }),
+      filters.department === null
+        ? null
+        : t('it.custody.department.export.departmentIs', {
+            name: filters.department || t('it.custody.department.export.oneDepartment'),
+          }),
+      filters.location === null
+        ? null
+        : t('it.custody.department.export.locationIs', {
+            name: filters.location || t('it.custody.department.export.oneLocation'),
+          }),
+      filters.responsible === null
+        ? null
+        : t('it.custody.department.export.responsibleIs', { name: filters.responsible }),
+      filters.search === null ? null : t('it.export.searchIs', { q: filters.search }),
+      filters.categories === null
+        ? null
+        : namedFilters(t, filters.categories, {
+            all: 'it.assets.allCategories',
+            one: 'it.export.oneCategory',
+          }),
+      assetNames === null ? null : t('it.custody.export.assetIs', { name: assetNames }),
+      filters.assigned === null
+        ? null
+        : t('it.custody.export.assignedIs', { range: windowText(t, filters.assigned) }),
+      filters.overdue ? t('it.custody.filters.overdue') : null,
+      filters.returned === null
+        ? null
+        : t('it.custody.export.returnedIs', { range: windowText(t, filters.returned) }),
+      filters.receipt === null
+        ? null
+        : t('it.custody.export.receiptIs', { state: receiptText(t, filters.receipt) }),
+      t('it.export.asOf', { date: filters.asOf }),
+    ]);
+  });
 
 /** The printed register: the company's report form, landscape for thirteen columns, nobody signs it. */
 export const custodyRegisterReport = (
@@ -351,11 +355,14 @@ export const custodyRegisterReport = (
   context: CustodyRegisterContext,
   subtitle: string,
 ): FleetReport =>
-  itRegisterReport({
-    t: context.t,
-    title: context.t('it.nav.custody'),
-    header: custodyRegisterHeader(context.t),
-    rows: rows.map((row) => custodyRegisterLine(row, context, '—')),
-    subtitle,
-    orientation: 'landscape',
-  });
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() =>
+    itRegisterReport({
+      t: context.t,
+      title: context.t('it.nav.custody'),
+      header: custodyRegisterHeader(context.t),
+      rows: rows.map((row) => custodyRegisterLine(row, context, '—')),
+      subtitle,
+      orientation: 'landscape',
+    }),
+  );

@@ -8,6 +8,7 @@ import { useState } from 'react';
 import type { Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { cn } from '../../../../shared/lib/cn';
+import { formatDateTime } from '../../../../shared/lib/format';
 import { useWorkingHoursHistory } from '../api/attendance-queries';
 import type { WorkingHoursChange } from '../api/attendance-api';
 import { FIG, INK, INK2, INK3, Sheet, SheetHead } from '../views/view-parts';
@@ -22,14 +23,14 @@ export const WorkingHoursLog = ({ locale }: { locale: Locale }): JSX.Element => 
   const shown = all ? rows : rows.slice(0, FIRST);
 
   const when = (iso: string): string =>
-    new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+    formatDateTime(iso, locale, {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
       hour: 'numeric',
       minute: '2-digit',
       timeZone: 'Africa/Cairo',
-    }).format(new Date(iso));
+    });
 
   const rule = (r: WorkingHoursChange['before'], tone: string): JSX.Element =>
     r === null ? (

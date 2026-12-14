@@ -54,6 +54,7 @@ import { vanRestArms, vanTapAllowed } from '../lib/van-card';
 import { handoverWhen } from '../lib/secured-distribution';
 import { SecuredDistributionPage } from './SecuredDistributionPage';
 import { VaultHandoverPage } from './VaultHandoverPage';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
 vi.mock('react-dom', async () => {
@@ -526,10 +527,13 @@ describe('«توزيع المحصنات» — the desk', () => {
       html.indexOf('data-distribution-save="2"') + 600,
     );
     expect(save).not.toMatch(/disabled=""/);
-    // R26 critic — a count on this screen in the figures' face, as the page's bar writes it.
+    // R26 critic — a count on this screen in the figures' face, as the page's bar writes it — not
+    // the reader's digits («الأرقام»), told apart under the Arabic-Indic choice where they differ.
     expect(html).toContain(ar('operations.distribution.save', { count: '2' }));
     expect(html).not.toContain(
-      ar('operations.distribution.save', { count: formatNumber(2, 'ar') }),
+      ar('operations.distribution.save', {
+        count: withReaderDigits('arab', () => formatNumber(2, 'ar')),
+      }),
     );
     expect(html).toContain(`data-proposed-count="2"`);
   });
@@ -1786,7 +1790,7 @@ describe('«تسليم المحصنات» — «طباعة» is its icon, at the
     expect(HANDOVER.match(/print\(van, load\)/g)).toHaveLength(1);
     // `print` is unchanged: the van's sheet over its load, a record's words on a record.
     expect(HANDOVER).toMatch(
-      /printFleetReport\(\s*vanLoadSheet\(\{[\s\S]*?record: isRecord[\s\S]*?van,\s*looseNumber: looseNumberOf\(van\.crewAssignmentId\),[\s\S]*?rows: load,/,
+      /printFleetReport\(\s*withLatinFigures\(\(\) =>\s*vanLoadSheet\(\{[\s\S]*?record: isRecord[\s\S]*?van,\s*looseNumber: looseNumberOf\(van\.crewAssignmentId\),[\s\S]*?rows: load,/,
     );
     expect(HANDOVER).toContain("toast.error(t('operations.handover.popupBlocked'));");
   });

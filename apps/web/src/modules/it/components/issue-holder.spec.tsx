@@ -355,7 +355,7 @@ describe('the person first — «مركّب على» lists only their devices', 
     const qc = client();
     const html = dialog(qc);
     expect(html).toContain(SHERIF_LABEL);
-    expect(html).toContain(ar('it.consumables.issue.deviceCleared', { lines: '١' }));
+    expect(html).toContain(ar('it.consumables.issue.deviceCleared', { lines: '1' }));
     expect(dataAttr(html, 'data-issue-devices-cleared')).toEqual(['1']);
     // The line's box is empty again, and lists Sherif's devices now.
     expect(html).not.toContain(ar('it.assets.clearPick'));
@@ -392,7 +392,7 @@ describe('the person first — «مركّب على» lists only their devices', 
     expect(html).toContain(SHERIF_LABEL);
     // Only Waleed's laptop went, and the one message says so.
     expect(dataAttr(html, 'data-issue-devices-cleared')).toEqual(['1']);
-    expect(html).toContain(ar('it.consumables.issue.deviceCleared', { lines: '١' }));
+    expect(html).toContain(ar('it.consumables.issue.deviceCleared', { lines: '1' }));
     expect(html).not.toContain(`${LAPTOP.assetCode} — ${LAPTOP.name}`);
     expect(html).toContain(`${HANYS.assetCode} — ${HANYS.name}`);
     expect(html).toContain(`${IN_STOCK.assetCode} — ${IN_STOCK.name}`);
@@ -444,7 +444,7 @@ describe('the device first — its holder fills the person', () => {
     const html = dialog(qc);
     expect(html).toContain(WALEED_LABEL);
     expect(dataAttr(html, 'data-issue-holder-note')).toEqual(['filled']);
-    expect(html).toContain(ar('it.consumables.issue.holderFilled', { n: '١' }));
+    expect(html).toContain(ar('it.consumables.issue.holderFilled', { n: '1' }));
     // …and the box now offers Waleed's devices.
     expect(html).toContain(ar('it.assets.pickerHolderHint', { name: WALEED_LABEL }));
   });
@@ -469,7 +469,7 @@ describe('the device first — its holder fills the person', () => {
     expect(html).not.toContain(ar('it.custody.clearPick'));
     expect(dataAttr(html, 'data-issue-holder-note')).toEqual(['exited']);
     expect(html).toContain(
-      ar('it.consumables.issue.holderExited', { n: '١', name: 'وليد صفوت جلال' }),
+      ar('it.consumables.issue.holderExited', { n: '1', name: 'وليد صفوت جلال' }),
     );
   });
 

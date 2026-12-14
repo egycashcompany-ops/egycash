@@ -50,8 +50,9 @@
 //   /fleet/custody-expenses   fleetCustody.view            مصروفات العهدة (CustodyPage)
 //   /fleet/catalogs           fleetCatalog.manage          FW-10
 //   /fleet/settings           fleetMaintenanceRule.manage  FW-10
-import { Route, Routes } from 'react-router-dom';
+import { Outlet, Route, Routes } from 'react-router-dom';
 import { FilterResetStyleContext } from '../../shared/ui/FilterBar';
+import { LatinFigures } from '../../shared/lib/figure-scope';
 import { RequirePermission } from '../../platform/router/RequirePermission';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
 import { AppShell } from '../../platform/layout/AppShell';
@@ -100,382 +101,395 @@ import { FleetSettingsPage } from './pages/FleetSettingsPage';
 // reset is red, and shows once a filter is set.
 const FLEET_RESET = { tone: 'red', always: false } as const;
 
+// «اى ارقام خليها بالانجلش حتى لو عربى» — every figure a Fleet page writes is Latin, whatever the
+// reader chose on «التفضيلات» («الأرقام»). Fleet's own figures are Latin by its own helpers; this
+// scope makes the SHARED components a Fleet page renders Latin too — the pickers' counts, the
+// table's sort order, `bulk.selected` — while the platform chrome around it (`AppShell`: the bell,
+// the navigation counts) keeps the reader's digits, as on every other screen.
+const FleetFigures = (): JSX.Element => (
+  <LatinFigures>
+    <Outlet />
+  </LatinFigures>
+);
+
 export default function FleetRoutes(): JSX.Element {
   return (
     <FilterResetStyleContext.Provider value={FLEET_RESET}>
       <Routes>
         <Route element={<AppShell />}>
-          <Route
-            index
-            element={
-              <RequirePermission permission="fleetDashboard.view">
-                <FleetDashboardPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="vehicles"
-            element={
-              <RequirePermission permission="fleetVehicle.view">
-                <VehiclesListPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="vehicles/:id"
-            element={
-              <RequirePermission permission="fleetVehicle.view">
-                <VehicleDetailPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="drivers"
-            element={
-              <RequirePermission permission="fleetDriver.view">
-                <DriversListPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="drivers/:id"
-            element={
-              <RequirePermission permission="fleetDriver.view">
-                <DriverProfilePage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="attendance"
-            element={
-              <RequirePermission permission="fleetAvailability.view">
-                <AttendancePage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="driver-extras"
-            element={
-              <RequirePermission permission="fleetDriverExtra.view">
-                <DriverExtrasPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="odometer"
-            element={
-              <RequirePermission permission="fleetOdometer.view">
-                <OdometerPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="maintenance"
-            element={
-              <RequirePermission permission="fleetMaintenance.view">
-                <MaintenancePage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="maintenance-alarms"
-            element={
-              <RequirePermission permission="fleetOdometer.view">
-                <MaintenanceAlarmsPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="roster"
-            element={
-              <RequirePermission permission="fleetRoster.view">
-                <RosterPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="fixed-roster"
-            element={
-              <RequirePermission permission="fleetRoster.view">
-                <FixedRosterPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="accidents"
-            element={
-              <RequirePermission permission="fleetAccident.view">
-                <AccidentsPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="violations"
-            element={
-              <RequirePermission permission="fleetViolation.view">
-                <ViolationsPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="licensing"
-            element={
-              <RequirePermission permission="fleetLicensing.view">
-                <LicensingPage />
-              </RequirePermission>
-            }
-          />
-          {/* «عقود توريد السيارات»: the list, a new contract, one contract, and its edit — each
+          <Route element={<FleetFigures />}>
+            <Route
+              index
+              element={
+                <RequirePermission permission="fleetDashboard.view">
+                  <FleetDashboardPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="vehicles"
+              element={
+                <RequirePermission permission="fleetVehicle.view">
+                  <VehiclesListPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="vehicles/:id"
+              element={
+                <RequirePermission permission="fleetVehicle.view">
+                  <VehicleDetailPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="drivers"
+              element={
+                <RequirePermission permission="fleetDriver.view">
+                  <DriversListPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="drivers/:id"
+              element={
+                <RequirePermission permission="fleetDriver.view">
+                  <DriverProfilePage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="attendance"
+              element={
+                <RequirePermission permission="fleetAvailability.view">
+                  <AttendancePage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="driver-extras"
+              element={
+                <RequirePermission permission="fleetDriverExtra.view">
+                  <DriverExtrasPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="odometer"
+              element={
+                <RequirePermission permission="fleetOdometer.view">
+                  <OdometerPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="maintenance"
+              element={
+                <RequirePermission permission="fleetMaintenance.view">
+                  <MaintenancePage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="maintenance-alarms"
+              element={
+                <RequirePermission permission="fleetOdometer.view">
+                  <MaintenanceAlarmsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="roster"
+              element={
+                <RequirePermission permission="fleetRoster.view">
+                  <RosterPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="fixed-roster"
+              element={
+                <RequirePermission permission="fleetRoster.view">
+                  <FixedRosterPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="accidents"
+              element={
+                <RequirePermission permission="fleetAccident.view">
+                  <AccidentsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="violations"
+              element={
+                <RequirePermission permission="fleetViolation.view">
+                  <ViolationsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="licensing"
+              element={
+                <RequirePermission permission="fleetLicensing.view">
+                  <LicensingPage />
+                </RequirePermission>
+              }
+            />
+            {/* «عقود توريد السيارات»: the list, a new contract, one contract, and its edit — each
               behind its own grant of the screen. Static segments outrank `:id`. */}
-          <Route
-            path="vehicle-contracts"
-            element={
-              <RequirePermission permission="fleetVehicleContract.view">
-                <VehicleContractsPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="vehicle-contracts/new"
-            element={
-              <RequirePermission permission="fleetVehicleContract.create">
-                <VehicleContractEditorPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="vehicle-contracts/:id"
-            element={
-              <RequirePermission permission="fleetVehicleContract.view">
-                <VehicleContractPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="vehicle-contracts/:id/edit"
-            element={
-              <RequirePermission permission="fleetVehicleContract.edit">
-                <VehicleContractEditorPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="notices"
-            element={
-              <RequirePermission permission="fleetNotice.view">
-                <NoticesPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="license-expenses"
-            element={
-              <RequirePermission permission="fleetLicenseExpense.view">
-                <LicenseExpensesPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="license-expenses/setup"
-            element={
-              <RequirePermission permission="fleetLicenseExpense.edit">
-                <LicenseExpenseSetupPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="license-expenses/new"
-            element={
-              <RequirePermission permission="fleetLicenseExpense.create">
-                <LicenseExpenseEditorPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="license-expenses/:id"
-            element={
-              <RequirePermission permission="fleetLicenseExpense.edit">
-                <LicenseExpenseEditorPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="dealership"
-            element={
-              <RequirePermission permission="fleetDealership.view">
-                <DealershipPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="fuel-cards"
-            element={
-              <RequirePermission permission="fleetFuelCard.view">
-                <FuelCardsPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="fuel-cards/charging"
-            element={
-              <RequirePermission permission="fleetFuelCharge.view">
-                <FuelChargingPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="fuel-cards/reconcile"
-            element={
-              <RequirePermission permission="fleetFuelCharge.view">
-                <FuelReconcilePage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="fuel-cards/reconcile/numbers"
-            element={
-              <RequirePermission permission="fleetFuelCard.view">
-                <FuelNumberRepairPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="receipts"
-            element={
-              <RequirePermission permission="fleetReceipt.view">
-                <ReceiptsPage />
-              </RequirePermission>
-            }
-          />
-          {/* «العهدة» opens on «سجل العهدة»; an old board link (its filters, or `?fund=`) goes on to
+            <Route
+              path="vehicle-contracts"
+              element={
+                <RequirePermission permission="fleetVehicleContract.view">
+                  <VehicleContractsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="vehicle-contracts/new"
+              element={
+                <RequirePermission permission="fleetVehicleContract.create">
+                  <VehicleContractEditorPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="vehicle-contracts/:id"
+              element={
+                <RequirePermission permission="fleetVehicleContract.view">
+                  <VehicleContractPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="vehicle-contracts/:id/edit"
+              element={
+                <RequirePermission permission="fleetVehicleContract.edit">
+                  <VehicleContractEditorPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="notices"
+              element={
+                <RequirePermission permission="fleetNotice.view">
+                  <NoticesPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="license-expenses"
+              element={
+                <RequirePermission permission="fleetLicenseExpense.view">
+                  <LicenseExpensesPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="license-expenses/setup"
+              element={
+                <RequirePermission permission="fleetLicenseExpense.edit">
+                  <LicenseExpenseSetupPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="license-expenses/new"
+              element={
+                <RequirePermission permission="fleetLicenseExpense.create">
+                  <LicenseExpenseEditorPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="license-expenses/:id"
+              element={
+                <RequirePermission permission="fleetLicenseExpense.edit">
+                  <LicenseExpenseEditorPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="dealership"
+              element={
+                <RequirePermission permission="fleetDealership.view">
+                  <DealershipPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="fuel-cards"
+              element={
+                <RequirePermission permission="fleetFuelCard.view">
+                  <FuelCardsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="fuel-cards/charging"
+              element={
+                <RequirePermission permission="fleetFuelCharge.view">
+                  <FuelChargingPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="fuel-cards/reconcile"
+              element={
+                <RequirePermission permission="fleetFuelCharge.view">
+                  <FuelReconcilePage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="fuel-cards/reconcile/numbers"
+              element={
+                <RequirePermission permission="fleetFuelCard.view">
+                  <FuelNumberRepairPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="receipts"
+              element={
+                <RequirePermission permission="fleetReceipt.view">
+                  <ReceiptsPage />
+                </RequirePermission>
+              }
+            />
+            {/* «العهدة» opens on «سجل العهدة»; an old board link (its filters, or `?fund=`) goes on to
               the screen that now holds it — see `custodyEntryTarget`. */}
-          <Route
-            path="custody"
-            element={
-              <RequirePermission permission="fleetCustody.view">
-                <CustodyEntry />
-              </RequirePermission>
-            }
-          />
-          {/* «العهدة · المذكرات · سجل العهدة»: three tabs, each its own address, so each remembers its
+            <Route
+              path="custody"
+              element={
+                <RequirePermission permission="fleetCustody.view">
+                  <CustodyEntry />
+                </RequirePermission>
+              }
+            />
+            {/* «العهدة · المذكرات · سجل العهدة»: three tabs, each its own address, so each remembers its
               own filters. Writing a memo needs what «إيصالات العهدة» needs to write a receipt — the
               custody grant first, then the receipts' create (a new memo) or edit (a saved one, and
               the names his papers are signed with). Static segments outrank `:id`. */}
-          <Route
-            path="custody/memos"
-            element={
-              <RequirePermission permission="fleetCustody.view">
-                <CustodyMemosPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="custody/memos/new"
-            element={
-              <RequirePermission permission="fleetCustody.view">
-                <RequirePermission permission="fleetReceipt.create">
-                  <CustodyMemoEditorPage />
+            <Route
+              path="custody/memos"
+              element={
+                <RequirePermission permission="fleetCustody.view">
+                  <CustodyMemosPage />
                 </RequirePermission>
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="custody/memos/new/:kind"
-            element={
-              <RequirePermission permission="fleetCustody.view">
-                <RequirePermission permission="fleetReceipt.create">
-                  <CustodyMemoEditorPage />
+              }
+            />
+            <Route
+              path="custody/memos/new"
+              element={
+                <RequirePermission permission="fleetCustody.view">
+                  <RequirePermission permission="fleetReceipt.create">
+                    <CustodyMemoEditorPage />
+                  </RequirePermission>
                 </RequirePermission>
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="custody/memos/setup/:paper?"
-            element={
-              <RequirePermission permission="fleetCustody.view">
-                <RequirePermission permission="fleetReceipt.edit">
-                  <CustodyPapersSetupPage />
+              }
+            />
+            <Route
+              path="custody/memos/new/:kind"
+              element={
+                <RequirePermission permission="fleetCustody.view">
+                  <RequirePermission permission="fleetReceipt.create">
+                    <CustodyMemoEditorPage />
+                  </RequirePermission>
                 </RequirePermission>
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="custody/memos/:id"
-            element={
-              <RequirePermission permission="fleetCustody.view">
-                <RequirePermission permission="fleetReceipt.edit">
-                  <CustodyMemoEditorPage />
+              }
+            />
+            <Route
+              path="custody/memos/setup/:paper?"
+              element={
+                <RequirePermission permission="fleetCustody.view">
+                  <RequirePermission permission="fleetReceipt.edit">
+                    <CustodyPapersSetupPage />
+                  </RequirePermission>
                 </RequirePermission>
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="custody/log"
-            element={
-              <RequirePermission permission="fleetCustody.view">
-                <CustodyLedgerPage />
-              </RequirePermission>
-            }
-          />
-          {/* «العمليات المحذوفة»: what was deleted from the log, read on the fund's own grant. */}
-          <Route
-            path="custody/log/deleted"
-            element={
-              <RequirePermission permission="fleetCustody.view">
-                <CustodyDeletedPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="custody/dashboard"
-            element={
-              <RequirePermission permission="fleetCustody.view">
-                <CustodyFundDashboardPage />
-              </RequirePermission>
-            }
-          />
-          {/* «مصروفات العهدة»: what the fund paid, read on the fund's own grant. */}
-          <Route
-            path="custody-expenses"
-            element={
-              <RequirePermission permission="fleetCustody.view">
-                <CustodyPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="notices/setup/:template"
-            element={
-              <RequirePermission permission="fleetNotice.view">
-                <NoticeSetupPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="notices/:template"
-            element={
-              <RequirePermission permission="fleetNotice.view">
-                <NoticeEditorPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="catalogs"
-            element={
-              <RequirePermission permission="fleetCatalog.manage">
-                <CatalogsPage />
-              </RequirePermission>
-            }
-          />
-          <Route
-            path="settings"
-            element={
-              <RequirePermission permission="fleetMaintenanceRule.manage">
-                <FleetSettingsPage />
-              </RequirePermission>
-            }
-          />
-          <Route path="*" element={<NotFoundPage />} />
+              }
+            />
+            <Route
+              path="custody/memos/:id"
+              element={
+                <RequirePermission permission="fleetCustody.view">
+                  <RequirePermission permission="fleetReceipt.edit">
+                    <CustodyMemoEditorPage />
+                  </RequirePermission>
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="custody/log"
+              element={
+                <RequirePermission permission="fleetCustody.view">
+                  <CustodyLedgerPage />
+                </RequirePermission>
+              }
+            />
+            {/* «العمليات المحذوفة»: what was deleted from the log, read on the fund's own grant. */}
+            <Route
+              path="custody/log/deleted"
+              element={
+                <RequirePermission permission="fleetCustody.view">
+                  <CustodyDeletedPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="custody/dashboard"
+              element={
+                <RequirePermission permission="fleetCustody.view">
+                  <CustodyFundDashboardPage />
+                </RequirePermission>
+              }
+            />
+            {/* «مصروفات العهدة»: what the fund paid, read on the fund's own grant. */}
+            <Route
+              path="custody-expenses"
+              element={
+                <RequirePermission permission="fleetCustody.view">
+                  <CustodyPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="notices/setup/:template"
+              element={
+                <RequirePermission permission="fleetNotice.view">
+                  <NoticeSetupPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="notices/:template"
+              element={
+                <RequirePermission permission="fleetNotice.view">
+                  <NoticeEditorPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="catalogs"
+              element={
+                <RequirePermission permission="fleetCatalog.manage">
+                  <CatalogsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="settings"
+              element={
+                <RequirePermission permission="fleetMaintenanceRule.manage">
+                  <FleetSettingsPage />
+                </RequirePermission>
+              }
+            />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
         </Route>
       </Routes>
     </FilterResetStyleContext.Provider>

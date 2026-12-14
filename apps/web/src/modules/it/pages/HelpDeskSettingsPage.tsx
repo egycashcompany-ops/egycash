@@ -23,7 +23,7 @@ import { Button } from '../../../shared/ui/Button';
 import { StatusBadge } from '../../../shared/ui/Badge';
 import { Select } from '../../../shared/ui/form';
 import { EditIcon, PlusIcon } from '../../../shared/ui/icons';
-import { localized } from '../../../shared/lib/format';
+import { localized, toReaderNumeral } from '../../../shared/lib/format';
 import { useItTicketPriorities } from '../api/it-queries';
 import { TicketPriorityDialog } from '../components/TicketPriorityDialog';
 import { TechnicianDepartmentsCard } from '../components/TechnicianDepartmentsCard';
@@ -88,15 +88,15 @@ export const HelpDeskSettingsPage = (): JSX.Element => {
 
   const duration = (value: number): string =>
     value >= 60
-      ? t('it.priorities.hoursShort', { hours: String(Math.round((value / 60) * 10) / 10) })
-      : t('it.priorities.minutesShort', { minutes: String(value) });
+      ? t('it.priorities.hoursShort', { hours: Math.round((value / 60) * 10) / 10 })
+      : t('it.priorities.minutesShort', { minutes: value });
 
   const columns: Column<ItTicketPriorityDto>[] = [
     {
       key: 'rank',
       header: t('it.priorities.fields.rank'),
       sortable: true,
-      render: (p) => <span className="tabular-nums">{p.rank}</span>,
+      render: (p) => <span className="tabular-nums">{toReaderNumeral(p.rank, locale)}</span>,
     },
     {
       key: 'name',

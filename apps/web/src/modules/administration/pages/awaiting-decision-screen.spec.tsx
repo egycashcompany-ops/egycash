@@ -84,10 +84,10 @@ describe('what awaits a decision', () => {
     expect(text(waiting[2] ?? '')).toBe('الشئون الإدارية');
     expect(text(waiting[3] ?? '')).toBe('فرع القاهرة');
     expect(waiting[4]).toContain('whitespace-nowrap');
-    expect(text(waiting[5] ?? '')).toBe('٢');
+    expect(text(waiting[5] ?? '')).toBe('2');
     const older = rowOf(html, 'PR-2026-000009');
     expect(text(older[2] ?? '')).toBe('—');
-    expect(text(older[5] ?? '')).toBe('١٢');
+    expect(text(older[5] ?? '')).toBe('12');
   });
 
   it('keeps the server’s order — the oldest submission first — and offers no filter, sort or search', () => {

@@ -10,8 +10,10 @@ import {
   IT_VEHICLE_CHECK_MAX_PHOTOS,
   IT_VEHICLE_CHECK_PHOTO_MAX_MB,
   IT_VEHICLE_CHECK_PHOTO_MIME_TYPES,
+  type Locale,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
+import { formatNumber } from '../../../shared/lib/format';
 
 /** At most five photos on one report. */
 export const VEHICLE_CHECK_MAX_PHOTOS = IT_VEHICLE_CHECK_MAX_PHOTOS;
@@ -68,8 +70,12 @@ export const photoRoom = (held: number): number => Math.max(0, VEHICLE_CHECK_MAX
  * shot (a camera screen with no signal) can come out of re-encoding under 52 KB, and «0.0 ميجابايت»
  * reads as an empty photo that did not attach.
  */
-export const photoMegabytes = (bytes: number): string =>
-  Math.max(0.1, bytes / (1024 * 1024)).toFixed(1);
+export const photoMegabytes = (bytes: number, locale: Locale = 'en'): string =>
+  formatNumber(Math.max(0.1, bytes / (1024 * 1024)), locale, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  });
 
 // ── Taking photos onto the form, one pick after another ───────────────────────────────────────
 

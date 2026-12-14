@@ -226,7 +226,7 @@ export const ReceiveStockDialog = ({
       <div className="space-y-4">
         <p className="text-sm text-slate-600 dark:text-slate-300">
           {t('it.parts.currentOnHand', {
-            qty: String(part.onHandQty),
+            qty: part.onHandQty,
             unit: part.unit,
           })}
         </p>

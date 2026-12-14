@@ -13,6 +13,7 @@ import {
   type AtmLayoutImportResultDto,
 } from '@ecms/contracts';
 import { buildXlsx, type XlsxSheet } from '../../../../shared/lib/xlsx-writer';
+import { withLatinFigures } from '../../../../shared/lib/format';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -70,7 +71,9 @@ export const buildImportReportXlsx = (
   dto: Pick<AtmLayoutImportResultDto, 'rows' | 'bankCode'>,
   words: ImportReportWords,
   day: string,
-): { blob: Blob; filename: string } => ({
-  blob: buildXlsx(importReportSheet(dto, words)),
-  filename: importReportFilename(dto.bankCode, day),
-});
+): { blob: Blob; filename: string } =>
+  // A file is Latin for everyone, whoever downloads it (`withLatinFigures`).
+  withLatinFigures(() => ({
+    blob: buildXlsx(importReportSheet(dto, words)),
+    filename: importReportFilename(dto.bankCode, day),
+  }));

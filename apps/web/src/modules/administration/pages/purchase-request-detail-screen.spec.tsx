@@ -192,7 +192,7 @@ describe('the request’s record', () => {
     expect(fact(html, ar(`${P}.fields.employeeCode`))).toContain('dir="ltr"');
     expect(text(fact(html, ar(`${P}.fields.jobTitle`)))).toBe('أخصائي شئون إدارية');
     expect(text(fact(html, ar(`${P}.fields.branch`)))).toBe('فرع القاهرة');
-    expect(text(fact(html, ar(`${P}.fields.neededBy`)))).toContain('١٠');
+    expect(text(fact(html, ar(`${P}.fields.neededBy`)))).toContain('10');
     // Only the requester submits: the submitter is named by the requester's name.
     expect(fact(html, ar(`${P}.fields.submittedBy`))).toContain('سمير عادل');
     expect(text(fact(html, ar(`${P}.fields.notes`)))).toBe('—');
@@ -472,7 +472,7 @@ describe('what the record says of where the request stands', () => {
     );
     const cut = rowOf(html, 'ITM-00001');
     expect(cut[0]).toContain('dir="ltr"');
-    expect([cut[3], cut[4], cut[5]].map((cell) => text(cell ?? ''))).toEqual(['١٠', '٤', '٦']);
+    expect([cut[3], cut[4], cut[5]].map((cell) => text(cell ?? ''))).toEqual(['10', '4', '6']);
     const whole = rowOf(html, 'ITM-00002');
     expect(text(whole[4] ?? '')).toBe('—');
   });
@@ -531,7 +531,7 @@ describe('what the record says of where the request stands', () => {
     const day = (at: string): string => formatDate(at, 'ar');
     const rounds = html.slice(html.indexOf(`>${ar(`${P}.sections.rounds`)}</h3>`));
     expect(rounds).toContain('data-request-round="1"');
-    expect(rounds).toContain(translate('ar', 'approvals.step', { n: '١' }));
+    expect(rounds).toContain(translate('ar', 'approvals.step', { n: '1' }));
     expect(rounds).toContain('مدير الفرع');
     expect(rounds).toContain(ar('approvals.outcome.approved'));
     expect(rounds).toContain(ar('approvals.outcome.covered'));
@@ -571,7 +571,7 @@ describe('the act dialogs', () => {
   it('submit: names the line count, says what happens next, and confirms with its own word', () => {
     const html = dialog(<SubmitPurchaseRequestDialog open onClose={close} request={DRAFT} />);
     expect(html).toContain(ar(`${P}.dialogs.submit.title`));
-    expect(html).toContain(translate('ar', `${P}.dialogs.submit.body`, { count: '٢' }));
+    expect(html).toContain(translate('ar', `${P}.dialogs.submit.body`, { count: '2' }));
     expect(html).toContain(`>${ar(`${P}.dialogs.submit.confirm`)}</button>`);
     expect(DIALOGS).toContain('body: submitBody(request)');
   });
@@ -800,12 +800,12 @@ describe('the request’s files', () => {
   it('stands under the request on every record, saying the formats and the bound to whoever may add', () => {
     // The draft's requester: what a file may be, and that none is attached yet.
     const draft = cardOf(render(DRAFT, [VIEW, CREATE, EDIT]));
-    expect(text(draft)).toContain(ar(`${F}.caption`, { size: '١٠' }));
+    expect(text(draft)).toContain(ar(`${F}.caption`, { size: '10' }));
     expect(text(draft)).toContain(ar(`${F}.empty`));
     // Sent for approval, the files can no longer change: no bound, and no "yet" for approvers and
     // auditors to wait on — only that none was attached.
     const card = cardOf(render(purchaseRequestDetail(), [VIEW, CREATE, EDIT, APPROVE]));
-    expect(text(card)).not.toContain(ar(`${F}.caption`, { size: '١٠' }));
+    expect(text(card)).not.toContain(ar(`${F}.caption`, { size: '10' }));
     expect(text(card)).not.toContain(ar(`${F}.empty`));
     expect(text(card)).toContain(ar(`${F}.none`));
     // The chain's column spans the files' row, so the files sit right under the request.

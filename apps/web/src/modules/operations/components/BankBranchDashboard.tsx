@@ -35,7 +35,7 @@ import { MAX_PAGE_SIZE, type Locale, type OperationsBankBranchReportSide } from 
 import { useT } from '../../../platform/localization/useT';
 import { ApiError } from '../../../shared/lib/api-client';
 import { cn } from '../../../shared/lib/cn';
-import { formatAmount } from '../../../shared/lib/format';
+import { formatAmount, formatNumber } from '../../../shared/lib/format';
 import { pluralKey } from '../../../shared/lib/plural';
 import { Skeleton } from '../../../shared/ui/Skeleton';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
@@ -56,7 +56,7 @@ import {
 } from '../lib/bank-dashboard';
 import { reportMoney, reportTableLines, type ReportTableLine } from '../lib/report-board';
 import { reportExportSubtitle } from '../lib/report-export';
-import { ltrIsolate } from '../lib/shipment-log';
+import { ltrIsolate, readerStamp } from '../lib/shipment-log';
 import { heldReportTiles } from '../lib/vault-held-report';
 import { ReportExportPair, ReportTable, type ReportDetailColumn } from './ReportBoard';
 import {
@@ -95,8 +95,8 @@ const PeriodChip = ({ range }: { range: { from: string; to: string } }): JSX.Ele
     >
       <BoardIcon d={[...SHIPMENT_PATH.calendar]} className="h-3.5 w-3.5 text-brand-500" />
       {t('operations.bankDashboard.period', {
-        from: ltrIsolate(range.from),
-        to: ltrIsolate(range.to),
+        from: ltrIsolate(readerStamp(range.from)),
+        to: ltrIsolate(readerStamp(range.to)),
       })}
     </span>
   );
@@ -173,7 +173,7 @@ const useBarLabel = (): ((bar: BranchBar) => string) => {
   const locale = useAppSelector((state): Locale => state.locale.locale);
   return (bar) =>
     bar.rest > 0
-      ? t('operations.bankDashboard.chart.rest', { count: formatAmount(bar.rest, locale) })
+      ? t('operations.bankDashboard.chart.rest', { count: formatNumber(bar.rest, locale) })
       : bar.unattributed
         ? t('operations.reports.unattributed')
         : bar.label;
@@ -203,14 +203,17 @@ const BranchBarsCard = ({
   const ready = !loading && currencies.data !== undefined;
   const bars = ready ? branchBars(rows, catalog, measure) : [];
   const byKey = new Map(rows.map((row) => [row.key, row]));
+  // A bar's figure: a count in the reader's digits, a sum of money Latin (decisions 2 and 3).
+  const barFigure = (value: number): string =>
+    measure === 'count' ? formatNumber(value, locale) : formatAmount(value, locale);
   const words = (bar: BranchBar): string => {
     const label = labelOf(bar);
     const row = bar.rest > 0 ? undefined : byKey.get(bar.key);
-    if (row === undefined) return `${label} — ${formatAmount(bar.value, locale)}`;
+    if (row === undefined) return `${label} — ${barFigure(bar.value)}`;
     const money = reportMoney(row.totals.currencies, catalog);
     return t('operations.bankDashboard.chart.bar', {
       label,
-      count: formatAmount(row.totals.shipmentCount, locale),
+      count: formatNumber(row.totals.shipmentCount, locale),
       egp: formatAmount(money.egp, locale),
       usd: formatAmount(money.usd, locale),
     });
@@ -297,7 +300,7 @@ const BranchBarsCard = ({
                       NUM,
                     )}
                   >
-                    {formatAmount(bar.value, locale)}
+                    {barFigure(bar.value)}
                   </span>
                 </span>
               </li>
@@ -321,7 +324,7 @@ const BranchCount = ({ count }: { count: number }): JSX.Element => {
       className="shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700 dark:bg-brand-500/15 dark:text-brand-200"
     >
       {t(pluralKey('operations.bankDashboard.branchCount', locale, count), {
-        count: formatAmount(count, locale),
+        count: formatNumber(count, locale),
       })}
     </span>
   );

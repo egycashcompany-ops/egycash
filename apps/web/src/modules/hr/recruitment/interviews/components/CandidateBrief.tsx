@@ -9,7 +9,7 @@ import { type ApplicantDto, type FileDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
 import { cn } from '../../../../../shared/lib/cn';
-import { formatDate, governorateLabel } from '../../../../../shared/lib/format';
+import { formatAmount, formatDate, governorateLabel } from '../../../../../shared/lib/format';
 import { Portrait } from '../../../../../shared/ui/Portrait';
 import { Spinner } from '../../../../../shared/ui/Spinner';
 import {
@@ -370,7 +370,8 @@ export const CandidateBrief = ({ applicant }: { applicant: ApplicantDto | undefi
               <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
                 <dt className="text-xs text-slate-400">{t('applicants.form.expectedSalary')}</dt>
                 <dd className="font-semibold text-slate-800 dark:text-slate-100">
-                  {applicant.expectedSalary.amount.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US')} {applicant.expectedSalary.currency}
+                  {/* Money: Latin digits for every reader, whatever «الأرقام» says. */}
+                  {formatAmount(applicant.expectedSalary.amount, locale)} {applicant.expectedSalary.currency}
                 </dd>
               </div>
             )}

@@ -165,7 +165,7 @@ export const TemplateEditorPage = (): JSX.Element => {
       setDirty(false);
       if (updated.id !== id) {
         // A published version forked the next draft (A17/A19).
-        toast.success(t('contracts.templates.forked', { version: updated.templateVersion }));
+        toast.success(t('contracts.templates.forked', { version: String(updated.templateVersion) }));
         navigate(`/contracts/templates/${updated.id}`, { replace: true });
       } else {
         toast.success(t('contracts.templates.saved'));

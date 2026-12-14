@@ -11,7 +11,7 @@
 // check-out lands the next day), so the range is computed per list rather than fixed at one day.
 import { cn } from '../../../../shared/lib/cn';
 import { FIG, INK3, type Tone } from './view-parts';
-import { clock } from './view-format';
+import { clock, readerDigits } from './view-format';
 import type { TimeSpan } from './view-types';
 
 export interface TrackRange {
@@ -65,7 +65,7 @@ export const HourRuler = ({ range, className }: { range: TrackRange; className?:
   <div className={cn('relative h-5', className)} aria-hidden dir="ltr">
     {ticksOf(range).map((m) => (
       <span key={m} className={cn('absolute -translate-x-1/2 text-[10.5px]', FIG, INK3)} style={{ left: `${pct(m, range)}%` }}>
-        {hourLabel(m)}
+        {readerDigits(hourLabel(m))}
       </span>
     ))}
   </div>

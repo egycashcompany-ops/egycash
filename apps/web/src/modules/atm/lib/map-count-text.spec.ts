@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { type Locale } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { machineCountForm, machineCountText, zoneLabelCountText } from './map-count-text';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 const text = (n: number, locale: Locale): string =>
   machineCountText(n, (key, params) => translate(locale, key, params), locale);
@@ -26,8 +27,13 @@ describe('machineCountText', () => {
     ]);
   });
 
+  // «الأرقام»: as a reader who chose Arabic-Indic digits reads it; Latin, the default, just below.
   it('reads in Arabic, with Arabic-Indic digits', () => {
-    expect([0, 1, 2, 3, 10, 11, 100, 101, 102, 103, 111, 1003].map((n) => text(n, 'ar'))).toEqual([
+    expect(
+      withReaderDigits('arab', () =>
+        [0, 1, 2, 3, 10, 11, 100, 101, 102, 103, 111, 1003].map((n) => text(n, 'ar')),
+      ),
+    ).toEqual([
       'لا ماكينات',
       'ماكينة واحدة',
       'ماكينتان',
@@ -40,6 +46,14 @@ describe('machineCountText', () => {
       '١٠٣ ماكينات',
       '١١١ ماكينة',
       '١٬٠٠٣ ماكينات',
+    ]);
+  });
+
+  it('reads in Arabic, with Latin digits by default', () => {
+    expect([3, 11, 1003].map((n) => text(n, 'ar'))).toEqual([
+      '3 ماكينات',
+      '11 ماكينة',
+      '1,003 ماكينات',
     ]);
   });
 
@@ -63,8 +77,11 @@ describe('machineCountText', () => {
 
 describe('zoneLabelCountText', () => {
   it('writes the label’s count in the UI’s digits, as the cluster bubbles beside it', () => {
-    expect(zoneLabelCountText(37, 'ar')).toBe('٣٧');
-    expect(zoneLabelCountText(2595, 'ar')).toBe('٢٬٥٩٥');
+    expect(zoneLabelCountText(37, 'ar')).toBe('37');
+    expect(zoneLabelCountText(2595, 'ar')).toBe('2,595');
+    // «الأرقام»: Arabic-Indic for a reader who chose them, as the bubbles beside it.
+    expect(withReaderDigits('arab', () => zoneLabelCountText(37, 'ar'))).toBe('٣٧');
+    expect(withReaderDigits('arab', () => zoneLabelCountText(2595, 'ar'))).toBe('٢٬٥٩٥');
     expect(zoneLabelCountText(37, 'en')).toBe('37');
   });
 });

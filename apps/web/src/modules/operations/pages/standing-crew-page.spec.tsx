@@ -65,6 +65,7 @@ import { resolveDrop, type DropDecision, type DropTarget } from '../lib/crew-dra
 import { type PlanRow } from '../lib/crew-plan';
 import { STANDING_CREW_STATES, standingCounts, toStandingPlanRows } from '../lib/standing-crew';
 import { StandingCrewPage } from './StandingCrewPage';
+import { formatNumber } from '../../../shared/lib/format';
 
 const read = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
@@ -952,7 +953,8 @@ describe('Round 34 G — the counters stand in the toolbar, where the legend was
       expect(chip).toContain(`aria-pressed="${state === 'all' ? 'true' : 'false'}"`);
       const button = between(html, `data-standing-count="${state}"`, '</button>');
       expect(text(`<x ${button}`)).toContain(label);
-      expect(button).toContain(`>${new Intl.NumberFormat('ar-EG').format(count)}</span>`);
+      // The reader's digits («الأرقام»), Latin by default, through the shared helper.
+      expect(button).toContain(`>${formatNumber(count, 'ar')}</span>`);
     }
     expect(COUNTS).toEqual({ total: 4, complete: 1, short: 2, empty: 1 });
     // Pressed again it lets go; «السيارات» shows all — the page's own handler, as before.

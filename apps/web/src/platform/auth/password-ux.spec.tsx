@@ -30,6 +30,7 @@ import {
 import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { uiSlice } from '../../store/uiSlice';
+import { digitsSlice } from '../../store/digitsSlice';
 import { translate } from '../localization/i18n';
 import { PasswordInput } from '../../shared/ui';
 import { PasswordRequirements } from './PasswordRequirements';
@@ -71,7 +72,12 @@ const render = (
 ): string => {
   const store = configureStore({
     // `ui` is in here because every one of these screens renders the theme toggle, which reads it.
-    reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
+    reducer: {
+      locale: localeSlice.reducer,
+      auth: authSlice.reducer,
+      ui: uiSlice.reducer,
+      digits: digitsSlice.reducer,
+    },
     preloadedState: {
       locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
       auth: { me: me(), status: 'signedIn' as const },

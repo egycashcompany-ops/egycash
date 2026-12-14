@@ -18,7 +18,7 @@ import { Select } from '../../../../shared/ui/form';
 import { StatusBadge } from '../../../../shared/ui/Badge';
 import { PlusIcon } from '../../../../shared/ui/icons';
 import { toast } from '../../../../shared/ui/toast/toast-store';
-import { formatDate, localized } from '../../../../shared/lib/format';
+import { formatDate, localized, toReaderNumeral } from '../../../../shared/lib/format';
 import { useApplicationCategories, useUpdateApplicationCategory } from '../application-category-queries';
 import { useRememberedFilters } from '../../../../shared/lib/useRememberedFilters';
 
@@ -105,7 +105,7 @@ export const ApplicationCategoriesListPage = (): JSX.Element => {
   const rows = data?.items ?? [];
 
   const columns: Column<ApplicationCategoryDto>[] = [
-    { key: 'sortOrder', header: t('organization.application.sortOrder'), sortable: true, align: 'end', render: (c) => c.sortOrder },
+    { key: 'sortOrder', header: t('organization.application.sortOrder'), sortable: true, align: 'end', render: (c) => toReaderNumeral(c.sortOrder, locale) },
     { key: 'name', header: t('organization.field.name'), render: (c) => <span>{localized(c.name, locale)}</span> },
     {
       key: 'icon',

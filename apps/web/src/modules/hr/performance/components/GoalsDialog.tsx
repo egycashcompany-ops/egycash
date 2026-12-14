@@ -30,6 +30,7 @@ import {
   usePerformanceGoals,
   useProgressPerformanceGoal,
 } from '../api/performance-queries';
+import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 
 const STATUS_TONE: Record<PerformanceGoalStatus, Tone> = {
   active: 'info',
@@ -109,6 +110,7 @@ const NewGoalForm = ({
 
 const GoalRow = ({ goal }: { goal: PerformanceGoalDto }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const progress = useProgressPerformanceGoal();
   const close = useClosePerformanceGoal();
   const [progressing, setProgressing] = useState(false);
@@ -164,7 +166,7 @@ const GoalRow = ({ goal }: { goal: PerformanceGoalDto }): JSX.Element => {
           {/* The two numbers, SIDE BY SIDE and nothing between them (D9). */}
           {goal.targetValue !== null && (
             <span className="mt-1 block text-xs text-slate-600 dark:text-slate-300" dir="ltr">
-              {`${goal.currentValue ?? '—'} / ${goal.targetValue}${goal.unit === null ? '' : ` ${goal.unit}`}`}
+              {`${goal.currentValue === null ? '—' : numeral(goal.currentValue)} / ${numeral(goal.targetValue)}${goal.unit === null ? '' : ` ${goal.unit}`}`}
             </span>
           )}
           {goal.lastNote !== null && (

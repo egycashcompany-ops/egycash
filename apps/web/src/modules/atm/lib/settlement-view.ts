@@ -5,7 +5,9 @@
 // ONE WORD PER CONCEPT (DS-32): a slot is «كاسيت», a bag «شوال», a cassette seal «سيلز». Every word
 // here is an i18n key — the papers' words live in `papers/settlement-paper-wording.ts`, not here.
 import {
+  ATM_BAG_CASSETTES,
   ATM_CASSETTE_NOTES_MAX,
+  ATM_NOTES_ROUNDING,
   ATM_LAYOUT_IMPORT_OUTCOMES,
   ErrorCodes,
   bagAllocation,
@@ -73,11 +75,15 @@ export const runLabel = (run: AtmPlanRun, t: Translate): string => t(`atm.settle
 export const runFirst = (line: { run: AtmPlanRun }, key: string): string | null =>
   key === 'run' ? String(line.run) : null;
 
-/** One issue of §3.7 in the reader's words; a slot issue names its cassette. */
+/**
+ * One issue of §3.7 in the reader's words; a slot issue names its cassette, and «ليس من مضاعفات
+ * 100» takes its 100 from the rule itself (`ATM_NOTES_ROUNDING`) — a figure in the reader's digits,
+ * as the cassette's is, never one written into the text.
+ */
 export const issueText = (issue: AtmPlanLineIssue, t: Translate): string =>
   t(
     `atm.settlement.issue.${issue.code}`,
-    issue.slot === undefined ? undefined : { slot: issue.slot },
+    issue.slot === undefined ? undefined : { slot: issue.slot, step: ATM_NOTES_ROUNDING },
   );
 
 export type AtmPlanState = 'draft' | 'issued' | 'partlyIssued';
@@ -188,9 +194,25 @@ export const settlementErrorToast = (
   locale: Locale,
 ): SettlementToast => toastWords(settlementErrorText(error, t, locale), 'failed', t);
 
-/** «شوال واحد» / «شوالان (٤ كاسيتات في الشوال)» — a line has one or two bags (S-6). */
+/** One formatter for {@link serialText}, made once: Latin, grouped as the screens write it. */
+const SERIAL_FORMAT = new Intl.NumberFormat('en-US');
+
+/**
+ * A line's serial — «مسلسل 1,012» — the Note's own number: the desk types it to find the line
+ * («المسلسل أو رقم الماكينة»), the duplicate warning quotes it and the paper prints it. An
+ * IDENTIFIER (the owner's decision 5: serials keep their digits), so Latin whatever the reader
+ * chose, in both languages, and grouped as these screens have always written it.
+ */
+export const serialText = (serial: number): string => SERIAL_FORMAT.format(serial);
+
+/**
+ * «شوال واحد» / «شوالان (4 كاسيتات في الشوال)» — a line has one or two bags (S-6). The
+ * cassettes per bag are a count, in the reader's digits (`translate`'s number params).
+ */
 export const bagsText = (bags: number, t: Translate): string =>
-  t(bags > 1 ? 'atm.settlement.bags.two' : 'atm.settlement.bags.one');
+  bags > 1
+    ? t('atm.settlement.bags.two', { count: ATM_BAG_CASSETTES })
+    : t('atm.settlement.bags.one');
 
 // ── What a line is called, and how many bags it has ─────────────────────────
 

@@ -71,7 +71,7 @@ import { BOARD_FRAME, BOARD_TABLE_FILL } from '../../fleet/components/board-scro
 import { DARK_FILTER_BAR } from '../../fleet/components/dark-filter-bar';
 import { DesignCancel, DesignDialog, DesignSave } from '../../fleet/components/DesignDialog';
 import { FILTER_ICON, FilterWithIcon } from '../../fleet/components/FilterWithIcon';
-import { FleetPager } from '../../fleet/components/FleetPager';
+import { NumberedPager } from '../../../shared/ui/NumberedPager';
 import { BoardIcon, NUM, PATH } from '../../fleet/components/FuelCardBoard';
 import { useOperationsCrewList, useSaveCrewRequirementsBatch } from '../api/operations-queries';
 import { BoardFigurePill, FIGURE_TONE } from '../components/BoardFigures';
@@ -571,7 +571,7 @@ export const RequirementsPage = (): JSX.Element => {
           // The boards' pager, one slim line under the table, once the roster runs past the
           // smallest page — so a reader who chose a bigger page can still come back to it.
           <div className="shrink-0 [&>div]:!py-0" data-requirements-pager="true">
-            <FleetPager
+            <NumberedPager
               meta={shown.meta}
               pageSizeOptions={HISTORY_PAGE_SIZES}
               onPageChange={(next) => setPaging({ view, page: next, size: paging.size })}

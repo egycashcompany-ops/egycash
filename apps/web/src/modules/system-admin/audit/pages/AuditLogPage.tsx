@@ -30,7 +30,7 @@ import { BOARD_FRAME, BOARD_TABLE_FILL_LOW } from '../../../../shared/ui/board-s
 import { EmptyState } from '../../../../shared/ui/states/EmptyState';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { errorMessage } from '../../../../shared/lib/errors';
-import { formatDateTime } from '../../../../shared/lib/format';
+import { formatDateTime, toReaderNumeral } from '../../../../shared/lib/format';
 import { downloadAuditExport, useAuditLogs } from '../api/audit-api';
 import { AuditDetailPanel } from '../components/AuditDetailPanel';
 import { auditActionLabelKey, auditActions } from '../lib/audit-labels';
@@ -94,7 +94,7 @@ export const AuditLogPage = (): JSX.Element => {
     {
       key: 'changes',
       header: t('systemAdmin.audit.fields.changeCount'),
-      render: (row) => <span dir="ltr">{row.changes.length}</span>,
+      render: (row) => <span dir="ltr">{toReaderNumeral(row.changes.length, locale)}</span>,
     },
   ];
 

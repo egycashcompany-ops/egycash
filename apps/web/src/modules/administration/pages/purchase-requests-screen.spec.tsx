@@ -27,6 +27,7 @@ import { BOARD_TABLE_FILL_LOW } from '../../../shared/ui/board-scroll';
 import { PurchaseRequestSummary } from '../components/PurchaseRequestSummary';
 import { ar, headings, pageOf, renderScreen, rowOf, text } from '../screen-fixtures';
 import { requestRow } from '../purchase-request-fixtures';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { PurchaseRequestsPage } from './PurchaseRequestsPage';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -150,7 +151,7 @@ describe('the purchase-request register', () => {
     expect(text(waiting[3] ?? '')).toBe('الشئون الإدارية');
     expect(text(waiting[4] ?? '')).toBe('فرع القاهرة');
     expect(waiting[5]).toContain('whitespace-nowrap');
-    expect(text(waiting[6] ?? '')).toBe('٢');
+    expect(text(waiting[6] ?? '')).toBe('2');
     // An unnumbered draft says so on the page's side; a dash where nothing is set.
     const draft = rowOf(html, ar('administration.purchaseRequests.unnumbered'));
     expect(draft[0]).not.toContain('dir="ltr"');
@@ -435,6 +436,19 @@ describe('the register’s grouped counts', () => {
       [purchaseRequestSummaryKey(NO_FILTER), SUMMARY],
     ]);
     expect(band(html)).toEqual([
+      `12${ar('administration.purchaseRequests.summary.total')}`,
+      `3${ar('administration.purchaseRequests.status.draft')}`,
+      `7${ar('administration.purchaseRequests.status.pendingApproval')}`,
+      `2${ar('administration.purchaseRequests.status.approved')}`,
+    ]);
+    // «الأرقام»: Latin by default (above), Arabic-Indic for a reader who chose them.
+    const arabic = withReaderDigits('arab', () =>
+      render([VIEW], undefined, [
+        [purchaseRequestListKey(FIRST_PAGE), pageOf([WAITING, DRAFT])],
+        [purchaseRequestSummaryKey(NO_FILTER), SUMMARY],
+      ]),
+    );
+    expect(band(arabic)).toEqual([
       `١٢${ar('administration.purchaseRequests.summary.total')}`,
       `٣${ar('administration.purchaseRequests.status.draft')}`,
       `٧${ar('administration.purchaseRequests.status.pendingApproval')}`,
@@ -491,8 +505,8 @@ describe('the register’s grouped counts', () => {
     ]);
     // The one status chosen is the pressed view.
     expect(band(html)).toEqual([
-      `٢${ar('administration.purchaseRequests.summary.total')}`,
-      `*٢${ar('administration.purchaseRequests.status.approved')}`,
+      `2${ar('administration.purchaseRequests.summary.total')}`,
+      `*2${ar('administration.purchaseRequests.status.approved')}`,
     ]);
     expect(SOURCE).toContain('filters={filters}');
     expect(SOURCE).toContain('enabled={!waitingForDepartments}');
@@ -504,7 +518,7 @@ describe('the register’s grouped counts', () => {
   it('says a figure it could not read as a dash, never 0, and holds its place while it is read', () => {
     const failed = render([VIEW], undefined, undefined, [purchaseRequestSummaryKey(NO_FILTER)]);
     expect(band(failed)).toEqual([`—${ar('administration.purchaseRequests.summary.total')}`]);
-    expect(text(failed)).not.toContain(`٠${ar('administration.purchaseRequests.summary.total')}`);
+    expect(text(failed)).not.toContain(`0${ar('administration.purchaseRequests.summary.total')}`);
     // Not yet answered: the total's place is held, never dashed, and no status is guessed at.
     const reading = render();
     const strip = reading.slice(
@@ -663,8 +677,8 @@ describe('the register’s grouped counts', () => {
       );
     };
     // The two copies of «الشئون الإدارية» are one company department, named as the filter names it.
-    expect(list('byDepartment')).toEqual(['الشئون الإدارية:٨', 'نظم المعلومات:٤']);
-    expect(list('byMonth')).toEqual(['أكتوبر ٢٠٢٦:٤', 'نوفمبر ٢٠٢٦:٨']);
+    expect(list('byDepartment')).toEqual(['الشئون الإدارية:8', 'نظم المعلومات:4']);
+    expect(list('byMonth')).toEqual(['أكتوبر 2026:4', 'نوفمبر 2026:8']);
   });
 
   it('waits for the department names before it folds, and says so when they could not be read', () => {
@@ -691,7 +705,7 @@ describe('the register’s grouped counts', () => {
     // The months need no names, so they are listed either way.
     for (const html of [reading, failed]) {
       expect(html).toContain('data-request-figures="byMonth"');
-      expect(text(html)).toContain('نوفمبر ٢٠٢٦');
+      expect(text(html)).toContain('نوفمبر 2026');
     }
     expect(SOURCE).toContain('departments={departments.data}');
     expect(SOURCE).toContain(

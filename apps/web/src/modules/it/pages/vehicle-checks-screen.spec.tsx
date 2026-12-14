@@ -37,6 +37,7 @@ import {
 } from '../lib/vehicle-check-dashboard';
 import { VehicleCheckReport } from '../components/VehicleCheckReport';
 import { VehicleChecksPage } from './VehicleChecksPage';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
 vi.mock('react-dom', async () => {
@@ -348,7 +349,7 @@ describe('the panels, in the sample’s order', () => {
       'data-period=""',
       'data-tiles=""',
       ar('it.vehicleChecks.byDevice.title'),
-      ar('it.vehicleChecks.overdue.title', { days: '٧ أيام' }),
+      ar('it.vehicleChecks.overdue.title', { days: '7 أيام' }),
       ar('it.vehicleChecks.matrix.title'),
       // The hint, not the title: «آخر التقارير» is also inside a tile's line.
       ar('it.vehicleChecks.recent.hint'),
@@ -365,21 +366,26 @@ describe('the panels, in the sample’s order', () => {
   });
 
   it('gives the six tiles the server’s figures, in Arabic digits', () => {
+    // «الأرقام»: the reader who chose Arabic-Indic digits…
+    const arabic = withReaderDigits('arab', () => text(block(render(), 'data-tiles=""', 'div')));
+    expect(arabic).toContain(`${ar('it.vehicleChecks.tiles.reports')} ١٨٤ أرسلها ١٢ مستخدمًا`);
+    expect(arabic).toContain(`${ar('it.vehicleChecks.tiles.carsChecked')} ٦٢ من ٧١ سيارة نشطة`);
+    // …and Latin, the default.
     const tiles = text(block(html, 'data-tiles=""', 'div'));
-    expect(tiles).toContain(`${ar('it.vehicleChecks.tiles.reports')} ١٨٤ أرسلها ١٢ مستخدمًا`);
-    expect(tiles).toContain(`${ar('it.vehicleChecks.tiles.carsChecked')} ٦٢ من ٧١ سيارة نشطة`);
-    expect(tiles).toContain(`${ar('it.vehicleChecks.tiles.carsWithFaults')} ٢`);
-    expect(tiles).toContain(`${ar('it.vehicleChecks.tiles.devicesNotWorking')} ٣`);
-    expect(tiles).toContain('لم تُفحص منذ ٧ أيام ٢');
-    expect(tiles).toContain(`${ar('it.vehicleChecks.tiles.withoutPhoto')} ٤`);
+    expect(tiles).toContain(`${ar('it.vehicleChecks.tiles.reports')} 184 أرسلها 12 مستخدمًا`);
+    expect(tiles).toContain(`${ar('it.vehicleChecks.tiles.carsChecked')} 62 من 71 سيارة نشطة`);
+    expect(tiles).toContain(`${ar('it.vehicleChecks.tiles.carsWithFaults')} 2`);
+    expect(tiles).toContain(`${ar('it.vehicleChecks.tiles.devicesNotWorking')} 3`);
+    expect(tiles).toContain('لم تُفحص منذ 7 أيام 2');
+    expect(tiles).toContain(`${ar('it.vehicleChecks.tiles.withoutPhoto')} 4`);
   });
 
   it('bars each device with its count of cars «لا يعمل»', () => {
     // One digit system in the label: «داخل الخزينة ١», as the approved sample wrote it.
     expect(text(block(html, 'data-device-bar="camera7"', 'button'))).toContain(
-      'كاميرا ٧ — داخل الخزينة ١ ١',
+      'كاميرا 7 — داخل الخزينة 1 1',
     );
-    expect(text(block(html, 'data-device-bar="screen"', 'button'))).toContain('الشاشة ٠');
+    expect(text(block(html, 'data-device-bar="screen"', 'button'))).toContain('الشاشة 0');
     expect(html.match(/data-device-bar="/gu)).toHaveLength(11);
   });
 
@@ -388,7 +394,7 @@ describe('the panels, in the sample’s order', () => {
     expect(never).toContain('518');
     expect(never).toContain('أكتوبر');
     expect(never).toContain(ar('it.vehicleChecks.overdue.never'));
-    expect(text(block(html, 'data-overdue="v-160"', 'li'))).toContain('آخر فحص منذ ١١ يومًا');
+    expect(text(block(html, 'data-overdue="v-160"', 'li'))).toContain('آخر فحص منذ 11 يومًا');
     expect(html.indexOf('data-overdue="v-518"')).toBeLessThan(html.indexOf('data-overdue="v-160"'));
   });
 
@@ -403,10 +409,10 @@ describe('the panels, in the sample’s order', () => {
           'p',
         ),
       );
-    expect(none(71)).toContain(ar('it.vehicleChecks.overdue.empty', { days: '٧ أيام' }));
+    expect(none(71)).toContain(ar('it.vehicleChecks.overdue.empty', { days: '7 أيام' }));
     // No active car in the reader's view: not «every active car was checked».
     expect(none(0)).toContain(ar('it.vehicleChecks.tiles.noActiveCars'));
-    expect(none(0)).not.toContain(ar('it.vehicleChecks.overdue.empty', { days: '٧ أيام' }));
+    expect(none(0)).not.toContain(ar('it.vehicleChecks.overdue.empty', { days: '7 أيام' }));
   });
 
   it('shows each car’s latest report in Fleet’s order, with its faults counted', () => {
@@ -417,16 +423,16 @@ describe('the panels, in the sample’s order', () => {
     expect(corolla).toContain('أكتوبر');
     expect(corolla).toContain(ar('it.vehicleChecks.openReport'));
     // The eleven device heads, short, each with its full label for a pointer.
-    expect(html).toContain('title="كاميرا ٧ — داخل الخزينة ١"');
-    expect(html).toContain('>ك٧</th>');
+    expect(html).toContain('title="كاميرا 7 — داخل الخزينة 1"');
+    expect(html).toContain('>ك7</th>');
   });
 
   it('says each cell’s answer in words — the mark alone is a picture', () => {
     const row150 = block(html, 'data-matrix-row="v-150"', 'tr');
-    expect(row150).toContain('role="img" aria-label="كاميرا ٧ — داخل الخزينة ١: لا يعمل"');
+    expect(row150).toContain('role="img" aria-label="كاميرا 7 — داخل الخزينة 1: لا يعمل"');
     expect(row150).toContain('aria-label="الشاشة: يعمل"');
     const row1003 = block(html, 'data-matrix-row="v-1003"', 'tr');
-    expect(row1003).toContain('aria-label="كاميرا ٨ — داخل الخزينة ٢: لم يُفحص"');
+    expect(row1003).toContain('aria-label="كاميرا 8 — داخل الخزينة 2: لم يُفحص"');
     // Every one of the eleven cells of every row says so.
     expect(html.match(/role="img" aria-label="/gu)).toHaveLength(11 * LATEST.length);
   });
@@ -477,7 +483,7 @@ describe('the panels, in the sample’s order', () => {
 
   it('pages the reports with the app’s pager, on the server', () => {
     expect(text(html)).toContain(
-      ar('common.pagination.showing', { from: '١', to: '١٢', total: '٢٥' }),
+      ar('common.pagination.showing', { from: '1', to: '12', total: '25' }),
     );
     expect(SOURCE).toContain('onPageChange={(next) => patch({ page: String(next) }, false)}');
   });
@@ -510,7 +516,7 @@ describe('the filters and the URL', () => {
   it('ask the server for the period and the branch the URL names', () => {
     // 37 reports — NARROWED's figure, which only the 30-day, أكتوبر request answers.
     expect(text(block(html, 'data-tiles=""', 'div'))).toContain(
-      `${ar('it.vehicleChecks.tiles.reports')} ٣٧`,
+      `${ar('it.vehicleChecks.tiles.reports')} 37`,
     );
   });
 
@@ -526,7 +532,7 @@ describe('the filters and the URL', () => {
     expect(faultsBox(render())).not.toContain('checked=""');
     expect(faultsBox(render())).not.toBe('');
     expect(text(block(html, 'data-device-chip="camera7"', 'span'))).toContain(
-      'الجهاز: كاميرا ٧ — داخل الخزينة ١',
+      'الجهاز: كاميرا 7 — داخل الخزينة 1',
     );
     expect(html).toContain(`aria-label="${ar('it.vehicleChecks.filters.clearDevice')}"`);
   });
@@ -648,19 +654,19 @@ describe('the report’s side panel', () => {
     expect(words).toContain(ar('it.vehicleChecks.report.title', { code: 'كورولا 1' }));
     expect(words).toContain('أكتوبر');
     expect(words).toContain('شريف ممدوح فاروق');
-    expect(words).toContain('٩ يعمل');
-    expect(words).toContain('٢ لا يعمل');
-    expect(words).toContain('٠ لم يُفحص');
+    expect(words).toContain('9 يعمل');
+    expect(words).toContain('2 لا يعمل');
+    expect(words).toContain('0 لم يُفحص');
   });
 
   it('lists the eleven devices, each with its answer', () => {
     expect(html.match(/data-report-device="/gu)).toHaveLength(11);
     expect(text(block(html, 'data-report-device="dvr"', 'li'))).toContain('DVR لا يعمل');
     expect(text(block(html, 'data-report-device="camera1"', 'li'))).toContain(
-      'كاميرا ١ — أمام المركبة يعمل',
+      'كاميرا 1 — أمام المركبة يعمل',
     );
     expect(text(block(html, 'data-report-device="camera7"', 'li'))).toContain(
-      'كاميرا ٧ — داخل الخزينة ١ يعمل',
+      'كاميرا 7 — داخل الخزينة 1 يعمل',
     );
   });
 

@@ -5,8 +5,14 @@
 // revert asked in gold's own modal rather than the browser's.
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { type GoldDocumentStatus, type GoldTransferDto, type PageMeta } from '@ecms/contracts';
+import {
+  type GoldDocumentStatus,
+  type GoldTransferDto,
+  type Locale,
+  type PageMeta,
+} from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
 import { Can } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
@@ -24,7 +30,7 @@ import { BranchTag } from '../components/BranchTag';
 import { TransferEditorDialog } from '../components/TransferEditorDialog';
 import { docStatusLabel, docStatusTone, metalOptions } from '../components/gold-labels';
 import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
-import { fmtDate, fmtWeightValue } from '../lib/gold-format';
+import { fmtCount, fmtDate, fmtWeightValue } from '../lib/gold-format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
@@ -86,6 +92,7 @@ const EditorLoader = ({
 
 export const GoldTransfersPage = (): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
   const search = sp.get('q') ?? '';
@@ -130,7 +137,11 @@ export const GoldTransfersPage = (): JSX.Element => {
   };
 
   const columns: Column<GoldTransferDto>[] = [
-    { key: 'transferDate', header: t('gold.common.date'), render: (r) => fmtDate(r.transferDate) },
+    {
+      key: 'transferDate',
+      header: t('gold.common.date'),
+      render: (r) => fmtDate(r.transferDate, locale),
+    },
     {
       key: 'transferNumber',
       header: t('gold.transfers.number'),
@@ -159,7 +170,7 @@ export const GoldTransfersPage = (): JSX.Element => {
         </span>
       ),
     },
-    { key: 'barsCount', header: t('gold.common.bars'), render: (r) => r.barsCount },
+    { key: 'barsCount', header: t('gold.common.bars'), render: (r) => fmtCount(r.barsCount) },
     {
       key: 'totalWeight',
       header: t('gold.common.weight'),

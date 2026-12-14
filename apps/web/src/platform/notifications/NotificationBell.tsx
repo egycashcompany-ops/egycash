@@ -28,6 +28,7 @@ import { useT } from '../localization/useT';
 import { useOnClickOutside } from '../../shared/lib/useOnClickOutside';
 import { BellIcon, InboxIcon } from '../../shared/ui/icons';
 import { cn } from '../../shared/lib/cn';
+import { useReaderNumeral } from '../../shared/lib/figure-scope';
 import {
   listNotifications,
   markAllNotificationsRead,
@@ -50,6 +51,7 @@ const PREVIEW_SIZE = 8;
 
 export const NotificationBell = (): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const signedIn = useAppSelector((state) => state.auth.status === 'signedIn');
   const navigate = useNavigate();
@@ -143,7 +145,8 @@ export const NotificationBell = (): JSX.Element => {
         <BellIcon />
         {unread > 0 && (
           <span className="absolute end-1.5 top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-semibold text-white">
-            {unread > 9 ? '9+' : unread}
+            {/* The badge is a count, so it is in the reader's digits («الأرقام»): «9+» / «٩+». */}
+            {unread > 9 ? `${numeral(9)}+` : numeral(unread)}
           </span>
         )}
       </button>

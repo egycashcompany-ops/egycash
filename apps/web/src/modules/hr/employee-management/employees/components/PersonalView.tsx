@@ -6,7 +6,7 @@ import { type EmployeePersonalDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
 import { Card, CardBody, CardHeader } from '../../../../../shared/ui/Card';
-import { formatDate } from '../../../../../shared/lib/format';
+import { formatDate, toReaderNumeral } from '../../../../../shared/lib/format';
 
 const Row = ({ label, children }: { label: string; children: ReactNode }): JSX.Element => (
   <div>
@@ -44,7 +44,11 @@ export const PersonalView = ({ personal }: { personal: EmployeePersonalDto }): J
             </Row>
             <Row label={t('applicants.form.religion')}>{dash(personal.religion)}</Row>
             <Row label={t('applicants.form.nationalIdExpiry')}>{date(personal.nationalIdExpiry)}</Row>
-            <Row label={t('applicants.form.dependents')}>{dash(personal.dependentsCount)}</Row>
+            <Row label={t('applicants.form.dependents')}>
+              {personal.dependentsCount === null
+                ? '—'
+                : toReaderNumeral(personal.dependentsCount, locale)}
+            </Row>
             <Row label={t('employees.personal.placeOfBirth')}>{dash(personal.placeOfBirth)}</Row>
           </dl>
         </CardBody>

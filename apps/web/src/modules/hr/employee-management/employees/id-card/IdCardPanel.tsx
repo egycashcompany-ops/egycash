@@ -20,6 +20,7 @@ import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { cn } from '../../../../../shared/lib/cn';
 import { errorMessage } from '../../../../../shared/lib/errors';
 import { formatDate } from '../../../../../shared/lib/format';
+import { useReaderNumeral } from '../../../../../shared/lib/figure-scope';
 import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../../../shared/ui/states/ErrorState';
 import { useEmployeePhotoUrl } from '../api/employee-photo';
@@ -48,31 +49,36 @@ const Step = ({
   state: 'done' | 'current' | 'ahead';
   title: string;
   children?: React.ReactNode;
-}): JSX.Element => (
-  <li className="flex flex-wrap items-center justify-between gap-2">
-    <div className="flex items-center gap-2.5">
-      <span
-        className={cn(
-          'grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold',
-          state === 'done' && 'bg-emerald-500 text-white',
-          state === 'current' && 'bg-brand-600 text-white ring-4 ring-brand-500/20',
-          state === 'ahead' && 'bg-slate-200 text-slate-500 dark:bg-slate-700 dark:text-slate-300',
-        )}
-      >
-        {state === 'done' ? <CheckIcon className="h-4 w-4" /> : n}
-      </span>
-      <span
-        className={cn(
-          'text-sm',
-          state === 'ahead' ? 'text-slate-500 dark:text-slate-400' : 'font-medium',
-        )}
-      >
-        {title}
-      </span>
-    </div>
-    {children}
-  </li>
-);
+}): JSX.Element => {
+  // The step's number in the reader's digits («الأرقام»).
+  const numeral = useReaderNumeral();
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2.5">
+        <span
+          className={cn(
+            'grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold',
+            state === 'done' && 'bg-emerald-500 text-white',
+            state === 'current' && 'bg-brand-600 text-white ring-4 ring-brand-500/20',
+            state === 'ahead' &&
+              'bg-slate-200 text-slate-500 dark:bg-slate-700 dark:text-slate-300',
+          )}
+        >
+          {state === 'done' ? <CheckIcon className="h-4 w-4" /> : numeral(n)}
+        </span>
+        <span
+          className={cn(
+            'text-sm',
+            state === 'ahead' ? 'text-slate-500 dark:text-slate-400' : 'font-medium',
+          )}
+        >
+          {title}
+        </span>
+      </div>
+      {children}
+    </li>
+  );
+};
 
 export const IdCardPanel = ({
   employee,

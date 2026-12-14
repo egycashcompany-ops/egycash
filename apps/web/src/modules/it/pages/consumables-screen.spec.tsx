@@ -335,7 +335,7 @@ describe('the consumables register', () => {
     expect(row).toContain('المهندسين');
     expect(row).toContain('قطعة');
     // On hand, issued, scrapped, minimum — in the reader's digits.
-    for (const figure of ['١٣', '٤', '١', '٥']) expect(row).toContain(figure);
+    for (const figure of ['13', '4', '1', '5']) expect(row).toContain(figure);
   });
 
   it('marks an item at its minimum in words as well as colour — and only that item', () => {
@@ -503,7 +503,7 @@ describe('the consumables ledger («حركات المستهلكات»)', () => {
     );
     expect(row).toContain(ar('it.consumables.kind.issued'));
     // Out of the store: the sign is the kind's.
-    expect(row).toMatch(/data-movement-qty="issued"[^>]*>−٢</u);
+    expect(row).toMatch(/data-movement-qty="issued"[^>]*>−2</u);
     expect(row).toContain('href="/it/employees/e-1"');
     expect(row).toContain('محمد أحمد علي (9910052)');
     expect(row).toContain('href="/it/assets/a-12"');
@@ -542,7 +542,7 @@ describe('the consumables ledger («حركات المستهلكات»)', () => {
     const body = tableBody(ledger({ rows: [SENT, ARRIVED] }));
     const out = rowOf(body, 'data-movement-qty="transferredOut"');
     expect(out).toContain(ar('it.consumables.kind.transferredOut'));
-    expect(out).toMatch(/data-movement-qty="transferredOut"[^>]*>−٥</u);
+    expect(out).toMatch(/data-movement-qty="transferredOut"[^>]*>−5</u);
     expect(out).toContain('إلى فرع أكتوبر');
     expect(out).toMatch(/<bdi[^>]*dir="ltr"[^>]*>CON-00031<\/bdi>/u);
     // No person and no paper: the ledger is the record.
@@ -550,7 +550,7 @@ describe('the consumables ledger («حركات المستهلكات»)', () => {
     expect(out).not.toContain('data-receipt-print');
     const into = rowOf(body, 'data-movement-qty="transferredIn"');
     expect(into).toContain(ar('it.consumables.kind.transferredIn'));
-    expect(into).toMatch(/data-movement-qty="transferredIn"[^>]*>\+٥</u);
+    expect(into).toMatch(/data-movement-qty="transferredIn"[^>]*>\+5</u);
     expect(into).toContain('من فرع المهندسين');
     expect(into).toContain('CON-00004');
   });

@@ -691,7 +691,8 @@ const LayoutDialog = ({
         </div>
 
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          {t('gold.vaultSettings.rangeHint', { from, to, count: total })}
+          {/* A drawer's number is its label (decision 5): Latin, as the preview's cells write it. */}
+          {t('gold.vaultSettings.rangeHint', { from: String(from), to: String(to), count: total })}
         </p>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -766,7 +767,7 @@ const LayoutDialog = ({
               ? t('gold.vaultSettings.reshapeAvailable')
               : t('gold.vaultSettings.reshapeBlocked', {
                   count: vault.drawerCount,
-                  start: existingStart,
+                  start: String(existingStart),
                 })}
           </p>
         )}
@@ -776,8 +777,8 @@ const LayoutDialog = ({
             <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">
               {t('gold.vaultSettings.previewTitle', {
                 count: previewData.count,
-                from: previewData.from ?? 0,
-                to: previewData.to ?? 0,
+                from: String(previewData.from ?? 0),
+                to: String(previewData.to ?? 0),
               })}
             </p>
             <div className="space-y-1 overflow-x-auto pb-2">

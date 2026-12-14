@@ -10,7 +10,10 @@
 //   · the Note's print stamp keeps its own explicit `m/d/yy h:mm:ss` (`Print!G72`, `=NOW()`): Excel's
 //     `h` with no AM/PM is the 24-hour clock;
 //   · a run's time is the 12-hour clock with «ص» / «م» on an Arabic paper, AM / PM in English.
+// A paper is a file the browser makes, so it is built inside `withLatinFigures` and is Latin for
+// everyone; the same day or time on a SCREEN is in the reader's digits («الأرقام»).
 import { type AtmPlanRun, type Locale } from '@ecms/contracts';
+import { toReaderDigits, toReaderNumeral } from '../../../shared/lib/format';
 import { cairoDay, cairoToday } from './operation-view';
 
 export { cairoDay, cairoToday };
@@ -32,10 +35,13 @@ export const nextDay = (day: string): string => {
 /** Tomorrow in Cairo — the plan page's default (DS-25: plans are built the evening before). */
 export const cairoTomorrow = (now: Date = new Date()): string => nextDay(cairoDay(now));
 
-/** 'YYYY-MM-DD' → 'd/m/yyyy', the papers' date. */
-export const formatPaperDate = (day: string): string => {
+/**
+ * 'YYYY-MM-DD' → 'd/m/yyyy', the papers' date. A screen that shows it passes its locale and gets
+ * the reader's digits («الأرقام»); a paper is built inside `withLatinFigures`, so it stays Latin.
+ */
+export const formatPaperDate = (day: string, locale: Locale = 'ar'): string => {
   const [y, m, d] = parts(day);
-  return `${String(d)}/${String(m)}/${String(y)}`;
+  return toReaderDigits(`${String(d)}/${String(m)}/${String(y)}`, locale);
 };
 
 const cairoStamp = new Intl.DateTimeFormat('en-US', {
@@ -60,7 +66,10 @@ export const formatPaperTimestamp = (instant: string | Date): string => {
 /** The Arabic papers' 12-hour markers: «ص» before noon, «م» after. */
 const AR_MARKERS = { am: 'ص', pm: 'م' } as const;
 
-/** 'HH:mm' → '9:00 م' (ar) / '9:00 PM' (en); null or anything else → ''. */
+/**
+ * 'HH:mm' → '9:00 م' (ar) / '9:00 PM' (en); null or anything else → ''. In the reader's digits on a
+ * screen, Latin on a paper (built inside `withLatinFigures`).
+ */
 export const formatTime12 = (time: string | null, locale: Locale): string => {
   const match = time === null ? null : /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
   if (match === null) return '';
@@ -68,7 +77,7 @@ export const formatTime12 = (time: string | null, locale: Locale): string => {
   const pm = hour >= 12;
   const h12 = hour % 12 === 0 ? 12 : hour % 12;
   const marker = locale === 'ar' ? AR_MARKERS[pm ? 'pm' : 'am'] : pm ? 'PM' : 'AM';
-  return `${String(h12)}:${match[2] ?? '00'} ${marker}`;
+  return toReaderDigits(`${String(h12)}:${match[2] ?? '00'} ${marker}`, locale);
 };
 
 /**
@@ -77,5 +86,6 @@ export const formatTime12 = (time: string | null, locale: Locale): string => {
  */
 export const runCompact = (run: AtmPlanRun, time: string | null, locale: Locale = 'ar'): string => {
   const at = formatTime12(time, locale);
-  return at === '' ? String(run) : `${String(run)} · ${at}`;
+  const runText = toReaderNumeral(run, locale);
+  return at === '' ? runText : `${runText} · ${at}`;
 };

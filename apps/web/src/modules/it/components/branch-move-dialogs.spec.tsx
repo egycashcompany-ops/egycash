@@ -173,7 +173,7 @@ describe('«نقل إلى فرع» — the assets', () => {
   it('offers no branch they all already sit in, and waits for a branch to be chosen', () => {
     expect(html).not.toContain('<option value="b-hq"');
     expect(html).toContain('<option value="b-oct"');
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?نقل \(٢\)/u);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?نقل \(2\)/u);
   });
 
   it('says nothing about custody when nothing held moves', () => {
@@ -229,7 +229,7 @@ describe('«نقل إلى فرع» — only the branches the server says the cus
       expect(html).not.toContain('<option value="b-oct"');
       expect(html).not.toContain('<option value="b-alex"');
       expect(html).toMatch(/<select[^>]*disabled=""/u);
-      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?نقل \(١\)/u);
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?نقل \(1\)/u);
     }
   });
 
@@ -239,7 +239,7 @@ describe('«نقل إلى فرع» — only the branches the server says the cus
     expect(html).toContain(ar('common.loading'));
     expect(html).not.toContain('<option value="b-');
     expect(html).toMatch(/<select[^>]*disabled=""/u);
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?نقل \(١\)/u);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?نقل \(1\)/u);
   });
 });
 
@@ -281,7 +281,7 @@ describe('«تحويل إلى فرع» — the items', () => {
   it('asks how many of each, empty until answered and bounded by what the store holds', () => {
     const mice = rowOf(html, 'data-transfer-line="c-1"');
     expect(mice).toContain('CON-00004');
-    expect(mice).toContain('الرصيد الحالي: ١٠ قطعة');
+    expect(mice).toContain('الرصيد الحالي: 10 قطعة');
     expect(mice).toMatch(/<input[^>]*type="number"[^>]*max="10"[^>]*value=""/u);
   });
 

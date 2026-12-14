@@ -137,6 +137,7 @@ import { CATALOG_PANEL_ID, CatalogKindCards, catalogTabId } from '../components/
 import { CatalogToolbar } from '../components/CatalogToolbar';
 import { ADD_BUTTON, BOARD_TABLE_LOOK, BRAND_BUTTON } from '../components/ShipmentsBoard';
 import { SHIFT_TYPE_LIST } from '../lib/crew-plan';
+import { toReaderNumeral } from '../../../shared/lib/format';
 
 export const OPERATIONS_CATALOG_KINDS = [
   'banks',
@@ -523,7 +524,8 @@ export const CatalogsPage = (): JSX.Element => {
     {
       key: 'sortOrder',
       header: t('operations.catalogs.bank.sortOrder'),
-      render: (row) => (row.sortOrder === null ? '—' : <Figure>{row.sortOrder}</Figure>),
+      render: (row) =>
+        row.sortOrder === null ? '—' : <Figure>{toReaderNumeral(row.sortOrder, locale)}</Figure>,
     },
     {
       key: 'status',

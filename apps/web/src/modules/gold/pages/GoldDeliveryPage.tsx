@@ -9,8 +9,10 @@ import {
   type GoldDeliveryReceiptDto,
   type GoldDocumentStatus,
   type PageMeta,
+  type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
 import { Can } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
@@ -29,7 +31,7 @@ import { DeliveryEditorDialog } from '../components/DeliveryEditorDialog';
 import { docStatusLabel, docStatusTone, metalOptions } from '../components/gold-labels';
 import { useGoldConfirm, type GoldConfirmOptions } from '../components/GoldConfirm';
 import { useGoldCompanyOptions } from '../components/useGoldCompanyOptions';
-import { fmtDate, fmtWeightValue } from '../lib/gold-format';
+import { fmtCount, fmtDate, fmtWeightValue } from '../lib/gold-format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
@@ -91,6 +93,7 @@ const EditorLoader = ({
 
 export const GoldDeliveryPage = (): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
   const search = sp.get('q') ?? '';
@@ -138,7 +141,11 @@ export const GoldDeliveryPage = (): JSX.Element => {
   };
 
   const columns: Column<GoldDeliveryReceiptDto>[] = [
-    { key: 'receiptDate', header: t('gold.common.date'), render: (r) => fmtDate(r.receiptDate) },
+    {
+      key: 'receiptDate',
+      header: t('gold.common.date'),
+      render: (r) => fmtDate(r.receiptDate, locale),
+    },
     {
       key: 'receiptNumber',
       // «رقم الأمر» on the list; the editor's field keeps the longer «رقم أمر الخروج», as gold's did.
@@ -158,7 +165,7 @@ export const GoldDeliveryPage = (): JSX.Element => {
       ),
     },
     { key: 'company', header: t('gold.delivery.owner'), render: (r) => r.companyName ?? '—' },
-    { key: 'barsCount', header: t('gold.common.bars'), render: (r) => r.barsCount },
+    { key: 'barsCount', header: t('gold.common.bars'), render: (r) => fmtCount(r.barsCount) },
     {
       key: 'totalWeight',
       header: t('gold.common.weight'),

@@ -18,6 +18,7 @@ import { type Locale } from '@ecms/contracts';
 import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { uiSlice } from '../../store/uiSlice';
+import { digitsSlice } from '../../store/digitsSlice';
 import { translate } from '../localization/i18n';
 import { LoginPage, SwitchAccountStep } from './LoginPage';
 
@@ -25,7 +26,12 @@ const LOCALES: Locale[] = ['en', 'ar'];
 
 const render = (node: JSX.Element, locale: Locale = 'en'): string => {
   const store = configureStore({
-    reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
+    reducer: {
+      locale: localeSlice.reducer,
+      auth: authSlice.reducer,
+      ui: uiSlice.reducer,
+      digits: digitsSlice.reducer,
+    },
     preloadedState: {
       locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
       auth: { me: null, status: 'signedOut' as const },

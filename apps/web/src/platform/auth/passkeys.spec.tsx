@@ -33,6 +33,7 @@ import { bufferToBase64URLString } from '@simplewebauthn/browser';
 import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { uiSlice } from '../../store/uiSlice';
+import { digitsSlice } from '../../store/digitsSlice';
 import { translate } from '../localization/i18n';
 import { ApiError } from '../../shared/lib/api-client';
 import { LOGIN_FAILURE_KEYS } from './login-failure';
@@ -199,7 +200,12 @@ const me = (): MeDto => ({
 
 const render = (node: JSX.Element, seed: (qc: QueryClient) => void = () => undefined): string => {
   const store = configureStore({
-    reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
+    reducer: {
+      locale: localeSlice.reducer,
+      auth: authSlice.reducer,
+      ui: uiSlice.reducer,
+      digits: digitsSlice.reducer,
+    },
     preloadedState: {
       locale: { locale: 'en' as const, dir: 'ltr' as const },
       auth: { me: me(), status: 'signedIn' as const },

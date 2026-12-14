@@ -32,7 +32,7 @@ import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
 import { cn } from '../../../../shared/lib/cn';
 import { buildQuery, getPage } from '../../../../shared/lib/api-client';
-import { localized } from '../../../../shared/lib/format';
+import { localized, toReaderNumeral } from '../../../../shared/lib/format';
 import { CheckIcon, CloseIcon } from '../../../../shared/ui/icons';
 import { useWorkflowState } from './useWorkflowMutation';
 import { useInterviewStages } from '../interviews/api/interview-queries';
@@ -246,7 +246,7 @@ export const ApplicantStepBar = ({
                 ) : s.state === 'skipped' ? (
                   '–'
                 ) : (
-                  i + 1
+                  toReaderNumeral(i + 1, locale)
                 )}
               </span>
               {s.label}

@@ -290,7 +290,7 @@ afterEach(() => {
 });
 
 describe('a sign-out forgets the account on this browser', () => {
-  it('clears the per-account keys, and the theme, the language and the branch stay', async () => {
+  it('clears the per-account keys, and the theme, the language, the digits and the branch stay', async () => {
     serveBrowser().signedInAs('u1');
     const tab = await openTab();
     tab.setAccessToken('token-1-0');
@@ -302,6 +302,7 @@ describe('a sign-out forgets the account on this browser', () => {
       'ecms.session.lastActivityAt',
       'ecms.theme',
       'ecms.locale',
+      'ecms.digits',
       'ecms.activeBranch',
       'ecms.nav.recent.u2',
     ]) {
@@ -314,6 +315,8 @@ describe('a sign-out forgets the account on this browser', () => {
       'ecms.activeBranch',
       // Kept on purpose: an unsaved draft is offered back to its own author only (DM-29).
       'ecms.atmMap.zoneDraft.u1.b1',
+      // «الأرقام»: the login screen keeps the last choice, as it keeps the theme and the language.
+      'ecms.digits',
       'ecms.locale',
       // Another account's history is not this one's to forget.
       'ecms.nav.recent.u2',

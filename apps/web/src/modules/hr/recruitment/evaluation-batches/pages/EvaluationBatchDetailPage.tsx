@@ -20,7 +20,7 @@ import { useAppSelector } from '../../../../../store';
 import { PageContainer, PageHeader } from '../../../../../platform/layout/PageContainer';
 import { Card, CardBody, CardHeader } from '../../../../../shared/ui/Card';
 import { Button } from '../../../../../shared/ui/Button';
-import { Can } from '../../../../../platform/rbac/Can';
+import { Can, useCan } from '../../../../../platform/rbac/Can';
 import { Combobox } from '../../../../../shared/ui/Combobox';
 
 /** The governorates as the applicant form offers them. */
@@ -107,6 +107,11 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   // «إضافة شخص للكشف» — somebody put on THIS security-check list by hand (never an applicant).
   const [manualOpen, setManualOpen] = useState(false);
   const removeManual = useRemoveBatchManualEntry(id);
+  // Each with its own key (on top of the batch's own rules): putting people on the list and taking
+  // them off; seeing their card photo.
+  const can = useCan();
+  const mayAddToList = can('securityCheck.addToList');
+  const mayViewManualCard = can('securityCheck.viewIdCard');
 
   const items = useMemo(() => batch?.items ?? [], [batch]);
   const rowIds = useMemo(() => items.filter((i) => i.result !== 'voided').map((i) => i.applicantId), [items]);
@@ -380,7 +385,7 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
         ]}
         actions={
           <div className="flex flex-wrap gap-2">
-            {isSecurityCheck && !terminal && (
+            {isSecurityCheck && !terminal && mayAddToList && (
               <Button variant="secondary" onClick={() => setManualOpen(true)}>
                 <PlusIcon className="h-4 w-4" />
                 {t('batches.manual.open')}
@@ -690,7 +695,7 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                         <td className="px-3 py-2">{e.motherName}</td>
                         <td className="px-3 py-2">
                           <div className="flex justify-end gap-1">
-                            {e.cardFileId !== null && (
+                            {e.cardFileId !== null && mayViewManualCard && (
                               <Button
                                 size="icon"
                                 variant="ghost"
@@ -701,7 +706,7 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                                 <EyeIcon className="h-4 w-4" />
                               </Button>
                             )}
-                            {!terminal && (
+                            {!terminal && mayAddToList && (
                               <Button
                                 size="icon"
                                 variant="ghost"
@@ -887,7 +892,7 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
         </Field>
       </Dialog>
 
-      {isSecurityCheck && !terminal && (
+      {isSecurityCheck && !terminal && mayAddToList && (
         <ManualEntryDialog
           batchId={batch.id}
           version={batch.version}

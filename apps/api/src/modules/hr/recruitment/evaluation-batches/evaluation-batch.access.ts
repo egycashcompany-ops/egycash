@@ -100,3 +100,29 @@ export const batchViewScope = async (ctx: AuthContext, id: string): Promise<Scop
 
 export const batchManageScope = async (ctx: AuthContext, id: string): Promise<ScopeSelector> =>
   phaseManageScope(ctx, await assertPhaseManage(ctx, await phaseIdOf(id)));
+
+/**
+ * «إضافة شخص للكشف» — putting a person on a security-check list by hand, or taking them off.
+ *
+ * Its own key, required ON TOP of managing the batch, never instead of it: the batch's manage rule
+ * (and its branch / department scope) still decides WHICH batches, and this key decides whether
+ * the caller may put a stranger on the sheet that goes to the security authority at all. The
+ * generic `evaluation.manage` superset does not stand in for it. Held by the system administrator
+ * (who holds the whole catalogue) until someone is granted it by hand.
+ */
+export const ADD_TO_LIST_PERMISSION = 'securityCheck.addToList';
+
+/**
+ * The national-ID card photo of a person added by hand — on top of seeing the batch. Seeing the
+ * list (name, job, masked ID) is not seeing the card. Applicant cards are not governed by it.
+ */
+export const VIEW_ID_CARD_PERMISSION = 'securityCheck.viewIdCard';
+
+/** Refuses (403) a caller who may manage the batch but not add people to its list. */
+export const assertCanAddToList = (ctx: AuthContext): void => {
+  if (!hasPermission(ctx, ADD_TO_LIST_PERMISSION)) throw new ForbiddenError();
+};
+
+export const canViewManualIdCard = (ctx: AuthContext): boolean =>
+  hasPermission(ctx, VIEW_ID_CARD_PERMISSION);
+

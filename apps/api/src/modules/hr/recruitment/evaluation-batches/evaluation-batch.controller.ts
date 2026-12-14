@@ -39,6 +39,7 @@ import {
   anyPhaseViewScope,
   assertPhaseManage,
   assertPhaseView,
+  assertCanAddToList,
   batchManageScope,
   batchViewScope,
   canViewAnyPhase,
@@ -199,7 +200,9 @@ type EntryParam = { id: string; entryId: string };
 export const addEvaluationBatchManualEntry = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const { body, params } = validated<AddBatchManualEntry, never, IdParam>(req);
+  // The batch's own manage rule first (which batches, at what scope), then the list's own key.
   const scope = await batchManageScope(ctx, params.id);
+  assertCanAddToList(ctx);
   const card = req.file === undefined ? null : binaryOf(req);
   created(res, toEvaluationBatchDto(await evaluationBatchService.addManualEntry(ctx, params.id, body, card, scope)));
 };
@@ -208,6 +211,7 @@ export const removeEvaluationBatchManualEntry = async (req: Request, res: Respon
   const ctx = authContext(req);
   const { body, params } = validated<RemoveBatchManualEntry, never, EntryParam>(req);
   const scope = await batchManageScope(ctx, params.id);
+  assertCanAddToList(ctx);
   ok(
     res,
     toEvaluationBatchDto(

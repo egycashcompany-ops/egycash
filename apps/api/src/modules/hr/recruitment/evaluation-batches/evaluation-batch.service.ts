@@ -64,6 +64,15 @@ import {
 
 const entityRef = (id: string) => ({ moduleId: 'hr', entityType: 'evaluationBatch', entityId: id });
 
+/**
+ * The tag a hand-added person's card is filed with, beside `entry:<entryId>`. The card stays filed
+ * under the batch after the person is taken off the list, so «is it a current entry's card» alone
+ * would hand a removed person's card to anyone who can see the batch; the tag keeps it behind
+ * `securityCheck.viewIdCard` for good (`recruitment-files.ts`).
+ */
+export const MANUAL_CARD_TAG = 'manualEntryCard';
+export const manualCardEntryTag = (entryId: string): string => `entry:${entryId}`;
+
 /** The one phase whose printed form carries a mother's name (see `evaluation-batch-package.ts`). */
 const SECURITY_CHECK_PHASE_KEY = 'securityCheck';
 
@@ -648,6 +657,7 @@ class EvaluationBatchService {
         { field: 'nationalId', code: 'DUPLICATE', message: 'this national ID is already on the list' },
       ]);
     }
+    const entryId = new Types.ObjectId();
     const file =
       card === null
         ? null
@@ -660,12 +670,13 @@ class EvaluationBatchService {
               categoryId: await resolveEvaluationBatchCategoryId(),
               displayName: `${before.code} card — ${input.name}`,
               visibility: 'private',
-              tags: [],
+              // Marks the file as a hand-added person's card for good — see `MANUAL_CARD_TAG`.
+              tags: [MANUAL_CARD_TAG, manualCardEntryTag(String(entryId))],
             },
             card,
           );
     const entry = {
-      _id: new Types.ObjectId(),
+      _id: entryId,
       name: input.name.trim(),
       position: input.position === undefined || input.position.trim() === '' ? null : input.position.trim(),
       nationalId,

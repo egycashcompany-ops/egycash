@@ -12,7 +12,10 @@
 //   · `applicant` / `applicantDocuments` → `applicant.view` or `applicantDocument.view`, and the
 //     applicant must be inside the caller's data scope;
 //   · `hiringDocuments`                  → `hiringDocuments.view`;
-//   · `evaluationBatch`                  → the batch's own view rule (phase grant + scope).
+//   · `evaluationBatch`                  → the batch's own view rule (phase grant + scope); and
+//     the national-ID card of a person added to a security-check list BY HAND also needs
+//     `securityCheck.viewIdCard` — without it, «not found».
+//     Applicant cards are not governed by it.
 // Anything else is «not found». The Files service's own checks (virus scan, the ADR-023 entity
 // authorizers) still run with the caller's real permissions; only the generic `file.download` is
 // supplied, the same way a module's own endpoint does through `readEntityOwnedBuffer`.
@@ -24,8 +27,8 @@ import { asyncHandler, validate, validated } from '../../../platform/web';
 import { NotFoundError } from '../../../shared/errors';
 import { hasPermission, scopeSelector, type AuthContext } from '../../../shared/types';
 import { applicantService } from './applicants';
-import { evaluationBatchService } from './evaluation-batches';
-import { batchViewScope } from './evaluation-batches/evaluation-batch.access';
+import { evaluationBatchService, MANUAL_CARD_TAG, type EvaluationBatchDoc } from './evaluation-batches';
+import { batchViewScope, canViewManualIdCard } from './evaluation-batches/evaluation-batch.access';
 
 const APPLICANT_TYPES = new Set(['applicant', 'applicantDocuments']);
 
@@ -35,11 +38,14 @@ const withDownload = (ctx: AuthContext): AuthContext => ({
   permissions: { ...ctx.permissions, 'file.download': 'organization' },
 });
 
-/** May this caller see the record `entityRef` names? Throws «not found» when not. */
+/**
+ * May this caller see the record `entityRef` names? Throws «not found» when not. A batch's file
+ * answers with the batch, so the card rule below can look at its hand-added people.
+ */
 const assertOwnerVisible = async (
   ctx: AuthContext,
   ref: { moduleId: string; entityType: string; entityId: string },
-): Promise<void> => {
+): Promise<EvaluationBatchDoc | null> => {
   if (ref.moduleId !== 'hr') throw new NotFoundError();
   if (APPLICANT_TYPES.has(ref.entityType)) {
     const key = hasPermission(ctx, 'applicant.view')
@@ -49,17 +55,36 @@ const assertOwnerVisible = async (
         : null;
     if (key === null) throw new NotFoundError();
     await applicantService.getById(ref.entityId, scopeSelector(ctx, key));
-    return;
+    return null;
   }
   if (ref.entityType === 'hiringDocuments') {
     if (!hasPermission(ctx, 'hiringDocuments.view')) throw new NotFoundError();
-    return;
+    return null;
   }
   if (ref.entityType === 'evaluationBatch') {
-    await evaluationBatchService.getById(ref.entityId, await batchViewScope(ctx, ref.entityId));
-    return;
+    return evaluationBatchService.getById(ref.entityId, await batchViewScope(ctx, ref.entityId));
   }
   throw new NotFoundError();
+};
+
+/**
+ * Is this batch file the national-ID card of a person added to the list by hand? A current entry's
+ * card is found by its id; one whose person was since taken off the list is still known by the tag
+ * it was filed with (`MANUAL_CARD_TAG`, `entry:<id>`), so removing a person never hands their card
+ * to everyone who can see the batch.
+ */
+const manualCardOf = (
+  batch: EvaluationBatchDoc,
+  fileId: string,
+  tags: readonly string[],
+): { entryId: string | null; entry: EvaluationBatchDoc['manualEntries'][number] | null } | null => {
+  const entry = (batch.manualEntries ?? []).find(
+    (e) => e.cardFileId !== null && String(e.cardFileId) === fileId,
+  );
+  if (entry !== undefined) return { entryId: String(entry._id), entry };
+  if (!tags.includes(MANUAL_CARD_TAG)) return null;
+  const tagged = tags.find((tag) => tag.startsWith('entry:'));
+  return { entryId: tagged === undefined ? null : tagged.slice('entry:'.length), entry: null };
 };
 
 export const readRecruitmentFile = async (
@@ -68,11 +93,15 @@ export const readRecruitmentFile = async (
 ): Promise<{ buffer: Buffer; mime: string; name: string }> => {
   const elevated = withDownload(ctx);
   const meta = await fileService.getById(fileId, undefined, elevated);
-  await assertOwnerVisible(ctx, {
+  const batch = await assertOwnerVisible(ctx, {
     moduleId: meta.entityRef.moduleId,
     entityType: meta.entityRef.entityType,
     entityId: String(meta.entityRef.entityId),
   });
+  const manual = batch === null ? null : manualCardOf(batch, fileId, meta.tags ?? []);
+  // A hand-added person's card: its own key on top of seeing the batch. Without it the file does
+  // not exist for this caller, the way every other refusal here reads.
+  if (manual !== null && !canViewManualIdCard(ctx)) throw new NotFoundError();
   const { doc, buffer } = await fileService.readBuffer(elevated, fileId);
   return { buffer, mime: doc.mime, name: `${doc.displayName}${doc.extension}` };
 };

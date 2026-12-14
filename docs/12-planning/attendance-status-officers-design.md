@@ -1337,7 +1337,7 @@ request's reason and again as the step's comment, so the `officer` step now carr
   the rule §4.6 relies on), and `CHANGELOG.md`.
 
 **PR 5 — the officer's screen and the reminder** (§4.7, §4.9). It needs PR 3 and PR 4 merged first.
-**Built.** Beyond the list below, the dialog checks the form against `RecordStatusOfficerOutcomeSchema`
+**Built:** pull request #918. Beyond the list below, the dialog checks the form against `RecordStatusOfficerOutcomeSchema`
 itself (`formProblems`), so Save is off for any body the server would refuse with 400, a reason over
 500 characters included, which has no message of its own; it asks for the leave types only once
 «إجازة» is chosen, and a refusal of that list is worded in the field by `refusalText`; and its success

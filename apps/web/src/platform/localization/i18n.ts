@@ -1118,6 +1118,11 @@ const en: Record<string, string> = {
   'batches.manual.viewCard': 'View ID card',
   'batches.manual.remove': 'Remove from the list',
   'batches.manual.removeConfirm': 'Remove {{name}} from this list?',
+  'batches.manual.activity.title': 'Activity',
+  'batches.manual.activity.hint': 'Who added or removed people on this list, and who opened their ID cards. Newest first.',
+  'batches.manual.activity.added': 'Added {{name}} to the list',
+  'batches.manual.activity.removed': 'Removed {{name}} from the list',
+  'batches.manual.activity.cardViewed': 'Opened the ID card of {{name}}',
   'batches.motherName.edit': "Edit mother's name",
   'batches.motherName.missing': 'Not entered',
   'batches.motherName.hint':
@@ -11726,6 +11731,9 @@ const en: Record<string, string> = {
   'systemAdmin.users.audit.atmBranchMove': 'Moved ATM data between linked branches',
   'systemAdmin.users.audit.atmLegacyImport': "Imported the old system's ATM history",
   'systemAdmin.users.audit.applicantFolderDeleted': "Emptied an applicant's documents folder",
+  'systemAdmin.users.audit.batchManualEntryAdded': 'Added a person to a security check list',
+  'systemAdmin.users.audit.batchManualEntryRemoved': 'Removed a person from a security check list',
+  'systemAdmin.users.audit.batchManualEntryCardViewed': 'Opened the ID card of a person on a security check list',
   // One rung of an approval chain decided (OD-82 A): the event catalog's `approvalDecided` words.
   'systemAdmin.users.audit.approvalDecision': 'Approval decided',
   'systemAdmin.users.audit.unlock': 'Unlocked',
@@ -20388,6 +20396,11 @@ const ar: Record<string, string> = {
   'batches.manual.viewCard': 'عرض البطاقة',
   'batches.manual.remove': 'حذف من الكشف',
   'batches.manual.removeConfirm': 'حذف {{name}} من هذا الكشف؟',
+  'batches.manual.activity.title': 'السجل',
+  'batches.manual.activity.hint': 'من أضاف أشخاصًا لهذا الكشف أو حذفهم، ومن فتح صور بطاقاتهم. الأحدث أولًا.',
+  'batches.manual.activity.added': 'أضاف {{name}} للكشف',
+  'batches.manual.activity.removed': 'حذف {{name}} من الكشف',
+  'batches.manual.activity.cardViewed': 'فتح صورة بطاقة {{name}}',
   'batches.motherName.edit': 'تعديل اسم الأم',
   'batches.motherName.missing': 'غير مُدخل',
   'batches.motherName.hint':
@@ -30743,6 +30756,9 @@ const ar: Record<string, string> = {
   'systemAdmin.users.audit.atmBranchMove': 'نقل بيانات الصراف الآلي بين فرعين مرتبطين',
   'systemAdmin.users.audit.atmLegacyImport': 'استيراد سجل الصراف الآلي من النظام القديم',
   'systemAdmin.users.audit.applicantFolderDeleted': 'إفراغ مجلد مستندات أحد المتقدمين',
+  'systemAdmin.users.audit.batchManualEntryAdded': 'إضافة شخص لكشف فحص أمني',
+  'systemAdmin.users.audit.batchManualEntryRemoved': 'حذف شخص من كشف فحص أمني',
+  'systemAdmin.users.audit.batchManualEntryCardViewed': 'فتح صورة بطاقة شخص في كشف فحص أمني',
   // One rung of an approval chain decided (OD-82 A): the event catalog's `approvalDecided` words.
   'systemAdmin.users.audit.approvalDecision': 'البت في اعتماد',
   'systemAdmin.users.audit.unlock': 'إلغاء القفل',

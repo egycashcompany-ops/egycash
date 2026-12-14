@@ -11,6 +11,7 @@ import {
   type CloseEvaluationBatch,
   type CreateEvaluationBatch,
   type DecideBatchItem,
+  type BatchManualEntryActivityDto,
   type EvaluationBatchDto,
   type EvaluationBatchSummaryDto,
   type IssueEvaluationBatch,
@@ -194,3 +195,7 @@ export const removeBatchManualEntry = (
   version: number,
 ): Promise<EvaluationBatchDto> =>
   del<EvaluationBatchDto>(`/hr/evaluation-batches/${id}/manual-entries/${entryId}`, { version });
+
+/** «السجل» of the hand-added list: who added, removed or opened the card of whom, newest first. */
+export const getBatchManualEntryActivity = (id: string): Promise<BatchManualEntryActivityDto[]> =>
+  get<BatchManualEntryActivityDto[]>(`/hr/evaluation-batches/${id}/manual-entries/activity`);

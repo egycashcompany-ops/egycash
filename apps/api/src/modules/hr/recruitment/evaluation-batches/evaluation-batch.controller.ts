@@ -42,6 +42,7 @@ import {
   assertCanAddToList,
   batchManageScope,
   batchViewScope,
+  canSeeManualEntryActivity,
   canViewAnyPhase,
   phaseManageScope,
   phaseViewScope,
@@ -218,6 +219,17 @@ export const removeEvaluationBatchManualEntry = async (req: Request, res: Respon
       await evaluationBatchService.removeManualEntry(ctx, params.id, params.entryId, body.version, scope),
     ),
   );
+};
+
+/** «السجل» under the hand-added list: who added, removed or opened the card of whom, newest first. */
+export const listEvaluationBatchManualEntryActivity = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { params } = validated<never, never, IdParam>(req);
+  const scope = await batchViewScope(ctx, params.id);
+  if (!canSeeManualEntryActivity(ctx)) throw new ForbiddenError();
+  // The batch is read at the caller's own scope first: a batch outside it is «not found».
+  await evaluationBatchService.getById(params.id, scope);
+  ok(res, await evaluationBatchService.manualEntryActivity(params.id));
 };
 
 // ── Results + decisions ─────────────────────────────────────────────────────

@@ -225,21 +225,54 @@ export const useBulkEvaluationBatches = (onApplied?: () => void) =>
     ...(onApplied === undefined ? {} : { onApplied }),
   });
 
+const manualActivityKey = (id: string) => [MODULE, FEATURE, id, 'manualEntryActivity'] as const;
+
+/**
+ * «السجل» under the hand-added list — fetched only for whoever may see it (the page decides).
+ */
+export const useBatchManualEntryActivity = (id: string, enabled: boolean) =>
+  useQuery({
+    queryKey: manualActivityKey(id),
+    queryFn: () => api.getBatchManualEntryActivity(id),
+    enabled: enabled && id !== '',
+  });
+
+/**
+ * Look at «السجل» again after an act. The audit row is written by the worker a moment after the act
+ * itself, so it is asked for now and once more shortly after.
+ */
+export const useRefreshManualEntryActivity = (id: string) => {
+  const qc = useQueryClient();
+  return () => {
+    for (const ms of [0, 2500]) {
+      window.setTimeout(() => void qc.invalidateQueries({ queryKey: manualActivityKey(id) }), ms);
+    }
+  };
+};
+
 /** A person added by hand to this security-check list only. */
 export const useAddBatchManualEntry = (id: string) => {
   const seed = useSeedBatch();
+  const refresh = useRefreshManualEntryActivity(id);
   return useMutation({
     mutationFn: (vars: { input: api.ManualEntryInput; card: File | null; version: number }) =>
       api.addBatchManualEntry(id, vars.input, vars.card, vars.version),
-    onSuccess: seed,
+    onSuccess: (batch) => {
+      seed(batch);
+      refresh();
+    },
   });
 };
 
 export const useRemoveBatchManualEntry = (id: string) => {
   const seed = useSeedBatch();
+  const refresh = useRefreshManualEntryActivity(id);
   return useMutation({
     mutationFn: (vars: { entryId: string; version: number }) =>
       api.removeBatchManualEntry(id, vars.entryId, vars.version),
-    onSuccess: seed,
+    onSuccess: (batch) => {
+      seed(batch);
+      refresh();
+    },
   });
 };

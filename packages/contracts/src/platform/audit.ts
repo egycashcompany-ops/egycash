@@ -239,6 +239,18 @@ export const AUDIT_ACTIONS = [
   // It ships at least a release ahead of its first writer, or with the api and the worker deployed
   // together, because a worker that predates the verb refuses the audit job (RK-29).
   'approvalDecision',
+  // «إضافة شخص للكشف» (HR › evaluation batches, security check). A person put on ONE security-check
+  // list by hand, taken off it, and their national-ID card opened. Their own verbs, not `update`:
+  // that sheet goes to the security authority with a stranger's name and card on it, so «who put
+  // whom on it, who took them off, who looked at the card» is the question the trail must answer by
+  // filtering on the act. The card view is an audited READ — the `medicalRecordRead` precedent: a
+  // photo of somebody's ID cannot be un-seen. Each row carries the batch code, the entry id, the
+  // name and the national ID MASKED at write time — never the whole number.
+  //
+  // Same deployment rule as `approvalDecision`: the api and the worker ship together (RK-29).
+  'batchManualEntryAdded',
+  'batchManualEntryRemoved',
+  'batchManualEntryCardViewed',
 ] as const;
 export const AuditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof AuditActionSchema>;

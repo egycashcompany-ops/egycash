@@ -19,6 +19,7 @@ import { authenticate } from '../../../../platform/auth';
 import {
   addEvaluationBatchItems,
   addEvaluationBatchManualEntry,
+  listEvaluationBatchManualEntryActivity,
   removeEvaluationBatchManualEntry,
   bulkEvaluationBatchItems,
   bulkEvaluationBatches,
@@ -189,7 +190,15 @@ export const buildEvaluationBatchesRouter = (): Router => {
     validate({ body: VoidBatchItemSchema, params: EvaluationBatchItemParamSchema }),
     asyncHandler(voidEvaluationBatchItem),
   );
-  // A person added by hand to ONE security-check list (multipart: `file` = the card front).
+  // A person added by hand to ONE security-check list (multipart: `file` = the card front). Adding
+  // and removing need `securityCheck.addToList` on top of managing the batch (the controller).
+  // «السجل» of the list: who added, removed or opened the card of whom.
+  router.get(
+    '/:id/manual-entries/activity',
+    authenticate,
+    validate({ params: EvaluationBatchIdParamSchema }),
+    asyncHandler(listEvaluationBatchManualEntryActivity),
+  );
   router.post(
     '/:id/manual-entries',
     authenticate,

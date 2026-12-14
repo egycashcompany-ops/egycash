@@ -12,6 +12,7 @@
 // collection is excluded from retention purge so the complete history stays available forever.
 import { z } from 'zod';
 import { NationalIdSchema, objectId, PaginationQuerySchema, type LocalizedString } from '../common/index.js';
+import { type ActorSnapshotDto } from '../platform/directory.js';
 import {
   BulkRequestBaseSchema,
   type PlacementDto,
@@ -434,4 +435,21 @@ export interface BatchManualEntryDto {
   cardFileId: string | null;
   addedBy: string | null;
   addedAt: string;
+}
+
+/** What the batch page's «السجل» shows: one act on the hand-added list, from the audit trail. */
+export const BATCH_MANUAL_ENTRY_ACTS = ['added', 'removed', 'cardViewed'] as const;
+export type BatchManualEntryAct = (typeof BATCH_MANUAL_ENTRY_ACTS)[number];
+
+export interface BatchManualEntryActivityDto {
+  id: string;
+  act: BatchManualEntryAct;
+  entryId: string | null;
+  /** The person as recorded at the time — a removed person keeps their name here. */
+  name: string | null;
+  /** Masked when it was written; the whole number is never in the trail. */
+  nationalIdMasked: string | null;
+  /** Who did it, as they were then. */
+  actor: ActorSnapshotDto | null;
+  at: string;
 }

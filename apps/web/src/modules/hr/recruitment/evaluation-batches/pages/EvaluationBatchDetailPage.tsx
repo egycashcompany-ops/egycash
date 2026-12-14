@@ -44,6 +44,7 @@ import { IdCardHoverIcon } from '../../applicants/components/IdCardHoverIcon';
 import { BatchItemBadge, BatchPackageBadge, BatchStatusBadge } from '../components/BatchStatusBadge';
 import { GenerateBatchDialog } from '../components/GenerateBatchDialog';
 import { ManualEntryDialog } from '../components/ManualEntryDialog';
+import { ManualEntryActivity } from '../components/ManualEntryActivity';
 import {
   useBulkBatchItems,
   useCancelEvaluationBatch,
@@ -52,6 +53,7 @@ import {
   useEvaluationBatch,
   useIssueEvaluationBatch,
   useRemoveBatchItem,
+  useRefreshManualEntryActivity,
   useRemoveBatchManualEntry,
   useRetryBatchPackage,
   useSetBatchItemAddress,
@@ -107,11 +109,13 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   // «إضافة شخص للكشف» — somebody put on THIS security-check list by hand (never an applicant).
   const [manualOpen, setManualOpen] = useState(false);
   const removeManual = useRemoveBatchManualEntry(id);
+  const refreshManualActivity = useRefreshManualEntryActivity(id);
   // Each with its own key (on top of the batch's own rules): putting people on the list and taking
-  // them off; seeing their card photo.
+  // them off; seeing their card photo; and «السجل» of both, for either holder or an audit reader.
   const can = useCan();
   const mayAddToList = can('securityCheck.addToList');
   const mayViewManualCard = can('securityCheck.viewIdCard');
+  const seesManualActivity = mayAddToList || mayViewManualCard || can('auditLog.view');
 
   const items = useMemo(() => batch?.items ?? [], [batch]);
   const rowIds = useMemo(() => items.filter((i) => i.result !== 'voided').map((i) => i.applicantId), [items]);
@@ -701,7 +705,10 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                                 variant="ghost"
                                 title={t('batches.manual.viewCard')}
                                 aria-label={`${t('batches.manual.viewCard')} — ${e.name}`}
-                                onClick={() => void openFile(e.cardFileId as string)}
+                                onClick={() => {
+                                  // Opening the card is itself audited — «السجل» shows it.
+                                  void openFile(e.cardFileId as string).then(refreshManualActivity);
+                                }}
                               >
                                 <EyeIcon className="h-4 w-4" />
                               </Button>
@@ -732,6 +739,8 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
             </CardBody>
           </Card>
         )}
+
+        {isSecurityCheck && seesManualActivity && <ManualEntryActivity batchId={batch.id} />}
       </div>
 
       <Dialog

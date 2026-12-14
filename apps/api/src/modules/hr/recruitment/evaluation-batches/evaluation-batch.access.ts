@@ -126,3 +126,12 @@ export const assertCanAddToList = (ctx: AuthContext): void => {
 export const canViewManualIdCard = (ctx: AuthContext): boolean =>
   hasPermission(ctx, VIEW_ID_CARD_PERMISSION);
 
+/**
+ * The batch page's «السجل» (who added, removed or opened the card of whom): for whoever holds one
+ * of the list's own keys, or reads the audit trail anyway (`auditLog.view`). On top of seeing the
+ * batch, like everything else about it.
+ */
+export const canSeeManualEntryActivity = (ctx: AuthContext): boolean =>
+  hasPermission(ctx, ADD_TO_LIST_PERMISSION) ||
+  hasPermission(ctx, VIEW_ID_CARD_PERMISSION) ||
+  hasPermission(ctx, 'auditLog.view');

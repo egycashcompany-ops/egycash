@@ -14,7 +14,7 @@
 //   · `hiringDocuments`                  → `hiringDocuments.view`;
 //   · `evaluationBatch`                  → the batch's own view rule (phase grant + scope); and
 //     the national-ID card of a person added to a security-check list BY HAND also needs
-//     `securityCheck.viewIdCard` — without it, «not found».
+//     `securityCheck.viewIdCard` — without it, «not found». Every such card opened is audited.
 //     Applicant cards are not governed by it.
 // Anything else is «not found». The Files service's own checks (virus scan, the ADR-023 entity
 // authorizers) still run with the caller's real permissions; only the generic `file.download` is
@@ -103,6 +103,9 @@ export const readRecruitmentFile = async (
   // not exist for this caller, the way every other refusal here reads.
   if (manual !== null && !canViewManualIdCard(ctx)) throw new NotFoundError();
   const { doc, buffer } = await fileService.readBuffer(elevated, fileId);
+  if (batch !== null && manual !== null) {
+    await evaluationBatchService.recordManualCardViewed(batch, manual.entryId, manual.entry);
+  }
   return { buffer, mime: doc.mime, name: `${doc.displayName}${doc.extension}` };
 };
 

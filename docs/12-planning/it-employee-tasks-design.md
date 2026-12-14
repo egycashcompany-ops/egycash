@@ -100,9 +100,13 @@ Each item says what was chosen, the alternative, and what the alternative costs.
    - **The alternative, the creator alone,** leaves the task stuck when the creator is away or
      leaves.
    - **The alternative of any covering holder** would let a narrower key override a wider one.
-5. **Nobody confirms their own work.**
-   - The creator cannot assign themselves («للأشخاص التابعين ليه»: to the people under them).
-   - A person who is an assignee on a task never acts as its manager.
+5. **Nobody confirms their own work.** *Changed for the creator on 2026-12-14 (§14): the owner wants
+   the creator able to give a task to themselves, and they then confirm it.*
+   - ~~The creator cannot assign themselves («للأشخاص التابعين ليه»: to the people under them).~~
+     Only the creator gives a task to themselves; another manager never adds themselves by an edit
+     (§14).
+   - A person who is an assignee on a task never acts as its manager — unless they are its creator
+     (§14).
    - The alternative would let one person both do the work and accept it.
 6. **Confirming needs every assignee at «منتهية»** (finished). A manager who wants to close a task with
    an absent assignee first removes that assignee. The alternative, confirming over unfinished
@@ -128,7 +132,8 @@ Each item says what was chosen, the alternative, and what the alternative costs.
     - email needs addresses, which are optional on an employee login;
     - notices for postponed, confirmed and cancelled tasks can be added if he wants them; each adds
       noise to every assignee.
-11. **The picker lists only active employee logins** inside the assigner's scope, never the assigner.
+11. **The picker lists only active employee logins** inside the assigner's scope, ~~never the assigner~~
+    the assigner too, marked «أنت» — except on an edit of a task someone else gave (§14).
     It names each with their employee code («يظهر هنا من لديهم حساب على ECMS فقط»: only people with
     an ECMS login appear here). An employee without a login cannot be given a task. The alternative,
     listing them greyed out, would show people nothing can be done for.
@@ -161,7 +166,7 @@ Each item says what was chosen, the alternative, and what the alternative costs.
 |---|---|
 | creator | the person who created the task, holding the assign key at the time; `creatorScope` records that key's scope then |
 | assignee («المكلَّف») | a person the task is given to; 1–20 per task |
-| manager («المسؤول عن المهمة») | a role on one task, not a job title: the creator while they hold the assign key, or a holder of the assign key at `creatorScope` or wider that covers every assignee (§5.2); never an assignee of that task |
+| manager («المسؤول عن المهمة») | a role on one task, not a job title: the creator while they hold the assign key, or a holder of the assign key at `creatorScope` or wider that covers every assignee (§5.2); never an assignee of that task, unless the creator (§14) |
 | participant | the creator, an assignee or a manager |
 | reader | anyone who may open the task (§5.1) |
 | employee login | a user account with a linked employee (`user.employeeId` set) and `status: 'active'` |
@@ -301,7 +306,8 @@ itself, as Trello's does, and the page never does. On a phone (under 640 px) the
 ### 3.3 Drag and drop
 
 Cards can be dragged, as in Trello. Every move is also a button, for the keyboard and for phones.
-Nobody is both an assignee and a manager of one task (§1.3 item 5), so a drop has one meaning:
+Nobody is both an assignee and a manager of one task (§1.3 item 5) — except its creator, whose drops
+§14 sets out — so a drop has one meaning:
 - **an assignee** dropping the card on a column sets their own step:
   - «تم الاستلام» → `received`;
   - «قيد التنفيذ» → `working`;
@@ -311,7 +317,8 @@ Nobody is both an assignee and a manager of one task (§1.3 item 5), so a drop h
   - on «مكتملة» opens the confirm dialog, with its optional note, because a confirmation is final;
   - on «قيد التنفيذ» returns it, and asks for the note and for who goes back;
 - **anything else** is refused, with one of the "refused drop" messages (§2.3):
-  - an assignee dropping on «مكتملة» or «ملغاة» gets the manager message;
+  - an assignee dropping on «مكتملة» or «ملغاة» gets the manager message (a creator who may confirm
+    the task confirms it on «مكتملة», §14);
   - an assignee dropping on «جديدة» gets «لا تعود المهمة إلى «جديدة»»;
   - any drop of a confirmed or cancelled card gets «المهمة مغلقة».
 
@@ -478,7 +485,7 @@ stored placement:
 
 **A reader manages a task** when all of these hold:
 - they hold `itEmployeeTask.assign`;
-- they are not one of its assignees;
+- they are not one of its assignees, unless they are its creator (§14);
 - they are the creator, or their assign key's scope is `creatorScope` or wider and `assignCovers`
   holds for every assignee.
 
@@ -489,7 +496,7 @@ branch narrowing does not apply, so the picker, the assignee check and `assignCo
 **Choosing assignees** (create and edit) reads the added people through `userService.list` under
 the assign key's held selector, with the ids asked for (`holderIds`). Then it classifies them:
 1. at `own`, nobody can be chosen and the read is not run (403 `IT_EMPLOYEE_TASK_OUT_OF_SCOPE`);
-2. the caller among them → 422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`;
+2. *(removed on 2026-12-14, §14)* the caller may be among them;
 3. an id missing from the answer is outside the key's reach → 403 `IT_EMPLOYEE_TASK_OUT_OF_SCOPE`;
 4. a person found who is not an active employee login (`kind: 'employee'`, `status: 'active'`) →
    422 `IT_EMPLOYEE_TASK_NOT_ASSIGNABLE`;
@@ -498,7 +505,7 @@ the assign key's held selector, with the ids asked for (`holderIds`). Then it cl
    accounts the HR-only confinement restricts to HR (§9).
 
 The picker (`GET /people`) runs the same read with `kind: 'employee'`, `status: 'active'` and the
-caller excluded (`excludedIds`), and shows names and codes only.
+caller ~~excluded (`excludedIds`)~~ included (§14), and shows names and codes only.
 
 **Other rules:**
 - reporting a step needs the caller to be an assignee;
@@ -528,7 +535,8 @@ caller excluded (`excludedIds`), and shows names and codes only.
 **The guards:**
 - a task always keeps at least one assignee;
 - the same person is never on a task twice;
-- the creator is never an assignee;
+- ~~the creator is never an assignee~~ only the creator adds themselves (422
+  `IT_EMPLOYEE_TASK_SELF_ASSIGN` for anyone else, §14);
 - every added assignee passes "Choosing assignees" (§5.2) at the time of the edit;
 - people already on the task stay, even if they have moved since.
 
@@ -653,11 +661,11 @@ The thread uses IT's shared `buildItTimelineModel`, as tickets do, and its rows 
 | Route | Grant | What it does | Refusals |
 |---|---|---|---|
 | `GET /` | view or assign | The board (`ListItEmployeeTasksQuery`, §7.2). Returns `{ cards, counts, truncated }`. **Cards:** the tasks that are not closed first, then those confirmed in the last 30 Cairo days, then (with `includeCancelled`) the cancelled ones; each group newest activity first, at most 500 in all. **Counts:** per column, from a count under the same rule and filters, so they stay right when the cards are truncated. A `search` reaches every age. | 400 |
-| `GET /people` | assign | `ListItEmployeeTaskPeopleQuery` (`search`, `page`, `pageSize` ≤ 20) → active employee logins the caller's assign key reaches, without the caller (§5.2): `{ userId, name, code }`. Empty at `own`, without a query. | 400 |
+| `GET /people` | assign | `ListItEmployeeTaskPeopleQuery` (`search`, `page`, `pageSize` ≤ 20) → active employee logins the caller's assign key reaches, the caller among them (§5.2, §14): `{ userId, name, code }`. Empty at `own`, without a query. | 400 |
 | `GET /:id` | view or assign | The task, with `abilities` and each assignee's `loginActive` | 404 |
 | `GET /:id/thread` | view or assign | The thread, oldest first: `page`, `pageSize` ≤ 100 | 404 |
 | `GET /:id/images/:fileId` | view or assign | One image, in place. The file must be one of this task's images and not removed. `Cache-Control: private, max-age=31536000, immutable`, since a file id never changes | 404 |
-| `POST /` | assign | Create (`CreateItEmployeeTask`). The same creator's repeated `clientRequestId` returns the first task (200) | 400; 403 `IT_EMPLOYEE_TASK_OUT_OF_SCOPE`; 422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`, `IT_EMPLOYEE_TASK_NOT_ASSIGNABLE`, `IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN` |
+| `POST /` | assign | Create (`CreateItEmployeeTask`). The same creator's repeated `clientRequestId` returns the first task (200) | 400; 403 `IT_EMPLOYEE_TASK_OUT_OF_SCOPE`; 422 `IT_EMPLOYEE_TASK_NOT_ASSIGNABLE`, `IT_EMPLOYEE_TASK_PROGRAM_UNKNOWN` |
 | `PATCH /:id` | assign + manager | Edit (`UpdateItEmployeeTask`, with `version`). A `programId` sent is checked and snapshotted again; one left out is not | 404; 403 `IT_EMPLOYEE_TASK_NOT_MANAGER`, `…_OUT_OF_SCOPE`; 409 `STALE_DOCUMENT`; 422 `IT_EMPLOYEE_TASK_CLOSED`, `…_SELF_ASSIGN`, `…_NOT_ASSIGNABLE`, `…_PROGRAM_UNKNOWN` |
 | `POST /:id/step` | view + assignee | `{ step, note? }` | 404; 403 `IT_EMPLOYEE_TASK_NOT_ASSIGNEE`; 409 after three stale writes; 422 `…_CLOSED`, `IT_EMPLOYEE_TASK_NOTE_REQUIRED` (postponed without a note) |
 | `POST /:id/confirm` | assign + manager | `{ note? }` | 404; 403 `…_NOT_MANAGER`; 422 `IT_EMPLOYEE_TASK_NOT_AWAITING`, `…_CLOSED` |
@@ -675,7 +683,7 @@ The thread uses IT's shared `buildItTimelineModel`, as tickets do, and its rows 
   - **422:**
     - `…_CLOSED`: the task is confirmed or cancelled;
     - `…_NOT_AWAITING`: a confirm or return before every assignee finished;
-    - `…_SELF_ASSIGN`: the caller, or the task's creator, named as an assignee;
+    - `…_SELF_ASSIGN`: an edit adds its caller, who is not the task's creator (§14);
     - `…_NOT_ASSIGNABLE`: the person is not an active employee login, or does not hold the view key;
     - `…_NOTE_REQUIRED`: postponed without a note;
     - `…_UPLOAD_WINDOW`: an image past the 30 minutes;
@@ -1100,11 +1108,12 @@ Notices are asserted by counting `NotificationModel` rows per user and template,
   - a task outside every rule → 404 on every route;
   - a removed assignee → 404.
 - **People and assigning:**
-  - `GET /people` leaves out the caller, inactive logins, accounts that are not employee logins, and
-    other scopes. Each row carries only `userId`, `name` and `code`. It answers an empty page at
-    `own`;
-  - the caller named → 422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`;
-  - an edit naming the creator → 422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`;
+  - `GET /people` lists the caller (§14) and leaves out inactive logins, accounts that are not
+    employee logins, and other scopes. Each row carries only `userId`, `name` and `code`. It
+    answers an empty page at `own`;
+  - the creator among the assignees, at create or by an edit → 201/200 (§14);
+  - another manager adding themselves by an edit → 422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`, the task
+    unchanged and still theirs to manage (§14);
   - an inactive login in scope → 422 `IT_EMPLOYEE_TASK_NOT_ASSIGNABLE`;
   - an employee without the view key (a role mirroring the HR-only copy) → 422
     `IT_EMPLOYEE_TASK_NOT_ASSIGNABLE`;
@@ -1556,4 +1565,35 @@ without them:
 - the 204 test leaned on the test before it.
 
 The card's empty-state line now says that no task can be given either.
+
+## 14. The creator may give a task to themselves (2026-12-14)
+
+The owner, a week after go-live: «فى شاشة it/employee-tasks اللى بيعمل تاسك مينفعش يحدد نفسه انا عاوز
+عادى ينفع». This section changes decision 5 of §1.3 for the creator only; where it differs from an
+earlier section, this one wins.
+
+- **Choosing.** The person who gives a task may be one of its assignees, at create or by an edit,
+  alone or with others. They pass the same checks as anyone else: within their own reach (from
+  `section` up a key reaches the holder's own placement, unless it is held for, or narrowed to,
+  other units only; `own` still gives no task at all), an active employee login, IT staff (§13.1),
+  and the view key. A creator who is not IT staff is refused for themselves with 422
+  `IT_EMPLOYEE_TASK_NOT_IT_STAFF`, which names them.
+- **Only the creator.** Another manager who edits the task — a stand-in (§1.3 item 4) — may add the
+  creator, but never themselves: 422 `IT_EMPLOYEE_TASK_SELF_ASSIGN` («لا يضيف نفسه إلى المهمة إلا من
+  أسندها»), now raised only for this. Once on the task they would no longer manage it, and so could
+  neither take themselves off nor confirm it — the case decision 4 exists for. The edit dialog does
+  not offer them to themselves.
+- **The picker** lists the caller among the IT staff it reaches, marked «أنت» / "You" in the rows
+  and on the chosen chips — at create, and on an edit of a task they gave.
+- **Managing.** The creator manages their task even when they are one of its assignees: they report
+  their own step, and once everyone has finished they confirm it or return it, as before. Otherwise
+  a task the creator gave only to themselves could be confirmed by nobody but a stand-in. Any other
+  assignee still never stands in as the task's manager (§5.1).
+- **The board.** A creator on their own task drags it from «بانتظار التأكيد» onto «مكتملة» to confirm
+  it, as a manager does; every other drop moves their own step, so «قيد التنفيذ» means «working»
+  again, not a return.
+- **Notices** (§7.5) never go to the person who acted, and each person gets one at most: a creator
+  who assigns themselves is not told they were assigned; one who finishes last is not told that
+  everyone has finished; one who returns the task to themselves is not told it was returned; and a
+  comment tells a creator who is also an assignee once.
 

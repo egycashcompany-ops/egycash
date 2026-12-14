@@ -105,26 +105,40 @@ const sendInTheirLanguage = async (
   }
 };
 
-/** A task given (§7.5): each assignee added, at create or at edit. */
+/** Who to tell: each person once, never the one who did it (§14 — a creator on their own task). */
+const othersThan = (actorId: string, userIds: readonly string[]): string[] => [
+  ...new Set(userIds.filter((id) => id !== actorId)),
+];
+
+/** A task given (§7.5): each assignee added, at create or at edit — not the one who gave it. */
 export const notifyAssigned = async (
   task: ItEmployeeTaskDoc,
   addedUserIds: readonly string[],
   by: LocalizedString,
+  actorId: string,
 ): Promise<void> => {
   const taskId = String(task._id);
+  const told = othersThan(actorId, addedUserIds);
   await bestEffort(ItEmployeeTaskTemplates.Assigned, taskId, () =>
-    sendInTheirLanguage(ItEmployeeTaskTemplates.Assigned, taskId, addedUserIds, (language) => ({
+    sendInTheirLanguage(ItEmployeeTaskTemplates.Assigned, taskId, told, (language) => ({
       ...about(task),
       by: by[language],
     })),
   );
 };
 
-/** Every assignee finished (§7.5): the creator alone — stand-ins see it on their board (§9). */
-export const notifyAwaitingConfirmation = async (task: ItEmployeeTaskDoc): Promise<void> => {
+/**
+ * Every assignee finished (§7.5): the creator alone — stand-ins see it on their board (§9) — unless
+ * the creator is the one who just finished it (§14).
+ */
+export const notifyAwaitingConfirmation = async (
+  task: ItEmployeeTaskDoc,
+  actorId: string,
+): Promise<void> => {
   if (task.createdBy === null) return;
   const taskId = String(task._id);
   const creatorId = String(task.createdBy);
+  if (creatorId === actorId) return;
   await bestEffort(ItEmployeeTaskTemplates.AwaitingConfirmation, taskId, async () => {
     if ((await whoMayOpen([creatorId])).length === 0) return;
     await notificationsService.notify({
@@ -136,16 +150,18 @@ export const notifyAwaitingConfirmation = async (task: ItEmployeeTaskDoc): Promi
   });
 };
 
-/** A task returned (§7.5): the assignees sent back, with the manager's note. */
+/** A task returned (§7.5): the assignees sent back, with the manager's note — not the manager. */
 export const notifyReturned = async (
   task: ItEmployeeTaskDoc,
   returnedUserIds: readonly string[],
   note: string,
   by: LocalizedString,
+  actorId: string,
 ): Promise<void> => {
   const taskId = String(task._id);
+  const told = othersThan(actorId, returnedUserIds);
   await bestEffort(ItEmployeeTaskTemplates.Returned, taskId, () =>
-    sendInTheirLanguage(ItEmployeeTaskTemplates.Returned, taskId, returnedUserIds, (language) => ({
+    sendInTheirLanguage(ItEmployeeTaskTemplates.Returned, taskId, told, (language) => ({
       ...about(task),
       by: by[language],
       note,
@@ -153,7 +169,10 @@ export const notifyReturned = async (
   );
 };
 
-/** A new comment (§7.5): the creator and every assignee, except the comment's author. */
+/**
+ * A new comment (§7.5): the creator and every assignee, except the comment's author — each once, a
+ * creator who is also an assignee too (§14).
+ */
 export const notifyCommented = async (
   task: ItEmployeeTaskDoc,
   authorId: string,
@@ -161,10 +180,10 @@ export const notifyCommented = async (
   by: LocalizedString,
 ): Promise<void> => {
   const taskId = String(task._id);
-  const told = [
+  const told = othersThan(authorId, [
     ...(task.createdBy === null ? [] : [String(task.createdBy)]),
     ...task.assignees.map((assignee) => String(assignee.userId)),
-  ].filter((id) => id !== authorId);
+  ]);
   const excerpt = body.slice(0, COMMENT_EXCERPT_MAX);
   await bestEffort(ItEmployeeTaskTemplates.Commented, taskId, () =>
     sendInTheirLanguage(ItEmployeeTaskTemplates.Commented, taskId, told, (language) => ({

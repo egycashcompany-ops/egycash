@@ -181,11 +181,16 @@ describe('managesTask — the creator, or a stand-in at the creator’s level or
     expect(managesTask(ctxAt('own'), task('section', [worker]))).toBe(false);
   });
 
-  it('an assignee never manages the task, even its widest holder', () => {
+  it('an assignee never stands in on a task they work on, even its widest holder', () => {
     const me = { userId: ME, ...at(B1, D1, S1) };
     expect(managesTask(ctxAt('organization'), task('section', [me, worker]))).toBe(false);
-    // Not even as the creator: nobody accepts their own work.
-    expect(managesTask(ctxAt('organization'), task('section', [me], ME))).toBe(false);
+  });
+
+  it('the creator manages a task they also gave to themselves (§14), while they hold the key', () => {
+    const me = { userId: ME, ...at(B1, D1, S1) };
+    expect(managesTask(ctxAt('section'), task('section', [me], ME))).toBe(true);
+    expect(managesTask(ctxAt('section'), task('section', [me, worker], ME))).toBe(true);
+    expect(managesTask(ctxAt(undefined), task('section', [me], ME))).toBe(false);
   });
 
   it('a stand-in at organization manages a task whose assignee sits nowhere', () => {

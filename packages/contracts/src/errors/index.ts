@@ -834,8 +834,9 @@ export const ErrorCodes = {
   /** 422 — a confirm or a return before every assignee reported «منتهية». */
   IT_EMPLOYEE_TASK_NOT_AWAITING: 'IT_EMPLOYEE_TASK_NOT_AWAITING',
   /**
-   * 422 — the caller, or the task's creator, was named as an assignee: nobody is given their own
-   * task, so nobody accepts their own work.
+   * 422 — an edit adds its caller to the assignees, and the caller is not the task's creator: only
+   * the person who gives a task gives it to themselves (§14). Another manager who joined would no
+   * longer manage it, and so could neither undo the edit nor confirm the task.
    */
   IT_EMPLOYEE_TASK_SELF_ASSIGN: 'IT_EMPLOYEE_TASK_SELF_ASSIGN',
   /** 422 — a person named is not an active employee login, or does not hold the view key. */

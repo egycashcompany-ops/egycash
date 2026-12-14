@@ -1652,6 +1652,22 @@ its entry here in the same PR.
 
 ### Changed
 
+- **«مهمات الموظفين»: the person who gives a task may give it to themselves** (design §14). The
+  owner (2026-12-14): «اللى بيعمل تاسك مينفعش يحدد نفسه انا عاوز عادى ينفع».
+  - The picker lists the caller among the IT staff it reaches, marked «أنت» / "You". At create
+    and by an edit, the creator may be an assignee, alone or with others, under the same checks as
+    anyone else (within reach, an active employee login, IT staff, the view key).
+  - Only the creator: another manager who edits the task (a stand-in) may add the creator but not
+    themselves — once on it they would no longer manage it, so could neither undo the edit nor
+    confirm the task. `IT_EMPLOYEE_TASK_SELF_ASSIGN` (422) now means only this, and the edit
+    dialog does not offer them to themselves.
+  - The creator still manages such a task: they report their own step and then confirm or return
+    it. On the board they confirm it by dragging it onto «مكتملة». Any other assignee still never
+    stands in as the task's manager.
+  - Notices never go to the person who acted, and each person gets one at most: a creator is not
+    told they assigned themselves, that everyone finished when they finished last, or that they
+    returned it to themselves, and a comment reaches a creator who is also an assignee once.
+
 - **Compliance and Risks — «الملفات»: a folder is shared with any employee, and the picker says who
   can sign in** ([design](docs/12-planning/compliance-files-design.md) §3.1, §4.2, §4.3, §7). The
   owner (2026-12-14): «عايز كل الموظفين يظهروا .. واللى ملهوش حساب مفعل يظهر جنبه ليس لديه حساب مفعل

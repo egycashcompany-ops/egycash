@@ -1474,6 +1474,22 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Fleet — «العدادات»: the «فارق عداد الصيانة» chip of a red or yellow car wears the alarms board's
+  badge colours** (`docs/12-planning/fleet-module-design.md` §12, rev 1.32). The owner (2026-12-14):
+  «الاحمر والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة الانذارات». It reads two ways, so both
+  were drawn for him — every reading's row in the board's row tint, or the chip in the board's badge
+  colours — and over the picture of the chip he answered «عاوز التصميم دا».
+  - **The chip.** On a red or yellow car's newest reading, the patch around the figure is now the
+    board's «أحمر» / «أصفر» badge paint (`SOLID_TONE`): a full red with white type, a full amber with
+    near-black type, the same in the light theme and the dark. It was a dim red or amber wash with
+    the page's own type.
+  - **Inside the chip** the ⓘ, the dotted underline and the keyboard focus ring take the chip's type
+    colour (white on the red, near-black on the amber) instead of sky and slate, which all but
+    vanished on the amber. The figure still opens «كيف حُسب الفارق» on hover and on keyboard focus.
+  - **Unchanged:** the rows — no row on «العدادات» is tinted; the whole-row reading was not wanted. A
+    car with no alarm keeps its plain figure and sky ⓘ, a car's older readings show their own gap
+    without a chip, and the alarms board is as it was. No endpoint, permission, text or data changed.
+
 - **Fleet — the «السيارات» Excel file looks like a finished sheet** (owner 2026-12-08: «تعديل شكل
   استخراج الـ Excel» → «شاشة السيارات الاول», «الui يعنى مش الداتا»; he picked «الشكل 2» from three
   mocks and «يتكتب زي الشاشة» for the dates on 2026-12-13).
@@ -1490,6 +1506,7 @@ its entry here in the same PR.
   - **Nothing else changes:** the same columns, order, rows and other cells; the screen's PDF is
     unchanged. The look is opt-in in the shared sheet writer, so every other Excel file (Fleet,
     IT, Operations, ATM) is byte-identical (pinned by the writer's byte specs).
+
 
 - **Fleet «الرئيسية» (`/fleet`, «لوحة تحكم الحركة») opens by its own key, `fleetDashboard.view`**
   (`docs/12-planning/fleet-module-design.md` §7, rev 1.29). The owner (2026-12-13): «انا عاوز كلمة

@@ -731,8 +731,9 @@ export const OdometerPage = (): JSX.Element => {
           return (
             <NewestGapCell
               alarm={alarm}
-              // The tint is on the figure, NOT on the row: a row here is one READING, and a car
-              // has many — tinting them all would show five alarms for one car.
+              // The chip is on the figure, NOT on the row: a row here is one READING, and a car
+              // has many — tinting them all would show five alarms for one car. It wears the
+              // alarms board's level badge paint («عاوز التصميم دا», 2026-12-14): `alarmCellTint`.
               tint={alarmCellTint(alarm.level)}
             />
           );

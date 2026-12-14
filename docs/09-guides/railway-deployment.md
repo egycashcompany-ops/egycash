@@ -523,8 +523,9 @@ want the scan. It is one more service from the same repo, like the OCR sidecar.
    | `CLAMAV_TIMEOUT_MS` | `60000` (default; a 25 MB file scans in a few seconds) |
 
    `infra/clamav/Dockerfile` already sets `StreamMaxLength 500M`: above `MAX_UPLOAD_MB`, and equal
-   to the largest PDF or ZIP ECMS builds for a security-check batch. If you raise either past that, raise it there too — a file larger than the stream limit fails
-   its scan and sits at `pending`.
+   to the largest PDF or ZIP ECMS builds for a security-check batch. If you raise either past
+   that, raise it there too — a file larger than the stream limit fails its scan and sits at
+   `pending`.
 
 > **IPv6:** the Dockerfile binds clamd to `::`. The official image listens on `0.0.0.0`, which
 > is unreachable at `*.railway.internal` — same reason the OCR sidecar binds `::` and

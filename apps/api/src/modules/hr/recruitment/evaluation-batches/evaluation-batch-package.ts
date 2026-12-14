@@ -370,13 +370,15 @@ const cardRefsOf = async (
   categoryId: string,
 ): Promise<CardRef[]> => {
   const scope = { scope: 'organization' as const, userId: ctx.userId, branchId: null, departmentId: null, sectionId: null };
-  const listFor = (applicantId: string, filter: { tag?: string; categoryId?: string }) =>
+  const listFor = (
+    applicantId: string,
+    filter: { tag?: string; categoryId?: string; sortDir: 'asc' | 'desc' },
+  ) =>
     fileService
       .list(
         {
           page: 1,
           pageSize: 10,
-          sortDir: 'asc',
           moduleId: 'hr',
           entityType: 'applicant',
           entityId: applicantId,
@@ -391,13 +393,14 @@ const cardRefsOf = async (
     const applicantId = String(item.applicantId);
     // THE FRONT ONLY (owner, 2026-11-29: «only the front national id card … dont bring the back»).
     // A card image is known by its TAG, as on the applicant's ID panel — wherever it was filed.
-    // Only the latest version is listed, so an HR rotate/crop is what prints. The back still goes
-    // in the ZIP with every other attachment.
+    // Only the latest version is listed, so an HR rotate/crop or a replaced photo is what prints;
+    // and should two fronts ever be filed, the NEWEST is the one the folder edits and replaces. The
+    // back still goes in the ZIP with every other attachment.
     //
     // A card filed before the tags cannot say which side it is, so the category fallback takes
     // the FIRST image filed: the front is photographed and uploaded first everywhere ECMS takes one.
-    const front = await listFor(applicantId, { tag: nationalIdCardTag('front') });
-    const file = front[0] ?? (await listFor(applicantId, { categoryId }))[0];
+    const front = await listFor(applicantId, { tag: nationalIdCardTag('front'), sortDir: 'desc' });
+    const file = front[0] ?? (await listFor(applicantId, { categoryId, sortDir: 'asc' }))[0];
     const printable = file !== undefined && file.mime.startsWith('image/');
     out.push({
       applicantCode: item.applicantCode,

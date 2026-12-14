@@ -64,9 +64,10 @@ vi.mock('../../../../platform/pdf', () => ({
 vi.mock('../../../../platform/files', () => ({
   fileCategoryService: {},
   fileService: {
-    list: async (query: { entityId: string; tag?: string; categoryId?: string; page: number; pageSize: number }) => {
+    list: async (query: { entityId: string; tag?: string; sortDir: string; page: number; pageSize: number }) => {
       const all = (h.files.get(query.entityId) ?? []) as Stored[];
       const match = all.filter((f) => query.tag === undefined || f.tags.includes(query.tag));
+      if (query.sortDir === 'desc') match.reverse(); // filed in order, so the last is the newest
       const from = (query.page - 1) * query.pageSize;
       return {
         items: match.slice(from, from + query.pageSize),
@@ -206,6 +207,17 @@ describe('an ordinary batch', () => {
       'list.pdf',
       'manifest.csv',
     ]);
+  });
+
+  it('prints the newest front on file, the one the applicant folder edits and replaces', async () => {
+    const [one, untagged] = issue(2);
+    put(String(one?.applicantId), { tags: ['national-id-front'], buffer: Buffer.from('the old photo') });
+    put(String(one?.applicantId), { tags: ['national-id-front'], buffer: Buffer.from('the new photo') });
+    // Filed before the sides were told apart: the front is the first of them, as it always was.
+    put(String(untagged?.applicantId), { buffer: Buffer.from('front') });
+    put(String(untagged?.applicantId), { buffer: Buffer.from('back') });
+    await buildEvaluationBatchPackage('batch');
+    expect([...(h.photos[0]?.values() ?? [])].map((photo) => photo.body.toString())).toEqual(['the new photo', 'front']);
   });
 
   it('puts both of two files that share a name in the ZIP', async () => {

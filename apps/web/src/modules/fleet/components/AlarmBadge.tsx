@@ -15,30 +15,23 @@ import { cn } from '../../../shared/lib/cn';
 
 /**
  * The alarm's colour as a SURFACE — the one definition of what red and yellow look like when they
- * tint something rather than sit in a pill.
+ * tint a whole table row rather than sit in a pill.
  *
- * Two intensities of one decision, in one object. A `row` tint spans a whole table row: «الاحمر
- * يكون الصف كله زى ما كان» — the red car's WHOLE row reads red, in the dark theme as much as the
- * light one, so it is a full step of the colour (a translucent wash of the hue on the dark board,
- * not the `-950` that vanished into it), and still light enough to read the row's text through. A
- * `cell` tint is a small patch sitting beside a badge that is itself `-100`. Different surfaces,
- * same colour choice — and both here, because the alternative is each screen inventing its own red.
+ * A `row` tint spans a whole table row: «الاحمر يكون الصف كله زى ما كان» — the red car's WHOLE row
+ * reads red, in the dark theme as much as the light one, so it is a full step of the colour (a
+ * translucent wash of the hue on the dark board, not the `-950` that vanished into it), and still
+ * light enough to read the row's text through. The odometer's chip is no second, dimmer intensity
+ * of it any more: since «عاوز التصميم دا» (2026-12-14) it wears the level badge's own paint,
+ * `SOLID_TONE` — see `alarmCellTint`. One red either way, never a screen's own.
  *
  * `none` is deliberately absent: a vehicle with no alarm is not a state worth tinting, and
  * colouring it would spend the reader's attention on the ordinary case.
  */
-const ALARM_TINT: Record<'yellow' | 'red', { row: string; cell: string }> = {
+const ALARM_TINT: Record<'yellow' | 'red', { row: string }> = {
   // «حسن تشبع الالوان»: the row is the alarms board's alone, and it was asked to read DEEPER — a
-  // clearly red row and a clearly amber one, in the light theme as much as the dark. The `cell`
-  // patch is the odometer log's and stays exactly what it was.
-  yellow: {
-    row: 'bg-amber-200/70 dark:bg-amber-500/[0.22]',
-    cell: 'bg-amber-100/80 dark:bg-amber-950/50',
-  },
-  red: {
-    row: 'bg-red-200/80 dark:bg-red-600/[0.30]',
-    cell: 'bg-red-100/80 dark:bg-red-950/50',
-  },
+  // clearly red row and a clearly amber one, in the light theme as much as the dark.
+  yellow: { row: 'bg-amber-200/70 dark:bg-amber-500/[0.22]' },
+  red: { row: 'bg-red-200/80 dark:bg-red-600/[0.30]' },
 };
 
 /**
@@ -84,19 +77,22 @@ export const ALARM_ROW_HOLD = cn(
 );
 
 /**
- * The tint for the CELL's own content — a patch around the figure and its badge, never the row.
+ * The CHIP around the odometer log's «فارق عداد الصيانة» figure, on the car's newest reading — the
+ * cell's own content, never the row. `undefined` for a car with no alarm: its figure stays plain.
  *
- * Used where a row already means something else. On the maintenance screen the row is green when
- * the car has left the workshop, and that is a different fact about a different thing; painting
- * the alarm across the row would take a colour that is already spoken for. Tinting an element
- * INSIDE the cell leaves the row's own colour framing it, so the two coexist instead of one
- * overwriting the other. On the odometer log the reason is different and just as concrete: rows
- * there are READINGS, and one car has many — a row tint would draw five alarms for one car.
+ * «عاوز التصميم دا» (the owner, 2026-12-14, over the picture of this chip, after «الاحمر والاصفر دول
+ * يكونوا فى شاشة العدادات درجتهم زى شاشة الانذارات»): the chip is painted in the alarms board's OWN
+ * level colours — `SOLID_TONE`, the «أحمر» / «أصفر» badge's: a full red with white type, a full
+ * amber with near-black type, in both themes — not the dim `-100` / `-950` patch it was, and not a
+ * red of its own. The figure's ⓘ, its dotted underline and its focus ring take the chip's type
+ * colour (`NewestGapCell`), since in their own sky and slate they all but vanish on the solid amber.
+ *
+ * On the cell, not the row: rows there are READINGS, and one car has many — a row tint would draw
+ * five alarms for one car. The owner was shown the whole-row reading too, and kept the rows as
+ * they are.
  */
 export const alarmCellTint = (level: FleetAlarmLevel | undefined): string | undefined =>
-  level === 'red' || level === 'yellow'
-    ? `${ALARM_TINT[level].cell} rounded-md px-2 py-1`
-    : undefined;
+  level === 'red' || level === 'yellow' ? `${SOLID_TONE[level]} rounded-md px-2 py-1` : undefined;
 
 /**
  * The alarm's LEVEL, and — when there isn't one — what stopped it being calculated.
@@ -138,11 +134,13 @@ export const alarmText = (
  * to sit beside the board's larger figures. The quiet `none` stays grey — a healthy car and a car
  * the projection could not measure are still not states worth colouring — only firmer.
  *
- * The board's alone: the odometer log keeps the shared `Badge` and its cell patch untouched.
+ * The pill is the board's alone: the odometer log draws no level pill. Its paint, `SOLID_TONE`, is
+ * also the odometer's figure chip (`alarmCellTint`, «عاوز التصميم دا») — the one red and the one
+ * amber of a level, wherever it is painted solid.
  */
 const SOLID_PILL =
   'inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 text-[15px] leading-5 shadow-sm';
-const SOLID_TONE: Record<FleetAlarmLevel, string> = {
+export const SOLID_TONE: Record<FleetAlarmLevel, string> = {
   red: 'bg-red-600 text-white ring-1 ring-inset ring-red-700/60 dark:bg-red-600 dark:text-white dark:ring-red-400/40',
   yellow:
     'bg-amber-400 text-amber-950 ring-1 ring-inset ring-amber-500/70 dark:bg-amber-400 dark:text-amber-950 dark:ring-amber-300/50',

@@ -362,7 +362,10 @@ describe('the odometer register — each row its own gap, the newest row the car
     ) as [string];
     expect(cell).toContain('>8,000<');
     expect(cell).toContain('data-odo-figure-trigger="true"');
-    expect(cell, 'the level’s tint on the figure').toContain('bg-red-100/80');
+    // REWRITTEN ON PURPOSE («عاوز التصميم دا», 2026-12-14): the red tint is the alarms board's
+    // badge paint, no longer the dim `-100` wash.
+    expect(cell, 'the level’s tint on the figure').toContain('bg-red-600 text-white');
+    expect(cell).not.toContain('bg-red-100/80');
     expect(cell).not.toContain('data-odo-remaining');
     expect(cell).not.toContain('>500<');
     expect(cell).not.toContain(t('fleet.dashboard.level.red'));

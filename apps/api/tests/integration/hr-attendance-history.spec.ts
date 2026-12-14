@@ -1097,10 +1097,11 @@ describe('the read paths — what the owner was actually looking at', () => {
   /**
    * REGRESSION: «12 and 15 November read يوم راحة although I scanned on both».
    *
-   * Nothing has derived `dayOff` since `noSchedule` arrived, so every stored one is a legacy row —
-   * and production has tens of thousands of them, written by the nightly pass for employees with no
-   * shift. Taking one at face value holds «يوم راحة» on screen over real punches for as long as the
-   * row sits there, which is why a stored `dayOff` is re-resolved rather than believed.
+   * Only a `markRest` decision derives `dayOff` now, so every stored one without such a decision
+   * behind it is a legacy row — and production has tens of thousands of them, written by the
+   * nightly pass for employees with no shift. Taking one at face value holds «يوم راحة» on screen
+   * over real punches for as long as the row sits there, which is why a stored `dayOff` is
+   * re-resolved rather than believed.
    */
   it('never reads a day with punches as a rest day, however the stored row is labelled', async () => {
     const device = await registerDevice('STALE-ROW');

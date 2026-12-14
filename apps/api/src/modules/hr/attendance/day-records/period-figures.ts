@@ -10,7 +10,7 @@ import { type AttendanceDayFigures, type AttendanceDayStatus } from '@ecms/contr
 /**
  * The statuses that mean "came to work".
  *
- * They are the five `payroll/compensation/attendance-quantities.ts` counts into `attendedDays`,
+ * They are the ones `payroll/compensation/attendance-quantities.ts` counts into `attendedDays`,
  * restated here rather than imported because attendance must not reach into payroll's internals —
  * and pinned to payroll's list by `period-figures.spec.ts`, which imports both and asserts they
  * are the same set. «حضر 23 يومًا» on this screen and 23 attended days in the payroll run have to
@@ -23,19 +23,30 @@ export const ATTENDED_STATUSES: readonly AttendanceDayStatus[] = [
   'late',
   'earlyLeave',
   'lateAndEarly',
+  // Worked away from the post — an attended day by the owner's ruling (E-1), as payroll counts it.
+  'mission',
 ];
 
 /**
  * The statuses that were never a day at work: the two the calendar gives, the rest day a shift
- * gives, and a covered leave. They are the days «من 24 يوم عمل» leaves out — counting Fridays
- * against somebody's attendance would put a full month out of reach by construction.
+ * or a decision gives, a «بدل» given in place of a worked day, and a covered leave. They are the
+ * days «من 24 يوم عمل» leaves out — counting Fridays against somebody's attendance would put a full
+ * month out of reach by construction.
  */
 // A day counts as EXPECTED only when somebody was expected AND the engine concluded what happened.
 // `noRecord` (nothing known — typically before the person's first scan) and `pending` (not
 // concluded yet) are left out: counting them made «14 of 22» beside 0 absent days, a rate about
 // the data's start date rather than the person. `noSchedule` stays IN — a missing roster is a
-// gap HR must see.
-const NOT_EXPECTED: readonly AttendanceDayStatus[] = ['weekend', 'holiday', 'dayOff', 'onLeave', 'noRecord', 'pending'];
+// gap HR must see. A `mission` stays IN as well: it is a working day, expected and attended.
+const NOT_EXPECTED: readonly AttendanceDayStatus[] = [
+  'weekend',
+  'holiday',
+  'dayOff',
+  'substituteDay',
+  'onLeave',
+  'noRecord',
+  'pending',
+];
 
 /** The fields of a day row these figures read — nothing else of it is their business. */
 export interface FigureRow {

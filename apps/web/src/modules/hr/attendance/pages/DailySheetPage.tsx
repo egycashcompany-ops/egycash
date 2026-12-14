@@ -56,14 +56,16 @@ const REMEMBERED_FILTERS = ['branch', 'section', 'status', 'q', 'sort', 'dir'] a
 /**
  * Which day statuses each counter stands for.
  *
- * THE GROUPING LIVES HERE, not on the server, which counts all thirteen separately. `late` is a
+ * THE GROUPING LIVES HERE, not on the server, which counts every status separately. `late` is a
  * presence — the person is at work — but a supervisor scanning the band wants it called out, so it
  * is its own counter; a count the server had already blended could not be unblended by a reader
  * who wanted the other grouping. `checkedIn` sits with `present`: on this payroll most people scan
- * on arrival and never scan out, so an arrival alone IS the ordinary present day.
+ * on arrival and never scan out, so an arrival alone IS the ordinary present day. `mission` sits
+ * there too: the person is at work for the company, away from the machine, and payroll counts the
+ * day as attended (E-1).
  */
 export const FILTER_STATUSES: Record<Exclude<SheetFilter, 'all'>, AttendanceDayStatus[]> = {
-  present: ['present', 'checkedIn', 'checkedOut'],
+  present: ['present', 'checkedIn', 'checkedOut', 'mission'],
   late: ['late', 'lateAndEarly', 'earlyLeave'],
   notYetIn: ['pending'],
   absent: ['absent'],
@@ -73,8 +75,10 @@ export const FILTER_STATUSES: Record<Exclude<SheetFilter, 'all'>, AttendanceDayS
   // `incomplete` sits here on purpose. It is a legacy value nothing derives any more, and on a
   // live sheet it means exactly what `noRecord` means — a day nothing current has concluded.
   noRecord: ['noRecord', 'incomplete'],
-  // The three ways a date is genuinely not a working day for somebody.
-  offDay: ['weekend', 'holiday', 'dayOff'],
+  // The ways a date is genuinely not a working day for somebody. «بدل» is one of them: a day off
+  // that is not deducted (D-SO-3). It is not leave, which the owner keeps apart from it, so it is
+  // counted here and not with `onLeave`.
+  offDay: ['weekend', 'holiday', 'dayOff', 'substituteDay'],
 };
 
 /**

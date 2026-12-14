@@ -14,18 +14,25 @@ describe('attendance view (B5)', () => {
     expect(alsoAtWork).toEqual(['warning', 'warning', 'warning']);
   });
 
+  it('paints a mission as a day at work, as the crew board buckets it', () => {
+    // «مأمورية»: at work for the company away from the post, `present` to `attendanceBucket`.
+    expect(attendanceTone('mission')).toBe('success');
+  });
+
   it('separates absence, leave and non-working days by colour', () => {
     expect(attendanceTone('absent')).toBe('danger');
     expect(attendanceTone('onLeave')).toBe('info');
     expect(attendanceTone('weekend')).toBe('neutral');
     expect(attendanceTone('holiday')).toBe('neutral');
     expect(attendanceTone('dayOff')).toBe('neutral');
+    // «بدل» is a day off in place of a worked one: a non-working day like the rest.
+    expect(attendanceTone('substituteDay')).toBe('neutral');
   });
 
   it('never paints an unresolved day as success', () => {
     expect(attendanceTone('incomplete')).toBe('neutral');
     const green = ATTENDANCE_DAY_STATUSES.filter((s) => attendanceTone(s) === 'success');
-    expect([...green]).toEqual(['present']);
+    expect([...green]).toEqual(['present', 'mission']);
   });
 
   it('gives every status HR can produce a tone', () => {

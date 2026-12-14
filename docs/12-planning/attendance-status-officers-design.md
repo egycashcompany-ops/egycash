@@ -547,7 +547,8 @@ so both are declared, each with a null default; old rows need no backfill.
 
 - `substituteFor`: a date, set on `markSubstitute` only.
 - `source`: `'statusOfficer'` on a decision an officer recorded, null on a manager's or HR's.
-- `create` writes both and its audit lists them; `AttendanceDecisionDto` gains
+- `create` writes both and its audit lists them: `substituteFor` from PR 2, and `source` from PR 3,
+  whose `createRecorded` is the first path that sets it (§4.5). `AttendanceDecisionDto` gains
   `substituteFor: string | null` and `source: 'statusOfficer' | null`, mapped in `toDecisionDto`.
 
 **The manager and HR endpoint.** `CreateAttendanceDecisionSchema` gains the three types, so HR and
@@ -1003,6 +1004,7 @@ the leave management design). A "page entry" below is a page declared in a modul
 - No officer permission, role, page entry or screen yet: a group grants nothing until PR 3.
 
 **PR 2 — the three decision types and two day statuses** (§4.4). Every value is given in §4.4.
+**Built.**
 
 - contracts, modified:
   - `packages/contracts/src/modules/hr-attendance.ts`: `ATTENDANCE_DAY_STATUSES` (`substituteDay` and

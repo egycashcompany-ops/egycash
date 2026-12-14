@@ -265,7 +265,7 @@ export const MonthHeatmap = ({
         {cells.map((d, i) => {
           if (d === null) return <span key={`p${i}`} />;
           const tone = statusTone(d.status);
-          const quiet = d.status === 'dayOff' || d.status === 'noSchedule';
+          const quiet = d.status === 'dayOff' || d.status === 'noSchedule' || d.status === 'substituteDay';
           const label = `${fmt.format(new Date(`${d.date}T00:00:00Z`))} · ${statusLabel(d.status)}${d.inAt !== null ? ` · ${clock(d.inAt)}` : ''}`;
           const shell = cn(
             'relative flex aspect-square flex-col items-center justify-center rounded-[8px] text-[12px] font-semibold',

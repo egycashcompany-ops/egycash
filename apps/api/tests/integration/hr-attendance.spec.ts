@@ -44,6 +44,7 @@ import {
   cairoInstant,
   dayRecordService,
   AttendanceDayModel,
+  AttendanceDecisionModel,
   AttendancePunchModel,
   AttendanceRegularizationModel,
 } from '../../src/modules/hr/attendance';
@@ -1773,7 +1774,9 @@ describe('manager day decisions (stage 3)', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/csv');
-    expect(res.text).toContain('employeeCode,employeeName,workDate,type,status');
+    expect(res.text).toContain(
+      'employeeCode,employeeName,workDate,type,substituteFor,source,status',
+    );
     expect(res.text).toContain(reason);
     expect(res.text).toContain(emp.code);
 
@@ -1812,6 +1815,182 @@ describe('manager day decisions (stage 3)', () => {
       reason: 'بدون وقت',
     });
     expect(withoutTimes.status).toBe(400);
+  });
+
+  /**
+   * «راحة», «بدل» and «مأمورية» (P-ATT-SO §4.4): three answers that decide the day outright, as
+   * `markAbsent` does. The daily sheet is the read that matters here: a stored `dayOff` is always
+   * re-resolved from the live inputs, so if the batch loader dropped `markRest` the sheet would
+   * read «لا يوجد تسجيل» over a day the row calls a rest day.
+   */
+  it('records a rest day, a «بدل» and a mission, each with its status on the row and the sheet', async () => {
+    const workday = recentWorkday();
+    const replaced = dateOnlyIso(addDays(workday, -7));
+    const cases = [
+      { type: 'markRest', status: 'dayOff', substituteFor: null },
+      { type: 'markSubstitute', status: 'substituteDay', substituteFor: replaced },
+      { type: 'markMission', status: 'mission', substituteFor: null },
+    ] as const;
+    for (const { type, status, substituteFor } of cases) {
+      const emp = await regEmployee();
+      await assign(emp.id, GENERAL.id);
+      // A punch on the day, so the sheet has device evidence to prefer if the decision were lost.
+      await recordPunch({ employeeId: emp.id, at: cairoInstant(workday, '09:00').toISOString() });
+      await recompute(emp.id, workday);
+
+      const res = await decide({
+        employeeId: emp.id,
+        workDate: dateOnlyIso(workday),
+        type,
+        reason: 'تسوية اليوم من مسؤول الموقف',
+        ...(substituteFor === null ? {} : { substituteFor }),
+      });
+      expect(res.status, type).toBe(201);
+      const decision = res.body.data as AttendanceDecisionDto;
+      expect(decision.type, type).toBe(type);
+      expect(decision.status, type).toBe('applied');
+      expect(decision.inAt, type).toBeNull();
+      expect(decision.outAt, type).toBeNull();
+      expect(decision.substituteFor, type).toBe(substituteFor);
+      // A manager's or HR's decision: only the officer path sets a source.
+      expect(decision.source, type).toBeNull();
+
+      // The stored decision row, as written.
+      const stored = await AttendanceDecisionModel.findById(decision.id).lean().exec();
+      expect(stored?.type, type).toBe(type);
+      const storedFor = stored?.substituteFor ?? null;
+      expect(storedFor === null ? null : dateOnlyIso(storedFor), type).toBe(substituteFor);
+      expect(stored?.source, type).toBeNull();
+
+      // The stored day row: the status, the flag, and no times — the punch still stands beneath.
+      const row = await dayRow(emp.id, workday);
+      expect(row.status, type).toBe(status);
+      expect(row.flags, type).toContain('overriddenByManager');
+      expect(row.firstInAt, type).toBeNull();
+      expect(row.lastOutAt, type).toBeNull();
+      expect(row.workedMinutes, type).toBe(0);
+      expect(await livePunches(emp.id, workday), type).toBe(1);
+
+      // The daily sheet, resolved from the stored row and the live inputs together.
+      const sheet = await request(app)
+        .get(
+          `/api/v1/hr/attendance/days/sheet?date=${dateOnlyIso(workday)}&branchId=${BRANCH_ID}&search=${emp.code}&pageSize=100`,
+        )
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(sheet.status, type).toBe(200);
+      const lines = sheet.body.data as AttendanceSheetRowDto[];
+      expect(lines, type).toHaveLength(1);
+      expect(lines[0]?.status, type).toBe(status);
+    }
+  });
+
+  it('revokes a «بدل» like any decision, and the revocation names no replaced day', async () => {
+    const emp = await regEmployee();
+    await assign(emp.id, GENERAL.id);
+    const workday = recentWorkday();
+    await recordPunch({ employeeId: emp.id, at: cairoInstant(workday, '09:00').toISOString() });
+    await recordPunch({ employeeId: emp.id, at: cairoInstant(workday, '17:00').toISOString() });
+    await recompute(emp.id, workday);
+    const made = await decide({
+      employeeId: emp.id,
+      workDate: dateOnlyIso(workday),
+      type: 'markSubstitute',
+      substituteFor: dateOnlyIso(addDays(workday, -7)),
+      reason: 'بدل عن يوم عمل سابق',
+    });
+    const decision = made.body.data as AttendanceDecisionDto;
+    expect((await dayRow(emp.id, workday)).status).toBe('substituteDay');
+
+    const revoked = await request(app)
+      .post(`/api/v1/hr/attendance/decisions/${decision.id}/revoke`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'سُجّل البدل بالخطأ', version: decision.version });
+    expect(revoked.status).toBe(200);
+    const record = revoked.body.data as AttendanceDecisionDto;
+    expect(record.substituteFor).toBeNull();
+    expect(record.source).toBeNull();
+    expect((await dayRow(emp.id, workday)).status).toBe('present');
+
+    // The decisions CSV carries the replaced day in its own column, after the type.
+    const range = `from=${dateOnlyIso(workday)}&to=${dateOnlyIso(workday)}&employeeId=${emp.id}`;
+    const csv = await request(app)
+      .get(`/api/v1/hr/attendance/decisions/export?${range}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(csv.status).toBe(200);
+    expect(csv.text).toContain(`,markSubstitute,${dateOnlyIso(addDays(workday, -7))},,revoked,`);
+  });
+
+  it('refuses times on the three, and a «بدل» without its replaced day or with the day itself', async () => {
+    const emp = await regEmployee();
+    const workday = dateOnlyIso(recentWorkday());
+    const other = dateOnlyIso(addDays(recentWorkday(), -7));
+    const inAt = cairoInstant(recentWorkday(), '09:00').toISOString();
+    const outAt = cairoInstant(recentWorkday(), '17:00').toISOString();
+    const refused: Record<string, unknown>[] = [
+      { type: 'markRest', inAt },
+      { type: 'markMission', outAt },
+      { type: 'markMission', inAt, outAt },
+      { type: 'markSubstitute', substituteFor: other, inAt },
+      // «بدل» names the day it replaces, and that day is never the day itself (E-7).
+      { type: 'markSubstitute' },
+      { type: 'markSubstitute', substituteFor: workday },
+      // Nor 1 January 1970, which is what `null` would be if it were coerced.
+      { type: 'markSubstitute', substituteFor: null },
+      // Only «بدل» names a replaced day.
+      { type: 'markRest', substituteFor: other },
+      { type: 'markMission', substituteFor: other },
+      { type: 'markAbsent', substituteFor: other },
+      { type: 'markPresent', inAt, substituteFor: other },
+      // And the server alone sets the source.
+      { type: 'markRest', source: 'statusOfficer' },
+    ];
+    for (const body of refused) {
+      const res = await decide({
+        employeeId: emp.id,
+        workDate: workday,
+        reason: 'غير متسق',
+        ...body,
+      });
+      expect(res.status, JSON.stringify(body)).toBe(400);
+    }
+  });
+
+  it('leaves a status officer’s decisions OUT of the review counts — settling days is their job', async () => {
+    const emp = await regEmployee();
+    const workday = recentWorkday();
+    // No officer path exists yet (it records `statusOfficer` from P-ATT-SO part 3), so the row is
+    // written as that path will write it.
+    const officer = new Types.ObjectId();
+    await AttendanceDecisionModel.create({
+      employeeId: new Types.ObjectId(emp.id),
+      workDate: workday,
+      type: 'markRest',
+      inAt: null,
+      outAt: null,
+      reason: 'راحة مسجلة من مسؤول الموقف',
+      status: 'applied',
+      overrodePunch: false,
+      decidedBy: officer,
+      decidedAt: new Date(),
+      hrDecidedBy: null,
+      hrDecidedAt: null,
+      hrComment: null,
+      revokesId: null,
+      substituteFor: null,
+      source: 'statusOfficer',
+      branchId: new Types.ObjectId(BRANCH_ID),
+      createdBy: officer,
+      updatedBy: officer,
+    });
+
+    const res = await request(app)
+      .get(
+        `/api/v1/hr/attendance/decisions/signals?from=${dateOnlyIso(addDays(workday, -1))}&to=${dateOnlyIso(workday)}`,
+      )
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    const data = res.body.data as AttendanceDecisionSignalsDto;
+    expect(data.managers.map((m) => m.decidedBy)).not.toContain(String(officer));
   });
 });
 

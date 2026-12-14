@@ -71,6 +71,7 @@ import { ensureAdjustmentAttachmentsCategory } from './payroll/adjustments';
 import { ensureLoanAttachmentsCategory, grantEssLoanAccess } from './employee-loans';
 import { migrateLeaveModule } from './leave-management/leave.migration';
 import { migrateAttendance } from './attendance/attendance.migration';
+import { reconcileOfficerGrants } from './attendance/status-officers';
 import { migrateCandidateDrafts } from './contracts/candidates';
 import {
   backfillAdjustmentDepartments,
@@ -637,6 +638,15 @@ export const seedHrRecruitment = async (): Promise<void> => {
   await migrateLeaveModule();
   // Attendance (frozen attendance design v1.1 §12): the default GENERAL shift.
   await migrateAttendance();
+  // «مسؤولو المواقف» (P-ATT-SO §4.2): every officer of an active group who serves holds the
+  // managed role, nobody else holds the module's grant of it, and the role's single key is put
+  // back after an administrator's edit. What a group save or an event could not change is put
+  // right here. It refuses nothing: a failure is a line in the log, and the next boot tries again.
+  try {
+    await reconcileOfficerGrants();
+  } catch (error) {
+    logger.warn({ err: error }, 'attendance: the status officers’ grants were not reconciled');
+  }
   // Payroll (P-SCOPE-1 stage 3): give the rows written before the department axis one, read from
   // the action log at each row's own date. Runs AFTER the employee migrations above, because it
   // reads both the employee registry and the personnel actions they populate.

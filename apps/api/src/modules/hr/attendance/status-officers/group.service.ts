@@ -9,8 +9,9 @@
 // screen's key do what `attendance.decide` and `attendance.decideApprove` are kept apart to stop.
 // Another holder of the key names them, and the audit says who.
 //
-// Naming an officer grants nothing yet: the officer's role and page arrive with the officer's
-// endpoints (design §10, PR 3), whose boot reconcile covers every group saved before then.
+// Every save brings the officers' grants in line with the groups (`officer-role.ts`): the people
+// named before the save and after it, so a removal, a deactivation and a delete take the grant
+// back as surely as a new name gives it.
 import {
   foldOrgUnitName,
   type CreateStatusOfficerGroup,
@@ -28,12 +29,21 @@ import { auditService } from '../../../../platform/audit';
 import { type AuthContext } from '../../../../shared/types';
 import { NotFoundError, StaleDocumentError, ValidationError } from '../../../../shared/errors';
 import { diffChanges } from '../../../../shared/utils/diff';
+import { addDays, cairoCalendarDate } from '../../shared/business-date';
 import { employeeRepository } from '../../employee-management/employees';
 import { type EmployeeDoc } from '../../employee-management/employees/employee.model';
 import { type StatusOfficerGroupDoc } from './group.model';
 import { statusOfficerGroupRepository } from './group.repository';
-import { countMembers, loadUnitCatalog, membersOf, type UnitCatalog } from './members';
+import {
+  countMembers,
+  loadUnitCatalog,
+  membersOf,
+  membersOfAll,
+  type UnitCatalog,
+} from './members';
+import { syncOfficerGrants } from './officer-role';
 import { statusOfficerPeopleService } from './people';
+import { listingFromOf, unsettledDays } from './unsettled';
 
 const entityRef = (id: string) => ({
   moduleId: 'hr',
@@ -43,6 +53,12 @@ const entityRef = (id: string) => ({
 
 /** How many members the editor's preview names. */
 const PREVIEW_SAMPLE = 20;
+
+/** What the list counts for an active group (§4.8); null on every other answer. */
+interface GroupCounts {
+  unsettledDayCount: number;
+  noWorkingHoursCount: number;
+}
 
 const oids = (ids: readonly string[]): Types.ObjectId[] => ids.map((id) => new Types.ObjectId(id));
 const strs = (ids: readonly Types.ObjectId[]): string[] => ids.map((id) => String(id));
@@ -88,10 +104,15 @@ const storedFields = (input: CreateStatusOfficerGroup | UpdateStatusOfficerGroup
 });
 
 class StatusOfficerGroupService {
-  /** Every live group, each with its people named and its member count. */
+  /**
+   * Every live group, each with its people named and its member count — and, for an active group,
+   * how many days its members have left unsettled and how many of them have no working hours, so
+   * HR sees which groups, and so which officers, are behind (§4.8).
+   */
   async list(ctx: AuthContext): Promise<StatusOfficerGroupDto[]> {
     const groups = await statusOfficerGroupRepository.listLive();
-    return this.toDtos(groups, ctx);
+    const counts = await this.unsettledCounts(groups.filter((group) => group.isActive));
+    return this.toDtos(groups, ctx, counts);
   }
 
   async get(ctx: AuthContext, id: string): Promise<StatusOfficerGroupDto> {
@@ -142,6 +163,7 @@ class StatusOfficerGroupService {
       action: 'create',
       changes: diffChanges({}, snapshot(doc)),
     });
+    await syncOfficerGrants(strs(doc.officerUserIds));
     return this.get(ctx, String(doc._id));
   }
 
@@ -162,6 +184,8 @@ class StatusOfficerGroupService {
       action: 'update',
       changes: diffChanges(snapshot(existing), snapshot(updated)),
     });
+    // Before AND after: an officer taken off, or a group switched off, loses the grant here.
+    await syncOfficerGrants([...strs(existing.officerUserIds), ...strs(updated.officerUserIds)]);
     return this.get(ctx, id);
   }
 
@@ -169,6 +193,7 @@ class StatusOfficerGroupService {
     const removed = await statusOfficerGroupRepository.softDelete(id, ctx.userId);
     if (removed === null) throw new NotFoundError('status-officer group not found');
     await auditService.record({ entityRef: entityRef(id), action: 'delete' });
+    await syncOfficerGrants(strs(removed.officerUserIds));
   }
 
   /**
@@ -216,10 +241,46 @@ class StatusOfficerGroupService {
     if (problems.length > 0) throw new ValidationError(problems, 'This group cannot be saved');
   }
 
-  /** The DTOs for a page of groups: names resolved in one read each, members counted per group. */
+  /**
+   * The unsettled and no-working-hours counts of the active groups, by group id: ONE range scan
+   * over the union of their members, split by group — never one per group. A member in two groups
+   * counts in both, and an officer's own days count too: HR's number is the group's (§4.3). The
+   * range ends yesterday, because today's shifts may not have ended.
+   */
+  private async unsettledCounts(
+    active: readonly StatusOfficerGroupDoc[],
+  ): Promise<Map<string, GroupCounts>> {
+    const counts = new Map<string, GroupCounts>(
+      active.map((group) => [String(group._id), { unsettledDayCount: 0, noWorkingHoursCount: 0 }]),
+    );
+    if (active.length === 0) return counts;
+    const { members, groupIdsByEmployee } = await membersOfAll(active, await loadUnitCatalog());
+    const now = new Date();
+    const today = cairoCalendarDate(now);
+    const { days, noWorkingHours } = await unsettledDays(
+      members,
+      { from: listingFromOf(today), to: addDays(today, -1) },
+      { now, noWorkingHoursOn: today },
+    );
+    const add = (employeeId: string, field: keyof GroupCounts): void => {
+      for (const groupId of groupIdsByEmployee.get(employeeId) ?? []) {
+        const count = counts.get(groupId);
+        if (count !== undefined) count[field] += 1;
+      }
+    };
+    for (const day of days) add(String(day.employee._id), 'unsettledDayCount');
+    for (const employeeId of noWorkingHours) add(employeeId, 'noWorkingHoursCount');
+    return counts;
+  }
+
+  /**
+   * The DTOs for a page of groups: names resolved in one read each, members counted per group,
+   * and the list's counts where it computed them.
+   */
   private async toDtos(
     groups: readonly StatusOfficerGroupDoc[],
     ctx: AuthContext,
+    counts: ReadonlyMap<string, GroupCounts> = new Map(),
   ): Promise<StatusOfficerGroupDto[]> {
     if (groups.length === 0) return [];
     const userIds = groups.flatMap((g) => [
@@ -270,6 +331,10 @@ class StatusOfficerGroupService {
         managers: strs(group.filter.managerIds).map(personOf),
         isActive: group.isActive,
         memberCount: await this.memberCount(group, units),
+        // Null unless the list counted them, for an active group (§4.8): a single read or a save
+        // does not pay for a range scan.
+        unsettledDayCount: counts.get(String(group._id))?.unsettledDayCount ?? null,
+        noWorkingHoursCount: counts.get(String(group._id))?.noWorkingHoursCount ?? null,
         version: group.__v,
         createdAt: group.createdAt.toISOString(),
         updatedAt: group.updatedAt.toISOString(),

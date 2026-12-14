@@ -100,7 +100,12 @@ import {
   dayRecordService,
   registerHrAttendanceSettings,
 } from './attendance';
-import { buildStatusOfficerGroupsRouter } from './attendance/status-officers';
+import {
+  buildStatusOfficerDecisionsRouter,
+  buildStatusOfficerGroupsRouter,
+  syncOfficerGrantOfEmployee,
+  syncOfficerGrants,
+} from './attendance/status-officers';
 import {
   buildCompensationRouter,
   buildEmployeePayItemsRouter,
@@ -920,7 +925,7 @@ const attendanceQueuePermissions = declarePermissions(
 // A NEW KEY IS HELD BY NOBODY, so the deploy hands it out once, to every role and delegated grant
 // that already clears the old-day decision queue (`attendance.decideApprove`,
 // `go-live/status-officer-grants.ts`): the owner's decision D-SO-6, "HR's attendance managers".
-// The officer's own key arrives with the officer's endpoints (design §10, PR 3).
+// The officer's own key is the block below.
 const attendanceStatusOfficerAdminPermissions = declarePermissions(
   'hr',
   'attendance',
@@ -933,6 +938,30 @@ const attendanceStatusOfficerAdminPermissions = declarePermissions(
     },
   ],
   'hr.status-officers',
+);
+
+// «تحديد موقف الموظفين» (design §4.2) — the officer's key, and the only key of the managed role
+// `hr-status-officer`. NOBODY IS MEANT TO HAND IT OUT: the module gives the role, at `own` scope,
+// to every serving employee login a live, active group names, and takes it back from anybody who
+// is no longer one (`status-officers/officer-role.ts`). The key opens the officer's routes; what
+// is on them is decided by the groups on every request, never by the grant's scope.
+//
+// NO PAGE YET. The officer's screen is part 5 of the design (§10), which declares
+// `hr.attendance-status-decisions` with its route and passes the id here; a page declared with no
+// route and no screen would describe a system nobody can open.
+//
+// Not break-glass, and never on the `svc.attendance` integration role.
+const attendanceStatusOfficerPermissions = declarePermissions(
+  'hr',
+  'attendance',
+  { en: 'attendance', ar: 'الحضور والانصراف' },
+  [],
+  [
+    {
+      action: 'decideAsStatusOfficer',
+      name: { en: "Set employees' status", ar: 'تحديد موقف الموظفين' },
+    },
+  ],
 );
 
 const attendanceUnassignedPermissions = declarePermissions(
@@ -1409,6 +1438,7 @@ const attendancePermissions = [
   ...attendanceDailyPermissions,
   ...attendanceQueuePermissions,
   ...attendanceStatusOfficerAdminPermissions,
+  ...attendanceStatusOfficerPermissions,
   ...attendanceUnassignedPermissions,
 ];
 
@@ -1937,6 +1967,9 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/attendance/shifts', router: buildAttendanceShiftsRouter() },
     { prefix: '/hr/attendance/working-hours', router: buildAttendanceWorkingHoursRouter() },
     { prefix: '/hr/attendance/status-officers', router: buildStatusOfficerGroupsRouter() },
+    // The officer's own reads and write, on the same prefix and after the groups router: that one
+    // guards each of its routes rather than the whole router, so the officer's paths fall through.
+    { prefix: '/hr/attendance/status-officers', router: buildStatusOfficerDecisionsRouter() },
     { prefix: '/hr/attendance/assignments', router: buildAttendanceAssignmentsRouter() },
     { prefix: '/hr/attendance/devices', router: buildAttendanceDevicesRouter() },
     { prefix: '/hr/attendance/enrollments', router: buildAttendanceEnrollmentsRouter() },
@@ -2295,6 +2328,38 @@ export const hrModule: ModuleManifest = {
             today,
           );
         }
+      },
+    },
+    {
+      // «مسؤولو المواقف» §4.2: an officer is a SERVING employee login, and a suspension changes
+      // that without touching any group — it may even keep the login. Re-sync the person's grant
+      // here, so a reinstatement gives back what the suspension took without waiting for a boot.
+      //
+      // A rehire too: an exit suspends the login and takes the grant, and nothing takes the exited
+      // officer off the groups that name them. The rehire reactivates the login BEFORE the employee
+      // is saved, so the account-status handler below reads them as still exited and grants
+      // nothing; this event, after the save, is the one that reads them serving again.
+      //
+      // `actionApplied`, not `hr.employee.statusChanged`: that one is emitted before the employee
+      // is saved and before the login is reactivated, and an in-process handler starts on the next
+      // microtask, so it would read the old status. This one is emitted after the save.
+      event: 'hr.employee.actionApplied',
+      handlerId: 'attendance.statusOfficerGrantOnSuspension',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { employeeId?: string; type?: string };
+        if (typeof payload.employeeId !== 'string') return;
+        if (!['suspend', 'reinstate', 'rehire'].includes(payload.type ?? '')) return;
+        await syncOfficerGrantOfEmployee(payload.employeeId);
+      },
+    },
+    {
+      // The other half of the same rule: an account switched off or back on. Never throws
+      // (`syncOfficerGrants` logs and carries on); the boot reconcile repairs what it missed.
+      event: PlatformEvents.UserStatusChanged,
+      handlerId: 'attendance.statusOfficerGrantOnAccountStatus',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { userId?: string };
+        if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);
       },
     },
     {

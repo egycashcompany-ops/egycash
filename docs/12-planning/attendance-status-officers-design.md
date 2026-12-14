@@ -101,7 +101,7 @@ says what changing it later touches.
 | E-3 | **One employee can be in several groups.** Any officer of any of those groups may settle the day. | Groups by department and groups by manager overlap. Refusing overlap would make HR design groups around the software. | The group save; nothing stored. |
 | E-4 | **An officer must be an active employee login** (§0), which also refuses a suspended employee whose login was kept. Saving a group refuses anyone else, and every officer request checks it again (§4.2). | A user with no employee record cannot be told apart from a service account, and an officer is accountable by name. | The two checks. |
 | E-5 | **An officer may settle any unsettled day in the listing range, but «إجازة» only inside the direct window.** Inside the window every outcome takes effect at once. On an older day the five decision outcomes wait for HR, as any decision does today; «إجازة» is not offered, and HR or the employee files that leave on the leave form (§4.5, §4.6). | This is the approved «a day older than the window waits for HR». Refusing older days would leave them visible to nobody. A leave filed on the normal route for an older day is refused by most leave types' backdate limit (`backdateDays`, 0 for annual leave), so offering it would only produce refusals. | The listing range; older-day leave needs a backdate rule for the normal route. |
-| E-6 | **People with no working hours set («لا يوجد جدول») are not listed.** The group card and the preview say how many members have none (§4.8, §4.9). | No hours means nobody expected them, so "did not punch" says nothing. HR closes that gap on «ساعات العمل». | The unsettled rule (§4.3). |
+| E-6 | **People with no working hours set («لا يوجد جدول») are not listed.** The group card says how many members have none (§4.8, §4.9). | No hours means nobody expected them, so "did not punch" says nothing. HR closes that gap on «ساعات العمل». | The unsettled rule (§4.3). |
 | E-7 | **«بدل» needs the date it replaces, and that date must differ from the day itself.** It is not checked against the calendar or any balance. | D-SO-3 says no balance yet. Checking that the replaced day was really worked would require that balance. | The outcome schema. |
 | E-8 | **An officer's «إجازة» is final once recorded**, as any approved leave on a past day is today (§2). A wrong one is corrected by HR with the existing balance adjustment; the day stays a leave day. | Undoing it would need a reversal that payroll reads: the leave ledger is append-only, and payroll reads only its `consume` entries when a month is frozen. Building that is a change to leave and payroll, not to this feature. | The leave module and payroll's leave read, designed with them (§9). |
 | E-9 | **The officer is offered only leave types that draw on a balance and do not change the employee's status**, besides the attachment and gender rules (§4.3). | D-SO-2 is a day off deducted from the balance. Types such as maternity or Hajj are limited per service and change the employee's status, which a one-day settlement must not trigger. | The leave-types filter. |
@@ -313,10 +313,13 @@ screen; the boot restores its single key. `officer-role.ts` provides:
   holding the module's grant.
 - Two event subscriptions in `hr.module.ts` re-sync one officer when their eligibility changes outside a
   group save, so a grant taken away during a suspension comes back on reinstatement without a reboot:
-  - `hr.employee.actionApplied` for the `suspend` and `reinstate` actions, resolving the employee's
-    login. Not `hr.employee.statusChanged`: it is emitted before the employee is saved and before the
-    login is reactivated, and in-process handlers start on the next microtask, so they would read the
-    old status;
+  - `hr.employee.actionApplied` for the `suspend`, `reinstate` and `rehire` actions, resolving the
+    employee's login. Not `hr.employee.statusChanged`: it is emitted before the employee is saved and
+    before the login is reactivated, and in-process handlers start on the next microtask, so they would
+    read the old status. A rehire needs it for the same reason: an exit suspends the login, which takes
+    the grant, and leaves the groups naming the officer; a rehire with `reactivateLogin` reactivates
+    the login before it saves the employee, so the account-status event below still reads an exited
+    employee;
   - `platform.user.statusChanged`, for an account deactivated or reactivated.
 - The serving check (§0) has a single-user and a batch form in `people.ts`
   (`isServingEmployeeLogin`, `servingUserIds`), used by the sync, the per-request check and the
@@ -600,7 +603,7 @@ takes no code.
 | 3. Self | The caller is not the employee: `decideProblem({ canDecide: true, isSubject })`, the same message as today. | 403 `STATUS_OFFICER_OWN_DAY` |
 | 4. Range | Not in the future and not before the start of the listing range. | 422 `STATUS_OFFICER_DAY_OUT_OF_RANGE` |
 | 5. Frozen | Not frozen (`dayProblem`). | 422 `STATUS_OFFICER_DAY_FROZEN` |
-| 6. Still unsettled | `unsettledDays([subject], { from: workDate, to: workDate })` still returns the day. This catches a punch, a leave or a decision that arrived since the page was loaded, including another officer's outcome. | 409 `STATUS_OFFICER_DAY_SETTLED`, «اليوم له موقف بالفعل» / "This day already has a status" |
+| 6. Still unsettled | `unsettledDays([subject], { from: workDate, to: workDate })` still returns the day. This catches a punch, a leave or a decision that arrived since the page was loaded, including another officer's outcome. | 409 `STATUS_OFFICER_DAY_SETTLED`, «هذا اليوم له موقف بالفعل» / "This day already has a status" |
 
 A missing key is the usual 403 `FORBIDDEN` from `authorize`. For `leave` (§4.6) there are two more
 officer refusals, both 422: `STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW` (the date is outside the direct
@@ -630,7 +633,7 @@ not break it.
 - `leave` goes through §4.6.
 
 **Two outcomes on one day.** Step 6 refuses a day that already has an outcome, so a second officer who
-loaded the page earlier gets the 409 «اليوم له موقف بالفعل». Two saves in the same instant can both pass
+loaded the page earlier gets the 409 «هذا اليوم له موقف بالفعل». Two saves in the same instant can both pass
 step 6; they end as for two managers today (E-2, §3.1), and both are audited.
 
 **HR and managers are not bound by step 6** (E-2). A manager or HR decision made after an officer's
@@ -760,13 +763,17 @@ The template: key `HrAttendanceTemplates.StatusOfficerDaysWaiting` =
 `'hr.attendance.statusOfficerDaysWaiting'` in `packages/contracts/src/modules/hr-attendance.ts`, seeded in
 `hr.seed.ts` after `MissingCheckout` with category `hr`, priority `normal`, subject «أيام بانتظار تحديد
 الموقف» / "Days waiting for a status", the body of §4.10 with `{{count}}` in both languages, channel
-in-app only, variable `count`, and no expiry, like the other attendance templates.
+in-app only, variable `count`, and no expiry, like the other attendance templates. The §4.10 body puts
+`{{count}}` before a counted noun, which reads wrong for most numbers («3 يوم», «11 يوم»): PR 5 words
+it with the five counted forms, as the group card's `unsettledCount` does, or with no counted noun.
 
 ### 4.8 What HR sees
 
 - On the settings tab, from PR 3, each group's card shows its **unsettled count** over the listing range
   up to yesterday, and how many of its members have no working hours (E-6). HR sees which groups, and so
-  which officers, are behind.
+  which officers, are behind. A zero figure is left out, as `NotificationRulesPage` leaves it out; the
+  member count is always shown, a zero in words of its own («لا تشمل أي موظف الآن»), as that page says
+  «لم تُنفَّذ ولا مرة».
 - On the daily sheet an unsettled day shows «لا يوجد تسجيل», as before (D-SO-4), and HR can still decide
   it.
 - Officer decisions appear in HR's decisions list with the new type labels; HR revokes them there.
@@ -789,7 +796,8 @@ in-app only, variable `count`, and no expiry, like the other attendance template
   - the employees added by name and the employees excluded by name (the same search box over
     `GET /employees`, §4.1);
   - an active switch;
-  - a preview: how many employees the group covers, and the first names.
+  - a preview: how many employees the group covers, and the first names. A group that covers nobody
+    says so in amber («لا تشمل المجموعة أي موظف»), as `RuleEditor` shows an audience that reaches nobody.
 
 **Officer page «تحديد موقف الموظفين»** (`/attendance/status-decisions`), a sidebar row in «الحضور
 والإجازات» on `attendance.decideAsStatusOfficer`, from PR 5.
@@ -833,13 +841,13 @@ departure times, the replaced date, the leave type); the mandatory reason; Save 
 | Interface label of an officer | مسؤول المواقف | Status officer |
 | Managed role | مسؤول مواقف الحضور | Attendance status officer |
 | Outcomes | حاضر · غياب بدون إذن · راحة · بدل · إجازة · مأمورية | Present · Unexcused absence · Rest day · Substitute day · Leave · Mission |
-| Day already settled (409, `STATUS_OFFICER_DAY_SETTLED`) | اليوم له موقف بالفعل | This day already has a status |
+| Day already settled (409, `STATUS_OFFICER_DAY_SETTLED`) | هذا اليوم له موقف بالفعل | This day already has a status |
 | `STATUS_OFFICER_NOT_ELIGIBLE` | حسابك غير مرتبط بموظف على رأس العمل، فلا يمكنك تحديد المواقف | Your login is not linked to a serving employee, so you cannot set statuses |
 | `STATUS_OFFICER_NOT_COVERED` | هذا الموظف ليس ضمن مجموعاتك | This employee is not in your groups |
 | `STATUS_OFFICER_GROUP_NOT_YOURS` | هذه المجموعة ليست من مجموعاتك | This group is not one of yours |
 | `STATUS_OFFICER_OWN_DAY` | لا يمكنك تحديد موقف يومك | You cannot set the status of your own day |
 | `STATUS_OFFICER_DAY_OUT_OF_RANGE` | هذا اليوم خارج الفترة المتاحة | This day is outside the period you can settle |
-| `STATUS_OFFICER_DAY_FROZEN` | هذا اليوم في شهر أُغلق للرواتب | This day is in a month closed for payroll |
+| `STATUS_OFFICER_DAY_FROZEN` | جُمّد هذا اليوم للرواتب | This day was frozen for payroll |
 | `STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW` | لا يمكن تسجيل إجازة لهذا اليوم، فهو خارج مهلة القرار المباشر | Leave cannot be recorded for this day: it is outside the direct window |
 | `STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED` | لا يمكن تسجيل هذا النوع من الإجازات من هنا | This leave type cannot be recorded here |
 | Self-appointment refused | لا يمكنك تعيين نفسك مسؤول مواقف | You cannot make yourself a status officer |
@@ -853,7 +861,7 @@ departure times, the replaced date, the leave type); the mandatory reason; Save 
 |---|---|---|
 | An officer is removed from every group | `syncOfficerGrants` takes the role back; the sidebar row disappears on their next request. Their outcomes stay, with their name. | §4.2 |
 | An officer is suspended or exits | An exit always suspends the login (`employee-action.service.ts`), so the officer cannot sign in. A suspension that keeps the login leaves the role until the next sync, but every officer request reads the employee's status (§0) and refuses, and the group save refuses to name them again. | §4.2, §4.5 step 1 |
-| An officer is reinstated, or their account reactivated | The `hr.employee.actionApplied` or `platform.user.statusChanged` subscription re-syncs their grant at once. | §4.2 |
+| An officer is reinstated or rehired, or their account reactivated | The `hr.employee.actionApplied` or `platform.user.statusChanged` subscription re-syncs their grant at once. A rehire is followed through `actionApplied`: the login it reactivates is switched on before the employee is saved. | §4.2 |
 | A member is suspended | Their no-punch days are listed and counted, as the daily sheet lists them: neither attendance nor payroll knows suspension periods today, only the current status. The officer settles them like any other day, or leaves them to HR. | accepted |
 | A group is deactivated or deleted | Its officers lose the role unless another group names them. Its members are no longer covered by it. | §4.2 |
 | A punch, leave or decision arrives after the page loaded | The write re-checks §4.3 and answers 409. | §4.5 step 6 |
@@ -1065,7 +1073,12 @@ the leave management design). A "page entry" below is a page declared in a modul
   `CHANGELOG.md`.
 
 **PR 3 — the officer API** (§4.2, §4.3, §4.5). It needs PR 2 merged first: it writes `source` and the
-three new decision types, which PR 2 adds.
+three new decision types, which PR 2 adds. **Built:** pull request #909. Beyond the list below, it adds `listingFromOf`
+(the listing range's first day as a stored date) in `unsettled.ts` and `syncOfficerGrantOfEmployee` in
+`officer-role.ts`, re-syncs on a rehire as well (§4.2, §5), answers `my-groups` with an empty list to a
+reader who is not a serving employee login, as `my-days` answers an empty page, writes `source` into
+the decision's audit only when it is not null, and refuses with 400 a work date with no calendar day
+(a year before 100 or after 9999).
 
 - contracts:
   - `packages/contracts/src/modules/hr-attendance-status-officers.ts`: `STATUS_OFFICER_OUTCOMES`
@@ -1099,18 +1112,23 @@ three new decision types, which PR 2 adds.
   - `apps/api/src/modules/hr/hr.module.ts`: `attendanceStatusOfficerPermissions`, a block of its own
     declaring `attendance.decideAsStatusOfficer` with no page, added to `attendancePermissions`; the
     second mount; the two `eventSubscriptions` of §4.2 that re-sync an officer on suspension,
-    reinstatement and account status; the comment saying the officer's key arrives later;
+    reinstatement, rehire and account status; the comment saying the officer's key arrives later;
   - `apps/api/src/modules/hr/hr.seed.ts`: `reconcileOfficerGrants()` after `migrateAttendance()`, in a
     try/catch that logs a warning, as `compliance.seed.ts` does. It also restores the role's single key
     after an administrator edits it.
 - web:
   - `apps/web/src/modules/hr/status-officers/pages/StatusOfficersPage.tsx`: the two counts beside the
-    member count on the group card, when not null;
+    member count on the group card, when not null and not zero;
+  - `apps/web/src/modules/hr/status-officers/components/GroupEditor.tsx`: the preview's count in the
+    counted forms, and a preview of nobody in amber (§4.9);
   - `apps/web/src/platform/localization/i18n.ts`: `hr.statusOfficers.unsettledCount` and
-    `noWorkingHoursCount`;
+    `noWorkingHoursCount`, five-form plural keys (`.one/.two/.few/.many/.other`, read through
+    `pluralKey`); PR 1's `card.members` and `preview.count` move to the same form, with a `.none`
+    sentence for zero;
   - `apps/web/src/shared/lib/errors.ts`: the `STATUS_OFFICER_*` codes in `FRIENDLY`, in both languages;
-  - `apps/web/src/platform/realtime/invalidation-registry.ts`: `['status-officers']` on
-    `hr.attendanceDayDecision`, so the group cards' counts follow decisions.
+  - `apps/web/src/platform/realtime/invalidation-registry.ts`: `['status-officers', 'groups']` on
+    `hr.attendanceDayDecision`, so the group cards' counts follow decisions. The group list's key
+    alone: a decision changes nothing the editor's preview and people searches show.
 - No realtime topic (§6). `realtime-registry.ts` classifies audited entity types, and PR 3 adds none.
 - Tests:
   - new `packages/contracts/src/modules/hr-attendance-status-officers.spec.ts`: every outcome accepted
@@ -1127,8 +1145,8 @@ three new decision types, which PR 2 adds.
       group names the officer; the reconcile restores a deleted grant and strips an added key (after
       `resetOfficerRoleCache()`, because the role id and its key reset are cached per process and the
       test files run one process each); a suspended officer loses it, and a grant left behind gives an
-      empty page and `STATUS_OFFICER_NOT_ELIGIBLE`; reinstatement and account reactivation give it back
-      with no reboot;
+      empty page and `STATUS_OFFICER_NOT_ELIGIBLE`; reinstatement, account reactivation and a rehire
+      that reactivates the login give it back with no reboot;
     - `my-groups` and `my-days`: what is listed (a `noRecord` day, an `absent` day, a day with no stored
       row), what is not (own days, punches, approved and pending leave, an applied or `pendingHr`
       decision, weekend, holiday, no working hours, frozen, future, before the range, uncovered

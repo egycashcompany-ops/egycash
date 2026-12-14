@@ -1116,6 +1116,11 @@ export const HrEmployeeEvents = {
   EmployeeRehired: 'hr.employee.rehired',
   /** C1-R: a login was linked to an employee — own-scope owner-field backfill hook. */
   EmployeeLoginLinked: 'hr.employee.loginLinked',
+  /**
+   * A login stopped being an employee's. A module that granted the login something AS that
+   * employee's (Compliance's folder reader, attendance's status officer) re-checks it.
+   */
+  EmployeeLoginUnlinked: 'hr.employee.loginUnlinked',
 } as const;
 export type HrEmployeeEventName = (typeof HrEmployeeEvents)[keyof typeof HrEmployeeEvents];
 
@@ -1161,6 +1166,13 @@ export const EmployeeTransferredPayloadV1 = z.object({
 
 /** C1-R: consumed by employee-subject modules to backfill their denormalized owner field. */
 export const EmployeeLoginLinkedPayloadV1 = z.object({
+  employeeId: objectId(),
+  userId: objectId(),
+  code: z.string(),
+});
+
+/** The employee and the login that is no longer theirs; the account itself is untouched. */
+export const EmployeeLoginUnlinkedPayloadV1 = z.object({
   employeeId: objectId(),
   userId: objectId(),
   code: z.string(),

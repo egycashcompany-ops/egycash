@@ -20,7 +20,7 @@ export const documentEntityRef = (id: string) => ({
 /** A folder's facts as the trail compares them: its name and who it is shown to. */
 export interface FolderSnapshot {
   name: string;
-  viewerUserIds: string[];
+  viewerEmployeeIds: string[];
   cover: string | null;
 }
 

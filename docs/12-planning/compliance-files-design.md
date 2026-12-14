@@ -50,7 +50,7 @@ Three collections, each with the standard base fields, indexes built by the seed
 |---|---|
 | `name`, `nameKey` | the name as typed; `foldName(name)` under a unique partial index (`ux_name_key`) — one live folder per name, «أ» and «ا» or a doubled space are one name |
 | `cover` | `{ fileId, setAt }` or null — the picture on the folder's front |
-| `viewerUserIds` | the user accounts the folder is shown to (`ix_viewer`) |
+| `viewerEmployeeIds` | the **employees** the folder is shown to (`ix_viewer_employee`) — whichever login is linked to each, now or later (§4.3) |
 
 Optimistic concurrency on every write (`version`, 409 `STALE_DOCUMENT`). Deleting a folder is one
 write held to that version — a list or a name saved meanwhile is a 409 — after which nobody reads it
@@ -91,17 +91,37 @@ not be changed is a line in the log and is reconciled at the next boot (`reconci
 everyone on a list, and everyone holding the module's grant, brought in line). A grant left behind
 opens nothing; a grant missing closes the page to a listed person until then.
 
-What a person may open is never decided by the key: every read asks the folder's list, and a person
-not on it is answered **404**, as if the folder did not exist — a file in a hidden folder and a file
-that does not exist get the same answer.
+A list names employees and the grant lands on a login: the employee's, found through the link HR
+keeps (`user.employeeId`, ADR-017). An employee named before they have a login gets the grant when HR
+links one — created for them or an existing account adopted — on `hr.employee.loginLinked`, a
+contracts event, so the module imports nothing of HR's. A login linked before it is activated holds
+the grant already and sees the page from its first sign-in; nobody saves the folder again. A login
+unlinked from its employee loses the grant on `hr.employee.loginUnlinked`. Until that lands, the grant
+opens nothing (every read asks for the caller's employee), and the boot takes back any the event
+missed.
+
+What a person may open is never decided by the key: every read asks the folder's list for the
+employee the caller's login belongs to, and a person not on it is answered **404**, as if the folder did not exist — a file in a hidden folder and a file
+that does not exist get the same answer. That employee must still work for the company: one who has
+left (`exited`) reads nothing, through any login, even one still active or reactivated since — their
+name stays on a list until taken off (§4.3), and the list reaches nobody through it.
 
 ### 4.3 Who can be chosen
 
-Active **employee** login accounts (`kind: employee`, `status: active`), searched on the server
-(`GET /compliance/people`, manage key) by name, username or e-mail — never a customer's portal login
-or a system account. A person already on a list whose account was suspended since stays on it,
-marked, until taken off; only the people a write **adds** are judged (422
-`COMPLIANCE_VIEWER_INVALID`).
+Every **employee** who works for the company (the four working statuses), with a login or not — the
+owner: «عايز كل الموظفين يظهروا .. واللى ملهوش حساب مفعل يظهر جنبه ليس لديه حساب مفعل بالأحمر واللى ليه
+حساب مفعل جنبه لديه حساب مفعل بالأخضر … ولما الشخص يفعل حسابه أو يتم إنشاء حساب ليه يبقى يظهرله
+عادى». Searched on the server (`GET /compliance/people`, manage key) by name or employee code through
+the platform's directory, which HR registers. Each person carries `hasActiveAccount` — a login linked
+to them whose status is `active` — which the picker shows beside the name: green «لديه حساب مفعل»,
+red «ليس لديه حساب مفعل». A customer's portal login or a system account is no employee and cannot be
+named. A person already on a list who has left since stays on it, marked «ترك العمل», until taken
+off; only the people a write **adds** are judged (422 `COMPLIANCE_VIEWER_INVALID`).
+
+Until this change a list held user accounts (`viewerUserIds`). The seed moves such a folder to the
+employees those accounts belong to and removes the old field and its index (`viewer-migration.ts`,
+idempotent); an account that is nobody's employee (deleted, or unlinked) leaves the list, with a
+line in the log. A folder not moved yet reads as shared with nobody, never as an error.
 
 ## 5. Files
 
@@ -148,10 +168,11 @@ the page offers the download. A preview that shows content is counted as one vie
 
 ## 7. The seen report
 
-`compliance_document_access` — one row per opening or download: `documentId`, `folderId`, `userId`,
-`action` (`view` | `download`), `at`; written once, never changed. Only the people the folder is
-shared with are counted — the responsible person's own openings are not — and only those whose
-account still exists.
+`compliance_document_access` — one row per opening or download: `documentId`, `folderId`, `userId`
+(the login), `employeeId` (whom the folder was shared with), `action` (`view` | `download`), `at`;
+written once, never changed. Only the people the folder is shared with are counted — the responsible
+person's own openings are not — and only those whose employee record still exists. The report is per
+employee; a row written before rows named their employee is given it by the same migration.
 
 `GET /compliance/documents/:id/views` (manage key) answers, per person on the folder's list: seen or
 not, the number of views and of downloads, the first and last time, and the latest 100 events with
@@ -166,7 +187,7 @@ carries «اطّلع n من m».
 | GET | `/compliance/folders` (paginated, `search`) | manage or view |
 | GET | `/compliance/folders/:id` | manage or view |
 | POST | `/compliance/folders` | manage |
-| PATCH | `/compliance/folders/:id` (`name`, `viewerUserIds`, `version`) | manage |
+| PATCH | `/compliance/folders/:id` (`name`, `viewerEmployeeIds`, `version`) | manage |
 | DELETE | `/compliance/folders/:id?version=` | manage |
 | GET | `/compliance/folders/:id/cover?v=` | manage or view |
 | POST | `/compliance/folders/:id/cover` (multipart `file`, `version`) | manage |
@@ -193,9 +214,20 @@ room (a signal names a folder id), and their page reads again on focus.
 
 ## 10. Boot
 
-`seedCompliance`: the module's indexes first (`syncDeclaredIndexes('apply', …)`), the two file
-categories, the two managed roles, then the readers' grants reconciled (§4.2). Each step that fails
-is a line in the log and is repeated where it is needed.
+`seedCompliance`, in order:
+
+1. the module's indexes (`syncDeclaredIndexes('apply', …)`) — a folder's unique name index is the
+   only guard two racing creates meet;
+2. the move of folders that still name logins, and of old openings, to employees (§4.3,
+   `viewer-migration.ts`), before anything reads a list;
+3. the two file categories;
+4. the two managed roles;
+5. the readers' grants reconciled (§4.2) — only when step 2 left no folder naming logins. The
+   reconcile reads the employee lists, so it would take the role from everyone only an unmoved
+   folder shares with; skipped, it is a line in the log and runs at the next boot that finishes the
+   move.
+
+Each step that fails is a line in the log and is repeated where it is needed.
 
 ## 11. The page
 

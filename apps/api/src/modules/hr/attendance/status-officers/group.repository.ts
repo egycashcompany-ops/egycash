@@ -24,29 +24,33 @@ export const statusOfficerGroupRepository = {
       .exec();
   },
 
-  /** The live, active groups that name this user as an officer. */
-  async activeForOfficer(userId: string): Promise<StatusOfficerGroupDoc[]> {
-    if (!Types.ObjectId.isValid(userId)) return [];
-    return StatusOfficerGroupModel.find({ ...LIVE, isActive: true, officerUserIds: oid(userId) })
+  /** The live, active groups that name this EMPLOYEE as an officer. */
+  async activeForOfficer(employeeId: string): Promise<StatusOfficerGroupDoc[]> {
+    if (!Types.ObjectId.isValid(employeeId)) return [];
+    return StatusOfficerGroupModel.find({
+      ...LIVE,
+      isActive: true,
+      officerEmployeeIds: oid(employeeId),
+    })
       .sort({ name: 1 })
       .lean<StatusOfficerGroupDoc[]>()
       .exec();
   },
 
-  /** Is this user an officer of at least one live, active group? What the grant follows. */
-  async isOfficerAnywhere(userId: string): Promise<boolean> {
-    if (!Types.ObjectId.isValid(userId)) return false;
+  /** Is this employee an officer of at least one live, active group? What the grant follows. */
+  async isOfficerAnywhere(employeeId: string): Promise<boolean> {
+    if (!Types.ObjectId.isValid(employeeId)) return false;
     const found = await StatusOfficerGroupModel.exists({
       ...LIVE,
       isActive: true,
-      officerUserIds: oid(userId),
+      officerEmployeeIds: oid(employeeId),
     });
     return found !== null;
   },
 
-  /** Every user an active group names — the boot reconcile's population. */
+  /** Every employee an active group names — the boot reconcile's population. */
   async allOfficerIds(): Promise<string[]> {
-    const ids = await StatusOfficerGroupModel.distinct('officerUserIds', {
+    const ids = await StatusOfficerGroupModel.distinct('officerEmployeeIds', {
       ...LIVE,
       isActive: true,
     }).exec();

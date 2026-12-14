@@ -4,9 +4,9 @@ import { BaseRepository } from '../../../shared/base/base.repository';
 import { collectionReady } from '../shared/collection-ready';
 import { ComplianceAccessModel, type ComplianceAccessDoc } from './access.model';
 
-/** One person's dealings with one file, as the seen report counts them. */
+/** One employee's dealings with one file, as the seen report counts them. */
 export interface PersonAccess {
-  userId: string;
+  employeeId: string;
   viewCount: number;
   downloadCount: number;
   firstAt: Date;
@@ -30,6 +30,7 @@ class ComplianceAccessRepository extends BaseRepository<ComplianceAccessDoc> {
     documentId: string;
     folderId: string;
     userId: string;
+    employeeId: string;
     action: ComplianceAccessAction;
   }): Promise<void> {
     await this.ensureCollection();
@@ -38,6 +39,7 @@ class ComplianceAccessRepository extends BaseRepository<ComplianceAccessDoc> {
         documentId: new Types.ObjectId(input.documentId),
         folderId: new Types.ObjectId(input.folderId),
         userId: new Types.ObjectId(input.userId),
+        employeeId: new Types.ObjectId(input.employeeId),
         action: input.action,
         at: new Date(),
       },
@@ -46,31 +48,34 @@ class ComplianceAccessRepository extends BaseRepository<ComplianceAccessDoc> {
   }
 
   /**
-   * For each of `documentIds`, how many of `userIds` have opened or downloaded it at least once —
-   * one read for a whole folder's files. A file nobody has seen is absent.
+   * For each of `documentIds`, how many of `employeeIds` have opened or downloaded it at least once
+   * — one read for a whole folder's files. A file nobody has seen is absent.
    */
   async seenCounts(
     documentIds: readonly string[],
-    userIds: readonly string[],
+    employeeIds: readonly string[],
   ): Promise<Map<string, number>> {
-    if (documentIds.length === 0 || userIds.length === 0) return new Map();
+    if (documentIds.length === 0 || employeeIds.length === 0) return new Map();
     const rows = await this.model
       .aggregate<{ _id: Types.ObjectId; n: number }>([
         {
           $match: {
             documentId: { $in: ids(documentIds) },
-            userId: { $in: ids(userIds) },
+            employeeId: { $in: ids(employeeIds) },
             isDeleted: false,
           },
         },
-        { $group: { _id: { documentId: '$documentId', userId: '$userId' } } },
+        { $group: { _id: { documentId: '$documentId', employeeId: '$employeeId' } } },
         { $group: { _id: '$_id.documentId', n: { $sum: 1 } } },
       ])
       .exec();
     return new Map(rows.map((row) => [String(row._id), row.n]));
   }
 
-  /** Everyone who has opened or downloaded one file, with their counts and their latest rows. */
+  /**
+   * Every employee who has opened or downloaded one file, with their counts and their latest rows.
+   * A row with no employee (an old one whose login was nobody's) names nobody and is left out.
+   */
   async byPerson(documentId: string): Promise<PersonAccess[]> {
     const rows = await this.model
       .aggregate<{
@@ -81,11 +86,17 @@ class ComplianceAccessRepository extends BaseRepository<ComplianceAccessDoc> {
         lastAt: Date;
         events: { action: ComplianceAccessAction; at: Date }[];
       }>([
-        { $match: { documentId: new Types.ObjectId(documentId), isDeleted: false } },
+        {
+          $match: {
+            documentId: new Types.ObjectId(documentId),
+            employeeId: { $ne: null },
+            isDeleted: false,
+          },
+        },
         { $sort: { at: -1, _id: -1 } },
         {
           $group: {
-            _id: '$userId',
+            _id: '$employeeId',
             viewCount: { $sum: { $cond: [{ $eq: ['$action', 'view'] }, 1, 0] } },
             downloadCount: { $sum: { $cond: [{ $eq: ['$action', 'download'] }, 1, 0] } },
             firstAt: { $min: '$at' },
@@ -105,7 +116,7 @@ class ComplianceAccessRepository extends BaseRepository<ComplianceAccessDoc> {
       ])
       .exec();
     return rows.map((row) => ({
-      userId: String(row._id),
+      employeeId: String(row._id),
       viewCount: row.viewCount,
       downloadCount: row.downloadCount,
       firstAt: row.firstAt,

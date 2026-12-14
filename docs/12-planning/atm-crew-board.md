@@ -1,11 +1,11 @@
 # Crew boards per branch: the cash-only CIT board, the ATM crew board, Sectors, and Leaders and Specialists — implementation spec
 
-**Status:** design for implementation, revision 5 (2026-12-08). Revision 1 joined two sections written
+**Status:** design for implementation, revision 6 (2026-12-14). Revision 1 joined two sections written
 side by side, one for the cash-in-transit board (CIT, decisions D1–D4) and one for the ATM board
 (D5–D12). Revision 2 applied the review of stages A–C; revision 3 applies the review of stages D–E
 and its one re-run, which changed five and then five more of the implementing session's decisions
-(§3.2); revision 4 follows the owner's report on the built ATM board, revision 5 his next one (the two
-notes after this one). The review is complete. The **Review log** at the end records what changed and why. **Every
+(§3.2); revision 4 follows the owner's report on the built ATM board, revision 5 his next one, revision
+6 his report on the standing page (the three notes after this one). The review is complete. The **Review log** at the end records what changed and why. **Every
 slice is built:** S0 to S7 (§15), as written here — S1 with the kind cards' layout for six (§6.3), S2
 with the build notes of §7.14 (what the text left open, filled in), S3 with those of §10.2.1 (among
 them one departure: «المعروض N من M» leaves the bar below 1536px, K-6), S4 with those of §8.10 (what
@@ -126,7 +126,8 @@ No value from real data appears here. Names, codes and ids in tests and fixtures
   shows its icons only (☀ · ☾ · ☀☾, the word in its label and tip), the cells' sides are 2px, the
   «القطاع» box is 7rem below 1750px and «الاتجاه» 7rem below 1440px, the actions' gap 2px. With the
   menu pinned open the board still scrolls, as the CIT board does: the pools' column is the shared
-  grid's.
+  grid's. *(Revision 6 corrects "1366–1920": both pages still scrolled at 1750–1799 and 1360–1374,
+  at a laptop's height, and with a row short of crew — measured and fixed there.)*
 - **Every row's colour is picked by hand, or none** — DA-10 reversed, and the type's colour no
   longer paints an ATM row. Any row, morning, evening or «صباحي ومسائي», takes a colour of the whole
   palette or none; a shift switch never touches it; an evening row wears no tone of its own and is
@@ -171,6 +172,54 @@ and the evening tone went with DA-10's revision. What changed:
   another desk's save keeps that desk's pair on a row the planner changed but did not tie or untie.
 - What did not change: the cash (CIT) board, the shift rules (D6), the van rules, the export, and a
   van's own «+» (DA-9's van half).
+
+**Revision 6 (2026-12-14), after the owner's report on the standing page.** The owner's words, on
+«الطاقم الثابت للصراف الآلي» (`/atm/standing-crew`): «مش عاوز الاسكرول اللى تحت دا». What was measured,
+in Chromium over the real stack (api, MongoDB, Redis, Vite) with synthetic data, the menu in its narrow
+strip and 15px scrollbars as Chrome draws them on Windows:
+
+- **His screen.** At 1920px, with two vans in the workshop, the table ran 21px past its frame. The tag
+  «في الصيانة اليوم» on a workshop van's card (SC-20) was 96px and could not shrink, so the van's column
+  needed 103.6px where its header needs 47.2px.
+- **Revision 4's "no sideways scroll … at 1366–1920px" was not so**, the tag aside:
+  - both pages scrolled at 1750–1799, by up to 50px: every ATM box steps up at 1750 («القطاع»,
+    «الاتجاه», «النوع», and the slot box, `CrewPlanSlot.tsx:137`);
+  - they scrolled at 1360–1374 with Windows' scrollbars, by up to 14px;
+  - at a laptop's height (750px or less on the standing page, 657px on the board) the page frame
+    (`BOARD_FRAME`) takes a 15px scrollbar of its own, and the table loses those 15px: the board
+    already scrolled at 1366×657 (20px) and 1440×657 (10px);
+  - DA-16's ⚠, drawn beside the van's code, added 20px to the column whenever a row holds part of its
+    crew, which is normal while planning (the standing page then scrolled at 1440 and 1800 too).
+
+What changed, on the two ATM pages (they draw one body, `AtmCrewPlanBody`):
+
+- **The workshop tag is the wrench alone** (16px, as the not-ATM tag). Its words are its label, its
+  tip and a screen reader's (`data-van-workshop`, `AtmCrewPlanBody.tsx:1701-1720`): the shift chip's
+  pattern of revision 4.
+- **The ⚠ sits on the card's second line, which wraps** (`warn`, `:1618-1631`; `data-van-second-line`,
+  `:1685`, and the van-less row's line, `:1770`). Its role, words, tip and two tints (`ON_TINT.short`)
+  are unchanged.
+- **Each box takes its larger width only where the table fits it** beside the narrow menu with both
+  15px scrollbars, the table's and the frame's, at any height:
+  - «القطاع», «الاتجاه» and «النوع» from 1830px, not 1750 (`:1793`, `:1810`, `:1839`);
+  - «الاتجاه» 8rem from 1460, not 1440; «النوع» 7rem at 1360–1399;
+  - the slot box through `PLAN_TABLE` (`:261-264`): 8.25rem at 1360–1399, 8.75rem at 1440–1459,
+    9.75rem at 1750–1829, 10.5rem at 1900–1909. `CrewPlanSlot.tsx` is unchanged, so the CIT pages
+    («لوحة التشغيلة», «الطاقم الثابت») keep every width; no file of `modules/operations` or `shared`
+    changed.
+
+**The matrix.** Widths 1280, 1300 and every 10px from 1340 to 1920; heights 900, 750 and 657; the
+standing page, the board on a day never saved (the standing crew projected) and on a saved day; every
+slot filled, rows short of crew, two workshop vans, the uncoded van, evening rows, off-roster and
+not-ATM vans, three-digit codes (549 cells). Before: the standing page scrolled at 1360–1520,
+1700–1870 and 1900–1920, by up to 125px; the board at 1360–1400, 1440–1460 and 1750–1810, by up to
+65px. After: no cell scrolls, and the tightest room left is 7.1px (1360px and 1460px at a laptop's
+height, the uncoded van's tag the column's widest item).
+
+**Not covered.** A van code with letters (Fleet takes up to 20 characters) does not wrap and still
+widens the van's column: with one van renamed «FLT-210» the column grew 25px, and the table scrolled
+3px at 1360, 1460 and 1700 (18px at a laptop's height). The owner's codes are three digits. With the
+menu pinned open the table still scrolls (22–156px), as revision 4 recorded and as the CIT board does.
 
 Implementers follow §15: one pull request, eight slices (S0–S7) as commits in order, each with its own
 tests.
@@ -2227,7 +2276,7 @@ keeps the ATM page on the shared pieces (§12.7).
 colour picker on every row), the pools, the bar's shared controls, the gestures, the draft with its
 undo and rebase, the leave guard, the pre-save check, the refusal, the "no branch" prompt and the
 notices, and the van-less rows and the van picker behind its `vanless` prop — is
-`apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx` (props at `:483-578`). The board page
+`apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx` (props at `:491-589`). The board page
 keeps the day (its read, save, record, day box and marks) and renders the body; the standing page
 (`AtmStandingCrewPage.tsx`) renders the same body with `vanless={null}`. D12's cost line on ATM: the
 page-level flow is written once for the two ATM crew pages (§22.8.1); the shared pieces the body
@@ -2590,9 +2639,9 @@ what was not carried (`StandingMark`, `AtmCrewBoardPage.tsx:103`); on a past suc
 «للعرض فقط» and «العودة إلى اليوم», and the record mark is drawn on a past day only while it shows no
 projection — a saved day, or a branch with no standing row (`dayMarks`, `:275-313`); «حفظ» is live on
 an untouched projection that holds a row with content, labelled «حفظ» with
-`atm.crew.standing.keepHint` as its title (`canSave`, `AtmCrewPlanBody.tsx:673, 2124`); the leave
+`atm.crew.standing.keepHint` as its title (`canSave`, `AtmCrewPlanBody.tsx:681, 2141`); the leave
 guard asks only while dirty; the success toast counts the rows the save wrote (`changedCount`,
-`AtmCrewPlanBody.tsx:1487`), on every day; and the sheet carries the mark's words one line under its
+`AtmCrewPlanBody.tsx:1495`), on every day; and the sheet carries the mark's words one line under its
 table (`atmCrewSheet`'s `trailer`, `atm-crew-export.ts:40`, passed at `AtmCrewBoardPage.tsx:353`). A
 saved day, and a day of a branch with no standing row, draw as before.*
 
@@ -5515,7 +5564,7 @@ counted and said, never silently dropped and never loaded to be refused. **Not t
 | SC-17 | **Realtime:** a standing save audits each row as `atm.standingCrew` and then sends the branch signal `atm.crewBoard` (date null) — the topic branch-scoped desks hear (X-13). Web: `'atm.standingCrew'` → `['atm','standingCrew']`, `['atm','crewBoard']`; `'atm.crewBoard'` and `'atm.crewRole'` also refresh `['atm','standingCrew']`; the three catalogs' topics too (§22.10.4). | Audit signals carry no branch (§11.3); the board's own signal reaches the branch's rooms. One more refetch of the standing page after a day save is the cost of one topic. | — |
 | SC-18 | **Audit:** one row per created, updated or deleted standing row (`{ moduleId: 'atm', entityType: 'standingCrew' }`, a literal pair), the snapshot `vehicleId`, `shift`, `sectorId`, `direction`, `plannedTime`, `shiftTypeId`, `rowColour`, the three slots; an unchanged row is neither written nor audited; the head is not audited. A projected day's first save audits ordinary `atm.crewAssignment` creates (G-39). | §11.3's shape; a literal pair keeps `realtime-registry.spec.ts`'s source scan green (its `EXPECTED_DYNAMIC_SITES` untouched). | — |
 | SC-19 | **Excel.** The board exports what it shows, projection included; a projected day's sheet carries one line under the table with the mark's words (`markHint`, or `markHintPast` on a past day; `XlsxSheet.trailer`, `apps/web/src/shared/lib/xlsx-writer.ts:53-63`). The standing page exports its rows with the board's columns (`atmCrewSheet`, «الوردية» included), sheet named «الطاقم الثابت». | Fleet's standing board has Excel (`FixedRosterPage.tsx:17-18`); the sheet is the board's (`apps/web/src/modules/atm/lib/atm-crew-export.ts:13-51`). A projected future day can change after its sheet is handed on, and a past one shows today's standing crew: the line keeps the sheet from passing as a saved plan (the governing rules: no invented data). | §10.12's "the sheet marks nothing", on a projected day |
-| SC-20 | **Counts.** The board's strips count the draft's rows, projection included (unchanged code). The standing page keeps the type strip (rows by «النوع») and the short-crew mark (DA-16); drops the workshop count, «بدون سيارة» and every absence fade; shows «في الصيانة اليوم» ("in the workshop today") on a van's card as context only, never enforced. | Fleet reports the workshop on its standing board, never enforces it (`fixed-roster.service.ts:134-136`). Nothing that needs a day is counted on a page with none. | — |
+| SC-20 | **Counts.** The board's strips count the draft's rows, projection included (unchanged code). The standing page keeps the type strip (rows by «النوع») and the short-crew mark (DA-16); drops the workshop count, «بدون سيارة» and every absence fade; shows «في الصيانة اليوم» ("in the workshop today") on a van's card as context only, never enforced. (Revision 6: the tag is the wrench alone, its words its label, its tip and a screen reader's — spelled out, it made the van's column more than twice as wide as its header and the table scroll sideways; DA-16's ⚠ moved onto the card's second line, on both ATM pages.) | Fleet reports the workshop on its standing board, never enforces it (`fixed-roster.service.ts:134-136`). Nothing that needs a day is counted on a page with none. | — |
 | SC-21 | **The board's rules hold on the standing page, by the same functions:** one person a slot (B1), one main and one evening row a van, never «صباحي ومسائي» with an evening row, one row a shift a person — morning and evening may repeat him (D6, Q-shifts); B2 with the reserve (`atmCrewSlotFits`, `atm-crew.ts:85`; RT-7); `NO_ROLE` (§20); held seats kept and ringed (§10.10, RT-8). Gestures are the board's (`atmResolveDrop`, the slot's list, «تبديل»). | The same functions, so the projection's restrictions only have to undo what changed since the standing save. | — |
 | SC-22 | **S8.** Everything newly placed on the standing crew is ATM's: a van must be an ATM van (`NOT_ATM`), a person of the ATM crew (`NOT_CREW`). No cash-transfer screen reads `atm_standing_crews`; cash transfer's «الطاقم الثابت» is untouched. A titled ATM person whose department is a cash-transfer one is offered here as on the board — G-35, unchanged. | S8 «ميبقاش ف اوبشن ان نقل اموال تظهرلها اى حاجة منatm والعكس»; RT-cit «ملكش دعوة به دلوقتى» ("leave it alone for now"). | — |
 | SC-23 | **Workforce reset:** `atm_standing_crews` is classified `purge` («an ATM standing crew made of specific people»), beside `atm_crew_assignments` (`apps/api/src/workforce-reset/targets.ts:194-195`); the head names nobody, so the walk never finds it. **Branch move «نقل البيانات»:** nothing to move — a standing row has no branch, and its van's branch is Fleet's (SC-4); `ATM_BRANCH_MOVE_COLLECTIONS` (`packages/contracts/src/modules/atm-settings.ts:313-331`) is unchanged. | The reset refuses to start on an unclassified employee-scoped collection (`targets.ts:16-19`); the day rows' precedent (§11.1). | — |
@@ -6102,7 +6151,7 @@ by the standing save.
 | Kept (the board's, through the body) | Not on the standing page |
 |---|---|
 | «الفرع» first, `?branch=` remembered (`REMEMBERED_FILTERS = ['branch']`, `AtmCrewBoardPage.tsx:261`; storage is keyed by pathname, so the two routes remember apart) | `?date=`, the day box (`DayBox`, `:2102`), the record mark and «العودة إلى اليوم» (`:1966-1990`): the board page's own slots (§22.8.1) |
-| the van's card, «في الصيانة اليوم» as context (SC-20); a van's main and evening rows drawn as one card (revision 5: `atmCardHalves`, `data-van-pair`, `data-van-card`) | Fleet's drivers on the card (a day's fact: `drivers: []`) |
+| the van's card, «في الصيانة اليوم» as context (SC-20; revision 6: the wrench alone, the words in its label and tip); a van's main and evening rows drawn as one card (revision 5: `atmCardHalves`, `data-van-pair`, `data-van-card`) | Fleet's drivers on the card (a day's fact: `drivers: []`) |
 | the pools — leaders, then «الاحتياطي · N» (RT-10), specialists — with the search only (A5) | absence fading and every away refusal (`availability: null`, SC-27) |
 | drag and drop, the slot's list, «ضع هنا», «تبديل» within a shift (DA-12), «تراجع» | «إضافة صف بدون سيارة» (`:1992-2003`), the «بدون سيارة» cell and the van picker (`CrewVehiclePicker`, `:2387-2417`), a van-less pair and its token: the body's, off while `vanless` is null (SC-2) |
 | the shift switch «صباحي» ⇄ «صباحي ومسائي» (DA-7), «+» for the evening row (DA-9, any van of the page: no workshop), the bin (on a main row: emptied, its evening row kept; on an evening row: deleted; *since the second code review of §22:* on a row of a van the answer no longer lists, taken off the page with its van's evening row, §22.8.3) | the workshop count chip (`:1929-1948`) and cash transfer's «محصنات» counts (none on ATM) |
@@ -6140,7 +6189,7 @@ the row. Sent as a new row, the save refuses its van in the board's words, on th
 *Since the second code review of §22 (2026-12-13):* the bin takes a row on a van the answer no longer
 lists off the page, with its van's evening row, as the board's bin takes an off-roster van's main row
 (`discardStandingRow`, `apps/web/src/modules/atm/lib/atm-standing-plan.ts:154-162`; the body reads the
-row so on a page without van-less rows, `AtmCrewPlanBody.tsx:1255-1277`, and its button and «تراجع»
+row so on a page without van-less rows, `AtmCrewPlanBody.tsx:1263-1285`, and its button and «تراجع»
 say «حذف»). It emptied the row before, as a listed van's: the blank row stayed on the page and in the
 sheet; when it was the only change «حفظ» stayed off, with nothing to save it away; and when Fleet
 brought the van back, the re-read gave the blank row the van's saved id, so the next save, sending no
@@ -6607,7 +6656,7 @@ branch at `9cf720bb`.
   below.
   None of them changes what a desk sees or does:
   - **`peopleSource` is `AtmCrewPeopleSource | null`.** It is null before an answer
-    (`AtmCrewPlanBody.tsx:531`). The board drew no people notice before its read answered
+    (`AtmCrewPlanBody.tsx:539`). The board drew no people notice before its read answered
     (`board.data?.peopleSource === …`), and none of the source's three values does that.
   - **`identity !== null` stands for "the read has answered".** It is the board's
     `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:732`),
@@ -6626,7 +6675,7 @@ branch at `9cf720bb`.
     (`AtmCrewBoardPage.tsx:238`). This never happens: the body's guard above stops «حفظ» first. The
     throw is only there so the code can read `board.data.version`.
   - **The seam grew by three exports for the `marks` slot:** `WORD_ACT`, `NARROW_WORD_ACT` and
-    `NARROW_WORD_ICON` (`AtmCrewPlanBody.tsx:266-268`). The record mark and «العودة إلى اليوم» keep
+    `NARROW_WORD_ICON` (`AtmCrewPlanBody.tsx:274-276`). The record mark and «العودة إلى اليوم» keep
     their classes.
   - **What `vanless: null` takes away is built now, though only the standing page (S14.6) passes it.**
     That is: the add-row act, the «بدون سيارة» `VanPicker` (a van-less top half then names its row to
@@ -6778,7 +6827,8 @@ branch at `9cf720bb`.
     prop for the card's tag, and the two say the same fact in two places. So `workshopChip` now says
     where the day's workshop is told: `true` puts its count in the strip (the board, as before);
     `false` puts «في الصيانة اليوم» on each such van's card (`data-van-workshop`, the standing page),
-    as context only.
+    as context only. (Revision 6: the tag shows the wrench alone; the words are its `aria-label`, its
+    `title` and an `sr-only` span, `AtmCrewPlanBody.tsx:1701-1720`.)
   - **The seed-login integration test pins the nav count too.** `apps/api/tests/integration/
     auth-seed-login.spec.ts` moves from 166 to 167, and its ATM breakdown from 20 to 21 (the sum
     re-added). It also names `/atm/standing-crew`. S14.6's file list leaves it out, but without this
@@ -7016,7 +7066,7 @@ sentence marked «as built»):
 | The projection (§22.6.2) | `apps/api/src/modules/atm/standing-crew/standing-projection.ts:175-312` |
 | The board read's unsaved-day branch (§22.6.3) | `apps/api/src/modules/atm/crew/crew.service.ts:394-436` (`judgeDirection`, `:227-253`; `projectionOf`, `:273-322`); `anyDayHead`, `crew-assignment.repository.ts:67-82` |
 | Manifest, indexes, reset, realtime, navigation (§22.10) | `atm.module.ts:534, 572-573`; `atm-indexes.ts:150-151`; `apps/api/src/workforce-reset/targets.ts:198`; `apps/api/src/platform/realtime/realtime-registry.ts:60`; `apps/api/src/seed-navigation.ts:1369-1377` |
-| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:484-581`; the bin, `:1255-1277`; `canSave`, `:673`; «حفظ», `:1459-1491`; `keepHint`, `:2124`; «في الصيانة اليوم», `:1691-1706`; the unidentified notice, `:2291-2297` |
+| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:492-589`; the bin, `:1263-1285`; `canSave`, `:681`; «حفظ», `:1467-1499`; `keepHint`, `:2141`; «في الصيانة اليوم», `:1701-1720` (revision 6: the wrench alone); the unidentified notice, `:2308-2314` |
 | The board page (§22.9) | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`: `StandingMark`, `:103-145`; the mark's words, `:194-214`; `dayMarks`, `:275-313`; the body's props, `:315-355` |
 | The standing page (§22.8) | `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx:40-158` |
 | The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:207`; `atmChangeCount`, `:938-954`; `atmSentRows`, `:1018-1048`; `atmPlanRefusal`, `:1136`, its stale words `:1149-1150`, a refused van's name `:1183-1194`, a taken van's `:1202-1204`); `atm-standing-plan.ts:70-99, 117-141` (the bin, `:154-171`); `atm-standing-words.ts:56-70`; `atm-crew-export.ts:34-40` |

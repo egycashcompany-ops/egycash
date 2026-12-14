@@ -11,6 +11,22 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«الطاقم الثابت للصراف الآلي» and «لوحة تشغيلة الصراف الآلي» no longer scroll sideways beside the
+  narrow menu** (owner, 2026-12-14: «مش عاوز الاسكرول اللى تحت دا»). On his 1920px screen the table ran
+  21px past its frame: a workshop van's tag «في الصيانة اليوم», spelled out, made the van's column more
+  than twice as wide as its header. Three changes, on the two ATM pages only:
+  - the tag is its wrench alone, its words its label and tip, as the shift chip's since 2026-12-08;
+  - the ⚠ of a row short of crew sits on the card's second line, which wraps, not beside the code;
+  - «القطاع», «الاتجاه», «النوع» and the slot box take each larger width only where the table fits it
+    (the slot box through the ATM table's own rule, so the cash-transfer pages keep every width).
+
+  Measured in Chromium with Windows' 15px scrollbars, at 1280, 1300 and every 10px from 1340 to 1920,
+  heights 900, 750 and 657: nothing scrolls on either page, where it did at 1360–1520, 1700–1870
+  and 1900–1920 before. The 2026-12-08 fix's "1366–1920" had missed 1750–1799, a laptop's height and
+  the ⚠. With the menu pinned open the table still scrolls, as the cash-transfer board's does. A van
+  code with letters still widens the van's column. Nothing to run or set
+  (docs/12-planning/atm-crew-board.md, revision 6).
+
 - **«طاقم الصراف الآلي — الوظائف» lets a title be added again with many already ticked** (owner,
   2026-12-14: «ازاى اضيف تانى الحاجات اللى انا علمت عليها مش مخليانى اعرف احدد حاج تانى»). The open
   list showed the search and the ticked titles as chips and nothing else: the chips had no height of

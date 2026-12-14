@@ -4,7 +4,7 @@
 // carries an EXIF rotation, which is what a phone writes when it is held upright, it decodes and
 // stores as raw pixels instead: the same 4.8 MB photo became 19.8 MB of PDF.
 //
-// So the copy that goes into the HTML says «upright», and the page does the turn. Nothing is
+// So the copy that goes into the page says «upright», and the page does the turn. Nothing is
 // resized and nothing is re-encoded: the two bytes of the EXIF orientation are the only ones that
 // differ, and they differ in a copy. The stored file is never touched.
 
@@ -19,10 +19,18 @@ export interface JpegLayout {
   tag: { offset: number; littleEndian: boolean } | null;
 }
 
+/** The turn the page has to make, over the stored pixels. Absent on an upright photo. */
+export interface CardTurn {
+  width: number;
+  height: number;
+  orientation: number;
+}
+
 /** One card image, ready for an `<img>` or, when the photo has to be turned, for an `<svg>`. */
 export interface CardImage {
+  /** Where the page gets the photo from. */
   src: string;
-  turn?: { width: number; height: number; orientation: number };
+  turn?: CardTurn;
 }
 
 const EXIF_HEADER = 'Exif\0\0';
@@ -96,18 +104,17 @@ export const readJpegLayout = (jpeg: Buffer): JpegLayout | null => {
 };
 
 /**
- * The image as the page will carry it. Only a ROTATED JPEG is handled specially; an upright one, a
+ * The photo as the page will carry it. Only a ROTATED JPEG is handled specially; an upright one, a
  * PNG, a WebP and a file whose header cannot be read all go in exactly as they are stored.
  */
-export const toCardImage = (mime: string, buffer: Buffer): CardImage => {
-  const dataUri = (bytes: Buffer): string => `data:${mime};base64,${bytes.toString('base64')}`;
+export const toCardPhoto = (mime: string, buffer: Buffer): { body: Buffer; turn?: CardTurn } => {
   const layout = mime === 'image/jpeg' ? readJpegLayout(buffer) : null;
-  if (layout === null || layout.tag === null || layout.orientation === 1) return { src: dataUri(buffer) };
+  if (layout === null || layout.tag === null || layout.orientation === 1) return { body: buffer };
   const upright = Buffer.from(buffer);
   if (layout.tag.littleEndian) upright.writeUInt16LE(1, layout.tag.offset);
   else upright.writeUInt16BE(1, layout.tag.offset);
   return {
-    src: dataUri(upright),
+    body: upright,
     turn: { width: layout.width, height: layout.height, orientation: layout.orientation },
   };
 };

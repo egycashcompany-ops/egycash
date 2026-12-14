@@ -239,13 +239,10 @@ export interface BatchDocumentDto {
  */
 export interface BatchPackageDto {
   status: BatchPackageStatus;
-  /** The first part of the list; the whole list when it fitted in one file. */
   listPdfFileId: string | null;
-  /** Every part of the list, in order. One entry unless the list was too big for one file. */
-  listPdfFileIds: string[];
   /** The first part of the export package. */
   archiveFileId: string | null;
-  /** Every part of the export package, in order. */
+  /** Every part of the export package, in order. One entry unless it was too big for one file. */
   archiveFileIds: string[];
   attachmentCount: number;
   /** Files that could NOT go into the export package. Named on the page, never dropped in silence. */

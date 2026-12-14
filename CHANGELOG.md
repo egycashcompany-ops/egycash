@@ -18,12 +18,15 @@ its entry here in the same PR.
     size. The page now does the turn and the photo goes in as it is.
   - **The ZIP** held a second copy of every card photo inside its `list.pdf`. That copy is now the
     table alone; the photos are under `attachments/`, including those of people added by hand.
-  - **A list or a ZIP over 45 MB is saved in numbered parts**, each with its own button, and one
-    person's files stay together. 45 and not 100: the virus scanner refuses a file over 50 MB and
-    such a file could never be downloaded.
+  - **The list is always one PDF and the package one ZIP**, whatever the number of people. The photos
+    reach the PDF engine one by one; all in one page, they crashed it past about 100 MB. The limit of
+    the batch files category goes from 100 to 500 MB, on databases that already have it too. Only a
+    ZIP over that is divided, into numbered parts.
   - **The list is saved before the ZIP is built**, so a ZIP that fails no longer costs the list, and
     a file that could not go into the ZIP is named on the page instead of being skipped in silence.
     Two files of one person with the same name are now both kept.
+  - Downloading a batch file streams it instead of loading it whole into the api's memory, and the
+    optional virus scanner accepts files up to the same 500 MB.
 
 - **«الطاقم الثابت للصراف الآلي» and «لوحة تشغيلة الصراف الآلي» no longer scroll sideways beside the
   narrow menu, while the vans' codes are figures** (owner, 2026-12-14: «مش عاوز الاسكرول اللى تحت دا»).

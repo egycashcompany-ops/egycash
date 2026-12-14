@@ -20,18 +20,17 @@ import {
   type EvaluationBatchDoc,
 } from './evaluation-batch.model';
 
-/** Every part, or the single file of a package built before there were parts. */
-const partIds = (parts: BatchPackage['listPdfFileIds'], first: BatchPackage['listPdfFileId']): string[] => {
-  if (parts !== undefined && parts.length > 0) return parts.map(String);
-  return first === null ? [] : [String(first)];
+/** Every part of the ZIP, or the single file of a package built before there were parts. */
+const archiveIds = (p: BatchPackage): string[] => {
+  if (p.archiveFileIds !== undefined && p.archiveFileIds.length > 0) return p.archiveFileIds.map(String);
+  return p.archiveFileId === null ? [] : [String(p.archiveFileId)];
 };
 
 export const packageDto = (p: BatchPackage): BatchPackageDto => ({
   status: p.status,
   listPdfFileId: p.listPdfFileId === null ? null : String(p.listPdfFileId),
-  listPdfFileIds: partIds(p.listPdfFileIds, p.listPdfFileId),
   archiveFileId: p.archiveFileId === null ? null : String(p.archiveFileId),
-  archiveFileIds: partIds(p.archiveFileIds, p.archiveFileId),
+  archiveFileIds: archiveIds(p),
   attachmentCount: p.attachmentCount,
   omittedFiles: (p.omittedFiles ?? []).map(({ owner, fileName, reason }) => ({ owner, fileName, reason })),
   archiveFailed: p.archiveFailed ?? false,

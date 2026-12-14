@@ -91,8 +91,6 @@ export interface BatchManualEntry {
 export interface BatchPackage {
   status: BatchPackageStatus;
   listPdfFileId: Types.ObjectId | null;
-  /** Every part of the list. Absent on a package built before lists could have parts. */
-  listPdfFileIds?: Types.ObjectId[];
   archiveFileId: Types.ObjectId | null;
   /** Every part of the ZIP. Absent on a package built before ZIPs could have parts. */
   archiveFileIds?: Types.ObjectId[];
@@ -202,7 +200,6 @@ const packageSchema = new Schema<BatchPackage>(
   {
     status: { type: String, enum: BATCH_PACKAGE_STATUSES, required: true, default: 'none' },
     listPdfFileId: { type: Schema.Types.ObjectId, default: null },
-    listPdfFileIds: { type: [Schema.Types.ObjectId], default: [] },
     archiveFileId: { type: Schema.Types.ObjectId, default: null },
     archiveFileIds: { type: [Schema.Types.ObjectId], default: [] },
     manifestCsv: { type: String, default: null },
@@ -229,7 +226,6 @@ const countsSchema = new Schema<BatchCounts>(
 export const emptyPackage = (): BatchPackage => ({
   status: 'none',
   listPdfFileId: null,
-  listPdfFileIds: [],
   archiveFileId: null,
   archiveFileIds: [],
   manifestCsv: null,

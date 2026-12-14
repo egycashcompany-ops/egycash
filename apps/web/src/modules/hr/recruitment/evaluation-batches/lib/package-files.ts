@@ -1,7 +1,7 @@
 // The files of a generated package, as the buttons of the batch page. Pure, so it can be tested.
 //
-// A list or a ZIP too big for one file is saved in numbered parts, and every part is its own button
-// and its own file name. A package in one file keeps the two names it always had.
+// The list is always one PDF and the export package almost always one ZIP. A ZIP too big for one file
+// is saved in numbered parts, and every part is its own button and its own file name.
 import { type BatchPackageDto } from '@ecms/contracts';
 
 export interface PackageFile {
@@ -12,21 +12,19 @@ export interface PackageFile {
   total: number;
 }
 
-const parts = (
-  ids: readonly string[],
-  label: PackageFile['label'],
-  base: string,
-  extension: string,
-): PackageFile[] =>
-  ids.map((id, index) => ({
-    id,
-    label,
-    filename: ids.length === 1 ? `${base}${extension}` : `${base}-part-${index + 1}${extension}`,
-    part: index + 1,
-    total: ids.length,
-  }));
-
-export const packageFiles = (batch: { code: string; package: BatchPackageDto }): PackageFile[] => [
-  ...parts(batch.package.listPdfFileIds, 'batches.package.list', `${batch.code}-list`, '.pdf'),
-  ...parts(batch.package.archiveFileIds, 'batches.package.archive', batch.code, '.zip'),
-];
+export const packageFiles = (batch: { code: string; package: BatchPackageDto }): PackageFile[] => {
+  const { listPdfFileId, archiveFileIds } = batch.package;
+  const total = archiveFileIds.length;
+  return [
+    ...(listPdfFileId === null
+      ? []
+      : [{ id: listPdfFileId, label: 'batches.package.list' as const, filename: `${batch.code}-list.pdf`, part: 1, total: 1 }]),
+    ...archiveFileIds.map((id, index) => ({
+      id,
+      label: 'batches.package.archive' as const,
+      filename: total === 1 ? `${batch.code}.zip` : `${batch.code}-part-${index + 1}.zip`,
+      part: index + 1,
+      total,
+    })),
+  ];
+};

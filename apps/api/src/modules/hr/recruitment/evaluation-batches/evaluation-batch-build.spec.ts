@@ -1,9 +1,8 @@
 // The worker's build, end to end over a stand-in file store (SEC-2026-000012: 58 people, and
 // «File exceeds the 100 MB limit of category hr-evaluation-batches»).
 //
-// The store REFUSES what the real ones refuse: anything over 50 MB, which is the virus scanner's
-// limit and lower than the category's. The PDF stand-in answers with what Chromium was measured to
-// write: the bytes of every photo, plus a little.
+// The store REFUSES what the real one refuses: anything over the limit of the category. The PDF
+// stand-in answers with what Chromium was measured to write: the bytes of every photo, plus a little.
 import { randomBytes } from 'node:crypto';
 import JSZip from 'jszip';
 import { Types } from 'mongoose';
@@ -29,8 +28,8 @@ const h = vi.hoisted(() => ({
   saved: {} as Record<string, unknown>,
   events: [] as { name: string; payload: Record<string, unknown> }[],
   html: [] as string[],
+  photos: [] as Map<string, { mime: string; body: Buffer }>[],
   refuse: (_name: string): boolean => false,
-  growth: 1,
 }));
 
 vi.mock('./evaluation-batch.repository', () => ({
@@ -54,11 +53,12 @@ vi.mock('../../../../platform/kernel/event-bus', () => ({
   emit: async (name: string, payload: Record<string, unknown>) => void h.events.push({ name, payload }),
 }));
 vi.mock('../../../../platform/pdf', () => ({
+  PDF_ASSET_ORIGIN: 'https://pdf-asset.invalid',
   pdfDriverEnabled: () => true,
-  renderPdfFromHtml: async (html: string) => {
+  renderPdfFromHtml: async (html: string, assets = new Map<string, { mime: string; body: Buffer }>()) => {
     h.html.push(html);
-    const photos = [...html.matchAll(/;base64,([^"]*)"/g)].reduce((sum, m) => sum + (m[1] ?? '').length * 0.75, 0);
-    return Buffer.alloc(Math.round(photos * h.growth) + 200_000, 'x');
+    h.photos.push(new Map(assets));
+    return Buffer.alloc([...assets.values()].reduce((sum, photo) => sum + photo.body.length, 200_000), 'x');
   },
 }));
 vi.mock('../../../../platform/files', () => ({
@@ -80,7 +80,7 @@ vi.mock('../../../../platform/files', () => ({
       return { doc: file, buffer: file.buffer };
     },
     upload: async (_ctx: unknown, _fields: unknown, file: { originalName: string; mime: string; buffer: Buffer }) => {
-      if (file.buffer.length > 50 * 1024 * 1024) throw new Error(`File exceeds the limit: ${file.originalName}`);
+      if (file.buffer.length > 500 * 1024 * 1024) throw new Error(`File exceeds the limit: ${file.originalName}`);
       if (h.refuse(file.originalName)) throw new Error('the store is down');
       h.uploads.push({ name: file.originalName, mime: file.mime, buffer: file.buffer });
       return { _id: file.originalName };
@@ -150,11 +150,11 @@ beforeEach(() => {
   h.html.length = 0;
   h.saved = {};
   h.refuse = () => false;
-  h.growth = 1;
+  h.photos.length = 0;
 });
 
-describe('a batch too big for one file', () => {
-  it('builds for 58 people with full-size photos: every part under the limit, every file in one', async () => {
+describe('a large batch', () => {
+  it('is ONE PDF and ONE ZIP for 58 people with full-size photos, and everybody is in both', async () => {
     const photo = randomBytes(1.4 * MB); // random bytes compress as little as a JPEG does
     for (const { applicantId } of issue(58)) {
       put(String(applicantId), { originalName: 'front.jpg', tags: ['national-id-front'], buffer: photo });
@@ -162,35 +162,28 @@ describe('a batch too big for one file', () => {
     }
     await buildEvaluationBatchPackage('batch');
 
-    expect(h.saved['package.status']).toBe('ready');
-    expect(h.saved['package.error']).toBeNull();
-    for (const file of h.uploads) expect(file.buffer.length, file.name).toBeLessThanOrEqual(45 * MB);
+    expect(h.saved).toMatchObject({
+      'package.status': 'ready',
+      'package.error': null,
+      'package.listPdfFileId': 'SEC-2026-000012-list.pdf',
+      'package.archiveFileIds': ['SEC-2026-000012.zip'],
+      'package.attachmentCount': 116,
+      'package.omittedFiles': [],
+    });
+    expect(h.uploads.map((u) => u.name)).toEqual(['SEC-2026-000012-list.pdf', 'SEC-2026-000012.zip']);
 
-    expect(named('.pdf').map((f) => f.name)).toEqual(['SEC-2026-000012-list-part-1.pdf', 'SEC-2026-000012-list-part-2.pdf']);
-    expect(h.saved['package.listPdfFileIds']).toEqual(named('.pdf').map((f) => f.name));
-    expect(h.saved['package.listPdfFileId']).toBe('SEC-2026-000012-list-part-1.pdf');
-    // Nobody is missing from the printed cards, and nobody is printed twice.
-    const printed = h.html.slice(0, 2).join('\n');
-    for (let n = 1; n <= 58; n += 1) expect(printed.split(`— APP-${n}</div>`), `APP-${n}`).toHaveLength(2);
+    // One page each, and the photo of each handed over beside the HTML, untouched and not inside it.
+    const [html = ''] = h.html;
+    for (let n = 1; n <= 58; n += 1) expect(html.split(`— APP-${n}</div>`), `APP-${n}`).toHaveLength(2);
+    const asked = [...html.matchAll(/<img class="card" src="([^"]+)"/g)].map((m) => m[1]);
+    expect(asked).toEqual([...(h.photos[0]?.keys() ?? [])]);
+    expect(new Set(asked).size).toBe(58);
+    for (const { body } of h.photos[0]?.values() ?? []) expect(body.equals(photo)).toBe(true);
+    expect(html).not.toContain(';base64,');
 
-    const zips = named('.zip');
-    expect(zips.length).toBeGreaterThan(1);
-    expect(h.saved['package.archiveFileIds']).toEqual(zips.map((f) => f.name));
-    const entries = await entriesOf(zips);
+    const entries = await entriesOf(named('.zip'));
     expect(entries.filter((name) => name.startsWith('attachments/'))).toHaveLength(116);
     expect(new Set(entries).size).toBe(entries.length);
-    expect(h.saved['package.attachmentCount']).toBe(116);
-    expect(h.saved['package.omittedFiles']).toEqual([]);
-  });
-
-  it('halves a part that printed bigger than its photos, as a WebP or a PNG does', async () => {
-    h.growth = 4;
-    const photo = randomBytes(3 * MB);
-    for (const { applicantId } of issue(8)) put(String(applicantId), { tags: ['national-id-front'], buffer: photo });
-    await buildEvaluationBatchPackage('batch');
-    expect(h.saved['package.status']).toBe('ready');
-    expect(named('.pdf').length).toBeGreaterThan(1);
-    for (const file of named('.pdf')) expect(file.buffer.length).toBeLessThanOrEqual(45 * MB);
   });
 });
 
@@ -254,9 +247,9 @@ describe('nothing is left out in silence', () => {
     expect(h.saved['package.attachmentCount']).toBe(1);
   });
 
-  it('builds without a file bigger than a whole part, and names it', async () => {
+  it('builds without a file no ZIP can hold, and names it', async () => {
     const [one] = issue(1);
-    put(String(one?.applicantId), { originalName: 'scan.pdf', mime: 'application/pdf', buffer: Buffer.from('x'), size: 60 * MB });
+    put(String(one?.applicantId), { originalName: 'scan.pdf', mime: 'application/pdf', buffer: Buffer.from('x'), size: 501 * MB });
     put(String(one?.applicantId), { originalName: 'cv.pdf', mime: 'application/pdf', buffer: Buffer.from('cv') });
     await buildEvaluationBatchPackage('batch');
     expect(h.saved['package.status']).toBe('ready');
@@ -274,7 +267,6 @@ describe('when the ZIP fails', () => {
       'package.status': 'failed',
       'package.archiveFailed': true,
       'package.listPdfFileId': 'SEC-2026-000012-list.pdf',
-      'package.listPdfFileIds': ['SEC-2026-000012-list.pdf'],
       // An older ZIP is not left beside the new list.
       'package.archiveFileId': null,
       'package.archiveFileIds': [],

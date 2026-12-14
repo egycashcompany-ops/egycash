@@ -19,6 +19,7 @@
 // Anything else is «not found». The Files service's own checks (virus scan, the ADR-023 entity
 // authorizers) still run with the caller's real permissions; only the generic `file.download` is
 // supplied, the same way a module's own endpoint does through `readEntityOwnedBuffer`.
+import { pipeline } from 'node:stream/promises';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { authenticate, authContext } from '../../../platform/auth';
@@ -90,7 +91,7 @@ const manualCardOf = (
 export const readRecruitmentFile = async (
   ctx: AuthContext,
   fileId: string,
-): Promise<{ buffer: Buffer; mime: string; name: string }> => {
+): Promise<{ stream: NodeJS.ReadableStream; size: number; mime: string; name: string }> => {
   const elevated = withDownload(ctx);
   const meta = await fileService.getById(fileId, undefined, elevated);
   const batch = await assertOwnerVisible(ctx, {
@@ -102,11 +103,11 @@ export const readRecruitmentFile = async (
   // A hand-added person's card: its own key on top of seeing the batch. Without it the file does
   // not exist for this caller, the way every other refusal here reads.
   if (manual !== null && !canViewManualIdCard(ctx)) throw new NotFoundError();
-  const { doc, buffer } = await fileService.readBuffer(elevated, fileId);
+  const { doc, stream } = await fileService.openStream(elevated, fileId);
   if (batch !== null && manual !== null) {
     await evaluationBatchService.recordManualCardViewed(batch, manual.entryId, manual.entry);
   }
-  return { buffer, mime: doc.mime, name: `${doc.displayName}${doc.extension}` };
+  return { stream, size: doc.size, mime: doc.mime, name: `${doc.displayName}${doc.extension}` };
 };
 
 const FileIdParam = z.object({ fileId: z.string().regex(/^[a-f0-9]{24}$/i) }).strict();
@@ -121,13 +122,16 @@ export const buildRecruitmentFilesRouter = (): Router => {
       const { params } = validated<never, never, { fileId: string }>(req);
       const file = await readRecruitmentFile(authContext(req), params.fileId);
       res.setHeader('Content-Type', file.mime);
-      res.setHeader('Content-Length', String(file.buffer.length));
+      res.setHeader('Content-Length', String(file.size));
       res.setHeader(
         'Content-Disposition',
         `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
       );
       res.setHeader('Cache-Control', 'private, no-store');
-      res.end(file.buffer);
+      await pipeline(file.stream, res).catch((error: unknown) => {
+        // Somebody who closed the page mid-download is not a failure, and there is nobody to tell.
+        if (!res.destroyed) throw error;
+      });
     }),
   );
   return router;

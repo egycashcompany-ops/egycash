@@ -54,7 +54,6 @@ const withPackage = (over: Partial<BatchPackageDto>): { code: string; package: B
   package: {
     status: 'ready',
     listPdfFileId: null,
-    listPdfFileIds: [],
     archiveFileId: null,
     archiveFileIds: [],
     attachmentCount: 0,
@@ -99,23 +98,21 @@ describe('the package buttons save the file', () => {
     expect(PAGE).toContain('savePackageFile(file.id, file.filename)');
   });
 
-  it('keeps the two names it always had when the package is in one file each', () => {
-    expect(packageFiles(withPackage({ listPdfFileIds: ['l1'], archiveFileIds: ['z1'] }))).toEqual([
+  it('offers one PDF and one ZIP, under the two names they always had', () => {
+    expect(packageFiles(withPackage({ listPdfFileId: 'l1', archiveFileIds: ['z1'] }))).toEqual([
       { id: 'l1', label: 'batches.package.list', filename: 'SEC-2026-000007-list.pdf', part: 1, total: 1 },
       { id: 'z1', label: 'batches.package.archive', filename: 'SEC-2026-000007.zip', part: 1, total: 1 },
     ]);
   });
 
-  it('gives every part of a big package its own button and its own file name', () => {
-    const files = packageFiles(withPackage({ listPdfFileIds: ['l1', 'l2'], archiveFileIds: ['z1', 'z2', 'z3'] }));
+  it('gives every part of a ZIP too big for one file its own button; the list is still one PDF', () => {
+    const files = packageFiles(withPackage({ listPdfFileId: 'l1', archiveFileIds: ['z1', 'z2'] }));
     expect(files.map((f) => f.filename)).toEqual([
-      'SEC-2026-000007-list-part-1.pdf',
-      'SEC-2026-000007-list-part-2.pdf',
+      'SEC-2026-000007-list.pdf',
       'SEC-2026-000007-part-1.zip',
       'SEC-2026-000007-part-2.zip',
-      'SEC-2026-000007-part-3.zip',
     ]);
-    expect(files.map((f) => `${f.part}/${f.total}`)).toEqual(['1/2', '2/2', '1/3', '2/3', '3/3']);
+    expect(files.map((f) => `${f.part}/${f.total}`)).toEqual(['1/1', '1/2', '2/2']);
   });
 
   it('offers nothing to press when nothing was built', () => {

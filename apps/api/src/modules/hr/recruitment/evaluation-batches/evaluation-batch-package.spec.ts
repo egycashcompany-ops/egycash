@@ -190,12 +190,12 @@ describe('the package as the page receives it', () => {
   const list = new Types.ObjectId();
   const archive = new Types.ObjectId();
 
-  it('reads a package built before there were parts as one file of each', () => {
-    const { listPdfFileIds, archiveFileIds, omittedFiles, archiveFailed, ...old } = emptyPackage();
-    expect([listPdfFileIds, archiveFileIds, omittedFiles, archiveFailed]).toEqual([[], [], [], false]);
+  it('reads a package built before a ZIP could have parts as one PDF and one ZIP', () => {
+    const { archiveFileIds, omittedFiles, archiveFailed, ...old } = emptyPackage();
+    expect([archiveFileIds, omittedFiles, archiveFailed]).toEqual([[], [], false]);
     const dto = packageDto({ ...old, status: 'ready', listPdfFileId: list, archiveFileId: archive });
     expect(dto).toMatchObject({
-      listPdfFileIds: [String(list)],
+      listPdfFileId: String(list),
       archiveFileIds: [String(archive)],
       omittedFiles: [],
       archiveFailed: false,
@@ -203,6 +203,6 @@ describe('the package as the page receives it', () => {
   });
 
   it('gives no file for a package that has none', () => {
-    expect(packageDto(emptyPackage())).toMatchObject({ listPdfFileIds: [], archiveFileIds: [] });
+    expect(packageDto(emptyPackage())).toMatchObject({ listPdfFileId: null, archiveFileIds: [] });
   });
 });

@@ -7,7 +7,8 @@
 #     answers both. (Same lesson as `?family=0` on REDIS_URL and the OCR sidecar binding `::`.)
 #   · StreamMaxLength — clamd refuses a stream larger than this with "INSTREAM size limit
 #     exceeded", and the api then holds the file at `pending` forever. It must be at least
-#     MAX_UPLOAD_MB (25 by default); 50M leaves room to raise that without redeploying this.
+#     MAX_UPLOAD_MB (25 by default) AND the largest file ECMS builds for itself: a security-check
+#     batch's PDF and ZIP, PACKAGE_FILE_MAX_BYTES in evaluation-batch.files.ts, 500 MB.
 #
 # No ENTRYPOINT/CMD of our own: the image's init starts freshclam (signature updates, hourly) and
 # clamd, and `railway.json` sets no startCommand so that stays in charge. Mount a volume at
@@ -18,9 +19,9 @@ FROM clamav/clamav:stable
 # end, so this holds whichever way the shipped file spells them. The final greps fail the IMAGE
 # BUILD if the file is not the live clamd config — loud at build time, not silent at 02:00.
 RUN sed -i -e '/^#\?TCPAddr /d' -e '/^#\?StreamMaxLength /d' /etc/clamav/clamd.conf \
-    && printf 'TCPAddr ::\nStreamMaxLength 50M\n' >> /etc/clamav/clamd.conf \
+    && printf 'TCPAddr ::\nStreamMaxLength 500M\n' >> /etc/clamav/clamd.conf \
     && grep -q '^TCPSocket ' /etc/clamav/clamd.conf \
     && grep -q '^TCPAddr ::$' /etc/clamav/clamd.conf \
-    && grep -q '^StreamMaxLength 50M$' /etc/clamav/clamd.conf
+    && grep -q '^StreamMaxLength 500M$' /etc/clamav/clamd.conf
 
 EXPOSE 3310

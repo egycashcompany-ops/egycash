@@ -1,7 +1,7 @@
 // A card photo keeps its size and quality on the way into the PDF. What these pin is that ONLY the
 // two orientation bytes change, only in a copy, and that a file nobody can read goes in as it is.
 import { describe, expect, it } from 'vitest';
-import { cardImageHtml, readJpegLayout, toCardImage } from './card-image';
+import { cardImageHtml, readJpegLayout, toCardPhoto } from './card-image';
 
 /** A JPEG header (no real picture): EXIF with `orientation` when given, then a 4000 × 3000 frame. */
 const jpeg = (orientation: number | null, order: 'II' | 'MM' = 'MM'): Buffer => {
@@ -46,7 +46,10 @@ const jpeg = (orientation: number | null, order: 'II' | 'MM' = 'MM'): Buffer => 
   ]);
 };
 
-const bytesOf = (src: string): Buffer => Buffer.from(src.slice(src.indexOf(',') + 1), 'base64');
+const htmlOf = (mime: string, bytes: Buffer): string => {
+  const { turn } = toCardPhoto(mime, bytes);
+  return cardImageHtml(turn === undefined ? { src: 'card-1' } : { src: 'card-1', turn });
+};
 
 describe('reading a JPEG header', () => {
   it.each(['II', 'MM'] as const)('finds the size and the turn, in %s byte order', (order) => {
@@ -72,12 +75,11 @@ describe('a card photo in the printed list', () => {
     for (const order of ['II', 'MM'] as const) {
       const stored = jpeg(6, order);
       const before = Buffer.from(stored);
-      const image = toCardImage('image/jpeg', stored);
-      const printed = bytesOf(image.src);
+      const { body: printed, turn } = toCardPhoto('image/jpeg', stored);
       expect(printed).toHaveLength(stored.length);
       expect([...printed].filter((byte, i) => byte !== stored[i])).toHaveLength(1); // 6 → 1
       expect(readJpegLayout(printed)?.orientation).toBe(1);
-      expect(image.turn).toEqual({ width: 4000, height: 3000, orientation: 6 });
+      expect(turn).toEqual({ width: 4000, height: 3000, orientation: 6 });
       // The buffer read from storage is not the one that was written to.
       expect(stored.equals(before)).toBe(true);
     }
@@ -91,22 +93,22 @@ describe('a card photo in the printed list', () => {
       ['image/png', Buffer.from('png')],
       ['image/webp', Buffer.from('webp')],
     ] as const) {
-      const image = toCardImage(mime, bytes);
-      expect(image.turn).toBeUndefined();
-      expect(bytesOf(image.src).equals(bytes)).toBe(true);
-      expect(cardImageHtml(image)).toContain('<img class="card"');
+      const photo = toCardPhoto(mime, bytes);
+      expect(photo.turn).toBeUndefined();
+      expect(photo.body.equals(bytes)).toBe(true);
+      expect(htmlOf(mime, bytes)).toBe('<img class="card" src="card-1" alt="" />');
     }
   });
 
   it('turns the page, not the photo: a photo taken upright prints taller than wide', () => {
-    const html = cardImageHtml(toCardImage('image/jpeg', jpeg(6)));
+    const html = htmlOf('image/jpeg', jpeg(6));
     expect(html).toContain('viewBox="0 0 3000 4000"');
     expect(html).toContain('width="4000" height="3000" transform="matrix(0 1 -1 0 3000 0)"');
   });
 
   it('puts every corner of the photo inside the page box, for all the turns there are', () => {
     for (let orientation = 2; orientation <= 8; orientation += 1) {
-      const html = cardImageHtml(toCardImage('image/jpeg', jpeg(orientation)));
+      const html = htmlOf('image/jpeg', jpeg(orientation));
       const [w = 0, h = 0] = (/viewBox="0 0 (\d+) (\d+)"/.exec(html) ?? []).slice(1).map(Number);
       const [a = 0, b = 0, c = 0, d = 0, e = 0, f = 0] = (/matrix\(([^)]+)\)/.exec(html)?.[1] ?? '').split(' ').map(Number);
       const corners = [[0, 0], [4000, 0], [0, 3000], [4000, 3000]].map(([x = 0, y = 0]) => [a * x + c * y + e, b * x + d * y + f]);

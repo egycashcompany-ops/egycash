@@ -192,6 +192,10 @@ const eligibility = async (
 const submit = (body: Record<string, unknown>, token = adminToken) =>
   request(app).post('/api/v1/hr/leave-requests').set('Authorization', `Bearer ${token}`).send(body);
 
+/** The rules a refusal names in its details, which a client words as `leave.rule.<rule>`. */
+const refusedRules = (res: request.Response): string[] =>
+  ((res.body as { error: { details?: { code: string }[] } }).error.details ?? []).map((d) => d.code);
+
 const decide = (id: string, verdict: 'approve' | 'reject', version: number, token: string) =>
   request(app)
     .post(`/api/v1/hr/leave-requests/${id}/${verdict}`)
@@ -438,6 +442,7 @@ describe('request lifecycle — self-service + relationship approvals (§3, R9, 
       ess.token,
     );
     expect(res.status).toBe(422);
+    expect(refusedRules(res)).toContain('overlap');
   });
 
   it('blocks the subject from deciding their own request (C7)', async () => {
@@ -513,6 +518,7 @@ describe('request lifecycle — self-service + relationship approvals (§3, R9, 
       adminToken,
     );
     expect(res.status).toBe(422);
+    expect(refusedRules(res)).toContain('balance');
   });
 });
 
@@ -547,6 +553,7 @@ describe('policy rules — casual/annual accounting, soft overrides, gender (R11
     // Over-per-occasion is SOFT (L8): blocks self-service…
     const selfOver = await submit({ typeId: typeId('CASUAL'), startDate: start, endDate: end }, ess.token);
     expect(selfOver.status).toBe(422);
+    expect(refusedRules(selfOver)).toContain('maxPerOccasion');
     // …but HR on-behalf overrides soft rules (never hard ones).
     const hrOver = await submit(
       { typeId: typeId('CASUAL'), startDate: start, endDate: end, employeeId: emp.id },
@@ -569,6 +576,7 @@ describe('policy rules — casual/annual accounting, soft overrides, gender (R11
       adminToken,
     );
     expect(res.status).toBe(422);
+    expect(refusedRules(res)).toContain('gender');
   });
 });
 

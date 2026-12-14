@@ -102,15 +102,29 @@ HR path (§16).
   The prohibition binds the **subject**: no one decides a request whose subject employee is
   themselves; an HR filer deciding a request they filed *for someone else* is allowed and
   audited (C7). The `approvals[]` array stores decided steps: `{step, deciderUserId, decision,
-  comment, at}` — the ADR-011 workflow-instance history shape.
+  comment, at}` — the ADR-011 workflow-instance history shape. `step` is `manager`, `hr` or
+  `officer` (`LEAVE_APPROVAL_STEP_NAMES`).
 - **Approval catch-up** (R4): on approval, start ≤ today → `active` immediately; end < today →
   `completed` immediately with consumption (covers backdated sick leave and late approvals).
-  The scheduler is the forward-looking safety net.
+  The scheduler is the forward-looking safety net. A status officer's leave is caught up the same
+  way (below).
+- **Recorded by a status officer** ([status officers design](attendance-status-officers-design.md)
+  §4.6): `recordOnBehalf` files a one-day leave for a day nobody punched, inside attendance's direct
+  window, of a type that draws on a balance, does not change the employee's status, needs no
+  attachment and matches the employee's gender. It runs Submit's validation with `backdate`
+  waived, then the same reservation and re-check, whose overlap also counts `completed` leaves. It
+  inserts `pendingHr` with no chain pin, approves at once with one `officer` step, notifies the
+  employee and no approver, and is caught up as above: a past day completes at once, and a leave
+  for today stays `active` until the scheduler completes it, so the overlap check, the team
+  calendar and the platform's leave seam, which count `active` and not `completed`, see the day as
+  taken. Early return refuses it, so it cannot be undone. The request stores
+  `recordedBy: 'statusOfficer'`.
 - **Active/complete**: at start (scheduler or catch-up) the request activates; for
   `affectsEmployeeStatus` types the module drives `leaveStart` (§1.2). Day after end →
   `completed`; reservation → consumption; `leaveEnd` drives status back. **Early return**:
   an action on `active` (`POST /:id/return`, manager or HR) recording `actualReturnDate`;
-  resulting status `completed`; unused days released.
+  resulting status `completed`; unused days released. Refused on a leave a status officer recorded
+  (above).
 - **Cancel**: requester cancels any pending request; approved-not-started needs approver or
   `leave.cancelApproved`; active leave closes via early return, never cancel.
 - **Status-drive failure semantics** (R5): the absence is a fact, the status is a projection —
@@ -163,7 +177,8 @@ handed to HR after engine decisions carries both lists),
 on and its rungs, written at submission and never rewritten; null and empty otherwise, and missing
 on a request submitted before the pin shipped, which reads its chain live;
 [ADR-041](../03-decisions/ADR-041-money-approvals-on-the-platform-engine.md) decision 4),
-`actualReturnDate`, `statusDriveOutcome`, `version`, createdBy; indexes `(employeeId, status, startDate)`, `(status, startDate)`,
+`actualReturnDate`, `statusDriveOutcome`, `recordedBy` (`statusOfficer` on a leave a status officer
+recorded, null otherwise), `version`, createdBy; indexes `(employeeId, status, startDate)`, `(status, startDate)`,
 `(branchId, status, startDate)`, `(employeeUserId, startDate)` · `hr_leave_ledger` (§4) ·
 `hr_leave_balances` (§4) · `hr_holidays` (§5).
 
@@ -222,7 +237,9 @@ All scope-aware (own/section/department/branch/organization).
   `leaveCancellation`, `leaveBalanceAdjustment`; catalogs use existing create/update/delete.
   Requests immutable after decision; every ledger `adjust` pairs with an audit record. A
   submission on a chain nobody staffs adds the change `unstaffedChain` to its `leaveRequest` row.
-- **Events**: `hr.leave.requested` · `hr.leave.decided` · `hr.leave.cancelled` ·
+- **Events**: `hr.leave.requested` · `hr.leave.decided` (step `manager`, `hr` or `officer`, the
+  two-desk names; a decision on the approval chain carries the rung's index instead, outside the
+  declared enum, §16.2 item 6) · `hr.leave.cancelled` ·
   `hr.leave.started` / `hr.leave.ended` (payload: employeeId, code, typeId, dates, halfDay —
   the Attendance feed) · `hr.leave.balanceAdjusted`. Plus one EMPLOYEE-module event addition:
   `hr.employee.loginLinked` (emitted by `createLogin`; consumed by leave's own-scope backfill,

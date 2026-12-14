@@ -6,6 +6,8 @@
 import { Schema, type Types, model } from 'mongoose';
 import {
   type ApprovalStep,
+  type LeaveApprovalStepName,
+  type LeaveRecordedBy,
   type LeaveRequestStatus,
   type LeaveStatusDriveOutcome,
 } from '@ecms/contracts';
@@ -13,7 +15,7 @@ import { approvalPinFields } from '../../../../platform/approvals';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../../shared/base/base.model';
 
 export interface LeaveApprovalStep {
-  step: 'manager' | 'hr';
+  step: LeaveApprovalStepName;
   deciderUserId: Types.ObjectId;
   decision: 'approved' | 'rejected';
   comment: string | null;
@@ -78,6 +80,11 @@ export interface LeaveRequestDoc extends BaseDocFields {
   actualReturnDate: Date | null;
   statusDriveOutcome: LeaveStatusDriveOutcome | null;
   cancelReason: string | null;
+  /**
+   * Who recorded the request by a path of its own (status officers design §4.6); null for the
+   * leave form. Optional because a lean read of a row written before the field returns undefined.
+   */
+  recordedBy?: LeaveRecordedBy | null;
 }
 
 const approvalStepSchema = new Schema<LeaveApprovalStep>(
@@ -129,6 +136,7 @@ const leaveRequestSchema = new Schema<LeaveRequestDoc>(
     actualReturnDate: { type: Date, default: null },
     statusDriveOutcome: { type: String, default: null },
     cancelReason: { type: String, default: null },
+    recordedBy: { type: String, default: null },
     ...baseFields,
   },
   baseSchemaOptions,

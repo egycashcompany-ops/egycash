@@ -1242,10 +1242,12 @@ Design §2.2, §5.3, §5.4.
   التابعين ليه» (§17 2026-12-07). A holder of `itEmployeeTask.assign` (given through a role, from
   `section` scope up) gives a task — a title, a description, optionally a program from the software
   register, a due date and screenshots — to one to twenty active employee logins the key covers,
-  never to themselves. Each assignee reports their own step: «تم الاستلام», «جارٍ العمل عليها»,
+  themselves among them if they choose (employee-tasks design §14, 2026-12-14). Each assignee
+  reports their own step: «تم الاستلام», «جارٍ العمل عليها»,
   «مؤجلة» (with a reason) or «منتهية». When all have finished, a manager confirms it («تأكيد الإنجاز»)
   or returns it with a note («لم تنتهِ — إعادة»); a manager is the creator, or a holder of the assign
-  key at the creator's scope or wider that covers every assignee, and never an assignee of that task.
+  key at the creator's scope or wider that covers every assignee, and — unless it is the creator —
+  never an assignee of that task.
   Confirmed and cancelled tasks are final. The task's people comment and add screenshots while it is
   open; a screenshot posted by mistake is removed by its poster while the task is open, or by a
   manager at any time.

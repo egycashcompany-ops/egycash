@@ -70,7 +70,12 @@ export const statusOfficerFilterHasCriteria = (filter: StatusOfficerGroupFilter)
 
 const groupShape = {
   name: z.string().trim().min(2).max(120),
-  officerUserIds: idList(STATUS_OFFICER_GROUP_LIMITS.officers),
+  /**
+   * The officers, as EMPLOYEES — any serving employee, with a login or not (the owner: «عايز كل
+   * الموظفين يظهروا … ولما الشخص يفعل حسابه أو يتم إنشاء حساب ليه يبقى يظهرله عادى»). One acts
+   * through whichever login is linked to them, from the day it is active.
+   */
+  officerEmployeeIds: idList(STATUS_OFFICER_GROUP_LIMITS.officers),
   filter: StatusOfficerGroupFilterSchema,
   includeEmployeeIds: idList(STATUS_OFFICER_GROUP_LIMITS.namedEmployees),
   excludeEmployeeIds: idList(STATUS_OFFICER_GROUP_LIMITS.namedEmployees),
@@ -80,16 +85,16 @@ const groupShape = {
 /** The rules every saved group keeps, whichever write produced it. */
 const checkGroup = (
   group: {
-    officerUserIds: string[];
+    officerEmployeeIds: string[];
     filter: StatusOfficerGroupFilter;
     includeEmployeeIds: string[];
   },
   ctx: z.RefinementCtx,
 ): void => {
-  if (group.officerUserIds.length === 0) {
+  if (group.officerEmployeeIds.length === 0) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      path: ['officerUserIds'],
+      path: ['officerEmployeeIds'],
       message: 'a group needs at least one officer',
     });
   }
@@ -137,13 +142,47 @@ export const PreviewStatusOfficerGroupSchema = z
   .strict();
 export type PreviewStatusOfficerGroup = z.infer<typeof PreviewStatusOfficerGroupSchema>;
 
-/** A person as the officer and manager pickers show them: a login, never an employee file. */
+/**
+ * A login as the managers picker shows it — the direct manager an employee's file names is a login
+ * (`employment.managerId`), never an employee file.
+ */
 export interface StatusOfficerPersonDto {
   userId: string;
   name: LocalizedString;
   username: string | null;
+  /**
+   * The job title on the employee file the login is linked to, as the organization catalogue names
+   * it — shown with the name («عايز أزود المسمي الوظيفى لكل أسم بيظهر»). Null when the login is
+   * linked to no employee, the file holds no title, or the record is gone.
+   */
+  jobTitle: LocalizedString | null;
   /** False for a login suspended since it was chosen — still shown, marked, until removed. */
   isActive: boolean;
+}
+
+/**
+ * An officer as the officers picker and a group show them: an EMPLOYEE, and whether they can act.
+ */
+export interface StatusOfficerOfficerDto {
+  employeeId: string;
+  code: string;
+  name: LocalizedString;
+  /**
+   * The job title HR placed them in, as the organization catalogue names it — shown with the name
+   * («عايز أزود المسمي الوظيفى لكل أسم بيظهر»). Null when none is on file, or the record is gone.
+   */
+  jobTitle: LocalizedString | null;
+  /**
+   * True while a login linked to the employee is active — how an officer signs in and settles days.
+   * False with no login, one not yet activated, or one suspended: they stay on the group and act
+   * once the account is active.
+   */
+  hasActiveAccount: boolean;
+  /**
+   * True while the employee is on probation, at work or on leave (§0). False once suspended or
+   * gone: still shown, marked, until removed; such an officer settles nobody's days.
+   */
+  isServing: boolean;
 }
 
 /** An employee named on a group's include or exclude list. */
@@ -151,14 +190,16 @@ export interface StatusOfficerNamedEmployeeDto {
   id: string;
   code: string;
   name: LocalizedString;
+  /** The job title HR placed them in, as the catalogue names it; null when none is on file. */
+  jobTitle: LocalizedString | null;
 }
 
 export interface StatusOfficerGroupDto {
   id: string;
   name: string;
-  officerUserIds: string[];
+  officerEmployeeIds: string[];
   /** The officers by name, resolved on read — whatever their status now. */
-  officers: StatusOfficerPersonDto[];
+  officers: StatusOfficerOfficerDto[];
   filter: StatusOfficerGroupFilter;
   includeEmployeeIds: string[];
   excludeEmployeeIds: string[];
@@ -189,7 +230,10 @@ export interface StatusOfficerGroupPreviewDto {
   sample: StatusOfficerNamedEmployeeDto[];
 }
 
-/** The settings tab's two searches: the logins (officers, managers) and the employees (include, exclude). */
+/**
+ * The settings tab's three searches: the officers (serving employees, each marked with whether they
+ * can sign in), the managers (logins) and the employees (include, exclude).
+ */
 export const ListStatusOfficerPeopleQuerySchema = z
   .object({
     search: z.string().trim().max(100).optional(),
@@ -216,10 +260,10 @@ export const statusOfficerListingFrom = (todayYmd: string): string => {
 };
 
 /**
- * What an officer records for an unsettled day (D-SO-1): «حاضر», «غياب بدون إذن», «راحة», «بدل»
- * and «مأمورية». Each is recorded as a decision; which decision type is the server's business and
- * never goes on the wire. «إجازة» (`leave`) arrives with the leave path (§4.6) and is refused until
- * then.
+ * What an officer records for an unsettled day (D-SO-1): «حاضر», «غياب بدون إذن», «راحة», «بدل»,
+ * «مأمورية» and «إجازة». The first five are recorded as a decision; which decision type is the
+ * server's business and never goes on the wire. «إجازة» (`leave`) is recorded as a leave request
+ * the officer approves (§4.6).
  */
 export const STATUS_OFFICER_OUTCOMES = [
   'present',
@@ -227,6 +271,7 @@ export const STATUS_OFFICER_OUTCOMES = [
   'rest',
   'substitute',
   'mission',
+  'leave',
 ] as const;
 export const StatusOfficerOutcomeSchema = z.enum(STATUS_OFFICER_OUTCOMES);
 export type StatusOfficerOutcome = z.infer<typeof StatusOfficerOutcomeSchema>;
@@ -256,6 +301,10 @@ const latestDepartureOf = (workDate: Date): Date | null => {
  *
  * `substituteFor` is the day a «بدل» replaces: required on `substitute`, refused on every other
  * outcome, and never the work date itself (E-7).
+ *
+ * `leaveTypeId` is the type of a «إجازة»: required on `leave`, refused on every other outcome. Which
+ * types are offered, and that the day is inside the direct window (E-5), the server decides: both
+ * depend on the employee, whom this body does not describe.
  */
 export const RecordStatusOfficerOutcomeSchema = z
   .object({
@@ -267,6 +316,7 @@ export const RecordStatusOfficerOutcomeSchema = z
     // A date string or a Date, as on the manager's decision: coercing `null` or `0` would name
     // 1 January 1970, a replaced day nobody chose.
     substituteFor: z.union([z.string(), z.date()]).pipe(z.coerce.date()).optional(),
+    leaveTypeId: objectId().optional(),
     reason: z.string().trim().min(3).max(500),
   })
   .strict()
@@ -314,6 +364,14 @@ export const RecordStatusOfficerOutcomeSchema = z
   .refine((v) => v.substituteFor === undefined || ymdOf(v.substituteFor) !== ymdOf(v.workDate), {
     path: ['substituteFor'],
     message: 'a day cannot stand in for itself',
+  })
+  .refine((v) => v.outcome !== 'leave' || v.leaveTypeId !== undefined, {
+    path: ['leaveTypeId'],
+    message: 'a leave names its type',
+  })
+  .refine((v) => v.outcome === 'leave' || v.leaveTypeId === undefined, {
+    path: ['leaveTypeId'],
+    message: 'only a leave names a leave type',
   });
 export type RecordStatusOfficerOutcome = z.infer<typeof RecordStatusOfficerOutcomeSchema>;
 
@@ -335,6 +393,34 @@ export const ListStatusOfficerDaysQuerySchema = z
   })
   .strict();
 export type ListStatusOfficerDaysQuery = z.infer<typeof ListStatusOfficerDaysQuerySchema>;
+
+/**
+ * The leave types the dialog may offer for one employee on one day (§4.3). The server answers an
+ * empty list for a day outside the direct window (E-5), where «إجازة» is not offered.
+ */
+export const ListStatusOfficerLeaveTypesQuerySchema = z
+  .object({
+    date: z.coerce.date(),
+  })
+  .strict()
+  .refine((v) => isYmd(ymdOf(v.date)), {
+    path: ['date'],
+    message: 'the date must be a calendar date between the years 100 and 9999',
+  });
+export type ListStatusOfficerLeaveTypesQuery = z.infer<
+  typeof ListStatusOfficerLeaveTypesQuerySchema
+>;
+
+/**
+ * A leave type the officer may record (E-9): active, drawing on a balance, not changing the
+ * employee's status, needing no attachment and open to the employee's gender. The filtering is the
+ * server's, so neither the employee's gender nor a balance figure goes on the wire.
+ */
+export interface StatusOfficerLeaveTypeDto {
+  id: string;
+  code: string;
+  name: LocalizedString;
+}
 
 /** One of the reader's live, active groups, for the page's group filter. */
 export interface StatusOfficerMyGroupDto {
@@ -369,11 +455,22 @@ export interface StatusOfficerDayDto {
 }
 
 /**
- * What recording an outcome answers: the decision it wrote. The page tells «saved» from «sent to
- * HR» by the decision's status.
+ * What recording an outcome answers. For the five decision outcomes, the decision it wrote; the
+ * page tells «saved» from «sent to HR» by the decision's status.
  */
 export interface StatusOfficerDecisionResultDto {
   outcome: StatusOfficerDecisionOutcome;
   decision: AttendanceDecisionDto;
 }
-export type StatusOfficerOutcomeResultDto = StatusOfficerDecisionResultDto;
+
+/**
+ * For «إجازة», the leave request it recorded. Nothing waits for HR: the leave is approved by the
+ * officer in the same call, completed at once for a past day and tonight for today, and stands as
+ * any approved past-day leave does (E-8).
+ */
+export interface StatusOfficerLeaveResultDto {
+  outcome: 'leave';
+  leaveRequestId: string;
+}
+export type StatusOfficerOutcomeResultDto =
+  StatusOfficerDecisionResultDto | StatusOfficerLeaveResultDto;

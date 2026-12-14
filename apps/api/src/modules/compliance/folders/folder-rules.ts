@@ -19,14 +19,27 @@ export const viewerChanges = (
 };
 
 /**
+ * A folder's list, as strings. Tolerant of a missing list: a folder a boot did not finish moving
+ * (`viewer-migration.ts`) has no `viewerEmployeeIds` yet, and lean reads apply no default — it reads
+ * as shared with nobody until the next boot moves it, rather than failing the whole shelf.
+ */
+export const viewersOf = (folder: {
+  viewerEmployeeIds?: readonly unknown[] | undefined;
+}): string[] => (folder.viewerEmployeeIds ?? []).map(String);
+
+/**
  * May the caller see this folder? The responsible person sees every folder; anyone else only a
- * folder whose list names them.
+ * folder whose list names the employee their login belongs to. A login that is nobody's employee
+ * (`null`) is on no list.
  */
 export const mayReadFolder = (
   isManager: boolean,
-  callerId: string,
-  viewerIds: readonly string[],
-): boolean => isManager || viewerIds.map(canonical).includes(canonical(callerId));
+  callerEmployeeId: string | null,
+  viewerEmployeeIds: readonly string[],
+): boolean =>
+  isManager ||
+  (callerEmployeeId !== null &&
+    viewerEmployeeIds.map(canonical).includes(canonical(callerEmployeeId)));
 
 /** 409 — another live folder already carries this name. */
 export const folderNameTaken = (): AppError =>
@@ -39,8 +52,8 @@ export const viewersRefused = (ids: readonly string[]): AppError =>
   new AppError(
     ErrorCodes.COMPLIANCE_VIEWER_INVALID,
     422,
-    'a folder is shared only with active employee accounts',
+    'a folder is shared only with employees who work for the company',
     {
-      details: ids.map((id) => ({ field: 'viewerUserIds', code: 'notEligible', message: id })),
+      details: ids.map((id) => ({ field: 'viewerEmployeeIds', code: 'notEligible', message: id })),
     },
   );

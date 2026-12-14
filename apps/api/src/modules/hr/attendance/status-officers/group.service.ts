@@ -1,26 +1,29 @@
 // «مسؤولو المواقف» — the groups, written and read (design §4.1, §4.2).
 //
-// A group is refused when it could never be used: no officer, an officer who is not an active
-// employee login, a name another live group already reads as (folded), or neither a criterion nor
-// a named employee (the contract refuses that one before it gets here).
+// A group is refused when it could never be used: no officer, an officer who is not a serving
+// employee, a name another live group already reads as (folded), or neither a criterion nor a named
+// employee (the contract refuses that one before it gets here). An officer needs no login to be
+// named: they act once a login linked to them is active, and the picker says which have one.
 //
 // And it is refused when it names the CALLER as an officer. Choosing who settles other people's
 // days is a power over attendance; letting the same person choose themselves would make this
 // screen's key do what `attendance.decide` and `attendance.decideApprove` are kept apart to stop.
 // Another holder of the key names them, and the audit says who.
 //
-// Every save brings the officers' grants in line with the groups (`officer-role.ts`): the people
-// named before the save and after it, so a removal, a deactivation and a delete take the grant
+// Every save brings the officers' grants in line with the groups (`officer-role.ts`): the logins of
+// the employees named before the save and after it, so a removal, a deactivation and a delete take the grant
 // back as surely as a new name gives it.
 import {
   foldOrgUnitName,
   type CreateStatusOfficerGroup,
   type ListStatusOfficerPeopleQuery,
+  type LocalizedString,
   type Paginated,
   type PreviewStatusOfficerGroup,
   type StatusOfficerGroupDto,
   type StatusOfficerGroupPreviewDto,
   type StatusOfficerNamedEmployeeDto,
+  type StatusOfficerOfficerDto,
   type StatusOfficerPersonDto,
   type UpdateStatusOfficerGroup,
 } from '@ecms/contracts';
@@ -41,8 +44,8 @@ import {
   membersOfAll,
   type UnitCatalog,
 } from './members';
-import { syncOfficerGrants } from './officer-role';
-import { statusOfficerPeopleService } from './people';
+import { syncOfficerGrantsOfEmployees } from './officer-role';
+import { employeeOfLogin, jobTitleOf, jobTitlesOf, statusOfficerPeopleService } from './people';
 import { listingFromOf, unsettledDays } from './unsettled';
 
 const entityRef = (id: string) => ({
@@ -61,12 +64,16 @@ interface GroupCounts {
 }
 
 const oids = (ids: readonly string[]): Types.ObjectId[] => ids.map((id) => new Types.ObjectId(id));
-const strs = (ids: readonly Types.ObjectId[]): string[] => ids.map((id) => String(id));
+// Tolerant of a missing list: a group a boot did not finish moving (`officer-migration.ts`) has no
+// `officerEmployeeIds` yet, and lean reads apply no default. It lists with no officer until the
+// next boot moves it, rather than failing the whole list.
+const strs = (ids: readonly Types.ObjectId[] | undefined): string[] =>
+  (ids ?? []).map((id) => String(id));
 
 /** What audit remembers about a group — every part that changes who settles whose day. */
 const snapshot = (doc: StatusOfficerGroupDoc): Record<string, unknown> => ({
   name: doc.name,
-  officerUserIds: strs(doc.officerUserIds).sort(),
+  officerEmployeeIds: strs(doc.officerEmployeeIds).sort(),
   branchIds: strs(doc.filter.branchIds).sort(),
   departmentIds: strs(doc.filter.departmentIds).sort(),
   sectionIds: strs(doc.filter.sectionIds).sort(),
@@ -77,20 +84,32 @@ const snapshot = (doc: StatusOfficerGroupDoc): Record<string, unknown> => ({
   isActive: doc.isActive,
 });
 
-const namedEmployee = (row: EmployeeDoc): StatusOfficerNamedEmployeeDto => ({
+const namedEmployee = (
+  row: EmployeeDoc,
+  jobTitles: ReadonlyMap<string, LocalizedString>,
+): StatusOfficerNamedEmployeeDto => ({
   id: String(row._id),
   code: row.code,
   name: {
     ar: row.personal.fullNameAr,
     en: row.personal.fullNameEn?.trim() ? row.personal.fullNameEn : row.personal.fullNameAr,
   },
+  jobTitle: jobTitleOf(row, jobTitles),
 });
+
+/** Employee rows as a group names them, with their job titles read in one query. */
+const namedEmployees = async (
+  rows: readonly EmployeeDoc[],
+): Promise<StatusOfficerNamedEmployeeDto[]> => {
+  const jobTitles = await jobTitlesOf(rows);
+  return rows.map((row) => namedEmployee(row, jobTitles));
+};
 
 /** The stored shape of a write, from the validated input. */
 const storedFields = (input: CreateStatusOfficerGroup | UpdateStatusOfficerGroup) => ({
   name: input.name,
   nameKey: foldOrgUnitName(input.name),
-  officerUserIds: oids(input.officerUserIds),
+  officerEmployeeIds: oids(input.officerEmployeeIds),
   filter: {
     branchIds: oids(input.filter.branchIds),
     departmentIds: oids(input.filter.departmentIds),
@@ -129,7 +148,7 @@ class StatusOfficerGroupService {
       countMembers(input, units),
       membersOf(input, units, PREVIEW_SAMPLE),
     ]);
-    return { memberCount, sample: sample.map(namedEmployee) };
+    return { memberCount, sample: await namedEmployees(sample) };
   }
 
   /**
@@ -148,7 +167,7 @@ class StatusOfficerGroupService {
       page: query.page,
       pageSize: query.pageSize,
     });
-    return { items: page.items.map(namedEmployee), meta: page.meta };
+    return { items: await namedEmployees(page.items), meta: page.meta };
   }
 
   async create(ctx: AuthContext, input: CreateStatusOfficerGroup): Promise<StatusOfficerGroupDto> {
@@ -163,7 +182,7 @@ class StatusOfficerGroupService {
       action: 'create',
       changes: diffChanges({}, snapshot(doc)),
     });
-    await syncOfficerGrants(strs(doc.officerUserIds));
+    await syncOfficerGrantsOfEmployees(strs(doc.officerEmployeeIds));
     return this.get(ctx, String(doc._id));
   }
 
@@ -185,7 +204,10 @@ class StatusOfficerGroupService {
       changes: diffChanges(snapshot(existing), snapshot(updated)),
     });
     // Before AND after: an officer taken off, or a group switched off, loses the grant here.
-    await syncOfficerGrants([...strs(existing.officerUserIds), ...strs(updated.officerUserIds)]);
+    await syncOfficerGrantsOfEmployees([
+      ...strs(existing.officerEmployeeIds),
+      ...strs(updated.officerEmployeeIds),
+    ]);
     return this.get(ctx, id);
   }
 
@@ -193,14 +215,15 @@ class StatusOfficerGroupService {
     const removed = await statusOfficerGroupRepository.softDelete(id, ctx.userId);
     if (removed === null) throw new NotFoundError('status-officer group not found');
     await auditService.record({ entityRef: entityRef(id), action: 'delete' });
-    await syncOfficerGrants(strs(removed.officerUserIds));
+    await syncOfficerGrantsOfEmployees(strs(removed.officerEmployeeIds));
   }
 
   /**
    * The reasons a group could never be used, refused before anything is written.
    *
-   * Self-appointment is judged against what is stored: the caller may not ADD themselves, but a
-   * group another holder already named them on stays theirs to rename, re-filter or deactivate.
+   * Self-appointment is judged against what is stored: the caller may not ADD the employee their
+   * login belongs to, but a group another holder already named them on stays theirs to rename,
+   * re-filter or deactivate. A caller whose login is nobody's employee cannot be named at all.
    * Two holders of this screen can still name each other; the rule is a deterrent the audit trail
    * backs, not a separation of duty.
    */
@@ -210,11 +233,15 @@ class StatusOfficerGroupService {
     existing?: StatusOfficerGroupDoc,
   ): Promise<void> {
     const problems: { field: string; code: string; message: string }[] = [];
-    const self = ctx.userId.toLowerCase();
-    const alreadyNamed = strs(existing?.officerUserIds ?? []).some((id) => id === self);
-    if (!alreadyNamed && input.officerUserIds.some((id) => id.toLowerCase() === self)) {
+    const self = await employeeOfLogin(ctx.userId);
+    const alreadyNamed = strs(existing?.officerEmployeeIds ?? []).some((id) => id === self);
+    if (
+      self !== null &&
+      !alreadyNamed &&
+      input.officerEmployeeIds.some((id) => id.toLowerCase() === self)
+    ) {
       problems.push({
-        field: 'officerUserIds',
+        field: 'officerEmployeeIds',
         code: 'STATUS_OFFICER_SELF_APPOINTMENT',
         message: 'you cannot name yourself an officer: another holder of this screen must',
       });
@@ -227,15 +254,15 @@ class StatusOfficerGroupService {
         message: 'another group already has this name',
       });
     }
-    const active = await statusOfficerPeopleService.byIds(input.officerUserIds, ctx.userId, {
-      activeEmployeesOnly: true,
-    });
-    const inactive = input.officerUserIds.filter((id) => !active.has(id.toLowerCase()));
-    if (inactive.length > 0) {
+    const officers = await statusOfficerPeopleService.officersByIds(input.officerEmployeeIds);
+    const notServing = input.officerEmployeeIds.filter(
+      (id) => officers.get(id.toLowerCase())?.isServing !== true,
+    );
+    if (notServing.length > 0) {
       problems.push({
-        field: 'officerUserIds',
-        code: 'STATUS_OFFICER_NOT_ACTIVE_EMPLOYEE_LOGIN',
-        message: `an officer must be an active employee login: ${inactive.join(', ')}`,
+        field: 'officerEmployeeIds',
+        code: 'STATUS_OFFICER_NOT_SERVING_EMPLOYEE',
+        message: `an officer must be an employee at work, on probation or on leave: ${notServing.join(', ')}`,
       });
     }
     if (problems.length > 0) throw new ValidationError(problems, 'This group cannot be saved');
@@ -283,27 +310,37 @@ class StatusOfficerGroupService {
     counts: ReadonlyMap<string, GroupCounts> = new Map(),
   ): Promise<StatusOfficerGroupDto[]> {
     if (groups.length === 0) return [];
-    const userIds = groups.flatMap((g) => [
-      ...strs(g.officerUserIds),
-      ...strs(g.filter.managerIds),
-    ]);
+    const managerIds = groups.flatMap((g) => strs(g.filter.managerIds));
+    const officerIds = groups.flatMap((g) => strs(g.officerEmployeeIds));
     const employeeIds = groups.flatMap((g) => [
       ...strs(g.includeEmployeeIds),
       ...strs(g.excludeEmployeeIds),
     ]);
-    const [people, employees, units] = await Promise.all([
-      statusOfficerPeopleService.byIds(userIds, ctx.userId),
-      employeeRepository.findByIdsSystem([...new Set(employeeIds)]),
+    const [people, officers, employees, units] = await Promise.all([
+      statusOfficerPeopleService.byIds(managerIds, ctx.userId),
+      statusOfficerPeopleService.officersByIds(officerIds),
+      employeeRepository.findByIdsSystem([...new Set(employeeIds)]).then(namedEmployees),
       loadUnitCatalog(),
     ]);
-    const employeeById = new Map(employees.map((row) => [String(row._id), namedEmployee(row)]));
+    const employeeById = new Map(employees.map((row) => [row.id, row]));
     const personOf = (id: string): StatusOfficerPersonDto =>
       people.get(id.toLowerCase()) ?? {
         // A login deleted since: still listed, by id, so HR can see and remove it.
         userId: id,
         name: { ar: id, en: id },
         username: null,
+        jobTitle: null,
         isActive: false,
+      };
+    const officerOf = (id: string): StatusOfficerOfficerDto =>
+      officers.get(id.toLowerCase()) ?? {
+        // An employee record removed since: still listed, by id, so HR can see and remove it.
+        employeeId: id,
+        code: '',
+        name: { ar: id, en: id },
+        jobTitle: null,
+        hasActiveAccount: false,
+        isServing: false,
       };
     const named = (ids: readonly Types.ObjectId[]): StatusOfficerNamedEmployeeDto[] =>
       strs(ids)
@@ -315,8 +352,8 @@ class StatusOfficerGroupService {
       out.push({
         id: String(group._id),
         name: group.name,
-        officerUserIds: strs(group.officerUserIds),
-        officers: strs(group.officerUserIds).map(personOf),
+        officerEmployeeIds: strs(group.officerEmployeeIds),
+        officers: strs(group.officerEmployeeIds).map(officerOf),
         filter: {
           branchIds: strs(group.filter.branchIds),
           departmentIds: strs(group.filter.departmentIds),

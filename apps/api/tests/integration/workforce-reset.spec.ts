@@ -226,6 +226,10 @@ describe('a dry run', () => {
       // A warehouse names its keeper and outlives them: the ledger and the store documents cite it.
       'administration_warehouses',
       'atm_maintenances',
+      // Compliance and Risks: the «seen» log is evidence of who opened a file, and a folder is the
+      // department's shelf — a viewer who is gone matches nobody.
+      'compliance_document_access',
+      'compliance_folders',
       // An accident is a record about the VEHICLE and the money, with the driver named on it —
       // so it is kept, and the report has to say it holds a person's id.
       'fleet_accidents',
@@ -378,9 +382,9 @@ describe('the recruitment pipeline', () => {
     const report = await runReset({ write: false, includeRecruitment: true });
     expect(report.untouched.map((u) => u.collection)).not.toContain('hr_job_offers');
     expect(report.recruitment.map((r) => r.collection)).toContain('hr_job_offers');
-    // The other nineteen are still off limits (seventeen until «عهدة السلاح», SEC-7, eighteen until
-    // «مسؤولو المواقف»).
-    expect(report.untouched).toHaveLength(19);
+    // The other twenty-one are still off limits (seventeen until «عهدة السلاح», SEC-7, eighteen until
+    // «مسؤولو المواقف», nineteen until Compliance's folders and «seen» log named employees).
+    expect(report.untouched).toHaveLength(21);
   }, 240_000);
 });
 

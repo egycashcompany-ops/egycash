@@ -11,6 +11,23 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«الحزمة المُولَّدة» failed for a large security-check batch** (owner, 2026-12-14: SEC-2026-000012,
+  58 people, «File exceeds the 100 MB limit of category hr-evaluation-batches»). The photos keep
+  their full size and quality; what went is the waste around them:
+  - **The PDF** stored every photo a phone had marked as rotated as raw pixels, about four times its
+    size. The page now does the turn and the photo goes in as it is.
+  - **The ZIP** held a second copy of every card photo inside its `list.pdf`. That copy is now the
+    table alone; the photos are under `attachments/`, including those of people added by hand.
+  - **The list is always one PDF and the package one ZIP**, whatever the number of people. The photos
+    reach the PDF engine one by one; all in one page, they crashed it past about 100 MB. The limit of
+    the batch files category goes from 100 to 500 MB, on databases that already have it too. Only a
+    ZIP over that is divided, into numbered parts.
+  - **The list is saved before the ZIP is built**, so a ZIP that fails no longer costs the list, and
+    a file that could not go into the ZIP is named on the page instead of being skipped in silence.
+    Two files of one person with the same name are now both kept.
+  - Downloading a batch file streams it instead of loading it whole into the api's memory, and the
+    optional virus scanner accepts files up to the same 500 MB.
+
 - **«الطاقم الثابت للصراف الآلي» and «لوحة تشغيلة الصراف الآلي» no longer scroll sideways beside the
   narrow menu, while the vans' codes are figures** (owner, 2026-12-14: «مش عاوز الاسكرول اللى تحت دا»).
   On his 1920px screen the table ran 21px past its frame: a workshop van's tag «في الصيانة اليوم»,
@@ -428,6 +445,111 @@ its entry here in the same PR.
 
 ### Added
 
+- **«مسؤولو المواقف», part 5 of 5: the officer's page «تحديد موقف الموظفين», and the morning
+  reminder** ([design](docs/12-planning/attendance-status-officers-design.md) §4.7, §4.9, §4.10, §10
+  PR 5). The owner, 2026-12-13: «وطبعاً لما يتضاف شخص كمسئول مجموعة هو بس اللى يظهرله صفحة تحديد موقف
+  موظفين». With this part the feature is complete.
+  - **Who sees it.** A sidebar row «تحديد موقف الموظفين» / "Set Employees' Status" in «الحضور
+    والإجازات», after «تسويات الحضور», with a people glyph of its own rather than the clipboard of the
+    two rows above it, and the page `/attendance/status-decisions`, both on
+    `attendance.decideAsStatusOfficer`, the key the module gives a group's officers. A super-admin
+    sees them too, since that role holds every key; the page lists nothing for one who is not an
+    officer. An existing database gains the row at boot.
+  - **What the officer sees.** Their members' days with no punch and nothing answering them, from
+    the 1st of last month to today, newest first: the date, code, name, department / section, job
+    title, branch, the day's status and the expected hours. A day older than the branch's direct
+    window says «سيُرسَل إلى الموارد البشرية للاعتماد» before anything is sent. The filters are one
+    day, the groups (only for an officer of two groups or more) and a name or code; they live in the
+    address bar and are not remembered between visits, so every visit opens on the whole list the
+    reminder counted. A link that names a group which is not the officer's (shared by another
+    officer, or a group HR has since stopped or taken them off), or a day that is not a date, opens
+    on the list without it rather than on an error. The list is asked again every minute while the
+    tab is shown and whenever the window comes back into focus. An empty list says that no day is
+    waiting; a later page emptied by settling its days moves back to the last page that has some.
+  - **What the officer does.** «تحديد الموقف» on a row opens a dialog with the outcomes as radio
+    buttons, none chosen: «حاضر» (an arrival, and an optional departure; one at or before the arrival
+    is the next day, up to 12:00), «غياب بدون إذن», «راحة», «بدل» (with the day it replaces),
+    «مأمورية» and, inside the direct window only, «إجازة», with the leave types this employee may take
+    that day, said in words when there is none. The reason is required, and Save stays off until the
+    form is complete. A saved outcome leaves the list with «حُفظ الموقف.», «حُفظ الموقف، وسيُرسَل إلى
+    الموارد البشرية للاعتماد.» on an older day, or «سُجِّلت الإجازة.». A refusal is said in the dialog,
+    in its own words: a leave refused by the leave rules names each rule broken as the leave form
+    does («الرصيد غير كافٍ»), and a day somebody settled meanwhile is answered «هذا اليوم له موقف
+    بالفعل» and leaves the list. The dialog stays open while it saves, its fields held, so its answer
+    is always said and answers what was sent. The page and the dialog call only the officer's four
+    endpoints.
+  - **The morning reminder.** A scheduled task, `hr.attendance.statusOfficerReminder`, every day at
+    06:20 UTC (08:20 Cairo in winter, 09:20 in summer), after the nightly compute and the absence
+    notices. Each serving officer with an active login gets one in-app notification, «أيام موظفيك
+    بدون موقف: {{count}} — حدّد موقفهم.», counting their members' unsettled days from the 1st of last
+    month to yesterday, each day once across overlapping groups and their own days left out. Nothing
+    is sent at zero or twice on one day, and the bell opens the page.
+  - **What HR sees.** Nothing new to do. The group cards' counts on «مسؤولو المواقف» fall as officers
+    settle days; an older day's outcome waits in HR's old-day queue; officer decisions are in HR's
+    decisions list with their types, and HR revokes them there; officer leaves are among the leave
+    requests with the step «مسؤول المواقف». HR's own sidebar gains no row, unless the person is also
+    an officer or holds the super-admin role.
+
+- **Compliance «الملفات» and HR «مسؤولو المواقف»: every name on the two screens comes with its job title**
+  ([Compliance design](docs/12-planning/compliance-files-design.md) §4.3,
+  [status officers design](docs/12-planning/attendance-status-officers-design.md) §4.1, §4.9). The
+  owner (2026-12-14): «عايز أزود المسمي الوظيفى لكل أسم بيظهر», for the pickers, then for every other
+  name on the same two screens.
+  - **Pickers.** Compliance «من يطّلع على هذا المجلد», and HR's three: officers, direct managers, and
+    the employees added or excluded by name. On a result, a second line under the name, as IT's
+    employee picker writes where a person works; on a chosen chip, after the name.
+  - **Lists of names.** A folder's «مشارك مع» line, a group card's officers and the group editor's
+    preview write each name as «الاسم (المسمى)», as HR's announcements preview lists one fact after
+    each name. The seen report writes the title on its own line under the name.
+  - **What.** `jobTitle` on `CompliancePersonDto`, `StatusOfficerOfficerDto`,
+    `StatusOfficerNamedEmployeeDto` and `StatusOfficerPersonDto`: the title HR placed the person in,
+    as the organization catalogue names it, read in one query per page. A manager is a login: theirs
+    is the title on the employee file the login is linked to. A title retired from the catalogue
+    since is still named; a person with no title on file shows none.
+
+- **«مسؤولو المواقف», part 4 of 5: an officer can record «إجازة», a real leave from the employee's
+  balance** ([design](docs/12-planning/attendance-status-officers-design.md) §4.3, §4.5, §4.6, §10
+  PR 4). The owner, 2026-12-13: «مبصموش وملهومش تمام سواء راحة او بدل او اجازة» and «ok start with
+  your recommendation», which approved D-SO-2: the officer chooses the leave type, and the day is
+  deducted from the balance as a leave the officer approved.
+  - **What an officer records.** `POST /hr/attendance/status-officers/decisions` now takes «إجازة»
+    (`outcome: 'leave'` with a `leaveTypeId`) for an unsettled day inside the branch's direct
+    window, today included. It files a one-day leave and approves it with one step, «مسؤول المواقف»
+    (`officer`): the day reads «في إجازة» on the daily sheet and leaves `my-days`. A past day's leave
+    completes at once, the day moving from reserved to consumed; today's stays in progress until the
+    night's job, as any leave approved for today does, so the leave form, the team calendar and
+    fleet's driver availability see the day as taken. The employee gets the usual approval
+    notification; no approver is notified. The request records `recordedBy: 'statusOfficer'`, its
+    page names the step «مسؤول المواقف», and the bus still reads requested → decided (step
+    `officer`) → started → ended.
+  - **Which types.** `GET …/my-days/:employeeId/leave-types?date=` lists what the officer may choose
+    for that employee and day: active types that draw on a balance, do not change the employee's
+    status, need no attachment and match the employee's gender, which the officer is never sent. It
+    asks the same questions of the caller as the write does, and lists nothing for a day outside the
+    window.
+  - **The leave rules still apply**: the balance, no overlap with another leave (a completed one
+    included), countable days, probation, gender, the yearly maximum and a scheduled exit. A refusal
+    names the rules broken in its details, so it can be worded as the leave form words them. One rule
+    is waived, the backdate limit: the officer settles past days by design, and the direct window
+    takes its place. The leave form's own submission is unchanged, except that its refusals now carry
+    the same details under the same message.
+  - **Two new refusals, 422, each with its own words in both languages:**
+    `STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW` («لا يمكن تسجيل إجازة لهذا اليوم، فهو أقدم من الأيام التي
+    تبتّ فيها منفردًا», in the words of the setting that sets those days), for which HR or the
+    employee files the leave on the leave form; and
+    `STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED` («لا يمكن تسجيل هذا النوع من الإجازات من هنا»), whose
+    details name the reason when the type exists. Two officers saving a leave for the same day in the
+    same instant leave one leave: the other is answered `STATUS_OFFICER_DAY_SETTLED`, and its request
+    stays «مرفوضة», its balance released, as a trace for HR.
+  - **Final once recorded** (E-8). An early return refuses a leave an officer recorded, and its page
+    does not offer one; an approved leave that has started cannot be cancelled. A wrong one is
+    corrected by HR with a balance adjustment; the day stays a leave day.
+  - **Known and accepted** (design §5). A leave filed on the leave form for a past day an officer
+    already recorded is still accepted when its type may be backdated that far, as over any
+    completed leave today, and HR corrects the balance. A save that fails between filing and
+    approval leaves the request waiting for HR, like any other.
+  - **Not yet.** The officer's page «تحديد موقف الموظفين» with its dialog, its sidebar row and the
+    morning reminder are part 5: until then the leave path, like the other outcomes, has no screen.
 - **HR: «إضافة شخص للكشف» — a person added by hand to a security-check list, behind two keys of its
   own, with every act audited.** On a security-check batch that is not closed or cancelled, HR adds
   a person who is not an applicant: name, job, national ID, mother's name, address, and the front of
@@ -1651,6 +1773,69 @@ its entry here in the same PR.
     optional.
 
 ### Changed
+
+- **«مهمات الموظفين»: the person who gives a task may give it to themselves** (design §14). The
+  owner (2026-12-14): «اللى بيعمل تاسك مينفعش يحدد نفسه انا عاوز عادى ينفع».
+  - The picker lists the caller among the IT staff it reaches, marked «أنت» / "You". At create
+    and by an edit, the creator may be an assignee, alone or with others, under the same checks as
+    anyone else (within reach, an active employee login, IT staff, the view key).
+  - Only the creator: another manager who edits the task (a stand-in) may add the creator but not
+    themselves — once on it they would no longer manage it, so could neither undo the edit nor
+    confirm the task. `IT_EMPLOYEE_TASK_SELF_ASSIGN` (422) now means only this, and the edit
+    dialog does not offer them to themselves.
+  - The creator still manages such a task: they report their own step and then confirm or return
+    it. On the board they confirm it by dragging it onto «مكتملة». Any other assignee still never
+    stands in as the task's manager.
+  - Notices never go to the person who acted, and each person gets one at most: a creator is not
+    told they assigned themselves, that everyone finished when they finished last, or that they
+    returned it to themselves, and a comment reaches a creator who is also an assignee once.
+
+- **Compliance and Risks — «الملفات»: a folder is shared with any employee, and the picker says who
+  can sign in** ([design](docs/12-planning/compliance-files-design.md) §3.1, §4.2, §4.3, §7). The
+  owner (2026-12-14): «عايز كل الموظفين يظهروا .. واللى ملهوش حساب مفعل يظهر جنبه ليس لديه حساب مفعل
+  بالأحمر واللى ليه حساب مفعل جنبه لديه حساب مفعل بالأخضر … ولما الشخص يفعل حسابه أو يتم إنشاء حساب ليه
+  يبقى يظهرله عادى».
+  - **Every employee.** The «من يطّلع على هذا المجلد» picker lists everybody who works for the
+    company, by name or employee code, not only active employee logins. Beside each name, on a
+    result and on a chosen chip: green «لديه حساب مفعل» or red «ليس لديه حساب مفعل»; somebody on a
+    list who has left since is marked «ترك العمل».
+  - **A folder names employees** (`viewerEmployeeIds`, was `viewerUserIds`), and reaches whichever
+    login is linked to each. An employee named before they have an account sees the page and the
+    folder once HR links a login to them (`hr.employee.loginLinked` gives the reader role) and it is
+    active — nobody saves the folder again. A login unlinked from its employee loses the role at once
+    (`hr.employee.loginUnlinked`, a new event).
+  - **Somebody who has left reads nothing**, through any login, even one still active or reactivated
+    since: the shelf and every folder go by the employee. A manager still sees them on a list, marked
+    «ترك العمل», until taken off.
+  - **The seen report is per employee**: each opening now records the employee as well as the login.
+  - **Saved data moves at boot**: a folder's old list of logins becomes the employees they belong to,
+    the old index is dropped, and old openings are given their employee (idempotent). The readers'
+    roles are reconciled only once every folder has moved, so a move cut short takes nobody's role;
+    a folder not moved yet reads as shared with nobody.
+  - **Workforce reset**: both Compliance collections are kept — a folder is the department's shelf,
+    and the «seen» log is evidence of who opened what.
+
+- **HR — «مسؤولو المواقف»: a group's officers are chosen from every employee, and the picker says who
+  can sign in** ([design](docs/12-planning/attendance-status-officers-design.md) Status, §0, §4.1,
+  §4.2, §4.9). The owner, in the same message: «ونفس الكلام فى الـ HR مسؤولو المواقف عند أختيار
+  المسؤولون».
+  - **Every serving employee.** The «المسؤولون» picker searches `GET /officers` — every employee on
+    probation, active or on leave, by name or code, with a login or without one — instead of active
+    employee logins. Beside each name, on a result and on a chip: green «لديه حساب مفعل» or red «ليس
+    لديه حساب مفعل»; a chosen officer who has stopped serving since is marked «ليس على رأس العمل».
+    The managers picker of the filter is unchanged.
+  - **A group names employees** (`officerEmployeeIds`, was `officerUserIds`); the save refuses one who
+    is not serving (`STATUS_OFFICER_NOT_SERVING_EMPLOYEE`, was
+    `STATUS_OFFICER_NOT_ACTIVE_EMPLOYEE_LOGIN`). An officer acts through the login linked to them, and
+    only while it is active: one named before they had an account gets the officer key once that login
+    is active — an active account HR links to them at once (`hr.employee.loginLinked`), a login HR
+    creates for them when they activate it (`platform.user.statusChanged`) — with nobody saving the
+    group again. A login unlinked from its employee loses the key at once
+    (`hr.employee.loginUnlinked`).
+  - **Saved groups move at boot**: their logins become the employees they belong to, a login that is
+    nobody's employee is dropped with a log line, and the old index `ix_officer_active` is dropped
+    (idempotent). The officer grants are reconciled only once every group has moved; a group not
+    moved yet reads as naming nobody.
 
 - **Fleet — «العدادات»: the «فارق عداد الصيانة» chip of a red or yellow car wears the alarms board's
   badge colours** (`docs/12-planning/fleet-module-design.md` §12, rev 1.32). The owner (2026-12-14):

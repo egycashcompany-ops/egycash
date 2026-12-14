@@ -9,13 +9,22 @@
 // draft's preview key; a preview of nobody is amber, as RuleEditor's verdict of nobody.
 // Each count is handed to its text as a number, so it is written in the reader's digits («الأرقام»):
 // Latin by default and always in English, Arabic-Indic for an Arabic reader who chose them.
+// Both name lists — the card's officers and the preview's sample — write each person with their
+// job title, «الاسم (المسمى)», and the name alone with none on file («عايز أزود المسمي الوظيفى لكل
+// أسم بيظهر»).
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { type Locale, type MeDto, type StatusOfficerGroupDto } from '@ecms/contracts';
+import {
+  type Locale,
+  type MeDto,
+  type StatusOfficerGroupDto,
+  type StatusOfficerNamedEmployeeDto,
+  type StatusOfficerOfficerDto,
+} from '@ecms/contracts';
 import { localeSlice } from '../../../store/localeSlice';
 import { authSlice } from '../../../store/authSlice';
 import { uiSlice } from '../../../store/uiSlice';
@@ -26,18 +35,20 @@ import { StatusOfficersPage } from './pages/StatusOfficersPage';
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
+const MONA: StatusOfficerOfficerDto = {
+  employeeId: 'e-2',
+  code: 'E-0002',
+  name: { ar: 'منى حسن', en: 'Mona Hassan' },
+  jobTitle: { ar: 'مشرفة عمليات', en: 'Operations supervisor' },
+  hasActiveAccount: true,
+  isServing: true,
+};
+
 const group = (over: Partial<StatusOfficerGroupDto> = {}): StatusOfficerGroupDto => ({
   id: 'g00000000000000000000001',
   name: 'عمليات فرع المعادي',
-  officerUserIds: ['u-2'],
-  officers: [
-    {
-      userId: 'u-2',
-      name: { ar: 'منى حسن', en: 'Mona Hassan' },
-      username: 'mona',
-      isActive: true,
-    },
-  ],
+  officerEmployeeIds: ['e-2'],
+  officers: [MONA],
   filter: {
     branchIds: ['b-1'],
     departmentIds: [],
@@ -117,6 +128,19 @@ const countLine = (groups: StatusOfficerGroupDto[], locale: Locale = 'ar'): stri
   return lines[0] as string;
 };
 
+/** The card's officers line, as the reader sees it. */
+const officersLine = (groups: StatusOfficerGroupDto[], locale: Locale = 'ar'): string => {
+  const markup = render(<StatusOfficersPage />, {
+    locale,
+    build: (qc) => qc.setQueryData(statusOfficerKeys.groups, groups),
+  });
+  const lines = [
+    ...markup.matchAll(/<p class="text-sm text-slate-600 dark:text-slate-300">([^<]*)<\/p>/g),
+  ].map((m) => m[1] as string);
+  expect(lines, 'one officers line per card').toHaveLength(groups.length);
+  return lines[0] as string;
+};
+
 const UNSETTLED = 'بدون موقف';
 const NO_HOURS = 'بلا ساعات عمل';
 
@@ -185,11 +209,58 @@ describe('the group card’s count line', () => {
   });
 });
 
+describe('the group card’s officers line', () => {
+  const KARIM: StatusOfficerOfficerDto = {
+    employeeId: 'e-3',
+    code: 'E-0003',
+    name: { ar: 'كريم سعد', en: 'Karim Saad' },
+    jobTitle: null,
+    hasActiveAccount: false,
+    isServing: true,
+  };
+  const HALA: StatusOfficerOfficerDto = {
+    employeeId: 'e-4',
+    code: 'E-0004',
+    name: { ar: 'هالة نبيل', en: 'Hala Nabil' },
+    // No English on file: the Arabic is written in both languages.
+    jobTitle: { ar: 'أمينة خزينة', en: '' },
+    hasActiveAccount: true,
+    isServing: true,
+  };
+
+  it('writes each officer’s job title in brackets after the name', () => {
+    expect(officersLine([group()])).toBe('المسؤولون: منى حسن (مشرفة عمليات)');
+  });
+
+  it('writes an officer with no title on file by name alone, the names joined by «، »', () => {
+    expect(
+      officersLine([group({ officerEmployeeIds: ['e-2', 'e-3'], officers: [MONA, KARIM] })]),
+    ).toBe('المسؤولون: منى حسن (مشرفة عمليات)، كريم سعد');
+  });
+
+  it('writes the English title in English, and the Arabic where there is no English', () => {
+    const line = officersLine(
+      [group({ officerEmployeeIds: ['e-2', 'e-3', 'e-4'], officers: [MONA, KARIM, HALA] })],
+      'en',
+    );
+    expect(line).toContain('Officers: Mona Hassan (Operations supervisor)');
+    expect(line).toContain('Karim Saad');
+    expect(line).not.toContain('Karim Saad (');
+    expect(line).toContain('Hala Nabil (أمينة خزينة)');
+  });
+});
+
 // ── The editor's preview ────────────────────────────────────────────────────
 
 describe('the editor’s preview', () => {
   const draft: GroupDraft = { ...emptyDraft(), branchIds: ['b-1'] };
-  const previewMarkup = (memberCount: number): string =>
+  const previewMarkup = (
+    memberCount: number,
+    {
+      sample = [],
+      locale = 'ar',
+    }: { sample?: StatusOfficerNamedEmployeeDto[]; locale?: Locale } = {},
+  ): string =>
     render(
       <GroupEditor
         draft={draft}
@@ -197,6 +268,7 @@ describe('the editor’s preview', () => {
         onChange={() => undefined}
       />,
       {
+        locale,
         build: (qc) =>
           qc.setQueryData(
             statusOfficerKeys.preview({
@@ -204,12 +276,38 @@ describe('the editor’s preview', () => {
               includeEmployeeIds: [],
               excludeEmployeeIds: [],
             }),
-            { memberCount, sample: [] },
+            { memberCount, sample },
           ),
       },
     );
   const preview = (memberCount: number): string =>
     /<p class="font-medium[^"]*">([^<]*)<\/p>/.exec(previewMarkup(memberCount))?.[1] ?? '';
+
+  const SAMPLE: StatusOfficerNamedEmployeeDto[] = [
+    {
+      id: 'n-1',
+      code: 'E-0101',
+      name: { ar: 'نادية سمير', en: 'Nadia Samir' },
+      jobTitle: { ar: 'محاسبة', en: 'Accountant' },
+    },
+    // No title on file.
+    { id: 'n-2', code: 'E-0102', name: { ar: 'رنا عادل', en: 'Rana Adel' }, jobTitle: null },
+    // No English on file.
+    {
+      id: 'n-3',
+      code: 'E-0103',
+      name: { ar: 'يوسف كامل', en: 'Youssef Kamel' },
+      jobTitle: { ar: 'سائق', en: '' },
+    },
+  ];
+  /** The names line under the preview's count. */
+  const sampleLine = (memberCount: number, locale: Locale = 'ar'): string => {
+    const markup = previewMarkup(memberCount, { sample: SAMPLE, locale });
+    const section = markup.slice(markup.indexOf('aria-live="polite"'));
+    return (
+      /<p class="text-xs text-slate-500 dark:text-slate-400">([^<]*)<\/p>/.exec(section)?.[1] ?? ''
+    );
+  };
 
   it('counts the members in the form Arabic gives their number', () => {
     expect(preview(1)).toBe('تشمل المجموعة موظفًا واحدًا');
@@ -232,5 +330,21 @@ describe('the editor’s preview', () => {
       expect(preview(100)).toBe('تشمل المجموعة ١٠٠ موظف');
       expect(preview(2)).toBe('تشمل المجموعة موظفَين');
     });
+  });
+
+  it('writes each sampled member with their job title in brackets, one with none by name alone', () => {
+    expect(sampleLine(3)).toBe('نادية سمير (محاسبة)، رنا عادل، يوسف كامل (سائق)');
+  });
+
+  it('ends the sample with « …» when the group covers more than it', () => {
+    expect(sampleLine(40)).toBe('نادية سمير (محاسبة)، رنا عادل، يوسف كامل (سائق) …');
+  });
+
+  it('writes the sample’s English titles in English, and the Arabic where there is no English', () => {
+    const line = sampleLine(3, 'en');
+    expect(line).toContain('Nadia Samir (Accountant)');
+    expect(line).toContain('Rana Adel');
+    expect(line).not.toContain('Rana Adel (');
+    expect(line).toContain('Youssef Kamel (سائق)');
   });
 });

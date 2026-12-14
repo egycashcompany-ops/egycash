@@ -9,7 +9,13 @@ import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shar
 export interface ComplianceAccessDoc extends BaseDocFields {
   documentId: Types.ObjectId;
   folderId: Types.ObjectId;
+  /** The login that opened it. */
   userId: Types.ObjectId;
+  /**
+   * The employee that login belonged to — whom the folder was shared with, and whom the seen report
+   * counts. `null` only on a row older than the employee lists whose login was nobody's.
+   */
+  employeeId: Types.ObjectId | null;
   action: ComplianceAccessAction;
   at: Date;
 }
@@ -19,6 +25,7 @@ const accessSchema = new Schema<ComplianceAccessDoc>(
     documentId: { type: Schema.Types.ObjectId, required: true },
     folderId: { type: Schema.Types.ObjectId, required: true },
     userId: { type: Schema.Types.ObjectId, required: true },
+    employeeId: { type: Schema.Types.ObjectId, default: null },
     action: { type: String, enum: COMPLIANCE_ACCESS_ACTIONS, required: true },
     at: { type: Date, required: true },
     ...baseFields,
@@ -28,6 +35,7 @@ const accessSchema = new Schema<ComplianceAccessDoc>(
 
 // The seen report of one file: each person's rows, newest first.
 accessSchema.index({ documentId: 1, userId: 1, at: -1 }, { name: 'ix_document_user_at' });
+accessSchema.index({ documentId: 1, employeeId: 1, at: -1 }, { name: 'ix_document_employee_at' });
 
 export const ComplianceAccessModel = model<ComplianceAccessDoc>(
   'ComplianceAccess',

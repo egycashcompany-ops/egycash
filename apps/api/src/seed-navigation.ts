@@ -220,6 +220,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'clipboard',
         permission: 'attendance.decideRegularization',
       },
+      // The status officer's worklist: the employees of their groups. A glyph of its own, since the
+      // two rows above wear `clipboard` and three alike in the collapsed rail cannot be told apart.
+      {
+        en: "Set Employees' Status",
+        ar: 'تحديد موقف الموظفين',
+        route: '/attendance/status-decisions',
+        icon: 'users',
+        permission: 'attendance.decideAsStatusOfficer',
+      },
       {
         en: 'Shifts',
         ar: 'الورديات',

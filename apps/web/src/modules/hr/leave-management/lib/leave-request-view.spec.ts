@@ -1,9 +1,15 @@
 // What the leave request page shows of a request's approval, case by case (leave design §16.8,
 // Web (a) to (f)): the decision follows the trail's flags only on the chain; the manager and HR
 // card is drawn with no trail, and beside the trail once HR's step exists; its heading and line
-// mark a request the chain handed to HR.
+// mark a request the chain handed to HR. (g) is a status officer's leave, which the card shows with
+// the officer's step.
 import { describe, expect, it } from 'vitest';
-import { type ApprovalTrailDto, type LeaveRequestDto } from '@ecms/contracts';
+import {
+  LEAVE_APPROVAL_STEP_NAMES,
+  type ApprovalTrailDto,
+  type LeaveRequestDto,
+} from '@ecms/contracts';
+import { translate } from '../../../../platform/localization/i18n';
 import { mayDecideOn, showsDeskCard, showsHandedToHr } from './leave-request-view';
 
 /** Two rungs, the first approved and the second never reached, read by somebody on neither. */
@@ -75,6 +81,7 @@ const leave = (over: Partial<LeaveRequestDto>): LeaveRequestDto => {
     actualReturnDate: null,
     statusDriveOutcome: null,
     cancelReason: null,
+    recordedBy: null,
     createdBy: '64b000000000000000000013',
     version: 1,
     createdAt: '2026-11-19T08:00:00.000Z',
@@ -144,5 +151,31 @@ describe('(f) a request on the manager and HR path from submission', () => {
       expect(showsDeskCard(routed)).toBe(true);
       expect(showsHandedToHr(routed)).toBe(false);
     }
+  });
+});
+
+describe('(g) a leave a status officer recorded (status officers design §4.6)', () => {
+  it('draws the card with the officer’s step, offers nothing, and is no handed-over request', () => {
+    const recorded = leave({
+      status: 'completed',
+      recordedBy: 'statusOfficer',
+      approvals: [{ ...HR_DECISION, step: 'officer', comment: null }],
+    });
+    expect(recorded.pendingStep).toBeNull();
+    expect(mayDecideOn(recorded)).toBe(false);
+    expect(showsDeskCard(recorded)).toBe(true);
+    expect(showsHandedToHr(recorded)).toBe(false);
+  });
+
+  it('names every approval step in both languages — the card renders `leave.step.<step>`', () => {
+    expect([...LEAVE_APPROVAL_STEP_NAMES]).toContain('officer');
+    for (const step of LEAVE_APPROVAL_STEP_NAMES) {
+      const key = `leave.step.${step}`;
+      expect(translate('en', key), key).not.toBe(key);
+      expect(translate('ar', key), key).not.toBe(key);
+      expect(translate('ar', key), key).not.toBe(translate('en', key));
+    }
+    expect(translate('ar', 'leave.step.officer')).toBe('مسؤول المواقف');
+    expect(translate('en', 'leave.step.officer')).toBe('Status officer');
   });
 });

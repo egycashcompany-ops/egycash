@@ -71,7 +71,10 @@ import { ensureAdjustmentAttachmentsCategory } from './payroll/adjustments';
 import { ensureLoanAttachmentsCategory, grantEssLoanAccess } from './employee-loans';
 import { migrateLeaveModule } from './leave-management/leave.migration';
 import { migrateAttendance } from './attendance/attendance.migration';
-import { reconcileOfficerGrants } from './attendance/status-officers';
+import {
+  migrateStatusOfficersToEmployees,
+  reconcileOfficerGrants,
+} from './attendance/status-officers';
 import { migrateCandidateDrafts } from './contracts/candidates';
 import {
   backfillAdjustmentDepartments,
@@ -642,10 +645,17 @@ export const seedHrRecruitment = async (): Promise<void> => {
   // managed role, nobody else holds the module's grant of it, and the role's single key is put
   // back after an administrator's edit. What a group save or an event could not change is put
   // right here. It refuses nothing: a failure is a line in the log, and the next boot tries again.
-  try {
-    await reconcileOfficerGrants();
-  } catch (error) {
-    logger.warn({ err: error }, 'attendance: the status officers’ grants were not reconciled');
+  // First, a group saved when officers were logins is moved to their employees — and the grants
+  // are reconciled only once every group names employees: the reconcile cannot see a group still
+  // naming logins, and would take the key from everyone only it names. The next boot reconciles.
+  if (await migrateStatusOfficersToEmployees()) {
+    try {
+      await reconcileOfficerGrants();
+    } catch (error) {
+      logger.warn({ err: error }, 'attendance: the status officers’ grants were not reconciled');
+    }
+  } else {
+    logger.warn('attendance: the status officers’ grants were left as they are this boot');
   }
   // Payroll (P-SCOPE-1 stage 3): give the rows written before the department axis one, read from
   // the action log at each row's own date. Runs AFTER the employee migrations above, because it
@@ -741,6 +751,23 @@ export const seedHrRecruitment = async (): Promise<void> => {
     },
     channels: ['inApp'],
     variables: ['workDate'],
+    defaultExpiryHours: null,
+  });
+  // The status officer's morning count (attendance-status-officers-design.md §4.7). The renderer
+  // only substitutes, and an Arabic counted noun takes five forms («يومان · 3 أيام · 11 يومًا»), so
+  // the number stands after a colon with no noun to agree with: «3 يوم» would read wrong for most
+  // counts, and so would "1 days".
+  await notificationTemplateService.ensure({
+    key: HrAttendanceTemplates.StatusOfficerDaysWaiting,
+    category: 'hr',
+    priority: 'normal',
+    subject: { ar: 'أيام بانتظار تحديد الموقف', en: 'Days waiting for a status' },
+    body: {
+      ar: 'أيام موظفيك بدون موقف: {{count}} — حدّد موقفهم.',
+      en: 'Days of your employees with no status: {{count}} — set their status.',
+    },
+    channels: ['inApp'],
+    variables: ['count'],
     defaultExpiryHours: null,
   });
 

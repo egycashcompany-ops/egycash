@@ -281,6 +281,41 @@ describe('a drop — a manager', () => {
   });
 });
 
+describe('a drop — a creator on their own task (§14), both an assignee and its manager', () => {
+  const own = (status: ItEmployeeTaskStatus, step: ItEmployeeTaskStep): ItEmployeeTaskCardDto =>
+    card({
+      status,
+      abilities: abilities({
+        report: true,
+        manage: true,
+        comment: true,
+        confirm: status === 'awaitingConfirmation',
+      }),
+      assignees: [{ userId: ME, name: { ar: 'سامي فؤاد', en: 'Sami Fouad' }, step }],
+    });
+
+  it('confirms it from «بانتظار التأكيد» onto «مكتملة», as a manager does', () => {
+    expect(resolveTaskDrop(own('awaitingConfirmation', 'finished'), 'confirmed', ME)).toEqual({
+      kind: 'confirm',
+    });
+  });
+
+  it('still moves their own step everywhere else: back onto «قيد التنفيذ» is working again', () => {
+    const c = own('awaitingConfirmation', 'finished');
+    expect(resolveTaskDrop(c, 'inProgress', ME)).toEqual({ kind: 'step', step: 'working' });
+    expect(resolveTaskDrop(own('received', 'received'), 'inProgress', ME)).toEqual({
+      kind: 'step',
+      step: 'working',
+    });
+  });
+
+  it('is refused on «مكتملة» before everyone finished — no confirm ability yet', () => {
+    expect(resolveTaskDrop(own('inProgress', 'working'), 'confirmed', ME)).toEqual(
+      refused('managerFromAwaiting'),
+    );
+  });
+});
+
 describe('a drop — a reader who is neither', () => {
   it('is refused on every other column with «لا يمكن نقل مهمة لست مكلَّفًا بها»', () => {
     for (const status of BOARD_COLUMNS.filter((s) => s !== 'confirmed')) {

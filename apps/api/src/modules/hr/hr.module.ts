@@ -7,6 +7,7 @@
 // approved seven-stage workflow and the handoff artifact to the Employee module (BD-008).
 import { buildRecruitmentFilesRouter } from './recruitment/recruitment-files';
 import {
+  HrEmployeeEvents,
   PlatformEvents,
   declarePermissions,
   type PageDef,
@@ -103,6 +104,7 @@ import {
 import {
   buildStatusOfficerDecisionsRouter,
   buildStatusOfficerGroupsRouter,
+  statusOfficerReminderService,
   syncOfficerGrantOfEmployee,
   syncOfficerGrants,
 } from './attendance/status-officers';
@@ -946,9 +948,8 @@ const attendanceStatusOfficerAdminPermissions = declarePermissions(
 // is no longer one (`status-officers/officer-role.ts`). The key opens the officer's routes; what
 // is on them is decided by the groups on every request, never by the grant's scope.
 //
-// NO PAGE YET. The officer's screen is part 5 of the design (§10), which declares
-// `hr.attendance-status-decisions` with its route and passes the id here; a page declared with no
-// route and no screen would describe a system nobody can open.
+// Its page is the officer's worklist, `hr.attendance-status-decisions` («تحديد موقف الموظفين»),
+// which part 5 of the design (§10) built for the key part 3 declared without one.
 //
 // Not break-glass, and never on the `svc.attendance` integration role.
 const attendanceStatusOfficerPermissions = declarePermissions(
@@ -962,6 +963,7 @@ const attendanceStatusOfficerPermissions = declarePermissions(
       name: { en: "Set employees' status", ar: 'تحديد موقف الموظفين' },
     },
   ],
+  'hr.attendance-status-decisions',
 );
 
 const attendanceUnassignedPermissions = declarePermissions(
@@ -1759,6 +1761,15 @@ export const hrPages: PageDef[] = [
     route: '/attendance/regularizations',
     sortOrder: 200,
   },
+  // The status officer's worklist (attendance-status-officers-design.md §4.9): the days nobody
+  // punched for and nothing answers, beside the other attendance queue.
+  {
+    id: 'hr.attendance-status-decisions',
+    moduleId: 'hr',
+    name: { en: "Set employees' status", ar: 'تحديد موقف الموظفين' },
+    route: '/attendance/status-decisions',
+    sortOrder: 201,
+  },
   // D13 — the phone check-in's three HR screens, after the attendance surfaces they serve.
   {
     id: 'hr.attendance-areas',
@@ -2353,10 +2364,35 @@ export const hrModule: ModuleManifest = {
       },
     },
     {
-      // The other half of the same rule: an account switched off or back on. Never throws
-      // (`syncOfficerGrants` logs and carries on); the boot reconcile repairs what it missed.
+      // The other half of the same rule: an account switched off or back on — and an invited login
+      // activated for the first time, which is when an officer named before they had an account,
+      // for whom HR created one, gets the key. Never throws (`syncOfficerGrants` logs and carries
+      // on); the boot reconcile repairs what it missed.
       event: PlatformEvents.UserStatusChanged,
       handlerId: 'attendance.statusOfficerGrantOnAccountStatus',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { userId?: string };
+        if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);
+      },
+    },
+    {
+      // And a login LINKED to an employee — created for them, or an existing account adopted. A
+      // group names employees, some with no login yet. An adopted account that is already active
+      // holds the key from here, with nobody saving the group again; a login HR creates is invited,
+      // serves nobody yet, and gets the key on its activation (the account-status event above).
+      // Never throws; the boot reconcile repairs what it missed.
+      event: HrEmployeeEvents.EmployeeLoginLinked,
+      handlerId: 'attendance.statusOfficerGrantOnLoginLinked',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { userId?: string };
+        if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);
+      },
+    },
+    {
+      // And UNLINKED: the login acts for nobody now, so the key it held as an officer's goes at
+      // once rather than at the next boot (every officer request re-checks meanwhile).
+      event: HrEmployeeEvents.EmployeeLoginUnlinked,
+      handlerId: 'attendance.statusOfficerGrantOnLoginUnlinked',
       handler: async (envelope) => {
         const payload = envelope.payload as { userId?: string };
         if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);
@@ -2556,6 +2592,19 @@ export const hrModule: ModuleManifest = {
       ownerService: 'hr',
       handler: async () => {
         await attendanceSweepService.sweepAbsenceNotices();
+      },
+    },
+    {
+      // «مسؤولو المواقف» (attendance-status-officers-design.md §4.7): each status officer's count of
+      // the days waiting for them, after the nightly compute and the absence notices. Idempotent
+      // through the notice's key (the officer's login and the Cairo date), so the default retry is
+      // safe.
+      key: 'hr.attendance.statusOfficerReminder',
+      description: "Tell each status officer how many of their employees' days are waiting for a status",
+      cron: '20 6 * * *',
+      ownerService: 'hr',
+      handler: async () => {
+        await statusOfficerReminderService.remindAll();
       },
     },
   ],

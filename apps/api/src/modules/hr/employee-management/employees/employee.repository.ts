@@ -3,7 +3,13 @@
 // machinery (ADR-004, ADR-015, ADR-017) applies uniformly. System lookups (national-id guard,
 // due scheduled work) are deliberately unscoped — they serve boot/scheduler/guard flows.
 import { Types, type QueryFilter } from 'mongoose';
-import { EMPLOYED_STATUSES, addDaysYmd, ymdToUtcDate, type Paginated } from '@ecms/contracts';
+import {
+  EMPLOYED_STATUSES,
+  addDaysYmd,
+  ymdToUtcDate,
+  type EmployeeStatus,
+  type Paginated,
+} from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
 import { normalizeArabic } from '../../shared/arabic';
@@ -266,13 +272,18 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
    * with no status at all, was judged «still employed», and vanished from the list. Nothing threw;
    * the leavers simply were not there. It also carries a raw national ID, which a list of machine
    * people has no business decoding.
+   *
+   * And the job title's id (`employment.jobTitleId` alone), which status officers print beside an
+   * officer's name.
    */
   async findFactsByIdsSystem(ids: readonly string[]): Promise<EmployeeDoc[]> {
     const valid = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id));
     if (valid.length === 0) return [];
     return this.model
       .find({ _id: { $in: valid.map((id) => new Types.ObjectId(id)) } })
-      .select('code status branchId exit personal.fullNameAr personal.fullNameEn personal.nationalId')
+      .select(
+        'code status branchId exit employment.jobTitleId personal.fullNameAr personal.fullNameEn personal.nationalId',
+      )
       .lean<EmployeeDoc[]>()
       .exec();
   }
@@ -1063,6 +1074,8 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   async searchDirectory(params: {
     search?: string | undefined;
     status: 'employed' | 'exited' | 'all';
+    /** Narrower still: only these statuses, inside the query, so a page is never cut short. */
+    statuses?: readonly EmployeeStatus[] | undefined;
     departmentIds?: readonly string[] | undefined;
     branchId?: string | undefined;
     branchIds?: readonly string[] | undefined;
@@ -1082,6 +1095,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     const matched = this.buildFilter({
       search: params.search,
       ...(params.status === 'all' ? {} : { employed: params.status === 'employed' }),
+      ...(params.statuses === undefined ? {} : { status: params.statuses }),
       departmentId: params.departmentIds,
       // The single branch and the list are both applied: a caller that sends one branch and a
       // register that sends several are asking different questions, and neither widens the other.

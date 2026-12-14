@@ -282,6 +282,10 @@ const EXCLUDED: readonly (readonly [string, string])[] = [
     '`q` is the employee at the HR desk now \u2014 a remembered name would hide the next person\u2019s request; `tab` and `status` are the worklist being read',
   ],
   [
+    'modules/hr/attendance/pages/StatusDecisionsPage.tsx',
+    '`day`, `group` and `q` narrow the status officer\u2019s worklist \u2014 the morning notification counts the whole list, and a remembered narrowing would show fewer days than it promised, or an empty list while days wait (attendance-status-officers-design.md \u00a74.9)',
+  ],
+  [
     'modules/atm/pages/DailyReportPage.tsx',
     '`date` opens on cairoToday() \u2014 the day the report IS',
   ],

@@ -23,7 +23,12 @@ export interface StatusOfficerGroupDoc extends BaseDocFields {
   name: string;
   /** `name` folded (`foldOrgUnitName`) — two live groups may not read the same. */
   nameKey: string;
-  officerUserIds: Types.ObjectId[];
+  /**
+   * The officers, as EMPLOYEES — each acts through the login linked to them, from the day it is
+   * active. (Until the officers picker listed every employee this held logins, `officerUserIds`;
+   * the HR seed moves an old row over, `officer-migration.ts`.)
+   */
+  officerEmployeeIds: Types.ObjectId[];
   filter: StatusOfficerGroupFilterDoc;
   includeEmployeeIds: Types.ObjectId[];
   excludeEmployeeIds: Types.ObjectId[];
@@ -36,7 +41,7 @@ const statusOfficerGroupSchema = new Schema<StatusOfficerGroupDoc>(
   {
     name: { type: String, required: true, trim: true },
     nameKey: { type: String, required: true },
-    officerUserIds: ids,
+    officerEmployeeIds: ids,
     filter: {
       branchIds: ids,
       departmentIds: ids,
@@ -54,10 +59,11 @@ const statusOfficerGroupSchema = new Schema<StatusOfficerGroupDoc>(
   { ...baseSchemaOptions, optimisticConcurrency: true },
 );
 
-// "My groups": every officer read and write starts from the caller's live, active groups.
+// "My groups": every officer read and write starts from the caller's live, active groups. A new
+// name, not `ix_officer_active`: that one indexed the old field and the migration drops it.
 statusOfficerGroupSchema.index(
-  { officerUserIds: 1, isActive: 1, isDeleted: 1 },
-  { name: 'ix_officer_active' },
+  { officerEmployeeIds: 1, isActive: 1, isDeleted: 1 },
+  { name: 'ix_officer_employee_active' },
 );
 statusOfficerGroupSchema.index(
   { nameKey: 1 },

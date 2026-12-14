@@ -195,7 +195,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     IT_EMPLOYEE_TASK_NOT_AWAITING:
       'Not every assignee has finished yet — the task is confirmed or returned only once they all have.',
     IT_EMPLOYEE_TASK_SELF_ASSIGN:
-      'A task is never given to the person who gives it — take yourself, or the task’s creator, off the assignees.',
+      'Only the person who gave this task may add themselves to it — take yourself off the assignees.',
     IT_EMPLOYEE_TASK_NOT_ASSIGNABLE:
       'Someone chosen cannot be given tasks: their account is not an active employee login, or cannot open employee tasks.',
     IT_EMPLOYEE_TASK_NOT_IT_STAFF:
@@ -252,7 +252,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     // Compliance and Risks — the files page's refusals (compliance-files-design.md §8).
     COMPLIANCE_FOLDER_NAME_TAKEN: 'Another folder already has this name — choose a different one.',
     COMPLIANCE_VIEWER_INVALID:
-      'A folder is shared only with employees who have an active account — someone chosen does not.',
+      'A folder is shared only with people who work for the company — someone chosen has left.',
     COMPLIANCE_FILE_CONTENT_MISMATCH:
       'This file is not what its name says — a renamed picture, perhaps. Save it as a real PDF, Word or Excel file and try again.',
     // Status officers — an officer's refusals (attendance-status-officers-design.md §4.5), in the
@@ -266,6 +266,9 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     STATUS_OFFICER_DAY_OUT_OF_RANGE: 'This day is outside the period you can settle.',
     STATUS_OFFICER_DAY_FROZEN: 'This day was frozen for payroll.',
     STATUS_OFFICER_DAY_SETTLED: 'This day already has a status.',
+    STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW:
+      'Leave cannot be recorded for this day: it is further back than you may decide alone.',
+    STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED: 'This leave type cannot be recorded here.',
     RATE_LIMITED: 'Too many requests — please slow down.',
     // The server's own sentence names the file category's internal key («…for category
     // administration-supplier-documents»), so no reader is ever shown it.
@@ -405,7 +408,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     IT_EMPLOYEE_TASK_NOT_AWAITING:
       'لم ينهِ جميع المكلَّفين المهمة بعد — ولا تُؤكَّد المهمة أو تُعاد إلا بعد أن ينهوها جميعًا.',
     IT_EMPLOYEE_TASK_SELF_ASSIGN:
-      'لا تُسنَد المهمة إلى من يسندها — احذف نفسك، أو منشئ المهمة، من المكلَّفين.',
+      'لا يضيف نفسه إلى المهمة إلا من أسندها — احذف نفسك من المكلَّفين.',
     IT_EMPLOYEE_TASK_NOT_ASSIGNABLE:
       'لا يمكن إسناد مهام إلى أحد من اخترتهم: فحسابه ليس حساب موظف نشطًا، أو لا يملك صلاحية عرض مهمات الموظفين.',
     IT_EMPLOYEE_TASK_NOT_IT_STAFF:
@@ -447,7 +450,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'لا يجوز لك المشاركة في هذا القرار: فأنت من قدّم هذا المستند أو أرسله للاعتماد، أو سبق أن بتَّ في مستوى آخر من مستويات اعتماده في هذه الجولة.',
     COMPLIANCE_FOLDER_NAME_TAKEN: 'يوجد مجلد آخر بهذا الاسم — اختر اسمًا غيره.',
     COMPLIANCE_VIEWER_INVALID:
-      'لا يُشارَك المجلد إلا مع موظفين لهم حساب نشط، وبين من اخترتهم من ليس له حساب نشط.',
+      'لا يُشارَك المجلد إلا مع موظفين يعملون بالشركة، وبين من اخترتهم من ترك العمل.',
     COMPLIANCE_FILE_CONTENT_MISMATCH:
       'محتوى هذا الملف لا يطابق امتداده — ربما صورة غُيِّر اسمها. احفظه ملف PDF أو Word أو Excel حقيقيًا ثم أعد المحاولة.',
     STATUS_OFFICER_NOT_ELIGIBLE: 'حسابك غير مرتبط بموظف على رأس العمل، فلا يمكنك تحديد المواقف.',
@@ -457,6 +460,9 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     STATUS_OFFICER_DAY_OUT_OF_RANGE: 'هذا اليوم خارج الفترة المتاحة.',
     STATUS_OFFICER_DAY_FROZEN: 'جُمّد هذا اليوم للرواتب.',
     STATUS_OFFICER_DAY_SETTLED: 'هذا اليوم له موقف بالفعل.',
+    STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW:
+      'لا يمكن تسجيل إجازة لهذا اليوم، فهو أقدم من الأيام التي تبتّ فيها منفردًا.',
+    STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED: 'لا يمكن تسجيل هذا النوع من الإجازات من هنا.',
     RATE_LIMITED: 'طلبات كثيرة جدًا — يُرجى التمهّل.',
     FILE_TYPE_NOT_ALLOWED: 'هذا النوع من الملفات غير مقبول هنا.',
     FILE_TOO_LARGE: 'هذا الملف كبير جدًا.',

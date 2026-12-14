@@ -45,6 +45,7 @@ import { BatchItemBadge, BatchPackageBadge, BatchStatusBadge } from '../componen
 import { GenerateBatchDialog } from '../components/GenerateBatchDialog';
 import { ManualEntryDialog } from '../components/ManualEntryDialog';
 import { ManualEntryActivity } from '../components/ManualEntryActivity';
+import { packageFiles } from '../lib/package-files';
 import {
   useBulkBatchItems,
   useCancelEvaluationBatch,
@@ -78,8 +79,8 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [reasonFor, setReasonFor] = useState<{ action: ReasonAction; applicantId?: string } | null>(null);
-  /** Which package file is being fetched — the archive can be large, so the press has to show. */
-  const [saving, setSaving] = useState<'list' | 'archive' | null>(null);
+  /** Which package FILE is being fetched — the archive can be large, so the press has to show. */
+  const [saving, setSaving] = useState<string | null>(null);
   // A GRADE ARRIVES WITH A DECISION, never on its own: the examiner's mark and the approval are
   // one act. Only the driving test has a scale, so only that phase is asked for one.
   const isDrivingTest = batch?.phaseKey === 'drivingTest';
@@ -137,8 +138,8 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   // so they are saved straight to disk — no new tab to be refused, and the press is never silent
   // (`downloadRecruitmentFile` carries the reasoning). The archive holds every attachment in the
   // batch, so the button says it is working while the bytes come down rather than appearing dead.
-  const savePackageFile = async (which: 'list' | 'archive', fileId: string, filename: string): Promise<void> => {
-    setSaving(which);
+  const savePackageFile = async (fileId: string, filename: string): Promise<void> => {
+    setSaving(fileId);
     try {
       await downloadRecruitmentFile(fileId, filename);
     } catch {
@@ -503,36 +504,43 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
             <CardBody>
               <div className="flex flex-wrap items-center gap-3">
                 <BatchPackageBadge status={batch.package.status} />
-                {batch.package.listPdfFileId !== null && (
+                {packageFiles(batch).map((file) => (
                   <Button
+                    key={file.id}
                     size="sm"
                     variant="secondary"
-                    loading={saving === 'list'}
-                    onClick={() =>
-                      void savePackageFile('list', batch.package.listPdfFileId as string, `${batch.code}-list.pdf`)
-                    }
+                    loading={saving === file.id}
+                    onClick={() => void savePackageFile(file.id, file.filename)}
                   >
-                    {t('batches.package.list')}
+                    {file.total === 1
+                      ? t(file.label)
+                      : t('batches.package.part', { name: t(file.label), n: file.part, total: file.total })}
                   </Button>
-                )}
-                {batch.package.archiveFileId !== null && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    loading={saving === 'archive'}
-                    onClick={() =>
-                      void savePackageFile('archive', batch.package.archiveFileId as string, `${batch.code}.zip`)
-                    }
-                  >
-                    {t('batches.package.archive')}
-                  </Button>
-                )}
+                ))}
                 <span className="text-xs text-slate-500">
                   {t('batches.package.attachments', { n: batch.package.attachmentCount })}
                 </span>
               </div>
+              {batch.package.status === 'failed' && batch.package.archiveFailed && (
+                <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
+                  {t('batches.package.archiveFailed')}
+                </p>
+              )}
               {batch.package.error !== null && (
                 <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">{batch.package.error}</p>
+              )}
+              {batch.package.omittedFiles.length > 0 && (
+                <div className="mt-2 text-sm text-amber-600 dark:text-amber-400">
+                  <p>{t('batches.package.omitted', { n: batch.package.omittedFiles.length })}</p>
+                  <ul className="mt-1 list-disc ps-5">
+                    {batch.package.omittedFiles.map((file, index) => (
+                      <li key={index}>
+                        <bdi>{file.owner}</bdi> — <bdi>{file.fileName}</bdi> (
+                        {t(`batches.package.omitted.${file.reason}`)})
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </CardBody>
           </Card>

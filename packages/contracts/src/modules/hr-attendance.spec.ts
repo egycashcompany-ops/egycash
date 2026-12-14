@@ -182,13 +182,15 @@ describe('closed vocabularies', () => {
       // assignment is measured against their department before the company pattern.
       'hr.attendance.departmentHours',
     ]);
-    // §9 names five notification templates; these are the module's own five.
+    // §9 names five notification templates; the status officers' morning count is the sixth
+    // (attendance-status-officers-design.md §4.7).
     expect(Object.values(HrAttendanceTemplates)).toEqual([
       'hr.attendance.regularizationSubmitted',
       'hr.attendance.regularizationDecided',
       'hr.attendance.overtimeApproved',
       'hr.attendance.absenceRecorded',
       'hr.attendance.missingCheckout',
+      'hr.attendance.statusOfficerDaysWaiting',
     ]);
   });
 

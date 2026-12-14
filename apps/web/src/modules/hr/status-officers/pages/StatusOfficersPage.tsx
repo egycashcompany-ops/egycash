@@ -49,7 +49,7 @@ import {
   type GroupDraft,
   type GroupFieldErrors,
 } from '../components/GroupEditor';
-import { personName } from '../components/PeoplePicker';
+import { personLabel } from '../components/PeoplePicker';
 
 const orgOptions = (path: string): Promise<OrgUnitOptionDto[]> =>
   get<OrgUnitOptionDto[]>(`/platform/${path}/options`);
@@ -67,7 +67,7 @@ type Editing = {
 /** The group service's own refusals (`group.service.ts` `refuseUnusable`), by the field they name. */
 const REFUSALS: Record<string, { field: keyof GroupFieldErrors; key: string }> = {
   STATUS_OFFICER_SELF_APPOINTMENT: { field: 'officers', key: 'hr.statusOfficers.error.self' },
-  STATUS_OFFICER_NOT_ACTIVE_EMPLOYEE_LOGIN: {
+  STATUS_OFFICER_NOT_SERVING_EMPLOYEE: {
     field: 'officers',
     key: 'hr.statusOfficers.error.notActive',
   },
@@ -113,7 +113,7 @@ export const StatusOfficersPage = (): JSX.Element => {
     }) => {
       const body = {
         name: draft.name.trim(),
-        officerUserIds: draft.officers.map((person) => person.userId),
+        officerEmployeeIds: draft.officers.map((officer) => officer.employeeId),
         filter: filterOf(draft),
         includeEmployeeIds: draft.include.map((e) => e.id),
         excludeEmployeeIds: draft.exclude.map((e) => e.id),
@@ -217,7 +217,7 @@ export const StatusOfficersPage = (): JSX.Element => {
                     </div>
                     <p className="text-sm text-slate-600 dark:text-slate-300">
                       {t('hr.statusOfficers.card.officers')}{' '}
-                      {group.officers.map((person) => personName(person, locale)).join('، ')}
+                      {group.officers.map((officer) => personLabel(officer, locale)).join('، ')}
                     </p>
                     {/* Null on a stopped group: the list counts active groups only (§4.8). A zero
                         is left out, as NotificationRulesPage's cards leave out a zero figure. A

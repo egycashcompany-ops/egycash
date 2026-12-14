@@ -834,8 +834,9 @@ export const ErrorCodes = {
   /** 422 — a confirm or a return before every assignee reported «منتهية». */
   IT_EMPLOYEE_TASK_NOT_AWAITING: 'IT_EMPLOYEE_TASK_NOT_AWAITING',
   /**
-   * 422 — the caller, or the task's creator, was named as an assignee: nobody is given their own
-   * task, so nobody accepts their own work.
+   * 422 — an edit adds its caller to the assignees, and the caller is not the task's creator: only
+   * the person who gives a task gives it to themselves (§14). Another manager who joined would no
+   * longer manage it, and so could neither undo the edit nor confirm the task.
    */
   IT_EMPLOYEE_TASK_SELF_ASSIGN: 'IT_EMPLOYEE_TASK_SELF_ASSIGN',
   /** 422 — a person named is not an active employee login, or does not hold the view key. */
@@ -1031,9 +1032,10 @@ export const ErrorCodes = {
    */
   COMPLIANCE_FOLDER_NAME_TAKEN: 'COMPLIANCE_FOLDER_NAME_TAKEN',
   /**
-   * 422 — a folder is shared with an account that is not an active employee login; nothing was
-   * written. One detail per refused id, `field` 'viewerUserIds', `code` 'notEligible', `message`
-   * the id. A person already on the list whose account was since suspended stays on it.
+   * 422 — a folder is shared with someone who is not an employee working for the company (no such
+   * employee, or one who has left); whether they have a login does not matter. Nothing was
+   * written. One detail per refused id, `field` 'viewerEmployeeIds', `code` 'notEligible',
+   * `message` the id. Somebody already on the list who has since left stays on it.
    */
   COMPLIANCE_VIEWER_INVALID: 'COMPLIANCE_VIEWER_INVALID',
   /**
@@ -1100,8 +1102,23 @@ export const ErrorCodes = {
   /**
    * 409 — the day is no longer unsettled: a punch, a leave or a decision arrived since the page was
    * loaded, another officer's outcome included. Nothing was written; the page reloads its list.
+   * «إجازة» that lost to another leave saved for the same day in the same instant is answered
+   * the same; its request stays `rejected`, its balance released, as a trace for HR.
    */
   STATUS_OFFICER_DAY_SETTLED: 'STATUS_OFFICER_DAY_SETTLED',
+  /**
+   * 422 — «إجازة» on a day outside the direct window for the employee's branch (E-5): a leave is
+   * recorded only where the officer's answer takes effect at once. Nothing was written; HR or the
+   * employee files that leave on the leave form.
+   */
+  STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW: 'STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW',
+  /**
+   * 422 — «إجازة» of a leave type the officer is not offered for this employee (E-9): one that
+   * needs an attachment, draws on no balance, changes the employee's status, is restricted to the
+   * other gender, is inactive or does not exist. The details name the reason when the type
+   * exists. Nothing was written.
+   */
+  STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED: 'STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];

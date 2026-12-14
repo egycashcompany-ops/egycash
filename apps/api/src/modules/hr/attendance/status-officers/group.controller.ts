@@ -54,3 +54,9 @@ export const listStatusOfficerPeople = async (req: Request, res: Response): Prom
     (dto) => dto,
   );
 };
+
+/** The officers picker: every serving employee, with or without an account (§4.1). */
+export const listStatusOfficerOfficers = async (req: Request, res: Response): Promise<void> => {
+  const { query } = validated<unknown, ListStatusOfficerPeopleQuery>(req);
+  okPage(res, await statusOfficerPeopleService.officerCandidates(query), (dto) => dto);
+};

@@ -14,8 +14,12 @@ export interface ComplianceFolderDoc extends BaseDocFields {
   /** `foldName(name)`, written by the service on every create and rename: one name, one folder. */
   nameKey: string;
   cover: ComplianceFolderCoverSub | null;
-  /** The user accounts the folder is shown to. The responsible person sees every folder anyway. */
-  viewerUserIds: Types.ObjectId[];
+  /**
+   * The EMPLOYEES the folder is shown to — whichever login is linked to each, now or later. The
+   * responsible person sees every folder anyway. (Until the people picker listed every employee it
+   * held their user accounts, `viewerUserIds`; the seed moves an old row over, `viewer-migration.ts`.)
+   */
+  viewerEmployeeIds: Types.ObjectId[];
 }
 
 const coverSchema = new Schema<ComplianceFolderCoverSub>(
@@ -31,7 +35,7 @@ const folderSchema = new Schema<ComplianceFolderDoc>(
     name: { type: String, required: true },
     nameKey: { type: String, required: true },
     cover: { type: coverSchema, default: null },
-    viewerUserIds: { type: [Schema.Types.ObjectId], required: true, default: [] },
+    viewerEmployeeIds: { type: [Schema.Types.ObjectId], required: true, default: [] },
     ...baseFields,
   },
   baseSchemaOptions,
@@ -42,8 +46,9 @@ folderSchema.index(
   { nameKey: 1 },
   { unique: true, name: 'ux_name_key', partialFilterExpression: { isDeleted: false } },
 );
-// A reader's shelf: the folders whose list names them.
-folderSchema.index({ viewerUserIds: 1, isDeleted: 1 }, { name: 'ix_viewer' });
+// A reader's shelf: the folders whose list names them. A new name, not `ix_viewer`: that one indexed
+// the old field and is dropped by the migration, and the sync never replaces an index by name.
+folderSchema.index({ viewerEmployeeIds: 1, isDeleted: 1 }, { name: 'ix_viewer_employee' });
 
 export const ComplianceFolderModel = model<ComplianceFolderDoc>(
   'ComplianceFolder',

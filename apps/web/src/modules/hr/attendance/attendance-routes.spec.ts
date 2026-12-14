@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { notificationTargetPath } from '@ecms/contracts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROUTES = readFileSync(resolve(HERE, 'routes.tsx'), 'utf8');
@@ -37,6 +38,10 @@ const SOURCES = [
   'mobile/pages/RefusedAttemptsPage.tsx',
   'mobile/components/MobilePunchCardView.tsx',
   'mobile/components/AttemptDetailDialog.tsx',
+  'pages/StatusDecisionsPage.tsx',
+  'components/StatusDecisionDialog.tsx',
+  'components/status-decision-form.ts',
+  'components/cairo-instant.ts',
 ].map((file) => [file, readFileSync(resolve(HERE, file), 'utf8')] as const);
 
 const declaredPaths = (): string[] =>
@@ -45,11 +50,12 @@ const declaredPaths = (): string[] =>
 describe('Attendance routes', () => {
   const paths = declaredPaths();
 
-  it('declares the AT-1 + AT-6 + AT-D4 surface, the phone check-in screens, and nothing unshipped', () => {
+  it('declares the AT-1 + AT-6 + AT-D4 surface, the phone check-in screens, the officer worklist, and nothing unshipped', () => {
     // `devices` is AT-D4, the device health screen. It is the page `attendanceDevice.view` and
     // `attendanceDevice.manage` had been waiting for since AT-D1, where they were declared
     // deliberately page-less rather than parked on an unrelated screen. `areas`, `mobile-devices`
-    // and `punch-attempts` are the phone check-in's three HR screens (D13).
+    // and `punch-attempts` are the phone check-in's three HR screens (D13). `status-decisions` is
+    // the status officer's worklist (attendance-status-officers-design.md §4.9).
     expect(paths.sort()).toEqual(
       [
         'areas',
@@ -62,6 +68,7 @@ describe('Attendance routes', () => {
         'punch-attempts',
         'regularizations',
         'shifts',
+        'status-decisions',
         'working-hours',
       ].sort(),
     );
@@ -71,11 +78,12 @@ describe('Attendance routes', () => {
     const guarded = [...ROUTES.matchAll(/<RequirePermission permission="([^"]+)">/g)].map(
       (m) => m[1],
     );
-    // daily + employees/:id share one guard (an Outlet), so eight guards cover nine admin routes.
+    // daily + employees/:id share one guard (an Outlet), so nine guards cover ten admin routes.
     // «ساعات العمل» is not among them: its address only redirects to «الإعدادات», which guards it.
     expect(guarded.sort()).toEqual(
       [
         'attendance.assign',
+        'attendance.decideAsStatusOfficer',
         'attendance.decideRegularization',
         'attendance.manageShifts',
         'attendance.view',
@@ -172,12 +180,14 @@ describe('Attendance navigation matches the routes that exist', () => {
     }
   });
 
-  it('carries a row for each of the seven administrative screens', () => {
+  it('carries a row for each of the eight administrative screens', () => {
     // «ساعات العمل» is not one of them: it is a tab of «الإعدادات» (`HR_SETTINGS_HUB`).
     expect(navRows.sort()).toEqual(
       [
         '/attendance/daily',
         '/attendance/regularizations',
+        // The status officer's worklist — shown to whoever holds the officer key, no one else.
+        '/attendance/status-decisions',
         '/attendance/shifts',
         '/attendance/assignments',
         // D13 — the phone check-in's three HR screens.
@@ -190,7 +200,7 @@ describe('Attendance navigation matches the routes that exist', () => {
 
   // The Fleet FW-1 rule, held per row: a row advertises its screen only to whoever the screen's
   // own guard lets in — the row's key and the route's key are the same key.
-  it('keys each phone check-in row on the permission its route guard checks', () => {
+  it('keys each phone check-in row, and the officer’s, on the permission its route guard checks', () => {
     const rowKey = (route: string): string | undefined =>
       new RegExp(`route: '${route}',[\\s\\S]{0,200}?permission: '([^']+)'`).exec(SEED)?.[1];
     const guardKey = (path: string): string | undefined =>
@@ -199,10 +209,27 @@ describe('Attendance navigation matches the routes that exist', () => {
       ['areas', 'attendanceArea.view'],
       ['mobile-devices', 'attendanceMobileDevice.view'],
       ['punch-attempts', 'attendanceAttempt.view'],
+      // The owner: «هو بس اللى يظهرله صفحة تحديد موقف موظفين» — the row and the page, one key.
+      ['status-decisions', 'attendance.decideAsStatusOfficer'],
     ] as const) {
       expect(rowKey(`/attendance/${path}`), path).toBe(key);
       expect(guardKey(path), path).toBe(key);
     }
+  });
+
+  // The morning reminder opens the worklist (§4.7): its target must be a page this module declares,
+  // or the bell would send the officer to a 404.
+  it('sends the officer’s morning reminder to a declared route', () => {
+    const target = notificationTargetPath(
+      {
+        moduleId: 'hr',
+        entityType: 'attendanceStatusDecisions',
+        entityId: '64b7f0c2a1b2c3d4e5f60701',
+      },
+      'n-1',
+    );
+    expect(target).toBe('/attendance/status-decisions');
+    expect(paths).toContain(target.replace('/attendance/', ''));
   });
 
   // My Attendance is reachable by every employee login, so a permission-keyed row would either

@@ -360,6 +360,19 @@ describe('the picker once the IT departments change (§13.1)', () => {
   });
 });
 
+describe('who the dialog offers', () => {
+  const dialog = source('EmployeeTaskDialog.tsx');
+  const picker = source('TaskPeoplePicker.tsx');
+
+  it('offers the reader to themselves at create and on a task they gave, never on another’s (§14)', () => {
+    expect(dialog).toContain('const me = useAppSelector((state) => state.auth.me?.id ?? null);');
+    expect(between(dialog, '<TaskPeoplePicker', '/>')).toContain(
+      'offerSelf={task === null || task.createdBy.userId === me}',
+    );
+    expect(between(picker, '<TaskPeopleResults', '/>')).toContain('offerSelf={offerSelf}');
+  });
+});
+
 describe('a save refused in the dialog', () => {
   const dialog = source('EmployeeTaskDialog.tsx');
 

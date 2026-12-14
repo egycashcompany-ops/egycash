@@ -372,6 +372,7 @@ class ItEmployeeTaskService {
       task,
       task.assignees.map((assignee) => String(assignee.userId)),
       actorNamesOf(ctx),
+      ctx.userId,
     );
     return { task: await this.dto(ctx, task), created: true };
   }
@@ -388,7 +389,8 @@ class ItEmployeeTaskService {
     input: UpdateItEmployeeTask,
   ): Promise<ItEmployeeTaskDto> {
     const task = await this.readable(ctx, id);
-    if (!managesTask(ctx, managedFacts(task))) {
+    const facts = managedFacts(task);
+    if (!managesTask(ctx, facts)) {
       throw forbidden('IT_EMPLOYEE_TASK_NOT_MANAGER', 'only a manager of this task edits it');
     }
     assertOpen(task);
@@ -397,11 +399,10 @@ class ItEmployeeTaskService {
     let added: ItEmployeeTaskAssigneeSub[] = [];
     let removed: ItEmployeeTaskAssigneeSub[] = [];
     if (input.assigneeUserIds !== undefined) {
-      const plan = planAssignees(
-        task.assignees,
-        input.assigneeUserIds,
-        task.createdBy === null ? null : String(task.createdBy),
-      );
+      const plan = planAssignees(task.assignees, input.assigneeUserIds, {
+        callerId: ctx.userId,
+        creatorId: facts.createdBy,
+      });
       added = await chooseItEmployeeTaskAssignees(ctx, plan.added);
       removed = plan.removed;
       const byId = new Map(
@@ -468,6 +469,7 @@ class ItEmployeeTaskService {
       updated,
       added.map((assignee) => String(assignee.userId)),
       actorNamesOf(ctx),
+      ctx.userId,
     );
     return this.dto(ctx, updated);
   }
@@ -522,7 +524,7 @@ class ItEmployeeTaskService {
       }),
     );
     if (result.to === 'awaitingConfirmation' && result.from !== 'awaitingConfirmation') {
-      await notifyAwaitingConfirmation(result.doc);
+      await notifyAwaitingConfirmation(result.doc, ctx.userId);
     }
     return this.dto(ctx, result.doc);
   }
@@ -622,7 +624,7 @@ class ItEmployeeTaskService {
         extra: outcome.returned.map((assignee) => String(assignee.userId)),
       };
     });
-    await notifyReturned(doc, extra, input.note, actorNamesOf(ctx));
+    await notifyReturned(doc, extra, input.note, actorNamesOf(ctx), ctx.userId);
     return this.dto(ctx, doc);
   }
 

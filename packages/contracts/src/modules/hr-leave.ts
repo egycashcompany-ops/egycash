@@ -309,9 +309,24 @@ export type ListLeaveRequestsQuery = z.infer<typeof ListLeaveRequestsQuerySchema
 export const LeaveCalendarQuerySchema = WorkCalendarQuerySchema;
 export type LeaveCalendarQuery = WorkCalendarQuery;
 
+/**
+ * Who decided a step of the two-desk record (`approvals`). `officer` is the status officer who
+ * records «إجازة» for a day nobody punched and approves it in the same call (status officers
+ * design §4.6); it is never a step a request waits on, so `pendingStep` does not take it.
+ */
+export const LEAVE_APPROVAL_STEP_NAMES = ['manager', 'hr', 'officer'] as const;
+export type LeaveApprovalStepName = (typeof LEAVE_APPROVAL_STEP_NAMES)[number];
+
+/**
+ * Who recorded a request on the employee's behalf by a path of its own. Null on every request
+ * filed through the leave form, the employee's own and HR's on-behalf filing alike.
+ */
+export const LEAVE_RECORDED_BY = ['statusOfficer'] as const;
+export type LeaveRecordedBy = (typeof LEAVE_RECORDED_BY)[number];
+
 /** One decided approval step — the ADR-011 workflow-instance history shape. */
 export interface LeaveApprovalStepDto {
-  step: 'manager' | 'hr';
+  step: LeaveApprovalStepName;
   deciderUserId: string;
   decision: 'approved' | 'rejected';
   comment: string | null;
@@ -362,6 +377,8 @@ export interface LeaveRequestDto {
   actualReturnDate: string | null;
   statusDriveOutcome: LeaveStatusDriveOutcome | null;
   cancelReason: string | null;
+  /** Null unless the request was recorded by a path of its own (`LEAVE_RECORDED_BY`). */
+  recordedBy: LeaveRecordedBy | null;
   createdBy: string;
   version: number;
   createdAt: string;
@@ -509,7 +526,8 @@ export const LeaveRequestedPayloadV1 = z.object({
 export const LeaveDecidedPayloadV1 = z.object({
   requestId: objectId(),
   employeeId: objectId(),
-  step: z.enum(['manager', 'hr']),
+  // `officer` was added within V1: a new value is additive (event catalog, explicit versioning).
+  step: z.enum(LEAVE_APPROVAL_STEP_NAMES),
   decision: z.enum(['approved', 'rejected']),
 });
 

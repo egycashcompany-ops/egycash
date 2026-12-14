@@ -8,7 +8,8 @@
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { buildListHtml, buildManifestCsv, type BatchCard } from './evaluation-batch-package';
-import { type BatchItem, type EvaluationBatchDoc } from './evaluation-batch.model';
+import { packageDto } from './evaluation-batch.mapper';
+import { emptyPackage, type BatchItem, type EvaluationBatchDoc } from './evaluation-batch.model';
 
 const item = (over: Partial<BatchItem>): BatchItem => ({
   applicantId: new Types.ObjectId(),
@@ -105,8 +106,8 @@ describe('the security check form', () => {
 
   it('gives every ID card its own page, in row order', () => {
     const cards: BatchCard[] = [
-      { applicantCode: 'APP-1', applicantName: 'أحمد', images: ['data:image/png;base64,AAA'] },
-      { applicantCode: 'APP-2', applicantName: 'سارة', images: ['data:image/png;base64,BBB'] },
+      { applicantCode: 'APP-1', applicantName: 'أحمد', images: [{ src: 'data:image/png;base64,AAA' }] },
+      { applicantCode: 'APP-2', applicantName: 'سارة', images: [{ src: 'data:image/png;base64,BBB' }] },
     ];
     const html = buildListHtml(batch([item({})]), branding, cards);
     expect(html.match(/class="card-page"/g)).toHaveLength(2);
@@ -182,5 +183,26 @@ describe('every form, whatever the phase', () => {
   it('counts only the live members', () => {
     const html = buildListHtml(batch([item({}), item({ result: 'voided' })]), branding);
     expect(html).toContain('العدد: 1');
+  });
+});
+
+describe('the package as the page receives it', () => {
+  const list = new Types.ObjectId();
+  const archive = new Types.ObjectId();
+
+  it('reads a package built before there were parts as one file of each', () => {
+    const { listPdfFileIds, archiveFileIds, omittedFiles, archiveFailed, ...old } = emptyPackage();
+    expect([listPdfFileIds, archiveFileIds, omittedFiles, archiveFailed]).toEqual([[], [], [], false]);
+    const dto = packageDto({ ...old, status: 'ready', listPdfFileId: list, archiveFileId: archive });
+    expect(dto).toMatchObject({
+      listPdfFileIds: [String(list)],
+      archiveFileIds: [String(archive)],
+      omittedFiles: [],
+      archiveFailed: false,
+    });
+  });
+
+  it('gives no file for a package that has none', () => {
+    expect(packageDto(emptyPackage())).toMatchObject({ listPdfFileIds: [], archiveFileIds: [] });
   });
 });

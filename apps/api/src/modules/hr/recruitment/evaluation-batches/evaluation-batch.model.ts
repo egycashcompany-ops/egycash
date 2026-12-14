@@ -14,9 +14,11 @@ import {
   BATCH_ITEM_RESULTS,
   DRIVING_TEST_GRADES,
   type DrivingTestGrade,
+  BATCH_PACKAGE_OMISSIONS,
   BATCH_PACKAGE_STATUSES,
   EVALUATION_BATCH_STATUSES,
   type BatchItemResult,
+  type BatchPackageOmittedFileDto,
   type BatchPackageStatus,
   type EvaluationBatchStatus,
   type LocalizedString,
@@ -89,9 +91,15 @@ export interface BatchManualEntry {
 export interface BatchPackage {
   status: BatchPackageStatus;
   listPdfFileId: Types.ObjectId | null;
+  /** Every part of the list. Absent on a package built before lists could have parts. */
+  listPdfFileIds?: Types.ObjectId[];
   archiveFileId: Types.ObjectId | null;
+  /** Every part of the ZIP. Absent on a package built before ZIPs could have parts. */
+  archiveFileIds?: Types.ObjectId[];
   manifestCsv: string | null;
   attachmentCount: number;
+  omittedFiles?: BatchPackageOmittedFileDto[];
+  archiveFailed?: boolean;
   builtAt: Date | null;
   error: string | null;
 }
@@ -181,13 +189,26 @@ const manualEntrySchema = new Schema<BatchManualEntry>({
   addedAt: { type: Date, required: true },
 });
 
+const omittedFileSchema = new Schema<BatchPackageOmittedFileDto>(
+  {
+    owner: { type: String, required: true },
+    fileName: { type: String, required: true },
+    reason: { type: String, enum: BATCH_PACKAGE_OMISSIONS, required: true },
+  },
+  { _id: false },
+);
+
 const packageSchema = new Schema<BatchPackage>(
   {
     status: { type: String, enum: BATCH_PACKAGE_STATUSES, required: true, default: 'none' },
     listPdfFileId: { type: Schema.Types.ObjectId, default: null },
+    listPdfFileIds: { type: [Schema.Types.ObjectId], default: [] },
     archiveFileId: { type: Schema.Types.ObjectId, default: null },
+    archiveFileIds: { type: [Schema.Types.ObjectId], default: [] },
     manifestCsv: { type: String, default: null },
     attachmentCount: { type: Number, required: true, default: 0 },
+    omittedFiles: { type: [omittedFileSchema], default: [] },
+    archiveFailed: { type: Boolean, default: false },
     builtAt: { type: Date, default: null },
     error: { type: String, default: null },
   },
@@ -208,9 +229,13 @@ const countsSchema = new Schema<BatchCounts>(
 export const emptyPackage = (): BatchPackage => ({
   status: 'none',
   listPdfFileId: null,
+  listPdfFileIds: [],
   archiveFileId: null,
+  archiveFileIds: [],
   manifestCsv: null,
   attachmentCount: 0,
+  omittedFiles: [],
+  archiveFailed: false,
   builtAt: null,
   error: null,
 });

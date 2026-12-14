@@ -11,6 +11,20 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«الحزمة المُولَّدة» failed for a large security-check batch** (owner, 2026-12-14: SEC-2026-000012,
+  58 people, «File exceeds the 100 MB limit of category hr-evaluation-batches»). The photos keep
+  their full size and quality; what went is the waste around them:
+  - **The PDF** stored every photo a phone had marked as rotated as raw pixels, about four times its
+    size. The page now does the turn and the photo goes in as it is.
+  - **The ZIP** held a second copy of every card photo inside its `list.pdf`. That copy is now the
+    table alone; the photos are under `attachments/`, including those of people added by hand.
+  - **A list or a ZIP over 45 MB is saved in numbered parts**, each with its own button, and one
+    person's files stay together. 45 and not 100: the virus scanner refuses a file over 50 MB and
+    such a file could never be downloaded.
+  - **The list is saved before the ZIP is built**, so a ZIP that fails no longer costs the list, and
+    a file that could not go into the ZIP is named on the page instead of being skipped in silence.
+    Two files of one person with the same name are now both kept.
+
 - **«الطاقم الثابت للصراف الآلي» and «لوحة تشغيلة الصراف الآلي» no longer scroll sideways beside the
   narrow menu, while the vans' codes are figures** (owner, 2026-12-14: «مش عاوز الاسكرول اللى تحت دا»).
   On his 1920px screen the table ran 21px past its frame: a workshop van's tag «في الصيانة اليوم»,

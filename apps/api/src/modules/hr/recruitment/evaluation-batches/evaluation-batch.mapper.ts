@@ -20,11 +20,21 @@ import {
   type EvaluationBatchDoc,
 } from './evaluation-batch.model';
 
-const packageDto = (p: BatchPackage): BatchPackageDto => ({
+/** Every part, or the single file of a package built before there were parts. */
+const partIds = (parts: BatchPackage['listPdfFileIds'], first: BatchPackage['listPdfFileId']): string[] => {
+  if (parts !== undefined && parts.length > 0) return parts.map(String);
+  return first === null ? [] : [String(first)];
+};
+
+export const packageDto = (p: BatchPackage): BatchPackageDto => ({
   status: p.status,
   listPdfFileId: p.listPdfFileId === null ? null : String(p.listPdfFileId),
+  listPdfFileIds: partIds(p.listPdfFileIds, p.listPdfFileId),
   archiveFileId: p.archiveFileId === null ? null : String(p.archiveFileId),
+  archiveFileIds: partIds(p.archiveFileIds, p.archiveFileId),
   attachmentCount: p.attachmentCount,
+  omittedFiles: (p.omittedFiles ?? []).map(({ owner, fileName, reason }) => ({ owner, fileName, reason })),
+  archiveFailed: p.archiveFailed ?? false,
   builtAt: p.builtAt === null ? null : p.builtAt.toISOString(),
   error: p.error,
 });

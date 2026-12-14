@@ -28,7 +28,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { BATCH_PACKAGE_OMISSIONS, type BatchPackageDto } from '@ecms/contracts';
 import { translate } from '../../../../platform/localization/i18n';
+import { packageFiles } from './lib/package-files';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (file: string): string => readFileSync(resolve(HERE, file), 'utf8');
@@ -47,7 +49,43 @@ const fn = (name: string): string => {
   return end === -1 ? rest : rest.slice(0, end);
 };
 
-describe('the two package buttons save the file', () => {
+const withPackage = (over: Partial<BatchPackageDto>): { code: string; package: BatchPackageDto } => ({
+  code: 'SEC-2026-000007',
+  package: {
+    status: 'ready',
+    listPdfFileId: null,
+    listPdfFileIds: [],
+    archiveFileId: null,
+    archiveFileIds: [],
+    attachmentCount: 0,
+    omittedFiles: [],
+    archiveFailed: false,
+    builtAt: null,
+    error: null,
+    ...over,
+  },
+});
+
+describe('a package that did not come out whole says so', () => {
+  it('keeps the list on offer when only the ZIP failed, and names every file left out', () => {
+    expect(PAGE).toContain("batch.package.status === 'failed' && batch.package.archiveFailed");
+    expect(PAGE).toContain('batch.package.omittedFiles.map(');
+  });
+
+  it('has the words in both languages', () => {
+    const keys = [
+      'batches.package.part',
+      'batches.package.archiveFailed',
+      'batches.package.omitted',
+      ...BATCH_PACKAGE_OMISSIONS.map((reason) => `batches.package.omitted.${reason}`),
+    ];
+    for (const locale of ['ar', 'en'] as const) {
+      for (const key of keys) expect(translate(locale, key), `${locale} ${key}`).not.toBe(key);
+    }
+  });
+});
+
+describe('the package buttons save the file', () => {
   const SAVE = fn('savePackageFile');
 
   it('goes through the download path, and opens no window at all', () => {
@@ -56,14 +94,36 @@ describe('the two package buttons save the file', () => {
     expect(SAVE).not.toContain('fileDownloadTicket');
   });
 
-  it('is what both buttons press, each naming the file it saves', () => {
-    expect(PAGE).toContain("savePackageFile('list', batch.package.listPdfFileId as string, `${batch.code}-list.pdf`)");
-    expect(PAGE).toContain("savePackageFile('archive', batch.package.archiveFileId as string, `${batch.code}.zip`)");
+  it('is what every button presses, each naming the file it saves', () => {
+    expect(PAGE).toContain('packageFiles(batch).map((file) => (');
+    expect(PAGE).toContain('savePackageFile(file.id, file.filename)');
+  });
+
+  it('keeps the two names it always had when the package is in one file each', () => {
+    expect(packageFiles(withPackage({ listPdfFileIds: ['l1'], archiveFileIds: ['z1'] }))).toEqual([
+      { id: 'l1', label: 'batches.package.list', filename: 'SEC-2026-000007-list.pdf', part: 1, total: 1 },
+      { id: 'z1', label: 'batches.package.archive', filename: 'SEC-2026-000007.zip', part: 1, total: 1 },
+    ]);
+  });
+
+  it('gives every part of a big package its own button and its own file name', () => {
+    const files = packageFiles(withPackage({ listPdfFileIds: ['l1', 'l2'], archiveFileIds: ['z1', 'z2', 'z3'] }));
+    expect(files.map((f) => f.filename)).toEqual([
+      'SEC-2026-000007-list-part-1.pdf',
+      'SEC-2026-000007-list-part-2.pdf',
+      'SEC-2026-000007-part-1.zip',
+      'SEC-2026-000007-part-2.zip',
+      'SEC-2026-000007-part-3.zip',
+    ]);
+    expect(files.map((f) => `${f.part}/${f.total}`)).toEqual(['1/2', '2/2', '1/3', '2/3', '3/3']);
+  });
+
+  it('offers nothing to press when nothing was built', () => {
+    expect(packageFiles(withPackage({}))).toEqual([]);
   });
 
   it('says it is working — the archive carries every attachment in the batch', () => {
-    expect(PAGE).toContain("loading={saving === 'list'}");
-    expect(PAGE).toContain("loading={saving === 'archive'}");
+    expect(PAGE).toContain('loading={saving === file.id}');
     // And it lets go again, whether the file arrived or not.
     expect(SAVE).toContain('finally');
     expect(SAVE).toContain('setSaving(null)');

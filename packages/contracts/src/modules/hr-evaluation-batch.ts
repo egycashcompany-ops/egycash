@@ -239,11 +239,32 @@ export interface BatchDocumentDto {
  */
 export interface BatchPackageDto {
   status: BatchPackageStatus;
+  /** The first part of the list; the whole list when it fitted in one file. */
   listPdfFileId: string | null;
+  /** Every part of the list, in order. One entry unless the list was too big for one file. */
+  listPdfFileIds: string[];
+  /** The first part of the export package. */
   archiveFileId: string | null;
+  /** Every part of the export package, in order. */
+  archiveFileIds: string[];
   attachmentCount: number;
+  /** Files that could NOT go into the export package. Named on the page, never dropped in silence. */
+  omittedFiles: BatchPackageOmittedFileDto[];
+  /** The build got the list out but not the ZIP: the list above is current and downloadable. */
+  archiveFailed: boolean;
   builtAt: string | null;
   error: string | null;
+}
+
+/** Why a file is not in the export package. */
+export const BATCH_PACKAGE_OMISSIONS = ['tooLarge', 'unreadable'] as const;
+export type BatchPackageOmission = (typeof BATCH_PACKAGE_OMISSIONS)[number];
+
+export interface BatchPackageOmittedFileDto {
+  /** The applicant's code, or the person's name for somebody added to the list by hand. */
+  owner: string;
+  fileName: string;
+  reason: BatchPackageOmission;
 }
 
 export interface BatchItemDto {

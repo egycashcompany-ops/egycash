@@ -21,6 +21,15 @@ const BATCH_CATEGORY: CreateFileCategory = {
   retentionDays: null,
 };
 
+/**
+ * The most ONE generated file may hold. A bigger package is divided into numbered parts.
+ *
+ * Not the category's 100 MB: the virus scanner refuses a stream over 50 MB (`StreamMaxLength`,
+ * infra/clamav/Dockerfile) and such a file then waits at `pending` for ever, stored but never
+ * downloadable. 45 MB stays under both.
+ */
+export const PACKAGE_PART_MAX_BYTES = 45 * 1024 * 1024;
+
 let cachedCategoryId: string | null = null;
 
 /** Boot-time idempotent seed of the evaluation-batch category. */

@@ -21,6 +21,12 @@ its entry here in the same PR.
   card's list is also as wide as the card, so the titles are not cut off. Nothing to run or set
   (docs/12-planning/atm-crew-board.md, after §21.13).
 
+- **The actions column printed `common.actions` instead of «إجراءات»** — the translation key was
+  never added, so five screens headed their last column with the key itself, uppercased by the
+  head's own styling: «حركة الزوار», «حركة الأجهزة» and «المواقف الأمنية» in Security, «مرفقات
+  الأمن», and «حالة الأجهزة» in IT. Found while measuring those tables, because the untranslated
+  key is also about twice as wide as the word and was taking that width from the columns beside
+  it («و ظبط المسافات بين الأعمدة», 2026-12-13).
 - **Seven indexes production never had now build: the odometer register's driver filter, two
   partial filters MongoDB refuses, and the gold vault's custody rules** (owner, 2026-12-13:
   «أيوه ضيف فهارس السائقين وصلّح الفهارس المكسورة»). Every pre-deploy `db:sync-indexes` run (the
@@ -374,6 +380,35 @@ its entry here in the same PR.
 
 ### Added
 
+- **«كود الموظف» beside the name on the three security sheets that printed a name alone** (owner,
+  2026-12-13: «انا عاوز جمب الاسم بقا الـ id»). «سجَّله» on «المواقف الأمنية», «فرد الأمن» on «حركة
+  الزوار», and «الآمر بالحركة» and «فرد الأمن» on «حركة الأجهزة» each gained a code column
+  IMMEDIATELY after the name it belongs to — the position is the point, because a code four columns
+  away is read off the wrong person. A name is not an identity: «محمود محمد محمود» is several
+  guards, and the code is what the roster keys on, so until now a reader could not check a gate row
+  against it.
+  - **And the same rule everywhere else** («خليه عمود لوحده بعد الاسم في كل الجداول»). The four
+    registers that already printed a code each printed it differently, so the owner's eye had to
+    look in a different place on every screen: «عهدة السلاح» put it INSIDE the holder's cell,
+    «رخص مزاولة المهنة» UNDER the name in small grey type, and «رخص السلاح» and «بيانات الموظفين»
+    in the FIRST column, several columns away from the name it belongs to. All four now do what
+    the three new ones do — one column of its own, immediately after the name — and «رخص السلاح»
+    renames its «الكود» to «كود الموظف» so the seven registers also read the same. Nothing is
+    added or removed from any row: the same codes, in one place.
+  - **Resolved, never stored.** The code comes from the same per-page directory read that already
+    answers the name (`reportedByCode` on the incident, `guardCode` and `authorizedByCode` on the
+    two gate logs), so a guard who marries and changes their name is still one person in the gate
+    book, and a row HR cannot answer for prints nothing rather than the code of the row above it.
+    No collection, no index, no stored field and no row is changed by any of this.
+  - **And every cell on one line** («يعني يكون مثلا اسم محمود محمد محمود جمب بعضه مفيش حاجه فوق او
+    تحت حاجه كل حاجه تاخد مساحتها»). An eighth, tenth or thirteenth column does not fit a laptop,
+    and a table squeezed into a narrower wrapper breaks its CELLS instead: «محمود محمد محمود»
+    stacked onto three lines, «على رأس العمل» spilling out of its badge. The seven registers now
+    keep each cell's words together and let each column take the width its content needs; the
+    wrapper scrolls sideways for whatever is left over, because a scrollbar is a thing a reader
+    can use and a broken name is not (`DataTable`'s new `nowrap`). The columns that hold a
+    sentence — an address, a reason, how an incident ended, a note — say so for themselves and
+    still wrap.
 - **«مسؤولو المواقف», part 2 of 5: a day can now be «راحة», «بدل» or «مأمورية»**
   ([design](docs/12-planning/attendance-status-officers-design.md) §4.4, §10 PR 2). The owner,
   2026-12-13: «مبصموش وملهومش تمام سواء راحة او بدل او اجازة» and «ok start with your

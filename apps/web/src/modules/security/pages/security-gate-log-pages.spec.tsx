@@ -72,6 +72,7 @@ const INSIDE: SecurityVisitorVisitDto = {
   cardHeld: true,
   guardEmployeeId: 'e-1',
   guardName: 'محمود محمد محمود',
+  guardCode: '9900011',
   exitGuardEmployeeId: null,
   exitGuardName: null,
   branchId: 'b-1',
@@ -103,12 +104,14 @@ const OUT_FOR_REPAIR: SecurityEquipmentMovementDto = {
   departmentId: 'd-1',
   departmentName: 'الأمن',
   authorizedBy: 'e-1',
-  authorizedByName: 'محمود محمد محمود',
+  authorizedByName: 'سامي عبدالله سامي',
+  authorizedByCode: '9900012',
   responsibleEmployeeId: 'e-1',
   responsibleName: 'محمود محمد محمود',
   cardHeld: false,
   guardEmployeeId: 'e-1',
   guardName: 'محمود محمد محمود',
+  guardCode: '9900011',
   branchId: 'b-1',
   createdAt: '2026-12-01T08:00:00.000Z',
   version: 0,
@@ -207,6 +210,21 @@ const renderEquipment = (
 
 const ar = (key: string): string => translate('ar', key);
 
+/**
+ * `code` is the heading of the column IMMEDIATELY after the one headed `name`.
+ *
+ * Asserted on the head, not on a cell, because «عاوز جمب الاسم بقا الـ id» is a question about
+ * column ORDER: a code printed inside the name cell, or four columns away, answers a different
+ * one. Exactly one `<th` opens between the two headings — the code column's own.
+ */
+const headerFollows = (html: string, name: string, code: string): boolean => {
+  const head = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
+  const nameAt = head.indexOf(name);
+  const codeAt = head.indexOf(code);
+  if (nameAt === -1 || codeAt === -1 || codeAt < nameAt) return false;
+  return head.slice(nameAt, codeAt).split('<th').length - 1 === 1;
+};
+
 const V_VIEW = 'visitorVisit.view';
 const V_CREATE = 'visitorVisit.create';
 const V_EDIT = 'visitorVisit.edit';
@@ -264,6 +282,23 @@ describe('«حركة الزوار»', () => {
     expect(html).not.toContain('data-visitor-serial');
     expect(html).not.toContain('data-visitor-entered');
   });
+
+  it('prints the guard code in the column right after the guard name', () => {
+    const html = renderVisitors([V_VIEW]);
+    expect(
+      headerFollows(html, ar('security.visitors.guard'), ar('security.visitors.guardCode')),
+    ).toBe(true);
+    expect(html).toContain('9900011');
+  });
+
+  it('prints no code at all for a visit nobody signed in', () => {
+    const html = renderVisitors([V_VIEW], 'inside', [
+      { ...INSIDE, guardEmployeeId: null, guardName: null, guardCode: null },
+    ]);
+    expect(html).toContain('زائر من البنك الأهلي');
+    // Not a stale code from the column beside it, and not an empty cell either.
+    expect(html).not.toContain('9900011');
+  });
 });
 
 describe('«حركة الأجهزة»', () => {
@@ -305,5 +340,21 @@ describe('«حركة الأجهزة»', () => {
     const html = renderEquipment([E_VIEW]);
     expect(html).toContain(ar('security.equipment.authorizedBy'));
     expect(html).toContain('محمود محمد محمود');
+  });
+
+  it('prints a code right after EACH of the two names, so neither is read off the wrong one', () => {
+    const html = renderEquipment([E_VIEW]);
+    expect(
+      headerFollows(
+        html,
+        ar('security.equipment.authorizedBy'),
+        ar('security.equipment.authorizedByCode'),
+      ),
+    ).toBe(true);
+    expect(
+      headerFollows(html, ar('security.equipment.guard'), ar('security.equipment.guardCode')),
+    ).toBe(true);
+    expect(html).toContain('9900012');
+    expect(html).toContain('9900011');
   });
 });

@@ -70,9 +70,16 @@ const reporterOf = async (
   return self === null ? null : new Types.ObjectId(self.employeeId);
 };
 
+/**
+ * What the register prints for the person who filed a report: the name HR answers with, and the
+ * code it keys on. Both are read through the seam per page and neither is stored — a name is not
+ * an identity, and the code is the only thing on the row a reader can check against the roster.
+ */
+type Person = { nameAr: string; code: string };
+
 const namesOf = async (
   docs: readonly SecurityIncidentDoc[],
-): Promise<{ people: Map<string, string>; branches: Map<string, string> }> => {
+): Promise<{ people: Map<string, Person>; branches: Map<string, string> }> => {
   const ids = [
     ...new Set(
       docs
@@ -94,14 +101,16 @@ const namesOf = async (
     branchIds.length === 0 ? [] : branchRepository.findByIdsSystem(branchIds),
   ]);
   return {
-    people: new Map([...people].map(([id, person]) => [id, person.fullNameAr])),
+    people: new Map(
+      [...people].map(([id, person]) => [id, { nameAr: person.fullNameAr, code: person.code }]),
+    ),
     branches: new Map(branches.map((row) => [String(row._id), row.name.ar])),
   };
 };
 
 const toDto = (
   doc: SecurityIncidentDoc,
-  people: Map<string, string>,
+  people: Map<string, Person>,
   branches: Map<string, string>,
 ): SecurityIncidentDto => ({
   id: String(doc._id),
@@ -117,7 +126,11 @@ const toDto = (
   reportedByName:
     doc.reportedByEmployeeId === null
       ? null
-      : (people.get(String(doc.reportedByEmployeeId)) ?? null),
+      : (people.get(String(doc.reportedByEmployeeId))?.nameAr ?? null),
+  reportedByCode:
+    doc.reportedByEmployeeId === null
+      ? null
+      : (people.get(String(doc.reportedByEmployeeId))?.code ?? null),
   createdAt: doc.createdAt.toISOString(),
   updatedAt: doc.updatedAt.toISOString(),
   version: doc.__v ?? 0,

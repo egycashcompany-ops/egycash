@@ -255,6 +255,17 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'A folder is shared only with employees who have an active account — someone chosen does not.',
     COMPLIANCE_FILE_CONTENT_MISMATCH:
       'This file is not what its name says — a renamed picture, perhaps. Save it as a real PDF, Word or Excel file and try again.',
+    // Status officers — an officer's refusals (attendance-status-officers-design.md §4.5), in the
+    // words of §4.10. Worded once here: the officer's dialog shows them in its alert box, and so
+    // does any other surface they reach.
+    STATUS_OFFICER_NOT_ELIGIBLE:
+      'Your login is not linked to a serving employee, so you cannot set statuses.',
+    STATUS_OFFICER_NOT_COVERED: 'This employee is not in your groups.',
+    STATUS_OFFICER_GROUP_NOT_YOURS: 'This group is not one of yours.',
+    STATUS_OFFICER_OWN_DAY: 'You cannot set the status of your own day.',
+    STATUS_OFFICER_DAY_OUT_OF_RANGE: 'This day is outside the period you can settle.',
+    STATUS_OFFICER_DAY_FROZEN: 'This day was frozen for payroll.',
+    STATUS_OFFICER_DAY_SETTLED: 'This day already has a status.',
     RATE_LIMITED: 'Too many requests — please slow down.',
     // The server's own sentence names the file category's internal key («…for category
     // administration-supplier-documents»), so no reader is ever shown it.
@@ -439,6 +450,13 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'لا يُشارَك المجلد إلا مع موظفين لهم حساب نشط، وبين من اخترتهم من ليس له حساب نشط.',
     COMPLIANCE_FILE_CONTENT_MISMATCH:
       'محتوى هذا الملف لا يطابق امتداده — ربما صورة غُيِّر اسمها. احفظه ملف PDF أو Word أو Excel حقيقيًا ثم أعد المحاولة.',
+    STATUS_OFFICER_NOT_ELIGIBLE: 'حسابك غير مرتبط بموظف على رأس العمل، فلا يمكنك تحديد المواقف.',
+    STATUS_OFFICER_NOT_COVERED: 'هذا الموظف ليس ضمن مجموعاتك.',
+    STATUS_OFFICER_GROUP_NOT_YOURS: 'هذه المجموعة ليست من مجموعاتك.',
+    STATUS_OFFICER_OWN_DAY: 'لا يمكنك تحديد موقف يومك.',
+    STATUS_OFFICER_DAY_OUT_OF_RANGE: 'هذا اليوم خارج الفترة المتاحة.',
+    STATUS_OFFICER_DAY_FROZEN: 'جُمّد هذا اليوم للرواتب.',
+    STATUS_OFFICER_DAY_SETTLED: 'هذا اليوم له موقف بالفعل.',
     RATE_LIMITED: 'طلبات كثيرة جدًا — يُرجى التمهّل.',
     FILE_TYPE_NOT_ALLOWED: 'هذا النوع من الملفات غير مقبول هنا.',
     FILE_TOO_LARGE: 'هذا الملف كبير جدًا.',

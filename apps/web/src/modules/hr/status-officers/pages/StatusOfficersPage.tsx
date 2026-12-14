@@ -3,7 +3,11 @@
 // The owner: «فعايز بقى فى الـ HR يبقى فى صفحة Configuration للصفحة دى .. هنسميها مثلاً مسئولين المواقف
 // ومنها اقدر اختار مسئول مجموعة .. وبعدين اقدر افلتر على مجموعة موظفين». One card per group: who its
 // officers are and how many employees it reaches now, so a group that quietly selects nobody is seen
-// before an officer wonders why their page is empty.
+// before an officer wonders why their page is empty. An active group's card also says how many days
+// its members have left without a status, and how many of them have no working hours. A zero figure
+// among those two is left out, as NotificationRulesPage leaves it out of its cards; the member count
+// is always said, for the reason above, and a zero in words of its own («لا تشمل أي موظف الآن»), as
+// that page says «لم تُنفَّذ ولا مرة» rather than a bare 0.
 //
 // Deleting asks first. A group gone is officers who stop seeing days they were settling, and the
 // card is the only place that says who they were.
@@ -27,6 +31,7 @@ import { PlusIcon } from '../../../../shared/ui/icons';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { get } from '../../../../shared/lib/api-client';
 import { validationDetails } from '../../../../shared/lib/errors';
+import { pluralKey } from '../../../../shared/lib/plural';
 import { toastFailure } from '../../../../shared/lib/query-client';
 import {
   createStatusOfficerGroup,
@@ -214,8 +219,36 @@ export const StatusOfficersPage = (): JSX.Element => {
                       {t('hr.statusOfficers.card.officers')}{' '}
                       {group.officers.map((person) => personName(person, locale)).join('، ')}
                     </p>
+                    {/* Null on a stopped group: the list counts active groups only (§4.8). A zero
+                        is left out, as NotificationRulesPage's cards leave out a zero figure. A
+                        zero member count is said in words, as their «لم تُنفَّذ ولا مرة». */}
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {t('hr.statusOfficers.card.members', { count: String(group.memberCount) })}
+                      {group.memberCount === 0
+                        ? t('hr.statusOfficers.card.members.none')
+                        : t(
+                            pluralKey('hr.statusOfficers.card.members', locale, group.memberCount),
+                            { count: String(group.memberCount) },
+                          )}
+                      {group.unsettledDayCount !== null &&
+                        group.unsettledDayCount > 0 &&
+                        ` · ${t(
+                          pluralKey(
+                            'hr.statusOfficers.unsettledCount',
+                            locale,
+                            group.unsettledDayCount,
+                          ),
+                          { count: String(group.unsettledDayCount) },
+                        )}`}
+                      {group.noWorkingHoursCount !== null &&
+                        group.noWorkingHoursCount > 0 &&
+                        ` · ${t(
+                          pluralKey(
+                            'hr.statusOfficers.noWorkingHoursCount',
+                            locale,
+                            group.noWorkingHoursCount,
+                          ),
+                          { count: String(group.noWorkingHoursCount) },
+                        )}`}
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-2">

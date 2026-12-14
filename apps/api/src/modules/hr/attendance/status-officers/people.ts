@@ -7,7 +7,9 @@
 //     suspended login, a portal account or a system account, nor the login of an employee who is
 //     suspended or has left (a suspension can keep the login, `disableLogin: false`);
 //   • the NAMES — the people a page of groups lists, in one read, whatever their status now: an
-//     officer whose login was suspended since still shows, marked as such.
+//     officer whose login was suspended since still shows, marked as such;
+//   • the SERVING CHECK (`servingUserIds`, `isServingEmployeeLogin`) — who may act as an officer
+//     now, asked again on every officer request (design §4.2).
 import {
   ListUsersQuerySchema,
   type EmployeeStatus,
@@ -15,6 +17,7 @@ import {
   type Paginated,
   type StatusOfficerPersonDto,
 } from '@ecms/contracts';
+import { Types } from 'mongoose';
 import { userService, type UserDoc } from '../../../../platform/users';
 import { type ScopeSelector } from '../../../../shared/types';
 import { employeeRepository } from '../../employee-management/employees';
@@ -120,3 +123,23 @@ class StatusOfficerPeopleService {
 }
 
 export const statusOfficerPeopleService = new StatusOfficerPeopleService();
+
+/**
+ * Of `userIds`, the ones that are serving employee logins NOW (§0): an active account linked to an
+ * employee on probation, at work or on leave. The one rule the grant sync, every officer request
+ * and the morning reminder ask, so a suspended officer whose login was kept is refused by all
+ * three alike. The ids come back lower-case, as `byIds` keys them.
+ */
+export const servingUserIds = async (userIds: readonly string[]): Promise<Set<string>> => {
+  const valid = userIds.filter((id) => Types.ObjectId.isValid(id));
+  const [first] = valid;
+  if (first === undefined) return new Set();
+  // The reads are organization-wide, where the scope's user is never consulted: the first id
+  // stands in for a caller, as nobody is asking on anybody's behalf.
+  const found = await statusOfficerPeopleService.byIds(valid, first, { activeEmployeesOnly: true });
+  return new Set(found.keys());
+};
+
+/** The single form of `servingUserIds`: may this login act as an officer right now? */
+export const isServingEmployeeLogin = async (userId: string): Promise<boolean> =>
+  (await servingUserIds([userId])).has(userId.toLowerCase());

@@ -1073,6 +1073,35 @@ export const ErrorCodes = {
    * exists, whatever has been decided on it since.
    */
   ATTENDANCE_REGULARIZATION_REQUEST_REUSED: 'ATTENDANCE_REGULARIZATION_REQUEST_REUSED',
+
+  // ── HR attendance: status officers («مسؤولو المواقف», attendance-status-officers-design.md §4.5)
+  /**
+   * 403 — the caller is not a serving employee login: an active account linked to an employee on
+   * probation, at work or on leave (§0). A suspension that kept the login refuses here, whatever
+   * grant it left behind. Nothing was written.
+   */
+  STATUS_OFFICER_NOT_ELIGIBLE: 'STATUS_OFFICER_NOT_ELIGIBLE',
+  /**
+   * 403 — none of the caller's live, active groups covers the employee. An unknown employee id is
+   * answered the same, so the refusal does not tell whether the employee exists.
+   */
+  STATUS_OFFICER_NOT_COVERED: 'STATUS_OFFICER_NOT_COVERED',
+  /** 403 — a `groupId` on the officer's list is not one of the caller's live, active groups. */
+  STATUS_OFFICER_GROUP_NOT_YOURS: 'STATUS_OFFICER_GROUP_NOT_YOURS',
+  /** 403 — the day is the caller's own: nobody settles their own day. */
+  STATUS_OFFICER_OWN_DAY: 'STATUS_OFFICER_OWN_DAY',
+  /**
+   * 422 — the day is in the future, or before the listing range (the 1st of the previous Cairo
+   * month, `statusOfficerListingFrom`). Nothing was written.
+   */
+  STATUS_OFFICER_DAY_OUT_OF_RANGE: 'STATUS_OFFICER_DAY_OUT_OF_RANGE',
+  /** 422 — payroll has frozen the day's month. Nothing was written. */
+  STATUS_OFFICER_DAY_FROZEN: 'STATUS_OFFICER_DAY_FROZEN',
+  /**
+   * 409 — the day is no longer unsettled: a punch, a leave or a decision arrived since the page was
+   * loaded, another officer's outcome included. Nothing was written; the page reloads its list.
+   */
+  STATUS_OFFICER_DAY_SETTLED: 'STATUS_OFFICER_DAY_SETTLED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];

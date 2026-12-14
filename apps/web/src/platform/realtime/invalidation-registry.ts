@@ -439,7 +439,10 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'hr.attendancePunch': attendanceDaySweep,
   'hr.attendancePunchBatch': attendanceDaySweep,
   'hr.attendanceRegularization': attendanceDaySweep,
-  'hr.attendanceDayDecision': attendanceDaySweep,
+  // A decision settles a day the «مسؤولو المواقف» group cards count as unsettled (status officers
+  // design §4.8), so the counts follow it — an officer's outcome and HR's decision alike. The group
+  // list alone: a decision changes nothing the editor's preview and people searches show.
+  'hr.attendanceDayDecision': [['status-officers', 'groups'], ...attendanceDaySweep],
   'hr.attendanceShift': [
     ['hr', 'attendanceShifts'],
     ['hr', 'attendanceAssignments'],

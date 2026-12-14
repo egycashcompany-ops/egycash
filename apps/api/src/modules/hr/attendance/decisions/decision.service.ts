@@ -24,7 +24,7 @@ import { auditService } from '../../../../platform/audit';
 import { settingsService } from '../../../../platform/settings';
 import { directoryProfileService } from '../../../../platform/directory/directory-profile.service';
 import { cairoToday, dateOnlyIso, toDateOnly } from '../../shared/business-date';
-import { employeeRepository } from '../../employee-management/employees';
+import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
 import { AttendancePunchModel } from '../punches';
 import { AttendanceDayModel, dayRecordService, punchWindowFor } from '../day-records';
 import { AttendanceDecisionModel, type AttendanceDecisionDoc } from './decision.model';
@@ -45,6 +45,14 @@ export interface DecisionCallerFlags {
   canDecide: boolean;
   canApprove: boolean;
 }
+
+/**
+ * What `createRecorded` writes: the decision body, less the employee (handed over loaded), plus
+ * who recorded it — null for a manager or HR, `statusOfficer` for a status officer.
+ */
+export type RecordedDecisionInput = Omit<CreateAttendanceDecision, 'employeeId'> & {
+  source: AttendanceDecisionDto['source'];
+};
 
 export const toDecisionDto = (doc: AttendanceDecisionDoc): AttendanceDecisionDto => ({
   id: String(doc._id),
@@ -74,11 +82,11 @@ export const toDecisionDto = (doc: AttendanceDecisionDoc): AttendanceDecisionDto
 
 class DecisionService {
   /**
-   * Record a decision about one employee-day.
+   * Record a decision about one employee-day — the manager's and HR's path.
    *
-   * Four gates, in the order a caller meets them: the grant and the self-prohibition, then the day
-   * itself (not in the future, not frozen), then the subject's existence, then the age rule that
-   * decides whether this takes effect now or waits for HR.
+   * The gates, in the order a caller meets them: the subject's existence, the grant and the
+   * self-prohibition here; then, in `createRecorded`, the day itself (not in the future, not
+   * frozen) and the age rule that decides whether this takes effect now or waits for HR.
    */
   async create(
     ctx: AuthContext,
@@ -94,6 +102,21 @@ class DecisionService {
     });
     if (problem !== null) throw new ForbiddenError(problem);
 
+    return this.createRecorded(ctx, subject, { ...input, source: null });
+  }
+
+  /**
+   * Write a decision for a caller already found entitled to it: `create` for a manager or HR, and
+   * the status officer's service, whose authority is its groups rather than `attendance.decide`
+   * (design §4.5). Everything from here is the same for both — the frozen and future refusals, the
+   * evidence, the direct window for the employee's branch, the insert, the audit and the recompute
+   * — so an officer's outcome is a decision like any other, and waits for HR on an older day.
+   */
+  async createRecorded(
+    ctx: AuthContext,
+    subject: EmployeeDoc,
+    input: RecordedDecisionInput,
+  ): Promise<AttendanceDecisionDoc> {
     const workDate = toDateOnly(input.workDate);
     const today = cairoToday();
     const existing = await AttendanceDayModel.findOne({
@@ -142,8 +165,8 @@ class DecisionService {
       hrComment: null,
       revokesId: null,
       substituteFor,
-      // A manager's or HR's decision; only a status officer's carries a source.
-      source: null,
+      // Null on a manager's or HR's decision; only a status officer's carries a source.
+      source: input.source,
       branchId: subject.employment.branchId,
       createdBy: new Types.ObjectId(ctx.userId),
       updatedBy: new Types.ObjectId(ctx.userId),
@@ -158,6 +181,7 @@ class DecisionService {
       { field: 'status', old: null, new: doc.status },
       { field: 'reason', old: null, new: doc.reason },
       { field: 'overrodePunch', old: null, new: String(overrodePunch) },
+      ...(input.source === null ? [] : [{ field: 'source', old: null, new: input.source }]),
     ]);
     // Only an applied decision changes anything. A pending one is a record and no more, which is
     // what makes the queue worth clearing.

@@ -302,6 +302,26 @@ export const triggerInSight = (
 export const triggerPress = (open: boolean): { open: boolean; searchAfresh: boolean } =>
   open ? { open: false, searchAfresh: false } : { open: true, searchAfresh: true };
 
+/**
+ * Pure: is the open panel a column whose list SHRINKS to leave the search, the chips and the
+ * footer on screen? The panel's height is capped (`max-h-72`, or the room a floating one has), so
+ * a list that keeps its own height pushes whatever comes after it out of the panel — and chips
+ * that keep theirs push the list itself out. «طاقم الصراف الآلي — الوظائف» showed exactly that:
+ * with its titles picked as chips the panel held the search and the chips and nothing else, so no
+ * title could be added («ازاى اضيف تانى الحاجات اللى انا علمت عليها مش مخليانى اعرف احدد حاج تانى»,
+ * 2026-12-14). So a panel that shows chips is a column too, and its chips get a height of their
+ * own and scroll (`max-h-24`), as a `clearable` panel's always have.
+ */
+export const panelIsColumn = ({
+  chips,
+  clearable,
+  floating,
+}: {
+  chips: boolean;
+  clearable: boolean;
+  floating: boolean;
+}): boolean => chips || clearable || floating;
+
 const sameSpot = (a: FloatingSpot | null, b: FloatingSpot): boolean =>
   a !== null &&
   a.left === b.left &&
@@ -840,6 +860,7 @@ export const MultiSelect = ({
   const showClear = clearable && selected > 0;
   // A floating panel goes to the page's body, out of every scrolling box around the trigger.
   // Keys and clicks on it still reach this box: React passes a portal's events up its own tree.
+  const column = panelIsColumn({ chips, clearable, floating });
   const renderPanel = (panel: JSX.Element): React.ReactNode =>
     floating ? createPortal(panel, document.body) : panel;
 
@@ -980,8 +1001,8 @@ export const MultiSelect = ({
               'max-h-72 overflow-hidden rounded-lg border border-slate-200 shadow-lg',
               // A column, so the list SHRINKS to leave the search, the chips and «مسح الكل» on screen.
               // Without it the list kept its own height and pushed the footer out of the panel — and
-              // a floating panel's height is the room the viewport has left it.
-              (clearable || floating) && 'flex flex-col',
+              // a floating panel's height is the room the viewport has left it (`panelIsColumn`).
+              column && 'flex flex-col',
               panelWidth ?? 'w-56',
               // A step lighter than the page in dark mode: on near-black a shadow says nothing, so
               // the surface itself has to read as floating.
@@ -1043,10 +1064,8 @@ export const MultiSelect = ({
 
             {chips && selected > 0 && (
               <div
-                className={cn(
-                  'flex flex-wrap gap-1 border-b border-slate-100 p-2 dark:border-slate-700',
-                  clearable && 'max-h-24 shrink-0 overflow-y-auto',
-                )}
+                // A height of its own: many chips must never leave the list no room (`panelIsColumn`).
+                className="flex max-h-24 shrink-0 flex-wrap gap-1 overflow-y-auto border-b border-slate-100 p-2 dark:border-slate-700"
               >
                 {value.map((selectedValue) => {
                   // A chip says what the OPTION says, not what the value is — `optionLabel`, the
@@ -1082,10 +1101,7 @@ export const MultiSelect = ({
               // Not a Tab stop of its own: a browser may make a scrolling list one, and a floating
               // panel leads Tab by hand (see `onKeyDown`).
               {...(floating ? { tabIndex: -1 } : {})}
-              className={cn(
-                'overflow-y-auto py-1',
-                clearable || floating ? 'min-h-0 flex-1' : 'max-h-52',
-              )}
+              className={cn('overflow-y-auto py-1', column ? 'min-h-0 flex-1' : 'max-h-52')}
             >
               {matches.length === 0 && (
                 <li className="px-3 py-2 text-sm text-slate-400">

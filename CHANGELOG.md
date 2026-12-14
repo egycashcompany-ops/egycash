@@ -11,6 +11,16 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«طاقم الصراف الآلي — الوظائف» lets a title be added again with many already ticked** (owner,
+  2026-12-14: «ازاى اضيف تانى الحاجات اللى انا علمت عليها مش مخليانى اعرف احدد حاج تانى»). The open
+  list showed the search and the ticked titles as chips and nothing else: the chips had no height of
+  their own, so in the 288px panel they pushed the titles' list out (eight ticked left it 31px, no
+  whole title; fifteen left it nothing). The shared `MultiSelect` now lays a panel that shows chips
+  out as a column whose list shrinks, its chips scrolling in a height of their own — what its
+  `clearable` lists already did; every other screen with chips is `clearable` and is unchanged. The
+  card's list is also as wide as the card, so the titles are not cut off. Nothing to run or set
+  (docs/12-planning/atm-crew-board.md, after §21.13).
+
 - **Seven indexes production never had now build: the odometer register's driver filter, two
   partial filters MongoDB refuses, and the gold vault's custody rules** (owner, 2026-12-13:
   «أيوه ضيف فهارس السائقين وصلّح الفهارس المكسورة»). Every pre-deploy `db:sync-indexes` run (the

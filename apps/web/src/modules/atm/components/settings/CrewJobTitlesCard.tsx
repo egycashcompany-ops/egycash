@@ -120,6 +120,9 @@ export const CrewJobTitlesCard = (): JSX.Element => {
               showSelectedValues
               chips
               fullWidth
+              // The list as wide as the box: at the default 14rem fifteen picked titles stood one
+              // per line and a title's end — «( موتوسيكل )», «( تحميل )» — was cut off (2026-12-14).
+              panelWidth="w-full"
             />
             {draft.length === 0 && (
               <p

@@ -1198,7 +1198,7 @@ the decision's audit only when it is not null, and refuses with 400 a work date 
   codes.
 - Docs: this document and `CHANGELOG.md`.
 
-**PR 4 — the leave path** (§4.6). Moves no pinned count. **Built.** Beyond the list below, the officer
+**PR 4 — the leave path** (§4.6). Moves no pinned count. **Built:** pull request #915. Beyond the list below, the officer
 service checks the type against `typesRecordableFor` itself before calling the leave module, so a type
 outside E-9, the wrong gender included, is answered `STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED` with the
 reason in its details (none for an unknown type); the leave-types route refuses a reader who is not a

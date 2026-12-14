@@ -1073,7 +1073,7 @@ the leave management design). A "page entry" below is a page declared in a modul
   `CHANGELOG.md`.
 
 **PR 3 — the officer API** (§4.2, §4.3, §4.5). It needs PR 2 merged first: it writes `source` and the
-three new decision types, which PR 2 adds. **Built.** Beyond the list below, it adds `listingFromOf`
+three new decision types, which PR 2 adds. **Built:** pull request #909. Beyond the list below, it adds `listingFromOf`
 (the listing range's first day as a stored date) in `unsettled.ts` and `syncOfficerGrantOfEmployee` in
 `officer-role.ts`, re-syncs on a rehire as well (§4.2, §5), answers `my-groups` with an empty list to a
 reader who is not a serving employee login, as `my-days` answers an empty page, writes `source` into

@@ -26,13 +26,14 @@ import { StatusOfficersPage } from './pages/StatusOfficersPage';
 const group = (over: Partial<StatusOfficerGroupDto> = {}): StatusOfficerGroupDto => ({
   id: 'g00000000000000000000001',
   name: 'عمليات فرع المعادي',
-  officerUserIds: ['u-2'],
+  officerEmployeeIds: ['e-2'],
   officers: [
     {
-      userId: 'u-2',
+      employeeId: 'e-2',
+      code: 'E-0002',
       name: { ar: 'منى حسن', en: 'Mona Hassan' },
-      username: 'mona',
-      isActive: true,
+      hasActiveAccount: true,
+      isServing: true,
     },
   ],
   filter: {

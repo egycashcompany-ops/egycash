@@ -71,7 +71,10 @@ import { ensureAdjustmentAttachmentsCategory } from './payroll/adjustments';
 import { ensureLoanAttachmentsCategory, grantEssLoanAccess } from './employee-loans';
 import { migrateLeaveModule } from './leave-management/leave.migration';
 import { migrateAttendance } from './attendance/attendance.migration';
-import { reconcileOfficerGrants } from './attendance/status-officers';
+import {
+  migrateStatusOfficersToEmployees,
+  reconcileOfficerGrants,
+} from './attendance/status-officers';
 import { migrateCandidateDrafts } from './contracts/candidates';
 import {
   backfillAdjustmentDepartments,
@@ -642,6 +645,8 @@ export const seedHrRecruitment = async (): Promise<void> => {
   // managed role, nobody else holds the module's grant of it, and the role's single key is put
   // back after an administrator's edit. What a group save or an event could not change is put
   // right here. It refuses nothing: a failure is a line in the log, and the next boot tries again.
+  // First, a group saved when officers were logins is moved to their employees.
+  await migrateStatusOfficersToEmployees();
   try {
     await reconcileOfficerGrants();
   } catch (error) {

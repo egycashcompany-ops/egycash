@@ -7,6 +7,7 @@
 // approved seven-stage workflow and the handoff artifact to the Employee module (BD-008).
 import { buildRecruitmentFilesRouter } from './recruitment/recruitment-files';
 import {
+  HrEmployeeEvents,
   PlatformEvents,
   declarePermissions,
   type PageDef,
@@ -2357,6 +2358,18 @@ export const hrModule: ModuleManifest = {
       // (`syncOfficerGrants` logs and carries on); the boot reconcile repairs what it missed.
       event: PlatformEvents.UserStatusChanged,
       handlerId: 'attendance.statusOfficerGrantOnAccountStatus',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { userId?: string };
+        if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);
+      },
+    },
+    {
+      // And a login LINKED to an employee — created for them, or an existing account adopted. A
+      // group names employees, some with no login yet; this is the moment one of them gets one, so
+      // an officer named before they had an account holds the key from their first sign-in, with
+      // nobody saving the group again. Never throws; the boot reconcile repairs what it missed.
+      event: HrEmployeeEvents.EmployeeLoginLinked,
+      handlerId: 'attendance.statusOfficerGrantOnLoginLinked',
       handler: async (envelope) => {
         const payload = envelope.payload as { userId?: string };
         if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);

@@ -22,6 +22,7 @@ import {
   type StatusOfficerGroupDto,
   type StatusOfficerGroupPreviewDto,
   type StatusOfficerNamedEmployeeDto,
+  type StatusOfficerOfficerDto,
   type WorkCalendarDto,
 } from '@ecms/contracts';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
@@ -47,7 +48,10 @@ import { EmployeeModel } from '../../src/modules/hr/employee-management/employee
 import {
   STATUS_OFFICER_ROLE,
   listingFromOf,
+  migrateStatusOfficersToEmployees,
 } from '../../src/modules/hr/attendance/status-officers';
+import { StatusOfficerGroupModel } from '../../src/modules/hr/attendance/status-officers/group.model';
+import { employeeService } from '../../src/modules/hr/employee-management/employees/employee.service';
 import { HrGoLiveRunModel } from '../../src/modules/hr/go-live/go-live-run.model';
 import {
   HR_STATUS_OFFICER_GRANTS_MARK,
@@ -67,9 +71,13 @@ let approverRoleId: string; // attendance.decideApprove + attendance.view — HR
 let deciderRoleId: string; // attendance.decide alone — a manager, not HR
 let branchAId: string;
 let branchBId: string;
+let adminId: string;
 let hrOrgId: string; // the approver role at organization scope; an employee login
-let officerId: string; // an employee login, named as an officer
+let hrOrgEmployeeId: string; // …and the employee it belongs to
+let officerId: string; // an employee login, whose employee is named as an officer
+let officerEmployeeId: string;
 let systemLoginId: string; // a login with no employee behind it
+const employeeOfLogin = new Map<string, string>();
 const employeesA: string[] = []; // three employed in branch A
 let exitedInA: string; // left the company, still filed in branch A
 let employeeInB: string;
@@ -160,8 +168,23 @@ const mkUser = async (email: string, employeeIn: string | null = null): Promise<
       { _id: user._id },
       { $set: { employeeId: new Types.ObjectId(employeeId) } },
     ).exec();
+    employeeOfLogin.set(id, employeeId);
   }
   return id;
+};
+
+/** An employee's code, to find them in a picker. */
+const codeOf = async (employeeId: string): Promise<string> => {
+  const row = await EmployeeModel.findById(employeeId).lean<{ code: string }>().exec();
+  if (row === null) throw new Error(`no employee ${employeeId}`);
+  return row.code;
+};
+
+/** The employee a login made by `mkUser` belongs to. */
+const employeeOf = (userId: string): string => {
+  const employeeId = employeeOfLogin.get(userId);
+  if (employeeId === undefined) throw new Error(`no employee behind login ${userId}`);
+  return employeeId;
 };
 
 const login = async (email: string): Promise<string> => {
@@ -204,7 +227,7 @@ const codesOf = (body: unknown): string[] =>
 
 const groupBody = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
   name: 'فرع أ',
-  officerUserIds: [officerId],
+  officerEmployeeIds: [officerEmployeeId],
   filter: { branchIds: [branchAId] },
   includeEmployeeIds: [],
   excludeEmployeeIds: [],
@@ -227,7 +250,7 @@ beforeAll(async () => {
     { $set: { permissionKeys: adminKeys } },
   ).exec();
 
-  const adminId = await mkUser('so-admin@ecms.local');
+  adminId = await mkUser('so-admin@ecms.local');
   await rbacService.ensureAssignment(adminId, String(superAdmin._id), 'organization');
   const ctx: AuthContext = {
     userId: adminId,
@@ -273,6 +296,8 @@ beforeAll(async () => {
   const hrBranchId = await mkUser('so-hr-branch@ecms.local', branchBId);
   await rbacService.ensureAssignment(hrBranchId, approverRoleId, 'branch');
   officerId = await mkUser('so-officer@ecms.local', branchBId);
+  hrOrgEmployeeId = employeeOf(hrOrgId);
+  officerEmployeeId = employeeOf(officerId);
   systemLoginId = await mkUser('so-system@ecms.local');
 
   for (let i = 0; i < 3; i += 1) employeesA.push(await mkEmployee(branchAId));
@@ -313,6 +338,7 @@ describe('handing the settings key to HR’s attendance managers', () => {
     const branchToken = await login('so-hr-branch@ecms.local');
     expect((await call('get', '/groups', branchToken)).status).toBe(403);
     expect((await call('get', '/people', branchToken)).status).toBe(403);
+    expect((await call('get', '/officers', branchToken)).status).toBe(403);
     expect((await call('get', '/employees', branchToken)).status).toBe(403);
     expect(
       (
@@ -342,9 +368,41 @@ describe('the include and exclude pickers', () => {
   });
 });
 
+describe('the officers picker', () => {
+  it('lists every serving employee, with an account or without one, and says which', async () => {
+    const res = await call('get', '/officers?search=SO&pageSize=50', adminToken);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const rows = (res.body as { data: StatusOfficerOfficerDto[] }).data;
+    const byId = new Map(rows.map((row) => [row.employeeId, row]));
+    expect(byId.get(officerEmployeeId)).toMatchObject({ hasActiveAccount: true, isServing: true });
+    // Branch A's staff have no login at all, and are offered all the same.
+    for (const id of employeesA) {
+      expect(byId.get(id)).toMatchObject({ hasActiveAccount: false, isServing: true });
+    }
+    expect(byId.has(exitedInA)).toBe(false);
+  });
+
+  it('marks an employee whose login is switched off as having no active account', async () => {
+    const userId = await mkUser('so-off@ecms.local', branchBId);
+    await UserModel.updateOne(
+      { _id: new Types.ObjectId(userId) },
+      { $set: { status: 'disabled' } },
+    );
+    const code = await codeOf(employeeOf(userId));
+    const res = await call('get', `/officers?search=${code}`, adminToken);
+    expect(res.status).toBe(200);
+    const rows = (res.body as { data: StatusOfficerOfficerDto[] }).data;
+    expect(rows.find((row) => row.employeeId === employeeOf(userId))).toMatchObject({
+      hasActiveAccount: false,
+      isServing: true,
+    });
+  });
+});
+
 describe('a group', () => {
   let groupId: string;
   let version: number;
+  let latecomerUserId: string;
 
   it('previews and counts (filter ∪ include) − exclude, employed people only', async () => {
     const draft = {
@@ -366,7 +424,8 @@ describe('a group', () => {
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const dto = (created.body as { data: StatusOfficerGroupDto }).data;
     expect(dto.memberCount).toBe(3);
-    expect(dto.officers.map((officer) => officer.userId)).toEqual([officerId]);
+    expect(dto.officers.map((officer) => officer.employeeId)).toEqual([officerEmployeeId]);
+    expect(dto.officers[0]).toMatchObject({ hasActiveAccount: true, isServing: true });
     // An active group's save answers without the counts too: only the list pays for the range scan.
     expect(dto).toMatchObject({ unsettledDayCount: null, noWorkingHoursCount: null });
     groupId = dto.id;
@@ -379,50 +438,48 @@ describe('a group', () => {
     expect(codesOf(res.body)).toContain('STATUS_OFFICER_GROUP_NAME_TAKEN');
   });
 
-  it('refuses an officer who is not an active employee login', async () => {
-    const res = await call('post', '/groups', adminToken).send(
-      groupBody({ name: 'بلا موظف', officerUserIds: [systemLoginId] }),
-    );
-    expect(res.status).toBe(400);
-    expect(codesOf(res.body)).toContain('STATUS_OFFICER_NOT_ACTIVE_EMPLOYEE_LOGIN');
+  it('refuses an officer who is not a serving employee', async () => {
+    for (const officer of [exitedInA, new Types.ObjectId().toString()]) {
+      const res = await call('post', '/groups', adminToken).send(
+        groupBody({ name: 'ليس موظفاً', officerEmployeeIds: [officer] }),
+      );
+      expect(res.status).toBe(400);
+      expect(codesOf(res.body)).toContain('STATUS_OFFICER_NOT_SERVING_EMPLOYEE');
+    }
   });
 
-  it('refuses, and does not offer, the login of an employee who is suspended', async () => {
+  it('refuses, and does not offer, an employee who is suspended', async () => {
     // A suspension may keep the login (`disableLogin: false`): the account is active, the
     // employee is not serving, and E-4 says such a person settles nobody's days.
-    const suspendedId = await mkUser('so-suspended@ecms.local', branchBId);
+    const suspended = employeeOf(await mkUser('so-suspended@ecms.local', branchBId));
+    const code = await codeOf(suspended);
     const offered = async (): Promise<string[]> => {
-      const picker = await call('get', '/people?search=so-suspended', adminToken);
+      const picker = await call('get', `/officers?search=${code}`, adminToken);
       expect(picker.status).toBe(200);
-      return (picker.body as { data: { userId: string }[] }).data.map((p) => p.userId);
+      return (picker.body as { data: StatusOfficerOfficerDto[] }).data.map((p) => p.employeeId);
     };
-    expect(await offered()).toContain(suspendedId);
-    const user = await UserModel.findById(suspendedId).lean<{ employeeId: Types.ObjectId }>();
-    expect(user).not.toBeNull();
-    await EmployeeModel.updateOne(
-      { _id: (user as { employeeId: Types.ObjectId }).employeeId },
-      { $set: { status: 'suspended' } },
-    );
+    expect(await offered()).toContain(suspended);
+    await EmployeeModel.updateOne({ _id: suspended }, { $set: { status: 'suspended' } });
 
     const res = await call('post', '/groups', adminToken).send(
-      groupBody({ name: 'موقوف', officerUserIds: [suspendedId] }),
+      groupBody({ name: 'موقوف', officerEmployeeIds: [suspended] }),
     );
     expect(res.status).toBe(400);
-    expect(codesOf(res.body)).toContain('STATUS_OFFICER_NOT_ACTIVE_EMPLOYEE_LOGIN');
+    expect(codesOf(res.body)).toContain('STATUS_OFFICER_NOT_SERVING_EMPLOYEE');
 
-    expect(await offered()).not.toContain(suspendedId);
+    expect(await offered()).not.toContain(suspended);
   });
 
   it('refuses a caller adding themselves as an officer', async () => {
     const token = await login('so-hr-org@ecms.local');
     const created = await call('post', '/groups', token).send(
-      groupBody({ name: 'مجموعتي', officerUserIds: [officerId, hrOrgId] }),
+      groupBody({ name: 'مجموعتي', officerEmployeeIds: [officerEmployeeId, hrOrgEmployeeId] }),
     );
     expect(created.status).toBe(400);
     expect(codesOf(created.body)).toContain('STATUS_OFFICER_SELF_APPOINTMENT');
 
     const updated = await call('patch', `/groups/${groupId}`, token).send(
-      groupBody({ officerUserIds: [officerId, hrOrgId], version }),
+      groupBody({ officerEmployeeIds: [officerEmployeeId, hrOrgEmployeeId], version }),
     );
     expect(updated.status).toBe(400);
     expect(codesOf(updated.body)).toContain('STATUS_OFFICER_SELF_APPOINTMENT');
@@ -430,7 +487,7 @@ describe('a group', () => {
 
   it('stays editable by an officer another holder named', async () => {
     const named = await call('patch', `/groups/${groupId}`, adminToken).send(
-      groupBody({ officerUserIds: [officerId, hrOrgId], version }),
+      groupBody({ officerEmployeeIds: [officerEmployeeId, hrOrgEmployeeId], version }),
     );
     expect(named.status, JSON.stringify(named.body)).toBe(200);
     version = (named.body as { data: StatusOfficerGroupDto }).data.version;
@@ -439,7 +496,13 @@ describe('a group', () => {
       'patch',
       `/groups/${groupId}`,
       await login('so-hr-org@ecms.local'),
-    ).send(groupBody({ name: 'فرع أ — الوردية', officerUserIds: [officerId, hrOrgId], version }));
+    ).send(
+      groupBody({
+        name: 'فرع أ — الوردية',
+        officerEmployeeIds: [officerEmployeeId, hrOrgEmployeeId],
+        version,
+      }),
+    );
     expect(renamed.status, JSON.stringify(renamed.body)).toBe(200);
     const dto = (renamed.body as { data: StatusOfficerGroupDto }).data;
     expect(dto.name).toBe('فرع أ — الوردية');
@@ -458,6 +521,59 @@ describe('a group', () => {
     expect(await officerGrantHeldBy(hrOrgId)).toBe(true);
     // Refused above, so never named.
     expect(await officerGrantHeldBy(systemLoginId)).toBe(false);
+  });
+
+  it('names an employee with no account, who gets the key once a login is linked to them', async () => {
+    const latecomer = await mkEmployee(branchBId);
+    const current = (
+      (await call('get', `/groups/${groupId}`, adminToken)).body as { data: StatusOfficerGroupDto }
+    ).data;
+    const named = await call('patch', `/groups/${groupId}`, adminToken).send(
+      groupBody({
+        name: current.name,
+        officerEmployeeIds: [...current.officerEmployeeIds, latecomer],
+        version: current.version,
+      }),
+    );
+    expect(named.status, JSON.stringify(named.body)).toBe(200);
+    const dto = (named.body as { data: StatusOfficerGroupDto }).data;
+    expect(dto.officers.find((officer) => officer.employeeId === latecomer)).toMatchObject({
+      hasActiveAccount: false,
+      isServing: true,
+    });
+
+    latecomerUserId = await mkUser('so-latecomer@ecms.local');
+    expect(await officerGrantHeldBy(latecomerUserId)).toBe(false);
+    const hrCtx: AuthContext = {
+      userId: adminId,
+      sessionId: 'hr',
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+      locale: 'ar',
+      permissions: {},
+      permissionVersion: 1,
+      isPrivileged: true,
+    };
+    const everywhere = {
+      scope: 'organization' as const,
+      userId: adminId,
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+    };
+    await employeeService.linkUser(hrCtx, latecomer, latecomerUserId, everywhere, everywhere);
+    // The grant follows the link's event, delivered in-process a moment after it.
+    for (let tries = 0; tries < 50 && !(await officerGrantHeldBy(latecomerUserId)); tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(await officerGrantHeldBy(latecomerUserId)).toBe(true);
+    const again = (
+      (await call('get', `/groups/${groupId}`, adminToken)).body as { data: StatusOfficerGroupDto }
+    ).data;
+    expect(again.officers.find((officer) => officer.employeeId === latecomer)).toMatchObject({
+      hasActiveAccount: true,
+    });
   });
 
   it('counts, on the list only, an active group’s unsettled days and members with no working hours', async () => {
@@ -498,7 +614,7 @@ describe('a group', () => {
       const saved = await call('patch', `/groups/${groupId}`, adminToken).send(
         groupBody({
           name: current.name,
-          officerUserIds: current.officerUserIds,
+          officerEmployeeIds: current.officerEmployeeIds,
           includeEmployeeIds: [employeeInB],
           excludeEmployeeIds: [employeesA[0]],
           version: current.version,
@@ -559,5 +675,45 @@ describe('a group', () => {
   it('takes the officer key back from everybody it named', async () => {
     expect(await officerGrantHeldBy(officerId)).toBe(false);
     expect(await officerGrantHeldBy(hrOrgId)).toBe(false);
+    expect(await officerGrantHeldBy(latecomerUserId)).toBe(false);
+  });
+});
+
+describe('a group saved when officers were logins', () => {
+  it('is moved to the employees those logins belong to, and the old index goes', async () => {
+    const created = await call('post', '/groups', adminToken).send(groupBody({ name: 'قديمة' }));
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const id = (created.body as { data: StatusOfficerGroupDto }).data.id;
+    const _id = new Types.ObjectId(id);
+    // As the group was stored before: logins, one of them nobody's employee.
+    await StatusOfficerGroupModel.collection.updateOne(
+      { _id },
+      {
+        $set: {
+          officerUserIds: [new Types.ObjectId(officerId), new Types.ObjectId(systemLoginId)],
+        },
+        $unset: { officerEmployeeIds: '' },
+      },
+    );
+    await StatusOfficerGroupModel.collection.createIndex(
+      { officerUserIds: 1, isActive: 1, isDeleted: 1 },
+      { name: 'ix_officer_active' },
+    );
+
+    await migrateStatusOfficersToEmployees();
+    await migrateStatusOfficersToEmployees();
+
+    const row = await StatusOfficerGroupModel.collection.findOne({ _id });
+    expect(row).not.toBeNull();
+    expect(row).not.toHaveProperty('officerUserIds');
+    expect((row?.officerEmployeeIds as Types.ObjectId[]).map(String)).toEqual([officerEmployeeId]);
+    const indexes = await StatusOfficerGroupModel.collection.indexes();
+    expect(indexes.map((index) => index.name)).not.toContain('ix_officer_active');
+
+    const read = await call('get', `/groups/${id}`, adminToken);
+    expect((read.body as { data: StatusOfficerGroupDto }).data.officerEmployeeIds).toEqual([
+      officerEmployeeId,
+    ]);
+    expect((await call('delete', `/groups/${id}`, adminToken)).status).toBe(204);
   });
 });

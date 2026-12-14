@@ -126,7 +126,7 @@ export const PeoplePicker = ({
                           : 'text-slate-700 dark:text-slate-200'
                       }`}
                     >
-                      <span className="flex flex-wrap items-center gap-2">
+                      <span className="flex items-center gap-2">
                         {picked && <CheckIcon className="h-4 w-4" />}
                         <span>{personName(person)}</span>
                         <AccountBadge person={person} />

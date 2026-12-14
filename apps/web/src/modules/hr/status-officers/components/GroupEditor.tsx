@@ -35,7 +35,7 @@ import {
   type UnitGroup,
 } from '../../employee-management/employees/lib/placement-filters';
 import { previewStatusOfficerGroup, statusOfficerKeys } from '../api/status-officer-api';
-import { EmployeesPicker, OfficersPicker, PeoplePicker } from './PeoplePicker';
+import { EmployeesPicker, OfficersPicker, PeoplePicker, personLabel } from './PeoplePicker';
 
 export interface GroupDraft {
   name: string;
@@ -327,7 +327,7 @@ export const GroupEditor = ({
             </p>
             {preview.data.sample.length > 0 && (
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {preview.data.sample.map((e) => localized(e.name, locale)).join('، ')}
+                {preview.data.sample.map((e) => personLabel(e, locale)).join('، ')}
                 {preview.data.memberCount > preview.data.sample.length && ' …'}
               </p>
             )}

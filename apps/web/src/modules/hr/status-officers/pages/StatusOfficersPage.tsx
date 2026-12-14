@@ -49,7 +49,7 @@ import {
   type GroupDraft,
   type GroupFieldErrors,
 } from '../components/GroupEditor';
-import { personName } from '../components/PeoplePicker';
+import { personLabel } from '../components/PeoplePicker';
 
 const orgOptions = (path: string): Promise<OrgUnitOptionDto[]> =>
   get<OrgUnitOptionDto[]>(`/platform/${path}/options`);
@@ -217,7 +217,7 @@ export const StatusOfficersPage = (): JSX.Element => {
                     </div>
                     <p className="text-sm text-slate-600 dark:text-slate-300">
                       {t('hr.statusOfficers.card.officers')}{' '}
-                      {group.officers.map((officer) => personName(officer, locale)).join('، ')}
+                      {group.officers.map((officer) => personLabel(officer, locale)).join('، ')}
                     </p>
                     {/* Null on a stopped group: the list counts active groups only (§4.8). A zero
                         is left out, as NotificationRulesPage's cards leave out a zero figure. A

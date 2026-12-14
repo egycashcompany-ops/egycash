@@ -12,10 +12,12 @@
 // يظهروا .. واللى ملهوش حساب مفعل يظهر جنبه ليس لديه حساب مفعل بالأحمر واللى ليه حساب مفعل جنبه لديه
 // حساب مفعل بالأخضر». One with no active account may still be named; the key reaches them once their
 // account is active. The badge follows the name, as Compliance's picker writes it, and an officer
-// who has stopped serving since is marked instead, until removed. Each officer's job title is
-// written too — «عايز أزود المسمي الوظيفى لكل أسم بيظهر»: on a result row a second line under the
-// name, as IT's `EmployeePicker` writes where a person works; on a chip, after the name in the
-// chip's quieter tone, so a chip stays one line.
+// who has stopped serving since is marked instead, until removed. Every person's job title is
+// written too, in all three pickers — «عايز أزود المسمي الوظيفى لكل أسم بيظهر»: on a result row a
+// second line under the name, as IT's `EmployeePicker` writes where a person works; on a chip,
+// after the name in the chip's quieter tone, so a chip stays one line. A manager's is the one on
+// the employee file their login is linked to. Where names are joined into a sentence (the group
+// card, the editor's preview) `personLabel` writes each as «الاسم (المسمى)».
 import { useState } from 'react';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import {
@@ -46,6 +48,26 @@ export const personName = (
   person: Pick<StatusOfficerPersonDto | StatusOfficerOfficerDto, 'name'>,
   locale: Locale,
 ): string => nameIn(person.name, locale);
+
+type Titled = Pick<
+  StatusOfficerPersonDto | StatusOfficerOfficerDto | StatusOfficerNamedEmployeeDto,
+  'name' | 'jobTitle'
+>;
+
+/** The person's job title in the reader's language, Arabic when the English is empty; else null. */
+export const jobTitleName = (person: Titled, locale: Locale): string | null =>
+  person.jobTitle === null ? null : nameIn(person.jobTitle, locale);
+
+/**
+ * A name as a sentence lists it among others: «الاسم (المسمى)», as the family writes one fact after
+ * each name of a list joined by «، » (HR announcements' preview sample); the name alone with no
+ * title on file.
+ */
+export const personLabel = (person: Titled, locale: Locale): string => {
+  const title = jobTitleName(person, locale);
+  const name = nameIn(person.name, locale);
+  return title === null ? name : `${name} (${title})`;
+};
 
 /** Green when the officer can sign in now, red when they cannot — on a row and on a chip alike. */
 const AccountBadge = ({ officer }: { officer: StatusOfficerOfficerDto }): JSX.Element => {
@@ -84,10 +106,10 @@ interface Kind<T> {
   /** A state written after the name, on a result row and on a chip (an officer's account). */
   badgeOf?: (item: T) => JSX.Element | null;
   /**
-   * Who the person is, under the name on a result row and after it on a chip (an officer's job
-   * title). Null writes nothing.
+   * Who the person is, under the name on a result row and after it on a chip (their job title).
+   * Null writes nothing.
    */
-  subtitleOf?: (item: T, locale: Locale) => string | null;
+  subtitleOf: (item: T, locale: Locale) => string | null;
   keyOf: (term: string) => QueryKey;
   search: (term: string) => Promise<Paginated<T>>;
   placeholder: string;
@@ -140,7 +162,7 @@ const SearchPicker = <T,>({
         <ul className="flex flex-wrap gap-2" aria-label={t('hr.statusOfficers.people.chosen')}>
           {value.map((item) => {
             const detail = detailOnChip ? detailOf(item) : null;
-            const subtitle = subtitleOf?.(item, locale) ?? null;
+            const subtitle = subtitleOf(item, locale);
             return (
               <li
                 key={idOf(item)}
@@ -190,7 +212,7 @@ const SearchPicker = <T,>({
                 const id = idOf(item);
                 const picked = chosen.has(id);
                 const detail = detailOf(item);
-                const subtitle = subtitleOf?.(item, locale) ?? null;
+                const subtitle = subtitleOf(item, locale);
                 return (
                   <li key={id}>
                     <button
@@ -251,9 +273,7 @@ export const OfficersPicker = (props: Common<StatusOfficerOfficerDto>): JSX.Elem
       inactive={(officer) => !officer.isServing}
       inactiveText={t('hr.statusOfficers.officers.notServing')}
       badgeOf={(officer) => <AccountBadge officer={officer} />}
-      subtitleOf={(officer, locale) =>
-        officer.jobTitle === null ? null : nameIn(officer.jobTitle, locale)
-      }
+      subtitleOf={jobTitleName}
       keyOf={statusOfficerKeys.officers}
       search={searchStatusOfficerOfficers}
       placeholder={t('hr.statusOfficers.employees.placeholder')}
@@ -274,6 +294,7 @@ export const PeoplePicker = (props: Common<StatusOfficerPersonDto>): JSX.Element
       detailOnChip={false}
       inactive={(person) => !person.isActive}
       inactiveText={t('hr.statusOfficers.people.suspended')}
+      subtitleOf={jobTitleName}
       keyOf={statusOfficerKeys.people}
       search={searchStatusOfficerPeople}
       placeholder={t('hr.statusOfficers.people.placeholder')}
@@ -294,6 +315,7 @@ export const EmployeesPicker = (props: Common<StatusOfficerNamedEmployeeDto>): J
       detailOnChip
       inactive={() => false}
       inactiveText=""
+      subtitleOf={jobTitleName}
       keyOf={statusOfficerKeys.employees}
       search={searchStatusOfficerEmployees}
       placeholder={t('hr.statusOfficers.employees.placeholder')}

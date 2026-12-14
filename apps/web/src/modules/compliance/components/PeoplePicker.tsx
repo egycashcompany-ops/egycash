@@ -13,7 +13,8 @@
 //
 // And each person's job title — «عايز أزود المسمي الوظيفى لكل أسم بيظهر»: on a result row a second
 // line under the name, as IT's `EmployeePicker` writes where a person works; on a chip, after the
-// name in the chip's quieter tone, so a chip stays one line.
+// name in the chip's quieter tone, so a chip stays one line. Where names are joined into a sentence
+// (a folder's «مشارك مع») `personLabel` writes each as «الاسم (المسمى)».
 import { useState } from 'react';
 import { type CompliancePersonDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -32,6 +33,16 @@ export const jobTitleName = (person: CompliancePersonDto, locale: Locale): strin
   return locale === 'en' && person.jobTitle.en.trim() !== ''
     ? person.jobTitle.en
     : person.jobTitle.ar;
+};
+
+/**
+ * A name as a sentence lists it among others: «الاسم (المسمى)», as the family writes one fact after
+ * each name of a list joined by «، » (HR announcements' preview sample); the name alone with no
+ * title on file.
+ */
+export const personLabel = (person: CompliancePersonDto, locale: Locale): string => {
+  const title = jobTitleName(person, locale);
+  return title === null ? personName(person) : `${personName(person)} (${title})`;
 };
 
 /** Green when the person can sign in now, red when they cannot — on a row and on a chip alike. */

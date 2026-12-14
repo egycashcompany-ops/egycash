@@ -47,7 +47,7 @@ class FileCategoryService {
     return doc;
   }
 
-  async update(id: string, input: UpdateFileCategory, by: string): Promise<FileCategoryDoc> {
+  async update(id: string, input: UpdateFileCategory, by: string | null): Promise<FileCategoryDoc> {
     const before = await fileCategoryRepository.getById(id);
     const set: Record<string, unknown> = {};
     if (input.name !== undefined) set.name = input.name;

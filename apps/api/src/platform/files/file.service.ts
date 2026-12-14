@@ -725,6 +725,16 @@ class FileService {
   }
 
   /**
+   * `readBuffer` for bytes that only pass through to a response: the same checks, but the file is
+   * never whole in memory. A batch's PDF or ZIP is hundreds of megabytes.
+   */
+  async openStream(ctx: AuthContext, id: string): Promise<{ doc: FileDoc; stream: NodeJS.ReadableStream }> {
+    const doc = await fileRepository.getById(id);
+    await this.authorizeDownload(ctx, doc);
+    return { doc, stream: await getStorageProvider().getStream(doc.storage.key) };
+  }
+
+  /**
    * Byte read for a document a MODULE owns and serves through its own endpoint.
    *
    * The difference from `readBuffer` is one rule, and only one: the generic file-level grant

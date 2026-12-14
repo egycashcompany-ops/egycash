@@ -144,6 +144,10 @@ const READS_ARABIC_FIGURES: Readonly<Record<string, readonly string[]>> = {
     'const latin = value.trim().replace(ARABIC_DIGITS, (d) => String(d.charCodeAt(0) - 0x0660));',
     'const time = /^(\\d{1,2})\\s*[:.٫]\\s*(\\d{2})/.exec(latin);',
   ],
+  // A typed national ID on «إضافة شخص للكشف», folded to Latin before it is checked (decision 4).
+  'modules/hr/recruitment/evaluation-batches/components/ManualEntryDialog.tsx': [
+    'v.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));',
+  ],
   // A typed coordinate's Arabic decimal mark, folded to a point before it is read.
   'modules/hr/attendance/mobile/lib/area-geometry.ts': [".replace(/[٫]/g, '.')"],
   // A column filter's search and a cell's sort key: the Arabic marks folded to Latin.

@@ -20,7 +20,7 @@ import { useAppSelector } from '../../../../../store';
 import { PageContainer, PageHeader } from '../../../../../platform/layout/PageContainer';
 import { Card, CardBody, CardHeader } from '../../../../../shared/ui/Card';
 import { Button } from '../../../../../shared/ui/Button';
-import { Can } from '../../../../../platform/rbac/Can';
+import { Can, useCan } from '../../../../../platform/rbac/Can';
 import { Combobox } from '../../../../../shared/ui/Combobox';
 
 /** The governorates as the applicant form offers them. */
@@ -32,7 +32,7 @@ const withTyped = (options: readonly string[], value: string): string[] =>
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Field, Input, Select } from '../../../../../shared/ui/form';
 import { DataTable, type Column } from '../../../../../shared/ui/DataTable';
-import { EditIcon, PlusIcon } from '../../../../../shared/ui/icons';
+import { EditIcon, EyeIcon, PlusIcon, TrashIcon } from '../../../../../shared/ui/icons';
 import { BulkActionBar } from '../../../../../shared/ui/BulkActionBar';
 import { useTableSelection } from '../../../../../shared/ui/useTableSelection';
 import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
@@ -43,6 +43,8 @@ import { downloadRecruitmentFile, fileDownloadTicket } from '../../applicants/ap
 import { IdCardHoverIcon } from '../../applicants/components/IdCardHoverIcon';
 import { BatchItemBadge, BatchPackageBadge, BatchStatusBadge } from '../components/BatchStatusBadge';
 import { GenerateBatchDialog } from '../components/GenerateBatchDialog';
+import { ManualEntryDialog } from '../components/ManualEntryDialog';
+import { ManualEntryActivity } from '../components/ManualEntryActivity';
 import {
   useBulkBatchItems,
   useCancelEvaluationBatch,
@@ -51,6 +53,8 @@ import {
   useEvaluationBatch,
   useIssueEvaluationBatch,
   useRemoveBatchItem,
+  useRefreshManualEntryActivity,
+  useRemoveBatchManualEntry,
   useRetryBatchPackage,
   useSetBatchItemAddress,
   useSetBatchItemMotherName,
@@ -102,6 +106,16 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   const [address, setAddress] = useState({ line1: '', city: '', governorate: '' });
   // Until the batch is issued its membership is open: more eligible applicants can join it.
   const [addOpen, setAddOpen] = useState(false);
+  // «إضافة شخص للكشف» — somebody put on THIS security-check list by hand (never an applicant).
+  const [manualOpen, setManualOpen] = useState(false);
+  const removeManual = useRemoveBatchManualEntry(id);
+  const refreshManualActivity = useRefreshManualEntryActivity(id);
+  // Each with its own key (on top of the batch's own rules): putting people on the list and taking
+  // them off; seeing their card photo; and «السجل» of both, for either holder or an audit reader.
+  const can = useCan();
+  const mayAddToList = can('securityCheck.addToList');
+  const mayViewManualCard = can('securityCheck.viewIdCard');
+  const seesManualActivity = mayAddToList || mayViewManualCard || can('auditLog.view');
 
   const items = useMemo(() => batch?.items ?? [], [batch]);
   const rowIds = useMemo(() => items.filter((i) => i.result !== 'voided').map((i) => i.applicantId), [items]);
@@ -375,6 +389,12 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
         ]}
         actions={
           <div className="flex flex-wrap gap-2">
+            {isSecurityCheck && !terminal && mayAddToList && (
+              <Button variant="secondary" onClick={() => setManualOpen(true)}>
+                <PlusIcon className="h-4 w-4" />
+                {t('batches.manual.open')}
+              </Button>
+            )}
             {isDraft && (
               <Button variant="secondary" onClick={() => setAddOpen(true)}>
                 <PlusIcon className="h-4 w-4" />
@@ -642,6 +662,85 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
           rowKey={(i) => i.applicantId}
           empty={t('batches.items.empty')}
         />
+
+        {isSecurityCheck && (batch.manualEntries ?? []).length > 0 && (
+          <Card>
+            <CardHeader
+              title={t('batches.manual.listTitle', { n: batch.manualEntries.length })}
+              description={t('batches.manual.listHint')}
+            />
+            <CardBody padded={false}>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">
+                    <tr>
+                      <th className="px-3 py-2 text-start font-medium">#</th>
+                      <th className="px-3 py-2 text-start font-medium">{t('batches.manual.name')}</th>
+                      <th className="px-3 py-2 text-start font-medium">{t('batches.columns.position')}</th>
+                      <th className="px-3 py-2 text-start font-medium">{t('batches.columns.nationalId')}</th>
+                      <th className="px-3 py-2 text-start font-medium">{t('batches.incomplete.line1')}</th>
+                      <th className="px-3 py-2 text-start font-medium">{t('batches.columns.motherName')}</th>
+                      <th className="px-3 py-2" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {batch.manualEntries.map((e, n) => (
+                      <tr key={e.id}>
+                        <td className="px-3 py-2 tabular-nums text-slate-500">{batch.counts.total - batch.counts.voided + n + 1}</td>
+                        <td className="px-3 py-2 font-medium">
+                          {e.name}
+                          <span className="ms-2 inline-block whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-900/60 dark:text-sky-200">
+                            {t('batches.manual.badge')}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2">{e.position ?? '—'}</td>
+                        <td className="px-3 py-2 font-mono text-xs" dir="ltr">{e.nationalIdMasked}</td>
+                        <td className="px-3 py-2">{e.address}</td>
+                        <td className="px-3 py-2">{e.motherName}</td>
+                        <td className="px-3 py-2">
+                          <div className="flex justify-end gap-1">
+                            {e.cardFileId !== null && mayViewManualCard && (
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                title={t('batches.manual.viewCard')}
+                                aria-label={`${t('batches.manual.viewCard')} — ${e.name}`}
+                                onClick={() => {
+                                  // Opening the card is itself audited — «السجل» shows it.
+                                  void openFile(e.cardFileId as string).then(refreshManualActivity);
+                                }}
+                              >
+                                <EyeIcon className="h-4 w-4" />
+                              </Button>
+                            )}
+                            {!terminal && mayAddToList && (
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                title={t('batches.manual.remove')}
+                                aria-label={`${t('batches.manual.remove')} — ${e.name}`}
+                                loading={removeManual.isPending && removeManual.variables?.entryId === e.id}
+                                onClick={() => {
+                                  if (window.confirm(t('batches.manual.removeConfirm', { name: e.name }))) {
+                                    void removeManual.mutateAsync({ entryId: e.id, version: batch.version });
+                                  }
+                                }}
+                              >
+                                <TrashIcon className="h-4 w-4 text-red-600 dark:text-red-400" />
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardBody>
+          </Card>
+        )}
+
+        {isSecurityCheck && seesManualActivity && <ManualEntryActivity batchId={batch.id} />}
       </div>
 
       <Dialog
@@ -801,6 +900,16 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
           </Select>
         </Field>
       </Dialog>
+
+      {isSecurityCheck && !terminal && mayAddToList && (
+        <ManualEntryDialog
+          batchId={batch.id}
+          version={batch.version}
+          open={manualOpen}
+          rebuilds={isIssued}
+          onClose={() => setManualOpen(false)}
+        />
+      )}
 
       {isDraft && (
         <GenerateBatchDialog

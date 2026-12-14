@@ -122,7 +122,7 @@ export const computeAlarm = (input: AlarmInput): AlarmResult => {
   return { level, remainingKm, sinceServiceKm, noAlarmReason: null };
 };
 
-/** Every ACTIVE live car — id, code and make — in one read (see `activeForAlarm`). */
+/** Every ACTIVE live car — id, code, make and branch — in one read (see `activeForAlarm`). */
 const allActiveVehicles = () => fleetVehicleRepository.activeForAlarm();
 
 /** A catalog entry or a make by id, as the card names it — `null` when it is not there at all. */
@@ -352,6 +352,8 @@ export const computeAlarms = async (): Promise<FleetMaintenanceAlarmDto[]> => {
     return {
       vehicleId: id,
       code: vehicle.code,
+      // The CAR's branch today, read with the car — the branch the dashboard counts it under.
+      branchId: vehicle.branchId == null ? null : String(vehicle.branchId),
       level: result.level,
       remainingKm: result.remainingKm,
       sinceServiceKm: result.sinceServiceKm,

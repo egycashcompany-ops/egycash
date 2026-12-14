@@ -510,7 +510,8 @@ describe('«نظرة عامة» — the action centre', () => {
   });
 
   it('keeps the figures the retired «التنبيهات» said on the alarm and crew lines — nobody loses one', () => {
-    // The cars approaching the limit (yellow), opening their own board; under a branch, their codes.
+    // The cars approaching the limit (yellow), opening their own board; under a branch, on that
+    // branch as `branch` — never the level's cars as codes (owner 2026-12-08).
     const alarm = row(html, 'maintenanceRed');
     expect(text(alarm)).toContain(
       ar('fleet.dash.overview.actions.line.maintenanceRed.sub', { count: '1' }),
@@ -536,8 +537,13 @@ describe('«نظرة عامة» — the action centre', () => {
       },
     });
     expect(hrefOf(row(branched, 'maintenanceRed'), 'maintenanceAlarm.yellow')).toEqual([
-      '/fleet/maintenance-alarms?level=yellow&vehicleCodes=207,208',
+      `/fleet/maintenance-alarms?level=yellow&branch=${B1}`,
     ]);
+    expect(hrefOf(branched, 'maintenanceAlarm.red')).toEqual([
+      `/fleet/maintenance-alarms?level=red&branch=${B1}`,
+    ]);
+    // The red cars are still NAMED on the line, from the codes the server sends.
+    expect(text(row(branched, 'maintenanceRed'))).toContain('101');
     const none = page('/fleet?tab=overview', {
       now: {
         ...NOW,
@@ -572,19 +578,30 @@ describe('«نظرة عامة» — the action centre', () => {
     expect(text(row(other, 'crewAbsent'))).not.toContain('تمت تغطية');
   });
 
-  it('has no button where no exact list exists: the red codes over 50 under a branch', () => {
-    const codes = Array.from({ length: 51 }, (_, i) => String(400 + i));
+  it('opens the board on the branch even past 50 red cars — the link carries `branch`, not codes', () => {
+    // Over 50 red cars the server sends no codes for that level (`[]`): the line names no car, and
+    // its «فتح» still opens the board on the branch's red cars (it used to have no button).
     const branched = page('/fleet?tab=overview', {
       now: {
         ...NOW,
         branchId: B1,
         scopeBranches: [CAIRO_BRANCH],
-        maintenanceAlarm: { ...need(NOW.maintenanceAlarm), codes: { red: codes, yellow: [] } },
+        maintenanceAlarm: {
+          ...need(NOW.maintenanceAlarm),
+          red: 60,
+          codes: { red: [], yellow: [] },
+        },
       },
     });
     expect(branched).toContain('data-dash-action="maintenanceRed"');
-    expect(branched).not.toContain('data-dash-action-open="maintenanceRed"');
-    expect(hrefOf(branched, 'maintenanceAlarm.red')).toEqual([]);
+    expect(branched).toContain('data-dash-action-open="maintenanceRed"');
+    expect(hrefOf(branched, 'maintenanceAlarm.red')).toEqual([
+      `/fleet/maintenance-alarms?level=red&branch=${B1}`,
+    ]);
+    // `CarChip`'s own face (dash-kit): none on the line.
+    expect(row(branched, 'maintenanceRed'), 'no car chip').not.toContain(
+      'mx-0.5 inline-flex items-center gap-1 rounded-md',
+    );
   });
 
   it('counts EXACTLY the custody dashboard’s banner lines, from the one hook (D3)', () => {

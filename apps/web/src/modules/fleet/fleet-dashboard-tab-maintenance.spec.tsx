@@ -682,14 +682,17 @@ describe('«إنذارات الصيانة بالكيلومتر» — the page’
     expect(text(alarmRowOf(table, '290'))).toContain('—');
   });
 
-  it('opens each row on the alarms board, that car at its level', () => {
+  it('opens each row on the alarms board, that car alone at the level it has NOW', () => {
+    // «فتح» names the car and nothing else (owner 2026-12-08, D3): the dashboard's row may be
+    // minutes old, and a stale level would open the board on no car.
     const rows = hrefOf(table, 'maintenanceAlarm.row').map(parse);
     expect(rows).toHaveLength(8);
     expect(rows[0]?.pathname).toBe('/fleet/maintenance-alarms');
-    expect(rows[0]?.params.get('level')).toBe('red');
+    expect(rows[0]?.params.has('level')).toBe(false);
     expect(rows[0]?.params.get('vehicleCodes')).toBe('247');
-    expect(rows[2]?.params.get('level')).toBe('yellow');
+    expect(rows[2]?.params.has('level')).toBe(false);
     expect(rows[2]?.params.get('vehicleCodes')).toBe('305');
+    for (const row of rows) expect([...(row?.params.keys() ?? [])]).toEqual(['vehicleCodes']);
     expect(text(alarmRowOf(table, '247'))).toContain('فتح');
   });
 
@@ -716,7 +719,10 @@ describe('«إنذارات الصيانة بالكيلومتر» — the page’
     expect(text(kpi(many, 'yellow'))).toContain('40 سيارة');
   });
 
-  it('under a branch: the links carry the branch’s cars; over the screens’ 50 codes, none', () => {
+  it('under a branch: the links carry the branch as `branch` — never the level’s cars as codes', () => {
+    // The alarms board filters «الفرع» itself now (owner 2026-12-08), so ticking the other level
+    // there still shows the branch's cars, and a level with more cars than the screens' 50 codes
+    // still has its link.
     const codes = { red: ['247', '188'], yellow: ['305', '214', '122', '318', '167', '290'] };
     const branch = tab({
       now: {
@@ -727,14 +733,17 @@ describe('«إنذارات الصيانة بالكيلومتر» — the page’
       },
     });
     const [red] = hrefOf(kpi(branch, 'red'), 'maintenanceAlarm.red').map(parse);
-    expect(red?.params.get('vehicleCodes')).toBe('247,188');
+    expect(red?.params.get('level')).toBe('red');
+    expect(red?.params.get('branch')).toBe(B1);
+    expect(red?.params.has('vehicleCodes')).toBe(false);
+    const [yellow] = hrefOf(kpi(branch, 'yellow'), 'maintenanceAlarm.yellow').map(parse);
+    expect(yellow?.params.get('level')).toBe('yellow');
+    expect(yellow?.params.get('branch')).toBe(B1);
     const [all] = hrefOf(block(branch, 'alarms'), 'maintenanceAlarm.all').map(parse);
     expect(all?.params.get('level')).toBe('red,yellow');
-    expect((all?.params.get('vehicleCodes') ?? '').split(',').sort()).toEqual(
-      [...codes.red, ...codes.yellow].sort(),
-    );
-    // 51 yellow cars: that level's list is over the cap (the server sends none), so neither its
-    // figure nor the foot opens a list — the counts stand, unlinked.
+    expect(all?.params.get('branch')).toBe(B1);
+    expect(all?.params.has('vehicleCodes')).toBe(false);
+    // 51 yellow cars (the server sends no codes over 50): the figure and the foot still link.
     const over = tab({
       now: {
         ...NOW,
@@ -743,10 +752,31 @@ describe('«إنذارات الصيانة بالكيلومتر» — the page’
         maintenanceAlarm: { ...ALARM, yellow: 51, codes: { red: codes.red, yellow: [] } },
       },
     });
-    expect(hrefOf(kpi(over, 'yellow'), 'maintenanceAlarm.yellow')).toEqual([]);
-    expect(hrefOf(block(over, 'alarms'), 'maintenanceAlarm.all')).toEqual([]);
-    expect(block(over, 'alarms')).toContain('data-maint-alarms-all="plain"');
+    const [overYellow] = hrefOf(kpi(over, 'yellow'), 'maintenanceAlarm.yellow').map(parse);
+    expect(overYellow?.params.get('level')).toBe('yellow');
+    expect(overYellow?.params.get('branch')).toBe(B1);
+    const [overAll] = hrefOf(block(over, 'alarms'), 'maintenanceAlarm.all').map(parse);
+    expect(overAll?.params.get('level')).toBe('red,yellow');
+    expect(overAll?.params.get('branch')).toBe(B1);
+    expect(block(over, 'alarms')).not.toContain('data-maint-alarms-all="plain"');
     expect(text(block(over, 'alarms'))).toContain('كل إنذارات الصيانة (53)');
+  });
+
+  it('a reader whose reach holds no branch: the counts stand, unlinked; a row still opens its car (D21)', () => {
+    const none = tab({
+      now: {
+        ...NOW,
+        branchId: null,
+        scopeBranches: [],
+        maintenanceAlarm: { ...ALARM, codes: { red: [], yellow: [] } },
+      },
+    });
+    expect(hrefOf(kpi(none, 'red'), 'maintenanceAlarm.red')).toEqual([]);
+    expect(hrefOf(kpi(none, 'yellow'), 'maintenanceAlarm.yellow')).toEqual([]);
+    expect(hrefOf(block(none, 'alarms'), 'maintenanceAlarm.all')).toEqual([]);
+    expect(block(none, 'alarms')).toContain('data-maint-alarms-all="plain"');
+    const rows = hrefOf(block(none, 'alarms'), 'maintenanceAlarm.row').map(parse);
+    expect(rows[0]?.params.get('vehicleCodes')).toBe('247');
   });
 
   it('says so when no car is in alarm', () => {

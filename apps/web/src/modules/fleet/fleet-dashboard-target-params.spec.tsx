@@ -934,9 +934,11 @@ describe('/fleet/maintenance reads the visits that LEFT the workshop (exits)', (
 const alarm = (
   code: string,
   level: FleetMaintenanceAlarmDto['level'],
+  branchId: string | null = null,
 ): FleetMaintenanceAlarmDto => ({
   vehicleId: `v${code}`,
   code,
+  branchId,
   level,
   remainingKm: level === 'red' ? -100 : level === 'yellow' ? 500 : 4000,
   sinceServiceKm: 4000,
@@ -957,10 +959,15 @@ const alarm = (
 const alarmCodes = (route: string): string[] => {
   const qc = client();
   // The board's ONE read (`fleetKeys.alarms`), fetched whole: the screen narrows it to the link's
-  // levels and codes.
+  // levels, branches and codes. 247 and 305 are b1's cars, 188 and 152 b2's.
   qc.setQueryData(
     ['fleet', 'alarms'],
-    [alarm('247', 'red'), alarm('188', 'red'), alarm('305', 'yellow'), alarm('152', 'none')],
+    [
+      alarm('247', 'red', 'b1'),
+      alarm('188', 'red', 'b2'),
+      alarm('305', 'yellow', 'b1'),
+      alarm('152', 'none', 'b2'),
+    ],
   );
   const html = mount(
     qc,
@@ -981,22 +988,33 @@ describe('/fleet/maintenance-alarms reads the levels and the car «الصيان�
       '247',
       '305',
     ]);
-    // …under a branch, the branch's cars of both levels by code.
+    // …under a branch, the branch's cars of both levels — the branch as `branch`, not as codes.
+    expect(alarmCodes('/fleet/maintenance-alarms?level=red,yellow&branch=b1').sort()).toEqual([
+      '247',
+      '305',
+    ]);
+    expect(alarmCodes('/fleet/maintenance-alarms?level=red&branch=b1')).toEqual(['247']);
+    // An old bookmark of the branch's cars by code still reads as it says.
     expect(
       alarmCodes('/fleet/maintenance-alarms?level=red,yellow&vehicleCodes=247,305').sort(),
     ).toEqual(['247', '305']);
   });
 
-  it('«فتح» on a row: that car alone, at its level', () => {
+  it('«فتح» on a row: that car alone, at whatever level it has now', () => {
+    expect(alarmCodes('/fleet/maintenance-alarms?vehicleCodes=247')).toEqual(['247']);
+    expect(alarmCodes('/fleet/maintenance-alarms?vehicleCodes=305')).toEqual(['305']);
+    // An old link that still carries a level reads exactly as it says.
     expect(alarmCodes('/fleet/maintenance-alarms?level=red&vehicleCodes=247')).toEqual(['247']);
     expect(alarmCodes('/fleet/maintenance-alarms?level=yellow&vehicleCodes=247')).toEqual([]);
   });
 
-  it('remembers both and reads them in its own source', () => {
+  it('remembers the levels and the branch — never the one car — and reads all three', () => {
     expect(remembered('MaintenanceAlarmsPage.tsx')).toEqual(
-      expect.arrayContaining(['level', 'vehicleCodes']),
+      expect.arrayContaining(['level', 'branch']),
     );
+    expect(remembered('MaintenanceAlarmsPage.tsx')).not.toContain('vehicleCodes');
     expect(readsInSource('MaintenanceAlarmsPage.tsx', 'level')).toBe(true);
+    expect(readsInSource('MaintenanceAlarmsPage.tsx', 'branch')).toBe(true);
     expect(readsInSource('MaintenanceAlarmsPage.tsx', 'vehicleCodes')).toBe(true);
   });
 });

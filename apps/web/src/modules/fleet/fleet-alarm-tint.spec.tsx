@@ -119,6 +119,7 @@ const MONTH = currentMonthRange(new Date());
 const alarm = (over: Partial<FleetMaintenanceAlarmDto> = {}): FleetMaintenanceAlarmDto => ({
   vehicleId: VEHICLE,
   code: '150',
+  branchId: null,
   level: 'red' as FleetAlarmLevel,
   remainingKm: -250,
   sinceServiceKm: 5250,

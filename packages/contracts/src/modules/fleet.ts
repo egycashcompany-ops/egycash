@@ -980,6 +980,16 @@ export interface FleetOdometerLogDto {
    * history stays readable. For a row with no `vehicleId` it is the code the old book wrote.
    */
   vehicleCode: string | null;
+  /**
+   * The CAR's «الفرع» (`vehicle.branchId`) — «إضافة بيان الفرع فى شاشة العدادات + الفلتر».
+   *
+   * Read off the registry for the row like `vehicleCode`, so it names the branch the car is
+   * assigned to TODAY: a car that moved shows its old readings under its new branch, as on the
+   * workshop register, and it is the same branch the `branchIds` filter matches. A soft-deleted
+   * car keeps its branch. `null` for a reading kept from the old book on a car the registry never
+   * had, and for a car with no branch on file.
+   */
+  branchId: string | null;
   date: string;
   /**
    * `null` = A DAY RECORDED WITH NO READING — «سيبوا فاضى». A day missed between two readings can
@@ -1386,6 +1396,14 @@ export interface FleetAlarmUncountedVisitDto {
 export interface FleetMaintenanceAlarmDto {
   vehicleId: string;
   code: string;
+  /**
+   * The CAR's «الفرع» (`vehicle.branchId`) TODAY — «عاوز الفرع اللى العربيه متعينه عليه».
+   *
+   * Read with the car, so the board names and filters the branch the car is assigned to now, in
+   * the browser like `level`, and the dashboard's links carry `branch` rather than a list of the
+   * level's cars. `null` when the car has no branch on file.
+   */
+  branchId: string | null;
   level: FleetAlarmLevel;
   /** interval − (latest reading − reading at last alarm-counting service); null = no rule/data. */
   remainingKm: number | null;

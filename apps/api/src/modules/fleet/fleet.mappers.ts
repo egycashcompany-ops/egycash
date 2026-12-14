@@ -182,6 +182,9 @@ export const toOdometerLogDto = (
   id: String(doc._id),
   vehicleId: vehicleIdOf(doc),
   vehicleCode: codeOr(doc, vehicleCode),
+  // The car's «الفرع» today is joined off the registry by the odometer service and set by its
+  // controller on every row it answers; a row mapped anywhere else carries none.
+  branchId: null,
   date: iso(doc.date),
   outReading: doc.outReading,
   inReading: doc.inReading,

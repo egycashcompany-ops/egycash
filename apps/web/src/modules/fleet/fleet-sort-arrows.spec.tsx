@@ -200,14 +200,31 @@ describe('«المذكرات» and «سجل العهدة» order on the server',
 });
 
 describe('the three WHOLE boards order what they already hold', () => {
-  it('offers the alarms board an arrow on each of its five columns', () => {
-    arrowed('pages/MaintenanceAlarmsPage.tsx', [
-      'code',
-      'level',
-      'sinceServiceKm',
-      'remainingKm',
-      'lastServiceAt',
-    ]);
+  /** The alarms board's arrowed columns — «الفرع» has none, as on «الصيانة». */
+  const ALARM_ARROWS = [
+    'code',
+    'level',
+    'sinceServiceKm',
+    'daysWithoutReading',
+    'remainingKm',
+    'lastServiceAt',
+  ] as const;
+
+  it('offers the alarms board an arrow on each of its six columns', () => {
+    arrowed('pages/MaintenanceAlarmsPage.tsx', ALARM_ARROWS);
+    expect(column(code('pages/MaintenanceAlarmsPage.tsx'), 'branch')).not.toContain('sortable');
+  });
+
+  it('and every arrow on it sorts by something — «أيام بدون قراءة» by the days (D5)', () => {
+    // An arrow with no sort value orders by nothing: a click dropped the triage order and sorted
+    // every car as `null`. Each arrowed key has its own line in `alarmSortValue`.
+    const source = code('pages/MaintenanceAlarmsPage.tsx');
+    const value = source.slice(
+      source.indexOf('const alarmSortValue'),
+      source.indexOf('return null;\n};', source.indexOf('const alarmSortValue')),
+    );
+    for (const key of ALARM_ARROWS) expect(value, key).toContain(`if (key === '${key}')`);
+    expect(source).toContain("if (key === 'daysWithoutReading') return alarm.daysWithoutReading;");
   });
 
   it('orders the custody ledger’s per-car summary — every car, already whole — in the browser', () => {

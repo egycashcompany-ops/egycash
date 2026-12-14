@@ -5,8 +5,9 @@
 //   • the review count shows only when there is something to review, and nothing is printed while
 //     the answer is in flight;
 //   • `type`, `operation` and `branch` (the dashboard's links) are read from the address bar, reach
-//     both requests as `typeIds` / `operationIds` / `branchIds`, show their controls while they
-//     narrow, and are remembered with the other filters.
+//     both requests as `typeIds` / `operationIds` / `branchIds`, and are remembered with the other
+//     filters; «الفرع» is always on the bar («إضافة بيان الفرع فى شاشة العدادات + الفلتر»), the type
+//     and the operation show their controls only while THEY narrow.
 //
 // Node environment, no DOM: markup is rendered with `renderToStaticMarkup` over seeded caches.
 import { readFileSync } from 'node:fs';
@@ -54,6 +55,7 @@ const log = (o: Partial<FleetOdometerLogDto> = {}): FleetOdometerLogDto => ({
   id: 'o1',
   vehicleId: 'v1',
   vehicleCode: '150',
+  branchId: null,
   date: `${MONTH.from}T00:00:00.000Z`,
   outReading: 150_000,
   inReading: 150_250,
@@ -220,10 +222,35 @@ describe('`type`, `operation`, `branch` — the vehicle set a dashboard link car
     );
   });
 
-  it('shows its three controls only while it narrows the screen', () => {
+  it('shows type and operation only while THEY narrow; «الفرع» is always on the bar', () => {
     const make = t('fleet.vehicles.filters.short.make');
+    const branch = `aria-label="${t('recruitment.filters.branch')}"`;
     expect(render(route, client(NARROWED))).toContain(make);
-    expect(render('/fleet/odometer', client(FILTERS))).not.toContain(make);
+    expect(render(route, client(NARROWED))).toContain(branch);
+    const bare = render('/fleet/odometer', client(FILTERS));
+    expect(bare).not.toContain(make);
+    expect(bare, 'the branch filter on a bare visit').toContain(branch);
+  });
+
+  it('a branch alone: its filter, sent as `branchIds` — and no empty type or operation control', () => {
+    // Seeded ONLY under `{ branchIds: [B1] }`: the rows and the total render only if the page asks so.
+    const branchOnly: OdometerSummaryParams = { ...FILTERS, branchIds: [B1] };
+    const markup = render(
+      `/fleet/odometer?branch=${B1}`,
+      client(branchOnly, summary({ km: 555, invalidRows: 0 })),
+    );
+    expect(markup).toContain('150,000');
+    expect(textOf(markup, 'data-odometer-total')).toBe(
+      t('fleet.odometer.summary.total', { km: '555' }),
+    );
+    expect(markup).toContain(`aria-label="${t('recruitment.filters.branch')}"`);
+    expect(markup, 'no type control').not.toContain(t('fleet.vehicles.filters.short.make'));
+    expect(markup, 'no operation control').not.toContain(
+      t('fleet.vehicles.filters.short.operation'),
+    );
+    expect(markup, 'and no nameless chip').not.toContain('data-vehicle-set-chip');
+    // …and the types list is not asked for a branch alone.
+    expect(SOURCE).toContain('useVehicleTypeOptions(narrowedByKind && sets.types)');
   });
 
   it('names the type and operation only for a reader of their lists; else nameless chips', () => {

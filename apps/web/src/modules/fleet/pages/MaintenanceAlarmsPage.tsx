@@ -1,12 +1,16 @@
 // Maintenance alarms (FW-6, legacy /cars_alarm): the FR-3 projection exactly as the server
 // derives it per request — remaining = interval − (latest reading − counter at last counting
 // service) — nothing recomputed here. The projection takes no query at all and answers with the
-// WHOLE board, so both filters are client-side over live data; triage order is red first,
+// WHOLE board, so all three filters are client-side over live data; triage order is red first,
 // most-overdue first.
 //
-// Both filters take more than one answer, because both questions usually have more than one:
-// "which cars am I chasing?" is a shortlist, and "which alarms?" is «أحمر وأصفر, not the quiet
-// ones». Within a filter the answers are OR'd; the two filters AND together.
+// Every filter takes more than one answer, because every question usually has more than one:
+// "which cars am I chasing?" is a shortlist, "which branch?" can be two, and "which alarms?" is
+// «أحمر وأصفر, not the quiet ones». Within a filter the answers are OR'd; the filters AND together.
+//
+// «عاوز الفرع اللى العربيه متعينه عليه» (owner 2026-12-08): «الفرع» is the CAR's branch today, a
+// column right after the car and a filter on the bar, as on «الصيانة» — so a dashboard link names
+// the branch as `branch`, and ticking another level under it still shows the branch's cars.
 //
 // «حسن الui زى شاشة السيارات و السواقيين»: the drivers board's look — no page title, a bar with the
 // count and the Excel pill, the dark filter bar with an icon on every filter, and the vehicles
@@ -31,6 +35,9 @@ import { Spinner } from '../../../shared/ui/Spinner';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { errorMessage } from '../../../shared/lib/errors';
 import { cn } from '../../../shared/lib/cn';
+import { localized } from '../../../shared/lib/format';
+import { BranchFilterSelect } from '../../hr/recruitment/shared/BranchFilterSelect';
+import { useBranchNames } from '../../organization/shared/references';
 import { VehicleCodeFilter } from '../components/VehicleCodeFilter';
 import { saveSheet } from '../lib/fleet-sheet';
 import { latinDate, latinNumber } from '../lib/fleet-figures';
@@ -54,10 +61,37 @@ import { sortRows } from '../lib/sort-rows';
 import { BoardRemaining, BoardSinceCell } from '../components/AlarmFigureCell';
 import { useVehicleHoverCard } from '../components/VehicleHoverCard';
 
-/** Remembered across visits: this screen's filters. `page` is derived, never kept. */
-const REMEMBERED_FILTERS = ['level', 'vehicleCodes', 'sort'] as const;
+/**
+ * Remembered across visits: this screen's filters. `page` is derived, never kept.
+ *
+ * `vehicleCodes` is READ, never kept (D4, owner 2026-12-08: «أيوه صلّحهم كلهم»): it is how the
+ * dashboard's «فتح» and the odometer's reason card open the board on one car, and a car looked at
+ * once is not a view to come back to. What that costs: `useRememberedFilters` records the declared
+ * part of whatever address the reader ARRIVES on, so a one-car arrival records an empty view over
+ * the levels, branches and order kept before it — the next visit from the sidebar opens on every
+ * car. Keeping the earlier view instead would need a "do not record" option in the shared hook,
+ * and that is the owner's call.
+ */
+const REMEMBERED_FILTERS = ['level', 'branch', 'sort'] as const;
 
 const LEVEL_ORDER = { red: 0, yellow: 1, none: 2 } as const;
+
+/**
+ * The picked levels in TRIAGE order — «أحمر, أصفر» — whatever order they were ticked in.
+ *
+ * «أيوه افتحه وادمجه» (owner 2026-12-13), with the level button ALWAYS listing «أحمر, أصفر»: the
+ * shared `MultiSelect` names its picks in the order they were chosen, which is right for an open
+ * list and wrong for these three fixed words. So the board hands it the picks in this order, and
+ * writes them to the address in it, rather than changing that rule for every other screen. A value
+ * the board does not know keeps its place after the known ones.
+ */
+export const levelsInTriageOrder = (picked: readonly string[]): string[] => {
+  const rank = (level: string): number =>
+    Object.hasOwn(LEVEL_ORDER, level)
+      ? LEVEL_ORDER[level as keyof typeof LEVEL_ORDER]
+      : Object.keys(LEVEL_ORDER).length;
+  return [...picked].sort((a, b) => rank(a) - rank(b));
+};
 
 /**
  * What one column of one alarm is worth, for the order the reader clicked.
@@ -73,6 +107,8 @@ const alarmSortValue = (alarm: FleetMaintenanceAlarmDto, key: string): string | 
   if (key === 'level') return LEVEL_ORDER[alarm.level];
   if (key === 'sinceServiceKm') return alarm.sinceServiceKm;
   if (key === 'remainingKm') return alarm.remainingKm;
+  // «أيام بدون قراءة» — its arrow sorts by the days, as it says (it used to sort by nothing).
+  if (key === 'daysWithoutReading') return alarm.daysWithoutReading;
   if (key === 'lastServiceAt') {
     return alarm.lastServiceAt === null ? null : new Date(alarm.lastServiceAt).getTime();
   }
@@ -183,6 +219,8 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
   // exactly what it used to.
   const levels = csv(sp.get('level'));
   const vehicleCodes = csv(sp.get('vehicleCodes'));
+  // «الفرع» — the CAR's branch ids, several at once, matched in the browser like the level.
+  const branchIds = csv(sp.get('branch'));
   /**
    * The columns the board is read in, in the order they were clicked.
    *
@@ -205,14 +243,31 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
   };
 
   const alarmsQuery = useMaintenanceAlarms();
+  // «الفرع» — the CAR's branch, by the id the server reads with the car. Named from the list that
+  // also names INACTIVE branches: a car keeps the branch it was given after that branch is closed,
+  // and the active list alone would print a dash for a car that has one.
+  const branches = useBranchNames();
+  const branchName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const branch of branches.data ?? []) map.set(branch.id, localized(branch.name, locale));
+    return map;
+  }, [branches.data, locale]);
+  /** The car's branch by name, or `undefined` for a car with none (or an id no branch answers). */
+  const carBranch = (alarm: FleetMaintenanceAlarmDto): string | undefined =>
+    alarm.branchId == null ? undefined : branchName.get(alarm.branchId);
   /** True while the file is being written — the pill shows a spinner and takes no second press. */
   const [exporting, setExporting] = useState(false);
   const rows = useMemo(() => {
     const all = alarmsQuery.data ?? [];
     // An empty filter is not a filter: it asks nothing and keeps every row. A non-empty one keeps
-    // the rows matching ANY of its answers, and the two run in sequence, which is the AND.
+    // the rows matching ANY of its answers, and the three run in sequence, which is the AND.
     const shown = all
       .filter((alarm) => levels.length === 0 || levels.includes(alarm.level))
+      // A car with no branch on file is in no branch, so it never matches one.
+      .filter(
+        (alarm) =>
+          branchIds.length === 0 || (alarm.branchId != null && branchIds.includes(alarm.branchId)),
+      )
       // Whitespace and Latin case aside — the comparison the server's code filter makes.
       .filter(
         (alarm) =>
@@ -228,7 +283,7 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
       (a, b) =>
         (a.remainingKm ?? Number.POSITIVE_INFINITY) - (b.remainingKm ?? Number.POSITIVE_INFINITY),
     );
-  }, [alarmsQuery.data, levels.join(','), vehicleCodes.join(','), sortParam]);
+  }, [alarmsQuery.data, levels.join(','), branchIds.join(','), vehicleCodes.join(','), sortParam]);
 
   // Ascending, then descending, then out of the order altogether — and a column the table
   // is NOT sorted by joins the end of it rather than replacing what is there.
@@ -258,7 +313,7 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
    *
    * THE ROWS IN HAND ARE THE WHOLE ANSWER HERE, which is why this export does not fetch.
    * FR-3 takes no query and returns one row per vehicle for the entire fleet — there is no
-   * `meta`, no page and no second request to walk. Both filters and the sort run in the browser
+   * `meta`, no page and no second request to walk. Every filter and the sort run in the browser
    * over every row the projection sent, so `rows` already IS «اللى الفلتر عامله»: the file and
    * the board hold the same set, in the same triage order the reader is looking at.
    *
@@ -273,6 +328,9 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
    * both land in the sheet as text that Excel cannot sort or sum, which is the one thing a reader
    * opens this file to do. The unit is already in the heading, and the sign keeps its meaning —
    * a negative «المتبقي» is exactly the overdue distance.
+   *
+   * «الفرع» right after the car, as on the screen: the CAR's branch by name, and an empty cell for
+   * a car with none on file, as on «الصيانة».
    */
   const exportSheet = async (): Promise<void> => {
     saveSheet({
@@ -280,6 +338,7 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
       serialHeader: t('fleet.violations.report.serial'),
       header: [
         t('fleet.odometer.columns.vehicle'),
+        t('fleet.vehicles.columns.branch'),
         t('fleet.alarms.columns.level'),
         t('fleet.vehicle.statusReason'),
         t('fleet.alarms.columns.sinceService'),
@@ -289,6 +348,7 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
       ],
       rows: rows.map((alarm) => [
         alarm.code,
+        carBranch(alarm) ?? '',
         // The screen's OWN vocabulary, read from the very list the filter dropdown is built
         // from — one table of the three words, not a second copy that could drift from it.
         levelOptions.find((option) => option.value === alarm.level)?.label ?? '',
@@ -328,6 +388,17 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
       sortable: true,
       header: t('fleet.odometer.columns.vehicle'),
       render: (alarm) => <AlarmCode alarm={alarm} />,
+    },
+    // «عاوز الفرع اللى العربيه متعينه عليه» — the CAR's branch today, right after the car, drawn
+    // exactly as «الصيانة» draws it: plain text, a dash for a car with none, and no arrow.
+    {
+      key: 'branch',
+      align: 'center',
+      header: t('fleet.vehicles.columns.branch'),
+      render: (alarm) => {
+        const name = carBranch(alarm);
+        return name === undefined ? DASH : <span>{name}</span>;
+      },
     },
     {
       key: 'level',
@@ -435,7 +506,7 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
           className="flex shrink-0 items-center justify-between gap-2"
           data-alarms-toolbar="true"
         >
-          {/* This board holds the WHOLE set — it has no paging at all and both its filters run in
+          {/* This board holds the WHOLE set — it has no paging at all and all its filters run in
               the browser over every row — so the rows in hand ARE the answer. One row is one car,
               so the count is said in cars. Nothing is drawn while the answer is in flight: a 0
               there would be a claim. */}
@@ -508,8 +579,8 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
         {/* The vehicles board's dark bar: an icon at every filter's start, one row on a computer. */}
         <div className={cn(DARK_FILTER_BAR, '[&_[role=listbox]]:animate-menu-in')}>
           <FilterBar
-            hasActiveFilters={levels.length > 0 || vehicleCodes.length > 0}
-            onClear={() => patch({ level: null, vehicleCodes: null })}
+            hasActiveFilters={levels.length > 0 || vehicleCodes.length > 0 || branchIds.length > 0}
+            onClear={() => patch({ level: null, vehicleCodes: null, branch: null })}
           >
             {/* The same control as every other screen — but fed from the BOARD it already holds
                 rather than a registry search, because this page is the whole fleet's alarms, not a
@@ -527,16 +598,35 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
                 }
               />
             </FilterWithIcon>
+            {/* «الفرع» — always on the bar, several at once, as on «الصيانة». `BranchFilterSelect`
+                takes no width of its own, so its trigger is sized from here. */}
+            <FilterWithIcon
+              icon={FILTER_ICON.branch}
+              tone="text-violet-600 dark:text-violet-300"
+              className="[&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between"
+            >
+              <BranchFilterSelect
+                clearable
+                value={branchIds}
+                onChange={(next) => patch({ branch: next.length === 0 ? null : next.join(',') })}
+              />
+            </FilterWithIcon>
+            {/* The picked levels by name — «أحمر, أصفر» — as on «العدادات», never a count that
+                reads as «every alarm», and always in triage order, whatever order they were
+                ticked in. Nothing picked still reads «كل الإنذارات». */}
             <FilterWithIcon icon={PATH.warn} tone="text-amber-700 dark:text-amber-300">
               <MultiSelect
                 clearable
                 fullWidth
+                showSelectedValues
                 density={TIGHT}
                 className="w-full"
                 label={t('fleet.alarms.allAlarms')}
                 options={levelOptions}
-                value={levels}
-                onChange={(next) => patch({ level: next.length === 0 ? null : next.join(',') })}
+                value={levelsInTriageOrder(levels)}
+                onChange={(next) =>
+                  patch({ level: next.length === 0 ? null : levelsInTriageOrder(next).join(',') })
+                }
               />
             </FilterWithIcon>
           </FilterBar>

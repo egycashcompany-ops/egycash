@@ -1,0 +1,57 @@
+// The «مسؤولو المواقف» settings endpoints, typed from the contracts (design §4.1).
+import {
+  type CreateStatusOfficerGroup,
+  type Paginated,
+  type PreviewStatusOfficerGroup,
+  type StatusOfficerGroupDto,
+  type StatusOfficerGroupPreviewDto,
+  type StatusOfficerNamedEmployeeDto,
+  type StatusOfficerPersonDto,
+  type UpdateStatusOfficerGroup,
+} from '@ecms/contracts';
+import { buildQuery, del, get, getPage, patch, post } from '../../../../shared/lib/api-client';
+
+const BASE = '/hr/attendance/status-officers';
+
+export const statusOfficerKeys = {
+  all: ['status-officers'] as const,
+  groups: ['status-officers', 'groups'] as const,
+  people: (search: string) => ['status-officers', 'people', search] as const,
+  employees: (search: string) => ['status-officers', 'employees', search] as const,
+  preview: (draft: PreviewStatusOfficerGroup) => ['status-officers', 'preview', draft] as const,
+};
+
+export const listStatusOfficerGroups = (): Promise<StatusOfficerGroupDto[]> =>
+  get<StatusOfficerGroupDto[]>(`${BASE}/groups`);
+
+/** Who a draft would select, without saving it — the same rule the officer's page reads. */
+export const previewStatusOfficerGroup = (
+  draft: PreviewStatusOfficerGroup,
+): Promise<StatusOfficerGroupPreviewDto> =>
+  post<StatusOfficerGroupPreviewDto>(`${BASE}/groups/preview`, draft);
+
+export const createStatusOfficerGroup = (
+  input: CreateStatusOfficerGroup,
+): Promise<StatusOfficerGroupDto> => post<StatusOfficerGroupDto>(`${BASE}/groups`, input);
+
+export const updateStatusOfficerGroup = (
+  id: string,
+  input: UpdateStatusOfficerGroup,
+): Promise<StatusOfficerGroupDto> => patch<StatusOfficerGroupDto>(`${BASE}/groups/${id}`, input);
+
+export const deleteStatusOfficerGroup = (id: string): Promise<void> =>
+  del<void>(`${BASE}/groups/${id}`);
+
+/** Active employee logins, searched on the server: the officer and manager pickers. */
+export const searchStatusOfficerPeople = (
+  search: string,
+): Promise<Paginated<StatusOfficerPersonDto>> =>
+  getPage<StatusOfficerPersonDto>(`${BASE}/people${buildQuery({ search, pageSize: 20 })}`);
+
+/** Employed staff, company-wide, searched on the server: the include and exclude pickers. */
+export const searchStatusOfficerEmployees = (
+  search: string,
+): Promise<Paginated<StatusOfficerNamedEmployeeDto>> =>
+  getPage<StatusOfficerNamedEmployeeDto>(
+    `${BASE}/employees${buildQuery({ search, pageSize: 20 })}`,
+  );

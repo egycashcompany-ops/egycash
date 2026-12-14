@@ -31,7 +31,7 @@ import { userService } from '../../src/platform/users';
 import { settingsService } from '../../src/platform/settings';
 import { getCache } from '../../src/infrastructure/redis/cache';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
-import { addDays, cairoToday } from '../../src/modules/hr/shared/business-date';
+import { addDays, cairoToday, leaveYearOf } from '../../src/modules/hr/shared/business-date';
 import { type AuthContext } from '../../src/shared/types';
 
 const PASSWORD = 'Str0ng#Pass!';
@@ -336,10 +336,21 @@ describe('grants (§4, L3) + eligibility preflight', () => {
   });
 
   it('previews days, balance-after and violations without writing', async () => {
+    // Up to seven days, two weeks out — but inside THIS year, whose balance the hire granted. Next
+    // year's is granted on 1 January, so from mid-December a span two weeks out drew on nothing
+    // and the preview rightly said so. The span then ends on 31 December and starts no sooner than
+    // the annual type's three days' notice. In the last days of December no such span holds a
+    // working day; that residue is the year-end grant's to answer, not this preview's.
+    const today = cairoToday();
+    const daysLeft = Math.round(
+      (Date.UTC(leaveYearOf(today), 11, 31) - today.getTime()) / 86_400_000,
+    );
+    const end = Math.min(20, daysLeft);
+    const start = Math.max(3, Math.min(14, end - 6));
     const res = await eligibility(manager.id, {
       typeId: typeId('ANNUAL'),
-      start: dayOffsetIso(14),
-      end: dayOffsetIso(20),
+      start: dayOffsetIso(start),
+      end: dayOffsetIso(end),
     });
     // A 7-calendar-day span holds at most 5 workdays (Fri+Sat excluded; holidays may trim more).
     expect(res.days).toBeGreaterThan(0);

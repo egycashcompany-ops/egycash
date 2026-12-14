@@ -399,6 +399,28 @@ its entry here in the same PR.
     can use and a broken name is not (`DataTable`'s new `nowrap`). The columns that hold a
     sentence — an address, a reason, how an incident ended, a note — say so for themselves and
     still wrap.
+- **«مسؤولو المواقف» — HR names who settles the days nobody punched, part 1 of 5: the groups**
+  ([design](docs/12-planning/attendance-status-officers-design.md) §4.1, §4.2, §10 PR 1). The owner,
+  2026-12-13: «فعايز بقى فى الـ HR يبقى فى صفحة Configuration للصفحة دى .. هنسميها مثلاً مسئولين
+  المواقف ومنها اقدر اختار مسئول مجموعة», «وممكن عادى يكون فى اكتر من مسئول لنفس المجموعة», and
+  «ok start with your recommendation».
+  - **The tab.** HR «الإعدادات» → «مسؤولو المواقف», after «ساعات العمل». A group has a name, one to 20
+    officers (active employee logins), a filter by branch, company department and section, job title
+    and direct manager, employees added and excluded by name, and an active switch. The editor
+    previews how many employees the group covers and the first names before it is saved; each card
+    shows the officers and the member count. Members are `(filter ∪ added) − excluded`, employed
+    people only, worked out when read, so a new hire who matches joins. An empty filter selects
+    nobody, never everybody.
+  - **Who may edit it.** A new key, `attendance.manageStatusOfficers` («إدارة مسؤولي المواقف»), and
+    only at organization scope: a group selects employees company-wide. On the first boot every role
+    and delegated grant holding `attendance.decideApprove` is given it once
+    (`go-live:hr-status-officer-grants:v1`), per the owner's D-SO-6. Nobody can add themselves as an
+    officer; a group another holder named them on stays theirs to edit.
+  - **Nothing else changes yet.** A group grants no access until part 3, which gives officers their
+    page; parts 2–5 are in the design's §10.
+  - The new collection, `hr_attendance_status_officer_groups`, is classified for the workforce reset
+    as kept configuration.
+
 - **«الطاقم الثابت للصراف الآلي» — the ATM standing crew, shown by itself on every day not yet saved**
   (`docs/12-planning/atm-crew-board.md` §22, S14). The owner, 2026-12-08: «/atm/crew-board عاوز اعمل
   منها الطاقم الثابت برضو», and, asked, «لا عاوزها زى الحركه كدا» (like Fleet's, not cash transfer's

@@ -473,6 +473,7 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // An announcement's visible life IS the recipients' inboxes.
   'hr.announcement': NOTIFICATION_KEYS,
   'hr.notificationRule': [['notification-rules']],
+  'hr.attendanceStatusOfficerGroup': [['status-officers']],
   'hr.applicant': recruitmentPipeline,
   'hr.applicantSource': [
     ['hr', 'applicant-sources'],

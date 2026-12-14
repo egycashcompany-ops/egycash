@@ -160,6 +160,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // review list refetches on its own reads.)
   'hr.attendanceArea': { permission: 'attendanceArea.view' },
   'hr.attendanceMobileDevice': { permission: 'attendanceMobileDevice.view' },
+  // «مسؤولو المواقف»: a group written, changed or deleted refreshes the settings tab for whoever may
+  // edit it — the one key that opens that tab (design §4.1).
+  'hr.attendanceStatusOfficerGroup': { permission: 'attendance.manageStatusOfficers' },
   'hr.holiday': { permission: 'workCalendar.manage' },
   'hr.leaveRequest': { permission: 'leave.view' },
   'hr.leaveType': { permission: 'leave.manageTypes' },

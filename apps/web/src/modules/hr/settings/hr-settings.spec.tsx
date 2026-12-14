@@ -73,8 +73,10 @@ describe('the bar', () => {
       'hiring-requirements',
       'announcements',
       'notification-rules',
-      // «الحضور» last: «ساعات العمل», the department working hours.
+      // «الحضور» last: «ساعات العمل», the department working hours, then «مسؤولو المواقف», who
+      // settles the days nobody punched for.
       'working-hours',
+      'status-officers',
     ]);
     for (const tab of HR_SETTINGS_HUB.tabs) {
       expect(html).toContain(`href="/hr-settings/${tab.key}"`);
@@ -171,6 +173,7 @@ describe('each screen leads back to «الإعدادات»', () => {
     'modules/hr/recruitment/evaluations/pages/EvaluationPhasesPage.tsx',
     'modules/hr/announcements/pages/ComposeAnnouncementPage.tsx',
     'modules/hr/notification-rules/pages/NotificationRulesPage.tsx',
+    'modules/hr/status-officers/pages/StatusOfficersPage.tsx',
   ])('%s', (page) => {
     expect(code(page)).toContain("{ label: t('hr.settings.title'), to: '/hr-settings' }");
   });

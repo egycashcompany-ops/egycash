@@ -50,6 +50,7 @@ const log = (
   id,
   vehicleId: CAR,
   vehicleCode: '295',
+  branchId: null,
   date: day(ymd),
   outReading: 25_581,
   inReading: 25_631,
@@ -85,6 +86,7 @@ const baseline = (o: Partial<FleetAlarmBaselineDto> = {}): FleetAlarmBaselineDto
 const alarm = (o: Partial<FleetMaintenanceAlarmDto> = {}): FleetMaintenanceAlarmDto => ({
   vehicleId: CAR,
   code: '295',
+  branchId: null,
   level: 'none',
   remainingKm: null,
   sinceServiceKm: null,

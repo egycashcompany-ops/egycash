@@ -77,6 +77,7 @@ const vehicle = {
 const alarm = (over: Partial<FleetMaintenanceAlarmDto> = {}): FleetMaintenanceAlarmDto => ({
   vehicleId: VEHICLE_ID,
   code: '200',
+  branchId: null,
   level: 'yellow',
   remainingKm: 500,
   sinceServiceKm: 9500,

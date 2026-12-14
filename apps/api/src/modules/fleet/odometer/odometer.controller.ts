@@ -21,14 +21,16 @@ type IdParam = { id: string };
 
 /**
  * A row as every odometer answer sends it: the mapper's DTO plus the row's «فارق عداد الصيانة»,
- * which the service computed for it (D1/D7). The mapper's own `serviceGapKm: null` is only its
- * default — the list, a recorded reading and a corrected one all carry the computed value.
+ * which the service computed for it (D1/D7), AND the car's «الفرع» today, which the service joined
+ * off the registry. The mapper's own `serviceGapKm: null` and `branchId: null` are only its
+ * defaults — the list, a recorded reading and a corrected one all carry the joined values.
  */
-const withGap = (
+const withJoins = (
   doc: FleetOdometerLogDoc,
   vehicleCode: string | null,
   serviceGapKm: number | null,
-): FleetOdometerLogDto => ({ ...toOdometerLogDto(doc, vehicleCode), serviceGapKm });
+  branchId: string | null,
+): FleetOdometerLogDto => ({ ...toOdometerLogDto(doc, vehicleCode), serviceGapKm, branchId });
 
 export const listOdometerLogs = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, ListFleetOdometerQuery>(req);
@@ -38,10 +40,11 @@ export const listOdometerLogs = async (req: Request, res: Response): Promise<voi
   ok<FleetOdometerLogDto[], FleetOdometerListMetaDto>(
     res,
     page.items.map((doc) =>
-      withGap(
+      withJoins(
         doc,
         page.codes.get(String(doc.vehicleId)) ?? null,
         page.gaps.get(String(doc._id)) ?? null,
+        page.branches.get(String(doc.vehicleId)) ?? null,
       ),
     ),
     { ...page.meta, ...page.carried },
@@ -59,11 +62,11 @@ export const odometerSummary = async (req: Request, res: Response): Promise<void
 
 export const recordOdometer = async (req: Request, res: Response): Promise<void> => {
   const { body } = validated<RecordFleetOdometer>(req);
-  const { doc, vehicleCode, serviceGapKm } = await fleetOdometerService.record(
+  const { doc, vehicleCode, serviceGapKm, branchId } = await fleetOdometerService.record(
     body,
     authContext(req).userId,
   );
-  created(res, withGap(doc, vehicleCode, serviceGapKm));
+  created(res, withJoins(doc, vehicleCode, serviceGapKm, branchId));
 };
 
 export const expectedOdometerReading = async (req: Request, res: Response): Promise<void> => {
@@ -109,12 +112,12 @@ export const odometerBracket = async (req: Request, res: Response): Promise<void
 
 export const correctOdometer = async (req: Request, res: Response): Promise<void> => {
   const { body, params } = validated<CorrectFleetOdometer, never, IdParam>(req);
-  const { doc, vehicleCode, serviceGapKm } = await fleetOdometerService.correct(
+  const { doc, vehicleCode, serviceGapKm, branchId } = await fleetOdometerService.correct(
     params.id,
     body,
     authContext(req).userId,
   );
-  ok(res, withGap(doc, vehicleCode, serviceGapKm));
+  ok(res, withJoins(doc, vehicleCode, serviceGapKm, branchId));
 };
 
 export const deleteOdometer = async (req: Request, res: Response): Promise<void> => {

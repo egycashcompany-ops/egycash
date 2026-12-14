@@ -16,6 +16,8 @@ const repairId = new Types.ObjectId('650000000000000000000022');
 const dealerId = new Types.ObjectId('650000000000000000000031');
 const VISIT = '650000000000000000000091';
 const LOG = '650000000000000000000071';
+/** The car's «الفرع» — an invented id. */
+const BRANCH = new Types.ObjectId('64b1f0000000000000000001');
 
 const D = (iso: string): Date => new Date(`${iso}T00:00:00.000Z`);
 const IN = D('2026-08-30');
@@ -151,7 +153,16 @@ const listAllMakes = vi.fn(async () => [
     maintenanceIntervalKm: 10_000,
   },
 ]);
-const activeForAlarm = vi.fn(async () => [{ _id: vehicleId, code: '200', typeId }]);
+const activeForAlarm = vi.fn(
+  async (): Promise<
+    {
+      _id: Types.ObjectId;
+      code: string;
+      typeId: Types.ObjectId;
+      branchId?: Types.ObjectId | null;
+    }[]
+  > => [{ _id: vehicleId, code: '200', typeId, branchId: BRANCH }],
+);
 vi.mock('../vehicle-types/vehicle-type.repository', () => ({
   fleetVehicleTypeRepository: { listAll: () => listAllMakes() },
 }));
@@ -700,7 +711,12 @@ describe('the projection gathers its inputs in a few round trips', () => {
     // Held open: were the makes still asked only once the cars had answered, nothing would have
     // asked for them by the time the cars are released.
     let release: (
-      cars: { _id: Types.ObjectId; code: string; typeId: Types.ObjectId }[],
+      cars: {
+        _id: Types.ObjectId;
+        code: string;
+        typeId: Types.ObjectId;
+        branchId?: Types.ObjectId | null;
+      }[],
     ) => void = () => undefined;
     activeForAlarm.mockReturnValueOnce(
       new Promise((resolve) => {
@@ -719,5 +735,38 @@ describe('the projection gathers its inputs in a few round trips', () => {
     expect(await computeAlarms()).toEqual([]);
     expect(lowerBoundsAt).not.toHaveBeenCalled();
     expect(daysWithoutReadingSince).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * «عاوز الفرع اللى العربيه متعينه عليه» (owner 2026-12-08) — the alarms board names and filters
+ * «الفرع», and the dashboard's links carry `branch` rather than the level's codes. So every row
+ * carries the CAR's branch today, read with the car in the same one read.
+ */
+describe('every alarm row carries the CAR’s branch', () => {
+  const carB = new Types.ObjectId('650000000000000000000002');
+  const carC = new Types.ObjectId('650000000000000000000003');
+  const OTHER = new Types.ObjectId('64b1f0000000000000000002');
+
+  it('the row’s `branchId` is the car’s, as a string', async () => {
+    expect((await only()).branchId).toBe(String(BRANCH));
+  });
+
+  it('each car its own, and `null` for a car with no branch on file', async () => {
+    activeForAlarm.mockResolvedValueOnce([
+      { _id: vehicleId, code: '200', typeId, branchId: BRANCH },
+      { _id: carB, code: '201', typeId, branchId: OTHER },
+      { _id: carC, code: '202', typeId },
+      { _id: new Types.ObjectId('650000000000000000000004'), code: '203', typeId, branchId: null },
+    ]);
+    const rows = await computeAlarms();
+    expect(rows.map((row) => [row.code, row.branchId])).toEqual([
+      ['200', String(BRANCH)],
+      ['201', String(OTHER)],
+      ['202', null],
+      ['203', null],
+    ]);
+    // Read WITH the cars — no second lookup of the registry for the branch.
+    expect(activeForAlarm).toHaveBeenCalledTimes(1);
   });
 });

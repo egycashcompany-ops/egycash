@@ -25,6 +25,7 @@ import { z } from 'zod';
 import { authenticate, authContext } from '../../../platform/auth';
 import { fileService } from '../../../platform/files';
 import { asyncHandler, validate, validated } from '../../../platform/web';
+import { logger } from '../../../infrastructure/logging/logger';
 import { NotFoundError } from '../../../shared/errors';
 import { hasPermission, scopeSelector, type AuthContext } from '../../../shared/types';
 import { applicantService } from './applicants';
@@ -91,7 +92,7 @@ const manualCardOf = (
 export const readRecruitmentFile = async (
   ctx: AuthContext,
   fileId: string,
-): Promise<{ stream: NodeJS.ReadableStream; size: number; mime: string; name: string }> => {
+): Promise<{ stream: NodeJS.ReadableStream; mime: string; name: string }> => {
   const elevated = withDownload(ctx);
   const meta = await fileService.getById(fileId, undefined, elevated);
   const batch = await assertOwnerVisible(ctx, {
@@ -107,7 +108,7 @@ export const readRecruitmentFile = async (
   if (batch !== null && manual !== null) {
     await evaluationBatchService.recordManualCardViewed(batch, manual.entryId, manual.entry);
   }
-  return { stream, size: doc.size, mime: doc.mime, name: `${doc.displayName}${doc.extension}` };
+  return { stream, mime: doc.mime, name: `${doc.displayName}${doc.extension}` };
 };
 
 const FileIdParam = z.object({ fileId: z.string().regex(/^[a-f0-9]{24}$/i) }).strict();
@@ -122,15 +123,17 @@ export const buildRecruitmentFilesRouter = (): Router => {
       const { params } = validated<never, never, { fileId: string }>(req);
       const file = await readRecruitmentFile(authContext(req), params.fileId);
       res.setHeader('Content-Type', file.mime);
-      res.setHeader('Content-Length', String(file.size));
       res.setHeader(
         'Content-Disposition',
         `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
       );
       res.setHeader('Cache-Control', 'private, no-store');
+      // No Content-Length: it could only come from the file's record, and a record that is wrong
+      // would cut the picture short. Once the bytes have started there is no error page to send:
+      // the connection is dropped, so the reader sees a failed download and never half a file.
       await pipeline(file.stream, res).catch((error: unknown) => {
-        // Somebody who closed the page mid-download is not a failure, and there is nobody to tell.
-        if (!res.destroyed) throw error;
+        const left = (error as NodeJS.ErrnoException).code === 'ERR_STREAM_PREMATURE_CLOSE';
+        if (!left) logger.error({ err: error, fileId: params.fileId }, 'recruitment file read failed midway');
       });
     }),
   );

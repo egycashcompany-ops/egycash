@@ -200,8 +200,9 @@ describe('the settings page cannot set a window shorter than two renewal cadence
 
   it('declares the window with that floor and the 30-minute default', () => {
     expect(SETTINGS).toContain('key: SettingKeys.SessionIdleMinutes,');
-    expect(SETTINGS).toContain(
-      'schema: z.number().int().min(SESSION_IDLE_MINUTES.min).max(SESSION_IDLE_MINUTES.max),',
+    // Read as one line: the declaration wraps its chain.
+    expect(SETTINGS.replace(/\n\s*\./g, '.')).toContain(
+      'schema: zod3Number().check(integer()).min(SESSION_IDLE_MINUTES.min).max(SESSION_IDLE_MINUTES.max),',
     );
     expect(Number(declared?.[3])).toBe(30);
   });

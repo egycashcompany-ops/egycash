@@ -7,6 +7,7 @@
 // except through the document-versioning workflow. Scope is Stage 6 only: nothing here
 // describes the Electronic File (Stage 7) or later.
 import { z } from 'zod';
+import { integer, utf16Max, zod3CoercedNumber, zod3Number } from '../common/zod-compat.js';
 import {
   objectId,
   LocalizedStringSchema,
@@ -58,7 +59,7 @@ export const UpdateHiringDocumentTypeSchema = z
     active: z.boolean().optional(),
     allJobs: typeJobFields.allJobs.optional(),
     jobTitleIds: typeJobFields.jobTitleIds.optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .refine(forSomeJob, FOR_SOME_JOB);
@@ -92,20 +93,20 @@ export type CreateHiringDocuments = z.infer<typeof CreateHiringDocumentsSchema>;
 export const UploadHiringDocumentSchema = z
   .object({
     typeId: objectId(),
-    notes: z.string().max(1000).optional(),
-    version: z.coerce.number().int().min(0),
+    notes: z.string().check(utf16Max(1000)).optional(),
+    version: zod3CoercedNumber().check(integer()).min(0),
   })
   .strict();
 export type UploadHiringDocument = z.infer<typeof UploadHiringDocumentSchema>;
 
 /** Replace an already-uploaded document with a new PDF version (multipart file + this body). */
 export const ReplaceHiringDocumentSchema = z
-  .object({ version: z.coerce.number().int().min(0) })
+  .object({ version: zod3CoercedNumber().check(integer()).min(0) })
   .strict();
 export type ReplaceHiringDocument = z.infer<typeof ReplaceHiringDocumentSchema>;
 
 export const CompleteHiringDocumentsSchema = z
-  .object({ version: z.number().int().min(0) })
+  .object({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type CompleteHiringDocuments = z.infer<typeof CompleteHiringDocumentsSchema>;
 
@@ -113,7 +114,7 @@ export const ListHiringDocumentsQuerySchema = PaginationQuerySchema.extend({
   status: listQuery(HiringDocumentsStatusSchema),
   employeeId: objectId().optional(),
   branchId: objectId().optional(),
-  search: z.string().max(100).optional(),
+  search: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListHiringDocumentsQuery = z.infer<typeof ListHiringDocumentsQuerySchema>;
 

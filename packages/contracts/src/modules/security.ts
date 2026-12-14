@@ -8,6 +8,7 @@
 // by `security_weapon_licenses`, which SEC-3 introduces. A column that always says «—» is a column
 // that teaches the reader to ignore it, so it arrives when it has an answer.
 import { z } from 'zod';
+import { utf16Max } from '../common/zod-compat.js';
 import { PaginationQuerySchema, isYmd, listQuery, objectId } from '../common/index.js';
 import {
   EducationLevelSchema,
@@ -44,7 +45,7 @@ const ymd = z.string().refine(isYmd, { message: "must be a real 'YYYY-MM-DD' dat
 
 export const ListSecurityEmployeesQuerySchema = PaginationQuerySchema.extend({
   /** The code or the name, matched the way HR's own register matches them. Never the national ID. */
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().check(utf16Max(100)).optional(),
   status: SecurityEmployeeStatusSchema.default('all'),
   branchId: listQuery(objectId()),
   /**

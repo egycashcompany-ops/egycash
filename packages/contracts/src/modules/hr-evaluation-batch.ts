@@ -11,6 +11,13 @@
 // Batches are PERMANENT: membership freezes at issue, items are voided (never removed), and the
 // collection is excluded from retention purge so the complete history stays available forever.
 import { z } from 'zod';
+import {
+  integer,
+  utf16Max,
+  utf16Min,
+  zod3CoercedNumber,
+  zod3Number,
+} from '../common/zod-compat.js';
 import { NationalIdSchema, objectId, PaginationQuerySchema, type LocalizedString } from '../common/index.js';
 import { type ActorSnapshotDto } from '../platform/directory.js';
 import {
@@ -55,7 +62,7 @@ export type BatchPackageStatus = z.infer<typeof BatchPackageStatusSchema>;
 export const CreateEvaluationBatchSchema = z
   .object({
     phaseId: objectId(),
-    title: z.string().max(200).optional(),
+    title: z.string().check(utf16Max(200)).optional(),
     scheduledFor: z.coerce.date().optional(),
     expectedReturnAt: z.coerce.date().optional(),
     applicantIds: z.array(objectId()).min(1).max(500),
@@ -66,22 +73,27 @@ export type CreateEvaluationBatch = z.infer<typeof CreateEvaluationBatchSchema>;
 /** Editable batch metadata. Dates stay editable after issue (A5 — sent/returned are facts). */
 export const UpdateEvaluationBatchSchema = z
   .object({
-    title: z.string().max(200).optional(),
+    title: z.string().check(utf16Max(200)).optional(),
     scheduledFor: z.coerce.date().nullable().optional(),
     sentAt: z.coerce.date().nullable().optional(),
     expectedReturnAt: z.coerce.date().nullable().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateEvaluationBatch = z.infer<typeof UpdateEvaluationBatchSchema>;
 
 /** Add applicants to a DRAFT batch (membership freezes at issue). */
 export const AddBatchItemsSchema = z
-  .object({ applicantIds: z.array(objectId()).min(1).max(500), version: z.number().int().min(0) })
+  .object({
+    applicantIds: z.array(objectId()).min(1).max(500),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type AddBatchItems = z.infer<typeof AddBatchItemsSchema>;
 
-export const RemoveBatchItemSchema = z.object({ version: z.number().int().min(0) }).strict();
+export const RemoveBatchItemSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type RemoveBatchItem = z.infer<typeof RemoveBatchItemSchema>;
 
 /**
@@ -93,15 +105,15 @@ export type RemoveBatchItem = z.infer<typeof RemoveBatchItemSchema>;
  */
 export const SetBatchItemMotherNameSchema = z
   .object({
-    motherName: z.string().trim().min(2).max(200),
-    version: z.number().int().min(0),
+    motherName: z.string().trim().check(utf16Min(2)).check(utf16Max(200)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type SetBatchItemMotherName = z.infer<typeof SetBatchItemMotherNameSchema>;
 
 /** Issue the batch: freeze membership, stamp the sent date, queue the package build. */
 export const IssueEvaluationBatchSchema = z
-  .object({ sentAt: z.coerce.date().optional(), version: z.number().int().min(0) })
+  .object({ sentAt: z.coerce.date().optional(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type IssueEvaluationBatch = z.infer<typeof IssueEvaluationBatchSchema>;
 
@@ -111,11 +123,11 @@ export type IssueEvaluationBatch = z.infer<typeof IssueEvaluationBatchSchema>;
  */
 export const UploadBatchResultSchema = z
   .object({
-    note: z.string().max(500).optional(),
+    note: z.string().check(utf16Max(500)).optional(),
     /** Optional: attribute this document to one applicant's item. */
     applicantId: objectId().optional(),
     returnedAt: z.coerce.date().optional(),
-    version: z.coerce.number().int().min(0),
+    version: zod3CoercedNumber().check(integer()).min(0),
   })
   .strict();
 export type UploadBatchResult = z.infer<typeof UploadBatchResultSchema>;
@@ -139,10 +151,10 @@ export type DrivingTestGrade = z.infer<typeof DrivingTestGradeSchema>;
 export const DecideBatchItemSchema = z
   .object({
     result: BatchItemDecisionSchema,
-    reason: z.string().trim().max(500).optional(),
+    reason: z.string().trim().check(utf16Max(500)).optional(),
     /** Recorded alongside the result, never instead of it. Ignored by phases that have no scale. */
     grade: DrivingTestGradeSchema.nullish(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .refine((v) => v.result !== 'rejected' || (v.reason !== undefined && v.reason.length > 0), {
@@ -153,7 +165,10 @@ export type DecideBatchItem = z.infer<typeof DecideBatchItemSchema>;
 
 /** Retire an item without deleting it (candidate withdrew, sent in error…). Reason mandatory. */
 export const VoidBatchItemSchema = z
-  .object({ reason: z.string().min(1).max(500), version: z.number().int().min(0) })
+  .object({
+    reason: z.string().min(1).check(utf16Max(500)),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type VoidBatchItem = z.infer<typeof VoidBatchItemSchema>;
 
@@ -167,7 +182,7 @@ export const BulkBatchItemsSchema = z
     action: BulkBatchItemActionSchema,
     /** Applicant ids — items are addressed by applicant inside their batch. */
     ids: z.array(objectId()).min(1).max(500),
-    reason: z.string().min(1).max(500).optional(),
+    reason: z.string().min(1).check(utf16Max(500)).optional(),
   })
   .strict()
   .refine((v) => v.action === 'approve' || (v.reason !== undefined && v.reason.length > 0), {
@@ -176,11 +191,16 @@ export const BulkBatchItemsSchema = z
   });
 export type BulkBatchItems = z.infer<typeof BulkBatchItemsSchema>;
 
-export const CloseEvaluationBatchSchema = z.object({ version: z.number().int().min(0) }).strict();
+export const CloseEvaluationBatchSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type CloseEvaluationBatch = z.infer<typeof CloseEvaluationBatchSchema>;
 
 export const CancelEvaluationBatchSchema = z
-  .object({ reason: z.string().min(1).max(500), version: z.number().int().min(0) })
+  .object({
+    reason: z.string().min(1).check(utf16Max(500)),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type CancelEvaluationBatch = z.infer<typeof CancelEvaluationBatchSchema>;
 
@@ -202,7 +222,7 @@ export const ListEvaluationBatchesQuerySchema = PaginationQuerySchema.extend({
   branchId: objectId().optional(),
   issuedFrom: z.coerce.date().optional(),
   issuedTo: z.coerce.date().optional(),
-  search: z.string().max(200).optional(),
+  search: z.string().check(utf16Max(200)).optional(),
 }).strict();
 export type ListEvaluationBatchesQuery = z.infer<typeof ListEvaluationBatchesQuerySchema>;
 
@@ -211,7 +231,7 @@ export const ListBatchCandidatesQuerySchema = z
   .object({
     phaseId: objectId(),
     branchId: objectId().optional(),
-    limit: z.coerce.number().int().min(1).max(500).default(200),
+    limit: zod3CoercedNumber().check(integer()).min(1).max(500).default(200),
     // Only the people who started waiting inside these instants (the dialog's «من يوم» / «إلى يوم»,
     // turned into the officer's own midnight-to-midnight by the page).
     createdFrom: z.coerce.date().optional(),
@@ -372,7 +392,7 @@ export const EvaluationBatchEventPayloadV1 = z.object({
   batchId: objectId(),
   code: z.string(),
   phaseKey: z.string(),
-  itemCount: z.number().int().min(0),
+  itemCount: zod3Number().check(integer()).min(0),
 });
 
 export const EvaluationBatchPackagePayloadV1 = z.object({
@@ -387,7 +407,7 @@ export const EvaluationBatchReturnedPayloadV1 = z.object({
   batchId: objectId(),
   code: z.string(),
   phaseKey: z.string(),
-  documentCount: z.number().int().min(0),
+  documentCount: zod3Number().check(integer()).min(0),
   returnedAt: z.coerce.date(),
 });
 
@@ -407,13 +427,13 @@ export const SetBatchItemAddressSchema = z
   .object({
     address: z
       .object({
-        line1: z.string().trim().min(1).max(500),
-        line2: z.string().trim().max(500).optional(),
-        city: z.string().trim().min(1).max(200),
-        governorate: z.string().trim().min(1).max(200),
+        line1: z.string().trim().min(1).check(utf16Max(500)),
+        line2: z.string().trim().check(utf16Max(500)).optional(),
+        city: z.string().trim().min(1).check(utf16Max(200)),
+        governorate: z.string().trim().min(1).check(utf16Max(200)),
       })
       .strict(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type SetBatchItemAddress = z.infer<typeof SetBatchItemAddressSchema>;
@@ -429,17 +449,19 @@ export type SetBatchItemAddress = z.infer<typeof SetBatchItemAddressSchema>;
  */
 export const AddBatchManualEntrySchema = z
   .object({
-    name: z.string().trim().min(2).max(200),
-    position: z.string().trim().max(200).optional(),
+    name: z.string().trim().check(utf16Min(2)).check(utf16Max(200)),
+    position: z.string().trim().check(utf16Max(200)).optional(),
     nationalId: NationalIdSchema,
-    address: z.string().trim().min(2).max(500),
-    motherName: z.string().trim().min(2).max(200),
-    version: z.coerce.number().int().min(0),
+    address: z.string().trim().check(utf16Min(2)).check(utf16Max(500)),
+    motherName: z.string().trim().check(utf16Min(2)).check(utf16Max(200)),
+    version: zod3CoercedNumber().check(integer()).min(0),
   })
   .strict();
 export type AddBatchManualEntry = z.infer<typeof AddBatchManualEntrySchema>;
 
-export const RemoveBatchManualEntrySchema = z.object({ version: z.number().int().min(0) }).strict();
+export const RemoveBatchManualEntrySchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type RemoveBatchManualEntry = z.infer<typeof RemoveBatchManualEntrySchema>;
 
 export interface BatchManualEntryDto {

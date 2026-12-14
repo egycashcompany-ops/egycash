@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  firstCheckedOption,
+  integer,
+  validBeforeTransform,
+  zod3CoercedNumber,
+} from './zod-compat.js';
 
 export * from './localized.js';
 export * from './cairo-date.js';
@@ -16,7 +22,15 @@ export const objectId = () =>
  * negative case would silently return the positive one.
  */
 export const booleanQuery = () =>
-  z.union([z.boolean(), z.enum(['true', 'false']).transform((v) => v === 'true')]);
+  z
+    .union([
+      z.boolean(),
+      z
+        .enum(['true', 'false'])
+        .check(validBeforeTransform())
+        .transform((v) => v === 'true'),
+    ])
+    .check(firstCheckedOption());
 
 /**
  * A filter that accepts SEVERAL answers, carried in one query parameter.
@@ -139,8 +153,8 @@ export type Assignee = z.infer<typeof AssigneeSchema>;
 export const MAX_PAGE_SIZE = 100;
 
 export const PaginationQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(25),
+  page: zod3CoercedNumber().check(integer()).min(1).default(1),
+  pageSize: zod3CoercedNumber().check(integer()).min(1).max(MAX_PAGE_SIZE).default(25),
   sortBy: z.string().optional(),
   sortDir: z.enum(['asc', 'desc']).default('desc'),
 });

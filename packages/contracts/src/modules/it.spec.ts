@@ -11,6 +11,8 @@
 // status, its timestamps and `assetStatusBefore` are server facts; `kind` is not a caller's choice;
 // and `onHandQty` is not a field at all — stock moves only through the ledger (ADR-024).
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { z } from 'zod';
+import { zod3Issues } from '../common/zod-compat.js';
 import {
   AssignItTicketSchema,
   CreateItLicenseSchema,
@@ -1164,11 +1166,8 @@ describe('it consumables: the printer counter', () => {
 describe('it department custody («في عهدة إدارة … — الموقع …»)', () => {
   const department = { departmentId: oid(41), locationId: oid(42), responsibleEmployeeId: oid(43) };
   const line = (n: number) => ({ assetId: oid(n) });
-  const issuesOf = (parsed: {
-    success: boolean;
-    error?: { issues: { path: (string | number)[]; message: string }[] };
-  }) =>
-    parsed.success ? [] : (parsed.error?.issues ?? []).map((i) => [i.path.join('.'), i.message]);
+  const issuesOf = (parsed: z.ZodSafeParseResult<unknown>) =>
+    parsed.success ? [] : zod3Issues(parsed.error.issues).map((i) => [i.path.join('.'), i.message]);
   const ONE_HOLDER = 'a hand-over names an employee or a department — exactly one';
   const without = (key: keyof typeof department) =>
     Object.fromEntries(Object.entries(department).filter(([k]) => k !== key));

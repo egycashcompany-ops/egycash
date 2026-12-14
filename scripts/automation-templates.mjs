@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const templatesDir = join(root, 'automation', 'templates');
 
-const { AutomationTemplatePackageSchema } = await import(
+const { AutomationTemplatePackageSchema, zod3Issues } = await import(
   new URL('../packages/contracts/dist/index.js', import.meta.url).href
 );
 
@@ -49,7 +49,7 @@ for (const file of files) {
   const result = AutomationTemplatePackageSchema.safeParse(parsed);
   if (!result.success) {
     console.error(`✗ ${file}: does not match AutomationTemplatePackageSchema`);
-    for (const issue of result.error.issues) {
+    for (const issue of zod3Issues(result.error.issues)) {
       console.error(`    ${issue.path.join('.') || '(root)'}: ${issue.message}`);
     }
     failed += 1;

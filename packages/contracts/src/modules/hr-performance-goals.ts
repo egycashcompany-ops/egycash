@@ -19,6 +19,13 @@
 //   • NO ROLL-UP. There is no «3 of 5 goals achieved» field, because the moment that number exists
 //     somebody puts it beside a rating and the rating stops being a judgement.
 import { z } from 'zod';
+import {
+  firstCheckedOption,
+  integer,
+  utf16Max,
+  utf16Min,
+  zod3Number,
+} from '../common/zod-compat.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 
 /**
@@ -46,8 +53,8 @@ export const CreatePerformanceGoalSchema = z
   .object({
     reviewId: objectId(),
     /** «Reduce cash-count variance to under 0.2%» — what the person is trying to do, as written. */
-    title: z.string().trim().min(3).max(300),
-    description: z.string().trim().max(2000).optional(),
+    title: z.string().trim().check(utf16Min(3)).check(utf16Max(300)),
+    description: z.string().trim().check(utf16Max(2000)).optional(),
     /**
      * The measure, when there is one. THREE OPTIONAL FIELDS AND NO ARITHMETIC OVER THEM.
      *
@@ -55,10 +62,10 @@ export const CreatePerformanceGoalSchema = z
      * so a required number would push people into inventing one — and an invented number is worse
      * than no number, because it looks like a measurement.
      */
-    targetValue: z.number().optional(),
-    currentValue: z.number().optional(),
+    targetValue: zod3Number().optional(),
+    currentValue: zod3Number().optional(),
     /** As written: «%», «EGP», «incidents». Not a closed list — nobody has given one. */
-    unit: z.string().trim().max(30).optional(),
+    unit: z.string().trim().check(utf16Max(30)).optional(),
     dueAt: z.coerce.date().optional(),
   })
   .strict();
@@ -67,12 +74,12 @@ export type CreatePerformanceGoal = z.infer<typeof CreatePerformanceGoalSchema>;
 /** Editing the goal's definition, while it is still `active`. */
 export const UpdatePerformanceGoalSchema = z
   .object({
-    title: z.string().trim().min(3).max(300).optional(),
-    description: z.string().trim().max(2000).nullable().optional(),
-    targetValue: z.number().nullable().optional(),
-    unit: z.string().trim().max(30).nullable().optional(),
+    title: z.string().trim().check(utf16Min(3)).check(utf16Max(300)).optional(),
+    description: z.string().trim().check(utf16Max(2000)).nullable().optional(),
+    targetValue: zod3Number().nullable().optional(),
+    unit: z.string().trim().check(utf16Max(30)).nullable().optional(),
     dueAt: z.coerce.date().nullable().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdatePerformanceGoal = z.infer<typeof UpdatePerformanceGoalSchema>;
@@ -86,9 +93,9 @@ export type UpdatePerformanceGoal = z.infer<typeof UpdatePerformanceGoalSchema>;
  */
 export const ProgressPerformanceGoalSchema = z
   .object({
-    currentValue: z.number().optional(),
-    note: z.string().trim().max(1000).optional(),
-    version: z.number().int().min(0),
+    currentValue: zod3Number().optional(),
+    note: z.string().trim().check(utf16Max(1000)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -111,8 +118,8 @@ export type ProgressPerformanceGoal = z.infer<typeof ProgressPerformanceGoalSche
 export const ClosePerformanceGoalSchema = z
   .object({
     status: z.enum(CLOSED_GOAL_STATUSES),
-    note: z.string().trim().max(1000).optional(),
-    version: z.number().int().min(0),
+    note: z.string().trim().check(utf16Max(1000)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -130,8 +137,11 @@ export const ListPerformanceGoalsQuerySchema = PaginationQuerySchema.extend({
   reviewId: objectId().optional(),
   cycleId: objectId().optional(),
   employeeId: objectId().optional(),
-  status: z.union([PerformanceGoalStatusSchema, z.array(PerformanceGoalStatusSchema)]).optional(),
-  search: z.string().max(100).optional(),
+  status: z
+    .union([PerformanceGoalStatusSchema, z.array(PerformanceGoalStatusSchema)])
+    .check(firstCheckedOption())
+    .optional(),
+  search: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListPerformanceGoalsQuery = z.infer<typeof ListPerformanceGoalsQuerySchema>;
 

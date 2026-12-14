@@ -12,6 +12,13 @@
 // those rules arrive they arrive with their own phase.
 import { z } from 'zod';
 import {
+  integer,
+  partialKeepAbsent,
+  utf16Max,
+  utf16Min,
+  zod3Number,
+} from '../common/zod-compat.js';
+import {
   LocalizedStringSchema,
   PaginationQuerySchema,
   listQuery,
@@ -114,8 +121,8 @@ export const quantitySourceFits = (
 export const PayItemCodeSchema = z
   .string()
   .trim()
-  .min(2)
-  .max(30)
+  .check(utf16Min(2))
+  .check(utf16Max(30))
   .regex(/^[A-Z][A-Z0-9_]*$/, 'a pay-item code is uppercase letters, digits and underscores');
 
 const payItemBase = {
@@ -123,7 +130,7 @@ const payItemBase = {
   name: LocalizedStringSchema,
   kind: PayItemKindSchema,
   calcBasis: PayItemCalcBasisSchema,
-  sortOrder: z.number().int().min(0).max(100_000),
+  sortOrder: zod3Number().check(integer()).min(0).max(100_000),
 };
 
 export const CreatePayItemSchema = z
@@ -158,7 +165,7 @@ export const UpdatePayItemSchema = z
     name: LocalizedStringSchema.optional(),
     sortOrder: payItemBase.sortOrder.optional(),
     status: z.enum(['active', 'archived']).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdatePayItem = z.infer<typeof UpdatePayItemSchema>;
@@ -167,7 +174,7 @@ export const ListPayItemsQuerySchema = PaginationQuerySchema.extend({
   /** Kind and status are LISTS — «هنخلي كل الفلترز multi» — each ORed; one value still parses. */
   kind: listQuery(PayItemKindSchema),
   status: listQuery(z.enum(['active', 'archived'])),
-  search: z.string().max(200).optional(),
+  search: z.string().check(utf16Max(200)).optional(),
 }).strict();
 export type ListPayItemsQuery = z.infer<typeof ListPayItemsQuerySchema>;
 
@@ -221,7 +228,7 @@ export const CreateEmployeePayItemSchema = z
     effectiveFrom: z.coerce.date(),
     /** Omitted/null = open-ended: in force until something ends it. Inclusive when present. */
     effectiveTo: z.coerce.date().nullish(),
-    note: z.string().max(500).optional(),
+    note: z.string().check(utf16Max(500)).optional(),
   })
   .strict()
   .refine((v) => v.effectiveTo == null || v.effectiveTo >= v.effectiveFrom, {
@@ -567,12 +574,14 @@ export type PayrollLeaveAllocation = z.infer<typeof PayrollLeaveAllocationSchema
 export const CreatePayrollRunSchema = z
   .object({
     period: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'a period is YYYY-MM'),
-    note: z.string().max(500).optional(),
+    note: z.string().check(utf16Max(500)).optional(),
   })
   .strict();
 export type CreatePayrollRun = z.infer<typeof CreatePayrollRunSchema>;
 
-export const FreezePayrollRunSchema = z.object({ version: z.number().int().min(0) }).strict();
+export const FreezePayrollRunSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type FreezePayrollRun = z.infer<typeof FreezePayrollRunSchema>;
 
 /**
@@ -582,7 +591,10 @@ export type FreezePayrollRun = z.infer<typeof FreezePayrollRunSchema>;
  * ALREADY says. A figure here would be a second opinion about money, which is a different act.
  */
 export const ApprovePayrollRunSchema = z
-  .object({ note: z.string().trim().max(500).optional(), version: z.number().int().min(0) })
+  .object({
+    note: z.string().trim().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type ApprovePayrollRun = z.infer<typeof ApprovePayrollRunSchema>;
 
@@ -598,20 +610,26 @@ export type ApprovePayrollRun = z.infer<typeof ApprovePayrollRunSchema>;
 export const PayPayrollRunSchema = z
   .object({
     paidOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a payment date is YYYY-MM-DD'),
-    reference: z.string().trim().max(200).optional(),
-    version: z.number().int().min(0),
+    reference: z.string().trim().check(utf16Max(200)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type PayPayrollRun = z.infer<typeof PayPayrollRunSchema>;
 
 /** Closing a paid run — it moves nothing and asserts nothing new; the month is simply finished. */
 export const ClosePayrollRunSchema = z
-  .object({ note: z.string().trim().max(500).optional(), version: z.number().int().min(0) })
+  .object({
+    note: z.string().trim().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type ClosePayrollRun = z.infer<typeof ClosePayrollRunSchema>;
 
 export const CancelPayrollRunSchema = z
-  .object({ reason: z.string().trim().min(3).max(500), version: z.number().int().min(0) })
+  .object({
+    reason: z.string().trim().check(utf16Min(3)).check(utf16Max(500)),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type CancelPayrollRun = z.infer<typeof CancelPayrollRunSchema>;
 
@@ -1042,7 +1060,7 @@ export const PayrollReportColumnSchema = z
     key: z
       .string()
       .min(1)
-      .max(40)
+      .check(utf16Max(40))
       .regex(/^[a-zA-Z][a-zA-Z0-9_]*$/, { message: 'must be a plain identifier' }),
     expression: ExpressionNodeSchema,
   })
@@ -1141,10 +1159,10 @@ export const CreatePayrollAdjustmentSchema = z
     /** Must equal the employee's basic-salary currency — PY-3 refuses to total two currencies. */
     currency: MoneyCurrencySchema,
     /** Required: a payment nobody can explain is not a payment anybody should make. */
-    reason: z.string().min(1).max(500),
+    reason: z.string().min(1).check(utf16Max(500)),
     /** D4 — optional. Lends the line its identity; never its arithmetic. */
     payItemId: objectId().optional(),
-    note: z.string().max(1000).optional(),
+    note: z.string().check(utf16Max(1000)).optional(),
     /** Uploaded first through the adjustment attachment endpoint, as personnel actions do. */
     attachmentFileId: objectId().optional(),
   })
@@ -1152,27 +1170,30 @@ export const CreatePayrollAdjustmentSchema = z
 export type CreatePayrollAdjustment = z.infer<typeof CreatePayrollAdjustmentSchema>;
 
 /** Editing is a DRAFT-only act (D1) — every field of the decision, restated. */
-export const UpdatePayrollAdjustmentSchema = CreatePayrollAdjustmentSchema.partial()
-  .extend({ version: z.number().int().min(0) })
+export const UpdatePayrollAdjustmentSchema = partialKeepAbsent(CreatePayrollAdjustmentSchema)
+  .extend({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type UpdatePayrollAdjustment = z.infer<typeof UpdatePayrollAdjustmentSchema>;
 
 export const SubmitPayrollAdjustmentSchema = z
-  .object({ version: z.number().int().min(0) })
+  .object({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type SubmitPayrollAdjustment = z.infer<typeof SubmitPayrollAdjustmentSchema>;
 
 export const DecidePayrollAdjustmentSchema = z
   .object({
     decision: z.enum(['approved', 'rejected']),
-    note: z.string().max(500).optional(),
-    version: z.number().int().min(0),
+    note: z.string().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type DecidePayrollAdjustment = z.infer<typeof DecidePayrollAdjustmentSchema>;
 
 export const CancelPayrollAdjustmentSchema = z
-  .object({ reason: z.string().min(1).max(500), version: z.number().int().min(0) })
+  .object({
+    reason: z.string().min(1).check(utf16Max(500)),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type CancelPayrollAdjustment = z.infer<typeof CancelPayrollAdjustmentSchema>;
 
@@ -1209,7 +1230,7 @@ export const BulkPayrollAdjustmentRowSchema = z
       message: 'an amount must be positive',
     }),
     /** Per row: two people may be paid the same month for different stated reasons. */
-    reason: z.string().min(1).max(500),
+    reason: z.string().min(1).check(utf16Max(500)),
   })
   .strict();
 export type BulkPayrollAdjustmentRow = z.infer<typeof BulkPayrollAdjustmentRowSchema>;

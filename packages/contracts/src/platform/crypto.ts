@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { utf16Max } from '../common/zod-compat.js';
 
 // Envelope-encryption contracts (A-1). A PLATFORM capability, not an Automation one: Files,
 // Notifications, OCR and any future integration store secrets too, and a second implementation
@@ -14,7 +15,7 @@ export const SealedValueSchema = z.object({
    * Which master key wrapped this value's data key. Rotation is "re-wrap everything not on the
    * active key", and that query is only possible because this is stored in the clear.
    */
-  keyId: z.string().min(1).max(40),
+  keyId: z.string().min(1).check(utf16Max(40)),
   /** The per-value data key, encrypted under the master key. */
   wrappedKey: z.string().min(1),
   iv: z.string().min(1),
@@ -28,7 +29,7 @@ export const SealedValueSchema = z.object({
    * write access to the collection could swap one credential's blob for another's and the system
    * would faithfully use the wrong secret.
    */
-  aad: z.string().min(1).max(300),
+  aad: z.string().min(1).check(utf16Max(300)),
 });
 export type SealedValue = z.infer<typeof SealedValueSchema>;
 

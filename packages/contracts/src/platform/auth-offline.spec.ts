@@ -15,6 +15,7 @@ import {
   OfflineGrantIdParamSchema,
   OfflineRenewSchema,
 } from './auth-offline.js';
+import { zod3Issues } from '../common/zod-compat.js';
 import * as contracts from '../index.js';
 
 const GRANT_ID = '64b000000000000000000001';
@@ -63,7 +64,7 @@ describe('IssueOfflineGrantSchema', () => {
   const pathsOf = (input: unknown): (string | number)[][] => {
     const parsed = IssueOfflineGrantSchema.safeParse(input);
     expect(parsed.success).toBe(false);
-    return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path);
+    return parsed.success ? [] : zod3Issues(parsed.error.issues).map((issue) => issue.path);
   };
 
   it('accepts a PIN grant carrying the password, with or without a six-digit code', () => {

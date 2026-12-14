@@ -23,6 +23,7 @@ import {
   type SaveAtmCassetteLayout,
   type SaveAtmStandardLoad,
   type UpdateAtmPlanLine,
+  zod3Issues,
 } from '@ecms/contracts';
 import { authContext } from '../../../platform/auth';
 import { noContent, ok, validated } from '../../../platform/web';
@@ -64,7 +65,7 @@ export const importLayouts = async (req: Request, res: Response): Promise<void> 
   const parsed = LayoutImportFieldsSchema.safeParse(req.body ?? {});
   if (!parsed.success) {
     throw new ValidationError(
-      parsed.error.issues.map((issue): ApiErrorDetail => ({
+      zod3Issues(parsed.error.issues).map((issue): ApiErrorDetail => ({
         field: `body${issue.path.length > 0 ? '.' + issue.path.join('.') : ''}`,
         code: issue.code.toUpperCase(),
         message: issue.message,

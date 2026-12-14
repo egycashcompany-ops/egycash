@@ -14,6 +14,8 @@ import {
   type UpdateAtmMaintenance,
   type AtmDoneRangeQuery,
   type AtmMaintenanceDoneChunkDto,
+  integer,
+  zod3Number,
 } from '@ecms/contracts';
 import { ok, okPage, validated } from '../../../platform/web';
 import { authContext } from '../../../platform/auth';
@@ -23,7 +25,9 @@ import { formatDoneRangeCursor } from '../shared/operation-log.repository';
 
 type IdParam = { id: string };
 
-export const MaintReopenBodySchema = z.object({ version: z.number().int().min(0) }).strict();
+export const MaintReopenBodySchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 type MaintReopenBody = z.infer<typeof MaintReopenBodySchema>;
 
 export const listOpenMaintenances = async (req: Request, res: Response): Promise<void> => {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 
 // Automation Service contracts (ADR-018, automation-module-design §2.1).
 //
@@ -30,7 +31,7 @@ export type AutomationTriggerKind = z.infer<typeof AutomationTriggerKindSchema>;
  * security review, for a capability that already exists.
  */
 export const AutomationFilterSchema = z.object({
-  field: z.string().min(1).max(200),
+  field: z.string().min(1).check(utf16Max(200)),
   op: z.enum(['eq', 'ne', 'in', 'nin', 'gt', 'gte', 'lt', 'lte', 'exists', 'contains']),
   value: z.unknown().optional(),
 });
@@ -39,12 +40,12 @@ export type AutomationFilter = z.infer<typeof AutomationFilterSchema>;
 export const AutomationTriggerSchema = z.object({
   kind: AutomationTriggerKindSchema,
   /** Required when `kind === 'event'`; an event name from the platform catalogue. */
-  event: z.string().min(1).max(200).optional(),
+  event: z.string().min(1).check(utf16Max(200)).optional(),
   /** Cron expression (5-field) when `kind === 'cron'`. */
-  cron: z.string().min(1).max(120).optional(),
+  cron: z.string().min(1).check(utf16Max(120)).optional(),
   /** Absolute run time when `kind === 'schedule'`. */
   runAt: z.coerce.date().optional(),
-  timezone: z.string().min(1).max(60).default('Africa/Cairo'),
+  timezone: z.string().min(1).check(utf16Max(60)).default('Africa/Cairo'),
   filters: z.array(AutomationFilterSchema).max(20).default([]),
 });
 export type AutomationTrigger = z.infer<typeof AutomationTriggerSchema>;
@@ -74,29 +75,30 @@ export type AutomationCapabilities = z.infer<typeof AutomationCapabilitiesSchema
 
 /** An opaque handle to the provider's own workflow. ECMS never interprets `ref`. */
 export const ProviderWorkflowRefSchema = z.object({
-  providerId: z.string().min(1).max(50),
-  ref: z.string().min(1).max(200),
+  providerId: z.string().min(1).check(utf16Max(50)),
+  ref: z.string().min(1).check(utf16Max(200)),
 });
 export type ProviderWorkflowRef = z.infer<typeof ProviderWorkflowRefSchema>;
 
 export const ProviderExecutionRefSchema = z.object({
-  providerId: z.string().min(1).max(50),
-  ref: z.string().min(1).max(200),
+  providerId: z.string().min(1).check(utf16Max(50)),
+  ref: z.string().min(1).check(utf16Max(200)),
 });
 export type ProviderExecutionRef = z.infer<typeof ProviderExecutionRefSchema>;
 
 /** A provider-native workflow graph. Opaque to ECMS — see ADR-018 §Honest limit. */
 export const WorkflowGraphSchema = z.object({
-  providerId: z.string().min(1).max(50),
+  providerId: z.string().min(1).check(utf16Max(50)),
   /** Provider-native format version, so a package can be refused rather than half-imported. */
-  formatVersion: z.string().min(1).max(40),
-  nodes: z.unknown(),
+  formatVersion: z.string().min(1).check(utf16Max(40)),
+  // Optional: zod 3 let an `unknown` key be absent; zod 4 requires it unless optional.
+  nodes: z.unknown().optional(),
 });
 export type WorkflowGraph = z.infer<typeof WorkflowGraphSchema>;
 
 export const WorkflowSpecSchema = z.object({
-  key: z.string().min(1).max(120),
-  name: z.string().min(1).max(200),
+  key: z.string().min(1).check(utf16Max(120)),
+  name: z.string().min(1).check(utf16Max(200)),
   trigger: AutomationTriggerSchema,
   graph: WorkflowGraphSchema.optional(),
 });
@@ -115,10 +117,10 @@ export const AutomationExecutionStatusSchema = z.enum(AUTOMATION_EXECUTION_STATU
 export type AutomationExecutionStatus = z.infer<typeof AutomationExecutionStatusSchema>;
 
 export const AutomationNodeResultSchema = z.object({
-  name: z.string().min(1).max(200),
+  name: z.string().min(1).check(utf16Max(200)),
   status: z.enum(['success', 'failed', 'skipped']),
-  durationMs: z.number().nonnegative().optional(),
-  error: z.string().max(2000).optional(),
+  durationMs: zod3Number().nonnegative().optional(),
+  error: z.string().check(utf16Max(2000)).optional(),
 });
 export type AutomationNodeResult = z.infer<typeof AutomationNodeResultSchema>;
 
@@ -128,7 +130,7 @@ export const ProviderExecutionStateSchema = z.object({
   startedAt: z.coerce.date().optional(),
   finishedAt: z.coerce.date().optional(),
   nodes: z.array(AutomationNodeResultSchema).default([]),
-  error: z.string().max(4000).optional(),
+  error: z.string().check(utf16Max(4000)).optional(),
 });
 export type ProviderExecutionState = z.infer<typeof ProviderExecutionStateSchema>;
 
@@ -142,7 +144,7 @@ export type ProviderExecutionState = z.infer<typeof ProviderExecutionStateSchema
  * that owner's permissions. There is no automation superuser to omit it and fall back to.
  */
 export const DispatchInputSchema = z.object({
-  executionId: z.string().min(1).max(100),
+  executionId: z.string().min(1).check(utf16Max(100)),
   /**
    * The originating event's stable identity, carried so a provider receives a self-describing
    * ENVELOPE, not a bare payload: id for dedup, type for routing, occurredAt for ordering, and the
@@ -152,9 +154,10 @@ export const DispatchInputSchema = z.object({
     id: z.string().min(1),
     type: z.string().min(1),
     occurredAt: z.coerce.date(),
-    version: z.number().int().min(1),
+    version: zod3Number().check(integer()).min(1),
   }),
-  payload: z.unknown(),
+  // Optional: zod 3 let an `unknown` key be absent; zod 4 requires it unless optional.
+  payload: z.unknown().optional(),
   actor: z.object({
     userId: z.string().min(1),
     branchId: z.string().min(1).optional(),
@@ -163,7 +166,7 @@ export const DispatchInputSchema = z.object({
    * Re-entrancy guard. An action may emit an event that re-triggers the same workflow; without a
    * bound, `entity.updated → update entity` is an infinite loop writing to production.
    */
-  depth: z.number().int().min(0).max(10).default(0),
+  depth: zod3Number().check(integer()).min(0).max(10).default(0),
   /** Correlates provider logs with ECMS logs for one request; also the envelope's correlationId. */
   requestId: z.string().optional(),
 });
@@ -172,7 +175,7 @@ export type DispatchInput = z.infer<typeof DispatchInputSchema>;
 export const ProviderHealthSchema = z.object({
   providerId: z.string().min(1),
   reachable: z.boolean(),
-  detail: z.string().max(500).optional(),
+  detail: z.string().check(utf16Max(500)).optional(),
 });
 export type ProviderHealth = z.infer<typeof ProviderHealthSchema>;
 

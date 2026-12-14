@@ -9,6 +9,14 @@
 // answered: ONE shared mailbox for every branch, branches switched on one at a time, and the
 // mailbox credentials typed on a screen with the secret stored encrypted — never in code.
 import { z } from 'zod';
+import {
+  firstCheckedOption,
+  integer,
+  utf16Max,
+  validBeforeTransform,
+  zod3Datetime,
+  zod3Number,
+} from '../common/zod-compat.js';
 import { EMAIL_RE, objectId, type LocalizedString } from '../common/index.js';
 // `import type`: atm-register.ts imports atm.ts at runtime, and this file needs only the type.
 import type { AtmBankCode } from './atm-register.js';
@@ -17,7 +25,10 @@ import type { AtmBankCode } from './atm-register.js';
  * A branch id, lower-cased. The server compares these with `String(ObjectId)` — lower-case hex —
  * so an id typed in capitals on the generic settings screen would otherwise never match anything.
  */
-const branchRef = () => objectId().transform((id) => id.toLowerCase());
+const branchRef = () =>
+  objectId()
+    .check(validBeforeTransform())
+    .transform((id) => id.toLowerCase());
 
 // ── The maintenance mailbox (`atm_mailbox_config`; GET/PUT /atm/mailbox, POST …/test, …/poll) ───
 //
@@ -63,8 +74,9 @@ export const AtmMailboxBranchSchema = z
     category: z
       .string()
       .trim()
-      .max(64)
+      .check(utf16Max(64))
       .nullable()
+      .check(validBeforeTransform())
       .transform((category) => (category === '' ? null : category)),
   })
   .strict();
@@ -96,15 +108,16 @@ const eachBranchOnce = (rows: readonly { branchId: string }[], ctx: z.Refinement
  */
 export const SaveAtmMailboxConfigSchema = z
   .object({
-    tenantId: z.string().trim().min(1).max(100).regex(TENANT_ID),
+    tenantId: z.string().trim().min(1).check(utf16Max(100)).regex(TENANT_ID),
     clientId: z.string().trim().regex(GUID),
     clientSecret: z
       .string()
-      .max(512)
+      .check(utf16Max(512))
+      .check(validBeforeTransform())
       .transform((secret) => (secret.trim() === '' ? undefined : secret.trim()))
       .optional(),
     /** The mailbox read — Graph's `/users/{userEmail}/messages`, as the legacy reader did. */
-    userEmail: z.string().trim().max(254).regex(EMAIL_RE),
+    userEmail: z.string().trim().check(utf16Max(254)).regex(EMAIL_RE),
     /** «تفعيل القراءة» — off, the reader reads nothing at all, environment included. */
     enabled: z.boolean(),
     /**
@@ -116,7 +129,7 @@ export const SaveAtmMailboxConfigSchema = z
       .array(AtmMailboxBranchSchema)
       .max(ATM_MAILBOX_BRANCHES_MAX)
       .superRefine(eachBranchOnce),
-    version: z.number().int().min(0).nullable(),
+    version: zod3Number().check(integer()).min(0).nullable(),
   })
   .strict();
 export type SaveAtmMailboxConfigInput = z.input<typeof SaveAtmMailboxConfigSchema>;
@@ -552,7 +565,10 @@ export const AtmLegacyImportBodySchema = z
      * branch's own and is not copied. Null: no cut. Only closed («Done») rows are ever copied —
      * the owner, 2026-11-25 (design §4.5) — so there is no switch for open ones.
      */
-    cutoverAt: z.string().datetime({ offset: true }).nullable(),
+    cutoverAt: z
+      .string()
+      .check(zod3Datetime({ offset: true }))
+      .nullable(),
   })
   .strict();
 export type AtmLegacyImportBody = z.output<typeof AtmLegacyImportBodySchema>;
@@ -853,13 +869,9 @@ export type AtmTableLines = (typeof ATM_TABLE_LINES)[number];
 
 export const AtmDisplaySettingSchema = z
   .object({
-    textSize: z.union([
-      z.literal(90),
-      z.literal(100),
-      z.literal(110),
-      z.literal(125),
-      z.literal(140),
-    ]),
+    textSize: z
+      .union([z.literal(90), z.literal(100), z.literal(110), z.literal(125), z.literal(140)])
+      .check(firstCheckedOption()),
     /** Every text on the pages drawn bold. */
     bold: z.boolean(),
     tableLines: z.enum(ATM_TABLE_LINES),

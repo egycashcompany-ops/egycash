@@ -13,6 +13,7 @@
 // from a request, which is what makes "no field path from the user reaches Mongo" true by
 // construction rather than by validation.
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { LocalizedStringSchema, objectId, type LocalizedString } from '../common/index.js';
 import { MoneyCurrencySchema } from './hr-payroll-money.js';
 import {
@@ -125,7 +126,7 @@ export const PayrollReportFilterSchema = z
     field: PayrollReportFilterFieldSchema,
     op: PayrollReportFilterOpSchema,
     values: z
-      .array(z.string().min(1).max(120))
+      .array(z.string().min(1).check(utf16Max(120)))
       .min(1)
       .max(PAYROLL_REPORT_MAX_FILTER_VALUES),
   })
@@ -158,7 +159,7 @@ export const PayrollReportSortDirectionSchema = z.enum(PAYROLL_REPORT_SORT_DIREC
 /** `key` must be one of the dimensions or measures the definition itself selected — see the refine. */
 export const PayrollReportSortSchema = z
   .object({
-    key: z.string().min(1).max(40),
+    key: z.string().min(1).check(utf16Max(40)),
     direction: PayrollReportSortDirectionSchema,
   })
   .strict();
@@ -191,7 +192,7 @@ const definitionBody = {
  * become one. Each is checked here so the answer arrives at the boundary rather than as a confusing
  * result later.
  */
-const coherent = <T extends z.ZodTypeAny>(schema: T): z.ZodEffects<T> =>
+const coherent = <T extends z.ZodTypeAny>(schema: T): T =>
   schema.superRefine((value, ctx) => {
     const body = value as z.infer<typeof PayrollReportDefinitionBodySchema>;
 
@@ -233,7 +234,7 @@ const coherent = <T extends z.ZodTypeAny>(schema: T): z.ZodEffects<T> =>
         });
       }
     }
-  }) as unknown as z.ZodEffects<T>;
+  });
 
 /** The definition without identity — what a create sends, and what a preview executes unsaved. */
 export const PayrollReportDefinitionBodySchema = z.object(definitionBody).strict();
@@ -258,7 +259,7 @@ export type CreatePayrollReportDefinition = z.infer<typeof PayrollReportDefiniti
 export const UpdatePayrollReportDefinitionSchema = coherent(
   PayrollReportDefinitionBodySchema.extend({
     /** The version the editor last read. A mismatch is a 409, never a silent overwrite. */
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   }).strict(),
 );
 export type UpdatePayrollReportDefinition = z.infer<typeof PayrollReportDefinitionBodySchema> & {

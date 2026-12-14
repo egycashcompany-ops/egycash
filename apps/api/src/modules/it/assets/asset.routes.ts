@@ -17,6 +17,7 @@ import {
   TransferItAssetSchema,
   UpdateItAssetSchema,
   objectId,
+  utf16Max,
 } from '@ecms/contracts';
 import { authenticate } from '../../../platform/auth';
 import { authorize } from '../../../platform/rbac';
@@ -49,7 +50,7 @@ import {
 } from './custody.controller';
 
 const IdParamSchema = z.object({ id: objectId() }).strict();
-const CodeParamSchema = z.object({ code: z.string().trim().min(1).max(30) }).strict();
+const CodeParamSchema = z.object({ code: z.string().trim().min(1).check(utf16Max(30)) }).strict();
 
 export const buildItAssetsRouter = (): Router => {
   const router = Router();

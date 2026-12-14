@@ -24,6 +24,7 @@ import {
   type ItAssetImportPreviewDto,
   type ItAssetImportResultDto,
   type ItMoveTargetsDto,
+  zod3Issues,
 } from '@ecms/contracts';
 import {
   BusinessRuleError,
@@ -131,7 +132,7 @@ const fieldsOf = (raw: unknown): ItAssetImportFields => {
   const parsed = ItAssetImportFieldsSchema.safeParse(raw ?? {});
   if (!parsed.success) {
     throw new ValidationError(
-      parsed.error.issues.map((issue) => ({
+      zod3Issues(parsed.error.issues).map((issue) => ({
         field: issue.path.join('.') || 'body',
         code: issue.code,
         message: issue.message,

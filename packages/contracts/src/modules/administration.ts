@@ -12,6 +12,7 @@
 // Names are not folded here: the module folds them with the shared `foldName`
 // (`common/fold-name.ts`), so there is one fold for every module (PC-13).
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { PaginationQuerySchema, objectId } from '../common/index.js';
 
 /** Each master that takes a generated code: the item (P1a.2) and the supplier (P1b.1). */
@@ -167,7 +168,7 @@ export type AdministrationPersonStatus = (typeof ADMINISTRATION_PERSON_STATUSES)
  * reference never names a leaver — so the query has no status. `branchId` narrows to one branch.
  */
 export const ListAdministrationPeopleQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().check(utf16Max(100)).optional(),
   branchId: objectId().optional(),
   sortBy: z.enum(['name', 'code']).default('name'),
   sortDir: z.enum(['asc', 'desc']).default('asc'),
@@ -301,7 +302,7 @@ export const AdministrationPurchaseRequestSubmittedPayloadV1 = z.object({
   purchaseRequestId: objectId(),
   number: z.string(),
   branchId: objectId(),
-  lineCount: z.number().int().min(0),
+  lineCount: zod3Number().check(integer()).min(0),
   departmentId: objectId(),
   requesterUserId: objectId(),
   requesterEmployeeId: objectId(),

@@ -11,6 +11,7 @@ import {
   SetComplianceFolderCoverSchema,
   UpdateComplianceFolderSchema,
   objectId,
+  utf16Max,
 } from '@ecms/contracts';
 import { authenticate } from '../../../platform/auth';
 import { authorize, authorizeAny } from '../../../platform/rbac';
@@ -30,7 +31,7 @@ import {
 
 const IdParamSchema = z.object({ id: objectId() }).strict();
 /** `?v=` on the picture's address only says which picture; the server reads the folder's own. */
-const CoverQuerySchema = z.object({ v: z.string().max(64).optional() }).strict();
+const CoverQuerySchema = z.object({ v: z.string().check(utf16Max(64)).optional() }).strict();
 
 export const buildComplianceFoldersRouter = (): Router => {
   const router = Router();

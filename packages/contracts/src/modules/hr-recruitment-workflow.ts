@@ -9,6 +9,7 @@
 // Import direction: this file imports only from `../common`. Stage contracts (hr-recruitment,
 // hr-screening, hr-interview, hr-evaluation, hr-job-offer) import FROM here — never the reverse.
 import { z } from 'zod';
+import { integer, utf16Max, zod3CoercedNumber, zod3Number } from '../common/zod-compat.js';
 import { objectId, type LocalizedString } from '../common/index.js';
 
 // ── Placement: Position + Branch (RW1) ──────────────────────────────────────
@@ -91,15 +92,15 @@ export interface PlacementChangeDto {
 export const ReassignPlacementSchema = z
   .object({
     placement: PlacementSchema,
-    reason: z.string().min(1).max(500),
-    note: z.string().max(1000).optional(),
+    reason: z.string().min(1).check(utf16Max(500)),
+    note: z.string().check(utf16Max(1000)).optional(),
     /** Set when accepting a stage recommendation (RW5); defaults to a manual reassignment. */
     source: PlacementChangeSourceSchema.default('manual'),
     sourceRef: z
       .object({ entityType: z.string().min(1), entityId: objectId() })
       .strict()
       .optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type ReassignPlacement = z.infer<typeof ReassignPlacementSchema>;
@@ -108,8 +109,8 @@ export type ReassignPlacement = z.infer<typeof ReassignPlacementSchema>;
 export const SetPlacementRecommendationSchema = z
   .object({
     recommendedPlacement: PlacementSchema.nullable(),
-    recommendationNote: z.string().max(1000).optional(),
-    version: z.number().int().min(0),
+    recommendationNote: z.string().check(utf16Max(1000)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type SetPlacementRecommendation = z.infer<typeof SetPlacementRecommendationSchema>;
@@ -165,8 +166,8 @@ export interface AttemptMarkerDto {
 export const ReturnToStageSchema = z
   .object({
     target: StageRefSchema,
-    reason: z.string().min(1).max(500),
-    version: z.number().int().min(0),
+    reason: z.string().min(1).check(utf16Max(500)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type ReturnToStage = z.infer<typeof ReturnToStageSchema>;
@@ -333,13 +334,15 @@ export const ListRecruitmentTimelineQuerySchema = z
     to: z.coerce.date().optional(),
     /** Include entries belonging to superseded attempts (default true — history stays visible). */
     includeSuperseded: z.coerce.boolean().default(true),
-    limit: z.coerce.number().int().min(1).max(500).default(200),
+    limit: zod3CoercedNumber().check(integer()).min(1).max(500).default(200),
   })
   .strict();
 export type ListRecruitmentTimelineQuery = z.infer<typeof ListRecruitmentTimelineQuerySchema>;
 
 /** Append a free-text note to the candidate's history (the only user-authored entry type). */
-export const AddTimelineNoteSchema = z.object({ note: z.string().min(1).max(2000) }).strict();
+export const AddTimelineNoteSchema = z
+  .object({ note: z.string().min(1).check(utf16Max(2000)) })
+  .strict();
 export type AddTimelineNote = z.infer<typeof AddTimelineNoteSchema>;
 
 /**
@@ -439,7 +442,7 @@ export interface WorkflowEnvelopeDto<T> {
 /** Every bulk endpoint takes this shape; `action` is narrowed per resource. */
 export const BulkRequestBaseSchema = z.object({
   ids: z.array(objectId()).min(1).max(200),
-  reason: z.string().min(1).max(500).optional(),
+  reason: z.string().min(1).check(utf16Max(500)).optional(),
 });
 
 /**
@@ -545,8 +548,8 @@ export const ReturnedToStagePayloadV1 = z.object({
   applicantCode: z.string(),
   fromStage: z.string(),
   toStage: z.string(),
-  newAttempt: z.number().int().min(1),
-  supersededCount: z.number().int().min(0),
+  newAttempt: zod3Number().check(integer()).min(1),
+  supersededCount: zod3Number().check(integer()).min(0),
   reason: z.string(),
 });
 

@@ -3,17 +3,19 @@
 // are parsed NON-strict (unknown fields ignored), unlike API input which is `.strict()`.
 // Breaking payload changes require a new version constant and a deprecation window.
 import { z } from 'zod';
+import { integer, zod3Number, zod3Record } from '../common/zod-compat.js';
 import { objectId, DataScopeSchema } from '../common/index.js';
 
 export const EventEnvelopeSchema = z.object({
   /** Unique event id — consumers dedup on it (idempotency, ADR-008). */
   id: z.string().min(1),
   name: z.string().min(1),
-  schemaVersion: z.number().int().min(1),
+  schemaVersion: zod3Number().check(integer()).min(1),
   occurredAt: z.coerce.date(),
   requestId: z.string().optional(),
   actorId: z.string().optional(),
-  payload: z.unknown(),
+  // Optional: zod 3 let an `unknown` key be absent; zod 4 requires it unless optional.
+  payload: z.unknown().optional(),
 });
 export type EventEnvelope = z.infer<typeof EventEnvelopeSchema>;
 
@@ -119,7 +121,7 @@ export const OrgUnitChangedPayloadV1 = z.object({
 export const FileEventPayloadV1 = z.object({
   fileId: objectId(),
   groupId: objectId(),
-  fileVersion: z.number().int().min(1),
+  fileVersion: zod3Number().check(integer()).min(1),
   entityRef: z.object({
     moduleId: z.string(),
     entityType: z.string(),
@@ -127,7 +129,7 @@ export const FileEventPayloadV1 = z.object({
   }),
   categoryId: objectId().optional(),
   mime: z.string().optional(),
-  size: z.number().int().optional(),
+  size: zod3Number().check(integer()).optional(),
 });
 
 export const FileProcessorEventPayloadV1 = z.object({
@@ -136,7 +138,7 @@ export const FileProcessorEventPayloadV1 = z.object({
   processor: z.string(),
   result: z.enum(['ok', 'failed', 'blocked']),
   /** Processor-specific summary (thumbnail file id, extraction job id, scan verdict). */
-  detail: z.record(z.string(), z.unknown()).optional(),
+  detail: zod3Record(z.string(), z.unknown()).optional(),
 });
 
 export const SettingsChangedPayloadV1 = z.object({
@@ -149,9 +151,9 @@ export const AuditAlertRaisedPayloadV1 = z.object({
   /** Detector id, e.g. `repeatedDenied`, `lockoutCluster`, `exportSpike`, `refreshReuse`. */
   signal: z.string(),
   userId: objectId().optional(),
-  count: z.number().int().min(1),
-  windowMinutes: z.number().int().min(1),
-  details: z.record(z.string(), z.unknown()).optional(),
+  count: zod3Number().check(integer()).min(1),
+  windowMinutes: zod3Number().check(integer()).min(1),
+  details: zod3Record(z.string(), z.unknown()).optional(),
 });
 
 export const NotificationCreatedPayloadV1 = z.object({

@@ -12,6 +12,7 @@
 // gives it to a person when the first folder is shared with them and takes it back when the last one
 // is no longer (§4.2). What a reader sees is decided by the folders' lists, never by the key.
 import { z } from 'zod';
+import { integer, utf16Max, zod3CoercedNumber } from '../common/zod-compat.js';
 import { PaginationQuerySchema, objectId } from '../common/index.js';
 import { type LocalizedString } from '../common/localized.js';
 
@@ -77,7 +78,7 @@ export const ComplianceNameSchema = z
   .string()
   .trim()
   .min(1)
-  .max(150)
+  .check(utf16Max(150))
   .refine((name) => !/[\r\n]/.test(name), { message: 'a name is one line' });
 
 /**
@@ -92,7 +93,7 @@ const viewerIds = z
     message: 'a person is named once',
   });
 
-const version = z.coerce.number().int().min(0);
+const version = zod3CoercedNumber().check(integer()).min(0);
 
 // ── People — the employees a folder may be shared with (§4.3) ───────────────
 
@@ -119,7 +120,7 @@ export interface CompliancePersonDto {
 }
 
 export const ListCompliancePeopleQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().check(utf16Max(100)).optional(),
 }).strict();
 export type ListCompliancePeopleQuery = z.infer<typeof ListCompliancePeopleQuerySchema>;
 
@@ -146,7 +147,7 @@ export interface ComplianceFolderDto {
 }
 
 export const ListComplianceFoldersQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().check(utf16Max(100)).optional(),
 }).strict();
 export type ListComplianceFoldersQuery = z.infer<typeof ListComplianceFoldersQuerySchema>;
 
@@ -205,7 +206,7 @@ export interface ComplianceDocumentDto {
 }
 
 export const ListComplianceDocumentsQuerySchema = PaginationQuerySchema.extend({
-  pageSize: z.coerce.number().int().min(1).max(100).default(100),
+  pageSize: zod3CoercedNumber().check(integer()).min(1).max(100).default(100),
 }).strict();
 export type ListComplianceDocumentsQuery = z.infer<typeof ListComplianceDocumentsQuerySchema>;
 

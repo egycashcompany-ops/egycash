@@ -25,6 +25,7 @@
 // refuses, and the prefix is also the truer name: this one is the security register's row.
 // The VOCABULARY below stays unprefixed, because it names the things themselves.
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { PaginationQuerySchema, objectId } from '../common/index.js';
 import { isYmd } from '../common/cairo-date.js';
 
@@ -53,8 +54,8 @@ const BaseInput = z.object({
   employeeId: objectId(),
   ownership: WeaponLicenseOwnershipSchema,
   /** Serial, or the company asset reference for a weapon held in custody. */
-  weaponRef: z.string().trim().min(1).max(80).nullish(),
-  notes: z.string().trim().max(500).nullish(),
+  weaponRef: z.string().trim().min(1).check(utf16Max(80)).nullish(),
+  notes: z.string().trim().check(utf16Max(500)).nullish(),
   /** Both halves — every licence expires. See the header on why this is not company-only. */
   expiresAt: ymd().nullish(),
   // ── عهدة الشركة ──
@@ -107,7 +108,7 @@ export type CreateSecurityWeaponLicense = z.infer<typeof CreateSecurityWeaponLic
  * leaving an orphaned expiry date behind.
  */
 export const UpdateSecurityWeaponLicenseSchema = BaseInput.omit({ employeeId: true })
-  .extend({ version: z.number().int().min(0) })
+  .extend({ version: zod3Number().check(integer()).min(0) })
   .strict()
   .superRefine(halvesAreRespected);
 export type UpdateSecurityWeaponLicense = z.infer<typeof UpdateSecurityWeaponLicenseSchema>;
@@ -121,7 +122,7 @@ export const ListSecurityWeaponLicensesQuerySchema = PaginationQuerySchema.exten
    * stale. The register prints the name on every row — resolved per page through the directory —
    * and finds a person by the code they are known by, which is what the owner's sheet keys on.
    */
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().check(utf16Max(100)).optional(),
   ownership: WeaponLicenseOwnershipSchema.optional(),
   kind: WeaponLicenseKindSchema.optional(),
   employeeId: objectId().optional(),

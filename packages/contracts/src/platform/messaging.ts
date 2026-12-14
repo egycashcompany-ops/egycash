@@ -11,6 +11,7 @@
 // server, is sealed by the platform secret store before anything is written, and no answer, log
 // line or audit row carries it — the DTO says only `tokenSet` and when it was set.
 import { z } from 'zod';
+import { utf16Max } from '../common/zod-compat.js';
 
 /**
  * Which transport the automatic messages take. `both` sends on each and counts as delivered when
@@ -107,7 +108,7 @@ export const SmsTokenSchema = z
   .string()
   .trim()
   .min(1)
-  .max(SMS_TOKEN_MAX)
+  .check(utf16Max(SMS_TOKEN_MAX))
   .regex(/^\S+$/, 'one word, with no spaces');
 
 /**

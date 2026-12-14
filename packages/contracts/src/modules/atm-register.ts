@@ -15,6 +15,13 @@
 // never contain the input, an enum or a regex message could.
 import { z } from 'zod';
 import {
+  firstCheckedOption,
+  integer,
+  utf16Max,
+  validBeforeTransform,
+  zod3Number,
+} from '../common/zod-compat.js';
+import {
   PaginationQuerySchema,
   booleanQuery,
   listQuery,
@@ -204,16 +211,19 @@ export interface AtmBankDto {
 
 /** Arabic AND English, both required: the register, the report and the map show the reader's own. */
 const AtmBankNameSchema = z
-  .object({ ar: z.string().trim().min(1).max(80), en: z.string().trim().min(1).max(80) })
+  .object({
+    ar: z.string().trim().min(1).check(utf16Max(80)),
+    en: z.string().trim().min(1).check(utf16Max(80)),
+  })
   .strict();
 
 /** `<input type="color">` answers lower-case; the catalog stores the seeds' upper-case spelling. */
 const AtmBankColorSchema = z.string().trim().toUpperCase().regex(ATM_BANK_COLOR_PATTERN);
 
 /** The setting's own limit (`AtmRegisterBankLabelsSettingSchema`), which `opsLabel` replaced. */
-const AtmBankOpsLabelSchema = z.string().trim().min(1).max(64);
+const AtmBankOpsLabelSchema = z.string().trim().min(1).check(utf16Max(64));
 
-const AtmBankSortOrderSchema = z.number().int().min(0).max(100_000);
+const AtmBankSortOrderSchema = zod3Number().check(integer()).min(0).max(100_000);
 
 /**
  * POST /atm/banks — `atmBank.create` at ORGANIZATION scope (a bank is one fact about the company).
@@ -230,6 +240,7 @@ export const CreateAtmBankSchema = z
     sortOrder: AtmBankSortOrderSchema.optional(),
   })
   .strict()
+  .check(validBeforeTransform())
   .transform((input) => ({ ...input, opsLabel: input.opsLabel ?? input.code }));
 export type CreateAtmBankInput = z.input<typeof CreateAtmBankSchema>;
 export type CreateAtmBank = z.output<typeof CreateAtmBankSchema>;
@@ -246,7 +257,7 @@ export const UpdateAtmBankSchema = z
     color: AtmBankColorSchema.optional(),
     sortOrder: AtmBankSortOrderSchema.optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAtmBank = z.infer<typeof UpdateAtmBankSchema>;
@@ -332,11 +343,11 @@ export const AtmRegisterBranchCodesSettingSchema = z
   .array(z.object({ code: AtmRegisterBranchCodeSchema, branchId: objectId() }).strict())
   .max(7)
   .refine(
-    uniqueBy((r) => r.code),
+    uniqueBy((r: { code: string }) => r.code),
     'each code once',
   )
   .refine(
-    uniqueBy((r) => r.branchId),
+    uniqueBy((r: { branchId: string }) => r.branchId),
     'each branch once',
   );
 export type AtmRegisterBranchCodesSetting = z.infer<typeof AtmRegisterBranchCodesSettingSchema>;
@@ -350,12 +361,15 @@ export type AtmRegisterBranchCodesSetting = z.infer<typeof AtmRegisterBranchCode
 export const AtmRegisterBankLabelsSettingSchema = z
   .array(
     z
-      .object({ bankCode: z.enum(ATM_SEED_BANK_CODES), label: z.string().trim().min(1).max(64) })
+      .object({
+        bankCode: z.enum(ATM_SEED_BANK_CODES),
+        label: z.string().trim().min(1).check(utf16Max(64)),
+      })
       .strict(),
   )
   .max(6)
   .refine(
-    uniqueBy((r) => r.bankCode),
+    uniqueBy((r: { bankCode: string }) => r.bankCode),
     'each bank once',
   );
 export type AtmRegisterBankLabelsSetting = z.infer<typeof AtmRegisterBankLabelsSettingSchema>;
@@ -820,7 +834,8 @@ export const ATM_REGISTER_DISPLAY_ORDER: readonly string[] = [
 const text = (max: number) =>
   z
     .string()
-    .max(max)
+    .check(utf16Max(max))
+    .check(validBeforeTransform())
     .transform((s) => (s.trim() === '' ? null : s.trim()))
     .nullable();
 
@@ -868,7 +883,7 @@ const commonFields = {
   area: text(120).optional(),
   bankCode: AtmBankCodeSchema.nullable().optional(),
   opsBankLabel: text(64).optional(),
-  name: z.string().trim().min(1).max(300),
+  name: z.string().trim().min(1).check(utf16Max(300)),
   operationType: text(120).optional(),
   vendor: text(120).optional(),
   model: text(120).optional(),
@@ -895,7 +910,7 @@ export const ReceiveAtmRegisterEntrySchema = z
   .object({
     branchId: objectId(),
     /** Normalized server-side (`normalizeAtmMachineCode`). */
-    machineCode: z.string().max(64).optional(),
+    machineCode: z.string().check(utf16Max(64)).optional(),
     ...commonFields,
     /** S — viewSecrets (DEC-7). */
     safeCombination: text(200).optional(),
@@ -932,8 +947,8 @@ export const UpdateAtmRegisterEntrySchema = z
     bankCode: AtmBankCodeSchema.nullable().optional(),
     opsBankLabel: text(64).optional(),
     /** Pending, or open ∧ unlinked (§5.6, DEC-30). */
-    machineCode: z.string().max(64).optional(),
-    name: z.string().trim().min(1).max(300).optional(),
+    machineCode: z.string().check(utf16Max(64)).optional(),
+    name: z.string().trim().min(1).check(utf16Max(300)).optional(),
     operationType: text(120).optional(),
     vendor: text(120).optional(),
     model: text(120).optional(),
@@ -947,7 +962,10 @@ export const UpdateAtmRegisterEntrySchema = z
     /** K. */
     receiptNotes: text(4000).optional(),
     /** S — `null` clears, absent keeps. */
-    safeCombination: z.union([z.string().trim().min(1).max(200), z.null()]).optional(),
+    safeCombination: z
+      .union([z.string().trim().min(1).check(utf16Max(200)), z.null()])
+      .check(firstCheckedOption())
+      .optional(),
     locationPlusCode: text(500).optional(),
     locationUrl: text(2048).optional(),
     hub: text(200).optional(),
@@ -966,7 +984,7 @@ export const UpdateAtmRegisterEntrySchema = z
      * the server on its own — a filled field is not proof the row was reviewed.
      */
     dataIncomplete: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAtmRegisterEntry = z.infer<typeof UpdateAtmRegisterEntrySchema>;
@@ -977,10 +995,10 @@ export const ReceivePendingAtmRegisterEntrySchema = z
     startDate: AtmRegisterDateSchema,
     area: text(120).optional(),
     bankCode: AtmBankCodeSchema.optional(),
-    machineCode: z.string().max(64).optional(),
+    machineCode: z.string().check(utf16Max(64)).optional(),
     opsBankLabel: text(64).optional(),
     receivedByName: text(300).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type ReceivePendingAtmRegisterEntry = z.infer<typeof ReceivePendingAtmRegisterEntrySchema>;
@@ -995,17 +1013,21 @@ export const HandoverAtmRegisterEntrySchema = z
     handoverName: text(300).optional(),
     /** K. */
     handoverNotes: text(4000).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type HandoverAtmRegisterEntry = z.infer<typeof HandoverAtmRegisterEntrySchema>;
 
 /** DELETE /atm/register/entries/:id (body). */
-export const DeleteAtmRegisterEntrySchema = z.object({ version: z.number().int().min(0) }).strict();
+export const DeleteAtmRegisterEntrySchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type DeleteAtmRegisterEntry = z.infer<typeof DeleteAtmRegisterEntrySchema>;
 
 /** POST /atm/register/entries/:id/link — couple an OPEN, unlinked entry to Operations (DEC-30). */
-export const LinkAtmRegisterEntrySchema = z.object({ version: z.number().int().min(0) }).strict();
+export const LinkAtmRegisterEntrySchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type LinkAtmRegisterEntry = z.infer<typeof LinkAtmRegisterEntrySchema>;
 
 export const ATM_REGISTER_SORT_FIELDS = [
@@ -1024,8 +1046,8 @@ export const ListAtmRegisterEntriesQuerySchema = PaginationQuerySchema.extend({
   branchId: objectId().optional(),
   banks: listQuery(AtmBankCodeSchema),
   statuses: listQuery(AtmRegisterStatusSchema),
-  area: z.string().trim().min(1).max(120).optional(),
-  search: z.string().trim().min(1).max(100).optional(),
+  area: z.string().trim().min(1).check(utf16Max(120)).optional(),
+  search: z.string().trim().min(1).check(utf16Max(100)).optional(),
   withIssues: booleanQuery().optional(),
   /** DEC-37: true → only entries flagged «بيانات ناقصة»; false → only those not flagged. */
   incomplete: booleanQuery().optional(),

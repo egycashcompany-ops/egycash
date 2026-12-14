@@ -14,6 +14,7 @@
 // The mechanism is deliberately generic — a challenge belongs to a USER, not to an applicant — so
 // a second external population can use it by registering its own resolver. Nothing here names HR.
 import { z } from 'zod';
+import { utf16Max } from '../common/zod-compat.js';
 
 /**
  * The policy, in one place because every one of these numbers is a security trade-off.
@@ -44,9 +45,9 @@ export const PortalChallengeCodeSchema = z
  */
 export const StartPortalChallengeSchema = z
   .object({
-    subjectType: z.string().min(1).max(50),
-    identifier: z.string().trim().min(1).max(100),
-    phone: z.string().trim().min(1).max(30),
+    subjectType: z.string().min(1).check(utf16Max(50)),
+    identifier: z.string().trim().min(1).check(utf16Max(100)),
+    phone: z.string().trim().min(1).check(utf16Max(30)),
   })
   .strict();
 export type StartPortalChallenge = z.infer<typeof StartPortalChallengeSchema>;

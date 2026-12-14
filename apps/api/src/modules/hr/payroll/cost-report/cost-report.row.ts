@@ -20,6 +20,7 @@ import {
   validateExpression,
   type ExpressionFieldCatalog,
   type PayrollReportColumn,
+  zod3Number,
 } from '@ecms/contracts';
 import { ValidationError } from '../../../../shared/errors';
 
@@ -32,9 +33,9 @@ import { ValidationError } from '../../../../shared/errors';
  */
 export const CostReportRowSchema = z.object({
   /** How many payslip lines fell into this group. */
-  lines: z.number(),
-  amountMinor: z.number(),
-  amount: z.number(),
+  lines: zod3Number(),
+  amountMinor: zod3Number(),
+  amount: zod3Number(),
 });
 
 /** The catalog every calculated column is validated against. Built once — it never varies. */

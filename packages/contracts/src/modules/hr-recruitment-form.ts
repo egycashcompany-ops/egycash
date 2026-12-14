@@ -12,6 +12,14 @@
 // The form is a SINGLETON. "One application form, many links" is what was asked for: the fields
 // are the same wherever a candidate arrives from, and the link is what records where that was.
 import { z } from 'zod';
+import {
+  firstCheckedOption,
+  integer,
+  utf16Max,
+  utf16Min,
+  zod3Number,
+  zod3Record,
+} from '../common/zod-compat.js';
 import { LocalizedStringSchema, objectId, type LocalizedString } from '../common/index.js';
 
 // ── Built-in fields ─────────────────────────────────────────────────────────
@@ -280,7 +288,7 @@ export const UpdateRecruitmentFormSchema = z
       .optional(),
     internalSourceId: objectId().nullable().optional(),
     papers: ApplyPaperSettingsSchema.optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateRecruitmentForm = z.infer<typeof UpdateRecruitmentFormSchema>;
@@ -300,7 +308,10 @@ export const RecruitmentFormSourceParamSchema = z.object({ sourceId: objectId() 
  */
 export const SubmitRecruitmentFormSchema = z
   .object({
-    answers: z.record(z.string(), z.union([z.string().max(2000), z.boolean()])),
+    answers: zod3Record(
+      z.string(),
+      z.union([z.string().check(utf16Max(2000)), z.boolean()]).check(firstCheckedOption()),
+    ),
     /**
      * The National-ID card photos uploaded from the page (`POST /hr/public/apply/:token/national-id-card`).
      * Required by the service while the form's `papers.nationalIdCard` is «required»: the card is
@@ -320,7 +331,7 @@ export const SubmitRecruitmentFormSchema = z
     heardFrom: z
       .object({
         sourceId: objectId().nullable(),
-        other: z.string().trim().max(200).optional(),
+        other: z.string().trim().check(utf16Max(200)).optional(),
       })
       .strict()
       .optional(),
@@ -373,7 +384,7 @@ export const PUBLIC_ID_CARD_ERRORS = [
 export type PublicIdCardError = (typeof PUBLIC_ID_CARD_ERRORS)[number];
 
 export const RecruitmentFormTokenParamSchema = z
-  .object({ token: z.string().min(16).max(64) })
+  .object({ token: z.string().check(utf16Min(16)).check(utf16Max(64)) })
   .strict();
 
 /**
@@ -388,7 +399,7 @@ export const RecruitmentFormSnapshotSchema = z
   .object({
     title: LocalizedStringSchema,
     /** The form's version at submission time — which revision of the questions this was. */
-    formVersion: z.number().int().min(0),
+    formVersion: zod3Number().check(integer()).min(0),
     fields: z.array(RecruitmentFormFieldSchema).max(60),
     submittedAt: z.coerce.date(),
   })
@@ -401,9 +412,9 @@ export type RecruitmentFormSnapshotDto = z.infer<typeof RecruitmentFormSnapshotS
  */
 export const ApplicantFormAnswerSchema = z
   .object({
-    key: z.string().min(1).max(40),
+    key: z.string().min(1).check(utf16Max(40)),
     label: LocalizedStringSchema,
-    value: z.string().max(2000),
+    value: z.string().check(utf16Max(2000)),
   })
   .strict();
 export type ApplicantFormAnswerDto = z.infer<typeof ApplicantFormAnswerSchema>;

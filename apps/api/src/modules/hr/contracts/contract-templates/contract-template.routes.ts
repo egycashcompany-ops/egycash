@@ -19,6 +19,9 @@ import {
   type SaveHiringPaperSettings,
   type UpdateContractBranding,
   type UpdateContractTemplate,
+  integer,
+  utf16Max,
+  zod3Number,
 } from '@ecms/contracts';
 import { AppError, BusinessRuleError } from '../../../../shared/errors';
 import { asyncHandler, created, ok, validate, validated } from '../../../../platform/web';
@@ -29,8 +32,8 @@ import { hiringPaperSettingsService } from '../paper-settings/hiring-paper-setti
 import { contractTemplateService } from './contract-template.service';
 
 const IdParamSchema = z.object({ id: objectId() }).strict();
-const KeyParamSchema = z.object({ key: z.string().min(1).max(100) }).strict();
-const VersionBodySchema = z.object({ version: z.number().int().min(0) }).strict();
+const KeyParamSchema = z.object({ key: z.string().min(1).check(utf16Max(100)) }).strict();
+const VersionBodySchema = z.object({ version: zod3Number().check(integer()).min(0) }).strict();
 
 const LOGO_MAX_MB = 5;
 const logoUpload = (): RequestHandler => {

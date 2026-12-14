@@ -5,6 +5,7 @@
 // Each rule is a plain predicate over a TRIMMED, non-empty string. Whether a field is required is
 // the schema's business, not the rule's, so an empty value is never this file's concern.
 import { z } from 'zod';
+import { validBeforeTransform } from './zod-compat.js';
 import { asciiDigits } from './value-objects.js';
 
 // ── Names ───────────────────────────────────────────────────────────────────
@@ -169,18 +170,19 @@ export const NATIONALITY_LABELS: Readonly<Record<string, { ar: string; en: strin
 // ── Zod refinements ─────────────────────────────────────────────────────────
 // Named messages, so an API failure names the same rule the field showed.
 
-export const arabicName = (schema: z.ZodString): z.ZodEffects<z.ZodString, string, string> =>
+export const arabicName = (schema: z.ZodString): z.ZodString =>
   schema.refine((v) => v.trim() === '' || isArabicName(v), {
     message: 'must contain Arabic letters only',
   });
 
-export const englishName = (schema: z.ZodString): z.ZodEffects<z.ZodString, string, string> =>
+export const englishName = (schema: z.ZodString): z.ZodString =>
   schema.refine((v) => v.trim() === '' || isEnglishName(v), {
     message: 'must contain Latin letters only',
   });
 
 export const PostalCodeSchema = z
   .string()
+  .check(validBeforeTransform())
   .transform((v) => asciiDigits(v.trim()))
   .refine((v) => isPostalCode(v), { message: 'must be a 5-digit Egyptian postal code' });
 

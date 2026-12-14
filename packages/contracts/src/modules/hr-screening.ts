@@ -5,6 +5,7 @@
 // stays `waiting`. Screening notes and rejection reasons are first-class and stored.
 // Scope is Stage 2 only: nothing here describes Interviews (Stage 3) or later.
 import { z } from 'zod';
+import { integer, utf16Max, zod3CoercedNumber, zod3Number } from '../common/zod-compat.js';
 import { objectId, PaginationQuerySchema,
   listQuery,
 } from '../common/index.js';
@@ -54,7 +55,7 @@ export type ScreeningOutcome = z.infer<typeof ScreeningOutcomeSchema>;
 export const CreateScreeningSchema = z
   .object({
     applicantId: objectId(),
-    note: z.string().min(1).max(2000).optional(),
+    note: z.string().min(1).check(utf16Max(2000)).optional(),
   })
   .strict();
 export type CreateScreening = z.infer<typeof CreateScreeningSchema>;
@@ -65,8 +66,8 @@ export type CreateScreening = z.infer<typeof CreateScreeningSchema>;
  */
 export const AddScreeningNoteSchema = z
   .object({
-    note: z.string().min(1).max(2000),
-    version: z.number().int().min(0),
+    note: z.string().min(1).check(utf16Max(2000)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type AddScreeningNote = z.infer<typeof AddScreeningNoteSchema>;
@@ -78,8 +79,8 @@ export type AddScreeningNote = z.infer<typeof AddScreeningNoteSchema>;
 export const DecideScreeningSchema = z
   .object({
     outcome: ScreeningOutcomeSchema,
-    reason: z.string().min(1).max(2000).optional(),
-    version: z.number().int().min(0),
+    reason: z.string().min(1).check(utf16Max(2000)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .refine((v) => v.outcome !== 'rejected' || (v.reason !== undefined && v.reason.trim() !== ''), {
@@ -92,7 +93,7 @@ export type DecideScreening = z.infer<typeof DecideScreeningSchema>;
 
 /**
  * The filter surface, unrefined, so the export schema can still `.omit()` the paging fields —
- * `.refine()` produces a ZodEffects, which has no `.omit()`. Both exported schemas apply the same
+ * zod refuses `.omit()` on a schema that carries a refinement. Both exported schemas apply the same
  * age-ordering rule below.
  */
 const ListScreeningsQueryShape = PaginationQuerySchema.extend({
@@ -106,7 +107,7 @@ const ListScreeningsQueryShape = PaginationQuerySchema.extend({
   createdTo: z.coerce.date().optional(),
   /** Include screenings belonging to superseded attempts (default false for queues). */
   includeSuperseded: z.coerce.boolean().default(false),
-  search: z.string().max(200).optional(),
+  search: z.string().check(utf16Max(200)).optional(),
   /**
    * Candidate-attribute filters. These live on the APPLICANT, not the screening — the screening
    * denormalizes only what it displays (`applicantCode`, `applicantName`, `branchId`), and I1 is
@@ -118,8 +119,8 @@ const ListScreeningsQueryShape = PaginationQuerySchema.extend({
    * either bound is supplied — "unknown age" cannot satisfy a range, and silently including them
    * would make the filter mean nothing.
    */
-  ageFrom: z.coerce.number().int().min(0).max(120).optional(),
-  ageTo: z.coerce.number().int().min(0).max(120).optional(),
+  ageFrom: zod3CoercedNumber().check(integer()).min(0).max(120).optional(),
+  ageTo: zod3CoercedNumber().check(integer()).min(0).max(120).optional(),
   /** Highest completed education level. Applicants with no education record are excluded. */
   educationLevel: listQuery(EducationLevelSchema),
 }).strict();

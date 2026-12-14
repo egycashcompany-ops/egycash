@@ -14,6 +14,7 @@
 // own, so the dashboard cannot disagree with the screens behind it — the mistake a nightly
 // aggregate table would make, and the one «تحت الإصلاح» was deliberately kept out of (§9 Q5).
 import { z } from 'zod';
+import { integer, zod3Number } from '../common/zod-compat.js';
 import { isYmd } from '../common/cairo-date.js';
 import { objectId } from '../common/index.js';
 
@@ -144,5 +145,5 @@ export const SecurityLicenceExpiryPayloadV1 = z.object({
   /** The expiry as a Cairo day, not an instant: a licence expires on a date, not at a moment. */
   expiresAt: z.string().refine(isYmd, 'expiresAt must be a Cairo day, YYYY-MM-DD'),
   /** Cairo days from today to the expiry; negative once it has passed. */
-  daysLeft: z.number().int(),
+  daysLeft: zod3Number().check(integer()),
 });

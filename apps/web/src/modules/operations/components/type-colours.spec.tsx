@@ -136,7 +136,7 @@ describe('«ألوان الأنواع» — a table: a row per type, a column pe
   it('is the board’s dialog, titled, the palette counted in its subtitle', () => {
     expect(html).toContain('data-type-colours="dialog"');
     expect(html).toContain(ar('operations.crewPlan.typeColours.title'));
-    expect(html).toContain(ar('operations.crewPlan.typeColours.subtitle', { count: '٤' }));
+    expect(html).toContain(ar('operations.crewPlan.typeColours.subtitle', { count: '4' }));
     expect(html).toContain('data-type-colours-table="true"');
   });
 
@@ -244,7 +244,7 @@ describe('past twenty live types — the whole palette, and a word', () => {
     expect([...html.matchAll(/data-swatch-head="([a-z]+)"/g)]).toHaveLength(20);
     expect(html).toContain('data-type-colours-overflow="true"');
     expect(html).toContain(
-      ar('operations.crewPlan.typeColours.overflow', { count: '٢٣', max: '٢٠' }),
+      ar('operations.crewPlan.typeColours.overflow', { count: '23', max: '20' }),
     );
     expect(card()).not.toContain('data-type-colours-overflow');
   });
@@ -298,7 +298,7 @@ describe('a row’s «اللون» — the shown palette over the type’s colou
   it('offers «لون النوع» and «بدون لون» first, then exactly the swatches shown — nothing from Round 20’s six', () => {
     const html = list(null, 'rose');
     expect(swatches(html).map((s) => s.colour)).toEqual(['type', 'none', ...SHOWN]);
-    expect(html).toContain(ar('operations.crewPlan.colour.palette', { count: '٤' }));
+    expect(html).toContain(ar('operations.crewPlan.colour.palette', { count: '4' }));
     for (const legacy of ['yellow', 'green', 'blue', 'red', 'purple']) {
       expect(html).not.toContain(`data-colour="${legacy}"`);
     }
@@ -396,7 +396,7 @@ describe('before the types answer — loading, or failed with «إعادة ال�
     expect(html).toContain('data-colour-catalog="loading"');
     expect(html).toContain(ar('operations.crewPlan.colour.loading'));
     expect(html).not.toContain(ar('operations.crewPlan.colour.empty'));
-    expect(html).not.toContain(ar('operations.crewPlan.colour.palette', { count: '٠' }));
+    expect(html).not.toContain(ar('operations.crewPlan.colour.palette', { count: '0' }));
     // «لون النوع» is still there to press.
     expect(html).toContain('data-colour="type"');
   });
@@ -419,7 +419,7 @@ describe('before the types answer — loading, or failed with «إعادة ال�
     expect(loading).toContain('data-type-colours-catalog="loading"');
     expect(loading).toContain(ar('operations.crewPlan.colour.loading'));
     expect(loading).not.toContain(ar('operations.crewPlan.typeColours.empty'));
-    expect(loading).not.toContain(ar('operations.crewPlan.typeColours.subtitle', { count: '٠' }));
+    expect(loading).not.toContain(ar('operations.crewPlan.typeColours.subtitle', { count: '0' }));
     const failed = card({ types: [], listed: [], catalog: 'failed' });
     expect(failed).toContain('data-type-colours-catalog="failed"');
     expect(failed).toContain('data-type-colours-retry="true"');
@@ -782,7 +782,7 @@ describe('Round 34 C — a row «بدون لون», and a type with no colour', 
     expect(all.map((o) => o.colour)).toEqual(['type', 'none', ...SHOWN]);
     // In the source order too: the two ways a colour is taken off come before the palette's caption.
     expect(html.indexOf('data-colour-off="true"')).toBeLessThan(
-      html.indexOf(ar('operations.crewPlan.colour.palette', { count: '٤' })),
+      html.indexOf(ar('operations.crewPlan.colour.palette', { count: '4' })),
     );
     expect(html).toContain(ar('operations.crewPlan.colour.none'));
     expect(html).toContain(`title="${ar('operations.crewPlan.colour.noneHint')}"`);

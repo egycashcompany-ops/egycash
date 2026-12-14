@@ -56,7 +56,7 @@ import {
   TrashIcon,
   UploadIcon,
 } from '../../../shared/ui/icons';
-import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
+import { formatDate, formatNumber, localized, withLatinFigures } from '../../../shared/lib/format';
 import * as api from '../api/it-api';
 import {
   useDeleteItAsset,
@@ -134,7 +134,6 @@ export const AssetsListPage = (): JSX.Element => {
   const locationId = sp.get('location') ?? '';
   // «الضمان»: ends within this many days from today — a window the API would refuse is none.
   const warrantyDays = warrantyWindowOf(sp.get('warrantyEndsWithinDays'));
-  const warrantyLabel = warrantyDays === null ? '' : warrantyWithin(t, locale, warrantyDays);
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
   const [sortByRaw, sortDirRaw] = (sp.get('sort') ?? 'assetCode:asc').split(':');
@@ -253,38 +252,44 @@ export const AssetsListPage = (): JSX.Element => {
   const allRows = () => gatherRegister(params, api.listAssets);
   const exportSheet = async (): Promise<void> => {
     const all = await allRows();
-    saveSheet({
-      name: t('it.nav.assets'),
-      serialHeader: t('it.export.serial'),
-      header: assetRegisterHeader(t),
-      rows: all.map((row) => assetRegisterLine(row, exportContext, '')),
-    });
+    // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+    withLatinFigures(() =>
+      saveSheet({
+        name: t('it.nav.assets'),
+        serialHeader: t('it.export.serial'),
+        header: assetRegisterHeader(t),
+        rows: all.map((row) => assetRegisterLine(row, exportContext, '')),
+      }),
+    );
   };
   const exportPdf = (): Promise<boolean> =>
     printItRegister(async () => {
       const all = await allRows();
-      const subtitle = assetRegisterSubtitle(t, {
-        ...assetRegisterFilters({
-          search,
-          status,
-          names,
-          categoryIds,
-          categoryName,
-          branchId,
-          branchName,
-          holderId,
-          holderLabel,
-          holderKind,
-          departmentId,
-          departmentName: custodianFilters.departmentName,
-          locationId,
-          locationName: custodianFilters.locationName,
-          warranty: warrantyLabel,
-          rows: all,
-        }),
-        asOf: formatDate(new Date().toISOString(), locale),
+      return withLatinFigures(() => {
+        const subtitle = assetRegisterSubtitle(t, {
+          ...assetRegisterFilters({
+            search,
+            status,
+            names,
+            categoryIds,
+            categoryName,
+            branchId,
+            branchName,
+            holderId,
+            holderLabel,
+            holderKind,
+            departmentId,
+            departmentName: custodianFilters.departmentName,
+            locationId,
+            locationName: custodianFilters.locationName,
+            // Built here, inside the file's Latin, not taken from the screen's own label.
+            warranty: warrantyDays === null ? '' : warrantyWithin(t, locale, warrantyDays),
+            rows: all,
+          }),
+          asOf: formatDate(new Date().toISOString(), locale),
+        });
+        return assetRegisterReport(all, exportContext, subtitle);
       });
-      return assetRegisterReport(all, exportContext, subtitle);
     }, t('it.export.preparing'));
 
   const actionButton =

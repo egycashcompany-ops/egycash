@@ -4,6 +4,8 @@
 // data as the vault corrected it, the packages, the seals under the legacy summary, «سيريال», and
 // the notes of each denomination with their total.
 import { describe, expect, it } from 'vitest';
+import { formatAmount, formatBusinessDateTime, formatNumber } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { translate } from '../../../platform/localization/i18n';
 import { buildFleetReportHtml } from '../../fleet/lib/fleet-report-print';
 import { vaultReceiptReport, type VaultReceiptPrintInput } from './vault-receipt-print';
@@ -203,5 +205,29 @@ describe('what is left empty, and a seal typed twice', () => {
     expect(valueOf(twice.rows, ar('operations.secured.receive.bagSeals'))).toBe(
       `[1 - 2] (العدد: 3) — ${ar('operations.secured.receive.duplicates', { seals: '2' })}`,
     );
+  });
+});
+
+// A paper is a file the browser makes: Latin for everyone, whoever prints it (the owner's answer C
+// of 8 December 2026). The receipt writes its counts and its time through the shared helpers the
+// screen hands it — inside `withLatinFigures`, so they are Latin on the paper.
+describe('the receipt under the Arabic-Indic reader', () => {
+  const reader: VaultReceiptPrintInput = {
+    ...INPUT,
+    taken: {
+      receivedAt: '2026-11-15T09:30:00.000Z',
+      receivedByName: 'أمين الخزينة',
+      receiptNumber: '165',
+    },
+    amount: (value) => formatAmount(value, 'ar'),
+    count: (value) => formatNumber(value, 'ar'),
+    when: (iso) => formatBusinessDateTime(iso, 'ar'),
+  };
+
+  it('is the same paper, in Latin digits', () => {
+    const latin = buildFleetReportHtml(vaultReceiptReport(reader));
+    const arab = withReaderDigits('arab', () => buildFleetReportHtml(vaultReceiptReport(reader)));
+    expect(arab).toBe(latin);
+    expect(arab).not.toMatch(/[٠-٩٫٬٪]/u);
   });
 });

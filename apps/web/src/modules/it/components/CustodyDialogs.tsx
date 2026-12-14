@@ -23,7 +23,7 @@ import { Dialog } from '../../../shared/ui/Dialog';
 import { Button } from '../../../shared/ui/Button';
 import { Field, Input, Select, Textarea } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { localized } from '../../../shared/lib/format';
+import { localized, toReaderNumeral } from '../../../shared/lib/format';
 import { errorMessage } from '../../../shared/lib/errors';
 import { PrinterIcon, TrashIcon } from '../../../shared/ui/icons';
 import { EmployeePicker } from './EmployeePicker';
@@ -249,6 +249,7 @@ export const AssignAssetDialog = ({
   asset: ItAssetDto | null;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   const handOver = useHandOverItAssets();
   const printer = useReceiptPrinter();
   const [kind, setKind] = useState<CustodianKind>('employee');
@@ -427,7 +428,7 @@ export const AssignAssetDialog = ({
               className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700"
             >
               <div className="flex items-start justify-between gap-2">
-                <span className="text-xs text-slate-500">{index + 1}.</span>
+                <span className="text-xs text-slate-500">{toReaderNumeral(index + 1, locale)}.</span>
                 <div className="flex-1">
                   <LineAsset assetId={line.assetId} />
                 </div>
@@ -468,7 +469,9 @@ export const AssignAssetDialog = ({
               data-receipt-other-branch={otherBranchLines.join(',')}
               className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
             >
-              {t('it.custody.department.mixedBranches', { lines: otherBranchLines.join('، ') })}
+              {t('it.custody.department.mixedBranches', {
+                lines: otherBranchLines.map((n) => toReaderNumeral(n, locale)).join('، '),
+              })}
             </p>
           )}
           {lines.length < IT_HAND_OVER_MAX_LINES && (

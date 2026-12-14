@@ -58,7 +58,7 @@ export const CompleteSessionDialog = ({
         body: { completing: [...selected], version: session.version },
       });
       toast.success(
-        t('training.session.done.complete', { n: String(result.recordsCreated) }),
+        t('training.session.done.complete', { n: result.recordsCreated }),
       );
       onClose();
     } catch {
@@ -78,7 +78,7 @@ export const CompleteSessionDialog = ({
             {t('common.cancel')}
           </Button>
           <Button loading={complete.isPending} onClick={() => void submit()}>
-            {t('training.session.completeAction', { n: String(selected.size) })}
+            {t('training.session.completeAction', { n: selected.size })}
           </Button>
         </>
       }

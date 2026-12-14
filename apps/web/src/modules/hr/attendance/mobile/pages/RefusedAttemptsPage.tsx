@@ -53,6 +53,7 @@ import { listKey } from '../../../../../shared/lib/query-keys';
 import { pluralForm } from '../../../../../shared/lib/plural';
 import { useOnClickOutside } from '../../../../../shared/lib/useOnClickOutside';
 import { useRememberedFilters } from '../../../../../shared/lib/useRememberedFilters';
+import { formatDate } from '../../../../../shared/lib/format';
 import { searchEmployees } from '../../api/attendance-api';
 import { useAttendanceAreas, useRefusedPunchAttempts } from '../mobile-attendance-api';
 import {
@@ -63,7 +64,6 @@ import {
   attemptClock,
   attemptDay,
   attemptEmployeeName,
-  attemptIntlLocale,
   attemptKindLabel,
   attemptPlaceText,
   attemptReasonLabel,
@@ -205,21 +205,17 @@ const totalText = (count: number, locale: Locale, t: Translate): string => {
   }
 };
 
-const rangeDayFormats = new Map<Locale, Intl.DateTimeFormat>();
-/** A calendar day already in Cairo terms, so it is formatted as the bare date it is. */
-const rangeDay = (ymd: string, locale: Locale): string => {
-  let format = rangeDayFormats.get(locale);
-  if (format === undefined) {
-    format = new Intl.DateTimeFormat(attemptIntlLocale(locale), {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      timeZone: 'UTC',
-    });
-    rangeDayFormats.set(locale, format);
-  }
-  return format.format(new Date(ymdUtc(ymd)));
-};
+/**
+ * A calendar day already in Cairo terms, so it is formatted as the bare date it is — in the
+ * reader's digits («الأرقام»), from the shared formatter's cache.
+ */
+const rangeDay = (ymd: string, locale: Locale): string =>
+  formatDate(new Date(ymdUtc(ymd)), locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
 
 /** The reasons as the filter offers them: the location ones, then the phone and fingerprint. */
 const LOCATION_REASONS = MOBILE_PUNCH_REFUSALS.filter((r) => ATTEMPT_REASON_TONE[r] !== 'neutral');

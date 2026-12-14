@@ -8,6 +8,7 @@
 //   • on a touch screen, «تصوير بالكاميرا» and «اختيار من الجهاز» under it (`PhotoSourceButtons`).
 // Taking a photo — re-drawing it small, or refusing it — is the page's; this only shows them.
 import { useState } from 'react';
+import { useAppSelector } from '../../../store';
 import { useT } from '../../../platform/localization/useT';
 import { cn } from '../../../shared/lib/cn';
 import { CloseIcon, ImageIcon } from '../../../shared/ui/icons';
@@ -43,6 +44,7 @@ export const VehicleCheckPhotos = ({
   missing?: boolean;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   // A new input after every pick, so the same picture can be picked again after it was removed.
   const [inputKey, setInputKey] = useState(0);
   const full = photos.length >= VEHICLE_CHECK_MAX_PHOTOS;
@@ -75,7 +77,9 @@ export const VehicleCheckPhotos = ({
                 {t('it.vehicleCheck.photos.number', { n: index + 1 })}
               </p>
               <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                {t('it.vehicleCheck.photos.size', { size: photoMegabytes(photo.file.size) })}
+                {t('it.vehicleCheck.photos.size', {
+                  size: photoMegabytes(photo.file.size, locale),
+                })}
               </p>
             </div>
           </div>

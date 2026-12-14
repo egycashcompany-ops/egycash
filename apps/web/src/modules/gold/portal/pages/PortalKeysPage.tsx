@@ -1,6 +1,7 @@
 // المفاتيح — which of this customer's delegates holds a drawer key, and which have come back.
-import { type GoldPortalKeyDto } from '@ecms/contracts';
+import { type GoldPortalKeyDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
+import { useAppSelector } from '../../../../store';
 import { type Column } from '../../../../shared/ui/DataTable';
 import { StatusBadge } from '../../../../shared/ui/Badge';
 import { fmtDate } from '../../lib/gold-format';
@@ -10,6 +11,7 @@ import { portalKeyStatusLabel } from '../portal-labels';
 
 export const PortalKeysPage = (): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const [page, setPage] = usePortalPage();
   const query = useGoldPortalKeys({ page, pageSize: PORTAL_PAGE_SIZE });
 
@@ -34,11 +36,15 @@ export const PortalKeysPage = (): JSX.Element => {
         />
       ),
     },
-    { key: 'handover', header: t('gold.common.date'), render: (r) => fmtDate(r.handoverDate) },
+    {
+      key: 'handover',
+      header: t('gold.common.date'),
+      render: (r) => fmtDate(r.handoverDate, locale),
+    },
     {
       key: 'returned',
       header: t('gold.keys.returnDate'),
-      render: (r) => (r.returnDate === null ? '—' : fmtDate(r.returnDate)),
+      render: (r) => (r.returnDate === null ? '—' : fmtDate(r.returnDate, locale)),
     },
   ];
 

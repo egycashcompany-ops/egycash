@@ -121,7 +121,7 @@ export const ManualEntryDialog = ({
               label={t('batches.columns.nationalId')}
               required
               error={
-                (touched || nid.length >= 14) && !nidOk ? t('batches.manual.badNationalId') : undefined
+                (touched || nid.length >= 14) && !nidOk ? t('batches.manual.badNationalId', { n: 14 }) : undefined
               }
             >
               <Input

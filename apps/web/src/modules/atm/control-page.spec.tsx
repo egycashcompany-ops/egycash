@@ -221,7 +221,7 @@ describe('the routes tab', () => {
     const route = html.indexOf(`data-route-group="${ROUTE}"`);
     expect(unassigned).toBeGreaterThan(-1);
     expect(route).toBeGreaterThan(unassigned);
-    expect(html).toContain(t('atm.control.unassigned', { n: '١' }));
+    expect(html).toContain(t('atm.control.unassigned', { n: '1' }));
   });
 
   it('keeps a cancelled line off the routes; each line sits in exactly one group', () => {
@@ -243,7 +243,7 @@ describe('the routes tab', () => {
     const start = html.indexOf('data-route-group="unassigned"');
     const group = html.slice(start, html.indexOf('</section>', start));
     expect(group).toContain(`data-route-item="${line(2).lineId}"`);
-    expect(group).toContain(t('atm.control.unassigned', { n: '١' }));
+    expect(group).toContain(t('atm.control.unassigned', { n: '1' }));
     const data = render(dto, 'data');
     const row = data.indexOf(`data-control-line="${line(2).lineId}"`);
     expect(data.slice(row, data.indexOf('</tr>', row))).toContain(
@@ -253,7 +253,7 @@ describe('the routes tab', () => {
 
   it('names the route with its leader, machines and bags', () => {
     expect(render(day(), 'routes')).toContain(
-      t('atm.control.routeSummary', { leader: 'قائد تجريبي', n: '١', b: '١' }),
+      t('atm.control.routeSummary', { leader: 'قائد تجريبي', n: '1', b: '1' }),
     );
   });
 
@@ -279,7 +279,7 @@ describe('the data tab', () => {
   it('lists every issued, prepared and cancelled line with its bags, seals and route', () => {
     for (const n of [1, 2, 3]) expect(html).toContain(`data-control-line="${line(n).lineId}"`);
     expect(html).toContain('QR-T-0301');
-    expect(html).toContain(t('atm.control.sealsProgress', { n: '٢', m: '٢' }));
+    expect(html).toContain(t('atm.control.sealsProgress', { n: '2', m: '2' }));
     expect(html).toContain('خط تجريبي 1');
     expect(html).toContain(t('atm.control.unassignedOption'));
   });
@@ -409,7 +409,7 @@ describe('the data tab’s column lists (2026-11-02, «فلتر لكل عمود�
   });
 
   it('says the lists hid every line when no line holds their picks — and only then', () => {
-    const none = withPicks({ area: ['HUB-T-2'], serial: ['٣٠١'] });
+    const none = withPicks({ area: ['HUB-T-2'], serial: ['301'] });
     expect(shownLines(none)).toEqual([]);
     expect(none).toContain('data-control-lines-empty="true"');
     expect(none).toContain(t('atm.common.emptyColumnFiltered'));
@@ -419,11 +419,11 @@ describe('the data tab’s column lists (2026-11-02, «فلتر لكل عمود�
   it('lists what each cell shows: the QR, the seals’ progress, the route’s name', () => {
     const [prepared, open] = day().lines;
     if (prepared === undefined || open === undefined) throw new Error('fixture');
-    expect(controlLineText(prepared, 'serial', context)).toBe('٣٠١');
+    expect(controlLineText(prepared, 'serial', context)).toBe('301');
     expect(controlLineText(prepared, 'qr1', context)).toBe('QR-T-0301');
     expect(controlLineText(open, 'qr2', context)).toBe('—');
     expect(controlLineText(prepared, 'seals', context)).toBe(
-      t('atm.control.sealsProgress', { n: '٢', m: '٢' }),
+      t('atm.control.sealsProgress', { n: '2', m: '2' }),
     );
     expect(controlLineText(prepared, 'route', context)).toBe('خط تجريبي 1');
     expect(controlLineText(open, 'route', context)).toBe(unassigned);
@@ -439,15 +439,16 @@ describe('the data tab’s column lists (2026-11-02, «فلتر لكل عمود�
     expect(ids({ route: ['خط تجريبي'] })).toEqual([]);
     expect(ids({ route: [unassigned] })).toEqual([line(2).lineId, line(3).lineId]);
     expect(ids({ preparation: [t('atm.settlement.status.cancelled')] })).toEqual([line(3).lineId]);
-    // The serial is picked as the page writes it: «302» in Latin digits is no value it shows.
-    expect(ids({ serial: ['٣٠٢'] })).toEqual([line(2).lineId]);
-    expect(ids({ serial: ['302'] })).toEqual([]);
+    // The serial is picked as the page writes it: «٣٠٢» in Arabic-Indic digits is no value it shows
+    // to a reader with the default Latin digits («الأرقام»).
+    expect(ids({ serial: ['302'] })).toEqual([line(2).lineId]);
+    expect(ids({ serial: ['٣٠٢'] })).toEqual([]);
   });
 
   it('keeps a line that is ANY pick of a column, and only lines every column keeps', () => {
     expect(ids({ area: ['HUB-T-1', 'HUB-T-3'] })).toEqual([line(1).lineId, line(3).lineId]);
-    expect(ids({ area: ['HUB-T-2'], serial: ['٣٠٢'] })).toEqual([line(2).lineId]);
+    expect(ids({ area: ['HUB-T-2'], serial: ['302'] })).toEqual([line(2).lineId]);
     expect(ids({ area: ['HUB-T-1', 'HUB-T-2'], route: [unassigned] })).toEqual([line(2).lineId]);
-    expect(ids({ area: ['HUB-T-2'], serial: ['٣٠١'] })).toEqual([]);
+    expect(ids({ area: ['HUB-T-2'], serial: ['301'] })).toEqual([]);
   });
 });

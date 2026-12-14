@@ -247,7 +247,40 @@ what PX-1 (the approval-engine slice) adds is marked "from PX-1".
 - **Data localization:** the `LocalizedString` type (`{ ar, en }`) for reference-data names across
   platform and modules; API returns both, client picks.
 - **Formatting:** dates, numbers, currency via `Intl` with the user's locale; Arabic RTL is a
-  first-class layout mode (CSS logical properties, direction-aware components).
+  first-class layout mode (CSS logical properties, direction-aware components). The web app writes
+  every date, time, relative time, count, percentage, page number and badge in the reader's digits
+  — «الأرقام» on «التفضيلات» (`users.preferences.digits`, `latn` by default, `arab` on request; it
+  only changes the Arabic UI) — through `shared/lib/format`, which reads the choice at call time:
+  - **through a locale:** `formatDate`, `formatDateTime`, `formatNumber`, `formatRelativeTime`
+    and `formatPercent` (a 0–100 share with the percent sign the reader's number format writes;
+    no Arabic catalogue text writes «٪» or an Arabic-Indic digit itself — some still write a
+    Latin figure of their own, an open owner question);
+  - **a raw count:** `toReaderNumeral(n, locale)` shapes a number's own digits (٠-٩, «٫», the
+    minus behind U+061C) and never groups, so a count that had no thousands mark still has none;
+    `toReaderDigits(text, locale)` does the same for a label that arrives with its digits in it (a
+    clock, «12K»). Never for a code, a phone, an ID or a version label;
+  - **the catalogue (the central rule):** `translate` / `useT` write a NUMBER param in the
+    reader's digits, shape only; a STRING param is left as it is, so an identifier travels as
+    `String(…)`. A number param of a `fleet.*` key is always Latin.
+  - **the Fleet scope:** Fleet's routes wrap every page in `<LatinFigures>`
+    (`shared/lib/figure-scope.tsx`); `useT` and `useReaderNumeral` (what a shared or platform
+    component uses for a count, a pager, a badge) read it, so a shared component Fleet renders
+    that writes its numbers through `useT` or `useReaderNumeral` is Latin there and the reader's
+    elsewhere (one that calls `formatNumber` itself is not scope-aware: Fleet's guard keeps such
+    components out of Fleet, or names them);
+  - **a file the browser makes** (an xlsx, a csv, a printed paper) is built inside
+    `withLatinFigures(() => …)`: every helper above writes Latin within it, whoever makes the file.
+    Synchronous only — fetch first, then build inside.
+
+  Money amounts (`formatMoney`, `formatAmount`) and the Fleet module are Latin whatever the reader
+  chose; papers the server renders and what people type (folded to Latin) are not touched.
+  `shared/lib/reader-digits-guard.spec.ts` keeps every module on the shared helpers,
+  `platform/localization/catalogue-digits.spec.ts` keeps Arabic-Indic digits and «٪» out of the
+  catalogue (and pins the screens that fill its rewritten texts),
+  `platform/localization/translate-digits.spec.tsx` pins the central rule and the identifiers sent
+  as strings, `shared/ui/reader-digits-shell.spec.tsx` the bell, the navigation counts and the
+  pagers, and `shared/lib/browser-files-latin.spec.ts` lists every browser-made file and builds
+  each under the Arabic-Indic reader, refusing any Arabic-Indic figure in it.
 
 ## 16. Integrations (`integrations`)
 

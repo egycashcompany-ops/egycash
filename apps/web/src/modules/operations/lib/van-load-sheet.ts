@@ -25,6 +25,7 @@ import { type FleetReport } from '../../fleet/lib/fleet-report-print';
 import { boardFigures } from './day-board';
 import { loadFigures, personName, type Packaging } from './secured-distribution';
 import { vanPhrase } from './van-name';
+import { withLatinFigures } from '../../../shared/lib/format';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -93,82 +94,84 @@ export const vanLoadSheet = ({
   packagingOf,
   amount,
   count,
-}: VanLoadSheetInput): FleetReport => {
-  // Round 24c — the card's own order: the day, then the van's time and direction (the head line of
-  // its card — «انقل الاتجاه بعد كود السيارة والوقت»), then who rides it.
-  const subtitle = [
-    record === null
-      ? t('operations.handover.sheet.day', { day })
-      : t('operations.handover.sheet.record', { day }),
-    van.plannedTime === null || van.plannedTime === ''
-      ? null
-      : `${t('operations.crew.plannedTime')}: ${van.plannedTime}`,
-    van.direction === null || van.direction.trim() === ''
-      ? null
-      : `${t('operations.crew.direction')}: ${van.direction}`,
-    van.captains.length === 0
-      ? null
-      : t('operations.handover.sheet.captains', { names: joinNames(van.captains) }),
-    crewPlanVisible && van.specialist1.length > 0
-      ? `${t('operations.crew.slot.specialist1')}: ${joinNames(van.specialist1)}`
-      : null,
-    crewPlanVisible && van.specialist2.length > 0
-      ? `${t('operations.crew.slot.specialist2')}: ${joinNames(van.specialist2)}`
-      : null,
-    record === null || record.handedOver === null
-      ? null
-      : t('operations.handover.sheet.handedOver', { what: record.handedOver }),
-  ]
-    .filter((part): part is string => part !== null)
-    .join(' · ');
+}: VanLoadSheetInput): FleetReport =>
+  // A paper is Latin for everyone, whoever prints it — its dates, its counts, every figure.
+  withLatinFigures(() => {
+    // Round 24c — the card's own order: the day, then the van's time and direction (the head line of
+    // its card — «انقل الاتجاه بعد كود السيارة والوقت»), then who rides it.
+    const subtitle = [
+      record === null
+        ? t('operations.handover.sheet.day', { day })
+        : t('operations.handover.sheet.record', { day }),
+      van.plannedTime === null || van.plannedTime === ''
+        ? null
+        : `${t('operations.crew.plannedTime')}: ${van.plannedTime}`,
+      van.direction === null || van.direction.trim() === ''
+        ? null
+        : `${t('operations.crew.direction')}: ${van.direction}`,
+      van.captains.length === 0
+        ? null
+        : t('operations.handover.sheet.captains', { names: joinNames(van.captains) }),
+      crewPlanVisible && van.specialist1.length > 0
+        ? `${t('operations.crew.slot.specialist1')}: ${joinNames(van.specialist1)}`
+        : null,
+      crewPlanVisible && van.specialist2.length > 0
+        ? `${t('operations.crew.slot.specialist2')}: ${joinNames(van.specialist2)}`
+        : null,
+      record === null || record.handedOver === null
+        ? null
+        : t('operations.handover.sheet.handedOver', { what: record.handedOver }),
+    ]
+      .filter((part): part is string => part !== null)
+      .join(' · ');
 
-  const total = loadFigures(rows, currencyOf, packagingOf);
-  const totals = [
-    { label: t('operations.handover.sheet.count'), value: count(total.count) },
-    { label: t('operations.reportBoard.pound'), value: amount(total.egp) },
-    { label: t('operations.reportBoard.dollar'), value: amount(total.usd) },
-    { label: t('operations.board.figures.otherCurrencies'), value: amount(total.othersSum) },
-  ];
-  if (total.packages !== null) {
-    totals.push(
-      { label: t('operations.distribution.bags'), value: count(total.packages.bags) },
-      { label: t('operations.distribution.cartons'), value: count(total.packages.cartons) },
-      { label: t('operations.distribution.boxes'), value: count(total.packages.boxes) },
-    );
-  }
+    const total = loadFigures(rows, currencyOf, packagingOf);
+    const totals = [
+      { label: t('operations.handover.sheet.count'), value: count(total.count) },
+      { label: t('operations.reportBoard.pound'), value: amount(total.egp) },
+      { label: t('operations.reportBoard.dollar'), value: amount(total.usd) },
+      { label: t('operations.board.figures.otherCurrencies'), value: amount(total.othersSum) },
+    ];
+    if (total.packages !== null) {
+      totals.push(
+        { label: t('operations.distribution.bags'), value: count(total.packages.bags) },
+        { label: t('operations.distribution.cartons'), value: count(total.packages.cartons) },
+        { label: t('operations.distribution.boxes'), value: count(total.packages.boxes) },
+      );
+    }
 
-  return {
-    title: t('operations.handover.sheet.title', { van: vanPhrase(t, van, looseNumber) }),
-    department: t('operations.handover.sheet.department'),
-    subtitle,
-    header: [
-      t('operations.board.bank'),
-      t('operations.shipment.origin'),
-      t('operations.shipment.destination'),
-      t('operations.shipment.area'),
-      t('operations.common.status'),
-      t('operations.reportBoard.pound'),
-      t('operations.reportBoard.dollar'),
-      t('operations.board.figures.otherCurrencies'),
-      t('operations.handover.sheet.packages'),
-    ],
-    rows: rows.map((row) => {
-      const money = boardFigures([row], currencyOf);
-      return [
-        bankNameOf(row.mainBankId) || '…',
-        row.origin?.name ?? '…',
-        row.destination?.name ?? '…',
-        row.areaName ?? '—',
-        row.securedStage === null ? '—' : t(`operations.board.stage.${row.securedStage}`),
-        amount(money.egp),
-        amount(money.usd),
-        amount(money.othersSum),
-        packagesCell(packagingOf(row.id), count),
-      ];
-    }),
-    totals,
-    serialHeader: t('operations.reportBoard.serial'),
-    emptyLabel: t('operations.handover.sheet.empty'),
-    orientation: 'landscape',
-  };
-};
+    return {
+      title: t('operations.handover.sheet.title', { van: vanPhrase(t, van, looseNumber) }),
+      department: t('operations.handover.sheet.department'),
+      subtitle,
+      header: [
+        t('operations.board.bank'),
+        t('operations.shipment.origin'),
+        t('operations.shipment.destination'),
+        t('operations.shipment.area'),
+        t('operations.common.status'),
+        t('operations.reportBoard.pound'),
+        t('operations.reportBoard.dollar'),
+        t('operations.board.figures.otherCurrencies'),
+        t('operations.handover.sheet.packages'),
+      ],
+      rows: rows.map((row) => {
+        const money = boardFigures([row], currencyOf);
+        return [
+          bankNameOf(row.mainBankId) || '…',
+          row.origin?.name ?? '…',
+          row.destination?.name ?? '…',
+          row.areaName ?? '—',
+          row.securedStage === null ? '—' : t(`operations.board.stage.${row.securedStage}`),
+          amount(money.egp),
+          amount(money.usd),
+          amount(money.othersSum),
+          packagesCell(packagingOf(row.id), count),
+        ];
+      }),
+      totals,
+      serialHeader: t('operations.reportBoard.serial'),
+      emptyLabel: t('operations.handover.sheet.empty'),
+      orientation: 'landscape',
+    };
+  });

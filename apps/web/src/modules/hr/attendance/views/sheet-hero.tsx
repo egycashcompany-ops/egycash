@@ -19,7 +19,7 @@ import { cn } from '../../../../shared/lib/cn';
 import type { ArrivalSlot } from './view-charts';
 import ArrivalsBars from './arrivals-bars';
 import { DOT, FIG, INK, INK2, INK3, Sheet, type Tone } from './view-parts';
-import { clock, num, timeSpan } from './view-format';
+import { clock, num, percentText, timeSpan } from './view-format';
 import { useViewLabels } from './view-labels';
 import type { SheetFilter, SheetSummary } from './view-types';
 
@@ -80,7 +80,7 @@ export const SheetHero = ({
               </span>
             </p>
             <p className={cn('mt-2 text-[13.5px]', INK2)}>
-              <bdi className={cn('font-semibold text-[color:var(--att-ok)]', FIG)}>{share(inCount)}%</bdi> {t('arrivedWord')}
+              <bdi className={cn('font-semibold text-[color:var(--att-ok)]', FIG)}>{percentText(share(inCount))}</bdi> {t('arrivedWord')}
             </p>
           </div>
 
@@ -124,7 +124,7 @@ export const SheetHero = ({
             />
             <Fact
               label={t('onTimeShare')}
-              value={onTime === null || arrived === 0 ? '—' : `${Math.round((onTime / arrived) * 100)}%`}
+              value={onTime === null || arrived === 0 ? '—' : percentText((onTime / arrived) * 100)}
               note={onTime === null || arrived === 0 ? undefined : `${num(onTime)} ${t('of')} ${num(arrived)}`}
             />
           </dl>

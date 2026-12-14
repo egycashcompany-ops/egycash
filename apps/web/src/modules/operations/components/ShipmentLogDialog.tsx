@@ -31,6 +31,7 @@ import {
   logKindKey,
   logKindLook,
   logValue,
+  readerStamp,
   showsOldValues,
   type LogTone,
 } from '../lib/shipment-log';
@@ -195,7 +196,7 @@ export const ShipmentLogTimeline = ({
                       {t(`operations.shipment.log.leg.${entry.leg}`)}
                     </span>
                   )}
-                  {/* When — the Cairo day and hour, one line, Latin digits. */}
+                  {/* When — the Cairo day and hour, one line, in the reader's digits. */}
                   <time
                     dateTime={entry.at}
                     dir="ltr"
@@ -205,8 +206,10 @@ export const ShipmentLogTimeline = ({
                       NUM,
                     )}
                   >
-                    {stamp.day}{' '}
-                    <span className="text-slate-400 dark:text-slate-500">{stamp.time}</span>
+                    {readerStamp(stamp.day)}{' '}
+                    <span className="text-slate-400 dark:text-slate-500">
+                      {readerStamp(stamp.time)}
+                    </span>
                   </time>
                 </div>
                 {/* Who — the name the audit kept at the time. With none, «غير مسجَّل», as the

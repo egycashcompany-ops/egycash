@@ -29,7 +29,13 @@ import { DebouncedInput } from '../../../../shared/ui/DebouncedInput';
 import { Input } from '../../../../shared/ui/form';
 import { MultiSelect } from '../../../../shared/ui/MultiSelect';
 import { readList, writeList } from '../../../../shared/lib/list-param';
-import { localized, orgUnitLabel } from '../../../../shared/lib/format';
+import {
+  formatDate,
+  formatRelativeTime,
+  localized,
+  orgUnitLabel,
+} from '../../../../shared/lib/format';
+import { selectDigits } from '../../../../store/digitsSlice';
 import { useRememberedFilters } from '../../../../shared/lib/useRememberedFilters';
 import { useBranchOptions, useSectionOptions } from '../../../organization/shared/references';
 import { OvertimeApprovalDialog } from '../components/OvertimeApprovalDialog';
@@ -97,6 +103,8 @@ export const DailySheetPage = (): JSX.Element => {
   const can = useCan();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  // «الأرقام»: the memoised «منذ دقيقتين» below must be rebuilt when the reader's digits change.
+  const digits = useAppSelector(selectDigits);
   const [date, setDate] = useState(cairoToday);
   // The filters live in the URL so the screen is shareable and survives a reload — and so the
   // remembered-filters hook has something to remember. Written with `replace`, because narrowing a
@@ -270,26 +278,25 @@ export const DailySheetPage = (): JSX.Element => {
     return { ...r, avatar: <EmployeeFace id={r.id} photoFileId={r.photoFileId} name={r.name} /> };
   });
 
-  const dateTitle = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+  const dateTitle = formatDate(`${date}T00:00:00.000Z`, locale, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
-  }).format(new Date(`${date}T00:00:00.000Z`));
+  });
 
-  /** «منذ دقيقتين» — the browser's own relative formatter, from the real scan time. */
+  /** «منذ دقيقتين» — the shared relative formatter, from the real scan time, in the reader's digits. */
   const lastScan = useMemo(() => {
     const at = counts?.lastPunchAt ?? null;
     if (at === null) return null;
     const minutes = Math.round((Date.now() - new Date(at).getTime()) / 60_000);
-    const rtf = new Intl.RelativeTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
-      numeric: 'auto',
-    });
-    if (minutes < 60) return rtf.format(-minutes, 'minute');
-    if (minutes < 60 * 24) return rtf.format(-Math.round(minutes / 60), 'hour');
-    return rtf.format(-Math.round(minutes / (60 * 24)), 'day');
-  }, [counts?.lastPunchAt, locale]);
+    if (minutes < 60) return formatRelativeTime(-minutes, 'minute', locale);
+    if (minutes < 60 * 24) return formatRelativeTime(-Math.round(minutes / 60), 'hour', locale);
+    return formatRelativeTime(-Math.round(minutes / (60 * 24)), 'day', locale);
+    // `digits` is read by `formatRelativeTime` from the store, not passed — named here so a change
+    // of «الأرقام» rebuilds the text.
+  }, [counts?.lastPunchAt, locale, digits]);
 
   return (
     // `fill`: the sheet reaches the bottom of a tall screen instead of leaving dead space
@@ -329,12 +336,12 @@ export const DailySheetPage = (): JSX.Element => {
           />
         }
         filterCount={branchIds.length + sectionIds.length}
-        dateShort={new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', {
+        dateShort={formatDate(`${date}T00:00:00Z`, locale, {
           day: 'numeric',
           month: 'short',
           year: 'numeric',
           timeZone: 'UTC',
-        }).format(new Date(`${date}T00:00:00Z`))}
+        })}
         filters={
           <div className="flex flex-wrap items-center gap-2">
             <MultiSelect

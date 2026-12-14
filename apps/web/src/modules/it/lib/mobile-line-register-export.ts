@@ -18,7 +18,7 @@ import {
   type ItMobileNetwork,
   type Locale,
 } from '@ecms/contracts';
-import { formatDate } from '../../../shared/lib/format';
+import { formatDate, withLatinFigures } from '../../../shared/lib/format';
 import { type FleetReport } from '../../fleet/lib/fleet-report-print';
 import { filterLine, itRegisterReport, namedFilter, type Translate } from './register-export';
 
@@ -81,29 +81,35 @@ export const mobileLineRegisterLine = (
   row: ItMobileLineDto,
   { t, locale, branchName }: MobileLineRegisterContext,
   empty: string,
-): string[] => {
-  const holder = row.holder;
-  const car = holder?.kind === 'vehicle';
-  const plate = holder?.vehiclePlate ?? null;
-  return [
-    t(`it.mobileLines.network.${row.network}`),
-    row.phoneNumber,
-    row.ratePlan ?? empty,
-    row.simKind === 'esim' ? t('it.mobileLines.esim') : (row.simSerial ?? empty),
-    row.accountNumber ?? empty,
-    t(`it.mobileLines.status.${row.status}`),
-    holder === null
-      ? empty
-      : car
-        ? plate === null
-          ? t('it.mobileLines.holderKind.vehicle')
-          : `${t('it.mobileLines.holderKind.vehicle')} — ${plate}`
-        : (holder.employeeName ?? holder.employeeId ?? empty),
-    holder === null ? empty : car ? (holder.vehicleCode ?? empty) : (holder.employeeCode ?? empty),
-    branchName.get(row.branchId) ?? empty,
-    holder === null ? empty : formatDate(holder.assignedAt, locale),
-  ];
-};
+): string[] =>
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() => {
+    const holder = row.holder;
+    const car = holder?.kind === 'vehicle';
+    const plate = holder?.vehiclePlate ?? null;
+    return [
+      t(`it.mobileLines.network.${row.network}`),
+      row.phoneNumber,
+      row.ratePlan ?? empty,
+      row.simKind === 'esim' ? t('it.mobileLines.esim') : (row.simSerial ?? empty),
+      row.accountNumber ?? empty,
+      t(`it.mobileLines.status.${row.status}`),
+      holder === null
+        ? empty
+        : car
+          ? plate === null
+            ? t('it.mobileLines.holderKind.vehicle')
+            : `${t('it.mobileLines.holderKind.vehicle')} — ${plate}`
+          : (holder.employeeName ?? holder.employeeId ?? empty),
+      holder === null
+        ? empty
+        : car
+          ? (holder.vehicleCode ?? empty)
+          : (holder.employeeCode ?? empty),
+      branchName.get(row.branchId) ?? empty,
+      holder === null ? empty : formatDate(holder.assignedAt, locale),
+    ];
+  });
 
 /** The filters in force, as the printed page names them — `null` where a filter is not set. */
 export interface MobileLineRegisterFilters {
@@ -165,19 +171,22 @@ export const mobileLineRegisterSubtitle = (
   t: Translate,
   filters: MobileLineRegisterFilters & { asOf: string },
 ): string =>
-  filterLine([
-    filters.networks.length === 0
-      ? t('it.mobileLines.allNetworks')
-      : filters.networks.map((network) => t(`it.mobileLines.network.${network}`)).join('، '),
-    filters.status === null
-      ? t('it.mobileLines.allStatuses')
-      : t(`it.mobileLines.status.${filters.status}`),
-    namedFilter(t, filters.branch, { all: 'it.assets.allBranches', one: 'it.export.oneBranch' }),
-    filters.kind === null ? null : t(`it.mobileLines.heldBy.${filters.kind}`),
-    filters.holder === null ? null : t('it.export.holderIs', { name: filters.holder }),
-    filters.search === null ? null : t('it.export.searchIs', { q: filters.search }),
-    t('it.export.asOf', { date: filters.asOf }),
-  ]);
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() =>
+    filterLine([
+      filters.networks.length === 0
+        ? t('it.mobileLines.allNetworks')
+        : filters.networks.map((network) => t(`it.mobileLines.network.${network}`)).join('، '),
+      filters.status === null
+        ? t('it.mobileLines.allStatuses')
+        : t(`it.mobileLines.status.${filters.status}`),
+      namedFilter(t, filters.branch, { all: 'it.assets.allBranches', one: 'it.export.oneBranch' }),
+      filters.kind === null ? null : t(`it.mobileLines.heldBy.${filters.kind}`),
+      filters.holder === null ? null : t('it.export.holderIs', { name: filters.holder }),
+      filters.search === null ? null : t('it.export.searchIs', { q: filters.search }),
+      t('it.export.asOf', { date: filters.asOf }),
+    ]),
+  );
 
 /** The printed register: the company's report form, landscape for ten columns, nobody signs it. */
 export const mobileLineRegisterReport = (
@@ -185,11 +194,14 @@ export const mobileLineRegisterReport = (
   context: MobileLineRegisterContext,
   subtitle: string,
 ): FleetReport =>
-  itRegisterReport({
-    t: context.t,
-    title: context.t('it.nav.mobileLines'),
-    header: mobileLineRegisterHeader(context.t),
-    rows: rows.map((row) => mobileLineRegisterLine(row, context, '—')),
-    subtitle,
-    orientation: 'landscape',
-  });
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() =>
+    itRegisterReport({
+      t: context.t,
+      title: context.t('it.nav.mobileLines'),
+      header: mobileLineRegisterHeader(context.t),
+      rows: rows.map((row) => mobileLineRegisterLine(row, context, '—')),
+      subtitle,
+      orientation: 'landscape',
+    }),
+  );

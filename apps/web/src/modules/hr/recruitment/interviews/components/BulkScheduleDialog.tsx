@@ -12,7 +12,7 @@ import { useAppSelector } from '../../../../../store';
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Button } from '../../../../../shared/ui/Button';
 import { Field, Input, Select } from '../../../../../shared/ui/form';
-import { localized } from '../../../../../shared/lib/format';
+import { localized, toReaderNumeral } from '../../../../../shared/lib/format';
 import { useBulkScheduleInterviews, useInterviewStages } from '../api/interview-queries';
 
 export const BulkScheduleDialog = ({
@@ -73,7 +73,7 @@ export const BulkScheduleDialog = ({
             <Select value={stageId} onChange={(e) => setStageId(e.target.value)}>
               <option value="">{t('offers.form.selectRef')}</option>
               {(stages.data ?? []).map((s) => (
-                <option key={s.id} value={s.id}>{s.order}. {localized(s.name, locale)}</option>
+                <option key={s.id} value={s.id}>{toReaderNumeral(s.order, locale)}. {localized(s.name, locale)}</option>
               ))}
             </Select>
           </Field>

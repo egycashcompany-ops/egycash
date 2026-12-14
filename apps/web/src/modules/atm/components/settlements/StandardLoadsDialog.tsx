@@ -153,7 +153,7 @@ export const StandardLoadsDialog = ({
               <th className="px-2 py-2 text-start">{t('atm.layouts.standardLoads.label')}</th>
               {ATM_EGP_DENOMINATIONS.map((d) => (
                 <th key={d} className="px-2 py-2 text-start">
-                  {t('atm.layouts.standardLoads.denomination', { d })}
+                  {t('atm.layouts.standardLoads.denomination', { d: String(d) })}
                 </th>
               ))}
               <th className="px-2 py-2 text-end">{t('atm.settlement.total')}</th>
@@ -187,7 +187,7 @@ export const StandardLoadsDialog = ({
                 {ATM_EGP_DENOMINATIONS.map((d) => (
                   <td key={d} className="px-2 py-2">
                     <Input
-                      aria-label={t('atm.layouts.standardLoads.denomination', { d })}
+                      aria-label={t('atm.layouts.standardLoads.denomination', { d: String(d) })}
                       density="tight"
                       rule="integer"
                       inputMode="numeric"

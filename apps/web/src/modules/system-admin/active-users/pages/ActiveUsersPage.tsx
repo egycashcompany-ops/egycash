@@ -37,7 +37,7 @@ import {
 } from '../../../../shared/ui';
 import { Portrait } from '../../../../shared/ui/Portrait';
 import { BOARD_FRAME, BOARD_TABLE_FILL } from '../../../../shared/ui/board-scroll';
-import { fullName } from '../../../../shared/lib/format';
+import { formatDateTime, fullName, toReaderNumeral } from '../../../../shared/lib/format';
 import { relativeTimeText } from '../../../../shared/lib/relative-time';
 import { useRememberedFilters } from '../../../../shared/lib/useRememberedFilters';
 import { useBranchOptions } from '../../users/api/user-queries';
@@ -53,25 +53,16 @@ const STATUS_TONE: Record<PresenceStatus, Tone> = {
   offline: 'neutral',
 };
 
-const intlLocale = (locale: Locale): string => (locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
-
-// One formatter per language, made once: the table writes three times per row, for hundreds of
-// rows, every 30 seconds — a new `Intl.DateTimeFormat` for each would be most of the render.
-const CLOCKS = new Map<Locale, Intl.DateTimeFormat>();
-
-/** «10:42 ص» — a time of day in Cairo, whatever the device's clock says. */
-const clockTime = (iso: string, locale: Locale): string => {
-  let clock = CLOCKS.get(locale);
-  if (clock === undefined) {
-    clock = new Intl.DateTimeFormat(intlLocale(locale), {
-      hour: 'numeric',
-      minute: '2-digit',
-      timeZone: 'Africa/Cairo',
-    });
-    CLOCKS.set(locale, clock);
-  }
-  return clock.format(new Date(iso));
+// The table writes three times per row, for hundreds of rows, every 30 seconds: the shared
+// formatter makes the `Intl.DateTimeFormat` once per tag and options, not once per cell.
+const CLOCK: Intl.DateTimeFormatOptions = {
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'Africa/Cairo',
 };
+
+/** «10:42 ص» — a time of day in Cairo, whatever the device's clock says, in the reader's digits. */
+const clockTime = (iso: string, locale: Locale): string => formatDateTime(iso, locale, CLOCK);
 
 export const ActiveUsersPage = (): JSX.Element => {
   const t = useT();
@@ -132,7 +123,7 @@ export const ActiveUsersPage = (): JSX.Element => {
       ? (['active', 'idle'] as const).map((key) => ({
           key,
           label: t(`systemAdmin.activeUsers.totals.${key}`),
-          ...(totals === undefined ? {} : { value: String(totals[key]) }),
+          ...(totals === undefined ? {} : { value: toReaderNumeral(totals[key], locale) }),
           loading: isLoading,
           active: statusShown === key,
           // A metric that is also a view of the list below.
@@ -144,7 +135,7 @@ export const ActiveUsersPage = (): JSX.Element => {
       label: t('systemAdmin.activeUsers.totals.people'),
       ...(totals === undefined
         ? {}
-        : { value: String(totals.active + totals.idle + totals.offline) }),
+        : { value: toReaderNumeral(totals.active + totals.idle + totals.offline, locale) }),
       loading: isLoading,
     },
     {

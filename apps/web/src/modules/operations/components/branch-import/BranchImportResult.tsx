@@ -21,6 +21,7 @@ import {
   type BranchImportFilter,
 } from '../../lib/branch-import';
 import { BranchImportTable, OUTCOME_TONE } from './BranchImportTable';
+import { toReaderNumeral } from '../../../../shared/lib/format';
 
 const W = 'operations.catalogs.branchImport.';
 
@@ -37,6 +38,7 @@ const Kpi = ({
   onPick: () => void;
 }) => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   return (
     <button
       type="button"
@@ -60,7 +62,7 @@ const Kpi = ({
         dir="ltr"
         className={cn(NUM, 'text-end text-2xl font-black text-slate-900 dark:text-white')}
       >
-        {value}
+        {toReaderNumeral(value, locale)}
       </span>
       <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
         {t(`${W}kpi.${filter}Note`)}

@@ -420,6 +420,94 @@ its entry here in the same PR.
     is limited to people who can see the batch.
   - The api and the worker deploy together (new audit verbs, RK-29).
 
+- **«الأرقام» — each person chooses the digits of their own screens (the owner's decision of
+  8 December 2026).** A new choice on «التفضيلات», beside the language and the colour scheme:
+  **Latin digits (0123456789), the default for every account, old and new**, or Arabic-Indic digits
+  (٠١٢٣٤٥٦٧٨٩). It changes the Arabic interface only; English is Latin either way.
+  - **What it governs:** every date, time, date-time, relative time («قبل 3 أيام»), count,
+    percentage and page number (the shared `Pagination`) the web app writes through a locale, in
+    every module but Fleet — all through `shared/lib/format`, which reads the reader's choice at
+    call time (new: `formatRelativeTime`, `toReaderDigits`, `readerDateTimeFormat`,
+    `readerNumberFormat`, `formatArabicDate`, and an `options` argument on `formatDate`,
+    `formatDateTime` and `formatNumber`). 34 files that built their own formatter now use the
+    helpers; their per-language formatter caches went with them (one cache, keyed by the tag, so a
+    change never serves the old digits). Gold keeps its Arabic month names in English too, and its
+    dates are Latin there whatever the reader chose (`formatArabicDate`).
+  - **Every count follows the reader too, not only those written through a locale** (the owner's
+    answers of 8 December 2026): a number handed to a catalogue text (`{{count}}` and every other
+    number param — `translate` shapes it, digit shapes only, never grouped; a string param, such
+    as a code, is left as it is); the counts, ordinals and badges a screen wrote raw (`{n}`,
+    `String(n)`, a template literal — through `toReaderNumeral` / `toReaderDigits`, so a count
+    that had no thousands mark still has none); the notification bell, the navigation counts, the
+    page numbers of every pager (`NumberedPager`, `Pagination`), the pickers' count badges, a
+    table's sort order and a form's step numbers; HR attendance's hand-built clocks, durations,
+    hour ticks, day numbers, charts and shares; the ATM Data Report's counts; the ATM
+    settlements' days and run times on the screens, and the open boards' live timer; Gold's
+    weights and counts; Operations' days, Cairo stamps and log times on its boards, dashboards and
+    dialogs, its counts (which the money helper wrote until now: the money stays Latin), its
+    catalogue counts and import sizes; file sizes, step badges and sort orders; the status
+    officers' counts (a group's size on its card and in the editor's preview, its unsettled days
+    and its members with no working hours) and the fingerprint leavers check's exit years. Under
+    the default nothing a person sees changes but the catalogue texts below, and those exit years,
+    which lose a thousands mark a year never had («2026», not «2,026»). A settlement line's serial
+    (the Note's own number) is an identifier and stays Latin, as codes do.
+  - **Catalogue texts:** the twelve Arabic texts with Arabic-Indic digits written into them («آخر
+    ٧ أيام», «شوالان (٤ كاسيتات في الشوال)» …) and the ten with a «٪» (the zoom readout of «مهمات
+    الموظفين» among them) now take their figures from the screen: «آخر 7 أيام», «57%» by default,
+    «آخر ٧ أيام», «٥٧٪» for a reader who chose
+    Arabic-Indic (the percent sign is the one the reader's number format writes,
+    `formatPercent`). Seven more texts that wrote a Latin figure beside a count that now follows
+    the reader take that figure from the screen too, so one sentence never mixes the two systems
+    («{{n}} من 4 خطوات مكتملة», «({{n}} من 3)», «… خلال آخر 30 يومًا», «… ليس من مضاعفات 100»,
+    «… منذ أكثر من 30 دقيقة», «آخر 7 أيام» and «آخر 14 يومًا» beside «30 يومًا»); under the
+    default they read as before. Only the «الأرقام» choice's own label shows Arabic-Indic
+    digits, by design; a guard holds the catalogue to it.
+  - **Files the browser makes are Latin for everyone**, whoever downloads or prints them and
+    whatever they chose (`withLatinFigures`): IT's registers (Excel and PDF), the vehicle-check
+    export, the fingerprint leavers check's workbook, IT's custody receipt, consumable memo and
+    mobile-line receipt, the ATM operation statements, crew sheet, import report, rep tape and
+    settlement papers, every gold paper (the key slip included), Operations' report files, crew
+    sheets, vault receipt and van load sheet, the organisation chart's print, and the HR ID card and
+    its handover receipt (what changes at deploy is under «Visible at deploy» below).
+  - **Fleet stays Latin** on every page, the shared components it renders included: its routes
+    sit inside `LatinFigures`, a number handed to a `fleet.*` text is always Latin, and its pager
+    (`FleetPager`) is Latin whatever the reader chose. Operations' two boards that wore Fleet's
+    pager now use the shared one, so their page numbers follow the reader. The receipt viewer's
+    zoom readout (a Fleet component on Operations' screen) writes the reader's percent there.
+  - **What it does not:** money amounts (`formatMoney`, `formatMoneyParts`, `formatAmount`) are
+    Latin for everyone — the expected salary on the interview screens, written in Arabic-Indic
+    until now, joins them; the Fleet module keeps its own Latin figures, unchanged; papers and
+    exports the server renders, what people type (folded to Latin as before), and codes, IDs and
+    phone numbers are untouched.
+  - **Visible at deploy:** the Arabic screens' dates and counts that were Arabic-Indic turn Latin
+    for everyone until a person chooses Arabic-Indic; IT's three custody papers and the HR ID card
+    and its receipt, which printed Arabic-Indic for everyone, print Latin (the other files already
+    printed Latin by default). No migration: an account with no stored choice reads Latin
+    (`buildMe` → `digits: 'latn'`).
+  - **Not yet — open owner questions:** some 160 Arabic texts still write a Latin figure of their
+    own — most an example, a format or a name, the rest a count, limit or duration («ينتهي خلال 30
+    يومًا», «حتى 10 ميجابايت», «70% من الراتب الشامل») — which stays Latin for a reader who chose
+    Arabic-Indic; spreadsheet row numbers in import messages
+    follow the reader; the ATM done pages' «2h : 25m» keeps its Latin letters; a performance
+    goal's value is written as a count, whatever its unit.
+  - **Stored like the other preferences:** `users.preferences.digits` (`latn|arab`), `MeDto.digits`
+    (optional, absent reads Latin), `PATCH /auth/me/preferences` with `{ digits }` — validated by
+    the shared schema, not audited and not cached (presentation, like the theme). The web mirrors
+    it once per session, applies a change at once (put back if the save fails), and keeps it in
+    `localStorage` (`ecms.digits`) for the first paint. The offline copy's `me` shape version is
+    raised to 2 (`MeDto` gained a field): a phone's saved copy opens again after one online open.
+  - **Guards:** `apps/web/src/shared/lib/reader-digits-guard.spec.ts` refuses, outside Fleet, an
+    Arabic locale tag, a direct `Intl`/`toLocale*` formatter not handed an English tag, a numbering
+    system, an Arabic-Indic digit, «٪», «٫» or «٬» in code but named lines, and money that reads
+    the choice; `platform/localization/catalogue-digits.spec.ts` refuses a written-in Arabic-Indic
+    figure or «٪» in the Arabic catalogue and pins the screens that fill the rewritten texts;
+    `platform/localization/translate-digits.spec.tsx` pins the central rule and the identifiers
+    sent as strings; `shared/ui/reader-digits-shell.spec.tsx` pins the bell, the navigation counts
+    and the pagers; `shared/lib/browser-files-latin.spec.ts` builds the browser's files under the
+    Arabic-Indic reader and refuses any Arabic-Indic figure in them. Fleet's own specs run as a
+    reader who chose Arabic-Indic digits (`reader-digits-fleet-setup.ts`).
+
+
 - **«مسؤولو المواقف», part 3 of 5: the officer's key, and the API that lists and settles their days**
   ([design](docs/12-planning/attendance-status-officers-design.md) §4.2, §4.3, §4.5, §10 PR 3). The
   owner, 2026-12-13: «ومديرهم او الشخص المسئول عن تحديد موقفهم هو اللى يقرر موقفهم», «وطبعاً لما يتضاف

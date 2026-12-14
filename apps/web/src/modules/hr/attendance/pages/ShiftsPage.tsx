@@ -8,6 +8,7 @@ import { Badge, Button, DataTable, Dialog, type Column } from '../../../../share
 import { Field, Input, Checkbox } from '../../../../shared/ui/form';
 import { PlusIcon } from '../../../../shared/ui/icons';
 import { useCreateShift, useShifts, useUpdateShift } from '../api/attendance-queries';
+import { numeral, readerDigits } from '../views/view-format';
 
 const EMPTY_FORM = {
   code: '',
@@ -44,15 +45,14 @@ export const ShiftsPage = (): JSX.Element => {
       header: t('attendance.shifts.times'),
       render: (s) => (
         <span dir="ltr">
-          {s.startTime}–{s.endTime}
-          {s.crossesMidnight ? ' +1' : ''}
+          {readerDigits(`${s.startTime}–${s.endTime}${s.crossesMidnight ? ' +1' : ''}`)}
         </span>
       ),
     },
     {
       key: 'grace',
       header: t('attendance.shifts.grace'),
-      render: (s) => <span dir="ltr">{s.graceInMinutes} / {s.graceOutMinutes}</span>,
+      render: (s) => <span dir="ltr">{numeral(s.graceInMinutes)} / {numeral(s.graceOutMinutes)}</span>,
     },
     {
       key: 'active',

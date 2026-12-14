@@ -6,8 +6,15 @@
 // and the key dots are the whole point of it and are carried over exactly.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { type GoldDrawerDto, type GoldVaultDto } from '@ecms/contracts';
+import { type GoldDrawerDto, type GoldVaultDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
+import { useAppSelector } from '../../../store';
+import {
+  formatNumber,
+  formatPercent,
+  toReaderNumeral,
+  withLatinFigures,
+} from '../../../shared/lib/format';
 import { Can } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { Button } from '../../../shared/ui/Button';
@@ -162,6 +169,7 @@ const DrawerDialog = ({
   onClose: () => void;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const { data, isLoading } = useGoldDrawer(drawerId);
 
   const owners = useMemo(() => {
@@ -182,13 +190,16 @@ const DrawerDialog = ({
   }, [data]);
 
   const audit = (): void => {
-    const ok = printDrawerAuditHtml({
-      drawerNumber: data?.drawer.number ?? null,
-      company: owners[0]?.name ?? '',
-      branch: branchName,
-      bars: (data?.bars ?? []).map((bar) => ({ metalType: bar.metalType, weight: bar.weight })),
-      metalLabel: (metal) => metalLabel(t, metal),
-    });
+    // A paper is Latin for everyone, whoever prints it: its rows are built inside the wrap.
+    const ok = withLatinFigures(() =>
+      printDrawerAuditHtml({
+        drawerNumber: data?.drawer.number ?? null,
+        company: owners[0]?.name ?? '',
+        branch: branchName,
+        bars: (data?.bars ?? []).map((bar) => ({ metalType: bar.metalType, weight: bar.weight })),
+        metalLabel: (metal) => metalLabel(t, metal),
+      }),
+    );
     if (!ok) toast.error(t('gold.common.popupBlocked'));
   };
 
@@ -199,7 +210,8 @@ const DrawerDialog = ({
       title={
         data === undefined
           ? t('gold.vaults.drawerDetails')
-          : t('gold.vaults.drawerTitle', { number: data.drawer.number })
+          : // The drawer's number is its label («درج 12»), kept as written — a string.
+            t('gold.vaults.drawerTitle', { number: String(data.drawer.number) })
       }
       size="lg"
     >
@@ -224,7 +236,7 @@ const DrawerDialog = ({
             </span>
             <span>
               <span className="text-slate-500 dark:text-slate-400">{t('gold.common.bars')}: </span>
-              {data.bars.length}
+              {toReaderNumeral(data.bars.length, locale)}
             </span>
             <span>
               <span className="text-slate-500 dark:text-slate-400">
@@ -238,7 +250,11 @@ const DrawerDialog = ({
                   {t('gold.vaults.drawerLimit')}:{' '}
                 </span>
                 {t('gold.common.grams', { value: fmtWeightValue(data.drawer.weightLimit) })} (
-                {Math.round((data.drawer.totalWeight / data.drawer.weightLimit) * 100)}%)
+                {formatPercent(
+                  Math.round((data.drawer.totalWeight / data.drawer.weightLimit) * 100),
+                  locale,
+                )}
+                )
               </span>
             )}
           </div>
@@ -258,7 +274,7 @@ const DrawerDialog = ({
                   >
                     {owner.name}
                     <span className="rounded-md bg-black/20 px-1.5 py-0.5 text-[10px]">
-                      {owner.count}
+                      {toReaderNumeral(owner.count, locale)}
                     </span>
                   </span>
                 ))}
@@ -308,6 +324,7 @@ const LegendSwatch = ({ colour, label }: { colour: string; label: string }): JSX
 
 export const GoldVaultsBoardPage = (): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const vaults = useGoldVaults({ pageSize: 100, sortBy: 'order', sortDir: 'asc' });
   const floors = useGoldFloors();
   const keysOverview = useGoldKeysOverview();
@@ -377,10 +394,32 @@ export const GoldVaultsBoardPage = (): JSX.Element => {
 
       <div className="mb-5 flex flex-wrap items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
         <LegendSwatch colour={fillColor(0)} label={t('gold.vaults.legendEmpty')} />
-        <LegendSwatch colour={fillColor(0.15)} label={t('gold.vaults.legendLow')} />
-        <LegendSwatch colour={fillColor(0.5)} label={t('gold.vaults.legendMid')} />
-        <LegendSwatch colour={fillColor(0.9)} label={t('gold.vaults.legendHigh')} />
-        <LegendSwatch colour={fillColor(1.1)} label={t('gold.vaults.legendOver')} />
+        {/* The bands' percentages, in the reader's digits and percent sign («الأرقام»). */}
+        <LegendSwatch
+          colour={fillColor(0.15)}
+          label={t('gold.vaults.legendLow', {
+            from: formatNumber(0, locale),
+            to: formatPercent(25, locale),
+          })}
+        />
+        <LegendSwatch
+          colour={fillColor(0.5)}
+          label={t('gold.vaults.legendMid', {
+            from: formatNumber(25, locale),
+            to: formatPercent(75, locale),
+          })}
+        />
+        <LegendSwatch
+          colour={fillColor(0.9)}
+          label={t('gold.vaults.legendHigh', {
+            from: formatNumber(75, locale),
+            to: formatPercent(100, locale),
+          })}
+        />
+        <LegendSwatch
+          colour={fillColor(1.1)}
+          label={t('gold.vaults.legendOver', { value: formatPercent(100, locale) })}
+        />
         <span className="flex items-center gap-1.5 border-s border-slate-200 ps-3 dark:border-slate-700">
           <KeyIcon className="h-3.5 w-3.5" style={{ color: '#2f9e5f' }} />
           {t('gold.vaults.keyOut')}

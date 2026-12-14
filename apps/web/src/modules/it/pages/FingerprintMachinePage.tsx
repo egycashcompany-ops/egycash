@@ -46,6 +46,7 @@ import { LinkDialog } from '../components/FleetOverview';
 import { CLOCK_WARN_SECONDS, ScheduleDialog, clockText, scheduleText } from '../components/fp-schedule';
 import { ActivityList, MoveDialog, branchLabel, errorText, offlineLine, toastFailure } from './FingerprintMachinesPage';
 import { deleteFingerBody, deleteFingerConfirm, deleteFingerDone, deleteFingerOutcome, type FingerChoice } from '../lib/fp-delete-finger';
+import { useReaderNumeral } from '../../../shared/lib/figure-scope';
 
 const TerminalViewer = lazy(() => import('../components/terminal3d/TerminalViewer'));
 
@@ -935,12 +936,15 @@ const EnrolTab = ({ m, t, reachable, preset, onAsk }: { m: ItFpMachineDto; t: T;
   );
 };
 
-const StepTitle = ({ n, title }: { n: number; title: string }): JSX.Element => (
-  <h3 className="flex items-center gap-2.5 text-base font-semibold text-slate-900 dark:text-slate-100">
-    <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-300">{n}</span>
-    {title}
-  </h3>
-);
+const StepTitle = ({ n, title }: { n: number; title: string }): JSX.Element => {
+  const numeral = useReaderNumeral();
+  return (
+    <h3 className="flex items-center gap-2.5 text-base font-semibold text-slate-900 dark:text-slate-100">
+      <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-300">{numeral(n)}</span>
+      {title}
+    </h3>
+  );
+};
 
 const EnrolProgress = ({ c, t, onAnotherFinger, onNewPerson }: { c: ItFpCommandDto; t: T; onAnotherFinger: () => void; onNewPerson: () => void }): JSX.Element => {
   const presses = Number((c.result as { presses?: number } | null)?.presses ?? 0);
@@ -954,7 +958,10 @@ const EnrolProgress = ({ c, t, onAnotherFinger, onNewPerson }: { c: ItFpCommandD
       : c.status === 'waiting' || c.status === 'sent'
         ? t('it.fp.m.enrol.progress.waiting')
         : enrol
-          ? t('it.fp.m.enrol.progress.press', { n: Math.min(presses + 1, IT_FP_ENROLL_PRESSES) })
+          ? t('it.fp.m.enrol.progress.press', {
+              n: Math.min(presses + 1, IT_FP_ENROLL_PRESSES),
+              total: IT_FP_ENROLL_PRESSES,
+            })
           : t('it.fp.m.enrol.progress.working');
   return (
     <div className="mx-auto max-w-md py-8 text-center" aria-live="polite">

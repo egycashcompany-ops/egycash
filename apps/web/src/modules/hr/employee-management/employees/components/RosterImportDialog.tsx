@@ -15,7 +15,7 @@ import {
   type RosterImportReportDto,
 } from '@ecms/contracts';
 import { useAppSelector } from '../../../../../store';
-import { localized } from '../../../../../shared/lib/format';
+import { localized, toReaderNumeral } from '../../../../../shared/lib/format';
 import { useT } from '../../../../../platform/localization/useT';
 import { RosterValue } from '../lib/roster-value';
 import { Dialog } from '../../../../../shared/ui/Dialog';
@@ -59,10 +59,11 @@ const Count = ({
   selected?: boolean;
   onToggle?: () => void;
 }): JSX.Element => {
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const body = (
     <>
       <div className={`text-2xl font-semibold tabular-nums ${selected === false ? 'opacity-40' : tone}`}>
-        {value}
+        {toReaderNumeral(value, locale)}
       </div>
       <div
         className={`text-xs ${
@@ -206,7 +207,7 @@ export const RosterImportDialog = ({
   const nothingToDo = counts !== undefined && selectedTotal === 0;
   /** «الاستقالات · صف 51» — the same way a refused row is pointed at, so the two read alike. */
   const rowRef = (ref: { sheet: 'master' | 'resignation'; rowNumber: number }): string =>
-    `${t(`employees.roster.sheet.${ref.sheet}`)} · ${t('employees.roster.row')} ${ref.rowNumber}`;
+    `${t(`employees.roster.sheet.${ref.sheet}`)} · ${t('employees.roster.row')} ${toReaderNumeral(ref.rowNumber, locale)}`;
 
   const error = run.error;
 
@@ -361,7 +362,10 @@ export const RosterImportDialog = ({
 
             {report.sampled && (
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {t('employees.roster.sampled')}
+                {/* The lists below stop at the server's sample; the longest of them shows how many. */}
+                {t('employees.roster.sampled', {
+                  n: Math.max(report.additions.length, report.updates.length, report.exits.length),
+                })}
               </p>
             )}
 
@@ -478,7 +482,7 @@ export const RosterImportDialog = ({
                   {report.rejected.map((r) => (
                     <li key={`${r.sheet}:${r.rowNumber}`}>
                       {t(`employees.roster.sheet.${r.sheet}`)} · {t('employees.roster.row')}{' '}
-                      {r.rowNumber}
+                      {toReaderNumeral(r.rowNumber, locale)}
                       {r.code === null ? '' : ` · ${r.code}`} — {localized(r.reason, locale)}
                     </li>
                   ))}

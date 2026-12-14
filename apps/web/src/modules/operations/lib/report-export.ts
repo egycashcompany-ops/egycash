@@ -20,7 +20,7 @@ import {
   type OperationsReportTotalsDto,
 } from '@ecms/contracts';
 import { saveBlob } from '../../../shared/lib/api-client';
-import { formatAmount } from '../../../shared/lib/format';
+import { formatAmount, withLatinFigures } from '../../../shared/lib/format';
 import {
   buildXlsxBook,
   xlsxFilename,
@@ -248,30 +248,36 @@ export interface ReportFiles {
 }
 
 /** The workbook's sheets: the table, the vault's panel, then each further section. */
-export const reportFileSheets = (serialHeader: string, files: ReportFiles): XlsxSheet[] => [
-  reportSheet(files.tableName, serialHeader, files.table),
-  ...(files.panel === null ? [] : [reportSheet(files.panel.name, serialHeader, files.panel.list)]),
-  ...files.extras.map((extra) => reportSheet(extra.name, serialHeader, extra)),
-];
+export const reportFileSheets = (serialHeader: string, files: ReportFiles): XlsxSheet[] =>
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() => [
+    reportSheet(files.tableName, serialHeader, files.table),
+    ...(files.panel === null
+      ? []
+      : [reportSheet(files.panel.name, serialHeader, files.panel.list)]),
+    ...files.extras.map((extra) => reportSheet(extra.name, serialHeader, extra)),
+  ]);
 
 /** The printed pages, in the same order — each on the company form, under the same subtitle. */
-export const reportFileDocs = (t: Translate, locale: Locale, files: ReportFiles): FleetReport[] => [
-  reportPrintDoc({ t, locale, title: files.name, subtitle: files.subtitle, table: files.table }),
-  ...(files.panel === null
-    ? []
-    : [
-        reportPrintDoc({
-          t,
-          locale,
-          title: files.panel.name,
-          subtitle: files.subtitle,
-          table: files.panel.list,
-        }),
-      ]),
-  ...files.extras.map((extra) =>
-    reportPrintDoc({ t, locale, title: extra.name, subtitle: files.subtitle, table: extra }),
-  ),
-];
+export const reportFileDocs = (t: Translate, locale: Locale, files: ReportFiles): FleetReport[] =>
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() => [
+    reportPrintDoc({ t, locale, title: files.name, subtitle: files.subtitle, table: files.table }),
+    ...(files.panel === null
+      ? []
+      : [
+          reportPrintDoc({
+            t,
+            locale,
+            title: files.panel.name,
+            subtitle: files.subtitle,
+            table: files.panel.list,
+          }),
+        ]),
+    ...files.extras.map((extra) =>
+      reportPrintDoc({ t, locale, title: extra.name, subtitle: files.subtitle, table: extra }),
+    ),
+  ]);
 
 /** Write the workbook and hand it to the browser — named for the screen and the Cairo day. */
 export const saveReportWorkbook = (stem: string, sheets: readonly XlsxSheet[], day: string): void =>

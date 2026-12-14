@@ -321,7 +321,7 @@ export const GroupEditor = ({
           <>
             <p className="font-medium text-slate-800 dark:text-slate-100">
               {t(pluralKey('hr.statusOfficers.preview.count', locale, preview.data.memberCount), {
-                count: String(preview.data.memberCount),
+                count: preview.data.memberCount,
               })}
             </p>
             {preview.data.sample.length > 0 && (

@@ -186,8 +186,8 @@ describe('the toast', () => {
   it('counts the items transferred as Arabic counts them', () => {
     expect(consumablesTransferredWords(t, 'ar', 1, 'أكتوبر')).toBe('حُوِّل صنف واحد إلى أكتوبر');
     expect(consumablesTransferredWords(t, 'ar', 2, 'أكتوبر')).toBe('حُوِّل صنفان إلى أكتوبر');
-    expect(consumablesTransferredWords(t, 'ar', 3, 'أكتوبر')).toBe('حُوِّل ٣ أصناف إلى أكتوبر');
-    expect(consumablesTransferredWords(t, 'ar', 11, 'أكتوبر')).toBe('حُوِّل ١١ صنفًا إلى أكتوبر');
+    expect(consumablesTransferredWords(t, 'ar', 3, 'أكتوبر')).toBe('حُوِّل 3 أصناف إلى أكتوبر');
+    expect(consumablesTransferredWords(t, 'ar', 11, 'أكتوبر')).toBe('حُوِّل 11 صنفًا إلى أكتوبر');
   });
 
   it('says which items the other store did not have and now does — and nothing when none', () => {
@@ -207,6 +207,6 @@ describe('the toast', () => {
         { lines: [line('ماوس', true), line('كابل HDMI', true), line('فلاشة', true)] },
         'أكتوبر',
       ),
-    ).toBe('أُضيفت إلى مخزن أكتوبر ٣ أصناف لم تكن فيه: ماوس، كابل HDMI، فلاشة');
+    ).toBe('أُضيفت إلى مخزن أكتوبر 3 أصناف لم تكن فيه: ماوس، كابل HDMI، فلاشة');
   });
 });

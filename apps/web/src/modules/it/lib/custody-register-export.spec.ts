@@ -20,6 +20,10 @@ import {
   type CustodyRegisterFilters,
 } from './custody-register-export';
 import { EMPLOYEE_INTERVAL, IT_DEPARTMENT } from '../custody-holder-fixtures';
+import {
+  ARABIC_INDIC_FIGURE,
+  builtForBothReaders,
+} from '../../../shared/lib/reader-digits-fixture';
 
 const t = (key: string, params?: Record<string, string | number>): string =>
   translate('ar', key, params);
@@ -494,5 +498,29 @@ describe('the printed register', () => {
     const empty = buildFleetReportHtml(custodyRegisterReport([], context, ''));
     expect(empty).toContain('لا توجد سجلات مطابقة لعوامل التصفية.');
     expect(empty).not.toContain('<table>');
+  });
+});
+
+// «الأرقام» — a file the browser makes is Latin for everyone, whoever makes it (the owner's answer
+// C of 8 December 2026): the register's dates are the screen's, written inside `withLatinFigures`.
+describe('the register for a reader who chose Arabic-Indic', () => {
+  it('is the same sheet and the same page, its dates in Latin digits', () => {
+    const returned = interval({
+      id: 'a-2',
+      expectedReturnAt: '2026-12-01T00:00:00.000Z',
+      returnedAt: '2026-11-20T00:00:00.000Z',
+      receiptSigned: true,
+    });
+    const { latin, arabic } = builtForBothReaders(() => {
+      const report = custodyRegisterReport([interval(), returned], context, 'المُسلَّم حاليًا');
+      return {
+        line: custodyRegisterLine(returned, context, ''),
+        report,
+        html: buildFleetReportHtml(report),
+      };
+    });
+    expect(arabic).toEqual(latin);
+    expect(JSON.stringify(arabic)).not.toMatch(ARABIC_INDIC_FIGURE);
+    expect(arabic.line[3]).toBe(formatDate('2026-10-07T09:00:00.000Z', 'ar'));
   });
 });

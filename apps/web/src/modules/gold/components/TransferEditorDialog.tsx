@@ -32,6 +32,7 @@ import { metalLabel, metalOptions } from './gold-labels';
 import { useGoldCompanyOptions } from './useGoldCompanyOptions';
 import { fmtWeightValue, toDateInput, todayInput } from '../lib/gold-format';
 import { printReceiptHtml, type PrintTable } from '../lib/gold-print';
+import { withLatinFigures } from '../../../shared/lib/format';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -73,7 +74,7 @@ export const transferPrintTable = (
   rows: bars.map((bar, index) => [
     index + 1,
     bar.serialNumber,
-    t('gold.common.grams', { value: String(bar.weight) }),
+    t('gold.common.grams', { value: bar.weight }),
     bar.brand ?? '',
     bar.purity ?? '',
   ]),
@@ -204,34 +205,40 @@ export const TransferEditorDialog = ({
     if (id !== null) await printTransfer(id).catch(() => null);
     const name = (list: { id: string; fullName: string }[] | undefined, target: string): string =>
       list?.find((rep) => rep.id === target)?.fullName ?? '—';
-    const ok = printReceiptHtml({
-      title: t('gold.transfers.printTitle'),
-      number: number === '' ? t('gold.receiving.printDraft') : number,
-      branch: existing?.branchName ?? '',
-      meta: [
-        [t('gold.common.date'), transferDate],
-        [t('gold.common.metalType'), metalType === '' ? '—' : metalLabel(t, metalType)],
-        [
-          t('gold.transfers.currentOwner'),
-          companies.find((c) => c.value === currentOwnerId)?.label ?? '—',
+    // A paper is Latin for everyone, whoever prints it: its rows are built inside the wrap.
+    const ok = withLatinFigures(() =>
+      printReceiptHtml({
+        title: t('gold.transfers.printTitle'),
+        number: number === '' ? t('gold.receiving.printDraft') : number,
+        branch: existing?.branchName ?? '',
+        meta: [
+          [t('gold.common.date'), transferDate],
+          [t('gold.common.metalType'), metalType === '' ? '—' : metalLabel(t, metalType)],
+          [
+            t('gold.transfers.currentOwner'),
+            companies.find((c) => c.value === currentOwnerId)?.label ?? '—',
+          ],
+          [
+            t('gold.transfers.currentOwnerDelegate'),
+            `${name(currentReps.data?.items, currentDelegateId)}${currentNationalId === '' ? '' : ` — ${currentNationalId}`}`,
+          ],
+          [
+            t('gold.transfers.newOwner'),
+            companies.find((c) => c.value === newOwnerId)?.label ?? '—',
+          ],
+          [
+            t('gold.transfers.newOwnerDelegate'),
+            `${name(newReps.data?.items, newDelegateId)}${newNationalId === '' ? '' : ` — ${newNationalId}`}`,
+          ],
+          [t('gold.common.supervisor1'), supervisor1.name === '' ? '—' : supervisor1.name],
+          [t('gold.common.supervisor2'), supervisor2.name === '' ? '—' : supervisor2.name],
+          [t('gold.receiving.printBarsCount'), String(selected.length)],
+          [t('gold.common.totalWeight'), t('gold.common.grams', { value: fmtWeightValue(total) })],
         ],
-        [
-          t('gold.transfers.currentOwnerDelegate'),
-          `${name(currentReps.data?.items, currentDelegateId)}${currentNationalId === '' ? '' : ` — ${currentNationalId}`}`,
-        ],
-        [t('gold.transfers.newOwner'), companies.find((c) => c.value === newOwnerId)?.label ?? '—'],
-        [
-          t('gold.transfers.newOwnerDelegate'),
-          `${name(newReps.data?.items, newDelegateId)}${newNationalId === '' ? '' : ` — ${newNationalId}`}`,
-        ],
-        [t('gold.common.supervisor1'), supervisor1.name === '' ? '—' : supervisor1.name],
-        [t('gold.common.supervisor2'), supervisor2.name === '' ? '—' : supervisor2.name],
-        [t('gold.receiving.printBarsCount'), String(selected.length)],
-        [t('gold.common.totalWeight'), t('gold.common.grams', { value: fmtWeightValue(total) })],
-      ],
-      table: transferPrintTable(t, chosen),
-      footer: notes,
-    });
+        table: transferPrintTable(t, chosen),
+        footer: notes,
+      }),
+    );
     if (!ok) toast.error(t('gold.common.popupBlocked'));
   };
 

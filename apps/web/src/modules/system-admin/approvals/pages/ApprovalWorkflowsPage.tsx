@@ -45,6 +45,7 @@ import {
   useSetApprovalWorkflow,
 } from '../api/approval-queries';
 import { placed, type ChainBasis, type DraftPlace } from '../lib/chain-basis';
+import { toReaderNumeral } from '../../../../shared/lib/format';
 
 interface Draft extends DraftPlace {
   steps: ApprovalStep[];
@@ -329,7 +330,9 @@ export const ApprovalWorkflowsPage = (): JSX.Element => {
               <ol className="space-y-2">
                 {draft.steps.map((step, index) => (
                   <li key={index} className="flex flex-wrap items-center gap-2">
-                    <span className="w-6 text-xs text-slate-400">{index + 1}.</span>
+                    <span className="w-6 text-xs text-slate-400">
+                      {toReaderNumeral(index + 1, locale)}.
+                    </span>
                     <Select
                       value={step.permissionKey}
                       onChange={(e) =>

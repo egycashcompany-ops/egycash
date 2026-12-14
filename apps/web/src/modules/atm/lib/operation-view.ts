@@ -3,6 +3,7 @@
 // shows is `board-day.ts`.
 import { ATM_TIMER_THRESHOLD_HOURS, type Locale } from '@ecms/contracts';
 import { listSeparator } from './register-import-view';
+import { toReaderDigits } from '../../../shared/lib/format';
 
 const CAIRO_TZ = 'Africa/Cairo';
 
@@ -56,10 +57,18 @@ export const timerLevel = (totalSeconds: number): TimerLevel => {
  * the hours to bridge its own mixed-epoch storage (atm_replenishment_done.ejs:471-478, port doc
  * T1); over honest instants the plain difference IS the duration that display was reaching for.
  */
-export const formatDuration = (openedAt: string, closedAt: string): string => {
+export const formatDuration = (
+  openedAt: string,
+  closedAt: string,
+  locale: Locale = 'en',
+): string => {
   const ms = Math.max(0, new Date(closedAt).getTime() - new Date(openedAt).getTime());
   const totalMinutes = Math.floor(ms / 60_000);
-  return `${String(Math.floor(totalMinutes / 60))}h : ${String(totalMinutes % 60).padStart(2, '0')}m`;
+  // In the reader's digits on the screen; the sheet's file is built inside `withLatinFigures`.
+  return toReaderDigits(
+    `${String(Math.floor(totalMinutes / 60))}h : ${String(totalMinutes % 60).padStart(2, '0')}m`,
+    locale,
+  );
 };
 
 /** Today's Cairo date string — the done pages' default range and the open form's default date. */

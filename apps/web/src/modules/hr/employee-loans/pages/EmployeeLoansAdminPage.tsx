@@ -48,7 +48,7 @@ import { FilterBar } from '../../../../shared/ui/FilterBar';
 import { MultiSelect } from '../../../../shared/ui/MultiSelect';
 import { readList, writeList } from '../../../../shared/lib/list-param';
 import { toast } from '../../../../shared/ui/toast/toast-store';
-import { formatMoney } from '../../../../shared/lib/format';
+import { formatMoney, toReaderDigits } from '../../../../shared/lib/format';
 import {
   useAllLoans,
   useDecideLoanFromList,
@@ -196,7 +196,7 @@ export const EmployeeLoansAdminPage = (): JSX.Element => {
       header: t('loans.installmentCount'),
       render: (r) => (
         <span dir="ltr" className="font-mono text-xs">
-          {`${String(r.installmentCount)} × ${r.firstPeriod}`}
+          {toReaderDigits(`${String(r.installmentCount)} × ${r.firstPeriod}`, locale)}
         </span>
       ),
     },

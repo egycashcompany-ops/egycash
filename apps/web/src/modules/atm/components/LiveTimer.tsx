@@ -2,6 +2,8 @@
 // setInterval over all rows too, atm_replenishment.ejs:1902), and the colour ladder from
 // operation-view so the thresholds stay a tested fact.
 import { useEffect, useState } from 'react';
+import { toReaderDigits } from '../../../shared/lib/format';
+import { store } from '../../../store';
 import {
   elapsedSeconds,
   formatElapsed,
@@ -33,7 +35,9 @@ export const LiveTimerCell = ({ openedAt, now }: { openedAt: string; now: Date }
     <span
       className={`inline-block rounded px-2 py-0.5 font-mono text-xs tabular-nums ${TIME_CELL_CLASS} ${LEVEL_CLASS[timerLevel(seconds)]}`}
     >
-      {formatElapsed(seconds)}
+      {/* In the reader's digits («الأرقام»), as the done pages' «الوقت المستغرق» is — the
+          interface language read as it ticks, the way the shared helpers read the digits. */}
+      {toReaderDigits(formatElapsed(seconds), store.getState().locale.locale)}
     </span>
   );
 };

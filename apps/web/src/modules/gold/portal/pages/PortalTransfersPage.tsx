@@ -2,8 +2,9 @@
 //
 // A transfer touches two customers, so it appears for both — each of them seeing it from their own
 // side, with the other party named and nothing else about them.
-import { type GoldPortalTransferDto } from '@ecms/contracts';
+import { type GoldPortalTransferDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
+import { useAppSelector } from '../../../../store';
 import { type Column } from '../../../../shared/ui/DataTable';
 import { docStatusTone } from '../../components/gold-labels';
 import { Badge, StatusBadge } from '../../../../shared/ui/Badge';
@@ -14,6 +15,7 @@ import { portalDocStatusLabel } from '../portal-labels';
 
 export const PortalTransfersPage = (): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const [page, setPage] = usePortalPage();
   const query = useGoldPortalTransfers({ page, pageSize: PORTAL_PAGE_SIZE });
 
@@ -21,7 +23,7 @@ export const PortalTransfersPage = (): JSX.Element => {
   // the weight as the old plain two-decimal figure; the status in the portal's own words.
   const columns: Column<GoldPortalTransferDto>[] = [
     { key: 'number', header: t('gold.portal.transfers.number'), render: (r) => r.transferNumber },
-    { key: 'date', header: t('gold.common.date'), render: (r) => fmtDate(r.transferDate) },
+    { key: 'date', header: t('gold.common.date'), render: (r) => fmtDate(r.transferDate, locale) },
     {
       key: 'direction',
       header: t('gold.portal.transfers.direction'),

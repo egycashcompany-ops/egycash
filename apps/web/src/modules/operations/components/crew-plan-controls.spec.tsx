@@ -333,8 +333,8 @@ describe('the direction list — «استخدام «…» اتجاهًا» (Roun
     expect(html).toContain('data-direction-too-long="true"');
     expect(html).toContain(
       ar('operations.crewPlan.direction.tooLong')
-        .replace('{{max}}', '٨٠')
-        .replace('{{count}}', '٨٥'),
+        .replace('{{max}}', '80')
+        .replace('{{count}}', '85'),
     );
     expect(html).not.toContain(ar('operations.crewPlan.direction.empty'));
     expect(kinds(html)).toEqual([]);

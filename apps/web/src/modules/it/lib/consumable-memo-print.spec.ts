@@ -2,6 +2,7 @@
 // with its own wording, its own table, TWO signature blocks and its own number series — and, like
 // every printed page of the app, no script of its own: the tab inherits the CSP.
 import { describe, expect, it } from 'vitest';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { type ItConsumableMemoDocumentDto, type ItConsumableMemoLineDto } from '@ecms/contracts';
 import { buildCustodyReceiptHtml } from './custody-receipt-print';
 import {
@@ -101,10 +102,10 @@ describe('the consumables memo (مذكرة صرف مستهلكات)', () => {
 
   it('states what was received in the approved wording, the employee filled in', () => {
     expect(statement(html)).toBe(
-      'أقر أنا / وليد صفوت جلال صفوت بوظيفة محاسب كود ٩٩١٠٠٢٦ بأنني قد استلمت من قطاع تكنولوجيا المعلومات الأصناف الموضحة أدناه:',
+      'أقر أنا / وليد صفوت جلال صفوت بوظيفة محاسب كود 9910026 بأنني قد استلمت من قطاع تكنولوجيا المعلومات الأصناف الموضحة أدناه:',
     );
     // The filled-in parts in the form's red; the code kept on one line.
-    expect(html).toContain('<span class="fill whole"><bdi>٩٩١٠٠٢٦</bdi></span>');
+    expect(html).toContain('<span class="fill whole"><bdi>9910026</bdi></span>');
   });
 
   it('prints no national ID — the memo has no line for one', () => {
@@ -125,14 +126,14 @@ describe('the consumables memo (مذكرة صرف مستهلكات)', () => {
     ]);
     expect(tableRows(html)).toEqual([
       [
-        '١',
+        '1',
         'Mouse Logitech M185 CON-00004',
         'ماوس',
-        '٢ قطعة',
+        '2 قطعة',
         'AST-00012 — لاب توب Lenovo',
         'جديد',
       ],
-      ['٢', 'HDMI Cable 3 m CON-00009', 'كابلات', '١ قطعة', '—', 'بدل تالف'],
+      ['2', 'HDMI Cable 3 m CON-00009', 'كابلات', '1 قطعة', '—', 'بدل تالف'],
     ]);
   });
 
@@ -141,7 +142,7 @@ describe('the consumables memo (مذكرة صرف مستهلكات)', () => {
     expect(rows.map((row) => row.reason)).toEqual(['جديد', 'بدل تالف']);
     expect(rows[0]).toMatchObject({
       code: 'CON-00004',
-      qty: '٢ قطعة',
+      qty: '2 قطعة',
       installedOn: 'AST-00012 — لاب توب Lenovo',
     });
     // A type the memo no longer knows leaves its cell for a dash, never an invented name.
@@ -156,7 +157,7 @@ describe('the consumables memo (مذكرة صرف مستهلكات)', () => {
       'المستلم',
       'الاسم: وليد صفوت جلال',
       'التوقيع:',
-      'التاريخ: ٢٠ / ١٠ / ٢٠٢٦',
+      'التاريخ: 20 / 10 / 2026',
     ]);
     // The IT officer who handed it over: name and signature.
     expect(signBlock(html, 'it')).toEqual([
@@ -283,7 +284,7 @@ describe('a department memo', () => {
 
   it('receives for the department, at its place', () => {
     expect(html).toContain(
-      'كود <span class="fill whole"><bdi>٩٩١٠٠٧٧</bdi></span> بصفتي المسؤول عن إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بأنني قد استلمت من قطاع تكنولوجيا المعلومات الأصناف الموضحة أدناه لصالح إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بموقع <span class="fill"><bdi>غرفة السيرفرات</bdi></span>:',
+      'كود <span class="fill whole"><bdi>9910077</bdi></span> بصفتي المسؤول عن إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بأنني قد استلمت من قطاع تكنولوجيا المعلومات الأصناف الموضحة أدناه لصالح إدارة <span class="fill"><bdi>تقنية المعلومات</bdi></span> بموقع <span class="fill"><bdi>غرفة السيرفرات</bdi></span>:',
     );
   });
 
@@ -304,5 +305,17 @@ describe('a department memo', () => {
     expect(own).toContain('<div class="by">المستلم</div>');
     expect(own).not.toContain('بصفتي المسؤول');
     expect(own).not.toContain('لصالح إدارة');
+  });
+});
+
+// A paper is a file the browser makes: Latin for everyone, whoever prints it and whatever digits
+// they chose for their screens (the owner's answer C of 8 December 2026).
+describe('the paper under the Arabic-Indic reader', () => {
+  it('is the same paper, in Latin digits', () => {
+    const latin = buildConsumableMemoHtml(paper(), LABELS);
+    const arab = withReaderDigits('arab', () => buildConsumableMemoHtml(paper(), LABELS));
+    expect(arab).toBe(latin);
+    expect(arab).not.toMatch(/[٠-٩٫٬٪]/u);
+    expect(latin).toMatch(/[0-9]/u);
   });
 });

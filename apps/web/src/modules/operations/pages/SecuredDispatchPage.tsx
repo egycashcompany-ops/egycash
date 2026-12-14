@@ -74,7 +74,7 @@ import {
   type DispatchDue,
 } from '../lib/secured-dispatch';
 import { isHistoryTooLarge } from '../lib/shipment-history';
-import { cairoStamp, ltrIsolate } from '../lib/shipment-log';
+import { cairoStamp, ltrIsolate, readerStamp } from '../lib/shipment-log';
 
 /**
  * Remembered across visits: the filters the secured board reads (`boardFilterParams('secured')` —
@@ -191,7 +191,7 @@ export const SecuredDispatchPage = (): JSX.Element => {
         className="block whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400"
       >
         {t('operations.secured.dispatch.inVaultSince', {
-          at: ltrIsolate(cairoStamp(row.vaultReceivedAt).day),
+          at: ltrIsolate(readerStamp(cairoStamp(row.vaultReceivedAt).day)),
         })}
       </span>
     );

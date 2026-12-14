@@ -28,6 +28,8 @@ import { listKey } from '../../../shared/lib/query-keys';
 import { translate } from '../../../platform/localization/i18n';
 import { ItHomePage } from './ItHomePage';
 import { NO_DEPARTMENT_ACTIVITY } from '../custody-holder-fixtures';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
+import { formatPercent } from '../../../shared/lib/format';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
 vi.mock('react-dom', async () => {
@@ -400,7 +402,7 @@ describe('the panels, each by its grant', () => {
   it('gives a reader of the help desk alone its two counts and its page — no asset panel', () => {
     const html = render(['itTicket.view']);
     expect(html).toContain('data-help-desk');
-    expect(text(html)).toContain('١٧');
+    expect(text(html)).toContain('17');
     expect(html).not.toContain('data-kpis');
     expect(html).not.toContain(ar('it.dashboard.statusSplit'));
     expect(html).not.toContain(`aria-label="${ar('it.assets.columns.category')}"`);
@@ -507,12 +509,19 @@ describe('the figures', () => {
   const words = text(html);
 
   it('are the server’s counts, in Arabic digits, each with its share of the total', () => {
-    // 120 + 80 + 6 + 4 = 210 assets.
-    expect(words).toContain(`${ar('it.dashboard.totalAssets')} ٢١٠`);
-    expect(words).toContain(`${ar('it.assets.status.inStock')} ١٢٠`);
-    expect(words).toContain(ar('it.dashboard.ofTotal', { share: '٥٧٪' }));
-    expect(words).toContain(`${ar('it.assets.status.assigned')} ٨٠`);
-    expect(words).toContain(ar('it.dashboard.ofTotal', { share: '٣٨٪' }));
+    // 120 + 80 + 6 + 4 = 210 assets — in the reader's digits («الأرقام»): Latin by default…
+    expect(words).toContain(`${ar('it.dashboard.totalAssets')} 210`);
+    expect(words).toContain(`${ar('it.assets.status.inStock')} 120`);
+    // The share is the reader's percentage — digits and sign («57%», LRM marks around it).
+    expect(words).toContain(ar('it.dashboard.ofTotal', { share: formatPercent(57, 'ar') }));
+    expect(formatPercent(57, 'ar')).toBe('57\u200E%\u200E');
+    // …and Arabic-Indic for a reader who chose them.
+    const arabic = withReaderDigits('arab', () => text(render(KEEPER)));
+    expect(arabic).toContain(`${ar('it.dashboard.totalAssets')} ٢١٠`);
+    expect(arabic).toContain(`${ar('it.assets.status.inStock')} ١٢٠`);
+    expect(arabic).toContain(ar('it.dashboard.ofTotal', { share: '٥٧٪\u061C' }));
+    expect(arabic).toContain(`${ar('it.assets.status.assigned')} ٨٠`);
+    expect(arabic).toContain(ar('it.dashboard.ofTotal', { share: '٣٨٪\u061C' }));
   });
 
   it('say what they are of — every category, every branch', () => {
@@ -526,14 +535,14 @@ describe('the figures', () => {
     expect(split).toMatch(/data-segment="assigned"[^>]*class="[^"]*bg-brand-600/u);
     expect(split).toMatch(/data-segment="underMaintenance"[^>]*class="[^"]*bg-amber-500/u);
     expect(split).toMatch(/data-segment="disposed"[^>]*class="[^"]*bg-slate-400/u);
-    expect(text(block(html, 'data-legend="underMaintenance"'))).toContain('٦');
+    expect(text(block(html, 'data-legend="underMaintenance"'))).toContain('6');
   });
 
   it('list «يحتاج متابعة» with each count', () => {
-    expect(text(block(html, 'data-attention="heldByLeavers"'))).toContain('٤');
-    expect(text(block(html, 'data-attention="receiptsAwaitingSignature"'))).toContain('٢٣');
+    expect(text(block(html, 'data-attention="heldByLeavers"'))).toContain('4');
+    expect(text(block(html, 'data-attention="receiptsAwaitingSignature"'))).toContain('23');
     expect(text(block(html, 'data-attention="warrantyEndingSoon"'))).toContain(
-      ar('it.dashboard.attention.warranty', { within: 'ينتهي خلال ٣٠ يومًا' }),
+      ar('it.dashboard.attention.warranty', { within: 'ينتهي خلال 30 يومًا' }),
     );
   });
 
@@ -568,17 +577,17 @@ describe('the figures', () => {
       expect(block(html, `data-line-network="${network}"`, 'div')).toContain(`${network}.png`);
     }
     const etisalat = text(block(html, 'data-line-network="etisalat"', 'div'));
-    expect(etisalat).toContain('٢٧٠');
-    expect(etisalat).toContain(`${ar('it.mobileLines.status.assigned')} ٢٢٨`);
-    expect(etisalat).toContain(`${ar('it.mobileLines.status.suspended')} ٣`);
+    expect(etisalat).toContain('270');
+    expect(etisalat).toContain(`${ar('it.mobileLines.status.assigned')} 228`);
+    expect(etisalat).toContain(`${ar('it.mobileLines.status.suspended')} 3`);
   });
 
   it('list the consumables at their minimum, and how many there are in all', () => {
     const row = text(block(html, 'data-consumable="CON-00001"'));
     expect(row).toContain('SSD');
-    expect(row).toContain(`${ar('it.consumables.columns.onHand')} ٣`);
-    expect(row).toContain(`${ar('it.consumables.columns.minQty')} ٥`);
-    expect(words).toContain(ar('it.dashboard.viewAllCount', { count: '٧' }));
+    expect(row).toContain(`${ar('it.consumables.columns.onHand')} 3`);
+    expect(row).toContain(`${ar('it.consumables.columns.minQty')} 5`);
+    expect(words).toContain(ar('it.dashboard.viewAllCount', { count: '7' }));
   });
 });
 
@@ -587,7 +596,7 @@ describe('the filters and the URL', () => {
 
   it('read the categories and the branch from the URL and ask the server for that view', () => {
     // 7 + 31 + 1 = 39 — NARROWED's total, which only the narrowed request answers.
-    expect(text(html)).toContain(`${ar('it.dashboard.totalAssets')} ٣٩`);
+    expect(text(html)).toContain(`${ar('it.dashboard.totalAssets')} 39`);
     expect(text(html)).toContain('لاب توب · أكتوبر');
     // The multi-select names the pick; the branch box holds the branch.
     expect(html).toContain('title="لاب توب"');

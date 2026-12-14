@@ -17,7 +17,7 @@ import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../../../shared/ui/states/ErrorState';
 import { PlusIcon } from '../../../../../shared/ui/icons';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
-import { localized } from '../../../../../shared/lib/format';
+import { localized, toReaderNumeral } from '../../../../../shared/lib/format';
 import {
   useAllInterviewStages,
   useCreateInterviewStage,
@@ -145,7 +145,7 @@ export const InterviewStagesPage = (): JSX.Element => {
               <li key={s.id} className="flex items-center justify-between gap-3 py-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 font-mono text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                    {s.order}
+                    {toReaderNumeral(s.order, locale)}
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">

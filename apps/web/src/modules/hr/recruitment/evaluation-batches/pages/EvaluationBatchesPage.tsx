@@ -25,7 +25,7 @@ import { Button } from '../../../../../shared/ui/Button';
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Field, Input } from '../../../../../shared/ui/form';
 import { Pagination } from '../../../../../shared/ui/Pagination';
-import { formatDate, localized } from '../../../../../shared/lib/format';
+import { formatDate, localized, toReaderNumeral } from '../../../../../shared/lib/format';
 import { StageBuckets } from '../../shared/StageBuckets';
 import { BatchPackageBadge, BatchStatusBadge } from '../components/BatchStatusBadge';
 import { useBulkEvaluationBatches, useEvaluationBatches } from '../api/evaluation-batch-queries';
@@ -116,7 +116,8 @@ export const EvaluationBatchesPage = (): JSX.Element => {
       key: 'counts',
       header: t('batches.columns.progress'),
       align: 'center',
-      render: (b) => `${b.counts.approved + b.counts.rejected}/${b.counts.total - b.counts.voided}`,
+      render: (b) =>
+        `${toReaderNumeral(b.counts.approved + b.counts.rejected, locale)}/${toReaderNumeral(b.counts.total - b.counts.voided, locale)}`,
     },
     {
       key: 'package',

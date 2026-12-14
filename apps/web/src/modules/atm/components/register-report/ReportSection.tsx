@@ -110,13 +110,15 @@ export const RegisterReportSections = ({
       {view.activeWithUnmappedBranch > 0 && (
         <p role="status" data-report-unmapped={view.activeWithUnmappedBranch} className={NOTE}>
           {t('atm.registerReport.unmapped', {
-            count: reportCount(view.activeWithUnmappedBranch),
+            count: reportCount(view.activeWithUnmappedBranch, locale),
           })}
         </p>
       )}
       {view.activeWithoutBank > 0 && (
         <p role="status" data-report-without-bank={view.activeWithoutBank} className={NOTE}>
-          {t('atm.registerReport.withoutBank', { count: reportCount(view.activeWithoutBank) })}
+          {t('atm.registerReport.withoutBank', {
+            count: reportCount(view.activeWithoutBank, locale),
+          })}
         </p>
       )}
 

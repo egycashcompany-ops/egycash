@@ -1842,7 +1842,7 @@ phase, as IT's, ATM's and Operations' indexes have none (`apps/web/src/modules/i
 `operations/routes.tsx:79`): the page decides what to show from the reader's grants ("any IT
 grant (the page itself decides what to show)", `it/routes.tsx:8`). Two module indexes are guarded: Gold's, by
 `goldReport.view` (`apps/web/src/modules/gold/routes.tsx:43-50`), and Fleet's — since 2026-12-13 by its own key,
-`RequirePermission permission="fleetDashboard.view"` (`apps/web/src/modules/fleet/routes.tsx:111`; the owner: «اقدر
+`RequirePermission permission="fleetDashboard.view"` (`apps/web/src/modules/fleet/routes.tsx:124`; the owner: «اقدر
 افتحها لناس معينه وناس لا زى اى شاشة»; until then by `anyOf={FLEET_DASHBOARD_PAGE_KEYS}`, the union of its dashboard
 sections' gates), so a Fleet reader without that key meets the forbidden page at `/fleet`, and a holder of it with no
 section key meets the page's empty state (`docs/12-planning/fleet-module-design.md` §7). This module does not copy that guard, for the
@@ -2268,8 +2268,9 @@ settled it:
   `….columns|fields|status|errors.*`. Enum labels come from the contract's `as const` arrays. Page titles match the
   seeded nav labels word for word. Arabic must pass the formal-Arabic gate (`scripts/check-formal-arabic.mjs`, run in
   CI).
-- **RTL.** Logical utilities; `dir="ltr"` on codes, phones and emails. Counts use Arabic-Indic digits, money uses Latin
-  digits (`apps/web/src/shared/lib/format.ts:21`, `:37`).
+- **RTL.** Logical utilities; `dir="ltr"` on codes, phones and emails. Counts use the reader's digits — Latin by
+  default, Arabic-Indic for a reader who chose them on «التفضيلات» («الأرقام», 8 December 2026) — and money uses Latin
+  digits (`apps/web/src/shared/lib/format.ts`: `numberLocale`, `moneyLocale`).
 - **Look.** Color only through theme and palette classes. Headings come from the shared pieces: page `h1`, dialog `h2`,
   card `h3`.
 - **Home.** Classified NOT_FILTER_CAPABLE, as `AtmOverviewPage` is (`remembered-filters-coverage.spec.ts:285`);
@@ -2292,7 +2293,7 @@ settled it:
 | `useRequiredFields`, `MissingFieldsBanner`, `FieldMissingProvider` | `shared/ui/required-fields.tsx` |
 | `Input rule="integer"` | `shared/lib/input-rules.ts` |
 | `errorMessage` | `shared/lib/errors.ts:311` |
-| `MoneyInput` · `formatNumber`, `formatMoney` | `shared/ui/MoneyInput.tsx` · `shared/lib/format.ts:105-108` |
+| `MoneyInput` · `formatNumber`, `formatMoney` | `shared/ui/MoneyInput.tsx` · `shared/lib/format.ts` (`formatNumber`, `formatMoney`) |
 | `Can`, `useCan` · `RequirePermission` | `platform/rbac/Can.tsx` · `platform/router/RequirePermission.tsx` |
 | `featureKey`, `listKey`, `detailKey` | `shared/lib/query-keys.ts` |
 | `ShortcutCard` · `StatCard` · `StatStrip` | `shared/ui/ShortcutCard.tsx` · `shared/ui/StatCard.tsx` · `shared/ui/StatStrip.tsx` |
@@ -2376,7 +2377,7 @@ The board follows Fleet's pattern:
   `packages/contracts/src/modules/fleet-dashboard.ts:554-577`). The web route does not mirror it: `/administration`
   (index and dashboard) is never route-guarded, as IT's, ATM's and Operations' indexes are not
   (§13.3, note ¹). Fleet's index is, since 2026-12-13, `RequirePermission permission="fleetDashboard.view"` — its own
-  key, which its two reads also ask before their unions (`apps/web/src/modules/fleet/routes.tsx:111`;
+  key, which its two reads also ask before their unions (`apps/web/src/modules/fleet/routes.tsx:124`;
   `apps/api/src/modules/fleet/dashboard/dashboard.routes.ts:35-48`); `FLEET_DASHBOARD_PAGE_KEYS`, its guard until
   then, is read by no runtime code now, only by the specs (`fleet-dashboard.ts:580-590`): what the page draws is decided
   section by section, each with every key of its gate

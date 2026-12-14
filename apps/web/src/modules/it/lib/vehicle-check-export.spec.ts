@@ -29,6 +29,7 @@ import {
   vehicleCheckSheetLine,
   type VehicleCheckRegisterContext,
 } from './vehicle-check-export';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 const t = (key: string, params?: Record<string, string | number>): string =>
   translate('ar', key, params);
@@ -80,9 +81,9 @@ describe('the register’s columns', () => {
     const header = vehicleCheckRegisterHeader(t, 'ar');
     expect(header.slice(0, 5)).toEqual(['السيارة', 'الفرع', 'يوم الفحص', 'وقت الإرسال', 'أرسله']);
     expect(header[5]).toBe('الشاشة');
-    expect(header[6]).toBe('كاميرا ١ — أمام المركبة');
+    expect(header[6]).toBe('كاميرا 1 — أمام المركبة');
     // One digit system in a heading: «داخل الخزينة ١», as the sample wrote it.
-    expect(header[12]).toBe('كاميرا ٧ — داخل الخزينة ١');
+    expect(header[12]).toBe('كاميرا 7 — داخل الخزينة 1');
     expect(header[14]).toBe('DVR');
     expect(header[15]).toBe('جهاز الاتصال (موتورولا)');
     expect(header.slice(16)).toEqual(['الأعطال', 'ملاحظات', 'الصور']);
@@ -111,7 +112,14 @@ describe('the register’s columns', () => {
       context,
     );
     expect(line[1]).toBe('—');
-    expect(line.slice(16)).toEqual(['٢', '—', '٠']);
+    // «الأرقام»: Latin by default — and for a reader who chose Arabic-Indic too, as every file
+    // the browser makes is Latin for everyone (the owner's answer C of 8 December 2026).
+    expect(line.slice(16)).toEqual(['2', '—', '0']);
+    const arabic = withReaderDigits('arab', () =>
+      vehicleCheckPaperLine(report({ notes: null, photos: [], branchId: null }), context),
+    );
+    expect(arabic.slice(16)).toEqual(['2', '—', '0']);
+    expect(arabic.join(' ')).not.toMatch(/[٠-٩٫٬٪]/u);
     // …and in the sheet the blank is a real blank, one the reader can filter on.
     expect(vehicleCheckSheetLine(report({ notes: null }), context)[17]).toBe('');
   });
@@ -154,7 +162,7 @@ describe('what the printed page says it is a view of', () => {
         'أكتوبر',
         'السيارة: 15',
         'التقارير التي بها عطل فقط',
-        'كاميرا ٧ — داخل الخزينة ١: لا يعمل',
+        'كاميرا 7 — داخل الخزينة 1: لا يعمل',
         'بتاريخ ١٠ نوفمبر ٢٠٢٦',
       ].join(' · '),
     );

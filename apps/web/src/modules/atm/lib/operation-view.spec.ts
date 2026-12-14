@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { withLatinFigures } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import {
   cairoDay,
   actionTargets,
@@ -72,5 +74,20 @@ describe('timer — the legacy colour ladder (atm_replenishment.ejs:1915-1921)',
 describe('formatDuration — the done pages, without the legacy +3h kludge', () => {
   it('is the plain close − open difference', () => {
     expect(formatDuration('2026-01-15T08:00:00.000Z', '2026-01-15T10:25:00.000Z')).toBe('2h : 25m');
+  });
+});
+
+describe('formatDuration — in the reader’s digits on the screen, Latin in the files', () => {
+  const OPEN = '2026-01-15T08:00:00.000Z';
+  const CLOSE = '2026-01-15T10:25:00.000Z';
+  it('follows an Arabic reader who chose Arabic-Indic', () => {
+    expect(formatDuration(OPEN, CLOSE, 'ar')).toBe('2h : 25m');
+    expect(withReaderDigits('arab', () => formatDuration(OPEN, CLOSE, 'ar'))).toBe('٢h : ٢٥m');
+  });
+  it('is Latin in English and inside a file, whatever the reader chose', () => {
+    expect(withReaderDigits('arab', () => formatDuration(OPEN, CLOSE, 'en'))).toBe('2h : 25m');
+    expect(
+      withReaderDigits('arab', () => withLatinFigures(() => formatDuration(OPEN, CLOSE, 'ar'))),
+    ).toBe('2h : 25m');
   });
 });

@@ -6,7 +6,7 @@
 // theme colours: a drawer over its limit has to look wrong in either theme.
 import { useT } from '../../../platform/localization/useT';
 import { KeyIcon } from './GoldIcons';
-import { fillColor, fillRatio } from '../lib/gold-format';
+import { fillColor, fillRatio, fmtCount, fmtPercent } from '../lib/gold-format';
 
 export interface DrawerCellOwner {
   id: string;
@@ -63,9 +63,9 @@ export const DrawerCell = ({
   // limit is printed as it was set.
   const grams = (value: number): string => t('gold.common.grams', { value: Math.round(value) });
   const title = [
-    t('gold.common.drawerNumber', { number }),
+    t('gold.common.drawerNumber', { number: String(number) }),
     hasLimit
-      ? `${grams(weight)} / ${t('gold.common.grams', { value: limit })} (${String(pct)}%)`
+      ? `${grams(weight)} / ${t('gold.common.grams', { value: limit })} (${fmtPercent(pct)})`
       : grams(weight),
     t('gold.common.barsCount', { count: barsCount }),
   ].join(' · ');
@@ -115,7 +115,7 @@ export const DrawerCell = ({
               <span
                 className={`text-lg font-extrabold leading-none ${over ? 'text-red-700 dark:text-red-300' : 'text-slate-900 dark:text-slate-50'}`}
               >
-                {pct}%
+                {fmtPercent(pct)}
               </span>
               <span className="text-[11px] font-semibold leading-none text-slate-700 dark:text-slate-200">
                 {t('gold.common.grams', { value: Math.round(weight) })}
@@ -150,7 +150,7 @@ export const DrawerCell = ({
             <span
               key={owner.id}
               className="whitespace-normal break-words rounded-md px-1.5 py-0.5 text-[11px] font-bold leading-tight"
-              title={`${owner.name} (${String(owner.count)})`}
+              title={`${owner.name} (${fmtCount(owner.count)})`}
               style={{ background: ownerColor(owner.id), color: '#16110a' }}
             >
               {owner.name}

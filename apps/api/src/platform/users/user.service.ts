@@ -584,10 +584,10 @@ class UserService {
    * The user's own presentation preferences. Self-service by construction — the caller can only
    * ever name themselves — so it carries no permission and no scope.
    *
-   * **`locale` is not like the other two.** `navLayout` and `theme` are pure presentation and are
-   * neither audited nor cached, exactly as before: which shell or colour scheme someone prefers is
-   * not an act on the business record, and the same reasoning already governs
-   * `notification-preference.service` ("identity-owned … never audited").
+   * **`locale` is not like the other three.** `navLayout`, `theme` and `digits` are pure
+   * presentation and are neither audited nor cached, exactly as before: which shell, colour scheme
+   * or digits someone prefers is not an act on the business record, and the same reasoning
+   * already governs `notification-preference.service` ("identity-owned … never audited").
    *
    * `locale` is a field of the user RECORD. It sits in `auditSnapshot`, so an administrator's edit
    * of it is already recorded, and it decides things outside this screen — the language of the
@@ -600,6 +600,7 @@ class UserService {
     const set: Record<string, unknown> = {};
     if (input.navLayout !== undefined) set['preferences.navLayout'] = input.navLayout;
     if (input.theme !== undefined) set['preferences.theme'] = input.theme;
+    if (input.digits !== undefined) set['preferences.digits'] = input.digits;
     if (input.locale !== undefined) set.locale = input.locale;
     // Unreachable over HTTP — the schema refuses an empty body — but Mongo rejects an empty `$set`
     // outright, so a direct caller would get a driver error instead of "nothing to do".

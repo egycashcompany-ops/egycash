@@ -19,7 +19,7 @@ import { Card, CardBody, CardHeader } from '../../../../shared/ui/Card';
 import { Badge } from '../../../../shared/ui/Badge';
 import { Button } from '../../../../shared/ui/Button';
 import { Checkbox } from '../../../../shared/ui/form';
-import { formatNumber } from '../../../../shared/lib/format';
+import { formatNumber, toReaderNumeral } from '../../../../shared/lib/format';
 import { useAtmBankLookup } from '../../api/atm-queries';
 import { columnHeaderKey } from '../../lib/register-labels';
 import {
@@ -175,7 +175,7 @@ export const ImportCategoryCard = ({
                   {shown.map((item, i) => (
                     <tr key={`${String(item.importRow)}:${item.machineId ?? ''}:${String(i)}`}>
                       <td className={`${TD} tabular-nums`} dir="ltr">
-                        {item.importRow > 0 ? item.importRow : DASH}
+                        {item.importRow > 0 ? toReaderNumeral(item.importRow, locale) : DASH}
                       </td>
                       <td className={TD}>
                         <span dir="auto">{branchOf(item)}</span>

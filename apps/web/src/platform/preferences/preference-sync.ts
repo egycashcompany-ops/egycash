@@ -5,12 +5,14 @@
 // logic were right, wrong, or absent — which is the one outcome worse than no test. Pulled out, the
 // rule is a pure function of (session, what was already synced) and can be checked directly, and
 // the component keeps nothing but the wiring.
-import { type Locale, type MeDto, type ThemeMode } from '@ecms/contracts';
+import { type DigitSystem, type Locale, type MeDto, type ThemeMode } from '@ecms/contracts';
 
 export interface PreferenceSyncDecision {
   /** Dispatch when present. Absent means "leave the client's value alone". */
   locale?: Locale;
   theme?: ThemeMode;
+  /** «الأرقام». A `me` without it (an older server, a fixture) reads as `latn`, the default. */
+  digits?: DigitSystem;
   /** The session now considered mirrored — `null` once signed out, so signing in mirrors again. */
   syncedId: string | null;
 }
@@ -32,5 +34,5 @@ export const decidePreferenceSync = (
   // mark is cleared, so whoever signs in next gets to overwrite them.
   if (me === null) return { syncedId: null };
   if (me.id === syncedId) return { syncedId };
-  return { locale: me.locale, theme: me.theme, syncedId: me.id };
+  return { locale: me.locale, theme: me.theme, digits: me.digits ?? 'latn', syncedId: me.id };
 };

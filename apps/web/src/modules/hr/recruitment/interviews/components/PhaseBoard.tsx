@@ -20,7 +20,7 @@ import { BulkActionBar } from '../../../../../shared/ui/BulkActionBar';
 import { useTableSelection } from '../../../../../shared/ui/useTableSelection';
 import { StatusBadge, type Tone } from '../../../../../shared/ui/Badge';
 import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
-import { formatDate, localized } from '../../../../../shared/lib/format';
+import { formatDate, localized, toReaderNumeral } from '../../../../../shared/lib/format';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { listApplicants } from '../../applicants/api/applicant-api';
 import { useBulkApplicants } from '../../applicants/api/applicant-queries';
@@ -239,7 +239,7 @@ export const PhaseBoard = (): JSX.Element => {
                 )}
                 <h3 className="truncate text-sm font-semibold text-slate-700 dark:text-slate-200">{col.title}</h3>
                 <span className="ms-auto rounded-full bg-slate-200 px-2 py-0.5 text-xs text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-                  {col.cards.length}
+                  {toReaderNumeral(col.cards.length, locale)}
                 </span>
               </header>
               <div className="max-h-[60vh] space-y-2 overflow-y-auto p-2">

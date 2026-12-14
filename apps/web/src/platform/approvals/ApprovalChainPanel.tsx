@@ -122,7 +122,7 @@ export const ApprovalChainPanel = ({
             cancelling somebody's step, and he should know that while he still has the choice. */}
         {trail.viewerCovers.length > 0 && (
           <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">
-            {t('approvals.willCancel', { n: String(trail.viewerCovers.length) })}
+            {t('approvals.willCancel', { n: trail.viewerCovers.length })}
           </p>
         )}
         {trail.viewerMayOverride && (

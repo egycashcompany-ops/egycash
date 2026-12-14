@@ -40,6 +40,7 @@ import { CvUploadRow } from '../components/CvUploadRow';
 import { FormFieldInput, checkAnswer, type Answers } from '../components/FormFieldInput';
 import { CardPhotoBox, type CardPhoto } from '../components/CardPhotoBox';
 import {
+  APPLY_MINUTES,
   ApplyAside,
   ApplyError,
   ApplyFinish,
@@ -125,7 +126,7 @@ export const PublicApplyPage = (): JSX.Element => {
 
   if (phase.kind === 'gone') {
     return (
-      <ApplyShell header={<ApplyHeader title={t('apply.linkGoneTitle')} intro={t('apply.rail.intro')} />}>
+      <ApplyShell header={<ApplyHeader title={t('apply.linkGoneTitle')} intro={t('apply.rail.intro', { minutes: APPLY_MINUTES })} />}>
         <ApplyNotice tone="neutral" title={t('apply.linkGoneTitle')}>
           <p>{t('apply.linkGone')}</p>
         </ApplyNotice>
@@ -331,7 +332,7 @@ export const PublicApplyPage = (): JSX.Element => {
       header={
         <ApplyHeader
           title={form.title[locale]}
-          intro={form.intro === null ? t('apply.rail.intro') : form.intro[locale]}
+          intro={form.intro === null ? t('apply.rail.intro', { minutes: APPLY_MINUTES }) : form.intro[locale]}
         >
           <ApplySteps steps={steps} />
         </ApplyHeader>
@@ -525,7 +526,9 @@ export const PublicApplyPage = (): JSX.Element => {
           {/* Send — pinned to the bottom on a phone */}
           <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900 lg:hidden">
             <p className="mb-2 text-center text-xs text-slate-500 dark:text-slate-400" aria-live="polite">
-              {sending ? t('apply.idCard.checking') : t('apply.progress', { n: steps.filter((s) => s.done).length })}
+              {sending
+                ? t('apply.idCard.checking')
+                : t('apply.progress', { n: steps.filter((s) => s.done).length, total: steps.length })}
             </p>
             {sendButton}
           </div>

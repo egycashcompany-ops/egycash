@@ -6,9 +6,14 @@
 //
 // The same props as the shared `Pagination`, so a screen swaps one import for the other. That
 // pager stays as it is for the rest of the application.
+//
+// Its figures — «1 - 8», the total, the page numbers, the page sizes — are in the reader's digits
+// («الأرقام»), shape only, and Latin inside `<LatinFigures>`; Fleet's pager asks for Latin outright
+// (`latinFigures`), so it is Latin wherever it is drawn. The `<option>` values stay plain numbers.
 import { type PageMeta } from '@ecms/contracts';
 import { useT } from '../../platform/localization/useT';
 import { cn } from '../lib/cn';
+import { useReaderNumeral } from '../lib/figure-scope';
 import { ChevronEndIcon, ChevronStartIcon } from './icons';
 
 const DEFAULT_PAGE_SIZES = [10, 25, 50, 100];
@@ -71,6 +76,7 @@ export const NumberedPager = ({
   tone = 'brand',
   words = COMMON_WORDS,
   mark = 'pager',
+  latinFigures = false,
 }: {
   meta: PageMeta;
   onPageChange: (page: number) => void;
@@ -80,8 +86,12 @@ export const NumberedPager = ({
   words?: PagerWords;
   /** The pager's `data-*` attribute (`data-<mark>="true"`), by which a suite finds it. */
   mark?: string;
+  /** Latin figures whatever the reader chose — Fleet's pager («الحركة» is Latin). */
+  latinFigures?: boolean;
 }): JSX.Element => {
   const t = useT();
+  const readerNumeral = useReaderNumeral();
+  const numeral = latinFigures ? (n: number): string => String(n) : readerNumeral;
   const { page, pageSize, totalItems, totalPages } = meta;
   const pages = Math.max(1, totalPages);
   const from = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
@@ -96,9 +106,9 @@ export const NumberedPager = ({
       <span className="text-slate-500 dark:text-slate-400">
         {t(words.showingBefore)}{' '}
         <span className={strong} dir="ltr">
-          {from} - {to}
+          {numeral(from)} - {numeral(to)}
         </span>{' '}
-        {t(words.showingOf)} <span className={strong}>{totalItems}</span>
+        {t(words.showingOf)} <span className={strong}>{numeral(totalItems)}</span>
       </span>
 
       <nav aria-label={t(words.label)} className="flex items-center gap-1.5">
@@ -127,7 +137,7 @@ export const NumberedPager = ({
                 if (p !== page) onPageChange(p);
               }}
             >
-              {p}
+              {numeral(p)}
             </button>
           ),
         )}
@@ -156,7 +166,7 @@ export const NumberedPager = ({
           >
             {pageSizeOptions.map((n) => (
               <option key={n} value={n}>
-                {n}
+                {numeral(n)}
               </option>
             ))}
           </select>

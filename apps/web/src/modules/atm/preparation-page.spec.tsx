@@ -365,15 +365,15 @@ describe('the lines’ column lists (2026-11-02, «فلتر لكل عمود», a
   });
 
   it('names the picks on the list’s trigger, and lists only the lines they keep', () => {
-    const html = withPicks({ serial: ['٢٠١', '٢٠٣'] });
-    expect(listOf(html, 'serial')).toContain('>٢٠١, ٢٠٣<');
+    const html = withPicks({ serial: ['201', '203'] });
+    expect(listOf(html, 'serial')).toContain('>201, 203<');
     expect(listOf(html, 'status')).toContain(`>${t('common.filters.all')}<`);
     expect(shownLines(html)).toEqual([CANCELLED.lineId, line(3).lineId]);
     expect(html).not.toContain('data-prep-lines-empty');
   });
 
   it('says the lists hid every line when no line holds their picks — and only then', () => {
-    const none = withPicks({ code: ['BRKN9103'], serial: ['٢٠٢'] });
+    const none = withPicks({ code: ['BRKN9103'], serial: ['202'] });
     expect(shownLines(none)).toEqual([]);
     expect(none).toContain('data-prep-lines-empty="true"');
     expect(none).toContain(t('atm.common.emptyColumnFiltered'));
@@ -381,12 +381,13 @@ describe('the lines’ column lists (2026-11-02, «فلتر لكل عمود», a
   });
 
   it('keeps the lines whose cell IS a pick — the serial picked as the page writes it', () => {
-    expect(prepLineText(OPEN, 'serial', t, 'ar')).toBe('٢٠٢');
+    expect(prepLineText(OPEN, 'serial', t, 'ar')).toBe('202');
     expect(prepLineText(CANCELLED, 'status', t, 'ar')).toBe(cancelled);
     expect(prepLineText(OPEN, 'route', t, 'ar')).toBeNull();
-    expect(ids({ serial: ['٢٠٢'] })).toEqual([OPEN.lineId]);
-    // The pick is the cell's own text: «202» in Latin digits is no value the column shows.
-    expect(ids({ serial: ['202'] })).toEqual([]);
+    expect(ids({ serial: ['202'] })).toEqual([OPEN.lineId]);
+    // The pick is the cell's own text: «٢٠٢» in Arabic-Indic digits is no value the column shows
+    // to a reader with the default Latin digits («الأرقام»).
+    expect(ids({ serial: ['٢٠٢'] })).toEqual([]);
     expect(ids({ status: [cancelled] })).toEqual([CANCELLED.lineId]);
     // A whole value, not a part of one.
     expect(ids({ code: ['BRKN91'] })).toEqual([]);
@@ -395,14 +396,14 @@ describe('the lines’ column lists (2026-11-02, «فلتر لكل عمود», a
   });
 
   it('keeps a line that is ANY pick of a column, and only lines every column keeps', () => {
-    expect(ids({ serial: ['٢٠١', '٢٠٣'] })).toEqual([CANCELLED.lineId, line(3).lineId]);
-    expect(ids({ code: ['BRKN9102', 'BRKN9103'], serial: ['٢٠٣'] })).toEqual([line(3).lineId]);
-    expect(ids({ code: ['BRKN9103'], serial: ['٢٠٢'] })).toEqual([]);
+    expect(ids({ serial: ['201', '203'] })).toEqual([CANCELLED.lineId, line(3).lineId]);
+    expect(ids({ code: ['BRKN9102', 'BRKN9103'], serial: ['203'] })).toEqual([line(3).lineId]);
+    expect(ids({ code: ['BRKN9103'], serial: ['202'] })).toEqual([]);
   });
 
   it('never narrows the find: a scan of a line the lists hide still finds it', () => {
     const two = [CANCELLED, OPEN];
-    expect(filterPrepLines(two, { serial: ['٢٠١'] }, t, 'ar')).toEqual([CANCELLED]);
+    expect(filterPrepLines(two, { serial: ['201'] }, t, 'ar')).toEqual([CANCELLED]);
     expect(findLine(two, '202')?.line.lineId).toBe(OPEN.lineId);
     // …and the page hands the find the WHOLE day, never the lines the lists keep: read from the
     // source, as a static render cannot scan.

@@ -191,7 +191,7 @@ export const BarPicker = ({
                       bar.currentVaultId === null
                         ? null
                         : `${bar.currentVaultCode ?? ''} / ${t('gold.common.drawerNumber', {
-                            number: bar.currentDrawerNumber ?? '—',
+                            number: String(bar.currentDrawerNumber ?? '—'),
                           })}`,
                       bar.brand,
                       // «عيار 999», labelled as the gold picker wrote it — a bare «999» at the end

@@ -8,7 +8,7 @@ import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { Badge, type Tone } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatNumber, toReaderNumeral } from '../../../shared/lib/format';
 import { resultEntries } from '../lib/asset-import';
 
 type Written = ItAssetImportResultDto['assets'][number];
@@ -35,7 +35,7 @@ export const AssetImportResult = ({
     {
       key: 'row',
       header: t('it.assets.import.columns.row'),
-      render: (asset) => <span className="tabular-nums">{asset.row}</span>,
+      render: (asset) => <span className="tabular-nums">{toReaderNumeral(asset.row, locale)}</span>,
     },
     {
       key: 'code',

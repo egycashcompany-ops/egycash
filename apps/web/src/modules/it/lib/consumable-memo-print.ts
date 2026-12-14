@@ -52,6 +52,7 @@ import {
   signatureName,
   type ReceiptWindowLabels,
 } from './custody-receipt-print';
+import { withLatinFigures } from '../../../shared/lib/format';
 
 /** The paper's name, as the approved design writes it. */
 export const CONSUMABLE_MEMO_TITLE = 'مذكرة صرف مستهلكات';
@@ -179,8 +180,16 @@ const MEMO_STYLE = `  .memo-items { width: calc(100% - 24mm); margin: 0 12mm 1mm
   }
 `;
 
-/** The printable memo. Exported for its own test — composing it is where the rules live. */
+/**
+ * The printable memo. Exported for its own test — composing it is where the rules live. Latin for
+ * everyone (`withLatinFigures`), as every file the browser makes.
+ */
 export const buildConsumableMemoHtml = (
+  paper: ItConsumableMemoDocumentDto,
+  labels: Pick<ReceiptWindowLabels, 'print' | 'close'>,
+): string => withLatinFigures(() => memoHtml(paper, labels));
+
+const memoHtml = (
   paper: ItConsumableMemoDocumentDto,
   labels: Pick<ReceiptWindowLabels, 'print' | 'close'>,
 ): string => {

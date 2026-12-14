@@ -32,7 +32,7 @@ import { Button } from '../../../../shared/ui/Button';
 import { SettlementDialog } from './SettlementDialog';
 import { Field, Input, Select, Textarea } from '../../../../shared/ui/form';
 import { formatPaperDate } from '../../lib/settlement-dates';
-import { bagsText } from '../../lib/settlement-view';
+import { bagsText, serialText } from '../../lib/settlement-view';
 import { standardLoadLabel } from './PlanLinePanel';
 import { SlotEditor } from './SlotEditor';
 
@@ -378,10 +378,10 @@ export const LayoutEditor = ({
         >
           {detail.affectedLines.map((line) => (
             <li key={line.lineId}>
-              {formatPaperDate(line.replenishDate)} ·{' '}
+              {formatPaperDate(line.replenishDate, locale)} ·{' '}
               {line.serial === null
                 ? t('atm.settlement.status.draft')
-                : `${t('atm.settlement.serial')} ${formatNumber(line.serial, locale)}`}{' '}
+                : `${t('atm.settlement.serial')} ${serialText(line.serial)}`}{' '}
               · {t(`atm.settlement.run.${String(line.run)}`)}
             </li>
           ))}

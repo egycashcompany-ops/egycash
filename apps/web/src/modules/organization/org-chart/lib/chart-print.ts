@@ -16,8 +16,8 @@
 // `shared/lib/print-window.ts`), which opens the dialog from the app's own script.
 import { type Locale, type OrgChartDepartmentDto, type OrgChartJobDto } from '@ecms/contracts';
 import { EGYCASH_LOGO } from '@ecms/contracts/egycash-logo';
-import { localized } from '../../../../shared/lib/format';
-import { type DepartmentColumns } from './chart-model';
+import { formatDate, localized, withLatinFigures } from '../../../../shared/lib/format';
+import { columnsOf, type DepartmentColumns } from './chart-model';
 
 /** Up to this many columns a department prints as a tree; more, as rows of columns. */
 export const TREE_COLUMNS = 7;
@@ -273,3 +273,49 @@ export const buildChartPrintHtml = ({
   ${pages.map((page) => pageHtml(page, locale, labels, printedOn)).join('\n')}
 </body></html>`;
 };
+
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/** The sheet's words, from the catalogue — the counts are number params, shaped by `translate`. */
+const chartPrintLabels = (t: Translate): ChartPrintLabels => ({
+  company: t('organization.chart.printCompany'),
+  structureOf: (name) => t('organization.chart.structureOf', { name }),
+  inBranches: (n) => t('organization.chart.inBranches', { n }),
+  sectionsCount: (n) => t('organization.chart.sectionsCount', { n }),
+  noSections: t('organization.chart.noSections'),
+  jobsCount: (n) => t('organization.chart.jobsCount', { n }),
+  direct: t('organization.chart.direct'),
+  noJobs: t('organization.chart.noJobs'),
+  printedOn: (date) => t('organization.chart.printedOn', { date }),
+  documentTitle: t('organization.chart.title'),
+});
+
+/**
+ * The chart's paper as the page prints it (§2.4): one sheet per department chosen, its words, its
+ * counts and the day it was printed on. A paper is a file the browser makes, so it is Latin for
+ * everyone, whoever prints it (the owner's answer C of 8 December 2026): every figure on it —
+ * the printed-on day included — is written HERE, inside `withLatinFigures`, never handed in
+ * already formatted by a screen that follows the reader.
+ */
+export const chartPaperHtml = ({
+  chosen,
+  jobs,
+  locale,
+  t,
+  now = new Date(),
+}: {
+  chosen: readonly OrgChartDepartmentDto[];
+  jobs: readonly OrgChartJobDto[];
+  locale: Locale;
+  t: Translate;
+  /** When it is printed — the clock, unless a spec fixes it. */
+  now?: Date;
+}): string =>
+  withLatinFigures(() =>
+    buildChartPrintHtml({
+      pages: chosen.map((department) => ({ department, columns: columnsOf(department, jobs) })),
+      locale,
+      printedOn: formatDate(now, locale),
+      labels: chartPrintLabels(t),
+    }),
+  );

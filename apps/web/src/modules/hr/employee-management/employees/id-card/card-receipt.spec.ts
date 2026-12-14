@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { withReaderDigits } from '../../../../../shared/lib/reader-digits-fixture';
 import {
   RECEIPT_LOGO,
   RECEIPT_STYLE,
@@ -32,11 +33,11 @@ describe('card receipt (إقرار استلام كارنيه)', () => {
     expect(html.match(/التوقيع/g)).toHaveLength(1);
   });
 
-  it('names the card it is for, with the details in Arabic digits', () => {
+  it('names the card it is for, with the details in Latin digits, as stored', () => {
     const html = receiptHtml(base);
     expect(html).toContain('الإصدار الثاني');
-    expect(html).toContain('٢٩٠٠١٠١٠١٠٠٠٠١');
-    expect(html).toContain('١٠/١١/٢٠٢٦');
+    expect(html).toContain('29001010100001');
+    expect(html).toContain('10/11/2026');
     expect(html).toContain(base.cardImage);
   });
 
@@ -51,6 +52,18 @@ describe('card receipt (إقرار استلام كارنيه)', () => {
   it('counts copies in words up to the tenth, then in digits', () => {
     expect(copyLabel(1)).toBe('الأول');
     expect(copyLabel(10)).toBe('العاشر');
-    expect(copyLabel(12)).toBe('رقم ١٢');
+    expect(copyLabel(12)).toBe('رقم 12');
+  });
+});
+
+// A paper is a file the browser makes: Latin for everyone, whoever prints it and whatever digits
+// they chose for their screens (the owner's answer C of 8 December 2026).
+describe('the paper under the Arabic-Indic reader', () => {
+  it('is the same paper, in Latin digits', () => {
+    const latin = receiptHtml(base);
+    const arab = withReaderDigits('arab', () => receiptHtml(base));
+    expect(arab).toBe(latin);
+    expect(arab).not.toMatch(/[٠-٩٫٬٪]/u);
+    expect(latin).toMatch(/[0-9]/u);
   });
 });

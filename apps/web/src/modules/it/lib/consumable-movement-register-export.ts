@@ -10,7 +10,8 @@
 //
 // THE QUANTITY IS SIGNED BY ITS KIND, and is a number in the sheet: a receipt or a return adds to
 // the store, an issue or a scrap takes from it, so a column of one item's movements sums to what
-// the store gained over the period. On paper it is written in the reader's digits.
+// the store gained over the period. On paper it is written in Latin digits, as every file the
+// browser makes is Latin for everyone, whoever makes it (`withLatinFigures`).
 //
 // «ممكن أنقل 5 لفرع تاني» (2026-11-11): a transfer between two stores is two movements sharing one
 // `transferId` — out of one store (`transferredOut`, −) and into the other (`transferredIn`, +) —
@@ -23,7 +24,12 @@ import {
   type ItConsumableMovementKind,
   type Locale,
 } from '@ecms/contracts';
-import { formatDate, formatDateTime, formatNumber } from '../../../shared/lib/format';
+import {
+  formatDate,
+  formatDateTime,
+  formatNumber,
+  withLatinFigures,
+} from '../../../shared/lib/format';
 import { type XlsxCell } from '../../../shared/lib/xlsx-writer';
 import { type FleetReport } from '../../fleet/lib/fleet-report-print';
 import { paperCells } from './consumable-register-export';
@@ -222,36 +228,38 @@ export const consumableMovementRegisterLine = (
   row: ItConsumableMovementDto,
   { t, locale, typeName, branchName, userName }: ConsumableMovementRegisterContext,
   empty: string,
-): XlsxCell[] => {
-  const holder = holderOfMovement(row);
-  const department = holder?.kind === 'department';
-  return [
-    formatDateTime(row.at, locale),
-    t(`it.consumables.kind.${row.kind}`),
-    row.consumableName ?? t('it.custody.assetUnknown'),
-    row.consumableCode ?? empty,
-    row.typeId === null ? empty : (typeName.get(row.typeId) ?? empty),
-    MOVEMENT_SIGN[row.kind] * row.qty,
-    holder !== null && department
-      ? holderMain(holder, locale, t)
-      : row.employeeId === null
+): XlsxCell[] =>
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() => {
+    const holder = holderOfMovement(row);
+    const department = holder?.kind === 'department';
+    return [
+      formatDateTime(row.at, locale),
+      t(`it.consumables.kind.${row.kind}`),
+      row.consumableName ?? t('it.custody.assetUnknown'),
+      row.consumableCode ?? empty,
+      row.typeId === null ? empty : (typeName.get(row.typeId) ?? empty),
+      MOVEMENT_SIGN[row.kind] * row.qty,
+      holder !== null && department
+        ? holderMain(holder, locale, t)
+        : row.employeeId === null
+          ? empty
+          : (row.employeeName ?? row.employeeId),
+      department ? empty : (row.employeeCode ?? empty),
+      holder !== null && department ? locationText(holder, locale) : empty,
+      holder !== null && department ? responsibleText(holder) : empty,
+      movementAsset(row) ?? (row.assetId === null ? empty : t('it.custody.assetUnknown')),
+      movementCounterReading(t, row, locale) ?? empty,
+      movementReasonAndNotes(t, row, branchName) ?? empty,
+      row.memoNumber === null ? empty : formatConsumableMemoNumber(row.memoNumber),
+      row.memoId === null
         ? empty
-        : (row.employeeName ?? row.employeeId),
-    department ? empty : (row.employeeCode ?? empty),
-    holder !== null && department ? locationText(holder, locale) : empty,
-    holder !== null && department ? responsibleText(holder) : empty,
-    movementAsset(row) ?? (row.assetId === null ? empty : t('it.custody.assetUnknown')),
-    movementCounterReading(t, row, locale) ?? empty,
-    movementReasonAndNotes(t, row, branchName) ?? empty,
-    row.memoNumber === null ? empty : formatConsumableMemoNumber(row.memoNumber),
-    row.memoId === null
-      ? empty
-      : row.memoSigned === true
-        ? t('it.custody.receipt.signed')
-        : t('it.custody.receipt.awaitingSignature'),
-    row.byUserId === null ? empty : (userName.get(row.byUserId) ?? empty),
-  ];
-};
+        : row.memoSigned === true
+          ? t('it.custody.receipt.signed')
+          : t('it.custody.receipt.awaitingSignature'),
+      row.byUserId === null ? empty : (userName.get(row.byUserId) ?? empty),
+    ];
+  });
 
 /** A date window as paper writes it — each bound a day in the reader's words, null when open. */
 export interface MovementDayWindow {
@@ -382,38 +390,41 @@ export const consumableMovementRegisterSubtitle = (
   t: Translate,
   filters: ConsumableMovementRegisterFilters & { asOf: string },
 ): string =>
-  filterLine([
-    filters.kind === null
-      ? t('it.consumables.movements.allKinds')
-      : t(`it.consumables.kind.${filters.kind}`),
-    namedFilter(t, filters.type, {
-      all: 'it.consumables.allTypes',
-      one: 'it.consumables.export.oneType',
-    }),
-    namedFilter(t, filters.branch, { all: 'it.assets.allBranches', one: 'it.export.oneBranch' }),
-    filters.employee === null
-      ? null
-      : t('it.consumables.export.employeeIs', { name: filters.employee }),
-    filters.department === null
-      ? null
-      : t('it.custody.department.export.departmentIs', {
-          name: filters.department || t('it.custody.department.export.oneDepartment'),
-        }),
-    filters.location === null
-      ? null
-      : t('it.custody.department.export.locationIs', {
-          name: filters.location || t('it.custody.department.export.oneLocation'),
-        }),
-    filters.responsible === null
-      ? null
-      : t('it.custody.department.export.responsibleIs', { name: filters.responsible }),
-    filters.asset === null ? null : t('it.consumables.export.assetIs', { name: filters.asset }),
-    filters.period === null
-      ? null
-      : t('it.consumables.export.periodIs', { range: windowText(t, filters.period) }),
-    filters.search === null ? null : t('it.export.searchIs', { q: filters.search }),
-    t('it.export.asOf', { date: filters.asOf }),
-  ]);
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() =>
+    filterLine([
+      filters.kind === null
+        ? t('it.consumables.movements.allKinds')
+        : t(`it.consumables.kind.${filters.kind}`),
+      namedFilter(t, filters.type, {
+        all: 'it.consumables.allTypes',
+        one: 'it.consumables.export.oneType',
+      }),
+      namedFilter(t, filters.branch, { all: 'it.assets.allBranches', one: 'it.export.oneBranch' }),
+      filters.employee === null
+        ? null
+        : t('it.consumables.export.employeeIs', { name: filters.employee }),
+      filters.department === null
+        ? null
+        : t('it.custody.department.export.departmentIs', {
+            name: filters.department || t('it.custody.department.export.oneDepartment'),
+          }),
+      filters.location === null
+        ? null
+        : t('it.custody.department.export.locationIs', {
+            name: filters.location || t('it.custody.department.export.oneLocation'),
+          }),
+      filters.responsible === null
+        ? null
+        : t('it.custody.department.export.responsibleIs', { name: filters.responsible }),
+      filters.asset === null ? null : t('it.consumables.export.assetIs', { name: filters.asset }),
+      filters.period === null
+        ? null
+        : t('it.consumables.export.periodIs', { range: windowText(t, filters.period) }),
+      filters.search === null ? null : t('it.export.searchIs', { q: filters.search }),
+      t('it.export.asOf', { date: filters.asOf }),
+    ]),
+  );
 
 /** The printed ledger: the company's report form, landscape for sixteen columns, nobody signs it. */
 export const consumableMovementRegisterReport = (
@@ -421,13 +432,16 @@ export const consumableMovementRegisterReport = (
   context: ConsumableMovementRegisterContext,
   subtitle: string,
 ): FleetReport =>
-  itRegisterReport({
-    t: context.t,
-    title: context.t('it.nav.consumableMovements'),
-    header: consumableMovementRegisterHeader(context.t),
-    rows: rows.map((row) =>
-      paperCells(consumableMovementRegisterLine(row, context, '—'), context.locale),
-    ),
-    subtitle,
-    orientation: 'landscape',
-  });
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() =>
+    itRegisterReport({
+      t: context.t,
+      title: context.t('it.nav.consumableMovements'),
+      header: consumableMovementRegisterHeader(context.t),
+      rows: rows.map((row) =>
+        paperCells(consumableMovementRegisterLine(row, context, '—'), context.locale),
+      ),
+      subtitle,
+      orientation: 'landscape',
+    }),
+  );

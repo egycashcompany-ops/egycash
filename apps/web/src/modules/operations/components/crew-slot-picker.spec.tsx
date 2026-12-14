@@ -367,7 +367,7 @@ describe('E — the list, as Fleet’s «الحركة» draws its drivers', () =
     ]);
     // Captains who fit and are free: 0970007 (green) and 0980011 (blue).
     expect(text(html)).toContain(
-      `${t('operations.crewPlan.picker.offers')} ${t('operations.crewPlan.role.captain')} ${t('operations.crewPlan.picker.then')} ${t('operations.crewPlan.role.dual')} ${t('operations.crewPlan.picker.dualsLast')} ${t('operations.crewPlan.pools.free', { count: '٢' })}`,
+      `${t('operations.crewPlan.picker.offers')} ${t('operations.crewPlan.role.captain')} ${t('operations.crewPlan.picker.then')} ${t('operations.crewPlan.role.dual')} ${t('operations.crewPlan.picker.dualsLast')} ${t('operations.crewPlan.pools.free', { count: '2' })}`,
     );
     // A specialist's slot offers the specialists, then the blue ones — three free of them.
     const specialist = parts({ target: { key: LOOSE.key, slot: 'specialist1' } });
@@ -375,7 +375,7 @@ describe('E — the list, as Fleet’s «الحركة» draws its drivers', () =
     expect(
       [...specialist.matchAll(/data-picker-offers-role="([a-z]+)"/gu)].map((m) => m[1]),
     ).toEqual(['specialist', 'dual']);
-    expect(text(specialist)).toContain(t('operations.crewPlan.pools.free', { count: '٣' }));
+    expect(text(specialist)).toContain(t('operations.crewPlan.pools.free', { count: '3' }));
     // Nobody green in it: every option drawn red or blue.
     expect(specialist).not.toContain('bg-emerald-600');
   });

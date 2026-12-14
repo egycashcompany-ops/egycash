@@ -7,6 +7,8 @@
 import { type ReactNode } from 'react';
 import { useT } from '../../../../../platform/localization/useT';
 import { cn } from '../../../../../shared/lib/cn';
+import { toReaderDigits, toReaderNumeral } from '../../../../../shared/lib/format';
+import { useAppSelector } from '../../../../../store';
 import { BrandMark } from '../../../../../shared/ui/BrandMark';
 import { MARK_BAND_PATH, MARK_RIBBON_PATH } from '../../../../../shared/ui/brand-mark-paths';
 import { EgycashLogo } from '../../../../../shared/ui/EgycashLogo';
@@ -19,6 +21,9 @@ export interface ApplyStep {
 }
 
 export const DISPLAY = 'font-[Cairo,system-ui,sans-serif]';
+
+/** About how long applying takes, in minutes — what the aside and the header's intro tell an applicant. */
+export const APPLY_MINUTES = 5;
 // The form must read clearly off the page: solid, a step lighter than the ground, a visible edge and
 // a soft brand glow. (A translucent card on a dark ground disappeared into it.)
 const SURFACE =
@@ -109,6 +114,7 @@ export const ApplyHeader = ({
 /** The four steps across the band; each lights up when done and jumps to its section. */
 export const ApplySteps = ({ steps }: { steps: ApplyStep[] }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   return (
     <nav aria-label={t('apply.rail.checklist')} className="mt-8">
       <ol className="grid grid-cols-4 gap-2 sm:gap-3">
@@ -131,7 +137,7 @@ export const ApplySteps = ({ steps }: { steps: ApplyStep[] }): JSX.Element => {
                     s.done ? 'bg-white text-brand-800' : 'border border-white/30 text-white/70',
                   )}
                 >
-                  {s.done ? <CheckIcon className="h-3 w-3" /> : i + 1}
+                  {s.done ? <CheckIcon className="h-3 w-3" /> : toReaderNumeral(i + 1, locale)}
                 </span>
                 <span
                   className={cn(
@@ -210,7 +216,7 @@ export const ApplyAside = (): JSX.Element => {
           ))}
         </ul>
         <div className="mt-5 border-t border-slate-100 pt-4 dark:border-slate-800">
-          <p className="text-xs text-slate-500 dark:text-slate-400">{t('apply.aside.time')}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{t('apply.aside.time', { minutes: APPLY_MINUTES })}</p>
           <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
             <LockIcon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             {t('apply.private')}
@@ -273,11 +279,15 @@ export const ApplySection = ({
   children: ReactNode;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="grid scroll-mt-6 grid-cols-[2rem_minmax(0,1fr)] gap-x-3 sm:grid-cols-[2.5rem_minmax(0,1fr)] sm:gap-x-6">
       <div className="flex flex-col items-center">
         {prevDone === null ? <span className="h-8 sm:h-10" /> : <Rail lit={prevDone} className="h-8 sm:h-10" />}
-        <Node done={done}>{done ? <CheckIcon className="h-5 w-5" /> : String(n).padStart(2, '0')}</Node>
+        <Node done={done}>
+          {/* The step's number, «01», in the reader's digits («الأرقام»). */}
+          {done ? <CheckIcon className="h-5 w-5" /> : toReaderDigits(String(n).padStart(2, '0'), locale)}
+        </Node>
         <Rail lit={done} className="mt-0 flex-1" />
       </div>
       <div className="min-w-0 pb-4 pt-8 sm:pt-10">

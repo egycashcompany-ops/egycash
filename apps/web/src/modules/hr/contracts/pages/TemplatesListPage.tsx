@@ -223,7 +223,7 @@ export const TemplatesListPage = (): JSX.Element => {
         <span className="font-mono text-xs">
           v{x.templateVersion}
           {typeof x.publishedTemplateVersion === 'number' && x.publishedTemplateVersion !== x.templateVersion && (
-            <span className="ms-1 text-slate-400">({t('contracts.templates.publishedShort', { version: x.publishedTemplateVersion })})</span>
+            <span className="ms-1 text-slate-400">({t('contracts.templates.publishedShort', { version: String(x.publishedTemplateVersion) })})</span>
           )}
         </span>
       ),

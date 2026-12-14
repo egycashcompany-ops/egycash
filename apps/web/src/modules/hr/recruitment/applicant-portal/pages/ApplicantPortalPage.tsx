@@ -14,6 +14,12 @@ import { useMyPortalDocuments, useMyPortalStatus } from '../api/applicant-portal
 import { ApplicantStageMap } from '../components/ApplicantStageMap';
 import { ApplicantDocumentSlots } from '../components/ApplicantDocumentSlots';
 
+/**
+ * The largest document an applicant may upload, in MB — the server's own cap for the category
+ * (`maxSizeMb` in the API's `applicant-document.files.ts`), which has no copy in the contracts.
+ */
+const DOCUMENT_MAX_MB = 10;
+
 export const ApplicantPortalPage = (): JSX.Element => {
   const t = useT();
   const status = useMyPortalStatus();
@@ -49,7 +55,7 @@ export const ApplicantPortalPage = (): JSX.Element => {
             {t('hr.applicantPortal.documents.title')}
           </h2>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            {t('hr.applicantPortal.documents.hint')}
+            {t('hr.applicantPortal.documents.hint', { mb: DOCUMENT_MAX_MB })}
           </p>
           <div className="mt-4">
             {documents.isPending ? (

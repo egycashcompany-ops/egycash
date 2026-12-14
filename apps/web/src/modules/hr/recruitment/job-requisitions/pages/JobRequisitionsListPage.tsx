@@ -32,7 +32,7 @@ import { SearchInput } from '../../../../../shared/ui/SearchInput';
 import { SEARCH_FITS_TEXT } from '../../job-offers/components/OfferFilters';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { get } from '../../../../../shared/lib/api-client';
-import { formatDate, localized } from '../../../../../shared/lib/format';
+import { formatDate, localized, toReaderNumeral } from '../../../../../shared/lib/format';
 import { useCreateJobRequisition, useJobRequisitions } from '../api/job-requisition-queries';
 import { RequisitionStatusBadge } from '../components/RequisitionStatusBadge';
 import {
@@ -161,7 +161,8 @@ export const JobRequisitionsListPage = (): JSX.Element => {
           {
             key: 'filled',
             header: t('hr.requisitions.columns.filled'),
-            render: (row) => `${String(row.filledCount)} / ${String(row.quantity)}`,
+            render: (row) =>
+              `${toReaderNumeral(row.filledCount, locale)} / ${toReaderNumeral(row.quantity, locale)}`,
           },
           {
             key: 'priority',

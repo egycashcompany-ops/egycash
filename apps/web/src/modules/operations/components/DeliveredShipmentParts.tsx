@@ -60,7 +60,7 @@ import {
   sameBankBothSides,
   type DeliveryDraft,
 } from '../lib/delivered-board';
-import { cairoStamp } from '../lib/shipment-log';
+import { cairoStamp, readerStamp } from '../lib/shipment-log';
 import { DeliveryStatusBadge } from './ShipmentBadges';
 import {
   SHIPMENT_RECEIPT_IMAGE_ACCEPT,
@@ -89,7 +89,7 @@ export const DeliveredStatusCell = ({
 }): JSX.Element => {
   const t = useT();
   const confirmation = row.deliveryConfirmation;
-  const at = cairoStamp(row.captainDeliveredAt).time;
+  const at = readerStamp(cairoStamp(row.captainDeliveredAt).time);
   if (confirmation === null) {
     return (
       <div className="space-y-0.5" data-delivered-state="awaiting">

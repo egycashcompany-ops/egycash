@@ -8,6 +8,7 @@ import { type XlsxSheet } from '../../../shared/lib/xlsx-writer';
 import { CREW_SLOTS } from '../../operations/lib/crew-plan';
 import { sheetVanName, type Translate } from '../../operations/lib/crew-plan-export';
 import { type AtmPlanRow } from './atm-crew-plan';
+import { withLatinFigures } from '../../../shared/lib/format';
 
 /** The sheet's columns, after «م». */
 export const atmCrewExportHeader = (t: Translate): string[] => [
@@ -38,20 +39,22 @@ export const atmCrewSheet = (
   typeName: (shiftTypeId: string) => string,
   sectorName: (sectorId: string) => string,
   options: { name?: string; trailer?: string | null } = {},
-): XlsxSheet => ({
-  name: options.name ?? t('atm.crew.title'),
-  ...(options.trailer == null ? {} : { trailer: [[options.trailer]] }),
-  serialHeader: t('operations.reportBoard.serial'),
-  header: atmCrewExportHeader(t),
-  rows: rows.map((row) => [
-    sheetVanName(t, row) ?? t('operations.crewPlan.noVehicle'),
-    t(`atm.crew.shift.${row.shift}`),
-    ...CREW_SLOTS.map((slot) =>
-      row.slots[slot].map((id) => memberOf(id)?.fullNameAr ?? '—').join(' / '),
-    ),
-    row.sectorId === null ? '' : sectorName(row.sectorId),
-    row.direction ?? '',
-    row.plannedTime ?? '',
-    row.shiftTypeId === null ? '' : typeName(row.shiftTypeId),
-  ]),
-});
+): XlsxSheet =>
+  // A file is Latin for everyone, whoever downloads it (`withLatinFigures`).
+  withLatinFigures(() => ({
+    name: options.name ?? t('atm.crew.title'),
+    ...(options.trailer == null ? {} : { trailer: [[options.trailer]] }),
+    serialHeader: t('operations.reportBoard.serial'),
+    header: atmCrewExportHeader(t),
+    rows: rows.map((row) => [
+      sheetVanName(t, row) ?? t('operations.crewPlan.noVehicle'),
+      t(`atm.crew.shift.${row.shift}`),
+      ...CREW_SLOTS.map((slot) =>
+        row.slots[slot].map((id) => memberOf(id)?.fullNameAr ?? '—').join(' / '),
+      ),
+      row.sectorId === null ? '' : sectorName(row.sectorId),
+      row.direction ?? '',
+      row.plannedTime ?? '',
+      row.shiftTypeId === null ? '' : typeName(row.shiftTypeId),
+    ]),
+  }));

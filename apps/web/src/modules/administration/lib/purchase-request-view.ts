@@ -247,7 +247,8 @@ export const departmentCounts = (
 };
 
 /**
- * A Cairo month, 'YYYY-MM', in the reader's words — «نوفمبر ٢٠٢٦» / "November 2026". Read as the
+ * A Cairo month, 'YYYY-MM', in the reader's words and digits — «نوفمبر 2026» (or «نوفمبر ٢٠٢٦» for a
+ * reader who chose Arabic-Indic digits) / "November 2026". Read as the
  * first of the month at UTC midnight and said in UTC, so no reader's own zone moves it a month.
  */
 export const formatYearMonth = (month: string, locale: Locale): string => {
@@ -255,11 +256,11 @@ export const formatYearMonth = (month: string, locale: Locale): string => {
   if (year === undefined || monthOfYear === undefined || Number.isNaN(year + monthOfYear)) {
     return month;
   }
-  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
+  return formatDate(new Date(Date.UTC(year, monthOfYear - 1, 1)), locale, {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
-  }).format(new Date(Date.UTC(year, monthOfYear - 1, 1)));
+  });
 };
 
 /**

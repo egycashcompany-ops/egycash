@@ -10,6 +10,7 @@
 // what the page says and nothing the shell contributes.
 import { openPrintDocument } from '../../../shared/lib/print-window';
 import { EGYCASH_LOGO } from './egycash-logo';
+import { formatDate, withLatinFigures } from '../../../shared/lib/format';
 
 const BRAND = {
   primary: '#2e2e74',
@@ -29,13 +30,19 @@ const esc = (value: unknown): string =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;');
 
-const stamp = (): { weekday: string; date: string } => {
-  const d = new Date();
-  return {
-    weekday: d.toLocaleDateString('ar-EG', { weekday: 'long' }),
-    date: `${String(d.getFullYear())}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`,
-  };
-};
+/**
+ * Today on the paper: the Arabic weekday and `yyyy/mm/dd`. A paper is a file the browser makes, so
+ * it is Latin for everyone, whoever prints it (the owner's answer C of 8 December 2026): built
+ * inside `withLatinFigures`, as each caller builds the rest of the paper.
+ */
+const stamp = (): { weekday: string; date: string } =>
+  withLatinFigures(() => {
+    const d = new Date();
+    return {
+      weekday: formatDate(d, 'ar', { weekday: 'long' }),
+      date: `${String(d.getFullYear())}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`,
+    };
+  });
 
 /*
  * NO SCRIPT IN THE DOCUMENTS. Each used to carry `<script>window.onload = () => window.print()`,

@@ -20,6 +20,7 @@ import {
 } from '../api/it-queries';
 import { AssetPicker } from './AssetPicker';
 import { SoftwareProductPicker } from './SoftwareProductPicker';
+import { useReaderNumeral } from '../../../shared/lib/figure-scope';
 
 const Alert = ({ message }: { message: string }): JSX.Element => (
   <p
@@ -143,6 +144,7 @@ export const RecordInstallationDialog = ({
   assetId?: string;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const [asset, setAsset] = useState(assetId ?? '');
   const [productId, setProductId] = useState('');
   const [softwareVersion, setSoftwareVersion] = useState('');
@@ -247,8 +249,8 @@ export const RecordInstallationDialog = ({
                     >
                       <span>{t(`it.licenses.state.${license.state}`)}</span>
                       <span className="font-mono text-xs" dir="ltr">
-                        {license.seatsUsed}
-                        {license.seats === null ? ' / ∞' : ` / ${String(license.seats)}`}
+                        {numeral(license.seatsUsed)}
+                        {license.seats === null ? ' / ∞' : ` / ${numeral(license.seats)}`}
                       </span>
                     </button>
                   </li>

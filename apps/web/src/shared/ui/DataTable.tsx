@@ -3,6 +3,7 @@
 // data fetching/paging is the caller's (a feature api/ hook via TanStack Query).
 import { type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
+import { useReaderNumeral } from '../lib/figure-scope';
 import { hasColumnFilters } from '../lib/column-filter';
 import { hasError } from '../lib/errors';
 import { ColumnFilterSelect } from './ColumnFilterSelect';
@@ -290,6 +291,7 @@ export const DataTable = <T,>({
   // One shape inside, whichever shape came in: the single-column callers (every module but Fleet)
   // and the multi-column ones read the same way from here down.
   const sorts: readonly SortState[] = sort === undefined ? [] : Array.isArray(sort) ? sort : [sort];
+  const numeral = useReaderNumeral();
   const roomy = textScale === 'comfortable';
   // `tight` trims the SIDE gutter only — the row keeps its height, so nothing gets harder to hit
   // or to read; what it gives back is the 8px per column that decides whether a board of eight
@@ -559,15 +561,15 @@ export const DataTable = <T,>({
                           active && dir === 'asc' && 'rotate-180',
                         )}
                       />
-                      {/* WHICH column decides first, when more than one does. Plain digits: this
-                          is an ordinal marker on a control, read beside an arrow rather than in a
-                          sentence, and the table is shared by every module and holds no locale. */}
+                      {/* WHICH column decides first, when more than one does — an ordinal marker
+                          on a control, read beside an arrow rather than in a sentence, in the
+                          reader's digits («الأرقام»), and Latin inside Fleet's `LatinFigures`. */}
                       {active && sorts.length > 1 && (
                         <span
                           data-sort-order={at + 1}
                           className="rounded-sm bg-slate-200 px-1 text-[0.625rem] font-bold leading-4 text-slate-600 dark:bg-slate-700 dark:text-slate-200"
                         >
-                          {at + 1}
+                          {numeral(at + 1)}
                         </span>
                       )}
                     </button>

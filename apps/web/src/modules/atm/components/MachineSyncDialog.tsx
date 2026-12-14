@@ -24,7 +24,7 @@ import { Button } from '../../../shared/ui/Button';
 import { Badge } from '../../../shared/ui/Badge';
 import { FileUpload } from '../../../shared/ui/FileUpload';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatNumber, toReaderNumeral } from '../../../shared/lib/format';
 import { useAtmRefLabelOptions, useSyncAtmMachines } from '../api/atm-queries';
 import {
   SYNC_GROUPS,
@@ -152,7 +152,7 @@ export const GroupTable = ({
             {rows.map((row) => (
               <tr key={row.row}>
                 <td className={`${TD} tabular-nums text-slate-500`} dir="ltr">
-                  {row.row}
+                  {toReaderNumeral(row.row, locale)}
                 </td>
                 <td className={`${TD} tabular-nums`} dir="ltr">
                   {row.machineCode}

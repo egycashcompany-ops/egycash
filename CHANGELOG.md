@@ -22,12 +22,31 @@ its entry here in the same PR.
   wide as the card, so the titles are not cut off. Nothing to run or set
   (docs/12-planning/atm-crew-board.md, after §21.13).
 
+- **Fleet — «إنذارات الصيانة»: the red / yellow filter** (owner 2026-12-08: «مشكلة فى فلتر الأصفر
+  والأحمر في إنذارات الصيانة» … «أيوه صلّحهم كلهم»; `docs/12-planning/fleet-module-design.md` §12).
+  - **The level filter names its picks** — «أحمر, أصفر» or «أصفر» — as the same filter on «العدادات»
+    does. It read «كل الإنذارات» with a count (① over a yellow-only board), which said «every alarm».
+    Nothing picked still reads «كل الإنذارات». The picks are always listed red first, «أحمر, أصفر»,
+    whatever order they were ticked in (owner 2026-12-13); the shared list control still names
+    picks in the order they were chosen on every other screen. «الفرع» keeps its count, as on
+    «الصيانة».
+  - **«فتح» on a dashboard row opens the board on that car alone**, at the level it has now. It also
+    sent the dashboard's level, which could be minutes old and open the board on no car.
+  - **A one-car view is no longer remembered.** The board remembers its levels, branches and order,
+    never `vehicleCodes` (the dashboard's «فتح», the odometer's reason card). A one-car visit still
+    replaces the remembered view, because the board records what any link it is opened on asks
+    for, so the next visit from the sidebar opens on every car; keeping the earlier view is the
+    owner's call.
+  - **The «أيام بدون قراءة» arrow sorts by the days.** It sorted by nothing and dropped the red-first
+    order.
+
 - **The actions column printed `common.actions` instead of «إجراءات»** — the translation key was
   never added, so five screens headed their last column with the key itself, uppercased by the
   head's own styling: «حركة الزوار», «حركة الأجهزة» and «المواقف الأمنية» in Security, «مرفقات
   الأمن», and «حالة الأجهزة» in IT. Found while measuring those tables, because the untranslated
   key is also about twice as wide as the word and was taking that width from the columns beside
   it («و ظبط المسافات بين الأعمدة», 2026-12-13).
+
 - **Seven indexes production never had now build: the odometer register's driver filter, two
   partial filters MongoDB refuses, and the gold vault's custody rules** (owner, 2026-12-13:
   «أيوه ضيف فهارس السائقين وصلّح الفهارس المكسورة»). Every pre-deploy `db:sync-indexes` run (the
@@ -381,6 +400,33 @@ its entry here in the same PR.
 
 ### Added
 
+- **Fleet — «الفرع» on «العدادات» and «إنذارات الصيانة»** (`docs/12-planning/fleet-module-design.md`
+  §12, revision 1.31). The owner (2026-12-08): «إضافة بيان الفرع فى شاشة العدادات + الفلتر», and for
+  the alarms board «عاوز الفرع اللى العربيه متعينه عليه». «الفرع» is the CAR's branch today
+  (`vehicle.branchId`), as on «الصيانة»: a car that moved shows its old readings under its new
+  branch, and the filter matches that same branch.
+  - **«العدادات»:** a «الفرع» column right after «السيارة» (plain text, a dash for an old-book row or a
+    car with none, a closed branch by its name, no sort arrow); the branch filter is always on the bar
+    now, several branches at once, right after the car filter (it showed only while a dashboard link
+    narrowed the cars), and «النوع» / «التشغيل» still show only while a link narrows by them; the
+    Excel file gets «الفرع» right after the car code. The server already filtered by `branchIds`.
+  - **«إنذارات الصيانة»:** a «الفرع» column right after the car, an always-visible multi-branch
+    filter run in the browser like the level and remembered with it, and «الفرع» in the Excel file
+    right after the car.
+  - **The dashboard's alarm links** carry `level` and, under a branch, `branch` — never the level's
+    cars as codes — so ticking «أصفر» on the board under a branch now shows that branch's yellow cars,
+    and a branch with more than 50 red cars keeps its link. A reader whose reach holds no branch gets
+    no such link (D21). Old bookmarks with `vehicleCodes` still work.
+  - **Contract:** `FleetOdometerLogDto` and `FleetMaintenanceAlarmDto` gain a required
+    `branchId: string | null`, joined on read. The odometer page takes it in one lookup at most: a
+    list ordered or filtered by the alarm reuses each active car's branch from the projection it
+    computed anyway (#894) and asks `branchIdsByIds` only for the other cars; a plain page, and the
+    record and correct answers, ask `branchIdsByIds`. The alarm projection's one car read selects
+    `branchId`. No stored field, no migration, no index, no permission, no new UI text.
+  - **Not changed:** branch-scoped readers still see every branch on both boards (the links give them
+    their branch as a starting filter only); the alarms board still opens on every car; «لا يوجد» is
+    not split.
+
 - **«كود الموظف» beside the name on the three security sheets that printed a name alone** (owner,
   2026-12-13: «انا عاوز جمب الاسم بقا الـ id»). «سجَّله» on «المواقف الأمنية», «فرد الأمن» on «حركة
   الزوار», and «الآمر بالحركة» and «فرد الأمن» on «حركة الأجهزة» each gained a code column
@@ -410,6 +456,7 @@ its entry here in the same PR.
     can use and a broken name is not (`DataTable`'s new `nowrap`). The columns that hold a
     sentence — an address, a reason, how an incident ended, a note — say so for themselves and
     still wrap.
+
 - **«مسؤولو المواقف», part 2 of 5: a day can now be «راحة», «بدل» or «مأمورية»**
   ([design](docs/12-planning/attendance-status-officers-design.md) §4.4, §10 PR 2). The owner,
   2026-12-13: «مبصموش وملهومش تمام سواء راحة او بدل او اجازة» and «ok start with your

@@ -259,10 +259,7 @@ const AlarmKpis = ({
         }
         figure={
           <>
-            <Big
-              link={links.alarm('red', alarm.codes === null ? null : alarm.codes.red)}
-              className="!text-red-600 dark:!text-red-400"
-            >
+            <Big link={links.alarm('red')} className="!text-red-600 dark:!text-red-400">
               {count(alarm.red)}
             </Big>
             <span className={WORDS}>{noun('car', alarm.red)}</span>
@@ -289,9 +286,7 @@ const AlarmKpis = ({
         }
         figure={
           <>
-            <Big link={links.alarm('yellow', alarm.codes === null ? null : alarm.codes.yellow)}>
-              {count(alarm.yellow)}
-            </Big>
+            <Big link={links.alarm('yellow')}>{count(alarm.yellow)}</Big>
             <span className={WORDS}>{noun('car', alarm.yellow)}</span>
           </>
         }
@@ -567,7 +562,7 @@ const AlarmRow = ({
         </N>
       </td>
       <td className={cn(CELL, A_CELL, 'text-end max-lg:col-start-2 max-lg:row-start-1')}>
-        <Btn link={links.alarmRow(row.level, row.code)} className="h-9 px-4">
+        <Btn link={links.alarmRow(row.code)} className="h-9 px-4">
           {w('open')}
         </Btn>
       </td>
@@ -587,7 +582,7 @@ const AlarmTable = ({
   const w = useWords();
   // The two counts the chip shows side by side, written once more on the foot's link.
   const total = alarm.red + alarm.yellow;
-  const all = links.alarmsAll(alarm);
+  const all = links.alarmsAll();
   const allWords = <Phrase text={w('alarms.all')} parts={{ count: <N>{count(total)}</N> }} />;
   const th = cn(CELL, TH, 'py-2.5 text-start');
   return (
@@ -627,7 +622,9 @@ const AlarmTable = ({
       <BlockFoot>
         {total > 0 &&
           (all === null ? (
-            // Over the screens' 50-code cap under a branch: the count stands, unlinked.
+            // A reader whose reach holds no branch (D21) gets no link. The server narrows his
+            // figures to 0, so the foot is not drawn for him today; should a count reach him, it
+            // stands unlinked rather than open the whole company.
             <span data-maint-alarms-all="plain" className="font-bold">
               {allWords}
             </span>

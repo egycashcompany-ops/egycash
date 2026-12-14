@@ -9,6 +9,7 @@ const CAR = 'v295';
 const alarm = (o: Partial<FleetMaintenanceAlarmDto> = {}): FleetMaintenanceAlarmDto => ({
   vehicleId: CAR,
   code: '295',
+  branchId: null,
   level: 'none',
   remainingKm: null,
   sinceServiceKm: null,

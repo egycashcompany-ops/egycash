@@ -51,6 +51,9 @@ describe('the alarm projection takes no arguments', () => {
     // It used to page through `list()` to exhaustion; it is one read now, and must stay one read
     // of EVERY active car — a page cut here would silently drop the cars past it from the alarm.
     expect(fetcher, 'never one page of the fleet').not.toMatch(/\.limit\(|\.skip\(/);
+    // The car's branch is read WITH the car (owner 2026-12-08: the alarms board names and filters
+    // «الفرع») — never by a second lookup of the registry.
+    expect(fetcher, 'the branch comes with the car').toContain('branchId: 1');
   });
 
   it('nothing calls it with arguments', () => {

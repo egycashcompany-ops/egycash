@@ -31,7 +31,6 @@ import {
   addDaysYmd,
   type FleetCustodyLedgerOp,
   type FleetCustodySource,
-  type FleetDashboardNowAlarmDto,
   type FleetDashboardNowFuelCardRowDto,
   type FleetDashboardPeriodDto,
   type FleetDashboardTab,
@@ -247,34 +246,27 @@ export const nowLinks = ({ today, branchId, scopeBranches }: NowEcho) => {
     at('roster', { date: today, ...extra }, metric);
   return {
     // «نظرة عامة» — the action centre (the retired «التنبيهات» lines).
-    /** T1.1: the alarms board, narrowed to the branch's cars when a branch is chosen (D19). */
-    alarm: (level: 'red' | 'yellow', codes: readonly string[] | null): DashLink | null => {
-      if (codes === null) return at('maintenance-alarms', { level }, `maintenanceAlarm.${level}`);
-      const narrowed = codesOrNull(codes);
-      return narrowed === null
-        ? null
-        : at('maintenance-alarms', { level, vehicleCodes: narrowed }, `maintenanceAlarm.${level}`);
-    },
-    /** «فتح» on a row of «إنذارات الصيانة بالكيلومتر»: the alarms board on that one car. */
-    alarmRow: (level: 'red' | 'yellow', code: string): DashLink =>
-      at('maintenance-alarms', { level, vehicleCodes: [code] }, 'maintenanceAlarm.row'),
     /**
-     * «كل إنذارات الصيانة (N)», N = red + yellow: the alarms board on both levels. Under a branch, the
-     * branch's cars by code — only when every level that has cars sent its codes (a level over the
-     * cap comes back `[]`) and the two together fit the screens' cap; else no link (the count stands).
+     * T1.1: the alarms board on one level, and under a branch on the figures' branch as `branch`
+     * (owner 2026-12-08: the board filters «الفرع» itself) — never the level's cars as codes, so
+     * ticking the other level there still shows the branch's cars, and a branch with 60 red cars
+     * still has its link. None for a reader whose reach holds no branch (D21).
      */
-    alarmsAll: (alarm: FleetDashboardNowAlarmDto): DashLink | null => {
-      const level = ['red', 'yellow'] as const;
-      if (alarm.codes === null) return at('maintenance-alarms', { level }, 'maintenanceAlarm.all');
-      const { red, yellow } = alarm.codes;
-      if ((alarm.red > 0 && red.length === 0) || (alarm.yellow > 0 && yellow.length === 0)) {
-        return null;
-      }
-      const narrowed = codesOrNull([...new Set([...red, ...yellow])]);
-      return narrowed === null
-        ? null
-        : at('maintenance-alarms', { level, vehicleCodes: narrowed }, 'maintenanceAlarm.all');
-    },
+    alarm: (level: 'red' | 'yellow'): DashLink | null =>
+      scoped('maintenance-alarms', { level }, `maintenanceAlarm.${level}`),
+    /**
+     * «فتح» on a row of «إنذارات الصيانة بالكيلومتر»: the alarms board on that one car, and nothing
+     * else — no level, so the board shows the car at the level it has NOW (the dashboard's row may be
+     * minutes old), and no branch, because the link names its own car.
+     */
+    alarmRow: (code: string): DashLink =>
+      at('maintenance-alarms', { vehicleCodes: [code] }, 'maintenanceAlarm.row'),
+    /**
+     * «كل إنذارات الصيانة (N)», N = red + yellow: the alarms board on both levels, under a branch on
+     * the figures' branch as `branch`. None for a reader whose reach holds no branch (D21).
+     */
+    alarmsAll: (): DashLink | null =>
+      scoped('maintenance-alarms', { level: ['red', 'yellow'] }, 'maintenanceAlarm.all'),
     /** T1.2 / T4.1: expired = on or before today (R-02). */
     vehicleLicencesExpired: (): DashLink => licence('licenceVehicles.expired', null, today),
     /** T4.2: today+1 … today+W. */

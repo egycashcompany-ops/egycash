@@ -1021,8 +1021,9 @@ export interface FleetDashboardNowAlarmDto {
   overdue: number;
   yellow: number;
   /**
-   * Only when a branch narrows: the codes of each level apart (the link already carries `level`), each
-   * capped at 50 on its own (over 50 → [] for that level only).
+   * Only when a branch narrows: the codes of each level apart, each capped at 50 on its own (over
+   * 50 → [] for that level only). The overview's line names the red cars from it; the board's links
+   * carry `level` and `branch`, never these codes (owner 2026-12-08).
    */
   codes: { red: string[]; yellow: string[] } | null;
   /**

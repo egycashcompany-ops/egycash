@@ -138,7 +138,10 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/fleet/pages/FixedRosterPage.tsx', []],
   ['modules/fleet/pages/LicenseExpensesPage.tsx', []],
   ['modules/fleet/pages/LicensingPage.tsx', []],
-  ['modules/fleet/pages/MaintenanceAlarmsPage.tsx', []],
+  // `vehicleCodes`: the dashboard's «فتح» and the odometer reason card's one-car link — read, never
+  // kept (D4, owner 2026-12-08: «أيوه صلّحهم كلهم»): a car looked at once is not a view to come
+  // back to. `branch` is remembered.
+  ['modules/fleet/pages/MaintenanceAlarmsPage.tsx', ['vehicleCodes']],
   ['modules/fleet/pages/NoticesPage.tsx', []],
   ['modules/fleet/pages/MaintenancePage.tsx', []],
   // `period`: `all` is the vehicle profile's link to a car's whole history, never kept — a later

@@ -14,13 +14,16 @@
 //   4. `explain()`: neither period read nor either no-reading step scans the collection.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Express } from 'express';
 import {
   SettingKeys,
   compareFleetVehicleCodes,
   platformPermissions,
+  FLEET_ALARM_LEVELS,
   type FleetCatalogItemDto,
+  type FleetMaintenanceAlarmDto,
+  type FleetOdometerListMetaDto,
   type FleetOdometerLogDto,
   type FleetOdometerSummaryDto,
   type FleetVehicleDto,
@@ -45,6 +48,7 @@ import { FleetMaintenanceVisitModel } from '../../src/modules/fleet/maintenance/
 import { fleetMaintenanceRepository } from '../../src/modules/fleet/maintenance/maintenance.repository';
 import { fleetOdometerRepository } from '../../src/modules/fleet/odometer/odometer.repository';
 import { fleetOdometerService } from '../../src/modules/fleet/odometer/odometer.service';
+import { fleetVehicleRepository } from '../../src/modules/fleet/vehicles/vehicle.repository';
 
 const PASSWORD = 'Str0ng#Pass!';
 let replSet: MongoMemoryReplSet | null = null;
@@ -867,5 +871,138 @@ describe('kmBreakdown — a car deleted after its row to review (no dead link)',
     expect(theDay.filter((r) => r.vehicleId === late.id).map((r) => [r.outReading, r.km])).toEqual([
       [5_000, -40],
     ]);
+  });
+});
+
+/**
+ * «إضافة بيان الفرع فى شاشة العدادات + الفلتر» (owner 2026-12-08) — every row of the register
+ * carries the CAR's «الفرع» today, joined for the page in one lookup at most (`branchesOnPage`): no
+ * stored field, no migration. And the alarms the board reads carry the same branch.
+ */
+describe('«الفرع» on every odometer row — the CAR’s branch today', () => {
+  // Last in the file, and in July, so the October and August worlds above are untouched.
+  const JULY = { from: '2026-07-01', to: '2026-07-31' };
+  const patch = (path: string, body: Record<string, unknown>) =>
+    request(app).patch(`/api/v1${path}`).set('Authorization', `Bearer ${adminToken}`).send(body);
+
+  it('the list names each car’s branch; a deleted car keeps its; an old-book row has none', async () => {
+    const rows = await listed(OCTOBER);
+    const branchOf = (carId: string) =>
+      new Set(rows.filter((r) => r.vehicleId === carId).map((r) => r.branchId));
+    expect(branchOf(a1.id)).toEqual(new Set([B1]));
+    expect(branchOf(a2.id)).toEqual(new Set([B2]));
+    expect(branchOf(gone.id), 'a deleted car keeps its branch').toEqual(new Set([B1]));
+    const book = rows.filter((r) => r.vehicleId === null);
+    expect(book.length).toBeGreaterThan(0);
+    expect(new Set(book.map((r) => r.branchId))).toEqual(new Set([null]));
+  });
+
+  it('`branchIds` narrows the list to the branch’s cars, and the old book drops out', async () => {
+    const b1 = await listed({ ...OCTOBER, branchIds: [B1] });
+    expect(b1.length).toBeGreaterThan(0);
+    expect(new Set(b1.map((r) => r.branchId))).toEqual(new Set([B1]));
+    expect(b1.some((r) => r.vehicleId === null)).toBe(false);
+    const both = await listed({ ...OCTOBER, branchIds: [B1, B2] });
+    expect(new Set(both.map((r) => r.branchId))).toEqual(new Set([B1, B2]));
+    const all = await listed(OCTOBER);
+    expect(both).toHaveLength(all.filter((r) => r.vehicleId !== null).length);
+  });
+
+  it('a car that moved shows — and filters — its old readings under its NEW branch', async () => {
+    const moved = await mkVehicle({ typeId: T1, branchId: B1, operationId: O1 });
+    const first = ok<FleetOdometerLogDto>(
+      await post('/fleet/odometer', { vehicleId: moved.id, date: '2026-07-01', reading: 1_000 }),
+      201,
+    );
+    expect(first.branchId, 'the recorded reading answers with the car’s branch').toBe(B1);
+    ok(
+      await post('/fleet/odometer', { vehicleId: moved.id, date: '2026-07-02', reading: 1_100 }),
+      201,
+    );
+
+    await FleetVehicleModel.updateOne(
+      { _id: new Types.ObjectId(moved.id) },
+      { $set: { branchId: new Types.ObjectId(B2) } },
+    );
+
+    const mine = (rows: readonly FleetOdometerLogDto[]) =>
+      rows.filter((r) => r.vehicleId === moved.id);
+    const now = mine(await listed(JULY));
+    expect(now.map((r) => r.branchId)).toEqual([B2, B2]);
+    expect(mine(await listed({ ...JULY, branchIds: [B2] }))).toHaveLength(2);
+    expect(mine(await listed({ ...JULY, branchIds: [B1] }))).toEqual([]);
+
+    // A correction answers with the car's branch today too.
+    const row = now.find((r) => r.date.startsWith('2026-07-02'))!;
+    const corrected = ok<FleetOdometerLogDto>(
+      await patch(`/fleet/odometer/${row.id}`, { notes: 'ملاحظة', version: row.version }),
+    );
+    expect(corrected.branchId).toBe(B2);
+
+    // …and so do the alarms the board reads: the car's branch, read with the car.
+    const alarms = ok<{ vehicleId: string; branchId: string | null }[]>(
+      await get('/fleet/odometer/alarms'),
+    );
+    expect(alarms.find((a) => a.vehicleId === moved.id)?.branchId).toBe(B2);
+    expect(alarms.find((a) => a.vehicleId === a1.id)?.branchId).toBe(B1);
+    expect(alarms.find((a) => a.vehicleId === a2.id)?.branchId).toBe(B2);
+  });
+
+  // #894 hands the screen the alarm projection the list computed anyway; it also already holds
+  // every ACTIVE car's branch, read with the car. So a list ordered by the alarm asks the registry
+  // only for the cars the projection does not cover — and every row names the same branch either way.
+  it('ordered by the alarm, the active cars’ branches come from the projection; the registry is asked only for the rest', async () => {
+    const plain = await listed(OCTOBER);
+    const spy = vi.spyOn(fleetVehicleRepository, 'branchIdsByIds');
+    let sorted: FleetOdometerLogDto[];
+    let calls: (readonly string[])[];
+    try {
+      sorted = await listed({ ...OCTOBER, sort: 'alarmRemaining:asc' });
+      // Read before the restore, which clears them.
+      calls = spy.mock.calls.map(([ids]) => ids);
+    } finally {
+      spy.mockRestore();
+    }
+    const branchById = (rows: readonly FleetOdometerLogDto[]) =>
+      new Map(rows.map((r) => [r.id, r.branchId]));
+    expect(sorted).toHaveLength(plain.length);
+    expect(branchById(sorted)).toEqual(branchById(plain));
+
+    const projected = new Set(
+      ok<FleetMaintenanceAlarmDto[]>(await get('/fleet/odometer/alarms')).map((a) => a.vehicleId),
+    );
+    const cars = new Set(sorted.flatMap((r) => (r.vehicleId === null ? [] : [r.vehicleId])));
+    const asked = new Set(calls.flat());
+    expect(asked).toEqual(new Set([...cars].filter((id) => !projected.has(id))));
+    // The out-of-service and the deleted car are not projected: the registry names their branch.
+    expect(asked.has(oos.id) && asked.has(gone.id)).toBe(true);
+    expect(asked.has(a1.id) || asked.has(a2.id), 'an active car is not asked again').toBe(false);
+    expect(sorted.find((r) => r.vehicleId === gone.id)?.branchId).toBe(B1);
+    expect(sorted.find((r) => r.vehicleId === a2.id)?.branchId).toBe(B2);
+  });
+
+  it('under the alarm filter, `branchIds` narrows the rows AND the total the list carries', async () => {
+    const view = { ...OCTOBER, alerts: [...FLEET_ALARM_LEVELS] };
+    const res = await get(
+      '/fleet/odometer',
+      wire({ ...view, branchIds: [B1], page: 1, pageSize: 100, withSummary: true }),
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const { data: rows, meta } = res.body as {
+      data: FleetOdometerLogDto[];
+      meta: FleetOdometerListMetaDto;
+    };
+    expect(rows.length).toBeGreaterThan(0);
+    expect(new Set(rows.map((r) => r.branchId))).toEqual(new Set([B1]));
+    expect(meta.alarms?.length).toBeGreaterThan(0);
+    expect(new Set(meta.alarms?.map((a) => a.branchId))).toEqual(new Set([B1]));
+
+    const narrowed = ok<FleetOdometerSummaryDto>(
+      await get('/fleet/odometer/summary', wire({ ...view, branchIds: [B1] })),
+    );
+    const whole = ok<FleetOdometerSummaryDto>(await get('/fleet/odometer/summary', wire(view)));
+    expect(meta.summary).toEqual(narrowed);
+    expect(narrowed).not.toEqual(whole);
+    expect(narrowed.km).toBe(validKm(await listed({ ...view, branchIds: [B1] })));
   });
 });

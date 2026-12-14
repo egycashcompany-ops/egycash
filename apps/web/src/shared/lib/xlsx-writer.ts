@@ -11,6 +11,13 @@
 //   · text escaping drops the characters XML 1.0 forbids (one would corrupt the whole file); a
 //     string without them comes out exactly as before.
 //
+// THE LOOK, OPT-IN («تعديل شكل استخراج الـ Excel» → «الui يعنى مش الداتا», 2026-12-08; the owner
+// chose «الشكل 2»). A table sheet may carry `look` (`XlsxTableLook`): the company's header colour,
+// borders, banding, fitted widths, a frozen header with filter arrows, print setup, and optionally
+// cell tints and date columns (a day serial shown `yyyy/mm/dd`). It changes no value and no type.
+// Only the «السيارات» export passes one; a book with no look sheet is written exactly as before
+// (`xlsx-writer.spec.ts`, `xlsx-writer-look.spec.ts`).
+//
 // The button has always been labelled «Excel» and has always produced a CSV. Excel opens a CSV,
 // so that held for a while; it does not hold for the documents the owner sent back as the spec.
 // Those are workbooks: the sheet is NAMED in Arabic, the header is bold on a fill, the numbers are
@@ -61,6 +68,45 @@ export interface XlsxSheet {
    * Plain rows: no border, no fill, not bold — exactly as they read in the sent files.
    */
   trailer?: readonly (readonly XlsxCell[])[];
+  /**
+   * The finished look (`XlsxTableLook`) — opt-in. Left out, the sheet is written exactly as it
+   * always was, byte for byte.
+   */
+  look?: XlsxTableLook;
+}
+
+/**
+ * A tint on one cell: one of the screen's badge tones (`shared/ui/Badge`, light theme) — its
+ * light fill under its darker text.
+ */
+export type XlsxTone = 'success' | 'warning' | 'danger' | 'neutral' | 'info';
+
+/**
+ * A table sheet's finished look — «الui يعنى مش الداتا» (owner, 2026-12-08).
+ *
+ * It changes how the sheet LOOKS and nothing it holds: the same cells, with the same values and
+ * the same types, in the same columns and rows. With it:
+ *   · the header in the company's indigo with white bold text, taller and wrapped;
+ *   · a thin light border round every cell, everything centred, long text wrapped;
+ *   · a light band on every second row;
+ *   · each column as wide as what it holds, between a minimum and a maximum;
+ *   · the header frozen, with Excel's filter arrows on it;
+ *   · printed landscape, one page wide, the header repeated on every page;
+ *   · when asked, a tint on a cell (`tones`), and a day shown as a date (`dateColumns`).
+ */
+export interface XlsxTableLook {
+  /**
+   * Tints, cell by cell, laid out like `rows` (the serial not counted): `tones[r][c]` tints
+   * `rows[r][c]`. A cell with none keeps the band.
+   */
+  tones?: readonly (readonly (XlsxTone | undefined)[])[];
+  /**
+   * Which of `header`'s columns hold a DAY, by index (as `moneyColumns` counts them). The caller
+   * writes each day as its Excel serial (`excelDaySerial`); the look shows it `yyyy/mm/dd` in
+   * Latin figures (`DAY_FORMAT`), so Excel sorts and filters it as a date. A blank cell stays
+   * blank, and a text cell (a day Excel cannot show) stays the text it is.
+   */
+  dateColumns?: readonly number[];
 }
 
 /**
@@ -243,11 +289,13 @@ const sheetXml = (sheet: XlsxSheet): string => {
 };
 
 // ONE WORKBOOK, SEVERAL SHEETS — sheet n is `sheetN.xml`, relationship `rIdN`, and the styles take
-// the id after the last sheet. A one-sheet book comes out exactly as it always has.
+// the id after the last sheet. A one-sheet book comes out exactly as it always has. `definedNames`
+// is only ever written for a sheet with a look (its filter range and its print titles).
 const WORKBOOK = (
   names: readonly string[],
+  definedNames = '',
 ): string => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names.map((name, i) => `<sheet name="${esc(name)}" sheetId="${String(i + 1)}" r:id="rId${String(i + 1)}"/>`).join('')}</sheets></workbook>`;
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${names.map((name, i) => `<sheet name="${esc(name)}" sheetId="${String(i + 1)}" r:id="rId${String(i + 1)}"/>`).join('')}</sheets>${definedNames}</workbook>`;
 
 // Three formats, in the order `S` names them: the body, the bold header on its fill, and the bold
 // total. Excel requires the two zero-index built-ins (`fonts[0]`, `fills[0]`, `fills[1]`) to be
@@ -256,18 +304,25 @@ const TABLE_FONTS =
   '<font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>';
 const TABLE_FILLS =
   '<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFECECF7"/><bgColor indexed="64"/></patternFill></fill>';
-const BORDERS =
-  '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/></border></borders>';
+const TABLE_BORDERS =
+  '<border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"/><right style="thin"/><top style="thin"/><bottom style="thin"/><diagonal/></border>';
 const TABLE_XFS =
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="2" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="2" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>';
 
-const styleSheet = (parts: {
+/** What a stylesheet adds after the table's own fonts, fills, borders and formats. */
+interface StyleParts {
   numFmts: string;
   fonts: readonly string[];
   fills: readonly string[];
+  borders?: readonly string[];
   xfs: readonly string[];
-}): string => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${parts.numFmts}<fonts count="${String(parts.fonts.length + 2)}">${TABLE_FONTS}${parts.fonts.join('')}</fonts><fills count="${String(parts.fills.length + 3)}">${TABLE_FILLS}${parts.fills.join('')}</fills>${BORDERS}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${String(parts.xfs.length + 6)}">${TABLE_XFS}${parts.xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+}
+
+const styleSheet = (parts: StyleParts): string => {
+  const borders = parts.borders ?? [];
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${parts.numFmts}<fonts count="${String(parts.fonts.length + 2)}">${TABLE_FONTS}${parts.fonts.join('')}</fonts><fills count="${String(parts.fills.length + 3)}">${TABLE_FILLS}${parts.fills.join('')}</fills><borders count="${String(borders.length + 2)}">${TABLE_BORDERS}${borders.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${String(parts.xfs.length + 6)}">${TABLE_XFS}${parts.xfs.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+};
 
 /** A book of table sheets only: exactly the stylesheet every Fleet export has always carried. */
 const STYLES = styleSheet({ numFmts: '', fonts: [], fills: [], xfs: [] });
@@ -277,6 +332,10 @@ const STYLES = styleSheet({ numFmts: '', fonts: [], fills: [], xfs: [] });
 /** `REP. TAPE!D4`'s own format, declared at the first custom id. */
 const DATE_LONG_FORMAT = '[$-409]d/mmm/yy;@';
 const DATE_LONG_FORMAT_ID = 164;
+
+/** One custom number format, as `numFmts` declares it. */
+const numFmt = (id: number, code: string): string =>
+  `<numFmt numFmtId="${String(id)}" formatCode="${esc(code)}"/>`;
 
 const font = (size: number, name: string, opts: { bold?: boolean; rgb?: string } = {}): string =>
   `<font>${opts.bold === true ? '<b/>' : ''}<sz val="${String(size)}"/>${opts.rgb === undefined ? '' : `<color rgb="${opts.rgb}"/>`}<name val="${name}"/></font>`;
@@ -299,10 +358,11 @@ const solid = (rgb: string): string =>
 const GRID_FILLS = [solid('FF000000'), solid('FFFFCC00'), solid('FFC6EFCE')];
 const L = { none: 0, black: 3, yellow: 4, green: 5 };
 
+/** One `<xf>`: the grid's, and the look's (which adds its light border, id 2). */
 interface GridXf {
   font: number;
   fill: number;
-  border: 0 | 1;
+  border: number;
   numFmt: number;
   horizontal: 'center' | 'left';
   wrap?: boolean;
@@ -367,12 +427,13 @@ const GRID_XF_BASE = 6;
 const gridStyleId = (style: XlsxGridStyle, body: XlsxGridSheet['font']): number =>
   GRID_XF_BASE + BODY_FONTS.indexOf(body) * GRID_STYLES.length + GRID_STYLES.indexOf(style);
 
-const GRID_STYLES_XML = styleSheet({
-  numFmts: `<numFmts count="1"><numFmt numFmtId="${String(DATE_LONG_FORMAT_ID)}" formatCode="${esc(DATE_LONG_FORMAT)}"/></numFmts>`,
+const GRID_PARTS: StyleParts = {
+  numFmts: `<numFmts count="1">${numFmt(DATE_LONG_FORMAT_ID, DATE_LONG_FORMAT)}</numFmts>`,
   fonts: GRID_FONTS,
   fills: GRID_FILLS,
   xfs: BODY_FONTS.flatMap((body) => GRID_STYLES.map((style) => xfXml(gridXf(style, body)))),
-});
+};
+const GRID_STYLES_XML = styleSheet(GRID_PARTS);
 
 const gridSheetXml = (sheet: XlsxGridSheet): string => {
   const rows = new Map<number, Map<number, XlsxGridCell>>();
@@ -416,6 +477,254 @@ const gridSheetXml = (sheet: XlsxGridSheet): string => {
       : `<mergeCells count="${String(sheet.merges.length)}">${sheet.merges.map((m) => `<mergeCell ref="${esc(m)}"/>`).join('')}</mergeCells>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView${sheet.rightToLeft ? ' rightToLeft="1"' : ''} workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>${cols === '' ? '' : `<cols>${cols}</cols>`}<sheetData>${data}</sheetData>${merges}</worksheet>`;
+};
+
+// ── A table sheet's finished look (`XlsxTableLook`): opt-in, its styles after all the others ────
+//
+// A book with no look sheet never reaches this part: its stylesheet, its workbook and its sheets
+// are the ones above, byte for byte. A book with one writes the stylesheet it would have written
+// (the table's, and the grid's if it holds a grid sheet), at the same ids, and adds the look's
+// fonts, fills, border and formats after them.
+
+/**
+ * The company's indigo: `--brand-700` in `src/styles.css` (rgb 67 56 202), the deep end of the
+ * screens' own primary button. White bold text on it reads at about 7.9 : 1.
+ */
+export const LOOK_BRAND = 'FF4338CA';
+
+/** Each tone as the screen's badge draws it in the light theme: its light fill under its text. */
+const TONE_COLOURS: Record<XlsxTone, { fill: string; text: string }> = {
+  success: { fill: 'FFD1FAE5', text: 'FF047857' }, // emerald-100 / emerald-700
+  warning: { fill: 'FFFEF3C7', text: 'FF92400E' }, // amber-100 / amber-800
+  danger: { fill: 'FFFEE2E2', text: 'FFB91C1C' }, // red-100 / red-700
+  neutral: { fill: 'FFF1F5F9', text: 'FF334155' }, // slate-100 / slate-700
+  info: { fill: 'FFE0F2FE', text: 'FF0369A1' }, // sky-100 / sky-700
+};
+const TONES: readonly XlsxTone[] = ['success', 'warning', 'danger', 'neutral', 'info'];
+
+/** What a body cell sits on: nothing, the band, or a tone. */
+type LookGround = 'none' | 'band' | XlsxTone;
+const GROUNDS: readonly LookGround[] = ['none', 'band', ...TONES];
+
+const LOOK = {
+  /** brand-50: the band on every second row. */
+  band: 'FFEEF2FF',
+  /** slate-300: the light border round every cell. */
+  line: 'FFCBD5E1',
+  /** The header row's height, in points: two lines of wrapped header. */
+  headHeight: 32,
+  /** Column widths, in Excel's units (one figure of the body font); `arrow` is the filter button. */
+  width: { min: 6, max: 42, pad: 2, arrow: 2 },
+} as const;
+
+/**
+ * A date column's format: the day as the screens write it, year first with slashes (2027/08/31).
+ * `[$-409]` is the en-US locale, so the figures stay Latin whatever the reader's Excel is set to.
+ */
+export const DAY_FORMAT = '[$-409]yyyy/mm/dd';
+/** Declared after the grid's own (164), whether or not the book holds a grid sheet. */
+const DAY_FORMAT_ID = 165;
+/** How wide a day reads once Excel formats its serial: ten figures and slashes. */
+const DAY_WIDTH = 10;
+
+const lightSide = (side: string): string =>
+  `<${side} style="thin"><color rgb="${LOOK.line}"/></${side}>`;
+const LIGHT_BORDER = `<border>${['left', 'right', 'top', 'bottom'].map(lightSide).join('')}<diagonal/></border>`;
+
+/** What a body cell holds, for its number format: text or a plain number, money, or a day. */
+type LookKind = 'plain' | 'money' | 'day';
+const KINDS: readonly LookKind[] = ['plain', 'money', 'day'];
+const KIND_FORMAT: Record<LookKind, number> = { plain: 0, money: 2, day: DAY_FORMAT_ID };
+
+/** The look's style ids in a given book's stylesheet. */
+interface LookIds {
+  head: number;
+  body: (ground: LookGround, kind: LookKind) => number;
+  total: (money: boolean) => number;
+}
+
+const lookStyles = (withGrid: boolean): { xml: string; ids: LookIds } => {
+  const before: StyleParts = withGrid ? GRID_PARTS : { numFmts: '', fonts: [], fills: [], xfs: [] };
+  const font0 = 2 + before.fonts.length;
+  const fill0 = 3 + before.fills.length;
+  const xf0 = 6 + before.xfs.length;
+  const border = 2;
+  const fonts = [
+    font(11, 'Calibri', { bold: true, rgb: 'FFFFFFFF' }), //            font0: the header
+    ...TONES.map((tone) => font(11, 'Calibri', { rgb: TONE_COLOURS[tone].text })), // +1 … +5
+  ];
+  // fill0 the header, then the band, then the tones — in the order `GROUNDS` names them.
+  const fills = [
+    solid(LOOK_BRAND),
+    solid(LOOK.band),
+    ...TONES.map((tone) => solid(TONE_COLOURS[tone].fill)),
+  ];
+  const groundFill = (ground: LookGround): number =>
+    ground === 'none' ? L.none : fill0 + GROUNDS.indexOf(ground);
+  const groundFont = (ground: LookGround): number =>
+    ground === 'none' || ground === 'band' ? 0 : font0 + 1 + TONES.indexOf(ground);
+  const cell = { border, numFmt: 0, horizontal: 'center', wrap: true } as const;
+  const xfs: GridXf[] = [
+    { ...cell, font: font0, fill: fill0 },
+    ...GROUNDS.flatMap((ground) =>
+      KINDS.map((kind) => ({
+        ...cell,
+        font: groundFont(ground),
+        fill: groundFill(ground),
+        numFmt: KIND_FORMAT[kind],
+      })),
+    ),
+    ...[false, true].map((money) => ({ ...cell, font: 1, fill: L.none, numFmt: money ? 2 : 0 })),
+  ];
+  const totals = xf0 + 1 + GROUNDS.length * KINDS.length;
+  const formats = [
+    ...(withGrid ? [numFmt(DATE_LONG_FORMAT_ID, DATE_LONG_FORMAT)] : []),
+    numFmt(DAY_FORMAT_ID, DAY_FORMAT),
+  ];
+  return {
+    xml: styleSheet({
+      numFmts: `<numFmts count="${String(formats.length)}">${formats.join('')}</numFmts>`,
+      fonts: [...before.fonts, ...fonts],
+      fills: [...before.fills, ...fills],
+      borders: [LIGHT_BORDER],
+      xfs: [...before.xfs, ...xfs.map(xfXml)],
+    }),
+    ids: {
+      head: xf0,
+      body: (ground, kind) =>
+        xf0 + 1 + GROUNDS.indexOf(ground) * KINDS.length + KINDS.indexOf(kind),
+      total: (money) => totals + (money ? 1 : 0),
+    },
+  };
+};
+
+/** Characters that take no room: Arabic vowel marks, and direction marks. */
+const NO_WIDTH =
+  /[\u064B-\u065F\u0670\u06D6-\u06ED\u061C\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/u;
+/** An Arabic letter reads a little wider than a figure of the body font. */
+const ARABIC_LETTER = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFC]/u;
+
+/** How wide a text reads, in Excel's column units — counted in tenths, so no float creeps in. */
+export const textWidth = (text: string): number => {
+  let tenths = 0;
+  for (const ch of text) if (!NO_WIDTH.test(ch)) tenths += ARABIC_LETTER.test(ch) ? 12 : 10;
+  return tenths / 10;
+};
+
+/** The narrowest a header can be and still fit on its two lines, broken between words. */
+const twoLineWidth = (title: string): number => {
+  const words = title.split(/\s+/u).filter((word) => word !== '');
+  let best = textWidth(title);
+  for (let i = 1; i < words.length; i += 1) {
+    const first = textWidth(words.slice(0, i).join(' '));
+    best = Math.min(best, Math.max(first, textWidth(words.slice(i).join(' '))));
+  }
+  return best;
+};
+
+/**
+ * Each column as wide as what it holds, between the minimum and the maximum: past the maximum a
+ * cell wraps. The header may take its two lines, and keeps room beside it for the filter arrow. A
+ * money cell is as wide as its two decimals, a day as wide as `yyyy/mm/dd`, not its serial.
+ */
+const lookWidths = (
+  head: readonly string[],
+  body: readonly (readonly XlsxCell[])[],
+  kindOf: (col: number) => LookKind,
+): number[] =>
+  head.map((title, c) => {
+    let widest = twoLineWidth(title) + LOOK.width.arrow;
+    for (const row of body) {
+      const value = row[c];
+      if (value === undefined) continue;
+      const number = typeof value === 'number' && Number.isFinite(value);
+      const width =
+        number && kindOf(c) === 'day'
+          ? DAY_WIDTH
+          : textWidth(number && kindOf(c) === 'money' ? value.toFixed(2) : String(value));
+      widest = Math.max(widest, width);
+    }
+    return Math.min(LOOK.width.max, Math.max(LOOK.width.min, Math.ceil(widest + LOOK.width.pad)));
+  });
+
+const lookSheetXml = (sheet: XlsxSheet, look: XlsxTableLook, ids: LookIds): string => {
+  const head = [sheet.serialHeader, ...sheet.header];
+  const last = columnLetter(head.length);
+  // Shifted by one, as `sheetXml` shifts them: column 0 is the serial.
+  const money = new Set((sheet.moneyColumns ?? []).map((index) => index + 1));
+  const days = new Set((look.dateColumns ?? []).map((index) => index + 1));
+  const kindOf = (c: number): LookKind => (days.has(c) ? 'day' : money.has(c) ? 'money' : 'plain');
+  const rows: string[] = [
+    `<row r="1" ht="${String(LOOK.headHeight)}" customHeight="1">${head.map((h, c) => cellXml(h, c, 1, ids.head)).join('')}</row>`,
+  ];
+  const table = sheet.rows.map((row, i) => [i + 1, ...row]);
+  table.forEach((row, i) => {
+    const n = i + 2;
+    const band: LookGround = i % 2 === 1 ? 'band' : 'none';
+    const tones = look.tones?.[i];
+    const cells = row
+      .map((cell, c) =>
+        cellXml(cell, c, n, ids.body(c === 0 ? band : (tones?.[c - 1] ?? band), kindOf(c))),
+      )
+      .join('');
+    rows.push(`<row r="${String(n)}">${cells}</row>`);
+  });
+  let used = 1 + table.length;
+  if (sheet.totals !== undefined) {
+    used += 1;
+    const n = used;
+    const cells = ['', ...sheet.totals]
+      .map((cell, c) => cellXml(cell, c, n, ids.total(money.has(c))))
+      .join('');
+    rows.push(`<row r="${String(n)}">${cells}</row>`);
+  }
+  // The signature block keeps today's plain style, one blank line under the table.
+  if (sheet.trailer !== undefined) {
+    let n = used + 2;
+    for (const line of sheet.trailer) {
+      const cells = line.map((cell, c) => cellXml(cell, c, n, S.plain)).join('');
+      rows.push(`<row r="${String(n)}">${cells}</row>`);
+      n += 1;
+    }
+  }
+  const widths = lookWidths(
+    head,
+    [...table, ...(sheet.totals === undefined ? [] : [['', ...sheet.totals]])],
+    kindOf,
+  );
+  const cols = widths
+    .map(
+      (width, c) =>
+        `<col min="${String(c + 1)}" max="${String(c + 1)}" width="${String(width)}" customWidth="1"/>`,
+    )
+    .join('');
+  const view =
+    '<sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView>';
+  const filter = `<autoFilter ref="A1:${last}${String(1 + table.length)}"/>`;
+  const print =
+    '<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews>${view}</sheetViews><sheetFormatPr defaultRowHeight="16"/><cols>${cols}</cols><sheetData>${rows.join('')}</sheetData>${filter}${print}</worksheet>`;
+};
+
+/** A sheet's name inside a formula: quoted, a quote inside it doubled. */
+const quotedSheet = (name: string): string => `'${name.replaceAll("'", "''")}'`;
+
+/**
+ * The workbook's names for the look sheets: the range the filter arrows cover, and the header row
+ * every printed page repeats. Excel keeps both as sheet-local names.
+ */
+const lookNames = (sheets: readonly XlsxBookSheet[], names: readonly string[]): string => {
+  const defined = sheets.flatMap((sheet, i) => {
+    if (isGrid(sheet) || sheet.look === undefined) return [];
+    const last = columnLetter(sheet.header.length + 1);
+    const at = esc(quotedSheet(names[i] ?? sheet.name));
+    return [
+      `<definedName name="_xlnm._FilterDatabase" localSheetId="${String(i)}" hidden="1">${at}!$A$1:$${last}$${String(1 + sheet.rows.length)}</definedName>`,
+      `<definedName name="_xlnm.Print_Titles" localSheetId="${String(i)}">${at}!$1:$1</definedName>`,
+    ];
+  });
+  return defined.length === 0 ? '' : `<definedNames>${defined.join('')}</definedNames>`;
 };
 
 const CONTENT_TYPES = (
@@ -548,22 +857,32 @@ const zip = (entries: readonly Entry[]): Blob => {
 /**
  * A workbook of several sheets, in order — the drivers' report is two: every fine, then one line
  * per driver. Names are cleaned and must come out distinct; Excel refuses two tabs of one name.
- * Table and grid sheets mix freely; the stylesheet grows only when a grid sheet is present.
+ * Table and grid sheets mix freely; the stylesheet grows only when a grid sheet, or a table sheet
+ * with a look, is present.
  */
 export const buildXlsxBook = (sheets: readonly XlsxBookSheet[]): Blob => {
   const names = sheets.map((sheet) => sheetName(sheet.name));
   const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
+  const grid = sheets.some(isGrid);
+  const look = sheets.some((sheet) => !isGrid(sheet) && sheet.look !== undefined)
+    ? lookStyles(grid)
+    : undefined;
+  const tableXml = (sheet: XlsxSheet, name: string): string =>
+    sheet.look === undefined || look === undefined
+      ? sheetXml({ ...sheet, name })
+      : lookSheetXml(sheet, sheet.look, look.ids);
   return zip([
     { name: '[Content_Types].xml', bytes: utf8(CONTENT_TYPES(sheets.length)) },
     { name: '_rels/.rels', bytes: utf8(ROOT_RELS) },
-    { name: 'xl/workbook.xml', bytes: utf8(WORKBOOK(names)) },
+    {
+      name: 'xl/workbook.xml',
+      bytes: utf8(WORKBOOK(names, look === undefined ? '' : lookNames(sheets, names))),
+    },
     { name: 'xl/_rels/workbook.xml.rels', bytes: utf8(WORKBOOK_RELS(sheets.length)) },
-    { name: 'xl/styles.xml', bytes: utf8(sheets.some(isGrid) ? GRID_STYLES_XML : STYLES) },
+    { name: 'xl/styles.xml', bytes: utf8(look?.xml ?? (grid ? GRID_STYLES_XML : STYLES)) },
     ...sheets.map((sheet, i) => ({
       name: `xl/worksheets/sheet${String(i + 1)}.xml`,
-      bytes: utf8(
-        isGrid(sheet) ? gridSheetXml(sheet) : sheetXml({ ...sheet, name: names[i] ?? sheet.name }),
-      ),
+      bytes: utf8(isGrid(sheet) ? gridSheetXml(sheet) : tableXml(sheet, names[i] ?? sheet.name)),
     })),
   ]);
 };

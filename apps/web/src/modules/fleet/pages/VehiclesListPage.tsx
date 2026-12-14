@@ -27,6 +27,7 @@ import { printFleetReport } from '../lib/fleet-report-print';
 import { useReportSignatories } from '../lib/use-report-signatories';
 import { errorMessage } from '../../../shared/lib/errors';
 import { fetchFilteredRows, filtersOnly, saveSheet } from '../lib/fleet-sheet';
+import { type VehicleSheetContext, vehicleSheetOf, vehiclesExcelOf } from '../lib/vehicles-excel';
 import * as fleetApi from '../api/fleet-api';
 import {
   legacyCodeNamesAVehicle,
@@ -510,63 +511,48 @@ export const VehiclesListPage = (): JSX.Element => {
    * who narrows to three hundred cars gets three hundred rows rather than the fifty in front of
    * them. A file that is silently short is the worst kind of wrong, because it looks complete.
    *
-   * The columns are the table's, resolved the way the table resolves them — names, not ids — and
-   * the code cell is SPLIT. On screen it carries three facts at once: the code, the lifecycle
-   * status and the in-workshop pill. A spreadsheet cell cannot stack three things, so each gets a
-   * column; folding them back into one would drop two facts the register has always shown.
+   * The columns are `lib/vehicles-excel.ts`'s: the table's, resolved the way the table resolves
+   * them, with the code cell split into its three facts. The PDF prints them as text
+   * (`vehicleSheetOf`); the Excel file adds its dates and tints (`vehiclesExcelOf`).
    *
    * The sort goes with the filters, untouched: the file opens in the order the reader is looking
    * at, which is the order they will look for a row in.
    */
-  const vehicleSheet = async (): Promise<{ header: string[]; rows: string[][] }> => {
+  const vehicleRows = async (): Promise<FleetVehicleDto[]> => {
     const filters = filtersOnly(params);
-    const all = await fetchFilteredRows((pageNo, size) =>
+    return fetchFilteredRows((pageNo, size) =>
       fleetApi.listVehicles({ ...filters, page: pageNo, pageSize: size }),
     );
-    return {
-      header: [
-        t('fleet.vehicles.columns.type'),
-        t('fleet.vehicles.columns.code'),
-        t('fleet.vehicles.columns.status'),
-        t('fleet.vehicles.inWorkshop'),
-        t('fleet.vehicles.columns.plate'),
-        t('fleet.vehicles.columns.chassis'),
-        t('fleet.vehicles.columns.motor'),
-        t('fleet.vehicles.columns.joinedAt'),
-        t('fleet.vehicles.columns.license'),
-        t('fleet.vehicles.columns.licenseClass'),
-        t('fleet.vehicles.columns.branch'),
-        t('fleet.vehicles.columns.operation'),
-        t('fleet.vehicles.columns.insurance'),
-      ],
-      rows: all.map((v) => [
-        typeName.get(v.typeId) ?? '',
-        v.code,
-        t(`fleet.vehicles.status.${v.status}`),
-        v.inWorkshop ? t('common.yes') : t('common.no'),
-        v.plateNumber,
-        v.chassisNumber,
-        v.motorNumber,
-        latinDate(v.joinedAt, locale),
-        latinDate(v.licenseExpiresAt, locale),
-        (v.licenseClassId === null ? undefined : licenseClassName.get(v.licenseClassId)) ?? '',
-        (v.branchId === null ? undefined : branchName.get(v.branchId)) ?? '',
-        (v.operationId === null ? undefined : operationName.get(v.operationId)) ?? '',
-        (v.insuranceCompanyId === null ? undefined : insurerName.get(v.insuranceCompanyId)) ?? '',
-      ]),
-    };
   };
+  // The table's words and names; for the Excel file's licence tint, the screen's own warning days
+  // and clock — the ones its licence column colours with.
+  const sheetContext = (): VehicleSheetContext => ({
+    t,
+    locale,
+    names: {
+      type: typeName,
+      licenseClass: licenseClassName,
+      branch: branchName,
+      operation: operationName,
+      insurer: insurerName,
+    },
+    warnDays,
+    now: Date.now(),
+  });
   const [exporting, setExporting] = useState<'excel' | 'pdf' | null>(null);
   const exportSheet = async (): Promise<void> => {
     if (exporting !== null) return;
     setExporting('excel');
     try {
-      const sheet = await vehicleSheet();
+      const excel = vehiclesExcelOf(await vehicleRows(), sheetContext());
       saveSheet({
         name: t('fleet.nav.vehicles'),
         serialHeader: t('fleet.violations.report.serial'),
-        header: sheet.header,
-        rows: sheet.rows,
+        header: excel.header,
+        // The PDF's rows, with the two dates as real dates (2027/08/31, as the screen writes them).
+        rows: excel.cells,
+        // «الشكل 2»: the company look and the screen's tints (`lib/vehicles-excel.ts`).
+        look: excel.look,
       });
     } catch (error) {
       toast.error(errorMessage(error, locale));
@@ -579,7 +565,7 @@ export const VehiclesListPage = (): JSX.Element => {
     if (exporting !== null) return;
     setExporting('pdf');
     try {
-      const sheet = await vehicleSheet();
+      const sheet = vehicleSheetOf(await vehicleRows(), sheetContext());
       printFleetReport({
         title: t('fleet.nav.vehicles'),
         department: t('fleet.violations.report.department'),

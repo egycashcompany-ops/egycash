@@ -272,7 +272,7 @@ describe('pending — an expected day nobody has concluded yet', () => {
 
 describe("a manager's decision is an input, not an edit (stage 3)", () => {
   const decided = (
-    type: 'markPresent' | 'markAbsent' | 'editTimes',
+    type: NonNullable<DeriveDayInput['decision']>['type'],
     inAt: Date | null = null,
     outAt: Date | null = null,
   ) => ({ type, inAt, outAt });
@@ -286,6 +286,40 @@ describe("a manager's decision is an input, not an edit (stage 3)", () => {
     expect(out?.status).toBe('absent');
     expect(out?.flags).toContain('overriddenByManager');
     expect(out?.workedMinutes).toBe(0);
+  });
+
+  it('the three a status officer brought decide the day outright, with no times', () => {
+    // «راحة», «بدل» and «مأمورية» are verdicts like `markAbsent`: the day carries the status, the
+    // flag and zero times — even over real punches, which stay standing underneath.
+    const cases = [
+      ['markRest', 'dayOff'],
+      ['markSubstitute', 'substituteDay'],
+      ['markMission', 'mission'],
+    ] as const;
+    for (const [type, status] of cases) {
+      for (const punches of [[], [punch(at(9)), punch(at(17))]]) {
+        const out = deriveDay(base({ punches, decision: decided(type) }));
+        expect(out?.status, type).toBe(status);
+        expect(out?.flags, type).toContain('overriddenByManager');
+        expect(out?.firstInAt, type).toBeNull();
+        expect(out?.lastOutAt, type).toBeNull();
+        expect(out?.workedMinutes, type).toBe(0);
+        expect(out?.lateMinutes, type).toBe(0);
+        expect(out?.overtimeMinutes, type).toBe(0);
+      }
+      // And none of them talks over the calendar or a leave, as `markAbsent` does not.
+      expect(deriveDay(base({ weekend: true, decision: decided(type) }))?.status, type).toBe(
+        'weekend',
+      );
+      expect(deriveDay(base({ holiday: true, decision: decided(type) }))?.status, type).toBe(
+        'holiday',
+      );
+      expect(
+        deriveDay(base({ leave: { leaveId: 'lv-1', halfDay: false }, decision: decided(type) }))
+          ?.status,
+        type,
+      ).toBe('onLeave');
+    }
   });
 
   it('markPresent on a day with no punches at all gives a checked-in day', () => {

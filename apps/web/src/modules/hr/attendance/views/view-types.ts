@@ -21,7 +21,11 @@ export type ViewStatus =
   | 'noSchedule'
   // The engine has concluded nothing about this date — before the hire, after the exit, or a day
   // the nightly pass has not reached. It is NOT a rest day, and it must not be drawn as one.
-  | 'noRecord';
+  | 'noRecord'
+  // «بدل» — a day off given in place of a worked one. Drawn like a rest day, named as itself.
+  | 'substituteDay'
+  // «مأمورية» — worked away from the post, with no punches; an attended day (E-1).
+  | 'mission';
 
 export interface TimeSpan {
   start: number;
@@ -85,7 +89,7 @@ export type SheetFilter =
   | 'noSchedule'
   // ECMS has concluded nothing about their day — most often history that is not re-derived yet.
   | 'noRecord'
-  // A rest day by the calendar or by a schedule: the weekend, a public holiday, a legacy rest row.
+  // A day nobody owed work: the weekend, a public holiday, a decided rest day or «بدل».
   | 'offDay';
 
 export interface SheetSummary {
@@ -99,7 +103,7 @@ export interface SheetSummary {
   noSchedule: number;
   /** ECMS has concluded nothing about their day. */
   noRecord: number;
-  /** The weekend, a public holiday, or a schedule's rest day. */
+  /** The weekend, a public holiday, a rest day, or a «بدل». */
   offDay: number;
   /**
    * The scans this sheet CANNOT show: machine ids that map to no employee, so they have no line to

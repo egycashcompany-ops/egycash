@@ -1,7 +1,7 @@
 // From what the API answers to what the views draw.
 //
 // The views are presentational and take minutes after Cairo midnight; the API answers instants and
-// the thirteen-value day vocabulary. This is the one place the two meet, so the daily sheet, the
+// the day vocabulary. This is the one place the two meet, so the daily sheet, the
 // employee page, the profile tab and My Attendance cannot drift into three different readings of
 // the same row.
 //

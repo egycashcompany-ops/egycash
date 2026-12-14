@@ -16,7 +16,7 @@
 import { type Paginated } from '@ecms/contracts';
 import { saveBlob } from '../../../shared/lib/api-client';
 import { fetchWholeCatalog } from './whole-catalog';
-import { buildXlsx, xlsxFilename, type XlsxCell } from './fleet-xlsx';
+import { buildXlsx, xlsxFilename, type XlsxCell, type XlsxTableLook } from './fleet-xlsx';
 
 /**
  * Every row the filter matched, in one array.
@@ -67,6 +67,11 @@ export interface SheetExport {
   rows: readonly (readonly XlsxCell[])[];
   /** Which of `header`'s columns hold money, by index — two decimals, still summable. */
   moneyColumns?: readonly number[];
+  /**
+   * The finished look — only «السيارات» passes one for now (`vehicles-excel.ts`). Left out, the
+   * file is exactly what it always was.
+   */
+  look?: XlsxTableLook;
 }
 
 /**
@@ -84,6 +89,7 @@ export const saveSheet = (sheet: SheetExport, today: string = sheetDay(new Date(
       header: sheet.header,
       rows: sheet.rows,
       ...(sheet.moneyColumns === undefined ? {} : { moneyColumns: sheet.moneyColumns }),
+      ...(sheet.look === undefined ? {} : { look: sheet.look }),
     }),
     xlsxFilename(sheet.name, today),
   );

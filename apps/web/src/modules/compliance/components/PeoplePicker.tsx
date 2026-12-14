@@ -3,21 +3,43 @@
 // pick as a chip), for several people at once: every chosen person is a chip, and a pick leaves the
 // search open for the next.
 //
-// It searches the server — `/compliance/people`, active employee logins only — and the browser never
-// holds the staff list. A person already on the list whose account was since suspended stays a chip,
-// marked as such, until they are taken off.
+// It searches the server — `/compliance/people`, every employee who works for the company — and the
+// browser never holds the staff list. Beside every name, whether they can sign in: «كل الموظفين
+// يظهروا .. واللى ملهوش حساب مفعل يظهر جنبه ليس لديه حساب مفعل بالأحمر واللى ليه حساب مفعل جنبه لديه
+// حساب مفعل بالأخضر». One with no active account may still be chosen: the folder reaches them once
+// their account is active. The badge sits after the name and the code at the far end, as IT's
+// `TechnicianPicker` writes a person's state in its rows; a chip carries the code too, since two
+// employees can share a name.
 import { useState } from 'react';
-import { type CompliancePersonDto, type Locale } from '@ecms/contracts';
+import { type CompliancePersonDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
-import { useAppSelector } from '../../../store';
 import { Badge } from '../../../shared/ui/Badge';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { Spinner } from '../../../shared/ui/Spinner';
 import { CheckIcon, CloseIcon } from '../../../shared/ui/icons';
 import { usePeopleSearch } from '../api/compliance-queries';
 
-export const personName = (person: CompliancePersonDto, locale: Locale): string =>
-  locale === 'en' && person.name.en.trim() !== '' ? person.name.en : person.name.ar;
+export const personName = (person: CompliancePersonDto): string => person.name;
+
+/** Green when the person can sign in now, red when they cannot — on a row and on a chip alike. */
+export const AccountBadge = ({ person }: { person: CompliancePersonDto }): JSX.Element => {
+  const t = useT();
+  return person.hasActiveAccount ? (
+    <Badge size="sm" tone="success">
+      {t('compliance.people.accountActive')}
+    </Badge>
+  ) : (
+    <Badge size="sm" tone="danger">
+      {t('compliance.people.accountInactive')}
+    </Badge>
+  );
+};
+
+const Code = ({ person, className }: { person: CompliancePersonDto; className: string }) => (
+  <span className={`font-mono text-xs ${className}`} dir="ltr">
+    {person.code}
+  </span>
+);
 
 export const PeoplePicker = ({
   value,
@@ -27,16 +49,15 @@ export const PeoplePicker = ({
   onChange: (next: CompliancePersonDto[]) => void;
 }): JSX.Element => {
   const t = useT();
-  const locale = useAppSelector((state): Locale => state.locale.locale);
   const [search, setSearch] = useState('');
   const results = usePeopleSearch(search, true);
   const rows = results.data?.items ?? [];
-  const chosen = new Set(value.map((person) => person.userId));
+  const chosen = new Set(value.map((person) => person.employeeId));
 
   const toggle = (person: CompliancePersonDto): void => {
     onChange(
-      chosen.has(person.userId)
-        ? value.filter((p) => p.userId !== person.userId)
+      chosen.has(person.employeeId)
+        ? value.filter((p) => p.employeeId !== person.employeeId)
         : [...value, person],
     );
   };
@@ -51,15 +72,20 @@ export const PeoplePicker = ({
         <ul className="flex flex-wrap gap-2" aria-label={t('compliance.people.chosen')}>
           {value.map((person) => (
             <li
-              key={person.userId}
+              key={person.employeeId}
               className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 py-1 pe-1 ps-2.5 text-sm text-brand-800 dark:border-brand-900 dark:bg-brand-950/40 dark:text-brand-200"
             >
-              <span>{personName(person, locale)}</span>
-              {!person.isActive && <Badge size="sm">{t('compliance.people.suspended')}</Badge>}
+              <span>{personName(person)}</span>
+              <Code person={person} className="text-brand-700/80 dark:text-brand-300/80" />
+              {person.isEmployed ? (
+                <AccountBadge person={person} />
+              ) : (
+                <Badge size="sm">{t('compliance.people.exited')}</Badge>
+              )}
               <button
                 type="button"
                 onClick={() => toggle(person)}
-                aria-label={`${t('common.remove')} — ${personName(person, locale)}`}
+                aria-label={`${t('common.remove')} — ${personName(person)}`}
                 title={t('common.remove')}
                 className="rounded-md p-1 text-brand-700 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-300 dark:hover:bg-brand-900/60"
               >
@@ -87,9 +113,9 @@ export const PeoplePicker = ({
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">
               {rows.map((person) => {
-                const picked = chosen.has(person.userId);
+                const picked = chosen.has(person.employeeId);
                 return (
-                  <li key={person.userId}>
+                  <li key={person.employeeId}>
                     <button
                       type="button"
                       aria-pressed={picked}
@@ -100,18 +126,12 @@ export const PeoplePicker = ({
                           : 'text-slate-700 dark:text-slate-200'
                       }`}
                     >
-                      <span className="flex items-center gap-2">
+                      <span className="flex flex-wrap items-center gap-2">
                         {picked && <CheckIcon className="h-4 w-4" />}
-                        {personName(person, locale)}
+                        <span>{personName(person)}</span>
+                        <AccountBadge person={person} />
                       </span>
-                      {person.username !== null && (
-                        <span
-                          className="font-mono text-xs text-slate-500 dark:text-slate-400"
-                          dir="ltr"
-                        >
-                          {person.username}
-                        </span>
-                      )}
+                      <Code person={person} className="text-slate-500 dark:text-slate-400" />
                     </button>
                   </li>
                 );

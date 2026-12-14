@@ -265,9 +265,7 @@ export const FolderDialog = ({
                     {current.viewers.length === 0
                       ? t('compliance.folder.notShared')
                       : t('compliance.folder.sharedWith', {
-                          names: current.viewers
-                            .map((person) => personName(person, locale))
-                            .join('، '),
+                          names: current.viewers.map((person) => personName(person)).join('، '),
                         })}
                   </span>
                 </p>

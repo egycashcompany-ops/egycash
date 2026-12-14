@@ -29,10 +29,7 @@ const present = async (
   const ids = docs.map((doc) => String(doc._id));
   const stats = await complianceDocumentRepository.statsByFolder(ids);
   const people = isComplianceManager(ctx)
-    ? await compliancePeopleService.byIds(
-        docs.flatMap((doc) => doc.viewerUserIds.map(String)),
-        ctx.userId,
-      )
+    ? await compliancePeopleService.byIds(docs.flatMap((doc) => doc.viewerEmployeeIds.map(String)))
     : null;
   return docs.map((doc) => toComplianceFolderDto(doc, stats.get(String(doc._id)), people));
 };

@@ -6,6 +6,8 @@
 // the first folder shared and taken back with the last; only PDF, Word and Excel kept, by name AND
 // by content, under the 20 MB limit; a reader who may open and download and do nothing else; every
 // opening and download counted, and the responsible person's report of who has seen what, when.
+// And since folders name EMPLOYEES: one with no login may be named, and sees the folder once HR
+// links a login to them; a folder saved when lists named logins is moved to their employees.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { type Express } from 'express';
@@ -30,6 +32,11 @@ import { rbacService } from '../../src/platform/rbac';
 import { RoleModel } from '../../src/platform/rbac/role.model';
 import { RoleAssignmentModel } from '../../src/platform/rbac/role-assignment.model';
 import { userService } from '../../src/platform/users';
+import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import { employeeService } from '../../src/modules/hr/employee-management/employees/employee.service';
+import { ComplianceFolderModel } from '../../src/modules/compliance/folders/folder.model';
+import { ComplianceAccessModel } from '../../src/modules/compliance/access-log/access.model';
+import { migrateViewersToEmployees } from '../../src/modules/compliance/folders/viewer-migration';
 import { UserModel } from '../../src/platform/users/user.model';
 import { settingsService } from '../../src/platform/settings';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
@@ -57,15 +64,70 @@ const data = <T>(res: request.Response): T => (res.body as { data: T }).data;
 const code = (res: request.Response): string =>
   (res.body as { error?: { code: string } }).error?.code ?? '';
 
-/** A person: an account (an employee's login unless `employee` is false), signed in. */
+/**
+ * A person: an account, signed in — an employee's login, with the HR record behind it, unless
+ * `employee` is false.
+ */
 interface Person {
   id: string;
+  employeeId: string;
   email: string;
   token: string;
 }
 
+let hrSeq = 0;
+
+/** The HR record of an employee — with the login linked to it, or none yet. */
+const hrEmployee = async (
+  who: string,
+  userId: string | null,
+  status: 'active' | 'exited' = 'active',
+): Promise<string> => {
+  hrSeq += 1;
+  const hiredAt = new Date('2024-01-01T00:00:00.000Z');
+  const exited = status === 'exited';
+  const fullNameAr = `موظف الالتزام ${who}`;
+  const [doc] = await EmployeeModel.create([
+    {
+      employeeNumber: String(7000 + hrSeq),
+      code: `CMP-${String(hrSeq).padStart(3, '0')}`,
+      status,
+      personal: {
+        fullNameAr,
+        searchName: fullNameAr,
+        nationality: 'Egyptian',
+        nationalId: null,
+        contact: { primaryPhone: '01000000000', email: null },
+      },
+      employment: {
+        jobTitleId: new Types.ObjectId(),
+        departmentId: new Types.ObjectId(),
+        sectionId: null,
+        branchId: new Types.ObjectId(),
+        startDate: hiredAt,
+        salary: null,
+        employmentType: 'fullTime',
+        probationMonths: 3,
+      },
+      officer: null,
+      branchId: new Types.ObjectId(),
+      departmentId: new Types.ObjectId(),
+      sectionId: null,
+      userId: userId === null ? null : new Types.ObjectId(userId),
+      exit: exited
+        ? { type: 'resignation', reason: null, effectiveDate: hiredAt, eligibleForRehire: true }
+        : null,
+      hiredAt,
+      employmentPeriods: [
+        { hiredAt, exitedAt: exited ? hiredAt : null, exitType: exited ? 'resignation' : null },
+      ],
+    },
+  ]);
+  return String((doc as { _id: Types.ObjectId })._id);
+};
+
 let adminId = '';
-const mkUser = async (email: string, employee: boolean): Promise<string> => {
+const mkAccount = async (email: string): Promise<string> => {
   const { user } = await userService.create(
     {
       email,
@@ -78,12 +140,19 @@ const mkUser = async (email: string, employee: boolean): Promise<string> => {
   );
   await userService.setPassword(String(user._id), PASSWORD, 'passwordReset');
   await userService.forceActivate(String(user._id));
-  // An employee's login: HR links it to its employee record. The record itself is HR's business;
-  // all the module asks is that the account is one.
-  if (employee) {
-    await UserModel.updateOne({ _id: user._id }, { $set: { employeeId: new Types.ObjectId() } });
-  }
   return String(user._id);
+};
+
+/** An account and, for an employee, the HR record it is linked to (ADR-017: both halves). */
+const mkUser = async (
+  email: string,
+  employee: boolean,
+): Promise<{ id: string; employeeId: string }> => {
+  const id = await mkAccount(email);
+  if (!employee) return { id, employeeId: '' };
+  const employeeId = await hrEmployee(email.split('@')[0] ?? 'x', id);
+  await UserModel.updateOne({ _id: id }, { $set: { employeeId: new Types.ObjectId(employeeId) } });
+  return { id, employeeId };
 };
 
 const login = async (email: string): Promise<string> => {
@@ -94,7 +163,7 @@ const login = async (email: string): Promise<string> => {
 
 const person = async (who: string, keys: string[] = [], employee = true): Promise<Person> => {
   const email = `compliance-${who}@ecms.local`;
-  const id = await mkUser(email, employee);
+  const { id, employeeId } = await mkUser(email, employee);
   if (keys.length > 0) {
     const role = await rbacService.createRole(
       { name: { en: `Compliance ${who}`, ar: `الالتزام ${who}` }, permissionKeys: keys },
@@ -102,7 +171,7 @@ const person = async (who: string, keys: string[] = [], employee = true): Promis
     );
     await rbacService.ensureAssignment(id, String(role._id), 'organization');
   }
-  return { id, email, token: await login(email) };
+  return { id, employeeId, email, token: await login(email) };
 };
 
 /** Sign in again — a grant changed under the last session. */
@@ -193,6 +262,10 @@ let readerA: Person;
 let readerB: Person;
 let stranger: Person;
 let customer: Person;
+/** Employed, with no login yet. */
+let newcomerEmployeeId: string;
+/** Has left the company. */
+let leaverEmployeeId: string;
 
 beforeAll(async () => {
   await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
@@ -202,7 +275,7 @@ beforeAll(async () => {
     { en: 'Super Admin', ar: 'مدير النظام الأعلى' },
     [...platformPermissions, ...compliancePermissions].map((p) => p.key),
   );
-  adminId = await mkUser('compliance-admin@ecms.local', false);
+  adminId = await mkAccount('compliance-admin@ecms.local');
   await rbacService.ensureAssignment(adminId, String(superAdmin._id), 'organization');
   const ctx: AuthContext = {
     userId: adminId,
@@ -226,6 +299,8 @@ beforeAll(async () => {
   readerB = await person('reader-b');
   stranger = await person('stranger', ['complianceFile.view']);
   customer = await person('customer', [], false);
+  newcomerEmployeeId = await hrEmployee('newcomer', null);
+  leaverEmployeeId = await hrEmployee('leaver', null, 'exited');
 }, 240_000);
 
 afterAll(async () => {
@@ -266,11 +341,17 @@ describe('folders', () => {
   it('are made by the responsible person, shared with the people named', async () => {
     const res = await api(manager).post('/folders', {
       name: 'سياسات مكافحة غسل الأموال',
-      viewerUserIds: [readerA.id],
+      viewerEmployeeIds: [readerA.employeeId],
     });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     folder = data<ComplianceFolderDto>(res);
-    expect(folder.viewers.map((v) => v.userId)).toEqual([readerA.id]);
+    expect(folder.viewers).toEqual([
+      expect.objectContaining({
+        employeeId: readerA.employeeId,
+        hasActiveAccount: true,
+        isEmployed: true,
+      }),
+    ]);
     expect(folder.documentCount).toBe(0);
     expect(folder.hasCover).toBe(false);
   });
@@ -301,13 +382,15 @@ describe('folders', () => {
     expect(code(res)).toBe('COMPLIANCE_FOLDER_NAME_TAKEN');
   });
 
-  it('are shared only with active employee accounts', async () => {
-    const res = await api(manager).patch(`/folders/${folder.id}`, {
-      viewerUserIds: [readerA.id, customer.id],
-      version: folder.version,
-    });
-    expect(res.status).toBe(422);
-    expect(code(res)).toBe('COMPLIANCE_VIEWER_INVALID');
+  it('are shared only with employees who work for the company', async () => {
+    for (const refused of [customer.id, leaverEmployeeId]) {
+      const res = await api(manager).patch(`/folders/${folder.id}`, {
+        viewerEmployeeIds: [readerA.employeeId, refused],
+        version: folder.version,
+      });
+      expect(res.status).toBe(422);
+      expect(code(res)).toBe('COMPLIANCE_VIEWER_INVALID');
+    }
   });
 
   it('may be renamed and shared further, under the version seen', async () => {
@@ -318,13 +401,15 @@ describe('folders', () => {
     expect(stale.status).toBe(409);
     const res = await api(manager).patch(`/folders/${folder.id}`, {
       name: 'سياسات غسل الأموال',
-      viewerUserIds: [readerA.id, readerB.id],
+      viewerEmployeeIds: [readerA.employeeId, readerB.employeeId],
       version: folder.version,
     });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     folder = data<ComplianceFolderDto>(res);
     expect(folder.name).toBe('سياسات غسل الأموال');
-    expect(folder.viewers.map((v) => v.userId).sort()).toEqual([readerA.id, readerB.id].sort());
+    expect(folder.viewers.map((v) => v.employeeId).sort()).toEqual(
+      [readerA.employeeId, readerB.employeeId].sort(),
+    );
     expect(await readerRoleHeldBy(readerB.id)).toBe(true);
     readerB = await refresh(readerB);
   });
@@ -564,9 +649,9 @@ describe('opening, downloading and the seen report', () => {
     expect(res.status).toBe(200);
     const report = data<ComplianceSeenReportDto>(res);
     // Who has not seen it comes first.
-    expect(report.viewers.map((row) => [row.person.userId, row.seen])).toEqual([
-      [readerB.id, false],
-      [readerA.id, true],
+    expect(report.viewers.map((row) => [row.person.employeeId, row.seen])).toEqual([
+      [readerB.employeeId, false],
+      [readerA.employeeId, true],
     ]);
     const a = report.viewers[1];
     expect(a).toMatchObject({ viewCount: 2, downloadCount: 1 });
@@ -578,7 +663,7 @@ describe('opening, downloading and the seen report', () => {
     const word = data<ComplianceSeenReportDto>(
       await api(manager).get(`/documents/${wordDoc.id}/views`),
     );
-    expect(word.viewers.find((row) => row.person.userId === readerB.id)).toMatchObject({
+    expect(word.viewers.find((row) => row.person.employeeId === readerB.employeeId)).toMatchObject({
       seen: true,
       viewCount: 1,
       downloadCount: 0,
@@ -594,7 +679,7 @@ describe('opening, downloading and the seen report', () => {
 describe('taking a person off', () => {
   it('closes the folder to them, takes the page key back, and keeps their history apart', async () => {
     const res = await api(manager).patch(`/folders/${folder.id}`, {
-      viewerUserIds: [readerB.id],
+      viewerEmployeeIds: [readerB.employeeId],
       version: folder.version,
     });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
@@ -606,9 +691,9 @@ describe('taking a person off', () => {
     const report = data<ComplianceSeenReportDto>(
       await api(manager).get(`/documents/${pdfDoc.id}/views`),
     );
-    expect(report.viewers.map((row) => row.person.userId)).toEqual([readerB.id]);
-    expect(report.former.map((row) => [row.person.userId, row.viewCount])).toEqual([
-      [readerA.id, 2],
+    expect(report.viewers.map((row) => row.person.employeeId)).toEqual([readerB.employeeId]);
+    expect(report.former.map((row) => [row.person.employeeId, row.viewCount])).toEqual([
+      [readerA.employeeId, 2],
     ]);
   });
 
@@ -644,12 +729,132 @@ describe('deleting', () => {
 });
 
 describe('the people picker', () => {
-  it('offers active employee accounts only', async () => {
-    const res = await api(manager).get('/people?search=compliance&pageSize=100');
+  it('offers every employed employee, each marked with whether they can sign in', async () => {
+    const res = await api(manager).get('/people?search=CMP&pageSize=100');
     expect(res.status).toBe(200);
-    const ids = data<CompliancePersonDto[]>(res).map((p) => p.userId);
-    expect(ids).toEqual(expect.arrayContaining([readerA.id, readerB.id]));
-    expect(ids).not.toContain(customer.id);
-    expect(ids).not.toContain(adminId);
+    const people = data<CompliancePersonDto[]>(res);
+    const byId = new Map(people.map((p) => [p.employeeId, p]));
+    expect(byId.get(readerA.employeeId)).toMatchObject({
+      hasActiveAccount: true,
+      isEmployed: true,
+    });
+    expect(byId.get(newcomerEmployeeId)).toMatchObject({
+      hasActiveAccount: false,
+      isEmployed: true,
+      name: 'موظف الالتزام newcomer',
+    });
+    expect(byId.get(newcomerEmployeeId)?.code).toMatch(/^CMP-/);
+    // Somebody who has left is not offered; a login that is nobody's employee is no employee.
+    expect(byId.has(leaverEmployeeId)).toBe(false);
+    expect(people.map((p) => p.employeeId)).not.toContain(customer.id);
+  });
+
+  it('is the responsible person’s alone', async () => {
+    expect((await api(readerB).get('/people')).status).toBe(403);
+  });
+});
+
+describe('an employee with no login yet', () => {
+  let shared: ComplianceFolderDto;
+
+  it('may be named, and is shown as having no active account', async () => {
+    const res = await api(manager).post('/folders', {
+      name: 'لوائح الامتثال',
+      viewerEmployeeIds: [newcomerEmployeeId],
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    shared = data<ComplianceFolderDto>(res);
+    expect(shared.viewers).toEqual([
+      expect.objectContaining({ employeeId: newcomerEmployeeId, hasActiveAccount: false }),
+    ]);
+  });
+
+  it('sees the folder once HR links a login to them, with nobody saving it again', async () => {
+    const email = 'compliance-newcomer@ecms.local';
+    const userId = await mkAccount(email);
+    const hrCtx: AuthContext = {
+      userId: adminId,
+      sessionId: 'hr',
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+      locale: 'ar',
+      permissions: {},
+      permissionVersion: 1,
+      isPrivileged: true,
+    };
+    const everywhere = {
+      scope: 'organization' as const,
+      userId: adminId,
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+    };
+    await employeeService.linkUser(hrCtx, newcomerEmployeeId, userId, everywhere, everywhere);
+    // The grant follows the link's event, delivered in-process a moment after it.
+    for (let tries = 0; tries < 50 && !(await readerRoleHeldBy(userId)); tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(await readerRoleHeldBy(userId)).toBe(true);
+    const newcomer: Person = {
+      id: userId,
+      employeeId: newcomerEmployeeId,
+      email,
+      token: await login(email),
+    };
+    const shelf = data<ComplianceFolderDto[]>(await api(newcomer).get('/folders'));
+    expect(shelf.map((f) => f.id)).toEqual([shared.id]);
+    const again = data<ComplianceFolderDto>(await api(manager).get(`/folders/${shared.id}`));
+    expect(again.viewers[0]).toMatchObject({ hasActiveAccount: true });
+  });
+});
+
+describe('a folder saved when lists named logins', () => {
+  it('is moved to the employees those logins belong to, with its openings', async () => {
+    const oldId = new Types.ObjectId();
+    await ComplianceFolderModel.collection.insertOne({
+      _id: oldId,
+      name: 'مجلد قديم',
+      nameKey: 'مجلد قديم',
+      cover: null,
+      viewerUserIds: [new Types.ObjectId(readerA.id), new Types.ObjectId(customer.id)],
+      isDeleted: false,
+      deletedAt: null,
+      deletedBy: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      createdBy: null,
+      updatedBy: null,
+      schemaVersion: 1,
+      __v: 0,
+    });
+    const openingId = new Types.ObjectId();
+    await ComplianceAccessModel.collection.insertOne({
+      _id: openingId,
+      documentId: new Types.ObjectId(),
+      folderId: oldId,
+      userId: new Types.ObjectId(readerA.id),
+      action: 'view',
+      at: new Date(),
+      isDeleted: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      schemaVersion: 1,
+      __v: 0,
+    });
+
+    await migrateViewersToEmployees();
+    await migrateViewersToEmployees(); // idempotent
+
+    const moved = await ComplianceFolderModel.collection.findOne({ _id: oldId });
+    expect(moved?.viewerUserIds).toBeUndefined();
+    // The customer's login is nobody's employee, so it is no longer on the list.
+    expect((moved?.viewerEmployeeIds as Types.ObjectId[]).map(String)).toEqual([
+      readerA.employeeId,
+    ]);
+    const opening = await ComplianceAccessModel.collection.findOne({ _id: openingId });
+    expect(String(opening?.employeeId)).toBe(readerA.employeeId);
+    const indexes = await ComplianceFolderModel.collection.indexes();
+    expect(indexes.map((index) => index.name)).not.toContain('ix_viewer');
   });
 });

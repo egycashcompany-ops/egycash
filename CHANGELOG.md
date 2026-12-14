@@ -1536,6 +1536,23 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Compliance and Risks — «الملفات»: a folder is shared with any employee, and the picker says who
+  can sign in** ([design](docs/12-planning/compliance-files-design.md) §3.1, §4.2, §4.3, §7). The
+  owner (2026-12-14): «عايز كل الموظفين يظهروا .. واللى ملهوش حساب مفعل يظهر جنبه ليس لديه حساب مفعل
+  بالأحمر واللى ليه حساب مفعل جنبه لديه حساب مفعل بالأخضر … ولما الشخص يفعل حسابه أو يتم إنشاء حساب ليه
+  يبقى يظهرله عادى».
+  - **Every employee.** The «من يطّلع على هذا المجلد» picker lists everybody who works for the
+    company, by name or employee code, not only active employee logins. Beside each name, on a
+    result and on a chosen chip: green «لديه حساب مفعل» or red «ليس لديه حساب مفعل»; somebody on a
+    list who has left since is marked «ترك العمل».
+  - **A folder names employees** (`viewerEmployeeIds`, was `viewerUserIds`), and reaches whichever
+    login is linked to each. An employee named before they have an account sees the page and the
+    folder once HR links a login to them (`hr.employee.loginLinked` gives the reader role) and it is
+    active — nobody saves the folder again.
+  - **The seen report is per employee**: each opening now records the employee as well as the login.
+  - **Saved data moves at boot**: a folder's old list of logins becomes the employees they belong to,
+    the old index is dropped, and old openings are given their employee (idempotent).
+
 - **Fleet — «العدادات»: the «فارق عداد الصيانة» chip of a red or yellow car wears the alarms board's
   badge colours** (`docs/12-planning/fleet-module-design.md` §12, rev 1.32). The owner (2026-12-14):
   «الاحمر والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة الانذارات». It reads two ways, so both

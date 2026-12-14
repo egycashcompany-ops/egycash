@@ -29,6 +29,7 @@ import { complianceFolderService } from '../folders/folder.service';
 import { type ComplianceFolderDoc } from '../folders/folder.model';
 import { compliancePeopleService } from '../people/people.service';
 import { assertComplianceManager, isComplianceManager } from '../shared/authority';
+import { callerEmployeeId } from '../shared/caller';
 import { storeFolderFile } from '../shared/file-categories';
 import { type ComplianceDocumentDoc } from './document.model';
 import { complianceDocumentRepository as repository } from './document.repository';
@@ -79,12 +80,10 @@ class ComplianceDocumentService {
       sortableFields: ['uploadedAt'],
     });
     if (!isComplianceManager(ctx)) return { folder, page, seen: null };
-    // The people the folder is shared with who still have an account: one whose account was
-    // deleted is neither counted as shared with nor named in the report.
-    const resolved = await compliancePeopleService.byIds(
-      folder.viewerUserIds.map(String),
-      ctx.userId,
-    );
+    // The employees the folder is shared with whose record still exists: one removed since is
+    // neither counted as shared with nor named in the report. One with no active account yet IS
+    // counted — the folder is shared with them, and they have not seen the file.
+    const resolved = await compliancePeopleService.byIds(folder.viewerEmployeeIds.map(String));
     const viewers = [...resolved.keys()];
     const counts = await complianceAccessRepository.seenCounts(
       page.items.map((doc) => String(doc._id)),
@@ -199,16 +198,18 @@ class ComplianceDocumentService {
     assertComplianceManager(ctx);
     const { doc, folder } = await this.readable(ctx, id);
     const accesses = await complianceAccessRepository.byPerson(String(doc._id));
-    const byUser = new Map(accesses.map((access) => [access.userId, access]));
-    const current = folder.viewerUserIds.map(String);
+    const byEmployee = new Map(accesses.map((access) => [access.employeeId, access]));
+    const current = folder.viewerEmployeeIds.map(String);
     const currentSet = new Set(current);
-    const formerIds = accesses.map((a) => a.userId).filter((userId) => !currentSet.has(userId));
-    const people = await compliancePeopleService.byIds([...current, ...formerIds], ctx.userId);
+    const formerIds = accesses
+      .map((access) => access.employeeId)
+      .filter((employeeId) => !currentSet.has(employeeId));
+    const people = await compliancePeopleService.byIds([...current, ...formerIds]);
 
-    const line = (userId: string): ComplianceViewerReportDto | null => {
-      const person = people.get(userId);
+    const line = (employeeId: string): ComplianceViewerReportDto | null => {
+      const person = people.get(employeeId);
       if (person === undefined) return null;
-      return toViewerReport(person, byUser.get(userId));
+      return toViewerReport(person, byEmployee.get(employeeId));
     };
     const viewers = current
       .map(line)
@@ -245,12 +246,17 @@ class ComplianceDocumentService {
     folder: ComplianceFolderDoc,
     action: ComplianceAccessAction,
   ): Promise<void> {
-    const shared = folder.viewerUserIds.some((userId) => String(userId) === ctx.userId);
+    // Only a person the folder is shared with is recorded: the responsible person opening a file
+    // to check it is not somebody it was meant for.
+    const employeeId = await callerEmployeeId(ctx);
+    if (employeeId === null) return;
+    const shared = folder.viewerEmployeeIds.some((id) => String(id) === employeeId);
     if (!shared) return;
     await complianceAccessRepository.record({
       documentId: String(doc._id),
       folderId: String(folder._id),
       userId: ctx.userId,
+      employeeId,
       action,
     });
   }
@@ -277,7 +283,7 @@ const bySeenThenRecent = (a: ComplianceViewerReportDto, b: ComplianceViewerRepor
   if (a.seen !== b.seen) return a.seen ? 1 : -1;
   return (
     (b.lastAt ?? '').localeCompare(a.lastAt ?? '') ||
-    a.person.name.ar.localeCompare(b.person.name.ar, 'ar')
+    a.person.name.localeCompare(b.person.name, 'ar')
   );
 };
 

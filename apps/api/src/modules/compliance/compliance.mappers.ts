@@ -10,7 +10,7 @@ import { type ComplianceFolderDoc } from './folders/folder.model';
 
 /**
  * A folder for one caller. The list of who sees it goes to the responsible person only — a reader
- * is told the folder is theirs, never who else has it — and a person whose account is gone is left
+ * is told the folder is theirs, never who else has it — and an employee whose record is gone is left
  * out rather than shown as an id.
  */
 export const toComplianceFolderDto = (
@@ -27,8 +27,8 @@ export const toComplianceFolderDto = (
   viewers:
     people === null
       ? []
-      : doc.viewerUserIds
-          .map((id) => people.get(String(id)))
+      : doc.viewerEmployeeIds
+          .map((id) => people.get(String(id).toLowerCase()))
           .filter((person): person is CompliancePersonDto => person !== undefined),
   createdAt: doc.createdAt.toISOString(),
   updatedAt: doc.updatedAt.toISOString(),

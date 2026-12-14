@@ -11,6 +11,34 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«الطاقم الثابت للصراف الآلي» and «لوحة تشغيلة الصراف الآلي» no longer scroll sideways beside the
+  narrow menu, while the vans' codes are figures** (owner, 2026-12-14: «مش عاوز الاسكرول اللى تحت دا»).
+  On his 1920px screen the table ran 21px past its frame: a workshop van's tag «في الصيانة اليوم»,
+  spelled out, made the van's column more than twice as wide as its header. Four changes, on the two
+  ATM pages only:
+  - the tag is its wrench alone, its words its label and tip, as the shift chip's since 2026-12-08;
+    on the standing page the strip says «في الصيانة اليوم» beside a wrench while a van is in the
+    workshop, so a keyboard or a finger reads the wrench too;
+  - the ⚠ of a van short of crew sits beside its code, on a line that wraps: it no longer widens the
+    column, nor makes the row a line taller; an evening half, an uncoded van and a row without a van
+    keep it on the card's second line;
+  - «القطاع», «الاتجاه», «النوع» and the slot box take each larger width only where the table fits it
+    (the slot box through the ATM table's own rule, so the cash-transfer pages keep every width);
+  - the menu strip fits its icons beside its own scrollbar, so the 6px sideways bar at its foot is
+    gone there (every other page keeps the strip as it was).
+
+  Measured in Chromium with Windows' 15px scrollbars, at 1280, 1300 and every 10px from 1340 to 1920,
+  heights 900, 750 and 657 (549 cells): nothing scrolls sideways on either page, neither the table
+  nor the menu strip, where the table did at 1360–1520, 1700–1870 and 1900–1920 before. The
+  2026-12-08 fix's "1366–1920" had missed 1360–1374, 1750–1799, a laptop's height and the ⚠. A van
+  code with letters (Fleet allows up to 20 characters) still widens the van's column, and the table
+  then still scrolls sideways: by 3px at 1360, 1460 and 1700, and by 12–18px at a laptop's height,
+  with one van renamed «FLT-210». A van with no code and a row without a van, short of crew, are
+  still a line taller at some widths; on the saved board, two fully crewed vans off the day's roster
+  take a second line of tags at 1440, 1520 and 1880. With the menu pinned open the table still
+  scrolls, as the cash-transfer board's does. Nothing to run or set
+  (docs/12-planning/atm-crew-board.md, revision 6).
+
 - **«طاقم الصراف الآلي — الوظائف» lets a title be added again with many already ticked** (owner,
   2026-12-14: «ازاى اضيف تانى الحاجات اللى انا علمت عليها مش مخليانى اعرف احدد حاج تانى»). The open
   list showed the search and the ticked titles as chips and nothing else: the chips had no height of

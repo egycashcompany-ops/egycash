@@ -209,6 +209,22 @@ const tagOf = (html: string, mark: string): string => {
   return html.slice(html.lastIndexOf('<', at), html.indexOf('>', at) + 1);
 };
 
+/** A whole element, its children too, by an attribute its opening tag carries. */
+const elementOf = (html: string, mark: string): string => {
+  const at = html.indexOf(mark);
+  expect(at, mark).toBeGreaterThan(-1);
+  const start = html.lastIndexOf('<', at);
+  const tags = /<(\/?)[a-zA-Z][^>]*?(\/?)>/gu;
+  tags.lastIndex = start;
+  let depth = 0;
+  for (let tag = tags.exec(html); tag !== null; tag = tags.exec(html)) {
+    if (tag[2] === '/') continue;
+    depth += tag[1] === '/' ? -1 : 1;
+    if (depth === 0) return html.slice(start, tags.lastIndex);
+  }
+  throw new Error(`${mark}: not closed`);
+};
+
 describe('assembled from the CIT board’s pieces (D12 option (b), §10.3)', () => {
   it('imports the shared pieces and defines none of them', () => {
     // The body (one folder deeper): the table's, the pools' and the acts' pieces.
@@ -464,6 +480,74 @@ describe('the board as drawn', () => {
     expect(tagOf(html, `data-row-discard="loose:${EVENING}"`)).toContain(
       `title="${t('atm.crew.row.removeEvening')}"`,
     );
+  });
+
+  // Revision 6 (2026-12-14, «مش عاوز الاسكرول اللى تحت دا»): the ⚠ beside the code stack added 20px to
+  // the van's column whenever a row held part of its crew — normal while planning — and the table ran
+  // past its frame beside the narrow menu. After its review a van's card has it beside the code, on a
+  // line that wraps (on the second line it made the row a line taller). Where nothing short stands
+  // first it stays on the second line: an evening half (no code; two lines fit its box), a van-less
+  // row (its «بدون سيارة» fills the first line).
+  it('a row short of crew: the ⚠ beside a van’s code; on the second line of an evening half and of a van-less row (revision 6)', () => {
+    const LOOSE = 'r5000000000000000000a041';
+    const MORNING = 'r5000000000000000000a051';
+    const EVENING = 'r5000000000000000000a052';
+    const TOKEN = 'p5000000000000000000a051';
+    const html = render({
+      board: {
+        vehiclelessRows: [
+          saved(LOOSE, { leaderEmployeeId: L1 }),
+          saved(MORNING, { pairToken: TOKEN, leaderEmployeeId: L1 }),
+          saved(EVENING, { shift: 'evening', pairToken: TOKEN, specialist1EmployeeId: S1 }),
+        ],
+      },
+    });
+    const cellOf = (key: string): string => {
+      const row = html.slice(html.indexOf(`data-plan-row="${key}"`));
+      return row.slice(row.indexOf('<td'), row.indexOf('</td>'));
+    };
+    const onSecondLine = (key: string): boolean =>
+      elementOf(cellOf(key), 'data-van-second-line="true"').includes('data-crew-short');
+    // V2's main row holds its leader only, its evening row one specialist; the van-less rows too.
+    const keys = [
+      `van:${V2}`,
+      `van:${V2}:evening`,
+      `loose:${LOOSE}`,
+      `loose:${MORNING}`,
+      `loose:${EVENING}`,
+    ];
+    for (const key of keys) {
+      const cell = cellOf(key);
+      expect(cell.split('data-crew-short="true"'), key).toHaveLength(2);
+      expect(tagOf(cell, 'data-crew-short')).toMatch(/^<span role="img" data-crew-short="true"/u);
+      // Never beside the code stack, as before revision 6.
+      expect(elementOf(cell, 'data-van-code-stack="true"'), key).toContain('data-crew-short');
+    }
+    // The van's top half: beside the code, on its first line.
+    const first = elementOf(cellOf(`van:${V2}`), 'data-van-first-line="true"');
+    expect(first).toContain('data-crew-short="true"');
+    expect(text(first)).toContain('ATM-T52');
+    expect(onSecondLine(`van:${V2}`)).toBe(false);
+    // Everywhere else: the second line.
+    for (const key of [
+      `van:${V2}:evening`,
+      `loose:${LOOSE}`,
+      `loose:${MORNING}`,
+      `loose:${EVENING}`,
+    ]) {
+      expect(onSecondLine(key), key).toBe(true);
+      expect(cellOf(key), key).not.toContain('data-van-first-line');
+    }
+    expect(cellOf(`van:${V1}`)).not.toContain('data-crew-short');
+    // Its two tints stay (DA-16): on a row with a colour and on one without.
+    expect(BODY).toContain('tinted ? ON_TINT.short.tinted : ON_TINT.short.plain');
+  });
+
+  it('the board says the workshop by its count chip, never by the standing page’s key (SC-20)', () => {
+    const html = render({ board: { workshopVehicleIds: [V1] } });
+    expect(html).toContain('data-workshop-count="1"');
+    expect(html).not.toContain('data-workshop-legend');
+    expect(html).not.toContain('data-van-workshop');
   });
 
   it('a colour picker on every row — the evening row’s too (2026-12-08)', () => {

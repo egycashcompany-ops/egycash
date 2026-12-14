@@ -11,7 +11,9 @@
     («untill open pr and merge when ci is green»).
 - **Not yet confirmed by him:** the defaults in §1.4 and the design in §2–§10. They were reviewed by
   fresh-context reviewers (§11). §12 is what he is told.
-- **Asked on 2026-12-13, not yet answered:** E-1, whether «مأمورية» counts as an attended day.
+- **Confirmed by him on 2026-12-14:** E-1, «مأمورية» counts as an attended day. Asked with the
+  recommendation "yes" in the same message as the go-ahead to republish part 1's branch, he answered
+  «تمام للأتنين» ("fine for both").
 
 His words are quoted from his messages in the Claude Code session of 2026-12-13. In this document «»
 marks his words or Arabic interface text, and nothing else.
@@ -94,7 +96,7 @@ says what changing it later touches.
 
 | # | Default | Why | A later change touches |
 |---|---|---|---|
-| E-1 | **«مأمورية» counts as an attended day for payroll** (`attendedDays` 1, worked minutes 0), like `checkedIn`. | The employee worked for the company that day. Counting it as nothing would take a per-attended-day allowance from someone who was working. | Payroll's `ATTENDED_STATUSES` (`attendance-quantities.ts`) and the period figures' copy of it (`period-figures.ts`), which `period-figures.spec.ts` pins equal; `attendanceBucket` and the daily sheet's present counter, which group `mission` with present; and `NOT_EXPECTED` in `period-figures.ts`. Payroll refuses to change its list once a month is frozen, because it would re-price paid payslips. So this must be settled before the first frozen month holds a mission. **Asked on 2026-12-13.** |
+| E-1 | **«مأمورية» counts as an attended day for payroll** (`attendedDays` 1, worked minutes 0), like `checkedIn`. | The employee worked for the company that day. Counting it as nothing would take a per-attended-day allowance from someone who was working. | Payroll's `ATTENDED_STATUSES` (`attendance-quantities.ts`) and the period figures' copy of it (`period-figures.ts`), which `period-figures.spec.ts` pins equal; `attendanceBucket` and the daily sheet's present counter, which group `mission` with present; and `NOT_EXPECTED` in `period-figures.ts`. Payroll refuses to change its list once a month is frozen, because it would re-price paid payslips. So this must be settled before the first frozen month holds a mission. **Confirmed by the owner on 2026-12-14** («تمام للأتنين»). |
 | E-2 | **An officer's outcome never replaces another outcome or a decision.** An officer is refused a day that already has one (§4.5 step 6). Two outcomes saved in the same instant both land, and the newer one is in force, as for two managers today; both are audited. HR and managers keep the existing rule, in which the newest decision wins, so HR can still overrule an officer. | Several officers can cover one employee (E-3). Without the re-check, the second of them would silently overwrite the first. HR keeping the last word is the approved «HR keeps deciding days from the daily sheet». | The step-6 re-check in §4.5. |
 | E-3 | **One employee can be in several groups.** Any officer of any of those groups may settle the day. | Groups by department and groups by manager overlap. Refusing overlap would make HR design groups around the software. | The group save; nothing stored. |
 | E-4 | **An officer must be an active employee login** (§0), which also refuses a suspended employee whose login was kept. Saving a group refuses anyone else, and every officer request checks it again (§4.2). | A user with no employee record cannot be told apart from a service account, and an officer is accountable by name. | The two checks. |
@@ -1264,9 +1266,9 @@ three new decision types, which PR 2 adds.
   whatever it is then.
 - Docs: this document and `CHANGELOG.md`.
 
-**E-1's deadline.** HR and managers can record a mission once PR 2 is merged, and officers through the
-API once PR 3 is merged. E-1 must therefore be answered before the payroll month in which PR 2 merges
-is frozen; until then the default stands. Changing it means removing `mission` from both
+**E-1.** The owner confirmed on 2026-12-14 that a mission counts as an attended day, so PR 2 builds it
+that way and nothing waits on it. Changing it later, before the first frozen month holds a mission,
+means removing `mission` from both
 `ATTENDED_STATUSES` lists (payroll's in `attendance-quantities.ts` and the period figures' copy, which
 `period-figures.spec.ts` pins equal) and their tests, and deciding the same for the daily sheet's present
 counter and `attendanceBucket`, which group `mission` with present, and for `NOT_EXPECTED`.
@@ -1376,12 +1378,13 @@ the code. Its findings, each checked against the code before it was applied:
 **Declined:** the remaining Nits on wording, quoting and numbering that the fixes did not already cover.
 
 **Escalated to the owner:** E-1, whether «مأمورية» counts as an attended day for payroll; asked on
-2026-12-13, not yet answered. The default (it counts) stands until he answers, and §10 states the
-deadline.
+2026-12-13 with the recommendation "yes", confirmed on 2026-12-14 («تمام للأتنين»).
 
 **Open:** none.
 
 ## 12. What the owner is told
 
 After the review, in Arabic: what the review changed, and the defaults in §1.4 he may want to change.
-E-1 comes first, because payroll cannot change it after a month with a mission is frozen.
+E-1 came first, because payroll cannot change it after a month with a mission is frozen. He was told on
+2026-12-13 and confirmed E-1 on 2026-12-14; the other defaults in §1.4 stand until he asks to change
+one.

@@ -428,6 +428,49 @@ its entry here in the same PR.
 
 ### Added
 
+- **«مسؤولو المواقف», part 4 of 5: an officer can record «إجازة», a real leave from the employee's
+  balance** ([design](docs/12-planning/attendance-status-officers-design.md) §4.3, §4.5, §4.6, §10
+  PR 4). The owner, 2026-12-13: «مبصموش وملهومش تمام سواء راحة او بدل او اجازة» and «ok start with
+  your recommendation», which approved D-SO-2: the officer chooses the leave type, and the day is
+  deducted from the balance as a leave the officer approved.
+  - **What an officer records.** `POST /hr/attendance/status-officers/decisions` now takes «إجازة»
+    (`outcome: 'leave'` with a `leaveTypeId`) for an unsettled day inside the branch's direct
+    window, today included. It files a one-day leave and approves it with one step, «مسؤول المواقف»
+    (`officer`): the day reads «في إجازة» on the daily sheet and leaves `my-days`. A past day's leave
+    completes at once, the day moving from reserved to consumed; today's stays in progress until the
+    night's job, as any leave approved for today does, so the leave form, the team calendar and
+    fleet's driver availability see the day as taken. The employee gets the usual approval
+    notification; no approver is notified. The request records `recordedBy: 'statusOfficer'`, its
+    page names the step «مسؤول المواقف», and the bus still reads requested → decided (step
+    `officer`) → started → ended.
+  - **Which types.** `GET …/my-days/:employeeId/leave-types?date=` lists what the officer may choose
+    for that employee and day: active types that draw on a balance, do not change the employee's
+    status, need no attachment and match the employee's gender, which the officer is never sent. It
+    asks the same questions of the caller as the write does, and lists nothing for a day outside the
+    window.
+  - **The leave rules still apply**: the balance, no overlap with another leave (a completed one
+    included), countable days, probation, gender, the yearly maximum and a scheduled exit. A refusal
+    names the rules broken in its details, so it can be worded as the leave form words them. One rule
+    is waived, the backdate limit: the officer settles past days by design, and the direct window
+    takes its place. The leave form's own submission is unchanged, except that its refusals now carry
+    the same details under the same message.
+  - **Two new refusals, 422, each with its own words in both languages:**
+    `STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW` («لا يمكن تسجيل إجازة لهذا اليوم، فهو أقدم من الأيام التي
+    تبتّ فيها منفردًا», in the words of the setting that sets those days), for which HR or the
+    employee files the leave on the leave form; and
+    `STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED` («لا يمكن تسجيل هذا النوع من الإجازات من هنا»), whose
+    details name the reason when the type exists. Two officers saving a leave for the same day in the
+    same instant leave one leave: the other is answered `STATUS_OFFICER_DAY_SETTLED`, and its request
+    stays «مرفوضة», its balance released, as a trace for HR.
+  - **Final once recorded** (E-8). An early return refuses a leave an officer recorded, and its page
+    does not offer one; an approved leave that has started cannot be cancelled. A wrong one is
+    corrected by HR with a balance adjustment; the day stays a leave day.
+  - **Known and accepted** (design §5). A leave filed on the leave form for a past day an officer
+    already recorded is still accepted when its type may be backdated that far, as over any
+    completed leave today, and HR corrects the balance. A save that fails between filing and
+    approval leaves the request waiting for HR, like any other.
+  - **Not yet.** The officer's page «تحديد موقف الموظفين» with its dialog, its sidebar row and the
+    morning reminder are part 5: until then the leave path, like the other outcomes, has no screen.
 - **HR: «إضافة شخص للكشف» — a person added by hand to a security-check list, behind two keys of its
   own, with every act audited.** On a security-check batch that is not closed or cancelled, HR adds
   a person who is not an applicant: name, job, national ID, mother's name, address, and the front of

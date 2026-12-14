@@ -5,3 +5,4 @@ export { toLeaveRequestDto } from './leave-request.mapper';
 export { buildLeaveCalendarRouter, buildLeaveRequestsRouter } from './leave-request.routes';
 export { ensureLeaveAttachmentsCategory } from './leave-request.files';
 export { LeaveRequestModel, type LeaveRequestDoc } from './leave-request.model';
+export { officerLeaveTypeProblem, type OfficerLeaveTypeProblem } from './officer-leave-types';

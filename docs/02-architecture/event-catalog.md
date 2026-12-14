@@ -116,6 +116,8 @@ Three levels, deliberately separate:
 
 - **`schemaVersion`** — the payload's shape. Fields are added within a version (consumers are
   tolerant readers, ADR-008); a removal or a retype needs a new version and a deprecation window.
+  A new value of an enum field is added within a version too, for the same readers; removing or
+  renaming a value needs a new version.
 - **`EVENT_CATALOG_VERSION`** — the shape of a catalogue ENTRY. Minor when a field is added to
   `EventCatalogEntry`, major when one is removed or retyped, because that breaks every generated
   SDK. Independent of the events inside it.

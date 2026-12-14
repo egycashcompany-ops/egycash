@@ -287,6 +287,9 @@ describe('generated content matches the schemas', () => {
     const decision = decided?.fields.find((f) => f.path === 'decision');
     expect(decision?.type).toBe('enum');
     expect(decision?.values).toEqual(['approved', 'rejected']);
+    // The status officer's step joined within V1, so a filter on `step eq 'officer'` validates.
+    const step = decided?.fields.find((f) => f.path === 'step');
+    expect(step?.values).toEqual(['manager', 'hr', 'officer']);
   });
 
   it('flattens nested objects into dot paths a filter can address', () => {

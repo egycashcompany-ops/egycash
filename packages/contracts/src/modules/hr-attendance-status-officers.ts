@@ -247,10 +247,10 @@ export const statusOfficerListingFrom = (todayYmd: string): string => {
 };
 
 /**
- * What an officer records for an unsettled day (D-SO-1): «حاضر», «غياب بدون إذن», «راحة», «بدل»
- * and «مأمورية». Each is recorded as a decision; which decision type is the server's business and
- * never goes on the wire. «إجازة» (`leave`) arrives with the leave path (§4.6) and is refused until
- * then.
+ * What an officer records for an unsettled day (D-SO-1): «حاضر», «غياب بدون إذن», «راحة», «بدل»,
+ * «مأمورية» and «إجازة». The first five are recorded as a decision; which decision type is the
+ * server's business and never goes on the wire. «إجازة» (`leave`) is recorded as a leave request
+ * the officer approves (§4.6).
  */
 export const STATUS_OFFICER_OUTCOMES = [
   'present',
@@ -258,6 +258,7 @@ export const STATUS_OFFICER_OUTCOMES = [
   'rest',
   'substitute',
   'mission',
+  'leave',
 ] as const;
 export const StatusOfficerOutcomeSchema = z.enum(STATUS_OFFICER_OUTCOMES);
 export type StatusOfficerOutcome = z.infer<typeof StatusOfficerOutcomeSchema>;
@@ -287,6 +288,10 @@ const latestDepartureOf = (workDate: Date): Date | null => {
  *
  * `substituteFor` is the day a «بدل» replaces: required on `substitute`, refused on every other
  * outcome, and never the work date itself (E-7).
+ *
+ * `leaveTypeId` is the type of a «إجازة»: required on `leave`, refused on every other outcome. Which
+ * types are offered, and that the day is inside the direct window (E-5), the server decides: both
+ * depend on the employee, whom this body does not describe.
  */
 export const RecordStatusOfficerOutcomeSchema = z
   .object({
@@ -298,6 +303,7 @@ export const RecordStatusOfficerOutcomeSchema = z
     // A date string or a Date, as on the manager's decision: coercing `null` or `0` would name
     // 1 January 1970, a replaced day nobody chose.
     substituteFor: z.union([z.string(), z.date()]).pipe(z.coerce.date()).optional(),
+    leaveTypeId: objectId().optional(),
     reason: z.string().trim().min(3).max(500),
   })
   .strict()
@@ -345,6 +351,14 @@ export const RecordStatusOfficerOutcomeSchema = z
   .refine((v) => v.substituteFor === undefined || ymdOf(v.substituteFor) !== ymdOf(v.workDate), {
     path: ['substituteFor'],
     message: 'a day cannot stand in for itself',
+  })
+  .refine((v) => v.outcome !== 'leave' || v.leaveTypeId !== undefined, {
+    path: ['leaveTypeId'],
+    message: 'a leave names its type',
+  })
+  .refine((v) => v.outcome === 'leave' || v.leaveTypeId === undefined, {
+    path: ['leaveTypeId'],
+    message: 'only a leave names a leave type',
   });
 export type RecordStatusOfficerOutcome = z.infer<typeof RecordStatusOfficerOutcomeSchema>;
 
@@ -366,6 +380,34 @@ export const ListStatusOfficerDaysQuerySchema = z
   })
   .strict();
 export type ListStatusOfficerDaysQuery = z.infer<typeof ListStatusOfficerDaysQuerySchema>;
+
+/**
+ * The leave types the dialog may offer for one employee on one day (§4.3). The server answers an
+ * empty list for a day outside the direct window (E-5), where «إجازة» is not offered.
+ */
+export const ListStatusOfficerLeaveTypesQuerySchema = z
+  .object({
+    date: z.coerce.date(),
+  })
+  .strict()
+  .refine((v) => isYmd(ymdOf(v.date)), {
+    path: ['date'],
+    message: 'the date must be a calendar date between the years 100 and 9999',
+  });
+export type ListStatusOfficerLeaveTypesQuery = z.infer<
+  typeof ListStatusOfficerLeaveTypesQuerySchema
+>;
+
+/**
+ * A leave type the officer may record (E-9): active, drawing on a balance, not changing the
+ * employee's status, needing no attachment and open to the employee's gender. The filtering is the
+ * server's, so neither the employee's gender nor a balance figure goes on the wire.
+ */
+export interface StatusOfficerLeaveTypeDto {
+  id: string;
+  code: string;
+  name: LocalizedString;
+}
 
 /** One of the reader's live, active groups, for the page's group filter. */
 export interface StatusOfficerMyGroupDto {
@@ -400,11 +442,22 @@ export interface StatusOfficerDayDto {
 }
 
 /**
- * What recording an outcome answers: the decision it wrote. The page tells «saved» from «sent to
- * HR» by the decision's status.
+ * What recording an outcome answers. For the five decision outcomes, the decision it wrote; the
+ * page tells «saved» from «sent to HR» by the decision's status.
  */
 export interface StatusOfficerDecisionResultDto {
   outcome: StatusOfficerDecisionOutcome;
   decision: AttendanceDecisionDto;
 }
-export type StatusOfficerOutcomeResultDto = StatusOfficerDecisionResultDto;
+
+/**
+ * For «إجازة», the leave request it recorded. Nothing waits for HR: the leave is approved by the
+ * officer in the same call, completed at once for a past day and tonight for today, and stands as
+ * any approved past-day leave does (E-8).
+ */
+export interface StatusOfficerLeaveResultDto {
+  outcome: 'leave';
+  leaveRequestId: string;
+}
+export type StatusOfficerOutcomeResultDto =
+  StatusOfficerDecisionResultDto | StatusOfficerLeaveResultDto;

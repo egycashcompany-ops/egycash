@@ -1102,8 +1102,23 @@ export const ErrorCodes = {
   /**
    * 409 — the day is no longer unsettled: a punch, a leave or a decision arrived since the page was
    * loaded, another officer's outcome included. Nothing was written; the page reloads its list.
+   * «إجازة» that lost to another leave saved for the same day in the same instant is answered
+   * the same; its request stays `rejected`, its balance released, as a trace for HR.
    */
   STATUS_OFFICER_DAY_SETTLED: 'STATUS_OFFICER_DAY_SETTLED',
+  /**
+   * 422 — «إجازة» on a day outside the direct window for the employee's branch (E-5): a leave is
+   * recorded only where the officer's answer takes effect at once. Nothing was written; HR or the
+   * employee files that leave on the leave form.
+   */
+  STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW: 'STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW',
+  /**
+   * 422 — «إجازة» of a leave type the officer is not offered for this employee (E-9): one that
+   * needs an attachment, draws on no balance, changes the employee's status, is restricted to the
+   * other gender, is inactive or does not exist. The details name the reason when the type
+   * exists. Nothing was written.
+   */
+  STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED: 'STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];

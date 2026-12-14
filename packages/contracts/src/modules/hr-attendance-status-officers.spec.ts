@@ -1,15 +1,20 @@
-// The officer's side of «مسؤولو المواقف» (design §4.3, §4.5): the outcome body with its time bound,
-// the list query, and the first day of the listing range.
+// The officer's side of «مسؤولو المواقف» (design §4.3, §4.5, §4.6): the outcome body with its time
+// bound and its leave type, the list query, the leave-types query, the two shapes of the answer,
+// and the first day of the listing range.
 import { describe, expect, it } from 'vitest';
+import { type AttendanceDecisionDto } from './hr-attendance.js';
 import {
   ListStatusOfficerDaysQuerySchema,
+  ListStatusOfficerLeaveTypesQuerySchema,
   RecordStatusOfficerOutcomeSchema,
   STATUS_OFFICER_OUTCOMES,
   statusOfficerListingFrom,
+  type StatusOfficerOutcomeResultDto,
 } from './hr-attendance-status-officers.js';
 
 const EMPLOYEE = '0123456789abcdef01234567';
 const GROUP = '89abcdef0123456789abcdef';
+const LEAVE_TYPE = 'fedcba9876543210fedcba98';
 
 const issuesOf = (result: { success: boolean; error?: { issues: { path: unknown[] }[] } }) =>
   (result.error?.issues ?? []).map((issue) => issue.path.join('.'));
@@ -23,7 +28,9 @@ describe('the outcome body', () => {
       ? present
       : outcome === 'substitute'
         ? { ...base, outcome, substituteFor: '2026-12-05' }
-        : { ...base, outcome };
+        : outcome === 'leave'
+          ? { ...base, outcome, leaveTypeId: LEAVE_TYPE }
+          : { ...base, outcome };
 
   it('accepts every outcome with a reason', () => {
     expect([...STATUS_OFFICER_OUTCOMES]).toEqual([
@@ -32,6 +39,7 @@ describe('the outcome body', () => {
       'rest',
       'substitute',
       'mission',
+      'leave',
     ]);
     for (const outcome of STATUS_OFFICER_OUTCOMES) {
       expect(RecordStatusOfficerOutcomeSchema.safeParse(bodyFor(outcome)).success, outcome).toBe(
@@ -59,11 +67,7 @@ describe('the outcome body', () => {
   });
 
   it('refuses a key it does not know — the decision type and the source are the server’s', () => {
-    for (const extra of [
-      { type: 'markAbsent' },
-      { source: 'statusOfficer' },
-      { leaveTypeId: GROUP },
-    ]) {
+    for (const extra of [{ type: 'markAbsent' }, { source: 'statusOfficer' }]) {
       expect(
         RecordStatusOfficerOutcomeSchema.safeParse({ ...base, outcome: 'absent', ...extra })
           .success,
@@ -72,14 +76,33 @@ describe('the outcome body', () => {
     }
   });
 
-  it('refuses «إجازة» until the leave path exists', () => {
+  it('takes «إجازة» with its type, and a leave type on no other outcome', () => {
+    const parsed = RecordStatusOfficerOutcomeSchema.parse(bodyFor('leave'));
+    expect(parsed.outcome).toBe('leave');
+    expect(parsed.leaveTypeId).toBe(LEAVE_TYPE);
     expect(
       issuesOf(RecordStatusOfficerOutcomeSchema.safeParse({ ...base, outcome: 'leave' })),
-    ).toEqual(['outcome']);
+    ).toEqual(['leaveTypeId']);
+    expect(
+      issuesOf(
+        RecordStatusOfficerOutcomeSchema.safeParse({ ...bodyFor('leave'), leaveTypeId: 'ANNUAL' }),
+      ),
+    ).toEqual(['leaveTypeId']);
+    for (const outcome of ['present', 'absent', 'rest', 'substitute', 'mission']) {
+      expect(
+        issuesOf(
+          RecordStatusOfficerOutcomeSchema.safeParse({
+            ...bodyFor(outcome),
+            leaveTypeId: LEAVE_TYPE,
+          }),
+        ),
+        outcome,
+      ).toEqual(['leaveTypeId']);
+    }
   });
 
   it('takes times on «حاضر» only', () => {
-    for (const outcome of ['absent', 'rest', 'substitute', 'mission']) {
+    for (const outcome of ['absent', 'rest', 'substitute', 'mission', 'leave']) {
       expect(
         issuesOf(
           RecordStatusOfficerOutcomeSchema.safeParse({
@@ -223,12 +246,11 @@ describe('the outcome body', () => {
     expect(
       issuesOf(RecordStatusOfficerOutcomeSchema.safeParse({ ...base, outcome: 'substitute' })),
     ).toEqual(['substituteFor']);
-    for (const outcome of ['absent', 'rest', 'mission']) {
+    for (const outcome of ['absent', 'rest', 'mission', 'leave']) {
       expect(
         issuesOf(
           RecordStatusOfficerOutcomeSchema.safeParse({
-            ...base,
-            outcome,
+            ...bodyFor(outcome),
             substituteFor: '2026-12-05',
           }),
         ),
@@ -298,6 +320,54 @@ describe('the officer list query', () => {
     ]);
     // The order is fixed: newest date first, then the employee code.
     expect(ListStatusOfficerDaysQuerySchema.safeParse({ sortBy: 'date' }).success).toBe(false);
+  });
+});
+
+describe('the leave-types query', () => {
+  it('takes one date, and nothing else', () => {
+    expect(
+      ListStatusOfficerLeaveTypesQuerySchema.parse({ date: '2026-12-10' }).date.toISOString(),
+    ).toBe('2026-12-10T00:00:00.000Z');
+    expect(issuesOf(ListStatusOfficerLeaveTypesQuerySchema.safeParse({}))).toEqual(['date']);
+    expect(issuesOf(ListStatusOfficerLeaveTypesQuerySchema.safeParse({ date: 'today' }))).toEqual([
+      'date',
+    ]);
+    expect(
+      ListStatusOfficerLeaveTypesQuerySchema.safeParse({ date: '2026-12-10', gender: 'female' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('refuses a date that is no calendar date, without throwing', () => {
+    for (const date of ['0050-01-01', '+010000-01-01']) {
+      expect(issuesOf(ListStatusOfficerLeaveTypesQuerySchema.safeParse({ date })), date).toEqual([
+        'date',
+      ]);
+    }
+  });
+});
+
+describe('what recording an outcome answers', () => {
+  it('is the decision for a decision outcome, and the leave request for «إجازة»', () => {
+    const decision = { id: 'decision-1', status: 'applied' } as AttendanceDecisionDto;
+    const answers: StatusOfficerOutcomeResultDto[] = [
+      { outcome: 'absent', decision },
+      { outcome: 'leave', leaveRequestId: 'leave-1' },
+    ];
+    // The outcome tells the two apart, so the page reads either without a cast.
+    expect(
+      answers.map((answer) =>
+        answer.outcome === 'leave' ? answer.leaveRequestId : answer.decision.id,
+      ),
+    ).toEqual(['decision-1', 'leave-1']);
+
+    const mixed: StatusOfficerOutcomeResultDto[] = [
+      // @ts-expect-error — «إجازة» answers a leave request, never a decision
+      { outcome: 'leave', decision },
+      // @ts-expect-error — a decision outcome answers its decision, never a leave request
+      { outcome: 'absent', leaveRequestId: 'leave-1' },
+    ];
+    expect(mixed).toHaveLength(2);
   });
 });
 

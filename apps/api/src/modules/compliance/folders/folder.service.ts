@@ -22,15 +22,22 @@ import {
 import { complianceDocumentRepository } from '../documents/document.repository';
 import { compliancePeopleService } from '../people/people.service';
 import { assertComplianceManager, isComplianceManager } from '../shared/authority';
+import { callerEmployeeId } from '../shared/caller';
 import { storeFolderFile } from '../shared/file-categories';
-import { folderNameTaken, mayReadFolder, viewerChanges, viewersRefused } from './folder-rules';
+import {
+  folderNameTaken,
+  mayReadFolder,
+  viewerChanges,
+  viewersOf,
+  viewersRefused,
+} from './folder-rules';
 import { type ComplianceFolderDoc } from './folder.model';
 import { complianceFolderRepository as repository } from './folder.repository';
 import { syncReaderGrants } from './reader-role';
 
 const snapshot = (doc: ComplianceFolderDoc): FolderSnapshot => ({
   name: doc.name,
-  viewerUserIds: doc.viewerUserIds.map(String).sort(),
+  viewerEmployeeIds: viewersOf(doc).sort(),
   cover: doc.cover === null ? null : String(doc.cover.fileId),
 });
 
@@ -47,9 +54,9 @@ class ComplianceFolderService {
     ctx: AuthContext,
     query: ListComplianceFoldersQuery,
   ): Promise<Paginated<ComplianceFolderDoc>> {
-    const viewerId = isComplianceManager(ctx) ? null : ctx.userId;
+    const viewer = isComplianceManager(ctx) ? 'all' : await callerEmployeeId(ctx);
     return repository.list({
-      filter: repository.shelfFilter(viewerId, query.search),
+      filter: repository.shelfFilter(viewer, query.search),
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy ?? 'name',
@@ -63,7 +70,11 @@ class ComplianceFolderService {
     const folder = await repository.findById(id);
     if (
       folder === null ||
-      !mayReadFolder(isComplianceManager(ctx), ctx.userId, folder.viewerUserIds.map(String))
+      !mayReadFolder(
+        isComplianceManager(ctx),
+        isComplianceManager(ctx) ? null : await callerEmployeeId(ctx),
+        viewersOf(folder),
+      )
     ) {
       throw new NotFoundError('folder not found');
     }
@@ -75,19 +86,24 @@ class ComplianceFolderService {
     const nameKey = foldName(input.name);
     await repository.ensureCollection();
     if ((await repository.findLiveByNameKey(nameKey)) !== null) throw folderNameTaken();
-    await this.assertEligible(ctx, input.viewerUserIds);
+    await this.assertEligible(input.viewerEmployeeIds);
 
     let doc: ComplianceFolderDoc;
     try {
       doc = await repository.create(
-        { name: input.name, nameKey, cover: null, viewerUserIds: objectIds(input.viewerUserIds) },
+        {
+          name: input.name,
+          nameKey,
+          cover: null,
+          viewerEmployeeIds: objectIds(input.viewerEmployeeIds),
+        },
         { by: ctx.userId },
       );
     } catch (error) {
       throw asNameTaken(error);
     }
     await auditFolderCreated(String(doc._id), snapshot(doc));
-    await syncReaderGrants(input.viewerUserIds);
+    await syncReaderGrants(input.viewerEmployeeIds);
     return doc;
   }
 
@@ -109,12 +125,12 @@ class ComplianceFolderService {
       set.nameKey = nameKey;
     }
     let changed: { added: string[]; removed: string[] } = { added: [], removed: [] };
-    if (input.viewerUserIds !== undefined) {
-      changed = viewerChanges(before.viewerUserIds.map(String), input.viewerUserIds);
-      // Only the people ADDED are judged: someone already on the list whose account was suspended
-      // since stays until they are taken off, rather than blocking every other change to the list.
-      await this.assertEligible(ctx, changed.added);
-      set.viewerUserIds = objectIds(input.viewerUserIds);
+    if (input.viewerEmployeeIds !== undefined) {
+      changed = viewerChanges(viewersOf(before), input.viewerEmployeeIds);
+      // Only the people ADDED are judged: someone already on the list who has left since stays
+      // until they are taken off, rather than blocking every other change to the list.
+      await this.assertEligible(changed.added);
+      set.viewerEmployeeIds = objectIds(input.viewerEmployeeIds);
     }
 
     await repository.ensureCollection();
@@ -156,7 +172,7 @@ class ComplianceFolderService {
       await fileService.softDelete(ctx, String(gone.cover.fileId)).catch(() => undefined);
     }
     await auditFolderDeleted(id, snapshot(gone));
-    await syncReaderGrants(gone.viewerUserIds.map(String));
+    await syncReaderGrants(viewersOf(gone));
   }
 
   /**
@@ -218,15 +234,14 @@ class ComplianceFolderService {
   }
 
   /**
-   * 422 unless every id names an active employee account. Checked for the people a write ADDS, so
-   * a list is never refused for someone already on it.
+   * 422 unless every id names an employee who works for the company — with or without a login: the
+   * folder reaches them once they have an active account. Checked for the people a write ADDS, so a
+   * list is never refused for someone already on it.
    */
-  private async assertEligible(ctx: AuthContext, userIds: readonly string[]): Promise<void> {
-    if (userIds.length === 0) return;
-    const found = await compliancePeopleService.byIds(userIds, ctx.userId, {
-      activeEmployeesOnly: true,
-    });
-    const refused = userIds.filter((id) => !found.has(String(new Types.ObjectId(id))));
+  private async assertEligible(employeeIds: readonly string[]): Promise<void> {
+    if (employeeIds.length === 0) return;
+    const found = await compliancePeopleService.byIds(employeeIds);
+    const refused = employeeIds.filter((id) => found.get(id.toLowerCase())?.isEmployed !== true);
     if (refused.length > 0) throw viewersRefused(refused);
   }
 }

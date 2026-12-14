@@ -4,7 +4,7 @@ export { statusOfficerGroupService } from './group.service';
 export { statusOfficerGroupRepository } from './group.repository';
 export { statusOfficerService } from './officer.service';
 export { countMembers, groupsCovering, loadUnitCatalog, membersOf, membersOfAll } from './members';
-export { isServingEmployeeLogin, servingUserIds } from './people';
+export { isServingEmployeeLogin, servingEmployeeOf, servingUserIds } from './people';
 export { listingFromOf, unsettledDays, type UnsettledDay } from './unsettled';
 export {
   STATUS_OFFICER_ROLE,
@@ -12,4 +12,6 @@ export {
   resetOfficerRoleCache,
   syncOfficerGrantOfEmployee,
   syncOfficerGrants,
+  syncOfficerGrantsOfEmployees,
 } from './officer-role';
+export { migrateStatusOfficersToEmployees } from './officer-migration';

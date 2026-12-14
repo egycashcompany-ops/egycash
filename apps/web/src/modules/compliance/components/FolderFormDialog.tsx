@@ -123,10 +123,10 @@ export const FolderFormDialog = ({
     // The folder the person's edits are measured against: what the form showed before this save.
     const opened = base;
     try {
-      const ids = viewers.map((person) => person.userId);
+      const ids = viewers.map((person) => person.employeeId);
       let saved: ComplianceFolderDto;
       if (base === null) {
-        saved = await create.mutateAsync({ name: name.trim(), viewerUserIds: ids });
+        saved = await create.mutateAsync({ name: name.trim(), viewerEmployeeIds: ids });
       } else {
         const changes = folderChanges(base, name, ids);
         saved =

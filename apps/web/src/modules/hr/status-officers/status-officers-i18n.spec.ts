@@ -43,3 +43,16 @@ describe('status officer counted phrases', () => {
     }
   });
 });
+
+// The officers picker's badges (design §4.9): plain keys, each asked for by the picker alone.
+const BADGES = [
+  'hr.statusOfficers.officers.accountActive',
+  'hr.statusOfficers.officers.accountInactive',
+  'hr.statusOfficers.officers.notServing',
+];
+
+describe('status officer picker badges', () => {
+  it.each(LOCALES)('are worded in %s', (locale) => {
+    for (const key of BADGES) expect(translate(locale, key), key).not.toBe(key);
+  });
+});

@@ -263,10 +263,10 @@ const grantBecomes = (userId: string, held: boolean): Promise<void> =>
 
 const groupBody = (
   group: StatusOfficerGroupDto,
-  changes: Partial<{ officerUserIds: string[]; isActive: boolean }>,
+  changes: Partial<{ officerEmployeeIds: string[]; isActive: boolean }>,
 ): Record<string, unknown> => ({
   name: group.name,
-  officerUserIds: changes.officerUserIds ?? group.officerUserIds,
+  officerEmployeeIds: changes.officerEmployeeIds ?? group.officerEmployeeIds,
   filter: group.filter,
   includeEmployeeIds: group.includeEmployeeIds,
   excludeEmployeeIds: group.excludeEmployeeIds,
@@ -276,7 +276,7 @@ const groupBody = (
 
 const createGroup = async (body: {
   name: string;
-  officerUserIds: string[];
+  officerEmployeeIds: string[];
   branchIds?: string[];
   includeEmployeeIds?: string[];
 }): Promise<StatusOfficerGroupDto> => {
@@ -285,7 +285,7 @@ const createGroup = async (body: {
     .set('Authorization', `Bearer ${adminToken}`)
     .send({
       name: body.name,
-      officerUserIds: body.officerUserIds,
+      officerEmployeeIds: body.officerEmployeeIds,
       filter: { branchIds: body.branchIds ?? [] },
       includeEmployeeIds: body.includeEmployeeIds ?? [],
       excludeEmployeeIds: [],
@@ -297,7 +297,7 @@ const createGroup = async (body: {
 
 const updateGroup = async (
   group: StatusOfficerGroupDto,
-  changes: Partial<{ officerUserIds: string[]; isActive: boolean }>,
+  changes: Partial<{ officerEmployeeIds: string[]; isActive: boolean }>,
 ): Promise<StatusOfficerGroupDto> => {
   const res = await request(app)
     .patch(`${BASE}/groups/${group.id}`)
@@ -524,18 +524,18 @@ beforeAll(async () => {
 
   group1 = await createGroup({
     name: 'مواقف الفرع أ',
-    officerUserIds: [alpha.userId, beta.userId],
+    officerEmployeeIds: [alpha.emp.id, beta.emp.id],
     branchIds: [A.branchId],
     includeEmployeeIds: [c1.id, d1.id, alpha.emp.id],
   });
   group2 = await createGroup({
     name: 'مواقف الفرع ب',
-    officerUserIds: [alpha.userId],
+    officerEmployeeIds: [alpha.emp.id],
     includeEmployeeIds: [b1.id],
   });
   group3 = await createGroup({
     name: 'ليست لعادل',
-    officerUserIds: [beta.userId],
+    officerEmployeeIds: [beta.emp.id],
     includeEmployeeIds: [a1.id],
   });
 
@@ -598,7 +598,7 @@ describe('the officer key follows the groups and the employee file', () => {
 
     gammaGroup = await createGroup({
       name: 'مجموعة جيهان',
-      officerUserIds: [gamma.userId],
+      officerEmployeeIds: [gamma.emp.id],
       includeEmployeeIds: [a1.id],
     });
     expect(await holdsGrant(gamma.userId)).toBe(true);
@@ -613,10 +613,10 @@ describe('the officer key follows the groups and the employee file', () => {
   });
 
   it('is taken back when the group stops naming them', async () => {
-    gammaGroup = await updateGroup(gammaGroup, { officerUserIds: [beta.userId] });
+    gammaGroup = await updateGroup(gammaGroup, { officerEmployeeIds: [beta.emp.id] });
     expect(await holdsGrant(gamma.userId)).toBe(false);
     expect(await holdsGrant(beta.userId)).toBe(true);
-    gammaGroup = await updateGroup(gammaGroup, { officerUserIds: [gamma.userId] });
+    gammaGroup = await updateGroup(gammaGroup, { officerEmployeeIds: [gamma.emp.id] });
     expect(await holdsGrant(gamma.userId)).toBe(true);
     // Beta is still named on two other groups.
     expect(await holdsGrant(beta.userId)).toBe(true);
@@ -632,7 +632,7 @@ describe('the officer key follows the groups and the employee file', () => {
   it('stays while another group names them, and goes with the last of them', async () => {
     const second = await createGroup({
       name: 'مجموعة جيهان الثانية',
-      officerUserIds: [gamma.userId],
+      officerEmployeeIds: [gamma.emp.id],
       includeEmployeeIds: [a2.id],
     });
     await deleteGroup(gammaGroup);
@@ -642,7 +642,7 @@ describe('the officer key follows the groups and the employee file', () => {
 
     gammaGroup = await createGroup({
       name: 'مجموعة جيهان الثالثة',
-      officerUserIds: [gamma.userId],
+      officerEmployeeIds: [gamma.emp.id],
       includeEmployeeIds: [a1.id],
     });
     expect(await holdsGrant(gamma.userId)).toBe(true);
@@ -1476,7 +1476,7 @@ describe('recording «إجازة»', () => {
 
     await createGroup({
       name: 'مواقف الفرع هـ',
-      officerUserIds: [alpha.userId, beta.userId],
+      officerEmployeeIds: [alpha.emp.id, beta.emp.id],
       branchIds: [E.branchId],
     });
   }, 240_000);

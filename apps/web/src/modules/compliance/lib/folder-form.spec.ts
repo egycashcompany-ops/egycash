@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { type CompliancePersonDto } from '@ecms/contracts';
 import { baseNameOf, carryFolderEdits, folderChanges } from './folder-form';
 
-const person = (userId: string): CompliancePersonDto => ({
-  userId,
-  name: { ar: 'م', en: 'M' },
-  username: null,
-  isActive: true,
+const person = (employeeId: string): CompliancePersonDto => ({
+  employeeId,
+  code: 'E-1',
+  name: 'م',
+  hasActiveAccount: true,
+  isEmployed: true,
 });
 
 describe('what a folder edit sends', () => {
@@ -21,9 +22,9 @@ describe('what a folder edit sends', () => {
   });
 
   it('is the new list alone, as chosen', () => {
-    expect(folderChanges(folder, 'العقود', ['a'])).toEqual({ viewerUserIds: ['a'] });
+    expect(folderChanges(folder, 'العقود', ['a'])).toEqual({ viewerEmployeeIds: ['a'] });
     expect(folderChanges(folder, 'العقود', ['a', 'b', 'c'])).toEqual({
-      viewerUserIds: ['a', 'b', 'c'],
+      viewerEmployeeIds: ['a', 'b', 'c'],
     });
   });
 });
@@ -50,7 +51,7 @@ describe('a save refused because the folder was saved elsewhere', () => {
     );
     expect(carried.name).toBe('عقود 2026');
     // b stays off — the other save took it away, and this person did not add it back.
-    expect(carried.viewers.map((p) => p.userId)).toEqual(['a', 'd', 'c']);
+    expect(carried.viewers.map((p) => p.employeeId)).toEqual(['a', 'd', 'c']);
   });
 
   it('takes the new name when this person left the name alone', () => {
@@ -63,6 +64,6 @@ describe('a save refused because the folder was saved elsewhere', () => {
   it('keeps a removal this person made, even of someone the other save kept', () => {
     const fresh = { name: 'العقود', viewers: [person('a'), person('b'), person('e')] };
     const carried = carryFolderEdits(opened, { name: 'العقود', viewers: [person('a')] }, fresh);
-    expect(carried.viewers.map((p) => p.userId)).toEqual(['a', 'e']);
+    expect(carried.viewers.map((p) => p.employeeId)).toEqual(['a', 'e']);
   });
 });

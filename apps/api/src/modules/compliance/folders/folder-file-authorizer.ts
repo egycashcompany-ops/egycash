@@ -2,7 +2,7 @@
 // a cover picture — is filed under `compliance/folder`, so the platform's own file paths ask THIS
 // before returning a byte or a line of metadata:
 //
-//   * read  — the responsible person, or a person on the folder's list;
+//   * read  — the responsible person, or a person whose employee is on the folder's list;
 //   * write and delete — the responsible person alone; and of a DELETED folder, only the delete
 //     its own deletion needs, to withdraw the files it held.
 //
@@ -14,7 +14,8 @@
 // A folder that does not exist denies rather than throws: the caller learns nothing.
 import { type FileEntityAuthorizer } from '../../../platform/files';
 import { isComplianceManager } from '../shared/authority';
-import { mayReadFolder } from './folder-rules';
+import { callerEmployeeId } from '../shared/caller';
+import { mayReadFolder, viewersOf } from './folder-rules';
 import { complianceFolderRepository } from './folder.repository';
 
 export const complianceFolderFileAuthorizer: FileEntityAuthorizer = {
@@ -31,6 +32,6 @@ export const complianceFolderFileAuthorizer: FileEntityAuthorizer = {
       const [deleted] = await complianceFolderRepository.findByIdsSystem([entityId]);
       return deleted !== undefined && deleted.isDeleted;
     }
-    return mayReadFolder(manager, ctx.userId, folder.viewerUserIds.map(String));
+    return mayReadFolder(manager, manager ? null : await callerEmployeeId(ctx), viewersOf(folder));
   },
 };

@@ -788,8 +788,13 @@ const IconStrip = ({
     (group) => group.length > 0,
   );
   const moduleRoutes = stripGroups.flat().map((a) => a.route);
+  // A page that asks (`data-nav-strip-fit` on its frame) gets sides of 0: where scrollbars take room
+  // (Windows: 15px), a vertical one left 24px for the 36px icons, which then ran 6px past it with a
+  // sideways bar at the strip's foot. Centred, the icons stand where they stood, with a scrollbar or
+  // without. Opt-in (the two ATM crew pages, docs/12-planning/atm-crew-board.md revision 6): every
+  // other page keeps the strip as it was.
   return (
-    <div className="flex flex-1 flex-col items-center gap-1 overflow-y-auto px-2 py-3">
+    <div className="flex flex-1 flex-col items-center gap-1 overflow-y-auto px-2 py-3 [body:has([data-nav-strip-fit])_&]:px-0">
       <ModuleSwitcher
         modules={modules}
         current={current}

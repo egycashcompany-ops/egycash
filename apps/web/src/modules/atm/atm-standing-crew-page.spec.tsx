@@ -189,6 +189,32 @@ const tagOf = (html: string, mark: string): string => {
   return html.slice(html.lastIndexOf('<', at), html.indexOf('>', at) + 1);
 };
 
+/** A whole element, its children too, by an attribute its opening tag carries. */
+const elementOf = (html: string, mark: string): string => {
+  const at = html.indexOf(mark);
+  expect(at, mark).toBeGreaterThan(-1);
+  const start = html.lastIndexOf('<', at);
+  const tags = /<(\/?)[a-zA-Z][^>]*?(\/?)>/gu;
+  tags.lastIndex = start;
+  let depth = 0;
+  for (let tag = tags.exec(html); tag !== null; tag = tags.exec(html)) {
+    if (tag[2] === '/') continue;
+    depth += tag[1] === '/' ? -1 : 1;
+    if (depth === 0) return html.slice(start, tags.lastIndex);
+  }
+  throw new Error(`${mark}: not closed`);
+};
+
+/** A row's «السيارة» cell. */
+const vanCellOf = (html: string, key: string): string => {
+  const row = html.slice(html.indexOf(`data-plan-row="${key}"`));
+  return row.slice(row.indexOf('<td'), row.indexOf('</td>'));
+};
+
+/** What a slice of markup shows: its screen-reader-only words gone. */
+const shown = (html: string): string =>
+  text(html.replace(/<span class="sr-only">[^<]*<\/span>/gu, ''));
+
 describe('the standing page as drawn', () => {
   it('«الفرع» first and no day box; no van-less row; no record mark', () => {
     const html = render();
@@ -226,6 +252,79 @@ describe('the standing page as drawn', () => {
     expect(cell).toContain('data-van-workshop="true"');
     expect(text(cell)).toContain(t('atm.standingCrew.workshopToday'));
     expect(html.split('data-van-workshop="true"')).toHaveLength(2);
+  });
+
+  // Revision 6 — the owner, 2026-12-14: «مش عاوز الاسكرول اللى تحت دا». The words spelled out on the
+  // card (96px, unshrinkable) made the van's column 56px wider than its header, and the table ran
+  // 21px past its frame at 1920 beside the narrow menu: the shift chip's pattern since revision 4.
+  it('the workshop tag is the wrench alone; its words its label, its tip and a screen reader’s (SC-20, revision 6)', () => {
+    const words = t('atm.standingCrew.workshopToday');
+    const tag = elementOf(vanCellOf(render(), `van:${V3}`), 'data-van-workshop="true"');
+    expect(tag).toMatch(/^<span role="img" data-van-workshop="true"/u);
+    expect(tagOf(tag, 'data-van-workshop')).toContain(`aria-label="${words}"`);
+    expect(tagOf(tag, 'data-van-workshop')).toContain(`title="${words}"`);
+    expect(tag).toContain(`<span class="sr-only">${words}</span>`);
+    expect(tag).toContain('<svg');
+    // Nothing shown but the wrench: the size of the card's other icon tags.
+    expect(shown(tag).trim()).toBe('');
+    expect(BODY).not.toContain("<span aria-hidden>{t('atm.standingCrew.workshopToday')}</span>");
+  });
+
+  // Revision 6, after its review (2026-12-14): on the second line the ⚠ (16px) made a van's row short
+  // of crew one line taller wherever the van's column held the shift chip and «⇄» but not the ⚠ too.
+  // Beside the code (a three-digit code and the ⚠ need 43px; the column gives 46 or more) it costs
+  // no height, and it never widens the column: the line wraps. An evening half shows no code; its ⚠
+  // stays on the second line, where two lines fit its box.
+  it('a van short of crew: the ⚠ beside the code on a line that wraps; an evening half’s on its second line (revision 6)', () => {
+    const html = render();
+    // V2's main row holds its leader only, its evening row one specialist (DA-16).
+    for (const key of [`van:${V2}`, `van:${V2}:evening`]) {
+      const cell = vanCellOf(html, key);
+      const warn = tagOf(cell, 'data-crew-short="true"');
+      expect(warn).toMatch(/^<span role="img" data-crew-short="true"/u);
+      expect(warn).toContain('aria-label=');
+      expect(warn).toContain('title=');
+      expect(cell.split('data-crew-short="true"')).toHaveLength(2);
+      // In the code stack: nothing beside the stack, as before revision 6.
+      expect(elementOf(cell, 'data-van-code-stack="true"')).toContain('data-crew-short="true"');
+    }
+    // The top half: the code and the ⚠ on one line that wraps; the second line without it.
+    const top = vanCellOf(html, `van:${V2}`);
+    const first = elementOf(top, 'data-van-first-line="true"');
+    expect(tagOf(first, 'data-van-first-line')).toBe(
+      '<span class="flex flex-wrap items-center gap-0.5" data-van-first-line="true">',
+    );
+    expect(text(first)).toContain('ATM-T62');
+    expect(first).toContain('data-crew-short="true"');
+    expect(elementOf(top, 'data-van-second-line="true"')).not.toContain('data-crew-short');
+    // The evening half shows no code: the ⚠ on its second line.
+    const evening = vanCellOf(html, `van:${V2}:evening`);
+    expect(evening).not.toContain('data-van-first-line');
+    expect(elementOf(evening, 'data-van-second-line="true"')).toContain('data-crew-short="true"');
+    expect(vanCellOf(html, `van:${V1}`)).not.toContain('data-crew-short');
+  });
+
+  // Revision 6's review (2026-12-14): the card's wrench says «في الصيانة اليوم» only in its label and
+  // its tip, and a tip shows to a mouse alone. The strip says it in words, beside the wrench, wherever
+  // a van of the page is in the workshop — a key to the wrench, not the board's count (SC-20).
+  it('the wrench explained in words in the strip while a listed van is in the workshop (SC-20, revision 6)', () => {
+    const words = t('atm.standingCrew.workshopToday');
+    const html = render();
+    const strip = elementOf(html, 'data-type-counts="true"');
+    const legend = elementOf(strip, 'data-workshop-legend="true"');
+    expect(legend).toMatch(/^<span data-workshop-legend="true"/u);
+    expect(legend).toContain('<svg');
+    expect(shown(legend).trim()).toBe(words);
+    expect(html.split('data-workshop-legend="true"')).toHaveLength(2);
+    // No count and no list of codes: the board's chip, not drawn here (SC-20).
+    expect(html).not.toContain('data-workshop-count');
+    expect(text(legend)).not.toContain('ATM-T63');
+    // No van of the page in the workshop: no wrench, so no key.
+    for (const workshopVehicleIds of [[], ['v6000000000000000000a099']]) {
+      const none = render({ page: { workshopVehicleIds } });
+      expect(none).not.toContain('data-van-workshop');
+      expect(none).not.toContain('data-workshop-legend');
+    }
   });
 
   it('the reserves last in «القادة»; nobody faded as away', () => {

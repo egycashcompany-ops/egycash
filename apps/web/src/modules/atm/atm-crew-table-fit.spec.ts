@@ -18,6 +18,7 @@ const BODY = read('./components/crew/AtmCrewPlanBody.tsx');
 const SLOT = read('../operations/components/CrewPlanSlot.tsx');
 const CIT_BOARD = read('../operations/pages/CrewBoardPage.tsx');
 const CIT_STANDING = read('../operations/pages/StandingCrewPage.tsx');
+const SIDEBAR = read('../../platform/layout/Sidebar.tsx');
 
 /** `PLAN_TABLE`'s text: from its name to the end of its `cn(…)`. */
 const planTable = (): string => {
@@ -51,6 +52,25 @@ describe('the ATM crew table’s widths (revision 6)', () => {
       '<div className="w-[7.75rem] min-[1360px]:max-[1399px]:w-[7rem] min-[1830px]:w-[8.5rem]">',
     );
     expect(BODY).not.toMatch(/<div className="w-\[[\d.]+rem\][^"]*min-\[1750px\]:w-/u);
+  });
+
+  // Revision 6's review (2026-12-14): with 15px scrollbars the menu strip's icon column (56px, its
+  // icons 36px between 8px sides) takes a vertical scrollbar wherever its icons outgrow the screen
+  // (the ATM module's do at 900px), and its icons then ran 6px past it: a sideways bar at the strip's
+  // foot, at the page's bottom edge — the last thing on these pages that scrolled sideways. A page that asks (`data-nav-strip-fit`) gets sides of 0:
+  // the icons stand where they stood, beside the scrollbar or without one. The strip is every
+  // page's, so it keeps its 8px sides elsewhere — the CIT pages' among them.
+  it('the menu strip fits its icons beside its scrollbar on the two ATM pages only (opt-in)', () => {
+    const strip = /<div className="([^"]*)">\s*<ModuleSwitcher/u.exec(SIDEBAR)?.[1] ?? '';
+    expect(strip).toBe(
+      'flex flex-1 flex-col items-center gap-1 overflow-y-auto px-2 py-3 [body:has([data-nav-strip-fit])_&]:px-0',
+    );
+    // The body's frame asks — the board's and the standing page's (one body).
+    expect(BODY).toContain(
+      '<div\n        className={BOARD_FRAME}\n        data-crew-plan="true"\n        data-atm-crew-board="true"\n        data-nav-strip-fit="true"',
+    );
+    expect(BODY.split('data-nav-strip-fit="true"')).toHaveLength(2);
+    for (const page of [CIT_BOARD, CIT_STANDING]) expect(page).not.toContain('data-nav-strip-fit');
   });
 
   it('the CIT pages are untouched: the slot box’s own steps, the CIT boxes’ widths, no override', () => {

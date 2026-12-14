@@ -1615,8 +1615,13 @@ export const AtmCrewPlanBody = ({
       render: (row) => {
         const short = atmShortWords(atmRowShortfall(row), t);
         const tinted = colourOfRow(row).colour !== null;
-        // DA-16's ⚠, on the card's second line, which wraps (revision 6): beside the code stack it
-        // added 20px to the van's column whenever a row held part of its crew.
+        // DA-16's ⚠ (revision 6). Beside the code stack it added 20px to the van's column whenever a
+        // row held part of its crew. On a van's card it sits beside the code (`besideCode`, below),
+        // on a line that wraps: a three-digit code and the ⚠ need 43px, and the column gives 46 or
+        // more, so it costs neither width nor height. On the card's second line, where it sat first,
+        // it made the row a line taller wherever the column held the shift chip and «⇄» but not the
+        // ⚠ too. It stays there where nothing short stands first: an evening half (two lines fit its
+        // box), an uncoded van (its plate fills the first line), a van-less row («بدون سيارة» does).
         const warn =
           short === null ? null : (
             <span
@@ -1641,6 +1646,8 @@ export const AtmCrewPlanBody = ({
         // over the two cells, the line between them hidden (`PLAN_TABLE`).
         const half = halves.get(row.key);
         const top = half !== 'bottom';
+        /** The ⚠ beside the code: a van's card with a code, its top half. */
+        const besideCode = top && row.vehicleId !== null && row.uncoded == null;
         const frame =
           half === undefined ? null : (
             <span
@@ -1667,17 +1674,20 @@ export const AtmCrewPlanBody = ({
             {frame}
             <span className="flex flex-col items-start gap-0.5" data-van-code-stack="true">
               {top ? (
-                <CrewVehicleHoverCode
-                  className={cn(
-                    NUM,
-                    'cursor-default font-black',
-                    row.uncoded == null
-                      ? 'text-[14px] leading-[18px]'
-                      : 'whitespace-normal text-[12.5px] leading-[16px]',
-                  )}
-                  code={vanName(row) ?? '…'}
-                  vehicleCrew={planRowCard(row, memberOf)}
-                />
+                <span className="flex flex-wrap items-center gap-0.5" data-van-first-line="true">
+                  <CrewVehicleHoverCode
+                    className={cn(
+                      NUM,
+                      'cursor-default font-black',
+                      row.uncoded == null
+                        ? 'text-[14px] leading-[18px]'
+                        : 'whitespace-normal text-[12.5px] leading-[16px]',
+                    )}
+                    code={vanName(row) ?? '…'}
+                    vehicleCrew={planRowCard(row, memberOf)}
+                  />
+                  {besideCode && warn}
+                </span>
               ) : (
                 // The card's top half says the van; its row still says it to a screen reader.
                 <span className="sr-only">{vanName(row) ?? '…'}</span>
@@ -1719,7 +1729,7 @@ export const AtmCrewPlanBody = ({
                   </span>
                 )}
                 {notCrewTag(row)}
-                {warn}
+                {!besideCode && warn}
                 {releasable ? (
                   <button
                     type="button"
@@ -1754,7 +1764,7 @@ export const AtmCrewPlanBody = ({
         ) : (
           <div className="flex min-h-[2.25rem] items-center gap-1 px-0.5" data-vehicleless="true">
             {frame}
-            <span className="flex flex-col items-start gap-0.5">
+            <span className="flex flex-col items-start gap-0.5" data-van-code-stack="true">
               {top && vanless !== null ? (
                 // A pair's (rev 5): the van picked here goes to both its rows.
                 <VanPicker
@@ -1921,6 +1931,9 @@ export const AtmCrewPlanBody = ({
 
   // ── The page ─────────────────────────────────────────────────────────────────────────────────
   const workshopCodes = workshopVehicleIds.map((vehicleId) => vanCodeOf(vehicleId) ?? '—');
+  /** The standing page draws a wrench on a van's card: the strip then says what it means. */
+  const workshopKey =
+    !workshopChip && rows.some((row) => row.vehicleId !== null && workshopIds.has(row.vehicleId));
   const workshopWords =
     workshopCodes.length === 0
       ? t('operations.crewPlan.workshopNone')
@@ -1990,7 +2003,16 @@ export const AtmCrewPlanBody = ({
   const view = (
     <PageContainer fullHeight>
       {head}
-      <div className={BOARD_FRAME} data-crew-plan="true" data-atm-crew-board="true" {...boardDrop}>
+      {/* `data-nav-strip-fit` (revision 6's review): the menu strip fits its icons beside its own
+          scrollbar on this page, where they ran 6px past it with a sideways bar at the strip's foot
+          (`Sidebar.tsx`'s opt-in; every other page keeps the strip as it was). */}
+      <div
+        className={BOARD_FRAME}
+        data-crew-plan="true"
+        data-atm-crew-board="true"
+        data-nav-strip-fit="true"
+        {...boardDrop}
+      >
         {/* The toolbar: the totals at its start, the acts at its end (the CIT board's head). */}
         <div
           className="flex flex-wrap items-center gap-2 min-[1280px]:flex-nowrap"
@@ -2048,6 +2070,24 @@ export const AtmCrewPlanBody = ({
                   <span className={cn(NUM, HEAD_FIGURE)}>
                     {formatNumber(workshopCodes.length, locale)}
                   </span>
+                </span>
+              )}
+              {/* SC-20 on the standing page (revision 6's review): a van's card shows the wrench
+                  alone, its words in its label and its tip, which a mouse alone reaches; the strip
+                  says them beside the wrench while a van of the page is in the workshop. A key to
+                  the wrench, not the board's count. */}
+              {workshopKey && (
+                <span
+                  data-workshop-legend="true"
+                  tabIndex={0}
+                  title={t('atm.standingCrew.workshopToday')}
+                  className={cn(
+                    HEAD_CHIP,
+                    'cursor-default border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200',
+                  )}
+                >
+                  <BoardIcon d={PLAN_ICON.wrench} className="h-3 w-3" />
+                  {t('atm.standingCrew.workshopToday')}
                 </span>
               )}
             </div>

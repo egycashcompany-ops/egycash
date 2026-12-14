@@ -270,21 +270,61 @@ describe('the standing page as drawn', () => {
     expect(BODY).not.toContain("<span aria-hidden>{t('atm.standingCrew.workshopToday')}</span>");
   });
 
-  it('a van short of crew: the ⚠ on the card’s wrapping second line, never beside the code (revision 6)', () => {
+  // Revision 6, after its review (2026-12-14): on the second line the ⚠ (16px) made a van's row short
+  // of crew one line taller wherever the van's column held the shift chip and «⇄» but not the ⚠ too.
+  // Beside the code (a three-digit code and the ⚠ need 43px; the column gives 46 or more) it costs
+  // no height, and it never widens the column: the line wraps. An evening half shows no code; its ⚠
+  // stays on the second line, where two lines fit its box.
+  it('a van short of crew: the ⚠ beside the code on a line that wraps; an evening half’s on its second line (revision 6)', () => {
     const html = render();
     // V2's main row holds its leader only, its evening row one specialist (DA-16).
     for (const key of [`van:${V2}`, `van:${V2}:evening`]) {
       const cell = vanCellOf(html, key);
-      const line = elementOf(cell, 'data-van-second-line="true"');
-      const warn = tagOf(line, 'data-crew-short="true"');
+      const warn = tagOf(cell, 'data-crew-short="true"');
       expect(warn).toMatch(/^<span role="img" data-crew-short="true"/u);
       expect(warn).toContain('aria-label=');
       expect(warn).toContain('title=');
       expect(cell.split('data-crew-short="true"')).toHaveLength(2);
-      // The code stack holds the line, the ⚠ with it: the card's row has nothing beside the stack.
+      // In the code stack: nothing beside the stack, as before revision 6.
       expect(elementOf(cell, 'data-van-code-stack="true"')).toContain('data-crew-short="true"');
     }
+    // The top half: the code and the ⚠ on one line that wraps; the second line without it.
+    const top = vanCellOf(html, `van:${V2}`);
+    const first = elementOf(top, 'data-van-first-line="true"');
+    expect(tagOf(first, 'data-van-first-line')).toBe(
+      '<span class="flex flex-wrap items-center gap-0.5" data-van-first-line="true">',
+    );
+    expect(text(first)).toContain('ATM-T62');
+    expect(first).toContain('data-crew-short="true"');
+    expect(elementOf(top, 'data-van-second-line="true"')).not.toContain('data-crew-short');
+    // The evening half shows no code: the ⚠ on its second line.
+    const evening = vanCellOf(html, `van:${V2}:evening`);
+    expect(evening).not.toContain('data-van-first-line');
+    expect(elementOf(evening, 'data-van-second-line="true"')).toContain('data-crew-short="true"');
     expect(vanCellOf(html, `van:${V1}`)).not.toContain('data-crew-short');
+  });
+
+  // Revision 6's review (2026-12-14): the card's wrench says «في الصيانة اليوم» only in its label and
+  // its tip, and a tip shows to a mouse alone. The strip says it in words, beside the wrench, wherever
+  // a van of the page is in the workshop — a key to the wrench, not the board's count (SC-20).
+  it('the wrench explained in words in the strip while a listed van is in the workshop (SC-20, revision 6)', () => {
+    const words = t('atm.standingCrew.workshopToday');
+    const html = render();
+    const strip = elementOf(html, 'data-type-counts="true"');
+    const legend = elementOf(strip, 'data-workshop-legend="true"');
+    expect(legend).toMatch(/^<span data-workshop-legend="true"/u);
+    expect(legend).toContain('<svg');
+    expect(shown(legend).trim()).toBe(words);
+    expect(html.split('data-workshop-legend="true"')).toHaveLength(2);
+    // No count and no list of codes: the board's chip, not drawn here (SC-20).
+    expect(html).not.toContain('data-workshop-count');
+    expect(text(legend)).not.toContain('ATM-T63');
+    // No van of the page in the workshop: no wrench, so no key.
+    for (const workshopVehicleIds of [[], ['v6000000000000000000a099']]) {
+      const none = render({ page: { workshopVehicleIds } });
+      expect(none).not.toContain('data-van-workshop');
+      expect(none).not.toContain('data-workshop-legend');
+    }
   });
 
   it('the reserves last in «القادة»; nobody faded as away', () => {

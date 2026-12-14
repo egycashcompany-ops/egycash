@@ -1677,7 +1677,7 @@ the server stores them — lowercased** (code review 2026-12-02): `objectId()` t
 save lowercases every id only after the validation edge (§8.10), so a row id, a van or a person spelled
 in two cases is one, and the rules hold however the client spells it. It returns zod paths
 (`['rows', i, field]`); the validation edge prefixes `body.` and reports a `superRefine` issue's code
-as `CUSTOM` (`apps/api/src/infrastructure/http/validate.ts:16-21`), so **the plan code travels in
+as `CUSTOM` (`apps/api/src/infrastructure/http/validate.ts:18-23`), so **the plan code travels in
 `message`**, ATM's convention (`apps/web/src/modules/atm/lib/map-errors.ts:4-7`). The person a slot
 issue names is the one the browser sent in that row's slot (`atmPlanRefusal` reads it from the row
 `keys[i]` names). As the API reports them:
@@ -1818,7 +1818,7 @@ owner says otherwise, is a later and separate change.
   OB-6), chosen among the branches the answer names (OB-2).
 - **Reads** (`GET /atm/crew-board`, `GET /atm/crew-roles`): `branchId` **required**, as on the writes;
   missing → 400 `VALIDATION_FAILED` `{ field: 'query.branchId', code: 'INVALID_TYPE' }` (zod's
-  "Required", reported by `validate.ts:16-21`); present → `requireAtmCrewReadable(…, 'query.branchId')`.
+  "Required", reported by `validate.ts:18-23`); present → `requireAtmCrewReadable(…, 'query.branchId')`.
   There is no second default rule on the server: the page sends the address's branch or the context's
   `defaultBranchId` (§10.1). These endpoints are new and have no caller that omits it.
 - **Writes** (`POST /atm/crew-board`, `PUT /atm/crew-roles/:employeeId`): `body.branchId` required;
@@ -7512,7 +7512,7 @@ export const atmCrewPlanIssues = (rows: readonly SaveAtmCrewRow[]): AtmCrewPlanI
 
 /**
  * The plan schema's `superRefine`. The validation edge reports a custom issue's code as `CUSTOM`
- * (apps/api/src/infrastructure/http/validate.ts:16-21), so the plan code travels in `message` — ATM's
+ * (apps/api/src/infrastructure/http/validate.ts:18-23), so the plan code travels in `message` — ATM's
  * convention (apps/web/src/modules/atm/lib/map-errors.ts:4-7); the field is `body.` + the path.
  */
 export const atmCrewPlanIssuesToZod = (

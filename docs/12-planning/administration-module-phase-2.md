@@ -1914,6 +1914,8 @@ Likelihood (L) and impact (I) are H, M or L, judged before mitigation, as design
 | P2-R16 | **Approved PRs have no exit in ECMS before P4.** Procurement buys outside ECMS; P3's queue would then list those PRs as open needs, or they are cancelled although bought | M | M | PRQ-3: under its recommendation no PR role is assigned in production before P4; under its other answer each PR bought is cancelled with a reason that says so, and P3's re-detail decides how its queue treats PRs approved before P3 |
 | P2-R17 | **A requester moved after create loses their own draft.** Their grants then cover the new copy, and item 22 keeps colleagues off the old draft. A department-scope requester also loses sight of their submitted and approved PRs, and a decision's notice, still addressed to them, opens a 404 for them | L | L | a `.cancel` holder ends the draft and the requester raises a new PR from the new copy (§4.2); HR's transfer moves the login's placement with the employee's (`employee-action.service.ts:652-669`), so the case arises only from a transfer. Kept as built (the owner's answer of 2026-11-29); an input to OD-44 (leavers and movers) at P6 |
 
+**P2-R10, 2026-12-14.** The zod 4 migration, its own pull request (the owner: «تمام ابدأ zod 4 في PR لوحده»), removes the zod waiver; the dependency audit no longer depends on its date. The row above stays as it was written.
+
 ## 18. Review
 
 Design review of this re-detail, **Full** preset, 2026-11-25, as the design-review skill runs it

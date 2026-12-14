@@ -228,6 +228,79 @@ its entry here in the same PR.
 
 ### Security
 
+- **zod 3.25.76 → 4.6.7 in `packages/contracts` and `apps/api`: GHSA-mrhx-c7xc-m3w5 is closed and
+  its waiver removed** (high, CWE-770: zod can exhaust memory validating an oversized constrained
+  collection; zod 3 has no fixed release, the fix starts at 4.6.6). The owner, 2026-12-14: «تمام
+  ابدأ zod 4 في PR لوحده» — the migration by itself, before the waiver's 2026-12-26 end. The
+  `GHSA-mrhx-c7xc-m3w5` entry is gone from `scripts/dependency-audit.waivers.json` (the react-router
+  waiver is untouched) and `node scripts/dependency-audit.mjs` lists no zod advisory; every zod in
+  the tree is 4.6.7 and nothing imports `zod/v3`. **Nothing a client or a user sees changes**: the
+  same inputs are accepted and refused, they parse to the same values, and a refusal's `details`
+  keep zod 3's field, code and message — but for the gaps in the last point below (a list longer
+  than its maximum, the advisory's fix itself; a `Date`, `Map` or `Set`, which no JSON body or query
+  carries). Where zod 4 differs, `packages/contracts/src/common/zod-compat.ts` gives zod 3's rule
+  back, each pinned by a test that fails on the bare upgrade:
+  - **Codes and messages.** zod 3's English messages through a zod 4 error map installed once
+    (`z.config`), and `zod3Issues`, which every place that reports an issue now reads (`validate()`,
+    the settlements and IT asset imports, the recruitment form, the settings write and the offline
+    pilot-accounts setting, the environment check, the automation template check): zod 3's codes
+    (`INVALID_STRING`, `INVALID_ENUM_VALUE`, `INVALID_LITERAL`, `INVALID_DATE`, `NOT_FINITE`,
+    `INVALID_UNION_DISCRIMINATOR`), a union answered by its first option that failed only on
+    checks, a record key's issues at the key, no length issue after a wrong type, and a list's size
+    before its items. `zod3Issues` reads a refusal in time linear in its issues: a zone save of
+    95,000 refused points (under the 1 MB body limit) is read in well under a second, on the
+    request's thread. The expression engine imports nothing but zod, so its validator keeps zod 4's
+    issues; for its one schema they are zod 3's (400 trees compared).
+  - **Rules inside a check.** String lengths are counted in UTF-16 units (`utf16Min`, `utf16Max`,
+    `utf16Length`; zod 4 counts code points, so an emoji was one); `.int()` accepts any integer
+    (`integer`; zod 4 refuses past 2^53) and goes on to the next check; `.uuid()` is `.guid()` (zod
+    4's `.uuid()` asks for RFC 9562 version bits); `.datetime()` keeps seconds optional and a
+    `+hhmm` offset (`zod3Datetime`); `.url()` keeps the value as sent (`zod3Url`; zod 4 trims it). A
+    codemod changed the calls by their zod type: 1,472 of them in 112 files.
+  - **Two types kept whole.** ±Infinity is a number (`zod3Number`, `zod3CoercedNumber` for
+    `z.number()` and `z.coerce.number()`, 662 calls in 96 files): a JSON `1e400` or a query's
+    `Infinity` is accepted where no bound refuses it (an amount, a gold weight, a fuel card's
+    `balanceBelow`), and where one does the details are zod 3's (`TOO_BIG`, `TOO_SMALL`, `.int()`'s
+    «Expected integer, received float», `.finite()`'s `NOT_FINITE` beside the bound) — zod 4's
+    number refuses it as a wrong type. A record is zod 3's (`zod3Record`, all 12): each key and that
+    key's value are checked, a JSON `__proto__` key included (zod 4 skipped it unread, so
+    `{"__proto__": 1}` passed where a string was asked for), and a refused key stops neither its
+    value's check nor a refinement around it (the fleet notice's «too many boxes» is still told).
+  - **What a failure stops.** A value that fails before its `.transform()` fails whole
+    (`validBeforeTransform`), and a failed `z.union()` answers with its first option that failed
+    only on checks (`firstCheckedOption`), so a refinement on the object around them runs exactly
+    when it ran (the fleet roster and fixed-crew rows, the employee exit's direct reports). A
+    transform that refuses through `ctx.addIssue` lets the object around it go on checking
+    (`zod3Transform`, the phone number, a fuel sheet's day, a file's tags): `POST /users` without an
+    email or a username, and the IT mobile line's create and edit with an eSIM serial, again send
+    the second detail beside the phone's.
+  - **Defaults.** `.partial()` over defaulted keys no longer writes the defaults on an update
+    (`partialKeepAbsent`, 15 update schemas: a PATCH of a user's branch kept the department, section
+    and job title); `.prefault()` where a default object must be parsed (an automation template's
+    `requires`, an IT vehicle check's `items`); the eight `z.unknown()` keys are `.optional()`
+    again.
+  - **The generated surfaces.** The event catalogue (239 events, digest `03aed25f`), every
+    expression field catalogue and the settings definitions are byte-identical to zod 3's: the three
+    readers of a schema's structure (`events/catalog.ts`, `expression/field-catalog.ts`,
+    `settings.service.ts`) read zod 4's `_zod.def` the way zod 3 built it.
+  - **Proof.** Each surface compared with the same code on zod 3 (`main` before this change), on
+    generated inputs: every exported contract (1,512 schemas, 229,462 inputs), every schema the
+    API exports and its 78 settings definitions (331 schemas, 47,647 inputs; the definitions
+    byte-identical), every schema the API's 1,311 `validate()` calls hand over (181,473 inputs), and
+    the environment check (2,594 inputs). The same acceptance, outputs and `details` but for the
+    gaps below, and none else. `zod-compat.spec.ts` walks every exported schema and names any node
+    written with zod 4's own rule: a length, `.int()`, `.uuid()`, `.datetime()`, `.url()`,
+    `z.number()`, `z.record()`, a bare `.transform()` or one that raises an issue, a bare
+    `z.union()`, a default inside `.optional()`, a default zod 3 would have parsed, a key that
+    takes `undefined` without `.optional()`.
+  - **What zod 4 changes and cannot be given back.** An array longer than its maximum is refused
+    with that one issue: its items are not read, and no refinement around it adds its own (the
+    advisory's fix itself; a save of 501 roster rows hears «at most 500», not also each duplicate);
+    a `Date`, `Map` or `Set` passes as an object (no JSON body or query carries one); and outside
+    production an unexpected `ZodError`'s 500 detail prints zod 4's issue fields.
+  - **Nothing to run or set.** zod 4 compiles no code at run time here (`jitless`), as zod 3 never
+    did: the page's `script-src` would report the attempt.
+
 - **Two MongoDB driver advisories were waived until 2027-01-08; they are now fixed and the waivers
   are removed** (next entry). «سماح 30 يوم + ترقية لوحدها». GHSA-qmhq-mh7j-xr7c (critical: SRV
   validation can redirect database traffic, mongodb <7.8.0) and GHSA-77w5-j825-v4qm (high: a timeout

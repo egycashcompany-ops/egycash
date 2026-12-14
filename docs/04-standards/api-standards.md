@@ -45,6 +45,22 @@ Uniform across all endpoints:
 
 Clients branch on `error.code`, never on message text.
 
+Validation details from `validate()` (`apps/api/src/infrastructure/http/validate.ts`) name the field
+(`body.…`, `query.…`, `params.…`) and carry zod 3's issue code, upper-cased (`INVALID_TYPE`,
+`TOO_SMALL`, `TOO_BIG`, `INVALID_STRING`, `INVALID_ENUM_VALUE`, `CUSTOM`, …), with zod 3's English
+message. The contracts moved to zod 4 in 2026-12 (GHSA-mrhx-c7xc-m3w5) without changing them: zod 4's
+issues are read through `zod3Issues`, and zod 4's own rules are replaced where they accept or refuse
+other input than zod 3's did, by the helpers in `packages/contracts/src/common/zod-compat.ts` (string
+lengths in UTF-16 units, `.int()` of any size, `.guid()` for `.uuid()`, zod 3's `.datetime()` and
+`.url()`, `zod3Number()` / `zod3CoercedNumber()` for `z.number()` / `z.coerce.number()` (±Infinity
+is a number), `zod3Record()` for `z.record()`, `validBeforeTransform` before a `.transform()`,
+`zod3Transform` around a transform that calls `ctx.addIssue`, `firstCheckedOption` on a `z.union()`,
+`partialKeepAbsent` for `.partial()` over defaults, `.prefault()` for a default zod 3 parsed, and
+`.optional()` on a key that takes `undefined`). A new schema uses them too: `zod-compat.spec.ts`
+walks every exported contract schema and names any node written with zod 4's own rule for one of
+these. It does not walk the schemas the API builds for itself (route params, settings), which follow
+the same helpers.
+
 An **action** may carry its own typed `meta` beside an unchanged `data` — how an answer grows
 without breaking a client that reads only `data` (`ApiSuccess<T, M>`; the web reads it with
 `postWithMeta`). Example: `POST /atm/mail-tickets/accept` answers `data` = the tickets accepted, as

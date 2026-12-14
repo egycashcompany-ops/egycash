@@ -2,9 +2,12 @@
 // the name; green «لديه حساب مفعل» for one who can sign in now, red «ليس لديه حساب مفعل» for one who
 // cannot yet, and «ليس على رأس العمل» — no account badge — for one who has stopped serving since.
 //
-// No DOM here, as in every web spec: the editor is rendered once with `renderToStaticMarkup`, and
-// each chip is read from its name to its remove button.
-import { describe, expect, it } from 'vitest';
+// No DOM here, as in every web spec: the editor is rendered with `renderToStaticMarkup`, and each
+// chip is read from its name to its remove button. Nothing can be typed, so for the results what was
+// typed is seeded, as `reference-picker.spec.tsx` does: React's `useState` starts an empty string as
+// `state.typed` (the picker's one state is its search), and the results are put in the query cache.
+import { describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
@@ -14,7 +17,18 @@ import { type Locale, type StatusOfficerOfficerDto } from '@ecms/contracts';
 import { localeSlice } from '../../../store/localeSlice';
 import { authSlice } from '../../../store/authSlice';
 import { uiSlice } from '../../../store/uiSlice';
+import { statusOfficerKeys } from './api/status-officer-api';
 import { GroupEditor, emptyDraft, type GroupDraft } from './components/GroupEditor';
+import { OfficersPicker } from './components/PeoplePicker';
+
+const state = vi.hoisted(() => ({ typed: '' }));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    useState: (initial: unknown) => actual.useState(initial === '' ? state.typed : initial),
+  };
+});
 
 const officer = (over: Partial<StatusOfficerOfficerDto>): StatusOfficerOfficerDto => ({
   employeeId: 'e-0',
@@ -131,5 +145,69 @@ describe('the officers picker’s chips', () => {
     // A title with no English is written in Arabic rather than left blank.
     expect(chipOf(english, 'Karim Saad')).toContain('>أمين خزينة</span>');
     expect(chipOf(english, 'Hala Nabil')).toContain('Not in service');
+  });
+});
+
+describe('the officers picker’s results', () => {
+  const RESULTS = [
+    ...draft.officers.slice(0, 2),
+    officer({ employeeId: 'e-4', code: 'E-0004', name: { ar: 'سامي فؤاد', en: 'Sami Fouad' } }),
+  ];
+  const rows = (locale: Locale): string => {
+    const store = configureStore({
+      reducer: { locale: localeSlice.reducer },
+      preloadedState: {
+        locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
+      },
+    });
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity, refetchOnMount: false } },
+    });
+    qc.setQueryData(statusOfficerKeys.officers('م'), {
+      items: RESULTS,
+      meta: { page: 1, pageSize: 20, totalItems: RESULTS.length, totalPages: 1 },
+    });
+    state.typed = 'م';
+    try {
+      return renderToStaticMarkup(
+        <Provider store={store}>
+          <QueryClientProvider client={qc}>
+            <OfficersPicker value={[]} onChange={() => undefined} emptyText="—" max={20} />
+          </QueryClientProvider>
+        </Provider>,
+      );
+    } finally {
+      state.typed = '';
+    }
+  };
+
+  it('writes the job title as a second line under the name and its badge', () => {
+    expect(rows('ar')).toMatch(
+      /<span class="flex min-w-0 flex-col gap-0\.5"><span class="flex items-center gap-2"><span>منى حسن<\/span><span[^>]*>لديه حساب مفعل<\/span><\/span><span class="text-xs text-slate-500 dark:text-slate-400">مديرة فرع<\/span><\/span>/u,
+    );
+  });
+
+  it('keeps the code at the far end of the row, after the title', () => {
+    const markup = rows('ar');
+    const row = markup.slice(markup.indexOf('<span>منى حسن</span>'));
+    expect(row.indexOf('مديرة فرع')).toBeGreaterThan(0);
+    expect(row.indexOf('مديرة فرع')).toBeLessThan(row.indexOf('dir="ltr">E-0001</span>'));
+    expect(row.indexOf('dir="ltr">E-0001</span>')).toBeLessThan(row.indexOf('</button>'));
+  });
+
+  it('writes no second line for an officer with no title on file', () => {
+    expect(rows('ar')).toMatch(
+      /<span class="flex min-w-0 flex-col gap-0\.5"><span class="flex items-center gap-2"><span>سامي فؤاد<\/span><span[^>]*>لديه حساب مفعل<\/span><\/span><\/span>/u,
+    );
+  });
+
+  it('writes the English title in English, and the Arabic where there is no English', () => {
+    const english = rows('en');
+    expect(english).toContain(
+      '<span class="text-xs text-slate-500 dark:text-slate-400">Branch manager</span>',
+    );
+    expect(english).toContain(
+      '<span class="text-xs text-slate-500 dark:text-slate-400">أمين خزينة</span>',
+    );
   });
 });

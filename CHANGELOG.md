@@ -438,7 +438,7 @@ its entry here in the same PR.
   - **What.** `CompliancePersonDto.jobTitle` and `StatusOfficerOfficerDto.jobTitle`: the title HR
     placed the person in, as the organization catalogue names it, read in one query per page. A
     title retired from the catalogue since is still named. A folder's list, a group's officers and
-    the seen report carry it too.
+    the seen report carry it in the API too; on screen, only the two pickers write it so far.
 
 - **«مسؤولو المواقف», part 4 of 5: an officer can record «إجازة», a real leave from the employee's
   balance** ([design](docs/12-planning/attendance-status-officers-design.md) §4.3, §4.5, §4.6, §10

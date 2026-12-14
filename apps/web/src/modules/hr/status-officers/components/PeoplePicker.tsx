@@ -204,7 +204,7 @@ const SearchPicker = <T,>({
                           : 'text-slate-700 dark:text-slate-200'
                       }`}
                     >
-                      <span className="flex items-center gap-2">
+                      <span className="flex min-w-0 items-center gap-2">
                         {picked && <CheckIcon className="h-4 w-4" />}
                         <span className="flex min-w-0 flex-col gap-0.5">
                           <span className="flex items-center gap-2">

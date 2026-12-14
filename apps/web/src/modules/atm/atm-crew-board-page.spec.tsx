@@ -208,6 +208,22 @@ const tagOf = (html: string, mark: string): string => {
   return html.slice(html.lastIndexOf('<', at), html.indexOf('>', at) + 1);
 };
 
+/** A whole element, its children too, by an attribute its opening tag carries. */
+const elementOf = (html: string, mark: string): string => {
+  const at = html.indexOf(mark);
+  expect(at, mark).toBeGreaterThan(-1);
+  const start = html.lastIndexOf('<', at);
+  const tags = /<(\/?)[a-zA-Z][^>]*?(\/?)>/gu;
+  tags.lastIndex = start;
+  let depth = 0;
+  for (let tag = tags.exec(html); tag !== null; tag = tags.exec(html)) {
+    if (tag[2] === '/') continue;
+    depth += tag[1] === '/' ? -1 : 1;
+    if (depth === 0) return html.slice(start, tags.lastIndex);
+  }
+  throw new Error(`${mark}: not closed`);
+};
+
 describe('assembled from the CIT board’s pieces (D12 option (b), §10.3)', () => {
   it('imports the shared pieces and defines none of them', () => {
     // The body (one folder deeper): the table's, the pools' and the acts' pieces.
@@ -463,6 +479,29 @@ describe('the board as drawn', () => {
     expect(tagOf(html, `data-row-discard="loose:${EVENING}"`)).toContain(
       `title="${t('atm.crew.row.removeEvening')}"`,
     );
+  });
+
+  // Revision 6 (2026-12-14, «مش عاوز الاسكرول اللى تحت دا»): the ⚠ beside the code stack added 20px to
+  // the van's column whenever a row held part of its crew — normal while planning — and the table ran
+  // past its frame beside the narrow menu. It now sits on the card's second line, which wraps.
+  it('a row short of crew, with a van or without: the ⚠ on the card’s wrapping second line (revision 6)', () => {
+    const LOOSE = 'r5000000000000000000a041';
+    const html = render({ board: { vehiclelessRows: [saved(LOOSE, { leaderEmployeeId: L1 })] } });
+    const cellOf = (key: string): string => {
+      const row = html.slice(html.indexOf(`data-plan-row="${key}"`));
+      return row.slice(row.indexOf('<td'), row.indexOf('</td>'));
+    };
+    // V2's main row holds its leader only, its evening row one specialist; the van-less row a leader.
+    for (const key of [`van:${V2}`, `van:${V2}:evening`, `loose:${LOOSE}`]) {
+      const cell = cellOf(key);
+      const line = elementOf(cell, 'data-van-second-line="true"');
+      expect(line, key).toContain('data-crew-short="true"');
+      expect(cell.split('data-crew-short="true"'), key).toHaveLength(2);
+      expect(tagOf(line, 'data-crew-short')).toMatch(/^<span role="img" data-crew-short="true"/u);
+    }
+    expect(cellOf(`van:${V1}`)).not.toContain('data-crew-short');
+    // Its two tints stay (DA-16): on a row with a colour and on one without.
+    expect(BODY).toContain('tinted ? ON_TINT.short.tinted : ON_TINT.short.plain');
   });
 
   it('a colour picker on every row — the evening row’s too (2026-12-08)', () => {

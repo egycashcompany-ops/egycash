@@ -254,6 +254,14 @@ const PLAN_TABLE = cn(
   '[&_tr[data-van-pair=bottom]>td:first-child]:[border-top-style:hidden]',
   '[&_tr[data-row-colour]_[data-crew-chip]:is([data-selected],[data-refused],[data-away],[data-wrong-slot])]:shadow-[0_0_0_3px_#fff]',
   'dark:[&_tr[data-row-colour]_[data-crew-chip]:is([data-selected],[data-refused],[data-away],[data-wrong-slot])]:shadow-[0_0_0_3px_#0b1226]',
+  // Revision 6 — «مش عاوز الاسكرول اللى تحت دا» (2026-12-14): the slot box on this table keeps each
+  // smaller width until the table fits the larger one beside the narrow menu with 15px scrollbars,
+  // the page frame's own included (a laptop's height). `CrewPlanSlot`'s steps (8.75rem, 9.75rem from
+  // 1440, 10.5rem from 1750, 12.25rem from 1900) stay the CIT boards'. With «النوع» and «الاتجاه» below.
+  'min-[1360px]:max-[1399px]:[&_td_[data-slot-zone]]:!w-[8.25rem]',
+  'min-[1440px]:max-[1459px]:[&_td_[data-slot-zone]]:!w-[8.75rem]',
+  'min-[1750px]:max-[1829px]:[&_td_[data-slot-zone]]:!w-[9.75rem]',
+  'min-[1900px]:max-[1909px]:[&_td_[data-slot-zone]]:!w-[10.5rem]',
 );
 
 /**
@@ -1607,6 +1615,8 @@ export const AtmCrewPlanBody = ({
       render: (row) => {
         const short = atmShortWords(atmRowShortfall(row), t);
         const tinted = colourOfRow(row).colour !== null;
+        // DA-16's ⚠, on the card's second line, which wraps (revision 6): beside the code stack it
+        // added 20px to the van's column whenever a row held part of its crew.
         const warn =
           short === null ? null : (
             <span
@@ -1688,7 +1698,11 @@ export const AtmCrewPlanBody = ({
                     <BoardIcon d={PATH.warn} className="h-2.5 w-2.5" />
                   </span>
                 )}
-                {/* SC-20 — the standing page asks no day: the workshop is said, never enforced. */}
+                {/* SC-20 — the standing page asks no day: the workshop is said, never enforced.
+                    Revision 6 (2026-12-14, «مش عاوز الاسكرول اللى تحت دا»): the wrench alone, the
+                    words in its label, its tip and for a screen reader — spelled out (96px, never
+                    shrinking) they made the van's column 56px wider and the table scroll sideways;
+                    the shift chip's pattern since revision 4. */}
                 {top && !workshopChip && workshopIds.has(row.vehicleId) && (
                   <span
                     role="img"
@@ -1701,10 +1715,11 @@ export const AtmCrewPlanBody = ({
                     )}
                   >
                     <BoardIcon d={PLAN_ICON.wrench} className="h-2.5 w-2.5" />
-                    <span aria-hidden>{t('atm.standingCrew.workshopToday')}</span>
+                    <span className="sr-only">{t('atm.standingCrew.workshopToday')}</span>
                   </span>
                 )}
                 {notCrewTag(row)}
+                {warn}
                 {releasable ? (
                   <button
                     type="button"
@@ -1735,7 +1750,6 @@ export const AtmCrewPlanBody = ({
                 {swapPill(row)}
               </span>
             </span>
-            {warn}
           </div>
         ) : (
           <div className="flex min-h-[2.25rem] items-center gap-1 px-0.5" data-vehicleless="true">
@@ -1753,13 +1767,13 @@ export const AtmCrewPlanBody = ({
               ) : (
                 <span className="sr-only">{rowName(row)}</span>
               )}
-              <span className="flex flex-wrap items-center gap-0.5">
+              <span className="flex flex-wrap items-center gap-0.5" data-van-second-line="true">
                 {shiftChip(row)}
                 {notCrewTag(row)}
+                {warn}
                 {swapPill(row)}
               </span>
             </span>
-            {warn}
           </div>
         );
       },
@@ -1769,11 +1783,14 @@ export const AtmCrewPlanBody = ({
       header: slotWord(slot),
       render: (row) => slotCell(row, slot),
     })),
+    // Revision 6: «القطاع», «الاتجاه» and «النوع» take each larger width only from where the table
+    // fits it beside the narrow menu (1830, not 1750; «الاتجاه» 8rem from 1460, not 1440; «النوع»
+    // 7rem at 1360–1399), as the slot box does through `PLAN_TABLE`.
     {
       key: 'sector',
       header: t('atm.crew.columns.sector'),
       render: (row) => (
-        <div className="w-[7rem] min-[1750px]:w-[8.5rem]">
+        <div className="w-[7rem] min-[1830px]:w-[8.5rem]">
           <SectorPicker
             rowKey={row.key}
             value={row.sectorId}
@@ -1790,7 +1807,7 @@ export const AtmCrewPlanBody = ({
       key: 'direction',
       header: t('atm.crew.columns.direction'),
       render: (row) => (
-        <div className="w-[7rem] min-[1440px]:w-[8rem] min-[1750px]:w-[10rem]">
+        <div className="w-[7rem] min-[1460px]:w-[8rem] min-[1830px]:w-[10rem]">
           {/* No «إضافة إلى القائمة» (§1.4): it writes «المناطق», an Operations surface. */}
           <DirectionPicker
             rowKey={row.key}
@@ -1819,7 +1836,7 @@ export const AtmCrewPlanBody = ({
       key: 'type',
       header: t('atm.crew.columns.type'),
       render: (row) => (
-        <div className="w-[7.75rem] min-[1750px]:w-[8.5rem]">
+        <div className="w-[7.75rem] min-[1360px]:max-[1399px]:w-[7rem] min-[1830px]:w-[8.5rem]">
           <ShiftTypePicker
             rowKey={row.key}
             value={row.shiftTypeId}

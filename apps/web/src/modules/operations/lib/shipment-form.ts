@@ -187,7 +187,7 @@ export const SHIPMENT_SAVE_ERROR_KEYS = Object.values(SAVE_ERRORS);
 
 /**
  * Refusals that have nothing to do with the values typed: no connection, no permission, a session
- * that ended, a server fault. «راجع القيم» would send the operator to re-check good values, so for
+ * that ended, a server fault or a read the server stopped at its time limit. «راجع القيم» would send the operator to re-check good values, so for
  * these the caller says the actual reason (`errorMessage`, which words each of them in both
  * languages). A fetch that never reached the server throws a bare `TypeError`.
  */
@@ -197,6 +197,7 @@ const NOT_ABOUT_THE_VALUES = new Set([
   'NOT_FOUND',
   'RATE_LIMITED',
   'INTERNAL',
+  'QUERY_TIMEOUT',
   'PAYLOAD_TOO_LARGE',
   'AUTH_TOKEN_EXPIRED',
   'AUTH_TOKEN_INVALID',

@@ -195,8 +195,9 @@ await announceBelowMin(posted.crossed);                                    // in
 This is the platform's shape (`apps/api/src/platform/users/user.service.ts:174-190`), with ATM's audit timing: rows
 built inside the callback, fresh on every attempt, and recorded once after the commit
 (`apps/api/src/modules/atm/settlements/plans/plan.service.ts:16-17, 118`). The relay writes its dedup row before the
-handler runs (`event-bus.ts:100-109`), so a failing handler is never retried; `failed` is never set and outbox rows are
-never purged. PC-1 (§15.2.2) fixes the retry before the first reliable event gets a cross-module consumer (§12.11).
+handler runs (`event-bus.ts:100-109`), so a failing handler is never retried; `failed` is never set; a dispatched outbox
+row is deleted 30 days after its event (`ttl_dispatched_occurredAt`), a pending one never. PC-1 (§15.2.2) fixes the
+retry before the first reliable event gets a cross-module consumer (§12.11).
 The one-minute `platform.outboxSweep` (`apps/api/src/platform/scheduler/scheduler.tasks.ts:14-23`) relays what a lost
 nudge left pending. Consumers reconcile by reading records: "the event is the doorbell, the record the mailbox" (§12.5).
 

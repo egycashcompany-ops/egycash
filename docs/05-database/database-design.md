@@ -361,11 +361,11 @@ on `at` has one order for them. The audit collection uses a restricted DB role (
 
 ### workflow_definitions / workflow_instances / workflow_transitions
 
-> **Out of date (drift check, 2026-11-05).** The workflow, approval, sequence and outbox sections
-> below describe the Milestone-1 plan: the ADR-011 workflow collections were never built,
-> approvals are one `approval_workflows` collection, counters are per module (`hr_sequences`,
-> `it_sequences`), and the outbox fields differ. Read the models under `apps/api/src` until this
-> section is rewritten; a `drift-check` run on this page lists the differences.
+> **Out of date (drift check, 2026-11-05).** The workflow, approval and sequence sections below
+> describe the Milestone-1 plan: the ADR-011 workflow collections were never built, approvals are
+> one `approval_workflows` collection, and counters are per module (`hr_sequences`,
+> `it_sequences`). Read the models under `apps/api/src` until this section is rewritten; a
+> `drift-check` run on this page lists the differences. The outbox section is current (2026-12).
 
 ```jsonc
 // workflow_definitions — versioned (ADR-011)
@@ -414,11 +414,32 @@ on `at` has one order for them. The audit collection uses a restricted DB role (
 ```
 Unique: `ux_key_scopeRef_period`.
 
-### outbox  *(kernel, ADR-008)*
+### outbox / processed_events  *(kernel, ADR-008)*
 ```jsonc
-{ "eventName": "hr.applicant.hired", "payload": {…}, "emittedAt": "…",
-  "status": "pending|dispatched|failed", "attempts": 0, "requestId": "…" }
+// outbox: one row per reliable event, written inside the emitter's transaction
+{ "eventId": "uuid", "eventName": "hr.applicant.hired", "schemaVersion": 1,
+  "payload": {…}, "actorId": "…|null", "requestId": "…|null", "occurredAt": "Date",
+  "status": "pending|dispatched|failed",   // `failed` is declared and never set
+  "attempts": 0 }
+// processed_events: one row per (event, handler) a consumer has run
+{ "_id": "<eventId>:<handlerId>", "at": "Date" }
 ```
+Indexes (`platform/kernel/outbox.model.ts`):
+- `outbox`: `eventId_1` (unique); `ix_status_occurredAt` (the relay: the oldest 100 `pending` rows,
+  every minute and after each reliable emit); `ttl_dispatched_occurredAt` (`{ occurredAt: 1 }`,
+  TTL 30 days, partial on `status: 'dispatched'`).
+- `processed_events`: `at_1` (TTL, 30 days).
+
+**Retention: 30 days** (`DELIVERED_EVENT_RETENTION_SECONDS`; owner, 2026-12-15). A dispatched row is
+deleted 30 days after its event (`occurredAt`); a `pending` or `failed` row is never deleted, since
+the partial index does not hold it. That is the same 30 days `processed_events` keeps, counted
+there from when the handler ran (`at`). Nothing reads a dispatched row: the relay reads only
+`pending` ones, and consumers reconcile from the records, not by replaying events. The pre-deploy
+index sync builds both TTLs. Just before it builds `ttl_dispatched_occurredAt` it counts
+`wouldRemoveNow`, the dispatched rows past 30 days that the first pass deletes, and it logs that
+count on the `index sync: built` line when the run ends, after the build. To know the number
+before any row goes, read it from a `report` run's `would build` line, or count it by hand
+before the deploy. A rollback keeps the index, and it keeps deleting until it is dropped by hand.
 
 *(notifications, translations, integration connectors, dashboards follow the same conventions —
 full field lists are specified at implementation-PR time per service.)*
@@ -574,10 +595,13 @@ Indexes:
 - `ix_employee` `{employeeId}`.
 
 `ix_device_list` is partial on purpose. The IT leavers check reads a device's enrolments in every
-state, soft-deleted ones included, and keeps the last row per id (`leavers.service.ts`). An index
-over every state would return the live rows first and the unmapped ones last, and so name the
-person an id was taken from rather than the one it is mapped to now;
-`tests/integration/it-fingerprint-leavers.spec.ts` guards that.
+state, soft-deleted ones included, and keeps the last row per id (`leavers.service.ts`), relying
+on the order the collection gives it. Partial, `ix_device_list` cannot serve that read, which stays
+a collection scan in insertion order. A non-partial index with `isDeleted` before `enrollmentNo`
+(`{deviceId, isDeleted, enrollmentNo, _id}`, the other shape that serves the list) would return a
+device's live rows first and the unmapped ones last, and so name the person an id was taken from
+rather than the one it is mapped to now; `tests/integration/it-fingerprint-leavers.spec.ts` guards
+the result.
 
 ## 4. Employee management — key schemas
 

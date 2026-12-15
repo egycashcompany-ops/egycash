@@ -16,8 +16,10 @@
 //
 // And those it named on 2026-12-14:
 //
-//   · «التعيينات» and the employee pickers for a reader scoped to a branch, newest record first:
-//     a page and its total (`ix_list_branch_created`);
+//   · the employee pickers for a reader scoped to a branch, newest record first: a page and its
+//     total (`ix_list_branch_created`); «التعيينات» for the same reader: its page
+//     (`ix_list_branch_created`), while its total still counts the branch's employed
+//     (`ix_branchId_status`);
 //   · the daily sheet's register (`listAllForSheet`): asked for no order and no collation, so the
 //     indexes that bound the employed answer it, and put in code order in memory. No index is
 //     added;
@@ -240,7 +242,7 @@ describe('hr_employees', () => {
     expect(total.docsExamined, total.text).toBe(0);
   });
 
-  it('opens «التعيينات» and the pickers for one branch on one page, newest record first, read in that order', async () => {
+  it('opens the employee pickers for one branch on one page, newest record first, read in that order', async () => {
     const branch: ScopeSelector = {
       scope: 'branch',
       userId: String(new Types.ObjectId()),
@@ -277,6 +279,43 @@ describe('hr_employees', () => {
     const total = await explainAggregate(EmployeeModel.collection, count!);
     expect(total.indexes, total.text).toEqual(['ix_list_branch_created']);
     expect(total.docsExamined, total.text).toBe(0);
+  });
+
+  it('opens «التعيينات» for one branch on one page through ix_list_branch_created, its total through the employed', async () => {
+    const branch: ScopeSelector = {
+      scope: 'branch',
+      userId: String(new Types.ObjectId()),
+      branchId: String(BRANCHES[0]),
+      departmentId: null,
+      sectionId: null,
+    };
+    const sent = await commandsOn('hr_employees', async () => {
+      // As HiredEmployeesPage sends it: the employed, hired through recruitment or directly.
+      const page = await employeeRepository.listEmployees({
+        filter: { employed: true, origin: ['recruitment', 'direct'] },
+        page: 1,
+        pageSize: PAGE,
+        sortDir: 'desc',
+        scope: branch,
+      });
+      expect(page.items.length).toBe(PAGE);
+      const created = page.items.map((row) => row.createdAt.getTime());
+      expect(created).toEqual([...created].sort((a, b) => b - a));
+    });
+
+    const find = sent.find((c) => c.commandName === 'find');
+    expect(find).toBeDefined();
+    const page = await explainFind(EmployeeModel.collection, find!);
+    expect(page.indexes, page.text).toEqual(['ix_list_branch_created']);
+    expect(page.sortsInMemory, page.text).toBe(false);
+    // The newest rows of the branch, a few of them not employed or not hired: a page and a little.
+    expect(page.docsExamined, page.text).toBeLessThanOrEqual(PAGE + 2);
+
+    // The total names status and origin, which the branch's status index answers.
+    const count = sent.find((c) => c.commandName === 'aggregate');
+    expect(count).toBeDefined();
+    const total = await explainAggregate(EmployeeModel.collection, count!);
+    expect(total.indexes, total.text).toEqual(['ix_branchId_status']);
   });
 
   it('reads the daily sheet’s register with no order and no collation, and orders it by code itself', async () => {

@@ -1997,6 +1997,24 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Delivered reliable events are deleted from the outbox 30 days after the event** (owner,
+  2026-12-15: «أيوه، 30 يوم»). `outbox.ttl_dispatched_occurredAt` is a TTL index on `occurredAt`,
+  partial on `status: 'dispatched'`: the same 30 days `processed_events` keeps, counted from the
+  event rather than from when its handler ran (`DELIVERED_EVENT_RETENTION_SECONDS`, which
+  `processed_events` now uses too, at the same value). A `pending` or `failed` row is never
+  deleted, and nothing reads a dispatched row: the relay reads only pending ones, and consumers
+  reconcile from the records ([Database Design §2](docs/05-database/database-design.md)).
+  - **The first pass removes the backlog** of dispatched rows whose event is more than 30 days old,
+    at once. The pre-deploy `db:sync-indexes` builds the index in `apply` mode, and counts that
+    backlog as `wouldRemoveNow` just before the build; the deploy log shows it on the
+    `index sync: built` line when the run ends, after the build. To know it before any row goes,
+    count it by hand before the deploy.
+  - **A rollback keeps the index**, and it goes on deleting: to stop it, drop
+    `ttl_dispatched_occurredAt` by hand.
+  - `tests/integration/outbox-retention.spec.ts` builds it as the deploy does and lets the TTL
+    monitor run: only the dispatched row past 30 days goes, and the relay still reads its pending
+    rows from `ix_status_occurredAt` with no sort.
+
 - **The api stops a single database read after 30 s** (`MONGO_QUERY_TIME_LIMIT_MS`, default 30000,
   0 turns it off, at most 600000) and the request answers 503 `QUERY_TIMEOUT` instead of a 500.
   The screen says the load took too long and asks to narrow the search or the period
@@ -2026,7 +2044,8 @@ its entry here in the same PR.
 
 - **The index sync's `wouldRemoveNow`** (how many documents a new TTL index would delete the moment
   it exists) counts only the rows a partial TTL index covers; it counted every row past the cutoff.
-  No declared TTL index is partial today, so no deploy log changes yet.
+  The first partial one is the outbox's `ttl_dispatched_occurredAt` (above), whose count is only
+  the dispatched rows.
 
 - **Railway takes each service's settings from the service, no longer from files in the
   repository** ([guide](docs/09-guides/railway-deployment.md) §0). Railway stops reading Config as

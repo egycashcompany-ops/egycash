@@ -54,6 +54,7 @@ import {
 import { featureKey, listKey } from '../../../shared/lib/query-keys';
 import { fetchWholeCatalog } from '../../fleet/lib/whole-catalog';
 import { ApiError } from '../../../shared/lib/api-client';
+import { retryRead } from '../../../shared/lib/query-client';
 import { useSetSetting } from '../../../platform/settings/settings-api';
 import { store } from '../../../store';
 import { toast } from '../../../shared/ui/toast/toast-store';
@@ -230,9 +231,14 @@ export const useOperationsDayBoard = (date: string | null, enabled = true) =>
     enabled,
   });
 
-/** A 4xx is an answer (not found, not allowed, too large) that asking again cannot change. */
-const retryUnless4xx = (failures: number, error: unknown): boolean =>
-  !(error instanceof ApiError && error.status >= 400 && error.status < 500) && failures < 1;
+/**
+ * A 4xx is an answer (not found, not allowed, too large) that asking again cannot change. Beyond
+ * that, the app's own rule (`retryRead`): once, and never a read the server stopped at its time
+ * limit (`QUERY_TIMEOUT`), which would run the same over-long read again.
+ */
+export const retryUnless4xx = (failures: number, error: unknown): boolean =>
+  !(error instanceof ApiError && error.status >= 400 && error.status < 500) &&
+  retryRead(failures, error);
 
 /**
  * The history's cache entry: one per range, inside the day board's subtree (see `operationsKeys`).

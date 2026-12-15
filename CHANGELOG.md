@@ -236,14 +236,20 @@ its entry here in the same PR.
   advisories 6.30.6 carried: GHSA-wrjc-x8rr-h8h6 (an open redirect through a backslash in `<Link>`
   and `useNavigate`), and GHSA-337j-9hxr-rhxg and GHSA-7m2v-44vx-v55w (data-router APIs this app
   does not use). 7.18.7 rather than 7.18.3, because GHSA-2rq8-3rm6-2w8f and GHSA-qhgm-jj2j-75wj
-  (both high) affect 7.0.0 up to 7.18.5. The npm advisory database lists nothing against 7.18.7,
+  (both high) affect every 7.x before 7.18.5. The npm advisory database lists nothing against 7.18.7,
   `cookie` 1.1.1 or `set-cookie-parser` 2.7.3.
   - **Nothing a user sees changes.** `<BrowserRouter useTransitions={false}>`
     (`apps/web/src/platform/app/App.tsx`) keeps version 6's synchronous router updates. Version 7
     would wrap them in `React.startTransition`, which `flushSync` does not flush: the idle
     sign-out would lose `?reason=idle`, and the filter boxes bound to the address would lag.
-    `idle-session-wiring.spec.ts` holds the prop. No relative link sits where version 7 resolves
-    splat routes differently: every link inside a splat or `*` route is absolute.
+    `idle-session-wiring.spec.ts` holds the prop. No target resolves differently under version
+    7's rule for relative paths inside a splat route (resolved from the whole match, splat
+    included). The relative targets are the index-route redirects (`<Navigate to="files">` in
+    compliance, `dashboard`, `security`, `users`), which match only when the splat's remainder is
+    empty, and `navigate('new')`, `navigate('edit')` and the like in index routes and in leaf
+    routes that carry their own path. The layouts a splat route renders (AppShell, Sidebar,
+    SidebarRail, Topbar, HrSettingsLayout, PortalShell, NotFoundPage) link only to absolute paths;
+    a relative link added to one of them would resolve one segment deeper than on version 6.
   - **Imports stay on `react-router-dom`**, which in version 7 only re-exports `react-router`, so
     no import line changes. React Router 8 drops `react-router-dom`; the imports and the
     /system/stack catalog row move to `react-router` with that later change.

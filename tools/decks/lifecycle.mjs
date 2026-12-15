@@ -554,7 +554,7 @@ export const build = (d, S, lang) => {
               b: 'React 18.3 وVite 7، وTailwind 3 بمقياس ألوان يُقرأ وقت التشغيل لا وقت البناء.',
             },
             { h: 'حالة الخادم', b: 'TanStack Query 5؛ وRedux Toolkit 2 لحالة الواجهة وحدها.' },
-            { h: 'المسارات', b: 'React Router 6، وكل صفحة تُحمَّل تأجيليًا لكل مديول.' },
+            { h: 'المسارات', b: 'React Router 7، وكل صفحة تُحمَّل تأجيليًا لكل مديول.' },
             {
               h: 'العرض',
               b: 'Recharts للرسوم، وLeaflet للخرائط، وTipTap للمحرِّر، وpdf.js للمعاينة.',
@@ -581,7 +581,7 @@ export const build = (d, S, lang) => {
               b: 'React 18.3 and Vite 7, with Tailwind 3 on a colour scale read at runtime rather than frozen at build.',
             },
             { h: 'Server state', b: 'TanStack Query 5; Redux Toolkit 2 for UI state alone.' },
-            { h: 'Routing', b: 'React Router 6, with every page lazily loaded per module.' },
+            { h: 'Routing', b: 'React Router 7, with every page lazily loaded per module.' },
             {
               h: 'Presentation',
               b: 'Recharts for charts, Leaflet for maps, TipTap for the editor, pdf.js for previews.',

@@ -27,8 +27,8 @@ export default defineConfig({
     // backfill:weapon-licences (ADR-042, SEC-3) — the dry run and the write both happen on the
     // service shell against the live database, and the write is part of the SEC-3 release.
     'src/weapon-licence-backfill.cli.ts',
-    // db:sync-indexes — the Railway pre-deploy command (railway.json) runs this before every api
-    // deploy, so it has to exist on the image like the CLIs above.
+    // db:sync-indexes — the api service's Railway pre-deploy command (infra/railway/services.json)
+    // runs this before every api deploy, so it has to exist on the image like the CLIs above.
     'src/sync-indexes.cli.ts',
   ],
   format: ['esm'],

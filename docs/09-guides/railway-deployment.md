@@ -3,18 +3,149 @@
 The monorepo deploys as **two Railway services from the same repo** plus managed data
 stores. The web bundle is served **same-origin by the api** (`WEB_STATIC_DIR`) — this is
 deliberate: the refresh cookie is `SameSite=Strict`, so a split web/api across two Railway
-domains would break silent session refresh. Config-as-code lives at the repo root:
+domains would break silent session refresh. Each service's build and deploy settings are set
+**in the service's settings on Railway**, and recorded in
+[`infra/railway/services.json`](../../infra/railway/services.json) (§0):
 
-| Service | Config file | Runs |
+| Service | Name on Railway | Runs |
 |---|---|---|
-| **app** (public) | `railway.json` (picked up automatically) | api + serves the built web + Socket.IO |
-| **worker** (private) | `railway.worker.json` (set as *Config File Path*) | BullMQ consumers + the scheduler |
+| **app** (public) | `Egycash ECMS` | api + serves the built web + Socket.IO |
+| **worker** (private) | `Worker` | BullMQ consumers + the scheduler |
 
-(A third, **optional** service — the National-ID OCR sidecar — is covered in §6. Skip it and
-the platform runs exactly as before, with National-ID scanning reporting `available: false`.)
+(A third, **optional** service — the National-ID OCR sidecar, `OCR` on Railway — is covered in
+§6. Skip it and the platform runs exactly as before, with National-ID scanning reporting
+`available: false`.)
 
 Railpack's "No start command detected" error on a raw deploy is expected — the workspace
-has four packages; the config files above tell it what to build and run.
+has four packages; the build and start commands in the service's settings (§0) tell it what to
+build and run.
+
+## 0. The services' settings — set on Railway, recorded in the repository
+
+Railway stops reading Config as Code — a `railway.json` or `railway.toml` in the repository — on
+**2027-01-01** (docs.railway.com/config-as-code). The repository had four such files. On
+2026-12-15 the owner chose to set the same values directly in each service's settings and to
+delete the files; the values were set on Railway and read back first. Nothing in the repository
+configures Railway any more: **the settings live on Railway**.
+
+[`infra/railway/services.json`](../../infra/railway/services.json) records them. **Railway does
+not read it** — it is not named `railway.json` or `railway.toml` and sits at no service's root.
+It is the reference for reviewers and for the specs; `null` there is a setting left empty.
+
+It records the services Railway builds from this repository, and of each the settings the code
+depends on — the table below. It does not record:
+
+- **Image and database services** — `Redis`, and n8n's `ecms-n8n` and its database when the
+  automation module deploys them ([design](../12-planning/automation-module-design.md) §12).
+  Railway builds nothing of theirs from this repository; their settings are kept on Railway
+  alone.
+- **Variables** (§3), and a service's domains, private networking endpoint, region, volumes and
+  memory: set on Railway alone, as §1–§7 describe.
+
+| Setting | **app** (`Egycash ECMS`) | **worker** (`Worker`) | OCR (`OCR`, §6) |
+|---|---|---|---|
+| Root Directory | — (the repository root) | — (the repository root) | `/spikes/national-id-ocr` |
+| Railway Config File | — (empty) | — (empty) | — (empty) |
+| Builder | Railpack | Railpack | Dockerfile |
+| Build environment | V3 | V3 | V3 |
+| Dockerfile Path | — | — | `Dockerfile` |
+| Custom Build Command | `npm run build -w packages/contracts && npm run build -w apps/api && npm run build -w apps/web` | `npm run build -w packages/contracts && npm run build -w apps/api` | — |
+| Watch Paths | — | — | `/spikes/national-id-ocr/**` |
+| Pre-deploy Command | `npm run db:sync-indexes -w apps/api` | — | — |
+| Custom Start Command | `npm run start -w apps/api` | `npm run start:worker -w apps/api` | — (the image starts itself) |
+| Healthcheck Path | `/health/ready` | — | — |
+| Healthcheck Timeout | 300 s | — | — |
+| Pre-deploy Timeout | — (empty; if set, 660 s or more — §4a) | — | — |
+| Restart Policy | On Failure, 10 retries | On Failure, 10 retries | On Failure, 10 retries |
+| Replicas | 1 | 1 | 1 |
+
+(On Failure with 10 retries is also Railway's default restart policy.)
+
+Why the values are what they are — `apps/api/src/railway-services.spec.ts` and
+`apps/api/src/operator-cli-build.spec.ts` hold the record to each of these:
+
+- **Both build commands run `npm run build -w apps/api`.** The api's build regenerates the
+  manifest of «البرمجيات والإصدارات» (`/system/stack`) from the lockfile, so every deploy bundles
+  what is installed ([design](../12-planning/system-stack-page.md) §13). The contracts build
+  first: the api compiles against their output. Only the app builds the web, which it serves.
+- **Both start commands go through npm.** `npm run` sets `npm_config_user_agent`, which is where
+  `/system/stack` reads the npm version; `node dist/server.js` as the start command would leave the
+  page without it.
+- **The app's pre-deploy command is the index sync** (§4a), run from the built image. Its
+  timeout stays empty, or at least a minute beyond the sync's own ten-minute limit: a shorter one
+  kills the step and fails the deploy.
+- **The app runs one replica.** Area names are checked and written one at a time inside the
+  process (`area.service.ts`); a second replica would not share that lock, so it moves out of the
+  process before the count goes up (§8). One worker is the reviewed configuration.
+- **The app's healthcheck is the readiness route the api serves** (`app.ts`), and 300 s is the
+  window the boot is written to: nothing slow is awaited before the port opens (`server.ts`).
+- **OCR builds its own Dockerfile from its own folder, and has no start command** (§6).
+- **The worker's Chromium** for contract PDFs comes from two variables,
+  `RAILPACK_DEPLOY_APT_PACKAGES` and `CHROMIUM_PATH` (§3), not from a setting.
+
+The specs also fail if a `railway.json` or `railway.toml` appears anywhere in the repository — any
+file git tracks, or a new one it does not ignore: until 2027-01-01 Railway would read one at the
+repository's root or a service's root, and what it says would silently win over the service's
+settings; after that Railway reads none, and the file would only mislead.
+
+### Switching the worker over — once, when the files were deleted
+
+The **app** and **OCR** never had a Railway Config File set: Railway read `/railway.json` and
+`spikes/national-id-ocr/railway.json` for them, which say what their settings now say, and from
+the deploy of the commit that deleted them it reads nothing. (That commit also rebuilds OCR: the
+deleted file is under its watch path.) The **worker** is different. Its Railway Config File names
+`/railway.worker.json`, which that commit deletes, and the order of the two steps matters.
+
+- **Never deploy the worker with that field empty on a commit that still holds `/railway.json`.**
+  With no Config File set, Railway reads a `railway.json` at the service's root or the
+  repository's root, and what it says wins over the settings. For the worker that is the app's
+  file. The worker would then build the web as well, run the index sync as its pre-deploy step
+  with the worker's variables, start `npm run start -w apps/api` and be health-checked on
+  `/health/ready`: a second api, and no queue consumers or scheduler (notifications, the outbox
+  relay, scheduled actions) until a good deploy replaces it. Clearing the field and deploying that
+  change before the merge does exactly this, and so does any worker deploy in that window —
+  another merge, a redeploy.
+- **The safe order:**
+  1. **Merge with the field still set.** The merge's worker build fails with "config file not
+     found" (the file is gone from that commit), and the running worker deployment keeps running.
+     The field may instead be cleared before the merge, provided the change stays **staged, not
+     deployed,** until the merge commit is on `main`.
+  2. **Clear the worker's Railway Config File, and deploy so the worker builds the merge commit or
+     a later one.** Watch the build: if it names an older commit, or runs
+     `npm run build -w apps/web`, abort it before it deploys.
+  3. **Read it back on that deployment:** its commit is the merge or later; the build runs
+     `npm run build -w packages/contracts && npm run build -w apps/api` and not the web's build;
+     there is no pre-deploy step; the deploy log shows `worker running`, never `api listening`.
+- **Until 2027-01-01, never build the worker from a commit made before that merge** — a revert of
+  the change, or a redeploy of a deployment from before it. That commit holds `/railway.json`, and
+  the worker would silently run as an api again; a revert also removes the specs that object to
+  the file. From 2027-01-01 Railway reads no such file.
+
+### Changing a setting safely
+
+1. **One pull request changes `infra/railway/services.json`** and the table above. The specs say
+   whether the code still agrees with it, and the reviewer sees the change as a diff.
+2. **Change the same setting on Railway** (the service → Settings) when that pull request merges.
+   A setting the new code needs — a new script, a new route — goes on once the merge's deploy has
+   succeeded, followed by a redeploy of the service; a setting the running code works with either
+   way can go on first. A change made in the dashboard waits, staged, until it is deployed: deploy
+   it, never leave it staged.
+3. **Read it back.** The service's Settings page shows the value; the build log prints the build
+   command, the deploy log the pre-deploy command and the healthcheck path. It must equal the
+   record.
+4. **A change made on Railway first** — an emergency — gets its pull request the same day, so the
+   record never describes something Railway is not doing.
+5. **Never add a `railway.json` or `railway.toml`** to make a change: put it in the service's
+   settings and in the record.
+
+### Later: Infrastructure as Code
+
+Railway's successor to Config as Code is Infrastructure as Code: a `.railway/railway.ts` that the
+Railway CLI compares with the live project and applies when someone runs it (a merge applies
+nothing, and Railway does not read `.railway/` during deploys). It is **not adopted now**: its
+TypeScript SDK (`railway` on npm) is in beta, announces breaking changes, and releases several
+times a week. It is the later option: once it settles, the record above is what that file would
+declare, and adopting it is a change of its own.
 
 ## 1. Data stores
 
@@ -27,10 +158,11 @@ has four packages; the config files above tell it what to build and run.
 ## 2. Create the services
 
 1. **New Project → Deploy from GitHub repo** → pick this repo. That first service becomes
-   **app**: it reads `railway.json` automatically. Generate a public domain for it
-   (Settings → Networking).
-2. **Add a second service from the same repo** → name it **worker** → Settings → Build →
-   **Config File Path** = `railway.worker.json`. No public domain.
+   **app**. Set its settings from the table in §0 — build command, pre-deploy command, start
+   command, healthcheck path and timeout, restart policy — before its first deploy. Generate a
+   public domain for it (Settings → Networking).
+2. **Add a second service from the same repo** → name it **worker** → set its settings from §0.
+   Leave **Railway Config File** empty: the repository has no config file. No public domain.
 3. Attach a **Volume** to **app** (e.g. mount path `/data`) for uploaded files.
 
 > ⚠️ **This topology has a known defect — see [ADR-020](../03-decisions/ADR-020-shared-file-storage.md).**
@@ -114,8 +246,7 @@ which npm itself sets for `npm run start`. Where the worker cannot reach them, t
 /api/v1/platform/scheduled-tasks/platform.softwareStack.check/pause`): no nightly run, no run after
 a deploy, and «فحص الآن» refused until it is resumed. Both services' build runs
 `npm run build -w apps/api`, which regenerates the page's manifest from the lockfile: keep that
-command if the build settings move out of `railway.json`
-([design](../12-planning/system-stack-page.md) §13).
+command in both services' build command (§0; [design](../12-planning/system-stack-page.md) §13).
 
 ## 4. First boot
 
@@ -146,8 +277,8 @@ command if the build settings move out of `railway.json`
 ## 4a. Indexes — built before every deploy
 
 `autoIndex` is off in production, so the indexes the schemas declare exist only if something
-builds them. `railway.json` runs the index sync as the **app**'s pre-deploy command, in its own
-container with the app's variables, before the new deployment starts:
+builds them. The **app**'s pre-deploy command (§0) runs the index sync, in its own container with
+the app's variables, before the new deployment starts:
 
 ```bash
 npm run db:sync-indexes -w apps/api      # = node apps/api/dist/sync-indexes.cli.js
@@ -461,21 +592,22 @@ outbound calls at runtime. **Deploy it only if you want the scan button to work*
 `NATIONAL_ID_OCR_URL` unset the api keeps its null provider and applicants are entered by hand,
 which is the default everywhere.
 
-1. **Add a third service from the same repo** → name it e.g. **nid-ocr** → Settings → Build →
-   **Root Directory** = `spikes/national-id-ocr`. **No public domain** — the card images are
+1. **Add a third service from the same repo** → name it e.g. **nid-ocr** (production: `OCR`,
+   private endpoint `nid-ocr`) → set its settings from §0: **Root Directory** =
+   `/spikes/national-id-ocr`, **Builder** = Dockerfile, **Dockerfile Path** = `Dockerfile`,
+   **Watch Paths** = `/spikes/national-id-ocr/**` (a push that changes nothing there does not
+   rebuild it), restart On Failure with 10 retries. **No public domain** — the card images are
    personal data and only the api needs to reach it.
 
-   > **Set the Root Directory, not the Dockerfile Path.** They are not interchangeable here.
-   > Pointing *Dockerfile Path* at `spikes/national-id-ocr/Dockerfile` leaves the service rooted
-   > at the repo, so Railway still reads the root `railway.json` — and its
-   > `startCommand: npm run start -w apps/api` overrides the image's `CMD`. The build succeeds and
-   > the deploy dies with **"The executable `npm` could not be found"**, because the sidecar image
-   > is `python:3.11-slim` and has no Node in it. With the Root Directory set, config resolution
-   > moves with it and `spikes/national-id-ocr/railway.json` applies instead.
+   > **Set the Root Directory, not only a Dockerfile Path.** The Dockerfile copies
+   > `requirements.txt`, `src/`, `profiles/` and the rest from its own folder, so that folder has to
+   > be the build's root; a Dockerfile Path of `spikes/national-id-ocr/Dockerfile` from the
+   > repository's root fails the build.
 
-   That file deliberately sets **no `startCommand`**: the Dockerfile declares
-   `ENTRYPOINT ["python"]` with `CMD ["-m", "nidocr.service"]`, and a Railway start command would
-   be layered onto the entrypoint rather than replacing it.
+   Leave the **start command empty**: the Dockerfile declares `ENTRYPOINT ["python"]` with
+   `CMD ["-m", "nidocr.service"]`, and a Railway start command would be layered onto the
+   entrypoint rather than replacing it — an `npm …` one dies with **"The executable `npm` could not
+   be found"**, because the sidecar image is `python:3.11-slim` and has no Node in it.
 2. Variables on **nid-ocr**:
 
    | Variable | Value |
@@ -488,7 +620,7 @@ which is the default everywhere.
 
    | Variable | Value |
    |---|---|
-   | `NATIONAL_ID_OCR_URL` | `http://nid-ocr.railway.internal:8099` (use the service's own name) |
+   | `NATIONAL_ID_OCR_URL` | `http://nid-ocr.railway.internal:8099` — the host is the service's **private networking endpoint** (Settings → Networking), not its name: production's `OCR` answers at `nid-ocr` |
    | `NATIONAL_ID_OCR_TIMEOUT_MS` | `20000` (default; raise only if the service runs cold) |
 
    The **worker** needs neither — OCR runs on the request path, not in a queue.
@@ -512,14 +644,23 @@ Every upload is scanned before its bytes can be downloaded — **once a scanner 
 has: uploads are `unscanned` and served on the usual authorization alone. Deploy this when you
 want the scan. It is one more service from the same repo, like the OCR sidecar.
 
-1. **Add a service from the same repo** → name it **clamav** → Settings → Build →
-   **Root Directory** = `infra/clamav`. **No public domain** — only the api and the worker talk
-   to it, over the private network.
+1. **Add a service from the same repo** → name it **clamav** → set, in its settings:
 
-   > Root Directory, not Dockerfile Path — the same trap as §6: with only the path set, the root
-   > `railway.json` still applies and its `startCommand` (`npm run start -w apps/api`) is layered
-   > onto an image that has no Node in it. `infra/clamav/railway.json` sets no start command on
-   > purpose; the image's own init runs `freshclam` and `clamd`.
+   | Setting | Value |
+   |---|---|
+   | Root Directory | `/infra/clamav` |
+   | Builder | Dockerfile |
+   | Dockerfile Path | `Dockerfile` |
+   | Watch Paths | `/infra/clamav/**` |
+   | Custom Start Command | empty — the image's own init runs `freshclam` and `clamd` |
+   | Restart Policy | On Failure, 10 retries |
+   | Railway Config File | empty |
+   | Volume | mounted at `/var/lib/clamav` (step 2) |
+   | Memory | 2 GB (step 3) |
+
+   **No public domain** — only the api and the worker talk to it, over the private network.
+   Record the service in `infra/railway/services.json`, and name it in
+   `apps/api/src/railway-services.spec.ts`, in the pull request that switches the scanner on (§0).
 
 2. **Attach a Volume** at `/var/lib/clamav`. The signature database is ~300 MB and refreshes
    hourly; without the volume it downloads from scratch on every deploy, and the service answers
@@ -535,7 +676,7 @@ want the scan. It is one more service from the same repo, like the OCR sidecar.
 
    | Variable | Value |
    |---|---|
-   | `CLAMAV_HOST` | `clamav.railway.internal` (the service's own name) |
+   | `CLAMAV_HOST` | `clamav.railway.internal` — the service's **private networking endpoint** (Settings → Networking), which need not be its name |
    | `CLAMAV_PORT` | `3310` |
    | `CLAMAV_TIMEOUT_MS` | `60000` (default; a 25 MB file scans in a few seconds) |
 
@@ -578,10 +719,14 @@ EICAR test string in a `.txt` upload goes `pending → blocked`.
 - **Worker is required**: notifications, the outbox relay, scheduled personnel actions,
   offer expiration and the invitation expiry sweep all run there. Without it the app works
   but nothing asynchronous happens.
-- **Scaling**: `app` scales horizontally (state lives in Mongo/Redis); keep **one** worker
-  replica unless queues demand more (the scheduler tolerates replicas via locking, but one
-  is the reviewed configuration).
+- **Scaling**: `app` runs **one** replica (§0). Its state lives in Mongo/Redis, but
+  area names are checked and written one at a time inside the process (`area.service.ts`): move
+  that lock out of the process before adding a replica, and change the record and the spec that
+  holds it in the same pull request. Keep **one** worker replica unless queues demand more (the
+  scheduler tolerates replicas via locking, but one is the reviewed configuration).
 - **Uploads** live on the app volume — attach the volume before enabling file features in
   production; losing the volume loses the files (S3/Azure drivers exist when object
   storage is preferred: `STORAGE_DRIVER=s3|minio|azure`).
-- CI (`.github/workflows/ci.yml`) is unaffected — these files only configure Railway.
+- CI (`.github/workflows/ci.yml`) deploys nothing and reads nothing on Railway. Its api tests
+  hold `infra/railway/services.json` to the code (§0); keeping the record equal to the services'
+  settings is the pull request's job.

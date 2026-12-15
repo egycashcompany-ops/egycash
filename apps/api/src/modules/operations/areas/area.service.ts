@@ -79,7 +79,8 @@ const heldName = (held: { name: string; isActive: boolean }): AppError => {
  * Round 28c critic — the folded check reads the areas, then writes: two desks adding two spellings
  * of one new name at the same moment («المعادى», «المعادي») both passed it, and one spelling then
  * won on every row. A name is checked and written ONE AT A TIME (this API runs as one instance —
- * `railway.json`); the exact name stays the unique index's, which no race passes.
+ * one replica of the api service on Railway, recorded in infra/railway/services.json and held there
+ * by railway-services.spec.ts); the exact name stays the unique index's, which no race passes.
  */
 let naming: Promise<unknown> = Promise.resolve();
 const oneAtATime = <T>(work: () => Promise<T>): Promise<T> => {

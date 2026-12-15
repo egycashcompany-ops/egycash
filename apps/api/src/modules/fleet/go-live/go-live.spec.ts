@@ -159,9 +159,9 @@ describe('the long-running processes are what import the vehicle registry', () =
   });
 
   it.each(cases)('%s does not await %s', (path, starter) => {
-    // `server.ts` listens only after everything above `listen()` has resolved, and railway.json
-    // fails the deploy if /health/ready has not answered in 300s, then retries ten times. An
-    // import held in front of the port would take the platform down with it.
+    // `server.ts` listens only after everything above `listen()` has resolved, and Railway fails
+    // the deploy if /health/ready has not answered in 300s (infra/railway/services.json), then
+    // retries ten times. An import held in front of the port would take the platform down with it.
     expect(code(path)).not.toContain(`await ${starter}()`);
   });
 

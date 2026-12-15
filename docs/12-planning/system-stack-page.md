@@ -19,7 +19,8 @@
   design review of this document (the repository's Elephant-Goldfish method) is advised.
 - **Nothing here waits on an answer from him.** Three facts he should hear: the React row may read
   «انتهى الدعم» (§11 R13), the React Router row turns red on 2027-01-01 unless the move to version 7
-  lands first (§11 R14), and Railway's configuration files must move before 2027-01-01 (§13).
+  lands first (§11 R14), and Railway's configuration files had to move before 2027-01-01 (§13;
+  done 2026-12-15).
 
 His words are quoted from his messages of 2026-12-14. In this document «» marks his words or Arabic
 interface text, and nothing else.
@@ -791,11 +792,13 @@ null: the lettered badge takes its place.
   `jetbrains` logo key and its import removed (G2: every key used).
 - **Node.js 22 → 24** before 2027-04-30: `.nvmrc`, engines `>=22 <23`, `@types/node`.
 - **React Router 7** before 2027-01-01, which clears the waived advisory (R14).
-- **Railway's configuration files.** Per the 2026-12-14 review, Railway's config-as-code files
-  (`railway.json`, `railway.worker.json`, `spikes/national-id-ocr/railway.json`,
-  `infra/clamav/railway.json`) are deprecated and stop being read on 2027-01-01. Whatever replaces
-  them must keep running `npm run build -w apps/api` on both services: that is what regenerates the
-  manifest at deploy.
+- **Railway's configuration files — done 2026-12-15.** Per the 2026-12-14 review, Railway's
+  config-as-code files (`railway.json`, `railway.worker.json`, `spikes/national-id-ocr/railway.json`,
+  `infra/clamav/railway.json`) were deprecated and stop being read on 2027-01-01. The owner chose
+  to set the same values in each service's settings on Railway; the files are deleted, and
+  `infra/railway/services.json` records the settings ([guide](../09-guides/railway-deployment.md)
+  §0). Both services' build command still runs `npm run build -w apps/api`, which regenerates the
+  manifest at deploy, and `apps/api/src/railway-services.spec.ts` fails if the record loses it.
 - **endoflife.date:** record a real answer as the fixture once the site is reachable, and confirm
   the `react` and `numpy` ids (R8, R13).
 - **The page at 360 px** in a real browser: not checked.

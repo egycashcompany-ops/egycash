@@ -41,13 +41,13 @@ and the Recruitment feature set. Visual relationships: [ER Diagrams](er-diagrams
   unique indexes on natural keys (partial, excluding soft-deleted), text indexes for declared
   searchable fields.
 - `autoIndex` off in production; index sync is a deploy step with diff review —
-  `npm run db:sync-indexes -w apps/api`, Railway's pre-deploy command (`railway.json`). It reads
-  every model's declared indexes, builds the missing ones one at a time (`INDEX_SYNC_MODE=apply`)
-  or only lists them (`report`, the default), and never drops or changes an index. A unique index
-  that existing rows violate is left unbuilt, naming the rows' ids in the log but never their
-  values; a declaration whose keys are indexed under another name, or whose name exists with
-  another definition, is reported as a conflict or as drift and left as it is
-  (`shared/base/index-sync.ts`).
+  `npm run db:sync-indexes -w apps/api`, the api service's Railway pre-deploy command
+  (`infra/railway/services.json`). It reads every model's declared indexes, builds the missing
+  ones one at a time (`INDEX_SYNC_MODE=apply`) or only lists them (`report`, the default), and
+  never drops or changes an index. A unique index that existing rows violate is left unbuilt,
+  naming the rows' ids in the log but never their values; a declaration whose keys are indexed
+  under another name, or whose name exists with another definition, is reported as a conflict or
+  as drift and left as it is (`shared/base/index-sync.ts`).
 - A partial filter may use only what MongoDB builds: equality (null included), `$in`,
   `$exists: true`, `$type`, `$gt`/`$gte`/`$lt`/`$lte`, `$and`, `$or`. `$ne`, `$nin`, `$not`,
   `$exists: false`, `$regex` and `$nor` are refused at build time (CannotCreateIndex 67, measured

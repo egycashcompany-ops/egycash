@@ -288,7 +288,7 @@ Machine lifecycle:
 ### 3.4 Index registration (both mechanisms)
 
 - **Deploy step.** `db:sync-indexes` (`apps/api/package.json:16`) runs as Railway's pre-deploy command
-  (`railway.json:8`) in `report` or `apply` mode (`INDEX_SYNC_MODE`, `infrastructure/config/env.ts:199`).
+  (`infra/railway/services.json`) in `report` or `apply` mode (`INDEX_SYNC_MODE`, `infrastructure/config/env.ts:199`).
   It loads every model reachable from `./app` and `./modules` (`apps/api/src/sync-indexes.models.ts:10-11`).
   The new models are reached through `atm.module.ts` → `map.routes.ts` → the services, so they need no
   explicit import. `sync-indexes.models.spec.ts` fails if any model file is missed.

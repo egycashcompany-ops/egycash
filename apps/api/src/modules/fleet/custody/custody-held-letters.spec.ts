@@ -192,7 +192,11 @@ describe('`held.letters` over a real store', () => {
 
   beforeAll(async () => {
     server = await MongoMemoryServer.create();
-    await mongoose.connect(server.getUri('ecms-custody-held-letters'));
+    // As in production: no automatic index build. These live memos carry no lines (`lines: []`),
+    // which `ux_custody_memo_receipt` reads as one shared null — a live memo always has a line in
+    // the app. With the build left on, the insert below raced it and failed with E11000 whenever
+    // the index was built first. Nothing here reads through an index.
+    await mongoose.connect(server.getUri('ecms-custody-held-letters'), { autoIndex: false });
     await FleetCustodyMemoModel.collection.insertMany([
       m1,
       m2,

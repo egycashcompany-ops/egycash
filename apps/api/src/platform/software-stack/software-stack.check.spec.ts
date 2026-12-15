@@ -187,7 +187,10 @@ describe('what a run stores', () => {
     // Every installed npm pair was covered by an answering chunk.
     const checked = doc['checked'] as string[];
     expect(checked).toContain('npm:express@4.22.3');
-    expect(checked).toContain('pypi:Pillow@11.1.0');
+    // The OCR's pin, read from the manifest so a Pillow bump does not break a test about storage.
+    const pillow = SOFTWARE_STACK_MANIFEST.python.packages.find((p) => p.name === 'Pillow');
+    expect(pillow?.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(checked).toContain(`pypi:Pillow@${pillow?.version ?? ''}`);
     expect(publishAuditedChange).toHaveBeenCalledWith({
       entityRef: { moduleId: 'platform', entityType: 'softwareStack', entityId: 'default' },
       action: 'update',

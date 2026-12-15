@@ -4,5 +4,10 @@
 paddlepaddle==3.0.0
 paddleocr==3.7.0
 opencv-python-headless==4.11.0.86
+# numpy stays below 2.4: every paddlex release (3.7.0–3.8.0, which paddleocr requires) declares
+# numpy<2.4, and numpy 2.5 also needs Python 3.12 (the image is 3.11). 2.3.x installs, but
+# paddlepaddle 3.0.0 still calls ndarray.tostring(), which numpy 2.3 removed — bump it with paddle.
 numpy==2.2.4
-Pillow==11.1.0
+# Never on the request path: uploads are decoded by OpenCV. Pillow is imported by paddlex and used
+# by the synthetic-card generators in tools/. 13.0.0 requires Python 3.11 or later.
+Pillow==13.0.0

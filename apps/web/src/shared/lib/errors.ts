@@ -170,6 +170,12 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'That day has passed — its board is a record, view only. Plan today or a later day.',
     ATM_MAIL_POLL_BUSY:
       'A reading of the mailbox is already running — its result appears under «Last reading» in a moment.',
+    // «فحص الآن» on «البرمجيات والإصدارات» while a check is waiting or running: the page follows that
+    // check and shows its result, so the refusal promises exactly that.
+    SOFTWARE_STACK_CHECK_BUSY: 'A check is already running — its result appears here in a moment.',
+    // The scheduled task is paused: the operator turned the check off, so the refusal says where.
+    SOFTWARE_STACK_CHECK_PAUSED:
+      'The software check is paused in the scheduled tasks. It runs again once the task is resumed.',
     // «عداد الطابعة» (IT consumables, 2026-11-19): a toner goes onto a printer with its counter. The
     // issue and «تعديل الجهاز» word each on the line's own field, with the figures (`details`);
     // these are the same refusals without them, wherever else they surface.
@@ -390,6 +396,9 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     OPERATIONS_CREW_DAY_IN_PAST:
       'هذا اليوم قد مضى — لوحته سجل للعرض فقط. خطِّط لليوم أو ليوم لاحق.',
     ATM_MAIL_POLL_BUSY: 'تجري الآن قراءة للبريد — ستظهر نتيجتها في «آخر قراءة» بعد لحظات.',
+    SOFTWARE_STACK_CHECK_BUSY: 'يجري فحص الآن — ستظهر نتيجته هنا بعد لحظات.',
+    SOFTWARE_STACK_CHECK_PAUSED:
+      'فحص البرمجيات متوقف مؤقتًا في المهام المجدولة، ولا يعمل إلا بعد استئناف المهمة.',
     IT_CONSUMABLE_COUNTER_REQUIRED:
       'هذا الصنف يتطلب عداد الطابعة: حدِّد الطابعة التي يُركَّب عليها وقراءة عدادها، حبارة واحدة في كل سطر.',
     IT_CONSUMABLE_COUNTER_BELOW_PREVIOUS:

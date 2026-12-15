@@ -1,7 +1,13 @@
 // The connection's telemetry, without a database: which collection a slow operation is charged to,
 // and the boot's round-trip line — five pings that must never fail the boot or hold it up.
 import { describe, expect, it } from 'vitest';
-import { commandCollection, measureRoundTrips, roundTripSummary } from './mongo';
+import {
+  commandCollection,
+  measureRoundTrips,
+  mongoServerVersion,
+  roundTripSummary,
+  serverVersionWithin,
+} from './mongo';
 
 describe('the collection a slow operation is charged to', () => {
   it.each([
@@ -128,5 +134,28 @@ describe('the round-trip line', () => {
 
   it('has nothing to say with no samples', () => {
     expect(roundTripSummary([])).toBeNull();
+  });
+});
+
+describe('the server version the software page shows', () => {
+  it('reads the version out of a buildInfo reply', async () => {
+    expect(await serverVersionWithin(async () => ({ version: '7.0.24', ok: 1 }))).toBe('7.0.24');
+  });
+
+  it('is null when the command fails or answers without a version', async () => {
+    expect(await serverVersionWithin(() => Promise.reject(new Error('not authorized')))).toBeNull();
+    expect(await serverVersionWithin(async () => ({ ok: 1 }))).toBeNull();
+  });
+
+  it('gives up a command that never answers once the budget is spent', async () => {
+    const started = Date.now();
+    expect(await serverVersionWithin(() => new Promise(() => undefined), 30)).toBeNull();
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
+  it('is null with no open connection, without waiting', async () => {
+    const started = Date.now();
+    expect(await mongoServerVersion()).toBeNull();
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 });

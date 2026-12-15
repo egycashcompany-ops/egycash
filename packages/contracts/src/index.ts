@@ -13,6 +13,8 @@ export * from './platform/portal-challenge.js';
 export * from './platform/password-policy.js';
 export * from './platform/users.js';
 export * from './platform/presence.js';
+export * from './platform/software-stack.js';
+export * from './platform/software-stack-catalog.js';
 export * from './platform/directory.js';
 export * from './platform/rbac.js';
 export * from './platform/approvals.js';

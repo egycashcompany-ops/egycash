@@ -325,5 +325,6 @@ what PX-1 (the approval-engine slice) adds is marked "from PX-1".
 | sequences | `sequence_counters` |
 | localization | `translations` |
 | integrations | `integration_connectors`, `webhook_endpoints`, `api_keys` |
+| software stack | `software_stack_checks` (the worker's raw facts per check, 90-day TTL; [design](../12-planning/system-stack-page.md)) |
 
 Detailed schemas: [Database Design](../05-database/database-design.md).

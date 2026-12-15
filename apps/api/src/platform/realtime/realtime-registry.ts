@@ -367,6 +367,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // read it — the system settings' own key, as the page's route is.
   'platform.messagingConfig': { permission: 'setting.view' },
   'platform.scheduledTask': { permission: 'scheduledTask.view' },
+  // «البرمجيات والإصدارات» (/system/stack): a finished check refreshes the page for whoever may
+  // read it. The signal carries no data — the page refetches under its own key.
+  'platform.softwareStack': { permission: 'softwareStack.view' },
   'platform.notificationTemplate': { permission: 'notificationTemplate.view' },
   'platform.file': { permission: 'file.view' },
   'platform.fileCategory': { permission: 'fileCategory.manage' },

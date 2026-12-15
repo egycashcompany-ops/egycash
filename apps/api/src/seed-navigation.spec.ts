@@ -105,7 +105,8 @@ describe('the seeded navigation catalog', () => {
     // 167 → 168: «عهدة السلاح», after «رخص السلاح» in Security (SEC-7).
     // 168 → 169: «تحديد موقف الموظفين», the status officer's worklist, after «تسويات الحضور» in HR
     //   (attendance-status-officers-design.md §4.9).
-    expect(rows).toHaveLength(169);
+    // 169 → 170: «البرمجيات والإصدارات», last in the administration group (/system/stack).
+    expect(rows).toHaveLength(170);
   });
 
   /**

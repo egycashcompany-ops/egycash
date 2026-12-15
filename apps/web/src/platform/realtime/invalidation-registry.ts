@@ -857,6 +857,8 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'platform.fileCategory': [['platform', 'fileCategories']],
   'platform.auditLog': [['platform', 'audit-logs']],
   'platform.activityLog': [['platform', 'activity-logs']],
+  // «البرمجيات والإصدارات»: the worker's end of a check (no payload, no audit row of its own).
+  'platform.softwareStack': [['platform', 'stack']],
 };
 
 /** Every prefix the registry can touch — the reconnect sweep invalidates exactly these. */

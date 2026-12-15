@@ -100,6 +100,23 @@ downloadable PDF is skipped.
 | `RAILPACK_DEPLOY_APT_PACKAGES` | `chromium fonts-noto fonts-noto-color-emoji` (installs the browser + Arabic-capable Noto fonts into the deploy image) |
 | `CHROMIUM_PATH` | `/usr/bin/chromium` |
 
+**worker only — outbound to three public hosts (no variable):** the software check behind
+«البرمجيات والإصدارات» (`/system/stack`) runs in the **worker** — nightly at 01:20 UTC, two minutes
+after a deploy that changed what is installed, and on «فحص الآن» — and asks `registry.npmjs.org`,
+`pypi.org` and `endoflife.date` for latest releases, advisories and end-of-support dates, sending
+package names and versions only
+([ADR-045](../03-decisions/ADR-045-software-stack-checks-reach-public-registries.md)). Nothing to
+set: those hosts are allowed by the check's own policy, not by
+`OUTBOUND_HTTP_ALLOWLIST`, and the npm version the page shows comes from `npm_config_user_agent`,
+which npm itself sets for `npm run start`. Where the worker cannot reach them, the page reads
+«لم يُفحص» and still shows what is installed. To turn the check off, pause the scheduled task
+`platform.softwareStack.check` (`scheduledTask.manage`, `POST
+/api/v1/platform/scheduled-tasks/platform.softwareStack.check/pause`): no nightly run, no run after
+a deploy, and «فحص الآن» refused until it is resumed. Both services' build runs
+`npm run build -w apps/api`, which regenerates the page's manifest from the lockfile: keep that
+command if the build settings move out of `railway.json`
+([design](../12-planning/system-stack-page.md) §13).
+
 ## 4. First boot
 
 1. Deploy both services; **app** reports healthy on `/health/ready`.

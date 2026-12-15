@@ -521,6 +521,18 @@ export const ErrorCodes = {
    * screen's last-run line will show.
    */
   ATM_MAIL_POLL_BUSY: 'ATM_MAIL_POLL_BUSY',
+  /**
+   * «فحص الآن» on «البرمجيات والإصدارات» (/system/stack) while a check is already waiting or
+   * running — the nightly one, a deploy's, or another person's. One check at a time, and that one's
+   * result is what the page shows in a moment.
+   */
+  SOFTWARE_STACK_CHECK_BUSY: 'SOFTWARE_STACK_CHECK_BUSY',
+  /**
+   * «فحص الآن» while the scheduled task `platform.softwareStack.check` is paused. The pause is the
+   * operator's off switch for every check the page or a deploy would start; resuming the task (or
+   * its explicit run-now) is the way back.
+   */
+  SOFTWARE_STACK_CHECK_PAUSED: 'SOFTWARE_STACK_CHECK_PAUSED',
 
   // ── ATM efficiency register (docs/12-planning/atm-efficiency-register.md) ─────────────────────
   /** D6: the machine code already has an OPEN custody period somewhere in the company. */

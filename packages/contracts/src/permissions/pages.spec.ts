@@ -140,10 +140,12 @@ describe('the platform registry as it actually stands', () => {
 
   // ADR-032 added the delegation page and its one key. ADR-017's 2026-11-03 amendment added
   // `branch.changeCode` («عايزك تسمحلى أغير كود الفرع»), on the branches page. The active users
-  // page («المستخدمين النشطين») added one page and its one key, `activeUser.view`.
-  it('declares 18 pages for 69 permissions', () => {
-    expect(platformPages).toHaveLength(18);
-    expect(platformPermissions).toHaveLength(69);
+  // page («المستخدمين النشطين») added one page and its one key, `activeUser.view`. The software
+  // and versions page («البرمجيات والإصدارات») added one page and two keys, `softwareStack.view`
+  // and `softwareStack.check`.
+  it('declares 19 pages for 71 permissions', () => {
+    expect(platformPages).toHaveLength(19);
+    expect(platformPermissions).toHaveLength(71);
     expect(platformPermissions.find((p) => p.key === 'branch.changeCode')?.pageId).toBe('platform.branches');
   });
 
@@ -156,6 +158,19 @@ describe('the platform registry as it actually stands', () => {
     expect(platformPages.find((p) => p.id === 'platform.active-users')?.route).toBe(
       '/system/active-users',
     );
+  });
+
+  // Its own resource and its own page: the list is the system's attack surface. Neither key is
+  // break-glass — `authorize()` notes break-glass on every pass, so every view would raise the
+  // alarm — and the two roles that hold them by default already carry mandatory two-factor.
+  it('places `softwareStack.view` and `softwareStack.check` alone on the software page', () => {
+    const onPage = platformPermissions.filter((p) => p.pageId === 'platform.stack');
+    expect(onPage.map((p) => p.key)).toEqual(['softwareStack.view', 'softwareStack.check']);
+    for (const permission of onPage) {
+      expect(permission.moduleId, permission.key).toBe('platform');
+      expect(permission.breakGlass, permission.key).toBeUndefined();
+    }
+    expect(platformPages.find((p) => p.id === 'platform.stack')?.route).toBe('/system/stack');
   });
 
   // The unassigned set is an explicit answer, not a gap, so it is pinned by name. Adding a

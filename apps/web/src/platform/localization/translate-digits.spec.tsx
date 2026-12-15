@@ -229,7 +229,7 @@ const IDENTIFIER_SITES: Readonly<Record<string, readonly string[]>> = {
     "t('atm.prep.voidedSerial', { serial: serialText(hit.line.serial) })",
   ],
   'modules/it/pages/FingerprintMachinesPage.tsx': [
-    "t('it.fp.move.otherAlgorithm', { v: String(m.fpVersion ?? '?') })",
+    "t('it.fp.move.otherAlgorithm', { v: String(m.fpVersion) })",
   ],
   // MONEY: a banknote's face value is an amount, Latin for every reader (decision 3).
   'modules/atm/components/settlements/CapturePanel.tsx': ["d: String(slot?.denomination ?? '—'),"],

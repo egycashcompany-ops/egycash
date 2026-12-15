@@ -36,7 +36,7 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { HistoryIcon, LockIcon, PlusIcon, SwapIcon, UsersIcon } from '../../../shared/ui/icons';
 import { SideLayer } from '../../../shared/ui/SideLayer';
 import { cn } from '../../../shared/lib/cn';
-import { formatDateTime, formatNumber, toReaderNumeral } from '../../../shared/lib/format';
+import { formatDateTime, formatNumber, formatPercent, toReaderNumeral } from '../../../shared/lib/format';
 import {
   useActivity,
   useAddMachine,
@@ -216,7 +216,9 @@ export const FingerprintMachinesPage = (): JSX.Element => {
   const presses = usePresses();
   const run = async (kind: 'sync' | 'set_time', m: ItFpMachineDto) => {
     try {
-      await presses.press(`${kind}:${m.key}`, () => command.mutateAsync({ kind, machineKey: m.key }));
+      await presses.press(`${kind}:${m.key}`, () =>
+        command.mutateAsync({ kind, machineKey: m.key }),
+      );
       toast.success(t('it.fp.toast.queued'), t('it.fp.toast.queuedHint', { machine: m.name }));
     } catch (e) {
       toastFailure(e, t, locale);
@@ -323,7 +325,7 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                     label: t('it.fp.x.kpi.full'),
                     value: machines.filter(isFull).length,
                     tone: machines.some(isFull) ? 'warn' : 'ok',
-                    hint: t('it.fp.x.kpi.fullHint'),
+                    hint: t('it.fp.x.kpi.fullHint', { pct: formatPercent(80, locale) }),
                     pressed: show === 'full',
                     onPress: () => showAndGo('full'),
                   },
@@ -948,7 +950,7 @@ export const MoveDialog = ({
     if (!m.serverOnline) return t('it.fp.state.offline');
     if (from !== null && m.key === from.machineKey) return t('it.fp.mv.theirMachine');
     if (from?.fpVersion != null && m.fpVersion != null && m.fpVersion !== from.fpVersion)
-      return t('it.fp.move.otherAlgorithm', { v: m.fpVersion });
+      return t('it.fp.move.otherAlgorithm', { v: String(m.fpVersion) });
     return null;
   };
 

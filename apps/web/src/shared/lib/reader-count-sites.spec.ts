@@ -81,7 +81,7 @@ const SITES: Readonly<Record<string, readonly string[]>> = {
     '{ count: group.noWorkingHoursCount },',
   ],
   'modules/it/components/fp-leavers.tsx': [
-    '{toReaderNumeral(y.year, locale)} ({formatNumber(y.count, locale)})',
+    '{toReaderNumeral(Number(year), locale)} ({formatNumber(count, locale)})',
   ],
   // HR attendance's figures (S3) and the ATM live timer (S4).
   'modules/hr/attendance/views/EmployeeQuickView.tsx': [

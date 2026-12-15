@@ -11,6 +11,7 @@
 //   node scripts/render-fingerprint-art.mjs
 //
 // Chrome is found in its usual places; CHROME_PATH and WEB_URL override.
+import { Buffer } from 'node:buffer';
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';

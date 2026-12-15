@@ -162,7 +162,8 @@ describe('«Sync now» and its bar', () => {
 });
 
 describe('the wiring, pinned', () => {
-  const signal = source('fp-signal.tsx');
+  const floor = source('fp-floor.tsx');
+  const tickets = floor.slice(floor.indexOf('export const Tickets'), floor.indexOf('export const', floor.indexOf('export const Tickets') + 1));
   const panel = source('fp-branches.tsx');
   const page = source('../pages/FingerprintMachinePage.tsx');
   const network = source('../pages/FingerprintMachinesPage.tsx');
@@ -183,20 +184,16 @@ describe('the wiring, pinned', () => {
   });
 
   it('on the machine’s own page, «Try again» is guarded but leaves the bar to «Sync now»', () => {
-    expect(page).toMatch(/<IssueList items=\{issues\} showMachine=\{false\} syncBar=\{false\}/u);
-    const issues = signal.slice(signal.indexOf('export const IssueList'));
-    expect(issues).toMatch(
-      /syncBar \? \( <SyncAction [^]*?\) : \( <SyncButton m=\{m\} small pressing=\{pressing\(`sync:\$\{m\.key\}`\)\}/u,
-    );
+    expect(page).toMatch(/<Tickets issues=\{issues\} [^]*?pressing=\{presses\.pressing\} [^]*? here t=\{t\} \/>/u);
+    // «Things to fix» (Tickets): the guarded button, with no bar of its own.
+    expect(tickets).toContain('<SyncButton m={m} small pressing={pressing(`sync:${m.key}`)} onSync={() => onSync(m)}>');
+    expect(tickets).not.toMatch(/<SyncAction /u);
   });
 
   it('«Try again» in «Things to fix» is the same guarded button, on both pages', () => {
-    const issues = signal.slice(signal.indexOf('export const IssueList'));
-    expect(issues).toContain(
-      '<SyncAction m={m} small pressing={pressing(`sync:${m.key}`)} onSync={() => onSync(m)}',
-    );
+    expect(tickets).toMatch(/a\.fix === 'sync' && m && canOperate && m\.serverOnline && m\.role !== 'enroll' \? \( <SyncButton /u);
     for (const p of [page, network])
-      expect(p).toMatch(/<IssueList [^]*?now=\{now\} t=\{t\} locale=\{locale\} \/>/u);
+      expect(p).toMatch(/<Tickets issues=\{[a-zA-Z]+\} [^]*?pressing=\{presses\.pressing\}/u);
   });
 
   it('follows an open sync every 2 seconds and stops once it has ended', () => {

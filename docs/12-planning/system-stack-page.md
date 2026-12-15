@@ -757,8 +757,12 @@ error copy for `SOFTWARE_STACK_CHECK_BUSY` and `SOFTWARE_STACK_CHECK_PAUSED` is 
   update), merged by shared ids. Severities from osv.dev would add a host (§13).
 - **R11 — the Chromium probe** launches the browser once a run in the worker, 20 s at most, only
   when `CHROMIUM_PATH` is set.
-- **R12 — formatting and secret scanning of the generated file.** It is in `.prettierignore`;
-  versions carry no long digit runs.
+- **R12 — formatting and secret scanning of the generated file.** It is in `.prettierignore`.
+  The pull request's secret scan read a `caniuse-lite` version (1.0. followed by eight digits) as
+  an Egyptian mobile: its dotted groups join to ten digits. That package changes version every
+  few weeks, so the owner approved (2026-12-15) a path entry in
+  `scripts/check-secrets.allowlist.json` for this one generated file and the `mobile` rule only.
+  The file holds package names and versions, nothing else; every other rule still judges it.
 - **R13 — the React row.** `react` is tracked on endoflife.date by major. If the site lists React 18
   as ended, the row reads «انتهى الدعم» and «يجب الترقية: انتهى الدعم», which ranks above its other
   facts. If that is not the reading wanted, removing `eol` from the `react` row makes support

@@ -1,4 +1,4 @@
-import { type ClientSession, type FilterQuery, Types } from 'mongoose';
+import { type ClientSession, type QueryFilter, Types } from 'mongoose';
 import { BaseRepository, type ListParams } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
 import {
@@ -318,9 +318,11 @@ class FleetVehicleRepository extends BaseRepository<FleetVehicleDoc> {
 
   /**
    * «عاوز الفرع اللى العربيه متعينه عليه مش الفرع اللى فيه الصيانه» — the car's «الفرع», for the
-   * visits on one page: the same one-lookup shape as `operationIdsByIds`, deleted cars included (a
-   * scrapped car's visits are still history, and its branch is still the one `idsInBranches`
-   * files them under). A car with no branch on file maps to `null`.
+   * rows on one page (the visits of «الصيانة», the readings of «العدادات») and for the one car of a
+   * single answer (a visit, a recorded or a corrected reading): the same one-lookup shape as
+   * `operationIdsByIds`, deleted cars included (a scrapped car's rows are still history, and its
+   * branch is still the one `idsInBranches` files them under). A car with no branch on file maps to
+   * `null`.
    */
   async branchIdsByIds(ids: readonly string[]): Promise<Map<string, string | null>> {
     if (ids.length === 0) return new Map();
@@ -586,21 +588,36 @@ class FleetVehicleRepository extends BaseRepository<FleetVehicleDoc> {
   }
 
   /**
-   * Every ACTIVE live car the maintenance alarm projects (FR-3) — its id, code and make, nothing
-   * else — in ONE read.
+   * Every ACTIVE live car the maintenance alarm projects (FR-3) — its id, code, make and branch,
+   * nothing else — in ONE read. The branch is the car's «الفرع» today, which the alarms board names
+   * and filters (owner 2026-12-08: «عاوز الفرع اللى العربيه متعينه عليه»).
    *
    * It used to page through `list()` a hundred cars at a time: one round trip per page, each with a
    * `countDocuments` beside it that nobody read, and every field of every car carried across to use
    * three. Unpaged on purpose — the projection is the whole active fleet by definition, a few hundred
-   * rows of three fields. In `list()`'s own default order (newest first, `_id` closing a tie), so the
+   * rows of four fields. In `list()`'s own default order (newest first, `_id` closing a tie), so the
    * projection's rows come back in the order they always have.
    */
-  async activeForAlarm(): Promise<{ _id: Types.ObjectId; code: string; typeId: Types.ObjectId }[]> {
+  async activeForAlarm(): Promise<
+    {
+      _id: Types.ObjectId;
+      code: string;
+      typeId: Types.ObjectId;
+      branchId?: Types.ObjectId | null;
+    }[]
+  > {
     return this.model
       .find(this.baseFilter(undefined, { status: 'active' }))
-      .select({ code: 1, typeId: 1 })
+      .select({ code: 1, typeId: 1, branchId: 1 })
       .sort({ createdAt: -1, _id: -1 })
-      .lean<{ _id: Types.ObjectId; code: string; typeId: Types.ObjectId }[]>()
+      .lean<
+        {
+          _id: Types.ObjectId;
+          code: string;
+          typeId: Types.ObjectId;
+          branchId?: Types.ObjectId | null;
+        }[]
+      >()
       .exec();
   }
 
@@ -752,7 +769,7 @@ const escaped = (term: string): RegExp =>
   new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
 
 /** Substring search over the four physical identifiers at once (design §2.1 list page). */
-export const vehicleSearchFilter = (term: string): FilterQuery<FleetVehicleDoc> => {
+export const vehicleSearchFilter = (term: string): QueryFilter<FleetVehicleDoc> => {
   const rx = escaped(term);
   return {
     $or: [{ code: rx }, { plateNumber: rx }, { chassisNumber: rx }, { motorNumber: rx }],
@@ -766,7 +783,7 @@ export const vehicleSearchFilter = (term: string): FilterQuery<FleetVehicleDoc> 
 export const vehicleIdentifierFilter = (
   field: 'code' | 'plateNumber' | 'chassisNumber' | 'motorNumber',
   term: string,
-): FilterQuery<FleetVehicleDoc> => ({ [field]: escaped(term) }) as FilterQuery<FleetVehicleDoc>;
+): QueryFilter<FleetVehicleDoc> => ({ [field]: escaped(term) }) as QueryFilter<FleetVehicleDoc>;
 
 /**
  * THE WHOLE REGISTRY FILTER, as one pure function — every control on the bar, in one place.
@@ -799,8 +816,8 @@ export const vehicleListFilter = (
     | 'licenseExpiryMonths'
     | 'search'
   >,
-): FilterQuery<FleetVehicleDoc> => {
-  const clauses: FilterQuery<FleetVehicleDoc>[] = [];
+): QueryFilter<FleetVehicleDoc> => {
+  const clauses: QueryFilter<FleetVehicleDoc>[] = [];
   // The status is a word, the other five are ids — same shape, different cast.
   if (query.status !== undefined) clauses.push({ status: { $in: [...query.status] } });
   for (const [values, field] of [

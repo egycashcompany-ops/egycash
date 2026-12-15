@@ -1,5 +1,5 @@
 import { ADMINISTRATION_MAX_LIST_ATTACHMENTS } from '@ecms/contracts';
-import { Types, type FilterQuery, type UpdateQuery } from 'mongoose';
+import { Types, type QueryFilter, type UpdateQuery } from 'mongoose';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { collectionReady } from '../../shared/collection-ready';
 import { floorFrom, highestCodePipeline, SUPPLIER_CODE_SERIES } from '../../shared/document-number';
@@ -10,7 +10,7 @@ import {
 } from './supplier.model';
 
 /** Every live row but `exceptId` — the row being edited never clashes with itself. */
-const others = (exceptId: string | undefined): FilterQuery<AdministrationSupplierDoc> =>
+const others = (exceptId: string | undefined): QueryFilter<AdministrationSupplierDoc> =>
   exceptId === undefined ? {} : { _id: { $ne: new Types.ObjectId(exceptId) } };
 
 /** The list's last slot: while it is empty, the list holds fewer than the bound (§11.4). */
@@ -109,7 +109,7 @@ class AdministrationSupplierRepository extends BaseRepository<AdministrationSupp
   private async linkWrite(
     id: string,
     version: number,
-    condition: FilterQuery<AdministrationSupplierDoc>,
+    condition: QueryFilter<AdministrationSupplierDoc>,
     change: UpdateQuery<AdministrationSupplierDoc>,
     by: string,
   ): Promise<AdministrationSupplierDoc | null> {
@@ -122,7 +122,7 @@ class AdministrationSupplierRepository extends BaseRepository<AdministrationSupp
           ...this.writeConditions(),
         }),
         { ...change, $set: { updatedBy: new Types.ObjectId(by) }, $inc: { __v: 1 } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<AdministrationSupplierDoc>()
       .exec();

@@ -3,11 +3,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   ATTENDANCE_DAY_FLAGS,
+  ATTENDANCE_DECISION_TYPES,
+  ATTENDANCE_DISPLAY_LABELS,
+  ATTENDANCE_DISPLAY_STATUSES,
   ATTENDANCE_FEED_FIELDS,
   AttendancePeriodFrozenPayloadV1,
   ATTENDANCE_DAY_STATUSES,
   ATTENDANCE_PUNCH_DIRECTIONS,
   ATTENDANCE_PUNCH_SOURCES,
+  CreateAttendanceDecisionSchema,
   CreateAttendanceRegularizationObject,
   CreateAttendanceRegularizationSchema,
   CreateShiftSchema,
@@ -18,10 +22,11 @@ import {
   ImportPunchesSchema,
   QueuedAttendanceRegularizationSchema,
   RecomputeAttendanceDaysSchema,
+  displayStatusOf,
 } from './hr-attendance.js';
 
 describe('closed vocabularies', () => {
-  it('pins the thirteen day statuses of §2 — one enum, one value per day', () => {
+  it('pins the day statuses of §2 — one enum, one value per day', () => {
     // `checkedIn` is a deliberate contract change (owner ruling, 2026-11-17). The branch devices
     // show 70–90% of employees scan on arrival and never scan out, so a check-in with no
     // check-out is the ordinary working day here; it used to derive as `incomplete`, which is
@@ -52,6 +57,11 @@ describe('closed vocabularies', () => {
     // `checkedOut` is the fifteenth: a Check-out with no Check-in that day, «انصراف فقط». It used to
     // derive as `checkedIn`, which put the leaving time in the «حضور» column. A presence like
     // `checkedIn`, priced the same, so no payroll figure moves.
+    //
+    // `substituteDay` and `mission` are the sixteenth and seventeenth, two answers a status officer
+    // gives for a day nobody punched (P-ATT-SO). «بدل» is a day off in place of a worked one,
+    // payroll-neutral like `dayOff`; «مأمورية» is work away from the post, an attended day by the
+    // owner's ruling (E-1). Both come only from a decision, never from the punches.
     expect([...ATTENDANCE_DAY_STATUSES]).toEqual([
       'present',
       'checkedIn',
@@ -68,7 +78,31 @@ describe('closed vocabularies', () => {
       'dayOff',
       'noSchedule',
       'noRecord',
+      'substituteDay',
+      'mission',
     ]);
+  });
+
+  it('pins the decision types — the three outright answers sit before `revoke`', () => {
+    expect([...ATTENDANCE_DECISION_TYPES]).toEqual([
+      'markPresent',
+      'markAbsent',
+      'editTimes',
+      'markRest',
+      'markSubstitute',
+      'markMission',
+      'revoke',
+    ]);
+  });
+
+  it('shows the two new statuses as themselves, in both languages', () => {
+    // A «بدل» is not folded into «يوم راحة» the way `weekend` is: the owner keeps the two apart.
+    expect(displayStatusOf('substituteDay')).toBe('substituteDay');
+    expect(displayStatusOf('mission')).toBe('mission');
+    expect(ATTENDANCE_DISPLAY_STATUSES).toContain('substituteDay');
+    expect(ATTENDANCE_DISPLAY_STATUSES).toContain('mission');
+    expect(ATTENDANCE_DISPLAY_LABELS.substituteDay).toEqual({ ar: 'بدل', en: 'Substitute day' });
+    expect(ATTENDANCE_DISPLAY_LABELS.mission).toEqual({ ar: 'مأمورية', en: 'Mission' });
   });
 
   it('pins sources, directions and flags', () => {
@@ -148,13 +182,15 @@ describe('closed vocabularies', () => {
       // assignment is measured against their department before the company pattern.
       'hr.attendance.departmentHours',
     ]);
-    // §9 names five notification templates; these are the module's own five.
+    // §9 names five notification templates; the status officers' morning count is the sixth
+    // (attendance-status-officers-design.md §4.7).
     expect(Object.values(HrAttendanceTemplates)).toEqual([
       'hr.attendance.regularizationSubmitted',
       'hr.attendance.regularizationDecided',
       'hr.attendance.overtimeApproved',
       'hr.attendance.absenceRecorded',
       'hr.attendance.missingCheckout',
+      'hr.attendance.statusOfficerDaysWaiting',
     ]);
   });
 
@@ -363,5 +399,138 @@ describe('the regularization client request id', () => {
       QueuedAttendanceRegularizationSchema.safeParse({ ...filing, clientRequestId: 'nope' })
         .success,
     ).toBe(false);
+  });
+});
+
+// The manager and HR decision body (P-ATT-SO §4.4): the three outright answers carry no times, as
+// `markAbsent` does, and only «بدل» names the day it replaces — never the day itself (E-7).
+describe('the day decision body', () => {
+  const EMPLOYEE = '0123456789abcdef01234567';
+  const base = { employeeId: EMPLOYEE, workDate: '2026-11-03', reason: 'settled by HR' };
+  const issuesOf = (result: { success: boolean; error?: { issues: { path: unknown[] }[] } }) =>
+    (result.error?.issues ?? []).map((issue) => issue.path.join('.'));
+
+  it('accepts a rest day, a mission and a «بدل» without times', () => {
+    expect(CreateAttendanceDecisionSchema.safeParse({ ...base, type: 'markRest' }).success).toBe(
+      true,
+    );
+    expect(CreateAttendanceDecisionSchema.safeParse({ ...base, type: 'markMission' }).success).toBe(
+      true,
+    );
+    const substitute = CreateAttendanceDecisionSchema.parse({
+      ...base,
+      type: 'markSubstitute',
+      substituteFor: '2026-10-31',
+    });
+    expect(substitute.substituteFor?.toISOString()).toBe('2026-10-31T00:00:00.000Z');
+  });
+
+  it('refuses times on every type that decides the day outright', () => {
+    for (const type of ['markAbsent', 'markRest', 'markSubstitute', 'markMission']) {
+      const result = CreateAttendanceDecisionSchema.safeParse({
+        ...base,
+        type,
+        inAt: '2026-11-03T07:00:00.000Z',
+        ...(type === 'markSubstitute' ? { substituteFor: '2026-10-31' } : {}),
+      });
+      expect(result.success, type).toBe(false);
+      expect(issuesOf(result), type).toEqual(['inAt']);
+      const departure = CreateAttendanceDecisionSchema.safeParse({
+        ...base,
+        type,
+        outAt: '2026-11-03T15:00:00.000Z',
+        ...(type === 'markSubstitute' ? { substituteFor: '2026-10-31' } : {}),
+      });
+      expect(departure.success, type).toBe(false);
+    }
+  });
+
+  it('still requires an arrival on markPresent and editTimes', () => {
+    expect(
+      issuesOf(CreateAttendanceDecisionSchema.safeParse({ ...base, type: 'markPresent' })),
+    ).toEqual(['inAt']);
+    expect(
+      CreateAttendanceDecisionSchema.safeParse({
+        ...base,
+        type: 'markPresent',
+        inAt: '2026-11-03T07:00:00.000Z',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('requires the replaced day on «بدل», and refuses it equal to the work date', () => {
+    expect(
+      issuesOf(CreateAttendanceDecisionSchema.safeParse({ ...base, type: 'markSubstitute' })),
+    ).toEqual(['substituteFor']);
+    expect(
+      issuesOf(
+        CreateAttendanceDecisionSchema.safeParse({
+          ...base,
+          type: 'markSubstitute',
+          substituteFor: '2026-11-03',
+        }),
+      ),
+    ).toEqual(['substituteFor']);
+    // The same calendar day sent as an instant is still the same day.
+    expect(
+      issuesOf(
+        CreateAttendanceDecisionSchema.safeParse({
+          ...base,
+          type: 'markSubstitute',
+          substituteFor: '2026-11-03T00:00:00.000Z',
+        }),
+      ),
+    ).toEqual(['substituteFor']);
+    // Coerced as they are, these would each be 1 January 1970: a replaced day nobody chose. `null`
+    // is the DTO's «no replaced day», so a client may well send it back.
+    for (const substituteFor of [null, 0, '']) {
+      const result = CreateAttendanceDecisionSchema.safeParse({
+        ...base,
+        type: 'markSubstitute',
+        substituteFor,
+      });
+      expect(result.success, String(substituteFor)).toBe(false);
+      expect(issuesOf(result), String(substituteFor)).toEqual(['substituteFor']);
+    }
+    // A Date, as the web's dialog builds it, is still a date.
+    expect(
+      CreateAttendanceDecisionSchema.safeParse({
+        ...base,
+        type: 'markSubstitute',
+        substituteFor: new Date('2026-10-31'),
+      }).success,
+    ).toBe(true);
+  });
+
+  it('refuses the replaced day on every other type', () => {
+    for (const [type, extra] of [
+      ['markAbsent', {}],
+      ['markRest', {}],
+      ['markMission', {}],
+      ['markPresent', { inAt: '2026-11-03T07:00:00.000Z' }],
+      ['editTimes', { inAt: '2026-11-03T07:00:00.000Z', outAt: '2026-11-03T15:00:00.000Z' }],
+    ] as const) {
+      const result = CreateAttendanceDecisionSchema.safeParse({
+        ...base,
+        type,
+        ...extra,
+        substituteFor: '2026-10-31',
+      });
+      expect(result.success, type).toBe(false);
+      expect(issuesOf(result), type).toEqual(['substituteFor']);
+    }
+  });
+
+  it('never takes `source` or `revoke` from the body', () => {
+    expect(
+      CreateAttendanceDecisionSchema.safeParse({
+        ...base,
+        type: 'markRest',
+        source: 'statusOfficer',
+      }).success,
+    ).toBe(false);
+    expect(CreateAttendanceDecisionSchema.safeParse({ ...base, type: 'revoke' }).success).toBe(
+      false,
+    );
   });
 });

@@ -8,7 +8,7 @@
 // It never throws into the event bus. A provider outage, a bad filter, a full disk — none of it
 // may fail the delivery of a business event to its other consumers (ADR-018 decision 4: automation
 // is strictly downstream and degrades alone).
-import { type AutomationFilter, type EventEnvelope } from '@ecms/contracts';
+import { type AutomationFilter, type EventEnvelope, integer, zod3Number } from '@ecms/contracts';
 import { type Types } from 'mongoose';
 import { z } from 'zod';
 import { logger } from '../../../infrastructure/logging/logger';
@@ -32,11 +32,12 @@ export const AUTOMATION_TRIGGER_JOB = 'automation.trigger';
 const TriggerJobSchema = z.object({
   eventId: z.string().min(1),
   eventName: z.string().min(1),
-  schemaVersion: z.number().int().min(1).default(1),
+  schemaVersion: zod3Number().check(integer()).min(1).default(1),
   occurredAt: z.coerce.date().default(() => new Date()),
   requestId: z.string().optional(),
-  payload: z.unknown(),
-  depth: z.number().int().min(0).default(0),
+  // Optional: zod 3 let an `unknown` key be absent; zod 4 requires it unless optional.
+  payload: z.unknown().optional(),
+  depth: zod3Number().check(integer()).min(0).default(0),
 });
 export type TriggerJob = z.infer<typeof TriggerJobSchema>;
 

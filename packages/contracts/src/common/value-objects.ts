@@ -1,6 +1,7 @@
 // Shared value objects (Review R8) — the single implementation used by every
 // feature (Users now; Applicant/Employee later). One Zod schema per value object.
 import { z } from 'zod';
+import { validBeforeTransform, zod3Transform } from './zod-compat.js';
 import { LocalizedStringSchema } from './localized.js';
 
 // ── PersonName ──────────────────────────────────────────────────────────────
@@ -40,14 +41,19 @@ export const normalizeEgyptianPhone = (raw: string): string | null => {
   return EG_MOBILE_LOCAL.test(local) ? local : null;
 };
 
-export const PhoneNumberSchema = z.string().transform((raw, ctx) => {
-  const normalized = normalizeEgyptianPhone(raw);
-  if (normalized === null) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'invalid Egyptian mobile number' });
-    return z.NEVER;
-  }
-  return normalized;
-});
+export const PhoneNumberSchema = z
+  .string()
+  .check(validBeforeTransform())
+  .transform(
+    zod3Transform((raw: string, ctx) => {
+      const normalized = normalizeEgyptianPhone(raw);
+      if (normalized === null) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'invalid Egyptian mobile number' });
+        return z.NEVER;
+      }
+      return normalized;
+    }),
+  );
 export type PhoneNumber = z.infer<typeof PhoneNumberSchema>;
 
 // ── Address ─────────────────────────────────────────────────────────────────
@@ -146,6 +152,7 @@ export const parseNationalId = (raw: string): NationalIdParts | null => {
 // same number, and the record must never keep two encodings of one identity.
 export const NationalIdSchema = z
   .string()
+  .check(validBeforeTransform())
   .transform((value) => asciiDigits(value.trim()))
   .refine((value) => parseNationalId(value) !== null, {
     message: 'invalid Egyptian national ID',

@@ -198,6 +198,15 @@ export const SecurityEmployeesPage = (): JSX.Element => {
 
   const columns: Column<SecurityEmployeeDto>[] = [
     {
+      key: 'name',
+      header: t('security.employees.columns.name'),
+      sortable: true,
+      render: (row) => row.fullNameAr,
+    },
+    {
+      // The code sits IMMEDIATELY after the name, here and in every other security register
+      // («خليه عمود لوحده بعد الاسم في كل الجداول», 2026-12-13): the name is what a reader looks
+      // for and the code is what they check it against, so the two have to be read together.
       key: 'code',
       header: t('security.employees.columns.code'),
       sortable: true,
@@ -206,12 +215,6 @@ export const SecurityEmployeesPage = (): JSX.Element => {
           {row.code}
         </span>
       ),
-    },
-    {
-      key: 'name',
-      header: t('security.employees.columns.name'),
-      sortable: true,
-      render: (row) => row.fullNameAr,
     },
     {
       key: 'status',
@@ -286,6 +289,8 @@ export const SecurityEmployeesPage = (): JSX.Element => {
     {
       key: 'address',
       header: t('security.employees.columns.address'),
+      // A written address, so it wraps where every other cell on this row does not.
+      className: 'whitespace-normal',
       render: (row) => row.address ?? DASH,
     },
     {
@@ -461,6 +466,9 @@ export const SecurityEmployeesPage = (): JSX.Element => {
             onSortChange={changeSort}
             empty={t('security.employees.empty')}
             stickyHead
+            /* Every cell on one line, each column as wide as what it holds — «كل حاجه تاخد
+               مساحتها», 2026-12-13. The columns that hold a sentence say so for themselves. */
+            nowrap
           />
         </div>
         {data !== undefined && data.meta.totalItems > 0 && (

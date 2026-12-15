@@ -7,6 +7,7 @@
 //
 // Left-to-right like the sheet (`dir="ltr"`, DEC-19); the frame, tooltip and labels are the ones
 // charts 1–2 use (`BarChart.tsx`).
+import { useAppSelector } from '../../../../store';
 import { useT } from '../../../../platform/localization/useT';
 import { cn } from '../../../../shared/lib/cn';
 import {
@@ -26,6 +27,7 @@ import {
 
 export const GroupedBarChart = ({ section }: { section: ReportGroupedSection }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   const layout = groupedChartLayout(section.groups, section.series.length);
   const { active, setActive, frame } = useActiveBar(layout.marks.length);
   const seriesCount = section.series.length;
@@ -73,7 +75,7 @@ export const GroupedBarChart = ({ section }: { section: ReportGroupedSection }):
       title={section.title}
       summary={t('atm.registerReport.chartSummary', {
         title: section.title,
-        total: reportCount(section.total),
+        total: reportCount(section.total, locale),
       })}
       layout={layout}
       labels={section.groups.map((group) => ({ key: group.key, text: group.label, strong: false }))}
@@ -118,7 +120,7 @@ export const GroupedBarChart = ({ section }: { section: ReportGroupedSection }):
               textAnchor="middle"
               className={cn(VALUE_TEXT, 'text-[10px]')}
             >
-              {reportCount(mark.value)}
+              {reportCount(mark.value, locale)}
             </text>
           </g>
         );

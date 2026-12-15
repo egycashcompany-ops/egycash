@@ -31,7 +31,7 @@ import { Card, CardBody, CardHeader } from '../../../../shared/ui/Card';
 import { LoadingState } from '../../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../../shared/ui/states/ErrorState';
 import { toast } from '../../../../shared/ui/toast/toast-store';
-import { formatDate, localized } from '../../../../shared/lib/format';
+import { localized } from '../../../../shared/lib/format';
 import { openPrintDocument } from '../../../../shared/lib/print-window';
 import { useHealedGroupKeys } from '../../../../shared/lib/useHealedGroupKeys';
 import {
@@ -46,7 +46,7 @@ import { columnsOf, pickDepartment, placesAfter, type PlaceChange } from '../lib
 import { DepartmentTiles } from '../components/DepartmentTiles';
 import { ChartBoard, type ChartActions } from '../components/ChartBoard';
 import { PrintChartDialog } from '../components/PrintChartDialog';
-import { buildChartPrintHtml } from '../lib/chart-print';
+import { chartPaperHtml } from '../lib/chart-print';
 import {
   AddJobDialog,
   AddSectionDialog,
@@ -172,23 +172,9 @@ export const OrgChartPage = (): JSX.Element => {
 
   /** One landscape sheet per department, from the chart on the page (§2.4). */
   const print = (chosen: readonly OrgChartDepartmentDto[]): void => {
-    const html = buildChartPrintHtml({
-      pages: chosen.map((d) => ({ department: d, columns: columnsOf(d, jobs) })),
-      locale,
-      printedOn: formatDate(new Date(), locale),
-      labels: {
-        company: t('organization.chart.printCompany'),
-        structureOf: (name) => t('organization.chart.structureOf', { name }),
-        inBranches: (n) => t('organization.chart.inBranches', { n }),
-        sectionsCount: (n) => t('organization.chart.sectionsCount', { n }),
-        noSections: t('organization.chart.noSections'),
-        jobsCount: (n) => t('organization.chart.jobsCount', { n }),
-        direct: t('organization.chart.direct'),
-        noJobs: t('organization.chart.noJobs'),
-        printedOn: (date) => t('organization.chart.printedOn', { date }),
-        documentTitle: t('organization.chart.title'),
-      },
-    });
+    // A paper is Latin for everyone, whoever prints it: built, its printed-on day included,
+    // inside `withLatinFigures` (`chartPaperHtml`).
+    const html = chartPaperHtml({ chosen, jobs, locale, t });
     // Opened inside the click: a tab opened later is one a popup blocker refuses.
     if (openPrintDocument(html) === null) toast.error(t('organization.chart.popupBlocked'));
     else close();

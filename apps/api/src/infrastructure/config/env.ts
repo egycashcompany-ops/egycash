@@ -1,6 +1,14 @@
 // Environment configuration, validated at boot (ADR-007).
 // Misconfiguration fails the boot with a readable report instead of a runtime mystery.
 import { z } from 'zod';
+import {
+  integer,
+  utf16Min,
+  zod3Url,
+  zod3Issues,
+  validBeforeTransform,
+  zod3CoercedNumber,
+} from '@ecms/contracts';
 
 /**
  * The seed accounts' dev passwords — published here and in `.env.example` since 2026-07, so they
@@ -13,7 +21,7 @@ export const PUBLISHED_SEED_PASSWORDS = Object.freeze({
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  PORT: zod3CoercedNumber().check(integer()).min(1).max(65535).default(3000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
 
   MONGO_URI: z
@@ -27,8 +35,12 @@ const EnvSchema = z.object({
    * `available: false`, which is the pre-existing behaviour. Set it only where the offline
    * `nid-ocr` container actually runs, e.g. `http://nid-ocr:8099`.
    */
-  NATIONAL_ID_OCR_URL: z.string().url().optional(),
-  NATIONAL_ID_OCR_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(20_000),
+  NATIONAL_ID_OCR_URL: z.string().check(zod3Url()).optional(),
+  NATIONAL_ID_OCR_TIMEOUT_MS: zod3CoercedNumber()
+    .check(integer())
+    .min(1000)
+    .max(120_000)
+    .default(20_000),
   /** The sidecar's `OCR_ACCESS_CODE`, when it runs locked (its LAN mode); sent as `X-Access-Code`. */
   NATIONAL_ID_OCR_ACCESS_CODE: z.string().optional(),
 
@@ -49,7 +61,11 @@ const EnvSchema = z.object({
   // 45 s since 2026-11-13: the mailbox listing that took a few seconds took over twenty that day,
   // and every reading was cut off before its answer came. The reader's lease follows this value
   // (mail-poll.service.ts `LEASE_TTL_SECONDS`), so a longer wait never lets two readings overlap.
-  ATM_MAIL_GRAPH_TIMEOUT_MS: z.coerce.number().int().min(1000).max(120_000).default(45_000),
+  ATM_MAIL_GRAPH_TIMEOUT_MS: zod3CoercedNumber()
+    .check(integer())
+    .min(1000)
+    .max(120_000)
+    .default(45_000),
 
   /**
    * ClamAV, the scanner behind the files service's `virusScan` extension point (Security
@@ -62,8 +78,8 @@ const EnvSchema = z.object({
    * its scan and sits at `pending` until the limit is raised.
    */
   CLAMAV_HOST: z.string().default(''),
-  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
-  CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1000).max(600_000).default(60_000),
+  CLAMAV_PORT: zod3CoercedNumber().check(integer()).min(1).max(65535).default(3310),
+  CLAMAV_TIMEOUT_MS: zod3CoercedNumber().check(integer()).min(1000).max(600_000).default(60_000),
 
   /**
    * Outbound HTTP policy (Security Architecture §4, SSRF). Every request the api makes leaves
@@ -82,6 +98,7 @@ const EnvSchema = z.object({
   OUTBOUND_HTTP_ALLOW_PRIVATE: z
     .enum(['true', 'false'])
     .default('false')
+    .check(validBeforeTransform())
     .transform((v) => v === 'true'),
 
   /**
@@ -109,6 +126,7 @@ const EnvSchema = z.object({
   AUTOMATION_ENABLED: z
     .enum(['true', 'false'])
     .default('false')
+    .check(validBeforeTransform())
     .transform((v) => v === 'true'),
   /**
    * Live entity-change signals over the existing Socket.IO server (ADR-029). Off restores
@@ -118,6 +136,7 @@ const EnvSchema = z.object({
   REALTIME_ENABLED: z
     .enum(['true', 'false'])
     .default('true')
+    .check(validBeforeTransform())
     .transform((v) => v === 'true'),
   /** Which provider to construct when enabled. The trigger path to `n8n` lands at A-5. */
   AUTOMATION_PROVIDER: z.enum(['null', 'n8n']).default('null'),
@@ -127,23 +146,23 @@ const EnvSchema = z.object({
   // declines to register and the null provider stays active — so an environment that has not
   // wired n8n behaves exactly as before.
   /** Base URL of the n8n instance, e.g. `https://n8n.example.up.railway.app`. No trailing slash. */
-  N8N_BASE_URL: z.string().url().optional(),
+  N8N_BASE_URL: z.string().check(zod3Url()).optional(),
   /** API key sent as `X-N8N-API-KEY`. Absent = unauthenticated calls (dev / open webhooks only). */
   N8N_API_KEY: z.string().min(1).optional(),
   /** Per-request budget. A stuck n8n must not hold a worker; the dispatch degrades instead. */
-  N8N_TIMEOUT_MS: z.coerce.number().int().min(100).max(120_000).default(30_000),
+  N8N_TIMEOUT_MS: zod3CoercedNumber().check(integer()).min(100).max(120_000).default(30_000),
   /** Transport-failure retries INSIDE one dispatch (BullMQ retries the job on top of this). */
-  N8N_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+  N8N_MAX_RETRIES: zod3CoercedNumber().check(integer()).min(0).max(5).default(2),
   /**
    * Deployment secret the per-workflow webhook signature is derived from (design §2.2), letting n8n
    * reject a trigger that did not come from ECMS. Optional: absent, triggers are sent unsigned,
    * which is the A-5 behaviour and the right trade for a private-network n8n.
    */
-  N8N_WEBHOOK_SECRET: z.string().min(16).optional(),
+  N8N_WEBHOOK_SECRET: z.string().check(utf16Min(16)).optional(),
 
-  JWT_ACCESS_SECRET: z.string().min(16).default('dev-only-access-secret-change-me'),
-  JWT_ACCESS_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
-  REFRESH_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
+  JWT_ACCESS_SECRET: z.string().check(utf16Min(16)).default('dev-only-access-secret-change-me'),
+  JWT_ACCESS_TTL_SECONDS: zod3CoercedNumber().check(integer()).min(60).max(3600).default(900),
+  REFRESH_TTL_DAYS: zod3CoercedNumber().check(integer()).min(1).max(90).default(7),
   // The inactivity window is not a variable: it is the setting `auth.session.idleMinutes`
   // («الدخول وكلمات المرور» on the settings page). A `SESSION_IDLE_MINUTES` left in an environment
   // is ignored.
@@ -163,8 +182,12 @@ const EnvSchema = z.object({
    * account, the one-time token, the session — and are fixed in `auth.routes.ts` and
    * `auth.service.ts`; these only stop one machine from spraying many accounts or sessions.
    */
-  AUTH_RATE_LIMIT_PER_IP: z.coerce.number().int().min(10).max(100_000).default(200),
-  AUTH_REFRESH_RATE_LIMIT_PER_IP: z.coerce.number().int().min(60).max(100_000).default(1500),
+  AUTH_RATE_LIMIT_PER_IP: zod3CoercedNumber().check(integer()).min(10).max(100_000).default(200),
+  AUTH_REFRESH_RATE_LIMIT_PER_IP: zod3CoercedNumber()
+    .check(integer())
+    .min(60)
+    .max(100_000)
+    .default(1500),
   /**
    * FAILED sign-ins allowed PER CLIENT IP per 5 minutes: an unknown identifier or a wrong password.
    * Once an address has used them up, every sign-in from it is refused until the window ends.
@@ -179,15 +202,21 @@ const EnvSchema = z.object({
    * sign-in answers whether an identifier exists (`AUTH_IDENTIFIER_UNKNOWN`, an owner decision —
    * see `authService.login`) and a guessed account gets its own per-account bucket.
    */
-  AUTH_FAILED_LOGIN_LIMIT_PER_IP: z.coerce.number().int().min(10).max(100_000).default(30),
+  AUTH_FAILED_LOGIN_LIMIT_PER_IP: zod3CoercedNumber()
+    .check(integer())
+    .min(10)
+    .max(100_000)
+    .default(30),
   COOKIE_SECURE: z
     .enum(['true', 'false'])
     .default('false')
+    .check(validBeforeTransform())
     .transform((v) => v === 'true'),
 
   CORS_ORIGINS: z
     .string()
     .default('http://localhost:5173')
+    .check(validBeforeTransform())
     .transform((v) =>
       v
         .split(',')
@@ -202,7 +231,7 @@ const EnvSchema = z.object({
    */
   INDEX_SYNC_MODE: z.enum(['report', 'apply']).default('report'),
   SENTRY_DSN: z.string().default(''),
-  SLOW_QUERY_MS: z.coerce.number().int().min(1).default(200),
+  SLOW_QUERY_MS: zod3CoercedNumber().check(integer()).min(1).default(200),
 
   /**
    * Single-service deployment (Railway guide): path of the built web bundle to serve
@@ -219,6 +248,7 @@ const EnvSchema = z.object({
   BASE_PATH: z
     .string()
     .default('')
+    .check(validBeforeTransform())
     .transform((v) => {
       const trimmed = v.trim().replace(/\/+$/, '');
       if (trimmed === '' || trimmed === '/') return '';
@@ -230,7 +260,7 @@ const EnvSchema = z.object({
   STORAGE_LOCAL_ROOT: z.string().default('./storage'),
   /** Injected by Railway when a volume is attached; falls back to STORAGE_LOCAL_ROOT. */
   RAILWAY_VOLUME_MOUNT_PATH: z.string().default(''),
-  STORAGE_SIGNING_SECRET: z.string().min(16).default('dev-only-file-signing-secret'),
+  STORAGE_SIGNING_SECRET: z.string().check(utf16Min(16)).default('dev-only-file-signing-secret'),
   /**
    * Hand the browser the object store's OWN presigned URL instead of this app's signed endpoint.
    *
@@ -249,11 +279,12 @@ const EnvSchema = z.object({
   STORAGE_PRESIGNED_URLS: z
     .enum(['true', 'false'])
     .default('false')
+    .check(validBeforeTransform())
     .transform((v) => v === 'true'),
-  SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+  SIGNED_URL_TTL_SECONDS: zod3CoercedNumber().check(integer()).min(30).max(3600).default(300),
   /** Absolute base URL of the api — used to build app-signed download URLs. */
-  API_PUBLIC_URL: z.string().url().default('http://localhost:3000'),
-  MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(500).default(25),
+  API_PUBLIC_URL: z.string().check(zod3Url()).default('http://localhost:3000'),
+  MAX_UPLOAD_MB: zod3CoercedNumber().check(integer()).min(1).max(500).default(25),
   S3_BUCKET: z.string().default(''),
   S3_REGION: z.string().default('us-east-1'),
   S3_ACCESS_KEY_ID: z.string().default(''),
@@ -265,12 +296,13 @@ const EnvSchema = z.object({
 
   // ── Notifications (Sprint 3.3) ────────────────────────────────────────────
   SMTP_HOST: z.string().default('localhost'),
-  SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(1025),
+  SMTP_PORT: zod3CoercedNumber().check(integer()).min(1).max(65535).default(1025),
   SMTP_USER: z.string().default(''),
   SMTP_PASSWORD: z.string().default(''),
   SMTP_SECURE: z
     .enum(['true', 'false'])
     .default('false')
+    .check(validBeforeTransform())
     .transform((v) => v === 'true'),
   NOTIFICATIONS_EMAIL_FROM: z.string().default('EGYCASH <no-reply@ecms.local>'),
 
@@ -294,7 +326,7 @@ const EnvSchema = z.object({
 
   // ── Credentials delivery (auth design §12 R3/R9) ──────────────────────────
   /** Absolute base URL of the web app — the login link in credential messages. */
-  WEB_PUBLIC_URL: z.string().url().default('http://localhost:5173'),
+  WEB_PUBLIC_URL: z.string().check(zod3Url()).default('http://localhost:5173'),
   /**
    * The WebAuthn relying-party ID passkeys are bound to (ADR-035). Empty = the host of
    * WEB_PUBLIC_URL, which is right unless the app must share passkeys with a parent domain. Bound
@@ -321,6 +353,14 @@ const EnvSchema = z.object({
   CHROMIUM_PATH: z.string().default(''),
 
   /**
+   * Set BY NPM, never by an operator: `npm run` puts `npm/10.9.2 node/v22.… linux x64 …` here for
+   * the script it starts, and Railway starts the api with `npm run start -w apps/api`. The software
+   * page (/system/stack) reads the npm version out of it. Empty when the process was started
+   * without npm (`node dist/server.js` by hand): the page then says the version was not reported.
+   */
+  npm_config_user_agent: z.string().default(''),
+
+  /**
    * Accounts confined to the HR module (see `hr-only-access.ts`): comma-separated EMAILS or
    * USERNAMES — the two identifiers this system holds unique.
    *
@@ -344,6 +384,7 @@ const EnvSchema = z.object({
   HR_ONLY_ALLOW_NAME_IDENTIFIERS: z
     .enum(['true', 'false'])
     .default('false')
+    .check(validBeforeTransform())
     .transform((v) => v === 'true'),
 
   /**
@@ -360,6 +401,7 @@ const EnvSchema = z.object({
   HR_PROVISION_MISSING_LOGINS: z
     .enum(['true', 'false'])
     .default('true')
+    .check(validBeforeTransform())
     .transform((v) => v === 'true'),
 
   /**
@@ -368,14 +410,14 @@ const EnvSchema = z.object({
    * with either of them, so a production seed needs both set, to values of its own.
    */
   SEED_ADMIN_EMAIL: z.string().email().default('admin@ecms.local'),
-  SEED_ADMIN_PASSWORD: z.string().min(8).default(PUBLISHED_SEED_PASSWORDS.admin),
+  SEED_ADMIN_PASSWORD: z.string().check(utf16Min(8)).default(PUBLISHED_SEED_PASSWORDS.admin),
   SEED_HR_EMAIL: z.string().email().default('hr@ecms.local'),
-  SEED_HR_PASSWORD: z.string().min(8).default(PUBLISHED_SEED_PASSWORDS.hr),
+  SEED_HR_PASSWORD: z.string().check(utf16Min(8)).default(PUBLISHED_SEED_PASSWORDS.hr),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
 if (!parsed.success) {
-  const report = parsed.error.issues
+  const report = zod3Issues(parsed.error.issues)
     .map((issue) => `  ${issue.path.join('.')}: ${issue.message}`)
     .join('\n');
   throw new Error(`Environment validation failed:\n${report}`);

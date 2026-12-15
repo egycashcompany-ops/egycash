@@ -54,8 +54,11 @@ let app: Express;
 // 162 → 164: ATM's crew board and «القادة والأخصائيون» (atm-crew-board.md §11.1).
 // 164 → 165: «مهمات الموظفين», after «شبكة أجهزة البصمة» in IT (it-employee-tasks-design.md).
 // 165 → 166: «إضافي السائقين», right after «التمامات» in Fleet.
-// 166 → 167: «عهدة السلاح», after «رخص السلاح» in Security (SEC-7).
-const SEEDED_APPLICATIONS = 167;
+// 166 → 167: «الطاقم الثابت للصراف الآلي», right after ATM's crew board (atm-crew-board.md §22.10.2).
+// 167 → 168: «عهدة السلاح», after «رخص السلاح» in Security (SEC-7).
+// 168 → 169: «تحديد موقف الموظفين», the status officer's worklist, after «تسويات الحضور» in HR.
+// 169 → 170: «البرمجيات والإصدارات», last in Administration (/system/stack).
+const SEEDED_APPLICATIONS = 170;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -238,8 +241,9 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/it/employee-tasks');
     // SA-1 appends the System Administration users screen to the Administration group; SA-3 adds
     // the roles and permission-registry screens beside it; P8 adds system settings; P10 adds the
-    // notification-template catalog; P11 adds the two log streams; Attendance AT-1 adds the two
-    // shift-administration screens to the HR group.
+    // notification-template catalog; P11 adds the two log streams; «البرمجيات والإصدارات» adds
+    // the software list last; Attendance AT-1 adds the two shift-administration screens to the HR
+    // group.
     expect(routes).toContain('/system/users');
     expect(routes).toContain('/system/active-users');
     expect(routes).toContain('/system/roles');
@@ -249,10 +253,14 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/system/notification-templates');
     expect(routes).toContain('/system/audit');
     expect(routes).toContain('/system/activity');
+    expect(routes).toContain('/system/stack');
     expect(routes).toContain('/attendance/shifts');
     expect(routes).toContain('/attendance/assignments');
     expect(routes).toContain('/attendance/daily');
     expect(routes).toContain('/attendance/regularizations');
+    // «مسؤولو المواقف» part 5: the status officer's worklist (attendance-status-officers-design.md
+    // §4.9).
+    expect(routes).toContain('/attendance/status-decisions');
     // D13 — the phone check-in's three HR screens: the areas, the registered phones, the refused
     // attempts. The employee's own card has no row; it is on the welcome page.
     expect(routes).toContain('/attendance/areas');
@@ -326,6 +334,8 @@ describe('seed → password login (regression)', () => {
     // The crew board and «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md §11.1).
     expect(routes).toContain('/atm/crew-board');
     expect(routes).toContain('/atm/crew-roles');
+    // «الطاقم الثابت للصراف الآلي» (atm-crew-board.md §22.10.2).
+    expect(routes).toContain('/atm/standing-crew');
     // P-HR-REQ — the request to hire, beside the offer it may end in.
     expect(routes).toContain('/job-requisitions');
     // Administrative Affairs' Phase 1 screens (P1a.W, P1b.W) and its purchase requests (P2.W1).
@@ -346,17 +356,17 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/security/equipment');
     expect(routes).toContain('/security/incidents');
     expect(routes).toContain('/security/dashboard');
-    // 34 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
-    //   + 20 (ATM) + 6 (Administrative Affairs) + 12 (Administration) + 1 (Compliance and Risks)
+    // 35 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
+    //   + 21 (ATM) + 6 (Administrative Affairs) + 13 (Administration) + 1 (Compliance and Risks)
     //   + 11 (Security Administration)
-    //   = 167 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
-    //   (it-employee-tasks-design.md); ATM 20 since its crew board and «القادة والأخصائيون»
-    //   (atm-crew-board.md §11.1); HR 34 since the phone check-in’s three screens
-    //   (D13), Administration 12 since «الرسائل التلقائية»; Administrative
-    //   Affairs' five Phase 1 rows (four in P1a.W, the suppliers in P1b.W) and its purchase-request
-    //   register (P2.W1); Operations 19 since
-    //   «الشحنات المسلَّمة» (Round 33 B); Security Administration 11 since «عهدة السلاح»
-    //   (SEC-7). Re-counted from `seed-navigation.ts`, because an
+    //   = 170 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
+    //   (it-employee-tasks-design.md); ATM 21 since its crew board, «القادة والأخصائيون»
+    //   (atm-crew-board.md §11.1) and «الطاقم الثابت للصراف الآلي» (§22.10.2); HR 35 since the
+    //   phone check-in’s three screens (D13) and «تحديد موقف الموظفين», Administration 13 since
+    //   «الرسائل التلقائية» and «البرمجيات والإصدارات»; Administrative Affairs' five Phase 1 rows
+    //   (four in P1a.W, the suppliers in P1b.W) and its purchase-request register (P2.W1);
+    //   Operations 19 since «الشحنات المسلَّمة» (Round 33 B); Security Administration 11 since
+    //   «عهدة السلاح» (SEC-7). Re-counted from `seed-navigation.ts`, because an
     //   earlier breakdown said 103 while the constant beside it said 116 — it had
     //   drifted by fourteen rows and nothing added it up, which is the exact failure the note
     //   above it was written about. A breakdown that does not sum to the constant is worse than

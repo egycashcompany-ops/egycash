@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAppSelector } from '../../store';
+import { selectDigits } from '../../store/digitsSlice';
 import { bootstrapSession } from '../auth/api';
 import { LoginPage } from '../auth/LoginPage';
 import { ActivationPage } from '../auth/ActivationPage';
@@ -45,6 +46,8 @@ const FleetRoutes = lazy(() => import('../../modules/fleet/routes'));
 const OperationsRoutes = lazy(() => import('../../modules/operations/routes'));
 const AtmRoutes = lazy(() => import('../../modules/atm/routes'));
 const ItRoutes = lazy(() => import('../../modules/it/routes'));
+// A download of its own: these pages open without the rest of IT, and show their own skeleton.
+const FingerprintRoutes = lazy(() => import('../../modules/it/fingerprint-routes'));
 const AdministrationRoutes = lazy(() => import('../../modules/administration/routes'));
 const ComplianceRoutes = lazy(() => import('../../modules/compliance/routes'));
 const SecurityRoutes = lazy(() => import('../../modules/security/routes'));
@@ -79,12 +82,23 @@ const AccountRoutes = lazy(() => import('../account/routes'));
 const AppShell = lazy(() => import('../layout/AppShell').then((m) => ({ default: m.AppShell })));
 const NotificationRoutes = lazy(() => import('../notifications/routes'));
 
+/**
+ * The page's language, direction and digits.
+ *
+ * «الأرقام» is selected HERE, at the root, on purpose: the shared formatters read the reader's
+ * digits at call time (`shared/lib/format`), so a change needs nothing but a re-render — and
+ * selecting it in `App` re-renders the whole tree below it, the shell and the open screen
+ * included, without remounting anything (no form loses what was typed). The `data-digits` stamp
+ * is for the record and for styling; nothing reads it back.
+ */
 const useDirection = (): void => {
   const { locale, dir } = useAppSelector((state) => state.locale);
+  const digits = useAppSelector(selectDigits);
   useEffect(() => {
     document.documentElement.lang = locale;
     document.documentElement.dir = dir;
-  }, [locale, dir]);
+    document.documentElement.dataset.digits = digits;
+  }, [locale, dir, digits]);
 };
 
 // Subpath deployments: the router mirrors Vite's base (BASE_URL is '/' at the root).
@@ -128,8 +142,11 @@ export const App = (): JSX.Element => {
     void reconnect.afterBootstrap(data ?? null);
   }, [status, isFetched, data]);
 
+  // React Router 7 wraps every location update in React.startTransition unless told otherwise.
+  // Kept synchronous, as on version 6: IdleSessionGuard's flushSync (sign-out and navigation in
+  // one render) and the filter boxes bound to the address depend on it.
   return (
-    <BrowserRouter basename={BASENAME}>
+    <BrowserRouter basename={BASENAME} useTransitions={false}>
       {/* Renders nothing — holds the realtime socket while a session is signed in (ADR-029). */}
       <RealtimeProvider />
       {/* The offline copy's reconnect (§3.8): the reason screen of a wipe, and the sheet over an
@@ -463,6 +480,17 @@ export const App = (): JSX.Element => {
                 }
               >
                 <AtmRoutes />
+              </Suspense>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/it/fingerprint-machines/*"
+          element={
+            <RequireAuth>
+              {/* A moment at most (the frame and a skeleton), so the empty canvas and no spinner. */}
+              <Suspense fallback={<div className="min-h-screen bg-slate-50 dark:bg-slate-950" />}>
+                <FingerprintRoutes />
               </Suspense>
             </RequireAuth>
           }

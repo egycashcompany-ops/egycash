@@ -611,10 +611,10 @@ describe('violations — the list and the rollup take the set; the digest splits
 
   it('a collected fine is out of every owed figure', async () => {
     const fine = await FleetViolationModel.findOne({ driverName: 'محمد من الدفتر' }).exec();
-    await FleetViolationModel.updateOne({ _id: fine?._id }, { $set: { collected: true } }).exec();
+    await FleetViolationModel.updateOne({ _id: fine?._id as Types.ObjectId }, { $set: { collected: true } }).exec();
     const digest = await fleetViolationService.yearDigest({ year: 2026, filter: {} });
     expect(digest.drivers.unlinked).toEqual({ amount: 0, count: 0 });
-    await FleetViolationModel.updateOne({ _id: fine?._id }, { $set: { collected: false } }).exec();
+    await FleetViolationModel.updateOne({ _id: fine?._id as Types.ObjectId }, { $set: { collected: false } }).exec();
   });
 });
 

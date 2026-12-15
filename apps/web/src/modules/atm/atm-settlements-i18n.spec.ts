@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  ATM_BAG_CASSETTES,
   ATM_LAYOUT_IMPORT_FLAGS,
   ATM_LAYOUT_IMPORT_MODES,
   ATM_LAYOUT_IMPORT_OUTCOMES,
@@ -176,9 +177,26 @@ describe('Arabic counts (LIVE-8)', () => {
   // («{{n}} ورقة») are not listed: they are hundreds (S-4), and a hundred takes the singular.
   const COUNTED =
     /\{\{\w+\}\}\s*(?:سطور|سطرًا|سطر|ماكينات|ماكينة|شوالات|شوال|خطوط|خطًا|صفوف|صفًا|كاسيتات)/u;
+  // The one count that never varies: «شوالان (4 كاسيتات في الشوال)» — the owner's own sentence
+  // (answer A of 8 December 2026: its figure follows the reader) — takes `ATM_BAG_CASSETTES`, a
+  // constant, and a count of 3–10 takes the plural it is written with.
+  const FIXED_COUNT: Readonly<Record<string, number>> = {
+    'atm.settlement.bags.two': ATM_BAG_CASSETTES,
+  };
 
   it('never puts a count placeholder straight before a counted noun', () => {
-    expect(SETTLEMENT_KEYS.filter((key) => COUNTED.test(translate('ar', key)))).toEqual([]);
+    expect(
+      SETTLEMENT_KEYS.filter((key) => !(key in FIXED_COUNT) && COUNTED.test(translate('ar', key))),
+    ).toEqual([]);
+  });
+
+  it('a fixed count before its noun is one the plural it is written with is right for', () => {
+    for (const [key, count] of Object.entries(FIXED_COUNT)) {
+      // Still a count before its noun — else the exception is not needed.
+      expect(COUNTED.test(translate('ar', key)), key).toBe(true);
+      expect(count, key).toBeGreaterThanOrEqual(3);
+      expect(count, key).toBeLessThanOrEqual(10);
+    }
   });
 
   it('reads a route’s counts as labels, whatever the count', () => {

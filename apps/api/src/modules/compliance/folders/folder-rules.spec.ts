@@ -25,4 +25,9 @@ describe('who may see a folder', () => {
     expect(mayReadFolder(false, A.toUpperCase(), [A])).toBe(true);
     expect(mayReadFolder(false, C, [A, B])).toBe(false);
   });
+
+  it('is never a login that is nobody’s employee', () => {
+    expect(mayReadFolder(false, null, [A, B])).toBe(false);
+    expect(mayReadFolder(true, null, [])).toBe(true);
+  });
 });

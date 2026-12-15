@@ -28,6 +28,8 @@ import { authSlice } from '../../../store/authSlice';
 import { uiSlice } from '../../../store/uiSlice';
 import { translate } from '../../../platform/localization/i18n';
 import { listKey } from '../../../shared/lib/query-keys';
+import { formatDate } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { SecurityWeaponsPage } from './SecurityWeaponsPage';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -151,12 +153,48 @@ const render = (url = '/security/weapons', permissions: string[] = [VIEW]): stri
 
 const ar = (key: string): string => translate('ar', key);
 
+/**
+ * `code` is the heading of the column IMMEDIATELY after the one headed `name`.
+ *
+ * One rule for every security register («خليه عمود لوحده بعد الاسم في كل الجداول», 2026-12-13):
+ * a code inside the name's own cell, under it, or four columns away each answers a different
+ * question. Exactly one `<th` opens between the two headings — the code column's own.
+ */
+const headerFollows = (html: string, name: string, code: string): boolean => {
+  const head = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
+  const nameAt = head.indexOf(name);
+  const codeAt = head.indexOf(code);
+  if (nameAt === -1 || codeAt === -1 || codeAt < nameAt) return false;
+  return head.slice(nameAt, codeAt).split('<th').length - 1 === 1;
+};
+
 describe('«عهدة السلاح» — the register', () => {
+  it('puts the holder code in its own column immediately after their name', () => {
+    // It used to share the holder's cell. One run of text cannot be scanned down a page.
+    const html = render();
+    expect(
+      headerFollows(
+        html,
+        ar('security.weapons.columns.holder'),
+        ar('security.weapons.columns.holderCode'),
+      ),
+    ).toBe(true);
+    expect(html).toContain('9900001');
+  });
+
   it('prints the day the weapon went out, not just who has it', () => {
     // 2021 entered in 2026: the date is what lets the reader judge how old the answer is.
     const html = render();
     expect(html).toContain(ar('security.weapons.columns.since'));
-    expect(html).toContain('٢٠٢١');
+    // «الأرقام»: Latin digits by default, Arabic-Indic for a reader who chose them.
+    expect(html).toContain(formatDate('2021-12-29', 'ar'));
+    expect(html).toContain('2021');
+    expect(html).not.toContain('٢٠٢١');
+    withReaderDigits('arab', () => {
+      const arabic = render();
+      expect(arabic).toContain(formatDate('2021-12-29', 'ar'));
+      expect(arabic).toContain('٢٠٢١');
+    });
   });
 
   it('says «في الخزينة» for a weapon nobody holds', () => {

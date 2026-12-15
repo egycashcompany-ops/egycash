@@ -116,7 +116,7 @@ export const JobOfferDetailPage = (): JSX.Element => {
         </Link>
         <OfferStatusBadge status={o.status} />
         {o.revisionNumber > 0 && (
-          <span className="text-xs text-slate-400">{t('offers.detail.revision', { n: o.revisionNumber })}</span>
+          <span className="text-xs text-slate-400">{t('offers.detail.revision', { n: String(o.revisionNumber) })}</span>
         )}
         <span className="ms-auto">
           <ApplicantLifecycleActions applicantId={o.applicantId} showWithdrawnHint />
@@ -169,7 +169,7 @@ export const JobOfferDetailPage = (): JSX.Element => {
                     .map((rev) => (
                       <li key={rev.revisionNumber} className="border-s-2 border-slate-100 ps-4 dark:border-slate-800">
                         <p className="mb-2 text-xs text-slate-400">
-                          {t('offers.detail.revisionN', { n: rev.revisionNumber })} · {formatDateTime(rev.revisedAt, locale)}
+                          {t('offers.detail.revisionN', { n: String(rev.revisionNumber) })} · {formatDateTime(rev.revisedAt, locale)}
                         </p>
                         <TermsView terms={rev.terms} />
                       </li>

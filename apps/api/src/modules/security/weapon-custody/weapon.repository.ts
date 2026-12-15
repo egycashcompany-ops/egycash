@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
 import { SecurityWeaponModel, type SecurityWeaponDoc } from './weapon.model';
@@ -15,7 +15,7 @@ const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\
  * what makes that one entry rather than "some entry has no return AND some entry is open" — the
  * two read the same in English and differently in Mongo.
  */
-const stateFilter = (state: 'held' | 'free' | undefined): FilterQuery<SecurityWeaponDoc> => {
+const stateFilter = (state: 'held' | 'free' | undefined): QueryFilter<SecurityWeaponDoc> => {
   if (state === undefined) return {};
   const open = { handovers: { $elemMatch: { returnedAt: null } } };
   return state === 'held' ? open : { handovers: { $not: { $elemMatch: { returnedAt: null } } } };
@@ -55,7 +55,7 @@ class SecurityWeaponRepository extends BaseRepository<SecurityWeaponDoc> {
     pageSize: number;
     scope?: ScopeSelector | undefined;
   }): Promise<{ items: SecurityWeaponDoc[]; total: number }> {
-    const clauses: FilterQuery<SecurityWeaponDoc>[] = [];
+    const clauses: QueryFilter<SecurityWeaponDoc>[] = [];
     if (params.search !== undefined && params.search !== '')
       clauses.push({ serial: new RegExp(escapeRegExp(params.search), 'i') });
     // EMPTY IS NOBODY, never everybody — the posture every filter in this codebase takes.
@@ -71,7 +71,7 @@ class SecurityWeaponRepository extends BaseRepository<SecurityWeaponDoc> {
 
     const filter = this.baseFilter(
       params.scope,
-      clauses.length === 0 ? {} : ({ $and: clauses } as FilterQuery<SecurityWeaponDoc>),
+      clauses.length === 0 ? {} : ({ $and: clauses } as QueryFilter<SecurityWeaponDoc>),
     );
     const dir = params.sortDir === 'desc' ? -1 : 1;
     const sort: Record<string, 1 | -1> =

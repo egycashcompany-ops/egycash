@@ -12,7 +12,7 @@ class GoldTransferRepository extends BaseRepository<GoldTransferDoc> {
       .findOneAndUpdate(
         { _id: id, isDeleted: false },
         { $inc: { printCount: 1 }, $set: { lastPrintedAt: now } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<GoldTransferDoc>()
       .exec();

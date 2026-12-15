@@ -5,9 +5,12 @@
 export {
   buildXlsx,
   buildXlsxBook,
+  excelDaySerial,
   sheetName,
   signatureColumns,
   xlsxFilename,
   type XlsxCell,
   type XlsxSheet,
+  type XlsxTableLook,
+  type XlsxTone,
 } from '../../../shared/lib/xlsx-writer';

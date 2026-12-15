@@ -15,6 +15,7 @@ import {
   type Locale,
 } from '@ecms/contracts';
 import { foldIncludes } from '../../../shared/lib/fold';
+import { formatNumber } from '../../../shared/lib/format';
 import { NO_MEMBERSHIP, type Membership } from './map-geometry';
 import { type DraftZone } from './zone-editor';
 
@@ -32,12 +33,12 @@ export const haversineMeters = (
   return 2 * ATM_MAP_EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h)));
 };
 
-/** Kilometres with one decimal, for «تحرّك الموقع {{km}} كم» — in the UI's digits (DM-21). */
+/** Kilometres with one decimal, for «تحرّك الموقع {{km}} كم» — in the reader's digits (DM-21). */
 export const kilometresText = (meters: number, locale: Locale): string =>
-  new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', {
+  formatNumber(Math.round(meters / 100) / 10, locale, {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
-  }).format(Math.round(meters / 100) / 10);
+  });
 
 /**
  * When the map fits itself to what it shows (§8.4 "Default view"): once the data of a branch and

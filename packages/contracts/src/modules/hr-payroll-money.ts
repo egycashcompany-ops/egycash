@@ -23,6 +23,7 @@
 // what order, and at which step the result is rounded are payroll rules, and they arrive with the
 // phase that is given them (PY-3). Inventing them here would be inventing law.
 import { z } from 'zod';
+import { utf16Length, zod3Number } from '../common/zod-compat.js';
 
 /** Storage precision, not a currency's legal subdivision — see the header. */
 export const MONEY_DECIMAL_PLACES = 2;
@@ -131,8 +132,7 @@ export const scaleMinorUnits = (minorUnits: number, factor: number): number => {
  * and a payroll figure this system stored must be the same figure, and the way to say "one and a
  * half piastres is not a thing" is to fail, not to round behind their back.
  */
-export const MoneyAmountSchema = z
-  .number()
+export const MoneyAmountSchema = zod3Number()
   .refine((value) => Number.isFinite(value) && Math.abs(value) <= MONEY_MAX_AMOUNT, {
     message: 'amount out of range',
   })
@@ -145,4 +145,4 @@ export const MoneyAmountSchema = z
  * (`MoneySchema` / `AllowanceSchema` — frozen employee design §7). No parallel currency system:
  * this is that same three-letter code, restated where payroll validates an amount beside it.
  */
-export const MoneyCurrencySchema = z.string().length(3).default('EGP');
+export const MoneyCurrencySchema = z.string().check(utf16Length(3)).default('EGP');

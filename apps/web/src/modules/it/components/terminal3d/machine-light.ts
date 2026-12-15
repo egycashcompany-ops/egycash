@@ -1,4 +1,5 @@
 import { type ItFpMachineDto } from '@ecms/contracts';
+import { LAMP } from '../fp-palette';
 
 export type MachineLight = 'live' | 'online' | 'busy' | 'off' | 'offline';
 
@@ -11,13 +12,13 @@ export const machineLight = (m: ItFpMachineDto): MachineLight => {
   return 'online';
 };
 
-/** The state colours: the terminal's LED, its sensor glow and the page's status pills share them. */
+/** The state colours of the terminal's LED and sensor: the same lamps as every other object. */
 export const LIGHT_COLOR: Record<MachineLight, string> = {
-  live: '#34d399',
-  online: '#38bdf8',
-  busy: '#fbbf24',
-  off: '#94a3b8',
-  offline: '#fb7185',
+  live: LAMP.ok,
+  online: LAMP.ok,
+  busy: LAMP.warn,
+  off: LAMP.idle,
+  offline: LAMP.bad,
 };
 
 /**

@@ -195,24 +195,27 @@ export interface AssigneePlan<A extends { userId: RuleId }> {
 }
 
 /**
- * An edit's assignee list is the WHOLE new list. The guards the schema cannot see: the creator is
- * never an assignee (422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`). The schema already refuses an empty list,
- * more than twenty and the same person twice.
+ * An edit's assignee list is the WHOLE new list: who joins, who leaves and who stays. The creator
+ * may be among them (§14). Only the creator adds themselves: another manager who joined the task
+ * would no longer manage it — an assignee never does, unless they are its creator — so they could
+ * neither undo the edit nor confirm the task (422 `IT_EMPLOYEE_TASK_SELF_ASSIGN`). The schema
+ * already refuses an empty list, more than twenty and the same person twice.
  */
 export const planAssignees = <A extends { userId: RuleId }>(
   current: readonly A[],
   next: readonly string[],
-  creatorId: string | null,
+  by: { callerId: string; creatorId: string | null },
 ): AssigneePlan<A> => {
-  if (creatorId !== null && next.includes(creatorId)) {
+  const wanted = new Set(next);
+  const added = next.filter((id) => !current.some((assignee) => same(assignee.userId, id)));
+  if (by.callerId !== by.creatorId && added.includes(by.callerId)) {
     throw new BusinessRuleError(
-      "the task's creator cannot be one of its assignees",
+      "only the task's creator gives it to themselves",
       ErrorCodes.IT_EMPLOYEE_TASK_SELF_ASSIGN,
     );
   }
-  const wanted = new Set(next);
   return {
-    added: next.filter((id) => !current.some((assignee) => same(assignee.userId, id))),
+    added,
     removed: current.filter((assignee) => !wanted.has(String(assignee.userId))),
     kept: current.filter((assignee) => wanted.has(String(assignee.userId))),
   };

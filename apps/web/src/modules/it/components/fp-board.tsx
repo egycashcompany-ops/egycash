@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type ItFpMachineDto, type ItFpServerDto, type Locale } from '@ecms/contracts';
 import { cn } from '../../../shared/lib/cn';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatNumber, formatPercent } from '../../../shared/lib/format';
 import { machineState } from './terminal3d/machine-light';
 import { CLOCK_WARN_SECONDS, clockText } from './fp-schedule';
 
@@ -108,16 +108,24 @@ const EKG = 'M0 16 H22 L26 13 L29 16 L32 4 L36 28 L39 16 H46 L50 13 L54 16 H70 L
 export const Heartbeat = ({ alive, className }: { alive: boolean; className?: string }): JSX.Element => {
   const visible = usePageVisible();
   return (
-    <svg viewBox="0 0 120 32" className={cn('h-7 w-24 shrink-0', !visible && 'fpb-paused', className)} aria-hidden fill="none" strokeLinecap="round" strokeLinejoin="round">
-      {alive ? (
-        <>
-          <path d={EKG} className="stroke-emerald-500/25 dark:stroke-emerald-400/25" strokeWidth={2} />
-          <path d={EKG} className="fpb-ekg-run stroke-emerald-500 dark:stroke-emerald-400" strokeWidth={2.2} />
-        </>
-      ) : (
-        <path d="M0 16 H120" className="stroke-red-500 dark:stroke-red-400" strokeWidth={2} strokeDasharray="4 5" />
+    <span className={cn('fpb-ekg h-7 w-24 shrink-0', !visible && 'fpb-paused', className)} aria-hidden>
+      <svg viewBox="0 0 120 32" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        {alive ? (
+          <path d={EKG} stroke="var(--fp-ok-mark)" strokeOpacity={0.25} strokeWidth={2} />
+        ) : (
+          <path d="M0 16 H120" stroke="var(--fp-bad-mark)" strokeWidth={2} strokeDasharray="4 5" />
+        )}
+      </svg>
+      {/* The beat: a window sliding over the same trace drawn bright. The trace slides back inside it
+          by as much, so it stands still — and only transforms move, which costs no painting. */}
+      {alive && (
+        <span className="fpb-ekg-win">
+          <svg viewBox="0 0 120 32" fill="none" strokeLinecap="round" strokeLinejoin="round">
+            <path d={EKG} stroke="var(--fp-ok-mark)" strokeWidth={2.2} />
+          </svg>
+        </span>
       )}
-    </svg>
+    </span>
   );
 };
 
@@ -132,7 +140,7 @@ export const memoryPct = (m: ItFpMachineDto): number | null => {
 
 // ── What needs attention ───────────────────────────────────────────────────────────────────────
 
-export type AttentionFix = 'open' | 'sync' | 'clock' | 'link';
+export type AttentionFix = 'open' | 'sync' | 'clock' | 'link' | 'branch';
 export interface Attention {
   key: string;
   tone: 'danger' | 'warning';
@@ -142,6 +150,32 @@ export interface Attention {
   server: ItFpServerDto | null;
   fix: AttentionFix;
 }
+
+/** «جهاز واحد», «جهازان», «3 أجهزة»: one and two have their own words, in Arabic and (for one) in English. */
+export const machinesText = (n: number, t: T, locale: Locale): string =>
+  n === 1 ? t('it.fp.mv.machines1') : n === 2 ? t('it.fp.mv.machines2') : t('it.fp.mv.machinesN', { n: formatNumber(n, locale) });
+
+/**
+ * One line per cause: a branch server that went silent takes all its machines with it, so it is one
+ * problem with a count, not the same sentence once per machine.
+ */
+export const byCause = (issues: Attention[], servers: ItFpServerDto[], t: T, locale: Locale): Attention[] => {
+  const down = new Map<string, Attention[]>();
+  for (const a of issues) {
+    if (a.machine && !a.machine.serverOnline) down.set(a.machine.serverId, [...(down.get(a.machine.serverId) ?? []), a]);
+  }
+  const done = new Set<string>();
+  return issues.flatMap((a) => {
+    const id = a.machine && !a.machine.serverOnline ? a.machine.serverId : null;
+    const server = servers.find((s) => s.serverId === id);
+    if (id === null || !server) return [a];
+    if (done.has(id)) return [];
+    done.add(id);
+    const n = down.get(id)?.length ?? 1;
+    const detail = n > 1 ? `${a.detail} · ${machinesText(n, t, locale)}` : a.detail;
+    return [{ ...a, key: `down:${id}`, what: server.name, detail, machine: null, server, fix: 'branch' as const }];
+  });
+};
 
 /** Only the problems, worst first, each with the action that fixes it. */
 export const attentionFor = (
@@ -166,7 +200,7 @@ export const attentionFor = (
     }
     const pct = memoryPct(m);
     if (pct !== null && pct >= 85) {
-      out.push({ key: `mem:${m.key}`, tone: pct >= 95 ? 'danger' : 'warning', what: m.name, detail: t('it.fp.att.memory', { pct: formatNumber(pct, locale) }), machine: m, server: null, fix: 'open' });
+      out.push({ key: `mem:${m.key}`, tone: pct >= 95 ? 'danger' : 'warning', what: m.name, detail: t('it.fp.att.memory', { pct: formatPercent(pct, locale) }), machine: m, server: null, fix: 'open' });
     }
   }
   return out.sort((a, b) => (a.tone === b.tone ? 0 : a.tone === 'danger' ? -1 : 1));

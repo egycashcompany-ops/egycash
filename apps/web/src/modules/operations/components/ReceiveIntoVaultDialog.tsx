@@ -61,7 +61,12 @@ import { useT } from '../../../platform/localization/useT';
 import { vanCodeText } from '../lib/van-name';
 import { cn } from '../../../shared/lib/cn';
 import { errorMessage } from '../../../shared/lib/errors';
-import { formatAmount, formatBusinessDateTime, fullName } from '../../../shared/lib/format';
+import {
+  formatAmount,
+  formatBusinessDateTime,
+  fullName,
+  toReaderNumeral,
+} from '../../../shared/lib/format';
 import { Input } from '../../../shared/ui/form';
 import { Spinner } from '../../../shared/ui/Spinner';
 import { toast } from '../../../shared/ui/toast/toast-store';
@@ -801,7 +806,8 @@ export const ReceiveIntoVaultDialog = ({
             },
       amount: (value) => formatAmount(value, locale),
       // On paper the counts stand beside money — «1,500 = 300,000» — so they are written in the
-      // money's Latin digits, not the screen's Arabic-Indic counts: one paper, one set of digits.
+      // money's Latin digits, not in the screen's counts, which follow the reader's «الأرقام»
+      // choice: one paper, one set of digits, whoever prints it.
       count: (value) => formatAmount(value, locale),
       when: (iso) => formatBusinessDateTime(iso, locale),
     });
@@ -1141,7 +1147,7 @@ export const ReceiveIntoVaultDialog = ({
                           )}
                         >
                           {/* A multiplier, the same in both languages — legacy's «2×» / «3×». */}
-                          {`${option}×`}
+                          {`${toReaderNumeral(option, locale)}×`}
                         </button>
                       ))}
                     </div>

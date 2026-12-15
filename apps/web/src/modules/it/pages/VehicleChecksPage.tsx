@@ -53,7 +53,7 @@ import {
   WrenchIcon,
 } from '../../../shared/ui/icons';
 import { cn } from '../../../shared/lib/cn';
-import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
+import { formatDate, formatNumber, localized, withLatinFigures } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { saveSheet } from '../../fleet/lib/fleet-sheet';
 import * as api from '../api/it-api';
@@ -235,7 +235,7 @@ const VehicleCheckFilterBar = ({
                 type="button"
                 aria-pressed={on}
                 data-period-option={period}
-                // The default stays off the URL, so a bare arrival still means «آخر ٧ أيام».
+                // The default stays off the URL, so a bare arrival still means «آخر 7 أيام».
                 onClick={() => onPatch({ period: period === '7' ? null : period })}
                 className={cn(
                   'flex-1 whitespace-nowrap px-3 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500/40 sm:flex-none',
@@ -244,7 +244,11 @@ const VehicleCheckFilterBar = ({
                     : 'bg-white text-slate-700 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800',
                 )}
               >
-                {t(`it.vehicleChecks.period.${period}`)}
+                {/* «آخر 7 أيام»: the days are a count, so they are in the reader's digits. */}
+                {t(
+                  `it.vehicleChecks.period.${period}`,
+                  period === 'today' ? undefined : { n: Number(period) },
+                )}
               </button>
             );
           })}
@@ -850,29 +854,34 @@ export const VehicleChecksPage = (): JSX.Element => {
   const allRows = () => gatherRegister(reportsParams, api.listVehicleChecks);
   const exportSheet = async (): Promise<void> => {
     const rows = await allRows();
-    saveSheet({
-      name: t('it.vehicleChecks.title'),
-      serialHeader: t('it.export.serial'),
-      header: vehicleCheckRegisterHeader(t, locale),
-      rows: rows.map((row) => vehicleCheckSheetLine(row, exportContext)),
-    });
+    // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+    withLatinFigures(() =>
+      saveSheet({
+        name: t('it.vehicleChecks.title'),
+        serialHeader: t('it.export.serial'),
+        header: vehicleCheckRegisterHeader(t, locale),
+        rows: rows.map((row) => vehicleCheckSheetLine(row, exportContext)),
+      }),
+    );
   };
   const exportPdf = (): Promise<boolean> =>
     printItRegister(async () => {
       const rows = await allRows();
-      const subtitle = vehicleCheckRegisterSubtitle(t, {
-        ...vehicleCheckRegisterFilters({
-          t,
-          locale,
-          filters,
-          // The list's own days: every day for a car pinned by its id.
-          window: reportsWindow(filters, today),
-          branchName: branchNames,
-          rows,
-        }),
-        asOf: formatDate(new Date().toISOString(), locale),
+      return withLatinFigures(() => {
+        const subtitle = vehicleCheckRegisterSubtitle(t, {
+          ...vehicleCheckRegisterFilters({
+            t,
+            locale,
+            filters,
+            // The list's own days: every day for a car pinned by its id.
+            window: reportsWindow(filters, today),
+            branchName: branchNames,
+            rows,
+          }),
+          asOf: formatDate(new Date().toISOString(), locale),
+        });
+        return vehicleCheckRegisterReport(rows, exportContext, subtitle);
       });
-      return vehicleCheckRegisterReport(rows, exportContext, subtitle);
     }, t('it.export.preparing'));
 
   const overdueTitle = t('it.vehicleChecks.overdue.title', {

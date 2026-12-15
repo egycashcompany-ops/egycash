@@ -3,10 +3,12 @@
 //
 // - `MeDto.offlineEnabled` is OPTIONAL, so a `me` built without it (the web's fixtures, an older
 //   server) still compiles and reads as false; the server fills it on every `me`.
+// - `MeDto.digits` («الأرقام», 8 December 2026) is optional on the same footing: absent reads as
+//   `latn`, the default.
 // - `PasskeyCreationOptionsDto.extensions` asks for PRF at registration, and nothing more: an empty
 //   `prf` object, never an evaluation (that runs on the phone, with its own salt).
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import { type MeDto, type PasskeyCreationOptionsDto } from './auth.js';
+import { type DigitSystem, type MeDto, type PasskeyCreationOptionsDto } from './auth.js';
 
 const ME: MeDto = {
   id: '64b000000000000000000001',
@@ -52,6 +54,19 @@ describe('MeDto.offlineEnabled', () => {
     expectTypeOf<MeDto['offlineEnabled']>().toEqualTypeOf<boolean | undefined>();
     const offered: MeDto = { ...ME, offlineEnabled: true };
     expect(offered.offlineEnabled).toBe(true);
+  });
+});
+
+describe('MeDto.digits', () => {
+  it('is optional: a `me` without it is a MeDto, and reads as Latin', () => {
+    expectTypeOf(ME).toExtend<MeDto>();
+    expect(ME.digits ?? 'latn').toBe('latn');
+  });
+
+  it('is one of the digit systems when present', () => {
+    expectTypeOf<MeDto['digits']>().toEqualTypeOf<DigitSystem | undefined>();
+    const arabic: MeDto = { ...ME, digits: 'arab' };
+    expect(arabic.digits).toBe('arab');
   });
 });
 

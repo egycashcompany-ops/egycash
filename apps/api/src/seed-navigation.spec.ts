@@ -101,8 +101,12 @@ describe('the seeded navigation catalog', () => {
     //   dispatch data (docs/12-planning/atm-crew-board.md §11.1).
     // 164 → 165: «مهمات الموظفين», after «شبكة أجهزة البصمة» in IT (it-employee-tasks-design.md).
     // 165 → 166: «إضافي السائقين», right after «التمامات» in Fleet.
-    // 166 → 167: «عهدة السلاح», after «رخص السلاح» in Security (SEC-7).
-    expect(rows).toHaveLength(167);
+    // 166 → 167: «الطاقم الثابت للصراف الآلي», right after ATM's crew board.
+    // 167 → 168: «عهدة السلاح», after «رخص السلاح» in Security (SEC-7).
+    // 168 → 169: «تحديد موقف الموظفين», the status officer's worklist, after «تسويات الحضور» in HR
+    //   (attendance-status-officers-design.md §4.9).
+    // 169 → 170: «البرمجيات والإصدارات», last in the administration group (/system/stack).
+    expect(rows).toHaveLength(170);
   });
 
   /**
@@ -264,6 +268,16 @@ describe('the seeded navigation catalog', () => {
       atm.findIndex((row) => row.route === '/atm/machines') + 1,
     );
     expect(rows.some((row) => row.route === '/atm/map/unlocated')).toBe(false);
+  });
+
+  it('gives the status officer’s worklist a glyph its two neighbours do not wear', () => {
+    // attendance-status-officers-design.md §10 PR 5: in the collapsed rail, three `clipboard` rows
+    // in a row («الحضور اليومي», «تسويات الحضور», «تحديد موقف الموظفين») cannot be told apart.
+    const hr = rows.filter((row) => row.category === 'HR');
+    const at = hr.findIndex((row) => row.route === '/attendance/status-decisions');
+    expect(hr[at - 1]?.route).toBe('/attendance/regularizations');
+    expect(hr[at]?.icon).toBe('users');
+    expect(hr.slice(at - 2, at).map((row) => row.icon)).not.toContain(hr[at]?.icon);
   });
 
   it('offers the four settlement rows after the Data Report, in this order, each behind its page key', () => {

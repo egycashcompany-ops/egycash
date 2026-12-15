@@ -10,7 +10,7 @@ import { Card, CardBody, CardHeader } from '../../../../../shared/ui/Card';
 import { EmptyState } from '../../../../../shared/ui/states/EmptyState';
 import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
 import { Timeline, type TimelineEntry } from '../../../../../shared/ui/Timeline';
-import { formatDate, formatDateTime } from '../../../../../shared/lib/format';
+import { formatDate, formatDateTime, toReaderNumeral } from '../../../../../shared/lib/format';
 import { useEmployeeIdCardPrints } from '../api/employee-id-card';
 import { IdCardPanel } from './IdCardPanel';
 import { IdCardGlyph } from './IdCardStatusButton';
@@ -97,7 +97,7 @@ const EmployeeIdCardTab = ({ employee }: { employee: EmployeeDto }): JSX.Element
             <IdCardGlyph className="h-7 w-7 shrink-0" />
             <div>
               <p className="text-xs opacity-80">{t('employees.idCard.stats.count')}</p>
-              <p className="text-2xl font-bold tabular-nums">{count}</p>
+              <p className="text-2xl font-bold tabular-nums">{toReaderNumeral(count, locale)}</p>
             </div>
           </div>
           <Stat

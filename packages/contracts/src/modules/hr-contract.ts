@@ -5,6 +5,13 @@
 // immutability (A4), Workflow-compatible approval (A7) and an e-signature-ready signer
 // model (A5). Consumers integrate through the module's query seam + events only (A22).
 import { z } from 'zod';
+import {
+  integer,
+  utf16Max,
+  validBeforeTransform,
+  zod3CoercedNumber,
+  zod3Number,
+} from '../common/zod-compat.js';
 import { asciiDigits, listQuery, objectId, PaginationQuerySchema } from '../common/index.js';
 import { LocalizedStringSchema } from '../common/localized.js';
 
@@ -27,7 +34,7 @@ export const UpdateContractTypeSchema = z
     allowsEndDate: z.boolean().optional(),
     multipleActiveAllowed: z.boolean().optional(),
     status: z.enum(['active', 'archived']).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateContractType = z.infer<typeof UpdateContractTypeSchema>;
@@ -69,7 +76,7 @@ const templatePrintFields = {
   allJobs: z.boolean(),
   jobTitleIds: z.array(objectId()).max(300),
   /** Where it falls in the printed set — smaller first. */
-  printOrder: z.number().int().min(0).max(999),
+  printOrder: zod3Number().check(integer()).min(0).max(999),
 };
 
 /** A version's lifecycle (A17): only `published` versions can generate contracts. */
@@ -83,11 +90,11 @@ export const SignatureBlockSchema = z
     key: z
       .string()
       .min(1)
-      .max(50)
+      .check(utf16Max(50))
       .regex(/^[a-z0-9-]+$/),
-    label: z.string().min(1).max(120),
-    name: z.string().max(120).optional(),
-    title: z.string().max(120).optional(),
+    label: z.string().min(1).check(utf16Max(120)),
+    name: z.string().check(utf16Max(120)).optional(),
+    title: z.string().check(utf16Max(120)).optional(),
   })
   .strict();
 export type SignatureBlock = z.infer<typeof SignatureBlockSchema>;
@@ -95,9 +102,9 @@ export type SignatureBlock = z.infer<typeof SignatureBlockSchema>;
 /** Structured sections (D4) — sanitized rich HTML; placeholders as {{key}} text. */
 export const TemplateSectionsSchema = z
   .object({
-    header: z.string().max(20_000).default(''),
-    body: z.string().min(1).max(200_000),
-    footer: z.string().max(20_000).default(''),
+    header: z.string().check(utf16Max(20_000)).default(''),
+    body: z.string().min(1).check(utf16Max(200_000)),
+    footer: z.string().check(utf16Max(20_000)).default(''),
   })
   .strict();
 export type TemplateSections = z.infer<typeof TemplateSectionsSchema>;
@@ -110,21 +117,24 @@ export type TemplateSections = z.infer<typeof TemplateSectionsSchema>;
 
 /** Template names while drafting — either language may still be blank. */
 const DraftTemplateNameSchema = z
-  .object({ ar: z.string().max(200).default(''), en: z.string().max(200).default('') })
+  .object({
+    ar: z.string().check(utf16Max(200)).default(''),
+    en: z.string().check(utf16Max(200)).default(''),
+  })
   .strict();
 
 /** Sections while drafting — even the body may still be empty. */
 export const DraftTemplateSectionsSchema = z
   .object({
-    header: z.string().max(20_000).default(''),
-    body: z.string().max(200_000).default(''),
-    footer: z.string().max(20_000).default(''),
+    header: z.string().check(utf16Max(20_000)).default(''),
+    body: z.string().check(utf16Max(200_000)).default(''),
+    footer: z.string().check(utf16Max(20_000)).default(''),
   })
   .strict();
 
 /** Signature blocks while drafting — a just-added row has no label yet. */
 export const DraftSignatureBlockSchema = SignatureBlockSchema.extend({
-  label: z.string().max(120).default(''),
+  label: z.string().check(utf16Max(120)).default(''),
 });
 
 export const CreateContractTemplateSchema = z
@@ -155,7 +165,7 @@ export const UpdateContractTemplateSchema = z
     allJobs: templatePrintFields.allJobs.optional(),
     jobTitleIds: templatePrintFields.jobTitleIds.optional(),
     printOrder: templatePrintFields.printOrder.optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateContractTemplate = z.infer<typeof UpdateContractTemplateSchema>;
@@ -345,7 +355,7 @@ const isoDate = () => z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
  * keys from request bodies, so a Record<key, value> can never arrive intact.
  */
 export const ContractOverrideSchema = z
-  .object({ key: z.string().min(1).max(100), value: z.string().max(500) })
+  .object({ key: z.string().min(1).check(utf16Max(100)), value: z.string().check(utf16Max(500)) })
   .strict();
 export type ContractOverride = z.infer<typeof ContractOverrideSchema>;
 const overridesField = () => z.array(ContractOverrideSchema).max(50);
@@ -358,7 +368,7 @@ export const CreateContractSchema = z
     templateId: objectId(),
     startDate: isoDate(),
     endDate: isoDate().nullable().default(null),
-    referenceNumber: z.string().max(100).nullable().default(null),
+    referenceNumber: z.string().check(utf16Max(100)).nullable().default(null),
     /** A3/A16 — per-variable manual values (the validation escape hatch). */
     overrides: overridesField().default([]),
   })
@@ -371,31 +381,33 @@ export const UpdateContractDraftSchema = z
     templateId: objectId().optional(),
     startDate: isoDate().optional(),
     endDate: isoDate().nullable().optional(),
-    referenceNumber: z.string().max(100).nullable().optional(),
+    referenceNumber: z.string().check(utf16Max(100)).nullable().optional(),
     overrides: overridesField().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateContractDraft = z.infer<typeof UpdateContractDraftSchema>;
 
-export const ContractVersionOnlySchema = z.object({ version: z.number().int().min(0) }).strict();
+export const ContractVersionOnlySchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type ContractVersionOnly = z.infer<typeof ContractVersionOnlySchema>;
 
 export const DecideContractApprovalSchema = z
   .object({
     decision: z.enum(['approved', 'rejected']),
-    note: z.string().max(1000).optional(),
-    version: z.number().int().min(0),
+    note: z.string().check(utf16Max(1000)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type DecideContractApproval = z.infer<typeof DecideContractApprovalSchema>;
 
 export const SignContractBlockSchema = z
   .object({
-    key: z.string().min(1).max(50),
-    note: z.string().max(500).optional(),
+    key: z.string().min(1).check(utf16Max(50)),
+    note: z.string().check(utf16Max(500)).optional(),
     evidenceFileId: objectId().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type SignContractBlock = z.infer<typeof SignContractBlockSchema>;
@@ -407,16 +419,16 @@ export const AmendOrRenewContractSchema = z
     startDate: isoDate(),
     endDate: isoDate().nullable().default(null),
     overrides: overridesField().default([]),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type AmendOrRenewContract = z.infer<typeof AmendOrRenewContractSchema>;
 
 export const TerminateContractSchema = z
   .object({
-    reason: z.string().min(1).max(1000),
+    reason: z.string().min(1).check(utf16Max(1000)),
     date: isoDate(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type TerminateContract = z.infer<typeof TerminateContractSchema>;
@@ -425,7 +437,7 @@ export const AddContractAttachmentSchema = z
   .object({
     fileId: objectId(),
     category: ContractAttachmentCategorySchema,
-    label: z.string().min(1).max(200),
+    label: z.string().min(1).check(utf16Max(200)),
   })
   .strict();
 export type AddContractAttachment = z.infer<typeof AddContractAttachmentSchema>;
@@ -438,9 +450,9 @@ export const InlinePreviewTemplateSchema = z
     language: ContractTemplateLanguageSchema,
     sections: z
       .object({
-        header: z.string().max(20_000).default(''),
-        body: z.string().max(200_000).default(''),
-        footer: z.string().max(20_000).default(''),
+        header: z.string().check(utf16Max(20_000)).default(''),
+        body: z.string().check(utf16Max(200_000)).default(''),
+        footer: z.string().check(utf16Max(20_000)).default(''),
       })
       .strict(),
     signatures: z.array(DraftSignatureBlockSchema).max(10).default([]),
@@ -479,7 +491,7 @@ export interface ContractPreviewDto {
 
 export const ListContractsQuerySchema = PaginationQuerySchema.extend({
   /** Free text over contract number, employee name/code, reference number. */
-  search: z.string().max(200).optional(),
+  search: z.string().check(utf16Max(200)).optional(),
   employeeId: objectId().optional(),
   /** Type and status are LISTS — «هنخلي كل الفلترز multi» — each ORed; one value still parses. */
   typeId: listQuery(objectId()),
@@ -488,7 +500,7 @@ export const ListContractsQuerySchema = PaginationQuerySchema.extend({
   startTo: isoDate().optional(),
   endFrom: isoDate().optional(),
   endTo: isoDate().optional(),
-  expiringWithinDays: z.coerce.number().int().min(1).max(365).optional(),
+  expiringWithinDays: zod3CoercedNumber().check(integer()).min(1).max(365).optional(),
 }).strict();
 export type ListContractsQuery = z.infer<typeof ListContractsQuerySchema>;
 
@@ -538,7 +550,7 @@ export interface ContractDto {
 /** The QR's query string: the contract number + the A14 SHA-256 as the key. */
 export const VerifyContractQuerySchema = z
   .object({
-    code: z.string().min(1).max(80),
+    code: z.string().min(1).check(utf16Max(80)),
     key: z.string().regex(/^[a-f0-9]{64}$/),
   })
   .strict();
@@ -558,7 +570,9 @@ export interface ContractVerificationDto {
 
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
 /** Branding lines may be empty (= that element disabled), unlike LocalizedStringSchema. */
-const BrandingTextSchema = z.object({ ar: z.string().max(300), en: z.string().max(300) }).strict();
+const BrandingTextSchema = z
+  .object({ ar: z.string().check(utf16Max(300)), en: z.string().check(utf16Max(300)) })
+  .strict();
 
 export const UpdateContractBrandingSchema = z
   .object({
@@ -568,7 +582,7 @@ export const UpdateContractBrandingSchema = z
     primaryColor: z.string().regex(HEX_COLOR).optional(),
     /** Clear the logo with null; upload sets it via the multipart route. */
     logoFileId: objectId().nullable().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateContractBranding = z.infer<typeof UpdateContractBrandingSchema>;
@@ -697,9 +711,12 @@ const hiringPaperSetting = (field: HiringPaperSettingField) => {
   const def = hiringPaperSettingDef(field);
   return z
     .string()
-    .max(1000)
+    .check(utf16Max(1000))
+    .check(validBeforeTransform())
     .transform(foldHiringPaperSetting)
-    .refine((value) => hiringPaperSettingFits(def, value), { message: hiringPaperSettingRule(def) });
+    .refine((value) => hiringPaperSettingFits(def, value), {
+      message: hiringPaperSettingRule(def),
+    });
 };
 
 /**
@@ -717,7 +734,7 @@ export const SaveHiringPaperSettingsSchema = z
     insuranceAddress: hiringPaperSetting('insuranceAddress'),
     payrollBankName: hiringPaperSetting('payrollBankName'),
     payrollBankCode: hiringPaperSetting('payrollBankCode'),
-    version: z.number().int().min(0).optional(),
+    version: zod3Number().check(integer()).min(0).optional(),
   })
   .strict();
 export type SaveHiringPaperSettings = z.infer<typeof SaveHiringPaperSettingsSchema>;
@@ -795,7 +812,7 @@ export const ContractSupersededPayloadV1 = ContractEventPayloadV1.extend({
 
 export const ContractGeneratedPayloadV1 = ContractEventPayloadV1.extend({
   employeeId: objectId(),
-  contractVersion: z.number().int().min(1),
+  contractVersion: zod3Number().check(integer()).min(1),
 });
 
 export const ContractApprovalDecidedPayloadV1 = ContractEventPayloadV1.extend({
@@ -827,7 +844,11 @@ export const HiringPackRequestSchema = z
      * A28 — only these papers (template keys), from the employee's «طباعة العقد والمستندات» tab.
      * Absent: the whole set, as «مستندات التعيين» prints it.
      */
-    keys: z.array(z.string().min(1).max(100)).min(1).max(60).optional(),
+    keys: z
+      .array(z.string().min(1).check(utf16Max(100)))
+      .min(1)
+      .max(60)
+      .optional(),
   })
   .strict();
 export type HiringPackRequest = z.infer<typeof HiringPackRequestSchema>;
@@ -878,13 +899,15 @@ export interface EmployeePaperDto extends JobPaperDto {
 export const UpdateEmployeePaperValuesSchema = z
   .object({
     overrides: overridesField(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateEmployeePaperValues = z.infer<typeof UpdateEmployeePaperValuesSchema>;
 
 /** One of the employee's papers as it would print now — nothing is made, printed or recorded. */
-export const PreviewEmployeePaperSchema = z.object({ key: z.string().min(1).max(100) }).strict();
+export const PreviewEmployeePaperSchema = z
+  .object({ key: z.string().min(1).check(utf16Max(100)) })
+  .strict();
 export type PreviewEmployeePaper = z.infer<typeof PreviewEmployeePaperSchema>;
 
 export interface PreviewEmployeePaperDto {
@@ -971,19 +994,25 @@ export interface CandidateDraftDto {
 
 export const UpdateCandidateDraftSchema = z
   .object({
-    selected: z.array(z.string().min(1).max(100)).max(60).optional(),
+    selected: z
+      .array(z.string().min(1).check(utf16Max(100)))
+      .max(60)
+      .optional(),
     overrides: overridesField().optional(),
     startDate: isoDate().optional(),
     endDate: isoDate().nullable().optional(),
     hiringDate: isoDate().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateCandidateDraft = z.infer<typeof UpdateCandidateDraftSchema>;
 
 export const RenderCandidatePapersSchema = z
   .object({
-    keys: z.array(z.string().min(1).max(100)).min(1).max(60),
+    keys: z
+      .array(z.string().min(1).check(utf16Max(100)))
+      .min(1)
+      .max(60),
     /** A print keeps the employee code and records the print; a preview changes nothing. */
     print: z.boolean().default(false),
   })
@@ -995,7 +1024,9 @@ export interface RenderCandidatePapersDto {
   draft: CandidateDraftDto;
 }
 
-export const HireCandidateSchema = z.object({ version: z.number().int().min(0) }).strict();
+export const HireCandidateSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type HireCandidate = z.infer<typeof HireCandidateSchema>;
 
 export interface HireCandidateDto {
@@ -1037,7 +1068,10 @@ export const RenderCandidateBulkSchema = z
         z
           .object({
             offerId: objectId(),
-            keys: z.array(z.string().min(1).max(100)).min(1).max(60),
+            keys: z
+              .array(z.string().min(1).check(utf16Max(100)))
+              .min(1)
+              .max(60),
           })
           .strict(),
       )
@@ -1084,7 +1118,10 @@ export const RenderEmployeeBulkSchema = z
         z
           .object({
             employeeId: objectId(),
-            keys: z.array(z.string().min(1).max(100)).min(1).max(60),
+            keys: z
+              .array(z.string().min(1).check(utf16Max(100)))
+              .min(1)
+              .max(60),
           })
           .strict(),
       )
@@ -1131,7 +1168,7 @@ export const UpdateJobPapersSchema = z
           .object({
             departmentId: objectId(),
             jobTitleId: objectId(),
-            keys: z.array(z.string().min(1).max(100)).max(60),
+            keys: z.array(z.string().min(1).check(utf16Max(100))).max(60),
           })
           .strict(),
       )
@@ -1170,7 +1207,7 @@ export interface InsuranceJobTitlesDto {
 /** «تعديل» on one job: its insurance title and occupation code. Both empty: nothing kept for it. */
 export const UpdateInsuranceJobTitleSchema = z
   .object({
-    insuranceTitle: z.string().trim().max(INSURANCE_JOB_TITLE_MAX),
+    insuranceTitle: z.string().trim().check(utf16Max(INSURANCE_JOB_TITLE_MAX)),
     occupationCode: z.string().trim().regex(OCCUPATION_CODE_PATTERN, 'up to six digits, or 123/456'),
   })
   .strict();

@@ -6,14 +6,19 @@
 // back (R5) — the absence is a fact, the employee status a projection.
 import { Types } from 'mongoose';
 import {
+  ErrorCodes,
   HrLeaveEvents,
   HrLeaveSettingKeys,
   HrLeaveTemplates,
+  LEAVE_BLOCKING_STATUSES,
   LEAVE_PENDING_STATUSES,
+  type AuditChange,
   type CancelLeaveRequest,
   type CreateLeaveRequest,
   type DecideLeaveRequest,
   type LeaveEligibilityDto,
+  type LeaveRecordedBy,
+  type LeaveRequestStatus,
   type LeaveRuleViolationDto,
   type ListLeaveRequestsQuery,
   type Paginated,
@@ -37,6 +42,7 @@ import {
   pinOf,
   readApprovalPin,
   registerApprovalRequestType,
+  type ApprovalChainPin,
   type ApprovalSubject,
   type Unit,
 } from '../../../../platform/approvals';
@@ -53,8 +59,26 @@ import { resolveLeaveAttachmentsCategoryId } from './leave-request.files';
 import { LeaveRequestModel, type LeaveRequestDoc, type LeaveRequestEntity } from './leave-request.model';
 import { leaveRequestRepository } from './leave-request.repository';
 import { initialStatusFor, statusAfterChainDecision } from './leave-request.routing';
+import {
+  genderAllows,
+  OFFICER_OVERLAP_STATUSES,
+  OFFICER_WAIVED_RULES,
+  officerLeaveTypeProblem,
+} from './officer-leave-types';
 
 const ORG_SUBJECT = { userId: null, branchId: null };
+
+/**
+ * The refusal of a request that breaks rules. The message names them for the log, as it always
+ * has; the details name each one again so a client words it in its reader's language
+ * (`leave.rule.<rule>`), which the status officer's dialog does (status officers design §4.6).
+ */
+const violationsRefusal = (blocking: LeaveRuleViolationDto[]): BusinessRuleError =>
+  new BusinessRuleError(
+    `leave request violates: ${blocking.map((x) => x.rule).join(', ')}`,
+    ErrorCodes.BUSINESS_RULE_VIOLATION,
+    blocking.map((x) => ({ code: x.rule, message: x.detail ?? x.rule })),
+  );
 
 /**
  * The engine's name for this kind of request, and the keys a chain may be built from.
@@ -175,6 +199,7 @@ class LeaveRequestService {
     span: { start: Date; end: Date; halfDayStart: boolean; halfDayEnd: boolean },
     days: number,
     excludeRequestId?: string,
+    overlapStatuses: readonly LeaveRequestStatus[] = LEAVE_BLOCKING_STATUSES,
   ): Promise<LeaveRuleViolationDto[]> {
     const v: LeaveRuleViolationDto[] = [];
     const today = cairoToday();
@@ -187,12 +212,8 @@ class LeaveRequestService {
     if (employee.status === 'probation' && !type.allowedDuringProbation) {
       push('probation', 'hard', 'not allowed during probation');
     }
-    if (
-      type.gender !== null &&
-      employee.personal.gender !== null &&
-      employee.personal.gender !== type.gender
-    ) {
-      push('gender', 'hard', `restricted to ${type.gender}`);
+    if (!genderAllows(type.gender, employee.personal.gender)) {
+      push('gender', 'hard', `restricted to ${String(type.gender)}`);
     }
     const acrossPeriods = await settingsService.resolve<boolean>(
       HrLeaveSettingKeys.ServiceAcrossPeriods,
@@ -252,6 +273,7 @@ class LeaveRequestService {
       span.start,
       span.end,
       excludeRequestId,
+      overlapStatuses,
     );
     if (overlapping.length > 0) push('overlap', 'hard', 'overlaps an existing request');
     if (days <= 0) push('countableDays', 'hard', 'the span contains no countable days');
@@ -304,11 +326,7 @@ class LeaveRequestService {
     const hard = violations.filter((x) => x.severity === 'hard');
     // L8: soft rules block self-service; HR on-behalf overrides them (never hard rules).
     const blocking = opts.onBehalf ? hard : violations;
-    if (blocking.length > 0) {
-      throw new BusinessRuleError(
-        `leave request violates: ${blocking.map((x) => x.rule).join(', ')}`,
-      );
-    }
+    if (blocking.length > 0) throw violationsRefusal(blocking);
 
     // Which path runs this request is chosen ONCE, here. It is the chain only when a rung of it is
     // staffed. A chain nobody holds takes the manager and HR path, as no chain does: on the chain
@@ -332,6 +350,58 @@ class LeaveRequestService {
     const chain = await approvalService.chainFor(LEAVE_REQUEST_TYPE, unit);
     const initialStatus = initialStatusFor(chain.status, employee.employment.managerId !== null);
     const pin = initialStatus === 'pendingApproval' ? pinOf(chain) : null;
+    const doc = await this.insertReserved({
+      byUserId: ctx.userId,
+      employee,
+      type,
+      start,
+      end,
+      halfDayStart: input.halfDayStart,
+      halfDayEnd: input.halfDayEnd,
+      portions,
+      days,
+      reason: input.reason ?? null,
+      status: initialStatus,
+      pin,
+      recordedBy: null,
+      recheckStatuses: LEAVE_BLOCKING_STATUSES,
+    });
+    await this.recordFiled(
+      doc,
+      employee,
+      type,
+      // The chain that applied and that nobody staffs, so a reader of the row sees why the
+      // request took the manager and HR path (leave design §16.2 item 5).
+      chain.status === 'unstaffed'
+        ? [{ field: 'unstaffedChain', old: null, new: chain.workflowId }]
+        : [],
+    );
+    await this.notifyPendingApprover(doc, employee);
+    return doc;
+  }
+
+  /**
+   * The insert, the atomic reservation (R1) and the post-insert recheck (R2/C6) of a new request,
+   * shared by `submit` and `recordOnBehalf` so the two paths reserve, and lose a race, alike. The
+   * caller has chosen the status and the chain pin; the recheck counts `recheckStatuses`.
+   */
+  private async insertReserved(p: {
+    byUserId: string;
+    employee: EmployeeDoc;
+    type: LeaveTypeDoc;
+    start: Date;
+    end: Date;
+    halfDayStart: boolean;
+    halfDayEnd: boolean;
+    portions: YearPortion[];
+    days: number;
+    reason: string | null;
+    status: (typeof LEAVE_PENDING_STATUSES)[number];
+    pin: ApprovalChainPin | null;
+    recordedBy: LeaveRecordedBy | null;
+    recheckStatuses: readonly LeaveRequestStatus[];
+  }): Promise<LeaveRequestDoc> {
+    const { employee, type, start, end, portions, pin } = p;
     const doc = await leaveRequestRepository.create(
       {
         ...(pin === null
@@ -349,15 +419,16 @@ class LeaveRequestService {
         sectionId: employee.sectionId ?? null,
         typeId: type._id,
         typeCode: type.code,
-        status: initialStatus,
+        status: p.status,
         startDate: start,
         endDate: end,
-        halfDayStart: input.halfDayStart,
-        halfDayEnd: input.halfDayEnd,
-        days,
-        reason: input.reason ?? null,
+        halfDayStart: p.halfDayStart,
+        halfDayEnd: p.halfDayEnd,
+        days: p.days,
+        reason: p.reason,
+        recordedBy: p.recordedBy,
       },
-      { by: ctx.userId },
+      { by: p.byUserId },
     );
 
     // Atomic reservation (R1) — a stillborn request is hard-deleted, it never existed publicly.
@@ -370,10 +441,17 @@ class LeaveRequestService {
         negativeCapDays: type.negativeCapDays,
         portions,
         requestId: String(doc._id),
-        by: ctx.userId,
+        by: p.byUserId,
       });
     } catch (error) {
       await LeaveRequestModel.deleteOne({ _id: doc._id }).exec();
+      // The gate refuses only a shortfall. It names the rule `validate` names when it sees the
+      // shortfall first, so a client words the two alike.
+      if (error instanceof BusinessRuleError) {
+        throw new BusinessRuleError(error.message, error.code, [
+          { code: 'balance', message: error.message },
+        ]);
+      }
       throw error;
     }
 
@@ -384,6 +462,7 @@ class LeaveRequestService {
       start,
       end,
       String(doc._id),
+      p.recheckStatuses,
     );
     let loser = conflicts.some((c) => String(c._id) < String(doc._id));
     if (!loser && type.maxPerYearDays !== null && balanceTypeId !== null) {
@@ -401,7 +480,7 @@ class LeaveRequestService {
         balanceTypeId,
         portions,
         requestId: String(doc._id),
-        by: ctx.userId,
+        by: p.byUserId,
         note: 'conflicting concurrent request',
       });
       await LeaveRequestModel.updateOne(
@@ -410,19 +489,28 @@ class LeaveRequestService {
       ).exec();
       throw new ConflictError('a conflicting request was filed concurrently');
     }
+    return doc;
+  }
 
+  /** The audit row and `hr.leave.requested` of a request just filed, on either path. */
+  private async recordFiled(
+    doc: LeaveRequestDoc,
+    employee: EmployeeDoc,
+    type: LeaveTypeDoc,
+    extra: AuditChange[],
+  ): Promise<void> {
     await auditService.record({
       entityRef: requestRef(String(doc._id)),
       action: 'leaveRequest',
       changes: [
         { field: 'type', old: null, new: type.code },
-        { field: 'span', old: null, new: `${dateOnlyIso(start)}..${dateOnlyIso(end)} (${String(days)}d)` },
+        {
+          field: 'span',
+          old: null,
+          new: `${dateOnlyIso(doc.startDate)}..${dateOnlyIso(doc.endDate)} (${String(doc.days)}d)`,
+        },
         { field: 'employee', old: null, new: employee.code },
-        // The chain that applied and that nobody staffs, so a reader of the row sees why the
-        // request took the manager and HR path (leave design §16.2 item 5).
-        ...(chain.status === 'unstaffed'
-          ? [{ field: 'unstaffedChain', old: null, new: chain.workflowId }]
-          : []),
+        ...extra,
       ],
     });
     await emit(HrLeaveEvents.Requested, {
@@ -430,11 +518,9 @@ class LeaveRequestService {
       employeeId: String(employee._id),
       code: employee.code,
       typeId: String(type._id),
-      startDate: start,
-      endDate: end,
+      startDate: doc.startDate,
+      endDate: doc.endDate,
     });
-    await this.notifyPendingApprover(doc, employee);
-    return doc;
   }
 
   private async notifyPendingApprover(doc: LeaveRequestDoc, employee: EmployeeDoc): Promise<void> {
@@ -541,7 +627,7 @@ class LeaveRequestService {
         },
         $inc: { __v: 1 },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) throw new ConflictError('the request was already decided');
 
@@ -572,13 +658,7 @@ class LeaveRequestService {
     }
     await this.notifyEmployee(updated, employee, HrLeaveTemplates.RequestApproved);
     // R4 — synchronous catch-up: late approvals and backdated spans transition immediately.
-    const today = cairoToday();
-    if (toDateOnly(updated.startDate).getTime() <= today.getTime()) {
-      const activated = await this.activate(updated, ctx.userId);
-      if (activated !== null && toDateOnly(updated.endDate).getTime() < today.getTime()) {
-        await this.complete(activated, null);
-      }
-    }
+    await this.catchUp(updated, ctx.userId);
     return (await leaveRequestRepository.findRawById(id)) ?? updated;
   }
 
@@ -643,7 +723,7 @@ class LeaveRequestService {
         },
         $inc: { __v: 1 },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) throw new ConflictError('the request was already decided');
 
@@ -681,13 +761,7 @@ class LeaveRequestService {
     await this.notifyEmployee(updated, employee, HrLeaveTemplates.RequestApproved);
     // R4 — synchronous catch-up, exactly as on the other path: a late approval and a backdated
     // span transition immediately rather than waiting for the nightly drive.
-    const today = cairoToday();
-    if (toDateOnly(updated.startDate).getTime() <= today.getTime()) {
-      const activated = await this.activate(updated, ctx.userId);
-      if (activated !== null && toDateOnly(updated.endDate).getTime() < today.getTime()) {
-        await this.complete(activated, null);
-      }
-    }
+    await this.catchUp(updated, ctx.userId);
     return (await leaveRequestRepository.findRawById(String(request._id))) ?? updated;
   }
 
@@ -780,14 +854,181 @@ class LeaveRequestService {
       .catch(() => undefined);
   }
 
+  // ── Recorded by a status officer (status officers design §4.6) ─────────────
+
+  /**
+   * «إجازة» for one day of an employee who did not punch, recorded by the status officer who
+   * settles that day and approved by them in the same call (D-SO-2). The officer service calls it
+   * only for a day inside the direct window (E-5), after its own checks; this module does not know
+   * that module.
+   *
+   * It files through `submit`'s own helpers and approves as `decide` does, with these
+   * differences, each for a reason:
+   * - only the types `officerLeaveTypeProblem` accepts (E-9), and `backdate` is waived: the
+   *   officer settles past days by design, and the direct window bounds how far back instead;
+   * - the request is inserted `pendingHr` with no chain pin, and approved from there. This call
+   *   decides it, so routing it would pin a chain that never does; and in the moment before the
+   *   approval below, a `pendingHr` request covers no day and waits on no manager;
+   * - the overlap checks count `completed` leaves too, because a past day's leave completes in
+   *   this call and a second officer's leave for the same day would not otherwise see it;
+   * - `earlyReturn` refuses it (E-8). It is caught up as `decide` catches one up, so a leave for
+   *   today stays `active` until tonight's job, as any leave approved for today does: the leave
+   *   form's overlap check, the team calendar and fleet's availability count `active` and not
+   *   `completed`, so a leave completed today would let the day be filed and taken twice;
+   * - no approver is told it awaits their decision, because it awaits none.
+   */
+  async recordOnBehalf(
+    ctx: AuthContext,
+    input: {
+      employeeId: string;
+      typeId: string;
+      date: Date;
+      reason: string;
+      recordedBy: LeaveRecordedBy;
+    },
+  ): Promise<LeaveRequestDoc> {
+    // 1 — the employee and the active type, which must be one an officer records (E-9).
+    const employee = await employeeRepository.findById(input.employeeId);
+    if (employee === null) throw new NotFoundError('employee not found');
+    // C7, as `decide` holds it: this call approves the leave, and nobody approves their own.
+    if (employee.userId !== null && String(employee.userId) === ctx.userId) {
+      throw new ForbiddenError('you cannot decide your own leave request');
+    }
+    const type = await leaveTypeService.getActiveById(input.typeId);
+    const problem = officerLeaveTypeProblem(type, employee.personal.gender);
+    if (problem !== null) {
+      throw new BusinessRuleError(
+        `this leave type cannot be recorded on the employee's behalf: ${problem}`,
+        ErrorCodes.BUSINESS_RULE_VIOLATION,
+        [{ code: problem, message: problem }],
+      );
+    }
+
+    // 2 — one full day, and its countable days.
+    const date = toDateOnly(input.date);
+    // The leave is approved and completed in this call (7), which a day still to come cannot be.
+    if (date.getTime() > cairoToday().getTime()) {
+      throw new BusinessRuleError(
+        "a leave is recorded on the employee's behalf only for a day that has come",
+      );
+    }
+    const span = { start: date, end: date, halfDayStart: false, halfDayEnd: false };
+    const portions = await this.yearPortions(type, date, date, false, false);
+    const days = portions.reduce((sum, p) => sum + p.days, 0);
+
+    // 3 — every hard rule but the waived ones refuses. Soft rules do not block, as for HR filing
+    // on the employee's behalf (L8).
+    const violations = await this.validate(
+      employee,
+      type,
+      span,
+      days,
+      undefined,
+      OFFICER_OVERLAP_STATUSES,
+    );
+    const blocking = violations.filter(
+      (x) => x.severity === 'hard' && !OFFICER_WAIVED_RULES.includes(x.rule),
+    );
+    if (blocking.length > 0) throw violationsRefusal(blocking);
+
+    // 4 — inserted `pendingHr` with no pin, reserved, and rechecked against completed leaves too.
+    const doc = await this.insertReserved({
+      byUserId: ctx.userId,
+      employee,
+      type,
+      ...span,
+      portions,
+      days,
+      reason: input.reason,
+      status: 'pendingHr',
+      pin: null,
+      recordedBy: input.recordedBy,
+      recheckStatuses: OFFICER_OVERLAP_STATUSES,
+    });
+
+    // 5 — filed like any request, so every leave on the bus reads requested → decided → started
+    // → ended for rule and automation consumers.
+    await this.recordFiled(doc, employee, type, [
+      { field: 'recordedBy', old: null, new: input.recordedBy },
+    ]);
+
+    // 6 — approved by the officer with a guarded update, as `decide` approves.
+    const updated = await LeaveRequestModel.findOneAndUpdate(
+      { _id: doc._id, status: 'pendingHr', isDeleted: false },
+      {
+        $set: { status: 'approved' },
+        $push: {
+          approvals: {
+            step: 'officer',
+            deciderUserId: new Types.ObjectId(ctx.userId),
+            decision: 'approved',
+            // The officer's reason is the request's own (`reason`); the step repeats nothing.
+            comment: null,
+            at: new Date(),
+          },
+        },
+        $inc: { __v: 1 },
+      },
+      { returnDocument: 'after' },
+    ).exec();
+    if (updated === null) throw new ConflictError('the request was already decided');
+
+    await auditService.record({
+      entityRef: requestRef(String(doc._id)),
+      action: 'leaveDecision',
+      changes: [
+        { field: 'step', old: null, new: 'officer' },
+        { field: 'decision', old: null, new: 'approved' },
+        { field: 'status', old: 'pendingHr', new: 'approved' },
+      ],
+    });
+    await emit(HrLeaveEvents.Decided, {
+      requestId: String(doc._id),
+      employeeId: String(employee._id),
+      step: 'officer',
+      decision: 'approved',
+    });
+    await this.notifyEmployee(updated, employee, HrLeaveTemplates.RequestApproved);
+
+    // 7 — active (attendance recomputes the day to leave), and completed (the reserved day is
+    // consumed) when the day has passed; today's completes in tonight's job.
+    await this.catchUp(updated, ctx.userId);
+    return (await leaveRequestRepository.findRawById(String(doc._id))) ?? updated;
+  }
+
+  /**
+   * The leave types a status officer may record for this employee (status officers design §4.3,
+   * E-9). The same test `recordOnBehalf` refuses by, so the dialog offers nothing the write
+   * refuses; filtered here, so the officer is never sent the employee's gender.
+   */
+  async typesRecordableFor(employee: EmployeeDoc): Promise<LeaveTypeDoc[]> {
+    const types = await leaveTypeService.list();
+    return types.filter((type) => officerLeaveTypeProblem(type, employee.personal.gender) === null);
+  }
+
   // ── Lifecycle: activate / complete / early return (R4/R5) ─────────────────
+
+  /**
+   * R4 — an approved request whose start has come is activated now, and completed now when its
+   * end has passed, rather than waiting for the nightly drive. A leave that ends today stays
+   * `active` for tonight's job. Shared by both decision paths and the status officer's.
+   */
+  private async catchUp(doc: LeaveRequestDoc, byUserId: string): Promise<void> {
+    const today = cairoToday();
+    if (toDateOnly(doc.startDate).getTime() <= today.getTime()) {
+      const activated = await this.activate(doc, byUserId);
+      if (activated !== null && toDateOnly(doc.endDate).getTime() < today.getTime()) {
+        await this.complete(activated, null);
+      }
+    }
+  }
 
   /** approved → active at the start date; drives `leaveStart` for status-affecting types. */
   private async activate(doc: LeaveRequestDoc, byUserId: string | null): Promise<LeaveRequestEntity | null> {
     const updated = await LeaveRequestModel.findOneAndUpdate(
       { _id: doc._id, status: 'approved', isDeleted: false },
       { $set: { status: 'active' }, $inc: { __v: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) return null;
 
@@ -873,7 +1114,7 @@ class LeaveRequestService {
         $set: { status: 'completed', actualReturnDate },
         $inc: { __v: 1 },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) return;
 
@@ -946,6 +1187,12 @@ class LeaveRequestService {
     if (request.status !== 'active') {
       throw new BusinessRuleError('only an active leave can be returned from');
     }
+    // A status officer's leave is final once recorded (status officers design E-8). One for today
+    // is `active` until tonight's job, and attendance never reads a return date, so a return would
+    // give the day back to the balance while the day still reads as leave.
+    if (request.recordedBy === 'statusOfficer') {
+      throw new BusinessRuleError('a leave recorded by a status officer cannot be returned from');
+    }
     if (input.version !== request.__v) {
       throw new ConflictError('the request was modified — reload and retry');
     }
@@ -1012,7 +1259,7 @@ class LeaveRequestService {
     const updated = await LeaveRequestModel.findOneAndUpdate(
       { _id: request._id, status: request.status, isDeleted: false },
       { $set: { status: 'cancelled', cancelReason: input.reason ?? null }, $inc: { __v: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) throw new ConflictError('the request changed — reload and retry');
 
@@ -1246,7 +1493,7 @@ class LeaveRequestService {
         const updated = await LeaveRequestModel.findOneAndUpdate(
           { _id: request._id, status: request.status },
           { $set: { status: 'cancelled', cancelReason: 'employee exited' }, $inc: { __v: 1 } },
-          { new: true },
+          { returnDocument: 'after' },
         ).exec();
         if (updated !== null) {
           await this.releaseAll(updated, type, null, 'employee exited');

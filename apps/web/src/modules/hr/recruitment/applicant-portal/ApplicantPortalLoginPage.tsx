@@ -273,7 +273,7 @@ export const ApplicantPortalLoginPage = (): JSX.Element => {
                   }}
                 >
                   {cooldown > 0
-                    ? t('hr.applicantPortal.login.resendIn', { seconds: String(cooldown) })
+                    ? t('hr.applicantPortal.login.resendIn', { seconds: cooldown })
                     : t('hr.applicantPortal.login.resend')}
                 </button>
               </div>

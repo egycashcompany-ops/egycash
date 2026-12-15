@@ -91,6 +91,15 @@ describe('the guard is wired where a session exists', () => {
     expect(GUARD.split('dispatch(signedOut())').length - 1).toBe(1);
     expect(GUARD.split('navigate(signedOutPath').length - 1).toBe(1);
   });
+
+  it('keeps the router out of transitions, so the flushSync above also carries the navigation', () => {
+    // React Router 7 wraps location updates in React.startTransition unless the router says
+    // useTransitions={false}. flushSync does not flush a transition, so the gate would render
+    // first on the old location and drop ?reason=idle again.
+    expect(read('../app/App.tsx')).toContain(
+      '<BrowserRouter basename={BASENAME} useTransitions={false}>',
+    );
+  });
 });
 
 // A portal session renews through the same rule as a staff one. Without the guard nothing renewed
@@ -200,8 +209,9 @@ describe('the settings page cannot set a window shorter than two renewal cadence
 
   it('declares the window with that floor and the 30-minute default', () => {
     expect(SETTINGS).toContain('key: SettingKeys.SessionIdleMinutes,');
-    expect(SETTINGS).toContain(
-      'schema: z.number().int().min(SESSION_IDLE_MINUTES.min).max(SESSION_IDLE_MINUTES.max),',
+    // Read as one line: the declaration wraps its chain.
+    expect(SETTINGS.replace(/\n\s*\./g, '.')).toContain(
+      'schema: zod3Number().check(integer()).min(SESSION_IDLE_MINUTES.min).max(SESSION_IDLE_MINUTES.max),',
     );
     expect(Number(declared?.[3])).toBe(30);
   });

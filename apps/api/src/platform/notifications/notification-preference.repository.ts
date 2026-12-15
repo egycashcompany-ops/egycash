@@ -1,5 +1,5 @@
 // Data access for preferences + quiet hours (Sprint 3.3 plan §3/§3c).
-import { Types } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   NotificationPreferenceModel,
   QuietHoursModel,
@@ -24,14 +24,19 @@ class NotificationPreferenceRepository {
       userId: new Types.ObjectId(userId),
       category,
       channel,
-    })
+    } as QueryFilter<NotificationPreferenceDoc>)
       .lean<NotificationPreferenceDoc>()
       .exec();
   }
 
   async upsert(userId: string, category: string, channel: string, enabled: boolean): Promise<void> {
     await NotificationPreferenceModel.updateOne(
-      { kind: 'preference', userId: new Types.ObjectId(userId), category, channel },
+      {
+        kind: 'preference',
+        userId: new Types.ObjectId(userId),
+        category,
+        channel,
+      } as QueryFilter<NotificationPreferenceDoc>,
       { $set: { enabled } },
       { upsert: true },
     ).exec();

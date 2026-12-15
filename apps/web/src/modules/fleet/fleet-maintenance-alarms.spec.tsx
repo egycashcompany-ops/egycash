@@ -1,10 +1,13 @@
-// The maintenance-alarms board and its two filters.
+// The maintenance-alarms board and its three filters.
 //
-// Four claims, each a rule a typecheck cannot see:
-//   • BOTH filters take more than one answer, and neither is a single-value `<select>` any more;
-//   • within a filter the answers are OR'd, and the two filters AND together;
-//   • the alarm filter asks «كل الإنذارات», and the cars it offers come from the BOARD rather
-//     than from a second call to the registry;
+// Five claims, each a rule a typecheck cannot see:
+//   • EVERY filter takes more than one answer, and none is a single-value `<select>` any more;
+//   • within a filter the answers are OR'd, and the filters AND together;
+//   • the alarm filter asks «كل الإنذارات» and, once levels are picked, NAMES them («أحمر, أصفر»),
+//     always in that order, whatever order they were ticked in;
+//     the cars it offers come from the BOARD rather than from a second call to the registry;
+//   • «الفرع» is the CAR's branch today (owner 2026-12-08: «عاوز الفرع اللى العربيه متعينه
+//     عليه») — a column right after the car, a filter always on the bar, a column of the Excel;
 //   • the board is still fetched UNFILTERED — `GET /fleet/odometer/alarms` takes no query, so the
 //     narrowing is an in-memory projection over live data and stays one.
 //
@@ -24,11 +27,19 @@ import { type FleetMaintenanceAlarmDto, type Locale, type MeDto } from '@ecms/co
 import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { translate } from '../../platform/localization/i18n';
-import { MaintenanceAlarmsPage } from './pages/MaintenanceAlarmsPage';
+import { LatinFigures } from '../../shared/lib/figure-scope';
+import { MaintenanceAlarmsPage, levelsInTriageOrder } from './pages/MaintenanceAlarmsPage';
+import { selectionSummary } from '../../shared/ui/MultiSelect';
 import { boardVehicleOptions } from './lib/board-vehicle-options';
+import {
+  chooseInitialView,
+  rememberedOnly,
+  runFilterPass,
+} from '../../shared/lib/useRememberedFilters';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'pages/MaintenanceAlarmsPage.tsx'), 'utf8');
+const MULTI_SELECT_SOURCE = readFileSync(join(HERE, '../../shared/ui/MultiSelect.tsx'), 'utf8');
 
 const alarm = (
   code: string,
@@ -37,6 +48,7 @@ const alarm = (
 ): FleetMaintenanceAlarmDto => ({
   vehicleId: `v${code}`,
   code,
+  branchId: null,
   level,
   remainingKm: level === 'red' ? -100 : 500,
   sinceServiceKm: 4000,
@@ -62,11 +74,37 @@ const BOARD: FleetMaintenanceAlarmDto[] = [
   alarm('152', 'none'),
 ];
 
+/** Invented branch ids: two open branches and one closed. */
+const B1 = '64b1f0bbbbbbbbbbbbbbbb01';
+const B2 = '64b1f0bbbbbbbbbbbbbbbb03';
+const CLOSED = '64b1f0bbbbbbbbbbbbbbbb02';
+/** Every branch's name, the closed ones too — `useBranchNames`. */
+const BRANCH_NAMES_KEY = ['organization', 'branches', 'options', 'withInactive'];
+/** The ACTIVE branches only — `useBranchOptions`, the picker's list. */
+const ACTIVE_BRANCHES_KEY = ['organization', 'branches', 'options'];
+const branch = (id: string, ar: string, en: string) => ({
+  id,
+  code: id.slice(-2),
+  name: { ar, en },
+  parentId: null,
+  catalogId: null,
+});
+
 const client = (board: FleetMaintenanceAlarmDto[] = BOARD): QueryClient => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  // The ONLY key the screen may read. Nothing seeds a vehicle registry: if the page went looking
-  // for one, its options would come back empty and the selection tests would fail.
+  // The ONLY alarms key the screen may read. Nothing seeds a vehicle registry: if the page went
+  // looking for one, its options would come back empty and the selection tests would fail.
   qc.setQueryData(['fleet', 'alarms'], board);
+  // The branches' names, for the «الفرع» column and its filter.
+  qc.setQueryData(BRANCH_NAMES_KEY, [
+    branch(B1, 'القاهرة', 'Cairo'),
+    branch(B2, 'الجيزة', 'Giza'),
+    branch(CLOSED, 'فرع مغلق', 'Closed branch'),
+  ]);
+  qc.setQueryData(ACTIVE_BRANCHES_KEY, [
+    branch(B1, 'القاهرة', 'Cairo'),
+    branch(B2, 'الجيزة', 'Giza'),
+  ]);
   return qc;
 };
 
@@ -82,12 +120,16 @@ const store = () =>
     },
   });
 
+// Inside `LatinFigures`, as `routes.tsx` renders every Fleet page: the shared pickers' counts are
+// then Latin, whatever the reader chose (these specs read the app as an Arabic-Indic reader).
 const render = ({ route = '/fleet/maintenance-alarms', qc = client() } = {}): string =>
   renderToStaticMarkup(
     <Provider store={store()}>
       <QueryClientProvider client={qc}>
         <MemoryRouter initialEntries={[route]}>
-          <MaintenanceAlarmsPage />
+          <LatinFigures>
+            <MaintenanceAlarmsPage />
+          </LatinFigures>
         </MemoryRouter>
       </QueryClientProvider>
     </Provider>,
@@ -130,14 +172,17 @@ const pickerSource = (label: string, tag = '<MultiSelect'): string => {
 };
 
 const VEHICLE = t('fleet.odometer.columns.vehicle');
+const BRANCH = t('recruitment.filters.branch');
 const ALARMS = 'كل الإنذارات';
 
-// ── 1. Both filters take more than one answer ───────────────────────────────
+// ── 1. Every filter takes more than one answer ──────────────────────────────
 
 describe('the alarms filter bar', () => {
-  it('offers exactly two filters, and neither is a single-value select', () => {
+  it('offers exactly three filters — the car, «الفرع», the alarm — and none is a single-value select', () => {
     const markup = render();
-    expect(Object.keys(triggers(markup))).toEqual([VEHICLE, ALARMS]);
+    // «الفرع» is on the bar on a bare visit: always there, as on «الصيانة».
+    expect(BRANCH).toBe('الفرع');
+    expect(Object.keys(triggers(markup))).toEqual([VEHICLE, BRANCH, ALARMS]);
     // The old bar asked each question one answer at a time. A `<select>` in this bar would mean
     // one of them still does.
     expect(bar(markup), 'no single-value select survives').not.toContain('<select');
@@ -155,12 +200,71 @@ describe('the alarms filter bar', () => {
     expect(triggers(markup)[VEHICLE]).toBe('150, 151');
   });
 
-  it('holds more than one alarm level at once', () => {
+  it('holds more than one alarm level at once, and NAMES them on its button', () => {
+    // «أيوه صلّحهم كلهم» (owner 2026-12-08, D1): the button used to read «كل الإنذارات ②», which
+    // reads as «every alarm». It names the picks now, like the same filter on «العدادات».
     const markup = render({ route: '/fleet/maintenance-alarms?level=red,yellow' });
-    // The level filter counts rather than names — a three-word vocabulary is legible as a count,
-    // and that is how every other short-vocabulary bar in the system reads.
-    expect(bar(markup), 'the trigger still asks the question').toContain(ALARMS);
-    expect(bar(markup), 'and says how many are set').toMatch(/>2<\/span>/);
+    const red = t('fleet.dashboard.level.red');
+    const yellow = t('fleet.dashboard.level.yellow');
+    expect([red, yellow]).toEqual(['أحمر', 'أصفر']);
+    expect(triggers(markup)[ALARMS], 'the picked levels by name').toBe('أحمر, أصفر');
+    expect(bar(markup), 'no count badge beside them').not.toMatch(/>2<\/span>/);
+    expect(pickerSource("t('fleet.alarms.allAlarms')")).toContain('showSelectedValues');
+  });
+
+  it('names ONE picked level alone — «أصفر», never «كل الإنذارات ①»', () => {
+    const markup = render({ route: '/fleet/maintenance-alarms?level=yellow' });
+    expect(triggers(markup)[ALARMS]).toBe('أصفر');
+    const trigger = bar(markup).slice(bar(markup).indexOf(`aria-label="${ALARMS}"`));
+    const button = trigger.slice(0, trigger.indexOf('</button>'));
+    expect(button, 'the question gives way to the answer').not.toContain(`>${ALARMS}<`);
+    expect(button, 'and no count badge').not.toMatch(/>1<\/span>/);
+  });
+
+  it('lists the picked levels as «أحمر, أصفر» whatever order they were ticked in', () => {
+    // «أيوه افتحه وادمجه» (owner 2026-12-13), with the level button ALWAYS reading «أحمر, أصفر».
+    // Nothing clicks here, so the tick is the shared control's own rule, read from its source: a
+    // new pick is appended, so ticking «أصفر» and then «أحمر» hands the board ['yellow', 'red'].
+    expect(MULTI_SELECT_SOURCE).toContain(
+      'onChange(value.includes(option) ? value.filter((v) => v !== option) : [...value, option]);',
+    );
+    const tick = (value: readonly string[], option: string): string[] =>
+      value.includes(option) ? value.filter((v) => v !== option) : [...value, option];
+    const ticked = tick(tick([], 'yellow'), 'red');
+    expect(ticked).toEqual(['yellow', 'red']);
+
+    // The board writes them to the address in triage order …
+    expect(levelsInTriageOrder(ticked).join(',')).toBe('red,yellow');
+    const picker = pickerSource("t('fleet.alarms.allAlarms')");
+    expect(picker).toContain("levelsInTriageOrder(next).join(',')");
+    // … and names them in it, even from an address that holds them in click order (a view
+    // remembered before this rule, or a link typed by hand).
+    expect(picker).toContain('value={levelsInTriageOrder(levels)}');
+    for (const route of ['?level=red,yellow', '?level=yellow,red']) {
+      const markup = render({ route: `/fleet/maintenance-alarms${route}` });
+      expect(triggers(markup)[ALARMS], route).toBe('أحمر, أصفر');
+    }
+    // The order is this board's, not the shared control's: every other screen still names its
+    // picks in the order they were chosen.
+    const levelLabels = [
+      { value: 'red', label: 'أحمر' },
+      { value: 'yellow', label: 'أصفر' },
+    ];
+    expect(selectionSummary(levelLabels, ticked, 3)).toBe('أصفر, أحمر');
+    // «لا يوجد» takes its own place, and a value the board does not know stays after the known.
+    expect(levelsInTriageOrder(['none', 'yellow', 'red'])).toEqual(['red', 'yellow', 'none']);
+    expect(levelsInTriageOrder(['zz', 'yellow', 'red'])).toEqual(['red', 'yellow', 'zz']);
+    expect(levelsInTriageOrder(['constructor', 'red'])).toEqual(['red', 'constructor']);
+  });
+
+  it('«الفرع» counts its picks, as on «الصيانة» — it does not name them', () => {
+    // «أيوه افتحه وادمجه» (owner 2026-12-13): the branch button keeps its count.
+    const markup = render({ route: `/fleet/maintenance-alarms?branch=${B1}` });
+    expect(triggers(markup)[BRANCH], 'the question stays').toBe(BRANCH);
+    const trigger = bar(markup).slice(bar(markup).indexOf(`aria-label="${BRANCH}"`));
+    const button = trigger.slice(0, trigger.indexOf('</button>'));
+    expect(button, 'one branch picked').toMatch(/>1<\/span>/);
+    expect(button, 'not named on the button').not.toContain('القاهرة');
   });
 
   it('offers the alarm levels the board reports, and invents none', () => {
@@ -190,9 +294,9 @@ describe('the board’s bar — «زى شاشة السيارات و السواق
       'data-export="maintenance-alarms"',
     );
     expect(toolbar, 'and the board can still be refreshed').toContain(t('fleet.alarms.refresh'));
-    // Both filters sit in the dark bar, each with its icon.
+    // The three filters sit in the dark bar, each with its icon.
     expect(SOURCE).toContain('DARK_FILTER_BAR');
-    expect((SOURCE.match(/<FilterWithIcon /g) ?? []).length).toBe(2);
+    expect((SOURCE.match(/<FilterWithIcon\s/g) ?? []).length).toBe(3);
   });
 });
 
@@ -229,11 +333,11 @@ describe('the table — «كبر الخط وحسن تشبع الالوان»', (
     const heads = [
       ...markup.slice(markup.indexOf('<thead'), markup.indexOf('</thead>')).matchAll(/<th [^>]*>/g),
     ];
-    expect(heads.length).toBe(6);
+    expect(heads.length).toBe(7);
     for (const [th] of heads) expect(th).toContain('text-center');
     for (const row of bodyRows(markup)) {
       const cells = [...row.matchAll(/<td [^>]*>/g)];
-      expect(cells.length).toBe(6);
+      expect(cells.length).toBe(7);
       for (const [td] of cells) expect(td).toContain('text-center');
     }
   });
@@ -260,8 +364,9 @@ describe('the table — «كبر الخط وحسن تشبع الالوان»', (
         }),
       ]),
     });
-    // Since, days, remaining and the date: four dashes, each the same grey.
-    expect(tbody(markup).split('<span class="text-slate-400">—</span>').length - 1).toBe(4);
+    // The branch (none on file), since, days, remaining and the date: five dashes, each the same
+    // grey.
+    expect(tbody(markup).split('<span class="text-slate-400">—</span>').length - 1).toBe(5);
   });
 
   it('takes the type a size up on THIS page only, from its own wrapper', () => {
@@ -317,6 +422,226 @@ describe('what the filters keep', () => {
       alarm('7', 'red', { remainingKm: -900 }),
     ];
     expect(shown(render({ qc: client(board) }))).toEqual(['7', '8', '9']);
+  });
+});
+
+// ── 2b. «الفرع» — the CAR's branch today ───────────────────────────────────
+
+describe('«الفرع» on the alarms board — the CAR’s branch today', () => {
+  // «عاوز الفرع اللى العربيه متعينه عليه» (owner 2026-12-08): the branch the car is assigned to
+  // now, read with the car by the server (`branchId`), named and filtered here as on «الصيانة».
+  const heads = (markup: string): string[] =>
+    [
+      ...markup
+        .slice(markup.indexOf('<thead'), markup.indexOf('</thead>'))
+        .matchAll(/<th\b[^>]*>([\s\S]*?)<\/th>/g),
+    ].map((m) => (m[1] as string).replace(/<[^>]*>/g, '').trim());
+  const headTag = (markup: string, index: number): string =>
+    [
+      ...markup
+        .slice(markup.indexOf('<thead'), markup.indexOf('</thead>'))
+        .matchAll(/<th\b[^>]*>[\s\S]*?<\/th>/g),
+    ].map((m) => m[0])[index] as string;
+  /** The text of every cell of the FIRST body row. */
+  const firstRow = (markup: string): string[] => {
+    const row = tbody(markup).split('<tr').slice(1)[0] ?? '';
+    return [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((m) =>
+      (m[1] as string).replace(/<[^>]*>/g, '').trim(),
+    );
+  };
+  const column = SOURCE.slice(SOURCE.indexOf("key: 'branch',"));
+  const columnSource = column.slice(0, column.indexOf('\n    },\n'));
+
+  const BRANCHED: FleetMaintenanceAlarmDto[] = [
+    alarm('150', 'red', { branchId: B1 }),
+    alarm('151', 'yellow', { branchId: B1 }),
+    alarm('152', 'none', { branchId: B1 }),
+    alarm('160', 'red', { branchId: B2 }),
+    alarm('161', 'yellow', { branchId: B2 }),
+    alarm('170', 'red', { branchId: CLOSED }),
+    alarm('180', 'red', { branchId: null }),
+  ];
+  const at = (route: string): string[] =>
+    shown(render({ route: `/fleet/maintenance-alarms${route}`, qc: client(BRANCHED) }));
+
+  it('sits right after «السيارة», under the registry’s own «الفرع»', () => {
+    const head = heads(render());
+    expect(head[0]).toBe(VEHICLE);
+    expect(head[1]).toBe(t('fleet.vehicles.columns.branch'));
+    expect(head[1]).toBe('الفرع');
+  });
+
+  it('names the car’s branch from the row — a CLOSED branch by its name too', () => {
+    const cairo = render({ qc: client([alarm('150', 'red', { branchId: B1 })]) });
+    expect(firstRow(cairo)[1]).toBe('القاهرة');
+    const closed = render({ qc: client([alarm('150', 'red', { branchId: CLOSED })]) });
+    expect(firstRow(closed)[1], 'named from the list that keeps closed branches').toBe('فرع مغلق');
+    expect(SOURCE).toContain('useBranchNames()');
+    expect(columnSource).toContain('carBranch(alarm)');
+    expect(SOURCE, 'the cell is not named from the pickers’ active-only list').not.toContain(
+      'useBranchOptions',
+    );
+  });
+
+  it('prints a dash — never the id — for a car with no branch or an id no branch answers', () => {
+    const none = render({ qc: client([alarm('150', 'red')]) });
+    expect(firstRow(none)[1]).toBe('—');
+    const unknown = render({
+      qc: client([alarm('150', 'red', { branchId: '64b1f0bbbbbbbbbbbbbbbb99' })]),
+    });
+    expect(firstRow(unknown)[1]).toBe('—');
+    expect(tbody(unknown)).not.toContain('64b1f0bbbbbbbbbbbbbbbb99');
+    for (const markup of [none, unknown]) {
+      expect(tbody(markup)).not.toContain('null');
+      expect(tbody(markup)).not.toContain('undefined');
+    }
+  });
+
+  it('carries no sort arrow, as on «الصيانة»', () => {
+    const head = headTag(render(), 1);
+    expect(head, 'a plain header, no button').not.toContain('<button');
+    expect(head).not.toContain('<svg');
+    expect(columnSource).not.toContain('sortable');
+  });
+
+  it('`branch` keeps the branch’s cars only, and a car with no branch never matches', () => {
+    expect(at(`?branch=${B1}`)).toEqual(['150', '151', '152']);
+    expect(at(`?branch=${B2}`)).toEqual(['160', '161']);
+    // Several branches at once: OR inside the filter.
+    expect(at(`?branch=${B1},${CLOSED}`)).toEqual(['150', '170', '151', '152']);
+    expect(at(''), 'nothing picked keeps every car, the branchless one too').toContain('180');
+    expect(at(`?branch=${B1},${B2},${CLOSED}`)).not.toContain('180');
+  });
+
+  it('under a branch, ticking the other level shows the branch’s cars of BOTH levels (D2)', () => {
+    // It used to be impossible: the dashboard sent the red cars as codes, and «أصفر» added nothing.
+    expect(at(`?level=red&branch=${B1}`)).toEqual(['150']);
+    expect(at(`?level=red,yellow&branch=${B1}`)).toEqual(['150', '151']);
+    expect(at(`?level=yellow&branch=${B2}`)).toEqual(['161']);
+  });
+
+  it('ANDs with the cars and the level', () => {
+    expect(at(`?vehicleCodes=150,160&branch=${B1}`)).toEqual(['150']);
+    expect(at(`?vehicleCodes=150,160&branch=${B1}&level=yellow`)).toEqual([]);
+    // An old bookmark of a level and its cars still reads exactly as it says.
+    expect(at('?level=red&vehicleCodes=150,160')).toEqual(['150', '160']);
+  });
+
+  it('counts the filtered set', () => {
+    const markup = render({
+      route: `/fleet/maintenance-alarms?level=red,yellow&branch=${B1}`,
+      qc: client(BRANCHED),
+    });
+    expect(markup).toContain(`>${translate('ar', 'fleet.vehicles.count', { count: '2' })}</span>`);
+  });
+
+  it('is on the bar always, several at once, cleared by «مسح» and remembered', () => {
+    const filter = pickerSource('<BranchFilterSelect', '<BranchFilterSelect');
+    expect(filter).toContain('clearable');
+    expect(filter).toContain('value={branchIds}');
+    // Not inside a condition: the bar draws it on a bare visit (the first test above).
+    expect(SOURCE).toContain("const branchIds = csv(sp.get('branch'));");
+    expect(SOURCE).toMatch(/onClear=\{\(\) => patch\(\{[^}]*branch: null[^}]*\}\)\}/u);
+    expect(SOURCE).toMatch(/hasActiveFilters=\{[^}]*branchIds\.length > 0/u);
+    // Right after the car filter: the car → «الفرع» → the alarm.
+    const barSource = SOURCE.slice(SOURCE.indexOf('<FilterBar'), SOURCE.indexOf('</FilterBar>'));
+    const car = barSource.indexOf('<VehicleCodeFilter');
+    const branchAt = barSource.indexOf('<BranchFilterSelect');
+    const level = barSource.indexOf("t('fleet.alarms.allAlarms')");
+    expect(car).toBeLessThan(branchAt);
+    expect(branchAt).toBeLessThan(level);
+  });
+
+  it('goes into the Excel file right after the car, named as the cell names it', () => {
+    const sheet = SOURCE.slice(
+      SOURCE.indexOf('const exportSheet'),
+      SOURCE.indexOf('const runExport'),
+    );
+    expect(sheet).toMatch(
+      /t\('fleet\.odometer\.columns\.vehicle'\),\s*t\('fleet\.vehicles\.columns\.branch'\),\s*t\('fleet\.alarms\.columns\.level'\),/u,
+    );
+    // An empty cell for a car with no branch, as on «الصيانة».
+    expect(sheet).toMatch(/alarm\.code,\s*carBranch\(alarm\) \?\? '',/u);
+  });
+});
+
+// ── 2c. What the board remembers, and the order of «أيام بدون قراءة» ────────
+
+describe('what the board remembers across visits', () => {
+  /** The board's declaration, read off the source — the list the hook is handed. */
+  const declaredNames = (): string[] => {
+    const declared = SOURCE.match(/const REMEMBERED_FILTERS = \[([^\]]*)\] as const;/u)?.[1] ?? '';
+    return [...declared.matchAll(/'([^']+)'/g)].map((m) => m[1] as string);
+  };
+
+  it('declares the levels, the branches and the order — never a one-car view (D4)', () => {
+    // D4 (owner 2026-12-08: «أيوه صلّحهم كلهم»): the dashboard's «فتح» and the odometer's reason
+    // card open the board on one car through `vehicleCodes`, read but not kept.
+    const names = declaredNames();
+    expect(names).toEqual(['level', 'branch', 'sort']);
+    expect(names).not.toContain('vehicleCodes');
+    // Still READ: a one-car link and an old bookmark keep working.
+    expect(SOURCE).toContain("const vehicleCodes = csv(sp.get('vehicleCodes'));");
+  });
+
+  it('a one-car arrival keeps nothing — the next sidebar visit opens on every car', () => {
+    // What D4 costs, as the shared hook decides it. Until the owner says otherwise, a «فتح» from the
+    // dashboard REPLACES the kept view rather than leaving it alone, and the comment over the
+    // declaration says so.
+    const names = declaredNames();
+    // The reader left the board on the red cars of one branch.
+    const kept = rememberedOnly(
+      new URLSearchParams(`level=red&branch=${B1}&sort=level:asc`),
+      names,
+    );
+    expect(kept).not.toBe('');
+    // «فتح» arrives on one car: the address says something, so nothing is restored over it…
+    const arrival = new URLSearchParams('vehicleCodes=150');
+    expect(
+      runFilterPass({
+        settled: false,
+        navigating: false,
+        current: arrival.toString(),
+        saved: kept,
+        fallback: '',
+      }),
+    ).toEqual({ restore: '', record: true });
+    // …and the view it records is the declared part of THAT address — nothing at all.
+    expect(rememberedOnly(arrival, names)).toBe('');
+    // So the next bare visit has nothing to put back, and the board opens unfiltered.
+    expect(chooseInitialView('', rememberedOnly(arrival, names), '')).toBe('');
+
+    // The comment over the declaration tells it the same way, and credits D4 to the owner's own
+    // words — no sentence of ours inside his quotation marks.
+    const at = SOURCE.indexOf('const REMEMBERED_FILTERS');
+    // The comment's own words, its ` * ` line leaders dropped.
+    const doc = SOURCE.slice(SOURCE.lastIndexOf('/**', at), at)
+      .replace(/\n\s*\*(?!\/)/gu, ' ')
+      .replace(/\s+/gu, ' ');
+    expect(doc).toContain('(D4, owner 2026-12-08: «أيوه صلّحهم كلهم»)');
+    expect(doc).toContain('the next visit from the sidebar opens on every car');
+    expect(doc, 'no English words inside the owner’s quotation marks').not.toMatch(
+      /«[^»]*[A-Za-z]/u,
+    );
+  });
+});
+
+describe('«أيام بدون قراءة» — its arrow sorts by the days (D5)', () => {
+  const board = [
+    alarm('150', 'red', { daysWithoutReading: 0 }),
+    alarm('151', 'yellow', { daysWithoutReading: 5 }),
+    alarm('152', 'none', { daysWithoutReading: 2 }),
+  ];
+  const sorted = (sort: string): string[] =>
+    shown(render({ route: `/fleet/maintenance-alarms?sort=${sort}`, qc: client(board) }));
+
+  it('most days first, and the reverse', () => {
+    expect(sorted('daysWithoutReading:desc')).toEqual(['151', '152', '150']);
+    expect(sorted('daysWithoutReading:asc')).toEqual(['150', '152', '151']);
+  });
+
+  it('the sort value is the days, not «nothing»', () => {
+    expect(SOURCE).toContain("if (key === 'daysWithoutReading') return alarm.daysWithoutReading;");
   });
 });
 

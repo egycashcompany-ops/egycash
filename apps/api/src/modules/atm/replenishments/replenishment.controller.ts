@@ -13,6 +13,8 @@ import {
   type UpdateAtmReplenishment,
   type AtmDoneRangeQuery,
   type AtmReplenishmentDoneChunkDto,
+  integer,
+  zod3Number,
 } from '@ecms/contracts';
 import { ok, okPage, validated } from '../../../platform/web';
 import { authContext } from '../../../platform/auth';
@@ -22,7 +24,9 @@ import { formatDoneRangeCursor } from '../shared/operation-log.repository';
 
 type IdParam = { id: string };
 
-export const ReopenBodySchema = z.object({ version: z.number().int().min(0) }).strict();
+export const ReopenBodySchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 type ReopenBody = z.infer<typeof ReopenBodySchema>;
 
 export const listOpenReplenishments = async (req: Request, res: Response): Promise<void> => {

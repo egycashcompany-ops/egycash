@@ -7,7 +7,7 @@
 // (`itConsumableRepository.moveStock`, whose filter is the guard), and is audited after the commit.
 // There is no «set on hand to N»: an adjustment that leaves no movement is a number nobody can
 // explain six months later (ADR-024).
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   type AuditChange,
   type CreateItConsumable,
@@ -65,7 +65,7 @@ import { type ItConsumableMovementDoc } from './consumable-movement.model';
  * carry either digit set on purpose («كابل HDMI ٣ متر») — so a digit matches its value in every set
  * (`registerSearchPattern`, the custody register's rule). Escaped, so `.` is a dot.
  */
-const itemSearch = (text: string): FilterQuery<ItConsumableDoc>[] | null => {
+const itemSearch = (text: string): QueryFilter<ItConsumableDoc>[] | null => {
   const pattern = registerSearchPattern(text);
   return pattern === null ? null : [{ code: pattern }, { name: pattern }];
 };
@@ -114,8 +114,8 @@ class ItConsumableService {
     }
   }
 
-  private registerFilter(query: ListItConsumablesQuery): FilterQuery<ItConsumableDoc> {
-    const clauses: FilterQuery<ItConsumableDoc>[] = [];
+  private registerFilter(query: ListItConsumablesQuery): QueryFilter<ItConsumableDoc> {
+    const clauses: QueryFilter<ItConsumableDoc>[] = [];
     if (query.typeId !== undefined) clauses.push({ typeId: new Types.ObjectId(query.typeId) });
     if (query.branchId !== undefined) {
       clauses.push({ branchId: new Types.ObjectId(query.branchId) });
@@ -384,8 +384,8 @@ class ItConsumableService {
   private async ledgerFilter(
     query: ListItConsumableMovementsQuery,
     scope: ScopeSelector,
-  ): Promise<FilterQuery<ItConsumableMovementDoc>> {
-    const clauses: FilterQuery<ItConsumableMovementDoc>[] = [];
+  ): Promise<QueryFilter<ItConsumableMovementDoc>> {
+    const clauses: QueryFilter<ItConsumableMovementDoc>[] = [];
     if (query.kind !== undefined) clauses.push({ kind: query.kind });
     if (query.consumableId !== undefined) {
       clauses.push({ consumableId: new Types.ObjectId(query.consumableId) });
@@ -410,7 +410,7 @@ class ItConsumableService {
     if (query.to !== undefined) clauses.push({ at: { $lt: cairoDayEnd(query.to) } });
     const searched = itemSearch(query.search ?? '');
     if (query.typeId !== undefined || searched !== null) {
-      const items: FilterQuery<ItConsumableDoc>[] = [];
+      const items: QueryFilter<ItConsumableDoc>[] = [];
       if (query.typeId !== undefined) items.push({ typeId: new Types.ObjectId(query.typeId) });
       if (searched !== null) items.push({ $or: searched });
       clauses.push({

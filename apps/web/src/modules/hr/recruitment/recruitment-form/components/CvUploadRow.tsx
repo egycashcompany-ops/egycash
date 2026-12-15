@@ -2,8 +2,11 @@
 // button to pick it. A PDF, a Word file or a photo of it; optional. It uploads the moment it is
 // chosen and is copied into the applicant's files when the application is sent.
 import { useRef, useState } from 'react';
+import { type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { cn } from '../../../../../shared/lib/cn';
+import { formatNumber, toReaderNumeral } from '../../../../../shared/lib/format';
+import { useAppSelector } from '../../../../../store';
 import { Spinner } from '../../../../../shared/ui/Spinner';
 import { AlertIcon, CheckIcon, UploadIcon } from '../../../../../shared/ui/icons';
 import { ACTION, Outline, PaperRow, PRIMARY, SECONDARY } from './CardPhotoBox';
@@ -19,8 +22,18 @@ const ALLOWED = new Set([
 ]);
 const MAX_BYTES = 10 * 1024 * 1024;
 
-const sizeOf = (bytes: number): string =>
-  bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+/** «1.4 MB»: one decimal always, never grouped — what `toFixed(1)` wrote — in the reader's digits. */
+const MEGABYTES = {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  useGrouping: false,
+} as const;
+
+/** «320 KB» / «1.4 MB» — in the reader's digits («الأرقام»). */
+const sizeOf = (bytes: number, locale: Locale): string =>
+  bytes < 1024 * 1024
+    ? `${toReaderNumeral(Math.max(1, Math.round(bytes / 1024)), locale)} KB`
+    : `${formatNumber(bytes / 1024 / 1024, locale, MEGABYTES)} MB`;
 
 export const CvUploadRow = ({
   upload,
@@ -35,6 +48,7 @@ export const CvUploadRow = ({
   required?: boolean;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   const input = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<{ name: string; size: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -96,7 +110,7 @@ export const CvUploadRow = ({
           <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
             <CheckIcon className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate" dir="auto">{picked.name}</span>
-            <span className="shrink-0 text-slate-400">· {sizeOf(picked.size)}</span>
+            <span className="shrink-0 text-slate-400">· {sizeOf(picked.size, locale)}</span>
           </span>
         ) : (
           t('apply.cv.hint')

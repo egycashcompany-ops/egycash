@@ -1,4 +1,4 @@
-import { Types, type FilterQuery, type PipelineStage } from 'mongoose';
+import { Types, type QueryFilter, type PipelineStage } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
 import { GoldBarModel, type GoldBarDoc } from './bar.model';
@@ -35,7 +35,7 @@ class GoldBarRepository extends BaseRepository<GoldBarDoc> {
         this.baseFilter(scope, {
           currentDrawerId: new Types.ObjectId(String(drawerId)),
           status: 'in_vault',
-        } as FilterQuery<GoldBarDoc>),
+        } as QueryFilter<GoldBarDoc>),
       )
       .sort({ serialNumber: 1 })
       .lean<GoldBarDoc[]>()
@@ -85,7 +85,7 @@ class GoldBarRepository extends BaseRepository<GoldBarDoc> {
   }
 
   /** The scope + soft-delete filter, so the module's aggregations start from the same ground. */
-  scopedMatch(scope: ScopeSelector | undefined, extra: FilterQuery<GoldBarDoc> = {}) {
+  scopedMatch(scope: ScopeSelector | undefined, extra: QueryFilter<GoldBarDoc> = {}) {
     return this.baseFilter(scope, extra);
   }
 }

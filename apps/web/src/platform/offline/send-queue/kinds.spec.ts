@@ -60,7 +60,8 @@ describe('attendanceRegularization', () => {
 
   it("is the contracts' queue-kind schema, which has no employeeId", () => {
     expect(kind().schema).toBe(QueuedAttendanceRegularizationSchema);
-    const shape = QueuedAttendanceRegularizationSchema.innerType().innerType().shape;
+    // Zod 4 keeps the two refinements on the object itself, so its shape is read directly.
+    const shape = QueuedAttendanceRegularizationSchema.shape;
     expect(Object.keys(shape).sort()).toEqual([
       'clientRequestId',
       'proposedInAt',

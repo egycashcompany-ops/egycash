@@ -20,6 +20,7 @@
 // every review collide with every upload, and the condition that actually matters ("this slot is
 // still pending") is stronger stated against the slot itself.
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import {
   objectId,
   LocalizedStringSchema,
@@ -79,7 +80,7 @@ export const CreateApplicantDocumentTypeSchema = z
      * class the answer is a row, not a branch.
      */
     licenseClassRequired: z.boolean().default(false),
-    order: z.number().int().min(0).max(999).default(0),
+    order: zod3Number().check(integer()).min(0).max(999).default(0),
   })
   .strict();
 export type CreateApplicantDocumentType = z.infer<typeof CreateApplicantDocumentTypeSchema>;
@@ -90,9 +91,9 @@ export const UpdateApplicantDocumentTypeSchema = z
     applicability: ApplicantDocumentApplicabilitySchema.optional(),
     required: z.boolean().optional(),
     licenseClassRequired: z.boolean().optional(),
-    order: z.number().int().min(0).max(999).optional(),
+    order: zod3Number().check(integer()).min(0).max(999).optional(),
     active: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateApplicantDocumentType = z.infer<typeof UpdateApplicantDocumentTypeSchema>;
@@ -141,7 +142,7 @@ export const ReviewApplicantDocumentSchema = z
      * A rejected slot reopens for the candidate to try again (D-APP-7ج), and «ارفع واحدة تانية»
      * with no reason attached is a request nobody can act on. Accepting needs no words.
      */
-    note: z.string().trim().max(1000).optional(),
+    note: z.string().trim().check(utf16Max(1000)).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -159,7 +160,7 @@ export const ListApplicantDocumentSetsQuerySchema = PaginationQuerySchema.extend
   /** The queue HR actually works: sets with at least one document still waiting on somebody. */
   pendingOnly: z.coerce.boolean().optional(),
   applicantId: objectId().optional(),
-  search: z.string().max(100).optional(),
+  search: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListApplicantDocumentSetsQuery = z.infer<typeof ListApplicantDocumentSetsQuerySchema>;
 
@@ -298,7 +299,7 @@ export const APPLICANT_DOCUMENT_FILE_CATEGORY = 'hr-applicant-portal-documents';
  */
 export const ListApplicantFoldersQuerySchema = PaginationQuerySchema.extend({
   /** Name (Arabic or English), applicant code or national ID. */
-  search: z.string().max(100).optional(),
+  search: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListApplicantFoldersQuery = z.infer<typeof ListApplicantFoldersQuerySchema>;
 
@@ -402,7 +403,7 @@ export interface ApplicantFolderDetailDto extends ApplicantFolderDto {
  */
 const withdrawFields = {
   withdraw: z.boolean().default(false),
-  withdrawReason: z.string().trim().min(1).max(500).optional(),
+  withdrawReason: z.string().trim().min(1).check(utf16Max(500)).optional(),
 };
 
 const reasonRequiredWithWithdrawal = (

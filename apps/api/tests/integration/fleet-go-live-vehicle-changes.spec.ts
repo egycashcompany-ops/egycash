@@ -23,7 +23,10 @@ import { userService } from '../../src/platform/users';
 import { branchService } from '../../src/platform/organization';
 import { BranchModel } from '../../src/platform/organization/branches/branch.model';
 import { FleetVehicleModel } from '../../src/modules/fleet/vehicles/vehicle.model';
-import { FleetCatalogItemModel } from '../../src/modules/fleet/catalogs/catalog-item.model';
+import {
+  FleetCatalogItemModel,
+  type FleetCatalogItemDoc,
+} from '../../src/modules/fleet/catalogs/catalog-item.model';
 import { FleetGoLiveRunModel } from '../../src/modules/fleet/go-live/go-live-run.model';
 import { runVehicleGoLive } from '../../src/modules/fleet/go-live/vehicles';
 import {
@@ -119,7 +122,7 @@ const vehicle = async (code: string): Promise<VehicleRow> =>
     .lean<VehicleRow>()
     .exec()) as VehicleRow;
 
-const catalogId = async (kind: string, name: string): Promise<string> => {
+const catalogId = async (kind: FleetCatalogItemDoc['kind'], name: string): Promise<string> => {
   const doc = await FleetCatalogItemModel.findOne(
     { kind, 'name.ar': name, isDeleted: false },
     { _id: 1 },

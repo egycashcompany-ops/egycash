@@ -310,7 +310,7 @@ Three concrete resources are declared in the HR manifest, one per business check
 
 | Resource | Actions |
 |---|---|
-| `securityCheck` | `view`, `manage`, `approve`, `reject`, `manageBatch`, `export` |
+| `securityCheck` | `view`, `manage`, `approve`, `reject`, `manageBatch`, `export`, `addToList`, `viewIdCard` |
 | `drivingTest` | `view`, `manage`, `approve`, `reject`, `manageBatch`, `export` |
 | `medicalCheck` | `view`, `manage`, `approve`, `reject`, `export` |
 
@@ -795,12 +795,19 @@ touched — inventing bulk semantics for them here would be scope creep.
 | `applicant.returnToStage` | return a candidate to an earlier stage (RW13) |
 | `interview.start` | start an interview immediately (RW12) |
 | `securityCheck.{view,manage,approve,reject,manageBatch,export}` | Security Check phase |
+| `securityCheck.addToList` | add a person BY HAND to one security-check list, or remove them — on top of `manageBatch` (or `evaluation.manage`), which still decides the batch and its scope |
+| `securityCheck.viewIdCard` | open the national-ID card of a person added by hand — on top of seeing the batch; without it the file is «not found». Applicant cards are not governed by it |
 | `drivingTest.{view,manage,approve,reject,manageBatch,export}` | Driving Test phase |
 | `medicalCheck.{view,manage,approve,reject,export}` | Medical Check phase |
 
 Unchanged and still authoritative: `applicant.*`, `screening.*`, `interview.*`,
 `interviewStage.manage`, `evaluationPhase.manage`, `jobOffer.*`, `employee.*`. The generic
-`evaluation.view` / `evaluation.manage` remain as the compatibility superset (RW7). The
+`evaluation.view` / `evaluation.manage` remain as the compatibility superset (RW7) — but not for
+`addToList` / `viewIdCard`, which no superset stands in for: only the system administrator (who
+holds the whole catalogue) has them until someone is granted them by hand. Every add, removal and
+card view of a hand-added person is audited under its own verb (`batchManualEntryAdded`,
+`batchManualEntryRemoved`, `batchManualEntryCardViewed`) with the national ID masked at write time,
+and the batch page shows those acts as «السجل» to holders of either key or of `auditLog.view`. The
 timeline is readable under `applicant.view`. `scripts/gen-permission-matrix.mjs` regenerates
 `docs/06-security/permission-matrix.generated.md` as part of the PR.
 

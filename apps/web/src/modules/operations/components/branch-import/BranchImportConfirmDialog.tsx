@@ -11,17 +11,21 @@ import { Button } from '../../../../shared/ui/Button';
 import { cn } from '../../../../shared/lib/cn';
 import { NUM } from '../../../fleet/components/FuelCardBoard';
 import { suffixedWrites } from '../../lib/branch-import';
+import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 
 const W = 'operations.catalogs.branchImport.';
 
-const Line = ({ label, value, tone }: { label: string; value: number; tone: string }) => (
-  <li className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">
-    <span className="text-sm text-slate-700 dark:text-slate-300">{label}</span>
-    <span dir="ltr" className={cn(NUM, 'text-base font-black', tone)}>
-      {value}
-    </span>
-  </li>
-);
+const Line = ({ label, value, tone }: { label: string; value: number; tone: string }) => {
+  const numeral = useReaderNumeral();
+  return (
+    <li className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">
+      <span className="text-sm text-slate-700 dark:text-slate-300">{label}</span>
+      <span dir="ltr" className={cn(NUM, 'text-base font-black', tone)}>
+        {numeral(value)}
+      </span>
+    </li>
+  );
+};
 
 export const BranchImportConfirmDialog = ({
   result,

@@ -15,6 +15,7 @@ import {
   supplierCategoryNames,
   type ScanWait,
 } from './supplier-view';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 describe('a phone in the register', () => {
   it('keeps the first three digits and the last four, the rest starred — `298*******4567`', () => {
@@ -120,7 +121,12 @@ describe('a paper’s scan state (§11.5)', () => {
 describe('a paper’s size', () => {
   it('reads kilobytes under a megabyte, megabytes above, in the reader’s digits', () => {
     expect(paperSize(245_760, 'en')).toEqual({ unit: 'kb', size: '240' });
-    expect(paperSize(245_760, 'ar')).toEqual({ unit: 'kb', size: '٢٤٠' });
+    expect(paperSize(245_760, 'ar')).toEqual({ unit: 'kb', size: '240' });
+    // «الأرقام»: Arabic-Indic for a reader who chose them.
+    expect(withReaderDigits('arab', () => paperSize(245_760, 'ar'))).toEqual({
+      unit: 'kb',
+      size: '٢٤٠',
+    });
     expect(paperSize(3_407_872, 'en')).toEqual({ unit: 'mb', size: '3.3' });
     expect(paperSize(100, 'en')).toEqual({ unit: 'kb', size: '1' });
   });

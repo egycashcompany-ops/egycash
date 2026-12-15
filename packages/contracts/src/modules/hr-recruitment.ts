@@ -3,6 +3,14 @@
 // Screening (Stage 2) or later. Frozen plan: docs/12-planning/sprint-4.1-plan.md.
 import { z } from 'zod';
 import {
+  integer,
+  partialKeepAbsent,
+  utf16Length,
+  utf16Max,
+  utf16Min,
+  zod3Number,
+} from '../common/zod-compat.js';
+import {
   AddressSchema,
   EmailSchema,
   LocalizedStringSchema,
@@ -56,7 +64,7 @@ export type Gender = z.infer<typeof GenderSchema>;
  * alone — copied from a URL, left in a tab, repeated by a script — is not enough to erase somebody.
  */
 export const PurgeApplicantSchema = z
-  .object({ confirmCode: z.string().trim().min(1).max(32) })
+  .object({ confirmCode: z.string().trim().min(1).check(utf16Max(32)) })
   .strict();
 export type PurgeApplicant = z.infer<typeof PurgeApplicantSchema>;
 
@@ -148,7 +156,7 @@ export const UpdateApplicantSourceSchema = z
     active: z.boolean().optional(),
     /** `null` clears the icon; omitting it leaves the current one alone. */
     iconFileId: objectId().nullish(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateApplicantSource = z.infer<typeof UpdateApplicantSourceSchema>;
@@ -179,13 +187,16 @@ export interface ApplicantSourceDto {
 // ── Applicant business-data sub-objects (§7) ────────────────────────────────
 
 const ExpectedSalarySchema = z
-  .object({ amount: z.number().nonnegative(), currency: z.string().length(3).default('EGP') })
+  .object({
+    amount: zod3Number().nonnegative(),
+    currency: z.string().check(utf16Length(3)).default('EGP'),
+  })
   .strict();
 
 export const MilitaryServiceSchema = z
   .object({
     status: MilitaryStatusSchema,
-    certificateRef: z.string().max(100).optional(),
+    certificateRef: z.string().check(utf16Max(100)).optional(),
     completedAt: z.coerce.date().optional(),
   })
   .strict();
@@ -193,35 +204,35 @@ export const MilitaryServiceSchema = z
 export const EducationSchema = z
   .object({
     level: EducationLevelSchema,
-    institution: z.string().max(200).optional(),
-    specialization: z.string().max(200).optional(),
-    graduationYear: z.number().int().min(1950).max(2100).optional(),
-    grade: z.string().max(50).optional(),
+    institution: z.string().check(utf16Max(200)).optional(),
+    specialization: z.string().check(utf16Max(200)).optional(),
+    graduationYear: zod3Number().check(integer()).min(1950).max(2100).optional(),
+    grade: z.string().check(utf16Max(50)).optional(),
   })
   .strict();
 
 export const ExperienceEntrySchema = z
   .object({
-    employer: z.string().min(1).max(200),
-    position: z.string().max(200).optional(),
+    employer: z.string().min(1).check(utf16Max(200)),
+    position: z.string().check(utf16Max(200)).optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
-    leavingReason: z.string().max(500).optional(),
+    leavingReason: z.string().check(utf16Max(500)).optional(),
   })
   .strict();
 
 export const DrivingLicenseSchema = z
   .object({
-    class: z.string().min(1).max(50), // e.g. "private", "1st", "2nd", "3rd" grade
+    class: z.string().min(1).check(utf16Max(50)), // e.g. "private", "1st", "2nd", "3rd" grade
     expiry: z.coerce.date().optional(),
   })
   .strict();
 
 export const ReferenceSchema = z
   .object({
-    name: z.string().min(1).max(200),
-    relationship: z.string().max(100).optional(),
-    phone: z.string().max(30).optional(),
+    name: z.string().min(1).check(utf16Max(200)),
+    relationship: z.string().check(utf16Max(100)).optional(),
+    phone: z.string().check(utf16Max(30)).optional(),
   })
   .strict();
 
@@ -229,10 +240,10 @@ export const ReferenceSchema = z
 const SourceDetailSchema = z
   .object({
     referrerUserId: objectId().optional(),
-    agencyName: z.string().max(200).optional(),
-    externalPlatform: z.string().max(100).optional(),
-    externalId: z.string().max(200).optional(),
-    note: z.string().max(500).optional(),
+    agencyName: z.string().check(utf16Max(200)).optional(),
+    externalPlatform: z.string().check(utf16Max(100)).optional(),
+    externalId: z.string().check(utf16Max(200)).optional(),
+    note: z.string().check(utf16Max(500)).optional(),
   })
   .strict();
 
@@ -259,18 +270,18 @@ const SourceDetailSchema = z
  */
 export const IdentityInputSchema = z
   .object({
-    fullNameAr: arabicName(z.string().min(2).max(200)),
-    fullNameEn: englishName(z.string().max(200)).optional(),
+    fullNameAr: arabicName(z.string().check(utf16Min(2)).check(utf16Max(200))),
+    fullNameEn: englishName(z.string().check(utf16Max(200))).optional(),
     // Required. `NationalIdSchema` trims and folds Arabic-Indic digits to ASCII before judging,
     // so "  ٢٩٨…  " is the same number and "   " fails the format check rather than slipping
     // through as a blank — no separate emptiness rule is needed or wanted here.
     nationalId: NationalIdSchema,
-    nationality: z.string().max(100).default('Egyptian'),
+    nationality: z.string().check(utf16Max(100)).default('Egyptian'),
     photoFileId: objectId().optional(),
     maritalStatus: MaritalStatusSchema.optional(),
-    dependentsCount: z.number().int().min(0).max(50).optional(),
+    dependentsCount: zod3Number().check(integer()).min(0).max(50).optional(),
     /** Read from the National-ID card (back). Free text — Egypt records a small set. */
-    religion: z.string().max(100).optional(),
+    religion: z.string().check(utf16Max(100)).optional(),
     /**
      * Mother's name — required by the SECURITY CHECK form, and by nothing else in this system.
      *
@@ -279,7 +290,7 @@ export const IdentityInputSchema = z
      * Deliberately NOT `arabicName`: a name may legitimately be recorded in either script here,
      * and a rejected save is a worse failure than a Latin spelling on one row.
      */
-    motherName: z.string().trim().min(2).max(200).optional(),
+    motherName: z.string().trim().check(utf16Min(2)).check(utf16Max(200)).optional(),
     /** National-ID card expiry (read from the card front; not derivable from the number). */
     nationalIdExpiry: z.coerce.date().optional(),
   })
@@ -306,9 +317,9 @@ export const ContactInputSchema = z
  * card) is kept, and a missing part is stored as ''.
  */
 export const ApplicantAddressSchema = AddressSchema.extend({
-  line1: z.string().trim().max(500).default(''),
-  city: z.string().trim().max(200).default(''),
-  governorate: z.string().trim().max(200).default(''),
+  line1: z.string().trim().check(utf16Max(500)).default(''),
+  city: z.string().trim().check(utf16Max(200)).default(''),
+  governorate: z.string().trim().check(utf16Max(200)).default(''),
   postalCode: PostalCodeSchema.optional(),
 });
 
@@ -342,7 +353,7 @@ export const RegisterApplicantSchema = z
      * the placement is completed later and stays editable until Offer Acceptance (RW2/RW3).
      * When both are supplied, `placement.branchId` wins and `branchId` follows it.
      */
-    placement: PlacementSchema.partial().optional(),
+    placement: partialKeepAbsent(PlacementSchema).optional(),
     /**
      * Where the applicant came from. Optional: when omitted the server files the registration
      * under the intake form's internal source, or the built-in "Direct registration" source when
@@ -366,10 +377,16 @@ export const RegisterApplicantSchema = z
     education: EducationSchema.optional(),
     experience: z.array(ExperienceEntrySchema).max(30).optional(),
     drivingLicenses: z.array(DrivingLicenseSchema).max(10).optional(),
-    certifications: z.array(z.string().max(200)).max(50).optional(),
+    certifications: z
+      .array(z.string().check(utf16Max(200)))
+      .max(50)
+      .optional(),
     references: z.array(ReferenceSchema).max(20).optional(),
     externalRef: z
-      .object({ platform: z.string().max(100), externalId: z.string().max(200) })
+      .object({
+        platform: z.string().check(utf16Max(100)),
+        externalId: z.string().check(utf16Max(200)),
+      })
       .strict()
       .optional(),
     /** Answers to the intake form's custom questions — see `hr-recruitment-form`. */
@@ -380,7 +397,7 @@ export const RegisterApplicantSchema = z
      * Optional idempotency key so a retried intake (e.g. a re-submitted integration
      * payload) never creates a duplicate applicant.
      */
-    intakeKey: z.string().min(1).max(200).optional(),
+    intakeKey: z.string().min(1).check(utf16Max(200)).optional(),
   })
   .strict();
 export type RegisterApplicant = z.infer<typeof RegisterApplicantSchema>;
@@ -394,9 +411,9 @@ export type RegisterApplicant = z.infer<typeof RegisterApplicantSchema>;
  */
 export const UpdateApplicantSchema = z
   .object({
-    fullNameAr: arabicName(z.string().min(2).max(200)).optional(),
-    fullNameEn: englishName(z.string().max(200)).optional(),
-    motherName: z.string().trim().min(2).max(200).optional(),
+    fullNameAr: arabicName(z.string().check(utf16Min(2)).check(utf16Max(200))).optional(),
+    fullNameEn: englishName(z.string().check(utf16Max(200))).optional(),
+    motherName: z.string().trim().check(utf16Min(2)).check(utf16Max(200)).optional(),
     contact: ContactInputSchema.partial().optional(),
     officialAddress: ApplicantAddressSchema.optional(),
     currentAddress: ApplicantAddressSchema.optional(),
@@ -409,9 +426,12 @@ export const UpdateApplicantSchema = z
     education: EducationSchema.optional(),
     experience: z.array(ExperienceEntrySchema).max(30).optional(),
     drivingLicenses: z.array(DrivingLicenseSchema).max(10).optional(),
-    certifications: z.array(z.string().max(200)).max(50).optional(),
+    certifications: z
+      .array(z.string().check(utf16Max(200)))
+      .max(50)
+      .optional(),
     references: z.array(ReferenceSchema).max(20).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateApplicant = z.infer<typeof UpdateApplicantSchema>;
@@ -424,14 +444,17 @@ export type UpdateApplicant = z.infer<typeof UpdateApplicantSchema>;
 export const ConfirmApplicantIdentitySchema = z
   .object({
     nationalId: NationalIdSchema.optional(),
-    fullNameAr: z.string().min(2).max(200).optional(),
-    version: z.number().int().min(0),
+    fullNameAr: z.string().check(utf16Min(2)).check(utf16Max(200)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type ConfirmApplicantIdentity = z.infer<typeof ConfirmApplicantIdentitySchema>;
 
 export const WithdrawApplicantSchema = z
-  .object({ reason: z.string().min(1).max(500), version: z.number().int().min(0) })
+  .object({
+    reason: z.string().min(1).check(utf16Max(500)),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type WithdrawApplicant = z.infer<typeof WithdrawApplicantSchema>;
 
@@ -441,7 +464,10 @@ export type WithdrawApplicant = z.infer<typeof WithdrawApplicantSchema>;
  * the applicant simply becomes live again from wherever they were. Version-checked + audited.
  */
 export const RestoreApplicantSchema = z
-  .object({ reason: z.string().max(500).optional(), version: z.number().int().min(0) })
+  .object({
+    reason: z.string().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type RestoreApplicant = z.infer<typeof RestoreApplicantSchema>;
 
@@ -452,7 +478,10 @@ export type RestoreApplicant = z.infer<typeof RestoreApplicantSchema>;
  * appear in the New Job Offer screen. Version-checked + audited; idempotent when already moved.
  */
 export const MoveApplicantToOfferSchema = z
-  .object({ note: z.string().max(500).optional(), version: z.number().int().min(0) })
+  .object({
+    note: z.string().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type MoveApplicantToOffer = z.infer<typeof MoveApplicantToOfferSchema>;
 
@@ -460,9 +489,9 @@ export type MoveApplicantToOffer = z.infer<typeof MoveApplicantToOfferSchema>;
 
 export const AddApplicantAttachmentSchema = z
   .object({
-    title: z.string().min(1).max(200),
+    title: z.string().min(1).check(utf16Max(200)),
     categoryId: objectId(),
-    notes: z.string().max(1000).optional(),
+    notes: z.string().check(utf16Max(1000)).optional(),
   })
   .strict();
 export type AddApplicantAttachment = z.infer<typeof AddApplicantAttachmentSchema>;
@@ -587,7 +616,7 @@ export const ListApplicantsQuerySchema = PaginationQuerySchema.extend({
   createdFrom: z.coerce.date().optional(),
   createdTo: z.coerce.date().optional(),
   /** Free-text: Arabic-normalized name / applicant code / national ID / phone (partial). */
-  search: z.string().max(200).optional(),
+  search: z.string().check(utf16Max(200)).optional(),
 }).strict();
 export type ListApplicantsQuery = z.infer<typeof ListApplicantsQuerySchema>;
 
@@ -613,7 +642,7 @@ export const BulkApplicantsSchema = z
   .object({
     action: BulkApplicantActionSchema,
     ids: z.array(objectId()).min(1).max(200),
-    reason: z.string().min(1).max(500).optional(),
+    reason: z.string().min(1).check(utf16Max(500)).optional(),
     /** Required for the `reassign` action — one placement applied to the whole selection (RW17). */
     placement: PlacementSchema.optional(),
   })
@@ -819,7 +848,7 @@ export const nationalIdCardTag = (side: NationalIdCardSide): string => `national
  * («تدوير 90° · قص») and is shown in the card's history.
  */
 export const EditNationalIdCardSchema = z
-  .object({ note: z.string().trim().min(1).max(200) })
+  .object({ note: z.string().trim().min(1).check(utf16Max(200)) })
   .strict();
 export type EditNationalIdCard = z.infer<typeof EditNationalIdCardSchema>;
 

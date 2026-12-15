@@ -9,7 +9,7 @@ import {
   type Paginated,
   type UpdateJobTitle,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type ScopeSelector } from '../../../shared/types';
 import { BusinessRuleError } from '../../../shared/errors';
 import { unitOfWork } from '../../kernel/unit-of-work';
@@ -229,7 +229,7 @@ class JobTitleService {
     return collectOptions<JobTitleDoc>(
       (page, pageSize) =>
         jobTitleRepository.list({
-          filter: { status: 'active' } as FilterQuery<JobTitleDoc>,
+          filter: { status: 'active' } as QueryFilter<JobTitleDoc>,
           page,
           pageSize,
           sortBy: 'code',
@@ -255,7 +255,7 @@ class JobTitleService {
       filter.$or = [{ code: pattern }, { 'name.ar': pattern }, { 'name.en': pattern }];
     }
     return jobTitleRepository.list({
-      filter: filter as FilterQuery<JobTitleDoc>,
+      filter: filter as QueryFilter<JobTitleDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,

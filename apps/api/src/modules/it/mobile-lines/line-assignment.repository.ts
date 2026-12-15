@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { type ItMobileLineHolderKind, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
@@ -44,7 +44,7 @@ class ItMobileLineAssignmentRepository extends BaseRepository<ItMobileLineAssign
       .findOneAndUpdate(
         { lineId: new Types.ObjectId(lineId), returnedAt: null, isDeleted: false },
         { $set: { branchId }, $inc: { __v: 1 } },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .lean<ItMobileLineAssignmentDoc>()
       .exec();
@@ -73,7 +73,7 @@ class ItMobileLineAssignmentRepository extends BaseRepository<ItMobileLineAssign
     holderKind?: ItMobileLineHolderKind | undefined;
     vehicle?: RegExp | undefined;
   }): Promise<Types.ObjectId[]> {
-    const filter: FilterQuery<ItMobileLineAssignmentDoc> = { returnedAt: null, isDeleted: false };
+    const filter: QueryFilter<ItMobileLineAssignmentDoc> = { returnedAt: null, isDeleted: false };
     if (params.employeeId !== undefined) {
       filter.assignedToEmployeeId = new Types.ObjectId(params.employeeId);
     }
@@ -96,7 +96,7 @@ class ItMobileLineAssignmentRepository extends BaseRepository<ItMobileLineAssign
     sortDir?: 'asc' | 'desc' | undefined;
     scope?: ScopeSelector | undefined;
   }): Promise<Paginated<ItMobileLineAssignmentDoc>> {
-    const filter: FilterQuery<ItMobileLineAssignmentDoc> = {};
+    const filter: QueryFilter<ItMobileLineAssignmentDoc> = {};
     if (params.open === true) filter.returnedAt = null;
     if (params.open === false) filter.returnedAt = { $ne: null };
     if (params.lineId !== undefined) filter.lineId = new Types.ObjectId(params.lineId);

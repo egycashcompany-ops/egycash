@@ -11,7 +11,7 @@
 // WHAT IS DELIBERATELY ABSENT: no `$where`, no `$expr`, no `$function`, no regular expression built
 // from input, and no way to name a collection, a stage or an operator. A filter chooses a value; it
 // never chooses a shape.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   PAYROLL_REPORT_NULL_VALUE,
   type PayrollReportDimension,
@@ -105,7 +105,7 @@ const storedValue = (field: PayrollReportFilterField, value: string): unknown =>
 };
 
 /** One filter as a Mongo condition. The OPERATOR comes from a closed enum; only values are input. */
-const condition = (filter: PayrollReportFilter): FilterQuery<unknown> => {
+const condition = (filter: PayrollReportFilter): QueryFilter<unknown> => {
   const { path } = FILTER_PATHS[filter.field];
   const values = filter.values.map((value) => storedValue(filter.field, value));
   const single = values[0];
@@ -118,9 +118,9 @@ const condition = (filter: PayrollReportFilter): FilterQuery<unknown> => {
 
 export interface FilterPlan {
   /** Matched before the lines are unwound — payslip-level fields. */
-  pre: FilterQuery<unknown>[];
+  pre: QueryFilter<unknown>[];
   /** Matched after — line-level fields. */
-  post: FilterQuery<unknown>[];
+  post: QueryFilter<unknown>[];
 }
 
 /**

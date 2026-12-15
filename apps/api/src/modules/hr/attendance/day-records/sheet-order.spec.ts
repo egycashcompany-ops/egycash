@@ -13,7 +13,7 @@ import {
   type AttendanceDayStatus,
   type AttendanceSheetRowDto,
 } from '@ecms/contracts';
-import { hasArrival, sortSheetRows } from './sheet-order';
+import { hasArrival, sortSheetRows, STATUS_ORDER } from './sheet-order';
 
 const DATE = '2026-11-18';
 
@@ -321,6 +321,19 @@ describe('the vocabulary', () => {
       expect(ordered, by).toHaveLength(2);
       expect(new Set(codes(ordered)).size, by).toBe(2);
     }
+  });
+
+  it('places every status exactly once', () => {
+    // The check above cannot see a status that was left out of the order: it sorts after every
+    // placed one, and two rows still come back. This one can.
+    expect([...STATUS_ORDER].sort()).toEqual([...ATTENDANCE_DAY_STATUSES].sort());
+  });
+
+  it('reads a mission with the people at work and a «بدل» beside the rest day', () => {
+    const at = (status: AttendanceDayStatus): number => STATUS_ORDER.indexOf(status);
+    expect(at('mission')).toBeLessThan(at('pending'));
+    expect(at('mission')).toBeGreaterThan(at('present'));
+    expect(at('substituteDay')).toBe(at('dayOff') + 1);
   });
 
   it('never mutates the array it was given', () => {

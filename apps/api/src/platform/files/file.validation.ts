@@ -9,13 +9,13 @@ export {
 } from '@ecms/contracts';
 
 import { z } from 'zod';
-import { objectId } from '@ecms/contracts';
+import { objectId, integer, zod3CoercedNumber } from '@ecms/contracts';
 
 export const FileIdParamSchema = z.object({ id: objectId() }).strict();
 
 export const SignedQuerySchema = z
   .object({
-    e: z.coerce.number().int(),
+    e: zod3CoercedNumber().check(integer()),
     s: z.string().regex(/^[0-9a-f]{64}$/),
   })
   .strict();

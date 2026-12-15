@@ -23,6 +23,7 @@ import {
   namesPhrase,
   type Translate,
 } from './register-export';
+import { withLatinFigures } from '../../../shared/lib/format';
 
 export interface AssetRegisterContext {
   t: Translate;
@@ -57,23 +58,25 @@ export const assetRegisterLine = (
   row: ItAssetDto,
   { t, locale, categoryName, branchName }: AssetRegisterContext,
   empty: string,
-): string[] => {
-  const holder = row.holder === null ? null : holderOfAsset(row.holder);
-  const department = holder?.kind === 'department';
-  return [
-    row.assetCode,
-    row.name,
-    categoryName.get(row.categoryId) ?? empty,
-    row.serialNumber ?? empty,
-    branchName.get(row.branchId) ?? empty,
-    t(`it.assets.status.${row.status}`),
-    // The table's own fallback: a holder HR cannot name is written by the id the row carries.
-    holder === null ? empty : holderMain(holder, locale, t),
-    (holder === null ? null : holderCode(holder)) ?? empty,
-    holder !== null && department ? locationText(holder, locale) : empty,
-    holder !== null && department ? responsibleText(holder) : empty,
-  ];
-};
+): string[] =>
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() => {
+    const holder = row.holder === null ? null : holderOfAsset(row.holder);
+    const department = holder?.kind === 'department';
+    return [
+      row.assetCode,
+      row.name,
+      categoryName.get(row.categoryId) ?? empty,
+      row.serialNumber ?? empty,
+      branchName.get(row.branchId) ?? empty,
+      t(`it.assets.status.${row.status}`),
+      // The table's own fallback: a holder HR cannot name is written by the id the row carries.
+      holder === null ? empty : holderMain(holder, locale, t),
+      (holder === null ? null : holderCode(holder)) ?? empty,
+      holder !== null && department ? locationText(holder, locale) : empty,
+      holder !== null && department ? responsibleText(holder) : empty,
+    ];
+  });
 
 /** The filters in force, as the printed page names them — `null` where a filter is not set. */
 export interface AssetRegisterFilters {
@@ -165,37 +168,41 @@ export const assetRegisterFilters = ({
 export const assetRegisterSubtitle = (
   t: Translate,
   filters: AssetRegisterFilters & { asOf: string },
-): string => {
-  const names = namesPhrase(filters.names);
-  return filterLine([
-    filters.status === null ? t('it.assets.allStatuses') : t(`it.assets.status.${filters.status}`),
-    namedFilters(t, filters.categories, {
-      all: 'it.assets.allCategories',
-      one: 'it.export.oneCategory',
-    }),
-    names === null ? null : t('it.export.nameIs', { name: names }),
-    namedFilter(t, filters.branch, { all: 'it.assets.allBranches', one: 'it.export.oneBranch' }),
-    filters.holder === null ? null : t('it.export.holderIs', { name: filters.holder }),
-    filters.holderKind === null
-      ? null
-      : t('it.custody.department.export.holderKindIs', {
-          kind: t(`it.custody.department.kind.${filters.holderKind}`),
-        }),
-    filters.department === null
-      ? null
-      : t('it.custody.department.export.departmentIs', {
-          name: filters.department || t('it.custody.department.export.oneDepartment'),
-        }),
-    filters.location === null
-      ? null
-      : t('it.custody.department.export.locationIs', {
-          name: filters.location || t('it.custody.department.export.oneLocation'),
-        }),
-    filters.warranty === null ? null : t('it.export.warrantyIs', { within: filters.warranty }),
-    filters.search === null ? null : t('it.export.searchIs', { q: filters.search }),
-    t('it.export.asOf', { date: filters.asOf }),
-  ]);
-};
+): string =>
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() => {
+    const names = namesPhrase(filters.names);
+    return filterLine([
+      filters.status === null
+        ? t('it.assets.allStatuses')
+        : t(`it.assets.status.${filters.status}`),
+      namedFilters(t, filters.categories, {
+        all: 'it.assets.allCategories',
+        one: 'it.export.oneCategory',
+      }),
+      names === null ? null : t('it.export.nameIs', { name: names }),
+      namedFilter(t, filters.branch, { all: 'it.assets.allBranches', one: 'it.export.oneBranch' }),
+      filters.holder === null ? null : t('it.export.holderIs', { name: filters.holder }),
+      filters.holderKind === null
+        ? null
+        : t('it.custody.department.export.holderKindIs', {
+            kind: t(`it.custody.department.kind.${filters.holderKind}`),
+          }),
+      filters.department === null
+        ? null
+        : t('it.custody.department.export.departmentIs', {
+            name: filters.department || t('it.custody.department.export.oneDepartment'),
+          }),
+      filters.location === null
+        ? null
+        : t('it.custody.department.export.locationIs', {
+            name: filters.location || t('it.custody.department.export.oneLocation'),
+          }),
+      filters.warranty === null ? null : t('it.export.warrantyIs', { within: filters.warranty }),
+      filters.search === null ? null : t('it.export.searchIs', { q: filters.search }),
+      t('it.export.asOf', { date: filters.asOf }),
+    ]);
+  });
 
 /**
  * The printed register: the company's report form, landscape for ten columns (the holder, their
@@ -206,11 +213,14 @@ export const assetRegisterReport = (
   context: AssetRegisterContext,
   subtitle: string,
 ): FleetReport =>
-  itRegisterReport({
-    t: context.t,
-    title: context.t('it.nav.assets'),
-    header: assetRegisterHeader(context.t),
-    rows: rows.map((row) => assetRegisterLine(row, context, '—')),
-    subtitle,
-    orientation: 'landscape',
-  });
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() =>
+    itRegisterReport({
+      t: context.t,
+      title: context.t('it.nav.assets'),
+      header: assetRegisterHeader(context.t),
+      rows: rows.map((row) => assetRegisterLine(row, context, '—')),
+      subtitle,
+      orientation: 'landscape',
+    }),
+  );

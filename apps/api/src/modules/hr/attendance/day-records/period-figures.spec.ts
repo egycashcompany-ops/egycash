@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { figuresOf, type AttendanceDayStatus } from '@ecms/contracts';
+import { ATTENDANCE_DAY_STATUSES, figuresOf } from '@ecms/contracts';
 import {
   ATTENDED_STATUSES,
   cairoMinutesOfDay,
@@ -95,6 +95,32 @@ describe('the period figures', () => {
     expect(figures.absentDays).toBe(1);
   });
 
+  it('leaves a «بدل» out of the denominator, as a rest day is', () => {
+    // A day off given in place of a worked one: nobody was due in, so counting it would read as a
+    // missed working day in «من N يوم عمل» and the presence rate.
+    const figures = periodFigures([
+      row({ status: 'present' }),
+      row({ status: 'substituteDay', firstInAt: null, lastOutAt: null, workedMinutes: 0 }),
+      row({ status: 'dayOff', firstInAt: null, lastOutAt: null, workedMinutes: 0 }),
+    ]);
+    expect(figures.daysExpected).toBe(1);
+    expect(figures.daysPresent).toBe(1);
+    expect(figures.absentDays).toBe(0);
+  });
+
+  it('counts a mission as a working day, expected and attended, with no hours', () => {
+    // E-1: a mission is a day at work, away from the post. It carries no times, so it adds to no
+    // average and to no check-in-only count.
+    const figures = periodFigures([
+      row({ workedMinutes: 480 }),
+      row({ status: 'mission', firstInAt: null, lastOutAt: null, workedMinutes: 0 }),
+    ]);
+    expect(figures.daysExpected).toBe(2);
+    expect(figures.daysPresent).toBe(2);
+    expect(figures.avgWorkedMinutes).toBe(480);
+    expect(figures.incompleteDays).toBe(0);
+  });
+
   it('keeps a day with no roster in the denominator', () => {
     // Nobody said when this person works. That is a gap HR must see, not a rest day.
     const figures = periodFigures([
@@ -168,22 +194,7 @@ describe('the period figures', () => {
   });
 
   it('never counts one day as both attended and absent', () => {
-    const statuses: AttendanceDayStatus[] = [
-      'present',
-      'checkedIn',
-      'late',
-      'earlyLeave',
-      'lateAndEarly',
-      'pending',
-      'absent',
-      'onLeave',
-      'weekend',
-      'holiday',
-      'incomplete',
-      'dayOff',
-      'noSchedule',
-    ];
-    for (const status of statuses) {
+    for (const status of ATTENDANCE_DAY_STATUSES) {
       const figures = periodFigures([
         row({ status, firstInAt: null, lastOutAt: null, workedMinutes: 0 }),
       ]);

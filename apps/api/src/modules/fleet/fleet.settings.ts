@@ -2,21 +2,21 @@
 // boot resolves any value. Consumers arrive with FL-3/FL-4; declaring them here makes them
 // admin-manageable from day one and keeps every threshold out of code.
 import { z } from 'zod';
-import { FleetSettingKeys } from '@ecms/contracts';
+import { FleetSettingKeys, integer, utf16Max, zod3Number } from '@ecms/contracts';
 import { declareSetting } from '../../platform/settings';
 
 export const registerFleetSettings = (): void => {
   declareSetting({
     key: FleetSettingKeys.AlarmYellowKm,
     description: 'Remaining-km threshold that turns the maintenance alarm yellow',
-    schema: z.number().int().min(0),
+    schema: zod3Number().check(integer()).min(0),
     defaultValue: 1000,
     allowedScopes: ['organization'],
   });
   declareSetting({
     key: FleetSettingKeys.AlarmRedKm,
     description: 'Remaining-km threshold that turns the maintenance alarm red',
-    schema: z.number().int().min(0),
+    schema: zod3Number().check(integer()).min(0),
     defaultValue: 300,
     allowedScopes: ['organization'],
   });
@@ -31,14 +31,14 @@ export const registerFleetSettings = (): void => {
   declareSetting({
     key: FleetSettingKeys.VehicleLicenseWarnDays,
     description: 'Days before vehicle-license expiry that fleet.vehicleLicense.expiring fires',
-    schema: z.number().int().min(1).max(365),
+    schema: zod3Number().check(integer()).min(1).max(365),
     defaultValue: 30,
     allowedScopes: ['organization'],
   });
   declareSetting({
     key: FleetSettingKeys.DriverLicenseWarnDays,
     description: 'Days before driving-license expiry that fleet.driverLicense.expiring fires',
-    schema: z.number().int().min(1).max(365),
+    schema: zod3Number().check(integer()).min(1).max(365),
     defaultValue: 30,
     allowedScopes: ['organization'],
   });
@@ -49,7 +49,7 @@ export const registerFleetSettings = (): void => {
     key: FleetSettingKeys.DefaultBranchName,
     description:
       'Branch name the new-vehicle form preselects; matched against live branch names (ar or en)',
-    schema: z.string().trim().min(1).max(120),
+    schema: z.string().trim().min(1).check(utf16Max(120)),
     defaultValue: 'المهندسين',
     allowedScopes: ['organization'],
   });
@@ -73,7 +73,7 @@ export const registerFleetSettings = (): void => {
     declareSetting({
       key,
       description,
-      schema: z.string().trim().min(1).max(160),
+      schema: z.string().trim().min(1).check(utf16Max(160)),
       defaultValue,
       allowedScopes: ['organization'],
     });
@@ -116,7 +116,7 @@ export const registerFleetSettings = (): void => {
     declareSetting({
       key,
       description,
-      schema: z.number().nonnegative(),
+      schema: zod3Number().nonnegative(),
       defaultValue,
       allowedScopes: ['organization'],
     });
@@ -127,21 +127,21 @@ export const registerFleetSettings = (): void => {
   declareSetting({
     key: FleetSettingKeys.FuelCardExpiryWarnDays,
     description: 'Days before a fuel card expires that the cards screen flags it',
-    schema: z.number().int().min(1).max(365),
+    schema: zod3Number().check(integer()).min(1).max(365),
     defaultValue: 30,
     allowedScopes: ['organization'],
   });
   declareSetting({
     key: FleetSettingKeys.FuelCardBalanceYellow,
     description: 'A fuel card balance below this reads yellow on the charging screen',
-    schema: z.number().nonnegative(),
+    schema: zod3Number().nonnegative(),
     defaultValue: 300,
     allowedScopes: ['organization'],
   });
   declareSetting({
     key: FleetSettingKeys.FuelCardBalanceRed,
     description: 'A fuel card balance below this reads red on the charging screen',
-    schema: z.number().nonnegative(),
+    schema: zod3Number().nonnegative(),
     defaultValue: 100,
     allowedScopes: ['organization'],
   });
@@ -164,7 +164,7 @@ export const registerFleetSettings = (): void => {
     key: FleetSettingKeys.OdometerMissingReadingDays,
     description:
       'Days without an odometer reading after which an active vehicle is flagged on the dashboard',
-    schema: z.number().int().min(1).max(30),
+    schema: zod3Number().check(integer()).min(1).max(30),
     defaultValue: 3,
     allowedScopes: ['organization'],
   });

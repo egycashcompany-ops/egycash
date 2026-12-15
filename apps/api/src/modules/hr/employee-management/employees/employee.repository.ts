@@ -2,8 +2,14 @@
 // branch/department/section fields, so the platform own→section→department→branch→organization
 // machinery (ADR-004, ADR-015, ADR-017) applies uniformly. System lookups (national-id guard,
 // due scheduled work) are deliberately unscoped — they serve boot/scheduler/guard flows.
-import { Types, type FilterQuery } from 'mongoose';
-import { EMPLOYED_STATUSES, addDaysYmd, ymdToUtcDate, type Paginated } from '@ecms/contracts';
+import { Types, type QueryFilter } from 'mongoose';
+import {
+  EMPLOYED_STATUSES,
+  addDaysYmd,
+  ymdToUtcDate,
+  type EmployeeStatus,
+  type Paginated,
+} from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
 import { normalizeArabic } from '../../shared/arabic';
@@ -151,7 +157,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
 
   /** Employed direct reports of a manager (exit direct-reports decision + subordinates view). */
   async findDirectReports(managerId: string, scope?: ScopeSelector): Promise<EmployeeDoc[]> {
-    const filter: FilterQuery<EmployeeDoc> = {
+    const filter: QueryFilter<EmployeeDoc> = {
       'employment.managerId': new Types.ObjectId(managerId),
       status: { $in: [...EMPLOYED_STATUSES] },
       isDeleted: false,
@@ -174,7 +180,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id) },
         { $inc: { actionSeq: 1 } },
-        { new: true, projection: { actionSeq: 1 } },
+        { returnDocument: 'after', projection: { actionSeq: 1 } },
       )
       .exec();
     return doc === null ? null : doc.actionSeq;
@@ -266,13 +272,18 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
    * with no status at all, was judged «still employed», and vanished from the list. Nothing threw;
    * the leavers simply were not there. It also carries a raw national ID, which a list of machine
    * people has no business decoding.
+   *
+   * And the job title's id (`employment.jobTitleId` alone), which status officers print beside an
+   * officer's name.
    */
   async findFactsByIdsSystem(ids: readonly string[]): Promise<EmployeeDoc[]> {
     const valid = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id));
     if (valid.length === 0) return [];
     return this.model
       .find({ _id: { $in: valid.map((id) => new Types.ObjectId(id)) } })
-      .select('code status branchId exit personal.fullNameAr personal.fullNameEn personal.nationalId')
+      .select(
+        'code status branchId exit employment.jobTitleId personal.fullNameAr personal.fullNameEn personal.nationalId',
+      )
       .lean<EmployeeDoc[]>()
       .exec();
   }
@@ -708,14 +719,21 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
    * a filter whose second page has changed under it mid-send.
    */
   async listForAudience(
-    criteria: FilterQuery<EmployeeDoc>,
+    criteria: QueryFilter<EmployeeDoc>,
     scope: ScopeSelector,
+    limit?: number,
   ): Promise<EmployeeDoc[]> {
-    return this.model
-      .find(this.baseFilter(scope, criteria))
-      .sort({ code: 1 })
-      .lean<EmployeeDoc[]>()
-      .exec();
+    const query = this.model.find(this.baseFilter(scope, criteria)).sort({ code: 1 });
+    if (limit !== undefined) query.limit(limit);
+    return query.lean<EmployeeDoc[]>().exec();
+  }
+
+  /** How many employees an audience query selects, without reading them. */
+  async countForAudience(
+    criteria: QueryFilter<EmployeeDoc>,
+    scope: ScopeSelector,
+  ): Promise<number> {
+    return this.model.countDocuments(this.baseFilter(scope, criteria)).exec();
   }
 
   /**
@@ -846,7 +864,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     branchIds: readonly string[],
     departmentIds: readonly string[],
   ): Promise<EmployeeDoc[]> {
-    const filter: FilterQuery<EmployeeDoc> = {
+    const filter: QueryFilter<EmployeeDoc> = {
       status: { $in: [...EMPLOYED_STATUSES] },
       isDeleted: false,
     };
@@ -875,8 +893,8 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       .exec();
   }
 
-  private buildFilter(f: EmployeeListFilter): FilterQuery<EmployeeDoc> {
-    const clauses: FilterQuery<EmployeeDoc>[] = [];
+  private buildFilter(f: EmployeeListFilter): QueryFilter<EmployeeDoc> {
+    const clauses: QueryFilter<EmployeeDoc>[] = [];
     if (f.ids !== undefined) {
       // An invalid id narrows to nothing rather than throwing: this is a filter, and a caller
       // passing rubbish must get an empty answer, never somebody else's.
@@ -884,11 +902,11 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       clauses.push({ _id: { $in: valid.map((id) => new Types.ObjectId(id)) } });
     }
     if (f.status !== undefined && f.status.length > 0)
-      clauses.push({ status: { $in: [...f.status] } });
+      clauses.push({ status: { $in: [...f.status] } } as QueryFilter<EmployeeDoc>);
     if (f.employed !== undefined)
       clauses.push(f.employed ? { status: { $in: [...EMPLOYED_STATUSES] } } : { status: 'exited' });
     if (f.origin !== undefined && f.origin.length > 0)
-      clauses.push({ origin: { $in: [...f.origin] } });
+      clauses.push({ origin: { $in: [...f.origin] } } as QueryFilter<EmployeeDoc>);
     if (f.applicantId !== undefined)
       clauses.push({ applicantId: new Types.ObjectId(f.applicantId) });
     if (f.jobOfferId !== undefined) clauses.push({ jobOfferId: new Types.ObjectId(f.jobOfferId) });
@@ -923,7 +941,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     if (f.managerId !== undefined)
       clauses.push({ 'employment.managerId': new Types.ObjectId(f.managerId) });
     if (f.employmentType !== undefined)
-      clauses.push({ 'employment.employmentType': f.employmentType });
+      clauses.push({ 'employment.employmentType': f.employmentType } as QueryFilter<EmployeeDoc>);
     if (f.governorate !== undefined && f.governorate.trim() !== '') {
       const re = new RegExp(escapeRegExp(f.governorate.trim()), 'i');
       // Mirrors how the address is READ — `officialAddress ?? currentAddress` — rather than
@@ -941,14 +959,14 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
             ],
           },
         ],
-      } as FilterQuery<EmployeeDoc>);
+      } as QueryFilter<EmployeeDoc>);
     }
     if (f.address !== undefined && f.address.trim() !== '') {
       const re = new RegExp(escapeRegExp(f.address.trim()), 'i');
       // Same "match what is READ" rule as `governorate` directly above — official address when
       // there is one, current otherwise — and over BOTH parts the screens print together, because
       // somebody typing «المعادي» is reading one address, not two fields.
-      const anyPart = (prefix: string): FilterQuery<EmployeeDoc> => ({
+      const anyPart = (prefix: string): QueryFilter<EmployeeDoc> => ({
         $or: [{ [`${prefix}.line1`]: re }, { [`${prefix}.city`]: re }],
       });
       clauses.push({
@@ -958,7 +976,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
             $and: [{ 'personal.officialAddress': null }, anyPart('personal.currentAddress')],
           },
         ],
-      } as FilterQuery<EmployeeDoc>);
+      } as QueryFilter<EmployeeDoc>);
     }
     // The ID card states asked about, ORed. A card counts once HR confirms it was received —
     // printing alone never does (see `employee-id-card.ts`). Never received is the counter absent as
@@ -967,7 +985,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     if (f.idCard !== undefined && f.idCard.length > 0) {
       const states: Record<
         NonNullable<EmployeeListFilter['idCard']>[number],
-        FilterQuery<EmployeeDoc>
+        QueryFilter<EmployeeDoc>
       > = {
         received: { 'idCard.receivedCount': { $gte: 1 } },
         never: { 'idCard.receivedCount': { $not: { $gte: 1 } } },
@@ -978,14 +996,14 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
         receipt: { 'idCard.awaitingHandover': true, 'idCard.receiptPrintedAt': { $exists: true } },
       };
       const asked = [...new Set(f.idCard)].map((state) => states[state]);
-      clauses.push(asked.length === 1 ? (asked[0] as FilterQuery<EmployeeDoc>) : { $or: asked });
+      clauses.push(asked.length === 1 ? (asked[0] as QueryFilter<EmployeeDoc>) : { $or: asked });
     }
     if (f.phone !== undefined && f.phone.trim() !== '') {
       // The PRIMARY number only — the one every screen displays. Including the secondary would
       // match rows whose shown phone does not contain the search term.
       clauses.push({
         'personal.contact.primaryPhone': new RegExp(escapeRegExp(f.phone.trim()), 'i'),
-      } as FilterQuery<EmployeeDoc>);
+      } as QueryFilter<EmployeeDoc>);
     }
     if (f.search !== undefined && f.search.trim() !== '') {
       const term = f.search.trim();
@@ -993,11 +1011,11 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       const nameRe = new RegExp(escapeRegExp(normalizeArabic(term)), 'i');
       clauses.push({
         $or: [{ code: re }, { applicantCode: re }, { 'personal.searchName': nameRe }],
-      } as FilterQuery<EmployeeDoc>);
+      } as QueryFilter<EmployeeDoc>);
     }
     if (clauses.length === 0) return {};
-    if (clauses.length === 1) return clauses[0] as FilterQuery<EmployeeDoc>;
-    return { $and: clauses } as FilterQuery<EmployeeDoc>;
+    if (clauses.length === 1) return clauses[0] as QueryFilter<EmployeeDoc>;
+    return { $and: clauses } as QueryFilter<EmployeeDoc>;
   }
 
   /**
@@ -1024,7 +1042,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     cap: number,
     scope?: ScopeSelector,
   ): Promise<EmployeeDoc[]> {
-    const clauses: FilterQuery<EmployeeDoc>[] = [
+    const clauses: QueryFilter<EmployeeDoc>[] = [
       this.buildFilter(filter),
       { isDeleted: false },
       // The one authority for the hierarchy — the same filter every paged read is scoped by.
@@ -1056,6 +1074,8 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   async searchDirectory(params: {
     search?: string | undefined;
     status: 'employed' | 'exited' | 'all';
+    /** Narrower still: only these statuses, inside the query, so a page is never cut short. */
+    statuses?: readonly EmployeeStatus[] | undefined;
     departmentIds?: readonly string[] | undefined;
     branchId?: string | undefined;
     branchIds?: readonly string[] | undefined;
@@ -1075,6 +1095,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     const matched = this.buildFilter({
       search: params.search,
       ...(params.status === 'all' ? {} : { employed: params.status === 'employed' }),
+      ...(params.statuses === undefined ? {} : { status: params.statuses }),
       departmentId: params.departmentIds,
       // The single branch and the list are both applied: a caller that sends one branch and a
       // register that sends several are asking different questions, and neither widens the other.
@@ -1092,7 +1113,7 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       ?.filter((id) => Types.ObjectId.isValid(id))
       .map((id) => new Types.ObjectId(id));
     const sortField = params.sortBy === 'code' ? 'code' : 'personal.fullNameAr';
-    const clauses: FilterQuery<EmployeeDoc>[] = [matched];
+    const clauses: QueryFilter<EmployeeDoc>[] = [matched];
     if (ids !== undefined) clauses.push({ _id: { $in: ids } });
     if (params.anyOfScopes !== undefined) {
       const anyOf = this.anyOfScopesFilter(params.anyOfScopes);
@@ -1158,11 +1179,11 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   }
 
   /** The OR of each selector's own scope filter — see `searchDirectory`. */
-  private anyOfScopesFilter(selectors: readonly ScopeSelector[]): FilterQuery<EmployeeDoc> {
+  private anyOfScopesFilter(selectors: readonly ScopeSelector[]): QueryFilter<EmployeeDoc> {
     if (selectors.length === 0) return { _id: { $in: [] } };
     const filters = selectors.map((selector) => this.scopeFilter(selector));
     if (filters.some((filter) => Object.keys(filter).length === 0)) return {};
-    return filters.length === 1 ? (filters[0] as FilterQuery<EmployeeDoc>) : { $or: filters };
+    return filters.length === 1 ? (filters[0] as QueryFilter<EmployeeDoc>) : { $or: filters };
   }
 
   async listEmployees(params: {

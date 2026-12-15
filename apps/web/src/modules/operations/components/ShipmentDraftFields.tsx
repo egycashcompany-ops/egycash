@@ -79,6 +79,8 @@ import { cairoToday } from '../lib/shipment-history';
 import { compareCurrencies, currencyOfKind } from '../lib/day-board';
 import { BankBranchDialog } from './CatalogDialogs';
 import { ShipmentBranchSide } from './ShipmentBranchSide';
+import { toReaderNumeral } from '../../../shared/lib/format';
+import { useAppSelector } from '../../../store';
 
 /** The contract's ceiling, inherited from the legacy form's 17 fixed currency slots (Q7). */
 export const MAX_SHIPMENT_LINES = 17;
@@ -653,6 +655,7 @@ export const MoneyLines = ({
   columns?: string;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   const { lines, activeCurrencies, setLine, removeLine } = draft;
   const box = boxTone(LOOK.add);
   return (
@@ -663,7 +666,7 @@ export const MoneyLines = ({
             value={line.currencyId}
             onChange={(e) => setLine(index, { currencyId: e.target.value })}
             className={SELECT_BOX}
-            aria-label={`${t('operations.shipment.currency')} ${index + 1}`}
+            aria-label={`${t('operations.shipment.currency')} ${toReaderNumeral(index + 1, locale)}`}
           >
             <option value="">{t('common.select')}</option>
             {activeCurrencies.map((currency) => (
@@ -678,7 +681,7 @@ export const MoneyLines = ({
             value={line.amount}
             onChange={(amount) => setLine(index, { amount })}
             tone={cn(box, MONO, 'text-right')}
-            aria-label={`${t('operations.shipment.form.amount')} ${index + 1}`}
+            aria-label={`${t('operations.shipment.form.amount')} ${toReaderNumeral(index + 1, locale)}`}
             aria-invalid={refused !== undefined ? true : undefined}
             data-shipment-amount={String(index)}
           />
@@ -709,7 +712,7 @@ export const MoneyLines = ({
               type="button"
               onClick={() => removeLine(index)}
               disabled={lines.length === 1}
-              aria-label={`${t('common.remove')} ${index + 1}`}
+              aria-label={`${t('common.remove')} ${toReaderNumeral(index + 1, locale)}`}
               className="mb-1 rounded-xl border border-slate-200 p-3 text-slate-500 transition-colors hover:border-rose-300 hover:text-rose-500 disabled:opacity-40 dark:border-[#2b3b6b] dark:text-slate-400"
             >
               <TrashIcon className="h-4 w-4" />

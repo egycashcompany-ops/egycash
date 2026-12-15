@@ -1,7 +1,7 @@
 // Auth-owned configurable values, declared into the settings registry at boot
 // (Platform Core §1: password policy is settings-driven).
 import { z } from 'zod';
-import { SettingKeys, UsernameSchema } from '@ecms/contracts';
+import { SettingKeys, UsernameSchema, integer, zod3Issues, zod3Number } from '@ecms/contracts';
 import { declareSetting } from '../settings';
 
 /**
@@ -52,7 +52,7 @@ const OfflinePilotAccountsSchema = z
     usernames.forEach((username, index) => {
       const verdict = UsernameSchema.safeParse(username);
       if (!verdict.success) {
-        const rule = verdict.error.issues[0]?.message ?? 'not a username';
+        const rule = zod3Issues(verdict.error.issues)[0]?.message ?? 'not a username';
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: [index],
@@ -76,7 +76,7 @@ export const registerAuthSettings = (): void => {
   declareSetting({
     key: SettingKeys.PasswordMinLength,
     description: 'Minimum password length',
-    schema: z.number().int().min(8).max(64),
+    schema: zod3Number().check(integer()).min(8).max(64),
     defaultValue: 10,
     allowedScopes: ['organization'],
   });
@@ -90,16 +90,15 @@ export const registerAuthSettings = (): void => {
   declareSetting({
     key: SettingKeys.LockoutMaxAttempts,
     description: 'Failed logins before the account locks',
-    schema: z.number().int().min(3).max(20),
+    schema: zod3Number().check(integer()).min(3).max(20),
     defaultValue: 5,
     allowedScopes: ['organization'],
   });
   declareSetting({
     key: SettingKeys.LockoutMinutes,
     description: 'Lockout duration in minutes',
-    schema: z
-      .number()
-      .int()
+    schema: zod3Number()
+      .check(integer())
       .min(1)
       .max(24 * 60),
     defaultValue: 15,
@@ -109,7 +108,10 @@ export const registerAuthSettings = (): void => {
     key: SettingKeys.SessionIdleMinutes,
     description:
       'Minutes without use before a session is signed out (security architecture §1). An active user is never signed out.',
-    schema: z.number().int().min(SESSION_IDLE_MINUTES.min).max(SESSION_IDLE_MINUTES.max),
+    schema: zod3Number()
+      .check(integer())
+      .min(SESSION_IDLE_MINUTES.min)
+      .max(SESSION_IDLE_MINUTES.max),
     defaultValue: SESSION_IDLE_MINUTES.default,
     allowedScopes: ['organization'],
   });
@@ -123,7 +125,7 @@ export const registerAuthSettings = (): void => {
   declareSetting({
     key: SettingKeys.ActivationLinkTtlHours,
     description: 'Activation/setup-link validity window in hours (auth design §14)',
-    schema: z.number().int().min(1).max(336),
+    schema: zod3Number().check(integer()).min(1).max(336),
     defaultValue: 48,
     allowedScopes: ['organization'],
   });

@@ -10,7 +10,7 @@
 // THE REASON IS A COLUMN, not a note somewhere else. The whole evidential value of this file is
 // that it carries, for each change, who made it and why they said they made it.
 import { type Response } from 'express';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type ExportAttendanceDecisionsQuery } from '@ecms/contracts';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { orgScopeMatch } from '../../../../shared/base/org-scope-match';
@@ -30,6 +30,8 @@ const CSV_COLUMNS = [
   'employeeName',
   'workDate',
   'type',
+  'substituteFor',
+  'source',
   'status',
   'inAt',
   'outAt',
@@ -56,6 +58,9 @@ const rowToCsv = (
     label?.name ?? '',
     dateOnlyIso(doc.workDate),
     doc.type,
+    // Loose checks: a lean row written before these two fields existed has neither.
+    doc.substituteFor == null ? '' : dateOnlyIso(doc.substituteFor),
+    doc.source ?? '',
     doc.status,
     doc.inAt === null ? '' : doc.inAt.toISOString(),
     doc.outAt === null ? '' : doc.outAt.toISOString(),
@@ -75,8 +80,8 @@ const rowToCsv = (
 const buildFilter = async (
   query: ExportAttendanceDecisionsQuery,
   scope: ScopeSelector,
-): Promise<FilterQuery<AttendanceDecisionDoc>> => {
-  const filter: FilterQuery<AttendanceDecisionDoc> = {
+): Promise<QueryFilter<AttendanceDecisionDoc>> => {
+  const filter: QueryFilter<AttendanceDecisionDoc> = {
     workDate: { $gte: query.from, $lte: query.to },
     isDeleted: false,
   };
@@ -100,7 +105,7 @@ const buildFilter = async (
         : own._id;
   } else {
     const reach = orgScopeMatch(scope, { branch: 'branchId' }, { finerNarrowsToBranch: true });
-    if (reach != null) return { $and: [filter, reach] } as FilterQuery<AttendanceDecisionDoc>;
+    if (reach != null) return { $and: [filter, reach] } as QueryFilter<AttendanceDecisionDoc>;
   }
   return filter;
 };

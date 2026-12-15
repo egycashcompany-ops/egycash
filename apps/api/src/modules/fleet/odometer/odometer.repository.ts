@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery, type PipelineStage } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type PipelineStage } from 'mongoose';
 import { ymdOf, ymdToUtcDate, type FleetOdometerSummaryDto, type Paginated } from '@ecms/contracts';
 import { BaseRepository, type ListParams } from '../../../shared/base/base.repository';
 import { FleetOdometerLogModel, type FleetOdometerLogDoc } from './odometer.model';
@@ -106,10 +106,10 @@ const earliestOrAll = (held: Date | null, next: Date | null): Date | null =>
 export const byVehicleOrBookCode = <T>(
   vehicleIds: readonly string[],
   vehicleCodes: readonly string[] | undefined,
-): FilterQuery<T> => {
+): QueryFilter<T> => {
   const ids = { vehicleId: { $in: vehicleIds.map((id) => new Types.ObjectId(id)) } };
-  if (vehicleCodes === undefined || vehicleCodes.length === 0) return ids as FilterQuery<T>;
-  return { $or: [ids, { vehicleCode: anyVehicleCode(vehicleCodes) }] } as FilterQuery<T>;
+  if (vehicleCodes === undefined || vehicleCodes.length === 0) return ids as QueryFilter<T>;
+  return { $or: [ids, { vehicleCode: anyVehicleCode(vehicleCodes) }] } as QueryFilter<T>;
 };
 
 class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
@@ -229,20 +229,25 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
     const higher = {
       $or: [{ date: { $gt: entry.date } }, { date: entry.date, _id: { $gt: entry._id } }],
     };
-    const [prev, next] = await Promise.all([
+    const prevRow = () =>
       this.model
         .findOne({ ...base, ...lower })
         .sort({ date: -1, _id: -1 })
         .session(session ?? null)
         .lean<FleetOdometerLogDoc>()
-        .exec(),
+        .exec();
+    const nextRow = () =>
       this.model
         .findOne({ ...base, ...higher })
         .sort({ date: 1, _id: 1 })
         .session(session ?? null)
         .lean<FleetOdometerLogDoc>()
-        .exec(),
-    ]);
+        .exec();
+    // Inside a transaction, one after the other — the reason is on `chainBounds`.
+    const [prev, next] =
+      session === undefined
+        ? await Promise.all([prevRow(), nextRow()])
+        : [await prevRow(), await nextRow()];
     return { prev, next };
   }
 
@@ -482,20 +487,27 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
   ): Promise<{ lower: ChainBound | null; upper: ChainBound | null }> {
     const end = FleetOdometerRepository.dayAfter(on);
     const base = { vehicleId: new Types.ObjectId(vehicleId), isDeleted: false, ...ON_THE_CHAIN };
-    const [early, late] = await Promise.all([
+    const lowerRow = () =>
       this.model
         .findOne({ ...base, date: { $lt: end } })
         .sort(NEWEST_FIRST)
         .session(session ?? null)
         .lean<FleetOdometerLogDoc>()
-        .exec(),
+        .exec();
+    const upperRow = () =>
       this.model
         .findOne({ ...base, date: { $gte: end } })
         .sort({ outReading: 1, _id: 1 })
         .session(session ?? null)
         .lean<FleetOdometerLogDoc>()
-        .exec(),
-    ]);
+        .exec();
+    // Inside a transaction, one after the other (see `readCustodyFundTerms`): the MongoDB driver 7
+    // starts a transaction on its first REPLY, so two first reads sent together both try to start it
+    // and the server refuses the second. Outside one, together as before.
+    const [early, late] =
+      session === undefined
+        ? await Promise.all([lowerRow(), upperRow()])
+        : [await lowerRow(), await upperRow()];
     // `ON_THE_CHAIN` is in `base`, so neither row can carry a null reading.
     return {
       lower: early === null ? null : { reading: early.outReading as number, date: early.date },
@@ -689,8 +701,8 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
     notes?: string | undefined;
     from?: Date | undefined;
     to?: Date | undefined;
-  }): FilterQuery<FleetOdometerLogDoc> {
-    const clauses: FilterQuery<FleetOdometerLogDoc>[] = [];
+  }): QueryFilter<FleetOdometerLogDoc> {
+    const clauses: QueryFilter<FleetOdometerLogDoc>[] = [];
     if (query.vehicleId !== undefined) {
       clauses.push({ vehicleId: new Types.ObjectId(query.vehicleId) });
     }
@@ -732,7 +744,7 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
   // ── The period reads (fleet dashboard plan R-07, R-14, R-15) ────────────────────────────────
 
   /** A `logFilter` as the register reads it: live rows only, as `listLogs` adds through the base. */
-  private static live(filter: FilterQuery<FleetOdometerLogDoc>): FilterQuery<FleetOdometerLogDoc> {
+  private static live(filter: QueryFilter<FleetOdometerLogDoc>): QueryFilter<FleetOdometerLogDoc> {
     return Object.keys(filter).length === 0
       ? { isDeleted: false }
       : { $and: [{ isDeleted: false }, filter] };
@@ -743,7 +755,7 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
    * same filter, so «إجمالي الكيلومترات» is the km column of every matching row, added up — valid
    * rows only, the negative ones counted apart as «قراءات تحتاج مراجعة» (`km-rules.ts`).
    */
-  async summaryOf(filter: FilterQuery<FleetOdometerLogDoc>): Promise<FleetOdometerSummaryDto> {
+  async summaryOf(filter: QueryFilter<FleetOdometerLogDoc>): Promise<FleetOdometerSummaryDto> {
     const count = (when: unknown) => ({ $sum: { $cond: [when, 1, 0] } });
     const [row] = await this.model.aggregate<FleetOdometerSummaryDto>([
       { $match: FleetOdometerRepository.live(filter) },
@@ -767,13 +779,13 @@ class FleetOdometerRepository extends BaseRepository<FleetOdometerLogDoc> {
    * window: a row's successor, when it makes the row single-day, is always inside it (R-15). Exposed
    * as a query so the plan behind it can be explained.
    */
-  kmWindowQuery(filter: FilterQuery<FleetOdometerLogDoc>) {
+  kmWindowQuery(filter: QueryFilter<FleetOdometerLogDoc>) {
     return this.model
       .find(FleetOdometerRepository.live(filter))
       .select({ vehicleId: 1, vehicleCode: 1, date: 1, outReading: 1, km: 1 });
   }
 
-  async kmWindowRows(filter: FilterQuery<FleetOdometerLogDoc>): Promise<KmRow[]> {
+  async kmWindowRows(filter: QueryFilter<FleetOdometerLogDoc>): Promise<KmRow[]> {
     const rows = await this.kmWindowQuery(filter)
       .lean<
         Pick<

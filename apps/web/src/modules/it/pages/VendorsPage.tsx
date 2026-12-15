@@ -23,6 +23,7 @@ import { EditIcon, PlusIcon } from '../../../shared/ui/icons';
 import { useItVendors } from '../api/it-queries';
 import { VendorFormDialog } from '../components/VendorFormDialog';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
+import { useReaderNumeral } from '../../../shared/lib/figure-scope';
 
 /** Remembered across visits: this screen's filters and view preferences. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = [
@@ -36,6 +37,7 @@ const DEFAULT_PAGE_SIZE = 25;
 
 export const VendorsPage = (): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
 
@@ -110,7 +112,7 @@ export const VendorsPage = (): JSX.Element => {
     {
       key: 'contacts',
       header: t('it.vendors.contacts'),
-      render: (v) => <span className="tabular-nums">{v.contacts.length}</span>,
+      render: (v) => <span className="tabular-nums">{numeral(v.contacts.length)}</span>,
     },
     {
       key: 'status',

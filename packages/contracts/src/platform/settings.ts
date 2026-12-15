@@ -57,7 +57,8 @@ export const SetSettingSchema = z
     scope: SettingScopeSchema,
     /** Branch/user id for branch/user scope; must be omitted for organization scope. */
     scopeRef: objectId().optional(),
-    value: z.unknown(),
+    // Optional: zod 3 let an `unknown` key be absent; zod 4 requires it unless optional.
+    value: z.unknown().optional(),
   })
   .strict();
 export type SetSetting = z.infer<typeof SetSettingSchema>;

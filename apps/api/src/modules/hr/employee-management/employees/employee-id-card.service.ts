@@ -113,7 +113,7 @@ export const employeeIdCardService = {
           'idCard.awaitingHandover': true,
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean<EmployeeDoc>();
     const summary = toIdCardSummaryDto(updated ?? before);
     await EmployeeIdCardPrintModel.create({
@@ -148,7 +148,7 @@ export const employeeIdCardService = {
     const updated = await EmployeeModel.findOneAndUpdate(
       { _id: before._id, 'idCard.awaitingHandover': true },
       { $set: { 'idCard.receiptPrintedAt': new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean<EmployeeDoc>();
     if (updated === null) {
       throw new ConflictError(
@@ -196,7 +196,7 @@ export const employeeIdCardService = {
         // The next card starts its own handover: no receipt printed for it yet.
         $unset: { 'idCard.receiptPrintedAt': '' },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean<EmployeeDoc>();
     if (updated === null) {
       throw new ConflictError(

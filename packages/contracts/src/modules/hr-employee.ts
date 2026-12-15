@@ -9,6 +9,13 @@
 // registrations (go-live workforce onboarding).
 import { z } from 'zod';
 import {
+  integer,
+  partialKeepAbsent,
+  utf16Max,
+  utf16Min,
+  zod3Number,
+} from '../common/zod-compat.js';
+import {
   type CompensationEffectsDto,
   type PayrollAdjustmentKind,
   type PayrollAdjustmentStatus,
@@ -142,7 +149,10 @@ export const EmployeePersonalSchema = z
     education: EducationSchema.optional(),
     experience: z.array(ExperienceEntrySchema).max(30).default([]),
     drivingLicenses: z.array(DrivingLicenseSchema).max(10).default([]),
-    certifications: z.array(z.string().max(200)).max(50).default([]),
+    certifications: z
+      .array(z.string().check(utf16Max(200)))
+      .max(50)
+      .default([]),
     references: z.array(ReferenceSchema).max(20).default([]),
   })
   .strict();
@@ -154,7 +164,7 @@ export type EmployeePersonal = z.infer<typeof EmployeePersonalSchema>;
  */
 export const UpdateEmployeePersonalSchema = z
   .object({
-    identity: IdentityInputSchema.partial().optional(),
+    identity: partialKeepAbsent(IdentityInputSchema).optional(),
     contact: ContactInputSchema.partial().optional(),
     officialAddress: AddressSchema.nullish(),
     currentAddress: AddressSchema.nullish(),
@@ -162,9 +172,12 @@ export const UpdateEmployeePersonalSchema = z
     education: EducationSchema.nullish(),
     experience: z.array(ExperienceEntrySchema).max(30).optional(),
     drivingLicenses: z.array(DrivingLicenseSchema).max(10).optional(),
-    certifications: z.array(z.string().max(200)).max(50).optional(),
+    certifications: z
+      .array(z.string().check(utf16Max(200)))
+      .max(50)
+      .optional(),
     references: z.array(ReferenceSchema).max(20).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateEmployeePersonal = z.infer<typeof UpdateEmployeePersonalSchema>;
@@ -189,16 +202,16 @@ export type InsuranceStatus = z.infer<typeof InsuranceStatusSchema>;
  * A wage figure on the insurance file. Non-negative, and capped well above any real bracket so a
  * mistyped figure is rejected rather than stored.
  */
-const insuranceWage = z.number().nonnegative().max(10_000_000);
+const insuranceWage = zod3Number().nonnegative().max(10_000_000);
 
 export const EmployeeInsuranceSchema = z
   .object({
     /** `الرقم التاميني` — the authority's own number for this person. */
-    insuranceNumber: z.string().trim().min(1).max(32).nullish(),
+    insuranceNumber: z.string().trim().min(1).check(utf16Max(32)).nullish(),
     /** `المهنة` — the occupation AS FILED, which is not always the ECMS job title. */
-    occupation: z.string().trim().min(1).max(120).nullish(),
+    occupation: z.string().trim().min(1).check(utf16Max(120)).nullish(),
     /** `كود المهنة` — the authority's occupation code, e.g. `110510`. */
-    occupationCode: z.string().trim().min(1).max(32).nullish(),
+    occupationCode: z.string().trim().min(1).check(utf16Max(32)).nullish(),
     /** `الاجر الشامل`. */
     grossWage: insuranceWage.nullish(),
     /** `اجر الاشتراك` — the wage contributions are computed on. */
@@ -286,8 +299,8 @@ export const ChangeEmployeeCodeSchema = z
         (code) => EMPLOYEE_CODE_PATTERN.test(code) || EXTERNAL_EMPLOYEE_CODE_PATTERN.test(code),
         { message: 'an employee code is digits, or an external code of letters, digits and a hyphen' },
       ),
-    reason: z.string().trim().min(3).max(500),
-    version: z.number().int().min(0),
+    reason: z.string().trim().check(utf16Min(3)).check(utf16Max(500)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type ChangeEmployeeCode = z.infer<typeof ChangeEmployeeCodeSchema>;
@@ -306,7 +319,7 @@ export interface ChangeEmployeeCodeMeta {
  * left over in a tab, repeated by a script — is not enough to erase somebody.
  */
 export const PurgeEmployeeSchema = z
-  .object({ confirmCode: z.string().trim().min(1).max(32) })
+  .object({ confirmCode: z.string().trim().min(1).check(utf16Max(32)) })
   .strict();
 export type PurgeEmployee = z.infer<typeof PurgeEmployeeSchema>;
 
@@ -330,7 +343,7 @@ export interface EmployeePurgeReportDto {
 }
 
 export const UpdateEmployeeInsuranceSchema = EmployeeInsuranceSchema.extend({
-  version: z.number().int().min(0),
+  version: zod3Number().check(integer()).min(0),
 }).strict();
 export type UpdateEmployeeInsurance = z.infer<typeof UpdateEmployeeInsuranceSchema>;
 
@@ -394,7 +407,7 @@ export const EmployeeOfficerSchema = z
     reserveOfficer: z.boolean().default(false),
     /** `الرتبة` — the military rank as recorded, e.g. `عميد`, `عقيد`. Free text: the rank
      *  vocabulary is the armed forces', not ours, and a closed enum here would reject reality. */
-    rank: z.string().trim().min(1).max(80).nullish(),
+    rank: z.string().trim().min(1).check(utf16Max(80)).nullish(),
     /** `مزاولة المهنة` — the profession-practice licence has been issued. */
     professionPractice: z.boolean().default(false),
     /** `تاريخ الاحالة للمعاش للظباط` — referral to pension. */
@@ -404,7 +417,7 @@ export const EmployeeOfficerSchema = z
 export type EmployeeOfficer = z.infer<typeof EmployeeOfficerSchema>;
 
 export const UpdateEmployeeOfficerSchema = EmployeeOfficerSchema.extend({
-  version: z.number().int().min(0),
+  version: zod3Number().check(integer()).min(0),
 }).strict();
 export type UpdateEmployeeOfficer = z.infer<typeof UpdateEmployeeOfficerSchema>;
 
@@ -453,8 +466,11 @@ export const DirectEmploymentTermsSchema = z
     employmentType: EmploymentTypeSchema,
     salary: MoneySchema.nullish(),
     allowances: z.array(AllowanceSchema).max(30).default([]),
-    benefits: z.array(z.string().min(1).max(200)).max(50).default([]),
-    probationMonths: z.number().int().min(0).max(24),
+    benefits: z
+      .array(z.string().min(1).check(utf16Max(200)))
+      .max(50)
+      .default([]),
+    probationMonths: zod3Number().check(integer()).min(0).max(24),
     startDate: z.coerce.date(),
   })
   .strict();
@@ -507,7 +523,7 @@ export const RegisterExternalEmployeeSchema = z
      * the screen states the last one issued underneath the box so the next can follow it.
      */
     code: z.string().trim().regex(EXTERNAL_EMPLOYEE_CODE_PATTERN),
-    fullNameAr: arabicName(z.string().trim().min(2).max(200)),
+    fullNameAr: arabicName(z.string().trim().check(utf16Min(2)).check(utf16Max(200))),
     branchId: objectId(),
     departmentId: objectId(),
     sectionId: objectId().nullish(),
@@ -562,8 +578,8 @@ export const ChangeEmployeeStatusSchema = z
   .object({
     status: EmployeeStatusSchema,
     effectiveDate: z.coerce.date().optional(),
-    reason: z.string().trim().min(1).max(500).optional(),
-    version: z.number().int().nonnegative(),
+    reason: z.string().trim().min(1).check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).nonnegative(),
   })
   .strict()
   .refine((v) => v.status !== 'suspended' || (v.reason !== undefined && v.reason.length > 0), {
@@ -662,29 +678,31 @@ export const ListEmployeesQuerySchema = PaginationQuerySchema.extend({
   managerId: objectId().optional(),
   employmentType: EmploymentTypeSchema.optional(),
   /** Free-text over the employee number (`code`), applicant code and full name (partial). */
-  search: z.string().max(100).optional(),
+  search: z.string().check(utf16Max(100)).optional(),
   /**
    * Governorate of the employee's address, matched the way the address is READ: the official one
    * when there is one, the current one otherwise. Matching either would return people whose
    * displayed governorate is not the one asked for.
    */
-  governorate: z.string().trim().min(1).max(100).optional(),
+  governorate: z.string().trim().min(1).check(utf16Max(100)).optional(),
   /**
    * The street address, matched the same way `governorate` is: against the address that is READ —
    * the official one when there is one, the current one otherwise — and across the two parts every
    * screen renders together, `line1` and `city`. Someone searching «المعادي» is looking at the
    * address as it is printed, and has no way to know which of the two fields carries it.
    */
-  address: z.string().trim().min(1).max(200).optional(),
+  address: z.string().trim().min(1).check(utf16Max(200)).optional(),
   /** Partial match on the PRIMARY phone — the number every screen displays. */
-  phone: z.string().trim().min(1).max(30).optional(),
+  phone: z.string().trim().min(1).check(utf16Max(30)).optional(),
   /** The company ID card's states asked about, ORed (`EMPLOYEE_ID_CARD_FILTERS`). */
   idCard: listQuery(z.enum(EMPLOYEE_ID_CARD_FILTERS)),
 }).strict();
 export type ListEmployeesQuery = z.infer<typeof ListEmployeesQuerySchema>;
 
 /** Look up exited employees matching a national id (powers the Rehire prompt). */
-export const RehireCheckQuerySchema = z.object({ nationalId: z.string().min(5).max(30) }).strict();
+export const RehireCheckQuerySchema = z
+  .object({ nationalId: z.string().check(utf16Min(5)).check(utf16Max(30)) })
+  .strict();
 export type RehireCheckQuery = z.infer<typeof RehireCheckQuerySchema>;
 
 // ── DTOs ─────────────────────────────────────────────────────────────────────
@@ -886,7 +904,10 @@ export const EMPLOYEE_PHOTO_MAX_MB = 5;
 export const EMPLOYEE_CODE_LOOKUP_MAX = 5000;
 export const LookupEmployeeCodesSchema = z
   .object({
-    codes: z.array(z.string().trim().min(1).max(30)).min(1).max(EMPLOYEE_CODE_LOOKUP_MAX),
+    codes: z
+      .array(z.string().trim().min(1).check(utf16Max(30)))
+      .min(1)
+      .max(EMPLOYEE_CODE_LOOKUP_MAX),
   })
   .strict();
 export type LookupEmployeeCodes = z.infer<typeof LookupEmployeeCodesSchema>;
@@ -1045,9 +1066,9 @@ export const ID_CARD_SIGNER_TITLE_MAX = 60;
  */
 export const SaveIdCardSettingsSchema = z
   .object({
-    signerName: z.string().trim().max(ID_CARD_SIGNER_NAME_MAX),
-    signerTitle: z.string().trim().max(ID_CARD_SIGNER_TITLE_MAX),
-    version: z.number().int().min(0).optional(),
+    signerName: z.string().trim().check(utf16Max(ID_CARD_SIGNER_NAME_MAX)),
+    signerTitle: z.string().trim().check(utf16Max(ID_CARD_SIGNER_TITLE_MAX)),
+    version: zod3Number().check(integer()).min(0).optional(),
   })
   .strict();
 export type SaveIdCardSettings = z.infer<typeof SaveIdCardSettingsSchema>;
@@ -1116,6 +1137,11 @@ export const HrEmployeeEvents = {
   EmployeeRehired: 'hr.employee.rehired',
   /** C1-R: a login was linked to an employee — own-scope owner-field backfill hook. */
   EmployeeLoginLinked: 'hr.employee.loginLinked',
+  /**
+   * A login stopped being an employee's. A module that granted the login something AS that
+   * employee's (Compliance's folder reader, attendance's status officer) re-checks it.
+   */
+  EmployeeLoginUnlinked: 'hr.employee.loginUnlinked',
 } as const;
 export type HrEmployeeEventName = (typeof HrEmployeeEvents)[keyof typeof HrEmployeeEvents];
 
@@ -1161,6 +1187,13 @@ export const EmployeeTransferredPayloadV1 = z.object({
 
 /** C1-R: consumed by employee-subject modules to backfill their denormalized owner field. */
 export const EmployeeLoginLinkedPayloadV1 = z.object({
+  employeeId: objectId(),
+  userId: objectId(),
+  code: z.string(),
+});
+
+/** The employee and the login that is no longer theirs; the account itself is untouched. */
+export const EmployeeLoginUnlinkedPayloadV1 = z.object({
   employeeId: objectId(),
   userId: objectId(),
   code: z.string(),
@@ -1254,7 +1287,7 @@ export interface SettlementLeaveBalanceDto {
  * feature owns, for a screen that is only a read over it.
  */
 export const ListSettlementQueueQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().max(100).optional(),
+  search: z.string().check(utf16Max(100)).optional(),
   branchId: objectId().optional(),
   departmentId: objectId().optional(),
 }).strict();

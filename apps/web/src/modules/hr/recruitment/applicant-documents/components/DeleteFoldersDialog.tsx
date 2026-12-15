@@ -31,6 +31,7 @@ import {
   withdrawReasonText,
   type ApplicantWithdrawReason,
 } from './applicant-withdraw-reasons';
+import { useReaderNumeral } from '../../../../../shared/lib/figure-scope';
 
 export const DeleteFoldersDialog = ({
   folders,
@@ -43,6 +44,7 @@ export const DeleteFoldersDialog = ({
   onConfirm: (folders: ApplicantFolderDto[], withdrawal: FolderWithdrawal) => Promise<void>;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const can = useCan();
   const mayWithdraw = can('applicant.edit');
   const [working, setWorking] = useState(false);
@@ -121,7 +123,7 @@ export const DeleteFoldersDialog = ({
               >
                 <span className="min-w-0 truncate">{folder.applicantName}</span>
                 <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400" dir="ltr">
-                  {folder.applicantCode} · {folder.fileCount}
+                  {folder.applicantCode} · {numeral(folder.fileCount)}
                 </span>
               </li>
             ))}

@@ -157,7 +157,7 @@ describe('the run that can proceed, proceeds once', () => {
     // …in the branch /system spells with a hamza the data does not have.
     const branch = await BranchModel.findOne({ code: 'GOLIVE' }, { _id: 1 }).lean<{ _id: Types.ObjectId }>().exec();
     expect(
-      await FleetVehicleModel.countDocuments({ code: { $in: ['GOLIVE-1', 'GOLIVE-2'] }, branchId: branch?._id }).exec(),
+      await FleetVehicleModel.countDocuments({ code: { $in: ['GOLIVE-1', 'GOLIVE-2'] }, branchId: branch?._id as Types.ObjectId }).exec(),
       'matched by folded spelling',
     ).toBe(2);
   });

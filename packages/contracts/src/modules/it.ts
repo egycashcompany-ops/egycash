@@ -9,6 +9,14 @@
 // (FR-2) and no endpoint sets it. In IT-1 the only operation is registration, so every asset is
 // `inStock` — the full vocabulary is declared now so IT-2 extends behaviour, not shapes.
 import { z } from 'zod';
+import {
+  integer,
+  utf16Max,
+  validBeforeTransform,
+  zod3CoercedNumber,
+  zod3Number,
+  zod3Record,
+} from '../common/zod-compat.js';
 import { cairoYmd, isYmd } from '../common/cairo-date.js';
 import { LocalizedStringSchema } from '../common/localized.js';
 import {
@@ -51,10 +59,10 @@ export interface ItCatalogItemDto {
 export const CreateItCatalogItemSchema = z
   .object({
     kind: ItCatalogKindSchema,
-    code: z.string().trim().min(1).max(30).optional(),
+    code: z.string().trim().min(1).check(utf16Max(30)).optional(),
     name: LocalizedStringSchema,
-    description: z.string().trim().max(500).optional(),
-    sortOrder: z.number().int().min(0).default(0),
+    description: z.string().trim().check(utf16Max(500)).optional(),
+    sortOrder: zod3Number().check(integer()).min(0).default(0),
     requiresCounterReading: z.boolean().default(false),
   })
   .strict()
@@ -75,13 +83,13 @@ export type CreateItCatalogItem = z.infer<typeof CreateItCatalogItemSchema>;
  */
 export const UpdateItCatalogItemSchema = z
   .object({
-    code: z.string().trim().min(1).max(30).nullable().optional(),
+    code: z.string().trim().min(1).check(utf16Max(30)).nullable().optional(),
     name: LocalizedStringSchema.optional(),
-    description: z.string().trim().max(500).nullable().optional(),
-    sortOrder: z.number().int().min(0).optional(),
+    description: z.string().trim().check(utf16Max(500)).nullable().optional(),
+    sortOrder: zod3Number().check(integer()).min(0).optional(),
     isActive: z.boolean().optional(),
     requiresCounterReading: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateItCatalogItem = z.infer<typeof UpdateItCatalogItemSchema>;
@@ -132,9 +140,9 @@ export interface ItLocationOptionDto {
 
 const locationCore = {
   name: LocalizedStringSchema,
-  code: z.string().trim().min(1).max(30).optional(),
-  description: z.string().trim().max(500).optional(),
-  sortOrder: z.number().int().min(0).default(0),
+  code: z.string().trim().min(1).check(utf16Max(30)).optional(),
+  description: z.string().trim().check(utf16Max(500)).optional(),
+  sortOrder: zod3Number().check(integer()).min(0).default(0),
 };
 
 /** A new place, in a branch the caller's `itCatalog.manage` reaches (the server's 403). */
@@ -147,9 +155,9 @@ export const UpdateItLocationSchema = z
     name: LocalizedStringSchema.optional(),
     code: locationCore.code.nullable().optional(),
     description: locationCore.description.nullable().optional(),
-    sortOrder: z.number().int().min(0).optional(),
+    sortOrder: zod3Number().check(integer()).min(0).optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateItLocation = z.infer<typeof UpdateItLocationSchema>;
@@ -159,7 +167,7 @@ export const ListItLocationsQuerySchema = PaginationQuerySchema.extend({
   branchId: objectId().optional(),
   isActive: booleanQuery().optional(),
   /** The Arabic or English name, or the code. */
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
 }).strict();
 export type ListItLocationsQuery = z.infer<typeof ListItLocationsQuerySchema>;
 
@@ -179,10 +187,10 @@ export type ItLocationOptionsQuery = z.infer<typeof ItLocationOptionsQuerySchema
 
 export const ItVendorContactSchema = z
   .object({
-    name: z.string().trim().min(1).max(120),
-    role: z.string().trim().max(120).optional(),
-    phone: z.string().trim().max(30).optional(),
-    email: z.string().trim().email().max(200).optional(),
+    name: z.string().trim().min(1).check(utf16Max(120)),
+    role: z.string().trim().check(utf16Max(120)).optional(),
+    phone: z.string().trim().check(utf16Max(30)).optional(),
+    email: z.string().trim().email().check(utf16Max(200)).optional(),
   })
   .strict();
 export type ItVendorContact = z.infer<typeof ItVendorContactSchema>;
@@ -211,12 +219,12 @@ export interface ItVendorDto {
 
 /** Contacts are embedded — bounded by business reality (design §2.9), not a growth collection. */
 const vendorCore = {
-  name: z.string().trim().min(1).max(200),
-  code: z.string().trim().min(1).max(30).optional(),
-  phone: z.string().trim().max(30).optional(),
-  email: z.string().trim().email().max(200).optional(),
-  address: z.string().trim().max(500).optional(),
-  services: z.string().trim().max(500).optional(),
+  name: z.string().trim().min(1).check(utf16Max(200)),
+  code: z.string().trim().min(1).check(utf16Max(30)).optional(),
+  phone: z.string().trim().check(utf16Max(30)).optional(),
+  email: z.string().trim().email().check(utf16Max(200)).optional(),
+  address: z.string().trim().check(utf16Max(500)).optional(),
+  services: z.string().trim().check(utf16Max(500)).optional(),
   contacts: z.array(ItVendorContactSchema).max(20).default([]),
 };
 
@@ -233,14 +241,14 @@ export const UpdateItVendorSchema = z
     services: vendorCore.services.nullable().optional(),
     contacts: z.array(ItVendorContactSchema).max(20).optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateItVendor = z.infer<typeof UpdateItVendorSchema>;
 
 /** `search` from day one — vendors are a growth catalog and pickers search them (ADR-019 rule 5). */
 export const ListItVendorsQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   isActive: booleanQuery().optional(),
 }).strict();
 export type ListItVendorsQuery = z.infer<typeof ListItVendorsQuerySchema>;
@@ -421,7 +429,7 @@ export interface ItAssetHolderDto {
 // form's «Manufacturer / Model» row is the asset's own manufacturer and model fields.
 
 /** One value per row of the form's table; a row left empty is left off the paper. */
-const specValue = z.string().trim().min(1).max(200);
+const specValue = z.string().trim().min(1).check(utf16Max(200));
 
 export const ItAssetSpecsSchema = z
   .object({
@@ -492,14 +500,16 @@ export const IT_ASSET_SPEC_TABLE: readonly {
 ];
 
 /** «مشتملاته» — what is handed over with the device, one item per entry. */
-export const ItAssetAccessoriesSchema = z.array(z.string().trim().min(1).max(200)).max(20);
+export const ItAssetAccessoriesSchema = z
+  .array(z.string().trim().min(1).check(utf16Max(200)))
+  .max(20);
 
 export const ItAssetPurchaseSchema = z
   .object({
     date: z.coerce.date().optional(),
-    cost: z.number().nonnegative().optional(),
+    cost: zod3Number().nonnegative().optional(),
     vendorId: objectId().optional(),
-    invoiceRef: z.string().trim().max(100).optional(),
+    invoiceRef: z.string().trim().check(utf16Max(100)).optional(),
   })
   .strict();
 export type ItAssetPurchase = z.infer<typeof ItAssetPurchaseSchema>;
@@ -509,7 +519,7 @@ export const ItAssetWarrantySchema = z
     vendorId: objectId().optional(),
     start: z.coerce.date(),
     end: z.coerce.date(),
-    terms: z.string().trim().max(500).optional(),
+    terms: z.string().trim().check(utf16Max(500)).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -525,23 +535,23 @@ export type ItAssetWarranty = z.infer<typeof ItAssetWarrantySchema>;
 
 /** `assetCode` is server-allocated (design §2.1) — it is not accepted on any write. */
 const assetCore = {
-  name: z.string().trim().min(1).max(200),
-  description: z.string().trim().max(1000).optional(),
+  name: z.string().trim().min(1).check(utf16Max(200)),
+  description: z.string().trim().check(utf16Max(1000)).optional(),
   categoryId: objectId(),
-  serialNumber: z.string().trim().min(1).max(120).optional(),
-  model: z.string().trim().max(120).optional(),
-  manufacturer: z.string().trim().max(120).optional(),
+  serialNumber: z.string().trim().min(1).check(utf16Max(120)).optional(),
+  model: z.string().trim().check(utf16Max(120)).optional(),
+  manufacturer: z.string().trim().check(utf16Max(120)).optional(),
   /** A pre-existing printed tag/barcode number — legacy labels keep working (design §2.2). */
-  externalTag: z.string().trim().min(1).max(120).optional(),
+  externalTag: z.string().trim().min(1).check(utf16Max(120)).optional(),
   branchId: objectId(),
   /**
    * «وصف المكان» — free text, kept as it was. The place a department holds a device at is the
    * custody interval's `locationId` (the «المواقع» list), not this.
    */
-  location: z.string().trim().max(200).optional(),
+  location: z.string().trim().check(utf16Max(200)).optional(),
   purchase: ItAssetPurchaseSchema.optional(),
   warranty: ItAssetWarrantySchema.optional(),
-  notes: z.string().trim().max(2000).optional(),
+  notes: z.string().trim().check(utf16Max(2000)).optional(),
   specs: ItAssetSpecsSchema.optional(),
   accessories: ItAssetAccessoriesSchema.optional(),
 };
@@ -566,14 +576,14 @@ export const UpdateItAssetSchema = z
     specs: ItAssetSpecsSchema.nullable().optional(),
     /** The whole list, replaced — `[]` clears it. */
     accessories: ItAssetAccessoriesSchema.optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateItAsset = z.infer<typeof UpdateItAssetSchema>;
 
 export const ListItAssetsQuerySchema = PaginationQuerySchema.extend({
   /** Matches assetCode, name, serialNumber and externalTag — the strings an operator has. */
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   /**
    * «الفئات» — one or more categories (`?categoryId=a,b`; a single id still parses): an asset in
    * any of them.
@@ -605,7 +615,7 @@ export const ListItAssetsQuerySchema = PaginationQuerySchema.extend({
    * The assets whose warranty ends within this many days from today (ended ones excluded) — the
    * dashboard's «ضمان ينتهي خلال ٣٠ يومًا» opened as a list.
    */
-  warrantyEndsWithinDays: z.coerce.number().int().min(1).max(365).optional(),
+  warrantyEndsWithinDays: zod3CoercedNumber().check(integer()).min(1).max(365).optional(),
 }).strict();
 export type ListItAssetsQuery = z.infer<typeof ListItAssetsQuerySchema>;
 
@@ -724,9 +734,9 @@ export const AssignItAssetSchema = z
     employeeId: objectId().optional(),
     department: ItCustodianDepartmentInputSchema.optional(),
     assignedAt: z.coerce.date().optional(),
-    conditionOnIssue: z.string().trim().max(500).optional(),
+    conditionOnIssue: z.string().trim().check(utf16Max(500)).optional(),
     expectedReturnAt: z.coerce.date().optional(),
-    notes: z.string().trim().max(2000).optional(),
+    notes: z.string().trim().check(utf16Max(2000)).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -748,8 +758,8 @@ export type AssignItAsset = z.infer<typeof AssignItAssetSchema>;
 export const ReturnItAssetSchema = z
   .object({
     returnedAt: z.coerce.date().optional(),
-    conditionOnReturn: z.string().trim().max(500).optional(),
-    notes: z.string().trim().max(2000).optional(),
+    conditionOnReturn: z.string().trim().check(utf16Max(500)).optional(),
+    notes: z.string().trim().check(utf16Max(2000)).optional(),
   })
   .strict();
 export type ReturnItAsset = z.infer<typeof ReturnItAssetSchema>;
@@ -770,15 +780,15 @@ export const TransferItAssetSchema = z
     toDepartment: ItCustodianDepartmentInputSchema.optional(),
     toBranchId: objectId().optional(),
     at: z.coerce.date().optional(),
-    conditionOnReturn: z.string().trim().max(500).optional(),
-    conditionOnIssue: z.string().trim().max(500).optional(),
+    conditionOnReturn: z.string().trim().check(utf16Max(500)).optional(),
+    conditionOnIssue: z.string().trim().check(utf16Max(500)).optional(),
     expectedReturnAt: z.coerce.date().optional(),
-    notes: z.string().trim().max(2000).optional(),
+    notes: z.string().trim().check(utf16Max(2000)).optional(),
     /**
      * A transfer to a NEW holder is a hand-over on its own receipt (FR-18): the number printed on
      * that paper. Ignored when the holder does not change.
      */
-    formNumber: z.number().int().positive().optional(),
+    formNumber: zod3Number().check(integer()).positive().optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -807,9 +817,9 @@ export type TransferItAsset = z.infer<typeof TransferItAssetSchema>;
 export const DisposeItAssetSchema = z
   .object({
     method: ItDisposalMethodSchema,
-    reason: z.string().trim().min(1).max(500),
+    reason: z.string().trim().min(1).check(utf16Max(500)),
     at: z.coerce.date().optional(),
-    notes: z.string().trim().max(2000).optional(),
+    notes: z.string().trim().check(utf16Max(2000)).optional(),
   })
   .strict();
 export type DisposeItAsset = z.infer<typeof DisposeItAssetSchema>;
@@ -828,7 +838,7 @@ export const MoveItAssetsToBranchSchema = z
     assetIds: z.array(objectId()).min(1).max(IT_ASSET_MOVE_MAX),
     toBranchId: objectId(),
     at: z.coerce.date().optional(),
-    notes: z.string().trim().max(2000).optional(),
+    notes: z.string().trim().check(utf16Max(2000)).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -944,10 +954,11 @@ export const ItAssetImportFieldsSchema = z
     /** The branch the file is for; omitted on a first preview, the sheet's name suggests it. */
     branchId: objectId().optional(),
     /** JSON `{ "<النوع>": "<categoryId>" }` — the category each kind is filed under. */
-    kindCategories: z.string().max(20_000).optional(),
+    kindCategories: z.string().check(utf16Max(20_000)).optional(),
     apply: z
       .string()
       .optional()
+      .check(validBeforeTransform())
       .transform((v) => v === 'true'),
     fileSha256: z
       .string()
@@ -958,7 +969,7 @@ export const ItAssetImportFieldsSchema = z
       .regex(/^[0-9a-f]{64}$/)
       .optional(),
     /** JSON `number[]` — the sheet rows to write. */
-    rows: z.string().max(10_000).optional(),
+    rows: z.string().check(utf16Max(10_000)).optional(),
   })
   .strict()
   .superRefine((fields, ctx) => {
@@ -976,13 +987,13 @@ export const ItAssetImportFieldsSchema = z
 export type ItAssetImportFields = z.infer<typeof ItAssetImportFieldsSchema>;
 
 /** `kindCategories`, once parsed. */
-export const ItAssetImportKindCategoriesSchema = z.record(
-  z.string().trim().min(1).max(100),
+export const ItAssetImportKindCategoriesSchema = zod3Record(
+  z.string().trim().min(1).check(utf16Max(100)),
   objectId(),
 );
 /** `rows`, once parsed. */
 export const ItAssetImportRowsSchema = z
-  .array(z.number().int().min(2))
+  .array(zod3Number().check(integer()).min(2))
   .max(IT_ASSET_IMPORT_MAX_ROWS);
 
 /** One line of the preview — what the sheet says and what would happen to it. */
@@ -1084,7 +1095,7 @@ export const ListItAssignmentsQuerySchema = PaginationQuerySchema.extend({
   responsibleEmployeeId: objectId().optional(),
   // «زود الفلتر بتاع الجدول ببيانات الجدول» — a filter for each of the register's columns.
   /** The asset — its code, name or serial, matched as typed. */
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   /** The asset's category — one or more (`?categoryId=a,b`; a single id still parses). */
   categoryId: listQuery(objectId()),
   /**
@@ -1145,16 +1156,16 @@ export const formatCustodyReceiptNumber = (formNumber: number): string =>
   `${IT_CUSTODY_RECEIPT_FORM.prefix}-${String(formNumber).padStart(IT_CUSTODY_RECEIPT_FORM.digits, '0')}`;
 
 /** The number a printed paper carries: allocated by the server, positive, never reused. */
-export const ItCustodyReceiptNumberSchema = z.number().int().positive();
+export const ItCustodyReceiptNumberSchema = zod3Number().check(integer()).positive();
 
 /** One device handed over — one page of the acknowledgment. */
 export const ItHandOverLineSchema = z
   .object({
     assetId: objectId(),
     /** The condition it was handed over in (N for new, …) — kept on the custody interval. */
-    conditionOnIssue: z.string().trim().max(500).optional(),
+    conditionOnIssue: z.string().trim().check(utf16Max(500)).optional(),
     /** Kept on the custody interval. */
-    notes: z.string().trim().max(500).optional(),
+    notes: z.string().trim().check(utf16Max(500)).optional(),
     /**
      * «مشتملاته» — what is handed over with this device, as the acknowledgment lists it. Omitted,
      * the asset's own list is used.
@@ -1387,7 +1398,7 @@ export type ItPersonStatus = z.infer<typeof ItPersonStatusSchema>;
 
 export const ListItPeopleQuerySchema = PaginationQuerySchema.extend({
   /** The code or the name, matched the way HR's own register matches them. */
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().check(utf16Max(100)).optional(),
   status: ItPersonStatusSchema.default('all'),
   branchId: objectId().optional(),
   sortBy: z.enum(['name', 'code']).default('name'),
@@ -1430,7 +1441,7 @@ export interface ItPersonDto {
  * `all` for a FILTER over work already done, where a technician who has since left still did it.
  */
 export const ListItTechniciansQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().check(utf16Max(100)).optional(),
   status: z.enum(['employed', 'all']).default('employed'),
   sortBy: z.enum(['name', 'code']).default('name'),
   sortDir: z.enum(['asc', 'desc']).default('asc'),
@@ -1470,8 +1481,8 @@ export interface ItTechniciansPageDto {
 export const ListItRecipientsQuerySchema = z
   .object({
     /** The code or the name — required: the box answers what is typed, and lists nobody unasked. */
-    search: z.string().trim().min(1).max(100),
-    pageSize: z.coerce.number().int().min(1).max(20).default(8),
+    search: z.string().trim().min(1).check(utf16Max(100)),
+    pageSize: zod3CoercedNumber().check(integer()).min(1).max(20).default(8),
   })
   .strict();
 export type ListItRecipientsQuery = z.infer<typeof ListItRecipientsQuerySchema>;
@@ -1645,15 +1656,13 @@ export interface ItTicketPriorityDto {
 
 const priorityCore = {
   name: LocalizedStringSchema,
-  rank: z.number().int().min(0).max(1000),
-  responseMinutes: z
-    .number()
-    .int()
+  rank: zod3Number().check(integer()).min(0).max(1000),
+  responseMinutes: zod3Number()
+    .check(integer())
     .min(1)
     .max(60 * 24 * 365),
-  resolutionMinutes: z
-    .number()
-    .int()
+  resolutionMinutes: zod3Number()
+    .check(integer())
     .min(1)
     .max(60 * 24 * 365),
 };
@@ -1679,7 +1688,7 @@ export const UpdateItTicketPrioritySchema = z
     responseMinutes: priorityCore.responseMinutes.optional(),
     resolutionMinutes: priorityCore.resolutionMinutes.optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateItTicketPriority = z.infer<typeof UpdateItTicketPrioritySchema>;
@@ -1762,8 +1771,8 @@ export interface ItTicketDto {
  * ticket as someone else.
  */
 const ticketCore = {
-  title: z.string().trim().min(1).max(200),
-  description: z.string().trim().min(1).max(5000),
+  title: z.string().trim().min(1).check(utf16Max(200)),
+  description: z.string().trim().min(1).check(utf16Max(5000)),
   categoryId: objectId(),
   priorityId: objectId(),
   assetId: objectId().optional(),
@@ -1780,13 +1789,16 @@ export const UpdateItTicketSchema = z
     categoryId: objectId().optional(),
     priorityId: objectId().optional(),
     assetId: objectId().nullable().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateItTicket = z.infer<typeof UpdateItTicketSchema>;
 
 export const AssignItTicketSchema = z
-  .object({ technicianUserId: objectId(), note: z.string().trim().max(2000).optional() })
+  .object({
+    technicianUserId: objectId(),
+    note: z.string().trim().check(utf16Max(2000)).optional(),
+  })
   .strict();
 export type AssignItTicket = z.infer<typeof AssignItTicketSchema>;
 
@@ -1799,7 +1811,7 @@ export type AssignItTicket = z.infer<typeof AssignItTicketSchema>;
 export const ChangeItTicketStatusSchema = z
   .object({
     to: z.enum(['inProgress', 'onHold']),
-    reason: z.string().trim().max(2000).optional(),
+    reason: z.string().trim().check(utf16Max(2000)).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -1815,28 +1827,28 @@ export const ChangeItTicketStatusSchema = z
 export type ChangeItTicketStatus = z.infer<typeof ChangeItTicketStatusSchema>;
 
 export const ResolveItTicketSchema = z
-  .object({ summary: z.string().trim().min(1).max(5000) })
+  .object({ summary: z.string().trim().min(1).check(utf16Max(5000)) })
   .strict();
 export type ResolveItTicket = z.infer<typeof ResolveItTicketSchema>;
 
 export const CloseItTicketSchema = z
-  .object({ note: z.string().trim().max(2000).optional() })
+  .object({ note: z.string().trim().check(utf16Max(2000)).optional() })
   .strict();
 export type CloseItTicket = z.infer<typeof CloseItTicketSchema>;
 
 export const ReopenItTicketSchema = z
-  .object({ reason: z.string().trim().min(1).max(2000) })
+  .object({ reason: z.string().trim().min(1).check(utf16Max(2000)) })
   .strict();
 export type ReopenItTicket = z.infer<typeof ReopenItTicketSchema>;
 
 export const CancelItTicketSchema = z
-  .object({ reason: z.string().trim().min(1).max(2000) })
+  .object({ reason: z.string().trim().min(1).check(utf16Max(2000)) })
   .strict();
 export type CancelItTicket = z.infer<typeof CancelItTicketSchema>;
 
 export const ListItTicketsQuerySchema = PaginationQuerySchema.extend({
   /** Matches the code, the title and the description — the strings a dispatcher has. */
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   status: ItTicketStatusSchema.optional(),
   categoryId: objectId().optional(),
   priorityId: objectId().optional(),
@@ -1903,7 +1915,7 @@ export interface ItTicketEventDto {
  */
 export const CreateItTicketCommentSchema = z
   .object({
-    body: z.string().trim().min(1).max(5000),
+    body: z.string().trim().min(1).check(utf16Max(5000)),
     visibility: ItCommentVisibilitySchema.default('public'),
   })
   .strict();
@@ -1992,9 +2004,9 @@ export interface ItMaintenancePlanDto {
 
 const planCore = {
   assetId: objectId(),
-  name: z.string().trim().min(1).max(200),
-  intervalDays: z.number().int().min(1).max(3650),
-  checklist: z.string().trim().max(5000).optional(),
+  name: z.string().trim().min(1).check(utf16Max(200)),
+  intervalDays: zod3Number().check(integer()).min(1).max(3650),
+  checklist: z.string().trim().check(utf16Max(5000)).optional(),
   /** Absent → the schedule starts one interval from today. */
   nextDueAt: z.coerce.date().optional(),
 };
@@ -2011,9 +2023,9 @@ export const UpdateItMaintenancePlanSchema = z
   .object({
     name: planCore.name.optional(),
     intervalDays: planCore.intervalDays.optional(),
-    checklist: z.string().trim().max(5000).nullable().optional(),
+    checklist: z.string().trim().check(utf16Max(5000)).nullable().optional(),
     nextDueAt: z.coerce.date().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateItMaintenancePlan = z.infer<typeof UpdateItMaintenancePlanSchema>;
@@ -2080,7 +2092,7 @@ export const CreateItMaintenanceOrderSchema = z
     ticketId: objectId().optional(),
     scheduledFor: z.coerce.date().optional(),
     vendorId: objectId().optional(),
-    summary: z.string().trim().max(5000).optional(),
+    summary: z.string().trim().check(utf16Max(5000)).optional(),
   })
   .strict();
 export type CreateItMaintenanceOrder = z.infer<typeof CreateItMaintenanceOrderSchema>;
@@ -2089,22 +2101,22 @@ export const UpdateItMaintenanceOrderSchema = z
   .object({
     scheduledFor: z.coerce.date().nullable().optional(),
     vendorId: objectId().nullable().optional(),
-    summary: z.string().trim().max(5000).nullable().optional(),
-    version: z.number().int().min(0),
+    summary: z.string().trim().check(utf16Max(5000)).nullable().optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateItMaintenanceOrder = z.infer<typeof UpdateItMaintenanceOrderSchema>;
 
 /** One consumed part, named at completion. The movement rows are written from this list. */
 export const ItMaintenancePartUsageSchema = z
-  .object({ partId: objectId(), qty: z.number().int().min(1).max(100_000) })
+  .object({ partId: objectId(), qty: zod3Number().check(integer()).min(1).max(100_000) })
   .strict();
 export type ItMaintenancePartUsage = z.infer<typeof ItMaintenancePartUsageSchema>;
 
 export const CompleteItMaintenanceOrderSchema = z
   .object({
-    summary: z.string().trim().min(1).max(5000),
-    cost: z.number().min(0).max(100_000_000).optional(),
+    summary: z.string().trim().min(1).check(utf16Max(5000)),
+    cost: zod3Number().min(0).max(100_000_000).optional(),
     /** Consumption is always order-tied (FR-9); this is the only way to write a negative movement. */
     parts: z.array(ItMaintenancePartUsageSchema).max(100).optional(),
   })
@@ -2112,17 +2124,17 @@ export const CompleteItMaintenanceOrderSchema = z
 export type CompleteItMaintenanceOrder = z.infer<typeof CompleteItMaintenanceOrderSchema>;
 
 export const CancelItMaintenanceOrderSchema = z
-  .object({ reason: z.string().trim().min(1).max(2000) })
+  .object({ reason: z.string().trim().min(1).check(utf16Max(2000)) })
   .strict();
 export type CancelItMaintenanceOrder = z.infer<typeof CancelItMaintenanceOrderSchema>;
 
 export const StartItMaintenanceOrderSchema = z
-  .object({ note: z.string().trim().max(2000).optional() })
+  .object({ note: z.string().trim().check(utf16Max(2000)).optional() })
   .strict();
 export type StartItMaintenanceOrder = z.infer<typeof StartItMaintenanceOrderSchema>;
 
 export const ListItMaintenanceOrdersQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   kind: ItMaintenanceKindSchema.optional(),
   status: ItMaintenanceOrderStatusSchema.optional(),
   assetId: objectId().optional(),
@@ -2153,10 +2165,10 @@ export interface ItSparePartDto {
 }
 
 const partCore = {
-  partCode: z.string().trim().min(1).max(50),
-  name: z.string().trim().min(1).max(200),
-  unit: z.string().trim().min(1).max(20),
-  minQty: z.number().int().min(0).max(1_000_000).optional(),
+  partCode: z.string().trim().min(1).check(utf16Max(50)),
+  name: z.string().trim().min(1).check(utf16Max(200)),
+  unit: z.string().trim().min(1).check(utf16Max(20)),
+  minQty: zod3Number().check(integer()).min(0).max(1_000_000).optional(),
 };
 
 /** `onHandQty` is absent by design: stock arrives through a receipt movement, never as a field. */
@@ -2167,23 +2179,23 @@ export const UpdateItSparePartSchema = z
   .object({
     name: partCore.name.optional(),
     unit: partCore.unit.optional(),
-    minQty: z.number().int().min(0).max(1_000_000).nullable().optional(),
+    minQty: zod3Number().check(integer()).min(0).max(1_000_000).nullable().optional(),
     active: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateItSparePart = z.infer<typeof UpdateItSparePartSchema>;
 
 export const ReceiveItSparePartSchema = z
   .object({
-    qty: z.number().int().min(1).max(1_000_000),
-    note: z.string().trim().max(2000).optional(),
+    qty: zod3Number().check(integer()).min(1).max(1_000_000),
+    note: z.string().trim().check(utf16Max(2000)).optional(),
   })
   .strict();
 export type ReceiveItSparePart = z.infer<typeof ReceiveItSparePartSchema>;
 
 export const ListItSparePartsQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   active: booleanQuery().optional(),
   /** `true` → on-hand at or below the part's own minimum. A reorder view, not a stored state. */
   belowMin: booleanQuery().optional(),
@@ -2228,8 +2240,8 @@ export const ItMaintenanceOrderCompletedPayloadV1 = z.object({
   orderCode: z.string(),
   assetId: objectId(),
   assetCode: z.string(),
-  cost: z.number().nullable(),
-  partsCount: z.number().int().min(0),
+  cost: zod3Number().nullable(),
+  partsCount: zod3Number().check(integer()).min(0),
 });
 export type ItMaintenanceOrderCompletedPayload = z.infer<
   typeof ItMaintenanceOrderCompletedPayloadV1
@@ -2238,8 +2250,8 @@ export type ItMaintenanceOrderCompletedPayload = z.infer<
 export const ItSparePartBelowMinPayloadV1 = z.object({
   partId: objectId(),
   partCode: z.string(),
-  onHandQty: z.number().int(),
-  minQty: z.number().int(),
+  onHandQty: zod3Number().check(integer()),
+  minQty: zod3Number().check(integer()),
 });
 export type ItSparePartBelowMinPayload = z.infer<typeof ItSparePartBelowMinPayloadV1>;
 
@@ -2261,8 +2273,8 @@ export interface ItSoftwareProductDto {
 }
 
 const softwareProductCore = {
-  name: z.string().trim().min(1).max(200),
-  publisher: z.string().trim().max(200).optional(),
+  name: z.string().trim().min(1).check(utf16Max(200)),
+  publisher: z.string().trim().check(utf16Max(200)).optional(),
 };
 
 export const CreateItSoftwareProductSchema = z.object(softwareProductCore).strict();
@@ -2271,16 +2283,16 @@ export type CreateItSoftwareProduct = z.infer<typeof CreateItSoftwareProductSche
 export const UpdateItSoftwareProductSchema = z
   .object({
     name: softwareProductCore.name.optional(),
-    publisher: z.string().trim().max(200).nullable().optional(),
+    publisher: z.string().trim().check(utf16Max(200)).nullable().optional(),
     active: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateItSoftwareProduct = z.infer<typeof UpdateItSoftwareProductSchema>;
 
 export const ListItSoftwareProductsQuerySchema = PaginationQuerySchema.extend({
   /** Present from day one — a product picker searches the server (ADR-019 rule 5, §12). */
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   active: booleanQuery().optional(),
 }).strict();
 export type ListItSoftwareProductsQuery = z.infer<typeof ListItSoftwareProductsQuerySchema>;
@@ -2330,20 +2342,20 @@ export const ItLicensePurchaseSchema = z
   .object({
     vendorId: objectId().nullable().optional(),
     date: z.coerce.date().nullable().optional(),
-    cost: z.number().min(0).max(1_000_000_000).nullable().optional(),
-    invoiceRef: z.string().trim().max(100).nullable().optional(),
+    cost: zod3Number().min(0).max(1_000_000_000).nullable().optional(),
+    invoiceRef: z.string().trim().check(utf16Max(100)).nullable().optional(),
   })
   .strict();
 
 const licenseCore = {
   productId: objectId(),
-  licenseKey: z.string().trim().max(500).optional(),
+  licenseKey: z.string().trim().check(utf16Max(500)).optional(),
   /** Absent → unlimited. A zero-seat license is a license nobody may use, which is not a license. */
-  seats: z.number().int().min(1).max(1_000_000).optional(),
+  seats: zod3Number().check(integer()).min(1).max(1_000_000).optional(),
   purchase: ItLicensePurchaseSchema.optional(),
   /** Absent → perpetual. */
   expiresAt: z.coerce.date().optional(),
-  notes: z.string().trim().max(2000).optional(),
+  notes: z.string().trim().check(utf16Max(2000)).optional(),
 };
 
 export const CreateItLicenseSchema = z.object(licenseCore).strict();
@@ -2356,18 +2368,18 @@ export type CreateItLicense = z.infer<typeof CreateItLicenseSchema>;
  */
 export const UpdateItLicenseSchema = z
   .object({
-    licenseKey: z.string().trim().max(500).nullable().optional(),
-    seats: z.number().int().min(1).max(1_000_000).nullable().optional(),
+    licenseKey: z.string().trim().check(utf16Max(500)).nullable().optional(),
+    seats: zod3Number().check(integer()).min(1).max(1_000_000).nullable().optional(),
     purchase: ItLicensePurchaseSchema.nullable().optional(),
     expiresAt: z.coerce.date().nullable().optional(),
-    notes: z.string().trim().max(2000).nullable().optional(),
-    version: z.number().int().min(0),
+    notes: z.string().trim().check(utf16Max(2000)).nullable().optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateItLicense = z.infer<typeof UpdateItLicenseSchema>;
 
 export const ListItLicensesQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   productId: objectId().optional(),
   vendorId: objectId().optional(),
   /** Filter on the DERIVED state — the sweep's queryable twin (§11). */
@@ -2404,7 +2416,7 @@ export const CreateItSoftwareInstallationSchema = z
   .object({
     assetId: objectId(),
     productId: objectId(),
-    softwareVersion: z.string().trim().max(50).optional(),
+    softwareVersion: z.string().trim().check(utf16Max(50)).optional(),
     licenseId: objectId().optional(),
     installedAt: z.coerce.date().optional(),
   })
@@ -2418,15 +2430,18 @@ export type CreateItSoftwareInstallation = z.infer<typeof CreateItSoftwareInstal
  */
 export const UpdateItSoftwareInstallationSchema = z
   .object({
-    softwareVersion: z.string().trim().max(50).nullable().optional(),
+    softwareVersion: z.string().trim().check(utf16Max(50)).nullable().optional(),
     licenseId: objectId().nullable().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateItSoftwareInstallation = z.infer<typeof UpdateItSoftwareInstallationSchema>;
 
 export const RemoveItSoftwareInstallationSchema = z
-  .object({ removedAt: z.coerce.date().optional(), note: z.string().trim().max(2000).optional() })
+  .object({
+    removedAt: z.coerce.date().optional(),
+    note: z.string().trim().check(utf16Max(2000)).optional(),
+  })
   .strict();
 export type RemoveItSoftwareInstallation = z.infer<typeof RemoveItSoftwareInstallationSchema>;
 
@@ -2448,7 +2463,7 @@ export const ItLicenseExpiringPayloadV1 = z.object({
   productId: objectId(),
   productName: z.string(),
   expiresAt: z.string(),
-  seats: z.number().int().nullable(),
+  seats: zod3Number().check(integer()).nullable(),
 });
 export type ItLicenseExpiringPayload = z.infer<typeof ItLicenseExpiringPayloadV1>;
 
@@ -2459,8 +2474,8 @@ export const ItLicenseSeatsExceededPayloadV1 = z.object({
   licenseId: objectId(),
   productId: objectId(),
   productName: z.string(),
-  seats: z.number().int(),
-  seatsUsed: z.number().int(),
+  seats: zod3Number().check(integer()),
+  seatsUsed: zod3Number().check(integer()),
 });
 export type ItLicenseSeatsExceededPayload = z.infer<typeof ItLicenseSeatsExceededPayloadV1>;
 
@@ -2529,6 +2544,7 @@ export type ItMobileLineHolderKind = z.infer<typeof ItMobileLineHolderKindSchema
  */
 export const ItMobileSimSerialSchema = z
   .string()
+  .check(validBeforeTransform())
   .transform((raw) => asciiDigits(raw).replace(/[\s-]/gu, ''))
   .pipe(z.string().regex(/^\d{18,22}$/u, 'a SIM serial is 18 to 22 digits'));
 
@@ -2578,12 +2594,12 @@ export interface ItMobileLineDto {
 const mobileLineCore = {
   network: ItMobileNetworkSchema,
   phoneNumber: PhoneNumberSchema,
-  accountNumber: z.string().trim().min(1).max(40).optional(),
-  ratePlan: z.string().trim().min(1).max(120).optional(),
+  accountNumber: z.string().trim().min(1).check(utf16Max(40)).optional(),
+  ratePlan: z.string().trim().min(1).check(utf16Max(120)).optional(),
   simKind: ItMobileSimKindSchema.default('physical'),
   simSerial: ItMobileSimSerialSchema.optional(),
   branchId: objectId(),
-  notes: z.string().trim().max(2000).optional(),
+  notes: z.string().trim().check(utf16Max(2000)).optional(),
 };
 
 const refuseEsimSerial = (
@@ -2616,7 +2632,7 @@ export const UpdateItMobileLineSchema = z
     simSerial: ItMobileSimSerialSchema.nullable().optional(),
     branchId: objectId().optional(),
     notes: mobileLineCore.notes.unwrap().nullable().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .superRefine(refuseEsimSerial);
@@ -2624,7 +2640,7 @@ export type UpdateItMobileLine = z.infer<typeof UpdateItMobileLineSchema>;
 
 export const ListItMobileLinesQuerySchema = PaginationQuerySchema.extend({
   /** Matches the number, the SIM serial, the plan, the account, a car's code or plate, the notes. */
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().check(utf16Max(100)).optional(),
   /** Comma-separated; absent or empty → every network. */
   networks: listQuery(ItMobileNetworkSchema, IT_MOBILE_NETWORKS.length),
   status: ItMobileLineStatusSchema.optional(),
@@ -2681,10 +2697,10 @@ export interface ItMobileLinesSummaryDto {
 export const AssignItMobileLineSchema = z
   .object({
     employeeId: objectId().optional(),
-    vehicleCode: z.string().trim().min(1).max(40).optional(),
-    vehiclePlate: z.string().trim().min(1).max(40).optional(),
+    vehicleCode: z.string().trim().min(1).check(utf16Max(40)).optional(),
+    vehiclePlate: z.string().trim().min(1).check(utf16Max(40)).optional(),
     assignedAt: z.coerce.date().optional(),
-    notes: z.string().trim().max(500).optional(),
+    notes: z.string().trim().check(utf16Max(500)).optional(),
     /** The number printed on the acknowledgment the employee signed (F-14). Employees only. */
     formNumber: ItCustodyReceiptNumberSchema.optional(),
   })
@@ -2711,7 +2727,7 @@ export type AssignItMobileLine = z.infer<typeof AssignItMobileLineSchema>;
 export const ReturnItMobileLineSchema = z
   .object({
     returnedAt: z.coerce.date().optional(),
-    notes: z.string().trim().max(500).optional(),
+    notes: z.string().trim().check(utf16Max(500)).optional(),
   })
   .strict();
 export type ReturnItMobileLine = z.infer<typeof ReturnItMobileLineSchema>;
@@ -2720,7 +2736,7 @@ export type ReturnItMobileLine = z.infer<typeof ReturnItMobileLineSchema>;
 export const ItMobileLineStatusActionSchema = z
   .object({
     at: z.coerce.date().optional(),
-    notes: z.string().trim().max(500).optional(),
+    notes: z.string().trim().check(utf16Max(500)).optional(),
   })
   .strict();
 export type ItMobileLineStatusAction = z.infer<typeof ItMobileLineStatusActionSchema>;
@@ -2923,15 +2939,15 @@ export interface ItConsumableDto {
   updatedAt: string;
 }
 
-const consumableQty = z.number().int().min(1).max(1_000_000);
+const consumableQty = zod3Number().check(integer()).min(1).max(1_000_000);
 
 const consumableCore = {
-  name: z.string().trim().min(1).max(200),
+  name: z.string().trim().min(1).check(utf16Max(200)),
   typeId: objectId(),
-  unit: z.string().trim().min(1).max(20),
+  unit: z.string().trim().min(1).check(utf16Max(20)),
   branchId: objectId(),
-  minQty: z.number().int().min(0).max(1_000_000).optional(),
-  notes: z.string().trim().max(2000).optional(),
+  minQty: zod3Number().check(integer()).min(0).max(1_000_000).optional(),
+  notes: z.string().trim().check(utf16Max(2000)).optional(),
 };
 
 /** No quantity is a field: an opening quantity is a `received` movement written with the item. */
@@ -2946,17 +2962,17 @@ export const UpdateItConsumableSchema = z
     name: consumableCore.name.optional(),
     typeId: objectId().optional(),
     unit: consumableCore.unit.optional(),
-    minQty: z.number().int().min(0).max(1_000_000).nullable().optional(),
-    notes: z.string().trim().max(2000).nullable().optional(),
+    minQty: zod3Number().check(integer()).min(0).max(1_000_000).nullable().optional(),
+    notes: z.string().trim().check(utf16Max(2000)).nullable().optional(),
     active: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateItConsumable = z.infer<typeof UpdateItConsumableSchema>;
 
 export const ListItConsumablesQuerySchema = PaginationQuerySchema.extend({
   /** Matches the code and the name. */
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   typeId: objectId().optional(),
   branchId: objectId().optional(),
   /** `true` → on hand at or below the item's own minimum. */
@@ -2970,7 +2986,7 @@ export const ReceiveItConsumableSchema = z
   .object({
     qty: consumableQty,
     at: z.coerce.date().optional(),
-    notes: z.string().trim().max(2000).optional(),
+    notes: z.string().trim().check(utf16Max(2000)).optional(),
   })
   .strict();
 export type ReceiveItConsumable = z.infer<typeof ReceiveItConsumableSchema>;
@@ -2979,7 +2995,7 @@ export type ReceiveItConsumable = z.infer<typeof ReceiveItConsumableSchema>;
 export const ScrapItConsumableSchema = z
   .object({
     qty: consumableQty,
-    reason: z.string().trim().min(1).max(500),
+    reason: z.string().trim().min(1).check(utf16Max(500)),
     at: z.coerce.date().optional(),
   })
   .strict();
@@ -2991,7 +3007,7 @@ export const ReturnItConsumableSchema = z
     qty: consumableQty,
     employeeId: objectId().optional(),
     at: z.coerce.date().optional(),
-    notes: z.string().trim().max(2000).optional(),
+    notes: z.string().trim().check(utf16Max(2000)).optional(),
   })
   .strict();
 export type ReturnItConsumable = z.infer<typeof ReturnItConsumableSchema>;
@@ -3001,7 +3017,7 @@ export type ReturnItConsumable = z.infer<typeof ReturnItConsumableSchema>;
  * (2026-11-19, «عايز يبقى فى Counter لعدد لورق المطبوع للطابعة اللى بيركب عليها الحبارة»).
  */
 export const IT_PRINTER_COUNTER_MAX = 999_999_999;
-const printerCounterReading = z.number().int().min(0).max(IT_PRINTER_COUNTER_MAX);
+const printerCounterReading = zod3Number().check(integer()).min(0).max(IT_PRINTER_COUNTER_MAX);
 
 /** One item of an issue — one row of the memo. */
 export const ItConsumableIssueLineSchema = z
@@ -3048,7 +3064,7 @@ export const IssueItConsumablesSchema = z
     employeeId: objectId().optional(),
     department: ItCustodianDepartmentInputSchema.optional(),
     issuedAt: z.coerce.date().optional(),
-    notes: z.string().trim().max(2000).optional(),
+    notes: z.string().trim().check(utf16Max(2000)).optional(),
     lines: z.array(ItConsumableIssueLineSchema).min(1).max(IT_CONSUMABLE_ISSUE_MAX_LINES),
   })
   .strict()
@@ -3118,7 +3134,7 @@ export const TransferItConsumablesSchema = z
   .object({
     toBranchId: objectId(),
     at: z.coerce.date().optional(),
-    notes: z.string().trim().max(2000).optional(),
+    notes: z.string().trim().check(utf16Max(2000)).optional(),
     lines: z.array(ItConsumableTransferLineSchema).min(1).max(IT_CONSUMABLE_TRANSFER_MAX_LINES),
   })
   .strict()
@@ -3245,7 +3261,7 @@ export const SetItConsumableInstalledOnSchema = z
     counterReading: printerCounterReading.optional(),
     /** «تم تصفير عداد الطابعة» on that reading. Absent = false. */
     counterReset: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -3286,7 +3302,7 @@ export const ListItConsumableMovementsQuerySchema = PaginationQuerySchema.extend
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   /** The item's code or name. */
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
 }).strict();
 export type ListItConsumableMovementsQuery = z.infer<typeof ListItConsumableMovementsQuerySchema>;
 
@@ -3598,11 +3614,11 @@ export const CreateItVehicleCheckSchema = z
         >,
       )
       .strict()
-      .default({}),
+      .prefault({}),
     /** Trimmed; '' is dropped by the service (an empty note is absent). */
-    notes: z.string().trim().max(IT_VEHICLE_CHECK_NOTES_MAX).optional(),
+    notes: z.string().trim().check(utf16Max(IT_VEHICLE_CHECK_NOTES_MAX)).optional(),
     /** Made once per report by the form, so a repeated send is the same report. */
-    clientRequestId: z.string().uuid(),
+    clientRequestId: z.string().guid(),
   })
   .strict();
 export type CreateItVehicleCheck = z.infer<typeof CreateItVehicleCheckSchema>;
@@ -3611,7 +3627,7 @@ export const ItVehicleCheckIdParamSchema = z.object({ id: objectId() }).strict()
 
 /** The multipart field beside `file` on a photo upload; a repeated `clientPhotoId` adds nothing. */
 export const ItVehicleCheckPhotoFieldsSchema = z
-  .object({ clientPhotoId: z.string().uuid() })
+  .object({ clientPhotoId: z.string().guid() })
   .strict();
 
 /** One active car in the form's dropdown, in Fleet's code order. */
@@ -3685,7 +3701,7 @@ export const ListItVehicleChecksQuerySchema = PaginationQuerySchema.extend({
   to: ymd().optional(),
   branchId: objectId().optional(),
   vehicleId: objectId().optional(),
-  carCode: z.string().trim().max(50).optional(),
+  carCode: z.string().trim().check(utf16Max(50)).optional(),
   faultsOnly: booleanQuery().optional(),
   device: z.enum(IT_VEHICLE_CHECK_ITEMS).optional(),
 }).strict();

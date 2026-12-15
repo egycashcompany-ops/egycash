@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { branchScopeMatch } from '../../../../shared/base/branch-scope';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -6,7 +6,7 @@ import { collectionReady } from '../../shared/collection-ready';
 import { AdministrationWarehouseModel, type AdministrationWarehouseDoc } from './warehouse.model';
 
 /** Every live row but `exceptId` — the row being edited never clashes with itself. */
-const others = (exceptId: string | undefined): FilterQuery<AdministrationWarehouseDoc> =>
+const others = (exceptId: string | undefined): QueryFilter<AdministrationWarehouseDoc> =>
   exceptId === undefined ? {} : { _id: { $ne: new Types.ObjectId(exceptId) } };
 
 class AdministrationWarehouseRepository extends BaseRepository<AdministrationWarehouseDoc> {
@@ -26,10 +26,10 @@ class AdministrationWarehouseRepository extends BaseRepository<AdministrationWar
    */
   protected override scopeFilter(
     selector: ScopeSelector | undefined,
-  ): FilterQuery<AdministrationWarehouseDoc> {
+  ): QueryFilter<AdministrationWarehouseDoc> {
     if (selector === undefined) return {};
     // The shared rule answers a plain filter over `branchId`; this collection's field is that name.
-    return branchScopeMatch(selector) as FilterQuery<AdministrationWarehouseDoc>;
+    return branchScopeMatch(selector) as QueryFilter<AdministrationWarehouseDoc>;
   }
 
   /** The live warehouse holding `code` anywhere in the company, if any — codes are company-wide. */

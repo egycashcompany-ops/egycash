@@ -30,6 +30,11 @@ import {
   type CreateAttendanceEnrollment,
   type DepartmentHoursMap,
   type DepartmentHoursRule,
+  type RecordStatusOfficerOutcome,
+  type StatusOfficerDayDto,
+  type StatusOfficerLeaveTypeDto,
+  type StatusOfficerMyGroupDto,
+  type StatusOfficerOutcomeResultDto,
 } from '@ecms/contracts';
 import {
   buildQuery,
@@ -209,6 +214,37 @@ export const approveOvertime = (id: string, body: ApproveOvertime): Promise<Atte
  */
 export const downloadAttendanceExport = (params: QueryParams, filename: string): Promise<void> =>
   downloadBlob(`/hr/attendance/export${buildQuery(params)}`, filename);
+
+// ── Status officers (attendance-status-officers-design.md §4.3, §4.5) ──────────
+//
+// The officer's four endpoints, and the only ones «تحديد موقف الموظفين» calls: an officer holds
+// `attendance.decideAsStatusOfficer` alone, so the sheet, the branch options, employee photos and
+// the leave catalog would all answer 403. What is listed and settled is decided by the groups on the
+// server, on every request.
+
+/** The reader's live, active groups — the page's group filter. */
+export const listMyStatusOfficerGroups = (): Promise<StatusOfficerMyGroupDto[]> =>
+  get<StatusOfficerMyGroupDto[]>('/hr/attendance/status-officers/my-groups');
+
+/** The unsettled days of the reader's members; `from` and `to` are clamped by the server. */
+export const listMyStatusOfficerDays = (
+  params: QueryParams,
+): Promise<Paginated<StatusOfficerDayDto>> =>
+  getPage<StatusOfficerDayDto>(`/hr/attendance/status-officers/my-days${buildQuery(params)}`);
+
+/** The leave types «إجازة» may offer for one member on one day — empty outside the direct window. */
+export const listStatusOfficerLeaveTypes = (
+  employeeId: string,
+  date: string,
+): Promise<StatusOfficerLeaveTypeDto[]> =>
+  get<StatusOfficerLeaveTypeDto[]>(
+    `/hr/attendance/status-officers/my-days/${employeeId}/leave-types${buildQuery({ date })}`,
+  );
+
+export const recordStatusOfficerOutcome = (
+  body: RecordStatusOfficerOutcome,
+): Promise<StatusOfficerOutcomeResultDto> =>
+  post<StatusOfficerOutcomeResultDto>('/hr/attendance/status-officers/decisions', body);
 
 // ── AT-D4: device health ──────────────────────────────────────────────────────
 //

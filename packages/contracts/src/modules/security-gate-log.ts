@@ -18,6 +18,7 @@
 //     state for anybody to forget to update, and no way for a machine to read as «under repair»
 //     while the log says it never left.
 import { z } from 'zod';
+import { integer, utf16Max, zod3Datetime, zod3Number } from '../common/zod-compat.js';
 import { isYmd } from '../common/cairo-date.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 
@@ -53,6 +54,12 @@ export interface SecurityVisitorVisitDto {
   guardEmployeeId: string | null;
   guardName: string | null;
   /**
+   * The code HR knows that guard by — RESOLVED through the directory beside the name, on the same
+   * terms and null on the same terms. The gate book prints both because a name is not an identity:
+   * «محمد أحمد» is several people, and the code is what a reader checks a row against.
+   */
+  guardCode: string | null;
+  /**
    * The guard who saw them OUT.
    *
    * Recorded separately because a night-shift handover means it is not always the same person
@@ -67,11 +74,11 @@ export interface SecurityVisitorVisitDto {
 
 export const OpenSecurityVisitorVisitSchema = z
   .object({
-    visitorName: z.string().trim().min(1).max(VISITOR_NAME_MAX),
+    visitorName: z.string().trim().min(1).check(utf16Max(VISITOR_NAME_MAX)),
     visitDate: z.string().refine(isYmd, 'visitDate must be a Cairo day, YYYY-MM-DD').optional(),
     /** Omitted means «now» — a guard at the gate is writing the moment it happens. */
-    enteredAt: z.string().datetime().optional(),
-    reason: z.string().trim().max(500).optional(),
+    enteredAt: z.string().check(zod3Datetime()).optional(),
+    reason: z.string().trim().check(utf16Max(500)).optional(),
     departmentId: objectId().optional(),
     cardHeld: z.boolean().default(false),
     guardEmployeeId: objectId().optional(),
@@ -89,28 +96,28 @@ export type OpenSecurityVisitorVisit = z.infer<typeof OpenSecurityVisitorVisitSc
  */
 export const CloseSecurityVisitorVisitSchema = z
   .object({
-    exitedAt: z.string().datetime().optional(),
+    exitedAt: z.string().check(zod3Datetime()).optional(),
     cardHeld: z.boolean().optional(),
     exitGuardEmployeeId: objectId().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type CloseSecurityVisitorVisit = z.infer<typeof CloseSecurityVisitorVisitSchema>;
 
 export const UpdateSecurityVisitorVisitSchema = z
   .object({
-    visitorName: z.string().trim().min(1).max(VISITOR_NAME_MAX).optional(),
-    reason: z.string().trim().max(500).nullable().optional(),
+    visitorName: z.string().trim().min(1).check(utf16Max(VISITOR_NAME_MAX)).optional(),
+    reason: z.string().trim().check(utf16Max(500)).nullable().optional(),
     departmentId: objectId().nullable().optional(),
     cardHeld: z.boolean().optional(),
     guardEmployeeId: objectId().nullable().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateSecurityVisitorVisit = z.infer<typeof UpdateSecurityVisitorVisitSchema>;
 
 export const ListSecurityVisitorVisitsQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   branchId: objectId().optional(),
   departmentId: objectId().optional(),
   /** The day, or a window of days. */
@@ -168,12 +175,16 @@ export interface SecurityEquipmentMovementDto {
   /** «الآمر بالخروج/الدخول» */
   authorizedBy: string | null;
   authorizedByName: string | null;
+  /** The authorizing officer's code — resolved with the name, the way the guard's is. */
+  authorizedByCode: string | null;
   /** «الشخص المسئول» */
   responsibleEmployeeId: string | null;
   responsibleName: string | null;
   cardHeld: boolean;
   guardEmployeeId: string | null;
   guardName: string | null;
+  /** The guard's code — resolved with the name, as on a visit. */
+  guardCode: string | null;
   branchId: string | null;
   createdAt: string;
   version: number;
@@ -181,12 +192,12 @@ export interface SecurityEquipmentMovementDto {
 
 export const OpenSecurityEquipmentMovementSchema = z
   .object({
-    equipmentName: z.string().trim().min(1).max(200),
+    equipmentName: z.string().trim().min(1).check(utf16Max(200)),
     movementDate: z.string().refine(isYmd, 'movementDate must be a Cairo day').optional(),
     direction: z.enum(EQUIPMENT_DIRECTIONS),
-    movedAt: z.string().datetime().optional(),
+    movedAt: z.string().check(zod3Datetime()).optional(),
     exitReason: z.enum(EQUIPMENT_EXIT_REASONS).optional(),
-    reason: z.string().trim().max(500).optional(),
+    reason: z.string().trim().check(utf16Max(500)).optional(),
     departmentId: objectId().optional(),
     authorizedBy: objectId().optional(),
     responsibleEmployeeId: objectId().optional(),
@@ -221,15 +232,15 @@ export type OpenSecurityEquipmentMovement = z.infer<typeof OpenSecurityEquipment
 /** Closing a movement — the machine came back (§5.4's shape, for the equipment sheet). */
 export const CloseSecurityEquipmentMovementSchema = z
   .object({
-    returnedAt: z.string().datetime().optional(),
+    returnedAt: z.string().check(zod3Datetime()).optional(),
     guardEmployeeId: objectId().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type CloseSecurityEquipmentMovement = z.infer<typeof CloseSecurityEquipmentMovementSchema>;
 
 export const ListSecurityEquipmentMovementsQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   branchId: objectId().optional(),
   departmentId: objectId().optional(),
   from: z.string().refine(isYmd, 'from must be a Cairo day').optional(),
@@ -284,7 +295,7 @@ export const SecurityVisitorEventPayloadV1 = z.object({
   /** Null for a visit recorded with no branch — the counters group by it and tolerate the gap. */
   branchId: objectId().nullable(),
   /** ISO instant: when they came in, or when they went out. */
-  at: z.string().datetime(),
+  at: z.string().check(zod3Datetime()),
 });
 
 export const SecurityEquipmentEventPayloadV1 = z.object({
@@ -292,5 +303,5 @@ export const SecurityEquipmentEventPayloadV1 = z.object({
   branchId: objectId().nullable(),
   /** `out` when it left, `in` when it came back — one name, two directions. */
   direction: z.enum(EQUIPMENT_DIRECTIONS),
-  at: z.string().datetime(),
+  at: z.string().check(zod3Datetime()),
 });

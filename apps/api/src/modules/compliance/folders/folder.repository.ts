@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { collectionReady } from '../shared/collection-ready';
 import { ComplianceFolderModel, type ComplianceFolderDoc } from './folder.model';
@@ -23,28 +23,35 @@ class ComplianceFolderRepository extends BaseRepository<ComplianceFolderDoc> {
     });
   }
 
-  /** The filter of a shelf page: every folder, or only those shown to `viewerId`; then the search. */
+  /**
+   * The filter of a shelf page: every folder (`'all'`), or only those shown to one employee — or to
+   * nobody, for a login that is no employee's (`null`); then the search.
+   */
   shelfFilter(
-    viewerId: string | null,
+    viewer: 'all' | string | null,
     search: string | undefined,
-  ): FilterQuery<ComplianceFolderDoc> {
+  ): QueryFilter<ComplianceFolderDoc> {
     return {
-      ...(viewerId === null ? {} : { viewerUserIds: new Types.ObjectId(viewerId) }),
+      ...(viewer === 'all'
+        ? {}
+        : viewer === null
+          ? { viewerEmployeeIds: { $in: [] } }
+          : { viewerEmployeeIds: new Types.ObjectId(viewer) }),
       ...(search === undefined || search === ''
         ? {}
         : { name: { $regex: escapeRegex(search), $options: 'i' } }),
     };
   }
 
-  /** Is this person on any live folder's list? What decides whether they keep the reader role. */
-  async isViewerAnywhere(userId: string): Promise<boolean> {
-    return this.exists({ viewerUserIds: new Types.ObjectId(userId) });
+  /** Is this employee on any live folder's list? What decides whether their login keeps the role. */
+  async isViewerAnywhere(employeeId: string): Promise<boolean> {
+    return this.exists({ viewerEmployeeIds: new Types.ObjectId(employeeId) });
   }
 
-  /** Everyone on any live folder's list — the boot reconciliation's half of the reader set. */
+  /** Every employee on any live folder's list — the boot reconciliation's half of the reader set. */
   async allViewerIds(): Promise<string[]> {
     const ids = await this.model
-      .distinct('viewerUserIds', { isDeleted: false } as FilterQuery<ComplianceFolderDoc>)
+      .distinct('viewerEmployeeIds', { isDeleted: false } as QueryFilter<ComplianceFolderDoc>)
       .exec();
     return ids.map(String);
   }

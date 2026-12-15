@@ -107,6 +107,9 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // «القادة والأخصائيون» — «الفرع» and the search (`branch`, `q`) are both remembered; a role is no
   // day's, so the screen reads nothing else (§10.1 step 3).
   ['modules/atm/pages/AtmCrewRolesPage.tsx', []],
+  // «الطاقم الثابت للصراف الآلي» — «الفرع» is remembered, and it reads nothing else: no day, the
+  // standing crew is no day's (docs/12-planning/atm-crew-board.md §22.10.2).
+  ['modules/atm/pages/AtmStandingCrewPage.tsx', []],
   ['modules/fleet/pages/AccidentsPage.tsx', []],
   ['modules/fleet/pages/AttendancePage.tsx', ['date']],
   // «إضافي السائقين»: the driver, the period and the duty are all remembered. The period summary's
@@ -135,7 +138,10 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/fleet/pages/FixedRosterPage.tsx', []],
   ['modules/fleet/pages/LicenseExpensesPage.tsx', []],
   ['modules/fleet/pages/LicensingPage.tsx', []],
-  ['modules/fleet/pages/MaintenanceAlarmsPage.tsx', []],
+  // `vehicleCodes`: the dashboard's «فتح» and the odometer reason card's one-car link — read, never
+  // kept (D4, owner 2026-12-08: «أيوه صلّحهم كلهم»): a car looked at once is not a view to come
+  // back to. `branch` is remembered.
+  ['modules/fleet/pages/MaintenanceAlarmsPage.tsx', ['vehicleCodes']],
   ['modules/fleet/pages/NoticesPage.tsx', []],
   ['modules/fleet/pages/MaintenancePage.tsx', []],
   // `period`: `all` is the vehicle profile's link to a car's whole history, never kept — a later
@@ -266,6 +272,8 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/system-admin/roles/pages/PermissionCatalogPage.tsx', []],
   ['modules/system-admin/roles/pages/RolesListPage.tsx', []],
   ['modules/system-admin/settings/pages/SettingsPage.tsx', []],
+  // «البرمجيات والإصدارات»: the search, the category, where it runs, and the problems shown.
+  ['modules/system-admin/stack/pages/SoftwareStackPage.tsx', []],
   ['modules/system-admin/users/pages/UsersListPage.tsx', []],
 ];
 
@@ -274,6 +282,10 @@ const EXCLUDED: readonly (readonly [string, string])[] = [
   [
     'modules/hr/attendance/mobile/pages/MobileDevicesPage.tsx',
     '`q` is the employee at the HR desk now \u2014 a remembered name would hide the next person\u2019s request; `tab` and `status` are the worklist being read',
+  ],
+  [
+    'modules/hr/attendance/pages/StatusDecisionsPage.tsx',
+    '`day`, `group` and `q` narrow the status officer\u2019s worklist \u2014 the morning notification counts the whole list, and a remembered narrowing would show fewer days than it promised, or an empty list while days wait (attendance-status-officers-design.md \u00a74.9)',
   ],
   [
     'modules/atm/pages/DailyReportPage.tsx',
@@ -455,6 +467,9 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/hr/recruitment/recruitment-form/pages/RecruitmentFormPage.tsx'],
   ['modules/hr/recruitment/screening/pages/ScreeningDetailPage.tsx'],
   ['modules/hr/settings/HiringRequirementsPage.tsx'],
+  // «مسؤولو المواقف»: a tab of HR's settings listing the groups, with no search and no filter; the
+  // filter inside a group's editor is the group's own data, saved with it.
+  ['modules/hr/status-officers/pages/StatusOfficersPage.tsx'],
   ['modules/it/mobile/VehicleCheckPage.tsx'],
   ['modules/it/pages/AssetDetailPage.tsx'],
   ['modules/it/pages/AssetScanPage.tsx'],

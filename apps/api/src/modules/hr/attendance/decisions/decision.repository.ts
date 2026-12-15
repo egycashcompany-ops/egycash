@@ -2,7 +2,7 @@
 // directly — the service owns the status- and version-conditional updates that make the approval
 // race-safe — and this exists for the SCOPED reads, where BaseRepository is the only place data
 // scopes are enforced (ADR-004).
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   type AttendanceDecisionSignalsQuery,
   type ListAttendanceDecisionsQuery,
@@ -18,8 +18,8 @@ class DecisionRepository extends BaseRepository<AttendanceDecisionDoc> {
     super(AttendanceDecisionModel, { branchField: 'branchId' });
   }
 
-  private buildFilter(query: ListAttendanceDecisionsQuery): FilterQuery<AttendanceDecisionDoc> {
-    const filter: FilterQuery<AttendanceDecisionDoc> = {};
+  private buildFilter(query: ListAttendanceDecisionsQuery): QueryFilter<AttendanceDecisionDoc> {
+    const filter: QueryFilter<AttendanceDecisionDoc> = {};
     // Lists, ORed within each — the queue asks for one status, the review screen for several.
     if (query.status !== undefined && query.status.length > 0) filter.status = { $in: query.status };
     if (query.type !== undefined && query.type.length > 0) filter.type = { $in: query.type };
@@ -62,6 +62,10 @@ class DecisionRepository extends BaseRepository<AttendanceDecisionDoc> {
    * counting it would make a manager who corrected their own mistake look busier than one who left
    * it standing.
    *
+   * A status officer's decisions are excluded too. Settling the days nobody punched is an officer's
+   * whole job, and counting it would flag every busy officer. `$ne` also matches the rows written
+   * before `source` existed, which are all managers' and HR's.
+   *
    * The caller's data scope is applied here the way the list applies it, because this read answers
    * the same question over the same rows — a branch manager's review shows their branch.
    */
@@ -69,9 +73,10 @@ class DecisionRepository extends BaseRepository<AttendanceDecisionDoc> {
     query: AttendanceDecisionSignalsQuery,
     scope?: ScopeSelector,
   ): Promise<{ decidedBy: string; total: number; overrodePunch: number }[]> {
-    const filter: FilterQuery<AttendanceDecisionDoc> = {
+    const filter: QueryFilter<AttendanceDecisionDoc> = {
       workDate: { $gte: query.from, $lte: query.to },
       type: { $ne: 'revoke' },
+      source: { $ne: 'statusOfficer' },
       decidedBy: { $ne: null },
       isDeleted: false,
     };
@@ -79,7 +84,7 @@ class DecisionRepository extends BaseRepository<AttendanceDecisionDoc> {
       filter.branchId = { $in: query.branchId.map((id) => new Types.ObjectId(id)) };
     }
     const reach = scope === undefined ? null : orgScopeMatch(scope, { branch: 'branchId' }, { finerNarrowsToBranch: true });
-    const match = reach == null ? filter : ({ $and: [filter, reach] } as FilterQuery<AttendanceDecisionDoc>);
+    const match = reach == null ? filter : ({ $and: [filter, reach] } as QueryFilter<AttendanceDecisionDoc>);
 
     const rows = await AttendanceDecisionModel.aggregate<{
       _id: Types.ObjectId;

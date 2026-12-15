@@ -1811,7 +1811,7 @@ describe('10. summary', () => {
       .lean()
       .exec();
     await AtmRegisterEntryModel.updateOne(
-      { machineId: fullCode?._id, status: 'open' },
+      { machineId: fullCode?._id as Types.ObjectId, status: 'open' },
       { $set: { locationUrl: 'https://www.google.com/maps?q=30.0490,31.2390' } },
     ).exec();
     expect((await summary('locator', `?branchId=${branch.sync}`)).pendingSync).toBe(base + 2);

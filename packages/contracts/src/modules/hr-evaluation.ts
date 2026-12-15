@@ -8,6 +8,13 @@
 // pipeline (mirrors a failed interview round).
 import { z } from 'zod';
 import {
+  integer,
+  utf16Max,
+  utf16Min,
+  zod3CoercedNumber,
+  zod3Number,
+} from '../common/zod-compat.js';
+import {
   objectId,
   LocalizedStringSchema,
   PaginationQuerySchema,
@@ -87,7 +94,7 @@ export const CreateEvaluationPhaseSchema = z
      * 1-based DISPLAY position. Since phases are independent (RW6), order no longer gates
      * anything — it only decides the sequence of the flat navigation and the phase pages.
      */
-    order: z.number().int().min(1).max(50),
+    order: zod3Number().check(integer()).min(1).max(50),
     /** Advisory flag: this phase is only relevant to driver applicants (e.g. Driving Test). */
     driversOnly: z.boolean().default(false),
     kind: EvaluationPhaseKindSchema.default('individual'),
@@ -104,7 +111,7 @@ export type CreateEvaluationPhase = z.infer<typeof CreateEvaluationPhaseSchema>;
 export const UpdateEvaluationPhaseSchema = z
   .object({
     name: LocalizedStringSchema.optional(),
-    order: z.number().int().min(1).max(50).optional(),
+    order: zod3Number().check(integer()).min(1).max(50).optional(),
     active: z.boolean().optional(),
     driversOnly: z.boolean().optional(),
     kind: EvaluationPhaseKindSchema.optional(),
@@ -112,7 +119,7 @@ export const UpdateEvaluationPhaseSchema = z
     permissionResource: EvaluationPermissionResourceSchema.optional(),
     appointmentEnabled: z.boolean().optional(),
     requiresResultDocument: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateEvaluationPhase = z.infer<typeof UpdateEvaluationPhaseSchema>;
@@ -160,8 +167,8 @@ export type OpenEvaluation = z.infer<typeof OpenEvaluationSchema>;
 export const DecideEvaluationSchema = z
   .object({
     decision: EvaluationDecisionSchema,
-    reason: z.string().trim().max(500).optional(),
-    version: z.number().int().min(0),
+    reason: z.string().trim().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .refine((v) => v.decision !== 'rejected' || (v.reason !== undefined && v.reason.length > 0), {
@@ -173,20 +180,25 @@ export type DecideEvaluation = z.infer<typeof DecideEvaluationSchema>;
 /** Attach an uploaded file (multipart `file` field). The body carries an optional note + version.
  *  Multipart fields arrive as strings, so `version` is coerced. */
 export const UploadEvaluationFileSchema = z
-  .object({ note: z.string().max(500).optional(), version: z.coerce.number().int().min(0) })
+  .object({
+    note: z.string().check(utf16Max(500)).optional(),
+    version: zod3CoercedNumber().check(integer()).min(0),
+  })
   .strict();
 export type UploadEvaluationFile = z.infer<typeof UploadEvaluationFileSchema>;
 
 /** Remove one attached file from an evaluation. */
-export const RemoveEvaluationFileSchema = z.object({ version: z.number().int().min(0) }).strict();
+export const RemoveEvaluationFileSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type RemoveEvaluationFile = z.infer<typeof RemoveEvaluationFileSchema>;
 
 /** Record or clear the appointment date on a phase that enables one (RW6/RW9). */
 export const SetEvaluationAppointmentSchema = z
   .object({
     appointmentAt: z.coerce.date().nullable(),
-    note: z.string().max(500).optional(),
-    version: z.number().int().min(0),
+    note: z.string().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type SetEvaluationAppointment = z.infer<typeof SetEvaluationAppointmentSchema>;
@@ -224,7 +236,7 @@ export const ListEvaluationsQuerySchema = PaginationQuerySchema.extend({
   batchId: objectId().optional(),
   /** Include records belonging to superseded attempts (default false for queues). */
   includeSuperseded: z.coerce.boolean().default(false),
-  search: z.string().max(200).optional(),
+  search: z.string().check(utf16Max(200)).optional(),
   /** When the record entered this phase — the phase queue's date range, mirroring screening. */
   createdFrom: z.coerce.date().optional(),
   createdTo: z.coerce.date().optional(),
@@ -329,7 +341,7 @@ export const EvaluationOpenedPayloadV1 = z.object({
   applicantId: objectId(),
   applicantCode: z.string(),
   phaseKey: z.string(),
-  attempt: z.number().int().min(1),
+  attempt: zod3Number().check(integer()).min(1),
   batchId: objectId().optional(),
 });
 
@@ -340,8 +352,8 @@ export const EvaluationOpenedPayloadV1 = z.object({
  */
 export const SetEvaluationMotherNameSchema = z
   .object({
-    motherName: z.string().trim().min(2).max(200),
-    version: z.number().int().min(0),
+    motherName: z.string().trim().check(utf16Min(2)).check(utf16Max(200)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type SetEvaluationMotherName = z.infer<typeof SetEvaluationMotherNameSchema>;

@@ -77,9 +77,7 @@ const Progress = ({ busy }: { busy: LegacyBusy }): JSX.Element => {
       <div className="flex justify-between text-[13px] text-slate-700 dark:text-slate-200">
         <span>{label}</span>
         <span className="text-slate-500 dark:text-slate-400">
-          {new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US', { style: 'percent' }).format(
-            pct / 100,
-          )}
+          {formatNumber(pct / 100, locale, { style: 'percent' })}
         </span>
       </div>
       <div

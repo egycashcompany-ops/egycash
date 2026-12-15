@@ -6,12 +6,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  handlers: new Map<string, () => Promise<void>>(),
+  handlers: new Map<string, (payload?: unknown) => Promise<void>>(),
   updateOne: vi.fn(),
 }));
 
 vi.mock('../../infrastructure/queue/jobs', () => ({
-  registerJobHandler: (_queue: string, name: string, handler: () => Promise<void>) => {
+  registerJobHandler: (
+    _queue: string,
+    name: string,
+    handler: (payload?: unknown) => Promise<void>,
+  ) => {
     mocks.handlers.set(name, handler);
   },
   enqueue: vi.fn(),
@@ -31,7 +35,7 @@ vi.mock('../audit', () => ({ auditService: { record: vi.fn() } }));
 const { schedulerService } = await import('./scheduler.service');
 
 /** The handler the queue would run for `key`. */
-const queued = (key: string): (() => Promise<void>) => {
+const queued = (key: string): ((payload?: unknown) => Promise<void>) => {
   const handler = mocks.handlers.get(key);
   if (handler === undefined) throw new Error(`no job handler for ${key}`);
   return handler;
@@ -92,5 +96,28 @@ describe('a scheduled task that fails', () => {
 
     await expect(queued('test.ok')()).resolves.toBeUndefined();
     expect(lastResult('test.ok')).toBe('ok');
+  });
+});
+
+// A feature that queues its own task says why in the payload, so its handler can tell the runs it
+// started by itself from the nightly run and a run-now (`{}`): «البرمجيات والإصدارات» skips the
+// former while the task is paused (software-stack.check.ts).
+describe('a scheduled task’s payload', () => {
+  it('reaches the task, as the queue delivered it', async () => {
+    const seen: unknown[] = [];
+    schedulerService.declareTask({
+      key: 'test.payload',
+      description: 'reads its payload',
+      cron: '0 4 * * *',
+      ownerService: 'test',
+      handler: async (payload) => {
+        seen.push(payload);
+      },
+    });
+
+    await queued('test.payload')({ trigger: 'deploy' });
+    await queued('test.payload')({});
+    expect(seen).toEqual([{ trigger: 'deploy' }, {}]);
+    expect(lastResult('test.payload')).toBe('ok');
   });
 });

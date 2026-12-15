@@ -69,7 +69,7 @@ class FleetVehicleLicensingRepository extends BaseRepository<FleetVehicleLicensi
             createdBy: by === null ? null : new Types.ObjectId(by),
           },
         },
-        { new: true, upsert: true },
+        { returnDocument: 'after', upsert: true },
       )
       .lean<FleetVehicleLicensingDoc>()
       .exec();

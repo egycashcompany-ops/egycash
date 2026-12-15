@@ -80,6 +80,7 @@ const ME_FIXTURE = {
   locale: 'ar',
   navLayout: 'launchpad',
   theme: 'system',
+  digits: 'latn',
   branchId: 'branch-1',
   branchIds: ['branch-1'],
   employeeId: 'emp-own',
@@ -308,7 +309,8 @@ const shapeHash = (fixture: unknown): string =>
  * then this row: the version and the new hash together, reviewed together.
  */
 const PINS: Record<string, { shapeVersion: number; fixture: unknown; shapeHash: string }> = {
-  me: { shapeVersion: 1, fixture: ME_FIXTURE, shapeHash: '646802c33e9496eb' },
+  // 2: `MeDto.digits` («الأرقام», 8 December 2026).
+  me: { shapeVersion: 2, fixture: ME_FIXTURE, shapeHash: '50d0bb772f1d6045' },
   'platform.myApplications': {
     shapeVersion: 1,
     fixture: MY_APPLICATIONS_FIXTURE,

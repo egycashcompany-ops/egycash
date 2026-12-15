@@ -27,11 +27,21 @@ import {
   TEMPLATE_STATUSES,
   PERMISSION_STATES,
   ROLE_MANAGEMENT,
+  SOFTWARE_CATEGORIES,
+  SOFTWARE_CHECK_SOURCES,
+  SOFTWARE_COMPONENTS,
+  SOFTWARE_COMPONENT_IDS,
+  SOFTWARE_RECOMMENDATIONS,
+  SOFTWARE_RUNS_IN,
+  SOFTWARE_SECURITY_STATUSES,
+  SOFTWARE_SUPPORT_STATUSES,
+  SOFTWARE_VERSION_SOURCES,
   TIMELINE_SOURCES,
   USER_STATUSES,
   type Locale,
 } from '@ecms/contracts';
 import { translate } from '../../platform/localization/i18n';
+import { STACK_PROBLEMS } from './stack/lib/stack-status';
 
 const LOCALES: Locale[] = ['en', 'ar'];
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -129,6 +139,46 @@ const VOCABULARIES: { name: string; prefix: string; values: readonly string[] }[
     values: ['content', 'versions', 'preview'],
   },
   { name: 'template language', prefix: 'systemAdmin.templates.language', values: ['ar', 'en'] },
+  // «البرمجيات والإصدارات» — every status the page draws, driven by the contracts: an enum value
+  // added there cannot ship without a label in both languages. Each row's PURPOSE is not here: it
+  // travels with the row in the API's answer (see the software rows test below).
+  { name: 'software category', prefix: 'systemAdmin.stack.category', values: SOFTWARE_CATEGORIES },
+  { name: 'software runs in', prefix: 'systemAdmin.stack.runsIn', values: SOFTWARE_RUNS_IN },
+  {
+    name: 'software security status',
+    prefix: 'systemAdmin.stack.security',
+    values: SOFTWARE_SECURITY_STATUSES,
+  },
+  {
+    name: 'software support status',
+    prefix: 'systemAdmin.stack.support',
+    values: SOFTWARE_SUPPORT_STATUSES,
+  },
+  {
+    name: 'software recommendation',
+    prefix: 'systemAdmin.stack.recommendation',
+    values: SOFTWARE_RECOMMENDATIONS,
+  },
+  {
+    name: 'software check source',
+    prefix: 'systemAdmin.stack.source',
+    values: SOFTWARE_CHECK_SOURCES,
+  },
+  {
+    name: 'software version source',
+    prefix: 'systemAdmin.stack.versionSource',
+    values: SOFTWARE_VERSION_SOURCES,
+  },
+  {
+    name: 'software problems filter',
+    prefix: 'systemAdmin.stack.filters.problems',
+    values: STACK_PROBLEMS,
+  },
+  {
+    name: 'software totals',
+    prefix: 'systemAdmin.stack.totals',
+    values: ['components', 'securityUpdate', 'support', 'major', 'notChecked'],
+  },
 ];
 
 const sources = (dir: string): string[] =>
@@ -199,6 +249,33 @@ describe('an approval decision is an audited act of its own', () => {
 });
 
 describe('System Administration vocabularies are translated in every locale', () => {
+  // Read from the catalog itself, so the scan cannot quietly cover a stale subset of the rows.
+  it('holds every software row to a purpose sentence', () => {
+    expect(SOFTWARE_COMPONENT_IDS.length).toBeGreaterThan(80);
+    expect(new Set(SOFTWARE_COMPONENT_IDS).size).toBe(SOFTWARE_COMPONENT_IDS.length);
+    for (const def of SOFTWARE_COMPONENTS) {
+      expect(def.purpose.en.trim(), def.id).not.toBe('');
+      expect(def.purpose.ar.trim(), def.id).not.toBe('');
+    }
+  });
+
+  // The list and what each row is for are the system's attack surface — which security controls,
+  // which hosting, which services. This dictionary is in the entry chunk every visitor downloads
+  // before signing in, so the purposes come with the API's answer, behind `softwareStack.view`.
+  it('keeps the software rows’ purposes out of the always-loaded dictionary', () => {
+    for (const locale of LOCALES) {
+      const leaked = SOFTWARE_COMPONENTS.filter(
+        (def) =>
+          translate(locale, `systemAdmin.stack.purpose.${def.id}`) !==
+          `systemAdmin.stack.purpose.${def.id}`,
+      );
+      expect(
+        leaked.map((def) => def.id),
+        locale,
+      ).toEqual([]);
+    }
+  });
+
   it('reads every module the API registers (the manifest scan itself must not silently match nothing)', () => {
     expect(PERMISSION_MODULES).toEqual(
       expect.arrayContaining(['platform', 'hr', 'fleet', 'it', 'operations', 'security']),

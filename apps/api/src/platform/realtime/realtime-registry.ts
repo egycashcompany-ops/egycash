@@ -55,6 +55,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'atm.crewAssignment': { permission: 'atmCrew.view' },
   'atm.crewRole': { permission: 'atmCrew.view' },
   'atm.crewBoard': { permission: 'atmCrew.view' },
+  // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.10.4, SC-17): a standing save
+  // audits each row on the board's key, then sends the branch signal `atm.crewBoard` (no date).
+  'atm.standingCrew': { permission: 'atmCrew.view' },
 
   // ── Gold ───────────────────────────────────────────────────────────────────
   'gold.bar': { permission: 'goldBar.view' },
@@ -157,6 +160,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // review list refetches on its own reads.)
   'hr.attendanceArea': { permission: 'attendanceArea.view' },
   'hr.attendanceMobileDevice': { permission: 'attendanceMobileDevice.view' },
+  // «مسؤولو المواقف»: a group written, changed or deleted refreshes the settings tab for whoever may
+  // edit it — the one key that opens that tab (design §4.1).
+  'hr.attendanceStatusOfficerGroup': { permission: 'attendance.manageStatusOfficers' },
   'hr.holiday': { permission: 'workCalendar.manage' },
   'hr.leaveRequest': { permission: 'leave.view' },
   'hr.leaveType': { permission: 'leave.manageTypes' },
@@ -361,6 +367,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // read it — the system settings' own key, as the page's route is.
   'platform.messagingConfig': { permission: 'setting.view' },
   'platform.scheduledTask': { permission: 'scheduledTask.view' },
+  // «البرمجيات والإصدارات» (/system/stack): a finished check refreshes the page for whoever may
+  // read it. The signal carries no data — the page refetches under its own key.
+  'platform.softwareStack': { permission: 'softwareStack.view' },
   'platform.notificationTemplate': { permission: 'notificationTemplate.view' },
   'platform.file': { permission: 'file.view' },
   'platform.fileCategory': { permission: 'fileCategory.manage' },
@@ -408,6 +417,12 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
   // leave this map in the change that builds a surface for them, never before.
   'hr.attendanceQuarantine': 'no screen until AT-D4 builds device health',
   'hr.attendanceBackfill': 'progress is polled over the API — no screen reacts to a backfill',
+  // The status officers' morning notice points at the officer's worklist with this reference, the
+  // way a notice names what it is about; nothing is audited under it. The days it counts move on
+  // `hr.attendanceDayDecision` and `hr.leaveRequest`, whose rooms an officer does not join, so the
+  // worklist polls instead (attendance-status-officers-design.md §6).
+  'hr.attendanceStatusDecisions':
+    'a notification reference to the status officer’s worklist — nothing is audited under it, and the officer joins no room; the page polls',
   // A decision is audited on the CHAIN, whose id is «type:rung» and not a record anybody lists.
   // The screen that has to refresh is the request's own — a leave request, a regularization — and
   // that request's entity topic already fires from the same decision, because deciding writes the

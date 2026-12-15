@@ -721,7 +721,7 @@ export const SettlementPlanPage = (): JSX.Element => {
                   .map((row) => (
                     <span key={row.denomination} className="text-slate-600 dark:text-slate-300">
                       {t('atm.plan.footer.denomination', {
-                        d: row.denomination,
+                        d: String(row.denomination),
                         n: formatNumber(row.notes, locale),
                         v: formatEgp(denominationMinor(row.denomination, row.notes), locale),
                       })}

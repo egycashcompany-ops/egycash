@@ -12,6 +12,15 @@
 // and transition GUARDS are service logic (the fleet `vehicle-status.ts` precedent), not contract
 // data. What lives here is what every slice must agree on before any of them exists.
 import { z } from 'zod';
+import {
+  firstCheckedOption,
+  integer,
+  partialKeepAbsent,
+  utf16Max,
+  utf16Min,
+  validBeforeTransform,
+  zod3Number,
+} from '../common/zod-compat.js';
 import { type AttendanceDayStatus } from './hr-attendance.js';
 import {
   LocalizedStringSchema,
@@ -274,18 +283,16 @@ export interface OperationsBankDto {
 }
 
 const bankCore = {
-  code: z.number().int().min(0),
+  code: zod3Number().check(integer()).min(0),
   name: LocalizedStringSchema,
   opsName: z.string().min(1),
   slogan: LocalizedStringSchema.nullable().default(null),
-  sortOrder: z.number().int().min(0).nullable().default(null),
+  sortOrder: zod3Number().check(integer()).min(0).nullable().default(null),
 };
 export const CreateOperationsBankSchema = z.object(bankCore).strict();
 export type CreateOperationsBank = z.infer<typeof CreateOperationsBankSchema>;
-export const UpdateOperationsBankSchema = z
-  .object(bankCore)
-  .partial()
-  .extend({ isActive: z.boolean().optional(), version: z.number().int().min(0) })
+export const UpdateOperationsBankSchema = partialKeepAbsent(z.object(bankCore))
+  .extend({ isActive: z.boolean().optional(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type UpdateOperationsBank = z.infer<typeof UpdateOperationsBankSchema>;
 
@@ -299,7 +306,7 @@ export const OperationsLocationSchema = z
   .object({
     addressLine: z.string().min(1).nullable().default(null),
     coordinates: z
-      .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
+      .object({ lat: zod3Number().min(-90).max(90), lng: zod3Number().min(-180).max(180) })
       .strict()
       .nullable()
       .default(null),
@@ -335,10 +342,8 @@ const bankBranchCore = {
 };
 export const CreateOperationsBankBranchSchema = z.object(bankBranchCore).strict();
 export type CreateOperationsBankBranch = z.infer<typeof CreateOperationsBankBranchSchema>;
-export const UpdateOperationsBankBranchSchema = z
-  .object(bankBranchCore)
-  .partial()
-  .extend({ isActive: z.boolean().optional(), version: z.number().int().min(0) })
+export const UpdateOperationsBankBranchSchema = partialKeepAbsent(z.object(bankBranchCore))
+  .extend({ isActive: z.boolean().optional(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type UpdateOperationsBankBranch = z.infer<typeof UpdateOperationsBankBranchSchema>;
 
@@ -373,7 +378,7 @@ export interface OperationsCurrencyDto {
 }
 
 const currencyCore = {
-  code: z.string().min(1).max(8),
+  code: z.string().min(1).check(utf16Max(8)),
   name: z.string().min(1),
   legacyAliases: z.array(z.string().min(1)).max(20).default([]),
   /**
@@ -381,14 +386,12 @@ const currencyCore = {
    * usual way to set it. Left out on create, a new currency joins the END of a list somebody has
    * arranged, and stays null on a list nobody has (the Fleet catalogs' rule).
    */
-  sortOrder: z.number().int().min(0).nullable().optional(),
+  sortOrder: zod3Number().check(integer()).min(0).nullable().optional(),
 };
 export const CreateOperationsCurrencySchema = z.object(currencyCore).strict();
 export type CreateOperationsCurrency = z.infer<typeof CreateOperationsCurrencySchema>;
-export const UpdateOperationsCurrencySchema = z
-  .object(currencyCore)
-  .partial()
-  .extend({ isActive: z.boolean().optional(), version: z.number().int().min(0) })
+export const UpdateOperationsCurrencySchema = partialKeepAbsent(z.object(currencyCore))
+  .extend({ isActive: z.boolean().optional(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type UpdateOperationsCurrency = z.infer<typeof UpdateOperationsCurrencySchema>;
 
@@ -463,10 +466,8 @@ const areaCore = {
 };
 export const CreateOperationsAreaSchema = z.object(areaCore).strict();
 export type CreateOperationsArea = z.infer<typeof CreateOperationsAreaSchema>;
-export const UpdateOperationsAreaSchema = z
-  .object(areaCore)
-  .partial()
-  .extend({ isActive: z.boolean().optional(), version: z.number().int().min(0) })
+export const UpdateOperationsAreaSchema = partialKeepAbsent(z.object(areaCore))
+  .extend({ isActive: z.boolean().optional(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type UpdateOperationsArea = z.infer<typeof UpdateOperationsAreaSchema>;
 
@@ -549,24 +550,22 @@ export interface OperationsShiftTypeDto {
 }
 
 const shiftTypeCore = {
-  name: z.string().trim().min(1).max(60),
-  nameEn: z.string().trim().min(1).max(60).nullable().default(null),
+  name: z.string().trim().min(1).check(utf16Max(60)),
+  nameEn: z.string().trim().min(1).check(utf16Max(60)).nullable().default(null),
   /**
    * A colour of the palette, or null for none (Round 34 C) — left out on create, none. On the edit
    * (`.partial()`) left out means unchanged, and null takes the type's colour off.
    */
   colour: OperationsShiftTypeColourSchema.nullable().default(null),
   /** Optional, as the currencies': left out on create, a new type joins the END of an arranged list. */
-  sortOrder: z.number().int().min(0).nullable().optional(),
+  sortOrder: zod3Number().check(integer()).min(0).nullable().optional(),
 };
 /** `POST /operations/shift-types` (`operationsCatalog.manage`) → 201. A taken name → 409. */
 export const CreateOperationsShiftTypeSchema = z.object(shiftTypeCore).strict();
 export type CreateOperationsShiftType = z.infer<typeof CreateOperationsShiftTypeSchema>;
 /** `PATCH /operations/shift-types/:id` (`operationsCatalog.manage`). No DELETE: `isActive: false`. */
-export const UpdateOperationsShiftTypeSchema = z
-  .object(shiftTypeCore)
-  .partial()
-  .extend({ isActive: z.boolean().optional(), version: z.number().int().min(0) })
+export const UpdateOperationsShiftTypeSchema = partialKeepAbsent(z.object(shiftTypeCore))
+  .extend({ isActive: z.boolean().optional(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type UpdateOperationsShiftType = z.infer<typeof UpdateOperationsShiftTypeSchema>;
 
@@ -614,19 +613,17 @@ export interface OperationsSectorDto {
 }
 
 const sectorCore = {
-  name: z.string().trim().min(1).max(60),
-  nameEn: z.string().trim().min(1).max(60).nullable().default(null),
+  name: z.string().trim().min(1).check(utf16Max(60)),
+  nameEn: z.string().trim().min(1).check(utf16Max(60)).nullable().default(null),
   /** Optional, as the shift types': left out on create, a new sector joins the END of an arranged list. */
-  sortOrder: z.number().int().min(0).nullable().optional(),
+  sortOrder: zod3Number().check(integer()).min(0).nullable().optional(),
 };
 /** `POST /operations/sectors` (`operationsCatalog.manage`) → 201. A taken name → 409. */
 export const CreateOperationsSectorSchema = z.object(sectorCore).strict();
 export type CreateOperationsSector = z.infer<typeof CreateOperationsSectorSchema>;
 /** `PATCH /operations/sectors/:id` (`operationsCatalog.manage`). No DELETE: `isActive: false`. */
-export const UpdateOperationsSectorSchema = z
-  .object(sectorCore)
-  .partial()
-  .extend({ isActive: z.boolean().optional(), version: z.number().int().min(0) })
+export const UpdateOperationsSectorSchema = partialKeepAbsent(z.object(sectorCore))
+  .extend({ isActive: z.boolean().optional(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type UpdateOperationsSector = z.infer<typeof UpdateOperationsSectorSchema>;
 
@@ -813,13 +810,13 @@ export const UpdateOperationsShipmentSchema = z
     deliveryDate: z.coerce.date().nullable().optional(),
     serialTracked: z.boolean().optional(),
     notes: z.string().nullable().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateOperationsShipment = z.infer<typeof UpdateOperationsShipmentSchema>;
 
 export const CompleteOperationsShipmentSchema = z
-  .object({ version: z.number().int().min(0) })
+  .object({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type CompleteOperationsShipment = z.infer<typeof CompleteOperationsShipmentSchema>;
 
@@ -1196,13 +1193,15 @@ export const ConfirmOperationsDeliverySchema = z
   .object({
     receiptNumber: z.string().nullable().optional(),
     billedSide: OperationsDeliveryBilledSideSchema.nullable().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type ConfirmOperationsDelivery = z.infer<typeof ConfirmOperationsDeliverySchema>;
 
 /** «إلغاء التأكيد» — the shipment's version, as on «reopen». */
-export const UndoOperationsDeliverySchema = z.object({ version: z.number().int().min(0) }).strict();
+export const UndoOperationsDeliverySchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type UndoOperationsDelivery = z.infer<typeof UndoOperationsDeliverySchema>;
 
 /** A shipment's delivery confirmation, as the screen prints it — every name resolved. */
@@ -1901,7 +1900,7 @@ const crewRequirementFlags = {
   isNewJoiner: z.boolean().default(false),
   isAssignedSpecialTask: z.boolean().default(false),
   isPriority: z.boolean().default(false),
-  notes: z.string().max(500).nullable().default(null),
+  notes: z.string().check(utf16Max(500)).nullable().default(null),
 };
 
 /** Upsert by employee — the legacy screen had no "create" vs "edit", only a saved checkbox row. */
@@ -1927,9 +1926,13 @@ export const OPERATIONS_CREW_AVAILABILITIES = ['absent', 'onLeave'] as const;
 export type OperationsCrewAvailability = (typeof OPERATIONS_CREW_AVAILABILITIES)[number];
 
 /**
- * HR's ten day statuses → the five buckets a planner reads. Exported so the summary and any later
+ * HR's day statuses → the five buckets a planner reads. Exported so the summary and any later
  * consumer bucket identically; `incomplete` and an absent record both land in `unknown` because
  * neither is an answer.
+ *
+ * A `mission` («مأمورية») is `present`: the person is at work for the company, only not at their
+ * post, and payroll counts it as an attended day (E-1). A `substituteDay` («بدل») is a day off
+ * given in place of a worked one, so it sits with `dayOff` in `notScheduled`.
  *
  * MOVED UNCHANGED, with `crewAvailabilityFrom` below, from the API's
  * `operations/crew/crew-requirements.service.ts`, which re-exports both: the ATM crew board decides
@@ -1943,6 +1946,7 @@ export const attendanceBucket = (
     case 'late':
     case 'earlyLeave':
     case 'lateAndEarly':
+    case 'mission':
       return 'present';
     case 'absent':
       return 'absent';
@@ -1955,6 +1959,7 @@ export const attendanceBucket = (
     case 'weekend':
     case 'holiday':
     case 'dayOff':
+    case 'substituteDay':
     case 'noSchedule':
       return 'notScheduled';
     default:
@@ -2212,7 +2217,7 @@ export const CreateOperationsDaySchema = z.object({ date: z.coerce.date() }).str
 export type CreateOperationsDay = z.infer<typeof CreateOperationsDaySchema>;
 
 export const TransitionOperationsDaySchema = z
-  .object({ version: z.number().int().min(0) })
+  .object({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type TransitionOperationsDay = z.infer<typeof TransitionOperationsDaySchema>;
 
@@ -2378,13 +2383,16 @@ export const canonicalCrewRowColour = (value: unknown): OperationsCrewRowColourS
  * value is never a legacy name — the service never sees one), or `'none'` — «بدون لون» (Round 34 C).
  * Null («لون النوع») is the field's `.nullable()`. Anything else → 400.
  */
-export const OperationsCrewRowColourSchema = z.union([
-  OperationsShiftTypeColourSchema,
-  z.literal(OPERATIONS_CREW_ROW_NO_COLOUR),
-  z
-    .enum(LEGACY_ONLY_ROW_COLOURS)
-    .transform((legacy): OperationsCrewRowColour => OPERATIONS_LEGACY_CREW_ROW_COLOURS[legacy]),
-]);
+export const OperationsCrewRowColourSchema = z
+  .union([
+    OperationsShiftTypeColourSchema,
+    z.literal(OPERATIONS_CREW_ROW_NO_COLOUR),
+    z
+      .enum(LEGACY_ONLY_ROW_COLOURS)
+      .check(validBeforeTransform())
+      .transform((legacy): OperationsCrewRowColour => OPERATIONS_LEGACY_CREW_ROW_COLOURS[legacy]),
+  ])
+  .check(firstCheckedOption());
 
 export interface OperationsCrewAssignmentDto {
   id: string;
@@ -2743,7 +2751,13 @@ export const operationsDirectionNamesSomething = (value: string): boolean =>
  * (named something, at most `OPERATIONS_DIRECTION_MAX_LENGTH` characters).
  */
 const crewDirection = () =>
-  z.string().min(1).transform(normalizeOperationsDirection).nullable().optional();
+  z
+    .string()
+    .min(1)
+    .check(validBeforeTransform())
+    .transform(normalizeOperationsDirection)
+    .nullable()
+    .optional();
 
 /**
  * One row of the save. Four shapes, by its two addresses:
@@ -3267,10 +3281,10 @@ export interface OperationsVaultDenominationCountDto {
 
 export const OperationsVaultDenominationCountSchema = z
   .object({
-    value: z.number().refine(isVaultDenomination, {
+    value: zod3Number().refine(isVaultDenomination, {
       message: `a denomination is one of ${OPERATIONS_VAULT_DENOMINATIONS.join(', ')}`,
     }),
-    count: z.number().int().min(0),
+    count: zod3Number().check(integer()).min(0),
   })
   .strict();
 
@@ -3449,11 +3463,15 @@ export const ReceiveIntoVaultSchema = z
       .string()
       .trim()
       .nullish()
+      .check(validBeforeTransform())
       .transform((value) => (value == null || value === '' ? null : value)),
-    bagCount: z.number().int().min(0).default(0),
-    cartonCount: z.number().int().min(0).default(0),
-    boxCount: z.number().int().min(0).default(0),
-    bagSealsPerBag: z.union([z.literal(2), z.literal(3)]).default(2),
+    bagCount: zod3Number().check(integer()).min(0).default(0),
+    cartonCount: zod3Number().check(integer()).min(0).default(0),
+    boxCount: zod3Number().check(integer()).min(0).default(0),
+    bagSealsPerBag: z
+      .union([z.literal(2), z.literal(3)])
+      .check(firstCheckedOption())
+      .default(2),
     bagSeals: sealNumbers,
     boxSeals: sealNumbers,
     denominations: z
@@ -3464,7 +3482,7 @@ export const ReceiveIntoVaultSchema = z
     serialTracked: z.boolean().optional(),
     /** Round 18 — the shipment's data as the vault corrected it in the form («تعدّلها عادي»). */
     shipment: ReceiveIntoVaultShipmentPatchSchema.optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -3501,6 +3519,7 @@ export const ReceiveIntoVaultSchema = z
       });
     }
   })
+  .check(validBeforeTransform())
   .transform((value) => ({
     ...value,
     bagSeals: withoutBlanks(value.bagSeals),
@@ -3642,7 +3661,7 @@ export const AssignSecuredDeliveryLegSchema = z
   .object({
     crewAssignmentId: objectId(),
     captainEmployeeId: objectId(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type AssignSecuredDeliveryLeg = z.infer<typeof AssignSecuredDeliveryLegSchema>;
@@ -3772,7 +3791,7 @@ export type ListSecuredDueQuery = z.infer<typeof ListSecuredDueQuerySchema>;
  *     the app moves the shipment's version too, so a screen read before it is refused as stale).
  */
 export const ConfirmSecuredPickupSchema = z
-  .object({ version: z.number().int().min(0) })
+  .object({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type ConfirmSecuredPickup = z.infer<typeof ConfirmSecuredPickupSchema>;
 export const UndoSecuredPickupSchema = ConfirmSecuredPickupSchema;
@@ -3818,9 +3837,9 @@ export const CancelVaultReceiptSchema = z
     reason: z
       .string()
       .trim()
-      .min(OPERATIONS_RECEIPT_CANCEL_REASON_MIN)
-      .max(OPERATIONS_RECEIPT_CANCEL_REASON_MAX),
-    version: z.number().int().min(0),
+      .check(utf16Min(OPERATIONS_RECEIPT_CANCEL_REASON_MIN))
+      .check(utf16Max(OPERATIONS_RECEIPT_CANCEL_REASON_MAX)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type CancelVaultReceipt = z.infer<typeof CancelVaultReceiptSchema>;
@@ -4166,7 +4185,7 @@ export const SecuredDistributionChangeSchema = z
     shipmentId: objectId(),
     crewAssignmentId: objectId().nullable(),
     captainEmployeeId: objectId().nullable(),
-    version: z.number().int().min(0).nullable(),
+    version: zod3Number().check(integer()).min(0).nullable(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -4587,7 +4606,7 @@ export const AssignShipmentPickupLegSchema = z
   .object({
     crewAssignmentId: objectId(),
     captainEmployeeId: objectId(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type AssignShipmentPickupLeg = z.infer<typeof AssignShipmentPickupLegSchema>;
@@ -4610,7 +4629,7 @@ export const ReorderCaptainShipmentsSchema = z
     order: z
       .array(
         z
-          .object({ assignmentId: objectId(), version: z.number().int().min(0) })
+          .object({ assignmentId: objectId(), version: zod3Number().check(integer()).min(0) })
           .strict(),
       )
       .min(1)
@@ -4863,7 +4882,7 @@ export type OperationsExecutionParams = z.infer<typeof OperationsExecutionParams
  * READ-ONLY branch reference data PR 6 exposes.
  */
 export const OperationsExecutionBodySchema = z
-  .object({ version: z.number().int().min(0).optional() })
+  .object({ version: zod3Number().check(integer()).min(0).optional() })
   .strict();
 export type OperationsExecutionBody = z.infer<typeof OperationsExecutionBodySchema>;
 
@@ -4963,7 +4982,7 @@ export const OperationsDayEventPayloadV1 = z.object({
 export const OperationsCrewPlannedPayloadV1 = z.object({
   dayId: objectId(),
   date: z.date(),
-  changedCount: z.number().int().min(0),
+  changedCount: zod3Number().check(integer()).min(0),
 });
 
 /**
@@ -5038,7 +5057,7 @@ export const OperationsShipmentReorderedPayloadV1 = z.object({
   operationsDayId: objectId(),
   captainEmployeeId: objectId(),
   leg: OperationsShipmentLegSchema,
-  count: z.number().int().min(0),
+  count: zod3Number().check(integer()).min(0),
 });
 
 /**
@@ -5054,7 +5073,7 @@ export const OperationsShipmentExecutionPayloadV1 = z.object({
   /** Null (Round 24) for a leg on a crew row without a van. */
   vehicleId: objectId().nullable(),
   leg: OperationsShipmentLegSchema,
-  sequence: z.number().int().min(1),
+  sequence: zod3Number().check(integer()).min(1),
   from: OperationsExecutionStatusSchema,
   to: OperationsExecutionStatusSchema,
 });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { LocalizedStringSchema, PaginationQuerySchema, objectId } from '../common/index.js';
 
 // Applications (Modules) are a standalone platform catalog. Each Application is a navigable module
@@ -11,8 +12,8 @@ import { LocalizedStringSchema, PaginationQuerySchema, objectId } from '../commo
 // ascending sort order, status).
 const applicationCategoryBase = {
   name: LocalizedStringSchema,
-  icon: z.string().trim().min(1).max(64).nullable().optional(),
-  sortOrder: z.number().int().min(0).max(100_000),
+  icon: z.string().trim().min(1).check(utf16Max(64)).nullable().optional(),
+  sortOrder: zod3Number().check(integer()).min(0).max(100_000),
 };
 
 export const CreateApplicationCategorySchema = z
@@ -23,17 +24,17 @@ export type CreateApplicationCategory = z.infer<typeof CreateApplicationCategory
 export const UpdateApplicationCategorySchema = z
   .object({
     name: LocalizedStringSchema.optional(),
-    icon: z.string().trim().min(1).max(64).nullable().optional(),
+    icon: z.string().trim().min(1).check(utf16Max(64)).nullable().optional(),
     sortOrder: applicationCategoryBase.sortOrder.optional(),
     status: z.enum(['active', 'inactive']).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateApplicationCategory = z.infer<typeof UpdateApplicationCategorySchema>;
 
 export const ListApplicationCategoriesQuerySchema = PaginationQuerySchema.extend({
   status: z.enum(['active', 'inactive']).optional(),
-  search: z.string().max(200).optional(),
+  search: z.string().check(utf16Max(200)).optional(),
 }).strict();
 export type ListApplicationCategoriesQuery = z.infer<typeof ListApplicationCategoriesQuerySchema>;
 
@@ -61,7 +62,7 @@ export interface ApplicationCategoryDto {
 const applicationSectionBase = {
   name: LocalizedStringSchema,
   categoryId: objectId(),
-  sortOrder: z.number().int().min(0).max(100_000),
+  sortOrder: zod3Number().check(integer()).min(0).max(100_000),
 };
 
 export const CreateApplicationSectionSchema = z
@@ -76,7 +77,7 @@ export const UpdateApplicationSectionSchema = z
     categoryId: objectId().optional(),
     sortOrder: applicationSectionBase.sortOrder.optional(),
     status: z.enum(['active', 'inactive']).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateApplicationSection = z.infer<typeof UpdateApplicationSectionSchema>;
@@ -84,7 +85,7 @@ export type UpdateApplicationSection = z.infer<typeof UpdateApplicationSectionSc
 export const ListApplicationSectionsQuerySchema = PaginationQuerySchema.extend({
   categoryId: objectId().optional(),
   status: z.enum(['active', 'inactive']).optional(),
-  search: z.string().max(200).optional(),
+  search: z.string().check(utf16Max(200)).optional(),
 }).strict();
 export type ListApplicationSectionsQuery = z.infer<typeof ListApplicationSectionsQuerySchema>;
 
@@ -135,10 +136,10 @@ export type ReorderApplications = z.infer<typeof ReorderApplicationsSchema>;
 // ── Applications ─────────────────────────────────────────────────────────────
 const applicationBase = {
   name: LocalizedStringSchema,
-  icon: z.string().trim().min(1).max(64),
-  route: z.string().trim().min(1).max(200),
+  icon: z.string().trim().min(1).check(utf16Max(64)),
+  route: z.string().trim().min(1).check(utf16Max(200)),
   categoryId: objectId(),
-  sortOrder: z.number().int().min(0).max(100_000),
+  sortOrder: zod3Number().check(integer()).min(0).max(100_000),
   /**
    * The permission that opening this application requires — the SAME key the page's route guard and
    * its API endpoints check.
@@ -152,7 +153,7 @@ const applicationBase = {
    * given a key, which is the fail-closed answer: "nobody declared who may open this" must not
    * resolve to "everybody may".
    */
-  permissionKey: z.string().trim().min(1).max(120),
+  permissionKey: z.string().trim().min(1).check(utf16Max(120)),
 };
 
 export const CreateApplicationSchema = z
@@ -178,7 +179,7 @@ export const UpdateApplicationSchema = z
     // Optional to OMIT, but not nullable: an existing key may be changed, never removed.
     permissionKey: applicationBase.permissionKey.optional(),
     status: z.enum(['active', 'inactive']).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateApplication = z.infer<typeof UpdateApplicationSchema>;
@@ -187,7 +188,7 @@ export const ListApplicationsQuerySchema = PaginationQuerySchema.extend({
   status: z.enum(['active', 'inactive']).optional(),
   categoryId: objectId().optional(),
   sectionId: objectId().optional(),
-  search: z.string().max(200).optional(),
+  search: z.string().check(utf16Max(200)).optional(),
 }).strict();
 export type ListApplicationsQuery = z.infer<typeof ListApplicationsQuerySchema>;
 

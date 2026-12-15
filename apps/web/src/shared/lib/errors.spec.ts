@@ -393,6 +393,58 @@ describe('errorMessage', () => {
       );
     }
   });
+
+  // Status officers (attendance-status-officers-design.md §4.5, §4.10) — an officer's refusals reach
+  // the officer's dialog, which says them in its alert box with `errorMessage`. Read off the
+  // contracts, so a refusal a later part adds fails here until it has its words — in both
+  // languages, each its own, the Arabic in Arabic, never the server's English.
+  it('words every status officer refusal in both languages, each its own', () => {
+    const codes = Object.values(ErrorCodes).filter((code) => code.startsWith('STATUS_OFFICER_'));
+    expect(codes, 'the officer API declares its refusals').toEqual(
+      expect.arrayContaining([
+        ErrorCodes.STATUS_OFFICER_NOT_ELIGIBLE,
+        ErrorCodes.STATUS_OFFICER_NOT_COVERED,
+        ErrorCodes.STATUS_OFFICER_GROUP_NOT_YOURS,
+        ErrorCodes.STATUS_OFFICER_OWN_DAY,
+        ErrorCodes.STATUS_OFFICER_DAY_OUT_OF_RANGE,
+        ErrorCodes.STATUS_OFFICER_DAY_FROZEN,
+        ErrorCodes.STATUS_OFFICER_DAY_SETTLED,
+        ErrorCodes.STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW,
+        ErrorCodes.STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED,
+      ]),
+    );
+    for (const locale of ['ar', 'en'] as const) {
+      const words = codes.map((code) => {
+        const text = errorMessage(new ApiError(code, 'server english', 403), locale);
+        expect(text, `${locale}: ${code}`).not.toBe('server english');
+        if (locale === 'ar') expect(text, code).toMatch(/[ء-ي]/u);
+        return text;
+      });
+      expect(new Set(words).size, locale).toBe(words.length);
+    }
+    // The 409 a second officer meets, and the login that serves nobody, in the words of §4.10.
+    const settled = new ApiError(ErrorCodes.STATUS_OFFICER_DAY_SETTLED, 'settled', 409);
+    expect(errorMessage(settled, 'ar')).toContain('هذا اليوم له موقف بالفعل');
+    expect(errorMessage(settled, 'en')).toContain('This day already has a status');
+    const notEligible = new ApiError(ErrorCodes.STATUS_OFFICER_NOT_ELIGIBLE, 'not serving', 403);
+    expect(errorMessage(notEligible, 'ar')).toContain('غير مرتبط بموظف على رأس العمل');
+    expect(errorMessage(notEligible, 'en')).toContain('not linked to a serving employee');
+    // The two refusals only «إجازة» meets (§4.6): a day outside the direct window, worded as the
+    // setting that sets it is (days decided alone), and a type the officer is not offered —
+    // whatever reason its details name.
+    const outsideWindow = new ApiError(ErrorCodes.STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW, 'old', 422);
+    expect(errorMessage(outsideWindow, 'ar')).toBe(
+      'لا يمكن تسجيل إجازة لهذا اليوم، فهو أقدم من الأيام التي تبتّ فيها منفردًا.',
+    );
+    expect(errorMessage(outsideWindow, 'en')).toBe(
+      'Leave cannot be recorded for this day: it is further back than you may decide alone.',
+    );
+    const notOffered = new ApiError(ErrorCodes.STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED, 'type', 422, [
+      { code: 'gender', message: 'gender' },
+    ]);
+    expect(errorMessage(notOffered, 'ar')).toBe('لا يمكن تسجيل هذا النوع من الإجازات من هنا.');
+    expect(errorMessage(notOffered, 'en')).toBe('This leave type cannot be recorded here.');
+  });
 });
 
 // Offline-mode design §3.8, ADR-044 decision 2: a request that met no answer says what is known of

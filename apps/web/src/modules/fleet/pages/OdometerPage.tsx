@@ -10,6 +10,12 @@
 // answer by itself: vehicle CODES resolve against the registry, and a driver NAME is HR's fact
 // resolved through HR's own endpoint first (the same two-step join the drivers registry uses).
 // Nothing is filtered out of a fetched page.
+//
+// «إضافة بيان الفرع فى شاشة العدادات + الفلتر» (owner 2026-12-08): «الفرع» is the CAR's branch
+// today, joined onto every row by the server as on «الصيانة» — a column right after «السيارة»
+// (plain text, no arrow), a filter always on the bar right after the car filter, and a column of
+// the Excel file right after the car code. A car that moved shows its old readings under its new
+// branch, the same branch the filter matches.
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -67,6 +73,8 @@ import { readList, writeList } from '../../../shared/lib/list-param';
 import { CatalogMultiSelect } from '../components/CatalogMultiSelect';
 import { VehicleSetChip } from '../components/VehicleSetChip';
 import { BranchFilterSelect } from '../../hr/recruitment/shared/BranchFilterSelect';
+import { useBranchNames } from '../../organization/shared/references';
+import { localized } from '../../../shared/lib/format';
 import {
   CLEAR_VEHICLE_SET,
   hasVehicleSet,
@@ -198,10 +206,25 @@ export const OdometerPage = (): JSX.Element => {
     branchIds: readList(sp, 'branch'),
   };
   const narrowedToSet = hasVehicleSet(vehicleSet);
+  // «الفرع» is always on the bar; «النوع» and «التشغيل» are drawn only while a link narrows by
+  // THEM — so picking a branch neither pops two empty controls nor asks for the types list.
+  const narrowedByKind = vehicleSet.typeIds.length > 0 || vehicleSet.operationIds.length > 0;
   // The types list and the operations catalog are their own endpoints' (TYPE_READERS /
   // OPERATION_READERS), not this screen's guard: never asked for without them.
   const sets = vehicleSetReaders(can);
-  const typeOptions = useVehicleTypeOptions(narrowedToSet && sets.types);
+  const typeOptions = useVehicleTypeOptions(narrowedByKind && sets.types);
+  // «الفرع» — the CAR's branch, by the id the server joins onto the row. Named from the list that
+  // also names INACTIVE branches: a car keeps the branch it was given after that branch is closed,
+  // and the active list alone would print a dash for a car that has one.
+  const branches = useBranchNames();
+  const branchName = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const branch of branches.data ?? []) map.set(branch.id, localized(branch.name, locale));
+    return map;
+  }, [branches.data, locale]);
+  /** The car's branch by name; `undefined` for a car with none, an old-book row, an unknown id. */
+  const carBranch = (log: FleetOdometerLogDto): string | undefined =>
+    log.branchId == null ? undefined : branchName.get(log.branchId);
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
   /**
@@ -447,6 +470,7 @@ export const OdometerPage = (): JSX.Element => {
       header: [
         t('fleet.odometer.fields.date'),
         t('fleet.odometer.columns.vehicle'),
+        t('fleet.vehicles.columns.branch'),
         t('fleet.odometer.columns.driver1'),
         t('fleet.odometer.columns.driver2'),
         t('fleet.odometer.columns.outReading'),
@@ -468,6 +492,8 @@ export const OdometerPage = (): JSX.Element => {
         return [
           latinDate(log.date, locale),
           log.vehicleCode ?? '',
+          // The car's branch by name — an empty cell for an old-book row or a car with none.
+          carBranch(log) ?? '',
           personCell(log.driver1EmployeeId, log.driver1Name, names),
           personCell(log.driver2EmployeeId, log.driver2Name, names),
           log.outReading ?? t('fleet.odometer.noReading'),
@@ -552,6 +578,19 @@ export const OdometerPage = (): JSX.Element => {
             className={cn('font-bold', FIGURE, ALARMS_CODE_TYPE)}
           />
         ),
+    },
+    // «إضافة بيان الفرع فى شاشة العدادات» — the CAR's branch today (`vehicle.branchId`, joined by
+    // the server like the code), right after the car and drawn exactly as «الصيانة» draws it: plain
+    // text, a dash for an old-book row or a car with none. No arrow: the server would have to join
+    // the branch for the whole register before cutting the page.
+    {
+      key: 'branch',
+      align: 'center',
+      header: t('fleet.vehicles.columns.branch'),
+      render: (log) => {
+        const name = carBranch(log);
+        return name === undefined ? DASH : <span>{name}</span>;
+      },
     },
     // ONE COLUMN, THE TWO SHIFTS ONE UNDER THE OTHER — «شاشه عدادات السيارات خلى الاسامى زى
     // الصيانه». A reversal of «تفصل الصباحى عن المسائى كل واحد فى عمود», which gave each shift its
@@ -692,8 +731,9 @@ export const OdometerPage = (): JSX.Element => {
           return (
             <NewestGapCell
               alarm={alarm}
-              // The tint is on the figure, NOT on the row: a row here is one READING, and a car
-              // has many — tinting them all would show five alarms for one car.
+              // The chip is on the figure, NOT on the row: a row here is one READING, and a car
+              // has many — tinting them all would show five alarms for one car. It wears the
+              // alarms board's level badge paint («عاوز التصميم دا», 2026-12-14): `alarmCellTint`.
               tint={alarmCellTint(alarm.level)}
             />
           );
@@ -903,9 +943,9 @@ export const OdometerPage = (): JSX.Element => {
               })
             }
           >
-            {/* In the order the question is asked: which cars, over which days, driven by whom,
-                in what state, saying what. Below a computer's width the bar wraps, each filter
-                holding its own width and only the note box taking the leftover. */}
+            {/* In the order the question is asked: which cars, in which branch, over which days,
+                driven by whom, in what state, saying what. Below a computer's width the bar wraps,
+                each filter holding its own width and only the note box taking the leftover. */}
 
             {/* Several cars at once, picked by the code the registry calls them by — the same code
                 the URL carries, so a filtered view is a link somebody else can read. */}
@@ -921,6 +961,21 @@ export const OdometerPage = (): JSX.Element => {
                 onChange={(next) =>
                   patch({ vehicleCodes: next.length === 0 ? null : next.join(',') })
                 }
+              />
+            </FilterWithIcon>
+            {/* «الفرع» — always on the bar, several at once, right after the cars, as on
+                «الصيانة». Below a computer's width a fixed width and `shrink-0`, so the note box
+                still takes the leftover. `BranchFilterSelect` takes no width of its own, so its
+                trigger is sized from here. */}
+            <FilterWithIcon
+              icon={FILTER_ICON.branch}
+              tone="text-violet-600 dark:text-violet-300"
+              className="w-40 shrink-0 [&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between"
+            >
+              <BranchFilterSelect
+                clearable
+                value={vehicleSet.branchIds}
+                onChange={(ids) => patch({ branch: writeList(ids) })}
               />
             </FilterWithIcon>
             {/* Either bound alone is a valid question ("from the 1st", "up to the 18th"), and the
@@ -986,10 +1041,11 @@ export const OdometerPage = (): JSX.Element => {
                 onChange={(e) => patch({ notes: e.target.value || null })}
               />
             </FilterWithIcon>
-            {/* The vehicle set a dashboard link narrowed the readings to — shown only while it
-                does, so a remembered one is never a filter with nothing on the bar saying so. The
-                same controls the registry (type) and the maintenance screen (operation, branch) use. */}
-            {narrowedToSet && (
+            {/* The type and operation a dashboard link narrowed the readings to — shown only while
+                they do, so a remembered one is never a filter with nothing on the bar saying so.
+                The same controls the registry (type) and the maintenance screen (operation) use.
+                The branch has its own control, always on the bar, above. */}
+            {narrowedByKind && (
               <>
                 {sets.types ? (
                   <div className="min-w-[8rem] flex-1">
@@ -1027,14 +1083,6 @@ export const OdometerPage = (): JSX.Element => {
                     <VehicleSetChip kind="operation" onClear={() => patch({ operation: null })} />
                   )
                 )}
-                {/* `BranchFilterSelect` takes no width of its own, so its trigger is sized here. */}
-                <div className="min-w-[8rem] flex-1 [&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between">
-                  <BranchFilterSelect
-                    clearable
-                    value={vehicleSet.branchIds}
-                    onChange={(ids) => patch({ branch: writeList(ids) })}
-                  />
-                </div>
               </>
             )}
           </FilterBar>

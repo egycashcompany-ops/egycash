@@ -7,6 +7,7 @@
 // approved seven-stage workflow and the handoff artifact to the Employee module (BD-008).
 import { buildRecruitmentFilesRouter } from './recruitment/recruitment-files';
 import {
+  HrEmployeeEvents,
   PlatformEvents,
   declarePermissions,
   type PageDef,
@@ -100,6 +101,13 @@ import {
   dayRecordService,
   registerHrAttendanceSettings,
 } from './attendance';
+import {
+  buildStatusOfficerDecisionsRouter,
+  buildStatusOfficerGroupsRouter,
+  statusOfficerReminderService,
+  syncOfficerGrantOfEmployee,
+  syncOfficerGrants,
+} from './attendance/status-officers';
 import {
   buildCompensationRouter,
   buildEmployeePayItemsRouter,
@@ -409,6 +417,21 @@ const securityCheckPermissions = declarePermissions(
       name: { en: 'Manage security check batches', ar: 'إدارة دفعات التحريات الأمنية' },
     },
     { action: 'export', name: { en: 'Export security checks', ar: 'تصدير التحريات الأمنية' } },
+    // A person typed in by hand onto ONE security-check list (never an applicant). Its own key, on
+    // top of `manageBatch`: managing a batch is not the same as putting a stranger on the sheet that
+    // goes to the security authority. Held by the system administrator only until granted by hand.
+    {
+      action: 'addToList',
+      name: { en: 'Add a person to the security check list', ar: 'إضافة شخص لكشف الفحص الأمني' },
+    },
+    // That person's national-ID card photo — on top of `view`: seeing the list is not seeing the card.
+    {
+      action: 'viewIdCard',
+      name: {
+        en: 'View the ID card of a person added to the security list',
+        ar: 'عرض صورة بطاقة الشخص المضاف للكشف',
+      },
+    },
   ],
 );
 
@@ -894,6 +917,55 @@ const attendanceQueuePermissions = declarePermissions(
   'hr.attendance-regularizations',
 );
 
+// «مسؤولو المواقف» (docs/12-planning/attendance-status-officers-design.md §4.2) — the settings key.
+//
+// It opens the HR settings tab where groups are written: who settles the days nobody punched for,
+// and for whom. That is a power over who decides attendance, so every route asks for it at
+// organization scope, and a holder may not name THEMSELVES an officer (the group service refuses
+// it) — otherwise this one key would do what `decide` and `decideApprove` are split above to stop.
+//
+// A NEW KEY IS HELD BY NOBODY, so the deploy hands it out once, to every role and delegated grant
+// that already clears the old-day decision queue (`attendance.decideApprove`,
+// `go-live/status-officer-grants.ts`): the owner's decision D-SO-6, "HR's attendance managers".
+// The officer's own key is the block below.
+const attendanceStatusOfficerAdminPermissions = declarePermissions(
+  'hr',
+  'attendance',
+  { en: 'attendance', ar: 'الحضور والانصراف' },
+  [],
+  [
+    {
+      action: 'manageStatusOfficers',
+      name: { en: 'Manage attendance status officers', ar: 'إدارة مسؤولي المواقف' },
+    },
+  ],
+  'hr.status-officers',
+);
+
+// «تحديد موقف الموظفين» (design §4.2) — the officer's key, and the only key of the managed role
+// `hr-status-officer`. NOBODY IS MEANT TO HAND IT OUT: the module gives the role, at `own` scope,
+// to every serving employee login a live, active group names, and takes it back from anybody who
+// is no longer one (`status-officers/officer-role.ts`). The key opens the officer's routes; what
+// is on them is decided by the groups on every request, never by the grant's scope.
+//
+// Its page is the officer's worklist, `hr.attendance-status-decisions` («تحديد موقف الموظفين»),
+// which part 5 of the design (§10) built for the key part 3 declared without one.
+//
+// Not break-glass, and never on the `svc.attendance` integration role.
+const attendanceStatusOfficerPermissions = declarePermissions(
+  'hr',
+  'attendance',
+  { en: 'attendance', ar: 'الحضور والانصراف' },
+  [],
+  [
+    {
+      action: 'decideAsStatusOfficer',
+      name: { en: "Set employees' status", ar: 'تحديد موقف الموظفين' },
+    },
+  ],
+  'hr.attendance-status-decisions',
+);
+
 const attendanceUnassignedPermissions = declarePermissions(
   'hr',
   'attendance',
@@ -1367,6 +1439,8 @@ const attendancePermissions = [
   ...attendanceAssignPermissions,
   ...attendanceDailyPermissions,
   ...attendanceQueuePermissions,
+  ...attendanceStatusOfficerAdminPermissions,
+  ...attendanceStatusOfficerPermissions,
   ...attendanceUnassignedPermissions,
 ];
 
@@ -1505,6 +1579,13 @@ export const hrPages: PageDef[] = [
     name: { en: 'Working hours', ar: 'ساعات العمل' },
     route: '/hr-settings/working-hours',
     sortOrder: 7,
+  },
+  {
+    id: 'hr.status-officers',
+    moduleId: 'hr',
+    name: { en: 'Status officers', ar: 'مسؤولو المواقف' },
+    route: '/hr-settings/status-officers',
+    sortOrder: 8,
   },
   {
     id: 'hr.applicants',
@@ -1679,6 +1760,15 @@ export const hrPages: PageDef[] = [
     name: { en: 'Attendance regularizations', ar: 'تسويات الحضور' },
     route: '/attendance/regularizations',
     sortOrder: 200,
+  },
+  // The status officer's worklist (attendance-status-officers-design.md §4.9): the days nobody
+  // punched for and nothing answers, beside the other attendance queue.
+  {
+    id: 'hr.attendance-status-decisions',
+    moduleId: 'hr',
+    name: { en: "Set employees' status", ar: 'تحديد موقف الموظفين' },
+    route: '/attendance/status-decisions',
+    sortOrder: 201,
   },
   // D13 — the phone check-in's three HR screens, after the attendance surfaces they serve.
   {
@@ -1887,6 +1977,10 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/attendance/punch-attempts', router: buildAttendancePunchAttemptsRouter() },
     { prefix: '/hr/attendance/shifts', router: buildAttendanceShiftsRouter() },
     { prefix: '/hr/attendance/working-hours', router: buildAttendanceWorkingHoursRouter() },
+    { prefix: '/hr/attendance/status-officers', router: buildStatusOfficerGroupsRouter() },
+    // The officer's own reads and write, on the same prefix and after the groups router: that one
+    // guards each of its routes rather than the whole router, so the officer's paths fall through.
+    { prefix: '/hr/attendance/status-officers', router: buildStatusOfficerDecisionsRouter() },
     { prefix: '/hr/attendance/assignments', router: buildAttendanceAssignmentsRouter() },
     { prefix: '/hr/attendance/devices', router: buildAttendanceDevicesRouter() },
     { prefix: '/hr/attendance/enrollments', router: buildAttendanceEnrollmentsRouter() },
@@ -2248,6 +2342,63 @@ export const hrModule: ModuleManifest = {
       },
     },
     {
+      // «مسؤولو المواقف» §4.2: an officer is a SERVING employee login, and a suspension changes
+      // that without touching any group — it may even keep the login. Re-sync the person's grant
+      // here, so a reinstatement gives back what the suspension took without waiting for a boot.
+      //
+      // A rehire too: an exit suspends the login and takes the grant, and nothing takes the exited
+      // officer off the groups that name them. The rehire reactivates the login BEFORE the employee
+      // is saved, so the account-status handler below reads them as still exited and grants
+      // nothing; this event, after the save, is the one that reads them serving again.
+      //
+      // `actionApplied`, not `hr.employee.statusChanged`: that one is emitted before the employee
+      // is saved and before the login is reactivated, and an in-process handler starts on the next
+      // microtask, so it would read the old status. This one is emitted after the save.
+      event: 'hr.employee.actionApplied',
+      handlerId: 'attendance.statusOfficerGrantOnSuspension',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { employeeId?: string; type?: string };
+        if (typeof payload.employeeId !== 'string') return;
+        if (!['suspend', 'reinstate', 'rehire'].includes(payload.type ?? '')) return;
+        await syncOfficerGrantOfEmployee(payload.employeeId);
+      },
+    },
+    {
+      // The other half of the same rule: an account switched off or back on — and an invited login
+      // activated for the first time, which is when an officer named before they had an account,
+      // for whom HR created one, gets the key. Never throws (`syncOfficerGrants` logs and carries
+      // on); the boot reconcile repairs what it missed.
+      event: PlatformEvents.UserStatusChanged,
+      handlerId: 'attendance.statusOfficerGrantOnAccountStatus',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { userId?: string };
+        if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);
+      },
+    },
+    {
+      // And a login LINKED to an employee — created for them, or an existing account adopted. A
+      // group names employees, some with no login yet. An adopted account that is already active
+      // holds the key from here, with nobody saving the group again; a login HR creates is invited,
+      // serves nobody yet, and gets the key on its activation (the account-status event above).
+      // Never throws; the boot reconcile repairs what it missed.
+      event: HrEmployeeEvents.EmployeeLoginLinked,
+      handlerId: 'attendance.statusOfficerGrantOnLoginLinked',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { userId?: string };
+        if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);
+      },
+    },
+    {
+      // And UNLINKED: the login acts for nobody now, so the key it held as an officer's goes at
+      // once rather than at the next boot (every officer request re-checks meanwhile).
+      event: HrEmployeeEvents.EmployeeLoginUnlinked,
+      handlerId: 'attendance.statusOfficerGrantOnLoginUnlinked',
+      handler: async (envelope) => {
+        const payload = envelope.payload as { userId?: string };
+        if (typeof payload.userId === 'string') await syncOfficerGrants([payload.userId]);
+      },
+    },
+    {
       // Separation closeout F2 (P-HR-SEP): excuse the leaver's UNWRITTEN reviews.
       //
       // Not tidying — unblocking. `close` refuses while any review is neither finalized nor
@@ -2441,6 +2592,19 @@ export const hrModule: ModuleManifest = {
       ownerService: 'hr',
       handler: async () => {
         await attendanceSweepService.sweepAbsenceNotices();
+      },
+    },
+    {
+      // «مسؤولو المواقف» (attendance-status-officers-design.md §4.7): each status officer's count of
+      // the days waiting for them, after the nightly compute and the absence notices. Idempotent
+      // through the notice's key (the officer's login and the Cairo date), so the default retry is
+      // safe.
+      key: 'hr.attendance.statusOfficerReminder',
+      description: "Tell each status officer how many of their employees' days are waiting for a status",
+      cron: '20 6 * * *',
+      ownerService: 'hr',
+      handler: async () => {
+        await statusOfficerReminderService.remindAll();
       },
     },
   ],

@@ -1,7 +1,7 @@
 // IT › Fingerprint machines — the branch servers' reports in, the dashboard's actions out.
 // The protocol and the safety rules are described once, in
 // packages/contracts/src/modules/it-fingerprint-fleet.ts.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   ErrorCodes,
   IT_FP_AGENT,
@@ -428,7 +428,7 @@ class ItFingerprintFleetService {
         },
         $setOnInsert: { createdBy: new Types.ObjectId(ctx.userId) },
       },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: 'after' },
     )
       .lean<ItFpServerDoc>()
       .exec();
@@ -581,6 +581,55 @@ class ItFingerprintFleetService {
     await ItFpServerModel.updateOne({ serverId: body.serverId }, { $pull: { recordRequests: { machineKey: body.machineKey, date: body.date } } }).exec();
   }
 
+  /**
+   * A person command the machine finished, written into the stored people list at once. The next list
+   * the branch server sends still replaces all of it, so this never outlives what the machine holds.
+   */
+  private async applyPersonChange(cmd: ItFpCommandDoc): Promise<void> {
+    const id = cmd.userId as string;
+    const key = { key: cmd.machineKey };
+    const name = typeof cmd.params?.name === 'string' ? cmd.params.name : null;
+    switch (cmd.kind) {
+      case 'delete_person': {
+        const res = await ItFpMachineModel.updateOne(
+          { ...key, 'people.id': id },
+          { $pull: { people: { id }, admins: { id } }, $inc: { peopleCount: -1 } },
+        ).exec();
+        // Not in the stored list (it was never sent): still off the admins and the count.
+        if (res.matchedCount === 0) await ItFpMachineModel.updateOne(key, { $pull: { admins: { id } } }).exec();
+        return;
+      }
+      case 'add_person': {
+        const person = { id, name, admin: cmd.params?.admin === true };
+        const res = await ItFpMachineModel.updateOne(
+          { ...key, 'people.id': { $ne: id } },
+          { $push: { people: person }, $inc: { peopleCount: 1 } },
+        ).exec();
+        if (res.modifiedCount > 0 && person.admin) await ItFpMachineModel.updateOne(key, { $push: { admins: person } }).exec();
+        return;
+      }
+      case 'rename_person':
+        if (name === null) return;
+        await ItFpMachineModel.updateOne({ ...key, 'people.id': id }, { $set: { 'people.$.name': name } }).exec();
+        await ItFpMachineModel.updateOne({ ...key, 'admins.id': id }, { $set: { 'admins.$.name': name } }).exec();
+        return;
+      case 'make_admin':
+      case 'remove_admin': {
+        const admin = cmd.kind === 'make_admin';
+        await ItFpMachineModel.updateOne({ ...key, 'people.id': id }, { $set: { 'people.$.admin': admin } }).exec();
+        if (admin) {
+          const m = await ItFpMachineModel.findOne({ ...key, 'admins.id': { $ne: id } }).select({ people: { $elemMatch: { id } } }).lean<Pick<ItFpMachineDoc, 'people'>>().exec();
+          const p = m?.people?.[0];
+          if (m !== null) await ItFpMachineModel.updateOne({ ...key, 'admins.id': { $ne: id } }, { $push: { admins: { id, name: p?.name ?? cmd.personName, admin: true } } }).exec();
+        } else {
+          await ItFpMachineModel.updateOne(key, { $pull: { admins: { id } } }).exec();
+        }
+        return;
+      }
+      default:
+    }
+  }
+
   private async applyResult(serverId: string, r: ItFpAgentResult, now: Date): Promise<void> {
     const cmd = await ItFpCommandModel.findOne({ _id: new Types.ObjectId(r.commandId), serverId }).lean<ItFpCommandDoc>().exec();
     if (cmd === null || isFinal(cmd.status)) return;
@@ -605,6 +654,10 @@ class ItFingerprintFleetService {
     if (cmd.kind === 'remove_machine' && r.status === 'succeeded') {
       await ItFpMachineModel.updateOne({ key: cmd.machineKey }, { $set: { isGone: true } }).exec();
     }
+    // «if I removed someone it kept on the list»: the stored people list only changed when the branch
+    // server sent a whole new list, which it does when its own hash changes — sometimes minutes later,
+    // sometimes not until its next full read. The machine has said it is done, so the list follows now.
+    if (r.status === 'succeeded' && cmd.userId !== null) await this.applyPersonChange(cmd);
     if (final) {
       await auditService.record({
         entityRef: commandRef(String(cmd._id)),
@@ -853,7 +906,7 @@ class ItFingerprintFleetService {
     const m = await this.visibleMachine(key, scope);
     const now = new Date();
     const [server, names, siblings, busy, syncs] = await Promise.all([
-      ItFpServerModel.findOneAndUpdate({ serverId: m.serverId }, { $set: { watchedUntil: new Date(now.getTime() + WATCH_MS) } }, { new: true }).lean<ItFpServerDoc>().exec(),
+      ItFpServerModel.findOneAndUpdate({ serverId: m.serverId }, { $set: { watchedUntil: new Date(now.getTime() + WATCH_MS) } }, { returnDocument: 'after' }).lean<ItFpServerDoc>().exec(),
       branchNames(),
       ItFpMachineModel.find({ serverId: m.serverId, isGone: false }).select({ key: 1, name: 1, serverId: 1 }).lean<Pick<ItFpMachineDoc, 'key' | 'name' | 'serverId'>[]>().exec(),
       ItFpCommandModel.countDocuments({ machineKey: m.key, status: { $in: OPEN_STATUSES } }).exec(),
@@ -964,7 +1017,7 @@ class ItFingerprintFleetService {
       .limit(query.limit)
       .lean<ItFpCommandDoc[]>()
       .exec();
-    const transferFilter: FilterQuery<ItFpTransferDoc> =
+    const transferFilter: QueryFilter<ItFpTransferDoc> =
       visible === null
         ? {}
         : { $or: [branchFilter<ItFpTransferDoc>('fromBranchId', visible), branchFilter<ItFpTransferDoc>('toBranchId', visible)] };
@@ -1049,7 +1102,7 @@ class ItFingerprintFleetService {
       // Just added from here: not in the people list until the machine reports it, a few seconds later.
       const justAdded =
         person === undefined &&
-        (await ItFpCommandModel.exists({ machineKey: m.key, kind: 'add_person', userId: input.userId, status: { $in: [...OPEN_STATUSES, 'succeeded'] } }).exec()) !== null;
+        (await ItFpCommandModel.exists({ machineKey: m.key, kind: 'add_person', userId: input.userId, status: { $in: [...OPEN_STATUSES, 'succeeded'] } } as QueryFilter<ItFpCommandDoc>).exec()) !== null;
       if (person === undefined && !justAdded) throw new BusinessRuleError(`ID ${input.userId} is not on ${m.name}. Add the person first.`);
       personName = person?.name ?? null;
     } else if (input.kind === 'rename_person') {
@@ -1087,7 +1140,7 @@ class ItFingerprintFleetService {
     // A fingerprint's deletion carries its finger only (none: all of them).
     const params = input.kind === 'delete_finger' ? (finger == null ? null : { finger }) : (input.params ?? null);
     const folds = input.kind !== 'update_machine';
-    const sameOpen: FilterQuery<ItFpCommandDoc> = {
+    const sameOpen: QueryFilter<ItFpCommandDoc> = {
       machineKey: m.key,
       kind: input.kind,
       userId,

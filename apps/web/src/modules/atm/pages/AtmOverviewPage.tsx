@@ -19,6 +19,7 @@ import {
   GridIcon,
   InboxIcon,
   LayersIcon,
+  LinkIcon,
   PinIcon,
   QrIcon,
   ReceiptIcon,
@@ -178,6 +179,14 @@ export const ATM_SHORTCUTS: Shortcut[] = [
     titleKey: 'atm.nav.crewBoard',
     descKey: 'atm.cards.crewBoard',
     icon: UsersIcon,
+    permission: 'atmCrew.view',
+  },
+  /** Each ATM van's usual crew, shown on every unsaved day (atm-crew-board.md §22.10.2) — no legacy screen. */
+  {
+    to: '/atm/standing-crew',
+    titleKey: 'atm.nav.standingCrew',
+    descKey: 'atm.cards.standingCrew',
+    icon: LinkIcon,
     permission: 'atmCrew.view',
   },
   /** Who leads and who is a specialist on the ATM crews (atm-crew-board.md §10.13) — no legacy screen. */

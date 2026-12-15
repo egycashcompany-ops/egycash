@@ -226,7 +226,7 @@ describe('the filters the printed page names', () => {
   // The dashboard's «ضمان ينتهي خلال ٣٠ يومًا», opened as a list and printed as one that says so.
   it('name the warranty window in the bar’s words, after the holder and before the search', () => {
     const within = warrantyWithin(t, 'ar', 30);
-    expect(within).toBe('ينتهي خلال ٣٠ يومًا');
+    expect(within).toBe('ينتهي خلال 30 يومًا');
     const filters = assetRegisterFilters({
       ...screen,
       search: 'Lenovo',
@@ -236,7 +236,7 @@ describe('the filters the printed page names', () => {
     });
     expect(filters.warranty).toBe(within);
     expect(assetRegisterSubtitle(t, { ...filters, asOf: 'اليوم' })).toBe(
-      'كل الحالات · كل الفئات · كل الفروع · المستلِم: محمد أحمد علي (9910052) · الضمان: ينتهي خلال ٣٠ يومًا · البحث: Lenovo · بتاريخ اليوم',
+      'كل الحالات · كل الفئات · كل الفروع · المستلِم: محمد أحمد علي (9910052) · الضمان: ينتهي خلال 30 يومًا · البحث: Lenovo · بتاريخ اليوم',
     );
     expect(assetRegisterFilters(screen).warranty).toBeNull();
   });

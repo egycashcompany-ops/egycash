@@ -22,6 +22,7 @@
 // deleted. Nothing in this file knows what a department is called, which is the point: the same
 // engine runs الحركة, تقنية المعلومات, المالية and العمليات without learning their names.
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { objectId } from '../common/index.js';
 import { PermissionKeySchema } from '../permissions/def.js';
 
@@ -45,7 +46,10 @@ export const ApprovalStepSchema = z
      * What the screen calls this rung: optional, never authoritative, a caption for people that
      * the engine ignores. Left empty, the approval panel names the rung's level, never its key.
      */
-    label: z.object({ ar: z.string().max(80), en: z.string().max(80) }).nullable().default(null),
+    label: z
+      .object({ ar: z.string().check(utf16Max(80)), en: z.string().check(utf16Max(80)) })
+      .nullable()
+      .default(null),
   })
   .strict();
 export type ApprovalStep = z.infer<typeof ApprovalStepSchema>;
@@ -59,7 +63,7 @@ export type ApprovalStep = z.infer<typeof ApprovalStepSchema>;
  * one closing `.strict()`, its own, which the web contract spec reads up to.
  */
 export const ApprovalWorkflowBasisSchema = z
-  .object({ id: objectId(), version: z.number().int().nonnegative() })
+  .object({ id: objectId(), version: zod3Number().check(integer()).nonnegative() })
   .strict();
 
 /**
@@ -79,7 +83,7 @@ export const ApprovalWorkflowBasisSchema = z
  */
 export const SetApprovalWorkflowSchema = z
   .object({
-    requestType: z.string().min(1).max(60),
+    requestType: z.string().min(1).check(utf16Max(60)),
     departmentCatalogId: objectId().nullable(),
     branchId: objectId().nullable(),
     steps: z.array(ApprovalStepSchema).min(1).max(10),
@@ -212,7 +216,7 @@ export interface ApprovalTrailDto {
 export const DecideApprovalSchema = z
   .object({
     decision: ApprovalDecisionSchema,
-    comment: z.string().max(1000).nullable().default(null),
+    comment: z.string().check(utf16Max(1000)).nullable().default(null),
   })
   .strict();
 export type DecideApproval = z.infer<typeof DecideApprovalSchema>;

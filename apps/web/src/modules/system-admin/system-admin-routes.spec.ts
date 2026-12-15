@@ -43,6 +43,7 @@ describe('System Administration routes', () => {
         'notification-templates',
         'audit',
         'activity',
+        'stack',
         ':id',
       ].sort(),
     );
@@ -81,6 +82,7 @@ describe('System Administration routes', () => {
       'notificationTemplate.view',
       'auditLog.view',
       'activityLog.view',
+      'softwareStack.view',
     ]) {
       expect(ROUTES).toContain(`<RequirePermission permission="${permission}">`);
     }
@@ -103,6 +105,7 @@ describe('System Administration routes', () => {
       '<TemplateDetailPage />',
       '<AuditLogPage />',
       '<ActivityLogPage />',
+      '<SoftwareStackPage />',
     ]) {
       expect(ROUTES.indexOf(page), `${page} is routed before the guard`).toBeGreaterThan(guardIndex);
     }
@@ -122,13 +125,20 @@ describe('System Administration routes', () => {
     expect(block).toBe('permission.view');
   });
 
+  // «البرمجيات والإصدارات» lists every package and version with the advisories against them — the
+  // system's attack surface — so it is gated on a key of its own, not on the settings' or the logs'.
+  it('gates the software page on its own key', () => {
+    const block = /path="stack"[\s\S]{0,200}?permission="([^"]+)"/.exec(ROUTES)?.[1];
+    expect(block).toBe('softwareStack.view');
+  });
+
   it('uses only permissions the platform actually declares', () => {
     const used = new Set(
       [...ROUTES.matchAll(/<RequirePermission permission="([^"]+)">/g)].map((m) => m[1]),
     );
     for (const permission of used) {
       expect(permission, 'SA routes gate on a platform RBAC resource').toMatch(
-        /^(user|activeUser|role|permission|approval|setting|notificationTemplate|auditLog|activityLog)\./,
+        /^(user|activeUser|role|permission|approval|setting|notificationTemplate|auditLog|activityLog|softwareStack)\./,
       );
     }
   });
@@ -159,6 +169,7 @@ describe('System Administration navigation matches the routes that exist', () =>
       '/system/notification-templates',
       '/system/audit',
       '/system/activity',
+      '/system/stack',
     ]);
   });
 
@@ -181,6 +192,7 @@ describe('System Administration navigation matches the routes that exist', () =>
     ['/system/notification-templates', 'notificationTemplate.view'],
     ['/system/audit', 'auditLog.view'],
     ['/system/activity', 'activityLog.view'],
+    ['/system/stack', 'softwareStack.view'],
   ])('gates %s on the same permission as the route', (route, permission) => {
     const row = new RegExp(`route: '${route}',[\\s\\S]{0,200}?permission: '([^']+)'`).exec(SEED)?.[1];
     expect(row).toBe(permission);

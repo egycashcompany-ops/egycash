@@ -220,6 +220,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'clipboard',
         permission: 'attendance.decideRegularization',
       },
+      // The status officer's worklist: the employees of their groups. A glyph of its own, since the
+      // two rows above wear `clipboard` and three alike in the collapsed rail cannot be told apart.
+      {
+        en: "Set Employees' Status",
+        ar: 'تحديد موقف الموظفين',
+        route: '/attendance/status-decisions',
+        icon: 'users',
+        permission: 'attendance.decideAsStatusOfficer',
+      },
       {
         en: 'Shifts',
         ar: 'الورديات',
@@ -1370,6 +1379,15 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'users',
         permission: 'atmCrew.view',
       },
+      // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.10.2, SC-25) — a route of
+      // the board's page, right after it, behind the board's view key; saving needs `atmCrew.plan`.
+      {
+        en: 'ATM Standing Crew',
+        ar: 'الطاقم الثابت للصراف الآلي',
+        route: '/atm/standing-crew',
+        icon: 'link',
+        permission: 'atmCrew.view',
+      },
       {
         en: 'Leaders and Specialists',
         ar: 'القادة والأخصائيون',
@@ -1571,6 +1589,16 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         route: '/system/activity',
         icon: 'clipboard',
         permission: 'activityLog.view',
+      },
+      // «البرمجيات والإصدارات» — every piece of software the system runs, its version, known
+      // advisories and support window. Last in the group, behind its own key: the list is the
+      // system's attack surface, and holding an audit key is not a reason to read it.
+      {
+        en: 'Software and versions',
+        ar: 'البرمجيات والإصدارات',
+        route: '/system/stack',
+        icon: 'layers',
+        permission: 'softwareStack.view',
       },
     ],
   },

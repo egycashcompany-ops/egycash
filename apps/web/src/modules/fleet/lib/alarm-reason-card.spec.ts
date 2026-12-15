@@ -43,6 +43,7 @@ const baseline = (o: Partial<FleetAlarmBaselineDto> = {}): FleetAlarmBaselineDto
 const alarm = (o: Partial<FleetMaintenanceAlarmDto> = {}): FleetMaintenanceAlarmDto => ({
   vehicleId: 'v295',
   code: '295',
+  branchId: null,
   level: 'none',
   remainingKm: null,
   sinceServiceKm: null,

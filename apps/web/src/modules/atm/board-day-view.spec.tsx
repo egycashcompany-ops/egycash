@@ -54,6 +54,7 @@ import { MaintenancePage } from './pages/MaintenancePage';
 import { LeaderField } from './components/ReplenishmentDialogs';
 import { atmBoardKeys, atmLeaderOptionsKey } from './api/atm-queries';
 import { maintenanceColumns, replenishmentColumns } from './lib/operation-sheet';
+import { withReaderDigits } from '../../shared/lib/reader-digits-fixture';
 
 // `Dialog` portals into `document.body`; the suite runs without a DOM.
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -353,20 +354,28 @@ describe.each([
       expect(markup).not.toContain('opacity-75');
     });
 
+    // «الأرقام»: the reader who chose Arabic-Indic digits, whom this was written for — and Latin,
+    // the default, below.
     it('counts each view on its button, in the reader’s digits — a passed work day nowhere', () => {
-      const markup = renderBoard(kind, rows, keys);
-      const one = `>${formatNumber(1, 'ar')}<`;
-      expect(one).toBe('>١<');
-      expect([...markup.matchAll(/data-board-day="([^"]+)"/g)].map((m) => m[1])).toEqual([
-        'today',
-        'tomorrow',
-        'upcoming',
-      ]);
-      expect(dayButton(markup, 'today')).toContain('aria-pressed="true"');
-      expect(dayButton(markup, 'today')).toContain(one);
-      expect(dayButton(markup, 'tomorrow')).toContain('aria-pressed="false"');
-      expect(dayButton(markup, 'tomorrow')).toContain(one);
-      expect(dayButton(markup, 'upcoming')).toContain(`>${formatNumber(2, 'ar')}<`);
+      withReaderDigits('arab', () => {
+        const markup = renderBoard(kind, rows, keys);
+        const one = `>${formatNumber(1, 'ar')}<`;
+        expect(one).toBe('>١<');
+        expect([...markup.matchAll(/data-board-day="([^"]+)"/g)].map((m) => m[1])).toEqual([
+          'today',
+          'tomorrow',
+          'upcoming',
+        ]);
+        expect(dayButton(markup, 'today')).toContain('aria-pressed="true"');
+        expect(dayButton(markup, 'today')).toContain(one);
+        expect(dayButton(markup, 'tomorrow')).toContain('aria-pressed="false"');
+        expect(dayButton(markup, 'tomorrow')).toContain(one);
+        expect(dayButton(markup, 'upcoming')).toContain(`>${formatNumber(2, 'ar')}<`);
+      });
+      const latin = renderBoard(kind, rows, keys);
+      expect(dayButton(latin, 'today')).toContain('>1<');
+      expect(dayButton(latin, 'tomorrow')).toContain('>1<');
+      expect(dayButton(latin, 'upcoming')).toContain('>2<');
       // The passed row is drawn on no view at all.
       for (const search of ['', 'day=tomorrow', 'day=upcoming']) {
         expect(renderBoard(kind, rows, keys, search)).not.toContain(passed);

@@ -27,7 +27,10 @@ import { branchService } from '../../src/platform/organization';
 import { getDirectoryNameSource } from '../../src/platform/directory';
 import { FleetVehicleModel } from '../../src/modules/fleet/vehicles/vehicle.model';
 import { FleetMaintenanceVisitModel } from '../../src/modules/fleet/maintenance/maintenance.model';
-import { FleetCatalogItemModel } from '../../src/modules/fleet/catalogs/catalog-item.model';
+import {
+  FleetCatalogItemModel,
+  type FleetCatalogItemDoc,
+} from '../../src/modules/fleet/catalogs/catalog-item.model';
 import { FleetGoLiveRunModel } from '../../src/modules/fleet/go-live/go-live-run.model';
 import { runVehicleGoLive } from '../../src/modules/fleet/go-live/vehicles';
 import { CARS_LOG_FILE, runOdometerGoLive } from '../../src/modules/fleet/go-live/odometer';
@@ -219,7 +222,10 @@ const vehicleId = async (code: string): Promise<Types.ObjectId> => {
   return (doc as { _id: Types.ObjectId })._id;
 };
 
-const catalogId = async (kind: string, name: string): Promise<Types.ObjectId> => {
+const catalogId = async (
+  kind: FleetCatalogItemDoc['kind'],
+  name: string,
+): Promise<Types.ObjectId> => {
   const doc = await FleetCatalogItemModel.findOne(
     { kind, 'name.ar': name, isDeleted: false },
     { _id: 1 },

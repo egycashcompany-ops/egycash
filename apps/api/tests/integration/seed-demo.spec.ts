@@ -205,7 +205,7 @@ describe('demo pipeline seed', () => {
     const real = await ApplicantModel.create({
       code: 'APP-REAL-0001',
       fullNameAr: 'مرشح حقيقي',
-      sourceId: anyDemo?.sourceId,
+      sourceId: anyDemo?.sourceId as Types.ObjectId,
       contact: { primaryPhone: '01999888777' },
       status: 'new',
       identityVerification: 'unverified',

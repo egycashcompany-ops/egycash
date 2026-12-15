@@ -23,6 +23,7 @@ import { EGYCASH_LOGO } from '../../../gold/lib/egycash-logo';
 import { translate } from '../../../../platform/localization/i18n';
 import { PAPER_FONT_CSS, STACK } from '../../../../shared/lib/paper-fonts';
 import { openPrintWindow, writePrintWindow } from '../../../../shared/lib/print-window';
+import { withLatinFigures } from '../../../../shared/lib/format';
 
 /** The words a paper prints that are not the owner's: formal i18n keys, always in Arabic. */
 export interface SettlementPaperWords {
@@ -165,7 +166,12 @@ export const printSettlementPaper = async <T>({
   if (win === null) return null;
   try {
     const dto = await load();
-    writePrintWindow(win, compose(dto));
+    // A paper is Latin for everyone, whoever prints it — the catalogue's figures, the dates and
+    // times, every count (`withLatinFigures`); composed after the request, so the build is whole.
+    writePrintWindow(
+      win,
+      withLatinFigures(() => compose(dto)),
+    );
     return dto;
   } catch (error) {
     win.close();

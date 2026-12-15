@@ -234,7 +234,7 @@ export const IdleSessionGuard = ({
         onClose={noteActivity}
         size="sm"
         title={t('auth.idle.warningTitle')}
-        description={t('auth.idle.warningBody', { seconds: String(warningSeconds ?? 0) })}
+        description={t('auth.idle.warningBody', { seconds: warningSeconds ?? 0 })}
         footer={
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={signOutNow}>

@@ -15,7 +15,7 @@ import { LoadingState } from '../../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../../shared/ui/states/ErrorState';
 import { toast } from '../../../../shared/ui/toast/toast-store';
 import { ApiError } from '../../../../shared/lib/api-client';
-import { formatDateTime, localized } from '../../../../shared/lib/format';
+import { formatDateTime, localized, toReaderNumeral } from '../../../../shared/lib/format';
 import { useApplicationCategoryOptions } from '../../application-categories/application-category-queries';
 import { useApplication, useDeleteApplication, useUpdateApplication } from '../application-queries';
 
@@ -158,7 +158,7 @@ export const ApplicationDetailPage = (): JSX.Element => {
                   return c === undefined ? application.categoryId : localized(c.name, locale);
                 })()}
               </Row>
-              <Row label={t('organization.application.sortOrder')}>{application.sortOrder}</Row>
+              <Row label={t('organization.application.sortOrder')}>{toReaderNumeral(application.sortOrder, locale)}</Row>
               <Row label={t('organization.field.created')}>{formatDateTime(application.createdAt, locale)}</Row>
               <Row label={t('organization.field.updated')}>{formatDateTime(application.updatedAt, locale)}</Row>
             </dl>

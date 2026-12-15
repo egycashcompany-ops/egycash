@@ -13,14 +13,21 @@
 // reason: a correction is a new fact about an old one, and erasing the old one destroys the only
 // evidence that the correction was needed.
 import { Schema, model, type Types } from 'mongoose';
-import { type AttendanceDecisionStatus, type AttendanceDecisionType } from '@ecms/contracts';
+import {
+  type AttendanceDecisionDto,
+  type AttendanceDecisionStatus,
+  type AttendanceDecisionType,
+} from '@ecms/contracts';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../../shared/base/base.model';
 
 export interface AttendanceDecisionDoc extends BaseDocFields {
   employeeId: Types.ObjectId;
   workDate: Date;
   type: AttendanceDecisionType;
-  /** The times a `markPresent` or `editTimes` vouches for; both null on `markAbsent` and `revoke`. */
+  /**
+   * The times a `markPresent` or `editTimes` vouches for; both null on `revoke` and on the types
+   * that decide the day outright (`markAbsent`, `markRest`, `markSubstitute`, `markMission`).
+   */
   inAt: Date | null;
   outAt: Date | null;
   reason: string;
@@ -38,6 +45,10 @@ export interface AttendanceDecisionDoc extends BaseDocFields {
   hrComment: string | null;
   /** Set on a `revoke` row: the decision it undoes. Null on every other row. */
   revokesId: Types.ObjectId | null;
+  /** The day a `markSubstitute` («بدل») replaces, date-only like `workDate`; null on any other. */
+  substituteFor: Date | null;
+  /** `statusOfficer` on a decision a status officer recorded; null on a manager's or HR's. */
+  source: AttendanceDecisionDto['source'];
   branchId: Types.ObjectId | null;
 }
 
@@ -57,6 +68,10 @@ const decisionSchema = new Schema<AttendanceDecisionDoc>(
     hrDecidedAt: { type: Date, default: null },
     hrComment: { type: String, default: null },
     revokesId: { type: Schema.Types.ObjectId, default: null },
+    // Both declared because the base schema is strict, and both default to null so the rows written
+    // before them need no backfill. A lean read skips the defaults, so readers check them loosely.
+    substituteFor: { type: Date, default: null },
+    source: { type: String, default: null },
     branchId: { type: Schema.Types.ObjectId, default: null },
     ...baseFields,
   },

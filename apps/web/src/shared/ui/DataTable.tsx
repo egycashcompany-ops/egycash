@@ -3,6 +3,7 @@
 // data fetching/paging is the caller's (a feature api/ hook via TanStack Query).
 import { type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
+import { useReaderNumeral } from '../lib/figure-scope';
 import { hasColumnFilters } from '../lib/column-filter';
 import { hasError } from '../lib/errors';
 import { ColumnFilterSelect } from './ColumnFilterSelect';
@@ -151,6 +152,20 @@ export interface DataTableProps<T> {
    */
   minColumnWidth?: number;
   /**
+   * EVERY CELL ON ONE LINE, and each column as wide as what it holds — «يعني يكون مثلا اسم محمود
+   * محمد محمود جمب بعضه مفيش حاجه فوق او تحت حاجه كل حاجه تاخد مساحتها» (2026-12-13).
+   *
+   * A table squeezed into a narrower wrapper breaks its cells instead: a three-word Arabic name
+   * stacks onto two or three lines, the rows grow, and a register somebody reads down the page
+   * stops being scannable. With this on, the cells keep their words together, the columns take
+   * the width their content needs, and the WRAPPER scrolls sideways for whatever is left over —
+   * a scrollbar is a thing a reader can use, a broken name is not.
+   *
+   * A column that genuinely holds a sentence — an address, a reason, how an incident ended —
+   * says so for itself with `className: 'whitespace-normal'`, which is applied after this.
+   */
+  nowrap?: boolean;
+  /**
    * Trim the side gutter by 8px a column. For a board that has to live inside half a screen: it
    * buys back the width that decides between «everything is visible» and a sideways scrollbar,
    * and it costs nothing vertical — the row height and the type size are untouched.
@@ -264,6 +279,7 @@ export const DataTable = <T,>({
   rowClassName,
   textScale = 'compact',
   minColumnWidth = 7.5,
+  nowrap = false,
   tightGutter = false,
   stickyHead = false,
   steadyColumns = false,
@@ -275,6 +291,7 @@ export const DataTable = <T,>({
   // One shape inside, whichever shape came in: the single-column callers (every module but Fleet)
   // and the multi-column ones read the same way from here down.
   const sorts: readonly SortState[] = sort === undefined ? [] : Array.isArray(sort) ? sort : [sort];
+  const numeral = useReaderNumeral();
   const roomy = textScale === 'comfortable';
   // `tight` trims the SIDE gutter only — the row keeps its height, so nothing gets harder to hit
   // or to read; what it gives back is the 8px per column that decides whether a board of eight
@@ -444,6 +461,8 @@ export const DataTable = <T,>({
                 alignClass[c.align ?? 'start'],
                 // Numeric (end-aligned) columns line up cleanly with lining figures.
                 c.align === 'end' && 'tabular-nums',
+                nowrap && 'whitespace-nowrap',
+                // Last, so a column that must wrap says so and wins.
                 c.className,
               )}
             >
@@ -521,6 +540,7 @@ export const DataTable = <T,>({
                     // Emphasize the column the table is currently sorted by.
                     active && 'text-slate-700 dark:text-slate-200',
                     alignClass[c.align ?? 'start'],
+                    nowrap && 'whitespace-nowrap',
                     c.headerClassName,
                   )}
                 >
@@ -541,15 +561,15 @@ export const DataTable = <T,>({
                           active && dir === 'asc' && 'rotate-180',
                         )}
                       />
-                      {/* WHICH column decides first, when more than one does. Plain digits: this
-                          is an ordinal marker on a control, read beside an arrow rather than in a
-                          sentence, and the table is shared by every module and holds no locale. */}
+                      {/* WHICH column decides first, when more than one does — an ordinal marker
+                          on a control, read beside an arrow rather than in a sentence, in the
+                          reader's digits («الأرقام»), and Latin inside Fleet's `LatinFigures`. */}
                       {active && sorts.length > 1 && (
                         <span
                           data-sort-order={at + 1}
                           className="rounded-sm bg-slate-200 px-1 text-[0.625rem] font-bold leading-4 text-slate-600 dark:bg-slate-700 dark:text-slate-200"
                         >
-                          {at + 1}
+                          {numeral(at + 1)}
                         </span>
                       )}
                     </button>

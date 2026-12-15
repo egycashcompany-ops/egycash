@@ -5,7 +5,7 @@
 // fuel from custody, tyres, washing. They are read with the board's filters and summed here — the
 // ledger is a VIEW over the receipts screen that writes it, so it can never disagree with it. A
 // dealership invoice («التوكيل») is saved as entered and moves nothing: it is never read here.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   compareFleetVehicleCodes,
   parseFleetSort,
@@ -134,9 +134,9 @@ interface CustodyCar {
  * dates, kinds and driver still hold. A receipt is always on a registry car, so a book code
  * matches none; both given, both must hold, which nothing does.
  */
-const carClause = (car: CustodyCar | undefined): FilterQuery<unknown> => {
+const carClause = (car: CustodyCar | undefined): QueryFilter<unknown> => {
   if (car === undefined) return {};
-  const clauses: FilterQuery<unknown>[] = [];
+  const clauses: QueryFilter<unknown>[] = [];
   if (car.vehicleId !== undefined) clauses.push({ vehicleId: new Types.ObjectId(car.vehicleId) });
   if (car.bookCode !== undefined) clauses.push({ vehicleId: null, vehicleCode: car.bookCode });
   return clauses.length === 0 ? {} : { $and: clauses };

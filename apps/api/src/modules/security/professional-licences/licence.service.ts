@@ -21,7 +21,7 @@
 //
 // AND ONE THING IT DOES NOT DO: it never stores «منتهية». `expired` is derived from `expiresAt`
 // against the Cairo day the row is read on (§9 Q3), so it cannot be stale.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   PROFESSIONAL_LICENCE_TRANSITIONS,
   cairoYmd,
@@ -348,7 +348,7 @@ class SecurityProfessionalLicenceService {
     query: ListSecurityProfessionalLicencesQuery,
     ctx: AuthContext,
   ): Promise<Paginated<SecurityProfessionalLicenceDto>> {
-    const clauses: FilterQuery<SecurityProfessionalLicenceDoc>[] = [];
+    const clauses: QueryFilter<SecurityProfessionalLicenceDoc>[] = [];
     if (query.status !== undefined) clauses.push({ status: query.status });
     if (query.kind !== undefined) clauses.push({ kind: query.kind });
     if (query.branchId !== undefined) {

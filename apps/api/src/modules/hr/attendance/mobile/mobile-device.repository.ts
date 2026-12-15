@@ -1,5 +1,5 @@
 // Registered phone data access (D13). The branch axis is the EMPLOYEE's, as on a punch.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type MobileDeviceStatus, type Paginated } from '@ecms/contracts';
 import { type BaseDocFields } from '../../../../shared/base/base.model';
 import { BaseRepository } from '../../../../shared/base/base.repository';
@@ -105,7 +105,7 @@ class MobileDeviceRepository extends BaseRepository<MobileDeviceDoc> {
     page: { page: number; pageSize: number },
     scope: ScopeSelector,
   ): Promise<Paginated<MobileDeviceDoc>> {
-    const clauses: FilterQuery<MobileDeviceDoc>[] = [];
+    const clauses: QueryFilter<MobileDeviceDoc>[] = [];
     if (filter.status !== undefined) clauses.push({ status: filter.status });
     if (filter.employeeId !== undefined) {
       clauses.push({ employeeId: new Types.ObjectId(filter.employeeId) });
@@ -145,7 +145,7 @@ class MobileDeviceRepository extends BaseRepository<MobileDeviceDoc> {
           updatedBy: by,
         },
       },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<MobileDeviceDoc>()
       .exec();

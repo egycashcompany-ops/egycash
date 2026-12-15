@@ -283,7 +283,7 @@ describe('the assignment PATCH is version-checked at the contract boundary', () 
       RBAC_CONTRACT,
     )?.[0];
     expect(schema, 'UpdateRoleAssignmentSchema not found').toBeDefined();
-    expect(schema).toMatch(/version: z\.number\(\)\.int\(\)\.min\(0\)/);
+    expect(schema).toMatch(/version: zod3Number\(\)\.check\(integer\(\)\)\.min\(0\)/);
     expect(schema).toContain('.strict()');
     // Not `.optional()` anywhere near the version — that would reintroduce the fallback.
     expect(schema).not.toMatch(/version:[^\n]*optional/);
@@ -538,6 +538,43 @@ describe('the approval-chain screen calls the approvals router', () => {
     expect(APPROVAL_PAGE).toContain('keysFor(draft.requestType).map');
     expect(read('platform/approvals/approval.service.ts')).toContain(
       "throw new BusinessRuleError('approvals.unknownPermissionKey')",
+    );
+  });
+});
+
+// «البرمجيات والإصدارات» (/system/stack) — the one page here with a backend of its own
+// (`platform/software-stack`). One read and one action, each on its own key: the read is the page,
+// the action is «فحص الآن». The router is read inside each test, so a missing file fails these
+// tests by name rather than the whole suite.
+describe('the software page calls the software-stack router', () => {
+  const STACK_CLIENT = readFileSync(resolve(HERE, 'stack/api/stack-api.ts'), 'utf8');
+  const STACK_ROUTES = (): string => read('platform/software-stack/software-stack.routes.ts');
+
+  it('is mounted where the client points', () => {
+    expect(APP).toContain("api.use('/platform/software-stack', buildSoftwareStackRouter())");
+    expect(STACK_CLIENT).toContain("get<SoftwareStackDto>('/platform/software-stack', options)");
+    expect(STACK_CLIENT).toContain("post<SoftwareStackDto>('/platform/software-stack/checks', {})");
+  });
+
+  it('uses the verbs and paths the router declares', () => {
+    const endpoints = declared(STACK_ROUTES());
+    expect(endpoints).toContain('get /');
+    expect(endpoints).toContain('post /checks');
+  });
+
+  it('gates the read on the page’s key and the check on its own', () => {
+    const routes = STACK_ROUTES();
+    expect(routes).toMatch(/router\.get\(\s*'\/',[^)]*authorize\('softwareStack\.view'\)/);
+    expect(routes).toMatch(/router\.post\(\s*'\/checks',[^)]*authorize\('softwareStack\.check'\)/);
+  });
+
+  it('sends the empty body the strict schema accepts', () => {
+    const contract = readFileSync(
+      resolve(HERE, '../../../../../packages/contracts/src/platform/software-stack.ts'),
+      'utf8',
+    );
+    expect(contract).toContain(
+      'export const RequestSoftwareStackCheckSchema = z.object({}).strict();',
     );
   });
 });

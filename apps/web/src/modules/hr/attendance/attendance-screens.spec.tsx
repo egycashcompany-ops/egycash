@@ -1,14 +1,18 @@
 // AT-6 — what the four screens actually SHOW, asserted as markup facts.
 //
-// This suite has no DOM, so nothing can be typed and no dialog can be opened (`Dialog` portals to
-// `document.body`). What it can prove is precisely what the route specs cannot: that a control
-// appears only for a caller holding its key, that the queue offers a decision only on a pending
-// request, that every number rendered is a QUANTITY, and that both locales render their own text.
+// This suite has no DOM, so nothing can be typed and nothing clicked. What it can prove is
+// precisely what the route specs cannot: that a control appears only for a caller holding its key,
+// that the queue offers a decision only on a pending request, that every number rendered is a
+// QUANTITY, and that both locales render their own text. The one dialog drawn here, the day
+// decision, is drawn through stand-ins: a portal that returns its node, a `document` with a body
+// for the cases that open it, and a `useState` that starts a seeded state at the value a choice
+// would have set — as the purchase-request dialog's spec does.
 //
 // What the SERVER enforces — the two-step chain, the own scope, the overtime ceiling, the frozen
 // guard — is proven in `apps/api/tests/integration/hr-attendance.spec.ts`. Nothing on a screen can
 // enforce any of it; these screens only avoid offering what the server would refuse.
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
@@ -29,12 +33,38 @@ import { localeSlice, setLocale } from '../../../store/localeSlice';
 import { store as appStore } from '../../../store';
 import { authSlice } from '../../../store/authSlice';
 import { uiSlice } from '../../../store/uiSlice';
+import { formatDate } from '../../../shared/lib/format';
+import { digitsSlice } from '../../../store/digitsSlice';
 import { listKey } from '../../../shared/lib/query-keys';
+import { DayDecisionDialog } from './components/DayDecisionDialog';
 import { DailySheetPage } from './pages/DailySheetPage';
 import { MyAttendancePage } from './pages/MyAttendancePage';
 import { RegularizationQueuePage } from './pages/RegularizationQueuePage';
 import { EmployeeMonthPage } from './pages/EmployeeMonthPage';
-import { cairoToday, periodRange } from './components/period';
+import { cairoToday, LAST_N_DAYS, periodRange } from './components/period';
+import { translate } from '../../../platform/localization/i18n';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
+
+const seeds = vi.hoisted(() => ({
+  list: [] as { when: (initial: unknown) => boolean; value: unknown }[],
+}));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    // Empty unless a case seeds it, so every other screen here renders with React's own state.
+    useState: (initial: unknown) => {
+      const at = seeds.list.findIndex((seed) => seed.when(initial));
+      if (at === -1) return actual.useState(initial);
+      const [seed] = seeds.list.splice(at, 1);
+      return actual.useState(seed?.value);
+    },
+  };
+});
+vi.mock('react-dom', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('react-dom');
+  return { ...actual, createPortal: (node: unknown) => node };
+});
 
 /** What all three employee screens open on, and therefore the key their rows are seeded under. */
 const PERIOD = periodRange('thisMonth');
@@ -140,7 +170,12 @@ const render = (
   } = {},
 ): string => {
   const store = configureStore({
-    reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
+    reducer: {
+      locale: localeSlice.reducer,
+      auth: authSlice.reducer,
+      ui: uiSlice.reducer,
+      digits: digitsSlice.reducer,
+    },
     preloadedState: {
       locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
       auth: { me: me(permissions, employeeId), status: 'signedIn' as const },
@@ -391,7 +426,16 @@ describe('the order of the sheet, and the URL that holds it', () => {
     // Every sortable heading is a real BUTTON, so it is in the tab order and answers Enter and
     // Space with no key handling of our own — «keyboard-accessible headers», his words.
     expect(html).toContain('title="Sort descending"');
-    for (const column of ['Employee', 'Code', 'Status', 'Arrived', 'Left', 'Worked', 'Late', 'Shortfall']) {
+    for (const column of [
+      'Employee',
+      'Code',
+      'Status',
+      'Arrived',
+      'Left',
+      'Worked',
+      'Late',
+      'Shortfall',
+    ]) {
       expect(html, column).toContain(column);
     }
   });
@@ -450,6 +494,8 @@ describe('deciding a day (stage 3)', () => {
     hrDecidedAt: null,
     hrComment: null,
     revokesId: null,
+    substituteFor: null,
+    source: null,
     branchId: 'b-1',
     version: 0,
     createdAt: `${TODAY}T08:00:00.000Z`,
@@ -459,8 +505,13 @@ describe('deciding a day (stage 3)', () => {
     ...over,
   });
 
-  const decisionsTab = (rows: AttendanceDecisionDto[], permissions: string[]): string =>
+  const decisionsTab = (
+    rows: AttendanceDecisionDto[],
+    permissions: string[],
+    locale: Locale = 'en',
+  ): string =>
     render(<RegularizationQueuePage />, {
+      locale,
       permissions,
       path: '/attendance/regularizations?tab=decisions',
       seed: (qc) =>
@@ -512,6 +563,163 @@ describe('deciding a day (stage 3)', () => {
     expect(html).not.toContain('Approve');
     expect(html).toContain('Revoke');
   });
+
+  it('names the three outcomes in HR’s list, and the day a «بدل» replaces', () => {
+    // None of the three carries times. A «بدل» carries the day it stands in for instead, and that
+    // date is what HR has to see to judge it. It describes the decision, so it is a second line
+    // under the type, and the times cell stays a dash like the other two.
+    const rows = [
+      decision({ id: 'dec-r', type: 'markRest', inAt: null }),
+      decision({ id: 'dec-s', type: 'markSubstitute', inAt: null, substituteFor: '2026-12-05' }),
+      decision({ id: 'dec-m', type: 'markMission', inAt: null }),
+    ];
+    const en = decisionsTab(rows, ['attendance.decideApprove']);
+    expect(en).toContain('Rest day recorded');
+    expect(en).toContain('Substitute day recorded');
+    expect(en).toContain('Mission recorded');
+    expect(en).toContain(
+      `Substitute day recorded<span class="block text-xs text-slate-500">In place of <span dir="ltr">${formatDate('2026-12-05', 'en')}</span></span>`,
+    );
+
+    const ar = decisionsTab(rows, ['attendance.decideApprove'], 'ar');
+    expect(ar).toContain('تسجيل راحة');
+    expect(ar).toContain('تسجيل يوم بدل');
+    expect(ar).toContain('تسجيل مأمورية');
+    expect(ar).toContain('بدلًا من يوم');
+    expect(ar).toContain(`<span dir="ltr">${formatDate('2026-12-05', 'ar')}</span>`);
+  });
+});
+
+describe('the day statuses an outcome derives', () => {
+  it('names «بدل» and «مأمورية» on the sheet, in both languages', () => {
+    const rows = [
+      sheetRow({ employeeId: 'e-1', status: 'substituteDay', day: day({ status: 'substituteDay' }) }),
+      sheetRow({
+        employeeId: 'e-2',
+        employeeCode: 'EMP-0008',
+        status: 'mission',
+        day: day({ id: 'd-2', employeeId: 'e-2', status: 'mission' }),
+      }),
+    ];
+    const en = sheet({ permissions: ['attendance.view'], seed: seedSheet(rows) });
+    expect(en).toContain('Substitute day');
+    expect(en).toContain('Mission');
+    const ar = sheet({ locale: 'ar', permissions: ['attendance.view'], seed: seedSheet(rows) });
+    expect(ar).toContain('بدل');
+    expect(ar).toContain('مأمورية');
+    // The words come from those two rows, not from anything the sheet draws regardless.
+    const neither = sheet({ permissions: ['attendance.view'] });
+    expect(neither).not.toContain('Substitute day');
+    expect(neither).not.toContain('Mission');
+  });
+});
+
+describe('the day decision dialog', () => {
+  // `Dialog` portals to `document.body`, which this suite has none of; the portal is a stand-in
+  // above, and the body is lent only while these cases draw it.
+  beforeAll(() => {
+    (globalThis as Record<string, unknown>).document = { body: {} };
+  });
+  afterAll(() => {
+    delete (globalThis as Record<string, unknown>).document;
+  });
+
+  const dialog = (
+    locale: Locale = 'en',
+    chosen: { type?: string; substituteFor?: string; reason?: string } = {},
+    row: Partial<AttendanceSheetRowDto> = {},
+  ): string => {
+    // The dialog's own state, in the order it declares it: the type, then the replaced date, then
+    // the reason (both of those start empty, so the first empty seed is the date).
+    seeds.list = [
+      ...(chosen.type === undefined
+        ? []
+        : [{ when: (initial: unknown) => initial === 'markPresent', value: chosen.type }]),
+      ...(chosen.substituteFor === undefined && chosen.reason === undefined
+        ? []
+        : [
+            { when: (initial: unknown) => initial === '', value: chosen.substituteFor ?? '' },
+            { when: (initial: unknown) => initial === '', value: chosen.reason ?? '' },
+          ]),
+    ];
+    const html = render(<DayDecisionDialog row={sheetRow(row)} onClose={() => undefined} />, {
+      locale,
+    });
+    seeds.list = [];
+    return html;
+  };
+
+  /** The submit button's opening tag. */
+  const submitOf = (html: string, label: string): string =>
+    new RegExp(`<button[^>]*>(?:(?!<button).)*?${label}`, 'su').exec(html)?.[0].split('>')[0] ?? '';
+
+  it('offers the three outcomes beside the three decisions it already had', () => {
+    const en = dialog();
+    expect(en).toContain('<option value="markRest">Record a rest day</option>');
+    expect(en).toContain('<option value="markSubstitute">Record a substitute day</option>');
+    expect(en).toContain('<option value="markMission">Record a mission</option>');
+    const ar = dialog('ar');
+    expect(ar).toContain('<option value="markRest">تسجيل راحة</option>');
+    expect(ar).toContain('<option value="markSubstitute">تسجيل يوم بدل</option>');
+    expect(ar).toContain('<option value="markMission">تسجيل مأمورية</option>');
+  });
+
+  it('asks a «بدل» for the day it replaces, and for no times', () => {
+    const html = dialog('en', { type: 'markSubstitute' });
+    expect(html).toContain('type="date"');
+    expect(html).toContain('aria-label="In place of"');
+    expect(html).toContain('The day worked that this substitute day replaces.');
+    expect(html).not.toContain('type="time"');
+    // The row has device punches, which are kept: said before the outcome is recorded.
+    expect(html).toContain('This day already carries device punches.');
+    // Nothing chosen yet, so nothing can be sent.
+    expect(submitOf(html, 'Record the decision')).toContain('disabled=""');
+  });
+
+  it('says punches are kept only on a day that has some', () => {
+    // The nightly compute stores a row for a day nobody punched too, so a stored day is no
+    // evidence; the usual day for these outcomes is exactly that one.
+    for (const type of ['markAbsent', 'markRest', 'markSubstitute', 'markMission']) {
+      const quiet = dialog(
+        'en',
+        { type },
+        {
+          status: 'noRecord',
+          day: day({ status: 'noRecord', firstInAt: null, lastOutAt: null }),
+          punchCount: 0,
+        },
+      );
+      expect(quiet, type).not.toContain('This day already carries device punches.');
+      const punched = dialog('en', { type }, { punchCount: 1 });
+      expect(punched, type).toContain('This day already carries device punches.');
+    }
+  });
+
+  it('asks a rest day and a mission for no times and no date', () => {
+    for (const type of ['markRest', 'markMission']) {
+      const html = dialog('en', { type });
+      expect(html, type).not.toContain('type="time"');
+      expect(html, type).not.toContain('type="date"');
+    }
+  });
+
+  it('refuses a «بدل» in place of its own day, and accepts one in place of another', () => {
+    const same = dialog('en', {
+      type: 'markSubstitute',
+      substituteFor: TODAY,
+      reason: 'worked the holiday instead',
+    });
+    expect(same).toContain('A day cannot stand in for itself.');
+    expect(submitOf(same, 'Record the decision')).toContain('disabled=""');
+
+    const other = dialog('en', {
+      type: 'markSubstitute',
+      substituteFor: '2026-01-02',
+      reason: 'worked the holiday instead',
+    });
+    expect(other).not.toContain('A day cannot stand in for itself.');
+    expect(submitOf(other, 'Record the decision')).not.toContain('disabled=""');
+  });
 });
 
 describe('the regularization queue reflects the two-step chain', () => {
@@ -520,8 +728,7 @@ describe('the regularization queue reflects the two-step chain', () => {
       locale,
       permissions: ['attendance.decideRegularization'],
       path: '/attendance/regularizations',
-      seed: (qc) =>
-        qc.setQueryData(listKey('hr', 'attendancePendingRegularizations', {}), rows),
+      seed: (qc) => qc.setQueryData(listKey('hr', 'attendancePendingRegularizations', {}), rows),
     });
 
   it('shows both pending steps as awaiting a decision', () => {
@@ -607,7 +814,11 @@ describe('My Attendance is self-service only', () => {
 describe('the employee period', () => {
   const month = (
     rows: AttendanceEmployeeDayDto[],
-    options: { locale?: Locale; figures?: AttendanceEmployeeSummaryDto; permissions?: string[] } = {},
+    options: {
+      locale?: Locale;
+      figures?: AttendanceEmployeeSummaryDto;
+      permissions?: string[];
+    } = {},
   ): string =>
     render(<EmployeeMonthPage />, {
       locale: options.locale ?? 'en',
@@ -696,6 +907,23 @@ describe('the employee period', () => {
     expect(text).toContain('7:40');
   });
 
+  // The round-2 pictures caught «{{n}} يومًا» on the period picker: the preset was handed no
+  // days. They come from the window itself, a count in the reader's digits («الأرقام»).
+  it('names every period preset with its figure filled in, in the reader’s digits', () => {
+    for (const locale of ['ar', 'en'] as const) {
+      const html = month([resolved()], { locale });
+      expect(html).not.toContain('{{');
+      expect(html).toContain(translate(locale, 'attendance.period.last30', { n: LAST_N_DAYS }));
+      for (const key of ['thisMonth', 'lastMonth', 'custom'] as const)
+        expect(html).toContain(translate(locale, `attendance.period.${key}`));
+    }
+    expect(translate('ar', 'attendance.period.last30', { n: LAST_N_DAYS })).toBe('30 يومًا');
+    expect(translate('en', 'attendance.period.last30', { n: LAST_N_DAYS })).toBe('30 days');
+    const arabic = withReaderDigits('arab', () => month([resolved()], { locale: 'ar' }));
+    expect(arabic).toContain('٣٠ يومًا');
+    expect(arabic).not.toContain('{{');
+  });
+
   it('shows no figures at all until the server has sent them', () => {
     // A screen of zeros reads as «لم يحضر ولا يومًا», which is a claim about the person rather
     // than about a request still in flight.
@@ -717,19 +945,16 @@ describe('the employee period', () => {
       permissions: ['attendance.view'],
       path: `/attendance/employees/e-1?from=${past.from}&to=${past.to}`,
       seed: (qc) => {
-        qc.setQueryData(
-          listKey('hr', 'attendanceEmployeePeriod', { ...past, employeeId: 'e-1' }),
-          [
-            resolved({
-              date: '2026-10-05',
-              status: 'checkedIn',
-              firstInAt: '2026-10-05T07:20:00.000Z',
-              lastOutAt: null,
-              workedMinutes: 0,
-              lateMinutes: 0,
-            }),
-          ],
-        );
+        qc.setQueryData(listKey('hr', 'attendanceEmployeePeriod', { ...past, employeeId: 'e-1' }), [
+          resolved({
+            date: '2026-10-05',
+            status: 'checkedIn',
+            firstInAt: '2026-10-05T07:20:00.000Z',
+            lastOutAt: null,
+            workedMinutes: 0,
+            lateMinutes: 0,
+          }),
+        ]);
         qc.setQueryData(
           listKey('hr', 'attendanceEmployeeSummary', { employeeId: 'e-1', ...past }),
           summary({ ...past, incompleteDays: 1, avgWorkedMinutes: null, totalWorkedMinutes: 0 }),
@@ -749,16 +974,16 @@ describe('the employee period', () => {
   });
 
   it('offers the per-day decision only to a holder of attendance.decide', () => {
-    expect(month([resolved()], { permissions: ['attendance.view', 'attendance.decide'] })).toContain(
-      'Decide',
-    );
+    expect(
+      month([resolved()], { permissions: ['attendance.view', 'attendance.decide'] }),
+    ).toContain('Decide');
     expect(month([resolved()])).not.toContain('Decide');
   });
 
   it('offers the export only to a holder of attendance.export', () => {
-    expect(month([resolved()], { permissions: ['attendance.view', 'attendance.export'] })).toContain(
-      'Export CSV',
-    );
+    expect(
+      month([resolved()], { permissions: ['attendance.view', 'attendance.export'] }),
+    ).toContain('Export CSV');
     expect(month([resolved()])).not.toContain('Export CSV');
   });
 

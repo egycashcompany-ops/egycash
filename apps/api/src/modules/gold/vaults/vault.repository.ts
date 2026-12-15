@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { MAX_PAGE_SIZE, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
@@ -23,7 +23,7 @@ class GoldVaultRepository extends BaseRepository<GoldVaultDoc> {
    * deterministic.
    */
   async listInGoldOrder(params: {
-    filter: FilterQuery<GoldVaultDoc>;
+    filter: QueryFilter<GoldVaultDoc>;
     page: number;
     pageSize: number;
     scope?: ScopeSelector;

@@ -4173,7 +4173,7 @@ describe('the daily operations board — legacy /main_ops (B2)', () => {
     );
     const stamp = (id: unknown, set: Record<string, unknown>, unset?: Record<string, 1>) =>
       OperationsShipmentAssignmentModel.updateOne(
-        { _id: id },
+        { _id: id as mongoose.Types.ObjectId },
         unset === undefined ? { $set: set } : { $set: set, $unset: unset },
       ).exec();
     const deliveredOnBoard = async (): Promise<string | null | undefined> =>

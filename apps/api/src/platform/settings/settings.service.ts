@@ -12,6 +12,7 @@ import {
   type SettingDefinitionDto,
   type SettingScope,
   type SetSetting,
+  zod3Issues,
 } from '@ecms/contracts';
 import { BusinessRuleError, ForbiddenError, ValidationError } from '../../shared/errors';
 import {
@@ -32,22 +33,36 @@ import { SettingValueModel, type SettingValueDoc } from './setting-value.model';
 const CACHE_TTL_SECONDS = 60;
 
 /**
- * The type a definition reports, from the Zod type name (`ZodArray` → `array`); the settings screen
+ * The type a definition reports, from the Zod node (`z.array(…)` → `array`); the settings screen
  * picks its editor from it. A refinement (`.refine`, `.superRefine`) only checks a value of the
  * type it wraps, so it reports that type: a list refused for a duplicate is still edited as a list.
  * A transform or a preprocess changes what is stored, and reports itself (`effects`, read-only on
  * the screen).
+ *
+ * The names are zod 3's type names without `Zod`, lowercased, as the screen has always received
+ * them. Zod 4 (2026-12) names most nodes the same; where it does not, the zod 3 name is given back:
+ * a refinement is a check on the schema itself (so it already reports its type), a transform or a
+ * preprocess is a pipe into or out of a transform (zod 3's `effects`), a `.pipe()` between two
+ * schemas was `pipeline`, a `.prefault()` was a `default`, and a union keyed by a discriminator was
+ * a `discriminatedunion`.
  */
 const typeOf = (schema: ZodTypeAny): string => {
-  // Zod keeps the type name in _def; the public API has no accessor for it.
-  const def = schema._def as {
-    typeName?: string;
-    effect?: { type?: string };
-    schema?: ZodTypeAny;
+  // Zod keeps the node in _zod.def; the public API has no accessor for it.
+  const def = schema._zod.def as {
+    type: string;
+    in?: ZodTypeAny;
+    out?: ZodTypeAny;
+    discriminator?: string;
   };
-  const refined = def.typeName === 'ZodEffects' && def.effect?.type === 'refinement';
-  if (refined && def.schema !== undefined) return typeOf(def.schema);
-  return (def.typeName ?? 'unknown').replace(/^Zod/, '').toLowerCase();
+  if (def.type === 'pipe') {
+    const isTransform = (side: ZodTypeAny | undefined): boolean =>
+      side?._zod.def.type === 'transform';
+    return isTransform(def.in) || isTransform(def.out) ? 'effects' : 'pipeline';
+  }
+  if (def.type === 'union' && def.discriminator !== undefined) return 'discriminatedunion';
+  if (def.type === 'transform') return 'effects';
+  if (def.type === 'prefault') return 'default';
+  return def.type;
 };
 
 export interface SettingSubject {
@@ -254,7 +269,7 @@ class SettingsService {
     const parsed = declaration.schema.safeParse(input.value);
     if (!parsed.success) {
       throw new BusinessRuleError(
-        `Invalid value for ${input.key}: ${parsed.error.issues[0]?.message ?? 'type mismatch'}`,
+        `Invalid value for ${input.key}: ${zod3Issues(parsed.error.issues)[0]?.message ?? 'type mismatch'}`,
         ErrorCodes.SETTING_INVALID_VALUE,
       );
     }
@@ -268,7 +283,7 @@ class SettingsService {
       {
         $set: { value: parsed.data, updatedBy: new Types.ObjectId(ctx.userId) },
       },
-      { upsert: true, new: false },
+      { upsert: true, returnDocument: 'before' },
     )
       .lean()
       .exec();

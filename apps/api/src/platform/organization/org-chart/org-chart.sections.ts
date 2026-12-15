@@ -242,7 +242,7 @@ export const chartSections = {
       const updated = await SectionCatalogModel.findOneAndUpdate(
         { _id: new Types.ObjectId(sectionCatalogId), __v: input.version, isDeleted: false },
         { $set: { name: input.name, updatedBy: actor }, $inc: { __v: 1 } },
-        { session, new: true },
+        { session, returnDocument: 'after' },
       ).exec();
       if (updated === null) throw new StaleDocumentError();
       // Every row of the group follows, linked or not — an unlinked member left on the old name would
@@ -303,7 +303,7 @@ export const chartSections = {
       const touched = await SectionCatalogModel.findOneAndUpdate(
         { _id: new Types.ObjectId(sectionCatalogId), __v: input.version, isDeleted: false },
         { $set: { updatedBy: actor }, $inc: { __v: 1 } },
-        { session, new: true },
+        { session, returnDocument: 'after' },
       ).exec();
       if (touched === null) throw new StaleDocumentError();
       const stopping = found.section.rows.filter((row) => row.status === 'active');

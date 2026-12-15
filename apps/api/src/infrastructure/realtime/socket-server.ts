@@ -24,7 +24,8 @@ const RELAY_CHANNEL = 'ecms:realtime:relay';
 const RelayMessageSchema = z.object({
   room: z.string(),
   event: z.string(),
-  payload: z.unknown(),
+  // Optional: zod 3 let an `unknown` key be absent; zod 4 requires it unless optional.
+  payload: z.unknown().optional(),
   originId: z.string(),
 });
 

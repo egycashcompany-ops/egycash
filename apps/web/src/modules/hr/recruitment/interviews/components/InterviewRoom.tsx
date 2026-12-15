@@ -20,7 +20,15 @@ import { type ApplicantDto, type FileDto, type InterviewDto, type Locale } from 
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
 import { cn } from '../../../../../shared/lib/cn';
-import { formatDate, governorateLabel, localized } from '../../../../../shared/lib/format';
+import {
+  formatAmount,
+  formatDate,
+  governorateLabel,
+  localized,
+  formatNumber,
+  toReaderDigits,
+  toReaderNumeral,
+} from '../../../../../shared/lib/format';
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Spinner } from '../../../../../shared/ui/Spinner';
 import { initialOf } from '../../../../../shared/ui/Portrait';
@@ -58,6 +66,7 @@ const yearOf = (d: string | null | undefined): string => (d == null || d === '' 
 // ── Live clock ───────────────────────────────────────────────────────────────
 
 const useElapsed = (since: string | null, running: boolean): string | null => {
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!running) return;
@@ -70,7 +79,7 @@ const useElapsed = (since: string | null, running: boolean): string | null => {
   const m = Math.floor((secs % 3600) / 60);
   const s = secs % 60;
   const pad = (n: number): string => String(n).padStart(2, '0');
-  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+  return toReaderDigits(h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`, locale);
 };
 
 /** Running: one chip — a pulsing dot, «in progress» and the time since it started. Otherwise the plain status badge. */
@@ -105,6 +114,7 @@ export const RoomHero = ({
   applicant: ApplicantDto | undefined;
 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const { data: files = [] } = useApplicantAttachments(applicant?.id ?? '');
   const portrait = files.find((f) => cardSideOf(f) === 'portrait') ?? null;
   const photo = useFileUrl(portrait?.id ?? applicant?.photoFileId ?? null);
@@ -135,7 +145,8 @@ export const RoomHero = ({
           </div>
           {avg !== null && (
             <span className="absolute -bottom-2.5 start-1/2 inline-flex -translate-x-1/2 items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-bold text-slate-900 shadow rtl:translate-x-1/2">
-              <StarIcon className="h-3 w-3 fill-slate-900" /> {avg.toFixed(1)}
+              <StarIcon className="h-3 w-3 fill-slate-900" />{' '}
+              {formatNumber(avg, locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
             </span>
           )}
         </figure>
@@ -207,7 +218,7 @@ export const FactBento = ({ applicant }: { applicant: ApplicantDto }): JSX.Eleme
         value={
           age === null ? '—' : (
             <span className="text-4xl font-black leading-none text-brand-600 dark:text-brand-400">
-              {age}
+              {toReaderNumeral(age, locale)}
               <span className="ms-1 text-sm font-bold text-slate-400">{t('interviews.room.yrs')}</span>
             </span>
           )
@@ -262,7 +273,8 @@ const questionsFor = (
   const home = homeOf(a, locale);
   if (home !== null && a.placementLabel.branch !== null) q.push(t('interviews.ask.commute', { home, branch: a.placementLabel.branch }));
   if (a.military !== null && (a.military.status === 'postponed' || a.military.status === 'serving')) q.push(t('interviews.ask.military'));
-  if (a.expectedSalary !== null) q.push(t('interviews.ask.salary', { amount: a.expectedSalary.amount.toLocaleString(locale === 'ar' ? 'ar-EG' : 'en-US') }));
+  // Money: Latin digits for every reader, whatever «الأرقام» says.
+  if (a.expectedSalary !== null) q.push(t('interviews.ask.salary', { amount: formatAmount(a.expectedSalary.amount, locale) }));
   if (!a.willingToShiftWork) q.push(t('interviews.ask.shifts'));
   q.push(t('interviews.ask.whyUs'));
   return q.slice(0, 6);
@@ -282,7 +294,8 @@ export const AskAbout = ({ applicant }: { applicant: ApplicantDto }): JSX.Elemen
           <p className="mt-0.5 text-xs text-slate-500">{t('interviews.ask.subtitle')}</p>
         </div>
         <p className="font-figures text-lg font-bold tabular-nums text-slate-900 dark:text-slate-100" dir="ltr">
-          {done.size}<span className="text-slate-300 dark:text-slate-600">/{questions.length}</span>
+          {toReaderNumeral(done.size, locale)}
+            <span className="text-slate-300 dark:text-slate-600">/{toReaderNumeral(questions.length, locale)}</span>
         </p>
       </div>
       <div className="mt-3 h-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -314,7 +327,7 @@ export const AskAbout = ({ applicant }: { applicant: ApplicantDto }): JSX.Elemen
                       : 'bg-slate-100 text-slate-500 group-hover:bg-brand-50 group-hover:text-brand-700 dark:bg-slate-800 dark:text-slate-400',
                   )}
                 >
-                  {asked ? '✓' : String(i + 1).padStart(2, '0')}
+                  {asked ? '✓' : toReaderDigits(String(i + 1).padStart(2, '0'), locale)}
                 </span>
                 <span
                   className={cn(
@@ -498,7 +511,7 @@ export const DocumentWall = ({ applicantId }: { applicantId: string }): JSX.Elem
     <section className={cn(SHEET, 'p-5')}>
       <div className="mb-5 flex items-center gap-2">
         <h3 className={TITLE}>{t('interviews.brief.documents')}</h3>
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500 dark:bg-slate-800">{docs.length}</span>
+        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500 dark:bg-slate-800">{toReaderNumeral(docs.length, locale)}</span>
       </div>
       {loading ? (
         <div className="grid place-items-center py-8"><Spinner /></div>

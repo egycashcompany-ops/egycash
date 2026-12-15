@@ -114,7 +114,7 @@ import { useAppSelector } from '../../../store';
 import { BOARD_FRAME, BOARD_TABLE_FILL } from '../../fleet/components/board-scroll';
 import { DARK_FILTER_BAR, pickOne } from '../../fleet/components/dark-filter-bar';
 import { FILTER_ICON, FilterWithIcon } from '../../fleet/components/FilterWithIcon';
-import { FleetPager } from '../../fleet/components/FleetPager';
+import { NumberedPager } from '../../../shared/ui/NumberedPager';
 import { BoardIcon, NUM, PATH } from '../../fleet/components/FuelCardBoard';
 import { ACTION_GROUP, PRESSED, actionTone } from '../../fleet/components/row-actions-look';
 import { SquarePenIcon, Trash2Icon } from '../../fleet/components/row-action-icons';
@@ -163,7 +163,7 @@ import {
   pageOfRows,
   type HistoryRange,
 } from '../lib/shipment-history';
-import { shipmentCaption } from '../lib/shipment-log';
+import { readerStamp, shipmentCaption } from '../lib/shipment-log';
 import { looseNumberOf, vanCodeText } from '../lib/van-name';
 import {
   DeliveryStatusBadge,
@@ -988,12 +988,14 @@ export const ShipmentsBoard = <T extends OperationsDayBoardShipmentDto>({
           {row.shipmentType === 'secured' && !secured ? (
             <>
               <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
-                {row.collectionDate.slice(0, 10)}
+                {readerStamp(row.collectionDate.slice(0, 10))}
               </div>
-              <div>{row.deliveryDate?.slice(0, 10) ?? '—'}</div>
+              <div>
+                {row.deliveryDate === null ? '—' : readerStamp(row.deliveryDate.slice(0, 10))}
+              </div>
             </>
           ) : (
-            row.collectionDate.slice(0, 10)
+            readerStamp(row.collectionDate.slice(0, 10))
           )}
         </div>
       ),
@@ -1007,7 +1009,7 @@ export const ShipmentsBoard = <T extends OperationsDayBoardShipmentDto>({
           row.deliveryDate === null ? (
             DASH
           ) : (
-            <span className={FIGURE}>{row.deliveryDate.slice(0, 10)}</span>
+            <span className={FIGURE}>{readerStamp(row.deliveryDate.slice(0, 10))}</span>
           );
         // The page's mark under it, where it has one («صرف الخزينة»: late, or due today).
         const note = deliveryNote?.(row);
@@ -1744,9 +1746,10 @@ export const ShipmentsBoard = <T extends OperationsDayBoardShipmentDto>({
               />
             </div>
             {shown !== null && shown.meta.totalItems > 0 && (
-              // The Fleet boards' pager, one slim line under the table so the rows get the height.
+              // The boards' numbered pager (the one the Fleet boards wear), one slim line under the
+              // table so the rows get the height. Its figures are in the reader's digits.
               <div className="shrink-0 [&>div]:!py-0" data-shipments-pager="true">
-                <FleetPager
+                <NumberedPager
                   meta={shown.meta}
                   pageSizeOptions={HISTORY_PAGE_SIZES}
                   onPageChange={(next) => setPaging({ view, page: next, size: paging.size })}

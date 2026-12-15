@@ -170,6 +170,12 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'That day has passed — its board is a record, view only. Plan today or a later day.',
     ATM_MAIL_POLL_BUSY:
       'A reading of the mailbox is already running — its result appears under «Last reading» in a moment.',
+    // «فحص الآن» on «البرمجيات والإصدارات» while a check is waiting or running: the page follows that
+    // check and shows its result, so the refusal promises exactly that.
+    SOFTWARE_STACK_CHECK_BUSY: 'A check is already running — its result appears here in a moment.',
+    // The scheduled task is paused: the operator turned the check off, so the refusal says where.
+    SOFTWARE_STACK_CHECK_PAUSED:
+      'The software check is paused in the scheduled tasks. It runs again once the task is resumed.',
     // «عداد الطابعة» (IT consumables, 2026-11-19): a toner goes onto a printer with its counter. The
     // issue and «تعديل الجهاز» word each on the line's own field, with the figures (`details`);
     // these are the same refusals without them, wherever else they surface.
@@ -195,7 +201,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     IT_EMPLOYEE_TASK_NOT_AWAITING:
       'Not every assignee has finished yet — the task is confirmed or returned only once they all have.',
     IT_EMPLOYEE_TASK_SELF_ASSIGN:
-      'A task is never given to the person who gives it — take yourself, or the task’s creator, off the assignees.',
+      'Only the person who gave this task may add themselves to it — take yourself off the assignees.',
     IT_EMPLOYEE_TASK_NOT_ASSIGNABLE:
       'Someone chosen cannot be given tasks: their account is not an active employee login, or cannot open employee tasks.',
     IT_EMPLOYEE_TASK_NOT_IT_STAFF:
@@ -252,9 +258,23 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     // Compliance and Risks — the files page's refusals (compliance-files-design.md §8).
     COMPLIANCE_FOLDER_NAME_TAKEN: 'Another folder already has this name — choose a different one.',
     COMPLIANCE_VIEWER_INVALID:
-      'A folder is shared only with employees who have an active account — someone chosen does not.',
+      'A folder is shared only with people who work for the company — someone chosen has left.',
     COMPLIANCE_FILE_CONTENT_MISMATCH:
       'This file is not what its name says — a renamed picture, perhaps. Save it as a real PDF, Word or Excel file and try again.',
+    // Status officers — an officer's refusals (attendance-status-officers-design.md §4.5), in the
+    // words of §4.10. Worded once here: the officer's dialog shows them in its alert box, and so
+    // does any other surface they reach.
+    STATUS_OFFICER_NOT_ELIGIBLE:
+      'Your login is not linked to a serving employee, so you cannot set statuses.',
+    STATUS_OFFICER_NOT_COVERED: 'This employee is not in your groups.',
+    STATUS_OFFICER_GROUP_NOT_YOURS: 'This group is not one of yours.',
+    STATUS_OFFICER_OWN_DAY: 'You cannot set the status of your own day.',
+    STATUS_OFFICER_DAY_OUT_OF_RANGE: 'This day is outside the period you can settle.',
+    STATUS_OFFICER_DAY_FROZEN: 'This day was frozen for payroll.',
+    STATUS_OFFICER_DAY_SETTLED: 'This day already has a status.',
+    STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW:
+      'Leave cannot be recorded for this day: it is further back than you may decide alone.',
+    STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED: 'This leave type cannot be recorded here.',
     RATE_LIMITED: 'Too many requests — please slow down.',
     // The server's own sentence names the file category's internal key («…for category
     // administration-supplier-documents»), so no reader is ever shown it.
@@ -376,6 +396,9 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     OPERATIONS_CREW_DAY_IN_PAST:
       'هذا اليوم قد مضى — لوحته سجل للعرض فقط. خطِّط لليوم أو ليوم لاحق.',
     ATM_MAIL_POLL_BUSY: 'تجري الآن قراءة للبريد — ستظهر نتيجتها في «آخر قراءة» بعد لحظات.',
+    SOFTWARE_STACK_CHECK_BUSY: 'يجري فحص الآن — ستظهر نتيجته هنا بعد لحظات.',
+    SOFTWARE_STACK_CHECK_PAUSED:
+      'فحص البرمجيات متوقف مؤقتًا في المهام المجدولة، ولا يعمل إلا بعد استئناف المهمة.',
     IT_CONSUMABLE_COUNTER_REQUIRED:
       'هذا الصنف يتطلب عداد الطابعة: حدِّد الطابعة التي يُركَّب عليها وقراءة عدادها، حبارة واحدة في كل سطر.',
     IT_CONSUMABLE_COUNTER_BELOW_PREVIOUS:
@@ -394,7 +417,7 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     IT_EMPLOYEE_TASK_NOT_AWAITING:
       'لم ينهِ جميع المكلَّفين المهمة بعد — ولا تُؤكَّد المهمة أو تُعاد إلا بعد أن ينهوها جميعًا.',
     IT_EMPLOYEE_TASK_SELF_ASSIGN:
-      'لا تُسنَد المهمة إلى من يسندها — احذف نفسك، أو منشئ المهمة، من المكلَّفين.',
+      'لا يضيف نفسه إلى المهمة إلا من أسندها — احذف نفسك من المكلَّفين.',
     IT_EMPLOYEE_TASK_NOT_ASSIGNABLE:
       'لا يمكن إسناد مهام إلى أحد من اخترتهم: فحسابه ليس حساب موظف نشطًا، أو لا يملك صلاحية عرض مهمات الموظفين.',
     IT_EMPLOYEE_TASK_NOT_IT_STAFF:
@@ -436,9 +459,19 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'لا يجوز لك المشاركة في هذا القرار: فأنت من قدّم هذا المستند أو أرسله للاعتماد، أو سبق أن بتَّ في مستوى آخر من مستويات اعتماده في هذه الجولة.',
     COMPLIANCE_FOLDER_NAME_TAKEN: 'يوجد مجلد آخر بهذا الاسم — اختر اسمًا غيره.',
     COMPLIANCE_VIEWER_INVALID:
-      'لا يُشارَك المجلد إلا مع موظفين لهم حساب نشط، وبين من اخترتهم من ليس له حساب نشط.',
+      'لا يُشارَك المجلد إلا مع موظفين يعملون بالشركة، وبين من اخترتهم من ترك العمل.',
     COMPLIANCE_FILE_CONTENT_MISMATCH:
       'محتوى هذا الملف لا يطابق امتداده — ربما صورة غُيِّر اسمها. احفظه ملف PDF أو Word أو Excel حقيقيًا ثم أعد المحاولة.',
+    STATUS_OFFICER_NOT_ELIGIBLE: 'حسابك غير مرتبط بموظف على رأس العمل، فلا يمكنك تحديد المواقف.',
+    STATUS_OFFICER_NOT_COVERED: 'هذا الموظف ليس ضمن مجموعاتك.',
+    STATUS_OFFICER_GROUP_NOT_YOURS: 'هذه المجموعة ليست من مجموعاتك.',
+    STATUS_OFFICER_OWN_DAY: 'لا يمكنك تحديد موقف يومك.',
+    STATUS_OFFICER_DAY_OUT_OF_RANGE: 'هذا اليوم خارج الفترة المتاحة.',
+    STATUS_OFFICER_DAY_FROZEN: 'جُمّد هذا اليوم للرواتب.',
+    STATUS_OFFICER_DAY_SETTLED: 'هذا اليوم له موقف بالفعل.',
+    STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW:
+      'لا يمكن تسجيل إجازة لهذا اليوم، فهو أقدم من الأيام التي تبتّ فيها منفردًا.',
+    STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED: 'لا يمكن تسجيل هذا النوع من الإجازات من هنا.',
     RATE_LIMITED: 'طلبات كثيرة جدًا — يُرجى التمهّل.',
     FILE_TYPE_NOT_ALLOWED: 'هذا النوع من الملفات غير مقبول هنا.',
     FILE_TOO_LARGE: 'هذا الملف كبير جدًا.',

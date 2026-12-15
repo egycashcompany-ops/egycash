@@ -138,7 +138,7 @@ export const ScheduleDialog = ({ server, onClose, t }: { server: ItFpServerDto |
           </fieldset>
           <Switch label={t('it.fp.sched.reconnect')} checked={onReconnect} onChange={(e) => setOnReconnect(e.target.checked)} />
           <Switch label={t('it.fp.sched.live')} checked={live} onChange={(e) => setLive(e.target.checked)} />
-          {server !== null && !server.online && <p className="text-sm text-red-600 dark:text-red-400">{t('it.fp.sched.offline', { server: server.name })}</p>}
+          {server !== null && !server.online && <p className="fp-bad text-sm">{t('it.fp.sched.offline', { server: server.name })}</p>}
         </div>
       )}
     </Dialog>

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { utf16Max } from '../common/zod-compat.js';
 
 // Secret storage — the seam between "a module needs to store a secret" and "where secrets live"
 // (A-4.1). A PLATFORM capability, like crypto and automation providers before it.
@@ -21,7 +22,7 @@ import { z } from 'zod';
  */
 export const SecretRefSchema = z.object({
   /** Which store produced this and must be asked to read it back. */
-  provider: z.string().min(1).max(40),
+  provider: z.string().min(1).check(utf16Max(40)),
   /**
    * The key/version this secret is currently bound to, in the CLEAR — `null` when the backend
    * rotates on its own schedule and ECMS has nothing to drive.
@@ -30,9 +31,10 @@ export const SecretRefSchema = z.object({
    * query, and a rotation sweep that must decrypt to discover what needs rotating is a rotation
    * sweep nobody runs.
    */
-  keyId: z.string().min(1).max(64).nullable(),
+  keyId: z.string().min(1).check(utf16Max(64)).nullable(),
   /** Provider-owned payload. Opaque to every caller. */
-  ref: z.unknown(),
+  // Optional: zod 3 let an `unknown` key be absent; zod 4 requires it unless optional.
+  ref: z.unknown().optional(),
 });
 export type SecretRef = z.infer<typeof SecretRefSchema>;
 

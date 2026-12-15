@@ -227,7 +227,7 @@ class RecruitmentWorkflowEngine {
 
     try {
       const record = await input.binding.model
-        .findOneAndUpdate(filter, { $setOnInsert: setOnInsert }, { new: true, upsert: true, session: session ?? null })
+        .findOneAndUpdate(filter, { $setOnInsert: setOnInsert }, { returnDocument: 'after', upsert: true, session: session ?? null })
         .lean<T>()
         .exec();
       // The upsert either inserted or matched a row created by a racing request.
@@ -325,7 +325,7 @@ class RecruitmentWorkflowEngine {
           },
           $inc: { __v: 1 },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .lean<T>()
       .exec();
@@ -412,7 +412,7 @@ class RecruitmentWorkflowEngine {
           },
           $inc: { __v: 1 },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .lean<ApplicantLike>()
       .exec();
@@ -514,7 +514,7 @@ class RecruitmentWorkflowEngine {
           },
           $inc: { __v: 1 },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .lean<T>()
       .exec();

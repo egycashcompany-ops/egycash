@@ -18,6 +18,10 @@ import {
   type DrivingTestGrade,
   HrEvaluationBatchEvents,
   type AddBatchItems,
+  type AddBatchManualEntry,
+  type AuditAction,
+  type BatchManualEntryAct,
+  type BatchManualEntryActivityDto,
   type BulkActionResultDto,
   type BulkBatchItems,
   type BulkEvaluationBatches,
@@ -29,6 +33,7 @@ import {
   type ListBatchCandidatesQuery,
   type ListEvaluationBatchesQuery,
   MAX_PAGE_SIZE,
+  maskNationalId,
   type Paginated,
   type SetBatchItemAddress,
   type SetBatchItemMotherName,
@@ -53,6 +58,7 @@ import {
   emptyPackage,
   type BatchCounts,
   type BatchItem,
+  type BatchManualEntry,
   type EvaluationBatchDoc,
 } from './evaluation-batch.model';
 import { formatAddress } from './batch-form-fields';
@@ -62,6 +68,41 @@ import {
 } from './evaluation-batch.repository';
 
 const entityRef = (id: string) => ({ moduleId: 'hr', entityType: 'evaluationBatch', entityId: id });
+
+/**
+ * The tag a hand-added person's card is filed with, beside `entry:<entryId>`. The card stays filed
+ * under the batch after the person is taken off the list, so «is it a current entry's card» alone
+ * would hand a removed person's card to anyone who can see the batch; the tag keeps it behind
+ * `securityCheck.viewIdCard` for good (`recruitment-files.ts`).
+ */
+export const MANUAL_CARD_TAG = 'manualEntryCard';
+export const manualCardEntryTag = (entryId: string): string => `entry:${entryId}`;
+
+/** The audit verb of each act on the hand-added list, and back. */
+const MANUAL_ENTRY_ACTIONS: Record<BatchManualEntryAct, AuditAction> = {
+  added: 'batchManualEntryAdded',
+  removed: 'batchManualEntryRemoved',
+  cardViewed: 'batchManualEntryCardViewed',
+};
+
+/** How many acts the batch page's «السجل» shows — the latest, newest first. */
+export const MANUAL_ENTRY_ACTIVITY_LIMIT = 50;
+
+/**
+ * One act on the hand-added list, as the trail keeps it: the batch code, the entry, the name and
+ * the national ID MASKED here, at write time — the whole number never reaches the audit store. Who
+ * and when are the row's own actor and instant.
+ */
+const manualEntryChanges = (
+  code: string,
+  entryId: string,
+  entry: Pick<BatchManualEntry, 'name' | 'nationalId'> | null,
+): { field: string; old: null; new: string | null }[] => [
+  { field: 'batchCode', old: null, new: code },
+  { field: 'entryId', old: null, new: entryId },
+  { field: 'name', old: null, new: entry?.name ?? null },
+  { field: 'nationalIdMasked', old: null, new: entry === null ? null : maskNationalId(entry.nationalId) },
+];
 
 /** The one phase whose printed form carries a mother's name (see `evaluation-batch-package.ts`). */
 const SECURITY_CHECK_PHASE_KEY = 'securityCheck';
@@ -614,6 +655,185 @@ class EvaluationBatchService {
       returnedAt,
     });
     return after;
+  }
+
+  // ── Manual entries (security check only) ──────────────────────────────────
+
+  /**
+   * Put a person on THIS list by hand. Nothing outside the batch is touched: no applicant is
+   * created, no evaluation opened, no timeline written — the entry exists to be printed. An issued
+   * batch has its list rebuilt so the PDF carries the new row and card page.
+   */
+  async addManualEntry(
+    ctx: AuthContext,
+    id: string,
+    input: AddBatchManualEntry,
+    card: UploadedBinary | null,
+    scope: ScopeSelector,
+  ): Promise<EvaluationBatchDoc> {
+    const before = await evaluationBatchRepository.getById(id, scope);
+    if (before.phaseKey !== SECURITY_CHECK_PHASE_KEY) {
+      throw new BusinessRuleError('only a security check list takes people added by hand');
+    }
+    this.assertNotTerminal(before);
+    if (card !== null && !card.mime.startsWith('image/')) {
+      throw new ValidationError([{ field: 'file', code: 'INVALID', message: 'the card must be a photo' }]);
+    }
+    const nationalId = input.nationalId;
+    const duplicate =
+      (before.manualEntries ?? []).some((e) => e.nationalId === nationalId) ||
+      before.items.some((i) => i.result !== 'voided' && i.nationalId === nationalId);
+    if (duplicate) {
+      throw new ValidationError([
+        { field: 'nationalId', code: 'DUPLICATE', message: 'this national ID is already on the list' },
+      ]);
+    }
+    const entryId = new Types.ObjectId();
+    const file =
+      card === null
+        ? null
+        : await fileService.upload(
+            ctx,
+            {
+              moduleId: 'hr',
+              entityType: 'evaluationBatch',
+              entityId: id,
+              categoryId: await resolveEvaluationBatchCategoryId(),
+              displayName: `${before.code} card — ${input.name}`,
+              visibility: 'private',
+              // Marks the file as a hand-added person's card for good — see `MANUAL_CARD_TAG`.
+              tags: [MANUAL_CARD_TAG, manualCardEntryTag(String(entryId))],
+            },
+            card,
+          );
+    const entry = {
+      _id: entryId,
+      name: input.name.trim(),
+      position: input.position === undefined || input.position.trim() === '' ? null : input.position.trim(),
+      nationalId,
+      address: input.address.trim(),
+      motherName: input.motherName.trim(),
+      cardFileId: file === null ? null : file._id,
+      addedBy: new Types.ObjectId(ctx.userId),
+      addedAt: new Date(),
+    };
+    const rebuild = before.status === 'issued';
+    const after = await evaluationBatchRepository.updateById(
+      id,
+      {
+        manualEntries: [...(before.manualEntries ?? []), entry],
+        ...(rebuild ? { 'package.status': 'queued', 'package.error': null } : {}),
+      },
+      { by: ctx.userId, version: input.version, scope },
+    );
+    await auditService.record({
+      entityRef: entityRef(id),
+      action: MANUAL_ENTRY_ACTIONS.added,
+      changes: manualEntryChanges(before.code, String(entry._id), entry),
+    });
+    if (rebuild) {
+      await emit(
+        HrEvaluationBatchEvents.BatchGenerated,
+        { batchId: id, code: before.code },
+        { reliable: true, actorId: ctx.userId },
+      );
+    }
+    return after;
+  }
+
+  /** Take a hand-added person off the list (the card file stays filed under the batch). */
+  async removeManualEntry(
+    ctx: AuthContext,
+    id: string,
+    entryId: string,
+    version: number,
+    scope: ScopeSelector,
+  ): Promise<EvaluationBatchDoc> {
+    const before = await evaluationBatchRepository.getById(id, scope);
+    this.assertNotTerminal(before);
+    const entry = (before.manualEntries ?? []).find((e) => String(e._id) === entryId);
+    if (entry === undefined) throw new NotFoundError('no such person on this list');
+    const rebuild = before.status === 'issued';
+    const after = await evaluationBatchRepository.updateById(
+      id,
+      {
+        manualEntries: before.manualEntries.filter((e) => String(e._id) !== entryId),
+        ...(rebuild ? { 'package.status': 'queued', 'package.error': null } : {}),
+      },
+      { by: ctx.userId, version, scope },
+    );
+    await auditService.record({
+      entityRef: entityRef(id),
+      action: MANUAL_ENTRY_ACTIONS.removed,
+      changes: manualEntryChanges(before.code, entryId, entry),
+    });
+    if (rebuild) {
+      await emit(
+        HrEvaluationBatchEvents.BatchGenerated,
+        { batchId: id, code: before.code },
+        { reliable: true, actorId: ctx.userId },
+      );
+    }
+    return after;
+  }
+
+  /**
+   * A hand-added person's card was opened (`recruitment-files.ts`, after its permission check).
+   * Recorded every time, the `medicalRecordRead` rule: a photo of somebody's ID cannot be un-seen.
+   * `entry` is null for a person since taken off the list — the row still says which entry it was.
+   */
+  async recordManualCardViewed(
+    batch: Pick<EvaluationBatchDoc, '_id' | 'code'>,
+    entryId: string | null,
+    entry: Pick<BatchManualEntry, 'name' | 'nationalId'> | null,
+  ): Promise<void> {
+    await auditService.record({
+      entityRef: entityRef(String(batch._id)),
+      action: MANUAL_ENTRY_ACTIONS.cardViewed,
+      changes: manualEntryChanges(batch.code, entryId ?? '', entry),
+    });
+  }
+
+  /**
+   * The batch page's «السجل»: who added, removed or opened the card of whom, newest first. Read
+   * from the audit trail by entity and act, as the audit screen reads it (masked, actor as they
+   * were then). The caller has already been checked against the batch's view rule.
+   */
+  async manualEntryActivity(id: string): Promise<BatchManualEntryActivityDto[]> {
+    const acts = Object.entries(MANUAL_ENTRY_ACTIONS) as [BatchManualEntryAct, AuditAction][];
+    const pages = await Promise.all(
+      acts.map(([, action]) =>
+        auditService.listAuditLogs({
+          page: 1,
+          pageSize: MANUAL_ENTRY_ACTIVITY_LIMIT,
+          sortDir: 'desc',
+          moduleId: 'hr',
+          entityType: 'evaluationBatch',
+          entityId: id,
+          action,
+        }),
+      ),
+    );
+    const actOf = new Map(acts.map(([act, action]) => [action, act]));
+    return pages
+      .flatMap((page) => page.items.map((doc) => auditService.toAuditDto(doc)))
+      .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.id.localeCompare(a.id)))
+      .slice(0, MANUAL_ENTRY_ACTIVITY_LIMIT)
+      .map((row) => {
+        const value = (field: string): string | null => {
+          const found = row.changes.find((c) => c.field === field)?.new;
+          return typeof found === 'string' && found !== '' ? found : null;
+        };
+        return {
+          id: row.id,
+          act: actOf.get(row.action) ?? 'added',
+          entryId: value('entryId'),
+          name: value('name'),
+          nationalIdMasked: value('nationalIdMasked'),
+          actor: row.actorSnapshot,
+          at: row.at,
+        };
+      });
   }
 
   // ── Decisions ─────────────────────────────────────────────────────────────

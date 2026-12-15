@@ -42,6 +42,7 @@ export const toLeaveRequestDto = (
   actualReturnDate: doc.actualReturnDate === null ? null : dateOnlyIso(doc.actualReturnDate),
   statusDriveOutcome: doc.statusDriveOutcome,
   cancelReason: doc.cancelReason,
+  recordedBy: doc.recordedBy ?? null,
   createdBy: doc.createdBy === null ? '' : String(doc.createdBy),
   version: doc.__v,
   createdAt: doc.createdAt.toISOString(),

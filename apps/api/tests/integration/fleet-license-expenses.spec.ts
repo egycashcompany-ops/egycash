@@ -8,6 +8,7 @@ import request from 'supertest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import {
+  type AuditAction,
   CreateFleetCatalogItemSchema,
   CreateFleetCustodySettlementSchema,
   CreateFleetLicenseExpenseSchema,
@@ -386,7 +387,7 @@ describe('«طريقة الصرف» and «امسح بند انا ضيفته» �
     expect(seeded, 'a seeded item').not.toBeNull();
     return seeded!;
   };
-  const auditOf = (entityId: string, action: string) =>
+  const auditOf = (entityId: string, action: AuditAction) =>
     AuditLogModel.find({
       'entityRef.moduleId': 'fleet',
       'entityRef.entityType': 'catalogItem',

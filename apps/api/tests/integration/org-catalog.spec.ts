@@ -496,7 +496,7 @@ describe('the migration, against real rows', () => {
       .lean()
       .exec();
     expect(String(entry?.departmentCatalogId)).toBe(String(departmentEntry?._id));
-    expect(await SectionModel.countDocuments({ catalogId: entry?._id })).toBe(2);
+    expect(await SectionModel.countDocuments({ catalogId: entry?._id as Types.ObjectId })).toBe(2);
   });
 
   /**
@@ -757,7 +757,7 @@ describe('the migration, against real rows', () => {
       expect(report.englishKept).toEqual([{ code: 'DEP-8101', name: 'الحركة', en: 'Fleet' }]);
       const entry = await DepartmentCatalogModel.findOne({ isDeleted: false }).lean().exec();
       expect(entry?.name).toEqual({ ar: 'الحركة', en: 'Fleet' });
-      expect(await DepartmentModel.countDocuments({ catalogId: entry?._id, 'name.en': 'Fleet' })).toBe(2);
+      expect(await DepartmentModel.countDocuments({ catalogId: entry?._id as Types.ObjectId, 'name.en': 'Fleet' })).toBe(2);
     });
 
     it('refuses to join an entry the company list has stopped', async () => {

@@ -21,6 +21,7 @@ import { workCalendarService } from '../../work-calendar';
 import { ShiftModel, type ShiftDoc } from '../shifts';
 import { pickAssignmentForDate, ShiftAssignmentModel, type ShiftAssignmentDoc } from '../assignments';
 import { AttendanceDecisionModel } from '../decisions/decision.model';
+import { LIVE_DECISION_TYPES, type LiveDecision } from '../decisions/live-decision';
 import { AttendancePunchModel, type AttendancePunchDoc } from '../punches/punch.model';
 import {
   attributePunches,
@@ -40,6 +41,10 @@ import { defaultPatternFor, departmentHoursMap } from './expectations';
  * `computeDay` resolves the same question for one day and the two must not drift apart.
  */
 export const COVERING_LEAVE_STATUSES = ['approved', 'active', 'completed'] as const;
+
+/** A decision row's `type`, read as a plain string, is one that can be in force on a day. */
+const isLiveDecisionType = (type: string): type is LiveDecision['type'] =>
+  (LIVE_DECISION_TYPES as readonly string[]).includes(type);
 
 /**
  * Employed on the date per the derived hire→exit periods; the hire date alone covers legacy records
@@ -222,10 +227,11 @@ export const loadDayInputs = async (
     }
   }
   // Latest applied decision wins, matching `liveDecisionFor`'s `createdAt: -1` — the rows arrive
-  // oldest first here, so the last write into the map is the newest.
-  const decisionByDay = new Map<string, { type: 'markPresent' | 'markAbsent' | 'editTimes'; inAt: Date | null; outAt: Date | null }>();
+  // oldest first here, so the last write into the map is the newest. The type filter reads
+  // `LIVE_DECISION_TYPES`, so a new decision type reaches the screens when `computeDay` sees it.
+  const decisionByDay = new Map<string, LiveDecision>();
   for (const row of decisionRows) {
-    if (row.type !== 'markPresent' && row.type !== 'markAbsent' && row.type !== 'editTimes') continue;
+    if (!isLiveDecisionType(row.type)) continue;
     decisionByDay.set(leaveKey(String(row.employeeId), toDateOnly(row.workDate)), {
       type: row.type,
       inAt: row.inAt ?? null,

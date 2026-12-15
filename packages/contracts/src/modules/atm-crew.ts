@@ -20,6 +20,7 @@
 // the catalogs' DTOs and the uncoded-car DTO — the contract-level face of the documented web
 // exception (§10.3): the ATM board is assembled from the CIT board's pieces.
 import { z } from 'zod';
+import { integer, utf16Max, validBeforeTransform, zod3Number } from '../common/zod-compat.js';
 import { isYmd, objectId, type LocalizedString } from '../common/index.js';
 import {
   OperationsCrewRowColourSchema,
@@ -120,9 +121,14 @@ export const SaveAtmCrewRowSchema = z
     /** «القطاع» → «القطاعات» (operations_sectors). */
     sectorId: objectId().nullable(),
     /** «الاتجاه» — tidied as the CIT board tidies it; its store rule is the CIT one (§8.3). */
-    direction: z.string().min(1).transform(normalizeOperationsDirection).nullable(),
+    direction: z
+      .string()
+      .min(1)
+      .check(validBeforeTransform())
+      .transform(normalizeOperationsDirection)
+      .nullable(),
     /** «التوقيت» — free text, as on the CIT board. */
-    plannedTime: z.string().min(1).max(40).nullable(),
+    plannedTime: z.string().min(1).check(utf16Max(40)).nullable(),
     /** «النوع» → «أنواع التشغيل» (operations_shift_types). */
     shiftTypeId: objectId().nullable(),
     /**
@@ -264,7 +270,7 @@ export const SaveAtmCrewPlanSchema = z
   .object({
     branchId: objectId(),
     date: CrewDate,
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
     /** The board's `filedAs`, sent back (§8.7 step 1). A target and at most every source linked to it. */
     filedAs: z
       .array(objectId())
@@ -397,10 +403,79 @@ export interface AtmCrewBoardDto {
   sectors: OperationsSectorDto[];
   directions: string[];
   shiftTypes: OperationsShiftTypeDto[];
+  /**
+   * SC-9 — the standing crew «الطاقم الثابت» projected onto a day no branch filed as the board's
+   * ever saved (§22.6): computed on each read, never written. Null on a saved day — even emptied —
+   * and when no standing row holds a van of the branch.
+   */
+  projection: AtmCrewProjectionDto | null;
 }
 
 /** `POST /atm/crew-board`'s answer: the board as saved, and how many rows the save wrote. */
 export type AtmCrewPlanResultDto = AtmCrewBoardDto & { changedCount: number };
+
+// ── The standing crew on an unsaved day (docs/12-planning/atm-crew-board.md §22.6, §22.7.2) ─────
+//
+// «يظهر لوحده زي الحركة» (ST-alone): on a day the branch's board never saved, the read answers the
+// standing crew «الطاقم الثابت» projected onto that day — cut by the day's facts with the save's own
+// checks, computed on each read and never written (SC-9). The types live here, beside the board's
+// own, so this file imports nothing new.
+
+/** A standing row as the day allows it: no saved id, always a van, the colour carried (SC-3), no pair token (SC-2). */
+export type AtmCrewProjectedRowDto = Omit<
+  AtmCrewRowDto,
+  'id' | 'vehicleId' | 'pairToken' | 'createdAt'
+> & { vehicleId: string };
+
+/** What the projection may leave off: a whole row, a seat, or a field (§22.6.2). */
+export const ATM_STANDING_LEFT_OFF_WHAT = [
+  'row',
+  ...ATM_CREW_SLOT_FIELDS,
+  'sectorId',
+  'shiftTypeId',
+  'direction',
+] as const;
+export type AtmStandingLeftOffWhat = (typeof ATM_STANDING_LEFT_OFF_WHAT)[number];
+
+/**
+ * Why it was left off — the save's own detail codes (`ATM_CREW_VEHICLE_REFUSED`, `…_TAKEN`,
+ * `…_PERSON_REFUSED`, the catalogs', the direction's) and the plan issue codes (§22.6.2).
+ */
+export type AtmStandingLeftOffCode =
+  | 'IN_WORKSHOP'
+  | 'TAKEN'
+  | 'NOT_ACTIVE'
+  | 'NOT_CREW'
+  | 'EXITED'
+  | 'ABSENT'
+  | 'ON_LEAVE'
+  | 'NO_ROLE'
+  | 'WRONG_SLOT'
+  | 'RESERVE_SLOT'
+  | 'TOO_SMALL'
+  | 'TOO_BIG'
+  | 'SAME_PERSON_IN_ROW'
+  | 'PERSON_SHIFT_TAKEN'
+  | 'VAN_SHIFT_TAKEN';
+
+/** One thing of the standing crew not carried onto the day, counted and said (SC-12, §22.9.2). */
+export interface AtmCrewLeftOffDto {
+  vehicleId: string;
+  vehicleCode: string;
+  vanSlot: AtmCrewVanSlot;
+  /** The standing row's shift — for «{{van}} ({{shift}})». */
+  shift: AtmCrewShift;
+  what: AtmStandingLeftOffWhat;
+  code: AtmStandingLeftOffCode;
+  /** The person a seat's entry names, else null. */
+  employeeId: string | null;
+}
+
+/** The standing crew projected onto an unsaved day (SC-9). */
+export interface AtmCrewProjectionDto {
+  rows: AtmCrewProjectedRowDto[];
+  leftOff: AtmCrewLeftOffDto[];
+}
 
 /** One person of «القادة والأخصائيون». */
 export interface AtmCrewRolePersonDto {

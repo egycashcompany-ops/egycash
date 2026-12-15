@@ -412,7 +412,7 @@ describe('4–7 · a changed record, re-checked; idempotent; fixed by hand', () 
     );
     for (const r of c4) {
       await FleetFuelCardModel.updateOne(
-        { _id: docs.get(r.car)?._id },
+        { _id: docs.get(r.car)?._id as FleetFuelCardDoc['_id'] },
         { $set: { number: `tmp-${r.car}` } },
       ).exec();
     }
@@ -421,7 +421,7 @@ describe('4–7 · a changed record, re-checked; idempotent; fixed by hand', () 
         (d) => d.number === afterNumberOf(r.car),
       ) as FleetFuelCardDoc;
       await FleetFuelCardModel.updateOne(
-        { _id: docs.get(r.car)?._id },
+        { _id: docs.get(r.car)?._id as FleetFuelCardDoc['_id'] },
         {
           $set: {
             number: afterNumberOf(r.car),

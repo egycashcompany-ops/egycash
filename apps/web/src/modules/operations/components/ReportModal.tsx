@@ -18,7 +18,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MAX_PAGE_SIZE } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { cn } from '../../../shared/lib/cn';
-import { formatAmount } from '../../../shared/lib/format';
+import { formatAmount, formatNumber } from '../../../shared/lib/format';
 import { CloseIcon } from '../../../shared/ui/icons';
 import { Skeleton } from '../../../shared/ui/Skeleton';
 import { useAppSelector } from '../../../store';
@@ -258,13 +258,17 @@ const TILE_GRID = 'grid shrink-0 grid-cols-6 gap-3 lg:grid-cols-12 lg:gap-3.5';
 const MONEY_SPAN = 'col-span-6 sm:col-span-3';
 const PACKAGE_SPAN = 'col-span-2 lg:col-span-4';
 
-/** A tile's label and figure — the boards' digits, the unit after it, a zero dimmed as the table's. */
+/**
+ * A tile's label and figure — the unit after it, a zero dimmed as the table's. A sum of money is
+ * Latin whatever the reader chose (`money`); a count is in the reader's digits (decisions 2, 3).
+ */
 const TileBody = ({
   icon,
   tone,
   label,
   value,
   unit,
+  money = false,
   compact = false,
 }: {
   icon: readonly string[];
@@ -273,6 +277,8 @@ const TileBody = ({
   /** Null while what it is read off is on its way; `missing` when it could not be read. */
   value: number | null | 'missing';
   unit?: string | undefined;
+  /** The figure is a sum of money (`formatAmount`), not a count (`formatNumber`). */
+  money?: boolean;
   /** A third of a phone's row: the label and the count alone, the drawing left out there. */
   compact?: boolean;
 }): JSX.Element => {
@@ -300,7 +306,11 @@ const TileBody = ({
               )}
             >
               {/* A count that could not be read is a dash, never a zero that reads as "none". */}
-              {value === 'missing' ? '—' : formatAmount(value, locale)}
+              {value === 'missing'
+                ? '—'
+                : money
+                  ? formatAmount(value, locale)
+                  : formatNumber(value, locale)}
             </span>
             {unit !== undefined && value !== 'missing' && (
               <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500">
@@ -371,6 +381,7 @@ export const ReportFigureTiles = ({
           label={t('operations.reportBoard.pound')}
           value={money(tiles.money.egp)}
           unit="EGP"
+          money
         />
       </div>
       <div {...marked(mark, 'tile', 'usd')} className={cn(TILE, MONEY_SPAN)}>
@@ -380,6 +391,7 @@ export const ReportFigureTiles = ({
           label={t('operations.reportBoard.dollar')}
           value={money(tiles.money.usd)}
           unit="USD"
+          money
         />
       </div>
       {/* A sum of DIFFERENT currencies, so a click lists each one apart — the boards' «عملات أخرى»
@@ -403,6 +415,7 @@ export const ReportFigureTiles = ({
           tone={TONE.others}
           label={t('operations.board.figures.otherCurrencies')}
           value={money(tiles.money.othersSum)}
+          money
         />
         {/* It opens something — the boards' «عملات أخرى» says so the same way, by its amber edge on
             hover; here a chevron too, as a tile otherwise reads as a figure only. */}

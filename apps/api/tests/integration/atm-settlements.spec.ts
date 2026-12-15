@@ -1009,7 +1009,7 @@ describe('3–5. the Full list seed import (S-1, §5)', () => {
     ]);
     await AtmCassetteLayoutVersionModel.create([
       {
-        layoutId: layout?._id,
+        layoutId: layout?._id as Types.ObjectId,
         machineId,
         branchId: oid(ALPHA),
         revision: 1,

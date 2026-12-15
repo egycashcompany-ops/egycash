@@ -7,7 +7,7 @@
 //
 // There is no update and no delete. The base class provides them; nothing in this phase calls
 // them, and a payslip is a document somebody was paid against.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type PayrollReportDimension, type PayrollReportGroupBy } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -275,7 +275,7 @@ class PayslipRepository extends BaseRepository<PayslipDoc> {
       { $match: this.baseFilter(scope, { runId: new Types.ObjectId(runId) }) },
       ...(filters.pre.length === 0
         ? []
-        : [{ $match: { $and: filters.pre } as FilterQuery<PayslipDoc> }]),
+        : [{ $match: { $and: filters.pre } as QueryFilter<PayslipDoc> }]),
       {
         $project: {
           currency: 1,

@@ -283,7 +283,7 @@ describe('navigation catalog boot sync', () => {
     expect(leaveApp?.permissionKey).toBe('leave.view');
     const grant = await userApplicationRepository.findOne({
       userId: new Types.ObjectId(adminId),
-      applicationId: leaveApp?._id,
+      applicationId: leaveApp?._id as Types.ObjectId,
     });
     expect(grant, 'the boot sync must not write application grants any more').toBeNull();
   });

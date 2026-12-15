@@ -10,6 +10,13 @@
 //   · a machine's LOCATION is derived on the server from the register's free-text AP/AV cells, or
 //     placed by a person (`atmMachine.locate`). The register text itself never rides these DTOs.
 import { z } from 'zod';
+import {
+  firstCheckedOption,
+  integer,
+  utf16Max,
+  validBeforeTransform,
+  zod3Number,
+} from '../common/zod-compat.js';
 import { objectId, type LocalizedString } from '../common/index.js';
 import {
   ATM_MAP_ZONE_MAX_POINTS,
@@ -132,19 +139,21 @@ export type AtmMapReferenceBasis = 'area' | 'branch' | 'url';
 
 // ── Input schemas ───────────────────────────────────────────────────────────────────────────────
 
-const latitude = () => z.number().finite().min(-90).max(90);
-const longitude = () => z.number().finite().min(-180).max(180);
+const latitude = () => zod3Number().finite().min(-90).max(90);
+const longitude = () => zod3Number().finite().min(-180).max(180);
 
 /** A zone vertex. Rounded to 6 decimals on the way in, as the editor rounds it (DM-48). */
 const LatLngSchema = z
   .object({ lat: latitude(), lng: longitude() })
   .strict()
+  .check(validBeforeTransform())
   .transform((p): AtmMapLatLng => ({ lat: round6(p.lat), lng: round6(p.lng) }));
-const ZoneNameSchema = z.string().trim().min(1).max(ATM_MAP_ZONE_NAME_MAX);
+const ZoneNameSchema = z.string().trim().min(1).check(utf16Max(ATM_MAP_ZONE_NAME_MAX));
 /** Stored lowercase (DM-32): `#ABCDEF` and `#abcdef` are one colour. */
 const ZoneColorSchema = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/)
+  .check(validBeforeTransform())
   .transform((c) => c.toLowerCase());
 const ZonePointsSchema = z
   .array(LatLngSchema)
@@ -187,7 +196,7 @@ export type AtmMapSaveIssue = (typeof ATM_MAP_SAVE_ISSUES)[number];
 export const SaveAtmMapZoneSetSchema = z
   .object({
     branchId: objectId(),
-    revision: z.number().int().min(0),
+    revision: zod3Number().check(integer()).min(0),
     creates: z
       .array(
         z
@@ -214,7 +223,9 @@ export const SaveAtmMapZoneSetSchema = z
       .max(ATM_MAP_ZONES_PER_BRANCH_MAX),
     deletes: z.array(objectId()).max(ATM_MAP_ZONES_PER_BRANCH_MAX),
     /** The final order, top = first = the highest priority (D-M7). */
-    order: z.array(z.union([objectId(), TempIdSchema])).max(ATM_MAP_ZONES_PER_BRANCH_MAX),
+    order: z
+      .array(z.union([objectId(), TempIdSchema]).check(firstCheckedOption()))
+      .max(ATM_MAP_ZONES_PER_BRANCH_MAX),
   })
   .strict()
   .superRefine((save, ctx) => {
@@ -262,12 +273,12 @@ export type SaveAtmMapZoneSetInput = z.input<typeof SaveAtmMapZoneSetSchema>;
 
 /** POST /atm/map/locations/parse — the paste box's preview (DM-14). Never fetches a link. */
 export const ParseAtmMapLocationSchema = z
-  .object({ machineId: objectId(), text: z.string().trim().min(1).max(2048) })
+  .object({ machineId: objectId(), text: z.string().trim().min(1).check(utf16Max(2048)) })
   .strict();
 export type ParseAtmMapLocation = z.infer<typeof ParseAtmMapLocationSchema>;
 
 /** Required by the server for a move longer than `ATM_MAP_MOVE_REASON_METERS` (DM-18). */
-const MoveReason = z.string().trim().min(1).max(300).optional();
+const MoveReason = z.string().trim().min(1).check(utf16Max(300)).optional();
 
 /**
  * PUT /atm/map/machines/:machineId/location. `version` is the location document's `__v`, or
@@ -280,16 +291,16 @@ export const PlaceAtmMachineLocationSchema = z.discriminatedUnion('mode', [
       mode: z.literal('pin'),
       lat: latitude(),
       lng: longitude(),
-      version: z.number().int().min(0).nullable(),
+      version: zod3Number().check(integer()).min(0).nullable(),
       reason: MoveReason,
     })
     .strict(),
   z
     .object({
       mode: z.literal('text'),
-      text: z.string().trim().min(1).max(2048),
+      text: z.string().trim().min(1).check(utf16Max(2048)),
       expected: z.object({ lat: latitude(), lng: longitude() }).strict(),
-      version: z.number().int().min(0).nullable(),
+      version: zod3Number().check(integer()).min(0).nullable(),
       reason: MoveReason,
     })
     .strict(),
@@ -297,7 +308,7 @@ export const PlaceAtmMachineLocationSchema = z.discriminatedUnion('mode', [
 export type PlaceAtmMachineLocation = z.infer<typeof PlaceAtmMachineLocationSchema>;
 
 export const ApproveAtmMachineLocationSchema = z
-  .object({ version: z.number().int().min(0) })
+  .object({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type ApproveAtmMachineLocation = z.infer<typeof ApproveAtmMachineLocationSchema>;
 

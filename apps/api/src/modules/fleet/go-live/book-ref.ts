@@ -7,7 +7,7 @@
 // plate, a chassis, a motor and a branch, and none of that is in the books. So such a row carries
 // `vehicleId: null` and `vehicleCode: <the code as written>`, and this is the one place that
 // spells how a step finds the rows it already wrote for either kind of car.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 
 /** The car a book row belongs to: a registry vehicle, or a code the registry does not have. */
 export type BookRef = { vehicleId: string; vehicleCode?: undefined } | { vehicleId: null; vehicleCode: string };
@@ -21,10 +21,10 @@ export type BookRef = { vehicleId: string; vehicleCode?: undefined } | { vehicle
  * had never been written and it would write every one of them a second time. This is the
  * «has this row landed?» question, not the «show me this car's readings» one.
  */
-export const bookRefFilter = <T>(ref: BookRef): FilterQuery<T> =>
+export const bookRefFilter = <T>(ref: BookRef): QueryFilter<T> =>
   (ref.vehicleId === null
     ? { vehicleId: null, vehicleCode: ref.vehicleCode }
-    : { vehicleId: new Types.ObjectId(ref.vehicleId) }) as FilterQuery<T>;
+    : { vehicleId: new Types.ObjectId(ref.vehicleId) }) as QueryFilter<T>;
 
 /** The two fields a written row carries for its car, from the ref. */
 export const bookRefFields = (

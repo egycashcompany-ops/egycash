@@ -14,13 +14,24 @@
 //
 // The one thing not provable here is that the server stores what these controls send. That lives in
 // `apps/api/tests/integration/user-preferences.spec.ts`, against real HTTP and a real database.
+//
+// «الأرقام» (`digits`, 8 December 2026) is mirrored and shown the same way: Latin (`latn`) for a
+// `me` that carries none, the account's choice otherwise.
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { THEME_MODES, type Locale, type MeDto, type ThemeMode } from '@ecms/contracts';
+import {
+  DIGIT_SYSTEMS,
+  THEME_MODES,
+  type DigitSystem,
+  type Locale,
+  type MeDto,
+  type ThemeMode,
+} from '@ecms/contracts';
+import { digitsSlice, setDigits } from '../../store/digitsSlice';
 import { localeSlice, setLocale } from '../../store/localeSlice';
 import { uiSlice, setTheme } from '../../store/uiSlice';
 import { authSlice, signedIn, signedOut } from '../../store/authSlice';
@@ -51,13 +62,20 @@ const me = (overrides: Partial<MeDto> = {}): MeDto => ({
 const makeStore = ({
   locale = 'ar',
   theme = 'system',
+  digits = 'latn',
   session = null,
-}: { locale?: Locale; theme?: ThemeMode; session?: MeDto | null } = {}) =>
+}: { locale?: Locale; theme?: ThemeMode; digits?: DigitSystem; session?: MeDto | null } = {}) =>
   configureStore({
-    reducer: { locale: localeSlice.reducer, ui: uiSlice.reducer, auth: authSlice.reducer },
+    reducer: {
+      locale: localeSlice.reducer,
+      ui: uiSlice.reducer,
+      auth: authSlice.reducer,
+      digits: digitsSlice.reducer,
+    },
     preloadedState: {
       locale: { locale, dir: locale === 'ar' ? ('rtl' as const) : ('ltr' as const) },
       ui: { theme, sidebarOpen: false },
+      digits: { system: digits },
       auth: {
         me: session,
         status: session === null ? ('signedOut' as const) : ('signedIn' as const),
@@ -75,6 +93,7 @@ const syncOnce = (store: Store, syncedId: string | null): string | null => {
   const decision = decidePreferenceSync(store.getState().auth.me, syncedId);
   if (decision.locale !== undefined) store.dispatch(setLocale(decision.locale));
   if (decision.theme !== undefined) store.dispatch(setTheme(decision.theme));
+  if (decision.digits !== undefined) store.dispatch(setDigits(decision.digits));
   return decision.syncedId;
 };
 
@@ -179,15 +198,53 @@ describe('the account wins, once per session', () => {
   });
 });
 
+describe('«الأرقام» follows the account', () => {
+  it('overwrites the local digits with the account’s', () => {
+    const store = makeStore({ digits: 'latn', session: me({ digits: 'arab' }) });
+    syncOnce(store, null);
+    expect(store.getState().digits.system).toBe('arab');
+  });
+
+  // The owner's default: an account that never chose reads Latin, whatever this browser held.
+  it('reads Latin for an account that never chose', () => {
+    const store = makeStore({ digits: 'arab', session: me() });
+    syncOnce(store, null);
+    expect(store.getState().digits.system).toBe('latn');
+  });
+
+  it('does not drag an optimistic change back when the same session is re-delivered', () => {
+    const store = makeStore({ session: me({ digits: 'latn' }) });
+    let synced = syncOnce(store, null);
+    store.dispatch(setDigits('arab'));
+    store.dispatch(signedIn(me({ digits: 'latn' })));
+    synced = syncOnce(store, synced);
+    expect(synced).toBe('u-1');
+    expect(store.getState().digits.system).toBe('arab');
+  });
+
+  it('leaves a signed-out browser’s digits alone', () => {
+    const store = makeStore({ digits: 'arab', session: null });
+    syncOnce(store, null);
+    expect(store.getState().digits.system).toBe('arab');
+  });
+});
+
 describe('the sync rule itself', () => {
   const session = me({ id: 'u-9', locale: 'en', theme: 'dark' });
 
-  it('names both values and the session it mirrored', () => {
+  // A `me` with no `digits` (an older server, every fixture before 8 December 2026) names Latin.
+  it('names every value and the session it mirrored', () => {
     expect(decidePreferenceSync(session, null)).toEqual({
       locale: 'en',
       theme: 'dark',
+      digits: 'latn',
       syncedId: 'u-9',
     });
+  });
+
+  it('names the digits the account chose', () => {
+    expect(decidePreferenceSync(me({ id: 'u-9', digits: 'arab' }), null).digits).toBe('arab');
+    expect(decidePreferenceSync(me({ id: 'u-9', digits: 'latn' }), null).digits).toBe('latn');
   });
 
   it('names neither value once that session is mirrored', () => {
@@ -230,6 +287,56 @@ describe('the preferences page shows what is stored', () => {
 
   it.each(['ar', 'en'] as const)('marks the current language %s as selected', (locale) => {
     expect(checkedValue(page({}, locale), 'preference-locale')).toBe(locale);
+  });
+
+  it('offers both digit systems, each with its own sample', () => {
+    const markup = page();
+    const offered = radios(markup)
+      .filter((tag) => tag.includes('name="preference-digits"'))
+      .map((tag) => /value="([^"]*)"/.exec(tag)?.[1]);
+    expect(offered).toEqual([...DIGIT_SYSTEMS]);
+    expect(markup).toContain(translate('en', 'account.preferences.digits.latn'));
+    expect(markup).toContain(translate('en', 'account.preferences.digits.arab'));
+    expect(translate('en', 'account.preferences.digits.latn')).toContain('123');
+    expect(translate('ar', 'account.preferences.digits.latn')).toContain('123');
+    expect(translate('en', 'account.preferences.digits.arab')).toContain('١٢٣');
+    expect(translate('ar', 'account.preferences.digits.arab')).toContain('١٢٣');
+    // In English the choices carry the owner's names: "Arabic digits" reads as 0-9 to most English
+    // readers, so the pair would read the wrong way round.
+    expect(translate('en', 'account.preferences.digits.latn')).toBe('Latin digits (123)');
+    expect(translate('en', 'account.preferences.digits.arab')).toBe('Arabic-Indic digits (١٢٣)');
+    expect(translate('en', 'account.preferences.digitsHint')).toContain('always use Latin digits');
+  });
+
+  it.each(DIGIT_SYSTEMS)('marks the stored digits %s as the selected one', (digits) => {
+    const markup = renderPage(makeStore({ locale: 'ar', digits, session: me({ digits }) }));
+    expect(checkedValue(markup, 'preference-digits')).toBe(digits);
+  });
+
+  it('marks Latin as the default, and says what the choice does not reach', () => {
+    const markup = page({}, 'ar');
+    expect(checkedValue(markup, 'preference-digits')).toBe('latn');
+    expect(markup).toContain(translate('ar', 'account.preferences.digits.latnHint'));
+    expect(markup).toContain(translate('ar', 'account.preferences.digitsHint'));
+    expect(translate('ar', 'account.preferences.digitsHint')).toContain('المبالغ المالية');
+    expect(translate('ar', 'account.preferences.digitsHint')).toContain('«الحركة»');
+    // A file the browser makes is Latin for everyone (answer C), and the hint says so.
+    expect(translate('ar', 'account.preferences.digitsHint')).toContain('الملفات المُصدَّرة');
+    expect(translate('ar', 'account.preferences.digitsHint')).toContain('الأوراق المطبوعة');
+    expect(translate('en', 'account.preferences.digitsHint')).toContain(
+      'exported files and printed papers',
+    );
+  });
+
+  it('places the digits beside the language, before the colour scheme', () => {
+    const markup = page();
+    const language = markup.indexOf('name="preference-locale"');
+    const digits = markup.indexOf('name="preference-digits"');
+    const theme = markup.indexOf('name="preference-theme"');
+    expect(digits).toBeGreaterThan(-1);
+    expect(language).toBeGreaterThan(-1);
+    expect(digits).toBeGreaterThan(language);
+    expect(theme).toBeGreaterThan(digits);
   });
 
   it.each(['launchpad', 'rail'] as const)('marks the stored shell %s as selected', (navLayout) => {

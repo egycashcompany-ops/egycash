@@ -9,6 +9,7 @@ import { type OperationsCrewMemberDto } from '@ecms/contracts';
 import { type XlsxSheet } from '../../../shared/lib/xlsx-writer';
 import { CREW_SLOTS, type PlanRow } from './crew-plan';
 import { vanName } from './crew-vehicles';
+import { withLatinFigures } from '../../../shared/lib/format';
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -44,21 +45,23 @@ export const crewPlanSheet = (
   rows: readonly PlanRow[],
   memberOf: (employeeId: string) => OperationsCrewMemberDto | undefined,
   typeName: (shiftTypeId: string) => string,
-): XlsxSheet => ({
-  name: t('operations.crewPlan.title'),
-  serialHeader: t('operations.reportBoard.serial'),
-  header: crewPlanExportHeader(t),
-  rows: rows.map((row) => [
-    sheetVanName(t, row) ?? t('operations.crewPlan.noVehicle'),
-    ...CREW_SLOTS.map((slot) =>
-      row.slots[slot].map((id) => memberOf(id)?.fullNameAr ?? '—').join(' / '),
-    ),
-    row.direction ?? '',
-    row.plannedTime ?? '',
-    row.shiftTypeId === null ? '' : typeName(row.shiftTypeId),
-    row.notes ?? '',
-  ]),
-});
+): XlsxSheet =>
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() => ({
+    name: t('operations.crewPlan.title'),
+    serialHeader: t('operations.reportBoard.serial'),
+    header: crewPlanExportHeader(t),
+    rows: rows.map((row) => [
+      sheetVanName(t, row) ?? t('operations.crewPlan.noVehicle'),
+      ...CREW_SLOTS.map((slot) =>
+        row.slots[slot].map((id) => memberOf(id)?.fullNameAr ?? '—').join(' / '),
+      ),
+      row.direction ?? '',
+      row.plannedTime ?? '',
+      row.shiftTypeId === null ? '' : typeName(row.shiftTypeId),
+      row.notes ?? '',
+    ]),
+  }));
 
 /**
  * Round 27 — «الطاقم الثابت»'s «Excel»: the same sheet without what a dateless list has none of (the
@@ -69,16 +72,18 @@ export const standingCrewSheet = (
   t: Translate,
   rows: readonly PlanRow[],
   memberOf: (employeeId: string) => OperationsCrewMemberDto | undefined,
-): XlsxSheet => ({
-  name: t('operations.standingCrew.title'),
-  serialHeader: t('operations.reportBoard.serial'),
-  header: crewPlanExportHeader(t).slice(0, 6),
-  rows: rows.map((row) => [
-    sheetVanName(t, row) ?? '',
-    ...CREW_SLOTS.map((slot) =>
-      row.slots[slot].map((id) => memberOf(id)?.fullNameAr ?? '—').join(' / '),
-    ),
-    row.direction ?? '',
-    row.plannedTime ?? '',
-  ]),
-});
+): XlsxSheet =>
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() => ({
+    name: t('operations.standingCrew.title'),
+    serialHeader: t('operations.reportBoard.serial'),
+    header: crewPlanExportHeader(t).slice(0, 6),
+    rows: rows.map((row) => [
+      sheetVanName(t, row) ?? '',
+      ...CREW_SLOTS.map((slot) =>
+        row.slots[slot].map((id) => memberOf(id)?.fullNameAr ?? '—').join(' / '),
+      ),
+      row.direction ?? '',
+      row.plannedTime ?? '',
+    ]),
+  }));

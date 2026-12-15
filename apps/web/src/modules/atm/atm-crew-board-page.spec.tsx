@@ -2,6 +2,10 @@
 // §12.7). The suite runs in node with no DOM, as the module's other page specs (`control-page.spec.tsx`):
 // the page is read as source — what it imports, declares and passes — and server-rendered on a seeded
 // cache — what it draws. Every id, code, plate and name below is invented.
+//
+// §22 S14.4: the board's body is `AtmCrewPlanBody` (SC-26), the page keeps the day. A source
+// assertion reads the file that holds its text — `BODY` for the moved code, `PAGE` for the day's — and
+// a negative one reads both. The rendered cases render the page, the body inside.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -25,12 +29,15 @@ import { uiSlice } from '../../store/uiSlice';
 import { translate } from '../../platform/localization/i18n';
 import { ROW_BAR, rowTint } from '../operations/components/shift-type-look';
 import { cairoToday } from '../operations/lib/shipment-history';
+import { formatNumber } from '../../shared/lib/format';
 import { AtmCrewBoardPage } from './pages/AtmCrewBoardPage';
 import { atmCrewBoardKey, atmCrewContextKey } from './api/crew-queries';
+import { withReaderDigits } from '../../shared/lib/reader-digits-fixture';
 
 const read = (rel: string): string =>
   readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8');
 const PAGE = read('./pages/AtmCrewBoardPage.tsx');
+const BODY = read('./components/crew/AtmCrewPlanBody.tsx');
 const API = read('./api/crew-api.ts');
 
 const t = (key: string, params?: Record<string, string | number>, locale: Locale = 'ar'): string =>
@@ -142,6 +149,7 @@ const boardOf = (over: Partial<AtmCrewBoardDto> = {}): AtmCrewBoardDto => ({
   sectors: [],
   directions: ['منطقة تجريبية'],
   shiftTypes: [],
+  projection: null,
   ...over,
 });
 
@@ -201,9 +209,26 @@ const tagOf = (html: string, mark: string): string => {
   return html.slice(html.lastIndexOf('<', at), html.indexOf('>', at) + 1);
 };
 
+/** A whole element, its children too, by an attribute its opening tag carries. */
+const elementOf = (html: string, mark: string): string => {
+  const at = html.indexOf(mark);
+  expect(at, mark).toBeGreaterThan(-1);
+  const start = html.lastIndexOf('<', at);
+  const tags = /<(\/?)[a-zA-Z][^>]*?(\/?)>/gu;
+  tags.lastIndex = start;
+  let depth = 0;
+  for (let tag = tags.exec(html); tag !== null; tag = tags.exec(html)) {
+    if (tag[2] === '/') continue;
+    depth += tag[1] === '/' ? -1 : 1;
+    if (depth === 0) return html.slice(start, tags.lastIndex);
+  }
+  throw new Error(`${mark}: not closed`);
+};
+
 describe('assembled from the CIT board’s pieces (D12 option (b), §10.3)', () => {
   it('imports the shared pieces and defines none of them', () => {
-    for (const piece of [
+    // The body (one folder deeper): the table's, the pools' and the acts' pieces.
+    const bodyPieces = [
       'CrewPlanPool',
       'CrewPlanSlot',
       'CrewSlotPicker',
@@ -217,39 +242,42 @@ describe('assembled from the CIT board’s pieces (D12 option (b), §10.3)', () 
       'VanPicker',
       'CrewPlanHand',
       'ViewOnlyMark',
-      'RecordMark',
-    ]) {
-      expect(PAGE, piece).toMatch(
-        new RegExp(`\\b${piece}\\b[^\\n]*\\n?[^]*from '\\.\\./\\.\\./operations/`),
+    ];
+    for (const piece of bodyPieces) {
+      expect(BODY, piece).toMatch(
+        new RegExp(`\\b${piece}\\b[^\\n]*\\n?[^]*from '\\.\\./\\.\\./\\.\\./operations/`),
       );
-      expect(PAGE, piece).not.toMatch(new RegExp(`const ${piece}\\b`));
     }
-    for (const lib of [
-      'crew-drag',
-      'crew-undo',
-      'crew-plan-filter',
-      'crew-record',
-      'crew-branch',
-    ]) {
+    for (const lib of ['crew-drag', 'crew-undo', 'crew-plan-filter']) {
+      expect(BODY).toContain(`from '../../../operations/lib/${lib}'`);
+    }
+    // The page: the day's record.
+    expect(PAGE).toMatch(/\bRecordMark\b[^\n]*\n?[^]*from '\.\.\/\.\.\/operations\//u);
+    for (const lib of ['crew-record', 'crew-branch']) {
       expect(PAGE).toContain(`from '../../operations/lib/${lib}'`);
+    }
+    for (const piece of [...bodyPieces, 'RecordMark']) {
+      for (const source of [PAGE, BODY]) {
+        expect(source, piece).not.toMatch(new RegExp(`const ${piece}\\b`));
+      }
     }
   });
 
   it('passes the opt-in props: the pools’ search only, one a slot, its own list, its own swap model', () => {
     expect(PAGE).toContain('<CrewPlanScopeProvider value="atm">');
-    expect(PAGE).toContain('flagFilters={false}');
-    expect(PAGE).toContain('capacity={1}');
-    expect(PAGE).toMatch(
+    expect(BODY).toContain('flagFilters={false}');
+    expect(BODY).toContain('capacity={1}');
+    expect(BODY).toMatch(
       /offer=\{\{\s*list: \(search\) => atmSlotPickList\(crew, rows, picker, search, roleOf\),\s*roles: atmSlotRoles\(picker\.slot\),/u,
     );
-    expect(PAGE).toContain('model={ATM_SWAP_MODEL}');
+    expect(BODY).toContain('model={ATM_SWAP_MODEL}');
     // An archived «القطاع» stays on its row in the swap, as an archived type does: the save refuses
     // one newly given — unless the receiving row's saved row already holds it.
-    expect(PAGE).toMatch(
+    expect(BODY).toMatch(
       /fieldMayGo: \(field, value, toKey\) => \{\s*if \(field !== 'sectorId'\) return true;[^]*?serverRows\.some\(\(row\) => row\.key === toKey && row\.sectorId === value\)/u,
     );
-    expect(PAGE).toContain('replaySwap(a, b, steps, swapRules, ATM_SWAP_MODEL)');
-    expect(PAGE).toContain('swapChanged({ a, b }, after, ATM_SWAP_MODEL)');
+    expect(BODY).toContain('replaySwap(a, b, steps, swapRules, ATM_SWAP_MODEL)');
+    expect(BODY).toContain('swapChanged({ a, b }, after, ATM_SWAP_MODEL)');
   });
 
   it('declares what it remembers, in the page itself (§10.1 step 3)', () => {
@@ -260,9 +288,20 @@ describe('assembled from the CIT board’s pieces (D12 option (b), §10.3)', () 
   it('sends the branch with every read and the save', () => {
     expect(PAGE).toContain('useAtmCrewBoard(date, branch)');
     expect(API).toContain('buildQuery({ date: date ?? undefined, branchId })');
-    expect(PAGE).toContain('toAtmPlan(day, branch, board.data.version, board.data.filedAs, rows)');
-    // The web's pre-save check is the plan schema's own function (§8.1).
-    expect(PAGE).toContain('atmCrewPlanIssues(sent.body.rows)');
+    expect(PAGE).toContain('toAtmPlan(day, branch, board.data.version, board.data.filedAs, draft)');
+    // The web's pre-save check is the plan schema's own function (§8.1), over the rows sent.
+    expect(BODY).toContain('const sent = atmSentRows(rows)');
+    expect(BODY).toContain('atmCrewPlanIssues(sent.rows)');
+  });
+
+  // §22 S14.4 (SC-26) — one body, the day around it.
+  it('the page passes the day’s facts to the body, which holds the draft, its guard and the van-less rows', () => {
+    expect(PAGE).toContain('frozen={isRecord}');
+    expect(PAGE).toContain('vanless={{ freeVans:');
+    for (const held of ['useUnsavedGuard', 'applyRows', 'giveVan']) {
+      expect(PAGE, held).not.toContain(held);
+      expect(BODY, held).toContain(held);
+    }
   });
 
   it('carries none of the acts of §1.4', () => {
@@ -274,7 +313,7 @@ describe('assembled from the CIT board’s pieces (D12 option (b), §10.3)', () 
       'data-type-colours-open',
       'CrewRosterNotice',
     ]) {
-      expect(PAGE, absent).not.toContain(absent);
+      for (const source of [PAGE, BODY]) expect(source, absent).not.toContain(absent);
     }
     const html = render();
     expect(html).not.toContain('data-standing-toggle');
@@ -330,7 +369,9 @@ describe('the board as drawn', () => {
     ]);
     expect(html).not.toContain(t('operations.crewPlan.columns.notes'));
     // No notes box, field or column: the page never reads or writes a row's `notes`.
-    expect(PAGE).not.toMatch(/\.notes\b|\bnotes:|columns\.notes/u);
+    for (const source of [PAGE, BODY]) {
+      expect(source).not.toMatch(/\.notes\b|\bnotes:|columns\.notes/u);
+    }
   });
 
   it('marks each row’s shift; an evening row with no colour picked is plain — no night tone (2026-12-08)', () => {
@@ -343,7 +384,7 @@ describe('the board as drawn', () => {
     expect(evening).not.toContain('repeating-linear-gradient');
     expect(evening).not.toContain('data-row-colour=');
     for (const part of ROW_BAR.split(' ')) expect(evening).not.toContain(part);
-    expect(PAGE).not.toContain('EVENING_ROW');
+    for (const source of [PAGE, BODY]) expect(source).not.toContain('EVENING_ROW');
   });
 
   it('puts «+» right after the bin, its label naming the van — only on a «صباحي» row with no evening row', () => {
@@ -385,7 +426,7 @@ describe('the board as drawn', () => {
     expect(bottomCell).toContain('data-row-shift-chip="evening"');
     expect(bottomCell).toContain(`data-row-swap="van:${V2}:evening"`);
     expect(rowCell(`van:${V1}`)).not.toContain('data-van-card');
-    expect(PAGE).toContain(
+    expect(BODY).toContain(
       "'[&_tr[data-van-pair=bottom]>td:first-child]:[border-top-style:hidden]'",
     );
   });
@@ -439,6 +480,74 @@ describe('the board as drawn', () => {
     expect(tagOf(html, `data-row-discard="loose:${EVENING}"`)).toContain(
       `title="${t('atm.crew.row.removeEvening')}"`,
     );
+  });
+
+  // Revision 6 (2026-12-14, «مش عاوز الاسكرول اللى تحت دا»): the ⚠ beside the code stack added 20px to
+  // the van's column whenever a row held part of its crew — normal while planning — and the table ran
+  // past its frame beside the narrow menu. After its review a van's card has it beside the code, on a
+  // line that wraps (on the second line it made the row a line taller). Where nothing short stands
+  // first it stays on the second line: an evening half (no code; two lines fit its box), a van-less
+  // row (its «بدون سيارة» fills the first line).
+  it('a row short of crew: the ⚠ beside a van’s code; on the second line of an evening half and of a van-less row (revision 6)', () => {
+    const LOOSE = 'r5000000000000000000a041';
+    const MORNING = 'r5000000000000000000a051';
+    const EVENING = 'r5000000000000000000a052';
+    const TOKEN = 'p5000000000000000000a051';
+    const html = render({
+      board: {
+        vehiclelessRows: [
+          saved(LOOSE, { leaderEmployeeId: L1 }),
+          saved(MORNING, { pairToken: TOKEN, leaderEmployeeId: L1 }),
+          saved(EVENING, { shift: 'evening', pairToken: TOKEN, specialist1EmployeeId: S1 }),
+        ],
+      },
+    });
+    const cellOf = (key: string): string => {
+      const row = html.slice(html.indexOf(`data-plan-row="${key}"`));
+      return row.slice(row.indexOf('<td'), row.indexOf('</td>'));
+    };
+    const onSecondLine = (key: string): boolean =>
+      elementOf(cellOf(key), 'data-van-second-line="true"').includes('data-crew-short');
+    // V2's main row holds its leader only, its evening row one specialist; the van-less rows too.
+    const keys = [
+      `van:${V2}`,
+      `van:${V2}:evening`,
+      `loose:${LOOSE}`,
+      `loose:${MORNING}`,
+      `loose:${EVENING}`,
+    ];
+    for (const key of keys) {
+      const cell = cellOf(key);
+      expect(cell.split('data-crew-short="true"'), key).toHaveLength(2);
+      expect(tagOf(cell, 'data-crew-short')).toMatch(/^<span role="img" data-crew-short="true"/u);
+      // Never beside the code stack, as before revision 6.
+      expect(elementOf(cell, 'data-van-code-stack="true"'), key).toContain('data-crew-short');
+    }
+    // The van's top half: beside the code, on its first line.
+    const first = elementOf(cellOf(`van:${V2}`), 'data-van-first-line="true"');
+    expect(first).toContain('data-crew-short="true"');
+    expect(text(first)).toContain('ATM-T52');
+    expect(onSecondLine(`van:${V2}`)).toBe(false);
+    // Everywhere else: the second line.
+    for (const key of [
+      `van:${V2}:evening`,
+      `loose:${LOOSE}`,
+      `loose:${MORNING}`,
+      `loose:${EVENING}`,
+    ]) {
+      expect(onSecondLine(key), key).toBe(true);
+      expect(cellOf(key), key).not.toContain('data-van-first-line');
+    }
+    expect(cellOf(`van:${V1}`)).not.toContain('data-crew-short');
+    // Its two tints stay (DA-16): on a row with a colour and on one without.
+    expect(BODY).toContain('tinted ? ON_TINT.short.tinted : ON_TINT.short.plain');
+  });
+
+  it('the board says the workshop by its count chip, never by the standing page’s key (SC-20)', () => {
+    const html = render({ board: { workshopVehicleIds: [V1] } });
+    expect(html).toContain('data-workshop-count="1"');
+    expect(html).not.toContain('data-workshop-legend');
+    expect(html).not.toContain('data-van-workshop');
   });
 
   it('a colour picker on every row — the evening row’s too (2026-12-08)', () => {
@@ -503,7 +612,7 @@ describe('the board as drawn', () => {
     expect(html).toContain(`data-row-add-evening="van:${V1}"`);
     expect(html).not.toContain(`data-row-add-evening="van:${V3}"`);
     expect(html).not.toContain(`data-row-add-evening="van:${V4}"`);
-    expect(PAGE).toContain('canAddEvening(rows, row, workshopIds)');
+    expect(BODY).toContain('canAddEvening(rows, row, workshopIds)');
   });
 });
 
@@ -577,18 +686,18 @@ describe('§20 — the pools hold the recorded only', () => {
 // asks `roleRecorded`, and says the refusal in the save's own words.
 describe('§20 — nobody with no role recorded is seated anew', () => {
   it('the drop, a pick and «ضع هنا» ask whether his role is recorded; the swap keeps him on his row', () => {
-    expect(PAGE).toContain('const recordedOf = (employeeId: string): boolean =>');
-    expect(PAGE).toContain('personById.get(employeeId)?.roleRecorded !== false');
-    expect(PAGE).toMatch(
+    expect(BODY).toContain('const recordedOf = (employeeId: string): boolean =>');
+    expect(BODY).toContain('personById.get(employeeId)?.roleRecorded !== false');
+    expect(BODY).toMatch(
       /atmResolveDrop\(\s*rows,\s*target,\s*employeeId,\s*roleOf\(employeeId\),\s*awayOf\(memberOf\(employeeId\)\),\s*from,\s*recordedOf\(employeeId\),\s*\)/u,
     );
-    expect(PAGE).toContain('marked: recordedOf,');
+    expect(BODY).toContain('marked: recordedOf,');
   });
 
   it('says it in NO_ROLE’s words, not B2’s', () => {
-    const say = PAGE.slice(
-      PAGE.indexOf('const sayRefusal = ('),
-      PAGE.indexOf("// ── A slot's list (P3)"),
+    const say = BODY.slice(
+      BODY.indexOf('const sayRefusal = ('),
+      BODY.indexOf("// ── A slot's list (P3)"),
     );
     expect(say).toContain('refusedAsNoRole(decision.reason)');
     expect(say).toContain("t('atm.crew.refusal.person.NO_ROLE', vars)");
@@ -598,13 +707,13 @@ describe('§20 — nobody with no role recorded is seated anew', () => {
   // «in NO_ROLE's words». Only the toast of a drop, a pick or «ضع هنا» does; «تبديل» and the slot
   // under a drag say it in the shared words of §20.5 — what the documents say now.
   it('«تبديل» and the slot under a drag say it in the shared words; the toast alone in NO_ROLE’s', () => {
-    expect(PAGE.match(/'atm\.crew\.refusal\.person\.NO_ROLE'/gu)).toHaveLength(1);
-    const swap = PAGE.slice(PAGE.indexOf('<CrewSwapDialog<AtmPlanRow>'));
+    expect(BODY.match(/'atm\.crew\.refusal\.person\.NO_ROLE'/gu)).toHaveLength(1);
+    const swap = BODY.slice(BODY.indexOf('<CrewSwapDialog<AtmPlanRow>'));
     expect(swap.slice(0, swap.indexOf('/>\n'))).toContain('rules={swapRules}');
     expect(read('../operations/components/CrewSwapDialog.tsx')).toContain(
       't(`operations.crewPlan.swap.reason.${reason}`, { row: toRow })',
     );
-    expect(PAGE).toContain('overDecision={overDecision}');
+    expect(BODY).toContain('overDecision={overDecision}');
     expect(read('../operations/components/CrewPlanSlot.tsx')).toContain(
       'refusedAsNoRole(overDecision.reason)',
     );
@@ -705,9 +814,9 @@ describe('several branches: the page opens with data at once (§19)', () => {
 });
 
 describe('the keyboard and the words', () => {
-  const shiftChipSource = PAGE.slice(
-    PAGE.indexOf('const ShiftChip = ('),
-    PAGE.indexOf('export const AtmCrewBoardPage'),
+  const shiftChipSource = BODY.slice(
+    BODY.indexOf('const ShiftChip = ('),
+    BODY.indexOf('export const AtmCrewPlanBody'),
   );
 
   it('the shift chip’s list takes the focus on open, walks by the arrows, and gives it back on a pick', () => {
@@ -724,15 +833,15 @@ describe('the keyboard and the words', () => {
     );
     expect(panel).toContain('data-shift-list={row.key}');
     expect(panel).toContain('onKeyDown={walk}');
-    expect(PAGE).toMatch(/const walk = \(event: ReactKeyboardEvent<HTMLElement>\): void => \{/u);
+    expect(BODY).toMatch(/const walk = \(event: ReactKeyboardEvent<HTMLElement>\): void => \{/u);
     // A pick gives the focus back to the chip.
     expect(shiftChipSource).toContain("anchor.current?.querySelector('button')?.focus(");
   });
 
   it('a leader dropped on a specialist’s slot is told ATM’s rule — no «قائد وأخصائي معًا» (B2)', () => {
-    const say = PAGE.slice(
-      PAGE.indexOf('const sayRefusal = ('),
-      PAGE.indexOf('// ── A slot’s list (P3)'),
+    const say = BODY.slice(
+      BODY.indexOf('const sayRefusal = ('),
+      BODY.indexOf('// ── A slot’s list (P3)'),
     );
     expect(say).toContain("'atm.crew.refusal.person.WRONG_SLOT'");
     expect(say).not.toContain('Why`');
@@ -775,7 +884,12 @@ describe('§21 — the reserve on the board', () => {
     expect(tail).toBeGreaterThan(leaders.indexOf(`data-crew-chip="${L1}"`));
     expect(leaders.indexOf(`data-crew-chip="${R1}"`)).toBeGreaterThan(tail);
     expect(leaders.indexOf(`data-crew-chip="${R2}"`)).toBeGreaterThan(tail);
-    expect(text(leaders)).toContain(t('atm.crew.pools.reserves', { count: '٢' }));
+    // The count in the reader's digits («الأرقام»): Latin by default, Arabic-Indic on request.
+    expect(text(leaders)).toContain(t('atm.crew.pools.reserves', { count: '2' }));
+    const arabic = withReaderDigits('arab', () =>
+      text(poolOf(render({ board: { people: withReserves() } }), 'captains')),
+    );
+    expect(arabic).toContain(t('atm.crew.pools.reserves', { count: '٢' }));
     for (const id of [R1, R2]) {
       const chip = tagOf(leaders, `data-crew-chip="${id}"`);
       expect(chip).toContain('data-role-tone="extra"');
@@ -797,7 +911,7 @@ describe('§21 — the reserve on the board', () => {
   });
 
   it('N is every reserve of the pool, before the search; the heading only while the tail lists one', () => {
-    const pools = PAGE.slice(PAGE.indexOf('{PLAN_POOLS.map((pool) => {'));
+    const pools = BODY.slice(BODY.indexOf('{PLAN_POOLS.map((pool) => {'));
     expect(pools).toContain('atmPoolListing(crew, pool, rows, queries[pool], isReserve)');
     expect(pools).toMatch(
       /listing\.reserves\.listed\.length > 0\s*\?\s*\{\s*heading: t\('atm\.crew\.pools\.reserves', \{\s*count: formatNumber\(listing\.reserves\.total, locale\),?\s*\}\),/u,
@@ -805,9 +919,9 @@ describe('§21 — the reserve on the board', () => {
   });
 
   it('a refused drop of a reserve toasts his own words; a leader’s keeps WRONG_SLOT’s', () => {
-    const say = PAGE.slice(
-      PAGE.indexOf('const sayRefusal = ('),
-      PAGE.indexOf('// ── A slot’s list (P3)'),
+    const say = BODY.slice(
+      BODY.indexOf('const sayRefusal = ('),
+      BODY.indexOf('// ── A slot’s list (P3)'),
     );
     expect(say).toMatch(
       /refusedAsWrongSlot\(decision\.reason\) && roleOf\(employeeId\) === 'reserve'/u,
@@ -819,7 +933,7 @@ describe('§21 — the reserve on the board', () => {
   });
 
   it('«القائد»’s strip ends «ثم الاحتياطي» only while the branch has a reserve', () => {
-    expect(PAGE).toMatch(
+    expect(BODY).toMatch(
       /roles: atmSlotRoles\(picker\.slot\),[^}]*?extraLast:\s*picker\.slot === 'captain' && crew\.some\(\(member\) => isReserve\(member\.employeeId\)\),/u,
     );
   });
@@ -853,9 +967,168 @@ describe('§21 — the reserve on the board', () => {
   });
 
   it('the page gives the shared pieces the reserve’s tone through P9', () => {
-    expect(PAGE).toContain('<CrewPlanExtraRoleProvider value={extraRole}>');
-    expect(PAGE).toMatch(/has: isReserve,\s*look: RESERVE_LOOK,/u);
-    expect(PAGE).toContain("wordKey: 'atm.crewRoles.role.reserve'");
-    expect(PAGE).toContain("heldKey: 'atm.crew.wrongSlot.held.reserve'");
+    expect(BODY).toContain('<CrewPlanExtraRoleProvider value={extraRole}>');
+    expect(BODY).toMatch(/has: isReserve,\s*look: RESERVE_LOOK,/u);
+    expect(BODY).toContain("wordKey: 'atm.crewRoles.role.reserve'");
+    expect(BODY).toContain("heldKey: 'atm.crew.wrongSlot.held.reserve'");
+  });
+});
+
+// §22 S14.5 (§22.9) — «يظهر لوحده زي الحركة»: on a day the branch never saved, the board draws the
+// standing crew «الطاقم الثابت» as its draft, marked so; «الطاقم الثابت بعلامة» on a past one.
+describe('§22 — the standing crew on an unsaved day', () => {
+  const projectedRow = (
+    over: Partial<NonNullable<AtmCrewBoardDto['projection']>['rows'][number]>,
+  ): NonNullable<AtmCrewBoardDto['projection']>['rows'][number] => ({
+    vehicleId: V1,
+    shift: 'morning',
+    sectorId: null,
+    direction: null,
+    plannedTime: null,
+    shiftTypeId: null,
+    rowColour: null,
+    leaderEmployeeId: null,
+    specialist1EmployeeId: null,
+    specialist2EmployeeId: null,
+    ...over,
+  });
+  const unsaved = (over: Partial<AtmCrewBoardDto> = {}): Partial<AtmCrewBoardDto> => ({
+    version: 0,
+    vans: boardOf().vans.map((van) => ({ ...van, main: null, evening: null })),
+    projection: {
+      rows: [
+        projectedRow({ leaderEmployeeId: L1 }),
+        projectedRow({ vehicleId: V2, shift: 'evening', specialist1EmployeeId: S1 }),
+      ],
+      leftOff: [],
+    },
+    ...over,
+  });
+  const actsOf = (html: string): string => {
+    const at = html.indexOf('data-crew-plan-acts="true"');
+    expect(at).toBeGreaterThan(-1);
+    return html.slice(at, html.indexOf('data-crew-plan-bar="true"', at));
+  };
+
+  it('draws the projection as the draft, with the mark «الطاقم الثابت» and the words of a day to come', () => {
+    const html = render({ board: unsaved() });
+    const mark = tagOf(html, 'data-standing-mark="true"');
+    expect(mark).toContain(`title="${t('atm.crew.standing.markHint')}"`);
+    expect(mark).toContain('tabindex="0"');
+    expect(mark).toMatch(/aria-describedby="[^"]+"/u);
+    expect(text(actsOf(html))).toContain(t('atm.crew.standing.mark'));
+    expect(html).not.toContain(t('atm.crew.standing.leftOff', { count: '0' }));
+    expect(html).not.toContain('data-crew-record-mark');
+    // The draft is the projection: V1's leader is seated, V2 has its projected evening row.
+    const v1 = html.slice(html.indexOf(`data-plan-row="van:${V1}"`));
+    expect(v1.slice(0, v1.indexOf('</tr>'))).toContain(`data-crew-chip="${L1}"`);
+    expect(html).toContain(`data-plan-row="van:${V2}:evening"`);
+  });
+
+  it('a past unsaved day: the past words, «للعرض فقط» beside the mark, no record mark', () => {
+    const html = render({ board: unsaved({ past: true }) });
+    expect(tagOf(html, 'data-standing-mark="true"')).toContain(
+      `title="${t('atm.crew.standing.markHintPast')}"`,
+    );
+    const acts = actsOf(html);
+    expect(acts).toContain('data-crew-view-only="true"');
+    expect(acts.indexOf('data-standing-mark="true"')).toBeLessThan(
+      acts.indexOf('data-crew-view-only="true"'),
+    );
+    expect(acts).toContain('data-crew-record-today="true"');
+    expect(html).not.toContain('data-crew-record-mark');
+    expect(html).not.toContain('data-crew-plan-save');
+  });
+
+  it('a saved past day: the record mark, and no standing mark', () => {
+    const html = render({ board: { past: true } });
+    expect(html).toContain('data-crew-record-mark="true"');
+    expect(html).not.toContain('data-standing-mark');
+    // A saved day today or later: no mark either.
+    expect(render()).not.toContain('data-standing-mark');
+  });
+
+  it('what was left off: «لم يُنقل N» on the mark, and a line for each in its words', () => {
+    const html = render({
+      board: unsaved({
+        projection: {
+          rows: [projectedRow({})],
+          leftOff: [
+            {
+              vehicleId: V1,
+              vehicleCode: 'ATM-T51',
+              vanSlot: 'main',
+              shift: 'morning',
+              what: 'leaderEmployeeId',
+              code: 'ABSENT',
+              employeeId: L1,
+            },
+            {
+              vehicleId: V2,
+              vehicleCode: 'ATM-T52',
+              vanSlot: 'evening',
+              shift: 'evening',
+              what: 'sectorId',
+              code: 'NOT_ACTIVE',
+              employeeId: null,
+            },
+          ],
+        },
+      }),
+    });
+    expect(text(actsOf(html))).toContain(
+      `${t('atm.crew.standing.mark')} · ${t('atm.crew.standing.leftOff', { count: formatNumber(2, 'ar') })}`,
+    );
+    const lines = [
+      t('atm.crew.standing.leftOffTitle'),
+      t('atm.crew.standing.leftOffLine', {
+        van: 'ATM-T51',
+        shift: t('atm.crew.shift.morning'),
+        why: t('atm.crew.refusal.person.ABSENT', { name: 'موظف تجريبي 01' }),
+      }),
+      t('atm.crew.standing.leftOffLine', {
+        van: 'ATM-T52',
+        shift: t('atm.crew.shift.evening'),
+        why: t('atm.crew.standing.why.sector'),
+      }),
+    ];
+    const described = /aria-describedby="([^"]+)"/u.exec(tagOf(html, 'data-standing-mark="true"'));
+    const id = described?.[1] ?? '';
+    const words = html.slice(html.indexOf(`id="${id}"`));
+    for (const one of lines) expect(text(words.slice(0, words.indexOf('</span>')))).toContain(one);
+    expect(tagOf(html, 'data-standing-mark="true"')).toContain(t('atm.crew.standing.markHint'));
+  });
+
+  it('«حفظ» is live on an untouched projection, with its own hint; an untouched saved day’s is not', () => {
+    const projected = tagOf(render({ board: unsaved() }), 'data-crew-plan-save=');
+    expect(projected).not.toContain('disabled=""');
+    expect(projected).toContain(`title="${t('atm.crew.standing.keepHint')}"`);
+    const savedDay = tagOf(render(), 'data-crew-plan-save=');
+    expect(savedDay).toContain('disabled=""');
+    expect(savedDay).not.toContain(t('atm.crew.standing.keepHint'));
+    // Nothing projected that is content (a roster van's blank row): nothing to keep.
+    const blank = tagOf(
+      render({ board: unsaved({ projection: { rows: [projectedRow({})], leftOff: [] } }) }),
+      'data-crew-plan-save=',
+    );
+    expect(blank).toContain('disabled=""');
+  });
+
+  it('the body’s rule for «حفظ», its toast’s count, and the page’s `projected` and Excel line', () => {
+    expect(BODY).toContain(
+      'const canSave = canPlan && (dirty || (projected && rows.some((row) => isAtmContent(rows, row))));',
+    );
+    expect(BODY).toContain('disabled={!canSave || saving}');
+    expect(BODY).toContain(
+      'if (!canSave || saving || branch.id === null || identity === null) return;',
+    );
+    expect(BODY).toContain(
+      'toast.success(t(savedKey, { count: formatNumber(answer.changedCount, locale) }));',
+    );
+    expect(PAGE).toContain('projected={board.data?.projection != null}');
+    expect(PAGE).toContain('trailer: standingHint');
+    expect(PAGE).toMatch(
+      /isRecord\s*\?\s*'atm\.crew\.standing\.markHintPast'\s*:\s*'atm\.crew\.standing\.markHint'/u,
+    );
   });
 });

@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { OperationsSectorModel, type OperationsSectorDoc } from './sector.model';
 
@@ -11,7 +11,7 @@ class OperationsSectorRepository extends BaseRepository<OperationsSectorDoc> {
    * Every live sector matching `filter`, unpaged — the catalog's order is applied in the service.
    * A list of sectors is a handful of rows, never a growing history.
    */
-  async listAll(filter: FilterQuery<OperationsSectorDoc> = {}): Promise<OperationsSectorDoc[]> {
+  async listAll(filter: QueryFilter<OperationsSectorDoc> = {}): Promise<OperationsSectorDoc[]> {
     return this.model
       .find({ ...filter, isDeleted: false })
       .lean<OperationsSectorDoc[]>()

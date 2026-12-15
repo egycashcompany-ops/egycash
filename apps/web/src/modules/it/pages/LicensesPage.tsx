@@ -22,7 +22,7 @@ import { Button } from '../../../shared/ui/Button';
 import { Select } from '../../../shared/ui/form';
 import { EmptyState } from '../../../shared/ui/states/EmptyState';
 import { BadgeIcon, EditIcon, EyeIcon, PlusIcon } from '../../../shared/ui/icons';
-import { formatDate } from '../../../shared/lib/format';
+import { formatDate, toReaderNumeral } from '../../../shared/lib/format';
 import { useItLicenses } from '../api/it-queries';
 import { LicenseStateBadge } from '../components/LicenseStateBadge';
 import { ItSoftwareProductName } from '../components/ItSoftwareProductName';
@@ -107,7 +107,7 @@ export const LicensesPage = (): JSX.Element => {
           }`}
           dir="ltr"
         >
-          {l.seatsUsed} / {l.seats === null ? '∞' : l.seats}
+          {toReaderNumeral(l.seatsUsed, locale)} / {l.seats === null ? '∞' : toReaderNumeral(l.seats, locale)}
         </span>
       ),
     },

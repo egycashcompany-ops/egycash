@@ -22,9 +22,10 @@
 // api and the worker may both start this, on every boot.
 //
 // NEVER AWAITED, NEVER THROWS. Building over a large `audit_logs` takes as long as it takes, and
-// /health/ready has to answer inside railway.json's window; nor is a missing index a reason to
-// keep the api down — every query still answers, only slower. A failure is a warn line naming the
-// index, and the next boot tries again.
+// /health/ready has to answer inside the api service's healthcheck timeout
+// (infra/railway/services.json); nor is a missing index a reason to keep the api down — every query
+// still answers, only slower. A failure is a warn line naming the index, and the next boot tries
+// again.
 import { logger } from '../../infrastructure/logging/logger';
 import { indexBuildPlan, indexNameOf, type IndexPlanEntry } from '../../shared/base/index-plan';
 import {

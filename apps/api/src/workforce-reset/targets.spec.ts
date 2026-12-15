@@ -88,6 +88,8 @@ describe('what the classification decides', () => {
     ['hr_job_offers', 'recruitment history'],
     ['administration_warehouses', 'a store outlives its keeper'],
     ['administration_purchase_requests', 'a need and a spending decision later documents cite'],
+    ['compliance_folders', 'the department’s shelf'],
+    ['compliance_document_access', 'evidence of who opened a compliance file'],
   ])('leaves %s completely alone (%s)', (collection) => {
     expect(find(collection)?.action).toBe('keep');
   });
@@ -107,6 +109,7 @@ describe('what the classification decides', () => {
       'operations_crew_assignments',
       'atm_crew_assignments',
       'atm_crew_roles',
+      'atm_standing_crews',
       'fleet_driver_profiles',
       'it_asset_assignments',
       'it_consumable_memos',

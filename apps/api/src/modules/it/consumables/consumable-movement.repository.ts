@@ -8,7 +8,7 @@
 // correction of what moved: a mistaken movement is corrected by an opposing one, which is what
 // keeps every on-hand figure explainable, and the missing methods are the cheapest enforcement of
 // that.
-import { Types, type ClientSession, type FilterQuery, type UpdateQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type UpdateQuery } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { BusinessRuleError, NotFoundError, StaleDocumentError } from '../../../shared/errors';
 import { type ScopeSelector } from '../../../shared/types';
@@ -28,12 +28,15 @@ export type ItCounterTimelineRow = Pick<
   '_id' | 'consumableId' | 'assetId' | 'at' | 'memoId' | 'counterReset'
 > & { counterReading: number };
 
-/** A counted issue: an issued row that carries a reading, not deleted. */
+/**
+ * A counted issue: an issued row that carries a reading, not deleted. Cast through `unknown`
+ * because the server's `'number'` alias is not one of the driver's typed `$type` names.
+ */
 const COUNTED = {
   kind: 'issued',
   counterReading: { $type: 'number' },
   isDeleted: false,
-} as FilterQuery<ItConsumableMovementDoc>;
+} as unknown as QueryFilter<ItConsumableMovementDoc>;
 
 const COUNTER_FIELDS = {
   _id: 1,
@@ -137,14 +140,14 @@ class ItConsumableMovementRepository extends BaseRepository<ItConsumableMovement
           __v: meta.version,
           kind: 'issued',
           assetId: meta.previous,
-        } as FilterQuery<ItConsumableMovementDoc>),
+        } as QueryFilter<ItConsumableMovementDoc>),
         {
           $set: set,
           ...(Object.keys(unset).length === 0 ? {} : { $unset: unset }),
           $inc: { __v: 1 },
           ...(moved ? { $addToSet: { installedOnBefore: meta.previous } } : {}),
         } as UpdateQuery<ItConsumableMovementDoc>,
-        { new: true, session: meta.session },
+        { returnDocument: 'after', session: meta.session },
       )
       .lean<ItConsumableMovementDoc>()
       .exec();
@@ -152,7 +155,7 @@ class ItConsumableMovementRepository extends BaseRepository<ItConsumableMovement
 
     // Read back in the same transaction, under the same scope, to say WHICH refusal it was.
     const current = await this.model
-      .findOne(this.baseFilter(meta.scope, { _id } as FilterQuery<ItConsumableMovementDoc>))
+      .findOne(this.baseFilter(meta.scope, { _id } as QueryFilter<ItConsumableMovementDoc>))
       .session(meta.session)
       .lean<ItConsumableMovementDoc>()
       .exec();
@@ -185,7 +188,7 @@ class ItConsumableMovementRepository extends BaseRepository<ItConsumableMovement
           _id: { $in: [...ids] },
           memoId: group.memoId,
           assetId: group.assetId,
-        } as FilterQuery<ItConsumableMovementDoc>,
+        } as QueryFilter<ItConsumableMovementDoc>,
         {
           $set: {
             counterReading: counter.reading,

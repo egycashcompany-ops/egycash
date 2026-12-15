@@ -293,8 +293,11 @@ const backfillDepartmentScope = async (): Promise<void> => {
 
 /** `pending` becomes the explicit `waiting` status (I11) on the two stages that used it. */
 const renamePendingToWaiting = async (): Promise<void> => {
-  await ScreeningModel.updateMany({ status: 'pending' }, { $set: { status: 'waiting' } }).exec();
-  await EvaluationModel.updateMany({ status: 'pending' }, { $set: { status: 'waiting' } }).exec();
+  // `pending` is no longer in either enum, so the filter goes through `never` like the ones above.
+  await ScreeningModel.updateMany({ status: 'pending' } as never, { $set: { status: 'waiting' } })
+    .exec();
+  await EvaluationModel.updateMany({ status: 'pending' } as never, { $set: { status: 'waiting' } })
+    .exec();
 };
 
 /** §15.3 — phase typing (kind, permission resource, applicability, appointments). */
@@ -535,7 +538,13 @@ export const migrateRecruitmentLegacy = async (): Promise<void> => {
   }
 
   // ② Denormalized applicant display name on the stage collections.
-  const stageModels = [ScreeningModel, InterviewModel, EvaluationModel, JobOfferModel] as const;
+  // One structural type for the four, as STAGE_MODELS does: a union of models is not callable.
+  const stageModels = [
+    ScreeningModel,
+    InterviewModel,
+    EvaluationModel,
+    JobOfferModel,
+  ] as unknown as Model<{ applicantId: Types.ObjectId; applicantName: string }>[];
   for (const model of stageModels) {
     const missing = await model.exists({ applicantName: { $exists: false } });
     if (missing === null) continue;

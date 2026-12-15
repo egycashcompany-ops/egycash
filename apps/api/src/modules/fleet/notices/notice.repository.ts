@@ -1,4 +1,4 @@
-import { type FilterQuery } from 'mongoose';
+import { type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { FleetNoticeModel, type FleetNoticeDoc } from './notice.model';
 
@@ -10,7 +10,7 @@ class FleetNoticeRepository extends BaseRepository<FleetNoticeDoc> {
   }
 
   /** Every live notice the filters leave — the figures behind «الإحصائيات» count over these. */
-  async findLive(filter: FilterQuery<FleetNoticeDoc>): Promise<FleetNoticeDoc[]> {
+  async findLive(filter: QueryFilter<FleetNoticeDoc>): Promise<FleetNoticeDoc[]> {
     return this.model
       .find({ ...filter, isDeleted: false })
       .select({ values: 0, checks: 0 })

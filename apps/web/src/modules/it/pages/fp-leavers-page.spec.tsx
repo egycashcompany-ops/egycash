@@ -35,12 +35,14 @@ import { localeSlice } from '../../../store/localeSlice';
 import { uiSlice } from '../../../store/uiSlice';
 import { translate } from '../../../platform/localization/i18n';
 import { formatNumber } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import {
   ConfirmDropBackup,
   ConfirmRemove,
   DryRunReport,
   EMPTY_FILTERS,
   LeaverCards,
+  LeaverFilters,
   LeaverTable,
   MachineStrip,
   PolicyDialog,
@@ -222,6 +224,8 @@ const boxes = (markup: string): { off: boolean; label: string }[] =>
     off: / disabled=""/u.test(x[1] ?? ''),
     label: /aria-label="([^"]*)"/u.exec(x[1] ?? '')?.[1] ?? '',
   }));
+/** The rows held by a lock instead of a checkbox. */
+const locks = (markup: string): number => (markup.match(/<td class="lv-tick"><span title=/gu) ?? []).length;
 const buttons = (markup: string): { label: string; off: boolean }[] =>
   [...markup.matchAll(/<button([^>]*)>([\s\S]*?)<\/button>/gu)].map((x) => ({
     label: (x[2] ?? '').replace(/<[^>]+>/gu, '').trim(),
@@ -241,6 +245,8 @@ const table = (locale: Locale, rows: ItFpLeaverRowDto[], over: Record<string, un
       locale={locale}
       onRetry={() => undefined}
       retrying={() => false}
+      adminSteps={new Map()}
+      onRemoveAdmin={null}
     />,
   );
 
@@ -248,20 +254,20 @@ describe('the rows, and what each one allows', () => {
   for (const locale of ['ar', 'en'] as Locale[]) {
     const t = tOf(locale);
 
-    it(`turns a blocked checkbox off and prints its reason beside it — ${locale}`, () => {
+    it(`locks a blocked row and prints its reason beside it — ${locale}`, () => {
       const markup = table(locale, [
         row({ personId: '1009010', blockers: ['admin'], admin: true }),
         row({ personId: '1009011', blockers: ['recentScan'], lastScanAt: '2026-12-07T06:00:00.000Z' }),
         row({ personId: '1009012' }),
       ]);
+      // A blocked row gets a lock, not a dead checkbox: only the free row can be ticked.
       const all = boxes(markup);
-      expect(all).toHaveLength(3);
-      expect(all[0]?.off).toBe(true);
-      expect(all[1]?.off).toBe(true);
-      expect(all[2]?.off).toBe(false);
-      // The reason is on the page, not only in a title attribute nobody opens.
-      expect(text(markup)).toContain(t('it.fp.lv.block.admin'));
-      expect(text(markup)).toContain(t('it.fp.lv.block.recentScan'));
+      expect(all).toHaveLength(1);
+      expect(all[0]).toEqual({ off: false, label: t('it.fp.lv.pickOne', { id: '1009012' }) });
+      expect(locks(markup)).toBe(2);
+      // The reason is on the page, not only in a title attribute nobody opens — as a line and its hint.
+      for (const key of ['it.fp.lv.block.admin', 'it.fp.lv.block.recentScan'])
+        for (const part of t(key).split(' — ')) expect(text(markup)).toContain(part);
     });
 
     it(`says why a row is selectable, not only why it is not — ${locale}`, () => {
@@ -269,14 +275,15 @@ describe('the rows, and what each one allows', () => {
       expect(text(markup)).toContain(t('it.fp.lv.ready'));
     });
 
-    it(`keeps a thirty-day row reachable by hand, and tagged — ${locale}`, () => {
+    it(`keeps a thirty-day row reachable by hand — ${locale}`, () => {
       const markup = table(
         locale,
         [row({ personId: '1009014', group: 'recentExit', tags: ['leftRecently'] })],
         { group: 'recentExit' },
       );
-      expect(boxes(markup)[0]?.off).toBe(false); // reachable one at a time…
-      expect(text(markup)).toContain(t('it.fp.lv.tag.leftRecently')); // …and labelled as what it is
+      expect(boxes(markup)).toEqual([{ off: false, label: t('it.fp.lv.pickOne', { id: '1009014' }) }]);
+      // Its tab is «Last 30 days» already, so the row does not repeat it as a tag.
+      expect(text(markup)).not.toContain(t('it.fp.lv.tag.leftRecently'));
     });
 
     it(`asks for its own confirmation on an unknown person, and shows the name leads — ${locale}`, () => {
@@ -316,9 +323,9 @@ describe('the rows, and what each one allows', () => {
         }),
       ], { group: 'unknown' });
       expect(text(markup)).toContain(t('it.fp.lv.tag.testEntry'));
-      const all = boxes(markup);
-      expect(all[0]?.off).toBe(false);
-      expect(all[1]?.off).toBe(true); // an admin, test entry or not
+      // 4242 can be ticked; 99999 is an admin, test entry or not, so it is locked.
+      expect(boxes(markup)).toEqual([{ off: false, label: t('it.fp.lv.pickOne', { id: '4242' }) }]);
+      expect(locks(markup)).toBe(1);
     });
 
     it(`hides the manage controls from a reader rather than showing them broken — ${locale}`, () => {
@@ -649,6 +656,38 @@ describe('the filters narrow what is on screen, and nothing else', () => {
     // An id on the machine is searchable too: it is what the owner reads off the terminal.
     expect(keep({ search: '1009050' })).toEqual(['a']);
     expect(keep({ search: 'لا شيء' })).toEqual([]);
+  });
+
+  // «الأرقام»: a year is part of a date, so it follows the reader's digits as the count beside it
+  // does — and is never grouped («2,026» was what `formatNumber` wrote for it).
+  it('names each exit year in the reader’s digits, never grouped, beside its count', () => {
+    const years = (locale: Locale): string[][] =>
+      [
+        ...wrap(
+          locale,
+          <LeaverFilters check={check({ rows })} value={EMPTY_FILTERS} onChange={() => undefined} t={tOf(locale)} locale={locale} />,
+        ).matchAll(/<option value="(\d+)"[^>]*>(.*?)<\/option>/gu),
+      ].map((m) => [m[1] ?? '', (m[2] ?? '').replace(/<!-- -->/gu, '')]);
+
+    expect(years('ar')).toEqual([
+      ['2026', '2026 (2)'],
+      ['2025', '2025 (1)'],
+    ]);
+    expect(years('en')).toEqual([
+      ['2026', '2026 (2)'],
+      ['2025', '2025 (1)'],
+    ]);
+    withReaderDigits('arab', () => {
+      // The option's value stays the machine's year; only what the reader sees changes.
+      expect(years('ar')).toEqual([
+        ['2026', '٢٠٢٦ (٢)'],
+        ['2025', '٢٠٢٥ (١)'],
+      ]);
+      expect(years('en')).toEqual([
+        ['2026', '2026 (2)'],
+        ['2025', '2025 (1)'],
+      ]);
+    });
   });
 });
 

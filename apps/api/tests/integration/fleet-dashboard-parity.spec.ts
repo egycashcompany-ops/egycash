@@ -75,7 +75,7 @@ import { FleetAccidentModel } from '../../src/modules/fleet/accidents/accident.m
 import { FleetViolationModel } from '../../src/modules/fleet/violations/violation.model';
 import { FleetMaintenanceVisitModel } from '../../src/modules/fleet/maintenance/maintenance.model';
 import { FleetOdometerLogModel } from '../../src/modules/fleet/odometer/odometer.model';
-import { FleetReceiptModel } from '../../src/modules/fleet/receipts/receipt.model';
+import { FleetReceiptModel, type FleetReceiptDoc } from '../../src/modules/fleet/receipts/receipt.model';
 import { fleetCustodyMemoService } from '../../src/modules/fleet/custody/custody-memo.service';
 import { fleetCustodyFundService } from '../../src/modules/fleet/custody/custody-fund.service';
 import { fleetCustodyHoldService } from '../../src/modules/fleet/custody/custody-fund-hold';
@@ -620,7 +620,7 @@ beforeAll(async () => {
     statement: 'من الدفتر',
     amountCollected: 0,
     paidAmount: 0,
-    status: 'open',
+    status: 'open' as const,
     notes: null,
   };
   await FleetAccidentModel.create({
@@ -2282,7 +2282,7 @@ describe('«العهدة» and «التراخيص والتجديدات» parity 
       }),
       201,
     );
-    const receiptOf = async (vehicleId: string, kind: string): Promise<string> => {
+    const receiptOf = async (vehicleId: string, kind: FleetReceiptDoc['kind']): Promise<string> => {
       const found = await FleetReceiptModel.findOne({
         vehicleId: new Types.ObjectId(vehicleId),
         kind,

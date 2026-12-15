@@ -243,8 +243,8 @@ describe('the run that can proceed', () => {
       vehicleId: await vehicleId('WS-3'),
       inDate: new Date('2026-01-10T00:00:00.000Z'),
       outDate: null,
-      workshopId: workshop?._id,
-      workTypeId: workType?._id,
+      workshopId: workshop?._id as Types.ObjectId,
+      workTypeId: workType?._id as Types.ObjectId,
       odometerAtService: 1,
     });
 

@@ -8,12 +8,16 @@
 //     code and plate both name nothing counted, not listed (Round 32's rule);
 //   · the day: tomorrow on the Cairo calendar by default; a past day is its record (`canPlan: false`);
 //   · branch links (X-9): the rows of every branch filed as the board's are read (`filedAs`, target
-//     first, answered for the save to send back), and only the board branch's own day head.
+//     first, answered for the save to send back), and only the board branch's own day head;
+//   · §22.6 (ST-alone «يظهر لوحده زي الحركة»): a day no branch filed as the board's ever saved shows
+//     the standing crew, projected — read in §22.6.3's order, each read only when the one before
+//     leaves the day unsaved; a saved day, even emptied, answers `projection: null`.
 // Every id, code and plate is invented.
 import { Types } from 'mongoose';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { type AuthContext } from '../../../shared/types';
 import { type FleetKindVehicle } from '../fleet-boundary';
+import { type AtmStandingCrewDoc } from '../standing-crew/standing-crew.model';
 import { type AtmCrewAssignmentDoc } from './crew-assignment.model';
 
 const A = '64f500000000000000000001';
@@ -74,6 +78,9 @@ const seams = vi.hoisted(() => ({
   vansInWorkshop: vi.fn(),
   liveForBranchDay: vi.fn(),
   dayVersion: vi.fn(),
+  anyDayHead: vi.fn(),
+  liveForDate: vi.fn(),
+  liveForVehicles: vi.fn(),
   people: vi.fn(),
   availability: vi.fn(),
   links: new Map<string, string>(),
@@ -93,13 +100,20 @@ vi.mock('../operations-boundary', () => ({
   shiftTypesInOrder: vi.fn(async () => []),
   sectorsByIds: vi.fn(async () => []),
   shiftTypesByIds: vi.fn(async () => []),
-  directionResolver: vi.fn(),
+  // The save's resolver, keeping every text as given.
+  directionResolver: vi.fn(() => async (sent: string | null | undefined) => sent ?? null),
 }));
 vi.mock('./crew-assignment.repository', () => ({
   atmCrewAssignmentRepository: {
     liveForBranchDay: seams.liveForBranchDay,
     dayVersion: seams.dayVersion,
+    anyDayHead: seams.anyDayHead,
+    liveForDate: seams.liveForDate,
   },
+}));
+// The standing rows: a read and nothing else — any other call, a write included, fails the case.
+vi.mock('../standing-crew/standing-crew.repository', () => ({
+  atmStandingCrewRepository: { liveForVehicles: seams.liveForVehicles },
 }));
 vi.mock('./crew-people', () => ({ atmCrewPeople: seams.people }));
 vi.mock('./crew-availability', () => ({ atmCrewAvailabilityOn: seams.availability }));
@@ -175,6 +189,12 @@ beforeEach(() => {
   seams.liveForBranchDay.mockResolvedValue([]);
   seams.dayVersion.mockReset();
   seams.dayVersion.mockResolvedValue(0);
+  seams.anyDayHead.mockReset();
+  seams.anyDayHead.mockResolvedValue(false);
+  seams.liveForDate.mockReset();
+  seams.liveForDate.mockResolvedValue([]);
+  seams.liveForVehicles.mockReset();
+  seams.liveForVehicles.mockResolvedValue([]);
   seams.people.mockReset();
   seams.people.mockResolvedValue({ people: [], source: 'byName' });
   seams.availability.mockReset();
@@ -276,5 +296,117 @@ describe('branch links (X-9, re-run Z1)', () => {
     expect(board.version).toBe(4);
     expect(seams.atmVans).toHaveBeenCalledWith([A, L], [ATM_OP]);
     expect(board.vehiclelessRows.map((row) => row.id)).toEqual([String(fromSource._id)]);
+  });
+});
+
+describe('the standing crew on an unsaved day (§22.6, SC-8, SC-9)', () => {
+  const standing = (n: number, over: Partial<AtmStandingCrewDoc> = {}): AtmStandingCrewDoc => {
+    created += 1;
+    return {
+      _id: new Types.ObjectId(),
+      vehicleId: oid(V(n)),
+      shift: 'morning',
+      vanSlot: 'main',
+      sectorId: null,
+      direction: null,
+      plannedTime: null,
+      shiftTypeId: null,
+      rowColour: null,
+      leaderEmployeeId: null,
+      specialist1EmployeeId: null,
+      specialist2EmployeeId: null,
+      schemaVersion: 1,
+      isDeleted: false,
+      deletedAt: null,
+      deletedBy: null,
+      createdBy: null,
+      updatedBy: null,
+      createdAt: new Date(Date.UTC(2026, 10, 1, 8, created)),
+      updatedAt: new Date(),
+      __v: 0,
+      ...over,
+    };
+  };
+
+  it('answers projection null on a day nobody planned and nothing is standing — one head read', async () => {
+    const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
+    expect(board.projection).toBeNull();
+    expect(seams.anyDayHead).toHaveBeenCalledWith([A], '2026-12-02');
+    expect(seams.liveForVehicles).toHaveBeenCalledWith([V(1), V(2), V(3), V(4), V(5), V(6)]);
+    expect(seams.liveForDate).not.toHaveBeenCalled();
+    expect(seams.dayVersion).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers projection null on a day with a head, and reads no standing row', async () => {
+    seams.dayVersion.mockResolvedValue(2);
+    seams.liveForVehicles.mockResolvedValue([standing(1)]);
+    const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
+    expect(board.projection).toBeNull();
+    expect(seams.anyDayHead).not.toHaveBeenCalled();
+    expect(seams.liveForVehicles).not.toHaveBeenCalled();
+  });
+
+  it('projects the standing rows onto a day with no head and no row, version 0', async () => {
+    seams.liveForVehicles.mockResolvedValue([
+      standing(4, { plannedTime: '07:00', rowColour: 'sky', leaderEmployeeId: oid(P(1)) }),
+      standing(1, { shift: 'evening', vanSlot: 'evening', specialist1EmployeeId: oid(P(2)) }),
+      standing(1, { direction: 'المعادي' }),
+    ]);
+    seams.people.mockResolvedValue({
+      people: [P(1), P(2)].map((employeeId) => ({
+        employeeId,
+        code: employeeId.slice(-3),
+        fullNameAr: 'شخص تجريبي',
+        status: 'active',
+        jobTitle: null,
+        phone: null,
+        branchId: A,
+        role: 'specialist',
+        roleRecorded: true,
+        inCrew: true,
+      })),
+      source: 'byName',
+    });
+    const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
+    expect(board.version).toBe(0);
+    // Fleet's code order, main before evening; the colour carried, no pair token.
+    expect(board.projection?.rows.map((r) => [r.vehicleId, r.shift])).toEqual([
+      [V(1), 'morning'],
+      [V(1), 'evening'],
+      [V(4), 'morning'],
+    ]);
+    expect(board.projection?.rows[2]).toMatchObject({ rowColour: 'sky', plannedTime: '07:00' });
+    expect(board.projection?.rows[2]).not.toHaveProperty('pairToken');
+    expect(board.projection?.leftOff).toEqual([]);
+    // V4 is off the roster: brought on as an off-roster van, no longer free (SC-11).
+    expect(board.vans.map((v) => [v.vehicleCode, v.onRoster, v.isAtmVan])).toEqual([
+      ['ATM-T01', true, true],
+      ['ATM-T02', true, true],
+      ['ATM-T04', false, true],
+    ]);
+    expect(board.freeVans.map((v) => v.vehicleCode)).toEqual(['ATM-T03', 'ATM-T06']);
+    expect(seams.people).toHaveBeenCalledWith(A, [P(1), P(2)], expect.any(Map));
+    expect(seams.liveForDate).toHaveBeenCalledWith('2026-12-02');
+    expect(seams.dayVersion).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers projection null when a linked source saved the day before its link', async () => {
+    seams.links = new Map([[L, A]]);
+    seams.anyDayHead.mockResolvedValue(true);
+    seams.liveForVehicles.mockResolvedValue([standing(1)]);
+    const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
+    expect(board.projection).toBeNull();
+    expect(seams.anyDayHead).toHaveBeenCalledWith([A, L], '2026-12-02');
+    expect(seams.liveForVehicles).not.toHaveBeenCalled();
+  });
+
+  it('answers projection null when rows are filed under a source', async () => {
+    seams.links = new Map([[L, A]]);
+    seams.liveForBranchDay.mockResolvedValue([doc({ branchId: oid(L), plannedTime: '09:00' })]);
+    seams.liveForVehicles.mockResolvedValue([standing(1)]);
+    const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
+    expect(board.projection).toBeNull();
+    expect(seams.anyDayHead).not.toHaveBeenCalled();
+    expect(seams.liveForVehicles).not.toHaveBeenCalled();
   });
 });

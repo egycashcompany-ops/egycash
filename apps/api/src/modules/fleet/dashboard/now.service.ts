@@ -698,8 +698,8 @@ const SECTIONS: { [K in FleetDashboardNowSection]: DashboardSection<K, NowValues
     const rows = inSet === null ? alarms : alarms.filter((row) => inSet.has(row.vehicleId));
     const red = rows.filter((row) => row.level === 'red');
     const yellow = rows.filter((row) => row.level === 'yellow');
-    // Each level's link carries its own codes, capped on its own: a branch with many green cars and
-    // three red ones still links its three.
+    // Each level's codes, capped on its own: the overview's line names a branch's red cars from them.
+    // The board's links no longer carry them — they carry `level` and `branch` (owner 2026-12-08).
     const codesOf = (level: readonly { code: string }[]): string[] => {
       const codes = level.map((row) => row.code).sort((a, b) => a.localeCompare(b));
       return codes.length <= LINK_CODES_CAP ? codes : [];

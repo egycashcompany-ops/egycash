@@ -6,6 +6,7 @@ import { useT } from '../../../../../platform/localization/useT';
 import { Badge, type Tone } from '../../../../../shared/ui/Badge';
 import { Button } from '../../../../../shared/ui/Button';
 import { UserName } from './UserName';
+import { useReaderNumeral } from '../../../../../shared/lib/figure-scope';
 
 const STATE_TONE: Record<InterviewPanelistDto['state'], Tone> = {
   pending: 'warning',
@@ -29,6 +30,7 @@ export const PanelList = ({
   onSkip: (interviewerId: string) => void;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
 
   return (
     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -42,7 +44,7 @@ export const PanelList = ({
                 <Badge tone={REC_TONE[p.recommendation]}>{t(`interviews.recommendation.${p.recommendation}`)}</Badge>
               )}
               {p.rating !== null && (
-                <span className="text-xs text-slate-400">{t('interviews.evaluate.rating')}: {p.rating}/5</span>
+                <span className="text-xs text-slate-400">{t('interviews.evaluate.rating')}: {numeral(p.rating)}/{numeral(5)}</span>
               )}
             </div>
             {p.notes !== null && p.notes !== '' && (

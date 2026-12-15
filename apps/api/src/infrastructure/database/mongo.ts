@@ -182,6 +182,49 @@ export const connectMongo = async (uri: string = env.MONGO_URI): Promise<void> =
   await logRoundTrip();
 };
 
+/** How long «البرمجيات والإصدارات» waits for the database to say its version. */
+const SERVER_VERSION_BUDGET_MS = 2_000;
+
+/**
+ * The `version` a `buildInfo` reply carries, asked through `run` — null when it fails, answers
+ * without a version, or does not answer within the budget. Never throws, never waits past the
+ * budget: an answer still in flight then is abandoned, as `measureRoundTrips` abandons a ping.
+ */
+export const serverVersionWithin = async (
+  run: () => Promise<unknown>,
+  budgetMs: number = SERVER_VERSION_BUDGET_MS,
+): Promise<string | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const outcome = await Promise.race([
+    Promise.resolve()
+      .then(run)
+      .then(
+        (reply) => {
+          const version = (reply as { version?: unknown } | null)?.version;
+          return typeof version === 'string' && version !== '' ? version : null;
+        },
+        () => null,
+      ),
+    new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), budgetMs);
+    }),
+  ]);
+  clearTimeout(timer);
+  return outcome;
+};
+
+/**
+ * The MongoDB server's version (`buildInfo`), for the software page (/system/stack). Null with no
+ * open connection — the page then says the version was not reported, never fails.
+ */
+export const mongoServerVersion = async (
+  budgetMs: number = SERVER_VERSION_BUDGET_MS,
+): Promise<string | null> => {
+  const db = mongoose.connection.db;
+  if (db === undefined || mongoose.connection.readyState !== 1) return null;
+  return serverVersionWithin(() => db.command({ buildInfo: 1 }), budgetMs);
+};
+
 export const disconnectMongo = async (): Promise<void> => {
   await mongoose.disconnect();
 };

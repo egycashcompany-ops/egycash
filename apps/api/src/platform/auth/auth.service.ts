@@ -953,7 +953,7 @@ class AuthService {
         },
         $push: { usedTokenHashes: { $each: [presentedHash], $slice: -USED_HASHES_KEPT } },
       },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<SessionDoc>()
       .exec();
@@ -1123,8 +1123,10 @@ class AuthService {
       // Accounts predating each preference have no stored value; the defaults answer for them.
       // `system` is handed back unresolved on purpose — only the browser knows the device's
       // colour scheme, so the server stores the intention and lets the client answer it.
+      // `digits`: an account that never chose reads Latin — the owner's default for everyone.
       navLayout: user.preferences?.navLayout ?? 'launchpad',
       theme: user.preferences?.theme ?? 'system',
+      digits: user.preferences?.digits ?? 'latn',
       branchId: user.organization.branchId === null ? null : String(user.organization.branchId),
       branchIds: touchedBranches(effective.reach),
       employeeId: user.employeeId === null ? null : String(user.employeeId),

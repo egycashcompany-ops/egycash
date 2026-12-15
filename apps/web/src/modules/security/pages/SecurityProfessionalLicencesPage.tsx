@@ -35,6 +35,7 @@ import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useProfessionalLicences } from '../api/security-queries';
 import { LicenceEditDialog } from '../components/LicenceEditDialog';
 import { LicenceStepDialog } from '../components/LicenceStepDialog';
+import { useReaderNumeral } from '../../../shared/lib/figure-scope';
 
 const REMEMBERED_FILTERS = ['q', 'status', 'kind', 'before', 'size', 'sort'] as const;
 const DEFAULT_PAGE_SIZE = 25;
@@ -55,6 +56,7 @@ const STATUS_TONE: Record<
 
 export const SecurityProfessionalLicencesPage = (): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const can = useCan();
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
@@ -108,10 +110,17 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
     {
       key: 'holder',
       header: t('security.professionalLicences.columns.holder'),
+      render: (row) => <span className="block min-w-0 truncate">{row.employeeNameAr ?? DASH}</span>,
+    },
+    {
+      // Its own column IMMEDIATELY after the name, as in every security register («خليه عمود
+      // لوحده بعد الاسم في كل الجداول», 2026-12-13) — it used to sit UNDER the name in grey,
+      // which is a caption rather than a field a reader can sort or scan.
+      key: 'holderCode',
+      header: t('security.professionalLicences.columns.holderCode'),
       render: (row) => (
-        <span className="block min-w-0">
-          <span className="block truncate">{row.employeeNameAr ?? DASH}</span>
-          <span className="text-xs tabular-nums text-slate-400">{row.employeeCode}</span>
+        <span className="font-mono text-xs" dir="ltr">
+          {row.employeeCode}
         </span>
       ),
     },
@@ -163,7 +172,7 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
       key: 'documents',
       header: t('security.professionalLicences.columns.documents'),
       align: 'center',
-      render: (row) => <span className="tabular-nums">{row.documents.length}</span>,
+      render: (row) => <span className="tabular-nums">{numeral(row.documents.length)}</span>,
     },
     {
       key: 'actions',
@@ -194,7 +203,9 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
                 <Badge tone={STATUS_TONE[one]} size="sm">
                   {t(`security.professionalLicences.status.${one}`)}
                 </Badge>
-                <span className="tabular-nums text-slate-500">{atStage.get(one) ?? 0}</span>
+                <span className="tabular-nums text-slate-500">
+                  {numeral(atStage.get(one) ?? 0)}
+                </span>
               </span>
             ))}
           </div>
@@ -249,6 +260,9 @@ export const SecurityProfessionalLicencesPage = (): JSX.Element => {
             loading={licences.isLoading}
             error={licences.error}
             empty={t('security.professionalLicences.empty')}
+            /* Every cell on one line, each column as wide as what it holds — «كل حاجه تاخد
+               مساحتها», 2026-12-13. The columns that hold a sentence say so for themselves. */
+            nowrap
           />
         </div>
 

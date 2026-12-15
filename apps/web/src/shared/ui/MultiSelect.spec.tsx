@@ -23,6 +23,7 @@ import {
   multiSelectKey,
   nextActiveOption,
   optionLabel,
+  panelIsColumn,
   selectionSummary,
   triggerPress,
 } from './MultiSelect';
@@ -906,5 +907,50 @@ describe('three opt-ins for the accident form — every other bar exactly as it 
       ),
     ).toBe('ZZ0104, ZZ0105 +2');
     expect(source).not.toMatch(/\\u2066/u);
+  });
+});
+
+// «طاقم الصراف الآلي — الوظائف» (2026-12-14): «ازاى اضيف تانى الحاجات اللى انا علمت عليها مش مخليانى اعرف
+// احدد حاج تانى». Its picks are chips; with eight of them the capped panel held the search and the
+// chips and no list, so nothing more could be picked. A list that opts in (`chipsScroll`) is a column
+// whose list shrinks, and its chips scroll in a height of their own. Opt-in: the single-driver
+// pickers show chips without `clearable` and keep the panel they have.
+describe('MultiSelect — chips never leave the list no room (opt-in)', () => {
+  const panelSource = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), 'MultiSelect.tsx'),
+    'utf8',
+  );
+
+  it('lays a list that opts in out as a column, as a clearable or floating one', () => {
+    expect(panelIsColumn({ chipsScroll: true, clearable: false, floating: false })).toBe(true);
+    expect(panelIsColumn({ chipsScroll: false, clearable: true, floating: false })).toBe(true);
+    expect(panelIsColumn({ chipsScroll: false, clearable: false, floating: true })).toBe(true);
+  });
+
+  it('leaves every other list as it was: its list keeps its own height', () => {
+    // A plain list, and one with chips that is neither clearable nor floating (a single-driver picker).
+    expect(panelIsColumn({ chipsScroll: false, clearable: false, floating: false })).toBe(false);
+    expect(panelSource).toContain('panelIsColumn({ chipsScroll, clearable, floating })');
+    expect(panelSource).toContain("column ? 'min-h-0 flex-1' : 'max-h-52'");
+  });
+
+  it('gives the chips a height of their own only for a clearable list or one that opts in', () => {
+    const chipsBox = panelSource.slice(
+      panelSource.indexOf('{chips && selected > 0 && ('),
+      panelSource.indexOf('{value.map((selectedValue) =>'),
+    );
+    expect(chipsBox).toContain("(clearable || chipsScroll) && 'max-h-24 shrink-0 overflow-y-auto'");
+  });
+
+  it('is turned on by «طاقم الصراف الآلي — الوظائف»', () => {
+    const card = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        '../../modules/atm/components/settings/CrewJobTitlesCard.tsx',
+      ),
+      'utf8',
+    );
+    expect(card).toMatch(/\n\s*chips\n[\s\S]*?\n\s*chipsScroll\n/);
+    expect(card).toContain('panelWidth="w-full"');
   });
 });

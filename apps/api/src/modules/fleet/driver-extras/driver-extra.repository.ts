@@ -1,4 +1,4 @@
-import { type FilterQuery, type PipelineStage, type Types, type UpdateQuery } from 'mongoose';
+import { type QueryFilter, type PipelineStage, type Types, type UpdateQuery } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository, type ListParams } from '../../../shared/base/base.repository';
 import { ConflictError } from '../../../shared/errors';
@@ -72,7 +72,7 @@ class FleetDriverExtraRepository extends BaseRepository<FleetDriverExtraDoc> {
    * Counts per (driver, «التمام») over every live row `filter` matches — in the database, never
    * over a page: no `$skip`, no `$limit`. The service folds them into one row per driver.
    */
-  async summaryGroups(filter: FilterQuery<FleetDriverExtraDoc>): Promise<DriverExtraGroup[]> {
+  async summaryGroups(filter: QueryFilter<FleetDriverExtraDoc>): Promise<DriverExtraGroup[]> {
     const pipeline: PipelineStage[] = [
       { $match: this.baseFilter(undefined, filter) },
       {

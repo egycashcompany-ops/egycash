@@ -32,6 +32,7 @@ import { Badge, Button, Dialog, type Tone } from '../../../../../shared/ui';
 import { AlertIcon, ExternalLinkIcon, PinIcon } from '../../../../../shared/ui/icons';
 import { googleMapsUrl } from '../../../../../shared/lib/google-maps-url';
 import { cn } from '../../../../../shared/lib/cn';
+import { readerDateTimeFormat, readerNumberFormat } from '../../../../../shared/lib/format';
 
 const AttemptPointMap = lazy(async () => import('./AttemptPointMap'));
 
@@ -41,9 +42,8 @@ type Translate = ReturnType<typeof useT>;
 
 const CAIRO = 'Africa/Cairo';
 
-/** Western digits in both languages; Arabic keeps everything else its locale decides. */
-export const attemptIntlLocale = (locale: Locale): string =>
-  locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB';
+// The reader's digits («الأرقام»): Latin unless the reader chose Arabic-Indic. Arabic keeps
+// everything else its locale decides. The formatters come from the shared cache, one per tag.
 
 type MomentStyle = 'clock' | 'day' | 'full';
 
@@ -64,17 +64,9 @@ const MOMENT_OPTIONS: Record<MomentStyle, Intl.DateTimeFormatOptions> = {
   },
 };
 
-/** Made once per locale and style: a table formats every row's time on every render. */
-const momentFormats = new Map<string, Intl.DateTimeFormat>();
-const momentFormat = (locale: Locale, style: MomentStyle): Intl.DateTimeFormat => {
-  const key = `${locale}:${style}`;
-  let format = momentFormats.get(key);
-  if (format === undefined) {
-    format = new Intl.DateTimeFormat(attemptIntlLocale(locale), MOMENT_OPTIONS[style]);
-    momentFormats.set(key, format);
-  }
-  return format;
-};
+/** Cached by the shared formatter: a table formats every row's time on every render. */
+const momentFormat = (locale: Locale, style: MomentStyle): Intl.DateTimeFormat =>
+  readerDateTimeFormat(locale, MOMENT_OPTIONS[style]);
 
 /** «10:05» — the Cairo clock, whatever the reviewer's computer is set to. */
 export const attemptClock = (iso: string, locale: Locale): string =>
@@ -88,18 +80,8 @@ export const attemptDay = (iso: string, locale: Locale): string =>
 export const attemptMoment = (iso: string, locale: Locale): string =>
   momentFormat(locale, 'full').format(new Date(iso));
 
-const numberFormats = new Map<string, Intl.NumberFormat>();
-const numberFormat = (locale: Locale, fractionDigits: 0 | 1): Intl.NumberFormat => {
-  const key = `${locale}:${String(fractionDigits)}`;
-  let format = numberFormats.get(key);
-  if (format === undefined) {
-    format = new Intl.NumberFormat(attemptIntlLocale(locale), {
-      maximumFractionDigits: fractionDigits,
-    });
-    numberFormats.set(key, format);
-  }
-  return format;
-};
+const numberFormat = (locale: Locale, fractionDigits: 0 | 1): Intl.NumberFormat =>
+  readerNumberFormat(locale, { maximumFractionDigits: fractionDigits });
 
 /** «350 م» under a kilometre, «12.4 كم» from one up — a home across the city reads as one. */
 export const attemptDistanceText = (meters: number, locale: Locale, t: Translate): string => {

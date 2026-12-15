@@ -51,7 +51,7 @@ class OrganizationService {
     const after = await OrganizationModel.findOneAndUpdate(
       { _id: before._id, __v: input.version },
       { $set: set, $inc: { __v: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<OrganizationDoc>()
       .exec();

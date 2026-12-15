@@ -40,7 +40,6 @@ import {
   FLEET_DASHBOARD_TAB_READS,
   formatFleetSort,
   parseFleetSort,
-  type FleetDashboardNowAlarmDto,
   type FleetDashboardPeriodDto,
 } from '@ecms/contracts';
 import {
@@ -319,12 +318,6 @@ const rendered = (): Anchor[] => {
   return pages.flatMap(anchors).filter((a) => a.metric !== '');
 };
 
-const ALARM: FleetDashboardNowAlarmDto = NOW_DTO.maintenanceAlarm as FleetDashboardNowAlarmDto;
-const ALARM_COMPANY = ALARM;
-const ALARM_NARROWED = { ...ALARM, codes: { red: ['133'], yellow: ['141'] } };
-/** A branch whose red cars are over the screens' cap: that level comes back `[]`. */
-const ALARM_OVER_CAP = { ...ALARM, red: 60, codes: { red: [], yellow: ['141'] } };
-
 /** Links the fixtures may not draw: the builder's other arguments, called directly. */
 const built = (): Anchor[] => {
   const asAnchor = (link: DashLink | null): Anchor[] =>
@@ -349,13 +342,11 @@ const built = (): Anchor[] => {
       L.rosterAbsentAll(),
       L.rosterUnavailableAll(),
       L.violationsOpen(),
-      L.alarm('red', null),
-      L.alarm('yellow', ['133', '141']),
-      L.alarmRow('red', '133'),
-      L.alarmRow('yellow', '141'),
-      L.alarmsAll(ALARM_COMPANY),
-      L.alarmsAll(ALARM_NARROWED),
-      L.alarmsAll(ALARM_OVER_CAP),
+      L.alarm('red'),
+      L.alarm('yellow'),
+      L.alarmRow('133'),
+      L.alarmRow('141'),
+      L.alarmsAll(),
       L.workshopCar('141'),
       L.supplyContracts('supplyContracts.open'),
       L.supplyContracts('supplyContracts.red', 'red'),
@@ -591,6 +582,7 @@ describe('the link census — every figure link against the screen it opens', ()
         '/fleet/maintenance?state',
         '/fleet/maintenance-alarms?level',
         '/fleet/maintenance-alarms?vehicleCodes',
+        '/fleet/maintenance-alarms?branch',
         '/fleet/vehicle-contracts?from',
         '/fleet/vehicle-contracts?to',
         '/fleet/vehicle-contracts?alarm',
@@ -783,7 +775,10 @@ describe('the two rebuilt tabs’ own reads (plan D3, D4, D7)', () => {
     for (const link of rows) {
       const { pathname, params } = parse(link.href);
       expect(pathname).toBe('/fleet/maintenance-alarms');
-      expect(['red', 'yellow']).toContain(params.get('level'));
+      // The car alone, at the level it has now on the board — no level of the dashboard's, and no
+      // branch beside a link that names its own car (owner 2026-12-08, D3).
+      expect(params.has('level'), link.href).toBe(false);
+      expect(params.has('branch'), link.href).toBe(false);
       expect(params.get('vehicleCodes')?.split(',')).toHaveLength(1);
     }
     const stays = LINKS.filter((l) => l.metric === 'workshop.longest');
@@ -868,6 +863,10 @@ describe('the two rebuilt tabs’ own reads (plan D3, D4, D7)', () => {
       L.fuelCardsExpired(),
       L.charging('requested'),
       L.dealershipPending(),
+      // The alarms board's levels carry the figures' branch now (owner 2026-12-08).
+      L.alarm('red'),
+      L.alarm('yellow'),
+      L.alarmsAll(),
       P.km(),
       P.carKm('133', 'km.top5'),
       P.exits(),
@@ -881,6 +880,7 @@ describe('the two rebuilt tabs’ own reads (plan D3, D4, D7)', () => {
     }
     // What stays: the screens that read no branch, a record, a row's own car, the licence memos.
     expect(L.rosterReady().to).toBe(`/fleet/roster?date=${TODAY}&view=ready`);
+    expect(L.alarmRow('133').to).toBe('/fleet/maintenance-alarms?vehicleCodes=133');
     expect(L.vehicleLicencesExpired().to).toBe(
       `/fleet/vehicles?status=active&licExpBefore=${TODAY}`,
     );
@@ -942,6 +942,7 @@ describe('the two rebuilt tabs’ own reads (plan D3, D4, D7)', () => {
         /^accidents\./u,
         /^violations\./u,
         /^opex\./u,
+        /^maintenanceAlarm\.(red|yellow|all)$/u,
       ].some((re) => re.test(metric));
     expect([...new Set(drawn.filter(companySet).map((a) => `${a.metric} ${a.href}`))]).toEqual([]);
     // No link of these pages narrows to the figures' branch: there is none to narrow to. (A
@@ -993,6 +994,10 @@ describe('«كل فروعي» and the links to other tabs (plan D12, D15)', () =
       'notices.row',
       'accidentsOpen.count',
       'accidentsOpen.all',
+      // The alarms board filters «الفرع» itself: its links carry the reader's two branches too.
+      'maintenanceAlarm.red',
+      'maintenanceAlarm.yellow',
+      'maintenanceAlarm.all',
     ]) {
       expect(metrics.has(metric), metric).toBe(true);
     }

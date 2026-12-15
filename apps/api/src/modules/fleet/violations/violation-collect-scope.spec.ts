@@ -140,7 +140,7 @@ describe('a fine carried onto another year is counted THERE, and only there', ()
     const [filter, update] = updateMany.mock.calls[0] ?? [];
     // A STATEMENT ROW CANNOT BE CARRIED: it stores its own year, so a second answer beside it
     // would be a contradiction rather than an override.
-    expect((filter as Record<string, unknown>)['kind']).toBe('driver');
+    expect((filter as unknown as Record<string, unknown>)['kind']).toBe('driver');
     const set = stageOf(update);
     expect(
       Object.keys(set).sort(),

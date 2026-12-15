@@ -2,8 +2,9 @@
 // dark mode and the scoped palette. Each one carries a one-line reading of itself.
 import type { ReactNode } from 'react';
 import { cn } from '../../../../shared/lib/cn';
+import { readerDateTimeFormat } from '../../../../shared/lib/format';
 import { DOT, FIG, INK, INK2, INK3, SOFT, statusTone, type Tone } from './view-parts';
-import { clock, hourTick, timeSpan } from './view-format';
+import { clock, hourTick, numeral, percentText, readerDigits, timeSpan } from './view-format';
 import type { EmployeeDay } from './view-types';
 
 /* ───────────────────────── The day's arrival river (daily sheet) ───────────────────────── */
@@ -68,7 +69,7 @@ export const ArrivalRiver = ({
         <div className={cn('relative h-56 w-8 shrink-0 text-[10.5px]', FIG, INK3)}>
           {ticks.map((v) => (
             <span key={v} className="absolute end-0 translate-y-1/2" style={{ bottom: at(v) }}>
-              {v}
+              {numeral(v)}
             </span>
           ))}
         </div>
@@ -173,14 +174,14 @@ export const PresenceSummary = ({
         <div>
           <p className={cn('text-[13px] font-medium', INK3)}>{inLabel}</p>
           <div className="mt-1 flex items-baseline gap-2">
-            <span className={cn('text-[52px] font-semibold leading-none sm:text-[60px]', FIG, INK)}>{inCount}</span>
+            <span className={cn('text-[52px] font-semibold leading-none sm:text-[60px]', FIG, INK)}>{numeral(inCount)}</span>
             <span className={cn('text-base', INK3)}>
-              {ofLabel} <bdi className={FIG}>{total}</bdi>
+              {ofLabel} <bdi className={FIG}>{numeral(total)}</bdi>
             </span>
           </div>
         </div>
         <span className={cn('mt-1 rounded-full px-2.5 py-1 text-[13px] font-semibold', SOFT.ok)}>
-          <bdi className={FIG}>{`${inShare}%`}</bdi>
+          <bdi className={FIG}>{percentText(inShare)}</bdi>
         </span>
       </div>
       <div className="mt-4 flex h-2.5 gap-[3px] overflow-hidden rounded-full" aria-hidden>
@@ -211,8 +212,8 @@ export const PresenceSummary = ({
                 <span className="h-1.5 overflow-hidden rounded-full bg-[var(--att-muted-soft)] dark:bg-[var(--att-line)]">
                   <span className={cn('block h-full rounded-full', DOT[p.tone])} style={{ width: `${share(p.value)}%` }} />
                 </span>
-                <span className={cn('text-[15px] font-semibold', FIG, INK)}>{p.value}</span>
-                <span className={cn('text-end text-[12px]', FIG, INK3)}>{`${share(p.value)}%`}</span>
+                <span className={cn('text-[15px] font-semibold', FIG, INK)}>{numeral(p.value)}</span>
+                <span className={cn('text-end text-[12px]', FIG, INK3)}>{percentText(share(p.value))}</span>
               </button>
             </li>
           );
@@ -253,7 +254,7 @@ export const MonthHeatmap = ({
   const first = new Date(`${days[0]!.date}T00:00:00Z`).getUTCDay();
   const pad = (first + 1) % 7;
   const cells: (EmployeeDay | null)[] = [...Array.from({ length: pad }, () => null), ...days];
-  const fmt = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const fmt = readerDateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
   return (
     <div className="px-5 pb-5 sm:px-6">
       <div className={cn('grid grid-cols-7 gap-1.5 text-center text-[11px] font-medium', INK3)}>
@@ -265,7 +266,7 @@ export const MonthHeatmap = ({
         {cells.map((d, i) => {
           if (d === null) return <span key={`p${i}`} />;
           const tone = statusTone(d.status);
-          const quiet = d.status === 'dayOff' || d.status === 'noSchedule';
+          const quiet = d.status === 'dayOff' || d.status === 'noSchedule' || d.status === 'substituteDay';
           const label = `${fmt.format(new Date(`${d.date}T00:00:00Z`))} · ${statusLabel(d.status)}${d.inAt !== null ? ` · ${clock(d.inAt)}` : ''}`;
           const shell = cn(
             'relative flex aspect-square flex-col items-center justify-center rounded-[8px] text-[12px] font-semibold',
@@ -277,7 +278,7 @@ export const MonthHeatmap = ({
           );
           const face = (
             <>
-              {Number(d.date.slice(8))}
+              {numeral(Number(d.date.slice(8)))}
               {d.inAt !== null && <span className="mt-0.5 hidden text-[9.5px] font-normal opacity-80 sm:block">{clock(d.inAt)}</span>}
             </>
           );
@@ -306,8 +307,9 @@ export const MonthHeatmap = ({
 
 /* ───────────────────────── Arrival trend (employee) ───────────────────────── */
 
+// The day's date in the reader's digits («الأرقام»), from the shared formatter's cache.
 const fmtShort = (locale: 'ar' | 'en'): Intl.DateTimeFormat =>
-  new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  readerDateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /** Groups the period into weeks of seven days, for the axis under a chart. */
 const weekMarks = (count: number): { span: number; n: number }[] =>
@@ -508,7 +510,7 @@ export const HoursBars = ({
         <div className={cn('relative h-56 w-10 shrink-0 text-[10.5px]', FIG, INK3)}>
           {steps.map((f) => (
             <span key={f} className="absolute end-0 translate-y-1/2" style={{ bottom: at(f) }}>
-              {`${Math.round((top * f) / 60)}${locale === 'ar' ? 'س' : 'h'}`}
+              {readerDigits(`${Math.round((top * f) / 60)}${locale === 'ar' ? 'س' : 'h'}`)}
             </span>
           ))}
         </div>

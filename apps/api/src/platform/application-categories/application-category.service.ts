@@ -1,4 +1,4 @@
-import { type FilterQuery } from 'mongoose';
+import { type QueryFilter } from 'mongoose';
 import {
   ErrorCodes,
   type ApplicationCategoryDto,
@@ -96,7 +96,7 @@ class ApplicationCategoryService {
       filter.$or = [{ 'name.ar': pattern }, { 'name.en': pattern }];
     }
     return applicationCategoryRepository.list({
-      filter: filter as FilterQuery<ApplicationCategoryDoc>,
+      filter: filter as QueryFilter<ApplicationCategoryDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,

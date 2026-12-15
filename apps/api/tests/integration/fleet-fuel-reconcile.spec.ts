@@ -289,7 +289,7 @@ describe('6c — his company statement, shaped like «4-10-2026»', () => {
     expect(dto.conflicts.map((c) => [c.reason, c.cardId])).toEqual([
       [
         'badBalance',
-        String((await FleetFuelCardModel.findOne({ name: seed[209]?.name }).lean().exec())?._id),
+        String((await FleetFuelCardModel.findOne({ name: seed[209]?.name as string }).lean().exec())?._id),
       ],
     ]);
     const different = [...dto.equal, ...dto.differs].filter((l) => !l.numberMatches);

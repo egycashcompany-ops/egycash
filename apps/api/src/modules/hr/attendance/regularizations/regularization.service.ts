@@ -340,7 +340,7 @@ class RegularizationService {
     const updated = await AttendanceRegularizationModel.findOneAndUpdate(
       { _id: doc._id, status: doc.status, __v: input.version, isDeleted: false },
       { $set: { status: target, ...decidedFields }, $inc: { __v: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) {
       throw new BusinessRuleError('the request changed under you — reload and retry');
@@ -398,7 +398,7 @@ class RegularizationService {
     const updated = await AttendanceRegularizationModel.findOneAndUpdate(
       { _id: doc._id, status: doc.status, __v: version, isDeleted: false },
       { $set: { status: 'cancelled', cancelledAt: new Date() }, $inc: { __v: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) {
       throw new BusinessRuleError('the request changed under you — reload and retry');

@@ -3,6 +3,8 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useT } from '../../../../platform/localization/useT';
+import { useAppSelector } from '../../../../store';
+import { formatDate, toReaderNumeral } from '../../../../shared/lib/format';
 import { PageContainer, PageHeader } from '../../../../platform/layout/PageContainer';
 import { Button, Card, CardBody, LoadingState } from '../../../../shared/ui';
 import { useLeaveCalendar, useWorkCalendar } from '../api/leave-queries';
@@ -11,6 +13,7 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
 
 export const TeamCalendarPage = (): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   const navigate = useNavigate();
   const [anchor, setAnchor] = useState(() => {
     const now = new Date();
@@ -55,7 +58,8 @@ export const TeamCalendarPage = (): JSX.Element => {
     return map;
   }, [spans, days]);
 
-  const monthLabel = anchor.toLocaleDateString(undefined, { year: 'numeric', month: 'long', timeZone: 'UTC' });
+  // The page's language and the reader's digits («الأرقام») — not the browser's own locale.
+  const monthLabel = formatDate(anchor, locale, { year: 'numeric', month: 'long', timeZone: 'UTC' });
   const move = (delta: number): void => {
     setAnchor(new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() + delta, 1)));
   };
@@ -93,7 +97,7 @@ export const TeamCalendarPage = (): JSX.Element => {
                         : 'border-slate-200 dark:border-slate-700'
                     }`}
                   >
-                    <div className="mb-1 font-mono">{d.getUTCDate()}</div>
+                    <div className="mb-1 font-mono">{toReaderNumeral(d.getUTCDate(), locale)}</div>
                     {entries.slice(0, 3).map((e, i) => (
                       <button
                         key={`${e.id}:${String(i)}`}
@@ -106,7 +110,7 @@ export const TeamCalendarPage = (): JSX.Element => {
                       </button>
                     ))}
                     {entries.length > 3 && (
-                      <span className="text-slate-400">+{entries.length - 3}</span>
+                      <span className="text-slate-400">+{toReaderNumeral(entries.length - 3, locale)}</span>
                     )}
                   </div>
                 );

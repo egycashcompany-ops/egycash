@@ -521,6 +521,18 @@ export const ErrorCodes = {
    * screen's last-run line will show.
    */
   ATM_MAIL_POLL_BUSY: 'ATM_MAIL_POLL_BUSY',
+  /**
+   * «فحص الآن» on «البرمجيات والإصدارات» (/system/stack) while a check is already waiting or
+   * running — the nightly one, a deploy's, or another person's. One check at a time, and that one's
+   * result is what the page shows in a moment.
+   */
+  SOFTWARE_STACK_CHECK_BUSY: 'SOFTWARE_STACK_CHECK_BUSY',
+  /**
+   * «فحص الآن» while the scheduled task `platform.softwareStack.check` is paused. The pause is the
+   * operator's off switch for every check the page or a deploy would start; resuming the task (or
+   * its explicit run-now) is the way back.
+   */
+  SOFTWARE_STACK_CHECK_PAUSED: 'SOFTWARE_STACK_CHECK_PAUSED',
 
   // ── ATM efficiency register (docs/12-planning/atm-efficiency-register.md) ─────────────────────
   /** D6: the machine code already has an OPEN custody period somewhere in the company. */
@@ -636,6 +648,13 @@ export const ErrorCodes = {
   ATM_CREW_UNKNOWN_SECTOR: 'ATM_CREW_UNKNOWN_SECTOR',
   /** 422 — a type newly chosen is not a live, active type of «أنواع التشغيل». */
   ATM_CREW_UNKNOWN_SHIFT_TYPE: 'ATM_CREW_UNKNOWN_SHIFT_TYPE',
+  /**
+   * 409 — «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.7.3): another desk
+   * saved this branch's standing crew since the page was read (its head's version moved), a branch
+   * link changed (the `filedAs` sent back is not the current one), or Fleet moved a van a saved row
+   * the body names off the page since the read. Nothing written.
+   */
+  ATM_STANDING_CREW_STALE: 'ATM_STANDING_CREW_STALE',
 
   // ── ATM settings: moving a linked source's data (atm-settings.ts) ─────────────────────────────
   /**
@@ -827,8 +846,9 @@ export const ErrorCodes = {
   /** 422 — a confirm or a return before every assignee reported «منتهية». */
   IT_EMPLOYEE_TASK_NOT_AWAITING: 'IT_EMPLOYEE_TASK_NOT_AWAITING',
   /**
-   * 422 — the caller, or the task's creator, was named as an assignee: nobody is given their own
-   * task, so nobody accepts their own work.
+   * 422 — an edit adds its caller to the assignees, and the caller is not the task's creator: only
+   * the person who gives a task gives it to themselves (§14). Another manager who joined would no
+   * longer manage it, and so could neither undo the edit nor confirm the task.
    */
   IT_EMPLOYEE_TASK_SELF_ASSIGN: 'IT_EMPLOYEE_TASK_SELF_ASSIGN',
   /** 422 — a person named is not an active employee login, or does not hold the view key. */
@@ -1024,9 +1044,10 @@ export const ErrorCodes = {
    */
   COMPLIANCE_FOLDER_NAME_TAKEN: 'COMPLIANCE_FOLDER_NAME_TAKEN',
   /**
-   * 422 — a folder is shared with an account that is not an active employee login; nothing was
-   * written. One detail per refused id, `field` 'viewerUserIds', `code` 'notEligible', `message`
-   * the id. A person already on the list whose account was since suspended stays on it.
+   * 422 — a folder is shared with someone who is not an employee working for the company (no such
+   * employee, or one who has left); whether they have a login does not matter. Nothing was
+   * written. One detail per refused id, `field` 'viewerEmployeeIds', `code` 'notEligible',
+   * `message` the id. Somebody already on the list who has since left stays on it.
    */
   COMPLIANCE_VIEWER_INVALID: 'COMPLIANCE_VIEWER_INVALID',
   /**
@@ -1066,6 +1087,50 @@ export const ErrorCodes = {
    * exists, whatever has been decided on it since.
    */
   ATTENDANCE_REGULARIZATION_REQUEST_REUSED: 'ATTENDANCE_REGULARIZATION_REQUEST_REUSED',
+
+  // ── HR attendance: status officers («مسؤولو المواقف», attendance-status-officers-design.md §4.5)
+  /**
+   * 403 — the caller is not a serving employee login: an active account linked to an employee on
+   * probation, at work or on leave (§0). A suspension that kept the login refuses here, whatever
+   * grant it left behind. Nothing was written.
+   */
+  STATUS_OFFICER_NOT_ELIGIBLE: 'STATUS_OFFICER_NOT_ELIGIBLE',
+  /**
+   * 403 — none of the caller's live, active groups covers the employee. An unknown employee id is
+   * answered the same, so the refusal does not tell whether the employee exists.
+   */
+  STATUS_OFFICER_NOT_COVERED: 'STATUS_OFFICER_NOT_COVERED',
+  /** 403 — a `groupId` on the officer's list is not one of the caller's live, active groups. */
+  STATUS_OFFICER_GROUP_NOT_YOURS: 'STATUS_OFFICER_GROUP_NOT_YOURS',
+  /** 403 — the day is the caller's own: nobody settles their own day. */
+  STATUS_OFFICER_OWN_DAY: 'STATUS_OFFICER_OWN_DAY',
+  /**
+   * 422 — the day is in the future, or before the listing range (the 1st of the previous Cairo
+   * month, `statusOfficerListingFrom`). Nothing was written.
+   */
+  STATUS_OFFICER_DAY_OUT_OF_RANGE: 'STATUS_OFFICER_DAY_OUT_OF_RANGE',
+  /** 422 — payroll has frozen the day's month. Nothing was written. */
+  STATUS_OFFICER_DAY_FROZEN: 'STATUS_OFFICER_DAY_FROZEN',
+  /**
+   * 409 — the day is no longer unsettled: a punch, a leave or a decision arrived since the page was
+   * loaded, another officer's outcome included. Nothing was written; the page reloads its list.
+   * «إجازة» that lost to another leave saved for the same day in the same instant is answered
+   * the same; its request stays `rejected`, its balance released, as a trace for HR.
+   */
+  STATUS_OFFICER_DAY_SETTLED: 'STATUS_OFFICER_DAY_SETTLED',
+  /**
+   * 422 — «إجازة» on a day outside the direct window for the employee's branch (E-5): a leave is
+   * recorded only where the officer's answer takes effect at once. Nothing was written; HR or the
+   * employee files that leave on the leave form.
+   */
+  STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW: 'STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW',
+  /**
+   * 422 — «إجازة» of a leave type the officer is not offered for this employee (E-9): one that
+   * needs an attachment, draws on no balance, changes the employee's status, is restricted to the
+   * other gender, is inactive or does not exist. The details name the reason when the type
+   * exists. Nothing was written.
+   */
+  STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED: 'STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED',
 } as const;
 
 export type ErrorCode = (typeof ErrorCodes)[keyof typeof ErrorCodes];

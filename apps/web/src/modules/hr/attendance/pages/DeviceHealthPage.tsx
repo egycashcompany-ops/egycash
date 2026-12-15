@@ -20,7 +20,7 @@ import { Button, DataTable, Dialog, type Column } from '../../../../shared/ui';
 import { Field, Input } from '../../../../shared/ui/form';
 import { SearchableSelect } from '../../../../shared/ui/SearchableSelect';
 import { Spinner } from '../../../../shared/ui/Spinner';
-import { formatBusinessDateTime } from '../../../../shared/lib/format';
+import { formatBusinessDateTime, formatPercent, toReaderDigits, toReaderNumeral } from '../../../../shared/lib/format';
 import { useAppSelector } from '../../../../store';
 import { listKey } from '../../../../shared/lib/query-keys';
 import * as api from '../api/attendance-api';
@@ -167,7 +167,7 @@ export const DeviceHealthPage = (): JSX.Element => {
     {
       key: 'rows',
       header: t('attendance.devices.heldRows'),
-      render: (row) => <span className="font-mono text-xs tabular-nums">{row.rows}</span>,
+      render: (row) => <span className="font-mono text-xs tabular-nums">{toReaderNumeral(row.rows, locale)}</span>,
     },
     {
       key: 'span',
@@ -244,13 +244,13 @@ export const DeviceHealthPage = (): JSX.Element => {
                 <li key={run.id} className="flex flex-wrap items-center justify-between gap-3">
                   <span className="text-sm">
                     <span dir="ltr" className="font-mono text-xs">
-                      {run.from} → {run.to}
+                      {toReaderDigits(run.from, locale)} → {toReaderDigits(run.to, locale)}
                     </span>{' '}
                     · {t(`attendance.devices.backfillStatus.${run.status}`)} ·{' '}
                     <span className="tabular-nums">
-                      {run.doneDays}/{run.totalDays}
+                      {toReaderNumeral(run.doneDays, locale)}/{toReaderNumeral(run.totalDays, locale)}
                     </span>{' '}
-                    ({run.percent}%)
+                    ({formatPercent(run.percent, locale)})
                     {run.failedChunks > 0 && (
                       <span className="ms-2 text-red-600">
                         {t('attendance.devices.backfillFailed', { n: run.failedChunks })}

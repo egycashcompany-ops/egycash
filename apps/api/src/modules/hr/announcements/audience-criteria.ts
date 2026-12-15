@@ -17,7 +17,7 @@
 // criteria it produces can only ever NARROW that, never widen it.
 import { EMPLOYED_STATUSES, type AnnouncementAudience, type EmployeeAudienceFilter } from '@ecms/contracts';
 import { Types } from 'mongoose';
-import { type FilterQuery } from 'mongoose';
+import { type QueryFilter } from 'mongoose';
 import { type EmployeeDoc } from '../employee-management/employees/employee.model';
 
 /** The employee fields each criterion selects on. Named once, so a typo is one place, not ten. */
@@ -49,7 +49,7 @@ const toValues = (criterion: string, values: readonly string[]): unknown[] =>
  */
 export const statusCriterion = (
   statuses: EmployeeAudienceFilter['statuses'],
-): FilterQuery<EmployeeDoc> => ({
+): QueryFilter<EmployeeDoc> => ({
   status: { $in: statuses === undefined ? [...EMPLOYED_STATUSES] : [...statuses] },
 });
 
@@ -60,14 +60,14 @@ export const statusCriterion = (
  * guards, in Maadi and Giza" is two criteria of two values — not four sends, and not everybody who
  * is either a driver or in Maadi.
  */
-export const filterCriteria = (filter: EmployeeAudienceFilter): FilterQuery<EmployeeDoc> => {
-  const clauses: FilterQuery<EmployeeDoc>[] = [statusCriterion(filter.statuses)];
+export const filterCriteria = (filter: EmployeeAudienceFilter): QueryFilter<EmployeeDoc> => {
+  const clauses: QueryFilter<EmployeeDoc>[] = [statusCriterion(filter.statuses)];
   for (const [criterion, field] of Object.entries(FIELD)) {
     const values = filter[criterion as keyof typeof FIELD];
     if (values === undefined || values.length === 0) continue;
-    clauses.push({ [field]: { $in: toValues(criterion, values as readonly string[]) } } as FilterQuery<EmployeeDoc>);
+    clauses.push({ [field]: { $in: toValues(criterion, values as readonly string[]) } } as QueryFilter<EmployeeDoc>);
   }
-  return clauses.length === 1 ? (clauses[0] as FilterQuery<EmployeeDoc>) : { $and: clauses };
+  return clauses.length === 1 ? (clauses[0] as QueryFilter<EmployeeDoc>) : { $and: clauses };
 };
 
 /**
@@ -81,7 +81,7 @@ export const filterCriteria = (filter: EmployeeAudienceFilter): FilterQuery<Empl
  * Naming somebody does not escape the caller's SCOPE, though. That ceiling is applied by the
  * repository, outside this function, to every audience alike.
  */
-export const audienceCriteria = (audience: AnnouncementAudience): FilterQuery<EmployeeDoc> => {
+export const audienceCriteria = (audience: AnnouncementAudience): QueryFilter<EmployeeDoc> => {
   if (audience.kind === 'everyone') return statusCriterion(undefined);
   if (audience.kind === 'employees') {
     return { _id: { $in: audience.employeeIds.map((id) => new Types.ObjectId(id)) } };

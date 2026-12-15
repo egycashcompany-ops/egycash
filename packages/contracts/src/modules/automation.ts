@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import {
   DataScopeSchema,
   LocalizedStringSchema,
@@ -100,9 +101,12 @@ export const CreateAutomationWorkflowSchema = z
     /** How widely the workflow sees data. Never wider than its owner's own scope (§7.2). */
     branchScope: DataScopeSchema.default('branch'),
     /** Payload fields the owner explicitly allows an AI action to see (§6). Empty = none. */
-    aiOptIn: z.array(z.string().min(1).max(200)).max(50).default([]),
+    aiOptIn: z
+      .array(z.string().min(1).check(utf16Max(200)))
+      .max(50)
+      .default([]),
     templateKey: AutomationKeySchema.optional(),
-    templateVersion: z.string().min(1).max(20).optional(),
+    templateVersion: z.string().min(1).check(utf16Max(20)).optional(),
   })
   .strict();
 export type CreateAutomationWorkflow = z.infer<typeof CreateAutomationWorkflowSchema>;
@@ -113,21 +117,24 @@ export const UpdateAutomationWorkflowSchema = z
     description: LocalizedStringSchema.nullable().optional(),
     trigger: AutomationTriggerInputSchema.optional(),
     branchScope: DataScopeSchema.optional(),
-    aiOptIn: z.array(z.string().min(1).max(200)).max(50).optional(),
+    aiOptIn: z
+      .array(z.string().min(1).check(utf16Max(200)))
+      .max(50)
+      .optional(),
     /** Optimistic concurrency — the same `version` gate every other aggregate uses. */
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAutomationWorkflow = z.infer<typeof UpdateAutomationWorkflowSchema>;
 
 export const SetAutomationWorkflowEnabledSchema = z
-  .object({ enabled: z.boolean(), version: z.number().int().min(0) })
+  .object({ enabled: z.boolean(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type SetAutomationWorkflowEnabled = z.infer<typeof SetAutomationWorkflowEnabledSchema>;
 
 /** `workflow.transfer` — the audited path out of a suspended workflow (§7.2). */
 export const TransferAutomationWorkflowSchema = z
-  .object({ ownerUserId: objectId(), version: z.number().int().min(0) })
+  .object({ ownerUserId: objectId(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type TransferAutomationWorkflow = z.infer<typeof TransferAutomationWorkflowSchema>;
 
@@ -138,11 +145,11 @@ export const ListAutomationWorkflowsQuerySchema = PaginationQuerySchema.extend({
   status: AutomationWorkflowStatusSchema.optional(),
   triggerKind: AutomationTriggerKindSchema.optional(),
   /** Exact event name — "what runs when an employee is hired?" is the question this answers. */
-  event: z.string().min(1).max(200).optional(),
+  event: z.string().min(1).check(utf16Max(200)).optional(),
   ownerUserId: objectId().optional(),
   branchId: objectId().optional(),
   templateKey: AutomationKeySchema.optional(),
-  q: z.string().min(1).max(120).optional(),
+  q: z.string().min(1).check(utf16Max(120)).optional(),
 }).strict();
 export type ListAutomationWorkflowsQuery = z.infer<typeof ListAutomationWorkflowsQuerySchema>;
 
@@ -191,7 +198,7 @@ export const ListAutomationExecutionsQuerySchema = PaginationQuerySchema.extend(
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   /** Find every execution caused by one business event — the first question after an incident. */
-  eventId: z.string().min(1).max(100).optional(),
+  eventId: z.string().min(1).check(utf16Max(100)).optional(),
 }).strict();
 export type ListAutomationExecutionsQuery = z.infer<typeof ListAutomationExecutionsQuerySchema>;
 
@@ -236,7 +243,7 @@ export const ReportAutomationProgressSchema = z
   .object({
     status: AutomationExecutionStatusSchema,
     nodes: z.array(AutomationNodeResultSchema).max(500).default([]),
-    error: z.string().max(4000).optional(),
+    error: z.string().check(utf16Max(4000)).optional(),
     outputSnapshot: z.unknown().optional(),
     finishedAt: z.coerce.date().optional(),
   })
@@ -272,7 +279,7 @@ export const CreateAutomationCredentialSchema = z
     name: LocalizedStringSchema,
     type: AutomationCredentialTypeSchema,
     /** Write-only. Sealed with the platform crypto service on arrival and never returned. */
-    value: z.string().min(1).max(20000),
+    value: z.string().min(1).check(utf16Max(20000)),
     branchScope: DataScopeSchema.default('branch'),
   })
   .strict();
@@ -280,7 +287,10 @@ export type CreateAutomationCredential = z.infer<typeof CreateAutomationCredenti
 
 /** Replace the secret. There is no "edit" that returns the old one to diff against. */
 export const ReplaceAutomationCredentialValueSchema = z
-  .object({ value: z.string().min(1).max(20000), version: z.number().int().min(0) })
+  .object({
+    value: z.string().min(1).check(utf16Max(20000)),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type ReplaceAutomationCredentialValue = z.infer<
   typeof ReplaceAutomationCredentialValueSchema
@@ -290,7 +300,7 @@ export const UpdateAutomationCredentialSchema = z
   .object({
     name: LocalizedStringSchema.optional(),
     branchScope: DataScopeSchema.optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAutomationCredential = z.infer<typeof UpdateAutomationCredentialSchema>;
@@ -298,7 +308,7 @@ export type UpdateAutomationCredential = z.infer<typeof UpdateAutomationCredenti
 export const ListAutomationCredentialsQuerySchema = PaginationQuerySchema.extend({
   type: AutomationCredentialTypeSchema.optional(),
   branchId: objectId().optional(),
-  q: z.string().min(1).max(120).optional(),
+  q: z.string().min(1).check(utf16Max(120)).optional(),
 }).strict();
 export type ListAutomationCredentialsQuery = z.infer<typeof ListAutomationCredentialsQuerySchema>;
 
@@ -317,7 +327,7 @@ export const AutomationCredentialDtoSchema = z.object({
   lastUsedAt: z.string().nullable(),
   /** Which key-ring entry it is sealed under — rotation posture without decrypting anything. */
   keyId: z.string().nullable(),
-  version: z.number().int(),
+  version: zod3Number().check(integer()),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -331,7 +341,7 @@ export type AutomationVariableScope = z.infer<typeof AutomationVariableScopeSche
 
 export const UpsertAutomationVariableSchema = z
   .object({
-    value: z.string().max(20000),
+    value: z.string().check(utf16Max(20000)),
     scope: AutomationVariableScopeSchema.default('global'),
     branchId: objectId().optional(),
     workflowId: objectId().optional(),
@@ -396,11 +406,17 @@ export const SEMVER_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
  */
 export const AutomationTemplateRequiresSchema = z
   .object({
-    events: z.array(z.string().min(1).max(200)).max(50).default([]),
+    events: z
+      .array(z.string().min(1).check(utf16Max(200)))
+      .max(50)
+      .default([]),
     credentials: z
       .array(
         z
-          .object({ type: AutomationCredentialTypeSchema, label: z.string().min(1).max(200) })
+          .object({
+            type: AutomationCredentialTypeSchema,
+            label: z.string().min(1).check(utf16Max(200)),
+          })
           .strict(),
       )
       .max(20)
@@ -408,7 +424,7 @@ export const AutomationTemplateRequiresSchema = z
     /** Keys of `AutomationCapabilities` — derived from the schema, so it cannot drift from it. */
     capabilities: z.array(AutomationCapabilitiesSchema.keyof()).max(10).default([]),
     /** Platform semver range, e.g. `^2.2`. */
-    platform: z.string().min(1).max(20).optional(),
+    platform: z.string().min(1).check(utf16Max(20)).optional(),
   })
   .strict();
 export type AutomationTemplateRequires = z.infer<typeof AutomationTemplateRequiresSchema>;
@@ -418,20 +434,20 @@ export const AutomationTemplatePackageSchema = z
     key: AutomationKeySchema,
     version: z.string().regex(SEMVER_PATTERN, { message: 'must be a semantic version' }),
     name: LocalizedStringSchema,
-    category: z.string().min(1).max(60),
+    category: z.string().min(1).check(utf16Max(60)),
     description: LocalizedStringSchema,
-    requires: AutomationTemplateRequiresSchema.default({}),
+    requires: AutomationTemplateRequiresSchema.prefault({}),
     provider: z
       .object({
         /** Which runtime's graph this carries. Free-form: a future provider is not a new schema. */
-        id: z.string().min(1).max(50),
-        minVersion: z.string().min(1).max(40).optional(),
+        id: z.string().min(1).check(utf16Max(50)),
+        minVersion: z.string().min(1).check(utf16Max(40)).optional(),
       })
       .strict(),
     graph: WorkflowGraphSchema,
     changelog: LocalizedStringSchema.optional(),
     /** Absent ⇒ the package imports as `untrusted` and cannot be installed (§11.4). */
-    signature: z.string().min(1).max(4000).optional(),
+    signature: z.string().min(1).check(utf16Max(4000)).optional(),
   })
   .strict();
 export type AutomationTemplatePackage = z.infer<typeof AutomationTemplatePackageSchema>;
@@ -452,11 +468,11 @@ export const InstallAutomationTemplateSchema = z
 export type InstallAutomationTemplate = z.infer<typeof InstallAutomationTemplateSchema>;
 
 export const ListAutomationTemplatesQuerySchema = PaginationQuerySchema.extend({
-  category: z.string().min(1).max(60).optional(),
+  category: z.string().min(1).check(utf16Max(60)).optional(),
   trustState: AutomationTemplateTrustStateSchema.optional(),
   /** Only templates whose prerequisites are all satisfiable right now. */
   installable: booleanQuery().optional(),
-  q: z.string().min(1).max(120).optional(),
+  q: z.string().min(1).check(utf16Max(120)).optional(),
 }).strict();
 export type ListAutomationTemplatesQuery = z.infer<typeof ListAutomationTemplatesQuerySchema>;
 

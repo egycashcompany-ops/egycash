@@ -10,7 +10,7 @@
 // search for people and machines, the network drawn as ECMS's bus with a line per branch and a stop per
 // machine, an inspector beside it for whatever is picked, and the log under both — all sharing edges.
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   IT_FP_MANAGE,
   IT_FP_OPERATE,
@@ -33,10 +33,10 @@ import { Field, Input, Select } from '../../../shared/ui/form';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { HistoryIcon, PlusIcon, SwapIcon, UsersIcon } from '../../../shared/ui/icons';
+import { HistoryIcon, LockIcon, PlusIcon, SwapIcon, UsersIcon } from '../../../shared/ui/icons';
 import { SideLayer } from '../../../shared/ui/SideLayer';
 import { cn } from '../../../shared/lib/cn';
-import { formatDateTime, formatNumber } from '../../../shared/lib/format';
+import { formatDateTime, formatNumber, formatPercent, toReaderNumeral } from '../../../shared/lib/format';
 import {
   useActivity,
   useAddMachine,
@@ -49,34 +49,25 @@ import {
 import {
   machineState,
   stateLight,
-  type MachineLight,
 } from '../components/terminal3d/machine-light';
 import { FpStyles, FpTabs, panelId, tabId } from '../components/fp-ui';
 import { LinkDialog } from '../components/FleetOverview';
 import { ScheduleDialog } from '../components/fp-schedule';
-import { attentionFor, since, useNow, usePrefersReducedMotion } from '../components/fp-board';
-import {
-  Finder,
-  FleetNumbers,
-  FpsButton,
-  LINK_BUTTON,
-  IssueList,
-  Led,
-  SignalLog,
-  SignalStyles,
-  laneId,
-  type Lane,
-} from '../components/fp-signal';
+import { attentionFor, byCause, machinesText, memoryPct, since, useNow, usePrefersReducedMotion } from '../components/fp-board';
+import { Finder, FpsButton, SignalLog, SignalStyles, type Lane } from '../components/fp-signal';
+import { MachineTable, RoomStyles, useSorted } from '../components/fp-room';
+import { ArrowBack, BranchFloor, DockAction, FLOOR_CSS, MainAction, FloorToolbar, StatStrip, Tickets, type Show } from '../components/fp-floor';
+import { PropImg, TERMINAL_ART, usePropArt } from '../components/fp-props';
+import { NetworkSkeleton } from '../components/fp-skeleton';
 import { DataFlow } from '../components/fp-flow';
 import { cooldownText } from '../lib/fp-sync';
 import { commandNote } from '../lib/fp-delete-finger';
 import { MemoryChart } from '../components/fp-memory';
-import { BranchRows, MachinePanel } from '../components/fp-branches';
+import { MachinePanel } from '../components/fp-branches';
 
 // ── The page ─────────────────────────────────────────────────────────────────────────────────────
 
 type T = ReturnType<typeof useT>;
-type StatusFilter = 'all' | 'online' | 'offline';
 /** One empty list for every render while the network loads: a fresh `[]` each time would re-run the finder's effect forever. */
 const NO_MACHINES: ItFpMachineDto[] = [];
 const NO_SERVERS: ItFpServerDto[] = [];
@@ -105,22 +96,6 @@ export const toastFailure = (e: unknown, t: T, locale: Locale): void => {
   else toast.error(t('it.fp.toast.failed'), errorText(e));
 };
 
-/** The five rendered terminal pictures, or null while rendering / without WebGL. */
-export const useThumbnails = (): Record<MachineLight, string> | null => {
-  const [thumbs, setThumbs] = useState<Record<MachineLight, string> | null>(null);
-  useEffect(() => {
-    let live = true;
-    void import('../components/terminal3d/thumbnails')
-      .then((m) => m.terminalThumbnails())
-      .then((r) => live && setThumbs(r))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-  return thumbs;
-};
-
 /** Why an offline machine is offline, in a sentence. */
 export const offlineLine = (m: ItFpMachineDto, t: T, locale: Locale): string | null => {
   const s = machineState(m);
@@ -132,12 +107,13 @@ export const offlineLine = (m: ItFpMachineDto, t: T, locale: Locale): string | n
 
 export const FingerprintMachinesPage = (): JSX.Element => {
   const t = useT();
+  const navigate = useNavigate();
   const can = useCan();
   const reduceMotion = usePrefersReducedMotion();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const fleet = useFleet();
   const activity = useActivity();
-  const thumbs = useThumbnails();
+  const { art } = usePropArt();
   const command = useFleetCommand();
   const now = useNow(5000);
   const [params, setParams] = useSearchParams();
@@ -158,19 +134,21 @@ export const FingerprintMachinesPage = (): JSX.Element => {
   const [found, setFound] = useState<Set<string> | null>(null);
   const fmt = (n: number) => formatNumber(n, locale);
 
-  const branchFilter = params.get('branch') ?? '';
-  const statusFilter: StatusFilter =
-    params.get('status') === 'online'
-      ? 'online'
-      : params.get('status') === 'offline'
-        ? 'offline'
-        : 'all';
-  const setFilter = (key: 'branch' | 'status', value: string) => {
+  // Every filter lives in the address, so a filtered view can be shared and survives a refresh.
+  const q = params.get('q') ?? '';
+  const branch = params.get('branch') ?? '';
+  const showParam = params.get('show');
+  const show: Show = showParam === 'problems' || showParam === 'offline' || showParam === 'full' ? showParam : 'all';
+  const layout: 'floor' | 'list' = params.get('layout') === 'list' ? 'list' : 'floor';
+  const setP = (patch: Record<string, string>) => {
     const next = new URLSearchParams(params);
-    if (value === '' || value === 'all') next.delete(key);
-    else next.set(key, value);
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === '' || v === 'all' || (k === 'layout' && v === 'floor')) next.delete(k);
+      else next.set(k, v);
+    }
     setParams(next, { replace: true });
   };
+  const clearAll = () => setParams(new URLSearchParams(), { replace: true });
 
   const machines = fleet.data?.machines ?? NO_MACHINES;
   const servers = fleet.data?.servers ?? NO_SERVERS;
@@ -180,8 +158,11 @@ export const FingerprintMachinesPage = (): JSX.Element => {
   const online = machines.filter((m) => machineState(m).online);
   const why = (m: ItFpMachineDto) => offlineLine(m, t, locale);
   const issues = attentionFor(machines, servers, why, t, locale);
+  const toFix = byCause(issues, servers, t, locale);
+  const needsLook = new Set(issues.flatMap((i) => (i.machine ? [i.machine.key] : [])));
+  const isFull = (m: ItFpMachineDto) => (memoryPct(m) ?? 0) >= 80;
 
-  // One block per ECMS branch, plus a server not filed under one, by its own name.
+  // One floor per ECMS branch, plus a server not filed under one, by its own name.
   const lanes = useMemo((): Lane[] => {
     const map = new Map<string, Lane>();
     const lane = (key: string, label: string) => {
@@ -194,38 +175,44 @@ export const FingerprintMachinesPage = (): JSX.Element => {
     for (const s of servers)
       lane(branchKey(s.branch, s.serverId), branchLabel(s.branch, s.name, locale)).servers.push(s);
     for (const m of machines)
-      lane(
-        branchKey(m.branch, m.serverId),
-        branchLabel(m.branch, m.serverName, locale),
-      ).machines.push(m);
+      lane(branchKey(m.branch, m.serverId), branchLabel(m.branch, m.serverName, locale)).machines.push(m);
     for (const l of map.values())
-      l.machines.sort(
-        (a, b) =>
-          Number(machineState(b).online) - Number(machineState(a).online) ||
-          a.name.localeCompare(b.name),
-      );
+      l.machines.sort((a, b) => Number(machineState(b).online) - Number(machineState(a).online) || a.name.localeCompare(b.name));
     // Branches that answer first; a silent one sinks to the bottom, where it is still seen.
     return [...map.values()].sort(
-      (a, b) =>
-        Number(b.servers.some((s) => s.online)) - Number(a.servers.some((s) => s.online)) ||
-        a.label.localeCompare(b.label),
+      (a, b) => Number(b.servers.some((s) => s.online)) - Number(a.servers.some((s) => s.online)) || a.label.localeCompare(b.label),
     );
   }, [machines, servers, locale]);
 
-  const matches = (m: ItFpMachineDto) =>
-    statusFilter === 'all' || machineState(m).online === (statusFilter === 'online');
-  const shownLanes = lanes
-    .filter((l) => branchFilter === '' || l.key === branchFilter)
-    .map((l) => ({ ...l, machines: l.machines.filter(matches) }))
-    .filter((l) => l.machines.length > 0 || statusFilter === 'all');
-  const countIn = (f: StatusFilter) =>
-    machines.filter((m) => f === 'all' || machineState(m).online === (f === 'online')).length;
+  const laneOf = (m: ItFpMachineDto) => branchKey(m.branch, m.serverId);
+  const ql = q.trim().toLowerCase();
+  const base = (m: ItFpMachineDto) =>
+    (branch === '' || laneOf(m) === branch) &&
+    (ql === '' || [m.name, m.ip, m.model ?? '', m.serial ?? ''].some((v) => v.toLowerCase().includes(ql)));
+  const showOk: Record<Show, (m: ItFpMachineDto) => boolean> = {
+    all: () => true,
+    problems: (m) => needsLook.has(m.key),
+    offline: (m) => !machineState(m).online,
+    full: isFull,
+  };
+  const pool = machines.filter(base);
+  const counts: Record<Show, number> = {
+    all: pool.length,
+    problems: pool.filter(showOk.problems).length,
+    offline: pool.filter(showOk.offline).length,
+    full: pool.filter(showOk.full).length,
+  };
+  const shown = pool.filter(showOk[show]);
+  const shownKeys = new Set(shown.map((m) => m.key));
+  const floors = lanes
+    .filter((l) => branch === '' || l.key === branch)
+    .map((l) => ({ lane: l, machines: l.machines.filter((m) => shownKeys.has(m.key)) }))
+    .filter((g) => g.machines.length > 0 || (ql === '' && show === 'all'));
+  const listed = useSorted(shown, 'branch');
   const lanesLive = lanes.filter((l) => l.servers.some((s) => s.online)).length;
 
   // Requests still on their way to a machine: shown on the log button.
-  const openCount = (activity.data?.commands ?? []).filter((c) =>
-    ['waiting', 'sent', 'queued', 'running'].includes(c.status),
-  ).length;
+  const openCount = (activity.data?.commands ?? []).filter((c) => ['waiting', 'sent', 'queued', 'running'].includes(c.status)).length;
   const presses = usePresses();
   const run = async (kind: 'sync' | 'set_time', m: ItFpMachineDto) => {
     try {
@@ -238,268 +225,299 @@ export const FingerprintMachinesPage = (): JSX.Element => {
     }
   };
 
-  if (fleet.isError) {
-    return (
-      <PageContainer>
-        <ErrorState error={fleet.error} onRetry={() => void fleet.refetch()} />
-      </PageContainer>
-    );
-  }
-
   const loading = fleet.isLoading;
   const totals = fleet.data?.totals;
+  const health: 'ok' | 'warn' | 'bad' = issues.length === 0 ? 'ok' : online.length === 0 && machines.length > 0 ? 'bad' : 'warn';
+  const toFloors = () =>
+    document.getElementById('fpo-floors')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+  const showAndGo = (s: Show) => {
+    setP({ show: show === s ? 'all' : s });
+    toFloors();
+  };
+  const goBack = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate('/it');
+  };
 
   return (
     <PageContainer>
       <FpStyles />
       <SignalStyles />
-      <div className="fps">
-        <div className="fps-console shadow-card">
-          {/* ── 1. The hero: where we are, whether everything answers, one search, the two things you add ── */}
-          <header className="fps-hero">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div className="min-w-0">
-                <p className="fps-crumb">
-                  <Link to="/it">{t('it.module.title')}</Link> <span aria-hidden>/</span>{' '}
-                  {t('it.fp.title')}
-                </p>
-                <h1 className="fps-title mt-1">{t('it.fp.sig.network')}</h1>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <FpsButton
-                  icon={<HistoryIcon className="h-4 w-4" />}
-                  onClick={() => setLogOpen(true)}
-                >
-                  {t('it.fp.log.open')}
-                  {openCount > 0 && (
-                    <span className="fps-mono ms-1 rounded-full bg-amber-100 px-1.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/50 dark:text-amber-200">
-                      {fmt(openCount)}
-                    </span>
-                  )}
-                </FpsButton>
-                {/* A LINK, not a button: it goes somewhere, so the browser's own middle-click,
-                    «open in new tab» and focus ring all work. ECMS's secondary button look. */}
-                <Link to="/it/fingerprint-machines/leavers" className={cn(LINK_BUTTON, 'h-9 px-3.5')}>
-                  <UsersIcon className="h-4 w-4" />
-                  {t('it.fp.lv.open')}
-                </Link>
-                {canMove && (
-                  <FpsButton
-                    icon={<SwapIcon className="h-4 w-4" />}
-                    onClick={() => setMoveOpen(true)}
-                  >
-                    {t('it.fp.move.open')}
-                  </FpsButton>
-                )}
-                {canManage && (
-                  <FpsButton
-                    solid
-                    icon={<PlusIcon className="h-4 w-4" />}
-                    onClick={() => openAdd(null)}
-                  >
-                    {t('it.fp.addMachine.open')}
-                  </FpsButton>
-                )}
-              </div>
+      <RoomStyles />
+      <style>{FLOOR_CSS}</style>
+      <div>
+        <div className="fps fpo">
+          {/* ── The way back, the name, and whether everything answers ── */}
+          <header className="fpo-bar">
+            <button type="button" className="fpo-back" onClick={goBack}>
+              <ArrowBack />
+              {t('it.module.title')}
+            </button>
+            <div className="min-w-0 flex-1 basis-64">
+              <h1 className="fpo-h1">{t('it.fp.sig.network')}</h1>
+              <p className="fpo-live" role="status">
+                <span className="fpo-dot" data-s={health} aria-hidden />
+                {loading
+                  ? '…'
+                  : machines.length === 0
+                    ? t('it.fp.sig.noneYet')
+                    : `${t('it.fp.sig.answering', { live: fmt(online.length), total: fmt(machines.length) })}${
+                        fleet.data ? ` · ${t('it.fp.sig.updated', { ago: since(fleet.data.generatedAt, now, t, locale) ?? '' })}` : ''
+                      }`}
+              </p>
             </div>
-            <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
-              <div className="min-w-0">
-                <p className="fps-headline" role="status">
-                  <Led
-                    s={
-                      machines.length === 0
-                        ? 'idle'
-                        : issues.length === 0
-                          ? 'live'
-                          : online.length === 0
-                            ? 'down'
-                            : 'busy'
-                    }
-                    ping
-                  />
-                  <span>
-                    {loading
-                      ? '…'
-                      : machines.length === 0
-                        ? t('it.fp.sig.noneYet')
-                        : issues.length === 0
-                          ? t('it.fp.hero.allGood')
-                          : t('it.fp.hero.issues', { n: fmt(issues.length) })}
-                  </span>
-                </p>
-                <p className="fps-dim mt-1.5 text-[13.5px]">
-                  {loading
-                    ? '…'
-                    : t('it.fp.sig.answering', {
-                        live: fmt(online.length),
-                        total: fmt(machines.length),
-                      })}
-                  {fleet.data && (
-                    <span className="fps-faint">
-                      {' '}
-                      ·{' '}
-                      {t('it.fp.sig.updated', {
-                        ago: since(fleet.data.generatedAt, now, t, locale) ?? '',
-                      })}
-                    </span>
-                  )}
-                </p>
-              </div>
-              <Finder
-                machines={machines}
-                canCopy={canMove}
-                onCopy={setCopyFrom}
-                onFound={setFound}
-                t={t}
-                locale={locale}
-              />
+            <div className="fpo-actions">
+              <nav className="fpo-dock" aria-label={t('it.fp.o.actions')}>
+                <DockAction icon={<HistoryIcon />} label={t('it.fp.log.open')} badge={openCount > 0 ? fmt(openCount) : null} onClick={() => setLogOpen(true)} />
+                <DockAction icon={<UsersIcon />} label={t('it.fp.lv.open')} to="/it/fingerprint-machines/leavers" />
+                {canMove && <DockAction icon={<SwapIcon />} label={t('it.fp.move.open')} onClick={() => setMoveOpen(true)} />}
+              </nav>
+              {canManage && <MainAction icon={<PlusIcon />} label={t('it.fp.addMachine.open')} onClick={() => openAdd(null)} />}
             </div>
           </header>
-          <FleetNumbers
-            live={online.length}
-            total={machines.length}
-            lanesLive={lanesLive}
-            lanes={lanes.length}
-            people={totals?.people ?? 0}
-            admins={totals?.admins ?? 0}
-            t={t}
-            locale={locale}
-          />
 
-          {/* ── 2. The network: ECMS on top, a line down to every branch, every machine in its branch ── */}
-          <section aria-labelledby="fps-net-title">
-            <div className="fps-ticker">
-              <h2 id="fps-net-title" className="fps-label">
-                {t('it.fp.board.title')}
-              </h2>
-              <div className="flex flex-wrap items-center gap-2 sm:ms-auto">
-                <select
-                  className="fps-select"
-                  value={branchFilter}
-                  onChange={(e) => setFilter('branch', e.target.value)}
-                  aria-label={t('it.fp.filter.branch')}
-                >
-                  <option value="">{t('it.fp.filter.allBranches')}</option>
-                  {lanes.map((l) => (
-                    <option key={l.key} value={l.key}>
-                      {l.label}
-                    </option>
-                  ))}
-                </select>
-                <div className="fps-seg" role="group" aria-label={t('it.fp.filter.status')}>
-                  {(['all', 'online', 'offline'] as const).map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      aria-pressed={statusFilter === f}
-                      onClick={() => setFilter('status', f)}
-                    >
-                      {t(`it.fp.filter.${f}`)}
-                      <span className="fps-mono opacity-70">{fmt(countIn(f))}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+          {fleet.isError ? (
+            <div className="fpo-panel p-4">
+              <ErrorState error={fleet.error} onRetry={() => void fleet.refetch()} />
             </div>
-            {loading ? (
-              <div className="space-y-4 p-6" aria-hidden>
-                <span className="fps-skel block h-12 w-56" />
-                {[0, 1].map((i) => (
-                  <span key={i} className="fps-skel ms-10 block h-36" />
-                ))}
-              </div>
-            ) : shownLanes.length === 0 ? (
-              <div className="grid place-items-center gap-3 px-6 py-16 text-center">
-                <p className="max-w-xl text-[15px] font-semibold">
-                  {machines.length === 0 && servers.length === 0
-                    ? t('it.fp.empty')
-                    : t('it.fp.list.none')}
-                </p>
-                {machines.length > 0 ? (
-                  <FpsButton
-                    small
-                    onClick={() => setParams(new URLSearchParams(), { replace: true })}
-                  >
-                    {t('it.fp.list.clear')}
-                  </FpsButton>
+          ) : loading ? (
+            <NetworkSkeleton />
+          ) : (
+            <div className="space-y-4">
+              {/* ── The instruments: real objects, one number each; the pressable ones filter ── */}
+              <StatStrip
+                art={art}
+                locale={locale}
+                items={[
+                  {
+                    id: 'machines',
+                    prop: 'server',
+                    src: TERMINAL_ART[online.length === 0 && machines.length > 0 ? 'offline' : 'online'],
+                    label: t('it.fp.x.kpi.online'),
+                    value: online.length,
+                    of: machines.length,
+                    tone: online.length === machines.length ? 'ok' : online.length === 0 && machines.length > 0 ? 'bad' : 'warn',
+                    hint: t('it.fp.o.tapOffline'),
+                    pressed: show === 'offline',
+                    onPress: () => showAndGo('offline'),
+                  },
+                  {
+                    id: 'branches',
+                    prop: lanesLive === lanes.length ? 'building' : 'buildingDark',
+                    label: t('it.fp.x.kpi.branches'),
+                    value: lanesLive,
+                    of: lanes.length,
+                    tone: lanesLive === lanes.length ? 'ok' : 'warn',
+                    hint: lanes.filter((l) => !l.servers.some((s) => s.online)).map((l) => l.label).join(' · ') || t('it.fp.hero.allGood'),
+                  },
+                  {
+                    id: 'people',
+                    prop: 'people',
+                    label: t('it.fp.x.kpi.people'),
+                    value: totals?.people ?? 0,
+                    tone: 'plain',
+                    hint: t('it.fp.x.kpi.peopleHint', { n: fmt(totals?.admins ?? 0) }),
+                  },
+                  {
+                    id: 'full',
+                    prop: 'memoryCard',
+                    label: t('it.fp.x.kpi.full'),
+                    value: machines.filter(isFull).length,
+                    tone: machines.some(isFull) ? 'warn' : 'ok',
+                    hint: t('it.fp.x.kpi.fullHint', { pct: formatPercent(80, locale) }),
+                    pressed: show === 'full',
+                    onPress: () => showAndGo('full'),
+                  },
+                  {
+                    id: 'problems',
+                    prop: needsLook.size > 0 ? 'beacon' : 'beaconCalm',
+                    label: t('it.fp.x.kpi.attention'),
+                    value: needsLook.size,
+                    tone: needsLook.size > 0 ? 'bad' : 'ok',
+                    hint: t('it.fp.x.kpi.attentionHint'),
+                    pressed: show === 'problems',
+                    onPress: () => showAndGo('problems'),
+                  },
+                ]}
+              />
+
+              {/* ── How the data travels (the diagram the owner kept), with the real objects ── */}
+              <section className="fpo-panel fpo-sky" aria-labelledby="fpo-flow-title">
+                <div className="flex flex-wrap items-center gap-3 px-5 pt-4">
+                  <h2 id="fpo-flow-title" className="fpo-h2">
+                    {t('it.fp.x.flowTitle')}
+                  </h2>
+                  <div className="ms-auto">
+                    <Finder machines={machines} canCopy={canMove} onCopy={setCopyFrom} onFound={setFound} t={t} locale={locale} />
+                  </div>
+                </div>
+                {lanes.length > 0 && (
+                  <DataFlow
+                    lanes={lanes}
+                    onBranch={(key) => {
+                      setP({ branch: key });
+                      toFloors();
+                    }}
+                    t={t}
+                    locale={locale}
+                  />
+                )}
+              </section>
+
+              {/* ── What needs a person, as tickets with the one action that fixes each ── */}
+              <section className="fpo-panel px-4 py-4" aria-labelledby="fpo-needs-title">
+                {issues.length > 0 ? (
+                  <>
+                    <div className="mb-3 flex items-center gap-3 px-1">
+                      <PropImg art={art} name="beacon" size={36} />
+                      <h2 id="fpo-needs-title" className="fpo-h2">
+                        {t('it.fp.sig.needs')}
+                        <span className="fpo-pill fpo-num" data-s="bad">
+                          {fmt(toFix.length)}
+                        </span>
+                      </h2>
+                    </div>
+                    <Tickets
+                      issues={toFix}
+                      art={art}
+                      thumbs={TERMINAL_ART}
+                      canOperate={canOperate}
+                      canManage={canManage}
+                      pressing={presses.pressing}
+                      onSync={(m) => void run('sync', m)}
+                      onClock={(m) => void run('set_time', m)}
+                      onLink={setLinking}
+                      onBranch={(s) => {
+                        setP({ branch: branchKey(s.branch, s.serverId) });
+                        toFloors();
+                      }}
+                      t={t}
+                    />
+                  </>
                 ) : (
-                  canManage && (
-                    <FpsButton
-                      small
-                      solid
-                      icon={<PlusIcon className="h-4 w-4" />}
-                      onClick={() => openAdd(null)}
-                    >
-                      {t('it.fp.addMachine.open')}
-                    </FpsButton>
-                  )
+                  <div className="fpo-ok">
+                    <PropImg art={art} name="beaconCalm" size={44} />
+                    <h2 id="fpo-needs-title" className="fpo-h2">
+                      {t('it.fp.x.allGood')}
+                    </h2>
+                  </div>
+                )}
+              </section>
+
+              {/* ── Every branch as a floor, every machine standing on it ── */}
+              <div id="fpo-floors" className="space-y-4" style={{ scrollMarginTop: '1rem' }}>
+                <FloorToolbar
+                  q={q}
+                  onQ={(v) => setP({ q: v })}
+                  show={show}
+                  onShow={(s) => setP({ show: s })}
+                  counts={counts}
+                  lanes={lanes}
+                  branch={branch}
+                  onBranch={(k) => setP({ branch: k })}
+                  shown={shown.length}
+                  total={machines.length}
+                  t={t}
+                  locale={locale}
+                  right={
+                    <div className="fpo-seg" role="group" aria-label={t('it.fp.o.layout')}>
+                      <button type="button" aria-pressed={layout === 'floor'} onClick={() => setP({ layout: 'floor' })}>
+                        {t('it.fp.o.layoutFloor')}
+                      </button>
+                      <button type="button" aria-pressed={layout === 'list'} onClick={() => setP({ layout: 'list' })}>
+                        {t('it.fp.o.layoutList')}
+                      </button>
+                    </div>
+                  }
+                />
+
+                {shown.length === 0 && floors.every((g) => g.machines.length === 0) && (floors.length === 0 || ql !== '' || show !== 'all') ? (
+                  <div className="fpo-panel fpo-empty">
+                    <PropImg art={art} name={machines.length === 0 ? 'server' : 'beaconCalm'} size={88} />
+                    <p className="max-w-xl text-[15px] font-semibold text-[color:var(--ink)]">
+                      {machines.length === 0 && servers.length === 0 ? t('it.fp.empty') : t('it.fp.list.none')}
+                    </p>
+                    {machines.length > 0 ? (
+                      <FpsButton small onClick={clearAll}>
+                        {t('it.fp.x.filter.clear')}
+                      </FpsButton>
+                    ) : (
+                      canManage && (
+                        <FpsButton small solid icon={<PlusIcon className="h-4 w-4" />} onClick={() => openAdd(null)}>
+                          {t('it.fp.addMachine.open')}
+                        </FpsButton>
+                      )
+                    )}
+                  </div>
+                ) : layout === 'list' ? (
+                  <div className="fpo-panel fpx overflow-hidden">
+                    <MachineTable
+                      groups={null}
+                      flat={listed}
+                      thumbs={TERMINAL_ART}
+                      found={found}
+                      why={why}
+                      now={now}
+                      canOperate={canOperate}
+                      pressing={presses.pressing}
+                      onSync={(m) => void run('sync', m)}
+                      onPeek={(m) => setOpened(m.key)}
+                      t={t}
+                      locale={locale}
+                    />
+                  </div>
+                ) : (
+                  floors.map((g) => (
+                    <BranchFloor
+                      key={g.lane.key}
+                      lane={g.lane}
+                      machines={g.machines}
+                      art={art}
+                      thumbs={TERMINAL_ART}
+                      found={found}
+                      why={why}
+                      now={now}
+                      canOperate={canOperate}
+                      canManage={canManage}
+                      pressing={presses.pressing}
+                      onSync={(m) => void run('sync', m)}
+                      onAdd={openAdd}
+                      onSchedule={setScheduling}
+                      onLink={setLinking}
+                      t={t}
+                      locale={locale}
+                    />
+                  ))
                 )}
               </div>
-            ) : (
-              <>
-                <DataFlow
-                  lanes={shownLanes}
-                  onBranch={(key) => {
-                    // To the branch's block, and the keyboard with it: the next Tab is that branch's.
-                    const block = document.getElementById(laneId(key));
-                    block?.scrollIntoView({
-                      behavior: reduceMotion ? 'auto' : 'smooth',
-                      block: 'start',
-                    });
-                    block?.focus({ preventScroll: true });
-                  }}
-                  t={t}
-                  locale={locale}
-                />
-                <BranchRows
-                  lanes={shownLanes}
-                  thumbs={thumbs}
-                  lightOf={stateLight}
-                  found={found}
-                  now={now}
-                  canManage={canManage}
-                  onOpen={(m) => setOpened(m.key)}
-                  onAdd={(s) => openAdd(s.serverId)}
-                  onLink={setLinking}
-                  onSchedule={setScheduling}
-                  t={t}
-                  locale={locale}
-                />
-              </>
-            )}
-          </section>
 
-          {/* ── 3. What to fix (only when there is something), beside how full the machines are.
-                 The log opens from the hero. ── */}
-          <div className={cn('grid gap-px bg-[var(--l)]', issues.length > 0 && 'lg:grid-cols-2')}>
-            {issues.length > 0 && (
-              <section className="fps-sec bg-[var(--s)]" aria-labelledby="fps-needs-title">
-                <h2 id="fps-needs-title" className="fps-label mb-2">
-                  {t('it.fp.sig.needs')} <span className="fps-mono">· {fmt(issues.length)}</span>
-                </h2>
-                <IssueList
-                  items={issues}
-                  canOperate={canOperate}
-                  canManage={canManage}
-                  pressing={presses.pressing}
-                  onSync={(m) => void run('sync', m)}
-                  onClock={(m) => void run('set_time', m)}
-                  onLink={setLinking}
-                  now={now}
-                  t={t}
-                  locale={locale}
-                />
-              </section>
-            )}
-            <section className="bg-[var(--s)]" aria-label={t('it.fp.mem.title')}>
-              <MemoryChart
-                machines={machines}
-                onOpen={(m) => setOpened(m.key)}
-                t={t}
-                locale={locale}
-              />
-            </section>
-          </div>
+              {/* ── How full the machines are, and what was done last ── */}
+              <div className="fpo-cols items-start">
+                <section className="fpo-panel" aria-label={t('it.fp.mem.title')}>
+                  <div className="flex items-center gap-3 px-5 pt-4">
+                    <PropImg art={art} name="memoryCard" size={36} />
+                    <h2 className="fpo-h2">{t('it.fp.mem.title')}</h2>
+                  </div>
+                  <MemoryChart machines={machines} art={art} onOpen={(m) => setOpened(m.key)} t={t} locale={locale} />
+                </section>
+                <section className="fpo-panel" aria-labelledby="fpo-act-title">
+                  <div className="flex items-center gap-3 px-5 pt-4">
+                    <PropImg art={art} name="monitor" size={36} />
+                    <h2 id="fpo-act-title" className="fpo-h2">
+                      {t('it.fp.x.activity')}
+                    </h2>
+                    <button type="button" className="fpx-link ms-auto" onClick={() => setLogOpen(true)}>
+                      {t('it.fp.x.seeAll')}
+                    </button>
+                  </div>
+                  <div className="pb-2">
+                    <SignalLog commands={activity.data?.commands ?? []} transfers={activity.data?.transfers ?? []} limit={7} t={t} locale={locale} />
+                  </div>
+                </section>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -512,23 +530,10 @@ export const FingerprintMachinesPage = (): JSX.Element => {
         width="lg"
       >
         <div className="fps -mx-1">
-          <SignalLog
-            commands={activity.data?.commands ?? []}
-            transfers={activity.data?.transfers ?? []}
-            limit={100}
-            t={t}
-            locale={locale}
-          />
+          <SignalLog commands={activity.data?.commands ?? []} transfers={activity.data?.transfers ?? []} limit={100} t={t} locale={locale} />
         </div>
       </SideLayer>
-      <AddMachineDialog
-        open={addOpen}
-        onClose={() => setAddOpen(false)}
-        servers={servers}
-        initialServerId={addTo}
-        locale={locale}
-        t={t}
-      />
+      <AddMachineDialog open={addOpen} onClose={() => setAddOpen(false)} servers={servers} initialServerId={addTo} locale={locale} t={t} />
       <MoveDialog
         open={moveOpen || copyFrom !== null}
         onClose={() => {
@@ -547,7 +552,7 @@ export const FingerprintMachinesPage = (): JSX.Element => {
         return (
           <MachinePanel
             m={m}
-            thumb={m && thumbs ? thumbs[stateLight(m)] : null}
+            thumb={m ? TERMINAL_ART[stateLight(m)] : null}
             why={m ? why(m) : null}
             now={now}
             canOperate={canOperate}
@@ -556,15 +561,8 @@ export const FingerprintMachinesPage = (): JSX.Element => {
             onSync={(x) => void run('sync', x)}
             onRename={async (x, name) => {
               try {
-                await command.mutateAsync({
-                  kind: 'update_machine',
-                  machineKey: x.key,
-                  params: { machineName: name },
-                });
-                toast.success(
-                  t('it.fp.panel.renamed'),
-                  t('it.fp.toast.queuedHint', { machine: x.name }),
-                );
+                await command.mutateAsync({ kind: 'update_machine', machineKey: x.key, params: { machineName: name } });
+                toast.success(t('it.fp.panel.renamed'), t('it.fp.toast.queuedHint', { machine: x.name }));
               } catch (e) {
                 toast.error(t('it.fp.toast.failed'), errorText(e));
                 throw e;
@@ -699,8 +697,8 @@ const AddMachineDialog = ({
           <ol className="fp-fade mt-5 space-y-5">
             {([1, 2, 3, 4] as const).map((n) => (
               <li key={n} className="flex gap-4">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-300">
-                  {n}
+                <span className="grid h-8 w-8 shrink-0 place-items-center fp-box rounded-full border text-sm font-semibold">
+                  {toReaderNumeral(n, locale)}
                 </span>
                 <div className="min-w-0 pt-1">
                   <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
@@ -868,7 +866,7 @@ export const ActivityList = ({
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, limit);
   if (rows.length === 0)
-    return <p className="px-5 py-4 text-sm text-slate-500">{t('it.fp.activity.none')}</p>;
+    return <p className="px-5 py-4 text-sm text-slate-600 dark:text-slate-400">{t('it.fp.activity.none')}</p>;
   return (
     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
       {rows.map((r) => (
@@ -878,7 +876,7 @@ export const ActivityList = ({
         >
           <div className="min-w-0">
             <p className="text-sm text-slate-800 dark:text-slate-100">{r.title}</p>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
               {formatDateTime(r.at, locale)}
               {r.by ? ` · ${r.by}` : ''}
             </p>
@@ -887,7 +885,7 @@ export const ActivityList = ({
                 className={cn(
                   'mt-0.5 text-xs',
                   r.status === 'failed'
-                    ? 'text-red-600 dark:text-red-400'
+                    ? 'fp-bad'
                     : 'text-slate-600 dark:text-slate-300',
                 )}
               >
@@ -930,94 +928,184 @@ export const MoveDialog = ({
 }): JSX.Element => {
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<ItFpPersonHitDto | null>(null);
-  const [toKey, setToKey] = useState('');
+  // «needs to select machines»: any number of machines, each copied to on its own.
+  const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set());
+  const [sending, setSending] = useState(false);
   const hits = usePeopleSearch(search);
   const transfer = useFleetTransfer();
+  const { art } = usePropArt();
   const from = picked ?? preset;
+  const fmt = (n: number) => formatNumber(n, locale);
 
   const close = () => {
     setSearch('');
     setPicked(null);
-    setToKey('');
+    setChosen(new Set());
     onClose();
   };
+
+  /** Why a machine cannot receive this person, or null when it can. */
+  const blocked = (m: ItFpMachineDto): string | null => {
+    if (!m.enabled) return t('it.fp.state.off');
+    if (!m.serverOnline) return t('it.fp.state.offline');
+    if (from !== null && m.key === from.machineKey) return t('it.fp.mv.theirMachine');
+    if (from?.fpVersion != null && m.fpVersion != null && m.fpVersion !== from.fpVersion)
+      return t('it.fp.move.otherAlgorithm', { v: String(m.fpVersion) });
+    return null;
+  };
+
+  // The machines grouped under their branch, the way the network page shows them.
+  const groups = useMemo(() => {
+    const list = into !== null ? [into] : machines;
+    const map = new Map<string, { label: string; online: boolean; machines: ItFpMachineDto[] }>();
+    for (const m of list) {
+      const key = m.branch.id ?? `srv:${m.serverId}`;
+      const g = map.get(key) ?? { label: branchLabel(m.branch, m.serverName, locale), online: false, machines: [] };
+      g.machines.push(m);
+      g.online ||= m.serverOnline;
+      map.set(key, g);
+    }
+    return [...map.entries()].map(([key, g]) => ({ key, ...g }));
+  }, [into, machines, locale]);
+
   const targets =
     into !== null
-      ? [into]
-      : machines.filter((m) => from !== null && m.key !== from.machineKey && m.enabled);
-  const target = into ?? targets.find((m) => m.key === toKey) ?? null;
+      ? blocked(into) === null
+        ? [into]
+        : []
+      : machines.filter((m) => chosen.has(m.key) && blocked(m) === null);
   // Copying into a machine: the people already on it are not offered.
   const found = (hits.data ?? []).filter((h) => into === null || h.machineKey !== into.key);
-  const mismatch =
-    target !== null &&
-    from !== null &&
-    target.fpVersion !== null &&
-    from.fpVersion !== null &&
-    target.fpVersion !== from.fpVersion;
+
+  const toggle = (key: string) =>
+    setChosen((s) => {
+      const next = new Set(s);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  const toggleBranch = (ms: ItFpMachineDto[]) => {
+    const ok = ms.filter((m) => blocked(m) === null).map((m) => m.key);
+    setChosen((s) => {
+      const all = ok.length > 0 && ok.every((k) => s.has(k));
+      const next = new Set(s);
+      for (const k of ok) {
+        if (all) next.delete(k);
+        else next.add(k);
+      }
+      return next;
+    });
+  };
 
   const submit = async () => {
-    if (from === null || target === null) return;
-    try {
-      await transfer.mutateAsync({
-        fromMachineKey: from.machineKey,
-        toMachineKey: target.key,
-        userId: from.id,
-      });
+    if (from === null || targets.length === 0) return;
+    setSending(true);
+    let done = 0;
+    for (const target of targets) {
+      try {
+        await transfer.mutateAsync({ fromMachineKey: from.machineKey, toMachineKey: target.key, userId: from.id });
+        done += 1;
+      } catch (e) {
+        toast.error(t('it.fp.mv.failedOn', { machine: target.name }), errorText(e));
+      }
+    }
+    setSending(false);
+    if (done > 0) {
       toast.success(
         t('it.fp.move.started'),
-        t('it.fp.move.startedHint', {
-          name: from.name ?? t('it.fp.idOf', { id: from.id }),
-          machine: target.name,
-        }),
+        targets.length === 1 && targets[0]
+          ? t('it.fp.move.startedHint', { name: from.name ?? t('it.fp.idOf', { id: from.id }), machine: targets[0].name })
+          : t('it.fp.mv.startedMany', { name: from.name ?? t('it.fp.idOf', { id: from.id }), n: fmt(done) }),
       );
       close();
-    } catch (e) {
-      toast.error(t('it.fp.toast.failed'), errorText(e));
     }
   };
+
+  const thumbOf = (m: ItFpMachineDto) => TERMINAL_ART[stateLight(m)];
+  const fromMachine = from !== null ? machines.find((m) => m.key === from.machineKey) ?? null : null;
 
   return (
     <Dialog
       open={open}
       onClose={close}
-      size="lg"
+      size="xl"
       tall
-      title={
-        into !== null ? t('it.fp.move.intoTitle', { machine: into.name }) : t('it.fp.move.title')
-      }
+      title={into !== null ? t('it.fp.move.intoTitle', { machine: into.name }) : t('it.fp.move.title')}
       description={t('it.fp.move.description')}
       footer={
         <>
           <Button variant="secondary" onClick={close}>
             {t('it.fp.cancel')}
           </Button>
-          <Button
-            loading={transfer.isPending}
-            disabled={from === null || target === null || mismatch || !target.serverOnline}
-            onClick={() => void submit()}
-          >
+          <Button loading={sending} disabled={from === null || targets.length === 0} onClick={() => void submit()}>
             <SwapIcon className="h-4 w-4" />
-            {t('it.fp.move.submit')}
+            {targets.length > 1 ? t('it.fp.mv.submitMany', { n: fmt(targets.length) }) : t('it.fp.move.submit')}
           </Button>
         </>
       }
     >
       <div className="space-y-5">
+        {/* ── The journey at a glance: who → which machines ── */}
+        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            {fromMachine ? (
+              <img src={thumbOf(fromMachine)} alt="" className="h-14 w-14 flex-none object-contain" />
+            ) : (
+              <PropImg art={art} name="people" size={56} />
+            )}
+            <div className="min-w-0">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">{t('it.fp.mv.from')}</div>
+              <div className="truncate text-sm font-bold text-slate-800 dark:text-slate-100">
+                {from ? (from.name ?? t('it.fp.noName')) : t('it.fp.mv.nobodyYet')}
+              </div>
+              {from && (
+                <div className="truncate text-xs text-slate-600 dark:text-slate-400">
+                  <span dir="ltr">ID {from.id}</span> · {from.machineName}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-none items-center gap-1 text-[color:var(--fp-br)]" aria-hidden>
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current [animation-delay:.2s]" />
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current [animation-delay:.4s]" />
+            <SwapIcon className="h-5 w-5" />
+          </div>
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
+            <div className="min-w-0 text-end">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">{t('it.fp.mv.to')}</div>
+              <div className="truncate text-sm font-bold text-slate-800 dark:text-slate-100">
+                {targets.length === 0
+                  ? t('it.fp.mv.noMachineYet')
+                  : targets.length === 1
+                    ? targets[0]?.name
+                    : t('it.fp.mv.nMachines', { n: fmt(targets.length) })}
+              </div>
+            </div>
+            <div className="flex flex-none -space-x-5 rtl:space-x-reverse">
+              {targets.slice(0, 3).map((m) => (
+                <img key={m.key} src={thumbOf(m)} alt="" className="h-14 w-14 object-contain drop-shadow" />
+              ))}
+              {targets.length === 0 && <PropImg art={art} name="building" size={56} />}
+            </div>
+          </div>
+        </div>
+
+        {/* ── 1. Who ── */}
         <section>
-          <h4 className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-            {t('it.fp.move.step1')}
+          <h4 className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+            <span className="fp-box grid h-6 w-6 place-items-center rounded-full border text-xs">1</span>
+            {t('it.fp.move.step1').replace(/^1\.\s*/, '')}
           </h4>
           {from !== null ? (
-            <div className="flex items-center justify-between rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 dark:border-brand-800 dark:bg-brand-950/50">
-              <div className="min-w-0 text-sm">
-                <div className="font-medium text-slate-800 dark:text-slate-100">
-                  {from.name ?? t('it.fp.noName')}{' '}
-                  <span className="font-figures text-xs text-slate-500" dir="ltr">
-                    ID {from.id}
-                  </span>
-                </div>
-                <div className="text-xs text-slate-500">
-                  {from.machineName} · {branchLabel(from.branch, from.serverName, locale)}
+            <div className="flex items-center gap-3 fp-pick rounded-xl border px-3 py-2.5" data-on="true">
+              <span className="grid h-10 w-10 flex-none fp-box place-items-center rounded-full text-sm font-bold">
+                {(from.name ?? '#').trim().charAt(0)}
+              </span>
+              <div className="min-w-0 flex-1 text-sm">
+                <div className="truncate font-semibold text-slate-800 dark:text-slate-100">{from.name ?? t('it.fp.noName')}</div>
+                <div className="truncate text-xs text-slate-600 dark:text-slate-400">
+                  <span dir="ltr">ID {from.id}</span> · {from.machineName} · {branchLabel(from.branch, from.serverName, locale)}
                 </div>
               </div>
               {preset === null && (
@@ -1028,90 +1116,119 @@ export const MoveDialog = ({
             </div>
           ) : (
             <>
-              <SearchInput
-                value={search}
-                onChange={setSearch}
-                placeholder={t('it.fp.move.searchPlaceholder')}
-              />
-              <ul className="mt-2 max-h-56 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-700">
-                {found.map((h) => (
-                  <li key={`${h.machineKey}/${h.id}`}>
-                    <button
-                      type="button"
-                      className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start hover:bg-slate-50 dark:hover:bg-slate-800"
-                      onClick={() => setPicked(h)}
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm text-slate-800 dark:text-slate-100">
-                          {h.name ?? t('it.fp.noName')}
+              <SearchInput value={search} onChange={setSearch} placeholder={t('it.fp.move.searchPlaceholder')} />
+              {search.trim().length < 2 ? (
+                <p className="mt-2 px-1 text-xs text-slate-600 dark:text-slate-400">{t('it.fp.move.searchHint')}</p>
+              ) : (
+                <ul className="mt-2 grid max-h-60 gap-2 overflow-y-auto sm:grid-cols-2">
+                  {found.map((h) => (
+                    <li key={`${h.machineKey}/${h.id}`}>
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-3 fp-pick rounded-xl border px-3 py-2 text-start transition"
+                        onClick={() => setPicked(h)}
+                      >
+                        <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-slate-100 text-sm font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {(h.name ?? '#').trim().charAt(0)}
                         </span>
-                        <span className="block text-xs text-slate-500">
-                          {h.machineName} · {branchLabel(h.branch, h.serverName, locale)}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{h.name ?? t('it.fp.noName')}</span>
+                          <span className="block truncate text-xs text-slate-600 dark:text-slate-400">
+                            {h.machineName} · {branchLabel(h.branch, h.serverName, locale)}
+                          </span>
                         </span>
-                      </span>
-                      <span className="font-figures text-xs text-slate-500" dir="ltr">
-                        ID {h.id}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-                {search.trim().length >= 2 && hits.data !== undefined && found.length === 0 && (
-                  <li className="px-3 py-2 text-sm text-slate-500">{t('it.fp.people.none')}</li>
-                )}
-                {search.trim().length < 2 && (
-                  <li className="px-3 py-2 text-sm text-slate-500">{t('it.fp.move.searchHint')}</li>
-                )}
-              </ul>
+                        <span className="font-figures text-xs text-slate-600 dark:text-slate-400" dir="ltr">
+                          {h.id}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                  {hits.data !== undefined && found.length === 0 && <li className="px-1 text-sm text-slate-600 dark:text-slate-400">{t('it.fp.people.none')}</li>}
+                </ul>
+              )}
             </>
           )}
         </section>
 
+        {/* ── 2. To which machines: every machine, as itself, under its branch ── */}
         <section>
-          <h4 className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
-            {t('it.fp.move.step2')}
+          <h4 className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+            <span className="fp-box grid h-6 w-6 place-items-center rounded-full border text-xs">2</span>
+            {t('it.fp.mv.step2')}
+            {into === null && <span className="ms-auto text-xs font-medium text-slate-600 dark:text-slate-400">{t('it.fp.mv.pickMany')}</span>}
           </h4>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {targets.map((m) => {
-              const differs =
-                from?.fpVersion != null && m.fpVersion != null && m.fpVersion !== from.fpVersion;
+          <div className="space-y-3">
+            {groups.map((g) => {
+              const ok = g.machines.filter((m) => blocked(m) === null);
+              const allOn = ok.length > 0 && ok.every((m) => chosen.has(m.key));
               return (
-                <button
-                  key={m.key}
-                  type="button"
-                  disabled={differs || !m.serverOnline}
-                  aria-pressed={target?.key === m.key}
-                  onClick={() => setToKey(m.key)}
-                  className={cn(
-                    'rounded-lg border px-3 py-2 text-start transition-colors disabled:cursor-not-allowed disabled:opacity-50',
-                    target?.key === m.key
-                      ? 'border-brand-500 bg-brand-50 ring-1 ring-brand-500 dark:bg-brand-950/50'
-                      : 'border-slate-200 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800',
-                  )}
-                >
-                  <div className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">
-                    {m.name}
+                <div key={g.key} className="rounded-2xl border border-slate-200 dark:border-slate-700">
+                  <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800">
+                    <PropImg art={art} name={g.online ? 'building' : 'buildingDark'} size={30} />
+                    <span className="text-sm font-bold text-slate-800 dark:text-slate-100">{g.label}</span>
+                    <span className="text-xs text-slate-600 dark:text-slate-400">{machinesText(g.machines.length, t, locale)}</span>
+                    {into === null && ok.length > 1 && (
+                      <button
+                        type="button"
+                        className="ms-auto rounded-lg px-2 py-1 text-xs fp-br font-semibold hover:bg-[var(--fp-br-soft)]"
+                        onClick={() => toggleBranch(g.machines)}
+                      >
+                        {allOn ? t('it.fp.mv.clearBranch') : t('it.fp.mv.allBranch')}
+                      </button>
+                    )}
                   </div>
-                  <div className="text-xs text-slate-500">
-                    {branchLabel(m.branch, m.serverName, locale)} · <span dir="ltr">{m.ip}</span>
+                  <div className="grid gap-2 p-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {g.machines.map((m) => {
+                      const why = blocked(m);
+                      const on = into !== null ? why === null : chosen.has(m.key) && why === null;
+                      return (
+                        <button
+                          key={m.key}
+                          type="button"
+                          role="checkbox"
+                          aria-checked={on}
+                          disabled={why !== null || into !== null}
+                          onClick={() => toggle(m.key)}
+                          className={cn(
+                            'fp-pick relative flex items-center gap-2 rounded-xl border p-2 text-start transition',
+                            why !== null && 'cursor-not-allowed opacity-60',
+                          )}
+                        >
+                          <img src={thumbOf(m)} alt="" className="h-14 w-14 flex-none object-contain" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{m.name}</span>
+                            <span className="block truncate text-xs text-slate-600 dark:text-slate-400" dir="ltr">
+                              {m.ip}
+                            </span>
+                            {why !== null ? (
+                              <span className="block truncate text-xs font-medium text-slate-700 dark:text-slate-200">{why}</span>
+                            ) : (
+                              <span className="block text-xs text-slate-600 dark:text-slate-400">{t('it.fp.o.peopleN', { n: fmt(m.people) })}</span>
+                            )}
+                          </span>
+                          <span
+                            aria-hidden
+                            className="fp-tick grid h-5 w-5 flex-none place-items-center self-start rounded-md border text-white"
+                            data-on={on}
+                          >
+                            {on && (
+                              <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5">
+                                <path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
-                  {differs && (
-                    <div className="mt-1 text-xs text-red-600">
-                      {t('it.fp.move.otherAlgorithm', { v: m.fpVersion ?? '?' })}
-                    </div>
-                  )}
-                  {!m.serverOnline && (
-                    <div className="mt-1 text-xs text-red-600">{t('it.fp.state.offline')}</div>
-                  )}
-                </button>
+                </div>
               );
             })}
-            {from === null && into === null && (
-              <p className="text-sm text-slate-500">{t('it.fp.move.pickPersonFirst')}</p>
-            )}
           </div>
         </section>
 
-        <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+        <p className="flex gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+          <LockIcon className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden />
           {t('it.fp.move.safety')}
         </p>
       </div>

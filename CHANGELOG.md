@@ -11,6 +11,87 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«الحزمة المُولَّدة» failed for a large security-check batch** (owner, 2026-12-14: SEC-2026-000012,
+  58 people, «File exceeds the 100 MB limit of category hr-evaluation-batches»). The photos keep
+  their full size and quality; what went is the waste around them:
+  - **The PDF** stored every photo a phone had marked as rotated as raw pixels, about four times its
+    size. The page now does the turn and the photo goes in as it is.
+  - **The ZIP** held a second copy of every card photo inside its `list.pdf`. That copy is now the
+    table alone; the photos are under `attachments/`, including those of people added by hand.
+  - **The list is always one PDF and the package one ZIP**, whatever the number of people. The photos
+    reach the PDF engine one by one; all in one page, they crashed it past about 100 MB. The limit of
+    the batch files category goes from 100 to 500 MB, on databases that already have it too. Only a
+    ZIP over that is divided, into numbered parts.
+  - **The list is saved before the ZIP is built**, so a ZIP that fails no longer costs the list, and
+    a file that could not go into the ZIP is named on the page instead of being skipped in silence.
+    Two files of one person with the same name are now both kept.
+  - Downloading a batch file streams it instead of loading it whole into the api's memory, and the
+    optional virus scanner accepts files up to the same 500 MB.
+
+- **«الطاقم الثابت للصراف الآلي» and «لوحة تشغيلة الصراف الآلي» no longer scroll sideways beside the
+  narrow menu, while the vans' codes are figures** (owner, 2026-12-14: «مش عاوز الاسكرول اللى تحت دا»).
+  On his 1920px screen the table ran 21px past its frame: a workshop van's tag «في الصيانة اليوم»,
+  spelled out, made the van's column more than twice as wide as its header. Four changes, on the two
+  ATM pages only:
+  - the tag is its wrench alone, its words its label and tip, as the shift chip's since 2026-12-08;
+    on the standing page the strip says «في الصيانة اليوم» beside a wrench while a van is in the
+    workshop, so a keyboard or a finger reads the wrench too;
+  - the ⚠ of a van short of crew sits beside its code, on a line that wraps: it no longer widens the
+    column, nor makes the row a line taller; an evening half, an uncoded van and a row without a van
+    keep it on the card's second line;
+  - «القطاع», «الاتجاه», «النوع» and the slot box take each larger width only where the table fits it
+    (the slot box through the ATM table's own rule, so the cash-transfer pages keep every width);
+  - the menu strip fits its icons beside its own scrollbar, so the 6px sideways bar at its foot is
+    gone there (every other page keeps the strip as it was).
+
+  Measured in Chromium with Windows' 15px scrollbars, at 1280, 1300 and every 10px from 1340 to 1920,
+  heights 900, 750 and 657 (549 cells): nothing scrolls sideways on either page, neither the table
+  nor the menu strip, where the table did at 1360–1520, 1700–1870 and 1900–1920 before. The
+  2026-12-08 fix's "1366–1920" had missed 1360–1374, 1750–1799, a laptop's height and the ⚠. A van
+  code with letters (Fleet allows up to 20 characters) still widens the van's column, and the table
+  then still scrolls sideways: by 3px at 1360, 1460 and 1700, and by 12–18px at a laptop's height,
+  with one van renamed «FLT-210». A van with no code and a row without a van, short of crew, are
+  still a line taller at some widths; on the saved board, two fully crewed vans off the day's roster
+  take a second line of tags at 1440, 1520 and 1880. With the menu pinned open the table still
+  scrolls, as the cash-transfer board's does. Nothing to run or set
+  (docs/12-planning/atm-crew-board.md, revision 6).
+
+- **«طاقم الصراف الآلي — الوظائف» lets a title be added again with many already ticked** (owner,
+  2026-12-14: «ازاى اضيف تانى الحاجات اللى انا علمت عليها مش مخليانى اعرف احدد حاج تانى»). The open
+  list showed the search and the ticked titles as chips and nothing else: the chips had no height of
+  their own, so in the 288px panel they pushed the titles' list out (eight ticked left it 31px, no
+  whole title; fifteen left it nothing). The shared `MultiSelect` gains an opt-in, `chipsScroll`:
+  the panel is a column whose list shrinks, its chips scrolling in a height of their own — what its
+  `clearable` lists already did. Only this card turns it on, so every other list keeps the panel it
+  has (the single-driver pickers show chips without `clearable` too). The card's list is also as
+  wide as the card, so the titles are not cut off. Nothing to run or set
+  (docs/12-planning/atm-crew-board.md, after §21.13).
+
+- **Fleet — «إنذارات الصيانة»: the red / yellow filter** (owner 2026-12-08: «مشكلة فى فلتر الأصفر
+  والأحمر في إنذارات الصيانة» … «أيوه صلّحهم كلهم»; `docs/12-planning/fleet-module-design.md` §12).
+  - **The level filter names its picks** — «أحمر, أصفر» or «أصفر» — as the same filter on «العدادات»
+    does. It read «كل الإنذارات» with a count (① over a yellow-only board), which said «every alarm».
+    Nothing picked still reads «كل الإنذارات». The picks are always listed red first, «أحمر, أصفر»,
+    whatever order they were ticked in (owner 2026-12-13); the shared list control still names
+    picks in the order they were chosen on every other screen. «الفرع» keeps its count, as on
+    «الصيانة».
+  - **«فتح» on a dashboard row opens the board on that car alone**, at the level it has now. It also
+    sent the dashboard's level, which could be minutes old and open the board on no car.
+  - **A one-car view is no longer remembered.** The board remembers its levels, branches and order,
+    never `vehicleCodes` (the dashboard's «فتح», the odometer's reason card). A one-car visit still
+    replaces the remembered view, because the board records what any link it is opened on asks
+    for, so the next visit from the sidebar opens on every car; keeping the earlier view is the
+    owner's call.
+  - **The «أيام بدون قراءة» arrow sorts by the days.** It sorted by nothing and dropped the red-first
+    order.
+
+- **The actions column printed `common.actions` instead of «إجراءات»** — the translation key was
+  never added, so five screens headed their last column with the key itself, uppercased by the
+  head's own styling: «حركة الزوار», «حركة الأجهزة» and «المواقف الأمنية» in Security, «مرفقات
+  الأمن», and «حالة الأجهزة» in IT. Found while measuring those tables, because the untranslated
+  key is also about twice as wide as the word and was taking that width from the columns beside
+  it («و ظبط المسافات بين الأعمدة», 2026-12-13).
+
 - **Seven indexes production never had now build: the odometer register's driver filter, two
   partial filters MongoDB refuses, and the gold vault's custody rules** (owner, 2026-12-13:
   «أيوه ضيف فهارس السائقين وصلّح الفهارس المكسورة»). Every pre-deploy `db:sync-indexes` run (the
@@ -147,12 +228,174 @@ its entry here in the same PR.
 
 ### Security
 
-- **Two MongoDB driver advisories are waived until 2027-01-08.** «سماح 30 يوم + ترقية لوحدها».
-  GHSA-qmhq-mh7j-xr7c (critical: SRV validation can redirect database traffic, mongodb <7.8.0) and
-  GHSA-77w5-j825-v4qm (high: a timeout can expose another user's reply, mongodb 6.11–6.21) were
-  published after main's last green audit (2026-12-08) and fail the dependency audit on every pull request. Every mongoose 8.x
-  pins the driver to ~6.20.0, so the fix is mongoose 9 (driver ~7.9), a major upgrade of the whole
-  API, done as its own change before the waivers expire.
+- **React Router 6.30.6 → 7.18.7 in `apps/web`: GHSA-x8j4-g9rr-8j87 is closed and its waiver
+  removed** (high: route matching took polynomial time on long paths; every 6.x is affected and the
+  fix starts at 7.18.3). The owner approved the waiver on 2026-12-02 as «30-day waiver + v7
+  separately»; this is that change, made before the waiver's 2027-01-01 end, and
+  `scripts/dependency-audit.waivers.json` now waives nothing. It also closes the three moderate
+  advisories 6.30.6 carried: GHSA-wrjc-x8rr-h8h6 (an open redirect through a backslash in `<Link>`
+  and `useNavigate`), and GHSA-337j-9hxr-rhxg and GHSA-7m2v-44vx-v55w (data-router APIs this app
+  does not use). 7.18.7 rather than 7.18.3, because GHSA-2rq8-3rm6-2w8f and GHSA-qhgm-jj2j-75wj
+  (both high) affect every 7.x before 7.18.5. The npm advisory database lists nothing against 7.18.7,
+  `cookie` 1.1.1 or `set-cookie-parser` 2.7.3.
+  - **Nothing a user sees changes.** `<BrowserRouter useTransitions={false}>`
+    (`apps/web/src/platform/app/App.tsx`) keeps version 6's synchronous router updates. Version 7
+    would wrap them in `React.startTransition`, which `flushSync` does not flush: the idle
+    sign-out would lose `?reason=idle`, and the filter boxes bound to the address would lag.
+    `idle-session-wiring.spec.ts` holds the prop. No target resolves differently under version
+    7's rule for relative paths inside a splat route (resolved from the whole match, splat
+    included). The relative targets are the index-route redirects (`<Navigate to="files">` in
+    compliance, `dashboard`, `security`, `users`), which match only when the splat's remainder is
+    empty, and `navigate('new')`, `navigate('edit')` and the like in index routes and in leaf
+    routes that carry their own path. The layouts a splat route renders (AppShell, Sidebar,
+    SidebarRail, Topbar, HrSettingsLayout, PortalShell, NotFoundPage) link only to absolute paths;
+    a relative link added to one of them would resolve one segment deeper than on version 6.
+  - **Imports stay on `react-router-dom`**, which in version 7 only re-exports `react-router`, so
+    no import line changes. React Router 8 drops `react-router-dom`; the imports and the
+    /system/stack catalog row move to `react-router` with that later change.
+  - `apps/web/src/platform/router/navigate.d.ts` types `navigate()` as returning `void`, which is
+    what `<BrowserRouter>`'s navigate returns. Version 7 types it `void | Promise<void>` for data
+    routers, which `@typescript-eslint/no-floating-promises` would flag at 75 call sites.
+  - `@remix-run/router` leaves the tree; `cookie` 1.1.1 (nested under `react-router`, beside the
+    api's 0.7.2) and `set-cookie-parser` 2.7.3 arrive as React Router's own dependencies. The
+    /system/stack manifest is regenerated.
+
+- **zod 3.25.76 → 4.6.7 in `packages/contracts` and `apps/api`: GHSA-mrhx-c7xc-m3w5 is closed and
+  its waiver removed** (high, CWE-770: zod can exhaust memory validating an oversized constrained
+  collection; zod 3 has no fixed release, the fix starts at 4.6.6). The owner, 2026-12-14: «تمام
+  ابدأ zod 4 في PR لوحده» — the migration by itself, before the waiver's 2026-12-26 end. The
+  `GHSA-mrhx-c7xc-m3w5` entry is gone from `scripts/dependency-audit.waivers.json` (the react-router
+  waiver is untouched) and `node scripts/dependency-audit.mjs` lists no zod advisory; every zod in
+  the tree is 4.6.7 and nothing imports `zod/v3`. **Nothing a client or a user sees changes**: the
+  same inputs are accepted and refused, they parse to the same values, and a refusal's `details`
+  keep zod 3's field, code and message — but for the gaps in the last point below (a list longer
+  than its maximum, the advisory's fix itself; a `Date`, `Map` or `Set`, which no JSON body or query
+  carries). Where zod 4 differs, `packages/contracts/src/common/zod-compat.ts` gives zod 3's rule
+  back, each pinned by a test that fails on the bare upgrade:
+  - **Codes and messages.** zod 3's English messages through a zod 4 error map installed once
+    (`z.config`), and `zod3Issues`, which every place that reports an issue now reads (`validate()`,
+    the settlements and IT asset imports, the recruitment form, the settings write and the offline
+    pilot-accounts setting, the environment check, the automation template check): zod 3's codes
+    (`INVALID_STRING`, `INVALID_ENUM_VALUE`, `INVALID_LITERAL`, `INVALID_DATE`, `NOT_FINITE`,
+    `INVALID_UNION_DISCRIMINATOR`), a union answered by its first option that failed only on
+    checks, a record key's issues at the key, no length issue after a wrong type, and a list's size
+    before its items. `zod3Issues` reads a refusal in time linear in its issues: a zone save of
+    95,000 refused points (under the 1 MB body limit) is read in well under a second, on the
+    request's thread. The expression engine imports nothing but zod, so its validator keeps zod 4's
+    issues; for its one schema they are zod 3's (400 trees compared).
+  - **Rules inside a check.** String lengths are counted in UTF-16 units (`utf16Min`, `utf16Max`,
+    `utf16Length`; zod 4 counts code points, so an emoji was one); `.int()` accepts any integer
+    (`integer`; zod 4 refuses past 2^53) and goes on to the next check; `.uuid()` is `.guid()` (zod
+    4's `.uuid()` asks for RFC 9562 version bits); `.datetime()` keeps seconds optional and a
+    `+hhmm` offset (`zod3Datetime`); `.url()` keeps the value as sent (`zod3Url`; zod 4 trims it). A
+    codemod changed the calls by their zod type: 1,472 of them in 112 files.
+  - **Two types kept whole.** ±Infinity is a number (`zod3Number`, `zod3CoercedNumber` for
+    `z.number()` and `z.coerce.number()`, 662 calls in 96 files): a JSON `1e400` or a query's
+    `Infinity` is accepted where no bound refuses it (an amount, a gold weight, a fuel card's
+    `balanceBelow`), and where one does the details are zod 3's (`TOO_BIG`, `TOO_SMALL`, `.int()`'s
+    «Expected integer, received float», `.finite()`'s `NOT_FINITE` beside the bound) — zod 4's
+    number refuses it as a wrong type. A record is zod 3's (`zod3Record`, all 12): each key and that
+    key's value are checked, a JSON `__proto__` key included (zod 4 skipped it unread, so
+    `{"__proto__": 1}` passed where a string was asked for), and a refused key stops neither its
+    value's check nor a refinement around it (the fleet notice's «too many boxes» is still told).
+  - **What a failure stops.** A value that fails before its `.transform()` fails whole
+    (`validBeforeTransform`), and a failed `z.union()` answers with its first option that failed
+    only on checks (`firstCheckedOption`), so a refinement on the object around them runs exactly
+    when it ran (the fleet roster and fixed-crew rows, the employee exit's direct reports). A
+    transform that refuses through `ctx.addIssue` lets the object around it go on checking
+    (`zod3Transform`, the phone number, a fuel sheet's day, a file's tags): `POST /users` without an
+    email or a username, and the IT mobile line's create and edit with an eSIM serial, again send
+    the second detail beside the phone's.
+  - **Defaults.** `.partial()` over defaulted keys no longer writes the defaults on an update
+    (`partialKeepAbsent`, 15 update schemas: a PATCH of a user's branch kept the department, section
+    and job title); `.prefault()` where a default object must be parsed (an automation template's
+    `requires`, an IT vehicle check's `items`); the eight `z.unknown()` keys are `.optional()`
+    again.
+  - **The generated surfaces.** The event catalogue (239 events, digest `03aed25f`), every
+    expression field catalogue and the settings definitions are byte-identical to zod 3's: the three
+    readers of a schema's structure (`events/catalog.ts`, `expression/field-catalog.ts`,
+    `settings.service.ts`) read zod 4's `_zod.def` the way zod 3 built it.
+  - **Proof.** Each surface compared with the same code on zod 3 (`main` before this change), on
+    generated inputs: every exported contract (1,512 schemas, 229,462 inputs), every schema the
+    API exports and its 78 settings definitions (331 schemas, 47,647 inputs; the definitions
+    byte-identical), every schema the API's 1,311 `validate()` calls hand over (181,473 inputs), and
+    the environment check (2,594 inputs). The same acceptance, outputs and `details` but for the
+    gaps below, and none else. `zod-compat.spec.ts` walks every exported schema and names any node
+    written with zod 4's own rule: a length, `.int()`, `.uuid()`, `.datetime()`, `.url()`,
+    `z.number()`, `z.record()`, a bare `.transform()` or one that raises an issue, a bare
+    `z.union()`, a default inside `.optional()`, a default zod 3 would have parsed, a key that
+    takes `undefined` without `.optional()`.
+  - **What zod 4 changes and cannot be given back.** An array longer than its maximum is refused
+    with that one issue: its items are not read, and no refinement around it adds its own (the
+    advisory's fix itself; a save of 501 roster rows hears «at most 500», not also each duplicate);
+    a `Date`, `Map` or `Set` passes as an object (no JSON body or query carries one); and outside
+    production an unexpected `ZodError`'s 500 detail prints zod 4's issue fields.
+  - **Nothing to run or set.** zod 4 compiles no code at run time here (`jitless`), as zod 3 never
+    did: the page's `script-src` would report the attempt.
+
+- **Two MongoDB driver advisories were waived until 2027-01-08; they are now fixed and the waivers
+  are removed** (next entry). «سماح 30 يوم + ترقية لوحدها». GHSA-qmhq-mh7j-xr7c (critical: SRV
+  validation can redirect database traffic, mongodb <7.8.0) and GHSA-77w5-j825-v4qm (high: a timeout
+  can expose another user's reply, mongodb 6.11–6.21) were published after main's last green audit
+  (2026-12-08) and failed the dependency audit on every pull request. Every mongoose 8.x pins the
+  driver to ~6.20.0, so the fix was mongoose 9 (driver ~7.9), a major upgrade of the whole API, done
+  as its own change before the waivers expired.
+
+- **mongoose 8.24.10 → 9.13.4, so the MongoDB driver moves 6.20.0 → 7.9.1 (and bson 6.10.4 →
+  7.3.4): GHSA-qmhq-mh7j-xr7c and GHSA-77w5-j825-v4qm are closed.** The owner's «سماح 30 يوم +
+  ترقية لوحدها» (2026-12-09), then «انت بعد الطاقم الثابت»: the upgrade by itself, after the standing
+  crew. Both mongodb entries are gone from `scripts/dependency-audit.waivers.json` (the zod and
+  react-router waivers are untouched), and `node scripts/dependency-audit.mjs` passes with no mongodb
+  advisory in the production tree; driver 7.9.1 also closes the moderate GHSA-c5cf-gf4q-92vj.
+  `apps/api` asks for `mongoose ^9.13.4`. Every behaviour is meant to stay as it was; these are the
+  places mongoose 9 or driver 7 would have changed it, each pinned by a test that fails without its
+  change:
+  - **Update pipelines.** mongoose 9 throws on an update given as an array unless the call sets
+    `updatePipeline: true`. Four calls set it: the attendance boot backfill of `employeeBranchId`
+    (without it every boot stopped), the fuel-card line correction's re-balancing of the later
+    lines, and the violations «carry» and «put back» (`fileUnder`, `fileBackHome`). The pipelines
+    themselves are unchanged.
+  - **Two reads at the start of a transaction.** Driver 7 starts a transaction on its first reply
+    (driver 6: on its first command), so two reads sent together as a transaction's first operations
+    both try to start it and the replica set refuses the second («Only servers in a sharded cluster
+    can start a new transaction…»): a 500 instead of the answer, depending on timing. They now run
+    one after the other inside a transaction, as `readCustodyFundTerms` and `readAll` already did:
+    the odometer chain look-ups (`chainBounds`, `findNeighbors`; outside a transaction they still run
+    together), the fuel-card transfer and batch transfer, and the standard-load removal's in-use
+    check. A transaction reads one snapshot, so the answers are the same.
+    `tests/integration/transaction-first-reads.spec.ts` pins all five.
+  - **The department-merge migration's array finder.** mongoose 9 removed a schema array's `caster`;
+    `org-catalog-migration/references.ts` now reads its `embeddedSchemaType`, without which every
+    `*DepartmentIds` array was silently skipped.
+  - **`new: true` / `new: false` on `findOneAndUpdate`** (106 calls) became `returnDocument: 'after'`
+    / `'before'`, which mongoose maps them to anyway; mongoose 9 printed a deprecation warning on
+    every call with the old spelling.
+  - **Types only, everywhere else.** `FilterQuery` is now `QueryFilter`, and mongoose 9 checks
+    filter and `create()` values against the schema; about 160 places (most of them tests) say
+    `as const` or cast where a string, an enum value outside today's enum or a possibly missing id
+    is passed exactly as before. One test fixture builds its ids with `ObjectId.generate(seconds)`,
+    which is what `new ObjectId(seconds)` did before bson 7 removed that form.
+  - **Rollout: nothing to run or set.** No migration, environment variable or connection-string
+    change: the API connects with `{ monitorCommands: true }` only. The SRV check (the fix itself)
+    keeps driver 6's rule, that every host a `mongodb+srv` record lists shares the URI host's parent
+    domain, and only normalizes the names more strictly; an Atlas cluster's hosts are under its own
+    domain. Driver 7 needs Node 20.19 or later (the repo runs 22) and MongoDB 4.4 or later
+    (production runs 8.0). Indexes: mongoose 9 no longer sends `background: true`, which MongoDB
+    has ignored since 4.2 and which the deploy-time builder already strips
+    (`shared/base/index-plan.ts`), so `db:sync-indexes` builds the same indexes. A transaction that
+    retries now waits a short, growing pause between attempts (driver 7), within the same 120-second
+    limit: latency only.
+  - **No driver 6 left, the test tool included.** `mongodb-memory-server-core` 10.4.3 (dev) asks
+    for `mongodb ^6.9.0` and kept its own 6.21.0 (with bson 6.10.4), so a full `npm audit` (dev
+    included) still listed the two advisories as critical although the production audit did not.
+    The root `overrides` now give it mongoose's driver: under `mongodb-memory-server-core`,
+    `"mongodb": "~7.9"`, mongoose 9.13.4's own range. The lockfile holds one mongodb (7.9.1) and
+    one bson (7.3.4), and a full `npm audit` lists no mongodb or bson advisory.
+    mongodb-memory-server stays 10.4.3 and the test server it starts stays MongoDB 7.0.24: it uses
+    the driver only to connect, start the replica set and shut the server down, and on 7.9.1 the
+    replica set, a transaction and a standalone server start and stop as before. No upgrade to
+    mongodb-memory-server 11 is needed.
+    `src/infrastructure/database/mongodb-driver-tree.spec.ts` fails while a second driver is left.
 
 - **unzipper 0.10.14 → 0.12.5 (GHSA-2756-j7rr-9464, high: Zip Slip in `Extract`)** — fixed, not
   waived. exceljs 4.4.0, the latest release, pins `unzipper@^0.10.11`, so the root `overrides` now
@@ -306,6 +549,475 @@ its entry here in the same PR.
     is in `.claude/skills/owner-files`.
 
 ### Added
+
+- **«البرمجيات والإصدارات» in Administration: every piece of software the system runs, its
+  version, what is known against it and how long it is supported, with its logo**
+  ([design](docs/12-planning/system-stack-page.md),
+  [ADR-045](docs/03-decisions/ADR-045-software-stack-checks-reach-public-registries.md)). The
+  owner, 2026-12-14: «عايزك تزود صفحة بالمعلومات دى فى https://ecms.egycash.com.eg/system الإدارة
+  وتعملها Update لو حاجة أتغيرت بلوجو كل حاجة جنبها», then «افتحلها PR ولما تخلص قولي».
+  - **The page** is `/system/stack`, the last row of «الإدارة». It lists 89 components in 12 groups,
+    each with its logo (40 marks from Simple Icons 16.39.0, in a chunk of their own; a lettered
+    badge where the project has no mark), the installed and latest versions, what it is used for,
+    where it runs, its security status, the end of its support and one recommendation («محدّث»,
+    «يتوفر إصدار رئيسي», «يجب التحديث لسد ثغرة», «خطّط للترقية قبل انتهاء الدعم», …). The figures
+    above the list double as filters; search, group, place and problems are remembered filters. A
+    security badge opens the advisories: id, severity, package@version, «مباشرة» or «عبر …»,
+    fixed-in versions, waiver date and, where the source gave one, a link to the advisory
+    database. Development tools are marked and never read red; an optional feature this
+    deployment does not use (the OCR rows, ClamAV, n8n) reads neutral.
+  - **Keys.** `softwareStack.view` and `softwareStack.check` («فحص الإصدارات والثغرات الآن»), on
+    the new page `platform.stack`, both required company-wide, and every refusal audited;
+    super-admin and platform-admin hold them from the next boot. Neither is break-glass.
+    `GET /api/v1/platform/software-stack` answers `no-store`; `POST …/checks` («فحص الآن») needs
+    the view key as well (its answer is the list), is limited to six an hour per person, answers
+    409 `SOFTWARE_STACK_CHECK_BUSY` while a check waits or runs and `SOFTWARE_STACK_CHECK_PAUSED`
+    while the task is paused, and is audited. The rows' package names and what each is used for
+    come only with that answer: no file of the web app carries them, so the list cannot be read
+    before signing in (the 40 logo marks, in their own lazily loaded file, are all a visitor could
+    fetch).
+  - **How it stays current.** What is installed comes with the build and the running servers
+    (Node.js, npm, MongoDB, Redis; Chromium and ClamAV from the worker), so a deploy shows at once.
+    Latest releases, advisories and support dates come from a worker check of `registry.npmjs.org`,
+    `pypi.org` and `endoflife.date` (task `platform.softwareStack.check`): nightly at 01:20 UTC, two
+    minutes after a deploy whose manifest the last check did not see, and on «فحص الآن». Pausing
+    the task is the off switch for all three; only an operator's run-now on it still runs. Only
+    names and versions are sent, under a per-call outbound policy, each call with its own deadline,
+    body cap and one retry, each host on its own lanes so one that does not answer cannot starve
+    the others; every list an answer carries is capped, and an advisory's range is matched whole.
+    Each run is stored in `software_stack_checks` (90 days); a finished check refreshes open pages
+    (`platform.softwareStack`). Anything the newest check did not cover reads «لم يُفحص», never an
+    older answer, and a source that does not answer is named on the page.
+  - **The manifest.** `scripts/gen-software-stack.mjs` digests `package-lock.json`, the seven
+    `package.json` files, the OCR requirements and the Dockerfiles into
+    `software-stack.manifest.generated.json` (63.5 KB, committed). CI fails when it is stale
+    (`npm run check:software-stack`), and the api build regenerates it, so a deploy always bundles
+    the truth.
+  - **The catalog guard.** The catalog is data in contracts. A spec fails when a declared
+    dependency has no row (or two), when a row names a package no manifest declares, when a new
+    `package.json` appears, or when a development tool is declared as shipped; the contracts spec
+    fails when a row has no purpose sentence in either language, and the web i18n spec when a
+    purpose turns up in the always-loaded translations. A new dependency cannot ship without its
+    row.
+  - **Facts the page states as they are** (their fixes are separate changes): `pino-http` and
+    `@fontsource/jetbrains-mono` are declared and imported nowhere; `@types/qrcode` is in the api's
+    `dependencies`. New dependencies: `semver` (api) and `simple-icons` 16.39.0 (web).
+  - **The scheduler** hands each task its job's payload, so a task its own feature also queues can
+    tell those runs from the schedule and a run-now. Existing tasks ignore it.
+
+- **«مسؤولو المواقف», part 5 of 5: the officer's page «تحديد موقف الموظفين», and the morning
+  reminder** ([design](docs/12-planning/attendance-status-officers-design.md) §4.7, §4.9, §4.10, §10
+  PR 5). The owner, 2026-12-13: «وطبعاً لما يتضاف شخص كمسئول مجموعة هو بس اللى يظهرله صفحة تحديد موقف
+  موظفين». With this part the feature is complete.
+  - **Who sees it.** A sidebar row «تحديد موقف الموظفين» / "Set Employees' Status" in «الحضور
+    والإجازات», after «تسويات الحضور», with a people glyph of its own rather than the clipboard of the
+    two rows above it, and the page `/attendance/status-decisions`, both on
+    `attendance.decideAsStatusOfficer`, the key the module gives a group's officers. A super-admin
+    sees them too, since that role holds every key; the page lists nothing for one who is not an
+    officer. An existing database gains the row at boot.
+  - **What the officer sees.** Their members' days with no punch and nothing answering them, from
+    the 1st of last month to today, newest first: the date, code, name, department / section, job
+    title, branch, the day's status and the expected hours. A day older than the branch's direct
+    window says «سيُرسَل إلى الموارد البشرية للاعتماد» before anything is sent. The filters are one
+    day, the groups (only for an officer of two groups or more) and a name or code; they live in the
+    address bar and are not remembered between visits, so every visit opens on the whole list the
+    reminder counted. A link that names a group which is not the officer's (shared by another
+    officer, or a group HR has since stopped or taken them off), or a day that is not a date, opens
+    on the list without it rather than on an error. The list is asked again every minute while the
+    tab is shown and whenever the window comes back into focus. An empty list says that no day is
+    waiting; a later page emptied by settling its days moves back to the last page that has some.
+  - **What the officer does.** «تحديد الموقف» on a row opens a dialog with the outcomes as radio
+    buttons, none chosen: «حاضر» (an arrival, and an optional departure; one at or before the arrival
+    is the next day, up to 12:00), «غياب بدون إذن», «راحة», «بدل» (with the day it replaces),
+    «مأمورية» and, inside the direct window only, «إجازة», with the leave types this employee may take
+    that day, said in words when there is none. The reason is required, and Save stays off until the
+    form is complete. A saved outcome leaves the list with «حُفظ الموقف.», «حُفظ الموقف، وسيُرسَل إلى
+    الموارد البشرية للاعتماد.» on an older day, or «سُجِّلت الإجازة.». A refusal is said in the dialog,
+    in its own words: a leave refused by the leave rules names each rule broken as the leave form
+    does («الرصيد غير كافٍ»), and a day somebody settled meanwhile is answered «هذا اليوم له موقف
+    بالفعل» and leaves the list. The dialog stays open while it saves, its fields held, so its answer
+    is always said and answers what was sent. The page and the dialog call only the officer's four
+    endpoints.
+  - **The morning reminder.** A scheduled task, `hr.attendance.statusOfficerReminder`, every day at
+    06:20 UTC (08:20 Cairo in winter, 09:20 in summer), after the nightly compute and the absence
+    notices. Each serving officer with an active login gets one in-app notification, «أيام موظفيك
+    بدون موقف: {{count}} — حدّد موقفهم.», counting their members' unsettled days from the 1st of last
+    month to yesterday, each day once across overlapping groups and their own days left out. Nothing
+    is sent at zero or twice on one day, and the bell opens the page.
+  - **What HR sees.** Nothing new to do. The group cards' counts on «مسؤولو المواقف» fall as officers
+    settle days; an older day's outcome waits in HR's old-day queue; officer decisions are in HR's
+    decisions list with their types, and HR revokes them there; officer leaves are among the leave
+    requests with the step «مسؤول المواقف». HR's own sidebar gains no row, unless the person is also
+    an officer or holds the super-admin role.
+
+- **Compliance «الملفات» and HR «مسؤولو المواقف»: every name on the two screens comes with its job title**
+  ([Compliance design](docs/12-planning/compliance-files-design.md) §4.3,
+  [status officers design](docs/12-planning/attendance-status-officers-design.md) §4.1, §4.9). The
+  owner (2026-12-14): «عايز أزود المسمي الوظيفى لكل أسم بيظهر», for the pickers, then for every other
+  name on the same two screens.
+  - **Pickers.** Compliance «من يطّلع على هذا المجلد», and HR's three: officers, direct managers, and
+    the employees added or excluded by name. On a result, a second line under the name, as IT's
+    employee picker writes where a person works; on a chosen chip, after the name.
+  - **Lists of names.** A folder's «مشارك مع» line, a group card's officers and the group editor's
+    preview write each name as «الاسم (المسمى)», as HR's announcements preview lists one fact after
+    each name. The seen report writes the title on its own line under the name.
+  - **What.** `jobTitle` on `CompliancePersonDto`, `StatusOfficerOfficerDto`,
+    `StatusOfficerNamedEmployeeDto` and `StatusOfficerPersonDto`: the title HR placed the person in,
+    as the organization catalogue names it, read in one query per page. A manager is a login: theirs
+    is the title on the employee file the login is linked to. A title retired from the catalogue
+    since is still named; a person with no title on file shows none.
+
+- **«مسؤولو المواقف», part 4 of 5: an officer can record «إجازة», a real leave from the employee's
+  balance** ([design](docs/12-planning/attendance-status-officers-design.md) §4.3, §4.5, §4.6, §10
+  PR 4). The owner, 2026-12-13: «مبصموش وملهومش تمام سواء راحة او بدل او اجازة» and «ok start with
+  your recommendation», which approved D-SO-2: the officer chooses the leave type, and the day is
+  deducted from the balance as a leave the officer approved.
+  - **What an officer records.** `POST /hr/attendance/status-officers/decisions` now takes «إجازة»
+    (`outcome: 'leave'` with a `leaveTypeId`) for an unsettled day inside the branch's direct
+    window, today included. It files a one-day leave and approves it with one step, «مسؤول المواقف»
+    (`officer`): the day reads «في إجازة» on the daily sheet and leaves `my-days`. A past day's leave
+    completes at once, the day moving from reserved to consumed; today's stays in progress until the
+    night's job, as any leave approved for today does, so the leave form, the team calendar and
+    fleet's driver availability see the day as taken. The employee gets the usual approval
+    notification; no approver is notified. The request records `recordedBy: 'statusOfficer'`, its
+    page names the step «مسؤول المواقف», and the bus still reads requested → decided (step
+    `officer`) → started → ended.
+  - **Which types.** `GET …/my-days/:employeeId/leave-types?date=` lists what the officer may choose
+    for that employee and day: active types that draw on a balance, do not change the employee's
+    status, need no attachment and match the employee's gender, which the officer is never sent. It
+    asks the same questions of the caller as the write does, and lists nothing for a day outside the
+    window.
+  - **The leave rules still apply**: the balance, no overlap with another leave (a completed one
+    included), countable days, probation, gender, the yearly maximum and a scheduled exit. A refusal
+    names the rules broken in its details, so it can be worded as the leave form words them. One rule
+    is waived, the backdate limit: the officer settles past days by design, and the direct window
+    takes its place. The leave form's own submission is unchanged, except that its refusals now carry
+    the same details under the same message.
+  - **Two new refusals, 422, each with its own words in both languages:**
+    `STATUS_OFFICER_LEAVE_OUTSIDE_WINDOW` («لا يمكن تسجيل إجازة لهذا اليوم، فهو أقدم من الأيام التي
+    تبتّ فيها منفردًا», in the words of the setting that sets those days), for which HR or the
+    employee files the leave on the leave form; and
+    `STATUS_OFFICER_LEAVE_TYPE_NOT_OFFERED` («لا يمكن تسجيل هذا النوع من الإجازات من هنا»), whose
+    details name the reason when the type exists. Two officers saving a leave for the same day in the
+    same instant leave one leave: the other is answered `STATUS_OFFICER_DAY_SETTLED`, and its request
+    stays «مرفوضة», its balance released, as a trace for HR.
+  - **Final once recorded** (E-8). An early return refuses a leave an officer recorded, and its page
+    does not offer one; an approved leave that has started cannot be cancelled. A wrong one is
+    corrected by HR with a balance adjustment; the day stays a leave day.
+  - **Known and accepted** (design §5). A leave filed on the leave form for a past day an officer
+    already recorded is still accepted when its type may be backdated that far, as over any
+    completed leave today, and HR corrects the balance. A save that fails between filing and
+    approval leaves the request waiting for HR, like any other.
+  - **Not yet.** The officer's page «تحديد موقف الموظفين» with its dialog, its sidebar row and the
+    morning reminder are part 5: until then the leave path, like the other outcomes, has no screen.
+- **HR: «إضافة شخص للكشف» — a person added by hand to a security-check list, behind two keys of its
+  own, with every act audited.** On a security-check batch that is not closed or cancelled, HR adds
+  a person who is not an applicant: name, job, national ID, mother's name, address, and the front of
+  their national-ID card (uploaded or photographed). They are listed under the applicants as
+  «مضافون يدويًا», printed on the batch PDF after the applicants with one numbering and their card on
+  its own page, and enter no other step of the hiring cycle.
+  - `securityCheck.addToList` «إضافة شخص لكشف الفحص الأمني» — adding and removing need it on top of
+    managing the batch; without it, 403, and the button and remove buttons are hidden.
+  - `securityCheck.viewIdCard` «عرض صورة بطاقة الشخص المضاف للكشف» — the person's card needs it on top
+    of seeing the batch; without it the file is «not found» and the eye button is hidden. A person
+    taken off the list keeps their card behind it too. Applicant cards are unchanged.
+  - Neither goes to any HR role: only the system administrator has them until granted by hand.
+  - Audit verbs `batchManualEntryAdded`, `batchManualEntryRemoved`, `batchManualEntryCardViewed`:
+    batch code, entry, name, and the national ID masked at write time. «السجل» on the batch page
+    shows the latest 50, newest first, to holders of either key or of `auditLog.view`
+    (`GET /hr/evaluation-batches/:id/manual-entries/activity`).
+  - The batch PDF still prints the cards: it is the document sent to the security authority, and it
+    is limited to people who can see the batch.
+  - The api and the worker deploy together (new audit verbs, RK-29).
+
+- **«الأرقام» — each person chooses the digits of their own screens (the owner's decision of
+  8 December 2026).** A new choice on «التفضيلات», beside the language and the colour scheme:
+  **Latin digits (0123456789), the default for every account, old and new**, or Arabic-Indic digits
+  (٠١٢٣٤٥٦٧٨٩). It changes the Arabic interface only; English is Latin either way.
+  - **What it governs:** every date, time, date-time, relative time («قبل 3 أيام»), count,
+    percentage and page number (the shared `Pagination`) the web app writes through a locale, in
+    every module but Fleet — all through `shared/lib/format`, which reads the reader's choice at
+    call time (new: `formatRelativeTime`, `toReaderDigits`, `readerDateTimeFormat`,
+    `readerNumberFormat`, `formatArabicDate`, and an `options` argument on `formatDate`,
+    `formatDateTime` and `formatNumber`). 34 files that built their own formatter now use the
+    helpers; their per-language formatter caches went with them (one cache, keyed by the tag, so a
+    change never serves the old digits). Gold keeps its Arabic month names in English too, and its
+    dates are Latin there whatever the reader chose (`formatArabicDate`).
+  - **Every count follows the reader too, not only those written through a locale** (the owner's
+    answers of 8 December 2026): a number handed to a catalogue text (`{{count}}` and every other
+    number param — `translate` shapes it, digit shapes only, never grouped; a string param, such
+    as a code, is left as it is); the counts, ordinals and badges a screen wrote raw (`{n}`,
+    `String(n)`, a template literal — through `toReaderNumeral` / `toReaderDigits`, so a count
+    that had no thousands mark still has none); the notification bell, the navigation counts, the
+    page numbers of every pager (`NumberedPager`, `Pagination`), the pickers' count badges, a
+    table's sort order and a form's step numbers; HR attendance's hand-built clocks, durations,
+    hour ticks, day numbers, charts and shares; the ATM Data Report's counts; the ATM
+    settlements' days and run times on the screens, and the open boards' live timer; Gold's
+    weights and counts; Operations' days, Cairo stamps and log times on its boards, dashboards and
+    dialogs, its counts (which the money helper wrote until now: the money stays Latin), its
+    catalogue counts and import sizes; file sizes, step badges and sort orders; the status
+    officers' counts (a group's size on its card and in the editor's preview, its unsettled days
+    and its members with no working hours) and the fingerprint leavers check's exit years. Under
+    the default nothing a person sees changes but the catalogue texts below, and those exit years,
+    which lose a thousands mark a year never had («2026», not «2,026»). A settlement line's serial
+    (the Note's own number) is an identifier and stays Latin, as codes do.
+  - **Catalogue texts:** the twelve Arabic texts with Arabic-Indic digits written into them («آخر
+    ٧ أيام», «شوالان (٤ كاسيتات في الشوال)» …) and the ten with a «٪» (the zoom readout of «مهمات
+    الموظفين» among them) now take their figures from the screen: «آخر 7 أيام», «57%» by default,
+    «آخر ٧ أيام», «٥٧٪» for a reader who chose
+    Arabic-Indic (the percent sign is the one the reader's number format writes,
+    `formatPercent`). Seven more texts that wrote a Latin figure beside a count that now follows
+    the reader take that figure from the screen too, so one sentence never mixes the two systems
+    («{{n}} من 4 خطوات مكتملة», «({{n}} من 3)», «… خلال آخر 30 يومًا», «… ليس من مضاعفات 100»,
+    «… منذ أكثر من 30 دقيقة», «آخر 7 أيام» and «آخر 14 يومًا» beside «30 يومًا»); under the
+    default they read as before. Only the «الأرقام» choice's own label shows Arabic-Indic
+    digits, by design; a guard holds the catalogue to it.
+  - **Files the browser makes are Latin for everyone**, whoever downloads or prints them and
+    whatever they chose (`withLatinFigures`): IT's registers (Excel and PDF), the vehicle-check
+    export, the fingerprint leavers check's workbook, IT's custody receipt, consumable memo and
+    mobile-line receipt, the ATM operation statements, crew sheet, import report, rep tape and
+    settlement papers, every gold paper (the key slip included), Operations' report files, crew
+    sheets, vault receipt and van load sheet, the organisation chart's print, and the HR ID card and
+    its handover receipt (what changes at deploy is under «Visible at deploy» below).
+  - **Fleet stays Latin** on every page, the shared components it renders included: its routes
+    sit inside `LatinFigures`, a number handed to a `fleet.*` text is always Latin, and its pager
+    (`FleetPager`) is Latin whatever the reader chose. Operations' two boards that wore Fleet's
+    pager now use the shared one, so their page numbers follow the reader. The receipt viewer's
+    zoom readout (a Fleet component on Operations' screen) writes the reader's percent there.
+  - **What it does not:** money amounts (`formatMoney`, `formatMoneyParts`, `formatAmount`) are
+    Latin for everyone — the expected salary on the interview screens, written in Arabic-Indic
+    until now, joins them; the Fleet module keeps its own Latin figures, unchanged; papers and
+    exports the server renders, what people type (folded to Latin as before), and codes, IDs and
+    phone numbers are untouched.
+  - **Visible at deploy:** the Arabic screens' dates and counts that were Arabic-Indic turn Latin
+    for everyone until a person chooses Arabic-Indic; IT's three custody papers and the HR ID card
+    and its receipt, which printed Arabic-Indic for everyone, print Latin (the other files already
+    printed Latin by default). No migration: an account with no stored choice reads Latin
+    (`buildMe` → `digits: 'latn'`).
+  - **Not yet — open owner questions:** some 160 Arabic texts still write a Latin figure of their
+    own — most an example, a format or a name, the rest a count, limit or duration («ينتهي خلال 30
+    يومًا», «حتى 10 ميجابايت», «70% من الراتب الشامل») — which stays Latin for a reader who chose
+    Arabic-Indic; spreadsheet row numbers in import messages
+    follow the reader; the ATM done pages' «2h : 25m» keeps its Latin letters; a performance
+    goal's value is written as a count, whatever its unit.
+  - **Stored like the other preferences:** `users.preferences.digits` (`latn|arab`), `MeDto.digits`
+    (optional, absent reads Latin), `PATCH /auth/me/preferences` with `{ digits }` — validated by
+    the shared schema, not audited and not cached (presentation, like the theme). The web mirrors
+    it once per session, applies a change at once (put back if the save fails), and keeps it in
+    `localStorage` (`ecms.digits`) for the first paint. The offline copy's `me` shape version is
+    raised to 2 (`MeDto` gained a field): a phone's saved copy opens again after one online open.
+  - **Guards:** `apps/web/src/shared/lib/reader-digits-guard.spec.ts` refuses, outside Fleet, an
+    Arabic locale tag, a direct `Intl`/`toLocale*` formatter not handed an English tag, a numbering
+    system, an Arabic-Indic digit, «٪», «٫» or «٬» in code but named lines, and money that reads
+    the choice; `platform/localization/catalogue-digits.spec.ts` refuses a written-in Arabic-Indic
+    figure or «٪» in the Arabic catalogue and pins the screens that fill the rewritten texts;
+    `platform/localization/translate-digits.spec.tsx` pins the central rule and the identifiers
+    sent as strings; `shared/ui/reader-digits-shell.spec.tsx` pins the bell, the navigation counts
+    and the pagers; `shared/lib/browser-files-latin.spec.ts` builds the browser's files under the
+    Arabic-Indic reader and refuses any Arabic-Indic figure in them. Fleet's own specs run as a
+    reader who chose Arabic-Indic digits (`reader-digits-fleet-setup.ts`).
+
+
+- **«مسؤولو المواقف», part 3 of 5: the officer's key, and the API that lists and settles their days**
+  ([design](docs/12-planning/attendance-status-officers-design.md) §4.2, §4.3, §4.5, §10 PR 3). The
+  owner, 2026-12-13: «ومديرهم او الشخص المسئول عن تحديد موقفهم هو اللى يقرر موقفهم», «وطبعاً لما يتضاف
+  شخص كمسئول مجموعة هو بس اللى يظهرله صفحة تحديد موقف موظفين» and «ok start with your recommendation».
+  - **The key follows the groups.** A new key, `attendance.decideAsStatusOfficer` («تحديد موقف
+    الموظفين»), is the only key of a managed role, `hr-status-officer` («مسؤول مواقف الحضور»). The
+    module gives it, at `own` scope, to every serving employee login a live, active group names (an
+    active account linked to an employee on probation, at work or on leave), and takes it back from
+    anybody else: after every group save, for the officers named before and after it; on a
+    suspension, a reinstatement or a rehire; and on an account switched off or on. The boot puts
+    right what a sync missed and restores the role's single key after an edit on the roles screen.
+    Nobody is meant to hand it out, and it is never on the integration role.
+  - **What an officer reads.** `GET /hr/attendance/status-officers/my-groups` lists their live,
+    active groups. `GET …/my-days` lists their members' unsettled days from the 1st of last month to
+    today, newest first and then by code: no punch, «لا يوجد تسجيل» or «غائب» as the daily sheet
+    resolves the day, no decision in force or waiting for HR (HR's revoke opens the day again), no
+    leave waiting for approval, and not frozen. It never lists the officer's own days, nor anybody
+    with no working hours (E-6). Each row says who, where they sit, the expected hours and whether an
+    outcome would wait for HR; never a punch, a balance or the employee file. Every request asks
+    again whether the caller serves, so a grant left behind shows an empty page.
+  - **What an officer records.** `POST …/decisions`: «حاضر» (an arrival on the day, a departure up to
+    12:00 the next day), «غياب بدون إذن», «راحة», «بدل» (with the day it replaces) or «مأمورية»,
+    always with a reason. Each is a decision with `source: 'statusOfficer'`, written by the same
+    code as HR's and managers' (`createRecorded`): in force inside the branch's direct window, in
+    HR's old-day queue on an older day, audited with its source, and undone by HR's revoke. HR and
+    managers still decide any day, and the newest decision still wins.
+  - **Seven refusals, each with a code and its own words in both languages:**
+    `STATUS_OFFICER_NOT_ELIGIBLE`, `STATUS_OFFICER_NOT_COVERED` (an unknown employee gets the same
+    answer), `STATUS_OFFICER_OWN_DAY` and `STATUS_OFFICER_GROUP_NOT_YOURS` (403);
+    `STATUS_OFFICER_DAY_OUT_OF_RANGE` and `STATUS_OFFICER_DAY_FROZEN` (422); and
+    `STATUS_OFFICER_DAY_SETTLED` (409, «هذا اليوم له موقف بالفعل»), for a day a punch, a leave or
+    another officer settled since the page was read.
+  - **What HR sees.** Each active group's card on «مسؤولو المواقف» now says how many days its members
+    have left without a status from the 1st of last month to yesterday, and how many of them have no
+    working hours today; a zero figure is left out. The counts follow every decision as it is made.
+    The card's and the editor's member counts now read in correct Arabic for every number («موظفًا
+    واحدًا», «موظفَين», «3 موظفين», «11 موظفًا»), and a group that covers nobody says so in words
+    («لا تشمل أي موظف الآن»), in amber in the editor's preview.
+  - **Not yet.** «إجازة» is refused until part 4. The officer's page «تحديد موقف الموظفين», its
+    sidebar row and the morning reminder are part 5: until then an officer holds the key and has no
+    screen.
+
+- **Fleet — «الفرع» on «العدادات» and «إنذارات الصيانة»** (`docs/12-planning/fleet-module-design.md`
+  §12, revision 1.31). The owner (2026-12-08): «إضافة بيان الفرع فى شاشة العدادات + الفلتر», and for
+  the alarms board «عاوز الفرع اللى العربيه متعينه عليه». «الفرع» is the CAR's branch today
+  (`vehicle.branchId`), as on «الصيانة»: a car that moved shows its old readings under its new
+  branch, and the filter matches that same branch.
+  - **«العدادات»:** a «الفرع» column right after «السيارة» (plain text, a dash for an old-book row or a
+    car with none, a closed branch by its name, no sort arrow); the branch filter is always on the bar
+    now, several branches at once, right after the car filter (it showed only while a dashboard link
+    narrowed the cars), and «النوع» / «التشغيل» still show only while a link narrows by them; the
+    Excel file gets «الفرع» right after the car code. The server already filtered by `branchIds`.
+  - **«إنذارات الصيانة»:** a «الفرع» column right after the car, an always-visible multi-branch
+    filter run in the browser like the level and remembered with it, and «الفرع» in the Excel file
+    right after the car.
+  - **The dashboard's alarm links** carry `level` and, under a branch, `branch` — never the level's
+    cars as codes — so ticking «أصفر» on the board under a branch now shows that branch's yellow cars,
+    and a branch with more than 50 red cars keeps its link. A reader whose reach holds no branch gets
+    no such link (D21). Old bookmarks with `vehicleCodes` still work.
+  - **Contract:** `FleetOdometerLogDto` and `FleetMaintenanceAlarmDto` gain a required
+    `branchId: string | null`, joined on read. The odometer page takes it in one lookup at most: a
+    list ordered or filtered by the alarm reuses each active car's branch from the projection it
+    computed anyway (#894) and asks `branchIdsByIds` only for the other cars; a plain page, and the
+    record and correct answers, ask `branchIdsByIds`. The alarm projection's one car read selects
+    `branchId`. No stored field, no migration, no index, no permission, no new UI text.
+  - **Not changed:** branch-scoped readers still see every branch on both boards (the links give them
+    their branch as a starting filter only); the alarms board still opens on every car; «لا يوجد» is
+    not split.
+
+- **«كود الموظف» beside the name on the three security sheets that printed a name alone** (owner,
+  2026-12-13: «انا عاوز جمب الاسم بقا الـ id»). «سجَّله» on «المواقف الأمنية», «فرد الأمن» on «حركة
+  الزوار», and «الآمر بالحركة» and «فرد الأمن» on «حركة الأجهزة» each gained a code column
+  IMMEDIATELY after the name it belongs to — the position is the point, because a code four columns
+  away is read off the wrong person. A name is not an identity: «محمود محمد محمود» is several
+  guards, and the code is what the roster keys on, so until now a reader could not check a gate row
+  against it.
+  - **And the same rule everywhere else** («خليه عمود لوحده بعد الاسم في كل الجداول»). The four
+    registers that already printed a code each printed it differently, so the owner's eye had to
+    look in a different place on every screen: «عهدة السلاح» put it INSIDE the holder's cell,
+    «رخص مزاولة المهنة» UNDER the name in small grey type, and «رخص السلاح» and «بيانات الموظفين»
+    in the FIRST column, several columns away from the name it belongs to. All four now do what
+    the three new ones do — one column of its own, immediately after the name — and «رخص السلاح»
+    renames its «الكود» to «كود الموظف» so the seven registers also read the same. Nothing is
+    added or removed from any row: the same codes, in one place.
+  - **Resolved, never stored.** The code comes from the same per-page directory read that already
+    answers the name (`reportedByCode` on the incident, `guardCode` and `authorizedByCode` on the
+    two gate logs), so a guard who marries and changes their name is still one person in the gate
+    book, and a row HR cannot answer for prints nothing rather than the code of the row above it.
+    No collection, no index, no stored field and no row is changed by any of this.
+  - **And every cell on one line** («يعني يكون مثلا اسم محمود محمد محمود جمب بعضه مفيش حاجه فوق او
+    تحت حاجه كل حاجه تاخد مساحتها»). An eighth, tenth or thirteenth column does not fit a laptop,
+    and a table squeezed into a narrower wrapper breaks its CELLS instead: «محمود محمد محمود»
+    stacked onto three lines, «على رأس العمل» spilling out of its badge. The seven registers now
+    keep each cell's words together and let each column take the width its content needs; the
+    wrapper scrolls sideways for whatever is left over, because a scrollbar is a thing a reader
+    can use and a broken name is not (`DataTable`'s new `nowrap`). The columns that hold a
+    sentence — an address, a reason, how an incident ended, a note — say so for themselves and
+    still wrap.
+
+- **«مسؤولو المواقف», part 2 of 5: a day can now be «راحة», «بدل» or «مأمورية»**
+  ([design](docs/12-planning/attendance-status-officers-design.md) §4.4, §10 PR 2). The owner,
+  2026-12-13: «مبصموش وملهومش تمام سواء راحة او بدل او اجازة» and «ok start with your
+  recommendation»; 2026-12-14, on whether a mission is an attended day: «تمام للأتنين» (E-1).
+  - **Three new decisions.** HR and managers find «تسجيل راحة», «تسجيل يوم بدل» and «تسجيل مأمورية» in
+    the day decision dialog, beside the three it had. Like «تسجيل غياب», each settles the day outright
+    and takes no times; leave, a holiday and the weekend still come first. «تسجيل يوم بدل» asks for
+    the day it replaces, which must be another day; the server refuses a «بدل» without one or with
+    `null`, and refuses a replaced day on any other type. Past the branch's threshold each waits for
+    HR, as any decision does.
+  - **What each day becomes.** «راحة» is `dayOff` («يوم راحة»), flagged as decided, so the weekend
+    keeps its own source. «بدل» is a new status, `substituteDay` («بدل»): not deducted, counted in no
+    payroll group, and not a day expected of the employee. «مأمورية» is a new status, `mission`: an
+    attended day for payroll (`attendedDays` 1, worked minutes 0), with the present ones on the daily
+    sheet and in the operations crew boards. «بدل» counts with «يوم راحة» on the sheet, not with
+    leave.
+  - **HR's decisions list** names the three types and shows the replaced day under «تسجيل يوم بدل».
+    The decisions CSV gains `substituteFor` and `source` after `type`. Decisions record `source`,
+    null until part 3 gives status officers their path; the decision-review counts will leave
+    officers' decisions out.
+  - **The dialog's note «هذا اليوم يحمل بصمات من الجهاز»** now shows only when the day has scans. It
+    showed for «تسجيل غياب» on any day with a stored row, which the nightly compute also writes for a
+    day nobody punched.
+
+- **«مسؤولو المواقف» — HR names who settles the days nobody punched, part 1 of 5: the groups**
+  ([design](docs/12-planning/attendance-status-officers-design.md) §4.1, §4.2, §10 PR 1). The owner,
+  2026-12-13: «فعايز بقى فى الـ HR يبقى فى صفحة Configuration للصفحة دى .. هنسميها مثلاً مسئولين
+  المواقف ومنها اقدر اختار مسئول مجموعة», «وممكن عادى يكون فى اكتر من مسئول لنفس المجموعة», and
+  «ok start with your recommendation».
+  - **The tab.** HR «الإعدادات» → «مسؤولو المواقف», after «ساعات العمل». A group has a name, one to 20
+    officers (active employee logins), a filter by branch, company department and section, job title
+    and direct manager, employees added and excluded by name, and an active switch. The editor
+    previews how many employees the group covers and the first names before it is saved; each card
+    shows the officers and the member count. Members are `(filter ∪ added) − excluded`, employed
+    people only, worked out when read, so a new hire who matches joins. An empty filter selects
+    nobody, never everybody.
+  - **Who may edit it.** A new key, `attendance.manageStatusOfficers` («إدارة مسؤولي المواقف»), and
+    only at organization scope: a group selects employees company-wide. On the first boot every role
+    and delegated grant holding `attendance.decideApprove` is given it once
+    (`go-live:hr-status-officer-grants:v1`), per the owner's D-SO-6. Nobody can add themselves as an
+    officer; a group another holder named them on stays theirs to edit.
+  - **Nothing else changes yet.** A group grants no access until part 3, which gives officers their
+    page; parts 2–5 are in the design's §10.
+  - The new collection, `hr_attendance_status_officer_groups`, is classified for the workforce reset
+    as kept configuration.
+
+- **«الطاقم الثابت للصراف الآلي» — the ATM standing crew, shown by itself on every day not yet saved**
+  (`docs/12-planning/atm-crew-board.md` §22, S14). The owner, 2026-12-08: «/atm/crew-board عاوز اعمل
+  منها الطاقم الثابت برضو», and, asked, «لا عاوزها زى الحركه كدا» (like Fleet's, not cash transfer's
+  load button), «صباحي ومسائي», «كل حاجة في الصف» and «يظهر لوحده زي الحركة»; 2026-12-09: «الطاقم
+  الثابت بعلامة», «تظهر بطاقمها» and «يحفظ اللون كمان».
+  - **The page.** `/atm/standing-crew`: one branch, no date, «الفرع» first and remembered. Every active
+    ATM vehicle of the branch is a row — its «صباحي» (or «صباحي ومسائي») crew and, with «+», its «مسائي»
+    crew, drawn as one card — with «القائد», «أخصائي 1», «أخصائي 2», «القطاع», «الاتجاه», «التوقيت»,
+    «النوع», the shift and the row's colour, set by drag and drop with the crew board's own pieces and
+    rules (one person a slot; a specialist may take the leader's slot, a leader never a specialist's;
+    «احتياطي» in «القائد» only; one row a shift per person; one «صباحي» and one «مسائي» row per
+    vehicle). The standing crew asks no day: nobody is faded as absent, and the workshop is only said
+    on the vehicle's card («في الصيانة اليوم»). «حفظ» saves the whole page under its version: if
+    another desk saved first, Fleet moved onto the branch a vehicle that has a standing crew, or
+    another branch changed the standing crew of one of its vehicles while Fleet had it there, its
+    changes are shown with yours to check (409 `ATM_STANDING_CREW_STALE`) and nothing is overwritten
+    or deleted unseen. A row you changed on a vehicle Fleet then took off the branch is refused on its
+    own row, in the board's words (a vehicle with no Fleet code named by its plate, as on its row); the
+    bin takes that row off the page, and the vehicle's standing crew is untouched: it comes back with
+    the vehicle if Fleet brings it back. A branch whose only ATM vehicles have no code
+    and no plate says «لا توجد سيارة تُعرض هنا.» under the notice that counts them. Excel, as the
+    sheet «الطاقم الثابت».
+  - **The crew board shows it by itself.** On a day no branch filed as the board's has ever saved,
+    «لوحة تشغيلة الصراف الآلي» opens with the standing crew, marked «الطاقم الثابت» — computed on each
+    read, never written. A vehicle with a standing crew that Fleet did not roster that day is brought
+    on with its crew. «حفظ» is live on such a day untouched («حفظ هذا اليوم كما يظهر، فلا يتغيّر إن
+    تغيّر الطاقم الثابت»); saving a day, even one row of it, saves that day only, and from then the
+    standing crew no longer reaches it (there is no button to put it back). A change to the standing
+    crew reaches every day not yet saved, today included, and an open board as soon as it hears the
+    change. A saved day shows as it was saved, even emptied. A past day nobody saved shows the
+    standing crew as it is now, view only, with words that say it is not a record of that day, and no
+    record mark. A projected day's Excel sheet carries the mark's words under its table. A save of
+    the board refused because a vehicle is refused, or because another branch's row holds it in that
+    shift, names a vehicle with no Fleet code by its plate, as on its row.
+  - **The colour is kept** («يحفظ اللون كمان»): each row's hand-picked colour, an evening row's too,
+    shows on every day not yet saved; a day changed and saved keeps its own.
+  - **What a day leaves off, and says** — «· لم يُنقل N» on the mark, and one line each in the board's
+    own refusal words: a vehicle off the day's roster and in the workshop, or one another branch's
+    saved row holds in that shift; a person absent or on leave that day, no longer employed, not of
+    the branch's ATM crew, with no role set on «القادة والأخصائيون», whose role no longer fits the slot,
+    seated by another branch in a clashing shift, or seated twice in one shift; an archived or deleted
+    sector or type; a direction the board would refuse. A vehicle Fleet still rosters while it is in
+    the workshop keeps its row that day without its crew. A vehicle Fleet moves to another branch
+    takes its standing rows there; whoever is not of the new branch's crew is named on the seat and
+    not carried.
+  - **Rollout.** (1) Indexes: `db:sync-indexes` (the Railway pre-deploy step) reports
+    `atm_standing_crews.ux_vehicle_slot` and `atm_standing_crew_heads.ux_branch` as missing; build them
+    with `INDEX_SYNC_MODE=apply` (the boot builds them too). Then reload every open crew-board tab
+    before the first standing save: a tab opened before this release draws such a day blank, and its
+    save would keep that day off the standing crew. (2) Grants: no new key — `atmCrew.view` opens the
+    page and `atmCrew.plan` saves it, as on the board; one navigation row and one overview card, right
+    after the board's. (3) Fill the standing crew per branch on «الطاقم الثابت للصراف الآلي», after the
+    job titles and roles of «القادة والأخصائيون» (until a person's role is set he is in neither pool,
+    and the save refuses him). Rollback: revert; the two collections stay, read by nothing, and every
+    day saved meanwhile stays as saved. Cash transfer's «الطاقم الثابت» is unchanged. (S14)
 
 - **«عهدة السلاح»: a new register of the company's weapons and who is holding each one**
   (security module, SEC-7; `docs/12-planning/security-module-design.md` §3.6). It is not the
@@ -578,8 +1290,8 @@ its entry here in the same PR.
   and an evening row, never two rows of one shift. The pools keep their search only. Carried from
   «لوحة التشغيلة»: a past day as a record, the counts, a row without a van, Excel (with a «الوردية»
   column), «تراجع», «تبديل», the save with its version, live updates between desks and the absence
-  warnings. Not carried: «الطاقم الثابت», «ألوان الأنواع», the direction box's «إضافة إلى القائمة» and
-  the «محصنات» counts. `/atm/crew-roles` lists the branch's ATM staff, each set «قائد» or «أخصائي» with
+  warnings. Not carried: «ألوان الأنواع», the direction box's «إضافة إلى القائمة» and the «محصنات»
+  counts («الطاقم الثابت», listed here at first, is carried since S14, see «Added»). `/atm/crew-roles` lists the branch's ATM staff, each set «قائد» or «أخصائي» with
   one press, saved at once; a person not set yet reads «أخصائي», marked «لم يُحدَّد بعد», and the
   board offers him in neither pool until his role is set there (see «Changed»: the crew roles set by
   hand). The card «موظفو الصراف الآلي — قائمة القائد» now
@@ -1221,6 +1933,137 @@ its entry here in the same PR.
     optional.
 
 ### Changed
+
+- **Railway takes each service's settings from the service, no longer from files in the
+  repository** ([guide](docs/09-guides/railway-deployment.md) §0). Railway stops reading Config as
+  Code — `railway.json` and `railway.toml` — on 2027-01-01. The owner chose to set the same values
+  directly in each service's settings on Railway rather than adopt Infrastructure as Code
+  (`.railway/railway.ts`) now, while its SDK is in beta; that stays the later option.
+  - **On Railway** (2026-12-15, set and read back before this change): `Egycash ECMS`, `Worker` and
+    `OCR` carry the build, pre-deploy and start commands, the healthcheck and the restart policy
+    the files held, and OCR its Dockerfile builder.
+  - **The Worker's Railway Config File** names `/railway.worker.json`. It is cleared **after** this
+    merges, and the Worker then deployed from the merge commit (the guide §0, "Switching the worker
+    over"). Cleared and deployed earlier, the Worker would build a commit that still holds
+    `/railway.json` — Railway reads that file, the app's, for a service with no Config File — and
+    run as a second api, with no queue consumers or scheduler. Left set, the merge's Worker build
+    fails with "config file not found" and the running Worker carries on until the path is cleared.
+    Until 2027-01-01 the Worker is never built from a commit before this merge, a revert included.
+  - **In the repository:** `railway.json`, `railway.worker.json`,
+    `spikes/national-id-ocr/railway.json` and `infra/clamav/railway.json` are deleted (ClamAV is
+    not deployed; the guide §7 now lists the settings to give it). `infra/railway/services.json`
+    records the settings the code depends on for each service Railway builds from this
+    repository — the replica count and the pre-deploy timeout among them; image and database
+    services (Redis, n8n) are not in it. Railway does not read it; a change on Railway changes it in
+    the same pull request, and the other way round.
+  - **The checks moved with them.** The spec that read `railway.json` for the index sync's
+    pre-deploy command reads the record, and `apps/api/src/railway-services.spec.ts` holds the
+    record to the code: both start commands go through npm (the npm version on `/system/stack`),
+    both builds run `npm run build -w apps/api` (the `/system/stack` manifest), the healthcheck path
+    is the readiness route the api serves, the api runs one replica (the area names' in-process
+    lock) and so does the worker, and OCR builds the Dockerfile in its root directory with no start
+    command. It also fails if git tracks or would add a `railway.json` or `railway.toml` anywhere in
+    the repository. Beside the pre-deploy command, the index sync's Pre-deploy Timeout is held to
+    the sync's own ten-minute watchdog: empty, or a minute or more beyond it.
+  - **What runs does not change.** The merge redeploys the app with the same settings, and OCR too
+    (the deleted file is under its watch path); the Worker as above.
+
+- **«مهمات الموظفين»: the person who gives a task may give it to themselves** (design §14). The
+  owner (2026-12-14): «اللى بيعمل تاسك مينفعش يحدد نفسه انا عاوز عادى ينفع».
+  - The picker lists the caller among the IT staff it reaches, marked «أنت» / "You". At create
+    and by an edit, the creator may be an assignee, alone or with others, under the same checks as
+    anyone else (within reach, an active employee login, IT staff, the view key).
+  - Only the creator: another manager who edits the task (a stand-in) may add the creator but not
+    themselves — once on it they would no longer manage it, so could neither undo the edit nor
+    confirm the task. `IT_EMPLOYEE_TASK_SELF_ASSIGN` (422) now means only this, and the edit
+    dialog does not offer them to themselves.
+  - The creator still manages such a task: they report their own step and then confirm or return
+    it. On the board they confirm it by dragging it onto «مكتملة». Any other assignee still never
+    stands in as the task's manager.
+  - Notices never go to the person who acted, and each person gets one at most: a creator is not
+    told they assigned themselves, that everyone finished when they finished last, or that they
+    returned it to themselves, and a comment reaches a creator who is also an assignee once.
+
+- **Compliance and Risks — «الملفات»: a folder is shared with any employee, and the picker says who
+  can sign in** ([design](docs/12-planning/compliance-files-design.md) §3.1, §4.2, §4.3, §7). The
+  owner (2026-12-14): «عايز كل الموظفين يظهروا .. واللى ملهوش حساب مفعل يظهر جنبه ليس لديه حساب مفعل
+  بالأحمر واللى ليه حساب مفعل جنبه لديه حساب مفعل بالأخضر … ولما الشخص يفعل حسابه أو يتم إنشاء حساب ليه
+  يبقى يظهرله عادى».
+  - **Every employee.** The «من يطّلع على هذا المجلد» picker lists everybody who works for the
+    company, by name or employee code, not only active employee logins. Beside each name, on a
+    result and on a chosen chip: green «لديه حساب مفعل» or red «ليس لديه حساب مفعل»; somebody on a
+    list who has left since is marked «ترك العمل».
+  - **A folder names employees** (`viewerEmployeeIds`, was `viewerUserIds`), and reaches whichever
+    login is linked to each. An employee named before they have an account sees the page and the
+    folder once HR links a login to them (`hr.employee.loginLinked` gives the reader role) and it is
+    active — nobody saves the folder again. A login unlinked from its employee loses the role at once
+    (`hr.employee.loginUnlinked`, a new event).
+  - **Somebody who has left reads nothing**, through any login, even one still active or reactivated
+    since: the shelf and every folder go by the employee. A manager still sees them on a list, marked
+    «ترك العمل», until taken off.
+  - **The seen report is per employee**: each opening now records the employee as well as the login.
+  - **Saved data moves at boot**: a folder's old list of logins becomes the employees they belong to,
+    the old index is dropped, and old openings are given their employee (idempotent). The readers'
+    roles are reconciled only once every folder has moved, so a move cut short takes nobody's role;
+    a folder not moved yet reads as shared with nobody.
+  - **Workforce reset**: both Compliance collections are kept — a folder is the department's shelf,
+    and the «seen» log is evidence of who opened what.
+
+- **HR — «مسؤولو المواقف»: a group's officers are chosen from every employee, and the picker says who
+  can sign in** ([design](docs/12-planning/attendance-status-officers-design.md) Status, §0, §4.1,
+  §4.2, §4.9). The owner, in the same message: «ونفس الكلام فى الـ HR مسؤولو المواقف عند أختيار
+  المسؤولون».
+  - **Every serving employee.** The «المسؤولون» picker searches `GET /officers` — every employee on
+    probation, active or on leave, by name or code, with a login or without one — instead of active
+    employee logins. Beside each name, on a result and on a chip: green «لديه حساب مفعل» or red «ليس
+    لديه حساب مفعل»; a chosen officer who has stopped serving since is marked «ليس على رأس العمل».
+    The managers picker of the filter is unchanged.
+  - **A group names employees** (`officerEmployeeIds`, was `officerUserIds`); the save refuses one who
+    is not serving (`STATUS_OFFICER_NOT_SERVING_EMPLOYEE`, was
+    `STATUS_OFFICER_NOT_ACTIVE_EMPLOYEE_LOGIN`). An officer acts through the login linked to them, and
+    only while it is active: one named before they had an account gets the officer key once that login
+    is active — an active account HR links to them at once (`hr.employee.loginLinked`), a login HR
+    creates for them when they activate it (`platform.user.statusChanged`) — with nobody saving the
+    group again. A login unlinked from its employee loses the key at once
+    (`hr.employee.loginUnlinked`).
+  - **Saved groups move at boot**: their logins become the employees they belong to, a login that is
+    nobody's employee is dropped with a log line, and the old index `ix_officer_active` is dropped
+    (idempotent). The officer grants are reconciled only once every group has moved; a group not
+    moved yet reads as naming nobody.
+
+- **Fleet — «العدادات»: the «فارق عداد الصيانة» chip of a red or yellow car wears the alarms board's
+  badge colours** (`docs/12-planning/fleet-module-design.md` §12, rev 1.32). The owner (2026-12-14):
+  «الاحمر والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة الانذارات». It reads two ways, so both
+  were drawn for him — every reading's row in the board's row tint, or the chip in the board's badge
+  colours — and over the picture of the chip he answered «عاوز التصميم دا».
+  - **The chip.** On a red or yellow car's newest reading, the patch around the figure is now the
+    board's «أحمر» / «أصفر» badge paint (`SOLID_TONE`): a full red with white type, a full amber with
+    near-black type, the same in the light theme and the dark. It was a dim red or amber wash with
+    the page's own type.
+  - **Inside the chip** the ⓘ, the dotted underline and the keyboard focus ring take the chip's type
+    colour (white on the red, near-black on the amber) instead of sky and slate, which all but
+    vanished on the amber. The figure still opens «كيف حُسب الفارق» on hover and on keyboard focus.
+  - **Unchanged:** the rows — no row on «العدادات» is tinted; the whole-row reading was not wanted. A
+    car with no alarm keeps its plain figure and sky ⓘ, a car's older readings show their own gap
+    without a chip, and the alarms board is as it was. No endpoint, permission, text or data changed.
+
+- **Fleet — the «السيارات» Excel file looks like a finished sheet** (owner 2026-12-08: «تعديل شكل
+  استخراج الـ Excel» → «شاشة السيارات الاول», «الui يعنى مش الداتا»; he picked «الشكل 2» from three
+  mocks and «يتكتب زي الشاشة» for the dates on 2026-12-13).
+  - **The look:** a brand-indigo header with white bold text, frozen, with Excel's filter arrows;
+    thin light borders, centred cells, long text wrapped, light banding on every second row;
+    column widths fitted to their content; A4 landscape, one page wide, the header repeated on
+    every printed page; right to left as before.
+  - **The screen's colours:** «الحالة» as its badge (green, amber or grey), «في الورشة» = «نعم» in
+    light blue, «انتهاء الترخيص» red once expired and amber inside the screen's warning days.
+  - **Dates like the screen:** the joining date and the licence expiry are real Excel dates shown
+    as 2027/08/31 with Latin figures (`[$-409]yyyy/mm/dd`), the same day the screen shows, so Excel
+    sorts and filters them as dates. They were text with hidden direction marks that some readers
+    showed scrambled. A day Excel cannot hold is written as the screen's text.
+  - **Nothing else changes:** the same columns, order, rows and other cells; the screen's PDF is
+    unchanged. The look is opt-in in the shared sheet writer, so every other Excel file (Fleet,
+    IT, Operations, ATM) is byte-identical (pinned by the writer's byte specs).
+
 
 - **Fleet «الرئيسية» (`/fleet`, «لوحة تحكم الحركة») opens by its own key, `fleetDashboard.view`**
   (`docs/12-planning/fleet-module-design.md` §7, rev 1.29). The owner (2026-12-13): «انا عاوز كلمة

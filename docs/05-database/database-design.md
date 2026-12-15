@@ -41,13 +41,13 @@ and the Recruitment feature set. Visual relationships: [ER Diagrams](er-diagrams
   unique indexes on natural keys (partial, excluding soft-deleted), text indexes for declared
   searchable fields.
 - `autoIndex` off in production; index sync is a deploy step with diff review —
-  `npm run db:sync-indexes -w apps/api`, Railway's pre-deploy command (`railway.json`). It reads
-  every model's declared indexes, builds the missing ones one at a time (`INDEX_SYNC_MODE=apply`)
-  or only lists them (`report`, the default), and never drops or changes an index. A unique index
-  that existing rows violate is left unbuilt, naming the rows' ids in the log but never their
-  values; a declaration whose keys are indexed under another name, or whose name exists with
-  another definition, is reported as a conflict or as drift and left as it is
-  (`shared/base/index-sync.ts`).
+  `npm run db:sync-indexes -w apps/api`, the api service's Railway pre-deploy command
+  (`infra/railway/services.json`). It reads every model's declared indexes, builds the missing
+  ones one at a time (`INDEX_SYNC_MODE=apply`) or only lists them (`report`, the default), and
+  never drops or changes an index. A unique index that existing rows violate is left unbuilt,
+  naming the rows' ids in the log but never their values; a declaration whose keys are indexed
+  under another name, or whose name exists with another definition, is reported as a conflict or
+  as drift and left as it is (`shared/base/index-sync.ts`).
 - A partial filter may use only what MongoDB builds: equality (null included), `$in`,
   `$exists: true`, `$type`, `$gt`/`$gte`/`$lt`/`$lte`, `$and`, `$or`. `$ne`, `$nin`, `$not`,
   `$exists: false`, `$regex` and `$nor` are refused at build time (CannotCreateIndex 67, measured
@@ -71,6 +71,10 @@ and the Recruitment feature set. Visual relationships: [ER Diagrams](er-diagrams
 { "email": "unique", "phone": "…", "passwordHash": "argon2id",
   "profile": { "firstName": {"ar":"…","en":"…"}, "lastName": {…}, "avatarFileId": null },
   "locale": "ar", "status": "active|suspended|archived",
+  "preferences": { "navLayout": "launchpad|rail", "theme": "light|dark|system",
+                   "digits": "latn|arab" },   // «الأرقام» is `digits`. Each absent value reads
+                                              // its default (launchpad, system, latn); no index,
+                                              // no migration
   "organization": { "companyId": "…", "branchId": "…", "departmentId": "…",
                     "sectionId": "…", "jobTitleId": "…" },
   "security": { "passwordChangedAt": "…", "failedLogins": 0, "lockedUntil": null,
@@ -168,6 +172,42 @@ Index: `ux_messaging_config_key` (partial, `isDeleted: false`). `tokenRef` is th
 sealed ref bound to the document (`platform_messaging_config:<id>:smsToken`): never returned,
 logged or audited, re-wrapped nightly by `platform.messaging.rotateSmsTokenKey`. `lastTest` is
 written outside the versioned path, so a test never makes the next save stale.
+
+### software_stack_checks  *(software stack — /system/stack)*
+```jsonc
+// One run of the software check behind «البرمجيات والإصدارات»: the RAW facts the worker gathered
+// from the npm registry, PyPI and endoflife.date — never a verdict. The page computes its statuses
+// when it is read, from the newest run, the manifest bundled with the build and live probes
+// (docs/12-planning/system-stack-page.md §1d, §2). System-written; never edited or soft-deleted,
+// so no base fields.
+{ "startedAt": "…", "finishedAt": "…",
+  "requestedBy": "userId|null",            // «فحص الآن»; null: the nightly run, or after a deploy
+  "manifestHash": "8207f8f123fbd3e7",      // the manifest this run checked ("versions changed")
+  "worker": { "node": "22.…", "chromium": "…|null", "chromiumConfigured": true,
+              "clamav": "…|null", "clamavConfigured": false },
+  "sources": { "npmRegistry|npmAdvisories|pypi|endoflife":
+               { "asked": 0, "answered": 0, "failed": 0, "lastError": "timeout|…|null" } },
+  "latest": [{ "ecosystem": "npm|pypi", "name": "express", "version": "5.3.0|null",
+               "latestDeprecated": false, "installedVersion": "4.22.3",
+               "installedDeprecated": false, "yanked": false, "error": null }],
+  "advisories": [{ "ecosystem": "npm|pypi", "package": "…", "version": "…",   // matching only
+                   "id": "GHSA-…", "aliases": [], "title": "≤ 300 chars",
+                   "severity": "critical|high|unrated|moderate|low",
+                   "url": "https, advisory hosts only|null", "range": "≤ 300 chars|null",
+                   "fixedIn": [] }],          // ≤ 20 aliases and fixed versions; ≤ 50 a package,
+                                              // ≤ 1,000 a run (worst first)
+  "checked": ["npm:express@4.22.3", "pypi:Pillow@11.1.0"],  // pairs an advisory source answered
+  "eol": [{ "product": "nodejs", "error": null,
+            "releases": [{ "cycle": "22", "eolFrom": "2027-04-30", "isEol": false,
+                           "isLts": true, "latest": "22.…" }] }],   // ≤ 200 lines a product
+  "expiresAt": "TTL index" }               // finishedAt + SOFTWARE_STACK_HISTORY_DAYS (90)
+```
+Indexes: `ix_finishedAt` (`{ finishedAt: -1 }`, the page reads the newest) and `ttl_expiresAt` (90
+days). About 60 KB a run, so about 5 MB at the limit; the caps on every list keep one run under a
+few MB whatever a source sends, far from the 16 MB document limit. Not audited (a «فحص الآن» request
+is, on `platform.softwareStack`). While production index sync is in `report` mode neither index
+exists: nothing expires (about 60 KB a day) and the newest-first read scans a few hundred documents,
+which is harmless until `INDEX_SYNC_MODE=apply` builds them.
 
 ### permissions / roles / role_assignments  *(rbac)*
 ```jsonc

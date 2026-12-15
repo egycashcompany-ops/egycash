@@ -7,6 +7,7 @@
 //
 // API input is strict (mass-assignment defense, Security Architecture §4).
 import { z } from 'zod';
+import { utf16Max } from '../common/zod-compat.js';
 import { objectId } from '../common/index.js';
 import { PasskeyRegistrationOptionsSchema } from './auth.js';
 
@@ -39,7 +40,7 @@ const checkSecret = z.string().regex(/^[A-Za-z0-9_-]{43}$/, '32 bytes, base64url
 const credentialId = z
   .string()
   .min(1)
-  .max(1364)
+  .check(utf16Max(1364))
   .regex(/^[A-Za-z0-9_-]+$/, 'base64url');
 
 /**
@@ -60,7 +61,7 @@ const credentialId = z
  */
 export const IssueOfflineGrantSchema = z
   .object({
-    deviceLabel: z.string().trim().min(1).max(80),
+    deviceLabel: z.string().trim().min(1).check(utf16Max(80)),
     unlockMethod: z.enum(OFFLINE_UNLOCK_METHODS),
     boundCredentialId: credentialId.optional(),
     password: PasskeyRegistrationOptionsSchema.shape.password.optional(),

@@ -8,9 +8,10 @@
 // الأدنى», the table's highlight) and whether it is still active. A file has no colour to read.
 //
 // THE QUANTITIES ARE NUMBERS IN THE SHEET, so a column of stock sums and sorts as stock; on paper
-// they are written in the reader's digits like every figure of the report form.
+// they are written like every figure of the report form — in Latin digits, as every file the
+// browser makes is Latin for everyone, whoever makes it (`withLatinFigures`).
 import { type ItConsumableDto, type Locale } from '@ecms/contracts';
-import { formatNumber } from '../../../shared/lib/format';
+import { formatNumber, withLatinFigures } from '../../../shared/lib/format';
 import { type XlsxCell } from '../../../shared/lib/xlsx-writer';
 import { type FleetReport } from '../../fleet/lib/fleet-report-print';
 import { filterLine, itRegisterReport, namedFilter, type Translate } from './register-export';
@@ -47,23 +48,28 @@ export const consumableRegisterLine = (
   row: ItConsumableDto,
   { t, branchName, typeName }: ConsumableRegisterContext,
   empty: string,
-): XlsxCell[] => [
-  row.code,
-  row.name,
-  typeName.get(row.typeId) ?? empty,
-  branchName.get(row.branchId) ?? empty,
-  row.unit,
-  row.onHandQty,
-  row.issuedQty,
-  row.scrappedQty,
-  row.minQty ?? empty,
-  row.belowMin ? t('it.consumables.belowMin') : empty,
-  row.active ? t('it.consumables.state.active') : t('it.consumables.state.inactive'),
-];
+): XlsxCell[] =>
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() => [
+    row.code,
+    row.name,
+    typeName.get(row.typeId) ?? empty,
+    branchName.get(row.branchId) ?? empty,
+    row.unit,
+    row.onHandQty,
+    row.issuedQty,
+    row.scrappedQty,
+    row.minQty ?? empty,
+    row.belowMin ? t('it.consumables.belowMin') : empty,
+    row.active ? t('it.consumables.state.active') : t('it.consumables.state.inactive'),
+  ]);
 
 /** A line of the workbook as the report form prints it: every cell words, numbers in its digits. */
 export const paperCells = (cells: readonly XlsxCell[], locale: Locale): string[] =>
-  cells.map((cell) => (typeof cell === 'number' ? formatNumber(cell, locale) : cell));
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() =>
+    cells.map((cell) => (typeof cell === 'number' ? formatNumber(cell, locale) : cell)),
+  );
 
 /** The screen's `active` param: the active items (its default), the retired ones, or both. */
 export type ConsumableActiveFilter = 'true' | 'false' | 'all';
@@ -116,21 +122,24 @@ export const consumableRegisterSubtitle = (
   t: Translate,
   filters: ConsumableRegisterFilters & { asOf: string },
 ): string =>
-  filterLine([
-    filters.active === 'true'
-      ? t('it.consumables.filterActive')
-      : filters.active === 'false'
-        ? t('it.consumables.filterInactive')
-        : t('it.consumables.filterAllStates'),
-    namedFilter(t, filters.type, {
-      all: 'it.consumables.allTypes',
-      one: 'it.consumables.export.oneType',
-    }),
-    namedFilter(t, filters.branch, { all: 'it.assets.allBranches', one: 'it.export.oneBranch' }),
-    filters.belowMin ? t('it.consumables.belowMinOnly') : null,
-    filters.search === null ? null : t('it.export.searchIs', { q: filters.search }),
-    t('it.export.asOf', { date: filters.asOf }),
-  ]);
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() =>
+    filterLine([
+      filters.active === 'true'
+        ? t('it.consumables.filterActive')
+        : filters.active === 'false'
+          ? t('it.consumables.filterInactive')
+          : t('it.consumables.filterAllStates'),
+      namedFilter(t, filters.type, {
+        all: 'it.consumables.allTypes',
+        one: 'it.consumables.export.oneType',
+      }),
+      namedFilter(t, filters.branch, { all: 'it.assets.allBranches', one: 'it.export.oneBranch' }),
+      filters.belowMin ? t('it.consumables.belowMinOnly') : null,
+      filters.search === null ? null : t('it.export.searchIs', { q: filters.search }),
+      t('it.export.asOf', { date: filters.asOf }),
+    ]),
+  );
 
 /** The printed register: the company's report form, landscape for eleven columns, nobody signs it. */
 export const consumableRegisterReport = (
@@ -138,11 +147,16 @@ export const consumableRegisterReport = (
   context: ConsumableRegisterContext,
   subtitle: string,
 ): FleetReport =>
-  itRegisterReport({
-    t: context.t,
-    title: context.t('it.nav.consumables'),
-    header: consumableRegisterHeader(context.t),
-    rows: rows.map((row) => paperCells(consumableRegisterLine(row, context, '—'), context.locale)),
-    subtitle,
-    orientation: 'landscape',
-  });
+  // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+  withLatinFigures(() =>
+    itRegisterReport({
+      t: context.t,
+      title: context.t('it.nav.consumables'),
+      header: consumableRegisterHeader(context.t),
+      rows: rows.map((row) =>
+        paperCells(consumableRegisterLine(row, context, '—'), context.locale),
+      ),
+      subtitle,
+      orientation: 'landscape',
+    }),
+  );

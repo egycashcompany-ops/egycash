@@ -24,7 +24,7 @@ import { Badge, DataTable, EmptyState, type Column } from '../../../../shared/ui
 import { Card, CardBody, CardHeader } from '../../../../shared/ui/Card';
 import { LoadingState } from '../../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../../shared/ui/states/ErrorState';
-import { formatDate, formatMoney } from '../../../../shared/lib/format';
+import { formatDate, formatMoney, toReaderNumeral } from '../../../../shared/lib/format';
 import { useLeaveTypes } from '../../leave-management/api/leave-queries';
 import { useEmployeeSettlement } from '../api/settlement-queries';
 
@@ -57,8 +57,8 @@ const EmployeeSettlementTab = ({ employee }: { employee: EmployeeDto }): JSX.Ele
 
   const leaveColumns: Column<Leave>[] = [
     { key: 'typeId', header: t('settlement.leave.type'), render: (r) => typeName(r.typeId) },
-    { key: 'year', header: t('settlement.leave.year'), render: (r) => String(r.year) },
-    { key: 'expiredDays', header: t('settlement.leave.days'), render: (r) => String(r.expiredDays) },
+    { key: 'year', header: t('settlement.leave.year'), render: (r) => toReaderNumeral(r.year, locale) },
+    { key: 'expiredDays', header: t('settlement.leave.days'), render: (r) => toReaderNumeral(r.expiredDays, locale) },
   ];
 
   const pendingColumns: Column<Pending>[] = [

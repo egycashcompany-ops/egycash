@@ -4,6 +4,7 @@
 // send waits for.
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../../shared/lib/api-client';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import {
   VEHICLE_CHECK_MAX_PHOTOS,
   VEHICLE_CHECK_PHOTO_ACCEPT,
@@ -255,5 +256,14 @@ describe('createPhotoQueue — the picks a send waits for', () => {
     });
     await expect(queue.settled()).resolves.toBeUndefined();
     expect(ran).toBe(true);
+  });
+});
+
+describe('photoMegabytes in the reader’s digits («الأرقام»)', () => {
+  const MB = 1024 * 1024;
+  it('writes the size as before by default, and in Arabic-Indic for a reader who chose them', () => {
+    expect(photoMegabytes(2.46 * MB, 'ar')).toBe('2.5');
+    expect(withReaderDigits('arab', () => photoMegabytes(2.46 * MB, 'ar'))).toBe('٢٫٥');
+    expect(withReaderDigits('arab', () => photoMegabytes(2.46 * MB, 'en'))).toBe('2.5');
   });
 });

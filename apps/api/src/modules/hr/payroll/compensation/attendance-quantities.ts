@@ -37,10 +37,20 @@ import { type DateSpan } from './compensation-rules';
  * month keeps the figures it closed with, and an unfrozen day picks up the new rule the next time
  * it is recomputed.
  *
+ * `mission` («مأمورية») IS ONE OF THEM, by the owner's ruling (E-1, 2026-12-14): the person worked
+ * for the company that day, away from their post, and counting it as nothing would take a
+ * per-attended-day allowance from somebody who was working. It contributes 1 to `attendedDays`
+ * and 0 worked minutes, as `checkedIn` does — a decision says the day was worked, not for how long.
+ * Changing this after a frozen month holds a mission would re-price paid payslips.
+ *
  * `weekend`, `holiday`, `dayOff` and `noSchedule` stay out: a worked holiday counting twice is a
  * rule nobody has granted this system either, and `noSchedule` — nobody has said when this person
  * works — is a gap in the roster rather than a fact about their attendance. Pricing a gap in
  * either direction would be inventing a labour rule out of missing configuration.
+ *
+ * `substituteDay` («بدل») stays out with them: a day off given in place of a worked one, not
+ * deducted (D-SO-3), exactly as `dayOff` is — which now also arrives from a `markRest` decision
+ * («راحة») and is a rest day all the same.
  *
  * `pending` (stage 2) IS IN NO GROUP HERE, AND THAT IS THE DESIGN, not an omission to be fixed
  * later. It means "this day is still being lived and nobody has concluded it", so it is neither an
@@ -59,6 +69,7 @@ const ATTENDED_STATUSES = [
   'late',
   'earlyLeave',
   'lateAndEarly',
+  'mission',
 ] as const;
 
 /** How each source reads ONE row: a day contributes 1, a minute field contributes its value. */

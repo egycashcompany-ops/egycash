@@ -12,6 +12,13 @@
 // stores, never two raw instants.
 import { z } from 'zod';
 import {
+  firstCheckedOption,
+  integer,
+  utf16Max,
+  validBeforeTransform,
+  zod3Number,
+} from '../common/zod-compat.js';
+import {
   MAX_PAGE_SIZE,
   PaginationQuerySchema,
   cairoCalendarDate,
@@ -86,6 +93,7 @@ const DAY_MESSAGE = 'a calendar day, YYYY-MM-DD';
  */
 const day = z
   .union([z.string(), z.date()])
+  .check(firstCheckedOption())
   .superRefine((value, ctx) => {
     if (typeof value === 'string' && !isDayText(value)) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: DAY_MESSAGE, fatal: true });
@@ -93,8 +101,9 @@ const day = z
   })
   .pipe(z.coerce.date())
   .refine((value) => inDayYears(value.getUTCFullYear()), DAY_MESSAGE)
+  .check(validBeforeTransform())
   .transform((value) => cairoCalendarDate(value));
-const notes = z.string().trim().min(1).max(500);
+const notes = z.string().trim().min(1).check(utf16Max(500));
 
 export const CreateFleetDriverExtraSchema = z
   .object({
@@ -116,7 +125,7 @@ export const UpdateFleetDriverExtraSchema = z
     date: day.optional(),
     dutyId: objectId().optional(),
     notes: notes.nullish().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateFleetDriverExtra = z.infer<typeof UpdateFleetDriverExtraSchema>;

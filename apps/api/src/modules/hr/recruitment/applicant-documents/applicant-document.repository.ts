@@ -5,7 +5,7 @@
 // a window in which HR accepts a document and the candidate replaces it a moment later, each
 // having read a state that was true when they read it. Naming the required state in the filter
 // closes the window in the database rather than hoping about it in the service.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   ApplicantDocumentSetModel,
   type ApplicantDocumentItem,
@@ -13,8 +13,8 @@ import {
 } from './applicant-document.model';
 
 const live = (
-  extra: FilterQuery<ApplicantDocumentSetDoc> = {},
-): FilterQuery<ApplicantDocumentSetDoc> => ({
+  extra: QueryFilter<ApplicantDocumentSetDoc> = {},
+): QueryFilter<ApplicantDocumentSetDoc> => ({
   isDeleted: false,
   ...extra,
 });
@@ -50,7 +50,7 @@ class ApplicantDocumentRepository {
         // fields this block must stay silent about.
         $setOnInsert: { applicantCode, applicantName, documents: [] },
       },
-      { new: true, upsert: true, setDefaultsOnInsert: true },
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true },
     )
       .lean<ApplicantDocumentSetDoc>()
       .exec();
@@ -85,7 +85,7 @@ class ApplicantDocumentRepository {
         },
         $inc: { __v: 1 },
       },
-      { new: false },
+      { returnDocument: 'before' },
     )
       .lean<ApplicantDocumentSetDoc>()
       .exec();
@@ -103,7 +103,7 @@ class ApplicantDocumentRepository {
         'documents.typeId': { $ne: item.typeId },
       }),
       { $push: { documents: item } },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<ApplicantDocumentSetDoc>()
       .exec();
@@ -150,7 +150,7 @@ class ApplicantDocumentRepository {
         },
       },
       {
-        new: true,
+        returnDocument: 'after',
         arrayFilters: [{ 'slot.typeId': new Types.ObjectId(typeId) }],
       },
     )
@@ -185,7 +185,7 @@ class ApplicantDocumentRepository {
           'documents.$[slot].reviewNote': patch.reviewNote,
         },
       },
-      { new: true, arrayFilters: [{ 'slot.typeId': new Types.ObjectId(typeId) }] },
+      { returnDocument: 'after', arrayFilters: [{ 'slot.typeId': new Types.ObjectId(typeId) }] },
     )
       .lean<ApplicantDocumentSetDoc>()
       .exec();
@@ -196,7 +196,7 @@ class ApplicantDocumentRepository {
     return ApplicantDocumentSetModel.findOneAndUpdate(
       live({ applicantId: new Types.ObjectId(applicantId), 'documents.typeId': new Types.ObjectId(typeId) }),
       { $pull: { documents: { typeId: new Types.ObjectId(typeId) } } },
-      { new: true },
+      { returnDocument: 'after' },
     )
       .lean<ApplicantDocumentSetDoc>()
       .exec();
@@ -221,7 +221,7 @@ class ApplicantDocumentRepository {
           'documents.$[slot].reviewNote': verdict.reviewNote,
         },
       },
-      { new: true, arrayFilters: [{ 'slot.typeId': new Types.ObjectId(typeId) }] },
+      { returnDocument: 'after', arrayFilters: [{ 'slot.typeId': new Types.ObjectId(typeId) }] },
     )
       .lean<ApplicantDocumentSetDoc>()
       .exec();

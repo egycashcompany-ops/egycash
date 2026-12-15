@@ -19,7 +19,12 @@
 // that person's code as `registeredToCode`, and the import writes their name from HR into the
 // line's notes. Somebody HR does not know is described in the row's `note`, never named.
 import { z } from 'zod';
-import { IT_MOBILE_NETWORKS, IT_MOBILE_SIM_KINDS, normalizeEgyptianPhone } from '@ecms/contracts';
+import {
+  IT_MOBILE_NETWORKS,
+  IT_MOBILE_SIM_KINDS,
+  normalizeEgyptianPhone,
+  utf16Max,
+} from '@ecms/contracts';
 import { INVENTORY_BRANCHES } from './inventory-import';
 
 /** A line's state as the review found it — the register's three, nothing derived from elsewhere. */
@@ -33,7 +38,7 @@ export const MobileLineRowSchema = z
     key: text,
     network: z.enum(IT_MOBILE_NETWORKS),
     /** The network account it is billed on — the register's own limit. */
-    accountNumber: text.max(40).nullable(),
+    accountNumber: text.check(utf16Max(40)).nullable(),
     // Exactly the form the register stores, so the unique index compares like with like: a
     // number written any other way would be a second row for the same SIM.
     phoneNumber: z
@@ -45,7 +50,7 @@ export const MobileLineRowSchema = z
       .string()
       .regex(/^\d{18,22}$/u)
       .nullable(),
-    ratePlan: text.max(120).nullable(),
+    ratePlan: text.check(utf16Max(120)).nullable(),
     // The branches the inventory already found by name — one list, one matcher.
     branch: z.enum(INVENTORY_BRANCHES),
     status: z.enum(MOBILE_LINE_IMPORT_STATUSES),
@@ -68,9 +73,9 @@ export const MobileLineRowSchema = z
      */
     registeredToLikely: z.boolean(),
     /** The car a tracker SIM is in, as the network's sheet writes it — text, never a Fleet id. */
-    vehicleCode: text.max(40).nullable(),
-    vehiclePlate: text.max(40).nullable(),
-    note: text.max(2000).nullable(),
+    vehicleCode: text.check(utf16Max(40)).nullable(),
+    vehiclePlate: text.check(utf16Max(40)).nullable(),
+    note: text.check(utf16Max(2000)).nullable(),
   })
   .strict();
 export type MobileLineRow = z.infer<typeof MobileLineRowSchema>;

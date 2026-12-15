@@ -329,7 +329,9 @@ export const TemplateDetailPage = (): JSX.Element => {
       {
         onSuccess: (next) => {
           setEditing(false);
-          toast.success(t('systemAdmin.templates.savedAsVersion', { version: next.version }));
+          toast.success(
+            t('systemAdmin.templates.savedAsVersion', { version: String(next.version) }),
+          );
           // The edit published a new version; the id in the URL is no longer the latest.
           navigate(`../${next.id}?tab=content`, { replace: true });
         },

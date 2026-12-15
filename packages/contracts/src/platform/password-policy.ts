@@ -11,6 +11,7 @@
 // decides. What the client gets is a description of what the server will do, produced by the same
 // code the server uses to do it.
 import { z } from 'zod';
+import { integer, zod3Number } from '../common/zod-compat.js';
 
 /** The two configurable values, resolved from `auth.password.*` at the organization level. */
 export interface PasswordPolicyDto {
@@ -21,7 +22,7 @@ export interface PasswordPolicyDto {
 
 export const PasswordPolicySchema = z
   .object({
-    minLength: z.number().int().min(1),
+    minLength: zod3Number().check(integer()).min(1),
     requireComplexity: z.boolean(),
   })
   .strict();

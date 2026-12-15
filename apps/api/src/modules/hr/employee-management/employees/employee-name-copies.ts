@@ -225,6 +225,8 @@ const CLASSIFICATION: Record<string, NameCopy> = {
   'atm_maintenances.machineName': { action: 'leave', why: 'the machine' },
   'atm_maintenances.name': { action: 'leave', why: 'not a person' },
   'it_mobile_line_assignments.name': { action: 'leave', why: 'not a person' },
+  'hr_attendance_status_officer_groups.name': { action: 'leave', why: 'the group’s own name' },
+  'compliance_folders.name': { action: 'leave', why: 'the folder’s own name' },
   'administration_purchase_requests.attachments.fileName': {
     action: 'leave',
     why: 'an uploaded file’s name',

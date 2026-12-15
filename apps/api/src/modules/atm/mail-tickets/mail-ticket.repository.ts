@@ -1,4 +1,4 @@
-import { Types, type FilterQuery, type UpdateQuery } from 'mongoose';
+import { Types, type QueryFilter, type UpdateQuery } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
@@ -21,7 +21,7 @@ class AtmMailTicketRepository extends BaseRepository<AtmMailTicketDoc> {
     scope: ScopeSelector;
   }): Promise<Paginated<AtmMailTicketDoc>> {
     return this.list({
-      filter: { status: 'pending' } as FilterQuery<AtmMailTicketDoc>,
+      filter: { status: 'pending' } as QueryFilter<AtmMailTicketDoc>,
       page: params.page,
       pageSize: params.pageSize,
       sortBy: 'receivedAt',
@@ -42,7 +42,7 @@ class AtmMailTicketRepository extends BaseRepository<AtmMailTicketDoc> {
     const { start } = cairoDayRange(params.from);
     const { end } = cairoDayRange(params.to);
     return this.list({
-      filter: { receivedAt: { $gte: start, $lt: end } } as FilterQuery<AtmMailTicketDoc>,
+      filter: { receivedAt: { $gte: start, $lt: end } } as QueryFilter<AtmMailTicketDoc>,
       page: params.page,
       pageSize: params.pageSize,
       sortBy: 'receivedAt',
@@ -54,12 +54,12 @@ class AtmMailTicketRepository extends BaseRepository<AtmMailTicketDoc> {
 
   /** The badge every legacy ATM page renders (contad_app.js:266-268): pending mails, scoped. */
   async unreadCount(scope: ScopeSelector): Promise<number> {
-    return this.count({ status: 'pending' } as FilterQuery<AtmMailTicketDoc>, scope);
+    return this.count({ status: 'pending' } as QueryFilter<AtmMailTicketDoc>, scope);
   }
 
   /** By `ux_provider_message`, which a bare equality would not reach (`byProviderMessageId`). */
   async findByProviderMessageId(providerMessageId: string): Promise<AtmMailTicketDoc | null> {
-    return this.findOne(byProviderMessageId(providerMessageId) as FilterQuery<AtmMailTicketDoc>);
+    return this.findOne(byProviderMessageId(providerMessageId) as QueryFilter<AtmMailTicketDoc>);
   }
 
   /**
@@ -105,7 +105,7 @@ class AtmMailTicketRepository extends BaseRepository<AtmMailTicketDoc> {
         this.baseFilter(meta.scope, {
           _id: selected,
           status: 'pending',
-        } as FilterQuery<AtmMailTicketDoc>),
+        } as QueryFilter<AtmMailTicketDoc>),
         {
           $set: { ...decision, decisionId, updatedBy: new Types.ObjectId(meta.by) },
           $inc: { __v: 1 },
@@ -117,7 +117,7 @@ class AtmMailTicketRepository extends BaseRepository<AtmMailTicketDoc> {
         this.baseFilter(meta.scope, {
           _id: selected,
           decisionId,
-        } as FilterQuery<AtmMailTicketDoc>),
+        } as QueryFilter<AtmMailTicketDoc>),
       )
       .lean<AtmMailTicketDoc[]>()
       .exec();

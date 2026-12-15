@@ -1,4 +1,4 @@
-import { Types, type ClientSession, type FilterQuery, type PipelineStage } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type PipelineStage } from 'mongoose';
 import { type DataScope } from '@ecms/contracts';
 import { BaseRepository } from '../../shared/base/base.repository';
 import { PermissionModel, type PermissionDoc } from './permission.model';
@@ -68,7 +68,7 @@ class RoleRepository extends BaseRepository<RoleDoc> {
    * administrator actually remembers — "which role grants `user.edit`?" is the question the roles
    * screen is opened to answer, so the key set is searched too.
    */
-  searchFilter(search: string): FilterQuery<RoleDoc> {
+  searchFilter(search: string): QueryFilter<RoleDoc> {
     const pattern = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     return {
       $or: [{ 'name.ar': pattern }, { 'name.en': pattern }, { permissionKeys: pattern }],
@@ -113,7 +113,7 @@ class RoleRepository extends BaseRepository<RoleDoc> {
           $set: { updatedBy: null },
           $inc: { __v: 1 },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .lean<RoleDoc>()
       .exec();
@@ -141,7 +141,7 @@ class RoleAssignmentRepository extends BaseRepository<RoleAssignmentDoc> {
    * joined document where an unrecognised field silently sorts by nothing at all.
    */
   async listVisible(
-    filter: FilterQuery<RoleAssignmentDoc>,
+    filter: QueryFilter<RoleAssignmentDoc>,
     page: number,
     pageSize: number,
     holderMatch: Record<string, unknown>,
@@ -189,7 +189,7 @@ class RoleAssignmentRepository extends BaseRepository<RoleAssignmentDoc> {
   /** Role ids that currently have at least one live assignment — backs the `unassigned` filter. */
   async roleIdsWithAssignments(): Promise<string[]> {
     const ids = await this.model
-      .distinct('roleId', { isDeleted: false } as FilterQuery<RoleAssignmentDoc>)
+      .distinct('roleId', { isDeleted: false } as QueryFilter<RoleAssignmentDoc>)
       .exec();
     return ids.map(String);
   }
@@ -217,7 +217,7 @@ class RoleAssignmentRepository extends BaseRepository<RoleAssignmentDoc> {
           { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
           { $or: [{ validTo: null }, { validTo: { $gt: now } }] },
         ],
-      } as FilterQuery<RoleAssignmentDoc>)
+      } as QueryFilter<RoleAssignmentDoc>)
       .lean<RoleAssignmentDoc[]>()
       .exec();
   }
@@ -234,7 +234,7 @@ class RoleAssignmentRepository extends BaseRepository<RoleAssignmentDoc> {
           { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
           { $or: [{ validTo: null }, { validTo: { $gt: now } }] },
         ],
-      } as FilterQuery<RoleAssignmentDoc>)
+      } as QueryFilter<RoleAssignmentDoc>)
       .exec();
     return ids.map(String);
   }
@@ -257,7 +257,7 @@ class RoleAssignmentRepository extends BaseRepository<RoleAssignmentDoc> {
         roleId: new Types.ObjectId(roleId),
         scope,
         isDeleted: false,
-      } as FilterQuery<RoleAssignmentDoc>)
+      } as QueryFilter<RoleAssignmentDoc>)
       .exec();
     return ids.map(String);
   }
@@ -267,7 +267,7 @@ class RoleAssignmentRepository extends BaseRepository<RoleAssignmentDoc> {
       .distinct('userId', {
         roleId: new Types.ObjectId(roleId),
         isDeleted: false,
-      } as FilterQuery<RoleAssignmentDoc>)
+      } as QueryFilter<RoleAssignmentDoc>)
       .exec();
     return ids.map(String);
   }
@@ -291,7 +291,7 @@ class RoleAssignmentRepository extends BaseRepository<RoleAssignmentDoc> {
           { $or: [{ validFrom: null }, { validFrom: { $lte: now } }] },
           { $or: [{ validTo: null }, { validTo: { $gt: now } }] },
         ],
-      } as FilterQuery<RoleAssignmentDoc>)
+      } as QueryFilter<RoleAssignmentDoc>)
       .lean<RoleAssignmentDoc[]>()
       .exec();
   }
@@ -308,7 +308,7 @@ class RoleAssignmentRepository extends BaseRepository<RoleAssignmentDoc> {
     branchId?: string,
   ): Promise<string[]> {
     const now = new Date();
-    const scopeMatch: FilterQuery<RoleAssignmentDoc> =
+    const scopeMatch: QueryFilter<RoleAssignmentDoc> =
       scope === 'organization'
         ? { scope: 'organization' }
         : {
@@ -328,7 +328,7 @@ class RoleAssignmentRepository extends BaseRepository<RoleAssignmentDoc> {
           { $or: [{ validTo: null }, { validTo: { $gt: now } }] },
         ],
         ...scopeMatch,
-      } as FilterQuery<RoleAssignmentDoc>)
+      } as QueryFilter<RoleAssignmentDoc>)
       .exec();
     return ids.map(String);
   }

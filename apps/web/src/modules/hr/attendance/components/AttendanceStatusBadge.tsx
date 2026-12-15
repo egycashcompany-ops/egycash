@@ -1,4 +1,4 @@
-// The thirteen day statuses (§3) and the six regularization statuses (§7), toned the way Leave
+// The day statuses (§3) and the six regularization statuses (§7), toned the way Leave
 // tones its own: a warning is something waiting on a human, a danger is a refusal or an absence,
 // and a neutral is a day nobody owes anything for.
 //
@@ -16,6 +16,7 @@ import { useT } from '../../../../platform/localization/useT';
 import { Badge, type Tone } from '../../../../shared/ui';
 import {
   AlertIcon,
+  BriefcaseIcon,
   CalendarIcon,
   CheckIcon,
   CloseIcon,
@@ -25,6 +26,7 @@ import {
   InboxIcon,
   MoonIcon,
   StarIcon,
+  SwapIcon,
 } from '../../../../shared/ui/icons';
 
 const DAY_TONE: Record<AttendanceDayStatus, Tone> = {
@@ -63,6 +65,12 @@ const DAY_TONE: Record<AttendanceDayStatus, Tone> = {
   // re-derived yet. Drawing it red would accuse two years of employees of not turning up; drawing
   // it as a rest day would hide the thing an operator has to act on. Muted, and labelled exactly.
   noRecord: 'neutral',
+  // «بدل» — a day off in place of a worked one. Nobody owes anything for it, so neutral like a
+  // rest day; its own word and glyph are what keep it apart from «يوم راحة».
+  substituteDay: 'neutral',
+  // «مأمورية» — at work for the company, away from the punch machine, and paid as an attended day
+  // (E-1). A presence, so toned as one.
+  mission: 'success',
 };
 
 /**
@@ -72,6 +80,8 @@ const DAY_TONE: Record<AttendanceDayStatus, Tone> = {
  *   · a tick for a clean day, a fingerprint for one the device vouched for and nothing more;
  *   · an alert for the three that cost somebody minutes, a clock for the day still being waited on;
  *   · a calendar for leave, a moon for a rest day, a star for a public holiday;
+ *   · two crossing arrows for «بدل», a day exchanged for another, and a briefcase for «مأمورية»,
+ *     which is work done away from the desk;
  *   · a cog for «لا يوجد جدول», because it is the one state a person cannot fix by turning up —
  *     somebody has to go and configure the roster.
  */
@@ -94,6 +104,8 @@ const DAY_ICON: Record<AttendanceDayStatus, ComponentType<SVGProps<SVGSVGElement
   // carries, and not the cog that means "go and configure the roster" — this one is answered by
   // running the backfill or linking a machine id, not by editing a schedule.
   noRecord: InboxIcon,
+  substituteDay: SwapIcon,
+  mission: BriefcaseIcon,
 };
 
 const REGULARIZATION_TONE: Record<AttendanceRegularizationStatus, Tone> = {

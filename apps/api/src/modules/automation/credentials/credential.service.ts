@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   type AutomationCredentialDto,
   type CreateAutomationCredential,
@@ -187,7 +187,7 @@ class AutomationCredentialService {
       filter.$or = [{ key: pattern }, { 'name.ar': pattern }, { 'name.en': pattern }];
     }
     return automationCredentialRepository.list({
-      filter: filter as FilterQuery<AutomationCredentialDoc>,
+      filter: filter as QueryFilter<AutomationCredentialDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,

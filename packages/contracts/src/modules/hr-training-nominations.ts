@@ -14,6 +14,7 @@
 // to be taught something is exactly what this feature is for, and D3 already stops them approving
 // it. That is one rule doing two jobs rather than two rules that could disagree.
 import { z } from 'zod';
+import { firstCheckedOption, integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 
 // ── Closed vocabulary ───────────────────────────────────────────────────────
@@ -61,8 +62,8 @@ export const CreateTrainingNominationSchema = z
      * given» is not a request anybody can act on — the same argument that makes a rejection's note
      * mandatory in the applicant-documents review.
      */
-    reason: z.string().trim().min(1).max(500),
-    note: z.string().trim().max(1000).optional(),
+    reason: z.string().trim().min(1).check(utf16Max(500)),
+    note: z.string().trim().check(utf16Max(1000)).optional(),
     /** Submit straight away rather than leaving a draft. The common case, so it defaults on. */
     submit: z.boolean().default(true),
   })
@@ -73,8 +74,8 @@ export type CreateTrainingNomination = z.infer<typeof CreateTrainingNominationSc
 export const DecideTrainingNominationSchema = z
   .object({
     decision: z.enum(['approved', 'rejected']),
-    note: z.string().trim().max(1000).optional(),
-    version: z.number().int().min(0),
+    note: z.string().trim().check(utf16Max(1000)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -91,8 +92,8 @@ export type DecideTrainingNomination = z.infer<typeof DecideTrainingNominationSc
 /** Taking one's own request back, while it is still waiting. */
 export const WithdrawTrainingNominationSchema = z
   .object({
-    reason: z.string().trim().max(500).optional(),
-    version: z.number().int().min(0),
+    reason: z.string().trim().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type WithdrawTrainingNomination = z.infer<typeof WithdrawTrainingNominationSchema>;
@@ -100,12 +101,13 @@ export type WithdrawTrainingNomination = z.infer<typeof WithdrawTrainingNominati
 export const ListTrainingNominationsQuerySchema = PaginationQuerySchema.extend({
   status: z
     .union([TrainingNominationStatusSchema, z.array(TrainingNominationStatusSchema)])
+    .check(firstCheckedOption())
     .optional(),
   sessionId: objectId().optional(),
   employeeId: objectId().optional(),
   /** The queue HR works: everything still waiting on a decision. */
   pendingOnly: z.coerce.boolean().optional(),
-  search: z.string().max(100).optional(),
+  search: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListTrainingNominationsQuery = z.infer<typeof ListTrainingNominationsQuerySchema>;
 
@@ -150,7 +152,7 @@ export const EnrollInTrainingSessionSchema = z
   .object({
     employeeId: objectId(),
     sessionId: objectId(),
-    note: z.string().trim().max(1000).optional(),
+    note: z.string().trim().check(utf16Max(1000)).optional(),
   })
   .strict();
 export type EnrollInTrainingSession = z.infer<typeof EnrollInTrainingSessionSchema>;
@@ -158,8 +160,8 @@ export type EnrollInTrainingSession = z.infer<typeof EnrollInTrainingSessionSche
 /** Taking a seat back. Says why — somebody was expecting to attend. */
 export const CancelTrainingEnrollmentSchema = z
   .object({
-    reason: z.string().trim().min(1).max(500),
-    version: z.number().int().min(0),
+    reason: z.string().trim().min(1).check(utf16Max(500)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type CancelTrainingEnrollment = z.infer<typeof CancelTrainingEnrollmentSchema>;
@@ -169,6 +171,7 @@ export const ListTrainingEnrollmentsQuerySchema = PaginationQuerySchema.extend({
   employeeId: objectId().optional(),
   status: z
     .union([TrainingEnrollmentStatusSchema, z.array(TrainingEnrollmentStatusSchema)])
+    .check(firstCheckedOption())
     .optional(),
   /** The roster: seats that still count against capacity and are expected in the room. */
   liveOnly: z.coerce.boolean().optional(),

@@ -16,6 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { Types } from 'mongoose';
 import { type Express } from 'express';
 import {
+  type AuditAction,
   ErrorCodes,
   OFFLINE_MAX_HOURS,
   SettingKeys,
@@ -343,7 +344,7 @@ const setPilots = async (value: string[]): Promise<void> => {
   expect(res.status).toBe(204);
 };
 
-const trail = (userId: string, action: string) =>
+const trail = (userId: string, action: AuditAction) =>
   AuditLogModel.find({
     'entityRef.moduleId': 'platform',
     'entityRef.entityType': 'user',

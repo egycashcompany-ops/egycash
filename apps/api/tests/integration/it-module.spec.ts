@@ -1238,7 +1238,7 @@ describe('asset custody', () => {
         .set('Authorization', `Bearer ${adminToken}`),
     );
     // What an interval opened before FR-18 looks like: no receipt at all.
-    await ItAssetAssignmentModel.updateOne({ _id: row?.id }, { $set: { receiptId: null } }).exec();
+    await ItAssetAssignmentModel.updateOne({ _id: row?.id as string }, { $set: { receiptId: null } }).exec();
 
     const issued = await request(app)
       .post(`/api/v1/it/assignments/${row?.id ?? ''}/receipt`)

@@ -18,6 +18,7 @@
 //     the profile would be a doctor's opinion from one date presented as a standing fact.
 //   • NO EXPIRY, NO COMPLIANCE FLAG (D13). Nothing here counts anything.
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 
 /**
@@ -46,8 +47,14 @@ export const UpsertMedicalProfileSchema = z
      * medication» is what an employee tells their HR officer, and it is the honest shape of what
      * the company actually knows.
      */
-    chronicConditions: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
-    allergies: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
+    chronicConditions: z
+      .array(z.string().trim().min(1).check(utf16Max(200)))
+      .max(30)
+      .optional(),
+    allergies: z
+      .array(z.string().trim().min(1).check(utf16Max(200)))
+      .max(30)
+      .optional(),
     /**
      * Disability, recorded as a fact and NOTHING ELSE.
      *
@@ -57,10 +64,10 @@ export const UpsertMedicalProfileSchema = z
      * invented rule (D13), and the report would be one the company acts on.
      */
     hasDisability: z.boolean().optional(),
-    disabilityNote: z.string().trim().max(1000).nullable().optional(),
+    disabilityNote: z.string().trim().check(utf16Max(1000)).nullable().optional(),
     /** Anything the employee asked to be on file that the fields above have nowhere to put. */
-    note: z.string().trim().max(2000).nullable().optional(),
-    version: z.number().int().min(0),
+    note: z.string().trim().check(utf16Max(2000)).nullable().optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -100,6 +107,6 @@ export interface MedicalProfileDto {
  */
 export const ListMedicalProfilesQuerySchema = PaginationQuerySchema.extend({
   employeeId: objectId().optional(),
-  search: z.string().max(100).optional(),
+  search: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListMedicalProfilesQuery = z.infer<typeof ListMedicalProfilesQuerySchema>;

@@ -28,6 +28,7 @@ import { startItScreenGrantsGoLive } from './modules/it/go-live/screen-grants';
 import { startItMaskOutcomesGoLive } from './modules/it/go-live/mask-outcomes';
 import { startHrWorkingHoursGrantsGoLive } from './modules/hr/go-live/working-hours-grants';
 import { startHrApplicantReturnGrantsGoLive } from './modules/hr/go-live/applicant-return-grants';
+import { startHrStatusOfficerGrantsGoLive } from './modules/hr/go-live/status-officer-grants';
 import { runHiringPaperFactsBeforeSync } from './modules/hr/go-live/hiring-paper-facts-to-db';
 import { startGoldIntegrityReport } from './modules/gold/gold-integrity';
 import { buildApp } from './app';
@@ -59,7 +60,8 @@ const main = async (): Promise<void> => {
   await syncHiringTemplates({ hold: facts.hold });
 
   // THE GO-LIVE STEPS THAT STILL START — each once per database, NOT AWAITED (/health/ready must
-  // answer inside railway.json's 300s), the lease in its run collection electing one process.
+  // answer inside the api service's 300s healthcheck timeout, infra/railway/services.json), the
+  // lease in its run collection electing one process.
   //
   // HERE AND NOT IN THE MODULE SEED, because the seed runs inside `bootPlatform` and ten
   // short-lived entrypoints call that: `seed.ts` and nine CLIs, each of which disconnects and
@@ -113,6 +115,9 @@ const main = async (): Promise<void> => {
   startHrWorkingHoursGrantsGoLive();
   // «إرجاع إلى مرحلة سابقة» to every role that already edits a candidate (owner, 6 December).
   startHrApplicantReturnGrantsGoLive();
+  // «مسؤولو المواقف» to every role that already approves old-day attendance decisions (owner,
+  // 13 December, D-SO-6), once — the api only, like the two copies above (see the file).
+  startHrStatusOfficerGrantsGoLive();
 
   // The gold vault's custody rules as the stored rows meet them — drawers in no vault, keys out on
   // no drawer, and any group that keeps `ux_vault_cell`, `ux_vault_number` or

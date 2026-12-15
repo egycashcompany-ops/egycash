@@ -30,6 +30,7 @@ import {
   type OperationsReportTotalsDto,
   type OperationsSecuredDispatchRowDto,
 } from '@ecms/contracts';
+import { formatDate } from '../../../shared/lib/format';
 import { type DayBoardFilters } from './day-board';
 import { bankRank, reportMoney, reportRowsInOrder, type ReportBoardRow } from './report-board';
 import type { ReportExtraSection, Translate } from './report-export';
@@ -352,10 +353,7 @@ export const scheduleHeights = (buckets: readonly Pick<ScheduleBucket, 'count'>[
 
 /** «السبت» — a delivery day's name, read on the UTC calendar the delivery day is stored on. */
 export const scheduleWeekday = (day: string, locale: Locale): string =>
-  new Intl.DateTimeFormat(locale === 'ar' ? 'ar-EG' : 'en-GB', {
-    weekday: 'short',
-    timeZone: 'UTC',
-  }).format(new Date(`${day}T00:00:00.000Z`));
+  formatDate(`${day}T00:00:00.000Z`, locale, { weekday: 'short', timeZone: 'UTC' });
 
 // ── The files: the sections beside the bank table ─────────────────────────────────────────────
 

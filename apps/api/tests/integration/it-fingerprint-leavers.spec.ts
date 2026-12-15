@@ -40,9 +40,18 @@ import {
   ItFpRemovalModel,
 } from '../../src/modules/it/fingerprint-fleet/fleet.model';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
-import { AttendanceDeviceModel } from '../../src/modules/hr/attendance/devices';
-import { AttendanceEnrollmentModel } from '../../src/modules/hr/attendance/enrollments';
-import { AttendancePunchModel } from '../../src/modules/hr/attendance/punches';
+import {
+  AttendanceDeviceModel,
+  type AttendanceDeviceDoc,
+} from '../../src/modules/hr/attendance/devices';
+import {
+  AttendanceEnrollmentModel,
+  type AttendanceEnrollmentDoc,
+} from '../../src/modules/hr/attendance/enrollments';
+import {
+  AttendancePunchModel,
+  type AttendancePunchDoc,
+} from '../../src/modules/hr/attendance/punches';
 
 let replset: MongoMemoryReplSet | undefined;
 
@@ -218,15 +227,18 @@ const mkEmployee = async (hr: Hr): Promise<Types.ObjectId> => {
  */
 const enrol = async (employeeId: Types.ObjectId, enrollmentNo: string, code = DEVICE) => {
   const device = await AttendanceDeviceModel.findOne({ code }).select({ _id: 1 }).lean().exec();
+  // Cast: `source` is not an enrolment path, so mongoose 9's typed `create` refuses the row; it was
+  // always dropped on write, and stays so.
   await AttendanceEnrollmentModel.create([
     { employeeId, deviceId: device?._id, enrollmentNo, source: 'import' },
-  ]);
+  ] as unknown as Partial<AttendanceEnrollmentDoc>[]);
 };
 
 const punch = async (employeeId: Types.ObjectId, at: Date, deviceId = DEVICE) => {
+  // Cast for the same reason: `enrollmentNo` is not a punch path.
   await AttendancePunchModel.create([
     { employeeId, deviceId, at, direction: 'unknown', source: 'device', enrollmentNo: null },
-  ]);
+  ] as unknown as Partial<AttendancePunchDoc>[]);
 };
 
 const rowOf = async (personId: string, machineKey = KEY) => {
@@ -275,10 +287,12 @@ const bothOnline = async (): Promise<void> => {
 
 beforeAll(async () => {
   await bootPlatform({ mongoUri: await resolveMongoUri(), modules: moduleManifests });
+  // Cast: `active` is not a schema path (the field is `isActive`), so mongoose 9's typed `create`
+  // refuses it; it was always dropped on write, and stays so.
   await AttendanceDeviceModel.create([
     { code: DEVICE, name: 'Sample gate 1', branchId: BRANCH, active: true },
     { code: FAR_DEVICE, name: 'Sample gate 2', branchId: FAR_BRANCH, active: true },
-  ]);
+  ] as unknown as Partial<AttendanceDeviceDoc>[]);
   await bothOnline();
   // Both machines are filed under a branch, which is what the per-branch switch acts on.
   await ItFpMachineModel.updateOne({ key: KEY }, { $set: { branchId: BRANCH } }).exec();

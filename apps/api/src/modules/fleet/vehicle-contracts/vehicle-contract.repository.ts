@@ -1,4 +1,4 @@
-import { Types, type FilterQuery, type PipelineStage } from 'mongoose';
+import { Types, type QueryFilter, type PipelineStage } from 'mongoose';
 import {
   FLEET_SUPPLY_ALARM_RED_DAYS,
   FLEET_SUPPLY_ALARM_YELLOW_DAYS,
@@ -111,10 +111,10 @@ const contractSorts = (today: Date): SortDerivedField[] => [
 export const alarmClause = (
   levels: readonly FleetSupplyAlarmLevel[],
   today: Date,
-): FilterQuery<FleetVehicleContractDoc> => {
+): QueryFilter<FleetVehicleContractDoc> => {
   const red = new Date(today.getTime() + FLEET_SUPPLY_ALARM_RED_DAYS * DAY_MS);
   const yellow = new Date(today.getTime() + FLEET_SUPPLY_ALARM_YELLOW_DAYS * DAY_MS);
-  const windows: FilterQuery<FleetVehicleContractDoc>[] = [];
+  const windows: QueryFilter<FleetVehicleContractDoc>[] = [];
   if (levels.includes('red')) windows.push({ deadline: { $ne: null, $lte: red } });
   if (levels.includes('yellow')) windows.push({ deadline: { $gt: red, $lte: yellow } });
   return { $and: [{ $or: windows }, { $expr: { $gt: [REMAINING, 0] } }] };
@@ -147,7 +147,7 @@ class FleetVehicleContractRepository extends BaseRepository<FleetVehicleContract
 
   /** «الإحصائيات» over EVERY contract `filter` matches — never over a page. */
   async totals(
-    filter: FilterQuery<FleetVehicleContractDoc>,
+    filter: QueryFilter<FleetVehicleContractDoc>,
   ): Promise<FleetVehicleContractTotalsDto> {
     const pipeline: PipelineStage[] = [
       { $match: this.baseFilter(undefined, filter) },
@@ -199,14 +199,14 @@ class FleetVehicleContractRepository extends BaseRepository<FleetVehicleContract
   private async versioned(
     id: string,
     version: number,
-    extra: FilterQuery<FleetVehicleContractDoc>,
+    extra: QueryFilter<FleetVehicleContractDoc>,
     update: Record<string, unknown>,
   ): Promise<FleetVehicleContractDoc> {
     const updated = await this.model
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id), isDeleted: false, __v: version, ...extra },
         { ...update, $inc: { __v: 1 } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<FleetVehicleContractDoc>()
       .exec();
@@ -278,7 +278,7 @@ class FleetVehicleContractRepository extends BaseRepository<FleetVehicleContract
           },
           $inc: { __v: 1 },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<FleetVehicleContractDoc>()
       .exec();

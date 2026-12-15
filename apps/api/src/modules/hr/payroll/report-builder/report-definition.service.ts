@@ -16,7 +16,7 @@ import {
   type PayrollReportDefinitionDto,
   type Paginated,
 } from '@ecms/contracts';
-import { type FilterQuery } from 'mongoose';
+import { type QueryFilter } from 'mongoose';
 import { auditService } from '../../../../platform/audit';
 import { assertColumnsValid } from './report-row';
 import { reportDefinitionRepository } from './report-definition.repository';
@@ -155,7 +155,7 @@ class ReportDefinitionService {
       filter.$or = [{ 'name.ar': pattern }, { 'name.en': pattern }];
     }
     return reportDefinitionRepository.list({
-      filter: filter as FilterQuery<ReportDefinitionDoc>,
+      filter: filter as QueryFilter<ReportDefinitionDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,

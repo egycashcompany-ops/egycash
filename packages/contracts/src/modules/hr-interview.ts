@@ -6,6 +6,7 @@
 // and per-interviewer evaluations (domain model: an interviewer evaluates at most once per
 // round). Scope is Stage 3 only: nothing here describes Job Offer (Stage 4) or later.
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import {
   objectId,
   LocalizedStringSchema,
@@ -84,7 +85,7 @@ export const CreateInterviewStageSchema = z
     key: z.string().regex(/^[a-z][a-zA-Z0-9.]{1,49}$/),
     name: LocalizedStringSchema,
     /** 1-based position in the interview sequence; must be unique among active stages. */
-    order: z.number().int().min(1).max(20),
+    order: zod3Number().check(integer()).min(1).max(20),
     mode: InterviewStageModeSchema.optional(),
   })
   .strict();
@@ -93,10 +94,10 @@ export type CreateInterviewStage = z.infer<typeof CreateInterviewStageSchema>;
 export const UpdateInterviewStageSchema = z
   .object({
     name: LocalizedStringSchema.optional(),
-    order: z.number().int().min(1).max(20).optional(),
+    order: zod3Number().check(integer()).min(1).max(20).optional(),
     active: z.boolean().optional(),
     mode: InterviewStageModeSchema.optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateInterviewStage = z.infer<typeof UpdateInterviewStageSchema>;
@@ -129,8 +130,8 @@ export const ScheduleInterviewSchema = z
      * the reassign-panel action. Defaults to an empty committee.
      */
     interviewerIds: z.array(objectId()).max(20).default([]),
-    location: z.string().max(200).optional(),
-    notes: z.string().max(2000).optional(),
+    location: z.string().check(utf16Max(200)).optional(),
+    notes: z.string().check(utf16Max(2000)).optional(),
   })
   .strict();
 export type ScheduleInterview = z.infer<typeof ScheduleInterviewSchema>;
@@ -148,8 +149,8 @@ export const StartInterviewSchema = z
     stageId: objectId(),
     /** Optional co-interviewers; the caller is always on the panel regardless. */
     interviewerIds: z.array(objectId()).max(20).default([]),
-    location: z.string().max(200).optional(),
-    notes: z.string().max(2000).optional(),
+    location: z.string().check(utf16Max(200)).optional(),
+    notes: z.string().check(utf16Max(2000)).optional(),
   })
   .strict();
 export type StartInterview = z.infer<typeof StartInterviewSchema>;
@@ -159,7 +160,7 @@ export type StartInterview = z.infer<typeof StartInterviewSchema>;
  * `startedBy` server-side and adding the caller to the panel if they are not already on it.
  */
 export const StartScheduledInterviewSchema = z
-  .object({ version: z.number().int().min(0) })
+  .object({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type StartScheduledInterview = z.infer<typeof StartScheduledInterviewSchema>;
 
@@ -167,8 +168,8 @@ export type StartScheduledInterview = z.infer<typeof StartScheduledInterviewSche
 export const RescheduleInterviewSchema = z
   .object({
     scheduledAt: z.coerce.date(),
-    reason: z.string().max(500).optional(),
-    version: z.number().int().min(0),
+    reason: z.string().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type RescheduleInterview = z.infer<typeof RescheduleInterviewSchema>;
@@ -180,7 +181,7 @@ export type RescheduleInterview = z.infer<typeof RescheduleInterviewSchema>;
 export const ReassignInterviewPanelSchema = z
   .object({
     interviewerIds: z.array(objectId()).min(1).max(20),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type ReassignInterviewPanel = z.infer<typeof ReassignInterviewPanelSchema>;
@@ -189,16 +190,16 @@ export type ReassignInterviewPanel = z.infer<typeof ReassignInterviewPanelSchema
 export const SkipInterviewerSchema = z
   .object({
     interviewerId: objectId(),
-    reason: z.string().max(500).optional(),
-    version: z.number().int().min(0),
+    reason: z.string().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type SkipInterviewer = z.infer<typeof SkipInterviewerSchema>;
 
 export const CancelInterviewSchema = z
   .object({
-    reason: z.string().min(1).max(500),
-    version: z.number().int().min(0),
+    reason: z.string().min(1).check(utf16Max(500)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type CancelInterview = z.infer<typeof CancelInterviewSchema>;
@@ -212,9 +213,9 @@ export type CancelInterview = z.infer<typeof CancelInterviewSchema>;
 export const SubmitInterviewEvaluationSchema = z
   .object({
     recommendation: InterviewRecommendationSchema,
-    rating: z.number().int().min(1).max(5).optional(),
-    notes: z.string().max(2000).optional(),
-    version: z.number().int().min(0),
+    rating: zod3Number().check(integer()).min(1).max(5).optional(),
+    notes: z.string().check(utf16Max(2000)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type SubmitInterviewEvaluation = z.infer<typeof SubmitInterviewEvaluationSchema>;
@@ -229,8 +230,8 @@ export type SubmitInterviewEvaluation = z.infer<typeof SubmitInterviewEvaluation
 export const DecideInterviewSchema = z
   .object({
     outcome: InterviewDecisionSchema,
-    notes: z.string().max(2000).optional(),
-    version: z.number().int().min(0),
+    notes: z.string().check(utf16Max(2000)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type DecideInterview = z.infer<typeof DecideInterviewSchema>;
@@ -249,7 +250,7 @@ export const ListInterviewsQuerySchema = PaginationQuerySchema.extend({
   scheduledTo: z.coerce.date().optional(),
   /** Include rounds belonging to superseded attempts (default false for queues). */
   includeSuperseded: z.coerce.boolean().default(false),
-  search: z.string().max(200).optional(),
+  search: z.string().check(utf16Max(200)).optional(),
 }).strict();
 export type ListInterviewsQuery = z.infer<typeof ListInterviewsQuerySchema>;
 
@@ -270,7 +271,7 @@ export const BulkInterviewsSchema = BulkRequestBaseSchema.extend({
   action: BulkInterviewActionSchema,
   /** Required for `reassignPanel`; ignored otherwise. */
   interviewerIds: z.array(objectId()).max(20).optional(),
-  notes: z.string().max(2000).optional(),
+  notes: z.string().check(utf16Max(2000)).optional(),
 })
   .strict()
   .refine((v) => v.action !== 'cancel' || (v.reason !== undefined && v.reason.length > 0), {
@@ -292,8 +293,8 @@ export const BulkScheduleInterviewsSchema = z
     stageId: objectId(),
     scheduledAt: z.coerce.date(),
     interviewerIds: z.array(objectId()).max(20).default([]),
-    location: z.string().max(200).optional(),
-    notes: z.string().max(2000).optional(),
+    location: z.string().check(utf16Max(200)).optional(),
+    notes: z.string().check(utf16Max(2000)).optional(),
   })
   .strict();
 export type BulkScheduleInterviews = z.infer<typeof BulkScheduleInterviewsSchema>;
@@ -313,7 +314,7 @@ export const QuickDecideInterviewsSchema = z
     applicantIds: z.array(objectId()).min(1).max(200),
     stageId: objectId(),
     outcome: InterviewDecisionSchema,
-    notes: z.string().max(2000).optional(),
+    notes: z.string().check(utf16Max(2000)).optional(),
   })
   .strict();
 export type QuickDecideInterviews = z.infer<typeof QuickDecideInterviewsSchema>;
@@ -323,7 +324,7 @@ export const BulkStartInterviewsSchema = z
   .object({
     applicantIds: z.array(objectId()).min(1).max(200),
     stageId: objectId(),
-    location: z.string().max(200).optional(),
+    location: z.string().check(utf16Max(200)).optional(),
   })
   .strict();
 export type BulkStartInterviews = z.infer<typeof BulkStartInterviewsSchema>;
@@ -414,14 +415,14 @@ export const InterviewEventPayloadV1 = z.object({
   interviewId: objectId(),
   applicantId: objectId(),
   applicantCode: z.string(),
-  stageOrder: z.number().int(),
+  stageOrder: zod3Number().check(integer()),
 });
 
 export const InterviewStartedPayloadV1 = z.object({
   interviewId: objectId(),
   applicantId: objectId(),
   applicantCode: z.string(),
-  stageOrder: z.number().int(),
+  stageOrder: zod3Number().check(integer()),
   startedBy: objectId(),
   startedAt: z.coerce.date(),
 });
@@ -430,7 +431,7 @@ export const InterviewDecidedPayloadV1 = z.object({
   interviewId: objectId(),
   applicantId: objectId(),
   applicantCode: z.string(),
-  stageOrder: z.number().int(),
+  stageOrder: zod3Number().check(integer()),
   outcome: InterviewDecisionSchema,
   /** True when this was the final configured stage — the applicant cleared all interviews. */
   finalStage: z.boolean(),

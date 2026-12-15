@@ -12,7 +12,9 @@
 // gives it to a person when the first folder is shared with them and takes it back when the last one
 // is no longer (§4.2). What a reader sees is decided by the folders' lists, never by the key.
 import { z } from 'zod';
+import { integer, utf16Max, zod3CoercedNumber } from '../common/zod-compat.js';
 import { PaginationQuerySchema, objectId } from '../common/index.js';
+import { type LocalizedString } from '../common/localized.js';
 
 // ── Files: what may be kept, and how large (§5) ─────────────────────────────
 
@@ -76,10 +78,14 @@ export const ComplianceNameSchema = z
   .string()
   .trim()
   .min(1)
-  .max(150)
+  .check(utf16Max(150))
   .refine((name) => !/[\r\n]/.test(name), { message: 'a name is one line' });
 
-/** Who a folder is shown to: user accounts, at most 500, each named once. */
+/**
+ * Who a folder is shown to: EMPLOYEES, at most 500, each named once. An employee, not a login —
+ * «كل الموظفين يظهروا»: one with no active account may be named, and sees the folder from the day
+ * their account is created or switched on, with nobody saving the folder again.
+ */
 const viewerIds = z
   .array(objectId())
   .max(500)
@@ -87,22 +93,34 @@ const viewerIds = z
     message: 'a person is named once',
   });
 
-const version = z.coerce.number().int().min(0);
+const version = zod3CoercedNumber().check(integer()).min(0);
 
-// ── People — the accounts a folder may be shared with (§4.3) ────────────────
+// ── People — the employees a folder may be shared with (§4.3) ───────────────
 
-/** One person as the sharing picker and a folder's list name them. */
+/** One person as the sharing picker and a folder's list name them: an employee of the company. */
 export interface CompliancePersonDto {
-  userId: string;
-  name: { ar: string; en: string };
-  /** The login the person signs in with — the employee code for most staff. */
-  username: string | null;
-  /** False for an account that is no longer active: it stays on a list until it is taken off. */
-  isActive: boolean;
+  employeeId: string;
+  /** The employee code, written left to right beside the name. */
+  code: string;
+  /** The name HR keeps (Arabic). */
+  name: string;
+  /**
+   * The job title HR placed them in, as the organization catalogue names it — shown with the name
+   * («عايز أزود المسمي الوظيفى لكل أسم بيظهر»). Null when none is on file.
+   */
+  jobTitle: LocalizedString | null;
+  /**
+   * True while the employee has a login linked to them whose status is active — the only way the
+   * folder reaches them. False with no login, a login not yet activated, or one suspended: they
+   * stay on the list and see the folder once the account is active.
+   */
+  hasActiveAccount: boolean;
+  /** False once the employee has left the company: they stay on a list until taken off it. */
+  isEmployed: boolean;
 }
 
 export const ListCompliancePeopleQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().check(utf16Max(100)).optional(),
 }).strict();
 export type ListCompliancePeopleQuery = z.infer<typeof ListCompliancePeopleQuerySchema>;
 
@@ -129,14 +147,14 @@ export interface ComplianceFolderDto {
 }
 
 export const ListComplianceFoldersQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().check(utf16Max(100)).optional(),
 }).strict();
 export type ListComplianceFoldersQuery = z.infer<typeof ListComplianceFoldersQuerySchema>;
 
 export const CreateComplianceFolderSchema = z
   .object({
     name: ComplianceNameSchema,
-    viewerUserIds: viewerIds.default([]),
+    viewerEmployeeIds: viewerIds.default([]),
   })
   .strict();
 export type CreateComplianceFolder = z.infer<typeof CreateComplianceFolderSchema>;
@@ -145,11 +163,11 @@ export type CreateComplianceFolder = z.infer<typeof CreateComplianceFolderSchema
 export const UpdateComplianceFolderSchema = z
   .object({
     name: ComplianceNameSchema.optional(),
-    viewerUserIds: viewerIds.optional(),
+    viewerEmployeeIds: viewerIds.optional(),
     version,
   })
   .strict()
-  .refine((body) => body.name !== undefined || body.viewerUserIds !== undefined, {
+  .refine((body) => body.name !== undefined || body.viewerEmployeeIds !== undefined, {
     message: 'nothing to change',
   });
 export type UpdateComplianceFolder = z.infer<typeof UpdateComplianceFolderSchema>;
@@ -188,7 +206,7 @@ export interface ComplianceDocumentDto {
 }
 
 export const ListComplianceDocumentsQuerySchema = PaginationQuerySchema.extend({
-  pageSize: z.coerce.number().int().min(1).max(100).default(100),
+  pageSize: zod3CoercedNumber().check(integer()).min(1).max(100).default(100),
 }).strict();
 export type ListComplianceDocumentsQuery = z.infer<typeof ListComplianceDocumentsQuerySchema>;
 

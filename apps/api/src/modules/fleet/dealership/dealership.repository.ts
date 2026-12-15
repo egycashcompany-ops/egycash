@@ -1,4 +1,4 @@
-import { Types, type FilterQuery, type PipelineStage } from 'mongoose';
+import { Types, type QueryFilter, type PipelineStage } from 'mongoose';
 import { type FleetDealershipTotalsDto } from '@ecms/contracts';
 import { BaseRepository, type ListParams } from '../../../shared/base/base.repository';
 import { VEHICLE_CODE_SORT } from '../vehicles/vehicle.repository';
@@ -28,15 +28,17 @@ class FleetDealershipRepository extends BaseRepository<FleetDealershipInvoiceDoc
     workKind?: string | undefined;
     from?: Date | undefined;
     to?: Date | undefined;
-  }): FilterQuery<FleetDealershipInvoiceDoc> {
-    const clauses: FilterQuery<FleetDealershipInvoiceDoc>[] = [];
+  }): QueryFilter<FleetDealershipInvoiceDoc> {
+    const clauses: QueryFilter<FleetDealershipInvoiceDoc>[] = [];
     if (query.vehicleIds !== undefined) {
       clauses.push(byVehicleOrBookCode(query.vehicleIds, query.vehicleCodes));
     }
     if (query.pending !== undefined) {
       clauses.push({ invoiceAmount: query.pending ? null : { $ne: null } });
     }
-    if (query.workKind !== undefined) clauses.push({ workKind: query.workKind });
+    if (query.workKind !== undefined) {
+      clauses.push({ workKind: query.workKind } as QueryFilter<FleetDealershipInvoiceDoc>);
+    }
     if (query.from !== undefined) clauses.push({ outDate: { $gte: query.from } });
     if (query.to !== undefined) clauses.push({ outDate: { $lte: query.to } });
     return clauses.length === 0 ? {} : { $and: clauses };
@@ -65,7 +67,7 @@ class FleetDealershipRepository extends BaseRepository<FleetDealershipInvoiceDoc
    * filter reads it (no amount yet); every recorded amount is summed, «ملاكي» or not — the invoice
    * is the dealership's figure as entered, never the custody fund's.
    */
-  async totals(filter: FilterQuery<FleetDealershipInvoiceDoc>): Promise<FleetDealershipTotalsDto> {
+  async totals(filter: QueryFilter<FleetDealershipInvoiceDoc>): Promise<FleetDealershipTotalsDto> {
     const pipeline: PipelineStage[] = [
       { $match: this.baseFilter(undefined, filter) },
       {

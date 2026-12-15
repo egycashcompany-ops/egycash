@@ -1,5 +1,5 @@
 // Data access only (ADR-003).
-import { type FilterQuery } from 'mongoose';
+import { type QueryFilter } from 'mongoose';
 import { type ListContractTemplatesQuery, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { ContractTemplateModel, type ContractTemplateDoc } from './contract-template.model';
@@ -41,7 +41,7 @@ class ContractTemplateRepository extends BaseRepository<ContractTemplateDoc> {
   }
 
   async listPage(query: ListContractTemplatesQuery): Promise<Paginated<ContractTemplateDoc>> {
-    const filter: FilterQuery<ContractTemplateDoc> = {};
+    const filter: QueryFilter<ContractTemplateDoc> = {};
     if (query.language !== undefined) filter.language = query.language;
     if (query.contractTypeId !== undefined) filter.contractTypeId = query.contractTypeId;
     if (query.status !== undefined) filter.status = query.status;

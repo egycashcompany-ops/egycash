@@ -53,7 +53,7 @@ import {
   UsersIcon,
 } from '../../../shared/ui/icons';
 import { cn } from '../../../shared/lib/cn';
-import { formatDate, formatNumber, localized } from '../../../shared/lib/format';
+import { formatDate, formatNumber, localized, withLatinFigures } from '../../../shared/lib/format';
 import * as api from '../api/it-api';
 import { useItBranchOptions, useItCatalog, useItConsumables } from '../api/it-queries';
 import { ItCatalogSelect } from '../components/ItCatalogSelect';
@@ -182,29 +182,34 @@ export const ConsumablesPage = (): JSX.Element => {
   const allRows = () => gatherRegister(params, api.listConsumables);
   const toExcel = async (): Promise<void> => {
     const all = await allRows();
-    saveSheet({
-      name: t('it.nav.consumables'),
-      serialHeader: t('it.export.serial'),
-      header: consumableRegisterHeader(t),
-      rows: all.map((row) => consumableRegisterLine(row, exportContext, '')),
-    });
+    // A file is Latin for everyone, whoever makes it (`withLatinFigures`).
+    withLatinFigures(() =>
+      saveSheet({
+        name: t('it.nav.consumables'),
+        serialHeader: t('it.export.serial'),
+        header: consumableRegisterHeader(t),
+        rows: all.map((row) => consumableRegisterLine(row, exportContext, '')),
+      }),
+    );
   };
   const toPdf = (): Promise<boolean> =>
     printItRegister(async () => {
       const all = await allRows();
-      const subtitle = consumableRegisterSubtitle(t, {
-        ...consumableRegisterFilters({
-          active,
-          typeId,
-          typeName,
-          branchId,
-          branchName,
-          belowMin,
-          search,
-        }),
-        asOf: formatDate(new Date().toISOString(), locale),
+      return withLatinFigures(() => {
+        const subtitle = consumableRegisterSubtitle(t, {
+          ...consumableRegisterFilters({
+            active,
+            typeId,
+            typeName,
+            branchId,
+            branchName,
+            belowMin,
+            search,
+          }),
+          asOf: formatDate(new Date().toISOString(), locale),
+        });
+        return consumableRegisterReport(all, exportContext, subtitle);
       });
-      return consumableRegisterReport(all, exportContext, subtitle);
     }, t('it.export.preparing'));
 
   const actionButton =

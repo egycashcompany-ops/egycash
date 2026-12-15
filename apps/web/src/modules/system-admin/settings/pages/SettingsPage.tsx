@@ -47,6 +47,7 @@ import {
   type SettingDepartmentModel,
 } from '../lib/settings-view';
 import { useRememberedFilters } from '../../../../shared/lib/useRememberedFilters';
+import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 
 /** Remembered across visits: this screen's filters. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = [
@@ -56,11 +57,14 @@ const REMEMBERED_FILTERS = [
 
 // A count is a bare figure in a pill, as on the tabs: «1 settings» and «2 إعداد» are what a
 // counted noun gets wrong, and the figure needs no noun beside a heading that already names it.
-const CountPill = ({ count }: { count: number }): JSX.Element => (
-  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-    {count}
-  </span>
-);
+const CountPill = ({ count }: { count: number }): JSX.Element => {
+  const numeral = useReaderNumeral();
+  return (
+    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+      {numeral(count)}
+    </span>
+  );
+};
 
 const tabClass = (selected: boolean): string =>
   cn(
@@ -72,6 +76,7 @@ const tabClass = (selected: boolean): string =>
 
 export const SettingsPage = (): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const can = useCan();
   const canEdit = can('setting.edit');
   const textOf = useSettingText();
@@ -152,7 +157,7 @@ export const SettingsPage = (): JSX.Element => {
                 onClick={() => setParam('dept', '')}
               >
                 {t('systemAdmin.settings.departments.all')}
-                <span className="text-xs text-slate-500 dark:text-slate-400">{countRows(searched)}</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">{numeral(countRows(searched))}</span>
               </button>
               {groups.map((group) => (
                 <button
@@ -165,7 +170,7 @@ export const SettingsPage = (): JSX.Element => {
                 >
                   {t(`systemAdmin.settings.departments.${group.department}`)}
                   <span className="text-xs text-slate-500 dark:text-slate-400">
-                    {matchesIn(group.department)}
+                    {numeral(matchesIn(group.department))}
                   </span>
                 </button>
               ))}

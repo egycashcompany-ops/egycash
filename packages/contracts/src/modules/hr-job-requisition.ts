@@ -19,6 +19,7 @@
 // here would be enforced on real hiring. The decisions are in
 // docs/12-planning/job-requisition-design.md.
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { PaginationQuerySchema, listQuery, objectId } from '../common/index.js';
 
 /**
@@ -71,8 +72,8 @@ export const JobRequisitionPlacementSchema = z
 export type JobRequisitionPlacement = z.infer<typeof JobRequisitionPlacementSchema>;
 
 export const CreateJobRequisitionSchema = JobRequisitionPlacementSchema.extend({
-  quantity: z.number().int().min(1).max(999),
-  reason: z.string().trim().min(1).max(2000),
+  quantity: zod3Number().check(integer()).min(1).max(999),
+  reason: z.string().trim().min(1).check(utf16Max(2000)),
   priority: JobRequisitionPrioritySchema.default('normal'),
   neededBy: z.coerce.date().nullish(),
 }).strict();
@@ -91,16 +92,18 @@ export const UpdateJobRequisitionSchema = z
     departmentId: objectId().optional(),
     branchId: objectId().optional(),
     sectionId: objectId().nullish(),
-    quantity: z.number().int().min(1).max(999).optional(),
-    reason: z.string().trim().min(1).max(2000).optional(),
+    quantity: zod3Number().check(integer()).min(1).max(999).optional(),
+    reason: z.string().trim().min(1).check(utf16Max(2000)).optional(),
     priority: JobRequisitionPrioritySchema.optional(),
     neededBy: z.coerce.date().nullish(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateJobRequisition = z.infer<typeof UpdateJobRequisitionSchema>;
 
-export const SubmitJobRequisitionSchema = z.object({ version: z.number().int().min(0) }).strict();
+export const SubmitJobRequisitionSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type SubmitJobRequisition = z.infer<typeof SubmitJobRequisitionSchema>;
 
 /**
@@ -112,8 +115,8 @@ export type SubmitJobRequisition = z.infer<typeof SubmitJobRequisitionSchema>;
 export const DecideJobRequisitionSchema = z
   .object({
     verdict: z.enum(['approve', 'reject']),
-    comment: z.string().trim().min(1).max(2000).nullish(),
-    version: z.number().int().min(0),
+    comment: z.string().trim().min(1).check(utf16Max(2000)).nullish(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type DecideJobRequisition = z.infer<typeof DecideJobRequisitionSchema>;
@@ -127,8 +130,8 @@ export type DecideJobRequisition = z.infer<typeof DecideJobRequisitionSchema>;
  */
 export const CloseJobRequisitionSchema = z
   .object({
-    reason: z.string().trim().min(1).max(2000),
-    version: z.number().int().min(0),
+    reason: z.string().trim().min(1).check(utf16Max(2000)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type CloseJobRequisition = z.infer<typeof CloseJobRequisitionSchema>;
@@ -141,7 +144,7 @@ export const ListJobRequisitionsQuerySchema = PaginationQuerySchema.extend({
   branchId: objectId().optional(),
   jobTitleId: objectId().optional(),
   priority: listQuery(JobRequisitionPrioritySchema),
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
 }).strict();
 export type ListJobRequisitionsQuery = z.infer<typeof ListJobRequisitionsQuerySchema>;
 
@@ -212,7 +215,7 @@ export const JobRequisitionSubmittedPayloadV1 = z
     requisitionId: objectId(),
     code: z.string(),
     departmentId: objectId(),
-    quantity: z.number().int().min(1),
+    quantity: zod3Number().check(integer()).min(1),
   })
   .strict();
 
@@ -230,7 +233,7 @@ export const JobRequisitionFilledPayloadV1 = z
   .object({
     requisitionId: objectId(),
     code: z.string(),
-    quantity: z.number().int().min(1),
+    quantity: zod3Number().check(integer()).min(1),
   })
   .strict();
 

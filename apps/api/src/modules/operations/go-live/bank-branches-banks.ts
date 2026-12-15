@@ -30,7 +30,12 @@
 // three of its names — is still the bank; without them the step would create «بنك مصر» beside «مصر»
 // and move the owner's branches onto a bank no shipment names.
 import { z } from 'zod';
-import { foldOperationsAreaName, tidyOperationsBranchName } from '@ecms/contracts';
+import {
+  foldOperationsAreaName,
+  tidyOperationsBranchName,
+  integer,
+  zod3Number,
+} from '@ecms/contracts';
 import { type BranchSheetRow } from '../bank-branches/import/read-branch-sheet';
 
 export const OPERATIONS_BRANCH_LOAD_BANK_KEYS = [
@@ -185,11 +190,11 @@ export const BankBranchesFileSchema = z
     source: text,
     bank: z.enum(OPERATIONS_BRANCH_LOAD_BANK_KEYS),
     /** The branch rows the reader read — `rows` and `leftOut` together. */
-    rowsRead: z.number().int().min(0),
+    rowsRead: zod3Number().check(integer()).min(0),
     leftOut: z.array(
       z
         .object({
-          row: z.number().int().min(1),
+          row: zod3Number().check(integer()).min(1),
           problem: z.literal('nameIsDate'),
           nameAsRead: text,
           code: text.nullable(),
@@ -200,7 +205,7 @@ export const BankBranchesFileSchema = z
     rows: z.array(
       z
         .object({
-          row: z.number().int().min(1),
+          row: zod3Number().check(integer()).min(1),
           name: text,
           code: text.nullable(),
           areaAr: text.nullable(),

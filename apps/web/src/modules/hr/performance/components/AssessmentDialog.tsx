@@ -23,6 +23,7 @@ import {
   useReturnPerformanceReview,
   useSubmitPerformanceReview,
 } from '../api/performance-queries';
+import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
 
 /** What the evaluator writes. Both texts required — an assessment with a blank half is unwritten. */
 const MIN_TEXT = 10;
@@ -38,6 +39,7 @@ export const AssessmentDialog = ({
   onClose: () => void;
 }): JSX.Element => {
   const t = useT();
+  const numeral = useReaderNumeral();
   const submit = useSubmitPerformanceReview();
   const sendBack = useReturnPerformanceReview();
   const finalize = useFinalizePerformanceReview();
@@ -144,7 +146,9 @@ export const AssessmentDialog = ({
           <p className="text-slate-600 dark:text-slate-300">
             {t(`performance.review.closedAs.${review.status}`)}
           </p>
-          {review.rating !== null && <p dir="ltr">{`${review.rating} / ${String(scaleMax)}`}</p>}
+          {review.rating !== null && (
+            <p dir="ltr">{`${numeral(review.rating)} / ${numeral(scaleMax)}`}</p>
+          )}
           {review.strengths !== null && <p>{review.strengths}</p>}
           {review.improvements !== null && <p>{review.improvements}</p>}
           {review.excusedReason !== null && <p>{review.excusedReason}</p>}
@@ -155,7 +159,7 @@ export const AssessmentDialog = ({
             <Field
               label={t('performance.review.rating')}
               required
-              hint={`${String(scaleMin)}–${String(scaleMax)}`}
+              hint={`${numeral(scaleMin)}–${numeral(scaleMax)}`}
             >
               <Input
                 type="number"

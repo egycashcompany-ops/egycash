@@ -58,7 +58,7 @@ import { FleetOdometerLogModel } from '../../src/modules/fleet/odometer/odometer
 import { FleetMaintenanceVisitModel } from '../../src/modules/fleet/maintenance/maintenance.model';
 import { FleetFuelCardModel } from '../../src/modules/fleet/fuel-cards/fuel-card.model';
 import { FleetViolationModel } from '../../src/modules/fleet/violations/violation.model';
-import { FleetReceiptModel } from '../../src/modules/fleet/receipts/receipt.model';
+import { FleetReceiptModel, type FleetReceiptDoc } from '../../src/modules/fleet/receipts/receipt.model';
 import { FleetCustodyMemoModel } from '../../src/modules/fleet/custody/custody-memo.model';
 import { FleetLicenseExpenseModel } from '../../src/modules/fleet/license-expenses/license-expense.model';
 
@@ -418,7 +418,7 @@ beforeAll(async () => {
     ...legacy,
     vehicleId: null,
     label: null,
-    company: 'wataniya',
+    company: 'wataniya' as const,
     name: `كارت ${n}`,
     number: `70459900${String(n).padStart(8, '0')}`,
     expiresAt: null,
@@ -466,7 +466,7 @@ beforeAll(async () => {
   ).id;
   const fine = {
     ...legacy,
-    kind: 'driver',
+    kind: 'driver' as const,
     violationTypeId: new Types.ObjectId(driverType),
     year: null,
     count: null,
@@ -1099,10 +1099,10 @@ describe('«العهدة» and «التراخيص والتجديدات» — the
     const receipt = (
       car: FleetVehicleDto,
       over: {
-        kind: string;
+        kind: FleetReceiptDoc['kind'];
         amount: number;
         memoId?: Types.ObjectId;
-        source?: string;
+        source?: FleetReceiptDoc['source'];
         _id?: Types.ObjectId;
       },
     ) => ({
@@ -1111,7 +1111,7 @@ describe('«العهدة» and «التراخيص والتجديدات» — the
       driverEmployeeId: null,
       driverName: 'سائق',
       cardId: null,
-      fuelType: over.kind === 'fuel' ? 'diesel' : null,
+      fuelType: over.kind === 'fuel' ? ('diesel' as const) : null,
       pricePerLitre: null,
       litres: null,
       odometer: null,
@@ -1119,7 +1119,7 @@ describe('«العهدة» and «التراخيص والتجديدات» — the
       image: null,
       deletedAt: null,
       date: day('2026-10-22'),
-      source: 'custody',
+      source: 'custody' as const,
       memoId: null,
       ...over,
     });

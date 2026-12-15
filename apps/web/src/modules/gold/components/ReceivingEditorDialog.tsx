@@ -42,10 +42,18 @@ import { EmployeePicker } from './EmployeePicker';
 import { VehiclePicker } from './VehiclePicker';
 import { metalOptions } from './gold-labels';
 import { useGoldCompanyOptions } from './useGoldCompanyOptions';
-import { fillColor, fillRatio, fmtWeightValue, todayInput, toDateInput } from '../lib/gold-format';
+import {
+  fillColor,
+  fillRatio,
+  fmtPercent,
+  fmtWeightValue,
+  todayInput,
+  toDateInput,
+} from '../lib/gold-format';
 import { printReceiptHtml } from '../lib/gold-print';
 import { parseImportFile } from './receiving-import';
 import { printReceiving } from '../api/gold-api';
+import { withLatinFigures } from '../../../shared/lib/format';
 
 interface Line {
   serialNumber: string;
@@ -264,11 +272,12 @@ const VaultImpact = ({
             >
               <div className="mb-1.5 flex items-center justify-between text-xs">
                 <span className="font-medium text-slate-700 dark:text-slate-200">
-                  {t('gold.common.drawerNumber', { number: drawer.number })}
+                  {t('gold.common.drawerNumber', { number: String(drawer.number) })}
                 </span>
                 {pct !== null && (
                   <span className={over ? 'text-red-600 dark:text-red-400' : 'text-slate-500'}>
-                    {pct}%{over ? ' ⚠' : ''}
+                    {fmtPercent(pct)}
+                    {over ? ' ⚠' : ''}
                   </span>
                 )}
               </div>
@@ -552,64 +561,67 @@ export const ReceivingEditorDialog = ({
     const vaultCodes = new Map(vaults.map((vault) => [vault.id, vault.code]));
     const delegate = (delegateId: string): string =>
       companyReps.data?.items.find((rep) => rep.id === delegateId)?.fullName ?? '—';
-    const meta: [string, string][] = [
-      [
-        t('gold.receiving.printCompany'),
-        companies.find((c) => c.value === companyId)?.label ?? '—',
-      ],
-      [
-        t('gold.receiving.companyDelegate'),
-        `${delegate(companyDelegateId)}${companyDelegateNationalId === '' ? '' : ` — ${companyDelegateNationalId}`}`,
-      ],
-      [
-        t('gold.receiving.storageDelegate'),
-        `${delegate(storageDelegateId)}${storageDelegateNationalId === '' ? '' : ` — ${storageDelegateNationalId}`}`,
-      ],
-      [t('gold.common.supervisor1'), supervisor1.name === '' ? '—' : supervisor1.name],
-      [t('gold.common.supervisor2'), supervisor2.name === '' ? '—' : supervisor2.name],
-      [
-        t('gold.receiving.printTransportedBy'),
-        deliveredByUs ? t('gold.receiving.printByUs') : t('gold.receiving.printByOwner'),
-      ],
-    ];
-    if (deliveredByUs) {
-      meta.push(
-        [t('gold.receiving.teamLeader'), leader.name === '' ? '—' : leader.name],
-        [t('gold.receiving.vehicle'), vehicle.plate === '' ? '—' : vehicle.plate],
-      );
-    }
-    meta.push(
-      [t('gold.receiving.printBarsCount'), String(lines.length)],
-      [t('gold.common.totalWeight'), t('gold.common.grams', { value: fmtWeightValue(total) })],
-    );
-    const ok = printReceiptHtml({
-      title: t('gold.receiving.printTitle'),
-      number: receiptNumber === '' ? t('gold.receiving.printDraft') : receiptNumber,
-      branch: existing?.branchName ?? '',
-      meta,
-      table: {
-        head: [
-          '#',
-          t('gold.receiving.printSerial'),
-          t('gold.receiving.metal'),
-          t('gold.common.purity'),
-          t('gold.common.weight'),
-          t('gold.receiving.printBefore'),
-          t('gold.receiving.printAfter'),
-          t('gold.common.vault'),
+    // A paper is Latin for everyone, whoever prints it: its lines are built inside the wrap.
+    const ok = withLatinFigures(() => {
+      const meta: [string, string][] = [
+        [
+          t('gold.receiving.printCompany'),
+          companies.find((c) => c.value === companyId)?.label ?? '—',
         ],
-        rows: lines.map((line, index) => [
-          index + 1,
-          line.serialNumber,
-          line.metalType,
-          line.purity,
-          line.weight,
-          line.weightBeforePacking,
-          line.weightAfterPacking,
-          vaultCodes.get(line.vaultId) ?? '—',
-        ]),
-      },
-      footer: notes,
+        [
+          t('gold.receiving.companyDelegate'),
+          `${delegate(companyDelegateId)}${companyDelegateNationalId === '' ? '' : ` — ${companyDelegateNationalId}`}`,
+        ],
+        [
+          t('gold.receiving.storageDelegate'),
+          `${delegate(storageDelegateId)}${storageDelegateNationalId === '' ? '' : ` — ${storageDelegateNationalId}`}`,
+        ],
+        [t('gold.common.supervisor1'), supervisor1.name === '' ? '—' : supervisor1.name],
+        [t('gold.common.supervisor2'), supervisor2.name === '' ? '—' : supervisor2.name],
+        [
+          t('gold.receiving.printTransportedBy'),
+          deliveredByUs ? t('gold.receiving.printByUs') : t('gold.receiving.printByOwner'),
+        ],
+      ];
+      if (deliveredByUs) {
+        meta.push(
+          [t('gold.receiving.teamLeader'), leader.name === '' ? '—' : leader.name],
+          [t('gold.receiving.vehicle'), vehicle.plate === '' ? '—' : vehicle.plate],
+        );
+      }
+      meta.push(
+        [t('gold.receiving.printBarsCount'), String(lines.length)],
+        [t('gold.common.totalWeight'), t('gold.common.grams', { value: fmtWeightValue(total) })],
+      );
+      return printReceiptHtml({
+        title: t('gold.receiving.printTitle'),
+        number: receiptNumber === '' ? t('gold.receiving.printDraft') : receiptNumber,
+        branch: existing?.branchName ?? '',
+        meta,
+        table: {
+          head: [
+            '#',
+            t('gold.receiving.printSerial'),
+            t('gold.receiving.metal'),
+            t('gold.common.purity'),
+            t('gold.common.weight'),
+            t('gold.receiving.printBefore'),
+            t('gold.receiving.printAfter'),
+            t('gold.common.vault'),
+          ],
+          rows: lines.map((line, index) => [
+            index + 1,
+            line.serialNumber,
+            line.metalType,
+            line.purity,
+            line.weight,
+            line.weightBeforePacking,
+            line.weightAfterPacking,
+            vaultCodes.get(line.vaultId) ?? '—',
+          ]),
+        },
+        footer: notes,
+      });
     });
     if (!ok) toast.error(t('gold.common.popupBlocked'));
   };

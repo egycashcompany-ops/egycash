@@ -37,6 +37,8 @@ import { FaceView } from '../components/PersonFace';
 import { TaskPeopleResults } from '../components/TaskPeoplePicker';
 import { EmployeeTasksPage } from './EmployeeTasksPage';
 import { EmployeeTaskPage } from './EmployeeTaskPage';
+import { formatNumber, formatPercent } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
 vi.mock('react-dom', async () => {
@@ -251,8 +253,8 @@ describe.each(LOCALES)('the board — %s', (locale) => {
     expect(columns).toEqual([...BOARD_COLUMNS]);
     const count = (status: string): string =>
       text(block(html, `data-column-count="${status}"`, 'span')).trim();
-    const digits = (n: number): string =>
-      new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US').format(n);
+    // The reader's digits («الأرقام»), Latin by default, through the shared helper.
+    const digits = (n: number): string => formatNumber(n, locale);
     expect(count('new')).toBe(digits(4));
     expect(count('inProgress')).toBe(digits(7));
     expect(count('confirmed')).toBe(digits(12));
@@ -780,8 +782,8 @@ describe.each(LOCALES)('the task page — %s', (locale) => {
 describe.each(LOCALES)('the people’s faces and first names (§13.2) — %s', (locale) => {
   const tr = (key: string, params?: Record<string, string | number>): string =>
     translate(locale, key, params);
-  const digits = (n: number): string =>
-    new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US').format(n);
+  // The reader's digits («الأرقام»), Latin by default, through the shared helper.
+  const digits = (n: number): string => formatNumber(n, locale);
 
   const FIVE = card({
     id: 't-5',
@@ -812,6 +814,22 @@ describe.each(LOCALES)('the people’s faces and first names (§13.2) — %s', (
     // The fourth and fifth are counted, not drawn.
     expect(text(one)).not.toContain(locale === 'ar' ? 'سامح' : 'Sameh');
     expect(text(block(one, 'data-card-more=""', 'li'))).toContain(`+${digits(2)}`);
+    expect(digits(2)).toBe('2');
+    // A reader who chose Arabic-Indic digits counts the rest in them, in Arabic.
+    const arabic = withReaderDigits('arab', () =>
+      text(
+        block(
+          block(
+            renderBoard(locale, MANAGER, { view: 'all' }, { ...BOARD, cards: [FIVE] }),
+            'data-task-card="t-5"',
+            'article',
+          ),
+          'data-card-more=""',
+          'li',
+        ),
+      ),
+    );
+    expect(arabic).toContain(locale === 'ar' ? '+٢' : '+2');
     // The full name and step stay for a screen reader and on hover.
     expect(one).toContain(
       `${locale === 'ar' ? 'هالة منير' : 'Hala Mounir'} — ${tr('it.employeeTasks.step.postponed')}`,
@@ -946,6 +964,64 @@ describe.each(LOCALES)('the people picker (§13.1) — %s', (locale) => {
     expect(html).not.toContain('data-task-people-unconfigured');
   });
 
+  it('marks the reader’s own row «أنت» — a creator may give a task to themselves (§14)', () => {
+    const html = (wrapResults: { userId: string; name: { ar: string; en: string } }[]): string =>
+      wrap(
+        locale,
+        MANAGER,
+        '/',
+        '/',
+        <TaskPeopleResults
+          pending={false}
+          answer={{
+            configured: true,
+            items: wrapResults.map((row, i) => ({ ...row, code: `01-0000${String(i)}` })),
+            meta: { page: 1, pageSize: 20, totalItems: wrapResults.length, totalPages: 1 },
+          }}
+          chosen={new Set()}
+          full={false}
+          onToggle={() => undefined}
+        />,
+        new QueryClient(),
+      );
+    const rows = html([
+      { userId: ME, name: { ar: 'سامي فؤاد', en: 'Sami Fouad' } },
+      { userId: 'u-2', name: { ar: 'هالة منير', en: 'Hala Mounir' } },
+    ]);
+    expect(rows.split('data-task-person-me=""').length - 1).toBe(1);
+    const mine = block(rows, 'aria-pressed="false"', 'button');
+    expect(text(mine)).toContain(locale === 'ar' ? 'سامي فؤاد' : 'Sami Fouad');
+    expect(text(mine)).toContain(tr('it.employeeTasks.people.you'));
+  });
+
+  it('leaves the reader out on an edit of a task someone else gave (§14)', () => {
+    const rows = wrap(
+      locale,
+      MANAGER,
+      '/',
+      '/',
+      <TaskPeopleResults
+        pending={false}
+        answer={{
+          configured: true,
+          items: [
+            { userId: ME, name: { ar: 'سامي فؤاد', en: 'Sami Fouad' }, code: '01-00000' },
+            { userId: 'u-2', name: { ar: 'هالة منير', en: 'Hala Mounir' }, code: '01-00001' },
+          ],
+          meta: { page: 1, pageSize: 20, totalItems: 2, totalPages: 1 },
+        }}
+        chosen={new Set()}
+        full={false}
+        onToggle={() => undefined}
+        offerSelf={false}
+      />,
+      new QueryClient(),
+    );
+    expect(rows).not.toContain(locale === 'ar' ? 'سامي فؤاد' : 'Sami Fouad');
+    expect(rows).not.toContain('data-task-person-me');
+    expect(text(rows)).toContain(locale === 'ar' ? 'هالة منير' : 'Hala Mounir');
+  });
+
   it('shows each person found with a face, the name and the code', () => {
     const html = results(MANAGER, true, [{ ar: 'هالة منير', en: 'Hala Mounir' }]);
     const row = block(html, 'aria-pressed="false"', 'button');
@@ -977,10 +1053,17 @@ describe.each(LOCALES)('the zoom of the full-size view (§13.3) — %s', (locale
     );
     expect(order.every((at) => at > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    const percent = new Intl.NumberFormat(locale === 'ar' ? 'ar-EG' : 'en-US').format(100);
+    // The reader's digits and percent sign («الأرقام»): «100%» by default, «١٠٠٪» for a reader
+    // who chose Arabic-Indic; the catalogue text writes no sign of its own.
+    const percent = formatPercent(100, locale);
     expect(text(block(tools, 'data-zoom-percent=""', 'output'))).toContain(
       tr('it.employeeTasks.zoom.percent', { percent }),
     );
+    expect(text(block(tools, 'data-zoom-percent=""', 'output'))).toContain('100');
+    const arabic = withReaderDigits('arab', () =>
+      text(block(block(view(), 'data-zoom-tools=""', 'div'), 'data-zoom-percent=""', 'output')),
+    );
+    expect(arabic).toContain(locale === 'ar' ? '١٠٠٪' : '100%');
     expect(block(tools, 'data-zoom-in=""', 'button')).toContain(
       `aria-label="${tr('it.employeeTasks.zoom.in')}"`,
     );

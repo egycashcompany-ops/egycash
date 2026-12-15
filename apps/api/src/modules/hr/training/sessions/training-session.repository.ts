@@ -5,7 +5,7 @@
 // there is no department axis to declare here and `training-scope-guards.spec.ts` says so, beside
 // the enrollment collection where the axis DOES belong. An undeclared field that ought to exist is
 // the silent widening P-SCOPE-1 and F-REQ-1 were each written to catch.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated, type TrainingSessionStatus } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -65,7 +65,7 @@ class TrainingSessionRepository extends BaseRepository<TrainingSessionDoc> {
     query: { page: number; pageSize: number; sortBy?: string | undefined; sortDir?: 'asc' | 'desc' | undefined },
     scope: ScopeSelector,
   ): Promise<Paginated<TrainingSessionDoc>> {
-    const clauses: FilterQuery<TrainingSessionDoc>[] = [];
+    const clauses: QueryFilter<TrainingSessionDoc>[] = [];
     if (f.status !== undefined && f.status.length > 0) clauses.push({ status: { $in: f.status } });
     if (f.courseId !== undefined) clauses.push({ courseId: new Types.ObjectId(f.courseId) });
     if (f.branchId !== undefined) clauses.push({ branchId: new Types.ObjectId(f.branchId) });

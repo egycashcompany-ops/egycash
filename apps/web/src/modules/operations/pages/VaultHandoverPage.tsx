@@ -79,7 +79,7 @@ import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { cn } from '../../../shared/lib/cn';
 import { errorMessage, hasError } from '../../../shared/lib/errors';
-import { formatAmount, formatNumber } from '../../../shared/lib/format';
+import { formatAmount, formatNumber, withLatinFigures } from '../../../shared/lib/format';
 import { pluralKey } from '../../../shared/lib/plural';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { Spinner } from '../../../shared/ui/Spinner';
@@ -289,25 +289,28 @@ export const VaultHandoverPage = (): JSX.Element => {
     load: readonly OperationsSecuredDistributionRowDto[],
   ): void => {
     try {
+      // A paper is Latin for everyone, whoever prints it — the record's words built inside too.
       printFleetReport(
-        vanLoadSheet({
-          t,
-          day,
-          // Round 33 — a record's sheet says it is one, and what was handed over.
-          record: isRecord
-            ? { handedOver: handedPhrase(vanHandoverRecord(load, handovers)) }
-            : null,
-          van,
-          looseNumber: looseNumberOf(van.crewAssignmentId),
-          crewPlanVisible: data?.crewPlanVisible ?? false,
-          rows: load,
-          bankNameOf,
-          currencyOf,
-          packagingOf,
-          amount: (value) => formatAmount(value, locale),
-          // Latin digits on paper, as its money: a sheet that mixes the two reads as two sources.
-          count: (value) => formatAmount(value, locale),
-        }),
+        withLatinFigures(() =>
+          vanLoadSheet({
+            t,
+            day,
+            // Round 33 — a record's sheet says it is one, and what was handed over.
+            record: isRecord
+              ? { handedOver: handedPhrase(vanHandoverRecord(load, handovers)) }
+              : null,
+            van,
+            looseNumber: looseNumberOf(van.crewAssignmentId),
+            crewPlanVisible: data?.crewPlanVisible ?? false,
+            rows: load,
+            bankNameOf,
+            currencyOf,
+            packagingOf,
+            amount: (value) => formatAmount(value, locale),
+            // Latin digits on paper, as its money: a sheet that mixes the two reads as two sources.
+            count: (value) => formatAmount(value, locale),
+          }),
+        ),
       );
     } catch {
       toast.error(t('operations.handover.popupBlocked'));

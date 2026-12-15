@@ -28,6 +28,8 @@ import { uiSlice } from '../../../store/uiSlice';
 import { translate } from '../../../platform/localization/i18n';
 import { listKey } from '../../../shared/lib/query-keys';
 import { SecurityEmployeesPage } from './SecurityEmployeesPage';
+import { formatDate } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 
 (globalThis as Record<string, unknown>).document ??= { body: {} };
 vi.mock('react-dom', async () => {
@@ -149,7 +151,34 @@ const render = (url = '/security/employees'): string => {
 
 const ar = (key: string): string => translate('ar', key);
 
+/**
+ * `code` is the heading of the column IMMEDIATELY after the one headed `name`.
+ *
+ * One rule for every security register («خليه عمود لوحده بعد الاسم في كل الجداول», 2026-12-13):
+ * a code inside the name's own cell, under it, or four columns away each answers a different
+ * question. Exactly one `<th` opens between the two headings — the code column's own.
+ */
+const headerFollows = (html: string, name: string, code: string): boolean => {
+  const head = html.slice(html.indexOf('<thead'), html.indexOf('</thead>'));
+  const nameAt = head.indexOf(name);
+  const codeAt = head.indexOf(code);
+  if (nameAt === -1 || codeAt === -1 || codeAt < nameAt) return false;
+  return head.slice(nameAt, codeAt).split('<th').length - 1 === 1;
+};
+
 describe('«بيانات الموظفين» — the columns', () => {
+  it('puts «كود الموظف» immediately after «اسم الموظف»', () => {
+    const html = render();
+    expect(
+      headerFollows(
+        html,
+        ar('security.employees.columns.name'),
+        ar('security.employees.columns.code'),
+      ),
+    ).toBe(true);
+    expect(html).toContain('0100412');
+  });
+
   it('puts «الإدارة» immediately before «الوظيفة»', () => {
     const html = render();
     const department = html.indexOf(ar('security.employees.columns.department'));
@@ -233,9 +262,14 @@ describe('«بيانات الموظفين» — the hire date', () => {
     expect(head.slice(hired)).not.toMatch(/<th\b/);
   });
 
-  it('prints the day on the row', () => {
-    // The register's own date formatting, the same the birth date gets.
-    expect(render()).toContain('٢٠١٩');
+  it('prints the day on the row, in the reader’s digits', () => {
+    // The register's own date formatting, the same the birth date gets: Latin by default,
+    // Arabic-Indic for a reader who chose them («الأرقام»).
+    const html = render();
+    expect(formatDate('2019-03-01', 'ar')).toContain('2019');
+    expect(html).toContain(formatDate('2019-03-01', 'ar'));
+    expect(html).not.toContain('٢٠١٩');
+    expect(withReaderDigits('arab', () => render())).toContain('٢٠١٩');
   });
 
   it('offers the two day boxes on the filter bar', () => {

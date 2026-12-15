@@ -5,6 +5,7 @@ import {
   type BatchCandidateDto,
   type BatchDocumentDto,
   type BatchItemDto,
+  type BatchManualEntryDto,
   type BatchPackageDto,
   type EvaluationBatchDto,
   type EvaluationBatchSummaryDto,
@@ -14,15 +15,25 @@ import { type ApplicantDoc } from '../applicants';
 import {
   type BatchDocument,
   type BatchItem,
+  type BatchManualEntry,
   type BatchPackage,
   type EvaluationBatchDoc,
 } from './evaluation-batch.model';
 
-const packageDto = (p: BatchPackage): BatchPackageDto => ({
+/** Every part of the ZIP, or the single file of a package built before there were parts. */
+const archiveIds = (p: BatchPackage): string[] => {
+  if (p.archiveFileIds !== undefined && p.archiveFileIds.length > 0) return p.archiveFileIds.map(String);
+  return p.archiveFileId === null ? [] : [String(p.archiveFileId)];
+};
+
+export const packageDto = (p: BatchPackage): BatchPackageDto => ({
   status: p.status,
   listPdfFileId: p.listPdfFileId === null ? null : String(p.listPdfFileId),
   archiveFileId: p.archiveFileId === null ? null : String(p.archiveFileId),
+  archiveFileIds: archiveIds(p),
   attachmentCount: p.attachmentCount,
+  omittedFiles: (p.omittedFiles ?? []).map(({ owner, fileName, reason }) => ({ owner, fileName, reason })),
+  archiveFailed: p.archiveFailed ?? false,
   builtAt: p.builtAt === null ? null : p.builtAt.toISOString(),
   error: p.error,
 });
@@ -53,6 +64,18 @@ const documentDto = (d: BatchDocument): BatchDocumentDto => ({
   applicantId: d.applicantId === null ? null : String(d.applicantId),
   uploadedBy: d.uploadedBy === null ? null : String(d.uploadedBy),
   uploadedAt: d.uploadedAt.toISOString(),
+});
+
+const manualEntryDto = (e: BatchManualEntry): BatchManualEntryDto => ({
+  id: String(e._id),
+  name: e.name,
+  position: e.position ?? null,
+  nationalIdMasked: maskNationalId(e.nationalId),
+  address: e.address,
+  motherName: e.motherName,
+  cardFileId: e.cardFileId == null ? null : String(e.cardFileId),
+  addedBy: e.addedBy == null ? null : String(e.addedBy),
+  addedAt: e.addedAt.toISOString(),
 });
 
 const summaryFields = (doc: EvaluationBatchDoc): EvaluationBatchSummaryDto => ({
@@ -90,6 +113,7 @@ export const toEvaluationBatchDto = (doc: EvaluationBatchDoc): EvaluationBatchDt
   ...summaryFields(doc),
   items: (doc.items ?? []).map(batchItemDto),
   returnedDocuments: (doc.returnedDocuments ?? []).map(documentDto),
+  manualEntries: (doc.manualEntries ?? []).map(manualEntryDto),
 });
 
 export const toBatchCandidateDto = (

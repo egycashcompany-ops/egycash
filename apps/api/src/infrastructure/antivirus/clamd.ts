@@ -38,6 +38,7 @@ export class ClamdError extends Error {
 
 const INSTREAM = Buffer.from('zINSTREAM\0', 'latin1');
 const PING = Buffer.from('zPING\0', 'latin1');
+const VERSION = Buffer.from('zVERSION\0', 'latin1');
 const END_OF_STREAM = Buffer.alloc(4);
 
 /** The daemon's one-line reply, as a verdict. Pure — the protocol tests run against this. */
@@ -125,6 +126,37 @@ export const pingClamd = async (options: ClamdOptions): Promise<boolean> => {
     return reply.trim() === 'PONG';
   } catch {
     return false;
+  }
+};
+
+/** How long the software check (/system/stack) waits for the daemon to say its version. */
+export const CLAMD_VERSION_TIMEOUT_MS = 5_000;
+
+/**
+ * Pure: the engine version out of a `VERSION` reply — `ClamAV 1.4.1/27470/Sat Dec 13 09:24:02 2026`
+ * is engine 1.4.1, signature database 27470. Null for anything else.
+ */
+export const parseClamdVersion = (reply: string): string | null =>
+  /^ClamAV\s+([0-9][^/\s]*)/.exec(reply.replace(/\0+$/, '').trim())?.[1] ?? null;
+
+/**
+ * The daemon's engine version, for the software page. Null when no scanner is configured (`null`
+ * options), or it does not answer within `CLAMD_VERSION_TIMEOUT_MS`. Never throws, like `pingClamd`.
+ */
+export const clamdVersion = async (
+  options: Omit<ClamdOptions, 'timeoutMs'> | null,
+): Promise<string | null> => {
+  if (options === null) return null;
+  try {
+    const reply = await exchange(
+      { ...options, timeoutMs: CLAMD_VERSION_TIMEOUT_MS },
+      async (socket) => {
+        socket.write(VERSION);
+      },
+    );
+    return parseClamdVersion(reply);
+  } catch {
+    return null;
   }
 };
 

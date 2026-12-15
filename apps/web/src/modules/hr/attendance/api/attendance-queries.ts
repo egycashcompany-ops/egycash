@@ -21,8 +21,10 @@ import {
   type RetryAttendanceQuarantine,
   type DiscardAttendanceQuarantine,
   type CreateAttendanceEnrollment,
+  type RecordStatusOfficerOutcome,
   type UpdateShift,
 } from '@ecms/contracts';
+import { ApiError } from '../../../../shared/lib/api-client';
 import { listKey } from '../../../../shared/lib/query-keys';
 import { type PeriodRange } from '../components/period';
 import * as api from './attendance-api';
@@ -45,6 +47,9 @@ const UNMATCHED = 'attendanceUnmatchedIds';
 const QUARANTINE = 'attendanceQuarantine';
 const BACKFILLS = 'attendanceBackfills';
 const DEVICES = 'attendanceDevices';
+const STATUS_GROUPS = 'attendanceStatusGroups';
+const STATUS_DAYS = 'attendanceStatusDays';
+const STATUS_LEAVE_TYPES = 'attendanceStatusLeaveTypes';
 
 export const useShifts = () =>
   useQuery({
@@ -373,6 +378,64 @@ export const useApproveOvertime = () => {
       void client.invalidateQueries({ queryKey: [MODULE, DAYS] });
       void client.invalidateQueries({ queryKey: [MODULE, MY_DAYS] });
       void client.invalidateQueries({ queryKey: [MODULE, EMPLOYEE_SUMMARY] });
+    },
+  });
+};
+
+// ── Status officers (attendance-status-officers-design.md §4.9, §6) ────────────
+
+/** The reader's groups: a handful, changed only on HR's settings tab. */
+export const useMyStatusOfficerGroups = () =>
+  useQuery({
+    queryKey: listKey(MODULE, STATUS_GROUPS, {}),
+    queryFn: api.listMyStatusOfficerGroups,
+    staleTime: 60_000,
+  });
+
+/**
+ * The officer's worklist. No realtime room carries it (§6): an officer joins none, so the list is
+ * kept fresh by asking — every minute while the tab is shown, and when the window comes back into
+ * focus, which the app's default leaves off and this page needs. A row someone else settled in
+ * between is refused by the server (409), never settled twice.
+ */
+export const useMyStatusOfficerDays = (params: Params) =>
+  useQuery({
+    queryKey: listKey(MODULE, STATUS_DAYS, params),
+    queryFn: () => api.listMyStatusOfficerDays(params),
+    placeholderData: (prev) => prev,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+  });
+
+/** The types «إجازة» may record for one member on one day — read only once «إجازة» is chosen. */
+export const useStatusOfficerLeaveTypes = (employeeId: string, date: string, enabled: boolean) =>
+  useQuery({
+    queryKey: listKey(MODULE, STATUS_LEAVE_TYPES, { employeeId, date }),
+    queryFn: () => api.listStatusOfficerLeaveTypes(employeeId, date),
+    enabled,
+  });
+
+/**
+ * Record an outcome. It rewrites the day, so every day cache moves with it, and a «إجازة» moves the
+ * leave caches (the request, the balance, the calendar). A 409 is a day somebody else settled since
+ * the list was read: the list is read again, so that row leaves it too. Having its own `onError`
+ * also keeps the global toast away — the dialog says the refusal itself, once.
+ */
+export const useRecordStatusOfficerOutcome = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: RecordStatusOfficerOutcome) => api.recordStatusOfficerOutcome(body),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: [MODULE, STATUS_DAYS] });
+      invalidateDecisions(client);
+      void client.invalidateQueries({ queryKey: [MODULE, EMPLOYEE_PERIOD] });
+      void client.invalidateQueries({ queryKey: [MODULE, 'leave'] });
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void client.invalidateQueries({ queryKey: [MODULE, STATUS_DAYS] });
+      }
     },
   });
 };

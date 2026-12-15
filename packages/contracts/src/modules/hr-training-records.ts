@@ -17,6 +17,7 @@
 // labour and safety rule nobody has given, so nothing here consumes it: no sweep, no block, no
 // notification. Recording a fact is not enforcing a policy.
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 
 // ── Marking the room (D6) ───────────────────────────────────────────────────
@@ -35,8 +36,8 @@ export type TrainingAttendanceOutcome = z.infer<typeof TrainingAttendanceOutcome
 export const MarkTrainingAttendanceSchema = z
   .object({
     outcome: TrainingAttendanceOutcomeSchema,
-    note: z.string().trim().max(500).optional(),
-    version: z.number().int().min(0),
+    note: z.string().trim().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type MarkTrainingAttendance = z.infer<typeof MarkTrainingAttendanceSchema>;
@@ -50,7 +51,7 @@ export const MarkTrainingAttendanceBulkSchema = z
           .object({
             enrollmentId: objectId(),
             outcome: TrainingAttendanceOutcomeSchema,
-            version: z.number().int().min(0),
+            version: zod3Number().check(integer()).min(0),
           })
           .strict(),
       )
@@ -73,8 +74,8 @@ export type MarkTrainingAttendanceBulk = z.infer<typeof MarkTrainingAttendanceBu
 export const CompleteTrainingSessionSchema = z
   .object({
     completing: z.array(objectId()).max(500),
-    note: z.string().trim().max(1000).optional(),
-    version: z.number().int().min(0),
+    note: z.string().trim().check(utf16Max(1000)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type CompleteTrainingSession = z.infer<typeof CompleteTrainingSessionSchema>;
@@ -116,7 +117,7 @@ export const ListTrainingRecordsQuerySchema = PaginationQuerySchema.extend({
   employeeId: objectId().optional(),
   courseId: objectId().optional(),
   sessionId: objectId().optional(),
-  search: z.string().max(100).optional(),
+  search: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListTrainingRecordsQuery = z.infer<typeof ListTrainingRecordsQuerySchema>;
 
@@ -136,7 +137,7 @@ export type ListTrainingRecordsQuery = z.infer<typeof ListTrainingRecordsQuerySc
 export const AttachTrainingCertificateSchema = z
   .object({
     expiresAt: z.coerce.date().optional(),
-    note: z.string().trim().max(500).optional(),
+    note: z.string().trim().check(utf16Max(500)).optional(),
   })
   .strict();
 export type AttachTrainingCertificate = z.infer<typeof AttachTrainingCertificateSchema>;

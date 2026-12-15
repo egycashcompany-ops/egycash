@@ -27,6 +27,7 @@ import {
   atmReleaseVan,
   atmRowShortfall,
   atmSeatsOf,
+  atmSentRows,
   atmShortWords,
   atmVanChoices,
   atmWrongSlotOf,
@@ -164,6 +165,7 @@ const board = (over: Partial<AtmCrewBoardDto> = {}): AtmCrewBoardDto => ({
   sectors: [],
   directions: [],
   shiftTypes: [],
+  projection: null,
   ...over,
 });
 
@@ -911,6 +913,192 @@ describe('toAtmPlan — the content rule, the keys, `filedAs` sent back', () => 
   });
 });
 
+// §22 S14.4 — the save's rows, apart from the day's body: the board sends them in `toAtmPlan`, the
+// body checks and words a refusal over them (`atmCrewPlanIssues`, `atmPlanRefusal`).
+describe('atmSentRows — the rows «حفظ» sends, and their keys', () => {
+  const answered = board();
+  const rows = toAtmRows(answered);
+  const LOOSE = 'loose:r9000000000000000000a009';
+  /** `atmSentRows(draft)` is exactly `toAtmPlan(…, draft)`'s rows and keys. */
+  const sentAsPlanned = (draft: readonly AtmPlanRow[]) => {
+    const plan = toAtmPlan('2099-01-15', BRANCH, answered.version, answered.filedAs, draft);
+    const sent = atmSentRows(draft);
+    expect(sent.rows).toEqual(plan.body.rows);
+    expect(sent.keys).toEqual(plan.keys);
+    return sent;
+  };
+
+  it('a saved day', () => {
+    const sent = sentAsPlanned(rows);
+    expect(sent.keys).toHaveLength(5);
+  });
+
+  it('a day with van-less rows — a blank new one not sent, one with a field sent', () => {
+    const sent = sentAsPlanned([
+      ...rows,
+      vehiclelessAtmRow(2),
+      { ...vehiclelessAtmRow(3), plannedTime: '08:00' },
+    ]);
+    expect(sent.keys).not.toContain('new:2');
+    expect(sent.keys).toContain('new:3');
+  });
+
+  it('a day with an evening row', () => {
+    const sent = sentAsPlanned(addEvening(rows, `van:${V1}`, 1, TOKEN));
+    expect(sent.rows[sent.keys.indexOf('new:1')]).toMatchObject({
+      vehicleId: V1,
+      shift: 'evening',
+      pairToken: null,
+    });
+  });
+
+  it('a day with a van-less pair — its token sent while the pair is whole; a lone token as none', () => {
+    const paired = sentAsPlanned(addEvening(rows, LOOSE, 7, TOKEN));
+    expect(paired.rows[paired.keys.indexOf(LOOSE)]).toMatchObject({ pairToken: TOKEN });
+    expect(paired.rows[paired.keys.indexOf('new:7')]).toMatchObject({ pairToken: TOKEN });
+    const lone = sentAsPlanned(
+      rows.map((row) => (row.key === LOOSE ? { ...row, pairToken: TOKEN2 } : row)),
+    );
+    expect(lone.rows[lone.keys.indexOf(LOOSE)]).toMatchObject({ pairToken: null });
+  });
+});
+
+// §22 S14.5 (§22.9.1) — «يظهر لوحده زي الحركة»: on a day the branch never saved, the board's answer
+// carries the standing crew projected onto it, and the draft starts from it — the same keys as a
+// saved row's, no saved id, the colour as stored, no pair token (SC-2, SC-3).
+describe('toAtmRows — the standing crew on an unsaved day (§22.9.1)', () => {
+  const PV1 = 'v9000000000000000000b001'; // roster: a projected main row and evening row
+  const PV2 = 'v9000000000000000000b002'; // roster, in the workshop: a projected main row, blank
+  const PV3 = 'v9000000000000000000b003'; // off the roster, brought on: a «صباحي ومسائي» row
+  const PV4 = 'v9000000000000000000b004'; // off the roster, brought on: a main and an evening row
+  const SECTOR = 'z9000000000000000000b001';
+  const projected = (
+    vehicleId: string,
+    over: Partial<NonNullable<AtmCrewBoardDto['projection']>['rows'][number]> = {},
+  ): NonNullable<AtmCrewBoardDto['projection']>['rows'][number] => ({
+    vehicleId,
+    shift: 'morning',
+    sectorId: null,
+    direction: null,
+    plannedTime: null,
+    shiftTypeId: null,
+    rowColour: null,
+    leaderEmployeeId: null,
+    specialist1EmployeeId: null,
+    specialist2EmployeeId: null,
+    ...over,
+  });
+  const unsaved = board({
+    version: 0,
+    vans: [
+      van(PV1, 'ATM-T11'),
+      van(PV2, 'ATM-T12'),
+      van(PV3, 'ATM-T13', { onRoster: false, drivers: [] }),
+      van(PV4, 'ATM-T14', { onRoster: false, drivers: [] }),
+    ],
+    vehiclelessRows: [],
+    freeVans: [],
+    workshopVehicleIds: [PV2],
+    projection: {
+      rows: [
+        projected(PV1, { leaderEmployeeId: L1, sectorId: SECTOR, rowColour: 'teal' }),
+        projected(PV1, { shift: 'evening', specialist1EmployeeId: S1, rowColour: 'sky' }),
+        projected(PV2),
+        projected(PV3, { shift: 'both', leaderEmployeeId: L2, specialist2EmployeeId: S2 }),
+        projected(PV4, { specialist1EmployeeId: S3, plannedTime: '07:30' }),
+        projected(PV4, { shift: 'evening', direction: 'منطقة تجريبية' }),
+      ],
+      leftOff: [],
+    },
+  });
+  const rows = toAtmRows(unsaved);
+  const without = (draft: readonly AtmPlanRow[], key: string): readonly AtmPlanRow[] =>
+    discardAtmRow(draft, key);
+
+  it('draws each projected row under its van’s keys: no saved id, the colour as stored, no token', () => {
+    expect(rows.map((row) => row.key)).toEqual([
+      `van:${PV1}`,
+      `van:${PV1}:evening`,
+      `van:${PV2}`,
+      `van:${PV3}`,
+      `van:${PV4}`,
+      `van:${PV4}:evening`,
+    ]);
+    expect(rowOf(rows, `van:${PV1}`)).toMatchObject({
+      crewId: null,
+      shift: 'morning',
+      sectorId: SECTOR,
+      rowColour: 'teal',
+      pairToken: null,
+      onRoster: true,
+      slots: { captain: [L1], specialist1: [], specialist2: [] },
+    });
+    expect(rowOf(rows, `van:${PV1}:evening`)).toMatchObject({
+      crewId: null,
+      shift: 'evening',
+      rowColour: 'sky',
+      pairToken: null,
+      slots: { captain: [], specialist1: [S1], specialist2: [] },
+    });
+    expect(rowOf(rows, `van:${PV3}`)).toMatchObject({
+      crewId: null,
+      shift: 'both',
+      onRoster: false,
+      slots: { captain: [L2], specialist1: [], specialist2: [S2] },
+    });
+    expect(rowOf(rows, `van:${PV4}:evening`)).toMatchObject({
+      crewId: null,
+      direction: 'منطقة تجريبية',
+    });
+    expect(rows.every((row) => row.crewId === null && row.pairToken === null)).toBe(true);
+  });
+
+  it('an untouched projection counts no change, and rebases as any answer does', () => {
+    expect(atmChangeCount(rows, rows)).toBe(0);
+    expect(rebaseAtmDraft(rows, rows, toAtmRows(unsaved))).toEqual(toAtmRows(unsaved));
+  });
+
+  it('removing a projected row is a change: an off-roster van 1 (with its evening row 2), an evening row 1', () => {
+    expect(atmChangeCount(without(rows, `van:${PV3}`), rows)).toBe(1);
+    expect(atmChangeCount(without(rows, `van:${PV4}`), rows)).toBe(2);
+    expect(atmChangeCount(without(rows, `van:${PV1}:evening`), rows)).toBe(1);
+  });
+
+  it('removing every projected row counts one a row, and sends no row', () => {
+    const emptied = [
+      `van:${PV1}:evening`,
+      `van:${PV1}`,
+      `van:${PV2}`,
+      `van:${PV3}`,
+      `van:${PV4}`,
+    ].reduce(without, rows);
+    // PV2's projected row is blank (its seats withdrawn by the workshop): nothing to remove.
+    expect(atmChangeCount(emptied, rows)).toBe(5);
+    expect(atmSentRows(emptied).rows).toEqual([]);
+  });
+
+  it('a saved day counts as before: a row without a saved id gone is no change', () => {
+    const saved = toAtmRows(board());
+    expect(atmChangeCount(discardAtmRow(saved, `van:${V3}`), saved)).toBe(1);
+    expect(atmChangeCount(discardAtmRow(saved, `van:${V3}:evening`), saved)).toBe(1);
+  });
+
+  it('«حفظ» sends the projected rows without ids; a blank projected roster van’s main row is not sent', () => {
+    const plan = toAtmPlan('2099-01-15', BRANCH, unsaved.version, unsaved.filedAs, rows);
+    expect(plan.body.version).toBe(0);
+    expect(plan.keys).toEqual([
+      `van:${PV1}`,
+      `van:${PV1}:evening`,
+      `van:${PV3}`,
+      `van:${PV4}`,
+      `van:${PV4}:evening`,
+    ]);
+    for (const row of plan.body.rows) expect(row).not.toHaveProperty('id');
+    expect(plan.body.rows[0]).toMatchObject({ vehicleId: PV1, rowColour: 'teal', pairToken: null });
+    expect(atmCrewPlanIssues(plan.body.rows)).toEqual([]);
+  });
+});
+
 describe('rebaseAtmDraft — another desk’s answer under the draft', () => {
   const base = toAtmRows(board());
 
@@ -968,7 +1156,7 @@ describe('rebaseAtmDraft — another desk’s answer under the draft', () => {
 
 describe('atmPlanRefusal — every detail code, on its row and box', () => {
   const rows = toAtmRows(board());
-  const sent = toAtmPlan('2099-01-15', BRANCH, 4, [BRANCH], rows);
+  const sent = atmSentRows(rows);
   const name = (employeeId: string): string => `name:${employeeId}`;
   const vans = (vehicleId: string): string | null => (vehicleId === V2 ? 'ATM-T02' : null);
   const fail = (code: string, field: string, detailCode: string, message: string) =>
@@ -1063,10 +1251,94 @@ describe('atmPlanRefusal — every detail code, on its row and box', () => {
     },
   );
 
+  it.each(['0000', '٠٠', '-', ''])(
+    'a van whose Fleet code «%s» names nothing is named as the page names it — its plate — not by that code (second code review of §22)',
+    (fleetCode) => {
+      const byPlate = (vehicleId: string): string | null => (vehicleId === V2 ? 'ص ث 81' : null);
+      const refusal = atmPlanRefusal(
+        fail(
+          ErrorCodes.ATM_CREW_VEHICLE_REFUSED,
+          'body.rows.0.vehicleId',
+          'OTHER_BRANCH',
+          fleetCode,
+        ),
+        sent,
+        name,
+        byPlate,
+      );
+      expect(refusal).toMatchObject({
+        key: `van:${V2}`,
+        box: 'vehicle',
+        message: { key: 'atm.crew.refusal.vehicle.OTHER_BRANCH', vars: { code: 'ص ث 81' } },
+      });
+      // The page cannot name it either: the server's word stands.
+      expect(
+        atmPlanRefusal(
+          fail(ErrorCodes.ATM_CREW_VEHICLE_REFUSED, 'body.rows.0.vehicleId', 'NOT_ATM', fleetCode),
+          sent,
+          name,
+          () => null,
+        )?.message.vars,
+      ).toEqual({ code: fleetCode });
+    },
+  );
+
+  it('a van whose Fleet code names it keeps the server’s code', () => {
+    expect(
+      atmPlanRefusal(
+        fail(ErrorCodes.ATM_CREW_VEHICLE_REFUSED, 'body.rows.0.vehicleId', 'NOT_ATM', 'ATM-T92'),
+        sent,
+        name,
+        vans,
+      )?.message.vars,
+    ).toEqual({ code: 'ATM-T92' });
+  });
+
   it('a van Fleet does not know is named by the row’s van, not by the id', () => {
     expect(
       atmPlanRefusal(
         fail(ErrorCodes.ATM_CREW_VEHICLE_REFUSED, 'body.rows.0.vehicleId', 'NOT_ACTIVE', V2),
+        sent,
+        name,
+        vans,
+      )?.message.vars,
+    ).toEqual({ code: 'ATM-T02' });
+  });
+
+  // Third code review of §22 (2026-12-13): the board's TAKEN carries Fleet's code too (save step 9,
+  // and step 10's E11000) or, when Fleet does not know the car, its id — named as REFUSED names it.
+  it.each(['0000', '٠٠', '-', ''])(
+    'a van another branch holds whose Fleet code «%s» names nothing is named as the page names it — its plate — not by that code (third code review of §22)',
+    (fleetCode) => {
+      const byPlate = (vehicleId: string): string | null => (vehicleId === V2 ? 'ص ث 81' : null);
+      expect(
+        atmPlanRefusal(
+          fail(ErrorCodes.ATM_CREW_VEHICLE_TAKEN, 'body.rows.0.vehicleId', 'TAKEN', fleetCode),
+          sent,
+          name,
+          byPlate,
+        ),
+      ).toEqual({
+        key: `van:${V2}`,
+        box: 'vehicle',
+        message: { key: 'atm.crew.error.ATM_CREW_VEHICLE_TAKEN', vars: { code: 'ص ث 81' } },
+      });
+      // The page cannot name it either: the server's word stands.
+      expect(
+        atmPlanRefusal(
+          fail(ErrorCodes.ATM_CREW_VEHICLE_TAKEN, 'body.rows.0.vehicleId', 'TAKEN', fleetCode),
+          sent,
+          name,
+          () => null,
+        )?.message.vars,
+      ).toEqual({ code: fleetCode });
+    },
+  );
+
+  it('a van another branch holds that Fleet does not know is named by the row’s van, not by the id (third code review of §22)', () => {
+    expect(
+      atmPlanRefusal(
+        fail(ErrorCodes.ATM_CREW_VEHICLE_TAKEN, 'body.rows.0.vehicleId', 'TAKEN', V2),
         sent,
         name,
         vans,
@@ -1161,6 +1433,32 @@ describe('atmPlanRefusal — every detail code, on its row and box', () => {
       )?.message.key,
     ).toBe('atm.crew.refusal.OUT_OF_REACH');
     expect(atmPlanRefusal(new ApiError('INTERNAL', 'x', 500), sent, name, vans)).toBeNull();
+  });
+
+  // §22 S14.6 (§22.7.4) — the standing page's save words its refusals with the same function: the
+  // standing body's rows carry the board's field names, in the order `atmSentRows` sends them.
+  it('the standing page: its stale code in its own words, a refusal on its row and box', () => {
+    expect(
+      atmPlanRefusal(new ApiError(ErrorCodes.ATM_STANDING_CREW_STALE, 'x', 409), sent, name, vans),
+    ).toEqual({
+      key: null,
+      box: null,
+      message: { key: 'atm.crew.error.ATM_STANDING_CREW_STALE', vars: {} },
+    });
+    const standingSent = atmSentRows(toAtmRows(board()).filter((row) => row.vehicleId !== null));
+    expect(
+      atmPlanRefusal(
+        fail(ErrorCodes.ATM_CREW_PERSON_REFUSED, 'body.rows.1.leaderEmployeeId', 'NO_ROLE', L2),
+        standingSent,
+        name,
+        vans,
+      ),
+    ).toMatchObject({
+      key: standingSent.keys[1],
+      box: 'captain',
+      employeeId: L2,
+      message: { key: 'atm.crew.refusal.person.NO_ROLE', vars: { name: `name:${L2}` } },
+    });
   });
 });
 

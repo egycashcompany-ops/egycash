@@ -26,6 +26,9 @@ import {
   ShipmentReceiptImageCell,
   ShipmentReceiptImagePreviewDialog,
 } from './ShipmentReceiptImageCell';
+import { ZoomableImage } from '../../fleet/components/ZoomableImage';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
+import { formatPercent } from '../../../shared/lib/format';
 
 // The preview is a `Dialog`, portalled to the body; on the server the portal is the node itself.
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -291,5 +294,31 @@ describe('the receipt-image requests', () => {
     expect(vi.mocked(fetchBlob)).toHaveBeenCalledWith(PATH);
     await deleteShipmentReceiptImage('s-1');
     expect(vi.mocked(del)).toHaveBeenCalledWith(PATH);
+  });
+});
+
+// The preview's zoom readout is `ZoomableImage`'s DEFAULT path — the one Operations takes (every
+// Fleet viewer passes `latinFigures`). It writes the reader's percentage — digits and the sign of
+// the reader's number format («الأرقام»): «100%» under the default, Latin digits, and «١٠٠٪» for a
+// reader who chose Arabic-Indic. Fleet's own spec runs as the Arabic-Indic reader, so the default
+// is pinned here, where Operations' specs run as everyone does.
+describe('the preview’s zoom readout — in the reader’s digits', () => {
+  const readout = (markup: string): string => {
+    const at = markup.indexOf('data-zoom-level');
+    return markup.slice(markup.indexOf('>', at) + 1, markup.indexOf('</span>', at));
+  };
+  const viewer = (): string =>
+    render(
+      [VIEW],
+      <ZoomableImage src="blob:receipt" alt={ar('operations.shipment.receiptImage.title')} />,
+    );
+
+  it('reads «100%» by default, and «١٠٠٪» for a reader who chose Arabic-Indic', () => {
+    expect(readout(viewer())).toBe(
+      translate('ar', 'fleet.licenseImage.zoomLevel', { value: formatPercent(100, 'ar') }),
+    );
+    // The Latin percent format's own sign, with its LRM marks; the Arabic-Indic one's with ALM.
+    expect(readout(viewer())).toBe('100\u200E%\u200E');
+    expect(readout(withReaderDigits('arab', viewer))).toBe('١٠٠٪\u061C');
   });
 });

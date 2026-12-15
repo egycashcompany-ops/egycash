@@ -11,15 +11,15 @@ export const COMPLIANCE_NAME_MAX = 150;
 export const folderChanges = (
   folder: Pick<ComplianceFolderDto, 'name' | 'viewers'>,
   name: string,
-  viewerUserIds: readonly string[],
-): { name?: string; viewerUserIds?: string[] } | null => {
-  const changes: { name?: string; viewerUserIds?: string[] } = {};
+  viewerEmployeeIds: readonly string[],
+): { name?: string; viewerEmployeeIds?: string[] } | null => {
+  const changes: { name?: string; viewerEmployeeIds?: string[] } = {};
   const trimmed = name.trim();
   if (trimmed !== folder.name) changes.name = trimmed;
-  const before = folder.viewers.map((person) => person.userId).sort();
-  const after = [...viewerUserIds].sort();
+  const before = folder.viewers.map((person) => person.employeeId).sort();
+  const after = [...viewerEmployeeIds].sort();
   if (before.length !== after.length || before.some((id, i) => id !== after[i])) {
-    changes.viewerUserIds = [...viewerUserIds];
+    changes.viewerEmployeeIds = [...viewerEmployeeIds];
   }
   return Object.keys(changes).length === 0 ? null : changes;
 };
@@ -41,14 +41,14 @@ export const carryFolderEdits = (
   typed: { name: string; viewers: readonly CompliancePersonDto[] },
   fresh: Pick<ComplianceFolderDto, 'name' | 'viewers'>,
 ): { name: string; viewers: CompliancePersonDto[] } => {
-  const before = new Set(opened.viewers.map((person) => person.userId));
-  const now = new Set(typed.viewers.map((person) => person.userId));
+  const before = new Set(opened.viewers.map((person) => person.employeeId));
+  const now = new Set(typed.viewers.map((person) => person.employeeId));
   const removed = new Set([...before].filter((id) => !now.has(id)));
-  const added = typed.viewers.filter((person) => !before.has(person.userId));
-  const kept = fresh.viewers.filter((person) => !removed.has(person.userId));
-  const keptIds = new Set(kept.map((person) => person.userId));
+  const added = typed.viewers.filter((person) => !before.has(person.employeeId));
+  const kept = fresh.viewers.filter((person) => !removed.has(person.employeeId));
+  const keptIds = new Set(kept.map((person) => person.employeeId));
   return {
     name: typed.name.trim() === opened.name ? fresh.name : typed.name,
-    viewers: [...kept, ...added.filter((person) => !keptIds.has(person.userId))],
+    viewers: [...kept, ...added.filter((person) => !keptIds.has(person.employeeId))],
   };
 };

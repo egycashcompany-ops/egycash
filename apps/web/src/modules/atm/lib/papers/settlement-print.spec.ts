@@ -10,6 +10,13 @@ import {
   printSettlementPaper,
   settlementPaperWords,
 } from './settlement-print';
+import { translate } from '../../../../platform/localization/i18n';
+import { formatNumber, toReaderNumeral } from '../../../../shared/lib/format';
+import {
+  ARABIC_INDIC_FIGURE,
+  withReaderDigitsAsync,
+} from '../../../../shared/lib/reader-digits-fixture';
+import { formatPaperDate, formatTime12 } from '../settlement-dates';
 
 vi.mock('../../../../shared/lib/print-window', () => ({
   openPrintWindow: vi.fn(),
@@ -53,6 +60,32 @@ describe('printSettlementPaper', () => {
     expect(open).toHaveBeenCalledWith('جارٍ التحميل…');
     expect(write).toHaveBeenCalledWith(win, '<p>7</p>');
     expect(result).toEqual({ serial: 7 });
+  });
+
+  it('composes the paper Latin for a reader who chose Arabic-Indic — a paper is Latin for everyone', async () => {
+    // The Note's, the receipt's and the handover's figures come from the same helpers as the
+    // screens' — the day, the time, a count, a number param — and the paper is composed inside
+    // `withLatinFigures` (the owner's answer C of 8 December 2026).
+    const win = { close: vi.fn() } as unknown as Window;
+    open.mockReturnValue(win);
+    const compose = (dto: { serial: number }): string =>
+      [
+        formatPaperDate('2026-11-07', 'ar'),
+        formatTime12('21:30', 'ar'),
+        formatNumber(1250, 'ar'),
+        toReaderNumeral(dto.serial, 'ar'),
+        translate('ar', 'atm.settlement.bags.two', { count: 4 }),
+      ].join(' | ');
+    await withReaderDigitsAsync('arab', () =>
+      printSettlementPaper({
+        loading: '…',
+        load: () => Promise.resolve({ serial: 101 }),
+        compose,
+      }),
+    );
+    const paper = String(write.mock.calls[0]?.[1]);
+    expect(paper).toBe(compose({ serial: 101 }));
+    expect(paper).not.toMatch(ARABIC_INDIC_FIGURE);
   });
 
   it('a failed request closes the tab and rethrows', async () => {

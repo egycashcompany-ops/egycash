@@ -1,5 +1,5 @@
 // Refused-attempt data access (D13). Append-only: a create, two reads, and nothing else.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   type ListRefusedPunchAttemptsQuery,
   type MobilePunchKind,
@@ -42,7 +42,7 @@ class PunchAttemptRepository extends BaseRepository<PunchAttemptDoc> {
     query: ListRefusedPunchAttemptsQuery,
     scope: ScopeSelector,
   ): Promise<Paginated<PunchAttemptDoc>> {
-    const filter: FilterQuery<PunchAttemptDoc> = {};
+    const filter: QueryFilter<PunchAttemptDoc> = {};
     if (query.employeeId !== undefined) filter.employeeId = new Types.ObjectId(query.employeeId);
     if (query.reason !== undefined) filter.reason = query.reason;
     if (query.from !== undefined || query.to !== undefined) {

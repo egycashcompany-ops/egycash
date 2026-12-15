@@ -124,6 +124,7 @@ export const EmployeeTaskDialog = ({
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const editing = task !== null;
+  const me = useAppSelector((state) => state.auth.me?.id ?? null);
   const create = useCreateEmployeeTask();
   const update = useUpdateEmployeeTask();
   const refresh = useRefreshEmployeeTasks();
@@ -345,6 +346,7 @@ export const EmployeeTaskDialog = ({
               value={form.people}
               onChange={(people) => set('people', people)}
               invalid={missingPeople}
+              offerSelf={task === null || task.createdBy.userId === me}
             />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">

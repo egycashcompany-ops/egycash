@@ -56,38 +56,64 @@ export const KmFigure = ({ km }: { km: number }): JSX.Element => {
 };
 
 const TRIGGER =
-  'inline-flex cursor-help items-center gap-1.5 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-sky-500';
+  'inline-flex cursor-help items-center gap-1.5 rounded-md outline-none focus-visible:ring-2';
+
+/**
+ * The trigger's three accents — its focus ring, its dots and its ⓘ. On the page's own ground they
+ * are sky and slate. On a painted chip (`alarmCellTint`, «عاوز التصميم دا») all three take the
+ * chip's type colour — white on the red, near-black on the amber — since a sky ⓘ all but vanishes
+ * on the solid amber, and a sky ring is barely a ring on either.
+ */
+const ACCENT = {
+  plain: {
+    ring: 'focus-visible:ring-sky-500',
+    dots: 'decoration-slate-400 dark:decoration-slate-500',
+    info: 'text-sky-600 dark:text-sky-400',
+  },
+  chip: { ring: 'focus-visible:ring-current', dots: 'decoration-current', info: 'text-current' },
+} as const;
 
 /** The figure, dotted, with an ⓘ: hovering or focusing it opens «كيف حُسب الفارق». */
 const FigureTrigger = ({
   children,
   control,
   describedBy,
+  onChip = false,
 }: {
   children: ReactNode;
   control: HoverControl;
   describedBy: string | undefined;
-}): JSX.Element => (
-  <span
-    tabIndex={0}
-    aria-describedby={describedBy}
-    data-odo-figure-trigger="true"
-    onMouseEnter={control.enter}
-    onMouseLeave={control.leave}
-    onFocus={(e) => control.focus(keyboardFocus(e.currentTarget))}
-    onBlur={control.blur}
-    onKeyDown={(e) => {
-      // Escape closes the card and only the card — not a dialog or a list around it.
-      if (e.key === 'Escape' && control.escape()) e.stopPropagation();
-    }}
-    className={TRIGGER}
-  >
-    <span className="underline decoration-slate-400 decoration-dotted decoration-2 underline-offset-[6px] dark:decoration-slate-500">
-      {children}
+  /** The trigger sits on a painted chip: its accents follow the chip's type colour. */
+  onChip?: boolean;
+}): JSX.Element => {
+  const accent = ACCENT[onChip ? 'chip' : 'plain'];
+  return (
+    <span
+      tabIndex={0}
+      aria-describedby={describedBy}
+      data-odo-figure-trigger="true"
+      onMouseEnter={control.enter}
+      onMouseLeave={control.leave}
+      onFocus={(e) => control.focus(keyboardFocus(e.currentTarget))}
+      onBlur={control.blur}
+      onKeyDown={(e) => {
+        // Escape closes the card and only the card — not a dialog or a list around it.
+        if (e.key === 'Escape' && control.escape()) e.stopPropagation();
+      }}
+      className={cn(TRIGGER, accent.ring)}
+    >
+      <span
+        className={cn(
+          'underline decoration-dotted decoration-2 underline-offset-[6px]',
+          accent.dots,
+        )}
+      >
+        {children}
+      </span>
+      <Glyph className={cn('h-4 w-4 shrink-0', accent.info)}>{INFO}</Glyph>
     </span>
-    <Glyph className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400">{INFO}</Glyph>
-  </span>
-);
+  );
+};
 
 /** The amber mark under the board's figure: a newer visit that does not count (yet). */
 const NewerMark = ({ alarm }: { alarm: FleetMaintenanceAlarmDto }): JSX.Element | null => {
@@ -112,7 +138,8 @@ const NewerMark = ({ alarm }: { alarm: FleetMaintenanceAlarmDto }): JSX.Element 
  * The car's NEWEST row on the page: today's figure with its ⓘ — the trigger of «كيف حُسب الفارق» —
  * and nothing under or beside it. Everything else about the car now (the level, what is left of
  * the interval, the reading the figure stands on, a newer visit that does not count yet) is in the
- * card. `tint`: the page's cell tint for the car's level, on the figure.
+ * card. `tint`: the page's chip for the car's level, around the figure — the alarms board's solid
+ * level paint (`alarmCellTint`), whose type colour the ⓘ, the underline and the focus ring follow.
  */
 export const NewestGapCell = ({
   alarm,
@@ -134,7 +161,11 @@ export const NewestGapCell = ({
       data-odo-car={alarm.code}
     >
       <span className={cn('inline-flex items-center justify-center', tint)}>
-        <FigureTrigger control={control} describedBy={open ? id : undefined}>
+        <FigureTrigger
+          control={control}
+          describedBy={open ? id : undefined}
+          onChip={tint !== undefined}
+        >
           <KmFigure km={alarm.sinceServiceKm} />
         </FigureTrigger>
       </span>

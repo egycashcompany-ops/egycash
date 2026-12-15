@@ -7,21 +7,30 @@ import { cn } from '../../../shared/lib/cn';
 import { Badge, StatusBadge, type Tone } from '../../../shared/ui/Badge';
 import { type ExpiryState } from './FuelCardBoard';
 
-const TONES: Record<FleetVehicleStatus, Tone> = {
+/**
+ * Each status's badge tone. The «السيارات» Excel file tints its status cell with the same map
+ * (`lib/vehicles-excel.ts`), so the two cannot drift apart.
+ */
+export const VEHICLE_STATUS_TONE = {
   active: 'success',
   outOfService: 'warning',
   disposed: 'neutral',
-};
+} as const satisfies Record<FleetVehicleStatus, Tone>;
+
+/** The «في الورشة» pill's tone — the Excel file's «في الورشة» cell uses it too. */
+export const IN_WORKSHOP_TONE = 'info' satisfies Tone;
 
 export const VehicleStatusBadge = ({ status }: { status: FleetVehicleStatus }): JSX.Element => {
   const t = useT();
-  return <StatusBadge tone={TONES[status]} label={t(`fleet.vehicles.status.${status}`)} />;
+  return (
+    <StatusBadge tone={VEHICLE_STATUS_TONE[status]} label={t(`fleet.vehicles.status.${status}`)} />
+  );
 };
 
 export const InWorkshopBadge = ({ inWorkshop }: { inWorkshop: boolean }): JSX.Element | null => {
   const t = useT();
   if (!inWorkshop) return null;
-  return <Badge tone="info">{t('fleet.vehicles.inWorkshop')}</Badge>;
+  return <Badge tone={IN_WORKSHOP_TONE}>{t('fleet.vehicles.inWorkshop')}</Badge>;
 };
 
 /**

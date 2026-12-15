@@ -6,12 +6,12 @@
 // once its end is at or before now — the sweep's `expired` — and ends soon while its end falls
 // after now and no later than `days` days on. A disposed asset is left out exactly as the sweep
 // leaves it out: the machine is gone, and its warranty is nobody's problem.
-import { type FilterQuery } from 'mongoose';
+import { type QueryFilter } from 'mongoose';
 import { type ItAssetDoc } from './asset.model';
 
 const DAY_MS = 86_400_000;
 
-export const warrantyEndingWithin = (days: number, now: Date): FilterQuery<ItAssetDoc> => ({
+export const warrantyEndingWithin = (days: number, now: Date): QueryFilter<ItAssetDoc> => ({
   status: { $ne: 'disposed' },
   'warranty.end': { $gt: now, $lte: new Date(now.getTime() + days * DAY_MS) },
 });

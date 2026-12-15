@@ -36,7 +36,7 @@ export const nextContractNumber = async (pattern: string, year: number): Promise
   const doc = await HrSequenceModel.findOneAndUpdate(
     { _id: `contract:${year}` },
     { $inc: { value: 1 } },
-    { new: true, upsert: true },
+    { returnDocument: 'after', upsert: true },
   )
     .lean<SequenceDoc>()
     .exec();

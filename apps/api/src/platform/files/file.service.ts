@@ -5,7 +5,7 @@
 // the store supports it, app-level HMAC signing otherwise).
 import { randomUUID } from 'node:crypto';
 import { extname } from 'node:path';
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import {
   ErrorCodes,
   PlatformEvents,
@@ -455,7 +455,7 @@ class FileService {
       filter.$or = [{ originalName: pattern }, { displayName: pattern }, { description: pattern }];
     }
     const page = await fileRepository.list({
-      filter: filter as FilterQuery<FileDoc>,
+      filter: filter as QueryFilter<FileDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,
@@ -722,6 +722,16 @@ class FileService {
     await this.authorizeDownload(ctx, doc);
     const buffer = await streamToBuffer(await getStorageProvider().getStream(doc.storage.key));
     return { doc, buffer };
+  }
+
+  /**
+   * `readBuffer` for bytes that only pass through to a response: the same checks, but the file is
+   * never whole in memory. A batch's PDF or ZIP is hundreds of megabytes.
+   */
+  async openStream(ctx: AuthContext, id: string): Promise<{ doc: FileDoc; stream: NodeJS.ReadableStream }> {
+    const doc = await fileRepository.getById(id);
+    await this.authorizeDownload(ctx, doc);
+    return { doc, stream: await getStorageProvider().getStream(doc.storage.key) };
   }
 
   /**

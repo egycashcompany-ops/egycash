@@ -52,7 +52,7 @@ class AtmCrewRoleRepository extends BaseRepository<AtmCrewRoleDoc> {
           $setOnInsert: { createdBy: userId },
           $inc: { __v: 1 },
         },
-        { upsert: true, new: false, setDefaultsOnInsert: true },
+        { upsert: true, returnDocument: 'before', setDefaultsOnInsert: true },
       )
       .lean<AtmCrewRoleDoc>()
       .exec();

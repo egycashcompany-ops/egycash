@@ -92,6 +92,7 @@ import {
   runFirst,
   runLabel,
   settlementErrorText,
+  serialText,
   settlementErrorToast,
 } from '../lib/settlement-view';
 import { formatTime12 } from '../lib/settlement-dates';
@@ -169,7 +170,7 @@ export const prepLineText = (
 ): string | null => {
   switch (key) {
     case 'serial':
-      return line.serial === null ? '—' : formatNumber(line.serial, locale);
+      return line.serial === null ? '—' : serialText(line.serial);
     case 'code':
       return lineCode(line);
     case 'run':
@@ -290,16 +291,13 @@ export const PreparationPage = (): JSX.Element => {
     const runs = hit.voided ? [] : linesOfCode(lines, find);
     setFindNote(
       hit.voided && hit.line.serial !== null
-        ? t('atm.prep.voidedSerial', { serial: formatNumber(hit.line.serial, locale) })
+        ? t('atm.prep.voidedSerial', { serial: serialText(hit.line.serial) })
         : runs.length > 1 && runs.includes(hit.line)
           ? t('atm.prep.codeLines', {
               n: formatNumber(runs.length, locale),
               list: runs
                 .map((l) =>
-                  [
-                    l.serial === null ? '—' : formatNumber(l.serial, locale),
-                    runLabel(l.run, t),
-                  ].join(' · '),
+                  [l.serial === null ? '—' : serialText(l.serial), runLabel(l.run, t)].join(' · '),
                 )
                 .join('، '),
             })

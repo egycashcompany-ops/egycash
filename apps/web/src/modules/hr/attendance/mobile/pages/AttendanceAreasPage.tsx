@@ -86,6 +86,10 @@ const AreasMap = lazy(async () => import('../components/AreasMap'));
 
 /** The example the coordinates box shows — the same in both languages: it is what gets typed. */
 const COORDINATES_EXAMPLE = '30.0444, 31.2357';
+
+/** The days an area's punch count covers — the server's `punchesLast30Days`. «آخر 30 يومًا». */
+const PUNCH_WINDOW_DAYS = 30;
+
 /** «موقعي الحالي» and a typed coordinate are shown this close. */
 const POINT_ZOOM = 17;
 /** `GeolocationPositionError.PERMISSION_DENIED` — the number, since not every engine has the name. */
@@ -531,11 +535,14 @@ export const AttendanceAreasPage = (): JSX.Element => {
   const noneActive = loaded && areas.length > 0 && !areas.some((area) => area.isActive);
   const countText = (n: number): string =>
     t(`attendance.areas.count.${pluralForm(locale, n)}`, { count: areaNumberText(n, locale) });
+  // The window is the server's own (`punchesLast30Days`): a figure in the reader's digits, as
+  // the count beside it is, never one written into the text.
   const punchesText = (n: number): string =>
     n === 0
-      ? t('attendance.areas.punches.none')
+      ? t('attendance.areas.punches.none', { days: PUNCH_WINDOW_DAYS })
       : t(`attendance.areas.punches.${pluralForm(locale, n)}`, {
           count: areaNumberText(n, locale),
+          days: PUNCH_WINDOW_DAYS,
         });
   const updatedText = (area: AttendanceAreaDto): string => {
     const when = areaDateTimeText(area.updatedAt, locale);

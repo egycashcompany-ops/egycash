@@ -10,7 +10,7 @@
 // and inserted it, so two operators saving at the same second produced the same number; the unique
 // index now catches that, and the caller retries with the next count instead of failing. That
 // makes the existing rule actually hold — it does not change what the rule is.
-import { type FilterQuery, type Model } from 'mongoose';
+import { type QueryFilter, type Model } from 'mongoose';
 
 const todayStamp = (): string => {
   const t = new Date();
@@ -34,7 +34,7 @@ export const nextGoldNumber = async <T>(
   attempt = 0,
 ): Promise<string> => {
   const prefix = `${kindPrefix}${todayStamp()}`;
-  const filter = { [field]: new RegExp(`^${prefix}`) } as FilterQuery<T>;
+  const filter = { [field]: new RegExp(`^${prefix}`) } as QueryFilter<T>;
   const used = await model.countDocuments(filter).exec();
   return `${prefix}${String(used + attempt).padStart(2, '0')}`;
 };

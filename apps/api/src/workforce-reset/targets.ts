@@ -146,6 +146,14 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   },
   hr_attendance_mobile_devices: { action: 'purge', why: 'the phone somebody checks in from' },
   hr_attendance_punch_attempts: { action: 'purge', why: 'a refused check-in by somebody' },
+  // A status officers group is HR's configuration, not a fact about a person: its named include and
+  // exclude lists only narrow a filter. Kept, an id of somebody who is gone simply matches nobody,
+  // and so does an officer who is gone (officers are employee ids too): the officers left still
+  // see whoever is left.
+  hr_attendance_status_officer_groups: {
+    action: 'keep',
+    why: 'HR’s configuration — who settles whose days; a named id that is gone matches nobody',
+  },
   // Platform-owned, and purged for the same reason as the check-in phone above: an offline grant
   // (ADR-043) is the record that somebody's phone may keep a locked copy of THEIR data, with the
   // phone's label, address and browser on it. It means nothing once they are gone, and the phone's
@@ -193,6 +201,9 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   // is made of specific people, and a role is an attribute row about one person.
   atm_crew_assignments: { action: 'purge', why: 'an ATM crew made of specific people' },
   atm_crew_roles: { action: 'purge', why: 'somebody’s role on the ATM crews' },
+  // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.10.5, SC-23): a standing row
+  // is made of specific people; its head names nobody, so the walk never finds it.
+  atm_standing_crews: { action: 'purge', why: 'an ATM standing crew made of specific people' },
   it_asset_assignments: {
     action: 'purge',
     why: 'an asset held by somebody, or by a department on somebody’s signature — the ASSET survives',
@@ -351,6 +362,20 @@ const CLASSIFICATION: Record<string, { action: Action; why: string }> = {
   administration_purchase_requests: {
     action: 'keep',
     why: 'a need and a spending decision that later documents cite',
+  },
+
+  // Compliance and Risks (`compliance-files-design.md` §4.3). A folder is the department's own shelf:
+  // its viewers only say who may open it, like a status officers group's lists — a viewer who is
+  // gone simply matches nobody, and the people left still see it.
+  compliance_folders: {
+    action: 'keep',
+    why: 'the department’s shelf; a named viewer who is gone matches nobody',
+  },
+  // The «seen» log is the department's evidence that a person opened a rule they are bound by. It is
+  // a record in its own right — the reason it exists is to outlive any argument about who saw what.
+  compliance_document_access: {
+    action: 'keep',
+    why: 'evidence of who opened a compliance file, and when',
   },
 
   // ── Owned by the user rule, not this one ──

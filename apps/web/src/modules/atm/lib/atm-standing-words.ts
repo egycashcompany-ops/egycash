@@ -1,0 +1,70 @@
+// «الطاقم الثابت» on «لوحة تشغيلة الصراف الآلي» — what the mark says was not carried onto the day
+// (docs/12-planning/atm-crew-board.md §22.9.2, SC-12). The projection leaves off what the save would
+// refuse — a row, a seat or a field — and names each one with its code (`AtmCrewLeftOffDto`); each is
+// said here in the words the board already has for that refusal, so the desk reads one vocabulary:
+//   · a row off the roster and in the workshop → `atm.crew.refusal.vehicle.IN_WORKSHOP`;
+//   · a seat a roster van in the workshop withdrew → `atm.crew.standing.why.workshopSeat`;
+//   · a seat's other codes → `atm.crew.refusal.person.<code>`;
+//   · another branch's row → `atm.crew.error.ATM_CREW_VEHICLE_TAKEN` / `ATM_CREW_PERSON_TAKEN`;
+//   · the direction's `TOO_SMALL` / `TOO_BIG` and the plan schema's codes → `atm.crew.refusal.plan.<code>`;
+//   · an archived or deleted sector or type → `atm.crew.standing.why.sector` / `why.type`.
+// One line per entry, «{{van}} ({{shift}}) — {{why}}», the shift the standing row's.
+import { ATM_CREW_SLOT_FIELDS, type AtmCrewLeftOffDto } from '@ecms/contracts';
+import { type Translate } from '../../operations/lib/crew-plan-export';
+
+/** The plan schema's codes that name the person in the slot (as `atmPlanRefusal` words them). */
+const NAMES_PERSON = new Set(['SAME_PERSON_IN_ROW', 'PERSON_SHIFT_TAKEN']);
+
+/** Why one entry was not carried, in the board's words. */
+const whyOf = (entry: AtmCrewLeftOffDto, van: string, name: string, t: Translate): string => {
+  const seat = (ATM_CREW_SLOT_FIELDS as readonly string[]).includes(entry.what);
+  switch (entry.code) {
+    case 'IN_WORKSHOP':
+      return seat
+        ? t('atm.crew.standing.why.workshopSeat', { name })
+        : t('atm.crew.refusal.vehicle.IN_WORKSHOP', { code: van });
+    case 'TAKEN':
+      return seat
+        ? t('atm.crew.error.ATM_CREW_PERSON_TAKEN', { name })
+        : t('atm.crew.error.ATM_CREW_VEHICLE_TAKEN', { code: van });
+    case 'NOT_ACTIVE':
+      return t(
+        entry.what === 'shiftTypeId'
+          ? 'atm.crew.standing.why.type'
+          : 'atm.crew.standing.why.sector',
+      );
+    case 'NOT_CREW':
+    case 'EXITED':
+    case 'ABSENT':
+    case 'ON_LEAVE':
+    case 'NO_ROLE':
+    case 'WRONG_SLOT':
+    case 'RESERVE_SLOT':
+      return t(`atm.crew.refusal.person.${entry.code}`, { name });
+    default:
+      return NAMES_PERSON.has(entry.code)
+        ? t(`atm.crew.refusal.plan.${entry.code}`, { name })
+        : t(`atm.crew.refusal.plan.${entry.code}`);
+  }
+};
+
+/**
+ * The lines of the mark's description (§22.9.2): one per entry, in the projection's order. `nameOf`
+ * names a person by id, `vanName` a van by its id — its code, or its plate when its code names
+ * nothing (null: the code the entry carries).
+ */
+export const standingLeftOffLines = (
+  leftOff: readonly AtmCrewLeftOffDto[],
+  nameOf: (employeeId: string) => string,
+  vanName: (vehicleId: string) => string | null,
+  t: Translate,
+): string[] =>
+  leftOff.map((entry) => {
+    const van = vanName(entry.vehicleId) ?? entry.vehicleCode;
+    const name = entry.employeeId === null ? '' : nameOf(entry.employeeId);
+    return t('atm.crew.standing.leftOffLine', {
+      van,
+      shift: t(`atm.crew.shift.${entry.shift}`),
+      why: whyOf(entry, van, name, t),
+    });
+  });

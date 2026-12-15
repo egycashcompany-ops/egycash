@@ -28,6 +28,7 @@
 // the mistake decision D2 refused for the documents, and here the drift would surface as a police
 // form carrying a national ID that disagrees with the employee record.
 import { z } from 'zod';
+import { integer, utf16Max, validBeforeTransform, zod3Number } from '../common/zod-compat.js';
 import { objectId } from '../common/index.js';
 
 /**
@@ -129,12 +130,13 @@ export interface SecurityLicenceRelativesForm {
  */
 export const SECURITY_RELATIVES_MAX_PER_BLOCK = 30;
 
-const trimmed = (max: number) => z.string().trim().min(1).max(max);
+const trimmed = (max: number) => z.string().trim().min(1).check(utf16Max(max));
 const optionalText = (max: number) =>
   z
     .string()
     .trim()
-    .max(max)
+    .check(utf16Max(max))
+    .check(validBeforeTransform())
     .transform((value) => (value === '' ? null : value))
     .nullable()
     .optional();
@@ -207,7 +209,7 @@ export const SaveSecurityLicenceRelativesSchema = z
     paternalUncles: block(SecurityRelativeWithIdSchema),
     maternalUncles: block(SecurityRelativeWithIdSchema),
     /** The optimistic-concurrency token, as every write in this API takes one. */
-    version: z.number().int().min(0).optional(),
+    version: zod3Number().check(integer()).min(0).optional(),
   })
   .strict();
 export type SaveSecurityLicenceRelatives = z.infer<typeof SaveSecurityLicenceRelativesSchema>;

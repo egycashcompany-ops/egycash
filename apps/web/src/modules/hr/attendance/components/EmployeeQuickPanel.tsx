@@ -63,9 +63,9 @@ export const EmployeeQuickPanel = ({
       period={{
         value: period,
         options: [
-          { value: '7', label: t('attendanceView.last7') },
-          { value: '14', label: t('attendanceView.last14') },
-          { value: '30', label: t('attendance.period.last30') },
+          { value: '7', label: t('attendanceView.last7', { n: 7 }) },
+          { value: '14', label: t('attendanceView.last14', { n: 14 }) },
+          { value: '30', label: t('attendance.period.last30', { n: 30 }) },
         ],
         onChange: (v) => setPeriod(v as QuickPeriod),
         label: rangeLabel({ from, to: date }, locale),

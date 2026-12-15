@@ -37,6 +37,7 @@ import {
   crewRolesShown,
   roleStep,
 } from './pages/AtmCrewRolesPage';
+import { withReaderDigits } from '../../shared/lib/reader-digits-fixture';
 
 vi.mock('./api/crew-api', async (importOriginal) => ({
   ...(await importOriginal<typeof api>()),
@@ -282,7 +283,7 @@ describe('the table (§10.13)', () => {
     expect(crewRoleCounts(PEOPLE)).toEqual({ leaders: 1, specialists: 1, reserves: 0, unset: 1 });
     const html = render();
     expect(html).toContain(
-      t('atm.crewRoles.counts', { leaders: '١', specialists: '١', reserves: '٠', unset: '١' }),
+      t('atm.crewRoles.counts', { leaders: '1', specialists: '1', reserves: '0', unset: '1' }),
     );
     expect(html).toContain(t('atm.crewRoles.rule'));
   });
@@ -301,6 +302,10 @@ describe('the table (§10.13)', () => {
     expect(option).toContain('aria-checked="true"');
     expect(option).toContain('bg-purple-600');
     expect(html).toContain(
+      t('atm.crewRoles.counts', { leaders: '1', specialists: '1', reserves: '1', unset: '1' }),
+    );
+    // A reader who chose Arabic-Indic digits counts the four in them («الأرقام»).
+    expect(withReaderDigits('arab', () => render({ roles: { people } }))).toContain(
       t('atm.crewRoles.counts', { leaders: '١', specialists: '١', reserves: '١', unset: '١' }),
     );
     expect(PAGE).toContain("reserve: 'atm.crewRoles.saved.reserve',");
@@ -334,7 +339,7 @@ describe('the search («بحث بالاسم أو الكود», folded, remembere
     expect(rowIds(html)).toEqual([U1]);
     expect(tagOf(html, 'data-atm-crew-roles-search="true"')).toContain('value="ثالث"');
     expect(html).toContain(
-      t('atm.crewRoles.counts', { leaders: '١', specialists: '١', reserves: '٠', unset: '١' }),
+      t('atm.crewRoles.counts', { leaders: '1', specialists: '1', reserves: '0', unset: '1' }),
     );
     expect(render({ query: '?q=zz' })).toContain(t('atm.crewRoles.noMatch', { term: 'zz' }));
   });
@@ -518,8 +523,10 @@ describe('a press saves at once — optimistic, rolled back on a refusal (DA-13,
     expect(personIn(qc, U1)).toMatchObject({ role: 'leader', roleRecorded: true });
     // The others are untouched.
     expect(personIn(qc, L1)).toEqual(PEOPLE[0]);
+    // The board's pools read the role, and so do the standing page's (§22.9.4).
     expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual([
       ['atm', 'crewBoard'],
+      ['atm', 'standingCrew'],
     ]);
   });
 

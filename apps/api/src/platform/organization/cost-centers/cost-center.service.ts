@@ -11,7 +11,7 @@ import {
   type Paginated,
   type UpdateCostCenter,
 } from '@ecms/contracts';
-import { type FilterQuery } from 'mongoose';
+import { type QueryFilter } from 'mongoose';
 import { type ScopeSelector } from '../../../shared/types';
 import { diffChanges } from '../../../shared/utils/diff';
 import { auditService } from '../../audit';
@@ -97,7 +97,7 @@ class CostCenterService {
       filter.$or = [{ code: pattern }, { 'name.ar': pattern }, { 'name.en': pattern }];
     }
     return costCenterRepository.list({
-      filter: filter as FilterQuery<CostCenterDoc>,
+      filter: filter as QueryFilter<CostCenterDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,

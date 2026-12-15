@@ -15,7 +15,7 @@ import {
   type AtmStandardLoadDto,
   type SaveAtmStandardLoad,
 } from '@ecms/contracts';
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { auditService } from '../../../../platform/audit';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import {
@@ -192,7 +192,7 @@ class AtmStandardLoadService {
         { branchId: asId(branchId) },
         { bankCode: query.bankCode },
       ],
-    } as FilterQuery<AtmStandardLoadDoc>)
+    } as QueryFilter<AtmStandardLoadDoc>)
       .sort({ order: 1, _id: 1 })
       .lean<AtmStandardLoadDoc[]>()
       .exec();
@@ -262,7 +262,7 @@ class AtmStandardLoadService {
         { _id: asId(id), isDeleted: false },
         branchScopeMatch(scopeSelector(ctx, LAYOUT_VIEW)),
       ],
-    } as FilterQuery<AtmStandardLoadDoc>)
+    } as QueryFilter<AtmStandardLoadDoc>)
       .lean<AtmStandardLoadDoc>()
       .exec();
     if (doc === null) throw new NotFoundError('no such standard load');
@@ -323,7 +323,7 @@ class AtmStandardLoadService {
             },
             $inc: { __v: 1 },
           },
-          { new: true, session },
+          { returnDocument: 'after', session },
         )
           .lean<AtmStandardLoadDoc>()
           .exec();
@@ -347,18 +347,21 @@ class AtmStandardLoadService {
     const current = await this.loadForWrite(id, ctx);
     const by = asId(ctx.userId);
     await unitOfWork(async (session) => {
-      const [layouts, draftLines] = await Promise.all([
-        AtmCassetteLayoutModel.countDocuments({ standardLoadId: current._id, isDeleted: false })
-          .session(session)
-          .exec(),
-        AtmPlanLineModel.countDocuments({
-          standardLoadId: current._id,
-          status: 'draft',
-          isDeleted: false,
-        })
-          .session(session)
-          .exec(),
-      ]);
+      // One after the other: the MongoDB driver 7 starts a transaction on its first REPLY, so two
+      // first reads sent together both try to start it and the server refuses the second.
+      const layouts = await AtmCassetteLayoutModel.countDocuments({
+        standardLoadId: current._id,
+        isDeleted: false,
+      })
+        .session(session)
+        .exec();
+      const draftLines = await AtmPlanLineModel.countDocuments({
+        standardLoadId: current._id,
+        status: 'draft',
+        isDeleted: false,
+      })
+        .session(session)
+        .exec();
       if (layouts > 0 || draftLines > 0) {
         throw new AppError(
           ErrorCodes.ATM_STANDARD_LOAD_IN_USE,

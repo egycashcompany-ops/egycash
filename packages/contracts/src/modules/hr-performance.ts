@@ -23,6 +23,7 @@
 //   • NO INFERRED SCOPE (D3). There is no «everybody employed on date X» rule, because that is
 //     really a rule about probation, transfers and unpaid leave that nobody has written down.
 import { z } from 'zod';
+import { firstCheckedOption, integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import {
   objectId,
   LocalizedStringSchema,
@@ -61,12 +62,17 @@ export type PerformanceCycleStatus = z.infer<typeof PerformanceCycleStatusSchema
  */
 export const PerformanceScaleSchema = z
   .object({
-    min: z.number().int().min(0).max(100),
-    max: z.number().int().min(1).max(100),
+    min: zod3Number().check(integer()).min(0).max(100),
+    max: zod3Number().check(integer()).min(1).max(100),
     /** One entry per named point. Nothing requires every point to be named. */
     labels: z
       .array(
-        z.object({ value: z.number().int().min(0).max(100), name: LocalizedStringSchema }).strict(),
+        z
+          .object({
+            value: zod3Number().check(integer()).min(0).max(100),
+            name: LocalizedStringSchema,
+          })
+          .strict(),
       )
       .max(101)
       .optional(),
@@ -118,10 +124,10 @@ export const PerformanceCycleScopeSchema = z
       })
       .strict(),
   ])
-  // The emptiness check sits on the UNION rather than inside the member, because a discriminated
-  // union's members must be plain objects — a refined member is a `ZodEffects` and Zod refuses it.
-  // `AnnouncementAudienceSchema` hit the same wall and solved it by moving the check onto the
-  // field; there is no inner field here to move it to, so it moves outward instead.
+  // The emptiness check sits on the UNION rather than inside the member, because under zod 3 a
+  // discriminated union's members had to be plain objects — a refined member was a `ZodEffects` and
+  // Zod refused it. `AnnouncementAudienceSchema` hit the same wall and solved it by moving the check
+  // onto the field; there is no inner field here to move it to, so it moves outward instead.
   .superRefine((scope, ctx) => {
     if (scope.kind !== 'filter') return;
     if (scope.branchIds === undefined && scope.departmentIds === undefined) {
@@ -151,7 +157,7 @@ export const CreatePerformanceCycleSchema = z
     scale: PerformanceScaleSchema.optional(),
     /** Advisory, and deliberately not enforced: nothing here closes a review on a date (D9). */
     dueAt: z.coerce.date().optional(),
-    note: z.string().trim().max(1000).optional(),
+    note: z.string().trim().check(utf16Max(1000)).optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -177,8 +183,8 @@ export const UpdatePerformanceCycleSchema = z
     scope: PerformanceCycleScopeSchema.optional(),
     scale: PerformanceScaleSchema.optional(),
     dueAt: z.coerce.date().nullable().optional(),
-    note: z.string().trim().max(1000).nullable().optional(),
-    version: z.number().int().min(0),
+    note: z.string().trim().check(utf16Max(1000)).nullable().optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdatePerformanceCycle = z.infer<typeof UpdatePerformanceCycleSchema>;
@@ -189,7 +195,9 @@ export type UpdatePerformanceCycle = z.infer<typeof UpdatePerformanceCycleSchema
  * It takes nothing but the version. Everything the materializer needs is already on the cycle,
  * and an `open` that accepted a scope would be a second place the scope is decided.
  */
-export const OpenPerformanceCycleSchema = z.object({ version: z.number().int().min(0) }).strict();
+export const OpenPerformanceCycleSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type OpenPerformanceCycle = z.infer<typeof OpenPerformanceCycleSchema>;
 
 /**
@@ -197,13 +205,19 @@ export type OpenPerformanceCycle = z.infer<typeof OpenPerformanceCycleSchema>;
  * the refusal tells somebody what to go and do rather than only that they may not.
  */
 export const ClosePerformanceCycleSchema = z
-  .object({ note: z.string().trim().max(500).optional(), version: z.number().int().min(0) })
+  .object({
+    note: z.string().trim().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type ClosePerformanceCycle = z.infer<typeof ClosePerformanceCycleSchema>;
 
 export const ListPerformanceCyclesQuerySchema = PaginationQuerySchema.extend({
-  status: z.union([PerformanceCycleStatusSchema, z.array(PerformanceCycleStatusSchema)]).optional(),
-  search: z.string().max(100).optional(),
+  status: z
+    .union([PerformanceCycleStatusSchema, z.array(PerformanceCycleStatusSchema)])
+    .check(firstCheckedOption())
+    .optional(),
+  search: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListPerformanceCyclesQuery = z.infer<typeof ListPerformanceCyclesQuerySchema>;
 
@@ -240,5 +254,5 @@ export type HrPerformanceEventName = (typeof HrPerformanceEvents)[keyof typeof H
 export const PerformanceCycleEventPayloadV1 = z.object({
   cycleId: objectId(),
   /** How many reviews the round carries — the receipt, and the only number either event states. */
-  reviewCount: z.number().int().min(0),
+  reviewCount: zod3Number().check(integer()).min(0),
 });

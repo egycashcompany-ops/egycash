@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   type ApplicationDto,
   type CreateApplication,
@@ -179,7 +179,7 @@ class ApplicationService {
       filter.$or = [{ 'name.ar': pattern }, { 'name.en': pattern }, { route: pattern }];
     }
     return applicationRepository.list({
-      filter: filter as FilterQuery<ApplicationDoc>,
+      filter: filter as QueryFilter<ApplicationDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,

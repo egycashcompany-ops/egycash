@@ -33,7 +33,7 @@ import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { Select } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { formatDateTime } from '../../../shared/lib/format';
+import { formatDateTime, toReaderNumeral } from '../../../shared/lib/format';
 import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { getLicenceLetterHtml } from '../api/security-api';
@@ -112,7 +112,9 @@ export const SecurityLicenceLettersPage = (): JSX.Element => {
       key: 'count',
       header: t('security.licenceLetters.columns.count'),
       align: 'center',
-      render: (row) => <span className="tabular-nums">{row.rows.length}</span>,
+      render: (row) => (
+        <span className="tabular-nums">{toReaderNumeral(row.rows.length, locale)}</span>
+      ),
     },
     {
       key: 'incomplete',
@@ -125,7 +127,7 @@ export const SecurityLicenceLettersPage = (): JSX.Element => {
           // What HR had nothing on file for when the letter printed. It is a dotted line on the
           // paper, so the clerk is told here rather than finding it at the station.
           <Badge tone="warning" size="sm">
-            {t('security.licenceLetters.gaps', { count: String(row.incomplete.length) })}
+            {t('security.licenceLetters.gaps', { count: row.incomplete.length })}
           </Badge>
         ),
     },

@@ -17,8 +17,15 @@ import { describe, expect, it } from 'vitest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CONFIG = readFileSync(join(HERE, '../tsup.config.ts'), 'utf8');
-const RAILWAY = JSON.parse(readFileSync(join(HERE, '../../../railway.json'), 'utf8')) as {
-  deploy: { preDeployCommand?: string[]; startCommand: string };
+// What is set in each Railway service's settings, as recorded in the repository (Railway does not
+// read the record; railway-services.spec.ts and docs/09-guides/railway-deployment.md §0).
+const RAILWAY = JSON.parse(
+  readFileSync(join(HERE, '../../../infra/railway/services.json'), 'utf8'),
+) as {
+  services: Record<
+    string,
+    { deploy: { preDeployCommand: string[] | null; preDeployTimeout: number | null } }
+  >;
 };
 const PKG = JSON.parse(readFileSync(join(HERE, '../package.json'), 'utf8')) as {
   scripts: Record<string, string>;
@@ -72,7 +79,10 @@ describe('every api deploy builds the indexes the schemas declare', () => {
   // `autoIndex` is off in production, so without this step a new index — or a new collection's
   // indexes — reaches production only if somebody remembers to build it by hand.
   it('runs the index sync before the new deployment starts', () => {
-    expect(RAILWAY.deploy.preDeployCommand).toEqual(['npm run db:sync-indexes -w apps/api']);
+    // The api service's Pre-deploy Command.
+    expect(RAILWAY.services['Egycash ECMS']?.deploy.preDeployCommand).toEqual([
+      'npm run db:sync-indexes -w apps/api',
+    ]);
   });
 
   it('runs it from the built image, where tsx does not exist', () => {
@@ -89,5 +99,20 @@ describe('every api deploy builds the indexes the schemas declare', () => {
     expect(exits.length).toBeGreaterThan(0);
     expect(exits.every((call) => call === 'process.exit(0)')).toBe(true);
     expect(cli).not.toContain('process.exitCode');
+  });
+
+  it('is given the time its own watchdog allows', () => {
+    // The step stops itself after WATCHDOG_MS and exits 0. A Railway Pre-deploy Timeout shorter
+    // than that kills it first, and a killed pre-deploy command fails the deploy — so the api
+    // service's timeout is left empty, or set a minute or more beyond the watchdog
+    // (docs/09-guides/railway-deployment.md §4a).
+    const cli = readFileSync(join(HERE, 'sync-indexes.cli.ts'), 'utf8');
+    const minutes = /^const WATCHDOG_MS = (\d+) \* 60_000;$/m.exec(cli)?.[1];
+    expect(minutes, 'sync-indexes.cli.ts declares WATCHDOG_MS in minutes').toBeDefined();
+    const timeout = RAILWAY.services['Egycash ECMS']?.deploy.preDeployTimeout;
+    expect(timeout, 'the record holds the api service Pre-deploy Timeout').not.toBeUndefined();
+    if (timeout !== null && timeout !== undefined) {
+      expect(timeout).toBeGreaterThanOrEqual(Number(minutes) * 60 + 60);
+    }
   });
 });

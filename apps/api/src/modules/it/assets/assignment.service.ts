@@ -1,7 +1,7 @@
 // Assignment reads (design §2.5, §12). Writes live in `custody.service` — the intervals are only
 // ever created and closed by a custody transition, never edited directly, which is why there is no
 // create/update here at all.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type ListItAssignmentsQuery, type Paginated } from '@ecms/contracts';
 import { NotFoundError } from '../../../shared/errors';
 import { type ScopeSelector } from '../../../shared/types';
@@ -34,8 +34,8 @@ import { itCustodyReceiptRepository } from './receipt.repository';
  */
 export const registerAssetFilter = (
   query: Pick<ListItAssignmentsQuery, 'search' | 'categoryId' | 'assetName'>,
-): FilterQuery<ItAssetDoc> | null => {
-  const filter: FilterQuery<ItAssetDoc> = {};
+): QueryFilter<ItAssetDoc> | null => {
+  const filter: QueryFilter<ItAssetDoc> = {};
   if (query.categoryId !== undefined) {
     filter.categoryId = { $in: query.categoryId.map((id) => new Types.ObjectId(id)) };
   }
@@ -85,7 +85,7 @@ export const exitedHolderIds = (
  * (`countByHolder`): a department's interval names no holder who could leave.
  */
 export const leaverHoldings = async (
-  filter: FilterQuery<ItAssetAssignmentDoc>,
+  filter: QueryFilter<ItAssetAssignmentDoc>,
   scope: ScopeSelector,
 ): Promise<{ exitedEmployeeIds: Types.ObjectId[]; intervals: number }> => {
   const holders = await itAssetAssignmentRepository.countByHolder(filter, scope);

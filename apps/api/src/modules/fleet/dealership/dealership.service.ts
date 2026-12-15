@@ -1,5 +1,5 @@
 // The dealership screen (التوكيل): rows opened by the workshop, invoices written by the clerk.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   ymdOf,
   type FleetDashboardPeriodDealershipRowDto,
@@ -245,7 +245,7 @@ class FleetDealershipService {
    */
   private async filterFor(
     query: FleetDealershipSummaryQuery,
-  ): Promise<FilterQuery<FleetDealershipInvoiceDoc>> {
+  ): Promise<QueryFilter<FleetDealershipInvoiceDoc>> {
     const [byCode, bySet] = await Promise.all([
       query.vehicleCodes === undefined
         ? undefined

@@ -86,6 +86,10 @@ const STATUS_TONE: Record<ViewStatus, Tone> = {
   holiday: 'accent',
   noSchedule: 'muted',
   noRecord: 'muted',
+  // «بدل» is a day off like a rest day, so it is as quiet as one; «مأمورية» is a day at work for the
+  // company and counts with present (E-1), so it takes present's tone.
+  substituteDay: 'muted',
+  mission: 'ok',
 };
 /**
  * «انصراف مبكر» — not a `Tone`, deliberately.
@@ -116,7 +120,9 @@ export const StatusText = ({ status, label }: { status: ViewStatus; label: strin
 /**
  * A status's glyph. Status is never colour alone (colour-blind readers, print): each family has its
  * own shape — a tick for present, a clock for late/early, a half-filled dot for «arrived only», a
- * cross for absent, a sun for leave, a dash for days nobody was due.
+ * cross for absent, a sun for leave, a dash for days nobody was due. Two of those days carry their
+ * own shape all the same: a briefcase for «مأمورية», which is work rather than absence, and two
+ * crossing arrows for «بدل», so a day exchanged for another is not read as a plain rest day.
  */
 export const StatusIcon = ({ status, className }: { status: ViewStatus; className?: string }): JSX.Element => {
   const common = { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true, className: cn('h-3.5 w-3.5 shrink-0', className) };
@@ -135,6 +141,10 @@ export const StatusIcon = ({ status, className }: { status: ViewStatus; classNam
       return <svg {...common}><circle cx="8" cy="8" r="2.6" /><path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M3.6 12.4l1-1M11.4 4.6l1-1" /></svg>;
     case 'holiday':
       return <svg {...common}><path d="M8 2.5l1.6 3.4 3.7.4-2.8 2.5.8 3.7L8 10.6l-3.3 1.9.8-3.7-2.8-2.5 3.7-.4z" /></svg>;
+    case 'mission':
+      return <svg {...common}><rect x="2" y="5" width="12" height="9" rx="1.5" /><path d="M6 5V3.8a1.2 1.2 0 0 1 1.2-1.2h1.6A1.2 1.2 0 0 1 10 3.8V5M2 9h12" /></svg>;
+    case 'substituteDay':
+      return <svg {...common}><path d="M4.5 5h9M11 2.5l2.5 2.5-2.5 2.5M11.5 11h-9M5 8.5l-2.5 2.5 2.5 2.5" /></svg>;
     default:
       return <svg {...common}><path d="M4.5 8h7" /></svg>;
   }

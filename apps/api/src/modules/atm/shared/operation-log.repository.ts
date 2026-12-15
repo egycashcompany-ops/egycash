@@ -14,7 +14,7 @@
 // (`ATM_PAST_WORK_DAY_MESSAGES`), and a mail accepted on a later work day opens now. The read is
 // served by the day-keyed partial indexes (`open-board-index.ts`), so the hidden rows piling up
 // are never walked.
-import { Types, type ClientSession, type FilterQuery, type UpdateQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter, type UpdateQuery } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type BaseDocFields } from '../../../shared/base/base.model';
 import { type ScopeSelector } from '../../../shared/types';
@@ -216,12 +216,12 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
    * one read for both filters (`openNames`) — so the filter itself is a plain `$in` on the stored
    * field.
    */
-  private async openFilter(params: OpenBoardParams): Promise<FilterQuery<T>> {
+  private async openFilter(params: OpenBoardParams): Promise<QueryFilter<T>> {
     const now = params.now ?? new Date();
     const filter: Record<string, unknown> = openBoardPredicate(now);
     const banks = params.banks ?? [];
     const areas = params.areas ?? [];
-    if (banks.length === 0 && areas.length === 0) return filter as FilterQuery<T>;
+    if (banks.length === 0 && areas.length === 0) return filter as QueryFilter<T>;
     const names = await this.openNames(params.scope, now);
     if (banks.length > 0) {
       filter.bankName = { $in: storedSpellingsOf(distinctOf(names, 'bankName'), banks) };
@@ -229,7 +229,7 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
     if (areas.length > 0) {
       filter.area = { $in: storedSpellingsOf(distinctOf(names, 'area'), areas) };
     }
-    return filter as FilterQuery<T>;
+    return filter as QueryFilter<T>;
   }
 
   /**
@@ -263,7 +263,7 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
       .map((id) => new Types.ObjectId(id));
     if (except.length > 0) filter._id = { $nin: except };
     const open = (await this.model
-      .distinct('machineCode', filter as FilterQuery<T>)
+      .distinct('machineCode', filter as QueryFilter<T>)
       .session(session)
       .exec()) as string[];
     return new Set(open);
@@ -298,7 +298,7 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
    */
   private async openNames(scope: ScopeSelector, now: Date): Promise<OpenNames[]> {
     return this.model
-      .find(this.baseFilter(scope, openBoardPredicate(now) as FilterQuery<T>))
+      .find(this.baseFilter(scope, openBoardPredicate(now) as QueryFilter<T>))
       .select({ bankName: 1, area: 1 })
       .sort(OPEN_BOARD_ORDER)
       .lean<OpenNames[]>()
@@ -353,7 +353,7 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
     // bundle that walked every page at once (until it reloads) asks for exactly this read.
     const filter = this.baseFilter(params.scope, {
       closedAt: { $gte: start, $lt: end },
-    } as FilterQuery<T>);
+    } as QueryFilter<T>);
     const pageSize = Math.min(params.pageSize, MAX_PAGE_SIZE);
     const page = Math.max(1, params.page);
     const [items, totalItems] = await Promise.all([
@@ -397,7 +397,7 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
     const lower = resume?.at ?? start;
     const rows = await this.model
       .find(
-        this.baseFilter(params.scope, { closedAt: { $gte: lower, $lt: end } } as FilterQuery<T>),
+        this.baseFilter(params.scope, { closedAt: { $gte: lower, $lt: end } } as QueryFilter<T>),
       )
       .sort(DONE_ORDER)
       .skip(resume?.seen ?? 0)
@@ -431,7 +431,7 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
         {
           $match: this.baseFilter(params.scope, {
             openedAt: { $gte: params.from, $lt: params.to },
-          } as FilterQuery<T>),
+          } as QueryFilter<T>),
         },
         {
           $group: {
@@ -462,7 +462,7 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
       by: string;
       scope: ScopeSelector;
       onlyOpen?: boolean;
-      where?: FilterQuery<T>;
+      where?: QueryFilter<T>;
       session?: ClientSession;
     },
   ): Promise<T[]> {
@@ -470,7 +470,7 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
       .filter((id) => Types.ObjectId.isValid(id))
       .map((id) => new Types.ObjectId(id));
     if (objectIds.length === 0) return [];
-    const extra: FilterQuery<T> = { ...meta.where, _id: { $in: objectIds } } as FilterQuery<T>;
+    const extra: QueryFilter<T> = { ...meta.where, _id: { $in: objectIds } } as QueryFilter<T>;
     if (meta.onlyOpen === true) (extra as Record<string, unknown>).closedAt = null;
     const filter = this.baseFilter(meta.scope, extra);
     await this.model
@@ -497,7 +497,7 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
       .map((id) => new Types.ObjectId(id));
     if (objectIds.length === 0) return [];
     return this.model
-      .find(this.baseFilter(scope, { _id: { $in: objectIds } } as FilterQuery<T>))
+      .find(this.baseFilter(scope, { _id: { $in: objectIds } } as QueryFilter<T>))
       .session(session)
       .lean<T[]>()
       .exec();
@@ -550,7 +550,7 @@ export class AtmOperationLogRepository<T extends AtmOperationLogFields> extends 
           area: params.area,
           closedAt: null,
           openedAt: { $gte: window.start, $lt: window.end },
-        } as FilterQuery<T>,
+        } as QueryFilter<T>,
         {
           $set: {
             ...params.alsoSet,

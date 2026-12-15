@@ -1,8 +1,8 @@
 // Zod validation at the route edge (ADR-007): controllers and services receive
 // already-parsed, typed input and never re-validate.
 import { type NextFunction, type Request, type RequestHandler, type Response } from 'express';
-import { type ZodError, type ZodType, type ZodTypeDef } from 'zod';
-import { type ApiErrorDetail } from '@ecms/contracts';
+import { type ZodError, type ZodType } from 'zod';
+import { zod3Issues, type ApiErrorDetail } from '@ecms/contracts';
 import { ValidationError } from '../../shared/errors';
 
 export interface ValidatedRequest<
@@ -13,19 +13,21 @@ export interface ValidatedRequest<
   validated: { body: TBody; query: TQuery; params: TParams };
 }
 
+// The details are zod 3's issues, codes and messages, read through `zod3Issues` (zod-compat in
+// the contracts): clients and the web screens branch on them, and they did not change with zod 4.
 const toDetails = (error: ZodError, source: 'body' | 'query' | 'params'): ApiErrorDetail[] =>
-  error.issues.map((issue) => ({
+  zod3Issues(error.issues).map((issue) => ({
     field: `${source}${issue.path.length > 0 ? '.' + issue.path.join('.') : ''}`,
     code: issue.code.toUpperCase(),
     message: issue.message,
   }));
 
-// Schemas with defaults/transforms have a wider INPUT type than their output —
-// the third type parameter keeps them assignable.
-export const validate = <TBody = unknown, TQuery = unknown, TParams = unknown>(schemas: {
-  body?: ZodType<TBody, ZodTypeDef, unknown>;
-  query?: ZodType<TQuery, ZodTypeDef, unknown>;
-  params?: ZodType<TParams, ZodTypeDef, unknown>;
+// `ZodType` is `ZodType<unknown, unknown>`: any schema fits, defaults/transforms too. Handlers read
+// the parsed types with `validated<…>()`; inferring them here at every route outgrew lint's heap.
+export const validate = (schemas: {
+  body?: ZodType;
+  query?: ZodType;
+  params?: ZodType;
 }): RequestHandler => {
   return (req: Request, _res: Response, next: NextFunction): void => {
     const details: ApiErrorDetail[] = [];

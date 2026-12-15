@@ -10,36 +10,16 @@
 // server records it for HR instead, and the note below says so before anything is sent, rather
 // than surprising the manager with a status they did not expect.
 import { useState } from 'react';
-import { type AttendanceSheetRowDto } from '@ecms/contracts';
+import { type AttendanceSheetRowDto, type CreateAttendanceDecision } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { Button } from '../../../../shared/ui';
 import { Dialog } from '../../../../shared/ui/Dialog';
 import { Field, Input, Select, Textarea } from '../../../../shared/ui/form';
 import { useCreateAttendanceDecision } from '../api/attendance-queries';
+import { cairoInstant } from './cairo-instant';
 
-type DecisionType = 'markPresent' | 'markAbsent' | 'editTimes';
-
-/** `datetime-local` wants the Cairo wall clock, which is the only clock this module speaks (R10). */
-const cairoLocal = (date: string, time: string): string => `${date}T${time}`;
-
-/**
- * The Cairo wall-clock string back to an instant. Cairo is UTC+2 in winter and UTC+3 under DST,
- * and which one applies depends on the DATE being decided rather than on today — so the offset is
- * read from the date itself instead of assumed.
- */
-const toInstant = (local: string): Date => {
-  const [datePart, timePart] = local.split('T');
-  if (datePart === undefined || timePart === undefined) return new Date(NaN);
-  const [y, m, d] = datePart.split('-').map(Number) as [number, number, number];
-  const [hh, mm] = timePart.split(':').map(Number) as [number, number];
-  // Probe the offset at midday on that date, which is never inside a DST transition.
-  const probe = new Date(Date.UTC(y, m - 1, d, 12));
-  const asCairo = new Date(
-    probe.toLocaleString('en-US', { timeZone: 'Africa/Cairo' }) + ' UTC',
-  ).getTime();
-  const offsetMinutes = Math.round((asCairo - probe.getTime()) / 60_000);
-  return new Date(Date.UTC(y, m - 1, d, hh, mm) - offsetMinutes * 60_000);
-};
+/** Read from the body the server validates, so a type it accepts cannot be missing here. */
+type DecisionType = CreateAttendanceDecision['type'];
 
 export const DayDecisionDialog = ({
   row,
@@ -53,12 +33,21 @@ export const DayDecisionDialog = ({
   const [type, setType] = useState<DecisionType>('markPresent');
   const [inTime, setInTime] = useState('09:00');
   const [outTime, setOutTime] = useState('17:00');
+  const [substituteFor, setSubstituteFor] = useState('');
   const [reason, setReason] = useState('');
 
-  const needsIn = type !== 'markAbsent';
+  // Only these two describe a day with times. Every other type DECIDES the day — absent, rest,
+  // «بدل», mission — and the server refuses times on it.
+  const needsIn = type === 'markPresent' || type === 'editTimes';
   const needsOut = type === 'editTimes';
+  // «بدل» names the day it replaces, and a day cannot stand in for itself (E-7).
+  const needsSubstituteFor = type === 'markSubstitute';
+  const sameDay = needsSubstituteFor && substituteFor === row.date;
   const invalid =
-    reason.trim().length < 3 || (needsIn && inTime === '') || (needsOut && outTime === '');
+    reason.trim().length < 3 ||
+    (needsIn && inTime === '') ||
+    (needsOut && outTime === '') ||
+    (needsSubstituteFor && (substituteFor === '' || sameDay));
 
   const submit = (): void => {
     if (invalid) return;
@@ -69,8 +58,10 @@ export const DayDecisionDialog = ({
         // uses — the work date is a calendar day, never an instant.
         workDate: new Date(row.date),
         type,
-        ...(needsIn ? { inAt: toInstant(cairoLocal(row.date, inTime)) } : {}),
-        ...(needsOut ? { outAt: toInstant(cairoLocal(row.date, outTime)) } : {}),
+        ...(needsIn ? { inAt: cairoInstant(row.date, inTime) } : {}),
+        ...(needsOut ? { outAt: cairoInstant(row.date, outTime) } : {}),
+        // A calendar day, like the work date: 'YYYY-MM-DD' at UTC midnight.
+        ...(needsSubstituteFor ? { substituteFor: new Date(substituteFor) } : {}),
         reason: reason.trim(),
       },
       { onSuccess: onClose },
@@ -111,6 +102,9 @@ export const DayDecisionDialog = ({
             <option value="markPresent">{t('attendance.decision.markPresent')}</option>
             <option value="markAbsent">{t('attendance.decision.markAbsent')}</option>
             <option value="editTimes">{t('attendance.decision.editTimes')}</option>
+            <option value="markRest">{t('attendance.decision.markRest')}</option>
+            <option value="markSubstitute">{t('attendance.decision.markSubstitute')}</option>
+            <option value="markMission">{t('attendance.decision.markMission')}</option>
           </Select>
         </Field>
 
@@ -136,14 +130,33 @@ export const DayDecisionDialog = ({
             />
           </Field>
         )}
+        {needsSubstituteFor && (
+          <Field
+            label={t('attendance.decision.substituteFor')}
+            hint={t('attendance.decision.substituteForHint')}
+            error={sameDay ? t('attendance.decision.substituteForSameDay') : undefined}
+          >
+            <Input
+              type="date"
+              value={substituteFor}
+              onChange={(e) => setSubstituteFor(e.target.value)}
+              aria-label={t('attendance.decision.substituteFor')}
+              dir="ltr"
+              error={sameDay}
+            />
+          </Field>
+        )}
 
         {/* Said BEFORE the manager commits, not after: on this payroll an arrival with no
             departure is the ordinary working day, and the dialog should not imply it is lacking. */}
         {type === 'markPresent' && (
           <p className="text-xs text-slate-500">{t('attendance.decision.arrivalOnlyHint')}</p>
         )}
-        {/* The evidence is kept, and the manager should know that before overriding it. */}
-        {type === 'markAbsent' && row.day !== null && (
+        {/* The evidence is kept, and the manager should know that before overriding it — on every
+            type that decides the day rather than describing it. Read from the scans themselves: a
+            stored row is no evidence, since the nightly compute stores one for a day nobody
+            punched, and that day is the usual one for a rest day, a «بدل» or a mission. */}
+        {!needsIn && row.punchCount > 0 && (
           <p className="text-xs text-amber-700 dark:text-amber-400">
             {t('attendance.decision.overrideHint')}
           </p>

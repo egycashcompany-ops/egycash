@@ -1,4 +1,4 @@
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { collectionReady } from '../shared/collection-ready';
 import { ComplianceDocumentModel, type ComplianceDocumentDoc } from './document.model';
@@ -11,7 +11,7 @@ class ComplianceDocumentRepository extends BaseRepository<ComplianceDocumentDoc>
   }
 
   /** The live files of one folder — a filter for `list`. */
-  ofFolder(folderId: string): FilterQuery<ComplianceDocumentDoc> {
+  ofFolder(folderId: string): QueryFilter<ComplianceDocumentDoc> {
     return { folderId: new Types.ObjectId(folderId) };
   }
 

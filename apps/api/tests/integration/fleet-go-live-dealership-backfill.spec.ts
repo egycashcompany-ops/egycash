@@ -23,7 +23,10 @@ import { userService } from '../../src/platform/users';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { FleetVehicleModel } from '../../src/modules/fleet/vehicles/vehicle.model';
 import { FleetVehicleTypeModel } from '../../src/modules/fleet/vehicle-types/vehicle-type.model';
-import { FleetCatalogItemModel } from '../../src/modules/fleet/catalogs/catalog-item.model';
+import {
+  FleetCatalogItemModel,
+  type FleetCatalogItemDoc,
+} from '../../src/modules/fleet/catalogs/catalog-item.model';
 import { FleetMaintenanceVisitModel } from '../../src/modules/fleet/maintenance/maintenance.model';
 import {
   FleetDealershipInvoiceModel,
@@ -63,7 +66,10 @@ const base = () => ({
 });
 
 /** A catalog item by its Arabic name — the boot's vocabulary may have it already. */
-const catalogItem = async (kind: string, ar: string): Promise<Types.ObjectId> => {
+const catalogItem = async (
+  kind: FleetCatalogItemDoc['kind'],
+  ar: string,
+): Promise<Types.ObjectId> => {
   const found = await FleetCatalogItemModel.findOne({ kind, 'name.ar': ar, isDeleted: false })
     .lean()
     .exec();

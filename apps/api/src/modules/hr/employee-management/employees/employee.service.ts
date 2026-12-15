@@ -2178,8 +2178,9 @@ class EmployeeService {
    * Detach the login from this employee. The account itself is untouched — it keeps its
    * credentials, its roles and its history, and simply stops being this employee's login.
    *
-   * No event: nothing consumes an unlink, and the catalogue has no name for it. Announcing a fact
-   * with no listener would be a knob that does nothing; the audit rows are the record.
+   * Announced (`hr.employee.loginUnlinked`) after the audit rows: a module that granted the login
+   * something as this employee's — Compliance's folder reader, attendance's status officer —
+   * re-checks it at once, rather than at the next boot.
    */
   async unlinkUser(
     ctx: AuthContext,
@@ -2213,6 +2214,11 @@ class EmployeeService {
       entityRef: { moduleId: 'platform', entityType: 'user', entityId: userId },
       action: 'employeeUnlinked',
       changes: [{ field: 'employeeId', old: employeeId, new: null }],
+    });
+    await emit(HrEmployeeEvents.EmployeeLoginUnlinked, {
+      employeeId,
+      userId,
+      code: employee.code,
     });
     return unlinked;
   }

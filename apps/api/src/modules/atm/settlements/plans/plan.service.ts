@@ -46,7 +46,7 @@ import {
   type IssueAtmPlan,
   type UpdateAtmPlanLine,
 } from '@ecms/contracts';
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { auditService } from '../../../../platform/audit';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import {
@@ -299,7 +299,7 @@ class AtmSettlementPlanService {
         { _id: asId(planId), isDeleted: false },
         branchScopeMatch(scopeSelector(ctx, viewKey)),
       ],
-    } as FilterQuery<AtmReplenishmentPlanDoc>)
+    } as QueryFilter<AtmReplenishmentPlanDoc>)
       .lean<AtmReplenishmentPlanDoc>()
       .exec();
     if (plan === null) throw new NotFoundError('no such plan');
@@ -317,7 +317,7 @@ class AtmSettlementPlanService {
         { _id: asId(lineId), planId: asId(planId), isDeleted: false },
         branchScopeMatch(scopeSelector(ctx, VIEW)),
       ],
-    } as FilterQuery<AtmPlanLineDoc>)
+    } as QueryFilter<AtmPlanLineDoc>)
       .lean<AtmPlanLineDoc>()
       .exec();
     if (line === null) throw new NotFoundError('no such line in this plan');
@@ -374,7 +374,7 @@ class AtmSettlementPlanService {
         branchScopeMatch(scopeSelector(ctx, VIEW)),
         { branchId: asId(branchId), bankCode: query.bankCode, replenishDate: query.date },
       ],
-    } as FilterQuery<AtmReplenishmentPlanDoc>)
+    } as QueryFilter<AtmReplenishmentPlanDoc>)
       .lean<AtmReplenishmentPlanDoc>()
       .exec();
     return { plan: plan === null ? null : await this.planDto(plan, ctx) };
@@ -454,7 +454,7 @@ class AtmSettlementPlanService {
         const moved = await AtmReplenishmentPlanModel.findOneAndUpdate(
           { _id: plan._id, isDeleted: false },
           { $inc: { lastPosition: k } },
-          { new: true, session },
+          { returnDocument: 'after', session },
         )
           .lean<AtmReplenishmentPlanDoc>()
           .exec();
@@ -926,7 +926,7 @@ class AtmSettlementPlanService {
             },
             $inc: { __v: 1 },
           },
-          { new: true, session },
+          { returnDocument: 'after', session },
         )
           .lean<AtmPlanLineDoc>()
           .exec();

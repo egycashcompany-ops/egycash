@@ -29,6 +29,8 @@ const LIST_PAGES = [
   'system-admin/roles/pages/PermissionCatalogPage.tsx',
   'system-admin/approvals/pages/ApprovalWorkflowsPage.tsx',
   'system-admin/settings/pages/SettingsPage.tsx',
+  // «البرمجيات والإصدارات»: one card per category, each holding its rows' table.
+  'system-admin/stack/pages/SoftwareStackPage.tsx',
 ] as const;
 
 const source = (path: string): string => readFileSync(resolve(MODULES, path), 'utf8');

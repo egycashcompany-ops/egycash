@@ -68,9 +68,6 @@ const x = (pt: number): number => pt * K;
 const y = (pt: number): number => (PAGE_H_PT - pt) * K;
 const font = (pt: number): string => `700 ${String(pt * K)}px ${FONT}`;
 
-export const toArabicDigits = (text: string): string =>
-  text.replace(/[0-9]/g, (digit) => '٠١٢٣٤٥٦٧٨٩'[Number(digit)] ?? digit);
-
 let template: Promise<HTMLImageElement> | null = null;
 /** The card's own artwork, loaded once and shared by every card drawn. */
 export const loadCardArt = (): Promise<HTMLImageElement> => {
@@ -203,9 +200,11 @@ export const drawFront = (
     ctx.restore();
   }
 
-  // The employee number, top left, in Arabic digits.
+  // The employee number, top left. A card is a file the browser makes, so its digits are Latin
+  // for everyone, whoever prints it (the owner's answer C of 8 December 2026) — the number, the
+  // code and the national ID exactly as they are stored.
   ctx.fillStyle = data.number === '' ? HINT : INK;
-  atLeft(ctx, toArabicDigits(data.number || '0000'), 14.688, 140.904, 11);
+  atLeft(ctx, data.number || '0000', 14.688, 140.904, 11);
 
   // Name and job: centred in the PDF's 163 pt wide box.
   const centre = 79.825 + 163.139 / 2;
@@ -229,17 +228,13 @@ export const drawFront = (
 
   // The code and the national ID end where the PDF's do, so a shorter number stays by its label.
   ctx.font = font(11);
-  const digit = ctx.measureText('٠').width;
+  const digit = ctx.measureText('0').width;
   ctx.direction = 'ltr';
   ctx.textAlign = 'right';
   ctx.fillStyle = data.code === '' ? HINT : INK;
-  ctx.fillText(toArabicDigits(data.code || '0000000'), x(148.968) + digit * 7, y(27.0));
+  ctx.fillText(data.code || '0000000', x(148.968) + digit * 7, y(27.0));
   ctx.fillStyle = data.nationalId === '' ? HINT : INK;
-  ctx.fillText(
-    toArabicDigits(data.nationalId || '00000000000000'),
-    x(105.768) + digit * 14,
-    y(12.168),
-  );
+  ctx.fillText(data.nationalId || '00000000000000', x(105.768) + digit * 14, y(12.168));
 
   if (signature !== null) drawSignature(ctx, signature);
 

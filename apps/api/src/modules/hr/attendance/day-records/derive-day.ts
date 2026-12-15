@@ -3,7 +3,7 @@
 //
 // The resolution order is the specification, first match wins:
 //   not employed → no row · leave → onLeave · holiday → holiday · weekend → weekend ·
-//   manager decision → absent ·
+//   decision → absent · dayOff (rest) · substituteDay («بدل») · mission («مأمورية»), or its times ·
 //   no shift → what the device saw (noSchedule · checkedIn · checkedOut · present) ·
 //   no punches → pending while the day is still being lived, else absent ·
 //   one punch → checkedIn (checkedOut when it was a Check-out) · else compute.
@@ -33,6 +33,7 @@
 import {
   type AttendanceDayFlag,
   type AttendanceDayStatus,
+  type AttendanceDecisionType,
   type AttendancePunchDirection,
   type AttendancePunchSource,
 } from '@ecms/contracts';
@@ -130,8 +131,9 @@ export interface DeriveDayInput {
    * exactly what they saw.
    */
   decision: {
-    type: 'markPresent' | 'markAbsent' | 'editTimes';
-    /** What the manager vouches for; `markAbsent` carries neither. */
+    /** Every decision type but `revoke`, which undoes a decision rather than deciding a day. */
+    type: Exclude<AttendanceDecisionType, 'revoke'>;
+    /** What the manager vouches for; the four types that decide the day outright carry neither. */
     inAt: Date | null;
     outAt: Date | null;
   } | null;
@@ -566,10 +568,19 @@ export const deriveDay = (input: DeriveDayInput): DerivedDay | null => {
   // grace, and a vouched-for span earns overtime by the same arithmetic. Nothing about lateness or
   // overtime is special-cased for a decision, which is the point: the manager supplies the
   // evidence, not the verdict.
+  //
+  // The three the status officers brought (P-ATT-SO) answer here and stop as `markAbsent` does:
+  // `markRest` is a rest day (`dayOff`, «راحة»), `markSubstitute` a day off in place of a worked
+  // one (`substituteDay`, «بدل») and `markMission` a day worked away from the post (`mission`,
+  // «مأمورية»). Each is a verdict with no times, so the day carries none — a mission is attended,
+  // but nobody measured it.
   const decided = input.decision;
   if (decided !== null) {
     flags.push('overriddenByManager');
     if (decided.type === 'markAbsent') return { ...empty, status: 'absent', flags };
+    if (decided.type === 'markRest') return { ...empty, status: 'dayOff', flags };
+    if (decided.type === 'markSubstitute') return { ...empty, status: 'substituteDay', flags };
+    if (decided.type === 'markMission') return { ...empty, status: 'mission', flags };
   }
   const punches: EnginePunch[] =
     decided === null || decided.type === 'markAbsent'

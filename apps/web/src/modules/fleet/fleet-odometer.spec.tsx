@@ -1,8 +1,9 @@
 // The odometer log, proven against what the screen actually produces.
 //
 // Four claims, each a rule that a typecheck cannot see:
-//   • the nine columns render in the required order, with the two shifts' drivers stacked in one
-//     column as the maintenance board stacks its two legs, and every derived number shown as the
+//   • the ten columns render in the required order — «الفرع», the CAR's branch today, right after
+//     the car («إضافة بيان الفرع فى شاشة العدادات + الفلتر») — with the two shifts' drivers stacked in
+//     one column as the maintenance board stacks its two legs, and every derived number shown as the
 //     server gave it — including the open period, which is a state and not a zero;
 //   • the maintenance column reports the DERIVED distance since service with the design system's
 //     own alarm badge, and never a distance the projection refused to compute — the reason
@@ -70,6 +71,7 @@ const log = (o: Partial<FleetOdometerLogDto> = {}): FleetOdometerLogDto => ({
   vehicleId: VEHICLE_ID,
   // A SERVER fact on the row now, not a client join against a page of the registry.
   vehicleCode: '150',
+  branchId: null,
   date: '2026-08-18T00:00:00.000Z',
   outReading: 150000,
   inReading: 150250,
@@ -102,6 +104,7 @@ const person = (employeeId: string, code: string, fullNameAr: string) => ({
 const alarm = (o: Partial<FleetMaintenanceAlarmDto> = {}): FleetMaintenanceAlarmDto => ({
   vehicleId: VEHICLE_ID,
   code: '150',
+  branchId: null,
   level: 'none',
   remainingKm: 3000,
   sinceServiceKm: 2000,
@@ -164,6 +167,21 @@ const ODOMETER_KEY = (over: Record<string, unknown> = {}) =>
     ...over,
   });
 
+/** Invented branch ids: an open branch and a closed one. */
+const BRANCH_ID = '64b1f0bbbbbbbbbbbbbbbb01';
+const CLOSED_BRANCH_ID = '64b1f0bbbbbbbbbbbbbbbb02';
+/** Every branch's name, the closed ones too — `useBranchNames`. */
+const BRANCH_NAMES_KEY = ['organization', 'branches', 'options', 'withInactive'];
+/** The ACTIVE branches only — `useBranchOptions`, the picker's list. */
+const ACTIVE_BRANCHES_KEY = ['organization', 'branches', 'options'];
+const branch = (id: string, ar: string, en: string) => ({
+  id,
+  code: id.slice(-2),
+  name: { ar, en },
+  parentId: null,
+  catalogId: null,
+});
+
 const client = (
   logs: FleetOdometerLogDto[] = [log()],
   alarms: FleetMaintenanceAlarmDto[] = [alarm()],
@@ -179,6 +197,12 @@ const client = (
     ]),
   );
   qc.setQueryData(['fleet', 'alarms'], alarms);
+  // The branches' names, for the «الفرع» column and its filter.
+  qc.setQueryData(BRANCH_NAMES_KEY, [
+    branch(BRANCH_ID, 'القاهرة', 'Cairo'),
+    branch(CLOSED_BRANCH_ID, 'فرع مغلق', 'Closed branch'),
+  ]);
+  qc.setQueryData(ACTIVE_BRANCHES_KEY, [branch(BRANCH_ID, 'القاهرة', 'Cairo')]);
   return qc;
 };
 
@@ -251,6 +275,8 @@ const REQUIRED_COLUMNS = [
   // date.
   'fleet.odometer.fields.date',
   'fleet.odometer.columns.vehicle',
+  // «إضافة بيان الفرع فى شاشة العدادات + الفلتر» — the CAR's branch today, right after the car.
+  'fleet.vehicles.columns.branch',
   // ONE COLUMN, THE TWO SHIFTS ONE UNDER THE OTHER — «شاشه عدادات السيارات خلى الاسامى زى
   // الصيانه».
   //
@@ -269,7 +295,7 @@ const REQUIRED_COLUMNS = [
 // ── 1. The table ────────────────────────────────────────────────────────────
 
 describe('the odometer table', () => {
-  it('renders the nine columns in the required order, and nothing else', () => {
+  it('renders the ten columns in the required order, and nothing else', () => {
     // Exact equality, not "each one appears after the last": that is what makes this catch a
     // column silently added, dropped or moved, rather than only a reordering.
     expect(headers(render())).toEqual(REQUIRED_COLUMNS.map((key) => t(key)));
@@ -343,7 +369,7 @@ describe('the odometer table', () => {
     );
     const html = render({ qc });
     const head = headers(html);
-    expect(head[2], 'one header for both shifts').toBe(t('fleet.odometer.columns.shiftDrivers'));
+    expect(head[3], 'one header for both shifts').toBe(t('fleet.odometer.columns.shiftDrivers'));
     expect(head, 'no morning column of its own').not.toContain(t('fleet.odometer.columns.driver1'));
     expect(head, 'no evening column of its own').not.toContain(t('fleet.odometer.columns.driver2'));
     expect(head, 'and not the old merged «اسم السائق»').not.toContain(
@@ -359,8 +385,8 @@ describe('the odometer table', () => {
         .replace(/\s+/g, ' ')
         .trim(),
     );
-    expect(cells[2], 'both, morning on top').toBe('محمد السيد أحمد علي');
-    expect(cells[3], 'the next column is the out reading, not a second driver').toBe('150,000');
+    expect(cells[3], 'both, morning on top').toBe('محمد السيد أحمد علي');
+    expect(cells[4], 'the next column is the out reading, not a second driver').toBe('150,000');
   });
 
   it('orders the WHOLE register by the MORNING driver’s name — not the page in hand', () => {
@@ -678,13 +704,20 @@ describe('the distance since the last service', () => {
 
   it('tints the figure by severity, not by text alone', () => {
     // The page's own cell tint (`alarmCellTint`), on the figure — red and yellow do not share one,
-    // and a car with no alarm has none.
+    // and a car with no alarm has none. REWRITTEN ON PURPOSE («عاوز التصميم دا», 2026-12-14): the
+    // tint is the alarms board's badge paint now — a full red with white type, a full amber with
+    // near-black type — no longer the dim `-100` wash.
     const red = tbody(withAlarm('red', 5300));
     const yellow = tbody(withAlarm('yellow', 4200));
-    expect(red).toContain('bg-red-100/80');
-    expect(yellow).toContain('bg-amber-100/80');
-    expect(red).not.toContain('bg-amber-100/80');
-    expect(tbody(withAlarm('none', 2000))).not.toMatch(/bg-(?:red|amber)-100\/80/u);
+    expect(red).toContain('bg-red-600 text-white');
+    expect(yellow).toContain('bg-amber-400 text-amber-950');
+    expect(red).not.toContain('bg-amber-400');
+    expect(yellow).not.toContain('bg-red-600');
+    expect(red).not.toContain('bg-red-100/80');
+    expect(yellow).not.toContain('bg-amber-100/80');
+    expect(tbody(withAlarm('none', 2000))).not.toMatch(
+      /bg-(?:red-600|amber-400|(?:red|amber)-100)/u,
+    );
   });
 
   // «بدل «—» يظهر السبب في سطر آخر قراءة لكل عربية» — a REVERSAL, on purpose: this column used to
@@ -881,6 +914,114 @@ describe('the server answers the whole question — the page never slices', () =
   });
 });
 
+// ── 2b. «الفرع» — the CAR's branch today ───────────────────────────────────
+
+describe('«الفرع» on the odometer register', () => {
+  // «إضافة بيان الفرع فى شاشة العدادات + الفلتر» (owner 2026-12-08) — the branch the CAR is
+  // assigned to today (`vehicle.branchId`, joined onto the row by the server), as on «الصيانة».
+  const source = readFileSync(join(HERE, 'pages/OdometerPage.tsx'), 'utf8');
+  const BRANCH_COLUMN = 2;
+  const cellsOf = (markup: string): string[] =>
+    [...tbody(markup).matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)].map((m) =>
+      (m[1] as string)
+        .replace(/<[^>]*>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    );
+  const cellTag = (markup: string, index: number): string =>
+    [...tbody(markup).matchAll(/<td\b[^>]*>[\s\S]*?<\/td>/g)].map((m) => m[0])[index] as string;
+  const headTag = (markup: string, index: number): string =>
+    [...thead(markup).matchAll(/<th\b[^>]*>[\s\S]*?<\/th>/g)].map((m) => m[0])[index] as string;
+  const column = source.slice(source.indexOf("key: 'branch',"));
+  const columnSource = column.slice(0, column.indexOf('\n    },\n'));
+
+  it('sits right after «السيارة», under the registry’s own «الفرع»', () => {
+    const head = headers(render());
+    expect(head[BRANCH_COLUMN - 1]).toBe(t('fleet.odometer.columns.vehicle'));
+    expect(head[BRANCH_COLUMN]).toBe('الفرع');
+    expect(head[BRANCH_COLUMN]).toBe(t('fleet.vehicles.columns.branch'));
+    expect(t('fleet.vehicles.columns.branch', 'en')).toBe('Branch');
+  });
+
+  it('names the car’s branch from the row — a CLOSED branch by its name too', () => {
+    const named = cellsOf(render({ qc: client([log({ branchId: BRANCH_ID })]) }));
+    expect(named[BRANCH_COLUMN]).toBe('القاهرة');
+    const closed = cellsOf(render({ qc: client([log({ branchId: CLOSED_BRANCH_ID })]) }));
+    expect(closed[BRANCH_COLUMN], 'named from the list that keeps closed branches').toBe(
+      'فرع مغلق',
+    );
+    expect(source).toContain('useBranchNames()');
+    expect(columnSource).toContain('carBranch(log)');
+    // Code only: the row's own field, never a join against the registry in the browser.
+    const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    expect(code).toContain('log.branchId');
+    expect(code, 'no registry join in the browser').not.toMatch(/vehicle\.branchId/u);
+  });
+
+  it('prints a dash — never the id — for a car with no branch, an old-book row, an unknown id', () => {
+    const none = render();
+    expect(cellsOf(none)[BRANCH_COLUMN], 'a car with no branch').toBe('—');
+    const oldBook = render({
+      qc: client([log({ vehicleId: null, vehicleCode: 'كوستر', branchId: null })]),
+    });
+    expect(cellsOf(oldBook)[BRANCH_COLUMN], 'a reading from the old book').toBe('—');
+    const unknown = render({ qc: client([log({ branchId: '64b1f0bbbbbbbbbbbbbbbb99' })]) });
+    expect(cellsOf(unknown)[BRANCH_COLUMN], 'an id no branch answers').toBe('—');
+    expect(tbody(unknown)).not.toContain('64b1f0bbbbbbbbbbbbbbbb99');
+    for (const markup of [none, oldBook, unknown]) {
+      expect(tbody(markup)).not.toContain('null');
+      expect(tbody(markup)).not.toContain('undefined');
+    }
+  });
+
+  it('is plain text in the table’s own cell — a value in a span, no size of its own', () => {
+    const markup = render({ qc: client([log({ branchId: BRANCH_ID })]) });
+    const cell = cellTag(markup, BRANCH_COLUMN);
+    expect(cell).toMatch(/<span>القاهرة<\/span>/u);
+    expect(cell).toContain('text-center');
+    expect(cell).not.toContain('text-[');
+    // The same `td` as the notes column, which no column dresses up either.
+    const notesAt = headers(markup).indexOf(t('fleet.odometer.columns.notes'));
+    expect(cell.match(/^<td\b[^>]*>/u)?.[0]).toBe(
+      cellTag(markup, notesAt).match(/^<td\b[^>]*>/u)?.[0],
+    );
+  });
+
+  it('carries no sort arrow, as on «الصيانة»', () => {
+    const head = headTag(render(), BRANCH_COLUMN);
+    expect(head, 'a plain header, no button').not.toContain('<button');
+    expect(head).not.toContain('<svg');
+    expect(columnSource).not.toContain('sortable');
+    expect(columnSource).not.toContain('sortKey');
+  });
+
+  it('goes into the Excel file right after the car code, named as the cell names it', () => {
+    const sheet = source.slice(
+      source.indexOf('const exportSheet'),
+      source.indexOf('const runExport'),
+    );
+    expect(sheet).toMatch(
+      /t\('fleet\.odometer\.columns\.vehicle'\),\s*t\('fleet\.vehicles\.columns\.branch'\),\s*t\('fleet\.odometer\.columns\.driver1'\),/u,
+    );
+    // An empty cell for an old-book row or a car with none, as on «الصيانة».
+    expect(sheet).toMatch(
+      /log\.vehicleCode \?\? '',\s*(?:\/\/[^\n]*\s*)*carBranch\(log\) \?\? '',/u,
+    );
+  });
+
+  it('is a filter always on the bar, sent to the server as `branchIds`', () => {
+    // On a bare visit — no dashboard link — the control is there.
+    expect(filterBar(render())).toContain(`aria-label="${t('recruitment.filters.branch')}"`);
+    const barSource = source.slice(source.indexOf('<FilterBar'), source.indexOf('</FilterBar>'));
+    const select = barSource.slice(barSource.indexOf('<BranchFilterSelect'));
+    expect(select.slice(0, select.indexOf('/>'))).toContain('value={vehicleSet.branchIds}');
+    // Drawn once, and not inside the type/operation block that only a link opens.
+    expect(barSource.match(/<BranchFilterSelect/gu)).toHaveLength(1);
+    const kindBlock = barSource.slice(barSource.indexOf('{narrowedByKind && ('));
+    expect(kindBlock).not.toContain('<BranchFilterSelect');
+  });
+});
+
 // ── 3. The filters ──────────────────────────────────────────────────────────
 
 describe('the filter bar', () => {
@@ -893,6 +1034,10 @@ describe('the filter bar', () => {
     ]) {
       expect(html, `${label} filter`).toContain(label);
     }
+    // «الفرع» — on the bar on a bare visit, no dashboard link needed («+ الفلتر», owner 2026-12-08).
+    expect(filterBar(html), 'the branch filter').toContain(
+      `aria-label="${t('recruitment.filters.branch')}"`,
+    );
     expect(html).toContain('id="odometer-from"');
     expect(html).toContain('id="odometer-to"');
     // …and the note, which the table already shows as a column. A column a reader can see but
@@ -1008,6 +1153,22 @@ describe('the filter bar', () => {
     expect(bar.match(/class="w-36 lg:flex-1"/g)?.length ?? 0, 'both dates are narrow').toBe(2);
     // …and the driver picker is the medium one — wider than a date, because it draws a NAME.
     expect(bar, 'the driver picker is medium').toContain('w-56');
+    // «الفرع» holds a fixed width of its own — wider than a date (w-36), narrower than the driver
+    // (w-56) — and never grows; it sits right after the car filter, before the dates.
+    const branchAt = bar.indexOf(`aria-label="${t('recruitment.filters.branch')}"`);
+    expect(branchAt, 'the branch filter is on the bar').toBeGreaterThan(-1);
+    const source = readFileSync(join(HERE, 'pages/OdometerPage.tsx'), 'utf8');
+    const barSource = source.slice(source.indexOf('<FilterBar'), source.indexOf('</FilterBar>'));
+    const select = barSource.indexOf('<BranchFilterSelect');
+    const frame = barSource.slice(barSource.lastIndexOf('<FilterWithIcon', select), select);
+    const branchClass = /className="([^"]*)"/u.exec(frame)?.[1] ?? '';
+    expect(branchClass.split(' ')).toEqual(expect.arrayContaining(['w-40', 'shrink-0']));
+    expect(branchClass).not.toMatch(/(?<![\w:-])flex-1\b/u);
+    expect(bar, 'drawn with that width').toContain(escaped('w-40 shrink-0'));
+    expect(branchAt, 'after the car filter').toBeGreaterThan(
+      bar.indexOf(`aria-label="${t('fleet.odometer.columns.vehicle')}"`),
+    );
+    expect(branchAt, 'before the dates').toBeLessThan(bar.indexOf('id="odometer-from"'));
   });
 
   it('offers EVERY car, narrowed by the code still being typed', () => {

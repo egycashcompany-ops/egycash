@@ -686,10 +686,10 @@ describe('phase 4 — the rules hold for live rows, and the write paths live wit
       status: 'empty' as const,
     };
     await expect(
-      GoldDrawerModel.create({ ...twin, row: first?.row, col: first?.col, number: 999 }),
+      GoldDrawerModel.create({ ...twin, row: first?.row as number, col: first?.col as number, number: 999 }),
     ).rejects.toMatchObject({ code: 11000 });
     await expect(
-      GoldDrawerModel.create({ ...twin, row: 99, col: 99, number: first?.number }),
+      GoldDrawerModel.create({ ...twin, row: 99, col: 99, number: first?.number as number }),
     ).rejects.toMatchObject({ code: 11000 });
     // Drawer 6's number, in a vault whose only drawer is number 1: another vault, another rule.
     const elsewhere = await mkVault(1, 1);
@@ -699,7 +699,7 @@ describe('phase 4 — the rules hold for live rows, and the write paths live wit
         vaultId: new Types.ObjectId(elsewhere),
         row: 50,
         col: 50,
-        number: last?.number,
+        number: last?.number as number,
       }),
     ).resolves.toBeDefined();
   });
@@ -764,7 +764,7 @@ describe('phase 4 — the rules hold for live rows, and the write paths live wit
     }
     expect(
       await GoldKeyHandoverModel.countDocuments({
-        drawerId: drawer?._id,
+        drawerId: drawer?._id as Types.ObjectId,
         status: 'active',
         isDeleted: false,
       }),

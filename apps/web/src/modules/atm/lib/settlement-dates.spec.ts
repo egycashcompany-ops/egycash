@@ -1,6 +1,8 @@
 // The settlement pages' and papers' days, times and stamps
 // (docs/12-planning/atm-settlements-phase1.md §9.3, §10.4).
 import { describe, expect, it } from 'vitest';
+import { withLatinFigures } from '../../../shared/lib/format';
+import { withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import * as operationView from './operation-view';
 import {
   cairoDay,
@@ -60,5 +62,26 @@ describe('the papers’ formats', () => {
     expect(runCompact(2, '21:00')).toBe('2 · 9:00 م');
     expect(runCompact(1, '08:00', 'en')).toBe('1 · 8:00 AM');
     expect(runCompact(3, null)).toBe('3');
+  });
+});
+
+// «الأرقام»: on a SCREEN the days and run times are in the reader's digits; a PAPER is built inside
+// `withLatinFigures` and stays Latin for everyone (the owner's answers B and C of 8 December 2026).
+describe('the papers’ formats in the reader’s digits', () => {
+  it('writes a screen’s day and time in Arabic-Indic for a reader who chose them', () => {
+    withReaderDigits('arab', () => {
+      expect(formatPaperDate('2026-10-27', 'ar')).toBe('٢٧/١٠/٢٠٢٦');
+      expect(formatTime12('21:00', 'ar')).toBe('٩:٠٠ م');
+      expect(runCompact(2, '21:00')).toBe('٢ · ٩:٠٠ م');
+    });
+  });
+
+  it('stays Latin in English, and on a paper, whatever the reader chose', () => {
+    withReaderDigits('arab', () => {
+      expect(formatPaperDate('2026-10-27', 'en')).toBe('27/10/2026');
+      expect(formatTime12('21:00', 'en')).toBe('9:00 PM');
+      expect(withLatinFigures(() => formatPaperDate('2026-10-27'))).toBe('27/10/2026');
+      expect(withLatinFigures(() => runCompact(2, '21:00'))).toBe('2 · 9:00 م');
+    });
   });
 });

@@ -2314,6 +2314,9 @@ describe('the alarm projection has two permission doors and one answer', () => {
       expect(Object.keys(row).sort()).toEqual(
         [
           'code',
+          // The car's «الفرع» today, read with the car in the projection's one read — the alarms
+          // board names and filters it (owner 2026-12-08: «عاوز الفرع اللى العربيه متعينه عليه»).
+          'branchId',
           // How many days of this cycle nobody measured — see the DTO. It rides the projection
           // rather than a second query so the two doors keep answering the same thing.
           'daysWithoutReading',
@@ -11100,11 +11103,11 @@ describe('receipts (خصم الإيصالات) and the custody ledger (العه�
       visitId: new Types.ObjectId(),
       vehicleId: new Types.ObjectId(v1.id),
       outDate: new Date('2026-10-04T00:00:00.000Z'),
-      workKind: 'repair',
+      workKind: 'repair' as const,
       workTypeLabel: 'إصلاح',
       privateCar: true,
       invoiceAmount: 850,
-      side: 'custody',
+      side: 'custody' as const,
       ...over,
     });
     await FleetDealershipInvoiceModel.create([
@@ -11422,7 +11425,7 @@ describe('receipts (خصم الإيصالات) and the custody ledger (العه�
       visitId: new Types.ObjectId(),
       vehicleId: new Types.ObjectId(v1.id),
       outDate: new Date('2026-10-01T00:00:00.000Z'),
-      workKind: 'maintenance',
+      workKind: 'maintenance' as const,
       workTypeLabel: 'صيانة',
       privateCar: true,
       invoiceAmount: null,
@@ -11588,11 +11591,11 @@ describe('receipts (خصم الإيصالات) and the custody ledger (العه�
       visitId: new Types.ObjectId(),
       vehicleId: new Types.ObjectId(v1.id),
       outDate: new Date('2026-10-01T00:00:00.000Z'),
-      workKind: 'maintenance',
+      workKind: 'maintenance' as const,
       workTypeLabel: 'صيانة',
       privateCar: true,
       invoiceAmount: 850,
-      side: 'custody',
+      side: 'custody' as const,
       ...over,
     });
     const bills = await FleetDealershipInvoiceModel.create([

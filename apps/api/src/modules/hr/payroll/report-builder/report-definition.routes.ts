@@ -17,6 +17,7 @@ import {
   RunPayrollReportSchema,
   UpdatePayrollReportDefinitionSchema,
   objectId,
+  utf16Max,
 } from '@ecms/contracts';
 import { asyncHandler, validate } from '../../../../platform/web';
 import { authenticate } from '../../../../platform/auth';
@@ -35,7 +36,7 @@ const IdParamSchema = z.object({ id: objectId() }).strict();
 
 const ListQuerySchema = PaginationQuerySchema.extend({
   status: z.enum(['active', 'inactive']).optional(),
-  search: z.string().trim().min(1).max(120).optional(),
+  search: z.string().trim().min(1).check(utf16Max(120)).optional(),
 });
 
 export const buildReportBuilderRouter = (): Router => {

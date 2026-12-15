@@ -19,6 +19,7 @@
 // exactly this call site. Nothing averages the goals into it, nothing suggests it, and nothing
 // defaults it.
 import { z } from 'zod';
+import { integer, utf16Max, utf16Min, zod3Number } from '../common/zod-compat.js';
 import { listQuery, objectId, PaginationQuerySchema, type LocalizedString } from '../common/index.js';
 
 /**
@@ -47,7 +48,7 @@ export const ListPerformanceReviewsQuerySchema = PaginationQuerySchema.extend({
   status: listQuery(PerformanceReviewStatusSchema),
   branchId: objectId().optional(),
   departmentId: objectId().optional(),
-  search: z.string().max(100).optional(),
+  search: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListPerformanceReviewsQuery = z.infer<typeof ListPerformanceReviewsQuerySchema>;
 
@@ -95,7 +96,7 @@ export interface PerformanceReviewDto {
  * written an assessment would attribute their words to a person who did not write them.
  */
 export const AssignPerformanceEvaluatorSchema = z
-  .object({ evaluatorId: objectId(), version: z.number().int().min(0) })
+  .object({ evaluatorId: objectId(), version: zod3Number().check(integer()).min(0) })
   .strict();
 export type AssignPerformanceEvaluator = z.infer<typeof AssignPerformanceEvaluatorSchema>;
 
@@ -125,10 +126,10 @@ export const SubmitPerformanceReviewSchema = z
      * A point on the cycle's scale. The wide bound here is the SHAPE; the round's own `min`/`max`
      * is the rule, and the service checks it — a schema cannot know which cycle this review is in.
      */
-    rating: z.number().int().min(0).max(100),
-    strengths: z.string().trim().min(10).max(4000),
-    improvements: z.string().trim().min(10).max(4000),
-    version: z.number().int().min(0),
+    rating: zod3Number().check(integer()).min(0).max(100),
+    strengths: z.string().trim().check(utf16Min(10)).check(utf16Max(4000)),
+    improvements: z.string().trim().check(utf16Min(10)).check(utf16Max(4000)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type SubmitPerformanceReview = z.infer<typeof SubmitPerformanceReviewSchema>;
@@ -143,8 +144,8 @@ export type SubmitPerformanceReview = z.infer<typeof SubmitPerformanceReviewSche
  */
 export const ReturnPerformanceReviewSchema = z
   .object({
-    reason: z.string().trim().min(5).max(1000),
-    version: z.number().int().min(0),
+    reason: z.string().trim().check(utf16Min(5)).check(utf16Max(1000)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type ReturnPerformanceReview = z.infer<typeof ReturnPerformanceReviewSchema>;
@@ -157,7 +158,7 @@ export type ReturnPerformanceReview = z.infer<typeof ReturnPerformanceReviewSche
  * one person's assessment with nothing in the row to say which of them meant it.
  */
 export const FinalizePerformanceReviewSchema = z
-  .object({ version: z.number().int().min(0) })
+  .object({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type FinalizePerformanceReview = z.infer<typeof FinalizePerformanceReviewSchema>;
 
@@ -170,8 +171,8 @@ export type FinalizePerformanceReview = z.infer<typeof FinalizePerformanceReview
  */
 export const ExcusePerformanceReviewSchema = z
   .object({
-    reason: z.string().trim().min(5).max(1000),
-    version: z.number().int().min(0),
+    reason: z.string().trim().check(utf16Min(5)).check(utf16Max(1000)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type ExcusePerformanceReview = z.infer<typeof ExcusePerformanceReviewSchema>;

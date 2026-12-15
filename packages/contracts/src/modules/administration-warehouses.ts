@@ -13,6 +13,7 @@
 // whether the reader may edit it (`canEdit`), and the branch options say, per branch, whether the
 // reader may read its warehouses and create one there.
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { type LocalizedString } from '../common/localized.js';
 import { PaginationQuerySchema, booleanQuery, objectId } from '../common/index.js';
 import { AdministrationNameSchema } from './administration-catalog.js';
@@ -45,8 +46,8 @@ export const AdministrationWarehouseCodeSchema = z
   .regex(/^[A-Z0-9][A-Z0-9-]{0,19}$/, 'uppercase letters/digits, e.g. MAIN or CAI-01');
 
 /** Where the store sits within its branch — free text, as the owner's request lists it. */
-const location = z.string().trim().max(200);
-const notes = z.string().trim().max(2000);
+const location = z.string().trim().check(utf16Max(200));
+const notes = z.string().trim().check(utf16Max(2000));
 
 /** The keeper as the directory answers today: who, and whether they still work here. */
 export type AdministrationWarehouseKeeperDto = Pick<
@@ -116,7 +117,7 @@ export const UpdateAdministrationWarehouseSchema = z
     location: location.nullable().optional(),
     notes: notes.nullable().optional(),
     isActive: z.boolean().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateAdministrationWarehouse = z.infer<typeof UpdateAdministrationWarehouseSchema>;
@@ -126,7 +127,7 @@ export type UpdateAdministrationWarehouse = z.infer<typeof UpdateAdministrationW
  * outside the reader's reach is a 400 `OUT_OF_REACH`, never a widening and never an empty page.
  */
 export const ListAdministrationWarehousesQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   branchId: objectId().optional(),
   type: AdministrationWarehouseTypeSchema.optional(),
   isActive: booleanQuery().optional(),

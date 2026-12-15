@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { integer, utf16Max, utf16Min, zod3Number, zod3Record } from '../common/zod-compat.js';
 import { objectId, LocaleSchema, type DataScope, type LocalizedString } from '../common/index.js';
 
 // API input is strict (mass-assignment defense, Security Architecture §4).
@@ -32,7 +33,7 @@ export type TotpVerify = z.infer<typeof TotpVerifySchema>;
 export const ChangePasswordSchema = z
   .object({
     currentPassword: z.string().min(1),
-    newPassword: z.string().min(8).max(128),
+    newPassword: z.string().check(utf16Min(8)).check(utf16Max(128)),
   })
   .strict();
 export type ChangePassword = z.infer<typeof ChangePasswordSchema>;
@@ -57,10 +58,25 @@ export const THEME_MODES = ['light', 'dark', 'system'] as const;
 export type ThemeMode = (typeof THEME_MODES)[number];
 
 /**
- * The user's own presentation preferences, all three of them, on one endpoint.
+ * How the reader's figures are written — «الأرقام» on the preferences page (the owner's decision
+ * of 8 December 2026):
+ *   • `latn` — Latin digits, 0123456789. The DEFAULT, for every account: one with no stored value
+ *     reads as `latn`;
+ *   • `arab` — Arabic-Indic digits, ٠١٢٣٤٥٦٧٨٩.
+ *
+ * The values are the CLDR numbering-system ids, so a choice maps straight onto a `-u-nu-` locale
+ * tag. It governs the dates, times and counts the web app writes through the Arabic locale; an
+ * English screen is Latin either way. Money amounts and the Fleet module stay Latin whatever the
+ * choice, and papers the server renders are not touched.
+ */
+export const DIGIT_SYSTEMS = ['latn', 'arab'] as const;
+export type DigitSystem = (typeof DIGIT_SYSTEMS)[number];
+
+/**
+ * The user's own presentation preferences, all four of them, on one endpoint.
  *
  * Every field is optional so a screen can save the one control the user touched without restating
- * the other two — but `.strict()` still rejects anything not named here (mass-assignment defence,
+ * the others — but `.strict()` still rejects anything not named here (mass-assignment defence,
  * Security Architecture §4), and the refinement rejects an empty body, which would otherwise be a
  * silent no-op that looks like a successful save.
  */
@@ -69,6 +85,7 @@ export const UpdateMyPreferencesSchema = z
     navLayout: z.enum(NAV_LAYOUTS).optional(),
     locale: LocaleSchema.optional(),
     theme: z.enum(THEME_MODES).optional(),
+    digits: z.enum(DIGIT_SYSTEMS).optional(),
   })
   .strict()
   .refine((v) => Object.values(v).some((value) => value !== undefined), {
@@ -79,7 +96,7 @@ export type UpdateMyPreferences = z.infer<typeof UpdateMyPreferencesSchema>;
 export const ActivateAccountSchema = z
   .object({
     token: z.string().min(1),
-    password: z.string().min(8).max(128),
+    password: z.string().check(utf16Min(8)).check(utf16Max(128)),
   })
   .strict();
 export type ActivateAccount = z.infer<typeof ActivateAccountSchema>;
@@ -99,9 +116,9 @@ export type ActivateAccount = z.infer<typeof ActivateAccountSchema>;
  */
 export const SelfActivationSchema = z
   .object({
-    employeeCode: z.string().trim().min(1).max(64),
-    phone: z.string().trim().min(6).max(32),
-    nationalId: z.string().trim().min(6).max(32),
+    employeeCode: z.string().trim().min(1).check(utf16Max(64)),
+    phone: z.string().trim().check(utf16Min(6)).check(utf16Max(32)),
+    nationalId: z.string().trim().check(utf16Min(6)).check(utf16Max(32)),
   })
   .strict();
 export type SelfActivation = z.infer<typeof SelfActivationSchema>;
@@ -137,6 +154,12 @@ export interface MeDto {
   navLayout: NavLayout;
   /** Personal colour scheme; `system` is resolved by the client against the device. */
   theme: ThemeMode;
+  /**
+   * How the reader's figures are written in the Arabic UI (`DIGIT_SYSTEMS`). The server fills it
+   * on every `me`; optional, like `offlineEnabled`, so a `me` built without it (a fixture, an older
+   * server) still compiles — and an absent value reads as `latn`, the default.
+   */
+  digits?: DigitSystem;
   branchId: string | null;
   /**
    * Every branch the account's active grants reach — its own plus any added to it. Empty for an
@@ -243,8 +266,13 @@ export interface SessionDto {
  * WebAuthn's JSON encoding of binary fields. Bounded so a request cannot carry megabytes into the
  * verifier; the real check is cryptographic and happens on the server.
  */
-const base64url = (max = 4096) => z.string().min(1).max(max).regex(/^[A-Za-z0-9_-]+$/, 'base64url');
-const clientExtensionResults = z.record(z.string(), z.unknown());
+const base64url = (max = 4096) =>
+  z
+    .string()
+    .min(1)
+    .check(utf16Max(max))
+    .regex(/^[A-Za-z0-9_-]+$/, 'base64url');
+const clientExtensionResults = zod3Record(z.string(), z.unknown());
 /** WebAuthn allows a credential id of up to 1023 bytes: 1364 characters of unpadded base64url. */
 const CREDENTIAL_ID_MAX = 1364;
 const authenticatorAttachment = z.enum(['platform', 'cross-platform']).nullable().optional();
@@ -285,8 +313,11 @@ export const PasskeyRegistrationResponseSchema = z
         clientDataJSON: base64url(),
         attestationObject: base64url(16384),
         authenticatorData: base64url(8192).optional(),
-        transports: z.array(z.string().max(32)).max(10).optional(),
-        publicKeyAlgorithm: z.number().int().optional(),
+        transports: z
+          .array(z.string().check(utf16Max(32)))
+          .max(10)
+          .optional(),
+        publicKeyAlgorithm: zod3Number().check(integer()).optional(),
         publicKey: base64url(4096).optional(),
       })
       .strict(),
@@ -303,7 +334,7 @@ export type PasskeyRegistrationResponse = z.infer<typeof PasskeyRegistrationResp
  */
 export const PasskeyRegistrationOptionsSchema = z
   .object({
-    password: z.string().min(1).max(256),
+    password: z.string().min(1).check(utf16Max(256)),
     totpCode: z
       .string()
       .regex(/^\d{6}$/)
@@ -312,7 +343,7 @@ export const PasskeyRegistrationOptionsSchema = z
   .strict();
 export type PasskeyRegistrationOptions = z.infer<typeof PasskeyRegistrationOptionsSchema>;
 
-const passkeyName = z.string().trim().min(1).max(60);
+const passkeyName = z.string().trim().min(1).check(utf16Max(60));
 
 export const PasskeyRegistrationVerifySchema = z
   .object({ response: PasskeyRegistrationResponseSchema, name: passkeyName.optional() })

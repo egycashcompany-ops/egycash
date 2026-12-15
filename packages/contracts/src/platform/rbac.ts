@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import {
   booleanQuery,
   objectId,
@@ -12,7 +13,7 @@ import { PermissionKeySchema } from '../permissions/def.js';
 export const CreateRoleSchema = z
   .object({
     name: LocalizedStringSchema,
-    description: z.string().max(500).optional(),
+    description: z.string().check(utf16Max(500)).optional(),
     /**
      * The company-wide department this role belongs to (ADR-031), or null for one that belongs to
      * no department in particular.
@@ -31,10 +32,10 @@ export type CreateRole = z.infer<typeof CreateRoleSchema>;
 export const UpdateRoleSchema = z
   .object({
     name: LocalizedStringSchema.optional(),
-    description: z.string().max(500).nullable().optional(),
+    description: z.string().check(utf16Max(500)).nullable().optional(),
     departmentCatalogId: objectId().nullable().optional(),
     permissionKeys: z.array(z.string()).min(1).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateRole = z.infer<typeof UpdateRoleSchema>;
@@ -80,7 +81,7 @@ export interface RoleDto {
 }
 
 export const ListRolesQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().max(200).optional(),
+  search: z.string().check(utf16Max(200)).optional(),
   /** Filter by how the role is looked after — the list's system / managed / ordinary tabs. */
   managed: RoleManagementSchema.optional(),
   /**
@@ -166,7 +167,7 @@ export const UpdateRoleAssignmentSchema = z
      * of field two administrators reach for at the same moment — one extending a grant, the other
      * ending it — and last-write-wins would let the second silently undo the first.
      */
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .refine((v) => v.validFrom !== undefined || v.validTo !== undefined, {

@@ -46,18 +46,29 @@ export interface ExpressionFieldCatalog {
 
 // ── Zod introspection ───────────────────────────────────────────────────────
 //
-// Zod does not publish a reflection API, so this reads `_def` exactly as the event catalogue does.
-// The wrappers peeled below are the SAME six that `describeField()` peels — matching it is the
-// whole point, and the guard spec proves the match rather than trusting this comment.
+// Zod does not publish a reflection API, so this reads `_zod.def` exactly as the event catalogue
+// does. The wrappers peeled below are the SAME ones that `describeField()` peels — matching it is
+// the whole point, and the guard spec proves the match rather than trusting this comment. Like it,
+// this reads a schema the way zod 3 built it (zod 4 migration, 2026-12): a refinement is a check on
+// the schema, a `.transform()` / `z.preprocess()` is a pipe peeled as zod 3's `ZodEffects` was, and
+// a `.pipe()` between two schemas (zod 3's `ZodPipeline`) is not peeled.
 
 interface ZodDefLike {
-  typeName?: string;
+  type?: string;
   innerType?: z.ZodTypeAny;
-  schema?: z.ZodTypeAny;
-  type?: z.ZodTypeAny;
+  in?: z.ZodTypeAny;
+  out?: z.ZodTypeAny;
 }
 
-const defOf = (schema: z.ZodTypeAny): ZodDefLike => schema._def as unknown as ZodDefLike;
+const defOf = (schema: z.ZodTypeAny): ZodDefLike => schema._zod.def as ZodDefLike;
+
+/** The schema a zod 3 `ZodEffects` held, when this node is one zod 4 builds as a pipe. */
+const effectInner = (def: ZodDefLike): z.ZodTypeAny | undefined => {
+  if (def.type !== 'pipe' || def.in === undefined || def.out === undefined) return undefined;
+  if (defOf(def.out).type === 'transform') return def.in;
+  if (defOf(def.in).type === 'transform') return def.out;
+  return undefined;
+};
 
 /** Peel the wrappers that carry no shape of their own, remembering only what this engine uses. */
 const unwrap = (schema: z.ZodTypeAny): { inner: z.ZodTypeAny; nullable: boolean } => {
@@ -67,23 +78,26 @@ const unwrap = (schema: z.ZodTypeAny): { inner: z.ZodTypeAny; nullable: boolean 
   // A bounded loop rather than `while (true)`: a malformed or exotic schema must not spin here.
   for (let guard = 0; guard < 20; guard += 1) {
     const def = defOf(inner);
-    switch (def.typeName) {
-      case 'ZodOptional':
-      case 'ZodDefault':
-      case 'ZodCatch':
-      case 'ZodReadonly':
+    switch (def.type) {
+      case 'optional':
+      case 'default':
+      case 'prefault':
+      case 'catch':
+      case 'readonly':
         if (def.innerType === undefined) return { inner, nullable };
         inner = def.innerType;
         break;
-      case 'ZodNullable':
+      case 'nullable':
         nullable = true;
         if (def.innerType === undefined) return { inner, nullable };
         inner = def.innerType;
         break;
-      case 'ZodEffects':
-        if (def.schema === undefined) return { inner, nullable };
-        inner = def.schema;
+      case 'pipe': {
+        const wrapped = effectInner(def);
+        if (wrapped === undefined) return { inner, nullable };
+        inner = wrapped;
         break;
+      }
       default:
         return { inner, nullable };
     }
@@ -116,14 +130,14 @@ const numericLeaves = (
 ): void => {
   if (depth > EXPRESSION_MAX_DEPTH) return;
   const { inner, nullable } = unwrap(schema);
-  const typeName = defOf(inner).typeName;
+  const type = defOf(inner).type;
 
-  if (typeName === 'ZodNumber') {
+  if (type === 'number') {
     if (path !== '') out.push({ path, type: 'number', nullable });
     return;
   }
 
-  if (typeName === 'ZodObject') {
+  if (type === 'object') {
     for (const [key, child] of Object.entries(shapeOf(inner))) {
       numericLeaves(child, path === '' ? key : `${path}.${key}`, depth + 1, out);
     }

@@ -273,7 +273,7 @@ describe('the reads in front of it', () => {
     expect(plan.stages, plan.text).not.toContain('COLLSCAN');
     expect(plan.indexes, plan.text).toEqual(['ix_session_status']);
     const live = await TrainingEnrollmentModel.countDocuments({
-      sessionId: sessions[7],
+      sessionId: sessions[7] as Types.ObjectId,
       ...liveSeatFilter(),
     });
     // Only the session's seat-holding rows are walked, not its cancelled history.

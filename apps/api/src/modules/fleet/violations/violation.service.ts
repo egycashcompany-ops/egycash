@@ -30,7 +30,7 @@ import {
   type UpdateFleetViolation,
   type LocalizedString,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { ValidationError } from '../../../shared/errors';
 import { auditService } from '../../../platform/audit';
 import { emit } from '../../../platform/kernel/event-bus';
@@ -420,7 +420,7 @@ class FleetViolationService {
 
   private pageOf(
     query: ListFleetViolationsQuery,
-    filter: FilterQuery<FleetViolationDoc>,
+    filter: QueryFilter<FleetViolationDoc>,
   ): Promise<Paginated<FleetViolationDoc>> {
     return fleetViolationRepository.listViolations({
       filter,

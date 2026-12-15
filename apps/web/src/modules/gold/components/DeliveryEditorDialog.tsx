@@ -31,6 +31,7 @@ import { metalLabel, metalOptions } from './gold-labels';
 import { useGoldCompanyOptions } from './useGoldCompanyOptions';
 import { fmtWeightValue, toDateInput, todayInput } from '../lib/gold-format';
 import { printReceiptHtml } from '../lib/gold-print';
+import { withLatinFigures } from '../../../shared/lib/format';
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
@@ -160,41 +161,44 @@ export const DeliveryEditorDialog = ({
   const doPrint = async (): Promise<void> => {
     if (id !== null) await printDelivery(id).catch(() => null);
     const rep = reps.data?.items.find((r) => r.id === representativeId);
-    const ok = printReceiptHtml({
-      title: t('gold.delivery.printTitle'),
-      number: number === '' ? t('gold.receiving.printDraft') : number,
-      branch: existing?.branchName ?? '',
-      meta: [
-        [t('gold.common.date'), receiptDate],
-        [t('gold.delivery.owner'), companies.find((c) => c.value === companyId)?.label ?? '—'],
-        [t('gold.common.metalType'), metalType === '' ? '—' : metalLabel(t, metalType)],
-        [
-          t('gold.delivery.receiver'),
-          `${rep?.fullName ?? '—'}${nationalId === '' ? '' : ` — ${nationalId}`}`,
+    // A paper is Latin for everyone, whoever prints it: its rows are built inside the wrap.
+    const ok = withLatinFigures(() =>
+      printReceiptHtml({
+        title: t('gold.delivery.printTitle'),
+        number: number === '' ? t('gold.receiving.printDraft') : number,
+        branch: existing?.branchName ?? '',
+        meta: [
+          [t('gold.common.date'), receiptDate],
+          [t('gold.delivery.owner'), companies.find((c) => c.value === companyId)?.label ?? '—'],
+          [t('gold.common.metalType'), metalType === '' ? '—' : metalLabel(t, metalType)],
+          [
+            t('gold.delivery.receiver'),
+            `${rep?.fullName ?? '—'}${nationalId === '' ? '' : ` — ${nationalId}`}`,
+          ],
+          [t('gold.common.supervisor1'), supervisor1.name === '' ? '—' : supervisor1.name],
+          [t('gold.common.supervisor2'), supervisor2.name === '' ? '—' : supervisor2.name],
+          [t('gold.receiving.printBarsCount'), String(selected.length)],
+          [t('gold.common.totalWeight'), t('gold.common.grams', { value: fmtWeightValue(total) })],
         ],
-        [t('gold.common.supervisor1'), supervisor1.name === '' ? '—' : supervisor1.name],
-        [t('gold.common.supervisor2'), supervisor2.name === '' ? '—' : supervisor2.name],
-        [t('gold.receiving.printBarsCount'), String(selected.length)],
-        [t('gold.common.totalWeight'), t('gold.common.grams', { value: fmtWeightValue(total) })],
-      ],
-      table: {
-        head: [
-          '#',
-          t('gold.common.serial'),
-          t('gold.common.weight'),
-          t('gold.common.brand'),
-          t('gold.common.purity'),
-        ],
-        rows: chosen.map((bar, index) => [
-          index + 1,
-          bar.serialNumber,
-          t('gold.common.grams', { value: fmtWeightValue(bar.weight) }),
-          bar.brand ?? '',
-          bar.purity ?? '',
-        ]),
-      },
-      footer: notes,
-    });
+        table: {
+          head: [
+            '#',
+            t('gold.common.serial'),
+            t('gold.common.weight'),
+            t('gold.common.brand'),
+            t('gold.common.purity'),
+          ],
+          rows: chosen.map((bar, index) => [
+            index + 1,
+            bar.serialNumber,
+            t('gold.common.grams', { value: fmtWeightValue(bar.weight) }),
+            bar.brand ?? '',
+            bar.purity ?? '',
+          ]),
+        },
+        footer: notes,
+      }),
+    );
     if (!ok) toast.error(t('gold.common.popupBlocked'));
   };
 

@@ -7,7 +7,18 @@
 // and every other monetary rule belong to Payroll (D4/D5), which reads frozen daily rows through
 // the §15.1 feed contract and never re-derives attendance from punches (D10).
 import { z } from 'zod';
-import { listQuery, objectId, PaginationQuerySchema, type LocalizedString } from '../common/index.js';
+import {
+  firstCheckedOption,
+  integer,
+  partialKeepAbsent,
+  utf16Max,
+  utf16Min,
+  validBeforeTransform,
+  zod3CoercedNumber,
+  zod3Number,
+  zod3Record,
+} from '../common/zod-compat.js';
+import { listQuery, objectId, PaginationQuerySchema, ymdOf, type LocalizedString } from '../common/index.js';
 // Provenance is one vocabulary across HR, declared where employment lives (P-HR-22, D-JOB-4).
 // One direction only: employment knows nothing about attendance.
 import { type JobValueSource } from './hr-employee.js';
@@ -44,10 +55,12 @@ import { type JobValueSource } from './hr-employee.js';
  * which nobody had made. It is a gap in the schedule, not a rest day, and HR can act on it only if
  * the screen says which one it is.
  *
- * A REST DAY HAS EXACTLY TWO SOURCES, and neither of them is silence: the work calendar, which
- * yields `weekend` or `holiday`, and a shift that genuinely does not run that day. `dayOff`
- * accordingly STAYS in the vocabulary and nothing derives it any more — the same posture as
- * `incomplete` — because rows written before this carry it.
+ * A REST DAY HAS EXACTLY THREE SOURCES, and none of them is silence: the work calendar, which
+ * yields `weekend` or `holiday`; a shift that genuinely does not run that day; and somebody who
+ * DECIDED the day was one — a `markRest` decision («راحة»), which derives `dayOff` with the
+ * `overriddenByManager` flag. That decision is the only thing that derives `dayOff`. A stored
+ * `dayOff` without the flag is a row written before `noSchedule` existed, and it stays nameable for
+ * the same reason `incomplete` does.
  *
  * It is payroll-neutral for the same reason `dayOff` was: in no quantity group, contributing zero.
  *
@@ -97,6 +110,20 @@ export const ATTENDANCE_DAY_STATUSES = [
   'dayOff',
   'noSchedule',
   'noRecord',
+  /**
+   * «بدل» — a day off given in place of a day the person worked (D-SO-3), from a `markSubstitute`
+   * decision that names the day it replaces (`substituteFor`). Like `dayOff`, a day nobody owed
+   * work: payroll-neutral, in no quantity group, and not expected of the person. Its own value
+   * rather than `dayOff` because the owner keeps «بدل» apart from «راحة», and a later «بدل»
+   * balance has to be able to count it.
+   */
+  'substituteDay',
+  /**
+   * «مأمورية» — the person worked for the company away from their post, from a `markMission`
+   * decision. An ATTENDED day by the owner's ruling (E-1, 2026-12-14): 1 in `attendedDays` and 0
+   * worked minutes, as a `checkedIn` day is, because a mission has no punches to measure.
+   */
+  'mission',
 ] as const;
 export const AttendanceDayStatusSchema = z.enum(ATTENDANCE_DAY_STATUSES);
 export type AttendanceDayStatus = z.infer<typeof AttendanceDayStatusSchema>;
@@ -157,7 +184,8 @@ export const ATTENDANCE_DAY_FLAGS = [
   'manualPunch',
   'regularizedPunch',
   /**
-   * A manager's `markAbsent` decision (stage 3) decided this day against the evidence. The device
+   * A decision that settles the day outright (a manager's `markAbsent` since stage 3, and
+   * `markRest`, `markSubstitute` and `markMission`) decided it instead of the evidence. The device
    * punches are NOT deleted — they stay visible and superseded by nothing — so the flag is what
    * tells a reviewer that the status they are reading was a judgement rather than a derivation.
    * `markPresent` and `editTimes` need no flag of their own: they write manual punches and so
@@ -180,22 +208,27 @@ export type AttendanceDayFlag = z.infer<typeof AttendanceDayFlagSchema>;
 const timeOfDay = () => z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'expected HH:mm');
 
 const ShiftConfigSchema = z.object({
-  name: z.object({ ar: z.string().min(1).max(200), en: z.string().min(1).max(200) }).strict(),
+  name: z
+    .object({
+      ar: z.string().min(1).check(utf16Max(200)),
+      en: z.string().min(1).check(utf16Max(200)),
+    })
+    .strict(),
   startTime: timeOfDay(),
   endTime: timeOfDay(),
   /** A night shift: `endTime` falls on the calendar day after `startTime`'s (D3). */
   crossesMidnight: z.boolean().default(false),
-  breakMinutes: z.number().int().min(0).max(480).default(0),
-  graceInMinutes: z.number().int().min(0).max(240).default(0),
-  graceOutMinutes: z.number().int().min(0).max(240).default(0),
+  breakMinutes: zod3Number().check(integer()).min(0).max(480).default(0),
+  graceInMinutes: zod3Number().check(integer()).min(0).max(240).default(0),
+  graceOutMinutes: zod3Number().check(integer()).min(0).max(240).default(0),
   /**
    * Thresholds carried as shift CONFIG for downstream interpretation (half/full-day rules are a
    * pricing concern). The v1 engine records minutes and does not classify against these.
    */
-  minMinutesForFullDay: z.number().int().min(0).max(1440).default(0),
-  minMinutesForHalfDay: z.number().int().min(0).max(1440).default(0),
+  minMinutesForFullDay: zod3Number().check(integer()).min(0).max(1440).default(0),
+  minMinutesForHalfDay: zod3Number().check(integer()).min(0).max(1440).default(0),
   active: z.boolean().default(true),
-  sortOrder: z.number().int().min(0).max(10_000).default(0),
+  sortOrder: zod3Number().check(integer()).min(0).max(10_000).default(0),
 });
 
 export const CreateShiftSchema = ShiftConfigSchema.extend({
@@ -203,8 +236,8 @@ export const CreateShiftSchema = ShiftConfigSchema.extend({
   code: z
     .string()
     .trim()
-    .min(2)
-    .max(30)
+    .check(utf16Min(2))
+    .check(utf16Max(30))
     .regex(/^[A-Z][A-Z0-9-]*$/, 'expected an uppercase code'),
 })
   .strict()
@@ -227,8 +260,8 @@ export const CreateShiftSchema = ShiftConfigSchema.extend({
 export type CreateShift = z.infer<typeof CreateShiftSchema>;
 
 /** Same coherence rules re-checked in the service against the MERGED result (leave-types idiom). */
-export const UpdateShiftSchema = ShiftConfigSchema.partial()
-  .extend({ version: z.number().int().min(0) })
+export const UpdateShiftSchema = partialKeepAbsent(ShiftConfigSchema)
+  .extend({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type UpdateShift = z.infer<typeof UpdateShiftSchema>;
 
@@ -264,7 +297,7 @@ export const CreateShiftAssignmentSchema = z
      * interval — down to a single day — is an override that wins over the open one (D2).
      */
     toDate: z.coerce.date().nullish(),
-    note: z.string().max(500).optional(),
+    note: z.string().check(utf16Max(500)).optional(),
   })
   .strict()
   .refine((v) => v.toDate == null || v.toDate >= v.fromDate, {
@@ -321,7 +354,7 @@ export const RecordPunchSchema = z
     branchIdAtPunch: objectId().optional(),
     /** D9: a wrong punch is never edited — this record supersedes the referenced one. */
     supersedesId: objectId().optional(),
-    note: z.string().max(500).optional(),
+    note: z.string().check(utf16Max(500)).optional(),
   })
   .strict();
 export type RecordPunch = z.infer<typeof RecordPunchSchema>;
@@ -342,11 +375,11 @@ export type RecordPunch = z.infer<typeof RecordPunchSchema>;
  */
 export const ImportPunchRowSchema = z
   .object({
-    employeeNumber: z.string().trim().min(1).max(20).optional(),
-    enrollmentNo: z.string().trim().min(1).max(64).optional(),
+    employeeNumber: z.string().trim().min(1).check(utf16Max(20)).optional(),
+    enrollmentNo: z.string().trim().min(1).check(utf16Max(64)).optional(),
     at: z.coerce.date(),
     direction: AttendancePunchDirectionSchema.default('unknown'),
-    deviceId: z.string().trim().min(1).max(100),
+    deviceId: z.string().trim().min(1).check(utf16Max(100)),
   })
   .strict()
   .refine((v) => (v.employeeNumber === undefined) !== (v.enrollmentNo === undefined), {
@@ -397,9 +430,9 @@ export interface AttendanceQuarantineRowDto {
 
 export const ListAttendanceQuarantineQuerySchema = z
   .object({
-    deviceId: z.string().trim().min(1).max(100).optional(),
+    deviceId: z.string().trim().min(1).check(utf16Max(100)).optional(),
     status: AttendanceQuarantineStatusSchema.default('pending'),
-    limit: z.coerce.number().int().min(1).max(500).default(100),
+    limit: zod3CoercedNumber().check(integer()).min(1).max(500).default(100),
   })
   .strict();
 export type ListAttendanceQuarantineQuery = z.infer<typeof ListAttendanceQuarantineQuerySchema>;
@@ -423,9 +456,9 @@ export interface AttendanceUnmatchedIdDto {
 
 export const RetryAttendanceQuarantineSchema = z
   .object({
-    deviceId: z.string().trim().min(1).max(100).optional(),
-    enrollmentNo: z.string().trim().min(1).max(64).optional(),
-    limit: z.coerce.number().int().min(1).max(5_000).default(1_000),
+    deviceId: z.string().trim().min(1).check(utf16Max(100)).optional(),
+    enrollmentNo: z.string().trim().min(1).check(utf16Max(64)).optional(),
+    limit: zod3CoercedNumber().check(integer()).min(1).max(5_000).default(1_000),
   })
   .strict();
 export type RetryAttendanceQuarantine = z.infer<typeof RetryAttendanceQuarantineSchema>;
@@ -445,9 +478,9 @@ export interface AttendanceQuarantineRetryResultDto {
 export const DiscardAttendanceQuarantineSchema = z
   .object({
     ids: z.array(objectId()).min(1).max(1_000).optional(),
-    deviceId: z.string().trim().min(1).max(100).optional(),
-    enrollmentNo: z.string().trim().min(1).max(64).optional(),
-    employeeNumber: z.string().trim().min(1).max(20).optional(),
+    deviceId: z.string().trim().min(1).check(utf16Max(100)).optional(),
+    enrollmentNo: z.string().trim().min(1).check(utf16Max(64)).optional(),
+    employeeNumber: z.string().trim().min(1).check(utf16Max(20)).optional(),
   })
   .strict()
   .refine(
@@ -465,7 +498,7 @@ export const ListPunchesQuerySchema = PaginationQuerySchema.extend({
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
   source: AttendancePunchSourceSchema.optional(),
-  importBatchId: z.string().trim().min(1).max(100).optional(),
+  importBatchId: z.string().trim().min(1).check(utf16Max(100)).optional(),
 }).strict();
 export type ListPunchesQuery = z.infer<typeof ListPunchesQuerySchema>;
 
@@ -588,7 +621,8 @@ export type ListAttendanceDaysQuery = z.infer<typeof ListAttendanceDaysQuerySche
  *    wanted back for today's sheet.
  *
  * `weekend` and `dayOff` both read «يوم راحة»: the reader does not care which rule made the day a
- * rest day, and the stored status still records which.
+ * rest day, and the stored status still records which. `substituteDay` keeps its own word, «بدل»,
+ * because the owner keeps it apart from a rest day.
  */
 /**
  * THE FIVE NUMBERS A PERSON READS ABOUT A DAY — and `null` wherever there is nothing to say.
@@ -680,6 +714,8 @@ export const ATTENDANCE_DISPLAY_STATUSES = [
   'holiday',
   'noSchedule',
   'noRecord',
+  'substituteDay',
+  'mission',
 ] as const;
 export const AttendanceDisplayStatusSchema = z.enum(ATTENDANCE_DISPLAY_STATUSES);
 export type AttendanceDisplayStatus = z.infer<typeof AttendanceDisplayStatusSchema>;
@@ -725,6 +761,8 @@ export const ATTENDANCE_DISPLAY_LABELS: Record<AttendanceDisplayStatus, Localize
   holiday: { ar: 'عطلة رسمية', en: 'Holiday' },
   noSchedule: { ar: 'لا يوجد جدول', en: 'No schedule' },
   noRecord: { ar: 'لا يوجد تسجيل', en: 'No record' },
+  substituteDay: { ar: 'بدل', en: 'Substitute day' },
+  mission: { ar: 'مأمورية', en: 'Mission' },
 };
 
 export const ATTENDANCE_SHEET_SORTS = [
@@ -758,7 +796,7 @@ export const ListAttendanceSheetQuerySchema = PaginationQuerySchema.extend({
    */
   status: listQuery(AttendanceDayStatusSchema),
   /** Name or code, matched the way the employee directory matches them. */
-  search: z.string().trim().min(1).max(100).optional(),
+  search: z.string().trim().min(1).check(utf16Max(100)).optional(),
 }).strict();
 export type ListAttendanceSheetQuery = z.infer<typeof ListAttendanceSheetQuerySchema>;
 
@@ -779,7 +817,7 @@ export const AttendanceSheetSummaryQuerySchema = z
     date: z.coerce.date(),
     branchId: listQuery(objectId()),
     sectionId: listQuery(objectId()),
-    search: z.string().trim().min(1).max(100).optional(),
+    search: z.string().trim().min(1).check(utf16Max(100)).optional(),
   })
   .strict();
 export type AttendanceSheetSummaryQuery = z.infer<typeof AttendanceSheetSummaryQuerySchema>;
@@ -894,7 +932,10 @@ export interface AttendanceEmployeeSummaryDto {
   employeeCode: string | null;
   /** Days that count as a day at work, by the same list payroll pays (`attendance-quantities`). */
   daysPresent: number;
-  /** Days anybody was due in: the period's rows less weekends, holidays, rest days and leave. */
+  /**
+   * Days anybody was due in: the period's rows less weekends, holidays, rest days, «بدل» days and
+   * leave.
+   */
   daysExpected: number;
   /**
    * The average first check-in and last check-out, Cairo minutes after midnight, over the days
@@ -1138,7 +1179,7 @@ export const ExportAttendanceQuerySchema = z
      */
     status: listQuery(AttendanceDayStatusSchema),
     /** The screen's search box, so the file holds the rows the reader was actually looking at. */
-    search: z.string().trim().min(1).max(100).optional(),
+    search: z.string().trim().min(1).check(utf16Max(100)).optional(),
     /** And the screen's order. Check-in ascending by default, as the sheet opens. */
     sortBy: AttendanceSheetSortSchema.default('checkIn'),
     sortDir: z.enum(['asc', 'desc']).default('asc'),
@@ -1220,7 +1261,7 @@ export const StartAttendanceBackfillSchema = z
 export type StartAttendanceBackfill = z.infer<typeof StartAttendanceBackfillSchema>;
 
 export const ListAttendanceBackfillsQuerySchema = z
-  .object({ limit: z.coerce.number().int().min(1).max(50).default(10) })
+  .object({ limit: zod3CoercedNumber().check(integer()).min(1).max(50).default(10) })
   .strict();
 export type ListAttendanceBackfillsQuery = z.infer<typeof ListAttendanceBackfillsQuerySchema>;
 
@@ -1350,11 +1391,11 @@ export const CreateAttendanceRegularizationObject = z
     workDate: z.coerce.date(),
     proposedInAt: z.coerce.date(),
     proposedOutAt: z.coerce.date(),
-    reason: z.string().trim().min(3).max(500),
+    reason: z.string().trim().check(utf16Min(3)).check(utf16Max(500)),
     /** HR direct edit (D7): omit to file for yourself. */
     employeeId: objectId().optional(),
     /** Made once per filing by the form; a repeat answers with the request it filed. */
-    clientRequestId: z.string().uuid().optional(),
+    clientRequestId: z.string().guid().optional(),
   })
   .strict();
 
@@ -1396,8 +1437,8 @@ export type QueuedAttendanceRegularization = z.infer<typeof QueuedAttendanceRegu
 export const DecideAttendanceRegularizationSchema = z
   .object({
     verdict: z.enum(['approve', 'reject']),
-    comment: z.string().max(500).optional(),
-    version: z.number().int().min(0),
+    comment: z.string().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type DecideAttendanceRegularization = z.infer<
@@ -1405,7 +1446,7 @@ export type DecideAttendanceRegularization = z.infer<
 >;
 
 export const CancelAttendanceRegularizationSchema = z
-  .object({ version: z.number().int().min(0) })
+  .object({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type CancelAttendanceRegularization = z.infer<
   typeof CancelAttendanceRegularizationSchema
@@ -1436,7 +1477,14 @@ export const ListAttendanceRegularizationsQuerySchema = PaginationQuerySchema.ex
    * is for a caller that already has one.
    */
   postFreeze: z
-    .union([z.boolean(), z.enum(['true', 'false']).transform((value) => value === 'true')])
+    .union([
+      z.boolean(),
+      z
+        .enum(['true', 'false'])
+        .check(validBeforeTransform())
+        .transform((value) => value === 'true'),
+    ])
+    .check(firstCheckedOption())
     .optional(),
 }).strict();
 export type ListAttendanceRegularizationsQuery = z.infer<
@@ -1486,10 +1534,18 @@ export interface AttendanceRegularizationDto {
  *
  * It also means the device's evidence is never altered to make a decision stick. `markPresent` and
  * `editTimes` supply the times the manager vouches for and the engine derives from those instead;
- * `markAbsent` decides the day outright. Either way the punches stay exactly as the devices
- * recorded them, and the day carries the `overriddenByManager` flag so a reviewer can see that the
- * status was judged rather than read. Revoking is then exact: the decision stops being live, the
- * day is recomputed, and what the devices saw is still what they saw.
+ * `markAbsent`, `markRest`, `markSubstitute` and `markMission` decide the day outright. Either way
+ * the punches stay exactly as the devices recorded them, and the day carries the
+ * `overriddenByManager` flag so a reviewer can see that the status was judged rather than read.
+ * Revoking is then exact: the decision stops being live, the day is recomputed, and what the
+ * devices saw is still what they saw.
+ *
+ * THE THREE OUTRIGHT TYPES AFTER `markAbsent` are the other answers a status officer gives for a
+ * day nobody punched (docs/12-planning/attendance-status-officers-design.md §4.4), and HR and
+ * managers can give them too: `markRest` («راحة») derives `dayOff`, `markSubstitute` («بدل»)
+ * derives `substituteDay` and names the day it replaces, and `markMission` («مأمورية») derives
+ * `mission`, an attended day (E-1). Like `markAbsent` they carry no times, and like every decision
+ * they come after leave, the holiday and the weekend, so none of them can talk over those.
  *
  * Nothing about lateness or overtime is special-cased for a decision. A vouched-for arrival is
  * late against the same grace and a vouched-for span earns overtime by the same arithmetic — the
@@ -1502,6 +1558,9 @@ export const ATTENDANCE_DECISION_TYPES = [
   'markPresent',
   'markAbsent',
   'editTimes',
+  'markRest',
+  'markSubstitute',
+  'markMission',
   'revoke',
 ] as const;
 export const AttendanceDecisionTypeSchema = z.enum(ATTENDANCE_DECISION_TYPES);
@@ -1523,6 +1582,14 @@ export const ATTENDANCE_DECISION_STATUSES = [
 export const AttendanceDecisionStatusSchema = z.enum(ATTENDANCE_DECISION_STATUSES);
 export type AttendanceDecisionStatus = z.infer<typeof AttendanceDecisionStatusSchema>;
 
+/** The decision types that settle a day outright, and so carry no times. */
+const OUTRIGHT_DECISION_TYPES: readonly string[] = [
+  'markAbsent',
+  'markRest',
+  'markSubstitute',
+  'markMission',
+];
+
 /**
  * A REASON IS MANDATORY on every decision, including the revocation. The whole value of this
  * feature to a later reviewer — and the whole protection for the manager who used it — is that the
@@ -1532,22 +1599,47 @@ export type AttendanceDecisionStatus = z.infer<typeof AttendanceDecisionStatusSc
  * alone is honest and expected: on this payroll most people scan on arrival and never scan out, so
  * a manager vouching for an arrival should not have to invent a departure. It derives `checkedIn`,
  * exactly as the device's own single punch does.
+ *
+ * `markAbsent`, `markRest`, `markSubstitute` and `markMission` carry no times: each decides the
+ * day, it does not describe one. `substituteFor` is the day a «بدل» replaces — required on
+ * `markSubstitute`, refused on every other type, and never the work date itself (E-7: a day cannot
+ * stand in for itself). Nothing checks it against the calendar or a balance, because no «بدل»
+ * balance is kept yet (D-SO-3). `source` is not part of this body: the server sets it.
  */
 export const CreateAttendanceDecisionSchema = z
   .object({
     employeeId: objectId(),
     workDate: z.coerce.date(),
-    type: z.enum(['markPresent', 'markAbsent', 'editTimes']),
+    type: z.enum([
+      'markPresent',
+      'markAbsent',
+      'editTimes',
+      'markRest',
+      'markSubstitute',
+      'markMission',
+    ]),
     inAt: z.coerce.date().optional(),
     outAt: z.coerce.date().optional(),
-    reason: z.string().trim().min(3).max(500),
+    // A date string or a Date, and nothing else: coercing first would read `null` or `0` as
+    // 1 January 1970, a replaced day nobody chose, and the DTO's `null` is a shape a client may
+    // well send back.
+    substituteFor: z
+      .union([z.string(), z.date()])
+      .check(firstCheckedOption())
+      .pipe(z.coerce.date())
+      .optional(),
+    reason: z.string().trim().check(utf16Min(3)).check(utf16Max(500)),
   })
   .strict()
-  .refine((v) => v.type !== 'markAbsent' || (v.inAt === undefined && v.outAt === undefined), {
-    path: ['inAt'],
-    message: 'markAbsent records no times — it decides the day, it does not describe one',
-  })
-  .refine((v) => v.type === 'markAbsent' || v.inAt !== undefined, {
+  .refine(
+    (v) =>
+      !OUTRIGHT_DECISION_TYPES.includes(v.type) || (v.inAt === undefined && v.outAt === undefined),
+    {
+      path: ['inAt'],
+      message: 'this decision records no times — it decides the day, it does not describe one',
+    },
+  )
+  .refine((v) => OUTRIGHT_DECISION_TYPES.includes(v.type) || v.inAt !== undefined, {
     path: ['inAt'],
     message: 'an arrival time is required',
   })
@@ -1558,14 +1650,26 @@ export const CreateAttendanceDecisionSchema = z
   .refine((v) => v.outAt === undefined || v.inAt === undefined || v.outAt > v.inAt, {
     path: ['outAt'],
     message: 'the departure must be after the arrival',
+  })
+  .refine((v) => v.type !== 'markSubstitute' || v.substituteFor !== undefined, {
+    path: ['substituteFor'],
+    message: 'a substitute day names the day it replaces',
+  })
+  .refine((v) => v.type === 'markSubstitute' || v.substituteFor === undefined, {
+    path: ['substituteFor'],
+    message: 'only a substitute day names a day it replaces',
+  })
+  .refine((v) => v.substituteFor === undefined || ymdOf(v.substituteFor) !== ymdOf(v.workDate), {
+    path: ['substituteFor'],
+    message: 'a day cannot stand in for itself',
   });
 export type CreateAttendanceDecision = z.infer<typeof CreateAttendanceDecisionSchema>;
 
 export const DecideAttendanceDecisionSchema = z
   .object({
     verdict: z.enum(['approve', 'reject']),
-    comment: z.string().max(500).optional(),
-    version: z.number().int().min(0),
+    comment: z.string().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type DecideAttendanceDecision = z.infer<typeof DecideAttendanceDecisionSchema>;
@@ -1573,8 +1677,8 @@ export type DecideAttendanceDecision = z.infer<typeof DecideAttendanceDecisionSc
 /** Revoking is itself a decision, so it carries its own mandatory reason. */
 export const RevokeAttendanceDecisionSchema = z
   .object({
-    reason: z.string().trim().min(3).max(500),
-    version: z.number().int().min(0),
+    reason: z.string().trim().check(utf16Min(3)).check(utf16Max(500)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type RevokeAttendanceDecision = z.infer<typeof RevokeAttendanceDecisionSchema>;
@@ -1609,6 +1713,13 @@ export interface AttendanceDecisionDto {
   hrComment: string | null;
   /** The decision this one revokes, on a `revoke` row; null on every other row. */
   revokesId: string | null;
+  /** The day a `markSubstitute` («بدل») replaces, 'YYYY-MM-DD'; null on every other row. */
+  substituteFor: string | null;
+  /**
+   * `statusOfficer` on a decision a status officer recorded; null on a manager's or HR's, and on
+   * every row written before officers existed. Set by the server, never sent.
+   */
+  source: 'statusOfficer' | null;
   branchId: string | null;
   version: number;
   createdAt: string;
@@ -1695,8 +1806,8 @@ export type AttendanceDecisionSignalsQuery = z.infer<typeof AttendanceDecisionSi
  */
 export const ApproveOvertimeSchema = z
   .object({
-    approvedMinutes: z.number().int().min(0).max(1440),
-    version: z.number().int().min(0),
+    approvedMinutes: zod3Number().check(integer()).min(0).max(1440),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type ApproveOvertime = z.infer<typeof ApproveOvertimeSchema>;
@@ -1714,6 +1825,12 @@ export const HrAttendanceTemplates = {
    */
   AbsenceRecorded: 'hr.attendance.absenceRecorded',
   MissingCheckout: 'hr.attendance.missingCheckout',
+  /**
+   * The status officer's morning count (docs/12-planning/attendance-status-officers-design.md
+   * §4.7): how many of their employees' days nobody has answered for yet. Sent to the officer,
+   * never to the employee, and it opens their page «تحديد موقف الموظفين».
+   */
+  StatusOfficerDaysWaiting: 'hr.attendance.statusOfficerDaysWaiting',
 } as const;
 export type HrAttendanceTemplateKey =
   (typeof HrAttendanceTemplates)[keyof typeof HrAttendanceTemplates];
@@ -1742,9 +1859,9 @@ export const AttendancePunchRecordedPayloadV1 = z.object({
 
 export const AttendancePunchesImportedPayloadV1 = z.object({
   batchId: z.string(),
-  imported: z.number().int().min(0),
-  duplicates: z.number().int().min(0),
-  quarantined: z.number().int().min(0),
+  imported: zod3Number().check(integer()).min(0),
+  duplicates: zod3Number().check(integer()).min(0),
+  quarantined: zod3Number().check(integer()).min(0),
 });
 
 export const AttendanceDayPayloadV1 = z.object({
@@ -1763,7 +1880,7 @@ export const AttendancePeriodFrozenPayloadV1 = z.object({
   from: z.string(),
   to: z.string(),
   /** Rows newly stamped by THIS freeze — 0 never publishes (an idempotent re-freeze is silent). */
-  frozenRows: z.number().int().min(0),
+  frozenRows: zod3Number().check(integer()).min(0),
 });
 
 export const AttendanceRegularizationRequestedPayloadV1 = z.object({
@@ -1787,7 +1904,7 @@ export const AttendanceRegularizationDecidedPayloadV1 = z.object({
 export const AttendanceOvertimeApprovedPayloadV1 = z.object({
   employeeId: objectId(),
   workDate: z.string(),
-  approvedMinutes: z.number().int().min(0),
+  approvedMinutes: zod3Number().check(integer()).min(0),
   branchId: objectId(),
 });
 
@@ -1825,11 +1942,11 @@ export const AttendanceFeedRowSchema = z
     workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     status: AttendanceDayStatusSchema,
     shiftId: objectId().nullable(),
-    workedMinutes: z.number().int().min(0),
-    lateMinutes: z.number().int().min(0),
-    earlyLeaveMinutes: z.number().int().min(0),
+    workedMinutes: zod3Number().check(integer()).min(0),
+    lateMinutes: zod3Number().check(integer()).min(0),
+    earlyLeaveMinutes: zod3Number().check(integer()).min(0),
     /** Only what the D5 approval released — the derived remainder never reaches this feed. */
-    approvedOvertimeMinutes: z.number().int().min(0),
+    approvedOvertimeMinutes: zod3Number().check(integer()).min(0),
     leaveId: objectId().nullable(),
     branchId: objectId(),
     flags: z.array(AttendanceDayFlagSchema),
@@ -1934,13 +2051,16 @@ const hhmm = () => z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'expected HH:mm
 
 export const DepartmentHoursRuleSchema = z
   .object({
-    hours: z.number().min(0.5).max(24),
+    hours: zod3Number().min(0.5).max(24),
     startTime: hhmm().nullable().default(null),
   })
   .strict();
 export type DepartmentHoursRule = z.infer<typeof DepartmentHoursRuleSchema>;
 
-export const DepartmentHoursMapSchema = z.record(z.string().regex(/^[a-f0-9]{24}$/), DepartmentHoursRuleSchema);
+export const DepartmentHoursMapSchema = zod3Record(
+  z.string().regex(/^[a-f0-9]{24}$/),
+  DepartmentHoursRuleSchema,
+);
 export type DepartmentHoursMap = z.infer<typeof DepartmentHoursMapSchema>;
 
 // ── Punch devices (D12.5, D12.7 — AT-D1) ────────────────────────────────────
@@ -1987,11 +2107,11 @@ export const normalizeDeviceCode = (code: string): string => code.trim().toUpper
 
 export const CreateAttendanceDeviceSchema = z
   .object({
-    code: z.string().trim().min(1).max(100),
-    name: z.string().trim().min(1).max(200),
+    code: z.string().trim().min(1).check(utf16Max(100)),
+    name: z.string().trim().min(1).check(utf16Max(200)),
     /** Required: a device that is nowhere cannot answer the question D12.7 exists to answer. */
     branchId: objectId(),
-    note: z.string().trim().max(500).optional(),
+    note: z.string().trim().check(utf16Max(500)).optional(),
   })
   .strict();
 export type CreateAttendanceDevice = z.infer<typeof CreateAttendanceDeviceSchema>;
@@ -2003,11 +2123,11 @@ export type CreateAttendanceDevice = z.infer<typeof CreateAttendanceDeviceSchema
  */
 export const UpdateAttendanceDeviceSchema = z
   .object({
-    name: z.string().trim().min(1).max(200).optional(),
+    name: z.string().trim().min(1).check(utf16Max(200)).optional(),
     branchId: objectId().optional(),
     isActive: z.boolean().optional(),
-    note: z.string().trim().max(500).nullable().optional(),
-    version: z.number().int().min(0),
+    note: z.string().trim().check(utf16Max(500)).nullable().optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .refine(
@@ -2023,7 +2143,7 @@ export type UpdateAttendanceDevice = z.infer<typeof UpdateAttendanceDeviceSchema
 export const ListAttendanceDevicesQuerySchema = PaginationQuerySchema.extend({
   branchId: objectId().optional(),
   isActive: z.coerce.boolean().optional(),
-  search: z.string().trim().min(1).max(100).optional(),
+  search: z.string().trim().min(1).check(utf16Max(100)).optional(),
 }).strict();
 export type ListAttendanceDevicesQuery = z.infer<typeof ListAttendanceDevicesQuerySchema>;
 
@@ -2074,9 +2194,9 @@ export const normalizeEnrollmentNo = (value: string): string => value.trim();
 export const CreateAttendanceEnrollmentSchema = z
   .object({
     deviceId: objectId(),
-    enrollmentNo: z.string().trim().min(1).max(64),
+    enrollmentNo: z.string().trim().min(1).check(utf16Max(64)),
     employeeId: objectId(),
-    note: z.string().trim().max(500).optional(),
+    note: z.string().trim().check(utf16Max(500)).optional(),
   })
   .strict();
 export type CreateAttendanceEnrollment = z.infer<typeof CreateAttendanceEnrollmentSchema>;
@@ -2089,8 +2209,8 @@ export type CreateAttendanceEnrollment = z.infer<typeof CreateAttendanceEnrollme
 export const UpdateAttendanceEnrollmentSchema = z
   .object({
     employeeId: objectId().optional(),
-    note: z.string().trim().max(500).nullable().optional(),
-    version: z.number().int().min(0),
+    note: z.string().trim().check(utf16Max(500)).nullable().optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   .refine((v) => v.employeeId !== undefined || v.note !== undefined, {
@@ -2101,6 +2221,6 @@ export type UpdateAttendanceEnrollment = z.infer<typeof UpdateAttendanceEnrollme
 export const ListAttendanceEnrollmentsQuerySchema = PaginationQuerySchema.extend({
   deviceId: objectId().optional(),
   employeeId: objectId().optional(),
-  search: z.string().trim().min(1).max(100).optional(),
+  search: z.string().trim().min(1).check(utf16Max(100)).optional(),
 }).strict();
 export type ListAttendanceEnrollmentsQuery = z.infer<typeof ListAttendanceEnrollmentsQuerySchema>;

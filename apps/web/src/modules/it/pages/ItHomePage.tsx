@@ -72,7 +72,7 @@ import {
   WrenchIcon,
 } from '../../../shared/ui/icons';
 import { cn } from '../../../shared/lib/cn';
-import { formatDateTime, formatNumber, localized } from '../../../shared/lib/format';
+import { formatDateTime, formatNumber, formatPercent, localized } from '../../../shared/lib/format';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import {
   useItBranchOptions,
@@ -184,9 +184,9 @@ const KPI_LOOK: Record<ItAssetStatus, { icon: typeof MonitorIcon; tone: StatCard
   disposed: { icon: TrashIcon, tone: 'neutral' },
 };
 
-/** «٤٢٪» — the share in the reader's digits. */
+/** «42%» / «٤٢٪» — the share in the reader's digits and percent sign. */
 const percent = (t: Translate, locale: Locale, part: number, total: number): string =>
-  t('it.dashboard.percent', { value: formatNumber(share(part, total), locale) });
+  t('it.dashboard.percent', { value: formatPercent(share(part, total), locale) });
 
 // ── The filters ──────────────────────────────────────────────────────────────
 
@@ -611,7 +611,7 @@ const BranchTable = ({
                       />
                     </span>
                     <span className="min-w-[2.5rem] text-xs text-slate-500 dark:text-slate-400">
-                      {t('it.dashboard.percent', { value: formatNumber(handedOver, locale) })}
+                      {t('it.dashboard.percent', { value: formatPercent(handedOver, locale) })}
                     </span>
                   </span>
                 </td>

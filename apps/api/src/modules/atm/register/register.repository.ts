@@ -12,7 +12,7 @@
 // Reading is not writing: a department-, section- or own-scoped holder READS within that match,
 // but every write and the reveal additionally require the key to cover the entry's branch
 // (`keyCoversEntry`, register-secrets.ts).
-import { Types, type ClientSession, type FilterQuery } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { orgScopeMatch } from '../../../shared/base/org-scope-match';
 import { type ScopeSelector } from '../../../shared/types';
@@ -65,9 +65,9 @@ class AtmRegisterEntryRepository extends BaseRepository<AtmRegisterEntryDoc> {
   /** DEC-29: every scoped read — getById, list, updateById, softDeleteById — narrows the same way. */
   protected override scopeFilter(
     selector: ScopeSelector | undefined,
-  ): FilterQuery<AtmRegisterEntryDoc> {
+  ): QueryFilter<AtmRegisterEntryDoc> {
     if (selector === undefined || selector.scope === 'organization') return {};
-    return registerScopeMatch(selector) as FilterQuery<AtmRegisterEntryDoc>;
+    return registerScopeMatch(selector) as QueryFilter<AtmRegisterEntryDoc>;
   }
 
   /** Non-deleted OPEN rows with this code, in any branch — exempt pairs included (DEC-11). */

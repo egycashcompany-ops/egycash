@@ -192,13 +192,13 @@ describe('the documents card (OD-11 A)', () => {
     const html = render();
     expect(html).toContain(ar('administration.suppliers.papers.title'));
     // The caption's limit in the reader's digits, as each row's size is.
-    expect(html).toContain(ar('administration.suppliers.papers.caption', { size: '١٠' }));
+    expect(html).toContain(ar('administration.suppliers.papers.caption', { size: '10' }));
     const row = paperRow(html, 'a-1');
     expect(row).toContain('السجل التجاري');
     // The label takes its own direction, so a truncated Arabic label loses its end, not its start.
     expect(row).toMatch(/<p class="truncate[^"]*" dir="auto">السجل التجاري<\/p>/u);
     expect(row).toContain('registry.pdf');
-    expect(text(row)).toContain(ar('administration.suppliers.papers.size.kb', { size: '٢٤٠' }));
+    expect(text(row)).toContain(ar('administration.suppliers.papers.size.kb', { size: '240' }));
   });
 
   it('opens a clean paper, and none that is being scanned, blocked or gone — each saying so', () => {

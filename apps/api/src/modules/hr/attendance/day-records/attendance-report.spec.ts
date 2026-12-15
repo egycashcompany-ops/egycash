@@ -228,6 +228,14 @@ describe('the status words', () => {
     expect(statusLabel('dayOff', 'ar')).toBe('يوم راحة');
   });
 
+  it('names a «بدل» and a mission as themselves, not as a rest day or a presence', () => {
+    // The owner keeps «بدل» apart from «راحة», and a mission apart from a day at the post.
+    expect(statusLabel('substituteDay', 'ar')).toBe('بدل');
+    expect(statusLabel('substituteDay', 'en')).toBe('Substitute day');
+    expect(statusLabel('mission', 'ar')).toBe('مأمورية');
+    expect(statusLabel('mission', 'en')).toBe('Mission');
+  });
+
   it('is exhaustive over the display vocabulary, with no label left unused', () => {
     const reachable = new Set(ATTENDANCE_DAY_STATUSES.map((status) => displayStatusOf(status)));
     // Every display status is produced by some stored status — a label nothing can reach is a

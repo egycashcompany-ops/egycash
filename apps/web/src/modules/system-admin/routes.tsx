@@ -7,7 +7,8 @@
 // and an index that lists exactly one link is a click that does nothing.
 //
 // This subtree ships users, roles, the permission registry, system settings (P8), the automatic
-// messages (SMS / WhatsApp), the notification-template catalog (P10) and the two log streams (P11). Appearance and colour rules
+// messages (SMS / WhatsApp), the notification-template catalog (P10), the two log streams (P11) and
+// the software and versions the system runs on («البرمجيات والإصدارات»). Appearance and colour rules
 // are later phases, and the owner rule carried from the Fleet FW-1 review holds for them: no
 // unshipped surface is reachable, so nothing routes to them and nothing links to them.
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
@@ -27,6 +28,7 @@ import { TemplatesListPage } from './notification-templates/pages/TemplatesListP
 import { TemplateDetailPage } from './notification-templates/pages/TemplateDetailPage';
 import { AuditLogPage } from './audit/pages/AuditLogPage';
 import { ActivityLogPage } from './audit/pages/ActivityLogPage';
+import { SoftwareStackPage } from './stack/pages/SoftwareStackPage';
 
 export default function SystemAdminRoutes(): JSX.Element {
   return (
@@ -145,6 +147,19 @@ export default function SystemAdminRoutes(): JSX.Element {
           element={
             <RequirePermission permission="activityLog.view">
               <ActivityLogPage />
+            </RequirePermission>
+          }
+        />
+
+        {/* «البرمجيات والإصدارات». Its own key, not setting.view or auditLog.view: the list of
+            every package and version, with the advisories against them, is the system's attack
+            surface — reading it is a grant of its own. «فحص الآن» is `softwareStack.check`, checked
+            inside the screen and by the API. */}
+        <Route
+          path="stack"
+          element={
+            <RequirePermission permission="softwareStack.view">
+              <SoftwareStackPage />
             </RequirePermission>
           }
         />

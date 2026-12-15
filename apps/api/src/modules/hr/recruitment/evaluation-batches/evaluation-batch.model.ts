@@ -14,9 +14,11 @@ import {
   BATCH_ITEM_RESULTS,
   DRIVING_TEST_GRADES,
   type DrivingTestGrade,
+  BATCH_PACKAGE_OMISSIONS,
   BATCH_PACKAGE_STATUSES,
   EVALUATION_BATCH_STATUSES,
   type BatchItemResult,
+  type BatchPackageOmittedFileDto,
   type BatchPackageStatus,
   type EvaluationBatchStatus,
   type LocalizedString,
@@ -70,12 +72,32 @@ export interface BatchDocument {
   uploadedAt: Date;
 }
 
+/**
+ * A person typed in by hand for THIS security-check list only — not an applicant, never in the
+ * cycle. Prints on the PDF after the applicants, with the front of their card.
+ */
+export interface BatchManualEntry {
+  _id: Types.ObjectId;
+  name: string;
+  position: string | null;
+  nationalId: string;
+  address: string;
+  motherName: string;
+  cardFileId: Types.ObjectId | null;
+  addedBy: Types.ObjectId | null;
+  addedAt: Date;
+}
+
 export interface BatchPackage {
   status: BatchPackageStatus;
   listPdfFileId: Types.ObjectId | null;
   archiveFileId: Types.ObjectId | null;
+  /** Every part of the ZIP. Absent on a package built before ZIPs could have parts. */
+  archiveFileIds?: Types.ObjectId[];
   manifestCsv: string | null;
   attachmentCount: number;
+  omittedFiles?: BatchPackageOmittedFileDto[];
+  archiveFailed?: boolean;
   builtAt: Date | null;
   error: string | null;
 }
@@ -108,6 +130,7 @@ export interface EvaluationBatchDoc extends BaseDocFields {
   counts: BatchCounts;
   package: BatchPackage;
   returnedDocuments: BatchDocument[];
+  manualEntries: BatchManualEntry[];
   issuedAt: Date | null;
   issuedBy: Types.ObjectId | null;
   closedAt: Date | null;
@@ -153,13 +176,36 @@ const documentSchema = new Schema<BatchDocument>(
   { _id: false },
 );
 
+const manualEntrySchema = new Schema<BatchManualEntry>({
+  name: { type: String, required: true },
+  position: { type: String, default: null },
+  nationalId: { type: String, required: true },
+  address: { type: String, required: true },
+  motherName: { type: String, required: true },
+  cardFileId: { type: Schema.Types.ObjectId, default: null },
+  addedBy: { type: Schema.Types.ObjectId, default: null },
+  addedAt: { type: Date, required: true },
+});
+
+const omittedFileSchema = new Schema<BatchPackageOmittedFileDto>(
+  {
+    owner: { type: String, required: true },
+    fileName: { type: String, required: true },
+    reason: { type: String, enum: BATCH_PACKAGE_OMISSIONS, required: true },
+  },
+  { _id: false },
+);
+
 const packageSchema = new Schema<BatchPackage>(
   {
     status: { type: String, enum: BATCH_PACKAGE_STATUSES, required: true, default: 'none' },
     listPdfFileId: { type: Schema.Types.ObjectId, default: null },
     archiveFileId: { type: Schema.Types.ObjectId, default: null },
+    archiveFileIds: { type: [Schema.Types.ObjectId], default: [] },
     manifestCsv: { type: String, default: null },
     attachmentCount: { type: Number, required: true, default: 0 },
+    omittedFiles: { type: [omittedFileSchema], default: [] },
+    archiveFailed: { type: Boolean, default: false },
     builtAt: { type: Date, default: null },
     error: { type: String, default: null },
   },
@@ -181,8 +227,11 @@ export const emptyPackage = (): BatchPackage => ({
   status: 'none',
   listPdfFileId: null,
   archiveFileId: null,
+  archiveFileIds: [],
   manifestCsv: null,
   attachmentCount: 0,
+  omittedFiles: [],
+  archiveFailed: false,
   builtAt: null,
   error: null,
 });
@@ -204,6 +253,7 @@ const evaluationBatchSchema = new Schema<EvaluationBatchDoc>(
     counts: { type: countsSchema, default: () => ({}) },
     package: { type: packageSchema, default: () => ({}) },
     returnedDocuments: { type: [documentSchema], default: [] },
+    manualEntries: { type: [manualEntrySchema], default: [] },
     issuedAt: { type: Date, default: null },
     issuedBy: { type: Schema.Types.ObjectId, default: null },
     closedAt: { type: Date, default: null },

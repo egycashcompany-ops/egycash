@@ -12,6 +12,13 @@
 // holder of the assign key at the creator's level or wider that covers every assignee — and never
 // an assignee of that same task, so nobody accepts their own work.
 import { z } from 'zod';
+import {
+  integer,
+  utf16Max,
+  utf16Min,
+  zod3CoercedNumber,
+  zod3Number,
+} from '../common/zod-compat.js';
 import { isYmd } from '../common/cairo-date.js';
 import { booleanQuery, objectId, type PageMeta } from '../common/index.js';
 import { type LocalizedString } from '../common/localized.js';
@@ -149,22 +156,23 @@ export const deriveItEmployeeTaskStatus = (
 /** 'YYYY-MM-DD' that is a real calendar day — refuses 2026-02-30. */
 const ymd = () => z.string().refine(isYmd, 'Expected a calendar day, YYYY-MM-DD');
 
-const title = () => z.string().trim().min(1).max(IT_EMPLOYEE_TASK_TITLE_MAX);
+const title = () => z.string().trim().min(1).check(utf16Max(IT_EMPLOYEE_TASK_TITLE_MAX));
 /** Trimmed; an empty description is stored as null. */
-const description = () => z.string().trim().max(IT_EMPLOYEE_TASK_DESCRIPTION_MAX).nullable();
+const description = () =>
+  z.string().trim().check(utf16Max(IT_EMPLOYEE_TASK_DESCRIPTION_MAX)).nullable();
 const assigneeUserIds = () =>
   z
     .array(objectId())
     .min(1)
     .max(IT_EMPLOYEE_TASK_ASSIGNEES_MAX)
     .refine((ids) => new Set(ids).size === ids.length, 'The same person is listed twice');
-const requiredNote = () => z.string().trim().min(1).max(IT_EMPLOYEE_TASK_NOTE_MAX);
-const optionalNote = () => z.string().trim().max(IT_EMPLOYEE_TASK_NOTE_MAX).optional();
+const requiredNote = () => z.string().trim().min(1).check(utf16Max(IT_EMPLOYEE_TASK_NOTE_MAX));
+const optionalNote = () => z.string().trim().check(utf16Max(IT_EMPLOYEE_TASK_NOTE_MAX)).optional();
 
 export const CreateItEmployeeTaskSchema = z
   .object({
     /** Made once per create form, so a double tap creates one task. */
-    clientRequestId: z.string().uuid(),
+    clientRequestId: z.string().guid(),
     title: title(),
     description: description().default(null),
     assigneeUserIds: assigneeUserIds(),
@@ -177,7 +185,7 @@ export type CreateItEmployeeTask = z.infer<typeof CreateItEmployeeTaskSchema>;
 /** `assigneeUserIds`, when sent, is the WHOLE new list: the server works out who joined and who left. */
 export const UpdateItEmployeeTaskSchema = z
   .object({
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
     title: title().optional(),
     description: description().optional(),
     assigneeUserIds: assigneeUserIds().optional(),
@@ -217,8 +225,8 @@ export type CancelItEmployeeTask = z.infer<typeof CancelItEmployeeTaskSchema>;
  */
 export const CreateItEmployeeTaskCommentSchema = z
   .object({
-    clientRequestId: z.string().uuid(),
-    body: z.string().trim().min(1).max(IT_EMPLOYEE_TASK_COMMENT_MAX),
+    clientRequestId: z.string().guid(),
+    body: z.string().trim().min(1).check(utf16Max(IT_EMPLOYEE_TASK_COMMENT_MAX)),
   })
   .strict();
 export type CreateItEmployeeTaskComment = z.infer<typeof CreateItEmployeeTaskCommentSchema>;
@@ -226,7 +234,7 @@ export type CreateItEmployeeTaskComment = z.infer<typeof CreateItEmployeeTaskCom
 /** The multipart fields beside `file` on an image upload. No `commentId`: the post's image. */
 export const ItEmployeeTaskImageFieldsSchema = z
   .object({
-    clientFileId: z.string().uuid(),
+    clientFileId: z.string().guid(),
     commentId: objectId().optional(),
   })
   .strict();
@@ -245,8 +253,8 @@ export const ListItEmployeeTasksQuerySchema = z
     search: z
       .string()
       .trim()
-      .min(IT_EMPLOYEE_TASK_SEARCH_MIN)
-      .max(IT_EMPLOYEE_TASK_SEARCH_MAX)
+      .check(utf16Min(IT_EMPLOYEE_TASK_SEARCH_MIN))
+      .check(utf16Max(IT_EMPLOYEE_TASK_SEARCH_MAX))
       .optional(),
     programId: objectId().optional(),
     assigneeUserId: objectId().optional(),
@@ -257,17 +265,25 @@ export type ListItEmployeeTasksQuery = z.infer<typeof ListItEmployeeTasksQuerySc
 
 export const ListItEmployeeTaskPeopleQuerySchema = z
   .object({
-    search: z.string().trim().max(100).optional(),
-    page: z.coerce.number().int().min(1).default(1),
-    pageSize: z.coerce.number().int().min(1).max(IT_EMPLOYEE_TASK_PEOPLE_PAGE_MAX).default(20),
+    search: z.string().trim().check(utf16Max(100)).optional(),
+    page: zod3CoercedNumber().check(integer()).min(1).default(1),
+    pageSize: zod3CoercedNumber()
+      .check(integer())
+      .min(1)
+      .max(IT_EMPLOYEE_TASK_PEOPLE_PAGE_MAX)
+      .default(20),
   })
   .strict();
 export type ListItEmployeeTaskPeopleQuery = z.infer<typeof ListItEmployeeTaskPeopleQuerySchema>;
 
 export const ListItEmployeeTaskThreadQuerySchema = z
   .object({
-    page: z.coerce.number().int().min(1).default(1),
-    pageSize: z.coerce.number().int().min(1).max(IT_EMPLOYEE_TASK_THREAD_PAGE_MAX).default(100),
+    page: zod3CoercedNumber().check(integer()).min(1).default(1),
+    pageSize: zod3CoercedNumber()
+      .check(integer())
+      .min(1)
+      .max(IT_EMPLOYEE_TASK_THREAD_PAGE_MAX)
+      .default(100),
   })
   .strict();
 export type ListItEmployeeTaskThreadQuery = z.infer<typeof ListItEmployeeTaskThreadQuerySchema>;

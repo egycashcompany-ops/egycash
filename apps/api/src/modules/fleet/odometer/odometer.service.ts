@@ -28,7 +28,7 @@ import {
   type Paginated,
   type RecordFleetOdometer,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { ConflictError, ValidationError } from '../../../shared/errors';
 import { auditService } from '../../../platform/audit';
 import { emit } from '../../../platform/kernel/event-bus';
@@ -104,6 +104,11 @@ export interface OdometerLogWithCode {
   vehicleCode: string | null;
   /** «فارق عداد الصيانة» at this row — see `service-gap.ts`. */
   serviceGapKm: number | null;
+  /**
+   * The CAR's «الفرع» today (`vehicle.branchId`), read off the registry like the code — `null` for
+   * an old-book row with no registry car, and for a car with no branch on file.
+   */
+  branchId: string | null;
 }
 
 /** The FR-2 floor, and the date of the reading it came from. Both from one document. */
@@ -121,11 +126,16 @@ export interface OdometerBracket {
 }
 
 /**
- * A page of logs plus the codes for exactly the vehicles ON that page — one lookup, not one per
- * row — and each row's «فارق عداد الصيانة» (D1), keyed by row id, computed for the page.
+ * A page of logs plus the codes and the branches for exactly the vehicles ON that page — one
+ * lookup each at most, never one per row — and each row's «فارق عداد الصيانة» (D1), keyed by row
+ * id, computed for the page.
  */
 export type OdometerLogPage = Paginated<FleetOdometerLogDoc> & {
   codes: ReadonlyMap<string, string>;
+  /**
+   * The car's «الفرع» TODAY, by vehicle id (`branchesOnPage`): a car that moved shows its new one.
+   */
+  branches: ReadonlyMap<string, string | null>;
   gaps: ReadonlyMap<string, number | null>;
   /**
    * Only when this request computed the alarm projection to order or filter by it: its rows for the
@@ -139,6 +149,25 @@ export type OdometerLogPage = Paginated<FleetOdometerLogDoc> & {
 /** The gap of the one row a write answers with. */
 const gapOf = async (doc: FleetOdometerLogDoc): Promise<number | null> =>
   (await loadServiceGaps([doc])).get(String(doc._id)) ?? null;
+
+/**
+ * The car's «الفرع» TODAY for the cars on one page, in ONE lookup at most — never one per row.
+ *
+ * A request that computed the alarm projection anyway (ordered or filtered by the alarm, #894)
+ * already holds the branch of every ACTIVE car on the page: the projection reads it with the car
+ * (`activeForAlarm`, §4.4), in this same request. Only the cars it does not cover — an inactive or
+ * a deleted car — are then asked of the registry (`branchIdsByIds`, deleted cars included), and
+ * none when every car on the page is active. On a plain request every car on the page is asked, in
+ * one lookup beside the codes'. Either way it is the same field of the same car document.
+ */
+const branchesOnPage = async (
+  ids: readonly string[],
+  carried: Promise<readonly FleetMaintenanceAlarmDto[]> | undefined,
+): Promise<ReadonlyMap<string, string | null>> => {
+  const known = new Map(((await carried) ?? []).map((row) => [row.vehicleId, row.branchId]));
+  const read = await fleetVehicleRepository.branchIdsByIds(ids.filter((id) => !known.has(id)));
+  return new Map([...known, ...read]);
+};
 
 /**
  * The kilometres of a period (tabs 6–8): the register's VEHICLE filters — what a dashboard link
@@ -418,10 +447,15 @@ class FleetOdometerService {
       outReading: outcome.created.outReading,
       closedKm: outcome.closed?.km ?? null,
     });
+    const [serviceGapKm, branches] = await Promise.all([
+      gapOf(outcome.created),
+      fleetVehicleRepository.branchIdsByIds([input.vehicleId]),
+    ]);
     return {
       doc: outcome.created,
       vehicleCode: outcome.code,
-      serviceGapKm: await gapOf(outcome.created),
+      serviceGapKm,
+      branchId: branches.get(input.vehicleId) ?? null,
     };
   }
 
@@ -550,19 +584,26 @@ class FleetOdometerService {
     // The total only when ASKED (`withSummary`): unlike the cars' rows it is not free — it reads
     // every matching row — so the next page of the same view, and every page of the Excel walk,
     // must not pay for a figure they already have or never show (review, 2026-12-13).
+    //
+    // And the car's «الفرع» TODAY («إضافة بيان الفرع فى شاشة العدادات»), as on the workshop
+    // register: one lookup for the page at most — see `branchesOnPage`.
     const computed = alarms.asked();
-    const onPage = new Set(vehicleIdsOf(page.items));
-    const [codes, gaps, carriedAlarms, summary] = await Promise.all([
-      fleetVehicleRepository.codesByIds(vehicleIdsOf(page.items)),
+    const ids = vehicleIdsOf(page.items);
+    const onPage = new Set(ids);
+    const carriedOnPage = computed?.then((rows) => rows.filter((row) => onPage.has(row.vehicleId)));
+    const [codes, gaps, carriedAlarms, summary, branches] = await Promise.all([
+      fleetVehicleRepository.codesByIds(ids),
       loadServiceGaps(page.items),
-      computed?.then((rows) => rows.filter((row) => onPage.has(row.vehicleId))),
+      carriedOnPage,
       query.alerts !== undefined && query.withSummary === true
         ? fleetOdometerRepository.summaryOf(filter)
         : undefined,
+      branchesOnPage(ids, carriedOnPage),
     ]);
     return {
       ...page,
       codes,
+      branches,
       gaps,
       carried: {
         ...(carriedAlarms === undefined ? {} : { alarms: carriedAlarms }),
@@ -578,7 +619,7 @@ class FleetOdometerService {
   private async filterFor(
     query: FleetOdometerSummaryQuery,
     alarms: AlarmProjection = computeAlarms,
-  ): Promise<FilterQuery<FleetOdometerLogDoc>> {
+  ): Promise<QueryFilter<FleetOdometerLogDoc>> {
     const clause = await this.vehicleClause(query, alarms);
     return fleetOdometerRepository.logFilter({ ...query, ...clause });
   }
@@ -639,7 +680,7 @@ class FleetOdometerService {
    * window that holds every successor that can make a row single-day (R-15). Public so the plan
    * behind it can be explained in a spec; nothing else needs it.
    */
-  async kmWindowFilter(query: OdometerKmQuery): Promise<FilterQuery<FleetOdometerLogDoc>> {
+  async kmWindowFilter(query: OdometerKmQuery): Promise<QueryFilter<FleetOdometerLogDoc>> {
     const clause = await this.vehicleClause(query);
     return this.kmFilterOf(query, clause);
   }
@@ -647,7 +688,7 @@ class FleetOdometerService {
   private kmFilterOf(
     query: OdometerKmQuery,
     clause: OdometerVehicleClause,
-  ): FilterQuery<FleetOdometerLogDoc> {
+  ): QueryFilter<FleetOdometerLogDoc> {
     return fleetOdometerRepository.logFilter({
       vehicleId: query.vehicleId,
       ...clause,
@@ -1004,12 +1045,20 @@ class FleetOdometerService {
       });
     }
     // A reading kept from the old book for a car the registry never had names its car itself
-    // (and, on no car's chain, carries no gap).
-    if (vehicleId === null) return { doc: updated, vehicleCode: bookCode, serviceGapKm: null };
+    // (and, on no car's chain, carries no gap and no branch).
+    if (vehicleId === null) {
+      return { doc: updated, vehicleCode: bookCode, serviceGapKm: null, branchId: null };
+    }
+    const [codes, branches, serviceGapKm] = await Promise.all([
+      fleetVehicleRepository.codesByIds([vehicleId]),
+      fleetVehicleRepository.branchIdsByIds([vehicleId]),
+      gapOf(updated),
+    ]);
     return {
       doc: updated,
-      vehicleCode: (await fleetVehicleRepository.codesByIds([vehicleId])).get(vehicleId) ?? null,
-      serviceGapKm: await gapOf(updated),
+      vehicleCode: codes.get(vehicleId) ?? null,
+      serviceGapKm,
+      branchId: branches.get(vehicleId) ?? null,
     };
   }
 

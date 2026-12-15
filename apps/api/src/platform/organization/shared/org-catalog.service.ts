@@ -16,7 +16,7 @@ import {
   type LocalizedString,
   type Paginated,
 } from '@ecms/contracts';
-import { type FilterQuery, Types } from 'mongoose';
+import { type QueryFilter, Types } from 'mongoose';
 import { BusinessRuleError, ConflictError } from '../../../shared/errors';
 import { type ScopeSelector } from '../../../shared/types';
 import { type BaseRepository } from '../../../shared/base/base.repository';
@@ -181,7 +181,7 @@ export class OrgCatalogService<TDoc extends OrgCatalogDoc> {
   async list(
     query: ListOrgUnitsQuery,
     scope: ScopeSelector,
-    extraFilter: FilterQuery<TDoc> = {},
+    extraFilter: QueryFilter<TDoc> = {},
   ): Promise<Paginated<TDoc>> {
     const filter: Record<string, unknown> = { ...extraFilter };
     if (query.status !== undefined) filter.status = query.status;
@@ -190,7 +190,7 @@ export class OrgCatalogService<TDoc extends OrgCatalogDoc> {
       filter.$or = [{ code: pattern }, { 'name.ar': pattern }, { 'name.en': pattern }];
     }
     return this.repository.list({
-      filter: filter as FilterQuery<TDoc>,
+      filter: filter as QueryFilter<TDoc>,
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,

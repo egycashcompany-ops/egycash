@@ -24,7 +24,7 @@ import { auditService } from '../../../../platform/audit';
 import { settingsService } from '../../../../platform/settings';
 import { directoryProfileService } from '../../../../platform/directory/directory-profile.service';
 import { cairoToday, dateOnlyIso, toDateOnly } from '../../shared/business-date';
-import { employeeRepository } from '../../employee-management/employees';
+import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
 import { AttendancePunchModel } from '../punches';
 import { AttendanceDayModel, dayRecordService, punchWindowFor } from '../day-records';
 import { AttendanceDecisionModel, type AttendanceDecisionDoc } from './decision.model';
@@ -46,6 +46,14 @@ export interface DecisionCallerFlags {
   canApprove: boolean;
 }
 
+/**
+ * What `createRecorded` writes: the decision body, less the employee (handed over loaded), plus
+ * who recorded it — null for a manager or HR, `statusOfficer` for a status officer.
+ */
+export type RecordedDecisionInput = Omit<CreateAttendanceDecision, 'employeeId'> & {
+  source: AttendanceDecisionDto['source'];
+};
+
 export const toDecisionDto = (doc: AttendanceDecisionDoc): AttendanceDecisionDto => ({
   id: String(doc._id),
   employeeId: String(doc.employeeId),
@@ -62,6 +70,10 @@ export const toDecisionDto = (doc: AttendanceDecisionDoc): AttendanceDecisionDto
   hrDecidedAt: doc.hrDecidedAt === null ? null : doc.hrDecidedAt.toISOString(),
   hrComment: doc.hrComment,
   revokesId: doc.revokesId === null ? null : String(doc.revokesId),
+  // Loose null checks, unlike the fields above: a lean read of a row written before these two
+  // existed skips the schema defaults and hands back `undefined`.
+  substituteFor: doc.substituteFor == null ? null : dateOnlyIso(doc.substituteFor),
+  source: doc.source ?? null,
   branchId: doc.branchId === null ? null : String(doc.branchId),
   version: doc.__v,
   createdAt: doc.createdAt.toISOString(),
@@ -70,11 +82,11 @@ export const toDecisionDto = (doc: AttendanceDecisionDoc): AttendanceDecisionDto
 
 class DecisionService {
   /**
-   * Record a decision about one employee-day.
+   * Record a decision about one employee-day — the manager's and HR's path.
    *
-   * Four gates, in the order a caller meets them: the grant and the self-prohibition, then the day
-   * itself (not in the future, not frozen), then the subject's existence, then the age rule that
-   * decides whether this takes effect now or waits for HR.
+   * The gates, in the order a caller meets them: the subject's existence, the grant and the
+   * self-prohibition here; then, in `createRecorded`, the day itself (not in the future, not
+   * frozen) and the age rule that decides whether this takes effect now or waits for HR.
    */
   async create(
     ctx: AuthContext,
@@ -90,6 +102,21 @@ class DecisionService {
     });
     if (problem !== null) throw new ForbiddenError(problem);
 
+    return this.createRecorded(ctx, subject, { ...input, source: null });
+  }
+
+  /**
+   * Write a decision for a caller already found entitled to it: `create` for a manager or HR, and
+   * the status officer's service, whose authority is its groups rather than `attendance.decide`
+   * (design §4.5). Everything from here is the same for both — the frozen and future refusals, the
+   * evidence, the direct window for the employee's branch, the insert, the audit and the recompute
+   * — so an officer's outcome is a decision like any other, and waits for HR on an older day.
+   */
+  async createRecorded(
+    ctx: AuthContext,
+    subject: EmployeeDoc,
+    input: RecordedDecisionInput,
+  ): Promise<AttendanceDecisionDoc> {
     const workDate = toDateOnly(input.workDate);
     const today = cairoToday();
     const existing = await AttendanceDayModel.findOne({
@@ -117,6 +144,10 @@ class DecisionService {
     );
     const pending = landsPendingHr({ workDate, today, approvalAfterDays });
 
+    // The schema allows it on `markSubstitute` only. Stored date-only, like `workDate`.
+    const substituteFor =
+      input.substituteFor === undefined ? null : toDateOnly(input.substituteFor);
+
     const now = new Date();
     const doc = await AttendanceDecisionModel.create({
       employeeId: subject._id,
@@ -133,6 +164,9 @@ class DecisionService {
       hrDecidedAt: null,
       hrComment: null,
       revokesId: null,
+      substituteFor,
+      // Null on a manager's or HR's decision; only a status officer's carries a source.
+      source: input.source,
       branchId: subject.employment.branchId,
       createdBy: new Types.ObjectId(ctx.userId),
       updatedBy: new Types.ObjectId(ctx.userId),
@@ -141,9 +175,13 @@ class DecisionService {
     await this.record(doc, 'attendanceDecision', [
       { field: 'type', old: null, new: doc.type },
       { field: 'workDate', old: null, new: dateOnlyIso(workDate) },
+      ...(substituteFor === null
+        ? []
+        : [{ field: 'substituteFor', old: null, new: dateOnlyIso(substituteFor) }]),
       { field: 'status', old: null, new: doc.status },
       { field: 'reason', old: null, new: doc.reason },
       { field: 'overrodePunch', old: null, new: String(overrodePunch) },
+      ...(input.source === null ? [] : [{ field: 'source', old: null, new: input.source }]),
     ]);
     // Only an applied decision changes anything. A pending one is a record and no more, which is
     // what makes the queue worth clearing.
@@ -201,7 +239,7 @@ class DecisionService {
         },
         $inc: { __v: 1 },
       },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (updated === null) {
       throw new BusinessRuleError('the decision changed under you — reload and retry');
@@ -259,7 +297,7 @@ class DecisionService {
     const retired = await AttendanceDecisionModel.findOneAndUpdate(
       { _id: doc._id, status: doc.status, __v: input.version, isDeleted: false },
       { $set: { status: 'revoked' }, $inc: { __v: 1 } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (retired === null) {
       throw new BusinessRuleError('the decision changed under you — reload and retry');
@@ -281,6 +319,8 @@ class DecisionService {
       hrDecidedAt: null,
       hrComment: null,
       revokesId: doc._id,
+      substituteFor: null,
+      source: null,
       branchId: doc.branchId,
       createdBy: new Types.ObjectId(ctx.userId),
       updatedBy: new Types.ObjectId(ctx.userId),
@@ -312,7 +352,8 @@ class DecisionService {
    *
    * `revoke` rows are EXCLUDED from the counts. Undoing a decision is not a second decision about
    * the day, and counting it would make a manager who corrected their own mistake look twice as
-   * busy as one who left it standing — exactly the wrong incentive for a screen like this.
+   * busy as one who left it standing — exactly the wrong incentive for a screen like this. So are a
+   * status officer's decisions (`source: 'statusOfficer'`): settling days is the officer's job.
    *
    * The threshold is stored per WEEK and scaled to the window asked about, so a reviewer looking
    * at a month is not flagged against a week's number. It is a prompt to look: nothing here

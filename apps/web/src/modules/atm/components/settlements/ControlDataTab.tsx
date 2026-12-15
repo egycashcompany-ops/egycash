@@ -8,6 +8,7 @@
 // lines they keep (`filterControlLines`). Each list holds the texts its column's cells show — the QR itself, «٢ من ٢» for the seals, the route's name.
 import { Fragment, useState } from 'react';
 import { type AtmControlDayDto, type Locale } from '@ecms/contracts';
+import { useAppSelector } from '../../../../store';
 import { useT } from '../../../../platform/localization/useT';
 import { cn } from '../../../../shared/lib/cn';
 import {
@@ -33,6 +34,7 @@ import {
   preparationStatusKey,
   runFirst,
   runLabel,
+  serialText,
 } from '../../lib/settlement-view';
 import { type BankLookup } from '../../lib/bank-catalog';
 import { DuplicateNote, duplicateTexts } from './DuplicateNote';
@@ -90,7 +92,7 @@ export const controlLineText = (
 ): string | null => {
   switch (key) {
     case 'serial':
-      return line.serial === null ? '—' : formatNumber(line.serial, locale);
+      return line.serial === null ? '—' : serialText(line.serial);
     case 'bank':
       return banks.name(line.bankCode, locale);
     case 'code':
@@ -152,8 +154,9 @@ const TD = 'px-3 py-2.5 align-middle text-sm text-slate-700 dark:text-slate-200'
 /** A bag's QR cell: the value, or «—», with ⚠ and the warning's words when it is a duplicate. */
 const QrCell = ({ line, bag }: { line: ControlLine; bag: 1 | 2 }): JSX.Element => {
   const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
   const duplicate = line.duplicates.find((d) => d.field === 'bag' && d.bag === bag);
-  const words = duplicate === undefined ? [] : duplicateTexts(undefined, duplicate, t);
+  const words = duplicate === undefined ? [] : duplicateTexts(undefined, duplicate, t, locale);
   return (
     <span className="inline-flex items-center gap-1">
       <span dir="ltr" className="font-mono text-xs">
@@ -386,7 +389,7 @@ export const ControlDataTab = ({
                               <span className="text-slate-700 dark:text-slate-200">
                                 {t('atm.control.sealRow', {
                                   slot: seal.slot,
-                                  d: seal.denomination ?? '—',
+                                  d: String(seal.denomination ?? '—'),
                                   value: seal.value ?? '—',
                                 })}
                               </span>

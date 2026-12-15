@@ -4,7 +4,7 @@
 // undeclared scope field makes `scopeFilter` return an empty filter, which `baseFilter` drops, so
 // a department-scoped recruiter was served the whole organization with nothing failing. Search is
 // Arabic-normalized against the denormalized `searchName` (§9).
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../../shared/types';
@@ -53,12 +53,14 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
     });
   }
 
-  private buildFilter(f: ApplicantListFilter): FilterQuery<ApplicantDoc> {
-    const clauses: FilterQuery<ApplicantDoc>[] = [];
-    if (f.status !== undefined) clauses.push({ status: { $in: f.status } });
+  private buildFilter(f: ApplicantListFilter): QueryFilter<ApplicantDoc> {
+    const clauses: QueryFilter<ApplicantDoc>[] = [];
+    if (f.status !== undefined) clauses.push({ status: { $in: f.status } } as QueryFilter<ApplicantDoc>);
     if (f.sourceId !== undefined)
       clauses.push({ sourceId: { $in: f.sourceId.map((id) => new Types.ObjectId(id)) } });
-    if (f.intakeChannel !== undefined) clauses.push({ intakeChannel: { $in: f.intakeChannel } });
+    if (f.intakeChannel !== undefined) {
+      clauses.push({ intakeChannel: { $in: f.intakeChannel } } as QueryFilter<ApplicantDoc>);
+    }
     if (f.jobRequisitionId !== undefined) {
       clauses.push({ jobRequisitionId: new Types.ObjectId(f.jobRequisitionId) });
     }
@@ -67,7 +69,9 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
     // department but no branch is half-placed and belongs to someone, so they are not in this queue.
     if (f.unassigned === true) clauses.push({ branchId: null, departmentId: null });
     if (f.identityVerification !== undefined) {
-      clauses.push({ identityVerification: { $in: f.identityVerification } });
+      clauses.push({
+        identityVerification: { $in: f.identityVerification },
+      } as QueryFilter<ApplicantDoc>);
     }
     if (f.duplicateOnly === true) clauses.push({ duplicateFlag: true });
     if (f.hasAttachments !== undefined) {
@@ -80,7 +84,7 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
       const range: Record<string, Date> = {};
       if (f.createdFrom !== undefined) range.$gte = f.createdFrom;
       if (f.createdTo !== undefined) range.$lte = f.createdTo;
-      clauses.push({ createdAt: range } as FilterQuery<ApplicantDoc>);
+      clauses.push({ createdAt: range } as QueryFilter<ApplicantDoc>);
     }
     if (f.search !== undefined && f.search.trim() !== '') {
       const term = f.search.trim();
@@ -95,11 +99,11 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
           { 'contact.primaryPhone': rawRe },
           { 'contact.secondaryPhone': rawRe },
         ],
-      } as FilterQuery<ApplicantDoc>);
+      } as QueryFilter<ApplicantDoc>);
     }
     if (clauses.length === 0) return {};
-    if (clauses.length === 1) return clauses[0] as FilterQuery<ApplicantDoc>;
-    return { $and: clauses } as FilterQuery<ApplicantDoc>;
+    if (clauses.length === 1) return clauses[0] as QueryFilter<ApplicantDoc>;
+    return { $and: clauses } as QueryFilter<ApplicantDoc>;
   }
 
   async listApplicants(params: {
@@ -166,7 +170,7 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
 
   /** Heuristic duplicate candidates among live applicants (§2.1 rule 5). */
   async findDuplicateCandidates(probe: DuplicateProbe): Promise<ApplicantDoc[]> {
-    const ors: FilterQuery<ApplicantDoc>[] = [];
+    const ors: QueryFilter<ApplicantDoc>[] = [];
     if (probe.nationalId != null && probe.nationalId !== '') {
       ors.push({ nationalId: probe.nationalId });
     }
@@ -177,7 +181,7 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
       ors.push({ searchName: probe.searchName, birthDate: probe.birthDate });
     }
     if (ors.length === 0) return [];
-    const filter: FilterQuery<ApplicantDoc> = { isDeleted: false, status: 'new', $or: ors };
+    const filter: QueryFilter<ApplicantDoc> = { isDeleted: false, status: 'new', $or: ors };
     if (probe.excludeId !== undefined && Types.ObjectId.isValid(probe.excludeId)) {
       filter._id = { $ne: new Types.ObjectId(probe.excludeId) };
     }
@@ -209,7 +213,7 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
           },
           $inc: { __v: 1 },
         },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<ApplicantDoc>()
       .exec();

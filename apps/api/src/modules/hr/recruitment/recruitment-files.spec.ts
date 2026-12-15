@@ -1,0 +1,80 @@
+// Every picture on the recruitment screens, and a batch's PDF and ZIP, come through this one route.
+// It streams. What these pin, over real HTTP, is that the reader gets every byte or a failed
+// request: never half a file that looks whole.
+import { randomBytes } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { type Server } from 'node:http';
+import { type AddressInfo } from 'node:net';
+import express from 'express';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ stream: null as unknown, size: 0, logged: vi.fn() }));
+
+vi.mock('../../../infrastructure/logging/logger', () => ({ logger: { error: h.logged, warn: vi.fn(), info: vi.fn() } }));
+vi.mock('../../../platform/auth', () => ({
+  authenticate: (_req: unknown, _res: unknown, next: () => void) => next(),
+  authContext: () => ({ userId: 'u', permissions: { 'applicant.view': 'organization' } }),
+}));
+vi.mock('../../../platform/files', () => ({
+  fileService: {
+    getById: async () => ({ entityRef: { moduleId: 'hr', entityType: 'applicant', entityId: 'a' }, tags: [] }),
+    openStream: async () => ({
+      doc: { mime: 'image/jpeg', displayName: 'بطاقة', extension: '.jpg', size: h.size },
+      stream: h.stream,
+    }),
+  },
+}));
+vi.mock('./applicants', () => ({ applicantService: { getById: async () => ({}) } }));
+vi.mock('./evaluation-batches', () => ({ evaluationBatchService: {}, MANUAL_CARD_TAG: 'manual-card' }));
+vi.mock('./evaluation-batches/evaluation-batch.access', () => ({ batchViewScope: vi.fn(), canViewManualIdCard: vi.fn() }));
+
+const { buildRecruitmentFilesRouter } = await import('./recruitment-files');
+
+let server: Server;
+let url = '';
+
+beforeAll(async () => {
+  server = express().use(buildRecruitmentFilesRouter()).listen(0, '127.0.0.1');
+  await new Promise((resolve) => server.once('listening', resolve));
+  url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/${'a'.repeat(24)}/content`;
+});
+afterAll(() => new Promise((resolve) => server.close(resolve)));
+beforeEach(() => h.logged.mockClear());
+
+describe('reading a recruitment file', () => {
+  it('gives every byte, whatever size its record claims', async () => {
+    const photo = randomBytes(3 * 1024 * 1024);
+    for (const size of [photo.length, 10, photo.length * 2]) {
+      h.size = size;
+      h.stream = Readable.from([photo.subarray(0, 100_000), photo.subarray(100_000)]);
+      const response = await fetch(url);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toBe('image/jpeg');
+      expect(response.headers.get('cache-control')).toBe('private, no-store');
+      expect(Buffer.from(await response.arrayBuffer()).equals(photo)).toBe(true);
+    }
+    expect(h.logged).not.toHaveBeenCalled();
+  });
+
+  it('fails the request, and logs it, when the store stops halfway', async () => {
+    h.stream = Readable.from(
+      (async function* broken() {
+        yield randomBytes(200_000);
+        throw new Error('the disk is gone');
+      })(),
+    );
+    await expect(fetch(url).then((response) => response.arrayBuffer())).rejects.toThrow();
+    await vi.waitFor(() => expect(h.logged).toHaveBeenCalledOnce());
+  });
+
+  it('closes the file when the reader leaves, and calls nothing an error', async () => {
+    const endless = new Readable({ read() { setImmediate(() => this.push(randomBytes(65_536))); } });
+    h.stream = endless;
+    const reader = new AbortController();
+    const response = await fetch(url, { signal: reader.signal });
+    await response.body?.getReader().read();
+    reader.abort();
+    await vi.waitFor(() => expect(endless.destroyed).toBe(true));
+    expect(h.logged).not.toHaveBeenCalled();
+  });
+});

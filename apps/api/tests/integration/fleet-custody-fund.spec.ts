@@ -1390,7 +1390,7 @@ describe('the audit trail', () => {
     expect(operations.length).toBe(await FleetCustodyOperationModel.countDocuments().exec());
     const memoChanges = await AuditLogModel.find({
       'entityRef.entityType': 'custodyMemo',
-      'entityRef.entityId': ids.memos[0],
+      'entityRef.entityId': ids.memos[0] as string,
       action: 'statusChange',
     })
       .sort({ _id: 1 })

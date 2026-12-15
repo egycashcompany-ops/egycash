@@ -239,7 +239,7 @@ class AtmMapZoneService {
         const moved = await AtmMapZoneSetModel.findOneAndUpdate(
           { branchId, revision: input.revision, isDeleted: false },
           { $inc: { revision: 1, __v: 1 }, $set: { updatedBy: by } },
-          { new: true, session },
+          { returnDocument: 'after', session },
         )
           .lean()
           .exec();

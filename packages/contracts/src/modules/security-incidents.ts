@@ -13,6 +13,7 @@
 // the morning, an argument in a car park — so hanging it off a movement would be hanging it off a
 // row that does not exist.
 import { z } from 'zod';
+import { integer, utf16Max, zod3Datetime, zod3Number } from '../common/zod-compat.js';
 import { isYmd } from '../common/cairo-date.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 
@@ -82,6 +83,11 @@ export interface SecurityIncidentDto {
   /** Who filed it, by directory id — the name is resolved for reading. */
   reportedByEmployeeId: string | null;
   reportedByName: string | null;
+  /**
+   * Their code, resolved from the same read as the name and null on the same terms. The register
+   * prints it beside the name because a name is not an identity — the code is.
+   */
+  reportedByCode: string | null;
   /** ISO instants. `createdAt` is when it was FILED, which is a different fact from `occurredAt`. */
   createdAt: string;
   updatedAt: string;
@@ -94,9 +100,9 @@ export const OpenSecurityIncidentSchema = z
      * Omitted means «now». An incident filed as it happens is the common case; one typed up the
      * next morning carries the time it happened, which is why this is not derived from the row.
      */
-    occurredAt: z.string().datetime().optional(),
+    occurredAt: z.string().check(zod3Datetime()).optional(),
     kind: z.enum(SECURITY_INCIDENT_KINDS),
-    description: z.string().trim().min(1).max(4000),
+    description: z.string().trim().min(1).check(utf16Max(4000)),
     branchId: objectId().optional(),
     reportedByEmployeeId: objectId().optional(),
   })
@@ -117,12 +123,12 @@ export type OpenSecurityIncident = z.infer<typeof OpenSecurityIncidentSchema>;
 
 export const UpdateSecurityIncidentSchema = z
   .object({
-    occurredAt: z.string().datetime().optional(),
+    occurredAt: z.string().check(zod3Datetime()).optional(),
     kind: z.enum(SECURITY_INCIDENT_KINDS).optional(),
-    description: z.string().trim().min(1).max(4000).optional(),
+    description: z.string().trim().min(1).check(utf16Max(4000)).optional(),
     branchId: objectId().nullable().optional(),
     reportedByEmployeeId: objectId().nullable().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateSecurityIncident = z.infer<typeof UpdateSecurityIncidentSchema>;
@@ -132,14 +138,14 @@ export const MoveSecurityIncidentSchema = z
   .object({
     status: z.enum(SECURITY_INCIDENT_STATUSES),
     /** Required by the service when moving to `closed`; ignored otherwise. */
-    resolution: z.string().trim().min(1).max(4000).optional(),
-    version: z.number().int().min(0),
+    resolution: z.string().trim().min(1).check(utf16Max(4000)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type MoveSecurityIncident = z.infer<typeof MoveSecurityIncidentSchema>;
 
 export const ListSecurityIncidentsQuerySchema = PaginationQuerySchema.extend({
-  search: z.string().trim().max(200).optional(),
+  search: z.string().trim().check(utf16Max(200)).optional(),
   branchId: objectId().optional(),
   kind: z.enum(SECURITY_INCIDENT_KINDS).optional(),
   status: z.enum(SECURITY_INCIDENT_STATUSES).optional(),
@@ -173,5 +179,5 @@ export const SecurityIncidentEventPayloadV1 = z.object({
   kind: z.enum(SECURITY_INCIDENT_KINDS),
   branchId: objectId().nullable(),
   /** ISO instant — when it happened, which is what a notification has to say. */
-  occurredAt: z.string().datetime(),
+  occurredAt: z.string().check(zod3Datetime()),
 });

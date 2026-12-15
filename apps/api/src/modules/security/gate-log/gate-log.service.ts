@@ -100,11 +100,20 @@ const guardOf = async (
   return self === null ? null : new Types.ObjectId(self.employeeId);
 };
 
-/** Every name a sheet prints, in one read per page rather than one per row. */
+/**
+ * What a sheet prints for one person: the name HR answers with, and the code it keys on.
+ *
+ * Both, because a name is not an identity — «محمد أحمد» is several guards — and the code is the
+ * only thing on the row a reader can check against the roster. Neither is stored: they are read
+ * through the seam per page, so a guard who marries is not two people in the gate book.
+ */
+type Person = { nameAr: string; code: string };
+
+/** Every name and code a sheet prints, in one read per page rather than one per row. */
 const namesOf = async (
   employeeIds: readonly (Types.ObjectId | null)[],
   departmentIds: readonly (Types.ObjectId | null)[],
-): Promise<{ people: Map<string, string>; departments: Map<string, string> }> => {
+): Promise<{ people: Map<string, Person>; departments: Map<string, string> }> => {
   const ids = [...new Set(employeeIds.filter((id) => id !== null).map(String))];
   const depts = [...new Set(departmentIds.filter((id) => id !== null).map(String))];
   const [people, rows] = await Promise.all([
@@ -112,14 +121,16 @@ const namesOf = async (
     depts.length === 0 ? [] : departmentRepository.findByIdsSystem(depts),
   ]);
   return {
-    people: new Map([...people].map(([id, person]) => [id, person.fullNameAr])),
+    people: new Map(
+      [...people].map(([id, person]) => [id, { nameAr: person.fullNameAr, code: person.code }]),
+    ),
     departments: new Map(rows.map((row) => [String(row._id), row.name.ar])),
   };
 };
 
 const visitDto = (
   doc: SecurityVisitorVisitDoc,
-  people: Map<string, string>,
+  people: Map<string, Person>,
   departments: Map<string, string>,
 ): SecurityVisitorVisitDto => ({
   id: String(doc._id),
@@ -135,10 +146,14 @@ const visitDto = (
   cardHeld: doc.cardHeld,
   guardEmployeeId: doc.guardEmployeeId === null ? null : String(doc.guardEmployeeId),
   guardName:
-    doc.guardEmployeeId === null ? null : (people.get(String(doc.guardEmployeeId)) ?? null),
+    doc.guardEmployeeId === null ? null : (people.get(String(doc.guardEmployeeId))?.nameAr ?? null),
+  guardCode:
+    doc.guardEmployeeId === null ? null : (people.get(String(doc.guardEmployeeId))?.code ?? null),
   exitGuardEmployeeId: doc.exitGuardEmployeeId === null ? null : String(doc.exitGuardEmployeeId),
   exitGuardName:
-    doc.exitGuardEmployeeId === null ? null : (people.get(String(doc.exitGuardEmployeeId)) ?? null),
+    doc.exitGuardEmployeeId === null
+      ? null
+      : (people.get(String(doc.exitGuardEmployeeId))?.nameAr ?? null),
   branchId: doc.branchId === null ? null : String(doc.branchId),
   createdAt: doc.createdAt.toISOString(),
   version: doc.__v ?? 0,
@@ -146,7 +161,7 @@ const visitDto = (
 
 const movementDto = (
   doc: SecurityEquipmentMovementDoc,
-  people: Map<string, string>,
+  people: Map<string, Person>,
   departments: Map<string, string>,
 ): SecurityEquipmentMovementDto => ({
   id: String(doc._id),
@@ -163,17 +178,21 @@ const movementDto = (
     doc.departmentId === null ? null : (departments.get(String(doc.departmentId)) ?? null),
   authorizedBy: doc.authorizedBy === null ? null : String(doc.authorizedBy),
   authorizedByName:
-    doc.authorizedBy === null ? null : (people.get(String(doc.authorizedBy)) ?? null),
+    doc.authorizedBy === null ? null : (people.get(String(doc.authorizedBy))?.nameAr ?? null),
+  authorizedByCode:
+    doc.authorizedBy === null ? null : (people.get(String(doc.authorizedBy))?.code ?? null),
   responsibleEmployeeId:
     doc.responsibleEmployeeId === null ? null : String(doc.responsibleEmployeeId),
   responsibleName:
     doc.responsibleEmployeeId === null
       ? null
-      : (people.get(String(doc.responsibleEmployeeId)) ?? null),
+      : (people.get(String(doc.responsibleEmployeeId))?.nameAr ?? null),
   cardHeld: doc.cardHeld,
   guardEmployeeId: doc.guardEmployeeId === null ? null : String(doc.guardEmployeeId),
   guardName:
-    doc.guardEmployeeId === null ? null : (people.get(String(doc.guardEmployeeId)) ?? null),
+    doc.guardEmployeeId === null ? null : (people.get(String(doc.guardEmployeeId))?.nameAr ?? null),
+  guardCode:
+    doc.guardEmployeeId === null ? null : (people.get(String(doc.guardEmployeeId))?.code ?? null),
   branchId: doc.branchId === null ? null : String(doc.branchId),
   createdAt: doc.createdAt.toISOString(),
   version: doc.__v ?? 0,

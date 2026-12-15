@@ -20,7 +20,7 @@ import {
   type Paginated,
   type RestoreAtmMailTickets,
 } from '@ecms/contracts';
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { auditService, type AuditEntry } from '../../../platform/audit';
 import { unitOfWork } from '../../../platform/kernel/unit-of-work';
 import { StaleDocumentError } from '../../../shared/errors';
@@ -393,5 +393,5 @@ class AtmMailTicketService {
 export const atmMailTicketService = new AtmMailTicketService();
 
 /** The ingest path needs a cross-status machine-code probe; keep the filter typed and local. */
-export const pendingTicketFilter = (): FilterQuery<AtmMailTicketDoc> =>
-  ({ status: 'pending' }) as FilterQuery<AtmMailTicketDoc>;
+export const pendingTicketFilter = (): QueryFilter<AtmMailTicketDoc> =>
+  ({ status: 'pending' }) as QueryFilter<AtmMailTicketDoc>;

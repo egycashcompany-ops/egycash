@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { integer, utf16Length, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { JobPlacesInputSchema, type JobTitlePlaceDto } from './org-chart.js';
 import {
   objectId,
@@ -17,10 +18,10 @@ export const UpdateOrganizationSchema = z
   .object({
     name: LocalizedStringSchema.optional(),
     legalName: LocalizedStringSchema.optional(),
-    taxNumber: z.string().max(50).nullable().optional(),
-    commercialRegistry: z.string().max(50).nullable().optional(),
-    fiscalYearStartMonth: z.number().int().min(1).max(12).optional(),
-    version: z.number().int().min(0),
+    taxNumber: z.string().check(utf16Max(50)).nullable().optional(),
+    commercialRegistry: z.string().check(utf16Max(50)).nullable().optional(),
+    fiscalYearStartMonth: zod3Number().check(integer()).min(1).max(12).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateOrganization = z.infer<typeof UpdateOrganizationSchema>;
@@ -120,16 +121,24 @@ export type CreateSection = z.infer<typeof CreateSectionSchema>;
  * that nothing prices from. This is the figure that is actually copied onto an employee.
  */
 const JobFixedSalarySchema = z
-  .object({ amount: z.number().nonnegative(), currency: z.string().length(3).default('EGP') })
+  .object({
+    amount: zod3Number().nonnegative(),
+    currency: z.string().check(utf16Length(3)).default('EGP'),
+  })
   .strict();
 
 const jobTitleRichFields = {
-  jobGrade: z.string().trim().min(1).max(32).describe('Grade label/code, e.g. G7 or M2'),
+  jobGrade: z
+    .string()
+    .trim()
+    .min(1)
+    .check(utf16Max(32))
+    .describe('Grade label/code, e.g. G7 or M2'),
   description: LocalizedStringSchema.nullable().optional(),
-  salaryMin: z.number().min(0).max(100_000_000).nullable().optional(),
-  salaryMax: z.number().min(0).max(100_000_000).nullable().optional(),
+  salaryMin: zod3Number().min(0).max(100_000_000).nullable().optional(),
+  salaryMax: zod3Number().min(0).max(100_000_000).nullable().optional(),
   requiredQualifications: LocalizedStringSchema.nullable().optional(),
-  requiredExperienceYears: z.number().int().min(0).max(60).nullable().optional(),
+  requiredExperienceYears: zod3Number().check(integer()).min(0).max(60).nullable().optional(),
   requiresDrivingTest: z.boolean().optional(),
   /** The default an assignment copies when it is not given a salary of its own (D-JOB-2). */
   fixedSalary: JobFixedSalarySchema.nullable().optional(),
@@ -169,7 +178,7 @@ const updatableUnitFields = {
   status: z.enum(['active', 'inactive']).optional(),
   managerId: objectId().nullable().optional(),
   actingManager: ActingManagerSchema.nullable().optional(),
-  version: z.number().int().min(0),
+  version: zod3Number().check(integer()).min(0),
 };
 
 export const UpdateBranchSchema = z
@@ -180,7 +189,7 @@ export type UpdateBranch = z.infer<typeof UpdateBranchSchema>;
 // The Branch Code is immutable after creation (it is part of every employee's identity, ADR-017)
 // EXCEPT for a super-admin, who may correct it through this dedicated, privileged path.
 export const ChangeBranchCodeSchema = z
-  .object({ code: orgUnitBase.code, version: z.number().int().min(0) })
+  .object({ code: orgUnitBase.code, version: zod3Number().check(integer()).min(0) })
   .strict();
 export type ChangeBranchCode = z.infer<typeof ChangeBranchCodeSchema>;
 
@@ -198,18 +207,18 @@ export const UpdateJobTitleSchema = z
   .object({
     name: LocalizedStringSchema.optional(),
     status: z.enum(['active', 'inactive']).optional(),
-    jobGrade: z.string().trim().min(1).max(32).optional(),
+    jobGrade: z.string().trim().min(1).check(utf16Max(32)).optional(),
     description: LocalizedStringSchema.nullable().optional(),
-    salaryMin: z.number().min(0).max(100_000_000).nullable().optional(),
-    salaryMax: z.number().min(0).max(100_000_000).nullable().optional(),
+    salaryMin: zod3Number().min(0).max(100_000_000).nullable().optional(),
+    salaryMax: zod3Number().min(0).max(100_000_000).nullable().optional(),
     requiredQualifications: LocalizedStringSchema.nullable().optional(),
-    requiredExperienceYears: z.number().int().min(0).max(60).nullable().optional(),
+    requiredExperienceYears: zod3Number().check(integer()).min(0).max(60).nullable().optional(),
     requiresDrivingTest: z.boolean().optional(),
     fixedSalary: JobFixedSalarySchema.nullable().optional(),
     defaultShiftIds: z.array(objectId()).max(50).optional(),
     /** The WHOLE set of job places (ADR-038). Omitted: unchanged, as for every optional field. */
     places: JobPlacesInputSchema.optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict()
   // When both bounds arrive together they must be coherent; a partial update touching only one
@@ -250,7 +259,7 @@ const updatableCatalogFields = {
   name: LocalizedStringSchema.optional(),
   description: LocalizedStringSchema.nullable().optional(),
   status: z.enum(['active', 'inactive']).optional(),
-  version: z.number().int().min(0),
+  version: zod3Number().check(integer()).min(0),
 };
 
 export const CreateDepartmentCatalogSchema = z.object({ ...orgCatalogBase }).strict();
@@ -317,7 +326,7 @@ export const UpdateCostCenterSchema = z
     name: LocalizedStringSchema.optional(),
     description: LocalizedStringSchema.nullable().optional(),
     status: z.enum(['active', 'inactive']).optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type UpdateCostCenter = z.infer<typeof UpdateCostCenterSchema>;
@@ -344,7 +353,7 @@ export const CreateCostCenterAssignmentSchema = z
     costCenterId: objectId(),
     effectiveFrom: z.coerce.date(),
     effectiveTo: z.coerce.date().nullish(),
-    note: z.string().trim().max(500).nullish(),
+    note: z.string().trim().check(utf16Max(500)).nullish(),
   })
   .strict()
   .refine((v) => v.effectiveTo == null || v.effectiveTo >= v.effectiveFrom, {
@@ -371,7 +380,7 @@ export const ListOrgUnitsQuerySchema = PaginationQuerySchema.extend({
   status: z.enum(['active', 'inactive']).optional(),
   branchId: objectId().optional(),
   departmentId: objectId().optional(),
-  search: z.string().max(200).optional(),
+  search: z.string().check(utf16Max(200)).optional(),
 }).strict();
 export type ListOrgUnitsQuery = z.infer<typeof ListOrgUnitsQuerySchema>;
 

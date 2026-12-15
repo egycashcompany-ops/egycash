@@ -4,10 +4,13 @@
 // never raw user input (NoSQL-injection defense).
 import {
   Types,
+  type ApplyBasicCreateCasting,
   type ClientSession,
-  type FilterQuery,
+  type DeepPartial,
+  type QueryFilter,
   type Model,
   type PipelineStage,
+  type Require_id,
   type UpdateQuery,
 } from 'mongoose';
 import { MAX_PAGE_SIZE, type Paginated } from '@ecms/contracts';
@@ -44,7 +47,7 @@ export interface BaseRepositoryOptions {
 }
 
 export interface ListParams<T> {
-  filter?: FilterQuery<T>;
+  filter?: QueryFilter<T>;
   page: number;
   pageSize: number;
   sortBy?: string | undefined;
@@ -247,7 +250,7 @@ export class BaseRepository<T extends BaseDocFields> {
     protected readonly options: BaseRepositoryOptions = {},
   ) {}
 
-  protected scopeFilter(selector: ScopeSelector | undefined): FilterQuery<T> {
+  protected scopeFilter(selector: ScopeSelector | undefined): QueryFilter<T> {
     if (selector === undefined || selector.scope === 'organization') return {};
     // Hierarchical scopes filter by the units the caller's grant reaches (branch ⊃ department ⊃
     // section) — `orgScopeMatch` is the one place that rule is spelled, shared with the reads that
@@ -262,34 +265,34 @@ export class BaseRepository<T extends BaseDocFields> {
       },
       { ...(this.options.includeUnplaced === true ? { includeUnplaced: true } : {}) },
     );
-    if (hierarchical !== undefined) return hierarchical as FilterQuery<T>;
+    if (hierarchical !== undefined) return hierarchical as QueryFilter<T>;
     // own: records the user created, is assigned to (Review R17), or is the subject of (C1-R)
     const userId = new Types.ObjectId(selector.userId);
-    const ors: FilterQuery<T>[] = [{ createdBy: userId } as FilterQuery<T>];
+    const ors: QueryFilter<T>[] = [{ createdBy: userId } as QueryFilter<T>];
     if (this.options.hasAssignees === true) {
-      ors.push({ 'assignees.userId': userId } as FilterQuery<T>);
+      ors.push({ 'assignees.userId': userId } as QueryFilter<T>);
     }
     if (this.options.ownerUserField !== undefined) {
-      ors.push({ [this.options.ownerUserField]: userId } as FilterQuery<T>);
+      ors.push({ [this.options.ownerUserField]: userId } as QueryFilter<T>);
     }
-    return { $or: ors } as FilterQuery<T>;
+    return { $or: ors } as QueryFilter<T>;
   }
 
-  protected baseFilter(scope?: ScopeSelector, extra?: FilterQuery<T>): FilterQuery<T> {
-    const clauses: FilterQuery<T>[] = [];
-    if (this.options.softDelete !== false) clauses.push({ isDeleted: false } as FilterQuery<T>);
+  protected baseFilter(scope?: ScopeSelector, extra?: QueryFilter<T>): QueryFilter<T> {
+    const clauses: QueryFilter<T>[] = [];
+    if (this.options.softDelete !== false) clauses.push({ isDeleted: false } as QueryFilter<T>);
     const scoped = this.scopeFilter(scope);
     if (Object.keys(scoped).length > 0) clauses.push(scoped);
     if (extra !== undefined && Object.keys(extra).length > 0) clauses.push(extra);
     if (clauses.length === 0) return {};
-    if (clauses.length === 1) return clauses[0] as FilterQuery<T>;
-    return { $and: clauses } as FilterQuery<T>;
+    if (clauses.length === 1) return clauses[0] as QueryFilter<T>;
+    return { $and: clauses } as QueryFilter<T>;
   }
 
   async findById(id: string, scope?: ScopeSelector): Promise<T | null> {
     if (!Types.ObjectId.isValid(id)) return null;
     return this.model
-      .findOne(this.baseFilter(scope, { _id: new Types.ObjectId(id) } as FilterQuery<T>))
+      .findOne(this.baseFilter(scope, { _id: new Types.ObjectId(id) } as QueryFilter<T>))
       .lean<T>()
       .exec();
   }
@@ -300,7 +303,7 @@ export class BaseRepository<T extends BaseDocFields> {
     return doc;
   }
 
-  async findOne(filter: FilterQuery<T>, scope?: ScopeSelector): Promise<T | null> {
+  async findOne(filter: QueryFilter<T>, scope?: ScopeSelector): Promise<T | null> {
     return this.model.findOne(this.baseFilter(scope, filter)).lean<T>().exec();
   }
 
@@ -316,17 +319,17 @@ export class BaseRepository<T extends BaseDocFields> {
     const distinct = [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id));
     if (distinct.length === 0) return [];
     return this.model
-      .find({ _id: { $in: distinct.map((id) => new Types.ObjectId(id)) } } as FilterQuery<T>)
+      .find({ _id: { $in: distinct.map((id) => new Types.ObjectId(id)) } } as QueryFilter<T>)
       .lean<T[]>()
       .exec();
   }
 
-  async exists(filter: FilterQuery<T>): Promise<boolean> {
+  async exists(filter: QueryFilter<T>): Promise<boolean> {
     const found = await this.model.exists(this.baseFilter(undefined, filter)).exec();
     return found !== null;
   }
 
-  async count(filter: FilterQuery<T> = {}, scope?: ScopeSelector): Promise<number> {
+  async count(filter: QueryFilter<T> = {}, scope?: ScopeSelector): Promise<number> {
     return this.model.countDocuments(this.baseFilter(scope, filter)).exec();
   }
 
@@ -336,7 +339,7 @@ export class BaseRepository<T extends BaseDocFields> {
    * round trip per collection rather than one per bucket.
    */
   async countByStatus(
-    filter: FilterQuery<T> = {},
+    filter: QueryFilter<T> = {},
     scope?: ScopeSelector,
   ): Promise<Record<string, number>> {
     const rows = await this.model
@@ -354,7 +357,7 @@ export class BaseRepository<T extends BaseDocFields> {
    */
   async countByStatusGrouped(
     groupField: string,
-    filter: FilterQuery<T> = {},
+    filter: QueryFilter<T> = {},
     scope?: ScopeSelector,
   ): Promise<Record<string, Record<string, number>>> {
     const rows = await this.model
@@ -436,7 +439,7 @@ export class BaseRepository<T extends BaseDocFields> {
    * `find()` would have handed it and no mapper has to learn about the sort.
    */
   private async aggregatePage(
-    filter: FilterQuery<T>,
+    filter: QueryFilter<T>,
     sort: Record<string, 1 | -1>,
     derived: readonly SortDerivedField[],
     page: number,
@@ -506,7 +509,10 @@ export class BaseRepository<T extends BaseDocFields> {
     const by = meta.by === null ? null : new Types.ObjectId(meta.by);
     const payload = { ...data, createdBy: by, updatedBy: by };
     try {
-      const [doc] = await this.model.create([payload], { session: meta.session ?? null });
+      // `create` with options takes mongoose 9's cast row type, which a generic `Partial<T>` cannot
+      // be checked against; the payload is unchanged.
+      const row = payload as unknown as DeepPartial<ApplyBasicCreateCasting<Require_id<T>>>;
+      const [doc] = await this.model.create([row], { session: meta.session ?? null });
       if (doc === undefined) throw new NotFoundError('create returned no document');
       return doc.toObject() as T;
     } catch (error) {
@@ -566,8 +572,8 @@ export class BaseRepository<T extends BaseDocFields> {
    * `findOneAndUpdate` as the write, so a concurrent change that makes the row unwritable cannot be
    * overtaken by a request that read it a moment earlier.
    */
-  protected writeConditions(): FilterQuery<T> {
-    return {} as FilterQuery<T>;
+  protected writeConditions(): QueryFilter<T> {
+    return {} as QueryFilter<T>;
   }
 
   /**
@@ -592,13 +598,13 @@ export class BaseRepository<T extends BaseDocFields> {
       _id: new Types.ObjectId(id),
       __v: meta.version,
       ...this.writeConditions(),
-    } as FilterQuery<T>);
+    } as QueryFilter<T>);
     const by = meta.by === null ? null : new Types.ObjectId(meta.by);
     const updated = await this.model
       .findOneAndUpdate(
         filter,
         { $set: { ...set, updatedBy: by }, $inc: { __v: 1 } } as UpdateQuery<T>,
-        { new: true, session: meta.session ?? null },
+        { returnDocument: 'after', session: meta.session ?? null },
       )
       .lean<T>()
       .exec();
@@ -622,12 +628,12 @@ export class BaseRepository<T extends BaseDocFields> {
         this.baseFilter(meta.scope, {
           _id: new Types.ObjectId(id),
           ...this.writeConditions(),
-        } as FilterQuery<T>),
+        } as QueryFilter<T>),
         {
           $set: { isDeleted: true, deletedAt: new Date(), deletedBy: by, updatedBy: by },
           $inc: { __v: 1 },
         } as UpdateQuery<T>,
-        { new: true, session: meta.session ?? null },
+        { returnDocument: 'after', session: meta.session ?? null },
       )
       .lean<T>()
       .exec();
@@ -658,16 +664,16 @@ export class BaseRepository<T extends BaseDocFields> {
       _id: new Types.ObjectId(id),
       isDeleted: true,
       ...this.writeConditions(),
-    } as FilterQuery<T>;
+    } as QueryFilter<T>;
     const by = meta.by === null ? null : new Types.ObjectId(meta.by);
     return this.model
       .findOneAndUpdate(
-        (Object.keys(scoped).length === 0 ? target : { $and: [target, scoped] }) as FilterQuery<T>,
+        (Object.keys(scoped).length === 0 ? target : { $and: [target, scoped] }) as QueryFilter<T>,
         {
           $set: { isDeleted: false, deletedAt: null, deletedBy: null, updatedBy: by },
           $inc: { __v: 1 },
         } as UpdateQuery<T>,
-        { new: true, session: meta.session ?? null },
+        { returnDocument: 'after', session: meta.session ?? null },
       )
       .lean<T>()
       .exec();

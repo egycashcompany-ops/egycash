@@ -143,8 +143,12 @@ const closeColumns = <T extends AtmOperationRow>(
   {
     key: 'duration',
     header: t('atm.common.takenTime'),
+    // The screen's in the reader's digits; the files' Latin, whoever makes them (the owner's
+    // answer C) — and a pick of it named in the PDF's filter line as the file writes it.
     text: (row, empty) =>
-      row.closedAt === null ? empty : formatDuration(row.openedAt, row.closedAt),
+      row.closedAt === null ? empty : formatDuration(row.openedAt, row.closedAt, locale),
+    fileText: (row, empty) =>
+      row.closedAt === null ? empty : formatDuration(row.openedAt, row.closedAt, 'en'),
     time: true,
   },
 ];

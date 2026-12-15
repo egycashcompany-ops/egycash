@@ -9,7 +9,7 @@
 //
 // Nothing here makes a decision; the decisions live in `leaver-match.ts` (pure) and in the two
 // services. This file is plumbing on purpose.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import {
   IT_FP_FINAL_STATUSES,
   IT_FP_SERVER_ONLINE_SECONDS,
@@ -53,10 +53,10 @@ export const visibleBranches = (scope: ScopeSelector): string[] | null => {
   return [...new Set(list.length > 0 ? list : scope.branchId !== null ? [scope.branchId] : [])];
 };
 
-export const branchFilter = <T>(field: string, visible: string[] | null): FilterQuery<T> =>
+export const branchFilter = <T>(field: string, visible: string[] | null): QueryFilter<T> =>
   (visible === null
     ? {}
-    : { [field]: { $in: visible.filter(Types.ObjectId.isValid).map((b) => new Types.ObjectId(b)) } }) as FilterQuery<T>;
+    : { [field]: { $in: visible.filter(Types.ObjectId.isValid).map((b) => new Types.ObjectId(b)) } }) as QueryFilter<T>;
 
 /** The branch most often given (ties: the first one seen); null when none is. */
 export const mostCommonBranch = (branchIds: (string | null)[]): string | null => {

@@ -18,6 +18,7 @@
 //
 // The frozen decisions (D1–D10) are in docs/12-planning/employee-loans-design.md.
 import { z } from 'zod';
+import { integer, partialKeepAbsent, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { PaginationQuerySchema, listQuery, objectId } from '../common/index.js';
 import { MoneyAmountSchema, MoneyCurrencySchema } from './hr-payroll-money.js';
 
@@ -105,11 +106,11 @@ export const CreateEmployeeLoanSchema = z
     /** Must equal the employee's basic-salary currency — PY-3 refuses to total two currencies. */
     currency: MoneyCurrencySchema,
     /** D5 — the schedule's two inputs. An advance is simply `installmentCount: 1`. */
-    installmentCount: z.number().int().min(1).max(LOAN_MAX_INSTALLMENTS),
+    installmentCount: zod3Number().check(integer()).min(1).max(LOAN_MAX_INSTALLMENTS),
     firstPeriod: loanPeriod(),
     /** Required: money handed over for a reason nobody wrote down is not a record. */
-    reason: z.string().min(1).max(500),
-    note: z.string().max(1000).optional(),
+    reason: z.string().min(1).check(utf16Max(500)),
+    note: z.string().check(utf16Max(1000)).optional(),
     /** Uploaded first through the loan attachment endpoint, as personnel actions do (ADR-023). */
     attachmentFileId: objectId().optional(),
   })
@@ -117,20 +118,22 @@ export const CreateEmployeeLoanSchema = z
 export type CreateEmployeeLoan = z.infer<typeof CreateEmployeeLoanSchema>;
 
 /** Editing is a DRAFT-only act: every field of the request, restated. */
-export const UpdateEmployeeLoanSchema = CreateEmployeeLoanSchema.partial()
-  .extend({ version: z.number().int().min(0) })
+export const UpdateEmployeeLoanSchema = partialKeepAbsent(CreateEmployeeLoanSchema)
+  .extend({ version: zod3Number().check(integer()).min(0) })
   .strict();
 export type UpdateEmployeeLoan = z.infer<typeof UpdateEmployeeLoanSchema>;
 
-export const SubmitEmployeeLoanSchema = z.object({ version: z.number().int().min(0) }).strict();
+export const SubmitEmployeeLoanSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
 export type SubmitEmployeeLoan = z.infer<typeof SubmitEmployeeLoanSchema>;
 
 /** D2 — the second person's decision. Never the submitter's; the service enforces that. */
 export const DecideEmployeeLoanSchema = z
   .object({
     decision: z.enum(['approved', 'rejected']),
-    note: z.string().max(500).optional(),
-    version: z.number().int().min(0),
+    note: z.string().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type DecideEmployeeLoan = z.infer<typeof DecideEmployeeLoanSchema>;
@@ -145,14 +148,17 @@ export const DisburseEmployeeLoanSchema = z
   .object({
     /** The business date the money changed hands, as a date-only ISO string. */
     disbursedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date is YYYY-MM-DD'),
-    note: z.string().max(500).optional(),
-    version: z.number().int().min(0),
+    note: z.string().check(utf16Max(500)).optional(),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type DisburseEmployeeLoan = z.infer<typeof DisburseEmployeeLoanSchema>;
 
 export const CancelEmployeeLoanSchema = z
-  .object({ reason: z.string().min(1).max(500), version: z.number().int().min(0) })
+  .object({
+    reason: z.string().min(1).check(utf16Max(500)),
+    version: zod3Number().check(integer()).min(0),
+  })
   .strict();
 export type CancelEmployeeLoan = z.infer<typeof CancelEmployeeLoanSchema>;
 
@@ -169,10 +175,10 @@ export type CancelEmployeeLoan = z.infer<typeof CancelEmployeeLoanSchema>;
  */
 export const RescheduleEmployeeLoanSchema = z
   .object({
-    installmentCount: z.number().int().min(1).max(LOAN_MAX_INSTALLMENTS),
+    installmentCount: zod3Number().check(integer()).min(1).max(LOAN_MAX_INSTALLMENTS),
     firstPeriod: loanPeriod(),
-    reason: z.string().min(1).max(500),
-    version: z.number().int().min(0),
+    reason: z.string().min(1).check(utf16Max(500)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type RescheduleEmployeeLoan = z.infer<typeof RescheduleEmployeeLoanSchema>;
@@ -189,10 +195,10 @@ export const SettleEmployeeLoanExternallySchema = z
     amount: MoneyAmountSchema.refine((value) => value > 0, {
       message: 'a settlement must be positive',
     }),
-    reason: z.string().min(1).max(500),
+    reason: z.string().min(1).check(utf16Max(500)),
     /** The receipt, when there is one. Uploaded through the same attachment endpoint. */
     attachmentFileId: objectId().optional(),
-    version: z.number().int().min(0),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type SettleEmployeeLoanExternally = z.infer<typeof SettleEmployeeLoanExternallySchema>;
@@ -212,8 +218,8 @@ export const AccelerateEmployeeLoanSchema = z
     extraAmount: MoneyAmountSchema.refine((value) => value > 0, {
       message: 'an acceleration must be positive',
     }),
-    reason: z.string().min(1).max(500),
-    version: z.number().int().min(0),
+    reason: z.string().min(1).check(utf16Max(500)),
+    version: zod3Number().check(integer()).min(0),
   })
   .strict();
 export type AccelerateEmployeeLoan = z.infer<typeof AccelerateEmployeeLoanSchema>;
@@ -363,7 +369,7 @@ export const EmployeeLoanSubmittedPayloadV1 = z.object({
   type: EmployeeLoanTypeSchema,
   principal: MoneyAmountSchema,
   currency: MoneyCurrencySchema,
-  installmentCount: z.number().int().min(1),
+  installmentCount: zod3Number().check(integer()).min(1),
   firstPeriod: loanPeriod(),
 });
 
@@ -389,6 +395,6 @@ export const EmployeeLoanDisbursedPayloadV1 = z.object({
   principal: MoneyAmountSchema,
   currency: MoneyCurrencySchema,
   disbursedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a disbursement date is YYYY-MM-DD'),
-  installmentCount: z.number().int().min(1),
+  installmentCount: zod3Number().check(integer()).min(1),
   firstPeriod: loanPeriod(),
 });

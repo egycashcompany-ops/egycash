@@ -188,7 +188,7 @@ beforeAll(async () => {
 
   // بنك مصر's branches: one the sheet names (code, no area, an address), one it does not (holding «116»).
   const held = await OperationsBankBranchModel.create({
-    bankId: ids['misr'],
+    bankId: ids['misr'] as mongoose.Types.ObjectId,
     name: 'فرع قائم',
     code: '900',
     opsAreaName: null,
@@ -198,7 +198,7 @@ beforeAll(async () => {
   });
   ids['held'] = held._id as mongoose.Types.ObjectId;
   const fixed = await OperationsBankBranchModel.create({
-    bankId: ids['misr'],
+    bankId: ids['misr'] as mongoose.Types.ObjectId,
     name: 'فرع ثابت',
     code: '116',
     opsAreaName: null,
@@ -215,7 +215,7 @@ beforeAll(async () => {
     ['salam', 'فرع السلام', '400', 'مدينة نصر'],
   ] as const) {
     const doc = await OperationsBankBranchModel.create({
-      bankId: ids['misr'],
+      bankId: ids['misr'] as mongoose.Types.ObjectId,
       name,
       code,
       opsAreaName: area,
@@ -534,7 +534,7 @@ describe('loading the four banks’ branches', () => {
       { $set: { isDeleted: true, deletedAt: new Date() } },
     ).exec();
     await OperationsBankBranchModel.updateOne(
-      { _id: nakhla?._id },
+      { _id: nakhla?._id as mongoose.Types.ObjectId },
       { $set: { code: 'X1', opsAreaName: null } },
     ).exec();
     await OperationsAreaModel.updateOne(
@@ -566,7 +566,7 @@ describe('loading the four banks’ branches', () => {
   it('a skip is final: settled since — one bank, started — a later boot still loads nothing', async () => {
     // Months later: the twin deleted, so one bank answers. The November sheet stays unloaded.
     await OperationsBankModel.updateOne(
-      { _id: ids['cairoTwin'] },
+      { _id: ids['cairoTwin'] as mongoose.Types.ObjectId },
       { $set: { isDeleted: true } },
     ).exec();
     const before = await counts();
@@ -600,7 +600,7 @@ describe('loading the four banks’ branches', () => {
   it(`a failure is tried again for ${String(BANK_BRANCHES_RETRY_DAYS)} days after the first, then never — whatever cleared it`, async () => {
     // An operator's edit a late load would undo.
     await OperationsBankBranchModel.updateOne(
-      { bankId: ids['nbe'], name: 'فرع الشمال' },
+      { bankId: ids['nbe'] as mongoose.Types.ObjectId, name: 'فرع الشمال' },
       { $set: { code: 'N-1' } },
     ).exec();
     const lastDay = new Date(
@@ -655,7 +655,7 @@ describe('a bank a person must settle — never created beside, never loaded int
     await plantBank('cibNear', 2, 'البنك التجاري الدولي (CIB)', 'CIB Egypt');
     await plantBank('forex', 3, 'NBE FOREX', 'NBE FOREX');
     await OperationsBankModel.updateOne(
-      { _id: ids['forex'] },
+      { _id: ids['forex'] as mongoose.Types.ObjectId },
       { $set: { 'name.ar': 'البنك الأهلي المصري' } },
     ).exec();
     await plantBank('bdc', 4, 'BDC', 'BDC', { isActive: false });
@@ -697,7 +697,10 @@ describe('a bank a person must settle — never created beside, never loaded int
     }
 
     // «BDC» started since: still nothing — the sheet goes through «استيراد من شيت».
-    await OperationsBankModel.updateOne({ _id: ids['bdc'] }, { $set: { isActive: true } }).exec();
+    await OperationsBankModel.updateOne(
+      { _id: ids['bdc'] as mongoose.Types.ObjectId },
+      { $set: { isActive: true } },
+    ).exec();
     const after = await counts();
     const again = await runOperationsBankBranchesGoLive({ dataDir });
     expect(again.map((o) => o.status)).toEqual([

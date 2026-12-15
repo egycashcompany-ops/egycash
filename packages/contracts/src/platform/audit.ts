@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { utf16Max } from '../common/zod-compat.js';
 import { objectId, PaginationQuerySchema } from '../common/index.js';
 import { type ActorSnapshotDto } from './directory.js';
 
@@ -239,6 +240,18 @@ export const AUDIT_ACTIONS = [
   // It ships at least a release ahead of its first writer, or with the api and the worker deployed
   // together, because a worker that predates the verb refuses the audit job (RK-29).
   'approvalDecision',
+  // «إضافة شخص للكشف» (HR › evaluation batches, security check). A person put on ONE security-check
+  // list by hand, taken off it, and their national-ID card opened. Their own verbs, not `update`:
+  // that sheet goes to the security authority with a stranger's name and card on it, so «who put
+  // whom on it, who took them off, who looked at the card» is the question the trail must answer by
+  // filtering on the act. The card view is an audited READ — the `medicalRecordRead` precedent: a
+  // photo of somebody's ID cannot be un-seen. Each row carries the batch code, the entry id, the
+  // name and the national ID MASKED at write time — never the whole number.
+  //
+  // Same deployment rule as `approvalDecision`: the api and the worker ship together (RK-29).
+  'batchManualEntryAdded',
+  'batchManualEntryRemoved',
+  'batchManualEntryCardViewed',
 ] as const;
 export const AuditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof AuditActionSchema>;
@@ -276,12 +289,12 @@ export interface AuditLogDto {
 }
 
 export const ListAuditLogsQuerySchema = PaginationQuerySchema.extend({
-  entityType: z.string().max(100).optional(),
-  entityId: z.string().max(100).optional(),
+  entityType: z.string().check(utf16Max(100)).optional(),
+  entityId: z.string().check(utf16Max(100)).optional(),
   actorUserId: objectId().optional(),
   action: AuditActionSchema.optional(),
   /** F5 — filters `entityRef.moduleId` (owning module, e.g. `platform`). */
-  moduleId: z.string().max(100).optional(),
+  moduleId: z.string().check(utf16Max(100)).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
 }).strict();
@@ -290,11 +303,11 @@ export type ListAuditLogsQuery = z.infer<typeof ListAuditLogsQuerySchema>;
 /** Same filter set as the list, without pagination — export streams up to the row cap. */
 export const ExportAuditLogsQuerySchema = z
   .object({
-    entityType: z.string().max(100).optional(),
-    entityId: z.string().max(100).optional(),
+    entityType: z.string().check(utf16Max(100)).optional(),
+    entityId: z.string().check(utf16Max(100)).optional(),
     actorUserId: objectId().optional(),
     action: AuditActionSchema.optional(),
-    moduleId: z.string().max(100).optional(),
+    moduleId: z.string().check(utf16Max(100)).optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
   })
@@ -313,8 +326,8 @@ export interface ActivityLogDto {
 }
 
 export const ListActivityLogsQuerySchema = PaginationQuerySchema.extend({
-  entityType: z.string().max(100).optional(),
-  entityId: z.string().max(100).optional(),
+  entityType: z.string().check(utf16Max(100)).optional(),
+  entityId: z.string().check(utf16Max(100)).optional(),
 }).strict();
 export type ListActivityLogsQuery = z.infer<typeof ListActivityLogsQuerySchema>;
 
@@ -343,8 +356,8 @@ export interface TimelineEntryDto {
 }
 
 export const TimelineQuerySchema = PaginationQuerySchema.extend({
-  entityType: z.string().min(1).max(100),
-  entityId: z.string().min(1).max(100),
+  entityType: z.string().min(1).check(utf16Max(100)),
+  entityId: z.string().min(1).check(utf16Max(100)),
 }).strict();
 export type TimelineQuery = z.infer<typeof TimelineQuerySchema>;
 

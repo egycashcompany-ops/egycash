@@ -3,7 +3,7 @@
 // Branch-scoped on the denormalized branch, as every register in this module is. The period filter
 // reads `occurredAt` and not `createdAt`: the report counts incidents, so an incident written up
 // the next morning belongs to the night it happened.
-import { Types, type FilterQuery } from 'mongoose';
+import { Types, type QueryFilter } from 'mongoose';
 import { ymdToUtcDate, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
@@ -41,7 +41,7 @@ class SecurityIncidentRepository extends BaseRepository<SecurityIncidentDoc> {
     status?: string | undefined;
     from?: string | undefined;
     to?: string | undefined;
-  }): FilterQuery<SecurityIncidentDoc> {
+  }): QueryFilter<SecurityIncidentDoc> {
     const when = window(query.from, query.to);
     return {
       ...(query.branchId === undefined ? {} : { branchId: new Types.ObjectId(query.branchId) }),
@@ -51,7 +51,7 @@ class SecurityIncidentRepository extends BaseRepository<SecurityIncidentDoc> {
       ...(query.search === undefined || query.search === ''
         ? {}
         : { description: { $regex: query.search, $options: 'i' } }),
-    } as FilterQuery<SecurityIncidentDoc>;
+    } as QueryFilter<SecurityIncidentDoc>;
   }
 
   async listPage(

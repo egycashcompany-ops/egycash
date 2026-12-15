@@ -36,7 +36,7 @@ export const nextRequisitionCode = async (
   const doc = await HrRequisitionSequenceModel.findOneAndUpdate(
     { _id: requisitionSequenceKey(year) },
     { $inc: { value: 1 } },
-    { new: true, upsert: true, session: session ?? null },
+    { returnDocument: 'after', upsert: true, session: session ?? null },
   )
     .lean<SequenceDoc>()
     .exec();

@@ -16,8 +16,9 @@
 // instead, and overlaid on the rows by key, so «saving the fingerprints → sent → done» moves on
 // each row while the rows themselves stay where they were put.
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
+  IT_FP_LEAVER_QUIET_DAYS,
   IT_FP_MANAGE,
   IT_FP_VIEW,
   type ItFpLeaverGroup,
@@ -36,7 +37,7 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { saveBlob } from '../../../shared/lib/api-client';
 import { formatDateTime, formatNumber } from '../../../shared/lib/format';
 import { xlsxFilename } from '../../../shared/lib/xlsx-writer';
-import { AlertIcon, HistoryIcon } from '../../../shared/ui/icons';
+import { DownloadIcon } from '../../../shared/ui/icons';
 import { FpStyles, FpTabs, SyncIcon, panelId, tabId } from '../components/fp-ui';
 import { FpsButton, SignalStyles } from '../components/fp-signal';
 import {
@@ -44,10 +45,8 @@ import {
   ConfirmRemove,
   DryRunReport,
   EMPTY_FILTERS,
-  LeaverCards,
   LeaverFilters,
   LeaverTable,
-  MachineStrip,
   PolicyDialog,
   PolicyStrip,
   RemovalTable,
@@ -68,9 +67,44 @@ import {
   useSkipRemoval,
 } from '../api/fingerprint-leavers-api';
 import { useFleetCommand, usePresses } from '../api/fingerprint-fleet-api';
-import { errorText, toastFailure } from './FingerprintMachinesPage';
+import { errorText, toastFailure, useThumbnails } from './FingerprintMachinesPage';
+import { ArrowBack, DockAction, FLOOR_CSS, MainAction, StatStrip } from '../components/fp-floor';
+import { PropImg, usePropArt } from '../components/fp-props';
 
-type Tab = ItFpLeaverGroup | 'pending' | 'history';
+type Tab = ItFpLeaverGroup;
+type RTab = 'pending' | 'history';
+/** The rail that joins the three steps: a node per step, a line running down from it to the next. */
+const LV_CSS = `
+.lv-flow{list-style:none;margin:0;padding:0}
+.lv-stage{position:relative;display:grid;grid-template-columns:52px minmax(0,1fr);column-gap:18px;padding-bottom:30px}
+.lv-stage:last-child{padding-bottom:0}
+.lv-stage::before{content:'';position:absolute;inset-inline-start:25px;top:56px;bottom:4px;width:3px;border-radius:3px;
+  background:linear-gradient(180deg,var(--lv-c,#6366f1),color-mix(in srgb,var(--lv-c,#6366f1) 25%,transparent))}
+.lv-stage:last-child::before{display:none}
+.lv-stage{--lv-c:#6366f1}
+.lv-stage[data-s=done]{--lv-c:#10b981}
+.lv-stage[data-s=warn]{--lv-c:#f59e0b}
+.lv-stage[data-s=bad]{--lv-c:#ef4444}
+.lv-stage[data-s=busy]{--lv-c:#94a3b8}
+.lv-node{grid-row:1;width:52px;height:52px;border-radius:999px;display:grid;place-items:center;font-size:20px;font-weight:800;color:#fff;
+  background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--lv-c) 55%,#fff),var(--lv-c) 70%);
+  box-shadow:0 0 0 6px color-mix(in srgb,var(--lv-c) 16%,transparent),0 10px 22px -8px var(--lv-c)}
+.lv-head{grid-column:2;display:flex;align-items:center;gap:14px;min-height:52px;margin-bottom:12px;flex-wrap:wrap}
+.lv-title{font-size:19px;font-weight:800;line-height:1.2;color:#0f172a}
+.lv-text{font-size:13.5px;color:#64748b;margin-top:2px}
+.lv-chip{font-size:12.5px;font-weight:600;padding:6px 12px;border-radius:999px;color:#334155;background:#fff;border:1px solid #e2e8f0}
+.lv-chip[data-t=active]{color:#4338ca;background:#eef2ff;border-color:#c7d2fe}
+.lv-body{grid-column:2;min-width:0}
+.lv-warn{display:flex;align-items:center;gap:10px;margin:14px 16px 0;padding:10px 14px;border-radius:14px;font-size:13.5px;
+  color:#9a3412;background:#fff7ed;border:1px solid #fed7aa}
+.dark .lv-title{color:#f1f5f9}
+.dark .lv-text{color:#94a3b8}
+.dark .lv-chip{color:#cbd5e1;background:rgba(15,23,42,.6);border-color:#334155}
+.dark .lv-chip[data-t=active]{color:#c7d2fe;background:rgba(67,56,202,.25);border-color:#4338ca}
+.dark .lv-warn{color:#fdba74;background:rgba(154,52,18,.18);border-color:rgba(251,146,60,.35)}
+@media (max-width:640px){.lv-stage{grid-template-columns:36px minmax(0,1fr);column-gap:10px}.lv-node{width:36px;height:36px;font-size:15px}.lv-stage::before{inset-inline-start:17px;top:40px}}
+`;
+
 const NO_ROWS: ItFpLeaverRowDto[] = [];
 const NO_REMOVALS: ItFpRemovalDto[] = [];
 
@@ -93,8 +127,12 @@ export const FingerprintLeaversPage = (): JSX.Element => {
   const dryRun = useDryRun();
   const command = useFleetCommand();
   const presses = usePresses();
+  const navigate = useNavigate();
+  const thumbs = useThumbnails();
+  const { art } = usePropArt();
 
   const [tab, setTab] = useState<Tab>('leaver');
+  const [rtab, setRtab] = useState<RTab>('pending');
   const [filters, setFilters] = useState<LeaverFilterState>(EMPTY_FILTERS);
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -210,7 +248,7 @@ export const FingerprintLeaversPage = (): JSX.Element => {
     const data = check.data;
     if (data === undefined) return;
     saveBlob(
-      leaversBook(data, shown, tab === 'history' ? history : pending, t, locale),
+      leaversBook(data, shown, rtab === 'history' ? history : pending, t, locale),
       xlsxFilename('leavers-on-fingerprint-machines', data.checkedAt.slice(0, 10)),
     );
   };
@@ -228,96 +266,179 @@ export const FingerprintLeaversPage = (): JSX.Element => {
     { id: 'leaver', label: t('it.fp.lv.tab.leaver'), count: n(inTab('leaver').length) },
     { id: 'recentExit', label: t('it.fp.lv.tab.recentExit'), count: n(inTab('recentExit').length) },
     { id: 'unknown', label: t('it.fp.lv.tab.unknown'), count: n(inTab('unknown').length) },
+  ];
+  const rtabs: { id: RTab; label: string; count?: string }[] = [
     { id: 'pending', label: t('it.fp.lv.tab.pending'), count: n(pending.length) },
     { id: 'history', label: t('it.fp.lv.tab.history'), count: n(history.length) },
   ];
   const stale = (data?.machines ?? []).filter((m) => m.stale);
 
+  const totals = data?.totals;
+  const thumbsOk = thumbs !== null;
+  const goBack = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate('/it/fingerprint-machines');
+  };
+
   return (
     <PageContainer>
       <FpStyles />
       <SignalStyles />
-      <div className="fps">
-        <div className="fps-console shadow-card">
-          <header className="fps-rail">
-            <div className="min-w-0 flex-1">
-              <p className="fps-crumb">
-                <Link to="/it">{t('it.module.title')}</Link> <span aria-hidden>/</span>{' '}
-                <Link to="/it/fingerprint-machines">{t('it.fp.title')}</Link> <span aria-hidden>/</span> {t('it.fp.lv.title')}
-              </p>
-              <h1 className="fps-title mt-1">{t('it.fp.lv.title')}</h1>
-              <p className="fps-dim mt-1 text-[13px]">{t('it.fp.lv.lead')}</p>
-              {data !== undefined && (
-                <p className="fps-faint mt-1 text-[12px]" role="status">
-                  {t('it.fp.lv.checkedAt', { at: formatDateTime(data.checkedAt, locale) })}
-                  {data.truncated ? ` · ${t('it.fp.lv.truncated')}` : ''}
-                </p>
+      <style>{FLOOR_CSS}</style>
+      <style>{LV_CSS}</style>
+      <div className="fps fpo">
+        {/* ── The way back, what this page is, and its two actions ── */}
+        <header className="fpo-bar">
+          <button type="button" className="fpo-back" onClick={goBack}>
+            <ArrowBack />
+            {t('it.fp.x.backNetwork')}
+          </button>
+          <div className="min-w-0 flex-1 basis-72">
+            <h1 className="fpo-h1">{t('it.fp.lv.title')}</h1>
+            <p className="fpo-live mt-1" role="status">
+              <span className="fpo-dot" data-s={totals === undefined ? 'ok' : totals.leavers > 0 ? 'bad' : totals.unknownScanning > 0 ? 'warn' : 'ok'} aria-hidden />
+              {data === undefined
+                ? t('it.fp.lv.checking')
+                : `${t('it.fp.lv.checkedAt', { at: formatDateTime(data.checkedAt, locale) })}${data.truncated ? ` · ${t('it.fp.lv.truncated')}` : ''}`}
+            </p>
+          </div>
+          <div className="fpo-actions">
+            <nav className="fpo-dock" aria-label={t('it.fp.o.actions')}>
+              <DockAction icon={<DownloadIcon />} label={t('it.fp.lv.export')} onClick={exportBook} disabled={data === undefined || shown.length === 0} />
+            </nav>
+            <MainAction
+              icon={<SyncIcon />}
+              label={check.isFetching ? t('it.fp.lv.checking') : t('it.fp.lv.checkNow')}
+              onClick={() => void check.refetch()}
+              disabled={check.isFetching}
+            />
+          </div>
+        </header>
+
+        {/* ── One flow, top to bottom: 1 Check → 2 Review → 3 Remove safely, joined by a rail ── */}
+        <ol className="lv-flow">
+          {/* ── 1. Check: what was read, from which machines, and how fresh ── */}
+          <li className="lv-stage" data-s={data === undefined ? 'busy' : stale.length > 0 ? 'warn' : 'done'}>
+            <span className="lv-node fpo-num" aria-hidden>{n(1)}</span>
+            <div className="lv-head">
+              <PropImg art={art} name="records" size={46} />
+              <div className="min-w-0 flex-1">
+                <h2 className="lv-title">{t('it.fp.lv.step1')}</h2>
+                <p className="lv-text">{t('it.fp.lv.step1Text')}</p>
+              </div>
+              {totals !== undefined && (
+                <span className="lv-chip fpo-num">
+                  {n(totals.machines)} {t('it.fp.lv.card.machines')} · {t('it.fp.lv.card.machinesHint', { n: n(totals.branches) })}
+                </span>
               )}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <FpsButton solid icon={<SyncIcon className="h-4 w-4" />} onClick={() => void check.refetch()} disabled={check.isFetching}>
-                {check.isFetching ? t('it.fp.lv.checking') : t('it.fp.lv.checkNow')}
-              </FpsButton>
-              <FpsButton icon={<HistoryIcon className="h-4 w-4" />} onClick={exportBook} disabled={data === undefined || shown.length === 0}>
-                {t('it.fp.lv.export')}
-              </FpsButton>
+            <div className="lv-body">
+              {data === undefined ? (
+                <span className="fps-skel block h-24 rounded-[22px]" aria-hidden />
+              ) : (
+                <section className="fpo-panel" aria-label={t('it.fp.lv.machines')}>
+                  {stale.length > 0 && (
+                    <div className="lv-warn" role="status">
+                      <PropImg art={art} name="beacon" size={30} />
+                      {t('it.fp.lv.staleWarn', { n: n(stale.length) })}
+                    </div>
+                  )}
+                  <ul className="fpo-mrow">
+                    {data.machines.map((m) => (
+                      <li key={m.machineKey} className="fpo-mcard" data-stale={m.stale}>
+                        {thumbsOk ? <img src={m.serverOnline ? thumbs.online : thumbs.offline} alt="" /> : <span className="fpo-well h-[46px] w-[46px]" />}
+                        <span className="min-w-0 flex-1">
+                          <b title={m.machineName}>{m.machineName}</b>
+                          <span className="s fpo-num">{t('it.fp.lv.ofPeople', { n: n(m.leavers + m.recentExits), total: n(m.people) })}</span>
+                          {m.stale ? (
+                            <span className="w">{t('it.fp.lv.stale', { at: formatDateTime(m.peopleAt, locale) })}</span>
+                          ) : (
+                            <span className="s">{t('it.fp.lv.readAt', { at: formatDateTime(m.peopleAt, locale) })}</span>
+                          )}
+                        </span>
+                        {can(IT_FP_VIEW) && m.serverOnline && (
+                          <FpsButton small icon={<SyncIcon className="h-4 w-4" />} label={t('it.fp.sync')} loading={presses.pressing(`sync:${m.machineKey}`)} onClick={() => void syncNow(m.machineKey)} />
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {data.skipped.length > 0 && (
+                    <p className="fpo-sub px-5 pb-4">
+                      {t('it.fp.lv.skipped')} {data.skipped.map((x) => `${x.machineName} (${t(`it.fp.lv.skip.${x.reason}`)})`).join(' · ')}
+                    </p>
+                  )}
+                </section>
+              )}
             </div>
-          </header>
+          </li>
 
-          {data !== undefined && (
-            <PolicyStrip
-              check={data}
-              t={t}
-              locale={locale}
-              onOpen={canManage ? () => setPolicyOpen(true) : null}
-              onDryRun={canManage ? () => void runDry() : null}
-              dryRunning={dryRun.isPending}
-            />
-          )}
-          {report !== null && <DryRunReport report={report} t={t} locale={locale} />}
-
-          {stale.length > 0 && (
-            <div className="fps-wa flex flex-wrap items-center gap-2 px-4 py-3 text-[13px]">
-              <AlertIcon className="h-4 w-4 flex-none" />
-              {t('it.fp.lv.staleWarn', { n: n(stale.length) })}
-            </div>
-          )}
-
-          {data === undefined ? (
-            <div className="px-4 py-10">
-              <div className="fps-skel h-24 w-full" />
-            </div>
-          ) : (
-            <>
-              <LeaverCards check={data} t={t} locale={locale} />
-              <MachineStrip
-                check={data}
-                t={t}
-                locale={locale}
-                onSync={can(IT_FP_VIEW) ? (key) => void syncNow(key) : null}
-                syncing={(key) => presses.pressing(`sync:${key}`)}
-              />
-              <LeaverFilters check={data} value={filters} onChange={setFilters} t={t} locale={locale} />
-              <div className="px-4 pt-3">
-                <FpTabs value={tab} onChange={setTab} items={tabs} label={t('it.fp.lv.sections')} idBase="fp-lv" />
+          {/* ── 2. Review: the counts ARE the sections; filters and the people sit right under them ── */}
+          <li className="lv-stage" data-s={totals === undefined ? 'busy' : totals.leavers > 0 ? 'bad' : 'done'}>
+            <span className="lv-node fpo-num" aria-hidden>{n(2)}</span>
+            <div className="lv-head">
+              <PropImg art={art} name="people" size={46} />
+              <div className="min-w-0 flex-1">
+                <h2 className="lv-title">{t('it.fp.lv.step2')}</h2>
+                <p className="lv-text">{t('it.fp.lv.step2Text')}</p>
               </div>
-              <div role="tabpanel" id={panelId('fp-lv', tab)} aria-labelledby={tabId('fp-lv', tab)}>
-                {tab === 'pending' || tab === 'history' ? (
-                  <RemovalTable
-                    removals={tab === 'pending' ? pending : history}
-                    mode={tab}
-                    canManage={canManage}
-                    t={t}
-                    locale={locale}
-                    busyId={busyId}
-                    onSkip={(id, on) => void act(id, () => skip.mutateAsync({ id, on }), on ? 'it.fp.lv.toast.skipped' : 'it.fp.lv.toast.unskipped')}
-                    onApprove={(id) => void act(id, () => approve.mutateAsync(id), 'it.fp.lv.toast.approved')}
-                    onRestore={(id) => void act(id, () => restore.mutateAsync(id), 'it.fp.lv.toast.restoring')}
-                    onRetry={(id) => void act(id, () => retry.mutateAsync(id), 'it.fp.lv.toast.retried')}
-                    onDropBackup={setDropping}
-                  />
-                ) : (
-                  <>
+            </div>
+            <div className="lv-body space-y-3">
+              {totals === undefined ? (
+                <span className="fps-skel block h-24 rounded-[22px]" aria-hidden />
+              ) : (
+                <StatStrip
+                  art={art}
+                  locale={locale}
+                  items={[
+                    {
+                      id: 'leavers',
+                      prop: totals.leavers > 0 ? 'beacon' : 'beaconCalm',
+                      label: t('it.fp.lv.card.leavers'),
+                      value: totals.leavers,
+                      tone: totals.leavers > 0 ? 'bad' : 'ok',
+                      hint: t('it.fp.lv.card.leaversHint', { n: n(totals.ready) }),
+                      pressed: tab === 'leaver',
+                      onPress: () => setTab('leaver'),
+                    },
+                    {
+                      id: 'recent',
+                      prop: 'calendar',
+                      label: t('it.fp.lv.card.recent'),
+                      value: totals.recentExits,
+                      tone: totals.recentExits > 0 ? 'warn' : 'plain',
+                      hint: t('it.fp.lv.card.recentHint'),
+                      pressed: tab === 'recentExit',
+                      onPress: () => setTab('recentExit'),
+                    },
+                    {
+                      id: 'unknown',
+                      prop: 'fingerprint',
+                      label: t('it.fp.lv.card.unknown'),
+                      value: totals.unknown,
+                      tone: 'plain',
+                      hint: t('it.fp.lv.card.unknownHint'),
+                      pressed: tab === 'unknown',
+                      onPress: () => setTab('unknown'),
+                    },
+                    {
+                      id: 'scanning',
+                      prop: 'records',
+                      label: t('it.fp.lv.card.scanning'),
+                      value: totals.unknownScanning,
+                      tone: totals.unknownScanning > 0 ? 'warn' : 'plain',
+                      hint: t('it.fp.lv.card.scanningHint', { days: n(IT_FP_LEAVER_QUIET_DAYS) }),
+                    },
+                  ]}
+                />
+              )}
+              {data !== undefined && (
+                <section className="fpo-panel fps-console overflow-hidden">
+                  <LeaverFilters check={data} value={filters} onChange={setFilters} t={t} locale={locale} />
+                  <div className="px-4 pt-3">
+                    <FpTabs value={tab} onChange={setTab} items={tabs} label={t('it.fp.lv.sections')} idBase="fp-lv" />
+                  </div>
+                  <div role="tabpanel" id={panelId('fp-lv', tab)} aria-labelledby={tabId('fp-lv', tab)}>
                     {canManage && (
                       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
                         {tab === 'leaver' ? (
@@ -335,9 +456,7 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                             {t('it.fp.lv.selectAll')}
                           </label>
                         ) : (
-                          <span className="fps-faint text-[12px]">
-                            {tab === 'unknown' ? t('it.fp.lv.unknownOneByOne') : t('it.fp.lv.recentOneByOne')}
-                          </span>
+                          <span className="fpo-sub">{tab === 'unknown' ? t('it.fp.lv.unknownOneByOne') : t('it.fp.lv.recentOneByOne')}</span>
                         )}
                         <Button variant="danger" size="sm" className="ms-auto" disabled={chosen.length === 0} onClick={() => setConfirmOpen(true)}>
                           {t('it.fp.lv.removeSelected', { n: n(chosen.length) })}
@@ -355,12 +474,62 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                       onRetry={(id) => void act(id, () => retry.mutateAsync(id), 'it.fp.lv.toast.retried')}
                       retrying={(id) => busyId === id}
                     />
-                  </>
-                )}
+                  </div>
+                </section>
+              )}
+            </div>
+          </li>
+
+          {/* ── 3. Remove safely: the automatic mode, what is waiting, and what was done ── */}
+          <li className="lv-stage" data-s={pending.length > 0 ? 'active' : 'done'}>
+            <span className="lv-node fpo-num" aria-hidden>{n(3)}</span>
+            <div className="lv-head">
+              <PropImg art={art} name="hardDisk" size={46} />
+              <div className="min-w-0 flex-1">
+                <h2 className="lv-title">{t('it.fp.lv.step3')}</h2>
+                <p className="lv-text">{t('it.fp.lv.step3Text')}</p>
               </div>
-            </>
-          )}
-        </div>
+              {pending.length > 0 && (
+                <span className="lv-chip fpo-num" data-t="active">
+                  {n(pending.length)} {t('it.fp.lv.tab.pending')}
+                </span>
+              )}
+            </div>
+            <div className="lv-body">
+              {data !== undefined && (
+                <section className="fpo-panel fps-console overflow-hidden">
+                  <PolicyStrip
+                    check={data}
+                    t={t}
+                    locale={locale}
+                    onOpen={canManage ? () => setPolicyOpen(true) : null}
+                    onDryRun={canManage ? () => void runDry() : null}
+                    dryRunning={dryRun.isPending}
+                  />
+                  {report !== null && <DryRunReport report={report} t={t} locale={locale} />}
+                  <div className="border-t border-[color:var(--edge)] px-4 pt-3">
+                    <FpTabs value={rtab} onChange={setRtab} items={rtabs} label={t('it.fp.lv.step3')} idBase="fp-lv-r" />
+                  </div>
+                  <div role="tabpanel" id={panelId('fp-lv-r', rtab)} aria-labelledby={tabId('fp-lv-r', rtab)}>
+                    <RemovalTable
+                      removals={rtab === 'pending' ? pending : history}
+                      mode={rtab}
+                      canManage={canManage}
+                      t={t}
+                      locale={locale}
+                      busyId={busyId}
+                      onSkip={(id, on) => void act(id, () => skip.mutateAsync({ id, on }), on ? 'it.fp.lv.toast.skipped' : 'it.fp.lv.toast.unskipped')}
+                      onApprove={(id) => void act(id, () => approve.mutateAsync(id), 'it.fp.lv.toast.approved')}
+                      onRestore={(id) => void act(id, () => restore.mutateAsync(id), 'it.fp.lv.toast.restoring')}
+                      onRetry={(id) => void act(id, () => retry.mutateAsync(id), 'it.fp.lv.toast.retried')}
+                      onDropBackup={setDropping}
+                    />
+                  </div>
+                </section>
+              )}
+            </div>
+          </li>
+        </ol>
       </div>
 
       <ConfirmRemove

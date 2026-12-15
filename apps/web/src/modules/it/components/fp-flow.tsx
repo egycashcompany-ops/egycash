@@ -15,7 +15,8 @@ import {
   MARK_RIBBON_PATH,
   MARK_WIDTH,
 } from '../../../shared/ui/brand-mark-paths';
-import { CalendarIcon, FingerprintIcon, MonitorIcon } from '../../../shared/ui/icons';
+import { HubSphere3D, Icon3D, type Glyph, type Tone } from './fp-icons3d';
+import { usePropArt, type PropKey } from './fp-props';
 import { machineState } from './terminal3d/machine-light';
 import { usePrefersReducedMotion } from './fp-board';
 import { type Lane } from './fp-signal';
@@ -50,8 +51,19 @@ const CSS = `
 .fpf-dot{fill:rgb(var(--brand-400))}
 .dark .fpf-dot{fill:#a5b4fc}
 .fpf-b{cursor:pointer;outline:none}
-.fpf-b:hover .fpf-tile,.fpf-b:focus-visible .fpf-tile{stroke-width:3}
-.fpf-b:focus-visible .fpf-tile{stroke:rgb(var(--brand-600))}
+.fpf-b .fpf-3d{transition:transform .2s cubic-bezier(.2,.7,.3,1),filter .2s}
+.fpf-b:hover .fpf-3d,.fpf-b:focus-visible .fpf-3d{transform:translateY(-3px);filter:brightness(1.12)}
+.fpf-focus{fill:none;stroke:rgb(var(--brand-400));stroke-width:2;opacity:0}
+.fpf-b:focus-visible .fpf-focus{opacity:1}
+.fpf-down .fpf-3d{opacity:.85}
+.fpf-dim{opacity:.55;filter:grayscale(.6)}
+@media (prefers-reduced-motion:reduce){.fpf-b .fpf-3d{transition:none}.fpf-b:hover .fpf-3d{transform:none}}
+.fpf-disc{fill:#fff;stroke:rgba(99,102,241,.55);stroke-width:2.5;filter:drop-shadow(0 10px 18px rgba(79,70,229,.22))}
+.fpf-disc[data-live=false]{stroke:rgba(148,163,184,.6)}
+.dark .fpf-disc{fill:#11183a;stroke:rgba(129,140,248,.6)}
+.fpf-halo{fill:none;stroke:rgba(99,102,241,.25);stroke-width:1.5;stroke-dasharray:3 7;transform-box:fill-box;transform-origin:center;animation:fpf-spin 24s linear infinite}
+@keyframes fpf-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.fpf-halo{animation:none}}
 .fpf-ring{fill:none;stroke:rgb(var(--brand-500));stroke-width:2;transform-box:fill-box;transform-origin:center;animation:fpf-ring 2.8s ease-out infinite}
 @keyframes fpf-ring{0%{transform:scale(1);opacity:.5}100%{transform:scale(1.35);opacity:0}}
 @media (prefers-reduced-motion:reduce){.fpf-ring{animation:none;opacity:.3}}
@@ -106,11 +118,17 @@ export const DataFlow = ({
 }): JSX.Element => {
   const reduce = usePrefersReducedMotion();
   const [ref, width] = useWidth();
+  // Real rendered objects; the drawn tiles only where this browser has no WebGL.
+  const { art, failed } = usePropArt();
+  const pic = (name: PropKey, x: number, y: number, w: number, h: number, extra?: string) =>
+    art === null ? null : (
+      <image href={art[name]} x={x} y={y} width={w} height={h} preserveAspectRatio="xMidYMid meet" className={extra} />
+    );
   const fmt = (n: number) => formatNumber(n, locale);
 
   const W = Math.max(600, width);
   const n = Math.max(1, lanes.length);
-  const tile = n <= 6 ? 88 : 68; // a branch tile's side
+  const tile = n <= 6 ? 96 : 72; // a branch tile's side
   const gap = n <= 6 ? 62 : 44; // room under it for its name
   const step = tile + gap;
   const top = 24;
@@ -119,18 +137,25 @@ export const DataFlow = ({
   const leftX = 40; // tiles' left edge
   const hubX = W * 0.56;
   const hubR = 56;
+  // With the 3D mark the lines end a little inside its edges, so they run into it, not short of it.
+  const ringR = hubR * 1.3;
+  const hubEnd = failed ? hubR : ringR;
   const outX = W - 40 - 76; // outputs' left edge
   const outs = [
     {
       key: 'hr',
-      icon: CalendarIcon,
+      glyph: 'calendar' as Glyph,
+      prop: 'calendar' as PropKey,
+      tone: 'emerald' as Tone,
       label: t('it.fp.flow.hr'),
       sub: t('it.fp.flow.hrSub'),
       y: cy - 120,
     },
     {
       key: 'it',
-      icon: MonitorIcon,
+      glyph: 'monitor' as Glyph,
+      prop: 'monitor' as PropKey,
+      tone: 'sky' as Tone,
       label: t('it.fp.flow.it'),
       sub: t('it.fp.flow.itSub'),
       y: cy + 120,
@@ -175,7 +200,7 @@ export const DataFlow = ({
         {lanes.map((lane, i) => {
           const y = top + i * step + tile / 2;
           const alive = lane.servers.some((s) => s.online);
-          const d = curve(leftX + tile, y, hubX - hubR, cy);
+          const d = curve(leftX + tile, y, hubX - hubEnd, cy);
           // Silent: the branch still tries — red dots set off and die out at a blinking break.
           const CUT = 0.42;
           const [bx, by] = curvePoint(leftX + tile, y, hubX - hubR, cy, CUT);
@@ -220,7 +245,7 @@ export const DataFlow = ({
         })}
         {/* ECMS → where the data lands. */}
         {outs.map((o) => {
-          const d = curve(hubX + hubR, cy, outX, o.y);
+          const d = curve(hubX + hubEnd, cy, outX, o.y);
           return (
             <g key={`o-${o.key}`}>
               <path d={d} className={`fpf-line ${anyLive ? 'fpf-live' : 'fpf-idle'}`} />
@@ -236,7 +261,6 @@ export const DataFlow = ({
           const live = lane.machines.filter((m) => machineState(m).online).length;
           const total = lane.machines.length;
           const label = `${lane.label}: ${t('it.fp.flow.machines', { live: fmt(live), total: fmt(total) })}`;
-          const icon = tile * 0.42;
           return (
             <g
               key={`b-${lane.key}`}
@@ -248,24 +272,21 @@ export const DataFlow = ({
               onKeyDown={(e) => key(e, () => onBranch(lane.key))}
             >
               <title>{label}</title>
-              {alive && (
-                <rect
-                  x={leftX - 4}
-                  y={y0 - 4}
-                  width={tile + 8}
-                  height={tile + 8}
-                  rx={24}
-                  className="fpf-glow"
-                />
-              )}
-              <rect x={leftX} y={y0} width={tile} height={tile} rx={20} className="fpf-tile" />
-              <FingerprintIcon
-                className="fpf-icon"
-                x={leftX + (tile - icon) / 2}
-                y={y0 + (tile - icon) / 2}
-                width={icon}
-                height={icon}
-              />
+              <rect x={leftX - 6} y={y0 - 6} width={tile + 12} height={tile + 12} rx={24} className="fpf-focus" />
+              <g className="fpf-3d" style={{ transformBox: 'fill-box', transformOrigin: 'center' }}>
+                {failed ? (
+                  <Icon3D
+                    glyph="fingerprint"
+                    tone={alive ? 'indigo' : 'rose'}
+                    x={leftX - 6}
+                    y={y0 - 4}
+                    width={tile + 12}
+                    height={tile + 12}
+                  />
+                ) : (
+                  pic(alive ? 'building' : 'buildingDark', leftX - 14, y0 - 14, tile + 28, tile + 28)
+                )}
+              </g>
               <text
                 x={leftX + tile / 2}
                 y={y0 + tile + 22}
@@ -293,47 +314,50 @@ export const DataFlow = ({
 
         {/* ECMS, in the middle. */}
         <g aria-hidden>
-          {anyLive && <circle cx={hubX} cy={cy} r={hubR + 6} className="fpf-ring" />}
-          <circle
-            cx={hubX}
-            cy={cy}
-            r={hubR + 6}
-            fill="none"
-            stroke="rgb(var(--brand-500))"
-            strokeOpacity={0.18}
-            strokeWidth={10}
-          />
-          <circle
+          {!failed && (
+            <>
+              {anyLive && <circle cx={hubX} cy={cy} r={ringR + 10} className="fpf-halo" />}
+              <circle cx={hubX} cy={cy} r={ringR} className="fpf-disc" data-live={anyLive} />
+            </>
+          )}
+          {failed && anyLive && <circle cx={hubX} cy={cy} r={hubR + 6} className="fpf-ring" />}
+          {art ? (
+            pic(anyLive ? 'hub' : 'hubDim', hubX - hubR * 1.45, cy - hubR * 1.5, hubR * 2.9, hubR * 2.9)
+          ) : !failed ? null : (
+          <HubSphere3D
             cx={hubX}
             cy={cy}
             r={hubR}
-            fill="var(--hub)"
-            stroke="rgb(var(--brand-500))"
-            strokeWidth={2.5}
+            live={anyLive}
+            mark={
+              <svg
+                x={hubX - markW / 2}
+                y={cy - markH / 2}
+                width={markW}
+                height={markH}
+                viewBox={`0 0 ${String(MARK_WIDTH)} ${String(MARK_HEIGHT)}`}
+                style={{ color: '#fff', filter: 'drop-shadow(0 2px 3px rgba(10,10,40,.55))' }}
+              >
+                <path d={MARK_RIBBON_PATH} fill="currentColor" />
+                <path d={MARK_BAND_PATH} fill="currentColor" />
+              </svg>
+            }
           />
-          <svg
-            x={hubX - markW / 2}
-            y={cy - markH / 2}
-            width={markW}
-            height={markH}
-            viewBox={`0 0 ${String(MARK_WIDTH)} ${String(MARK_HEIGHT)}`}
-            style={{ color: '#fff' }}
-          >
-            <path d={MARK_RIBBON_PATH} fill="currentColor" />
-            <path d={MARK_BAND_PATH} fill="currentColor" />
-          </svg>
-          <text x={hubX} y={cy + hubR + 30} textAnchor="middle" fontSize={14} className="fpf-label">
+          )}
+          <text x={hubX} y={failed ? cy + hubR + 40 : cy + ringR + 26} textAnchor="middle" fontSize={14} className="fpf-label">
             ECMS
           </text>
         </g>
 
         {/* Where it lands. */}
         {outs.map((o) => {
-          const Icon = o.icon;
           return (
             <g key={o.key} className="fpf-out" aria-hidden>
-              <rect x={outX} y={o.y - 38} width={76} height={76} rx={18} className="fpf-tile" />
-              <Icon className="fpf-icon" x={outX + 22} y={o.y - 16} width={32} height={32} />
+              {failed ? (
+                <Icon3D glyph={o.glyph} tone={o.tone} muted={!anyLive} x={outX - 6} y={o.y - 46} width={88} height={88} />
+              ) : (
+                pic(o.prop, outX - 22, o.y - 62, 120, 120, anyLive ? undefined : 'fpf-dim')
+              )}
               <text
                 x={outX + 38}
                 y={o.y + 62}

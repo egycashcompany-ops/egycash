@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { buildTerminal, makeRenderer, makeScene } from './terminal-model';
 import { type MachineLight } from './machine-light';
+import { breathe, encode, readArt, writeArt } from './art-cache';
 
 const LIGHTS: MachineLight[] = ['live', 'online', 'busy', 'off', 'offline'];
 let cache: Promise<Record<MachineLight, string>> | null = null;
@@ -25,7 +26,8 @@ const render = async (): Promise<Record<MachineLight, string>> => {
   for (const light of LIGHTS) {
     model.setScreen({ light });
     renderer.render(scene, camera);
-    out[light] = canvas.toDataURL('image/png');
+    out[light] = encode(canvas);
+    await breathe();
   }
   model.dispose();
   dispose();
@@ -36,7 +38,14 @@ const render = async (): Promise<Record<MachineLight, string>> => {
 
 /** The five pictures; rendered on first call, shared afterwards. Rejects without WebGL. */
 export const terminalThumbnails = (): Promise<Record<MachineLight, string>> => {
-  cache ??= render().catch((e: unknown) => {
+  cache ??= readArt<Record<MachineLight, string>>('thumbs')
+    .then(async (hit) => {
+      if (hit !== null && LIGHTS.every((l) => l in hit)) return hit;
+      const fresh = await render();
+      void writeArt('thumbs', 'thumbs', fresh);
+      return fresh;
+    })
+    .catch((e: unknown) => {
     cache = null;
     throw e;
   });

@@ -8,7 +8,7 @@
 // (people, add & register, records, activity, settings). Each action is queued in ECMS and carried out
 // by the machine's branch server on its next report, a few seconds later.
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   IT_FP_ENROLL_PRESSES,
   IT_FP_MANAGE,
@@ -26,25 +26,26 @@ import { useCan } from '../../../platform/rbac/Can';
 import { useAppSelector } from '../../../store';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { Button } from '../../../shared/ui/Button';
-import { Badge } from '../../../shared/ui/Badge';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { Checkbox, Field, Input, Switch } from '../../../shared/ui/form';
 import { SearchInput } from '../../../shared/ui/SearchInput';
-import { Skeleton } from '../../../shared/ui/Skeleton';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { CalendarIcon, CheckIcon, CogIcon, EditIcon, FingerprintIcon, HistoryIcon, MoreIcon, ShieldIcon, SwapIcon, TrashIcon } from '../../../shared/ui/icons';
 import { cn } from '../../../shared/lib/cn';
 import { formatDateTime, formatNumber } from '../../../shared/lib/format';
-import { useActivity, useFleet, useFleetCommand, useForgetMachine, useMachine, useMachinePeople, useMachineRecords, usePresses } from '../api/fingerprint-fleet-api';
+import { useActivity, useFleet, useFleetCommand, useForgetMachine, useMachine, useMachinePeople, useMachineRecords, usePeopleInFlight, usePresses } from '../api/fingerprint-fleet-api';
 import { machineState, stateLight } from '../components/terminal3d/machine-light';
 import { ViewerBoundary } from '../components/terminal3d/ViewerBoundary';
 import { CopyText, FpStyles, HandPicker, Initial, Menu, Segmented, SyncIcon, panelId, tabId } from '../components/fp-ui';
 import { Heartbeat, attentionFor, serverUtc, since, useNow } from '../components/fp-board';
-import { FpsButton, IssueList, Led, Lineage, MemoryBar, Readout, SignalStyles, SignalTabs, SyncAction, stopState } from '../components/fp-signal';
+import { FpsButton, SignalStyles, SignalTabs, SyncAction, stopState } from '../components/fp-signal';
+import { RoomStyles } from '../components/fp-room';
+import { ArrowBack, FLOOR_CSS, Gauge, Read, Tickets } from '../components/fp-floor';
+import { PropImg, usePropArt } from '../components/fp-props';
 import { LinkDialog } from '../components/FleetOverview';
 import { CLOCK_WARN_SECONDS, ScheduleDialog, clockText, scheduleText } from '../components/fp-schedule';
-import { ActivityList, MoveDialog, branchLabel, errorText, offlineLine, toastFailure } from './FingerprintMachinesPage';
+import { ActivityList, MoveDialog, branchLabel, errorText, offlineLine, toastFailure, useThumbnails } from './FingerprintMachinesPage';
 import { deleteFingerBody, deleteFingerConfirm, deleteFingerDone, deleteFingerOutcome, type FingerChoice } from '../lib/fp-delete-finger';
 import { useReaderNumeral } from '../../../shared/lib/figure-scope';
 
@@ -87,7 +88,15 @@ export const FingerprintMachinePage = (): JSX.Element => {
   const [scheduling, setScheduling] = useState<ItFpServerDto | null>(null);
   const [linking, setLinking] = useState<ItFpServerDto | null>(null);
   const now = useNow(5000);
+  const navigate = useNavigate();
+  const { art } = usePropArt();
+  const thumbs = useThumbnails();
   const fmt = (n: number) => formatNumber(n, locale);
+  const goBack = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate('/it/fingerprint-machines');
+  };
 
   const m = detail.data?.machine;
   const server = detail.data?.server;
@@ -108,24 +117,25 @@ export const FingerprintMachinePage = (): JSX.Element => {
     return (
       <PageContainer>
         <SignalStyles />
-        <div className="fps">
-          <div className="fps-console">
-            <div>
-              <Lineage label={t('it.fp.sig.trail')} steps={[{ label: 'ECMS', to: '/it/fingerprint-machines' }, { label: t('it.fp.title') }]} />
-              {detail.isError ? (
-                <div className="p-6">
-                  <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
-                </div>
-              ) : (
-                <div className="space-y-5 p-6" aria-hidden>
-                  <span className="fps-skel block h-10 w-72" />
-                  <div className="grid gap-5 lg:grid-cols-[20rem_minmax(0,1fr)]">
-                    <span className="fps-skel block h-72" />
-                    <span className="fps-skel block h-72" />
-                  </div>
-                </div>
-              )}
-            </div>
+        <style>{FLOOR_CSS}</style>
+        <div>
+          <div className="fps fpo">
+            <header className="fpo-bar">
+              <button type="button" className="fpo-back" onClick={goBack}>
+                <ArrowBack />
+                {t('it.fp.x.backNetwork')}
+              </button>
+            </header>
+            {detail.isError ? (
+              <div className="fpo-panel p-6">
+                <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
+              </div>
+            ) : (
+              <div className="fpo-hero" aria-hidden>
+                <span className="fps-skel block h-[440px] rounded-[22px]" />
+                <span className="fps-skel block h-[440px] rounded-[22px]" />
+              </div>
+            )}
           </div>
         </div>
       </PageContainer>
@@ -163,200 +173,239 @@ export const FingerprintMachinePage = (): JSX.Element => {
     <PageContainer>
       <FpStyles />
       <SignalStyles />
-      <div className="fps">
-        <div className="fps-console lg:grid-cols-[20rem_minmax(0,1fr)]">
-          <header className="lg:col-span-2">
-            <Lineage
-              label={t('it.fp.sig.trail')}
-              steps={[
-                { label: 'ECMS', to: '/it/fingerprint-machines' },
-                { label: branchName, to: m.branch.id ? `/it/fingerprint-machines?branch=${encodeURIComponent(m.branch.id)}` : '/it/fingerprint-machines', wire: server.online ? 'live' : 'down' },
-                { label: m.name, wire: s },
-              ]}
-            />
-            <div className="fps-rail !pt-4">
-              <div className="min-w-0 flex-1 basis-72">
-                <h1 className="fps-title">{m.name}</h1>
-                <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]">
-                  <span className={cn('flex items-center gap-2 font-semibold', s === 'down' ? 'fps-bad' : s === 'idle' ? 'fps-dim' : s === 'busy' ? 'fps-wa' : 'fps-ok')}>
-                    <Led s={s} ping />
-                    {status}
-                  </span>
-                  <span className="fps-dim">
-                    {branchName}
-                    {m.branch.name !== null && server.name !== branchName && ` · ${t('it.fp.m.server', { name: server.name })}`}
-                  </span>
-                  <CopyText text={`${m.ip}:${m.port}`} label={t('it.fp.copyIp')} doneLabel={t('it.fp.copied')} />
-                </div>
-              </div>
-              <div className="flex flex-wrap items-start gap-2">
-                {canManage && (
-                  <FpsButton icon={<FingerprintIcon className="h-4 w-4" />} disabled={!reachable} onClick={() => setTab('enrol')}>
-                    {t('it.fp.m.action.enrol')}
-                  </FpsButton>
-                )}
-                {can(IT_FP_OPERATE) && m.role !== 'enroll' && (
-                  <SyncAction m={m} solid pressing={busy('sync')} disabled={!reachable} onSync={() => void ask({ kind: 'sync', machineKey: m.key })} now={now} t={t} locale={locale}>
-                    {t('it.fp.syncNow')}
-                  </SyncAction>
-                )}
-                {/* Every item needs a grant beyond reading: a reader only gets no empty menu. */}
-                {(can(IT_FP_OPERATE) || canManage) && (
-                  <Menu
-                    label={t('it.fp.m.more')}
-                    className="h-10 w-10 border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800"
-                    items={[
-                      ...(can(IT_FP_OPERATE) ? [{ label: t('it.fp.m.setClock'), icon: <HistoryIcon />, disabled: !reachable, onSelect: setClock }] : []),
-                      ...(canManage
-                        ? [
-                            { label: t('it.fp.m.tab.settings'), icon: <CogIcon />, onSelect: () => setTab('settings') },
-                            { label: t('it.fp.m.delete.open'), icon: <TrashIcon />, danger: true, separated: true, onSelect: () => setDeleteOpen(true) },
-                          ]
-                        : []),
-                    ]}
-                  >
-                    <MoreIcon className="h-4 w-4" />
-                  </Menu>
-                )}
-              </div>
+      <RoomStyles />
+      <style>{FLOOR_CSS}</style>
+      <div>
+        <div className="fps fpo">
+          {/* ── The way back, where this machine sits, and what to do with it ── */}
+          <header className="fpo-bar">
+            <button type="button" className="fpo-back" onClick={goBack}>
+              <ArrowBack />
+              {t('it.fp.x.backNetwork')}
+            </button>
+            <nav className="fpo-crumbs" aria-label={t('it.fp.sig.trail')}>
+              <Link to="/it/fingerprint-machines">
+                ECMS
+              </Link>
+              <span className="sep" aria-hidden>
+                ›
+              </span>
+              <Link to={m.branch.id ? `/it/fingerprint-machines?branch=${encodeURIComponent(m.branch.id)}` : '/it/fingerprint-machines'}>
+                <PropImg art={art} name={server.online ? 'building' : 'buildingDark'} size={22} />
+                {branchName}
+              </Link>
+              <span className="sep" aria-hidden>
+                ›
+              </span>
+              <b aria-current="page">{m.name}</b>
+            </nav>
+            <div className="ms-auto flex flex-wrap items-start gap-2">
+              {canManage && (
+                <FpsButton icon={<FingerprintIcon className="h-4 w-4" />} disabled={!reachable} onClick={() => setTab('enrol')}>
+                  {t('it.fp.m.action.enrol')}
+                </FpsButton>
+              )}
+              {can(IT_FP_OPERATE) && m.role !== 'enroll' && (
+                <SyncAction m={m} solid pressing={busy('sync')} disabled={!reachable} onSync={() => void ask({ kind: 'sync', machineKey: m.key })} now={now} t={t} locale={locale}>
+                  {t('it.fp.syncNow')}
+                </SyncAction>
+              )}
+              {(can(IT_FP_OPERATE) || canManage) && (
+                <Menu
+                  label={t('it.fp.m.more')}
+                  className="h-10 w-10 border border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-800"
+                  items={[
+                    ...(can(IT_FP_OPERATE) ? [{ label: t('it.fp.m.setClock'), icon: <HistoryIcon />, disabled: !reachable, onSelect: setClock }] : []),
+                    ...(canManage
+                      ? [
+                          { label: t('it.fp.m.tab.settings'), icon: <CogIcon />, onSelect: () => setTab('settings') },
+                          { label: t('it.fp.m.delete.open'), icon: <TrashIcon />, danger: true, separated: true, onSelect: () => setDeleteOpen(true) },
+                        ]
+                      : []),
+                  ]}
+                >
+                  <MoreIcon className="h-4 w-4" />
+                </Menu>
+              )}
             </div>
           </header>
 
-          {/* Only this machine's problems, each with its fix — the same list the network shows. */}
-          {issues.length > 0 && (
-            <div className="px-5 py-3 lg:col-span-2">
-              <IssueList
-                items={issues}
-                showMachine={false}
-                syncBar={false}
-                canOperate={can(IT_FP_OPERATE)}
-                canManage={canManage}
-                pressing={presses.pressing}
-                onSync={() => void ask({ kind: 'sync', machineKey: m.key })}
-                onClock={setClock}
-                onLink={(sv) => setLinking(sv)}
-                now={now}
-                t={t}
-                locale={locale}
-              />
-            </div>
-          )}
+          <div className="space-y-4">
+            <div className="fpo-hero">
+              {/* ── The machine itself, on its stage, with its branch server's pulse under it ── */}
+              <section className="fpo-panel fpo-show" data-l={light} aria-label={t('it.fp.sig.device')}>
+                <div className="fpo-show-top">
+                  <span className="fpo-pill" data-s={s === 'down' ? 'bad' : s === 'idle' ? 'off' : s === 'busy' ? 'warn' : 'ok'}>
+                    {status}
+                  </span>
+                  {m.role === 'enroll' && <span className="fpo-tag">{t('it.fp.o.enrollDesk')}</span>}
+                </div>
+                {/* The 3D view is a picture, never the page: a PC with no WebGL shows the stage empty. */}
+                <ViewerBoundary>
+                  <Suspense fallback={<span className="fps-skel absolute inset-16" />}>
+                    <TerminalViewer screen={{ light }} label={t('it.fp.viewerLabel', { name: m.name })} className="absolute inset-0 cursor-grab outline-none" />
+                  </Suspense>
+                </ViewerBoundary>
+                <div className="fpo-show-foot">
+                  <PropImg art={art} name={server.online ? 'server' : 'serverDown'} size={34} />
+                  <Heartbeat alive={server.online} className="h-5 w-16" />
+                  <span className={cn('truncate font-medium', server.online ? 'fps-ok' : 'fps-bad')}>
+                    {server.name} ·{' '}
+                    {server.online
+                      ? t('it.fp.net.reported', { ago: since(server.lastReportAt, now, t, locale) ?? '' })
+                      : t('it.fp.net.silent', { ago: since(server.lastReportAt, now, t, locale) ?? '' })}
+                  </span>
+                </div>
+              </section>
 
-          {/* ── The machine itself, and its branch server's pulse under it ── */}
-          <section className="fps-stage relative h-72 lg:h-auto lg:min-h-[21rem]" aria-label={t('it.fp.sig.device')}>
-            {/* The 3D view is a picture, never the page: a PC with no WebGL (a remote desktop, a VM)
-                shows the stage empty and keeps every control below. */}
-            <ViewerBoundary>
-              <Suspense fallback={<span className="fps-skel absolute inset-10" />}>
-                <TerminalViewer screen={{ light }} label={t('it.fp.viewerLabel', { name: m.name })} className="absolute inset-0 cursor-grab outline-none" />
-              </Suspense>
-            </ViewerBoundary>
-            <div className="absolute inset-x-3 bottom-3 flex items-center gap-2 rounded-full px-3 py-1.5 text-[12px]" style={{ background: 'var(--s)', border: '1px solid var(--l)' }}>
-              <Heartbeat alive={server.online} className="h-5 w-16" />
-              <span className={cn('truncate font-medium', server.online ? 'fps-ok' : 'fps-bad')}>
-                {server.online ? t('it.fp.net.reported', { ago: since(server.lastReportAt, now, t, locale) ?? '' }) : t('it.fp.net.silent', { ago: since(server.lastReportAt, now, t, locale) ?? '' })}
-              </span>
-            </div>
-          </section>
+              {/* ── Who it is, how full it is, and what it reports ── */}
+              <section className="fpo-panel fpo-ident" aria-label={t('it.fp.sig.readouts')}>
+                <h1 className="fpo-h1">{m.name}</h1>
+                <p className="fpo-live mt-2">
+                  <span className="fpo-dot" data-s={s === 'down' ? 'bad' : s === 'busy' ? 'warn' : 'ok'} aria-hidden />
+                  {status}
+                </p>
+                <div className="fpo-places">
+                  <CopyText text={`${m.ip}:${m.port}`} label={t('it.fp.copyIp')} doneLabel={t('it.fp.copied')} />
+                  <span className="fpo-srv">
+                    <PropImg art={art} name={server.online ? 'building' : 'buildingDark'} size={30} />
+                    <span className="flex flex-col leading-tight">
+                      <b>{branchName}</b>
+                      <span>{t('it.fp.m.server', { name: server.name })}</span>
+                    </span>
+                  </span>
+                </div>
 
-          {/* ── What it reports, each readout with the button that acts on it ── */}
-          <section className="min-w-0" aria-label={t('it.fp.sig.readouts')}>
-            <div className="fps-cells !border-t-0 sm:[--cols:3]">
-              <Readout
-                label={t('it.fp.clock.label')}
-                tone={clockOff ? 'wa' : null}
-                note={m.clock ? t('it.fp.m.panel.checked', { at: since(m.clock.at, now, t, locale) ?? '' }) : null}
-                action={
-                  can(IT_FP_OPERATE) ? <FpsButton small icon={<HistoryIcon className="h-4 w-4" />} label={t('it.fp.m.setClock')} disabled={!reachable} loading={busy('set_time')} onClick={setClock} /> : undefined
-                }
-              >
-                {clockText(m.clock, t, locale)}
-              </Readout>
-              <Readout label={t('it.fp.fact.lastSync')} tone={m.lastSync?.status === 'failed' ? 'bad' : null} note={m.lastSync?.message ?? null}>
-                {m.lastSync ? `${t(`it.fp.sync.${m.lastSync.status}`)} · ${since(serverUtc(m.lastSync.at), now, t, locale) ?? ''}` : t('it.fp.m.vitals.never')}
-              </Readout>
-              <Readout label={t('it.fp.fact.lastScan')} note={m.lastScanAt ? formatDateTime(m.lastScanAt, locale) : null}>
-                {m.lastScanAt ? (since(m.lastScanAt, now, t, locale) ?? '') : t('it.fp.m.vitals.noScans')}
-              </Readout>
-              <Readout
-                label={t('it.fp.sched.open')}
-                ltr
-                action={
-                  canManage ? (
-                    <FpsButton small icon={<CalendarIcon className="h-4 w-4" />} label={t('it.fp.sched.edit')} disabled={!server.online || server.schedule == null} onClick={() => setScheduling(server)} />
-                  ) : undefined
-                }
-              >
-                {scheduleText(server.schedule, t)}
-              </Readout>
-              <Readout label={t('it.fp.tab.people')}>
-                <span className="fps-mono">{fmt(m.people)}</span>
-              </Readout>
-              <Readout label={t('it.fp.tab.admins')}>
-                <span className="fps-mono">{fmt(m.admins.length)}</span>
-              </Readout>
+                {m.capacity ? (
+                  <div className="fpo-gauges">
+                    <Gauge art={art} prop="people" label={t('it.fp.cap.users')} used={m.capacity.users} cap={m.capacity.usersCap} locale={locale} />
+                    <Gauge art={art} prop="fingerprint" label={t('it.fp.cap.fingers')} used={m.capacity.fingers} cap={m.capacity.fingersCap} locale={locale} />
+                    <Gauge art={art} prop="records" label={t('it.fp.cap.records')} used={m.capacity.records} cap={m.capacity.recordsCap} locale={locale} />
+                  </div>
+                ) : (
+                  <p className="fpo-sub mt-4">
+                    {t('it.fp.m.vitals.memory')}: {t('it.fp.m.vitals.memoryHint')}
+                  </p>
+                )}
+
+                <div className="fpo-reads">
+                  <Read
+                    art={art}
+                    prop="clock"
+                    label={t('it.fp.clock.label')}
+                    value={clockText(m.clock, t, locale)}
+                    tone={clockOff ? 'warn' : null}
+                    note={m.clock ? t('it.fp.m.panel.checked', { at: since(m.clock.at, now, t, locale) ?? '' }) : null}
+                    action={
+                      can(IT_FP_OPERATE) ? (
+                        <FpsButton small icon={<HistoryIcon className="h-4 w-4" />} label={t('it.fp.m.setClock')} disabled={!reachable} loading={busy('set_time')} onClick={setClock} />
+                      ) : undefined
+                    }
+                  />
+                  <Read
+                    art={art}
+                    prop={server.online ? 'server' : 'serverDown'}
+                    label={t('it.fp.fact.lastSync')}
+                    tone={m.lastSync?.status === 'failed' ? 'bad' : null}
+                    value={m.lastSync ? `${t(`it.fp.sync.${m.lastSync.status}`)} · ${since(serverUtc(m.lastSync.at), now, t, locale) ?? ''}` : t('it.fp.m.vitals.never')}
+                    note={m.lastSync?.message ?? null}
+                  />
+                  <Read
+                    art={art}
+                    prop="fingerprint"
+                    label={t('it.fp.fact.lastScan')}
+                    value={m.lastScanAt ? (since(m.lastScanAt, now, t, locale) ?? '') : t('it.fp.m.vitals.noScans')}
+                    note={m.lastScanAt ? formatDateTime(m.lastScanAt, locale) : null}
+                  />
+                  <Read
+                    art={art}
+                    prop="calendar"
+                    label={t('it.fp.sched.open')}
+                    value={<span dir="ltr">{scheduleText(server.schedule, t)}</span>}
+                    action={
+                      canManage ? (
+                        <FpsButton small icon={<CalendarIcon className="h-4 w-4" />} label={t('it.fp.sched.edit')} disabled={!server.online || server.schedule == null} onClick={() => setScheduling(server)} />
+                      ) : undefined
+                    }
+                  />
+                </div>
+              </section>
             </div>
-            {m.capacity ? (
-              <div className="fps-sec grid gap-5 sm:grid-cols-3">
-                <MemoryBar label={t('it.fp.cap.users')} used={m.capacity.users} cap={m.capacity.usersCap} locale={locale} />
-                <MemoryBar label={t('it.fp.cap.fingers')} used={m.capacity.fingers} cap={m.capacity.fingersCap} locale={locale} />
-                <MemoryBar label={t('it.fp.cap.records')} used={m.capacity.records} cap={m.capacity.recordsCap} locale={locale} />
-              </div>
-            ) : (
-              <p className="fps-sec fps-dim text-[13px]">
-                {t('it.fp.m.vitals.memory')}: {t('it.fp.m.vitals.memoryHint')}
-              </p>
+
+            {/* ── Only this machine's problems, each with its fix ── */}
+            {issues.length > 0 && (
+              <section className="fpo-panel px-4 py-4" aria-label={t('it.fp.sig.needs')}>
+                <Tickets
+                  issues={issues}
+                  art={art}
+                  thumbs={thumbs}
+                  canOperate={can(IT_FP_OPERATE)}
+                  canManage={canManage}
+                  pressing={presses.pressing}
+                  onSync={() => void ask({ kind: 'sync', machineKey: m.key })}
+                  onClock={setClock}
+                  onLink={(sv) => setLinking(sv)}
+                  here
+                  t={t}
+                />
+              </section>
             )}
-            <dl className="fps-sec grid gap-x-8 gap-y-3.5 border-t sm:grid-cols-2 xl:grid-cols-3" style={{ borderColor: 'var(--l)' }}>
+
+            {/* ── The plate on its back: what it is ── */}
+            <dl className="fpo-panel fpo-plate">
               {facts.map(([k, v]) => (
-                <div key={k} className="min-w-0">
-                  <dt className="fps-label">{k}</dt>
-                  <dd className="mt-1 truncate text-[13px] font-medium">{v}</dd>
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
                 </div>
               ))}
+              <div>
+                <dt>{t('it.fp.tab.admins')}</dt>
+                <dd className="fpo-num">{fmt(m.admins.length)}</dd>
+              </div>
             </dl>
-          </section>
 
-          {/* ── The work on this machine, in tabs ── */}
-          <section className="min-w-0 lg:col-span-2">
-            <SignalTabs
-              idBase="fp-m"
-              label={m.name}
-              value={tab}
-              onChange={setTab}
-              items={[
-                { id: 'people', label: t('it.fp.tab.people'), count: fmt(m.people) },
-                ...(canManage ? [{ id: 'enrol' as const, label: t('it.fp.m.tab.enrol') }] : []),
-                { id: 'records', label: t('it.fp.m.tab.records') },
-                { id: 'activity', label: t('it.fp.tab.activity') },
-                ...(canManage ? [{ id: 'settings' as const, label: t('it.fp.m.tab.settings') }] : []),
-              ]}
-            />
-            <div key={tab} className="p-4 sm:p-6" role="tabpanel" id={panelId('fp-m', tab)} aria-labelledby={tabId('fp-m', tab)}>
-              {tab === 'people' && (
-                <PeopleTab
-                  m={m}
-                  t={t}
-                  locale={locale}
-                  canManage={canManage}
-                  canMove={canMove}
-                  reachable={reachable}
-                  onEnrol={(p) => {
-                    setEnrolFor(p);
-                    setTab('enrol');
-                  }}
-                  onAsk={setPending}
-                  onDeleteFinger={setDelFinger}
-                  onMove={setMoveFrom}
-                  {...(canMove ? { onCopyIn: () => setCopyIn(true) } : {})}
-                />
-              )}
-              {tab === 'enrol' && canManage && <EnrolTab m={m} t={t} reachable={reachable} preset={enrolFor} onAsk={ask} />}
-              {tab === 'records' && <RecordsTab m={m} serverName={server.name} t={t} locale={locale} />}
-              {tab === 'activity' && <MachineActivity machineKey={m.key} t={t} locale={locale} />}
-              {tab === 'settings' && canManage && <SettingsTab m={m} t={t} onAsk={ask} busy={busy('update_machine')} />}
-            </div>
-          </section>
+            {/* ── The work on this machine, in tabs ── */}
+            <section className="fpo-panel fpo-work">
+              <SignalTabs
+                idBase="fp-m"
+                label={m.name}
+                value={tab}
+                onChange={setTab}
+                items={[
+                  { id: 'people', label: t('it.fp.tab.people'), count: fmt(m.people) },
+                  ...(canManage ? [{ id: 'enrol' as const, label: t('it.fp.m.tab.enrol') }] : []),
+                  { id: 'records', label: t('it.fp.m.tab.records') },
+                  { id: 'activity', label: t('it.fp.tab.activity') },
+                  ...(canManage ? [{ id: 'settings' as const, label: t('it.fp.m.tab.settings') }] : []),
+                ]}
+              />
+              <div key={tab} className="p-4 sm:p-6" role="tabpanel" id={panelId('fp-m', tab)} aria-labelledby={tabId('fp-m', tab)}>
+                {tab === 'people' && (
+                  <PeopleTab
+                    m={m}
+                    t={t}
+                    locale={locale}
+                    canManage={canManage}
+                    canMove={canMove}
+                    reachable={reachable}
+                    onEnrol={(p) => {
+                      setEnrolFor(p);
+                      setTab('enrol');
+                    }}
+                    onAsk={setPending}
+                    onDeleteFinger={setDelFinger}
+                    onMove={setMoveFrom}
+                    {...(canMove ? { onCopyIn: () => setCopyIn(true) } : {})}
+                  />
+                )}
+                {tab === 'enrol' && canManage && <EnrolTab m={m} t={t} reachable={reachable} preset={enrolFor} onAsk={ask} />}
+                {tab === 'records' && <RecordsTab m={m} serverName={server.name} t={t} locale={locale} />}
+                {tab === 'activity' && <MachineActivity machineKey={m.key} t={t} locale={locale} />}
+                {tab === 'settings' && canManage && <SettingsTab m={m} t={t} onAsk={ask} busy={busy('update_machine')} />}
+              </div>
+            </section>
+          </div>
         </div>
       </div>
 
@@ -456,58 +505,113 @@ const PeopleTab = ({
   onCopyIn?: () => void;
 }): JSX.Element => {
   const [search, setSearch] = useState('');
-  const [limit, setLimit] = useState(50);
+  const [kind, setKind] = useState<'all' | 'admins' | 'users' | 'noName'>('all');
+  const [sort, setSort] = useState<'id' | 'name'>('id');
+  const [size, setSize] = useState(50);
+  const [page, setPage] = useState(0);
   const people = useMachinePeople(m.key, search);
+  // Person commands still on their way: the row says so, and the list is read again when they end.
+  const inFlight = usePeopleInFlight(m.key);
+  const fmt = (n: number) => formatNumber(n, locale);
   const all = people.data ?? [];
-  const rows = all.slice(0, limit);
+  const counts = {
+    all: all.length,
+    admins: all.filter((p) => p.admin).length,
+    users: all.filter((p) => !p.admin).length,
+    noName: all.filter((p) => !p.name).length,
+  };
+  const filtered = all.filter((p) => (kind === 'all' ? true : kind === 'admins' ? p.admin : kind === 'users' ? !p.admin : !p.name));
+  const sorted = [...filtered].sort(
+    sort === 'id'
+      ? (a, b) => Number(a.id) - Number(b.id) || a.id.localeCompare(b.id)
+      : (a, b) => (a.name ?? '￿').localeCompare(b.name ?? '￿', locale),
+  );
+  const pages = Math.max(1, Math.ceil(sorted.length / size));
+  const pg = Math.min(page, pages - 1);
+  const rows = sorted.slice(pg * size, pg * size + size);
+  useEffect(() => setPage(0), [search, kind, sort, size]);
+
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="w-full sm:w-80">
-          <SearchInput value={search} onChange={setSearch} placeholder={t('it.fp.people.search')} />
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="fpx-search" style={{ maxWidth: '20rem' }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('it.fp.people.search')} aria-label={t('it.fp.people.search')} />
+        </label>
+        <div className="fpx-chips" role="group" aria-label={t('it.fp.fact.role')}>
+          {(['all', 'admins', 'users', 'noName'] as const).map((k) => (
+            <button key={k} type="button" className="fpx-chip" aria-pressed={kind === k} onClick={() => setKind(k)}>
+              {t(`it.fp.x.people.${k}`)}
+              <span className="n">{fmt(counts[k])}</span>
+            </button>
+          ))}
         </div>
-        {onCopyIn ? (
-          <Button size="sm" variant="secondary" disabled={!reachable} leftIcon={<SwapIcon className="h-4 w-4" />} onClick={onCopyIn}>
+        <label className="flex items-center gap-2 text-[12.5px] font-semibold" style={{ color: 'var(--i3)' }}>
+          {t('it.fp.x.sort')}
+          <select className="fpx-select" value={sort} onChange={(e) => setSort(e.target.value === 'name' ? 'name' : 'id')}>
+            <option value="id">{t('it.fp.x.people.sortId')}</option>
+            <option value="name">{t('it.fp.x.people.sortName')}</option>
+          </select>
+        </label>
+        {onCopyIn && (
+          <Button size="sm" variant="secondary" className="ms-auto" disabled={!reachable} leftIcon={<SwapIcon className="h-4 w-4" />} onClick={onCopyIn}>
             {t('it.fp.move.intoOpen')}
           </Button>
-        ) : (
-          <p className="text-xs text-slate-500 dark:text-slate-400">{t('it.fp.admins.hint')}</p>
         )}
       </div>
-      <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200 [scrollbar-width:thin] dark:border-slate-800">
-        <table className="w-full min-w-[520px] text-sm">
-          <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+
+      <div className="fpx-tblwrap mt-4 max-h-[640px]">
+        <table className="fpx-tbl min-w-[640px]">
+          <thead>
             <tr>
-              <th className="px-4 py-2.5 text-start font-medium">{t('it.fp.m.col.person')}</th>
-              <th className="px-4 py-2.5 text-start font-medium">{t('it.fp.m.col.id')}</th>
-              <th className="px-4 py-2.5 text-start font-medium">{t('it.fp.fact.role')}</th>
-              <th className="px-4 py-2.5 text-end font-medium">{t('it.fp.m.col.actions')}</th>
+              <th>{t('it.fp.m.col.person')}</th>
+              <th>{t('it.fp.m.col.id')}</th>
+              <th>{t('it.fp.fact.role')}</th>
+              <th className="end">{t('it.fp.m.col.actions')}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          <tbody>
             {rows.map((p) => {
               const who = p.name ?? p.id;
+              const pendingKind = inFlight.get(p.id);
+              const leaving = pendingKind === 'delete_person';
               return (
-                <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                  <td className="px-4 py-2">
+                <tr key={p.id} data-leaving={leaving ? 'true' : undefined}>
+                  <td>
                     <div className="flex items-center gap-3">
-                      <Initial name={p.name} admin={p.admin} />
-                      <span className="truncate font-medium text-slate-800 dark:text-slate-100">{p.name ?? t('it.fp.noName')}</span>
+                      <span className="fpx-av" data-admin={p.admin ? 'true' : undefined} data-none={p.name ? undefined : 'true'} aria-hidden>
+                        {(p.name ?? '#').trim().charAt(0).toUpperCase()}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold text-slate-900 dark:text-white">{p.name ?? t('it.fp.noName')}</span>
+                        {pendingKind && (
+                          <span className={cn('block text-[11.5px] font-semibold', leaving ? 'fps-bad' : 'fps-wa')}>
+                            {leaving ? t('it.fp.x.removing') : `${t(`it.fp.kind.${pendingKind}`)}…`}
+                          </span>
+                        )}
+                      </span>
                     </div>
                   </td>
-                  <td className="px-4 py-2 font-figures text-slate-600 dark:text-slate-300" dir="ltr">
+                  <td className="fps-mono" dir="ltr" style={{ textAlign: 'start' }}>
                     {p.id}
                   </td>
-                  <td className="px-4 py-2">{p.admin ? <Badge tone="brand" size="sm">{t('it.fp.admin')}</Badge> : <span className="text-slate-500">{t('it.fp.m.user')}</span>}</td>
-                  <td className="px-4 py-2">
+                  <td>
+                    <span className="fpx-tag" data-k={p.admin ? 'admin' : 'user'}>
+                      {p.admin ? t('it.fp.admin') : t('it.fp.m.user')}
+                    </span>
+                  </td>
+                  <td className="end">
                     <div className="flex items-center justify-end gap-1">
                       {canManage && (
-                        <Button size="sm" variant="ghost-brand" disabled={!reachable} onClick={() => onEnrol(p)} aria-label={`${t('it.fp.m.action.enrol')}: ${who}`}>
+                        <Button size="sm" variant="ghost-brand" disabled={!reachable || leaving} onClick={() => onEnrol(p)} aria-label={`${t('it.fp.m.action.enrol')}: ${who}`}>
                           <FingerprintIcon className="h-4 w-4" />
                           <span className="hidden sm:inline">{t('it.fp.m.action.enrolShort')}</span>
                         </Button>
                       )}
-                      {(canManage || canMove) && (
+                      {(canManage || canMove) && !leaving && (
                         <Menu
                           label={`${t('it.fp.m.col.actions')}: ${who}`}
                           className="h-8 w-8"
@@ -542,15 +646,50 @@ const PeopleTab = ({
             })}
           </tbody>
         </table>
-        {people.isLoading && <div className="space-y-2 p-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</div>}
-        {people.data?.length === 0 && <p className="py-8 text-center text-sm text-slate-500">{t('it.fp.people.none')}</p>}
+        {people.isLoading && (
+          <div className="space-y-2 p-3">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="fps-skel block h-10 w-full" />
+            ))}
+          </div>
+        )}
+        {people.data !== undefined && filtered.length === 0 && <p className="py-10 text-center text-sm" style={{ color: 'var(--i3)' }}>{t('it.fp.people.none')}</p>}
       </div>
-      {all.length > rows.length && (
-        <div className="mt-3 flex items-center justify-between gap-3 text-sm text-slate-500 dark:text-slate-400">
-          <span>{t('it.fp.m.showing', { shown: formatNumber(rows.length, locale), total: formatNumber(all.length, locale) })}</span>
-          <Button variant="secondary" size="sm" onClick={() => setLimit((n) => n + 100)}>
-            {t('it.fp.m.showMore')}
-          </Button>
+
+      {sorted.length > 0 && (
+        <div className="fpx-pager">
+          <span>
+            {t('it.fp.x.people.range', {
+              from: fmt(pg * size + 1),
+              to: fmt(Math.min(sorted.length, pg * size + size)),
+              total: fmt(sorted.length),
+            })}
+          </span>
+          <div className="flex items-center gap-2">
+            <label className="flex items-center gap-2">
+              {t('it.fp.x.people.perPage')}
+              <select className="fpx-select" value={size} onChange={(e) => setSize(Number(e.target.value))}>
+                {[25, 50, 100, 250].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="button" className="fpx-ib flip" disabled={pg === 0} onClick={() => setPage(pg - 1)} aria-label={t('it.fp.x.people.prev')} title={t('it.fp.x.people.prev')}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                <path d="M15 6l-6 6 6 6" />
+              </svg>
+            </button>
+            <span className="fps-mono text-slate-900 dark:text-white" dir="ltr">
+              {fmt(pg + 1)}/{fmt(pages)}
+            </span>
+            <button type="button" className="fpx-ib flip" disabled={pg >= pages - 1} onClick={() => setPage(pg + 1)} aria-label={t('it.fp.x.people.next')} title={t('it.fp.x.people.next')}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+            </button>
+          </div>
         </div>
       )}
     </div>
@@ -1001,49 +1140,126 @@ const EnrolProgress = ({ c, t, onAnotherFinger, onNewPerson }: { c: ItFpCommandD
 const VERIFY: Record<number, string> = { 0: 'password', 1: 'finger', 2: 'card', 3: 'password', 4: 'card', 15: 'face' };
 
 const RecordsTab = ({ m, serverName, t, locale }: { m: ItFpMachineDto; serverName: string; t: T; locale: Locale }): JSX.Element => {
+  const { art } = usePropArt();
   const [date, setDate] = useState(todayLocal());
   const [search, setSearch] = useState('');
+  const [method, setMethod] = useState<string>('');
+  const [punch, setPunch] = useState<string>('');
   const records = useMachineRecords(m.key, date, true);
   const data = records.data;
   const all = data?.records ?? [];
   const q = search.trim().toLowerCase();
-  const list = all.filter((r) => q === '' || r.userId.startsWith(q) || (r.name ?? '').toLowerCase().includes(q));
+  const methodOf = (v: number | null) => (v !== null && VERIFY[v] ? VERIFY[v] : 'other');
+  const punchOf = (p: number) => (p >= 0 && p <= 5 ? String(p) : 'other');
+  const list = all
+    .filter((r) => q === '' || r.userId.startsWith(q) || (r.name ?? '').toLowerCase().includes(q))
+    .filter((r) => method === '' || methodOf(r.verify) === method)
+    .filter((r) => punch === '' || punchOf(r.punch) === punch)
+    .sort((a, b) => b.at.localeCompare(a.at));
   const sorted = [...all].sort((a, b) => a.at.localeCompare(b.at));
   const time = (at: string) => at.slice(11, 19) || at;
+  const fmt = (n: number) => formatNumber(n, locale);
+  // The day as a picture: scans per hour, so a rush or a dead machine is seen at once.
+  const hours = Array.from({ length: 24 }, (_, h) => all.filter((r) => Number(r.at.slice(11, 13)) === h).length);
+  const peak = Math.max(1, ...hours);
+  const methods = [...new Set(all.map((r) => methodOf(r.verify)))];
+  const punches = [...new Set(all.map((r) => punchOf(r.punch)))].sort();
   const figures = [
-    { label: t('it.fp.m.records.scans'), value: data ? formatNumber(all.length, locale) : undefined },
-    { label: t('it.fp.m.records.people'), value: data ? formatNumber(new Set(all.map((r) => r.userId)).size, locale) : undefined },
-    { label: t('it.fp.m.records.first'), value: data ? (sorted[0] ? time(sorted[0].at) : '—') : undefined },
-    { label: t('it.fp.m.records.last'), value: data ? (sorted.length ? time(sorted[sorted.length - 1]?.at ?? '') : '—') : undefined },
+    { prop: 'records' as const, label: t('it.fp.m.records.scans'), value: data ? fmt(all.length) : undefined },
+    { prop: 'people' as const, label: t('it.fp.m.records.people'), value: data ? fmt(new Set(all.map((r) => r.userId)).size) : undefined },
+    { prop: 'clock' as const, label: t('it.fp.m.records.first'), value: data ? (sorted[0] ? time(sorted[0].at) : '—') : undefined },
+    { prop: 'clock' as const, label: t('it.fp.m.records.last'), value: data ? (sorted.length ? time(sorted[sorted.length - 1]?.at ?? '') : '—') : undefined },
   ];
 
   return (
-    <div>
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
-        <Field label={t('it.fp.m.records.date')} htmlFor="fp-rec-date" className="w-44">
-          <Input id="fp-rec-date" type="date" dir="ltr" value={date} max={todayLocal()} onChange={(e) => e.target.value && setDate(e.target.value)} />
-        </Field>
-        <div className="w-full sm:w-64">
-          <SearchInput value={search} onChange={setSearch} placeholder={t('it.fp.people.search')} />
-        </div>
+        <label className="grid gap-1 text-[12px] font-semibold" style={{ color: 'var(--i3)' }}>
+          {t('it.fp.m.records.date')}
+          <input
+            type="date"
+            dir="ltr"
+            className="fpx-select"
+            style={{ height: '2.35rem', paddingInline: '.75rem' }}
+            value={date}
+            max={todayLocal()}
+            onChange={(e) => e.target.value && setDate(e.target.value)}
+          />
+        </label>
+        <label className="fpx-search" style={{ maxWidth: '18rem' }}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('it.fp.people.search')} aria-label={t('it.fp.people.search')} />
+        </label>
         <Button variant="secondary" loading={records.isFetching && !data} onClick={() => void records.refetch()}>
           <SyncIcon className="h-4 w-4" />
           {t('it.fp.m.records.refresh')}
         </Button>
       </div>
 
-      <dl className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {figures.map((f) => (
-          <div key={f.label} className="rounded-lg border border-slate-200 px-4 py-3 dark:border-slate-800">
-            <dt className="text-xs text-slate-500 dark:text-slate-400">{f.label}</dt>
-            <dd className="mt-1">{f.value === undefined ? <Skeleton className="h-6 w-12" /> : <span className="font-figures text-xl font-semibold text-slate-900 dark:text-slate-100">{f.value}</span>}</dd>
+          <div key={f.label} className="fpx-card fpx-kpi">
+            <PropImg art={art} name={f.prop} size={48} />
+            <span>
+              <span className="fpx-kl block">{f.label}</span>
+              <span className="fpx-num mt-1 block text-[1.35rem]" dir="ltr" style={{ textAlign: 'start' }}>
+                {f.value === undefined ? <span className="fps-skel inline-block h-6 w-12" /> : f.value}
+              </span>
+            </span>
           </div>
         ))}
-      </dl>
+      </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+      {all.length > 0 && (
+        <div className="fpx-card fpx-in">
+          <p className="fpx-h2 mb-3">{t('it.fp.x.rec.byHour')}</p>
+          <div className="fpx-hours" role="img" aria-label={t('it.fp.x.rec.byHour')}>
+            {hours.map((n, h) => (
+              <span key={h} data-zero={n === 0 ? 'true' : undefined} style={{ height: `${String(Math.max(3, (n / peak) * 100))}%` }} title={`${String(h).padStart(2, '0')}:00 · ${fmt(n)}`} />
+            ))}
+          </div>
+          <div className="fpx-hours-x" dir="ltr" aria-hidden>
+            {hours.map((_, h) => (
+              <span key={h}>{h % 3 === 0 ? String(h).padStart(2, '0') : ''}</span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {all.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="fpx-chips" role="group" aria-label={t('it.fp.m.records.method')}>
+            <button type="button" className="fpx-chip" aria-pressed={method === ''} onClick={() => setMethod('')}>
+              {t('it.fp.x.rec.allMethods')}
+            </button>
+            {methods.map((x) => (
+              <button key={x} type="button" className="fpx-chip" aria-pressed={method === x} onClick={() => setMethod(method === x ? '' : x)}>
+                {t(`it.fp.verify.${x}`)}
+                <span className="n">{fmt(all.filter((r) => methodOf(r.verify) === x).length)}</span>
+              </button>
+            ))}
+          </div>
+          <span className="fpx-sep" aria-hidden />
+          <div className="fpx-chips" role="group" aria-label={t('it.fp.m.records.state')}>
+            <button type="button" className="fpx-chip" aria-pressed={punch === ''} onClick={() => setPunch('')}>
+              {t('it.fp.x.rec.allStates')}
+            </button>
+            {punches.map((x) => (
+              <button key={x} type="button" className="fpx-chip" aria-pressed={punch === x} onClick={() => setPunch(punch === x ? '' : x)}>
+                {t(`it.fp.punch.${x}`)}
+                <span className="n">{fmt(all.filter((r) => punchOf(r.punch) === x).length)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--i3)' }}>
         {data?.pending && (
-          <span className={cn('inline-flex items-center gap-2', m.serverOnline ? 'text-amber-600 dark:text-amber-400' : 'text-red-600 dark:text-red-400')}>
+          <span className={cn('inline-flex items-center gap-2', m.serverOnline ? 'fps-wa' : 'fps-bad')}>
             <span className="h-3 w-3 animate-spin rounded-full border-2 border-current border-e-transparent motion-reduce:animate-none" aria-hidden />
             {m.serverOnline ? t('it.fp.m.records.pending', { server: serverName }) : t('it.fp.m.records.offline')}
           </span>
@@ -1052,35 +1268,48 @@ const RecordsTab = ({ m, serverName, t, locale }: { m: ItFpMachineDto; serverNam
         {data?.truncated && <span>· {t('it.fp.m.records.truncated')}</span>}
       </div>
 
-      <div className="mt-3 max-h-[640px] overflow-auto rounded-lg border border-slate-200 [scrollbar-width:thin] dark:border-slate-800">
-        <table className="w-full min-w-[560px] text-sm">
-          <thead className="sticky top-0 z-[1] bg-slate-50 text-xs text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+      <div className="fpx-tblwrap max-h-[640px]">
+        <table className="fpx-tbl min-w-[600px]">
+          <thead>
             <tr>
-              <th className="px-4 py-2.5 text-start font-medium">{t('it.fp.m.records.time')}</th>
-              <th className="px-4 py-2.5 text-start font-medium">{t('it.fp.m.col.person')}</th>
-              <th className="px-4 py-2.5 text-start font-medium">{t('it.fp.m.col.id')}</th>
-              <th className="px-4 py-2.5 text-start font-medium">{t('it.fp.m.records.method')}</th>
-              <th className="px-4 py-2.5 text-start font-medium">{t('it.fp.m.records.state')}</th>
+              <th>{t('it.fp.m.records.time')}</th>
+              <th>{t('it.fp.m.col.person')}</th>
+              <th>{t('it.fp.m.col.id')}</th>
+              <th>{t('it.fp.m.records.method')}</th>
+              <th>{t('it.fp.m.records.state')}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-            {list.slice(0, 1000).map((r, i) => (
-              <tr key={`${r.userId}-${r.at}-${i}`} className="hover:bg-slate-50 dark:hover:bg-slate-800/50">
-                <td className="px-4 py-2 font-figures text-slate-800 dark:text-slate-100" dir="ltr">
-                  {time(r.at)}
-                </td>
-                <td className="px-4 py-2 text-slate-800 dark:text-slate-100">{r.name ?? t('it.fp.noName')}</td>
-                <td className="px-4 py-2 font-figures text-slate-600 dark:text-slate-300" dir="ltr">
-                  {r.userId}
-                </td>
-                <td className="px-4 py-2 text-slate-600 dark:text-slate-300">{t(`it.fp.verify.${r.verify !== null && VERIFY[r.verify] ? VERIFY[r.verify] : 'other'}`)}</td>
-                <td className="px-4 py-2 text-slate-600 dark:text-slate-300">{t(`it.fp.punch.${r.punch >= 0 && r.punch <= 5 ? r.punch : 'other'}`)}</td>
-              </tr>
-            ))}
+          <tbody>
+            {list.slice(0, 1000).map((r, i) => {
+              const p = punchOf(r.punch);
+              return (
+                <tr key={`${r.userId}-${r.at}-${String(i)}`}>
+                  <td className="fps-mono font-semibold text-slate-900 dark:text-white" dir="ltr" style={{ textAlign: 'start' }}>
+                    {time(r.at)}
+                  </td>
+                  <td className="font-semibold text-slate-900 dark:text-white">{r.name ?? t('it.fp.noName')}</td>
+                  <td className="fps-mono" dir="ltr" style={{ textAlign: 'start' }}>
+                    {r.userId}
+                  </td>
+                  <td>{t(`it.fp.verify.${methodOf(r.verify)}`)}</td>
+                  <td>
+                    <span className="fpx-tag" data-k={p === '0' ? 'in' : p === '1' ? 'out' : 'other'}>
+                      {t(`it.fp.punch.${p}`)}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
-        {!data && records.isLoading && <div className="space-y-2 p-3">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-9 w-full" />)}</div>}
-        {data && list.length === 0 && !data.pending && <p className="py-10 text-center text-sm text-slate-500">{t('it.fp.m.records.none')}</p>}
+        {!data && records.isLoading && (
+          <div className="space-y-2 p-3">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="fps-skel block h-9 w-full" />
+            ))}
+          </div>
+        )}
+        {data && list.length === 0 && !data.pending && <p className="py-10 text-center text-sm" style={{ color: 'var(--i3)' }}>{t('it.fp.m.records.none')}</p>}
       </div>
     </div>
   );

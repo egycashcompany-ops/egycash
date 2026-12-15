@@ -51,13 +51,43 @@ export const createTransfer = (body: CreateItFpTransfer): Promise<ItFpTransferDt
 /** The machines refresh every 5 seconds — the branch servers report about as often while it's open. */
 export const useFleet = () => useQuery({ queryKey: [...KEY, 'machines'], queryFn: getFleet, refetchInterval: 5_000 });
 
+/**
+ * One machine's people. Read again every 10 seconds while shown: a delete or an add is carried out by
+ * the branch server a few seconds AFTER it is pressed, so the list read at the press still has them.
+ */
 export const useMachinePeople = (key: string | null, search: string) =>
   useQuery({
     queryKey: [...KEY, 'people', key, search],
     queryFn: () => getMachinePeople(key as string, search),
     enabled: key !== null,
     placeholderData: (prev) => prev,
+    refetchInterval: 10_000,
   });
+
+const PERSON_KINDS = ['add_person', 'delete_person', 'rename_person', 'make_admin', 'remove_admin'];
+
+/**
+ * The person commands on one machine still on their way (by person ID → kind), and the people list
+ * read again the moment one of them ends — so a removed person leaves the table as soon as the
+ * machine has removed them, not on the next refresh.
+ */
+export const usePeopleInFlight = (machineKey: string): Map<string, string> => {
+  const qc = useQueryClient();
+  const activity = useActivity(machineKey);
+  const cmds = (activity.data?.commands ?? []).filter((c) => c.machineKey === machineKey && c.userId !== null && PERSON_KINDS.includes(c.kind));
+  const open = new Map<string, string>();
+  for (const c of cmds) if (['waiting', 'sent', 'queued', 'running'].includes(c.status)) open.set(c.userId as string, c.kind);
+  const finished = cmds
+    .filter((c) => c.status === 'succeeded')
+    .map((c) => c.id)
+    .join(',');
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (seen.current !== null && seen.current !== finished) void qc.invalidateQueries({ queryKey: [...KEY, 'people', machineKey] });
+    seen.current = finished;
+  }, [finished, machineKey, qc]);
+  return open;
+};
 
 export const usePeopleSearch = (search: string) =>
   useQuery({

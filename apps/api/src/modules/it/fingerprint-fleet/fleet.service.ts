@@ -581,6 +581,55 @@ class ItFingerprintFleetService {
     await ItFpServerModel.updateOne({ serverId: body.serverId }, { $pull: { recordRequests: { machineKey: body.machineKey, date: body.date } } }).exec();
   }
 
+  /**
+   * A person command the machine finished, written into the stored people list at once. The next list
+   * the branch server sends still replaces all of it, so this never outlives what the machine holds.
+   */
+  private async applyPersonChange(cmd: ItFpCommandDoc): Promise<void> {
+    const id = cmd.userId as string;
+    const key = { key: cmd.machineKey };
+    const name = typeof cmd.params?.name === 'string' ? cmd.params.name : null;
+    switch (cmd.kind) {
+      case 'delete_person': {
+        const res = await ItFpMachineModel.updateOne(
+          { ...key, 'people.id': id },
+          { $pull: { people: { id }, admins: { id } }, $inc: { peopleCount: -1 } },
+        ).exec();
+        // Not in the stored list (it was never sent): still off the admins and the count.
+        if (res.matchedCount === 0) await ItFpMachineModel.updateOne(key, { $pull: { admins: { id } } }).exec();
+        return;
+      }
+      case 'add_person': {
+        const person = { id, name, admin: cmd.params?.admin === true };
+        const res = await ItFpMachineModel.updateOne(
+          { ...key, 'people.id': { $ne: id } },
+          { $push: { people: person }, $inc: { peopleCount: 1 } },
+        ).exec();
+        if (res.modifiedCount > 0 && person.admin) await ItFpMachineModel.updateOne(key, { $push: { admins: person } }).exec();
+        return;
+      }
+      case 'rename_person':
+        if (name === null) return;
+        await ItFpMachineModel.updateOne({ ...key, 'people.id': id }, { $set: { 'people.$.name': name } }).exec();
+        await ItFpMachineModel.updateOne({ ...key, 'admins.id': id }, { $set: { 'admins.$.name': name } }).exec();
+        return;
+      case 'make_admin':
+      case 'remove_admin': {
+        const admin = cmd.kind === 'make_admin';
+        await ItFpMachineModel.updateOne({ ...key, 'people.id': id }, { $set: { 'people.$.admin': admin } }).exec();
+        if (admin) {
+          const m = await ItFpMachineModel.findOne({ ...key, 'admins.id': { $ne: id } }).select({ people: { $elemMatch: { id } } }).lean<Pick<ItFpMachineDoc, 'people'>>().exec();
+          const p = m?.people?.[0];
+          if (m !== null) await ItFpMachineModel.updateOne({ ...key, 'admins.id': { $ne: id } }, { $push: { admins: { id, name: p?.name ?? cmd.personName, admin: true } } }).exec();
+        } else {
+          await ItFpMachineModel.updateOne(key, { $pull: { admins: { id } } }).exec();
+        }
+        return;
+      }
+      default:
+    }
+  }
+
   private async applyResult(serverId: string, r: ItFpAgentResult, now: Date): Promise<void> {
     const cmd = await ItFpCommandModel.findOne({ _id: new Types.ObjectId(r.commandId), serverId }).lean<ItFpCommandDoc>().exec();
     if (cmd === null || isFinal(cmd.status)) return;
@@ -605,6 +654,10 @@ class ItFingerprintFleetService {
     if (cmd.kind === 'remove_machine' && r.status === 'succeeded') {
       await ItFpMachineModel.updateOne({ key: cmd.machineKey }, { $set: { isGone: true } }).exec();
     }
+    // «if I removed someone it kept on the list»: the stored people list only changed when the branch
+    // server sent a whole new list, which it does when its own hash changes — sometimes minutes later,
+    // sometimes not until its next full read. The machine has said it is done, so the list follows now.
+    if (r.status === 'succeeded' && cmd.userId !== null) await this.applyPersonChange(cmd);
     if (final) {
       await auditService.record({
         entityRef: commandRef(String(cmd._id)),

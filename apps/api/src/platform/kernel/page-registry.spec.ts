@@ -75,7 +75,9 @@ describe('the assembled page registry', () => {
   // that screen's page and no key.
   // «إضافة شخص للكشف» added two keys and no page: `securityCheck.addToList` and
   // `securityCheck.viewIdCard`, which stay with the rest of their resource (see below).
-  it('declares 99 pages over 354 permissions', () => {
+  // «البرمجيات والإصدارات» added one page and its two keys, `softwareStack.view` and the special
+  // `softwareStack.check`, both on `platform.stack`.
+  it('declares 100 pages over 356 permissions', () => {
     // The 89th is `hr.attendance-devices` (AT-D4), and it adds NO key: it is the screen the two
     // `attendanceDevice` keys were declared for in AT-D1 and left waiting on. A page arriving
     // without a permission is the healthy direction — a screen built for keys that already
@@ -95,8 +97,9 @@ describe('the assembled page registry', () => {
     // The 99th is «تحديد موقف الموظفين» (`hr.attendance-status-decisions`), the officer's worklist,
     // and it adds NO key: `attendance.decideAsStatusOfficer` was declared for it in part 3 — the
     // `hr.attendance-devices` shape again.
-    expect(pages).toHaveLength(99);
-    expect(permissions).toHaveLength(354);
+    // The 100th is «البرمجيات والإصدارات» (`platform.stack`, /system/stack), WITH its two keys.
+    expect(pages).toHaveLength(100);
+    expect(permissions).toHaveLength(356);
   });
 
   /**
@@ -211,8 +214,12 @@ describe('the assembled page registry', () => {
    * «تحديد موقف الموظفين» adds one page and no key: the officer's screen, built for the key part 3
    * declared without one, moves `attendance.decideAsStatusOfficer` from the unassigned count to
    * the assigned one — the `employeeLoan` movement.
+   *
+   * «البرمجيات والإصدارات» adds TWO keys and one page: `softwareStack.view` and
+   * `softwareStack.check`, both on `platform.stack`, built in the same change as the screen they
+   * open. Assigned, so the unassigned count does not move.
    */
-  it('assigns 325 permissions to a page and leaves 29 deliberately unassigned', () => {
+  it('assigns 327 permissions to a page and leaves 29 deliberately unassigned', () => {
     const assigned = permissions.filter((p) => p.pageId !== null);
     // `hiringRequirement.manage` arrives WITH its page, so it lands here and the unassigned count
     // below does not move — the same shape as `insuranceJobTitle.manage` before it.
@@ -231,7 +238,8 @@ describe('the assembled page registry', () => {
     // 323: Fleet's «الرئيسية» key, WITH its page.
     // 324: «مسؤولو المواقف»'s key, WITH its settings tab.
     // 325: the status officer's key, routed to the screen part 5 built for it.
-    expect(assigned).toHaveLength(325);
+    // 327: «البرمجيات والإصدارات»'s two keys, WITH their page.
+    expect(assigned).toHaveLength(327);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.
@@ -278,7 +286,8 @@ describe('the assembled page registry', () => {
     // the employee tasks (`it.employee-tasks`).
     // Fleet's twentieth is the drivers' extra shifts (`fleet.driver-extras`), its twenty-first
     // «الرئيسية» (`fleet.dashboard`).
-    expect(Object.fromEntries(byModule)).toEqual({ platform: 18, hr: 46, fleet: 21, it: 14 });
+    // The platform's nineteenth is «البرمجيات والإصدارات» (`platform.stack`, /system/stack).
+    expect(Object.fromEntries(byModule)).toEqual({ platform: 19, hr: 46, fleet: 21, it: 14 });
   });
 
   // Named rather than counted, because "which permissions have no home" is the question a reviewer

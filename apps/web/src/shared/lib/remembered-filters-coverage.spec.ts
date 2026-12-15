@@ -272,6 +272,8 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/system-admin/roles/pages/PermissionCatalogPage.tsx', []],
   ['modules/system-admin/roles/pages/RolesListPage.tsx', []],
   ['modules/system-admin/settings/pages/SettingsPage.tsx', []],
+  // «البرمجيات والإصدارات»: the search, the category, where it runs, and the problems shown.
+  ['modules/system-admin/stack/pages/SoftwareStackPage.tsx', []],
   ['modules/system-admin/users/pages/UsersListPage.tsx', []],
 ];
 

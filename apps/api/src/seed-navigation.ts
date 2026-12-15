@@ -1590,6 +1590,16 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'clipboard',
         permission: 'activityLog.view',
       },
+      // «البرمجيات والإصدارات» — every piece of software the system runs, its version, known
+      // advisories and support window. Last in the group, behind its own key: the list is the
+      // system's attack surface, and holding an audit key is not a reason to read it.
+      {
+        en: 'Software and versions',
+        ar: 'البرمجيات والإصدارات',
+        route: '/system/stack',
+        icon: 'layers',
+        permission: 'softwareStack.view',
+      },
     ],
   },
   {

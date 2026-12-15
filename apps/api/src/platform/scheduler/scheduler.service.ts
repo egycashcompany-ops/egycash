@@ -19,7 +19,12 @@ export interface ScheduledTaskDeclaration {
   /** 5-field cron expression. */
   cron: string;
   ownerService: string;
-  handler: () => Promise<void>;
+  /**
+   * The job's payload is `{}` for the nightly run and for a run-now. A feature that queues its own
+   * task may say why in it, so a pause can stop the runs it starts by itself and still let an
+   * operator's run-now through (`software-stack.check.ts`).
+   */
+  handler: (payload?: unknown) => Promise<void>;
   /**
    * Whether a failed run is retried by the job queue (its attempts and backoff). True unless said
    * otherwise. False for a task whose next run IS the retry — a per-minute poll: its retries (four,
@@ -37,9 +42,9 @@ class SchedulerService {
       throw new Error(`duplicate scheduled task: ${declaration.key}`);
     }
     this.declarations.set(declaration.key, declaration);
-    registerJobHandler('scheduled', declaration.key, async () => {
+    registerJobHandler('scheduled', declaration.key, async (payload) => {
       try {
-        await declaration.handler();
+        await declaration.handler(payload);
         await ScheduledTaskModel.updateOne(
           { key: declaration.key },
           { $set: { lastRunAt: new Date(), lastResult: 'ok' } },

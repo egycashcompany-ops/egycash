@@ -2,6 +2,7 @@
 // CHROMIUM_PATH points at a chromium binary — dev/CI stay hermetic and the print-view
 // fallback covers exports. Deterministic settings: A4, fixed margins, printBackground,
 // no browser headers/footers (the document carries its own A14 integrity line).
+import { type Browser } from 'puppeteer-core';
 import { env } from '../config/env';
 import { logger } from '../logging/logger';
 
@@ -74,5 +75,59 @@ export const renderPdfFromHtml = async (
     await browser.close().catch((error: unknown) => {
       logger.warn({ err: error }, 'chromium close failed');
     });
+  }
+};
+
+/** How long the software check waits for Chromium to start and say its version. */
+export const CHROMIUM_VERSION_TIMEOUT_MS = 20_000;
+
+/** Pure: "HeadlessChrome/131.0.6778.85" → "131.0.6778.85"; null when no version is in it. */
+export const chromiumVersionOf = (product: string): string | null =>
+  /\/(\d+(?:\.\d+)+)/.exec(product)?.[1] ?? null;
+
+/**
+ * The version of the Chromium PDFs are rendered with — launched, asked, closed. For the worker's
+ * software check (/system/stack), once a day, never on a page view: a launch costs a second or two.
+ *
+ * Null when the driver is off (no CHROMIUM_PATH), when Chromium does not start, or when it has not
+ * answered within the timeout. Never throws, and a browser that starts after the timeout is closed
+ * as soon as it does.
+ */
+export const chromiumVersion = async (
+  timeoutMs: number = CHROMIUM_VERSION_TIMEOUT_MS,
+): Promise<string | null> => {
+  if (!pdfDriverEnabled()) return null;
+  const held: { browser: Browser | null; abandoned: boolean } = { browser: null, abandoned: false };
+  const ask = (async (): Promise<string | null> => {
+    const { default: puppeteer } = await import('puppeteer-core');
+    const browser = await puppeteer.launch({
+      executablePath: env.CHROMIUM_PATH,
+      args: ['--no-sandbox', '--disable-dev-shm-usage'],
+    });
+    if (held.abandoned) {
+      await browser.close().catch(() => undefined);
+      return null;
+    }
+    held.browser = browser;
+    return chromiumVersionOf(await browser.version());
+  })().catch((error: unknown) => {
+    logger.warn({ err: error }, 'chromium version not read');
+    return null;
+  });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      ask,
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => {
+          held.abandoned = true;
+          resolve(null);
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+    held.abandoned = true;
+    await held.browser?.close().catch(() => undefined);
   }
 };

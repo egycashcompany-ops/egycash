@@ -3,7 +3,7 @@
 // test environment uses; the Redis implementation is the same contract in one `SET … NX EX` and one
 // compare-and-delete script.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MemoryCache } from './cache';
+import { MemoryCache, parseServerVersion } from './cache';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -33,5 +33,25 @@ describe('setIfAbsent / delIfValue', () => {
     expect(await cache.get('lock:x')).toBe('run-a');
     await cache.delIfValue('lock:x', 'run-a');
     expect(await cache.get('lock:x')).toBeNull();
+  });
+});
+
+describe('serverVersion', () => {
+  it('reads the Redis version out of an INFO server reply', () => {
+    const info =
+      '# Server\r\nredis_version:7.2.4\r\nredis_git_sha1:00000000\r\nredis_mode:standalone\r\n';
+    expect(parseServerVersion(info)).toBe('7.2.4');
+  });
+
+  it('reads a Valkey server too', () => {
+    expect(parseServerVersion('# Server\r\nvalkey_version:8.0.1\r\n')).toBe('8.0.1');
+  });
+
+  it('is null when the reply names no version', () => {
+    expect(parseServerVersion('# Server\r\nredis_mode:standalone\r\n')).toBeNull();
+  });
+
+  it('is null on the in-memory cache the tests run on', async () => {
+    expect(await new MemoryCache().serverVersion()).toBeNull();
   });
 });

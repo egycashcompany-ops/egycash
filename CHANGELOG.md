@@ -518,6 +518,61 @@ its entry here in the same PR.
 
 ### Added
 
+- **«البرمجيات والإصدارات» in Administration: every piece of software the system runs, its
+  version, what is known against it and how long it is supported, with its logo**
+  ([design](docs/12-planning/system-stack-page.md),
+  [ADR-045](docs/03-decisions/ADR-045-software-stack-checks-reach-public-registries.md)). The
+  owner, 2026-12-14: «عايزك تزود صفحة بالمعلومات دى فى https://ecms.egycash.com.eg/system الإدارة
+  وتعملها Update لو حاجة أتغيرت بلوجو كل حاجة جنبها», then «افتحلها PR ولما تخلص قولي».
+  - **The page** is `/system/stack`, the last row of «الإدارة». It lists 89 components in 12 groups,
+    each with its logo (40 marks from Simple Icons 16.39.0, in a chunk of their own; a lettered
+    badge where the project has no mark), the installed and latest versions, what it is used for,
+    where it runs, its security status, the end of its support and one recommendation («محدّث»,
+    «يتوفر إصدار رئيسي», «يجب التحديث لسد ثغرة», «خطّط للترقية قبل انتهاء الدعم», …). The figures
+    above the list double as filters; search, group, place and problems are remembered filters. A
+    security badge opens the advisories: id, severity, package@version, «مباشرة» or «عبر …»,
+    fixed-in versions, waiver date and, where the source gave one, a link to the advisory
+    database. Development tools are marked and never read red; an optional feature this
+    deployment does not use (the OCR rows, ClamAV, n8n) reads neutral.
+  - **Keys.** `softwareStack.view` and `softwareStack.check` («فحص الإصدارات والثغرات الآن»), on
+    the new page `platform.stack`, both required company-wide, and every refusal audited;
+    super-admin and platform-admin hold them from the next boot. Neither is break-glass.
+    `GET /api/v1/platform/software-stack` answers `no-store`; `POST …/checks` («فحص الآن») needs
+    the view key as well (its answer is the list), is limited to six an hour per person, answers
+    409 `SOFTWARE_STACK_CHECK_BUSY` while a check waits or runs and `SOFTWARE_STACK_CHECK_PAUSED`
+    while the task is paused, and is audited. The rows' package names and what each is used for
+    come only with that answer: no file of the web app carries them, so the list cannot be read
+    before signing in (the 40 logo marks, in their own lazily loaded file, are all a visitor could
+    fetch).
+  - **How it stays current.** What is installed comes with the build and the running servers
+    (Node.js, npm, MongoDB, Redis; Chromium and ClamAV from the worker), so a deploy shows at once.
+    Latest releases, advisories and support dates come from a worker check of `registry.npmjs.org`,
+    `pypi.org` and `endoflife.date` (task `platform.softwareStack.check`): nightly at 01:20 UTC, two
+    minutes after a deploy whose manifest the last check did not see, and on «فحص الآن». Pausing
+    the task is the off switch for all three; only an operator's run-now on it still runs. Only
+    names and versions are sent, under a per-call outbound policy, each call with its own deadline,
+    body cap and one retry, each host on its own lanes so one that does not answer cannot starve
+    the others; every list an answer carries is capped, and an advisory's range is matched whole.
+    Each run is stored in `software_stack_checks` (90 days); a finished check refreshes open pages
+    (`platform.softwareStack`). Anything the newest check did not cover reads «لم يُفحص», never an
+    older answer, and a source that does not answer is named on the page.
+  - **The manifest.** `scripts/gen-software-stack.mjs` digests `package-lock.json`, the seven
+    `package.json` files, the OCR requirements and the Dockerfiles into
+    `software-stack.manifest.generated.json` (63.5 KB, committed). CI fails when it is stale
+    (`npm run check:software-stack`), and the api build regenerates it, so a deploy always bundles
+    the truth.
+  - **The catalog guard.** The catalog is data in contracts. A spec fails when a declared
+    dependency has no row (or two), when a row names a package no manifest declares, when a new
+    `package.json` appears, or when a development tool is declared as shipped; the contracts spec
+    fails when a row has no purpose sentence in either language, and the web i18n spec when a
+    purpose turns up in the always-loaded translations. A new dependency cannot ship without its
+    row.
+  - **Facts the page states as they are** (their fixes are separate changes): `pino-http` and
+    `@fontsource/jetbrains-mono` are declared and imported nowhere; `@types/qrcode` is in the api's
+    `dependencies`. New dependencies: `semver` (api) and `simple-icons` 16.39.0 (web).
+  - **The scheduler** hands each task its job's payload, so a task its own feature also queues can
+    tell those runs from the schedule and a run-now. Existing tasks ignore it.
+
 - **«مسؤولو المواقف», part 5 of 5: the officer's page «تحديد موقف الموظفين», and the morning
   reminder** ([design](docs/12-planning/attendance-status-officers-design.md) §4.7, §4.9, §4.10, §10
   PR 5). The owner, 2026-12-13: «وطبعاً لما يتضاف شخص كمسئول مجموعة هو بس اللى يظهرله صفحة تحديد موقف

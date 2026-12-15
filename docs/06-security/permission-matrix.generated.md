@@ -30,6 +30,7 @@ synced to the DB registry at boot (Review R18).
 | `scheduledTask` | platform | ● |  |  |  |  |  |  |  | `scheduledTask.manage` |
 | `section` | platform | ● | ● | ● | ● |  |  |  |  |  |
 | `setting` | platform | ● |  | ● |  |  |  |  |  |  |
+| `softwareStack` | platform | ● |  |  |  |  |  |  |  | `softwareStack.check` |
 | `user` | platform | ● | ● | ● | ● | ● |  |  |  | `user.resetPassword`, `user.manageSessions` ⚠️ break-glass, `user.setupLink` ⚠️ break-glass |
 
-Total permissions: **69**
+Total permissions: **71**

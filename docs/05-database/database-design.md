@@ -173,6 +173,42 @@ sealed ref bound to the document (`platform_messaging_config:<id>:smsToken`): ne
 logged or audited, re-wrapped nightly by `platform.messaging.rotateSmsTokenKey`. `lastTest` is
 written outside the versioned path, so a test never makes the next save stale.
 
+### software_stack_checks  *(software stack — /system/stack)*
+```jsonc
+// One run of the software check behind «البرمجيات والإصدارات»: the RAW facts the worker gathered
+// from the npm registry, PyPI and endoflife.date — never a verdict. The page computes its statuses
+// when it is read, from the newest run, the manifest bundled with the build and live probes
+// (docs/12-planning/system-stack-page.md §1d, §2). System-written; never edited or soft-deleted,
+// so no base fields.
+{ "startedAt": "…", "finishedAt": "…",
+  "requestedBy": "userId|null",            // «فحص الآن»; null: the nightly run, or after a deploy
+  "manifestHash": "8207f8f123fbd3e7",      // the manifest this run checked ("versions changed")
+  "worker": { "node": "22.…", "chromium": "…|null", "chromiumConfigured": true,
+              "clamav": "…|null", "clamavConfigured": false },
+  "sources": { "npmRegistry|npmAdvisories|pypi|endoflife":
+               { "asked": 0, "answered": 0, "failed": 0, "lastError": "timeout|…|null" } },
+  "latest": [{ "ecosystem": "npm|pypi", "name": "express", "version": "5.3.0|null",
+               "latestDeprecated": false, "installedVersion": "4.22.3",
+               "installedDeprecated": false, "yanked": false, "error": null }],
+  "advisories": [{ "ecosystem": "npm|pypi", "package": "…", "version": "…",   // matching only
+                   "id": "GHSA-…", "aliases": [], "title": "≤ 300 chars",
+                   "severity": "critical|high|unrated|moderate|low",
+                   "url": "https, advisory hosts only|null", "range": "≤ 300 chars|null",
+                   "fixedIn": [] }],          // ≤ 20 aliases and fixed versions; ≤ 50 a package,
+                                              // ≤ 1,000 a run (worst first)
+  "checked": ["npm:express@4.22.3", "pypi:Pillow@11.1.0"],  // pairs an advisory source answered
+  "eol": [{ "product": "nodejs", "error": null,
+            "releases": [{ "cycle": "22", "eolFrom": "2027-04-30", "isEol": false,
+                           "isLts": true, "latest": "22.…" }] }],   // ≤ 200 lines a product
+  "expiresAt": "TTL index" }               // finishedAt + SOFTWARE_STACK_HISTORY_DAYS (90)
+```
+Indexes: `ix_finishedAt` (`{ finishedAt: -1 }`, the page reads the newest) and `ttl_expiresAt` (90
+days). About 60 KB a run, so about 5 MB at the limit; the caps on every list keep one run under a
+few MB whatever a source sends, far from the 16 MB document limit. Not audited (a «فحص الآن» request
+is, on `platform.softwareStack`). While production index sync is in `report` mode neither index
+exists: nothing expires (about 60 KB a day) and the newest-first read scans a few hundred documents,
+which is harmless until `INDEX_SYNC_MODE=apply` builds them.
+
 ### permissions / roles / role_assignments  *(rbac)*
 ```jsonc
 // permissions — synced from code at boot; read-only at runtime

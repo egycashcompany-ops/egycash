@@ -23,8 +23,17 @@ export interface KeyValueCache {
    * gets the value. What a single-use challenge needs — a get then a del would let both win.
    */
   take(key: string): Promise<string | null>;
+  /**
+   * The server's version as its `INFO server` reports it (Redis or Valkey), for the software page
+   * (/system/stack). Null when it cannot be read — never throws. The in-memory cache has none.
+   */
+  serverVersion(): Promise<string | null>;
   close(): Promise<void>;
 }
+
+/** Pure: `redis_version:7.2.4` (or Valkey's `valkey_version:`) out of an `INFO server` reply. */
+export const parseServerVersion = (info: string): string | null =>
+  /^(?:redis_version|valkey_version):(\S+)/m.exec(info)?.[1] ?? null;
 
 /** Compare-and-delete in one step, so a lease that expired and was retaken is never dropped. */
 const DEL_IF_VALUE_SCRIPT =
@@ -81,6 +90,14 @@ class RedisCache implements KeyValueCache {
 
   async take(key: string): Promise<string | null> {
     return this.client.getdel(key);
+  }
+
+  async serverVersion(): Promise<string | null> {
+    try {
+      return parseServerVersion(await this.client.info('server'));
+    } catch {
+      return null;
+    }
   }
 
   async close(): Promise<void> {
@@ -149,6 +166,11 @@ export class MemoryCache implements KeyValueCache {
     const value = this.live(key)?.value ?? null;
     this.store.delete(key);
     return value;
+  }
+
+  /** No server behind it — the software page reads Redis as "version not reported". */
+  async serverVersion(): Promise<string | null> {
+    return null;
   }
 
   async close(): Promise<void> {

@@ -4,7 +4,14 @@ import { once } from 'node:events';
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net';
 import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ClamdError, parseClamdReply, pingClamd, scanStreamWithClamd } from './clamd';
+import {
+  ClamdError,
+  clamdVersion,
+  parseClamdReply,
+  parseClamdVersion,
+  pingClamd,
+  scanStreamWithClamd,
+} from './clamd';
 
 type Behaviour = 'scan' | 'hang' | 'error' | 'close' | 'early';
 
@@ -34,6 +41,10 @@ const fakeClamd = async (behaviour: Behaviour): Promise<{ server: Server; port: 
         buffered = buffered.subarray(nul + 1);
         if (command === 'zPING') {
           answer('PONG\0');
+          return;
+        }
+        if (command === 'zVERSION') {
+          answer('ClamAV 1.4.1/27470/Sat Dec 13 09:24:02 2026\0');
           return;
         }
         if (behaviour === 'hang') return;
@@ -103,6 +114,21 @@ describe('pingClamd', () => {
   it('is true for a daemon that answers PONG and false for one that is not there', async () => {
     expect(await pingClamd(await daemon())).toBe(true);
     expect(await pingClamd({ host: '127.0.0.1', port: 1, timeoutMs: 500 })).toBe(false);
+  });
+});
+
+describe('clamdVersion', () => {
+  it('reads the engine version out of the VERSION reply', () => {
+    expect(parseClamdVersion('ClamAV 1.4.1/27470/Sat Dec 13 09:24:02 2026\0')).toBe('1.4.1');
+    expect(parseClamdVersion('ClamAV 1.0.7')).toBe('1.0.7');
+    expect(parseClamdVersion('UNKNOWN COMMAND')).toBeNull();
+  });
+
+  it('asks a daemon that answers, and is null when none is configured or none is there', async () => {
+    const { host, port } = await daemon();
+    expect(await clamdVersion({ host, port })).toBe('1.4.1');
+    expect(await clamdVersion(null)).toBeNull();
+    expect(await clamdVersion({ host: '127.0.0.1', port: 1 })).toBeNull();
   });
 });
 

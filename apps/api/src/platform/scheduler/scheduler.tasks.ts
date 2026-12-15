@@ -2,12 +2,14 @@
 // (Sprint 3.2). Declarations are aggregated here — as with `platform.rbac.expiringAssignments`
 // below — rather than each feature importing the scheduler back, which would create an
 // audit ⇄ scheduler import cycle (scheduler already imports `auditService` from `../audit`).
+import { SOFTWARE_STACK_TASK_KEY } from '@ecms/contracts';
 import { logger } from '../../infrastructure/logging/logger';
 import { relayOutbox } from '../kernel/event-bus';
 import { rbacService } from '../rbac';
 import { runActivityRetention, runSecuritySignalDetection } from '../audit';
 import { rescanPendingFiles, RESCAN_AFTER_MINUTES } from '../files';
 import { rotateSmsTokenKey } from '../messaging/sms-token-rotation';
+import { runSoftwareStackTask } from '../software-stack';
 import { userService } from '../users';
 import { schedulerService } from './scheduler.service';
 
@@ -103,6 +105,25 @@ export const registerPlatformScheduledTasks = (): void => {
     ownerService: 'messaging',
     handler: async () => {
       await rotateSmsTokenKey();
+    },
+  });
+
+  // «البرمجيات والإصدارات» (/system/stack) — the installed software against the npm registry, npm's
+  // advisories, PyPI and endoflife.date. The same task runs on «فحص الآن» and once after a deploy
+  // that changed the manifest (software-stack.check.ts); those two jobs say so in their payload, and
+  // while the task is paused they are skipped. A run-now here (`{}`) is the deliberate exception.
+  schedulerService.declareTask({
+    key: SOFTWARE_STACK_TASK_KEY,
+    description:
+      'Check installed software against the npm registry, npm advisories, PyPI and endoflife.date',
+    // Nightly, quiet in Cairo: 03:20 in winter (UTC+2), 04:20 in summer (UTC+3). Cron is UTC
+    // (RK-13); clear of 02:30 automation, 02:45 ATM, 02:50 SMS key and 03:00 audit retention.
+    cron: '20 1 * * *',
+    ownerService: 'software-stack',
+    // Tomorrow's run and «فحص الآن» are the retry; a retry would only meet the same outage.
+    retry: false,
+    handler: async (payload) => {
+      await runSoftwareStackTask(payload);
     },
   });
 };

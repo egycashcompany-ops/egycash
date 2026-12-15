@@ -353,6 +353,14 @@ const EnvSchema = z.object({
   CHROMIUM_PATH: z.string().default(''),
 
   /**
+   * Set BY NPM, never by an operator: `npm run` puts `npm/10.9.2 node/v22.… linux x64 …` here for
+   * the script it starts, and Railway starts the api with `npm run start -w apps/api`. The software
+   * page (/system/stack) reads the npm version out of it. Empty when the process was started
+   * without npm (`node dist/server.js` by hand): the page then says the version was not reported.
+   */
+  npm_config_user_agent: z.string().default(''),
+
+  /**
    * Accounts confined to the HR module (see `hr-only-access.ts`): comma-separated EMAILS or
    * USERNAMES — the two identifiers this system holds unique.
    *

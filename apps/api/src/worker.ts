@@ -8,6 +8,7 @@ import { closeQueues, startWorkers } from './infrastructure/queue/jobs';
 import { bootPlatform } from './platform/kernel/bootstrap';
 import { startAuditIndexBuild } from './platform/audit';
 import { schedulerService } from './platform/scheduler';
+import { startSoftwareStackCheckAfterDeploy } from './platform/software-stack';
 import { moduleManifests } from './modules';
 import { startAccidentsClearGoLive } from './modules/fleet/go-live/accidents-clear';
 import { startViolationsRestoreGoLive } from './modules/fleet/go-live/violations-restore';
@@ -52,6 +53,9 @@ const main = async (): Promise<void> => {
 
   const workers = startWorkers();
   await schedulerService.startSchedules();
+  // «البرمجيات والإصدارات» — a deploy whose manifest the last check did not see gets one check two
+  // minutes out. Fire-and-forget; the worker only, since only the worker runs the check.
+  startSoftwareStackCheckAfterDeploy();
   logger.info({ queues: workers.map((w) => w.name) }, 'worker running');
 
   const shutdown = (signal: string): void => {

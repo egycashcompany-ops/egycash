@@ -41,6 +41,7 @@ import { buildMeRouter } from './platform/me';
 import { buildPresenceRouter } from './platform/presence';
 import { buildFeatureFlagsRouter, buildSettingsRouter } from './platform/settings';
 import { buildMessagingRouter } from './platform/messaging';
+import { buildSoftwareStackRouter } from './platform/software-stack';
 import {
   buildActivityLogsRouter,
   buildAuditLogsRouter,
@@ -258,6 +259,8 @@ export const buildApp = (): Express => {
   api.use('/platform/notifications', buildNotificationsRouter());
   api.use('/platform/notification-preferences', buildNotificationPreferencesRouter());
   api.use('/platform/push', buildPushRouter());
+  // «البرمجيات والإصدارات» — the software the system runs, its versions and known advisories.
+  api.use('/platform/software-stack', buildSoftwareStackRouter());
 
   // Layer 2 modules mount under /api/v1/<module-id> from their manifests.
   for (const manifest of getRegisteredModules()) {

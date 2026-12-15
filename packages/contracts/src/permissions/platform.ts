@@ -61,6 +61,34 @@ export const activeUserPermissions = declarePermissions(
   'platform.active-users',
 );
 
+/**
+ * «البرمجيات والإصدارات» — every piece of software ECMS runs on, its versions and the advisories
+ * known against them.
+ *
+ * Its own resource: the list is the system's attack surface, a map of what to aim at, and nobody
+ * needs it to administer anything else. Read-only plus one action, `check`, which asks the worker
+ * to compare the installed versions with the public registries now rather than at night.
+ *
+ * Neither key is break-glass. `authorize()` notes a break-glass key on every pass, so every view
+ * of the page would raise the alarm; and the two roles that hold them by default, super-admin and
+ * platform-admin, already carry mandatory two-factor. A custom role given either key is not forced
+ * to two-factor — said in docs/12-planning/system-stack-page.md.
+ */
+export const softwareStackPermissions = declarePermissions(
+  P,
+  'softwareStack',
+  // The key's name reads «عرض البرمجيات والإصدارات».
+  { en: 'software and versions', ar: 'البرمجيات والإصدارات' },
+  ['view'],
+  [
+    {
+      action: 'check',
+      name: { en: 'Check versions and advisories now', ar: 'فحص الإصدارات والثغرات الآن' },
+    },
+  ],
+  'platform.stack',
+);
+
 export const rolePermissions = declarePermissions(
   P,
   'role',
@@ -306,6 +334,7 @@ export const approvalPermissions = declarePermissions(
 export const platformPermissions: PermissionDef[] = [
   ...userPermissions,
   ...activeUserPermissions,
+  ...softwareStackPermissions,
   ...rolePermissions,
   ...permissionRegistryPermissions,
   ...organizationPermissions,
@@ -330,11 +359,11 @@ export const platformPermissions: PermissionDef[] = [
 /**
  * The platform's administration surfaces.
  *
- * Fifteen, against eighteen resources — and the three without a page are the point of the design
- * rather than an omission: `file`, `fileCategory` and `scheduledTask` have no administration screen
- * at all and never have. Inventing a page for them would put a claim in the registry that no screen
- * honours, so their permissions carry `pageId: null` and group under Other / Unassigned until a
- * real surface exists to name.
+ * Nineteen, against twenty-two resources — and the three without a page are the point of the
+ * design rather than an omission: `file`, `fileCategory` and `scheduledTask` have no
+ * administration screen at all and never have. Inventing a page for them would put a claim in the
+ * registry that no screen honours, so their permissions carry `pageId: null` and group under
+ * Other / Unassigned until a real surface exists to name.
  *
  * `setting` left that list in P8, `notificationTemplate` in P10 and `auditLog`/`activityLog` in
  * P11, which is the rule working as intended in the other direction: the page is added by the
@@ -461,6 +490,13 @@ export const platformPages: PageDef[] = [
     name: { en: 'Activity log', ar: 'سجل النشاط' },
     route: '/system/activity',
     sortOrder: 150,
+  },
+  {
+    id: 'platform.stack',
+    moduleId: P,
+    name: { en: 'Software and versions', ar: 'البرمجيات والإصدارات' },
+    route: '/system/stack',
+    sortOrder: 160,
   },
   {
     id: 'platform.delegation',

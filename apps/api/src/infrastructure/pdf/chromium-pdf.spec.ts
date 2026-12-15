@@ -29,12 +29,17 @@ vi.mock('puppeteer-core', () => ({
         },
         pdf: async () => new Uint8Array([1, 2, 3]),
       };
-      return { newPage: async () => page, close: async () => void (h.closed += 1) };
+      return {
+        newPage: async () => page,
+        close: async () => void (h.closed += 1),
+        version: async () => 'HeadlessChrome/131.0.6778.85',
+      };
     },
   },
 }));
 
-const { PDF_ASSET_ORIGIN, renderPdfFromHtml } = await import('./chromium-pdf');
+const { PDF_ASSET_ORIGIN, chromiumVersion, chromiumVersionOf, renderPdfFromHtml } =
+  await import('./chromium-pdf');
 
 const ONE = `${PDF_ASSET_ORIGIN}/1`;
 const TWO = `${PDF_ASSET_ORIGIN}/2`;
@@ -66,5 +71,18 @@ describe('rendering a page whose photos come beside it', () => {
   it('leaves every other document as it was: nothing is intercepted', async () => {
     await renderPdfFromHtml('<p></p>');
     expect(h.intercepting).toBe(false);
+  });
+});
+
+describe('the Chromium version the software page shows', () => {
+  it('reads the version out of the browser product string', () => {
+    expect(chromiumVersionOf('HeadlessChrome/131.0.6778.85')).toBe('131.0.6778.85');
+    expect(chromiumVersionOf('Chrome/120.0.6099.109')).toBe('120.0.6099.109');
+    expect(chromiumVersionOf('unknown')).toBeNull();
+  });
+
+  it('launches, asks and closes the browser', async () => {
+    expect(await chromiumVersion()).toBe('131.0.6778.85');
+    expect(h.closed).toBe(1);
   });
 });

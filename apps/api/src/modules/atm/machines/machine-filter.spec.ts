@@ -65,6 +65,18 @@ describe('the list and summary queries', () => {
     );
     expect(() => ListAtmMachinesQuerySchema.parse({ codes: many(ATM_MACHINE_CODES_MAX + 1) })).toThrow();
   });
+
+  // 2026-12 DB review (DB-8): the list's own search box was unbounded and untrimmed.
+  it('trim the search and bound it, as the register’s search box', () => {
+    expect(ListAtmMachinesQuerySchema.parse({ search: '  mall ' }).search).toBe('mall');
+    expect(ListAtmMachinesQuerySchema.parse({ search: 'x'.repeat(100) }).search).toHaveLength(100);
+    expect(() => ListAtmMachinesQuerySchema.parse({ search: 'x'.repeat(101) })).toThrow();
+    expect(() => AtmMachinesSummaryQuerySchema.parse({ search: 'x'.repeat(101) })).toThrow();
+    // The bound is on the trimmed text.
+    expect(
+      ListAtmMachinesQuerySchema.parse({ search: ` ${'x'.repeat(100)} ` }).search,
+    ).toHaveLength(100);
+  });
 });
 
 describe('the clauses', () => {
@@ -106,6 +118,31 @@ describe('the clauses', () => {
       { bankName: [] },
     );
     expect(none).toEqual([{ bankName: { $in: [] } }]);
+  });
+
+  // 2026-12 DB review (DB-8): the search box went into `$regex` as a pattern — «(» answered 500,
+  // «.*» listed every machine.
+  it('takes the list’s search box literally too, over the code and the name', () => {
+    const typed = (search: string) =>
+      machineFilterClauses(AtmMachinesSummaryQuerySchema.parse({ search }), {});
+    expect(typed('Mall (East')).toEqual([
+      {
+        $or: [
+          { machineCode: { $regex: 'Mall \\(East', $options: 'i' } },
+          { name: { $regex: 'Mall \\(East', $options: 'i' } },
+        ],
+      },
+    ]);
+    for (const search of ['(', '[', '*', '.*']) {
+      const [clause] = typed(search) as [
+        { $or: [unknown, { name: { $regex: string; $options: string } }] },
+      ];
+      const pattern = new RegExp(clause.$or[1].name.$regex, clause.$or[1].name.$options);
+      expect(pattern.test(`SYN ${search} 1`), search).toBe(true);
+      expect(pattern.test('SYN Mall East 3'), search).toBe(false);
+    }
+    // Only spaces: no clause at all.
+    expect(typed('   ')).toEqual([]);
   });
 
   it('asks nothing of an unnarrowed list, and takes typed text literally', () => {

@@ -27,7 +27,17 @@
 // since OD-1c. So do the open boards' board-order indexes (`ix_open_board`, `ix_branch_open_board`)
 // since the boards' work-day floor (2026-12-09): they hold every open row of every day, and kept
 // beside the day-keyed ones that replace them the planner would read a large board through them,
-// hidden backlog and all (shared/open-board-index.ts). Dropping an index removes no document.
+// hidden backlog and all (shared/open-board-index.ts). So does the register's sparse
+// `ix_combination_keyId` (2026-12): the rotation sweep's `$ne` could never use it, and the partial
+// `ix_sealed_combination_key` replaces it (register.model.ts). Dropping an index removes no document.
+//
+// The drops run BEFORE the builds, at every api and worker boot. On a deploy the pre-deploy sync
+// (`db:sync-indexes`, in apply mode) builds a replacement before the api boots, but the worker has
+// no pre-deploy step and may boot first: it then drops the old index and builds the new one
+// straight after. That order is acceptable only while the old index serves nothing the new one
+// does not, as with the register's sweep index, which served nothing at all. An api and a worker
+// booting together may both try one drop; the later one finds the index gone (IndexNotFound) and
+// takes it as dropped, not as a failure.
 //
 // The machine map's three collections joined the first group (docs/12-planning/atm-map-zones.md
 // §3.4): their keys are ids, never a K or S value, and building them here also brings each one into
@@ -70,7 +80,7 @@ import { logger } from '../../infrastructure/logging/logger';
 import { AtmMachineModel } from './machines/machine.model';
 import { AtmRefLabelModel } from './catalogs/ref-label.model';
 import { AtmBankModel } from './catalogs/bank.model';
-import { AtmRegisterEntryModel } from './register/register.model';
+import { AtmRegisterEntryModel, RETIRED_REGISTER_INDEX_NAMES } from './register/register.model';
 import { AtmRegisterImportRunModel } from './register/import/register-import-run.model';
 import { AtmReplenishmentModel } from './replenishments/replenishment.model';
 import { AtmMaintenanceModel } from './maintenances/maintenance.model';
@@ -115,10 +125,11 @@ export interface AtmIndexedModel {
  * The indexes a collection must not carry any more — the open-operation rule's any-day form on the
  * two operation logs (OD-1a), and its per-day form on each (replenishments OD-1b, maintenance
  * OD-1c); and on both, the board-order indexes the work-day floor replaced with day-keyed ones
- * (2026-12-09, shared/open-board-index.ts). Read by collection name, so the list below stays one
- * list.
+ * (2026-12-09, shared/open-board-index.ts); and on the register, the sparse sweep index the
+ * partial one replaced (2026-12). Read by collection name, so the list below stays one list.
  */
 const retiredIndexes = (collection: string): readonly string[] => {
+  if (collection === AtmRegisterEntryModel.collection.name) return RETIRED_REGISTER_INDEX_NAMES;
   if (collection === AtmReplenishmentModel.collection.name) {
     return [...RETIRED_OPEN_OPERATION_INDEX_NAMES.replenishment, ...RETIRED_OPEN_BOARD_INDEX_NAMES];
   }
@@ -156,7 +167,12 @@ export const atmIndexedModels = (): AtmIndexedModel[] => [
       AtmStandingCrewModel,
       AtmStandingCrewHeadModel,
     ] as unknown as Model<never>[]
-  ).map((model) => ({ collection: model.collection.name, model, rowsInLog: true })),
+  ).map((model) => ({
+    collection: model.collection.name,
+    model,
+    rowsInLog: true,
+    retired: retiredIndexes(model.collection.name),
+  })),
   ...(
     [
       AtmReplenishmentModel,
@@ -272,6 +288,11 @@ export const migrateAtmIndexes = async (): Promise<AtmIndexMigrationResult> => {
         result.dropped.push({ collection, index: name });
         logger.info({ collection, index: name }, 'atm: retired index dropped');
       } catch (error) {
+        // IndexNotFound (27): the api or the worker, booting beside this one, dropped it first.
+        if ((error as { code?: unknown } | null)?.code === 27) {
+          present.delete(name);
+          continue;
+        }
         logger.warn(
           { collection, index: name, reason: redactedErrorText(error) },
           'atm: retired index not dropped',

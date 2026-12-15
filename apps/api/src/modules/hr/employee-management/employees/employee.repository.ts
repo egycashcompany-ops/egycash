@@ -83,6 +83,16 @@ export const IDENTITY_FACT_FIELDS =
   'sectionId personal.nationalId personal.birthDate personal.education.level ' +
   'personal.military.status';
 
+/** What a list row's label prints (`employeeLabelMap`): the code and the Arabic name, no more. */
+export const LABEL_FIELDS = 'code personal.fullNameAr';
+
+/**
+ * The daily sheet's register in code order, numbers compared as numbers: `9910099` before
+ * `9910100`, `EX-9` before `EX-10`. The same ICU rule the read once asked the database for (the
+ * `en` collation with `numericOrdering`), applied in memory instead; see `listAllForSheet`.
+ */
+const numericCodeOrder = new Intl.Collator('en', { numeric: true });
+
 class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   constructor() {
     super(EmployeeModel, {
@@ -541,6 +551,24 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     return this.model
       .find({ _id: { $in: valid.map((id) => new Types.ObjectId(id)) } })
       .select(IDENTITY_FACT_FIELDS)
+      .lean<EmployeeDoc[]>()
+      .exec();
+  }
+
+  /**
+   * The same people as `findByIdsSystem`, carrying only `fields`: by default the two a list row's
+   * label prints (`LABEL_FIELDS`). Every HR list page asks for one batch of these, and whole
+   * records would be decoded to print a code and a name.
+   */
+  async findLabelsByIdsSystem(
+    ids: string[],
+    fields: string = LABEL_FIELDS,
+  ): Promise<EmployeeDoc[]> {
+    const valid = ids.filter((id) => Types.ObjectId.isValid(id));
+    if (valid.length === 0) return [];
+    return this.model
+      .find({ _id: { $in: valid.map((id) => new Types.ObjectId(id)) } })
+      .select(fields)
       .lean<EmployeeDoc[]>()
       .exec();
   }
@@ -1035,7 +1063,26 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
    *
    * `cap` is a guard against a filter nobody meant — every branch at once — not an expected limit,
    * and it is applied as a `limit` so an enormous company degrades by truncating rather than by
-   * exhausting memory. The caller passes the sheet's own cap so the two cannot drift.
+   * exhausting memory. The caller passes the sheet's own cap so the two cannot drift. The database
+   * is asked for no order (below), so a read that reached the cap would keep an ARBITRARY set of
+   * people, not the first ones by code, and the sheet and its summary could even keep different
+   * ones. At the cap the sheet is wrong whichever rows go; the cap (`SHEET_CAP`, 10,000) sits far
+   * above any real company (about 1,755 employed) so that it is never reached.
+   *
+   * IN CODE ORDER, PUT IN ORDER HERE RATHER THAN BY THE DATABASE, and with no collation. Code order
+   * compares numbers as numbers (`9910099` before `9910100`), which a plain `find` gets only from
+   * the `en`/`numericOrdering` collation — and an index serves a string bound or a string sort only
+   * under its own, simple, collation. So the database read every non-deleted employee in reach,
+   * the exited included, and sorted them in memory, twice a sheet and once per date of the CSV
+   * (Atlas Performance Advisor, 2026-12-14). `sort({ code: 1 })` without the collation is no
+   * better: the planner answers it from `ux_code` and reads the whole registry. Unordered,
+   * `ix_list_status_hired` (all branches), `ix_branchId_status` (a branch) or
+   * `ix_sectionId_status` (a section) read the employed and nobody else
+   * (tests/integration/hr-advisor-indexes.spec.ts). The rows then go into the same order in
+   * memory, by the same ICU rule (`numericCodeOrder`). The screen and the CSV re-sort the resolved
+   * day anyway (`sortSheetRows`), but the arrival chart's roster (`rosterOf`) gives a tie to the
+   * roster it meets first, and that stays the lowest code's. Two codes the rule calls equal — it
+   * ignores leading zeros, so `0990001` and `990001` tie — fall back to plain text order.
    */
   async listAllForSheet(
     filter: EmployeeListFilter,
@@ -1048,17 +1095,16 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
       // The one authority for the hierarchy — the same filter every paged read is scoped by.
       this.scopeFilter(scope),
     ];
-    return (
-      this.model
-        .find({ $and: clauses })
-        // By code, which is the order the sheet shows and the order its pages are cut from.
-        // `numericOrdering` is what makes `9910099` sort before `9910100` on a plain `find`, without
-        // the derived numeric field the paged reads compute in an aggregation.
-        .sort({ code: 1 })
-        .collation({ locale: 'en', numericOrdering: true })
-        .limit(cap)
-        .lean<EmployeeDoc[]>()
-        .exec()
+    // No `.sort()` and no `.collation()` — see above.
+    const employees = await this.model
+      .find({ $and: clauses })
+      .limit(cap)
+      .lean<EmployeeDoc[]>()
+      .exec();
+    return employees.sort(
+      (a, b) =>
+        numericCodeOrder.compare(a.code, b.code) ||
+        (a.code < b.code ? -1 : a.code > b.code ? 1 : 0),
     );
   }
 

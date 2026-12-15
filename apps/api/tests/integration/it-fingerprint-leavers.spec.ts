@@ -330,6 +330,31 @@ describe('the check is rebuilt from the machines, every time', () => {
     expect(row?.employee).toMatchObject({ code: '1009001', status: 'exited' });
   });
 
+  it('names the person an id is mapped to now, not the one HR unmapped it from', async () => {
+    // The enrolment read takes every state, soft-deleted rows included, keyed last-wins, and relies
+    // on the order the collection gives it: the unmapped row was written first. A non-partial
+    // `{ deviceId, isDeleted, … }` index would serve that read live rows first and hand the id
+    // back to the person it was taken from (`ix_device_list` is partial for this reason).
+    const before = await mkEmployee({ code: '1009041', nameAr: 'موظف سابق', status: 'active' });
+    const now = await mkEmployee({
+      code: '1009042',
+      nameAr: 'موظف حالي',
+      status: 'exited',
+      exitDays: 200,
+    });
+    await enrol(before, '4841');
+    await AttendanceEnrollmentModel.updateOne(
+      { employeeId: before },
+      { $set: { isDeleted: true, deletedAt: new Date() } },
+    ).exec();
+    await enrol(now, '4841');
+    await sendPeople(agent, SRV, [{ id: '4841', name: 'موظف حالي' }]);
+
+    const row = await rowOf('4841');
+    expect(row).toMatchObject({ group: 'leaver', matchedBy: 'enrollment' });
+    expect(row?.employee).toMatchObject({ code: '1009042' });
+  });
+
   it('matches by the pad-to-7 code rule when no enrolment says otherwise', async () => {
     await mkEmployee({ code: '1009002', nameAr: 'هاني مرسي', status: 'exited', exitDays: 150 });
     await sendPeople(agent, SRV, [{ id: '1009002', name: 'هاني مرسي' }]);

@@ -209,6 +209,21 @@ const registerEntrySchema = new Schema<AtmRegisterEntryDoc>(
   baseSchemaOptions,
 );
 
+/**
+ * The entries with a sealed combination: `ix_sealed_combination_key`'s partial filter, and the
+ * rotation sweep's own condition (register.repository.ts), so the two cannot drift apart. MongoDB
+ * uses a partial index only for a query that implies its filter. `$type: 'object'`, not
+ * `$ne: null`: a partial filter cannot say `$ne` (database-design.md §1.3), and every write stores
+ * a `secretRefSchema` subdocument or null. A fresh object per call: Mongoose keeps the options it
+ * is handed.
+ */
+export const sealedCombinationFilter = (): { safeCombination: { $type: 'object' } } => ({
+  safeCombination: { $type: 'object' },
+});
+
+/** Indexes this collection must not carry any more, dropped by name at boot (atm-indexes.ts). */
+export const RETIRED_REGISTER_INDEX_NAMES: readonly string[] = ['ix_combination_keyId'];
+
 // Exact names — `atm-indexes.ts` builds these at boot (DEC-26) and the import relies on them.
 //
 // D6: one OPEN period per machine code, company-wide — the mail matcher needs exactly one active
@@ -240,6 +255,17 @@ registerEntrySchema.index(
   { branchId: 1, dataIncomplete: 1 },
   { name: 'ix_incomplete', partialFilterExpression: { dataIncomplete: true } },
 );
+// The entry list as it opens (DEC-21: no sort asked for, so `createdAt` ascending with `_id` closing
+// it, `BaseRepository.list`), its total, and the CSV export's cursor (register-export.ts), for a
+// company-wide reader, whose filter is `{ isDeleted: false }` alone. Without it each page sorted the
+// whole live register in memory, the total read every entry, and the export sorted everything before
+// its first row (Atlas Performance Advisor, suggestion 12). `isDeleted` leads although every key
+// holds false: the total names no other field, and an index whose leading key the query does not
+// name is not considered for it. A branch reader keeps its branch-led indexes where they win.
+registerEntrySchema.index(
+  { isDeleted: 1, createdAt: 1, _id: 1 },
+  { name: 'ix_live_created', partialFilterExpression: { isDeleted: false } },
+);
 registerEntrySchema.index({ branchId: 1, machineCode: 1 }, { name: 'ix_branch_code' });
 // Coupling: "does another open entry still hold this master?" (register-coupling.ts).
 registerEntrySchema.index({ machineId: 1, status: 1 }, { name: 'ix_machine_status' });
@@ -252,10 +278,16 @@ registerEntrySchema.index(
     partialFilterExpression: { importRow: { $type: 'number' } },
   },
 );
-// The rotation sweep (DEC-33): "every combination not on the current key".
+// The rotation sweep (DEC-33): "every sealed combination not on the current key", deleted entries
+// included. Partial on the entries that HAVE one, which the sweep names (`sealedCombinationFilter`).
+// It replaces the sparse `ix_combination_keyId`, which a `$ne` can never use (a `$ne` also matches
+// an entry with no key, which a sparse index leaves out). With that one the sweep read the whole
+// register every night, nights with nothing to rotate included. Atlas Performance Advisor
+// (suggestion 10).
+// The boot drops the old name (`RETIRED_REGISTER_INDEX_NAMES`).
 registerEntrySchema.index(
   { 'safeCombination.keyId': 1 },
-  { name: 'ix_combination_keyId', sparse: true },
+  { name: 'ix_sealed_combination_key', partialFilterExpression: sealedCombinationFilter() },
 );
 
 export const AtmRegisterEntryModel = model<AtmRegisterEntryDoc>(

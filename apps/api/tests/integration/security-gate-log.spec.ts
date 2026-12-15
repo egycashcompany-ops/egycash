@@ -311,6 +311,32 @@ describe('«حركة الزوار» — one row, opened and closed (§5.4)', () 
     const res = await openVisit(readerToken, { visitorName: 'زائر', branchId: String(BRANCH) });
     expect(res.status).toBe(403);
   });
+
+  // 2026-12 DB review (DB-8): `search` went to `$regex` as a pattern.
+  it('searches a visitor’s name as typed — a bracket, a star or a dot is a character', async () => {
+    for (const visitorName of [
+      'زائر (مقاول) ١',
+      'زائر مقاول ٢',
+      'SYN Visitor.One',
+      'SYN VisitorXOne',
+    ]) {
+      const res = await openVisit(token, { visitorName, branchId: String(BRANCH) });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+    }
+    const found = async (search: string): Promise<string[]> => {
+      const res = await visits(token, { search });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return meta<SecurityVisitorVisitDto[]>(res)
+        .data.map((v) => v.visitorName)
+        .sort();
+    };
+    expect(await found('(مقاول')).toEqual(['زائر (مقاول) ١']); // was 500
+    expect(await found('[')).toEqual([]); // was 500
+    expect(await found('*')).toEqual([]); // was 500
+    expect(await found('.*')).toEqual([]); // was every visit
+    expect(await found('visitor.one')).toEqual(['SYN Visitor.One']); // was both
+    expect(await found('(مقاول) 1')).toEqual(['زائر (مقاول) ١']); // a digit in any set
+  });
 });
 
 describe('«حركة الأجهزة» — «تحت الإصلاح» is a query, not a state (§9 Q5)', () => {
@@ -420,6 +446,32 @@ describe('«حركة الأجهزة» — «تحت الإصلاح» is a query, 
       version: data<SecurityEquipmentMovementDto>(first).version,
     });
     expect(again.status).toBe(422);
+  });
+
+  // 2026-12 DB review (DB-8): `search` went to `$regex` as a pattern.
+  it('searches the equipment’s name as typed, and a digit in any set', async () => {
+    for (const equipmentName of ['شاشة (عرض) ٢٤ بوصة', 'شاشة عرض 24 بوصة']) {
+      const res = await openMovement(token, {
+        equipmentName,
+        direction: 'in',
+        reason: 'توريد',
+        branchId: String(BRANCH),
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+    }
+    const found = async (search: string): Promise<string[]> => {
+      const res = await movements(token, { search });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return meta<SecurityEquipmentMovementDto[]>(res)
+        .data.map((m) => m.equipmentName)
+        .sort();
+    };
+    expect(await found('(عرض')).toEqual(['شاشة (عرض) ٢٤ بوصة']); // was 500
+    expect(await found('[')).toEqual([]); // was 500
+    expect(await found('*')).toEqual([]); // was 500
+    expect(await found('.*')).toEqual([]); // was every movement
+    // «24» finds «٢٤» as well as itself.
+    expect(await found('24 بوصة')).toEqual(['شاشة (عرض) ٢٤ بوصة', 'شاشة عرض 24 بوصة']);
   });
 });
 

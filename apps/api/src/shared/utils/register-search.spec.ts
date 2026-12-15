@@ -28,6 +28,22 @@ describe('registerSearchPattern', () => {
     expect(registerSearchPattern('dell')?.test('DELL Latitude')).toBe(true);
   });
 
+  it('builds a pattern from a bracket, a star or a dot and finds only that character', () => {
+    // As a pattern, «(», «[» and «*» made mongod refuse the query (500), and «.*» matched every
+    // row. «المواقف الأمنية» and both gate logs now read their search through this rule (DB review
+    // 2026-12).
+    expect(registerSearchPattern('(')?.test('a(b')).toBe(true);
+    expect(registerSearchPattern('(')?.test('ab')).toBe(false);
+    expect(registerSearchPattern('[')?.test('a[b')).toBe(true);
+    expect(registerSearchPattern('[')?.test('ab')).toBe(false);
+    expect(registerSearchPattern('*')?.test('a*b')).toBe(true);
+    expect(registerSearchPattern('*')?.test('ab')).toBe(false);
+    expect(registerSearchPattern('.*')?.test('anything')).toBe(false);
+    expect(registerSearchPattern('.*')?.test('a.*b')).toBe(true);
+    expect(registerSearchPattern('Mall (East)')?.test('Mall East')).toBe(false);
+    expect(registerSearchPattern('Mall (East)')?.test('ATM Mall (East)')).toBe(true);
+  });
+
   it('matches an employee code typed with its leading zeros', () => {
     // What Security's weapon register keys on — the code a guard is known by outside the system.
     expect(registerSearchPattern('9910026')?.test('9910026')).toBe(true);

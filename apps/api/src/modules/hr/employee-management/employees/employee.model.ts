@@ -586,6 +586,20 @@ employeeSchema.index(
   { isDeleted: 1, status: 1, hiredAt: -1, _id: -1 },
   { name: 'ix_list_status_hired' },
 );
+// «التعيينات» (`HiredEmployeesPage`) and the employee pickers — payroll's bulk distribution, a new
+// contract, the employee-file and hiring-document searches, the exit dialog's reassignment — for a
+// reader scoped to a branch or a reach of branches: `listEmployees` with no `sortBy`, so
+// `BaseRepository.list` orders `{ createdAt: -1, _id: -1 }` inside `isDeleted: false` and the
+// branch. Without it each page fetched the whole branch and sorted it in memory, and the total
+// beside it fetched every row to look at `isDeleted`; with it a page is read in order and cut, and
+// a total with no other filter is counted from the keys. `_id` closes the keys because `list()`
+// always appends it — an index that stops at `createdAt` (`ix_status_createdAt`) never gives the
+// order. An organization-wide reader of the same list still sorts in memory (Atlas Performance
+// Advisor, 2026-12-14; tests/integration/hr-advisor-indexes.spec.ts).
+employeeSchema.index(
+  { isDeleted: 1, branchId: 1, createdAt: -1, _id: -1 },
+  { name: 'ix_list_branch_created' },
+);
 // How the person entered the registry: the two boot passes that ask for one origin or none
 // (`migrateEmployeesToRegistry` — `origin` missing; `migrateExternalEmployeeNumbers` — external),
 // «أخر كود للموظفين الخارجيين» (`findLastExternalCode`) and the list's origin filter. Each was a

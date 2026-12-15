@@ -201,7 +201,9 @@ const main = async (): Promise<void> => {
     process.exitCode = 1;
     return;
   }
-  await mongoose.connect(uri);
+  // Named to Atlas like every other process (`processAppName` in mongo.ts, which this tool does not
+  // import: it would pull in the env validation this tool avoids).
+  await mongoose.connect(uri, { appName: 'ecms-org-duplication-report' });
   try {
     const report = await run();
     // stdout, so `--json > file` and a pipe both work; diagnostics go to stderr.

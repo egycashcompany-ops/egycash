@@ -294,15 +294,21 @@ const recordDuplicates = async (
   return true;
 };
 
-/** How many documents a TTL index on a single date field would remove as soon as it is built. */
+/**
+ * How many documents a TTL index on a single date field would remove as soon as it is built (a
+ * partial one: only those its filter covers).
+ */
 const expiredNow = async (model: Model<never>, entry: IndexPlanEntry): Promise<number | null> => {
   const fields = Object.keys(entry.keys);
   const seconds = entry.options['expireAfterSeconds'];
   if (fields.length !== 1 || typeof seconds !== 'number') return null;
   const field = fields[0] as string;
   const cutoff = new Date(Date.now() - seconds * 1000);
+  const expired = { [field]: { $lt: cutoff } };
+  // A partial TTL index removes only the rows its filter covers.
+  const partial = entry.options['partialFilterExpression'] as Record<string, unknown> | undefined;
   return model.collection.countDocuments(
-    { [field]: { $lt: cutoff } },
+    partial === undefined ? expired : { $and: [partial, expired] },
     { maxTimeMS: SCAN_TIME_LIMIT_MS },
   );
 };

@@ -69,6 +69,7 @@ import {
 import { syncMasterAreaToEntries } from '../../src/modules/atm/register/register-coupling';
 import { rotateRegisterCombinationKeys } from '../../src/modules/atm/register/register-secrets';
 import { type AuthContext } from '../../src/shared/types';
+import { commandsOn, explainFind } from './helpers/explain-plan';
 
 // Scenario 24 watches the publisher's ONE output seam; everything still reaches the real emitter.
 vi.mock('../../src/infrastructure/realtime/socket-server', async (importOriginal) => {
@@ -821,6 +822,24 @@ describe('secrets (D3, DEC-7)', () => {
       expect(await auditRows('export', 'export')).not.toHaveLength(0);
     });
     expect((await call('get', '/atm/register/entries/export', reportToken)).status).toBe(403);
+  });
+
+  // Atlas Performance Advisor, suggestion 12 (2026-12-14): the export sorted the whole register
+  // before its first row. For a company-wide exporter the filter is the live rows alone, which only
+  // `ix_live_created` serves, so the plan is the same on this spec's few rows as on a full register
+  // (measured there in atm-advisor-indexes.spec.ts).
+  it('19b — EXPORT streams in DEC-21 order through ix_live_created, with no sort in memory', async () => {
+    let status = 0;
+    const sent = await commandsOn('atm_register_entries', async () => {
+      status = (await call('get', '/atm/register/entries/export', effOrgToken)).status;
+    });
+    expect(status).toBe(200);
+    const cursor = sent.find((c) => c.commandName === 'find' && c.command['sort'] !== undefined);
+    expect(cursor).toBeDefined();
+    const plan = await explainFind(AtmRegisterEntryModel.collection, cursor!);
+    expect(plan.indexes, plan.text).toEqual(['ix_live_created']);
+    expect(plan.sortsInMemory, plan.text).toBe(false);
+    expect(plan.stages, plan.text).not.toContain('COLLSCAN');
   });
 });
 

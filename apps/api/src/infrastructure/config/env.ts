@@ -232,6 +232,15 @@ const EnvSchema = z.object({
   INDEX_SYNC_MODE: z.enum(['report', 'apply']).default('report'),
   SENTRY_DSN: z.string().default(''),
   SLOW_QUERY_MS: zod3CoercedNumber().check(integer()).min(1).default(200),
+  /**
+   * The api's ceiling, in ms, on one database read (MongoDB `maxTimeMS`), set once the boot is
+   * done (`limitQueryTime`, server.ts). 0 turns it off. The worker and the CLIs never set it.
+   */
+  MONGO_QUERY_TIME_LIMIT_MS: zod3CoercedNumber()
+    .check(integer())
+    .min(0)
+    .max(600_000)
+    .default(30_000),
 
   /**
    * Single-service deployment (Railway guide): path of the built web bundle to serve

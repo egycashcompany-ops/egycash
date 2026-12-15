@@ -9,13 +9,40 @@ const world = vi.hoisted(() => ({
   departments: [] as Record<string, unknown>[],
   profiles: [] as { userId: string; displayName: { ar: string; en: string } }[],
   calls: { employees: 0, departments: 0, profiles: 0 },
+  /** The projection the employee read asked for. */
+  fields: null as string | null,
 }));
+
+/**
+ * A row as the database answers a projected read: `_id` and the paths asked for, nothing else. A
+ * field the projection leaves out comes back missing, and the printed refs below show it.
+ */
+const projected = vi.hoisted(
+  () =>
+    (doc: Record<string, unknown>, fields: string): Record<string, unknown> => {
+      const out: Record<string, unknown> = { _id: doc['_id'] };
+      for (const path of fields.split(' ')) {
+        const [head, leaf] = path.split('.') as [string, string | undefined];
+        if (leaf === undefined) {
+          if (head in doc) out[head] = doc[head];
+          continue;
+        }
+        const from = doc[head] as Record<string, unknown> | undefined;
+        if (from === undefined || !(leaf in from)) continue;
+        out[head] = { ...(out[head] as Record<string, unknown> | undefined), [leaf]: from[leaf] };
+      }
+      return out;
+    },
+);
 
 vi.mock('../../employee-management/employees', () => ({
   employeeRepository: {
-    findByIdsSystem: async (ids: readonly string[]) => {
+    findLabelsByIdsSystem: async (ids: readonly string[], fields: string) => {
       world.calls.employees += 1;
-      return world.employees.filter((e) => ids.includes(String(e['_id'])));
+      world.fields = fields;
+      return world.employees
+        .filter((e) => ids.includes(String(e['_id'])))
+        .map((e) => projected(e, fields));
     },
   },
 }));
@@ -44,6 +71,7 @@ const mona = new Types.ObjectId();
 
 beforeEach(() => {
   world.calls = { employees: 0, departments: 0, profiles: 0 };
+  world.fields = null;
   world.departments = [{ _id: security, name: { ar: 'الأمن', en: 'Security' } }];
   world.employees = [
     {
@@ -75,6 +103,16 @@ describe('employeeRefsOf', () => {
     });
     // A department this read cannot resolve is no department, not a blank one.
     expect(refs.get(String(mona))?.department).toBeNull();
+  });
+
+  it('asks for the four fields a ref prints, not the whole employee record', async () => {
+    await employeeRefsOf([String(ahmed)], 'ar');
+    expect(world.fields?.split(' ').sort()).toEqual([
+      'code',
+      'departmentId',
+      'personal.fullNameAr',
+      'personal.fullNameEn',
+    ]);
   });
 
   it('names the department in the reader’s language', async () => {

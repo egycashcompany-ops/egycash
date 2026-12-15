@@ -16,7 +16,11 @@ import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { orgScopeMatch } from '../../../shared/base/org-scope-match';
 import { type ScopeSelector } from '../../../shared/types';
-import { AtmRegisterEntryModel, type AtmRegisterEntryDoc } from './register.model';
+import {
+  AtmRegisterEntryModel,
+  sealedCombinationFilter,
+  type AtmRegisterEntryDoc,
+} from './register.model';
 
 /** The ONE match for every register read: entries, export, report. Finer scopes narrow to the branch. */
 export const registerScopeMatch = (s: ScopeSelector): Record<string, unknown> =>
@@ -136,8 +140,10 @@ class AtmRegisterEntryRepository extends BaseRepository<AtmRegisterEntryDoc> {
   }
 
   /**
-   * Rows whose sealed combination is not on `currentKeyId` — soft-deleted ones INCLUDED, because a
-   * deleted entry's ref still has to open after the old key leaves the ring (DEC-33).
+   * Rows whose sealed combination is not on `currentKeyId`, soft-deleted ones INCLUDED, because a
+   * deleted entry's ref still has to open after the old key leaves the ring (DEC-33). Read through
+   * `ix_sealed_combination_key`, whose condition the filter names: once a rotation is done, the
+   * read touches one key and no entry.
    */
   async listCombinationsNotOnKey(
     currentKeyId: string,
@@ -145,7 +151,7 @@ class AtmRegisterEntryRepository extends BaseRepository<AtmRegisterEntryDoc> {
   ): Promise<Pick<AtmRegisterEntryDoc, '_id' | '__v' | 'safeCombination'>[]> {
     return this.model
       .find(
-        { safeCombination: { $ne: null }, 'safeCombination.keyId': { $ne: currentKeyId } },
+        { ...sealedCombinationFilter(), 'safeCombination.keyId': { $ne: currentKeyId } },
         { safeCombination: 1, __v: 1 },
       )
       .limit(limit)

@@ -8,6 +8,7 @@ import { Types } from 'mongoose';
 import { type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
+import { registerSearchPattern } from '../../../shared/utils/register-search';
 import {
   SecurityEquipmentMovementModel,
   SecurityVisitorVisitModel,
@@ -57,6 +58,7 @@ class SecurityVisitorVisitRepository extends BaseRepository<SecurityVisitorVisit
     scope: ScopeSelector,
   ): Promise<Paginated<SecurityVisitorVisitDoc>> {
     const window = dayWindow(query.from, query.to);
+    const pattern = query.search === undefined ? null : registerSearchPattern(query.search);
     const filter: QueryFilter<SecurityVisitorVisitDoc> = {
       ...(query.branchId === undefined ? {} : { branchId: oid(query.branchId) }),
       ...(query.departmentId === undefined ? {} : { departmentId: oid(query.departmentId) }),
@@ -66,9 +68,8 @@ class SecurityVisitorVisitRepository extends BaseRepository<SecurityVisitorVisit
       ...(query.inside === undefined ? {} : { exitedAt: query.inside ? null : { $ne: null } }),
       ...(query.cardHeld === undefined ? {} : { cardHeld: query.cardHeld }),
       // Free text over the visitor's name only: a visitor has no code and no record of their own.
-      ...(query.search === undefined || query.search === ''
-        ? {}
-        : { visitorName: { $regex: query.search, $options: 'i' } }),
+      // The register rule: literally, a digit in any set (DB review 2026-12).
+      ...(pattern === null ? {} : { visitorName: pattern }),
     };
     return this.list({
       filter,
@@ -141,6 +142,7 @@ class SecurityEquipmentMovementRepository extends BaseRepository<SecurityEquipme
     scope: ScopeSelector,
   ): Promise<Paginated<SecurityEquipmentMovementDoc>> {
     const window = dayWindow(query.from, query.to);
+    const pattern = query.search === undefined ? null : registerSearchPattern(query.search);
     const filter: QueryFilter<SecurityEquipmentMovementDoc> = {
       ...(query.branchId === undefined ? {} : { branchId: oid(query.branchId) }),
       ...(query.departmentId === undefined ? {} : { departmentId: oid(query.departmentId) }),
@@ -154,9 +156,7 @@ class SecurityEquipmentMovementRepository extends BaseRepository<SecurityEquipme
         : query.out
           ? { direction: 'out', returnedAt: null }
           : { returnedAt: { $ne: null } }),
-      ...(query.search === undefined || query.search === ''
-        ? {}
-        : { equipmentName: { $regex: query.search, $options: 'i' } }),
+      ...(pattern === null ? {} : { equipmentName: pattern }),
     };
     return this.list({
       filter,

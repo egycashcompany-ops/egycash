@@ -33,9 +33,10 @@ import {
   type QueryObserverOptions,
   type StaleTime,
 } from '@tanstack/react-query';
+import { ErrorCodes } from '@ecms/contracts';
 import { store } from '../../store';
 import { toast } from '../ui/toast/toast-store';
-import { unansweredAs } from './api-client';
+import { ApiError, unansweredAs } from './api-client';
 import { companyFactsMissingToast, errorMessage, networkErrorMessage } from './errors';
 
 /**
@@ -151,11 +152,19 @@ const pageShows = (meta: Record<string, unknown> | undefined, error: unknown): b
   return typeof shows === 'function' && (shows as (error: unknown) => unknown)(error) === true;
 };
 
+/**
+ * A failed read is tried once more — unless the server stopped it at its time limit
+ * (`QUERY_TIMEOUT`, 503): the same read would run as long again, and the reader is asked to narrow
+ * it instead.
+ */
+export const retryRead = (failureCount: number, error: unknown): boolean =>
+  failureCount < 1 && !(error instanceof ApiError && error.code === ErrorCodes.QUERY_TIMEOUT);
+
 export const queryClient = new EcmsQueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      retry: 1,
+      retry: retryRead,
       refetchOnWindowFocus: false,
     },
     mutations: {

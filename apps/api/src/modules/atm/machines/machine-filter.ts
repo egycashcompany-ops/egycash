@@ -2,9 +2,9 @@
 //
 // One clause per column the reader narrowed, ANDed: Bank and Area are names (ORed within the
 // column, each resolved to the stored spellings it stands for — `board-filter.ts`), ID is the codes
-// named exactly and/or a substring of the code, ATM Name a substring of the name. Every substring
-// is taken LITERALLY — a typed «.» or «(» is a character to find, never a pattern — and matched
-// without regard to case.
+// named exactly and/or a substring of the code, ATM Name a substring of the name, and the list's
+// own search box a substring of either. Every substring is taken LITERALLY — a typed «.» or «(» is
+// a character to find, never a pattern — and matched without regard to case.
 //
 // The same clauses serve the page, the export (every page of it) and the summary, so the three can
 // never disagree about which machines a filter means. The summary's dropdowns use them with one
@@ -49,11 +49,10 @@ export const machineFilterClauses = (
   if (query.bankName !== undefined) clauses.push({ bankName: query.bankName });
   if (query.area !== undefined) clauses.push({ area: query.area });
   if (query.search !== undefined && query.search !== '') {
+    // Literal, as every other column's text: read as a pattern, «(» answered 500, «.*» listed
+    // every machine, and «Mall (East)» found «Mall East» but not itself (DB review 2026-12).
     clauses.push({
-      $or: [
-        { machineCode: { $regex: query.search, $options: 'i' } },
-        { name: { $regex: query.search, $options: 'i' } },
-      ],
+      $or: [{ machineCode: contains(query.search) }, { name: contains(query.search) }],
     });
   }
   // Bank · ID · ATM Name · Area — the table's own order.

@@ -197,7 +197,11 @@ export const DataEditPage = (): JSX.Element => {
       sortBy: sort.by,
       sortDir: sort.dir,
       isActive: active === '' ? undefined : active === 'true',
-      ...(tab === 'machines' && search !== '' ? { search } : {}),
+      // Trimmed and capped as the API takes it (100 characters, like the register's search): `q` is
+      // remembered, so a longer paste would otherwise replay a refusal every time the page opens.
+      ...(tab === 'machines' && search.trim() !== ''
+        ? { search: search.trim().slice(0, 100) }
+        : {}),
     }),
     [paramsKey, tab],
   );
@@ -565,6 +569,7 @@ export const DataEditPage = (): JSX.Element => {
               aria-label={t('atm.dataEdit.searchMachines')}
               placeholder={t('atm.dataEdit.searchMachines')}
               defaultValue={search}
+              maxLength={100}
               onBlur={(e) => patch({ q: e.target.value || null })}
               className="w-auto"
             />

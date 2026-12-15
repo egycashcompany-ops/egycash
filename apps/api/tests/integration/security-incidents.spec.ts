@@ -393,3 +393,34 @@ describe('«إجمالى عدد المواقف الأمنية» — the seventh 
     expect(open.data.every((row) => row.status === 'open')).toBe(true);
   });
 });
+
+// 2026-12 DB review (DB-8): `search` went to `$regex` as a pattern.
+describe('the list’s search (DB review 2026-12, DB-8)', () => {
+  it('matches the description as typed — a bracket, a star or a dot is a character', async () => {
+    for (const description of ['محاولة سرقة (بالساحة) رقم ٣', 'محاولة سرقة بالساحة رقم 3']) {
+      const res = await file(supervisorToken, {
+        kind: 'theft',
+        description,
+        occurredAt: '2026-11-30T01:20:00.000Z',
+        branchId: String(BRANCH),
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+    }
+    const found = async (search: string): Promise<string[]> => {
+      const res = await list(supervisorToken, { search });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return data<SecurityIncidentDto[]>(res)
+        .map((i) => i.description)
+        .sort();
+    };
+    expect(await found('(بالساحة')).toEqual(['محاولة سرقة (بالساحة) رقم ٣']); // was 500
+    expect(await found('[')).toEqual([]); // was 500
+    expect(await found('*')).toEqual([]); // was 500
+    expect(await found('.*')).toEqual([]); // was every incident
+    // A digit in any set: «3» finds «٣».
+    expect(await found('رقم 3')).toEqual([
+      'محاولة سرقة (بالساحة) رقم ٣',
+      'محاولة سرقة بالساحة رقم 3',
+    ]);
+  });
+});

@@ -250,8 +250,7 @@ class AtmRegisterService {
     if (query.statuses !== undefined) filter.status = { $in: query.statuses };
     if (query.area !== undefined) filter.area = query.area;
     if (query.search !== undefined) {
-      // Escaped: a search box is not a regex language (the machine list's unescaped `$regex` is
-      // deliberately not copied).
+      // Escaped: a search box is not a regex language.
       const pattern = { $regex: escapeRegisterRegExp(query.search), $options: 'i' };
       filter.$or = [{ machineCode: pattern }, { name: pattern }, { serial: pattern }];
     }

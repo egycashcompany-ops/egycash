@@ -54,9 +54,22 @@ attendanceEnrollmentSchema.index(
   { deviceId: 1, enrollmentNo: 1 },
   { name: 'ux_device_enrollment', unique: true, partialFilterExpression: { isDeleted: false } },
 );
-// The reader's axis, and the lookup the import performs once per distinct enrolment in a batch.
+// The reader's axis: a branch-scoped reader's enrolment list. (The import's lookup is
+// `{ deviceId, enrollmentNo }` — `findByEnrollmentSystem` — and `ux_device_enrollment` answers it.)
 attendanceEnrollmentSchema.index({ employeeBranchId: 1, enrollmentNo: 1 }, { name: 'ix_branch_enrollment' });
 attendanceEnrollmentSchema.index({ employeeId: 1 }, { name: 'ix_employee' });
+// One device's enrolments a page at a time (`GET /hr/attendance/enrollments?deviceId=…`), in
+// enrolment-number order. `ux_device_enrollment` narrows to the device but cannot give that order:
+// `list()` always appends `_id`, so every page sorted the device's rows in memory. Partial on live
+// rows, like the unique index — the list says `isDeleted: false` (`baseFilter`) — and so a read of
+// every state stays off it: the IT leavers check reads a device's enrolments soft-deleted ones
+// included, keyed last-wins (`leavers.service.ts`), and an index that returned the live rows first
+// would hand a re-mapped id back to the person it was taken from (Atlas Performance Advisor,
+// 2026-12-14; tests/integration/hr-advisor-indexes.spec.ts, it-fingerprint-leavers.spec.ts).
+attendanceEnrollmentSchema.index(
+  { deviceId: 1, enrollmentNo: 1, _id: 1 },
+  { name: 'ix_device_list', partialFilterExpression: { isDeleted: false } },
+);
 
 export const AttendanceEnrollmentModel = model<AttendanceEnrollmentDoc>(
   'HrAttendanceEnrollment',

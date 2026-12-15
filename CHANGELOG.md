@@ -11,6 +11,48 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **The ATM register's list, total, export and nightly key sweep, and three HR reads, no longer
+  read every row or have the database sort them** (Atlas Performance Advisor, 2026-12-14). No
+  document changes. The plans are pinned with `explain` on synthetic data, identical on mongod
+  7.0.24 and 8.0 (`tests/integration/atm-advisor-indexes.spec.ts`,
+  `tests/integration/hr-advisor-indexes.spec.ts`). The pre-deploy `db:sync-indexes` builds the
+  four new indexes in `apply` mode, and the api's and worker's ATM boot step builds its two in
+  either mode ([Database Design §1.3, §3C, §4, §4A](docs/05-database/database-design.md)).
+  - **«سجل الماكينات» for a company-wide reader**: `atm_register_entries.ix_live_created`
+    `{ isDeleted, createdAt, _id }`, partial on live entries, holds the list's default order
+    (DEC-21). On 3,500 entries a page went from all 3,500 read and sorted in memory to 25 read in
+    order, and its total from 3,500 read to none (counted from the keys). The CSV export streams in
+    the same order without sorting the register first. A branch reader keeps its own indexes where
+    they win.
+  - **The 02:45 key rotation sweep** (DEC-33): `ix_sealed_combination_key`
+    `{ safeCombination.keyId }`, partial on entries with a sealed combination, replaces the sparse
+    `ix_combination_keyId`, which the sweep's `$ne` could never use, so the sweep read the whole
+    register every night. It now names the index's condition (`sealedCombinationFilter`,
+    `$type: 'object'`): a night with nothing to rotate reads 1 key and no entry instead of 3,500.
+    The api's and the worker's boot drop `ix_combination_keyId` by name (`atm-indexes.ts`); when
+    both drop it at once, the second takes MongoDB's IndexNotFound as already dropped rather than
+    as a failure. Dropping an index removes no data. The register goes from 8 indexes to 9.
+  - **«التعيينات» and the employee pickers for a reader scoped to a branch**:
+    `hr_employees.ix_list_branch_created` `{ isDeleted, branchId, createdAt: -1, _id: -1 }`. On a
+    branch of 800 rows, with no other filter a page went from 800 rows read and sorted to 25 read
+    in order, and its total from 800 to none; «التعيينات»'s own page (the employed, by origin)
+    from 720 to 27, while its total still reads the branch's employed. An organization-wide reader
+    is unchanged.
+  - **The daily sheet's register** (`listAllForSheet`, read for the sheet, its summary and each
+    date of the CSV) no longer asks the database to order by code under the `en`/`numericOrdering`
+    collation, which no index can serve, so `status` could not narrow the read. All branches went
+    from 2,340 rows read (the exited included) and sorted by the database to the 2,160 employed,
+    one branch from 800 to 720. The api puts them in code order itself, by the same ICU rule
+    (`Intl.Collator` with `numeric`), so the register is ordered exactly as before and nothing a
+    user sees changes. No collation index was added.
+  - **One device's enrolments** (`GET /hr/attendance/enrollments?deviceId=…`, which no screen of
+    the web app calls): `hr_attendance_enrollments.ix_device_list`
+    `{ deviceId, enrollmentNo, _id }`, partial on live rows. A page went from the device's 300 rows
+    read and sorted to 25. It is partial so that the IT leavers check, which reads every state of a
+    device's enrolments and keeps the last row per id, keeps its read and its order;
+    `tests/integration/it-fingerprint-leavers.spec.ts` guards that a re-mapped id names the person
+    it is mapped to now.
+
 - **«الحزمة المُولَّدة» failed for a large security-check batch** (owner, 2026-12-14: SEC-2026-000012,
   58 people, «File exceeds the 100 MB limit of category hr-evaluation-batches»). The photos keep
   their full size and quality; what went is the waste around them:
@@ -227,6 +269,27 @@ its entry here in the same PR.
     same day, in another shape, by the entry above (`ix_live_driver1_date`, `ix_live_driver2_date`).
 
 ### Security
+
+- **Four list searches took the typed text as a pattern** (DB review 2026-12, DB-8). The ATM
+  machine list's `search` (`GET /atm/machines`, the search box of «إضافة البيانات»), «المواقف
+  الأمنية», «حركة الزوار» and «حركة الأجهزة» handed it straight to `$regex`: a typed `(`, `[` or
+  `*` answered 500, `.*` listed every row, `Mall (East)` found `Mall East` but not itself, and a
+  crafted pattern could hold the database's CPU over every row the reader can see. Each now
+  matches the text literally; a case-insensitive substring, as before. What else changes:
+  - **The ATM machine list** matches as its own code and name columns already did. The text is
+    trimmed, and more than 100 characters is refused with a 400, like the register's search. The
+    page trims what it sends, cuts it at 100 characters and its box takes no more, so a longer
+    search it remembers cannot replay a refusal each time it opens.
+  - **The three Security registers** use `registerSearchPattern`, the rule of the weapon and
+    professional-licence registers: a digit also finds its two other forms ("24" finds «٢٤» and
+    «۲۴», and the other way round), and the invisible direction marks a text copied from a chat or
+    a sheet carries are dropped (a text with nothing left is no filter). Their trimming and
+    200-character caps are unchanged.
+  - **A guard spec** (`apps/api/src/infrastructure/database/regex-literal-guard.spec.ts`) fails
+    when a bare name or property reaches `$regex`, a `$regexMatch` `regex` or `new RegExp(` without
+    being named in it, each named one read by hand. It reads one line at a time: a template
+    literal, or a value on the next line, is not checked
+    ([security architecture §4](docs/06-security/security-architecture.md)).
 
 - **React Router 6.30.6 → 7.18.7 in `apps/web`: GHSA-x8j4-g9rr-8j87 is closed and its waiver
   removed** (high: route matching took polynomial time on long paths; every 6.x is affected and the
@@ -1933,6 +1996,37 @@ its entry here in the same PR.
     optional.
 
 ### Changed
+
+- **The api stops a single database read after 30 s** (`MONGO_QUERY_TIME_LIMIT_MS`, default 30000,
+  0 turns it off, at most 600000) and the request answers 503 `QUERY_TIMEOUT` instead of a 500.
+  The screen says the load took too long and asks to narrow the search or the period
+  («استغرق تحميل هذه البيانات وقتًا أطول من المسموح…»), and the web client does not try such a
+  read again by itself ([deployment guide §3](docs/09-guides/railway-deployment.md)).
+  - **What it reaches**: mongoose's find, findOne, countDocuments, distinct, findOneAndUpdate and
+    aggregate. A query that sets its own `.maxTimeMS()` keeps it. Streamed exports (`.cursor()`),
+    other writes and native-driver calls are not capped, nor is the worker or any operator CLI.
+  - **When**: at the end of the api's boot, after every awaited step. The go-live steps started
+    there without being awaited may still be running, and their mongoose reads from then on carry
+    the ceiling too; the audit index build and the gold integrity report, also not awaited, use
+    the native driver and are not affected (`server.ts`).
+  - **What it logs**: every operation stopped at a time limit, the api's or its own, logs
+    `mongo operation stopped at its time limit` with the command, the collection and the duration,
+    in any process and also when its caller swallows the error; a request that fails on it logs
+    `query time limit reached` with its path and is captured in Sentry.
+
+- **Each process names itself to Atlas** (`appName`: `ecms-server`, `ecms-worker`,
+  `ecms-sync-indexes`, an operator CLI by its file name), over any `appName` in `MONGO_URI`, so the
+  profiler, the Real-Time panel and the Performance Advisor say which process sent a query. The
+  `mongo connected` log line shows it. An Atlas alert or filter keyed on the name in the connection
+  string needs the new one.
+
+- **HR list labels read two fields of each employee** (`code`, `personal.fullNameAr`:
+  `findLabelsByIdsSystem`) instead of the whole record, and the phone check-in's employee
+  references four (the code, both names and the department).
+
+- **The index sync's `wouldRemoveNow`** (how many documents a new TTL index would delete the moment
+  it exists) counts only the rows a partial TTL index covers; it counted every row past the cutoff.
+  No declared TTL index is partial today, so no deploy log changes yet.
 
 - **Railway takes each service's settings from the service, no longer from files in the
   repository** ([guide](docs/09-guides/railway-deployment.md) §0). Railway stops reading Config as

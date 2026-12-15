@@ -48,6 +48,34 @@ and the Recruitment feature set. Visual relationships: [ER Diagrams](er-diagrams
   naming the rows' ids in the log but never their values; a declaration whose keys are indexed
   under another name, or whose name exists with another definition, is reported as a conflict or
   as drift and left as it is (`shared/base/index-sync.ts`).
+- **Replacing an index takes a new name and a retired entry.** The deploy step never changes an
+  index in place: a same-name declaration with other options is reported as drift on every deploy
+  and left as it is, and ATM's boot builder (`modules/atm/atm-indexes.ts`), which checks by name,
+  counts it as present. What drops an index is a module's own boot step, by name, at every api and
+  worker boot, whatever `INDEX_SYNC_MODE` says — ATM's `retiredIndexes`, recruitment's
+  `REPLACED_INDEXES` (`modules/hr/recruitment/recruitment.migration.ts`) and the delegation grants'
+  (`platform/rbac/delegation-indexes.ts`) among them. One exception rebuilds: `hr_employees` and the
+  operations crew assignments run `reconcileDeclaredIndexes` (`shared/base/index-drift.ts`) at
+  boot, which drops and rebuilds a live index whose `unique` or partial filter differs from its
+  declaration. On the deploy that ships a replacement, the pre-deploy sync (in `apply` mode) builds
+  the new index beside the old one before the api boots, and the boot then drops the old one. The
+  worker has no pre-deploy step and may boot first: ATM's step runs its drops before its builds, so
+  the worker drops the old index and builds the new one straight after, and for that moment the
+  collection has neither. That order is acceptable only while the old index serves nothing the new
+  one does not. A retired name stays listed for good, because a database restored from a backup
+  brings it back. Example (2026-12): `atm_register_entries.ix_combination_keyId` (sparse), which the
+  rotation sweep's `$ne` could never use, became `ix_sealed_combination_key` (partial).
+- **An index made with Atlas's «Create Index» (the Performance Advisor's button) is undeclared.**
+  The deploy step never lists or drops one, and a non-partial one sits beside a declared partial
+  index on the same keys. Where it equals a declaration in keys, partial filter, `unique` and
+  `sparse`, the deploy step reports a conflict (`conflictsWith`) and does not build the declared
+  one, and ATM's boot step, which checks by name only, tries the build at every boot and logs
+  `atm: index not built` (IndexOptionsConflict 85), counted as `failed`. On `hr_employees` and the
+  operations crew assignments, `reconcileDeclaredIndexes` matches a declaration whose name is
+  missing to a live index with the same keys, and drops and rebuilds that index at boot if its
+  `unique` or partial filter differs. Ship an Advisor suggestion as a declaration under its own
+  name. To build one ahead of a deploy, build it in Atlas with exactly the declared keys, name and
+  options.
 - A partial filter may use only what MongoDB builds: equality (null included), `$in`,
   `$exists: true`, `$type`, `$gt`/`$gte`/`$lt`/`$lte`, `$and`, `$or`. `$ne`, `$nin`, `$not`,
   `$exists: false`, `$regex` and `$nor` are refused at build time (CannotCreateIndex 67, measured
@@ -56,7 +84,19 @@ and the Recruitment feature set. Visual relationships: [ER Diagrams](er-diagrams
   index serves only a query whose predicate implies its filter. `$ne` in two filters
   (`hr_training_enrollments.ux_live_employee_session`, `security_incidents.ix_incident_open`) kept
   both out of production until 2026-12-13; `tests/integration/partial-index-filters.spec.ts` now
-  builds every declared index on an empty database.
+  builds every declared index on an empty database. «Has a subdocument» is `$type: 'object'`, and
+  the query spreads the same exported filter (`atm_register_entries.ix_sealed_combination_key`,
+  `sealedCombinationFilter`).
+- A list's index ends with `_id`. `BaseRepository.list` always closes its order with `_id`
+  (`{ <field>, _id }`, one direction), so an index whose keys stop at the sort field narrows the
+  read but never gives its order: the page is sorted in memory. Equality keys first, then the sort
+  keys, then `_id`.
+- No declaration carries a collation (`shared/base/index-plan.ts` forwards none), and a read should
+  not ask for one. An index serves a string bound or a string sort only under its own simple
+  collation, so a `find` with another collation reads every row its non-string keys allow and
+  sorts them in memory. The daily sheet's register asked for `en` with `numericOrdering` until
+  2026-12-14. Order such values in code instead (`sheet-order.ts`, `employee-code-sort.ts`, and
+  `listAllForSheet`'s `Intl.Collator` with `numeric`).
 
 ## 2. Platform Core — key schemas (abridged)
 
@@ -520,7 +560,43 @@ off in production and the index sync only reports, so `regularizationIndexesRead
 `apps/api/src/shared/base/index-plan.ts`) before the first filing that carries an id, once per
 process; `ix_employee_workDate` and `ix_status` stay the index sync's to report.
 
+## 3C. Attendance — the enrolment map's indexes
+
+### hr_attendance_enrollments
+
+Indexes:
+- `ux_device_enrollment` `{deviceId, enrollmentNo}`, unique and partial on `{isDeleted: false}`:
+  one live answer per id per device, and the import's lookup (`findByEnrollmentSystem`).
+- `ix_device_list` `{deviceId, enrollmentNo, _id}`, partial on `{isDeleted: false}`:
+  `GET /hr/attendance/enrollments?deviceId=…`, a page in enrolment-number order without sorting
+  the device's rows in memory (Atlas Performance Advisor, 2026-12-14).
+- `ix_branch_enrollment` `{employeeBranchId, enrollmentNo}`: a branch reader's list.
+- `ix_employee` `{employeeId}`.
+
+`ix_device_list` is partial on purpose. The IT leavers check reads a device's enrolments in every
+state, soft-deleted ones included, and keeps the last row per id (`leavers.service.ts`). An index
+over every state would return the live rows first and the unmapped ones last, and so name the
+person an id was taken from rather than the one it is mapped to now;
+`tests/integration/it-fingerprint-leavers.spec.ts` guards that.
+
 ## 4. Employee management — key schemas
+
+### hr_employees — the list indexes
+
+`ix_list_status_hired` `{isDeleted, status, hiredAt: -1, _id: -1}`: «الموظفين» as it opens (the
+employed, newest hire first) and its total (2026-12-13). `ix_list_branch_created`
+`{isDeleted, branchId, createdAt: -1, _id: -1}`: `GET /hr/employees` with no `sortBy`
+(«التعيينات» and the employee pickers) for a reader scoped to a branch or a reach of branches. A
+page is read in order, and a total with no other filter is counted from the keys (Atlas
+Performance Advisor, 2026-12-14). An organization-wide reader of that list is still sorted in
+memory.
+
+The daily sheet's register (`listAllForSheet`) asks the database for no order and no collation,
+so `ix_list_status_hired` (all branches), `ix_branchId_status` (a branch) or `ix_sectionId_status`
+(a section) answers it and reads only the employed. The api then puts the rows in code order
+itself, numbers compared as numbers (`Intl.Collator` with `numeric`, the ICU rule the `en` /
+`numericOrdering` collation applied), so the sheet is ordered exactly as before. No collation
+index was added.
 
 ### hr_employees › `idCard`  *(the company ID card, كارنيه الشركة)*
 ```jsonc
@@ -595,6 +671,26 @@ the papers printed until 2026-12 were copied in once from the template rows stor
 by a one-off step of that month's deploy (`go-live:hr-hiring-paper-facts-to-db:v1` in
 `hr_go_live_runs`, counts only), never over a value HR had set; the step is removed in the release
 after production ran it.
+
+## 4A. ATM — the register's indexes
+
+### atm_register_entries
+
+Two of its nine indexes came from the Atlas Performance Advisor (2026-12-14):
+- `ix_live_created` `{isDeleted, createdAt, _id}`, partial on `{isDeleted: false}`: «سجل
+  الماكينات» in its default order (DEC-21) for a company-wide reader, whose filter is
+  `{isDeleted: false}` alone — a page read in order, its total counted from the keys, and the CSV
+  export's cursor (`register-export.ts`) with no sort first. `isDeleted` leads although every key
+  holds false, because the total names no other field. A branch reader keeps its branch-led
+  indexes where they win.
+- `ix_sealed_combination_key` `{safeCombination.keyId}`, partial on
+  `{safeCombination: {$type: 'object'}}`: the DEC-33 key rotation sweep, whose query spreads the
+  same filter (`sealedCombinationFilter`, `register.model.ts`). It replaces the sparse
+  `ix_combination_keyId`, which a `$ne` can never use; ATM's boot drops that name
+  (`RETIRED_REGISTER_INDEX_NAMES`, §1.3).
+
+Every index of the register, with its reader:
+[ATM efficiency register §5.1](../12-planning/atm-efficiency-register.md).
 
 ## 5. Data lifecycle & operations
 

@@ -4,6 +4,7 @@ import { type NextFunction, type Request, type Response } from 'express';
 import { ErrorCodes, type ApiFailure } from '@ecms/contracts';
 import { AppError, RateLimitedError } from '../../shared/errors';
 import { isProduction } from '../config/env';
+import { isQueryTimeLimitError } from '../database/mongo';
 import { logger } from '../logging/logger';
 import { captureError } from '../observability/sentry';
 import { getRequestId } from './request-context';
@@ -68,6 +69,24 @@ export const errorHandler = (
       },
     };
     res.status(413).json(body);
+    return;
+  }
+
+  // A read the server stopped at the api's ceiling (`limitQueryTime`, MONGO_QUERY_TIME_LIMIT_MS):
+  // said as such, 503, rather than as an unexplained 500. The connection's own warn line names the
+  // command and the collection (mongo.ts).
+  if (isQueryTimeLimitError(error)) {
+    logger.warn({ path: req.path }, 'query time limit reached');
+    captureError(error, { requestId, path: req.path });
+    const body: ApiFailure = {
+      success: false,
+      error: {
+        code: ErrorCodes.QUERY_TIMEOUT,
+        message: 'The request took too long; narrow it and try again',
+        requestId,
+      },
+    };
+    res.status(503).json(body);
     return;
   }
 

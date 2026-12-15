@@ -82,6 +82,8 @@ export const ErrorCodes = {
   /** 413 — a request body past its path's limit (1mb; a custody memo's write, 8mb). */
   PAYLOAD_TOO_LARGE: 'PAYLOAD_TOO_LARGE',
   INTEGRATION_UNAVAILABLE: 'INTEGRATION_UNAVAILABLE',
+  /** 503: a database read ran past the api's ceiling (`MONGO_QUERY_TIME_LIMIT_MS`). */
+  QUERY_TIMEOUT: 'QUERY_TIMEOUT',
   INTERNAL: 'INTERNAL',
 
   // settings

@@ -286,6 +286,9 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     // The 500 code. Without it a server fault fell through to the server's own
     // untranslated `Unexpected error`, which is what an Arabic user then read.
     INTERNAL: 'The server could not complete that request.',
+    // 503: the database stopped a read at the api's ceiling (MONGO_QUERY_TIME_LIMIT_MS). Not
+    // retried by itself (query-client.ts): the same read would run as long again.
+    QUERY_TIMEOUT: 'This took too long to load. Narrow the search or the period and try again.',
     AUTH_TOKEN_EXPIRED: 'Your session expired — please sign in again.',
     AUTH_TOKEN_INVALID: 'Your session is no longer valid — please sign in again.',
     UNAUTHENTICATED: 'Your session has ended — please sign in again.',
@@ -479,6 +482,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
     FILE_BLOCKED: 'حظر فاحص الفيروسات هذا الملف.',
     FILE_SCAN_PENDING: 'ما زال هذا الملف قيد فحص الفيروسات — حاول مجددًا بعد لحظات.',
     INTERNAL: 'تعذّر على الخادم إتمام هذا الطلب.',
+    QUERY_TIMEOUT:
+      'استغرق تحميل هذه البيانات وقتًا أطول من المسموح، يُرجى تضييق البحث أو الفترة والمحاولة مجددًا.',
     AUTH_TOKEN_EXPIRED: 'انتهت جلستك — يُرجى تسجيل الدخول مجددًا.',
     AUTH_TOKEN_INVALID: 'لم تعد جلستك صالحة — يُرجى تسجيل الدخول مجددًا.',
     UNAUTHENTICATED: 'انتهت جلستك — يُرجى تسجيل الدخول مجددًا.',

@@ -136,6 +136,21 @@ describe('errorMessage', () => {
     expect(errorMessage(boom, 'en')).not.toBe('Unexpected error');
   });
 
+  it('localizes QUERY_TIMEOUT, asking the reader to narrow what they asked for', () => {
+    // A 503 when the database stopped a read at the api's ceiling (MONGO_QUERY_TIME_LIMIT_MS).
+    const slow = new ApiError(
+      ErrorCodes.QUERY_TIMEOUT,
+      'The request took too long; narrow it and try again',
+      503,
+    );
+    expect(errorMessage(slow, 'ar')).toBe(
+      'استغرق تحميل هذه البيانات وقتًا أطول من المسموح، يُرجى تضييق البحث أو الفترة والمحاولة مجددًا.',
+    );
+    expect(errorMessage(slow, 'en')).toBe(
+      'This took too long to load. Narrow the search or the period and try again.',
+    );
+  });
+
   // Round 28c critic — «المناطق» refuses a name another area holds in any spelling, naming that
   // area in its detail. The catalog's own dialog said the server's English sentence to an Arabic
   // reader («the area «المعادي» already has this name»); it is worded, naming the area, now.

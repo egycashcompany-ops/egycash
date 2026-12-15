@@ -796,7 +796,10 @@ schema.index({ branchId: 1, machineCode: 1 }, { name: 'ix_branch_code' });
 schema.index({ machineId: 1, status: 1 }, { name: 'ix_machine_status' });                        // coupling
 schema.index({ importRow: 1 }, { unique: true, name: 'ux_import_row',
   partialFilterExpression: { importRow: { $type: 'number' } } });                                // D8 idempotency
-schema.index({ 'safeCombination.keyId': 1 }, { name: 'ix_combination_keyId', sparse: true });   // the rotation sweep, DEC-33 (precedent credential.model.ts:68-70)
+schema.index({ 'safeCombination.keyId': 1 }, { name: 'ix_sealed_combination_key',
+  partialFilterExpression: { safeCombination: { $type: 'object' } } });                          // the rotation sweep, DEC-33; replaces the sparse ix_combination_keyId (dropped at boot)
+schema.index({ isDeleted: 1, createdAt: 1, _id: 1 }, { name: 'ix_live_created',
+  partialFilterExpression: { isDeleted: false } });                                              // the list's DEC-21 order, its total, the export
 schema.index({ branchId: 1, dataIncomplete: 1 }, { name: 'ix_incomplete',
   partialFilterExpression: { dataIncomplete: true } });                                         // DEC-37: flagged rows only
 ```
@@ -834,7 +837,7 @@ Extra methods, all session-aware (`.session(session ?? null)`):
 
 - `findOpenByCode(machineCode, session?)` → non-deleted `status:'open'` rows with that code (exempt included).
 - `findOpenByCodes(codes)` → `Map<code, {_id, branchId, importRow}[]>` of non-deleted open rows (import plan, §6.4).
-- `listCombinationsNotOnKey(currentKeyId, limit)` → rows (deleted included) with `safeCombination` set and `safeCombination.keyId ≠ currentKeyId` (DEC-33; uses `ix_combination_keyId`).
+- `listCombinationsNotOnKey(currentKeyId, limit)` → rows (deleted included) with `safeCombination` set and `safeCombination.keyId ≠ currentKeyId` (DEC-33; filter `{ ...sealedCombinationFilter(), keyId ≠ current }`, so it uses `ix_sealed_combination_key`).
 - `countOtherOpenForMachine(machineId, excludeEntryId, session)`.
 - `findOpenForMachine(machineId, session)`.
 - `groupActive(match)` → `$match {isDeleted:false, status:'open', branchId:{$ne:null}, ...match}` → `$group {_id:{branchId,bankCode}, count:{$sum:1}}` (report, §5.8).
@@ -1085,7 +1088,7 @@ New files under `apps/api/src/modules/atm/`:
 
 **Boot order** (`atm.seed.ts`):
 1. Super-admin grants; the two `atmBank` keys come with `atmPermissions`.
-2. `migrateAtmIndexes`, which now also builds `atm_banks` and `ix_incomplete`.
+2. `migrateAtmIndexes`, which now also builds `atm_banks` and `ix_incomplete`, and drops the retired `ix_combination_keyId`.
 3. `migrateAtmLegacyTimestamps`.
 4. `seedAtmBankCatalog`.
 5. `backfillBankLabelCodes`.

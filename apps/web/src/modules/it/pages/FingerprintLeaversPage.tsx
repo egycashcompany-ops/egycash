@@ -39,13 +39,16 @@ import { formatDateTime, formatNumber } from '../../../shared/lib/format';
 import { xlsxFilename } from '../../../shared/lib/xlsx-writer';
 import { DownloadIcon } from '../../../shared/ui/icons';
 import { FpStyles, FpTabs, SyncIcon, panelId, tabId } from '../components/fp-ui';
-import { FpsButton, SignalStyles } from '../components/fp-signal';
+import { SignalStyles } from '../components/fp-signal';
 import {
+  BranchPicker,
   ConfirmDropBackup,
   ConfirmRemove,
+  ConfirmRemoveAdmin,
   DryRunReport,
   EMPTY_FILTERS,
   LeaverFilters,
+  leaverScope,
   LeaverTable,
   PolicyDialog,
   PolicyStrip,
@@ -54,6 +57,7 @@ import {
   type LeaverFilterState,
 } from '../components/fp-leavers';
 import { leaversBook } from '../lib/fp-leavers-xlsx';
+import { adminStep, withoutAdmin, type AdminStep } from '../lib/fp-leaver-admin';
 import {
   useApproveRemoval,
   useDeleteRemovalBackup,
@@ -66,10 +70,13 @@ import {
   useSetPolicy,
   useSkipRemoval,
 } from '../api/fingerprint-leavers-api';
-import { useFleetCommand, usePresses } from '../api/fingerprint-fleet-api';
-import { errorText, toastFailure, useThumbnails } from './FingerprintMachinesPage';
+import { useAdminChanges, useFleetCommand, useMachineNow, usePresses } from '../api/fingerprint-fleet-api';
+import { errorText, offlineLine, toastFailure } from './FingerprintMachinesPage';
 import { ArrowBack, DockAction, FLOOR_CSS, MainAction, StatStrip } from '../components/fp-floor';
-import { PropImg, usePropArt } from '../components/fp-props';
+import { machinesText } from '../components/fp-board';
+import { PropImg, TERMINAL_ART, usePropArt } from '../components/fp-props';
+import { SkelBranches, SkelRows, SkelStrip } from '../components/fp-skeleton';
+import { RoomStyles } from '../components/fp-room';
 
 type Tab = ItFpLeaverGroup;
 type RTab = 'pending' | 'history';
@@ -78,30 +85,76 @@ const LV_CSS = `
 .lv-flow{list-style:none;margin:0;padding:0}
 .lv-stage{position:relative;display:grid;grid-template-columns:52px minmax(0,1fr);column-gap:18px;padding-bottom:30px}
 .lv-stage:last-child{padding-bottom:0}
-.lv-stage::before{content:'';position:absolute;inset-inline-start:25px;top:56px;bottom:4px;width:3px;border-radius:3px;
-  background:linear-gradient(180deg,var(--lv-c,#6366f1),color-mix(in srgb,var(--lv-c,#6366f1) 25%,transparent))}
+.lv-stage::before{content:'';position:absolute;inset-inline-start:25px;top:56px;bottom:4px;width:2px;border-radius:2px;background:var(--fp-line2)}
 .lv-stage:last-child::before{display:none}
-.lv-stage{--lv-c:#6366f1}
-.lv-stage[data-s=done]{--lv-c:#10b981}
-.lv-stage[data-s=warn]{--lv-c:#f59e0b}
-.lv-stage[data-s=bad]{--lv-c:#ef4444}
-.lv-stage[data-s=busy]{--lv-c:#94a3b8}
-.lv-node{grid-row:1;width:52px;height:52px;border-radius:999px;display:grid;place-items:center;font-size:20px;font-weight:800;color:#fff;
-  background:radial-gradient(circle at 32% 28%,color-mix(in srgb,var(--lv-c) 55%,#fff),var(--lv-c) 70%);
-  box-shadow:0 0 0 6px color-mix(in srgb,var(--lv-c) 16%,transparent),0 10px 22px -8px var(--lv-c)}
+/* The node is neutral until its step has something to say: amber for old data, red for leavers found, accent for a step in hand. */
+.lv-node{grid-row:1;width:52px;height:52px;border-radius:999px;display:grid;place-items:center;font-size:20px;font-weight:800;
+  color:var(--fp-ink);background:var(--fp-s1);border:2px solid var(--fp-line2)}
+.lv-stage[data-s=warn]>.lv-node{color:var(--fp-warn);border-color:var(--fp-warn-mark)}
+.lv-stage[data-s=bad]>.lv-node{color:var(--fp-bad);border-color:var(--fp-bad-mark)}
+.lv-stage[data-s=active]>.lv-node{color:var(--fp-br-ink);border-color:var(--fp-br)}
 .lv-head{grid-column:2;display:flex;align-items:center;gap:14px;min-height:52px;margin-bottom:12px;flex-wrap:wrap}
-.lv-title{font-size:19px;font-weight:800;line-height:1.2;color:#0f172a}
-.lv-text{font-size:13.5px;color:#64748b;margin-top:2px}
-.lv-chip{font-size:12.5px;font-weight:600;padding:6px 12px;border-radius:999px;color:#334155;background:#fff;border:1px solid #e2e8f0}
-.lv-chip[data-t=active]{color:#4338ca;background:#eef2ff;border-color:#c7d2fe}
+.lv-title{font-size:19px;font-weight:800;line-height:1.2;color:var(--fp-ink)}
+.lv-text{font-size:13.5px;color:var(--fp-mute);margin-top:2px}
+.lv-chip{font-size:12.5px;font-weight:600;padding:6px 12px;border-radius:999px;color:var(--fp-mute);background:var(--fp-s1);border:1px solid var(--fp-line2)}
+.lv-scope{display:inline-flex;align-items:center;gap:10px;max-width:100%;padding-inline-end:6px}
+.lv-scope b{font-weight:700}
+.lv-scope button{flex:none;height:26px;padding:0 11px;border-radius:99px;font-weight:700;color:#fff;background:var(--fp-br-solid);transition:filter .15s}
+.lv-scope button:hover{filter:brightness(1.1)}.lv-scope button:focus-visible{outline:2px solid var(--fp-br);outline-offset:2px}
+.lv-chip[data-t=active]{color:var(--fp-br-ink);background:var(--fp-br-soft);border-color:var(--fp-br-line)}
 .lv-body{grid-column:2;min-width:0}
-.lv-warn{display:flex;align-items:center;gap:10px;margin:14px 16px 0;padding:10px 14px;border-radius:14px;font-size:13.5px;
-  color:#9a3412;background:#fff7ed;border:1px solid #fed7aa}
-.dark .lv-title{color:#f1f5f9}
-.dark .lv-text{color:#94a3b8}
-.dark .lv-chip{color:#cbd5e1;background:rgba(15,23,42,.6);border-color:#334155}
-.dark .lv-chip[data-t=active]{color:#c7d2fe;background:rgba(67,56,202,.25);border-color:#4338ca}
-.dark .lv-warn{color:#fdba74;background:rgba(154,52,18,.18);border-color:rgba(251,146,60,.35)}
+.lv-warn{display:flex;align-items:center;gap:10px;margin:16px 16px 0;padding:10px 14px;border-radius:14px;font-size:13.5px;
+  color:var(--fp-ink);background:var(--fp-s2);border:1px solid var(--fp-line)}
+/* Branches, then the machines of the one that is open. */
+.lv-pick{padding:16px}
+.lv-branches{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.lv-branch{display:flex;align-items:center;gap:12px;min-width:0;padding-block:10px;padding-inline:10px 14px;border-radius:16px;text-align:start;cursor:pointer;
+  color:var(--fp-ink);background:var(--fp-s2);border:1px solid var(--fp-line);transition:border-color .15s,background-color .15s}
+.lv-branch:hover{border-color:var(--fp-br-line)}
+.lv-branch[aria-expanded=true]{background:var(--fp-br-soft);border-color:var(--fp-br)}
+.lv-branch b,.lv-machines b{display:block;font-size:14px;font-weight:700}
+.lv-branch:focus-visible,.lv-machines li>button:first-child:focus-visible{outline:2px solid var(--fp-br);outline-offset:2px}
+.lv-old{flex:none;width:8px;height:8px;border-radius:99px;background:var(--fp-warn-fill)}
+.lv-chev{flex:none;width:16px;height:16px;color:var(--fp-mute);transition:transform .2s}
+.lv-branch[aria-expanded=true] .lv-chev{transform:rotate(180deg)}
+.lv-machines{list-style:none;margin:12px 0 0;padding:0;border:1px solid var(--fp-line);border-radius:16px;overflow:hidden}
+.lv-machines li{display:flex;align-items:center;gap:12px;padding-inline-end:14px}
+.lv-machines li+li{border-top:1px solid var(--fp-line)}
+.lv-machines li:hover{background:var(--fp-tint2)}
+.lv-machines li[data-on=true]{background:var(--fp-br-soft)}
+.lv-machines li>button:first-child{display:flex;flex:1;align-items:center;gap:12px;min-width:0;min-height:60px;padding-block:8px;padding-inline:14px 0;text-align:start;cursor:pointer;color:var(--fp-ink);border-radius:15px}
+.lv-dot{display:grid;place-items:center;flex:none;width:18px;height:18px;border-radius:99px;border:2px solid var(--fp-line2);color:#fff}
+.lv-machines li[data-on=true] .lv-dot{border-color:var(--fp-br);background:var(--fp-cta)}
+.lv-nums{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:2px 18px;font-size:12.5px;color:var(--fp-mute);font-variant-numeric:tabular-nums}
+.lv-nums b{display:inline;font-size:inherit;color:var(--fp-ink)}
+.lv-2.lv-warnt{color:var(--fp-warn)}
+@media (prefers-reduced-motion:reduce){.lv-chev,.lv-branch{transition:none}}
+/* The two tables. Two lines a row at most, and every fact said once. */
+.lv-tabs [role=tablist]{border-bottom:0}
+.lv-tbl thead th{padding:0 14px;white-space:nowrap}
+.lv-tbl tbody td{height:60px;padding:9px 14px;color:var(--fp-ink);line-height:1.35}
+.lv-tbl tr>:first-child{padding-inline-start:20px}.lv-tbl tr>:last-child{padding-inline-end:20px}
+.lv-tbl tbody tr:last-child td{border-bottom:0}
+.lv-tbl tbody tr[data-picked=true] td{background:var(--fp-br-soft)}
+.lv-tbl .lv-tick{width:44px;padding-inline-end:0;color:var(--fp-dim)}
+.lv-tbl .lv-tick input{display:block}
+/* Our own tick box: the browser's is a grey block on the dark page. */
+.fpo input[type=checkbox]{appearance:none;flex:none;width:18px;height:18px;margin:0;border-radius:5px;border:2px solid var(--fp-dim);background:var(--fp-s1) center/12px no-repeat;cursor:pointer}
+.fpo input[type=checkbox]:checked{border-color:var(--fp-br);background-color:#4f46e5;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6.3 4.8 9 10 3.4'/%3E%3C/svg%3E")}
+.fpo input[type=checkbox]:focus-visible{outline:2px solid var(--fp-br);outline-offset:2px}
+.lv-who{font-weight:650;color:var(--fp-ink)}
+.lv-1{display:block;font-variant-numeric:tabular-nums;white-space:nowrap}
+.lv-2{display:block;margin-top:2px;font-size:12px;color:var(--fp-mute)}
+.lv-2.lv-bad{color:var(--fp-bad)}
+.lv-none{color:var(--fp-dim)}
+.lv-id{font-variant-numeric:tabular-nums;font-weight:600}
+.lv-st{display:inline-flex;align-items:flex-start;gap:9px;min-width:0}
+.lv-st>i{flex:none;width:8px;height:8px;margin-top:6px;border-radius:99px;background:var(--fp-line2)}
+.lv-st[data-t=ok]>i{background:var(--fp-ok-fill)}.lv-st[data-t=warn]>i{background:var(--fp-warn-fill)}
+.lv-st[data-t=bad]>i{background:var(--fp-bad-fill)}.lv-st[data-t=br]>i{background:var(--fp-br)}
+.lv-st b{display:block;font-weight:600;color:var(--fp-ink)}
+.lv-pager{padding:2px 20px;border-top:1px solid var(--fp-line)}
+.lv-pager button:not([aria-current]),.lv-pager select{background:var(--fp-s1)}
 @media (max-width:640px){.lv-stage{grid-template-columns:36px minmax(0,1fr);column-gap:10px}.lv-node{width:36px;height:36px;font-size:15px}.lv-stage::before{inset-inline-start:17px;top:40px}}
 `;
 
@@ -128,7 +181,6 @@ export const FingerprintLeaversPage = (): JSX.Element => {
   const command = useFleetCommand();
   const presses = usePresses();
   const navigate = useNavigate();
-  const thumbs = useThumbnails();
   const { art } = usePropArt();
 
   const [tab, setTab] = useState<Tab>('leaver');
@@ -140,11 +192,24 @@ export const FingerprintLeaversPage = (): JSX.Element => {
   const [dropping, setDropping] = useState<ItFpRemovalDto | null>(null);
   const [report, setReport] = useState<ItFpSweepReportDto | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [adminRow, setAdminRow] = useState<ItFpLeaverRowDto | null>(null);
   const n = (v: number) => formatNumber(v, locale);
+
+  /** How taking the admin role off is going, for the rows it was asked for since this check. */
+  const adminChanges = useAdminChanges(check.data?.rows.some((r) => r.admin) ?? false);
+  const adminSteps = useMemo((): ReadonlyMap<string, AdminStep> => {
+    const steps = new Map<string, AdminStep>();
+    for (const row of check.data?.rows ?? NO_ROWS) {
+      const step = adminStep(row, adminChanges?.get(row.rowKey), check.data?.checkedAt ?? '');
+      if (step !== null) steps.set(row.rowKey, step);
+    }
+    return steps;
+  }, [check.data?.rows, check.data?.checkedAt, adminChanges]);
 
   /**
    * The rows as the check read them, with whatever the QUEUE says about each one laid over the top.
-   * This is what makes the progress live: the check is not re-read, the queue is.
+   * This is what makes the progress live: the check is not re-read, the queue is. The same goes for
+   * an admin role taken off from here: the row opens when the machine has answered.
    */
   const rows = useMemo((): ItFpLeaverRowDto[] => {
     const base = check.data?.rows ?? NO_ROWS;
@@ -155,13 +220,16 @@ export const FingerprintLeaversPage = (): JSX.Element => {
       // The newest word about this person wins; an open removal always beats a finished one.
       if (had === undefined || new Date(r.createdAt) > new Date(had.createdAt)) live.set(key, r);
     }
-    return base.map((row) => {
+    return base.map((read) => {
+      const row = adminSteps.get(read.rowKey)?.at === 'done' ? withoutAdmin(read) : read;
       const found = live.get(row.rowKey);
       return found === undefined ? row : { ...row, removal: found };
     });
-  }, [check.data?.rows, removals.data?.removals]);
+  }, [check.data?.rows, removals.data?.removals, adminSteps]);
 
   const shown = useMemo(() => rows.filter((r) => matchesFilters(r, filters, locale)), [rows, filters, locale]);
+  /** The numbers of step 2: the whole check, or only the branch or machine chosen in step 1. */
+  const scope = useMemo(() => (check.data === undefined ? null : leaverScope(check.data, rows, filters, locale)), [check.data, rows, filters, locale]);
   /** The branches behind the machines this check read — what the per-branch switch may name. */
   const branchChoices = useMemo(() => {
     const seen = new Map<string, string>();
@@ -235,6 +303,22 @@ export const FingerprintLeaversPage = (): JSX.Element => {
     }
   };
 
+  // Read when the dialog opens, not from the check: who else is an admin there now, and whether the
+  // machine answers. The server refuses both cases too; this says so before the press.
+  const adminMachine = useMachineNow(adminRow?.machineKey ?? null);
+  const adminOn = adminMachine.data?.machine ?? null;
+  const onlyAdmin = adminOn !== null && adminOn.admins.length <= 1;
+  const adminStop = adminOn === null ? null : onlyAdmin ? t('it.fp.lv.admin.only', { machine: adminOn.name }) : offlineLine(adminOn, t, locale);
+  const dropAdmin = async (row: ItFpLeaverRowDto): Promise<void> => {
+    try {
+      await presses.press(`admin:${row.rowKey}`, () => command.mutateAsync({ kind: 'remove_admin', machineKey: row.machineKey, userId: row.personId }));
+      setAdminRow(null);
+      toast.success(t('it.fp.toast.queued'));
+    } catch (e) {
+      toastFailure(e, t, locale);
+    }
+  };
+
   /** The rehearsal. It writes nothing, so there is nothing to refresh — only a report to show. */
   const runDry = async (): Promise<void> => {
     try {
@@ -274,7 +358,6 @@ export const FingerprintLeaversPage = (): JSX.Element => {
   const stale = (data?.machines ?? []).filter((m) => m.stale);
 
   const totals = data?.totals;
-  const thumbsOk = thumbs !== null;
   const goBack = () => {
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (idx > 0) navigate(-1);
@@ -286,6 +369,7 @@ export const FingerprintLeaversPage = (): JSX.Element => {
       <FpStyles />
       <SignalStyles />
       <style>{FLOOR_CSS}</style>
+      <RoomStyles />
       <style>{LV_CSS}</style>
       <div className="fps fpo">
         {/* ── The way back, what this page is, and its two actions ── */}
@@ -335,34 +419,31 @@ export const FingerprintLeaversPage = (): JSX.Element => {
             </div>
             <div className="lv-body">
               {data === undefined ? (
-                <span className="fps-skel block h-24 rounded-[22px]" aria-hidden />
+                <SkelBranches />
               ) : (
                 <section className="fpo-panel" aria-label={t('it.fp.lv.machines')}>
                   {stale.length > 0 && (
                     <div className="lv-warn" role="status">
-                      <PropImg art={art} name="beacon" size={30} />
+                      <PropImg art={art} name="beaconWarn" size={30} />
                       {t('it.fp.lv.staleWarn', { n: n(stale.length) })}
                     </div>
                   )}
-                  <ul className="fpo-mrow">
-                    {data.machines.map((m) => (
-                      <li key={m.machineKey} className="fpo-mcard" data-stale={m.stale}>
-                        {thumbsOk ? <img src={m.serverOnline ? thumbs.online : thumbs.offline} alt="" /> : <span className="fpo-well h-[46px] w-[46px]" />}
-                        <span className="min-w-0 flex-1">
-                          <b title={m.machineName}>{m.machineName}</b>
-                          <span className="s fpo-num">{t('it.fp.lv.ofPeople', { n: n(m.leavers + m.recentExits), total: n(m.people) })}</span>
-                          {m.stale ? (
-                            <span className="w">{t('it.fp.lv.stale', { at: formatDateTime(m.peopleAt, locale) })}</span>
-                          ) : (
-                            <span className="s">{t('it.fp.lv.readAt', { at: formatDateTime(m.peopleAt, locale) })}</span>
-                          )}
-                        </span>
-                        {can(IT_FP_VIEW) && m.serverOnline && (
-                          <FpsButton small icon={<SyncIcon className="h-4 w-4" />} label={t('it.fp.sync')} loading={presses.pressing(`sync:${m.machineKey}`)} onClick={() => void syncNow(m.machineKey)} />
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+                  <BranchPicker
+                    check={data}
+                    value={filters}
+                    onChange={setFilters}
+                    onSync={can(IT_FP_VIEW) ? (key) => void syncNow(key) : null}
+                    syncing={(key) => presses.pressing(`sync:${key}`)}
+                    picture={(of, up) =>
+                      of === 'branch' ? (
+                        <PropImg art={art} name={up ? 'building' : 'buildingDark'} size={48} />
+                      ) : (
+                        <img src={up ? TERMINAL_ART.online : TERMINAL_ART.offline} alt="" width={44} height={36} className="shrink-0 object-contain" style={{ width: 44, height: 36 }} />
+                      )
+                    }
+                    t={t}
+                    locale={locale}
+                  />
                   {data.skipped.length > 0 && (
                     <p className="fpo-sub px-5 pb-4">
                       {t('it.fp.lv.skipped')} {data.skipped.map((x) => `${x.machineName} (${t(`it.fp.lv.skip.${x.reason}`)})`).join(' · ')}
@@ -374,7 +455,7 @@ export const FingerprintLeaversPage = (): JSX.Element => {
           </li>
 
           {/* ── 2. Review: the counts ARE the sections; filters and the people sit right under them ── */}
-          <li className="lv-stage" data-s={totals === undefined ? 'busy' : totals.leavers > 0 ? 'bad' : 'done'}>
+          <li className="lv-stage" data-s={scope === null ? 'busy' : scope.leavers > 0 ? 'bad' : 'done'}>
             <span className="lv-node fpo-num" aria-hidden>{n(2)}</span>
             <div className="lv-head">
               <PropImg art={art} name="people" size={46} />
@@ -382,22 +463,43 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                 <h2 className="lv-title">{t('it.fp.lv.step2')}</h2>
                 <p className="lv-text">{t('it.fp.lv.step2Text')}</p>
               </div>
+              {/* Whose numbers these are, and the way back to everybody's. */}
+              {scope !== null && scope.kind !== 'all' && (
+                <span className="lv-chip lv-scope" data-t="active">
+                  <b className="truncate">{scope.name}</b>
+                  <button type="button" onClick={() => setFilters((f) => ({ ...f, branch: '', machine: '' }))}>
+                    {t('it.fp.lv.scope.clear')}
+                  </button>
+                </span>
+              )}
             </div>
             <div className="lv-body space-y-3">
-              {totals === undefined ? (
-                <span className="fps-skel block h-24 rounded-[22px]" aria-hidden />
+              {scope === null ? (
+                <>
+                  <SkelStrip cells={5} />
+                  <SkelRows rows={5} tabs={3} />
+                </>
               ) : (
                 <StatStrip
                   art={art}
                   locale={locale}
                   items={[
                     {
+                      id: 'people',
+                      prop: scope.kind === 'branch' ? (scope.online ? 'building' : 'buildingDark') : 'people',
+                      src: scope.kind === 'machine' ? TERMINAL_ART[scope.online ? 'online' : 'offline'] : null,
+                      label: t('it.fp.lv.card.people'),
+                      value: scope.people,
+                      tone: 'plain',
+                      hint: scope.kind === 'machine' ? (scope.name ?? '') : `${scope.name === null ? '' : `${scope.name} · `}${machinesText(scope.machines, t, locale)}`,
+                    },
+                    {
                       id: 'leavers',
-                      prop: totals.leavers > 0 ? 'beacon' : 'beaconCalm',
+                      prop: scope.leavers > 0 ? 'beacon' : 'beaconCalm',
                       label: t('it.fp.lv.card.leavers'),
-                      value: totals.leavers,
-                      tone: totals.leavers > 0 ? 'bad' : 'ok',
-                      hint: t('it.fp.lv.card.leaversHint', { n: n(totals.ready) }),
+                      value: scope.leavers,
+                      tone: scope.leavers > 0 ? 'bad' : 'ok',
+                      hint: t('it.fp.lv.card.leaversHint', { n: n(scope.ready) }),
                       pressed: tab === 'leaver',
                       onPress: () => setTab('leaver'),
                     },
@@ -405,8 +507,8 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                       id: 'recent',
                       prop: 'calendar',
                       label: t('it.fp.lv.card.recent'),
-                      value: totals.recentExits,
-                      tone: totals.recentExits > 0 ? 'warn' : 'plain',
+                      value: scope.recentExits,
+                      tone: scope.recentExits > 0 ? 'warn' : 'plain',
                       hint: t('it.fp.lv.card.recentHint'),
                       pressed: tab === 'recentExit',
                       onPress: () => setTab('recentExit'),
@@ -415,7 +517,7 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                       id: 'unknown',
                       prop: 'fingerprint',
                       label: t('it.fp.lv.card.unknown'),
-                      value: totals.unknown,
+                      value: scope.unknown,
                       tone: 'plain',
                       hint: t('it.fp.lv.card.unknownHint'),
                       pressed: tab === 'unknown',
@@ -425,22 +527,22 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                       id: 'scanning',
                       prop: 'records',
                       label: t('it.fp.lv.card.scanning'),
-                      value: totals.unknownScanning,
-                      tone: totals.unknownScanning > 0 ? 'warn' : 'plain',
+                      value: scope.unknownScanning,
+                      tone: scope.unknownScanning > 0 ? 'warn' : 'plain',
                       hint: t('it.fp.lv.card.scanningHint', { days: n(IT_FP_LEAVER_QUIET_DAYS) }),
                     },
                   ]}
                 />
               )}
               {data !== undefined && (
-                <section className="fpo-panel fps-console overflow-hidden">
+                <section className="fpo-panel fps-console fpx overflow-hidden">
                   <LeaverFilters check={data} value={filters} onChange={setFilters} t={t} locale={locale} />
-                  <div className="px-4 pt-3">
+                  <div className="lv-tabs px-4 pt-2">
                     <FpTabs value={tab} onChange={setTab} items={tabs} label={t('it.fp.lv.sections')} idBase="fp-lv" />
                   </div>
                   <div role="tabpanel" id={panelId('fp-lv', tab)} aria-labelledby={tabId('fp-lv', tab)}>
                     {canManage && (
-                      <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+                      <div className="flex min-h-[56px] flex-wrap items-center gap-3 px-5 py-2.5">
                         {tab === 'leaver' ? (
                           <label className="flex items-center gap-2 text-[13px]">
                             <input
@@ -458,12 +560,14 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                         ) : (
                           <span className="fpo-sub">{tab === 'unknown' ? t('it.fp.lv.unknownOneByOne') : t('it.fp.lv.recentOneByOne')}</span>
                         )}
-                        <Button variant="danger" size="sm" className="ms-auto" disabled={chosen.length === 0} onClick={() => setConfirmOpen(true)}>
+                        <Button variant={chosen.length === 0 ? 'secondary' : 'danger'} size="sm" className="ms-auto" disabled={chosen.length === 0} onClick={() => setConfirmOpen(true)}>
                           {t('it.fp.lv.removeSelected', { n: n(chosen.length) })}
                         </Button>
                       </div>
                     )}
                     <LeaverTable
+                      // Another section or another filter starts again from its first page.
+                      key={`${tab}|${Object.values(filters).join('|')}`}
                       rows={inTab(tab)}
                       group={tab}
                       picked={picked}
@@ -473,6 +577,8 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                       locale={locale}
                       onRetry={(id) => void act(id, () => retry.mutateAsync(id), 'it.fp.lv.toast.retried')}
                       retrying={(id) => busyId === id}
+                      adminSteps={adminSteps}
+                      onRemoveAdmin={canManage ? setAdminRow : null}
                     />
                   </div>
                 </section>
@@ -484,7 +590,7 @@ export const FingerprintLeaversPage = (): JSX.Element => {
           <li className="lv-stage" data-s={pending.length > 0 ? 'active' : 'done'}>
             <span className="lv-node fpo-num" aria-hidden>{n(3)}</span>
             <div className="lv-head">
-              <PropImg art={art} name="hardDisk" size={46} />
+              <PropImg art={art} name="memoryCard" size={46} />
               <div className="min-w-0 flex-1">
                 <h2 className="lv-title">{t('it.fp.lv.step3')}</h2>
                 <p className="lv-text">{t('it.fp.lv.step3Text')}</p>
@@ -496,8 +602,10 @@ export const FingerprintLeaversPage = (): JSX.Element => {
               )}
             </div>
             <div className="lv-body">
-              {data !== undefined && (
-                <section className="fpo-panel fps-console overflow-hidden">
+              {data === undefined ? (
+                <SkelRows rows={2} tabs={2} />
+              ) : (
+                <section className="fpo-panel fps-console fpx overflow-hidden">
                   <PolicyStrip
                     check={data}
                     t={t}
@@ -507,11 +615,12 @@ export const FingerprintLeaversPage = (): JSX.Element => {
                     dryRunning={dryRun.isPending}
                   />
                   {report !== null && <DryRunReport report={report} t={t} locale={locale} />}
-                  <div className="border-t border-[color:var(--edge)] px-4 pt-3">
+                  <div className="lv-tabs border-t border-[color:var(--ln)] px-4 pt-2">
                     <FpTabs value={rtab} onChange={setRtab} items={rtabs} label={t('it.fp.lv.step3')} idBase="fp-lv-r" />
                   </div>
                   <div role="tabpanel" id={panelId('fp-lv-r', rtab)} aria-labelledby={tabId('fp-lv-r', rtab)}>
                     <RemovalTable
+                      key={rtab}
                       removals={rtab === 'pending' ? pending : history}
                       mode={rtab}
                       canManage={canManage}
@@ -540,6 +649,21 @@ export const FingerprintLeaversPage = (): JSX.Element => {
         busy={remove.isPending}
         t={t}
         locale={locale}
+      />
+      <ConfirmRemoveAdmin
+        row={adminRow}
+        stop={adminStop}
+        onlyAdmin={onlyAdmin}
+        checking={adminMachine.isFetching && adminOn === null}
+        onClose={() => setAdminRow(null)}
+        onConfirm={() => {
+          if (adminRow !== null) void dropAdmin(adminRow);
+        }}
+        onOpenMachine={() => {
+          if (adminRow !== null) navigate(`/it/fingerprint-machines/${encodeURIComponent(adminRow.machineKey)}`);
+        }}
+        busy={adminRow !== null && presses.pressing(`admin:${adminRow.rowKey}`)}
+        t={t}
       />
       <ConfirmDropBackup
         removal={dropping}

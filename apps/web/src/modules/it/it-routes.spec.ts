@@ -18,6 +18,9 @@ import { describe, expect, it } from 'vitest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROUTES = readFileSync(resolve(HERE, 'routes.tsx'), 'utf8');
+/** «شبكة أجهزة البصمة» and its two pages: a download of their own, mounted on their own path. */
+const FINGERPRINT = readFileSync(resolve(HERE, 'fingerprint-routes.tsx'), 'utf8');
+const APP = readFileSync(resolve(HERE, '../../platform/app/App.tsx'), 'utf8');
 const SEED = readFileSync(resolve(HERE, '../../../../api/src/seed-navigation.ts'), 'utf8');
 
 /** `path="x"` → the declared child paths of the IT subtree. */
@@ -54,13 +57,6 @@ describe('IT routes', () => {
         // the dashboard of its reports, inside the console on the view grant.
         'vehicle-checks',
         'vehicle-checks/new',
-        // Every branch's fingerprint machines, on `itFingerprint.view`.
-        'fingerprint-machines',
-        // «فحص من انتهت خدمتهم» — who is on the machines and no longer works here. A literal
-        // segment, declared BEFORE ':machineKey' so it is never read as a machine key.
-        'fingerprint-machines/leavers',
-        // …and one machine, its own page (full control of that machine).
-        'fingerprint-machines/:machineKey',
         // FR-23 — «مهمات الموظفين»: the board and one task, on `itEmployeeTask.view`.
         'employee-tasks',
         'employee-tasks/:id',
@@ -202,6 +198,28 @@ describe('IT routes', () => {
   });
 });
 
+describe('the fingerprint pages, a download of their own', () => {
+  const guards = [...FINGERPRINT.matchAll(/<RequirePermission permission="([^"]+)">/g)].map((m) => m[1]);
+
+  it('are the network, the leavers check and one machine, each behind the view grant', () => {
+    expect([...FINGERPRINT.matchAll(/path="([^"*]+)"/g)].map((m) => m[1])).toEqual(['leavers', ':machineKey']);
+    expect(FINGERPRINT).toMatch(/<Route\s+index\s/);
+    expect(guards).toEqual(['itFingerprint.view', 'itFingerprint.view', 'itFingerprint.view']);
+  });
+
+  // «فحص من انتهت خدمتهم» is a literal segment, declared first so it is never read as a machine key.
+  it('declare the leavers check before the machine', () => {
+    expect(FINGERPRINT.indexOf('path="leavers"')).toBeLessThan(FINGERPRINT.indexOf('path=":machineKey"'));
+  });
+
+  it('are mounted behind the sign-in, and no longer ship with the rest of IT', () => {
+    const at = APP.indexOf('path="/it/fingerprint-machines/*"');
+    expect(at).toBeGreaterThan(-1);
+    expect(APP.slice(at, APP.indexOf('</RequireAuth>', at))).toMatch(/<RequireAuth>[\s\S]*<FingerprintRoutes \/>/);
+    expect(ROUTES).not.toMatch(/pages\/Fingerprint/);
+  });
+});
+
 describe('IT navigation matches the routes that exist', () => {
   // Rows look like: { en: 'Assets', ar: '…', route: '/it/assets', icon: 'monitor' }
   const navRoutes = [...SEED.matchAll(/route:\s*'(\/it[^']*)'/g)].flatMap((m) =>
@@ -216,6 +234,8 @@ describe('IT navigation matches the routes that exist', () => {
     const declared = new Set(declaredPaths().map((p) => `/it/${p}`));
     // `/it` itself is the index route.
     declared.add('/it');
+    // Mounted beside it in App.tsx (the block above).
+    declared.add('/it/fingerprint-machines');
     const dangling = navRoutes.filter((route) => !declared.has(route));
     expect(dangling, 'navigation links to a route that does not exist').toEqual([]);
   });

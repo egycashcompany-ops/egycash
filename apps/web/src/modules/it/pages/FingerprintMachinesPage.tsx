@@ -33,7 +33,7 @@ import { Field, Input, Select } from '../../../shared/ui/form';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { toast } from '../../../shared/ui/toast/toast-store';
-import { HistoryIcon, PlusIcon, SwapIcon, UsersIcon } from '../../../shared/ui/icons';
+import { HistoryIcon, LockIcon, PlusIcon, SwapIcon, UsersIcon } from '../../../shared/ui/icons';
 import { SideLayer } from '../../../shared/ui/SideLayer';
 import { cn } from '../../../shared/lib/cn';
 import { formatDateTime, formatNumber, toReaderNumeral } from '../../../shared/lib/format';
@@ -49,16 +49,16 @@ import {
 import {
   machineState,
   stateLight,
-  type MachineLight,
 } from '../components/terminal3d/machine-light';
 import { FpStyles, FpTabs, panelId, tabId } from '../components/fp-ui';
 import { LinkDialog } from '../components/FleetOverview';
 import { ScheduleDialog } from '../components/fp-schedule';
-import { attentionFor, memoryPct, since, useNow, usePrefersReducedMotion } from '../components/fp-board';
+import { attentionFor, byCause, machinesText, memoryPct, since, useNow, usePrefersReducedMotion } from '../components/fp-board';
 import { Finder, FpsButton, SignalLog, SignalStyles, type Lane } from '../components/fp-signal';
 import { MachineTable, RoomStyles, useSorted } from '../components/fp-room';
 import { ArrowBack, BranchFloor, DockAction, FLOOR_CSS, MainAction, FloorToolbar, StatStrip, Tickets, type Show } from '../components/fp-floor';
-import { PropImg, usePropArt } from '../components/fp-props';
+import { PropImg, TERMINAL_ART, usePropArt } from '../components/fp-props';
+import { NetworkSkeleton } from '../components/fp-skeleton';
 import { DataFlow } from '../components/fp-flow';
 import { cooldownText } from '../lib/fp-sync';
 import { commandNote } from '../lib/fp-delete-finger';
@@ -96,22 +96,6 @@ export const toastFailure = (e: unknown, t: T, locale: Locale): void => {
   else toast.error(t('it.fp.toast.failed'), errorText(e));
 };
 
-/** The five rendered terminal pictures, or null while rendering / without WebGL. */
-export const useThumbnails = (): Record<MachineLight, string> | null => {
-  const [thumbs, setThumbs] = useState<Record<MachineLight, string> | null>(null);
-  useEffect(() => {
-    let live = true;
-    void import('../components/terminal3d/thumbnails')
-      .then((m) => m.terminalThumbnails())
-      .then((r) => live && setThumbs(r))
-      .catch(() => undefined);
-    return () => {
-      live = false;
-    };
-  }, []);
-  return thumbs;
-};
-
 /** Why an offline machine is offline, in a sentence. */
 export const offlineLine = (m: ItFpMachineDto, t: T, locale: Locale): string | null => {
   const s = machineState(m);
@@ -129,7 +113,6 @@ export const FingerprintMachinesPage = (): JSX.Element => {
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const fleet = useFleet();
   const activity = useActivity();
-  const thumbs = useThumbnails();
   const { art } = usePropArt();
   const command = useFleetCommand();
   const now = useNow(5000);
@@ -175,6 +158,7 @@ export const FingerprintMachinesPage = (): JSX.Element => {
   const online = machines.filter((m) => machineState(m).online);
   const why = (m: ItFpMachineDto) => offlineLine(m, t, locale);
   const issues = attentionFor(machines, servers, why, t, locale);
+  const toFix = byCause(issues, servers, t, locale);
   const needsLook = new Set(issues.flatMap((i) => (i.machine ? [i.machine.key] : [])));
   const isFull = (m: ItFpMachineDto) => (memoryPct(m) ?? 0) >= 80;
 
@@ -295,6 +279,8 @@ export const FingerprintMachinesPage = (): JSX.Element => {
             <div className="fpo-panel p-4">
               <ErrorState error={fleet.error} onRetry={() => void fleet.refetch()} />
             </div>
+          ) : loading ? (
+            <NetworkSkeleton />
           ) : (
             <div className="space-y-4">
               {/* ── The instruments: real objects, one number each; the pressable ones filter ── */}
@@ -305,7 +291,7 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                   {
                     id: 'machines',
                     prop: 'server',
-                    src: thumbs ? thumbs[online.length === 0 && machines.length > 0 ? 'offline' : 'online'] : null,
+                    src: TERMINAL_ART[online.length === 0 && machines.length > 0 ? 'offline' : 'online'],
                     label: t('it.fp.x.kpi.online'),
                     value: online.length,
                     of: machines.length,
@@ -333,7 +319,7 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                   },
                   {
                     id: 'full',
-                    prop: 'hardDisk',
+                    prop: 'memoryCard',
                     label: t('it.fp.x.kpi.full'),
                     value: machines.filter(isFull).length,
                     tone: machines.some(isFull) ? 'warn' : 'ok',
@@ -355,7 +341,7 @@ export const FingerprintMachinesPage = (): JSX.Element => {
               />
 
               {/* ── How the data travels (the diagram the owner kept), with the real objects ── */}
-              <section className="fpo-panel" aria-labelledby="fpo-flow-title">
+              <section className="fpo-panel fpo-sky" aria-labelledby="fpo-flow-title">
                 <div className="flex flex-wrap items-center gap-3 px-5 pt-4">
                   <h2 id="fpo-flow-title" className="fpo-h2">
                     {t('it.fp.x.flowTitle')}
@@ -364,9 +350,7 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                     <Finder machines={machines} canCopy={canMove} onCopy={setCopyFrom} onFound={setFound} t={t} locale={locale} />
                   </div>
                 </div>
-                {loading ? (
-                  <span className="fps-skel m-6 block h-72" aria-hidden />
-                ) : lanes.length > 0 ? (
+                {lanes.length > 0 && (
                   <DataFlow
                     lanes={lanes}
                     onBranch={(key) => {
@@ -376,46 +360,48 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                     t={t}
                     locale={locale}
                   />
-                ) : null}
+                )}
               </section>
 
               {/* ── What needs a person, as tickets with the one action that fixes each ── */}
-              {!loading && (
-                <section className="fpo-panel px-4 py-4" aria-labelledby="fpo-needs-title">
-                  {issues.length > 0 ? (
-                    <>
-                      <div className="mb-3 flex items-center gap-3 px-1">
-                        <PropImg art={art} name="beacon" size={36} />
-                        <h2 id="fpo-needs-title" className="fpo-h2">
-                          {t('it.fp.sig.needs')}
-                          <span className="fpo-pill fpo-num" data-s="bad">
-                            {fmt(issues.length)}
-                          </span>
-                        </h2>
-                      </div>
-                      <Tickets
-                        issues={issues}
-                        art={art}
-                        thumbs={thumbs}
-                        canOperate={canOperate}
-                        canManage={canManage}
-                        pressing={presses.pressing}
-                        onSync={(m) => void run('sync', m)}
-                        onClock={(m) => void run('set_time', m)}
-                        onLink={setLinking}
-                        t={t}
-                      />
-                    </>
-                  ) : (
-                    <div className="fpo-ok">
-                      <PropImg art={art} name="beaconCalm" size={44} />
+              <section className="fpo-panel px-4 py-4" aria-labelledby="fpo-needs-title">
+                {issues.length > 0 ? (
+                  <>
+                    <div className="mb-3 flex items-center gap-3 px-1">
+                      <PropImg art={art} name="beacon" size={36} />
                       <h2 id="fpo-needs-title" className="fpo-h2">
-                        {t('it.fp.x.allGood')}
+                        {t('it.fp.sig.needs')}
+                        <span className="fpo-pill fpo-num" data-s="bad">
+                          {fmt(toFix.length)}
+                        </span>
                       </h2>
                     </div>
-                  )}
-                </section>
-              )}
+                    <Tickets
+                      issues={toFix}
+                      art={art}
+                      thumbs={TERMINAL_ART}
+                      canOperate={canOperate}
+                      canManage={canManage}
+                      pressing={presses.pressing}
+                      onSync={(m) => void run('sync', m)}
+                      onClock={(m) => void run('set_time', m)}
+                      onLink={setLinking}
+                      onBranch={(s) => {
+                        setP({ branch: branchKey(s.branch, s.serverId) });
+                        toFloors();
+                      }}
+                      t={t}
+                    />
+                  </>
+                ) : (
+                  <div className="fpo-ok">
+                    <PropImg art={art} name="beaconCalm" size={44} />
+                    <h2 id="fpo-needs-title" className="fpo-h2">
+                      {t('it.fp.x.allGood')}
+                    </h2>
+                  </div>
+                )}
+              </section>
 
               {/* ── Every branch as a floor, every machine standing on it ── */}
               <div id="fpo-floors" className="space-y-4" style={{ scrollMarginTop: '1rem' }}>
@@ -428,7 +414,6 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                   lanes={lanes}
                   branch={branch}
                   onBranch={(k) => setP({ branch: k })}
-                  art={art}
                   shown={shown.length}
                   total={machines.length}
                   t={t}
@@ -445,13 +430,7 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                   }
                 />
 
-                {loading ? (
-                  <div className="fpo-grid" aria-hidden>
-                    {[0, 1, 2, 3].map((i) => (
-                      <span key={i} className="fps-skel block h-72 rounded-[20px]" />
-                    ))}
-                  </div>
-                ) : shown.length === 0 && floors.every((g) => g.machines.length === 0) && (floors.length === 0 || ql !== '' || show !== 'all') ? (
+                {shown.length === 0 && floors.every((g) => g.machines.length === 0) && (floors.length === 0 || ql !== '' || show !== 'all') ? (
                   <div className="fpo-panel fpo-empty">
                     <PropImg art={art} name={machines.length === 0 ? 'server' : 'beaconCalm'} size={88} />
                     <p className="max-w-xl text-[15px] font-semibold text-[color:var(--ink)]">
@@ -474,7 +453,7 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                     <MachineTable
                       groups={null}
                       flat={listed}
-                      thumbs={thumbs}
+                      thumbs={TERMINAL_ART}
                       found={found}
                       why={why}
                       now={now}
@@ -493,7 +472,7 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                       lane={g.lane}
                       machines={g.machines}
                       art={art}
-                      thumbs={thumbs}
+                      thumbs={TERMINAL_ART}
                       found={found}
                       why={why}
                       now={now}
@@ -512,13 +491,13 @@ export const FingerprintMachinesPage = (): JSX.Element => {
               </div>
 
               {/* ── How full the machines are, and what was done last ── */}
-              <div className="fpo-cols">
+              <div className="fpo-cols items-start">
                 <section className="fpo-panel" aria-label={t('it.fp.mem.title')}>
                   <div className="flex items-center gap-3 px-5 pt-4">
-                    <PropImg art={art} name="hardDisk" size={36} />
+                    <PropImg art={art} name="memoryCard" size={36} />
                     <h2 className="fpo-h2">{t('it.fp.mem.title')}</h2>
                   </div>
-                  <MemoryChart machines={machines} onOpen={(m) => setOpened(m.key)} t={t} locale={locale} />
+                  <MemoryChart machines={machines} art={art} onOpen={(m) => setOpened(m.key)} t={t} locale={locale} />
                 </section>
                 <section className="fpo-panel" aria-labelledby="fpo-act-title">
                   <div className="flex items-center gap-3 px-5 pt-4">
@@ -530,7 +509,7 @@ export const FingerprintMachinesPage = (): JSX.Element => {
                       {t('it.fp.x.seeAll')}
                     </button>
                   </div>
-                  <div className="px-2 pb-3">
+                  <div className="pb-2">
                     <SignalLog commands={activity.data?.commands ?? []} transfers={activity.data?.transfers ?? []} limit={7} t={t} locale={locale} />
                   </div>
                 </section>
@@ -571,7 +550,7 @@ export const FingerprintMachinesPage = (): JSX.Element => {
         return (
           <MachinePanel
             m={m}
-            thumb={m && thumbs ? thumbs[stateLight(m)] : null}
+            thumb={m ? TERMINAL_ART[stateLight(m)] : null}
             why={m ? why(m) : null}
             now={now}
             canOperate={canOperate}
@@ -716,7 +695,7 @@ const AddMachineDialog = ({
           <ol className="fp-fade mt-5 space-y-5">
             {([1, 2, 3, 4] as const).map((n) => (
               <li key={n} className="flex gap-4">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-300">
+                <span className="grid h-8 w-8 shrink-0 place-items-center fp-box rounded-full border text-sm font-semibold">
                   {toReaderNumeral(n, locale)}
                 </span>
                 <div className="min-w-0 pt-1">
@@ -885,7 +864,7 @@ export const ActivityList = ({
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, limit);
   if (rows.length === 0)
-    return <p className="px-5 py-4 text-sm text-slate-500">{t('it.fp.activity.none')}</p>;
+    return <p className="px-5 py-4 text-sm text-slate-600 dark:text-slate-400">{t('it.fp.activity.none')}</p>;
   return (
     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
       {rows.map((r) => (
@@ -895,7 +874,7 @@ export const ActivityList = ({
         >
           <div className="min-w-0">
             <p className="text-sm text-slate-800 dark:text-slate-100">{r.title}</p>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
               {formatDateTime(r.at, locale)}
               {r.by ? ` · ${r.by}` : ''}
             </p>
@@ -904,7 +883,7 @@ export const ActivityList = ({
                 className={cn(
                   'mt-0.5 text-xs',
                   r.status === 'failed'
-                    ? 'text-red-600 dark:text-red-400'
+                    ? 'fp-bad'
                     : 'text-slate-600 dark:text-slate-300',
                 )}
               >
@@ -952,7 +931,6 @@ export const MoveDialog = ({
   const [sending, setSending] = useState(false);
   const hits = usePeopleSearch(search);
   const transfer = useFleetTransfer();
-  const thumbs = useThumbnails();
   const { art } = usePropArt();
   const from = picked ?? preset;
   const fmt = (n: number) => formatNumber(n, locale);
@@ -1041,7 +1019,7 @@ export const MoveDialog = ({
     }
   };
 
-  const thumbOf = (m: ItFpMachineDto) => (thumbs ? thumbs[stateLight(m)] : null);
+  const thumbOf = (m: ItFpMachineDto) => TERMINAL_ART[stateLight(m)];
   const fromMachine = from !== null ? machines.find((m) => m.key === from.machineKey) ?? null : null;
 
   return (
@@ -1066,26 +1044,26 @@ export const MoveDialog = ({
     >
       <div className="space-y-5">
         {/* ── The journey at a glance: who → which machines ── */}
-        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-gradient-to-br from-slate-50 to-indigo-50/60 p-3 dark:border-slate-700 dark:from-slate-800/60 dark:to-indigo-950/40">
+        <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            {fromMachine && thumbOf(fromMachine) ? (
-              <img src={thumbOf(fromMachine) ?? ''} alt="" className="h-14 w-14 flex-none object-contain" />
+            {fromMachine ? (
+              <img src={thumbOf(fromMachine)} alt="" className="h-14 w-14 flex-none object-contain" />
             ) : (
               <PropImg art={art} name="people" size={56} />
             )}
             <div className="min-w-0">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('it.fp.mv.from')}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">{t('it.fp.mv.from')}</div>
               <div className="truncate text-sm font-bold text-slate-800 dark:text-slate-100">
                 {from ? (from.name ?? t('it.fp.noName')) : t('it.fp.mv.nobodyYet')}
               </div>
               {from && (
-                <div className="truncate text-xs text-slate-500">
+                <div className="truncate text-xs text-slate-600 dark:text-slate-400">
                   <span dir="ltr">ID {from.id}</span> · {from.machineName}
                 </div>
               )}
             </div>
           </div>
-          <div className="flex flex-none items-center gap-1 text-indigo-500" aria-hidden>
+          <div className="flex flex-none items-center gap-1 text-[color:var(--fp-br)]" aria-hidden>
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" />
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current [animation-delay:.2s]" />
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current [animation-delay:.4s]" />
@@ -1093,7 +1071,7 @@ export const MoveDialog = ({
           </div>
           <div className="flex min-w-0 flex-1 items-center justify-end gap-3">
             <div className="min-w-0 text-end">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{t('it.fp.mv.to')}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">{t('it.fp.mv.to')}</div>
               <div className="truncate text-sm font-bold text-slate-800 dark:text-slate-100">
                 {targets.length === 0
                   ? t('it.fp.mv.noMachineYet')
@@ -1103,9 +1081,9 @@ export const MoveDialog = ({
               </div>
             </div>
             <div className="flex flex-none -space-x-5 rtl:space-x-reverse">
-              {targets.slice(0, 3).map((m) =>
-                thumbOf(m) ? <img key={m.key} src={thumbOf(m) ?? ''} alt="" className="h-14 w-14 object-contain drop-shadow" /> : null,
-              )}
+              {targets.slice(0, 3).map((m) => (
+                <img key={m.key} src={thumbOf(m)} alt="" className="h-14 w-14 object-contain drop-shadow" />
+              ))}
               {targets.length === 0 && <PropImg art={art} name="building" size={56} />}
             </div>
           </div>
@@ -1114,17 +1092,17 @@ export const MoveDialog = ({
         {/* ── 1. Who ── */}
         <section>
           <h4 className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
-            <span className="grid h-6 w-6 place-items-center rounded-full bg-indigo-600 text-xs text-white">1</span>
+            <span className="fp-box grid h-6 w-6 place-items-center rounded-full border text-xs">1</span>
             {t('it.fp.move.step1').replace(/^1\.\s*/, '')}
           </h4>
           {from !== null ? (
-            <div className="flex items-center gap-3 rounded-xl border border-indigo-300 bg-indigo-50 px-3 py-2.5 dark:border-indigo-800 dark:bg-indigo-950/40">
-              <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-indigo-600 text-sm font-bold text-white">
+            <div className="flex items-center gap-3 fp-pick rounded-xl border px-3 py-2.5" data-on="true">
+              <span className="grid h-10 w-10 flex-none fp-box place-items-center rounded-full text-sm font-bold">
                 {(from.name ?? '#').trim().charAt(0)}
               </span>
               <div className="min-w-0 flex-1 text-sm">
                 <div className="truncate font-semibold text-slate-800 dark:text-slate-100">{from.name ?? t('it.fp.noName')}</div>
-                <div className="truncate text-xs text-slate-500">
+                <div className="truncate text-xs text-slate-600 dark:text-slate-400">
                   <span dir="ltr">ID {from.id}</span> · {from.machineName} · {branchLabel(from.branch, from.serverName, locale)}
                 </div>
               </div>
@@ -1138,14 +1116,14 @@ export const MoveDialog = ({
             <>
               <SearchInput value={search} onChange={setSearch} placeholder={t('it.fp.move.searchPlaceholder')} />
               {search.trim().length < 2 ? (
-                <p className="mt-2 px-1 text-xs text-slate-500">{t('it.fp.move.searchHint')}</p>
+                <p className="mt-2 px-1 text-xs text-slate-600 dark:text-slate-400">{t('it.fp.move.searchHint')}</p>
               ) : (
                 <ul className="mt-2 grid max-h-60 gap-2 overflow-y-auto sm:grid-cols-2">
                   {found.map((h) => (
                     <li key={`${h.machineKey}/${h.id}`}>
                       <button
                         type="button"
-                        className="flex w-full items-center gap-3 rounded-xl border border-slate-200 px-3 py-2 text-start transition hover:border-indigo-400 hover:bg-indigo-50/60 dark:border-slate-700 dark:hover:border-indigo-600 dark:hover:bg-indigo-950/30"
+                        className="flex w-full items-center gap-3 fp-pick rounded-xl border px-3 py-2 text-start transition"
                         onClick={() => setPicked(h)}
                       >
                         <span className="grid h-9 w-9 flex-none place-items-center rounded-full bg-slate-100 text-sm font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -1153,17 +1131,17 @@ export const MoveDialog = ({
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{h.name ?? t('it.fp.noName')}</span>
-                          <span className="block truncate text-xs text-slate-500">
+                          <span className="block truncate text-xs text-slate-600 dark:text-slate-400">
                             {h.machineName} · {branchLabel(h.branch, h.serverName, locale)}
                           </span>
                         </span>
-                        <span className="font-figures text-xs text-slate-500" dir="ltr">
+                        <span className="font-figures text-xs text-slate-600 dark:text-slate-400" dir="ltr">
                           {h.id}
                         </span>
                       </button>
                     </li>
                   ))}
-                  {hits.data !== undefined && found.length === 0 && <li className="px-1 text-sm text-slate-500">{t('it.fp.people.none')}</li>}
+                  {hits.data !== undefined && found.length === 0 && <li className="px-1 text-sm text-slate-600 dark:text-slate-400">{t('it.fp.people.none')}</li>}
                 </ul>
               )}
             </>
@@ -1173,9 +1151,9 @@ export const MoveDialog = ({
         {/* ── 2. To which machines: every machine, as itself, under its branch ── */}
         <section>
           <h4 className="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
-            <span className="grid h-6 w-6 place-items-center rounded-full bg-indigo-600 text-xs text-white">2</span>
+            <span className="fp-box grid h-6 w-6 place-items-center rounded-full border text-xs">2</span>
             {t('it.fp.mv.step2')}
-            {into === null && <span className="ms-auto text-xs font-medium text-slate-500">{t('it.fp.mv.pickMany')}</span>}
+            {into === null && <span className="ms-auto text-xs font-medium text-slate-600 dark:text-slate-400">{t('it.fp.mv.pickMany')}</span>}
           </h4>
           <div className="space-y-3">
             {groups.map((g) => {
@@ -1186,11 +1164,11 @@ export const MoveDialog = ({
                   <div className="flex items-center gap-2 border-b border-slate-100 px-3 py-2 dark:border-slate-800">
                     <PropImg art={art} name={g.online ? 'building' : 'buildingDark'} size={30} />
                     <span className="text-sm font-bold text-slate-800 dark:text-slate-100">{g.label}</span>
-                    <span className="text-xs text-slate-500">{t('it.fp.mv.machinesN', { n: fmt(g.machines.length) })}</span>
+                    <span className="text-xs text-slate-600 dark:text-slate-400">{machinesText(g.machines.length, t, locale)}</span>
                     {into === null && ok.length > 1 && (
                       <button
                         type="button"
-                        className="ms-auto rounded-lg px-2 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
+                        className="ms-auto rounded-lg px-2 py-1 text-xs fp-br font-semibold hover:bg-[var(--fp-br-soft)]"
                         onClick={() => toggleBranch(g.machines)}
                       >
                         {allOn ? t('it.fp.mv.clearBranch') : t('it.fp.mv.allBranch')}
@@ -1210,35 +1188,26 @@ export const MoveDialog = ({
                           disabled={why !== null || into !== null}
                           onClick={() => toggle(m.key)}
                           className={cn(
-                            'relative flex items-center gap-2 rounded-xl border p-2 text-start transition',
-                            on
-                              ? 'border-indigo-500 bg-indigo-50 shadow-[0_0_0_1px] shadow-indigo-500 dark:bg-indigo-950/50'
-                              : 'border-slate-200 hover:border-indigo-300 hover:bg-slate-50 dark:border-slate-700 dark:hover:border-indigo-700 dark:hover:bg-slate-800/60',
-                            why !== null && 'cursor-not-allowed opacity-55 hover:border-slate-200 hover:bg-transparent',
+                            'fp-pick relative flex items-center gap-2 rounded-xl border p-2 text-start transition',
+                            why !== null && 'cursor-not-allowed opacity-60',
                           )}
                         >
-                          {thumbOf(m) ? (
-                            <img src={thumbOf(m) ?? ''} alt="" className="h-14 w-14 flex-none object-contain" />
-                          ) : (
-                            <span className="h-14 w-14 flex-none rounded-lg bg-slate-100 dark:bg-slate-800" />
-                          )}
+                          <img src={thumbOf(m)} alt="" className="h-14 w-14 flex-none object-contain" />
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-sm font-semibold text-slate-800 dark:text-slate-100">{m.name}</span>
-                            <span className="block truncate text-xs text-slate-500" dir="ltr">
+                            <span className="block truncate text-xs text-slate-600 dark:text-slate-400" dir="ltr">
                               {m.ip}
                             </span>
                             {why !== null ? (
-                              <span className="block truncate text-xs font-medium text-rose-600 dark:text-rose-400">{why}</span>
+                              <span className="block truncate text-xs font-medium text-slate-700 dark:text-slate-200">{why}</span>
                             ) : (
-                              <span className="block text-xs text-slate-500">{t('it.fp.o.peopleN', { n: fmt(m.people) })}</span>
+                              <span className="block text-xs text-slate-600 dark:text-slate-400">{t('it.fp.o.peopleN', { n: fmt(m.people) })}</span>
                             )}
                           </span>
                           <span
                             aria-hidden
-                            className={cn(
-                              'grid h-5 w-5 flex-none place-items-center self-start rounded-md border text-white',
-                              on ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300 dark:border-slate-600',
-                            )}
+                            className="fp-tick grid h-5 w-5 flex-none place-items-center self-start rounded-md border text-white"
+                            data-on={on}
                           >
                             {on && (
                               <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -1257,7 +1226,7 @@ export const MoveDialog = ({
         </section>
 
         <p className="flex gap-2 rounded-xl bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
-          <span aria-hidden>🔒</span>
+          <LockIcon className="mt-0.5 h-3.5 w-3.5 flex-none" aria-hidden />
           {t('it.fp.move.safety')}
         </p>
       </div>

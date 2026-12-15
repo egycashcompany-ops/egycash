@@ -1,17 +1,19 @@
 // The objects the fingerprint pages draw instead of icons: branch building, branch server, desk
-// calendar (today's date — attendance), monitor (HR system), hard disk (memory), fingerprint sensor,
+// calendar (today's date — attendance), monitor (HR system), memory card (memory), fingerprint sensor,
 // three figurines (people), the scan-log clipboard (records), a wall clock and a warning beacon.
 //
 // They are modelled in code with the SAME renderer, environment light and materials as the
 // fingerprint terminal (`terminal-model.ts`), so everything on the page is one physical world —
 // real light, real reflections, real shadow — not a set of drawn glyphs. Like the terminal
-// thumbnails, every object is rendered ONCE in a short-lived WebGL context and kept as a PNG.
+// thumbnails, they are drawn ahead of time: `scripts/render-fingerprint-art.mjs` runs this file and
+// keeps the pictures in `components/fp-art/`. NO PAGE IMPORTS IT, so no reader's browser draws them.
+// After changing a model here, run the script again.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { SVGLoader } from 'three/examples/jsm/loaders/SVGLoader.js';
 import { MARK_BAND_PATH, MARK_HEIGHT, MARK_RIBBON_PATH, MARK_WIDTH } from '../../../../shared/ui/brand-mark-paths';
-import { makeRenderer, makeScene } from './terminal-model';
-import { breathe, encode, readArt, writeArt } from './art-cache';
+import { encode, makeRenderer, makeScene } from './terminal-model';
+import { LAMP } from '../fp-palette';
 
 export type PropKey =
   | 'building'
@@ -22,15 +24,37 @@ export type PropKey =
   | 'monitor'
   | 'hub'
   | 'hubDim'
-  | 'hardDisk'
+  | 'memoryCard'
   | 'fingerprint'
   | 'people'
   | 'records'
   | 'beacon'
+  | 'beaconWarn'
   | 'beaconCalm'
   | 'clock';
 
 const SIZE = 320;
+
+/**
+ * One family, built by one maker: white enamel, ECMS indigo in its light and deep shades, indigo-tinted
+ * steel, and warm lamplight wherever somebody is in. Green, amber and red stay with the lamps that
+ * report a state (`LAMP`).
+ */
+const M = {
+  white: '#f7f7ff',
+  pale: '#e4e6fb',
+  light: '#c6cbf6',
+  mid: '#8d93cf',
+  dark: '#4a4fa0',
+  graphite: '#2a2d5e',
+  black: '#12143a',
+  steel: '#d5d9f0',
+  brand: '#4338e0',
+  brandDeep: '#2f2a9e',
+  brandLight: '#8b93fb',
+  warm: '#ffc65c',
+  warmDeep: '#f58a12',
+} as const;
 
 // ── Small helpers ───────────────────────────────────────────────────────────────────────────────
 
@@ -93,7 +117,7 @@ const glowUnder = (color: string, w: number, d: number, y: number, opacity = 0.5
 
 // ── The objects ─────────────────────────────────────────────────────────────────────────────────
 
-/** A four-storey branch office: pale stone, a grid of windows (lit or dark), roof plant, canopy. */
+/** A four-storey branch office: white walls, an indigo roof, and its windows lit warm (or dark). */
 const building = (lit: boolean): THREE.Group => {
   const g = new THREE.Group();
   const W = 1.5;
@@ -103,7 +127,7 @@ const building = (lit: boolean): THREE.Group => {
     canvasTex(512, Math.round((512 * h) / w), (c) => {
       const cw = c.canvas.width;
       const ch = c.canvas.height;
-      c.fillStyle = emit ? '#000000' : '#e9e4da';
+      c.fillStyle = emit ? '#000000' : lit ? M.white : M.light;
       c.fillRect(0, 0, cw, ch);
       const rows = 4;
       const padX = cw * 0.08;
@@ -118,14 +142,14 @@ const building = (lit: boolean): THREE.Group => {
           const on = lit && (r * 7 + k * 3) % 5 !== 0;
           const grad = c.createLinearGradient(x, y, x, y + gh * 0.68);
           if (on) {
-            grad.addColorStop(0, emit ? '#ffb347' : '#f2a43c');
-            grad.addColorStop(1, emit ? '#ff7a12' : '#c8641a');
+            grad.addColorStop(0, emit ? '#ffb347' : '#f5a533');
+            grad.addColorStop(1, emit ? '#ff7a12' : '#dd6a10');
           } else if (emit) {
             grad.addColorStop(0, '#000000');
             grad.addColorStop(1, '#000000');
           } else {
-            grad.addColorStop(0, '#41566e');
-            grad.addColorStop(1, '#1b2533');
+            grad.addColorStop(0, M.dark);
+            grad.addColorStop(1, M.graphite);
           }
           c.fillStyle = grad;
           c.fillRect(x, y, gw * 0.76, gh * 0.68);
@@ -139,7 +163,7 @@ const building = (lit: boolean): THREE.Group => {
         c.fillRect(0, padTop + (r + 1) * gh - 3, cw, 3);
       }
       // Ground floor glazing / door.
-      c.fillStyle = emit ? (lit ? '#ffcf7a' : '#000000') : lit ? '#ffe1a6' : '#253244';
+      c.fillStyle = emit ? (lit ? M.warm : '#000000') : lit ? M.warm : M.graphite;
       c.fillRect(cw * 0.36, ch - padBot + ch * 0.04, cw * 0.28, padBot - ch * 0.04);
       c.fillStyle = 'rgba(0,0,0,0.25)';
       c.fillRect(cw * 0.495, ch - padBot + ch * 0.04, cw * 0.01, padBot);
@@ -148,25 +172,25 @@ const building = (lit: boolean): THREE.Group => {
   const side = facade(4, D, H);
   const frontGlow = facade(5, W, H, true);
   const sideGlow = facade(4, D, H, true);
-  const stone = new THREE.MeshPhysicalMaterial({ color: '#e9e4da', roughness: 0.7 });
+  const stone = new THREE.MeshPhysicalMaterial({ color: lit ? M.white : M.light, roughness: 0.7 });
   const lightOn = (map: THREE.Texture, glowMap: THREE.Texture) =>
     new THREE.MeshStandardMaterial({
       map,
       roughness: 0.55,
       emissive: lit ? new THREE.Color('#ffc070') : new THREE.Color('#000000'),
       emissiveMap: lit ? glowMap : null,
-      emissiveIntensity: lit ? 0.75 : 0,
+      emissiveIntensity: lit ? 0.7 : 0,
     });
   // Box faces: +x, -x, +y, -y, +z, -z.
   const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, D), [lightOn(side, sideGlow), lightOn(side, sideGlow), stone, stone, lightOn(front, frontGlow), lightOn(front, frontGlow)]);
   body.position.y = H / 2;
   g.add(body);
   // Parapet and roof plant.
-  const roofMat = new THREE.MeshPhysicalMaterial({ color: '#d8d2c6', roughness: 0.6 });
+  const roofMat = new THREE.MeshPhysicalMaterial({ color: lit ? M.brand : M.mid, roughness: 0.4, clearcoat: 0.6 });
   const parapet = new THREE.Mesh(new RoundedBoxGeometry(W + 0.06, 0.08, D + 0.06, 2, 0.02), roofMat);
   parapet.position.y = H + 0.04;
   g.add(parapet);
-  const plantMat = new THREE.MeshPhysicalMaterial({ color: '#9aa3ad', roughness: 0.35, metalness: 0.6 });
+  const plantMat = new THREE.MeshPhysicalMaterial({ color: lit ? M.brandLight : M.mid, roughness: 0.35, metalness: 0.2 });
   const plant = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.18, 0.32, 2, 0.03), plantMat);
   plant.position.set(-0.3, H + 0.17, -0.1);
   const plant2 = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.14, 0.26, 2, 0.03), plantMat);
@@ -175,25 +199,25 @@ const building = (lit: boolean): THREE.Group => {
   // Entrance canopy.
   const canopy = new THREE.Mesh(
     new RoundedBoxGeometry(0.62, 0.04, 0.26, 2, 0.015),
-    new THREE.MeshPhysicalMaterial({ color: '#3b4a5c', roughness: 0.3, metalness: 0.5 }),
+    new THREE.MeshPhysicalMaterial({ color: lit ? M.brand : M.dark, roughness: 0.4, clearcoat: 0.6 }),
   );
   canopy.position.set(0, H * 0.2 + 0.02, D / 2 + 0.12);
   g.add(canopy);
   // Plinth.
   const plinth = new THREE.Mesh(
     new RoundedBoxGeometry(W + 0.5, 0.06, D + 0.5, 2, 0.02),
-    new THREE.MeshPhysicalMaterial({ color: '#c9c4ba', roughness: 0.8 }),
+    new THREE.MeshPhysicalMaterial({ color: lit ? M.brandLight : M.mid, roughness: 0.7 }),
   );
   plinth.position.y = -0.03;
   g.add(plinth);
-  g.add(shadowUnder(W * 2.2, D * 2.2, -0.065, 0.55));
-  if (lit) g.add(glowUnder('#ffcf73', W * 2.4, D * 2.2, -0.06, 0.25));
+  g.add(shadowUnder(W * 2.2, D * 2.2, -0.065, 0.45));
+  if (lit) g.add(glowUnder('#ffc46b', W * 2.4, D * 2.2, -0.06, 0.3));
   return g;
 };
 
 /**
  * The branch server: a real tower server, the kind that stands in a branch's IT cupboard — a
- * charcoal chassis with brushed side panels, a perforated front bezel, four hot-swap drive trays
+ * brushed steel chassis, a perforated front bezel, four hot-swap drive trays
  * with their activity lights, a small status display, USB ports and a lit power button.
  */
 const server = (up: boolean): THREE.Group => {
@@ -201,15 +225,15 @@ const server = (up: boolean): THREE.Group => {
   const W = 0.74;
   const H = 1.56;
   const D = 1.5;
-  const led = up ? '#22e584' : '#ff4d5e';
+  const led = up ? LAMP.ok : LAMP.bad;
 
-  // Chassis: brushed charcoal sides, a satin black front frame.
+  // Chassis: brushed steel sides, a satin black front frame.
   const brushed = canvasTex(512, 512, (c) => {
-    c.fillStyle = '#3a3f47';
+    c.fillStyle = M.mid;
     c.fillRect(0, 0, 512, 512);
     for (let y = 0; y < 512; y += 1) {
-      const v = 52 + Math.floor(Math.random() * 14);
-      c.fillStyle = `rgba(${v + 40},${v + 44},${v + 50},0.35)`;
+      const v = 92 + Math.floor(Math.random() * 14);
+      c.fillStyle = `rgba(${v},${v + 4},${v + 92},0.4)`;
       c.fillRect(0, y, 512, 1);
     }
     // A vent band near the back of the side panel.
@@ -268,17 +292,17 @@ const server = (up: boolean): THREE.Group => {
       c.fillRect(332, y + 36, 112, 6);
     }
     // Status display and USB ports.
-    c.fillStyle = '#0a1a2c';
+    c.fillStyle = '#05060a';
     rrect(c, 34, 920, 230, 58, 8);
     c.fill();
-    c.fillStyle = up ? '#7cc4ff' : '#5b6675';
+    c.fillStyle = up ? M.brandLight : M.mid;
     c.font = 'bold 26px monospace';
     c.fillText(up ? 'SYS  OK' : 'NO LINK', 56, 959);
     for (const x of [300, 380]) {
       c.fillStyle = '#05060a';
       rrect(c, x, 932, 56, 26, 4);
       c.fill();
-      c.fillStyle = '#2e6bdf';
+      c.fillStyle = M.dark;
       c.fillRect(x + 8, 940, 40, 8);
     }
     c.fillStyle = 'rgba(255,255,255,0.05)';
@@ -311,12 +335,12 @@ const server = (up: boolean): THREE.Group => {
   const toX = (px: number) => -fw / 2 + (px / 512) * fw;
   for (let i = 0; i < 4; i++) {
     const y = toY(534 + i * 92 + 40);
-    lamp(up ? '#2bea84' : '#4a525d', 0.011, toX(300), y + 0.012);
-    lamp(up && i % 2 === 0 ? '#5fb0ff' : '#3a4250', 0.011, toX(300), y - 0.014);
+    lamp(up ? LAMP.ok : M.dark, 0.011, toX(300), y + 0.012);
+    lamp(up && i % 2 === 0 ? LAMP.ok : M.dark, 0.011, toX(300), y - 0.014);
   }
   const btn = new THREE.Mesh(
     new THREE.TorusGeometry(0.03, 0.007, 12, 40),
-    new THREE.MeshBasicMaterial({ color: up ? '#9fd2ff' : '#5a626e', toneMapped: false }),
+    new THREE.MeshBasicMaterial({ color: up ? M.brandLight : M.dark, toneMapped: false }),
   );
   btn.position.set(toX(470), toY(945), fz);
   g.add(btn);
@@ -331,24 +355,22 @@ const server = (up: boolean): THREE.Group => {
       g.add(foot);
     }
   }
-  g.add(shadowUnder(W * 2.6, D * 1.9, -0.035, 0.6));
-  g.add(glowUnder(led, W * 2.6, D * 2.0, -0.03, up ? 0.28 : 0.25));
+  g.add(shadowUnder(W * 2.6, D * 1.9, -0.035, 0.5));
   return g;
 };
 
-/** A desk calendar on its easel: red header band, today's number, the month grid, spiral rings. */
-const calendar = (): THREE.Group => {
+/** A desk calendar on its easel: indigo header band, the day's number, the month grid, spiral rings. */
+const calendar = (day: number): THREE.Group => {
   const g = new THREE.Group();
   const W = 1.6;
   const H = 1.25;
   const lean = 0.32;
-  const day = new Date().getDate();
   const page = canvasTex(640, 500, (c) => {
     c.fillStyle = '#fbfbf9';
     c.fillRect(0, 0, 640, 500);
     const grad = c.createLinearGradient(0, 0, 0, 120);
-    grad.addColorStop(0, '#ef4a55');
-    grad.addColorStop(1, '#d4313f');
+    grad.addColorStop(0, M.brand);
+    grad.addColorStop(1, M.brandDeep);
     c.fillStyle = grad;
     c.fillRect(0, 0, 640, 120);
     c.fillStyle = 'rgba(255,255,255,0.9)';
@@ -362,7 +384,7 @@ const calendar = (): THREE.Group => {
       for (let k = 0; k < 5; k++) {
         const x = 360 + k * 52;
         const y = 168 + r * 56;
-        c.fillStyle = r === 2 && k === 3 ? '#ef4a55' : '#c9ced6';
+        c.fillStyle = r === 2 && k === 3 ? M.warmDeep : M.light;
         rrect(c, x, y, 34, 30, 6);
         c.fill();
       }
@@ -372,7 +394,7 @@ const calendar = (): THREE.Group => {
     c.fillRect(40, 410, 190, 10);
   });
   const paperMat = new THREE.MeshPhysicalMaterial({ map: page, roughness: 0.75, sheen: 0.3 });
-  const backMat = new THREE.MeshPhysicalMaterial({ color: '#2a2f38', roughness: 0.6 });
+  const backMat = new THREE.MeshPhysicalMaterial({ color: M.brandDeep, roughness: 0.5, clearcoat: 0.4 });
   // Front leaf (the pages) and the board behind, as an A-frame.
   const leaf = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.025), [backMat, backMat, backMat, backMat, paperMat, backMat]);
   leaf.position.set(0, (H / 2) * Math.cos(lean), (H / 2) * Math.sin(lean) * 0.6);
@@ -383,7 +405,7 @@ const calendar = (): THREE.Group => {
   board.rotation.x = lean;
   g.add(board);
   // Spiral rings across the top.
-  const ringMat = new THREE.MeshPhysicalMaterial({ color: '#cfd3da', metalness: 1, roughness: 0.22 });
+  const ringMat = new THREE.MeshPhysicalMaterial({ color: M.steel, metalness: 1, roughness: 0.22 });
   const ringGeo = new THREE.TorusGeometry(0.07, 0.012, 10, 28);
   for (let i = 0; i < 12; i++) {
     const ring = new THREE.Mesh(ringGeo, ringMat);
@@ -402,44 +424,43 @@ const monitor = (): THREE.Group => {
   const H = 1.22;
   const screen = canvasTex(800, 480, (c) => {
     const bg = c.createLinearGradient(0, 0, 800, 480);
-    bg.addColorStop(0, '#0f1b33');
-    bg.addColorStop(1, '#0a1222');
+    bg.addColorStop(0, '#272b78');
+    bg.addColorStop(1, M.black);
     c.fillStyle = bg;
     c.fillRect(0, 0, 800, 480);
-    c.fillStyle = '#16264a';
+    c.fillStyle = '#1b1e58';
     c.fillRect(0, 0, 140, 480);
     for (let i = 0; i < 6; i++) {
-      c.fillStyle = i === 1 ? '#3d7bff' : '#2a3c63';
+      c.fillStyle = i === 1 ? '#7c83ff' : '#363b8a';
       rrect(c, 24, 40 + i * 52, 92, 26, 6);
       c.fill();
     }
     // Number tiles.
-    const tiles = ['#34d399', '#60a5fa', '#fbbf24'];
-    tiles.forEach((col, i) => {
-      c.fillStyle = '#18294d';
+    for (let i = 0; i < 3; i++) {
+      c.fillStyle = '#2b2f80';
       rrect(c, 170 + i * 205, 36, 185, 96, 12);
       c.fill();
-      c.fillStyle = col;
+      c.fillStyle = M.mid;
       c.fillRect(190 + i * 205, 100, 80, 10);
-      c.fillStyle = '#e8eefc';
+      c.fillStyle = M.white;
       c.fillRect(190 + i * 205, 56, 110, 26);
-    });
+    }
     // Bar chart.
-    c.fillStyle = '#18294d';
+    c.fillStyle = '#2b2f80';
     rrect(c, 170, 156, 600, 290, 14);
     c.fill();
     const bars = [0.42, 0.66, 0.55, 0.8, 0.62, 0.9, 0.74, 0.58, 0.86, 0.7];
     bars.forEach((v, i) => {
       const h = 220 * v;
       const grad = c.createLinearGradient(0, 420 - h, 0, 420);
-      grad.addColorStop(0, '#7aa7ff');
-      grad.addColorStop(1, '#3d5fd6');
+      grad.addColorStop(0, i === 5 ? M.warm : '#d5dcff');
+      grad.addColorStop(1, i === 5 ? M.warmDeep : '#7c83ff');
       c.fillStyle = grad;
       rrect(c, 200 + i * 56, 420 - h, 32, h, 6);
       c.fill();
     });
   });
-  const bezelMat = new THREE.MeshPhysicalMaterial({ color: '#111318', roughness: 0.3, metalness: 0.2, clearcoat: 0.8 });
+  const bezelMat = new THREE.MeshPhysicalMaterial({ color: M.black, roughness: 0.3, metalness: 0.2, clearcoat: 0.8 });
   const panel = new THREE.Mesh(new RoundedBoxGeometry(W, H, 0.06, 4, 0.025), bezelMat);
   panel.position.y = 0.62 + H / 2;
   g.add(panel);
@@ -455,7 +476,7 @@ const monitor = (): THREE.Group => {
   );
   glass.position.set(0, panel.position.y, 0.032);
   g.add(glass);
-  const alu = new THREE.MeshPhysicalMaterial({ color: '#c7ccd4', metalness: 1, roughness: 0.28 });
+  const alu = new THREE.MeshPhysicalMaterial({ color: M.steel, metalness: 1, roughness: 0.28 });
   const neck = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.7, 0.08, 3, 0.03), alu);
   neck.position.set(0, 0.36, -0.12);
   neck.rotation.x = 0.12;
@@ -463,18 +484,21 @@ const monitor = (): THREE.Group => {
   const base = new THREE.Mesh(new RoundedBoxGeometry(0.8, 0.04, 0.5, 4, 0.02), alu);
   base.position.set(0, 0.02, -0.08);
   g.add(base);
-  g.add(shadowUnder(2.4, 1.4, -0.002, 0.5));
-  g.add(glowUnder('#4f7bff', 2.6, 1.6, 0, 0.3));
+  g.add(shadowUnder(2.4, 1.4, -0.002, 0.45));
+  g.add(glowUnder(M.brand, 2.6, 1.6, 0, 0.35));
   return g;
 };
 
-/** A warning beacon: dark base, red (or calm green) glass dome lit from inside. */
-const beacon = (alarm: boolean): THREE.Group => {
+/** The glass of the beacon: deeper than the lamps, since it is lit from inside. */
+const GLASS = { bad: '#9c0a28', warn: '#f07c00', ok: '#02a05c' } as const;
+
+/** A warning beacon: dark base and a glass dome lit from inside, in the colour of what it reports. */
+const beacon = (state: keyof typeof GLASS): THREE.Group => {
   const g = new THREE.Group();
-  const color = alarm ? '#f01e36' : '#12b04f';
+  const color = GLASS[state];
   const base = new THREE.Mesh(
     new THREE.CylinderGeometry(0.62, 0.7, 0.3, 64),
-    new THREE.MeshPhysicalMaterial({ color: '#23262d', roughness: 0.4, metalness: 0.5, clearcoat: 0.6 }),
+    new THREE.MeshPhysicalMaterial({ color: M.graphite, roughness: 0.4, metalness: 0.5, clearcoat: 0.6 }),
   );
   base.position.y = 0.15;
   g.add(base);
@@ -483,7 +507,7 @@ const beacon = (alarm: boolean): THREE.Group => {
     new THREE.MeshPhysicalMaterial({
       color,
       emissive: new THREE.Color(color),
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.22,
       transmission: 0.3,
       roughness: 0.15,
       clearcoat: 1,
@@ -498,7 +522,7 @@ const beacon = (alarm: boolean): THREE.Group => {
     new THREE.MeshPhysicalMaterial({
       color,
       emissive: new THREE.Color(color),
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.22,
       roughness: 0.12,
       clearcoat: 1,
       transparent: true,
@@ -515,15 +539,15 @@ const beacon = (alarm: boolean): THREE.Group => {
     rib.position.y = 0.38 + i * 0.16;
     g.add(rib);
   }
-  const bulb = new THREE.PointLight(color, 3, 3);
+  const bulb = new THREE.PointLight(color, 1.5, 3);
   bulb.position.y = 0.8;
   g.add(bulb);
-  g.add(shadowUnder(2.2, 2.2, -0.005, 0.5));
-  g.add(glowUnder(color, 3.2, 3.2, -0.002, 0.65));
+  g.add(shadowUnder(2.2, 2.2, -0.005, 0.4));
+  g.add(glowUnder(color, 2.6, 2.6, -0.002, 0.16));
   return g;
 };
 
-/** A wall clock: brushed aluminium rim, white face with hour marks, hands at ten past ten. */
+/** A wall clock: indigo rim, white face with hour marks, hands at ten past ten. */
 const clock = (): THREE.Group => {
   const g = new THREE.Group();
   const R = 1;
@@ -551,13 +575,13 @@ const clock = (): THREE.Group => {
     };
     hand((10 / 12) * Math.PI * 2 + (10 / 60) * (Math.PI / 6), 120, 16, '#1d2330');
     hand((10 / 60) * Math.PI * 2, 180, 10, '#1d2330');
-    hand((38 / 60) * Math.PI * 2, 200, 4, '#e11d48');
-    c.fillStyle = '#e11d48';
+    hand((38 / 60) * Math.PI * 2, 200, 7, M.warmDeep);
+    c.fillStyle = M.warmDeep;
     c.beginPath();
     c.arc(0, 0, 12, 0, Math.PI * 2);
     c.fill();
   });
-  const rimMat = new THREE.MeshPhysicalMaterial({ color: '#cfd4db', metalness: 1, roughness: 0.22 });
+  const rimMat = new THREE.MeshPhysicalMaterial({ color: M.brand, metalness: 0.25, roughness: 0.2, clearcoat: 1 });
   const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.09, 24, 96), rimMat);
   g.add(rim);
   const back = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.16, 96), new THREE.MeshPhysicalMaterial({ color: '#e9ebef', roughness: 0.5 }));
@@ -581,96 +605,73 @@ const clock = (): THREE.Group => {
   return holder;
 };
 
-/** A 3.5" hard disk with its lid off: cast body, mirror platter, spindle, read arm. (Memory.) */
-const hardDisk = (): THREE.Group => {
+/** A memory card standing on its edge: notched corner, gold contacts, a label. (Memory.) */
+const memoryCard = (): THREE.Group => {
   const g = new THREE.Group();
-  const W = 1.6;
-  const D = 2.1;
-  const cast = new THREE.MeshPhysicalMaterial({ color: '#5d636c', metalness: 0.75, roughness: 0.42 });
-  const body = new THREE.Mesh(new RoundedBoxGeometry(W, 0.24, D, 3, 0.06), cast);
-  body.position.y = 0.12;
+  const W = 1.36;
+  const H = 1.74;
+  const DEPTH = 0.16;
+  const NOTCH = 0.34;
+  const R = 0.12;
+  const x = W / 2;
+  // The outline, clockwise from the bottom left, with the top right corner cut off.
+  const outline = new THREE.Shape();
+  outline.moveTo(-x + R, 0);
+  outline.lineTo(x - R, 0);
+  outline.quadraticCurveTo(x, 0, x, R);
+  outline.lineTo(x, H - NOTCH);
+  outline.lineTo(x - NOTCH, H);
+  outline.lineTo(-x + R, H);
+  outline.quadraticCurveTo(-x, H, -x, H - R);
+  outline.lineTo(-x, R);
+  outline.quadraticCurveTo(-x, 0, -x + R, 0);
+  const body = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(outline, { depth: DEPTH, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 4, curveSegments: 12 }),
+    new THREE.MeshPhysicalMaterial({ color: M.brand, roughness: 0.32, clearcoat: 0.8, clearcoatRoughness: 0.15 }),
+  );
   g.add(body);
-  // The floor of the open bay, a shade darker.
-  const bay = new THREE.Mesh(
-    new RoundedBoxGeometry(W - 0.16, 0.02, D - 0.16, 2, 0.05),
-    new THREE.MeshPhysicalMaterial({ color: '#3f444b', metalness: 0.6, roughness: 0.55 }),
-  );
-  bay.position.y = 0.245;
-  g.add(bay);
-  const rings = canvasTex(512, 512, (c) => {
-    const grad = c.createRadialGradient(256, 256, 30, 256, 256, 256);
-    grad.addColorStop(0, '#f4f6f8');
-    grad.addColorStop(0.5, '#c9ced6');
-    grad.addColorStop(1, '#eef1f4');
-    c.fillStyle = grad;
-    c.fillRect(0, 0, 512, 512);
-    c.strokeStyle = 'rgba(80,90,105,0.18)';
-    for (let r = 70; r < 256; r += 9) {
-      c.lineWidth = r % 3 === 0 ? 2 : 1;
-      c.beginPath();
-      c.arc(256, 256, r, 0, Math.PI * 2);
-      c.stroke();
-    }
+  const face = DEPTH + 0.026;
+  // Gold contacts along the top, each in its own dark slot.
+  const gold = new THREE.MeshPhysicalMaterial({ color: '#f2b233', metalness: 0.85, roughness: 0.26, clearcoat: 0.6 });
+  const slot = new THREE.MeshPhysicalMaterial({ color: M.graphite, roughness: 0.6 });
+  for (let k = 0; k < 6; k++) {
+    const cx = -x + 0.17 + k * 0.165;
+    const well = new THREE.Mesh(new RoundedBoxGeometry(0.135, 0.46, 0.012, 2, 0.005), slot);
+    well.position.set(cx, H - 0.34, face);
+    const pin = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.42, 0.03, 2, 0.012), gold);
+    pin.position.set(cx, H - 0.34, face + 0.008);
+    g.add(well, pin);
+  }
+  // The label: how full it is, as a bar.
+  const label = canvasTex(512, 384, (c) => {
+    c.fillStyle = '#ffffff';
+    c.fillRect(0, 0, 512, 384);
+    c.fillStyle = M.brandDeep;
+    rrect(c, 48, 62, 250, 44, 22);
+    c.fill();
+    c.fillStyle = M.light;
+    rrect(c, 48, 140, 170, 28, 14);
+    c.fill();
+    c.fillStyle = M.pale;
+    rrect(c, 48, 244, 416, 68, 34);
+    c.fill();
+    c.fillStyle = M.brand;
+    rrect(c, 48, 244, 270, 68, 34);
+    c.fill();
   });
-  const platter = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.66, 0.66, 0.035, 96),
-    [
-      new THREE.MeshPhysicalMaterial({ color: '#d7dbe1', metalness: 1, roughness: 0.15 }),
-      new THREE.MeshPhysicalMaterial({ map: rings, metalness: 1, roughness: 0.06, clearcoat: 1 }),
-      new THREE.MeshPhysicalMaterial({ color: '#d7dbe1', metalness: 1, roughness: 0.15 }),
-    ],
+  const white = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.6 });
+  const sticker = new THREE.Mesh(
+    new THREE.BoxGeometry(W - 0.24, 0.84, 0.012),
+    [white, white, white, white, new THREE.MeshPhysicalMaterial({ map: label, roughness: 0.55, clearcoat: 0.3 }), white],
   );
-  platter.position.set(0, 0.275, -0.3);
-  g.add(platter);
-  const steel = new THREE.MeshPhysicalMaterial({ color: '#e4e7eb', metalness: 1, roughness: 0.2 });
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.06, 48), steel);
-  hub.position.set(0, 0.31, -0.3);
-  g.add(hub);
-  const screwGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.02, 16);
-  const darkScrew = new THREE.MeshPhysicalMaterial({ color: '#2a2d33', metalness: 0.8, roughness: 0.3 });
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const sc = new THREE.Mesh(screwGeo, darkScrew);
-    sc.position.set(Math.cos(a) * 0.1, 0.345, -0.3 + Math.sin(a) * 0.1);
-    g.add(sc);
-  }
-  // The voice-coil magnet, the pivot and the arm reaching over the platter.
-  const magnet = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.07, 0.36, 2, 0.03), new THREE.MeshPhysicalMaterial({ color: '#2b2e34', metalness: 0.6, roughness: 0.35 }));
-  magnet.position.set(0.46, 0.29, 0.72);
-  g.add(magnet);
-  const pivot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 40), steel);
-  pivot.position.set(0.5, 0.31, 0.42);
-  g.add(pivot);
-  const arm = new THREE.Group();
-  arm.position.set(0.5, 0.335, 0.42);
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.018, 0.8), steel);
-  beam.position.z = -0.4;
-  arm.add(beam);
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.08), new THREE.MeshPhysicalMaterial({ color: '#c08a3e', metalness: 1, roughness: 0.3 }));
-  head.position.z = -0.82;
-  arm.add(head);
-  arm.rotation.y = -0.42;
-  g.add(arm);
-  // Corner screws and the connector at the back.
-  for (const [x, z] of [
-    [-W / 2 + 0.09, -D / 2 + 0.09],
-    [W / 2 - 0.09, -D / 2 + 0.09],
-    [-W / 2 + 0.09, D / 2 - 0.09],
-    [W / 2 - 0.09, D / 2 - 0.09],
-  ] as const) {
-    const sc = new THREE.Mesh(screwGeo, steel);
-    sc.position.set(x, 0.25, z);
-    g.add(sc);
-  }
-  const conn = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 0.05), new THREE.MeshPhysicalMaterial({ color: '#15171b', roughness: 0.5 }));
-  conn.position.set(0, 0.1, D / 2 + 0.02);
-  g.add(conn);
-  g.add(shadowUnder(2.6, 3.2, -0.005, 0.5));
+  sticker.position.set(0, 0.56, face + 0.004);
+  g.add(sticker);
+  g.add(shadowUnder(W * 1.9, 1.2, -0.03, 0.45));
   return g;
 };
 
 /** Draws a fingertip's ridges (loops on top, gentle bands below) inside a fingertip outline. */
-const drawRidges = (c: CanvasRenderingContext2D, w: number, h: number, color: string, width: number): void => {
+const drawRidges = (c: CanvasRenderingContext2D, w: number, h: number, color: string, width: number, apart = 1): void => {
   const cx = w / 2;
   const cy = h * 0.5;
   c.save();
@@ -680,9 +681,9 @@ const drawRidges = (c: CanvasRenderingContext2D, w: number, h: number, color: st
   c.strokeStyle = color;
   c.lineWidth = width;
   c.lineCap = 'round';
-  for (let i = 1; i <= 15; i++) {
-    const rx = 12 * i + 4;
-    const ry = 15 * i + 8;
+  for (let i = 1; i <= 15 / apart; i++) {
+    const rx = 12 * i * apart + 4;
+    const ry = 15 * i * apart + 8;
     const a0 = Math.PI * 0.9;
     const a1 = Math.PI * 2.1;
     const brk = a0 + (a1 - a0) * (0.25 + ((i * 37) % 50) / 100);
@@ -693,7 +694,7 @@ const drawRidges = (c: CanvasRenderingContext2D, w: number, h: number, color: st
     c.ellipse(cx, cy - i * 1.5, rx, ry, 0, brk + 0.06, a1);
     c.stroke();
   }
-  for (let y = cy + 40; y < h; y += 17) {
+  for (let y = cy + 40; y < h; y += 17 * apart) {
     c.beginPath();
     c.moveTo(cx - w * 0.45, y + 14);
     c.quadraticCurveTo(cx, y - 26, cx + w * 0.45, y + 14);
@@ -702,31 +703,32 @@ const drawRidges = (c: CanvasRenderingContext2D, w: number, h: number, color: st
   c.restore();
 };
 
-/** A fingerprint sensor: dark plastic housing, glass window with a lit fingerprint in it. */
+/** A fingerprint sensor standing up to face the reader: a lit fingerprint behind its glass. */
 const fingerprint = (): THREE.Group => {
+  const stand = new THREE.Group();
   const g = new THREE.Group();
   const lit = canvasTex(512, 640, (c) => {
     c.fillStyle = '#000000';
     c.fillRect(0, 0, 512, 640);
-    drawRidges(c, 512, 640, '#ffffff', 9);
+    drawRidges(c, 512, 640, '#ffffff', 19, 2.5);
   });
   const look = canvasTex(512, 640, (c) => {
     const grad = c.createLinearGradient(0, 0, 0, 640);
-    grad.addColorStop(0, '#0b2233');
-    grad.addColorStop(1, '#06121c');
+    grad.addColorStop(0, '#23276e');
+    grad.addColorStop(1, '#0c0e30');
     c.fillStyle = grad;
     c.fillRect(0, 0, 512, 640);
-    drawRidges(c, 512, 640, '#5fd4ff', 9);
+    drawRidges(c, 512, 640, '#c3c9ff', 19, 2.5);
   });
   const housing = new THREE.Mesh(
     new RoundedBoxGeometry(1.5, 0.2, 1.8, 4, 0.14),
-    new THREE.MeshPhysicalMaterial({ color: '#1d2027', roughness: 0.45, clearcoat: 0.5 }),
+    new THREE.MeshPhysicalMaterial({ color: M.graphite, roughness: 0.45, clearcoat: 0.5 }),
   );
   housing.position.y = 0.1;
   g.add(housing);
   const bezel = new THREE.Mesh(
     new RoundedBoxGeometry(1.24, 0.04, 1.54, 3, 0.08),
-    new THREE.MeshPhysicalMaterial({ color: '#c3c8cf', metalness: 1, roughness: 0.25 }),
+    new THREE.MeshPhysicalMaterial({ color: M.steel, metalness: 1, roughness: 0.25 }),
   );
   bezel.position.y = 0.2;
   g.add(bezel);
@@ -734,9 +736,9 @@ const fingerprint = (): THREE.Group => {
     new THREE.PlaneGeometry(1.1, 1.38),
     new THREE.MeshPhysicalMaterial({
       map: look,
-      emissive: new THREE.Color('#38c8ff'),
+      emissive: new THREE.Color('#6f7dff'),
       emissiveMap: lit,
-      emissiveIntensity: 0.9,
+      emissiveIntensity: 1.1,
       roughness: 0.08,
       clearcoat: 1,
       clearcoatRoughness: 0.03,
@@ -745,9 +747,12 @@ const fingerprint = (): THREE.Group => {
   glass.rotation.x = -Math.PI / 2;
   glass.position.y = 0.222;
   g.add(glass);
-  g.add(shadowUnder(2.4, 2.8, -0.005, 0.5));
-  g.add(glowUnder('#38bdf8', 2.6, 3.0, -0.002, 0.35));
-  return g;
+  // Turned up from lying flat, its lower edge on the floor.
+  g.rotation.x = 1.36;
+  g.position.y = 0.9;
+  stand.add(g);
+  stand.add(shadowUnder(2.5, 1.3, -0.005, 0.45));
+  return stand;
 };
 
 /** Three desk figurines — a small team. (People.) */
@@ -769,18 +774,18 @@ const people = (): THREE.Group => {
     f.scale.setScalar(s);
     return f;
   };
-  const left = figure('#c7d2fe', 0.92);
+  const left = figure(M.brandLight, 0.92);
   left.position.set(-0.68, 0, -0.32);
   g.add(left);
-  const right = figure('#e2e8f0', 0.92);
+  const right = figure(M.pale, 0.92);
   right.position.set(0.68, 0, -0.32);
   g.add(right);
-  const lead = figure('#6366f1', 1.08);
+  const lead = figure(M.brand, 1.08);
   lead.position.set(0, 0, 0.12);
   g.add(lead);
   const base = new THREE.Mesh(
     new THREE.CylinderGeometry(1.35, 1.4, 0.08, 96),
-    new THREE.MeshPhysicalMaterial({ color: '#262a33', roughness: 0.35, metalness: 0.4, clearcoat: 0.6 }),
+    new THREE.MeshPhysicalMaterial({ color: M.graphite, roughness: 0.35, metalness: 0.4, clearcoat: 0.6 }),
   );
   base.scale.z = 0.62;
   base.position.y = -0.04;
@@ -808,7 +813,7 @@ const records = (): THREE.Group => {
       c.save();
       c.translate(60, y + 20);
       c.scale(0.08, 0.08);
-      drawRidges(c, 512, 640, '#6366f1', 26);
+      drawRidges(c, 512, 640, M.brand, 30);
       c.restore();
       c.fillStyle = '#cbd1da';
       rrect(c, 116, y + 12, 150 - (i % 3) * 22, 16, 8);
@@ -816,8 +821,8 @@ const records = (): THREE.Group => {
       c.fillStyle = '#334155';
       c.font = '600 26px "Segoe UI", system-ui, sans-serif';
       c.fillText(tm, 300, y + 32);
-      c.strokeStyle = '#16a34a';
-      c.lineWidth = 6;
+      c.strokeStyle = M.brand;
+      c.lineWidth = 8;
       c.lineCap = 'round';
       c.beginPath();
       c.moveTo(398, y + 22);
@@ -830,14 +835,14 @@ const records = (): THREE.Group => {
   });
   const board = new THREE.Mesh(
     new RoundedBoxGeometry(W, H, 0.05, 3, 0.06),
-    new THREE.MeshPhysicalMaterial({ color: '#8a5a2e', roughness: 0.55, clearcoat: 0.4 }),
+    new THREE.MeshPhysicalMaterial({ color: M.brand, roughness: 0.35, clearcoat: 0.8 }),
   );
   board.position.y = H / 2;
   g.add(board);
   const paper = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.16, H - 0.28), new THREE.MeshPhysicalMaterial({ map: sheet, roughness: 0.8 }));
   paper.position.set(0, H / 2 - 0.08, 0.027);
   g.add(paper);
-  const steel = new THREE.MeshPhysicalMaterial({ color: '#d5d9df', metalness: 1, roughness: 0.2 });
+  const steel = new THREE.MeshPhysicalMaterial({ color: M.steel, metalness: 1, roughness: 0.2 });
   const clip = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.2, 0.08, 3, 0.03), steel);
   clip.position.set(0, H - 0.06, 0.05);
   g.add(clip);
@@ -891,16 +896,17 @@ const BUILDERS: Record<PropKey, { make: () => THREE.Group; yaw: number; pitch: n
   buildingDark: { make: () => building(false), yaw: -0.62, pitch: 0.32 },
   server: { make: () => server(true), yaw: -0.55, pitch: 0.26 },
   serverDown: { make: () => server(false), yaw: -0.55, pitch: 0.26 },
-  calendar: { make: calendar, yaw: -0.45, pitch: 0.28 },
+  calendar: { make: () => calendar(1), yaw: -0.45, pitch: 0.28 },
   monitor: { make: monitor, yaw: -0.42, pitch: 0.16 },
   hub: { make: () => hub(true), yaw: -0.38, pitch: 0.12 },
   hubDim: { make: () => hub(false), yaw: -0.38, pitch: 0.12 },
-  hardDisk: { make: hardDisk, yaw: -0.5, pitch: 0.78 },
-  fingerprint: { make: fingerprint, yaw: -0.3, pitch: 0.95 },
+  memoryCard: { make: memoryCard, yaw: -0.45, pitch: 0.16 },
+  fingerprint: { make: fingerprint, yaw: -0.4, pitch: 0.14 },
   people: { make: people, yaw: -0.3, pitch: 0.2 },
   records: { make: records, yaw: -0.35, pitch: 0.18 },
-  beacon: { make: () => beacon(true), yaw: -0.3, pitch: 0.22 },
-  beaconCalm: { make: () => beacon(false), yaw: -0.3, pitch: 0.22 },
+  beacon: { make: () => beacon('bad'), yaw: -0.3, pitch: 0.22 },
+  beaconWarn: { make: () => beacon('warn'), yaw: -0.3, pitch: 0.22 },
+  beaconCalm: { make: () => beacon('ok'), yaw: -0.3, pitch: 0.22 },
   clock: { make: clock, yaw: -0.35, pitch: 0.12 },
 };
 
@@ -935,52 +941,31 @@ const disposeTree = (obj: THREE.Object3D): void => {
   });
 };
 
-let cache: Promise<Record<PropKey, string>> | null = null;
-let cacheDay = '';
-
-const renderAll = async (): Promise<Record<PropKey, string>> => {
-  if ('fonts' in document) await document.fonts.ready;
+/** Every object as a small WebP, by file name: one each, and the calendar once per day of the month. */
+export const renderPropImages = async (): Promise<Record<string, string>> => {
+  await document.fonts.ready;
   const canvas = document.createElement('canvas');
   const renderer = makeRenderer(canvas, true);
   renderer.setPixelRatio(1);
   renderer.setSize(SIZE, SIZE, false);
   const { scene, dispose } = await makeScene(renderer);
   const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 50);
-  const out = {} as Record<PropKey, string>;
-  for (const [key, spec] of Object.entries(BUILDERS) as [PropKey, (typeof BUILDERS)[PropKey]][]) {
-    const obj = spec.make();
+  const out: Record<string, string> = {};
+  const shoot = (name: string, obj: THREE.Group, yaw: number, pitch: number): void => {
     scene.add(obj);
-    frame(camera, obj, spec.yaw, spec.pitch);
+    frame(camera, obj, yaw, pitch);
     renderer.render(scene, camera);
-    out[key] = encode(canvas);
+    out[name] = encode(canvas);
     scene.remove(obj);
     disposeTree(obj);
-    await breathe();
+  };
+  for (const [key, { make, yaw, pitch }] of Object.entries(BUILDERS)) {
+    if (key !== 'calendar') shoot(key, make(), yaw, pitch);
   }
+  const { yaw, pitch } = BUILDERS.calendar;
+  for (let day = 1; day <= 31; day++) shoot(`calendar-${String(day)}`, calendar(day), yaw, pitch);
   dispose();
   renderer.dispose();
   renderer.forceContextLoss();
   return out;
-};
-
-/** Every object as a PNG data URL; rendered on first call and shared afterwards. Rejects without WebGL. */
-export const propImages = (): Promise<Record<PropKey, string>> => {
-  const today = new Date().toDateString();
-  if (today !== cacheDay) {
-    cache = null;
-    cacheDay = today;
-  }
-  const key = `props:${today}`;
-  cache ??= readArt<Record<PropKey, string>>(key)
-    .then(async (hit) => {
-      if (hit !== null && Object.keys(BUILDERS).every((k) => k in hit)) return hit;
-      const fresh = await renderAll();
-      void writeArt(key, 'props', fresh);
-      return fresh;
-    })
-    .catch((e: unknown) => {
-    cache = null;
-    throw e;
-  });
-  return cache;
 };

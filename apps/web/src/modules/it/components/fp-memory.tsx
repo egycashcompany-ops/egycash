@@ -1,88 +1,77 @@
-// Memory of the machines, as a picture (owner, 2026-12-01: «make the memory section a graph … more
-// attractive»). Three rings for the whole fleet — people, fingerprints, scan records: how full they
-// are together — and under them the fullest machines, each with the bar of whatever fills it most,
-// so the one about to run out is the first thing seen. Everything comes from the machines' last sync,
-// refreshed with the page; a machine not synced yet simply is not counted.
+// Memory of the machines (owner, 2026-12-01: «make the memory section a graph … more attractive»;
+// 2026-12-15: «enhance this section because it looks so bad»). Three gauges for the whole fleet —
+// people, fingerprints, scan records — drawn like a machine page's own, and under them the fullest
+// machines as short rows: the machine, what fills it, a bar and the share. Warn from 80 % (the
+// page's «nearly full»), bad from 95 %. Everything comes from the machines' last sync; a machine not
+// synced yet is not counted.
 import { type ItFpMachineDto, type Locale } from '@ecms/contracts';
-import { cn } from '../../../shared/lib/cn';
 import { formatNumber } from '../../../shared/lib/format';
 import { type useT } from '../../../platform/localization/useT';
+import { fillTone, Gauge } from './fp-floor';
+import { TERMINAL_ART, type PropArt } from './fp-props';
+import { stateLight } from './terminal3d/machine-light';
 
 type T = ReturnType<typeof useT>;
 
 const CSS = `
-.fpm-rings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.75rem}
-.fpm-ring{display:flex;flex-direction:column;align-items:center;gap:.35rem;text-align:center}
-.fpm-ring svg{width:100%;max-width:7.5rem;height:auto}
-.fpm-track{fill:none;stroke:var(--l)}
-.fpm-arc{fill:none;stroke-linecap:round;transition:stroke-dashoffset .9s cubic-bezier(.16,1,.3,1)}
-.fpm-pct{font:700 20px/1 var(--mono);fill:var(--i)}
-.fpm-row{display:grid;width:100%;grid-template-columns:minmax(0,1fr) 3.2rem;align-items:center;gap:.25rem .75rem;padding:.45rem .6rem;margin-inline:-.6rem;border-radius:.5rem;text-align:start;transition:background-color .15s}
-.fpm-row:hover{background:var(--l2)}
-.fpm-row:hover .fpm-name{color:rgb(var(--brand-600))}
-.dark .fpm-row:hover .fpm-name{color:rgb(var(--brand-300))}
-.fpm-row+.fpm-row{margin-top:.15rem}
-@media (prefers-reduced-motion:reduce){.fpm-arc{transition:none}}
+.fpm{padding:16px 20px 18px}
+.fpm-gauges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fpm-gauges .fpo-gauge{margin:0}
+.fpm-head{font-size:13px;font-weight:700;margin:22px 4px 6px}
+.fpm-row{display:grid;grid-template-columns:48px minmax(0,1fr) minmax(80px,42%) 46px;align-items:center;gap:12px;width:100%;
+  padding:7px 10px;border-radius:14px;border:1px solid transparent;text-align:start;color:inherit;background:none;font:inherit;transition:background-color .15s,border-color .15s}
+.fpm-row:hover{background:var(--fp-tint);border-color:var(--fp-line)}
+.fpm-row:focus-visible{outline:2px solid var(--fp-br);outline-offset:1px}
+.fpm-row img{width:48px;height:48px;object-fit:contain;transform:scale(1.3)}
+.fpm-name{display:block;font-size:13.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fpm-row:hover .fpm-name{color:var(--fp-br-ink)}
+.fpm-what{display:block;font-size:12px;color:var(--fp-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fpm-bar{height:8px;border-radius:99px;background:var(--fp-track);overflow:hidden}
+.fpm-bar>i{display:block;height:100%;border-radius:inherit;background:var(--fp-br);transform-origin:left center;transition:transform .9s cubic-bezier(.16,1,.3,1)}
+[dir=rtl] .fpm-bar>i{transform-origin:right center}
+.fpm-bar[data-t=warn]>i{background:var(--fp-warn-fill)}.fpm-bar[data-t=bad]>i{background:var(--fp-bad-fill)}
+.fpm-pct{font-size:14px;font-weight:800;text-align:end;font-variant-numeric:tabular-nums}
+.fpm-pct[data-t=warn]{color:var(--fp-warn)}.fpm-pct[data-t=bad]{color:var(--fp-bad)}
+@media (max-width:560px){.fpm-gauges{grid-template-columns:minmax(0,1fr)}
+  .fpm-row{grid-template-columns:48px minmax(0,1fr) 46px}.fpm-bar{grid-column:2/-1}}
+@media (prefers-reduced-motion:reduce){.fpm-bar>i{transition:none}}
 `;
 
 type Kind = 'users' | 'fingers' | 'records';
-const tone = (pct: number): string =>
-  pct >= 90 ? 'var(--bad)' : pct >= 75 ? 'var(--wa)' : 'rgb(var(--brand-500))';
 const pctOf = (used: number, cap: number): number =>
   cap > 0 ? Math.min(100, (used / cap) * 100) : 0;
 
-const Ring = ({
-  label,
-  used,
-  cap,
-  locale,
-}: {
-  label: string;
-  used: number;
-  cap: number;
-  locale: Locale;
-}): JSX.Element => {
-  const pct = pctOf(used, cap);
-  const r = 42;
-  const c = 2 * Math.PI * r;
-  return (
-    <div className="fpm-ring">
-      <svg
-        viewBox="0 0 110 110"
-        role="img"
-        aria-label={`${label}: ${formatNumber(Math.round(pct), locale)}%`}
-      >
-        <circle cx={55} cy={55} r={r} className="fpm-track" strokeWidth={11} />
-        <circle
-          cx={55}
-          cy={55}
-          r={r}
-          className="fpm-arc"
-          strokeWidth={11}
-          stroke={tone(pct)}
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - pct / 100)}
-          transform="rotate(-90 55 55)"
-        />
-        <text x={55} y={61} textAnchor="middle" className="fpm-pct" direction="ltr">
-          {formatNumber(Math.round(pct), locale)}%
-        </text>
-      </svg>
-      <span className="text-[13px] font-semibold">{label}</span>
-      <span className="fps-mono fps-faint text-[11.5px]" dir="ltr">
-        {formatNumber(used, locale)} / {formatNumber(cap, locale)}
-      </span>
-    </div>
-  );
-};
+/** Each machine by what fills it most; the fullest first. */
+export const fullestMachines = (
+  machines: ItFpMachineDto[],
+  limit: number,
+): { m: ItFpMachineDto; kind: Kind; used: number; cap: number; pct: number }[] =>
+  machines
+    .flatMap((m) => {
+      const k = m.capacity;
+      if (!k) return [];
+      const parts: { kind: Kind; used: number; cap: number }[] = [
+        { kind: 'users', used: k.users, cap: k.usersCap },
+        { kind: 'fingers', used: k.fingers, cap: k.fingersCap },
+        { kind: 'records', used: k.records, cap: k.recordsCap },
+      ];
+      const top = parts
+        .map((p) => ({ ...p, pct: pctOf(p.used, p.cap) }))
+        .sort((a, b) => b.pct - a.pct)[0];
+      return top ? [{ m, ...top }] : [];
+    })
+    .sort((a, b) => b.pct - a.pct)
+    .slice(0, limit);
 
 export const MemoryChart = ({
   machines,
+  art,
   onOpen,
   t,
   locale,
 }: {
   machines: ItFpMachineDto[];
+  art: PropArt;
   /** A machine in «fullest machines» was clicked: open its panel. */
   onOpen: (m: ItFpMachineDto) => void;
   t: T;
@@ -95,7 +84,7 @@ export const MemoryChart = ({
       return k
         ? {
             // A counter whose cap the machine does not report (0) adds nothing: its use alone would
-            // fill a ring no machine fills.
+            // fill a gauge no machine fills.
             u: a.u + (k.usersCap > 0 ? k.users : 0),
             uc: a.uc + k.usersCap,
             f: a.f + (k.fingersCap > 0 ? k.fingers : 0),
@@ -112,69 +101,49 @@ export const MemoryChart = ({
     fingers: t('it.fp.cap.fingers'),
     records: t('it.fp.cap.records'),
   };
-  // Each machine by what fills it most; the fullest first.
-  const fullest = known
-    .map((m) => {
-      const k = m.capacity;
-      const parts: [Kind, number][] = k
-        ? [
-            ['users', pctOf(k.users, k.usersCap)],
-            ['fingers', pctOf(k.fingers, k.fingersCap)],
-            ['records', pctOf(k.records, k.recordsCap)],
-          ]
-        : [];
-      const top = parts.sort((a, b) => b[1] - a[1])[0] ?? (['users', 0] as [Kind, number]);
-      return { m, kind: top[0], pct: top[1] };
-    })
-    .sort((a, b) => b.pct - a.pct)
-    .slice(0, 6);
+  const fullest = fullestMachines(known, 5);
+  const num = (n: number) => formatNumber(n, locale);
 
   return (
-    <div className="fps-sec">
+    <div className="fpm">
       <style>{CSS}</style>
-      <p className="fps-label mb-4">{t('it.fp.mem.title')}</p>
       {known.length === 0 ? (
-        <p className="fps-dim text-[14px]">{t('it.fp.mem.none')}</p>
+        <p className="fpo-sub py-2">{t('it.fp.mem.none')}</p>
       ) : (
         <>
-          <div className="fpm-rings">
-            <Ring label={label.users} used={sum.u} cap={sum.uc} locale={locale} />
-            <Ring label={label.fingers} used={sum.f} cap={sum.fc} locale={locale} />
-            <Ring label={label.records} used={sum.r} cap={sum.rc} locale={locale} />
+          <div className="fpm-gauges">
+            <Gauge art={art} prop="people" label={label.users} used={sum.u} cap={sum.uc} locale={locale} />
+            <Gauge art={art} prop="fingerprint" label={label.fingers} used={sum.f} cap={sum.fc} locale={locale} />
+            <Gauge art={art} prop="records" label={label.records} used={sum.r} cap={sum.rc} locale={locale} />
           </div>
-          <p className="fps-label mb-3 mt-6">{t('it.fp.mem.fullest')}</p>
+          <h3 className="fpm-head">{t('it.fp.mem.fullest')}</h3>
           <div>
-            {fullest.map(({ m, kind, pct }) => (
-              <button
-                key={m.key}
-                type="button"
-                className="fpm-row"
-                onClick={() => onOpen(m)}
-                aria-label={`${t('it.fp.openMachine')}: ${m.name}`}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="fpm-name truncate text-[13px] font-medium">{m.name}</span>
-                    <span className="fps-faint shrink-0 text-[11.5px]">{label[kind]}</span>
-                  </div>
-                  <div
-                    className="fps-bar mt-1.5"
-                    data-s={pct >= 90 ? 'down' : pct >= 75 ? 'busy' : 'live'}
-                  >
-                    <span style={{ transform: `scaleX(${String(pct / 100)})` }} />
-                  </div>
-                </div>
-                <span
-                  className={cn(
-                    'fps-mono text-end text-[13px] font-semibold',
-                    pct >= 90 ? 'fps-bad' : pct >= 75 ? 'fps-wa' : undefined,
-                  )}
-                  dir="ltr"
+            {fullest.map(({ m, kind, used, cap, pct }) => {
+              const tn = fillTone(pct);
+              return (
+                <button
+                  key={m.key}
+                  type="button"
+                  className="fpm-row"
+                  onClick={() => onOpen(m)}
+                  aria-label={`${t('it.fp.openMachine')}: ${m.name}`}
                 >
-                  {formatNumber(Math.round(pct), locale)}%
-                </span>
-              </button>
-            ))}
+                  <img src={TERMINAL_ART[stateLight(m)]} alt="" decoding="async" />
+                  <span className="min-w-0">
+                    <span className="fpm-name">{m.name}</span>
+                    <span className="fpm-what fpo-num">
+                      {label[kind]} · {num(used)} / {num(cap)}
+                    </span>
+                  </span>
+                  <span className="fpm-bar" data-t={tn} aria-hidden>
+                    <i style={{ transform: `scaleX(${String(pct / 100)})` }} />
+                  </span>
+                  <span className="fpm-pct" data-t={tn}>
+                    {num(Math.round(pct))}%
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </>
       )}

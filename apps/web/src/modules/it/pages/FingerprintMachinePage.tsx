@@ -7,7 +7,7 @@
 // machine, its name, state and actions; the machine in 3D beside its readouts; the work in tabs
 // (people, add & register, records, activity, settings). Each action is queued in ECMS and carried out
 // by the machine's branch server on its next report, a few seconds later.
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   IT_FP_ENROLL_PRESSES,
@@ -36,16 +36,17 @@ import { cn } from '../../../shared/lib/cn';
 import { formatDateTime, formatNumber } from '../../../shared/lib/format';
 import { useActivity, useFleet, useFleetCommand, useForgetMachine, useMachine, useMachinePeople, useMachineRecords, usePeopleInFlight, usePresses } from '../api/fingerprint-fleet-api';
 import { machineState, stateLight } from '../components/terminal3d/machine-light';
-import { ViewerBoundary } from '../components/terminal3d/ViewerBoundary';
+import { VIEWER_FALLBACK, ViewerBoundary } from '../components/terminal3d/ViewerBoundary';
 import { CopyText, FpStyles, HandPicker, Initial, Menu, Segmented, SyncIcon, panelId, tabId } from '../components/fp-ui';
 import { Heartbeat, attentionFor, serverUtc, since, useNow } from '../components/fp-board';
 import { FpsButton, SignalStyles, SignalTabs, SyncAction, stopState } from '../components/fp-signal';
 import { RoomStyles } from '../components/fp-room';
 import { ArrowBack, FLOOR_CSS, Gauge, Read, Tickets } from '../components/fp-floor';
-import { PropImg, usePropArt } from '../components/fp-props';
+import { PropImg, TERMINAL_ART, usePropArt } from '../components/fp-props';
+import { MachineSkeleton } from '../components/fp-skeleton';
 import { LinkDialog } from '../components/FleetOverview';
 import { CLOCK_WARN_SECONDS, ScheduleDialog, clockText, scheduleText } from '../components/fp-schedule';
-import { ActivityList, MoveDialog, branchLabel, errorText, offlineLine, toastFailure, useThumbnails } from './FingerprintMachinesPage';
+import { ActivityList, MoveDialog, branchLabel, errorText, offlineLine, toastFailure } from './FingerprintMachinesPage';
 import { deleteFingerBody, deleteFingerConfirm, deleteFingerDone, deleteFingerOutcome, type FingerChoice } from '../lib/fp-delete-finger';
 import { useReaderNumeral } from '../../../shared/lib/figure-scope';
 
@@ -90,7 +91,8 @@ export const FingerprintMachinePage = (): JSX.Element => {
   const now = useNow(5000);
   const navigate = useNavigate();
   const { art } = usePropArt();
-  const thumbs = useThumbnails();
+  const [viewerUp, setViewerUp] = useState(false);
+  const showViewer = useCallback(() => setViewerUp(true), []);
   const fmt = (n: number) => formatNumber(n, locale);
   const goBack = () => {
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
@@ -131,10 +133,7 @@ export const FingerprintMachinePage = (): JSX.Element => {
                 <ErrorState error={detail.error} onRetry={() => void detail.refetch()} />
               </div>
             ) : (
-              <div className="fpo-hero" aria-hidden>
-                <span className="fps-skel block h-[440px] rounded-[22px]" />
-                <span className="fps-skel block h-[440px] rounded-[22px]" />
-              </div>
+              <MachineSkeleton />
             )}
           </div>
         </div>
@@ -151,7 +150,8 @@ export const FingerprintMachinePage = (): JSX.Element => {
   const branchName = branchLabel(m.branch, m.serverName, locale);
   const clockOff = m.clock !== null && Math.abs(m.clock.driftSeconds) >= CLOCK_WARN_SECONDS;
   const setClock = () => void ask({ kind: 'set_time', machineKey: m.key });
-  const issues = attentionFor([m], [server], () => why, t, locale);
+  // A silent branch server is already said beside the machine's picture, and nothing here can fix it.
+  const issues = attentionFor([m], [server], () => why, t, locale).filter((a) => a.fix !== 'sync' || m.serverOnline);
 
   // One console in the «Signal» language, like the network map it is opened from: the line from ECMS
   // to this machine, its name, state and main actions; the machine in 3D beside its readouts (each
@@ -236,14 +236,22 @@ export const FingerprintMachinePage = (): JSX.Element => {
               <section className="fpo-panel fpo-show" data-l={light} aria-label={t('it.fp.sig.device')}>
                 <div className="fpo-show-top">
                   <span className="fpo-pill" data-s={s === 'down' ? 'bad' : s === 'idle' ? 'off' : s === 'busy' ? 'warn' : 'ok'}>
-                    {status}
+                    {/* One word here; the reason is under the name, the server's silence at the foot. */}
+                    {state.online ? status : t(state.reason === 'off' ? 'it.fp.state.off' : 'it.fp.state.offline')}
                   </span>
                   {m.role === 'enroll' && <span className="fpo-tag">{t('it.fp.o.enrollDesk')}</span>}
                 </div>
-                {/* The 3D view is a picture, never the page: a PC with no WebGL shows the stage empty. */}
+                {/* The still picture is there at once, from the same angle; the 3D view takes its place when
+                    its first frame is drawn. On a PC with no WebGL the picture simply stays. */}
+                <img src={TERMINAL_ART[light]} alt="" className="fpo-still" data-off={viewerUp} />
                 <ViewerBoundary>
-                  <Suspense fallback={<span className="fps-skel absolute inset-16" />}>
-                    <TerminalViewer screen={{ light }} label={t('it.fp.viewerLabel', { name: m.name })} className="absolute inset-0 cursor-grab outline-none" />
+                  <Suspense fallback={VIEWER_FALLBACK}>
+                    <TerminalViewer
+                      screen={{ light }}
+                      label={t('it.fp.viewerLabel', { name: m.name })}
+                      className="absolute inset-0 cursor-grab outline-none"
+                      onFirstFrame={showViewer}
+                    />
                   </Suspense>
                 </ViewerBoundary>
                 <div className="fpo-show-foot">
@@ -338,7 +346,7 @@ export const FingerprintMachinePage = (): JSX.Element => {
                 <Tickets
                   issues={issues}
                   art={art}
-                  thumbs={thumbs}
+                  thumbs={TERMINAL_ART}
                   canOperate={can(IT_FP_OPERATE)}
                   canManage={canManage}
                   pressing={presses.pressing}
@@ -595,8 +603,8 @@ const PeopleTab = ({
                       </span>
                     </div>
                   </td>
-                  <td className="fps-mono" dir="ltr" style={{ textAlign: 'start' }}>
-                    {p.id}
+                  <td className="fps-mono">
+                    <bdi>{p.id}</bdi>
                   </td>
                   <td>
                     <span className="fpx-tag" data-k={p.admin ? 'admin' : 'user'}>
@@ -834,15 +842,16 @@ export const DeleteFingerDialog = ({
           </div>
           <p
             role="status"
+            data-t="bad"
             className={cn(
               'rounded-lg px-3 py-2 text-sm',
-              choice === null ? 'text-amber-700 dark:text-amber-300' : 'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-200',
+              choice === null ? 'fp-warn' : 'fp-box',
             )}
           >
             {choice === null ? t('it.fp.m.delFinger.pickFirst') : deleteFingerConfirm(choice, person, m.name, t)}
           </p>
           {/* «i could not press on these button»: Delete greyed out says why, beside it. */}
-          {!reachable && <p className="text-sm font-medium text-amber-700 dark:text-amber-300">{t('it.fp.m.enrol.why.offline')}</p>}
+          {!reachable && <p className="fp-warn text-sm font-medium">{t('it.fp.m.enrol.why.offline')}</p>}
         </div>
       ) : (
         <DeleteFingerProgress c={c} who={who} t={t} locale={locale} />
@@ -858,14 +867,8 @@ export const DeleteFingerProgress = ({ c, who, t, locale }: { c: ItFpCommandDto;
   return (
     <div className="py-4 text-center" aria-live="polite" data-outcome={open ? 'open' : c.status}>
       <div
-        className={cn(
-          'mx-auto grid h-16 w-16 place-items-center rounded-full',
-          c.status === 'succeeded'
-            ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300'
-            : open
-              ? 'bg-brand-100 text-brand-600 dark:bg-brand-950 dark:text-brand-300'
-              : 'bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-300',
-        )}
+        className="fp-box mx-auto grid h-16 w-16 place-items-center rounded-full"
+        data-t={c.status === 'succeeded' ? 'ok' : open ? 'br' : 'bad'}
       >
         {c.status === 'succeeded' ? <CheckIcon className="h-8 w-8" /> : <FingerprintIcon className={cn('h-8 w-8', open && 'animate-pulse motion-reduce:animate-none')} />}
       </div>
@@ -873,12 +876,12 @@ export const DeleteFingerProgress = ({ c, who, t, locale }: { c: ItFpCommandDto;
       {open ? (
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{t(c.status === 'running' ? 'it.fp.m.delFinger.working' : 'it.fp.m.delFinger.waiting')}</p>
       ) : c.status === 'succeeded' ? (
-        <p className="mt-1 text-sm font-medium text-emerald-700 dark:text-emerald-300">{outcome === null ? t('it.fp.status.succeeded') : deleteFingerDone(outcome, t, locale)}</p>
+        <p className="fp-ok mt-1 text-sm font-medium">{outcome === null ? t('it.fp.status.succeeded') : deleteFingerDone(outcome, t, locale)}</p>
       ) : (
         <div className="mt-1 space-y-1">
           {/* Refused is the branch server's answer; a command it never finished (timed out,
               cancelled) says only that, as some fingerprints may already be gone. */}
-          <p className="text-sm font-medium text-red-700 dark:text-red-300">{t(c.status === 'failed' ? 'it.fp.m.delFinger.refused' : 'it.fp.m.delFinger.unfinished')}</p>
+          <p className="fp-bad text-sm font-medium">{t(c.status === 'failed' ? 'it.fp.m.delFinger.refused' : 'it.fp.m.delFinger.unfinished')}</p>
           {/* The branch server's own words, as it says them. */}
           <p dir="auto" className="break-words text-sm text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">
             {c.message ?? t(`it.fp.status.${c.status}`)}
@@ -1000,11 +1003,11 @@ const EnrolTab = ({ m, t, reachable, preset, onAsk }: { m: ItFpMachineDto; t: T;
             <Checkbox className="sm:col-span-2" label={t('it.fp.m.enrol.admin')} checked={admin} onChange={(e) => setAdmin(e.target.checked)} />
           </div>
         ) : picked ? (
-          <div className="mt-4 flex max-w-md items-center gap-3 rounded-lg border border-brand-200 bg-brand-50 p-3 dark:border-brand-800 dark:bg-brand-950/40">
+          <div className="mt-4 flex max-w-md items-center gap-3 rounded-lg border border-[color:var(--fp-br-line)] bg-[var(--fp-br-soft)] p-3">
             <Initial name={picked.name} />
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{picked.name ?? t('it.fp.noName')}</div>
-              <div className="font-figures text-xs text-slate-500" dir="ltr">
+              <div className="font-figures text-xs text-slate-500 dark:text-slate-400" dir="ltr">
                 ID {picked.id}
               </div>
             </div>
@@ -1021,13 +1024,13 @@ const EnrolTab = ({ m, t, reachable, preset, onAsk }: { m: ItFpMachineDto; t: T;
                   <button type="button" className="flex w-full items-center gap-3 px-3 py-2 text-start hover:bg-slate-50 dark:hover:bg-slate-800" onClick={() => setPicked(p)}>
                     <Initial name={p.name} admin={p.admin} />
                     <span className="min-w-0 flex-1 truncate text-sm text-slate-800 dark:text-slate-100">{p.name ?? t('it.fp.noName')}</span>
-                    <span className="font-figures text-xs text-slate-500" dir="ltr">
+                    <span className="font-figures text-xs text-slate-500 dark:text-slate-400" dir="ltr">
                       {p.id}
                     </span>
                   </button>
                 </li>
               ))}
-              {people.data?.length === 0 && <li className="px-3 py-3 text-sm text-slate-500">{t('it.fp.people.none')}</li>}
+              {people.data?.length === 0 && <li className="px-3 py-3 text-sm text-slate-500 dark:text-slate-400">{t('it.fp.people.none')}</li>}
             </ul>
           </div>
         )}
@@ -1053,7 +1056,7 @@ const EnrolTab = ({ m, t, reachable, preset, onAsk }: { m: ItFpMachineDto; t: T;
         )}
         {startBlocker ? (
           <div role="status" className="flex flex-col items-start gap-1.5 sm:ms-2">
-            <p className="text-sm font-medium text-amber-700 dark:text-amber-300">{startBlocker}</p>
+            <p className="fp-warn text-sm font-medium">{startBlocker}</p>
             {takenBy && (
               <Button
                 size="sm"
@@ -1079,7 +1082,7 @@ const StepTitle = ({ n, title }: { n: number; title: string }): JSX.Element => {
   const numeral = useReaderNumeral();
   return (
     <h3 className="flex items-center gap-2.5 text-base font-semibold text-slate-900 dark:text-slate-100">
-      <span className="grid h-7 w-7 place-items-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-300">{numeral(n)}</span>
+      <span className="grid h-7 w-7 place-items-center fp-box rounded-full border text-sm font-semibold">{numeral(n)}</span>
       {title}
     </h3>
   );
@@ -1105,10 +1108,8 @@ const EnrolProgress = ({ c, t, onAnotherFinger, onNewPerson }: { c: ItFpCommandD
   return (
     <div className="mx-auto max-w-md py-8 text-center" aria-live="polite">
       <div
-        className={cn(
-          'mx-auto grid h-24 w-24 place-items-center rounded-full',
-          ok ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300' : failed ? 'bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-300' : 'bg-brand-100 text-brand-600 dark:bg-brand-950 dark:text-brand-300',
-        )}
+        className="fp-box mx-auto grid h-24 w-24 place-items-center rounded-full"
+        data-t={ok ? 'ok' : failed ? 'bad' : 'br'}
       >
         {ok ? <CheckIcon className="h-10 w-10" /> : <FingerprintIcon className={cn('h-10 w-10', !failed && 'animate-pulse motion-reduce:animate-none')} />}
       </div>
@@ -1117,7 +1118,7 @@ const EnrolProgress = ({ c, t, onAnotherFinger, onNewPerson }: { c: ItFpCommandD
       {enrol && (
         <div className="mt-5 flex justify-center gap-2" aria-hidden>
           {Array.from({ length: IT_FP_ENROLL_PRESSES }, (_, i) => (
-            <span key={i} className={cn('h-2 w-12 rounded-full transition-colors', i < presses || ok ? (ok ? 'bg-emerald-500' : 'bg-brand-500') : 'bg-slate-200 dark:bg-slate-700')} />
+            <span key={i} className="fp-mark h-2 w-12 rounded-full transition-colors" data-t={ok ? 'ok' : i < presses ? 'br' : undefined} />
           ))}
         </div>
       )}
@@ -1284,12 +1285,12 @@ const RecordsTab = ({ m, serverName, t, locale }: { m: ItFpMachineDto; serverNam
               const p = punchOf(r.punch);
               return (
                 <tr key={`${r.userId}-${r.at}-${String(i)}`}>
-                  <td className="fps-mono font-semibold text-slate-900 dark:text-white" dir="ltr" style={{ textAlign: 'start' }}>
-                    {time(r.at)}
+                  <td className="fps-mono font-semibold text-slate-900 dark:text-white">
+                    <bdi dir="ltr">{time(r.at)}</bdi>
                   </td>
                   <td className="font-semibold text-slate-900 dark:text-white">{r.name ?? t('it.fp.noName')}</td>
-                  <td className="fps-mono" dir="ltr" style={{ textAlign: 'start' }}>
-                    {r.userId}
+                  <td className="fps-mono">
+                    <bdi>{r.userId}</bdi>
                   </td>
                   <td>{t(`it.fp.verify.${methodOf(r.verify)}`)}</td>
                   <td>
@@ -1358,7 +1359,7 @@ const SettingsTab = ({ m, t, onAsk, busy }: { m: ItFpMachineDto; t: T; onAsk: As
         </Field>
       </div>
       <Switch label={t('it.fp.m.settings.enabled')} checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-      {!enabled && m.enabled && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">{t('it.fp.m.settings.offWarn')}</p>}
+      {!enabled && m.enabled && <p className="fp-box rounded-lg px-3 py-2 text-sm" data-t="warn">{t('it.fp.m.settings.offWarn')}</p>}
       <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">{t('it.fp.m.settings.hint')}</p>
       <Button disabled={!changed || !valid} loading={busy} onClick={() => void save()}>
         {t('it.fp.m.settings.save')}

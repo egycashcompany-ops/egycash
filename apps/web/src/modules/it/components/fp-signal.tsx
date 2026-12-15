@@ -31,7 +31,10 @@ import {
   MARK_WIDTH,
 } from '../../../shared/ui/brand-mark-paths';
 import {
+  AlertIcon,
   CalendarIcon,
+  CheckIcon,
+  CloseIcon,
   CogIcon,
   HistoryIcon,
   LinkIcon,
@@ -53,6 +56,7 @@ import {
   usePrefersReducedMotion,
   type Attention,
 } from './fp-board';
+import { FP_PALETTE } from './fp-palette';
 // The fonts ECMS's own Fleet screens use, served with the app (no outside request): Cairo draws the
 // Arabic, Azeret Mono the figures (a plain zero, Arabic-Indic digits through Cairo).
 import '@fontsource/cairo/400.css';
@@ -68,7 +72,8 @@ type T = (key: string, params?: Record<string, string | number>) => string;
 // ── The look ─────────────────────────────────────────────────────────────────────────────────────
 
 const CSS = `
-.fps{--s:#fff;--s2:#f8fafc;--i:#0f172a;--i2:#475569;--i3:#64748b;--l:#e2e8f0;--l2:#f1f5f9;--ok:#047857;--wa:#b45309;--bad:#b91c1c;--idle:#94a3b8;--bus:#cbd5e1;--hub:#0f172a;--mono:"Azeret Mono",Cairo,ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;color:var(--i)}
+/* Short names for the shared set (fp-palette.ts). */
+.fps{--s:var(--fp-s1);--s2:var(--fp-s2);--i:var(--fp-ink);--i2:var(--fp-mute);--i3:var(--fp-dim);--l:var(--fp-line);--l2:var(--fp-tint2);--ok:var(--fp-ok);--wa:var(--fp-warn);--bad:var(--fp-bad);--idle:var(--fp-idle);--bus:var(--fp-line2);--hub:#0f172a;--mono:"Azeret Mono",Cairo,ui-monospace,"Cascadia Mono",Menlo,Consolas,monospace;color:var(--i)}
 /* Arabic: Cairo for the words; figures keep Azeret Mono (its Arabic-Indic digits come from Cairo);
    the small print one step larger, labels without the Latin small caps, lines with room for the script. */
 [dir=rtl] .fps{font-family:Cairo,"Noto Sans Arabic",system-ui,sans-serif}
@@ -78,7 +83,7 @@ const CSS = `
 [dir=rtl] .fps p,[dir=rtl] .fps h1,[dir=rtl] .fps h2,[dir=rtl] .fps h3{line-height:1.6}
 [dir=rtl] .fps .fps-big{letter-spacing:0;font-weight:700}
 [dir=rtl] .fps .fps-big,[dir=rtl] .fps .fps-headline,[dir=rtl] .fps .fps-title{line-height:1.35}
-.dark .fps{--s:#0f172a;--s2:#131c2e;--i:#f1f5f9;--i2:#cbd5e1;--i3:#94a3b8;--l:#1e293b;--l2:rgba(148,163,184,.08);--ok:#34d399;--wa:#fbbf24;--bad:#f87171;--idle:#64748b;--bus:#334155;--hub:#1e293b}
+.dark .fps{--hub:#1e293b}
 .fps-console{display:grid;gap:1px;background:var(--l);border:1px solid var(--l);border-radius:.5rem;overflow:hidden}
 .fps-console>*{background:var(--s);min-width:0}
 .fps-label{font-size:11px;font-weight:600;line-height:1.35;letter-spacing:.06em;text-transform:uppercase;color:var(--i3)}
@@ -89,21 +94,24 @@ const CSS = `
 @media (min-width:640px){.fps-title{font-size:1.75rem}}
 [dir=rtl] .fps-title{letter-spacing:0}
 .fps-big{font:600 1.6rem/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.03em}
-.fps button:focus-visible,.fps a:focus-visible,.fps input:focus-visible,.fps select:focus-visible,.fps [tabindex]:focus-visible{outline:2px solid rgb(var(--brand-500));outline-offset:2px}
-.fps-led{position:relative;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);color:var(--ok);flex:none}
-.fps-led[data-s=busy]{background:var(--wa);color:var(--wa)}.fps-led[data-s=idle]{background:var(--idle);color:var(--idle)}.fps-led[data-s=down]{background:var(--bad);color:var(--bad)}
+.fps button:focus-visible,.fps a:focus-visible,.fps input:focus-visible,.fps select:focus-visible,.fps [tabindex]:focus-visible{outline:2px solid var(--fp-br);outline-offset:2px}
+.fps-led{position:relative;display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--fp-ok-mark);color:var(--fp-ok-mark);flex:none}
+.fps-led[data-s=busy]{background:var(--fp-warn-mark);color:var(--fp-warn-mark)}.fps-led[data-s=idle]{background:var(--idle);color:var(--idle)}.fps-led[data-s=down]{background:var(--fp-bad-mark);color:var(--fp-bad-mark)}
 .fps-led-ping::after,.fps-led-once::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:1.5px solid currentColor;opacity:0}
 .fps-led-ping::after{animation:fps-ping 2.4s cubic-bezier(.2,.6,.3,1) infinite}
 .fps-led-once::after{animation:fps-ping 1.6s cubic-bezier(.2,.6,.3,1) 1}
 @keyframes fps-ping{0%{transform:scale(.45);opacity:.9}75%,100%{transform:scale(1.6);opacity:0}}
-.fps .fpb-ekg-run{stroke-dasharray:44 200;animation:fpb-ekg 2.4s linear infinite}
-@keyframes fpb-ekg{from{stroke-dashoffset:244}to{stroke-dashoffset:0}}
-.fps .fpb-paused .fpb-ekg-run{animation-play-state:paused}
-.fps-skel{border-radius:.5rem;background:linear-gradient(90deg,var(--l2),var(--l),var(--l2));background-size:200% 100%;animation:fps-shim 1.4s linear infinite}
-@keyframes fps-shim{to{background-position:-200% 0}}
+.fpb-ekg{position:relative;display:inline-block;overflow:hidden;direction:ltr}
+.fpb-ekg svg{display:block;width:100%;height:100%}
+.fpb-ekg-win{position:absolute;inset:0 auto 0 0;width:36%;overflow:hidden;animation:fpb-win 2.4s linear infinite}
+.fpb-ekg-win svg{width:277.78%;animation:fpb-still 2.4s linear infinite}
+@keyframes fpb-win{from{transform:translateX(-100%)}to{transform:translateX(277.78%)}}
+@keyframes fpb-still{from{transform:translateX(36%)}to{transform:translateX(-100%)}}
+.fpb-paused .fpb-ekg-win,.fpb-paused .fpb-ekg-win svg{animation-play-state:paused}
+.fps-skel{border-radius:.5rem;background:var(--l);animation:fps-shim 1.4s ease-in-out infinite}
+@keyframes fps-shim{50%{opacity:.45}}
 .fps-ib{display:grid;place-items:center;width:1.9rem;height:1.9rem;border-radius:.5rem;color:var(--i2);transition:background-color .15s,color .15s}
-.fps-ib:hover:not(:disabled){background:var(--l2);color:rgb(var(--brand-600))}
-.dark .fps-ib:hover:not(:disabled){color:rgb(var(--brand-400))}
+.fps-ib:hover:not(:disabled){background:var(--l2);color:var(--fp-br-ink)}
 .fps-ib:disabled{opacity:.4;cursor:not-allowed}
 .fps-ib svg{width:16px;height:16px}
 .fps-spin{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-inline-end-color:transparent;animation:fps-spin .7s linear infinite}
@@ -114,27 +122,25 @@ const CSS = `
 .fps-crumb{font-size:12px;font-weight:500;color:var(--i3)}
 .fps-crumb a:hover{color:var(--i);text-decoration:underline}
 .fps-find{position:relative;flex:1 1 17rem;max-width:28rem}
-.fps-input{width:100%;height:2.5rem;border-radius:.5rem;border:1px solid #cbd5e1;background:var(--s);padding-inline:2.4rem 2.6rem;font-size:14px;color:var(--i);box-shadow:0 1px 2px rgba(15,23,42,.05);transition:border-color .15s,box-shadow .15s}
-.dark .fps-input{border-color:#475569}
+.fps-input{width:100%;height:2.5rem;border-radius:.5rem;border:1px solid var(--fp-line2);background:var(--s);padding-inline:2.4rem 2.6rem;font-size:14px;color:var(--i);box-shadow:0 1px 2px rgba(15,23,42,.05);transition:border-color .15s,box-shadow .15s}
 .fps-input::placeholder{color:var(--i3)}
-.fps-input:focus{outline:none;border-color:rgb(var(--brand-500));box-shadow:0 0 0 3px rgb(var(--brand-500) / .25)}
+.fps-input:focus{outline:none;border-color:var(--fp-br);box-shadow:0 0 0 3px color-mix(in srgb,var(--fp-br) 25%,transparent)}
 .fps-input::-webkit-search-cancel-button{display:none}
 .fps-kbd{position:absolute;inset-inline-end:.6rem;top:50%;transform:translateY(-50%);font:600 11px/1 var(--mono);padding:.2rem .4rem;border:1px solid var(--l);border-radius:.35rem;color:var(--i3);background:var(--s2)}
 .fps-drop{position:absolute;top:calc(100% + .4rem);inset-inline:0;z-index:40;max-height:24rem;overflow-y:auto;border:1px solid var(--l);border-radius:.5rem;background:var(--s);box-shadow:0 20px 40px -16px rgba(15,23,42,.3)}
 .fps-drop li+li{border-top:1px solid var(--l)}
 .fps-chip{display:inline-flex;align-items:center;gap:.35rem;max-width:100%;height:1.6rem;padding:0 .55rem;border-radius:.4rem;border:1px solid var(--l);background:var(--s2);font-size:12px;color:var(--i2);white-space:nowrap}
-.fps-chip:hover{border-color:rgb(var(--brand-400));color:var(--i)}
+.fps-chip:hover{border-color:var(--fp-br-line);color:var(--i)}
 .fps-ticker{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.25rem;padding:.6rem 1.25rem;border-top:1px solid var(--l);background:var(--s2)}
 .fps-seg{display:inline-flex;padding:2px;border-radius:.5rem;background:var(--s);border:1px solid var(--l)}
 .fps-seg button{display:inline-flex;align-items:center;gap:.4rem;height:1.85rem;padding:0 .75rem;border-radius:.4rem;font-size:12.5px;font-weight:500;color:var(--i2);transition:background-color .15s,color .15s}
 .fps-seg button:hover{color:var(--i)}
-.fps-seg button[aria-pressed=true]{background:rgb(var(--brand-600));color:#fff}
+.fps-seg button[aria-pressed=true]{background:var(--fp-br-solid);color:#fff}
 .fps-select{height:2.15rem;border-radius:.5rem;border:1px solid var(--l);background-color:var(--s);padding-block:0;padding-inline:.8rem 2.2rem;font-size:12.5px;font-weight:500;color:var(--i)}
 [dir=rtl] .fps-select{background-position:left .6rem center}
 
 /* hero: the page's first word — is everything answering, and the four numbers that say so */
-.fps-hero{padding:1.25rem 1.25rem 1.35rem;background:color-mix(in srgb,rgb(var(--brand-500)) 6%,var(--s));border-top:3px solid rgb(var(--brand-600))}
-.dark .fps-hero{background:color-mix(in srgb,rgb(var(--brand-500)) 9%,var(--s));border-top-color:rgb(var(--brand-500))}
+.fps-hero{padding:1.25rem 1.25rem 1.35rem;background:var(--s)}
 .fps-headline{display:flex;align-items:center;gap:.75rem;font-size:1.35rem;font-weight:700;line-height:1.25;letter-spacing:-.01em}
 @media (min-width:640px){.fps-headline{font-size:1.6rem}}
 [dir=rtl] .fps-headline{letter-spacing:0}
@@ -145,7 +151,7 @@ const CSS = `
 
 /* the map: ECMS on top, one line down to every branch, each branch holding all its machines */
 .fps-net{padding:1.25rem 1.25rem 1.5rem}
-.fps-core{position:relative;display:inline-flex;align-items:center;gap:.75rem;padding:.55rem 1rem .55rem .7rem;border-radius:.75rem;background:var(--hub);color:#fff}
+.fps-core{position:relative;display:inline-flex;align-items:center;gap:.75rem;padding-block:.55rem;padding-inline:.7rem 1rem;border-radius:.75rem;background:var(--hub);color:#fff}
 .fps-core svg{height:1.9rem;width:auto;flex:none}
 .fps-core::after{content:"";position:absolute;top:100%;inset-inline-start:1.55rem;height:1.1rem;border-inline-start:2px solid var(--bus)}
 .fps-rows{margin-top:1.1rem;margin-inline-start:1.55rem}
@@ -164,10 +170,9 @@ const CSS = `
 .fps-net[data-flat] .fps-row::before,.fps-net[data-flat] .fps-row::after,.fps-net[data-flat] .fps-branch::before{display:none}
 .fps-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(16rem,100%),1fr));gap:.6rem;padding:.7rem;border-top:1px solid var(--l);background:var(--s2);border-radius:0 0 .75rem .75rem}
 .fps-tile{position:relative;display:flex;align-items:center;gap:.7rem;min-width:0;padding:.55rem;border:1px solid var(--l);border-radius:.6rem;background:var(--s);transition:border-color .15s,box-shadow .15s,opacity .2s}
-.fps-tile:hover{border-color:rgb(var(--brand-300));box-shadow:0 1px 3px rgba(15,23,42,.08)}
-.dark .fps-tile:hover{border-color:rgb(var(--brand-700))}
+.fps-tile:hover{border-color:var(--fp-br-line);box-shadow:0 1px 3px rgba(15,23,42,.08)}
 .fps-tile[data-state=down]{border-color:color-mix(in srgb,var(--bad) 40%,var(--l))}
-.fps-tile[data-found=true]{box-shadow:0 0 0 2px var(--s),0 0 0 4px rgb(var(--brand-500))}
+.fps-tile[data-found=true]{box-shadow:0 0 0 2px var(--s),0 0 0 4px var(--fp-br)}
 .fps-net[data-finding] .fps-tile:not([data-found=true]){opacity:.35}
 .fps-thumb{position:relative;flex:none;display:grid;place-items:center;width:2.75rem;height:3.25rem;border-radius:.5rem;background:var(--s2)}
 .fps-thumb img{width:100%;height:100%;object-fit:contain;padding:2px}
@@ -181,26 +186,42 @@ const CSS = `
 .fps-cells{--cols:2;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:1px;background:var(--l);border-block:1px solid var(--l)}
 .fps-cells>*{background:var(--s);padding:.85rem 1.25rem;min-width:0}
 .fps-bar{height:6px;border-radius:999px;background:var(--l);overflow:hidden}
-.fps-bar>span{display:block;height:100%;border-radius:inherit;background:rgb(var(--brand-500));transform-origin:left center;transition:transform .9s cubic-bezier(.16,1,.3,1)}
+.fps-bar>span{display:block;height:100%;border-radius:inherit;background:var(--fp-br);transform-origin:left center;transition:transform .9s cubic-bezier(.16,1,.3,1)}
 [dir=rtl] .fps-bar>span{transform-origin:right center}
-.fps-bar[data-s=busy]>span{background:var(--wa)}.fps-bar[data-s=down]>span{background:var(--bad)}
+.fps-bar[data-s=busy]>span{background:var(--fp-warn-mark)}.fps-bar[data-s=down]>span{background:var(--fp-bad-mark)}
 .fps-issue{position:relative;display:flex;align-items:center;gap:.75rem;padding-block:.6rem;padding-inline:.9rem .5rem;border-radius:.5rem}
 .fps-issue::before{content:"";position:absolute;inset-inline-start:0;top:.55rem;bottom:.55rem;width:3px;border-radius:3px;background:var(--wa)}
 .fps-issue[data-tone=danger]::before{background:var(--bad)}
 .fps-issue:hover{background:var(--l2)}
-.fps-log>li{display:grid;grid-template-columns:4.5rem minmax(0,1fr) auto;align-items:center;gap:1rem;padding:.6rem 1.25rem}
-.fps-log>li+li{border-top:1px solid var(--l)}
+/* The activity feed: a status badge per row on one thread, what was asked, who and when, the outcome. */
+.fpa{list-style:none;margin:0;padding:4px 0}
+.fpa>li{position:relative;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:start;padding:10px 18px}
+.fpa>li:not(:last-child)::after{content:"";position:absolute;inset-inline-start:34px;top:48px;bottom:-6px;width:2px;border-radius:2px;background:var(--fp-line)}
+.fpa-dot{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;border:1px solid var(--fp-br-line);background:var(--fp-br-soft);color:var(--fp-br-ink)}
+.fpa-dot svg{width:16px;height:16px}
+.fpa>li[data-t=ok] .fpa-dot{color:var(--fp-ok);background:color-mix(in srgb,var(--fp-ok-fill) 13%,transparent);border-color:color-mix(in srgb,var(--fp-ok-fill) 38%,transparent)}
+.fpa>li[data-t=bad] .fpa-dot{color:var(--fp-bad);background:color-mix(in srgb,var(--fp-bad-fill) 11%,transparent);border-color:color-mix(in srgb,var(--fp-bad-fill) 38%,transparent)}
+.fpa>li[data-t=off] .fpa-dot{color:var(--fp-mute);background:var(--fp-tint);border-color:var(--fp-line)}
+.fpa-what{font-size:13.5px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fpa-what b{font-weight:700}
+.fpa-what a{color:var(--fp-br-ink);font-weight:600}.fpa-what a:hover{text-decoration:underline}
+.fpa-meta{font-size:12px;color:var(--fp-mute);margin-top:1px}
+.fpa-msg{font-size:12px;line-height:1.5;margin-top:6px;padding:5px 10px;border-radius:10px;background:var(--fp-tint);color:var(--fp-mute);overflow-wrap:anywhere}
+.fpa>li[data-t=bad] .fpa-msg{color:var(--fp-bad);background:color-mix(in srgb,var(--fp-bad-fill) 9%,transparent)}
+.fpa-pill{display:inline-flex;align-items:center;height:24px;margin-top:5px;padding:0 10px;border-radius:99px;font-size:11.5px;font-weight:700;white-space:nowrap;color:var(--fp-br-ink);background:var(--fp-br-soft)}
+.fpa-pill[data-t=ok]{color:var(--fp-ok);background:color-mix(in srgb,var(--fp-ok-fill) 13%,transparent)}
+.fpa-pill[data-t=bad]{color:var(--fp-bad);background:color-mix(in srgb,var(--fp-bad-fill) 11%,transparent)}
+.fpa-pill[data-t=off]{color:var(--fp-mute);background:var(--fp-tint2)}
+.fpa-empty{padding:18px 20px;font-size:13px;color:var(--fp-mute)}
 .fps-sq{display:inline-block;width:7px;height:7px;border-radius:2px;background:var(--idle);flex:none}
-.fps-sq[data-s=live]{background:var(--ok)}.fps-sq[data-s=busy]{background:var(--wa)}.fps-sq[data-s=down]{background:var(--bad)}
+.fps-sq[data-s=live]{background:var(--fp-ok-mark)}.fps-sq[data-s=busy]{background:var(--fp-br)}.fps-sq[data-s=down]{background:var(--fp-bad-mark)}
 .fps-stage{background:var(--s2)}
 .fps-tabs{display:flex;gap:.25rem;overflow-x:auto;padding:.5rem 1rem 0;border-bottom:1px solid var(--l);scrollbar-width:none}
 .fps-tabs::-webkit-scrollbar{display:none}
 .fps-tab{position:relative;display:inline-flex;align-items:center;gap:.45rem;height:2.6rem;padding:0 .9rem;font-size:14px;font-weight:500;color:var(--i3);white-space:nowrap}
 .fps-tab:hover{color:var(--i)}
-.fps-tab[aria-selected=true]{color:rgb(var(--brand-700));font-weight:600}
-.dark .fps-tab[aria-selected=true]{color:rgb(var(--brand-300))}
-.fps-tab[aria-selected=true]::after{content:"";position:absolute;inset-inline:.5rem;bottom:-1px;height:2px;border-radius:2px;background:rgb(var(--brand-600))}
-.dark .fps-tab[aria-selected=true]::after{background:rgb(var(--brand-400))}
+.fps-tab[aria-selected=true]{color:var(--fp-br-ink);font-weight:600}
+.fps-tab[aria-selected=true]::after{content:"";position:absolute;inset-inline:.5rem;bottom:-1px;height:2px;border-radius:2px;background:var(--fp-br)}
 .fps-lineage{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;padding:1.1rem 1.25rem 0}
 .fps-lineage a,.fps-lineage span[aria-current]{font-size:12px;font-weight:500;color:var(--i3)}
 .fps-lineage a:hover{color:var(--i);text-decoration:underline}
@@ -214,32 +235,32 @@ const CSS = `
   .fps-row{padding-inline-start:1.1rem}
   .fps-row::after{width:1.1rem}
   .fps-bhead{padding:.5rem .8rem}
-  .fps-log>li{grid-template-columns:minmax(0,1fr) auto;padding:.6rem 1rem}
-  .fps-log>li>time{grid-column:1/-1}
 }
 /* A sync's bar: a sweep while the branch server has it (it reports a stage, never a percentage), full
    once it has ended. The sweep runs from the reading start, so it goes the other way in Arabic. */
 .fps-sync{display:grid;gap:.35rem;min-width:0}
 .fps-sync-bar{position:relative;height:4px;border-radius:999px;background:var(--l);overflow:hidden}
-.fps-sync-bar>span{position:absolute;inset-block:0;inset-inline-start:0;width:35%;border-radius:inherit;background:var(--wa);animation:fps-sweep 1.4s ease-in-out infinite}
+.fps-sync-bar>span{position:absolute;inset-block:0;inset-inline-start:0;width:35%;border-radius:inherit;background:var(--fp-br);animation:fps-sweep 1.4s ease-in-out infinite}
 .fps-sync[data-stage=waiting] .fps-sync-bar>span{background:var(--i3);animation-duration:2s}
 .fps-sync[data-stage=done] .fps-sync-bar>span,.fps-sync[data-stage=failed] .fps-sync-bar>span{width:100%;animation:none}
-.fps-sync[data-stage=done] .fps-sync-bar>span{background:var(--ok)}
-.fps-sync[data-stage=failed] .fps-sync-bar>span{background:var(--bad)}
-@keyframes fps-sweep{from{inset-inline-start:-35%}to{inset-inline-start:100%}}
+.fps-sync[data-stage=done] .fps-sync-bar>span{background:var(--fp-ok-mark)}
+.fps-sync[data-stage=failed] .fps-sync-bar>span{background:var(--fp-bad-mark)}
+@keyframes fps-sweep{from{transform:translateX(-100%)}to{transform:translateX(286%)}}
+@keyframes fps-sweep-rtl{from{transform:translateX(100%)}to{transform:translateX(-286%)}}
+[dir=rtl] .fps-sync-bar>span{animation-name:fps-sweep-rtl}
 
 @media (prefers-reduced-motion:reduce){
   .fps-sync-bar>span{animation:none;width:100%;opacity:.45}
   .fps-sync[data-stage=done] .fps-sync-bar>span,.fps-sync[data-stage=failed] .fps-sync-bar>span{opacity:1}
   .fps-led-ping::after,.fps-led-once::after{display:none}
-  .fps .fpb-ekg-run{animation:none;stroke-dasharray:none}
+  .fpb-ekg-win,.fpb-ekg-win svg{animation:none;width:100%}
   .fps-skel{animation:none}
   .fps-tile,.fps-bar>span{transition:none}
   .fps-spin{animation-duration:2s}
 }
 `;
 
-export const SignalStyles = (): JSX.Element => <style>{CSS}</style>;
+export const SignalStyles = (): JSX.Element => <style>{FP_PALETTE + CSS}</style>;
 
 /** ECMS's own small secondary button, for a link that looks like one. */
 export const LINK_BUTTON =
@@ -1438,23 +1459,37 @@ export const FleetNumbers = ({
 
 // ── The log ──────────────────────────────────────────────────────────────────────────────────────
 
-const LOG_STATE: Record<string, StopState> = {
-  succeeded: 'live',
-  done: 'live',
-  failed: 'down',
-  running: 'busy',
-  exporting: 'busy',
-  importing: 'busy',
+type LogTone = 'ok' | 'bad' | 'busy' | 'off';
+const LOG_TONE: Record<string, LogTone> = {
+  succeeded: 'ok',
+  done: 'ok',
+  failed: 'bad',
+  cancelled: 'off',
+  expired: 'off',
+};
+const LOG_ICON: Record<LogTone, typeof CheckIcon> = {
+  ok: CheckIcon,
+  bad: AlertIcon,
+  busy: HistoryIcon,
+  off: CloseIcon,
 };
 
-const clockOf = (iso: string, locale: Locale): string => {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const today = new Date().toDateString() === d.toDateString();
-  return today
-    ? formatDateTime(d, locale, { hour: '2-digit', minute: '2-digit' })
-    : formatDateTime(iso, locale);
+/** How long ago, in words; the exact time stays on hover. */
+const agoOf = (iso: string, now: number, t: T, locale: Locale): string => {
+  const at = new Date(iso).getTime();
+  if (Number.isNaN(at)) return '';
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 60) return t('it.fp.net.secondsAgo', { n: formatNumber(s, locale) });
+  if (s < 3600) return t('it.fp.net.minutesAgo', { n: formatNumber(Math.round(s / 60), locale) });
+  if (s < 86400) return t('it.fp.net.hoursAgo', { n: formatNumber(Math.round(s / 3600), locale) });
+  return formatDateTime(iso, locale);
 };
+
+/** A branch server's own words, in the page's language where they are known. */
+const noteOf = (message: string | null, t: T): string | null =>
+  message !== null && /^could not reach the machine/iu.test(message)
+    ? t('it.fp.act.unreachable')
+    : message;
 
 /** What was asked of the machines and how it went — newest first; a machine's name opens it. */
 export const SignalLog = ({
@@ -1470,6 +1505,7 @@ export const SignalLog = ({
   t: T;
   locale: Locale;
 }): JSX.Element => {
+  const now = Date.now();
   const rows = [
     ...transfers.map((tr) => ({
       id: `t-${tr.id}`,
@@ -1500,52 +1536,48 @@ export const SignalLog = ({
   ]
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, limit);
-  if (rows.length === 0)
-    return <p className="fps-dim px-5 py-4 text-[13px]">{t('it.fp.activity.none')}</p>;
+  if (rows.length === 0) return <p className="fpa-empty">{t('it.fp.activity.none')}</p>;
   return (
-    <ul className="fps-log">
-      {rows.map((r) => (
-        <li key={r.id}>
-          <time className="fps-mono fps-faint text-[12px]" dateTime={r.at} dir="ltr">
-            {clockOf(r.at, locale)}
-          </time>
-          <div className="min-w-0">
-            <p className="truncate text-[13px]">
-              <span className="font-semibold">{r.what}</span>
-              {r.machine && (
-                <>
-                  <span className="fps-faint"> · </span>
-                  {/* A branch server's own command (new machine, sync times) names no machine page. */}
-                  {r.machineKey.endsWith(':new') ? (
-                    <span>{r.machine}</span>
-                  ) : (
-                    <Link to={fpMachinePath(r.machineKey)} className="hover:underline">
-                      {r.machine}
-                    </Link>
-                  )}
-                </>
-              )}
-            </p>
-            {(r.message || r.by) && (
-              <p
-                className={cn(
-                  'truncate text-[11.5px]',
-                  r.status === 'failed' ? 'fps-bad' : 'fps-faint',
+    <ol className="fpa">
+      {rows.map((r) => {
+        const tone = LOG_TONE[r.status] ?? 'busy';
+        const Icon = LOG_ICON[tone];
+        const note = noteOf(r.message, t);
+        return (
+          <li key={r.id} data-t={tone}>
+            <span className="fpa-dot" aria-hidden>
+              <Icon />
+            </span>
+            <div className="min-w-0">
+              <p className="fpa-what">
+                <b>{r.what}</b>
+                {r.machine && (
+                  <>
+                    {' · '}
+                    {/* A branch server's own command (new machine, sync times) names no machine page. */}
+                    {r.machineKey.endsWith(':new') ? (
+                      <span>{r.machine}</span>
+                    ) : (
+                      <Link to={fpMachinePath(r.machineKey)}>{r.machine}</Link>
+                    )}
+                  </>
                 )}
-              >
-                {r.message ?? ''}
-                {r.message && r.by ? ' · ' : ''}
-                {r.by ?? ''}
               </p>
-            )}
-          </div>
-          <span className="flex items-center gap-1.5 text-[12px] font-medium">
-            <span className="fps-sq" data-s={LOG_STATE[r.status] ?? 'idle'} aria-hidden />
-            {t(`it.fp.status.${r.status}`)}
-          </span>
-        </li>
-      ))}
-    </ul>
+              <p className="fpa-meta">
+                <time dateTime={r.at} title={formatDateTime(r.at, locale)}>
+                  {agoOf(r.at, now, t, locale)}
+                </time>
+                {r.by ? ` · ${r.by}` : ''}
+              </p>
+              {note && <p className="fpa-msg">{note}</p>}
+            </div>
+            <span className="fpa-pill" data-t={tone}>
+              {t(`it.fp.status.${r.status}`)}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 };
 

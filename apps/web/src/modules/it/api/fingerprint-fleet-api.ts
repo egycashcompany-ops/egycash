@@ -17,9 +17,11 @@ import {
   type ItFpSyncRequestDto,
   type ItFpTransferDto,
   type UpdateItFpSchedule,
+  IT_FP_FINAL_STATUSES,
 } from '@ecms/contracts';
 import { buildQuery, del, get, post, put } from '../../../shared/lib/api-client';
 import { laterSync, syncBlocked, syncOpen } from '../lib/fp-sync';
+import { latestAdminChanges } from '../lib/fp-leaver-admin';
 
 const BASE = '/it/fingerprint-fleet';
 const KEY = ['it', 'fingerprintFleet'] as const;
@@ -41,8 +43,8 @@ export const getMachinePeople = (key: string, search: string): Promise<ItFpPerso
 export const searchPeople = (search: string): Promise<ItFpPersonHitDto[]> =>
   get<ItFpPersonHitDto[]>(`${BASE}/people${buildQuery({ search })}`);
 
-export const getActivity = (machineKey?: string): Promise<{ commands: ItFpCommandDto[]; transfers: ItFpTransferDto[] }> =>
-  get(`${BASE}/activity${buildQuery(machineKey ? { machineKey, limit: 30 } : { limit: 30 })}`);
+export const getActivity = (machineKey?: string, limit = 30): Promise<{ commands: ItFpCommandDto[]; transfers: ItFpTransferDto[] }> =>
+  get(`${BASE}/activity${buildQuery(machineKey ? { machineKey, limit } : { limit })}`);
 
 export const createCommand = (body: CreateItFpCommand): Promise<ItFpCommandDto> => post<ItFpCommandDto>(`${BASE}/commands`, body);
 
@@ -111,6 +113,29 @@ export const useActivity = (machineKey?: string) =>
     },
   });
 
+/**
+ * The last change of admin role for each person (by `machineKey|personId`), for the leavers page: it
+ * takes the role off in place and follows the machine's answer there. Every 2 seconds while one is on
+ * its way. Reads the longest list the API gives, so a busy morning's syncs do not push one out of it.
+ */
+export const useAdminChanges = (enabled: boolean): ReadonlyMap<string, ItFpCommandDto> | undefined =>
+  useQuery({
+    queryKey: [...KEY, 'activity', 'adminChanges'],
+    queryFn: () => getActivity(undefined, 100),
+    select: adminChangesOf,
+    enabled,
+    refetchInterval: (q) => {
+      const open = q.state.data?.commands.some((c) => c.kind === 'remove_admin' && !IT_FP_FINAL_STATUSES.includes(c.status));
+      return open ? 2_000 : 15_000;
+    },
+  }).data;
+// Named once, so React Query does not work the list out again on every render.
+const adminChangesOf = (d: { commands: ItFpCommandDto[] }): ReadonlyMap<string, ItFpCommandDto> => latestAdminChanges(d.commands);
+
+/** One machine as it is now, read when a dialog asks about it: its admins, and whether it answers. */
+export const useMachineNow = (key: string | null) =>
+  useQuery({ queryKey: [...KEY, 'machine', key], queryFn: () => getMachine(key as string), enabled: key !== null, staleTime: 0 });
+
 /** A sync just asked for, written into what the pages hold, so its button is off and its bar shows at once. */
 export const withSync = (m: ItFpMachineDto, c: ItFpCommandDto): ItFpMachineDto =>
   m.key !== c.machineKey || m.syncRequest?.id === c.id
@@ -157,9 +182,23 @@ export const createMachine = (body: CreateItFpMachine): Promise<ItFpCommandDto> 
 export const assignServerBranch = ({ serverId, branchId }: { serverId: string; branchId: string | null }): Promise<ItFpServerDto> =>
   put<ItFpServerDto>(`${BASE}/servers/${encodeURIComponent(serverId)}/branch`, { branchId });
 
+/** What the network page already holds about a machine, so its own page opens with it at once. */
+const machineFromFleet = (fleet: ItFpFleetDto | undefined, key: string): ItFpMachineDetailDto | undefined => {
+  const machine = fleet?.machines.find((m) => m.key === key);
+  const server = fleet?.servers.find((s) => s.serverId === machine?.serverId);
+  return fleet && machine && server ? { machine, server, transfersAvailable: fleet.transfersAvailable } : undefined;
+};
+
 /** The machine and its server, every 4 seconds while its page is open. */
-export const useMachine = (key: string) =>
-  useQuery({ queryKey: [...KEY, 'machine', key], queryFn: () => getMachine(key), refetchInterval: 4_000 });
+export const useMachine = (key: string) => {
+  const qc = useQueryClient();
+  return useQuery({
+    queryKey: [...KEY, 'machine', key],
+    queryFn: () => getMachine(key),
+    refetchInterval: 4_000,
+    placeholderData: () => machineFromFleet(qc.getQueryData<ItFpFleetDto>([...KEY, 'machines']), key),
+  });
+};
 
 /**
  * One machine's open sync, followed every 2 seconds until it has ended, then left alone. `open` is

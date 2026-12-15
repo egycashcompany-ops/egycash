@@ -18,7 +18,7 @@ export const FP_CSS = `
 .fp-fade { animation: fp-fade .15s ease-out both; }
 .fp-finger { cursor: pointer; outline: none; }
 .fp-finger rect.fp-shape { transition: fill .15s ease-out; }
-.fp-finger:focus-visible rect.fp-shape { stroke: rgb(var(--brand-500)); stroke-width: 3; }
+.fp-finger:focus-visible rect.fp-shape { stroke: var(--fp-br); stroke-width: 3; }
 @keyframes fp-fade { from { opacity: 0 } to { opacity: 1 } }
 @media (prefers-reduced-motion: reduce) {
   .fp-fade { animation: none; }
@@ -158,12 +158,8 @@ export const Segmented = <T extends string>({
 export const Notice = ({ tone, children }: { tone: 'danger' | 'warning'; children: ReactNode }): JSX.Element => (
   <div
     role="status"
-    className={cn(
-      'flex items-start gap-2.5 rounded-lg border px-4 py-3 text-sm',
-      tone === 'danger'
-        ? 'border-red-200 bg-red-50 text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200'
-        : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200',
-    )}
+    data-t={tone === 'danger' ? 'bad' : 'warn'}
+    className="fp-box flex items-start gap-2.5 rounded-lg border px-4 py-3 text-sm"
   >
     <AlertIcon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
     <div className="min-w-0">{children}</div>
@@ -181,7 +177,7 @@ export const Meter = ({ label, used, cap, format }: { label: string; used: numbe
         </span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-        <div className={cn('h-full rounded-full', pct > 90 ? 'bg-red-500' : pct > 75 ? 'bg-amber-500' : 'bg-brand-500')} style={{ width: `${pct}%` }} />
+        <div className="fp-mark h-full rounded-full" data-t={pct > 90 ? 'bad' : pct > 75 ? 'warn' : 'br'} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -200,7 +196,7 @@ export const Initial = ({ name, admin = false }: { name: string | null; admin?: 
     aria-hidden
     className={cn(
       'grid h-9 w-9 shrink-0 place-items-center rounded-full text-sm font-semibold',
-      admin ? 'bg-brand-100 text-brand-700 dark:bg-brand-950 dark:text-brand-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+      admin ? 'bg-slate-600 text-white dark:bg-slate-300 dark:text-slate-900' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
     )}
   >
     {(name ?? '?').trim().charAt(0).toUpperCase() || '?'}
@@ -276,7 +272,7 @@ const Hand = ({
               <rect
                 className={cn(
                   'fp-shape stroke-slate-300 dark:stroke-slate-600',
-                  on ? 'fill-brand-600' : isDone ? 'fill-emerald-500' : 'fill-slate-200 group-hover:fill-brand-200 dark:fill-slate-700 dark:group-hover:fill-brand-800',
+                  on ? 'fill-brand-600' : isDone ? 'fill-[var(--fp-ok-mark)]' : 'fill-slate-200 group-hover:fill-brand-200 dark:fill-slate-700 dark:group-hover:fill-brand-800',
                 )}
                 x={f.x - f.w / 2}
                 y={top}
@@ -475,7 +471,7 @@ export const Menu = ({ label, items, children, className }: { label: string; ite
                   className={cn(
                     'flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-40',
                     it.danger
-                      ? 'text-red-600 hover:bg-red-50 focus-visible:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50 dark:focus-visible:bg-red-950/50'
+                      ? 'fp-bad hover:bg-[var(--fp-tint2)] focus-visible:bg-[var(--fp-tint2)]'
                       : 'text-slate-700 hover:bg-slate-50 focus-visible:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 dark:focus-visible:bg-slate-800',
                   )}
                 >

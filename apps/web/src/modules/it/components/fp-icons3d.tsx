@@ -5,16 +5,12 @@
 // nests inside the data-flow drawing as well as in HTML.
 import { useId, type SVGProps } from 'react';
 
-export type Tone = 'indigo' | 'emerald' | 'amber' | 'rose' | 'sky' | 'slate' | 'violet';
+/** The accent, or neutral: a drawn tile never takes a colour of its own. */
+export type Tone = 'indigo' | 'slate';
 
 /** [lit face top, face bottom, extrusion side, glow]. */
 const TONES: Record<Tone, [string, string, string, string]> = {
   indigo: ['#8b8cf8', '#4f46e5', '#312e81', '#6366f1'],
-  violet: ['#c4a1ff', '#7c3aed', '#4c1d95', '#8b5cf6'],
-  emerald: ['#6ee7b7', '#059669', '#064e3b', '#10b981'],
-  amber: ['#fde68a', '#d97706', '#78350f', '#f59e0b'],
-  rose: ['#fda4af', '#e11d48', '#881337', '#f43f5e'],
-  sky: ['#7dd3fc', '#0284c7', '#0c4a6e', '#0ea5e9'],
   slate: ['#94a3b8', '#475569', '#1e293b', '#64748b'],
 };
 
@@ -125,56 +121,5 @@ export const Icon3D = ({ glyph, tone = 'indigo', size = 48, muted = false, glow 
         </g>
       </g>
     </svg>
-  );
-};
-
-/**
- * ECMS in the middle of the drawing: a glass sphere with the mark in it, a lit rim and a soft glow.
- * Drawn at (cx, cy) inside the parent SVG; `mark` draws the logo in a `size`-wide box centred there.
- */
-export const HubSphere3D = ({
-  cx,
-  cy,
-  r,
-  live,
-  mark,
-}: {
-  cx: number;
-  cy: number;
-  r: number;
-  live: boolean;
-  mark: JSX.Element;
-}): JSX.Element => {
-  const raw = useId().replace(/:/g, '');
-  const id = (s: string) => `hub-${raw}-${s}`;
-  return (
-    <g>
-      <defs>
-        <radialGradient id={id('body')} cx="0.35" cy="0.3" r="0.8">
-          <stop offset="0" stopColor="#6d6ff5" />
-          <stop offset="0.45" stopColor="#3730a3" />
-          <stop offset="1" stopColor="#111639" />
-        </radialGradient>
-        <radialGradient id={id('halo')} cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0.55" stopColor="#6366f1" stopOpacity={live ? 0.45 : 0.15} />
-          <stop offset="1" stopColor="#6366f1" stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id={id('rim')} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#c7d2fe" />
-          <stop offset="1" stopColor="#4f46e5" />
-        </linearGradient>
-        <linearGradient id={id('gloss')} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity="0.5" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <circle cx={cx} cy={cy} r={r * 1.75} fill={`url(#${id('halo')})`} />
-      {/* The sphere's shadow on the floor. */}
-      <ellipse cx={cx} cy={cy + r + 12} rx={r * 0.85} ry={r * 0.14} fill="#000" opacity="0.35" />
-      <circle cx={cx} cy={cy} r={r + 7} fill="none" stroke={`url(#${id('rim')})`} strokeOpacity="0.35" strokeWidth="2" />
-      <circle cx={cx} cy={cy} r={r} fill={`url(#${id('body')})`} stroke={`url(#${id('rim')})`} strokeWidth="2.5" />
-      <ellipse cx={cx - r * 0.12} cy={cy - r * 0.5} rx={r * 0.62} ry={r * 0.34} fill={`url(#${id('gloss')})`} />
-      {mark}
-    </g>
   );
 };

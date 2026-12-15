@@ -28,7 +28,10 @@ import { Field, Input, Select } from '../../../shared/ui/form';
 import { SearchInput } from '../../../shared/ui/SearchInput';
 import { cn } from '../../../shared/lib/cn';
 import { formatDate, formatDateTime, formatNumber, toReaderNumeral } from '../../../shared/lib/format';
-import { AlertIcon } from '../../../shared/ui/icons';
+import { AlertIcon, CheckIcon, ChevronIcon, LockIcon } from '../../../shared/ui/icons';
+import { NumberedPager } from '../../../shared/ui/NumberedPager';
+import { machinesText } from './fp-board';
+import type { AdminStep } from '../lib/fp-leaver-admin';
 
 type T = (key: string, params?: Record<string, string | number>) => string;
 
@@ -126,6 +129,129 @@ export const MachineStrip = ({
   );
 };
 
+// ── Which branch, which machine ───────────────────────────────────────────────────────────────
+
+export interface CheckBranch {
+  /** The same value the branch filter holds. */
+  id: string;
+  label: string;
+  machines: ItFpCheckDto['machines'];
+}
+
+/** The machines this check read, gathered by branch, in the order the server sent them. */
+export const branchesOf = (check: ItFpCheckDto, locale: Locale): CheckBranch[] => {
+  // A machine whose branch is not set goes by its branch server's name, which only the rows carry.
+  const serverOf = new Map(check.rows.map((r) => [r.machineKey, r.serverName]));
+  const seen = new Map<string, CheckBranch>();
+  for (const m of check.machines) {
+    const server = serverOf.get(m.machineKey) ?? m.machineName;
+    const id = m.branch.id ?? `server:${server}`;
+    const have = seen.get(id) ?? { id, label: branchText({ branch: m.branch, serverName: server }, locale), machines: [] };
+    seen.set(id, { ...have, machines: [...have.machines, m] });
+  }
+  return [...seen.values()];
+};
+
+/**
+ * Branches first. Pressing one opens its machines, and pressing a machine keeps only its people in
+ * the list below; pressing the chosen one again lets go of it. The choice IS the page's filter, so
+ * this, the two lists in the filter bar and the table can never say different things.
+ */
+export const BranchPicker = ({
+  check,
+  value,
+  onChange,
+  onSync,
+  syncing,
+  picture,
+  t,
+  locale,
+}: {
+  check: ItFpCheckDto;
+  value: LeaverFilterState;
+  onChange: (next: LeaverFilterState) => void;
+  onSync: ((machineKey: string) => void) | null;
+  syncing: (machineKey: string) => boolean;
+  picture: (of: 'branch' | 'machine', online: boolean) => ReactNode;
+  t: T;
+  locale: Locale;
+}): JSX.Element => {
+  const n = (v: number) => formatNumber(v, locale);
+  const branches = useMemo(() => branchesOf(check, locale), [check, locale]);
+  const open = branches.find((b) => b.id === value.branch);
+  return (
+    <div className="lv-pick">
+      <div className="lv-branches">
+        {branches.map((b) => {
+          const on = b.id === value.branch;
+          const old = b.machines.filter((m) => m.stale).length;
+          return (
+            <button
+              key={b.id}
+              type="button"
+              className="lv-branch"
+              aria-expanded={on}
+              aria-controls="lv-machines"
+              onClick={() => onChange({ ...value, branch: on ? '' : b.id, machine: '' })}
+            >
+              {picture('branch', b.machines.some((m) => m.serverOnline))}
+              <span className="min-w-0 flex-1">
+                <b className="truncate">{b.label}</b>
+                <span className="lv-2">
+                  {machinesText(b.machines.length, t, locale)} · {t('it.fp.peopleCount', { n: n(b.machines.reduce((a, m) => a + m.people, 0)) })}
+                </span>
+              </span>
+              {old > 0 && <i className="lv-old" title={t('it.fp.lv.staleWarn', { n: n(old) })} />}
+              <ChevronIcon className="lv-chev" />
+            </button>
+          );
+        })}
+      </div>
+      <div id="lv-machines">
+        {open !== undefined && (
+          <ul className="lv-machines" aria-label={open.label}>
+            {open.machines.map((m) => {
+              const on = m.machineKey === value.machine;
+              return (
+                <li key={m.machineKey} data-on={on}>
+                  <button type="button" aria-pressed={on} onClick={() => onChange({ ...value, machine: on ? '' : m.machineKey })}>
+                    <span className="lv-dot" aria-hidden>
+                      {on && <CheckIcon className="h-3 w-3" />}
+                    </span>
+                    {picture('machine', m.serverOnline)}
+                    <span className="min-w-0 flex-1">
+                      <b className="truncate">{m.machineName}</b>
+                      <span className={cn('lv-2', m.stale && 'lv-warnt')}>{t(m.stale ? 'it.fp.lv.stale' : 'it.fp.lv.readAt', { at: formatDateTime(m.peopleAt, locale) })}</span>
+                    </span>
+                    <span className="lv-nums">
+                      {m.leavers > 0 && (
+                        <span>
+                          {t('it.fp.lv.card.leavers')} <b>{n(m.leavers)}</b>
+                        </span>
+                      )}
+                      {m.unknown > 0 && (
+                        <span>
+                          {t('it.fp.lv.card.unknown')} <b>{n(m.unknown)}</b>
+                        </span>
+                      )}
+                      <span>{t('it.fp.peopleCount', { n: n(m.people) })}</span>
+                    </span>
+                  </button>
+                  {onSync !== null && m.serverOnline && (
+                    <Button variant="secondary" size="sm" loading={syncing(m.machineKey)} onClick={() => onSync(m.machineKey)}>
+                      {t('it.fp.sync')}
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+};
+
 // ── The filters ───────────────────────────────────────────────────────────────────────────────
 
 export interface LeaverFilterState {
@@ -136,6 +262,59 @@ export interface LeaverFilterState {
 }
 
 export const EMPTY_FILTERS: LeaverFilterState = { machine: '', branch: '', year: '', search: '' };
+
+/** What the numbers above the list count: the machines chosen in step 1, or every one when none is. */
+export interface LeaverScope {
+  /** The chosen machine's or branch's name; null = everything. */
+  name: string | null;
+  kind: 'all' | 'branch' | 'machine';
+  machines: number;
+  online: boolean;
+  people: number;
+  leavers: number;
+  recentExits: number;
+  unknown: number;
+  unknownScanning: number;
+  ready: number;
+}
+
+/**
+ * The counts for the chosen branch or machine. The three groups come from the machines' own counts,
+ * which are whole even when the list of rows was cut short; what only a row knows is read from the
+ * rows — as this page shows them now, so one whose admin role was just taken off counts as ready.
+ */
+export const leaverScope = (check: ItFpCheckDto, rows: readonly ItFpLeaverRowDto[], f: LeaverFilterState, locale: Locale): LeaverScope => {
+  const branch = f.branch === '' ? null : (branchesOf(check, locale).find((b) => b.id === f.branch) ?? null);
+  const inBranch = f.branch === '' ? check.machines : (branch?.machines ?? []);
+  const machines = f.machine === '' ? inBranch : inBranch.filter((m) => m.machineKey === f.machine);
+  const keys = new Set(machines.map((m) => m.machineKey));
+  const own = rows.filter((r) => keys.has(r.machineKey));
+  const sum = (of: 'people' | 'leavers' | 'recentExits' | 'unknown'): number => machines.reduce((a, m) => a + m[of], 0);
+  return {
+    name: f.machine !== '' ? (machines[0]?.machineName ?? null) : (branch?.label ?? null),
+    kind: f.machine !== '' ? 'machine' : f.branch !== '' ? 'branch' : 'all',
+    machines: machines.length,
+    online: machines.some((m) => m.serverOnline),
+    people: sum('people'),
+    leavers: sum('leavers'),
+    recentExits: sum('recentExits'),
+    unknown: sum('unknown'),
+    unknownScanning: own.filter((r) => r.tags.includes('scanningNow')).length,
+    ready: own.filter((r) => r.group === 'leaver' && r.blockers.length === 0).length,
+  };
+};
+
+/** The years the chosen machines' leavers left in, newest first, with how many in each. */
+const exitYearsOf = (check: ItFpCheckDto, f: LeaverFilterState, locale: Locale): [string, number][] => {
+  const years = new Map<string, number>();
+  for (const r of check.rows) {
+    const year = (r.employee?.exitDate ?? '').slice(0, 4);
+    if (year !== '' && matchesFilters(r, { ...f, year: '', search: '' }, locale)) years.set(year, (years.get(year) ?? 0) + 1);
+  }
+  // The chosen year stays in its own list even where it holds nobody.
+  if (f.year !== '' && !years.has(f.year)) years.set(f.year, 0);
+  return [...years.entries()].sort(([a], [b]) => b.localeCompare(a));
+};
 
 /** Does this row survive the filters? Search covers the machine id, the name and the ECMS code. */
 export const matchesFilters = (row: ItFpLeaverRowDto, f: LeaverFilterState, locale: Locale): boolean => {
@@ -172,10 +351,13 @@ export const LeaverFilters = ({
   locale: Locale;
 }): JSX.Element => {
   const branches = useMemo(() => {
-    const seen = new Map<string, string>();
+    const seen = new Map(branchesOf(check, locale).map((b) => [b.id, b.label]));
     for (const r of check.rows) seen.set(r.branch.id ?? `server:${r.serverName}`, branchText(r, locale));
     return [...seen.entries()];
-  }, [check.rows, locale]);
+  }, [check, locale]);
+  const years = useMemo(() => exitYearsOf(check, value, locale), [check, value, locale]);
+  // Once a branch is chosen, only its own machines are offered.
+  const machines = value.branch === '' ? check.machines : (branchesOf(check, locale).find((b) => b.id === value.branch)?.machines ?? check.machines);
   return (
     <div className="flex flex-wrap items-end gap-3 px-4 py-3.5">
       <SearchInput
@@ -185,18 +367,8 @@ export const LeaverFilters = ({
         ariaLabel={t('it.fp.lv.searchHint')}
         className="min-w-[14rem] flex-1"
       />
-      <Field label={t('it.fp.lv.filter.machine')} htmlFor="lv-machine">
-        <Select id="lv-machine" value={value.machine} onChange={(e) => onChange({ ...value, machine: e.target.value })}>
-          <option value="">{t('it.fp.lv.filter.all')}</option>
-          {check.machines.map((m) => (
-            <option key={m.machineKey} value={m.machineKey}>
-              {m.machineName}
-            </option>
-          ))}
-        </Select>
-      </Field>
       <Field label={t('it.fp.lv.filter.branch')} htmlFor="lv-branch">
-        <Select id="lv-branch" value={value.branch} onChange={(e) => onChange({ ...value, branch: e.target.value })}>
+        <Select id="lv-branch" value={value.branch} onChange={(e) => onChange({ ...value, branch: e.target.value, machine: '' })}>
           <option value="">{t('it.fp.lv.filter.all')}</option>
           {branches.map(([id, name]) => (
             <option key={id} value={id}>
@@ -205,12 +377,22 @@ export const LeaverFilters = ({
           ))}
         </Select>
       </Field>
+      <Field label={t('it.fp.lv.filter.machine')} htmlFor="lv-machine">
+        <Select id="lv-machine" value={value.machine} onChange={(e) => onChange({ ...value, machine: e.target.value })}>
+          <option value="">{t('it.fp.lv.filter.all')}</option>
+          {machines.map((m) => (
+            <option key={m.machineKey} value={m.machineKey}>
+              {m.machineName}
+            </option>
+          ))}
+        </Select>
+      </Field>
       <Field label={t('it.fp.lv.filter.year')} htmlFor="lv-year">
         <Select id="lv-year" value={value.year} onChange={(e) => onChange({ ...value, year: e.target.value })}>
           <option value="">{t('it.fp.lv.filter.all')}</option>
-          {check.exitYears.map((y) => (
-            <option key={y.year} value={String(y.year)}>
-              {toReaderNumeral(y.year, locale)} ({formatNumber(y.count, locale)})
+          {years.map(([year, count]) => (
+            <option key={year} value={year}>
+              {toReaderNumeral(Number(year), locale)} ({formatNumber(count, locale)})
             </option>
           ))}
         </Select>
@@ -228,12 +410,8 @@ export const LeaverFilters = ({
 
 const Chip = ({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'warning' | 'danger' }): JSX.Element => (
   <span
-    className={cn(
-      'inline-block rounded-full px-1.5 py-0.5 text-[11px] leading-tight',
-      tone === 'neutral' && 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
-      tone === 'warning' && 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200',
-      tone === 'danger' && 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200',
-    )}
+    className="fp-box inline-block rounded-full px-1.5 py-0.5 text-[11px] leading-tight"
+    data-t={tone === 'danger' ? 'bad' : tone === 'warning' ? 'warn' : undefined}
   >
     {children}
   </span>
@@ -245,19 +423,152 @@ export const blockedText = (row: ItFpLeaverRowDto, t: T): string | null => {
   return first === undefined ? null : t(`it.fp.lv.block.${first}`);
 };
 
+/** Amber only where it waits on somebody: an approval, or a branch server that is not answering. */
 const removalTone = (status: ItFpRemovalDto['status']): Tone =>
-  status === 'done' ? 'success' : status === 'failed' ? 'danger' : status === 'cancelled' || status === 'skipped' ? 'neutral' : 'warning';
+  status === 'done'
+    ? 'success'
+    : status === 'failed'
+      ? 'danger'
+      : status === 'pendingApproval' || status === 'waiting'
+        ? 'warning'
+        : status === 'backingUp' || status === 'commanded'
+          ? 'brand'
+          : 'neutral';
 
-/** What is happening to this row right now, if anything is. */
-const Progress = ({ removal, t, locale }: { removal: ItFpRemovalDto; t: T; locale: Locale }): JSX.Element => (
-  <span className="inline-flex flex-col gap-0.5">
-    <StatusBadge tone={removalTone(removal.status)} label={t(`it.fp.lv.rm.${removal.status}`)} />
-    {removal.dueAt !== null && removal.status === 'scheduled' && (
-      <span className="fps-faint text-[11px]">{t('it.fp.lv.dueOn', { at: formatDate(removal.dueAt, locale) })}</span>
-    )}
-    {removal.message !== null && <span className="fps-faint max-w-[18rem] text-[11px]">{removal.message}</span>}
+type Lamp = 'ok' | 'warn' | 'bad' | 'br' | 'none';
+const LAMP: Partial<Record<Tone, Lamp>> = { success: 'ok', warning: 'warn', danger: 'bad', brand: 'br' };
+
+/** One state in two lines at most: a lamp and the fact, then what to do about it. */
+const StateCell = ({ lamp, text, hint }: { lamp: Lamp; text: string; hint?: string | null }): JSX.Element => (
+  <span className="lv-st" data-t={lamp}>
+    <i aria-hidden />
+    <span className="min-w-0">
+      <b>{text}</b>
+      {hint != null && hint !== '' && <span className="lv-2">{hint}</span>}
+    </span>
   </span>
 );
+
+/** These sentences are written «the fact — the way out»; the dash is where the second line starts. */
+const twoLines = (sentence: string): { text: string; hint: string | null } => {
+  const at = sentence.indexOf(' — ');
+  return at === -1 ? { text: sentence, hint: null } : { text: sentence.slice(0, at), hint: sentence.slice(at + 3) };
+};
+
+/** What is happening to this row right now, if anything is. */
+const Progress = ({ removal, showDue = true, t, locale }: { removal: ItFpRemovalDto; showDue?: boolean; t: T; locale: Locale }): JSX.Element => (
+  <StateCell
+    lamp={LAMP[removalTone(removal.status)] ?? 'none'}
+    text={t(`it.fp.lv.rm.${removal.status}`)}
+    hint={
+      [
+        showDue && removal.dueAt !== null && removal.status === 'scheduled' ? t('it.fp.lv.dueOn', { at: formatDate(removal.dueAt, locale) }) : null,
+        removal.message,
+      ]
+        .filter((x) => x !== null)
+        .join(' · ') || null
+    }
+  />
+);
+
+/** Who, on which machine: the same face as the people table on a machine's own page. */
+const PersonCell = ({
+  id,
+  name,
+  machine,
+  admin = false,
+  htmlFor,
+  children,
+  t,
+}: {
+  id: string;
+  name: string | null;
+  machine: string;
+  admin?: boolean;
+  htmlFor?: string;
+  children?: ReactNode;
+  t: T;
+}): JSX.Element => {
+  const Name = htmlFor === undefined ? 'span' : 'label';
+  return (
+    <div className="flex items-center gap-3">
+      <span className="fpx-av" data-admin={admin ? 'true' : undefined} data-none={name === null ? 'true' : undefined} aria-hidden>
+        {(name ?? '#').trim().charAt(0).toUpperCase()}
+      </span>
+      <div className="min-w-0">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <Name className={cn('lv-who', htmlFor !== undefined && 'cursor-pointer')} {...(htmlFor === undefined ? {} : { htmlFor })}>
+            {name ?? t('it.fp.lv.noName')}
+          </Name>
+          {children}
+        </span>
+        <span className="lv-2">
+          <bdi className="lv-id">{id}</bdi> · <bdi>{machine}</bdi>
+        </span>
+      </div>
+    </div>
+  );
+};
+
+/**
+ * A machine admin cannot be removed until the role is taken off, and that is done from here: the
+ * button, then how it is going. Once the machine has answered, the row is an ordinary one again.
+ */
+const AdminCell = ({ row, step, onRemove, t }: { row: ItFpLeaverRowDto; step: AdminStep | null; onRemove: (() => void) | null; t: T }): JSX.Element => {
+  if (step?.at === 'open') return <StateCell lamp="br" text={t('it.fp.lv.admin.open')} hint={t('it.fp.lv.admin.openHint')} />;
+  const said = twoLines(t('it.fp.lv.block.admin'));
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {step?.at === 'failed' ? (
+        <StateCell lamp="bad" text={t('it.fp.lv.admin.failed')} hint={step.message} />
+      ) : (
+        <StateCell lamp="warn" text={said.text} hint={onRemove === null ? said.hint : null} />
+      )}
+      {onRemove !== null && (
+        <Button variant="secondary" size="sm" onClick={onRemove} aria-label={`${t('it.fp.lv.admin.go')}: ${row.personName ?? row.personId}`}>
+          {t('it.fp.lv.admin.go')}
+        </Button>
+      )}
+    </span>
+  );
+};
+
+const PAGE_SIZE = 10;
+
+/** A page of a list that can hold thousands. The choice of rows is kept across pages by the caller. */
+const usePaged = <R,>(rows: R[]): { slice: R[]; pager: JSX.Element | null } => {
+  const [page, setPage] = useState(1);
+  const [size, setSize] = useState(PAGE_SIZE);
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const at = Math.min(page, pages);
+  return {
+    slice: rows.slice((at - 1) * size, at * size),
+    pager:
+      rows.length <= PAGE_SIZE ? null : (
+        <div className="lv-pager">
+          <NumberedPager
+            meta={{ page: at, pageSize: size, totalItems: rows.length, totalPages: pages }}
+            onPageChange={setPage}
+            onPageSizeChange={(next) => {
+              setSize(next);
+              setPage(1);
+            }}
+          />
+        </div>
+      ),
+  };
+};
+
+/** The flags that say something the row's own columns do not say already. */
+const flagsToShow = (row: ItFpLeaverRowDto): ItFpLeaverRowDto['tags'] =>
+  row.tags.filter(
+    (tag) =>
+      !(tag === 'neverScanned' && row.lastScanOnMachineAt === null) &&
+      !(tag === 'scanningNow' && row.blockers[0] === 'recentScan') &&
+      !(tag === 'leftRecently' && row.group === 'recentExit') &&
+      !(tag === 'possibleNameMatch' && row.nameGuesses.length > 0),
+  );
+const SCAN_FLAGS: ReadonlySet<string> = new Set(['scannedAfterExit', 'scanningNow', 'neverScanned']);
 
 export const LeaverTable = ({
   rows,
@@ -269,6 +580,8 @@ export const LeaverTable = ({
   locale,
   onRetry,
   retrying,
+  adminSteps,
+  onRemoveAdmin,
 }: {
   rows: ItFpLeaverRowDto[];
   group: ItFpLeaverGroup;
@@ -279,162 +592,177 @@ export const LeaverTable = ({
   locale: Locale;
   onRetry: (id: string) => void;
   retrying: (id: string) => boolean;
+  /** How taking the admin role off is going, by row. */
+  adminSteps: ReadonlyMap<string, AdminStep>;
+  /** Null for a reader, who is told what holds the row and given no button. */
+  onRemoveAdmin: ((row: ItFpLeaverRowDto) => void) | null;
 }): JSX.Element => {
   const n = (v: number) => formatNumber(v, locale);
+  const { slice, pager } = usePaged(rows);
   if (rows.length === 0) {
-    return <p className="fps-faint px-4 py-8 text-center text-[13px]">{t(`it.fp.lv.empty.${group}`)}</p>;
+    return <p className="fps-faint px-4 py-10 text-center text-[13px]">{t(`it.fp.lv.empty.${group}`)}</p>;
   }
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[56rem] border-collapse text-[13px]">
-        <thead>
-          <tr className="border-b border-[var(--l)] text-start">
-            {/* No tick column at all for a reader: a column of checkboxes that refuse every press
-                reads as something broken rather than as something they may not do. */}
-            {canManage && (
-              <th scope="col" className="w-10 px-3 py-2">
-                <span className="sr-only">{t('it.fp.lv.pick')}</span>
-              </th>
-            )}
-            <th scope="col" className="px-3 py-2 text-start font-semibold">
-              {t('it.fp.lv.col.onMachine')}
-            </th>
-            {group === 'unknown' ? (
-              <th scope="col" className="px-3 py-2 text-start font-semibold">
-                {t('it.fp.lv.col.guess')}
-              </th>
-            ) : (
-              <>
-                <th scope="col" className="px-3 py-2 text-start font-semibold">
-                  {t('it.fp.lv.col.employee')}
+    <>
+      <div className="overflow-x-auto">
+        <table className="fpx-tbl lv-tbl min-w-[54rem]">
+          <thead>
+            <tr>
+              {/* No tick column at all for a reader: a column of checkboxes that refuse every press
+                  reads as something broken rather than as something they may not do. */}
+              {canManage && (
+                <th scope="col" className="lv-tick">
+                  <span className="sr-only">{t('it.fp.lv.pick')}</span>
                 </th>
-                <th scope="col" className="px-3 py-2 text-start font-semibold">
-                  {t('it.fp.lv.col.exit')}
-                </th>
-              </>
-            )}
-            <th scope="col" className="px-3 py-2 text-start font-semibold">
-              {t('it.fp.lv.col.branch')}
-            </th>
-            <th scope="col" className="px-3 py-2 text-start font-semibold">
-              {t('it.fp.lv.col.lastScan')}
-            </th>
-            <th scope="col" className="px-3 py-2 text-start font-semibold">
-              {t('it.fp.lv.col.state')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => {
-            const blocked = blockedText(row, t);
-            const open = row.removal !== null && !['failed', 'cancelled'].includes(row.removal.status);
-            const selectable = canManage && blocked === null && !open;
-            return (
-              <tr key={row.rowKey} className="border-b border-[var(--l)] align-top last:border-0">
-                {canManage && (
-                  <td className="px-3 py-2.5">
-                    <input
-                      type="checkbox"
-                      id={`lv-${row.rowKey}`}
-                      className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 disabled:opacity-40 dark:border-slate-600"
-                      checked={picked.has(row.rowKey)}
-                      disabled={!selectable}
-                      onChange={(e) => onPick(row.rowKey, e.target.checked)}
-                      aria-label={t('it.fp.lv.pickOne', { id: row.personId })}
-                      title={blocked ?? undefined}
-                    />
-                  </td>
-                )}
-                <td className="px-3 py-2.5">
-                  <span className="fps-mono block font-semibold">{row.personId}</span>
-                  <span className="fps-dim block">{row.personName ?? t('it.fp.lv.noName')}</span>
-                  <span className="fps-faint block text-[11px]">{row.machineName}</span>
-                  {row.admin && <Chip tone="warning">{t('it.fp.lv.admin')}</Chip>}
-                </td>
-                {group === 'unknown' ? (
-                  <td className="px-3 py-2.5">
-                    {row.nameGuesses.length === 0 ? (
-                      <span className="fps-faint">{t('it.fp.lv.noGuess')}</span>
-                    ) : (
-                      <ul className="space-y-0.5">
-                        {row.nameGuesses.map((g) => (
-                          <li key={g.employeeId}>
-                            <span className="fps-mono">{g.code}</span> <span className="fps-dim">{g.name}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    <span className="mt-1 flex flex-wrap gap-1">
-                      {row.tags.map((tag) => (
-                        <Chip key={tag} tone={tag === 'scanningNow' ? 'danger' : 'neutral'}>
-                          {t(`it.fp.lv.tag.${tag}`)}
-                        </Chip>
-                      ))}
-                    </span>
-                  </td>
-                ) : (
-                  <>
-                    <td className="px-3 py-2.5">
-                      <span className="fps-mono block">{row.employee?.code ?? '—'}</span>
-                      <span className="fps-dim block">{row.employee?.name.ar ?? '—'}</span>
-                      <Chip>{t(`it.fp.lv.by.${row.matchedBy ?? 'none'}`)}</Chip>
+              )}
+              <th scope="col">{t('it.fp.lv.col.onMachine')}</th>
+              {group === 'unknown' ? (
+                <th scope="col">{t('it.fp.lv.col.guess')}</th>
+              ) : (
+                <>
+                  <th scope="col">{t('it.fp.lv.col.employee')}</th>
+                  <th scope="col">{t('it.fp.lv.col.exit')}</th>
+                </>
+              )}
+              <th scope="col">{t('it.fp.lv.col.branch')}</th>
+              <th scope="col">{t('it.fp.lv.col.lastScan')}</th>
+              <th scope="col">{t('it.fp.lv.col.state')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {slice.map((row) => {
+              const blocked = blockedText(row, t);
+              const open = row.removal !== null && !['failed', 'cancelled'].includes(row.removal.status);
+              const selectable = canManage && blocked === null && !open;
+              const flags = flagsToShow(row);
+              const boxId = `lv-${row.rowKey}`;
+              return (
+                <tr key={row.rowKey} data-picked={picked.has(row.rowKey) ? 'true' : undefined}>
+                  {canManage && (
+                    <td className="lv-tick">
+                      {selectable ? (
+                        <input
+                          type="checkbox"
+                          id={boxId}
+                          className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500 dark:border-slate-600"
+                          checked={picked.has(row.rowKey)}
+                          onChange={(e) => onPick(row.rowKey, e.target.checked)}
+                          aria-label={t('it.fp.lv.pickOne', { id: row.personId })}
+                        />
+                      ) : (
+                        // Not a dead checkbox: a lock, and the State column says what is holding it.
+                        <span title={blocked ?? undefined} aria-hidden>
+                          <LockIcon className="h-4 w-4" />
+                        </span>
+                      )}
                     </td>
-                    <td className="px-3 py-2.5">
-                      <span className="fps-mono block">{formatDate(row.employee?.exitDate, locale)}</span>
-                      <span className="fps-faint block text-[11px]">
-                        {row.employee?.daysSinceExit == null ? '—' : t('it.fp.lv.daysSince', { n: n(row.employee.daysSinceExit) })}
-                      </span>
-                      <span className="fps-dim block text-[11px]">{row.employee?.exitType ?? '—'}</span>
-                      <span className="mt-1 flex flex-wrap gap-1">
-                        {row.tags.map((tag) => (
-                          <Chip key={tag} tone={tag === 'scannedAfterExit' ? 'danger' : tag === 'leftRecently' ? 'warning' : 'neutral'}>
+                  )}
+                  <td>
+                    <PersonCell
+                      id={row.personId}
+                      name={row.personName}
+                      machine={row.machineName}
+                      admin={row.admin}
+                      {...(selectable ? { htmlFor: boxId } : {})}
+                      t={t}
+                    >
+                      {row.admin && row.blockers[0] !== 'admin' && <Chip>{t('it.fp.lv.admin')}</Chip>}
+                      {flags
+                        .filter((tag) => !SCAN_FLAGS.has(tag))
+                        .map((tag) => (
+                          <Chip key={tag} tone={tag === 'leftRecently' ? 'warning' : 'neutral'}>
                             {t(`it.fp.lv.tag.${tag}`)}
                           </Chip>
                         ))}
-                      </span>
-                    </td>
-                  </>
-                )}
-                <td className="px-3 py-2.5">{branchText(row, locale)}</td>
-                <td className="fps-mono px-3 py-2.5">
-                  {row.lastScanOnMachineAt === null ? (
-                    <span className="fps-faint">{t('it.fp.lv.never')}</span>
-                  ) : (
-                    formatDate(row.lastScanOnMachineAt, locale)
-                  )}
-                </td>
-                <td className="px-3 py-2.5">
-                  {row.removal !== null ? (
-                    <span className="flex flex-col items-start gap-1">
-                      <Progress removal={row.removal} t={t} locale={locale} />
-                      {canManage && row.removal.status === 'failed' && (
-                        <Button
-                          variant="ghost-brand"
-                          size="sm"
-                          loading={retrying(row.removal.id)}
-                          onClick={() => onRetry(row.removal === null ? '' : row.removal.id)}
-                        >
-                          {t('it.fp.lv.retry')}
-                        </Button>
+                    </PersonCell>
+                  </td>
+                  {group === 'unknown' ? (
+                    <td>
+                      {row.nameGuesses.length === 0 ? (
+                        <span className="lv-none">{t('it.fp.lv.noGuess')}</span>
+                      ) : (
+                        <ul>
+                          {row.nameGuesses.map((g) => (
+                            <li key={g.employeeId}>
+                              <bdi className="lv-id">{g.code}</bdi> {g.name}
+                            </li>
+                          ))}
+                        </ul>
                       )}
-                    </span>
-                  ) : blocked !== null ? (
-                    <span className="fps-wa flex items-start gap-1 text-[12px]">
-                      <AlertIcon className="mt-0.5 h-3.5 w-3.5 flex-none" />
-                      {blocked}
-                    </span>
-                  ) : !row.serverOnline ? (
-                    <span className="fps-faint text-[12px]">{t('it.fp.lv.willQueue')}</span>
+                    </td>
                   ) : (
-                    <span className="fps-ok text-[12px]">{t('it.fp.lv.ready')}</span>
+                    <>
+                      <td title={`${t('it.fp.lv.col.matchedBy')}: ${t(`it.fp.lv.by.${row.matchedBy ?? 'none'}`)}`}>
+                        <span className="lv-1">{row.employee?.name.ar ?? '—'}</span>
+                        <span className="lv-2">
+                          <bdi className="lv-id">{row.employee?.code ?? '—'}</bdi>
+                          {/* Matched by the enrolment record is the sure way; only the other one is worth a word. */}
+                          {row.matchedBy !== 'enrollment' && <> · {t(`it.fp.lv.by.${row.matchedBy ?? 'none'}`)}</>}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="lv-1">{formatDate(row.employee?.exitDate, locale)}</span>
+                        <span className="lv-2">
+                          {[row.employee?.daysSinceExit == null ? null : t('it.fp.lv.daysSince', { n: n(row.employee.daysSinceExit) }), row.employee?.exitType]
+                            .filter((x) => x != null && x !== '')
+                            .join(' · ') || '—'}
+                        </span>
+                      </td>
+                    </>
                   )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+                  <td>{branchText(row, locale)}</td>
+                  <td>
+                    {row.lastScanOnMachineAt === null ? (
+                      <span className="lv-none">{t('it.fp.lv.never')}</span>
+                    ) : (
+                      <span className="lv-1">{formatDate(row.lastScanOnMachineAt, locale)}</span>
+                    )}
+                    {flags
+                      .filter((tag) => SCAN_FLAGS.has(tag))
+                      .map((tag) => (
+                        <span key={tag} className={cn('lv-2', tag !== 'neverScanned' && 'lv-bad')}>
+                          {t(`it.fp.lv.tag.${tag}`)}
+                        </span>
+                      ))}
+                  </td>
+                  <td>
+                    {row.blockers.includes('admin') && !open ? (
+                      <AdminCell
+                        row={row}
+                        step={adminSteps.get(row.rowKey) ?? null}
+                        onRemove={onRemoveAdmin === null ? null : () => onRemoveAdmin(row)}
+                        t={t}
+                      />
+                    ) : row.removal !== null ? (
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <Progress removal={row.removal} t={t} locale={locale} />
+                        {canManage && row.removal.status === 'failed' && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            loading={retrying(row.removal.id)}
+                            onClick={() => onRetry(row.removal === null ? '' : row.removal.id)}
+                          >
+                            {t('it.fp.lv.retry')}
+                          </Button>
+                        )}
+                      </span>
+                    ) : blocked !== null ? (
+                      <StateCell lamp="warn" {...twoLines(blocked)} />
+                    ) : !row.serverOnline ? (
+                      <StateCell lamp="none" {...twoLines(t('it.fp.lv.willQueue'))} />
+                    ) : (
+                      <StateCell lamp="ok" text={t('it.fp.lv.ready')} hint={adminSteps.get(row.rowKey)?.at === 'done' ? t('it.fp.lv.admin.done') : null} />
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {pager}
+    </>
   );
 };
 
@@ -492,11 +820,11 @@ export const ConfirmRemove = ({
       }
     >
       <div className="space-y-4 text-[13px]">
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
+        <p className="fp-box rounded-lg px-3 py-2" data-t="warn">
           {t('it.fp.lv.confirm.backup')}
         </p>
         {unknown > 0 && (
-          <p className="rounded-lg bg-red-50 px-3 py-2 text-red-900 dark:bg-red-900/30 dark:text-red-100">
+          <p className="fp-box rounded-lg px-3 py-2" data-t="bad">
             {t('it.fp.lv.confirm.unknown', { n: n(unknown) })}
           </p>
         )}
@@ -541,6 +869,69 @@ export const ConfirmRemove = ({
  * the thing it destroys is a fingerprint template that was deliberately kept forever so a rehire
  * could be put back. Once it is gone that person can only be re-registered at the terminal.
  */
+/** «Remove admin role» for one leaver: what it does, and what comes after it. */
+export const ConfirmRemoveAdmin = ({
+  row,
+  stop,
+  onlyAdmin,
+  checking,
+  onClose,
+  onConfirm,
+  onOpenMachine,
+  busy,
+  t,
+}: {
+  row: ItFpLeaverRowDto | null;
+  /** Why it cannot be done now, in words; null = it can. */
+  stop: string | null;
+  /** The machine would be left with no admin: another one is chosen on its own page first. */
+  onlyAdmin: boolean;
+  checking: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  onOpenMachine: () => void;
+  busy: boolean;
+  t: T;
+}): JSX.Element => {
+  const after = row?.blockers.find((b) => b !== 'admin');
+  return (
+    <Dialog
+      open={row !== null}
+      onClose={onClose}
+      title={t('it.fp.lv.admin.title')}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          {onlyAdmin ? (
+            <Button onClick={onOpenMachine}>{t('it.fp.lv.admin.openMachine')}</Button>
+          ) : (
+            <Button loading={busy || checking} disabled={stop !== null} onClick={onConfirm}>
+              {t('it.fp.lv.admin.go')}
+            </Button>
+          )}
+        </>
+      }
+    >
+      {row !== null && (
+        <div className="space-y-3 text-sm text-slate-700 dark:text-slate-200">
+          {stop !== null ? (
+            <p className="fp-box rounded-lg px-3 py-2" data-t="warn" role="status">
+              {stop}
+            </p>
+          ) : (
+            <>
+              <p>{t('it.fp.lv.admin.body', { name: row.personName ?? t('it.fp.lv.noName'), id: row.personId, machine: row.machineName })}</p>
+              <p>{after === undefined ? t('it.fp.lv.admin.then') : t('it.fp.lv.admin.still', { why: t(`it.fp.lv.block.${after}`) })}</p>
+            </>
+          )}
+        </div>
+      )}
+    </Dialog>
+  );
+};
+
 export const ConfirmDropBackup = ({
   removal,
   onClose,
@@ -580,7 +971,7 @@ export const ConfirmDropBackup = ({
       </>
     }
   >
-    <p className="rounded-lg bg-red-50 px-3 py-2 text-[13px] text-red-900 dark:bg-red-900/30 dark:text-red-100">
+    <p className="fp-box rounded-lg px-3 py-2 text-[13px]" data-t="bad">
       {t('it.fp.lv.drop.warn')}
     </p>
   </Dialog>
@@ -798,108 +1189,100 @@ export const RemovalTable = ({
   onRetry: (id: string) => void;
   onDropBackup: (removal: ItFpRemovalDto) => void;
 }): JSX.Element => {
+  const { slice, pager } = usePaged(removals);
   if (removals.length === 0) {
-    return <p className="fps-faint px-4 py-8 text-center text-[13px]">{t(`it.fp.lv.empty.${mode}`)}</p>;
+    return <p className="fps-faint px-4 py-10 text-center text-[13px]">{t(`it.fp.lv.empty.${mode}`)}</p>;
   }
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[52rem] border-collapse text-[13px]">
-        <thead>
-          <tr className="border-b border-[var(--l)]">
-            <th scope="col" className="px-3 py-2 text-start font-semibold">
-              {t('it.fp.lv.col.onMachine')}
-            </th>
-            <th scope="col" className="px-3 py-2 text-start font-semibold">
-              {t('it.fp.lv.col.employee')}
-            </th>
-            <th scope="col" className="px-3 py-2 text-start font-semibold">
-              {t('it.fp.lv.col.who')}
-            </th>
-            <th scope="col" className="px-3 py-2 text-start font-semibold">
-              {t('it.fp.lv.col.state')}
-            </th>
-            <th scope="col" className="px-3 py-2 text-start font-semibold">
-              {mode === 'history' ? t('it.fp.lv.col.backup') : t('it.fp.lv.col.due')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {removals.map((r) => (
-            <tr key={r.id} className="border-b border-[var(--l)] align-top last:border-0">
-              <td className="px-3 py-2.5">
-                <span className="fps-mono block font-semibold">{r.userId}</span>
-                <span className="fps-dim block">{r.personName ?? t('it.fp.lv.noName')}</span>
-                <span className="fps-faint block text-[11px]">{r.machineName}</span>
-              </td>
-              <td className="fps-mono px-3 py-2.5">{r.employeeCode ?? t('it.fp.lv.unknownPerson')}</td>
-              <td className="px-3 py-2.5">
-                <span className="block">{r.source === 'auto' ? t('it.fp.lv.byAuto') : (r.requestedBy.name ?? '—')}</span>
-                <span className="fps-faint block text-[11px]">{formatDateTime(r.createdAt, locale)}</span>
-              </td>
-              <td className="px-3 py-2.5">
-                <Progress removal={r} t={t} locale={locale} />
-                {canManage && (
-                  <span className="mt-1 flex flex-wrap gap-1">
-                    {r.status === 'failed' && (
-                      <Button variant="ghost-brand" size="sm" loading={busyId === r.id} onClick={() => onRetry(r.id)}>
-                        {t('it.fp.lv.retry')}
-                      </Button>
-                    )}
-                    {r.status === 'pendingApproval' && (
-                      <Button variant="ghost-brand" size="sm" loading={busyId === r.id} onClick={() => onApprove(r.id)}>
-                        {t('it.fp.lv.approve')}
-                      </Button>
-                    )}
-                    {['scheduled', 'pendingApproval', 'waiting'].includes(r.status) && (
-                      <Button variant="ghost-warning" size="sm" loading={busyId === r.id} onClick={() => onSkip(r.id, true)}>
-                        {t('it.fp.lv.skip')}
-                      </Button>
-                    )}
-                    {r.status === 'skipped' && (
-                      <Button variant="ghost" size="sm" loading={busyId === r.id} onClick={() => onSkip(r.id, false)}>
-                        {t('it.fp.lv.unskip')}
-                      </Button>
-                    )}
-                  </span>
-                )}
-              </td>
-              <td className="px-3 py-2.5">
-                {mode === 'pending' ? (
-                  <span className="fps-mono">{r.dueAt === null ? '—' : formatDate(r.dueAt, locale)}</span>
-                ) : (
-                  <span className="flex flex-col items-start gap-1">
-                    {r.backupAt === null ? (
-                      <span className="fps-faint">{t('it.fp.lv.noBackup')}</span>
-                    ) : (
-                      <>
-                        <span className="fps-ok text-[12px]">
-                          {t('it.fp.lv.backupKept', { n: formatNumber(r.backupFingers ?? 0, locale), at: formatDate(r.backupAt, locale) })}
-                        </span>
-                        {r.restoredAt !== null && (
-                          <span className="fps-faint text-[11px]">
-                            {t('it.fp.lv.restoredBy', { who: r.restoredBy?.name ?? '—', at: formatDateTime(r.restoredAt, locale) })}
-                          </span>
-                        )}
-                        {canManage && r.status === 'done' && (
-                          <span className="flex flex-wrap gap-1">
-                            <Button variant="ghost-brand" size="sm" loading={busyId === r.id} onClick={() => onRestore(r.id)}>
-                              {t('it.fp.lv.restore')}
-                            </Button>
-                            <Button variant="ghost-danger" size="sm" loading={busyId === r.id} onClick={() => onDropBackup(r)}>
-                              {t('it.fp.lv.dropBackup')}
-                            </Button>
-                          </span>
-                        )}
-                      </>
-                    )}
-                  </span>
-                )}
-              </td>
+    <>
+      <div className="overflow-x-auto">
+        <table className="fpx-tbl lv-tbl min-w-[54rem]">
+          <thead>
+            <tr>
+              <th scope="col">{t('it.fp.lv.col.onMachine')}</th>
+              <th scope="col">{t('it.fp.lv.col.employee')}</th>
+              <th scope="col">{t('it.fp.lv.col.who')}</th>
+              <th scope="col">{t('it.fp.lv.col.state')}</th>
+              <th scope="col">{mode === 'history' ? t('it.fp.lv.col.backup') : t('it.fp.lv.col.due')}</th>
+              {canManage && (
+                <th scope="col" className="end">
+                  <span className="sr-only">{t('it.fp.m.col.actions')}</span>
+                </th>
+              )}
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {slice.map((r) => (
+              <tr key={r.id}>
+                <td>
+                  <PersonCell id={r.userId} name={r.personName} machine={r.machineName} t={t} />
+                </td>
+                <td>{r.employeeCode === null ? <span className="lv-none">{t('it.fp.lv.unknownPerson')}</span> : <bdi className="lv-id">{r.employeeCode}</bdi>}</td>
+                <td>
+                  <span className="lv-1">{r.source === 'auto' ? t('it.fp.lv.byAuto') : (r.requestedBy.name ?? '—')}</span>
+                  <span className="lv-2">{formatDateTime(r.createdAt, locale)}</span>
+                </td>
+                <td>
+                  {/* The waiting list has its own date column, so the date is not said twice. */}
+                  <Progress removal={r} showDue={mode === 'history'} t={t} locale={locale} />
+                </td>
+                <td>
+                  {mode === 'pending' ? (
+                    <span className={r.dueAt === null ? 'lv-none' : 'lv-1'}>{r.dueAt === null ? '—' : formatDate(r.dueAt, locale)}</span>
+                  ) : r.backupAt === null ? (
+                    <span className="lv-none">{t('it.fp.lv.noBackup')}</span>
+                  ) : (
+                    <>
+                      <span className="lv-1">{t('it.fp.lv.backupKept', { n: formatNumber(r.backupFingers ?? 0, locale), at: formatDate(r.backupAt, locale) })}</span>
+                      {r.restoredAt !== null && (
+                        <span className="lv-2">{t('it.fp.lv.restoredBy', { who: r.restoredBy?.name ?? '—', at: formatDateTime(r.restoredAt, locale) })}</span>
+                      )}
+                    </>
+                  )}
+                </td>
+                {canManage && (
+                  <td className="end">
+                    <span className="flex justify-end gap-2">
+                      {r.status === 'failed' && (
+                        <Button variant="secondary" size="sm" loading={busyId === r.id} onClick={() => onRetry(r.id)}>
+                          {t('it.fp.lv.retry')}
+                        </Button>
+                      )}
+                      {r.status === 'pendingApproval' && (
+                        <Button variant="secondary" size="sm" loading={busyId === r.id} onClick={() => onApprove(r.id)}>
+                          {t('it.fp.lv.approve')}
+                        </Button>
+                      )}
+                      {['scheduled', 'pendingApproval', 'waiting'].includes(r.status) && (
+                        <Button variant="secondary" size="sm" loading={busyId === r.id} onClick={() => onSkip(r.id, true)}>
+                          {t('it.fp.lv.skip')}
+                        </Button>
+                      )}
+                      {r.status === 'skipped' && (
+                        <Button variant="secondary" size="sm" loading={busyId === r.id} onClick={() => onSkip(r.id, false)}>
+                          {t('it.fp.lv.unskip')}
+                        </Button>
+                      )}
+                      {mode === 'history' && r.backupAt !== null && r.status === 'done' && (
+                        <>
+                          <Button variant="secondary" size="sm" loading={busyId === r.id} onClick={() => onRestore(r.id)}>
+                            {t('it.fp.lv.restore')}
+                          </Button>
+                          <Button variant="ghost-danger" size="sm" loading={busyId === r.id} onClick={() => onDropBackup(r)}>
+                            {t('it.fp.lv.dropBackup')}
+                          </Button>
+                        </>
+                      )}
+                    </span>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {pager}
+    </>
   );
 };
 

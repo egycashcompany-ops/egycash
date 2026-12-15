@@ -34,9 +34,9 @@ const CSS = `
 .fpr-head{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem}
 .fpr-icons{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:.85rem}
 .fpr-m{position:relative;display:flex;flex-direction:column;align-items:center;gap:.4rem;width:6.5rem;padding:.6rem .35rem .5rem;border-radius:.75rem;border:1px solid var(--l);background:var(--s);text-align:center;transition:border-color .15s,box-shadow .15s,transform .15s}
-.fpr-m:hover{border-color:rgb(var(--brand-400));box-shadow:0 4px 14px -6px rgba(15,23,42,.25);transform:translateY(-1px)}
+.fpr-m:hover{border-color:var(--fp-br-line);box-shadow:0 4px 14px -6px rgba(15,23,42,.25);transform:translateY(-1px)}
 .fpr-m[data-state=down]{border-color:color-mix(in srgb,var(--bad) 45%,var(--l))}
-.fpr-m[data-found=true]{box-shadow:0 0 0 2px var(--s),0 0 0 4px rgb(var(--brand-500))}
+.fpr-m[data-found=true]{box-shadow:0 0 0 2px var(--s),0 0 0 4px var(--fp-br)}
 .fpr-pic{position:relative;display:grid;place-items:center;width:3.4rem;height:4rem;border-radius:.6rem;background:var(--s2)}
 .fpr-pic img{width:100%;height:100%;object-fit:contain;padding:3px}
 .fpr-pic .fps-led{position:absolute;top:-3px;inset-inline-end:-3px;box-shadow:0 0 0 2.5px var(--s)}
@@ -62,7 +62,7 @@ export const BranchRows = ({
   locale,
 }: {
   lanes: Lane[];
-  thumbs: Record<MachineLight, string> | null;
+  thumbs: Record<MachineLight, string>;
   lightOf: (m: ItFpMachineDto) => MachineLight;
   found: Set<string> | null;
   now: number;
@@ -169,11 +169,7 @@ export const BranchRows = ({
                     title={`${m.name} · ${m.ip}`}
                   >
                     <span className="fpr-pic">
-                      {thumbs ? (
-                        <img src={thumbs[light]} alt="" draggable={false} />
-                      ) : (
-                        <span className="fps-skel h-9 w-7" aria-hidden />
-                      )}
+                      <img src={thumbs[light]} alt="" draggable={false} />
                       <Led s={s} />
                     </span>
                     <span className="fpr-name">{m.name}</span>

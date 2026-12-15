@@ -11,8 +11,13 @@ its entry here in the same PR.
 
 ### Changed
 
-- **The National-ID OCR service runs Pillow 13.0.0** (was 11.1.0; owner, 2026-12-15). Only
-  `spikes/national-id-ocr/requirements.txt` changes, and Railway rebuilds the OCR service from it.
+- **The National-ID OCR service runs Pillow 13.0.0** (was 11.1.0; owner, 2026-12-15). PyPI lists
+  85 vulnerability records against 11.1.0 and none against 13.0.0, so the system-stack page's
+  «يجب التحديث لسد ثغرة» on Pillow clears after the next check.
+  - **What changed:** `spikes/national-id-ocr/requirements.txt`, from which Railway rebuilds the
+    OCR service. Also the regenerated software-stack manifest, and the check spec, which now reads
+    the Pillow pin from the manifest instead of hard-coding it.
+
   Checked on Python 3.11 (the image's), with synthetic cards only:
   - **Installs cleanly.** pip changes nothing but Pillow, `pip check` is clean, and the cp311
     manylinux_2_28 wheel installs with the image's pip, without building from source.

@@ -91,6 +91,15 @@ describe('the guard is wired where a session exists', () => {
     expect(GUARD.split('dispatch(signedOut())').length - 1).toBe(1);
     expect(GUARD.split('navigate(signedOutPath').length - 1).toBe(1);
   });
+
+  it('keeps the router out of transitions, so the flushSync above also carries the navigation', () => {
+    // React Router 7 wraps location updates in React.startTransition unless the router says
+    // useTransitions={false}. flushSync does not flush a transition, so the gate would render
+    // first on the old location and drop ?reason=idle again.
+    expect(read('../app/App.tsx')).toContain(
+      '<BrowserRouter basename={BASENAME} useTransitions={false}>',
+    );
+  });
 });
 
 // A portal session renews through the same rule as a staff one. Without the guard nothing renewed

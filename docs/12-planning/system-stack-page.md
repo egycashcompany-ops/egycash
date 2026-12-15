@@ -18,8 +18,8 @@
   ([ADR-045](../03-decisions/ADR-045-software-stack-checks-reach-public-registries.md)), so a
   design review of this document (the repository's Elephant-Goldfish method) is advised.
 - **Nothing here waits on an answer from him.** Three facts he should hear: the React row may read
-  «انتهى الدعم» (§11 R13), the React Router row turns red on 2027-01-01 unless the move to version 7
-  lands first (§11 R14), and Railway's configuration files had to move before 2027-01-01 (§13;
+  «انتهى الدعم» (§11 R13), the React Router waiver is gone because version 7 landed on
+  2026-12-15 (§11 R14), and Railway's configuration files had to move before 2027-01-01 (§13;
   done 2026-12-15).
 
 His words are quoted from his messages of 2026-12-14. In this document «» marks his words or Arabic
@@ -64,8 +64,9 @@ Inferred from the manifest and the review of 2026-12-14, not from a check agains
 - **Node.js 22** (engines `>=22 <23`, `.nvmrc` 22): support ends 2027-04-30, within six months, so
   «ينتهي الدعم خلال ستة أشهر» and «خطّط للترقية قبل انتهاء الدعم».
 - **Express 4.22.3** against 5.3.0: «يتوفر إصدار رئيسي».
-- **React Router 6.30.6**: its advisory GHSA-x8j4-g9rr-8j87 is waived until 2027-01-01, so
-  «مستثناة حتى …» (§11 R14).
+- **React Router 7.18.7** (since 2026-12-15; it was 6.30.6 with GHSA-x8j4-g9rr-8j87 waived until
+  2027-01-01): no advisory. React Router 8 exists, but the row tracks `react-router-dom`, whose
+  latest is 7.x because version 8 ships no `react-router-dom`, so the row reads as current (§11 R14).
 - **Pillow 11.1.0**: PyPI lists many records against it, merged into one advisory per flaw and all
   unrated, so «يجب التحديث لسد ثغرة» in the OCR group (R10), drawn neutral where this deployment
   does not use the OCR sidecar.
@@ -161,7 +162,7 @@ Nothing is fetched: the network belongs to the worker's check, never to the buil
                            "tag": "3.11-slim", "cycle": "3.11" },
               "packages": [{ "name": "Pillow", "version": "11.1.0" }, …] },   // the 5 pins
   "images": [{ "file": "infra/clamav/Dockerfile", "image": "clamav/clamav", "tag": "stable" }, …],
-  "waivers": [{ "id": "GHSA-x8j4-g9rr-8j87", "package": "react-router", "until": "2027-01-01" }] }
+  "waivers": [] }   // until 2026-12-15: [{ "id": "GHSA-x8j4-g9rr-8j87", "package": "react-router", "until": "2027-01-01" }]
 ```
 
 - **Resolution** follows Node's walk-up rule over lockfile v3 keys: a dependency is looked for in
@@ -768,9 +769,11 @@ error copy for `SOFTWARE_STACK_CHECK_BUSY` and `SOFTWARE_STACK_CHECK_PAUSED` is 
   as ended, the row reads «انتهى الدعم» and «يجب الترقية: انتهى الدعم», which ranks above its other
   facts. If that is not the reading wanted, removing `eol` from the `react` row makes support
   `notTracked`.
-- **R14 — the waiver's date.** The React Router advisory is waived until 2027-01-01. From that day
-  the row reads «ثغرة عالية الخطورة» and «يجب التحديث لسد ثغرة», the same day the expired waiver
-  starts failing the dependency audit in CI, unless the move to React Router 7 lands first.
+- **R14 — the waiver's date. Resolved 2026-12-15:** React Router moved to 7.18.7 and the waiver of
+  GHSA-x8j4-g9rr-8j87 is removed, so the row no longer turns red on 2027-01-01. What remains is a
+  blind spot: the row's first package is `react-router-dom`, which stops at 7.x (React Router 8
+  ships no `react-router-dom`), so the row will not report version 8. When the app moves to 8, the
+  catalog row and the imports move to `react-router`.
 - **R15 — index sync in report mode.** Until `INDEX_SYNC_MODE=apply` builds them, the newest-first
   read scans a few hundred small documents and nothing expires: about 60 KB a day, harmless.
 
@@ -791,7 +794,8 @@ null: the lettered badge takes its place.
   then require: the `pinoHttp` and `fontJetbrainsMono` rows and purposes deleted, and the
   `jetbrains` logo key and its import removed (G2: every key used).
 - **Node.js 22 → 24** before 2027-04-30: `.nvmrc`, engines `>=22 <23`, `@types/node`.
-- **React Router 7** before 2027-01-01, which clears the waived advisory (R14).
+- **React Router 7 — done 2026-12-15.** `apps/web` is on 7.18.7 and the waiver is removed (R14).
+  React Router 8 (React 19.2.7 and Node 22.22 or later) is a later change.
 - **Railway's configuration files — done 2026-12-15.** Per the 2026-12-14 review, Railway's
   config-as-code files (`railway.json`, `railway.worker.json`, `spikes/national-id-ocr/railway.json`,
   `infra/clamav/railway.json`) were deprecated and stop being read on 2027-01-01. The owner chose

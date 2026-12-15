@@ -228,6 +228,32 @@ its entry here in the same PR.
 
 ### Security
 
+- **React Router 6.30.6 → 7.18.7 in `apps/web`: GHSA-x8j4-g9rr-8j87 is closed and its waiver
+  removed** (high: route matching took polynomial time on long paths; every 6.x is affected and the
+  fix starts at 7.18.3). The owner approved the waiver on 2026-12-02 as «30-day waiver + v7
+  separately»; this is that change, made before the waiver's 2027-01-01 end, and
+  `scripts/dependency-audit.waivers.json` now waives nothing. It also closes the three moderate
+  advisories 6.30.6 carried: GHSA-wrjc-x8rr-h8h6 (an open redirect through a backslash in `<Link>`
+  and `useNavigate`), and GHSA-337j-9hxr-rhxg and GHSA-7m2v-44vx-v55w (data-router APIs this app
+  does not use). 7.18.7 rather than 7.18.3, because GHSA-2rq8-3rm6-2w8f and GHSA-qhgm-jj2j-75wj
+  (both high) affect 7.0.0 up to 7.18.5. The npm advisory database lists nothing against 7.18.7,
+  `cookie` 1.1.1 or `set-cookie-parser` 2.7.3.
+  - **Nothing a user sees changes.** `<BrowserRouter useTransitions={false}>`
+    (`apps/web/src/platform/app/App.tsx`) keeps version 6's synchronous router updates. Version 7
+    would wrap them in `React.startTransition`, which `flushSync` does not flush: the idle
+    sign-out would lose `?reason=idle`, and the filter boxes bound to the address would lag.
+    `idle-session-wiring.spec.ts` holds the prop. No relative link sits where version 7 resolves
+    splat routes differently: every link inside a splat or `*` route is absolute.
+  - **Imports stay on `react-router-dom`**, which in version 7 only re-exports `react-router`, so
+    no import line changes. React Router 8 drops `react-router-dom`; the imports and the
+    /system/stack catalog row move to `react-router` with that later change.
+  - `apps/web/src/platform/router/navigate.d.ts` types `navigate()` as returning `void`, which is
+    what `<BrowserRouter>`'s navigate returns. Version 7 types it `void | Promise<void>` for data
+    routers, which `@typescript-eslint/no-floating-promises` would flag at 75 call sites.
+  - `@remix-run/router` leaves the tree; `cookie` 1.1.1 (nested under `react-router`, beside the
+    api's 0.7.2) and `set-cookie-parser` 2.7.3 arrive as React Router's own dependencies. The
+    /system/stack manifest is regenerated.
+
 - **zod 3.25.76 → 4.6.7 in `packages/contracts` and `apps/api`: GHSA-mrhx-c7xc-m3w5 is closed and
   its waiver removed** (high, CWE-770: zod can exhaust memory validating an oversized constrained
   collection; zod 3 has no fixed release, the fix starts at 4.6.6). The owner, 2026-12-14: «تمام

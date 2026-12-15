@@ -140,8 +140,11 @@ export const App = (): JSX.Element => {
     void reconnect.afterBootstrap(data ?? null);
   }, [status, isFetched, data]);
 
+  // React Router 7 wraps every location update in React.startTransition unless told otherwise.
+  // Kept synchronous, as on version 6: IdleSessionGuard's flushSync (sign-out and navigation in
+  // one render) and the filter boxes bound to the address depend on it.
   return (
-    <BrowserRouter basename={BASENAME}>
+    <BrowserRouter basename={BASENAME} useTransitions={false}>
       {/* Renders nothing — holds the realtime socket while a session is signed in (ADR-029). */}
       <RealtimeProvider />
       {/* The offline copy's reconnect (§3.8): the reason screen of a wipe, and the sheet over an

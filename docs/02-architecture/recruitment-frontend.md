@@ -11,7 +11,7 @@ reuses. **§7 records the Applicants screens added in Phase 2.** Stack and state
 
 React 18 + Vite + TypeScript (strict: `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`,
 `verbatimModuleSyntax`) · TanStack Query (server state) · Redux Toolkit (session/UI state) ·
-react-router-dom v6 · Tailwind CSS (class-based dark mode, logical RTL utilities). No new runtime
+react-router-dom v7 · Tailwind CSS (class-based dark mode, logical RTL utilities). No new runtime
 dependencies were added in this phase.
 
 ## 2. Folder shape (mirrors the backend platform/module split)

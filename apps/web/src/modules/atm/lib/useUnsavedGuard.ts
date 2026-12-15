@@ -1,7 +1,7 @@
 // Leaving the zone editor with unsaved changes (docs/12-planning/atm-map-zones.md §8.7, DM-29).
 //
-// `useBlocker` does not work under the app's `<BrowserRouter>` (react-router 6 needs a data
-// router), so the guard is built from three pieces, active only while the draft is dirty:
+// `useBlocker` does not work under the app's `<BrowserRouter>` (react-router, 7 included, needs a
+// data router), so the guard is built from three pieces, active only while the draft is dirty:
 //   · a `beforeunload` prompt for closing or reloading the tab;
 //   · `confirmLeave(go)` for the page's own links and buttons, which opens the leave dialog;
 //   · a CAPTURE-phase `document` click listener for every other same-origin anchor — the sidebar

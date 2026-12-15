@@ -1,6 +1,7 @@
 // MongoDB connection (ADR-005) + slow-query telemetry (Review R30):
 // command monitoring logs any operation slower than SLOW_QUERY_MS so index
 // gaps surface before users feel them.
+import { basename } from 'node:path';
 import mongoose from 'mongoose';
 import { env, isProduction } from '../config/env';
 import { logger } from '../logging/logger';
@@ -138,7 +139,32 @@ const logRoundTrip = async (): Promise<void> => {
   }
 };
 
-export const connectMongo = async (uri: string = env.MONGO_URI): Promise<void> => {
+/**
+ * The name this process gives the cluster (`appName`), shown beside every operation in Atlas's
+ * profiler, Real-Time panel, Performance Advisor and server log: `ecms-server` (the api),
+ * `ecms-worker`, `ecms-sync-indexes` (the pre-deploy step), or an operator CLI by its file. It
+ * overrides an `appName` in the URI (Atlas's own connect string names the cluster).
+ */
+export const processAppName = (entry: string | undefined): string => {
+  const file = entry === undefined ? '' : basename(entry).replace(/(\.cli)?\.[cm]?[jt]s$/u, '');
+  return file === '' ? 'ecms' : `ecms-${file}`;
+};
+
+/**
+ * MongoDB's MaxTimeMSExpired (50): the server stopped an operation at its `maxTimeMS` — the api's
+ * ceiling (`limitQueryTime`) or a query's own. Read off a driver error and a failed command's
+ * `failure` alike.
+ */
+export const isQueryTimeLimitError = (error: unknown): boolean =>
+  typeof error === 'object' &&
+  error !== null &&
+  ((error as { code?: unknown }).code === 50 ||
+    (error as { codeName?: unknown }).codeName === 'MaxTimeMSExpired');
+
+export const connectMongo = async (
+  uri: string = env.MONGO_URI,
+  appName: string = processAppName(process.argv[1]),
+): Promise<void> => {
   mongoose.set('strictQuery', true);
   mongoose.set('autoIndex', !isProduction); // index sync is a deploy step in production
 
@@ -146,7 +172,7 @@ export const connectMongo = async (uri: string = env.MONGO_URI): Promise<void> =
   // command, so this is the only moment it is known.
   const started = new Map<number, { name: string; collection: string | null; startedAt: number }>();
 
-  await mongoose.connect(uri, { monitorCommands: true });
+  await mongoose.connect(uri, { monitorCommands: true, appName });
 
   const client = mongoose.connection.getClient();
   client.on('commandStarted', (event) => {
@@ -175,11 +201,38 @@ export const connectMongo = async (uri: string = env.MONGO_URI): Promise<void> =
     }
   });
   client.on('commandFailed', (event) => {
-    finish(event.requestId);
+    const entry = finish(event.requestId);
+    // Said here and not only by the error handler: a read whose caller swallows its failure
+    // (`.catch(() => [])`) would otherwise leave no trace that it was stopped.
+    if (isQueryTimeLimitError(event.failure)) {
+      logger.warn(
+        {
+          command: event.commandName,
+          ...(entry === undefined || entry.collection === null
+            ? {}
+            : { collection: entry.collection }),
+          durationMs: event.duration,
+        },
+        'mongo operation stopped at its time limit',
+      );
+    }
   });
 
-  logger.info({ db: mongoose.connection.name }, 'mongo connected');
+  logger.info({ db: mongoose.connection.name, appName }, 'mongo connected');
   await logRoundTrip();
+};
+
+/**
+ * THE API'S CEILING ON ONE DATABASE READ. From the call on, every mongoose find, findOne,
+ * countDocuments, distinct, findOneAndUpdate and Model.aggregate().exec() carries `maxTimeMS`, so
+ * the server stops a read that outlives the person who asked; the request answers 503
+ * QUERY_TIMEOUT (error-handler.ts). A query that sets its own `.maxTimeMS()` keeps it. Not
+ * covered, by mongoose's design (9.13.4): `.cursor()` streams (the CSV exports), writes, and
+ * native-driver calls (index sync, gold integrity, the legacy history reader). The api only, after
+ * its boot. 0 sets nothing.
+ */
+export const limitQueryTime = (ms: number = env.MONGO_QUERY_TIME_LIMIT_MS): void => {
+  if (ms > 0) mongoose.set('maxTimeMS', ms);
 };
 
 /** How long «البرمجيات والإصدارات» waits for the database to say its version. */

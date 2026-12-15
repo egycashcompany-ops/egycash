@@ -7,6 +7,7 @@ import { Types, type QueryFilter } from 'mongoose';
 import { ymdToUtcDate, type Paginated } from '@ecms/contracts';
 import { BaseRepository } from '../../../shared/base/base.repository';
 import { type ScopeSelector } from '../../../shared/types';
+import { registerSearchPattern } from '../../../shared/utils/register-search';
 import {
   SecurityIncidentModel,
   unsettledIncidentFilter,
@@ -43,14 +44,15 @@ class SecurityIncidentRepository extends BaseRepository<SecurityIncidentDoc> {
     to?: string | undefined;
   }): QueryFilter<SecurityIncidentDoc> {
     const when = window(query.from, query.to);
+    // The register rule, as the weapon and professional-licence registers: the text literally, a
+    // digit in any of its three sets; nothing left to match is no filter (DB review 2026-12).
+    const pattern = query.search === undefined ? null : registerSearchPattern(query.search);
     return {
       ...(query.branchId === undefined ? {} : { branchId: new Types.ObjectId(query.branchId) }),
       ...(query.kind === undefined ? {} : { kind: query.kind }),
       ...(query.status === undefined ? {} : { status: query.status }),
       ...(when === undefined ? {} : { occurredAt: when }),
-      ...(query.search === undefined || query.search === ''
-        ? {}
-        : { description: { $regex: query.search, $options: 'i' } }),
+      ...(pattern === null ? {} : { description: pattern }),
     } as QueryFilter<SecurityIncidentDoc>;
   }
 

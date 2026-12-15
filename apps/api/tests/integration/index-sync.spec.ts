@@ -122,6 +122,37 @@ describe('report mode', () => {
     ]);
     expect(await indexNames(model)).toEqual(['_id_']);
   });
+
+  it('counts only the rows a partial TTL index covers', async () => {
+    const model = declare((schema) => {
+      schema.index(
+        { expiresAt: 1 },
+        {
+          expireAfterSeconds: 0,
+          name: 'ttl_done_expiresAt',
+          partialFilterExpression: { status: 'done' },
+        },
+      );
+    });
+    const past = new Date(Date.now() - 60_000);
+    const future = new Date(Date.now() + 3_600_000);
+    await model.collection.insertMany([
+      { expiresAt: past, status: 'done' },
+      // Past its date, but outside the filter: the TTL monitor never removes it.
+      { expiresAt: past, status: 'pending' },
+      { expiresAt: future, status: 'done' },
+    ] as never);
+
+    const report = await syncDeclaredIndexes('report', [model]);
+
+    expect(report.missing).toEqual([
+      expect.objectContaining({
+        index: 'ttl_done_expiresAt',
+        ttl: { seconds: 0, wouldRemoveNow: 1 },
+      }),
+    ]);
+    expect(await indexNames(model)).toEqual(['_id_']);
+  });
 });
 
 describe('apply mode', () => {

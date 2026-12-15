@@ -16,6 +16,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { LABEL_FIELDS } from '../employee-management/employees/employee.repository';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HR = resolve(HERE, '..');
@@ -115,5 +116,38 @@ describe('a label is looked up, never kept', () => {
       // One `employeeLabelMap` call, in the org-wide handler — never in the employee-scoped one.
       expect([...source.matchAll(/employeeLabelMap\(/g)], name).toHaveLength(1);
     }
+  });
+});
+
+describe('a label reads the two fields it prints, not the whole record', () => {
+  const helper = (): string => code(resolve(HR, 'shared/employee-labels.ts'));
+
+  it('asks the repository for the label projection', () => {
+    expect(helper()).toContain('findLabelsByIdsSystem(');
+    expect(helper()).not.toContain('findByIdsSystem(');
+  });
+
+  /**
+   * A field the projection left out would come back `undefined` and print as a blank code or name
+   * on every HR list. So the projection is pinned to what the map actually reads.
+   */
+  it('and the projection is exactly what the label map reads', () => {
+    expect(LABEL_FIELDS.split(' ').sort()).toEqual(['code', 'personal.fullNameAr']);
+    const reads = [...helper().matchAll(/\bdoc\.([A-Za-z_][\w.]*)/g)]
+      .map((match) => match[1] as string)
+      .filter((path) => path !== '_id');
+    expect([...new Set(reads)].sort()).toEqual(LABEL_FIELDS.split(' ').sort());
+  });
+
+  it('which the repository applies as the read’s projection', () => {
+    const repository = readFileSync(
+      resolve(HR, 'employee-management/employees/employee.repository.ts'),
+      'utf8',
+    );
+    const start = repository.indexOf('async findLabelsByIdsSystem(');
+    expect(start).toBeGreaterThan(-1);
+    const body = repository.slice(start, repository.indexOf('\n  }\n', start));
+    expect(body).toContain('fields: string = LABEL_FIELDS');
+    expect(body).toContain('.select(fields)');
   });
 });

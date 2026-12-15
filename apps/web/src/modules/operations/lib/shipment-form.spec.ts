@@ -210,6 +210,8 @@ describe('shipmentSaveErrorKey — a refused save, in the reader’s language', 
     expect(shipmentSaveErrorKey(failed('FORBIDDEN'))).toBeNull();
     expect(shipmentSaveErrorKey(failed('AUTH_SESSION_REVOKED'))).toBeNull();
     expect(shipmentSaveErrorKey(failed('INTERNAL'))).toBeNull();
+    // A read the server stopped at its time limit (503 QUERY_TIMEOUT): the values were fine.
+    expect(shipmentSaveErrorKey(failed('QUERY_TIMEOUT'))).toBeNull();
   });
 
   // A key missing from a catalog renders as the key itself — on an Arabic screen, in English.

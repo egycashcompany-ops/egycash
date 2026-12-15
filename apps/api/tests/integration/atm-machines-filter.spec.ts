@@ -381,6 +381,31 @@ describe('each column filter alone', () => {
     expect(dot.rows.map((row) => row.name)).toEqual(['SYN Station.Road']);
   });
 
+  // 2026-12 DB review (DB-8): the list's own search box handed its text to `$regex` as a pattern.
+  it('search: a substring of the code or the name, typed characters taken literally', async () => {
+    // Read as a pattern, «mall (east)» is «mall east» with a group: it found «SYN Mall East 3»
+    // and neither machine whose name holds the brackets.
+    const names = async (search: string): Promise<string[]> =>
+      (await walk(alexToken, { search })).rows.map((row) => row.name).sort();
+    expect(await names('mall (east)')).toEqual(['SYN Mall (East) 1', 'syn MALL (EAST) 2']);
+    expect(await names('station.road')).toEqual(['SYN Station.Road']);
+    // Not a valid pattern at all: mongod refused it and the list answered 500.
+    expect(await names('(')).toEqual(['SYN Mall (East) 1', 'syn MALL (EAST) 2']);
+    expect(await names('[')).toEqual([]);
+    expect(await names('*')).toEqual([]);
+    // «.*» is two characters no machine holds, not «every machine».
+    expect(await names('.*')).toEqual([]);
+    // The code too, and the spaces around the text are not part of it.
+    expect(
+      (await walk(alexToken, { search: ' 10001 ' })).rows.map((row) => row.machineCode),
+    ).toEqual(['10001']);
+    // The summary reads the same clause, five times over.
+    expect((await summary(alexToken, { search: '(' })).counts.machines).toBe(2);
+    // Longer than the box allows: refused, not run.
+    const long = await get(alexToken, '/atm/machines', { ...ACTIVE, search: 'x'.repeat(101) });
+    expect(long.status).toBe(400);
+  });
+
   it('shows ACTIVE machines only, and never a deleted one', async () => {
     const everything = (await walk(adminToken)).rows;
     expect(everything).toHaveLength(ALEX_TOTAL + TANTA_TOTAL);

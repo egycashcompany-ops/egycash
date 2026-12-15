@@ -14,6 +14,17 @@
 //   · and `hr_interviews.ix_stageId`, a prefix of `ix_stage_status`: no longer declared, and
 //     dropped by the boot on a database that still holds it.
 //
+// And those it named on 2026-12-14:
+//
+//   · the employee pickers for a reader scoped to a branch, newest record first: a page and its
+//     total (`ix_list_branch_created`); «التعيينات» for the same reader: its page
+//     (`ix_list_branch_created`), while its total still counts the branch's employed
+//     (`ix_branchId_status`);
+//   · the daily sheet's register (`listAllForSheet`): asked for no order and no collation, so the
+//     indexes that bound the employed answer it, and put in code order in memory. No index is
+//     added;
+//   · one device's enrolments, a page at a time (`hr_attendance_enrollments.ix_device_list`).
+//
 // The dataset is written straight into the collections: a plan depends on how many rows there are,
 // not on how they got there. Every code, name and id is synthetic (employee codes `99xxxxx`).
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
@@ -36,6 +47,11 @@ import { workflowEventRepository } from '../../src/modules/hr/recruitment/workfl
 import { WORKFLOW_OBJECTS } from '../../src/modules/hr/recruitment/workflow/workflow-transitions';
 import { InterviewModel } from '../../src/modules/hr/recruitment/interviews/interview.model';
 import { migrateRecruitmentWorkflow } from '../../src/modules/hr/recruitment/recruitment.migration';
+import {
+  AttendanceEnrollmentModel,
+  attendanceEnrollmentRepository,
+} from '../../src/modules/hr/attendance/enrollments';
+import { type ScopeSelector } from '../../src/shared/types';
 import {
   commandsOn,
   explainAggregate,
@@ -226,6 +242,128 @@ describe('hr_employees', () => {
     expect(total.docsExamined, total.text).toBe(0);
   });
 
+  it('opens the employee pickers for one branch on one page, newest record first, read in that order', async () => {
+    const branch: ScopeSelector = {
+      scope: 'branch',
+      userId: String(new Types.ObjectId()),
+      branchId: String(BRANCHES[0]),
+      departmentId: null,
+      sectionId: null,
+    };
+    const inBranch = Array.from({ length: EMPLOYEES }, (_unused, i) => i).filter(
+      (i) => i % 3 === 0 && !deletedAt(i),
+    ).length;
+    const sent = await commandsOn('hr_employees', async () => {
+      // As `GET /hr/employees` sends it with no `sortBy`: the contract's `desc`, and no column.
+      const page = await employeeRepository.listEmployees({
+        filter: {},
+        page: 1,
+        pageSize: PAGE,
+        sortDir: 'desc',
+        scope: branch,
+      });
+      expect(page.meta.totalItems).toBe(inBranch);
+      const created = page.items.map((row) => row.createdAt.getTime());
+      expect(created).toEqual([...created].sort((a, b) => b - a));
+    });
+
+    const find = sent.find((c) => c.commandName === 'find');
+    expect(find).toBeDefined();
+    const page = await explainFind(EmployeeModel.collection, find!);
+    expect(page.indexes, page.text).toEqual(['ix_list_branch_created']);
+    expect(page.sortsInMemory, page.text).toBe(false);
+    expect(page.docsExamined, page.text).toBe(PAGE);
+
+    const count = sent.find((c) => c.commandName === 'aggregate');
+    expect(count).toBeDefined();
+    const total = await explainAggregate(EmployeeModel.collection, count!);
+    expect(total.indexes, total.text).toEqual(['ix_list_branch_created']);
+    expect(total.docsExamined, total.text).toBe(0);
+  });
+
+  it('opens «التعيينات» for one branch on one page through ix_list_branch_created, its total through the employed', async () => {
+    const branch: ScopeSelector = {
+      scope: 'branch',
+      userId: String(new Types.ObjectId()),
+      branchId: String(BRANCHES[0]),
+      departmentId: null,
+      sectionId: null,
+    };
+    const sent = await commandsOn('hr_employees', async () => {
+      // As HiredEmployeesPage sends it: the employed, hired through recruitment or directly.
+      const page = await employeeRepository.listEmployees({
+        filter: { employed: true, origin: ['recruitment', 'direct'] },
+        page: 1,
+        pageSize: PAGE,
+        sortDir: 'desc',
+        scope: branch,
+      });
+      expect(page.items.length).toBe(PAGE);
+      const created = page.items.map((row) => row.createdAt.getTime());
+      expect(created).toEqual([...created].sort((a, b) => b - a));
+    });
+
+    const find = sent.find((c) => c.commandName === 'find');
+    expect(find).toBeDefined();
+    const page = await explainFind(EmployeeModel.collection, find!);
+    expect(page.indexes, page.text).toEqual(['ix_list_branch_created']);
+    expect(page.sortsInMemory, page.text).toBe(false);
+    // The newest rows of the branch, a few of them not employed or not hired: a page and a little.
+    expect(page.docsExamined, page.text).toBeLessThanOrEqual(PAGE + 2);
+
+    // The total names status and origin, which the branch's status index answers.
+    const count = sent.find((c) => c.commandName === 'aggregate');
+    expect(count).toBeDefined();
+    const total = await explainAggregate(EmployeeModel.collection, count!);
+    expect(total.indexes, total.text).toEqual(['ix_branchId_status']);
+  });
+
+  it('reads the daily sheet’s register with no order and no collation, and orders it by code itself', async () => {
+    const employed = Array.from({ length: EMPLOYEES }, (_unused, i) => i).filter(
+      (i) => !deletedAt(i) && statusAt(i) !== 'exited',
+    );
+    const inBranch = employed.filter((i) => i % 3 === 0);
+    /**
+     * Code order with numbers compared as numbers, which is what the `en`/`numericOrdering`
+     * collation gave: the 7-digit codes by value, then the external ones by their number. Built
+     * from the dataset, not with the collator the repository uses.
+     */
+    const byNumber = (people: number[]): string[] => [
+      ...people.filter((i) => !externalAt(i)).map(codeAt),
+      ...people.filter(externalAt).map(codeAt),
+    ];
+    // What makes the assertion below mean something: as plain text, `EX-SYN-163` sorts before
+    // `EX-SYN-3`, so a register in text order, or in no order at all, fails it.
+    expect(byNumber(employed)).not.toEqual([...byNumber(employed)].sort());
+    expect(byNumber(inBranch)).not.toEqual([...byNumber(inBranch)].sort());
+
+    const sent = await commandsOn('hr_employees', async () => {
+      const all = await employeeRepository.listAllForSheet({ employed: true }, 10_000);
+      expect(all.map((row) => row.code)).toEqual(byNumber(employed));
+      const one = await employeeRepository.listAllForSheet(
+        { employed: true, branchId: [String(BRANCHES[0])] },
+        10_000,
+      );
+      expect(one.map((row) => row.code)).toEqual(byNumber(inBranch));
+    });
+    const finds = sent.filter((c) => c.commandName === 'find');
+    expect(finds).toHaveLength(2);
+    for (const find of finds) {
+      // The collation took `status` off every index: it must not come back, and no order is asked.
+      expect(find.command['collation']).toBeUndefined();
+      expect(find.command['sort']).toBeUndefined();
+    }
+
+    const all = await explainFind(EmployeeModel.collection, finds[0]!);
+    expect(all.indexes, all.text).toEqual(['ix_list_status_hired']);
+    expect(all.sortsInMemory, all.text).toBe(false);
+    expect(all.docsExamined, all.text).toBe(employed.length);
+    const branch = await explainFind(EmployeeModel.collection, finds[1]!);
+    expect(branch.indexes, branch.text).toEqual(['ix_branchId_status']);
+    expect(branch.sortsInMemory, branch.text).toBe(false);
+    expect(branch.docsExamined, branch.text).toBe(inBranch.length);
+  });
+
   it('reads by origin through ix_origin — the two boot passes and the last external code', async () => {
     const externals = Array.from({ length: EMPLOYEES }, (_unused, i) => i).filter(externalAt);
     const sent = await commandsOn('hr_employees', async () => {
@@ -350,5 +488,52 @@ describe('hr_interviews', () => {
         .explain('executionStats'),
     );
     expect(plan.indexes, plan.text).toEqual(['ix_stage_status']);
+  });
+});
+
+describe('hr_attendance_enrollments', () => {
+  it('lists one device’s enrolments a page at a time through ix_device_list, in enrolment-number order', async () => {
+    const devices = [new Types.ObjectId(), new Types.ObjectId()];
+    const PER_DEVICE = 300;
+    await AttendanceEnrollmentModel.collection.insertMany(
+      devices.flatMap((deviceId, d) =>
+        Array.from({ length: PER_DEVICE }, (_unused, i) => ({
+          ...base(i),
+          deviceId,
+          enrollmentNo: String(100_000 + i),
+          employeeId: new Types.ObjectId(),
+          employeeBranchId: BRANCHES[d],
+          note: null,
+          isDeleted: false,
+        })),
+      ) as never[],
+    );
+    await AttendanceEnrollmentModel.createIndexes();
+    const branch: ScopeSelector = {
+      scope: 'branch',
+      userId: String(new Types.ObjectId()),
+      branchId: String(BRANCHES[0]),
+      departmentId: null,
+      sectionId: null,
+    };
+
+    const sent = await commandsOn('hr_attendance_enrollments', async () => {
+      // `desc`: the contract's default, which is what reaches the repository.
+      const page = await attendanceEnrollmentRepository.listFiltered(
+        { deviceId: String(devices[0]) },
+        { page: 1, pageSize: PAGE, sortDir: 'desc' },
+        branch,
+      );
+      expect(page.meta.totalItems).toBe(PER_DEVICE);
+      const numbers = page.items.map((row) => row.enrollmentNo);
+      expect(numbers[0]).toBe(String(100_000 + PER_DEVICE - 1));
+      expect(numbers).toEqual([...numbers].sort().reverse());
+    });
+    const find = sent.find((c) => c.commandName === 'find');
+    expect(find).toBeDefined();
+    const plan = await explainFind(AttendanceEnrollmentModel.collection, find!);
+    expect(plan.indexes, plan.text).toEqual(['ix_device_list']);
+    expect(plan.sortsInMemory, plan.text).toBe(false);
+    expect(plan.docsExamined, plan.text).toBe(PAGE);
   });
 });

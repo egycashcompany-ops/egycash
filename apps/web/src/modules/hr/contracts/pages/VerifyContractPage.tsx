@@ -11,6 +11,7 @@ import { Card, CardBody, LoadingState } from '../../../../shared/ui';
 import { EgycashLogo } from '../../../../shared/ui/EgycashLogo';
 import { formatDateTime } from '../../../../shared/lib/format';
 import { get, buildQuery } from '../../../../shared/lib/api-client';
+import { retryRead } from '../../../../shared/lib/query-client';
 
 const fetchVerdict = (code: string, key: string): Promise<ContractVerificationDto> =>
   get<ContractVerificationDto>(`/hr/contracts/verify${buildQuery({ code, key })}`);
@@ -28,7 +29,7 @@ export const VerifyContractPage = (): JSX.Element => {
     queryKey: ['hr', 'contracts', 'verify', code, key],
     queryFn: () => fetchVerdict(code, key),
     enabled: usable,
-    retry: 1,
+    retry: retryRead,
   });
 
   const verdict = usable ? data : { valid: false };

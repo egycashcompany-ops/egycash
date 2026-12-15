@@ -88,3 +88,34 @@ describe('HR_ONLY_USER_IDENTIFIERS', () => {
     expect(env.HR_ONLY_USER_IDENTIFIERS).toBe('hr.one@ecms.local, hr.two@ecms.local');
   });
 });
+
+describe("MONGO_QUERY_TIME_LIMIT_MS — the api's ceiling on one database read", () => {
+  const saved = process.env.MONGO_QUERY_TIME_LIMIT_MS;
+  afterEach(() => {
+    if (saved === undefined) delete process.env.MONGO_QUERY_TIME_LIMIT_MS;
+    else process.env.MONGO_QUERY_TIME_LIMIT_MS = saved;
+    vi.resetModules();
+  });
+
+  it('is 30 seconds unless the deployment sets it', async () => {
+    delete process.env.MONGO_QUERY_TIME_LIMIT_MS;
+    vi.resetModules();
+    const { env } = await import('./env');
+    expect(env.MONGO_QUERY_TIME_LIMIT_MS).toBe(30_000);
+  });
+
+  it('reads 0, which turns the ceiling off', async () => {
+    process.env.MONGO_QUERY_TIME_LIMIT_MS = '0';
+    vi.resetModules();
+    const { env } = await import('./env');
+    expect(env.MONGO_QUERY_TIME_LIMIT_MS).toBe(0);
+  });
+
+  it('fails the boot on a negative, a fraction or more than ten minutes', async () => {
+    for (const value of ['-1', '1.5', '600001']) {
+      process.env.MONGO_QUERY_TIME_LIMIT_MS = value;
+      vi.resetModules();
+      await expect(import('./env'), value).rejects.toThrow(/MONGO_QUERY_TIME_LIMIT_MS/);
+    }
+  });
+});

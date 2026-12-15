@@ -824,11 +824,13 @@ export const atmMachineCodesQuery = (max = ATM_MACHINE_CODES_MAX) =>
  *   narrows to nothing rather than being dropped.
  * · `code` — a substring of the code, case-insensitive: what the ID picker SEARCHES as it is typed.
  * · `name` — the ATM Name column: a substring of the name, case-insensitive, taken literally.
- * · `isActive`, `search`, `bankName`, `area` — the list's existing parameters, unchanged.
+ * · `search` — the list's own search box: a substring of the code OR the name, case-insensitive,
+ *   taken literally (as `code` and `name` are), at most 100 characters.
+ * · `isActive`, `bankName`, `area` — the list's existing parameters, unchanged.
  */
 const atmMachineFilterFields = {
   isActive: booleanQuery().optional(),
-  search: z.string().optional(),
+  search: z.string().trim().check(utf16Max(100)).optional(),
   bankName: z.string().optional(),
   area: z.string().optional(),
   banks: atmNameListQuery(200),

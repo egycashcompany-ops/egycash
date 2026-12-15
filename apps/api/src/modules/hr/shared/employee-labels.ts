@@ -20,7 +20,8 @@ export const employeeLabelMap = async (
   employeeIds: readonly string[],
 ): Promise<Map<string, EmployeeLabel>> => {
   const unique = [...new Set(employeeIds)];
-  const docs = await employeeRepository.findByIdsSystem(unique);
+  // The two fields printed below and nothing else (`LABEL_FIELDS`): every HR list page asks this.
+  const docs = await employeeRepository.findLabelsByIdsSystem(unique);
   return new Map(
     docs.map((doc) => [String(doc._id), { code: doc.code, name: doc.personal.fullNameAr }]),
   );

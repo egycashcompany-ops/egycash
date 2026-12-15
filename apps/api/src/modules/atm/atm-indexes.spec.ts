@@ -9,6 +9,7 @@ import {
   duplicateCounts,
   redactedErrorText,
 } from './atm-indexes';
+import { sealedCombinationFilter } from './register/register.model';
 
 describe('duplicateCounts', () => {
   it('reduces the duplicate groups to how many and how many rows', () => {
@@ -143,5 +144,47 @@ describe('the machine master’s advisor indexes', () => {
       options: { name: 'ix_branch_active_code', partialFilterExpression: { isDeleted: false } },
       unique: false,
     });
+  });
+});
+
+// Atlas Performance Advisor, 2026-12-14: the register's list as it opens (its DEC-21 order, its
+// total and the CSV export, suggestion 12) and the nightly key sweep (DEC-33, suggestion 10), whose
+// sparse index a `$ne` could never use. The planner's use of both is measured in
+// tests/integration/atm-advisor-indexes.spec.ts.
+describe('the register’s advisor indexes', () => {
+  const register = atmIndexedModels().find((entry) => entry.collection === 'atm_register_entries');
+  const plan = atmIndexBuildPlan(register?.model.schema.indexes() ?? []);
+  const named = (name: string) => plan.find((entry) => entry.options['name'] === name);
+
+  it('builds ix_live_created — the soft delete first, then the list’s order, constraining nothing', () => {
+    expect(register).toBeDefined();
+    expect(named('ix_live_created')).toEqual({
+      keys: { isDeleted: 1, createdAt: 1, _id: 1 },
+      options: { name: 'ix_live_created', partialFilterExpression: { isDeleted: false } },
+      unique: false,
+    });
+  });
+
+  it('builds ix_sealed_combination_key over the sealed entries only — partial, not sparse', () => {
+    expect(named('ix_sealed_combination_key')).toEqual({
+      keys: { 'safeCombination.keyId': 1 },
+      options: {
+        name: 'ix_sealed_combination_key',
+        partialFilterExpression: { safeCombination: { $type: 'object' } },
+      },
+      unique: false,
+    });
+  });
+
+  it('hands the schema and the sweep the same condition, a fresh object each', () => {
+    expect(sealedCombinationFilter()).toEqual(
+      named('ix_sealed_combination_key')?.options['partialFilterExpression'],
+    );
+    expect(sealedCombinationFilter()).not.toBe(sealedCombinationFilter());
+  });
+
+  it('no longer declares the sparse ix_combination_keyId, and the boot drops it', () => {
+    expect(named('ix_combination_keyId')).toBeUndefined();
+    expect(register?.retired).toEqual(['ix_combination_keyId']);
   });
 });

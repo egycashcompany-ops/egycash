@@ -1,10 +1,16 @@
 // The connection's telemetry, without a database: which collection a slow operation is charged to,
-// and the boot's round-trip line — five pings that must never fail the boot or hold it up.
-import { describe, expect, it } from 'vitest';
+// and the boot's round-trip line — five pings that must never fail the boot or hold it up. Also the
+// api's ceiling on one read and the name each process gives the cluster (on a real server:
+// tests/integration/query-time-limit.spec.ts).
+import { afterEach, describe, expect, it } from 'vitest';
+import mongoose from 'mongoose';
 import {
   commandCollection,
+  isQueryTimeLimitError,
+  limitQueryTime,
   measureRoundTrips,
   mongoServerVersion,
+  processAppName,
   roundTripSummary,
   serverVersionWithin,
 } from './mongo';
@@ -157,5 +163,55 @@ describe('the server version the software page shows', () => {
     const started = Date.now();
     expect(await mongoServerVersion()).toBeNull();
     expect(Date.now() - started).toBeLessThan(1_000);
+  });
+});
+
+describe("the api's ceiling on one read", () => {
+  afterEach(() => {
+    // mongoose keeps its options on the instance; this file runs in a fork of its own.
+    delete (mongoose as unknown as { options: Record<string, unknown> }).options['maxTimeMS'];
+  });
+
+  it('sets nothing at 0 — the variable that turns it off', () => {
+    limitQueryTime(0);
+    expect(mongoose.get('maxTimeMS')).toBeUndefined();
+  });
+
+  it('caps every mongoose read at the value given', () => {
+    limitQueryTime(25_000);
+    expect(mongoose.get('maxTimeMS')).toBe(25_000);
+  });
+
+  it("knows the server's stop by its code or by its name", () => {
+    const stopped = Object.assign(new Error('operation exceeded time limit'), {
+      code: 50,
+      codeName: 'MaxTimeMSExpired',
+    });
+    expect(isQueryTimeLimitError(stopped)).toBe(true);
+    expect(isQueryTimeLimitError({ code: 50 })).toBe(true);
+    expect(isQueryTimeLimitError({ codeName: 'MaxTimeMSExpired' })).toBe(true);
+    expect(isQueryTimeLimitError(Object.assign(new Error('E11000'), { code: 11000 }))).toBe(false);
+    expect(isQueryTimeLimitError(new Error('operation exceeded time limit'))).toBe(false);
+    expect(isQueryTimeLimitError(null)).toBe(false);
+    expect(isQueryTimeLimitError(50)).toBe(false);
+  });
+});
+
+describe('the name each process gives the cluster', () => {
+  it.each([
+    // What production runs (apps/api/package.json, the built entries).
+    ['/app/apps/api/dist/server.js', 'ecms-server'],
+    ['/app/apps/api/dist/worker.js', 'ecms-worker'],
+    ['/app/apps/api/dist/sync-indexes.cli.js', 'ecms-sync-indexes'],
+    // An operator CLI or the seed, run from the source.
+    ['/repo/apps/api/src/seed-demo.cli.ts', 'ecms-seed-demo'],
+    ['/repo/apps/api/src/seed.ts', 'ecms-seed'],
+  ])('%s is %s', (entry, name) => {
+    expect(processAppName(entry)).toBe(name);
+  });
+
+  it('is plain ecms when the process names no entry file', () => {
+    expect(processAppName(undefined)).toBe('ecms');
+    expect(processAppName('')).toBe('ecms');
   });
 });

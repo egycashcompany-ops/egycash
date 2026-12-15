@@ -182,7 +182,7 @@ declare, and adopting it is a change of its own.
 | Variable | Value |
 |---|---|
 | `NODE_ENV` | `production` |
-| `MONGO_URI` | the Atlas connection string (includes the db name) |
+| `MONGO_URI` | the Atlas connection string (includes the db name). Each process names itself to Atlas (`appName`: `ecms-server`, `ecms-worker`, `ecms-sync-indexes`, an operator CLI by its file name), over any `appName` in the string; the `mongo connected` log line shows it |
 | `REDIS_URL` | `${{Redis.REDIS_URL}}?family=0` |
 | `JWT_ACCESS_SECRET` | long random secret (required in production) |
 | `STORAGE_SIGNING_SECRET` | long random secret (required in production) |
@@ -203,6 +203,7 @@ declare, and adopting it is a change of its own.
 | `CORS_ORIGINS` | `https://<app-domain>` |
 | `COOKIE_SECURE` | `true` |
 | `STORAGE_DRIVER` | `railway` (local disk rooted at the volume; Railway injects `RAILWAY_VOLUME_MOUNT_PATH`) |
+| `MONGO_QUERY_TIME_LIMIT_MS` | optional; default `30000` (30 s), the api's ceiling on one database read (MongoDB `maxTimeMS`, 0 to 600000); `0` turns it off. A read stopped there logs `mongo operation stopped at its time limit` (command, collection, duration); a request that fails on it answers 503 `QUERY_TIMEOUT` and logs `query time limit reached` (path). The worker and the operator CLIs never set it |
 | `VITE_APP_VERSION` / `VITE_APP_BUILD` | leave unset — see below |
 
 `PORT` is injected by Railway and honored automatically. Changing `VITE_API_BASE_URL` or
@@ -293,7 +294,8 @@ Neither mode drops or changes an index. A unique index that existing rows violat
 built: a warning, `index sync: unique index NOT built — existing rows violate it`, names the
 collection, the index and up to five document ids per duplicate group (never the duplicated
 values) for someone to resolve; the deploy goes on. For a new TTL index the report says how many
-documents it would delete the moment it exists (`wouldRemoveNow`).
+documents it would delete the moment it exists (`wouldRemoveNow`); for a partial TTL index, only
+the rows its filter covers.
 
 Two more warnings name an index the step leaves alone, in both modes:
 

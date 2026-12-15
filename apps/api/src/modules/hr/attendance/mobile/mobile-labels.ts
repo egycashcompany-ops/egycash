@@ -7,6 +7,9 @@ import { directoryProfileService } from '../../../../platform/directory';
 import { departmentRepository } from '../../../../platform/organization';
 import { employeeRepository } from '../../employee-management/employees';
 
+/** What `employeeRefsOf` prints of a person: the code, both names and the department, no more. */
+const MOBILE_REF_FIELDS = 'code personal.fullNameAr personal.fullNameEn departmentId';
+
 const pick = (name: LocalizedString, locale: Locale): string =>
   locale === 'en' && name.en.trim() !== '' ? name.en : name.ar;
 
@@ -29,7 +32,7 @@ export const employeeRefsOf = async (
 ): Promise<Map<string, MobileDeviceEmployeeRef>> => {
   const unique = [...new Set(employeeIds)];
   if (unique.length === 0) return new Map();
-  const employees = await employeeRepository.findByIdsSystem(unique);
+  const employees = await employeeRepository.findLabelsByIdsSystem(unique, MOBILE_REF_FIELDS);
   const departments = await departmentRepository.findByIdsSystem(
     employees.map((employee) => String(employee.departmentId)),
   );

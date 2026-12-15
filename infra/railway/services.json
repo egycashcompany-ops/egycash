@@ -1,0 +1,84 @@
+{
+  "$comment": [
+    "The reference record of what is set in each Railway service's settings. The settings live on Railway, in each service; this file records them. Railway does not read it: it is not a railway.json or a railway.toml, and it sits at no service's root.",
+    "It records the services Railway builds from this repository, and of each the build and deploy settings the code depends on, the replica count and the pre-deploy timeout included. Image and database services (Redis, and n8n's ecms-n8n when it comes) are not recorded: Railway builds nothing of theirs from this repository. Nor are a service's domains, private networking endpoint, region, volumes or memory: those are set on Railway alone.",
+    "Railway stops reading Config as Code (railway.json, railway.toml) on 2027-01-01. On 2026-12-15 the owner chose to set the same values in each service's settings and delete those files, rather than adopt Infrastructure as Code (.railway/railway.ts) while its SDK is in beta.",
+    "A change made in the Railway dashboard changes this file in the same pull request, and a change to this file is made in the dashboard: the two never differ. apps/api/src/railway-services.spec.ts and apps/api/src/operator-cli-build.spec.ts check this record against the code it runs.",
+    "null is a setting left empty in the dashboard. Variables are not recorded here: they live in each service's Variables (docs/09-guides/railway-deployment.md section 3).",
+    "docs/09-guides/railway-deployment.md (section 0) explains each setting, how to change one safely, and what to set for ClamAV, which is not deployed."
+  ],
+  "services": {
+    "Egycash ECMS": {
+      "$comment": "The api: serves the built web app and Socket.IO, and runs the index sync before each of its deploys. One replica: area names are checked and written one at a time inside the process (apps/api/src/modules/operations/areas/area.service.ts), which a second replica would not share.",
+      "source": {
+        "rootDirectory": null,
+        "configFilePath": null
+      },
+      "build": {
+        "builder": "RAILPACK",
+        "buildEnvironment": "V3",
+        "dockerfilePath": null,
+        "buildCommand": "npm run build -w packages/contracts && npm run build -w apps/api && npm run build -w apps/web",
+        "watchPatterns": null
+      },
+      "deploy": {
+        "preDeployCommand": ["npm run db:sync-indexes -w apps/api"],
+        "preDeployTimeout": null,
+        "startCommand": "npm run start -w apps/api",
+        "healthcheckPath": "/health/ready",
+        "healthcheckTimeout": 300,
+        "restartPolicyType": "ON_FAILURE",
+        "restartPolicyMaxRetries": 10,
+        "numReplicas": 1
+      }
+    },
+    "Worker": {
+      "$comment": "BullMQ consumers and the scheduler. Chromium and the fonts for contract PDFs come from the RAILPACK_DEPLOY_APT_PACKAGES and CHROMIUM_PATH variables, not from a setting here. Until 2027-01-01 it is never built from a commit that still holds /railway.json: with no Config File set, Railway reads that file, the app's, and the worker runs as a second api (docs/09-guides/railway-deployment.md section 0).",
+      "source": {
+        "rootDirectory": null,
+        "configFilePath": null
+      },
+      "build": {
+        "builder": "RAILPACK",
+        "buildEnvironment": "V3",
+        "dockerfilePath": null,
+        "buildCommand": "npm run build -w packages/contracts && npm run build -w apps/api",
+        "watchPatterns": null
+      },
+      "deploy": {
+        "preDeployCommand": null,
+        "preDeployTimeout": null,
+        "startCommand": "npm run start:worker -w apps/api",
+        "healthcheckPath": null,
+        "healthcheckTimeout": null,
+        "restartPolicyType": "ON_FAILURE",
+        "restartPolicyMaxRetries": 10,
+        "numReplicas": 1
+      }
+    },
+    "OCR": {
+      "$comment": "The National-ID OCR sidecar, built from its own Dockerfile. No start command: the image's ENTRYPOINT and CMD start it.",
+      "source": {
+        "rootDirectory": "/spikes/national-id-ocr",
+        "configFilePath": null
+      },
+      "build": {
+        "builder": "DOCKERFILE",
+        "buildEnvironment": "V3",
+        "dockerfilePath": "Dockerfile",
+        "buildCommand": null,
+        "watchPatterns": ["/spikes/national-id-ocr/**"]
+      },
+      "deploy": {
+        "preDeployCommand": null,
+        "preDeployTimeout": null,
+        "startCommand": null,
+        "healthcheckPath": null,
+        "healthcheckTimeout": null,
+        "restartPolicyType": "ON_FAILURE",
+        "restartPolicyMaxRetries": 10,
+        "numReplicas": 1
+      }
+    }
+  }
+}

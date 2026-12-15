@@ -163,7 +163,7 @@ through the screens, or through an OD-68 load (§15.3.5 d). **Phase 1 needs no d
 #### 15.3.2 The module builds its own indexes
 
 `autoIndex` is off in production (`apps/api/src/infrastructure/database/mongo.ts:143`). The deploy's
-pre-step, `db:sync-indexes` (`railway.json`, `deploy.preDeployCommand`), loads every model, the module's included through
+pre-step, `db:sync-indexes` (`infra/railway/services.json`, `deploy.preDeployCommand`), loads every model, the module's included through
 `import './modules'` (`apps/api/src/sync-indexes.models.ts:10-11`), and builds what is missing — but only once an operator
 sets `INDEX_SYNC_MODE=apply`: it defaults to `report` and builds nothing (`infrastructure/config/env.ts:194`;
 `docs/09-guides/railway-deployment.md:164-167`). Whether production has been switched is for Ops to confirm; platform

@@ -1,8 +1,9 @@
 // The development-lifecycle and technology deck, EN and AR.
 //
 // Sources: docs/09-guides/development-workflow.md, docs/04-standards/, the ADRs they name,
-// .github/workflows/ci.yml, railway.json, the workspaces' package.json files, and the figures from
-// `npm run stats --json`. Versions are the ranges actually declared, not remembered ones.
+// .github/workflows/ci.yml, infra/railway/services.json (the Railway services' settings), the
+// workspaces' package.json files, and the figures from `npm run stats --json`. Versions are the
+// ranges actually declared, not remembered ones.
 
 export const build = (d, S, lang) => {
   const ar = lang === 'ar';

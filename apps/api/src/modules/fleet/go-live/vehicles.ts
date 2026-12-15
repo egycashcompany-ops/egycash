@@ -29,12 +29,13 @@
 // The import is re-runnable by construction, so taking it over is safe.
 //
 // IT IS NOT ON THE BOOT'S CRITICAL PATH. `server.ts` calls `app.listen()` only after
-// `bootPlatform()` returns, and `railway.json` fails the deploy if `/health/ready` has not
-// answered within 300s, then retries up to 10 times. 209 cars and 23MB of scans through the Files
-// pipeline is not obviously under that budget on a database nobody here can measure — and the
-// failure mode is the worst one available: the healthcheck kills a deploy that is halfway through
-// writing, the mark is already claimed, and the retry imports nothing. So the boot starts this and
-// does not wait for it. The port opens on time whatever the import is doing.
+// `bootPlatform()` returns, and Railway fails the deploy if `/health/ready` has not answered
+// within the api service's 300s healthcheck timeout (infra/railway/services.json), then retries up
+// to 10 times. 209 cars and 23MB of scans through the Files pipeline is not obviously under that
+// budget on a database nobody here can measure — and the failure mode is the worst one available:
+// the healthcheck kills a deploy that is halfway through writing, the mark is already claimed, and
+// the retry imports nothing. So the boot starts this and does not wait for it. The port opens on
+// time whatever the import is doing.
 //
 // NOTHING IT DOES CAN FAIL A BOOT. Every path returns or logs; none throws. A module seed that
 // throws fails the boot loudly and correctly — for a broken module. An import of business data is

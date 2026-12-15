@@ -4,8 +4,9 @@
 //   node apps/api/dist/sync-indexes.cli.js --apply    # build what the report lists
 //
 // `INDEX_SYNC_MODE=apply` does the same as `--apply`, which is how the Railway pre-deploy command
-// (railway.json) is switched from reporting to building without a code change: the first deploys
-// only report, an operator reads the report in the deploy log, and then flips the variable.
+// (infra/railway/services.json) is switched from reporting to building without a code change: the
+// first deploys only report, an operator reads the report in the deploy log, and then flips the
+// variable.
 //
 // IT DOES NOT BOOT THE PLATFORM. `bootPlatform` runs seeds, migrations and the HR login backfill,
 // which messages employees — none of which belongs in a deploy step. This connects, loads the

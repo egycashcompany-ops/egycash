@@ -1902,6 +1902,40 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Railway takes each service's settings from the service, no longer from files in the
+  repository** ([guide](docs/09-guides/railway-deployment.md) §0). Railway stops reading Config as
+  Code — `railway.json` and `railway.toml` — on 2027-01-01. The owner chose to set the same values
+  directly in each service's settings on Railway rather than adopt Infrastructure as Code
+  (`.railway/railway.ts`) now, while its SDK is in beta; that stays the later option.
+  - **On Railway** (2026-12-15, set and read back before this change): `Egycash ECMS`, `Worker` and
+    `OCR` carry the build, pre-deploy and start commands, the healthcheck and the restart policy
+    the files held, and OCR its Dockerfile builder.
+  - **The Worker's Railway Config File** names `/railway.worker.json`. It is cleared **after** this
+    merges, and the Worker then deployed from the merge commit (the guide §0, "Switching the worker
+    over"). Cleared and deployed earlier, the Worker would build a commit that still holds
+    `/railway.json` — Railway reads that file, the app's, for a service with no Config File — and
+    run as a second api, with no queue consumers or scheduler. Left set, the merge's Worker build
+    fails with "config file not found" and the running Worker carries on until the path is cleared.
+    Until 2027-01-01 the Worker is never built from a commit before this merge, a revert included.
+  - **In the repository:** `railway.json`, `railway.worker.json`,
+    `spikes/national-id-ocr/railway.json` and `infra/clamav/railway.json` are deleted (ClamAV is
+    not deployed; the guide §7 now lists the settings to give it). `infra/railway/services.json`
+    records the settings the code depends on for each service Railway builds from this
+    repository — the replica count and the pre-deploy timeout among them; image and database
+    services (Redis, n8n) are not in it. Railway does not read it; a change on Railway changes it in
+    the same pull request, and the other way round.
+  - **The checks moved with them.** The spec that read `railway.json` for the index sync's
+    pre-deploy command reads the record, and `apps/api/src/railway-services.spec.ts` holds the
+    record to the code: both start commands go through npm (the npm version on `/system/stack`),
+    both builds run `npm run build -w apps/api` (the `/system/stack` manifest), the healthcheck path
+    is the readiness route the api serves, the api runs one replica (the area names' in-process
+    lock) and so does the worker, and OCR builds the Dockerfile in its root directory with no start
+    command. It also fails if git tracks or would add a `railway.json` or `railway.toml` anywhere in
+    the repository. Beside the pre-deploy command, the index sync's Pre-deploy Timeout is held to
+    the sync's own ten-minute watchdog: empty, or a minute or more beyond it.
+  - **What runs does not change.** The merge redeploys the app with the same settings, and OCR too
+    (the deleted file is under its watch path); the Worker as above.
+
 - **«مهمات الموظفين»: the person who gives a task may give it to themselves** (design §14). The
   owner (2026-12-14): «اللى بيعمل تاسك مينفعش يحدد نفسه انا عاوز عادى ينفع».
   - The picker lists the caller among the IT staff it reaches, marked «أنت» / "You". At create

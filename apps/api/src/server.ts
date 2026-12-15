@@ -60,7 +60,8 @@ const main = async (): Promise<void> => {
   await syncHiringTemplates({ hold: facts.hold });
 
   // THE GO-LIVE STEPS THAT STILL START — each once per database, NOT AWAITED (/health/ready must
-  // answer inside railway.json's 300s), the lease in its run collection electing one process.
+  // answer inside the api service's 300s healthcheck timeout, infra/railway/services.json), the
+  // lease in its run collection electing one process.
   //
   // HERE AND NOT IN THE MODULE SEED, because the seed runs inside `bootPlatform` and ten
   // short-lived entrypoints call that: `seed.ts` and nine CLIs, each of which disconnects and

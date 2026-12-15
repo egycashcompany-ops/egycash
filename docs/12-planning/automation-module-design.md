@@ -711,10 +711,16 @@ is the committed scope.
 
 | Service | Railway | Notes |
 |---|---|---|
-| `ecms-api` | existing `railway.json` | unchanged |
-| `ecms-worker` | existing `railway.worker.json` | picks up the `automation` queue |
-| `ecms-n8n` | **new** `railway.n8n.json` | `n8nio/n8n` image, **no public domain** |
+| `ecms-api` | existing (`Egycash ECMS`) | unchanged |
+| `ecms-worker` | existing (`Worker`) | picks up the `automation` queue |
+| `ecms-n8n` | **new**, its settings set on the service | `n8nio/n8n` image, **no public domain** |
 | `ecms-n8n-db` | **new** | Railway PostgreSQL, n8n's private store |
+
+Railway reads no configuration file from the repository: each service's settings are set on the
+service ([guide](../09-guides/railway-deployment.md) §0). `ecms-n8n` runs the `n8nio/n8n` image
+and `ecms-n8n-db` is a Railway database, so neither goes into `infra/railway/services.json`, which
+records only the services Railway builds from this repository: their settings are kept on Railway
+alone, and A-13's runbook lists them.
 
 n8n environment: `DB_TYPE=postgresdb`, `N8N_ENCRYPTION_KEY` (separate from
 `AUTOMATION_MASTER_KEY`), `N8N_PUBLIC_API_DISABLED=false` (ECMS uses the REST API),
@@ -754,7 +760,7 @@ after A-1 changes behaviour for a user who never opens `/automation`.
 | **A-10** | AI seam + redaction + egress policy gate | `platform/ai/`, `actions/ai.ts` | redaction, opt-in enforcement, audit shape | none |
 | **A-11** | Web: dashboard, workflows, detail, builder proxy | `apps/web/src/modules/automation/` | render + permission gating | nav seed |
 | **A-12** | Web: executions monitor, credentials, variables, templates, logs, settings | as above | as above | none |
-| **A-13** | Deployment: `railway.n8n.json`, compose, runbook, env docs | root, `docs/08-operations/` | smoke | infra |
+| **A-13** | Deployment: the `ecms-n8n` service's settings on Railway (an image service — not in `infra/railway/services.json`), compose, runbook, env docs | root, `docs/08-operations/` | smoke | infra |
 | **A-14** | Module publishers: `platform.auth.passwordReset` (the HR publishers already exist — §3.2, corrected at A-2) | platform auth service | event emission in txn | none |
 
 Sequencing: **A-0 first — it is the contract everything else is written against**, and reviewing

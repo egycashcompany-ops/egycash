@@ -11,8 +11,9 @@
 #     batch's PDF and ZIP, PACKAGE_FILE_MAX_BYTES in evaluation-batch.files.ts, 500 MB.
 #
 # No ENTRYPOINT/CMD of our own: the image's init starts freshclam (signature updates, hourly) and
-# clamd, and `railway.json` sets no startCommand so that stays in charge. Mount a volume at
-# /var/lib/clamav or the ~300 MB signature database downloads again on every deploy.
+# clamd, and the Railway service sets no start command so that stays in charge. Mount a volume at
+# /var/lib/clamav or the ~300 MB signature database downloads again on every deploy. The service's
+# settings: docs/09-guides/railway-deployment.md §7.
 FROM clamav/clamav:stable
 
 # Drop whatever the image says for the two keys (set or commented) and state them once at the

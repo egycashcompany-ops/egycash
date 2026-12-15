@@ -240,7 +240,7 @@ export const buildTerminal = (): TerminalModel => {
   shadow.position.set(0, floorY, -0.05);
   group.add(shadow);
   const glowTex = radialTexture('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)');
-  const glowMat = new THREE.MeshBasicMaterial({ map: glowTex, color: LIGHT_COLOR.online, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
+  const glowMat = new THREE.MeshBasicMaterial({ map: glowTex, color: LIGHT_COLOR.online, transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending });
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(W * 2, 1.6), glowMat);
   glow.rotation.x = -Math.PI / 2;
   glow.position.set(0, floorY - 0.002, 0.15);
@@ -253,7 +253,7 @@ export const buildTerminal = (): TerminalModel => {
     ledMat.color.copy(c);
     prismMat.emissive.copy(c);
     glowMat.color.copy(c);
-    glowMat.opacity = info.light === 'off' ? 0.18 : 0.4;
+    glowMat.opacity = info.light === 'off' ? 0.06 : 0.14;
   };
 
   const dispose = (): void => {
@@ -301,4 +301,10 @@ export const makeScene = async (renderer: THREE.WebGLRenderer): Promise<{ scene:
       room.dispose();
     },
   };
+};
+
+/** Encode a canvas small: WebP where the browser can (about a third of a PNG), else PNG. */
+export const encode = (canvas: HTMLCanvasElement): string => {
+  const webp = canvas.toDataURL('image/webp', 0.9);
+  return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png');
 };

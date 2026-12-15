@@ -3,20 +3,36 @@
 // so three.js only reaches readers who open this page.
 //
 // It renders only while on screen and the tab is visible, holds still for reduced motion, and
-// releases its WebGL context when it leaves.
+// releases its WebGL context when it leaves. On its own it sways slowly, and 30 frames a second are
+// enough for that; it goes to every frame only while somebody is turning it.
 import { useEffect, useRef, type KeyboardEvent } from 'react';
 import * as THREE from 'three';
 import { buildTerminal, makeRenderer, makeScene, type ScreenInfo, type TerminalModel } from './terminal-model';
 
-const IDLE_YAW = -0.42;
+// The angle of the still picture the page shows first (thumbnails.ts), so the change is not seen.
+const IDLE_YAW = -0.48;
+const IDLE_FRAME_MS = 1000 / 30;
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
-export const TerminalViewer = ({ screen, label, className }: { screen: ScreenInfo; label: string; className?: string }): JSX.Element => {
+export const TerminalViewer = ({
+  screen,
+  label,
+  className,
+  onFirstFrame,
+}: {
+  screen: ScreenInfo;
+  label: string;
+  className?: string;
+  /** The model is on screen: whatever held its place may go. */
+  onFirstFrame?: () => void;
+}): JSX.Element => {
   const hostRef = useRef<HTMLDivElement>(null);
   const modelRef = useRef<TerminalModel | null>(null);
   const screenRef = useRef(screen);
   const nudgeRef = useRef<(dYaw: number) => void>(() => undefined);
   screenRef.current = screen;
+  const firstRef = useRef(onFirstFrame);
+  firstRef.current = onFirstFrame;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -26,7 +42,7 @@ export const TerminalViewer = ({ screen, label, className }: { screen: ScreenInf
     let visible = true;
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const renderer = makeRenderer(undefined);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
@@ -38,7 +54,7 @@ export const TerminalViewer = ({ screen, label, className }: { screen: ScreenInf
     camera.lookAt(0, -0.05, 0);
 
     // Pose: idle sway plus whatever the reader dragged in, eased.
-    let yaw = still ? IDLE_YAW : IDLE_YAW - 1.6; // enters with a turn
+    let yaw = IDLE_YAW;
     let pitch = 0.06;
     let userYaw = 0;
     let userPitch = 0;
@@ -47,6 +63,7 @@ export const TerminalViewer = ({ screen, label, className }: { screen: ScreenInf
     let lastY = 0;
     let lastInput = -1e9;
     const start = performance.now();
+    let drawnAt = start;
 
     nudgeRef.current = (d) => {
       userYaw = clamp(userYaw + d, -1.4, 1.4);
@@ -72,15 +89,20 @@ export const TerminalViewer = ({ screen, label, className }: { screen: ScreenInf
     const draw = (): void => {
       const model = modelRef.current;
       if (!scene || !model) return;
-      const t = (performance.now() - start) / 1000;
+      const now = performance.now();
+      const t = (now - start) / 1000;
+      // The easings below are per 60th of a second, whatever the frame rate is.
+      const frames = Math.min((now - drawnAt) / (1000 / 60), 4);
+      drawnAt = now;
+      const ease = (part: number): number => (still ? 1 : 1 - (1 - part) ** frames);
       const idle = performance.now() - lastInput > 2500;
       if (idle && !dragging) {
-        userYaw *= 0.96; // drift back to the resting pose
-        userPitch *= 0.96;
+        userYaw *= 0.96 ** frames; // drift back to the resting pose
+        userPitch *= 0.96 ** frames;
       }
       const sway = still ? 0 : Math.sin(t * 0.45) * 0.16;
-      yaw += (IDLE_YAW + sway + userYaw - yaw) * (still ? 1 : 0.06);
-      pitch += (0.06 + userPitch - pitch) * (still ? 1 : 0.08);
+      yaw += (IDLE_YAW + sway + userYaw - yaw) * ease(0.06);
+      pitch += (0.06 + userPitch - pitch) * ease(0.08);
       model.group.rotation.set(pitch, yaw, 0);
       model.group.position.y = still ? 0 : Math.sin(t * 0.9) * 0.025;
       renderer.render(scene, camera);
@@ -89,7 +111,8 @@ export const TerminalViewer = ({ screen, label, className }: { screen: ScreenInf
     const loop = (): void => {
       raf = 0;
       if (disposed || !visible || document.hidden) return;
-      draw();
+      const now = performance.now();
+      if (dragging || now - lastInput < 1500 || now - drawnAt >= IDLE_FRAME_MS - 4) draw();
       raf = requestAnimationFrame(loop);
     };
     const kick = (): void => {
@@ -111,6 +134,7 @@ export const TerminalViewer = ({ screen, label, className }: { screen: ScreenInf
       modelRef.current = model;
       resize();
       draw();
+      firstRef.current?.();
       kick();
     })();
 

@@ -46,6 +46,8 @@ const FleetRoutes = lazy(() => import('../../modules/fleet/routes'));
 const OperationsRoutes = lazy(() => import('../../modules/operations/routes'));
 const AtmRoutes = lazy(() => import('../../modules/atm/routes'));
 const ItRoutes = lazy(() => import('../../modules/it/routes'));
+// A download of its own: these pages open without the rest of IT, and show their own skeleton.
+const FingerprintRoutes = lazy(() => import('../../modules/it/fingerprint-routes'));
 const AdministrationRoutes = lazy(() => import('../../modules/administration/routes'));
 const ComplianceRoutes = lazy(() => import('../../modules/compliance/routes'));
 const SecurityRoutes = lazy(() => import('../../modules/security/routes'));
@@ -475,6 +477,17 @@ export const App = (): JSX.Element => {
                 }
               >
                 <AtmRoutes />
+              </Suspense>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/it/fingerprint-machines/*"
+          element={
+            <RequireAuth>
+              {/* A moment at most (the frame and a skeleton), so the empty canvas and no spinner. */}
+              <Suspense fallback={<div className="min-h-screen bg-slate-50 dark:bg-slate-950" />}>
+                <FingerprintRoutes />
               </Suspense>
             </RequireAuth>
           }

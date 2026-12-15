@@ -22,6 +22,7 @@
 //   /it/spare-parts        itSparePart.view                                      IT-4
 //   /it/software           itSoftware.view                                       IT-5
 //   /it/licenses           itLicense.view                                        IT-5
+//   /it/fingerprint-machines/*   itFingerprint.view — in `fingerprint-routes.tsx`, its own download
 //   /it/licenses/:id       itLicense.view                                        IT-5
 //   /it/employees          itAsset.view   (HR's people, current and departed)    owner request
 //   /it/employees/:id      itAsset.view   (one person's custody and tickets)     owner request
@@ -75,9 +76,6 @@ import { ConsumablesPage } from './pages/ConsumablesPage';
 import { ConsumableMovementsPage } from './pages/ConsumableMovementsPage';
 import { VehicleChecksPage } from './pages/VehicleChecksPage';
 import { VehicleCheckPage } from './mobile/VehicleCheckPage';
-import { FingerprintMachinesPage } from './pages/FingerprintMachinesPage';
-import { FingerprintMachinePage } from './pages/FingerprintMachinePage';
-import { FingerprintLeaversPage } from './pages/FingerprintLeaversPage';
 import { EmployeeTasksPage } from './pages/EmployeeTasksPage';
 import { EmployeeTaskPage } from './pages/EmployeeTaskPage';
 
@@ -184,35 +182,6 @@ export default function ItRoutes(): JSX.Element {
           element={
             <RequirePermission permission="itVehicleCheck.view">
               <VehicleChecksPage />
-            </RequirePermission>
-          }
-        />
-        {/* «شبكة أجهزة البصمة» — every branch's fingerprint machines, as their branch servers report them. */}
-        <Route
-          path="fingerprint-machines"
-          element={
-            <RequirePermission permission="itFingerprint.view">
-              <FingerprintMachinesPage />
-            </RequirePermission>
-          }
-        />
-        {/* «فحص من انتهت خدمتهم» — who is still on the machines and no longer works here. BEFORE
-            the ':machineKey' route: a literal segment is ranked above a dynamic one, and declaring
-            it first says so plainly to anybody reading the file. */}
-        <Route
-          path="fingerprint-machines/leavers"
-          element={
-            <RequirePermission permission="itFingerprint.view">
-              <FingerprintLeaversPage />
-            </RequirePermission>
-          }
-        />
-        {/* One machine, its own page: its people, enrolment, records, settings — full control. */}
-        <Route
-          path="fingerprint-machines/:machineKey"
-          element={
-            <RequirePermission permission="itFingerprint.view">
-              <FingerprintMachinePage />
             </RequirePermission>
           }
         />

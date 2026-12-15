@@ -9,6 +9,27 @@ its entry here in the same PR.
 
 ## [Unreleased]
 
+### Changed
+
+- **The National-ID OCR service runs Pillow 13.0.0** (was 11.1.0; owner, 2026-12-15). Only
+  `spikes/national-id-ocr/requirements.txt` changes, and Railway rebuilds the OCR service from it.
+  Checked on Python 3.11 (the image's), with synthetic cards only:
+  - **Installs cleanly.** pip changes nothing but Pillow, `pip check` is clean, and the cp311
+    manylinux_2_28 wheel installs with the image's pip, without building from source.
+  - **Same results as before:**
+    - the 630 unit tests pass (1 IPv6 skip, as before);
+    - `calibrate.py --check` passes;
+    - the synthetic generators' cards are byte-identical;
+    - PaddleX's detection and recognition pre- and post-processing are bit-identical.
+  - **Not on the request path.** Uploads are decoded by OpenCV. A trace of the PaddleOCR
+    detection and recognition path calls no Pillow function, and no Pillow API the service, the
+    tools, paddlex or paddle use was removed in 11.2–13.0.
+  - **Not run in this session:** a real PP-OCR read, because the model hosts are blocked here.
+    The Railway build bakes the models and is the first full run.
+  - **numpy stays 2.2.4.** 2.5.5 cannot be installed: it needs Python 3.12, and every paddlex
+    release (3.7.0–3.8.0) declares `numpy<2.4`. 2.3.5 installs, but paddlepaddle 3.0.0 still calls
+    `ndarray.tostring()`, which numpy 2.3 removed. The reason is recorded in `requirements.txt`.
+
 ### Fixed
 
 - **«الحزمة المُولَّدة» failed for a large security-check batch** (owner, 2026-12-14: SEC-2026-000012,

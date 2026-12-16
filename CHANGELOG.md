@@ -76,6 +76,15 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«إصلاح صور البطاقات» stopped at once on production with «the reader stopped answering»**
+  (owner, 2026-12-16: «i tried the fix all button and it gives me this error»). The card cuts — the
+  run over every card and the cut a few seconds after a card is filed — happen in the **worker**,
+  and the deployment guide said only the app needs `NATIONAL_ID_OCR_URL`. The guide now points the
+  app and the worker at the reader (§6), with `NATIONAL_ID_OCR_ACCESS_CODE` where the reader is
+  locked. A worker with no reader now stops the run before any card with its own reason,
+  «خدمة المهام الخلفية غير مربوطة بقارئ البطاقات», naming the setting; the cut after filing logs
+  the same once and leaves the photo as it came instead of trying five times. Nothing was changed
+  by the stopped run: it had checked 0 of the 350 cards.
 - **HR «new applicant»: a card photo picked and saved without «extract» was lost** (owner,
   2026-12-15: «i need if he uploaded it it will saved in his profile easily»). The photos were
   uploaded only by the read, so nothing reached the applicant's documents or the automatic cut. The

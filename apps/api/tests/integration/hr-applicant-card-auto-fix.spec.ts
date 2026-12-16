@@ -6,7 +6,8 @@
 //     says the new one was made automatically;
 //   · a photo the reader cannot find a card in is left exactly as it is;
 //   · the run walks every card once, skips the ones fixed before, hears a stop between cards,
-//     carries on from where it stopped, and stops by itself when the reader goes down;
+//     carries on from where it stopped, and stops by itself when the reader goes down — or at
+//     once, saying why, when the worker taking its jobs has no reader set up at all;
 //   · the run is behind its own key: a reviewer can fix one card, not everybody's.
 //
 // Every «photo» here is a few made-up bytes; the fake reader decides by what they say.
@@ -32,10 +33,14 @@ import { buildApp } from '../../src/app';
 import { moduleManifests } from '../../src/modules';
 import { hrPermissions } from '../../src/modules/hr/hr.module';
 import {
+  getNationalIdOcrProvider,
   resetNationalIdOcrProvider,
   setNationalIdOcrProvider,
   type CardCutResult,
 } from '../../src/modules/hr/recruitment/applicants/national-id-ocr';
+import { cardAutoFixJobHandlers } from '../../src/modules/hr/recruitment/applicants/national-id-card-cut';
+import { cardAutoFixRunService } from '../../src/modules/hr/recruitment/applicant-documents/card-auto-fix-run.service';
+import { CardAutoFixRunModel } from '../../src/modules/hr/recruitment/applicant-documents/card-auto-fix-run.model';
 import { resolveNationalIdCardCategoryId } from '../../src/modules/hr/recruitment/applicants/national-id-card.files';
 import { rbacService } from '../../src/platform/rbac';
 import { userService } from '../../src/platform/users';
@@ -526,6 +531,63 @@ describe('«fix every ID card photo»', () => {
 
     const finished = await startRun();
     expect(finished).toMatchObject({ id: run.id, status: 'done', checked: 7 });
+  });
+
+  /**
+   * Production after the merge: the app has `NATIONAL_ID_OCR_URL`, so the button starts a run; the
+   * worker that takes the run's job has none. One process plays both here, so the reader is taken
+   * away between the start and the job.
+   */
+  it('stops at once, and says why, when the worker has no reader set up', async () => {
+    const created = await CardAutoFixRunModel.create({
+      status: 'running',
+      total: 7,
+      startedBy: null,
+      startedAt: new Date(),
+      heartbeatAt: new Date(),
+    });
+    const runId = String(created._id);
+    const askedBefore = asked.length;
+    const wired = getNationalIdOcrProvider();
+    resetNationalIdOcrProvider();
+    try {
+      await cardAutoFixRunService.runChunk(runId);
+    } finally {
+      setNationalIdOcrProvider(wired);
+    }
+    // Not one card was sent anywhere, nor counted as failed.
+    expect(asked).toHaveLength(askedBefore);
+    const overview = await request(app)
+      .get(`${DOCS}/cards/auto-fix`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(data<CardAutoFixOverviewDto>(overview).lastRun).toMatchObject({
+      id: runId,
+      status: 'stopped',
+      stopReason: 'readerNotSetUp',
+      checked: 0,
+      failed: 0,
+    });
+
+    // Once the worker is set up, «متابعة» carries the same run on to the end.
+    const finished = await startRun();
+    expect(finished).toMatchObject({ id: runId, status: 'done', stopReason: null, checked: 7 });
+  });
+
+  it('leaves a new card as it came, without trying again, when the worker has no reader', async () => {
+    const before = await history(b.id, 'front');
+    const askedBefore = asked.length;
+    const job = cardAutoFixJobHandlers[0];
+    if (job === undefined) throw new Error('no card cut job');
+    const wired = getNationalIdOcrProvider();
+    resetNationalIdOcrProvider();
+    try {
+      // Resolves: a throw would have the queue try again five times, and none of them could work.
+      await expect(job.handler({ fileId: newest(before).fileId })).resolves.toBeUndefined();
+    } finally {
+      setNationalIdOcrProvider(wired);
+    }
+    expect(asked).toHaveLength(askedBefore);
+    expect((await history(b.id, 'front')).versions).toHaveLength(before.versions.length);
   });
 });
 

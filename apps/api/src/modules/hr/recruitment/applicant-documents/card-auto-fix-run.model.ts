@@ -27,7 +27,7 @@ export interface CardAutoFixCounts {
 
 export interface CardAutoFixRunDoc extends BaseDocFields {
   status: CardAutoFixRunStatus;
-  stopReason: 'byUser' | 'readerDown' | null;
+  stopReason: 'byUser' | 'readerDown' | 'readerNotSetUp' | null;
   /** Card images there were when the run started: progress needs a denominator that holds still. */
   total: number;
   /** The file group the walk got to. Files are walked by group, so a new version never comes round twice. */
@@ -58,7 +58,11 @@ const countsSchema = new Schema<CardAutoFixCounts>(
 const runSchema = new Schema<CardAutoFixRunDoc>(
   {
     status: { type: String, enum: CARD_AUTO_FIX_RUN_STATUSES, required: true },
-    stopReason: { type: String, enum: ['byUser', 'readerDown', null], default: null },
+    stopReason: {
+      type: String,
+      enum: ['byUser', 'readerDown', 'readerNotSetUp', null],
+      default: null,
+    },
     total: { type: Number, required: true },
     cursor: { type: Schema.Types.ObjectId, default: null },
     counts: { type: countsSchema, required: true, default: () => ({}) },

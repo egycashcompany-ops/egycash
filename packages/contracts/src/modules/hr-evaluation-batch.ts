@@ -18,7 +18,12 @@ import {
   zod3CoercedNumber,
   zod3Number,
 } from '../common/zod-compat.js';
-import { NationalIdSchema, objectId, PaginationQuerySchema, type LocalizedString } from '../common/index.js';
+import {
+  NationalIdSchema,
+  objectId,
+  PaginationQuerySchema,
+  type LocalizedString,
+} from '../common/index.js';
 import { type ActorSnapshotDto } from '../platform/directory.js';
 import {
   BulkRequestBaseSchema,

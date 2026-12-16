@@ -49,11 +49,14 @@ const fn = (name: string): string => {
   return end === -1 ? rest : rest.slice(0, end);
 };
 
-const withPackage = (over: Partial<BatchPackageDto>): { code: string; package: BatchPackageDto } => ({
+const withPackage = (
+  over: Partial<BatchPackageDto>,
+): { code: string; package: BatchPackageDto } => ({
   code: 'SEC-2026-000007',
   package: {
     status: 'ready',
     listPdfFileId: null,
+    cardsPdfFileId: null,
     archiveFileId: null,
     archiveFileIds: [],
     attachmentCount: 0,
@@ -100,9 +103,55 @@ describe('the package buttons save the file', () => {
 
   it('offers one PDF and one ZIP, under the two names they always had', () => {
     expect(packageFiles(withPackage({ listPdfFileId: 'l1', archiveFileIds: ['z1'] }))).toEqual([
-      { id: 'l1', label: 'batches.package.list', filename: 'SEC-2026-000007-list.pdf', part: 1, total: 1 },
-      { id: 'z1', label: 'batches.package.archive', filename: 'SEC-2026-000007.zip', part: 1, total: 1 },
+      {
+        id: 'l1',
+        label: 'batches.package.list',
+        filename: 'SEC-2026-000007-list.pdf',
+        part: 1,
+        total: 1,
+      },
+      {
+        id: 'z1',
+        label: 'batches.package.archive',
+        filename: 'SEC-2026-000007.zip',
+        part: 1,
+        total: 1,
+      },
     ]);
+  });
+
+  // Owner, 2026-12-16: «separate the pdf … with names only (كشف) and the another pdf has the
+  // applicant id card».
+  it('offers the ID cards as their own PDF, between the list and the ZIP', () => {
+    const files = packageFiles(
+      withPackage({ listPdfFileId: 'l1', cardsPdfFileId: 'c1', archiveFileIds: ['z1'] }),
+    );
+    expect(files).toEqual([
+      {
+        id: 'l1',
+        label: 'batches.package.list',
+        filename: 'SEC-2026-000007-list.pdf',
+        part: 1,
+        total: 1,
+      },
+      {
+        id: 'c1',
+        label: 'batches.package.cards',
+        filename: 'SEC-2026-000007-cards.pdf',
+        part: 1,
+        total: 1,
+      },
+      {
+        id: 'z1',
+        label: 'batches.package.archive',
+        filename: 'SEC-2026-000007.zip',
+        part: 1,
+        total: 1,
+      },
+    ]);
+    for (const locale of ['ar', 'en'] as const) {
+      expect(translate(locale, 'batches.package.cards'), locale).not.toBe('batches.package.cards');
+    }
   });
 
   it('gives every part of a ZIP too big for one file its own button; the list is still one PDF', () => {
@@ -170,7 +219,7 @@ describe('the viewing path keeps its tab, and opens it inside the press', () => 
 describe('the download helper the screen now uses', () => {
   it('reads the HR route, so no role needs the platform-wide file.download', () => {
     expect(APPLICANT_API).toContain(
-      "downloadBlob(`/hr/recruitment-files/${fileId}/content`, filename)",
+      'downloadBlob(`/hr/recruitment-files/${fileId}/content`, filename)',
     );
   });
 

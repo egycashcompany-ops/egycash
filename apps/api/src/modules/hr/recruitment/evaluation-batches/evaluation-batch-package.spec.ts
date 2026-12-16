@@ -7,7 +7,12 @@
 // for the columns it MUST carry and, just as importantly, for the ones it must NOT.
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
-import { buildListHtml, buildManifestCsv, type BatchCard } from './evaluation-batch-package';
+import {
+  CARDS_PER_PAGE,
+  buildCardsHtml,
+  buildListHtml,
+  buildManifestCsv,
+} from './evaluation-batch-package';
 import { packageDto } from './evaluation-batch.mapper';
 import { emptyPackage, type BatchItem, type EvaluationBatchDoc } from './evaluation-batch.model';
 
@@ -73,7 +78,9 @@ describe('evaluation batch package — manifest', () => {
   });
 
   it('leaves voided items out — they were retired before the package went out', () => {
-    const csv = buildManifestCsv(batch([item({ result: 'voided' }), item({ applicantCode: 'APP-2' })]));
+    const csv = buildManifestCsv(
+      batch([item({ result: 'voided' }), item({ applicantCode: 'APP-2' })]),
+    );
     const rows = csv.split('\r\n').slice(1);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toContain('"APP-2"');
@@ -104,22 +111,56 @@ describe('the security check form', () => {
     expect(html).toContain('dir="rtl"');
   });
 
-  it('gives every ID card its own page, in row order', () => {
-    const cards: BatchCard[] = [
-      { applicantCode: 'APP-1', applicantName: 'أحمد', images: [{ src: 'data:image/png;base64,AAA' }] },
-      { applicantCode: 'APP-2', applicantName: 'سارة', images: [{ src: 'data:image/png;base64,BBB' }] },
-    ];
-    const html = buildListHtml(batch([item({})]), branding, cards);
-    expect(html.match(/class="card-page"/g)).toHaveLength(2);
-    expect(html.indexOf('APP-1')).toBeLessThan(html.indexOf('APP-2'));
-    expect(html).toContain('page-break-before: always');
+  // Owner, 2026-12-16: «separate the pdf … with names only (كشف)».
+  it('is the names alone: no card in it', () => {
+    const html = buildListHtml(batch([item({})]), branding);
+    expect(html).not.toContain('class="card');
+    expect(html).not.toContain('<img');
+  });
+});
+
+// Owner, 2026-12-16: «in one page put like 5 on the left and 5 on the right only id cards and dont
+// put it on low quality i need it to be visiable».
+describe('the ID cards sheet', () => {
+  const cards = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ src: `https://pdf-asset.invalid/card-${i + 1}` }));
+
+  it('puts ten cards on a page, two columns of five, in list order', () => {
+    const html = buildCardsHtml(cards(23)) ?? '';
+    const pages = html.split('<section class="sheet">').slice(1);
+    expect(pages.map((page) => page.match(/class="cell"/g)?.length)).toEqual([10, 10, 3]);
+    expect(CARDS_PER_PAGE).toBe(10);
+    expect(html).toContain('grid-template-columns: repeat(2, 84mm)');
+    expect(html).toContain('grid-template-rows: repeat(5, 53mm)');
+    const order = [...html.matchAll(/card-(\d+)"/g)].map((m) => Number(m[1]));
+    expect(order).toEqual(Array.from({ length: 23 }, (_, i) => i + 1));
   });
 
-  it('names a member whose card is missing rather than shipping a shorter stack', () => {
-    const cards: BatchCard[] = [{ applicantCode: 'APP-1', applicantName: 'أحمد', images: [] }];
-    const html = buildListHtml(batch([item({})]), branding, cards);
-    expect(html).toContain('لا توجد صورة بطاقة مرفقة');
-    expect(html).toContain('APP-1');
+  it('fits five rows and two columns on an A4 page, each card nearly its real size', () => {
+    const html = buildCardsHtml(cards(1)) ?? '';
+    expect(html).toContain('size: A4 portrait; margin: 8mm');
+    // 297 − 2×8 = 281 mm of height for 5 × 53 + 4 × 3; 210 − 16 = 194 mm of width for 2 × 84 + 8.
+    expect(5 * 53 + 4 * 3).toBeLessThanOrEqual(297 - 2 * 8);
+    expect(2 * 84 + 8).toBeLessThanOrEqual(210 - 2 * 8);
+    // An ID card is 85.6 × 54 mm: the cell keeps its shape.
+    expect(Math.abs(84 / 53 - 85.6 / 54)).toBeLessThan(0.01);
+  });
+
+  it('is cards only: no name, no table, no header', () => {
+    const html = buildCardsHtml(cards(2)) ?? '';
+    expect(html).not.toContain('<table');
+    expect(html).not.toContain('<header');
+    expect(html.replace(/<style>[\s\S]*<\/style>/, '')).not.toMatch(/[؀-ۿ]/);
+  });
+
+  it('shows each whole card, never cut or stretched, and asks for the photo as it is stored', () => {
+    const html = buildCardsHtml(cards(1)) ?? '';
+    expect(html).toContain('object-fit: contain');
+    expect(html).toContain('<img class="card" src="https://pdf-asset.invalid/card-1"');
+  });
+
+  it('is nothing at all when nobody has a card on file', () => {
+    expect(buildCardsHtml([])).toBeNull();
   });
 });
 
@@ -172,8 +213,10 @@ describe('any other phase still gets a usable list', () => {
 
 describe('every form, whatever the phase', () => {
   it('escapes applicant-supplied text so a name can never inject markup', () => {
-    for (const doc of [batch([item({ applicantName: '<script>x</script>' })]),
-                       driving([item({ applicantName: '<script>x</script>' })])]) {
+    for (const doc of [
+      batch([item({ applicantName: '<script>x</script>' })]),
+      driving([item({ applicantName: '<script>x</script>' })]),
+    ]) {
       const html = buildListHtml(doc, branding);
       expect(html).not.toContain('<script>');
       expect(html).toContain('&lt;script&gt;');
@@ -191,18 +234,45 @@ describe('the package as the page receives it', () => {
   const archive = new Types.ObjectId();
 
   it('reads a package built before a ZIP could have parts as one PDF and one ZIP', () => {
-    const { archiveFileIds, omittedFiles, archiveFailed, ...old } = emptyPackage();
-    expect([archiveFileIds, omittedFiles, archiveFailed]).toEqual([[], [], false]);
-    const dto = packageDto({ ...old, status: 'ready', listPdfFileId: list, archiveFileId: archive });
+    const { archiveFileIds, omittedFiles, archiveFailed, cardsPdfFileId, ...old } = emptyPackage();
+    expect([archiveFileIds, omittedFiles, archiveFailed, cardsPdfFileId]).toEqual([
+      [],
+      [],
+      false,
+      null,
+    ]);
+    const dto = packageDto({
+      ...old,
+      status: 'ready',
+      listPdfFileId: list,
+      archiveFileId: archive,
+    });
     expect(dto).toMatchObject({
       listPdfFileId: String(list),
+      // Built before the cards had a PDF of their own: they are inside that list.
+      cardsPdfFileId: null,
       archiveFileIds: [String(archive)],
       omittedFiles: [],
       archiveFailed: false,
     });
   });
 
+  it('offers the cards sheet beside the list', () => {
+    const cards = new Types.ObjectId();
+    const dto = packageDto({
+      ...emptyPackage(),
+      status: 'ready',
+      listPdfFileId: list,
+      cardsPdfFileId: cards,
+    });
+    expect(dto).toMatchObject({ listPdfFileId: String(list), cardsPdfFileId: String(cards) });
+  });
+
   it('gives no file for a package that has none', () => {
-    expect(packageDto(emptyPackage())).toMatchObject({ listPdfFileId: null, archiveFileIds: [] });
+    expect(packageDto(emptyPackage())).toMatchObject({
+      listPdfFileId: null,
+      cardsPdfFileId: null,
+      archiveFileIds: [],
+    });
   });
 });

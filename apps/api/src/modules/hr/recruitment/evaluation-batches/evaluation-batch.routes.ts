@@ -20,6 +20,7 @@ import {
   addEvaluationBatchItems,
   addEvaluationBatchManualEntry,
   listEvaluationBatchManualEntryActivity,
+  listEvaluationBatchMissingCards,
   removeEvaluationBatchManualEntry,
   bulkEvaluationBatchItems,
   bulkEvaluationBatches,
@@ -78,7 +79,9 @@ const multipartSingle = (): RequestHandler => {
         return;
       }
       if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
-        next(new AppError(ErrorCodes.FILE_TOO_LARGE, 422, `File exceeds the ${RESULT_MAX_MB} MB cap`));
+        next(
+          new AppError(ErrorCodes.FILE_TOO_LARGE, 422, `File exceeds the ${RESULT_MAX_MB} MB cap`),
+        );
         return;
       }
       next(error);
@@ -120,6 +123,13 @@ export const buildEvaluationBatchesRouter = (): Router => {
     authenticate,
     validate({ params: EvaluationBatchIdParamSchema }),
     asyncHandler(getEvaluationBatch),
+  );
+  // «بيانات ناقصة» on a security check: who has no National-ID card front on file.
+  router.get(
+    '/:id/missing-cards',
+    authenticate,
+    validate({ params: EvaluationBatchIdParamSchema }),
+    asyncHandler(listEvaluationBatchMissingCards),
   );
   router.patch(
     '/:id',

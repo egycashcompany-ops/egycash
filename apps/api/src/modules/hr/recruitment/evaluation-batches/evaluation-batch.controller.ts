@@ -66,7 +66,12 @@ const binaryOf = (req: Request): UploadedBinary => {
       { field: 'body.file', code: 'REQUIRED', message: 'multipart field "file" is required' },
     ]);
   }
-  return { originalName: file.originalname, mime: file.mimetype, size: file.size, buffer: file.buffer };
+  return {
+    originalName: file.originalname,
+    mime: file.mimetype,
+    size: file.size,
+    buffer: file.buffer,
+  };
 };
 
 // ── Reads ───────────────────────────────────────────────────────────────────
@@ -151,7 +156,10 @@ export const removeEvaluationBatchItem = async (req: Request, res: Response): Pr
  * Form data on one member's item, not a workflow act: the candidate's stage does not move, so
  * this answers with the batch alone, like removing a member does.
  */
-export const setEvaluationBatchItemMotherName = async (req: Request, res: Response): Promise<void> => {
+export const setEvaluationBatchItemMotherName = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
   const ctx = authContext(req);
   const { body, params } = validated<SetBatchItemMotherName, never, ItemParam>(req);
   const scope = await batchManageScope(ctx, params.id);
@@ -174,7 +182,13 @@ export const setEvaluationBatchItemAddress = async (req: Request, res: Response)
   const { body, params } = validated<SetBatchItemAddress, never, ItemParam>(req);
   const scope = await batchManageScope(ctx, params.id);
   if (!hasPermission(ctx, 'applicant.edit')) throw new ForbiddenError();
-  const doc = await evaluationBatchService.setItemAddress(ctx, params.id, params.applicantId, body, scope);
+  const doc = await evaluationBatchService.setItemAddress(
+    ctx,
+    params.id,
+    params.applicantId,
+    body,
+    scope,
+  );
   ok(res, toEvaluationBatchDto(doc));
 };
 
@@ -205,10 +219,18 @@ export const addEvaluationBatchManualEntry = async (req: Request, res: Response)
   const scope = await batchManageScope(ctx, params.id);
   assertCanAddToList(ctx);
   const card = req.file === undefined ? null : binaryOf(req);
-  created(res, toEvaluationBatchDto(await evaluationBatchService.addManualEntry(ctx, params.id, body, card, scope)));
+  created(
+    res,
+    toEvaluationBatchDto(
+      await evaluationBatchService.addManualEntry(ctx, params.id, body, card, scope),
+    ),
+  );
 };
 
-export const removeEvaluationBatchManualEntry = async (req: Request, res: Response): Promise<void> => {
+export const removeEvaluationBatchManualEntry = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
   const ctx = authContext(req);
   const { body, params } = validated<RemoveBatchManualEntry, never, EntryParam>(req);
   const scope = await batchManageScope(ctx, params.id);
@@ -216,13 +238,33 @@ export const removeEvaluationBatchManualEntry = async (req: Request, res: Respon
   ok(
     res,
     toEvaluationBatchDto(
-      await evaluationBatchService.removeManualEntry(ctx, params.id, params.entryId, body.version, scope),
+      await evaluationBatchService.removeManualEntry(
+        ctx,
+        params.id,
+        params.entryId,
+        body.version,
+        scope,
+      ),
     ),
   );
 };
 
 /** «السجل» under the hand-added list: who added, removed or opened the card of whom, newest first. */
-export const listEvaluationBatchManualEntryActivity = async (req: Request, res: Response): Promise<void> => {
+/** «بيانات ناقصة»: the members with no National-ID card front on file. Read as the batch itself is. */
+export const listEvaluationBatchMissingCards = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const ctx = authContext(req);
+  const { params } = validated<never, never, IdParam>(req);
+  const scope = await batchViewScope(ctx, params.id);
+  ok(res, { applicantIds: await evaluationBatchService.membersWithoutCard(params.id, scope) });
+};
+
+export const listEvaluationBatchManualEntryActivity = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
   const ctx = authContext(req);
   const { params } = validated<never, never, IdParam>(req);
   const scope = await batchViewScope(ctx, params.id);
@@ -276,7 +318,12 @@ export const bulkEvaluationBatchItems = async (req: Request, res: Response): Pro
   const ctx = authContext(req);
   const { body, params } = validated<BulkBatchItems, never, IdParam>(req);
   const scope = await batchManageScope(ctx, params.id);
-  ok(res, await withBulkWorkflowEnvelope(ctx, () => evaluationBatchService.bulkItems(ctx, params.id, body, scope)));
+  ok(
+    res,
+    await withBulkWorkflowEnvelope(ctx, () =>
+      evaluationBatchService.bulkItems(ctx, params.id, body, scope),
+    ),
+  );
 };
 
 // ── Terminal ────────────────────────────────────────────────────────────────

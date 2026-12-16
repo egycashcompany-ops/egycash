@@ -14,8 +14,18 @@ export { type ApplicantSourceDoc } from './applicant-source.model';
 export {
   setNationalIdOcrProvider,
   resetNationalIdOcrProvider,
+  canCutNationalIdCards,
+  type CardCutResult,
   type NationalIdOcrProvider,
 } from './national-id-ocr';
+// Tidying a card photo on an applicant's file: cut out whole, stood upright, as its next version.
+export {
+  autoFixCardFile,
+  cardAutoFixJobHandlers,
+  CARD_AUTO_FIX_JOB,
+  queueCardAutoFix,
+  type CardAutoFixResult,
+} from './national-id-card-cut';
 export {
   setRequisitionValidator,
   resetRequisitionValidator,

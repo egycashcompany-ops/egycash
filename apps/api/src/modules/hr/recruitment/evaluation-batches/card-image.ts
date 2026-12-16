@@ -1,4 +1,4 @@
-// A card photo on its way into the printed list, at its full size and quality.
+// A card photo on its way into the printed cards sheet, at its full size and quality.
 //
 // WHY THE PDF WAS HUGE. Chromium copies an upright JPEG into a PDF byte for byte. A JPEG that
 // carries an EXIF rotation, which is what a phone writes when it is held upright, it decodes and
@@ -48,8 +48,10 @@ const readOrientation = (
   const order = jpeg.toString('latin1', tiff, tiff + 2);
   if (order !== 'II' && order !== 'MM') return null;
   const littleEndian = order === 'II';
-  const u16 = (at: number): number => (littleEndian ? jpeg.readUInt16LE(at) : jpeg.readUInt16BE(at));
-  const u32 = (at: number): number => (littleEndian ? jpeg.readUInt32LE(at) : jpeg.readUInt32BE(at));
+  const u16 = (at: number): number =>
+    littleEndian ? jpeg.readUInt16LE(at) : jpeg.readUInt16BE(at);
+  const u32 = (at: number): number =>
+    littleEndian ? jpeg.readUInt32LE(at) : jpeg.readUInt32BE(at);
   const directory = tiff + u32(tiff + 4);
   if (directory + 2 > end) return null;
   for (let i = 0; i < u16(directory); i += 1) {
@@ -141,16 +143,14 @@ const turnMatrix = (orientation: number, w: number, h: number): string => {
   }
 };
 
-/** The tallest a card prints, as a share of the page. Shared by the CSS and by the turned `<svg>`. */
-export const CARD_MAX_HEIGHT = '44vh';
-
-/** The markup of one card image: the same box, the same way up, turned or not. */
+/**
+ * The markup of one card image: it fills its cell on the cards sheet, the whole picture shown and
+ * the same way up, turned or not. An `<img>` is fitted by `object-fit: contain`; the turned `<svg>`
+ * fits its picture by itself (its viewBox, centred and never cut).
+ */
 export const cardImageHtml = (image: CardImage): string => {
   if (image.turn === undefined) return `<img class="card" src="${image.src}" alt="" />`;
   const { width, height, orientation } = image.turn;
   const [w, h] = orientation >= 5 ? [height, width] : [width, height];
-  // An <svg> does not size itself by its picture the way an <img> does, so the same three limits
-  // (its own size, the page width, the card height) are written out for it.
-  const box = `width:min(100%, ${w}px, calc(${CARD_MAX_HEIGHT} * ${w / h}));height:auto;aspect-ratio:${w} / ${h}`;
-  return `<svg class="card" viewBox="0 0 ${w} ${h}" style="${box}"><image href="${image.src}" width="${width}" height="${height}" transform="matrix(${turnMatrix(orientation, width, height)})" /></svg>`;
+  return `<svg class="card" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet"><image href="${image.src}" width="${width}" height="${height}" transform="matrix(${turnMatrix(orientation, width, height)})" /></svg>`;
 };

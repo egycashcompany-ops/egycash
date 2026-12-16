@@ -206,6 +206,7 @@ The service listens on `http://127.0.0.1:8099`.
 | `POST /jobs` | the same body; answers `202` with a `jobId` at once |
 | `GET /jobs/<id>`, `GET /jobs/<id>/events` | a job's state, or its changes as server-sent events |
 | `POST /read` | any document as plain lines of text: `{"imageBase64"}` |
+| `POST /cut` | one card photo, cut out whole and stood upright, found by its printed design: `{"imageBase64", "side"}`; add `"returnPortrait": true` for the holder's photo from a front (`portraitBase64`) |
 | `POST /diagnose` | field-box geometry only, no card text |
 | `POST /trace` | an HTML page showing every step of one read, with the card's images (debugging) |
 | `GET /readers` | the Readers website |
@@ -340,6 +341,7 @@ fixtures/synthetic/          generated sample cards used by the tests
 | `lexicon.py`, `governorates.py` | Arabic name, address and governorate lists |
 | `postprocess.py` | per-field cleanup (dates, digits, broken words) |
 | `portrait.py` | cuts out the holder's photo |
+| `carddesign.py`, `cardcut.py` | `/cut`: finds the card by its print (`profiles/designs/`), turns it upright, cuts it out with a thin strip |
 | `document.py` | general document reading for `/read` |
 | `verdict.py` | the `match` / `not_match` / `unreadable` answer |
 

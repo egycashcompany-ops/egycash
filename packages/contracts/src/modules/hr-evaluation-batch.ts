@@ -18,7 +18,12 @@ import {
   zod3CoercedNumber,
   zod3Number,
 } from '../common/zod-compat.js';
-import { NationalIdSchema, objectId, PaginationQuerySchema, type LocalizedString } from '../common/index.js';
+import {
+  NationalIdSchema,
+  objectId,
+  PaginationQuerySchema,
+  type LocalizedString,
+} from '../common/index.js';
 import { type ActorSnapshotDto } from '../platform/directory.js';
 import {
   BulkRequestBaseSchema,
@@ -259,7 +264,10 @@ export interface BatchDocumentDto {
  */
 export interface BatchPackageDto {
   status: BatchPackageStatus;
+  /** The official list: the names table. */
   listPdfFileId: string | null;
+  /** Security check only: the members' National-ID fronts, ten to a page. Null when none is on file. */
+  cardsPdfFileId: string | null;
   /** The first part of the export package. */
   archiveFileId: string | null;
   /** Every part of the export package, in order. One entry unless it was too big for one file. */
@@ -480,6 +488,14 @@ export interface BatchManualEntryDto {
 /** What the batch page's «السجل» shows: one act on the hand-added list, from the audit trail. */
 export const BATCH_MANUAL_ENTRY_ACTS = ['added', 'removed', 'cardViewed'] as const;
 export type BatchManualEntryAct = (typeof BATCH_MANUAL_ENTRY_ACTS)[number];
+
+/**
+ * The members of a security check with no National-ID card front on file: the cards sheet has no
+ * place for them, so «بيانات ناقصة» lists them with a button to upload one. Ids only.
+ */
+export interface BatchMissingCardsDto {
+  applicantIds: string[];
+}
 
 export interface BatchManualEntryActivityDto {
   id: string;

@@ -32,7 +32,7 @@ const withTyped = (options: readonly string[], value: string): string[] =>
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Field, Input, Select } from '../../../../../shared/ui/form';
 import { DataTable, type Column } from '../../../../../shared/ui/DataTable';
-import { EditIcon, EyeIcon, PlusIcon, TrashIcon } from '../../../../../shared/ui/icons';
+import { EditIcon, EyeIcon, PlusIcon, TrashIcon, UploadIcon } from '../../../../../shared/ui/icons';
 import { BulkActionBar } from '../../../../../shared/ui/BulkActionBar';
 import { useTableSelection } from '../../../../../shared/ui/useTableSelection';
 import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
@@ -41,12 +41,18 @@ import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { formatDate, formatDateTime, localized } from '../../../../../shared/lib/format';
 import { downloadRecruitmentFile, fileDownloadTicket } from '../../applicants/api/applicant-api';
 import { IdCardHoverIcon } from '../../applicants/components/IdCardHoverIcon';
-import { BatchItemBadge, BatchPackageBadge, BatchStatusBadge } from '../components/BatchStatusBadge';
+import { ReplaceCardInput } from '../../applicants/components/card-replace';
+import {
+  BatchItemBadge,
+  BatchPackageBadge,
+  BatchStatusBadge,
+} from '../components/BatchStatusBadge';
 import { GenerateBatchDialog } from '../components/GenerateBatchDialog';
 import { ManualEntryDialog } from '../components/ManualEntryDialog';
 import { ManualEntryActivity } from '../components/ManualEntryActivity';
 import { packageFiles } from '../lib/package-files';
 import {
+  useBatchMissingCards,
   useBulkBatchItems,
   useCancelEvaluationBatch,
   useCloseEvaluationBatch,
@@ -55,6 +61,7 @@ import {
   useIssueEvaluationBatch,
   useRemoveBatchItem,
   useRefreshManualEntryActivity,
+  useRefreshMissingCards,
   useRemoveBatchManualEntry,
   useRetryBatchPackage,
   useSetBatchItemAddress,
@@ -78,7 +85,9 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   const cancel = useCancelEvaluationBatch(id);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  const [reasonFor, setReasonFor] = useState<{ action: ReasonAction; applicantId?: string } | null>(null);
+  const [reasonFor, setReasonFor] = useState<{ action: ReasonAction; applicantId?: string } | null>(
+    null,
+  );
   /** Which package FILE is being fetched — the archive can be large, so the press has to show. */
   const [saving, setSaving] = useState<string | null>(null);
   // A GRADE ARRIVES WITH A DECISION, never on its own: the examiner's mark and the approval are
@@ -105,6 +114,12 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   const saveAddress = useSetBatchItemAddress(id);
   const [addressFor, setAddressFor] = useState<BatchItemDto | null>(null);
   const [address, setAddress] = useState({ line1: '', city: '', governorate: '' });
+  // «بيانات ناقصة» — and a member with no ID card front on file, whose card is uploaded from here to
+  // their folder (owner, 2026-12-16: «if someone dont have id card put it here too»). The server
+  // cuts it out and stands it upright as it does every new card.
+  const missingCards = useBatchMissingCards(id, isSecurityCheck);
+  const refreshMissingCards = useRefreshMissingCards(id);
+  const noCard = useMemo(() => new Set(missingCards.data?.applicantIds ?? []), [missingCards.data]);
   // Until the batch is issued its membership is open: more eligible applicants can join it.
   const [addOpen, setAddOpen] = useState(false);
   // «إضافة شخص للكشف» — somebody put on THIS security-check list by hand (never an applicant).
@@ -119,7 +134,10 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   const seesManualActivity = mayAddToList || mayViewManualCard || can('auditLog.view');
 
   const items = useMemo(() => batch?.items ?? [], [batch]);
-  const rowIds = useMemo(() => items.filter((i) => i.result !== 'voided').map((i) => i.applicantId), [items]);
+  const rowIds = useMemo(
+    () => items.filter((i) => i.result !== 'voided').map((i) => i.applicantId),
+    [items],
+  );
   const selection = useTableSelection(rowIds);
   const bulk = useBulkBatchItems(id, () => {
     selection.clear();
@@ -128,7 +146,8 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   });
 
   if (isLoading) return <LoadingState />;
-  if (isError || batch === undefined) return <ErrorState error={error} onRetry={() => void refetch()} />;
+  if (isError || batch === undefined)
+    return <ErrorState error={error} onRetry={() => void refetch()} />;
 
   const isDraft = batch.status === 'draft';
   const isIssued = batch.status === 'issued';
@@ -195,7 +214,11 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
           reason: reason.trim(),
         });
       } else {
-        await bulk.mutateAsync({ action: pending.action, ids: selection.ids, reason: reason.trim() });
+        await bulk.mutateAsync({
+          action: pending.action,
+          ids: selection.ids,
+          reason: reason.trim(),
+        });
       }
       setReasonFor(null);
       setReason('');
@@ -219,7 +242,9 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
         body: { motherName: value, version: batch.version },
       });
       // An issued batch already has its list printed; the server queues it to be built again.
-      toast.success(t(isIssued ? 'batches.motherName.savedRebuilding' : 'batches.motherName.saved'));
+      toast.success(
+        t(isIssued ? 'batches.motherName.savedRebuilding' : 'batches.motherName.saved'),
+      );
       setMotherNameFor(null);
     } catch {
       // surfaced globally
@@ -228,14 +253,21 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
 
   /**
    * Members whose form would print with a blank the receiving body needs: no address, and — on
-   * the security check — no mother's name. Shown above the list so HR fixes them before printing.
+   * the security check — no mother's name, or no ID card for the cards sheet. Shown above the list
+   * so HR fixes them before printing.
    */
-  const blank = (v: string | null | undefined): boolean => v === null || v === undefined || v.trim() === '';
+  const blank = (v: string | null | undefined): boolean =>
+    v === null || v === undefined || v.trim() === '';
   const incomplete = isSecurityCheck
     ? items
         .filter((i) => i.result !== 'voided')
-        .map((i) => ({ item: i, noAddress: blank(i.address), noMother: blank(i.motherName) }))
-        .filter((r) => r.noAddress || r.noMother)
+        .map((i) => ({
+          item: i,
+          noAddress: blank(i.address),
+          noMother: blank(i.motherName),
+          noIdCard: noCard.has(i.applicantId),
+        }))
+        .filter((r) => r.noAddress || r.noMother || r.noIdCard)
     : [];
 
   const openAddress = (item: BatchItemDto): void => {
@@ -251,7 +283,11 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
       await saveAddress.mutateAsync({
         applicantId: target.applicantId,
         body: {
-          address: { line1: address.line1.trim(), city: address.city.trim(), governorate: address.governorate.trim() },
+          address: {
+            line1: address.line1.trim(),
+            city: address.city.trim(),
+            governorate: address.governorate.trim(),
+          },
           version: batch.version,
         },
       });
@@ -314,8 +350,16 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
           },
         ]
       : []),
-    { key: 'position', header: t('batches.columns.position'), render: (i) => i.placementLabel.position ?? '—' },
-    { key: 'result', header: t('batches.columns.result'), render: (i) => <BatchItemBadge result={i.result} /> },
+    {
+      key: 'position',
+      header: t('batches.columns.position'),
+      render: (i) => i.placementLabel.position ?? '—',
+    },
+    {
+      key: 'result',
+      header: t('batches.columns.result'),
+      render: (i) => <BatchItemBadge result={i.result} />,
+    },
     ...(isDrivingTest
       ? [
           {
@@ -336,7 +380,9 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => void removeItem.mutateAsync({ applicantId: i.applicantId, version: batch.version })}
+              onClick={() =>
+                void removeItem.mutateAsync({ applicantId: i.applicantId, version: batch.version })
+              }
             >
               {t('batches.actions.remove')}
             </Button>
@@ -455,7 +501,9 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
               </div>
               <div>
                 <dt className="text-xs text-slate-500">{t('batches.columns.sentAt')}</dt>
-                <dd className="mt-1">{batch.sentAt === null ? '—' : formatDate(batch.sentAt, locale)}</dd>
+                <dd className="mt-1">
+                  {batch.sentAt === null ? '—' : formatDate(batch.sentAt, locale)}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs text-slate-500">{t('batches.columns.returnedAt')}</dt>
@@ -491,12 +539,22 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                   <Button
                     size="sm"
                     variant={batch.package.status === 'failed' ? 'primary' : 'secondary'}
-                    loading={retry.isPending || batch.package.status === 'queued' || batch.package.status === 'building'}
+                    loading={
+                      retry.isPending ||
+                      batch.package.status === 'queued' ||
+                      batch.package.status === 'building'
+                    }
                     onClick={() =>
-                      void retry.mutateAsync().then(() => toast.success(t('batches.package.refreshing')))
+                      void retry
+                        .mutateAsync()
+                        .then(() => toast.success(t('batches.package.refreshing')))
                     }
                   >
-                    {t(batch.package.status === 'failed' ? 'batches.package.retry' : 'batches.package.refresh')}
+                    {t(
+                      batch.package.status === 'failed'
+                        ? 'batches.package.retry'
+                        : 'batches.package.refresh',
+                    )}
                   </Button>
                 )
               }
@@ -514,7 +572,11 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                   >
                     {file.total === 1
                       ? t(file.label)
-                      : t('batches.package.part', { name: t(file.label), n: file.part, total: file.total })}
+                      : t('batches.package.part', {
+                          name: t(file.label),
+                          n: file.part,
+                          total: file.total,
+                        })}
                   </Button>
                 ))}
                 <span className="text-xs text-slate-500">
@@ -527,7 +589,9 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                 </p>
               )}
               {batch.package.error !== null && (
-                <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">{batch.package.error}</p>
+                <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
+                  {batch.package.error}
+                </p>
               )}
               {batch.package.omittedFiles.length > 0 && (
                 <div className="mt-2 text-sm text-amber-600 dark:text-amber-400">
@@ -559,7 +623,11 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                       className="hidden"
                       onChange={(e) => void onPickResult(e.target.files?.[0])}
                     />
-                    <Button size="sm" loading={uploadResult.isPending} onClick={() => fileInput.current?.click()}>
+                    <Button
+                      size="sm"
+                      loading={uploadResult.isPending}
+                      onClick={() => fileInput.current?.click()}
+                    >
                       {t('batches.results.upload')}
                     </Button>
                   </>
@@ -574,10 +642,16 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                   {batch.returnedDocuments.map((d) => (
                     <li key={d.fileId} className="flex items-center justify-between gap-2 py-2">
                       <div>
-                        <button type="button" className="text-sm hover:underline" onClick={() => void openFile(d.fileId)}>
+                        <button
+                          type="button"
+                          className="text-sm hover:underline"
+                          onClick={() => void openFile(d.fileId)}
+                        >
                           {d.fileName}
                         </button>
-                        <p className="text-xs text-slate-500">{formatDateTime(d.uploadedAt, locale)}</p>
+                        <p className="text-xs text-slate-500">
+                          {formatDateTime(d.uploadedAt, locale)}
+                        </p>
                       </div>
                       {d.note !== null && <span className="text-xs text-slate-500">{d.note}</span>}
                     </li>
@@ -592,13 +666,21 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
           <Card>
             <CardHeader
               title={t('batches.incomplete.title', { n: incomplete.length })}
-              description={t(isDraft ? 'batches.incomplete.hintDraft' : 'batches.incomplete.hintIssued')}
+              description={t(
+                isDraft ? 'batches.incomplete.hintDraft' : 'batches.incomplete.hintIssued',
+              )}
             />
             <CardBody>
               <ul className="divide-y divide-amber-200/60 rounded-xl border border-amber-300 bg-amber-50/60 dark:divide-amber-900 dark:border-amber-800 dark:bg-amber-950/30">
-                {incomplete.map(({ item, noAddress, noMother }) => (
-                  <li key={item.applicantId} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-                    <Link to={`/applicants/${item.applicantId}`} className="font-medium hover:underline">
+                {incomplete.map(({ item, noAddress, noMother, noIdCard }) => (
+                  <li
+                    key={item.applicantId}
+                    className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm"
+                  >
+                    <Link
+                      to={`/applicants/${item.applicantId}`}
+                      className="font-medium hover:underline"
+                    >
                       {item.applicantName || item.applicantCode}
                     </Link>
                     {noAddress && (
@@ -611,7 +693,28 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                         {t('batches.incomplete.noMother')}
                       </span>
                     )}
+                    {noIdCard && (
+                      <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-900 dark:text-amber-100">
+                        {t('batches.incomplete.noIdCard')}
+                      </span>
+                    )}
                     <span className="ms-auto flex gap-1">
+                      {noIdCard && (
+                        <Can permission="applicantDocument.review">
+                          <ReplaceCardInput
+                            applicantId={item.applicantId}
+                            side="front"
+                            doneMessage={t('batches.incomplete.idCardUploaded')}
+                            onDone={refreshMissingCards}
+                            trigger={(pick, busy) => (
+                              <Button size="sm" variant="secondary" loading={busy} onClick={pick}>
+                                <UploadIcon className="h-4 w-4" />
+                                {t('batches.incomplete.uploadIdCard')}
+                              </Button>
+                            )}
+                          />
+                        </Can>
+                      )}
                       {noAddress && (
                         <Can permission="applicant.edit">
                           <Button size="sm" variant="secondary" onClick={() => openAddress(item)}>
@@ -683,18 +786,30 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                   <thead className="bg-slate-50 text-xs text-slate-500 dark:bg-slate-800/50 dark:text-slate-400">
                     <tr>
                       <th className="px-3 py-2 text-start font-medium">#</th>
-                      <th className="px-3 py-2 text-start font-medium">{t('batches.manual.name')}</th>
-                      <th className="px-3 py-2 text-start font-medium">{t('batches.columns.position')}</th>
-                      <th className="px-3 py-2 text-start font-medium">{t('batches.columns.nationalId')}</th>
-                      <th className="px-3 py-2 text-start font-medium">{t('batches.incomplete.line1')}</th>
-                      <th className="px-3 py-2 text-start font-medium">{t('batches.columns.motherName')}</th>
+                      <th className="px-3 py-2 text-start font-medium">
+                        {t('batches.manual.name')}
+                      </th>
+                      <th className="px-3 py-2 text-start font-medium">
+                        {t('batches.columns.position')}
+                      </th>
+                      <th className="px-3 py-2 text-start font-medium">
+                        {t('batches.columns.nationalId')}
+                      </th>
+                      <th className="px-3 py-2 text-start font-medium">
+                        {t('batches.incomplete.line1')}
+                      </th>
+                      <th className="px-3 py-2 text-start font-medium">
+                        {t('batches.columns.motherName')}
+                      </th>
                       <th className="px-3 py-2" />
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {batch.manualEntries.map((e, n) => (
                       <tr key={e.id}>
-                        <td className="px-3 py-2 tabular-nums text-slate-500">{batch.counts.total - batch.counts.voided + n + 1}</td>
+                        <td className="px-3 py-2 tabular-nums text-slate-500">
+                          {batch.counts.total - batch.counts.voided + n + 1}
+                        </td>
                         <td className="px-3 py-2 font-medium">
                           {e.name}
                           <span className="ms-2 inline-block whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-900/60 dark:text-sky-200">
@@ -702,7 +817,9 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                           </span>
                         </td>
                         <td className="px-3 py-2">{e.position ?? '—'}</td>
-                        <td className="px-3 py-2 font-mono text-xs" dir="ltr">{e.nationalIdMasked}</td>
+                        <td className="px-3 py-2 font-mono text-xs" dir="ltr">
+                          {e.nationalIdMasked}
+                        </td>
                         <td className="px-3 py-2">{e.address}</td>
                         <td className="px-3 py-2">{e.motherName}</td>
                         <td className="px-3 py-2">
@@ -727,10 +844,19 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                                 variant="ghost"
                                 title={t('batches.manual.remove')}
                                 aria-label={`${t('batches.manual.remove')} — ${e.name}`}
-                                loading={removeManual.isPending && removeManual.variables?.entryId === e.id}
+                                loading={
+                                  removeManual.isPending && removeManual.variables?.entryId === e.id
+                                }
                                 onClick={() => {
-                                  if (window.confirm(t('batches.manual.removeConfirm', { name: e.name }))) {
-                                    void removeManual.mutateAsync({ entryId: e.id, version: batch.version });
+                                  if (
+                                    window.confirm(
+                                      t('batches.manual.removeConfirm', { name: e.name }),
+                                    )
+                                  ) {
+                                    void removeManual.mutateAsync({
+                                      entryId: e.id,
+                                      version: batch.version,
+                                    });
                                   }
                                 }}
                               >
@@ -789,7 +915,11 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
             <Button variant="secondary" onClick={() => setAddressFor(null)}>
               {t('common.cancel')}
             </Button>
-            <Button loading={saveAddress.isPending} disabled={!addressReady} onClick={() => void submitAddress()}>
+            <Button
+              loading={saveAddress.isPending}
+              disabled={!addressReady}
+              onClick={() => void submitAddress()}
+            >
               {t('common.save')}
             </Button>
           </>
@@ -812,9 +942,13 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                 value={address.governorate}
                 options={withTyped(GOVERNORATE_NAMES, address.governorate)}
                 onChange={(governorate) =>
-                  setAddress((a) => (governorate === a.governorate ? a : { ...a, governorate, city: '' }))
+                  setAddress((a) =>
+                    governorate === a.governorate ? a : { ...a, governorate, city: '' },
+                  )
                 }
-                onCreate={(typed) => setAddress((a) => ({ ...a, governorate: typed.trim(), city: '' }))}
+                onCreate={(typed) =>
+                  setAddress((a) => ({ ...a, governorate: typed.trim(), city: '' }))
+                }
                 createLabel={(typed) => t('batches.incomplete.addPlace', { name: typed })}
                 placeholder={t('applicants.form.selectGovernorate')}
                 emptyText={t('common.noResults')}
@@ -824,7 +958,9 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
             <Field
               label={t('batches.incomplete.city')}
               required
-              hint={address.governorate === '' ? t('applicants.form.cityNeedsGovernorate') : undefined}
+              hint={
+                address.governorate === '' ? t('applicants.form.cityNeedsGovernorate') : undefined
+              }
             >
               <Combobox
                 id="batch-address-city"
@@ -866,7 +1002,11 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
         }
       >
         <Field label={t('batches.columns.motherName')}>
-          <Input value={motherName} maxLength={200} onChange={(e) => setMotherName(e.target.value)} />
+          <Input
+            value={motherName}
+            maxLength={200}
+            onChange={(e) => setMotherName(e.target.value)}
+          />
         </Field>
       </Dialog>
 

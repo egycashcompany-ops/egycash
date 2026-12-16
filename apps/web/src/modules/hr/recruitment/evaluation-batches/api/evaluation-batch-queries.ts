@@ -104,12 +104,18 @@ export const useCreateEvaluationBatch = () => {
 
 export const useUpdateEvaluationBatch = (id: string) => {
   const seed = useSeedBatch();
-  return useMutation({ mutationFn: (body: UpdateEvaluationBatch) => api.updateEvaluationBatch(id, body), onSuccess: seed });
+  return useMutation({
+    mutationFn: (body: UpdateEvaluationBatch) => api.updateEvaluationBatch(id, body),
+    onSuccess: seed,
+  });
 };
 
 export const useAddBatchItems = (id: string) => {
   const seed = useSeedBatch();
-  return useMutation({ mutationFn: (body: AddBatchItems) => api.addBatchItems(id, body), onSuccess: seed });
+  return useMutation({
+    mutationFn: (body: AddBatchItems) => api.addBatchItems(id, body),
+    onSuccess: seed,
+  });
 };
 
 export const useRemoveBatchItem = (id: string) => {
@@ -147,7 +153,10 @@ export const useSetBatchItemAddress = (id: string) => {
 
 export const useIssueEvaluationBatch = (id: string) => {
   const seed = useSeedBatch();
-  return useMutation({ mutationFn: (body: IssueEvaluationBatch) => api.issueEvaluationBatch(id, body), onSuccess: seed });
+  return useMutation({
+    mutationFn: (body: IssueEvaluationBatch) => api.issueEvaluationBatch(id, body),
+    onSuccess: seed,
+  });
 };
 
 export const useRetryBatchPackage = (id: string) => {
@@ -200,12 +209,18 @@ export const useVoidBatchItem = (id: string) => {
 
 export const useCloseEvaluationBatch = (id: string) => {
   const seed = useSeedBatch();
-  return useMutation({ mutationFn: (body: CloseEvaluationBatch) => api.closeEvaluationBatch(id, body), onSuccess: seed });
+  return useMutation({
+    mutationFn: (body: CloseEvaluationBatch) => api.closeEvaluationBatch(id, body),
+    onSuccess: seed,
+  });
 };
 
 export const useCancelEvaluationBatch = (id: string) => {
   const seed = useSeedBatch();
-  return useMutation({ mutationFn: (body: CancelEvaluationBatch) => api.cancelEvaluationBatch(id, body), onSuccess: seed });
+  return useMutation({
+    mutationFn: (body: CancelEvaluationBatch) => api.cancelEvaluationBatch(id, body),
+    onSuccess: seed,
+  });
 };
 
 /** Bulk decide/void items inside one batch (RW10/RW17) — partial-success envelope. */
@@ -224,6 +239,22 @@ export const useBulkEvaluationBatches = (onApplied?: () => void) =>
     applyResult: (qc, result) => applyBulkWorkflowResult(qc, FEATURE, result),
     ...(onApplied === undefined ? {} : { onApplied }),
   });
+
+const missingCardsKey = (id: string) => [MODULE, FEATURE, id, 'missingCards'] as const;
+
+/** Who on a security check has no ID card front on file — asked only on a security check. */
+export const useBatchMissingCards = (id: string, enabled: boolean) =>
+  useQuery({
+    queryKey: missingCardsKey(id),
+    queryFn: () => api.getBatchMissingCards(id),
+    enabled: enabled && id !== '',
+  });
+
+/** Ask again after a card was uploaded from «بيانات ناقصة». */
+export const useRefreshMissingCards = (id: string) => {
+  const qc = useQueryClient();
+  return () => void qc.invalidateQueries({ queryKey: missingCardsKey(id) });
+};
 
 const manualActivityKey = (id: string) => [MODULE, FEATURE, id, 'manualEntryActivity'] as const;
 

@@ -200,6 +200,29 @@ class CardAutoFixRunService {
     // Stopped, finished, or another job is on it.
     if (run === null) return;
 
+    // The app has a reader (it let the run start) and this worker does not: `NATIONAL_ID_OCR_URL`
+    // is missing on the worker. Asking again cannot change that, so the run stops at once, before
+    // any card, and says why — rather than «the reader stopped answering», which sends people to
+    // a reader that is fine.
+    if (!canCutNationalIdCards()) {
+      await CardAutoFixRunModel.updateOne(
+        { _id: run._id, status: 'running' },
+        {
+          $set: {
+            status: 'stopped',
+            stopReason: 'readerNotSetUp',
+            finishedAt: new Date(),
+            leaseUntil: null,
+          },
+        },
+      );
+      logger.error(
+        { runId },
+        'national-id card run: this worker has no card reader — set NATIONAL_ID_OCR_URL on the worker; the run is stopped',
+      );
+      return;
+    }
+
     const categoryId = await resolveNationalIdCardCategoryId();
     const page = await fileService.liveFileIdsInCategory({
       ...walked(categoryId),

@@ -599,7 +599,7 @@ which is the default everywhere.
    `/spikes/national-id-ocr`, **Builder** = Dockerfile, **Dockerfile Path** = `Dockerfile`,
    **Watch Paths** = `/spikes/national-id-ocr/**` (a push that changes nothing there does not
    rebuild it), restart On Failure with 10 retries. **No public domain** — the card images are
-   personal data and only the api needs to reach it.
+   personal data and only the api and the worker need to reach it.
 
    > **Set the Root Directory, not only a Dockerfile Path.** The Dockerfile copies
    > `requirements.txt`, `src/`, `profiles/` and the rest from its own folder, so that folder has to
@@ -618,14 +618,21 @@ which is the default everywhere.
    | `OCR_PRELOAD` | `1` (loads the model at boot instead of on a recruiter's first scan) |
    | `OCR_LAYOUT_PROFILE` | *leave unset.* The image already defaults to `/app/profiles/egypt-nid.json`, the geometry measured from a real card. Set it only to point at your own calibration — and note the file must exist in the container, because a profile that fails to load raises at start rather than falling back silently. |
 
-3. Point the **app** service at it — this is the only variable the platform itself needs:
+3. Point **both** the app and the worker at it. The app reads a card while HR or the applicant
+   waits; the **worker** cuts card photos out and turns them upright, both a few seconds after a
+   card is filed and in «إصلاح صور البطاقات» on the applicant documents page — set the variables in
+   the shared env group, or on both services:
 
    | Variable | Value |
    |---|---|
    | `NATIONAL_ID_OCR_URL` | `http://nid-ocr.railway.internal:8099` — the host is the service's **private networking endpoint** (Settings → Networking), not its name: production's `OCR` answers at `nid-ocr` |
    | `NATIONAL_ID_OCR_TIMEOUT_MS` | `20000` (default; raise only if the service runs cold) |
+   | `NATIONAL_ID_OCR_ACCESS_CODE` | only when the sidecar has `OCR_ACCESS_CODE` set: the same code |
 
-   The **worker** needs neither — OCR runs on the request path, not in a queue.
+   > **A worker without `NATIONAL_ID_OCR_URL`** cuts nothing while the app still offers it: a new
+   > card stays as it was uploaded, and «إصلاح صور البطاقات» stops at once with «خدمة المهام الخلفية
+   > غير مربوطة بقارئ البطاقات». The worker's log says so at boot. Set the variable on the worker,
+   > redeploy it, and press «متابعة» in that window: the run carries on where it stopped.
 
 Sizing: the image carries the recognition weights and PaddlePaddle, so give the service more
 memory than the api (it holds the model resident) and expect a slow first boot while it loads.

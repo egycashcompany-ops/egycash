@@ -29,7 +29,11 @@ export const registerNationalIdOcrProvider = (): void => {
   if (registered) return;
   const baseUrl = env.NATIONAL_ID_OCR_URL;
   if (baseUrl === undefined || baseUrl === '') {
-    logger.info('national-id OCR: no NATIONAL_ID_OCR_URL — staying on the null stub');
+    // Said in BOTH processes: on the worker it is why no card photo is ever cut there, even when the
+    // app has a reader (docs/09-guides/railway-deployment.md §6).
+    logger.info(
+      'national-id OCR: no NATIONAL_ID_OCR_URL — this process neither reads nor cuts ID cards (null stub)',
+    );
     return;
   }
   registered = true;

@@ -919,8 +919,11 @@ export type CardAutoFixRunStatus = (typeof CARD_AUTO_FIX_RUN_STATUSES)[number];
 export interface CardAutoFixRunDto {
   id: string;
   status: CardAutoFixRunStatus;
-  /** Why a stopped run stopped: somebody pressed stop, or the reader stopped answering. */
-  stopReason: 'byUser' | 'readerDown' | null;
+  /**
+   * Why a stopped run stopped: somebody pressed stop, the reader stopped answering, or the worker
+   * that runs it has no reader set up at all (`NATIONAL_ID_OCR_URL` on the worker).
+   */
+  stopReason: 'byUser' | 'readerDown' | 'readerNotSetUp' | null;
   startedAt: string;
   startedByName: string | null;
   finishedAt: string | null;

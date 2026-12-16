@@ -347,6 +347,16 @@ export const cardAutoFixJobHandlers = [
         logger.error({ data }, 'national-id card cut: job without a file id');
         return;
       }
+      // The app queued it because IT has a reader; this worker has none (`NATIONAL_ID_OCR_URL` is
+      // not set on it). Trying again cannot help, so say so once and leave the photo as it came —
+      // «إصلاح صور البطاقات» tidies it once the worker is set up.
+      if (!canCutNationalIdCards()) {
+        logger.error(
+          { fileId },
+          'national-id card cut: this worker has no card reader — set NATIONAL_ID_OCR_URL on the worker; the card stays as it came',
+        );
+        return;
+      }
       const result = await autoFixCardFile({ fileId, actor: null, skipIfDoneBefore: true });
       // The reader did not answer: thrown, so the queue tries again a little later. After the last
       // try the photo simply stays as it came — the run over every card can tidy it another day.

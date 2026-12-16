@@ -8,9 +8,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
 import {
   maskNationalId,
+  nationalIdCardTag,
   platformPermissions,
   SettingKeys,
   type BatchManualEntryActivityDto,
+  type BatchMissingCardsDto,
   type AuditAction,
   type ApplicantDto,
   type BatchCandidateDto,
@@ -91,7 +93,9 @@ const sourceId = async (): Promise<string> => {
     .get('/api/v1/hr/applicant-sources')
     .query({ pageSize: 50 })
     .set('Authorization', `Bearer ${adminToken}`);
-  const found = (res.body as { data: { id: string; key: string }[] }).data.find((s) => s.key === 'internalHr');
+  const found = (res.body as { data: { id: string; key: string }[] }).data.find(
+    (s) => s.key === 'internalHr',
+  );
   if (found === undefined) throw new Error('internalHr source not seeded');
   return found.id;
 };
@@ -111,7 +115,9 @@ const stageId = async (key: string): Promise<string> => {
     .get('/api/v1/hr/interview-stages')
     .query({ pageSize: 50 })
     .set('Authorization', `Bearer ${adminToken}`);
-  const found = (res.body as { data: { id: string; key: string }[] }).data.find((s) => s.key === key);
+  const found = (res.body as { data: { id: string; key: string }[] }).data.find(
+    (s) => s.key === key,
+  );
   if (found === undefined) throw new Error(`stage ${key} not seeded`);
   return found.id;
 };
@@ -239,14 +245,20 @@ beforeAll(async () => {
 
   // RW7 — a company doctor sees the medical phase only; the security batch must stay closed to them.
   const medicRole = await rbacService.createRole(
-    { name: { en: 'Doctor', ar: 'طبيب' }, permissionKeys: ['medicalCheck.view', 'medicalCheck.manage'] },
+    {
+      name: { en: 'Doctor', ar: 'طبيب' },
+      permissionKeys: ['medicalCheck.view', 'medicalCheck.manage'],
+    },
     adminId,
   );
   const medicId = await mkUser('doctor@ecms.local');
   await rbacService.ensureAssignment(medicId, String(medicRole._id), 'organization');
 
   const panelRole = await rbacService.createRole(
-    { name: { en: 'Interviewer', ar: 'مُحاور' }, permissionKeys: ['interview.view', 'interview.evaluate'] },
+    {
+      name: { en: 'Interviewer', ar: 'مُحاور' },
+      permissionKeys: ['interview.view', 'interview.evaluate'],
+    },
     adminId,
   );
   interviewerId = await mkUser('interviewer@ecms.local');
@@ -302,7 +314,9 @@ describe('batch candidates', () => {
       .get('/api/v1/hr/evaluation-batches/candidates')
       .query({ phaseId: phase.id })
       .set('Authorization', `Bearer ${adminToken}`);
-    expect((after.body.data as BatchCandidateDto[]).map((c) => c.applicantId)).not.toContain(applicant.id);
+    expect((after.body.data as BatchCandidateDto[]).map((c) => c.applicantId)).not.toContain(
+      applicant.id,
+    );
   });
 
   it('lists the newest applicant first, and only the days asked for', async () => {
@@ -329,8 +343,12 @@ describe('batch candidates', () => {
       createdTo: new Date(Date.now() + hour).toISOString(),
     });
     expect(now).toEqual(expect.arrayContaining([older.id, newer.id]));
-    expect(await candidates({ createdTo: new Date(Date.now() - 365 * 24 * hour).toISOString() })).not.toContain(newer.id);
-    expect(await candidates({ createdFrom: new Date(Date.now() + 24 * hour).toISOString() })).toEqual([]);
+    expect(
+      await candidates({ createdTo: new Date(Date.now() - 365 * 24 * hour).toISOString() }),
+    ).not.toContain(newer.id);
+    expect(
+      await candidates({ createdFrom: new Date(Date.now() + 24 * hour).toISOString() }),
+    ).toEqual([]);
   });
 
   it('refuses a phase the caller cannot manage (RW7)', async () => {
@@ -350,7 +368,13 @@ describe('drafting a batch', () => {
 
     expect(batch.code).toMatch(/^SEC-\d{4}-\d{6}$/);
     expect(batch.status).toBe('draft');
-    expect(batch.counts).toMatchObject({ total: 1, pending: 1, approved: 0, rejected: 0, voided: 0 });
+    expect(batch.counts).toMatchObject({
+      total: 1,
+      pending: 1,
+      approved: 0,
+      rejected: 0,
+      voided: 0,
+    });
     const item = batch.items[0]!;
     expect(item.applicantId).toBe(applicant.id);
     // I1 — the item drives the applicant's ordinary evaluation record, it does not replace it.
@@ -519,7 +543,9 @@ describe("the security form's mother's name", () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ version: mutated<EvaluationBatchDto>(approved).version });
     expect(closed.status).toBe(200);
-    expect((await setMotherName(closed.body.data as EvaluationBatchDto, member.id, 'سعاد محمود')).status).toBe(422);
+    expect(
+      (await setMotherName(closed.body.data as EvaluationBatchDto, member.id, 'سعاد محمود')).status,
+    ).toBe(422);
   });
 
   it('fills a blank from the applicant at issue, and never replaces one typed on the record', async () => {
@@ -604,7 +630,9 @@ describe('returning results and deciding items (RW8c)', () => {
     expect(body.workflow.applicantId).toBe(applicant.id);
     expect(body.workflow.applicantStatus).toBe('new');
     expect(body.timeline.produced.map((e) => e.type)).toContain('evaluationDecided');
-    expect(counter(body.counters, `evaluation:${(await phaseByKey('securityCheck')).id}`)).toBeDefined();
+    expect(
+      counter(body.counters, `evaluation:${(await phaseByKey('securityCheck')).id}`),
+    ).toBeDefined();
 
     const evaluation = await request(app)
       .get(`/api/v1/hr/evaluations/${evaluationId}`)
@@ -685,8 +713,13 @@ describe('returning results and deciding items (RW8c)', () => {
     expect(result.failed).toBe(1);
     // I6/RW17 — the batch spans candidates, so it reports the entries it wrote and the counters
     // rather than a single workflow state.
-    expect(result.timeline.produced.map((e) => e.type)).toEqual(['evaluationDecided', 'evaluationDecided']);
-    expect(counter(result.counters, `evaluation:${(await phaseByKey('securityCheck')).id}`)).toBeDefined();
+    expect(result.timeline.produced.map((e) => e.type)).toEqual([
+      'evaluationDecided',
+      'evaluationDecided',
+    ]);
+    expect(
+      counter(result.counters, `evaluation:${(await phaseByKey('securityCheck')).id}`),
+    ).toBeDefined();
 
     expect((await getBatch(issued.id)).counts).toMatchObject({ approved: 2, pending: 0 });
   });
@@ -741,7 +774,9 @@ describe('closing and cancelling', () => {
       .get('/api/v1/hr/evaluation-batches/candidates')
       .query({ phaseId: phase.id })
       .set('Authorization', `Bearer ${adminToken}`);
-    expect((pool.body.data as BatchCandidateDto[]).map((c) => c.applicantId)).toContain(applicant.id);
+    expect((pool.body.data as BatchCandidateDto[]).map((c) => c.applicantId)).toContain(
+      applicant.id,
+    );
   });
 
   it('a closed batch can no longer be changed', async () => {
@@ -793,7 +828,9 @@ describe('batch list and access', () => {
       .query({ pageSize: 100 })
       .set('Authorization', `Bearer ${medicToken}`);
     expect(theirs.status).toBe(200);
-    expect((theirs.body.data as EvaluationBatchSummaryDto[]).map((b) => b.id)).not.toContain(batch.id);
+    expect((theirs.body.data as EvaluationBatchSummaryDto[]).map((b) => b.id)).not.toContain(
+      batch.id,
+    );
   });
 
   it('refuses a phase filter the caller cannot view', async () => {
@@ -957,19 +994,34 @@ describe('a person added by hand to a security-check list', () => {
   let viewerToken = '';
   let viewerId = '';
 
-  const AUDIT_ACTS: AuditAction[] = ['batchManualEntryAdded', 'batchManualEntryRemoved', 'batchManualEntryCardViewed'];
+  const AUDIT_ACTS: AuditAction[] = [
+    'batchManualEntryAdded',
+    'batchManualEntryRemoved',
+    'batchManualEntryCardViewed',
+  ];
 
   beforeAll(async () => {
     const role = async (en: string, permissionKeys: string[], email: string): Promise<string> => {
-      const created = await rbacService.createRole({ name: { en, ar: en }, permissionKeys }, adminId);
+      const created = await rbacService.createRole(
+        { name: { en, ar: en }, permissionKeys },
+        adminId,
+      );
       const userId = await mkUser(email);
       await rbacService.ensureAssignment(userId, String(created._id), 'organization');
       return userId;
     };
     const manage = ['securityCheck.view', 'securityCheck.manageBatch', 'applicant.view'];
     await role('Security officer', manage, 'officer@ecms.local');
-    keeperId = await role('List keeper', [...manage, 'securityCheck.addToList'], 'keeper@ecms.local');
-    viewerId = await role('Card viewer', ['securityCheck.view', 'securityCheck.viewIdCard'], 'viewer@ecms.local');
+    keeperId = await role(
+      'List keeper',
+      [...manage, 'securityCheck.addToList'],
+      'keeper@ecms.local',
+    );
+    viewerId = await role(
+      'Card viewer',
+      ['securityCheck.view', 'securityCheck.viewIdCard'],
+      'viewer@ecms.local',
+    );
     officerToken = await login('officer@ecms.local');
     keeperToken = await login('keeper@ecms.local');
     viewerToken = await login('viewer@ecms.local');
@@ -997,7 +1049,9 @@ describe('a person added by hand to a security-check list', () => {
       .send({ version: batch.version });
 
   const openCard = (fileId: string, token: string) =>
-    request(app).get(`/api/v1/hr/recruitment-files/${fileId}/content`).set('Authorization', `Bearer ${token}`);
+    request(app)
+      .get(`/api/v1/hr/recruitment-files/${fileId}/content`)
+      .set('Authorization', `Bearer ${token}`);
 
   /** The batch's list acts in the trail, waiting a moment for the audit write to land. */
   const listAudit = async (batchId: string, count: number) => {
@@ -1052,7 +1106,10 @@ describe('a person added by hand to a security-check list', () => {
     expect(added.status, JSON.stringify(added.body)).toBe(201);
     const withEntry = added.body.data as EvaluationBatchDto;
     const [entry] = withEntry.manualEntries;
-    expect(entry).toMatchObject({ name: 'محمود سيد أحمد علي', nationalIdMasked: maskNationalId(nationalId) });
+    expect(entry).toMatchObject({
+      name: 'محمود سيد أحمد علي',
+      nationalIdMasked: maskNationalId(nationalId),
+    });
     expect(entry?.cardFileId).not.toBeNull();
 
     const removed = await remove(withEntry, entry?.id ?? '', keeperToken);
@@ -1060,7 +1117,10 @@ describe('a person added by hand to a security-check list', () => {
     expect((removed.body.data as EvaluationBatchDto).manualEntries).toEqual([]);
 
     const rows = await listAudit(batch.id, 2);
-    expect(rows.map((row) => row.action)).toEqual(['batchManualEntryAdded', 'batchManualEntryRemoved']);
+    expect(rows.map((row) => row.action)).toEqual([
+      'batchManualEntryAdded',
+      'batchManualEntryRemoved',
+    ]);
     for (const row of rows) {
       expect(fieldOf(row, 'batchCode')).toBe(batch.code);
       expect(fieldOf(row, 'entryId')).toBe(entry?.id);
@@ -1079,7 +1139,10 @@ describe('a person added by hand to a security-check list', () => {
     expect(activity.status, JSON.stringify(activity.body)).toBe(200);
     const acts = activity.body.data as BatchManualEntryActivityDto[];
     expect(acts.map((a) => a.act)).toEqual(['removed', 'added']);
-    expect(acts[0]).toMatchObject({ entryId: entry?.id, nationalIdMasked: maskNationalId(nationalId) });
+    expect(acts[0]).toMatchObject({
+      entryId: entry?.id,
+      nationalIdMasked: maskNationalId(nationalId),
+    });
     expect(JSON.stringify(acts)).not.toContain(nationalId);
   });
 
@@ -1121,7 +1184,12 @@ describe('a person added by hand to a security-check list', () => {
         visibility: 'private',
         tags: [],
       },
-      { originalName: 'front.jpg', mime: 'image/jpeg', size: 64, buffer: generatedJpeg(1600, 1000, 'applicant') },
+      {
+        originalName: 'front.jpg',
+        mime: 'image/jpeg',
+        size: 64,
+        buffer: generatedJpeg(1600, 1000, 'applicant'),
+      },
     );
     expect((await openCard(String(applicantCard._id), officerToken)).status).toBe(200);
 
@@ -1143,3 +1211,80 @@ describe('a person added by hand to a security-check list', () => {
   });
 });
 
+describe('«بيانات ناقصة» names the members with no ID card on file', () => {
+  const missing = (batchId: string, token = adminToken) =>
+    request(app)
+      .get(`/api/v1/hr/evaluation-batches/${batchId}/missing-cards`)
+      .set('Authorization', `Bearer ${token}`);
+
+  /** A made-up card image filed on the applicant, as the folder files one. */
+  const fileCard = async (applicantId: string, tags: string[]): Promise<void> => {
+    const ctx: AuthContext = {
+      userId: adminId,
+      sessionId: 'seed',
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+      locale: 'en',
+      permissions: { 'file.create': 'organization' },
+      permissionVersion: 1,
+      isPrivileged: true,
+    };
+    await fileService.upload(
+      ctx,
+      {
+        moduleId: 'hr',
+        entityType: 'applicant',
+        entityId: applicantId,
+        categoryId: await resolveNationalIdCardCategoryId(),
+        displayName: 'made-up card',
+        visibility: 'private',
+        tags,
+      },
+      {
+        originalName: 'card.jpg',
+        mime: 'image/jpeg',
+        size: 64,
+        buffer: generatedJpeg(1600, 1000, `card-${applicantId}`),
+      },
+    );
+  };
+
+  it('lists who has no card front — a back alone is not one — and drops them once one is filed', async () => {
+    const tagged = await readyApplicant();
+    const filedBeforeSides = await readyApplicant();
+    const backOnly = await readyApplicant();
+    const nothing = await readyApplicant();
+    await fileCard(tagged.id, [nationalIdCardTag('front')]);
+    // Filed before the two sides were told apart: an untagged image in the ID-card category.
+    await fileCard(filedBeforeSides.id, []);
+    await fileCard(backOnly.id, [nationalIdCardTag('back')]);
+    const batch = await createBatch([tagged.id, filedBeforeSides.id, backOnly.id, nothing.id]);
+
+    const first = await missing(batch.id);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect([...(first.body.data as BatchMissingCardsDto).applicantIds].sort()).toEqual(
+      [backOnly.id, nothing.id].sort(),
+    );
+
+    await fileCard(nothing.id, [nationalIdCardTag('front')]);
+    const after = await missing(batch.id);
+    expect((after.body.data as BatchMissingCardsDto).applicantIds).toEqual([backOnly.id]);
+  });
+
+  it('leaves out a member taken off the batch, and answers only whoever may see it', async () => {
+    const kept = await readyApplicant();
+    const voided = await readyApplicant();
+    const issued = await issue(await createBatch([kept.id, voided.id]));
+    const off = await request(app)
+      .post(`/api/v1/hr/evaluation-batches/${issued.id}/items/${voided.id}/void`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'سُحب من الكشف', version: issued.version });
+    expect(off.status, JSON.stringify(off.body)).toBe(200);
+
+    expect(((await missing(issued.id)).body.data as BatchMissingCardsDto).applicantIds).toEqual([
+      kept.id,
+    ]);
+    expect([403, 404]).toContain((await missing(issued.id, medicToken)).status);
+  });
+});

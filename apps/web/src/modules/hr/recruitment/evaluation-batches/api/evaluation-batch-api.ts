@@ -12,6 +12,7 @@ import {
   type CreateEvaluationBatch,
   type DecideBatchItem,
   type BatchManualEntryActivityDto,
+  type BatchMissingCardsDto,
   type EvaluationBatchDto,
   type EvaluationBatchSummaryDto,
   type IssueEvaluationBatch,
@@ -107,12 +108,16 @@ export const setBatchItemAddress = (
   applicantId: string,
   body: SetBatchItemAddress,
 ): Promise<EvaluationBatchDto> =>
-  patch<EvaluationBatchDto>('/hr/evaluation-batches/' + id + '/items/' + applicantId + '/address', body);
+  patch<EvaluationBatchDto>(
+    '/hr/evaluation-batches/' + id + '/items/' + applicantId + '/address',
+    body,
+  );
 
 export const issueEvaluationBatch = (
   id: string,
   body: IssueEvaluationBatch,
-): Promise<EvaluationBatchDto> => post<EvaluationBatchDto>(`/hr/evaluation-batches/${id}/issue`, body);
+): Promise<EvaluationBatchDto> =>
+  post<EvaluationBatchDto>(`/hr/evaluation-batches/${id}/issue`, body);
 
 /** Re-request the package build after a failure (RW8b — retryable from the UI). */
 export const retryBatchPackage = (id: string): Promise<EvaluationBatchDto> =>
@@ -137,7 +142,10 @@ export const decideBatchItem = (
   applicantId: string,
   body: DecideBatchItem,
 ): BatchItemEnvelope =>
-  patchWorkflow<EvaluationBatchDto>(`/hr/evaluation-batches/${id}/items/${applicantId}/decision`, body);
+  patchWorkflow<EvaluationBatchDto>(
+    `/hr/evaluation-batches/${id}/items/${applicantId}/decision`,
+    body,
+  );
 
 export const voidBatchItem = (
   id: string,
@@ -152,14 +160,18 @@ export const bulkBatchItems = (id: string, body: BulkBatchItems): Promise<BulkWo
 export const closeEvaluationBatch = (
   id: string,
   body: CloseEvaluationBatch,
-): Promise<EvaluationBatchDto> => post<EvaluationBatchDto>(`/hr/evaluation-batches/${id}/close`, body);
+): Promise<EvaluationBatchDto> =>
+  post<EvaluationBatchDto>(`/hr/evaluation-batches/${id}/close`, body);
 
 export const cancelEvaluationBatch = (
   id: string,
   body: CancelEvaluationBatch,
-): Promise<EvaluationBatchDto> => post<EvaluationBatchDto>(`/hr/evaluation-batches/${id}/cancel`, body);
+): Promise<EvaluationBatchDto> =>
+  post<EvaluationBatchDto>(`/hr/evaluation-batches/${id}/cancel`, body);
 
-export const bulkEvaluationBatches = (body: BulkEvaluationBatches): Promise<BulkWorkflowResultDto> =>
+export const bulkEvaluationBatches = (
+  body: BulkEvaluationBatches,
+): Promise<BulkWorkflowResultDto> =>
   post<BulkWorkflowResultDto>('/hr/evaluation-batches/bulk', body);
 
 /** The fields of a person added by hand to one security-check list. */
@@ -199,3 +211,7 @@ export const removeBatchManualEntry = (
 /** «السجل» of the hand-added list: who added, removed or opened the card of whom, newest first. */
 export const getBatchManualEntryActivity = (id: string): Promise<BatchManualEntryActivityDto[]> =>
   get<BatchManualEntryActivityDto[]>(`/hr/evaluation-batches/${id}/manual-entries/activity`);
+
+/** «بيانات ناقصة» on a security check: the members with no National-ID card front on file. */
+export const getBatchMissingCards = (id: string): Promise<BatchMissingCardsDto> =>
+  get<BatchMissingCardsDto>(`/hr/evaluation-batches/${id}/missing-cards`);

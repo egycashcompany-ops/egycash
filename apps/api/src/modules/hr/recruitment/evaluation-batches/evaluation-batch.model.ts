@@ -23,7 +23,11 @@ import {
   type EvaluationBatchStatus,
   type LocalizedString,
 } from '@ecms/contracts';
-import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../../shared/base/base.model';
+import {
+  baseFields,
+  baseSchemaOptions,
+  type BaseDocFields,
+} from '../../../../shared/base/base.model';
 import {
   emptyPlacement,
   emptyPlacementLabel,
@@ -91,6 +95,8 @@ export interface BatchManualEntry {
 export interface BatchPackage {
   status: BatchPackageStatus;
   listPdfFileId: Types.ObjectId | null;
+  /** The cards sheet. Absent on a package built before the cards had a PDF of their own. */
+  cardsPdfFileId?: Types.ObjectId | null;
   archiveFileId: Types.ObjectId | null;
   /** Every part of the ZIP. Absent on a package built before ZIPs could have parts. */
   archiveFileIds?: Types.ObjectId[];
@@ -200,6 +206,7 @@ const packageSchema = new Schema<BatchPackage>(
   {
     status: { type: String, enum: BATCH_PACKAGE_STATUSES, required: true, default: 'none' },
     listPdfFileId: { type: Schema.Types.ObjectId, default: null },
+    cardsPdfFileId: { type: Schema.Types.ObjectId, default: null },
     archiveFileId: { type: Schema.Types.ObjectId, default: null },
     archiveFileIds: { type: [Schema.Types.ObjectId], default: [] },
     manifestCsv: { type: String, default: null },
@@ -226,6 +233,7 @@ const countsSchema = new Schema<BatchCounts>(
 export const emptyPackage = (): BatchPackage => ({
   status: 'none',
   listPdfFileId: null,
+  cardsPdfFileId: null,
   archiveFileId: null,
   archiveFileIds: [],
   manifestCsv: null,
@@ -272,7 +280,10 @@ evaluationBatchSchema.index({ phaseId: 1, status: 1 }, { name: 'ix_phase_status'
 evaluationBatchSchema.index({ branchId: 1, status: 1 }, { name: 'ix_branch_status' });
 evaluationBatchSchema.index({ status: 1, createdAt: -1 }, { name: 'ix_status_createdAt' });
 // "Is this applicant already in an open batch of this phase?" — the eligibility guard.
-evaluationBatchSchema.index({ 'items.applicantId': 1, phaseId: 1 }, { name: 'ix_item_applicant_phase' });
+evaluationBatchSchema.index(
+  { 'items.applicantId': 1, phaseId: 1 },
+  { name: 'ix_item_applicant_phase' },
+);
 
 export const EvaluationBatchModel = model<EvaluationBatchDoc>(
   'EvaluationBatch',

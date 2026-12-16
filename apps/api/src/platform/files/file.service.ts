@@ -26,7 +26,7 @@ import { hmacSha256, safeEqualHex, sha256Buffer } from '../../shared/utils/crypt
 import { auditService } from '../audit';
 import { emit, nudgeOutboxRelay } from '../kernel/event-bus';
 import { unitOfWork } from '../kernel/unit-of-work';
-import { fileRepository } from './file.repository';
+import { fileRepository, type LiveFileFilter, type LiveInCategory } from './file.repository';
 import { fileCategoryRepository } from './file-category.repository';
 import { enqueueFileProcessing, hasFileProcessor } from './file.processors';
 import {
@@ -422,8 +422,30 @@ class FileService {
     moduleId: string,
     entityTypes: readonly string[],
     entityIds: readonly string[],
+    /** Only the files that match: e.g. the security check asks who has a National-ID front. */
+    filter?: LiveFileFilter,
   ): Promise<Set<string>> {
-    return fileRepository.entityIdsWithLiveFiles(moduleId, entityTypes, entityIds);
+    return fileRepository.entityIdsWithLiveFiles(moduleId, entityTypes, entityIds, filter);
+  }
+
+  /**
+   * The live files of one category on one kind of entity, a page at a time, IDS ONLY.
+   *
+   * For an owning module walking its own files once over — the run that tidies every applicant's
+   * National-ID card. The order is by file GROUP, so a new version filed while the walk is going
+   * (the walk's own edits included) never brings a file round a second time, and `afterGroupId` is
+   * where the last page ended. Nothing about a file crosses the boundary but its ids: whatever is
+   * done to it next goes through the authorized paths (`listVersions`, `readBuffer`, `replace`).
+   */
+  async liveFileIdsInCategory(
+    input: LiveInCategory & { afterGroupId: string | null; limit: number },
+  ): Promise<Array<{ fileId: string; groupId: string }>> {
+    return fileRepository.liveIdsInCategory(input);
+  }
+
+  /** How many files `liveFileIdsInCategory` would walk. */
+  async countLiveFilesInCategory(input: LiveInCategory): Promise<number> {
+    return fileRepository.countLiveInCategory(input);
   }
 
   /**
@@ -728,7 +750,10 @@ class FileService {
    * `readBuffer` for bytes that only pass through to a response: the same checks, but the file is
    * never whole in memory. A batch's PDF or ZIP is hundreds of megabytes.
    */
-  async openStream(ctx: AuthContext, id: string): Promise<{ doc: FileDoc; stream: NodeJS.ReadableStream }> {
+  async openStream(
+    ctx: AuthContext,
+    id: string,
+  ): Promise<{ doc: FileDoc; stream: NodeJS.ReadableStream }> {
     const doc = await fileRepository.getById(id);
     await this.authorizeDownload(ctx, doc);
     return { doc, stream: await getStorageProvider().getStream(doc.storage.key) };

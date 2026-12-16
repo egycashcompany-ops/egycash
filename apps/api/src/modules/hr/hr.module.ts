@@ -18,11 +18,13 @@ import {
   applicantService,
   buildApplicantSourcesRouter,
   buildApplicantsRouter,
+  cardAutoFixJobHandlers,
 } from './recruitment/applicants';
 import { applicantPortalService, APPLICANT_PORTAL_PREFIX } from './recruitment/applicant-portal';
 import {
   buildApplicantDocumentsRouter,
   buildApplicantPortalDocumentsRouter,
+  cardAutoFixRunJobHandlers,
   hrApplicantDocumentFileAuthorizers,
 } from './recruitment/applicant-documents';
 import { hrApplicantCardScanFileAuthorizers } from './recruitment/applicants/national-id-scan.files';
@@ -164,7 +166,10 @@ import {
 import { reconcileRecruitmentTimeline } from './recruitment/recruitment.reconciler';
 import { registerQueueMaterializer } from './recruitment/materializer';
 import { registerNationalIdOcrProvider } from './recruitment/applicants';
-import { registerDefaultJobAtFirstInterview, registerPlacementReassignment } from './recruitment/placement';
+import {
+  registerDefaultJobAtFirstInterview,
+  registerPlacementReassignment,
+} from './recruitment/placement';
 import { buildLeaveTypesRouter } from './leave-management/leave-types';
 import { buildLeaveBalancesRouter, leaveBalanceService } from './leave-management/leave-balances';
 import {
@@ -481,6 +486,12 @@ const applicantDocumentPermissions = declarePermissions(
     {
       action: 'review',
       name: { en: 'Review applicant documents', ar: 'مراجعة مستندات المتقدمين' },
+    },
+    // One run over EVERY applicant's National-ID card photos, cutting and turning each one. Its own
+    // key, not `review`: fixing one card is a reviewer's act; changing everybody's at once is not.
+    {
+      action: 'fixAllCards',
+      name: { en: 'Fix every ID card photo', ar: 'إصلاح صور بطاقات الرقم القومي جميعها' },
     },
   ],
   'hr.applicant-documents',
@@ -1485,7 +1496,10 @@ const insuranceJobTitlePermissions = declarePermissions(
   [
     {
       action: 'manage',
-      name: { en: 'Manage the job titles at social insurance', ar: 'إدارة مسميات الوظائف لدى التأمينات' },
+      name: {
+        en: 'Manage the job titles at social insurance',
+        ar: 'إدارة مسميات الوظائف لدى التأمينات',
+      },
     },
   ],
   'hr.insurance-job-titles',
@@ -2611,6 +2625,12 @@ export const hrModule: ModuleManifest = {
   // Task 2 — the history backfill's chunk worker. Declared here rather than registered from the
   // service, like every other piece of wiring this module owns, so the work the worker process can
   // be asked to do is readable in one place.
-  jobHandlers: [...attendanceBackfillJobHandlers, ...attendanceQuarantineJobHandlers],
+  jobHandlers: [
+    ...attendanceBackfillJobHandlers,
+    ...attendanceQuarantineJobHandlers,
+    // A National-ID card filed on a new applicant, tidied a moment later; and the run over every card.
+    ...cardAutoFixJobHandlers,
+    ...cardAutoFixRunJobHandlers,
+  ],
   seed: seedHrRecruitment,
 };

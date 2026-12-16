@@ -15,6 +15,7 @@ import { EmptyState, LoadingState, Pagination, SearchInput } from '../../../../.
 import { SEARCH_FITS_TEXT } from '../../job-offers/components/OfferFilters';
 import { ApplicantDocumentReview } from '../components/ApplicantDocumentReview';
 import { ApplicantFolders } from '../components/ApplicantFolders';
+import { CardAutoFixButton } from '../components/CardAutoFixDialog';
 import { useApplicantDocumentSets } from '../api/applicant-document-queries';
 import { useRememberedFilters } from '../../../../../shared/lib/useRememberedFilters';
 
@@ -77,6 +78,8 @@ export const ApplicantDocumentsQueuePage = (): JSX.Element => {
           { label: t('recruitment.title'), to: '/' },
           { label: t('hr.applicantDocuments.title') },
         ]}
+        // One run over every ID card photo already on file — for whoever holds its own key.
+        actions={<CardAutoFixButton />}
       />
 
       <div className="mb-4 flex flex-wrap items-center gap-3">

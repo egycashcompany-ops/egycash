@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 
 import cv2
@@ -64,7 +65,9 @@ def _sideways(lines: Lines) -> bool:
 # only finds the right way up, and the back carries a PDF417 barcode along its bottom, below
 # everything else printed. Each is checked first; reading text decides only when neither speaks.
 
-_FACES: cv2.CascadeClassifier | None = None
+#: One detector per thread. It keeps its working buffers between calls, so two photos searched at
+#: once (a card's front and back are) overwrote each other's: an OpenCV error, or no face found.
+_PER_THREAD = threading.local()
 
 #: Long side the layout checks run at: the portrait is still ~100 px tall, and it takes ~50 ms.
 LAYOUT_LONG_SIDE = 900
@@ -91,10 +94,11 @@ BARCODE_MIN_SHARE = 0.004
 
 
 def _faces() -> cv2.CascadeClassifier:
-    global _FACES  # noqa: PLW0603 - loaded once, read-only afterwards
-    if _FACES is None:
-        _FACES = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
-    return _FACES
+    detector = getattr(_PER_THREAD, "faces", None)
+    if detector is None:
+        detector = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
+        _PER_THREAD.faces = detector
+    return detector
 
 
 def _small_grey(image: np.ndarray) -> np.ndarray:

@@ -671,6 +671,15 @@ export const CropIcon = (p: IconProps): JSX.Element => (
   </Base>
 );
 
+/** A magic wand: something the system does by itself (the ID card's automatic cut and turn). */
+export const WandIcon = (p: IconProps): JSX.Element => (
+  <Base {...p}>
+    <path d="m15 4 5 5" />
+    <path d="M17.5 6.5 4 20" />
+    <path d="M9 3v2M8 4h2M4 8v2M3 9h2M20 14v2M19 15h2" />
+  </Base>
+);
+
 /** An identity card: a photo square and two lines of text. */
 export const IdCardIcon = (p: IconProps): JSX.Element => (
   <Base {...p}>

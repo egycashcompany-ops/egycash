@@ -19,6 +19,7 @@ import { scopeSelector } from '../../../../shared/types';
 import { NotFoundError, ValidationError } from '../../../../shared/errors';
 import { type UploadedBinary } from '../../../../platform/files';
 import { applicantDocumentService } from './applicant-document.service';
+import { cardAutoFixRunService } from './card-auto-fix-run.service';
 import {
   applicantDocumentTypeService,
   toApplicantDocumentTypeDto,
@@ -217,6 +218,27 @@ export const applicantCardHistory = async (req: Request, res: Response): Promise
 export const restoreApplicantCard = async (req: Request, res: Response): Promise<void> => {
   const { params, body } = validated<{ fileId: string }, unknown, CardParam>(req);
   ok(res, await applicantDocumentService.restoreCard(authContext(req), params.applicantId, params.side, body.fileId));
+};
+
+/** «Fix automatically» on one card: found by its print, cut out whole, stood upright — its next version. */
+export const autoFixApplicantCard = async (req: Request, res: Response): Promise<void> => {
+  const { params } = validated<unknown, unknown, CardParam>(req);
+  ok(res, await applicantDocumentService.autoFixCard(authContext(req), params.applicantId, params.side));
+};
+
+/** «Fix every ID card photo»: whether it can run, how many cards there are, and the last run. */
+export const cardAutoFixOverview = async (_req: Request, res: Response): Promise<void> => {
+  ok(res, await cardAutoFixRunService.overview());
+};
+
+/** Start the run over every card, or carry on the last one. One run at a time. */
+export const startCardAutoFixRun = async (req: Request, res: Response): Promise<void> => {
+  ok(res, await cardAutoFixRunService.start(authContext(req)));
+};
+
+/** Stop the running run; what it already fixed stays fixed. */
+export const stopCardAutoFixRun = async (req: Request, res: Response): Promise<void> => {
+  ok(res, await cardAutoFixRunService.stop(authContext(req)));
 };
 
 export const staffReplaceApplicantCard = async (req: Request, res: Response): Promise<void> => {

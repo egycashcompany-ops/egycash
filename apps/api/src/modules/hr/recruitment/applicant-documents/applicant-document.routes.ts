@@ -44,6 +44,10 @@ import {
   editApplicantCard,
   applicantCardHistory,
   restoreApplicantCard,
+  autoFixApplicantCard,
+  cardAutoFixOverview,
+  startCardAutoFixRun,
+  stopCardAutoFixRun,
   listApplicantFolders,
   getApplicantFolder,
   listApplicantDocumentTypes,
@@ -145,6 +149,27 @@ export const buildApplicantDocumentsRouter = (): Router => {
     validate({ query: ListApplicantDocumentSetsQuerySchema }),
     asyncHandler(listApplicantDocumentSets),
   );
+  // «Fix every ID card photo» — one run over every card already on applicants' files, tidying each
+  // like a new card is tidied when filed. Its own key: it changes the card of every applicant at once.
+  // Before `/:applicantId`, so «cards» is never read as an id.
+  router.get(
+    '/cards/auto-fix',
+    authenticate,
+    authorize('applicantDocument.fixAllCards'),
+    asyncHandler(cardAutoFixOverview),
+  );
+  router.post(
+    '/cards/auto-fix',
+    authenticate,
+    authorize('applicantDocument.fixAllCards'),
+    asyncHandler(startCardAutoFixRun),
+  );
+  router.post(
+    '/cards/auto-fix/stop',
+    authenticate,
+    authorize('applicantDocument.fixAllCards'),
+    asyncHandler(stopCardAutoFixRun),
+  );
   // The folders view: everything kept for each applicant — their National-ID card (front, back,
   // face), HR's attachments and what they handed in. Before `/:applicantId`, which would
   // otherwise read «folders» as an id.
@@ -232,6 +257,14 @@ export const buildApplicantDocumentsRouter = (): Router => {
     multipartSingle(),
     validate({ body: EditNationalIdCardSchema, params: ApplicantCardSideParamSchema }),
     asyncHandler(editApplicantCard),
+  );
+  // «Fix automatically» on one card: the same key as rotating or cropping it by hand.
+  router.post(
+    '/:applicantId/card/:side/auto-fix',
+    authenticate,
+    authorize('applicantDocument.review'),
+    validate({ params: ApplicantCardSideParamSchema }),
+    asyncHandler(autoFixApplicantCard),
   );
   router.get(
     '/:applicantId/card/:side/history',

@@ -866,11 +866,83 @@ export interface NationalIdCardVersionDto {
   byUserId: string | null;
   byName: string | null;
   at: string;
+  /** Made by the automatic cut (`NATIONAL_ID_CARD_AUTO_FIX_NOTE`), not by somebody's own edit. */
+  automatic?: boolean;
 }
 
 export interface NationalIdCardHistoryDto {
   side: NationalIdCardSide;
   versions: NationalIdCardVersionDto[];
+}
+
+/**
+ * The note the automatic cut writes on the version it files: the card found by its print, cut out
+ * whole and stood upright. It is also how a later run knows a card was already done — and stays
+ * done when HR restored the photo as it came, which is HR's decision to keep.
+ */
+export const NATIONAL_ID_CARD_AUTO_FIX_NOTE = 'قص وتدوير تلقائي';
+
+/**
+ * What became of one card image when it was tidied automatically:
+ *  - `fixed`: the card was found, cut out and turned; that is now the current version.
+ *  - `alreadyFine`: the card was found, and the photo is already the card, upright. Nothing filed.
+ *  - `alreadyDone`: the automatic cut was filed on this image before (only the run over every
+ *    card skips these; the button on one card always looks again).
+ *  - `notFound`: the card's print was not found, so nothing was changed. HR can edit it by hand.
+ *  - `unavailable`: the reader did not answer. Nothing was changed; try again later.
+ *  - `notImage`: the file is not a picture (a PDF scan).
+ */
+export const CARD_AUTO_FIX_OUTCOMES = [
+  'fixed',
+  'alreadyFine',
+  'alreadyDone',
+  'notFound',
+  'unavailable',
+  'notImage',
+] as const;
+export type CardAutoFixOutcome = (typeof CARD_AUTO_FIX_OUTCOMES)[number];
+
+/** One card image tidied from its panel. */
+export interface NationalIdCardAutoFixDto {
+  outcome: CardAutoFixOutcome;
+  /** Which side the card itself shows, when it was found — it may not be the box it was put in. */
+  shows: 'front' | 'back' | null;
+  /** Part of the card lies outside the photo: nothing can show it, the photo should be retaken. */
+  notWhole: boolean;
+  history: NationalIdCardHistoryDto;
+}
+
+/** A run over every card image on applicants' files. */
+export const CARD_AUTO_FIX_RUN_STATUSES = ['running', 'done', 'stopped'] as const;
+export type CardAutoFixRunStatus = (typeof CARD_AUTO_FIX_RUN_STATUSES)[number];
+
+export interface CardAutoFixRunDto {
+  id: string;
+  status: CardAutoFixRunStatus;
+  /** Why a stopped run stopped: somebody pressed stop, or the reader stopped answering. */
+  stopReason: 'byUser' | 'readerDown' | null;
+  startedAt: string;
+  startedByName: string | null;
+  finishedAt: string | null;
+  /** Card images there were to look at when the run started, and how many it has looked at. */
+  total: number;
+  checked: number;
+  fixed: number;
+  alreadyFine: number;
+  alreadyDone: number;
+  notFound: number;
+  /** Not looked at: not a picture, or it could not be read or saved. */
+  failed: number;
+  /** Fixed, but part of the card was outside the photo — worth asking for a new photo. */
+  notWhole: number;
+}
+
+export interface CardAutoFixOverviewDto {
+  /** A reader that can cut cards is configured. Without one, nothing can be fixed. */
+  available: boolean;
+  /** Card images (front and back) on applicants' files now. */
+  cardImages: number;
+  lastRun: CardAutoFixRunDto | null;
 }
 
 /**

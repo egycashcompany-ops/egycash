@@ -11,6 +11,15 @@ its entry here in the same PR.
 
 ### Changed
 
+- **The security check's names and ID cards are two PDFs** (owner, 2026-12-16: «separate the pdf …
+  with names only (كشف) and the another pdf has the applicant id card … 5 on the left and 5 on the
+  right only id cards and dont put it on low quality»). «الكشف الرسمي» is the names table alone, and
+  a new «صور بطاقات الرقم القومي (PDF)» beside it holds every member's ID card front and nothing
+  else: ten to an A4 page in two columns of five, in list order, each card at nearly its real size
+  (84 × 53 mm) with its photo at full resolution. Somebody with no card on file has no place on that
+  sheet; it is not made at all when nobody has one. The ZIP is unchanged: the same names table as
+  list.pdf, and every photo under attachments/.
+
 - **The National-ID OCR service runs Pillow 13.0.0** (was 11.1.0; owner, 2026-12-15). PyPI lists
   85 vulnerability records against 11.1.0 and none against 13.0.0, so the system-stack page's
   «يجب التحديث لسد ثغرة» on Pillow clears after the next check.
@@ -35,7 +44,63 @@ its entry here in the same PR.
     release (3.7.0–3.8.0) declares `numpy<2.4`. 2.3.5 installs, but paddlepaddle 3.0.0 still calls
     `ndarray.tostring()`, which numpy 2.3 removed. The reason is recorded in `requirements.txt`.
 
+### Added
+
+- **«بيانات ناقصة» names whoever has no ID card, with a button to upload one** (owner, 2026-12-16:
+  «if someone dont have id card put it here too … submitted to his folder and being fixed»). On a
+  security check, a member with no National-ID card front on file is listed with «لا توجد صورة
+  بطاقة» and «رفع صورة البطاقة» (for holders of `applicantDocument.review`). The photo is filed in
+  the applicant's folder as the card's front through HR's existing card upload, with its audit and
+  timeline entries, and the row leaves the list. A card HR uploads this way, or as a new photo of
+  either side, is now cut out and stood upright in the background as a card filed with a new
+  applicant is, and a front gives the holder's portrait. New `GET
+  /hr/evaluation-batches/:id/missing-cards`, read as the batch is.
+- **National-ID card photos are cut out and stood upright by themselves** (owner, 2026-12-15:
+  «when someone is filling from apply link the photo automatically being like that … button beside
+  it or button for all to fix them»). The card reader finds the card by its printed design, cuts it
+  out whole with a thin margin, and turns it upright. Only a card found by its print is ever cut; any
+  other photo is left as it is.
+  - **On filing.** A front or back filed with a new applicant (apply link or HR registration, read
+    or not) is cut a few seconds later, in the background. The OCR check still reads the photo as
+    it came.
+  - **Every cut is the card's next version.** The photo as it came stays version 1 and can be
+    restored from the card's history, which marks the cut as made «automatically».
+  - **A button beside each card** (front and back, `applicantDocument.review`) cuts that one card
+    now.
+  - **«Fix every ID card photo»** on the applicant documents page runs over every card already on
+    file, one at a time, with progress, a stop button and «continue». It skips a card cut before,
+    including one HR restored as it came, so running it again changes nothing. It stops by itself if
+    the reader stops answering. Behind its own key, `applicantDocument.fixAllCards`.
+  - The reader's new `POST /cut` route; its design files (`profiles/designs/`) hold matched points
+    of the card's shared print only, no picture.
+
 ### Fixed
+
+- **HR «new applicant»: a card photo picked and saved without «extract» was lost** (owner,
+  2026-12-15: «i need if he uploaded it it will saved in his profile easily»). The photos were
+  uploaded only by the read, so nothing reached the applicant's documents or the automatic cut. The
+  form now uploads at save any side the read did not, reusing the read's uploads, and files every
+  picked side. A side replaced or removed after the read is no longer filed. If the upload fails,
+  no applicant is registered and HR is told to try again.
+- **The card cut after HR registration looked like it never happened** (owner, 2026-12-15: «THE
+  FIXING OF THE PHOTO IS NOT WORKING … MAKE IT LIKE APPLICANT FORM FROM THE LINK»). The cut lands
+  about ten seconds after saving, but HR is already on the applicant, whose card panel kept the
+  photo as it came. The panel now looks again every few seconds while a new card waits for its cut
+  (for a minute and a half at most), says the card is being cut, and shows the cut when it lands.
+  The panel's previews are kept per version, so a cut or edited card is never shown as it was.
+  - The «fix automatically» button waits while the automatic cut runs. A cut that loses to a newer
+    version filed meanwhile (that cut, or HR's own edit) now stands back as «already done» instead
+    of failing with «Only the latest version of a file can be replaced».
+- **The holder's portrait was sometimes not cut, or cut from the wrong place** (owner, 2026-12-15:
+  «THE FACE CUTTING AND PUTTING IT ON THE FOLDER SOMETIMES IT IS FAILS AND NOT WORKING»). The
+  portrait came only from «extract», as the largest face found on the front the reading step had
+  stood upright: a card saved without being read got none, a photo taken sideways often got none,
+  and a face-like shape in the card's print could be taken for the holder. The automatic cut now
+  also cuts the portrait from the front it found by its print, from where the portrait is printed
+  (on a face found there, or that place as printed), and files it with the cards: a new portrait
+  when there is none, or the next version of the read's. A portrait HR filed themselves is left
+  alone, and a portrait that cannot be filed never stops the card's own cut. «Extract» cuts its
+  portrait the same way.
 
 - **The ATM register's list, total, export and nightly key sweep, and three HR reads, no longer
   read every row or have the database sort them** (Atlas Performance Advisor, 2026-12-14). No

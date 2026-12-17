@@ -182,12 +182,14 @@ const documentSchema = new Schema<BatchDocument>(
   { _id: false },
 );
 
+// Every field of a hand-added person is optional ('' when left out). Not `required`: Mongoose
+// rejects '' for a required String.
 const manualEntrySchema = new Schema<BatchManualEntry>({
-  name: { type: String, required: true },
+  name: { type: String, default: '' },
   position: { type: String, default: null },
-  nationalId: { type: String, required: true },
-  address: { type: String, required: true },
-  motherName: { type: String, required: true },
+  nationalId: { type: String, default: '' },
+  address: { type: String, default: '' },
+  motherName: { type: String, default: '' },
   cardFileId: { type: Schema.Types.ObjectId, default: null },
   addedBy: { type: Schema.Types.ObjectId, default: null },
   addedAt: { type: Date, required: true },

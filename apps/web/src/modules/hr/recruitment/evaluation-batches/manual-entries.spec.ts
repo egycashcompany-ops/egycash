@@ -38,7 +38,7 @@ describe('who sees what of the hand-added list', () => {
     expect(DETAIL).toContain("const mayViewManualCard = can('securityCheck.viewIdCard');");
     expect(DETAIL).toContain('{e.cardFileId !== null && mayViewManualCard && (');
     // The row itself is not gated: name, job and the masked ID.
-    expect(DETAIL).toContain('{e.nationalIdMasked}');
+    expect(DETAIL).toContain("{e.nationalIdMasked || '—'}");
   });
 
   it('shows «السجل» to either holder or an audit reader, and looks again after each act', () => {
@@ -66,5 +66,15 @@ describe('the words', () => {
         expect(translate(locale, auditActionLabelKey(action))).not.toBe(auditActionLabelKey(action));
       }
     }
+  });
+});
+
+describe('the manual entry job', () => {
+  it('starts as «أخصائي» and stays editable', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync(new URL('./components/ManualEntryDialog.tsx', import.meta.url), 'utf8');
+    expect(src).toContain("DEFAULT_MANUAL_POSITION = 'أخصائي'");
+    expect(src).toMatch(/position: DEFAULT_MANUAL_POSITION/);
+    expect(src).toMatch(/value=\{form\.position\}[^>]*onChange/);
   });
 });

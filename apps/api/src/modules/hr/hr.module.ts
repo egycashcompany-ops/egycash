@@ -42,6 +42,7 @@ import {
   registerBatchMotherNameFollow,
   registerBatchPositionFollow,
 } from './recruitment/evaluation-batches';
+import { registerApplicantNameFollow } from './recruitment/applicant-name-follow';
 import { buildRecruitmentCountersRouter } from './recruitment/counters';
 import { buildReturnToStageRouter } from './recruitment/return-to-stage';
 import { buildRecruitmentTimelineRouter } from './recruitment/timeline/recruitment-timeline.routes';
@@ -220,6 +221,8 @@ registerDefaultJobAtFirstInterview();
 registerBatchPositionFollow();
 // «اسم الأم» typed on the security-check queue reaches the open batches holding the applicant.
 registerBatchMotherNameFollow();
+// A name corrected on the applicant file reaches every recruitment table and open batch.
+registerApplicantNameFollow();
 
 const applicantPermissions = declarePermissions(
   'hr',

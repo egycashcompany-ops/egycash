@@ -34,6 +34,8 @@ import {
   listEvaluationBatches,
   removeEvaluationBatchItem,
   retryEvaluationBatchPackage,
+  previewEvaluationBatch,
+  cutEvaluationBatchManualCard,
   setEvaluationBatchItemAddress,
   setEvaluationBatchItemMotherName,
   updateEvaluationBatch,
@@ -131,6 +133,13 @@ export const buildEvaluationBatchesRouter = (): Router => {
     validate({ params: EvaluationBatchIdParamSchema }),
     asyncHandler(listEvaluationBatchMissingCards),
   );
+  // «معاينة الكشف» — the list (or cards) PDF as it would print right now; never stored.
+  router.get(
+    '/:id/preview',
+    authenticate,
+    validate({ params: EvaluationBatchIdParamSchema }),
+    asyncHandler(previewEvaluationBatch),
+  );
   router.patch(
     '/:id',
     authenticate,
@@ -208,6 +217,14 @@ export const buildEvaluationBatchesRouter = (): Router => {
     authenticate,
     validate({ params: EvaluationBatchIdParamSchema }),
     asyncHandler(listEvaluationBatchManualEntryActivity),
+  );
+  // «تصحيح الصورة»: the picked card photo, cut and stood upright, sent back — nothing is saved.
+  router.post(
+    '/:id/manual-entries/card-cut',
+    authenticate,
+    multipartSingle(),
+    validate({ params: EvaluationBatchIdParamSchema }),
+    asyncHandler(cutEvaluationBatchManualCard),
   );
   router.post(
     '/:id/manual-entries',

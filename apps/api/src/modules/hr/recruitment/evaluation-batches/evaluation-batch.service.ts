@@ -69,6 +69,8 @@ import {
   type EvaluationBatchDoc,
 } from './evaluation-batch.model';
 import { formatAddress } from './batch-form-fields';
+import { pdfDriverEnabled } from '../../../../platform/pdf';
+import { renderEvaluationBatchPreview, type BatchPreviewPart } from './evaluation-batch-package';
 import {
   evaluationBatchRepository,
   type EvaluationBatchListFilter,
@@ -531,6 +533,23 @@ class EvaluationBatchService {
     return after;
   }
 
+  /**
+   * «معاينة الكشف» — the batch's list or cards PDF, rendered from the data as it is now with the
+   * builders the issued package uses. Nothing is stored. Null when the part has nothing to print.
+   */
+  async preview(
+    ctx: AuthContext,
+    id: string,
+    part: BatchPreviewPart,
+    scope: ScopeSelector,
+  ): Promise<Buffer | null> {
+    const doc = await evaluationBatchRepository.getById(id, scope);
+    if (!pdfDriverEnabled()) {
+      throw new BusinessRuleError('PDF rendering is not configured on this server (CHROMIUM_PATH)');
+    }
+    return renderEvaluationBatchPreview(doc, part, ctx.userId);
+  }
+
   // ── Form fields ───────────────────────────────────────────────────────────
 
   /**
@@ -756,10 +775,23 @@ class EvaluationBatchService {
         { field: 'file', code: 'INVALID', message: 'the card must be a photo' },
       ]);
     }
-    const nationalId = input.nationalId;
+    // Every field is optional (AddBatchManualEntrySchema); a blank one prints as an empty cell.
+    const text = (value: string | undefined): string => (value ?? '').trim();
+    const name = text(input.name);
+    const nationalId = text(input.nationalId);
+    if (name === '' && nationalId === '' && card === null) {
+      throw new ValidationError([
+        {
+          field: 'name',
+          code: 'REQUIRED',
+          message: 'enter a name, a national ID or a card photo — the row would be empty',
+        },
+      ]);
+    }
     const duplicate =
-      (before.manualEntries ?? []).some((e) => e.nationalId === nationalId) ||
-      before.items.some((i) => i.result !== 'voided' && i.nationalId === nationalId);
+      nationalId !== '' &&
+      ((before.manualEntries ?? []).some((e) => e.nationalId === nationalId) ||
+        before.items.some((i) => i.result !== 'voided' && i.nationalId === nationalId));
     if (duplicate) {
       throw new ValidationError([
         {
@@ -780,7 +812,7 @@ class EvaluationBatchService {
               entityType: 'evaluationBatch',
               entityId: id,
               categoryId: await resolveEvaluationBatchCategoryId(),
-              displayName: `${before.code} card — ${input.name}`,
+              displayName: `${before.code} card — ${name === '' ? 'manual entry' : name}`,
               visibility: 'private',
               // Marks the file as a hand-added person's card for good — see `MANUAL_CARD_TAG`.
               tags: [MANUAL_CARD_TAG, manualCardEntryTag(String(entryId))],
@@ -789,12 +821,11 @@ class EvaluationBatchService {
           );
     const entry = {
       _id: entryId,
-      name: input.name.trim(),
-      position:
-        input.position === undefined || input.position.trim() === '' ? null : input.position.trim(),
+      name,
+      position: text(input.position) === '' ? null : text(input.position),
       nationalId,
-      address: input.address.trim(),
-      motherName: input.motherName.trim(),
+      address: text(input.address),
+      motherName: text(input.motherName),
       cardFileId: file === null ? null : file._id,
       addedBy: new Types.ObjectId(ctx.userId),
       addedAt: new Date(),

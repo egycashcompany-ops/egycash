@@ -50,6 +50,7 @@ import {
 import { GenerateBatchDialog } from '../components/GenerateBatchDialog';
 import { ManualEntryDialog } from '../components/ManualEntryDialog';
 import { ManualEntryActivity } from '../components/ManualEntryActivity';
+import { BatchPreviewDialog } from '../components/BatchPreviewDialog';
 import { packageFiles } from '../lib/package-files';
 import {
   useBatchMissingCards,
@@ -124,6 +125,7 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   const [addOpen, setAddOpen] = useState(false);
   // «إضافة شخص للكشف» — somebody put on THIS security-check list by hand (never an applicant).
   const [manualOpen, setManualOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const removeManual = useRemoveBatchManualEntry(id);
   const refreshManualActivity = useRefreshManualEntryActivity(id);
   // Each with its own key (on top of the batch's own rules): putting people on the list and taking
@@ -448,6 +450,14 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                 {t('batches.add.open')}
               </Button>
             )}
+            {/* «معاينة الكشف» — the PDF exactly as it would print now, view only. Before issuing
+                it is the only way to see it; after, it shows what «تحديث الكشف» would produce. */}
+            {batch.status !== 'cancelled' && (
+              <Button variant="secondary" onClick={() => setPreviewOpen(true)}>
+                <EyeIcon className="h-4 w-4" />
+                {t('batches.preview.open')}
+              </Button>
+            )}
             {isDraft && (
               <Button
                 loading={issue.isPending}
@@ -579,32 +589,11 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                         })}
                   </Button>
                 ))}
-                <span className="text-xs text-slate-500">
-                  {t('batches.package.attachments', { n: batch.package.attachmentCount })}
-                </span>
               </div>
-              {batch.package.status === 'failed' && batch.package.archiveFailed && (
-                <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
-                  {t('batches.package.archiveFailed')}
-                </p>
-              )}
               {batch.package.error !== null && (
                 <p className="mt-2 text-sm text-amber-600 dark:text-amber-400">
                   {batch.package.error}
                 </p>
-              )}
-              {batch.package.omittedFiles.length > 0 && (
-                <div className="mt-2 text-sm text-amber-600 dark:text-amber-400">
-                  <p>{t('batches.package.omitted', { n: batch.package.omittedFiles.length })}</p>
-                  <ul className="mt-1 list-disc ps-5">
-                    {batch.package.omittedFiles.map((file, index) => (
-                      <li key={index}>
-                        <bdi>{file.owner}</bdi> — <bdi>{file.fileName}</bdi> (
-                        {t(`batches.package.omitted.${file.reason}`)})
-                      </li>
-                    ))}
-                  </ul>
-                </div>
               )}
             </CardBody>
           </Card>
@@ -811,17 +800,17 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                           {batch.counts.total - batch.counts.voided + n + 1}
                         </td>
                         <td className="px-3 py-2 font-medium">
-                          {e.name}
+                          {e.name || '—'}
                           <span className="ms-2 inline-block whitespace-nowrap rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-900/60 dark:text-sky-200">
                             {t('batches.manual.badge')}
                           </span>
                         </td>
                         <td className="px-3 py-2">{e.position ?? '—'}</td>
                         <td className="px-3 py-2 font-mono text-xs" dir="ltr">
-                          {e.nationalIdMasked}
+                          {e.nationalIdMasked || '—'}
                         </td>
-                        <td className="px-3 py-2">{e.address}</td>
-                        <td className="px-3 py-2">{e.motherName}</td>
+                        <td className="px-3 py-2">{e.address || '—'}</td>
+                        <td className="px-3 py-2">{e.motherName || '—'}</td>
                         <td className="px-3 py-2">
                           <div className="flex justify-end gap-1">
                             {e.cardFileId !== null && mayViewManualCard && (
@@ -1048,6 +1037,15 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
           </Select>
         </Field>
       </Dialog>
+
+      <BatchPreviewDialog
+        batchId={batch.id}
+        code={batch.code}
+        version={batch.version}
+        withCards={isSecurityCheck}
+        open={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+      />
 
       {isSecurityCheck && !terminal && mayAddToList && (
         <ManualEntryDialog

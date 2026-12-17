@@ -49,6 +49,7 @@ import {
   visibleBatchPhaseIds,
 } from './evaluation-batch.access';
 import { withBulkWorkflowEnvelope, withWorkflowEnvelope } from '../workflow';
+import { cutNationalIdCard } from '../applicants';
 import { evaluationBatchService } from './evaluation-batch.service';
 import {
   toBatchCandidateDto,
@@ -201,6 +202,30 @@ export const issueEvaluationBatch = async (req: Request, res: Response): Promise
   ok(res, toEvaluationBatchDto(await evaluationBatchService.issue(ctx, params.id, body, scope)));
 };
 
+/**
+ * «معاينة الكشف» — `?part=list|cards`. The PDF rendered now from the current data and sent inline,
+ * never stored. View-only on the page (drawn onto canvases, no download button); `no-store` so no
+ * copy is kept in the browser cache either. 204 when the part has nothing to print.
+ */
+export const previewEvaluationBatch = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { params } = validated<never, never, IdParam>(req);
+  const part = req.query['part'] === 'cards' ? 'cards' : 'list';
+  // Issuing's own rule: the people who may send this list out are the ones who may preview it.
+  const scope = await batchManageScope(ctx, params.id);
+  const pdf = await evaluationBatchService.preview(ctx, params.id, part, scope);
+  res.setHeader('Cache-Control', 'no-store');
+  if (pdf === null) {
+    res.status(204).end();
+    return;
+  }
+  res
+    .status(200)
+    .setHeader('Content-Type', 'application/pdf')
+    .setHeader('Content-Disposition', 'inline')
+    .send(pdf);
+};
+
 export const retryEvaluationBatchPackage = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const { params } = validated<never, never, IdParam>(req);
@@ -348,4 +373,33 @@ export const bulkEvaluationBatches = async (req: Request, res: Response): Promis
   // A selection may span phases, so the permission is resolved per batch inside the runner; an id
   // the caller may not manage is reported as that one failed item.
   ok(res, await withBulkWorkflowEnvelope(ctx, () => evaluationBatchService.bulk(ctx, body)));
+};
+
+/**
+ * «تصحيح الصورة» in «إضافة شخص للكشف»: the card photo picked in the dialog, through the same reader
+ * the automatic fix uses — found by its print, cut out whole and stood upright. NOTHING is saved:
+ * the corrected photo goes back to the dialog, which shows it and sends it with the entry, so the
+ * PDF prints what the person saw. Same keys as adding the person.
+ */
+export const cutEvaluationBatchManualCard = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { params } = validated<never, never, IdParam>(req);
+  await batchManageScope(ctx, params.id);
+  assertCanAddToList(ctx);
+  if (req.file === undefined || !req.file.mimetype.startsWith('image/')) {
+    throw new ValidationError([{ field: 'file', code: 'INVALID', message: 'the card must be a photo' }]);
+  }
+  const cut = await cutNationalIdCard(req.file.buffer, 'front');
+  res.setHeader('Cache-Control', 'no-store');
+  ok(
+    res,
+    cut.status === 'found'
+      ? {
+          status: 'found' as const,
+          imageBase64: cut.image.toString('base64'),
+          side: cut.side,
+          notWhole: cut.notWhole,
+        }
+      : { status: cut.status },
+  );
 };

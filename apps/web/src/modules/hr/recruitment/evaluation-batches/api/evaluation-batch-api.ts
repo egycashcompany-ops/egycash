@@ -27,6 +27,7 @@ import {
   api,
   buildQuery,
   del,
+  fetchBlob,
   get,
   getPage,
   patch,
@@ -53,6 +54,18 @@ export const listEvaluationBatches = (
 
 export const getEvaluationBatch = (id: string): Promise<EvaluationBatchDto> =>
   get<EvaluationBatchDto>(`/hr/evaluation-batches/${id}`);
+
+/**
+ * «معاينة الكشف» — the list or cards PDF as it would print NOW. Null when the part has nothing to
+ * print (204). The bytes only ever reach the view-only preview; they are never saved.
+ */
+export const fetchEvaluationBatchPreview = async (
+  id: string,
+  part: 'list' | 'cards',
+): Promise<ArrayBuffer | null> => {
+  const blob = await fetchBlob(`/hr/evaluation-batches/${id}/preview?part=${part}`);
+  return blob.size === 0 ? null : blob.arrayBuffer();
+};
 
 /**
  * The selection pool for "Generate batch" — applicants waiting at the phase, not already batched,
@@ -215,3 +228,15 @@ export const getBatchManualEntryActivity = (id: string): Promise<BatchManualEntr
 /** «بيانات ناقصة» on a security check: the members with no National-ID card front on file. */
 export const getBatchMissingCards = (id: string): Promise<BatchMissingCardsDto> =>
   get<BatchMissingCardsDto>(`/hr/evaluation-batches/${id}/missing-cards`);
+
+/** «تصحيح الصورة»: what the reader made of the card photo picked in «إضافة شخص للكشف». */
+export type BatchCardCutAnswer =
+  | { status: 'found'; imageBase64: string; side: 'front' | 'back'; notWhole: boolean }
+  | { status: 'notFound' | 'unavailable' };
+
+/** Sends the picked card photo to be cut out and stood upright. Nothing is saved on the server. */
+export const cutBatchManualCard = (id: string, card: File): Promise<BatchCardCutAnswer> => {
+  const form = new FormData();
+  form.append('file', card);
+  return upload<BatchCardCutAnswer>(`/hr/evaluation-batches/${id}/manual-entries/card-cut`, form);
+};

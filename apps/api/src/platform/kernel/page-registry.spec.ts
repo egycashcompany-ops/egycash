@@ -77,7 +77,7 @@ describe('the assembled page registry', () => {
   // `securityCheck.viewIdCard`, which stay with the rest of their resource (see below).
   // «البرمجيات والإصدارات» added one page and its two keys, `softwareStack.view` and the special
   // `softwareStack.check`, both on `platform.stack`.
-  it('declares 100 pages over 357 permissions', () => {
+  it('declares 100 pages over 358 permissions', () => {
     // The 89th is `hr.attendance-devices` (AT-D4), and it adds NO key: it is the screen the two
     // `attendanceDevice` keys were declared for in AT-D1 and left waiting on. A page arriving
     // without a permission is the healthy direction — a screen built for keys that already
@@ -100,8 +100,9 @@ describe('the assembled page registry', () => {
     // The 100th is «البرمجيات والإصدارات» (`platform.stack`, /system/stack), WITH its two keys.
     // 357 keys: `applicantDocument.fixAllCards` («Fix every ID card photo») adds a key and no
     // page — it is a button on the applicant documents screen.
+    // 358: `evaluation.reopenIssued` («إرجاع إلى مسودة», Super Admin only) — a button on a batch.
     expect(pages).toHaveLength(100);
-    expect(permissions).toHaveLength(357);
+    expect(permissions).toHaveLength(358);
   });
 
   /**
@@ -221,7 +222,7 @@ describe('the assembled page registry', () => {
    * `softwareStack.check`, both on `platform.stack`, built in the same change as the screen they
    * open. Assigned, so the unassigned count does not move.
    */
-  it('assigns 328 permissions to a page and leaves 29 deliberately unassigned', () => {
+  it('assigns 329 permissions to a page and leaves 29 deliberately unassigned', () => {
     const assigned = permissions.filter((p) => p.pageId !== null);
     // `hiringRequirement.manage` arrives WITH its page, so it lands here and the unassigned count
     // below does not move — the same shape as `insuranceJobTitle.manage` before it.
@@ -242,7 +243,8 @@ describe('the assembled page registry', () => {
     // 325: the status officer's key, routed to the screen part 5 built for it.
     // 327: «البرمجيات والإصدارات»'s two keys, WITH their page.
     // 328: «Fix every ID card photo»'s key, on the applicant documents page it is a button of.
-    expect(assigned).toHaveLength(328);
+    // 329: `evaluation.reopenIssued`, on the evaluations page its resource already belongs to.
+    expect(assigned).toHaveLength(329);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.

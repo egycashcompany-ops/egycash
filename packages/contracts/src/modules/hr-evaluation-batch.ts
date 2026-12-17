@@ -202,6 +202,12 @@ export const CloseEvaluationBatchSchema = z
   .strict();
 export type CloseEvaluationBatch = z.infer<typeof CloseEvaluationBatchSchema>;
 
+/** «إرجاع إلى مسودة» — an issued batch back to draft (Super Admin only). */
+export const ReopenEvaluationBatchSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type ReopenEvaluationBatch = z.infer<typeof ReopenEvaluationBatchSchema>;
+
 export const CancelEvaluationBatchSchema = z
   .object({
     reason: z.string().min(1).check(utf16Max(500)),

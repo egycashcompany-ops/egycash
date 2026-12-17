@@ -39,6 +39,7 @@ import { buildEvaluationPhasesRouter, buildEvaluationsRouter } from './recruitme
 import {
   buildEvaluationBatchesRouter,
   buildEvaluationBatchPackage,
+  evaluationBatchPreviewJobHandlers,
   registerBatchMotherNameFollow,
   registerBatchPositionFollow,
 } from './recruitment/evaluation-batches';
@@ -403,7 +404,16 @@ const evaluationPermissions = declarePermissions(
   'evaluation',
   { en: 'evaluations', ar: 'التقييمات' },
   ['view'],
-  [{ action: 'manage', name: { en: 'Manage evaluations', ar: 'إدارة التقييمات' } }],
+  [
+    { action: 'manage', name: { en: 'Manage evaluations', ar: 'إدارة التقييمات' } },
+    // «إرجاع إلى مسودة» on an ISSUED batch (owner, 2026-12-17: «a super admin only could bring it
+    // back from صادرة … not appearing to any hr»). Its own key, granted to no HR role: the Super
+    // Admin holds it because that role holds the whole catalogue.
+    {
+      action: 'reopenIssued',
+      name: { en: 'Return an issued batch to draft', ar: 'إرجاع الدفعة الصادرة إلى مسودة' },
+    },
+  ],
   'hr.evaluations',
 );
 
@@ -2634,6 +2644,8 @@ export const hrModule: ModuleManifest = {
     // A National-ID card filed on a new applicant, tidied a moment later; and the run over every card.
     ...cardAutoFixJobHandlers,
     ...cardAutoFixRunJobHandlers,
+    // «معاينة الكشف» rendered by the worker, where chromium is, when the API has none.
+    ...evaluationBatchPreviewJobHandlers,
   ],
   seed: seedHrRecruitment,
 };

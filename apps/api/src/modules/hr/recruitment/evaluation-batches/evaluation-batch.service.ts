@@ -30,6 +30,7 @@ import {
   type CreateEvaluationBatch,
   type DecideBatchItem,
   type IssueEvaluationBatch,
+  type ReopenEvaluationBatch,
   type ListBatchCandidatesQuery,
   type ListEvaluationBatchesQuery,
   MAX_PAGE_SIZE,
@@ -71,6 +72,7 @@ import {
 import { formatAddress } from './batch-form-fields';
 import { pdfDriverEnabled } from '../../../../platform/pdf';
 import { renderEvaluationBatchPreview, type BatchPreviewPart } from './evaluation-batch-package';
+import { renderPreviewInWorker } from './evaluation-batch-preview-remote';
 import {
   evaluationBatchRepository,
   type EvaluationBatchListFilter,
@@ -450,6 +452,49 @@ class EvaluationBatchService {
     return after;
   }
 
+  /**
+   * «إرجاع إلى مسودة» — an issued batch back to draft, so its members can be changed and it can be
+   * issued again (Super Admin only: the controller checks `evaluation.reopenIssued`).
+   *
+   * Refused once any member carries a decision: those results came back against THIS issue, and
+   * a draft has no decisions. The PDFs already built stay in Files as the record of what went out;
+   * the package is cleared so the next «إصدار» builds a fresh one.
+   */
+  async reopen(
+    ctx: AuthContext,
+    id: string,
+    input: ReopenEvaluationBatch,
+    scope: ScopeSelector,
+  ): Promise<EvaluationBatchDoc> {
+    const before = await evaluationBatchRepository.getById(id, scope);
+    if (before.status !== 'issued') {
+      throw new BusinessRuleError('only an issued batch can be returned to draft');
+    }
+    if (before.counts.approved + before.counts.rejected > 0) {
+      throw new BusinessRuleError(
+        'a batch with decided members cannot be returned to draft — clear the decisions first',
+      );
+    }
+    const after = await evaluationBatchRepository.updateById(
+      id,
+      {
+        status: 'draft',
+        issuedAt: null,
+        issuedBy: null,
+        sentAt: null,
+        'package.status': 'none',
+        'package.error': null,
+      },
+      { by: ctx.userId, version: input.version, scope },
+    );
+    await auditService.record({
+      entityRef: entityRef(id),
+      action: 'update',
+      changes: [{ field: 'status', old: 'issued', new: 'draft' }],
+    });
+    return after;
+  }
+
   /** Re-request the package build after a failure (RW8b — retryable from the UI). */
   /**
    * «تحديث الكشف» — build the package again WITH THE DATA AS IT IS NOW.
@@ -544,9 +589,8 @@ class EvaluationBatchService {
     scope: ScopeSelector,
   ): Promise<Buffer | null> {
     const doc = await evaluationBatchRepository.getById(id, scope);
-    if (!pdfDriverEnabled()) {
-      throw new BusinessRuleError('PDF rendering is not configured on this server (CHROMIUM_PATH)');
-    }
+    // Production installs chromium on the worker only: there, the worker renders it and this waits.
+    if (!pdfDriverEnabled()) return renderPreviewInWorker(String(doc._id), part, ctx.userId);
     return renderEvaluationBatchPreview(doc, part, ctx.userId);
   }
 

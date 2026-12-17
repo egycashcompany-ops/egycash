@@ -3,6 +3,7 @@
 export { buildEvaluationBatchesRouter } from './evaluation-batch.routes';
 export { evaluationBatchService, MANUAL_CARD_TAG } from './evaluation-batch.service';
 export { buildEvaluationBatchPackage } from './evaluation-batch-package';
+export { evaluationBatchPreviewJobHandlers } from './evaluation-batch-preview-remote';
 export { ensureEvaluationBatchCategory } from './evaluation-batch.files';
 export { type EvaluationBatchDoc, type BatchItem } from './evaluation-batch.model';
 export { registerBatchMotherNameFollow, registerBatchPositionFollow } from './evaluation-batch.consumers';

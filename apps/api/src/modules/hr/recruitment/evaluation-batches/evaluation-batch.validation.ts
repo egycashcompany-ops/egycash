@@ -17,6 +17,7 @@ export {
   ListBatchCandidatesQuerySchema,
   ListEvaluationBatchesQuerySchema,
   RemoveBatchItemSchema,
+  ReopenEvaluationBatchSchema,
   SetBatchItemAddressSchema,
   SetBatchItemMotherNameSchema,
   UpdateEvaluationBatchSchema,

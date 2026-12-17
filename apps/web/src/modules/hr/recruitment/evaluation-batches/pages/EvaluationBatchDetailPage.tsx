@@ -32,7 +32,7 @@ const withTyped = (options: readonly string[], value: string): string[] =>
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Field, Input, Select } from '../../../../../shared/ui/form';
 import { DataTable, type Column } from '../../../../../shared/ui/DataTable';
-import { EditIcon, EyeIcon, PlusIcon, TrashIcon, UploadIcon } from '../../../../../shared/ui/icons';
+import { EditIcon, EyeIcon, PlusIcon, TrashIcon, UndoIcon, UploadIcon } from '../../../../../shared/ui/icons';
 import { BulkActionBar } from '../../../../../shared/ui/BulkActionBar';
 import { useTableSelection } from '../../../../../shared/ui/useTableSelection';
 import { LoadingState } from '../../../../../shared/ui/states/LoadingState';
@@ -57,6 +57,7 @@ import {
   useBulkBatchItems,
   useCancelEvaluationBatch,
   useCloseEvaluationBatch,
+  useReopenEvaluationBatch,
   useDecideBatchItem,
   useEvaluationBatch,
   useIssueEvaluationBatch,
@@ -83,6 +84,7 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   const uploadResult = useUploadBatchResult(id);
   const removeItem = useRemoveBatchItem(id);
   const close = useCloseEvaluationBatch(id);
+  const reopen = useReopenEvaluationBatch(id);
   const cancel = useCancelEvaluationBatch(id);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -132,6 +134,8 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
   // them off; seeing their card photo; and «السجل» of both, for either holder or an audit reader.
   const can = useCan();
   const mayAddToList = can('securityCheck.addToList');
+  // «إرجاع إلى مسودة»: held by the Super Admin only — no HR role is granted this key.
+  const mayReopen = can('evaluation.reopenIssued');
   const mayViewManualCard = can('securityCheck.viewIdCard');
   const seesManualActivity = mayAddToList || mayViewManualCard || can('auditLog.view');
 
@@ -465,6 +469,26 @@ export const EvaluationBatchDetailPage = (): JSX.Element => {
                 onClick={() => void issue.mutateAsync({ version: batch.version })}
               >
                 {t('batches.actions.issue')}
+              </Button>
+            )}
+            {isIssued && mayReopen && (
+              <Button
+                variant="secondary"
+                loading={reopen.isPending}
+                disabled={batch.counts.approved + batch.counts.rejected > 0}
+                title={
+                  batch.counts.approved + batch.counts.rejected > 0
+                    ? t('batches.reopen.blocked')
+                    : undefined
+                }
+                onClick={() => {
+                  if (window.confirm(t('batches.reopen.confirm', { code: batch.code }))) {
+                    void reopen.mutateAsync({ version: batch.version });
+                  }
+                }}
+              >
+                <UndoIcon className="h-4 w-4" />
+                {t('batches.reopen.action')}
               </Button>
             )}
             {isIssued && (

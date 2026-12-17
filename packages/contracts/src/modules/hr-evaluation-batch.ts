@@ -12,6 +12,7 @@
 // collection is excluded from retention purge so the complete history stays available forever.
 import { z } from 'zod';
 import {
+  firstCheckedOption,
   integer,
   utf16Max,
   utf16Min,
@@ -454,14 +455,23 @@ export type SetBatchItemAddress = z.infer<typeof SetBatchItemAddressSchema>;
  * opens no applicant, no evaluation, no timeline entry, and it prints with the applicants on the
  * PDF, followed by its front-of-card image. Multipart (`file` = the card front), so `version`
  * is coerced.
+ *
+ * EVERY FIELD IS OPTIONAL (owner, 2026-12-17: «i dont need anything is must … he can put the data
+ * or not»). A field left out prints as an empty cell on the sheet. The service still refuses an
+ * entry with nothing at all — no name, no national ID and no card — since that is an empty row. A
+ * national ID, when one is typed, must still be a real one: a wrong number on an official sheet is
+ * worse than a blank.
  */
 export const AddBatchManualEntrySchema = z
   .object({
-    name: z.string().trim().check(utf16Min(2)).check(utf16Max(200)),
+    name: z.string().trim().check(utf16Max(200)).optional(),
     position: z.string().trim().check(utf16Max(200)).optional(),
-    nationalId: NationalIdSchema,
-    address: z.string().trim().check(utf16Min(2)).check(utf16Max(500)),
-    motherName: z.string().trim().check(utf16Min(2)).check(utf16Max(200)),
+    nationalId: z
+      .union([z.literal(''), NationalIdSchema])
+      .check(firstCheckedOption())
+      .optional(),
+    address: z.string().trim().check(utf16Max(500)).optional(),
+    motherName: z.string().trim().check(utf16Max(200)).optional(),
     version: zod3CoercedNumber().check(integer()).min(0),
   })
   .strict();
@@ -474,6 +484,7 @@ export type RemoveBatchManualEntry = z.infer<typeof RemoveBatchManualEntrySchema
 
 export interface BatchManualEntryDto {
   id: string;
+  /** Any of these may be '' — every field of a hand-added person is optional. */
   name: string;
   position: string | null;
   nationalIdMasked: string;

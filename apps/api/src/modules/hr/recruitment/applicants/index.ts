@@ -15,6 +15,7 @@ export {
   setNationalIdOcrProvider,
   resetNationalIdOcrProvider,
   canCutNationalIdCards,
+  cutNationalIdCard,
   type CardCutResult,
   type NationalIdOcrProvider,
 } from './national-id-ocr';

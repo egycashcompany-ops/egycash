@@ -11,6 +11,26 @@ its entry here in the same PR.
 
 ### Changed
 
+- **The security check list: optional fields, a view-only preview, no ZIP, and a photo fix**
+  (owner, 2026-12-17).
+  - **«إضافة شخص للكشف» asks for nothing.** Every field is optional and a blank one prints as an
+    empty cell; only a completely empty row is refused, and a national ID that is typed must still
+    be a real one. «الوظيفة» starts as «أخصائي» and can be changed.
+  - **«تصحيح الصورة»** beside the card photo in that dialog: the photo goes through the card reader
+    (the same cut as the automatic fix), and the corrected, upright card replaces it in the dialog
+    and is what is saved and printed. «استخدام الصورة الأصلية» undoes it. Nothing is stored until
+    the person is added (`POST /hr/evaluation-batches/:id/manual-entries/card-cut`).
+  - **«معاينة الكشف»** shows the names list and the ID-cards sheet before «إصدار», drawn by the same
+    builders as the issued PDFs from the current data. It is view-only (pages drawn on a canvas, no
+    download or print) and refreshes on every open and every change to the batch
+    (`GET /hr/evaluation-batches/:id/preview?part=list|cards`, never stored).
+  - **The ZIP is gone.** The package is the list PDF and the cards PDF; the old archive fields stay
+    in the DTO, always empty, so older clients keep working.
+  - **A name corrected on the applicant's file reaches every table that shows it**: screening,
+    interviews, evaluations, document sets, job offers and open batches (with the national ID on an
+    open batch); an issued batch rebuilds its PDF. Closed and cancelled batches keep what they
+    printed.
+
 - **The security check's names and ID cards are two PDFs** (owner, 2026-12-16: «separate the pdf …
   with names only (كشف) and the another pdf has the applicant id card … 5 on the left and 5 on the
   right only id cards and dont put it on low quality»). «الكشف الرسمي» is the names table alone, and

@@ -40,6 +40,10 @@ import { generatedJpeg } from './helpers/generated-jpeg';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { fileService } from '../../src/platform/files';
 import { resolveNationalIdCardCategoryId } from '../../src/modules/hr/recruitment/applicants/national-id-card.files';
+import {
+  resetNationalIdOcrProvider,
+  setNationalIdOcrProvider,
+} from '../../src/modules/hr/recruitment/applicants/national-id-ocr';
 
 const PASSWORD = 'Str0ng#Pass!';
 let replSet: MongoMemoryReplSet | null = null;
@@ -488,9 +492,39 @@ describe('issuing a batch', () => {
     // about the test's timing and not about the package. So wait for the batch to go quiet.
     const built = await settledPackage(issued.id);
     expect(built.package.status).toBe('ready');
-    // No CHROMIUM_PATH in CI: the ZIP still exists, the missing list.pdf is reported.
-    expect(built.package.archiveFileId).not.toBeNull();
+    // There is no ZIP any more (owner, 2026-12-17). No CHROMIUM_PATH in CI: the missing PDF is reported.
+    expect(built.package.archiveFileId).toBeNull();
+    expect(built.package.archiveFileIds).toEqual([]);
     if (built.package.listPdfFileId === null) expect(built.package.error).not.toBeNull();
+  });
+});
+
+// Owner, 2026-12-17: «if i edit the name of someone the name of tables still holding the previous name».
+describe("an applicant's name corrected on the file", () => {
+  it('reaches the open batch holding them, and leaves a closed one as it was printed', async () => {
+    const applicant = await readyApplicant();
+    const draft = await createBatch([applicant.id]);
+    const before = draft.items[0]!.applicantName;
+
+    const current = await request(app)
+      .get(`/api/v1/hr/applicants/${applicant.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    const renamed = await request(app)
+      .patch(`/api/v1/hr/applicants/${applicant.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        fullNameAr: 'محمد أحمد علي حسن',
+        version: (current.body.data as ApplicantDto).version,
+      });
+    expect(renamed.status, JSON.stringify(renamed.body)).toBe(200);
+
+    // The follow runs on the applicant's event; give it a moment to land.
+    let name = before;
+    for (let attempt = 0; attempt < 50 && name === before; attempt += 1) {
+      name = (await getBatch(draft.id)).items[0]!.applicantName;
+      if (name === before) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(name).toBe('محمد أحمد علي حسن');
   });
 });
 
@@ -1073,6 +1107,79 @@ describe('a person added by hand to a security-check list', () => {
 
   const fieldOf = (row: { changes: { field: string; new: unknown }[] }, field: string): unknown =>
     row.changes.find((c) => c.field === field)?.new;
+
+  // Owner, 2026-12-17: «put the correction for the photo beside this national id card uploading».
+  it('corrects a picked card photo through the reader and saves nothing', async () => {
+    const batch = await createBatch([(await readyApplicant()).id], 'كشف يدوي — تصحيح الصورة');
+    const cutPhoto = (answer: 'found' | 'notFound' | 'unavailable') =>
+      request(app)
+        .post(`/api/v1/hr/evaluation-batches/${batch.id}/manual-entries/card-cut`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .attach('file', generatedJpeg(1600, 1000, `cut-${answer}`), {
+          filename: 'card.jpg',
+          contentType: 'image/jpeg',
+        });
+
+    // No reader wired: said so, never an error.
+    const none = await cutPhoto('unavailable');
+    expect(none.status, JSON.stringify(none.body)).toBe(200);
+    expect(none.body.data).toEqual({ status: 'unavailable' });
+
+    const corrected = Buffer.from('corrected-card-jpeg');
+    let found = true;
+    setNationalIdOcrProvider({
+      id: 'fake-reader',
+      available: true,
+      extract: () => Promise.resolve({}),
+      cutCard: () =>
+        Promise.resolve(
+          found
+            ? { status: 'found', image: corrected, side: 'front', turned: 90, corners: [[0, 0], [1, 0], [1, 1], [0, 1]], notWhole: false }
+            : { status: 'notFound' },
+        ),
+    });
+    try {
+      const res = await cutPhoto('found');
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.data).toMatchObject({ status: 'found', side: 'front', notWhole: false });
+      expect(Buffer.from(res.body.data.imageBase64 as string, 'base64').equals(corrected)).toBe(true);
+      found = false;
+      expect((await cutPhoto('notFound')).body.data).toEqual({ status: 'notFound' });
+    } finally {
+      resetNationalIdOcrProvider();
+    }
+    // Nothing was added to the list.
+    expect((await getBatch(batch.id)).manualEntries).toHaveLength(0);
+  });
+
+  // Owner, 2026-12-17: «i dont need anything is must … he can put the data or not».
+  it('takes a person with only a name — every other field optional — but not an empty row', async () => {
+    const batch = await createBatch([(await readyApplicant()).id], 'كشف يدوي — اختياري');
+    const onlyName = await request(app)
+      .post(`/api/v1/hr/evaluation-batches/${batch.id}/manual-entries`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .field('name', 'اسم فقط')
+      .field('nationalId', '')
+      .field('version', String(batch.version));
+    expect(onlyName.status, JSON.stringify(onlyName.body)).toBe(201);
+    const [entry] = (onlyName.body.data as EvaluationBatchDto).manualEntries;
+    expect(entry).toMatchObject({
+      name: 'اسم فقط',
+      position: null,
+      nationalIdMasked: '',
+      address: '',
+      motherName: '',
+      cardFileId: null,
+    });
+
+    const after = onlyName.body.data as EvaluationBatchDto;
+    const empty = await request(app)
+      .post(`/api/v1/hr/evaluation-batches/${batch.id}/manual-entries`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .field('version', String(after.version));
+    expect(empty.status, JSON.stringify(empty.body)).toBe(400);
+    expect((await getBatch(batch.id)).manualEntries).toHaveLength(1);
+  });
 
   it('refuses adding or removing without securityCheck.addToList, even to whoever manages the batch (403)', async () => {
     const batch = await createBatch([(await readyApplicant()).id], 'كشف يدوي — بلا صلاحية');

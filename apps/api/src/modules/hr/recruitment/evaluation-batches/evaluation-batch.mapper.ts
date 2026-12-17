@@ -74,11 +74,11 @@ const documentDto = (d: BatchDocument): BatchDocumentDto => ({
 
 const manualEntryDto = (e: BatchManualEntry): BatchManualEntryDto => ({
   id: String(e._id),
-  name: e.name,
+  name: e.name ?? '',
   position: e.position ?? null,
-  nationalIdMasked: maskNationalId(e.nationalId),
-  address: e.address,
-  motherName: e.motherName,
+  nationalIdMasked: maskNationalId(e.nationalId ?? ''),
+  address: e.address ?? '',
+  motherName: e.motherName ?? '',
   cardFileId: e.cardFileId == null ? null : String(e.cardFileId),
   addedBy: e.addedBy == null ? null : String(e.addedBy),
   addedAt: e.addedAt.toISOString(),

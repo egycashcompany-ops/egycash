@@ -1410,7 +1410,7 @@ export const ApplicantForm = ({
             className="min-h-[44px] px-6"
             loading={submitting || uploadingCards}
           >
-            {mode === 'create' ? t('applicants.actions.create') : t('common.save')}
+            {mode === 'create' ? t('applicants.form.submitCreate') : t('common.save')}
           </Button>
         </FormActions>
       </div>

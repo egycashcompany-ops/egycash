@@ -35,6 +35,7 @@ import {
   removeEvaluationBatchItem,
   retryEvaluationBatchPackage,
   previewEvaluationBatch,
+  reopenEvaluationBatch,
   cutEvaluationBatchManualCard,
   setEvaluationBatchItemAddress,
   setEvaluationBatchItemMotherName,
@@ -56,6 +57,7 @@ import {
   EvaluationBatchIdParamSchema,
   EvaluationBatchItemParamSchema,
   IssueEvaluationBatchSchema,
+  ReopenEvaluationBatchSchema,
   ListBatchCandidatesQuerySchema,
   ListEvaluationBatchesQuerySchema,
   RemoveBatchItemSchema,
@@ -169,6 +171,13 @@ export const buildEvaluationBatchesRouter = (): Router => {
     authenticate,
     validate({ body: IssueEvaluationBatchSchema, params: EvaluationBatchIdParamSchema }),
     asyncHandler(issueEvaluationBatch),
+  );
+  // «إرجاع إلى مسودة» — an issued batch back to draft; Super Admin only (the controller).
+  router.post(
+    '/:id/reopen',
+    authenticate,
+    validate({ body: ReopenEvaluationBatchSchema, params: EvaluationBatchIdParamSchema }),
+    asyncHandler(reopenEvaluationBatch),
   );
   router.post(
     '/:id/package/retry',

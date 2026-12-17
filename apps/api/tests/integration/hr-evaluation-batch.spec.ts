@@ -1181,6 +1181,41 @@ describe('a person added by hand to a security-check list', () => {
     expect((await getBatch(batch.id)).manualEntries).toHaveLength(1);
   });
 
+  // Owner, 2026-12-17: «a super admin only could bring it back from صادرة … not appearing to any hr».
+  it('returns an issued batch to draft for the Super Admin only, and never once a decision is in', async () => {
+    const reopen = (batch: EvaluationBatchDto, token: string) =>
+      request(app)
+        .post(`/api/v1/hr/evaluation-batches/${batch.id}/reopen`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ version: batch.version });
+
+    const [first, second] = [await readyApplicant(), await readyApplicant()];
+    const draft = await createBatch([first.id, second.id], 'كشف — إرجاع إلى مسودة');
+    expect((await reopen(draft, adminToken)).status).toBe(422);
+
+    const issued = await issue(draft);
+    // Whoever manages the batch is not enough.
+    expect((await reopen(issued, officerToken)).status).toBe(403);
+    expect((await getBatch(issued.id)).status).toBe('issued');
+
+    const back = await reopen(issued, adminToken);
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    const reopened = back.body.data as EvaluationBatchDto;
+    expect(reopened).toMatchObject({ status: 'draft', issuedAt: null, sentAt: null });
+    expect(reopened.items).toHaveLength(2);
+
+    // Issued again, and a member decided: the results came back against THIS issue.
+    const again = await issue(reopened);
+    const decided = await request(app)
+      .patch(`/api/v1/hr/evaluation-batches/${again.id}/items/${first.id}/decision`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ result: 'approved', version: again.version });
+    expect(decided.status).toBe(200);
+    const refused = await reopen(mutated<EvaluationBatchDto>(decided), adminToken);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(422);
+    expect((await getBatch(again.id)).status).toBe('issued');
+  });
+
   it('refuses adding or removing without securityCheck.addToList, even to whoever manages the batch (403)', async () => {
     const batch = await createBatch([(await readyApplicant()).id], 'كشف يدوي — بلا صلاحية');
     const nationalId = nextNationalId();

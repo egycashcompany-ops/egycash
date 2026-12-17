@@ -11,6 +11,17 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Batches: «إرجاع إلى مسودة» for the Super Admin, the preview on the live server, «حفظ البيانات»**
+  (owner, 2026-12-17).
+  - **«إرجاع إلى مسودة»** on an issued batch returns it to draft so its members can be changed and
+    it can be issued again. A new key, `evaluation.reopenIssued`, granted to no HR role, so only
+    the Super Admin sees the button and the API refuses anyone else (403). Refused (422) once any
+    member has a decision, and on a batch that is not issued. Audited as issued → draft.
+  - **«معاينة الكشف» works on the live server.** Chromium is on the worker only there, so the API
+    answered «not configured». An API with no PDF driver now asks the worker to render the preview
+    (one `files` job, answer collected once from Redis, nothing stored).
+  - **«متقدّم جديد» form:** the save button reads «حفظ البيانات» / «Save data».
+
 - **The security check list: optional fields, a view-only preview, no ZIP, and a photo fix**
   (owner, 2026-12-17).
   - **«إضافة شخص للكشف» asks for nothing.** Every field is optional and a blank one prints as an

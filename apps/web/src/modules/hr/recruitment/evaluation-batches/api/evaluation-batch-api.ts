@@ -9,6 +9,7 @@ import {
   type BulkEvaluationBatches,
   type CancelEvaluationBatch,
   type CloseEvaluationBatch,
+  type ReopenEvaluationBatch,
   type CreateEvaluationBatch,
   type DecideBatchItem,
   type BatchManualEntryActivityDto,
@@ -175,6 +176,13 @@ export const closeEvaluationBatch = (
   body: CloseEvaluationBatch,
 ): Promise<EvaluationBatchDto> =>
   post<EvaluationBatchDto>(`/hr/evaluation-batches/${id}/close`, body);
+
+/** «إرجاع إلى مسودة» — an issued batch back to draft (Super Admin only). */
+export const reopenEvaluationBatch = (
+  id: string,
+  body: ReopenEvaluationBatch,
+): Promise<EvaluationBatchDto> =>
+  post<EvaluationBatchDto>(`/hr/evaluation-batches/${id}/reopen`, body);
 
 export const cancelEvaluationBatch = (
   id: string,

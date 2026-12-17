@@ -118,6 +118,16 @@ export const ADD_TO_LIST_PERMISSION = 'securityCheck.addToList';
  */
 export const VIEW_ID_CARD_PERMISSION = 'securityCheck.viewIdCard';
 
+/**
+ * «إرجاع إلى مسودة» — an issued batch back to draft. Its own key, on top of managing the batch, and
+ * held by the Super Admin only (no HR role is granted it).
+ */
+export const REOPEN_ISSUED_PERMISSION = 'evaluation.reopenIssued';
+
+export const assertCanReopenIssued = (ctx: AuthContext): void => {
+  if (!hasPermission(ctx, REOPEN_ISSUED_PERMISSION)) throw new ForbiddenError();
+};
+
 /** Refuses (403) a caller who may manage the batch but not add people to its list. */
 export const assertCanAddToList = (ctx: AuthContext): void => {
   if (!hasPermission(ctx, ADD_TO_LIST_PERMISSION)) throw new ForbiddenError();

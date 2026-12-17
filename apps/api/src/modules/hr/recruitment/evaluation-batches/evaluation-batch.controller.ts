@@ -21,6 +21,7 @@ import {
   type CreateEvaluationBatch,
   type DecideBatchItem,
   type IssueEvaluationBatch,
+  type ReopenEvaluationBatch,
   type ListBatchCandidatesQuery,
   type ListEvaluationBatchesQuery,
   type RemoveBatchItem,
@@ -40,6 +41,7 @@ import {
   assertPhaseManage,
   assertPhaseView,
   assertCanAddToList,
+  assertCanReopenIssued,
   batchManageScope,
   batchViewScope,
   canSeeManualEntryActivity,
@@ -358,6 +360,15 @@ export const closeEvaluationBatch = async (req: Request, res: Response): Promise
   const { body, params } = validated<CloseEvaluationBatch, never, IdParam>(req);
   const scope = await batchManageScope(ctx, params.id);
   ok(res, toEvaluationBatchDto(await evaluationBatchService.close(ctx, params.id, body, scope)));
+};
+
+/** «إرجاع إلى مسودة» — Super Admin only (`evaluation.reopenIssued`), on top of managing the batch. */
+export const reopenEvaluationBatch = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { body, params } = validated<ReopenEvaluationBatch, never, IdParam>(req);
+  const scope = await batchManageScope(ctx, params.id);
+  assertCanReopenIssued(ctx);
+  ok(res, toEvaluationBatchDto(await evaluationBatchService.reopen(ctx, params.id, body, scope)));
 };
 
 export const cancelEvaluationBatch = async (req: Request, res: Response): Promise<void> => {

@@ -12,6 +12,7 @@ import {
   type BulkEvaluationBatches,
   type CancelEvaluationBatch,
   type CloseEvaluationBatch,
+  type ReopenEvaluationBatch,
   type CreateEvaluationBatch,
   type DecideBatchItem,
   type EvaluationBatchDto,
@@ -211,6 +212,14 @@ export const useCloseEvaluationBatch = (id: string) => {
   const seed = useSeedBatch();
   return useMutation({
     mutationFn: (body: CloseEvaluationBatch) => api.closeEvaluationBatch(id, body),
+    onSuccess: seed,
+  });
+};
+
+export const useReopenEvaluationBatch = (id: string) => {
+  const seed = useSeedBatch();
+  return useMutation({
+    mutationFn: (body: ReopenEvaluationBatch) => api.reopenEvaluationBatch(id, body),
     onSuccess: seed,
   });
 };

@@ -402,6 +402,9 @@ describe('request lifecycle — self-service + relationship approvals (§3, R9, 
 
   it('walks submit → pendingManager → manager approves by RELATIONSHIP (no leave permission)', async () => {
     const day = await countableOffset(emp.id, typeId('ANNUAL'), 14);
+    // Reserved in the leave year of the day asked: from mid-December on, today + 14 is next year's
+    // (as in «releases the reservation on rejection» below).
+    const year = Number(dayOffsetIso(day).slice(0, 4));
     const probe = await eligibility(emp.id, {
       typeId: typeId('ANNUAL'),
       start: dayOffsetIso(day),
@@ -417,7 +420,7 @@ describe('request lifecycle — self-service + relationship approvals (§3, R9, 
     expect(created.days).toBe(probe.days);
 
     // The reservation went through the atomic gate (R1).
-    const reserved = await annualBalance(emp.id);
+    const reserved = await annualBalance(emp.id, year);
     expect(reserved.reserved).toBe(created.days);
 
     // The manager holds NO leave permission — the relationship authorizes the step (R9).
@@ -431,7 +434,7 @@ describe('request lifecycle — self-service + relationship approvals (§3, R9, 
     expect(approved.status).toBe(200);
     expect((approved.body.data as LeaveRequestDto).status).toBe('approved');
     // Reservation stays until the leave completes.
-    expect((await annualBalance(emp.id)).reserved).toBe(created.days);
+    expect((await annualBalance(emp.id, year)).reserved).toBe(created.days);
   });
 
   it('rejects overlapping submissions (R2)', async () => {

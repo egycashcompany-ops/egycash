@@ -4,8 +4,12 @@
 // D03 · `GET /fleet/violations`' `meta.outstandingAmount`: the OWED amount (`collected` not true, a
 //   missing flag included) over EVERY row the list's filter finds — all pages, never the hundred in
 //   hand — under the very filter the list was asked: its `kind` half, its year or days, its tick.
-//   The drivers' footer «إجمالي السائقين» prints it, so it names the dashboard's «قائمة على
-//   السائقين» figure that opens the list. A deleted row is in neither.
+//   A deleted row is in neither.
+//
+// 1.35 · `meta.totalAmount`: EVERY listed row's amount, collected or not, over the same filter —
+//   what the drivers' footer «إجمالي السائقين» prints now («ما انا عاوز كل حاجه تظهر على حسب
+//   الفلاتر اللى انا عاملها»). Under «غير محصّل» — the dashboard's «قائمة على السائقين» link — the
+//   two are one figure.
 //
 // D42 · «مجهول» on the register's «مجهول» filter (`unknownDriver=true`) is `isUnknownFleetDriver`'s
 //   rule: «مجهول» or no name, whatever Unicode spacing surrounds it — a no-break space included,
@@ -125,7 +129,7 @@ afterAll(async () => {
 
 describe('D03 — meta.outstandingAmount is the whole filter’s owed amount, never the page’s', () => {
   it('130 owed drivers’ fines: a page of 100, the footer 1,588', async () => {
-    const page = await fleetViolationService.listWithOutstanding(
+    const page = await fleetViolationService.listWithAmounts(
       query({ year: 2023, kind: 'driver', collected: 'false' }),
     );
     expect(page.items).toHaveLength(100);
@@ -135,6 +139,8 @@ describe('D03 — meta.outstandingAmount is the whole filter’s owed amount, ne
       totalItems: 130,
       totalPages: 2,
       outstandingAmount: 1588,
+      // «غير محصّل»: every listed fine is owed, so the whole amount IS the owed one.
+      totalAmount: 1588,
     });
     // What the old footer printed — the rows in hand — is short of it.
     const inHand = page.items.reduce((sum, doc) => sum + doc.amount, 0);
@@ -142,36 +148,57 @@ describe('D03 — meta.outstandingAmount is the whole filter’s owed amount, ne
   });
 
   it('every page of the same filter carries the same figure', async () => {
-    const second = await fleetViolationService.listWithOutstanding(
+    const second = await fleetViolationService.listWithAmounts(
       query({ year: 2023, kind: 'driver', collected: 'false', page: 2 }),
     );
     expect(second.items).toHaveLength(30);
     expect(second.meta.outstandingAmount).toBe(1588);
+    expect(second.meta.totalAmount).toBe(1588);
   });
 
   it('a list that lists the collected too still adds the owed part only', async () => {
-    const page = await fleetViolationService.listWithOutstanding(
-      query({ year: 2023, kind: 'driver' }),
-    );
+    const page = await fleetViolationService.listWithAmounts(query({ year: 2023, kind: 'driver' }));
     expect(page.meta.totalItems).toBe(131);
     expect(page.meta.outstandingAmount).toBe(1588);
+    // …while the whole amount is every listed fine's: the owed 1,588 and the collected 999.
+    expect(page.meta.totalAmount).toBe(2587);
+  });
+
+  it('totalAmount follows «الحالة»: الكل, غير محصّل, محصّل', async () => {
+    const of = async (raw: Record<string, unknown>) =>
+      (await fleetViolationService.listWithAmounts(query({ year: 2023, kind: 'driver', ...raw })))
+        .meta;
+    expect(await of({})).toMatchObject({ totalAmount: 2587, outstandingAmount: 1588 });
+    expect(await of({ collected: 'false' })).toMatchObject({
+      totalAmount: 1588,
+      outstandingAmount: 1588,
+    });
+    expect(await of({ collected: 'true' })).toMatchObject({
+      totalAmount: 999,
+      outstandingAmount: 0,
+    });
   });
 
   it('follows the half the list asked — the company’s, the drivers’, or both', async () => {
     const of = async (raw: Record<string, unknown>) =>
-      (await fleetViolationService.listWithOutstanding(query({ year: 2023, ...raw }))).meta
+      (await fleetViolationService.listWithAmounts(query({ year: 2023, ...raw }))).meta
         .outstandingAmount;
     expect(await of({ kind: 'vehicle' })).toBe(300);
     expect(await of({})).toBe(1888);
     expect(await of({ collected: 'true' })).toBe(0);
+    const total = async (raw: Record<string, unknown>) =>
+      (await fleetViolationService.listWithAmounts(query({ year: 2023, ...raw }))).meta.totalAmount;
+    expect(await total({ kind: 'vehicle' })).toBe(375);
+    expect(await total({})).toBe(2962);
   });
 
   it('is rounded to the piastre — 0.1 + 0.2 is 0.30', async () => {
-    const page = await fleetViolationService.listWithOutstanding(
+    const page = await fleetViolationService.listWithAmounts(
       query({ kind: 'driver', from: '2025-05-01', to: '2025-05-31' }),
     );
     expect(page.meta.totalItems).toBe(2);
     expect(page.meta.outstandingAmount).toBe(0.3);
+    expect(page.meta.totalAmount).toBe(0.3);
   });
 
   it('the plain list answers the same page, without the figure', async () => {
@@ -184,7 +211,7 @@ describe('D03 — meta.outstandingAmount is the whole filter’s owed amount, ne
 
 describe('D42 — the «مجهول» filter reads names as isUnknownFleetDriver does', () => {
   it('finds «مجهول» with any Unicode spacing, and no name — never a real name', async () => {
-    const page = await fleetViolationService.listWithOutstanding(
+    const page = await fleetViolationService.listWithAmounts(
       query({ from: '2024-02-01', to: '2024-02-29', unknownDriver: 'true' }),
     );
     const expected = NAMES.filter((entry) =>

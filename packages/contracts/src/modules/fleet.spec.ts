@@ -1730,22 +1730,25 @@ describe('the dashboard and the screens name one figure — «المعلومات
     expect(FleetNoticesSummaryQuerySchema.safeParse({ missingAny: 'true' }).success).toBe(false);
   });
 
-  it('the violations list meta carries the owed amount over the whole filter (D03)', () => {
-    // 130 owed driver fines load 100 to a page; the footer prints the server's figure, not the
-    // page's sum (1,588 over the filter, not 1,288 over the loaded rows).
+  it('the violations list meta carries the owed amount and the whole amount over the filter', () => {
+    // 130 owed driver fines and one collected 75 load 100 to a page; the footer prints the
+    // server's figure, not the page's sum. `outstandingAmount` is what is owed (D03), `totalAmount`
+    // every listed fine's amount (rev 1.35) — the footer's figure.
     const meta: FleetViolationsListMeta = {
       page: 1,
       pageSize: 100,
-      totalItems: 130,
+      totalItems: 131,
       totalPages: 2,
       outstandingAmount: 1588,
+      totalAmount: 1663,
     };
     expect(meta).toEqual({
       page: 1,
       pageSize: 100,
-      totalItems: 130,
+      totalItems: 131,
       totalPages: 2,
       outstandingAmount: 1588,
+      totalAmount: 1663,
     });
   });
 

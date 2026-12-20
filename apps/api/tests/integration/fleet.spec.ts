@@ -26,6 +26,7 @@ import {
   type FleetVehicleTypeDto,
   type FleetViolationDto,
   type FleetViolationRollupDto,
+  type FleetViolationsListMeta,
   type PageMeta,
   SaveFleetFixedRosterSchema,
 } from '@ecms/contracts';
@@ -6920,6 +6921,101 @@ describe('accidents + violations + grievances (§4.6/§4.7, FR-9/FR-10 — FL-6)
       expect(await finesIn('2025')).toEqual([ids['2025']]);
       // …and two that are not adjacent: the year between them is NOT widened in.
       expect(await finesIn('2024,2026')).toEqual([ids['2024'], ids['2026']].sort());
+    });
+
+    it('sums EVERY fine of the filter in meta.totalAmount and the owed part in outstandingAmount — a fine carried onto the year included', async () => {
+      // «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها» (rev 1.35): the drivers' footer
+      // «إجمالي السائقين» prints `totalAmount` — collected + owed under «الكل» — over the very
+      // year clause the list uses, so a fine carried onto 2026's statement counts in 2026 and one
+      // carried away from it does not.
+      const typeId = await violationTypeIdByName('حزام'); // a DRIVER-side type
+      const car = data<FleetVehicleDto>(await createVehicle(adminToken));
+      const file = async (
+        date: string,
+        amount: number,
+      ): Promise<{ id: string; version: number }> => {
+        const res = await request(app)
+          .post('/api/v1/fleet/violations/driver')
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({
+            vehicleId: car.id,
+            date,
+            driverEmployeeId: null,
+            violationTypeId: typeId,
+            amount,
+          });
+        expect(res.status, JSON.stringify(res.body)).toBe(201);
+        return data<{ id: string; version: number }>(res);
+      };
+      const collect = async (fine: { id: string; version: number }): Promise<void> => {
+        const res = await request(app)
+          .patch(`/api/v1/fleet/violations/${fine.id}/collected`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ collected: true, version: fine.version });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+      };
+      const carry = async (fine: { id: string }, filedYear: number): Promise<void> => {
+        const res = await request(app)
+          .patch('/api/v1/fleet/violations/move')
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ ids: [fine.id], vehicleId: car.id, filedYear });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+      };
+      // 2026 by its own day: one owed, one collected.
+      await file('2026-03-01', 100);
+      await collect(await file('2026-04-01', 250));
+      // 2025 by its day, carried onto 2026's statement: one owed, one collected.
+      await carry(await file('2025-11-20', 300), 2026);
+      const carriedCollected = await file('2025-12-05', 80);
+      await collect(carriedCollected);
+      await carry(carriedCollected, 2026);
+      // 2025 and staying there; 2026 by its day but carried AWAY onto 2027.
+      await file('2025-06-01', 70);
+      await carry(await file('2026-08-01', 40), 2027);
+
+      const metaOf = async (query: Record<string, unknown>): Promise<FleetViolationsListMeta> => {
+        const res = await request(app)
+          .get('/api/v1/fleet/violations')
+          // A page of ONE, so the sums are plainly the filter's and not the page's.
+          .query({ kind: 'driver', vehicleCodes: car.code, pageSize: 1, ...query })
+          .set('Authorization', `Bearer ${adminToken}`);
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        return (res.body as { meta: FleetViolationsListMeta }).meta;
+      };
+      // «الحالة» = الكل: every fine of 2026 — 100 + 250 + the carried 300 + 80.
+      expect(await metaOf({ year: '2026' })).toMatchObject({
+        totalItems: 4,
+        totalPages: 4,
+        totalAmount: 730,
+        outstandingAmount: 400,
+      });
+      // «غير محصّل» — the dashboard's owed link: the two figures are one.
+      expect(await metaOf({ year: '2026', collected: 'false' })).toMatchObject({
+        totalItems: 2,
+        totalAmount: 400,
+        outstandingAmount: 400,
+      });
+      // «محصّل»: what was collected, and nothing owed.
+      expect(await metaOf({ year: '2026', collected: 'true' })).toMatchObject({
+        totalItems: 2,
+        totalAmount: 330,
+        outstandingAmount: 0,
+      });
+      // The carried fines left 2025; the one carried away is 2027's.
+      expect(await metaOf({ year: '2025' })).toMatchObject({
+        totalAmount: 70,
+        outstandingAmount: 70,
+      });
+      expect(await metaOf({ year: '2027' })).toMatchObject({
+        totalAmount: 40,
+        outstandingAmount: 40,
+      });
+      // Two years at once: the union, never the year between widened in.
+      expect(await metaOf({ year: '2025,2027' })).toMatchObject({
+        totalItems: 2,
+        totalAmount: 110,
+        outstandingAmount: 110,
+      });
     });
   });
 

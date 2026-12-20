@@ -759,6 +759,300 @@ design that is not in this repository (searched `docs/` for `FleetDashboardPage`
 `FLEET_DASHBOARD_PAGE_KEYS`, «الرئيسية», `R-28`). This section is therefore recorded here, the
 module's frozen design, rather than in that plan.
 
+### Every Fleet screen by the reader's branch (2026-12-20)
+
+**The owner's words.** 2026-12-14: «انا عاوز شاشات الحركة تظهر الداتا على حسب الفرع بتاعه بس …
+شاشات السيارات شغاله كويس باقى الشاشات لا». 2026-12-20, with the top bar set to one branch,
+«السائقون» still listed every branch's drivers and «المخالفات» every branch's fines, while
+«السيارات» showed that branch's cars only: «فى مشكلة فى بعض الشاشات ان ببقى عامل اسيوط مثلا بيجيب
+باقى الفروع … لاحظ برضو ان اللى فوق دى مش بتظهر غير اللى مفتوحله اكتر من فرع يعنى المفروض الداتا
+فى كل شاشات الحركة تظهر على حسب فرعه اتوماتيك».
+
+**Before.** Only «السيارات» (`/fleet/vehicles`), «التراخيص», «التمام اليومي», «الطقم الثابت» and
+the dashboard read a data scope. Every other Fleet read answered the whole company to any holder
+of its key, and no driver write checked a branch at all (the profile repository has no scope map;
+`update` and `setLicenseImage` checked nothing). The top-bar branch (`X-Active-Branch`) narrows a
+read only through `scopeSelector`, so it narrowed «السيارات» and nothing else.
+
+**Decisions (binding).**
+
+- **A1 — the key a route uses decides, the way «السيارات» does it.** Each record kind has one
+  branch:
+  - **CAR** — odometer readings, workshop visits, alarms, accidents, fines, licensing, notices,
+    receipts, dealership invoices, fuel charges: the CAR's branch today (`fleet_vehicles.branchId`;
+    a deleted car keeps its branch). A driver fine is placed by `homeVehicleId ?? vehicleId`, so a
+    fine carried onto another car's statement stays with the car it came from.
+  - **DRV** — driver profiles, availability, extra shifts, the people picker: the driver's HR
+    branch (`hr_employees.branchId`, read through the directory seam in one batch call).
+  - **CARD** — fuel cards and their movements: the branch of the card's current car.
+  - **ORG data** — catalogs, vehicle types, settings, rules, supply contracts: unchanged.
+- **A2 — rows with no branch** (a reading kept from the old book on a car the registry never had,
+  a card on no car, a fine on no car): organization-wide readers only. **Company-wide tools and
+  multi-car papers** (the custody fund and its memos, licence-expense memos, the fuel-sheet
+  reconcile, the card-number repair, the go-live log): organization-wide holders of their key only;
+  anyone else gets 403.
+- **A3 — refusals look like absence.** An id outside the reach answers 404 with the body a missing
+  id answers. A «الفرع» filter outside the reach answers an empty page, never another branch's
+  rows. A write checks the target's branch (and, for a create, the car / driver / card it names)
+  and answers 404 outside the reach. A vehicle created or moved to a branch outside the reach is
+  400 `OUT_OF_REACH`.
+- **A4 — the top bar narrows every Fleet board.** It is folded in exactly as `scopeSelector` folds
+  it for «السيارات»: an organization-wide grant narrows to the chosen branch; a multi-branch reach
+  narrows to the chosen one among its own; a choice outside the reach is ignored.
+- **A5 — drivers of other branches on his rows show by name**; the driver pickers offer his
+  branch's drivers only. The roster pool stays as it is.
+- **A6 — a department grant counts as its whole branch** for Fleet, for reads and writes, never
+  wider (production holds one department-copy delegation, 35 Fleet keys). A section or `own` grant
+  reaches no branch.
+- **A7 — web.** `readerBranchesFor(me, key)`; the Fleet «الفرع» filter offers only the reader's
+  branches and is hidden when he has one; the driver pickers are limited.
+- **A8 — specs.** An integration matrix (organization / branch / department-copy actors over
+  fixtures in two branches) over every route that was not confined, reads and writes; a route
+  census that lists every Fleet route in exactly one of CONFINED / ORG_ONLY / NO_BRANCH with a
+  reason, so a new route fails CI until it is classified; unit specs for the helper; web specs.
+
+**The helper — `apps/api/src/modules/fleet/fleet-reach.ts`.** Every Fleet controller asks it and
+none calls `scopeSelector(` any more (that answers `own` for a key not held, and `own` must never
+write):
+
+- `fleetReadBranches(ctx, key)` / `fleetWriteBranches(ctx, key)` — `'all'` or the branch ids: an
+  organization grant is `'all'` (or the top-bar branch); a branch or department grant is the
+  branches it reaches (a department copy → its branch, A6), narrowed by the top bar inside them;
+  `own`, `section` or no grant → `[]`.
+- `fleetReadBranchesAny(ctx, keys)` — the union over the keys the reader HOLDS only.
+- `fleetScope(ctx, key, 'read' | 'write')` — the same answer as a repository selector (for the
+  registry's own repository and the boards built on it).
+- `departmentGrantBranches`, `fleetWritesBranch` (synchronous), `confineBranchFilter` (a «الفرع»
+  filter ∩ the reach; `[]` when nothing is left), `carIdsInReach`, `driverBranches(employeeIds)`
+  (one directory call), `canReadCar` / `assertCarReach`, `canReadDriver` / `canWriteDriver` /
+  `assertDriverWritable`, `canReadCard` / `assertCardReach` — each 404 / `false` outside the reach.
+- `fleetOrgWideOnly(key)` — the route guard of an ORG_ONLY route (403 + a `permissionDenied`
+  audit row naming the key, as `authorize` writes one).
+
+**Where it applies.** A list, summary, total, export or print narrows its own «الفرع» filter by the
+reach (`confineBranchFilter`), so every figure under a board is counted from the rows the board
+shows. A projection (the alarms, the latest readings, the cars' balances) drops the rows outside the
+reach. A single record answers 404 outside it. A write reads the record's car / driver / card and
+asks the WRITE key's reach. The Fleet file authorizers (vehicle, driver, dealership, receipt, fuel
+card and its thumbnail, notice) ask the same question once, inside the Files service's 200 ms
+budget. The dashboard counts each card under the reach of the key that card's own screen reads —
+never wider than that screen. A notice's «من السجل» licence is the registry's only when the reader
+may open that car's / driver's licence (`fleetVehicle.view` / `fleetDriver.view` over its branch).
+
+**Every route.** Class: CAR / DRV / CARD (confined by that record's branch), ORG (organization-wide
+holders only), NO_BRANCH (data that has no branch; unchanged). Rule: R1 list / summary / export
+narrowed (a «الفرع» outside the reach → empty); R2 one record (by id or a `vehicleId` query) → 404
+outside the reach; R3 write → 404 unless the target is in the write key's reach (creates: the car /
+driver / card named); R4 a projection or picker filtered to the reach; D the dashboard (each card
+by its own screen's key); O 403 unless organization-wide; N unchanged. The census spec
+(`fleet-scope-census.spec.ts`) holds the same list.
+
+| Route | Guard | Class | Rule | Census |
+|---|---|---|---|---|
+| `GET /fleet/accidents` | `fleetAccident.view` | CAR | R1 | CONFINED |
+| `GET /fleet/accidents/summary` | `fleetAccident.view` | CAR | R1 | CONFINED |
+| `GET /fleet/accidents/transfers` | `fleetAccident.view` | CAR | R2 | CONFINED |
+| `GET /fleet/accidents/car-balances` | `fleetAccident.view` | CAR | R4 | CONFINED |
+| `POST /fleet/accidents` | `fleetAccident.create` | CAR | R3 | CONFINED |
+| `PATCH /fleet/accidents/:id` | `fleetAccident.edit` | CAR | R3 | CONFINED |
+| `POST /fleet/accidents/:id/status` | `fleetAccident.close` | CAR | R3 | CONFINED |
+| `DELETE /fleet/accidents/:id/transfers/:transferId` | `fleetAccident.edit` | CAR | R3 | CONFINED |
+| `DELETE /fleet/accidents/:id` | `fleetAccident.delete` | CAR | R3 | CONFINED |
+| `GET /fleet/availability` | `fleetAvailability.view` | DRV | R1 | CONFINED |
+| `POST /fleet/availability` | `fleetAvailability.record` | DRV | R3 | CONFINED |
+| `PATCH /fleet/availability/:id` | `fleetAvailability.edit` | DRV | R3 | CONFINED |
+| `DELETE /fleet/availability/:id` | `fleetAvailability.edit` | DRV | R3 | CONFINED |
+| `GET /fleet/catalog-items` | any(`fleetVehicle.view`, `fleetMaintenance.view`, `fleetRoster.view`, `fleetViolation.view`, `fleetDriverExtra.view`, `fleetCatalog.manage`,  | NO_BRANCH | N | NO_BRANCH |
+| `POST /fleet/catalog-items` | `fleetCatalog.manage` | NO_BRANCH | N | NO_BRANCH |
+| `PUT /fleet/catalog-items/order` | `fleetCatalog.manage` | NO_BRANCH | N | NO_BRANCH |
+| `PATCH /fleet/catalog-items/:id` | `fleetCatalog.manage` | NO_BRANCH | N | NO_BRANCH |
+| `DELETE /fleet/catalog-items/:id` | `fleetCatalog.manage` | NO_BRANCH | N | NO_BRANCH |
+| `GET /fleet/custody/fund/summary` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/fund/ledger/summary` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/fund/ledger` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/fund/replenish/candidates` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/fund/settle/candidates` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/fund/operations/:id` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `POST /fleet/custody/fund/charge` | `fleetCustody.view` `fleetReceipt.create` | ORG | O | ORG_ONLY |
+| `POST /fleet/custody/fund/replenish` | `fleetCustody.view` `fleetReceipt.create` | ORG | O | ORG_ONLY |
+| `POST /fleet/custody/fund/settle` | `fleetCustody.view` `fleetReceipt.create` | ORG | O | ORG_ONLY |
+| `POST /fleet/custody/fund/operations/:id/transfer` | `fleetCustody.view` `fleetReceipt.create` | ORG | O | ORG_ONLY |
+| `POST /fleet/custody/fund/operations/:id/cancel` | `fleetCustody.view` `fleetReceipt.create` | ORG | O | ORG_ONLY |
+| `DELETE /fleet/custody/fund/operations/:id` | `fleetCustody.view` `fleetReceipt.delete` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/fund/deleted` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/fund/deleted/:id` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/memos/summary` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/memos/outside` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/memos/candidates` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/memos` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/memos/:id` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `POST /fleet/custody/memos` | `fleetCustody.view` `fleetReceipt.create` | ORG | O | ORG_ONLY |
+| `PATCH /fleet/custody/memos/:id` | `fleetCustody.view` `fleetReceipt.edit` | ORG | O | ORG_ONLY |
+| `DELETE /fleet/custody/memos/:id` | `fleetCustody.view` `fleetReceipt.delete` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/paper-settings` | `fleetCustody.view` | NO_BRANCH | N | NO_BRANCH |
+| `PUT /fleet/custody/paper-settings` | `fleetCustody.view` `fleetReceipt.edit` | NO_BRANCH | N | NO_BRANCH |
+| `GET /fleet/custody/summary` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/dashboard` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/custody/movements` | `fleetCustody.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/dashboard/now` | FLEET_DASHBOARD_KEY any(...anyOf(FLEET_DASHBOARD_NOW_KEYS | CAR+DRV+CARD | D | CONFINED |
+| `GET /fleet/dashboard/period` | FLEET_DASHBOARD_KEY any(...anyOf(FLEET_DASHBOARD_PERIOD_KEYS | CAR+DRV+CARD | D | CONFINED |
+| `GET /fleet/dealership` | `fleetDealership.view` | CAR | R1 | CONFINED |
+| `GET /fleet/dealership/summary` | `fleetDealership.view` | CAR | R1 | CONFINED |
+| `GET /fleet/dealership/:id` | `fleetDealership.view` | CAR | R2 | CONFINED |
+| `PATCH /fleet/dealership/:id` | `fleetDealership.edit` | CAR | R3 | CONFINED |
+| `DELETE /fleet/dealership/:id` | `fleetDealership.delete` | CAR | R3 | CONFINED |
+| `GET /fleet/dealership/:id/image` | `fleetDealership.view` | CAR | R2 | CONFINED |
+| `POST /fleet/dealership/:id/image` | `fleetDealership.edit` | CAR | R3 | CONFINED |
+| `DELETE /fleet/dealership/:id/image` | `fleetDealership.edit` | CAR | R3 | CONFINED |
+| `GET /fleet/driver-extras/summary` | `fleetDriverExtra.view` | DRV | R1 | CONFINED |
+| `GET /fleet/driver-extras` | `fleetDriverExtra.view` | DRV | R1 | CONFINED |
+| `POST /fleet/driver-extras` | `fleetDriverExtra.create` | DRV | R3 | CONFINED |
+| `PATCH /fleet/driver-extras/:id` | `fleetDriverExtra.edit` | DRV | R3 | CONFINED |
+| `DELETE /fleet/driver-extras/:id` | `fleetDriverExtra.delete` | DRV | R3 | CONFINED |
+| `GET /fleet/drivers` | `fleetDriver.view` | DRV | R1 | CONFINED |
+| `GET /fleet/drivers/:id` | `fleetDriver.view` | DRV | R2 | CONFINED |
+| `POST /fleet/drivers` | `fleetDriver.manage` | DRV | R3 | CONFINED |
+| `PATCH /fleet/drivers/:id` | `fleetDriver.manage` | DRV | R3 | CONFINED |
+| `GET /fleet/drivers/:id/license-image` | `fleetDriver.view` | DRV | R2 | CONFINED |
+| `POST /fleet/drivers/:id/license-image` | `fleetDriver.manage` | DRV | R3 | CONFINED |
+| `DELETE /fleet/drivers/:id/license-image` | `fleetDriver.manage` | DRV | R3 | CONFINED |
+| `GET /fleet/fixed-roster` | `fleetRoster.view` | CAR | R1 | CONFINED |
+| `POST /fleet/fixed-roster` | `fleetRoster.plan` | CAR | R3 | CONFINED |
+| `GET /fleet/fuel-cards` | `fleetFuelCard.view` | CARD | R1 | CONFINED |
+| `GET /fleet/fuel-cards/summary` | `fleetFuelCard.view` | CARD | R1 | CONFINED |
+| `GET /fleet/fuel-cards/movements` | `fleetFuelCard.view` | CARD | R1 | CONFINED |
+| `PATCH /fleet/fuel-cards/movements/:id` | any(`fleetFuelCharge.approve`, `fleetFuelCharge.transfer` | CARD | R3 | CONFINED |
+| `DELETE /fleet/fuel-cards/movements/:id` | any(`fleetFuelCharge.approve`, `fleetFuelCharge.transfer` | CARD | R3 | CONFINED |
+| `POST /fleet/fuel-cards/transfer` | `fleetFuelCharge.transfer` | CARD | R3 | CONFINED |
+| `POST /fleet/fuel-cards/transfers` | `fleetFuelCharge.transfer` | CARD | R3 | CONFINED |
+| `POST /fleet/fuel-cards/reconcile` | `fleetFuelCharge.view` | ORG | O | ORG_ONLY |
+| `POST /fleet/fuel-cards/reconcile/:id/decisions` | `fleetFuelCharge.approve` | ORG | O | ORG_ONLY |
+| `POST /fleet/fuel-cards/reconcile/:id/links` | `fleetFuelCard.edit` | ORG | O | ORG_ONLY |
+| `POST /fleet/fuel-cards/reconcile/:id/cards` | `fleetFuelCard.create` `fleetFuelCharge.approve` | ORG | O | ORG_ONLY |
+| `GET /fleet/fuel-cards/:id` | `fleetFuelCard.view` | CARD | R2 | CONFINED |
+| `GET /fleet/fuel-cards/:id/password` | `fleetFuelCard.reveal` | CARD | R2 | CONFINED |
+| `POST /fleet/fuel-cards` | `fleetFuelCard.create` | CARD | R3 | CONFINED |
+| `PATCH /fleet/fuel-cards/:id` | `fleetFuelCard.edit` | CARD | R3 | CONFINED |
+| `DELETE /fleet/fuel-cards/:id` | `fleetFuelCard.delete` | CARD | R3 | CONFINED |
+| `GET /fleet/fuel-cards/:id/image` | `fleetFuelCard.reveal` | CARD | R2 | CONFINED |
+| `GET /fleet/fuel-cards/:id/image/thumb` | `fleetFuelCard.view` | CARD | R2 | CONFINED |
+| `POST /fleet/fuel-cards/:id/image` | `fleetFuelCard.edit` | CARD | R3 | CONFINED |
+| `POST /fleet/fuel-cards/:id/image/thumb` | `fleetFuelCard.edit` `fleetFuelCard.reveal` | CARD | R3 | CONFINED |
+| `DELETE /fleet/fuel-cards/:id/image` | `fleetFuelCard.edit` | CARD | R3 | CONFINED |
+| `PATCH /fleet/fuel-cards/:id/request` | `fleetFuelCharge.request` | CARD | R3 | CONFINED |
+| `POST /fleet/fuel-cards/:id/approve` | `fleetFuelCharge.approve` | CARD | R3 | CONFINED |
+| `GET /fleet/fuel-cards/number-repair` | `fleetFuelCard.view` | ORG | O | ORG_ONLY |
+| `POST /fleet/fuel-cards/number-repair/execute` | `fleetFuelCard.edit` `fleetFuelCharge.approve` | ORG | O | ORG_ONLY |
+| `GET /fleet/go-live` | any(`fleetVehicle.create`, `fleetDriver.manage` | ORG | O | ORG_ONLY |
+| `GET /fleet/license-expenses/settings` | `fleetLicenseExpense.view` | NO_BRANCH | N | NO_BRANCH |
+| `PUT /fleet/license-expenses/settings` | `fleetLicenseExpense.edit` | NO_BRANCH | N | NO_BRANCH |
+| `GET /fleet/license-expenses/summary` | `fleetLicenseExpense.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/license-expenses` | `fleetLicenseExpense.view` | ORG | O | ORG_ONLY |
+| `GET /fleet/license-expenses/:id` | `fleetLicenseExpense.view` | ORG | O | ORG_ONLY |
+| `POST /fleet/license-expenses` | `fleetLicenseExpense.create` | ORG | O | ORG_ONLY |
+| `PATCH /fleet/license-expenses/:id` | `fleetLicenseExpense.edit` | ORG | O | ORG_ONLY |
+| `DELETE /fleet/license-expenses/:id` | `fleetLicenseExpense.delete` | ORG | O | ORG_ONLY |
+| `GET /fleet/licensing` | `fleetLicensing.view` | CAR | R1 | CONFINED |
+| `POST /fleet/licensing/mark` | `fleetLicensing.mark` | CAR | R3 | CONFINED |
+| `GET /fleet/maintenance` | `fleetMaintenance.view` | CAR | R1 | CONFINED |
+| `GET /fleet/maintenance/alarms` | `fleetMaintenance.view` | CAR | R4 | CONFINED |
+| `GET /fleet/maintenance/odometer-bracket` | `fleetMaintenance.view` | CAR | R2 | CONFINED |
+| `POST /fleet/maintenance` | `fleetMaintenance.checkIn` | CAR | R3 | CONFINED |
+| `POST /fleet/maintenance/:id/check-out` | `fleetMaintenance.checkOut` | CAR | R3 | CONFINED |
+| `POST /fleet/maintenance/:id/reopen` | `fleetMaintenance.checkOut` | CAR | R3 | CONFINED |
+| `PATCH /fleet/maintenance/:id` | `fleetMaintenance.edit` | CAR | R3 | CONFINED |
+| `DELETE /fleet/maintenance/:id` | `fleetMaintenance.delete` | CAR | R3 | CONFINED |
+| `GET /fleet/notices/settings/:template` | `fleetNotice.view` | NO_BRANCH | N | NO_BRANCH |
+| `PUT /fleet/notices/settings/:template` | `fleetNotice.edit` | NO_BRANCH | N | NO_BRANCH |
+| `GET /fleet/notices` | `fleetNotice.view` | CAR | R1 | CONFINED |
+| `GET /fleet/notices/summary` | `fleetNotice.view` | CAR | R1 | CONFINED |
+| `GET /fleet/notices/:id` | `fleetNotice.view` | CAR | R2 | CONFINED |
+| `POST /fleet/notices` | `fleetNotice.create` | CAR | R3 | CONFINED |
+| `PATCH /fleet/notices/:id` | `fleetNotice.edit` | CAR | R3 | CONFINED |
+| `DELETE /fleet/notices/:id` | `fleetNotice.delete` | CAR | R3 | CONFINED |
+| `POST /fleet/notices/:id/done` | `fleetNotice.edit` | CAR | R3 | CONFINED |
+| `GET /fleet/notices/:id/images/:kind` | `fleetNotice.view` | CAR | R2 | CONFINED |
+| `POST /fleet/notices/:id/images/:kind` | `fleetNotice.edit` | CAR | R3 | CONFINED |
+| `DELETE /fleet/notices/:id/images/:kind` | `fleetNotice.edit` | CAR | R3 | CONFINED |
+| `GET /fleet/odometer` | `fleetOdometer.view` | CAR | R1 | CONFINED |
+| `GET /fleet/odometer/summary` | `fleetOdometer.view` | CAR | R1 | CONFINED |
+| `GET /fleet/odometer/expected` | `fleetOdometer.view` | CAR | R2 | CONFINED |
+| `GET /fleet/odometer/bracket` | `fleetOdometer.view` | CAR | R2 | CONFINED |
+| `GET /fleet/odometer/alarms` | `fleetOdometer.view` | CAR | R4 | CONFINED |
+| `GET /fleet/odometer/latest-readings` | any(`fleetOdometer.view`, `fleetMaintenance.view` | CAR | R4 | CONFINED |
+| `POST /fleet/odometer` | `fleetOdometer.record` | CAR | R3 | CONFINED |
+| `PATCH /fleet/odometer/:id` | `fleetOdometer.correct` | CAR | R3 | CONFINED |
+| `DELETE /fleet/odometer/:id` | `fleetOdometer.delete` | CAR | R3 | CONFINED |
+| `GET /fleet/people` | `fleetDriver.view` | DRV | R4 | CONFINED |
+| `GET /fleet/receipts` | `fleetReceipt.view` | CAR | R1 | CONFINED |
+| `GET /fleet/receipts/summary` | `fleetReceipt.view` | CAR | R1 | CONFINED |
+| `GET /fleet/receipts/:id` | `fleetReceipt.view` | CAR | R2 | CONFINED |
+| `POST /fleet/receipts` | `fleetReceipt.create` | CAR | R3 | CONFINED |
+| `PATCH /fleet/receipts/:id` | `fleetReceipt.edit` | CAR | R3 | CONFINED |
+| `DELETE /fleet/receipts/:id` | `fleetReceipt.delete` | CAR | R3 | CONFINED |
+| `GET /fleet/receipts/:id/image` | `fleetReceipt.view` | CAR | R2 | CONFINED |
+| `POST /fleet/receipts/:id/image` | `fleetReceipt.edit` | CAR | R3 | CONFINED |
+| `DELETE /fleet/receipts/:id/image` | `fleetReceipt.edit` | CAR | R3 | CONFINED |
+| `GET /fleet/roster` | `fleetRoster.view` | CAR | R1 | CONFINED |
+| `POST /fleet/roster` | `fleetRoster.plan` | CAR | R3 | CONFINED |
+| `GET /fleet/vehicle-contracts/summary` | VIEW | NO_BRANCH | N | NO_BRANCH |
+| `GET /fleet/vehicle-contracts/suppliers` | VIEW | NO_BRANCH | N | NO_BRANCH |
+| `GET /fleet/vehicle-contracts` | VIEW | NO_BRANCH | N | NO_BRANCH |
+| `GET /fleet/vehicle-contracts/:id` | VIEW | NO_BRANCH | N | NO_BRANCH |
+| `POST /fleet/vehicle-contracts` | `fleetVehicleContract.create` | NO_BRANCH | N | NO_BRANCH |
+| `PATCH /fleet/vehicle-contracts/:id` | `fleetVehicleContract.edit` | NO_BRANCH | N | NO_BRANCH |
+| `DELETE /fleet/vehicle-contracts/:id` | `fleetVehicleContract.delete` | NO_BRANCH | N | NO_BRANCH |
+| `POST /fleet/vehicle-contracts/:id/deliveries` | `fleetVehicleContract.receive` | NO_BRANCH | N | NO_BRANCH |
+| `PATCH /fleet/vehicle-contracts/:id/deliveries/:deliveryId` | `fleetVehicleContract.receive` | NO_BRANCH | N | NO_BRANCH |
+| `DELETE /fleet/vehicle-contracts/:id/deliveries/:deliveryId` | `fleetVehicleContract.receive` | NO_BRANCH | N | NO_BRANCH |
+| `PUT /fleet/vehicle-contracts/:id/files/order` | `fleetVehicleContract.edit` | NO_BRANCH | N | NO_BRANCH |
+| `POST /fleet/vehicle-contracts/:id/files` | any(`fleetVehicleContract.create`, `fleetVehicleContract.edit` | NO_BRANCH | N | NO_BRANCH |
+| `GET /fleet/vehicle-contracts/:id/files/:fileId` | VIEW | NO_BRANCH | N | NO_BRANCH |
+| `DELETE /fleet/vehicle-contracts/:id/files/:fileId` | `fleetVehicleContract.edit` | NO_BRANCH | N | NO_BRANCH |
+| `GET /fleet/vehicle-types` | any(`fleetVehicle.view`, `fleetCatalog.manage`, `fleetMaintenanceRule.manage`, `fleetVehicleContract.view`,  | NO_BRANCH | N | NO_BRANCH |
+| `PUT /fleet/vehicle-types/order` | `fleetMaintenanceRule.manage` | NO_BRANCH | N | NO_BRANCH |
+| `GET /fleet/vehicle-types/:id` | `fleetVehicle.view` | NO_BRANCH | N | NO_BRANCH |
+| `POST /fleet/vehicle-types` | `fleetMaintenanceRule.manage` | NO_BRANCH | N | NO_BRANCH |
+| `PATCH /fleet/vehicle-types/:id` | `fleetMaintenanceRule.manage` | NO_BRANCH | N | NO_BRANCH |
+| `GET /fleet/vehicles` | `fleetVehicle.view` | CAR | R1 | CONFINED |
+| `GET /fleet/vehicles/default-branch` | `fleetVehicle.view` | NO_BRANCH | N | NO_BRANCH |
+| `GET /fleet/vehicles/:id` | `fleetVehicle.view` | CAR | R2 | CONFINED |
+| `POST /fleet/vehicles` | `fleetVehicle.create` | CAR | R3 | CONFINED |
+| `PATCH /fleet/vehicles/:id` | `fleetVehicle.edit` | CAR | R3 | CONFINED |
+| `POST /fleet/vehicles/:id/status` | `fleetVehicle.changeStatus` | CAR | R3 | CONFINED |
+| `DELETE /fleet/vehicles/:id` | `fleetVehicle.delete` | CAR | R3 | CONFINED |
+| `GET /fleet/vehicles/:id/license-image` | `fleetVehicle.view` | CAR | R2 | CONFINED |
+| `POST /fleet/vehicles/:id/license-image` | `fleetVehicle.edit` | CAR | R3 | CONFINED |
+| `DELETE /fleet/vehicles/:id/license-image` | `fleetVehicle.edit` | CAR | R3 | CONFINED |
+| `GET /fleet/violations` | `fleetViolation.view` | CAR | R1 | CONFINED |
+| `GET /fleet/violations/rollup` | `fleetViolation.view` | CAR | R1 | CONFINED |
+| `POST /fleet/violations/vehicle` | `fleetViolation.record` | CAR | R3 | CONFINED |
+| `POST /fleet/violations/driver` | `fleetViolation.record` | CAR | R3 | CONFINED |
+| `POST /fleet/violations/driver/batch` | `fleetViolation.record` | CAR | R3 | CONFINED |
+| `PATCH /fleet/violations/move` | `fleetViolation.edit` | CAR | R3 | CONFINED |
+| `PATCH /fleet/violations/collected` | `fleetViolation.collect` | CAR | R3 | CONFINED |
+| `PATCH /fleet/violations/:id/collected` | `fleetViolation.collect` | CAR | R3 | CONFINED |
+| `PUT /fleet/violations/grievance` | `fleetViolation.grievance` | CAR | R3 | CONFINED |
+| `PATCH /fleet/violations/:id` | `fleetViolation.edit` | CAR | R3 | CONFINED |
+| `DELETE /fleet/violations/:id` | `fleetViolation.delete` | CAR | R3 | CONFINED |
+
+Counts: 186 routes — 117 CONFINED (79 CAR, 19 CARD, 17 DRV, 2 dashboard), 38 ORG_ONLY, 31 NO_BRANCH.
+The vehicles, licensing, roster and fixed-roster routes were already confined; they move from
+`scopeSelector` to `fleetScope` and keep their answers (the department-copy reader now reads his
+whole branch, A6).
+
+**Web.** `apps/web/src/modules/fleet/lib/reader-branches.ts` gains `readerBranchesFor(me, key)`:
+`null` for an organization grant (every branch), else the branches the grant reaches (home +
+`MeDto.branchIds`). The Fleet «الفرع» filter on every board offers only those and is hidden for a
+reader with one branch; the top bar's branch already travels on every request, so the boards
+narrow through their own reads. Driver pickers offer the reader's drivers only (`/fleet/people`
+answers them).
+
+**Known limits.** The browser knows one reach for every key (`MeDto.branchIds`), so a reader
+whose keys reach different branches is offered the account's branches in «الفرع»; the server
+still answers each key's own reach. A record with no car is invisible to a branch reader by design
+(A2).
+
 ## 8. Events (the Automation Engine surface)
 
 All envelope-carried per ADR-008, v1 payloads, catalogued so they appear in the automation

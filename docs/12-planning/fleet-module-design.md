@@ -1051,6 +1051,58 @@ picture of the chip: «عاوز التصميم دا». The whole-row reading was
   and pills are unchanged, and so is its «منذ الخدمة» figure: it is drawn by the same trigger, never
   on a chip, and keeps its sky ⓘ, slate dots and sky ring.
 
+### «المخالفات»: the drivers' report and footer follow the filter (2026-12-20)
+
+**The report (owner, 2026-12-20):** on the drivers' half of «المخالفات» («مخالفات يتحملها
+السائقين»), with «السنة» = 2026, the board counted more fines than the downloaded Excel had rows,
+and the Excel's «الإجمالي» — and the summary sheet's — was only what was still owed, while the rows
+listed the collected fines too and each driver's line on the summary summed all of his. The
+document did not add up. Three causes in the code: the report left out the fines with no named
+driver («مجهول», `reportableFines`); its total was `outstandingTotal`, the owed part only; and the
+Excel and the print were built from the pages LOADED so far («تحميل المزيد»), so a reader who had
+not loaded every page got a file silently short of the rest.
+
+**The owner's decisions:** «لا خلى المجهول ميظهرش» then «في الإكسيل والطباعة بس» — the «مجهول» fines
+stay off the drivers' Excel and print exactly as before, the screen keeps listing them, and nothing
+on the document says they were left out. And «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا
+عاملها» — everything follows the filters he set.
+
+- **Every row of the filter.** The drivers' Excel and print hold every fine the current filter
+  finds, all pages (minus «مجهول»). A press on a board that has not loaded every page first fetches
+  the rest from `GET /fleet/violations` with the board's own params, page by page
+  (`lib/violations-paging.ts` `everyFilteredRow`), keeping the pages in hand; if the server's
+  `totalItems` moved since the first page (a fine filed, deleted or collected meanwhile) the whole
+  filter is walked afresh rather than stitching two moments. It pages the API directly rather than
+  the board's `fetchNextPage`, so the board does not grow under the reader and the walk can only
+  be of the question the press asked. A board that already holds every page sends no request and
+  builds inside the click, as before. While a press prepares, both buttons are disabled and
+  `aria-busy`, and a second press does nothing; if the filter changes before the rows are in,
+  nothing is built and a toast says so (`lib/driver-report-press.ts`).
+- **The print tab opens inside the click.** A tab opened after an await is one a popup blocker
+  eats, so when pages must be fetched the tab opens at once with «جارٍ تجهيز التقرير…» and the
+  report is written into it when the rows are in (`openFleetReport`, the two-step form of
+  `printFleetReport`, which keeps its one-step callers). A failed fetch closes the tab and toasts
+  the error; a blocked tab toasts «popupBlocked» as before.
+- **The totals are the listed fines.** The detail sheet's «الإجمالي», the summary sheet's total and
+  the printed «إجمالي السائقين» row are the sum of the amounts of the fines the document lists
+  (`listedTotal`, added in piastres): «الحالة» = الكل is collected + owed, «غير محصّل» what is
+  owed, «محصّل» what was collected, and the summary lines add up to it. `outstandingTotal` is gone.
+  The two documents are composed in `lib/driver-violations-sheet.ts` (`driverReportBook`,
+  `driverReportPages`), and the driver names come from Fleet's whole roster, so a fetched fine is
+  named as one on screen is.
+- **The footer «إجمالي السائقين».** The figure under the drivers' board (`data-driver-total`,
+  formerly `data-driver-outstanding`) is `meta.totalAmount`: the amount of every fine the WHOLE
+  filter finds, all pages, collected or not. `GET /fleet/violations` computes it beside
+  `meta.outstandingAmount` (D03, kept, additive) in ONE aggregate over the list's own `$match` —
+  the same year clause (a fine carried onto a year by `filedYear` counts in it), cars, set and
+  «الحالة» — the owed sum only dropping the collected rows from it. The dashboard's owed links
+  («قائمة على السائقين», «مجهول», the open-violations figures) send `dset=false`, so there the
+  footer still equals the dashboard's figure.
+- **What stays.** The company half is untouched: its owed-only totals are the earlier owner rule
+  «الاجماليات بتاعت الجدول العربيه اللى خلصت تتطرح من الجدول». The screen lists the «مجهول» fines
+  and the footer counts them, so under a filter that holds some the footer exceeds the document's
+  total by exactly those — the owner's «في الإكسيل والطباعة بس».
+
 ## 13. Open Questions
 
 Answers refine defaults/labels; none reopen structure.
@@ -1116,3 +1168,4 @@ The ten questions from revision 0.1 are carried into §13 (renumbered) — none 
 | 2026-12-14 | 1.32 — **«فارق عداد الصيانة» in the alarms board's colours** (owner request «الاحمر والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة الانذارات», decided over the picture of the chip: «عاوز التصميم دا»; web only — no entity, endpoint, permission, event, setting or migration, no data changed). On «العدادات», the chip around a red or yellow car's figure on its newest reading wears the level badge's paint (`SOLID_TONE`: red-600 with white type, amber-400 with amber-950 type, in both themes) instead of the dim wash, and its ⓘ, dotted underline and focus ring follow the chip's type colour. The rows stay untinted: the whole-row reading shown beside it was not taken. §12 ("«فارق عداد الصيانة» in the alarms board's colours") records it. |
 | 2026-12-08 | 1.33 — **«الأرقام» around Fleet** (the owner's decisions of 8 December 2026: each person chooses Latin, the default, or Arabic-Indic for the other modules; Fleet stays Latin; no Fleet behaviour changed, no new entity, endpoint, permission or contract field). Round 1 corrected four notes of §12's figures: the shared helpers write the reader's digits now (Latin by default) rather than `ar-EG`'s, Fleet's specs run as a reader who chose Arabic-Indic, the fuel reconcile's file picker writes sizes in the reader's digits, and Operations' zoom readout read «100٪» by default. Round 2 records how Fleet stays Latin as the other modules' counts start to follow the reader: `routes.tsx` puts every page inside `LatinFigures`, a number handed to a `fleet.*` text is Latin in `translate`, `FleetPager` always passes `latinFigures`, Operations' two boards use the shared `NumberedPager`, and the zoom readout's text `fleet.licenseImage.zoomLevel` no longer writes «٪» (the shared percent format writes the sign: «100%» / «١٠٠٪»), so rule (e) has no «٪» exception. |
 | 2026-12-20 | 1.34 — **«إعدادات الحركة» saves with its own key, and «السنة» on the drivers' violations** (owner requests of 20 December 2026). (1) «انا عملت دور بالشاشات دى واديته ل اشخاص معينه الشاشات بتتفتح ومش بيعرفوا يعدلوا»: the settings values were saved through the platform's `PATCH /platform/settings/values`, behind `setting.edit` — the key that opens every setting in the system. The owner chose that the screen's own key opens them («صلاحية الصفحة نفسها تكفي»): `PATCH /fleet/settings/values` under `fleetMaintenanceRule.manage`, at whatever scope it is held (as the vehicle-type table on the same screen), accepts only a `FleetSettingKeys` key and only at organization scope, and writes through the platform settings service with `setting.edit` added for that one write (the ATM settings precedent, `atm/shared/settings-authority.ts`) — the value is still checked against the setting's declared schema and audited `platform.setting` with the caller as the actor. The platform route stays closed to these holders. The key's label now says so: «إدارة قواعد الصيانة وأنواع السيارات وإعدادات الحركة». «قوائم الحركة» needed nothing: its writes already ride `fleetCatalog.manage` alone. (2) «عاوز فلتر السنه عند السواقيين كمان»: the drivers' half of «المخالفات» gets the company half's «السنة» picker, first in its bar, several years ORed. `GET /fleet/violations`'s `year` becomes a list (a single year still parses, so saved and dashboard links keep working) over the existing per-year clause, so a fine counts in the year of its day or the year whose statement it was carried onto, and two years that are not adjacent never widen to the one between. The page's `dyear` key holds the list; a dashboard figure's year lands in the picker instead of the old chip. With six filters the drivers' bar is no longer `singleRow`: where the two halves sit side by side and the floors do not fit (about 1536–1900px) it wraps to a second line instead of running off the panel, and «السنة» has a 10rem floor so two chosen years read in full. |
+| 2026-12-20 | 1.35 — **«المخالفات»: the drivers' Excel, print and footer follow the filter** (owner report of 20 December 2026: the drivers' Excel had fewer rows than the board counted, and its «الإجمالي» was only the owed part of the rows it listed; no new entity, endpoint, permission, event or migration, no data changed). The owner's decisions: «لا خلى المجهول ميظهرش» then «في الإكسيل والطباعة بس» — «مجهول» stays off the drivers' Excel and print as before, on the screen as before, with no note line — and «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها». §12 gains «"المخالفات": the drivers' report and footer follow the filter»: the Excel and the print hold every fine of the filter, all pages (the press fetches the pages the board has not loaded with the board's own params; a board already whole sends nothing); the print tab opens inside the click with «جارٍ تجهيز التقرير…» and is filled when the rows are in, closed on a failure; both buttons are busy while a press prepares and a filter changed meanwhile builds nothing; «الإجمالي», the summary sheet's total and the printed total row are the sum of the fines listed (collected + owed under «الكل», owed under «غير محصّل», collected under «محصّل»). `FleetViolationsListMeta` gains `totalAmount` beside `outstandingAmount` (additive), computed over the list's own filter, and the footer «إجمالي السائقين» prints it; under the dashboard's owed links (`dset=false`) it is still the dashboard's figure. The company half is unchanged («الاجماليات بتاعت الجدول العربيه اللى خلصت تتطرح من الجدول»). |

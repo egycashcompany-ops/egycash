@@ -236,7 +236,10 @@ All scope-aware (own/section/department/branch/organization).
 - **Leave files (ADR-023, L10)**: HR registers a Files authorizer for `hr/leaveRequest`
   (`leave-request.file-access.ts`). *Read* = the R9 visibility matrix above, plus an approver whose
   `leave.approve` scope covers the employee; *write* = attach while pending, by the requester, the
-  manager or a covering approver. Before it, a leave file was readable through the platform
+  manager or a covering approver, or by a holder of a break-glass erase (`employee.purge`,
+  `file.purge`), so «مسح نهائي» of an employee still removes a decided request's certificate before
+  it deletes the request. A file replaced through the platform stays listed and served by the id the
+  request holds, as on a purchase request. Before it, a leave file was readable through the platform
   download by any `file.download` holder, and by no approver without that key; now the platform
   route also asks whether the caller may open the request.
 

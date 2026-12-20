@@ -714,6 +714,57 @@ describe("leave attachments — listed and served by the request's own visibilit
     expect((await readBytes(stranger.token, `${base}/${fileId}`)).status).toBe(404);
     expect((await readBytes(ess.token, `${base}/${'0'.repeat(24)}`)).status).toBe(404);
   });
+
+  it('keeps a file replaced through the platform listed, and lets a break-glass erase remove a decided request’s file', async () => {
+    const emp = await regEmployee({ managerId: managerAuth.userId });
+    const ess = await activateEssLogin(emp);
+    const res = await submit(
+      { typeId: typeId('SICK'), startDate: dayOffsetIso(-1), endDate: dayOffsetIso(-1) },
+      ess.token,
+    );
+    expect(res.status).toBe(201);
+    const created = res.body.data as LeaveRequestDto;
+    const base = `/api/v1/hr/leave-requests/${created.id}/attachments`;
+    const attached = await request(app)
+      .post(base)
+      .set('Authorization', `Bearer ${ess.token}`)
+      .attach('file', Buffer.from('%PDF-1.4 first'), 'first.pdf');
+    expect(attached.status).toBe(200);
+    const fileId = (attached.body.data as LeaveRequestDto).attachments[0] as string;
+
+    // Replaced through the platform: a new version under a new id. The request still lists, and
+    // serves, the file it holds.
+    const replaced = await request(app)
+      .post(`/api/v1/platform/files/${fileId}/replace`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', Buffer.from('%PDF-1.4 second'), {
+        filename: 'second.pdf',
+        contentType: 'application/pdf',
+      });
+    expect(replaced.status).toBe(201);
+    const list = await request(app).get(base).set('Authorization', `Bearer ${ess.token}`);
+    expect((list.body.data as LeaveAttachmentDto[]).map((file) => file.id)).toEqual([fileId]);
+    expect((await readBytes(ess.token, `${base}/${fileId}`)).status).toBe(200);
+
+    // Decided, the request takes no file from the requester — but the platform's erase (what
+    // «مسح نهائي» of an employee runs for every file they own) still removes this one.
+    const rejected = await decide(
+      created.id,
+      'reject',
+      (await rereadRequest(created.id)).version,
+      managerAuth.token,
+    );
+    expect(rejected.status).toBe(200);
+    const late = await request(app)
+      .post(base)
+      .set('Authorization', `Bearer ${ess.token}`)
+      .attach('file', Buffer.from('%PDF-1.4 late'), 'late.pdf');
+    expect(late.status).toBe(422);
+    const erased = await request(app)
+      .delete(`/api/v1/platform/files/${fileId}/permanent`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(erased.status).toBe(204);
+  });
 });
 
 describe('status-affecting leave (L2/R5) + exit settlement (R12)', () => {

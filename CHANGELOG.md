@@ -28,7 +28,9 @@ its entry here in the same PR.
     approver could not open the certificate without the `file.download` key.
   - **Tighter:** a Files authorizer now guards leave files, so the platform's own download route
     also asks whether the caller may open the request; a `file.download` holder no longer reads
-    any leave file.
+    any leave file. Writing follows the attach rule (a pending request; the requester, the manager
+    or a covering approver), and the break-glass erases (`employee.purge`, `file.purge`) still
+    remove a decided request's files, so «مسح نهائي» of an employee leaves no certificate behind.
 
 - **Batches: «إرجاع إلى مسودة» for the Super Admin, the preview on the live server, «حفظ البيانات»**
   (owner, 2026-12-17).
@@ -128,7 +130,7 @@ its entry here in the same PR.
 
 - **«إرسال الطلب» stayed disabled in «طلب إجازة» for every type without half-days** (found while
   building the leave items above, 2026-12-20). The dialog always sends `halfDayStart=false` to
-  `GET /hr/leave-requests/eligibility`, and the query read the text `"false"` as true, so the
+  `GET /hr/employees/:id/leave-eligibility`, and the query read the text `"false"` as true, so the
   check reported the hard rule "this type does not allow half-days" and blocked the request. Both
   half-day flags are now read with `booleanQuery()`, as the other boolean query parameters are.
 

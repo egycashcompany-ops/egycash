@@ -1393,7 +1393,8 @@ class LeaveRequestService {
   /**
    * The request's files, in the order they were attached, for whoever may open the request — the
    * visibility matrix of `getById`, nothing wider. A file since removed or archived through the
-   * platform is left out.
+   * platform is left out. A file the listing does not cover — replaced through the platform, so it
+   * is no longer the latest of its group — is read by id, as the purchase request reads its own.
    */
   async attachments(
     ctx: AuthContext,
@@ -1416,9 +1417,23 @@ class LeaveRequestService {
       ctx,
     );
     const listed = new Map(page.items.map((file) => [String(file._id), file]));
-    return request.attachments
-      .map((fileId) => listed.get(String(fileId)))
-      .filter((file): file is FileDoc => file !== undefined);
+    const files: FileDoc[] = [];
+    for (const attached of request.attachments) {
+      const fileId = String(attached);
+      const file = listed.get(fileId) ?? (await this.attachedById(ctx, fileId));
+      if (file !== null) files.push(file);
+    }
+    return files;
+  }
+
+  /** An attached file the listing did not cover, read by id; null when it is not available. */
+  private async attachedById(ctx: AuthContext, fileId: string): Promise<FileDoc | null> {
+    try {
+      const file = await fileService.getById(fileId, undefined, ctx);
+      return file.status === 'active' ? file : null;
+    } catch {
+      return null;
+    }
   }
 
   /**

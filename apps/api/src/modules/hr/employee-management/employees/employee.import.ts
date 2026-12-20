@@ -10,8 +10,11 @@
 // employees that predate the registry. The hire action is still synthesized, because every
 // employee's history has to start uniformly with one and the repository has an idempotent helper
 // for exactly that; nothing else is invented.
-import { Types } from 'mongoose';
-import { type EmployeeExitType } from '@ecms/contracts';
+import { Types, type mongo } from 'mongoose';
+import { HrEmployeeEvents, type EmployeeExitType } from '@ecms/contracts';
+import { emit } from '../../../../platform/kernel/event-bus';
+import { cairoToday, dateOnlyIso } from '../../shared/business-date';
+import { moveOperatingBranch, type OperatingBranchTarget } from '../../shared/operating-branch';
 import { EmployeeModel } from './employee.model';
 
 /** One closed period of service, oldest first. */
@@ -94,6 +97,10 @@ export const applyImportedHistory = async (
  * A `$set` OF EXACTLY THE CHANGED PATHS, never the whole document: a field the file has nothing to
  * say about is not in `set`, so it cannot be touched — which is the property the whole feature rests
  * on. `updatedBy` moves with it so the record does not claim it changed by itself.
+ *
+ * A new APPOINTMENT branch moves the operating branch with it, as a transfer does: from today, the
+ * person works where the file now places them, and a secondment ends (operating-branch design §6).
+ * The move is pushed, not the history rewritten, so an action applied meanwhile keeps its own.
  */
 export const applyImportedUpdate = async (
   employeeId: string,
@@ -101,10 +108,50 @@ export const applyImportedUpdate = async (
   by: string,
 ): Promise<void> => {
   if (Object.keys(set).length === 0) return;
-  await EmployeeModel.collection.updateOne(
-    { _id: new Types.ObjectId(employeeId) },
-    { $set: { ...set, updatedBy: new Types.ObjectId(by), updatedAt: new Date() } },
-  );
+  const _id = new Types.ObjectId(employeeId);
+  const moved = set['branchId'] === undefined ? null : await operatingMoveFor(_id, String(set['branchId']));
+  // The driver's `PushOperator` cannot type a push onto a schemaless collection's array.
+  const update = {
+    $set: {
+      ...set,
+      ...(moved === null ? {} : { operatingBranchId: moved.move.to }),
+      updatedBy: new Types.ObjectId(by),
+      updatedAt: new Date(),
+    },
+    ...(moved === null ? {} : { $push: { operatingBranchMoves: moved.move } }),
+  } as unknown as mongo.UpdateFilter<mongo.BSON.Document>;
+  await EmployeeModel.collection.updateOne({ _id }, update);
+  if (moved !== null) {
+    await emit(
+      HrEmployeeEvents.EmployeeOperatingBranchChanged,
+      {
+        employeeId,
+        from: String(moved.move.from),
+        to: String(moved.move.to),
+        effectiveDate: dateOnlyIso(moved.move.effectiveDate),
+      },
+      { reliable: true, actorId: by },
+    );
+  }
+};
+
+/** The operating-branch move a roster's new appointment branch makes today — or null, when none. */
+const operatingMoveFor = async (
+  _id: Types.ObjectId,
+  branchId: string,
+): Promise<{ move: OperatingBranchTarget['operatingBranchMoves'][number] } | null> => {
+  const doc = (await EmployeeModel.collection.findOne(
+    { _id },
+    { projection: { branchId: 1, operatingBranchId: 1, operatingBranchMoves: 1 } },
+  )) as unknown as Partial<OperatingBranchTarget> | null;
+  if (doc === null || doc.branchId == null) return null;
+  const subject: OperatingBranchTarget = {
+    branchId: doc.branchId,
+    operatingBranchId: (doc.operatingBranchId ?? doc.branchId) as Types.ObjectId,
+    operatingBranchMoves: [...(doc.operatingBranchMoves ?? [])],
+  };
+  if (moveOperatingBranch(subject, branchId, cairoToday()) === null) return null;
+  return { move: subject.operatingBranchMoves.at(-1) as OperatingBranchTarget['operatingBranchMoves'][number] };
 };
 
 /**

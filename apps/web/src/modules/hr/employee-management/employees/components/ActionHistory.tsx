@@ -16,8 +16,8 @@ import { useCancelEmployeeAction, useEmployeeActions } from '../api/employee-que
 
 /** Changes the history spells out as «from ← to», by the label of the field they move. */
 const BRANCH_FIELDS: Record<string, string> = {
-  branchId: 'employees.placement.appointmentBranch',
-  operatingBranchId: 'employees.placement.operatingBranch',
+  branchId: 'employees.columns.branch',
+  operatingBranchId: 'employees.columns.operatingBranch',
 };
 
 const STATUS_TONE: Record<EmployeeActionDto['status'], Tone> = {

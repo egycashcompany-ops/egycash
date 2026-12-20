@@ -224,7 +224,9 @@ reads `operatingBranchMoves` through it; `moveOperatingBranch` writes them.
 
 Every write that changes the history:
 
-1. appends the move; a back-dated one is placed by its date when read;
+1. appends the move, dated the Cairo business date of its effective date (`cairoCalendarDate`: an
+   action applied "now" at 01:00 Cairo is still the previous day in UTC); a back-dated one is placed by
+   its date when read;
 2. sets `operatingBranchId = op(today)`;
 3. records the change entry `{ field: 'operatingBranchId', from, to }`.
 
@@ -233,14 +235,19 @@ Every write that changes the history:
 Idempotent, in the employee migration (`employee-management/employees/employee.migration.ts`), for
 `{ operatingBranchId: { $exists: false } }`:
 
-- the moves are rebuilt from the applied actions' `branchId` change entries, each at its action's
-  effective date. Before the first move, `departmentAt` answers that move's `from`, so no entry for the
-  hire is needed. A person never transferred gets no moves;
+- the moves are rebuilt from the applied actions' `branchId` change entries, each at the Cairo date of
+  its action's effective date. Before the first move, `departmentAt` answers that move's `from`, so no
+  entry for the hire is needed. A person never transferred gets no moves;
+- a rehire into another branch and a roster import that moved the branch left no entry. When the last
+  rebuilt move ends anywhere but today's `branchId`, one closing move to `branchId` is added, dated the
+  hiring date when that is after the last move (the rehire), otherwise the day of the backfill (the
+  import, whose date was never recorded). Without it op(D) would answer the old branch for every day,
+  today included;
 - `operatingBranchId = branchId`.
 
-**Known gap:** a rehire into another branch and a roster import that moved the branch left no entry, so
-for those people the history is right only from their last transfer. The days before it were computed
-against today's branch anyway (§13).
+**Known limit:** for a person moved by a roster import, the days between the import and the backfill
+read the branch before it. The days before the backfill were computed against today's branch anyway
+(§13).
 
 ## 5. The action, the other writers, and the event
 
@@ -270,12 +277,19 @@ The event is added to the contracts event catalog (`packages/contracts/src/event
   `{ field: 'operatingBranchId', from, to }` (and, for rehire, the missing `{ field: 'branchId', from,
   to }`), and emit the same event **after** the save. `ACTION_AFFECTED_FIELDS` lists
   `operatingBranchId` under `transfer`, `rehire` and the new type, and `branchId` under `rehire`.
+- **Rehire date:** the move is dated the hiring date, but never later than today. A rehire applies at
+  once even with a future hiring date and changes `branchId` then, so a later move would show the
+  person as seconded until the hiring date.
 - **Roster import:** the roster's «الفرع» column is the appointment branch. When a row moves `branchId`,
-  the import also writes `operatingBranchId`, pushes the history entry (`$push` with `$sort`), adds
-  `operatingBranchId` to `ExistingEmployee` and `OBJECT_ID_PATHS`
-  (`apps/api/src/workforce-import/sync.ts:137-146`, `:317-325`), and emits the event. A row that does not
-  move the branch leaves both untouched.
-- **Hire and registration:** set `operatingBranchId = branchId` and one history entry dated the hire.
+  `applyImportedUpdate` (`employee-management/employees/employee.import.ts`) reads the person's history,
+  and when the new branch is not op(today) it pushes a move dated today (`$push`, so an action applied
+  meanwhile keeps its own), sets `operatingBranchId`, and emits the event after the write. The diff in
+  `apps/api/src/workforce-import/sync.ts` is unchanged: the import never reads or writes the operating
+  branch itself. A row that does not move the branch leaves both untouched.
+- **Hire and registration:** `operatingBranchId` defaults to `branchId` in the schema, with no history
+  entry: with no moves, op(D) answers the current value.
+- **The event** is emitted after the action is saved. If writing it fails, the failure is logged and the
+  action stays applied.
 
 ### 5.4 The consumer, in attendance (O-7)
 
@@ -419,8 +433,8 @@ New keys go in `apps/web/src/platform/localization/i18n.ts`, Arabic and English.
 
 | Where | What | Keys (Arabic / English) |
 |---|---|---|
-| «نظرة عامة» → «شروط التوظيف» | «فرع التعيين» replaces «الفرع»; under it «فرع التشغيل», or «نفس فرع التعيين» when not seconded. The same on «ملفي». | `employees.placement.appointmentBranch` «فرع التعيين» / "Appointment branch"; `employees.placement.operatingBranch` «فرع التشغيل» / "Operating branch"; `employees.placement.sameAsAppointment` «نفس فرع التعيين» / "Same as appointment branch" |
-| The actions menu | «تغيير فرع التشغيل» beside «نقل» ("transfer"), for `employee.manageActions` holders while the person is employed. The dialog: the branch (active branches, plus «نفس فرع التعيين» while seconded), the effective date, the reason, the attachment, the overlap warning. | `employees.actions.operatingBranch.title` «تغيير فرع التشغيل» / "Change operating branch" |
+| «نظرة عامة» → «شروط التوظيف» | «فرع التعيين» replaces «الفرع»; under it «فرع التشغيل», or «نفس فرع التعيين» when not seconded. The same on «ملفي». | `employees.columns.branch` «فرع التعيين» / "Appointment branch" and `employees.columns.operatingBranch` «فرع التشغيل» / "Operating branch" (one key per name, shared with the list); `employees.placement.sameAsAppointment` «نفس فرع التعيين» / "Same as the appointment branch" |
+| The actions menu | «تغيير فرع التشغيل» beside «نقل» ("transfer"), for `employee.manageActions` holders while the person is employed. The dialog: the current operating branch, the new one («نفس فرع التعيين — <name>» first, then the other active branches), the reason, the effective date, the note, the attachment, the overlap warning. The rehire dialog's branch also reads «فرع التعيين». | `employees.actions.operatingBranch.title` «تغيير فرع التشغيل» / "Change operating branch" |
 | The transfer dialog | The branch field reads «فرع التعيين». While seconded, when the branch is changed, it warns «سيعود فرع التشغيل إلى فرع التعيين الجديد». Its out-of-date code hint (`employees.actions.transfer.codeHint`) is not changed by this work: reported in §13. | `employees.actions.transfer.endsSecondment` / "The operating branch will return to the new appointment branch" |
 | The employees list | `employees.columns.branch` becomes «فرع التعيين» (also on the roster field and «ملفي», which show the appointment branch). A new column «فرع التشغيل» joins the fixed order after it, with a filter. B's HR does not find their secondees here (the list stays on the appointment branch); they find them on the daily sheet. | `employees.columns.operatingBranch` «فرع التشغيل» / "Operating branch" |
 | The daily sheet | The «الفرع» filter matches the working branch (§6.2) and reads «فرع التشغيل». | `attendance.daily.branch` relabelled |
@@ -453,8 +467,8 @@ Three pull requests. Each is shown to the owner as screenshots from a local run 
 | 2 | The action (§5.1-5.2), the event and its consumer (§5.4), the stamps (§6.1), the working-branch query (§6.2), attendance (§7), the period summary, the source guard, the regularization punch fix, a new ADR-046 that amends ADR-017 §3's wording of `branchId` and records the working-branch query | The operating branch can be set; attendance follows it |
 | 3 | The directory seam, the crews and the armoury (§9); leave's Unit, snapshot, gate and restamp (§8), with a one-time restamp of the pending requests of people already seconded | Leave and crews follow it |
 
-**The sample (built, not merged).** PR 1 without the roster import, plus PR 2's action, its dialog and
-its event, so the owner can see a seconded person. The event is emitted with no consumer yet; until the
+**The sample (built, not merged).** PR 1, plus PR 2's action, its dialog and its event, so the owner
+can see a seconded person. The event is emitted with no consumer yet; until the
 consumer exists a secondment changes the screens only. Hire and registration get the operating branch
 from the schema default (`operatingBranchId` defaults to `branchId`).
 

@@ -31,10 +31,11 @@ import {
 } from '@ecms/contracts';
 import { BusinessRuleError, ConflictError, ForbiddenError } from '../../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
-import { cairoToday, dateOnlyIso, toDateOnly } from '../../shared/business-date';
+import { cairoCalendarDate, cairoToday, dateOnlyIso, toDateOnly } from '../../shared/business-date';
 import { isActiveBranch, moveOperatingBranch } from '../../shared/operating-branch';
 import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
+import { logger } from '../../../../infrastructure/logging/logger';
 import { notificationsService } from '../../../../platform/notifications';
 // No `branchService` here on purpose: nothing in the action vocabulary needs a branch's CODE.
 // Actions move people between branches, and the Employee Code does not follow (ADR-017).
@@ -65,6 +66,17 @@ import {
 } from './employee-action.model';
 
 const entityRef = (id: string) => ({ moduleId: 'hr', entityType: 'employee', entityId: id });
+
+/**
+ * The day a rehire moves the operating branch: the hiring date, but never later than today. A
+ * rehire is applied at once even with a future hiring date, and the appointment branch changes
+ * then, so a later move would show the person as seconded until the hiring date.
+ */
+const rehireMoveDate = (hiredAt: Date): Date => {
+  const today = cairoToday();
+  const hired = cairoCalendarDate(hiredAt);
+  return hired.getTime() > today.getTime() ? today : hired;
+};
 
 type AnyAction = EmploymentAction | CompensationAction | ExitAction | RehireAction;
 
@@ -350,19 +362,28 @@ class EmployeeActionService {
       });
       // After the save, on the reliable tier: attendance recomputes the days this moves (design
       // §5.4), and a consumer re-reading the employee must find the new branch already there.
+      // The action is applied and saved by now: a failed emit is logged, never turned into a
+      // failed action.
       const opMove = changes.find((c) => c.field === 'operatingBranchId');
       if (opMove !== undefined) {
-        const movedOn = action.type === 'rehire' ? employee.hiredAt : action.effectiveDate;
-        await emit(
-          HrEmployeeEvents.EmployeeOperatingBranchChanged,
-          {
-            employeeId: String(employee._id),
-            from: String(opMove.from),
-            to: String(opMove.to),
-            effectiveDate: dateOnlyIso(toDateOnly(movedOn)),
-          },
-          { reliable: true, ...(action.by === null ? {} : { actorId: String(action.by) }) },
-        );
+        const movedOn = action.type === 'rehire' ? rehireMoveDate(employee.hiredAt) : action.effectiveDate;
+        try {
+          await emit(
+            HrEmployeeEvents.EmployeeOperatingBranchChanged,
+            {
+              employeeId: String(employee._id),
+              from: String(opMove.from),
+              to: String(opMove.to),
+              effectiveDate: dateOnlyIso(cairoCalendarDate(movedOn)),
+            },
+            { reliable: true, ...(action.by === null ? {} : { actorId: String(action.by) }) },
+          );
+        } catch (emitErr) {
+          logger.error(
+            { err: emitErr, employeeId: String(employee._id), actionId: String(action._id) },
+            'operating branch change event not written',
+          );
+        }
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'action application failed';
@@ -937,7 +958,7 @@ class EmployeeActionService {
     if (String(employment.branchId) !== String(employee.branchId)) {
       changes.push({ field: 'branchId', from: String(employee.branchId), to: String(employment.branchId) });
     }
-    const movedOnRehire = moveOperatingBranch(employee, String(employment.branchId), hiredAt);
+    const movedOnRehire = moveOperatingBranch(employee, String(employment.branchId), rehireMoveDate(hiredAt));
     if (movedOnRehire !== null) {
       changes.push({ field: 'operatingBranchId', from: movedOnRehire.from, to: movedOnRehire.to });
     }

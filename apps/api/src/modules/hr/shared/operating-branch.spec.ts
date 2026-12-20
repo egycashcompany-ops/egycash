@@ -80,4 +80,13 @@ describe('the operating branch', () => {
     expect(isSeconded(e)).toBe(false);
     expect(operatingBranchOn(e, D('2026-01-20'))).toBe(String(MAADI));
   });
+
+  it('dates a move by the Cairo calendar, not by UTC', () => {
+    const e = employee();
+    // 2026-03-09 23:30 UTC is already 01:30 on 10 March in Cairo.
+    moveOperatingBranch(e, String(MAADI), new Date('2026-03-09T23:30:00.000Z'));
+    expect(e.operatingBranchMoves[0]?.effectiveDate.toISOString()).toBe('2026-03-10T00:00:00.000Z');
+    expect(operatingBranchOn(e, D('2026-03-09'))).toBe(String(HQ));
+    expect(operatingBranchOn(e, D('2026-03-10'))).toBe(String(MAADI));
+  });
 });

@@ -12,6 +12,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
 import {
+  HrEmployeeEvents,
   platformPermissions,
   SettingKeys,
   type ApplicantDto,
@@ -31,8 +32,13 @@ import {
   employeeActionRepository,
   employeeActionService,
 } from '../../src/modules/hr/employee-management/employee-actions';
-import { migrateOperatingBranch } from '../../src/modules/hr/employee-management/employees';
+import {
+  applyImportedUpdate,
+  migrateOperatingBranch,
+} from '../../src/modules/hr/employee-management/employees';
 import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
+import { cairoCalendarDate, cairoToday } from '../../src/modules/hr/shared/business-date';
+import { OutboxModel } from '../../src/platform/kernel/outbox.model';
 import { rbacService } from '../../src/platform/rbac';
 import { userService } from '../../src/platform/users';
 import { settingsService } from '../../src/platform/settings';
@@ -599,8 +605,67 @@ describe('personnel actions — operating branch (فرع التشغيل)', () =>
     expect(String(raw?.['operatingBranchId'])).toBe(BRANCH2_ID);
     const moves = (raw?.['operatingBranchMoves'] ?? []) as { from: unknown; to: unknown; effectiveDate: Date }[];
     expect(moves.map((m) => [String(m.from), String(m.to), m.effectiveDate.toISOString()])).toEqual([
-      [BRANCH_ID, BRANCH2_ID, transferredOn],
+      [BRANCH_ID, BRANCH2_ID, cairoCalendarDate(new Date(transferredOn)).toISOString()],
     ]);
+  });
+
+  /**
+   * A branch change that left no change entry (a roster import, an older rehire): the history the
+   * transfers give ends elsewhere, so the backfill closes it at today's appointment branch.
+   */
+  it('closes the filled history at the appointment branch when the last transfer ends elsewhere', async () => {
+    const third = await mkUnit('branches', { code: '094', name: { ar: 'الرابع', en: 'Fourth' } });
+    const emp = await hire();
+    const res = await action(emp.id, 'employment', {
+      type: 'transfer',
+      branchId: BRANCH2_ID,
+      departmentId: DEPARTMENT2_ID,
+      version: emp.version,
+    });
+    expect(res.status).toBe(201);
+    await EmployeeModel.collection.updateOne(
+      { _id: new Types.ObjectId(emp.id) },
+      { $set: { branchId: new Types.ObjectId(third) }, $unset: { operatingBranchId: '', operatingBranchMoves: '' } },
+    );
+
+    expect(await migrateOperatingBranch()).toBe(1);
+    const raw = await EmployeeModel.collection.findOne({ _id: new Types.ObjectId(emp.id) });
+    expect(String(raw?.['operatingBranchId'])).toBe(third);
+    const moves = (raw?.['operatingBranchMoves'] ?? []) as { from: unknown; to: unknown; effectiveDate: Date }[];
+    expect(moves.map((m) => [String(m.from), String(m.to)])).toEqual([
+      [BRANCH_ID, BRANCH2_ID],
+      [BRANCH2_ID, third],
+    ]);
+    expect(moves[1]?.effectiveDate.getTime()).toBeGreaterThanOrEqual(moves[0]?.effectiveDate.getTime() ?? 0);
+    expect((await reread(emp.id)).placement.operatingBranch?.id).toBe(third);
+  });
+
+  /** A roster that places somebody in another branch moves where they work too, as a transfer does. */
+  it('moves the operating branch with a roster import that changes the appointment branch', async () => {
+    const emp = await hire();
+    const by = new Types.ObjectId().toHexString();
+    await applyImportedUpdate(emp.id, { branchId: new Types.ObjectId(BRANCH2_ID) }, by);
+
+    const raw = await EmployeeModel.collection.findOne({ _id: new Types.ObjectId(emp.id) });
+    expect(String(raw?.['operatingBranchId'])).toBe(BRANCH2_ID);
+    const moves = (raw?.['operatingBranchMoves'] ?? []) as { from: unknown; to: unknown; effectiveDate: Date }[];
+    expect(moves.map((m) => [String(m.from), String(m.to), m.effectiveDate.toISOString()])).toEqual([
+      [BRANCH_ID, BRANCH2_ID, cairoToday().toISOString()],
+    ]);
+    const events = await OutboxModel.find({
+      eventName: HrEmployeeEvents.EmployeeOperatingBranchChanged,
+      'payload.employeeId': emp.id,
+    })
+      .lean()
+      .exec();
+    expect(events.map((e) => e.payload)).toEqual([
+      { employeeId: emp.id, from: BRANCH_ID, to: BRANCH2_ID, effectiveDate: cairoToday().toISOString().slice(0, 10) },
+    ]);
+
+    // A row that keeps the branch, or places them where they already work, records nothing.
+    await applyImportedUpdate(emp.id, { branchId: new Types.ObjectId(BRANCH2_ID) }, by);
+    const again = await EmployeeModel.collection.findOne({ _id: new Types.ObjectId(emp.id) });
+    expect((again?.['operatingBranchMoves'] as unknown[]).length).toBe(1);
   });
 });
 

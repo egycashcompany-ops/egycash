@@ -161,7 +161,7 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
       onSubmit={() => void submit()}
     >
       <Field
-        label={t('employees.placement.appointmentBranch')}
+        label={t('employees.columns.branch')}
         required
         // A seconded person's operating branch follows a new appointment branch (the API does it).
         {...(seconded && branchId !== employee.employment.branchId
@@ -177,7 +177,7 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
             setSectionId('');
           }}
           options={branches.map((b) => ({ value: b.id, label: localized(b.name, locale) }))}
-          ariaLabel={t('employees.placement.appointmentBranch')}
+          ariaLabel={t('employees.columns.branch')}
         />
       </Field>
       <Field label={t('offers.form.department')} required>
@@ -379,7 +379,7 @@ export const OperatingBranchDialog = ({ employee, open, onClose }: DialogProps):
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const action = useEmploymentAction(employee.id);
-  const { fields, common } = useActionCommonFields(employee.id);
+  const { effectiveDate, fields, common } = useActionCommonFields(employee.id);
   const appointment = employee.employment.branchId;
   const current = employee.placement.operatingBranch?.id ?? appointment;
   const [choice, setChoice] = useState(current === appointment ? SAME_AS_APPOINTMENT : current);
@@ -393,7 +393,8 @@ export const OperatingBranchDialog = ({ employee, open, onClose }: DialogProps):
 
   const submit = async (): Promise<void> => {
     const target = choice === SAME_AS_APPOINTMENT ? null : choice;
-    if ((target ?? appointment) === current) {
+    // Only today's branch is known here: a dated change is checked against its own day when it applies.
+    if (effectiveDate === '' && (target ?? appointment) === current) {
       toast.error(t('employees.actions.operatingBranch.nothingChanged'));
       return;
     }
@@ -422,8 +423,12 @@ export const OperatingBranchDialog = ({ employee, open, onClose }: DialogProps):
       submitting={action.isPending}
       onSubmit={() => void submit()}
     >
-      <Field label={t('employees.placement.appointmentBranch')}>
-        <p className="text-sm text-slate-500">{appointmentName}</p>
+      <Field label={t('employees.actions.operatingBranch.current')}>
+        <p className="text-sm text-slate-500">
+          {current === appointment || employee.placement.operatingBranch === null
+            ? t('employees.actions.operatingBranch.same', { branch: appointmentName })
+            : localized(employee.placement.operatingBranch.name, locale)}
+        </p>
       </Field>
       <Field label={t('employees.actions.operatingBranch.new')} required>
         <SearchableSelect

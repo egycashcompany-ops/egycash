@@ -41,10 +41,10 @@ export const EmploymentView = ({
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Row label={t('offers.form.jobTitle')}>{nameOf(placement.jobTitle)}</Row>
         <Row label={t('offers.form.department')}>{nameOf(placement.department)}</Row>
-        <Row label={t('employees.placement.appointmentBranch')}>{nameOf(placement.branch)}</Row>
-        <Row label={t('employees.placement.operatingBranch')}>
+        <Row label={t('employees.columns.branch')}>{nameOf(placement.branch)}</Row>
+        <Row label={t('employees.columns.operatingBranch')}>
           {placement.operatingBranch === null || placement.operatingBranch.id === employment.branchId ? (
-            <span className="text-slate-400">{t('employees.placement.sameAsAppointment')}</span>
+            t('employees.placement.sameAsAppointment')
           ) : (
             nameOf(placement.operatingBranch)
           )}

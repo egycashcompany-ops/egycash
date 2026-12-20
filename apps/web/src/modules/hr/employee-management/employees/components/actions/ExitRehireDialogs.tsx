@@ -291,7 +291,7 @@ export const RehireDialog = ({ employee, open, onClose }: DialogProps): JSX.Elem
       ) : (
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field label={t('offers.form.branch')} required>
+            <Field label={t('employees.columns.branch')} required>
               <SearchableSelect
                 value={branchId}
                 onChange={(next) => {
@@ -301,7 +301,7 @@ export const RehireDialog = ({ employee, open, onClose }: DialogProps): JSX.Elem
                   setSectionId('');
                 }}
                 options={branches.map((b) => ({ value: b.id, label: localized(b.name, locale) }))}
-                ariaLabel={t('offers.form.branch')}
+                ariaLabel={t('employees.columns.branch')}
               />
             </Field>
             <Field label={t('offers.form.department')} required>

@@ -118,14 +118,15 @@ its entry here in the same PR.
     the new action «تغيير فرع التشغيل» (`operatingBranchChange`); choosing the appointment branch
     again ends the secondment. The code, the employee number, the appointment branch and the data
     scope do not move with it. Only an active branch can be chosen.
-  - A transfer or rehire that changes the appointment branch moves the operating branch with it,
-    and the transfer dialog says so. Each change is kept with its date, and
-    `hr.employee.operatingBranchChanged` is emitted (no consumer yet).
+  - A transfer, a rehire or a roster import that changes the appointment branch moves the
+    operating branch with it, and the transfer dialog says so. Each change is kept with its Cairo
+    business date, and `hr.employee.operatingBranchChanged` is emitted (no consumer yet).
   - Screens: both branches on «شروط التوظيف» and on the offline «ملفي» card; a «فرع التشغيل» column
     and filter on the employees list (`operatingBranchId`), where «الموقع» now reads «فرع التعيين»;
     the history shows «من ← إلى» for either branch.
   - At boot every existing employee gets the appointment branch as operating branch, with the
-    history of their transfers (idempotent).
+    history of their transfers, closed at today's appointment branch when a change left no entry
+    (idempotent).
   - Attendance, leave and the crews still follow the appointment branch; they follow the
     operating branch in later changes, after the owner's answers.
 

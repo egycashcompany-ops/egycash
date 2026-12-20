@@ -13,7 +13,7 @@
 // so it is tested without a database (`operating-branch.spec.ts`); `isActiveBranch` reads one row.
 import { Types } from 'mongoose';
 import { branchRepository } from '../../../platform/organization';
-import { cairoToday } from './business-date';
+import { cairoCalendarDate, cairoToday } from './business-date';
 import { departmentAt } from './department-at';
 
 /** The fields this rule reads — an employee document, lean or hydrated. */
@@ -62,12 +62,15 @@ export const moveOperatingBranch = (
   to: string,
   effectiveDate: Date,
 ): { from: string; to: string } | null => {
-  const from = operatingBranchOn(employee, effectiveDate);
+  // Stored as the Cairo business date: an action applied "now" at 01:00 Cairo is still the
+  // previous day in UTC, and `departmentAt` reads a move's date by its UTC parts.
+  const day = cairoCalendarDate(effectiveDate);
+  const from = operatingBranchOn(employee, day);
   if (from === to) return null;
   employee.operatingBranchMoves.push({
     from: new Types.ObjectId(from),
     to: new Types.ObjectId(to),
-    effectiveDate,
+    effectiveDate: day,
   });
   employee.operatingBranchId = new Types.ObjectId(operatingBranchOn(employee, cairoToday()));
   return { from, to };

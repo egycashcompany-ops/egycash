@@ -12,6 +12,7 @@
 import { Types } from 'mongoose';
 import { reconcileDeclaredIndexes } from '../../../../shared/base/index-drift';
 import { normalizeArabic } from '../../shared/arabic';
+import { cairoCalendarDate, cairoToday } from '../../shared/business-date';
 import { applicantService } from '../../recruitment/applicants';
 // Deliberately NOT the employee-actions barrel: the barrel pulls in the actions service,
 // which imports this feature's barrel — the repository file alone keeps the graph acyclic.
@@ -224,14 +225,17 @@ export const migrateEmployeesToRegistry = async (): Promise<number> => {
  *
  * Until now a person always worked at their appointment branch, so the operating branch is the
  * appointment branch, and its history is the appointment branch's: every applied transfer that
- * changed `branchId` becomes one move, on the transfer's effective date. A seconded person can only
- * come later, through the new action. A row that already has the field is never touched, so the
- * step is idempotent and a no-op from the second boot onward. Returns how many rows it filled.
+ * changed `branchId` becomes one move, on the transfer's effective date. Some branch changes left no
+ * such entry (a roster import, a rehire before the rehire recorded its branch); when the last move
+ * ends anywhere but today's appointment branch, one closing move to it is added, on the hiring date
+ * when that comes after the last move, otherwise today. A seconded person can only come later,
+ * through the new action. A row that already has the field is never touched, so the step is
+ * idempotent and a no-op from the second boot onward. Returns how many rows it filled.
  */
 export const migrateOperatingBranch = async (): Promise<number> => {
   const pending = (await EmployeeModel.collection
-    .find({ operatingBranchId: { $exists: false } }, { projection: { _id: 1, branchId: 1 } })
-    .toArray()) as unknown as { _id: Types.ObjectId; branchId?: Types.ObjectId | null }[];
+    .find({ operatingBranchId: { $exists: false } }, { projection: { _id: 1, branchId: 1, hiredAt: 1 } })
+    .toArray()) as unknown as { _id: Types.ObjectId; branchId?: Types.ObjectId | null; hiredAt?: Date | null }[];
   const rows = pending.filter((doc) => doc.branchId != null);
   if (rows.length === 0) return 0;
 
@@ -253,10 +257,22 @@ export const migrateOperatingBranch = async (): Promise<number> => {
       const key = String(action.employeeId);
       movesOf.set(key, [
         ...(movesOf.get(key) ?? []),
-        { from: new Types.ObjectId(from), to: new Types.ObjectId(to), effectiveDate: action.effectiveDate },
+        {
+          from: new Types.ObjectId(from),
+          to: new Types.ObjectId(to),
+          effectiveDate: cairoCalendarDate(action.effectiveDate),
+        },
       ]);
     }
   }
+  const historyOf = (doc: (typeof rows)[number]) => {
+    const moves = movesOf.get(String(doc._id)) ?? [];
+    const last = [...moves].sort((a, b) => a.effectiveDate.getTime() - b.effectiveDate.getTime()).at(-1);
+    if (last === undefined || String(last.to) === String(doc.branchId)) return moves;
+    const hired = doc.hiredAt == null ? null : cairoCalendarDate(doc.hiredAt);
+    const closedOn = hired !== null && hired.getTime() > last.effectiveDate.getTime() ? hired : cairoToday();
+    return [...moves, { from: last.to, to: doc.branchId as Types.ObjectId, effectiveDate: closedOn }];
+  };
 
   const result = await EmployeeModel.collection.bulkWrite(
     rows.map((doc) => ({
@@ -265,7 +281,7 @@ export const migrateOperatingBranch = async (): Promise<number> => {
         update: {
           $set: {
             operatingBranchId: doc.branchId,
-            operatingBranchMoves: movesOf.get(String(doc._id)) ?? [],
+            operatingBranchMoves: historyOf(doc),
           },
         },
       },

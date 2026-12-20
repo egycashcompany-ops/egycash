@@ -12,6 +12,14 @@ import { created, noContent, ok, okPage, validated } from '../../../platform/web
 import { authContext } from '../../../platform/auth';
 import { toAccidentDto, vehicleIdsOf } from '../fleet.mappers';
 import { fleetVehicleRepository } from '../vehicles/vehicle.repository';
+import {
+  assertCarReach,
+  assertCarsWritable,
+  branchInReach,
+  carBranches,
+  confineQuery,
+  fleetReadBranches,
+} from '../fleet-reach';
 import { fleetAccidentService } from './accident.service';
 import { fleetAccidentRepository } from './accident.repository';
 
@@ -41,44 +49,91 @@ export const listAccidents = async (req: Request, res: Response): Promise<void> 
 
 export const accidentSummary = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, FleetAccidentSummaryQuery>(req);
-  ok(res, await fleetAccidentService.summary(query));
+  const reach = fleetReadBranches(authContext(req), 'fleetAccident.view');
+  ok(res, await fleetAccidentService.summary(confineQuery(query, reach)));
 };
 
 export const createAccident = async (req: Request, res: Response): Promise<void> => {
   const { body } = validated<CreateFleetAccident>(req);
-  const doc = await fleetAccidentService.create(body, authContext(req).userId);
+  const ctx = authContext(req);
+  // The file's car, and every car it takes from, inside the writer's reach (A3).
+  await assertCarsWritable(ctx, 'fleetAccident.create', [
+    body.vehicleId,
+    ...(body.transfer?.fromVehicleIds ?? []),
+  ]);
+  const doc = await fleetAccidentService.create(body, ctx.userId);
   created(res, toAccidentDto(doc));
 };
 
 export const updateAccident = async (req: Request, res: Response): Promise<void> => {
   const { body, params } = validated<UpdateFleetAccident, never, IdParam>(req);
-  const doc = await fleetAccidentService.update(params.id, body, authContext(req).userId);
+  const ctx = authContext(req);
+  // The file's car today, the car it moves to and every car it takes from (A3).
+  await assertCarsWritable(ctx, 'fleetAccident.edit', [
+    await fleetAccidentService.vehicleIdOf(params.id),
+    ...(body.vehicleId === undefined ? [] : [body.vehicleId]),
+    ...(body.transfer?.fromVehicleIds ?? []),
+  ]);
+  const doc = await fleetAccidentService.update(params.id, body, ctx.userId);
   ok(res, toAccidentDto(doc));
 };
 
 export const setAccidentStatus = async (req: Request, res: Response): Promise<void> => {
   const { body, params } = validated<SetFleetAccidentStatus, never, IdParam>(req);
-  const doc = await fleetAccidentService.setStatus(params.id, body, authContext(req).userId);
+  const ctx = authContext(req);
+  await assertCarReach(
+    ctx,
+    'fleetAccident.close',
+    'write',
+    await fleetAccidentService.vehicleIdOf(params.id),
+  );
+  const doc = await fleetAccidentService.setStatus(params.id, body, ctx.userId);
   ok(res, toAccidentDto(doc));
 };
 
 export const deleteAccident = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
-  await fleetAccidentService.softDelete(params.id, authContext(req).userId);
+  const ctx = authContext(req);
+  await assertCarReach(
+    ctx,
+    'fleetAccident.delete',
+    'write',
+    await fleetAccidentService.vehicleIdOf(params.id),
+  );
+  await fleetAccidentService.softDelete(params.id, ctx.userId);
   noContent(res);
 };
 
 export const carTransfers = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, FleetAccidentTransfersQuery>(req);
+  await assertCarReach(authContext(req), 'fleetAccident.view', 'read', query.vehicleId);
   ok(res, await fleetAccidentService.carTransfers(query.vehicleId));
 };
 
-export const carBalances = async (_req: Request, res: Response): Promise<void> => {
-  ok(res, await fleetAccidentService.carBalances());
+export const carBalances = async (req: Request, res: Response): Promise<void> => {
+  // «يجب كود السيارة المأخوذ منها» offers the reader's cars only (A1/A5).
+  const reach = fleetReadBranches(authContext(req), 'fleetAccident.view');
+  const rows = await fleetAccidentService.carBalances();
+  if (reach === 'all') {
+    ok(res, rows);
+    return;
+  }
+  const of = await carBranches(rows.map((row) => row.vehicleId));
+  ok(
+    res,
+    rows.filter((row) => branchInReach(reach, of.get(row.vehicleId) ?? null)),
+  );
 };
 
 export const voidTransfer = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, TransferParam>(req);
-  await fleetAccidentService.voidTransfer(params.id, params.transferId, authContext(req).userId);
+  const ctx = authContext(req);
+  await assertCarReach(
+    ctx,
+    'fleetAccident.edit',
+    'write',
+    await fleetAccidentService.vehicleIdOf(params.id),
+  );
+  await fleetAccidentService.voidTransfer(params.id, params.transferId, ctx.userId);
   noContent(res);
 };

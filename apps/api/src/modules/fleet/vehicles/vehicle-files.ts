@@ -10,7 +10,8 @@
 //     quietly opened a side door to the same bytes.
 import { FLEET_VEHICLE_FILE_CATEGORY, type CreateFileCategory } from '@ecms/contracts';
 import { fileCategoryService, type FileEntityAuthorizer } from '../../../platform/files';
-import { hasPermission, scopeSelector } from '../../../shared/types';
+import { hasPermission } from '../../../shared/types';
+import { fleetScope } from '../fleet-reach';
 import { fleetVehicleRepository } from './vehicle.repository';
 
 /**
@@ -45,9 +46,9 @@ export const resolveVehicleDocsCategoryId = async (): Promise<string> => {
  * Fleet's answer to "may this caller reach a vehicle's files?".
  *
  * Reads need `fleetVehicle.view`, writes need `fleetVehicle.edit` — the SAME grants the fleet
- * endpoints use (§13: whoever may edit a vehicle may manage its license image). The data scope is
- * applied too, via `getById`, so a branch-scoped user cannot reach another branch's documents by
- * file id. A missing vehicle denies rather than throws: the caller learns nothing about whether
+ * endpoints use (§13: whoever may edit a vehicle may manage its license image). The branch rule is
+ * applied too (`fleetScope`, the one the fleet routes ask), via `getById`, so a branch user cannot
+ * reach another branch's documents by file id. A missing vehicle denies rather than throws: the caller learns nothing about whether
  * the id exists.
  */
 export const vehicleFileAuthorizer: FileEntityAuthorizer = {
@@ -56,7 +57,10 @@ export const vehicleFileAuthorizer: FileEntityAuthorizer = {
     const permission = intent === 'write' ? 'fleetVehicle.edit' : 'fleetVehicle.view';
     if (!hasPermission(ctx, permission)) return false;
     try {
-      await fleetVehicleRepository.getById(entityId, scopeSelector(ctx, permission));
+      await fleetVehicleRepository.getById(
+        entityId,
+        fleetScope(ctx, permission, intent === 'write' ? 'write' : 'read'),
+      );
       return true;
     } catch {
       return false;

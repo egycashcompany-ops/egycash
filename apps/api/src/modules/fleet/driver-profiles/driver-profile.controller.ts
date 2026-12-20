@@ -10,6 +10,7 @@ import { created, ok, okPage, validated } from '../../../platform/web';
 import { authContext } from '../../../platform/auth';
 import { ValidationError } from '../../../shared/errors';
 import { toDriverProfileDto } from '../fleet.mappers';
+import { fleetReadBranches, fleetWriteBranches } from '../fleet-reach';
 import { fleetDriverProfileService } from './driver-profile.service';
 
 type IdParam = { id: string };
@@ -27,7 +28,10 @@ type IdParam = { id: string };
  */
 export const listDriverProfiles = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, ListFleetDriversQuery>(req);
-  okPage(res, await fleetDriverProfileService.listRoster(query), (row) => ({
+  // A1 — the reader's drivers only: their HR branch inside `fleetDriver.view`'s reach (the top bar
+  // folded in), as «السيارات» lists the reader's cars.
+  const reach = fleetReadBranches(authContext(req), 'fleetDriver.view');
+  okPage(res, await fleetDriverProfileService.listRoster(query, reach), (row) => ({
     employeeId: row.employeeId,
     profile: row.profile === null ? null : toDriverProfileDto(row.profile),
   }));
@@ -35,18 +39,30 @@ export const listDriverProfiles = async (req: Request, res: Response): Promise<v
 
 export const getDriverProfile = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
-  ok(res, toDriverProfileDto(await fleetDriverProfileService.getById(params.id)));
+  const reach = fleetReadBranches(authContext(req), 'fleetDriver.view');
+  ok(res, toDriverProfileDto(await fleetDriverProfileService.getById(params.id, reach)));
 };
 
 export const createDriverProfile = async (req: Request, res: Response): Promise<void> => {
   const { body } = validated<CreateFleetDriverProfile>(req);
-  const doc = await fleetDriverProfileService.create(body, authContext(req).userId);
+  const ctx = authContext(req);
+  const doc = await fleetDriverProfileService.create(
+    body,
+    ctx.userId,
+    fleetWriteBranches(ctx, 'fleetDriver.manage'),
+  );
   created(res, toDriverProfileDto(doc));
 };
 
 export const updateDriverProfile = async (req: Request, res: Response): Promise<void> => {
   const { body, params } = validated<UpdateFleetDriverProfile, never, IdParam>(req);
-  const doc = await fleetDriverProfileService.update(params.id, body, authContext(req).userId);
+  const ctx = authContext(req);
+  const doc = await fleetDriverProfileService.update(
+    params.id,
+    body,
+    ctx.userId,
+    fleetWriteBranches(ctx, 'fleetDriver.manage'),
+  );
   ok(res, toDriverProfileDto(doc));
 };
 
@@ -63,12 +79,17 @@ export const uploadDriverLicenseImage = async (req: Request, res: Response): Pro
       { field: 'file', code: 'REQUIRED', message: 'a file part named "file" is required' },
     ]);
   }
-  const doc = await fleetDriverProfileService.setLicenseImage(ctx, params.id, {
-    originalName: uploaded.originalname,
-    mime: uploaded.mimetype,
-    size: uploaded.size,
-    buffer: uploaded.buffer,
-  });
+  const doc = await fleetDriverProfileService.setLicenseImage(
+    ctx,
+    params.id,
+    {
+      originalName: uploaded.originalname,
+      mime: uploaded.mimetype,
+      size: uploaded.size,
+      buffer: uploaded.buffer,
+    },
+    fleetWriteBranches(ctx, 'fleetDriver.manage'),
+  );
   ok(res, toDriverProfileDto(doc));
 };
 
@@ -79,7 +100,12 @@ export const uploadDriverLicenseImage = async (req: Request, res: Response): Pro
  */
 export const getDriverLicenseImage = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
-  const image = await fleetDriverProfileService.readLicenseImage(authContext(req), params.id);
+  const ctx = authContext(req);
+  const image = await fleetDriverProfileService.readLicenseImage(
+    ctx,
+    params.id,
+    fleetReadBranches(ctx, 'fleetDriver.view'),
+  );
   res.setHeader('Content-Type', image.mime);
   res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(image.fileName)}"`);
   // Private document: no shared cache may keep a copy.
@@ -89,6 +115,11 @@ export const getDriverLicenseImage = async (req: Request, res: Response): Promis
 
 export const deleteDriverLicenseImage = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
-  const doc = await fleetDriverProfileService.deleteLicenseImage(authContext(req), params.id);
+  const ctx = authContext(req);
+  const doc = await fleetDriverProfileService.deleteLicenseImage(
+    ctx,
+    params.id,
+    fleetWriteBranches(ctx, 'fleetDriver.manage'),
+  );
   ok(res, toDriverProfileDto(doc));
 };

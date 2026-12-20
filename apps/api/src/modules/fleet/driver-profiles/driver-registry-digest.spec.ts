@@ -138,11 +138,14 @@ const digest = (branchIds: readonly string[] | null) =>
 /** The registry LIST's total for a link's query — what the linked screen prints. */
 const listTotal = async (query: Partial<ListFleetDriversQuery>): Promise<number> =>
   (
-    await fleetDriverProfileService.listRoster({
-      page: 1,
-      pageSize: 100,
-      ...query,
-    } as ListFleetDriversQuery)
+    await fleetDriverProfileService.listRoster(
+      {
+        page: 1,
+        pageSize: 100,
+        ...query,
+      } as ListFleetDriversQuery,
+      'all',
+    )
   ).meta.totalItems;
 
 const windows = licenceWindows(TODAY, W);
@@ -203,11 +206,14 @@ describe('registryDigest — the whole company', () => {
     // e7 is the legacy «both»: the list by either catalog id never names him…
     const listed = async (spec: Types.ObjectId) =>
       (
-        await fleetDriverProfileService.listRoster({
-          page: 1,
-          pageSize: 100,
-          specializationId: [String(spec)],
-        } as ListFleetDriversQuery)
+        await fleetDriverProfileService.listRoster(
+          {
+            page: 1,
+            pageSize: 100,
+            specializationId: [String(spec)],
+          } as ListFleetDriversQuery,
+          'all',
+        )
       ).items.map((row) => row.employeeId);
     expect(await listed(CASH_SPEC)).not.toContain(both);
     expect(await listed(ATM_SPEC)).not.toContain(both);

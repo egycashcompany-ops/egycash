@@ -18,16 +18,26 @@ import { created, noContent, ok, validated } from '../../../platform/web';
 import { authContext } from '../../../platform/auth';
 import { toGrievanceDto, toViolationDto, vehicleIdsOf } from '../fleet.mappers';
 import { fleetVehicleRepository } from '../vehicles/vehicle.repository';
+import {
+  assertCarReach,
+  assertCarsWritable,
+  confineQuery,
+  fleetReadBranches,
+} from '../fleet-reach';
 import { fleetViolationService } from './violation.service';
 
 type IdParam = { id: string };
 
 export const listViolations = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, ListFleetViolationsQuery>(req);
+  const reach = fleetReadBranches(authContext(req), 'fleetViolation.view');
   // The codes for the cars ON this page, in one read — a row kept from the old book for a car
   // the registry never had carries its own code and needs no lookup. The page block carries the
   // owed amount over the WHOLE filter beside it (D03): the drivers' footer prints that.
-  const { items, meta } = await fleetViolationService.listWithOutstanding(query);
+  const { items, meta } = await fleetViolationService.listWithOutstanding(
+    confineQuery(query, reach),
+    reach,
+  );
   const codes = await fleetVehicleRepository.codesByIds(vehicleIdsOf(items));
   ok<FleetViolationDto[], FleetViolationsListMeta>(
     res,
@@ -38,31 +48,35 @@ export const listViolations = async (req: Request, res: Response): Promise<void>
 
 export const getViolationRollup = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, FleetViolationRollupQuery>(req);
-  ok(
-    res,
-    await fleetViolationService.rollup(query.year, query.vehicleId, query.vehicleCodes, {
-      typeIds: query.typeIds,
-      operationIds: query.operationIds,
-      branchIds: query.branchIds,
-    }),
+  // The statement board is per statement car: its «الفرع» narrowed to the reader's branches.
+  const set = confineQuery(
+    { typeIds: query.typeIds, operationIds: query.operationIds, branchIds: query.branchIds },
+    fleetReadBranches(authContext(req), 'fleetViolation.view'),
   );
+  ok(res, await fleetViolationService.rollup(query.year, query.vehicleId, query.vehicleCodes, set));
 };
 
 export const recordVehicleViolation = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { body } = validated<RecordFleetVehicleViolation>(req);
-  const doc = await fleetViolationService.recordVehicle(body, authContext(req).userId);
+  await assertCarReach(ctx, 'fleetViolation.record', 'write', body.vehicleId);
+  const doc = await fleetViolationService.recordVehicle(body, ctx.userId);
   created(res, toViolationDto(doc));
 };
 
 export const recordDriverViolation = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { body } = validated<RecordFleetDriverViolation>(req);
-  const doc = await fleetViolationService.recordDriver(body, authContext(req).userId);
+  await assertCarReach(ctx, 'fleetViolation.record', 'write', body.vehicleId);
+  const doc = await fleetViolationService.recordDriver(body, ctx.userId);
   created(res, toViolationDto(doc));
 };
 
 export const recordDriverViolations = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { body } = validated<RecordFleetDriverViolations>(req);
-  const docs = await fleetViolationService.recordDriverBatch(body, authContext(req).userId);
+  await assertCarReach(ctx, 'fleetViolation.record', 'write', body.vehicleId);
+  const docs = await fleetViolationService.recordDriverBatch(body, ctx.userId);
   created(
     res,
     docs.map((doc) => toViolationDto(doc)),
@@ -71,38 +85,58 @@ export const recordDriverViolations = async (req: Request, res: Response): Promi
 
 /** Carry several driver fines onto one car's year-block — one act, one transaction. */
 export const moveViolations = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { body } = validated<MoveFleetViolations>(req);
-  const moved = await fleetViolationService.move(body, authContext(req).userId);
+  // Every fine's own car, and the car it is carried onto.
+  await assertCarsWritable(ctx, 'fleetViolation.edit', [
+    ...(await fleetViolationService.placementsOf(body.ids)),
+    ...(body.vehicleId === undefined ? [] : [body.vehicleId]),
+  ]);
+  const moved = await fleetViolationService.move(body, ctx.userId);
   ok(res, { moved });
 };
 
 export const setRollupCollected = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const { body } = validated<SetRollupCollected>(req);
+  await assertCarReach(ctx, 'fleetViolation.collect', 'write', body.vehicleId);
   const changed = await fleetViolationService.setCollectedForYear(body, ctx.userId);
   ok(res, { changed });
 };
 
 export const setViolationCollected = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { body, params } = validated<SetFleetViolationCollected, never, IdParam>(req);
-  const doc = await fleetViolationService.setCollected(params.id, body, authContext(req).userId);
+  const car = await fleetViolationService.placementOf(params.id);
+  await assertCarReach(ctx, 'fleetViolation.collect', 'write', car);
+  const doc = await fleetViolationService.setCollected(params.id, body, ctx.userId);
   ok(res, toViolationDto(doc));
 };
 
 export const updateViolation = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { body, params } = validated<UpdateFleetViolation, never, IdParam>(req);
-  const doc = await fleetViolationService.update(params.id, body, authContext(req).userId);
+  await assertCarsWritable(ctx, 'fleetViolation.edit', [
+    await fleetViolationService.placementOf(params.id),
+    ...(body.vehicleId === undefined ? [] : [body.vehicleId]),
+  ]);
+  const doc = await fleetViolationService.update(params.id, body, ctx.userId);
   ok(res, toViolationDto(doc));
 };
 
 export const setGrievance = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { body } = validated<SetFleetGrievance>(req);
-  const doc = await fleetViolationService.setGrievance(body, authContext(req).userId);
+  await assertCarReach(ctx, 'fleetViolation.grievance', 'write', body.vehicleId);
+  const doc = await fleetViolationService.setGrievance(body, ctx.userId);
   ok(res, toGrievanceDto(doc));
 };
 
 export const deleteViolation = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { params } = validated<never, never, IdParam>(req);
-  await fleetViolationService.softDelete(params.id, authContext(req).userId);
+  const car = await fleetViolationService.placementOf(params.id);
+  await assertCarReach(ctx, 'fleetViolation.delete', 'write', car);
+  await fleetViolationService.softDelete(params.id, ctx.userId);
   noContent(res);
 };

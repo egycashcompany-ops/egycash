@@ -29,7 +29,9 @@ const read = (file: string): string => readFileSync(file, 'utf8');
 
 describe('one alarm rule', () => {
   it('is implemented exactly once in the fleet module', () => {
-    const implementations = sources.filter((file) => /export const computeAlarm\b/.test(read(file)));
+    const implementations = sources.filter((file) =>
+      /export const computeAlarm\b/.test(read(file)),
+    );
     expect(implementations.map((f) => f.slice(FLEET.length + 1))).toEqual([
       'maintenance/maintenance-alarm.ts',
     ]);
@@ -60,19 +62,26 @@ describe('two doors, one handler', () => {
   it('the projection is exposed twice, under two DIFFERENT permissions', () => {
     // Two audiences want one fact. The workshop should see the state of the cycle without also
     // being handed the odometer log, and the odometer log keeps the door it always had.
-    expect(read(ROUTES)).toMatch(/'\/alarms',\s*\n\s*authenticate,\s*\n\s*authorize\('fleetMaintenance\.view'\)/);
-    expect(read(ODOMETER_ROUTES)).toMatch(/'\/alarms',\s*\n\s*authenticate,\s*\n\s*authorize\('fleetOdometer\.view'\)/);
+    expect(read(ROUTES)).toMatch(
+      /'\/alarms',\s*\n\s*authenticate,\s*\n\s*authorize\('fleetMaintenance\.view'\)/,
+    );
+    expect(read(ODOMETER_ROUTES)).toMatch(
+      /'\/alarms',\s*\n\s*authenticate,\s*\n\s*authorize\('fleetOdometer\.view'\)/,
+    );
   });
 
   it('by the SAME handler — the second route is not a second implementation', () => {
     // Both routers reference one function, and it is defined once, next to the rule it serves.
     const owner = read(join(FLEET, 'maintenance/maintenance.controller.ts'));
     expect((owner.match(/export const listMaintenanceAlarms\b/g) ?? []).length).toBe(1);
-    expect(read(ODOMETER_ROUTES), 'the odometer router imports it rather than defining one').toContain(
-      "import { listMaintenanceAlarms } from '../maintenance/maintenance.controller'",
-    );
-    expect(read(join(FLEET, 'odometer/odometer.controller.ts')), 'and no copy is left behind')
-      .not.toContain('listMaintenanceAlarms');
+    expect(
+      read(ODOMETER_ROUTES),
+      'the odometer router imports it rather than defining one',
+    ).toContain("import { listMaintenanceAlarms } from '../maintenance/maintenance.controller'");
+    expect(
+      read(join(FLEET, 'odometer/odometer.controller.ts')),
+      'and no copy is left behind',
+    ).not.toContain('listMaintenanceAlarms');
 
     // Exactly one definition in the whole module, wherever it might have been re-declared.
     const defined = sources.filter((f) => /export const listMaintenanceAlarms\b/.test(read(f)));
@@ -96,8 +105,15 @@ describe('two doors, one handler', () => {
     // `computeAlarms` has other legitimate callers inside the API (the odometer `alerts` filter
     // and the sweep). What must not exist is a SECOND controller answering with it, because that
     // is where a third, subtly different alarm endpoint would begin.
+    // The one handler answers with the projection as it is, narrowed only to the reader's cars by
+    // the branch rule every Fleet board shares (`rowsInReach`, fleet-reach.ts) — never re-derived.
     const controllers = sources.filter((f) => f.endsWith('.controller.ts'));
-    const answering = controllers.filter((f) => /ok\(res, await computeAlarms\(\)\)/.test(read(f)));
+    const answering = controllers.filter((f) =>
+      /ok\(res, (?:rowsInReach\()?await computeAlarms\(\)/.test(read(f)),
+    );
+    expect(read(join(FLEET, 'maintenance/maintenance.controller.ts'))).toContain(
+      'ok(res, rowsInReach(await computeAlarms(), reach));',
+    );
     expect(answering.map((f) => f.slice(FLEET.length + 1))).toEqual([
       'maintenance/maintenance.controller.ts',
     ]);

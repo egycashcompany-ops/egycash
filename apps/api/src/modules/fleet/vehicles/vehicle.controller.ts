@@ -11,7 +11,8 @@ import {
 import { created, noContent, ok, okPage, validated } from '../../../platform/web';
 import { authContext } from '../../../platform/auth';
 import { ValidationError } from '../../../shared/errors';
-import { scopeSelector } from '../../../shared/types';
+import { type AuthContext } from '../../../shared/types';
+import { fleetScope, fleetWritesBranch } from '../fleet-reach';
 import { toVehicleDto } from '../fleet.mappers';
 import { cairoTodayAsUtcDay } from '../fleet-cairo-day';
 import { fleetVehicleService } from './vehicle.service';
@@ -28,6 +29,22 @@ type IdParam = { id: string };
 const openToday = (vehicleIds: readonly string[]): Promise<ReadonlySet<string>> =>
   fleetVehicleService.openVisitVehicleIds(vehicleIds, cairoTodayAsUtcDay());
 
+/**
+ * A3 — a car is filed only into a branch the key writes: «طنطا»'s supervisor cannot register a car
+ * to «أسيوط», or move one there. A 400 that names the field, as a branch the company does not have
+ * is (`assertBranch`), never a silent save.
+ */
+const assertBranchWritable = (
+  ctx: AuthContext,
+  key: string,
+  branchId: string | undefined,
+): void => {
+  if (branchId === undefined || fleetWritesBranch(ctx, key, branchId)) return;
+  throw new ValidationError([
+    { field: 'body.branchId', code: 'OUT_OF_REACH', message: 'the branch is outside your reach' },
+  ]);
+};
+
 const respondOne = async (res: Response, doc: FleetVehicleDoc, status = 200): Promise<void> => {
   const open = await openToday([String(doc._id)]);
   const dto = toVehicleDto(doc, open.has(String(doc._id)));
@@ -37,7 +54,7 @@ const respondOne = async (res: Response, doc: FleetVehicleDoc, status = 200): Pr
 
 export const listVehicles = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, ListFleetVehiclesQuery>(req);
-  const scope = scopeSelector(authContext(req), 'fleetVehicle.view');
+  const scope = fleetScope(authContext(req), 'fleetVehicle.view', 'read');
   const page = await fleetVehicleService.list(query, scope);
   const open = await openToday(page.items.map((doc) => String(doc._id)));
   okPage(res, page, (doc) => toVehicleDto(doc, open.has(String(doc._id))));
@@ -45,24 +62,27 @@ export const listVehicles = async (req: Request, res: Response): Promise<void> =
 
 export const getVehicle = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
-  const scope = scopeSelector(authContext(req), 'fleetVehicle.view');
+  const scope = fleetScope(authContext(req), 'fleetVehicle.view', 'read');
   await respondOne(res, await fleetVehicleService.getById(params.id, scope));
 };
 
 export const createVehicle = async (req: Request, res: Response): Promise<void> => {
   const { body } = validated<CreateFleetVehicle>(req);
-  const doc = await fleetVehicleService.create(body, authContext(req).userId);
+  const ctx = authContext(req);
+  assertBranchWritable(ctx, 'fleetVehicle.create', body.branchId);
+  const doc = await fleetVehicleService.create(body, ctx.userId);
   await respondOne(res, doc, 201);
 };
 
 export const updateVehicle = async (req: Request, res: Response): Promise<void> => {
   const { body, params } = validated<UpdateFleetVehicle, never, IdParam>(req);
   const ctx = authContext(req);
+  assertBranchWritable(ctx, 'fleetVehicle.edit', body.branchId);
   const doc = await fleetVehicleService.update(
     params.id,
     body,
     ctx.userId,
-    scopeSelector(ctx, 'fleetVehicle.edit'),
+    fleetScope(ctx, 'fleetVehicle.edit', 'write'),
     { asPerson: true },
   );
   await respondOne(res, doc);
@@ -75,7 +95,7 @@ export const changeVehicleStatus = async (req: Request, res: Response): Promise<
     params.id,
     body,
     ctx.userId,
-    scopeSelector(ctx, 'fleetVehicle.changeStatus'),
+    fleetScope(ctx, 'fleetVehicle.changeStatus', 'write'),
   );
   await respondOne(res, doc);
 };
@@ -86,7 +106,7 @@ export const deleteVehicle = async (req: Request, res: Response): Promise<void> 
   await fleetVehicleService.softDelete(
     params.id,
     ctx.userId,
-    scopeSelector(ctx, 'fleetVehicle.delete'),
+    fleetScope(ctx, 'fleetVehicle.delete', 'write'),
   );
   noContent(res);
 };
@@ -119,7 +139,7 @@ export const uploadVehicleLicenseImage = async (req: Request, res: Response): Pr
       size: uploaded.size,
       buffer: uploaded.buffer,
     },
-    scopeSelector(ctx, 'fleetVehicle.edit'),
+    fleetScope(ctx, 'fleetVehicle.edit', 'write'),
   );
   await respondOne(res, doc);
 };
@@ -135,7 +155,7 @@ export const getVehicleLicenseImage = async (req: Request, res: Response): Promi
   const image = await fleetVehicleService.readLicenseImage(
     ctx,
     params.id,
-    scopeSelector(ctx, 'fleetVehicle.view'),
+    fleetScope(ctx, 'fleetVehicle.view', 'read'),
   );
   res.setHeader('Content-Type', image.mime);
   res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(image.fileName)}"`);
@@ -150,7 +170,7 @@ export const deleteVehicleLicenseImage = async (req: Request, res: Response): Pr
   const doc = await fleetVehicleService.deleteLicenseImage(
     ctx,
     params.id,
-    scopeSelector(ctx, 'fleetVehicle.edit'),
+    fleetScope(ctx, 'fleetVehicle.edit', 'write'),
   );
   await respondOne(res, doc);
 };

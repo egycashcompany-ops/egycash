@@ -847,6 +847,25 @@ class FleetFuelCardService {
    * file, out of every list. A receipt line is the receipts screen's, never changed here; and no
    * change may leave a card below zero.
    */
+  /**
+   * The cards a fuel line touches, for the branch rule (A1): its own and, for a transfer, the other
+   * half's. 404 for a missing or removed line.
+   */
+  async movementCardsOf(id: string): Promise<string[]> {
+    const line = await FleetFuelCardMovementModel.findOne({
+      _id: new Types.ObjectId(id),
+      isDeleted: false,
+    })
+      .select({ cardId: 1, counterpartCardId: 1 })
+      .lean<Pick<FleetFuelCardMovementDoc, 'cardId' | 'counterpartCardId'>>()
+      .exec();
+    if (line === null) throw new NotFoundError();
+    return [
+      String(line.cardId),
+      ...(line.counterpartCardId == null ? [] : [String(line.counterpartCardId)]),
+    ];
+  }
+
   async changeMovement(
     ctx: AuthContext,
     id: string,

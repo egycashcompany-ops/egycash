@@ -51,6 +51,7 @@ import { assembleOpenDigest, assembleRollups, assembleYearDigest } from './viola
 import { isUnspecifiedViolationType } from './violation-unspecified';
 import { type FleetGrievanceDoc, type FleetViolationDoc } from './violation.model';
 import { vehicleIdOf } from '../fleet.mappers';
+import { carIdsInReach, type FleetBranches } from '../fleet-reach';
 
 const entityRef = (id: string) => ({ moduleId: 'fleet', entityType: 'violation', entityId: id });
 const grievanceRef = (id: string) => ({
@@ -386,20 +387,28 @@ class FleetViolationService {
     };
   }
 
-  /** The register's filter for a list query — its cars as `carsOf` resolves them, its whole days. */
-  private async listFilter(query: ListFleetViolationsQuery) {
-    const cars = await this.carsOf(query);
+  /**
+   * The register's filter for a list query — its cars as `carsOf` resolves them, its whole days,
+   * and the reader's cars (A1): a fine by the car it was committed on (`homeVehicleId ??
+   * vehicleId`), so a fine carried onto another branch's statement stays its own branch's.
+   */
+  private async listFilter(query: ListFleetViolationsQuery, reach: FleetBranches) {
+    const [cars, placedOn] = await Promise.all([this.carsOf(query), carIdsInReach(reach)]);
     return fleetViolationRepository.violationFilter({
       ...query,
       ...(cars.vehicleIds === undefined ? {} : { vehicleIds: cars.vehicleIds }),
+      ...(placedOn === undefined ? {} : { placedOn }),
       vehicleCodes: cars.vehicleCodes,
       // «من / إلى» — the fine's day, whole days (a statement row has none, so it never matches).
       ...dayBounds(query),
     });
   }
 
-  async list(query: ListFleetViolationsQuery): Promise<Paginated<FleetViolationDoc>> {
-    return this.pageOf(query, await this.listFilter(query));
+  async list(
+    query: ListFleetViolationsQuery,
+    reach: FleetBranches = 'all',
+  ): Promise<Paginated<FleetViolationDoc>> {
+    return this.pageOf(query, await this.listFilter(query, reach));
   }
 
   /**
@@ -409,8 +418,9 @@ class FleetViolationService {
    */
   async listWithOutstanding(
     query: ListFleetViolationsQuery,
+    reach: FleetBranches = 'all',
   ): Promise<{ items: FleetViolationDoc[]; meta: FleetViolationsListMeta }> {
-    const filter = await this.listFilter(query);
+    const filter = await this.listFilter(query, reach);
     const [page, outstanding] = await Promise.all([
       this.pageOf(query, filter),
       fleetViolationRepository.outstandingAmount(filter),
@@ -567,6 +577,25 @@ class FleetViolationService {
       });
     }
     return moved;
+  }
+
+  /**
+   * The car a fine belongs to for the branch rule (A1): where it was committed — `homeVehicleId`
+   * when it was carried onto another car's statement, else `vehicleId`. 404 for a missing id.
+   */
+  async placementOf(id: string): Promise<string | null> {
+    const row = await fleetViolationRepository.getById(id);
+    const home = row.homeVehicleId ?? row.vehicleId;
+    return home === null || home === undefined ? null : String(home);
+  }
+
+  /** The same for several fines — the ones that exist; a missing id is the service's to refuse. */
+  async placementsOf(ids: readonly string[]): Promise<(string | null)[]> {
+    const rows = await fleetViolationRepository.findByIds(ids);
+    return rows.map((row) => {
+      const home = row.homeVehicleId ?? row.vehicleId;
+      return home === null || home === undefined ? null : String(home);
+    });
   }
 
   async softDelete(id: string, by: string): Promise<void> {

@@ -219,6 +219,12 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     vehicleIds?: readonly string[] | undefined;
     /** The typed codes, for rows kept from the old book on a car the registry never had. */
     vehicleCodes?: readonly string[] | undefined;
+    /**
+     * The reader's cars (A1): a fine belongs to the car it was committed on — `homeVehicleId` when
+     * it was carried onto another car's statement, else `vehicleId`. `[]` narrows to nothing; a row
+     * on no car is never inside a list.
+     */
+    placedOn?: readonly string[] | undefined;
     /** Several drivers, ORed. `[]` narrows to nothing, exactly as `vehicleIds` does. */
     driverEmployeeId?: readonly string[] | undefined;
     /** «مجهول» — ORed with `driverEmployeeId`: the fines no employee is named on. */
@@ -240,12 +246,19 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     dateBefore?: Date | undefined;
   }): QueryFilter<FleetViolationDoc> {
     const clauses: QueryFilter<FleetViolationDoc>[] = [];
-    if (query.kind !== undefined) clauses.push({ kind: query.kind } as QueryFilter<FleetViolationDoc>);
+    if (query.kind !== undefined)
+      clauses.push({ kind: query.kind } as QueryFilter<FleetViolationDoc>);
     if (query.vehicleId !== undefined) {
       clauses.push({ vehicleId: new Types.ObjectId(query.vehicleId) });
     }
     if (query.vehicleIds !== undefined) {
       clauses.push(byVehicleOrBookCode(query.vehicleIds, query.vehicleCodes));
+    }
+    if (query.placedOn !== undefined) {
+      const ids = query.placedOn.map((id) => new Types.ObjectId(id));
+      clauses.push({
+        $or: [{ homeVehicleId: { $in: ids } }, { homeVehicleId: null, vehicleId: { $in: ids } }],
+      } as QueryFilter<FleetViolationDoc>);
     }
     const unknown = query.unknownDriver === 'true';
     if (query.driverEmployeeId !== undefined || unknown) {

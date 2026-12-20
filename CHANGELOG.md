@@ -141,6 +141,13 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **Leave: «التواريخ» came out jumbled in Arabic** (owner, 2026-12-20). On the leave lists
+  («إجازاتي», «كل الطلبات», «الاعتمادات», the employee's leave tab) and the request page, a range such
+  as 19 → 20 December read «192026/12/20 → 2026/12/». An Arabic date carries right-to-left marks
+  between its parts, and the range was forced left-to-right, which reorders them. The range is now
+  written in the page's own direction through `leave.columns.spanRange`: «2026/12/19 ← 2026/12/20»
+  in Arabic, «19 Dec 2026 → 20 Dec 2026» in English.
+
 - **«إرسال الطلب» stayed disabled in «طلب إجازة» for every type without half-days** (found while
   building the leave items above, 2026-12-20). The dialog always sends `halfDayStart=false` to
   `GET /hr/employees/:id/leave-eligibility`, and the query read the text `"false"` as true, so the

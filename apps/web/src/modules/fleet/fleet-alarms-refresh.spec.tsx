@@ -38,15 +38,14 @@ vi.mock('./api/fleet-api', async (original) => {
     updateVehicleType: vi.fn(doc),
     createCatalogItem: vi.fn(doc),
     updateCatalogItem: vi.fn(doc),
+    // «إعدادات الحركة» saves through Fleet's own route now (PATCH /fleet/settings/values).
+    setFleetSetting: vi.fn(async () => undefined),
   };
 });
 
-// The settings write is the platform's; what Fleet adds is the callback naming its own caches, so
-// the platform hook is stood in for by one that runs that callback when the write succeeds.
+// Fleet's settings hook still refreshes the platform's settings queries; only their key is read.
 vi.mock('../../platform/settings/settings-api', () => ({
-  useSetSetting: (onSuccessExtra?: () => void) => ({
-    mutateAsync: async () => onSuccessExtra?.(),
-  }),
+  SETTINGS_KEY: ['platform', 'settings'],
 }));
 
 const queries = await import('./api/fleet-queries');

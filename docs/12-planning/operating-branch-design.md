@@ -1,8 +1,8 @@
 # Employees — the operating branch: working at a branch other than the one you were appointed to (P-HR-OPB)
 
-**Status:** v4, 2026-12-20. The design review is complete (stages A to E, §15), pending the owner's
-answer to O-9, the armoury (§1.4); §9 is written on the recommended answer. The owner saw the sample
-and approved it; it is merged
+**Status:** v5, 2026-12-20. The design review is complete (stages A to E, §15; the stage E re-run is
+recorded in §15), pending the owner's answer to O-9, the armoury (§1.4); §9 is written on the
+recommended answer. The owner saw the sample and approved it; it is merged
 ([egycashcompany-ops/egycash#937](https://github.com/egycashcompany-ops/egycash/pull/937)): the
 storage, the history and its backfill, the «تغيير فرع التشغيل» action and its event, and the screens
 (§12, "Shipped in #937"). The event has no consumer yet. He answered Q1 and Q2 the same day, both as
@@ -411,18 +411,30 @@ window: each keeps the stamp it was written with and stays in the queue it was f
 
 Leave subscribes to the event on its own, in PR 3 (§8).
 
-**Catching up: the reconcile at PR 2's deploy.** A one-time step at boot,
-`reconcileOperatingBranchMoves` in `attendance/operating-branch/operating-branch.reconcile.ts`, run from
-`hr.seed.ts` after `migrateOperatingBranch`, and recorded in `hr_go_live_runs` under
+**Catching up: the reconcile at PR 2's deploy.** A one-time go-live step,
+`reconcileOperatingBranchMoves` in `attendance/operating-branch/operating-branch.reconcile.ts`, started
+from `apps/api/src/server.ts` beside the HR go-live steps: the API only, not awaited, skipped under test,
+as `startHrWorkingHoursGrantsGoLive` is (`server.ts:62-69`, `:115`; `go-live/working-hours-grants.ts:148-156`).
+Not from `hr.seed.ts`: the seed runs inside `bootPlatform`, which the worker, `seed.ts` and the CLIs also
+call, and the worker boots the new build first while the old API still serves
+(`working-hours-grants.ts:35-39`). `bootPlatform` has run the seed, and so `migrateOperatingBranch`,
+before `server.ts` starts the step (`server.ts:38`). It is recorded in `hr_go_live_runs` under
 `attendance:operating-branch-reconcile:v1` (`go-live/go-live-run.model.ts`, `isHrGoLiveRunDone`; the
 pattern of `switchDefaultJobToSpecialist` in `recruitment/default-job.backfill.ts`, which records its
 run after the work). For each employee with an `operatingBranchMoves` entry dated on or after their
-floor (a move in an unfrozen month), it runs the job above from the earliest such date. It does not run
-while any employee lacks `operatingBranchId` (§4.1). A failure is logged and the run is not recorded, so
-the next boot repeats it; repeating is safe, because computing a day twice writes the same row. It
-covers every event emitted since #937 (secondments, transfers, rehires, imports), the transfers the
-boot backfill rebuilt, whose unfrozen past days were stamped with today's branch (§13), and a crash
-between a save and its outbox row (§11).
+floor (a move in an unfrozen month), it runs the job above with one difference: the run starts at the
+floor, `firstUnfrozenDay(employeeId)`, not at the move, or at the person's oldest day row
+(`ux_employee_workDate`) when nothing of theirs is frozen. The rows a recompute stamped wrong before
+PR 2 are the days before a transfer that were recomputed after it: `computeDay` stamped them with the
+current `employment.branchId`, the new branch (`day-record.service.ts:1022`). It does not run while any
+employee lacks `operatingBranchId` (§4.1). A failure is logged and the run is not recorded, so the next
+start of the API repeats it; repeating is safe, because computing a day twice writes the same row. A
+day that fails inside a run is counted on that run (`failedDays`, `lastError`), and the run is resumed
+from the history-backfill screen (`POST /hr/attendance/backfills/:id/resume`). Days the old API
+recomputes during the deploy's hand-over, mostly today's, keep its stamp until the new code recomputes
+them. It covers every event emitted since #937 (secondments, transfers, rehires, imports), the
+transfers the boot backfill rebuilt, whose unfrozen past days were stamped with today's branch (§13),
+and a crash between a save and its outbox row (§11).
 
 **Manual repair** for one person: `POST /hr/attendance/days/recompute` with `employeeId`, `from` and
 `to` (key `attendance.recompute`, at most 92 days, `attendance/day-records/day-record.routes.ts`), or a
@@ -482,7 +494,7 @@ getWorkingOrAppointedById(id: string, scope?: ScopeSelector): Promise<EmployeeDo
 ```
 
 `listWorkingAt` replaces `listAllForSheet` for attendance, with the same cap and the same in-memory code
-order. Its `branchId` filter is read as #937's `operatingBranchId` list filter
+order; the sheet is `listAllForSheet`'s only production caller, so PR 2 deletes it (§12). Its `branchId` filter is read as #937's `operatingBranchId` list filter
 (`employee.repository.ts:945-948`, index `ix_operatingBranchId_status`), so the shared `branchId` clause
 (`:943-944`) is not edited. `getWorkingOrAppointedById` passes a reader who reaches the person by either
 placement: the working one, or the appointment one through the ordinary `scopeFilter`. With no scope
@@ -504,11 +516,18 @@ It builds on `orgScopeMatch` (`apps/api/src/shared/base/org-scope-match.ts`), wh
 the branch level is that function with `operatingBranchId` where `scopeFilter` passes `branchId`. The
 department and section clauses are two exported pure functions in a new file,
 `employee-management/employees/working-placement.ts`: `workingDepartmentMatch(departmentIds, copies)`
-and `workingSectionMatch(sectionIds)`. The copies (each named copy's branch and catalog entry, and every
-copy of those entries) are read once per call from the department repository
+and `workingSectionMatch(sectionIds)`, beside the working-department rule (§7.2). For a scope, the
+copies (each named copy's branch and catalog entry, and every copy of those entries) are read once per
+call through `departmentCopiesFor` (§7.2), from the department repository
 (`findByCatalogIdsSystem`, `apps/api/src/platform/organization/departments/department.repository.ts:30-43`).
 The status-officer members query uses the same two functions, so a department means the same thing to a
-group as to a scope.
+group as to a scope. A group's department still stands for every branch's copy: `filterQuery` keeps
+`expandOrgUnitSelection` (`status-officers/members.ts:89-98`) and hands the expanded ids, not the raw
+ones, to `workingDepartmentMatch`, which then matches each copy at its own branch. So a group naming
+Maadi's Operations still covers the people working in Giza's Operations, a person seconded there from
+Maadi included. `filterQuery` stays pure: it builds the copies from the unit catalog it is handed
+(`UnitCatalog.departments.all`, `members.ts:40-51`), whose department options carry their branch as
+`parentId` and their catalog entry as `catalogId` (`department.service.ts:55-57`).
 
 The call sites:
 
@@ -525,13 +544,21 @@ beside `punch-source-guards.spec.ts`, `enrollment-guards.spec.ts` and `attendanc
 refuses in the non-spec sources under `attendance/`:
 
 1. `employment.branchId`;
-2. `employment.departmentId` outside `day-records/working-department.ts` (§7.2);
+2. `employment.departmentId`, the text only: it lets through a read of the top-level `departmentId`,
+   which `day-records/working-department.ts` (§7.2) and the working-hours page's recompute query and
+   head count (§7.1) make;
 3. the appointment branch read off an employee document: `employee.branchId`, `subject.branchId`,
    `member.branchId`, `own.branchId` (the names attendance gives an employee document);
 4. a scoped employee read that is not one of the three methods: `employeeRepository.listEmployees(`,
    `.listAllForSheet(`, `.listAllInScope(`, `.findByCodesInScope(`, or `.findById(` with a second
    argument. The status-officer reads at organization scope (`listForAudience` and `countForAudience`
    with `EVERYWHERE`) carry the group's own rule and stay allowed.
+
+Besides the lines §6.1 (the stamps), §6.2 (the people reads) and §7.1 move, one line matches today:
+`day-records/expectations.ts:181` (rule 3) reads `employee.branchId` off an `ExpectationSubject`
+(`:41-46`), not an employee document. PR 2 renames the subject's `branchId` and `departmentId` to
+`operatingBranchId` and `workingDepartmentId`, so its two callers (`day-record.service.ts:533-541`,
+`status-officers/unsettled.ts:238-246`) name what they now pass: op(D) and the working department on D.
 
 The register is current state, as it is today after a transfer: a person whose secondment has ended
 leaves B's register, and B's readers no longer open the person's month, while B's rows for the days they
@@ -608,18 +635,25 @@ into:
 | The decision window (`decision.service.ts:141-145`; `status-officers/officer.service.ts`, `insideDirectWindow`, `directWindows`, read for the page in `myDays` and for each row in `toDayDto`) | op(D), through one shared helper, `approvalAfterDaysFor(pairs)` in a new file `attendance/decisions/decision-window.ts`: keyed per (employee, day), one settings read per distinct op(D). `createRecorded`, `insideDirectWindow` and `directWindows` read it, so the officers' page and the save agree. |
 | Manual and imported punches | op(D) of the punch's day |
 | Regularization punches | the regularization's own `branchId` (§6.1) |
-| The phone's pattern and punch (`mobile-punch.service.ts:265-270`, `:765-766`) | current |
+| The phone's pattern (`mobile-punch.service.ts:266-270`), read once for every date the card shows | current: `operatingBranchId` and the working department today (§7.2) |
+| The phone's punch (`mobile-punch.service.ts:765-766`) | op(D) of its work date, for both `branchIdAtPunch` and `employeeBranchId` (§6.1): the phone stands in no branch's wall, so the punch is placed where its owner works that day and raises no cross-branch flag |
 | The summary roster (`figuresFor`, `day-record.service.ts:533-545`), read once for the period's last day ("the hours they are held to now") | op(to), with the working department on `to` |
 | The exports: the sheet (`day-records/attendance-export.ts:100`) and per employee (`employeeRowsFor`) print both «فرع التعيين» and «فرع التشغيل» (§6.4) | op(D) and the appointment branch |
 
 One read of `employment.departmentId` outside these also moves. Saving department hours recomputes the
 current month for the people of the changed departments, selected by `employment.departmentId`
 (`attendance/working-hours/working-hours.routes.ts:98-128`, the query at `:110-114`). From PR 2 it
-selects the people whose working department on some day of the month is a changed one: the changed
-departments' own people, plus everyone whose department is another copy of the same company-wide entry
-and whose operating branch is the changed copy's branch, today or by a move dated this month. A change
-to B's hours then reaches a person seconded to B, and a change to A's hours still recomputes them for
-the days at A.
+selects, on the top-level `departmentId`, the people whose working department on some day of the month
+is a changed one: the changed departments' own people, plus everyone whose department is another copy
+of the same company-wide entry and whose operating branch is the changed copy's branch, today or by a
+move dated this month. A change to B's hours then reaches a person seconded to B, and a change to A's
+hours still recomputes them for the days at A.
+
+The same page's head count per department copy (`working-hours.routes.ts:54-57`, a `$group` on
+`employment.departmentId`) counts, from PR 2, the people whose working department today is that copy.
+It groups on `departmentId` and `operatingBranchId` and maps each pair through `workingDepartmentAt`
+(§7.2), with the departments the route already reads (`:46-49`, their `branchId` and `catalogId`). So
+B's Security row counts the person seconded to B, whose hours it sets, and A's row no longer does.
 
 ### 7.2 The working department (Q2, decided)
 
@@ -629,14 +663,33 @@ predates the catalog. The rule holds for everyone, not only the seconded: for a 
 op(D) is the old branch while `employment.departmentId` is already the new branch's copy, and the rule
 answers the old branch's copy.
 
-It is resolved up front for a batch, because `loadDayInputs` (`day-records/day-inputs.ts`) loads once and
-its `assemble` is synchronous. `workingDepartments(employees)`, in a new file
-`attendance/day-records/working-department.ts`, reads each person's department (its `branchId` and
-`catalogId`) and every copy of those catalog entries (`findByCatalogIdsSystem(catalogIds)`,
-`apps/api/src/platform/organization/departments/department.repository.ts:30-43`) in two queries, and
-returns `on(employee, D): string | null`, which is pure. `computeDay`, `loadDayInputs`, `figuresFor`,
-`unsettled.ts` and the department-hours recompute call it; it is the one file under `attendance/` that
-reads `employment.departmentId`. It is derived, never stored, so a department change at A carries over.
+The rule is written once, outside attendance, so leave (§8) uses it without importing attendance. In
+`employee-management/employees/working-placement.ts` (PR 2), exported from the employees barrel
+(`employee-management/employees/index.ts`):
+
+- `departmentCopiesFor(departmentIds)` reads those departments (their `branchId` and `catalogId`) and
+  every copy of those catalog entries (`findByCatalogIdsSystem(catalogIds)`,
+  `apps/api/src/platform/organization/departments/department.repository.ts:30-43`) in two queries;
+- `workingDepartmentAt(departmentId, branchId, copies)`, pure: the department itself when it sits at
+  that branch, otherwise that branch's copy of its entry, or null;
+- `workingDepartmentOn(employee, D, copies)`, pure: `workingDepartmentAt` of the person's top-level
+  `departmentId` at op(D). Every writer sets it with `employment.departmentId` (`applyTransfer`,
+  `employee-action.service.ts:693-696`).
+
+Attendance resolves it up front for a batch, because `loadDayInputs` (`day-records/day-inputs.ts`) loads
+once and its `assemble` is synchronous. `workingDepartments(employees)`, in a new file
+`attendance/day-records/working-department.ts` exported from the `day-records` barrel, calls
+`departmentCopiesFor` once for the batch and returns `on(employee, D): string | null`, which is pure.
+`computeDay`, `loadDayInputs`, `figuresFor`, `unsettled.ts` and the phone's pattern
+(`mobile-punch.service.ts:266-270`) call it, and the department-hours recompute through `computeDay`;
+its selection and the page's head count read the top-level `departmentId` (§7.1). No file under
+`attendance/` reads `employment.departmentId` (§6.2, rule 2). Leave imports `departmentCopiesFor` and
+`workingDepartmentOn` from `employee-management/employees`, the barrel it already imports
+(`leave-request.service.ts:53`), never from `attendance/`: the `attendance/day-records` barrel re-exports
+`day-record.service.ts`, which imports leave (`:49`), so that import would close a cycle.
+From HR, `working-placement.ts` imports only `hr/shared/operating-branch.ts` (beside the platform's
+department repository), so the barrel leave already imports gains no path back to leave. It is derived, never stored, so a
+department change at A carries over.
 
 It is used for the department's hours (the second step in §2.2), the status-officer groups (a group of
 "B + B's Security" matches people working at B whose department is any copy of Security), and the leave
@@ -661,7 +714,9 @@ B's unsettled days stay with B's officers.
   `unsettled.ts`) whose `from` or `to` is one of the group's branches.
 - **Per day.** `myDays` (`officer.service.ts:133-178`) keeps a (member, D) pair from `unsettledDays`
   (`unsettled.ts:221-283`) only when one of the reader's groups covers it on D, through a new pure
-  `coversDay(group, employee, D, workingDepartmentOn)` in `members.ts`, beside `memberQuery`.
+  `coversDay(group, employee, D, on)` in `members.ts`, beside `memberQuery`. `on` is the batch
+  resolver `on(employee, D)` that `workingDepartments` returns for the listed members (§7.2), not the
+  employees barrel's three-argument `workingDepartmentOn`.
 - **The save.** `coveredSubject` (`officer.service.ts:277-301`) asks a new
   `groupsCoveringDay(employeeId, workDate, groups, units)` instead of `groupsCovering`, so an officer
   settles only the days their group covers.
@@ -673,6 +728,8 @@ B's unsettled days stay with B's officers.
 - **The Unit stays live (ADR-041 decision 4 unchanged)** and is built from the working placement:
   `{ branchId: operatingBranchId, departmentCatalogId: the person's department's catalog entry,
   departmentId: the working department or null }` (`unitOf`, `leave-request.service.ts:138-148`). The
+  working department is today's, through `departmentCopiesFor` and `workingDepartmentOn` from the
+  employees barrel (§7.2); the snapshot and both restamps below read it the same way. The
   chain is the company-wide department's, as for everyone. The direct manager's step is unchanged (per
   person, already cross-branch, `leave-request.repository.ts:110-121`).
 - **The snapshot** (`branchId`, `departmentId`, `sectionId`) is written from the working placement when
@@ -680,9 +737,17 @@ B's unsettled days stay with B's officers.
   working department or null, and `sectionId` null for a seconded person.
 - **The restamp on the event.** Leave subscribes to the event itself, not through attendance's job:
   `{ event: 'hr.employee.operatingBranchChanged', handlerId: 'leave.restampOnOperatingBranchChanged' }`
-  in `hr.module.ts`, calling a new `leaveRequestService.onOperatingBranchChanged(employeeId)`. A failed
-  attendance recompute then neither blocks nor retries it, and attendance stays out of leave's
-  collection. It rewrites `branchId`, `departmentId` and `sectionId` from the current working placement
+  in `hr.module.ts`. A failed attendance recompute then neither blocks nor retries it, and attendance
+  stays out of leave's collection. Like attendance's (§5.4), the handler only enqueues one job, because
+  `dispatchReliable` never calls a handler again for an event it has recorded
+  (`apps/api/src/platform/kernel/event-bus.ts:100-108`): queue `scheduled`, name
+  `hr.leave.operatingBranchChanged`, BullMQ `jobId` and `context.eventId` both the event id, the queue's
+  default 5 attempts with exponential backoff (`apps/api/src/infrastructure/queue/jobs.ts:100`,
+  `:110-111`). The job calls a new `leaveRequestService.onOperatingBranchChanged(employeeId)` and lets
+  its error through, so the queue retries it. The handler and the job live in a new file,
+  `leave-management/leave-requests/operating-branch.consumer.ts`, listed in `hr.module.ts`
+  (`eventSubscriptions`, `jobHandlers`); a job that fails every attempt is repaired as §11 says. It
+  rewrites `branchId`, `departmentId` and `sectionId` from the current working placement
   on every request of that person in `LEAVE_PENDING_STATUSES` (`pendingManager`, `pendingHr`,
   `pendingApproval`), through a new `leaveRequestRepository.restampPending(employeeId, placement)`. The
   Unit is not stored: `unitOf` rebuilds it from the working placement at every step, so it follows
@@ -691,9 +756,14 @@ B's unsettled days stay with B's officers.
 - **The restamp at PR 3's deploy.** The same rewrite, once, for every person whose pending requests'
   stamp differs from their working placement: the people seconded, or whose secondment ended, between
   #937 and PR 3. A go-live step, `restampPendingLeaveToWorkingPlacement` in a new file
-  `leave-management/leave-requests/operating-branch-restamp.ts`, run from `hr.seed.ts` and recorded in
-  `hr_go_live_runs` under `leave:operating-branch-restamp:v1`, in one transaction with its run row, as
-  `go-live/working-hours-grants.ts` does.
+  `leave-management/leave-requests/operating-branch-restamp.ts`, started from `apps/api/src/server.ts`,
+  the API only, not awaited and skipped under test, for the reasons given for the reconcile (§5.4), and
+  recorded in `hr_go_live_runs` under `leave:operating-branch-restamp:v1`, in one transaction with its
+  run row, as `go-live/working-hours-grants.ts` does. A failure rolls back the restamp and the row
+  together and is logged, and the next start of the API runs it again. A request the old API files for
+  a seconded person during the deploy's hand-over, after the step has run, keeps the appointment stamp
+  until the person's next operating-branch change. Nothing detects it; the only other repair is the
+  step shipped again under a new mark, a code change and a deploy (§11).
 - **The HR step's gate** (`approveCoversEmployee`, `leave-request.service.ts:841-845`) loads the person
   with `getWorkingById` (§6.2), so B's HR passes and A's does not. Its five callers move with it, as
   Q1 A intends: `decide` (`:599`, including an approve-holder deciding the manager's step, `:600`),
@@ -719,7 +789,8 @@ B's unsettled days stay with B's officers.
   (`weapon.service.ts:304-308`, the second `mayActForBranch` test). B's armoury arms B's crew; A's no
   longer arms a person seconded away, as A no longer crews them. If the owner answers "either branch",
   the condition accepts a clerk who reaches either branch (one more `mayActForBranch` test), and the
-  PR 3 test for A's clerk is reversed.
+  PR 3 test for A's clerk is reversed. ADR-046 does not name the armoury (§12): whichever the answer,
+  PR 3 records it.
 - Every other directory consumer stays on the appointment branch: fleet's driver registry
   (`apps/api/src/modules/fleet/driver-profiles/driver-profile.service.ts:279`, `:341`), IT and gold.
 
@@ -751,6 +822,16 @@ the history tab shipped in #937; the daily sheet and the attendance month pages 
   handled first; that is why the handler only enqueues (§5.4). The nightly computation of the previous
   day (`hr.attendance.computeDaily`, `hr.module.ts:2595-2606`) corrects that one day; the rest waits for
   the manual repair (§5.4). Re-recording the change is no repair: it records and emits nothing.
+- **A leave restamp that does not land** (PR 3). Leave's job is retried by the queue (§8). A job that
+  fails every attempt, a lost event, or a request the old API files during PR 3's hand-over leaves
+  that person's pending requests on the old stamp until their next operating-branch change. The repair
+  is the deploy step run again under a new mark (`leave:operating-branch-restamp:v2`), the codebase's
+  way to repeat a once-only step ("Another copy is another key", `go-live/working-hours-grants.ts:26-28`),
+  so it is a code change and a deploy. It selects from the records, every pending request whose stamp
+  differs from its person's working placement, so one run repairs them all. A job that fails every
+  attempt is logged (`job failed`, `apps/api/src/infrastructure/queue/jobs.ts:270-271`); nothing flags
+  an event lost in a crash or a request filed during the hand-over, so those wait until someone finds
+  them.
 - **The recompute window** never reaches a frozen month. A secondment back-dated into one leaves those
   days on the old branch, by design (O-7).
 - **The backfill gap** (§4.3, accepted): for a person moved by a roster import before #937, the days
@@ -800,50 +881,61 @@ shown; nothing else follows it yet (§11).
 | PR | What | Behaviour after it |
 |---|---|---|
 | 2 | The consumer, its job and the reconcile at deploy (§5.4); the outbox nudge (§5.2); the stamps (§6.1); the working placement in the repository, its call sites and its source spec (§6.2); the per-day month, summary and export (§6.2); the API and DTO additions (§6.4); the reach check on decisions and regularizations (§6.5); attendance on op(D) and the working department (§7.1-7.3); status-officer coverage per day (§7.4); ADR-046 | Attendance follows the operating branch, day by day, for every change recorded since #937 |
-| 3 | The directory seam, the crews and the armoury (§9); leave's Unit, snapshot, gate, its own subscription and the restamp at deploy (§8) | Leave, the crews and the armoury follow it |
+| 3 | The directory seam, the crews and the armoury (§9); leave's Unit, snapshot, gate, its own subscription and the restamp at deploy (§8) | Leave and the crews follow it; the armoury too, on the recommended answer to O-9, pending his answer |
 
 **ADR-046 (lands with PR 2).** A new ADR that supersedes the sentence of ADR-017 §3 "where they work
 *now* is `branchId`, and only that moves" (`ADR-017-platform-identity-and-access-control.md:59-60`) for
 `branchId`. ADR-017 is not edited. Its decision: "An employee has two branches. `branchId` is the
-appointment branch, and the file, pay, contracts, the code's origin and every data scope follow it;
-`operatingBranchId` is where the employee works, with a dated history, and attendance and its stamps
-(the day row's `branchId` included, in the payroll feed and the events), the leave Unit and approval
-queue, the crews and the armoury follow it, through named working-placement reads. ADR-041 decision 4's
-'current placement' of a leave Unit is the working placement." It is added to
-`docs/03-decisions/README.md`.
+appointment branch: the file, pay and contracts follow it, and so does every scoped read of an employee
+except the named working-placement reads below. The code keeps the prefix of the branch that hired the
+employee, and nothing recomputes it (ADR-017 §3). `operatingBranchId` is where the employee works, with
+a dated history, and attendance and its stamps (the day row's `branchId` included, in the payroll feed
+and the events), the leave Unit and approval queue, and the crews follow it, through named
+working-placement reads. ADR-041 decision 4's 'current placement' of a leave Unit is the working
+placement." The armoury is left out: which branch's armoury arms a seconded person waits for the
+owner's answer to O-9, and PR 3 records it (§9, §14). It is added to `docs/03-decisions/README.md`.
 
 **Files, PR 2.** New files are marked (new).
 
 - API, attendance: `attendance/operating-branch/operating-branch.consumer.ts` (new),
-  `attendance/operating-branch/operating-branch.reconcile.ts` (new),
-  `attendance/day-records/frozen-floor.ts` (new), `attendance/day-records/working-department.ts` (new),
-  `attendance/decisions/decision-window.ts` (new), `attendance/operating-branch-guards.spec.ts` (new);
+  `attendance/operating-branch/operating-branch.reconcile.ts` (new; each person's run starts at
+  `firstUnfrozenDay`, or at their oldest day row when none is frozen, §5.4),
+  `attendance/day-records/frozen-floor.ts` (new),
+  `attendance/day-records/working-department.ts` (new), `attendance/decisions/decision-window.ts` (new),
+  `attendance/operating-branch-guards.spec.ts` (new);
   `day-records/day-record.service.ts`, `day-inputs.ts`, `attendance-export.ts`, `attendance-report.ts`,
-  `day-record.model.ts` (comment); `punches/punch.service.ts`; `mobile/mobile-punch.service.ts`,
+  `day-record.model.ts` (comment), `expectations.ts` (`ExpectationSubject`'s two fields renamed, §6.2),
+  `index.ts` (exports `workingDepartments`); `punches/punch.service.ts`; `mobile/mobile-punch.service.ts`
+  (the pattern and the punch, §7.1; the registration and the attempts, §6.1),
   `mobile/mobile-device.repository.ts`; `assignments/shift-assignment.service.ts`,
   `shift-assignment.repository.ts`, `shift-assignment.routes.ts`, `shift-assignment.controller.ts`;
   `enrollments/attendance-enrollment.service.ts`, `attendance-enrollment.routes.ts`,
   `attendance-enrollment.controller.ts`; `regularizations/regularization.service.ts`;
   `decisions/decision.service.ts`; `status-officers/members.ts`, `officer.service.ts`, `unsettled.ts`;
-  `working-hours/working-hours.routes.ts`.
+  `working-hours/working-hours.routes.ts` (the recompute query and the head count, §7.1).
 - API, elsewhere: `employee-management/employees/employee.repository.ts` (the three methods and
-  `workingScopeFilter`), `employee-management/employees/working-placement.ts` (new);
+  `workingScopeFilter`; `listAllForSheet` is deleted, its one caller, `day-record.service.ts:646`, moving
+  to `listWorkingAt`, and the comment at `:94` names `listWorkingAt`),
+  `employee-management/employees/working-placement.ts` (new: the clauses of §6.2 and the rule of §7.2),
+  `employee-management/employees/index.ts` (exports them);
   `employee-action.service.ts` and `employee.import.ts` (the nudge; the import's header comment cites
   this design's §6 for what is §5.3); `shared/department-at.ts` (its header comment cites
   `employee-action.service.ts:593`, now `applyTransfer`; comment only, the rule is unchanged);
-  `hr.module.ts` (the subscription and the job handler); `hr.seed.ts` (the reconcile, after
-  `migrateOperatingBranch`).
+  `hr.module.ts` (the subscription and the job handler); `apps/api/src/server.ts` (starts the reconcile,
+  §5.4).
 - Contracts: `packages/contracts/src/modules/hr-attendance.ts` (`AttendanceEmployeeSummaryDto`,
   `AttendanceSheetRowDto`, `AttendanceEmployeeOptionDto`, the comment at `:1342`).
 - Web, under `apps/web/src/modules/hr/attendance/`: `api/attendance-api.ts`, `pages/AssignmentsPage.tsx`,
   `pages/DeviceHealthPage.tsx`, `pages/DailySheetPage.tsx`, `pages/EmployeeMonthPage.tsx`,
   `pages/MyAttendancePage.tsx`, `components/EmployeeAttendanceTab.tsx`, `views/view-types.ts`,
-  `views/EmployeeAttendanceView.tsx`; and `apps/web/src/modules/hr/offline.ts`,
+  `views/EmployeeAttendanceView.tsx`, `components/EmployeePeriodView.tsx` (the decision dialog's row,
+  `:352-370`, gains `employeeOperatingBranch: null`); and `apps/web/src/modules/hr/offline.ts`,
   `apps/web/src/platform/offline/allow-list.spec.ts`, `apps/web/src/platform/localization/i18n.ts`.
 - Docs: `docs/03-decisions/ADR-046-operating-branch-beside-the-appointment-branch.md` (new),
   `docs/03-decisions/README.md`, `docs/12-planning/attendance-module-design.md` (D8, `:158-161`, `:516`),
   `docs/05-database/database-design.md` (`ix_operatingBranchId_status` also serves the sheet and the
-  pickers; the day row's `branchId`), this design, `CHANGELOG.md`.
+  pickers; the day row's `branchId`; `listWorkingAt` for `listAllForSheet` at `:99` and `:618`), this
+  design, `CHANGELOG.md`.
 - Not changed: `attendance/attendance.migration.ts` (§6.1).
 
 **Files, PR 3.**
@@ -852,35 +944,77 @@ queue, the crews and the armoury follow it, through named working-placement read
   `employee.repository.ts` (`DIRECTORY_FIELDS`); `crew-requirements.service.ts`, `crew.service.ts`,
   `shipment.service.ts`, `atm/crew/crew-people.ts` (§2.2); `weapon.service.ts`;
   `leave-request.service.ts` (`unitOf`, `insertReserved`, `approveCoversEmployee`,
-  `onOperatingBranchChanged`), `leave-request.repository.ts` (`restampPending`),
+  `onOperatingBranchChanged`; the working department through `departmentCopiesFor` and
+  `workingDepartmentOn` from `employee-management/employees`, PR 2's §7.2, no file of attendance's),
+  `leave-request.repository.ts` (`restampPending`),
+  `leave-management/leave-requests/operating-branch.consumer.ts` (new: leave's handler and its job),
   `leave-management/leave-requests/operating-branch-restamp.ts` (new); `hr.module.ts` (leave's
-  subscription); `hr.seed.ts` (the restamp at deploy).
-- Docs: this design, `CHANGELOG.md`.
+  subscription and its job handler); `apps/api/src/server.ts` (starts the restamp at deploy, §8).
+- Docs: this design (§9 as built, and the owner's answer to O-9 under §1.4), `CHANGELOG.md`.
 
 **Tests, PR 2.**
+
+**How the tests deliver the event.** Under test, `enqueue` and `enqueueMany` run each handler inline and
+awaited, and ignore the job options, `jobId` included (`apps/api/src/infrastructure/queue/jobs.ts:160-163`,
+`:196-199`), while `nudgeOutboxRelay` does not await what it starts (`event-bus.ts:140-144`; the race
+`hr-evaluation-batch.spec.ts:487-492` describes). So a spec that records a branch move replaces
+`nudgeOutboxRelay` with a `vi.fn()` (`vi.mock` of `platform/kernel/event-bus` with `importOriginal`, as
+`atm-standing-crew.spec.ts:60-63` mocks a module). The new spec then awaits `relayOutbox()` itself: the
+dispatch, the subscription, the job and the backfill run's chunks all run inside that call, so the run
+is finished when it returns. The one existing suite that records a branch move,
+`hr-employee-actions.spec.ts` (`:487-669`), mocks the nudge the same way, so no consumer chain runs
+unawaited beside its assertions and its clean-up; a write that moves no branch emits nothing and nudges
+nothing. The reconcile and the restamp at deploy are skipped under test (§5.4, §8); their specs await
+the exported run function.
 
 - Unit, API: `attendance/day-records/working-department.spec.ts` (new: the own department at op(D);
   op(D)'s copy when seconded; none when op(D) has no copy or the department predates the catalog; a day
   before a transfer reads the old branch's copy); `attendance/decisions/decision-window.spec.ts` (new:
   one settings read per distinct op(D); a pair on either side of a move reads its own branch's window);
-  `employee-management/employees/working-placement.spec.ts` (new: the department and section clauses);
+  `employee-management/employees/working-placement.spec.ts` (new: the department and section clauses;
+  `workingDepartmentAt` and `workingDepartmentOn`);
+  `attendance/operating-branch/operating-branch.consumer.spec.ts` (new: the handler enqueues one job and
+  nothing else, with `jobId` and `context.eventId` the event id, the dedupe the inline queue cannot show);
   `attendance/operating-branch-guards.spec.ts` (new: the four rules of §6.2);
+  `attendance/attendance-scope-guards.spec.ts:111-116` (now: both write paths stamp `employeeBranchId`
+  through `operatingBranchOn(` with the punch's Cairo day, two matches of
+  `/employeeBranchId:[^\n]*operatingBranchOn\(/`, and still never `employeeBranchId: device.branchId`);
+  `attendance/enrollment-guards.spec.ts:177-179` (now: the import stamps the punch through
+  `operatingBranchOn(` from the employee re-read in the cache fill, never from the mapping's
+  `employeeBranchId`; the re-read stays once per enrolment, `:154-160`);
   `attendance/status-officers/members.spec.ts:44`, `:101` (the branch criterion moves to
-  `operatingBranchId`; new cases: a department criterion matches a seconded person through the copy at
-  their operating branch and not where there is none; a section criterion never matches a seconded
-  person; `coversDay` on either side of a move); `attendance/day-records/attendance-report.spec.ts` (the
-  two branch columns, in order, with both headers).
+  `operatingBranchId`), `:50-64` (the widening stays: its unit fixture gains `parentId`, and the
+  department clause ORs one `{ operatingBranchId, departmentId: { $in } }` per expanded copy, Maadi's and
+  Giza's; new: a group naming Maadi's copy has the clause for Giza's copy, so it covers a person working
+  in Giza's, seconded from Maadi or not); new cases: a department criterion matches a seconded person
+  through the copy at their operating branch and not where there is none; a section criterion never
+  matches a seconded person; `coversDay` on either side of a move;
+  `attendance/day-records/attendance-report.spec.ts` (the two branch columns, in order, with both
+  headers); `attendance/day-records/sheet-order.spec.ts` (the row fixture, `:42-82`, gains
+  `employeeOperatingBranch`); `attendance/mobile/mobile-punch.service.spec.ts` (the fixture, `:315-323`,
+  gains a top-level `branchId`, which `operatingBranchOn` reads, and the `../day-records` mock,
+  `:108-116`, gains `workingDepartments`; `:769` stays `BRANCH`, as the person has no move);
+  `attendance/status-officers/unsettled.spec.ts` (the fixture, `:83-95`, gains a top-level `branchId`
+  and `departmentId`, and its `../day-records` mock, `:29-39`, gains a `workingDepartments` stub beside
+  the other database reads it stubs).
 - Integration, API: a new `apps/api/tests/integration/hr-attendance-operating-branch.spec.ts`:
   - the consumer: a secondment dated this month recomputes from its date, and each day's `branchId` is
     op(D) on both sides of the move; a move back-dated into a frozen month leaves the frozen rows as they
     are and inserts no row into that month; one failing day is recorded on the run (`failedDays`) and
-    the others are computed; the same event delivered twice starts one run;
+    the others are computed; the same event delivered twice starts one run: the test sets its outbox
+    row back to `pending` and awaits `relayOutbox()` again, and `processed_events` turns the second
+    dispatch away (`event-bus.ts:100-108`);
   - the restamp: the active phone and an assignment covering today take the stored `operatingBranchId`;
     an ended assignment and the enrolment do not; after a back-dated move older than a later one, the
     restamp is op(today), not the payload's `to`;
-  - the reconcile: a move recorded before the consumer existed is recomputed once at boot; a second boot
-    does nothing; it waits while a row lacks `operatingBranchId`; a transferred person's unfrozen past
-    days are restamped to the old branch (§13);
+  - the new writes: a shift assignment made for a seconded person takes B
+    (`shift-assignment.service.ts:108`); an enrolment made for them, and one re-pointed to them, take B
+    (`attendance-enrollment.service.ts:106`, `:143-154`);
+  - the reconcile: a move recorded before the consumer existed is recomputed once by the reconcile; a
+    second run does nothing; it waits while a row lacks `operatingBranchId`; a day before a transfer, in an unfrozen
+    month, whose row was written after the transfer and so carries the new branch (as
+    `day-record.service.ts:1022` wrote it before PR 2), carries the old branch after the reconcile
+    (§13);
   - visibility: a day, a decision and a regularization at B are visible to B's HR and not to A's; the
     month, summary and per-employee export give B's reader only the days at B and A's reader only the
     days at A; a department-scoped reader at B lists the person on the sheet, A's does not, and a
@@ -892,7 +1026,9 @@ queue, the crews and the armoury follow it, through named working-placement read
     punch's likewise; a regularization's punches carry its `branchId`;
   - status officers: B's group lists the person's days at B only and A's the days before the move; the
     save refuses a day the group does not cover; the decision window is op(D)'s;
-  - a change to B's department hours recomputes the seconded person;
+  - a change to B's department hours recomputes the seconded person's days at B, and a change to A's
+    hours recomputes their days at A, with A's hours (§7.1); the working-hours page counts them under
+    B's copy and not A's;
   - the pickers find a secondee for B's reader and not for A's, and return no employee-file field;
   - the DTOs: the summary's `employeeBranch`, `employeeOperatingBranch` and `employeeJobTitle`; the sheet
     row's `branchId` and `employeeOperatingBranch`.
@@ -900,17 +1036,32 @@ queue, the crews and the armoury follow it, through named working-placement read
   date; a back-dated one; a change refused out of scope (O-4); a change created after a same-date
   scheduled transfer keeps the person seconded (O-3); a rehire into another branch records the
   `branchId` entry, the operating-branch move dated the hiring date (never after today) and its event;
-  an outbox row for the action, the transfer, the rehire and the import.
-- `apps/api/tests/integration/hr-advisor-indexes.spec.ts`: the sheet's register test (`:321-365`) moves
-  from `ix_branchId_status` (`:362`) to `ix_operatingBranchId_status`; a new test reads a branch-scoped
+  an outbox row for the action, the transfer, the rehire and the import; with the nudge mocked (above),
+  it is called once after an action that moves the operating branch and once after an import row that
+  moves the appointment branch, and not after an action that moves neither.
+- `apps/api/tests/integration/hr-attendance-mobile-punch.spec.ts`, added, for a person seconded to B:
+  the phone's registration (`:567`) and a refused attempt (`:1051`) carry B; a phone punch carries op(D)
+  of its work date in both `branchIdAtPunch` and `employeeBranchId` (`:658-659`), and its day raises no
+  cross-branch flag; the card's expected hours are B's.
+- `apps/api/tests/integration/hr-attendance.spec.ts`, the export test (`:3022-3125`): the header
+  `Branch` becomes `Appointment branch` and `Operating branch` follows it; a row has 21 cells, not 20
+  (`:3082`); every cell index from 3 on moves up by one (`row[5]` becomes `row[6]`, and so on to
+  `halfRow[19]`, which becomes `halfRow[20]`).
+- `apps/api/tests/integration/hr-advisor-indexes.spec.ts`: the sheet's register test (`:321-365`) calls
+  `listWorkingAt` where it called `listAllForSheet` (`:341-347`, and the header, `:23`), and moves from
+  `ix_branchId_status` (`:362`) to `ix_operatingBranchId_status`; a new test reads a branch-scoped
   picker through `ix_operatingBranchId_status`. The pickers test (`:245`) and «التعيينات» ("appointments", the hired-employees page, `:284`) do not
   change.
-- Integration fixtures that insert employees raw and then read through a working-placement query set
-  `operatingBranchId` (`hr-attendance-devices.spec.ts`, `hr-status-officer-groups.spec.ts`,
-  `hr-status-officer-decisions.spec.ts`, `hr-advisor-indexes.spec.ts`, as each needs).
+- Integration fixtures that insert employees raw, the two that PR 2's code then reads:
+  `hr-attendance-devices.spec.ts` (`mkEmployee`, `:46-58`, has only `employment.branchId`; it gains
+  `branchId` and `operatingBranchId`, which the punch import now reads) and `hr-advisor-indexes.spec.ts`
+  (`:112-131` gains `operatingBranchId`, which the register and picker tests query).
 - Web: `apps/web/src/platform/offline/allow-list.spec.ts:326-330` (`hr.myAttendanceSummary` at 2, with
   its fixture and hash); `attendance/attendance-screens.spec.tsx` (the month header shows «فرع التشغيل»
-  when seconded; the sheet filter's label).
+  when seconded; the sheet filter's label; its row and summary fixtures, `:214-268`, gain the new
+  fields); `attendance/view-model.spec.ts` (the row fixture, `:60-87`, gains `employeeOperatingBranch`);
+  `apps/web/src/modules/hr/offline-pages.spec.tsx` (the summary fixture, `:67-89`, gains
+  `employeeBranch`, `employeeOperatingBranch` and `employeeJobTitle`).
 
 **Tests, PR 3.**
 
@@ -922,8 +1073,12 @@ queue, the crews and the armoury follow it, through named working-placement read
 - Leave, `hr-leave.spec.ts`: a request is routed to B's chain with the working department; the Unit for
   a department B has no copy of (`departmentId` null, the catalog entry kept); the snapshot at filing
   (`sectionId` null for a seconded person); B's HR passes all five callers of `approveCoversEmployee`
-  and A's does not; the event restamps a pending request and leaves a decided one; the restamp at deploy
-  runs once, and a second boot changes nothing.
+  and A's does not; the event restamps a pending request and leaves a decided one (the nudge mocked and
+  `relayOutbox()` awaited, as in PR 2); the restamp at deploy runs once, and a second run changes
+  nothing.
+- Leave's consumer, `leave-management/leave-requests/operating-branch.consumer.spec.ts` (new): the
+  handler enqueues one job, with `jobId` and `context.eventId` the event id, and nothing else; a job
+  whose restamp fails throws, so the queue retries it, and the next attempt restamps the request.
 - The directory seam: `toDirectoryEmployee` fills `operatingBranchId` and falls back to `branchId`.
 
 ## 13. Out of scope, reported
@@ -950,8 +1105,9 @@ queue, the crews and the armoury follow it, through named working-placement read
 
 ## 14. What is still to do
 
-- Ask the owner O-9 in Arabic, with the recommended answer and the alternative (§1.4), and record his
-  answer under §1.4. If it is "either branch", change §9 and the PR 3 armoury test as §9 says.
+- O-9 was asked on 2026-12-20 (§1.4), and this design waits for the owner's answer. Record it under
+  §1.4 when he replies. If it is "either branch", change §9 and the PR 3 armoury test as §9 says.
+  ADR-046 does not name the armoury (§12), so no merged ADR changes; PR 3 records the rule either way.
 - Build PR 2, then PR 3, each shown to him as screenshots from a local run before it is merged. PR 2's
   screenshots include the export's new «فرع التشغيل» column, because the export's column order is his
   acceptance test.
@@ -1065,5 +1221,57 @@ queue, the crews and the armoury follow it, through named working-placement read
 | E52 | Drifted and over-wide citations | Duplicate of E14 and E33 |
 | E53 | A bare out-of-scope noun phrase | Fixed: §13 |
 | E54 | A test item was not assigned to a PR | Duplicate of E33 |
+
+- **Contested:** none. **Open:** O-9, with the owner.
+
+### Stage E re-run (2026-12-20, v4 to v5)
+
+- **Run:** stage E again, on v4: `egm-implementation-readiness` (IR-1 to IR-11), `egm-codebase-details`
+  (CD-1 to CD-12) and `egm-style` on §12 to the end (ST-1 to ST-14); then one read-only verifier, which
+  checked each finding against the code and merged the duplicates.
+- **Findings:** 37; 9 are duplicates covered by the finding named; 1 was dropped under rule (c),
+  because it reopens a finding settled above (E43); 27 were kept. Of the 27: 13 fixed, 14 declined as
+  Nits.
+- **Declined:** the 14 Nits are recorded below and not applied.
+
+| ID | Finding | Outcome |
+|---|---|---|
+| IR-1 | The reconcile started at the move, so it could not restamp the days before a transfer | Fixed: the run starts at `firstUnfrozenDay`, or at the oldest day row when none is frozen (§5.4, §12); the test names the day (§12) |
+| IR-2 | Two existing guard specs require the stamps PR 2 removes | Fixed: their new assertions (§12) |
+| IR-3 | PR 2's lists left out the specs and fixtures its changes break | Fixed: every file with its change; `listAllForSheet` deleted (§12) |
+| IR-4 | ADR-046's text named the armoury while O-9 is open | Fixed: left out of ADR-046, recorded with PR 3 (§12, §9, §14) |
+| IR-5 | Leave's restamp ran inside its handler, which is never retried | Fixed: its own job with retries (§8), the repair (§11), the failure test (§12) |
+| IR-6 | PR 3 named no function for the working department | Fixed: `working-placement.ts`, shared through the employees barrel (§7.2, §8, §12); `coversDay` takes attendance's batch resolver (§7.4) |
+| IR-7 | A group's department and every branch's copy | Fixed: the expanded ids, each copy at its own branch (§6.2, §12) |
+| IR-8 | How tests deliver the event; the unawaited nudge | Fixed: "How the tests deliver the event" (§12) |
+| IR-9 | The PR 3 restamp started from `hr.seed.ts` | Duplicate of CD-3 |
+| IR-10 | The pickers' query schema, `name` and route order | Declined (Nit) |
+| IR-11 | Two PR 3 test items name no file; the captain card's label | Declined (Nit) |
+| CD-1 | PR 2's file list left out files the DTO changes break | Duplicate of IR-3 |
+| CD-2 | The new guard's rules 2 and 3 match lines the plan left alone | Fixed: `expectations.ts` (§6.2), the head count and the phone's pattern (§7.1, §7.2) |
+| CD-3 | The reconcile and the leave restamp ran from `hr.seed.ts` | Fixed: started from `server.ts`, the API only; failure and retry stated; a request filed during the hand-over is a stated limit (§5.4, §8, §11, §12) |
+| CD-4 | The consumer's tests had no way to deliver the event | Duplicate of IR-8 |
+| CD-5 | Write sites PR 2 changes had no test | Fixed: the phone, new enrolments and assignments, the nudge, A's hours (§12) |
+| CD-6 | The raw-fixture list named files that insert no employee raw | Declined (Nit); the PR 2 list was rewritten for IR-3 (§12) |
+| CD-7 | Two PR 3 test items name no file | Duplicate of IR-11 |
+| CD-8 | `listAllForSheet` is left with no production caller | Duplicate of IR-3 |
+| CD-9 | The ADR index rows of ADR-017 and ADR-041 | Declined (Nit) |
+| CD-10 | The pickers' query schema is not named | Duplicate of IR-10 |
+| CD-11 | PR 3 does not say how leave reaches the working department | Duplicate of IR-6 |
+| CD-12 | Each secondment shows as a backfill run with no starter | Declined (Nit) |
+| ST-1 | ADR-046 said the code's origin and every data scope follow `branchId` | Fixed: its decision text (§12) |
+| ST-2 | ADR-046 and PR 3's row treated O-9 as decided | Duplicate of IR-4 |
+| ST-3 | §14 said to ask O-9, which was already asked | Fixed: §14 waits for his answer |
+| ST-4 | §12's opening refers to an earlier split | Declined (Nit) |
+| ST-5 | PR 2's "Behaviour after it" claims more than the reconcile does | Declined (Nit) |
+| ST-6 | "for `branchId`" after the supersession is unclear | Declined (Nit) |
+| ST-7 | The history line's gloss points the wrong way | Declined (Nit) |
+| ST-8 | Two file-list notes name the defect, not the edit | Declined (Nit) |
+| ST-9 | The screenshot rule and the export's reason are repeated | Declined (Nit) |
+| ST-10 | The reconcile test says it "waits" | Declined (Nit) |
+| ST-11 | A test item states no result | Declined (Nit) |
+| ST-12 | Two PR 3 test items name no file | Duplicate of IR-11 |
+| ST-13 | §13's heading sits above an item this design fixes | Dropped (c), reopens E43 |
+| ST-14 | "fixed as corrected" is circular | Declined (Nit) |
 
 - **Contested:** none. **Open:** O-9, with the owner.

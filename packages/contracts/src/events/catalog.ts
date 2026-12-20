@@ -92,6 +92,7 @@ import {
   EmployeeRehiredPayloadV1,
   EmployeeStatusChangedPayloadV1,
   EmployeeTransferredPayloadV1,
+  EmployeeOperatingBranchChangedPayloadV1,
 } from '../modules/hr-employee.js';
 import {
   HrEmployeeFileEvents,
@@ -953,6 +954,7 @@ export const EVENT_ACTION_NAMES: Readonly<Record<string, LocalizedString>> = {
   // employee
   actionApplied: { en: 'personnel action applied', ar: 'تنفيذ إجراء وظيفي' },
   transferred: { en: 'transferred', ar: 'نقل' },
+  operatingBranchChanged: { en: 'operating branch changed', ar: 'تغيير فرع التشغيل' },
   exited: { en: 'exited', ar: 'إنهاء خدمة' },
   rehired: { en: 'rehired', ar: 'إعادة تعيين' },
   loginLinked: { en: 'login linked', ar: 'ربط حساب دخول' },
@@ -1387,6 +1389,7 @@ export const HR_EVENT_PAYLOAD_SCHEMAS: Readonly<Record<HrCatalogEventName, z.Zod
   [HrEmployeeEvents.EmployeeStatusChanged]: EmployeeStatusChangedPayloadV1,
   [HrEmployeeEvents.EmployeeActionApplied]: EmployeeActionAppliedPayloadV1,
   [HrEmployeeEvents.EmployeeTransferred]: EmployeeTransferredPayloadV1,
+  [HrEmployeeEvents.EmployeeOperatingBranchChanged]: EmployeeOperatingBranchChangedPayloadV1,
   [HrEmployeeEvents.EmployeeExited]: EmployeeExitedPayloadV1,
   [HrEmployeeEvents.EmployeeRehired]: EmployeeRehiredPayloadV1,
   [HrEmployeeEvents.EmployeeLoginLinked]: EmployeeLoginLinkedPayloadV1,

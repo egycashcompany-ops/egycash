@@ -111,6 +111,25 @@ its entry here in the same PR.
 
 ### Added
 
+- **Employees: «فرع التشغيل» beside «فرع التعيين»** (owner, 2026-12-20; design
+  [operating-branch-design.md](docs/12-planning/operating-branch-design.md)).
+  - An employee now has an operating branch, the branch they actually work at, beside the
+    appointment branch they are employed at. It is the appointment branch unless HR changes it with
+    the new action «تغيير فرع التشغيل» (`operatingBranchChange`); choosing the appointment branch
+    again ends the secondment. The code, the employee number, the appointment branch and the data
+    scope do not move with it. Only an active branch can be chosen.
+  - A transfer, a rehire or a roster import that changes the appointment branch moves the
+    operating branch with it, and the transfer dialog says so. Each change is kept with its Cairo
+    business date, and `hr.employee.operatingBranchChanged` is emitted (no consumer yet).
+  - Screens: both branches on «شروط التوظيف» and on the offline «ملفي» card; a «فرع التشغيل» column
+    and filter on the employees list (`operatingBranchId`), where «الموقع» now reads «فرع التعيين»;
+    the history shows «من ← إلى» for either branch.
+  - At boot every existing employee gets the appointment branch as operating branch, with the
+    history of their transfers, closed at today's appointment branch when a change left no entry
+    (idempotent).
+  - Attendance, leave and the crews still follow the appointment branch; they follow the
+    operating branch in later changes, after the owner's answers.
+
 - **«بيانات ناقصة» names whoever has no ID card, with a button to upload one** (owner, 2026-12-16:
   «if someone dont have id card put it here too … submitted to his folder and being fixed»). On a
   security check, a member with no National-ID card front on file is listed with «لا توجد صورة

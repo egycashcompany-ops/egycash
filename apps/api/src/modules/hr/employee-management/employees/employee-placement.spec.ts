@@ -42,10 +42,20 @@ describe('resolving a placement to names', () => {
   it('names all four units, with id and code, in both languages', () => {
     expect(lookup.for(employee())).toEqual({
       branch: { id: String(BRANCH._id), code: '010', name: { ar: 'المهندسين', en: 'Mohandessin' } },
+      // No operating branch stored (a row before the backfill): the appointment branch.
+      operatingBranch: { id: String(BRANCH._id), code: '010', name: { ar: 'المهندسين', en: 'Mohandessin' } },
       department: { id: String(DEPARTMENT._id), code: 'DEP-0001', name: { ar: 'العمليات', en: 'Operations' } },
       section: { id: String(SECTION._id), code: 'SEC-0001', name: { ar: 'النقل', en: 'Transport' } },
       jobTitle: { id: String(JOB._id), code: 'JOB-0001', name: { ar: 'سائق', en: 'Driver' } },
     });
+  });
+
+  it('names the operating branch apart from the appointment branch while seconded', () => {
+    const OTHER = unit('020', 'المعادي', 'Maadi');
+    const both = placementLookup({ branches: [BRANCH, OTHER], departments: [], sections: [], jobTitles: [] });
+    const seconded = { ...employee(), operatingBranchId: OTHER._id } as unknown as EmployeeDoc;
+    expect(both.for(seconded).branch?.code).toBe('010');
+    expect(both.for(seconded).operatingBranch?.code).toBe('020');
   });
 
   /** 7% of the imported workforce has no section — a fact, not a failure. */

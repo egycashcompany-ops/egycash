@@ -681,6 +681,7 @@ describe('on the welcome page — «فوق عيد ميلادك»', () => {
     jobTitle: null,
     department: null,
     branch: null,
+    operatingBranch: null,
   };
 
   const page = (employeeId: string | null): string => {

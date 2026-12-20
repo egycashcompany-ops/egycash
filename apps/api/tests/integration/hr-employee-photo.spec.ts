@@ -313,6 +313,7 @@ describe('GET /hr/employees/me/summary', () => {
         'fullNameEn',
         'hasPhoto',
         'jobTitle',
+        'operatingBranch',
         'photoFileId',
       ].sort(),
     );
@@ -328,6 +329,8 @@ describe('GET /hr/employees/me/summary', () => {
       jobTitle: { ar: 'سائق', en: 'Driver' },
       department: { ar: 'التشغيل', en: 'Operations' },
       branch: { ar: 'الرئيسي', en: 'HQ' },
+      // Not seconded: the card names no second branch.
+      operatingBranch: null,
     });
     expect(card.birthDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     const wire = JSON.stringify(res.body);

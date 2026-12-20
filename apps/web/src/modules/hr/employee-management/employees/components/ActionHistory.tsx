@@ -9,9 +9,16 @@ import { useAppSelector } from '../../../../../store';
 import { DataTable, type Column } from '../../../../../shared/ui/DataTable';
 import { StatusBadge, type Tone } from '../../../../../shared/ui/Badge';
 import { Button } from '../../../../../shared/ui/Button';
-import { formatDate } from '../../../../../shared/lib/format';
+import { formatDate, localized } from '../../../../../shared/lib/format';
+import { useBranchNames } from '../../../../organization/shared/references';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
 import { useCancelEmployeeAction, useEmployeeActions } from '../api/employee-queries';
+
+/** Changes the history spells out as «from ← to», by the label of the field they move. */
+const BRANCH_FIELDS: Record<string, string> = {
+  branchId: 'employees.columns.branch',
+  operatingBranchId: 'employees.columns.operatingBranch',
+};
 
 const STATUS_TONE: Record<EmployeeActionDto['status'], Tone> = {
   scheduled: 'info',
@@ -29,6 +36,12 @@ export const ActionHistory = ({ employee }: { employee: EmployeeDto }): JSX.Elem
     pageSize: 50,
   });
   const cancel = useCancelEmployeeAction(employee.id);
+  // Closed branches included: a move into a branch since closed still happened.
+  const { data: branchNames = [] } = useBranchNames();
+  const branchName = (id: unknown): string => {
+    const branch = branchNames.find((b) => b.id === String(id));
+    return branch === undefined ? '—' : localized(branch.name, locale);
+  };
 
   const onCancel = async (action: EmployeeActionDto): Promise<void> => {
     try {
@@ -54,6 +67,17 @@ export const ActionHistory = ({ employee }: { employee: EmployeeDto }): JSX.Elem
           {a.redacted && (
             <span className="ms-2 text-xs text-slate-400">{t('employees.compensation.hidden')}</span>
           )}
+          {a.changes
+            .filter((c) => BRANCH_FIELDS[c.field] !== undefined && c.from !== null)
+            .map((c) => (
+              <span key={c.field} className="block text-xs text-slate-500">
+                {t('employees.history.change', {
+                  label: t(BRANCH_FIELDS[c.field] ?? ''),
+                  from: branchName(c.from),
+                  to: branchName(c.to),
+                })}
+              </span>
+            ))}
         </span>
       ),
     },

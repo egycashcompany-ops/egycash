@@ -99,6 +99,7 @@ const CARD: MyEmployeeSummaryDto = {
   jobTitle: { ar: 'محاسبة', en: 'Accountant' },
   department: { ar: 'الخزينة', en: 'Treasury' },
   branch: { ar: 'القاهرة', en: 'Cairo' },
+  operatingBranch: { ar: 'المعادي', en: 'Maadi' },
 };
 
 const BALANCE: LeaveBalanceDto = {

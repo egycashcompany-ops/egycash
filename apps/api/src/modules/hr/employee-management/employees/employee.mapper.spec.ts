@@ -294,6 +294,7 @@ describe('placement on the DTO', () => {
     const doc = baseDoc();
     const dto = toEmployeeDto(doc, visible, {
       branch: { id: 'b', code: '010', name: { ar: 'المهندسين', en: 'Mohandessin' } },
+      operatingBranch: { id: 'b', code: '010', name: { ar: 'المهندسين', en: 'Mohandessin' } },
       department: { id: 'd', code: 'DEP-0001', name: { ar: 'العمليات', en: 'Operations' } },
       section: null,
       jobTitle: { id: 'j', code: 'JOB-0001', name: { ar: 'سائق', en: 'Driver' } },
@@ -310,6 +311,12 @@ describe('placement on the DTO', () => {
    */
   it('is all-null, never absent, when no names were resolved', () => {
     const dto = toEmployeeDto(baseDoc(), visible);
-    expect(dto.placement).toEqual({ branch: null, department: null, section: null, jobTitle: null });
+    expect(dto.placement).toEqual({
+      branch: null,
+      operatingBranch: null,
+      department: null,
+      section: null,
+      jobTitle: null,
+    });
   });
 });

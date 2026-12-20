@@ -40,6 +40,8 @@ export interface EmployeeListFilter {
   applicantId?: string | undefined;
   jobOfferId?: string | undefined;
   branchId?: readonly string[] | undefined;
+  /** «فرع التشغيل»: where the person works today — the appointment branch unless seconded. */
+  operatingBranchId?: readonly string[] | undefined;
   /** Lists, like `branchId`: a company-wide «الأمن» is one id per branch it exists in. */
   departmentId?: readonly string[] | undefined;
   sectionId?: readonly string[] | undefined;
@@ -940,6 +942,10 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     if (f.jobOfferId !== undefined) clauses.push({ jobOfferId: new Types.ObjectId(f.jobOfferId) });
     if (f.branchId !== undefined)
       clauses.push({ branchId: { $in: f.branchId.map((id) => new Types.ObjectId(id)) } });
+    if (f.operatingBranchId !== undefined)
+      clauses.push({
+        operatingBranchId: { $in: f.operatingBranchId.map((id) => new Types.ObjectId(id)) },
+      });
     if (f.departmentId !== undefined)
       clauses.push({ departmentId: { $in: f.departmentId.map((id) => new Types.ObjectId(id)) } });
     if (f.sectionId !== undefined)

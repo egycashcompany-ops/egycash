@@ -1,15 +1,35 @@
 // The request wizard (frozen design §11): type → dates (live day count + balance-after via the
 // eligibility preflight) → reason → submit. Used self-service (employeeId = my own) and by HR
 // on-behalf (employeeId prop). Soft violations show as warnings (they block self-service
-// server-side; HR on-behalf overrides them — L8); hard violations disable submission.
-import { useMemo, useState } from 'react';
-import { type LeaveTypeDto } from '@ecms/contracts';
+// server-side; HR on-behalf overrides them — L8); hard violations disable submission. A type that
+// needs a document (sick leave's medical certificate) offers it here: it is attached once the
+// request is filed, and a failed upload leaves the request filed, to be completed from its page.
+import { useEffect, useMemo, useState } from 'react';
+import {
+  LEAVE_ATTACHMENT_MAX_MB,
+  LEAVE_ATTACHMENT_MIMES,
+  type LeaveTypeDto,
+  type Locale,
+} from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
+import { errorMessage } from '../../../../shared/lib/errors';
+import { useAppSelector } from '../../../../store';
 import { Button, Dialog, EmptyState } from '../../../../shared/ui';
+import { FileUpload } from '../../../../shared/ui/FileUpload';
 import { Field, Input, Textarea, Checkbox } from '../../../../shared/ui/form';
 import { SearchableSelect } from '../../../../shared/ui/SearchableSelect';
-import { useLeaveEligibility, useLeaveTypes, useSubmitLeaveRequest } from '../api/leave-queries';
+import { toast } from '../../../../shared/ui/toast/toast-store';
+import {
+  useAttachToLeaveRequest,
+  useLeaveEligibility,
+  useLeaveTypes,
+  useSubmitLeaveRequest,
+} from '../api/leave-queries';
 import { useReaderNumeral } from '../../../../shared/lib/figure-scope';
+
+/** A leave file's type as the server takes it: `accept` filters the file browser, not a drop. */
+export const leaveFileAllowed = (file: Pick<File, 'type'>): boolean =>
+  (LEAVE_ATTACHMENT_MIMES as readonly string[]).includes(file.type);
 
 export const RequestLeaveDialog = ({
   open,
@@ -32,7 +52,31 @@ export const RequestLeaveDialog = ({
   const [halfDayStart, setHalfDayStart] = useState(false);
   const [halfDayEnd, setHalfDayEnd] = useState(false);
   const [reason, setReason] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [wrongType, setWrongType] = useState(false);
+  // The picker keeps its own list: a fresh one per type, and after a refused file, so it never
+  // lists what will not be attached.
+  const [picking, setPicking] = useState(0);
+  const locale = useAppSelector((state): Locale => state.locale.locale);
   const submit = useSubmitLeaveRequest();
+  const attach = useAttachToLeaveRequest();
+  // The picker is not drawn while the dialog is closed, so a file kept across a close is not shown.
+  useEffect(() => {
+    if (open) return;
+    setFile(null);
+    setWrongType(false);
+  }, [open]);
+  const pick = (files: File[]): void => {
+    const picked = files[0] ?? null;
+    if (picked !== null && !leaveFileAllowed(picked)) {
+      setFile(null);
+      setWrongType(true);
+      setPicking((n) => n + 1);
+      return;
+    }
+    setWrongType(false);
+    setFile(picked);
+  };
 
   const activeTypes = useMemo(() => (types ?? []).filter((x) => x.active), [types]);
   const type: LeaveTypeDto | undefined = activeTypes.find((x) => x.id === typeId);
@@ -46,9 +90,11 @@ export const RequestLeaveDialog = ({
   const hard = (eligibility?.violations ?? []).filter((v) => v.severity === 'hard');
   const soft = (eligibility?.violations ?? []).filter((v) => v.severity === 'soft');
   const blocked = !ready || hard.length > 0 || (!onBehalf && soft.length > 0);
+  const supportingFile = type?.requiresAttachment === true ? file : null;
+  const busy = submit.isPending || attach.isPending;
 
   const doSubmit = (): void => {
-    if (blocked || submit.isPending) return;
+    if (blocked || busy) return;
     submit.mutate(
       {
         ...(onBehalf ? { employeeId } : {}),
@@ -59,7 +105,27 @@ export const RequestLeaveDialog = ({
         halfDayEnd,
         ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
       },
-      { onSuccess: onClose },
+      {
+        onSuccess: (filed) => {
+          if (supportingFile === null) {
+            onClose();
+            return;
+          }
+          attach.mutate(
+            { id: filed.id, file: supportingFile },
+            {
+              // The dialog closes either way — the request is filed — so the reason goes with the
+              // toast.
+              onError: (error) =>
+                toast.error(
+                  t('leave.request.attachFailedTitle'),
+                  `${errorMessage(error, locale)} ${t('leave.request.attachFailed')}`,
+                ),
+              onSettled: onClose,
+            },
+          );
+        },
+      },
     );
   };
 
@@ -70,7 +136,11 @@ export const RequestLeaveDialog = ({
         <Field label={t('leave.request.type')}>
           <SearchableSelect
             value={typeId}
-            onChange={setTypeId}
+            onChange={(next) => {
+              setTypeId(next);
+              setFile(null);
+              setWrongType(false);
+            }}
             options={activeTypes.map((x) => ({ value: x.id, label: `${x.name.ar} (${x.code})` }))}
             placeholder={t('leave.request.selectType')}
           />
@@ -100,6 +170,21 @@ export const RequestLeaveDialog = ({
         <Field label={t('leave.request.reason')}>
           <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
+        {type?.requiresAttachment === true && (
+          <Field
+            label={t('leave.request.attachment')}
+            hint={t('leave.request.attachmentHint')}
+            error={wrongType ? t('leave.request.wrongType') : undefined}
+          >
+            <FileUpload
+              key={`${typeId}-${String(picking)}`}
+              accept={LEAVE_ATTACHMENT_MIMES.join(',')}
+              maxSizeMb={LEAVE_ATTACHMENT_MAX_MB}
+              onFiles={pick}
+              disabled={busy}
+            />
+          </Field>
+        )}
 
         {ready && eligibility !== undefined && (
           <div className="rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-700">
@@ -149,7 +234,7 @@ export const RequestLeaveDialog = ({
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={doSubmit} disabled={blocked} loading={submit.isPending}>
+          <Button onClick={doSubmit} disabled={blocked} loading={busy}>
             {t('leave.request.submit')}
           </Button>
         </div>

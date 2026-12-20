@@ -16,16 +16,12 @@ import { authContext } from '../../../../platform/auth';
 import { NotFoundError, ValidationError } from '../../../../shared/errors';
 import { hasPermission, scopeSelector, type AuthContext } from '../../../../shared/types';
 import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
-import { leaveRequestService, type LeaveCallerFlags } from './leave-request.service';
-import { toLeaveRequestDto } from './leave-request.mapper';
+import { leaveRequestService } from './leave-request.service';
+import { leaveCallerFlags as callerFlags, leaveViewScope } from './leave-request.caller';
+import { toLeaveAttachmentDto, toLeaveRequestDto } from './leave-request.mapper';
 
 type IdParam = { id: string };
-
-const callerFlags = (ctx: AuthContext): LeaveCallerFlags => ({
-  hasApprove: hasPermission(ctx, 'leave.approve'),
-  approveScope: hasPermission(ctx, 'leave.approve') ? scopeSelector(ctx, 'leave.approve') : null,
-  canCancelApproved: hasPermission(ctx, 'leave.cancelApproved'),
-});
+type AttachmentParam = { id: string; fileId: string };
 
 /**
  * Resolve an employee-keyed read under a scoped permission. The `own` scope has no row to
@@ -70,8 +66,12 @@ export const listLeaveRequests = async (req: Request, res: Response): Promise<vo
 export const getLeaveRequest = async (req: Request, res: Response): Promise<void> => {
   const ctx = authContext(req);
   const { params } = validated<never, never, IdParam>(req);
-  const viewScope = hasPermission(ctx, 'leave.view') ? scopeSelector(ctx, 'leave.view') : null;
-  const doc = await leaveRequestService.getById(params.id, ctx, callerFlags(ctx), viewScope);
+  const doc = await leaveRequestService.getById(
+    params.id,
+    ctx,
+    callerFlags(ctx),
+    leaveViewScope(ctx),
+  );
   // The one route that pays for the chain, because it is the one with buttons on it.
   ok(res, toLeaveRequestDto(doc, await leaveRequestService.trailFor(doc, ctx)));
 };
@@ -126,6 +126,38 @@ export const attachToLeaveRequest = async (req: Request, res: Response): Promise
     callerFlags(ctx),
   );
   ok(res, toLeaveRequestDto(doc));
+};
+
+export const listLeaveAttachments = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { params } = validated<never, never, IdParam>(req);
+  const files = await leaveRequestService.attachments(
+    ctx,
+    params.id,
+    callerFlags(ctx),
+    leaveViewScope(ctx),
+  );
+  ok(res, files.map(toLeaveAttachmentDto));
+};
+
+/** The bytes, shown in the browser (a certificate is read, not saved); never cached. */
+export const readLeaveAttachment = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
+  const { params } = validated<never, never, AttachmentParam>(req);
+  const file = await leaveRequestService.attachmentContent(
+    ctx,
+    params.id,
+    params.fileId,
+    callerFlags(ctx),
+    leaveViewScope(ctx),
+  );
+  res.setHeader('Content-Type', file.mime);
+  res.setHeader(
+    'Content-Disposition',
+    `inline; filename*=UTF-8''${encodeURIComponent(file.fileName)}`,
+  );
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(file.buffer);
 };
 
 export const unreconciledLeave = async (req: Request, res: Response): Promise<void> => {

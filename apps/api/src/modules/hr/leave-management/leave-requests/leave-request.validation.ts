@@ -12,3 +12,4 @@ export {
 } from '@ecms/contracts';
 
 export const LeaveRequestIdParamSchema = z.object({ id: objectId() }).strict();
+export const LeaveAttachmentParamSchema = z.object({ id: objectId(), fileId: objectId() }).strict();

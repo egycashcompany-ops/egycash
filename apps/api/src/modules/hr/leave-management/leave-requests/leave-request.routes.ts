@@ -16,8 +16,10 @@ import {
   cancelLeaveRequest,
   getLeaveRequest,
   leaveCalendar,
+  listLeaveAttachments,
   listLeaveRequests,
   pendingLeaveApprovals,
+  readLeaveAttachment,
   rejectLeaveRequest,
   returnLeaveRequest,
   submitLeaveRequest,
@@ -27,6 +29,7 @@ import {
   CancelLeaveRequestSchema,
   CreateLeaveRequestSchema,
   DecideLeaveRequestSchema,
+  LeaveAttachmentParamSchema,
   LeaveCalendarQuerySchema,
   LeaveRequestIdParamSchema,
   ListLeaveRequestsQuerySchema,
@@ -118,6 +121,19 @@ export const buildLeaveRequestsRouter = (): Router => {
     multipartSingle(),
     validate({ params: LeaveRequestIdParamSchema }),
     asyncHandler(attachToLeaveRequest),
+  );
+  // Read as the request is (R9, enforced in the service): no permission key of their own.
+  router.get(
+    '/:id/attachments',
+    authenticate,
+    validate({ params: LeaveRequestIdParamSchema }),
+    asyncHandler(listLeaveAttachments),
+  );
+  router.get(
+    '/:id/attachments/:fileId',
+    authenticate,
+    validate({ params: LeaveAttachmentParamSchema }),
+    asyncHandler(readLeaveAttachment),
   );
 
   return router;

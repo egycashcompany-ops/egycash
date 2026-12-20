@@ -835,16 +835,21 @@ shows. A projection (the alarms, the latest readings, the cars' balances) drops 
 reach. A single record answers 404 outside it. A write reads the record's car / driver / card and
 asks the WRITE key's reach. The Fleet file authorizers (vehicle, driver, dealership, receipt, fuel
 card and its thumbnail, notice) ask the same question once, inside the Files service's 200 ms
-budget. The dashboard counts each card under the reach of the key that card's own screen reads —
-never wider than that screen. A notice's «من السجل» licence is the registry's only when the reader
+budget. The dashboard counts every card over ONE reach, the narrowest: the branches that every
+dashboard key the reader holds reaches (`dashboardBranches`), so no card is ever wider than its own
+screen. The custody fund's and the licence expenses' sections open to organization-wide holders
+only (A2), and an `own` or `section` grant reaches no branch, so its cards are empty, as its boards
+are. A notice's «من السجل» licence is the registry's only when the reader
 may open that car's / driver's licence (`fleetVehicle.view` / `fleetDriver.view` over its branch).
 
 **Every route.** Class: CAR / DRV / CARD (confined by that record's branch), ORG (organization-wide
 holders only), NO_BRANCH (data that has no branch; unchanged). Rule: R1 list / summary / export
 narrowed (a «الفرع» outside the reach → empty); R2 one record (by id or a `vehicleId` query) → 404
 outside the reach; R3 write → 404 unless the target is in the write key's reach (creates: the car /
-driver / card named); R4 a projection or picker filtered to the reach; D the dashboard (each card
-by its own screen's key); O 403 unless organization-wide; N unchanged. The census spec
+driver / card named); R4 a projection or picker filtered to the reach; D the dashboard (every card
+over the narrowest reach of the reader's dashboard keys); P `/fleet/people` (A5: every driver by
+name and HR branch, the phone, address, governorate and hire date only inside the reach); O 403
+unless organization-wide; N unchanged. The census spec
 (`fleet-scope-census.spec.ts`) holds the same list.
 
 | Route | Guard | Class | Rule | Census |
@@ -983,7 +988,7 @@ by its own screen's key); O 403 unless organization-wide; N unchanged. The censu
 | `POST /fleet/odometer` | `fleetOdometer.record` | CAR | R3 | CONFINED |
 | `PATCH /fleet/odometer/:id` | `fleetOdometer.correct` | CAR | R3 | CONFINED |
 | `DELETE /fleet/odometer/:id` | `fleetOdometer.delete` | CAR | R3 | CONFINED |
-| `GET /fleet/people` | `fleetDriver.view` | DRV | R4 | CONFINED |
+| `GET /fleet/people` | `fleetDriver.view` | DRV | P | CONFINED |
 | `GET /fleet/receipts` | `fleetReceipt.view` | CAR | R1 | CONFINED |
 | `GET /fleet/receipts/summary` | `fleetReceipt.view` | CAR | R1 | CONFINED |
 | `GET /fleet/receipts/:id` | `fleetReceipt.view` | CAR | R2 | CONFINED |
@@ -1045,8 +1050,9 @@ whole branch, A6).
 `null` for an organization grant (every branch), else the branches the grant reaches (home +
 `MeDto.branchIds`). The Fleet «الفرع» filter on every board offers only those and is hidden for a
 reader with one branch; the top bar's branch already travels on every request, so the boards
-narrow through their own reads. Driver pickers offer the reader's drivers only (`/fleet/people`
-answers them).
+narrow through their own reads. `/fleet/people` names every driver (A5), so a row of another
+branch's driver still shows his name; the driver pickers keep the reader's own drivers by the
+`branchId` each entry carries.
 
 **Known limits.** The browser knows one reach for every key (`MeDto.branchIds`), so a reader
 whose keys reach different branches is offered the account's branches in «الفرع»; the server

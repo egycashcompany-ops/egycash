@@ -9,13 +9,14 @@
 //     masking stays a DTO concern), with a minimal placeholder if the applicant is gone.
 //   - A `hire` Personnel Action (seq 1) is synthesized so every history starts uniformly;
 //     `statusHistory[0]` is linked to it and the trail is frozen thereafter.
-import { type Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { reconcileDeclaredIndexes } from '../../../../shared/base/index-drift';
 import { normalizeArabic } from '../../shared/arabic';
 import { applicantService } from '../../recruitment/applicants';
 // Deliberately NOT the employee-actions barrel: the barrel pulls in the actions service,
 // which imports this feature's barrel — the repository file alone keeps the graph acyclic.
 import { employeeActionRepository } from '../employee-actions/employee-action.repository';
+import { EmployeeActionModel } from '../employee-actions/employee-action.model';
 import { EmployeeModel, type EmployeePersonalData } from './employee.model';
 
 interface LegacyEmployee {
@@ -215,4 +216,61 @@ export const migrateEmployeesToRegistry = async (): Promise<number> => {
     );
   }
   return legacy.length;
+};
+
+/**
+ * Give every employee written before «فرع التشغيل» existed an operating branch (operating-branch
+ * design §4.3).
+ *
+ * Until now a person always worked at their appointment branch, so the operating branch is the
+ * appointment branch, and its history is the appointment branch's: every applied transfer that
+ * changed `branchId` becomes one move, on the transfer's effective date. A seconded person can only
+ * come later, through the new action. A row that already has the field is never touched, so the
+ * step is idempotent and a no-op from the second boot onward. Returns how many rows it filled.
+ */
+export const migrateOperatingBranch = async (): Promise<number> => {
+  const pending = (await EmployeeModel.collection
+    .find({ operatingBranchId: { $exists: false } }, { projection: { _id: 1, branchId: 1 } })
+    .toArray()) as unknown as { _id: Types.ObjectId; branchId?: Types.ObjectId | null }[];
+  const rows = pending.filter((doc) => doc.branchId != null);
+  if (rows.length === 0) return 0;
+
+  const transfers = await EmployeeActionModel.find({
+    employeeId: { $in: rows.map((doc) => doc._id) },
+    status: 'applied',
+    'changes.field': 'branchId',
+  })
+    .select({ employeeId: 1, effectiveDate: 1, changes: 1 })
+    .lean()
+    .exec();
+  const movesOf = new Map<string, { from: Types.ObjectId; to: Types.ObjectId; effectiveDate: Date }[]>();
+  for (const action of transfers) {
+    for (const change of action.changes) {
+      if (change.field !== 'branchId') continue;
+      const from = String(change.from);
+      const to = String(change.to);
+      if (!Types.ObjectId.isValid(from) || !Types.ObjectId.isValid(to)) continue;
+      const key = String(action.employeeId);
+      movesOf.set(key, [
+        ...(movesOf.get(key) ?? []),
+        { from: new Types.ObjectId(from), to: new Types.ObjectId(to), effectiveDate: action.effectiveDate },
+      ]);
+    }
+  }
+
+  const result = await EmployeeModel.collection.bulkWrite(
+    rows.map((doc) => ({
+      updateOne: {
+        filter: { _id: doc._id, operatingBranchId: { $exists: false } },
+        update: {
+          $set: {
+            operatingBranchId: doc.branchId,
+            operatingBranchMoves: movesOf.get(String(doc._id)) ?? [],
+          },
+        },
+      },
+    })),
+    { ordered: false },
+  );
+  return result.modifiedCount;
 };

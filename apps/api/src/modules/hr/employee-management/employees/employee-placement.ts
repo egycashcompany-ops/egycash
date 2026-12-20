@@ -61,6 +61,8 @@ export const placementLookup = (catalogues: PlacementCatalogues): PlacementLooku
   return {
     for: (doc) => ({
       branch: pick(branches, doc.employment.branchId),
+      // Where the person works today; the appointment branch until a secondment says otherwise.
+      operatingBranch: pick(branches, doc.operatingBranchId ?? doc.employment.branchId),
       department: pick(departments, doc.employment.departmentId),
       section: pick(sections, doc.employment.sectionId),
       jobTitle: pick(jobTitles, doc.employment.jobTitleId),
@@ -78,7 +80,10 @@ const ids = (docs: readonly EmployeeDoc[], of: (d: EmployeeDoc) => Types.ObjectI
 export const resolvePlacements = async (docs: readonly EmployeeDoc[]): Promise<PlacementLookup> => {
   if (docs.length === 0) return placementLookup({ branches: [], departments: [], sections: [], jobTitles: [] });
   const [branches, departments, sections, jobTitles] = await Promise.all([
-    branchRepository.findByIdsSystem(ids(docs, (d) => d.employment.branchId)),
+    branchRepository.findByIdsSystem([
+      ...ids(docs, (d) => d.employment.branchId),
+      ...ids(docs, (d) => d.operatingBranchId),
+    ]),
     departmentRepository.findByIdsSystem(ids(docs, (d) => d.employment.departmentId)),
     sectionRepository.findByIdsSystem(ids(docs, (d) => d.employment.sectionId)),
     jobTitleRepository.findByIdsSystem(ids(docs, (d) => d.employment.jobTitleId)),

@@ -32,6 +32,7 @@ import {
 import { BusinessRuleError, ConflictError, ForbiddenError } from '../../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { cairoToday, dateOnlyIso, toDateOnly } from '../../shared/business-date';
+import { isActiveBranch, moveOperatingBranch } from '../../shared/operating-branch';
 import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
 import { notificationsService } from '../../../../platform/notifications';
@@ -111,6 +112,14 @@ class EmployeeActionService {
       input.jobTitleId === undefined
     ) {
       throw new BusinessRuleError('a transfer must change at least one placement field');
+    }
+    // «تغيير فرع التشغيل» names a branch only to move TO it; null is «نفس فرع التعيين».
+    if (
+      input.type === 'operatingBranchChange' &&
+      input.operatingBranchId !== null &&
+      !(await isActiveBranch(input.operatingBranchId))
+    ) {
+      throw new BusinessRuleError('the operating branch must be an active branch');
     }
     return this.createAction(ctx, employeeId, input, scope);
   }
@@ -339,6 +348,22 @@ class EmployeeActionService {
         code: employee.code,
         type: action.type,
       });
+      // After the save, on the reliable tier: attendance recomputes the days this moves (design
+      // §5.4), and a consumer re-reading the employee must find the new branch already there.
+      const opMove = changes.find((c) => c.field === 'operatingBranchId');
+      if (opMove !== undefined) {
+        const movedOn = action.type === 'rehire' ? employee.hiredAt : action.effectiveDate;
+        await emit(
+          HrEmployeeEvents.EmployeeOperatingBranchChanged,
+          {
+            employeeId: String(employee._id),
+            from: String(opMove.from),
+            to: String(opMove.to),
+            effectiveDate: dateOnlyIso(toDateOnly(movedOn)),
+          },
+          { reliable: true, ...(action.by === null ? {} : { actorId: String(action.by) }) },
+        );
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : 'action application failed';
       await this.markFailed(action, message);
@@ -395,7 +420,24 @@ class EmployeeActionService {
         break;
       }
       case 'transfer': {
-        await this.applyTransfer(employee, p, changes, actorId);
+        await this.applyTransfer(employee, p, changes, actorId, action.effectiveDate);
+        break;
+      }
+      case 'operatingBranchChange': {
+        // null = back to the appointment branch (O-8). Re-checked here because a scheduled change
+        // applies days after it was written, and the branch may have closed since.
+        const target =
+          p['operatingBranchId'] == null ? String(employee.branchId) : String(p['operatingBranchId']);
+        if (target !== String(employee.branchId) && !(await isActiveBranch(target))) {
+          throw new BusinessRuleError('the operating branch is no longer an active branch');
+        }
+        // Already working there on that date: nothing is recorded and no event follows. A change
+        // written after a same-date scheduled transfer applies after it (seq order), so it keeps
+        // the secondment the transfer would otherwise end (design §5.1).
+        const moved = moveOperatingBranch(employee, target, action.effectiveDate);
+        if (moved !== null) {
+          changes.push({ field: 'operatingBranchId', from: moved.from, to: moved.to });
+        }
         break;
       }
       case 'managerChange': {
@@ -573,6 +615,7 @@ class EmployeeActionService {
     p: Record<string, unknown>,
     changes: EmployeeActionChange[],
     actorId: string,
+    effectiveDate: Date,
   ): Promise<void> {
     const newBranchId = p['branchId'] === undefined ? String(employee.branchId) : String(p['branchId']);
     const newDepartmentId =
@@ -631,6 +674,15 @@ class EmployeeActionService {
     employee.employment.branchId = employee.branchId;
     employee.employment.departmentId = employee.departmentId;
     employee.employment.sectionId = employee.sectionId;
+
+    // A new appointment branch ends a secondment (O-3): from the transfer's date they work where
+    // they are now appointed. To keep them seconded, HR records «تغيير فرع التشغيل» after this.
+    if (branchChanged) {
+      const moved = moveOperatingBranch(employee, newBranchId, effectiveDate);
+      if (moved !== null) {
+        changes.push({ field: 'operatingBranchId', from: moved.from, to: moved.to });
+      }
+    }
 
     if (p['managerId'] !== undefined) {
       const managerId = p['managerId'] as string | null;
@@ -880,6 +932,15 @@ class EmployeeActionService {
     // code that number was issued under. Their `branchId` below records where they are returning to.
 
     changes.push({ field: 'employment.jobTitleId', from: null, to: String(employment.jobTitleId) });
+    // The branch they return to is recorded like a transfer's, so the history can say where they
+    // went (the rehire wrote none before), and they work there from the rehire date (O-3).
+    if (String(employment.branchId) !== String(employee.branchId)) {
+      changes.push({ field: 'branchId', from: String(employee.branchId), to: String(employment.branchId) });
+    }
+    const movedOnRehire = moveOperatingBranch(employee, String(employment.branchId), hiredAt);
+    if (movedOnRehire !== null) {
+      changes.push({ field: 'operatingBranchId', from: movedOnRehire.from, to: movedOnRehire.to });
+    }
     employee.employment = employment;
     employee.branchId = employment.branchId;
     employee.departmentId = employment.departmentId;

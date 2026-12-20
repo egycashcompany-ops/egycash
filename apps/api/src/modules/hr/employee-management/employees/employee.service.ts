@@ -1396,6 +1396,7 @@ class EmployeeService {
       applicantId: query.applicantId,
       jobOfferId: query.jobOfferId,
       branchId: query.branchId,
+      operatingBranchId: query.operatingBranchId,
       departmentId: query.departmentId,
       sectionId: query.sectionId,
       jobTitleId: query.jobTitleId,

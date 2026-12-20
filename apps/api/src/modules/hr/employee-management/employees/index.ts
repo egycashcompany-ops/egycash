@@ -21,6 +21,7 @@ export {
   migrateEmployeeIndexes,
   migrateEmployeesToRegistry,
   migrateExternalEmployeeNumbers,
+  migrateOperatingBranch,
   personalFromApplicant,
 } from './employee.migration';
 export {

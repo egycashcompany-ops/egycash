@@ -7,6 +7,7 @@
 // pending-exit rule, Direct Registration (D4) with the person guard, personal-data edits, and
 // the subordinates / rehire-check / timeline read APIs.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import { Types } from 'mongoose';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
@@ -30,6 +31,8 @@ import {
   employeeActionRepository,
   employeeActionService,
 } from '../../src/modules/hr/employee-management/employee-actions';
+import { migrateOperatingBranch } from '../../src/modules/hr/employee-management/employees';
+import { EmployeeModel } from '../../src/modules/hr/employee-management/employees/employee.model';
 import { rbacService } from '../../src/platform/rbac';
 import { userService } from '../../src/platform/users';
 import { settingsService } from '../../src/platform/settings';
@@ -470,6 +473,134 @@ describe('personnel actions — transfer (F1 propagation)', () => {
       version: emp.version,
     });
     expect(res.status).toBe(422);
+  });
+});
+
+// «فرع التشغيل» (operating-branch design §5): where a person works, apart from the branch they are
+// appointed to. The code, the appointment branch and the data scope never move with it.
+describe('personnel actions — operating branch (فرع التشغيل)', () => {
+  const mkUnit = async (path: 'branches' | 'departments', body: Record<string, unknown>): Promise<string> => {
+    const res = await request(app)
+      .post(`/api/v1/platform/${path}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(body);
+    expect(res.status).toBe(201);
+    return (res.body as { data: { id: string } }).data.id;
+  };
+  const list = async (query: string): Promise<string[]> => {
+    const res = await request(app)
+      .get(`/api/v1/hr/employees?${query}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(res.status).toBe(200);
+    return (res.body as { data: EmployeeDto[] }).data.map((e) => e.id);
+  };
+
+  it('seconds an employee to another branch and back, leaving the appointment alone', async () => {
+    const emp = await hire();
+    expect(emp.placement.operatingBranch?.id).toBe(BRANCH_ID);
+
+    const res = await action(emp.id, 'employment', {
+      type: 'operatingBranchChange',
+      operatingBranchId: BRANCH2_ID,
+      version: emp.version,
+    });
+    expect(res.status).toBe(201);
+    const seconded = await reread(emp.id);
+    expect(seconded.placement.operatingBranch?.id).toBe(BRANCH2_ID);
+    expect(seconded.employment.branchId).toBe(BRANCH_ID);
+    expect(seconded.code).toBe(emp.code);
+    const applied = (res.body as { data: EmployeeActionDto }).data;
+    expect(applied.changes).toEqual([{ field: 'operatingBranchId', from: BRANCH_ID, to: BRANCH2_ID }]);
+
+    // The list filters by either branch, each on its own field.
+    expect(await list(`operatingBranchId=${BRANCH2_ID}`)).toContain(emp.id);
+    expect(await list(`branchId=${BRANCH2_ID}`)).not.toContain(emp.id);
+    expect(await list(`branchId=${BRANCH_ID}`)).toContain(emp.id);
+
+    // null = back to the appointment branch.
+    const back = await action(emp.id, 'employment', {
+      type: 'operatingBranchChange',
+      operatingBranchId: null,
+      version: seconded.version,
+    });
+    expect(back.status).toBe(201);
+    expect((await reread(emp.id)).placement.operatingBranch?.id).toBe(BRANCH_ID);
+  });
+
+  it('refuses an operating branch that is not active', async () => {
+    const emp = await hire();
+    const closed = await mkUnit('branches', { code: '091', name: { ar: 'مغلق', en: 'Closed' } });
+    const off = await request(app)
+      .patch(`/api/v1/platform/branches/${closed}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'inactive', version: 0 });
+    expect(off.status).toBe(200);
+    const res = await action(emp.id, 'employment', {
+      type: 'operatingBranchChange',
+      operatingBranchId: closed,
+      version: emp.version,
+    });
+    expect(res.status).toBe(422);
+    expect((await reread(emp.id)).placement.operatingBranch?.id).toBe(BRANCH_ID);
+  });
+
+  it('ends a secondment when a transfer changes the appointment branch', async () => {
+    const third = await mkUnit('branches', { code: '093', name: { ar: 'الثالث', en: 'Third' } });
+    const thirdDepartment = await mkUnit('departments', {
+      branchId: third,
+      code: 'DEP-OPS-3',
+      name: { ar: 'Third Ops', en: 'Third Ops' },
+    });
+    const emp = await hire();
+    const res = await action(emp.id, 'employment', {
+      type: 'operatingBranchChange',
+      operatingBranchId: BRANCH2_ID,
+      version: emp.version,
+    });
+    expect(res.status).toBe(201);
+    const seconded = await reread(emp.id);
+
+    const transfer = await action(emp.id, 'employment', {
+      type: 'transfer',
+      branchId: third,
+      departmentId: thirdDepartment,
+      version: seconded.version,
+    });
+    expect(transfer.status).toBe(201);
+    const after = await reread(emp.id);
+    expect(after.employment.branchId).toBe(third);
+    expect(after.placement.operatingBranch?.id).toBe(third);
+    const changes = (transfer.body as { data: EmployeeActionDto }).data.changes;
+    expect(changes).toContainEqual({ field: 'operatingBranchId', from: BRANCH2_ID, to: third });
+  });
+
+  /**
+   * The boot backfill for rows written before the field: the appointment branch, with the history
+   * of its transfers as the moves — the person worked where they were appointed until now.
+   */
+  it('fills an older row from its appointment branch and its transfers, once', async () => {
+    const emp = await hire();
+    const res = await action(emp.id, 'employment', {
+      type: 'transfer',
+      branchId: BRANCH2_ID,
+      departmentId: DEPARTMENT2_ID,
+      version: emp.version,
+    });
+    expect(res.status).toBe(201);
+    const transferredOn = (res.body as { data: EmployeeActionDto }).data.effectiveDate;
+    await EmployeeModel.collection.updateOne(
+      { _id: new Types.ObjectId(emp.id) },
+      { $unset: { operatingBranchId: '', operatingBranchMoves: '' } },
+    );
+
+    expect(await migrateOperatingBranch()).toBe(1);
+    expect(await migrateOperatingBranch()).toBe(0);
+    const raw = await EmployeeModel.collection.findOne({ _id: new Types.ObjectId(emp.id) });
+    expect(String(raw?.['operatingBranchId'])).toBe(BRANCH2_ID);
+    const moves = (raw?.['operatingBranchMoves'] ?? []) as { from: unknown; to: unknown; effectiveDate: Date }[];
+    expect(moves.map((m) => [String(m.from), String(m.to), m.effectiveDate.toISOString()])).toEqual([
+      [BRANCH_ID, BRANCH2_ID, transferredOn],
+    ]);
   });
 });
 

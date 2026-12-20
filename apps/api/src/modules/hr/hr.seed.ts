@@ -57,6 +57,7 @@ import {
   migrateEmployeeIndexes,
   migrateEmployeesToRegistry,
   migrateExternalEmployeeNumbers,
+  migrateOperatingBranch,
 } from './employee-management/employees';
 import { migrateEmployeeFiles } from './employee-management/employee-file';
 import { env } from '../../infrastructure/config/env';
@@ -593,6 +594,13 @@ export const seedHrRecruitment = async (): Promise<void> => {
     if (freed > 0) logger.info({ freed }, 'employees: company numbers held by external people released');
   } catch (error) {
     logger.warn({ err: error }, 'employees: releasing external people\'s company numbers skipped');
+  }
+  // «فرع التشغيل»: every employee written before it works at their appointment branch (idempotent).
+  try {
+    const filled = await migrateOperatingBranch();
+    if (filled > 0) logger.info({ filled }, 'employees: operating branch filled from the appointment branch');
+  } catch (error) {
+    logger.warn({ err: error }, 'employees: operating branch backfill skipped');
   }
   // I5 — drop the re-derived recruitment milestones from legacy Employee Files; the canonical
   // recruitment timeline is now the only history (idempotent).

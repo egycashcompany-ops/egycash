@@ -200,6 +200,19 @@ export interface EmployeeOfficerRecord {
 }
 
 /** One hire→exit span. DERIVED from hire/rehire/exit actions — rebuildable, never hand-edited. */
+/**
+ * One change of the operating branch («فرع التشغيل»), in the shape the action log records a move
+ * (`{ field, from, to }` plus the action's effective date), so `departmentAt`'s rule reads it as
+ * it reads department moves. Stored on the employee because attendance asks "where did they work
+ * on day D" for every day it computes, and because a roster import moves the branch with no action
+ * row to read it back from. Unsorted on disk; the reader sorts (operating-branch design §4).
+ */
+export interface OperatingBranchMove {
+  from: Types.ObjectId;
+  to: Types.ObjectId;
+  effectiveDate: Date;
+}
+
 export interface EmploymentPeriod {
   hiredAt: Date;
   exitedAt: Date | null;
@@ -232,6 +245,8 @@ export interface EmployeeDoc extends BaseDocFields {
   probation: EmployeeProbation | null;
   exit: EmployeeExit | null;
   employmentPeriods: EmploymentPeriod[];
+  /** Every change of the operating branch, from the action log's moves (see the interface). */
+  operatingBranchMoves: OperatingBranchMove[];
   /** Per-employee Personnel Action sequence — atomic `$inc`, the history's total order. */
   actionSeq: number;
   /**
@@ -253,7 +268,13 @@ export interface EmployeeDoc extends BaseDocFields {
   // Employment snapshot (mutated ONLY by applied Personnel Actions).
   employment: EmploymentDetails;
   // Denormalized organizational placement (backs the branch/department/section data scopes).
+  /** The appointment branch («فرع التعيين»): employed on paper. Every data scope reads it. */
   branchId: Types.ObjectId;
+  /**
+   * The operating branch («فرع التشغيل»): where the employee works today. Equal to `branchId`
+   * unless they are seconded. Always the value in force today per `operatingBranchMoves`.
+   */
+  operatingBranchId: Types.ObjectId;
   departmentId: Types.ObjectId;
   sectionId: Types.ObjectId | null;
   hiredAt: Date;
@@ -475,6 +496,15 @@ const officerSchema = new Schema<EmployeeOfficerRecord>(
   { _id: false },
 );
 
+const operatingBranchMoveSchema = new Schema<OperatingBranchMove>(
+  {
+    from: { type: Schema.Types.ObjectId, required: true },
+    to: { type: Schema.Types.ObjectId, required: true },
+    effectiveDate: { type: Date, required: true },
+  },
+  { _id: false },
+);
+
 const employmentPeriodSchema = new Schema<EmploymentPeriod>(
   {
     hiredAt: { type: Date, required: true },
@@ -496,6 +526,7 @@ const employeeSchema = new Schema<EmployeeDoc>(
     probation: { type: probationSchema, default: null },
     exit: { type: exitSchema, default: null },
     employmentPeriods: { type: [employmentPeriodSchema], default: [] },
+    operatingBranchMoves: { type: [operatingBranchMoveSchema], default: [] },
     actionSeq: { type: Number, required: true, default: 0 },
     // No defaults inside: a first print's `$min` must find the date absent, not null.
     idCard: {
@@ -526,6 +557,16 @@ const employeeSchema = new Schema<EmployeeDoc>(
     acceptedOfferRevision: { type: Number, default: null },
     employment: { type: employmentSchema, required: true },
     branchId: { type: Schema.Types.ObjectId, required: true },
+    // A new employee works where they are appointed: every create path (hire, direct and external
+    // registration, the roster import's registration) gets it without naming it. Function defaults
+    // run after the given values are set, so `this.branchId` is the one being created.
+    operatingBranchId: {
+      type: Schema.Types.ObjectId,
+      required: true,
+      default: function (this: { branchId?: Types.ObjectId }) {
+        return this.branchId;
+      },
+    },
     departmentId: { type: Schema.Types.ObjectId, required: true },
     sectionId: { type: Schema.Types.ObjectId, default: null },
     hiredAt: { type: Date, required: true },
@@ -567,6 +608,7 @@ employeeSchema.index(
 employeeSchema.index({ applicantId: 1 }, { name: 'ix_applicantId' });
 employeeSchema.index({ status: 1, createdAt: -1 }, { name: 'ix_status_createdAt' });
 employeeSchema.index({ branchId: 1, status: 1 }, { name: 'ix_branchId_status' });
+employeeSchema.index({ operatingBranchId: 1, status: 1 }, { name: 'ix_operatingBranchId_status' });
 employeeSchema.index({ departmentId: 1, status: 1 }, { name: 'ix_departmentId_status' });
 employeeSchema.index({ sectionId: 1, status: 1 }, { name: 'ix_sectionId_status' });
 // Duplicate-person guard + rehire-check lookups (uniqueness enforced in the service so the

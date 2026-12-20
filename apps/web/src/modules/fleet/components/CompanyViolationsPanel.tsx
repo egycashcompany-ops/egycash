@@ -46,6 +46,7 @@ import { VehicleCodeFilter } from './VehicleCodeFilter';
 import { VehicleHoverCode } from './VehicleHoverCard';
 import { FilterBar } from '../../../shared/ui/FilterBar';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
+import { offeredViolationYears } from '../lib/violation-years';
 import { FilterField } from '../../../shared/ui/FilterField';
 import { buildXlsx, signatureColumns, xlsxFilename, type XlsxCell } from '../lib/fleet-xlsx';
 import { useReportSignatories } from '../lib/use-report-signatories';
@@ -91,8 +92,6 @@ const TOTAL_ROWS = [
  */
 const isSettled = (row: FleetViolationRollupDto): boolean =>
   row.rowCount > 0 && row.collectedCount === row.rowCount;
-
-const YEAR_SPAN = 20;
 
 // The filter bar's rhythm, shared with the driver half — see `FilterField`.
 const TIGHT = 'tight' as const;
@@ -169,10 +168,7 @@ export const CompanyViolationsPanel = ({
 
   const thisYear = new Date().getFullYear();
   /** The years this screen OFFERS — the filter's options and the form's, not what is chosen. */
-  const offeredYears = useMemo(
-    () => Array.from({ length: YEAR_SPAN }, (_, i) => thisYear - i),
-    [thisYear],
-  );
+  const offeredYears = useMemo(() => offeredViolationYears(thisYear), [thisYear]);
 
   /*
    * EVERY CAR THE PICKER HOLDS, not the one the endpoint used to take.

@@ -127,6 +127,7 @@ import {
   type FleetLicensingRowDto,
   type FleetPersonDto,
   type SetFleetLicensingMark,
+  type SetFleetSetting,
 } from '@ecms/contracts';
 import {
   api,
@@ -158,6 +159,15 @@ export const updateVehicleType = (
   id: string,
   body: UpdateFleetVehicleType,
 ): Promise<FleetVehicleTypeDto> => patch<FleetVehicleTypeDto>(`/fleet/vehicle-types/${id}`, body);
+
+// ── «إعدادات الحركة»'s values ───────────────────────────────────────────────────
+/**
+ * Save one Fleet setting behind the screen's own key (`fleetMaintenanceRule.manage`), not the
+ * platform's `setting.edit` — the server's fleet-settings.routes.ts. Values are still READ from the
+ * platform's GET /settings/me.
+ */
+export const setFleetSetting = (body: SetFleetSetting): Promise<void> =>
+  patch<void>('/fleet/settings/values', body);
 
 // ── Catalogs (§2.10 — workshops, work types, spare parts, mission/violation types…) ─
 export const listCatalogItems = (

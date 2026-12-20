@@ -3,10 +3,12 @@
 // default lives in the backend registry. Section 1 is the vehicle-type table, because the
 // §2.2 maintenance interval ON the type IS the maintenance rule (the route rides
 // `fleetMaintenanceRule.manage` for exactly that reason). Section 2 edits the five fleet
-// platform settings through the platform's own endpoints: values from GET /settings/me
-// (resolved user → branch → organization → default), writes behind `setting.edit` at
-// organization scope; alarm thresholds re-colour the server's alarm projection and the
-// HR-leave switch changes availability verdicts, so saving invalidates those subtrees.
+// platform settings: values from the platform's GET /settings/me (resolved user → branch →
+// organization → default), writes through Fleet's own PATCH /fleet/settings/values at organization
+// scope, behind THIS screen's key (`fleetMaintenanceRule.manage`) — «الشاشات بتتفتح ومش بيعرفوا
+// يعدلوا»: the platform's `setting.edit` opens every setting in the system, and holding the screen
+// is what the owner gives to the people who run it. Alarm thresholds re-colour the server's alarm
+// projection and the HR-leave switch changes availability verdicts, so saving invalidates those.
 import { useEffect, useState } from 'react';
 import { FleetSettingKeys, type ResolvedSettingDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -118,7 +120,8 @@ const BOOLEAN_HINTS: Partial<Record<string, string>> = {
 const FleetSettingsCard = ({ resolved }: { resolved: ResolvedSettingDto[] }): JSX.Element => {
   const t = useT();
   const can = useCan();
-  const canEdit = can('setting.edit');
+  // The screen's own key, as the server's route asks (fleet-settings.routes.ts).
+  const canEdit = can('fleetMaintenanceRule.manage');
   const setSetting = useSetFleetSetting();
 
   const valueOf = (key: string): unknown => resolved.find((s) => s.key === key)?.value;

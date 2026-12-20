@@ -2770,7 +2770,14 @@ export const ListFleetViolationsQuerySchema = PaginationQuerySchema.extend({
    * which on a paged board means reading every page.
    */
   collected: booleanQuery().optional(),
-  year: zod3CoercedNumber().check(integer()).min(2000).max(2100).optional(),
+  /**
+   * SEVERAL years, ORed — «عاوز فلتر السنه عند السواقيين كمان»: the drivers' half got the same
+   * «السنة» picker as the company's, and that one has always taken several («٢٠٢٥ جنب ٢٠٢٦»).
+   *
+   * A single year still parses, as a one-item list, so every saved link and every dashboard link
+   * (`dyear`) keeps working. Capped like the rollup's.
+   */
+  year: listQuery(zod3CoercedNumber().check(integer()).min(2000).max(2100), 20),
   /**
    * The FINE's day from (`$gte`), WHOLE days: the server takes the start of this calendar day — an
    * old-book row may be stored off midnight. A company statement carries a year and no day, so a
@@ -3134,6 +3141,29 @@ export const FleetSettingKeys = {
   OdometerMissingReadingDays: 'fleet.odometer.missingReadingDays',
 } as const;
 export type FleetSettingKey = (typeof FleetSettingKeys)[keyof typeof FleetSettingKeys];
+
+const FLEET_SETTING_KEY_LIST = Object.values(FleetSettingKeys) as [
+  FleetSettingKey,
+  ...FleetSettingKey[],
+];
+
+/**
+ * `PATCH /fleet/settings/values` — ONE Fleet setting saved from «إعدادات الحركة».
+ *
+ * «انا عملت دور بالشاشات دى … الشاشات بتتفتح ومش بيعرفوا يعدلوا»: the screen's own key
+ * (`fleetMaintenanceRule.manage`) opens the save, so the platform's `setting.edit` — which opens
+ * EVERY setting in the system — is not needed for these. Only the Fleet keys are accepted, and
+ * only at organization scope, the one scope every Fleet setting is declared with.
+ */
+export const SetFleetSettingSchema = z
+  .object({
+    key: z.enum(FLEET_SETTING_KEY_LIST),
+    scope: z.literal('organization'),
+    // Optional: zod 4 requires an `unknown` key unless it is optional (as `SetSettingSchema`).
+    value: z.unknown().optional(),
+  })
+  .strict();
+export type SetFleetSetting = z.infer<typeof SetFleetSettingSchema>;
 
 // ── Notification template keys (seeded at boot by the module) ───────────────
 

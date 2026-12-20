@@ -622,6 +622,22 @@ itself, numbers compared as numbers (`Intl.Collator` with `numeric`, the ICU rul
 `numericOrdering` collation applied), so the sheet is ordered exactly as before. No collation
 index was added.
 
+### hr_employees › `operatingBranchId`  *(فرع التشغيل — where the person works)*
+```jsonc
+{ "branchId": "…",                       // فرع التعيين — the code, contract, pay and data scope
+  "operatingBranchId": "…",              // → branches; the branch in force TODAY; equals branchId
+                                         //   unless HR seconded the person («تغيير فرع التشغيل»)
+  "operatingBranchMoves": [              // one entry per change, appended; the reader sorts by date
+    { "from": "…", "to": "…", "effectiveDate": "…" } ] }   // the Cairo business date, UTC midnight
+```
+The branch on a given day is `departmentAt` applied to the moves (`hr/shared/operating-branch.ts`).
+Written by the action, a transfer or rehire, and a roster import that changes `branchId`; each
+emits `hr.employee.operatingBranchChanged` on the reliable tier. Index `ix_operatingBranchId_status`
+`{operatingBranchId, status}` serves the employees list's «فرع التشغيل» filter. **Boot backfill**
+(`migrateOperatingBranch`, idempotent, only rows without the field): `operatingBranchId = branchId`,
+the moves rebuilt from the applied actions' `branchId` changes and closed at today's `branchId`
+when the last one ends elsewhere. Design: `docs/12-planning/operating-branch-design.md` §4.
+
 ### hr_employees › `idCard`  *(the company ID card, كارنيه الشركة)*
 ```jsonc
 { "idCard": {                            // absent until the first print — every counter reads 0

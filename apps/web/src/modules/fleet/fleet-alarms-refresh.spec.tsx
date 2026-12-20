@@ -123,6 +123,23 @@ describe('the alarms board is refreshed by every write that moves it', () => {
   });
 });
 
+describe('«إعدادات الحركة» saves through Fleet’s own route', () => {
+  // «الشاشات بتتفتح ومش بيعرفوا يعدلوا»: the platform's route asks for `setting.edit`; Fleet's
+  // (PATCH /fleet/settings/values) asks for the screen's own key. Going back to the platform hook
+  // would re-open the boxes onto a 403 on «حفظ».
+  it('sends the value to `setFleetSetting`, not to the platform settings write', async () => {
+    const api = await import('./api/fleet-api');
+    const body = { key: 'fleet.fuel.price.diesel', scope: 'organization', value: 13.5 };
+    await invalidatedBy(
+      queries.useSetFleetSetting as unknown as () => {
+        mutateAsync: (input: never) => Promise<unknown>;
+      },
+      body,
+    );
+    expect(vi.mocked(api.setFleetSetting)).toHaveBeenCalledWith(body);
+  });
+});
+
 describe('and so is a board left open when somebody ELSE makes that write', () => {
   // The realtime registry says what the local `onSuccess` says (ADR-029): the signal of another
   // session's write reaches the same keys — and the reconnect sweep, built from the registry, too.

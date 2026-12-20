@@ -91,6 +91,8 @@ import {
 const TIGHT = 'tight' as const;
 /** `flex-1 basis-0` = an EQUAL share of the row; `min-w` keeps a field from collapsing past its name. */
 const CELL = 'flex-1 basis-0 min-w-[6rem]';
+/** «السنة»'s share — the same equal share, with a floor wide enough for two chosen years. */
+const YEAR_CELL = 'flex-1 basis-0 min-w-[10rem]';
 
 /**
  * One ENTRY field's share of the counting bar, and every one of the five gets the same.
@@ -1152,9 +1154,11 @@ export const DriverViolationsPanel = ({
           `flex-1 basis-0` is what makes them equal: the share of the row a control gets no longer
           depends on how long its own words are. And with the question written above, each control
           only has to hold an ANSWER — «الكل», a code, a name — which is short. */}
+      {/* NOT `singleRow`: with «السنة» this half holds SIX filters, and once the two halves sit side
+          by side (2xl) a half is ~550-740px — six 6rem floors do not fit before ~1860px, and
+          `flex-nowrap` would push the row off the panel. Wrapping is free when they fit: every
+          field is `flex-1 basis-0`, so a line breaks only where the floors no longer fit. */}
       <FilterBar
-        singleRow
-        singleRowFrom={1280}
         trailing={
           <>
             {/* CLEARS this half's filters — it called `refetch()` before, which changed nothing a
@@ -1185,11 +1189,13 @@ export const DriverViolationsPanel = ({
           </>
         }
       >
-        {/* «السنة» — FIRST, as on the company half beside it: the two bars read the same way. */}
+        {/* «السنة» — FIRST, as on the company half beside it: the two bars read the same way. Its
+            floor holds two chosen years («2025، 2026») rather than «…25»: the picked years are the
+            answer this box exists to show. */}
         <FilterField
           label={t('fleet.violations.fields.year')}
           active={years.length > 0}
-          className={CELL}
+          className={YEAR_CELL}
           density={TIGHT}
         >
           <div data-driver-years={years.join(',')} className="w-full">

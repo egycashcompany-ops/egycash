@@ -1189,7 +1189,11 @@ describe('/fleet/violations reads «مجهول» and the vehicle set', () => {
     const html = violationsAt('/fleet/violations?dyear=2025,2026,abc', {
       drivers: { year: '2025,2026' },
     });
-    expect(halves(html).drivers).toContain('data-driver-years="2025,2026"');
+    const { drivers } = halves(html);
+    expect(drivers).toContain('data-driver-years="2025,2026"');
+    // The fine is seeded under `year: '2025,2026'` only — it is on the board only if the ledger
+    // asked for BOTH years, so sending one of them (or none) leaves this red.
+    expect(drivers, 'the ledger asked for both years').toContain('733');
   });
 
   it('shows «مجهول» as the drivers picker’s own chip, so it comes off the way it went on', () => {

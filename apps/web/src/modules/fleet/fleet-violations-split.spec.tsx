@@ -186,6 +186,7 @@ const page = ({
   driverPages,
   driverTotal,
   driverOutstanding,
+  driverSum,
   permissions,
   seedCatalogs = true,
   year,
@@ -205,6 +206,11 @@ const page = ({
    * by default the owed rows seeded here, as a fully loaded answer would carry.
    */
   driverOutstanding?: number;
+  /**
+   * What the server says every fine of the WHOLE filter comes to (`meta.totalAmount`, the
+   * footer's figure since rev 1.35) — by default the rows seeded here, collected or not.
+   */
+  driverSum?: number;
   permissions?: string[];
   seedCatalogs?: boolean;
   year?: string;
@@ -262,6 +268,7 @@ const page = ({
     const owed =
       driverOutstanding ??
       pages.flat().reduce((sum, row) => (row.collected ? sum : sum + row.amount), 0);
+    const whole = driverSum ?? pages.flat().reduce((sum, row) => sum + row.amount, 0);
     const size = pages[0]?.length ?? 25;
     qc.setQueryData(
       listKey('fleet', 'violations', {
@@ -287,6 +294,7 @@ const page = ({
             totalItems: matched,
             totalPages: Math.max(1, Math.ceil(matched / Math.max(1, size))),
             outstandingAmount: owed,
+            totalAmount: whole,
           },
         })),
         pageParams: pages.map((_, at) => at + 1),
@@ -979,15 +987,21 @@ describe('the next round of reports, as rules the markup carries', () => {
     expect(markup, 'with a way to the other 340').toContain('data-driver-load-more');
   });
 
-  it('prints what is owed over the WHOLE answer under the board — not the hundred rows in hand', () => {
+  it('prints the WHOLE answer’s sum under the board — not the hundred rows in hand', () => {
     // D03, the audit's figures: 130 owed fines, 100 loaded at 12.88 each = 1,288.00 in hand; the
-    // server's owed sum over the filter, which the dashboard's «قائمة على السائقين» also says, is
-    // 1,588.00 — and that is the footer, with or without «تحميل المزيد».
+    // server's sum over the filter, which the dashboard's «قائمة على السائقين» also says, is
+    // 1,588.00 — and that is the footer, with or without «تحميل المزيد». Since rev 1.35 it is
+    // `meta.totalAmount`, every listed fine; these 130 are all owed, so it is the same 1,588.
     const first = Array.from({ length: 100 }, (_, i) =>
       driverRow({ id: `vio-${i + 1}`, amount: 12.88 }),
     );
-    const markup = page({ driverPages: [first], driverTotal: 130, driverOutstanding: 1588 });
-    const at = markup.indexOf('data-driver-outstanding');
+    const markup = page({
+      driverPages: [first],
+      driverTotal: 130,
+      driverOutstanding: 1588,
+      driverSum: 1588,
+    });
+    const at = markup.indexOf('data-driver-total');
     expect(at, 'the footer is drawn').toBeGreaterThan(-1);
     const said = markup.slice(markup.indexOf('>', at) + 1, markup.indexOf('</td>', at));
     expect(said).toBe(formatMoney(1588, 'EGP', 'ar'));
@@ -1315,13 +1329,14 @@ describe('the next round of reports, as rules the markup carries', () => {
     );
   });
 
-  it('a settled fine is out of the drivers’ total too — the SERVER’s owed sum, not the rows in hand', () => {
-    // The company half is narrowed on the server, and so is this figure now (D03): what is still
-    // owed over the whole filter, every page, `meta.outstandingAmount`. A sum of the rows loaded
-    // so far stopped at the first hundred — 1,288 under a dashboard figure of 1,588.
+  it('the drivers’ total is the SERVER’s sum of the whole filter — «الحالة» included — not the rows in hand', () => {
+    // The company half is narrowed on the server, and so is this figure (D03): every fine the
+    // whole filter finds, every page, `meta.totalAmount` — collected + owed under «الكل», what is
+    // owed under «غير محصّل» («ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها», rev
+    // 1.35). A sum of the rows loaded so far stopped at the first hundred — 1,288 under 1,588.
     const panel = readFileSync(join(HERE, 'components/DriverViolationsPanel.tsx'), 'utf8');
     const code = panel.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-    expect(code).toContain('formatMoney(meta.outstandingAmount');
+    expect(code).toContain('formatMoney(meta.totalAmount');
     expect(code, 'no sum of the rows in hand').not.toMatch(
       /rows\s*\.filter\(\(row\) => !row\.collected\)\s*\.reduce/,
     );

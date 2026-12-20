@@ -401,7 +401,7 @@ export const DriverViolationsPanel = ({
   // is reachable without «السابق / التالي» ever coming back.
   const rows = (list.data?.pages ?? []).flatMap((p) => p.items);
   // The counts come from the FIRST page's meta — `totalItems` is the size of the whole answer, not
-  // of the chunk, and every page repeats it; so does `outstandingAmount`, the footer's figure.
+  // of the chunk, and every page repeats it; so does `totalAmount`, the footer's figure.
   const meta: FleetViolationsListMeta | undefined = list.data?.pages[0]?.meta;
   const loadState = violationsLoadState(meta, rows.length);
   const collect = useSetViolationCollected();
@@ -1431,16 +1431,18 @@ export const DriverViolationsPanel = ({
                 <td className="px-3 py-2 text-sm text-slate-700 dark:text-slate-200">
                   {t('fleet.violations.lines.drivers')}
                 </td>
-                {/* WHAT IS STILL OWED over the WHOLE filter — every row it finds, all pages, from
-                    the server (`meta.outstandingAmount`, D03), never a sum of the rows loaded so
-                    far: past a hundred fines that sum was short of the dashboard's «قائمة على
-                    السائقين» that opens this list. A ticked fine is settled and leaves it; the
-                    rows themselves stay, because this board is where a clerk unticks a mistake. */}
+                {/* WHAT THE FILTER FINDS, ADDED UP — every row, all pages, from the server
+                    (`meta.totalAmount`), never a sum of the rows loaded so far: past a hundred
+                    fines that sum was short of the dashboard's «قائمة على السائقين» (D03). It
+                    follows the filter, «الحالة» included — «ما انا عاوز كل حاجه تظهر على حسب
+                    الفلاتر اللى انا عاملها»: «الكل» is collected + owed, «غير محصّل» what is owed
+                    (the dashboard's links ask that, so there it is still the dashboard's figure),
+                    «محصّل» what was collected. «مجهول» fines are in it — they are on the board. */}
                 <td
-                  data-driver-outstanding
+                  data-driver-total
                   className="px-3 py-2 text-end text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200"
                 >
-                  {formatMoney(meta.outstandingAmount, 'EGP', locale)}
+                  {formatMoney(meta.totalAmount, 'EGP', locale)}
                 </td>
               </tr>
             </tbody>

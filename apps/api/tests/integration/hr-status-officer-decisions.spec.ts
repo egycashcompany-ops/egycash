@@ -1590,7 +1590,7 @@ describe('recording «إجازة»', () => {
     const offered = (res.body as { data: StatusOfficerLeaveTypeDto[] }).data;
     // Active, from a balance, not changing the status, no attachment, open to his gender (E-9);
     // only who, never a figure or the gender itself (§6).
-    expect(offered.map((type) => type.code).sort()).toEqual(['ANNUAL', 'CASUAL']);
+    expect(offered.map((type) => type.code).sort()).toEqual(['ANNUAL', 'CASUAL', 'REGULAR']);
     const annual = TYPES.find((type) => type.code === 'ANNUAL') as LeaveTypeDto;
     expect(offered.find((type) => type.code === 'ANNUAL')).toEqual({
       id: annual.id,
@@ -1598,14 +1598,19 @@ describe('recording «إجازة»', () => {
       name: { ar: annual.name.ar, en: annual.name.en },
     });
     // A woman is offered the type kept for women as well.
-    expect(await offeredCodes(token, l4, DIRECT)).toEqual(['ANNUAL', 'CASUAL', 'SO-FEMALE']);
+    expect(await offeredCodes(token, l4, DIRECT)).toEqual([
+      'ANNUAL',
+      'CASUAL',
+      'REGULAR',
+      'SO-FEMALE',
+    ]);
 
     // None outside the direct window, none tomorrow and none before the listing range.
     for (const day of [OLD, addDays(TODAY, 1), addDays(LISTING_FROM, -1)]) {
       expect(await offeredCodes(token, l3, day), iso(day)).toEqual([]);
     }
     // The window is the employee's branch's: thirty days in branch D reach the older day.
-    expect(await offeredCodes(token, d1, OLD)).toEqual(['ANNUAL', 'CASUAL']);
+    expect(await offeredCodes(token, d1, OLD)).toEqual(['ANNUAL', 'CASUAL', 'REGULAR']);
 
     // Asked as the write asks: an uncovered employee, the reader's own file, a reader who is not
     // a serving employee, and one without the key.

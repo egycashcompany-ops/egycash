@@ -14,7 +14,7 @@ import {
 } from '../common/zod-compat.js';
 import { type ApprovalTrailDto } from '../platform/approvals.js';
 import { type ScanStatus } from '../platform/files.js';
-import { listQuery, objectId } from '../common/index.js';
+import { booleanQuery, listQuery, objectId } from '../common/index.js';
 import { LocalizedStringSchema } from '../common/localized.js';
 
 // ── Leave Types (the policy catalog, §2 of the frozen design) ───────────────
@@ -493,8 +493,10 @@ export const LeaveEligibilityQuerySchema = z
     typeId: objectId(),
     start: z.coerce.date(),
     end: z.coerce.date(),
-    halfDayStart: z.coerce.boolean().optional(),
-    halfDayEnd: z.coerce.boolean().optional(),
+    // `booleanQuery`, not `z.coerce.boolean()`: the request form always sends both flags, and
+    // coercion read `false` as true — a "half-days not allowed" refusal on every type without them.
+    halfDayStart: booleanQuery().optional(),
+    halfDayEnd: booleanQuery().optional(),
   })
   .strict()
   .refine((v) => v.start <= v.end, { message: 'start must be ≤ end', path: ['end'] });

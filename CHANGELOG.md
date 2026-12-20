@@ -126,6 +126,12 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **«إرسال الطلب» stayed disabled in «طلب إجازة» for every type without half-days** (found while
+  building the leave items above, 2026-12-20). The dialog always sends `halfDayStart=false` to
+  `GET /hr/leave-requests/eligibility`, and the query read the text `"false"` as true, so the
+  check reported the hard rule "this type does not allow half-days" and blocked the request. Both
+  half-day flags are now read with `booleanQuery()`, as the other boolean query parameters are.
+
 - **«إصلاح صور البطاقات» stopped at once on production with «the reader stopped answering»**
   (owner, 2026-12-16: «i tried the fix all button and it gives me this error»). The card cuts — the
   run over every card and the cut a few seconds after a card is filed — happen in the **worker**,

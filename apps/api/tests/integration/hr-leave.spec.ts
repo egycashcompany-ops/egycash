@@ -373,6 +373,16 @@ describe('grants (§4, L3) + eligibility preflight', () => {
     expect(res.available).toBe(21);
     expect(res.balanceAfter).toBe(21 - res.days);
     expect(res.violations).toEqual([]);
+    // The request form sends both half-day flags, false included: `false` is not a half day.
+    const flagged = await eligibility(manager.id, {
+      typeId: typeId('ANNUAL'),
+      start: dayOffsetIso(start),
+      end: dayOffsetIso(end),
+      halfDayStart: 'false',
+      halfDayEnd: 'false',
+    });
+    expect(flagged.days).toBe(res.days);
+    expect(flagged.violations).toEqual([]);
   });
 
   it('counts a freshly-added holiday out of the span (workdays mode)', async () => {

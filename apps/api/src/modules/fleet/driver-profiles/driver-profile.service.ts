@@ -20,7 +20,12 @@ import {
 import { Types, type QueryFilter } from 'mongoose';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
-import { branchInReach, driverInReach, type FleetBranches } from '../fleet-reach';
+import {
+  assertDriverInReach,
+  branchInReach,
+  driverInReach,
+  type FleetBranches,
+} from '../fleet-reach';
 import { auditService } from '../../../platform/audit';
 import {
   getDirectoryEmployee,
@@ -179,15 +184,16 @@ class FleetDriverProfileService {
     by: string,
     reach: FleetBranches,
   ): Promise<FleetDriverProfileDoc> {
+    // A3 — a driver of another branch is not one this writer may open a file for: 404, as a profile
+    // outside the reach answers — asked FIRST, so to a branch writer an id of another branch and an
+    // id nobody has answer alike (an organization-wide writer still hears «employee not found»).
+    await assertDriverInReach(reach, input.employeeId);
     const employee = await getDirectoryEmployee(input.employeeId);
     if (employee === null) {
       throw new ValidationError([
         { field: 'body.employeeId', code: 'UNKNOWN', message: 'employee not found' },
       ]);
     }
-    // A3 — a driver of another branch is not one this writer may open a file for: 404, as a profile
-    // outside the reach answers.
-    if (!branchInReach(reach, employee.branchId)) throw new NotFoundError();
     if (employee.status === 'exited') {
       throw new ConflictError('an exited employee cannot be enrolled as a driver');
     }

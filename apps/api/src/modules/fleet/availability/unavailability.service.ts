@@ -54,6 +54,10 @@ class FleetUnavailabilityService {
     // every driver nobody has enrolled: they would appear on the roster as available and there
     // would be NO WAY to mark them unavailable — the overlay would be dead for exactly the
     // population the roster fix just added. Same question as the pool, so the two agree.
+    //
+    // A3 — another branch's driver is not this writer's to record: 404, asked FIRST so that to a
+    // branch writer an id of another branch and an id nobody has answer alike.
+    await assertDriverInReach(reach, input.employeeId);
     const seats = new Set(await drivingSeatEmployeeIds());
     if (!seats.has(input.employeeId)) {
       throw new ValidationError([
@@ -64,8 +68,6 @@ class FleetUnavailabilityService {
         },
       ]);
     }
-    // A3 — another branch's driver is not this writer's to record: 404.
-    await assertDriverInReach(reach, input.employeeId);
     const doc = await fleetUnavailabilityRepository.create(
       {
         employeeId: new Types.ObjectId(input.employeeId),

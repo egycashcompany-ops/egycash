@@ -141,9 +141,10 @@ class FleetDriverExtraService {
     by: string,
     reach: FleetBranches,
   ): Promise<FleetDriverExtraDoc> {
-    const employeeId = await assertDriver(input.employeeId);
-    // A3 — another branch's driver is not this writer's to record: 404.
+    // A3 — another branch's driver is not this writer's to record: 404, asked FIRST so that to a
+    // branch writer an id of another branch and an id nobody has answer alike.
     await assertDriverInReach(reach, input.employeeId);
+    const employeeId = await assertDriver(input.employeeId);
     const dutyId = await assertDuty(input.dutyId);
     // One per driver per day is `ux_driver_day`'s to refuse (409), not a read before the write:
     // two clerks saving the same day at once would both pass a read.
@@ -206,9 +207,9 @@ class FleetDriverExtraService {
     const changed = (next: string | undefined, current: Types.ObjectId): next is string =>
       next !== undefined && next.toLowerCase() !== String(current);
     if (changed(input.employeeId, before.employeeId)) {
-      set.employeeId = await assertDriver(input.employeeId);
-      // The row may only move to a driver this writer reaches too.
+      // The row may only move to a driver this writer reaches too — asked first, as on a create.
       await assertDriverInReach(reach, input.employeeId);
+      set.employeeId = await assertDriver(input.employeeId);
     }
     if (changed(input.dutyId, before.dutyId)) {
       set.dutyId = await assertDuty(input.dutyId);

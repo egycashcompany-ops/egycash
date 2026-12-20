@@ -296,7 +296,8 @@ export const EmployeesListPage = (): JSX.Element => {
   const setPlacement = (part: Partial<PlacementSelection>): void => {
     const pruned = prunePlacement({ ...placement, ...part }, departmentOptions, sectionOptions);
     // A job pick is dropped only when the departments or sections moved — never by ticking a job.
-    const next = { ...pruned, jobTitleIds: keepJobTitlesAfter(placement, pruned, jobTitleOptions) };
+    const before = prunePlacement(placement, departmentOptions, sectionOptions);
+    const next = { ...pruned, jobTitleIds: keepJobTitlesAfter(before, pruned, jobTitleOptions) };
     patch({
       branch: writeList(next.branchIds),
       dept: next.departmentKeys.length === 0 ? null : joinNameList(next.departmentKeys),

@@ -217,9 +217,9 @@ class JobTitleService {
    *
    * ORGANIZATION SCOPE AND NO `jobTitle.view`, deliberately, for the reason the shared factory
    * already records: somebody who may write a notification rule must be able to NAME a job title
-   * without being able to read the catalogue. It carries id, code and name — and, for the browser,
-   * where the job hangs (`placedOptions`) — and nothing else: no salary band, no grade, no shift
-   * defaults.
+   * without being able to read the catalogue. It carries the fields every unit option has (id, code,
+   * name, `parentId`, `catalogId`) — and, for the browser, where the job hangs (`placedOptions`) —
+   * and nothing else: no salary band, no grade, no shift defaults.
    */
   /**
    * Every ACTIVE job title as a dropdown option, paged to exhaustion — see `all-options.ts` for why

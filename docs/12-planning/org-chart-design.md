@@ -236,8 +236,9 @@ their sections and their jobs in one tree".
 `JobTitleOptionDto`), from one chart load. It stays ungated like every `/options`, so any signed-in
 user can rebuild the chart's job-to-department map: a place is only where the job hangs, the same kind of
 fact a section option's `parentId` gives about its department. The server's own readers of the job list
-(crews, job papers, insurance) keep the list without places. A department or section stopped or
-restarted refreshes the job options, since a place shows only under a running one.
+(crews, job papers, insurance) keep the list without places. A place shows only under a running
+department or section, so stopping or restarting one refreshes the job options of the viewers who get
+the organization's live updates (`organization.view`); the others see it within the five-minute cache.
 
 One rule, `jobPlacedIn` in `apps/web/src/modules/hr/employee-management/employees/lib/placement-filters.ts`:
 
@@ -253,8 +254,8 @@ Where it is applied:
 - **Job filters narrow.** «الموظفين» (with the section filter), «عروض العمل», «جاهزون للتعيين»,
   «المعينون», and a status officers' group. A job already ticked stays on the list, so a pick from a
   link or a saved group is never hidden while ticked. In the table filters, a change of department or
-  section drops the ticked jobs it no longer holds; ticking another job or changing the branch alone
-  drops none. A status officers' group never drops a ticked job: it is a saved rule whose lists AND
+  section drops the ticked jobs it no longer holds; ticking another job, or a change of branch that
+  leaves the departments and sections as they were, drops none. A status officers' group never drops a ticked job: it is a saved rule whose lists AND
   together, so a job dropped there would quietly widen the group when saved.
 - **Job pickers in forms order, and hide nothing** (places describe, D-ORG3-1): the placed jobs first,
   then «وظائف أخرى» / "Other jobs" under a heading. The forms: «نقل», «إعادة التعيين», «موظف تعيين

@@ -11,6 +11,25 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Leave: a new type «إجازة اعتيادي», and the medical certificate attached and opened**
+  (owner, 2026-12-20).
+  - **«إجازة اعتيادي»** (`REGULAR`) is seeded at boot beside the existing types: its own type, drawn
+    from the annual balance as casual leave is, fully paid and approved by the manager; after six
+    months of service, three days' notice. Status officers can record it as they record annual
+    leave. Its rules can be edited on «أنواع الإجازات» like any seeded type.
+  - **The sick-leave certificate in the request dialog.** A type that needs a document shows
+    «المستند المطلوب» (PDF or a photo, up to 10 MB); it is uploaded as soon as the request is
+    filed. If the upload fails the request stays filed and a toast says to attach it from the
+    request page.
+  - **The request page lists its files** — name, upload date and a download — for whoever may
+    open the request (the requester, the manager, `leave.view` in scope, a covering approver),
+    through two new routes, `GET /hr/leave-requests/:id/attachments` and
+    `GET /hr/leave-requests/:id/attachments/:fileId`. Before, it showed only a count, and an
+    approver could not open the certificate without the `file.download` key.
+  - **Tighter:** a Files authorizer now guards leave files, so the platform's own download route
+    also asks whether the caller may open the request; a `file.download` holder no longer reads
+    any leave file.
+
 - **Batches: «إرجاع إلى مسودة» for the Super Admin, the preview on the live server, «حفظ البيانات»**
   (owner, 2026-12-17).
   - **«إرجاع إلى مسودة»** on an issued batch returns it to draft so its members can be changed and

@@ -13,6 +13,7 @@ import {
   zod3Number,
 } from '../common/zod-compat.js';
 import { type ApprovalTrailDto } from '../platform/approvals.js';
+import { type ScanStatus } from '../platform/files.js';
 import { listQuery, objectId } from '../common/index.js';
 import { LocalizedStringSchema } from '../common/localized.js';
 
@@ -580,6 +581,30 @@ export const LeaveBalanceAdjustedPayloadV1 = z.object({
 
 /** Files-service category leave attachments (medical certificates, …) live under. */
 export const LEAVE_ATTACHMENTS_FILE_CATEGORY = 'hr-leave-attachments';
+
+/** What that category takes: a scanned or saved PDF, or a photo of the paper. */
+export const LEAVE_ATTACHMENT_MIMES = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const;
+export const LEAVE_ATTACHMENT_MAX_MB = 10;
+
+/**
+ * One file on a leave request (a medical certificate, a supporting paper), as
+ * `GET /hr/leave-requests/:id/attachments` lists it for whoever may open the request. Its bytes are
+ * `GET /hr/leave-requests/:id/attachments/:fileId`; a file still being scanned or found infected
+ * (`scanStatus` pending | blocked) is not served.
+ */
+export interface LeaveAttachmentDto {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  uploadedAt: string;
+  scanStatus: ScanStatus;
+}
 
 // ── Declared settings (C2 — calendar facts are org-level configuration) ─────
 

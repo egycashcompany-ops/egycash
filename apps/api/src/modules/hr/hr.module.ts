@@ -177,6 +177,7 @@ import { buildLeaveBalancesRouter, leaveBalanceService } from './leave-managemen
 import {
   buildLeaveCalendarRouter,
   buildLeaveRequestsRouter,
+  leaveRequestFileAuthorizer,
   leaveRequestService,
 } from './leave-management/leave-requests';
 import { buildContractTypesRouter } from './contracts/contract-types';
@@ -2144,6 +2145,9 @@ export const hrModule: ModuleManifest = {
     // The ID card's signature: reading is the card's print grant; changing it, that grant
     // company-wide.
     ...hrIdCardSignatureFileAuthorizers,
+    // A leave request's documents (the sick-leave certificate): read by whoever may open the
+    // request, attached while it is pending by its requester, the manager or a covering approver.
+    leaveRequestFileAuthorizer,
   ],
   eventSubscriptions: [
     {

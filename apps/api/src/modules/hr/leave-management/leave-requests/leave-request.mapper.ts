@@ -5,7 +5,12 @@
 // synchronous because of it. Resolving a chain costs a fan-out across roles, assignments and
 // delegations per request, which a list of fifty would pay fifty times over for a column nobody
 // reads; only the detail route asks for it.
-import { type ApprovalTrailDto, type LeaveRequestDto } from '@ecms/contracts';
+import {
+  type ApprovalTrailDto,
+  type LeaveAttachmentDto,
+  type LeaveRequestDto,
+} from '@ecms/contracts';
+import { type FileDoc } from '../../../../platform/files';
 import { dateOnlyIso } from '../../shared/business-date';
 import { type LeaveRequestDoc } from './leave-request.model';
 
@@ -47,4 +52,14 @@ export const toLeaveRequestDto = (
   version: doc.__v,
   createdAt: doc.createdAt.toISOString(),
   updatedAt: doc.updatedAt.toISOString(),
+});
+
+/** A file on the request, named as it was uploaded. */
+export const toLeaveAttachmentDto = (file: FileDoc): LeaveAttachmentDto => ({
+  id: String(file._id),
+  name: file.originalName,
+  mime: file.mime,
+  size: file.size,
+  uploadedAt: file.uploadedAt.toISOString(),
+  scanStatus: file.scanStatus,
 });

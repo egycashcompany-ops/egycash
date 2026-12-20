@@ -18,6 +18,8 @@
 | **L6** | Annual carryover: carry ALL remaining days, no expiry, by default; cap and expiry are per-type configuration |
 | **L7** | Employee Self-Service role ships in this phase: `leave.view` + `leave.request` at `own` scope, granted to employees with logins |
 | **L8** | HR on-behalf may override **soft** rules only (notice period, max-per-occasion); never balance-gate or eligibility rules |
+| **L9** | (owner, 2026-12-20) A seeded type «إجازة اعتيادي» (`REGULAR`): «نوع منفصل بيخصم من رصيد السنوية زي العارضة، بأجر كامل واعتماد المدير» — its own type, drawn from the annual balance as casual leave is, fully paid, manager approval |
+| **L10** | (owner, 2026-12-20) «إضافة إمكانية إرفاق شهادة أو تقرير طبي عند تسجيل الإجازة المرضية»: the request dialog takes the document for a type that needs one, and the request page lists its files for whoever may open the request |
 
 Guiding principle: **law and policy are data, not code**. Entitlements, chains, counting modes,
 pay tiers — all admin-editable configuration with seeded defaults.
@@ -67,7 +69,9 @@ Constraint (R13): `affectsEmployeeStatus` types cannot enable `allowHalfDay` (va
 
 **Seeded defaults (editable; L4 verification note applies)**: Annual — banked; 15 days year 1
 (after 6 months service, pro-rated), 21 from year 2, 30 after 10 service years OR age 50;
-workdays; notice 3 days. Casual — deducts from annual; max 6/year, 2/occasion; backdatable.
+workdays; notice 3 days. Regular «إجازة اعتيادي» (L9) — deducts from annual; fully paid; manager
+only; after 6 months service; notice 3 days; no yearly or per-occasion cap of its own (the annual
+balance bounds it). Casual — deducts from annual; max 6/year, 2/occasion; backdatable.
 Sick — untracked; tiers 90 @ 75% then 90 @ 85%; certificate before approval; calendar days;
 backdatable 3 days. Maternity — untracked; 90 calendar days; female; 10 months service;
 max 3 per service; affects status. Pilgrimage (Hajj) — untracked; 30 calendar days; once per
@@ -194,7 +198,11 @@ recorded, null otherwise), `version`, createdBy; indexes `(employeeId, status, s
   `GET /leave-requests/pending-approvals` (union: my-manager queue + `leave.approve` queue) ·
   `GET /leave-requests/:id` · `POST /leave-requests/:id/approve | /reject` (comment, version) ·
   `POST /leave-requests/:id/cancel` · `POST /leave-requests/:id/return` ·
-  `POST /leave-requests/:id/attachments` (multipart, files platform).
+  `POST /leave-requests/:id/attachments` (multipart, files platform) ·
+  `GET /leave-requests/:id/attachments` (the request's files: id, name, mime, size, uploadedAt,
+  scanStatus) · `GET /leave-requests/:id/attachments/:fileId` (the bytes, `inline`, `no-store`;
+  422 while the file is being scanned or after it is blocked). Both read the request by the R9
+  visibility matrix and need no permission key of their own (L10).
 - Preflight: `GET /employees/:id/leave-eligibility?typeId&start&end&halfDayStart&halfDayEnd` —
   computed days, balance-after, violated rules (hard vs soft) — powers live wizard validation.
 - Calendar view: `GET /leave-calendar?from&to` (scoped approved+active leave).
@@ -225,6 +233,12 @@ All scope-aware (own/section/department/branch/organization).
   only; the SERVICE authorizes: current manager of the subject **or** `leave.approve` in scope.
   Denials audited. Visibility matrix: requester · current manager · `leave.view` in scope.
 - Self-decision prohibition binds the subject employee (C7). Managers need no broad permissions.
+- **Leave files (ADR-023, L10)**: HR registers a Files authorizer for `hr/leaveRequest`
+  (`leave-request.file-access.ts`). *Read* = the R9 visibility matrix above, plus an approver whose
+  `leave.approve` scope covers the employee; *write* = attach while pending, by the requester, the
+  manager or a covering approver. Before it, a leave file was readable through the platform
+  download by any `file.download` holder, and by no approver without that key; now the platform
+  route also asks whether the caller may open the request.
 
 ## 9. Notifications, audit, events
 
@@ -259,7 +273,11 @@ All scope-aware (own/section/department/branch/organization).
 New **Leave** app in the HR nav group (`/leave`): **My Leave** (balance cards, my requests,
 request wizard: type → dates on a calendar with weekends/holidays greyed + live day count and
 balance-after via the eligibility endpoint → reason/attachment → confirm; approval-chain
-stepper on detail) · **Approvals inbox** (manager + HR queues; approve/reject with comment;
+stepper on detail). A type with `requiresAttachment` (sick leave) shows «المستند المطلوب» in the
+wizard: the file is uploaded once the request is filed, and a failed upload leaves the request
+filed with a toast to attach it from the request page. The detail page lists the request's files
+(name, upload date, download; «قيد الفحص» / «محظور» with no download), keeps «إرفاق مستند» while
+the request is pending, and says the type needs a document before approval while none is attached · **Approvals inbox** (manager + HR queues; approve/reject with comment;
 balance context + team-overlap warning) · **Team calendar** (scoped month grid) ·
 **HR administration** (all requests; balances with audited adjust dialog; Leave Types config;
 Holidays admin; year-end status; **unreconciled-leave panel** — §12 ③). Employee profile hub:

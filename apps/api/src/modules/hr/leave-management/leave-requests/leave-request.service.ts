@@ -12,6 +12,7 @@ import {
   HrLeaveTemplates,
   LEAVE_BLOCKING_STATUSES,
   LEAVE_PENDING_STATUSES,
+  MAX_PAGE_SIZE,
   type AuditChange,
   type CancelLeaveRequest,
   type CreateLeaveRequest,
@@ -48,7 +49,7 @@ import {
 } from '../../../../platform/approvals';
 import { departmentRepository } from '../../../../platform/organization/departments/department.repository';
 import { settingsService } from '../../../../platform/settings';
-import { fileService, type UploadedBinary } from '../../../../platform/files';
+import { fileService, type FileDoc, type UploadedBinary } from '../../../../platform/files';
 import { employeeRepository, type EmployeeDoc } from '../../employee-management/employees';
 import { employeeActionRepository, employeeActionService } from '../../employee-management/employee-actions';
 import { addDays, cairoToday, dateOnlyIso, leaveYearOf, toDateOnly } from '../../shared/business-date';
@@ -97,6 +98,15 @@ registerApprovalRequestType({
   permissionKeys: ['leave.approve'],
 });
 const requestRef = (id: string) => ({ moduleId: 'hr', entityType: 'leaveRequest', entityId: id });
+
+/** Files are read whole by entity: the files collection carries no scope of its own. */
+const filesUnscoped = (ctx: AuthContext): ScopeSelector => ({
+  scope: 'organization',
+  userId: ctx.userId,
+  branchId: null,
+  departmentId: null,
+  sectionId: null,
+});
 
 /** Caller capabilities computed by the controller from effective permissions (R9). */
 export interface LeaveCallerFlags {
@@ -1320,12 +1330,16 @@ class LeaveRequestService {
 
   // ── Attachments ───────────────────────────────────────────────────────────
 
-  async attach(
+  /**
+   * The request a file may be attached to by this caller, or the refusal: only while it is pending,
+   * and only by its requester, the employee's manager or an approver whose scope covers the
+   * employee. The Files authorizer asks the same question for a write (`leave-request.file-access`).
+   */
+  async attachTarget(
     ctx: AuthContext,
     id: string,
-    binary: UploadedBinary,
     flags: LeaveCallerFlags,
-  ): Promise<LeaveRequestDoc> {
+  ): Promise<LeaveRequestEntity> {
     const request = await leaveRequestRepository.findRawById(id);
     if (request === null) throw new NotFoundError('leave request not found');
     if (!(LEAVE_PENDING_STATUSES as readonly string[]).includes(request.status)) {
@@ -1340,13 +1354,24 @@ class LeaveRequestService {
     if (!isRequester && !isManager && !(await this.approveCoversEmployee(employee, flags))) {
       throw new ForbiddenError('only the requester, manager or HR attaches documents');
     }
+    return request;
+  }
+
+  async attach(
+    ctx: AuthContext,
+    id: string,
+    binary: UploadedBinary,
+    flags: LeaveCallerFlags,
+  ): Promise<LeaveRequestDoc> {
+    const request = await this.attachTarget(ctx, id, flags);
     const categoryId = await resolveLeaveAttachmentsCategoryId();
     const file = await fileService.upload(
       ctx,
       {
         moduleId: 'hr',
         entityType: 'leaveRequest',
-        entityId: id,
+        // The id as the database spells it (the route takes A-F too): the listing matches on it.
+        entityId: String(request._id),
         categoryId,
         displayName: binary.originalName,
         visibility: 'private',
@@ -1363,6 +1388,59 @@ class LeaveRequestService {
       changes: [{ field: 'attachments', old: null, new: String(file._id) }],
     });
     return request;
+  }
+
+  /**
+   * The request's files, in the order they were attached, for whoever may open the request — the
+   * visibility matrix of `getById`, nothing wider. A file since removed or archived through the
+   * platform is left out.
+   */
+  async attachments(
+    ctx: AuthContext,
+    id: string,
+    flags: LeaveCallerFlags,
+    viewScope: ScopeSelector | null,
+  ): Promise<FileDoc[]> {
+    const request = await this.getById(id, ctx, flags, viewScope);
+    if (request.attachments.length === 0) return [];
+    const page = await fileService.list(
+      {
+        moduleId: 'hr',
+        entityType: 'leaveRequest',
+        entityId: String(request._id),
+        page: 1,
+        pageSize: MAX_PAGE_SIZE,
+        sortDir: 'asc',
+      },
+      filesUnscoped(ctx),
+      ctx,
+    );
+    const listed = new Map(page.items.map((file) => [String(file._id), file]));
+    return request.attachments
+      .map((fileId) => listed.get(String(fileId)))
+      .filter((file): file is FileDoc => file !== undefined);
+  }
+
+  /**
+   * One attached file's bytes, for whoever may open the request. The file must be on THIS request;
+   * it is read through `readEntityOwnedBuffer`, which refuses a file still being scanned or found
+   * infected (422) and asks the Files authorizer again.
+   */
+  async attachmentContent(
+    ctx: AuthContext,
+    id: string,
+    fileId: string,
+    flags: LeaveCallerFlags,
+    viewScope: ScopeSelector | null,
+  ): Promise<{ buffer: Buffer; mime: string; fileName: string }> {
+    const request = await this.getById(id, ctx, flags, viewScope);
+    const wanted = String(new Types.ObjectId(fileId));
+    if (!request.attachments.some((attached) => String(attached) === wanted)) {
+      throw new NotFoundError('attachment not found');
+    }
+    const { doc, buffer } = await fileService.readEntityOwnedBuffer(ctx, wanted);
+    if (doc.status !== 'active') throw new NotFoundError('attachment not found');
+    return { buffer, mime: doc.mime, fileName: doc.originalName };
   }
 
   // ── Reads ─────────────────────────────────────────────────────────────────

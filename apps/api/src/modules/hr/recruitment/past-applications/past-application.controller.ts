@@ -4,6 +4,7 @@ import {
   type ApplicationHistorySummaryQuery,
   type DecidePastApplication,
   type ListPastApplicationsQuery,
+  PastApplicationsImportFormSchema,
 } from '@ecms/contracts';
 import { ok, okPage, validated } from '../../../../platform/web';
 import { authContext } from '../../../../platform/auth';
@@ -29,7 +30,21 @@ const uploadOf = (req: Request): PastSheetUpload => {
       { field: 'file', code: 'REQUIRED', message: 'multipart field "file" is required' },
     ]);
   }
-  return { fileName: uploadName(file.originalname), buffer: file.buffer };
+  const form = PastApplicationsImportFormSchema.safeParse(req.body ?? {});
+  if (!form.success) {
+    throw new ValidationError(
+      form.error.issues.map((issue) => ({
+        field: issue.path.join('.') || 'examinedOn',
+        code: 'INVALID_DATE',
+        message: issue.message,
+      })),
+    );
+  }
+  return {
+    fileName: uploadName(file.originalname),
+    buffer: file.buffer,
+    examinedOn: form.data.examinedOn,
+  };
 };
 
 export const listPastApplications = async (req: Request, res: Response): Promise<void> => {

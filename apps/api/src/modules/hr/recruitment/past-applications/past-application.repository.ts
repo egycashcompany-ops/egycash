@@ -12,7 +12,10 @@ import { type PastApplicationRecord } from './past-application-rows';
 
 const WRITE_BATCH = 500;
 
-export type PastApplicationWrite = PastApplicationRecord & { branchId: Types.ObjectId | null };
+export type PastApplicationWrite = PastApplicationRecord & {
+  branchId: Types.ObjectId | null;
+  examinedOn: string | null;
+};
 
 class PastApplicationRepository extends BaseRepository<PastApplicationDoc> {
   constructor() {
@@ -26,6 +29,12 @@ class PastApplicationRepository extends BaseRepository<PastApplicationDoc> {
     const filter: QueryFilter<PastApplicationDoc> = {};
     if (query.outcome !== undefined) filter.outcome = { $in: query.outcome };
     if (query.rejectedAt !== undefined) filter.rejectedAt = { $in: query.rejectedAt };
+    if (query.examinedFrom !== undefined || query.examinedTo !== undefined) {
+      filter.examinedOn = {
+        ...(query.examinedFrom === undefined ? {} : { $gte: query.examinedFrom }),
+        ...(query.examinedTo === undefined ? {} : { $lte: query.examinedTo }),
+      };
+    }
     const search = nameKey(query.search ?? '');
     if (search !== '') filter.nameKey = new RegExp(escapeRegExp(search), 'i');
     return this.list({
@@ -34,7 +43,7 @@ class PastApplicationRepository extends BaseRepository<PastApplicationDoc> {
       pageSize: query.pageSize,
       sortBy: query.sortBy ?? 'fullName',
       sortDir: query.sortBy === undefined ? 'asc' : query.sortDir,
-      sortableFields: ['fullName'],
+      sortableFields: ['fullName', 'examinedOn'],
       scope,
     });
   }

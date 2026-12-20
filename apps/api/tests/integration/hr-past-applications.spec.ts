@@ -317,6 +317,45 @@ describe('the list', () => {
   });
 });
 
+describe('the day the sheet was examined', () => {
+  const sendOn = (path: string, file: Buffer, examinedOn: string) =>
+    request(app)
+      .post(`${BASE}${path}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .field('examinedOn', examinedOn)
+      .attach('file', file, 'past.xlsx');
+
+  it('is put on everybody in the file, and can be searched by', async () => {
+    const file = await buildPastApplicantsSheet(LINES);
+    const result = data<PastApplicationsImportResultDto>(
+      await sendOn('/import', file, '2026-01-01'),
+    );
+    expect(result).toMatchObject({ people: 4, added: 0, updated: 4 });
+    const rows = data<PastApplicationDto[]>(
+      await get(`${BASE}?examinedFrom=2026-01-01&examinedTo=2026-01-01`),
+    );
+    expect(rows).toHaveLength(4);
+    expect(rows.every((r) => r.examinedOn === '2026-01-01' && r.fileName === 'past.xlsx')).toBe(
+      true,
+    );
+    expect(data<PastApplicationDto[]>(await get(`${BASE}?examinedFrom=2026-01-02`))).toEqual([]);
+  });
+
+  it('leaves the file alone when uploaded again with the same day', async () => {
+    const file = await buildPastApplicantsSheet(LINES);
+    const again = data<PastApplicationsImportResultDto>(
+      await sendOn('/import', file, '2026-01-01'),
+    );
+    expect(again).toMatchObject({ added: 0, updated: 0, unchanged: 4 });
+  });
+
+  it('is refused when it is not a day, or has not come yet', async () => {
+    const file = await buildPastApplicantsSheet(LINES);
+    expect((await sendOn('/import/preview', file, '2026-02-30')).status).toBe(400);
+    expect((await sendOn('/import/preview', file, '2999-01-01')).status).toBe(400);
+  });
+});
+
 describe('somebody off the old sheet applies again', () => {
   it('is said to be possible until HR answers, and certain after', async () => {
     const applicant = await register('سامي فؤاد نبيل رشدي');

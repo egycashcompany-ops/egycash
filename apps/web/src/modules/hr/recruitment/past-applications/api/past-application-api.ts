@@ -19,8 +19,15 @@ import {
 
 const BASE = '/hr/past-applications';
 
-const sheetForm = (file: File): FormData => {
+/** The sheet, and the day its people were examined when one is typed. */
+export interface SheetUpload {
+  file: File;
+  examinedOn: string;
+}
+
+const sheetForm = ({ file, examinedOn }: SheetUpload): FormData => {
   const form = new FormData();
+  if (examinedOn !== '') form.append('examinedOn', examinedOn);
   form.append('file', file);
   return form;
 };
@@ -29,11 +36,15 @@ export const listPastApplications = (params: QueryParams): Promise<Paginated<Pas
   getPage<PastApplicationDto>(`${BASE}${buildQuery(params)}`);
 
 /** Reads the sheet and says what it holds. Writes nothing. */
-export const previewPastApplications = (file: File): Promise<PastApplicationsImportPreviewDto> =>
-  upload<PastApplicationsImportPreviewDto>(`${BASE}/import/preview`, sheetForm(file));
+export const previewPastApplications = (
+  sheet: SheetUpload,
+): Promise<PastApplicationsImportPreviewDto> =>
+  upload<PastApplicationsImportPreviewDto>(`${BASE}/import/preview`, sheetForm(sheet));
 
-export const importPastApplications = (file: File): Promise<PastApplicationsImportResultDto> =>
-  upload<PastApplicationsImportResultDto>(`${BASE}/import`, sheetForm(file));
+export const importPastApplications = (
+  sheet: SheetUpload,
+): Promise<PastApplicationsImportResultDto> =>
+  upload<PastApplicationsImportResultDto>(`${BASE}/import`, sheetForm(sheet));
 
 export const getApplicationHistory = (applicantId: string): Promise<ApplicationHistoryDto> =>
   get<ApplicationHistoryDto>(`${BASE}/applicants/${applicantId}`);

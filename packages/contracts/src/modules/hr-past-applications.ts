@@ -2,7 +2,8 @@
 // company's own Excel sheet, and what HR is told when somebody applies again.
 //
 // THE SHEET NAMES NOBODY FOR CERTAIN. It has a name, a job, a site and the result of each phase —
-// no national ID, no phone, no date. So a row of it found by name is always a POSSIBLE match, and
+// no national ID, no phone, no date (whoever uploads it may type the day its people were examined).
+// So a row of it found by name is always a POSSIBLE match, and
 // becomes a certain one only when a person confirms it. Two ECMS applications carrying the same
 // national ID are certain without anybody saying so.
 import { z } from 'zod';
@@ -56,14 +57,46 @@ export interface PastApplicationDto {
   hiringText: string | null;
   armamentText: string | null;
   notes: string | null;
-  /** The sheet carries no date, so when the file was uploaded is all that is known. */
+  /**
+   * The day these people were examined, as typed by whoever uploaded the sheet — one date for the
+   * whole file, since the sheet itself carries none. Null when nobody gave one.
+   */
+  examinedOn: string | null;
+  /** The file the row came from, as it was named when uploaded. */
+  fileName: string;
   importedAt: string;
 }
+
+/** A calendar day, `YYYY-MM-DD`, that exists and is not in the future. */
+const PastDaySchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((day) => {
+    const date = new Date(`${day}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
+  }, 'not a calendar day');
+
+/** What is typed beside the file: the day the sheet's people were examined. */
+export const PastApplicationsImportFormSchema = z
+  .object({
+    examinedOn: z
+      .union([PastDaySchema, z.literal('')])
+      .optional()
+      .transform((day) => (day === undefined || day === '' ? null : day))
+      .refine(
+        (day) => day === null || day <= new Date().toISOString().slice(0, 10),
+        'the examination cannot be in the future',
+      ),
+  })
+  .strict();
+export type PastApplicationsImportForm = z.output<typeof PastApplicationsImportFormSchema>;
 
 export const ListPastApplicationsQuerySchema = PaginationQuerySchema.extend({
   search: z.string().check(utf16Max(200)).optional(),
   outcome: listQuery(PastApplicationOutcomeSchema),
   rejectedAt: listQuery(PastApplicationPhaseSchema),
+  examinedFrom: PastDaySchema.optional(),
+  examinedTo: PastDaySchema.optional(),
 }).strict();
 export type ListPastApplicationsQuery = z.infer<typeof ListPastApplicationsQuerySchema>;
 

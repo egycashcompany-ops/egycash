@@ -47,6 +47,8 @@ export interface PastApplicationDoc extends BaseDocFields {
   hiringText: string | null;
   armamentText: string | null;
   notes: string | null;
+  /** `YYYY-MM-DD`, typed at upload for the whole file; sorts and compares as text. */
+  examinedOn: string | null;
   fileName: string;
   sheetRow: number;
   decisions: PastApplicationDecision[];
@@ -80,6 +82,7 @@ const schema = new Schema<PastApplicationDoc>(
     hiringText: { type: String, default: null },
     armamentText: { type: String, default: null },
     notes: { type: String, default: null },
+    examinedOn: { type: String, default: null },
     fileName: { type: String, required: true },
     sheetRow: { type: Number, required: true },
     decisions: {

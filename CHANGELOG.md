@@ -23,6 +23,10 @@ its entry here in the same PR.
     at that stage (the security check's own reason, not a generated one), who decided and the date
     and time. An old-file row shows its note as the reason and says the file never recorded who or
     when. The upload window walks through three steps: choose, review, save.
+  - **The day a sheet was examined** is typed beside the file and put on everybody in it; the list
+    shows it and filters by it. Each earlier application is one line with «عرض التفاصيل», which
+    opens everything about it — the reason, who, when, every phase — in a side panel; so does a
+    row of «المتقدِّمون السابقون».
 
 - **Fleet: «إعدادات الحركة» saves with the screen's own key, and «السنة» on the drivers'
   violations** (owner, 2026-12-20).

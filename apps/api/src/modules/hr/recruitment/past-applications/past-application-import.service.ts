@@ -4,6 +4,7 @@
 // upload, and WHO IN IT IS ALREADY AN ECMS APPLICANT, with the stage they stand at. The upload reads
 // the file again and writes; run twice, it writes nothing the second time. Names never reach a log
 // or the audit trail — the audit row carries the counts.
+import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
 import {
   PAST_APPLICATIONS_PREVIEW_MATCHES,
@@ -31,7 +32,15 @@ import { readPastSheet } from './read-past-sheet';
 export interface PastSheetUpload {
   fileName: string;
   buffer: Buffer;
+  /** The day the sheet's people were examined, typed beside the file; null when not given. */
+  examinedOn: string | null;
 }
+
+/** What a stored row is compared by: the line itself and the day typed for it. */
+const stamp = (contentHash: string, examinedOn: string | null): string =>
+  examinedOn === null
+    ? contentHash
+    : createHash('sha256').update(`${contentHash}|${examinedOn}`).digest('hex');
 
 interface KnownApplicant {
   _id: Types.ObjectId;
@@ -61,12 +70,14 @@ class PastApplicationImportService {
         { field: 'file', code: 'EMPTY', message: 'the sheet names nobody' },
       ]);
     }
-    const known = await pastApplicationRepository.contentHashes(rows.records.map((r) => r.id));
-    const added = rows.records.filter((r) => !known.has(r.id));
-    const updated = rows.records.filter(
-      (r) => known.has(r.id) && known.get(r.id) !== r.contentHash,
-    );
-    return { ...rows, sheetName: sheet.sheetName, added, updated };
+    const records = rows.records.map((r) => ({
+      ...r,
+      contentHash: stamp(r.contentHash, upload.examinedOn),
+    }));
+    const known = await pastApplicationRepository.contentHashes(records.map((r) => r.id));
+    const added = records.filter((r) => !known.has(r.id));
+    const updated = records.filter((r) => known.has(r.id) && known.get(r.id) !== r.contentHash);
+    return { ...rows, records, sheetName: sheet.sheetName, added, updated };
   }
 
   private async branchesBySite(): Promise<Map<string, Types.ObjectId>> {
@@ -173,6 +184,7 @@ class PastApplicationImportService {
       changed.map((record) => ({
         ...record,
         branchId: record.site === null ? null : (branches.get(siteKey(record.site)) ?? null),
+        examinedOn: upload.examinedOn,
       })),
       upload.fileName,
       ctx.userId,
@@ -192,6 +204,7 @@ class PastApplicationImportService {
       action: 'create',
       changes: [
         { field: 'fileName', old: null, new: upload.fileName },
+        { field: 'examinedOn', old: null, new: upload.examinedOn },
         { field: 'added', old: null, new: result.added },
         { field: 'updated', old: null, new: result.updated },
         { field: 'unchanged', old: null, new: result.unchanged },

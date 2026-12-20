@@ -14,7 +14,7 @@ import { useAppSelector } from '../../../../../store';
 import { DataTable, type Column } from '../../../../../shared/ui/DataTable';
 import { formatDate, formatNumber } from '../../../../../shared/lib/format';
 import { ApplicantStatusBadge } from '../../applicants/components/ApplicantStatusBadge';
-import { useStageLabel } from './ApplicationHistoryCard';
+import { useStageLabel } from './stage-label';
 import { PastOutcome } from './PastApplicationFacts';
 
 type Preview = PastApplicationsImportPreviewDto;

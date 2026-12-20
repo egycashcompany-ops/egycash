@@ -12,5 +12,7 @@ export const toPastApplicationDto = (doc: PastApplicationDoc): PastApplicationDt
   hiringText: doc.hiringText,
   armamentText: doc.armamentText,
   notes: doc.notes,
+  examinedOn: doc.examinedOn ?? null,
+  fileName: doc.fileName,
   importedAt: doc.createdAt.toISOString(),
 });

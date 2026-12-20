@@ -17,7 +17,8 @@ import {
 import { localeSlice } from '../../../../store/localeSlice';
 import { translate } from '../../../../platform/localization/i18n';
 import { AppliedBeforeBadge } from './components/AppliedBeforeBadge';
-import { ApplicationHistoryCard } from './components/ApplicationHistoryCard';
+import { ApplicationHistoryCard, SamePersonAnswer } from './components/ApplicationHistoryCard';
+import { PastRecordDetails, SystemApplicationDetails } from './components/ApplicationDetails';
 import { PastApplicationsPreview } from './components/PastApplicationsPreview';
 
 let history: ApplicationHistoryDto = { items: [] };
@@ -70,42 +71,45 @@ describe('the mark on a list row', () => {
   });
 });
 
-describe('the history card', () => {
-  const system: SystemApplicationDto = {
-    source: 'system',
-    applicantId: 'app-1',
-    code: 'APP-1',
+const system: SystemApplicationDto = {
+  source: 'system',
+  applicantId: 'app-1',
+  code: 'APP-1',
+  fullName: 'ماجد حسام طاهر',
+  matchedBy: 'nationalId',
+  certain: true,
+  earlier: true,
+  status: 'rejected',
+  stage: { kind: 'interview', name: { ar: 'المقابلة الثانية', en: 'Second interview' } },
+  reason: 'سبب الرفض',
+  decidedBy: { ar: 'منى مراجِعة', en: 'Mona Reviewer' },
+  appliedAt: '2026-01-05T09:00:00.000Z',
+  endedAt: '2026-01-20T09:00:00.000Z',
+  position: null,
+  branch: null,
+};
+const imported: ImportedApplicationDto = {
+  source: 'imported',
+  matchedBy: 'fullName',
+  certain: false,
+  record: {
+    id: 'rec-1',
     fullName: 'ماجد حسام طاهر',
-    matchedBy: 'nationalId',
-    certain: true,
-    earlier: true,
-    status: 'rejected',
-    stage: { kind: 'interview', name: { ar: 'المقابلة الثانية', en: 'Second interview' } },
-    reason: 'سبب الرفض',
-    decidedBy: { ar: 'منى مراجِعة', en: 'Mona Reviewer' },
-    appliedAt: '2026-01-05T09:00:00.000Z',
-    endedAt: '2026-01-20T09:00:00.000Z',
-    position: null,
-    branch: null,
-  };
-  const imported: ImportedApplicationDto = {
-    source: 'imported',
-    matchedBy: 'fullName',
-    certain: false,
-    record: {
-      id: 'rec-1',
-      fullName: 'ماجد حسام طاهر',
-      jobTitle: 'سائق',
-      site: 'طنطا',
-      phases: [{ phase: 'medicalCheck', result: 'rejected', text: 'مرفوض' }],
-      outcome: 'rejected',
-      rejectedAt: 'medicalCheck',
-      hiringText: null,
-      armamentText: null,
-      notes: null,
-      importedAt: '2026-12-20T09:00:00.000Z',
-    },
-  };
+    jobTitle: 'سائق',
+    site: 'طنطا',
+    phases: [{ phase: 'medicalCheck', result: 'rejected', text: 'مرفوض' }],
+    outcome: 'rejected',
+    rejectedAt: 'medicalCheck',
+    hiringText: null,
+    armamentText: null,
+    notes: null,
+    examinedOn: null,
+    fileName: 'past.xlsx',
+    importedAt: '2026-12-20T09:00:00.000Z',
+  },
+};
+
+describe('the history card', () => {
   const card = (items: ApplicationHistoryDto['items'], permissions: string[] = []): string => {
     history = { items };
     return render(<ApplicationHistoryCard applicantId="me" />, permissions);
@@ -115,38 +119,63 @@ describe('the history card', () => {
     expect(card([])).toBe('');
   });
 
-  it('names the stage that rejected them, the reason, who decided, and links the file', () => {
-    const html = card([system]);
+  it('gives each application one line — how it ended and where — and a button for the rest', () => {
+    const html = card([system, imported]);
+    expect(html).toContain(ar('pastApplications.rejectedAt', { phase: 'المقابلة الثانية' }));
+    expect(html).toContain(
+      ar('pastApplications.rejectedAt', { phase: ar('pastApplications.phase.medicalCheck') }),
+    );
+    expect(html.split(ar('pastApplications.history.details')).length - 1).toBe(2);
+    // The reason waits behind the button.
+    expect(html).not.toContain('سبب الرفض');
+  });
+
+  it('says a same-name row waits for HR, to whoever may answer', () => {
+    expect(card([imported])).not.toContain(ar('pastApplications.history.waiting'));
+    expect(card([imported], ['applicant.edit'])).toContain(ar('pastApplications.history.waiting'));
+    const confirmed = { ...imported, matchedBy: 'confirmed' as const, certain: true };
+    expect(card([confirmed], ['applicant.edit'])).not.toContain(
+      ar('pastApplications.history.waiting'),
+    );
+  });
+});
+
+describe('the details behind the button', () => {
+  it('name the stage that rejected them, the reason, who decided and when, and link the file', () => {
+    const html = render(<SystemApplicationDetails item={system} />);
     expect(html).toContain(ar('pastApplications.history.rejectedStage'));
     expect(html).toContain('المقابلة الثانية');
+    expect(html).toContain('سبب الرفض');
     expect(html).toContain('منى مراجِعة');
     expect(html).toContain(ar('pastApplications.history.when'));
-    expect(html).toContain('سبب الرفض');
     expect(html).toContain('href="/applicants/app-1"');
+    expect(
+      render(<SystemApplicationDetails item={{ ...system, applicantId: null }} />),
+    ).not.toContain('href=');
   });
 
-  it('does not link a file the reader may not open', () => {
-    expect(card([{ ...system, applicantId: null }])).not.toContain('href=');
-  });
-
-  it('puts the note written beside a rejection in the old file as its reason, and says what the file never had', () => {
-    const html = card([{ ...imported, record: { ...imported.record, notes: 'ملاحظة الرفض' } }]);
+  it('read the old file: its note as the reason, the day typed at upload, and what it never had', () => {
+    const html = render(
+      <PastRecordDetails
+        record={{ ...imported.record, notes: 'ملاحظة الرفض', examinedOn: '2026-01-01' }}
+      />,
+    );
     expect(html).toContain(ar('pastApplications.phase.medicalCheck'));
     expect(html).toContain('ملاحظة الرفض');
+    expect(html).toContain(ar('pastApplications.history.examinedOn'));
+    expect(html).toContain('2026');
     expect(html).toContain(ar('pastApplications.history.notInSheet'));
-    expect(card([imported])).toContain(ar('pastApplications.history.noReason'));
+    const bare = render(<PastRecordDetails record={imported.record} />);
+    expect(bare).toContain(ar('pastApplications.history.noReason'));
   });
 
-  it('asks whoever may edit whether a same-name row is the same person, and nobody else', () => {
-    expect(card([imported])).not.toContain(ar('pastApplications.decide.question'));
-    const html = card([imported], ['applicant.edit']);
-    expect(html).toContain(ar('pastApplications.match.fullName'));
-    expect(html).toContain(ar('pastApplications.decide.question'));
-    const confirmed = card(
-      [{ ...imported, matchedBy: 'confirmed', certain: true }],
-      ['applicant.edit'],
+  it('ask whether a same-name row is the same person, and offer to take a confirmation back', () => {
+    expect(render(<SamePersonAnswer item={imported} applicantId="me" />)).toContain(
+      ar('pastApplications.decide.question'),
     );
-    expect(confirmed).toContain(ar('pastApplications.decide.undo'));
+    expect(
+      render(<SamePersonAnswer item={{ ...imported, certain: true }} applicantId="me" />),
+    ).toContain(ar('pastApplications.decide.undo'));
   });
 });
 

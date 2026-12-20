@@ -17,6 +17,7 @@ import { Button } from '../../../../../shared/ui/Button';
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { FileUpload } from '../../../../../shared/ui/FileUpload';
 import { Spinner } from '../../../../../shared/ui/Spinner';
+import { Input } from '../../../../../shared/ui/form';
 import { UploadIcon } from '../../../../../shared/ui/icons';
 import { formatFileSize } from './file-size';
 import { ApiError } from '../../../../../shared/lib/api-client';
@@ -28,7 +29,52 @@ import {
 } from '../api/past-application-queries';
 import { Count, PastApplicationsPreview } from './PastApplicationsPreview';
 
-const SHEET_ERRORS = ['UNREADABLE', 'MISSING_SHEET', 'MISSING_HEADER', 'TOO_LARGE', 'EMPTY'];
+const SHEET_ERRORS = [
+  'UNREADABLE',
+  'MISSING_SHEET',
+  'MISSING_HEADER',
+  'TOO_LARGE',
+  'EMPTY',
+  'INVALID_DATE',
+];
+
+/** Today as `YYYY-MM-DD` in the reader's own day — the latest an examination can be. */
+const today = (): string => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+};
+
+/** The day the sheet's people were examined: one date for the whole file. */
+const ExaminedOn = ({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  disabled: boolean;
+  onChange: (day: string) => void;
+}): JSX.Element => {
+  const t = useT();
+  return (
+    <label className="block space-y-1">
+      <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
+        {t('pastApplications.upload.examinedOn')}
+      </span>
+      <Input
+        type="date"
+        dir="ltr"
+        className="w-auto"
+        max={today()}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <span className="block text-xs text-slate-500 dark:text-slate-400">
+        {t('pastApplications.upload.examinedOnHint')}
+      </span>
+    </label>
+  );
+};
 
 /** What is wrong with the sheet, when it is the sheet; any other failure in its usual words. */
 const Failure = ({ error }: { error: unknown }): JSX.Element => {
@@ -138,6 +184,7 @@ const UploadDialog = ({ onClose }: { onClose: () => void }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state) => state.locale.locale);
   const [file, setFile] = useState<File | null>(null);
+  const [examinedOn, setExaminedOn] = useState('');
   const check = usePreviewPastApplications();
   const save = useImportPastApplications();
   const preview = check.data;
@@ -150,7 +197,14 @@ const UploadDialog = ({ onClose }: { onClose: () => void }): JSX.Element => {
     setFile(chosen);
     save.reset();
     check.reset();
-    if (chosen !== null) check.mutate(chosen);
+    if (chosen !== null) check.mutate({ file: chosen, examinedOn });
+  };
+
+  // A different day changes what would be saved, so the file is checked again with it.
+  const changeDay = (day: string): void => {
+    setExaminedOn(day);
+    save.reset();
+    if (file !== null) check.mutate({ file, examinedOn: day });
   };
 
   return (
@@ -169,7 +223,7 @@ const UploadDialog = ({ onClose }: { onClose: () => void }): JSX.Element => {
             <Button
               loading={save.isPending}
               disabled={file === null || toWrite === 0}
-              onClick={() => file !== null && save.mutate(file)}
+              onClick={() => file !== null && save.mutate({ file, examinedOn })}
             >
               {toWrite === 0
                 ? t('pastApplications.upload.confirm')
@@ -189,6 +243,11 @@ const UploadDialog = ({ onClose }: { onClose: () => void }): JSX.Element => {
       ) : (
         <div className="space-y-4">
           <Steps current={preview === undefined ? 1 : 2} />
+          <ExaminedOn
+            value={examinedOn}
+            disabled={check.isPending || save.isPending}
+            onChange={changeDay}
+          />
           {file === null || preview === undefined ? (
             <>
               <p className="text-sm text-slate-600 dark:text-slate-300">

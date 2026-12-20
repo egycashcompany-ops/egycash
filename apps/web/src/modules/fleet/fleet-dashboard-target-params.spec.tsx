@@ -1170,15 +1170,26 @@ describe('/fleet/violations reads «مجهول» and the vehicle set', () => {
     expect(halves(html).drivers, 'the seeded fine is on the board').toContain('733');
   });
 
-  it('asks the drivers’ ledger for the dashboard’s YEAR only (dyear → year), shown as its chip', () => {
+  it('asks the drivers’ ledger for the dashboard’s YEAR only (dyear → year), shown in its picker', () => {
     // The figure counts the Cairo year's unpaid fines; the link must list that year, not every one.
+    // It lands in the half's own «السنة» picker («عاوز فلتر السنه عند السواقيين كمان»), which
+    // takes it off — or adds a second year — the way any pick is changed.
     const html = violationsAt('/fleet/violations?year=2026&dyear=2026&dunknown=true&dset=false', {
-      drivers: { unknownDriver: 'true', collected: false, year: 2026 },
+      drivers: { unknownDriver: 'true', collected: false, year: '2026' },
     });
     const { drivers } = halves(html);
     expect(drivers, 'the seeded fine is on the board').toContain('733');
-    expect(drivers).toContain('data-driver-year="2026"');
-    expect(source('ViolationsPage.tsx')).toContain('onYearClear={() => patch({ dyear: null })}');
+    expect(drivers).toContain('data-driver-years="2026"');
+    expect(source('ViolationsPage.tsx')).toContain(
+      'onYearsChange={(next) => patch({ dyear: writeList(next) })}',
+    );
+  });
+
+  it('asks the drivers’ ledger for SEVERAL years at once, and ignores a year that is not one', () => {
+    const html = violationsAt('/fleet/violations?dyear=2025,2026,abc', {
+      drivers: { year: '2025,2026' },
+    });
+    expect(halves(html).drivers).toContain('data-driver-years="2025,2026"');
   });
 
   it('shows «مجهول» as the drivers picker’s own chip, so it comes off the way it went on', () => {

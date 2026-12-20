@@ -11,6 +11,19 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Fleet: «إعدادات الحركة» saves with the screen's own key, and «السنة» on the drivers'
+  violations** (owner, 2026-12-20).
+  - **«إعدادات الحركة»** — whoever holds the screen's key, «إدارة قواعد الصيانة وأنواع السيارات
+    وإعدادات الحركة» (`fleetMaintenanceRule.manage`, at any scope), now edits its values: fuel
+    prices, fuel-card limits, the default branch, the printed reports' names and the on/off
+    switches. They were read-only unless the person also held the platform's `setting.edit`, which
+    opens every setting in the system. The new `PATCH /fleet/settings/values` takes only Fleet
+    keys, company-wide; the platform route stays closed to these holders. Every change is still
+    audited.
+  - **«المخالفات» — «السنة» on the drivers' half**, like the company half: several years at once.
+    `GET /fleet/violations?year=` takes a comma-separated list; one year still works. A dashboard
+    link's year now shows in this picker.
+
 - **Batches: «إرجاع إلى مسودة» for the Super Admin, the preview on the live server, «حفظ البيانات»**
   (owner, 2026-12-17).
   - **«إرجاع إلى مسودة»** on an issued batch returns it to draft so its members can be changed and

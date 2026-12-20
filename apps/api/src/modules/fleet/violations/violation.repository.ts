@@ -229,7 +229,8 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     violationTypeId?: readonly string[] | undefined;
     /** Settled or not. `false` is a real answer, so this is checked against `undefined`. */
     collected?: boolean | undefined;
-    year?: number | undefined;
+    /** The years asked about, ORed (`yearsClause`). */
+    year?: readonly number[] | undefined;
     /**
      * The FINE's day from this instant on (`$gte`) — the first instant of a calendar day, so a whole
      * day: an old-book row may be stored off midnight. A statement row has no day (`date: null`), so
@@ -281,7 +282,7 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     if (query.year !== undefined) {
       // The year filter means the same thing for BOTH shapes: vehicle rows carry it stored,
       // driver rows carry it as the year of their event date (§2.9 — no synthesized dates).
-      clauses.push(FleetViolationRepository.yearClause(query.year));
+      clauses.push(FleetViolationRepository.yearsClause(query.year));
     }
     // The fine's DAY — the register's «من / إلى» and the dashboard's period. Its own date, never
     // `filedYear`: a fine carried onto another year's statement still happened on the day it did,
@@ -307,10 +308,6 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
    */
   private static yearsClause(years: readonly number[]): QueryFilter<FleetViolationDoc> {
     return { $or: violationYearBranches(years) };
-  }
-
-  private static yearClause(year: number): QueryFilter<FleetViolationDoc> {
-    return { $or: violationYearBranches([year]) };
   }
 
   /**

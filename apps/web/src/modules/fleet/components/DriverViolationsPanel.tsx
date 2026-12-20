@@ -48,6 +48,7 @@ import {
 } from '../api/fleet-queries';
 import { SideLayer } from '../../../shared/ui/SideLayer';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
+import { offeredViolationYears } from '../lib/violation-years';
 import { FilterBar } from '../../../shared/ui/FilterBar';
 import { sortQuery, writeSorts, type TableSort } from '../lib/table-sort';
 import { FilterField } from '../../../shared/ui/FilterField';
@@ -109,8 +110,8 @@ export const DriverViolationsPanel = ({
   typeIds,
   amount,
   settled,
-  year = null,
-  onYearClear,
+  years = [],
+  onYearsChange,
   from = null,
   to = null,
   onPeriodClear,
@@ -144,12 +145,15 @@ export const DriverViolationsPanel = ({
   /** '' = both, 'true' = settled, 'false' = still outstanding. */
   settled: string;
   /**
-   * The drivers' fines of ONE year (`dyear`) — what a dashboard figure counted («على السائقين» of
-   * the Cairo year), so its link lists the same rows. This half's own narrowing, apart from the
-   * company half's years; shown as a chip and cleared with the others. `null` = every year.
+   * «السنة» on this half (`dyear`) — SEVERAL years, ORed, like the company half's picker:
+   * «عاوز فلتر السنه عند السواقيين كمان». This half's own narrowing, apart from the company half's
+   * years. A dashboard figure's link («على السائقين» of the Cairo year) arrives as one year in it, so
+   * its link lists the same rows. A fine counts in the year of its day, or the year whose statement
+   * it was carried onto — the server's rule, the one the company groups are summed by. EMPTY =
+   * every year.
    */
-  year?: number | null;
-  onYearClear?: () => void;
+  years?: readonly string[];
+  onYearsChange?: (next: string[]) => void;
   /**
    * The drivers' fines of a PERIOD by the fine's day (`dfrom` / `dto`, 'YYYY-MM-DD'): what a
    * dashboard figure counted («مخالفات السائقين في الفترة»), so its link lists the same rows — whole
@@ -206,9 +210,12 @@ export const DriverViolationsPanel = ({
     typeIds.length > 0 ||
     amount !== '' ||
     settled !== '' ||
-    year !== null ||
+    years.length > 0 ||
     from !== null ||
     to !== null;
+  // The same years the company half offers, newest first.
+  const thisYear = new Date().getFullYear();
+  const offeredYears = useMemo(() => offeredViolationYears(thisYear), [thisYear]);
   // The period chip's words: its days as the dashboard writes them («2026/11/01»), Latin digits.
   const slashed = (ymd: string): string => ymd.replace(/-/gu, '/');
   const periodWords =
@@ -361,7 +368,8 @@ export const DriverViolationsPanel = ({
         : { amount: amount.trim() }),
       ...(typeIds.length === 0 ? {} : { violationTypeId: typeIds.join(',') }),
       ...(settled === '' ? {} : { collected: settled === 'true' }),
-      ...(year === null ? {} : { year }),
+      // Several years, comma-joined — what the server's list parses (a lone year still works).
+      ...(years.length === 0 ? {} : { year: years.join(',') }),
       // The fine's day, whole days — the dashboard's period (the server reads the calendar days).
       ...(from === null ? {} : { from }),
       ...(to === null ? {} : { to }),
@@ -377,7 +385,8 @@ export const DriverViolationsPanel = ({
       typeIds,
       amount,
       settled,
-      year,
+      // The years as one string, not the array — a fresh array each render would rebuild the key.
+      years.join(','),
       from,
       to,
       writeSorts(sorts),
@@ -1176,25 +1185,30 @@ export const DriverViolationsPanel = ({
           </>
         }
       >
-        {year !== null && (
-          <FilterField
-            label={t('fleet.violations.fields.year')}
-            active
-            className="shrink-0"
-            density={TIGHT}
-          >
-            <button
-              type="button"
-              data-driver-year={year}
-              onClick={onYearClear}
-              aria-label={`${t('common.remove')} ${t('fleet.violations.fields.year')} ${year}`}
-              className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-brand-300 bg-brand-50 px-2 text-sm font-medium tabular-nums text-brand-700 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:border-brand-800 dark:bg-brand-950 dark:text-brand-300 dark:hover:bg-brand-900"
-            >
-              {year}
-              <span aria-hidden="true">×</span>
-            </button>
-          </FilterField>
-        )}
+        {/* «السنة» — FIRST, as on the company half beside it: the two bars read the same way. */}
+        <FilterField
+          label={t('fleet.violations.fields.year')}
+          active={years.length > 0}
+          className={CELL}
+          density={TIGHT}
+        >
+          <div data-driver-years={years.join(',')} className="w-full">
+            <MultiSelect
+              clearable
+              label={t('fleet.violations.fields.year')}
+              placeholder={t('common.filters.all')}
+              options={offeredYears.map((y) => ({ value: String(y), label: String(y) }))}
+              value={[...years]}
+              onChange={(next) => onYearsChange?.(next)}
+              showSelectedValues
+              chips
+              searchThreshold={0}
+              density={TIGHT}
+              fullWidth
+              className="w-full"
+            />
+          </div>
+        </FilterField>
         {(from !== null || to !== null) && (
           <FilterField
             label={t('fleet.violations.fields.period')}

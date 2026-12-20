@@ -5,6 +5,7 @@
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { buildFleetVehicleTypesRouter } from './vehicle-types';
+import { buildFleetSettingsRouter } from './settings/fleet-settings.routes';
 import { buildFleetCatalogRouter } from './catalogs';
 import { buildFleetVehiclesRouter } from './vehicles';
 import { buildFleetDashboardRouter } from './dashboard/dashboard.routes';
@@ -94,9 +95,11 @@ const maintenanceRulePermissions = declarePermissions(
   [
     {
       action: 'manage',
+      // It also saves «إعدادات الحركة»'s values (fleet-settings.service.ts), so the role editor
+      // says so — the owner ticks it to open that screen's save, not only its table.
       name: {
-        en: 'Manage maintenance rules and vehicle types',
-        ar: 'إدارة قواعد الصيانة وأنواع السيارات',
+        en: 'Manage maintenance rules, vehicle types and Fleet settings',
+        ar: 'إدارة قواعد الصيانة وأنواع السيارات وإعدادات الحركة',
       },
     },
   ],
@@ -566,6 +569,7 @@ export const fleetModule: ModuleManifest = {
     { prefix: '/fleet/go-live', router: buildFleetGoLiveRouter() },
     { prefix: '/fleet/vehicles', router: buildFleetVehiclesRouter() },
     { prefix: '/fleet/vehicle-types', router: buildFleetVehicleTypesRouter() },
+    { prefix: '/fleet/settings', router: buildFleetSettingsRouter() },
     { prefix: '/fleet/catalog-items', router: buildFleetCatalogRouter() },
     { prefix: '/fleet/drivers', router: buildFleetDriversRouter() },
     { prefix: '/fleet/availability', router: buildFleetAvailabilityRouter() },

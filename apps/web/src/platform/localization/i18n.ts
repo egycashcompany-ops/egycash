@@ -9995,7 +9995,8 @@ const en: Record<string, string> = {
   'fleet.settings.noRule': 'No rule',
   'fleet.settings.valuesTitle': 'Fleet settings',
   'fleet.settings.valuesHint': 'Organization-wide values; every change is audited by the platform.',
-  'fleet.settings.readOnlyHint': 'Read-only — editing requires the platform settings permission.',
+  'fleet.settings.readOnlyHint':
+    'Read-only — editing requires «Manage maintenance rules, vehicle types and Fleet settings».',
   'fleet.settings.saved': 'Fleet settings saved',
   'fleet.settings.keys.alarmYellowKm': 'Alarm yellow threshold (remaining km)',
   'fleet.settings.keys.alarmRedKm': 'Alarm red threshold (remaining km)',
@@ -29422,7 +29423,8 @@ const ar: Record<string, string> = {
   'fleet.settings.noRule': 'بلا قاعدة',
   'fleet.settings.valuesTitle': 'إعدادات الحركة',
   'fleet.settings.valuesHint': 'قيم على مستوى المنشأة؛ كل تغيير مسجَّل في تدقيق المنصة.',
-  'fleet.settings.readOnlyHint': 'للاطلاع فقط — التعديل يتطلب صلاحية إعدادات المنصة.',
+  'fleet.settings.readOnlyHint':
+    'للاطلاع فقط — التعديل يتطلب صلاحية «إدارة قواعد الصيانة وأنواع السيارات وإعدادات الحركة».',
   'fleet.settings.saved': 'تم حفظ إعدادات الحركة',
   'fleet.settings.keys.alarmYellowKm': 'حد الإنذار الأصفر (كم متبقية)',
   'fleet.settings.keys.alarmRedKm': 'حد الإنذار الأحمر (كم متبقية)',

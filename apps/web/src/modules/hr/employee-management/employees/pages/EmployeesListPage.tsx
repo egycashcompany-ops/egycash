@@ -81,6 +81,7 @@ const REMEMBERED_FILTERS = [
   'q',
   'status',
   'branch',
+  'opbranch',
   'dept',
   'section',
   'job',
@@ -128,6 +129,9 @@ export const EmployeesListPage = (): JSX.Element => {
   // «زود فلتر للموظفين الخارجيين» — how the person entered the registry, external among them.
   const origins = known(readList(sp, 'origin'), EMPLOYEE_ORIGINS);
   const search = sp.get('q') ?? '';
+  // «فرع التشغيل»: where the people work today, apart from the branch they are appointed to. Its own
+  // filter, outside the placement cascade — departments and sections belong to the appointment.
+  const operatingBranchIds = readList(sp, 'opbranch');
   const statuses = known(readList(sp, 'status'), EMPLOYEE_STATUSES);
   // `dept` and `section` hold GROUP keys — a company-wide department, not one branch's copy of it.
   const placement: PlacementSelection = {
@@ -214,6 +218,7 @@ export const EmployeesListPage = (): JSX.Element => {
       // A department is one record per branch, so «الأمن» company-wide is every branch copy of it:
       // the chosen groups are expanded to their ids here, narrowed to the chosen sites when any are.
       ...(placement.branchIds.length === 0 ? {} : { branchId: placement.branchIds }),
+      ...(operatingBranchIds.length === 0 ? {} : { operatingBranchId: operatingBranchIds }),
       ...(departmentIds.length === 0 ? {} : { departmentId: departmentIds }),
       ...(sectionIds.length === 0 ? {} : { sectionId: sectionIds }),
       ...(placement.jobTitleIds.length === 0 ? {} : { jobTitleId: placement.jobTitleIds }),
@@ -242,6 +247,7 @@ export const EmployeesListPage = (): JSX.Element => {
     statuses.length > 0 ||
     view !== 'employed' ||
     hasPlacementFilter(placement) ||
+    operatingBranchIds.length > 0 ||
     origins.length > 0 ||
     idCards.length > 0;
   const clearFilters = (): void =>
@@ -250,6 +256,7 @@ export const EmployeesListPage = (): JSX.Element => {
       status: null,
       view: null,
       branch: null,
+      opbranch: null,
       dept: null,
       section: null,
       job: null,
@@ -396,6 +403,12 @@ export const EmployeesListPage = (): JSX.Element => {
                 label={t('employees.columns.branch')}
                 value={placement.branchIds}
                 onChange={(branchIds) => setPlacement({ branchIds })}
+                options={branchOptions.map((b) => ({ value: b.id, label: b.name[locale] }))}
+              />
+              <MultiSelect
+                label={t('employees.columns.operatingBranch')}
+                value={operatingBranchIds}
+                onChange={(ids) => patch({ opbranch: writeList(ids) })}
                 options={branchOptions.map((b) => ({ value: b.id, label: b.name[locale] }))}
               />
               <MultiSelect

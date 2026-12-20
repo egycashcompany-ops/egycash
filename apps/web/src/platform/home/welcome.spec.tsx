@@ -59,6 +59,7 @@ const summary = (over: Partial<MyEmployeeSummaryDto> = {}): MyEmployeeSummaryDto
   jobTitle: { ar: 'محاسب أول', en: 'Senior Accountant' },
   department: { ar: 'الإدارة المالية', en: 'Finance' },
   branch: { ar: 'الفرع الرئيسي', en: 'Head Office' },
+  operatingBranch: null,
   ...over,
 });
 

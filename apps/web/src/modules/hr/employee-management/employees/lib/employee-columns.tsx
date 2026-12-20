@@ -24,6 +24,7 @@ export const EMPLOYEE_COLUMN_ORDER = [
   'code',
   'name',
   'branch',
+  'operatingBranch',
   'department',
   'section',
   'jobTitle',
@@ -60,6 +61,17 @@ export const employeeColumns = (
     key: 'branch',
     header: t('employees.columns.branch'),
     render: (e) => unitName(e.placement.branch, locale),
+  },
+  {
+    // «فرع التشغيل»: named only while it differs from the appointment branch beside it.
+    key: 'operatingBranch',
+    header: t('employees.columns.operatingBranch'),
+    render: (e) =>
+      e.placement.operatingBranch === null || e.placement.operatingBranch.id === e.employment.branchId ? (
+        <span className="text-slate-400">{t('employees.placement.sameAsAppointment')}</span>
+      ) : (
+        unitName(e.placement.operatingBranch, locale)
+      ),
   },
   {
     key: 'department',

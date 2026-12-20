@@ -67,7 +67,8 @@ const myMonthKeys = (feature: string, now: number): QueryKey[] =>
 /** Entry 3: the narrow summary card (`/hr/employees/me/summary`): no national ID, contact or pay. */
 const MY_SUMMARY: OfflineRead = {
   id: 'hr.mySummary',
-  shapeVersion: 1,
+  // 2: `operatingBranch` («فرع التشغيل») joined the card.
+  shapeVersion: 2,
   matches: exactly(['hr', 'employees', 'me', 'summary']),
   prefetch: (client) => fetchForCopy(client, myEmployeeSummaryQuery()),
 };

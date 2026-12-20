@@ -1,11 +1,13 @@
 // The world of the branch-confinement matrix (fleet-module-design.md, «Every Fleet screen by the
-// reader's branch»): two branches with the same records in each, and three readers of them.
+// reader's branch»): two branches with the same records in each, and the readers of them.
 //
-//   ORG     every Fleet key at organization scope — sees both branches.
-//   BRANCH  every Fleet key at BRANCH scope, placed in branch A — reaches A only.
-//   DEPT    every Fleet key over the «الحركة» copy of branch B, placed in no branch (the one
-//           department-copy delegation production carries) — reaches the WHOLE of B (A6), so its
-//           records are drawn on a B driver who sits in ANOTHER department of B.
+//   ORG       every Fleet key at organization scope — sees both branches.
+//   BRANCH    every Fleet key at BRANCH scope, placed in branch A — reaches A only.
+//   DEPT      every Fleet key delegated over the «الحركة» copy of branch B, placed in no branch
+//             (the one department-copy delegation production carries) — reaches the WHOLE of B
+//             (A6), so its records are drawn on a B driver who sits in ANOTHER department of B.
+//   DEPT_ROLE the same reach through a department-scope ROLE over the catalog in B.
+//   MIXED     a branch role at home in A beside the same delegation in B — reaches A and B.
 //
 // Every side holds one record of every kind the Fleet screens list: cars, drivers, readings, visits,
 // accidents (one with a transfer), statements and fines, notices, receipts, dealership invoices,
@@ -74,7 +76,14 @@ export interface SideFixtures {
 
 export interface ConfinementWorld {
   app: Express;
-  tokens: { admin: string; org: string; branch: string; dept: string };
+  tokens: {
+    admin: string;
+    org: string;
+    branch: string;
+    dept: string;
+    deptRole: string;
+    mixed: string;
+  };
   A: SideFixtures;
   B: SideFixtures;
   MISSING: SideFixtures;
@@ -82,6 +91,17 @@ export interface ConfinementWorld {
   carlessFuelCardId: string;
   /** A driver fine committed on B's car, carried onto A's statement: B's (A1). */
   carriedFineId: string;
+  /**
+   * A notice on A's car naming B's driver (who has a licence scan on file): its «من السجل» driver
+   * licence is the registry's only for a reader whose `fleetDriver.view` reaches B.
+   */
+  crossNoticeId: string;
+  /** A request as the super administrator — to set up and to read back what a spec changed. */
+  asAdmin: (
+    method: 'get' | 'post' | 'patch' | 'put' | 'delete',
+    path: string,
+    body?: object,
+  ) => request.Test;
   refs: {
     typeId: string;
     workshopId: string;
@@ -101,6 +121,10 @@ const YEAR = 2026;
 
 let replSet: MongoMemoryReplSet | null = null;
 let counter = 0;
+
+/** A number spelled in Arabic letters — an HR name takes Arabic letters only, never a digit. */
+const lettersOf = (n: number): string =>
+  [...String(n)].map((digit) => 'ابتثجحخدذر'.charAt(Number(digit))).join('');
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -130,12 +154,16 @@ export const stringsIn = (value: unknown, into = new Set<string>()): Set<string>
 export const failureOf = (res: request.Response): unknown => {
   const body = res.body as { error?: Record<string, unknown> };
   if (body.error === undefined) return res.body;
-  const { requestId: _requestId, ...error } = body.error;
+  const error = { ...body.error };
+  delete error.requestId;
   return { ...body, error };
 };
 
 /** The version a record carries now, read from its own row (0 for a record nothing has). */
-export const versionOf = async (model: { collection: { name: string } }, id: string): Promise<number> => {
+export const versionOf = async (
+  model: { collection: { name: string } },
+  id: string,
+): Promise<number> => {
   const doc = await mongoose.connection
     .collection<{ __v?: number }>(model.collection.name)
     .findOne({ _id: new Types.ObjectId(id) });
@@ -172,7 +200,7 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
   };
   // Signed directly: `buildAuthContext` resolves the grants LIVE from the roles, so the token
   // proves nothing by itself, and the login's rate limit is not spent on fixtures.
-  const tokenFor = (userId: string): Promise<string> =>
+  const tokenFor = (userId: string): string =>
     authService.signAccessToken(userId, new Types.ObjectId().toString(), 0);
 
   const adminId = await mkUser('confinement-admin@ecms.local');
@@ -193,7 +221,7 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
     scope: 'organization',
     value: false,
   });
-  const admin = await tokenFor(adminId);
+  const admin = tokenFor(adminId);
 
   const send = (method: 'post' | 'patch' | 'put' | 'delete', path: string, body: object = {}) =>
     request(app)[method](`/api/v1${path}`).set('Authorization', `Bearer ${admin}`).send(body);
@@ -207,16 +235,57 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
   };
 
   // ── the organisation ──────────────────────────────────────────────────────────────────────
-  const branchA = (await made(send('post', '/platform/branches', { code: '81', name: { ar: 'فرع الاختبار أ', en: 'Test branch A' } }))).id;
-  const branchB = (await made(send('post', '/platform/branches', { code: '82', name: { ar: 'فرع الاختبار ب', en: 'Test branch B' } }))).id;
-  const fleetCatalog = (
-    await made(send('post', '/platform/department-catalog', { code: 'CNF-FLT', name: { ar: 'الحركة', en: 'Fleet' } }))
+  const branchA = (
+    await made(
+      send('post', '/platform/branches', {
+        code: '81',
+        name: { ar: 'فرع الاختبار أ', en: 'Test branch A' },
+      }),
+    )
   ).id;
-  const fleetA = (await made(send('post', '/platform/departments', { code: 'CNF-FLT-A', branchId: branchA, catalogId: fleetCatalog }))).id;
-  await made(send('post', '/platform/departments', { code: 'CNF-FLT-B', branchId: branchB, catalogId: fleetCatalog }));
+  const branchB = (
+    await made(
+      send('post', '/platform/branches', {
+        code: '82',
+        name: { ar: 'فرع الاختبار ب', en: 'Test branch B' },
+      }),
+    )
+  ).id;
+  const fleetCatalog = (
+    await made(
+      send('post', '/platform/department-catalog', {
+        code: 'CNF-FLT',
+        name: { ar: 'الحركة', en: 'Fleet' },
+      }),
+    )
+  ).id;
+  const fleetA = (
+    await made(
+      send('post', '/platform/departments', {
+        code: 'CNF-FLT-A',
+        branchId: branchA,
+        catalogId: fleetCatalog,
+      }),
+    )
+  ).id;
+  const fleetB = (
+    await made(
+      send('post', '/platform/departments', {
+        code: 'CNF-FLT-B',
+        branchId: branchB,
+        catalogId: fleetCatalog,
+      }),
+    )
+  ).id;
   // B's drivers sit OUTSIDE «الحركة»: the department copy reaches the whole branch (A6).
   const opsB = (
-    await made(send('post', '/platform/departments', { code: 'CNF-OPS-B', name: { ar: 'التشغيل', en: 'Operations' }, branchId: branchB }))
+    await made(
+      send('post', '/platform/departments', {
+        code: 'CNF-OPS-B',
+        name: { ar: 'التشغيل', en: 'Operations' },
+        branchId: branchB,
+      }),
+    )
   ).id;
   const jobTitleId = (
     await made(
@@ -229,7 +298,7 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
     )
   ).id;
 
-  // ── the three readers ─────────────────────────────────────────────────────────────────────
+  // ── the readers ───────────────────────────────────────────────────────────────────────────
   const fleetKeys = fleetPermissions.map((p) => p.key);
   const fleetRole = String(
     (
@@ -239,14 +308,28 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
       )
     )._id,
   );
+  /** A per-unit grant (ADR-032) over B's «الحركة» copy — the shape production's one copy has. */
+  const delegateFleetCopyOfB = async (userId: string): Promise<void> => {
+    await made(
+      request(app)
+        .put(`/api/v1/platform/delegations/users/${userId}/grants`)
+        .set('Authorization', `Bearer ${admin}`)
+        .send({ branchId: branchB, departmentId: fleetB, permissionKeys: fleetKeys }),
+      200,
+    );
+  };
   const orgId = await mkUser('confinement-org@ecms.local');
   await rbacService.ensureAssignment(orgId, fleetRole, 'organization');
   const branchUserId = await mkUser('confinement-branch@ecms.local', branchA);
   await rbacService.ensureAssignment(branchUserId, fleetRole, 'branch');
+  // DEPT — the production shape: a delegated grant over B's «الحركة» copy, placed in no branch.
   const deptId = await mkUser('confinement-dept@ecms.local');
+  await delegateFleetCopyOfB(deptId);
+  // DEPT_ROLE — the same reach through a department-scope ROLE over the catalog in B.
+  const deptRoleId = await mkUser('confinement-dept-role@ecms.local');
   await rbacService.assignRole(
     {
-      userId: deptId,
+      userId: deptRoleId,
       roleId: fleetRole,
       scope: 'department',
       departmentCatalogId: fleetCatalog,
@@ -254,11 +337,18 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
     },
     adminId,
   );
+  // MIXED — a branch role at home in A AND the copy in B: the merged scope is `branch`, and the
+  // copy's branch must not fall out with the merge (A6).
+  const mixedId = await mkUser('confinement-mixed@ecms.local', branchA);
+  await rbacService.ensureAssignment(mixedId, fleetRole, 'branch');
+  await delegateFleetCopyOfB(mixedId);
   const tokens = {
     admin,
-    org: await tokenFor(orgId),
-    branch: await tokenFor(branchUserId),
-    dept: await tokenFor(deptId),
+    org: tokenFor(orgId),
+    branch: tokenFor(branchUserId),
+    dept: tokenFor(deptId),
+    deptRole: tokenFor(deptRoleId),
+    mixed: tokenFor(mixedId),
   };
 
   // ── the catalogs ──────────────────────────────────────────────────────────────────────────
@@ -269,17 +359,28 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
       .set('Authorization', `Bearer ${admin}`);
     const seeded = data<FleetCatalogItemDto[]>(list).find((item) => item.name.ar === ar);
     if (seeded !== undefined) return seeded.id;
-    return (await made(send('post', '/fleet/catalog-items', { kind, name: { ar, en: ar }, ...extra }))).id;
+    return (
+      await made(send('post', '/fleet/catalog-items', { kind, name: { ar, en: ar }, ...extra }))
+    ).id;
   };
   const typeId = (
-    await made(send('post', '/fleet/vehicle-types', { name: { ar: 'مصفحة اختبار', en: 'Test armoured' }, maintenanceIntervalKm: 10_000 }))
+    await made(
+      send('post', '/fleet/vehicle-types', {
+        name: { ar: 'مصفحة اختبار', en: 'Test armoured' },
+        maintenanceIntervalKm: 10_000,
+      }),
+    )
   ).id;
   const refs = {
     typeId,
     workshopId: await catalog('workshop', 'ورشة الاختبار'),
     workTypeId: await catalog('workType', 'صيانة دورية اختبار'),
-    companyViolationTypeId: await catalog('violationType', 'رسوم اختبار', { violationSide: 'company' }),
-    driverViolationTypeId: await catalog('violationType', 'سرعة اختبار', { violationSide: 'driver' }),
+    companyViolationTypeId: await catalog('violationType', 'رسوم اختبار', {
+      violationSide: 'company',
+    }),
+    driverViolationTypeId: await catalog('violationType', 'سرعة اختبار', {
+      violationSide: 'driver',
+    }),
     dutyId: await catalog('extraShiftDuty', 'احتياطي'),
   };
 
@@ -290,7 +391,11 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
       await made(
         send('post', '/hr/employees/direct', {
           personal: {
-            identity: { fullNameAr: `سائق تجربة ${counter}`, nationalId: nextNationalId(), nationality: 'Egyptian' },
+            identity: {
+              fullNameAr: `سائق تجربة ${lettersOf(counter)}`,
+              nationalId: nextNationalId(),
+              nationality: 'Egyptian',
+            },
             contact: { primaryPhone: `015${String(60_000_000 + counter).padStart(8, '0')}` },
             experience: [],
             drivingLicenses: [],
@@ -331,6 +436,8 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
     return made(
       send('post', '/fleet/fuel-cards', {
         vehicleId,
+        // A card on no car is named by its label (the travel cards, the spare).
+        ...(vehicleId === null ? { label: 'اسبير' } : {}),
         company: 'wataniya',
         name: 'كارت اختبار',
         number: `9900 77${counter} ${2000 + counter}`,
@@ -360,7 +467,9 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
     );
     await made(attach(`/fleet/drivers/${profile.id}/license-image`), 200);
 
-    const odometer = await made(send('post', '/fleet/odometer', { vehicleId: car.id, date: '2026-12-01', reading: 1000 }));
+    const odometer = await made(
+      send('post', '/fleet/odometer', { vehicleId: car.id, date: '2026-12-01', reading: 1000 }),
+    );
     const visit = await made(
       send('post', '/fleet/maintenance', {
         vehicleId: car.id,
@@ -378,11 +487,15 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
       amountCollected: 0,
       paidAmount: 300,
     };
-    const accident = await made(send('post', '/fleet/accidents', { vehicleId: car.id, ...accidentBody }));
+    const accident = await made(
+      send('post', '/fleet/accidents', { vehicleId: car.id, ...accidentBody }),
+    );
+    // The receiving file is in deficit (paid more than it cost): a take only ever fills a negative.
     const taking = await made(
       send('post', '/fleet/accidents', {
         vehicleId: spare.id,
         ...accidentBody,
+        paidAmount: 1300,
         transfer: { fromVehicleIds: [car.id], amount: 100 },
       }),
     );
@@ -409,11 +522,21 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
       }),
     );
     const notice = await made(
-      send('post', '/fleet/notices', { template: 'deltaInsurance', values: { driverName: 'سائق' }, vehicleId: car.id }),
+      send('post', '/fleet/notices', {
+        template: 'deltaInsurance',
+        values: { driverName: 'سائق' },
+        vehicleId: car.id,
+      }),
     );
     await made(attach(`/fleet/notices/${notice.id}/images/notice`), 200);
     const receipt = await made(
-      send('post', '/fleet/receipts', { date: '2026-12-04', vehicleId: car.id, kind: 'wash', amount: 50, driverName: 'سائق' }),
+      send('post', '/fleet/receipts', {
+        date: '2026-12-04',
+        vehicleId: car.id,
+        kind: 'wash',
+        amount: 50,
+        driverName: 'سائق',
+      }),
     );
     await made(attach(`/fleet/receipts/${receipt.id}/image`), 200);
     const [invoice] = await FleetDealershipInvoiceModel.create([
@@ -434,8 +557,15 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
       send('patch', `/fleet/fuel-cards/${card.id}/request`, { amount: 500, version: card.version }),
       200,
     );
-    await made(send('post', `/fleet/fuel-cards/${card.id}/approve`, { version: asked.version }), 200);
-    const movement = await FleetFuelCardMovementModel.findOne({ cardId: new Types.ObjectId(card.id) }).lean().exec();
+    await made(
+      send('post', `/fleet/fuel-cards/${card.id}/approve`, { version: asked.version }),
+      200,
+    );
+    const movement = await FleetFuelCardMovementModel.findOne({
+      cardId: new Types.ObjectId(card.id),
+    })
+      .lean()
+      .exec();
     expect(movement).not.toBeNull();
     await made(
       request(app)
@@ -446,12 +576,25 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
       200,
     );
     const pending = await mkCard(spare.id);
-    await made(send('patch', `/fleet/fuel-cards/${pending.id}/request`, { amount: 200, version: pending.version }), 200);
+    await made(
+      send('patch', `/fleet/fuel-cards/${pending.id}/request`, {
+        amount: 200,
+        version: pending.version,
+      }),
+      200,
+    );
 
     const away = await made(
-      send('post', '/fleet/availability', { employeeId, from: '2026-12-08', to: '2026-12-08', reason: 'مأمورية' }),
+      send('post', '/fleet/availability', {
+        employeeId,
+        from: '2026-12-08',
+        to: '2026-12-08',
+        reason: 'مأمورية',
+      }),
     );
-    const extra = await made(send('post', '/fleet/driver-extras', { employeeId, date: '2026-12-09', dutyId: refs.dutyId }));
+    const extra = await made(
+      send('post', '/fleet/driver-extras', { employeeId, date: '2026-12-09', dutyId: refs.dutyId }),
+    );
 
     return {
       branchId,
@@ -492,7 +635,23 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
       amount: 45,
     }),
   );
-  await made(send('patch', '/fleet/violations/move', { ids: [carried.id], vehicleId: A.vehicleId, filedYear: YEAR }), 200);
+  await made(
+    send('patch', '/fleet/violations/move', {
+      ids: [carried.id],
+      vehicleId: A.vehicleId,
+      filedYear: YEAR,
+    }),
+    200,
+  );
+
+  const crossNotice = await made(
+    send('post', '/fleet/notices', {
+      template: 'deltaInsurance',
+      values: { driverName: 'سائق' },
+      vehicleId: A.vehicleId,
+      driverEmployeeId: B.employeeId,
+    }),
+  );
 
   const fresh = (): string => new Types.ObjectId().toString();
   const MISSING: SideFixtures = {
@@ -520,7 +679,22 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
     driverExtraId: fresh(),
   };
 
-  return { app, tokens, A, B, MISSING, carlessFuelCardId, carriedFineId: carried.id, refs, year: YEAR };
+  return {
+    app,
+    tokens,
+    A,
+    B,
+    MISSING,
+    carlessFuelCardId,
+    carriedFineId: carried.id,
+    crossNoticeId: crossNotice.id,
+    asAdmin: (method, path, body) => {
+      const req = request(app)[method](`/api/v1${path}`).set('Authorization', `Bearer ${admin}`);
+      return body === undefined ? req : req.send(body);
+    },
+    refs,
+    year: YEAR,
+  };
 };
 
 export const closeConfinementWorld = async (): Promise<void> => {

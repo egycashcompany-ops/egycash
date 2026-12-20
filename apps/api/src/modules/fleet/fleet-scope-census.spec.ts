@@ -21,6 +21,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Router } from 'express';
 import { describe, expect, it, vi } from 'vitest';
+import type * as WebModule from '../../platform/web';
 
 type Gate = { keys: readonly string[]; any: boolean };
 type Fn = (...args: never[]) => unknown;
@@ -35,7 +36,7 @@ vi.mock('../../platform/rbac', async (importOriginal) => ({
 }));
 
 vi.mock('../../platform/web', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../platform/web')>();
+  const real = await importOriginal<typeof WebModule>();
   return {
     ...real,
     asyncHandler: (fn: Parameters<typeof real.asyncHandler>[0]) =>

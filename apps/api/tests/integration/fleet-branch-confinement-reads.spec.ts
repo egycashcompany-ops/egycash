@@ -39,7 +39,7 @@ beforeEach(async () => {
   await getCache().delByPrefix('rl:');
 });
 
-type Actor = 'org' | 'branch' | 'dept';
+type Actor = 'org' | 'branch' | 'dept' | 'deptRole' | 'mixed';
 type Query = Record<string, string | number>;
 
 const get = (actor: Actor, path: string, query: Query = {}, activeBranch?: string) => {
@@ -60,7 +60,9 @@ const okBody = async (res: request.Test | Promise<request.Response>): Promise<un
 const rowsOf = (body: unknown): unknown[] => {
   const payload = (body as { data: unknown }).data;
   if (Array.isArray(payload)) return payload;
-  const rows = (payload as { rows?: unknown; items?: unknown } | null)?.rows ?? (payload as { items?: unknown } | null)?.items;
+  const rows =
+    (payload as { rows?: unknown; items?: unknown } | null)?.rows ??
+    (payload as { items?: unknown } | null)?.items;
   return Array.isArray(rows) ? rows : [];
 };
 
@@ -78,6 +80,8 @@ interface BoardCase {
   orgOnly?: () => string[];
   /** Strings that belong to B though they sit on A's rows (A1). */
   ofB?: () => string[];
+  /** What may differ between the readers on the same row (a flag the reader's reach decides). */
+  normalise?: (body: unknown) => unknown;
 }
 
 const BOARDS: BoardCase[] = [
@@ -111,6 +115,19 @@ const BOARDS: BoardCase[] = [
     path: '/fleet/notices',
     markers: (s) => [s.noticeId],
     sameAsFilter: true,
+    // The notice on A's car naming B's driver offers B's licence scan to a reader of B's drivers
+    // only — its own case below; the rows are otherwise the same.
+    normalise: (body) => {
+      const page = body as { data: { id: string }[] };
+      return {
+        ...page,
+        data: page.data.map((row) =>
+          row.id === w.crossNoticeId
+            ? { ...row, driverLicense: '—', driverLicenseOnFile: '—' }
+            : row,
+        ),
+      };
+    },
   },
   {
     route: 'GET /fleet/odometer',
@@ -148,20 +165,17 @@ const BOARDS: BoardCase[] = [
     markers: (s) => [s.employeeId, s.bareEmployeeId],
   },
   {
-    route: 'GET /fleet/people',
-    path: '/fleet/people',
-    markers: (s) => [s.employeeId, s.bareEmployeeId],
-  },
-  {
     route: 'GET /fleet/driver-extras/summary',
     path: '/fleet/driver-extras/summary',
     query: PERIOD,
     markers: (s) => [s.employeeId],
   },
   {
+    // The cars with money left to give only («السيارات اللى المبلغ المتبقى بالموجب بس»): the
+    // spare car's file is in deficit, so it is in nobody's list.
     route: 'GET /fleet/accidents/car-balances',
     path: '/fleet/accidents/car-balances',
-    markers: (s) => [s.vehicleId, s.spareVehicleId],
+    markers: (s) => [s.vehicleId],
   },
   {
     route: 'GET /fleet/maintenance/alarms',
@@ -203,23 +217,35 @@ interface RecordCase {
   request: (actor: Actor, side: SideFixtures) => request.Test;
 }
 
-const at = (path: string, query: Query = {}) => (actor: Actor) => get(actor, path, query);
+const at =
+  (path: string, query: Query = {}) =>
+  (actor: Actor) =>
+    get(actor, path, query);
 const RECORDS: RecordCase[] = [
   {
     route: 'GET /fleet/accidents/transfers',
     request: (actor, s) => at('/fleet/accidents/transfers', { vehicleId: s.vehicleId })(actor),
   },
-  { route: 'GET /fleet/dealership/:id', request: (actor, s) => at(`/fleet/dealership/${s.dealershipId}`)(actor) },
+  {
+    route: 'GET /fleet/dealership/:id',
+    request: (actor, s) => at(`/fleet/dealership/${s.dealershipId}`)(actor),
+  },
   {
     route: 'GET /fleet/dealership/:id/image',
     request: (actor, s) => at(`/fleet/dealership/${s.dealershipId}/image`)(actor),
   },
-  { route: 'GET /fleet/drivers/:id', request: (actor, s) => at(`/fleet/drivers/${s.driverProfileId}`)(actor) },
+  {
+    route: 'GET /fleet/drivers/:id',
+    request: (actor, s) => at(`/fleet/drivers/${s.driverProfileId}`)(actor),
+  },
   {
     route: 'GET /fleet/drivers/:id/license-image',
     request: (actor, s) => at(`/fleet/drivers/${s.driverProfileId}/license-image`)(actor),
   },
-  { route: 'GET /fleet/fuel-cards/:id', request: (actor, s) => at(`/fleet/fuel-cards/${s.fuelCardId}`)(actor) },
+  {
+    route: 'GET /fleet/fuel-cards/:id',
+    request: (actor, s) => at(`/fleet/fuel-cards/${s.fuelCardId}`)(actor),
+  },
   {
     route: 'GET /fleet/fuel-cards/:id/image',
     request: (actor, s) => at(`/fleet/fuel-cards/${s.fuelCardId}/image`)(actor),
@@ -239,22 +265,31 @@ const RECORDS: RecordCase[] = [
   {
     route: 'GET /fleet/maintenance/odometer-bracket',
     request: (actor, s) =>
-      at('/fleet/maintenance/odometer-bracket', { vehicleId: s.vehicleId, on: '2026-12-10' })(actor),
+      at('/fleet/maintenance/odometer-bracket', { vehicleId: s.vehicleId, on: '2026-12-10' })(
+        actor,
+      ),
   },
-  { route: 'GET /fleet/notices/:id', request: (actor, s) => at(`/fleet/notices/${s.noticeId}`)(actor) },
+  {
+    route: 'GET /fleet/notices/:id',
+    request: (actor, s) => at(`/fleet/notices/${s.noticeId}`)(actor),
+  },
   {
     route: 'GET /fleet/notices/:id/images/:kind',
     request: (actor, s) => at(`/fleet/notices/${s.noticeId}/images/notice`)(actor),
   },
   {
     route: 'GET /fleet/odometer/bracket',
-    request: (actor, s) => at('/fleet/odometer/bracket', { vehicleId: s.vehicleId, on: '2026-12-10' })(actor),
+    request: (actor, s) =>
+      at('/fleet/odometer/bracket', { vehicleId: s.vehicleId, on: '2026-12-10' })(actor),
   },
   {
     route: 'GET /fleet/odometer/expected',
     request: (actor, s) => at('/fleet/odometer/expected', { vehicleId: s.vehicleId })(actor),
   },
-  { route: 'GET /fleet/receipts/:id', request: (actor, s) => at(`/fleet/receipts/${s.receiptId}`)(actor) },
+  {
+    route: 'GET /fleet/receipts/:id',
+    request: (actor, s) => at(`/fleet/receipts/${s.receiptId}`)(actor),
+  },
   {
     route: 'GET /fleet/receipts/:id/image',
     request: (actor, s) => at(`/fleet/receipts/${s.receiptId}/image`)(actor),
@@ -264,11 +299,16 @@ const RECORDS: RecordCase[] = [
 /** A file answer is the bytes (200) or the redirect to them (302). */
 const SERVED = [200, 302];
 
+/** The driver lookup every Fleet screen names people from — its own case below (A5). */
+const PEOPLE = 'GET /fleet/people';
+
 describe('the read matrix covers every newly confined read', () => {
   it('lists each GET route of the plan exactly once', () => {
-    const covered = [...BOARDS, ...SUMMARIES, ...RECORDS].map((c) => c.route);
+    const covered = [...BOARDS, ...SUMMARIES, ...RECORDS].map((c) => c.route).concat(PEOPLE);
     expect(new Set(covered).size, 'a route listed twice').toBe(covered.length);
-    expect([...covered].sort()).toEqual(NEWLY_CONFINED_ROUTES.filter((r) => r.startsWith('GET ')).sort());
+    expect([...covered].sort()).toEqual(
+      NEWLY_CONFINED_ROUTES.filter((r) => r.startsWith('GET ')).sort(),
+    );
   });
 });
 
@@ -284,23 +324,44 @@ describe('a board shows the reader his branch, and nothing of another', () => {
       const b = [...c.markers(w.B), ...(c.ofB?.() ?? [])];
       const orgOnly = c.orgOnly?.() ?? [];
 
-      for (const id of [...a, ...b, ...orgOnly]) expect(org.has(id), `org-wide reader sees ${id}`).toBe(true);
+      for (const id of [...a, ...b, ...orgOnly])
+        expect(org.has(id), `org-wide reader sees ${id}`).toBe(true);
       for (const id of a) expect(branch.has(id), `branch reader sees A's ${id}`).toBe(true);
-      for (const id of [...b, ...orgOnly]) expect(branch.has(id), `branch reader sees ${id}`).toBe(false);
+      for (const id of [...b, ...orgOnly])
+        expect(branch.has(id), `branch reader sees ${id}`).toBe(false);
       for (const id of b) expect(dept.has(id), `department-copy reader sees B's ${id}`).toBe(true);
-      for (const id of [...a, ...orgOnly]) expect(dept.has(id), `department-copy reader sees ${id}`).toBe(false);
+      for (const id of [...a, ...orgOnly])
+        expect(dept.has(id), `department-copy reader sees ${id}`).toBe(false);
+
+      // A6 — the same copy through a department-scope ROLE reaches the same branch; a branch role
+      // at home beside the copy reaches both (the merge keeps `branch`, the copy's branch stays).
+      const deptRole = await seen('deptRole');
+      for (const id of b)
+        expect(deptRole.has(id), `department-role reader sees B's ${id}`).toBe(true);
+      for (const id of [...a, ...orgOnly])
+        expect(deptRole.has(id), `department-role reader sees ${id}`).toBe(false);
+      const mixed = await seen('mixed');
+      for (const id of [...a, ...b])
+        expect(mixed.has(id), `branch+copy reader sees ${id}`).toBe(true);
+      for (const id of orgOnly) expect(mixed.has(id), `branch+copy reader sees ${id}`).toBe(false);
 
       // A4 — the top bar narrows the org-wide reader the same way.
       const narrowed = await seen('org', {}, w.A.branchId);
       for (const id of a) expect(narrowed.has(id)).toBe(true);
-      for (const id of [...b, ...orgOnly]) expect(narrowed.has(id), `top bar A shows ${id}`).toBe(false);
+      for (const id of [...b, ...orgOnly])
+        expect(narrowed.has(id), `top bar A shows ${id}`).toBe(false);
 
       if (c.sameAsFilter === true) {
+        const same = c.normalise ?? ((body: unknown) => body);
         const filtered = await okBody(get('org', c.path, { ...c.query, branchIds: w.A.branchId }));
-        expect(await okBody(get('branch', c.path, c.query))).toEqual(filtered);
+        expect(same(await okBody(get('branch', c.path, c.query)))).toEqual(same(filtered));
         // A filter outside the reader's reach is an empty page, never the other branch (A3).
-        expect(rowsOf(await okBody(get('branch', c.path, { ...c.query, branchIds: w.B.branchId })))).toEqual([]);
-        expect(rowsOf(await okBody(get('dept', c.path, { ...c.query, branchIds: w.A.branchId })))).toEqual([]);
+        expect(
+          rowsOf(await okBody(get('branch', c.path, { ...c.query, branchIds: w.B.branchId }))),
+        ).toEqual([]);
+        expect(
+          rowsOf(await okBody(get('dept', c.path, { ...c.query, branchIds: w.A.branchId }))),
+        ).toEqual([]);
       }
     });
   }
@@ -309,7 +370,8 @@ describe('a board shows the reader his branch, and nothing of another', () => {
 describe("a summary counts the reader's branch: the org-wide figures filtered to it", () => {
   for (const c of SUMMARIES) {
     it(c.route, async () => {
-      const figures = (actor: Actor, query: Query = {}) => okBody(get(actor, c.path, { ...c.query, ...query }));
+      const figures = (actor: Actor, query: Query = {}) =>
+        okBody(get(actor, c.path, { ...c.query, ...query }));
       const ofA = await figures('org', { branchIds: w.A.branchId });
       const ofB = await figures('org', { branchIds: w.B.branchId });
       const whole = await figures('org');
@@ -351,7 +413,157 @@ describe("one record: A's answers, B's is a 404 that reads like a missing id", (
     for (const actor of ['branch', 'dept'] as const) {
       const res = await get(actor, path);
       expect(res.status).toBe(404);
-      expect(failureOf(res)).toEqual(failureOf(await get(actor, `/fleet/fuel-cards/${w.MISSING.fuelCardId}`)));
+      expect(failureOf(res)).toEqual(
+        failureOf(await get(actor, `/fleet/fuel-cards/${w.MISSING.fuelCardId}`)),
+      );
     }
   });
+});
+
+// ── «/fleet/people»: names for everyone, personal facts inside the reach (A5) ─────────────────
+
+interface Person {
+  employeeId: string;
+  fullNameAr: string;
+  branchId: string | null;
+  phone: string | null;
+  address: string | null;
+  governorate: string | null;
+  hiredAt: string | null;
+}
+
+describe(`${PEOPLE} — another branch's driver keeps his name; his facts stay in his branch (A5)`, () => {
+  const people = async (actor: Actor, active?: string): Promise<Map<string, Person>> => {
+    const body = await okBody(get(actor, '/fleet/people', {}, active));
+    return new Map((body as { data: Person[] }).data.map((p) => [p.employeeId, p]));
+  };
+  const facts = (p: Person | undefined) => [p?.phone, p?.hiredAt];
+
+  it('lists every driver by name and branch, and sends phone / hire date for the reach only', async () => {
+    const org = await people('org');
+    const ids = [w.A.employeeId, w.A.bareEmployeeId, w.B.employeeId, w.B.bareEmployeeId];
+    for (const id of ids) {
+      expect(org.get(id)?.fullNameAr, `org-wide reader names ${id}`).toBeTruthy();
+      expect(facts(org.get(id)).every((f) => f !== null)).toBe(true);
+    }
+
+    // The branch reader: A's drivers whole, B's by name and branch only — the browser offers
+    // his pickers the drivers whose `branchId` he reaches, and still names a B driver on a row.
+    const branch = await people('branch');
+    for (const id of [w.A.employeeId, w.A.bareEmployeeId]) {
+      expect(branch.get(id)?.branchId).toBe(w.A.branchId);
+      expect(
+        facts(branch.get(id)).every((f) => f !== null),
+        `A's ${id} has his facts`,
+      ).toBe(true);
+    }
+    for (const id of [w.B.employeeId, w.B.bareEmployeeId]) {
+      const other = branch.get(id);
+      expect(other?.fullNameAr, `B's ${id} keeps his name`).toBe(org.get(id)?.fullNameAr);
+      expect(other?.branchId, 'and his branch, for the pickers to filter on').toBe(w.B.branchId);
+      expect([other?.phone, other?.address, other?.governorate, other?.hiredAt]).toEqual([
+        null,
+        null,
+        null,
+        null,
+      ]);
+    }
+
+    // The department-copy reader: the mirror image (A6 — the whole of B).
+    const dept = await people('dept');
+    expect(facts(dept.get(w.B.bareEmployeeId)).every((f) => f !== null)).toBe(true);
+    expect(facts(dept.get(w.A.employeeId))).toEqual([null, null]);
+
+    // The top bar narrows the org-wide reader's facts the same way (A4).
+    const narrowed = await people('org', w.A.branchId);
+    expect(facts(narrowed.get(w.A.employeeId)).every((f) => f !== null)).toBe(true);
+    expect(facts(narrowed.get(w.B.employeeId))).toEqual([null, null]);
+  });
+});
+
+// ── A notice's «من السجل» licence follows the registry's branch rule ─────────────────────────
+
+describe("a notice on A's car naming B's driver does not lend B's licence scan", () => {
+  type Notice = { driverLicense: string | null; driverLicenseOnFile: boolean };
+  const notice = async (actor: Actor): Promise<Notice> =>
+    (
+      (await okBody(get(actor, `/fleet/notices/${w.crossNoticeId}`))) as {
+        data: Notice;
+      }
+    ).data;
+
+  it('offers the registry copy to a reader of B’s drivers only', async () => {
+    const org = await notice('org');
+    expect(org.driverLicenseOnFile).toBe(true);
+    expect(org.driverLicense).toBe('registry');
+    expect(SERVED, 'the org-wide reader opens the registry scan through the notice').toContain(
+      (await get('org', `/fleet/notices/${w.crossNoticeId}/images/driverLicense`)).status,
+    );
+
+    // The branch reader reads the notice (A's car) but not B's driver registry.
+    const branch = await notice('branch');
+    expect(branch.driverLicenseOnFile).toBe(false);
+    expect(branch.driverLicense).not.toBe('registry');
+    const scan = await get('branch', `/fleet/notices/${w.crossNoticeId}/images/driverLicense`);
+    expect(scan.status, 'B’s scan is not served through A’s notice').toBe(404);
+
+    // A reader of both branches (branch role in A + the copy in B) is offered it.
+    expect((await notice('mixed')).driverLicense).toBe('registry');
+  });
+});
+
+// ── The owner's production report (2026-12-20), pinned ─────────────────────────────────────────
+
+describe('«ببقى عامل اسيوط مثلا بيجيب باقى الفروع» — «السائقون» and «المخالفات» show one branch', () => {
+  // «السائقون» lists 294 drivers of every branch with the top bar on one branch; «المخالفات» every
+  // branch's fines — while «السيارات» showed that branch's cars only. A one-branch reader has no
+  // top bar at all and must see his branch only, automatically.
+  const ids = async (actor: Actor, path: string, query: Query = {}, active?: string) =>
+    stringsIn(await okBody(get(actor, path, query, active)));
+
+  const SCREENS = [
+    {
+      name: '«السائقون» GET /fleet/drivers',
+      path: '/fleet/drivers',
+      query: {},
+      of: (s: SideFixtures) => [s.employeeId, s.bareEmployeeId, s.driverProfileId],
+      ofB: (): string[] => [],
+    },
+    {
+      name: '«المخالفات» GET /fleet/violations',
+      path: '/fleet/violations',
+      query: {},
+      of: (s: SideFixtures) => [s.vehicleViolationId, s.driverViolationId],
+      ofB: () => [w.carriedFineId],
+    },
+    {
+      name: '«المخالفات» statements GET /fleet/violations/rollup',
+      path: '/fleet/violations/rollup',
+      query: { year: 2026 },
+      of: (s: SideFixtures) => [s.vehicleId],
+      ofB: (): string[] => [],
+    },
+  ];
+
+  for (const screen of SCREENS) {
+    it(`${screen.name}: the one-branch reader and the top bar narrow alike`, async () => {
+      const a = screen.of(w.A);
+      const b = [...screen.of(w.B), ...screen.ofB()];
+      const shows = (seen: Set<string>, mine: string[], theirs: string[], who: string) => {
+        for (const id of mine) expect(seen.has(id), `${who} sees ${id}`).toBe(true);
+        for (const id of theirs) expect(seen.has(id), `${who} must not see ${id}`).toBe(false);
+      };
+      const whole = await ids('org', screen.path, screen.query);
+      shows(whole, [...a, ...b], [], '«الشركة كلها»');
+      // A one-branch account: his branch, with no picker and no filter.
+      shows(await ids('branch', screen.path, screen.query), a, b, 'the one-branch reader');
+      // The head office with the top bar on A, then on B.
+      shows(await ids('org', screen.path, screen.query, w.A.branchId), a, b, 'top bar on A');
+      shows(await ids('org', screen.path, screen.query, w.B.branchId), b, a, 'top bar on B');
+      // The same rows as the one-branch reader of that branch — not a superset of them.
+      expect(rowsOf(await okBody(get('org', screen.path, screen.query, w.A.branchId)))).toEqual(
+        rowsOf(await okBody(get('branch', screen.path, screen.query))),
+      );
+    });
+  }
 });

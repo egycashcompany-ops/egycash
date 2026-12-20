@@ -246,8 +246,7 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     dateBefore?: Date | undefined;
   }): QueryFilter<FleetViolationDoc> {
     const clauses: QueryFilter<FleetViolationDoc>[] = [];
-    if (query.kind !== undefined)
-      clauses.push({ kind: query.kind } as QueryFilter<FleetViolationDoc>);
+    if (query.kind !== undefined) clauses.push({ kind: query.kind } as QueryFilter<FleetViolationDoc>);
     if (query.vehicleId !== undefined) {
       clauses.push({ vehicleId: new Types.ObjectId(query.vehicleId) });
     }

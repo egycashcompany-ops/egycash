@@ -138,10 +138,56 @@ describe('the branches a grant reaches (A1, A6)', () => {
       },
     );
     expect(fleetReadBranches(two, KEY)).toEqual([B3, B2]);
-    // A department grant at home only is the home branch.
-    expect(fleetReadBranches(ctxOf({ [KEY]: 'department' }), KEY)).toEqual([B1]);
-    // …and `departmentGrantBranches` answers nothing for any other scope.
+    // A department grant at home only is the home department's branch — and nothing at all for a
+    // holder who sits in no department (never wider than the department it names).
+    expect(
+      fleetReadBranches(ctxOf({ [KEY]: 'department' }, { departmentId: 'dep-home' }), KEY),
+    ).toEqual([B1]);
+    expect(fleetReadBranches(ctxOf({ [KEY]: 'department' }), KEY)).toEqual([]);
+    // …and `departmentGrantBranches` answers nothing for a scope that holds no copy.
     expect(departmentGrantBranches(ctxOf({ [KEY]: 'branch' }), KEY)).toEqual([]);
+    expect(departmentGrantBranches(ctxOf({ [KEY]: 'organization' }), KEY)).toEqual([]);
+    expect(departmentGrantBranches(ctxOf({ [KEY]: 'own' }), KEY)).toEqual([]);
+  });
+
+  it('A6 — a copy still counts when the same key is ALSO held branch-wide (the merge keeps `branch`)', () => {
+    // A branch role at home (B1) beside a department-copy delegation in B2, as the snapshot
+    // resolves it: the merged scope is `branch`, the home branch listed beside the copy.
+    const ctx = ctxOf(
+      { [KEY]: 'branch' },
+      {
+        keyReach: {
+          [KEY]: { branchIds: [B1], departments: [{ id: 'dep-copy', branchId: B2 }] },
+        },
+      },
+    );
+    expect(departmentGrantBranches(ctx, KEY)).toEqual([B2]);
+    expect(fleetReadBranches(ctx, KEY)).toEqual([B1, B2]);
+    expect(fleetWriteBranches(ctx, KEY)).toEqual([B1, B2]);
+    expect(fleetWritesBranch(ctx, KEY, B2), 'writes the copy’s whole branch').toBe(true);
+    expect(fleetWritesBranch(ctx, KEY, B3), 'never a branch neither grant names').toBe(false);
+    // The top bar narrows inside both: to the copy's branch, or to home.
+    expect(fleetReadBranches({ ...ctx, activeBranchId: B2 }, KEY)).toEqual([B2]);
+    expect(fleetReadBranches({ ...ctx, activeBranchId: B3 }, KEY)).toEqual([B1, B2]);
+  });
+
+  it('A6 — a branch role at HOME (naming no branch) beside a copy keeps the home branch', () => {
+    // The snapshot lists the copy only: a home grant names no branch, so the home is the holder's.
+    const ctx = ctxOf(
+      { [KEY]: 'branch' },
+      { keyReach: { [KEY]: { branchIds: [], departments: [{ id: 'dep-copy', branchId: B2 }] } } },
+    );
+    expect(fleetReadBranches(ctx, KEY)).toEqual([B1, B2]);
+    expect(fleetWritesBranch(ctx, KEY, B1)).toBe(true);
+    // A department copy alone never adds the holder's home branch (never wider than the copy).
+    const copyOnly = ctxOf(
+      { [KEY]: 'department' },
+      {
+        departmentId: 'dep-home',
+        keyReach: { [KEY]: { branchIds: [], departments: [{ id: 'dep-copy', branchId: B2 }] } },
+      },
+    );
+    expect(fleetReadBranches(copyOnly, KEY)).toEqual([B2]);
   });
 
   it('`own`, `section`, a key not held, or a branch grant with no branch reach no branch', () => {
@@ -225,7 +271,7 @@ describe('the «الفرع» filter, narrowed (A3)', () => {
 
   it('a query keeps every other field and carries the narrowed branches', () => {
     expect(confineQuery({ page: 2, branchIds: [B3] }, [B1])).toEqual({ page: 2, branchIds: [] });
-    const asked = { page: 1 };
+    const asked: { page: number; branchIds?: string[] } = { page: 1 };
     expect(confineQuery(asked, 'all')).toBe(asked);
   });
 
@@ -312,6 +358,21 @@ describe('a driver record (DRV) — the driver’s HR branch, in one directory c
     expect(await canReadDriver(ctx, OTHER, EMP2)).toBe(false);
     await expect(assertDriverWritable(ctx, OTHER, EMP2)).rejects.toBeInstanceOf(NotFoundError);
     await expect(assertDriverWritable(ctx, OTHER, null)).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it('a write asks the WRITE key — a wider read key never lends it its reach', async () => {
+    directory.getDirectoryEmployees.mockResolvedValue(new Map([[EMP2, { branchId: B2 }]]));
+    const ctx = ctxOf({ [OTHER]: 'organization', 'fleetDriver.manage': 'branch' });
+    expect(await canReadDriver(ctx, OTHER, EMP2)).toBe(true);
+    await expect(assertDriverWritable(ctx, 'fleetDriver.manage', EMP2)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    // The department-copy reader writes his copy's branch's drivers (A6).
+    const copy = ctxOf(
+      { 'fleetDriver.manage': 'department' },
+      { reach: { branchIds: [], departments: [{ id: 'dep-copy', branchId: B2 }] } },
+    );
+    await expect(assertDriverWritable(copy, 'fleetDriver.manage', EMP2)).resolves.toBeUndefined();
   });
 });
 

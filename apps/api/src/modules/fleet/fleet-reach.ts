@@ -41,14 +41,22 @@ const unique = (ids: Iterable<string>): string[] => [...new Set(ids)];
  * writes its whole branch: a car, a driver or a card belongs to a branch, never to a department, and
  * narrowing to «the cars filed in this department» would show an arbitrary subset. It is never
  * wider than the branch the copy is in.
+ *
+ * Counted whatever the key's merged scope says — `department`, or `branch` when the same key is
+ * ALSO held branch-wide by another grant (a branch role at home beside a department-copy
+ * delegation elsewhere): the merge keeps the wider scope, and the copy's branch must not fall out
+ * with it. A department grant at home only (no copy listed) is the home department's branch.
  */
 export const departmentGrantBranches = (ctx: AuthContext, key: string): string[] => {
-  if (ctx.permissions[key] !== 'department') return [];
+  const held = ctx.permissions[key];
+  if (held !== 'department' && held !== 'branch') return [];
   const reach = reachOfKey(ctx, key);
   if (reach.departments.length > 0) return unique(reach.departments.map((d) => d.branchId));
-  // A department grant at home only: the home department sits in the home branch.
-  return reach.branchIds.length === 0 && ctx.branchId !== null ? [ctx.branchId] : [];
+  const atHome = held === 'department' && reach.branchIds.length === 0 && ctx.departmentId !== null;
+  return atHome && ctx.branchId !== null ? [ctx.branchId] : [];
 };
+
+const homeOf = (ctx: AuthContext): string[] => (ctx.branchId === null ? [] : [ctx.branchId]);
 
 /** The branches the grant itself reaches, before the command bar narrows it. */
 const grantBranches = (ctx: AuthContext, key: string): FleetBranches => {
@@ -57,8 +65,18 @@ const grantBranches = (ctx: AuthContext, key: string): FleetBranches => {
   if (held === 'organization') return 'all';
   const reach = reachOfKey(ctx, key);
   const beyondHome = reach.branchIds.length > 0 || reach.departments.length > 0;
-  if (beyondHome) return unique([...reach.branchIds, ...departmentGrantBranches(ctx, key)]);
-  return ctx.branchId === null ? [] : [ctx.branchId];
+  if (beyondHome) {
+    // A branch grant that names no branch is the HOLDER's home branch: the snapshot lists the
+    // branches a grant names and the copies a delegation names, never that home — so a branch
+    // role at home beside a copy elsewhere would otherwise lose the home branch. (Only a home
+    // grant leaves a `branch` scope with no branch listed: a named or delegated one lists it.)
+    const home = held === 'branch' && reach.branchIds.length === 0 ? homeOf(ctx) : [];
+    return unique([...reach.branchIds, ...home, ...departmentGrantBranches(ctx, key)]);
+  }
+  // Nothing listed beyond home: a branch grant is the home branch; a department grant the home
+  // department's branch — and no branch at all when the holder sits in no department.
+  if (held === 'department') return departmentGrantBranches(ctx, key);
+  return homeOf(ctx);
 };
 
 /** The command bar's branch, folded in as `scopeSelector` folds it: it only ever narrows. */

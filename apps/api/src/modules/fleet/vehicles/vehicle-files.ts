@@ -48,8 +48,8 @@ export const resolveVehicleDocsCategoryId = async (): Promise<string> => {
  * Reads need `fleetVehicle.view`, writes need `fleetVehicle.edit` — the SAME grants the fleet
  * endpoints use (§13: whoever may edit a vehicle may manage its license image). The branch rule is
  * applied too (`fleetScope`, the one the fleet routes ask), via `getById`, so a branch user cannot
- * reach another branch's documents by file id. A missing vehicle denies rather than throws: the caller learns nothing about whether
- * the id exists.
+ * reach another branch's documents by file id. A missing vehicle denies rather than throws: the
+ * caller learns nothing about whether the id exists.
  */
 export const vehicleFileAuthorizer: FileEntityAuthorizer = {
   entityType: 'vehicle',

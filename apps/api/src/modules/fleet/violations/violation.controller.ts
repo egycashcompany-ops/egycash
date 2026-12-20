@@ -31,13 +31,16 @@ type IdParam = { id: string };
 export const listViolations = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, ListFleetViolationsQuery>(req);
   const reach = fleetReadBranches(authContext(req), 'fleetViolation.view');
+  // The reach is the PLACEMENT clause (A1): a fine by the car it was committed on, so one carried
+  // onto another branch's statement stays its own branch's. «الفرع» is the statement car's, so it
+  // is narrowed into the reach only when it was asked — folding the reach into it as well would
+  // hide a carried fine from the very branch it belongs to. A «الفرع» outside the reach is still
+  // an empty page (A3).
+  const asked = query.branchIds === undefined ? query : confineQuery(query, reach);
   // The codes for the cars ON this page, in one read — a row kept from the old book for a car
   // the registry never had carries its own code and needs no lookup. The page block carries the
   // owed amount over the WHOLE filter beside it (D03): the drivers' footer prints that.
-  const { items, meta } = await fleetViolationService.listWithOutstanding(
-    confineQuery(query, reach),
-    reach,
-  );
+  const { items, meta } = await fleetViolationService.listWithOutstanding(asked, reach);
   const codes = await fleetVehicleRepository.codesByIds(vehicleIdsOf(items));
   ok<FleetViolationDto[], FleetViolationsListMeta>(
     res,

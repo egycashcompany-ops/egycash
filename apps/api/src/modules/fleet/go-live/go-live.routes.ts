@@ -28,10 +28,7 @@ const toDto = (doc: FleetGoLiveRunDoc): FleetGoLiveRunDto => ({
 });
 
 export const listGoLiveRuns = async (_req: Request, res: Response): Promise<void> => {
-  const docs = await FleetGoLiveRunModel.find({})
-    .sort({ key: 1 })
-    .lean<FleetGoLiveRunDoc[]>()
-    .exec();
+  const docs = await FleetGoLiveRunModel.find({}).sort({ key: 1 }).lean<FleetGoLiveRunDoc[]>().exec();
   const body: FleetGoLiveRunsDto = { runs: docs.map(toDto) };
   ok(res, body);
 };

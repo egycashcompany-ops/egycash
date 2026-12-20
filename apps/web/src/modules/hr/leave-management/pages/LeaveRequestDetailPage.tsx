@@ -140,8 +140,11 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
               <dt className="text-slate-500">{t('leave.columns.status')}</dt>
               <dd><LeaveStatusBadge status={request.status} /></dd>
               <dt className="text-slate-500">{t('leave.columns.span')}</dt>
-              <dd dir="ltr">
-                {formatDate(request.startDate, locale)} → {formatDate(request.endDate, locale)}
+              <dd>
+                {t('leave.columns.spanRange', {
+                  from: formatDate(request.startDate, locale),
+                  to: formatDate(request.endDate, locale),
+                })}
                 {request.halfDayStart ? ` · ${t('leave.request.halfDayStart')}` : ''}
                 {request.halfDayEnd ? ` · ${t('leave.request.halfDayEnd')}` : ''}
               </dd>

@@ -1545,7 +1545,9 @@ describe('the printed report is a company document, not a screenshot', () => {
     // السيارة قبل التظلم» on the company's are both working state — a reader watching a grievance
     // being argued, or money coming in. Neither is on the sheet that goes up for signature.
     const company = readFileSync(join(HERE, 'components/CompanyViolationsPanel.tsx'), 'utf8');
-    const drivers = readFileSync(join(HERE, 'components/DriverViolationsPanel.tsx'), 'utf8');
+    // The drivers' two documents are composed in their own file since rev 1.35, so a test can read
+    // what a press hands over.
+    const drivers = readFileSync(join(HERE, 'lib/driver-violations-sheet.ts'), 'utf8');
     const headerOf = (source: string): string =>
       source.slice(
         source.indexOf('const exportHeader = ['),
@@ -1569,7 +1571,7 @@ describe('the printed report is a company document, not a screenshot', () => {
     // goes up for signature names it the way the company's form names it — «القيمة», «اسم السائـق».
     // Two audiences, two vocabularies, and borrowing one for the other is how a document stops
     // looking like itself.
-    const drivers = readFileSync(join(HERE, 'components/DriverViolationsPanel.tsx'), 'utf8');
+    const drivers = readFileSync(join(HERE, 'lib/driver-violations-sheet.ts'), 'utf8');
     const company = readFileSync(join(HERE, 'components/CompanyViolationsPanel.tsx'), 'utf8');
     const headerOf = (source: string): string =>
       source.slice(
@@ -1595,22 +1597,31 @@ describe('the printed report is a company document, not a screenshot', () => {
     expect(reportMoney(7344.4)).toBe('7344.40');
     expect(reportMoney(2900), 'no thousands separator').toBe('2900.00');
     expect(reportMoney(0)).toBe('0.00');
-    for (const panel of [
-      'components/CompanyViolationsPanel.tsx',
-      'components/DriverViolationsPanel.tsx',
-    ]) {
-      const source = readFileSync(join(HERE, panel), 'utf8');
-      // The whole of `onPrint` — the drivers' half builds its two pages from one shared `page`,
-      // so the subtitle sits above the call rather than inside it.
-      const at = source.indexOf('const onPrint = ');
-      expect(at, `${panel} prints the form`).toBeGreaterThan(-1);
-      expect(source.slice(at), `${panel} prints the form`).toMatch(/printFleetReport\(\s*[[{]/u);
-      const printCall = source.slice(at, source.indexOf('\n  };', at));
-      expect(printCall, `${panel} spends no currency on the form`).not.toContain('formatMoney');
+    // Where each half composes its printed form: the company's in its `onPrint`, the drivers' in
+    // `driverReportPages` (its own file since rev 1.35), which the drivers' `onPrint` prints.
+    for (const [file, composer] of [
+      ['components/CompanyViolationsPanel.tsx', 'const onPrint = '],
+      ['lib/driver-violations-sheet.ts', 'export const driverReportPages = '],
+    ] as const) {
+      const source = readFileSync(join(HERE, file), 'utf8');
+      // The whole composer — the drivers' half builds its two pages from one shared `page`, so the
+      // subtitle sits above the pages rather than inside them.
+      const at = source.indexOf(composer);
+      expect(at, `${file} composes the form`).toBeGreaterThan(-1);
+      // To the composer's closing brace: a component's handler is indented, a module's is not.
+      const end = source.indexOf(file.startsWith('lib/') ? '\n};' : '\n  };', at);
+      const body = source.slice(at, end);
+      expect(body, `${file} spends no currency on the form`).not.toContain('formatMoney');
       // NO SUBTITLE either: a line reading «كل السنوات» under the title is the screen explaining
       // itself, and the sent forms carry none.
-      expect(printCall).toContain("subtitle: ''");
+      expect(body).toContain("subtitle: ''");
     }
+    const drivers = readFileSync(join(HERE, 'components/DriverViolationsPanel.tsx'), 'utf8');
+    const onPrint = drivers.slice(drivers.indexOf('const onPrint = '));
+    expect(onPrint, 'the drivers’ half prints that form').toMatch(/printFleetReport\(/u);
+    expect(onPrint).toContain('driverReportPages(every, context)');
+    const company = readFileSync(join(HERE, 'components/CompanyViolationsPanel.tsx'), 'utf8');
+    expect(company.slice(company.indexOf('const onPrint = '))).toMatch(/printFleetReport\(/u);
   });
 
   it('opens the print dialog by ITSELF — from the app, because the page cannot', () => {

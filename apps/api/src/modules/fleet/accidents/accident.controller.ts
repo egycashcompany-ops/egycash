@@ -28,9 +28,10 @@ type TransferParam = { id: string; transferId: string };
 
 export const listAccidents = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, ListFleetAccidentsQuery>(req);
+  const reach = fleetReadBranches(authContext(req), 'fleetAccident.view');
   // The codes for the cars ON this page, in one read — a file kept from the old book for a car
   // the registry never had carries its own code and needs no lookup.
-  const page = await fleetAccidentService.list(query);
+  const page = await fleetAccidentService.list(confineQuery(query, reach));
   const codes = await fleetVehicleRepository.codesByIds(vehicleIdsOf(page.items));
   // Which of these cars have a transfer on their log — the row's «السجل» button turns yellow.
   const withTransfers = await fleetAccidentRepository.carsWithTransfers(

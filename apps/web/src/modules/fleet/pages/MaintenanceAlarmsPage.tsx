@@ -37,6 +37,8 @@ import { errorMessage } from '../../../shared/lib/errors';
 import { cn } from '../../../shared/lib/cn';
 import { localized } from '../../../shared/lib/format';
 import { BranchFilterSelect } from '../../hr/recruitment/shared/BranchFilterSelect';
+import { useFleetBranchFilter } from '../lib/use-reader-branches';
+import { useCan } from '../../../platform/rbac/Can';
 import { useBranchNames } from '../../organization/shared/references';
 import { VehicleCodeFilter } from '../components/VehicleCodeFilter';
 import { saveSheet } from '../lib/fleet-sheet';
@@ -219,8 +221,17 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
   // exactly what it used to.
   const levels = csv(sp.get('level'));
   const vehicleCodes = csv(sp.get('vehicleCodes'));
-  // «الفرع» — the CAR's branch ids, several at once, matched in the browser like the level.
-  const branchIds = csv(sp.get('branch'));
+  // «الفرع» — the CAR's branch ids, several at once, matched in the browser like the level. It
+  // offers the reader's own branches only and is not drawn for one; a pick outside them (a
+  // remembered filter, an old link) is dropped, so the board reads the reach (fleet A7) — the
+  // reach of the key the alarms are read through (`useMaintenanceAlarms`): the workshop's, else
+  // the odometer's.
+  const viaMaintenance = useCan()('fleetMaintenance.view');
+  const branchFilter = useFleetBranchFilter(
+    csv(sp.get('branch')),
+    viaMaintenance ? 'fleetMaintenance.view' : 'fleetOdometer.view',
+  );
+  const branchIds = branchFilter.branchIds;
   /**
    * The columns the board is read in, in the order they were clicked.
    *
@@ -598,19 +609,23 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
                 }
               />
             </FilterWithIcon>
-            {/* «الفرع» — always on the bar, several at once, as on «الصيانة». `BranchFilterSelect`
-                takes no width of its own, so its trigger is sized from here. */}
-            <FilterWithIcon
-              icon={FILTER_ICON.branch}
-              tone="text-violet-600 dark:text-violet-300"
-              className="[&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between"
-            >
-              <BranchFilterSelect
-                clearable
-                value={branchIds}
-                onChange={(next) => patch({ branch: next.length === 0 ? null : next.join(',') })}
-              />
-            </FilterWithIcon>
+            {/* «الفرع» — on the bar for a reader with branches to choose between, several at once,
+                as on «الصيانة». `BranchFilterSelect` takes no width of its own, so its trigger is
+                sized from here. */}
+            {branchFilter.visible && (
+              <FilterWithIcon
+                icon={FILTER_ICON.branch}
+                tone="text-violet-600 dark:text-violet-300"
+                className="[&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between"
+              >
+                <BranchFilterSelect
+                  clearable
+                  offered={branchFilter.offered}
+                  value={branchIds}
+                  onChange={(next) => patch({ branch: next.length === 0 ? null : next.join(',') })}
+                />
+              </FilterWithIcon>
+            )}
             {/* The picked levels by name — «أحمر, أصفر» — as on «العدادات», never a count that
                 reads as «every alarm», and always in triage order, whatever order they were
                 ticked in. Nothing picked still reads «كل الإنذارات». */}

@@ -31,6 +31,7 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useCan } from '../../../platform/rbac/Can';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 import { cn } from '../../../shared/lib/cn';
 import { Skeleton } from '../../../shared/ui/Skeleton';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
@@ -847,6 +848,7 @@ export const CustodySettleCard = ({
 }): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const orgWide = useCanOrgWide();
   const kit = useLedgerWordsKit();
   const money = useMoney();
   const titleId = useId();
@@ -862,7 +864,8 @@ export const CustodySettleCard = ({
     );
   }
   const parts = cand.data.parts;
-  const licences = can('fleetLicenseExpense.view');
+  // The licence expenses are a company-wide tool (fleet A2): offered to its org-wide holders only.
+  const licences = orgWide('fleetLicenseExpense.view');
   const row = cn('flex items-center justify-between gap-3 px-3 py-3');
   return (
     <section
@@ -1728,6 +1731,7 @@ const FundAlertLine = ({
 }): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const orgWide = useCanOrgWide();
   const { form } = useCustodyCount();
   const money = useMoneyText();
   const age = (days: number): string => t(`${D}.age.${form(days)}`, { count: LATIN.format(days) });
@@ -1810,7 +1814,7 @@ const FundAlertLine = ({
           strong={['date', 'age']}
         />
       );
-      action = can('fleetLicenseExpense.view') ? (
+      action = orgWide('fleetLicenseExpense.view') ? (
         <Link to={licenceWaitingLink(line.part.part)} className={ALERT_LINK}>
           {t(`${D}.settle.show`)}
         </Link>

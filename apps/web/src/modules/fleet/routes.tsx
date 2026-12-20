@@ -50,10 +50,15 @@
 //   /fleet/custody-expenses   fleetCustody.view            مصروفات العهدة (CustodyPage)
 //   /fleet/catalogs           fleetCatalog.manage          FW-10
 //   /fleet/settings           fleetMaintenanceRule.manage  FW-10
+//
+// The company-wide tools — every «العهدة» screen, «مصروفات التراخيص» (its set-up aside, which reads
+// settings only), «مطابقة أرصدة الكروت» and its number repair — open to ORGANIZATION-wide holders of
+// their keys only (`RequireOrgWide`; fleet A2): the server answers anyone else 403.
 import { Outlet, Route, Routes } from 'react-router-dom';
 import { FilterResetStyleContext } from '../../shared/ui/FilterBar';
 import { LatinFigures } from '../../shared/lib/figure-scope';
 import { RequirePermission } from '../../platform/router/RequirePermission';
+import { RequireOrgWide } from './components/RequireOrgWide';
 import { NotFoundPage } from '../../platform/app/pages/NotFoundPage';
 import { AppShell } from '../../platform/layout/AppShell';
 import { FleetDashboardPage } from './pages/FleetDashboardPage';
@@ -283,9 +288,9 @@ export default function FleetRoutes(): JSX.Element {
             <Route
               path="license-expenses"
               element={
-                <RequirePermission permission="fleetLicenseExpense.view">
+                <RequireOrgWide permission="fleetLicenseExpense.view">
                   <LicenseExpensesPage />
-                </RequirePermission>
+                </RequireOrgWide>
               }
             />
             <Route
@@ -299,17 +304,17 @@ export default function FleetRoutes(): JSX.Element {
             <Route
               path="license-expenses/new"
               element={
-                <RequirePermission permission="fleetLicenseExpense.create">
+                <RequireOrgWide permission="fleetLicenseExpense.create">
                   <LicenseExpenseEditorPage />
-                </RequirePermission>
+                </RequireOrgWide>
               }
             />
             <Route
               path="license-expenses/:id"
               element={
-                <RequirePermission permission="fleetLicenseExpense.edit">
+                <RequireOrgWide permission="fleetLicenseExpense.edit">
                   <LicenseExpenseEditorPage />
-                </RequirePermission>
+                </RequireOrgWide>
               }
             />
             <Route
@@ -339,17 +344,17 @@ export default function FleetRoutes(): JSX.Element {
             <Route
               path="fuel-cards/reconcile"
               element={
-                <RequirePermission permission="fleetFuelCharge.view">
+                <RequireOrgWide permission="fleetFuelCharge.view">
                   <FuelReconcilePage />
-                </RequirePermission>
+                </RequireOrgWide>
               }
             />
             <Route
               path="fuel-cards/reconcile/numbers"
               element={
-                <RequirePermission permission="fleetFuelCard.view">
+                <RequireOrgWide permission="fleetFuelCard.view">
                   <FuelNumberRepairPage />
-                </RequirePermission>
+                </RequireOrgWide>
               }
             />
             <Route
@@ -365,9 +370,9 @@ export default function FleetRoutes(): JSX.Element {
             <Route
               path="custody"
               element={
-                <RequirePermission permission="fleetCustody.view">
+                <RequireOrgWide permission="fleetCustody.view">
                   <CustodyEntry />
-                </RequirePermission>
+                </RequireOrgWide>
               }
             />
             {/* «العهدة · المذكرات · سجل العهدة»: three tabs, each its own address, so each remembers its
@@ -377,83 +382,83 @@ export default function FleetRoutes(): JSX.Element {
             <Route
               path="custody/memos"
               element={
-                <RequirePermission permission="fleetCustody.view">
+                <RequireOrgWide permission="fleetCustody.view">
                   <CustodyMemosPage />
-                </RequirePermission>
+                </RequireOrgWide>
               }
             />
             <Route
               path="custody/memos/new"
               element={
-                <RequirePermission permission="fleetCustody.view">
-                  <RequirePermission permission="fleetReceipt.create">
+                <RequireOrgWide permission="fleetCustody.view">
+                  <RequireOrgWide permission="fleetReceipt.create">
                     <CustodyMemoEditorPage />
-                  </RequirePermission>
-                </RequirePermission>
+                  </RequireOrgWide>
+                </RequireOrgWide>
               }
             />
             <Route
               path="custody/memos/new/:kind"
               element={
-                <RequirePermission permission="fleetCustody.view">
-                  <RequirePermission permission="fleetReceipt.create">
+                <RequireOrgWide permission="fleetCustody.view">
+                  <RequireOrgWide permission="fleetReceipt.create">
                     <CustodyMemoEditorPage />
-                  </RequirePermission>
-                </RequirePermission>
+                  </RequireOrgWide>
+                </RequireOrgWide>
               }
             />
             <Route
               path="custody/memos/setup/:paper?"
               element={
-                <RequirePermission permission="fleetCustody.view">
-                  <RequirePermission permission="fleetReceipt.edit">
+                <RequireOrgWide permission="fleetCustody.view">
+                  <RequireOrgWide permission="fleetReceipt.edit">
                     <CustodyPapersSetupPage />
-                  </RequirePermission>
-                </RequirePermission>
+                  </RequireOrgWide>
+                </RequireOrgWide>
               }
             />
             <Route
               path="custody/memos/:id"
               element={
-                <RequirePermission permission="fleetCustody.view">
-                  <RequirePermission permission="fleetReceipt.edit">
+                <RequireOrgWide permission="fleetCustody.view">
+                  <RequireOrgWide permission="fleetReceipt.edit">
                     <CustodyMemoEditorPage />
-                  </RequirePermission>
-                </RequirePermission>
+                  </RequireOrgWide>
+                </RequireOrgWide>
               }
             />
             <Route
               path="custody/log"
               element={
-                <RequirePermission permission="fleetCustody.view">
+                <RequireOrgWide permission="fleetCustody.view">
                   <CustodyLedgerPage />
-                </RequirePermission>
+                </RequireOrgWide>
               }
             />
             {/* «العمليات المحذوفة»: what was deleted from the log, read on the fund's own grant. */}
             <Route
               path="custody/log/deleted"
               element={
-                <RequirePermission permission="fleetCustody.view">
+                <RequireOrgWide permission="fleetCustody.view">
                   <CustodyDeletedPage />
-                </RequirePermission>
+                </RequireOrgWide>
               }
             />
             <Route
               path="custody/dashboard"
               element={
-                <RequirePermission permission="fleetCustody.view">
+                <RequireOrgWide permission="fleetCustody.view">
                   <CustodyFundDashboardPage />
-                </RequirePermission>
+                </RequireOrgWide>
               }
             />
             {/* «مصروفات العهدة»: what the fund paid, read on the fund's own grant. */}
             <Route
               path="custody-expenses"
               element={
-                <RequirePermission permission="fleetCustody.view">
+                <RequireOrgWide permission="fleetCustody.view">
                   <CustodyPage />
-                </RequirePermission>
+                </RequireOrgWide>
               }
             />
             <Route

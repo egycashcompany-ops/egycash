@@ -22,6 +22,7 @@ import {
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { FilterBar } from '../../../shared/ui/FilterBar';
@@ -225,6 +226,7 @@ const MONEY_COLUMNS = ['visa', 'cash', 'total'] as const;
 export const LicenseExpensesPage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const orgWide = useCanOrgWide();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const signatories = useReportSignatories();
   const [statsOpen, setStatsOpen] = useState(false);
@@ -319,8 +321,9 @@ export const LicenseExpensesPage = (): JSX.Element => {
     }
   };
 
-  // A way into «سجل العهدة» is offered only to whoever may read it; the chip says the same either way.
-  const mayOpenLog = can('fleetCustody.view');
+  // A way into «سجل العهدة» is offered only to whoever may read it — an organization-wide holder,
+  // the fund being a company-wide tool (fleet A2); the chip says the same either way.
+  const mayOpenLog = orgWide('fleetCustody.view');
   const statusChip = (settlement: FleetLicenseExpenseSettlementDto | null): JSX.Element =>
     settlement === null ? (
       <WaitChip label={t('fleet.licenseExpenses.settlement.waiting')} mark="licence-waiting" />

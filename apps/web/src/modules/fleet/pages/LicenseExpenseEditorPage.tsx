@@ -31,6 +31,7 @@ import {
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 import { Input, Textarea } from '../../../shared/ui/form';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { cn } from '../../../shared/lib/cn';
@@ -331,6 +332,7 @@ const MemoBlock = ({
 export const LicenseExpenseEditorPage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const orgWide = useCanOrgWide();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const { id: routeId = 'new' } = useParams();
@@ -640,7 +642,7 @@ export const LicenseExpenseEditorPage = (): JSX.Element => {
               <span>
                 {t('fleet.licenseExpenses.settlement.editorLocked', { date: settlementDay(lock) })}
               </span>
-              {can('fleetCustody.view') && (
+              {orgWide('fleetCustody.view') && (
                 <Link
                   to={`/fleet/custody/log?open=${encodeURIComponent(lock.operationId)}`}
                   data-license-expense-settlement-link={lock.operationId}

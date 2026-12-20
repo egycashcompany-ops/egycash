@@ -3,7 +3,8 @@
 // accepted-date range. Emits a flat state; the page maps it to/from the URL query string.
 //
 // The department and job are the job offers screen's own two, chosen the same way: a department is
-// the COMPANY's department and stands for every branch copy of it (`departmentIdsOf`).
+// the COMPANY's department and stands for every branch copy of it (`departmentIdsOf`), and the job
+// list offers the jobs placed under the chosen departments (`jobTitlesIn`, ADR-038).
 //
 // Status and `hired` are deliberately absent — they ARE the queue (accepted, not yet hired,
 // A6/RW15). Offering them here would let a user filter their way out of the very queue they
@@ -28,6 +29,7 @@ import {
   SEARCH_FITS_TEXT,
   departmentChoices,
 } from '../../../recruitment/job-offers/components/OfferFilters';
+import { jobTitlesIn, keepJobTitlesIn } from '../lib/placement-filters';
 
 export interface EmployeesReadyFiltersState {
   search: string;
@@ -86,14 +88,16 @@ export const EmployeesReadyFilters = ({
       <MultiSelect
         label={t('offers.filters.department')}
         value={value.department}
-        onChange={(department) => set({ department })}
+        onChange={(department) =>
+          set({ department, job: keepJobTitlesIn(value.job, jobs, { departmentKeys: department, sectionKeys: [] }) })
+        }
         options={departmentChoices(departments).map((d) => ({ value: d.key, label: localized(d.name, locale) }))}
       />
       <MultiSelect
         label={t('offers.filters.job')}
         value={value.job}
         onChange={(job) => set({ job })}
-        options={[...jobs]
+        options={jobTitlesIn(jobs, { departmentKeys: value.department, sectionKeys: [] }, value.job)
           .sort((a, b) => a.name.ar.localeCompare(b.name.ar, 'ar'))
           .map((j) => ({ value: j.id, label: localized(j.name, locale) }))}
       />

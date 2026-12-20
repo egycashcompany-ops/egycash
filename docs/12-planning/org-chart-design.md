@@ -12,6 +12,11 @@ fresh-context design review that checked this document over three rounds.
 jobs («لما باجي أشد حاجة عشان أغير ترتيبها مش بتتشد», §2.2, §5.7) and printing («إمكانية طباعة كل
 إدارة بشكل A4 بالعرض وزرار لطباعة الكل أو اللى أحدده .. حطهم فوق بجانب زر تعديل الهيكل», §2.4).
 
+**Amended 2026-12-20** with a request that reads the places on the HR screens: «فالفلاتر فكل الجداول
+لما اجي مثلا اعمل فلتر علي الاداره بيعملي فلتر جوه فلتر القسم علي حاجات المقتصره علي الاداره بس فالوظيفه
+مش بيجبلي الحاجات المقتصره علي الاداره او القسم» — a job filter follows the department and section
+filters beside it, and a form puts the jobs placed under its department first (§2.5).
+
 ## 0. Terms
 
 | Term | Meaning |
@@ -224,6 +229,35 @@ their sections and their jobs in one tree".
   - A column longer than 14 jobs prints in a compact size. A column that still does not fit continues
     on the next sheet rather than shrinking out of legibility.
 - **A blocked tab** shows «منع المتصفح نافذة الطباعة…» in the toast.
+
+### 2.5 The HR job filters and forms read the places (amended 2026-12-20)
+
+`GET /platform/job-titles/options` gives each job its shown places as catalog ids (`places`,
+`JobTitleOptionDto`), from one chart load. It stays ungated like every `/options`: a place is the job's
+`parentId`, the same kind of fact a section option gives about its department. The server's own readers
+of the job list (crews, job papers, insurance) keep the list without places.
+
+One rule, `jobPlacedIn` in `apps/web/src/modules/hr/employee-management/employees/lib/placement-filters.ts`:
+
+- **Sections chosen:** the jobs placed in those sections.
+- **Else departments chosen:** the jobs placed in those departments, directly or in any of their sections.
+- **Else:** every job.
+- A department or section never linked to the company list has no places to read, so a choice that
+  includes one falls back to the level above it.
+
+Where it is applied:
+
+- **Job filters narrow.** «الموظفين» (with the section filter), «عروض العمل», «جاهزون للتعيين»,
+  «المعينون», and a status officers' group. A job already ticked stays on the list until the department
+  or section changes, so a pick from a link or a saved group is never hidden while ticked; a change of
+  department or section drops the ticked jobs it no longer holds.
+- **Job pickers in forms order, and hide nothing** (places describe, D-ORG3-1): the placed jobs first,
+  then «وظائف أخرى» / "Other jobs" under a heading. The forms: «نقل», «إعادة التعيين», «موظف تعيين
+  خارجي», the direct register, and the job offer's terms. A form with no department chosen, an unlinked
+  one, or one holding no job keeps its list as it was. The shared `Combobox` and `SearchableSelect` take
+  the heading as `optionHeading`; a short list writes it as an `<optgroup>`.
+- **Not applied** where the department narrows nothing today: the announcement audience and the
+  notification rules (one department row per branch, no section cascade) and the job requisition form.
 
 ## 3. The records
 
@@ -731,7 +765,7 @@ It returns `null` when there was nothing to do.
 | **Unlinked legacy departments** | A department with no catalog entry is shown read-only and is not filled. | Run ADR-031's `migrate:org-catalog`, dry run first. Its linking is the deliberate access change §5.1 describes, and the next start fills the departments it links. Whether production has any such departments is visible on the chart (the «غير مربوطة» tiles) on release day. On release day every production department was unlinked. Before it was run, the command learned to move «مستندات الوظائف» lines from the row id to the entry, to join an entry the list already has instead of making a second, and to print its plan to the log; and the lists that remember a department by its group key re-key a remembered `name:` key (`healGroupKeys`). |
 | **Branch scope is not checked on writes** (§5.3) | A branch-scoped holder of `section.create` can add a section in other branches. | The same holds for every org-unit write today. Narrowing org writes by scope is a separate change for the whole module. |
 | **Two users add the same section at once** | The clash check reads before it writes, so two entries with one name can appear. | Rare, with one screen and few editors. It is fixed by stopping one of them. A unique folded-name index on `section_catalog` is the follow-up if it happens. |
-| **Places can drift from where people sit** (D-ORG3-1) | The chart can say a job is in Treasury while its holder is registered in Counting. | None, by design. A report of such differences would be a separate request. |
+| **Places can drift from where people sit** (D-ORG3-1) | The chart can say a job is in Treasury while its holder is registered in Counting. With Treasury chosen in a job filter (§2.5), that job is not offered. | None, by design: the filter follows the structure the owner asked for. A report of such differences would be a separate request. |
 | **«مستندات الوظائف» shows a different list.** Job papers list the jobs people **hold** in each department. | The two HR screens can list different jobs for one department. | They answer different questions: what papers to print for the jobs held there, and which jobs belong there. Making the popup read places is a separate request. Its reader's missing `supersededAt` filter is also left to that feature. |
 | **A section added later in another branch** | The chart has no «add to branch». | A branch added later gets its section rows from the sections page. With §5.6 they are linked at creation, so they join the group. |
 | **A stopped section is restarted one row at a time** on the sections page, and places do not follow D-ORG3-3's add-and-stop workaround. | Restarting takes one edit per branch. A new section starts with no places. | Stop leaves the section entry active (§5.3), so each restarted row brings the group back editable, with its places. Stop's audit entry lists the rows it deactivated. |

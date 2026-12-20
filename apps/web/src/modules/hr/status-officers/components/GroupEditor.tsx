@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   STATUS_OFFICER_GROUP_LIMITS,
+  type JobTitleOptionDto,
   type Locale,
   type OrgUnitOptionDto,
   type PreviewStatusOfficerGroup,
@@ -31,6 +32,8 @@ import { MultiSelect } from '../../../../shared/ui/MultiSelect';
 import { Spinner } from '../../../../shared/ui/Spinner';
 import {
   departmentGroupsIn,
+  jobTitlesIn,
+  keepJobTitlesIn,
   sectionGroupsIn,
   type UnitGroup,
 } from '../../employee-management/employees/lib/placement-filters';
@@ -98,7 +101,7 @@ export interface UnitOptions {
   branches: OrgUnitOptionDto[];
   departments: OrgUnitOptionDto[];
   sections: OrgUnitOptionDto[];
-  jobTitles: OrgUnitOptionDto[];
+  jobTitles: JobTitleOptionDto[];
 }
 
 /** The folded choices whose copies the stored ids name. */
@@ -153,22 +156,44 @@ export const GroupEditor = ({
     [options.sections, options.departments, departmentKeys.join('|')],
   );
   const sectionKeys = keysOf(sectionGroups, draft.sectionIds);
+  // The jobs placed under the chosen departments and sections (ADR-038), the ones already ticked kept.
+  const jobTitles = jobTitlesIn(
+    options.jobTitles,
+    { departmentKeys, sectionKeys },
+    draft.jobTitleIds,
+  );
 
   const label = (unit: { name: OrgUnitOptionDto['name'] }): string => localized(unit.name, locale);
 
-  /** A change of departments drops the sections that no longer hang under them. */
+  /** A change of departments drops the sections that no longer hang under them, and their jobs. */
   const setDepartments = (keys: string[]): void => {
     const nextSections = sectionGroupsIn(options.sections, options.departments, {
       branchIds: [],
       departmentKeys: keys,
     });
     const keep = new Set(nextSections.flatMap((g) => g.ids));
+    const sectionIds = draft.sectionIds.filter((id) => keep.has(id));
     onChange({
       ...draft,
       departmentIds: idsOf(departmentGroups, keys),
-      sectionIds: draft.sectionIds.filter((id) => keep.has(id)),
+      sectionIds,
+      jobTitleIds: keepJobTitlesIn(draft.jobTitleIds, options.jobTitles, {
+        departmentKeys: keys,
+        sectionKeys: keysOf(nextSections, sectionIds),
+      }),
     });
   };
+
+  /** A change of sections drops the jobs no longer placed under them. */
+  const setSections = (keys: string[]): void =>
+    onChange({
+      ...draft,
+      sectionIds: idsOf(sectionGroups, keys),
+      jobTitleIds: keepJobTitlesIn(draft.jobTitleIds, options.jobTitles, {
+        departmentKeys,
+        sectionKeys: keys,
+      }),
+    });
 
   const request: PreviewStatusOfficerGroup = {
     filter: filterOf(draft),
@@ -240,11 +265,11 @@ export const GroupEditor = ({
             label={t('hr.statusOfficers.filter.sections')}
             options={sectionGroups.map((g) => ({ value: g.key, label: label(g) }))}
             value={sectionKeys}
-            onChange={(keys: string[]) => set('sectionIds', idsOf(sectionGroups, keys))}
+            onChange={setSections}
           />
           <MultiSelect
             label={t('hr.statusOfficers.filter.jobTitles')}
-            options={options.jobTitles.map((u) => ({ value: u.id, label: label(u) }))}
+            options={jobTitles.map((u) => ({ value: u.id, label: label(u) }))}
             value={draft.jobTitleIds}
             onChange={(v: string[]) => set('jobTitleIds', v)}
           />

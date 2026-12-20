@@ -22,6 +22,7 @@ import {
   useUser,
 } from '../../../../../organization/shared/references';
 import { useCompensationAction, useEmploymentAction } from '../../api/employee-queries';
+import { jobTitlesPlacedFirst } from '../../lib/placement-filters';
 import { ActionDialog, useActionCommonFields } from './ActionDialog';
 
 interface DialogProps {
@@ -117,6 +118,13 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
   // the one they hold, so it stays on the list, by the name their record carries, instead of the
   // list showing its first title as if it were theirs.
   const heldTitleRetired = !jobTitles.some((jt) => jt.id === employee.employment.jobTitleId);
+  // The jobs placed under the chosen department or section first, the rest after under their own
+  // heading — none hidden: where the structure puts a job does not gate a move (ADR-038).
+  const placedFirst = jobTitlesPlacedFirst(
+    jobTitles,
+    departments.find((d) => d.id === departmentId),
+    sections.find((sec) => sec.id === sectionId),
+  );
   const seconded =
     employee.placement.operatingBranch !== null &&
     employee.placement.operatingBranch.id !== employee.employment.branchId;
@@ -217,8 +225,9 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
                   },
                 ]
               : []),
-            ...jobTitles.map((jt) => ({ value: jt.id, label: localized(jt.name, locale) })),
+            ...placedFirst.jobs.map((jt) => ({ value: jt.id, label: localized(jt.name, locale) })),
           ]}
+          optionHeading={(id) => (placedFirst.others.has(id) ? t('employees.jobTitles.others') : undefined)}
           ariaLabel={t('offers.form.jobTitle')}
         />
       </Field>

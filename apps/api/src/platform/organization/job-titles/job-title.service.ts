@@ -4,6 +4,7 @@ import {
   type JobPlaceInput,
   type CreateJobTitle,
   type JobTitleDto,
+  type JobTitleOptionDto,
   type JobTitlePlaceDto,
   type OrgUnitOptionDto,
   type Paginated,
@@ -239,6 +240,33 @@ class JobTitleService {
         }),
       () => null,
     );
+  }
+
+  /**
+   * `options()` for the browser: each job with the places the chart shows for it (ADR-038), so a
+   * job filter can follow the department and section filters beside it. One chart load for the
+   * whole list. A place under a stopped department or section is left out, as the chart leaves it.
+   *
+   * Its own method so the server's own readers of `options()` — crews, job papers, insurance — keep
+   * the plain list and do not pay for a chart load they would throw away.
+   *
+   * Ungated like the rest of `/options`, though the chart itself asks `department.view` or
+   * `jobTitle.view`: a place is the job's `parentId` — the department or section it hangs under, by
+   * catalog id — the same fact a section option already gives about its department. No people, no
+   * counts, nothing the chart adds beyond where the job hangs.
+   */
+  async placedOptions(): Promise<JobTitleOptionDto[]> {
+    const options = await this.options();
+    const places = await orgChartService.placesOf(options.map((option) => option.id));
+    return options.map((option) => ({
+      ...option,
+      places: (places.get(option.id) ?? [])
+        .filter((place) => place.shown)
+        .map((place) => ({
+          departmentCatalogId: place.department.departmentCatalogId,
+          sectionCatalogId: place.section?.sectionCatalogId ?? null,
+        })),
+    }));
   }
 
   async list(query: ListJobTitlesQuery, scope: ScopeSelector): Promise<Paginated<JobTitleDoc>> {

@@ -13,7 +13,12 @@
 // card is the only place that says who they were.
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type Locale, type OrgUnitOptionDto, type StatusOfficerGroupDto } from '@ecms/contracts';
+import {
+  type JobTitleOptionDto,
+  type Locale,
+  type OrgUnitOptionDto,
+  type StatusOfficerGroupDto,
+} from '@ecms/contracts';
 import { useAppSelector } from '../../../../store';
 import { useT } from '../../../../platform/localization/useT';
 import { PageContainer, PageHeader } from '../../../../platform/layout/PageContainer';
@@ -96,7 +101,7 @@ export const StatusOfficersPage = (): JSX.Element => {
   });
   const jobTitles = useQuery({
     queryKey: ['org', 'job-titles'],
-    queryFn: () => orgOptions('job-titles'),
+    queryFn: () => get<JobTitleOptionDto[]>('/platform/job-titles/options'),
   });
 
   const refresh = (): void => {

@@ -17,7 +17,10 @@
 //    shipment form's branch picker, where a branch missing from the catalog is created on the
 //    spot. It is an explicit row the reader picks, never something leaving the box does: the box
 //    still commits only options, and the owner decides what «add» means.
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+//  • Options may come in GROUPS under a heading (`optionHeading`) — a job form's «وظائف أخرى», the
+//    jobs not placed under the chosen department. A heading is a row of words, never an option:
+//    the arrows and Enter skip it.
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { fold } from '../lib/fold';
 import { ChevronIcon, CloseIcon } from './icons';
@@ -128,6 +131,7 @@ export const Combobox = ({
   optionLabel,
   onCreate,
   createLabel,
+  optionHeading,
 }: {
   value: string;
   options: readonly string[];
@@ -182,6 +186,11 @@ export const Combobox = ({
   onCreate?: (typed: string) => void;
   /** The «add» row's words for the typed text — «+ إضافة فرع «…»». Needed with `onCreate`. */
   createLabel?: (typed: string) => string;
+  /**
+   * The heading of the group an option belongs to, or undefined for none. Written once, above the
+   * first option of its group in the open list; the owner puts each group's options together.
+   */
+  optionHeading?: (option: string) => string | undefined;
 }): JSX.Element => {
   // A `Field` marked missing turns this box red, as it does an `Input`.
   const missing = useFieldMissing();
@@ -256,7 +265,9 @@ export const Combobox = ({
   // Keep the highlighted row inside the scroll port when arrowing through a long list.
   useEffect(() => {
     if (!open) return;
-    listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' });
+    // By option, not by row: a group heading is a row the arrows skip.
+    const rows = listRef.current?.querySelectorAll('[role="option"]');
+    rows?.[active]?.scrollIntoView({ block: 'nearest' });
   }, [active, open]);
 
   const commit = (option: string): void => {
@@ -395,26 +406,41 @@ export const Combobox = ({
           {matches.length === 0 && offer === null && (
             <li className={cn(size.option, 'text-slate-400')}>{emptyText}</li>
           )}
-          {matches.map((option, i) => (
-            <li
-              key={option}
-              role="option"
-              aria-selected={option === value}
-              onMouseEnter={() => setActive(i)}
-              onMouseDown={(e) => e.preventDefault()} // keep focus so the click reaches onClick
-              onClick={() => commit(option)}
-              className={cn(
-                'cursor-pointer',
-                size.option,
-                i === active ? 'bg-slate-100 dark:bg-slate-700' : '',
-                option === value
-                  ? 'font-medium text-slate-900 dark:text-slate-100'
-                  : 'text-slate-700 dark:text-slate-300',
-              )}
-            >
-              {shown(option)}
-            </li>
-          ))}
+          {matches.map((option, i) => {
+            const heading = optionHeading?.(option);
+            const opensGroup =
+              heading !== undefined &&
+              (i === 0 || optionHeading?.(matches[i - 1] ?? '') !== heading);
+            return (
+              <Fragment key={option}>
+                {opensGroup && (
+                  <li
+                    role="presentation"
+                    className="mt-1 border-t border-slate-100 px-3 pb-1 pt-2 text-xs font-semibold text-slate-400 first:mt-0 first:border-t-0 dark:border-slate-700"
+                  >
+                    {heading}
+                  </li>
+                )}
+                <li
+                  role="option"
+                  aria-selected={option === value}
+                  onMouseEnter={() => setActive(i)}
+                  onMouseDown={(e) => e.preventDefault()} // keep focus so the click reaches onClick
+                  onClick={() => commit(option)}
+                  className={cn(
+                    'cursor-pointer',
+                    size.option,
+                    i === active ? 'bg-slate-100 dark:bg-slate-700' : '',
+                    option === value
+                      ? 'font-medium text-slate-900 dark:text-slate-100'
+                      : 'text-slate-700 dark:text-slate-300',
+                  )}
+                >
+                  {shown(option)}
+                </li>
+              </Fragment>
+            );
+          })}
           {offer !== null && (
             <li
               role="option"

@@ -146,8 +146,117 @@ export const sectionIdsFor = (
         .filter((g) => sel.sectionKeys.includes(g.key))
         .flatMap((g) => g.ids);
 
+/** A job with the places the structure gives it (ADR-038): `JobTitleOptionDto` has them. */
+export interface PlacedJob {
+  id: string;
+  places: readonly { departmentCatalogId: string; sectionCatalogId: string | null }[];
+}
+
+const CATALOG_KEY = 'catalog:';
+
 /**
- * The selection after a change, with every pick that no longer belongs under its parents dropped.
+ * The catalog entries behind some group keys — or null when one of them is an unlinked unit's
+ * NAME (`groupKeyOf`): a place names catalog entries only, so nothing can say what that unit holds.
+ */
+const catalogIdsOf = (keys: readonly string[]): Set<string> | null => {
+  const ids = new Set<string>();
+  for (const key of keys) {
+    if (!key.startsWith(CATALOG_KEY)) return null;
+    ids.add(key.slice(CATALOG_KEY.length));
+  }
+  return ids;
+};
+
+/**
+ * Does a job sit under the chosen departments and sections? — null when they narrow nothing.
+ *
+ * «لما اجي مثلا اعمل فلتر علي الاداره … فالوظيفه مش بيجبلي الحاجات المقتصره علي الاداره او القسم»: the
+ * job filter follows the two beside it, as the section filter follows the department one. Chosen
+ * sections decide it — the jobs placed in them; else chosen departments — the jobs placed in them,
+ * directly or in any of their sections; else every job. A department or section that was never
+ * linked to the company list has no places to read, so a choice that includes one falls back to the
+ * level above it rather than hiding every job.
+ *
+ * The places are where the structure puts a job, not a rule (ADR-038): someone may hold a job that
+ * is not placed under their department. A filter narrows to the structure; a form never hides a
+ * job for it — see `jobTitlesPlacedFirst`.
+ */
+export const jobPlacedIn = (
+  sel: Pick<PlacementSelection, 'departmentKeys' | 'sectionKeys'>,
+): ((job: PlacedJob) => boolean) | null => {
+  const sections = sel.sectionKeys.length === 0 ? null : catalogIdsOf(sel.sectionKeys);
+  if (sections !== null) {
+    return (job) =>
+      job.places.some((p) => p.sectionCatalogId !== null && sections.has(p.sectionCatalogId));
+  }
+  const departments = sel.departmentKeys.length === 0 ? null : catalogIdsOf(sel.departmentKeys);
+  if (departments !== null)
+    return (job) => job.places.some((p) => departments.has(p.departmentCatalogId));
+  return null;
+};
+
+/**
+ * The jobs a job filter offers under the chosen departments and sections — every one when unnarrowed.
+ *
+ * A job already `picked` stays on the list wherever it is placed: a pick restored from a link, or
+ * saved in a group before its department was chosen, must never be ticked out of sight where nobody
+ * can untick it. A change of department or section drops it (`keepJobTitlesIn`).
+ */
+export const jobTitlesIn = <J extends PlacedJob>(
+  jobs: readonly J[],
+  sel: Pick<PlacementSelection, 'departmentKeys' | 'sectionKeys'>,
+  picked: readonly string[] = [],
+): J[] => {
+  const placed = jobPlacedIn(sel);
+  if (placed === null) return [...jobs];
+  const kept = new Set(picked);
+  return jobs.filter((job) => placed(job) || kept.has(job.id));
+};
+
+/**
+ * The picked jobs that still sit under the chosen departments and sections — the job filter's half
+ * of `prunePlacement`, for a bar that keeps its own state. Kept as they are while the job list has
+ * not loaded: an empty list says nothing about where a job sits.
+ */
+export const keepJobTitlesIn = (
+  jobTitleIds: readonly string[],
+  jobs: readonly PlacedJob[],
+  sel: Pick<PlacementSelection, 'departmentKeys' | 'sectionKeys'>,
+): string[] => {
+  const placed = jobPlacedIn(sel);
+  if (placed === null || jobs.length === 0) return [...jobTitleIds];
+  const here = new Set(jobs.filter(placed).map((job) => job.id));
+  return jobTitleIds.filter((id) => here.has(id));
+};
+
+/**
+ * A form's jobs, the ones placed under its department or section first, and which of them are the
+ * `others` — those placed elsewhere, or nowhere — to go under their own heading.
+ *
+ * A form HIDES nothing: the places describe the structure and do not gate a hire or a move
+ * (ADR-038), so a job placed elsewhere stays on the list, after the placed ones. The list comes back
+ * as it was, with no others, while the form has no department, chose one never linked to the
+ * company list, or chose one with no job placed under it — a heading over the whole list would call
+ * every job «other». Each part keeps the order it came in.
+ */
+export const jobTitlesPlacedFirst = <J extends PlacedJob>(
+  jobs: readonly J[],
+  department: OrgUnitOptionDto | undefined,
+  section: OrgUnitOptionDto | undefined,
+): { jobs: J[]; others: ReadonlySet<string> } => {
+  const placedIn = jobPlacedIn({
+    departmentKeys: department === undefined ? [] : [groupKeyOf(department)],
+    sectionKeys: section === undefined ? [] : [groupKeyOf(section)],
+  });
+  const placed = placedIn === null ? [] : jobs.filter(placedIn);
+  if (placedIn === null || placed.length === 0) return { jobs: [...jobs], others: new Set() };
+  const others = jobs.filter((job) => !placedIn(job));
+  return { jobs: [...placed, ...others], others: new Set(others.map((job) => job.id)) };
+};
+
+/**
+ * The selection after a change, with every pick that no longer belongs under its parents dropped —
+ * a job no longer placed under the chosen departments and sections included, when `jobs` is given.
  *
  * Called ONLY from a change handler, never on render: the option lists arrive asynchronously, and
  * pruning against a list that has not loaded yet would erase a perfectly good selection restored
@@ -157,11 +266,13 @@ export const prunePlacement = (
   sel: PlacementSelection,
   departments: readonly OrgUnitOptionDto[],
   sections: readonly OrgUnitOptionDto[],
+  jobs: readonly PlacedJob[] = [],
 ): PlacementSelection => {
   const departmentsHere = new Set(departmentGroupsIn(departments, sel.branchIds).map((g) => g.key));
   const departmentKeys = sel.departmentKeys.filter((key) => departmentsHere.has(key));
   const narrowed = { branchIds: sel.branchIds, departmentKeys };
   const sectionsHere = new Set(sectionGroupsIn(sections, departments, narrowed).map((g) => g.key));
   const sectionKeys = sel.sectionKeys.filter((key) => sectionsHere.has(key));
-  return { ...sel, departmentKeys, sectionKeys };
+  const jobTitleIds = keepJobTitlesIn(sel.jobTitleIds, jobs, { departmentKeys, sectionKeys });
+  return { ...sel, departmentKeys, sectionKeys, jobTitleIds };
 };

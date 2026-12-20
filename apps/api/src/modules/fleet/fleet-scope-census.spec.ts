@@ -150,7 +150,8 @@ const CONFINED: Census = {
   'GET /fleet/odometer/latest-readings':
     "CAR · a projection / picker filtered by its car's branch today",
   'GET /fleet/odometer/summary': "CAR · a list / summary narrowed by its car's branch today",
-  'GET /fleet/people': "DRV · a projection / picker filtered by the driver's HR branch",
+  'GET /fleet/people':
+    "DRV · names every driver (A5); phone, address and hire date only inside the HR branch's reach",
   'GET /fleet/receipts': "CAR · a list / summary narrowed by its car's branch today",
   'GET /fleet/receipts/:id': "CAR · one record: 404 unless its car's branch today is in reach",
   'GET /fleet/receipts/:id/image':
@@ -447,7 +448,7 @@ const REACH_HELPERS = Object.keys(reach).filter(
     !['fleetOrgWideOnly', 'fleetOrgWideOnlyAny', 'ODOMETER_OR_WORKSHOP_KEYS'].includes(name) &&
     typeof (reach as Record<string, unknown>)[name] === 'function',
 );
-// The transformed source calls an import as `(0, __vite_ssr_import_n__.name)(…)`, the file text as
+// The transformed source calls an import as `(0,name)(…)`, the file text as
 // `name(…)` — both are a call.
 const calls = (name: string, source: string): boolean =>
   new RegExp(`\\b${name}\\)?\\(`).test(source);
@@ -479,11 +480,65 @@ const keysNamed = (source: string, gates: readonly Gate[]): boolean =>
     gate.keys.some((key) => source.includes(`'${key}'`) || source.includes(`"${key}"`)),
   );
 
+// ── The checks, as named predicates (each answers what is wrong; nothing means it passes) ───────
+// They are kept apart from the `it`s so the census can prove it bites: the last block feeds each
+// one a counter-example it must refuse.
+
+/** The mounted routes no list classifies. */
+const unclassified = (routes: readonly string[], lists: readonly Census[]): string[] => {
+  const listed = new Set(lists.flatMap((list) => Object.keys(list)));
+  return routes.filter((route) => !listed.has(route));
+};
+
+/** What is wrong with an ORG_ONLY route's guard. */
+const orgGuardFaults = (
+  mounted: Pick<MountedRoute, 'gates' | 'orgWide' | 'orgWideAt' | 'lastGateAt'>,
+): string[] => {
+  if (mounted.gates.length === 0) return ['the route has no `authorize`'];
+  if (mounted.orgWide.length !== 1) return [`${mounted.orgWide.length} org-wide guards, not one`];
+  const faults: string[] = [];
+  const [guard] = mounted.orgWide;
+  const keys = [...new Set(mounted.gates.flatMap((gate) => gate.keys))].sort();
+  const any = mounted.gates.some((gate) => gate.any);
+  if (guard?.any !== any || [...new Set(guard.keys)].sort().join() !== keys.join())
+    faults.push('the guard does not ask the keys the route asks, the way it asks them');
+  if (mounted.orgWideAt <= mounted.lastGateAt)
+    faults.push('the guard sits before `authorize` (or instead of it)');
+  return faults;
+};
+
+/** Routes outside ORG_ONLY that carry the org-wide guard all the same. */
+const strayGuards = (routes: readonly MountedRoute[], orgOnly: Census): string[] =>
+  routes.filter((r) => !(r.route in orgOnly) && r.orgWide.length > 0).map((r) => r.route);
+
+/** What is wrong with a CONFINED handler, read off its source and its file's text. */
+const confinementFaults = (source: string, fileText: string, gates: readonly Gate[]): string[] => {
+  const faults: string[] = [];
+  if (!HANDS_ON.test(source)) faults.push('it does not hand the caller on (`authContext(req)`)');
+  if (!callsReach(source) && !wrapperReaches(source, fileText))
+    faults.push('it asks no fleet-reach helper, directly or through a local wrapper');
+  if (![source, ...wrappersOf(source, fileText)].some((text) => keysNamed(text, gates)))
+    faults.push('it names none of its own route’s keys');
+  return faults;
+};
+
+/** A Fleet controller, router or dashboard file that reaches past the branch rule. */
+const BRANCH_RULE_HOLDER = /(\.controller|\.routes|dashboard\/[\w-]+)\.ts$/;
+const callsScopeSelector = (file: string, text: string): boolean =>
+  BRANCH_RULE_HOLDER.test(file) && /\bscopeSelector\)?\(/.test(text);
+
+/** A file authorizer asks a branch helper — itself, or the one local helper it hands over to. */
+const BRANCH_ASK =
+  /\b(canReadCar|canWriteCar|canReadDriver|canWriteDriver|canReadCard|canWriteCard|fleetScope)\)?\(/;
+const authorizerAsksBranch = (source: string, fileText: string): boolean =>
+  [source, ...wrappersOf(source, fileText)].some((text) => BRANCH_ASK.test(text));
+
 // ── The census ──────────────────────────────────────────────────────────────────────────────────
 
-describe('the Fleet route census — every route in exactly one list, each with a reason', () => {
-  const lists = { CONFINED, ORG_ONLY, NO_BRANCH };
+const LISTS: readonly Census[] = [CONFINED, ORG_ONLY, NO_BRANCH];
+const ROUTES = MOUNTED.map((r) => r.route);
 
+describe('the Fleet route census — every route in exactly one list, each with a reason', () => {
   it('reads the real routers (186 routes, nested ones included)', () => {
     expect(MOUNTED.length).toBe(186);
     expect(BY_ROUTE.size, 'no route is mounted twice').toBe(MOUNTED.length);
@@ -493,51 +548,39 @@ describe('the Fleet route census — every route in exactly one list, each with 
   });
 
   it('classifies every mounted route — a new route fails here until it is listed', () => {
-    const listed = new Set(Object.values(lists).flatMap((list) => Object.keys(list)));
-    expect(MOUNTED.map((r) => r.route).filter((route) => !listed.has(route))).toEqual([]);
+    expect(unclassified(ROUTES, LISTS)).toEqual([]);
   });
 
   it('lists no route the routers do not mount, and none twice', () => {
-    const all = Object.values(lists).flatMap((list) => Object.keys(list));
+    const all = LISTS.flatMap((list) => Object.keys(list));
     expect(all.filter((route) => !BY_ROUTE.has(route))).toEqual([]);
     expect(all.length).toBe(new Set(all).size);
   });
 
   it('gives every route a reason', () => {
-    for (const list of Object.values(lists)) {
+    for (const list of LISTS) {
       for (const [route, why] of Object.entries(list))
         expect(why.length, route).toBeGreaterThan(20);
     }
   });
 
   it('counts 117 confined, 38 organization-wide only, 31 with no branch', () => {
-    expect([CONFINED, ORG_ONLY, NO_BRANCH].map((list) => Object.keys(list).length)).toEqual([
-      117, 38, 31,
-    ]);
+    expect(LISTS.map((list) => Object.keys(list).length)).toEqual([117, 38, 31]);
   });
 });
 
 describe('ORG_ONLY — a company-wide tool answers organization-wide holders only (A2)', () => {
   it.each(Object.keys(ORG_ONLY))(
-    '%s carries the org-wide guard over every key it asks',
+    '%s carries the org-wide guard over every key it asks, after `authorize`',
     (route) => {
       const mounted = BY_ROUTE.get(route);
       expect(mounted, route).toBeDefined();
-      if (mounted === undefined) return;
-      expect(mounted.orgWide, 'exactly one guard').toHaveLength(1);
-      const [guard] = mounted.orgWide;
-      const keys = [...new Set(mounted.gates.flatMap((gate) => gate.keys))];
-      const any = mounted.gates.some((gate) => gate.any);
-      expect(guard, 'it asks the keys the route asks, the way it asks them').toEqual({ keys, any });
-      expect(mounted.orgWideAt, 'after `authorize`, never instead of it').toBeGreaterThan(
-        mounted.lastGateAt,
-      );
+      if (mounted !== undefined) expect(orgGuardFaults(mounted)).toEqual([]);
     },
   );
 
   it('no other route carries it', () => {
-    const others = MOUNTED.filter((r) => !(r.route in ORG_ONLY) && r.orgWide.length > 0);
-    expect(others.map((r) => r.route)).toEqual([]);
+    expect(strayGuards(MOUNTED, ORG_ONLY)).toEqual([]);
   });
 });
 
@@ -549,18 +592,9 @@ describe('CONFINED — the handler hands the caller to a branch helper for its o
     const handler = mounted?.handler;
     expect(handler, `${route} has an asyncHandler`).toBeDefined();
     if (mounted === undefined || handler === undefined) return;
-    const source = handler.toString();
-    expect(source, 'it hands the caller on').toMatch(HANDS_ON);
     const [, fileText] = fileExporting(handler.name) ?? ['', ''];
     expect(fileText, `${handler.name} is exported by a Fleet file`).not.toBe('');
-    expect(
-      callsReach(source) || wrapperReaches(source, fileText),
-      'it asks a fleet-reach helper (directly or through a local wrapper)',
-    ).toBe(true);
-    expect(
-      [source, ...wrappersOf(source, fileText)].some((text) => keysNamed(text, mounted.gates)),
-      'for one of its own route’s keys',
-    ).toBe(true);
+    expect(confinementFaults(handler.toString(), fileText, mounted.gates)).toEqual([]);
   });
 
   it.each(DASHBOARD_ROUTES)('%s hands the caller to the dashboard context', (route) => {
@@ -583,28 +617,140 @@ describe('CONFINED — the handler hands the caller to a branch helper for its o
 
 describe('the branch rule has one source', () => {
   it('no Fleet controller, router or dashboard file calls `scopeSelector(`', () => {
-    const offenders = SOURCES.filter(
-      (file) =>
-        /(\.controller|\.routes|dashboard\/[\w-]+)\.ts$/.test(file) &&
-        /\bscopeSelector\(/.test(textOf.get(file) ?? ''),
-    );
+    const offenders = SOURCES.filter((file) => callsScopeSelector(file, textOf.get(file) ?? ''));
     expect(offenders.map((f) => f.slice(HERE.length + 1))).toEqual([]);
   });
 
   it('every Fleet file authorizer asks the branch helpers — supply contracts have no branch', () => {
-    const BRANCH =
-      /\b(canReadCar|canWriteCar|canReadDriver|canWriteDriver|canReadCard|canWriteCard|fleetScope)\)?\(/;
     const authorizers = fleetModule.fileEntityAuthorizers ?? [];
     expect(authorizers.length).toBe(8);
-    // The authorizer itself, or the one local helper of its own file it hands the question to.
-    const asks = (a: (typeof authorizers)[number]): boolean => {
-      const source = a.authorize.toString();
-      const file = [...textOf.values()].find((text) =>
-        text.includes(`entityType: '${a.entityType}'`),
-      );
-      return [source, ...wrappersOf(source, file ?? '')].some((text) => BRANCH.test(text));
-    };
-    const unbranched = authorizers.filter((a) => !asks(a)).map((a) => a.entityType);
+    const fileOf = (entityType: string): string =>
+      [...textOf.values()].find((text) => text.includes(`entityType: '${entityType}'`)) ?? '';
+    const unbranched = authorizers
+      .filter((a) => !authorizerAsksBranch(a.authorize.toString(), fileOf(a.entityType)))
+      .map((a) => a.entityType);
     expect(unbranched).toEqual(['vehicleContract']);
+  });
+});
+
+// ── The census has teeth — each check refuses a counter-example ─────────────────────────────────
+// A check that passes everything proves nothing. Each predicate above is fed the real route it
+// passes and a broken copy it must refuse: a route left out of the lists, a handler that skips the
+// branch helper, a guard moved or narrowed, a controller asking `scopeSelector(`, an authorizer
+// with no branch helper.
+
+describe('the census has teeth — each check refuses a counter-example', () => {
+  const NOTICES = 'GET /fleet/notices';
+  const noticeGates: Gate[] = [{ keys: ['fleetNotice.view'], any: false }];
+  // The transformed handler's shape: an import is called as `(0,name)(…)`.
+  const synthetic = (body: string): string => `async (req, res) => {\n${body}\n}`;
+  const ctxLine = 'const ctx = (0,authContext)(req);';
+
+  it('a route dropped from its list is unclassified', () => {
+    const { [NOTICES]: dropped, ...rest } = CONFINED;
+    expect(dropped).toBeDefined();
+    expect(unclassified(ROUTES, [rest, ORG_ONLY, NO_BRANCH])).toEqual([NOTICES]);
+  });
+
+  it('the real notices list passes; stripped of its reach calls it fails', () => {
+    const mounted = BY_ROUTE.get(NOTICES);
+    const source = mounted?.handler?.toString() ?? '';
+    const [, fileText] = fileExporting('listNotices') ?? ['', ''];
+    expect(confinementFaults(source, fileText, mounted?.gates ?? [])).toEqual([]);
+    // What a hasty edit leaves: `fleetNoticeService.list(query, ctx)`, the caller still handed on.
+    const stripped = source.replace(
+      /\(0,\s*(?:[\w$]+\.)?confineQuery\)\(query, \(0,\s*(?:[\w$]+\.)?fleetReadBranches\)\(ctx, ["']fleetNotice\.view["']\)\)/,
+      'query',
+    );
+    expect(stripped, 'the edit applied').not.toBe(source);
+    expect(confinementFaults(stripped, fileText, mounted?.gates ?? [])).toEqual([
+      'it asks no fleet-reach helper, directly or through a local wrapper',
+      'it names none of its own route’s keys',
+    ]);
+  });
+
+  it('a handler that does not hand the caller on is refused', () => {
+    const source = synthetic(`const reach = (0,fleetReadBranches)(req.auth, 'fleetNotice.view');`);
+    expect(confinementFaults(source, '', noticeGates)).toEqual([
+      'it does not hand the caller on (`authContext(req)`)',
+    ]);
+  });
+
+  it('a handler that names its key but asks no helper is refused', () => {
+    const source = synthetic(
+      `${ctxLine}\nconst allowed = ctx.permissions['fleetNotice.view'] !== undefined;`,
+    );
+    expect(confinementFaults(source, '', noticeGates)).toEqual([
+      'it asks no fleet-reach helper, directly or through a local wrapper',
+    ]);
+  });
+
+  it('a handler that asks the helper for another screen’s key is refused', () => {
+    const source = synthetic(
+      `${ctxLine}\nconst reach = (0,fleetReadBranches)(ctx, 'fleetDriver.view');`,
+    );
+    expect(confinementFaults(source, '', noticeGates)).toEqual([
+      'it names none of its own route’s keys',
+    ]);
+  });
+
+  it('a local wrapper counts only when it asks a helper itself', () => {
+    const source = synthetic(`${ctxLine}\nawait checkNotice(ctx, 'fleetNotice.view');`);
+    const asks = '\nconst checkNotice = (ctx, key) => {\n  return fleetReadBranches(ctx, key);\n};';
+    const idle = '\nconst checkNotice = (ctx, key) => {\n  return ctx.permissions[key];\n};';
+    expect(confinementFaults(source, asks, noticeGates)).toEqual([]);
+    expect(confinementFaults(source, idle, noticeGates)).toEqual([
+      'it asks no fleet-reach helper, directly or through a local wrapper',
+    ]);
+  });
+
+  it('an org-wide guard taken away, doubled, narrowed, loosened or put first is refused', () => {
+    const route = Object.keys(ORG_ONLY)[0] ?? '';
+    const real = BY_ROUTE.get(route);
+    expect(real, route).toBeDefined();
+    if (real === undefined) return;
+    expect(orgGuardFaults(real)).toEqual([]);
+    const [guard] = real.orgWide;
+    if (guard === undefined) return;
+    expect(orgGuardFaults({ ...real, orgWide: [] })).toEqual(['0 org-wide guards, not one']);
+    expect(orgGuardFaults({ ...real, orgWide: [guard, guard] })).toEqual([
+      '2 org-wide guards, not one',
+    ]);
+    expect(orgGuardFaults({ ...real, orgWide: [{ ...guard, keys: ['fleetOther.view'] }] })).toEqual(
+      ['the guard does not ask the keys the route asks, the way it asks them'],
+    );
+    expect(orgGuardFaults({ ...real, orgWide: [{ ...guard, any: !guard.any }] })).toEqual([
+      'the guard does not ask the keys the route asks, the way it asks them',
+    ]);
+    expect(orgGuardFaults({ ...real, orgWideAt: real.lastGateAt - 1 })).toEqual([
+      'the guard sits before `authorize` (or instead of it)',
+    ]);
+    expect(orgGuardFaults({ ...real, gates: [] })).toEqual(['the route has no `authorize`']);
+  });
+
+  it('a guard on a route outside ORG_ONLY is a stray', () => {
+    const notices = BY_ROUTE.get(NOTICES);
+    if (notices === undefined) throw new Error(NOTICES);
+    const guarded = { ...notices, orgWide: notices.gates };
+    expect(strayGuards([...MOUNTED.filter((r) => r.route !== NOTICES), guarded], ORG_ONLY)).toEqual(
+      [NOTICES],
+    );
+  });
+
+  it('a controller, router or dashboard file calling `scopeSelector(` is an offender', () => {
+    const text = "const sel = scopeSelector(ctx, 'fleetNotice.view');";
+    expect(callsScopeSelector(join(HERE, 'notices/notice.controller.ts'), text)).toBe(true);
+    expect(callsScopeSelector(join(HERE, 'notices/notice.routes.ts'), text)).toBe(true);
+    expect(callsScopeSelector(join(HERE, 'dashboard/dashboard-context.ts'), text)).toBe(true);
+    expect(callsScopeSelector(join(HERE, 'notices/notice.controller.ts'), 'fleetScope(ctx)')).toBe(
+      false,
+    );
+  });
+
+  it('a file authorizer with no branch helper is refused', () => {
+    const bare = 'async (ctx, id) => {\n  return (await Model.findById(id)) !== null;\n}';
+    const asks = 'async (ctx, id) => {\n  return (0,canReadCar)(ctx, id);\n}';
+    expect(authorizerAsksBranch(bare, '')).toBe(false);
+    expect(authorizerAsksBranch(asks, '')).toBe(true);
   });
 });

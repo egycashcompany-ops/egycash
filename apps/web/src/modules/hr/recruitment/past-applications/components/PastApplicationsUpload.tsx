@@ -1,0 +1,159 @@
+// «رفع متقدِّمين سابقين» — the old applicants' sheet: choose it, read what it holds and who in it is
+// already in ECMS, then save it.
+//
+// Choosing the file checks it and writes nothing; only the button writes. The same sheet may be
+// uploaded again: a line already here is left alone and a corrected one is updated, so the window
+// says how many of each before anything is pressed.
+import { useState } from 'react';
+import {
+  PAST_APPLICATIONS_IMPORT_MAX_MB,
+  type PastApplicationsImportResultDto,
+} from '@ecms/contracts';
+import { useT } from '../../../../../platform/localization/useT';
+import { useAppSelector } from '../../../../../store';
+import { Can } from '../../../../../platform/rbac/Can';
+import { Button } from '../../../../../shared/ui/Button';
+import { Dialog } from '../../../../../shared/ui/Dialog';
+import { FileUpload } from '../../../../../shared/ui/FileUpload';
+import { Spinner } from '../../../../../shared/ui/Spinner';
+import { UploadIcon } from '../../../../../shared/ui/icons';
+import { ApiError } from '../../../../../shared/lib/api-client';
+import { errorMessage } from '../../../../../shared/lib/errors';
+import { formatNumber } from '../../../../../shared/lib/format';
+import {
+  useImportPastApplications,
+  usePreviewPastApplications,
+} from '../api/past-application-queries';
+import { Count, PastApplicationsPreview } from './PastApplicationsPreview';
+
+const SHEET_ERRORS = ['UNREADABLE', 'MISSING_SHEET', 'MISSING_HEADER', 'TOO_LARGE', 'EMPTY'];
+
+/** What is wrong with the sheet, when it is the sheet; any other failure in its usual words. */
+const Failure = ({ error }: { error: unknown }): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
+  const code = error instanceof ApiError ? error.details?.[0]?.code : undefined;
+  return (
+    <p
+      role="alert"
+      className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
+    >
+      {code !== undefined && SHEET_ERRORS.includes(code)
+        ? t(`pastApplications.upload.error.${code}`)
+        : errorMessage(error, locale)}
+    </p>
+  );
+};
+
+const ImportDone = ({ result }: { result: PastApplicationsImportResultDto }): JSX.Element => {
+  const t = useT();
+  return (
+    <div className="space-y-4">
+      <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+        {t('pastApplications.upload.done')}
+      </p>
+      <dl className="grid grid-cols-3 gap-2">
+        <Count label={t('pastApplications.upload.added')} value={result.added} />
+        <Count label={t('pastApplications.upload.updated')} value={result.updated} />
+        <Count label={t('pastApplications.upload.unchanged')} value={result.unchanged} />
+      </dl>
+    </div>
+  );
+};
+
+const UploadDialog = ({ onClose }: { onClose: () => void }): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state) => state.locale.locale);
+  const [file, setFile] = useState<File | null>(null);
+  const check = usePreviewPastApplications();
+  const save = useImportPastApplications();
+  const preview = check.data;
+  const error = save.error ?? check.error;
+  const toWrite = preview === undefined ? 0 : preview.added + preview.updated;
+  const done = save.data;
+
+  const choose = (files: File[]): void => {
+    const chosen = files[0] ?? null;
+    setFile(chosen);
+    save.reset();
+    check.reset();
+    if (chosen !== null) check.mutate(chosen);
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      size="xl"
+      dismissOnOutsideClick={false}
+      title={t('pastApplications.upload.title')}
+      footer={
+        <>
+          <Button variant="secondary" disabled={save.isPending} onClick={onClose}>
+            {t(done === undefined ? 'common.cancel' : 'common.close')}
+          </Button>
+          {done === undefined && (
+            <Button
+              loading={save.isPending}
+              disabled={file === null || toWrite === 0}
+              onClick={() => file !== null && save.mutate(file)}
+            >
+              {toWrite === 0
+                ? t('pastApplications.upload.confirm')
+                : t('pastApplications.upload.confirmCount', {
+                    count: formatNumber(toWrite, locale),
+                  })}
+            </Button>
+          )}
+        </>
+      }
+    >
+      {done !== undefined ? (
+        <ImportDone result={done} />
+      ) : (
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            {t('pastApplications.upload.intro')}
+          </p>
+          <FileUpload
+            accept=".xlsx"
+            maxSizeMb={PAST_APPLICATIONS_IMPORT_MAX_MB}
+            onFiles={choose}
+            disabled={check.isPending || save.isPending}
+          />
+          {check.isPending && (
+            <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+              <Spinner /> {t('pastApplications.upload.checking')}
+            </p>
+          )}
+          {error !== null && <Failure error={error} />}
+          {preview !== undefined && toWrite === 0 && (
+            <p className="rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-800 dark:bg-sky-950/40 dark:text-sky-300">
+              {t('pastApplications.upload.nothingNew')}
+            </p>
+          )}
+          {preview !== undefined && <PastApplicationsPreview preview={preview} />}
+        </div>
+      )}
+    </Dialog>
+  );
+};
+
+/** The button, for whoever holds the key. */
+export const PastApplicationsUploadButton = (): JSX.Element => {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <Can permission="applicant.importPast">
+      <Button
+        variant="secondary"
+        size="sm"
+        leftIcon={<UploadIcon className="h-4 w-4" />}
+        onClick={() => setOpen(true)}
+      >
+        {t('pastApplications.upload.open')}
+      </Button>
+      {open && <UploadDialog onClose={() => setOpen(false)} />}
+    </Can>
+  );
+};

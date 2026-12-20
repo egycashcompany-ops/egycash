@@ -24,6 +24,7 @@ import { ApplicantLifecycleActions } from '../../applicants/components/Applicant
 import { useInterviewStages, useStartInterview } from '../../interviews/api/interview-queries';
 import { PlayIcon } from '../../../../../shared/ui/icons';
 import { CandidateTimeline } from '../../timeline/components/CandidateTimeline';
+import { ApplicationHistoryCard } from '../../past-applications/components/ApplicationHistoryCard';
 import { useApplicant } from '../../applicants/api/applicant-queries';
 import { RecommendationCard } from '../../shared/RecommendationCard';
 import { useAddScreeningNote, useScreening } from '../api/screening-queries';
@@ -210,6 +211,8 @@ export const ScreeningDetailPage = (): JSX.Element => {
           <ApplicantLifecycleActions applicantId={s.applicantId} showWithdrawnHint />
         </span>
       </div>
+
+      <ApplicationHistoryCard applicantId={s.applicantId} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">

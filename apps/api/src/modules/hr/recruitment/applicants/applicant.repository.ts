@@ -164,6 +164,19 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
       .exec();
   }
 
+  /** Which of these applicants the reader may open — the rest are named to them, never linked. */
+  async readableIds(
+    ids: readonly Types.ObjectId[],
+    scope: ScopeSelector | undefined,
+  ): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await this.model
+      .find(this.baseFilter(scope, { _id: { $in: [...ids] } }), { _id: 1 })
+      .lean<{ _id: Types.ObjectId }[]>()
+      .exec();
+    return new Set(rows.map((row) => String(row._id)));
+  }
+
   async findByIntakeKey(intakeKey: string): Promise<ApplicantDoc | null> {
     return this.model.findOne({ intakeKey, isDeleted: false }).lean<ApplicantDoc>().exec();
   }

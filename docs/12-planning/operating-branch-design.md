@@ -1,10 +1,10 @@
 # Employees — the operating branch: working at a branch other than the one you were appointed to (P-HR-OPB)
 
-**Status:** draft v2, 2026-12-20, after a design review (§15). **A sample is built** on the branch
-`claude/quirky-wozniak-czvgiz` for the owner to see before anything is merged: PR 1's scope (§12) plus
-the «تغيير فرع التشغيل» action and its event (§5.1-5.2), without the event's consumer and without the
-roster import (§12, "The sample"). Attendance, leave and the crews are not built: they wait for Q1 and
-Q2.
+**Status:** v3, 2026-12-20. The owner saw the sample and approved it; it is merged
+([egycashcompany-ops/egycash#937](https://github.com/egycashcompany-ops/egycash/pull/937)): PR 1's scope
+(§12) plus the «تغيير فرع التشغيل» action and its event (§5.1-5.2), without the event's consumer. He
+answered Q1 and Q2 the same day, both as recommended. Attendance (PR 2), and leave and the crews
+(PR 3) are next; stages D and E of the design review run first (§15).
 
 - **Asked for by the owner on 2026-12-20.** He wrote «عاوزين جوه بيدج الموظفين إضافة فرع التشغيل بجانب فرع
   التعيين، لإمكانية تشغيل الموظف بفرع مختلف عن فرع تعيينه» ("on the employees page we want an operating
@@ -13,8 +13,9 @@ Q2.
 - **Approved by him on 2026-12-20:** the split in §1.2. He answered «موافق على التقسيم اللي فوق» ("I
   approve the split above"). He asked to see a sample before anything is merged («ووريني sample قبل
   الmerge»), and then «وريني ال تشغيل و التعيين» ("show me the operating and the appointment").
-- **Open, for him to answer:** Q1 and Q2 (§1.3). The rest of the design is written on the
-  recommended answers and says what changes if he chooses otherwise.
+- **Answered by him on 2026-12-20:** Q1, A: «Operating branch only» ("only the operating branch sees and
+  approves"); Q2, the recommended answer: «Same department there» ("the same department, at the
+  operating branch"). Both were his replies to the questions in §1.3.
 - **Defaults he has not confirmed:** O-3 to O-8 (§1.4).
 
 His words are quoted from his messages in the Claude Code session of 2026-12-20. In this document «»
@@ -63,9 +64,10 @@ The figures payroll takes from attendance (lateness, overtime and absence minute
 `apps/api/src/modules/hr/payroll/compensation/attendance-quantities.ts:77-81`) are computed from the
 day, so for a seconded person they follow the operating branch's hours. Only the cost axis stays.
 
-### 1.3 Open questions for the owner
+### 1.3 The owner's two questions (answered 2026-12-20)
 
-**Q1 — Who sees and settles a seconded person's days and leave?**
+**Q1 — Who sees and settles a seconded person's days and leave?** *Decided: A* («Operating branch
+only»).
 
 - **Recommended (A): the branch the day was worked at.** Every attendance row and every leave request is
   stamped with the operating branch in force on its day. The operating branch's HR and managers see
@@ -82,7 +84,8 @@ day, so for a seconded person they follow the operating branch's hours. Only the
   their branch owns. Payroll is unaffected, because it reads attendance and leave per person, without a
   branch.
 
-**Q2 — Which department is a seconded person in, at the operating branch?**
+**Q2 — Which department is a seconded person in, at the operating branch?** *Decided: the
+recommended answer* («Same department there»).
 
 - **Recommended: the same department, at the operating branch.** Departments are per-branch copies of
   one company-wide department (ADR-031). A security guard from A seconded to B works in B's «الأمن»
@@ -305,7 +308,7 @@ On `hr.employee.operatingBranchChanged`, attendance enqueues one job per event, 
   enrolled on B's device by B's device administrator, as any new arrival is.
 - **Restamp** the person's pending leave requests (§8), from PR 3.
 
-## 6. Who sees and who acts (Q1, recommended A)
+## 6. Who sees and who acts (Q1: A, decided)
 
 ### 6.1 Rows carry the branch the day was worked at
 
@@ -382,7 +385,7 @@ or `operatingBranchId` for current items. A source spec under `attendance/` forb
 | The summary roster (`day-record.service.ts:533-545`) | op(D) for each day |
 | The exports: the sheet (`day-records/attendance-export.ts:100`) and per employee (`:132-161`) print both «فرع التعيين» and «فرع التشغيل» | op(D) and the appointment branch |
 
-### 7.2 The working department (Q2, recommended)
+### 7.2 The working department (Q2, decided)
 
 For a seconded person on day D, the working department is the operating branch's copy of their
 department's company-wide entry, found with `findByCatalogIdsSystem([catalogId], [op(D)])`
@@ -452,10 +455,9 @@ New keys go in `apps/web/src/platform/localization/i18n.ts`, Arabic and English.
 - **The backfill gap** (§4.3): history before a rehire or a roster move is not known.
 - **Between PR 2 and PR 3**, a seconded person's attendance follows the operating branch while leave and
   crews still follow the appointment branch. PR 3 restamps pending leave requests when it deploys.
-- **Visibility moves with the stamp**: A's HR stops seeing B's days of a seconded person. If the owner
-  chooses B in Q1, §6 is replaced by two stamps (§3, alternative 3).
-- **Department hours at B**: under Q2's recommendation, a person whose department B does not have works
-  on B's branch pattern.
+- **Visibility moves with the stamp**: A's HR stops seeing B's days of a seconded person (Q1, decided).
+- **Department hours at B**: a person whose department B does not have works on B's branch pattern
+  (Q2, decided).
 
 ## 12. Delivery plan
 
@@ -467,7 +469,7 @@ Three pull requests. Each is shown to the owner as screenshots from a local run 
 | 2 | The action (§5.1-5.2), the event and its consumer (§5.4), the stamps (§6.1), the working-branch query (§6.2), attendance (§7), the period summary, the source guard, the regularization punch fix, a new ADR-046 that amends ADR-017 §3's wording of `branchId` and records the working-branch query | The operating branch can be set; attendance follows it |
 | 3 | The directory seam, the crews and the armoury (§9); leave's Unit, snapshot, gate and restamp (§8), with a one-time restamp of the pending requests of people already seconded | Leave and crews follow it |
 
-**The sample (built, not merged).** PR 1, plus PR 2's action, its dialog and its event, so the owner
+**The sample (merged as #937).** PR 1, plus PR 2's action, its dialog and its event, so the owner
 can see a seconded person. The event is emitted with no consumer yet; until the
 consumer exists a secondment changes the screens only. Hire and registration get the operating branch
 from the schema default (`operatingBranchId` defaults to `branchId`).
@@ -548,5 +550,6 @@ screenshots before it is merged.
   F28 (§10), F29 (§4.1), F31 (§6.3), F32 (§5.1), F33-F35, F36 (v1's O-1 and O-6 are replaced by Q1 and
   Q2), F37 (§10), F38 (ADR-046, PR 2), F39 (O-6), F40 (§2.3), F41 (citation removed), F42-F46, and the
   three the verifiers added (§9, §12, §5.3).
-- **Escalated to the owner:** Q1 (who sees and acts) and Q2 (the working department).
+- **Escalated to the owner:** Q1 (who sees and acts) and Q2 (the working department). He answered both
+  on 2026-12-20, as recommended (§1.3).
 - **Contested, accepted, declined, open:** none.

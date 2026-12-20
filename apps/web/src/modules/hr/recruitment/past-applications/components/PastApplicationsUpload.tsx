@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import {
   PAST_APPLICATIONS_IMPORT_MAX_MB,
+  type Locale,
   type PastApplicationsImportResultDto,
 } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
@@ -17,6 +18,7 @@ import { Dialog } from '../../../../../shared/ui/Dialog';
 import { FileUpload } from '../../../../../shared/ui/FileUpload';
 import { Spinner } from '../../../../../shared/ui/Spinner';
 import { UploadIcon } from '../../../../../shared/ui/icons';
+import { formatFileSize } from './file-size';
 import { ApiError } from '../../../../../shared/lib/api-client';
 import { errorMessage } from '../../../../../shared/lib/errors';
 import { formatNumber } from '../../../../../shared/lib/format';
@@ -42,6 +44,77 @@ const Failure = ({ error }: { error: unknown }): JSX.Element => {
         ? t(`pastApplications.upload.error.${code}`)
         : errorMessage(error, locale)}
     </p>
+  );
+};
+
+/** Where the reader is: choose the file, review what it holds, save it. */
+const Steps = ({ current }: { current: 1 | 2 | 3 }): JSX.Element => {
+  const t = useT();
+  const steps = ['choose', 'review', 'save'] as const;
+  return (
+    <ol className="flex items-center gap-2 text-xs">
+      {steps.map((step, index) => {
+        const number = index + 1;
+        const state = number < current ? 'done' : number === current ? 'now' : 'next';
+        return (
+          <li key={step} className="flex flex-1 items-center gap-2">
+            <span
+              className={[
+                'flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-semibold',
+                state === 'next'
+                  ? 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                  : 'bg-brand-600 text-white',
+              ].join(' ')}
+            >
+              {state === 'done' ? '✓' : number}
+            </span>
+            <span
+              className={
+                state === 'now'
+                  ? 'font-semibold text-slate-900 dark:text-slate-100'
+                  : 'text-slate-500 dark:text-slate-400'
+              }
+            >
+              {t(`pastApplications.upload.step.${step}`)}
+            </span>
+            {number < steps.length && (
+              <span className="h-px flex-1 bg-slate-200 dark:bg-slate-700" aria-hidden />
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+};
+
+/** The chosen file, once checked: its name, and the way to choose another. */
+const ChosenFile = ({
+  file,
+  locale,
+  disabled,
+  onChange,
+}: {
+  file: File;
+  locale: Locale;
+  disabled: boolean;
+  onChange: () => void;
+}): JSX.Element => {
+  const t = useT();
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 px-3 py-2 dark:border-slate-700">
+      <span
+        className="min-w-0 truncate text-sm font-medium text-slate-800 dark:text-slate-100"
+        dir="auto"
+      >
+        {file.name}
+        <span className="ms-2 text-xs font-normal text-slate-500">
+          {formatFileSize(file.size, locale)}
+        </span>
+      </span>
+      <Button size="sm" variant="ghost" disabled={disabled} onClick={onChange}>
+        {t('pastApplications.upload.change')}
+      </Button>
+    </div>
   );
 };
 
@@ -109,18 +182,33 @@ const UploadDialog = ({ onClose }: { onClose: () => void }): JSX.Element => {
       }
     >
       {done !== undefined ? (
-        <ImportDone result={done} />
+        <div className="space-y-4">
+          <Steps current={3} />
+          <ImportDone result={done} />
+        </div>
       ) : (
         <div className="space-y-4">
-          <p className="text-sm text-slate-600 dark:text-slate-300">
-            {t('pastApplications.upload.intro')}
-          </p>
-          <FileUpload
-            accept=".xlsx"
-            maxSizeMb={PAST_APPLICATIONS_IMPORT_MAX_MB}
-            onFiles={choose}
-            disabled={check.isPending || save.isPending}
-          />
+          <Steps current={preview === undefined ? 1 : 2} />
+          {file === null || preview === undefined ? (
+            <>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                {t('pastApplications.upload.intro')}
+              </p>
+              <FileUpload
+                accept=".xlsx"
+                maxSizeMb={PAST_APPLICATIONS_IMPORT_MAX_MB}
+                onFiles={choose}
+                disabled={check.isPending || save.isPending}
+              />
+            </>
+          ) : (
+            <ChosenFile
+              file={file}
+              locale={locale}
+              disabled={save.isPending}
+              onChange={() => choose([])}
+            />
+          )}
           {check.isPending && (
             <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
               <Spinner /> {t('pastApplications.upload.checking')}

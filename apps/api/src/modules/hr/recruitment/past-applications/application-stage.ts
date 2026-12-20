@@ -8,8 +8,10 @@ import { type Types } from 'mongoose';
 import {
   type ApplicantStatus,
   type ApplicationStageDto,
+  type LocalizedString,
   type RecruitmentTimelineType,
 } from '@ecms/contracts';
+import { directoryProfileService } from '../../../../platform/directory';
 import { RecruitmentTimelineModel } from '../timeline/recruitment-timeline.model';
 
 const DECISIONS: readonly RecruitmentTimelineType[] = [
@@ -27,8 +29,21 @@ const ENDINGS: readonly RecruitmentTimelineType[] = ['rejected', 'withdrawn', 'h
 export interface ApplicationEnding {
   stage: ApplicationStageDto | null;
   reason: string | null;
+  /** Who decided it: the person who refused at the stage, else whoever closed the application. */
+  decidedBy: LocalizedString | null;
   endedAt: Date | null;
 }
+
+// What the system writes when nobody typed a reason («rejected at securityCheck») is not a reason.
+const typedReason = (text: string | null | undefined): string | null => {
+  const trimmed = text?.trim() ?? '';
+  return trimmed === '' || /^rejected at \w+$/i.test(trimmed) ? null : trimmed;
+};
+// The person behind an entry: the timeline keeps their user id, the directory their name today.
+const actorOf = (entry: Entry | undefined): string | null =>
+  entry?.actorUserId === null || entry?.actorUserId === undefined
+    ? null
+    : String(entry.actorUserId);
 
 interface Entry {
   applicantId: Types.ObjectId;
@@ -36,6 +51,8 @@ interface Entry {
   stageKind: ApplicationStageDto['kind'] | null;
   stageName: ApplicationStageDto['name'];
   reason: string | null;
+  note: string | null;
+  actorUserId: Types.ObjectId | null;
   at: Date;
 }
 
@@ -50,7 +67,16 @@ export const applicationEndings = async (
       type: { $nin: [...CLOSED] },
       $or: [{ stageKind: { $ne: null } }, { type: { $in: [...ENDINGS] } }],
     },
-    { applicantId: 1, type: 1, stageKind: 1, stageName: 1, reason: 1, at: 1 },
+    {
+      applicantId: 1,
+      type: 1,
+      stageKind: 1,
+      stageName: 1,
+      reason: 1,
+      note: 1,
+      actorUserId: 1,
+      at: 1,
+    },
   )
     .sort({ at: -1, _id: -1 })
     .lean<Entry[]>()
@@ -62,7 +88,8 @@ export const applicationEndings = async (
     if (known === undefined) byApplicant.set(id, [entry]);
     else known.push(entry);
   }
-  return new Map(
+  const deciders = new Map<string, string | null>();
+  const decided = new Map<string, ApplicationEnding>(
     applicants.map(({ _id, status }) => {
       const own = byApplicant.get(String(_id)) ?? [];
       const staged = own.filter((e) => e.stageKind !== null);
@@ -73,6 +100,10 @@ export const applicationEndings = async (
             ? undefined
             : staged[0];
       const ending = status === 'new' ? undefined : own.find((e) => e.type === status);
+      // A refusal is explained where it was decided — the security check's own reason, not the
+      // applicant-level entry it caused.
+      const decision = status === 'rejected' ? stage : undefined;
+      deciders.set(String(_id), actorOf(decision) ?? actorOf(ending));
       return [
         String(_id),
         {
@@ -80,10 +111,26 @@ export const applicationEndings = async (
             stage === undefined || stage.stageKind === null
               ? null
               : { kind: stage.stageKind, name: stage.stageName ?? null },
-          reason: ending?.reason ?? null,
+          reason:
+            typedReason(decision?.reason) ??
+            typedReason(decision?.note) ??
+            typedReason(ending?.reason) ??
+            typedReason(ending?.note),
+          decidedBy: null,
           endedAt: ending?.at ?? null,
         },
       ] as const;
     }),
   );
+  const profiles = await directoryProfileService.resolve([
+    ...new Set([...deciders.values()].filter((id): id is string => id !== null)),
+  ]);
+  for (const [id, ending] of decided) {
+    const userId = deciders.get(id);
+    const name =
+      userId === null || userId === undefined ? undefined : profiles.get(userId)?.displayName;
+    if (name !== undefined && (name.ar.trim() !== '' || name.en.trim() !== ''))
+      ending.decidedBy = name;
+  }
+  return decided;
 };

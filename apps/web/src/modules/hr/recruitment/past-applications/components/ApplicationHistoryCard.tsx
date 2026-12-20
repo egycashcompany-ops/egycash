@@ -1,8 +1,13 @@
 // «طلبات أخرى لهذا الشخص» — every other application by this person, where each one ended, and HR's
 // answer on the ones the system cannot be sure of.
 //
+// Each application is one box that answers the same four questions in the same place — at which
+// stage, why, who decided, and when — whether it came from ECMS or from the old file. What the old
+// file never recorded (who refused, and when) is said to be missing rather than left blank.
+//
 // Nothing is drawn for somebody who never applied before. A row from the old sheet is found by name
 // only, so it says «محتمل» until a person holding `applicant.edit` says it is, or is not, the same.
+import { type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   type ApplicationHistoryItemDto,
@@ -16,10 +21,10 @@ import { Can } from '../../../../../platform/rbac/Can';
 import { Badge } from '../../../../../shared/ui/Badge';
 import { Button } from '../../../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../../../shared/ui/Card';
-import { formatDate, localized } from '../../../../../shared/lib/format';
+import { formatDate, formatDateTime, localized } from '../../../../../shared/lib/format';
 import { ApplicantStatusBadge } from '../../applicants/components/ApplicantStatusBadge';
 import { useApplicationHistory, useDecidePastApplication } from '../api/past-application-queries';
-import { PastOutcome, PastPhases, PastRemarks } from './PastApplicationFacts';
+import { PastOutcome, PastPhases } from './PastApplicationFacts';
 
 /** A stage in the reader's words: the round or the phase by its own name, else the stage's. */
 export const useStageLabel = (): ((stage: ApplicationStageDto) => string) => {
@@ -38,63 +43,136 @@ const MatchBadge = ({ item }: { item: ApplicationHistoryItemDto }): JSX.Element 
   );
 };
 
+/** One answer in the box; a missing one is said in grey, never left out. */
+const Fact = ({
+  label,
+  children,
+  wide = false,
+}: {
+  label: string;
+  children: ReactNode;
+  wide?: boolean;
+}): JSX.Element => (
+  <div className={wide ? 'sm:col-span-2' : undefined}>
+    <dt className="text-xs text-slate-500 dark:text-slate-400">{label}</dt>
+    <dd className="mt-0.5 text-sm text-slate-800 dark:text-slate-100">{children}</dd>
+  </div>
+);
+
+const Missing = ({ children }: { children: ReactNode }): JSX.Element => (
+  <span className="text-slate-400 dark:text-slate-500">{children}</span>
+);
+
+/** The box: a red edge when it ended in a refusal, so a rejection is seen before it is read. */
+const Box = ({
+  rejected,
+  source,
+  title,
+  badges,
+  facts,
+  footer,
+}: {
+  rejected: boolean;
+  source: string;
+  title: ReactNode;
+  badges: ReactNode;
+  facts: ReactNode;
+  footer?: ReactNode;
+}): JSX.Element => (
+  <article
+    className={[
+      'rounded-lg border bg-white p-4 dark:bg-slate-900',
+      rejected
+        ? 'border-red-200 border-s-4 border-s-red-500 dark:border-red-900/60'
+        : 'border-slate-200 dark:border-slate-800',
+    ].join(' ')}
+  >
+    <header className="flex flex-wrap items-center gap-2">
+      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+        {source}
+      </span>
+      <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</span>
+      {badges}
+    </header>
+    <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">{facts}</dl>
+    {footer}
+  </article>
+);
+
 const SystemItem = ({ item }: { item: SystemApplicationDto }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state) => state.locale.locale);
   const stageLabel = useStageLabel();
-  const facts = [
-    t(
-      item.earlier ? 'pastApplications.history.appliedOn' : 'pastApplications.history.appliedLater',
-      {
-        date: formatDate(item.appliedAt, locale),
-      },
-    ),
-    item.endedAt === null
-      ? null
-      : t('pastApplications.history.endedOn', { date: formatDate(item.endedAt, locale) }),
-    item.position,
-    item.branch,
-  ];
+  const rejected = item.status === 'rejected';
+  const where = [item.position, item.branch].filter((part) => part !== null).join(' · ');
   return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center gap-2">
-        {item.applicantId === null ? (
-          <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
-            {item.fullName}
-          </span>
+    <Box
+      rejected={rejected}
+      source={t('pastApplications.history.source.system')}
+      title={
+        item.applicantId === null ? (
+          item.fullName
         ) : (
-          <Link
-            to={`/applicants/${item.applicantId}`}
-            className="text-sm font-medium text-brand-600 hover:underline"
-          >
+          <Link to={`/applicants/${item.applicantId}`} className="text-brand-600 hover:underline">
             {item.fullName}
           </Link>
-        )}
-        <ApplicantStatusBadge status={item.status} />
-        {item.stage !== null && (
-          <span className="text-xs text-slate-600 dark:text-slate-300">
-            {t(
-              item.status === 'rejected'
-                ? 'pastApplications.rejectedAt'
-                : 'pastApplications.history.reached',
-              { phase: stageLabel(item.stage) },
+        )
+      }
+      badges={
+        <>
+          <ApplicantStatusBadge status={item.status} />
+          <MatchBadge item={item} />
+        </>
+      }
+      facts={
+        <>
+          <Fact
+            label={t(
+              rejected
+                ? 'pastApplications.history.rejectedStage'
+                : 'pastApplications.history.stage',
             )}
-          </span>
-        )}
-        <MatchBadge item={item} />
-      </div>
-      <p className="text-xs text-slate-500 dark:text-slate-400">
-        {facts.filter((fact) => fact !== null).join(' · ')}
-      </p>
-      {item.reason !== null && (
-        <p className="text-xs text-slate-600 dark:text-slate-300">
-          <span className="text-slate-400 dark:text-slate-500">
-            {t('pastApplications.history.reason')}:{' '}
-          </span>
-          <span dir="auto">{item.reason}</span>
-        </p>
-      )}
-    </div>
+          >
+            {item.stage === null ? (
+              <Missing>{t('pastApplications.history.unknown')}</Missing>
+            ) : (
+              <span className={rejected ? 'font-medium text-red-700 dark:text-red-300' : undefined}>
+                {stageLabel(item.stage)}
+              </span>
+            )}
+          </Fact>
+          <Fact label={t('pastApplications.history.applied')}>
+            {formatDate(item.appliedAt, locale)}
+            {where !== '' && <span className="text-slate-500 dark:text-slate-400"> · {where}</span>}
+          </Fact>
+          {item.endedAt !== null && (
+            <>
+              <Fact label={t('pastApplications.history.decidedBy')}>
+                {item.decidedBy === null ? (
+                  <Missing>{t('pastApplications.history.unknown')}</Missing>
+                ) : (
+                  localized(item.decidedBy, locale)
+                )}
+              </Fact>
+              <Fact label={t('pastApplications.history.when')}>
+                {formatDateTime(item.endedAt, locale)}
+              </Fact>
+            </>
+          )}
+          {item.status !== 'new' && item.status !== 'hired' && (
+            <Fact label={t('pastApplications.history.reason')} wide>
+              {item.reason === null ? (
+                <Missing>{t('pastApplications.history.noReason')}</Missing>
+              ) : (
+                <span dir="auto" className="whitespace-pre-line">
+                  {item.reason}
+                </span>
+              )}
+            </Fact>
+          )}
+        </>
+      }
+    />
   );
 };
 
@@ -111,22 +189,31 @@ const SamePersonAnswer = ({
     decide.mutate({ recordId: item.record.id, samePerson });
   if (item.certain) {
     return (
-      <Button size="sm" variant="ghost" loading={decide.isPending} onClick={() => answer(null)}>
-        {t('pastApplications.decide.undo')}
-      </Button>
+      <div className="mt-3 flex justify-end">
+        <Button size="sm" variant="ghost" loading={decide.isPending} onClick={() => answer(null)}>
+          {t('pastApplications.decide.undo')}
+        </Button>
+      </div>
     );
   }
   return (
-    <div className="flex flex-wrap items-center gap-2 pt-1">
-      <span className="text-xs text-slate-500 dark:text-slate-400">
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-amber-50 px-3 py-2 dark:bg-amber-950/30">
+      <span className="text-sm text-amber-900 dark:text-amber-200">
         {t('pastApplications.decide.question')}
       </span>
-      <Button size="sm" variant="secondary" loading={decide.isPending} onClick={() => answer(true)}>
-        {t('pastApplications.decide.same')}
-      </Button>
-      <Button size="sm" variant="ghost" disabled={decide.isPending} onClick={() => answer(false)}>
-        {t('pastApplications.decide.notSame')}
-      </Button>
+      <span className="flex gap-2">
+        <Button size="sm" loading={decide.isPending} onClick={() => answer(true)}>
+          {t('pastApplications.decide.same')}
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={decide.isPending}
+          onClick={() => answer(false)}
+        >
+          {t('pastApplications.decide.notSame')}
+        </Button>
+      </span>
     </div>
   );
 };
@@ -140,25 +227,70 @@ const ImportedItem = ({
 }): JSX.Element => {
   const t = useT();
   const { record } = item;
-  const facts = [t('pastApplications.history.fromSheet'), record.jobTitle, record.site];
+  const notInSheet = <Missing>{t('pastApplications.history.notInSheet')}</Missing>;
+  const job = [record.jobTitle, record.site].filter((part) => part !== null).join(' · ');
+  const others = [
+    [t('pastApplications.columns.hiring'), record.hiringText],
+    [t('pastApplications.columns.armament'), record.armamentText],
+  ].filter((pair): pair is [string, string] => pair[1] !== null);
   return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
-          {record.fullName}
-        </span>
-        <PastOutcome outcome={record.outcome} rejectedAt={record.rejectedAt} />
-        <MatchBadge item={item} />
-      </div>
-      <p className="text-xs text-slate-500 dark:text-slate-400">
-        {facts.filter((fact) => fact !== null).join(' · ')}
-      </p>
-      <PastPhases record={record} />
-      <PastRemarks record={record} />
-      <Can permission="applicant.edit">
-        <SamePersonAnswer item={item} applicantId={applicantId} />
-      </Can>
-    </div>
+    <Box
+      rejected={record.outcome === 'rejected'}
+      source={t('pastApplications.history.source.sheet')}
+      title={record.fullName}
+      badges={
+        <>
+          <PastOutcome outcome={record.outcome} rejectedAt={null} />
+          <MatchBadge item={item} />
+        </>
+      }
+      facts={
+        <>
+          <Fact
+            label={t(
+              record.rejectedAt === null
+                ? 'pastApplications.history.stage'
+                : 'pastApplications.history.rejectedStage',
+            )}
+          >
+            {record.rejectedAt === null ? (
+              <Missing>{t('pastApplications.history.notRejected')}</Missing>
+            ) : (
+              <span className="font-medium text-red-700 dark:text-red-300">
+                {t(`pastApplications.phase.${record.rejectedAt}`)}
+              </span>
+            )}
+          </Fact>
+          <Fact label={t('pastApplications.history.job')}>{job === '' ? notInSheet : job}</Fact>
+          <Fact label={t('pastApplications.history.decidedBy')}>{notInSheet}</Fact>
+          <Fact label={t('pastApplications.history.when')}>{notInSheet}</Fact>
+          <Fact label={t('pastApplications.history.reason')} wide>
+            {record.notes === null ? (
+              <Missing>{t('pastApplications.history.noReason')}</Missing>
+            ) : (
+              <span dir="auto" className="whitespace-pre-line">
+                {record.notes}
+              </span>
+            )}
+          </Fact>
+          {record.phases.length > 0 && (
+            <Fact label={t('pastApplications.columns.phases')} wide>
+              <PastPhases record={record} />
+            </Fact>
+          )}
+          {others.map(([label, value]) => (
+            <Fact key={label} label={label}>
+              <span dir="auto">{value}</span>
+            </Fact>
+          ))}
+        </>
+      }
+      footer={
+        <Can permission="applicant.edit">
+          <SamePersonAnswer item={item} applicantId={applicantId} />
+        </Can>
+      }
+    />
   );
 };
 
@@ -176,18 +308,16 @@ export const ApplicationHistoryCard = ({
         title={t('pastApplications.history.title')}
         description={t('pastApplications.history.hint')}
       />
-      <CardBody padded={false}>
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-          {data.items.map((item) => (
-            <li key={item.source === 'system' ? item.code : item.record.id} className="px-5 py-3">
-              {item.source === 'system' ? (
-                <SystemItem item={item} />
-              ) : (
-                <ImportedItem item={item} applicantId={applicantId} />
-              )}
-            </li>
-          ))}
-        </ul>
+      <CardBody>
+        <div className="space-y-3">
+          {data.items.map((item) =>
+            item.source === 'system' ? (
+              <SystemItem key={item.code} item={item} />
+            ) : (
+              <ImportedItem key={item.record.id} item={item} applicantId={applicantId} />
+            ),
+          )}
+        </div>
       </CardBody>
     </Card>
   );

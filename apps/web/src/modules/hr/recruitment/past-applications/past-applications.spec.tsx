@@ -82,6 +82,7 @@ describe('the history card', () => {
     status: 'rejected',
     stage: { kind: 'interview', name: { ar: 'المقابلة الثانية', en: 'Second interview' } },
     reason: 'سبب الرفض',
+    decidedBy: { ar: 'منى مراجِعة', en: 'Mona Reviewer' },
     appliedAt: '2026-01-05T09:00:00.000Z',
     endedAt: '2026-01-20T09:00:00.000Z',
     position: null,
@@ -114,15 +115,26 @@ describe('the history card', () => {
     expect(card([])).toBe('');
   });
 
-  it('names the stage that rejected them, the reason, and links the file', () => {
+  it('names the stage that rejected them, the reason, who decided, and links the file', () => {
     const html = card([system]);
-    expect(html).toContain(ar('pastApplications.rejectedAt', { phase: 'المقابلة الثانية' }));
+    expect(html).toContain(ar('pastApplications.history.rejectedStage'));
+    expect(html).toContain('المقابلة الثانية');
+    expect(html).toContain('منى مراجِعة');
+    expect(html).toContain(ar('pastApplications.history.when'));
     expect(html).toContain('سبب الرفض');
     expect(html).toContain('href="/applicants/app-1"');
   });
 
   it('does not link a file the reader may not open', () => {
     expect(card([{ ...system, applicantId: null }])).not.toContain('href=');
+  });
+
+  it('puts the note written beside a rejection in the old file as its reason, and says what the file never had', () => {
+    const html = card([{ ...imported, record: { ...imported.record, notes: 'ملاحظة الرفض' } }]);
+    expect(html).toContain(ar('pastApplications.phase.medicalCheck'));
+    expect(html).toContain('ملاحظة الرفض');
+    expect(html).toContain(ar('pastApplications.history.notInSheet'));
+    expect(card([imported])).toContain(ar('pastApplications.history.noReason'));
   });
 
   it('asks whoever may edit whether a same-name row is the same person, and nobody else', () => {

@@ -155,6 +155,8 @@ export interface SystemApplicationDto {
   /** The stage that ended it, or the one it is in. */
   stage: ApplicationStageDto | null;
   reason: string | null;
+  /** The name of who decided it, when a person did. */
+  decidedBy: LocalizedString | null;
   appliedAt: string;
   endedAt: string | null;
   position: string | null;

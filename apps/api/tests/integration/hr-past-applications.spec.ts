@@ -378,6 +378,7 @@ describe('somebody ECMS rejected applies again', () => {
         status: 'rejected',
         stage: { kind: 'screening' },
         reason: 'سبب الرفض',
+        decidedBy: { ar: expect.any(String) as unknown, en: expect.any(String) as unknown },
       },
     ]);
     expect(await summary(second.id)).toMatchObject({

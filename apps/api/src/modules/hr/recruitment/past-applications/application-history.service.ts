@@ -164,6 +164,7 @@ class ApplicationHistoryService {
         status: other.status,
         stage: ending?.stage ?? null,
         reason: ending?.reason ?? null,
+        decidedBy: ending?.decidedBy ?? null,
         appliedAt: other.createdAt.toISOString(),
         endedAt: ending?.endedAt?.toISOString() ?? null,
         position: other.placementLabel?.position ?? null,

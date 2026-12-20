@@ -19,6 +19,10 @@ its entry here in the same PR.
   - **Applied before** — the applicants list, the screening queue and the candidate's page say who
     applied or was rejected before, and at which stage, from the old sheet and from ECMS itself. The
     same national ID is certain; a same name is «possible» until HR confirms it.
+  - **Each earlier application says why, who and when** — the stage that refused, the reason typed
+    at that stage (the security check's own reason, not a generated one), who decided and the date
+    and time. An old-file row shows its note as the reason and says the file never recorded who or
+    when. The upload window walks through three steps: choose, review, save.
 
 - **Fleet: «إعدادات الحركة» saves with the screen's own key, and «السنة» on the drivers'
   violations** (owner, 2026-12-20).

@@ -766,6 +766,8 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['platform', 'organization'],
     ['organization', 'departments'],
     ['organization', 'org-chart'],
+    // A job's places show only under a running department (ADR-038): its job options follow.
+    ['organization', 'job-titles'],
   ],
   'platform.departmentCatalog': [
     ['org'],
@@ -784,6 +786,8 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['platform', 'organization'],
     ['organization', 'sections'],
     ['organization', 'org-chart'],
+    // A job's places show only under a running section (ADR-038): its job options follow.
+    ['organization', 'job-titles'],
   ],
   'platform.costCenter': [
     ['hr', 'assignableCostCenters'],

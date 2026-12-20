@@ -233,24 +233,29 @@ their sections and their jobs in one tree".
 ### 2.5 The HR job filters and forms read the places (amended 2026-12-20)
 
 `GET /platform/job-titles/options` gives each job its shown places as catalog ids (`places`,
-`JobTitleOptionDto`), from one chart load. It stays ungated like every `/options`: a place is the job's
-`parentId`, the same kind of fact a section option gives about its department. The server's own readers
-of the job list (crews, job papers, insurance) keep the list without places.
+`JobTitleOptionDto`), from one chart load. It stays ungated like every `/options`, so any signed-in
+user can rebuild the chart's job-to-department map: a place is only where the job hangs, the same kind of
+fact a section option's `parentId` gives about its department. The server's own readers of the job list
+(crews, job papers, insurance) keep the list without places. A department or section stopped or
+restarted refreshes the job options, since a place shows only under a running one.
 
 One rule, `jobPlacedIn` in `apps/web/src/modules/hr/employee-management/employees/lib/placement-filters.ts`:
 
 - **Sections chosen:** the jobs placed in those sections.
 - **Else departments chosen:** the jobs placed in those departments, directly or in any of their sections.
 - **Else:** every job.
-- A department or section never linked to the company list has no places to read, so a choice that
-  includes one falls back to the level above it.
+- A department or section with no job placed under it says nothing about its jobs, so a choice that
+  includes one falls back to the level above it. That covers one never linked to the company list, and
+  a linked one nothing was placed in yet, such as a section added after the one-time fill (§7).
 
 Where it is applied:
 
 - **Job filters narrow.** «الموظفين» (with the section filter), «عروض العمل», «جاهزون للتعيين»,
-  «المعينون», and a status officers' group. A job already ticked stays on the list until the department
-  or section changes, so a pick from a link or a saved group is never hidden while ticked; a change of
-  department or section drops the ticked jobs it no longer holds.
+  «المعينون», and a status officers' group. A job already ticked stays on the list, so a pick from a
+  link or a saved group is never hidden while ticked. In the table filters, a change of department or
+  section drops the ticked jobs it no longer holds; ticking another job or changing the branch alone
+  drops none. A status officers' group never drops a ticked job: it is a saved rule whose lists AND
+  together, so a job dropped there would quietly widen the group when saved.
 - **Job pickers in forms order, and hide nothing** (places describe, D-ORG3-1): the placed jobs first,
   then «وظائف أخرى» / "Other jobs" under a heading. The forms: «نقل», «إعادة التعيين», «موظف تعيين
   خارجي», the direct register, and the job offer's terms. A form with no department chosen, an unlinked

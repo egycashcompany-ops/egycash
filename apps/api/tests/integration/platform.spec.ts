@@ -1157,8 +1157,9 @@ describe('login → permission → scoped data → audit trail', () => {
     // what a dropdown option must NOT carry, and it still holds — `parentId` and `catalogId` are
     // ids of other units, the same non-sensitive kind of identifier as `id` itself.
     const one = options.find((o) => o.code === 'JT-OPT-A') as Option;
-    // `places` too: where the job hangs in the structure (ADR-038), by catalog id — the job's own
-    // `parentId`, so a job filter can follow the department filter beside it. Empty: placed nowhere.
+    // `places` too: where the job hangs in the structure (ADR-038), by catalog id — not its
+    // `parentId`, which stays null — so a job filter can follow the department filter beside it.
+    // Empty: placed nowhere.
     expect(Object.keys(one).sort()).toEqual(['catalogId', 'code', 'id', 'name', 'parentId', 'places']);
     expect((one as Option & { places: unknown[] }).places).toEqual([]);
     expect(one.name.ar).toBe('سائق');

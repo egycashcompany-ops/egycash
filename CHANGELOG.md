@@ -14,9 +14,11 @@ its entry here in the same PR.
 - **HR: the job filter follows the department and section filters** (owner, 2026-12-20). «لما اجي مثلا
   اعمل فلتر علي الاداره … فالوظيفه مش بيجبلي الحاجات المقتصره علي الاداره او القسم».
   - **Filters.** With a department chosen, «المسمى الوظيفي» offers the jobs placed under it in the org
-    chart, directly or in its sections; with a section chosen, that section's jobs. On «الموظفين»,
-    «عروض العمل», «جاهزون للتعيين», «المعينون» and a status officers' group. A ticked job the new
-    department does not hold is dropped, as a section is.
+    chart, directly or in its sections; with a section chosen, that section's jobs. A department or
+    section with no job placed under it narrows to the level above. On «الموظفين», «عروض العمل»,
+    «جاهزون للتعيين», «المعينون» and a status officers' group. In the table filters, a ticked job the
+    new department does not hold is dropped, as a section is; a status officers' group, a saved rule,
+    keeps its ticked jobs.
   - **Forms** hide nothing: in «نقل», «إعادة التعيين», «موظف تعيين خارجي», the direct register and the
     job offer, the jobs placed under the chosen department come first, the rest under «وظائف أخرى».
   - `GET /platform/job-titles/options` gives each job its places (`places`, catalog ids).

@@ -217,8 +217,9 @@ class JobTitleService {
    *
    * ORGANIZATION SCOPE AND NO `jobTitle.view`, deliberately, for the reason the shared factory
    * already records: somebody who may write a notification rule must be able to NAME a job title
-   * without being able to read the catalogue. It carries id, code and name and nothing else — no
-   * salary band, no grade, no shift defaults.
+   * without being able to read the catalogue. It carries id, code and name — and, for the browser,
+   * where the job hangs (`placedOptions`) — and nothing else: no salary band, no grade, no shift
+   * defaults.
    */
   /**
    * Every ACTIVE job title as a dropdown option, paged to exhaustion — see `all-options.ts` for why
@@ -251,9 +252,10 @@ class JobTitleService {
    * the plain list and do not pay for a chart load they would throw away.
    *
    * Ungated like the rest of `/options`, though the chart itself asks `department.view` or
-   * `jobTitle.view`: a place is the job's `parentId` — the department or section it hangs under, by
-   * catalog id — the same fact a section option already gives about its department. No people, no
-   * counts, nothing the chart adds beyond where the job hangs.
+   * `jobTitle.view`: so any signed-in user can now rebuild the chart's job-to-department map. A
+   * place is only where the job hangs — the department or section, by catalog id — the same kind of
+   * fact a section option's `parentId` already gives about its department. No people, no counts,
+   * nothing else the chart adds.
    */
   async placedOptions(): Promise<JobTitleOptionDto[]> {
     const options = await this.options();

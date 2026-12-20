@@ -33,7 +33,6 @@ import { Spinner } from '../../../../shared/ui/Spinner';
 import {
   departmentGroupsIn,
   jobTitlesIn,
-  keepJobTitlesIn,
   sectionGroupsIn,
   type UnitGroup,
 } from '../../employee-management/employees/lib/placement-filters';
@@ -157,6 +156,8 @@ export const GroupEditor = ({
   );
   const sectionKeys = keysOf(sectionGroups, draft.sectionIds);
   // The jobs placed under the chosen departments and sections (ADR-038), the ones already ticked kept.
+  // A group is a SAVED rule whose lists AND together: a change of department or section never drops
+  // its jobs, as the table filters do — a pick dropped here would quietly widen the group on save.
   const jobTitles = jobTitlesIn(
     options.jobTitles,
     { departmentKeys, sectionKeys },
@@ -165,35 +166,19 @@ export const GroupEditor = ({
 
   const label = (unit: { name: OrgUnitOptionDto['name'] }): string => localized(unit.name, locale);
 
-  /** A change of departments drops the sections that no longer hang under them, and their jobs. */
+  /** A change of departments drops the sections that no longer hang under them. */
   const setDepartments = (keys: string[]): void => {
     const nextSections = sectionGroupsIn(options.sections, options.departments, {
       branchIds: [],
       departmentKeys: keys,
     });
     const keep = new Set(nextSections.flatMap((g) => g.ids));
-    const sectionIds = draft.sectionIds.filter((id) => keep.has(id));
     onChange({
       ...draft,
       departmentIds: idsOf(departmentGroups, keys),
-      sectionIds,
-      jobTitleIds: keepJobTitlesIn(draft.jobTitleIds, options.jobTitles, {
-        departmentKeys: keys,
-        sectionKeys: keysOf(nextSections, sectionIds),
-      }),
+      sectionIds: draft.sectionIds.filter((id) => keep.has(id)),
     });
   };
-
-  /** A change of sections drops the jobs no longer placed under them. */
-  const setSections = (keys: string[]): void =>
-    onChange({
-      ...draft,
-      sectionIds: idsOf(sectionGroups, keys),
-      jobTitleIds: keepJobTitlesIn(draft.jobTitleIds, options.jobTitles, {
-        departmentKeys,
-        sectionKeys: keys,
-      }),
-    });
 
   const request: PreviewStatusOfficerGroup = {
     filter: filterOf(draft),
@@ -265,7 +250,7 @@ export const GroupEditor = ({
             label={t('hr.statusOfficers.filter.sections')}
             options={sectionGroups.map((g) => ({ value: g.key, label: label(g) }))}
             value={sectionKeys}
-            onChange={setSections}
+            onChange={(keys: string[]) => set('sectionIds', idsOf(sectionGroups, keys))}
           />
           <MultiSelect
             label={t('hr.statusOfficers.filter.jobTitles')}

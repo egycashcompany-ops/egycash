@@ -12,6 +12,7 @@ import {
   hasPlacementFilter,
   jobTitlesIn,
   jobTitlesPlacedFirst,
+  keepJobTitlesAfter,
   keepJobTitlesIn,
   prunePlacement,
   sectionGroupsIn,
@@ -169,8 +170,8 @@ describe('what has to be dropped when the reader changes their mind', () => {
     expect(next.sectionKeys).toEqual([]);
   });
 
-  /** Without the job list, nothing says where a job sits — so the job pick is left as it was. */
-  it('keeps the job pick when no job list is given', () => {
+  /** The job title hangs under nothing, so nothing the reader picks above it can invalidate it. */
+  it('never touches the job title', () => {
     const next = prunePlacement(
       at({ branchIds: [BRANCH_B], departmentKeys: [MOVEMENT], jobTitleIds: ['job-1'] }),
       DEPARTMENTS,
@@ -278,14 +279,30 @@ describe('the job filter follows the department and section filters (ADR-038 pla
     expect(ids(jobTitlesIn(JOBS, at({ departmentKeys: [SEC] }), ['driver']))).toEqual(['driver', 'guard', 'clerk']);
   });
 
+  it('a linked section with no job placed in it falls back to its department', () => {
+    expect(ids(jobTitlesIn(JOBS, at({ departmentKeys: [MOV], sectionKeys: ['catalog:mov-new'] })))).toEqual([
+      'driver',
+      'mechanic',
+      'clerk',
+    ]);
+  });
+
+  it('a linked department with no job placed in it narrows nothing', () => {
+    expect(ids(jobTitlesIn(JOBS, at({ departmentKeys: ['catalog:empty'] })))).toEqual(ids(JOBS));
+  });
+
   it('drops a picked job the new department does not hold, and keeps the rest', () => {
-    const next = prunePlacement(
-      at({ departmentKeys: [SECURITY], jobTitleIds: ['guard', 'driver'] }),
-      DEPARTMENTS,
-      SECTIONS,
-      [job('guard', ['cat-الأمن', null]), job('driver', ['cat-الحركة', null])],
-    );
-    expect(next.jobTitleIds).toEqual(['guard']);
+    const before = at({ departmentKeys: [MOV], jobTitleIds: ['guard', 'driver'] });
+    expect(keepJobTitlesAfter(before, { ...before, departmentKeys: [SEC] }, JOBS)).toEqual(['guard']);
+  });
+
+  it('keeps every pick when only a job or the branch changed', () => {
+    const before = at({ departmentKeys: [SEC], jobTitleIds: ['driver'] });
+    expect(keepJobTitlesAfter(before, { ...before, jobTitleIds: ['driver', 'guard'] }, JOBS)).toEqual([
+      'driver',
+      'guard',
+    ]);
+    expect(keepJobTitlesAfter(before, { ...before, branchIds: [BRANCH_B] }, JOBS)).toEqual(['driver']);
   });
 
   it('keeps the picks while the job list has not loaded, and when nothing narrows', () => {
@@ -300,6 +317,14 @@ describe('the job filter follows the department and section filters (ADR-038 pla
     expect([...split.others]).toEqual(['guard', 'nowhere']);
     const maintenance = unit('mnt-mov-a', 'mov-a', 'الصيانة', 'mov-mnt');
     expect(ids(jobTitlesPlacedFirst(JOBS, department, maintenance).jobs)[0]).toBe('mechanic');
+  });
+
+  it('a form whose section holds no job puts its department\'s jobs first', () => {
+    const department = unit('mov-a', BRANCH_A, 'الحركة', 'mov');
+    const fresh = unit('new-mov-a', 'mov-a', 'جديد', 'mov-new');
+    const split = jobTitlesPlacedFirst(JOBS, department, fresh);
+    expect(ids(split.jobs)).toEqual(['driver', 'mechanic', 'clerk', 'guard', 'nowhere']);
+    expect([...split.others]).toEqual(['guard', 'nowhere']);
   });
 
   it('a form with nothing chosen, an unlinked department, or one holding no job keeps the list as it came', () => {

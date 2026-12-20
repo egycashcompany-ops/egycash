@@ -416,7 +416,10 @@ export const Combobox = ({
                 {opensGroup && (
                   <li
                     role="presentation"
-                    className="mt-1 border-t border-slate-100 px-3 pb-1 pt-2 text-xs font-semibold text-slate-400 first:mt-0 first:border-t-0 dark:border-slate-700"
+                    // Keep focus in the input, as the option rows do: a press here must not hand
+                    // Escape and the arrows to the page (a dialog would close on that Escape).
+                    onMouseDown={(e) => e.preventDefault()}
+                    className="border-t border-slate-100 px-3 pb-1 pt-2 text-xs font-semibold text-slate-600 first:border-t-0 dark:border-slate-700 dark:text-slate-300"
                   >
                     {heading}
                   </li>

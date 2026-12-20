@@ -9887,7 +9887,7 @@ const en: Record<string, string> = {
   // The drivers' report fetches the pages the board has not loaded before it is built (rev 1.35).
   'fleet.violations.report.preparing': 'Preparing the report…',
   'fleet.violations.report.filterChanged':
-    'The filters changed while the report was being prepared, so it was not produced. Please try again.',
+    'The filters or the sort order changed while the report was being prepared, so it was not produced. Please try again.',
   // The «Excel» button every Fleet list screen carries — the filtered set, as data.
   'fleet.export.excel': 'Download Excel (everything the filter matched)',
   'fleet.violations.returnToOwnYear': 'Return this fine to its own year',
@@ -29343,7 +29343,7 @@ const ar: Record<string, string> = {
   'fleet.violations.report.signLine': 'التوقيع / ',
   'fleet.violations.report.preparing': 'جارٍ تجهيز التقرير…',
   'fleet.violations.report.filterChanged':
-    'تغيّرت عوامل التصفية أثناء تجهيز التقرير، فلم يُصدَر. يُرجى إعادة المحاولة.',
+    'تغيّرت الفلاتر أو ترتيب الجدول أثناء تجهيز التقرير، فلم يُصدَر. يُرجى إعادة المحاولة.',
   'fleet.export.excel':
     'تحميل ملف إكسيل (كل ما أظهره الفلتر)',
   'fleet.violations.returnToOwnYear':

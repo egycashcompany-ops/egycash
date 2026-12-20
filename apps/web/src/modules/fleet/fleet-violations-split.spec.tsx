@@ -987,11 +987,12 @@ describe('the next round of reports, as rules the markup carries', () => {
     expect(markup, 'with a way to the other 340').toContain('data-driver-load-more');
   });
 
-  it('prints the WHOLE answer’s sum under the board — not the hundred rows in hand', () => {
-    // D03, the audit's figures: 130 owed fines, 100 loaded at 12.88 each = 1,288.00 in hand; the
-    // server's sum over the filter, which the dashboard's «قائمة على السائقين» also says, is
-    // 1,588.00 — and that is the footer, with or without «تحميل المزيد». Since rev 1.35 it is
-    // `meta.totalAmount`, every listed fine; these 130 are all owed, so it is the same 1,588.
+  it('prints the WHOLE answer’s sum under the board — not the hundred rows in hand, nor only what is owed', () => {
+    // D03, the audit's shape: 130 fines matched, 100 loaded at 12.88 each = 1,288.00 in hand. The
+    // server's sums over the WHOLE filter differ on purpose: under «الحالة» = الكل the fines come to
+    // 1,663.00 (`meta.totalAmount`), of which 1,588.00 is still owed (`meta.outstandingAmount`).
+    // Since rev 1.35 the footer is every listed fine — 1,663 — with or without «تحميل المزيد».
+    // (Under the dashboard's owed links, `dset=false`, the two are equal: registers-parity pins it.)
     const first = Array.from({ length: 100 }, (_, i) =>
       driverRow({ id: `vio-${i + 1}`, amount: 12.88 }),
     );
@@ -999,12 +1000,13 @@ describe('the next round of reports, as rules the markup carries', () => {
       driverPages: [first],
       driverTotal: 130,
       driverOutstanding: 1588,
-      driverSum: 1588,
+      driverSum: 1663,
     });
     const at = markup.indexOf('data-driver-total');
     expect(at, 'the footer is drawn').toBeGreaterThan(-1);
     const said = markup.slice(markup.indexOf('>', at) + 1, markup.indexOf('</td>', at));
-    expect(said).toBe(formatMoney(1588, 'EGP', 'ar'));
+    expect(said).toBe(formatMoney(1663, 'EGP', 'ar'));
+    expect(said, 'never only what is owed').not.toBe(formatMoney(1588, 'EGP', 'ar'));
     expect(said, 'never the loaded rows’ sum').not.toBe(formatMoney(1288, 'EGP', 'ar'));
   });
 

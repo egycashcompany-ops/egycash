@@ -199,6 +199,36 @@ describe('the drivers’ Excel holds every fine of the filter — every page, no
     expect(p.fetchPage).not.toHaveBeenCalled();
     expect(p.delivered[0]).toHaveLength(3);
   });
+
+  it('a press before the board’s first page arrived — or after it failed — fetches the WHOLE filter, never an empty file', async () => {
+    // The reader changed «السنة» and pressed at once: the board holds no page of the new filter
+    // yet. That is not «everything»: the filter is asked for from page 1.
+    const p = press(EVERY, 0);
+    expect(p.run.pages).toEqual([]);
+    await pressDriverReport(p.run);
+    expect(p.fetchPage.mock.calls.map(([page]) => page)).toEqual([1, 2, 3]);
+    expect(p.delivered).toHaveLength(1);
+    expect(p.delivered[0]).toEqual(EVERY);
+    expect(p.busyStates).toEqual([true, false]);
+    let book: ReturnType<typeof driverReportBook> = [];
+    const q = press(EVERY, 0, {
+      deliver: (every) => {
+        book = driverReportBook(every, context);
+      },
+    });
+    await pressDriverReport(q.run);
+    expect(book[0]?.rows).toHaveLength(reportableFines(EVERY).length);
+    expect(book[0]?.totals?.[4], 'never a «الإجمالي» of 0.00').toBe(sumOf(reportableFines(EVERY)));
+  });
+
+  it('a filter that truly finds nothing is whole — its first page says so, and nothing is asked', () => {
+    const p = press<never>([], 0, {
+      pages: [{ items: [], meta: { page: 1, pageSize: 100, totalItems: 0, totalPages: 0 } }],
+    });
+    void pressDriverReport(p.run);
+    expect(p.fetchPage).not.toHaveBeenCalled();
+    expect(p.delivered).toEqual([[]]);
+  });
 });
 
 describe('the totals are the fines the document lists — «الحالة» = الكل, غير محصّل, محصّل', () => {
@@ -349,6 +379,20 @@ describe('the print: the tab opens inside the click, then the rows, then the pag
     expect(p.busyStates).toEqual([]);
   });
 
+  it('with no page in hand yet, the tab still opens first, then the whole filter fills it', async () => {
+    const { tab, written } = fakeTab();
+    const open = vi.fn(() => tab);
+    vi.stubGlobal('window', { open });
+    const p = printPress(0);
+    const done = pressDriverReport(p.run);
+    expect(p.seen).toEqual(['open', 'fetch 1']);
+    expect(written[0]).toContain('جارٍ تجهيز التقرير…');
+    await done;
+    expect(p.seen).toEqual(['open', 'fetch 1', 'fetch 2', 'fetch 3', 'deliver']);
+    expect(written.at(-1)).toContain(reportMoney(listedTotal(reportableFines(EVERY))));
+    expect(tab.close).not.toHaveBeenCalled();
+  });
+
   it('a whole board prints in ONE step — no waiting tab, no request', () => {
     const { tab } = fakeTab();
     const open = vi.fn(() => tab);
@@ -433,6 +477,47 @@ describe('the panel is wired to it', () => {
       expect(button, half).toContain('disabled={preparing}');
       expect(button, half).toContain('aria-busy={preparing}');
     }
+  });
+
+  it('tells the reader how a press ended, and drives the buttons’ busy state from it', () => {
+    // The press only CALLS these; what the reader sees is the panel's wiring, pinned here.
+    const pressOf = panel.slice(
+      panel.indexOf('const pressOf = {'),
+      panel.indexOf('const onExport = '),
+    );
+    expect(panel).toContain('const [preparing, setPreparing] = useState(false);');
+    expect(panel).toContain('const preparingRef = useRef(false);');
+    expect(pressOf, 'every page the board holds, or none yet').toContain(
+      'pages: list.data?.pages ?? []',
+    );
+    expect(pressOf, 'the same ref for both buttons').toContain('busy: preparingRef');
+    expect(pressOf, 'what the buttons draw').toContain('onBusy: setPreparing');
+    expect(pressOf).toContain('filterKey: () => filterKeyRef.current');
+    expect(pressOf, 'a failure is toasted').toContain(
+      'onFailed: (error: unknown) => toast.error(errorMessage(error, locale))',
+    );
+    expect(pressOf, 'a changed filter is toasted').toContain(
+      "onFilterChanged: () => toast.error(t('fleet.violations.report.filterChanged'))",
+    );
+    const onPrint = panel.slice(panel.indexOf('const onPrint = '));
+    expect(onPrint, 'a blocked tab is toasted').toContain(
+      "onBlocked: () => toast.error(t('fleet.violations.popupBlocked'))",
+    );
+  });
+
+  it('the key a press compares holds the board’s ORDER too, and the toast names both', () => {
+    // The document lists the fines in the board's order, so a re-sort while the pages were on
+    // their way stops the press as a changed filter does — and the toast must not say only «الفلاتر».
+    expect(panel).toContain('const filterKey = JSON.stringify(params);');
+    const params = panel.slice(
+      panel.indexOf('const params = useMemo('),
+      panel.indexOf('const list = '),
+    );
+    expect(params).toContain('...sortQuery(sorts)');
+    expect(t('fleet.violations.report.filterChanged')).toContain('الفلاتر أو ترتيب الجدول');
+    expect(translate('en', 'fleet.violations.report.filterChanged')).toContain(
+      'filters or the sort order',
+    );
   });
 
   it('names the drivers from Fleet’s whole roster, so a fetched fine is named too', () => {

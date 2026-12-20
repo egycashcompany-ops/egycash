@@ -54,11 +54,15 @@ export const violationsLoadState = (
 
 /**
  * Whether the pages in hand are the WHOLE answer — the board would offer no «تحميل المزيد».
- * No answer yet counts as whole: there is nothing further to ask for until the first page lands.
+ *
+ * No answer yet is NOT whole. A press of «طباعة» / «Excel» before the first page lands — the
+ * reader changed «السنة» and pressed at once — or after it failed has nothing in hand, and taking
+ * that for the whole answer handed over an empty document with a «الإجمالي» of 0.00 for a filter
+ * that has fines. So the report asks for the filter from page 1 instead (`everyFilteredRow`).
  */
 export const holdsEveryPage = (pages: readonly { meta: PageMeta }[]): boolean => {
   const meta = pages[0]?.meta;
-  return meta === undefined || nextViolationsPage(meta, pages.length) === undefined;
+  return meta !== undefined && nextViolationsPage(meta, pages.length) === undefined;
 };
 
 /** Each row once, in the order it first came — a guard, should a page boundary repeat one. */
@@ -95,7 +99,9 @@ export const everyFilteredRow = async <T extends { id: string }>(
   fetchPage: (page: number) => Promise<Paginated<T>>,
 ): Promise<T[]> => {
   const first = pages[0]?.meta;
-  if (first === undefined || holdsEveryPage(pages)) return pages.flatMap((page) => page.items);
+  // Nothing in hand — the board's first page has not arrived, or failed: the whole filter, from 1.
+  if (first === undefined) return once((await fetchWholeCatalog((page) => fetchPage(page))).items);
+  if (holdsEveryPage(pages)) return pages.flatMap((page) => page.items);
   const last = Math.min(first.totalPages, MAX_CATALOG_PAGES);
   const rest = await Promise.all(
     Array.from({ length: Math.max(0, last - pages.length) }, (_unused, at) =>

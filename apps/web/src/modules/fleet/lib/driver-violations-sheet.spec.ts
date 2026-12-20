@@ -94,7 +94,7 @@ describe('the drivers’ report', () => {
       fine('a', 'e1', 0.1),
       fine('b', 'e2', 0.2, { collected: true }),
       fine('c', 'e1', 1234.55),
-      fine('d', null, 99.99, { bookName: 'محمد الشحات' }),
+      fine('d', null, 99.99, { bookName: 'سائق من الدفتر' }),
     ];
     expect(listedTotal(rows)).toBe(1334.84);
     const summed = lines(rows).reduce((sum, line) => sum + Math.round(line.amount * 100), 0);

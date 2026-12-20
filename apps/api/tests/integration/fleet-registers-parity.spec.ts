@@ -417,7 +417,7 @@ afterAll(async () => {
 
 // ── D03 / D42 — «المخالفات» ────────────────────────────────────────────────────────────────────
 
-describe('D03 — the drivers’ footer is the whole filter’s owed amount', () => {
+describe('D03 — under the dashboard’s owed link, the drivers’ footer is the whole filter’s owed amount', () => {
   it('130 owed fines: «قائمة على السائقين» 1,588 = meta.outstandingAmount, a page of 100 in hand', async () => {
     const now = ok<FleetDashboardNowDto>(await get('/fleet/dashboard/now'));
     expect(now.today).toBe(TODAY);

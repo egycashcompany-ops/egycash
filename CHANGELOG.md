@@ -17,9 +17,11 @@ its entry here in the same PR.
   - **Every row of the filter** — «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها». The
     Excel and the print were built from the pages loaded so far («تحميل المزيد»); they now fetch
     the rest of the filter first, with the board's own filters. A board already fully loaded
-    sends no extra request. The print tab opens at once with «جارٍ تجهيز التقرير…» and fills when
-    the rows are in; if fetching fails it closes and an error is shown. Both buttons are busy
-    while the report is prepared, and if the filters change meanwhile nothing is produced.
+    sends no extra request; a press before the board's first page has arrived fetches the whole
+    filter rather than producing an empty file. The print tab opens at once with «جارٍ تجهيز
+    التقرير…» and fills when the rows are in; if fetching fails it closes and an error is shown.
+    Both buttons are busy while the report is prepared, and if the filters or the board's order
+    change meanwhile nothing is produced.
   - **«مجهول» stays off the Excel and the print**, as before — «لا خلى المجهول ميظهرش» … «في
     الإكسيل والطباعة بس». The screen still lists those fines, and the document carries no line
     about them.

@@ -10,14 +10,18 @@
 //
 //   · ALREADY WHOLE — every page in hand — and the press is what it always was: no request, the
 //     document built inside the click.
-//   · NOT WHOLE — the missing pages are fetched first. The print tab is opened BEFORE that, inside
-//     the click, with a waiting line in it: a tab opened after an await is one a popup blocker eats.
-//     It is written into when the rows are in, and closed if they never come.
+//   · NOT WHOLE — the missing pages are fetched first; with NO page in hand yet (the first has not
+//     landed, or failed) that is the whole filter, from page 1 — never an empty document. The
+//     print tab is opened BEFORE that, inside the click, with a waiting line in it: a tab opened
+//     after an await is one a popup blocker eats. It is written into when the rows are in, and
+//     closed if they never come.
 //   · ONE AT A TIME — while a press is preparing, both buttons are busy and another press does
 //     nothing; a second file or a second tab of the same thing is not something anyone asked for.
 //   · ONE FILTER — the filter is read at the press and again when the rows are in. If the reader
 //     changed it meanwhile, nothing is built: a document of the old filter handed over after the
-//     screen moved on would not be «على حسب الفلاتر اللى انا عاملها».
+//     screen moved on would not be «على حسب الفلاتر اللى انا عاملها». The board's ORDER is part of
+//     that key — the document lists the fines in the order the board shows them — so a re-sort
+//     meanwhile stops it too, and the toast names both («الفلاتر أو ترتيب الجدول»).
 //
 // No React here, so a test reaches all of it without a DOM; the panel passes its own pieces in.
 import { holdsEveryPage, everyFilteredRow } from './violations-paging';

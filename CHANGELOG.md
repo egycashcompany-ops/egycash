@@ -401,6 +401,35 @@ its entry here in the same PR.
 
 ### Security
 
+- **Fleet: every screen shows the reader's own branch — «المفروض الداتا فى كل شاشات الحركة تظهر
+  على حسب فرعه اتوماتيك»** (owner, 2026-12-14 and 2026-12-20). With the top bar on «اسيوط» or
+  «طنطا», «السائقون» still listed every branch's drivers and «المخالفات» every branch's fines; only
+  «السيارات» was confined. Now every Fleet route answers inside the branches its own key reaches
+  ([design](docs/12-planning/fleet-module-design.md#every-fleet-screen-by-the-readers-branch-2026-12-20),
+  revision 1.35):
+  - **Which branch a record belongs to.** A car's records (readings, workshop visits, alarms,
+    accidents, fines, licensing, notices, receipts, dealership bills, fuel charges) by the car's
+    branch today, a fine carried onto another car by the car it came from; a driver's records by his
+    HR branch; a fuel card by its car's branch. A one-branch person sees his branch on every Fleet
+    screen without choosing anything, and the top-bar branch narrows every screen for a person with
+    several, as on «السيارات».
+  - **Outside the branch, a record looks missing:** 404 with the same body as an id that does not
+    exist, for reads and writes; a «الفرع» outside the reach gives an empty page; a car filed or
+    moved to another branch is refused (400 `OUT_OF_REACH`).
+  - **A department grant counts as its whole branch** for Fleet, never wider. An `own` grant reaches
+    no branch, so its dashboard cards are empty instead of the company's figures.
+  - **Company-wide tools** (the custody fund and its memos, licence expenses, the fuel-sheet
+    reconcile and card-number repair, the go-live log) open only to people who hold their keys for
+    the whole company; anyone else gets 403, and the web shows the forbidden page.
+  - **`/fleet/people`** still names every driver, so another branch's driver on one's rows keeps
+    his name; his phone, address, governorate and hire date are sent only inside the reach.
+  - **Web:** the «الفرع» filter on the 12 boards offers only the reader's branches and is hidden for
+    one; the driver pickers offer his branches' drivers; the vehicle form offers the branches he may
+    file a car in.
+  - **Guarded by** a route census spec (all 186 Fleet routes, each in one of 117 confined, 38
+    company-wide only and 31 with no branch, with its reason; a new route fails until it is
+    classified) and integration matrices over reads and writes in two branches.
+
 - **Four list searches took the typed text as a pattern** (DB review 2026-12, DB-8). The ATM
   machine list's `search` (`GET /atm/machines`, the search box of «إضافة البيانات»), «المواقف
   الأمنية», «حركة الزوار» and «حركة الأجهزة» handed it straight to `$regex`: a typed `(`, `[` or

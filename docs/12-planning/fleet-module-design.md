@@ -664,10 +664,10 @@ Driver events: single rows. All edits audited; deletes soft.
 
 | Screen | View needs | Operations on it |
 |---|---|---|
-| `/fleet` (home) | `fleetDashboard.view` (since 2026-12-13; below) | — each part inside keeps its own key |
-| `/fleet/vehicles` | `fleetVehicle.view` | `fleetVehicle.create`, `.edit`, `.changeStatus`, `.delete` |
+| `/fleet` (home) | `fleetDashboard.view` (since 2026-12-13; below) | — each part inside keeps its own key; every figure counts the narrowest branch reach of the reader's dashboard keys (1.35, below) |
+| `/fleet/vehicles` | `fleetVehicle.view` | `fleetVehicle.create`, `.edit`, `.changeStatus`, `.delete`; a car filed or moved outside the key's branches is 400 `OUT_OF_REACH` (1.35) |
 | `/fleet/vehicles/:id` | `fleetVehicle.view` | tabs reuse their own view permissions |
-| `/fleet/drivers` | `fleetDriver.view` | `fleetDriver.manage` (profile create/edit/deactivate) |
+| `/fleet/drivers` | `fleetDriver.view` — the drivers whose HR branch the key reaches (1.35) | `fleetDriver.manage` (profile create/edit/deactivate), inside the same branches |
 | `/fleet/availability` | `fleetAvailability.view` | `fleetAvailability.record`, `.edit` (covers delete) |
 | `/fleet/driver-extras` | `fleetDriverExtra.view` (+ `fleetDriver.view` for the drivers, below) | `fleetDriverExtra.create`, `.edit`, `.delete`; the period summary export rides `.view` |
 | `/fleet/odometer` | `fleetOdometer.view` | `fleetOdometer.record`, `.correct` (monotonic override + past edits) |
@@ -685,11 +685,17 @@ picker and the drivers' names in its rows and sheets come from `/fleet/people`, 
 `fleetDriver.view` and no other grant: a role for the page also needs that key. Without it the rows
 show an id's tail, the driver filter is not drawn, and «تسجيل إضافي» is off, naming the missing
 grant. `/fleet/people` was **deliberately not widened** to `fleetDriverExtra.view`: it carries each
-driver's phone, address and hire date, which the drivers registry's own grant guards.
+driver's phone, address and hire date, which the drivers registry's own grant guards — since 1.35
+only for the drivers inside that grant's branches (every driver keeps his name, A5).
 
-Data scopes apply on every read/write through the standard base-repository path: a branch-scoped
-user sees that branch's vehicles and everything hanging off them. All fleet permissions are
-declared in `packages/contracts` and land in the generated permission matrix.
+Data scopes apply on every Fleet read and write, through one helper (`fleet-reach.ts`), not the
+base repository's `scopeSelector`: a branch-scoped user (and, for Fleet, a department grant's whole
+branch) sees and changes his branches' cars and everything hanging off them, his branches' drivers
+and the cards on his branches' cars; the top-bar branch narrows each screen; the company-wide tools
+open to organization-wide holders only. Until revision 1.35 only «السيارات», «التراخيص», the roster
+boards and the dashboard did; every route's class is in «Every Fleet screen by the reader's branch»
+below. All fleet permissions are declared in `packages/contracts` and land in the generated
+permission matrix.
 
 ### `/fleet` «الرئيسية» opens by its own key (2026-12-13)
 
@@ -771,10 +777,10 @@ module's frozen design, rather than in that plan.
 **Before.** Only «السيارات» (`/fleet/vehicles`), «التراخيص», «التمام اليومي», «الطقم الثابت» and
 the dashboard read a data scope. Every other Fleet read answered the whole company to any holder
 of its key, and no driver write checked a branch at all (the profile repository has no scope map;
-`update` and `setLicenseImage` checked nothing). The top-bar branch (`X-Active-Branch`) narrows a
+`update` and `setLicenseImage` checked nothing). The top-bar branch (`X-Active-Branch`) narrowed a
 read only through `scopeSelector`, so it narrowed «السيارات» and nothing else.
 
-**Decisions (binding).**
+**Decisions (binding), as built in revision 1.35.**
 
 - **A1 — the key a route uses decides, the way «السيارات» does it.** Each record kind has one
   branch:
@@ -795,39 +801,56 @@ read only through `scopeSelector`, so it narrowed «السيارات» and nothi
   id answers. A «الفرع» filter outside the reach answers an empty page, never another branch's
   rows. A write checks the target's branch (and, for a create, the car / driver / card it names)
   and answers 404 outside the reach. A vehicle created or moved to a branch outside the reach is
-  400 `OUT_OF_REACH`.
+  400 `OUT_OF_REACH`. A driver write (profile create, absence create, extra shift create / move)
+  asks the driver's reach BEFORE it looks the employee up, so to a branch writer an employee of
+  another branch and an id nobody has both answer 404 (before, 404 against 400 told one from the
+  other); an organization-wide writer still hears «employee not found» for an unknown id.
 - **A4 — the top bar narrows every Fleet board.** It is folded in exactly as `scopeSelector` folds
   it for «السيارات»: an organization-wide grant narrows to the chosen branch; a multi-branch reach
-  narrows to the chosen one among its own; a choice outside the reach is ignored.
+  narrows to the chosen one among its own; a choice outside the reach is ignored. It narrows the
+  writes the same way (an organization-wide editor narrowed to «طنطا» edits «طنطا»'s records, as
+  on «السيارات»). No web code was needed: `api-client.ts` already sends the picker's branch as
+  `X-Active-Branch` on every request, and no Fleet read goes around it.
 - **A5 — drivers of other branches on his rows show by name**; the driver pickers offer his
   branch's drivers only. The roster pool stays as it is.
 - **A6 — a department grant counts as its whole branch** for Fleet, for reads and writes, never
   wider (production holds one department-copy delegation, 35 Fleet keys). A section or `own` grant
-  reaches no branch.
+  reaches no branch. Two shapes the integration matrix found are kept: a copy's branch counts even
+  when the same key is ALSO held branch-wide (the merged scope reads `branch` and the copy must
+  not fall out with it), and a branch role at home keeps its HOME branch beside a copy elsewhere
+  (the snapshot lists the branches a grant names and the copies a delegation names, never the
+  home). A department grant at home with no copy listed is the home department's branch.
 - **A7 — web.** `readerBranchesFor(me, key)`; the Fleet «الفرع» filter offers only the reader's
-  branches and is hidden when he has one; the driver pickers are limited.
+  branches and is hidden when he has one; the driver pickers are limited (below, «Web»).
 - **A8 — specs.** An integration matrix (organization / branch / department-copy actors over
   fixtures in two branches) over every route that was not confined, reads and writes; a route
   census that lists every Fleet route in exactly one of CONFINED / ORG_ONLY / NO_BRANCH with a
   reason, so a new route fails CI until it is classified; unit specs for the helper; web specs.
 
-**The helper — `apps/api/src/modules/fleet/fleet-reach.ts`.** Every Fleet controller asks it and
-none calls `scopeSelector(` any more (that answers `own` for a key not held, and `own` must never
-write):
+**The helper — `apps/api/src/modules/fleet/fleet-reach.ts`.** Every Fleet controller, file
+authorizer and dashboard read asks it, and no Fleet controller calls `scopeSelector(` any more
+(that answers `own` for a key not held, and `own` must never write; the census spec checks it). The
+go-live command-line importers, which no route reaches, keep their own `scopeSelector` call.
 
 - `fleetReadBranches(ctx, key)` / `fleetWriteBranches(ctx, key)` — `'all'` or the branch ids: an
   organization grant is `'all'` (or the top-bar branch); a branch or department grant is the
   branches it reaches (a department copy → its branch, A6), narrowed by the top bar inside them;
   `own`, `section` or no grant → `[]`.
-- `fleetReadBranchesAny(ctx, keys)` — the union over the keys the reader HOLDS only.
+- `fleetReadBranchesAny(ctx, keys)` / `fleetWriteBranchesAny` — the union over the keys the reader
+  HOLDS only, for a route several keys open (`authorizeAny`); a key not held adds nothing.
 - `fleetScope(ctx, key, 'read' | 'write')` — the same answer as a repository selector (for the
-  registry's own repository and the boards built on it).
-- `departmentGrantBranches`, `fleetWritesBranch` (synchronous), `confineBranchFilter` (a «الفرع»
-  filter ∩ the reach; `[]` when nothing is left), `carIdsInReach`, `driverBranches(employeeIds)`
-  (one directory call), `canReadCar` / `assertCarReach`, `canReadDriver` / `canWriteDriver` /
-  `assertDriverWritable`, `canReadCard` / `assertCardReach` — each 404 / `false` outside the reach.
-- `fleetOrgWideOnly(key)` — the route guard of an ORG_ONLY route (403 + a `permissionDenied`
-  audit row naming the key, as `authorize` writes one).
+  registry's own repository and the boards built on it; `[]` matches nothing).
+- `departmentGrantBranches` (A6), `branchInReach` / `rowsInReach`, `fleetWritesBranch`
+  (synchronous), `confineBranchFilter` / `confineQuery` (a «الفرع» filter ∩ the reach; `[]` when
+  nothing is left), `carIdsInReach` / `carBranches`, `driverBranches(employeeIds)` (one directory
+  call) / `driversInReach`, `cardBranches` / `cardsInReach`.
+- The record checks, each 404 (or `false`) outside the reach: `canReadCar` / `canWriteCar` /
+  `assertCarReach` / `assertCarsWritable` (every car a write names), `canReadDriver` /
+  `canWriteDriver` / `assertDriverReadable` / `assertDriverWritable`, `canReadCard` /
+  `canWriteCard` / `assertCardReach`.
+- `fleetOrgWideOnly(...keys)` / `fleetOrgWideOnlyAny(...keys)` — the route guard of an ORG_ONLY
+  route, after `authorize`, never instead of it: 403 + a `permissionDenied` audit row naming the
+  keys (`<key>@organization`), as `authorize` writes one.
 
 **Where it applies.** A list, summary, total, export or print narrows its own «الفرع» filter by the
 reach (`confineBranchFilter`), so every figure under a board is counted from the rows the board
@@ -841,6 +864,23 @@ screen. The custody fund's and the licence expenses' sections open to organizati
 only (A2), and an `own` or `section` grant reaches no branch, so its cards are empty, as its boards
 are. A notice's «من السجل» licence is the registry's only when the reader
 may open that car's / driver's licence (`fleetVehicle.view` / `fleetDriver.view` over its branch).
+
+Three reads differ from the plain list rule:
+
+- **«المخالفات» (`GET /fleet/violations`).** The reach is the PLACEMENT clause: a fine counts for
+  the car it was committed on (`homeVehicleId ?? vehicleId`), so a fine carried onto another
+  branch's statement stays with its own branch. The board's «الفرع» is the statement car's, so it is
+  narrowed into the reach only when it is asked; folding the reach into it as well would hide a
+  carried fine from the very branch it belongs to. A «الفرع» outside the reach is still an empty
+  page. The statement board (`/fleet/violations/rollup`) is per statement car, so its «الفرع» is
+  narrowed as on any board.
+- **`/fleet/people` (rule P, A5).** Every driver keeps his name, code, status and HR branch, so
+  another branch's driver on the reader's rows is still named. His phone, address, governorate and
+  hire date are sent only for the drivers inside the `fleetDriver.view` reach, since the drivers
+  registry shows those to his own branch only.
+- **The dashboard (rule D).** One reach for every card, the narrowest (above). A reader whose
+  dashboard keys are all `own` sees empty cards (0 / 0), as his boards are empty; before, he saw the
+  company's figures.
 
 **Every route.** Class: CAR / DRV / CARD (confined by that record's branch), ORG (organization-wide
 holders only), NO_BRANCH (data that has no branch; unchanged). Rule: R1 list / summary / export
@@ -1042,22 +1082,96 @@ unless organization-wide; N unchanged. The census spec
 | `DELETE /fleet/violations/:id` | `fleetViolation.delete` | CAR | R3 | CONFINED |
 
 Counts: 186 routes — 117 CONFINED (79 CAR, 19 CARD, 17 DRV, 2 dashboard), 38 ORG_ONLY, 31 NO_BRANCH.
-The vehicles, licensing, roster and fixed-roster routes were already confined; they move from
-`scopeSelector` to `fleetScope` and keep their answers (the department-copy reader now reads his
+The vehicles, licensing, roster and fixed-roster routes were already confined; they moved from
+`scopeSelector` to `fleetScope` and kept their answers (the department-copy reader now reads his
 whole branch, A6).
 
-**Web.** `apps/web/src/modules/fleet/lib/reader-branches.ts` gains `readerBranchesFor(me, key)`:
-`null` for an organization grant (every branch), else the branches the grant reaches (home +
-`MeDto.branchIds`). The Fleet «الفرع» filter on every board offers only those and is hidden for a
-reader with one branch; the top bar's branch already travels on every request, so the boards
-narrow through their own reads. `/fleet/people` names every driver (A5), so a row of another
-branch's driver still shows his name; the driver pickers keep the reader's own drivers by the
-`branchId` each entry carries.
+**The census (`apps/api/src/modules/fleet/fleet-scope-census.spec.ts`).** It reads the REAL
+routers (`fleetModule.routes`, nested routers included), with `authorize` / `authorizeAny` replaced
+by stand-ins that carry their keys, and holds every route in exactly one of `CONFINED`, `ORG_ONLY`
+and `NO_BRANCH`, each with its reason (the table above is the same list). A CONFINED handler must
+hand the caller on (`authContext(req)`) to a `fleet-reach.ts` helper for one of its own route's
+keys; an ORG_ONLY route carries exactly one `fleetOrgWideOnly` guard, after its `authorize`, asking
+every key the route asks; no other route carries one; no Fleet controller, router or dashboard file
+calls `scopeSelector(`; every Fleet file authorizer but the supply contracts' asks the branch
+helpers. Each check is a named function, and a block of counter-examples proves each one refuses
+what it must: a route dropped from its list, the notices list stripped of its reach calls, a
+handler that asks no helper or another screen's key, an org-wide guard taken away, doubled,
+narrowed, loosened or put before `authorize`, a stray guard, a `scopeSelector(` call, a file
+authorizer with no branch helper. Breaking the real code by hand (the notices list without its
+reach call, the reconcile route without its guard, one route removed from the lists) failed the
+census each time.
 
-**Known limits.** The browser knows one reach for every key (`MeDto.branchIds`), so a reader
-whose keys reach different branches is offered the account's branches in «الفرع»; the server
-still answers each key's own reach. A record with no car is invisible to a branch reader by design
-(A2).
+**The specs that pin it.**
+
+- `apps/api/src/modules/fleet/fleet-reach.spec.ts` — the helper: every grant shape, the top bar,
+  A6 (a copy beside a branch grant of the same key, the home branch beside a copy elsewhere).
+- `apps/api/tests/integration/helpers/fleet-confinement-world.ts` — fixtures of every Fleet
+  record kind in two branches, read and written by six readers: organization-wide, one branch, a
+  department copy (a delegation, production's shape), a department role, a branch role plus a copy
+  elsewhere, and a head-office reader with the top bar set.
+- `apps/api/tests/integration/fleet-branch-confinement-reads.spec.ts` — every newly confined read:
+  outside the reach a record answers 404 with a missing id's body; a «الفرع» outside the reach is an
+  empty page. The owner's report is pinned: on «السائقون», «المخالفات» and the statement board a
+  one-branch reader sees his branch only, and a head-office reader with the top bar set sees the
+  same rows.
+- `apps/api/tests/integration/fleet-branch-confinement-writes.spec.ts` — the 59 newly confined
+  writes (404 and nothing written, to any Fleet collection or the files, at another branch's record;
+  success at one's own), the registry / licensing / roster writes, 400 `OUT_OF_REACH`, writes that
+  name a second car, card or driver of another branch, the top bar narrowing a head-office writer,
+  and the 38 ORG_ONLY routes (403 unless organization-wide).
+- `apps/api/tests/integration/fleet-dashboard.spec.ts` — an `own` reader's empty cards; a
+  branch-level holder of the custody and licence-expense keys gets no custody-fund or licence-spend
+  section.
+- Web: `apps/web/src/modules/fleet/lib/reader-branches.spec.ts` (the browser's reach) and
+  `apps/web/src/modules/fleet/fleet-branch-reach.spec.tsx` (the boards' filter for five readers and
+  a census of the boards, the driver pickers, the vehicle form's branches, `RequireOrgWide` and a
+  census of its 15 routes, the company-wide links).
+
+**Web.** `apps/web/src/modules/fleet/lib/reader-branches.ts` decides what the screens OFFER; the
+server still decides every row.
+
+- **The browser's reach.** `readerBranchesFor(me, key, active)` is `null` for an organization grant
+  (every branch), else the branches the grant reaches (home + `MeDto.branchIds`; a department grant
+  the branches listed, or home), `[]` for `own`, `section` or a key not held, with the top bar's
+  branch folded in as the server folds it. Beside it: `readerBranchesForAny` (the union over held
+  keys), `dashboardBranchesFor` (the narrowest, as `dashboardBranches`), `holdsOrgWide`,
+  `dashboardPermits`, and the hooks in `lib/use-reader-branches.ts` (`useReaderBranches`,
+  `useFleetBranchFilter`, `useDashboardBranches`, `useCanOrgWide`, `useDashboardCan`).
+- **«الفرع» on the 12 boards** — «السيارات», «السائقون», «حوادث السيارات», «التوكيل»,
+  «بطاقات الوقود», «شحن الكروت», «صيانة السيارات», «إنذارات الصيانة», «الإخطارات»,
+  «عدادات السيارات», «خصم الإيصالات» and «مخالفات السيارات»: `useFleetBranchFilter` offers only the reader's branches (`BranchFilterSelect`'s
+  `offered`) and hides the filter when he has one; a remembered or linked pick outside the reach is
+  dropped, since with the filter hidden nothing would be left to clear it.
+- **The driver pickers** (`usePickableDrivers` in `components/EmployeeName.tsx`, used by
+  `DriverPickerFilter`, `DriverPerson`'s picker and name box, and `EmployeeSearchPicker`) offer the
+  drivers whose HR branch is in the `fleetDriver.view` reach. The name map and the roster pool are
+  unchanged (A5).
+- **The vehicle form** (`VehicleFormDialog`) offers the active branches inside the
+  `fleetVehicle.create` / `.edit` reach, plus the edited car's own branch, and preselects the branch
+  when only one is allowed.
+- **Company-wide tools** (A2): `components/RequireOrgWide.tsx` shows the forbidden page at once on
+  15 routes (the licence expenses and their editor, the fuel-sheet reconcile and its card-number
+  repair, every custody page and «مصروفات العهدة») unless every key it names is held
+  organization-wide, rather than a screen whose every read the server refuses. The links and
+  actions into them (`ReceiptMemoChip`, `GoLiveNotice`, `CustodyDashboardFund`,
+  `CustodyOperationDrawer`, the licence-expense pages) ask `useCanOrgWide`.
+- **Header figures.** `FleetDashboardPage` draws a section by `useDashboardCan`, and the
+  «السائقون» header counts over `useDashboardBranches` (the narrowest rule).
+
+**Known limits.**
+
+- The browser knows one reach for every key (`MeDto.branchIds`), so a reader whose keys reach
+  different branches is offered the account's branches in «الفرع»; the server still answers each
+  key's own reach, so an extra branch offered reads an empty page, never another branch's rows.
+- A record with no car is invisible to a branch reader by design (A2).
+- The navigation comes from the server and shows an entry to any holder of its key, whatever the
+  scope, so a branch-level holder still sees the «العهدة», «مصروفات العهدة» and «مصروفات التراخيص» entries; opening one
+  now shows the forbidden page.
+- The custody papers' set-up page is behind `RequireOrgWide` with the rest of the custody pages,
+  while its server routes (`/fleet/custody/paper-settings`) carry no branch (NO_BRANCH).
+- `GoLiveRunsPanel` is mounted nowhere today, so `GoLiveNotice`'s org-wide check has no visible
+  effect yet.
 
 ## 8. Events (the Automation Engine surface)
 
@@ -1414,3 +1528,4 @@ The ten questions from revision 0.1 are carried into §13 (renumbered) — none 
 | 2026-12-08 | 1.31 — **«الفرع» on «العدادات» and «إنذارات الصيانة», and the alarm filter fixes** (owner requests «إضافة بيان الفرع فى شاشة العدادات + الفلتر» and «مشكلة فى فلتر الأصفر والأحمر في إنذارات الصيانة» → «أيوه صلّحهم كلهم»; no new entity, endpoint, permission, event or migration, no data changed). `FleetOdometerLogDto` and `FleetMaintenanceAlarmDto` gain a required `branchId: string \| null` — the CAR's branch today, joined on read. Both boards draw «الفرع» right after the car (no arrow) and in their Excel files; the odometer's branch filter is always on the bar, the alarms board filters the branch in the browser and remembers it, never a one-car view. The dashboard's alarm links carry `level` + `branch`, «فتح» on a row the car alone; the level filter names its picks, always «أحمر, أصفر» (owner 2026-12-13); «أيام بدون قراءة» sorts by the days. §4.4 and §12 ("الفرع" on «العدادات» and «إنذارات الصيانة») record it. |
 | 2026-12-14 | 1.32 — **«فارق عداد الصيانة» in the alarms board's colours** (owner request «الاحمر والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة الانذارات», decided over the picture of the chip: «عاوز التصميم دا»; web only — no entity, endpoint, permission, event, setting or migration, no data changed). On «العدادات», the chip around a red or yellow car's figure on its newest reading wears the level badge's paint (`SOLID_TONE`: red-600 with white type, amber-400 with amber-950 type, in both themes) instead of the dim wash, and its ⓘ, dotted underline and focus ring follow the chip's type colour. The rows stay untinted: the whole-row reading shown beside it was not taken. §12 ("«فارق عداد الصيانة» in the alarms board's colours") records it. |
 | 2026-12-08 | 1.33 — **«الأرقام» around Fleet** (the owner's decisions of 8 December 2026: each person chooses Latin, the default, or Arabic-Indic for the other modules; Fleet stays Latin; no Fleet behaviour changed, no new entity, endpoint, permission or contract field). Round 1 corrected four notes of §12's figures: the shared helpers write the reader's digits now (Latin by default) rather than `ar-EG`'s, Fleet's specs run as a reader who chose Arabic-Indic, the fuel reconcile's file picker writes sizes in the reader's digits, and Operations' zoom readout read «100٪» by default. Round 2 records how Fleet stays Latin as the other modules' counts start to follow the reader: `routes.tsx` puts every page inside `LatinFigures`, a number handed to a `fleet.*` text is Latin in `translate`, `FleetPager` always passes `latinFigures`, Operations' two boards use the shared `NumberedPager`, and the zoom readout's text `fleet.licenseImage.zoomLevel` no longer writes «٪» (the shared percent format writes the sign: «100%» / «١٠٠٪»), so rule (e) has no «٪» exception. |
+| 2026-12-20 | 1.35 — **Every Fleet screen by the reader's branch** (owner, 2026-12-14: «انا عاوز شاشات الحركة تظهر الداتا على حسب الفرع بتاعه بس … شاشات السيارات شغاله كويس باقى الشاشات لا»; 2026-12-20, with production screenshots of «السائقون» listing every branch's 294 drivers and «المخالفات» every branch's fines under the top bar's «اسيوط» / «طنطا» while «السيارات» showed that branch's cars only: «فى مشكلة فى بعض الشاشات ان ببقى عامل اسيوط مثلا بيجيب باقى الفروع … لاحظ برضو ان اللى فوق دى مش بتظهر غير اللى مفتوحله اكتر من فرع يعنى المفروض الداتا فى كل شاشات الحركة تظهر على حسب فرعه اتوماتيك»; no new entity, endpoint, permission, event, setting or migration, no data changed). §7 gains «Every Fleet screen by the reader's branch», the decisions A1–A8 as built: every Fleet route reads and writes inside the branches its own key reaches — a CAR record by its car's branch today (a driver fine by `homeVehicleId ?? vehicleId`), a DRV record by the driver's HR branch, a CARD record by its current car's branch — through one helper, `apps/api/src/modules/fleet/fleet-reach.ts`, and no Fleet controller calls `scopeSelector(` any more. The top-bar branch narrows every board and write as it narrowed «السيارات» (A4). An id outside the reach answers 404 with a missing id's body, a «الفرع» outside it an empty page, a car filed outside it 400 `OUT_OF_REACH`, and a driver write asks the driver's reach before it looks him up, so another branch's employee and an unknown id answer alike (A3). Rows with no branch and the company-wide tools (the custody fund and memos, licence expenses, the fuel-sheet reconcile, the card-number repair, the go-live log) answer organization-wide holders only, 403 otherwise (A2). A department grant counts as its whole branch, and a branch role keeps its home branch beside a department copy (A6). `/fleet/people` names every driver and sends the phone, address, governorate and hire date inside the reach only (A5). The dashboard counts every card over the narrowest reach of the reader's dashboard keys; an `own` reader's cards are empty, and a branch-level holder gets no custody-fund or licence-spend section. A route census spec lists all 186 Fleet routes — 117 CONFINED, 38 ORG_ONLY, 31 NO_BRANCH, each with its reason — and proves each of its checks against counter-examples; two integration matrices (reads, writes) run six readers over fixtures in two branches. Web (A7): the «الفرع» filter on the 12 boards offers only the reader's branches and hides for one; the driver pickers offer his branches' drivers; the vehicle form offers the branches the create / edit key reaches; `RequireOrgWide` closes the 15 company-wide routes to anyone not organization-wide. §7's rows for «الرئيسية», «السيارات» and «السائقون», the `/fleet/people` note and the data-scope paragraph now say so. Known limits recorded: the browser knows one reach per account; the navigation still lists «العهدة», «مصروفات العهدة» and «مصروفات التراخيص» to branch-level holders (the page is forbidden). |

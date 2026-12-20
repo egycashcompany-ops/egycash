@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "enabledPlugins": {
+    "academy-guide@synced": false,
+    "analytics-office@synced": false,
+    "banner-design@synced": false,
+    "brand@synced": false,
+    "canva@synced": false,
+    "data@synced": false,
+    "design@synced": false,
+    "design-system@synced": false,
+    "discernment-nudge@synced": false,
+    "engineering@synced": false,
+    "finance@synced": false,
+    "frontend-design@synced": false,
+    "human-resources@synced": false,
+    "jira-attachment-plugin@synced": false,
+    "linear@synced": false,
+    "operations@synced": false,
+    "pdf-viewer@synced": false,
+    "product-management@synced": false,
+    "productivity@synced": false,
+    "slides@synced": false,
+    "template-skill@synced": false,
+    "ui-styling@synced": false,
+    "ui-ux-pro-max@synced": false
+  },
+  "skillOverrides": {
+    "anthropic-skills:android-widget-builder": "off",
+    "anthropic-skills:iphone-widget-builder": "off"
+  },
+  "workflowSizeGuideline": "small"
+}

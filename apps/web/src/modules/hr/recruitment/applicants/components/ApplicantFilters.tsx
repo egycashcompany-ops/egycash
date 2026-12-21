@@ -98,7 +98,7 @@ export const ApplicantFilters = ({
         onChange={(e) => set({ appliedBefore: (e.target.value || null) as AppliedBeforeFilter | null })}
         className="w-auto"
       >
-        <option value="">{t('pastApplications.filter.label')}</option>
+        <option value="">{t('pastApplications.filter.all')}</option>
         {APPLIED_BEFORE_FILTERS.map((f) => (
           <option key={f} value={f}>
             {t(`pastApplications.filter.${f}`)}

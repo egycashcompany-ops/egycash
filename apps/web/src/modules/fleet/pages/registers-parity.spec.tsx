@@ -1,9 +1,11 @@
 // «اتاكد من ال10 شاشات دول المعلومات اللى فيها هى هى اللى فى باقى الشاشه» — the registers a dashboard
 // figure opens, pinned to say what the figure says (the ten-screens audit, package W6):
 //
-//   D03  «المخالفات»: the drivers' footer «إجمالي السائقين» is the SERVER's owed sum over the whole
-//        filter (`meta.outstandingAmount`), not the rows loaded so far — 1,588 = the dashboard's
-//        «قائمة على السائقين», where a hundred rows in hand added up to 1,288.
+//   D03  «المخالفات»: the drivers' footer «إجمالي السائقين» is the SERVER's sum over the whole
+//        filter, not the rows loaded so far — 1,588 = the dashboard's «قائمة على السائقين», where a
+//        hundred rows in hand added up to 1,288. Since rev 1.35 the figure is `meta.totalAmount`,
+//        every listed fine («ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها»); the
+//        dashboard's link asks «غير محصّل» (`dset=false`), so there it is still the owed 1,588.
 //   D40  an archived drivers' type keeps its name on the chip; the bar and the filter still offer
 //        only the active ones.
 //   D41  the day column prints the STORED day, Latin digits — a fine stored at 22:30Z on the 31st
@@ -207,16 +209,23 @@ const VIOLATION_KEYS = [
 
 /**
  * The register at `/fleet/violations`, the drivers' ledger seeded as the server answers it: the
- * pages in hand, how many rows matched, and the owed sum over EVERY one of them.
+ * pages in hand, how many rows matched, the owed sum over EVERY one of them and the whole sum
+ * (`total`, the footer's figure). `settled` is the drivers' «الحالة» as the address carries it
+ * (`dset`) — `'false'` is what the dashboard's owed links send.
  */
 const violations = ({
   pages,
   matched,
   outstanding,
+  total,
+  settled,
 }: {
   pages: FleetViolationDto[][];
   matched: number;
   outstanding: number;
+  /** By default every seeded row's amount, collected or not, as a whole answer would carry. */
+  total?: number;
+  settled?: 'true' | 'false';
 }): string => {
   const qc = client();
   qc.setQueryData(
@@ -232,6 +241,7 @@ const violations = ({
       sortBy: 'date',
       sortDir: 'desc',
       sort: 'date:desc',
+      ...(settled === undefined ? {} : { collected: settled === 'true' }),
       paged: 'infinite',
     }),
     {
@@ -243,19 +253,26 @@ const violations = ({
           totalItems: matched,
           totalPages: Math.max(1, Math.ceil(matched / size)),
           outstandingAmount: outstanding,
+          totalAmount: total ?? pages.flat().reduce((sum, row) => sum + row.amount, 0),
         } satisfies FleetViolationsListMeta,
       })),
       pageParams: pages.map((_, at) => at + 1),
     },
   );
-  return mount(qc, VIOLATION_KEYS, '/fleet/violations', '/fleet/violations', <ViolationsPage />);
+  return mount(
+    qc,
+    VIOLATION_KEYS,
+    settled === undefined ? '/fleet/violations' : `/fleet/violations?dset=${settled}`,
+    '/fleet/violations',
+    <ViolationsPage />,
+  );
 };
 
 /** The drivers' half of the screen — the company half is drawn first. */
 const driversHalf = (html: string): string =>
   html.slice(html.indexOf('data-violations-panel="driver"'));
 
-describe('«المخالفات»: the drivers’ footer is the owed sum over the whole filter (D03)', () => {
+describe('«المخالفات»: the drivers’ footer is the server’s sum over the whole filter (D03, rev 1.35)', () => {
   // The audit's figures: 130 owed fines; the first hundred loaded at 12.88 = 1,288.00 in hand;
   // the server's owed sum over all 130 — the dashboard's «قائمة على السائقين» — is 1,588.00.
   const hundred = Array.from({ length: 100 }, (_, i) =>
@@ -263,24 +280,44 @@ describe('«المخالفات»: the drivers’ footer is the owed sum over the
   );
   const thirty = Array.from({ length: 30 }, (_, i) => fine({ id: `vio-${i + 101}`, amount: 10 }));
 
-  it('prints 1,588.00 over the first hundred rows — not the 1,288.00 they add up to', () => {
-    const html = driversHalf(violations({ pages: [hundred], matched: 130, outstanding: 1588 }));
-    const total = textAt(html, 'data-driver-outstanding', '</td>');
+  it('the dashboard’s owed link (`dset=false`): 1,588.00 over the first hundred rows — the dashboard’s figure, not the 1,288.00 they add up to', () => {
+    // «قائمة على السائقين» opens the drivers' half with «غير محصّل», so every listed fine is owed
+    // and the server's whole sum IS the owed one: the footer still names the dashboard's figure.
+    const html = driversHalf(
+      violations({
+        pages: [hundred],
+        matched: 130,
+        outstanding: 1588,
+        total: 1588,
+        settled: 'false',
+      }),
+    );
+    const total = textAt(html, 'data-driver-total', '</td>');
     expect(total).toBe(formatMoney(1588, 'EGP', 'ar'));
     expect(total).not.toBe(formatMoney(1288, 'EGP', 'ar'));
   });
 
   it('prints the same figure once every page is in hand — every page carries it', () => {
     const html = driversHalf(
-      violations({ pages: [hundred, thirty], matched: 130, outstanding: 1588 }),
+      violations({ pages: [hundred, thirty], matched: 130, outstanding: 1588, total: 1588 }),
     );
-    expect(textAt(html, 'data-driver-outstanding', '</td>')).toBe(formatMoney(1588, 'EGP', 'ar'));
+    expect(textAt(html, 'data-driver-total', '</td>')).toBe(formatMoney(1588, 'EGP', 'ar'));
   });
 
-  it('prints nothing owed when the server says nothing is — a settled filter, say', () => {
+  it('«الحالة» = الكل: every listed fine, collected + owed — not only what is owed', () => {
+    // «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها»: 1,588 owed and a collected 75.
+    const html = driversHalf(
+      violations({ pages: [hundred], matched: 131, outstanding: 1588, total: 1663 }),
+    );
+    expect(textAt(html, 'data-driver-total', '</td>')).toBe(formatMoney(1663, 'EGP', 'ar'));
+  });
+
+  it('«الحالة» = محصّل: what was collected, though nothing is owed', () => {
     const settled = [fine({ id: 'vio-s', amount: 75, collected: true })];
-    const html = driversHalf(violations({ pages: [settled], matched: 1, outstanding: 0 }));
-    expect(textAt(html, 'data-driver-outstanding', '</td>')).toBe(formatMoney(0, 'EGP', 'ar'));
+    const html = driversHalf(
+      violations({ pages: [settled], matched: 1, outstanding: 0, total: 75, settled: 'true' }),
+    );
+    expect(textAt(html, 'data-driver-total', '</td>')).toBe(formatMoney(75, 'EGP', 'ar'));
   });
 
   it('reads the figure off the server’s meta — the API types it, and the board sums no rows', () => {
@@ -288,7 +325,8 @@ describe('«المخالفات»: the drivers’ footer is the owed sum over the
     expect(api).toContain('meta: FleetViolationsListMeta;');
     expect(api).toContain('Promise<FleetViolationsPage>');
     const panel = code('../components/DriverViolationsPanel.tsx');
-    expect(panel).toContain('formatMoney(meta.outstandingAmount');
+    expect(panel).toContain('formatMoney(meta.totalAmount');
+    expect(panel, 'not the owed part').not.toContain('formatMoney(meta.outstandingAmount');
     expect(panel, 'no sum of the rows in hand').not.toMatch(/rows\s*\.filter\([^)]*collected/u);
   });
 });

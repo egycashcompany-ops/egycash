@@ -11,6 +11,29 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Fleet: «المخالفات» — the drivers' Excel and print hold every fine of the filter, and their
+  totals add up** (owner, 2026-12-20: the drivers' Excel had fewer rows than the board counted, and
+  its «الإجمالي» was only what is still owed while its rows listed the collected fines too).
+  - **Every row of the filter** — «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها». The
+    Excel and the print were built from the pages loaded so far («تحميل المزيد»); they now fetch
+    the rest of the filter first, with the board's own filters. A board already fully loaded
+    sends no extra request; a press before the board's first page has arrived fetches the whole
+    filter rather than producing an empty file. The print tab opens at once with «جارٍ تجهيز
+    التقرير…» and fills when the rows are in; if fetching fails it closes and an error is shown.
+    Both buttons are busy while the report is prepared, and if the filters or the board's order
+    change meanwhile nothing is produced.
+  - **«مجهول» stays off the Excel and the print**, as before — «لا خلى المجهول ميظهرش» … «في
+    الإكسيل والطباعة بس». The screen still lists those fines, and the document carries no line
+    about them.
+  - **The totals are the fines listed**: the detail sheet's «الإجمالي», the summary sheet's total
+    and the printed total row are the sum of the listed fines — collected + owed under «الحالة» =
+    الكل, owed only under «غير محصّل», collected only under «محصّل» — and the summary lines add up
+    to it.
+  - **«إجمالي السائقين» under the board** is the sum of every fine the whole filter finds, on the
+    same rule. `GET /fleet/violations` adds `meta.totalAmount` beside `meta.outstandingAmount`
+    (kept). The dashboard's owed links open the list «غير محصّل», so there the footer still shows
+    the dashboard's figure. The company half is unchanged.
+
 - **Recruitment: the people who applied before ECMS, and who is applying again** (owner, 2026-12-20).
   - **«رفع متقدِّمين سابقين»** on «المتقدِّمون» takes the company's old Excel sheet. It is checked
     first (what it holds, who in it is already an applicant and at which stage) and saved only on

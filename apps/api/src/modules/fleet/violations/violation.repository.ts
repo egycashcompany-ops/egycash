@@ -186,26 +186,37 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
   }
 
   /**
-   * The OWED amount (`collected !== true`) over EVERY live row `filter` finds — `GET
-   * /fleet/violations`' `meta.outstandingAmount` (D03): every page, never the one in hand, under
-   * the very filter the list was asked (its `kind` half, dates, cars, drivers, …); with no `kind`,
-   * both halves. A statement row's `amount` is already its count × unit value, so a row adds its
-   * amount as the rollup's `outstanding*Amount` does. Unrounded — the caller rounds to the piastre.
+   * Two sums over EVERY live row `filter` finds — `GET /fleet/violations`' `meta`: every page,
+   * never the one in hand, under the very filter the list was asked (its `kind` half, years, dates,
+   * cars, drivers, «الحالة», …); with no `kind`, both halves.
+   *
+   *  · `total` — every row's amount, collected or not (`meta.totalAmount`, rev 1.35): the drivers'
+   *    footer «إجمالي السائقين», which follows the filter — «ما انا عاوز كل حاجه تظهر على حسب
+   *    الفلاتر اللى انا عاملها».
+   *  · `outstanding` — the OWED part (`collected !== true`, a missing flag included, as the list's
+   *    «غير محصّل» reads it) — `meta.outstandingAmount` (D03).
+   *
+   * ONE `$match` for both, so the two can never be taken over different rows; the owed half only
+   * drops the collected ones from it. A statement row's `amount` is already its count × unit
+   * value, so a row adds its amount as the rollup's `outstanding*Amount` does. Unrounded — the
+   * caller rounds to the piastre.
    */
-  async outstandingAmount(filter: QueryFilter<FleetViolationDoc>): Promise<number> {
-    const owed: QueryFilter<FleetViolationDoc> = { collected: { $ne: true } };
+  async listAmounts(
+    filter: QueryFilter<FleetViolationDoc>,
+  ): Promise<{ total: number; outstanding: number }> {
     const [row] = await this.model
-      .aggregate<{ amount: number }>([
+      .aggregate<{ total: number; outstanding: number }>([
+        { $match: this.baseFilter(undefined, filter) },
         {
-          $match: this.baseFilter(
-            undefined,
-            Object.keys(filter).length === 0 ? owed : { $and: [filter, owed] },
-          ),
+          $group: {
+            _id: null,
+            total: { $sum: '$amount' },
+            outstanding: { $sum: { $cond: [{ $eq: ['$collected', true] }, 0, '$amount'] } },
+          },
         },
-        { $group: { _id: null, amount: { $sum: '$amount' } } },
       ])
       .exec();
-    return row?.amount ?? 0;
+    return { total: row?.total ?? 0, outstanding: row?.outstanding ?? 0 };
   }
 
   violationFilter(query: {

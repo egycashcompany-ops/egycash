@@ -64,8 +64,11 @@ describe('the signature block is edited from Fleet settings', () => {
     ]) {
       const source = read(panel);
       expect(source, `${panel} reads the settings`).toContain('useReportSignatories()');
-      // One page or several — the drivers' half prints two in one document.
-      expect(source, `${panel} prints the company form`).toMatch(/printFleetReport\(\s*[[{]/u);
+      // One page or several — the drivers' half prints two in one document, composed by
+      // `driverReportPages` (`lib/driver-violations-sheet.ts`, rev 1.35) from what it is passed.
+      expect(source, `${panel} prints the company form`).toMatch(
+        /printFleetReport\(\s*(?:[[{]|driverReportPages\()/u,
+      );
       expect(source, `${panel} passes them on`).toContain('signatories,');
     }
   });
@@ -80,7 +83,13 @@ describe('the signature block is edited from Fleet settings', () => {
       const source = read(panel);
       expect(source, panel).not.toContain('violations-print');
       expect(source, panel).not.toContain('violations-export');
-      expect(source, `${panel} writes a workbook`).toMatch(/buildXlsx(Book)?\(\s*[[{]/u);
+      expect(source, `${panel} writes a workbook`).toMatch(
+        /buildXlsx(Book)?\(\s*(?:[[{]|driverReportBook\()/u,
+      );
     }
+    // The drivers' two documents carry the block they were handed, on both pages and both sheets.
+    const drivers = read('lib/driver-violations-sheet.ts');
+    expect(drivers).toContain('signatories: context.signatories,');
+    expect(drivers).toMatch(/signatureRows\(\s*context\.signatories,/u);
   });
 });

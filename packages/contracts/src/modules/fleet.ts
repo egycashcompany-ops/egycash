@@ -2791,15 +2791,25 @@ export const ListFleetViolationsQuerySchema = PaginationQuerySchema.extend({
 export type ListFleetViolationsQuery = z.infer<typeof ListFleetViolationsQuerySchema>;
 
 /**
- * `GET /fleet/violations`'s `meta`: the page block, plus the figure under the drivers' table.
+ * `GET /fleet/violations`'s `meta`: the page block, plus two sums over the WHOLE filter.
  *
- * `outstandingAmount` — the OWED amount (`collected !== true`) over EVERY row the list's filter
- * finds: all pages, under the very filter the list was asked (its `kind` half, dates, set, …), not
- * the loaded page's sum. With no `kind` it spans both halves. The drivers' footer «إجمالي
- * السائقين» prints it, so the footer and the dashboard's «قائمة على السائقين» that opens the list
- * name one figure.
+ * Both are taken over EVERY live row the list's filter finds — all pages, under the very filter
+ * the list was asked (its `kind` half, years, dates, cars, set, «الحالة», …), never the loaded
+ * page's sum. With no `kind` they span both halves.
+ *
+ * `totalAmount` — the amount of every one of those rows, collected or not. The drivers' footer
+ * «إجمالي السائقين» prints it (rev 1.35, «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا
+ * عاملها»): under «الحالة» = الكل it is collected + owed, under «غير محصّل» owed only, under «محصّل»
+ * collected only. The dashboard's «قائمة على السائقين» opens the list with «غير محصّل», so there the
+ * footer still names the dashboard's figure.
+ *
+ * `outstandingAmount` — the OWED part (`collected !== true`) of the same rows (D03). Kept, and
+ * additive beside `totalAmount`, for any reader that wants what is still owed.
  */
-export type FleetViolationsListMeta = PageMeta & { outstandingAmount: number };
+export type FleetViolationsListMeta = PageMeta & {
+  outstandingAmount: number;
+  totalAmount: number;
+};
 
 /** FL-6 additive: the rollup's axis is the YEAR; one vehicle optionally narrows it. */
 export const FleetViolationRollupQuerySchema = z

@@ -186,6 +186,7 @@ const page = ({
   driverPages,
   driverTotal,
   driverOutstanding,
+  driverSum,
   permissions,
   seedCatalogs = true,
   year,
@@ -205,6 +206,11 @@ const page = ({
    * by default the owed rows seeded here, as a fully loaded answer would carry.
    */
   driverOutstanding?: number;
+  /**
+   * What the server says every fine of the WHOLE filter comes to (`meta.totalAmount`, the
+   * footer's figure since rev 1.35) — by default the rows seeded here, collected or not.
+   */
+  driverSum?: number;
   permissions?: string[];
   seedCatalogs?: boolean;
   year?: string;
@@ -262,6 +268,7 @@ const page = ({
     const owed =
       driverOutstanding ??
       pages.flat().reduce((sum, row) => (row.collected ? sum : sum + row.amount), 0);
+    const whole = driverSum ?? pages.flat().reduce((sum, row) => sum + row.amount, 0);
     const size = pages[0]?.length ?? 25;
     qc.setQueryData(
       listKey('fleet', 'violations', {
@@ -287,6 +294,7 @@ const page = ({
             totalItems: matched,
             totalPages: Math.max(1, Math.ceil(matched / Math.max(1, size))),
             outstandingAmount: owed,
+            totalAmount: whole,
           },
         })),
         pageParams: pages.map((_, at) => at + 1),
@@ -979,18 +987,26 @@ describe('the next round of reports, as rules the markup carries', () => {
     expect(markup, 'with a way to the other 340').toContain('data-driver-load-more');
   });
 
-  it('prints what is owed over the WHOLE answer under the board — not the hundred rows in hand', () => {
-    // D03, the audit's figures: 130 owed fines, 100 loaded at 12.88 each = 1,288.00 in hand; the
-    // server's owed sum over the filter, which the dashboard's «قائمة على السائقين» also says, is
-    // 1,588.00 — and that is the footer, with or without «تحميل المزيد».
+  it('prints the WHOLE answer’s sum under the board — not the hundred rows in hand, nor only what is owed', () => {
+    // D03, the audit's shape: 130 fines matched, 100 loaded at 12.88 each = 1,288.00 in hand. The
+    // server's sums over the WHOLE filter differ on purpose: under «الحالة» = الكل the fines come to
+    // 1,663.00 (`meta.totalAmount`), of which 1,588.00 is still owed (`meta.outstandingAmount`).
+    // Since rev 1.35 the footer is every listed fine — 1,663 — with or without «تحميل المزيد».
+    // (Under the dashboard's owed links, `dset=false`, the two are equal: registers-parity pins it.)
     const first = Array.from({ length: 100 }, (_, i) =>
       driverRow({ id: `vio-${i + 1}`, amount: 12.88 }),
     );
-    const markup = page({ driverPages: [first], driverTotal: 130, driverOutstanding: 1588 });
-    const at = markup.indexOf('data-driver-outstanding');
+    const markup = page({
+      driverPages: [first],
+      driverTotal: 130,
+      driverOutstanding: 1588,
+      driverSum: 1663,
+    });
+    const at = markup.indexOf('data-driver-total');
     expect(at, 'the footer is drawn').toBeGreaterThan(-1);
     const said = markup.slice(markup.indexOf('>', at) + 1, markup.indexOf('</td>', at));
-    expect(said).toBe(formatMoney(1588, 'EGP', 'ar'));
+    expect(said).toBe(formatMoney(1663, 'EGP', 'ar'));
+    expect(said, 'never only what is owed').not.toBe(formatMoney(1588, 'EGP', 'ar'));
     expect(said, 'never the loaded rows’ sum').not.toBe(formatMoney(1288, 'EGP', 'ar'));
   });
 
@@ -1315,13 +1331,14 @@ describe('the next round of reports, as rules the markup carries', () => {
     );
   });
 
-  it('a settled fine is out of the drivers’ total too — the SERVER’s owed sum, not the rows in hand', () => {
-    // The company half is narrowed on the server, and so is this figure now (D03): what is still
-    // owed over the whole filter, every page, `meta.outstandingAmount`. A sum of the rows loaded
-    // so far stopped at the first hundred — 1,288 under a dashboard figure of 1,588.
+  it('the drivers’ total is the SERVER’s sum of the whole filter — «الحالة» included — not the rows in hand', () => {
+    // The company half is narrowed on the server, and so is this figure (D03): every fine the
+    // whole filter finds, every page, `meta.totalAmount` — collected + owed under «الكل», what is
+    // owed under «غير محصّل» («ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها», rev
+    // 1.35). A sum of the rows loaded so far stopped at the first hundred — 1,288 under 1,588.
     const panel = readFileSync(join(HERE, 'components/DriverViolationsPanel.tsx'), 'utf8');
     const code = panel.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-    expect(code).toContain('formatMoney(meta.outstandingAmount');
+    expect(code).toContain('formatMoney(meta.totalAmount');
     expect(code, 'no sum of the rows in hand').not.toMatch(
       /rows\s*\.filter\(\(row\) => !row\.collected\)\s*\.reduce/,
     );
@@ -1530,7 +1547,9 @@ describe('the printed report is a company document, not a screenshot', () => {
     // السيارة قبل التظلم» on the company's are both working state — a reader watching a grievance
     // being argued, or money coming in. Neither is on the sheet that goes up for signature.
     const company = readFileSync(join(HERE, 'components/CompanyViolationsPanel.tsx'), 'utf8');
-    const drivers = readFileSync(join(HERE, 'components/DriverViolationsPanel.tsx'), 'utf8');
+    // The drivers' two documents are composed in their own file since rev 1.35, so a test can read
+    // what a press hands over.
+    const drivers = readFileSync(join(HERE, 'lib/driver-violations-sheet.ts'), 'utf8');
     const headerOf = (source: string): string =>
       source.slice(
         source.indexOf('const exportHeader = ['),
@@ -1554,7 +1573,7 @@ describe('the printed report is a company document, not a screenshot', () => {
     // goes up for signature names it the way the company's form names it — «القيمة», «اسم السائـق».
     // Two audiences, two vocabularies, and borrowing one for the other is how a document stops
     // looking like itself.
-    const drivers = readFileSync(join(HERE, 'components/DriverViolationsPanel.tsx'), 'utf8');
+    const drivers = readFileSync(join(HERE, 'lib/driver-violations-sheet.ts'), 'utf8');
     const company = readFileSync(join(HERE, 'components/CompanyViolationsPanel.tsx'), 'utf8');
     const headerOf = (source: string): string =>
       source.slice(
@@ -1580,22 +1599,31 @@ describe('the printed report is a company document, not a screenshot', () => {
     expect(reportMoney(7344.4)).toBe('7344.40');
     expect(reportMoney(2900), 'no thousands separator').toBe('2900.00');
     expect(reportMoney(0)).toBe('0.00');
-    for (const panel of [
-      'components/CompanyViolationsPanel.tsx',
-      'components/DriverViolationsPanel.tsx',
-    ]) {
-      const source = readFileSync(join(HERE, panel), 'utf8');
-      // The whole of `onPrint` — the drivers' half builds its two pages from one shared `page`,
-      // so the subtitle sits above the call rather than inside it.
-      const at = source.indexOf('const onPrint = ');
-      expect(at, `${panel} prints the form`).toBeGreaterThan(-1);
-      expect(source.slice(at), `${panel} prints the form`).toMatch(/printFleetReport\(\s*[[{]/u);
-      const printCall = source.slice(at, source.indexOf('\n  };', at));
-      expect(printCall, `${panel} spends no currency on the form`).not.toContain('formatMoney');
+    // Where each half composes its printed form: the company's in its `onPrint`, the drivers' in
+    // `driverReportPages` (its own file since rev 1.35), which the drivers' `onPrint` prints.
+    for (const [file, composer] of [
+      ['components/CompanyViolationsPanel.tsx', 'const onPrint = '],
+      ['lib/driver-violations-sheet.ts', 'export const driverReportPages = '],
+    ] as const) {
+      const source = readFileSync(join(HERE, file), 'utf8');
+      // The whole composer — the drivers' half builds its two pages from one shared `page`, so the
+      // subtitle sits above the pages rather than inside them.
+      const at = source.indexOf(composer);
+      expect(at, `${file} composes the form`).toBeGreaterThan(-1);
+      // To the composer's closing brace: a component's handler is indented, a module's is not.
+      const end = source.indexOf(file.startsWith('lib/') ? '\n};' : '\n  };', at);
+      const body = source.slice(at, end);
+      expect(body, `${file} spends no currency on the form`).not.toContain('formatMoney');
       // NO SUBTITLE either: a line reading «كل السنوات» under the title is the screen explaining
       // itself, and the sent forms carry none.
-      expect(printCall).toContain("subtitle: ''");
+      expect(body).toContain("subtitle: ''");
     }
+    const drivers = readFileSync(join(HERE, 'components/DriverViolationsPanel.tsx'), 'utf8');
+    const onPrint = drivers.slice(drivers.indexOf('const onPrint = '));
+    expect(onPrint, 'the drivers’ half prints that form').toMatch(/printFleetReport\(/u);
+    expect(onPrint).toContain('driverReportPages(every, context)');
+    const company = readFileSync(join(HERE, 'components/CompanyViolationsPanel.tsx'), 'utf8');
+    expect(company.slice(company.indexOf('const onPrint = '))).toMatch(/printFleetReport\(/u);
   });
 
   it('opens the print dialog by ITSELF — from the app, because the page cannot', () => {

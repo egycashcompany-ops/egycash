@@ -21,7 +21,13 @@ import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { type DataScope, type FleetPersonDto, type Locale, type MeDto } from '@ecms/contracts';
+import {
+  FLEET_ORG_WIDE_SCREENS,
+  type DataScope,
+  type FleetPersonDto,
+  type Locale,
+  type MeDto,
+} from '@ecms/contracts';
 import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { uiSlice } from '../../store/uiSlice';
@@ -455,6 +461,25 @@ describe('the company-wide tools open to organization-wide holders only', () => 
       const block = routes.slice(at, routes.indexOf('/>\n', routes.indexOf('</', at)));
       expect(block, path).toContain('<RequireOrgWide permission=');
       expect(block, path).not.toContain('<RequirePermission');
+    }
+  });
+
+  it('the menu hides exactly these screens from a holder below organization scope', () => {
+    // The server lists a `FLEET_ORG_WIDE_SCREENS` row only to an organization-wide holder of its
+    // key. Every one of them is behind `RequireOrgWide` here, and every `RequireOrgWide` screen
+    // lies under one of them — a new company-wide screen with its own menu row fails here until
+    // the list names it.
+    const routes = source('routes.tsx');
+    const guardedPaths = [
+      ...routes.matchAll(/path="([^"]+)"\s+element=\{\s+<RequireOrgWide /g),
+    ].map(([, path]) => `/fleet/${path ?? ''}`);
+    expect(guardedPaths).toHaveLength(15);
+    for (const screen of FLEET_ORG_WIDE_SCREENS) expect(guardedPaths, screen).toContain(screen);
+    for (const path of guardedPaths) {
+      expect(
+        FLEET_ORG_WIDE_SCREENS.some((screen) => path === screen || path.startsWith(`${screen}/`)),
+        path,
+      ).toBe(true);
     }
   });
 

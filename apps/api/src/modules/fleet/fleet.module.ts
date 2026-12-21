@@ -2,7 +2,12 @@
 // Delivered incrementally exactly as HR was: this slice registers vehicles, vehicle types and
 // catalogs; FL-3..FL-6 add drivers, odometer/maintenance, roster, accidents/violations — each
 // extending THIS manifest, never adding a second one.
-import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
+import {
+  FLEET_ORG_WIDE_SCREENS,
+  declarePermissions,
+  type PageDef,
+  type PermissionDef,
+} from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { buildFleetVehicleTypesRouter } from './vehicle-types';
 import { buildFleetSettingsRouter } from './settings/fleet-settings.routes';
@@ -641,6 +646,10 @@ export const fleetModule: ModuleManifest = {
     noticeFileAuthorizer,
     vehicleContractFileAuthorizer,
   ],
+  // The company-wide tools' menu rows (A2): listed only to an organization-wide holder of the
+  // row's key, as their routes answer — «العهدة», «مصروفات العهدة», «مصروفات التراخيص» and
+  // «مطابقة أرصدة الكروت».
+  orgWideScreens: FLEET_ORG_WIDE_SCREENS,
   eventSubscriptions: [
     {
       // Design §9.1 — leaving the company leaves the driver pool. Event-driven, no HR import.

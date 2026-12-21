@@ -14,7 +14,9 @@
 //   the top bar       an org-wide reader narrowed to A sees A's rows only (A4).
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { FLEET_ORG_WIDE_SCREENS } from '@ecms/contracts';
 import { getCache } from '../../src/infrastructure/redis/cache';
+import { syncNavigationCatalog } from '../../src/seed-navigation';
 import {
   NEWLY_CONFINED_ROUTES,
   buildConfinementWorld,
@@ -624,5 +626,56 @@ describe("«المخالفات»' two sums are taken over the page's own confine
       outstandingAmount: 0,
       totalItems: 0,
     });
+  });
+});
+
+// ── The menu: the company-wide tools are listed to organization-wide holders only (A2) ────────
+
+describe('the menu lists «العهدة», «مصروفات العهدة», «مصروفات التراخيص» and the reconcile to the company only', () => {
+  // Every reader here holds every Fleet key; only the scope differs. The four rows' screens read
+  // ORG_ONLY routes only (403 below organization scope), so a branch, department-copy, department-
+  // role or mixed holder is not offered them — and keeps every other Fleet row, the same keys
+  // opening «خصم الإيصالات», «شحن الكروت» and the boards as before.
+  beforeAll(async () => {
+    await syncNavigationCatalog();
+  });
+
+  const fleetMenu = async (actor: Actor, active?: string): Promise<string[]> => {
+    const body = (await okBody(get(actor, '/platform/me/applications', {}, active))) as {
+      data: {
+        applications: { route: string }[];
+        sections: { applications: { route: string }[] }[];
+      }[];
+    };
+    return body.data
+      .flatMap((g) => [...g.applications, ...g.sections.flatMap((s) => s.applications)])
+      .map((a) => a.route)
+      .filter((route) => route === '/fleet' || route.startsWith('/fleet/'));
+  };
+  const COMPANY_WIDE: readonly string[] = FLEET_ORG_WIDE_SCREENS;
+  const EVERYONE = ['/fleet/vehicles', '/fleet/receipts', '/fleet/fuel-cards/charging'];
+
+  it('the organization-wide holder gets the four rows, with the top bar set or not', async () => {
+    expect([...COMPANY_WIDE].sort()).toEqual([
+      '/fleet/custody',
+      '/fleet/custody-expenses',
+      '/fleet/fuel-cards/reconcile',
+      '/fleet/license-expenses',
+    ]);
+    for (const active of [undefined, w.A.branchId]) {
+      const menu = await fleetMenu('org', active);
+      for (const route of [...COMPANY_WIDE, ...EVERYONE]) expect(menu, route).toContain(route);
+    }
+  });
+
+  it('a branch, department-copy, department-role or mixed holder does not, and keeps the rest', async () => {
+    const whole = await fleetMenu('org');
+    for (const actor of ['branch', 'dept', 'deptRole', 'mixed'] as const) {
+      const menu = await fleetMenu(actor);
+      for (const route of COMPANY_WIDE) expect(menu, `${actor}: ${route}`).not.toContain(route);
+      for (const route of EVERYONE) expect(menu, `${actor}: ${route}`).toContain(route);
+      // Exactly the four rows fewer than the company's: nothing else is taken away.
+      expect(menu, actor).toEqual(whole.filter((route) => !COMPANY_WIDE.includes(route)));
+    }
   });
 });

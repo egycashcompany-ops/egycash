@@ -21,6 +21,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Router } from 'express';
 import { describe, expect, it, vi } from 'vitest';
+import { FLEET_ORG_WIDE_SCREENS } from '@ecms/contracts';
 import type * as WebModule from '../../platform/web';
 
 type Gate = { keys: readonly string[]; any: boolean };
@@ -45,6 +46,7 @@ vi.mock('../../platform/web', async (importOriginal) => {
 });
 
 const { fleetModule } = await import('./fleet.module');
+const { NAVIGATION_CATALOG } = await import('../../seed-navigation');
 const reach = await import('./fleet-reach');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -583,6 +585,40 @@ describe('ORG_ONLY — a company-wide tool answers organization-wide holders onl
 
   it('no other route carries it', () => {
     expect(strayGuards(MOUNTED, ORG_ONLY)).toEqual([]);
+  });
+});
+
+describe('the menu — a company-wide screen is listed to organization-wide holders only (A2)', () => {
+  // `FLEET_ORG_WIDE_SCREENS`, declared as the manifest's `orgWideScreens`: the navigation lists such
+  // a row only to a holder of its key at organization scope. Each is a real Fleet menu row keyed on
+  // a key an ORG_ONLY route guards company-wide — the marker hides nothing a branch holder could
+  // read there: every read behind it is already a 403 to him.
+  const menuKey = new Map(
+    NAVIGATION_CATALOG.flatMap((category) => category.apps).map((row) => [
+      row.route,
+      row.permission,
+    ]),
+  );
+  const guardedOrgWide = new Set(
+    Object.keys(ORG_ONLY).flatMap((route) =>
+      (BY_ROUTE.get(route)?.orgWide ?? []).flatMap((gate) => gate.keys),
+    ),
+  );
+  const companyWideRow = (route: string): boolean => guardedOrgWide.has(menuKey.get(route) ?? '-');
+
+  it("the manifest declares the contracts' list", () => {
+    expect(fleetModule.orgWideScreens).toEqual(FLEET_ORG_WIDE_SCREENS);
+  });
+
+  it.each([...FLEET_ORG_WIDE_SCREENS])('%s is a menu row on a company-wide-only key', (route) => {
+    expect(menuKey.has(route), `${route} is a menu row`).toBe(true);
+    expect(companyWideRow(route), `${menuKey.get(route)} is guarded org-wide`).toBe(true);
+  });
+
+  it('refuses a row that is not a menu row, or whose key no ORG_ONLY route guards', () => {
+    expect(companyWideRow('/fleet/custody/log')).toBe(false);
+    expect(companyWideRow('/fleet/vehicles')).toBe(false);
+    expect(companyWideRow('/fleet/receipts')).toBe(false);
   });
 });
 

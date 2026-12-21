@@ -28,6 +28,29 @@ import {
 /** Money in EGP. A plain nonnegative number — multi-currency is not a fleet fact. */
 const egp = () => zod3Number().nonnegative();
 
+// ── The company-wide tools' menu rows ────────────────────────────────────────
+
+/**
+ * The Fleet menu rows whose screen is a company-wide tool: every read behind it is an ORG_ONLY
+ * route (design «Every Fleet screen by the reader's branch», A2), so the server answers anyone not
+ * organization-wide 403 and the web shows him the forbidden page (`RequireOrgWide`). The menu lists
+ * them only to a holder of the row's key at `organization` scope — the Fleet manifest declares them
+ * (`orgWideScreens`) and the platform's navigation honours it — so a branch holder is not offered a
+ * screen that opens onto a refusal.
+ *
+ *   «العهدة» and «مصروفات العهدة»   the custody fund, its memos and what it paid
+ *   «مصروفات التراخيص»              licence-expense memos (several cars of several branches)
+ *   «مطابقة أرصدة الكروت»           the fuel sheet's reconcile and its card-number repair
+ *
+ * The go-live log, the one other ORG_ONLY screen, has no menu row.
+ */
+export const FLEET_ORG_WIDE_SCREENS = [
+  '/fleet/custody',
+  '/fleet/custody-expenses',
+  '/fleet/license-expenses',
+  '/fleet/fuel-cards/reconcile',
+] as const;
+
 // ── Vehicle types (catalog + the per-type maintenance rule) ─────────────────
 
 export interface FleetVehicleTypeDto {

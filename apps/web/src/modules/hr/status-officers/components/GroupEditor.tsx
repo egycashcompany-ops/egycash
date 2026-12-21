@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   STATUS_OFFICER_GROUP_LIMITS,
+  type JobTitleOptionDto,
   type Locale,
   type OrgUnitOptionDto,
   type PreviewStatusOfficerGroup,
@@ -31,6 +32,7 @@ import { MultiSelect } from '../../../../shared/ui/MultiSelect';
 import { Spinner } from '../../../../shared/ui/Spinner';
 import {
   departmentGroupsIn,
+  jobTitlesIn,
   sectionGroupsIn,
   type UnitGroup,
 } from '../../employee-management/employees/lib/placement-filters';
@@ -98,7 +100,7 @@ export interface UnitOptions {
   branches: OrgUnitOptionDto[];
   departments: OrgUnitOptionDto[];
   sections: OrgUnitOptionDto[];
-  jobTitles: OrgUnitOptionDto[];
+  jobTitles: JobTitleOptionDto[];
 }
 
 /** The folded choices whose copies the stored ids name. */
@@ -153,6 +155,14 @@ export const GroupEditor = ({
     [options.sections, options.departments, departmentKeys.join('|')],
   );
   const sectionKeys = keysOf(sectionGroups, draft.sectionIds);
+  // The jobs placed under the chosen departments and sections (ADR-038), the ones already ticked kept.
+  // A group is a SAVED rule whose lists AND together: a change of department or section never drops
+  // its jobs, as the table filters do — a pick dropped here would quietly widen the group on save.
+  const jobTitles = jobTitlesIn(
+    options.jobTitles,
+    { departmentKeys, sectionKeys },
+    draft.jobTitleIds,
+  );
 
   const label = (unit: { name: OrgUnitOptionDto['name'] }): string => localized(unit.name, locale);
 
@@ -244,7 +254,7 @@ export const GroupEditor = ({
           />
           <MultiSelect
             label={t('hr.statusOfficers.filter.jobTitles')}
-            options={options.jobTitles.map((u) => ({ value: u.id, label: label(u) }))}
+            options={jobTitles.map((u) => ({ value: u.id, label: label(u) }))}
             value={draft.jobTitleIds}
             onChange={(v: string[]) => set('jobTitleIds', v)}
           />

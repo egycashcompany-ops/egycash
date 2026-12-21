@@ -433,6 +433,18 @@ export interface OrgUnitOptionDto {
   catalogId: string | null;
 }
 
+/**
+ * A job title as a dropdown option, with the places the company structure gives it (ADR-038).
+ *
+ * The places are what lets a job filter follow the department and section filters beside it: with
+ * «الحركة» chosen, the job list offers the jobs placed under «الحركة» and its sections. Catalog ids,
+ * the same ids `OrgUnitOptionDto.catalogId` carries for a department or section. Only the places the
+ * chart shows: one under a stopped department or section is left out. Empty for a job placed nowhere.
+ */
+export interface JobTitleOptionDto extends OrgUnitOptionDto {
+  places: { departmentCatalogId: string; sectionCatalogId: string | null }[];
+}
+
 export interface DepartmentDto extends OrgUnitDto {
   branchId: string;
   /**

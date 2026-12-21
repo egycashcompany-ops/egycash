@@ -12,6 +12,7 @@ import {
   SettingKeys,
   platformPermissions,
   type JobTitleDto,
+  type JobTitleOptionDto,
   type OrgChartDto,
   JOB_PLACES_MAX,
 } from '@ecms/contracts';
@@ -281,6 +282,13 @@ describe('GET /platform/org-chart — reading (P-ORG-3 §4)', () => {
     expect(inTreasury?.section?.name.en).toBe('Treasury');
     expect(inTreasury?.shown).toBe(false);
     expect(places.find((p) => p.section === null)?.shown).toBe(true);
+
+    // The job options carry the shown place only, by catalog id — what a job filter narrows by.
+    const options = await request(app)
+      .get('/api/v1/platform/job-titles/options')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const option = data<JobTitleOptionDto[]>(options).find((o) => o.id === String(cashier._id));
+    expect(option?.places).toEqual([{ departmentCatalogId: String(ops.entry._id), sectionCatalogId: null }]);
   });
 
   it('shows a department with no company entry read-only', async () => {

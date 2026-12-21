@@ -10,7 +10,7 @@
 // on the list. So the typed text is matched against the LABEL only (`valuesMatching`, Arabic
 // spelling folded: «امين» finds «أمين»), and the box is handed the answer — the register page's
 // rule (`idsMatching`), for every list.
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { foldIncludes } from '../lib/fold';
 import { useT } from '../../platform/localization/useT';
 import { Combobox } from './Combobox';
@@ -28,6 +28,24 @@ export interface SearchableOption {
 export const valuesMatching = (options: readonly SearchableOption[], typed: string): string[] =>
   options.filter((option) => foldIncludes(option.label, typed)).map((option) => option.value);
 
+/**
+ * Pure: the options in runs that share one heading, in order — a short list's `<optgroup>`s. A run
+ * with no heading stands on its own, outside any group.
+ */
+export const headingRuns = (
+  options: readonly SearchableOption[],
+  heading: ((value: string) => string | undefined) | undefined,
+): { heading: string | undefined; options: SearchableOption[] }[] => {
+  const runs: { heading: string | undefined; options: SearchableOption[] }[] = [];
+  for (const option of options) {
+    const own = heading?.(option.value);
+    const last = runs[runs.length - 1];
+    if (last !== undefined && last.heading === own) last.options.push(option);
+    else runs.push({ heading: own, options: [option] });
+  }
+  return runs;
+};
+
 export const SearchableSelect = ({
   value,
   onChange,
@@ -40,6 +58,7 @@ export const SearchableSelect = ({
   id,
   ariaLabel,
   testId,
+  optionHeading,
 }: {
   value: string;
   onChange: (next: string) => void;
@@ -55,6 +74,12 @@ export const SearchableSelect = ({
   id?: string;
   ariaLabel?: string;
   testId?: string;
+  /**
+   * The heading of the group an option belongs to (by value), or undefined for none — written
+   * above its group: a row in the searched list, an `<optgroup>` in a short one. The owner puts
+   * each group's options together.
+   */
+  optionHeading?: (value: string) => string | undefined;
 }): JSX.Element => {
   const t = useT();
   const [typed, setTyped] = useState('');
@@ -74,11 +99,21 @@ export const SearchableSelect = ({
         <option value="">{placeholder ?? t('common.select')}</option>
         {/* A value the list does not hold (yet) stays chosen, blank — never its raw id. */}
         {value !== '' && !labels.has(value) && <option value={value}>{''}</option>}
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
+        {headingRuns(options, optionHeading).map((run) => {
+          const key = `${run.heading ?? ''}:${run.options[0]?.value ?? ''}`;
+          const items = run.options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ));
+          return run.heading === undefined ? (
+            <Fragment key={key}>{items}</Fragment>
+          ) : (
+            <optgroup key={key} label={run.heading}>
+              {items}
+            </optgroup>
+          );
+        })}
       </Select>
     );
   }
@@ -100,6 +135,7 @@ export const SearchableSelect = ({
       {...(id === undefined ? {} : { id })}
       {...(ariaLabel === undefined ? {} : { ariaLabel })}
       {...(testId === undefined ? {} : { testId })}
+      {...(optionHeading === undefined ? {} : { optionHeading })}
     />
   );
 };

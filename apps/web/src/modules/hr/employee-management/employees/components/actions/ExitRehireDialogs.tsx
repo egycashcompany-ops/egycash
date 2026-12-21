@@ -29,6 +29,7 @@ import {
 } from '../../../../../organization/shared/references';
 import { OfferPicker } from '../OfferPicker';
 import { useEmployees, useExitAction, useRehireAction, useSubordinates } from '../../api/employee-queries';
+import { jobTitlesPlacedFirst } from '../../lib/placement-filters';
 import { ActionDialog, useActionCommonFields } from './ActionDialog';
 
 interface DialogProps {
@@ -204,6 +205,13 @@ export const RehireDialog = ({ employee, open, onClose }: DialogProps): JSX.Elem
   const { data: departments = [] } = useDepartmentOptions(branchId, open);
   const { data: sections = [] } = useSectionOptions(departmentId === '' ? undefined : departmentId, open);
   const { data: jobTitles = [] } = useJobTitleReferenceOptions(open);
+  // The jobs placed under the chosen department or section first, the rest after under their own
+  // heading — none hidden: where the structure puts a job does not gate a hire (ADR-038).
+  const placedFirst = jobTitlesPlacedFirst(
+    jobTitles,
+    departments.find((d) => d.id === departmentId),
+    sections.find((sec) => sec.id === sectionId),
+  );
   const canComp = can('employee.manageCompensation');
 
   const submit = async (): Promise<void> => {
@@ -331,7 +339,8 @@ export const RehireDialog = ({ employee, open, onClose }: DialogProps): JSX.Elem
               <SearchableSelect
                 value={jobTitleId}
                 onChange={setJobTitleId}
-                options={jobTitles.map((jt) => ({ value: jt.id, label: localized(jt.name, locale) }))}
+                options={placedFirst.jobs.map((jt) => ({ value: jt.id, label: localized(jt.name, locale) }))}
+                optionHeading={(id) => (placedFirst.others.has(id) ? t('employees.jobTitles.others') : undefined)}
                 ariaLabel={t('offers.form.jobTitle')}
               />
             </Field>

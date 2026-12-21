@@ -11,6 +11,20 @@ its entry here in the same PR.
 
 ### Changed
 
+- **HR: the job filter follows the department and section filters** (owner, 2026-12-20). «لما اجي مثلا
+  اعمل فلتر علي الاداره … فالوظيفه مش بيجبلي الحاجات المقتصره علي الاداره او القسم».
+  - **Filters.** With a department chosen, «المسمى الوظيفي» offers the jobs placed under it in the org
+    chart, directly or in its sections; with a section chosen, that section's jobs. A section with no
+    job placed in it follows its department; a department with none offers every job. On «الموظفين», «عروض العمل»,
+    «جاهزون للتعيين», «المعينون» and a status officers' group. In the table filters, a ticked job the
+    new department does not hold is dropped, as a section is; a status officers' group, a saved rule,
+    keeps its ticked jobs.
+  - **Forms** hide nothing: in «نقل», «إعادة التعيين», «موظف تعيين خارجي», the direct register and the
+    job offer, the jobs placed under the chosen department (or the chosen section, when it holds
+    some) come first, the rest under «وظائف أخرى».
+  - `GET /platform/job-titles/options` gives each job its places (`places`, catalog ids).
+    [org-chart-design.md §2.5](docs/12-planning/org-chart-design.md).
+
 - **Fleet: «المخالفات» — the drivers' Excel and print hold every fine of the filter, and their
   totals add up** (owner, 2026-12-20: the drivers' Excel had fewer rows than the board counted, and
   its «الإجمالي» was only what is still owed while its rows listed the collected fines too).

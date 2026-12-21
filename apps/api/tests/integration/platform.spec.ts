@@ -1153,11 +1153,15 @@ describe('login → permission → scoped data → audit trail', () => {
     expect(options.some((o) => o.code === 'JT-OPT-A')).toBe(true);
     // Active only — a dropdown that offers a retired title invites somebody to pick it.
     expect(options.some((o) => o.code === 'JT-OPT-Z')).toBe(false);
-    // These five fields and no sixth: no grade, no salary band, no shift defaults. The point is
+    // These six fields and no seventh: no grade, no salary band, no shift defaults. The point is
     // what a dropdown option must NOT carry, and it still holds — `parentId` and `catalogId` are
     // ids of other units, the same non-sensitive kind of identifier as `id` itself.
     const one = options.find((o) => o.code === 'JT-OPT-A') as Option;
-    expect(Object.keys(one).sort()).toEqual(['catalogId', 'code', 'id', 'name', 'parentId']);
+    // `places` too: where the job hangs in the structure (ADR-038), by catalog id — not its
+    // `parentId`, which stays null — so a job filter can follow the department filter beside it.
+    // Empty: placed nowhere.
+    expect(Object.keys(one).sort()).toEqual(['catalogId', 'code', 'id', 'name', 'parentId', 'places']);
+    expect((one as Option & { places: unknown[] }).places).toEqual([]);
     expect(one.name.ar).toBe('سائق');
     // Null for a job title specifically: the catalog is flat, with no hierarchy to hang from
     // (ADR-015). A Department's would be its Branch, a Section's its Department.

@@ -49,6 +49,8 @@ import {
   departmentIdsFor,
   groupChoicesOf,
   hasPlacementFilter,
+  jobTitlesIn,
+  keepJobTitlesAfter,
   prunePlacement,
   sectionGroupsIn,
   sectionIdsFor,
@@ -277,6 +279,12 @@ export const EmployeesListPage = (): JSX.Element => {
     () => sectionGroupsIn(sectionOptions, departmentOptions, placement),
     [sectionOptions, departmentOptions, branchKey, departmentKey],
   );
+  // The jobs placed under the chosen departments and sections (ADR-038) — every job when neither
+  // is chosen.
+  const jobTitles = useMemo(
+    () => jobTitlesIn(jobTitleOptions, placement, placement.jobTitleIds),
+    [jobTitleOptions, departmentKey, sectionKey, placement.jobTitleIds.join(',')],
+  );
 
   /**
    * Change one placement filter and drop whatever no longer sits under it.
@@ -286,7 +294,10 @@ export const EmployeesListPage = (): JSX.Element => {
    * opened.
    */
   const setPlacement = (part: Partial<PlacementSelection>): void => {
-    const next = prunePlacement({ ...placement, ...part }, departmentOptions, sectionOptions);
+    const pruned = prunePlacement({ ...placement, ...part }, departmentOptions, sectionOptions);
+    // A job pick is dropped only when the departments or sections moved — never by ticking a job.
+    const before = prunePlacement(placement, departmentOptions, sectionOptions);
+    const next = { ...pruned, jobTitleIds: keepJobTitlesAfter(before, pruned, jobTitleOptions) };
     patch({
       branch: writeList(next.branchIds),
       dept: next.departmentKeys.length === 0 ? null : joinNameList(next.departmentKeys),
@@ -392,7 +403,8 @@ export const EmployeesListPage = (): JSX.Element => {
           )}
           {/*
             Placement, in the order the columns read: site → department → section, then job title.
-            The first three cascade; the job title is a flat catalog and narrows nothing.
+            Each narrows the next: the job title offers the jobs placed under the chosen departments
+            and sections (ADR-038).
 
             Withheld in the settlement queue, which is a different endpoint and takes none of them —
             offering a filter that would be ignored is worse than not offering it.
@@ -427,7 +439,7 @@ export const EmployeesListPage = (): JSX.Element => {
                 label={t('employees.columns.jobTitle')}
                 value={placement.jobTitleIds}
                 onChange={(jobTitleIds) => setPlacement({ jobTitleIds })}
-                options={jobTitleOptions.map((j) => ({ value: j.id, label: j.name[locale] }))}
+                options={jobTitles.map((j) => ({ value: j.id, label: j.name[locale] }))}
               />
               {/* How the person entered the registry — «تعيين خارجي» is the external employees. */}
               <MultiSelect

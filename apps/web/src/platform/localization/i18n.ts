@@ -4492,6 +4492,8 @@ const en: Record<string, string> = {
   'employees.register.branchFromCode': 'Set by the employee code.',
   'employees.register.typeCodeFirst': 'Type the employee code first',
   'employees.register.titlesHereFirst': 'Titles this branch already has people in come first.',
+  // A job form's list: the jobs placed under the chosen department or section come first, these after.
+  'employees.jobTitles.others': 'Other jobs',
   'employees.register.rehireMatch':
     'This national id belongs to exited employee {{code}} — use Rehire on their profile instead.',
   'employees.register.employedMatch': 'This national id already belongs to employee {{code}}.',
@@ -24223,6 +24225,7 @@ const ar: Record<string, string> = {
   'employees.register.branchFromCode': 'يُحدَّد من كود الموظف.',
   'employees.register.typeCodeFirst': 'اكتب كود الموظف أولًا',
   'employees.register.titlesHereFirst': 'تظهر أولًا المسميات الموجودة في هذا الفرع.',
+  'employees.jobTitles.others': 'وظائف أخرى',
   'employees.register.rehireMatch':
     'هذا الرقم القومي يخص الموظف منتهي الخدمة {{code}} — استخدم إعادة التعيين من ملفه.',
   'employees.register.employedMatch': 'هذا الرقم القومي يخص الموظف {{code}} بالفعل.',

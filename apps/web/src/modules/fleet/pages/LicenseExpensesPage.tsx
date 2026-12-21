@@ -542,7 +542,7 @@ export const LicenseExpensesPage = (): JSX.Element => {
             >
               <EyeIcon className="h-4 w-4" />
             </button>
-            {can('fleetLicenseExpense.edit') &&
+            {orgWide('fleetLicenseExpense.edit') &&
               (locked ? (
                 <LockedRowAction
                   kind="edit"
@@ -572,7 +572,7 @@ export const LicenseExpensesPage = (): JSX.Element => {
             >
               <PrinterIcon className="h-4 w-4" />
             </button>
-            {can('fleetLicenseExpense.delete') &&
+            {orgWide('fleetLicenseExpense.delete') &&
               (locked ? (
                 <LockedRowAction
                   kind="delete"
@@ -849,7 +849,7 @@ export const LicenseExpensesPage = (): JSX.Element => {
                 {t('fleet.licenseExpenses.setup.button')}
               </Link>
             )}
-            {can('fleetLicenseExpense.create') && (
+            {orgWide('fleetLicenseExpense.create') && (
               <Link
                 to="/fleet/license-expenses/new"
                 data-license-expense-new="true"

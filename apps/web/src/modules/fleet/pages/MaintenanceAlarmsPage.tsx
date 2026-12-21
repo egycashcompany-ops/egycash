@@ -38,7 +38,6 @@ import { cn } from '../../../shared/lib/cn';
 import { localized } from '../../../shared/lib/format';
 import { BranchFilterSelect } from '../../hr/recruitment/shared/BranchFilterSelect';
 import { useFleetBranchFilter } from '../lib/use-reader-branches';
-import { useCan } from '../../../platform/rbac/Can';
 import { useBranchNames } from '../../organization/shared/references';
 import { VehicleCodeFilter } from '../components/VehicleCodeFilter';
 import { saveSheet } from '../lib/fleet-sheet';
@@ -75,6 +74,12 @@ import { useVehicleHoverCard } from '../components/VehicleHoverCard';
  * and that is the owner's call.
  */
 const REMEMBERED_FILTERS = ['level', 'branch', 'sort'] as const;
+
+/**
+ * The keys the alarms are answered under — the server's `ODOMETER_OR_WORKSHOP_KEYS`: whichever door
+ * they are read through, the rows are the union of the branches these keys reach.
+ */
+const ALARM_KEYS = ['fleetMaintenance.view', 'fleetOdometer.view'] as const;
 
 const LEVEL_ORDER = { red: 0, yellow: 1, none: 2 } as const;
 
@@ -224,13 +229,9 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
   // «الفرع» — the CAR's branch ids, several at once, matched in the browser like the level. It
   // offers the reader's own branches only and is not drawn for one; a pick outside them (a
   // remembered filter, an old link) is dropped, so the board reads the reach (fleet A7) — the
-  // reach of the key the alarms are read through (`useMaintenanceAlarms`): the workshop's, else
-  // the odometer's.
-  const viaMaintenance = useCan()('fleetMaintenance.view');
-  const branchFilter = useFleetBranchFilter(
-    csv(sp.get('branch')),
-    viaMaintenance ? 'fleetMaintenance.view' : 'fleetOdometer.view',
-  );
+  // reach the server answers the alarms over, whichever door they are read through: the UNION of
+  // the workshop's and the odometer's keys the reader holds (`ODOMETER_OR_WORKSHOP_KEYS`).
+  const branchFilter = useFleetBranchFilter(csv(sp.get('branch')), ALARM_KEYS);
   const branchIds = branchFilter.branchIds;
   /**
    * The columns the board is read in, in the order they were clicked.

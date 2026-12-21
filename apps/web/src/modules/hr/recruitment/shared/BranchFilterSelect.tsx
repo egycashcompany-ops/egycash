@@ -32,21 +32,18 @@ interface NamedBranch {
 }
 
 /**
- * The filter's options: the active branches (only those in `reach`, when one is given), then each
- * picked id the list does not offer, named from the every-branch list — «—» when no list holds it
- * any more. Pure, for the spec.
+ * The filter's options: the active branches, then each picked id the active list does not offer,
+ * named from the every-branch list — «—» when no list holds it any more. Pure, for the spec.
  */
 export const branchFilterOptions = (
   active: readonly NamedBranch[],
   everyBranch: readonly NamedBranch[],
   value: readonly string[],
   locale: Locale,
-  reach: readonly string[] | null = null,
 ): MultiSelectOption[] => {
-  const mine = reach === null ? active : active.filter((b) => reach.includes(b.id));
-  const offered = new Set(mine.map((b) => b.id));
+  const offered = new Set(active.map((b) => b.id));
   return [
-    ...mine.map((b) => ({ value: b.id, label: localized(b.name, locale) })),
+    ...active.map((b) => ({ value: b.id, label: localized(b.name, locale) })),
     ...value
       .filter((id) => !offered.has(id))
       .map((id) => {

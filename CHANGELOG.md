@@ -548,11 +548,17 @@ its entry here in the same PR.
     الكروت» are listed only to people who hold their key for the whole company — a branch or
     department holder no longer meets an entry that opens onto a refusal. A module now declares
     such rows in its manifest (`orgWideScreens`), and `GET /platform/me/applications` lists a
-    declared row only to an organization-wide holder of the keys that open it.
+    declared row only to an organization-wide holder of the keys that open it. The Fleet home's
+    links into them follow the same rule: «مطابقة أرصدة الكروت» in «روابط سريعة» and under the
+    fuel-sheet card, and «مصروفات العهدة» under the custody period (which opens the custody
+    receipts instead). Inside the tools, a button or link whose action needs a second key (charging
+    or settling the fund, writing or deleting a memo, deciding on a fuel sheet, writing a licence
+    expense) is shown only to someone who holds that key for the whole company too.
   - **`/fleet/people`** still names every driver, so another branch's driver on one's rows keeps
     his name; his phone, address, governorate and hire date are sent only inside the reach.
   - **Web:** the «الفرع» filter on the 12 boards offers only the reader's branches and is hidden for
-    one; the driver pickers offer his branches' drivers; the vehicle form offers the branches he may
+    one («إنذارات الصيانة»: the branches of both keys it is read under, as the server answers it);
+    the driver pickers offer his branches' drivers; the vehicle form offers the branches he may
     file a car in.
   - **«المخالفات»' totals follow the branch too:** `meta.totalAmount` (the drivers' footer
     «إجمالي السائقين») and `meta.outstandingAmount` add up the fines of the reader's branch only,

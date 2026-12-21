@@ -30,7 +30,6 @@ import {
   type FleetLicenseExpenseKind,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
-import { useCan } from '../../../platform/rbac/Can';
 import { useCanOrgWide } from '../lib/use-reader-branches';
 import { cn } from '../../../shared/lib/cn';
 import { Skeleton } from '../../../shared/ui/Skeleton';
@@ -467,7 +466,7 @@ const OutsideRow = ({
   now?: number | undefined;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  const orgWide = useCanOrgWide();
   const { count } = useCustodyCount();
   const age = useCustodyAge(now);
   const none = line.count === 0;
@@ -514,7 +513,7 @@ const OutsideRow = ({
               {t(`${D}.waiting.oldest`, { age: age(line.oldest).text })}
             </span>
           )}
-          {can('fleetReceipt.create') && (
+          {orgWide('fleetReceipt.create') && (
             <Link
               to={`/fleet/custody/memos/new/${line.kind}`}
               data-custody-make-memo={line.kind}
@@ -540,7 +539,7 @@ export const CustodyWaitingCard = ({
   now?: number | undefined;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  const orgWide = useCanOrgWide();
   const { count } = useCustodyCount();
   const money = useMoneyText();
   const titleId = useId();
@@ -723,7 +722,7 @@ export const CustodyWaitingCard = ({
       </div>
 
       <div className={cn(CARD_FOOT, 'mt-4')}>
-        {can('fleetReceipt.create') ? (
+        {orgWide('fleetReceipt.create') ? (
           <FundOpButton op="replenish" onFundAction={onFundAction} />
         ) : (
           <span />
@@ -847,7 +846,6 @@ export const CustodySettleCard = ({
   now?: number | undefined;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
   const orgWide = useCanOrgWide();
   const kit = useLedgerWordsKit();
   const money = useMoney();
@@ -918,7 +916,7 @@ export const CustodySettleCard = ({
         </div>
       )}
       <div className={cn(CARD_FOOT, 'mt-4')}>
-        {can('fleetReceipt.create') ? (
+        {orgWide('fleetReceipt.create') ? (
           <FundOpButton op="settle" onFundAction={onFundAction} />
         ) : (
           <span />
@@ -1730,7 +1728,6 @@ const FundAlertLine = ({
   onFundAction?: ((op: CustodyFundOpening) => void) | undefined;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
   const orgWide = useCanOrgWide();
   const { form } = useCustodyCount();
   const money = useMoneyText();
@@ -1775,7 +1772,7 @@ const FundAlertLine = ({
           nodes={{ amount: <MoneyInline value={line.total} /> }}
         />
       );
-      action = can('fleetReceipt.create') ? (
+      action = orgWide('fleetReceipt.create') ? (
         <Link
           to={`/fleet/custody/memos/new/${line.kind}`}
           data-custody-make-memo={line.kind}
@@ -1838,7 +1835,7 @@ const FundAlertLine = ({
           }}
         />
       );
-      action = can('fleetReceipt.create') ? (
+      action = orgWide('fleetReceipt.create') ? (
         <FundOpButton op="settle" onFundAction={onFundAction} />
       ) : null;
       break;

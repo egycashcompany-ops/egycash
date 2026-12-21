@@ -11,7 +11,9 @@
 //   · the company-wide tools (A2) open to organization-wide holders only.
 //
 // The suite has no DOM: boards are rendered with `renderToStaticMarkup` from a seeded store, as in
-// `fleet-dashboard-target-params.spec.tsx`; a filter's trigger is found by its `aria-label`.
+// `fleet-dashboard-target-params.spec.tsx`; a filter's trigger is found by its `aria-label`. A static
+// render never opens a list, so `MultiSelect` stands in as its label and the values it was handed
+// (`data-offers`): what a board's «الفرع» OFFERS is read off the mounted board itself.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +30,7 @@ import {
   type Locale,
   type MeDto,
 } from '@ecms/contracts';
+import { type MultiSelectOption } from '../../shared/ui/MultiSelect';
 import { localeSlice } from '../../store/localeSlice';
 import { authSlice } from '../../store/authSlice';
 import { uiSlice } from '../../store/uiSlice';
@@ -35,7 +38,7 @@ import { translate } from '../../platform/localization/i18n';
 import { setActiveBranch } from '../../shared/lib/api-client';
 import { listKey } from '../../shared/lib/query-keys';
 import { readList } from '../../shared/lib/list-param';
-import { branchFilterOptions } from '../hr/recruitment/shared/BranchFilterSelect';
+import { BranchFilterSelect } from '../hr/recruitment/shared/BranchFilterSelect';
 import { AccidentsPage } from './pages/AccidentsPage';
 import { DealershipPage } from './pages/DealershipPage';
 import { DriversListPage } from './pages/DriversListPage';
@@ -52,7 +55,10 @@ import { useFleetBranchFilter } from './lib/use-reader-branches';
 import { usePickableDrivers } from './components/EmployeeName';
 import { VehicleFormDialog } from './components/VehicleFormDialog';
 import { RequireOrgWide } from './components/RequireOrgWide';
+import { CustodyFundActions } from './components/CustodyFundActions';
 import { FLEET_PEOPLE_KEY } from './lib/fleet-people';
+import { periodLinks } from './lib/fleet-dashboard-links';
+import { ALL_KEYS, renderDashboard } from './fleet-dashboard-fixtures';
 
 // Dialogs portal into `document.body`, which this suite has no DOM for.
 (globalThis as Record<string, unknown>).document ??= { body: {} };
@@ -60,6 +66,12 @@ vi.mock('react-dom', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('react-dom');
   return { ...actual, createPortal: (node: unknown) => node };
 });
+vi.mock('../../shared/ui/MultiSelect', async () => ({
+  ...(await vi.importActual<Record<string, unknown>>('../../shared/ui/MultiSelect')),
+  MultiSelect: ({ label, options }: { label: string; options: readonly MultiSelectOption[] }) => (
+    <div aria-label={label} data-offers={options.map((o) => o.value).join(',')} />
+  ),
+}));
 
 afterEach(() => {
   setActiveBranch(null);
@@ -199,6 +211,15 @@ const BOARDS: readonly Board[] = [
 const drawsBranchFilter = (html: string, label: string): boolean =>
   html.includes(`aria-label="${label}"`);
 
+/** The values the control labelled `label` offers — `null` when it is not drawn. */
+const offersOf = (html: string, label: string): string[] | null => {
+  const head = `aria-label="${label}" data-offers="`;
+  const at = html.indexOf(head);
+  if (at === -1) return null;
+  const raw = html.slice(at + head.length, html.indexOf('"', at + head.length));
+  return raw === '' ? [] : raw.split(',');
+};
+
 describe('«الفرع» on every Fleet board offers the reader’s branches, and is hidden for one', () => {
   it.each(BOARDS.map((b) => [b.file, b] as const))(
     '%s — drawn for the company and for several branches; not for one',
@@ -218,6 +239,48 @@ describe('«الفرع» on every Fleet board offers the reader’s branches, an
   );
 
   it.each(BOARDS.map((b) => [b.file, b] as const))(
+    '%s — offers every active branch to the company, and only his two to a two-branch reader',
+    (_, b) => {
+      const offers = (reader: MeDto): string[] | null =>
+        offersOf(mount(reader, b.route, b.path, b.page), b.label);
+      expect(offers(me([b.key], 'organization')), 'an organization-wide reader').toEqual([
+        B1,
+        B2,
+        B3,
+      ]);
+      expect(offers(me([b.key], 'branch', B1, [B1, B2])), 'a reader of two branches').toEqual([
+        B1,
+        B2,
+      ]);
+      expect(offers(me([b.key], 'department', B1, [B1, B3])), 'a department copy in two').toEqual([
+        B1,
+        B3,
+      ]);
+    },
+  );
+
+  it('«إنذارات الصيانة» offers the union of the two keys the alarms are answered under', () => {
+    // The server answers the alarms over every branch either key reaches
+    // (`ODOMETER_OR_WORKSHOP_KEYS`), whichever door they are read through.
+    const alarms = BOARDS.find((b) => b.file === 'MaintenanceAlarmsPage.tsx');
+    if (alarms === undefined) throw new Error('no alarms board');
+    const offers = (reader: MeDto): string[] | null =>
+      offersOf(mount(reader, alarms.route, alarms.path, alarms.page), alarms.label);
+    const mixed = (workshop: DataScope, odometer: DataScope, branchIds: string[] = []): MeDto => ({
+      ...me([], 'own', B1, branchIds),
+      permissions: { 'fleetMaintenance.view': workshop, 'fleetOdometer.view': odometer },
+    });
+    // The workshop at one branch, the odometer company-wide: every branch's alarms come back.
+    expect(offers(mixed('branch', 'organization'))).toEqual([B1, B2, B3]);
+    expect(offers(mixed('organization', 'branch'))).toEqual([B1, B2, B3]);
+    // The workshop at section level (no branch), the odometer over «فرع أ» and «فرع ج»: the
+    // odometer's two — the workshop's key alone would hide the filter.
+    expect(offers(mixed('section', 'branch', [B3]))).toEqual([B1, B3]);
+    // Either key alone at one branch: nothing to choose.
+    expect(offers(mixed('branch', 'branch'))).toBeNull();
+  });
+
+  it.each(BOARDS.map((b) => [b.file, b] as const))(
     '%s — reads its reach through `useFleetBranchFilter`, never the raw address',
     (_, b) => {
       const src = source(`pages/${b.file}`);
@@ -225,9 +288,10 @@ describe('«الفرع» on every Fleet board offers the reader’s branches, an
         ? "csv(sp.get('branch'))"
         : "readList(sp, 'branch')";
       if (b.file === 'MaintenanceAlarmsPage.tsx') {
-        // The alarms are read through the workshop's key when held, else the odometer's.
+        // The alarms are answered over both keys' reach, whichever door they are read through.
+        expect(src).toContain(`useFleetBranchFilter(${raw}, ALARM_KEYS)`);
         expect(src).toContain(
-          `useFleetBranchFilter(\n    ${raw},\n    viaMaintenance ? 'fleetMaintenance.view' : 'fleetOdometer.view',`,
+          "const ALARM_KEYS = ['fleetMaintenance.view', 'fleetOdometer.view'] as const;",
         );
       } else {
         expect(src).toContain(`useFleetBranchFilter(${raw}, '${b.key}')`);
@@ -307,26 +371,32 @@ describe('the board’s «الفرع» state (`useFleetBranchFilter`)', () => {
 });
 
 describe('the shared filter offers only the branches it is given (`offered`)', () => {
-  it('drops the active branches outside the reach; a picked closed one is still named', () => {
-    const options = branchFilterOptions(ACTIVE_BRANCHES, [], [], 'ar', [B1, B2]);
-    expect(options.map((o) => o.value)).toEqual([B1, B2]);
-    expect(branchFilterOptions(ACTIVE_BRANCHES, [], [], 'ar').map((o) => o.value)).toEqual([
-      B1,
-      B2,
-      B3,
-    ]);
-    const closed = '650000000000000000000199';
-    const named = branchFilterOptions(
-      ACTIVE_BRANCHES,
-      [{ id: closed, name: { ar: 'فرع مغلق', en: 'Closed' } }],
-      [closed],
-      'ar',
-      [B1, closed],
+  const CLOSED = '650000000000000000000199';
+  const offers = (offered: readonly string[] | null, value: string[] = []): string[] | null => {
+    const qc = client();
+    qc.setQueryData(
+      ['organization', 'branches', 'options', 'withInactive'],
+      [...ACTIVE_BRANCHES, { id: CLOSED, code: 'BX', name: { ar: 'فرع مغلق', en: 'Closed' } }],
     );
-    expect(named.map((o) => [o.value, o.label])).toEqual([
-      [B1, 'فرع أ'],
-      [closed, 'فرع مغلق'],
-    ]);
+    const html = mount(
+      me([], 'own'),
+      '/x',
+      '/x',
+      <BranchFilterSelect value={value} onChange={() => undefined} offered={offered} />,
+      qc,
+    );
+    return offersOf(html, SHARED);
+  };
+
+  it('drops the active branches outside the reach; every one when none is given', () => {
+    expect(offers([B1, B2])).toEqual([B1, B2]);
+    expect(offers([B3])).toEqual([B3]);
+    expect(offers(null)).toEqual([B1, B2, B3]);
+    expect(offers([])).toEqual([]);
+  });
+
+  it('a picked closed branch is still offered, after the reach', () => {
+    expect(offers([B1, CLOSED], [CLOSED])).toEqual([B1, CLOSED]);
   });
 });
 
@@ -493,6 +563,120 @@ describe('the company-wide tools open to organization-wide holders only', () => 
       "const mayOpenLog = orgWide('fleetCustody.view');",
     );
     expect(source('pages/FleetDashboardPage.tsx')).not.toContain('useCan()');
+  });
+
+  it('the dashboard links «مطابقة أرصدة الكروت» for an organization-wide holder of its key only', () => {
+    const metrics = (tab: string, scopes: Record<string, DataScope> = {}): string[] =>
+      [
+        ...renderDashboard({ url: `/fleet?tab=${tab}`, permissions: ALL_KEYS, scopes }).matchAll(
+          /data-metric="([^"]+)"/g,
+        ),
+      ].map((m) => m[1] ?? '');
+    // «روابط سريعة» and the fuel sheet card's foot.
+    expect(metrics('summaries')).toContain('fuelCharging.reconcile');
+    expect(metrics('fuel')).toContain('fuelSheets.reconcile');
+    for (const scope of ['branch', 'department'] as const) {
+      const below = { 'fleetFuelCharge.view': scope };
+      const quick = metrics('summaries', below);
+      expect(quick, scope).not.toContain('fuelCharging.reconcile');
+      // The card keeps its other links; the sheet card keeps its figures.
+      expect(quick, scope).toContain('violationsYear.unknown');
+      const fuel = renderDashboard({
+        url: '/fleet?tab=fuel',
+        permissions: ALL_KEYS,
+        scopes: below,
+      });
+      expect(fuel, scope).toContain('data-fuel-block="sheets"');
+      expect(fuel, scope).not.toContain('data-metric="fuelSheets.reconcile"');
+    }
+  });
+
+  it('the period’s custody spend opens «مصروفات العهدة» for an organization-wide custody holder only', () => {
+    const echo = {
+      range: { from: '2026-11-01', to: '2026-11-30' },
+      vehicleScope: {
+        count: null,
+        typeIds: [],
+        operationIds: [],
+        branchId: null,
+        scopeBranches: null,
+        vehicleCodes: [],
+      },
+    };
+    expect(periodLinks(echo).custodySpend('opex.custody')?.to).toMatch(
+      /^\/fleet\/custody-expenses\?/,
+    );
+    expect(periodLinks(echo, { custodyScreen: false }).custodySpend('opex.custody')?.to).toMatch(
+      /^\/fleet\/receipts\?.*source=custody/,
+    );
+    expect(source('components/fleet-dashboard/tab-custody-period.tsx')).toContain(
+      "periodLinks(data, { custodyScreen: useCanOrgWide()('fleetCustody.view') })",
+    );
+  });
+
+  it('inside them, a write asks its own key organization-wide, as its route does', () => {
+    const actions = (scope: DataScope): boolean =>
+      mount(
+        {
+          ...me(['fleetCustody.view'], 'organization'),
+          permissions: { 'fleetCustody.view': 'organization', 'fleetReceipt.create': scope },
+        },
+        '/fleet/custody/log',
+        '/fleet/custody/log',
+        <CustodyFundActions />,
+      ).includes('data-custody-fund-actions');
+    expect(actions('organization')).toBe(true);
+    expect(actions('branch')).toBe(false);
+    expect(actions('department')).toBe(false);
+    // Every other write and link into a company-wide route asks `useCanOrgWide`, never `useCan`.
+    for (const [file, checks] of [
+      [
+        'components/CustodyFundDialogs.tsx',
+        ["orgWide('fleetReceipt.delete')", "orgWide('fleetReceipt.create')"],
+      ],
+      [
+        'pages/CustodyLedgerPage.tsx',
+        ["orgWide('fleetReceipt.create')", "orgWide('fleetReceipt.delete')"],
+      ],
+      ['components/CustodyDashboardFund.tsx', ["orgWide('fleetReceipt.create')"]],
+      [
+        'pages/CustodyMemosPage.tsx',
+        [
+          "orgWide('fleetReceipt.edit')",
+          "orgWide('fleetReceipt.delete')",
+          "orgWide('fleetReceipt.create')",
+        ],
+      ],
+      [
+        'pages/FuelReconcilePage.tsx',
+        [
+          "orgWide('fleetFuelCharge.approve')",
+          "orgWide('fleetFuelCard.edit')",
+          "orgWide('fleetFuelCard.create') && orgWide('fleetFuelCharge.approve')",
+        ],
+      ],
+      [
+        'pages/LicenseExpensesPage.tsx',
+        [
+          "orgWide('fleetLicenseExpense.edit') &&",
+          "orgWide('fleetLicenseExpense.delete')",
+          "orgWide('fleetLicenseExpense.create')",
+        ],
+      ],
+    ] as const) {
+      const src = source(file);
+      for (const check of checks) expect(src, `${file}: ${check}`).toContain(check);
+      expect(src, file).not.toMatch(
+        /\bcan\('fleet(?:Receipt\.(?:create|delete)|FuelCharge\.approve)'\)/,
+      );
+    }
+    for (const file of ['pages/CustodyMemosPage.tsx', 'components/CustodyDashboardFund.tsx']) {
+      expect(source(file), file).not.toContain('useCan()');
+    }
+    // «إعداد النماذج» saves settings no branch holds (NO_BRANCH): the key at any scope still opens it.
+    expect(source('pages/LicenseExpensesPage.tsx')).toContain(
+      "{can('fleetLicenseExpense.edit') && (",
+    );
   });
 });
 

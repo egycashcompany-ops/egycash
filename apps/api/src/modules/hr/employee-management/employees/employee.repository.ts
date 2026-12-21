@@ -475,6 +475,43 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
   }
 
   /**
+   * Every branch, department, section and job title that employed people hold together, once each,
+   * company-wide. Read off the same fields a status-officer group selects on (`members.ts`), so a
+   * job offered for a branch is one the group can reach there.
+   */
+  async jobHoldings(): Promise<
+    { branchId: unknown; departmentId: unknown; sectionId: unknown; jobTitleId: unknown }[]
+  > {
+    return this.model
+      .aggregate<{
+        branchId: unknown;
+        departmentId: unknown;
+        sectionId: unknown;
+        jobTitleId: unknown;
+      }>([
+        {
+          $match: {
+            isDeleted: false,
+            status: { $in: [...EMPLOYED_STATUSES] },
+            'employment.jobTitleId': { $ne: null },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              branchId: '$branchId',
+              departmentId: '$departmentId',
+              sectionId: '$sectionId',
+              jobTitleId: '$employment.jobTitleId',
+            },
+          },
+        },
+        { $replaceRoot: { newRoot: '$_id' } },
+      ])
+      .exec();
+  }
+
+  /**
    * Employee by the PERMANENT Global Employee Number (attendance punch import): device exports
    * outlive transfers, and the displayed `code` changes its branch prefix on transfer while
    * `employeeNumber` never changes (ADR-017).

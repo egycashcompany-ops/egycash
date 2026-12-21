@@ -42,6 +42,7 @@ import {
   createStatusOfficerGroup,
   deleteStatusOfficerGroup,
   listStatusOfficerGroups,
+  listStatusOfficerJobHoldings,
   statusOfficerKeys,
   updateStatusOfficerGroup,
 } from '../api/status-officer-api';
@@ -102,6 +103,12 @@ export const StatusOfficersPage = (): JSX.Element => {
   const jobTitles = useQuery({
     queryKey: ['org', 'job-titles'],
     queryFn: () => get<JobTitleOptionDto[]>('/platform/job-titles/options'),
+  });
+  // Read only while a group is being written: the editor's job list for the chosen branches.
+  const jobHoldings = useQuery({
+    queryKey: statusOfficerKeys.jobHoldings,
+    queryFn: listStatusOfficerJobHoldings,
+    enabled: editing !== null,
   });
 
   const refresh = (): void => {
@@ -307,6 +314,7 @@ export const StatusOfficersPage = (): JSX.Element => {
               departments: departments.data ?? [],
               sections: sections.data ?? [],
               jobTitles: jobTitles.data ?? [],
+              jobHoldings: jobHoldings.data ?? [],
             }}
             onChange={(draft) => setEditing({ group: editing.group, draft })}
           />

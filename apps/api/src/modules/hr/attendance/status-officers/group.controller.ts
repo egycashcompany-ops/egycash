@@ -40,6 +40,11 @@ export const previewStatusOfficerGroup = async (req: Request, res: Response): Pr
   ok(res, await statusOfficerGroupService.preview(body));
 };
 
+/** Where employed people hold each job — the editor's lists, once branches are chosen. */
+export const listStatusOfficerJobHoldings = async (_req: Request, res: Response): Promise<void> => {
+  ok(res, await statusOfficerGroupService.jobHoldings());
+};
+
 /** The include and exclude pickers: employed staff, company-wide, for the text typed. */
 export const listStatusOfficerEmployees = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<unknown, ListStatusOfficerPeopleQuery>(req);

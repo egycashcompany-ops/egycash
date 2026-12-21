@@ -113,7 +113,13 @@ const render = (locale: Locale): string => {
         <MemoryRouter initialEntries={['/hr-settings/status-officers']}>
           <GroupEditor
             draft={draft}
-            options={{ branches: [], departments: [], sections: [], jobTitles: [] }}
+            options={{
+              branches: [],
+              departments: [],
+              sections: [],
+              jobTitles: [],
+              jobHoldings: [],
+            }}
             onChange={() => undefined}
           />
         </MemoryRouter>

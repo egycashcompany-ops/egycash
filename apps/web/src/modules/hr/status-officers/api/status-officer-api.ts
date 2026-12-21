@@ -5,6 +5,7 @@ import {
   type PreviewStatusOfficerGroup,
   type StatusOfficerGroupDto,
   type StatusOfficerGroupPreviewDto,
+  type StatusOfficerJobHoldingDto,
   type StatusOfficerNamedEmployeeDto,
   type StatusOfficerOfficerDto,
   type StatusOfficerPersonDto,
@@ -21,10 +22,15 @@ export const statusOfficerKeys = {
   officers: (search: string) => ['status-officers', 'officers', search] as const,
   employees: (search: string) => ['status-officers', 'employees', search] as const,
   preview: (draft: PreviewStatusOfficerGroup) => ['status-officers', 'preview', draft] as const,
+  jobHoldings: ['status-officers', 'job-holdings'] as const,
 };
 
 export const listStatusOfficerGroups = (): Promise<StatusOfficerGroupDto[]> =>
   get<StatusOfficerGroupDto[]>(`${BASE}/groups`);
+
+/** Where employed people hold each job — the editor offers a branch only the jobs it has. */
+export const listStatusOfficerJobHoldings = (): Promise<StatusOfficerJobHoldingDto[]> =>
+  get<StatusOfficerJobHoldingDto[]>(`${BASE}/job-holdings`);
 
 /** Who a draft would select, without saving it — the same rule the officer's page reads. */
 export const previewStatusOfficerGroup = (

@@ -44,6 +44,7 @@ import {
   registerBatchPositionFollow,
 } from './recruitment/evaluation-batches';
 import { registerApplicantNameFollow } from './recruitment/applicant-name-follow';
+import { buildPastApplicationsRouter } from './recruitment/past-applications';
 import { buildRecruitmentCountersRouter } from './recruitment/counters';
 import { buildReturnToStageRouter } from './recruitment/return-to-stage';
 import { buildRecruitmentTimelineRouter } from './recruitment/timeline/recruitment-timeline.routes';
@@ -246,6 +247,12 @@ const applicantPermissions = declarePermissions(
     {
       action: 'reassign',
       name: { en: 'Reassign applicant position or branch', ar: 'إعادة تعيين وظيفة أو فرع المتقدم' },
+    },
+    // «رفع المتقدمين السابقين» — the old applicants' sheet. Its own key: one press files thousands
+    // of people, which registering one at the desk never does.
+    {
+      action: 'importPast',
+      name: { en: 'Upload past applicants', ar: 'رفع المتقدمين السابقين' },
     },
     {
       /**
@@ -1946,6 +1953,7 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/applicants', router: buildRecruitmentTimelineRouter() },
     { prefix: '/hr/applicants', router: buildReturnToStageRouter() },
     { prefix: '/hr/applicants', router: buildApplicantsRouter() },
+    { prefix: '/hr/past-applications', router: buildPastApplicationsRouter() },
     { prefix: '/hr/applicant-sources', router: buildApplicantSourcesRouter() },
     { prefix: '/hr/recruitment-form', router: buildRecruitmentFormRouter() },
     // Unauthenticated by design — the token in the path is the credential (see the router).
@@ -2054,6 +2062,7 @@ export const hrModule: ModuleManifest = {
   collections: [
     'hr_applicants',
     'hr_applicant_sources',
+    'hr_past_applications',
     'hr_applicant_document_types',
     'hr_applicant_document_sets',
     'hr_sequences',

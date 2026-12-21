@@ -102,7 +102,8 @@ describe('the assembled page registry', () => {
     // page — it is a button on the applicant documents screen.
     // 358: `evaluation.reopenIssued` («إرجاع إلى مسودة», Super Admin only) — a button on a batch.
     expect(pages).toHaveLength(100);
-    expect(permissions).toHaveLength(358);
+    // 359: `applicant.importPast` («رفع المتقدمين السابقين») — a button on the applicants page.
+    expect(permissions).toHaveLength(359);
   });
 
   /**
@@ -222,7 +223,7 @@ describe('the assembled page registry', () => {
    * `softwareStack.check`, both on `platform.stack`, built in the same change as the screen they
    * open. Assigned, so the unassigned count does not move.
    */
-  it('assigns 329 permissions to a page and leaves 29 deliberately unassigned', () => {
+  it('assigns 330 permissions to a page and leaves 29 deliberately unassigned', () => {
     const assigned = permissions.filter((p) => p.pageId !== null);
     // `hiringRequirement.manage` arrives WITH its page, so it lands here and the unassigned count
     // below does not move — the same shape as `insuranceJobTitle.manage` before it.
@@ -244,7 +245,8 @@ describe('the assembled page registry', () => {
     // 327: «البرمجيات والإصدارات»'s two keys, WITH their page.
     // 328: «Fix every ID card photo»'s key, on the applicant documents page it is a button of.
     // 329: `evaluation.reopenIssued`, on the evaluations page its resource already belongs to.
-    expect(assigned).toHaveLength(329);
+    // 330: `applicant.importPast`, on the applicants page.
+    expect(assigned).toHaveLength(330);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.

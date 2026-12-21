@@ -18,6 +18,8 @@ import { Button } from '../../../../../shared/ui/Button';
 import { formatDate, formatNumber } from '../../../../../shared/lib/format';
 import { ScreeningStatusBadge } from '../components/ScreeningStatusBadge';
 import { ScreeningFilters, type ScreeningFiltersState } from '../components/ScreeningFilters';
+import { AppliedBeforeBadge } from '../../past-applications/components/AppliedBeforeBadge';
+import { useHistorySummaries } from '../../past-applications/api/past-application-queries';
 import { useBulkScreenings, useScreenings } from '../api/screening-queries';
 import { readList, writeList } from '../../../../../shared/lib/list-param';
 import { type ScreeningListParams } from '../api/screening-api';
@@ -133,6 +135,7 @@ export const ScreeningQueuePage = (): JSX.Element => {
   // exactly when every picked row can take them — never a button that half-works.
   const rowIds = useMemo(() => rows.map((s) => s.id), [rows]);
   const selection = useTableSelection(rowIds);
+  const before = useHistorySummaries(rows.map((s) => s.applicantId));
   const [rejectOpen, setRejectOpen] = useState(false);
   const [reason, setReason] = useState('');
   const bulk = useBulkScreenings(() => {
@@ -146,7 +149,12 @@ export const ScreeningQueuePage = (): JSX.Element => {
     {
       key: 'applicant',
       header: t('screening.columns.applicant'),
-      render: (s) => <span>{s.applicantName}</span>,
+      render: (s) => (
+        <div>
+          <span>{s.applicantName}</span>
+          <AppliedBeforeBadge summary={before.get(s.applicantId)} />
+        </div>
+      ),
     },
     {
       key: 'age',

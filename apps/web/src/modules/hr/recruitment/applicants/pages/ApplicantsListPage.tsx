@@ -17,13 +17,16 @@ import { Button } from '../../../../../shared/ui/Button';
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Field, Textarea } from '../../../../../shared/ui/form';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
-import { PlusIcon, DownloadIcon } from '../../../../../shared/ui/icons';
+import { PlusIcon, DownloadIcon, HistoryIcon } from '../../../../../shared/ui/icons';
 import { readList, writeList } from '../../../../../shared/lib/list-param';
 import { formatDate, formatNumber, localized } from '../../../../../shared/lib/format';
 import { ApplicantStatusBadge } from '../components/ApplicantStatusBadge';
 import { type PlacementDto } from '@ecms/contracts';
 import { BulkReassignDialog } from '../components/BulkReassignDialog';
 import { ApplicantFilters, type ApplicantFiltersState } from '../components/ApplicantFilters';
+import { AppliedBeforeBadge } from '../../past-applications/components/AppliedBeforeBadge';
+import { PastApplicationsUploadButton } from '../../past-applications/components/PastApplicationsUpload';
+import { useHistorySummaries } from '../../past-applications/api/past-application-queries';
 import { UnassignedBadge } from '../components/UnassignedBadge';
 import { useApplicants, useApplicantSources, useBulkApplicants } from '../api/applicant-queries';
 import { exportApplicantsCsv, type ApplicantListParams } from '../api/applicant-api';
@@ -135,6 +138,7 @@ export const ApplicantsListPage = (): JSX.Element => {
   // filter or page change can never leave a selection meaning something the user did not see.
   const rowIds = useMemo(() => rows.map((a) => a.id), [rows]);
   const selection = useTableSelection(rowIds);
+  const before = useHistorySummaries(rowIds);
 
   const submitWithdraw = async (): Promise<void> => {
     try {
@@ -172,7 +176,10 @@ export const ApplicantsListPage = (): JSX.Element => {
         <div className="min-w-0">
           <p className="truncate font-medium text-slate-800 dark:text-slate-100">{a.fullNameAr}</p>
           {a.fullNameEn !== null && <p className="truncate text-xs text-slate-400" dir="ltr">{a.fullNameEn}</p>}
-          <UnassignedBadge branchId={a.branchId} intakeChannel={a.intakeChannel} />
+          <div className="flex flex-wrap gap-x-1.5">
+            <UnassignedBadge branchId={a.branchId} intakeChannel={a.intakeChannel} />
+            <AppliedBeforeBadge summary={before.get(a.id)} />
+          </div>
         </div>
       ),
     },
@@ -205,6 +212,15 @@ export const ApplicantsListPage = (): JSX.Element => {
         breadcrumbs={[{ label: t('recruitment.title'), to: '/' }, { label: t('recruitment.nav.applicants') }]}
         actions={
           <>
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<HistoryIcon className="h-4 w-4" />}
+              onClick={() => navigate('past')}
+            >
+              {t('pastApplications.title')}
+            </Button>
+            <PastApplicationsUploadButton />
             <Can permission="applicant.export">
               <Button variant="secondary" size="sm" leftIcon={<DownloadIcon className="h-4 w-4" />} onClick={runExport}>
                 {t('applicants.actions.export')}

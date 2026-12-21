@@ -47,6 +47,7 @@ import {
   materializeAfterRegistration,
 } from './stage-materializer-seam';
 import { applicantRepository, type ApplicantListFilter } from './applicant.repository';
+import { applicationHistoryService } from '../past-applications/application-history.service';
 import { applicantSourceRepository } from './applicant-source.repository';
 import { ApplicantSourceModel, type ApplicantSourceDoc } from './applicant-source.model';
 import { recruitmentFormRepository } from '../recruitment-form/recruitment-form.repository';
@@ -428,13 +429,22 @@ class ApplicantService {
 
   async list(query: ListApplicantsQuery, scope: ScopeSelector): Promise<Paginated<ApplicantDoc>> {
     return applicantRepository.listApplicants({
-      filter: this.toFilter(query),
+      filter: await this.withAppliedBefore(query, this.toFilter(query)),
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,
       sortDir: query.sortDir,
       scope,
     });
+  }
+
+  /** «قدّم من قبل» is worked out from two places, so it arrives as the ids it found. */
+  private async withAppliedBefore(
+    query: ListApplicantsQuery | ExportApplicantsQuery,
+    filter: ApplicantListFilter,
+  ): Promise<ApplicantListFilter> {
+    if (query.appliedBefore === undefined) return filter;
+    return { ...filter, ids: await applicationHistoryService.matchingIds(query.appliedBefore) };
   }
 
   private toFilter(query: ListApplicantsQuery | ExportApplicantsQuery): ApplicantListFilter {
@@ -1330,7 +1340,7 @@ class ApplicantService {
     unmask: boolean,
   ): Promise<{ csv: string; rowCount: number }> {
     const rows = await applicantRepository.streamForExport(
-      this.toFilter(query),
+      await this.withAppliedBefore(query, this.toFilter(query)),
       scope,
       APPLICANT_EXPORT_MAX_ROWS,
     );

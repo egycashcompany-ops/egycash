@@ -1,8 +1,10 @@
 // Multi-filter bar for the applicants list: free-text search + status, source, intake channel,
-// duplicate-only and has-attachments filters. Emits a flat filter state;
+// duplicate-only, has-attachments and «قدّم من قبل» filters. Emits a flat filter state;
 // the list page turns it into query params (empty values are dropped).
 import {
+  APPLIED_BEFORE_FILTERS,
   APPLICANT_INTAKE_CHANNELS,
+  type AppliedBeforeFilter,
   APPLICANT_STATUSES,
   type ApplicantIntakeChannel,
   type ApplicantSourceDto,
@@ -14,7 +16,7 @@ import { useAppSelector } from '../../../../../store';
 import { FilterBar } from '../../../../../shared/ui/FilterBar';
 import { SEARCH_FITS_TEXT } from '../../job-offers/components/OfferFilters';
 import { SearchInput } from '../../../../../shared/ui/SearchInput';
-import { Checkbox } from '../../../../../shared/ui/form';
+import { Checkbox, Select } from '../../../../../shared/ui/form';
 import { MultiSelect } from '../../../../../shared/ui/MultiSelect';
 
 export interface ApplicantFiltersState {
@@ -26,6 +28,8 @@ export interface ApplicantFiltersState {
   hasAttachments: boolean;
   /** Only the candidates no branch has picked up yet — their own queue. */
   unassignedOnly: boolean;
+  /** «قدّم من قبل»: who applied before, was rejected before, or only may have. */
+  appliedBefore: AppliedBeforeFilter | null;
 }
 
 export const EMPTY_APPLICANT_FILTERS: ApplicantFiltersState = {
@@ -36,6 +40,7 @@ export const EMPTY_APPLICANT_FILTERS: ApplicantFiltersState = {
   duplicateOnly: false,
   hasAttachments: false,
   unassignedOnly: false,
+  appliedBefore: null,
 };
 
 const isActive = (f: ApplicantFiltersState): boolean =>
@@ -45,7 +50,8 @@ const isActive = (f: ApplicantFiltersState): boolean =>
   f.intakeChannel.length > 0 ||
   f.duplicateOnly ||
   f.hasAttachments ||
-  f.unassignedOnly;
+  f.unassignedOnly ||
+  f.appliedBefore !== null;
 
 export const ApplicantFilters = ({
   value,
@@ -86,6 +92,19 @@ export const ApplicantFilters = ({
         onChange={(intakeChannel) => set({ intakeChannel: intakeChannel as ApplicantIntakeChannel[] })}
         options={APPLICANT_INTAKE_CHANNELS.map((c) => ({ value: c, label: t(`applicants.channel.${c}`) }))}
       />
+      <Select
+        aria-label={t('pastApplications.filter.label')}
+        value={value.appliedBefore ?? ''}
+        onChange={(e) => set({ appliedBefore: (e.target.value || null) as AppliedBeforeFilter | null })}
+        className="w-auto"
+      >
+        <option value="">{t('pastApplications.filter.label')}</option>
+        {APPLIED_BEFORE_FILTERS.map((f) => (
+          <option key={f} value={f}>
+            {t(`pastApplications.filter.${f}`)}
+          </option>
+        ))}
+      </Select>
       <Checkbox
         label={t('applicants.filters.duplicatesOnly')}
         checked={value.duplicateOnly}

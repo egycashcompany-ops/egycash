@@ -26,6 +26,8 @@ export interface ApplicantListFilter {
   createdFrom?: Date | undefined;
   createdTo?: Date | undefined;
   search?: string | undefined;
+  /** Only these applicants — the ones `appliedBefore` found. Empty means nobody. */
+  ids?: readonly Types.ObjectId[] | undefined;
 }
 
 export interface DuplicateProbe {
@@ -74,6 +76,7 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
       } as QueryFilter<ApplicantDoc>);
     }
     if (f.duplicateOnly === true) clauses.push({ duplicateFlag: true });
+    if (f.ids !== undefined) clauses.push({ _id: { $in: [...f.ids] } });
     if (f.hasAttachments !== undefined) {
       clauses.push(f.hasAttachments ? { attachmentCount: { $gt: 0 } } : { attachmentCount: 0 });
     }

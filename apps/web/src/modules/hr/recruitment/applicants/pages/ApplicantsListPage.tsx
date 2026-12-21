@@ -4,7 +4,12 @@
 // are deep-linkable and back/forward navigation works. Selection is transient (not in the URL).
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { type ApplicantDto, type ApplicantSourceDto } from '@ecms/contracts';
+import {
+  APPLIED_BEFORE_FILTERS,
+  type ApplicantDto,
+  type ApplicantSourceDto,
+  type AppliedBeforeFilter,
+} from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
 import { Can } from '../../../../../platform/rbac/Can';
@@ -34,6 +39,7 @@ import { useRememberedFilters } from '../../../../../shared/lib/useRememberedFil
 
 /** Remembered across visits: this screen's filters and view preferences. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = [
+  'before',
   'channel',
   'dup',
   'files',
@@ -47,6 +53,9 @@ const REMEMBERED_FILTERS = [
 ] as const;
 
 const DEFAULT_PAGE_SIZE = 25;
+
+const readAppliedBefore = (raw: string | null): AppliedBeforeFilter | null =>
+  APPLIED_BEFORE_FILTERS.find((f) => f === raw) ?? null;
 
 export const ApplicantsListPage = (): JSX.Element => {
   const t = useT();
@@ -64,6 +73,7 @@ export const ApplicantsListPage = (): JSX.Element => {
     duplicateOnly: sp.get('dup') === '1',
     hasAttachments: sp.get('files') === '1',
     unassignedOnly: sp.get('unassigned') === '1',
+    appliedBefore: readAppliedBefore(sp.get('before')),
   };
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
@@ -93,6 +103,7 @@ export const ApplicantsListPage = (): JSX.Element => {
       dup: nf.duplicateOnly ? '1' : null,
       files: nf.hasAttachments ? '1' : null,
       unassigned: nf.unassignedOnly ? '1' : null,
+      before: nf.appliedBefore,
     });
   const changeSort = (by: string): void => {
     const dir = sort.by === by && sort.dir === 'asc' ? 'desc' : 'asc';
@@ -123,6 +134,7 @@ export const ApplicantsListPage = (): JSX.Element => {
       ...(filters.duplicateOnly ? { duplicateOnly: true } : {}),
       ...(filters.hasAttachments ? { hasAttachments: true } : {}),
       ...(filters.unassignedOnly ? { unassigned: true } : {}),
+      ...(filters.appliedBefore === null ? {} : { appliedBefore: filters.appliedBefore }),
     }),
     // params are derived entirely from the URL; paramsKey captures every input
     [paramsKey],

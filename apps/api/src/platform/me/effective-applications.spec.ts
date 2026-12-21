@@ -456,3 +456,55 @@ describe('a shared row is opened by any of its keys', () => {
     expect(routes(holding('operationsVault.view'), [report({ status: 'inactive' })])).toEqual([]);
   });
 });
+
+// A module's company-wide screens (`ModuleManifest.orgWideScreens`): every read behind the row
+// answers organization-wide holders only, so the row is listed only to one of them.
+describe('a company-wide screen is listed to an organization-wide holder of its key only', () => {
+  const fund = (extra: Partial<EffectiveAppInput> = {}): EffectiveAppInput =>
+    app('fund', 'c1', 0, { route: '/tools/fund', permissionKey: 'fund.view', ...extra });
+  const board = app('board', 'c1', 1, { route: '/tools/board', permissionKey: 'fund.view' });
+  const at = (scope: DataScope, ...keys: string[]): Record<string, DataScope> =>
+    Object.fromEntries(keys.map((key) => [key, scope]));
+  const routes = (
+    perms: Record<string, DataScope>,
+    apps = [fund(), board],
+    orgWide: ReadonlySet<string> = new Set(['/tools/fund', '/operations/reports/banks']),
+  ): string[] =>
+    assembleEffectiveApplications(apps, [cat('c1', 0)], perms, [], orgWide).flatMap((c) =>
+      c.applications.map((a) => a.route),
+    );
+
+  it('lists it to the organization-wide holder', () => {
+    expect(routes(at('organization', 'fund.view'))).toEqual(['/tools/fund', '/tools/board']);
+  });
+
+  it('hides it from a branch, department or own holder — and only it: the same key opens the rest', () => {
+    for (const scope of ['branch', 'department', 'section', 'own'] as const) {
+      expect(routes(at(scope, 'fund.view')), scope).toEqual(['/tools/board']);
+    }
+  });
+
+  it('changes nothing for a row that is not declared', () => {
+    expect(routes(at('branch', 'fund.view'), [fund(), board], new Set())).toEqual([
+      '/tools/fund',
+      '/tools/board',
+    ]);
+  });
+
+  it('asks the organization scope of a shared row’s other keys too', () => {
+    const report = app('bank-report', 'c1', 0, {
+      route: '/operations/reports/banks',
+      permissionKey: 'operationsShipment.view',
+    });
+    expect(routes(at('organization', 'operationsVault.view'), [report])).toEqual([
+      '/operations/reports/banks',
+    ]);
+    expect(routes(at('branch', 'operationsVault.view'), [report])).toEqual([]);
+  });
+
+  it('keeps the null-key and inactive rules', () => {
+    const perms = at('organization', 'fund.view');
+    expect(routes(perms, [fund({ permissionKey: null })])).toEqual([]);
+    expect(routes(perms, [fund({ status: 'inactive' })])).toEqual([]);
+  });
+});

@@ -144,12 +144,13 @@ const BOARDS: BoardCase[] = [
     sameAsFilter: true,
   },
   {
-    // A fine belongs to the car it was committed on (A1): the carried fine is B's though it sits on
-    // A's statement — so «الفرع» (the statement's car) is not the rule here and is not compared.
+    // R2, R4 (2026-12-21): a reader who is not organization-wide sees the «مجهول» drivers' fines on
+    // his branch's cars only — the one row per side every reader here may see. The rest of the
+    // ledger, and the rows he named, are held in fleet-violation-naming.spec.ts. «الفرع» is not
+    // compared: the head office with a filter still sees the whole ledger of that branch.
     route: 'GET /fleet/violations',
     path: '/fleet/violations',
-    markers: (s) => [s.vehicleViolationId, s.driverViolationId],
-    ofB: () => [w.carriedFineId],
+    markers: (s) => [s.unknownViolationId],
   },
   {
     route: 'GET /fleet/availability',
@@ -193,13 +194,6 @@ const BOARDS: BoardCase[] = [
     route: 'GET /fleet/odometer/latest-readings',
     path: '/fleet/odometer/latest-readings',
     markers: (s) => [s.vehicleId],
-  },
-  {
-    route: 'GET /fleet/violations/rollup',
-    path: '/fleet/violations/rollup',
-    query: { year: 2026 },
-    markers: (s) => [s.vehicleId],
-    sameAsFilter: true,
   },
 ];
 
@@ -295,6 +289,11 @@ const RECORDS: RecordCase[] = [
   {
     route: 'GET /fleet/receipts/:id/image',
     request: (actor, s) => at(`/fleet/receipts/${s.receiptId}/image`)(actor),
+  },
+  {
+    // «حدد السائق»'s list: the drivers of the fine's car's branch (B3).
+    route: 'GET /fleet/violations/:id/driver-choices',
+    request: (actor, s) => at(`/fleet/violations/${s.unknownViolationId}/driver-choices`)(actor),
   },
 ];
 
@@ -519,7 +518,9 @@ describe("a notice on A's car naming B's driver does not lend B's licence scan",
 describe('«ببقى عامل اسيوط مثلا بيجيب باقى الفروع» — «السائقون» and «المخالفات» show one branch', () => {
   // «السائقون» lists the drivers of every branch with the top bar on one branch; «المخالفات» every
   // branch's fines — while «السيارات» showed that branch's cars only. A one-branch reader has no
-  // top bar at all and must see his branch only, automatically.
+  // top bar at all and must see his branch only, automatically. Since R4 (2026-12-21) «المخالفات»
+  // shows him less than the head office narrowed to his branch: the «مجهول» fines only, so its
+  // rows are not compared with the top bar's (`sameRows: false`).
   const ids = async (actor: Actor, path: string, query: Query = {}, active?: string) =>
     stringsIn(await okBody(get(actor, path, query, active)));
 
@@ -530,20 +531,15 @@ describe('«ببقى عامل اسيوط مثلا بيجيب باقى الفرو
       query: {},
       of: (s: SideFixtures) => [s.employeeId, s.bareEmployeeId, s.driverProfileId],
       ofB: (): string[] => [],
+      sameRows: true,
     },
     {
       name: '«المخالفات» GET /fleet/violations',
       path: '/fleet/violations',
       query: {},
-      of: (s: SideFixtures) => [s.vehicleViolationId, s.driverViolationId],
-      ofB: () => [w.carriedFineId],
-    },
-    {
-      name: '«المخالفات» statements GET /fleet/violations/rollup',
-      path: '/fleet/violations/rollup',
-      query: { year: 2026 },
-      of: (s: SideFixtures) => [s.vehicleId],
+      of: (s: SideFixtures) => [s.unknownViolationId],
       ofB: (): string[] => [],
+      sameRows: false,
     },
   ];
 
@@ -563,9 +559,11 @@ describe('«ببقى عامل اسيوط مثلا بيجيب باقى الفرو
       shows(await ids('org', screen.path, screen.query, w.A.branchId), a, b, 'top bar on A');
       shows(await ids('org', screen.path, screen.query, w.B.branchId), b, a, 'top bar on B');
       // The same rows as the one-branch reader of that branch — not a superset of them.
-      expect(rowsOf(await okBody(get('org', screen.path, screen.query, w.A.branchId)))).toEqual(
-        rowsOf(await okBody(get('branch', screen.path, screen.query))),
-      );
+      if (screen.sameRows) {
+        expect(rowsOf(await okBody(get('org', screen.path, screen.query, w.A.branchId)))).toEqual(
+          rowsOf(await okBody(get('branch', screen.path, screen.query))),
+        );
+      }
     });
   }
 });
@@ -575,9 +573,10 @@ describe('«ببقى عامل اسيوط مثلا بيجيب باقى الفرو
 describe("«المخالفات»' two sums are taken over the page's own confined filter", () => {
   // `meta.totalAmount` (the drivers' footer, rev 1.35) and `meta.outstandingAmount` (D03) are summed
   // over EVERY row the filter finds — and that filter is the confined one, so a branch holder's
-  // footer adds his branch's fines only. A page of ONE, so the sums are plainly the filter's.
-  // The world: per branch a statement of 1 × 200 and a driver fine of 30, all owed; and a fine of
-  // 45 committed on B's car, carried onto A's statement — B's (A1).
+  // footer adds the rows he is shown only. A page of ONE, so the sums are plainly the filter's.
+  // The world: per branch a statement of 1 × 200, a driver fine of 30 and a «مجهول» driver's fine
+  // of 20, all owed; and a fine of 45 committed on B's car, carried onto A's statement — B's (A1).
+  // Since R4 (2026-12-21) a reader who is not organization-wide is shown the «مجهول» fines only.
   type Sums = { totalAmount: number; outstandingAmount: number; totalItems: number };
   const sums = async (actor: Actor, query: Query = {}, active?: string): Promise<Sums> => {
     const body = (await okBody(
@@ -590,35 +589,39 @@ describe("«المخالفات»' two sums are taken over the page's own confine
   };
 
   it('a branch holder sums his branch, the copy holder the other, the company both', async () => {
-    expect(await sums('org')).toEqual({ totalAmount: 505, outstandingAmount: 505, totalItems: 5 });
-    // A: 200 + 30 — never B's 230, nor the 45 carried onto A's statement.
+    expect(await sums('org')).toEqual({ totalAmount: 545, outstandingAmount: 545, totalItems: 7 });
+    // A: the «مجهول» 20 only — never B's, never A's named fine or statement.
     expect(await sums('branch')).toEqual({
-      totalAmount: 230,
-      outstandingAmount: 230,
-      totalItems: 2,
+      totalAmount: 20,
+      outstandingAmount: 20,
+      totalItems: 1,
     });
-    // B (A6, the department copy's whole branch): 200 + 30 + the carried 45.
-    expect(await sums('dept')).toEqual({ totalAmount: 275, outstandingAmount: 275, totalItems: 3 });
-    // The top bar narrows the head office's sums exactly as the branch holder's.
-    expect(await sums('org', {}, w.A.branchId)).toEqual(await sums('branch'));
+    // B (A6, the department copy's whole branch): its «مجهول» 20 — the carried 45 is named.
+    expect(await sums('dept')).toEqual({ totalAmount: 20, outstandingAmount: 20, totalItems: 1 });
+    // The top bar narrows the head office to A's whole ledger: 200 + 30 + 20.
+    expect(await sums('org', {}, w.A.branchId)).toEqual({
+      totalAmount: 250,
+      outstandingAmount: 250,
+      totalItems: 3,
+    });
   });
 
   it('the drivers\u2019 half, and a «الفرع» outside the reach, sum the same rows the page lists', async () => {
     const drivers = { kind: 'driver' };
     expect(await sums('org', drivers)).toEqual({
-      totalAmount: 105,
-      outstandingAmount: 105,
-      totalItems: 3,
+      totalAmount: 145,
+      outstandingAmount: 145,
+      totalItems: 5,
     });
     expect(await sums('branch', drivers)).toEqual({
-      totalAmount: 30,
-      outstandingAmount: 30,
+      totalAmount: 20,
+      outstandingAmount: 20,
       totalItems: 1,
     });
     expect(await sums('dept', drivers)).toEqual({
-      totalAmount: 75,
-      outstandingAmount: 75,
-      totalItems: 2,
+      totalAmount: 20,
+      outstandingAmount: 20,
+      totalItems: 1,
     });
     // Another branch's «الفرع» is an empty page, and empty sums (A3).
     expect(await sums('branch', { ...drivers, branchIds: w.B.branchId })).toEqual({

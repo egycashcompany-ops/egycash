@@ -74,6 +74,7 @@ import {
   type GrantAlongsideReach,
   type GrantsAlongsideResult,
   type RoleGrantsCopied,
+  type RoleWithAssignments,
 } from './grant-alongside';
 
 const PERM_CACHE_MAX_TTL_SECONDS = 300;
@@ -1241,7 +1242,12 @@ class RbacService {
     }
 
     const delegatedGrants: DelegatedGrantsCopied[] = [];
-    for (const grant of await delegatedGrantRepository.findHoldingAny(fromKeys, session)) {
+    // A copy that picked its roles itself may leave every delegated grant alone.
+    const grants =
+      reach.delegatedGrants === false
+        ? []
+        : await delegatedGrantRepository.findHoldingAny(fromKeys, session);
+    for (const grant of grants) {
       const gained = keysGainedAlongside(grant.permissionKeys, pairs);
       if (gained.add.length === 0) continue;
       const after = await delegatedGrantRepository.addPermissionKeys(
@@ -1277,12 +1283,21 @@ class RbacService {
    * stop the rest: its snapshot lapses with its TTL in any case, and the next account's must not
    * wait for that.
    */
-  async afterGrantsAlongside(result: GrantsAlongsideResult): Promise<void> {
+  async afterGrantsAlongside(
+    result: GrantsAlongsideResult,
+    options: {
+      actor?: { userId: string | null; ip: string | null; userAgent: string | null };
+    } = {},
+  ): Promise<void> {
+    // No actor: a SYSTEM write (ADR-026 §1), as every copy so far. Fleet's «حدد السائق» grant names
+    // the seeding admin instead, by the owner's decision (2026-12-14, B6).
+    const actor = options.actor === undefined ? {} : { actor: options.actor };
     for (const role of result.roles) {
       await auditService.record({
         entityRef: roleEntityRef(role.roleId),
         action: 'update',
         changes: roleCopyAuditChanges(role),
+        ...actor,
       });
     }
     for (const grant of result.delegatedGrants) {
@@ -1290,6 +1305,7 @@ class RbacService {
         entityRef: { moduleId: 'platform', entityType: 'user', entityId: grant.userId },
         action: 'roleAssigned',
         changes: delegationCopyAuditChanges(grant),
+        ...actor,
       });
     }
     const invalidateQuietly = async (userId: string): Promise<void> => {
@@ -1307,6 +1323,40 @@ class RbacService {
     for (const userId of new Set(result.delegatedGrants.map((grant) => grant.userId))) {
       await invalidateQuietly(userId);
     }
+  }
+
+  /**
+   * Every live role holding `key`, each with the shape of its assignments IN FORCE now (not
+   * revoked, its validity window open) — what a one-off step reads to pick the roles it writes.
+   * No user ids leave here.
+   */
+  async rolesHoldingWithAssignmentsInForce(key: string): Promise<RoleWithAssignments[]> {
+    const roles = await roleRepository.findGrantingPermission(key);
+    const assignments = await roleAssignmentRepository.findActiveForRoles(
+      roles.map((role) => role._id),
+    );
+    return roles.map((role) => ({
+      roleId: String(role._id),
+      key: role.key ?? null,
+      permissionKeys: [...role.permissionKeys],
+      assignments: assignments
+        .filter((assignment) => String(assignment.roleId) === String(role._id))
+        .map((assignment) => ({
+          scope: assignment.scope,
+          allBranches: assignment.allBranches === true,
+          isDeleted: assignment.isDeleted,
+          validFrom: assignment.validFrom ?? null,
+          validTo: assignment.validTo ?? null,
+        })),
+    }));
+  }
+
+  /** How many people hold `roleId` in force now, at any scope — a count, never who. */
+  async holderCountForRole(roleId: string): Promise<number> {
+    const ids = await roleAssignmentRepository.distinctUserIdsInForceForRoles([
+      new Types.ObjectId(roleId),
+    ]);
+    return ids.length;
   }
 
   // ── Evaluation & cache (ADR-004) ──────────────────────────────────────────

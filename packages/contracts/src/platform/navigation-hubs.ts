@@ -92,9 +92,22 @@ export const OPERATIONS_BANK_REPORT_KEYS = Object.freeze([
   'operationsVault.view',
 ] as const);
 
+/**
+ * Who may open «المخالفات» (`/fleet/violations`): a reader of the ledger, or a branch user who only
+ * names the driver of an unknown fine (owner, 2026-12-14). ONE list for the endpoint's
+ * `authorizeAny`, the route guard's `anyOf` and the sidebar row. A tuple, so
+ * `authorizeAny(...keys)` sees at least one key.
+ */
+export const FLEET_VIOLATION_READ_KEYS = Object.freeze([
+  'fleetViolation.view',
+  'fleetViolation.nameDriver',
+] as const);
+
 export const SHARED_NAVIGATION_ROWS: readonly SharedNavigationRow[] = [
   // «تقرير البنوك» — the shipments' readers and the vault's alike (`OPERATIONS_BANK_REPORT_KEYS`).
   { route: '/operations/reports/banks', permissions: OPERATIONS_BANK_REPORT_KEYS },
+  // «المخالفات» — its readers, and the branch users who name an unknown fine's driver.
+  { route: '/fleet/violations', permissions: FLEET_VIOLATION_READ_KEYS },
   // «الملفات» of Compliance and Risks — the reader's key and the responsible person's alike.
   { route: '/compliance/files', permissions: ['complianceFile.view', 'complianceFile.manage'] },
 ];

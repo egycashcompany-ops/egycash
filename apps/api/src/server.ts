@@ -21,6 +21,7 @@ import { startOdometerFixGoLive } from './modules/fleet/go-live/odometer-fix';
 import { startReadingsFixGoLive } from './modules/fleet/go-live/readings-fix';
 import { startDealershipBackfillGoLive } from './modules/fleet/go-live/dealership-backfill';
 import { startMaskOutcomesGoLive } from './modules/fleet/go-live/mask-outcomes';
+import { startViolationNameDriverGrantsGoLive } from './modules/fleet/go-live/violation-name-driver-grants';
 import { startItAssetRestartGoLive } from './modules/it/go-live/asset-restart';
 import { startItConsumableTypesGoLive } from './modules/it/go-live/consumable-types';
 import { startItConsumableCounterTypesGoLive } from './modules/it/go-live/consumable-counter-types';
@@ -118,6 +119,10 @@ const main = async (): Promise<void> => {
   // «مسؤولو المواقف» to every role that already approves old-day attendance decisions (owner,
   // 13 December, D-SO-6), once — the api only, like the two copies above (see the file).
   startHrStatusOfficerGrantsGoLive();
+  // «حدد السائق» to the one branch role that reads the odometer (owner, 14 December, B6), once —
+  // the api only, like the copies above. More than one such role: it holds and grants nothing;
+  // counts only on its run row (`go-live:violation-name-driver-grants:v1`; see the file).
+  startViolationNameDriverGrantsGoLive();
 
   // The gold vault's custody rules as the stored rows meet them — drawers in no vault, keys out on
   // no drawer, and any group that keeps `ux_vault_cell`, `ux_vault_number` or

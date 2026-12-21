@@ -24,6 +24,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   MAX_PAGE_SIZE,
+  type DataScope,
   type FleetCatalogItemDto,
   type FleetViolationDto,
   type FleetViolationRollupDto,
@@ -150,6 +151,11 @@ const driverRow = (over: Partial<FleetViolationDto> = {}): FleetViolationDto => 
   driverName: null,
   collected: false,
   fromOldBook: false,
+  driverNamedBy: null,
+  driverNamedAt: null,
+  namedByMe: false,
+  namedDriver: null,
+  canNameDriver: false,
   version: 0,
   createdAt: '2026-02-01T00:00:00.000Z',
   updatedAt: '2026-02-01T00:00:00.000Z',
@@ -165,6 +171,8 @@ const store = (
     'fleetViolation.collect',
     'fleetViolation.grievance',
   ],
+  /** A key's scope when it is not organization-wide — the narrow cases (R2). */
+  scopes: Record<string, DataScope> = {},
 ) =>
   configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer },
@@ -173,7 +181,7 @@ const store = (
       auth: {
         me: {
           id: 'u1',
-          permissions: Object.fromEntries(permissions.map((p) => [p, 'organization'])),
+          permissions: Object.fromEntries(permissions.map((p) => [p, scopes[p] ?? 'organization'])),
         } as unknown as MeDto,
         status: 'signedIn' as const,
       },
@@ -188,6 +196,7 @@ const page = ({
   driverOutstanding,
   driverSum,
   permissions,
+  scopes,
   seedCatalogs = true,
   year,
   codes,
@@ -212,6 +221,8 @@ const page = ({
    */
   driverSum?: number;
   permissions?: string[];
+  /** Keys held below the organization — a narrow reader (R2). */
+  scopes?: Record<string, DataScope>;
   seedCatalogs?: boolean;
   year?: string;
   /**
@@ -302,7 +313,7 @@ const page = ({
     );
   }
   return renderToStaticMarkup(
-    <Provider store={store(permissions)}>
+    <Provider store={store(permissions, scopes)}>
       <QueryClientProvider client={qc}>
         <MemoryRouter
           initialEntries={[
@@ -1192,8 +1203,12 @@ describe('the next round of reports, as rules the markup carries', () => {
       'draggedIds(row.id, selection.selectedIds)',
     );
     expect(panel, 'on its own transfer type').toContain('VIOLATION_DRAG_TYPE');
-    // Ticking and dragging are a WRITE's gesture, so both are behind the edit grant.
-    expect(panel).toContain("const mayMove = can('fleetViolation.edit')");
+    // Ticking and dragging are a WRITE's gesture, so both are behind the edit grant — held
+    // organization-wide, as the move's route asks (R4), and never in narrow mode.
+    expect(panel).toContain('const mayMove = may.edit;');
+    expect(readFileSync(join(HERE, 'pages/ViolationsPage.tsx'), 'utf8')).toContain(
+      "edit: !narrow && orgWide('fleetViolation.edit'),",
+    );
   });
 
   it('draws no tick box and nothing draggable without the grant', () => {
@@ -1932,13 +1947,14 @@ describe('opening a car’s year shows BOTH halves of what its totals are made o
       expect((CODE.match(new RegExp(hook, 'g')) ?? []).length, `${hook} is not copied`).toBe(1);
     }
     expect((CODE.match(/render: rowActions,/g) ?? []).length, 'and both tables use it').toBe(2);
-    // Each still behind its own grant — the thing a second copy would have lost.
+    // Each still behind its own grant — the thing a second copy would have lost — and held
+    // organization-wide, as its route asks (R4).
     for (const grant of [
       'fleetViolation.collect',
       'fleetViolation.delete',
       'fleetViolation.edit',
     ]) {
-      expect(CODE, `${grant} still gates its action`).toContain(`can('${grant}')`);
+      expect(CODE, `${grant} still gates its action`).toContain(`orgWide('${grant}')`);
     }
   });
 
@@ -2352,5 +2368,277 @@ describe('the car record’s «المخالفات» is what its link opens — t
       .getAll()
       .find((query) => query.queryKey[3] === lists[0]);
     expect(asked?.state.data).toBeDefined();
+  });
+});
+
+// ── 5 · two modes: the narrow screen of a branch reader (R2, R3, B5) ───────
+
+describe('a branch reader gets the drivers’ half alone, read-only (R2, R3, B5)', () => {
+  const BRANCH: Record<string, DataScope> = {
+    'fleetViolation.view': 'branch',
+    'fleetViolation.nameDriver': 'branch',
+  };
+  // The server marks the «مجهول» fines this reader may name (`canNameDriver`); a fine on no car
+  // is never marked.
+  const UNKNOWN = driverRow({
+    id: 'vio-unknown',
+    driverEmployeeId: null,
+    driverName: null,
+    canNameDriver: true,
+  });
+  const NO_CAR = driverRow({
+    id: 'vio-no-car',
+    vehicleId: null,
+    driverEmployeeId: null,
+    driverName: 'مجهول',
+  });
+  const MINE = driverRow({
+    id: 'vio-mine',
+    driverEmployeeId: '650000000000000000000012',
+    driverNamedBy: 'u1',
+    driverNamedAt: '2026-02-03T00:00:00.000Z',
+    namedByMe: true,
+    namedDriver: { fullNameAr: 'سائق مختلق للاختبار', code: '7001' },
+  });
+  const KNOWN = driverRow({ id: 'vio-known', collected: true });
+  const ROWS = [UNKNOWN, NO_CAR, MINE, KNOWN];
+  const narrowPage = (permissions = ['fleetViolation.view', 'fleetViolation.nameDriver']) =>
+    page({ drivers: ROWS, permissions, scopes: BRANCH });
+
+  it('renders no company half, and the drivers’ half takes the whole width', () => {
+    const markup = narrowPage();
+    expect(markup).toContain('data-violations-mode="narrow"');
+    expect(markup, 'no company ledger at all').not.toContain('data-violations-panel="company"');
+    expect(markup).toContain('data-violations-panel="driver"');
+    const split = markup.slice(markup.indexOf('data-violations-split'));
+    expect(split.slice(0, split.indexOf('>')), 'one column, never two').not.toContain(
+      '2xl:grid-cols-2',
+    );
+  });
+
+  it('asks nothing of the company ledger: no rollup is built', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    page({
+      rollup: null,
+      drivers: ROWS,
+      permissions: ['fleetViolation.view'],
+      scopes: BRANCH,
+      client,
+    });
+    const rollups = client
+      .getQueryCache()
+      .getAll()
+      .filter((query) => query.queryKey[2] === 'rollup');
+    expect(rollups).toEqual([]);
+  });
+
+  it('has no entry bar, totals footer, print, Excel, edit, delete, collect, tick or move', () => {
+    const markup = narrowPage();
+    for (const hook of [
+      'data-driver-bar',
+      'data-driver-count=',
+      'data-driver-save',
+      'data-driver-total',
+      'data-print',
+      'data-export',
+      'data-edit=',
+      'data-collect=',
+      'data-delete=',
+      'data-row-actions',
+      'data-violation-drag',
+      'data-use-company-cars',
+    ]) {
+      expect(markup, hook).not.toContain(hook);
+    }
+    const driver = markup.slice(markup.indexOf('data-violations-panel="driver"'));
+    expect(driver, 'no tick boxes on the rows').not.toContain('type="checkbox"');
+    // A carried fine still says where it is, but cannot be sent back from here.
+    const carried = page({
+      drivers: [driverRow({ id: 'vio-carried', filedYear: 2025, vehicleCode: '168' })],
+      permissions: ['fleetViolation.view'],
+      scopes: BRANCH,
+    });
+    expect(carried).toMatch(/data-filed-year="vio-carried"[^>]*disabled=""/);
+  });
+
+  it('keeps its filters, the same as the full screen’s', () => {
+    const markup = narrowPage();
+    expect(markup).toContain('data-driver-years');
+    expect(markup).toContain('data-driver-settled');
+    expect(markup, 'the amount box').toContain(`title="${t('fleet.violations.fields.amount')}"`);
+    expect(markup, 'the rows are there').toContain(`data-driver-unknown="${UNKNOWN.id}"`);
+  });
+
+  it('shows each row’s status in words, read-only', () => {
+    const markup = narrowPage();
+    expect(markup).toContain('data-settled-state="true"');
+    expect(markup).toContain('data-settled-state="false"');
+    expect(markup).toContain(t('fleet.violations.settled'));
+    expect(markup).toContain(t('fleet.violations.outstanding'));
+  });
+
+  it('offers «حدد السائق» on a «مجهول» fine with a car, and on nothing else', () => {
+    const markup = narrowPage();
+    const offered = [...markup.matchAll(/data-name-driver="([^"]+)"/g)].map((m) => m[1]);
+    expect(offered, 'only the unknown fine that has a car').toEqual([UNKNOWN.id]);
+    expect(markup).toContain(t('fleet.violations.nameDriver.action'));
+    expect(t('fleet.violations.nameDriver.action')).toBe('حدد السائق');
+  });
+
+  it('never offers it to a reader without `nameDriver`', () => {
+    const markup = narrowPage(['fleetViolation.view']);
+    expect(markup).not.toContain('data-name-driver=');
+    expect(markup).toContain('data-violations-mode="narrow"');
+  });
+
+  it('tags a fine the reader named «حددته أنت», with the name the server sent', () => {
+    const markup = narrowPage();
+    expect(markup).toContain(`data-named-by-me="${MINE.id}"`);
+    expect(markup).toContain(`data-named-driver="${MINE.id}"`);
+    expect(markup).toContain('سائق مختلق للاختبار');
+    expect(markup).toContain('7001');
+    expect(t('fleet.violations.namedByYou')).toBe('حددته أنت');
+    const tags = [...markup.matchAll(/data-named-by-me="([^"]+)"/g)].map((m) => m[1]);
+    expect(tags, 'on that fine alone').toEqual([MINE.id]);
+  });
+
+  it('is the screen of a reader who holds `nameDriver` alone, and asks no vehicle registry', () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const markup = page({
+      drivers: ROWS,
+      permissions: ['fleetViolation.nameDriver'],
+      scopes: BRANCH,
+      client,
+    });
+    expect(markup).toContain('data-violations-mode="narrow"');
+    expect(markup).not.toContain('data-violations-panel="company"');
+    expect(markup).toContain(`data-name-driver="${UNKNOWN.id}"`);
+    // GET /fleet/vehicles is `fleetVehicle.view`'s: a 403 the reader could do nothing about (R5).
+    const registry = client
+      .getQueryCache()
+      .find({ queryKey: listKey('fleet', 'vehicles', { whole: true, anyStatus: true }) });
+    // `enabled` is an observer option, which `QueryOptions` does not type.
+    expect((registry?.options as { enabled?: unknown } | undefined)?.enabled).toBe(false);
+  });
+
+  it('is narrow for an organization-wide `nameDriver` with a branch `view` too', () => {
+    const markup = page({
+      drivers: ROWS,
+      permissions: ['fleetViolation.view', 'fleetViolation.nameDriver', 'fleetViolation.record'],
+      scopes: { 'fleetViolation.view': 'branch' },
+    });
+    expect(markup).toContain('data-violations-mode="narrow"');
+    expect(markup, 'a record grant does not bring the bar back').not.toContain('data-driver-bar');
+  });
+});
+
+describe('an organization-wide reader keeps the full screen', () => {
+  const UNKNOWN = driverRow({
+    id: 'vio-unknown',
+    driverEmployeeId: null,
+    driverName: null,
+    canNameDriver: true,
+  });
+
+  it('is unchanged without `nameDriver`: both halves, the bar, print, Excel and the totals', () => {
+    const markup = page({ drivers: [UNKNOWN, driverRow()] });
+    expect(markup).toContain('data-violations-mode="full"');
+    expect(markup).toContain('data-violations-panel="company"');
+    for (const hook of [
+      'data-driver-bar',
+      'data-driver-total',
+      'data-print',
+      'data-export',
+      'data-edit=',
+      'data-collect=',
+      'data-delete=',
+    ]) {
+      expect(markup, hook).toContain(hook);
+    }
+    expect(markup, 'no status column: the tick says it').not.toContain('data-settled-state');
+    expect(markup, 'no shortcut without the grant').not.toContain('data-name-driver=');
+  });
+
+  it('gets «حدد السائق» on «مجهول» fines when it also holds `nameDriver`', () => {
+    const markup = page({
+      drivers: [UNKNOWN, driverRow()],
+      permissions: ['fleetViolation.view', 'fleetViolation.edit', 'fleetViolation.nameDriver'],
+    });
+    expect(markup).toContain('data-violations-mode="full"');
+    const offered = [...markup.matchAll(/data-name-driver="([^"]+)"/g)].map((m) => m[1]);
+    expect(offered).toEqual([UNKNOWN.id]);
+  });
+
+  it('offers it only on the rows the server marks: never a «مجهول» fine outside his naming reach', () => {
+    // A full reader whose `nameDriver` reaches one branch: another branch's «مجهول» fine is on
+    // his list, unmarked, and the naming route would answer 404 for it.
+    const ELSEWHERE = driverRow({
+      id: 'vio-unknown-elsewhere',
+      driverEmployeeId: null,
+      driverName: null,
+    });
+    const markup = page({
+      drivers: [UNKNOWN, ELSEWHERE],
+      permissions: ['fleetViolation.view', 'fleetViolation.nameDriver'],
+      scopes: { 'fleetViolation.nameDriver': 'branch' },
+    });
+    expect(markup).toContain('data-violations-mode="full"');
+    expect(markup, 'still «مجهول» on the row').toContain(`data-driver-unknown="${ELSEWHERE.id}"`);
+    const offered = [...markup.matchAll(/data-name-driver="([^"]+)"/g)].map((m) => m[1]);
+    expect(offered).toEqual([UNKNOWN.id]);
+  });
+
+  it('asks every write organization-wide: a branch grant of a write offers nothing', () => {
+    const markup = page({
+      drivers: [driverRow()],
+      permissions: [
+        'fleetViolation.view',
+        'fleetViolation.record',
+        'fleetViolation.edit',
+        'fleetViolation.delete',
+        'fleetViolation.collect',
+      ],
+      scopes: {
+        'fleetViolation.record': 'branch',
+        'fleetViolation.edit': 'branch',
+        'fleetViolation.delete': 'branch',
+        'fleetViolation.collect': 'branch',
+      },
+    });
+    expect(markup).toContain('data-violations-mode="full"');
+    for (const hook of ['data-edit=', 'data-collect=', 'data-delete=']) {
+      expect(markup, hook).not.toContain(hook);
+    }
+    // The bar stays, as it always has for a reader who cannot file; its «حفظ» (in the side layer,
+    // not drawn here) is shut by `may.record`, which asks the key organization-wide.
+    const source = readFileSync(join(HERE, 'pages/ViolationsPage.tsx'), 'utf8');
+    for (const grant of ['record', 'collect', 'edit', 'delete']) {
+      expect(source).toContain(`${grant}: !narrow && orgWide('fleetViolation.${grant}'),`);
+    }
+    const panel = readFileSync(join(HERE, 'components/DriverViolationsPanel.tsx'), 'utf8');
+    expect(panel).toContain('const mayRecord = may.record;');
+    expect(panel).toMatch(/data-driver-save="true"\s+disabled=\{!mayRecord\}/);
+  });
+});
+
+describe('the drivers’ filter bar keeps its look (owner, 2026-12-21)', () => {
+  const source = readFileSync(join(HERE, 'components/DriverViolationsPanel.tsx'), 'utf8');
+
+  it('keeps the same floors and the same wrapping bar', () => {
+    expect(source).toContain("const CELL = 'flex-1 basis-0 min-w-[6rem]';");
+    expect(source).toContain("const YEAR_CELL = 'flex-1 basis-0 min-w-[10rem]';");
+    const bar = source.slice(source.indexOf('<FilterBar'), source.indexOf('</FilterBar>'));
+    expect(bar, 'still the wrapping bar').not.toContain('singleRow');
+  });
+
+  it('is the same bar in both modes: narrow never changes a field', () => {
+    const bar = source.slice(source.indexOf('<FilterBar'), source.indexOf('</FilterBar>'));
+    expect(bar).not.toMatch(/\bnarrow\b/);
+  });
+
+  it('keeps the type pills as they were', () => {
+    expect(source).toContain(
+      'className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${violationTypeColour(row.violationTypeId, { index: typeIndex.get(row.violationTypeId) })}`}',
+    );
   });
 });

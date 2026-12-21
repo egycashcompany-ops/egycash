@@ -16,7 +16,7 @@ import { useMemo, useState } from 'react';
 import { type FleetViolationRollupDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
-import { useCan } from '../../../platform/rbac/Can';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 import { Button } from '../../../shared/ui/Button';
 import { Field, Input, Select } from '../../../shared/ui/form';
 import { MoneyInput } from '../../../shared/ui/MoneyInput';
@@ -160,10 +160,12 @@ export const CompanyViolationsPanel = ({
   onInspect: (row: FleetViolationRollupDto) => void;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  // Every write on the ledger is company-wide on the server (R4, owner 2026-12-21): each asks its
+  // key organization-wide, so a key held only at a branch offers no button that would answer 403.
+  const orgWide = useCanOrgWide();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const signatories = useReportSignatories();
-  const mayRecord = can('fleetViolation.record');
+  const mayRecord = orgWide('fleetViolation.record');
   const hasActiveFilters = years.length > 0 || vehicleCodes.length > 0 || settled !== '';
 
   const thisYear = new Date().getFullYear();
@@ -424,7 +426,7 @@ export const CompanyViolationsPanel = ({
    */
   const [over, setOver] = useState<string | null>(null);
   const move = useMoveViolations();
-  const mayMove = can('fleetViolation.edit');
+  const mayMove = orgWide('fleetViolation.edit');
   const keyOfGroup = (row: FleetViolationRollupDto): string =>
     `${row.vehicleId ?? `code:${row.code}`}:${row.year}`;
 
@@ -951,7 +953,7 @@ export const CompanyViolationsPanel = ({
                                 Three states, not two: every row ticked, none, or SOME. The middle
                                 one is what a reader most needs to see, and it is why the rollup
                                 carries two numbers instead of a boolean. */}
-                            {can('fleetViolation.collect') && row.rowCount > 0 && (
+                            {orgWide('fleetViolation.collect') && row.rowCount > 0 && (
                               <button
                                 type="button"
                                 data-rollup-collect={`${row.code}:${row.year}`}

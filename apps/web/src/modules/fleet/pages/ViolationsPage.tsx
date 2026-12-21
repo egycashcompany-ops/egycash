@@ -9,6 +9,12 @@
 // This file is the SHELL: the URL state both halves read, and the dialogs either can open. Every
 // figure and every rule lives below — in the panels, in the pure libs they call, and behind them
 // in the server, which refuses a type filed on the wrong side however the client asks.
+//
+// TWO MODES (owner, 2026-12-21, R2 and R3). FULL, the two halves, is for an organization-wide
+// reader of the ledger only. Anyone else who opens it is NARROW: his `fleetViolation.view` reaches
+// a branch (a department grant counts as its branch), or he holds only `fleetViolation.nameDriver`.
+// He gets the drivers' half alone, read-only, at full width: the «مجهول» fines on his branch's cars
+// and the ones he named. The server sends him only those rows, whatever the board asks (R4).
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -18,6 +24,7 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useCan } from '../../../platform/rbac/Can';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 import { readList, writeList } from '../../../shared/lib/list-param';
 import { validViolationYears } from '../lib/violation-years';
 import { clickSort, readSorts, writeSorts } from '../lib/table-sort';
@@ -29,7 +36,10 @@ import { type Locale } from '@ecms/contracts';
 import { useDeleteViolation } from '../api/fleet-queries';
 import { CompanyViolationsPanel } from '../components/CompanyViolationsPanel';
 import { WithExitedDrivers } from '../components/EmployeeName';
-import { DriverViolationsPanel } from '../components/DriverViolationsPanel';
+import {
+  DriverViolationsPanel,
+  type DriverViolationGrants,
+} from '../components/DriverViolationsPanel';
 import { CompanyViolationsDetailLayer } from '../components/CompanyViolationsDetailLayer';
 import {
   DriverViolationDialog,
@@ -153,6 +163,22 @@ export const ViolationsPage = (): JSX.Element => {
   };
   const narrowedToSet = hasVehicleSet(vehicleSet);
   const can = useCan();
+  const orgWide = useCanOrgWide();
+  // R2: FULL only for an organization-wide reader of the ledger. A branch or department grant of
+  // the view, or `nameDriver` alone, is NARROW — Part A's own test of «organization-wide».
+  const narrow = !orgWide('fleetViolation.view');
+  // What the drivers' half may do. Every write on the ledger is company-wide on the server (R4), so
+  // each asks its key organization-wide, and none is offered in narrow mode: «ميقدرش يعمل اى اكشن
+  // غير انه يغير اسمه السواق». «حدد السائق» asks `nameDriver` at any scope; each row then says
+  // whether this reader may name it (`canNameDriver`, the server's own reach test), so a full
+  // reader whose key reaches one branch gets the button on that branch's fines only.
+  const may: DriverViolationGrants = {
+    record: !narrow && orgWide('fleetViolation.record'),
+    collect: !narrow && orgWide('fleetViolation.collect'),
+    edit: !narrow && orgWide('fleetViolation.edit'),
+    delete: !narrow && orgWide('fleetViolation.delete'),
+    nameDriver: can('fleetViolation.nameDriver'),
+  };
   // The types list and the operations catalog are their own endpoints' (TYPE_READERS /
   // OPERATION_READERS), not this screen's guard: never asked for without them.
   const sets = vehicleSetReaders(can);
@@ -307,27 +333,32 @@ export const ViolationsPage = (): JSX.Element => {
         {/* The two ledgers fill whatever the shell left, and the PAGE never scrolls: each panel
           scrolls its own board instead. Comparing the company's total to the drivers' is the whole
           reason these sit side by side, and a page-level scrollbar takes one of them off screen at
-          exactly the moment a reader is looking from one to the other. */}
+          exactly the moment a reader is looking from one to the other.
+
+          NARROW: no company half at all, and the drivers' half takes the whole width (R3). */}
         <div
           data-violations-split="true"
-          className="grid min-h-0 min-w-0 flex-1 gap-4 2xl:grid-cols-2"
+          data-violations-mode={narrow ? 'narrow' : 'full'}
+          className={cn('grid min-h-0 min-w-0 flex-1 gap-4', !narrow && '2xl:grid-cols-2')}
         >
-          <CompanyViolationsPanel
-            years={years}
-            vehicleCodes={codes}
-            settled={companySettled}
-            vehicleSet={setQuery}
-            entryVehicleId={entryVehicleId}
-            onEntryVehicleChange={setEntryVehicleId}
-            onMoved={() => setMovedAt((n) => n + 1)}
-            onSettledChange={(next) => patch({ cset: next })}
-            onYearsChange={(next) => patch({ year: writeList(next) })}
-            onVehicleCodesChange={(next) =>
-              patch({ codes: next.length === 0 ? null : next.join(',') })
-            }
-            onClear={() => patch({ year: null, codes: null, cset: null })}
-            onInspect={setInspecting}
-          />
+          {!narrow && (
+            <CompanyViolationsPanel
+              years={years}
+              vehicleCodes={codes}
+              settled={companySettled}
+              vehicleSet={setQuery}
+              entryVehicleId={entryVehicleId}
+              onEntryVehicleChange={setEntryVehicleId}
+              onMoved={() => setMovedAt((n) => n + 1)}
+              onSettledChange={(next) => patch({ cset: next })}
+              onYearsChange={(next) => patch({ year: writeList(next) })}
+              onVehicleCodesChange={(next) =>
+                patch({ codes: next.length === 0 ? null : next.join(',') })
+              }
+              onClear={() => patch({ year: null, codes: null, cset: null })}
+              onInspect={setInspecting}
+            />
+          )}
           <DriverViolationsPanel
             entryVehicleId={entryVehicleId}
             onEntryVehicleChange={setEntryVehicleId}
@@ -370,59 +401,66 @@ export const ViolationsPage = (): JSX.Element => {
             }
             onEdit={setEditing}
             onDelete={setDeleting}
+            narrow={narrow}
+            may={may}
           />
         </div>
 
-        <CompanyViolationsDetailLayer
-          row={inspecting}
-          onClose={() => setInspecting(null)}
-          onEdit={setEditing}
-          onDelete={setDeleting}
-          onGrievance={(row) => setGrieving(row)}
-        />
+        {/* Every layer and dialog below writes, or reads the company half: none in narrow mode. */}
+        {!narrow && (
+          <>
+            <CompanyViolationsDetailLayer
+              row={inspecting}
+              onClose={() => setInspecting(null)}
+              onEdit={setEditing}
+              onDelete={setDeleting}
+              onGrievance={(row) => setGrieving(row)}
+            />
 
-        {/* The two edit forms, each opened only for the shape it edits. */}
-        <VehicleViolationDialog
-          open={editing?.kind === 'vehicle'}
-          onClose={() => setEditing(null)}
-          violation={editing?.kind === 'vehicle' ? editing : null}
-        />
-        <DriverViolationDialog
-          open={editing?.kind === 'driver'}
-          onClose={() => setEditing(null)}
-          violation={editing?.kind === 'driver' ? editing : null}
-        />
-        {grieving !== null && grieving.vehicleId !== null && (
-          <GrievanceDialog
-            open
-            onClose={() => setGrieving(null)}
-            vehicleId={grieving.vehicleId}
-            code={grieving.code}
-            year={grieving.year}
-            current={grieving.totalBeforeGrievance}
-          />
-        )}
+            {/* The two edit forms, each opened only for the shape it edits. */}
+            <VehicleViolationDialog
+              open={editing?.kind === 'vehicle'}
+              onClose={() => setEditing(null)}
+              violation={editing?.kind === 'vehicle' ? editing : null}
+            />
+            <DriverViolationDialog
+              open={editing?.kind === 'driver'}
+              onClose={() => setEditing(null)}
+              violation={editing?.kind === 'driver' ? editing : null}
+            />
+            {grieving !== null && grieving.vehicleId !== null && (
+              <GrievanceDialog
+                open
+                onClose={() => setGrieving(null)}
+                vehicleId={grieving.vehicleId}
+                code={grieving.code}
+                year={grieving.year}
+                current={grieving.totalBeforeGrievance}
+              />
+            )}
 
-        {/* DELETING SHOWS THE FINE, not a sentence about it. The same form the edit path uses,
+            {/* DELETING SHOWS THE FINE, not a sentence about it. The same form the edit path uses,
           read-only, over a delete button: a reader confirming the removal of one of nine fines on
           one car needs to see WHICH one — its year, its kind, its value, its count and what those
           come to. The old dialog asked «are you sure?» about a row it never showed. */}
-        <VehicleViolationDialog
-          open={deleting?.kind === 'vehicle'}
-          onClose={() => setDeleting(null)}
-          violation={deleting?.kind === 'vehicle' ? deleting : null}
-          mode="delete"
-          deleting={remove.isPending}
-          onConfirmDelete={() => void confirmDelete()}
-        />
-        <DriverViolationDialog
-          open={deleting?.kind === 'driver'}
-          onClose={() => setDeleting(null)}
-          violation={deleting?.kind === 'driver' ? deleting : null}
-          mode="delete"
-          deleting={remove.isPending}
-          onConfirmDelete={() => void confirmDelete()}
-        />
+            <VehicleViolationDialog
+              open={deleting?.kind === 'vehicle'}
+              onClose={() => setDeleting(null)}
+              violation={deleting?.kind === 'vehicle' ? deleting : null}
+              mode="delete"
+              deleting={remove.isPending}
+              onConfirmDelete={() => void confirmDelete()}
+            />
+            <DriverViolationDialog
+              open={deleting?.kind === 'driver'}
+              onClose={() => setDeleting(null)}
+              violation={deleting?.kind === 'driver' ? deleting : null}
+              mode="delete"
+              deleting={remove.isPending}
+              onConfirmDelete={() => void confirmDelete()}
+            />
+          </>
+        )}
       </PageContainer>
     </WithExitedDrivers>
   );

@@ -20,7 +20,9 @@
 //   /fleet/roster             fleetRoster.view             FW-7
 //   /fleet/fixed-roster       fleetRoster.view             FW-7
 //   /fleet/accidents          fleetAccident.view           FW-8
-//   /fleet/violations         fleetViolation.view          FW-9
+//   /fleet/violations         fleetViolation.view          FW-9 — or .nameDriver, a branch user
+//                                                          who names «مجهول» drivers
+//                                                          (FLEET_VIOLATION_READ_KEYS)
 //   /fleet/licensing          fleetLicensing.view          التراخيص
 //   /fleet/vehicle-contracts  fleetVehicleContract.view    عقود توريد السيارات
 //   /fleet/vehicle-contracts/new fleetVehicleContract.create عقد جديد
@@ -55,6 +57,7 @@
 // settings only), «مطابقة أرصدة الكروت» and its number repair — open to ORGANIZATION-wide holders of
 // their keys only (`RequireOrgWide`; fleet A2): the server answers anyone else 403.
 import { Outlet, Route, Routes } from 'react-router-dom';
+import { FLEET_VIOLATION_READ_KEYS } from '@ecms/contracts';
 import { FilterResetStyleContext } from '../../shared/ui/FilterBar';
 import { LatinFigures } from '../../shared/lib/figure-scope';
 import { RequirePermission } from '../../platform/router/RequirePermission';
@@ -230,7 +233,7 @@ export default function FleetRoutes(): JSX.Element {
             <Route
               path="violations"
               element={
-                <RequirePermission permission="fleetViolation.view">
+                <RequirePermission anyOf={FLEET_VIOLATION_READ_KEYS}>
                   <ViolationsPage />
                 </RequirePermission>
               }

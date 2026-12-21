@@ -10,7 +10,8 @@
 //   MIXED     a branch role at home in A beside the same delegation in B — reaches A and B.
 //
 // Every side holds one record of every kind the Fleet screens list: cars, drivers, readings, visits,
-// accidents (one with a transfer), statements and fines, notices, receipts, dealership invoices,
+// accidents (one with a transfer), statements and fines (one whose driver is «مجهول», the only row
+// a reader below organization scope sees on «المخالفات»), notices, receipts, dealership invoices,
 // fuel cards with a movement and a pending request, التمامات, extras, and the images of each. Plus
 // what only an org-wide reader may see: a fuel card on no car, and a fine committed on B's car and
 // carried onto A's statement (A1: it belongs to B).
@@ -63,6 +64,8 @@ export interface SideFixtures {
   transferId: string;
   vehicleViolationId: string;
   driverViolationId: string;
+  /** A driver fine of 20 on the car whose driver is «مجهول»: the one a branch user may name (B1). */
+  unknownViolationId: string;
   noticeId: string;
   receiptId: string;
   dealershipId: string;
@@ -521,6 +524,15 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
         amount: 30,
       }),
     );
+    const unknown = await made(
+      send('post', '/fleet/violations/driver', {
+        vehicleId: car.id,
+        date: '2026-12-03',
+        driverEmployeeId: null,
+        violationTypeId: refs.driverViolationTypeId,
+        amount: 20,
+      }),
+    );
     const notice = await made(
       send('post', '/fleet/notices', {
         template: 'deltaInsurance',
@@ -611,6 +623,7 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
       transferId,
       vehicleViolationId: statement.id,
       driverViolationId: fine.id,
+      unknownViolationId: unknown.id,
       noticeId: notice.id,
       receiptId: receipt.id,
       dealershipId,
@@ -669,6 +682,7 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
     transferId: fresh(),
     vehicleViolationId: fresh(),
     driverViolationId: fresh(),
+    unknownViolationId: fresh(),
     noticeId: fresh(),
     receiptId: fresh(),
     dealershipId: fresh(),
@@ -798,15 +812,9 @@ export const NEWLY_CONFINED_ROUTES: readonly string[] = [
   'POST /fleet/receipts/:id/image',
   'GET /fleet/receipts/:id/image',
   'GET /fleet/receipts/summary',
+  // «المخالفات» (R4, 2026-12-21): the list, and a branch user's one act — naming a driver. The
+  // statement board and every other write on the ledger are company-wide (the census's ORG_ONLY).
   'GET /fleet/violations',
-  'DELETE /fleet/violations/:id',
-  'PATCH /fleet/violations/:id',
-  'PATCH /fleet/violations/:id/collected',
-  'PATCH /fleet/violations/collected',
-  'POST /fleet/violations/driver',
-  'POST /fleet/violations/driver/batch',
-  'PUT /fleet/violations/grievance',
-  'PATCH /fleet/violations/move',
-  'GET /fleet/violations/rollup',
-  'POST /fleet/violations/vehicle',
+  'PATCH /fleet/violations/:id/driver',
+  'GET /fleet/violations/:id/driver-choices',
 ];

@@ -36,7 +36,7 @@ import { authSlice } from '../../store/authSlice';
 import { uiSlice } from '../../store/uiSlice';
 import { translate } from '../../platform/localization/i18n';
 import { setActiveBranch } from '../../shared/lib/api-client';
-import { listKey } from '../../shared/lib/query-keys';
+import { detailKey, listKey } from '../../shared/lib/query-keys';
 import { readList } from '../../shared/lib/list-param';
 import { BranchFilterSelect } from '../hr/recruitment/shared/BranchFilterSelect';
 import { AccidentsPage } from './pages/AccidentsPage';
@@ -51,6 +51,7 @@ import { OdometerPage } from './pages/OdometerPage';
 import { ReceiptsPage } from './pages/ReceiptsPage';
 import { VehiclesListPage } from './pages/VehiclesListPage';
 import { ViolationsPage } from './pages/ViolationsPage';
+import { DriverProfilePage } from './pages/DriverProfilePage';
 import { useFleetBranchFilter } from './lib/use-reader-branches';
 import { usePickableDrivers } from './components/EmployeeName';
 import { VehicleFormDialog } from './components/VehicleFormDialog';
@@ -695,5 +696,55 @@ describe('«المخالفات»: the drivers’ Excel and print (1.35) read the
       /const params = useMemo\([\s\S]*?\.\.\.vehicleSet,[\s\S]*?const list = useViolationsPages\(params\);/,
     );
     expect(panel).not.toMatch(/useCanOrgWide|holdsOrgWide/);
+  });
+});
+
+describe('«المخالفات»: a branch reader meets no company-wide ledger, and no 403 (R2, R5)', () => {
+  it('the page hands the drivers’ half its mode and its grants', () => {
+    const page = source('pages/ViolationsPage.tsx');
+    expect(page).toContain("const narrow = !orgWide('fleetViolation.view');");
+    const at = page.indexOf('<DriverViolationsPanel');
+    const props = page.slice(at, page.indexOf('\n          />', at));
+    expect(props).toContain('narrow={narrow}');
+    expect(props).toContain('may={may}');
+  });
+
+  it('the driver file asks his fines of an organization-wide reader only', () => {
+    // A narrow reader's list is the «مجهول» fines and the ones he named: a misleading part of this
+    // driver's record, so the notes leave the fines out rather than show it.
+    const asks = (scope: DataScope): unknown => {
+      const qc = client();
+      qc.setQueryData(detailKey('fleet', 'drivers', 'd-1'), {
+        id: 'd-1',
+        employeeId: 'e-1',
+        licenseNumber: 'DL-1',
+        licenseExpiresAt: '2027-05-01T00:00:00.000Z',
+        jobId: null,
+        specializationId: null,
+        licenseTypeId: null,
+        specialization: null,
+        area: null,
+        isActive: true,
+        licenseImage: null,
+        version: 0,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+      });
+      mount(
+        me(['fleetDriver.view', 'fleetViolation.view'], scope),
+        '/fleet/drivers/d-1',
+        '/fleet/drivers/:id',
+        <DriverProfilePage />,
+        qc,
+      );
+      const fines = qc
+        .getQueryCache()
+        .getAll()
+        .find((query) => query.queryKey[1] === 'violations' && query.queryKey[2] === 'list');
+      // `enabled` is an observer option, which `QueryOptions` does not type.
+      return (fines?.options as { enabled?: unknown } | undefined)?.enabled;
+    };
+    expect(asks('branch')).toBe(false);
+    expect(asks('organization')).toBe(true);
   });
 });

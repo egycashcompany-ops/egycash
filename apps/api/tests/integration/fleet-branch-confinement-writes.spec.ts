@@ -511,87 +511,23 @@ const WRITES: WriteCase[] = [
     target: async (s) => s.receiptId,
     send: (actor, _s, id) => call(actor, 'delete', `/fleet/receipts/${id}/image`),
   },
-  // ── «المخالفات» ────────────────────────────────────────────────────────────────────────────
+  // ── «المخالفات» — a branch user's one act (R4, 2026-12-21); every other write is ORG_ONLY ──
   {
-    route: 'POST /fleet/violations/vehicle',
-    send: (actor, s) =>
-      call(actor, 'post', '/fleet/violations/vehicle', {
-        vehicleId: s.spareVehicleId,
-        year: 2026,
-        violationTypeId: w.refs.companyViolationTypeId,
-        count: 1,
-        unitValue: 100,
-      }),
-  },
-  {
-    route: 'POST /fleet/violations/driver',
-    send: (actor, s) =>
-      call(actor, 'post', '/fleet/violations/driver', {
-        vehicleId: s.vehicleId,
-        date: '2026-12-05',
+    route: 'PATCH /fleet/violations/:id/driver',
+    target: async (s) =>
+      (
+        await made('post', '/fleet/violations/driver', {
+          vehicleId: s.vehicleId,
+          date: '2026-12-07',
+          driverEmployeeId: null,
+          violationTypeId: w.refs.driverViolationTypeId,
+          amount: 15,
+        })
+      ).id,
+    send: async (actor, s, id) =>
+      call(actor, 'patch', `/fleet/violations/${id}/driver`, {
         driverEmployeeId: s.employeeId,
-        violationTypeId: w.refs.driverViolationTypeId,
-        amount: 20,
-      }),
-  },
-  {
-    route: 'POST /fleet/violations/driver/batch',
-    send: (actor, s) =>
-      call(actor, 'post', '/fleet/violations/driver/batch', {
-        vehicleId: s.vehicleId,
-        rows: [
-          {
-            date: '2026-12-06',
-            driverEmployeeId: s.employeeId,
-            violationTypeId: w.refs.driverViolationTypeId,
-            amount: 25,
-          },
-        ],
-      }),
-  },
-  {
-    route: 'PATCH /fleet/violations/:id',
-    target: async (s) => s.driverViolationId,
-    send: async (actor, _s, id) =>
-      call(actor, 'patch', `/fleet/violations/${id}`, {
-        amount: 35,
         version: await v(FleetViolationModel, id),
-      }),
-  },
-  {
-    route: 'PATCH /fleet/violations/move',
-    send: (actor, s) =>
-      call(actor, 'patch', '/fleet/violations/move', {
-        ids: [s.driverViolationId],
-        vehicleId: s.spareVehicleId,
-        filedYear: 2026,
-      }),
-  },
-  {
-    route: 'PATCH /fleet/violations/:id/collected',
-    target: async (s) => s.driverViolationId,
-    send: async (actor, _s, id) =>
-      call(actor, 'patch', `/fleet/violations/${id}/collected`, {
-        collected: true,
-        version: await v(FleetViolationModel, id),
-      }),
-  },
-  {
-    route: 'PATCH /fleet/violations/collected',
-    send: (actor, s) =>
-      call(actor, 'patch', '/fleet/violations/collected', {
-        vehicleId: s.vehicleId,
-        year: 2026,
-        collected: true,
-      }),
-  },
-  {
-    route: 'PUT /fleet/violations/grievance',
-    send: (actor, s) =>
-      call(actor, 'put', '/fleet/violations/grievance', {
-        vehicleId: s.vehicleId,
-        year: 2026,
-        totalBeforeGrievance: 500,
       }),
   },
   // ── Deletions last: each consumes a record made for it ──────────────────────────────────────
@@ -707,11 +643,6 @@ const WRITES: WriteCase[] = [
     target: async (s) => s.receiptId,
     send: (actor, _s, id) => call(actor, 'delete', `/fleet/receipts/${id}`),
   },
-  {
-    route: 'DELETE /fleet/violations/:id',
-    target: async (s) => s.vehicleViolationId,
-    send: (actor, _s, id) => call(actor, 'delete', `/fleet/violations/${id}`),
-  },
 ];
 
 /** A refusal: 404, the body a missing record answers, and not one row written anywhere. */
@@ -736,7 +667,7 @@ describe('the write matrix covers every newly confined write', () => {
     expect([...covered].sort()).toEqual(
       NEWLY_CONFINED_ROUTES.filter((r) => !r.startsWith('GET ')).sort(),
     );
-    expect(covered).toHaveLength(59);
+    expect(covered).toHaveLength(51);
   });
 });
 
@@ -790,7 +721,7 @@ describe('a write naming another branch’s car, card or driver is refused like 
     await expectRefused('a batch with one B target', batch(w.B.fuelCardId), batch(fresh()));
   });
 
-  it('a card, a notice, a receipt, a fine or a visit moved onto B’s car', async () => {
+  it('a card, a notice, a receipt or an accident file moved onto B’s car', async () => {
     const card = (vehicleId: string) => async () =>
       call('branch', 'patch', `/fleet/fuel-cards/${w.A.fuelCardId}`, {
         vehicleId,
@@ -810,19 +741,7 @@ describe('a write naming another branch’s car, card or driver is refused like 
         version: await v(FleetReceiptModel, w.A.receiptId),
       });
     await expectRefused('receipt to B’s car', receipt(w.B.vehicleId), receipt(fresh()));
-    const fine = (vehicleId: string) => () =>
-      call('branch', 'patch', '/fleet/violations/move', {
-        ids: [w.A.driverViolationId],
-        vehicleId,
-        filedYear: 2026,
-      });
-    await expectRefused('fine carried onto B’s car', fine(w.B.vehicleId), fine(fresh()));
-    const edited = (vehicleId: string) => async () =>
-      call('branch', 'patch', `/fleet/violations/${w.A.driverViolationId}`, {
-        vehicleId,
-        version: await v(FleetViolationModel, w.A.driverViolationId),
-      });
-    await expectRefused('fine re-filed on B’s car', edited(w.B.vehicleId), edited(fresh()));
+    // A fine moved or re-filed is company-wide since R4 (2026-12-21): 403 in the ORG_ONLY list.
     const accident = (vehicleId: string) => async () =>
       call('branch', 'patch', `/fleet/accidents/${w.A.accidentId}`, {
         vehicleId,
@@ -1090,8 +1009,9 @@ const ORG_ONLY_ROUTES: string[] = (() => {
 })();
 
 describe('a company-wide tool answers organization-wide holders only (A2)', () => {
-  it('reads the census’s 38 routes', () => {
-    expect(ORG_ONLY_ROUTES).toHaveLength(38);
+  it('reads the census’s 48 routes', () => {
+    // 38, and «المخالفات»' statement board and nine writes since R4 (2026-12-21).
+    expect(ORG_ONLY_ROUTES).toHaveLength(48);
   });
 
   const requestFor = (actor: Actor, route: string): Promise<request.Response> => {

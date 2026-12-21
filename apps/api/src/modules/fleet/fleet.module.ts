@@ -237,6 +237,15 @@ const violationPermissions = declarePermissions(
       action: 'grievance',
       name: { en: 'Set the yearly grievance figure', ar: 'تسجيل تظلم سنوي' },
     },
+    // A branch user who may not read the ledger still knows who drove his branch's car: he names
+    // the driver of an «مجهول» fine, once, from his branch's drivers (owner, 2026-12-14, B1).
+    {
+      action: 'nameDriver',
+      name: {
+        en: 'Name the driver of an unknown violation',
+        ar: 'تحديد سائق المخالفة المجهولة',
+      },
+    },
   ],
   'fleet.violations',
 );

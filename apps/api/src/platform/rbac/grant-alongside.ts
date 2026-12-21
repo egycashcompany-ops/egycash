@@ -28,7 +28,7 @@
 //
 // No I/O here: what a holder gains, which roles take part, and what the trail records are decided
 // by these functions, so the rules can be tested without a database.
-import { type AuditChange } from '@ecms/contracts';
+import { type AuditChange, type DataScope } from '@ecms/contracts';
 import { isDerivedHrRoleKey } from '../../hr-only-policy';
 import { diffChanges } from '../../shared/utils/diff';
 
@@ -93,20 +93,50 @@ export const unregisteredAlongsideKeys = (
 ): string[] =>
   [...new Set(pairs.flatMap((pair) => pair.add))].filter((key) => !isRegistered(key)).sort();
 
-/** How far a copy reaches — see `roleTakesGrantsAlongside` for the one choice there is. */
+/** How far a copy reaches — see `roleTakesGrantsAlongside` for the choices there are. */
 export interface GrantAlongsideReach {
   /**
    * Write the `hr-only:*` derivatives too. Off by default, and a copy only turns it on for a key
    * its confined holders must keep — see the header for when that is, and why it is not the norm.
    */
   readonly includeDerivedHrRoles?: boolean;
+  /**
+   * Only these roles (ids), when given — a one-off step that picked its role itself (Fleet's
+   * «حدد السائق» grant, `fleet/go-live/violation-name-driver-grants.ts`). Absent: every role the
+   * other rules admit, as before.
+   */
+  readonly onlyRoleIds?: readonly string[];
+  /** `false`: leave every delegated grant alone. Absent or `true`: today's behaviour. */
+  readonly delegatedGrants?: boolean;
+}
+
+/**
+ * A role, and the assignments IN FORCE that hand it out — what a one-off step reads to pick the
+ * roles it writes (`rbacService.rolesHoldingWithAssignmentsInForce`). No user ids: only the shape
+ * of each grant.
+ */
+export interface RoleWithAssignments {
+  roleId: string;
+  /** The seeded key, or `null` for a role somebody made — for `roleTakesGrantsAlongside`. */
+  key: string | null;
+  permissionKeys: readonly string[];
+  assignments: readonly {
+    scope: DataScope;
+    allBranches: boolean;
+    isDeleted: boolean;
+    validFrom: Date | null;
+    validTo: Date | null;
+  }[];
 }
 
 /** Whether a role takes part in a copy at all — see the header for the ones that do not. */
 export const roleTakesGrantsAlongside = (
-  role: { key: string | null },
+  role: { key: string | null; _id?: unknown },
   reach: GrantAlongsideReach = {},
 ): boolean => {
+  if (reach.onlyRoleIds !== undefined && !reach.onlyRoleIds.includes(String(role._id))) {
+    return false;
+  }
   if (role.key === null) return true; // a role somebody made — always
   if (ROLES_NEVER_COPIED_INTO.includes(role.key)) return false;
   return reach.includeDerivedHrRoles === true || !isDerivedHrRoleKey(role.key);

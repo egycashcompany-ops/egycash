@@ -325,7 +325,10 @@ datalist §10-H7), `count` (int ≥ 1), `unitValue` (money), `amount = count × 
 (**server-computed**).
 
 **`kind: 'driver'`** — per-event: `date`, `driverEmployeeId`, `violationTypeId` (seeds: حزام،
-تليفون), `amount`.
+تليفون), `amount`. Since 1.37 also `driverNamedBy` (a user id) and `driverNamedAt`: who named the
+driver of an «مجهول» fine through «حدد السائق», and when. Both are `null` by default and were not
+backfilled. Only the naming sets them; a full edit that changes the driver clears them (§7,
+«المخالفات» for a branch user).
 
 **`fleet_violation_grievances`** — one row per (vehicle, year): `totalBeforeGrievance` (money).
 Legacy stamped this redundantly onto every violation row via `updateMany` (§10-H9); ECMS stores
@@ -627,7 +630,9 @@ the app's error table.
 
 Vehicle statement entry: pick (vehicle, year, type, count, unitValue) → server computes amount →
 rows accumulate under the year. Grievance: set/update the single per-(vehicle, year) figure.
-Driver events: single rows. All edits audited; deletes soft.
+Driver events: single rows. All edits audited; deletes soft. Since 1.37 a driver fine that is
+«مجهول» can be named once, by a holder of `fleetViolation.nameDriver`: «مجهول» → a driver of its
+car's branch, never back, and no other field changes (§7).
 
 ## 5. Business rules (normative)
 
@@ -676,7 +681,7 @@ Driver events: single rows. All edits audited; deletes soft.
 | `/fleet/roster` | `fleetRoster.view` | `fleetRoster.plan` |
 | `/fleet/fixed-roster` | `fleetRoster.view` | `fleetRoster.plan` |
 | `/fleet/accidents` | `fleetAccident.view` | `fleetAccident.create`, `.edit`, `.close` (both directions), `.delete` |
-| `/fleet/violations` | `fleetViolation.view` | `fleetViolation.record`, `.edit`, `.grievance`, `.delete` |
+| `/fleet/violations` | `fleetViolation.view` or `fleetViolation.nameDriver` (1.37). Organization-wide `.view`: both halves. `.view` at a branch or department, or `.nameDriver` alone: the narrow screen, the drivers' «مجهول» fines on his cars and the ones he named | `fleetViolation.record`, `.edit`, `.collect`, `.grievance`, `.delete`, organization-wide only (1.37); `fleetViolation.nameDriver` («حدد السائق», inside its branches) |
 | `/fleet/catalogs` | `fleetCatalog.manage` | catalog CRUD (archive, rename) |
 | `/fleet/settings` | `fleetMaintenanceRule.manage` | the vehicle-type table, and the Fleet settings values (`PATCH /fleet/settings/values`, since 1.34 — not the platform's `setting.edit`) |
 
@@ -877,10 +882,13 @@ Three reads differ from the plain list rule:
   carried fine from the very branch it belongs to. A «الفرع» outside the reach is still an empty
   page. The page's two sums (1.35's `meta.totalAmount`, the drivers' footer «إجمالي السائقين», and
   `meta.outstandingAmount`, D03) are taken over that same confined filter, the one the page reads,
-  so a branch holder's footer adds his own branch's fines only. The drivers' Excel and print (1.35)
-  page through the same `GET /fleet/violations`, so they hold his branch's fines too. The statement
-  board (`/fleet/violations/rollup`) is per statement car, so its «الفرع» is narrowed as on any
-  board.
+  so a head-office reader narrowed by the top bar adds that branch's fines only. The drivers' Excel
+  and print (1.35) page through the same `GET /fleet/violations`. **Since 1.37** only an
+  organization-wide holder of `fleetViolation.view` reads the whole ledger this way. Any other
+  reader gets the narrow list (the «مجهول» drivers' fines on his cars and the ones he named), with
+  no sums, Excel or print on his screen; the statement board (`/fleet/violations/rollup`) and every
+  write on the ledger are organization-wide only (rule V and rule O below; «المخالفات» for a branch
+  user, after this section).
 - **`/fleet/people` (rule P, A5).** Every driver keeps his name, code, status and HR branch, so
   another branch's driver on the reader's rows is still named. His phone, address, governorate and
   hire date are sent only for the drivers inside the `fleetDriver.view` reach, since the drivers
@@ -896,7 +904,10 @@ outside the reach; R3 write → 404 unless the target is in the write key's reac
 driver / card named); R4 a projection or picker filtered to the reach; D the dashboard (every card
 over the narrowest reach of the reader's dashboard keys); P `/fleet/people` (A5: every driver by
 name and HR branch, the phone, address, governorate and hire date only inside the reach); O 403
-unless organization-wide; N unchanged. The census spec
+unless organization-wide; N unchanged; V the violations list (1.37): every row to an
+organization-wide holder of `fleetViolation.view` (narrowed as R1), and to any other reader only
+the «مجهول» drivers' fines on his cars and the ones he named, inside the view key's reach (or
+`fleetViolation.nameDriver`'s, when he holds no view). The census spec
 (`fleet-scope-census.spec.ts`) holds the same list.
 
 | Route | Guard | Class | Rule | Census |
@@ -914,7 +925,7 @@ unless organization-wide; N unchanged. The census spec
 | `POST /fleet/availability` | `fleetAvailability.record` | DRV | R3 | CONFINED |
 | `PATCH /fleet/availability/:id` | `fleetAvailability.edit` | DRV | R3 | CONFINED |
 | `DELETE /fleet/availability/:id` | `fleetAvailability.edit` | DRV | R3 | CONFINED |
-| `GET /fleet/catalog-items` | any(`fleetVehicle.view`, `fleetMaintenance.view`, `fleetRoster.view`, `fleetViolation.view`, `fleetDriverExtra.view`, `fleetCatalog.manage`,  | NO_BRANCH | N | NO_BRANCH |
+| `GET /fleet/catalog-items` | any(`fleetVehicle.view`, `fleetMaintenance.view`, `fleetRoster.view`, `fleetViolation.view`, `fleetViolation.nameDriver`, `fleetDriverExtra.view`, `fleetCatalog.manage`,  | NO_BRANCH | N | NO_BRANCH |
 | `POST /fleet/catalog-items` | `fleetCatalog.manage` | NO_BRANCH | N | NO_BRANCH |
 | `PUT /fleet/catalog-items/order` | `fleetCatalog.manage` | NO_BRANCH | N | NO_BRANCH |
 | `PATCH /fleet/catalog-items/:id` | `fleetCatalog.manage` | NO_BRANCH | N | NO_BRANCH |
@@ -1077,19 +1088,23 @@ unless organization-wide; N unchanged. The census spec
 | `GET /fleet/vehicles/:id/license-image` | `fleetVehicle.view` | CAR | R2 | CONFINED |
 | `POST /fleet/vehicles/:id/license-image` | `fleetVehicle.edit` | CAR | R3 | CONFINED |
 | `DELETE /fleet/vehicles/:id/license-image` | `fleetVehicle.edit` | CAR | R3 | CONFINED |
-| `GET /fleet/violations` | `fleetViolation.view` | CAR | R1 | CONFINED |
-| `GET /fleet/violations/rollup` | `fleetViolation.view` | CAR | R1 | CONFINED |
-| `POST /fleet/violations/vehicle` | `fleetViolation.record` | CAR | R3 | CONFINED |
-| `POST /fleet/violations/driver` | `fleetViolation.record` | CAR | R3 | CONFINED |
-| `POST /fleet/violations/driver/batch` | `fleetViolation.record` | CAR | R3 | CONFINED |
-| `PATCH /fleet/violations/move` | `fleetViolation.edit` | CAR | R3 | CONFINED |
-| `PATCH /fleet/violations/collected` | `fleetViolation.collect` | CAR | R3 | CONFINED |
-| `PATCH /fleet/violations/:id/collected` | `fleetViolation.collect` | CAR | R3 | CONFINED |
-| `PUT /fleet/violations/grievance` | `fleetViolation.grievance` | CAR | R3 | CONFINED |
-| `PATCH /fleet/violations/:id` | `fleetViolation.edit` | CAR | R3 | CONFINED |
-| `DELETE /fleet/violations/:id` | `fleetViolation.delete` | CAR | R3 | CONFINED |
+| `GET /fleet/violations` | any(`fleetViolation.view`, `fleetViolation.nameDriver`) | CAR | V | CONFINED |
+| `GET /fleet/violations/rollup` | `fleetViolation.view` | ORG | O | ORG_ONLY |
+| `POST /fleet/violations/vehicle` | `fleetViolation.record` | ORG | O | ORG_ONLY |
+| `POST /fleet/violations/driver` | `fleetViolation.record` | ORG | O | ORG_ONLY |
+| `POST /fleet/violations/driver/batch` | `fleetViolation.record` | ORG | O | ORG_ONLY |
+| `PATCH /fleet/violations/move` | `fleetViolation.edit` | ORG | O | ORG_ONLY |
+| `PATCH /fleet/violations/collected` | `fleetViolation.collect` | ORG | O | ORG_ONLY |
+| `PATCH /fleet/violations/:id/collected` | `fleetViolation.collect` | ORG | O | ORG_ONLY |
+| `GET /fleet/violations/:id/driver-choices` | `fleetViolation.nameDriver` | CAR | R2 | CONFINED |
+| `PATCH /fleet/violations/:id/driver` | `fleetViolation.nameDriver` | CAR | R3 | CONFINED |
+| `PUT /fleet/violations/grievance` | `fleetViolation.grievance` | ORG | O | ORG_ONLY |
+| `PATCH /fleet/violations/:id` | `fleetViolation.edit` | ORG | O | ORG_ONLY |
+| `DELETE /fleet/violations/:id` | `fleetViolation.delete` | ORG | O | ORG_ONLY |
 
-Counts: 187 routes — 117 CONFINED (79 CAR, 19 CARD, 17 DRV, 2 dashboard), 38 ORG_ONLY, 32 NO_BRANCH.
+Counts: 189 routes — 109 CONFINED (71 CAR, 19 CARD, 17 DRV, 2 dashboard), 48 ORG_ONLY, 32 NO_BRANCH.
+Revision 1.36 counted 187 — 117 / 38 / 32. In 1.37 the statement board and nine writes of
+«المخالفات» moved to ORG_ONLY, and the two «حدد السائق» routes were added as CONFINED.
 `PATCH /fleet/settings/values` (1.34) is NO_BRANCH: «إعدادات الحركة»'s values are the company's, and
 a holder of the screen's key edits them at any scope («صلاحية الصفحة نفسها تكفي»).
 The vehicles, licensing, roster and fixed-roster routes were already confined; they moved from
@@ -1126,18 +1141,21 @@ census each time.
   one branch's car and carried onto the other's statement.
 - `apps/api/tests/integration/fleet-branch-confinement-reads.spec.ts` — every newly confined read:
   outside the reach a record answers 404 with a missing id's body; a «الفرع» outside the reach is an
-  empty page. The owner's report is pinned: on «السائقون», «المخالفات» and the statement board a
-  one-branch reader sees his branch only, and a head-office reader with the top bar set sees the
-  same rows. «المخالفات»' `meta.totalAmount` and `meta.outstandingAmount` are each reader's own
-  branch's sums (230 / 275 / 505 over the world's fines), the top bar's equal the one-branch
-  reader's, and a «الفرع» outside the reach sums to 0. The menu: the organization-wide reader (top
-  bar set or not) gets the four company-wide rows; the branch, department-copy, department-role and
-  mixed readers, holding the same keys, get exactly the company's Fleet rows less those four.
-- `apps/api/tests/integration/fleet-branch-confinement-writes.spec.ts` — the 59 newly confined
+  empty page. The owner's report is pinned: on «السائقون» a one-branch reader sees his branch only,
+  and a head-office reader with the top bar set sees the same rows. On «المخالفات» (since 1.37) a
+  reader who is not organization-wide sees only his branch's «مجهول» drivers' fine (the world has
+  one per branch), and the head office with the top bar set sees that branch's whole ledger. The
+  sums over the world's invented fines: 545 for the head office, 250 with the top bar on one
+  branch, 20 for the one-branch and the department-copy readers (their «مجهول» fine), and 0 for a
+  «الفرع» outside the reach. The menu: the organization-wide reader (top bar set or not) gets the
+  four company-wide rows; the branch, department-copy, department-role and mixed readers, holding
+  the same keys, get exactly the company's Fleet rows less those four.
+- `apps/api/tests/integration/fleet-branch-confinement-writes.spec.ts` — the 51 newly confined
   writes (404 and nothing written, to any Fleet collection or the files, at another branch's record;
   success at one's own), the registry / licensing / roster writes, 400 `OUT_OF_REACH`, writes that
   name a second car, card or driver of another branch, the top bar narrowing a head-office writer,
-  and the 38 ORG_ONLY routes (403 unless organization-wide).
+  and the 48 ORG_ONLY routes (403 unless organization-wide). 1.36 counted 59 and 38: since 1.37
+  nine violations writes are ORG_ONLY, and «حدد السائق» is the one confined violations write.
 - `apps/api/tests/integration/fleet-dashboard.spec.ts` — an `own` reader's empty cards; a
   branch-level holder of the custody and licence-expense keys gets no custody-fund or licence-spend
   section.
@@ -1226,6 +1244,191 @@ server still decides every row.
   while its server routes (`/fleet/custody/paper-settings`) carry no branch (NO_BRANCH).
 - `GoLiveRunsPanel` is mounted nowhere today, so `GoLiveNotice`'s org-wide check has no visible
   effect yet.
+
+### «المخالفات» for a branch user: the «مجهول» fines and «حدد السائق» (2026-12-21)
+
+**The owner's words.** 2026-12-14, decisions B1–B6, made for this screen: «مخالفات السائقين المجهول
+بس او اللى كان مجهول وهو عدله وميقدرش يعمل اى اكشن غير انه يغير اسمه السواق من مجهول لاى اسم»; the
+drivers he may pick are his branch's drivers only; and «أيوه اديها» (give the new key to the
+branch users the owner named). 2026-12-21, on a picture of the violations screen as a one-branch user: «اولا انا مش
+عاوز المبلغ يكون تحت الفلاتر يكونوا كلهم صف واحد. ثانيا انا مخالفات السيارات متظهرش لو ليه فرع او
+فرعين لازم اللى تظهر عند يكون الشركة كلها + مخالفات السواقيين اللى هتظهر على حسب المخالفة على
+عربيه معها فى الفرع ولا لا ولما يظهر السواقيين يظهر اللى مجهول بس وهو يعين عليه سواق». Later the
+same day, on pictures of his own screen: «متغيرش شكل نوع المخالفات دى ف الجدول سيبها زى ما هى» and
+«وخلى شكل الفلاتر زى ما هى».
+
+**Before.** Revision 1.36 confined «المخالفات» like any board: a branch reader saw both halves for
+his branch, with the totals, the Excel, the print and every write his keys allowed.
+
+**Decisions (binding), as built in revision 1.37.**
+
+- **B1 — the key `fleetViolation.nameDriver`** («تحديد سائق المخالفة المجهولة», "Name the driver of
+  an unknown violation"), declared with the violation keys in
+  `apps/api/src/modules/fleet/fleet.module.ts`. An organization-wide reader of the ledger who also
+  holds it gets the same «حدد السائق» button on the «مجهول» rows.
+- **R2 — two modes.** FULL, today's screen with both halves, is for an organization-wide holder of
+  `fleetViolation.view` only. Anyone else who opens the page is NARROW: his `fleetViolation.view`
+  reaches a branch (a department grant counts as its branch, A6), or he holds no view but holds
+  `fleetViolation.nameDriver`. This is Part A's test of organization-wide: on the server
+  `ctx.permissions['fleetViolation.view'] === 'organization'`, the reading `fleetOrgWideOnly`
+  gives; on the web `useCanOrgWide()('fleetViolation.view')`. The narrow list's reach is the view
+  key's, or the nameDriver key's when his view reaches no branch: he holds none, or holds it at
+  `own` or `section` scope, which Fleet reads as no branch (`fleet-reach.ts`). Such a reader is a
+  nameDriver-only reader, so he sees the fines his key lets him name.
+- **R3, B1 — the narrow rows.** Drivers' fines only (`kind: 'driver'`), on a car in the reach by
+  placement (`homeVehicleId ?? vehicleId`, A1), that are «مجهول» or that HE named
+  (`driverNamedBy` = him). «مجهول» is `isUnknownFleetDriver`: no employee, and the word «مجهول» or
+  no name at all. «اسم غير مربوط» (a name the old book wrote that HR has no employee for) is not
+  unknown. One repository clause, `unknownDriverClause()`, serves the register's «مجهول» filter,
+  the narrow list and the naming write, so the three cannot disagree. A fine he names leaves the
+  «مجهول» state and stays on his list, tagged «حددته أنت»; a fine anyone else named leaves it.
+- **R4 — the server enforces it.** `GET /fleet/violations` opens on
+  `authorizeAny(fleetViolation.view, fleetViolation.nameDriver)`. For a narrow reader the service
+  ANDs the narrow clause onto whatever the query asks (`narrowFor`), so a client filter can only
+  narrow it further. Every other violations route is company-wide: `fleetOrgWideOnly` after its
+  `authorize`, on the same key — the statement board (`/rollup`), the three records (vehicle,
+  driver, driver batch), the move, both «collected» writes, the grievance, the full edit
+  (`PATCH /:id`) and the delete. A branch holder gets 403, as on any ORG_ONLY route.
+- **B2 — two stored fields** on the fine: `driverNamedBy` and `driverNamedAt` (§2.9). Default
+  `null`, no backfill. Only the naming sets them. A full edit that changes the driver, or sets
+  «مجهول», clears them; an edit that leaves the driver keeps them.
+- **B3 — the naming.** `PATCH /fleet/violations/:id/driver` with `{ driverEmployeeId, version }`,
+  under `fleetViolation.nameDriver` at any scope, inside its reach:
+  - «مجهول» → named, once. Never back to «مجهول», and no other field: `driverName` stays as the
+    book wrote it, and the money, the car, the dates and `collected` are not touched.
+  - The driver must be one of the drivers of the CAR's branch: the car is
+    `homeVehicleId ?? vehicleId`, the driver's branch is his HR branch, and current or departed
+    drivers count.
+  - 404, with a missing id's body, when the fine is missing, a company (statement) row, on no car,
+    or its car is outside the key's reach. 409 `STALE_DOCUMENT` when the version sent is not the
+    one read, or when it is no longer «مجهول» at this version: the update's own filter asks
+    "still unknown, this version", so the database decides at write time. The first check ties the
+    write to the version whose car and branch were just checked: a newer version could be the same
+    fine after an edit moved it to another branch's car. 400 `VALIDATION_FAILED` with the detail `DRIVER_OUTSIDE_BRANCH` for a
+    driver outside the car's branch.
+  - Audited as a `fleet.violation` update; the snapshot carries the two new fields. No domain event.
+  - Realtime: two signals with the car's branch (`violations/violation-signals.ts`):
+    `fleet.violationNaming` (permission `fleetViolation.nameDriver`, new in the registry) and the
+    list's own `fleet.violation`, so the branch's other boards refresh. The audit row also signals
+    the organization room.
+  - `GET /fleet/violations/:id/driver-choices` lists the drivers of the car's branch (id, code,
+    Arabic name, `exited`), with the same 404s. It does not ask whether the fine is still
+    «مجهول»: a fine named a moment ago still opens, and the naming answers 409.
+- **B4 — old-book (go-live) fines and collected fines can be named.** A fine on no car cannot: no
+  branch owns it (A2), so there is no button and the routes answer 404.
+- **B5, R3 — the narrow screen** (`pages/ViolationsPage.tsx`,
+  `components/DriverViolationsPanel.tsx`):
+  - The company half «مخالفات تتحملها الشركة» is not rendered, nor its detail layer and the edit,
+    grievance and delete dialogs. The drivers' half takes the full width
+    (`data-violations-mode="narrow"`).
+  - Read-only rows with a «الحالة» column («محصَّلة» or «قائمة», the filter's own words). No totals
+    footer, no print, no Excel, no counting bar, no tick, no drag, no actions column.
+  - The filters stay, the same set on one row. The code filter's «الشركة (n)» button, which takes
+    the company half's chosen cars, is not shown. The code filter offers the registry only to a
+    holder of `fleetVehicle.view`; without it, the codes on the board.
+  - «حدد السائق» for holders of `fleetViolation.nameDriver`, in both modes, on the rows the list
+    marks `canNameDriver` (`FleetViolationDto`). The server sets it with the naming route's own
+    test (`nameableOf`, one read of the page's cars' branches): a «مجهول» driver fine whose car has
+    a branch inside his nameDriver reach. So a full reader whose key reaches one branch gets the
+    button on that branch's fines only, and no button leads to a 404. It opens a small dialog headed «تحديد السائق»: choose a driver («التالي»), then
+    confirm («رجوع» / «تأكيد»). A 409 says the fine was named already and shuts «تأكيد»; a 400
+    `DRIVER_OUTSIDE_BRANCH` says so and goes back to the list. Every new element reuses a look the
+    screen already has; the violation-type pills and the filter bar are unchanged.
+  - «حددته أنت» on the rows he named, with the driver's name and code from the row itself
+    (`namedDriver`, filled on `namedByMe` rows only, since he may not hold `fleetDriver.view`).
+- **Who opens the page.** `FLEET_VIOLATION_READ_KEYS` (contracts, `view` | `nameDriver`) is the
+  one list for the endpoint's `authorizeAny`, the page guard's `anyOf` and the sidebar row, which
+  is a shared navigation row (`SHARED_NAVIGATION_ROWS`). `GET /fleet/catalog-items` opens to
+  `fleetViolation.nameDriver` too (the violation types), and the web's `OPERATION_READERS`
+  (`lib/vehicle-set-params.ts`) mirrors it.
+- **R1 — one filter row, the look unchanged.** The owner's later words («وخلى شكل الفلاتر زى ما
+  هى») keep the bar as it is: the same `FilterBar`, fields, floors (`CELL`, `YEAR_CELL`) and
+  type pills. Measured at 1920×1080 in Arabic (Playwright, mocked API, invented data): side by
+  side with no period chip, the inner bar is 832 px and one row; the drivers' half alone (the real
+  narrow screen) is 1740 px and one row, with or without the period chip; nothing overflows.
+  Side by side with a period chip chosen, the bar still wraps to a second line, as before 1.37.
+  The comment on the bar in `DriverViolationsPanel.tsx` gains one sentence on the narrow width.
+- **R5 — every web caller of a violations route, for a branch reader.** A caller that would now
+  meet a 403 is hidden for him (`useCanOrgWide`), never left broken:
+
+  | Route | Caller | A branch reader now |
+  |---|---|---|
+  | `GET /fleet/violations` | drivers' half (`useViolationsPages`) | the narrow rows (server) |
+  | `GET /fleet/violations` | drivers' print and Excel | hidden; never called |
+  | `GET /fleet/violations` | company detail layer | not mounted |
+  | `GET /fleet/violations` | driver profile notes (`DriverProfilePage`) | asked only organization-wide; no request |
+  | `GET /fleet/violations/rollup` | company half | not mounted |
+  | `GET /fleet/violations/rollup` | vehicle record count (`VehicleDetailPage`) | asked only organization-wide; the «المخالفات» link stays |
+  | the nine writes | both halves, the layer, the dialogs, the counting bar | not mounted, hidden or off |
+  | `PATCH /:id/driver`, `GET /:id/driver-choices` | the naming dialog | «حدد السائق», nameDriver holders |
+  | `GET /fleet/catalog-items` | the type filter and names | open to nameDriver |
+  | `GET /fleet/vehicles` | the code filter | asked only with `fleetVehicle.view` |
+  | the dashboard's own routes | the Fleet dashboard | unchanged (not part of this request) |
+
+  In full mode every write asks its key organization-wide (`orgWide(k)` in the page, the company
+  half and its layer), so an organization-wide reader with a branch-scope write grant meets no 403
+  either.
+- **B6 — the one-off grant.** `apps/api/src/modules/fleet/go-live/violation-name-driver-grants.ts`,
+  started by the api only (`apps/api/src/server.ts`, after HR's status-officer grants), on Fleet's
+  run lease with the mark `go-live:violation-name-driver-grants:v1`. It looks for the roles that
+  grant `fleetOdometer.view`, take grants alongside (never `super-admin`, `platform-admin` or an
+  HR-only derivative), and have at least one ACTIVE assignment at BRANCH scope over named branches
+  and none at organization scope or over every branch. Production could not be inspected, and the
+  owner expects exactly one such role, so it is conservative:
+  - more than one match: HOLD. Nothing changes; the run row records
+    `{ held: true, matchedRoles, rolesChanged: 0 }`;
+  - no match: nothing changes; `{ matchedRoles: 0, rolesChanged: 0 }`;
+  - exactly one: that role gains `fleetViolation.nameDriver` and nothing else (no organization-wide
+    role, no delegation); `{ matchedRoles: 1, rolesChanged, holders }`. The role change is audited
+    under the seeding admin.
+  - No seeded admin: a `no-admin` refusal, not claimed, and the next boot tries again. An error:
+    `reason: 'error'`, and the next boot retries after the lease.
+  - The row holds counts only, never a name. A held run is finished: retrying is a new mark, or the
+    key is given by hand on the roles screen. The RBAC service gained what it needed, all additive:
+    `grantAlongside`'s `onlyRoleIds` and `delegatedGrants: false`, an `actor` on
+    `afterGrantsAlongside`, `rolesHoldingWithAssignmentsInForce` and `holderCountForRole`. The
+    expected first boot and the checks are in `docs/09-guides/railway-deployment.md` §4b.
+
+**The specs that pin it.**
+
+- `apps/api/src/modules/fleet/fleet-scope-census.spec.ts` — 189 routes: 109 CONFINED, 48 ORG_ONLY,
+  32 NO_BRANCH; the two naming routes CONFINED, the board and nine writes ORG_ONLY.
+- `apps/api/src/modules/fleet/violations/violation-naming.spec.ts` and
+  `apps/api/src/modules/fleet/go-live/violation-name-driver-grants.spec.ts` — the pure rules (the
+  choices, the names, the role selection); `apps/api/src/platform/rbac/grant-alongside.spec.ts` —
+  `onlyRoleIds`.
+- `apps/api/tests/integration/fleet-violation-naming.spec.ts` — the organization-wide reader
+  unchanged; the narrow list for the branch, department-copy, nameDriver-only and `own`-scope view
+  readers; `canNameDriver` for an organization-wide namer, a full reader whose key is one
+  branch's, and narrow readers; the ten
+  routes 403 below organization scope; the choices; every answer of the naming (404, 400, 409,
+  once, audited, a fine another user named, a department grant, a carried fine, old-book and
+  collected fines); a full edit forgetting who named it.
+- `apps/api/tests/integration/fleet-go-live-violation-name-driver-grants.spec.ts` — no admin, two
+  roles (HOLD), one role, organization-wide roles and delegations untouched, the audit actor, once.
+- `fleet-branch-confinement-reads.spec.ts` and `-writes.spec.ts` (Part A's, updated above).
+- Web: `apps/web/src/modules/fleet/fleet-violations-split.spec.tsx` (narrow and full modes, the
+  bar's look), `fleet-violation-naming.spec.tsx` (the dialog),
+  `fleet-vehicle-history-links.spec.tsx` and `fleet-branch-reach.spec.tsx` (the vehicle count and
+  the driver notes for a branch reader).
+
+**Open questions and known limits** (each took the option that changes least):
+
+- A narrow reader's `meta.totalAmount` and `meta.outstandingAmount` are still computed, over his
+  narrow rows, and not shown.
+- «الفرع» for a nameDriver-only reader of several branches is not drawn, because the page keeps the
+  view key for that filter; the server still confines him.
+- A naming sends `fleet.violation` twice: once from the audit row (organization room) and once with
+  the car's branch.
+- HOLD is final for mark v1. The role grant commits before the run row is finished: after a crash
+  between the two, the retry finds the role holding the key, records `rolesChanged: 0`, and the
+  first attempt's audit row is not written.
+- The dashboard's links into «المخالفات» land a branch reader on the narrow list, whose rows will
+  not match the dashboard's figure. The dashboard is unchanged (R5).
+- The driver profile's notes leave out the fines for a narrow reader rather than show a part of
+  them. The vehicle record keeps its «المخالفات» link without the count.
+- In full mode, an organization-wide reader of the ledger without an organization-wide record key
+  still sees the counting bar with «حفظ» shut, as before.
 
 ## 8. Events (the Automation Engine surface)
 
@@ -1573,6 +1776,9 @@ on the document says they were left out. And «ما انا عاوز كل حاج�
   «الاجماليات بتاعت الجدول العربيه اللى خلصت تتطرح من الجدول». The screen lists the «مجهول» fines
   and the footer counts them, so under a filter that holds some the footer exceeds the document's
   total by exactly those — the owner's «في الإكسيل والطباعة بس».
+- **Full mode only (1.37).** The Excel, the print and the footer belong to the full screen of an
+  organization-wide reader. The narrow screen of a branch user shows none of them (§7, «المخالفات»
+  for a branch user).
 
 ## 13. Open Questions
 
@@ -1641,3 +1847,4 @@ The ten questions from revision 0.1 are carried into §13 (renumbered) — none 
 | 2026-12-20 | 1.34 — **«إعدادات الحركة» saves with its own key, and «السنة» on the drivers' violations** (owner requests of 20 December 2026). (1) «انا عملت دور بالشاشات دى واديته ل اشخاص معينه الشاشات بتتفتح ومش بيعرفوا يعدلوا»: the settings values were saved through the platform's `PATCH /platform/settings/values`, behind `setting.edit` — the key that opens every setting in the system. The owner chose that the screen's own key opens them («صلاحية الصفحة نفسها تكفي»): `PATCH /fleet/settings/values` under `fleetMaintenanceRule.manage`, at whatever scope it is held (as the vehicle-type table on the same screen), accepts only a `FleetSettingKeys` key and only at organization scope, and writes through the platform settings service with `setting.edit` added for that one write (the ATM settings precedent, `atm/shared/settings-authority.ts`) — the value is still checked against the setting's declared schema and audited `platform.setting` with the caller as the actor. The platform route stays closed to these holders. The key's label now says so: «إدارة قواعد الصيانة وأنواع السيارات وإعدادات الحركة». «قوائم الحركة» needed nothing: its writes already ride `fleetCatalog.manage` alone. (2) «عاوز فلتر السنه عند السواقيين كمان»: the drivers' half of «المخالفات» gets the company half's «السنة» picker, first in its bar, several years ORed. `GET /fleet/violations`'s `year` becomes a list (a single year still parses, so saved and dashboard links keep working) over the existing per-year clause, so a fine counts in the year of its day or the year whose statement it was carried onto, and two years that are not adjacent never widen to the one between. The page's `dyear` key holds the list; a dashboard figure's year lands in the picker instead of the old chip. With six filters the drivers' bar is no longer `singleRow`: where the two halves sit side by side and the floors do not fit (about 1536–1900px) it wraps to a second line instead of running off the panel, and «السنة» has a 10rem floor so two chosen years read in full. |
 | 2026-12-20 | 1.35 — **«المخالفات»: the drivers' Excel, print and footer follow the filter** (owner report of 20 December 2026: the drivers' Excel had fewer rows than the board counted, and its «الإجمالي» was only the owed part of the rows it listed; no new entity, endpoint, permission, event or migration, no data changed). The owner's decisions: «لا خلى المجهول ميظهرش» then «في الإكسيل والطباعة بس» — «مجهول» stays off the drivers' Excel and print as before, on the screen as before, with no note line — and «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها». §12 gains ("«المخالفات»: the drivers' report and footer follow the filter"): the Excel and the print hold every fine of the filter, all pages (the press fetches the pages the board has not loaded with the board's own params, or the whole filter from page 1 when the board's first page has not arrived or failed; a board already whole sends nothing); the print tab opens inside the click with «جارٍ تجهيز التقرير…» and is filled when the rows are in, closed on a failure; both buttons are busy while a press prepares and a filter or sort order changed meanwhile builds nothing; «الإجمالي», the summary sheet's total and the printed total row are the sum of the fines listed (collected + owed under «الكل», owed under «غير محصّل», collected under «محصّل»). `FleetViolationsListMeta` gains `totalAmount` beside `outstandingAmount` (additive), computed over the list's own filter, and the footer «إجمالي السائقين» prints it; under the dashboard's owed links (`dset=false`) it is still the dashboard's figure. The company half is unchanged («الاجماليات بتاعت الجدول العربيه اللى خلصت تتطرح من الجدول»). |
 | 2026-12-21 | 1.36 — **Every Fleet screen by the reader's branch** (owner, 2026-12-14: «انا عاوز شاشات الحركة تظهر الداتا على حسب الفرع بتاعه بس … شاشات السيارات شغاله كويس باقى الشاشات لا»; 2026-12-20, with production screenshots of «السائقون» listing every branch's drivers and «المخالفات» every branch's fines under the top bar's «اسيوط» / «طنطا» while «السيارات» showed that branch's cars only: «فى مشكلة فى بعض الشاشات ان ببقى عامل اسيوط مثلا بيجيب باقى الفروع … لاحظ برضو ان اللى فوق دى مش بتظهر غير اللى مفتوحله اكتر من فرع يعنى المفروض الداتا فى كل شاشات الحركة تظهر على حسب فرعه اتوماتيك»; no new entity, endpoint, permission, event, setting or migration, no data changed). §7 gains «Every Fleet screen by the reader's branch», the decisions A1–A8 as built: every Fleet route reads and writes inside the branches its own key reaches — a CAR record by its car's branch today (a driver fine by `homeVehicleId ?? vehicleId`), a DRV record by the driver's HR branch, a CARD record by its current car's branch — through one helper, `apps/api/src/modules/fleet/fleet-reach.ts`, and no Fleet controller calls `scopeSelector(` any more. The top-bar branch narrows every board and write as it narrowed «السيارات» (A4). An id outside the reach answers 404 with a missing id's body, a «الفرع» outside it an empty page, a car filed outside it 400 `OUT_OF_REACH`, and a driver write asks the driver's reach before it looks him up, so another branch's employee and an unknown id answer alike (A3). Rows with no branch and the company-wide tools (the custody fund and memos, licence expenses, the fuel-sheet reconcile, the card-number repair, the go-live log) answer organization-wide holders only, 403 otherwise (A2). A department grant counts as its whole branch, and a branch role keeps its home branch beside a department copy (A6). `/fleet/people` names every driver and sends the phone, address, governorate and hire date inside the reach only (A5). The dashboard counts every card over the narrowest reach of the reader's dashboard keys; an `own` reader's cards are empty, and a branch-level holder gets no custody-fund or licence-spend section. A route census spec lists all 187 Fleet routes — 117 CONFINED, 38 ORG_ONLY, 32 NO_BRANCH, each with its reason — and proves each of its checks against counter-examples; two integration matrices (reads, writes) run five readers, and the top bar, over fixtures in two branches. Web (A7): the «الفرع» filter on the 12 boards offers only the reader's branches and hides for one; the driver pickers offer his branches' drivers; the vehicle form offers the branches the create / edit key reaches; `RequireOrgWide` closes the 15 company-wide routes to anyone not organization-wide. §7's rows for «الرئيسية», «السيارات» and «السائقون», the `/fleet/people` note and the data-scope paragraph now say so. Built on 1.34 and 1.35: `PATCH /fleet/settings/values` is NO_BRANCH (the screen's own key at any scope), and «المخالفات»' two sums, `meta.totalAmount` and `meta.outstandingAmount`, are taken over the page's confined filter, so a branch holder's «إجمالي السائقين» adds his branch's fines only. The menu (2026-12-21): «العهدة», «مصروفات العهدة», «مصروفات التراخيص» and «مطابقة أرصدة الكروت» are listed only to an organization-wide holder of their key — `FLEET_ORG_WIDE_SCREENS`, declared as the Fleet manifest's new `orgWideScreens` and honoured by the platform's navigation resolver, no Fleet name in platform code. Known limits recorded: the browser knows one reach per account; a sub-page of a company-wide screen opened by an old link still shows the forbidden page. After review (2026-12-21): the dashboard's «مطابقة أرصدة الكروت» links (quick links, fuel-sheet card) and the custody period's «مصروفات العهدة» link ask the organization-wide grant, the writes inside the company-wide tools ask their second key organization-wide as their routes do, and «إنذارات الصيانة»' «الفرع» offers the union of its two keys' reach. |
+| 2026-12-21 | 1.37 — **«المخالفات» for a branch user: only the «مجهول» drivers' fines, and «حدد السائق»** (owner, 2026-12-14, decisions B1–B6: «مخالفات السائقين المجهول بس او اللى كان مجهول وهو عدله وميقدرش يعمل اى اكشن غير انه يغير اسمه السواق من مجهول لاى اسم», the drivers to pick his branch's only, and «أيوه اديها» for the branch users he named; owner, 2026-12-21, on a picture of the screen as a one-branch user: «اولا انا مش عاوز المبلغ يكون تحت الفلاتر يكونوا كلهم صف واحد. ثانيا انا مخالفات السيارات متظهرش لو ليه فرع او فرعين لازم اللى تظهر عند يكون الشركة كلها + مخالفات السواقيين اللى هتظهر على حسب المخالفة على عربيه معها فى الفرع ولا لا ولما يظهر السواقيين يظهر اللى مجهول بس وهو يعين عليه سواق», then «متغيرش شكل نوع المخالفات دى ف الجدول سيبها زى ما هى» and «وخلى شكل الفلاتر زى ما هى»). §7 gains «المخالفات» for a branch user. New key `fleetViolation.nameDriver` («تحديد سائق المخالفة المجهولة»). FULL mode (both halves, as before) is for an organization-wide holder of `fleetViolation.view` only; anyone else who opens the page — the view at a branch or department, or `nameDriver` alone — gets the NARROW screen: the drivers' half alone at full width, read-only, with a «الحالة» column and no totals, print, Excel, counting bar or other action, listing only the drivers' fines on his cars (`homeVehicleId ?? vehicleId`) that are «مجهول» (`isUnknownFleetDriver`; «اسم غير مربوط» is not) or that he named («حددته أنت»). The server forces those rows whatever the query asks (`GET /fleet/violations` on `authorizeAny(view, nameDriver)`), and every other violations route — the statement board and nine writes — is organization-wide only (`fleetOrgWideOnly`). New `PATCH /fleet/violations/:id/driver` names an «مجهول» fine's driver once, from the drivers of its car's branch (current or departed): 404 outside the reach or on a company row, 409 once named (decided at write time), 400 `DRIVER_OUTSIDE_BRANCH`; old-book and collected fines can be named; audited; signalled to the car's branch (`fleet.violationNaming` and `fleet.violation`). New `GET /fleet/violations/:id/driver-choices`. Two stored fields, `driverNamedBy` and `driverNamedAt` (§2.9; no backfill; a full edit that changes the driver clears them). The census: 189 routes — 109 CONFINED, 48 ORG_ONLY, 32 NO_BRANCH. Web callers that would now meet a 403 are hidden for a branch reader (the vehicle record's count, the driver profile's notes); the Fleet dashboard is unchanged. The drivers' filter bar keeps its look: one row at 1920×1080 side by side and when the half is alone (measured), still two lines side by side with a period chip. A one-off boot step, `go-live:violation-name-driver-grants:v1`, gives the key to the one branch role that reads the odometer; it holds and changes nothing when more than one role matches, does nothing when none does, records counts only and is audited under the seeding admin (`docs/09-guides/railway-deployment.md` §4b). |

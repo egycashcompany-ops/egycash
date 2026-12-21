@@ -97,8 +97,6 @@ const CONFINED: Census = {
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
   'DELETE /fleet/vehicles/:id/license-image':
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
-  'DELETE /fleet/violations/:id':
-    "CAR · a write: 404 unless its car's branch today is in the write key's reach",
   'GET /fleet/accidents': "CAR · a list / summary narrowed by its car's branch today",
   'GET /fleet/accidents/car-balances':
     "CAR · a projection / picker filtered by its car's branch today",
@@ -164,8 +162,10 @@ const CONFINED: Census = {
   'GET /fleet/vehicles/:id': "CAR · one record: 404 unless its car's branch today is in reach",
   'GET /fleet/vehicles/:id/license-image':
     "CAR · one record: 404 unless its car's branch today is in reach",
-  'GET /fleet/violations': "CAR · a list / summary narrowed by its car's branch today",
-  'GET /fleet/violations/rollup': "CAR · a list / summary narrowed by its car's branch today",
+  'GET /fleet/violations':
+    "LIST · organization-wide view: every row; any other reader: the «مجهول» drivers' fines on his cars and the ones he named (R2, R3)",
+  'GET /fleet/violations/:id/driver-choices':
+    "CAR · 404 unless the fine's car (home first) is in the nameDriver key's reach; the drivers of that car's branch",
   'PATCH /fleet/accidents/:id':
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
   'PATCH /fleet/availability/:id':
@@ -192,14 +192,8 @@ const CONFINED: Census = {
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
   'PATCH /fleet/vehicles/:id':
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
-  'PATCH /fleet/violations/:id':
-    "CAR · a write: 404 unless its car's branch today is in the write key's reach",
-  'PATCH /fleet/violations/:id/collected':
-    "CAR · a write: 404 unless its car's branch today is in the write key's reach",
-  'PATCH /fleet/violations/collected':
-    "CAR · a write: 404 unless its car's branch today is in the write key's reach",
-  'PATCH /fleet/violations/move':
-    "CAR · a write: 404 unless its car's branch today is in the write key's reach",
+  'PATCH /fleet/violations/:id/driver':
+    "CAR · a write: 404 unless the fine's car (home first) is in the nameDriver key's reach",
   'POST /fleet/accidents':
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
   'POST /fleet/accidents/:id/status':
@@ -256,15 +250,11 @@ const CONFINED: Census = {
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
   'POST /fleet/vehicles/:id/status':
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
-  'POST /fleet/violations/driver':
-    "CAR · a write: 404 unless its car's branch today is in the write key's reach",
-  'POST /fleet/violations/driver/batch':
-    "CAR · a write: 404 unless its car's branch today is in the write key's reach",
-  'POST /fleet/violations/vehicle':
-    "CAR · a write: 404 unless its car's branch today is in the write key's reach",
-  'PUT /fleet/violations/grievance':
-    "CAR · a write: 404 unless its car's branch today is in the write key's reach",
 };
+
+// «ميقدرش يعمل اى اكشن غير انه يغير اسمه السواق» (owner, 2026-12-14 and 2026-12-21, R4).
+const VIOLATIONS_ORG =
+  'ORG · the violations ledger, its totals and every write on it are company-wide; a branch user only names unknown drivers (owner, 2026-12-21, R4)';
 
 const ORG_ONLY: Census = {
   'DELETE /fleet/custody/fund/operations/:id':
@@ -273,6 +263,7 @@ const ORG_ONLY: Census = {
     "ORG · the custody fund, its memos and movements span every branch's cars (A2)",
   'DELETE /fleet/license-expenses/:id':
     'ORG · a licence-expense memo covers several cars of several branches (A2)',
+  'DELETE /fleet/violations/:id': VIOLATIONS_ORG,
   'GET /fleet/custody/dashboard':
     "ORG · the custody fund, its memos and movements span every branch's cars (A2)",
   'GET /fleet/custody/fund/deleted':
@@ -313,10 +304,15 @@ const ORG_ONLY: Census = {
     'ORG · a licence-expense memo covers several cars of several branches (A2)',
   'GET /fleet/license-expenses/summary':
     'ORG · a licence-expense memo covers several cars of several branches (A2)',
+  'GET /fleet/violations/rollup': VIOLATIONS_ORG,
   'PATCH /fleet/custody/memos/:id':
     "ORG · the custody fund, its memos and movements span every branch's cars (A2)",
   'PATCH /fleet/license-expenses/:id':
     'ORG · a licence-expense memo covers several cars of several branches (A2)',
+  'PATCH /fleet/violations/:id': VIOLATIONS_ORG,
+  'PATCH /fleet/violations/:id/collected': VIOLATIONS_ORG,
+  'PATCH /fleet/violations/collected': VIOLATIONS_ORG,
+  'PATCH /fleet/violations/move': VIOLATIONS_ORG,
   'POST /fleet/custody/fund/charge':
     "ORG · the custody fund, its memos and movements span every branch's cars (A2)",
   'POST /fleet/custody/fund/operations/:id/cancel':
@@ -340,6 +336,10 @@ const ORG_ONLY: Census = {
     "ORG · the company's fuel sheet covers every card (A2)",
   'POST /fleet/license-expenses':
     'ORG · a licence-expense memo covers several cars of several branches (A2)',
+  'POST /fleet/violations/driver': VIOLATIONS_ORG,
+  'POST /fleet/violations/driver/batch': VIOLATIONS_ORG,
+  'POST /fleet/violations/vehicle': VIOLATIONS_ORG,
+  'PUT /fleet/violations/grievance': VIOLATIONS_ORG,
 };
 
 const NO_BRANCH: Census = {
@@ -543,8 +543,8 @@ const LISTS: readonly Census[] = [CONFINED, ORG_ONLY, NO_BRANCH];
 const ROUTES = MOUNTED.map((r) => r.route);
 
 describe('the Fleet route census — every route in exactly one list, each with a reason', () => {
-  it('reads the real routers (187 routes, nested ones included)', () => {
-    expect(MOUNTED.length).toBe(187);
+  it('reads the real routers (189 routes, nested ones included)', () => {
+    expect(MOUNTED.length).toBe(189);
     expect(BY_ROUTE.size, 'no route is mounted twice').toBe(MOUNTED.length);
     expect(BY_ROUTE.has('GET /fleet/fuel-cards/number-repair'), 'a nested router is walked').toBe(
       true,
@@ -568,8 +568,8 @@ describe('the Fleet route census — every route in exactly one list, each with 
     }
   });
 
-  it('counts 117 confined, 38 organization-wide only, 32 with no branch', () => {
-    expect(LISTS.map((list) => Object.keys(list).length)).toEqual([117, 38, 32]);
+  it('counts 109 confined, 48 organization-wide only, 32 with no branch', () => {
+    expect(LISTS.map((list) => Object.keys(list).length)).toEqual([109, 48, 32]);
   });
 });
 

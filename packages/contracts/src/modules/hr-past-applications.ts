@@ -7,7 +7,7 @@
 // becomes a certain one only when a person confirms it. Two ECMS applications carrying the same
 // national ID are certain without anybody saying so.
 import { z } from 'zod';
-import { utf16Max } from '../common/zod-compat.js';
+import { firstCheckedOption, utf16Max, validBeforeTransform } from '../common/zod-compat.js';
 import {
   PaginationQuerySchema,
   listQuery,
@@ -81,7 +81,9 @@ export const PastApplicationsImportFormSchema = z
   .object({
     examinedOn: z
       .union([PastDaySchema, z.literal('')])
+      .check(firstCheckedOption())
       .optional()
+      .check(validBeforeTransform())
       .transform((day) => (day === undefined || day === '' ? null : day))
       .refine(
         (day) => day === null || day <= new Date().toISOString().slice(0, 10),

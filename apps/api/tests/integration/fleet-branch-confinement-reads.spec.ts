@@ -517,7 +517,7 @@ describe("a notice on A's car naming B's driver does not lend B's licence scan",
 // ── The owner's production report (2026-12-20), pinned ─────────────────────────────────────────
 
 describe('«ببقى عامل اسيوط مثلا بيجيب باقى الفروع» — «السائقون» and «المخالفات» show one branch', () => {
-  // «السائقون» lists 294 drivers of every branch with the top bar on one branch; «المخالفات» every
+  // «السائقون» lists the drivers of every branch with the top bar on one branch; «المخالفات» every
   // branch's fines — while «السيارات» showed that branch's cars only. A one-branch reader has no
   // top bar at all and must see his branch only, automatically.
   const ids = async (actor: Actor, path: string, query: Query = {}, active?: string) =>

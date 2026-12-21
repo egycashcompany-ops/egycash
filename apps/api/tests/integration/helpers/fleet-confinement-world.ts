@@ -396,7 +396,7 @@ export const buildConfinementWorld = async (): Promise<ConfinementWorld> => {
               nationalId: nextNationalId(),
               nationality: 'Egyptian',
             },
-            contact: { primaryPhone: `015${String(60_000_000 + counter).padStart(8, '0')}` },
+            contact: { primaryPhone: `0100000${String(counter).padStart(4, '0')}` },
             experience: [],
             drivingLicenses: [],
             certifications: [],

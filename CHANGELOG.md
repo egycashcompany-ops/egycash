@@ -544,6 +544,11 @@ its entry here in the same PR.
   - **Company-wide tools** (the custody fund and its memos, licence expenses, the fuel-sheet
     reconcile and card-number repair, the go-live log) open only to people who hold their keys for
     the whole company; anyone else gets 403, and the web shows the forbidden page.
+  - **The menu hides them too:** «العهدة», «مصروفات العهدة», «مصروفات التراخيص» and «مطابقة أرصدة
+    الكروت» are listed only to people who hold their key for the whole company — a branch or
+    department holder no longer meets an entry that opens onto a refusal. A module now declares
+    such rows in its manifest (`orgWideScreens`), and `GET /platform/me/applications` lists a
+    declared row only to an organization-wide holder of the keys that open it.
   - **`/fleet/people`** still names every driver, so another branch's driver on one's rows keeps
     his name; his phone, address, governorate and hire date are sent only inside the reach.
   - **Web:** the «الفرع» filter on the 12 boards offers only the reader's branches and is hidden for

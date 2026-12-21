@@ -11,6 +11,13 @@ its entry here in the same PR.
 
 ### Changed
 
+- **HR: a status officers' group offers only what the chosen branches have** (owner, 2026-12-21).
+  «كل حاجه تكون موجوده للفرع المختار بس ولو حطيت اكتر من فرع تظهر اللي موجوده فالافرع دي بس». In
+  «مسؤولو المواقف», once branches are chosen, «الإدارات» and «الأقسام» offer only those branches'
+  departments and sections, and «الوظائف» only the jobs the org chart places in them or that somebody
+  there holds. A pick already made stays ticked in sight. New `GET
+  /hr/attendance/status-officers/job-holdings`.
+  [attendance-status-officers-design.md §4.9](docs/12-planning/attendance-status-officers-design.md).
 - **HR: «قدّم من قبل» filter on the applicants list** (owner, 2026-12-21). Shows only who applied
   before (in ECMS or on the old sheet), who was rejected before, or who is only a possible match
   waiting for HR — the same rules as the mark on a row; the export follows it too.

@@ -25,9 +25,10 @@ type IdParam = { id: string };
 export const listViolations = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, ListFleetViolationsQuery>(req);
   // The codes for the cars ON this page, in one read — a row kept from the old book for a car
-  // the registry never had carries its own code and needs no lookup. The page block carries the
-  // owed amount over the WHOLE filter beside it (D03): the drivers' footer prints that.
-  const { items, meta } = await fleetViolationService.listWithOutstanding(query);
+  // the registry never had carries its own code and needs no lookup. The page block carries two
+  // sums over the WHOLE filter beside it: every listed fine's amount, which the drivers' footer
+  // prints (rev 1.35), and the owed part of it (D03).
+  const { items, meta } = await fleetViolationService.listWithAmounts(query);
   const codes = await fleetVehicleRepository.codesByIds(vehicleIdsOf(items));
   ok<FleetViolationDto[], FleetViolationsListMeta>(
     res,

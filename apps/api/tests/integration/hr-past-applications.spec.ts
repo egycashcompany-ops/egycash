@@ -492,3 +492,33 @@ describe('somebody ECMS rejected applies again', () => {
     expect((await get(`${BASE}/applicants/${first.id}`, readerToken)).status).toBe(404);
   });
 });
+
+describe('the applicants list, filtered by «قدّم من قبل»', () => {
+  it('finds who applied before, who was rejected, and who only may be the same person', async () => {
+    const nationalId = nextNationalId();
+    const first = await register('عماد شوقي رأفت نصر', { nationalId });
+    await decideScreening(first.id, { outcome: 'rejected', reason: 'سبب' });
+    const back = await register('عماد شوقي رأفت', { nationalId });
+    const hired = await register('رامي عبد الله شكري منير');
+    const newcomer = await register('حازم توفيق جمال صفوت');
+
+    const ids = async (filter: string): Promise<string[]> =>
+      data<ApplicantDto[]>(
+        await get(`/api/v1/hr/applicants?appliedBefore=${filter}&pageSize=100`),
+      ).map((a) => a.id);
+    const any = await ids('any');
+    expect(any).toEqual(expect.arrayContaining([back.id, hired.id]));
+    expect(any).not.toContain(first.id);
+    expect(any).not.toContain(newcomer.id);
+
+    const rejected = await ids('rejected');
+    expect(rejected).toContain(back.id);
+    expect(rejected).not.toContain(hired.id);
+
+    const possible = await ids('possible');
+    expect(possible).toContain(hired.id);
+    expect(possible).not.toContain(back.id);
+
+    expect((await get('/api/v1/hr/applicants?appliedBefore=maybe')).status).toBe(400);
+  });
+});

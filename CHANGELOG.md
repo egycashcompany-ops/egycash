@@ -11,6 +11,9 @@ its entry here in the same PR.
 
 ### Changed
 
+- **HR: «قدّم من قبل» filter on the applicants list** (owner, 2026-12-21). Shows only who applied
+  before (in ECMS or on the old sheet), who was rejected before, or who is only a possible match
+  waiting for HR — the same rules as the mark on a row; the export follows it too.
 - **HR: the job filter follows the department and section filters** (owner, 2026-12-20). «لما اجي مثلا
   اعمل فلتر علي الاداره … فالوظيفه مش بيجبلي الحاجات المقتصره علي الاداره او القسم».
   - **Filters.** With a department chosen, «المسمى الوظيفي» offers the jobs placed under it in the org

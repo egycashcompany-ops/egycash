@@ -15,6 +15,7 @@
 // scope opens it.
 import { Types, type QueryFilter } from 'mongoose';
 import {
+  type AppliedBeforeFilter,
   type ApplicationHistoryDto,
   type ApplicationHistorySummaryDto,
   type DecidePastApplication,
@@ -79,6 +80,39 @@ const matchPeople = (a: Person, b: Person): SystemMatch['matchedBy'] | null => {
 
 const isEarlier = (other: Person, than: Person): boolean =>
   other.createdAt.getTime() < than.createdAt.getTime();
+
+/** The mark on one row: what came before, and how sure. Null when nothing did. */
+const summarize = (person: Person, history: PersonHistory): ApplicationHistorySummaryDto | null => {
+  const earlier = history.system.filter((m) => isEarlier(m.other, person));
+  const all = [
+    ...earlier.map((m) => ({
+      certain: m.matchedBy === 'nationalId',
+      rejected: m.other.status === 'rejected',
+    })),
+    ...history.imported.map((m) => ({
+      certain: m.certain,
+      rejected: m.record.outcome === 'rejected',
+    })),
+  ];
+  if (all.length === 0) return null;
+  const rejections = all.filter((m) => m.rejected);
+  return {
+    applicantId: String(person._id),
+    count: all.length,
+    certain: all.some((m) => m.certain),
+    rejected:
+      rejections.length === 0 ? null : rejections.some((m) => m.certain) ? 'certain' : 'possible',
+  };
+};
+
+const FITS: Record<AppliedBeforeFilter, (mark: ApplicationHistorySummaryDto) => boolean> = {
+  any: () => true,
+  rejected: (mark) => mark.rejected !== null,
+  possible: (mark) => !mark.certain,
+};
+
+/** People read at a time while a filter is worked out — three reads per batch, as for a page. */
+const BATCH = 500;
 
 class ApplicationHistoryService {
   /** Both halves for a page of applicants, in three reads whatever the size of the page. */
@@ -201,34 +235,68 @@ class ApplicationHistoryService {
     const histories = await this.collect(people);
     return people.flatMap((person): ApplicationHistorySummaryDto[] => {
       const history = histories.get(String(person._id));
-      if (history === undefined) return [];
-      const earlier = history.system.filter((m) => isEarlier(m.other, person));
-      const all = [
-        ...earlier.map((m) => ({
-          certain: m.matchedBy === 'nationalId',
-          rejected: m.other.status === 'rejected',
-        })),
-        ...history.imported.map((m) => ({
-          certain: m.certain,
-          rejected: m.record.outcome === 'rejected',
-        })),
-      ];
-      if (all.length === 0) return [];
-      const rejections = all.filter((m) => m.rejected);
-      return [
-        {
-          applicantId: String(person._id),
-          count: all.length,
-          certain: all.some((m) => m.certain),
-          rejected:
-            rejections.length === 0
-              ? null
-              : rejections.some((m) => m.certain)
-                ? 'certain'
-                : 'possible',
-        },
-      ];
+      const mark = history === undefined ? null : summarize(person, history);
+      return mark === null ? [] : [mark];
     });
+  }
+
+  /**
+   * Every applicant whose mark fits `filter` — for the list's «قدّم من قبل» filter. Only those who
+   * could match anything are read: a national ID or phone another applicant also carries, a name
+   * the old sheets hold, or a row HR already tied to them. The list applies the reader's scope.
+   */
+  async matchingIds(filter: AppliedBeforeFilter): Promise<Types.ObjectId[]> {
+    const shared = (field: string) =>
+      ApplicantModel.aggregate<{ _id: string }>([
+        { $match: { isDeleted: false, [field]: { $nin: [null, ''] } } },
+        { $group: { _id: `$${field}`, n: { $sum: 1 } } },
+        { $match: { n: { $gt: 1 } } },
+        { $project: { _id: 1 } },
+      ]).exec();
+    const [ids, phones, keys, confirmed, names] = await Promise.all([
+      shared('nationalId'),
+      shared('contact.primaryPhone'),
+      pastApplicationRepository.lookupKeys(),
+      pastApplicationRepository.confirmedApplicantIds(),
+      ApplicantModel.find({ isDeleted: false }, { fullNameAr: 1 })
+        .lean<Pick<ApplicantDoc, '_id' | 'fullNameAr'>[]>()
+        .exec(),
+    ]);
+    const candidates = new Set<string>(confirmed.map(String));
+    names.forEach((a) => {
+      if (keys.has(nameLookupKey(a.fullNameAr))) candidates.add(String(a._id));
+    });
+    const sharing = await ApplicantModel.find(
+      {
+        isDeleted: false,
+        $or: [
+          { nationalId: { $in: ids.map((g) => g._id) } },
+          { 'contact.primaryPhone': { $in: phones.map((g) => g._id) } },
+        ],
+      },
+      { _id: 1 },
+    )
+      .lean<Pick<ApplicantDoc, '_id'>[]>()
+      .exec();
+    sharing.forEach((a) => candidates.add(String(a._id)));
+
+    const all = [...candidates].map((id) => new Types.ObjectId(id));
+    const fits: Types.ObjectId[] = [];
+    for (let at = 0; at < all.length; at += BATCH) {
+      const people = await ApplicantModel.find(
+        { _id: { $in: all.slice(at, at + BATCH) }, isDeleted: false },
+        PERSON_FIELDS,
+      )
+        .lean<Person[]>()
+        .exec();
+      const histories = await this.collect(people);
+      people.forEach((person) => {
+        const history = histories.get(String(person._id));
+        const mark = history === undefined ? null : summarize(person, history);
+        if (mark !== null && FITS[filter](mark)) fits.push(person._id);
+      });
+    }
+    return fits;
   }
 
   async decide(

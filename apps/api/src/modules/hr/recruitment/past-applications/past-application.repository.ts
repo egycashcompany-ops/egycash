@@ -49,6 +49,22 @@ class PastApplicationRepository extends BaseRepository<PastApplicationDoc> {
   }
 
   /** SYSTEM: every row sharing a lookup key, whatever branch it names. */
+  /** Every name the old sheets hold, as lookup keys. */
+  async lookupKeys(): Promise<Set<string>> {
+    const keys = await this.model.distinct('nameLookupKey', { isDeleted: false }).exec();
+    return new Set(keys.filter((key): key is string => typeof key === 'string' && key !== ''));
+  }
+
+  /** The applicants HR has said are the person behind some row. */
+  async confirmedApplicantIds(): Promise<Types.ObjectId[]> {
+    return this.model
+      .distinct('decisions.applicantId', {
+        isDeleted: false,
+        decisions: { $elemMatch: { samePerson: true } },
+      })
+      .exec() as Promise<Types.ObjectId[]>;
+  }
+
   async findByLookupKeys(keys: readonly string[]): Promise<PastApplicationDoc[]> {
     const wanted = [...new Set(keys)].filter((key) => key !== '');
     if (wanted.length === 0) return [];

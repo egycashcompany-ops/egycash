@@ -161,6 +161,15 @@ describe('the list is the choices endpoint’s, by name and code', () => {
     expect(markup).toContain('2026/02/01');
   });
 
+  it('gives the choosing step the tall body, so a list of seven drivers or more is not cut', () => {
+    // From seven choices the list is the searchable one, opened inside the body: the short body
+    // (70% of the screen, scrolled) cut it to a single name. The confirm step is one sentence.
+    expect(view()).toContain('min-h-[65vh]');
+    const confirm = view({ step: 'confirm', picked: E1 });
+    expect(confirm).not.toContain('min-h-[65vh]');
+    expect(confirm).toContain('max-h-[70vh]');
+  });
+
   it('opens «التالي» once a driver is picked', () => {
     expect(tagOf(view({ picked: E1 }), 'data-name-driver-next')).not.toContain('disabled=""');
   });

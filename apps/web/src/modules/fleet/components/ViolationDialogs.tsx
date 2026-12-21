@@ -654,6 +654,10 @@ export const NameDriverDialogView = ({
       open={violation !== null}
       onClose={onClose}
       size="sm"
+      // The list of drivers opens INSIDE the body; from seven drivers it is the searchable list,
+      // taller than this short body, which cut it to one name. The choosing step gets the tall
+      // body; the confirm step is a sentence and keeps the short one.
+      tall={step === 'choose'}
       // A pick is half a decision: a stray click outside must not throw it away.
       dismissOnOutsideClick={false}
       title={t('fleet.violations.nameDriver.title')}

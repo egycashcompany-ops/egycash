@@ -1,5 +1,5 @@
 // What the group editor's lists offer once branches are chosen: what those branches have, and
-// nothing from the others (design §4.1).
+// nothing from the others (design §4.9).
 //
 // «كل حاجه تكون موجوده للفرع المختار بس ولو حطيت اكتر من فرع تظهر اللي موجوده فالافرع دي بس مسجبش
 // بقيت الافرع». A department or section is offered when a chosen branch has a copy of it. A job is
@@ -89,7 +89,9 @@ export const sectionChoicesAt = (
 
 /**
  * The jobs a group can be narrowed to. With no branch chosen, the jobs placed under the chosen
- * departments and sections (`jobTitlesIn`), as before.
+ * departments and sections (`jobTitlesIn`), as before — and the same while the holdings are not
+ * read yet (`null`: loading, or the read failed), rather than a branch's list missing the jobs only
+ * its people hold.
  *
  * With branches chosen, the jobs those branches have at the level chosen: of the chosen sections;
  * else of the chosen departments; else of the branches themselves. A department's jobs are the ones
@@ -102,11 +104,11 @@ export const sectionChoicesAt = (
 export const jobTitlesAt = <J extends PlacedJob>(
   jobs: readonly J[],
   units: { departments: readonly OrgUnitOptionDto[]; sections: readonly OrgUnitOptionDto[] },
-  holdings: readonly StatusOfficerJobHoldingDto[],
+  holdings: readonly StatusOfficerJobHoldingDto[] | null,
   sel: BranchSelection,
   picked: readonly string[],
 ): J[] => {
-  if (sel.branchIds.length === 0) {
+  if (sel.branchIds.length === 0 || holdings === null) {
     return jobTitlesIn(
       jobs,
       { departmentKeys: [...sel.departmentKeys], sectionKeys: [...sel.sectionKeys] },
@@ -116,6 +118,16 @@ export const jobTitlesAt = <J extends PlacedJob>(
   const branches = new Set(sel.branchIds);
   const departments = units.departments.filter((d) => inBranches(d, branches));
   const sections = sectionsUnder(units.sections, departments);
+  // A chosen section is looked for under the chosen departments only: two sections never linked to
+  // the company list fold by name, and another department's «الصيانة» is not one the group reaches.
+  const chosenDepartments = new Set(sel.departmentKeys);
+  const chosenSections =
+    chosenDepartments.size === 0
+      ? sections
+      : sectionsUnder(
+          units.sections,
+          departments.filter((d) => chosenDepartments.has(groupKeyOf(d))),
+        );
 
   const heldIn = (field: 'departmentId' | 'sectionId', unitId: string): string[] =>
     holdings.filter((h) => h[field] === unitId).map((h) => h.jobTitleId);
@@ -168,7 +180,7 @@ export const jobTitlesAt = <J extends PlacedJob>(
   };
 
   const allowed =
-    jobsOfKeys(sel.sectionKeys, sections, jobsOfSection) ??
+    jobsOfKeys(sel.sectionKeys, chosenSections, jobsOfSection) ??
     jobsOfKeys(sel.departmentKeys, departments, jobsOfDepartment) ??
     new Set([
       ...departments.flatMap(jobsOfDepartment),

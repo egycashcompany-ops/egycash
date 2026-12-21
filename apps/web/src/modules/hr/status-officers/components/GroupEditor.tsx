@@ -105,8 +105,11 @@ export interface UnitOptions {
   departments: OrgUnitOptionDto[];
   sections: OrgUnitOptionDto[];
   jobTitles: JobTitleOptionDto[];
-  /** Where employed people hold each job: a branch's jobs include the ones held there. */
-  jobHoldings: StatusOfficerJobHoldingDto[];
+  /**
+   * Where employed people hold each job: a branch's jobs include the ones held there. `null` until
+   * read (loading, or the read failed): the job list is then not narrowed by branch.
+   */
+  jobHoldings: StatusOfficerJobHoldingDto[] | null;
 }
 
 /** The folded choices whose copies the stored ids name. */

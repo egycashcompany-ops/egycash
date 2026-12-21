@@ -1,4 +1,4 @@
-// The group editor's lists once branches are chosen (`lib/branch-lists.ts`, design §4.1):
+// The group editor's lists once branches are chosen (`lib/branch-lists.ts`, design §4.9):
 // «كل حاجه تكون موجوده للفرع المختار بس ولو حطيت اكتر من فرع تظهر اللي موجوده فالافرع دي بس».
 //
 // Three invented branches. Cairo has «الحركة» with «الصيانة» only, «الأمن» and «إدارة العمليات»;
@@ -193,5 +193,46 @@ describe('a pick already made', () => {
       ),
     ).toEqual(['التشغيل', 'الصيانة']);
     expect(jobsAt([MAADI], [], [], ['treasurer'])).toEqual(['guard', 'supervisor', 'treasurer']);
+  });
+});
+
+describe('a job list that cannot be read wrong', () => {
+  it('is narrowed as with no branch until the holdings are read', () => {
+    const unread = (departmentKeys: string[]): string[] =>
+      jobTitlesAt(
+        jobs,
+        { departments, sections },
+        null,
+        { branchIds: [CAIRO], departmentKeys, sectionKeys: [] },
+        [],
+      ).map((j) => j.id);
+    expect(unread([])).toEqual(jobs.map((j) => j.id));
+    expect(unread(['catalog:mov'])).toEqual(['driver', 'mechanic', 'coordinator']);
+  });
+
+  it('looks for a chosen section under the chosen departments only', () => {
+    // Two «الصيانة» never linked to the company list, in Cairo's «الحركة» and «الأمن»: one key.
+    const moreSections = [
+      ...sections,
+      unit('c-mnt-u', 'الورشة', 'c-mov', null),
+      unit('c-sec-mnt-u', 'الورشة', 'c-sec', null),
+    ];
+    const held: StatusOfficerJobHoldingDto[] = [
+      {
+        branchId: CAIRO,
+        departmentId: 'c-sec',
+        sectionId: 'c-sec-mnt-u',
+        jobTitleId: 'accountant',
+      },
+    ];
+    const picked = jobTitlesAt(
+      jobs,
+      { departments, sections: moreSections },
+      held,
+      { branchIds: [CAIRO], departmentKeys: ['catalog:mov'], sectionKeys: ['name:الورشة'] },
+      [],
+    ).map((j) => j.id);
+    // Nobody in «الحركة»'s «الورشة» holds a job, nothing is placed there: «الحركة» decides.
+    expect(picked).toEqual(['driver', 'mechanic']);
   });
 });

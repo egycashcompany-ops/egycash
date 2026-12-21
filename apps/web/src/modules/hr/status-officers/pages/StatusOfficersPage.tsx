@@ -104,11 +104,11 @@ export const StatusOfficersPage = (): JSX.Element => {
     queryKey: ['org', 'job-titles'],
     queryFn: () => get<JobTitleOptionDto[]>('/platform/job-titles/options'),
   });
-  // Read only while a group is being written: the editor's job list for the chosen branches.
+  // The editor's job list for the chosen branches; read with the other lists, so it is there when a
+  // group is opened.
   const jobHoldings = useQuery({
     queryKey: statusOfficerKeys.jobHoldings,
     queryFn: listStatusOfficerJobHoldings,
-    enabled: editing !== null,
   });
 
   const refresh = (): void => {
@@ -314,7 +314,7 @@ export const StatusOfficersPage = (): JSX.Element => {
               departments: departments.data ?? [],
               sections: sections.data ?? [],
               jobTitles: jobTitles.data ?? [],
-              jobHoldings: jobHoldings.data ?? [],
+              jobHoldings: jobHoldings.data ?? null,
             }}
             onChange={(draft) => setEditing({ group: editing.group, draft })}
           />

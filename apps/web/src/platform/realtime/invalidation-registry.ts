@@ -134,6 +134,8 @@ const recruitmentPipeline: readonly KeyPrefix[] = [
   ['hr', 'applicants'],
   ['hr', 'recruitmentStageCounts'],
   ['hr', 'recruitmentTimeline'],
+  // «applied before»: somebody's decision today is another application's history.
+  ['hr', 'pastApplications', 'people'],
 ];
 
 export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]>> = {
@@ -485,6 +487,7 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['hr', 'applicant-sources'],
     ['hr', 'applicants'],
   ],
+  'hr.pastApplication': [['hr', 'pastApplications']],
   'hr.recruitmentForm': [['hr', 'recruitment-form']],
   'hr.screening': [['hr', 'screenings'], ...recruitmentPipeline],
   'hr.interview': [['hr', 'interviews'], ...recruitmentPipeline],

@@ -10,6 +10,7 @@ import { RecruitmentLayout } from './RecruitmentLayout';
 import { ApplicantsListPage } from './applicants/pages/ApplicantsListPage';
 import { ApplicantDetailPage } from './applicants/pages/ApplicantDetailPage';
 import { ApplicantFormPage } from './applicants/pages/ApplicantFormPage';
+import { PastApplicationsPage } from './past-applications/pages/PastApplicationsPage';
 import { ScreeningQueuePage } from './screening/pages/ScreeningQueuePage';
 import { ScreeningDetailPage } from './screening/pages/ScreeningDetailPage';
 import { InterviewQueuePage } from './interviews/pages/InterviewQueuePage';
@@ -54,6 +55,8 @@ export default function RecruitmentRoutes(): JSX.Element {
               </RequirePermission>
             }
           />
+          {/* The people who applied before ECMS, off the company's own sheet. */}
+          <Route path="past" element={<PastApplicationsPage />} />
           <Route path=":id" element={<ApplicantDetailPage />} />
           <Route
             path=":id/edit"

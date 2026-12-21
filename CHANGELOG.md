@@ -11,6 +11,23 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Recruitment: the people who applied before ECMS, and who is applying again** (owner, 2026-12-20).
+  - **«رفع متقدِّمين سابقين»** on «المتقدِّمون» takes the company's old Excel sheet. It is checked
+    first (what it holds, who in it is already an applicant and at which stage) and saved only on
+    confirmation; the same file uploaded again adds nobody twice. New permission
+    `applicant.importPast`. «المتقدِّمون السابقون» lists them, in `hr_past_applications`.
+  - **Applied before** — the applicants list, the screening queue and the candidate's page say who
+    applied or was rejected before, and at which stage, from the old sheet and from ECMS itself. The
+    same national ID is certain; a same name is «possible» until HR confirms it.
+  - **Each earlier application says why, who and when** — the stage that refused, the reason typed
+    at that stage (the security check's own reason, not a generated one), who decided and the date
+    and time. An old-file row shows its note as the reason and says the file never recorded who or
+    when. The upload window walks through three steps: choose, review, save.
+  - **The day a sheet was examined** is typed beside the file and put on everybody in it; the list
+    shows it and filters by it. Each earlier application is one line with «عرض التفاصيل», which
+    opens everything about it — the reason, who, when, every phase — in a side panel; so does a
+    row of «المتقدِّمون السابقون».
+
 - **Fleet: «إعدادات الحركة» saves with the screen's own key, and «السنة» on the drivers'
   violations** (owner, 2026-12-20).
   - **«إعدادات الحركة»** — whoever holds the screen's key, «إدارة قواعد الصيانة وأنواع السيارات

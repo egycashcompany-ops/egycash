@@ -176,6 +176,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'hr.notificationRule': { permission: 'notificationRule.view' },
   'hr.applicant': { permission: 'applicant.view' },
   'hr.applicantSource': { permission: 'applicantSource.manage' },
+  // The old applicants' sheet landing: every list that marks «applied before» may change.
+  'hr.pastApplication': { permission: 'applicant.view' },
   'hr.recruitmentForm': { permission: 'recruitmentForm.manage' },
   'hr.screening': { permission: 'screening.view' },
   'hr.interview': { permission: 'interview.view' },

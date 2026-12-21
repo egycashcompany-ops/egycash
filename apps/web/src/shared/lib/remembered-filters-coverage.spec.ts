@@ -181,6 +181,7 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   ['modules/hr/recruitment/applicant-documents/pages/ApplicantDocumentsQueuePage.tsx', ['tab']],
   ['modules/hr/recruitment/applicant-sources/pages/ApplicantSourcesPage.tsx', []],
   ['modules/hr/recruitment/applicants/pages/ApplicantsListPage.tsx', []],
+  ['modules/hr/recruitment/past-applications/pages/PastApplicationsPage.tsx', []],
   ['modules/hr/recruitment/evaluation-batches/pages/EvaluationBatchesPage.tsx', []],
   ['modules/hr/recruitment/evaluations/pages/EvaluationPhaseQueuePage.tsx', []],
   ['modules/hr/recruitment/evaluations/pages/EvaluationQueuePage.tsx', []],

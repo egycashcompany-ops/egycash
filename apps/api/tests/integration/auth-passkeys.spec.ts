@@ -32,6 +32,7 @@ import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
 import { goldPortalAccountService } from '../../src/modules/gold/portal-accounts/portal-account.service';
 import { SoftAuthenticator, type AuthenticationBend } from './helpers/soft-authenticator';
+import { freshCode } from './helpers/totp';
 
 const PASSWORD = 'Str0ng#Pass!';
 let replSet: MongoMemoryReplSet | null = null;
@@ -319,7 +320,7 @@ describe('adding a passkey and signing in with it', () => {
       .post('/api/v1/auth/totp/challenge')
       .send({
         challengeToken: challenge.body.data.challengeToken,
-        code: authenticator.generate(secret),
+        code: await freshCode(secret),
       });
     expect(totp.status).toBe(200);
     const token = totp.body.data.accessToken as string;
@@ -331,7 +332,7 @@ describe('adding a passkey and signing in with it', () => {
     expect(withoutCode.body.error.code).toBe(ErrorCodes.AUTH_TOTP_INVALID);
 
     const device = new SoftAuthenticator();
-    await addPasskey(token, device, { totpCode: authenticator.generate(secret) });
+    await addPasskey(token, device, { totpCode: await freshCode(secret) });
     const { res } = await passkeySignIn(device);
     expect(res.status).toBe(200);
     expect(res.body.data.totpRequired).toBe(false);

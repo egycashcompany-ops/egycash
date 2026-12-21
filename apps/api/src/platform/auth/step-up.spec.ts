@@ -189,37 +189,46 @@ describe.each(STEPS)('the step-up for %s', (step) => {
   });
 
   it('answers the eleventh code guess RATE_LIMITED, in the bucket the sign-in’s TOTP step uses', async () => {
-    const { secret, user } = totpUser();
-    // The same rule and key as `/totp/challenge` (`perSubject('auth-totp', 10, …)`, keyed
-    // `account:<id>`): four guesses spent at the sign-in…
-    expect(TOTP_GUESS_LIMIT).toEqual({ name: 'auth-totp', windowSeconds: 300, max: 10 });
-    for (let i = 0; i < 4; i += 1) {
-      await consumeRateLimit(
-        { name: 'auth-totp', windowSeconds: 300, max: 10 },
-        hashedKey(`account:${String(user._id)}`),
-      );
-    }
-    // …leave six here.
-    for (let i = 0; i < 6; i += 1) {
+    // The clock stands still mid-way through a 30-second step, as in the test above: the right
+    // code made for the other account is still the right one when the (slow) password check is
+    // done. Left running, a code made in the last moments of a step was refused as it turned.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 11, 6, 9, 0, 15));
+    try {
+      const { secret, user } = totpUser();
+      // The same rule and key as `/totp/challenge` (`perSubject('auth-totp', 10, …)`, keyed
+      // `account:<id>`): four guesses spent at the sign-in…
+      expect(TOTP_GUESS_LIMIT).toEqual({ name: 'auth-totp', windowSeconds: 300, max: 10 });
+      for (let i = 0; i < 4; i += 1) {
+        await consumeRateLimit(
+          { name: 'auth-totp', windowSeconds: 300, max: 10 },
+          hashedKey(`account:${String(user._id)}`),
+        );
+      }
+      // …leave six here.
+      for (let i = 0; i < 6; i += 1) {
+        expect(
+          await codeOf(prove(user, { password: PASSWORD, totpCode: wrongCode(secret) }, step)),
+        ).toBe(ErrorCodes.AUTH_TOTP_INVALID);
+      }
       expect(
-        await codeOf(prove(user, { password: PASSWORD, totpCode: wrongCode(secret) }, step)),
-      ).toBe(ErrorCodes.AUTH_TOTP_INVALID);
+        await codeOf(
+          prove(user, { password: PASSWORD, totpCode: authenticator.generate(secret) }, step),
+        ),
+      ).toBe(ErrorCodes.RATE_LIMITED);
+      // Refused before the code is read: no row for the eleventh.
+      expect(totpRows()).toHaveLength(6);
+      // Another account's bucket is its own.
+      const other = totpUser();
+      const receipt = await prove(
+        other.user,
+        { password: PASSWORD, totpCode: authenticator.generate(other.secret) },
+        step,
+      );
+      expect(receipt.userId).toBe(String(other.user._id));
+    } finally {
+      vi.useRealTimers();
     }
-    expect(
-      await codeOf(
-        prove(user, { password: PASSWORD, totpCode: authenticator.generate(secret) }, step),
-      ),
-    ).toBe(ErrorCodes.RATE_LIMITED);
-    // Refused before the code is read: no row for the eleventh.
-    expect(totpRows()).toHaveLength(6);
-    // Another account's bucket is its own.
-    const other = totpUser();
-    const receipt = await prove(
-      other.user,
-      { password: PASSWORD, totpCode: authenticator.generate(other.secret) },
-      step,
-    );
-    expect(receipt.userId).toBe(String(other.user._id));
   });
 
   it('passes the right password on an account without TOTP, ignoring any code, and spends no guess', async () => {

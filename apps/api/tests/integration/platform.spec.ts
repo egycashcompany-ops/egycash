@@ -24,6 +24,7 @@ import { env } from '../../src/infrastructure/config/env';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
 import { type Express } from 'express';
+import { freshCode } from './helpers/totp';
 
 const PASSWORD = 'Str0ng#Pass!';
 let replSet: MongoMemoryReplSet | null = null;
@@ -1160,7 +1161,14 @@ describe('login → permission → scoped data → audit trail', () => {
     // `places` too: where the job hangs in the structure (ADR-038), by catalog id — not its
     // `parentId`, which stays null — so a job filter can follow the department filter beside it.
     // Empty: placed nowhere.
-    expect(Object.keys(one).sort()).toEqual(['catalogId', 'code', 'id', 'name', 'parentId', 'places']);
+    expect(Object.keys(one).sort()).toEqual([
+      'catalogId',
+      'code',
+      'id',
+      'name',
+      'parentId',
+      'places',
+    ]);
     expect((one as Option & { places: unknown[] }).places).toEqual([]);
     expect(one.name.ar).toBe('سائق');
     // Null for a job title specifically: the catalog is flat, with no hierarchy to hang from
@@ -1655,8 +1663,9 @@ describe('the inactivity window is a setting', () => {
   };
 
   const lastUsedAtOf = async (sessionId: string): Promise<number> =>
-    (await SessionModel.findById(sessionId).lean<{ lastUsedAt: Date }>().exec())?.lastUsedAt.getTime() ??
-    Number.NaN;
+    (
+      await SessionModel.findById(sessionId).lean<{ lastUsedAt: Date }>().exec()
+    )?.lastUsedAt.getTime() ?? Number.NaN;
 
   const ageSession = async (sessionId: string, minutes: number): Promise<void> => {
     await SessionModel.updateOne(
@@ -1873,7 +1882,7 @@ describe('TOTP 2FA enforced for privileged accounts (Review R13)', () => {
     // 3. Verify with a live code → login completes, backup codes issued once.
     const verify = await request(app)
       .post('/api/v1/auth/totp/challenge')
-      .send({ challengeToken: enrollToken, code: authenticator.generate(secret) });
+      .send({ challengeToken: enrollToken, code: await freshCode(secret) });
     expect(verify.status).toBe(200);
     const verifyData = (
       verify.body as {
@@ -1896,7 +1905,7 @@ describe('TOTP 2FA enforced for privileged accounts (Review R13)', () => {
 
     const goodCode = await request(app)
       .post('/api/v1/auth/totp/challenge')
-      .send({ challengeToken: challenge, code: authenticator.generate(secret) });
+      .send({ challengeToken: challenge, code: await freshCode(secret) });
     expect(goodCode.status).toBe(200);
 
     // 5. Backup codes are single-use.
@@ -2081,7 +2090,7 @@ describe('rate limiting (API Standards §9)', () => {
       .post('/api/v1/auth/totp/challenge')
       .send({
         challengeToken: colleagueSignIn.body.data?.challengeToken ?? '',
-        code: authenticator.generate(colleagueSecret),
+        code: await freshCode(colleagueSecret),
       });
     expect(colleagueCode.status).toBe(200);
   });

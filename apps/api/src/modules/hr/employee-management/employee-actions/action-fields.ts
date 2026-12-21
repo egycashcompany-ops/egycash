@@ -44,8 +44,12 @@ export const ACTION_AFFECTED_FIELDS: Record<EmployeeActionType, readonly string[
     'employment.jobTitleId',
     'employment.salary',
     'user.placement',
+    // A new appointment branch ends a secondment (operating-branch design O-3).
+    'operatingBranchId',
   ],
   managerChange: ['employment.managerId'],
+  // «تغيير فرع التشغيل».
+  operatingBranchChange: ['operatingBranchId'],
   salaryChange: ['employment.salary', 'employment.allowances', 'employment.benefits'],
 
   // Probation. `probationFail` runs a full exit underneath (a termination), which is why it
@@ -77,7 +81,15 @@ export const ACTION_AFFECTED_FIELDS: Record<EmployeeActionType, readonly string[
 
   // Rehire relinks the offer and may revive the login. It does NOT touch `code`: the same person
   // is returning, so they keep the number — and the code — they were originally issued (ADR-017).
-  rehire: ['jobOfferId', 'employment.jobTitleId', 'hiredAt', 'status', 'user.status'],
+  rehire: [
+    'jobOfferId',
+    'employment.jobTitleId',
+    'hiredAt',
+    'status',
+    'user.status',
+    'branchId',
+    'operatingBranchId',
+  ],
 
   dataCorrection: ['hiredAt'],
 };

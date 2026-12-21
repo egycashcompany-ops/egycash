@@ -2770,7 +2770,14 @@ export const ListFleetViolationsQuerySchema = PaginationQuerySchema.extend({
    * which on a paged board means reading every page.
    */
   collected: booleanQuery().optional(),
-  year: zod3CoercedNumber().check(integer()).min(2000).max(2100).optional(),
+  /**
+   * SEVERAL years, ORed — «عاوز فلتر السنه عند السواقيين كمان»: the drivers' half got the same
+   * «السنة» picker as the company's, and that one has always taken several («٢٠٢٥ جنب ٢٠٢٦»).
+   *
+   * A single year still parses, as a one-item list, so every saved link and every dashboard link
+   * (`dyear`) keeps working. Capped like the rollup's.
+   */
+  year: listQuery(zod3CoercedNumber().check(integer()).min(2000).max(2100), 20),
   /**
    * The FINE's day from (`$gte`), WHOLE days: the server takes the start of this calendar day — an
    * old-book row may be stored off midnight. A company statement carries a year and no day, so a
@@ -2784,15 +2791,25 @@ export const ListFleetViolationsQuerySchema = PaginationQuerySchema.extend({
 export type ListFleetViolationsQuery = z.infer<typeof ListFleetViolationsQuerySchema>;
 
 /**
- * `GET /fleet/violations`'s `meta`: the page block, plus the figure under the drivers' table.
+ * `GET /fleet/violations`'s `meta`: the page block, plus two sums over the WHOLE filter.
  *
- * `outstandingAmount` — the OWED amount (`collected !== true`) over EVERY row the list's filter
- * finds: all pages, under the very filter the list was asked (its `kind` half, dates, set, …), not
- * the loaded page's sum. With no `kind` it spans both halves. The drivers' footer «إجمالي
- * السائقين» prints it, so the footer and the dashboard's «قائمة على السائقين» that opens the list
- * name one figure.
+ * Both are taken over EVERY live row the list's filter finds — all pages, under the very filter
+ * the list was asked (its `kind` half, years, dates, cars, set, «الحالة», …), never the loaded
+ * page's sum. With no `kind` they span both halves.
+ *
+ * `totalAmount` — the amount of every one of those rows, collected or not. The drivers' footer
+ * «إجمالي السائقين» prints it (rev 1.35, «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا
+ * عاملها»): under «الحالة» = الكل it is collected + owed, under «غير محصّل» owed only, under «محصّل»
+ * collected only. The dashboard's «قائمة على السائقين» opens the list with «غير محصّل», so there the
+ * footer still names the dashboard's figure.
+ *
+ * `outstandingAmount` — the OWED part (`collected !== true`) of the same rows (D03). Kept, and
+ * additive beside `totalAmount`, for any reader that wants what is still owed.
  */
-export type FleetViolationsListMeta = PageMeta & { outstandingAmount: number };
+export type FleetViolationsListMeta = PageMeta & {
+  outstandingAmount: number;
+  totalAmount: number;
+};
 
 /** FL-6 additive: the rollup's axis is the YEAR; one vehicle optionally narrows it. */
 export const FleetViolationRollupQuerySchema = z
@@ -3134,6 +3151,29 @@ export const FleetSettingKeys = {
   OdometerMissingReadingDays: 'fleet.odometer.missingReadingDays',
 } as const;
 export type FleetSettingKey = (typeof FleetSettingKeys)[keyof typeof FleetSettingKeys];
+
+const FLEET_SETTING_KEY_LIST = Object.values(FleetSettingKeys) as [
+  FleetSettingKey,
+  ...FleetSettingKey[],
+];
+
+/**
+ * `PATCH /fleet/settings/values` — ONE Fleet setting saved from «إعدادات الحركة».
+ *
+ * «انا عملت دور بالشاشات دى … الشاشات بتتفتح ومش بيعرفوا يعدلوا»: the screen's own key
+ * (`fleetMaintenanceRule.manage`) opens the save, so the platform's `setting.edit` — which opens
+ * EVERY setting in the system — is not needed for these. Only the Fleet keys are accepted, and
+ * only at organization scope, the one scope every Fleet setting is declared with.
+ */
+export const SetFleetSettingSchema = z
+  .object({
+    key: z.enum(FLEET_SETTING_KEY_LIST),
+    scope: z.literal('organization'),
+    // Optional: zod 4 requires an `unknown` key unless it is optional (as `SetSettingSchema`).
+    value: z.unknown().optional(),
+  })
+  .strict();
+export type SetFleetSetting = z.infer<typeof SetFleetSettingSchema>;
 
 // ── Notification template keys (seeded at boot by the module) ───────────────
 

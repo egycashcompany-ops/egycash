@@ -365,6 +365,8 @@ const NO_BRANCH: Census = {
   'GET /fleet/vehicles/default-branch':
     "NO_BRANCH · the reader's own default branch for a new car: no record",
   'PATCH /fleet/catalog-items/:id': 'NO_BRANCH · a catalog: the company-wide vocabulary',
+  'PATCH /fleet/settings/values':
+    "NO_BRANCH · «إعدادات الحركة»'s company-wide values: the screen's own key, at any scope",
   'PATCH /fleet/vehicle-contracts/:id': 'NO_BRANCH · a supply contract delivers cars to any branch',
   'PATCH /fleet/vehicle-contracts/:id/deliveries/:deliveryId':
     'NO_BRANCH · a supply contract delivers cars to any branch',
@@ -539,8 +541,8 @@ const LISTS: readonly Census[] = [CONFINED, ORG_ONLY, NO_BRANCH];
 const ROUTES = MOUNTED.map((r) => r.route);
 
 describe('the Fleet route census — every route in exactly one list, each with a reason', () => {
-  it('reads the real routers (186 routes, nested ones included)', () => {
-    expect(MOUNTED.length).toBe(186);
+  it('reads the real routers (187 routes, nested ones included)', () => {
+    expect(MOUNTED.length).toBe(187);
     expect(BY_ROUTE.size, 'no route is mounted twice').toBe(MOUNTED.length);
     expect(BY_ROUTE.has('GET /fleet/fuel-cards/number-repair'), 'a nested router is walked').toBe(
       true,
@@ -564,8 +566,8 @@ describe('the Fleet route census — every route in exactly one list, each with 
     }
   });
 
-  it('counts 117 confined, 38 organization-wide only, 31 with no branch', () => {
-    expect(LISTS.map((list) => Object.keys(list).length)).toEqual([117, 38, 31]);
+  it('counts 117 confined, 38 organization-wide only, 32 with no branch', () => {
+    expect(LISTS.map((list) => Object.keys(list).length)).toEqual([117, 38, 32]);
   });
 });
 

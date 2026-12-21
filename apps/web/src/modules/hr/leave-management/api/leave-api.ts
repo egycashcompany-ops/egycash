@@ -7,6 +7,7 @@ import {
   type CreateLeaveRequest,
   type DecideLeaveRequest,
   type HolidayDto,
+  type LeaveAttachmentDto,
   type LeaveBalanceDto,
   type LeaveEligibilityDto,
   type LeaveRequestDto,
@@ -17,7 +18,7 @@ import {
   type UpdateLeaveType,
   type WorkCalendarDto,
 } from '@ecms/contracts';
-import { buildQuery, del, get, getPage, patch, post, upload,
+import { buildQuery, del, downloadBlob, get, getPage, patch, post, upload,
   type QueryParams,
 } from '../../../../shared/lib/api-client';
 
@@ -59,6 +60,11 @@ export const attachToLeaveRequest = (id: string, file: File): Promise<LeaveReque
   form.append('file', file);
   return upload<LeaveRequestDto>(`/hr/leave-requests/${id}/attachments`, form);
 };
+export const listLeaveAttachments = (id: string): Promise<LeaveAttachmentDto[]> =>
+  get<LeaveAttachmentDto[]>(`/hr/leave-requests/${id}/attachments`);
+/** The file's bytes, with the session (they are guarded), saved under its own name. */
+export const downloadLeaveAttachment = (id: string, file: LeaveAttachmentDto): Promise<void> =>
+  downloadBlob(`/hr/leave-requests/${id}/attachments/${file.id}`, file.name);
 export const leaveCalendar = (from: string, to: string): Promise<LeaveRequestDto[]> =>
   get<LeaveRequestDto[]>(`/hr/leave-calendar${buildQuery({ from, to })}`);
 export const unreconciledLeave = (): Promise<UnreconciledLeaveDto[]> =>

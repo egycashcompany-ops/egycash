@@ -567,3 +567,62 @@ describe('«ببقى عامل اسيوط مثلا بيجيب باقى الفرو
     });
   }
 });
+
+// ── «إجمالي السائقين» counts the reader's branch only (rev 1.35's sums under the branch rule) ───
+
+describe("«المخالفات»' two sums are taken over the page's own confined filter", () => {
+  // `meta.totalAmount` (the drivers' footer, rev 1.35) and `meta.outstandingAmount` (D03) are summed
+  // over EVERY row the filter finds — and that filter is the confined one, so a branch holder's
+  // footer adds his branch's fines only. A page of ONE, so the sums are plainly the filter's.
+  // The world: per branch a statement of 1 × 200 and a driver fine of 30, all owed; and a fine of
+  // 45 committed on B's car, carried onto A's statement — B's (A1).
+  type Sums = { totalAmount: number; outstandingAmount: number; totalItems: number };
+  const sums = async (actor: Actor, query: Query = {}, active?: string): Promise<Sums> => {
+    const body = (await okBody(
+      get(actor, '/fleet/violations', { pageSize: 1, ...query }, active),
+    )) as {
+      meta: Sums;
+    };
+    const { totalAmount, outstandingAmount, totalItems } = body.meta;
+    return { totalAmount, outstandingAmount, totalItems };
+  };
+
+  it('a branch holder sums his branch, the copy holder the other, the company both', async () => {
+    expect(await sums('org')).toEqual({ totalAmount: 505, outstandingAmount: 505, totalItems: 5 });
+    // A: 200 + 30 — never B's 230, nor the 45 carried onto A's statement.
+    expect(await sums('branch')).toEqual({
+      totalAmount: 230,
+      outstandingAmount: 230,
+      totalItems: 2,
+    });
+    // B (A6, the department copy's whole branch): 200 + 30 + the carried 45.
+    expect(await sums('dept')).toEqual({ totalAmount: 275, outstandingAmount: 275, totalItems: 3 });
+    // The top bar narrows the head office's sums exactly as the branch holder's.
+    expect(await sums('org', {}, w.A.branchId)).toEqual(await sums('branch'));
+  });
+
+  it('the drivers\u2019 half, and a «الفرع» outside the reach, sum the same rows the page lists', async () => {
+    const drivers = { kind: 'driver' };
+    expect(await sums('org', drivers)).toEqual({
+      totalAmount: 105,
+      outstandingAmount: 105,
+      totalItems: 3,
+    });
+    expect(await sums('branch', drivers)).toEqual({
+      totalAmount: 30,
+      outstandingAmount: 30,
+      totalItems: 1,
+    });
+    expect(await sums('dept', drivers)).toEqual({
+      totalAmount: 75,
+      outstandingAmount: 75,
+      totalItems: 2,
+    });
+    // Another branch's «الفرع» is an empty page, and empty sums (A3).
+    expect(await sums('branch', { ...drivers, branchIds: w.B.branchId })).toEqual({
+      totalAmount: 0,
+      outstandingAmount: 0,
+      totalItems: 0,
+    });
+  });
+});

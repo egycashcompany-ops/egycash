@@ -412,20 +412,28 @@ class FleetViolationService {
   }
 
   /**
-   * `GET /fleet/violations`: the page, and under it `meta.outstandingAmount` — the owed amount over
-   * EVERY row the same filter finds (D03), so the drivers' footer «إجمالي السائقين» is the whole
-   * filter's and not the hundred rows in hand. ONE filter for both, built once.
+   * `GET /fleet/violations`: the page, and under it two sums over EVERY row the same filter finds
+   * — `meta.totalAmount`, every listed fine's amount (the drivers' footer «إجمالي السائقين», rev
+   * 1.35), and `meta.outstandingAmount`, the owed part of it (D03) — so the footer is the whole
+   * filter's and not the hundred rows in hand. ONE filter for the page and both sums, built once.
    */
-  async listWithOutstanding(
+  async listWithAmounts(
     query: ListFleetViolationsQuery,
     reach: FleetBranches = 'all',
   ): Promise<{ items: FleetViolationDoc[]; meta: FleetViolationsListMeta }> {
     const filter = await this.listFilter(query, reach);
-    const [page, outstanding] = await Promise.all([
+    const [page, amounts] = await Promise.all([
       this.pageOf(query, filter),
-      fleetViolationRepository.outstandingAmount(filter),
+      fleetViolationRepository.listAmounts(filter),
     ]);
-    return { items: page.items, meta: { ...page.meta, outstandingAmount: money(outstanding) } };
+    return {
+      items: page.items,
+      meta: {
+        ...page.meta,
+        outstandingAmount: money(amounts.outstanding),
+        totalAmount: money(amounts.total),
+      },
+    };
   }
 
   private pageOf(

@@ -15,6 +15,7 @@ import {
   platformPermissions,
   SettingKeys,
   type EmployeeDto,
+  type LeaveAttachmentDto,
   type LeaveBalanceDto,
   type LeaveEligibilityDto,
   type LeaveLedgerEntryDto,
@@ -308,14 +309,24 @@ beforeEach(async () => {
 });
 
 describe('seeded catalog + work calendar (§2/§5, L4)', () => {
-  it('seeds the six Egyptian-law defaults as editable configuration', () => {
+  it('seeds the Egyptian-law defaults and «إجازة اعتيادي» as editable configuration', () => {
     const codes = TYPES.map((t) => t.code);
-    for (const code of ['ANNUAL', 'CASUAL', 'SICK', 'MATERNITY', 'HAJJ', 'UNPAID']) {
+    for (const code of ['ANNUAL', 'REGULAR', 'CASUAL', 'SICK', 'MATERNITY', 'HAJJ', 'UNPAID']) {
       expect(codes).toContain(code);
     }
     const casual = TYPES.find((t) => t.code === 'CASUAL');
     expect(casual?.balanceSource).toBe('otherType');
     expect(casual?.balanceTypeId).toBe(typeId('ANNUAL'));
+    // «إجازة اعتيادي»: drawn from the annual balance, fully paid, the manager approves.
+    const regular = TYPES.find((t) => t.code === 'REGULAR');
+    expect(regular).toMatchObject({
+      name: { ar: 'إجازة اعتيادي', en: 'Regular leave' },
+      balanceSource: 'otherType',
+      balanceTypeId: typeId('ANNUAL'),
+      payModel: 'paid',
+      approvalShape: 'managerOnly',
+      requiresAttachment: false,
+    });
     const sick = TYPES.find((t) => t.code === 'SICK');
     expect(sick?.payModel).toBe('tiered');
     expect(sick?.requiresAttachment).toBe(true);
@@ -362,6 +373,16 @@ describe('grants (§4, L3) + eligibility preflight', () => {
     expect(res.available).toBe(21);
     expect(res.balanceAfter).toBe(21 - res.days);
     expect(res.violations).toEqual([]);
+    // The request form sends both half-day flags, false included: `false` is not a half day.
+    const flagged = await eligibility(manager.id, {
+      typeId: typeId('ANNUAL'),
+      start: dayOffsetIso(start),
+      end: dayOffsetIso(end),
+      halfDayStart: 'false',
+      halfDayEnd: 'false',
+    });
+    expect(flagged.days).toBe(res.days);
+    expect(flagged.violations).toEqual([]);
   });
 
   it('counts a freshly-added holiday out of the span (workdays mode)', async () => {
@@ -624,6 +645,125 @@ describe('sick leave — certificate gate + tiered pay on backdated completion (
     for (const entry of consume) {
       expect(entry.paidBreakdown[0]?.payRate).toBe(75);
     }
+  });
+});
+
+describe("leave attachments — listed and served by the request's own visibility (R9)", () => {
+  /** A file's bytes, read whole: superagent keeps no body of its own for a PDF. */
+  const readBytes = (token: string, path: string) =>
+    request(app)
+      .get(path)
+      .set('Authorization', `Bearer ${token}`)
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => {
+          done(null, Buffer.concat(chunks));
+        });
+      });
+
+  it('lists the medical certificate and serves it to the requester and the manager, and to nobody else', async () => {
+    const emp = await regEmployee({ managerId: managerAuth.userId });
+    const ess = await activateEssLogin(emp);
+    const res = await submit(
+      { typeId: typeId('SICK'), startDate: dayOffsetIso(-1), endDate: dayOffsetIso(-1) },
+      ess.token,
+    );
+    expect(res.status).toBe(201);
+    const created = res.body.data as LeaveRequestDto;
+    const base = `/api/v1/hr/leave-requests/${created.id}/attachments`;
+
+    // Nothing attached yet: an empty list, not an error.
+    const empty = await request(app).get(base).set('Authorization', `Bearer ${ess.token}`);
+    expect(empty.status).toBe(200);
+    expect(empty.body.data).toEqual([]);
+
+    const pdf = Buffer.from('%PDF-1.4 medical report');
+    const attached = await request(app)
+      .post(base)
+      .set('Authorization', `Bearer ${ess.token}`)
+      .attach('file', pdf, 'medical-report.pdf');
+    expect(attached.status).toBe(200);
+    const fileId = (attached.body.data as LeaveRequestDto).attachments[0] as string;
+
+    for (const token of [ess.token, managerAuth.token]) {
+      const list = await request(app).get(base).set('Authorization', `Bearer ${token}`);
+      expect(list.status).toBe(200);
+      expect(list.body.data as LeaveAttachmentDto[]).toEqual([
+        expect.objectContaining({
+          id: fileId,
+          name: 'medical-report.pdf',
+          mime: 'application/pdf',
+          size: pdf.length,
+        }),
+      ]);
+      const bytes = await readBytes(token, `${base}/${fileId}`);
+      expect(bytes.status).toBe(200);
+      expect(String(bytes.headers['content-type'])).toContain('application/pdf');
+      expect(String(bytes.headers['cache-control'])).toContain('no-store');
+      expect((bytes.body as Buffer).equals(pdf)).toBe(true);
+    }
+
+    // Another employee's self-service login reaches neither the list nor the bytes, and a file id
+    // that is not on this request is not served from it.
+    const stranger = await activateEssLogin(await regEmployee());
+    expect(
+      (await request(app).get(base).set('Authorization', `Bearer ${stranger.token}`)).status,
+    ).toBe(404);
+    expect((await readBytes(stranger.token, `${base}/${fileId}`)).status).toBe(404);
+    expect((await readBytes(ess.token, `${base}/${'0'.repeat(24)}`)).status).toBe(404);
+  });
+
+  it('keeps a file replaced through the platform listed, and lets a break-glass erase remove a decided request’s file', async () => {
+    const emp = await regEmployee({ managerId: managerAuth.userId });
+    const ess = await activateEssLogin(emp);
+    const res = await submit(
+      { typeId: typeId('SICK'), startDate: dayOffsetIso(-1), endDate: dayOffsetIso(-1) },
+      ess.token,
+    );
+    expect(res.status).toBe(201);
+    const created = res.body.data as LeaveRequestDto;
+    const base = `/api/v1/hr/leave-requests/${created.id}/attachments`;
+    const attached = await request(app)
+      .post(base)
+      .set('Authorization', `Bearer ${ess.token}`)
+      .attach('file', Buffer.from('%PDF-1.4 first'), 'first.pdf');
+    expect(attached.status).toBe(200);
+    const fileId = (attached.body.data as LeaveRequestDto).attachments[0] as string;
+
+    // Replaced through the platform: a new version under a new id. The request still lists, and
+    // serves, the file it holds.
+    const replaced = await request(app)
+      .post(`/api/v1/platform/files/${fileId}/replace`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('file', Buffer.from('%PDF-1.4 second'), {
+        filename: 'second.pdf',
+        contentType: 'application/pdf',
+      });
+    expect(replaced.status).toBe(201);
+    const list = await request(app).get(base).set('Authorization', `Bearer ${ess.token}`);
+    expect((list.body.data as LeaveAttachmentDto[]).map((file) => file.id)).toEqual([fileId]);
+    expect((await readBytes(ess.token, `${base}/${fileId}`)).status).toBe(200);
+
+    // Decided, the request takes no file from the requester — but the platform's erase (what
+    // «مسح نهائي» of an employee runs for every file they own) still removes this one.
+    const rejected = await decide(
+      created.id,
+      'reject',
+      (await rereadRequest(created.id)).version,
+      managerAuth.token,
+    );
+    expect(rejected.status).toBe(200);
+    const late = await request(app)
+      .post(base)
+      .set('Authorization', `Bearer ${ess.token}`)
+      .attach('file', Buffer.from('%PDF-1.4 late'), 'late.pdf');
+    expect(late.status).toBe(422);
+    const erased = await request(app)
+      .delete(`/api/v1/platform/files/${fileId}/permanent`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(erased.status).toBe(204);
   });
 });
 

@@ -664,10 +664,10 @@ Driver events: single rows. All edits audited; deletes soft.
 
 | Screen | View needs | Operations on it |
 |---|---|---|
-| `/fleet` (home) | `fleetDashboard.view` (since 2026-12-13; below) | — each part inside keeps its own key; every figure counts the narrowest branch reach of the reader's dashboard keys (1.35, below) |
-| `/fleet/vehicles` | `fleetVehicle.view` | `fleetVehicle.create`, `.edit`, `.changeStatus`, `.delete`; a car filed or moved outside the key's branches is 400 `OUT_OF_REACH` (1.35) |
+| `/fleet` (home) | `fleetDashboard.view` (since 2026-12-13; below) | — each part inside keeps its own key; every figure counts the narrowest branch reach of the reader's dashboard keys (1.36, below) |
+| `/fleet/vehicles` | `fleetVehicle.view` | `fleetVehicle.create`, `.edit`, `.changeStatus`, `.delete`; a car filed or moved outside the key's branches is 400 `OUT_OF_REACH` (1.36) |
 | `/fleet/vehicles/:id` | `fleetVehicle.view` | tabs reuse their own view permissions |
-| `/fleet/drivers` | `fleetDriver.view` — the drivers whose HR branch the key reaches (1.35) | `fleetDriver.manage` (profile create/edit/deactivate), inside the same branches |
+| `/fleet/drivers` | `fleetDriver.view` — the drivers whose HR branch the key reaches (1.36) | `fleetDriver.manage` (profile create/edit/deactivate), inside the same branches |
 | `/fleet/availability` | `fleetAvailability.view` | `fleetAvailability.record`, `.edit` (covers delete) |
 | `/fleet/driver-extras` | `fleetDriverExtra.view` (+ `fleetDriver.view` for the drivers, below) | `fleetDriverExtra.create`, `.edit`, `.delete`; the period summary export rides `.view` |
 | `/fleet/odometer` | `fleetOdometer.view` | `fleetOdometer.record`, `.correct` (monotonic override + past edits) |
@@ -677,7 +677,8 @@ Driver events: single rows. All edits audited; deletes soft.
 | `/fleet/fixed-roster` | `fleetRoster.view` | `fleetRoster.plan` |
 | `/fleet/accidents` | `fleetAccident.view` | `fleetAccident.create`, `.edit`, `.close` (both directions), `.delete` |
 | `/fleet/violations` | `fleetViolation.view` | `fleetViolation.record`, `.edit`, `.grievance`, `.delete` |
-| `/fleet/settings` | `fleetCatalog.manage` | catalog CRUD (archive, rename) |
+| `/fleet/catalogs` | `fleetCatalog.manage` | catalog CRUD (archive, rename) |
+| `/fleet/settings` | `fleetMaintenanceRule.manage` | the vehicle-type table, and the Fleet settings values (`PATCH /fleet/settings/values`, since 1.34 — not the platform's `setting.edit`) |
 
 **«إضافي السائقين» and the drivers' roster.** The page (`fleet.driver-extras`) has its own four
 keys rather than «التمامات»'s, so the two screens can be given to different people. Its driver
@@ -685,14 +686,14 @@ picker and the drivers' names in its rows and sheets come from `/fleet/people`, 
 `fleetDriver.view` and no other grant: a role for the page also needs that key. Without it the rows
 show an id's tail, the driver filter is not drawn, and «تسجيل إضافي» is off, naming the missing
 grant. `/fleet/people` was **deliberately not widened** to `fleetDriverExtra.view`: it carries each
-driver's phone, address and hire date, which the drivers registry's own grant guards — since 1.35
+driver's phone, address and hire date, which the drivers registry's own grant guards — since 1.36
 only for the drivers inside that grant's branches (every driver keeps his name, A5).
 
 Data scopes apply on every Fleet read and write, through one helper (`fleet-reach.ts`), not the
 base repository's `scopeSelector`: a branch-scoped user (and, for Fleet, a department grant's whole
 branch) sees and changes his branches' cars and everything hanging off them, his branches' drivers
 and the cards on his branches' cars; the top-bar branch narrows each screen; the company-wide tools
-open to organization-wide holders only. Until revision 1.35 only «السيارات», «التراخيص», the roster
+open to organization-wide holders only. Until revision 1.36 only «السيارات», «التراخيص», the roster
 boards and the dashboard did; every route's class is in «Every Fleet screen by the reader's branch»
 below. All fleet permissions are declared in `packages/contracts` and land in the generated
 permission matrix.
@@ -780,7 +781,7 @@ of its key, and no driver write checked a branch at all (the profile repository 
 `update` and `setLicenseImage` checked nothing). The top-bar branch (`X-Active-Branch`) narrowed a
 read only through `scopeSelector`, so it narrowed «السيارات» and nothing else.
 
-**Decisions (binding), as built in revision 1.35.**
+**Decisions (binding), as built in revision 1.36.**
 
 - **A1 — the key a route uses decides, the way «السيارات» does it.** Each record kind has one
   branch:
@@ -873,8 +874,12 @@ Three reads differ from the plain list rule:
   branch's statement stays with its own branch. The board's «الفرع» is the statement car's, so it is
   narrowed into the reach only when it is asked; folding the reach into it as well would hide a
   carried fine from the very branch it belongs to. A «الفرع» outside the reach is still an empty
-  page. The statement board (`/fleet/violations/rollup`) is per statement car, so its «الفرع» is
-  narrowed as on any board.
+  page. The page's two sums (1.35's `meta.totalAmount`, the drivers' footer «إجمالي السائقين», and
+  `meta.outstandingAmount`, D03) are taken over that same confined filter, the one the page reads,
+  so a branch holder's footer adds his own branch's fines only. The drivers' Excel and print (1.35)
+  page through the same `GET /fleet/violations`, so they hold his branch's fines too. The statement
+  board (`/fleet/violations/rollup`) is per statement car, so its «الفرع» is narrowed as on any
+  board.
 - **`/fleet/people` (rule P, A5).** Every driver keeps his name, code, status and HR branch, so
   another branch's driver on the reader's rows is still named. His phone, address, governorate and
   hire date are sent only for the drivers inside the `fleetDriver.view` reach, since the drivers
@@ -1041,6 +1046,7 @@ unless organization-wide; N unchanged. The census spec
 | `DELETE /fleet/receipts/:id/image` | `fleetReceipt.edit` | CAR | R3 | CONFINED |
 | `GET /fleet/roster` | `fleetRoster.view` | CAR | R1 | CONFINED |
 | `POST /fleet/roster` | `fleetRoster.plan` | CAR | R3 | CONFINED |
+| `PATCH /fleet/settings/values` | `fleetMaintenanceRule.manage` | NO_BRANCH | N | NO_BRANCH |
 | `GET /fleet/vehicle-contracts/summary` | VIEW | NO_BRANCH | N | NO_BRANCH |
 | `GET /fleet/vehicle-contracts/suppliers` | VIEW | NO_BRANCH | N | NO_BRANCH |
 | `GET /fleet/vehicle-contracts` | VIEW | NO_BRANCH | N | NO_BRANCH |
@@ -1082,7 +1088,9 @@ unless organization-wide; N unchanged. The census spec
 | `PATCH /fleet/violations/:id` | `fleetViolation.edit` | CAR | R3 | CONFINED |
 | `DELETE /fleet/violations/:id` | `fleetViolation.delete` | CAR | R3 | CONFINED |
 
-Counts: 186 routes — 117 CONFINED (79 CAR, 19 CARD, 17 DRV, 2 dashboard), 38 ORG_ONLY, 31 NO_BRANCH.
+Counts: 187 routes — 117 CONFINED (79 CAR, 19 CARD, 17 DRV, 2 dashboard), 38 ORG_ONLY, 32 NO_BRANCH.
+`PATCH /fleet/settings/values` (1.34) is NO_BRANCH: «إعدادات الحركة»'s values are the company's, and
+a holder of the screen's key edits them at any scope («صلاحية الصفحة نفسها تكفي»).
 The vehicles, licensing, roster and fixed-roster routes were already confined; they moved from
 `scopeSelector` to `fleetScope` and kept their answers (the department-copy reader now reads his
 whole branch, A6).
@@ -1119,7 +1127,9 @@ census each time.
   outside the reach a record answers 404 with a missing id's body; a «الفرع» outside the reach is an
   empty page. The owner's report is pinned: on «السائقون», «المخالفات» and the statement board a
   one-branch reader sees his branch only, and a head-office reader with the top bar set sees the
-  same rows.
+  same rows. «المخالفات»' `meta.totalAmount` and `meta.outstandingAmount` are each reader's own
+  branch's sums (230 / 275 / 505 over the world's fines), the top bar's equal the one-branch
+  reader's, and a «الفرع» outside the reach sums to 0.
 - `apps/api/tests/integration/fleet-branch-confinement-writes.spec.ts` — the 59 newly confined
   writes (404 and nothing written, to any Fleet collection or the files, at another branch's record;
   success at one's own), the registry / licensing / roster writes, 400 `OUT_OF_REACH`, writes that
@@ -1131,7 +1141,8 @@ census each time.
 - Web: `apps/web/src/modules/fleet/lib/reader-branches.spec.ts` (the browser's reach) and
   `apps/web/src/modules/fleet/fleet-branch-reach.spec.tsx` (the boards' filter for five readers and
   a census of the boards, the driver pickers, the vehicle form's branches, `RequireOrgWide` and a
-  census of its 15 routes, the company-wide links).
+  census of its 15 routes, the company-wide links, the drivers' report press reading the board's own
+  params).
 
 **Web.** `apps/web/src/modules/fleet/lib/reader-branches.ts` decides what the screens OFFER; the
 server still decides every row.
@@ -1469,6 +1480,62 @@ picture of the chip: «عاوز التصميم دا». The whole-row reading was
   and pills are unchanged, and so is its «منذ الخدمة» figure: it is drawn by the same trigger, never
   on a chip, and keeps its sky ⓘ, slate dots and sky ring.
 
+### «المخالفات»: the drivers' report and footer follow the filter (2026-12-20)
+
+**The report (owner, 2026-12-20):** on the drivers' half of «المخالفات» («مخالفات يتحملها
+السائقين»), with «السنة» = 2026, the board counted more fines than the downloaded Excel had rows,
+and the Excel's «الإجمالي» — and the summary sheet's — was only what was still owed, while the rows
+listed the collected fines too and each driver's line on the summary summed all of his. The
+document did not add up. Three causes in the code: the report left out the fines with no named
+driver («مجهول», `reportableFines`); its total was `outstandingTotal`, the owed part only; and the
+Excel and the print were built from the pages LOADED so far («تحميل المزيد»), so a reader who had
+not loaded every page got a file silently short of the rest.
+
+**The owner's decisions:** «لا خلى المجهول ميظهرش» then «في الإكسيل والطباعة بس» — the «مجهول» fines
+stay off the drivers' Excel and print exactly as before, the screen keeps listing them, and nothing
+on the document says they were left out. And «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا
+عاملها» — everything follows the filters he set.
+
+- **Every row of the filter.** The drivers' Excel and print hold every fine the current filter
+  finds, all pages (minus «مجهول»). A press on a board that has not loaded every page first fetches
+  the rest from `GET /fleet/violations` with the board's own params, page by page
+  (`lib/violations-paging.ts` `everyFilteredRow`), keeping the pages in hand; if the server's
+  `totalItems` moved since the first page (a fine filed, deleted or collected meanwhile) the whole
+  filter is walked afresh rather than stitching two moments. It pages the API directly rather than
+  the board's `fetchNextPage`, so the board does not grow under the reader and the walk can only
+  be of the question the press asked. A board that already holds every page sends no request and
+  builds inside the click, as before. A press before the board's first page has arrived (the
+  reader changed «السنة» and pressed at once) or after it failed holds nothing yet, and fetches
+  the whole filter from page 1 — never an empty document with a «الإجمالي» of 0.00. While a press
+  prepares, both buttons are disabled and `aria-busy`, and a second press does nothing; if the
+  filter — or the board's order, which the document follows — changes before the rows are in,
+  nothing is built and a toast says so: «تغيّرت الفلاتر أو ترتيب الجدول أثناء تجهيز التقرير، فلم
+  يُصدَر. يُرجى إعادة المحاولة.» (`lib/driver-report-press.ts`).
+- **The print tab opens inside the click.** A tab opened after an await is one a popup blocker
+  eats, so when pages must be fetched the tab opens at once with «جارٍ تجهيز التقرير…» and the
+  report is written into it when the rows are in (`openFleetReport`, the two-step form of
+  `printFleetReport`, which keeps its one-step callers). A failed fetch closes the tab and toasts
+  the error; a blocked tab toasts «popupBlocked» as before.
+- **The totals are the listed fines.** The detail sheet's «الإجمالي», the summary sheet's total and
+  the printed «إجمالي السائقين» row are the sum of the amounts of the fines the document lists
+  (`listedTotal`, added in piastres): «الحالة» = الكل is collected + owed, «غير محصّل» what is
+  owed, «محصّل» what was collected, and the summary lines add up to it. `outstandingTotal` is gone.
+  The two documents are composed in `lib/driver-violations-sheet.ts` (`driverReportBook`,
+  `driverReportPages`), and the driver names come from Fleet's whole roster, so a fetched fine is
+  named as one on screen is.
+- **The footer «إجمالي السائقين».** The figure under the drivers' board (`data-driver-total`,
+  formerly `data-driver-outstanding`) is `meta.totalAmount`: the amount of every fine the WHOLE
+  filter finds, all pages, collected or not. `GET /fleet/violations` computes it beside
+  `meta.outstandingAmount` (D03, kept, additive) in ONE aggregate over the list's own `$match` —
+  the same year clause (a fine carried onto a year by `filedYear` counts in it), cars, set and
+  «الحالة» — the owed sum only dropping the collected rows from it. The dashboard's owed links
+  («قائمة على السائقين», «مجهول», the open-violations figures) send `dset=false`, so there the
+  footer still equals the dashboard's figure.
+- **What stays.** The company half is untouched: its owed-only totals are the earlier owner rule
+  «الاجماليات بتاعت الجدول العربيه اللى خلصت تتطرح من الجدول». The screen lists the «مجهول» fines
+  and the footer counts them, so under a filter that holds some the footer exceeds the document's
+  total by exactly those — the owner's «في الإكسيل والطباعة بس».
+
 ## 13. Open Questions
 
 Answers refine defaults/labels; none reopen structure.
@@ -1533,4 +1600,6 @@ The ten questions from revision 0.1 are carried into §13 (renumbered) — none 
 | 2026-12-08 | 1.31 — **«الفرع» on «العدادات» and «إنذارات الصيانة», and the alarm filter fixes** (owner requests «إضافة بيان الفرع فى شاشة العدادات + الفلتر» and «مشكلة فى فلتر الأصفر والأحمر في إنذارات الصيانة» → «أيوه صلّحهم كلهم»; no new entity, endpoint, permission, event or migration, no data changed). `FleetOdometerLogDto` and `FleetMaintenanceAlarmDto` gain a required `branchId: string \| null` — the CAR's branch today, joined on read. Both boards draw «الفرع» right after the car (no arrow) and in their Excel files; the odometer's branch filter is always on the bar, the alarms board filters the branch in the browser and remembers it, never a one-car view. The dashboard's alarm links carry `level` + `branch`, «فتح» on a row the car alone; the level filter names its picks, always «أحمر, أصفر» (owner 2026-12-13); «أيام بدون قراءة» sorts by the days. §4.4 and §12 ("الفرع" on «العدادات» and «إنذارات الصيانة») record it. |
 | 2026-12-14 | 1.32 — **«فارق عداد الصيانة» in the alarms board's colours** (owner request «الاحمر والاصفر دول يكونوا فى شاشة العدادات درجتهم زى شاشة الانذارات», decided over the picture of the chip: «عاوز التصميم دا»; web only — no entity, endpoint, permission, event, setting or migration, no data changed). On «العدادات», the chip around a red or yellow car's figure on its newest reading wears the level badge's paint (`SOLID_TONE`: red-600 with white type, amber-400 with amber-950 type, in both themes) instead of the dim wash, and its ⓘ, dotted underline and focus ring follow the chip's type colour. The rows stay untinted: the whole-row reading shown beside it was not taken. §12 ("«فارق عداد الصيانة» in the alarms board's colours") records it. |
 | 2026-12-08 | 1.33 — **«الأرقام» around Fleet** (the owner's decisions of 8 December 2026: each person chooses Latin, the default, or Arabic-Indic for the other modules; Fleet stays Latin; no Fleet behaviour changed, no new entity, endpoint, permission or contract field). Round 1 corrected four notes of §12's figures: the shared helpers write the reader's digits now (Latin by default) rather than `ar-EG`'s, Fleet's specs run as a reader who chose Arabic-Indic, the fuel reconcile's file picker writes sizes in the reader's digits, and Operations' zoom readout read «100٪» by default. Round 2 records how Fleet stays Latin as the other modules' counts start to follow the reader: `routes.tsx` puts every page inside `LatinFigures`, a number handed to a `fleet.*` text is Latin in `translate`, `FleetPager` always passes `latinFigures`, Operations' two boards use the shared `NumberedPager`, and the zoom readout's text `fleet.licenseImage.zoomLevel` no longer writes «٪» (the shared percent format writes the sign: «100%» / «١٠٠٪»), so rule (e) has no «٪» exception. |
-| 2026-12-20 | 1.35 — **Every Fleet screen by the reader's branch** (owner, 2026-12-14: «انا عاوز شاشات الحركة تظهر الداتا على حسب الفرع بتاعه بس … شاشات السيارات شغاله كويس باقى الشاشات لا»; 2026-12-20, with production screenshots of «السائقون» listing every branch's 294 drivers and «المخالفات» every branch's fines under the top bar's «اسيوط» / «طنطا» while «السيارات» showed that branch's cars only: «فى مشكلة فى بعض الشاشات ان ببقى عامل اسيوط مثلا بيجيب باقى الفروع … لاحظ برضو ان اللى فوق دى مش بتظهر غير اللى مفتوحله اكتر من فرع يعنى المفروض الداتا فى كل شاشات الحركة تظهر على حسب فرعه اتوماتيك»; no new entity, endpoint, permission, event, setting or migration, no data changed). §7 gains «Every Fleet screen by the reader's branch», the decisions A1–A8 as built: every Fleet route reads and writes inside the branches its own key reaches — a CAR record by its car's branch today (a driver fine by `homeVehicleId ?? vehicleId`), a DRV record by the driver's HR branch, a CARD record by its current car's branch — through one helper, `apps/api/src/modules/fleet/fleet-reach.ts`, and no Fleet controller calls `scopeSelector(` any more. The top-bar branch narrows every board and write as it narrowed «السيارات» (A4). An id outside the reach answers 404 with a missing id's body, a «الفرع» outside it an empty page, a car filed outside it 400 `OUT_OF_REACH`, and a driver write asks the driver's reach before it looks him up, so another branch's employee and an unknown id answer alike (A3). Rows with no branch and the company-wide tools (the custody fund and memos, licence expenses, the fuel-sheet reconcile, the card-number repair, the go-live log) answer organization-wide holders only, 403 otherwise (A2). A department grant counts as its whole branch, and a branch role keeps its home branch beside a department copy (A6). `/fleet/people` names every driver and sends the phone, address, governorate and hire date inside the reach only (A5). The dashboard counts every card over the narrowest reach of the reader's dashboard keys; an `own` reader's cards are empty, and a branch-level holder gets no custody-fund or licence-spend section. A route census spec lists all 186 Fleet routes — 117 CONFINED, 38 ORG_ONLY, 31 NO_BRANCH, each with its reason — and proves each of its checks against counter-examples; two integration matrices (reads, writes) run five readers, and the top bar, over fixtures in two branches. Web (A7): the «الفرع» filter on the 12 boards offers only the reader's branches and hides for one; the driver pickers offer his branches' drivers; the vehicle form offers the branches the create / edit key reaches; `RequireOrgWide` closes the 15 company-wide routes to anyone not organization-wide. §7's rows for «الرئيسية», «السيارات» and «السائقون», the `/fleet/people` note and the data-scope paragraph now say so. Known limits recorded: the browser knows one reach per account; the navigation still lists «العهدة», «مصروفات العهدة» and «مصروفات التراخيص» to branch-level holders (the page is forbidden). |
+| 2026-12-20 | 1.34 — **«إعدادات الحركة» saves with its own key, and «السنة» on the drivers' violations** (owner requests of 20 December 2026). (1) «انا عملت دور بالشاشات دى واديته ل اشخاص معينه الشاشات بتتفتح ومش بيعرفوا يعدلوا»: the settings values were saved through the platform's `PATCH /platform/settings/values`, behind `setting.edit` — the key that opens every setting in the system. The owner chose that the screen's own key opens them («صلاحية الصفحة نفسها تكفي»): `PATCH /fleet/settings/values` under `fleetMaintenanceRule.manage`, at whatever scope it is held (as the vehicle-type table on the same screen), accepts only a `FleetSettingKeys` key and only at organization scope, and writes through the platform settings service with `setting.edit` added for that one write (the ATM settings precedent, `atm/shared/settings-authority.ts`) — the value is still checked against the setting's declared schema and audited `platform.setting` with the caller as the actor. The platform route stays closed to these holders. The key's label now says so: «إدارة قواعد الصيانة وأنواع السيارات وإعدادات الحركة». «قوائم الحركة» needed nothing: its writes already ride `fleetCatalog.manage` alone. (2) «عاوز فلتر السنه عند السواقيين كمان»: the drivers' half of «المخالفات» gets the company half's «السنة» picker, first in its bar, several years ORed. `GET /fleet/violations`'s `year` becomes a list (a single year still parses, so saved and dashboard links keep working) over the existing per-year clause, so a fine counts in the year of its day or the year whose statement it was carried onto, and two years that are not adjacent never widen to the one between. The page's `dyear` key holds the list; a dashboard figure's year lands in the picker instead of the old chip. With six filters the drivers' bar is no longer `singleRow`: where the two halves sit side by side and the floors do not fit (about 1536–1900px) it wraps to a second line instead of running off the panel, and «السنة» has a 10rem floor so two chosen years read in full. |
+| 2026-12-20 | 1.35 — **«المخالفات»: the drivers' Excel, print and footer follow the filter** (owner report of 20 December 2026: the drivers' Excel had fewer rows than the board counted, and its «الإجمالي» was only the owed part of the rows it listed; no new entity, endpoint, permission, event or migration, no data changed). The owner's decisions: «لا خلى المجهول ميظهرش» then «في الإكسيل والطباعة بس» — «مجهول» stays off the drivers' Excel and print as before, on the screen as before, with no note line — and «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها». §12 gains ("«المخالفات»: the drivers' report and footer follow the filter"): the Excel and the print hold every fine of the filter, all pages (the press fetches the pages the board has not loaded with the board's own params, or the whole filter from page 1 when the board's first page has not arrived or failed; a board already whole sends nothing); the print tab opens inside the click with «جارٍ تجهيز التقرير…» and is filled when the rows are in, closed on a failure; both buttons are busy while a press prepares and a filter or sort order changed meanwhile builds nothing; «الإجمالي», the summary sheet's total and the printed total row are the sum of the fines listed (collected + owed under «الكل», owed under «غير محصّل», collected under «محصّل»). `FleetViolationsListMeta` gains `totalAmount` beside `outstandingAmount` (additive), computed over the list's own filter, and the footer «إجمالي السائقين» prints it; under the dashboard's owed links (`dset=false`) it is still the dashboard's figure. The company half is unchanged («الاجماليات بتاعت الجدول العربيه اللى خلصت تتطرح من الجدول»). |
+| 2026-12-21 | 1.36 — **Every Fleet screen by the reader's branch** (owner, 2026-12-14: «انا عاوز شاشات الحركة تظهر الداتا على حسب الفرع بتاعه بس … شاشات السيارات شغاله كويس باقى الشاشات لا»; 2026-12-20, with production screenshots of «السائقون» listing every branch's 294 drivers and «المخالفات» every branch's fines under the top bar's «اسيوط» / «طنطا» while «السيارات» showed that branch's cars only: «فى مشكلة فى بعض الشاشات ان ببقى عامل اسيوط مثلا بيجيب باقى الفروع … لاحظ برضو ان اللى فوق دى مش بتظهر غير اللى مفتوحله اكتر من فرع يعنى المفروض الداتا فى كل شاشات الحركة تظهر على حسب فرعه اتوماتيك»; no new entity, endpoint, permission, event, setting or migration, no data changed). §7 gains «Every Fleet screen by the reader's branch», the decisions A1–A8 as built: every Fleet route reads and writes inside the branches its own key reaches — a CAR record by its car's branch today (a driver fine by `homeVehicleId ?? vehicleId`), a DRV record by the driver's HR branch, a CARD record by its current car's branch — through one helper, `apps/api/src/modules/fleet/fleet-reach.ts`, and no Fleet controller calls `scopeSelector(` any more. The top-bar branch narrows every board and write as it narrowed «السيارات» (A4). An id outside the reach answers 404 with a missing id's body, a «الفرع» outside it an empty page, a car filed outside it 400 `OUT_OF_REACH`, and a driver write asks the driver's reach before it looks him up, so another branch's employee and an unknown id answer alike (A3). Rows with no branch and the company-wide tools (the custody fund and memos, licence expenses, the fuel-sheet reconcile, the card-number repair, the go-live log) answer organization-wide holders only, 403 otherwise (A2). A department grant counts as its whole branch, and a branch role keeps its home branch beside a department copy (A6). `/fleet/people` names every driver and sends the phone, address, governorate and hire date inside the reach only (A5). The dashboard counts every card over the narrowest reach of the reader's dashboard keys; an `own` reader's cards are empty, and a branch-level holder gets no custody-fund or licence-spend section. A route census spec lists all 187 Fleet routes — 117 CONFINED, 38 ORG_ONLY, 32 NO_BRANCH, each with its reason — and proves each of its checks against counter-examples; two integration matrices (reads, writes) run five readers, and the top bar, over fixtures in two branches. Web (A7): the «الفرع» filter on the 12 boards offers only the reader's branches and hides for one; the driver pickers offer his branches' drivers; the vehicle form offers the branches the create / edit key reaches; `RequireOrgWide` closes the 15 company-wide routes to anyone not organization-wide. §7's rows for «الرئيسية», «السيارات» and «السائقون», the `/fleet/people` note and the data-scope paragraph now say so. Built on 1.34 and 1.35: `PATCH /fleet/settings/values` is NO_BRANCH (the screen's own key at any scope), and «المخالفات»' two sums, `meta.totalAmount` and `meta.outstandingAmount`, are taken over the page's confined filter, so a branch holder's «إجمالي السائقين» adds his branch's fines only. Known limits recorded: the browser knows one reach per account; the navigation still lists «العهدة», «مصروفات العهدة» and «مصروفات التراخيص» to branch-level holders (the page is forbidden). |

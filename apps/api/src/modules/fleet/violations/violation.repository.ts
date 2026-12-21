@@ -186,26 +186,37 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
   }
 
   /**
-   * The OWED amount (`collected !== true`) over EVERY live row `filter` finds — `GET
-   * /fleet/violations`' `meta.outstandingAmount` (D03): every page, never the one in hand, under
-   * the very filter the list was asked (its `kind` half, dates, cars, drivers, …); with no `kind`,
-   * both halves. A statement row's `amount` is already its count × unit value, so a row adds its
-   * amount as the rollup's `outstanding*Amount` does. Unrounded — the caller rounds to the piastre.
+   * Two sums over EVERY live row `filter` finds — `GET /fleet/violations`' `meta`: every page,
+   * never the one in hand, under the very filter the list was asked (its `kind` half, years, dates,
+   * cars, drivers, «الحالة», …); with no `kind`, both halves.
+   *
+   *  · `total` — every row's amount, collected or not (`meta.totalAmount`, rev 1.35): the drivers'
+   *    footer «إجمالي السائقين», which follows the filter — «ما انا عاوز كل حاجه تظهر على حسب
+   *    الفلاتر اللى انا عاملها».
+   *  · `outstanding` — the OWED part (`collected !== true`, a missing flag included, as the list's
+   *    «غير محصّل» reads it) — `meta.outstandingAmount` (D03).
+   *
+   * ONE `$match` for both, so the two can never be taken over different rows; the owed half only
+   * drops the collected ones from it. A statement row's `amount` is already its count × unit
+   * value, so a row adds its amount as the rollup's `outstanding*Amount` does. Unrounded — the
+   * caller rounds to the piastre.
    */
-  async outstandingAmount(filter: QueryFilter<FleetViolationDoc>): Promise<number> {
-    const owed: QueryFilter<FleetViolationDoc> = { collected: { $ne: true } };
+  async listAmounts(
+    filter: QueryFilter<FleetViolationDoc>,
+  ): Promise<{ total: number; outstanding: number }> {
     const [row] = await this.model
-      .aggregate<{ amount: number }>([
+      .aggregate<{ total: number; outstanding: number }>([
+        { $match: this.baseFilter(undefined, filter) },
         {
-          $match: this.baseFilter(
-            undefined,
-            Object.keys(filter).length === 0 ? owed : { $and: [filter, owed] },
-          ),
+          $group: {
+            _id: null,
+            total: { $sum: '$amount' },
+            outstanding: { $sum: { $cond: [{ $eq: ['$collected', true] }, 0, '$amount'] } },
+          },
         },
-        { $group: { _id: null, amount: { $sum: '$amount' } } },
       ])
       .exec();
-    return row?.amount ?? 0;
+    return { total: row?.total ?? 0, outstanding: row?.outstanding ?? 0 };
   }
 
   violationFilter(query: {
@@ -235,7 +246,8 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     violationTypeId?: readonly string[] | undefined;
     /** Settled or not. `false` is a real answer, so this is checked against `undefined`. */
     collected?: boolean | undefined;
-    year?: number | undefined;
+    /** The years asked about, ORed (`yearsClause`). */
+    year?: readonly number[] | undefined;
     /**
      * The FINE's day from this instant on (`$gte`) — the first instant of a calendar day, so a whole
      * day: an old-book row may be stored off midnight. A statement row has no day (`date: null`), so
@@ -293,7 +305,7 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     if (query.year !== undefined) {
       // The year filter means the same thing for BOTH shapes: vehicle rows carry it stored,
       // driver rows carry it as the year of their event date (§2.9 — no synthesized dates).
-      clauses.push(FleetViolationRepository.yearClause(query.year));
+      clauses.push(FleetViolationRepository.yearsClause(query.year));
     }
     // The fine's DAY — the register's «من / إلى» and the dashboard's period. Its own date, never
     // `filedYear`: a fine carried onto another year's statement still happened on the day it did,
@@ -319,10 +331,6 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
    */
   private static yearsClause(years: readonly number[]): QueryFilter<FleetViolationDoc> {
     return { $or: violationYearBranches(years) };
-  }
-
-  private static yearClause(year: number): QueryFilter<FleetViolationDoc> {
-    return { $or: violationYearBranches([year]) };
   }
 
   /**

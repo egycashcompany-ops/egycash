@@ -4,6 +4,7 @@
 //
 // A department is chosen as the COMPANY's department — «الأمن» once, not once per branch — and
 // stands for every branch copy of it (narrowed to the branches picked, if any): `departmentIdsOf`.
+// The job list then offers the jobs placed under the chosen departments (`jobTitlesIn`, ADR-038).
 import { OFFER_STATUSES, type Locale, type OfferStatus, type OrgUnitOptionDto } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
@@ -13,7 +14,11 @@ import { MultiSelect } from '../../../../../shared/ui/MultiSelect';
 import { Checkbox } from '../../../../../shared/ui/form';
 import { localized } from '../../../../../shared/lib/format';
 import { useDepartmentReferenceOptions, useJobTitleReferenceOptions } from '../../../../organization/shared/references';
-import { groupKeyOf } from '../../../employee-management/employees/lib/placement-filters';
+import {
+  groupKeyOf,
+  jobTitlesIn,
+  keepJobTitlesIn,
+} from '../../../employee-management/employees/lib/placement-filters';
 import { BranchFilterSelect } from '../../shared/BranchFilterSelect';
 
 export interface OfferFiltersState {
@@ -111,14 +116,16 @@ export const OfferFilters = ({
       <MultiSelect
         label={t('offers.filters.department')}
         value={value.department}
-        onChange={(department) => set({ department })}
+        onChange={(department) =>
+          set({ department, job: keepJobTitlesIn(value.job, jobs, { departmentKeys: department, sectionKeys: [] }) })
+        }
         options={departmentChoices(departments).map((d) => ({ value: d.key, label: localized(d.name, locale) }))}
       />
       <MultiSelect
         label={t('offers.filters.job')}
         value={value.job}
         onChange={(job) => set({ job })}
-        options={[...jobs]
+        options={jobTitlesIn(jobs, { departmentKeys: value.department, sectionKeys: [] }, value.job)
           .sort((a, b) => a.name.ar.localeCompare(b.name.ar, 'ar'))
           .map((j) => ({ value: j.id, label: localized(j.name, locale) }))}
       />

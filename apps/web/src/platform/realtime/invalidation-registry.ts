@@ -134,6 +134,8 @@ const recruitmentPipeline: readonly KeyPrefix[] = [
   ['hr', 'applicants'],
   ['hr', 'recruitmentStageCounts'],
   ['hr', 'recruitmentTimeline'],
+  // «applied before»: somebody's decision today is another application's history.
+  ['hr', 'pastApplications', 'people'],
 ];
 
 export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]>> = {
@@ -485,6 +487,7 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['hr', 'applicant-sources'],
     ['hr', 'applicants'],
   ],
+  'hr.pastApplication': [['hr', 'pastApplications']],
   'hr.recruitmentForm': [['hr', 'recruitment-form']],
   'hr.screening': [['hr', 'screenings'], ...recruitmentPipeline],
   'hr.interview': [['hr', 'interviews'], ...recruitmentPipeline],
@@ -766,6 +769,8 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['platform', 'organization'],
     ['organization', 'departments'],
     ['organization', 'org-chart'],
+    // A job's places show only under a running department (ADR-038): its job options follow.
+    ['organization', 'job-titles'],
   ],
   'platform.departmentCatalog': [
     ['org'],
@@ -784,6 +789,8 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['platform', 'organization'],
     ['organization', 'sections'],
     ['organization', 'org-chart'],
+    // A job's places show only under a running section (ADR-038): its job options follow.
+    ['organization', 'job-titles'],
   ],
   'platform.costCenter': [
     ['hr', 'assignableCostCenters'],

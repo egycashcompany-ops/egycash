@@ -4,7 +4,12 @@
 // are deep-linkable and back/forward navigation works. Selection is transient (not in the URL).
 import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { type ApplicantDto, type ApplicantSourceDto } from '@ecms/contracts';
+import {
+  APPLIED_BEFORE_FILTERS,
+  type ApplicantDto,
+  type ApplicantSourceDto,
+  type AppliedBeforeFilter,
+} from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
 import { Can } from '../../../../../platform/rbac/Can';
@@ -17,13 +22,16 @@ import { Button } from '../../../../../shared/ui/Button';
 import { Dialog } from '../../../../../shared/ui/Dialog';
 import { Field, Textarea } from '../../../../../shared/ui/form';
 import { toast } from '../../../../../shared/ui/toast/toast-store';
-import { PlusIcon, DownloadIcon } from '../../../../../shared/ui/icons';
+import { PlusIcon, DownloadIcon, HistoryIcon } from '../../../../../shared/ui/icons';
 import { readList, writeList } from '../../../../../shared/lib/list-param';
 import { formatDate, formatNumber, localized } from '../../../../../shared/lib/format';
 import { ApplicantStatusBadge } from '../components/ApplicantStatusBadge';
 import { type PlacementDto } from '@ecms/contracts';
 import { BulkReassignDialog } from '../components/BulkReassignDialog';
 import { ApplicantFilters, type ApplicantFiltersState } from '../components/ApplicantFilters';
+import { AppliedBeforeBadge } from '../../past-applications/components/AppliedBeforeBadge';
+import { PastApplicationsUploadButton } from '../../past-applications/components/PastApplicationsUpload';
+import { useHistorySummaries } from '../../past-applications/api/past-application-queries';
 import { UnassignedBadge } from '../components/UnassignedBadge';
 import { useApplicants, useApplicantSources, useBulkApplicants } from '../api/applicant-queries';
 import { exportApplicantsCsv, type ApplicantListParams } from '../api/applicant-api';
@@ -31,6 +39,7 @@ import { useRememberedFilters } from '../../../../../shared/lib/useRememberedFil
 
 /** Remembered across visits: this screen's filters and view preferences. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = [
+  'before',
   'channel',
   'dup',
   'files',
@@ -44,6 +53,9 @@ const REMEMBERED_FILTERS = [
 ] as const;
 
 const DEFAULT_PAGE_SIZE = 25;
+
+const readAppliedBefore = (raw: string | null): AppliedBeforeFilter | null =>
+  APPLIED_BEFORE_FILTERS.find((f) => f === raw) ?? null;
 
 export const ApplicantsListPage = (): JSX.Element => {
   const t = useT();
@@ -61,6 +73,7 @@ export const ApplicantsListPage = (): JSX.Element => {
     duplicateOnly: sp.get('dup') === '1',
     hasAttachments: sp.get('files') === '1',
     unassignedOnly: sp.get('unassigned') === '1',
+    appliedBefore: readAppliedBefore(sp.get('before')),
   };
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
@@ -90,6 +103,7 @@ export const ApplicantsListPage = (): JSX.Element => {
       dup: nf.duplicateOnly ? '1' : null,
       files: nf.hasAttachments ? '1' : null,
       unassigned: nf.unassignedOnly ? '1' : null,
+      before: nf.appliedBefore,
     });
   const changeSort = (by: string): void => {
     const dir = sort.by === by && sort.dir === 'asc' ? 'desc' : 'asc';
@@ -120,6 +134,7 @@ export const ApplicantsListPage = (): JSX.Element => {
       ...(filters.duplicateOnly ? { duplicateOnly: true } : {}),
       ...(filters.hasAttachments ? { hasAttachments: true } : {}),
       ...(filters.unassignedOnly ? { unassigned: true } : {}),
+      ...(filters.appliedBefore === null ? {} : { appliedBefore: filters.appliedBefore }),
     }),
     // params are derived entirely from the URL; paramsKey captures every input
     [paramsKey],
@@ -135,6 +150,7 @@ export const ApplicantsListPage = (): JSX.Element => {
   // filter or page change can never leave a selection meaning something the user did not see.
   const rowIds = useMemo(() => rows.map((a) => a.id), [rows]);
   const selection = useTableSelection(rowIds);
+  const before = useHistorySummaries(rowIds);
 
   const submitWithdraw = async (): Promise<void> => {
     try {
@@ -172,7 +188,10 @@ export const ApplicantsListPage = (): JSX.Element => {
         <div className="min-w-0">
           <p className="truncate font-medium text-slate-800 dark:text-slate-100">{a.fullNameAr}</p>
           {a.fullNameEn !== null && <p className="truncate text-xs text-slate-400" dir="ltr">{a.fullNameEn}</p>}
-          <UnassignedBadge branchId={a.branchId} intakeChannel={a.intakeChannel} />
+          <div className="flex flex-wrap gap-x-1.5">
+            <UnassignedBadge branchId={a.branchId} intakeChannel={a.intakeChannel} />
+            <AppliedBeforeBadge summary={before.get(a.id)} />
+          </div>
         </div>
       ),
     },
@@ -205,6 +224,15 @@ export const ApplicantsListPage = (): JSX.Element => {
         breadcrumbs={[{ label: t('recruitment.title'), to: '/' }, { label: t('recruitment.nav.applicants') }]}
         actions={
           <>
+            <Button
+              variant="secondary"
+              size="sm"
+              leftIcon={<HistoryIcon className="h-4 w-4" />}
+              onClick={() => navigate('past')}
+            >
+              {t('pastApplications.title')}
+            </Button>
+            <PastApplicationsUploadButton />
             <Can permission="applicant.export">
               <Button variant="secondary" size="sm" leftIcon={<DownloadIcon className="h-4 w-4" />} onClick={runExport}>
                 {t('applicants.actions.export')}

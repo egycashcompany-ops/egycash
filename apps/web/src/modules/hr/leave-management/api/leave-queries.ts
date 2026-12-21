@@ -39,6 +39,25 @@ export const useLeaveRequest = (id: string) =>
     enabled: id !== '',
   });
 
+/** The first wait, and the longest, while a request's file is still being scanned. */
+const SCAN_WAIT_FIRST_MS = 5_000;
+const SCAN_WAIT_MAX_MS = 60_000;
+
+/** The request's files; under the request's own key, so every leave mutation refreshes them. */
+export const useLeaveAttachments = (id: string, enabled: boolean) =>
+  useQuery({
+    queryKey: [...detailKey(MODULE, FEATURE, id), 'attachments'],
+    queryFn: () => api.listLeaveAttachments(id),
+    enabled: enabled && id !== '',
+    // While a file is still being scanned, read again: 5 s, then a little longer each time, up to
+    // a minute; never while nothing is pending. The waits the purchase request and supplier pages
+    // use, which this module cannot import.
+    refetchInterval: (query) =>
+      query.state.data?.some((file) => file.scanStatus === 'pending') === true
+        ? Math.min(SCAN_WAIT_FIRST_MS * Math.max(1, query.state.dataUpdateCount), SCAN_WAIT_MAX_MS)
+        : false,
+  });
+
 export const usePendingApprovals = () =>
   useQuery({ queryKey: [...ROOT, 'pendingApprovals'], queryFn: api.pendingLeaveApprovals });
 

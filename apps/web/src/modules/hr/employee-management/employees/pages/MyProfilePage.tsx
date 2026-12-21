@@ -102,6 +102,9 @@ const MyProfileOffline = (): JSX.Element => {
               {card.branch !== null && (
                 <SummaryItem label={t('employees.columns.branch')} value={card.branch[locale]} />
               )}
+              {card.operatingBranch !== null && (
+                <SummaryItem label={t('employees.columns.operatingBranch')} value={card.operatingBranch[locale]} />
+              )}
             </dl>
           </CardBody>
         </Card>

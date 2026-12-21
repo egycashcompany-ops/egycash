@@ -59,6 +59,7 @@ import {
   orderTitlesForBranch,
   placementForTitle,
 } from '../lib/register-code';
+import { jobTitlesPlacedFirst } from '../lib/placement-filters';
 import { DELIVERY_CHANNEL_LABEL_KEYS } from '../lib/delivery-channel';
 
 const MARITAL: MaritalStatus[] = ['single', 'married', 'divorced', 'widowed'];
@@ -142,6 +143,14 @@ export const DirectRegisterPage = (): JSX.Element => {
   // so this is read off the employees, and only ever pre-fills what HR may still change.
   const { data: placements = [] } = useJobTitlePlacements(branchId);
   const { here: titlesHere, elsewhere: titlesElsewhere } = orderTitlesForBranch(jobTitles, placements);
+  // Once a department is chosen, the jobs placed under it (or under its chosen section) come first
+  // and the rest follow under their own heading — none hidden (ADR-038). Each part keeps the
+  // branch's own order above.
+  const placedFirst = jobTitlesPlacedFirst(
+    [...titlesHere, ...titlesElsewhere],
+    departments.find((d) => d.id === departmentId),
+    sections.find((sec) => sec.id === sectionId),
+  );
   // The boxes commit ids and read as names; «…» while the catalog that names one is still loading.
   // What is typed is matched against the name alone (`idsMatching`).
   const [departmentTyped, setDepartmentTyped] = useState('');
@@ -415,17 +424,23 @@ export const DirectRegisterPage = (): JSX.Element => {
                   ariaLabel={t('employees.actions.transfer.section')}
                 />
               </Field>
-              {/* The titles this branch already has people in come first, most-held first — the
-                  box has no group headings, so the hint says what the old list's groups did. */}
+              {/* The titles this branch already has people in come first, most-held first, and the
+                  hint says so — unless a department is chosen, when its placed jobs lead and the
+                  others go under their own heading. */}
               <Field
                 label={t('offers.form.jobTitle')}
                 required
-                hint={titlesHere.length > 0 ? t('employees.register.titlesHereFirst') : undefined}
+                hint={
+                  titlesHere.length > 0 && placedFirst.others.size === 0
+                    ? t('employees.register.titlesHereFirst')
+                    : undefined
+                }
               >
                 <Combobox
                   value={jobTitleId}
-                  options={idsMatching([...titlesHere, ...titlesElsewhere], jobTitleLabel, jobTitleTyped)}
+                  options={idsMatching(placedFirst.jobs, jobTitleLabel, jobTitleTyped)}
                   optionLabel={nameIn(jobTitles, jobTitleLabel)}
+                  optionHeading={(id) => (placedFirst.others.has(id) ? t('employees.jobTitles.others') : undefined)}
                   onSearch={setJobTitleTyped}
                   disabled={branchId === ''}
                   onChange={(id) => {

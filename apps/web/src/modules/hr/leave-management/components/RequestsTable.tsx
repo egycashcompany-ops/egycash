@@ -46,8 +46,11 @@ export const RequestsTable = ({
       key: 'span',
       header: t('leave.columns.span'),
       render: (r) => (
-        <span dir="ltr" className="text-xs">
-          {formatDate(r.startDate, locale)} → {formatDate(r.endDate, locale)}
+        <span className="text-xs">
+          {t('leave.columns.spanRange', {
+            from: formatDate(r.startDate, locale),
+            to: formatDate(r.endDate, locale),
+          })}
         </span>
       ),
     },

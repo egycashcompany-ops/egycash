@@ -14,8 +14,10 @@ const employee = (placement: Partial<EmployeeDto['placement']> = {}): EmployeeDt
     status: 'active',
     personal: { fullNameAr: 'أحمد محمد' },
     hiredAt: '2019-03-01T00:00:00.000Z',
+    employment: { branchId: 'b' },
     placement: {
       branch: { id: 'b', code: '010', name: { ar: 'المهندسين', en: 'Mohandessin' } },
+      operatingBranch: { id: 'b', code: '010', name: { ar: 'المهندسين', en: 'Mohandessin' } },
       department: { id: 'd', code: 'DEP-0001', name: { ar: 'العمليات', en: 'Operations' } },
       section: null,
       jobTitle: { id: 'j', code: 'JOB-0001', name: { ar: 'سائق', en: 'Driver' } },
@@ -24,7 +26,7 @@ const employee = (placement: Partial<EmployeeDto['placement']> = {}): EmployeeDt
   }) as unknown as EmployeeDto;
 
 describe('the employees list columns', () => {
-  it('are, in order: code, name, site, department, section, job title, ID card, hire date, status', () => {
+  it('are, in order: code, name, appointment branch, operating branch, department, section, job title, ID card, hire date, status', () => {
     expect(columns.map((c) => c.key)).toEqual([...EMPLOYEE_COLUMN_ORDER]);
   });
 
@@ -37,6 +39,17 @@ describe('the employees list columns', () => {
     expect(renderToStaticMarkup(<>{branch?.render(employee(), 0)}</>)).toContain('المهندسين');
     const en = employeeColumns(t, 'en').find((c) => c.key === 'branch');
     expect(renderToStaticMarkup(<>{en?.render(employee(), 0)}</>)).toContain('Mohandessin');
+  });
+
+  /** «فرع التشغيل» names a branch only while the person works away from their appointment. */
+  it('name the operating branch only for a seconded person', () => {
+    const operating = columns.find((c) => c.key === 'operatingBranch');
+    const same = renderToStaticMarkup(<>{operating?.render(employee(), 0)}</>);
+    expect(same).toContain('employees.placement.sameAsAppointment');
+    const seconded = employee({
+      operatingBranch: { id: 'm', code: '020', name: { ar: 'المعادي', en: 'Maadi' } },
+    });
+    expect(renderToStaticMarkup(<>{operating?.render(seconded, 0)}</>)).toContain('المعادي');
   });
 
   /** 7% of the workforce has no section; the cell says so quietly rather than breaking. */

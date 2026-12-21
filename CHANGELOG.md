@@ -11,6 +11,97 @@ its entry here in the same PR.
 
 ### Changed
 
+- **HR: «قدّم من قبل» filter on the applicants list** (owner, 2026-12-21). Shows only who applied
+  before (in ECMS or on the old sheet), who was rejected before, or who is only a possible match
+  waiting for HR — the same rules as the mark on a row; the export follows it too.
+- **HR: the job filter follows the department and section filters** (owner, 2026-12-20). «لما اجي مثلا
+  اعمل فلتر علي الاداره … فالوظيفه مش بيجبلي الحاجات المقتصره علي الاداره او القسم».
+  - **Filters.** With a department chosen, «المسمى الوظيفي» offers the jobs placed under it in the org
+    chart, directly or in its sections; with a section chosen, that section's jobs. A section with no
+    job placed in it follows its department; a department with none offers every job. On «الموظفين», «عروض العمل»,
+    «جاهزون للتعيين», «المعينون» and a status officers' group. In the table filters, a ticked job the
+    new department does not hold is dropped, as a section is; a status officers' group, a saved rule,
+    keeps its ticked jobs.
+  - **Forms** hide nothing: in «نقل», «إعادة التعيين», «موظف تعيين خارجي», the direct register and the
+    job offer, the jobs placed under the chosen department (or the chosen section, when it holds
+    some) come first, the rest under «وظائف أخرى».
+  - `GET /platform/job-titles/options` gives each job its places (`places`, catalog ids).
+    [org-chart-design.md §2.5](docs/12-planning/org-chart-design.md).
+
+- **Fleet: «المخالفات» — the drivers' Excel and print hold every fine of the filter, and their
+  totals add up** (owner, 2026-12-20: the drivers' Excel had fewer rows than the board counted, and
+  its «الإجمالي» was only what is still owed while its rows listed the collected fines too).
+  - **Every row of the filter** — «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها». The
+    Excel and the print were built from the pages loaded so far («تحميل المزيد»); they now fetch
+    the rest of the filter first, with the board's own filters. A board already fully loaded
+    sends no extra request; a press before the board's first page has arrived fetches the whole
+    filter rather than producing an empty file. The print tab opens at once with «جارٍ تجهيز
+    التقرير…» and fills when the rows are in; if fetching fails it closes and an error is shown.
+    Both buttons are busy while the report is prepared, and if the filters or the board's order
+    change meanwhile nothing is produced.
+  - **«مجهول» stays off the Excel and the print**, as before — «لا خلى المجهول ميظهرش» … «في
+    الإكسيل والطباعة بس». The screen still lists those fines, and the document carries no line
+    about them.
+  - **The totals are the fines listed**: the detail sheet's «الإجمالي», the summary sheet's total
+    and the printed total row are the sum of the listed fines — collected + owed under «الحالة» =
+    الكل, owed only under «غير محصّل», collected only under «محصّل» — and the summary lines add up
+    to it.
+  - **«إجمالي السائقين» under the board** is the sum of every fine the whole filter finds, on the
+    same rule. `GET /fleet/violations` adds `meta.totalAmount` beside `meta.outstandingAmount`
+    (kept). The dashboard's owed links open the list «غير محصّل», so there the footer still shows
+    the dashboard's figure. The company half is unchanged.
+
+- **Recruitment: the people who applied before ECMS, and who is applying again** (owner, 2026-12-20).
+  - **«رفع متقدِّمين سابقين»** on «المتقدِّمون» takes the company's old Excel sheet. It is checked
+    first (what it holds, who in it is already an applicant and at which stage) and saved only on
+    confirmation; the same file uploaded again adds nobody twice. New permission
+    `applicant.importPast`. «المتقدِّمون السابقون» lists them, in `hr_past_applications`.
+  - **Applied before** — the applicants list, the screening queue and the candidate's page say who
+    applied or was rejected before, and at which stage, from the old sheet and from ECMS itself. The
+    same national ID is certain; a same name is «possible» until HR confirms it.
+  - **Each earlier application says why, who and when** — the stage that refused, the reason typed
+    at that stage (the security check's own reason, not a generated one), who decided and the date
+    and time. An old-file row shows its note as the reason and says the file never recorded who or
+    when. The upload window walks through three steps: choose, review, save.
+  - **The day a sheet was examined** is typed beside the file and put on everybody in it; the list
+    shows it and filters by it. Each earlier application is one line with «عرض التفاصيل», which
+    opens everything about it — the reason, who, when, every phase — in a side panel; so does a
+    row of «المتقدِّمون السابقون».
+
+- **Fleet: «إعدادات الحركة» saves with the screen's own key, and «السنة» on the drivers'
+  violations** (owner, 2026-12-20).
+  - **«إعدادات الحركة»** — whoever holds the screen's key, «إدارة قواعد الصيانة وأنواع السيارات
+    وإعدادات الحركة» (`fleetMaintenanceRule.manage`, at any scope), now edits its values: fuel
+    prices, fuel-card limits, the default branch, the printed reports' names and the on/off
+    switches. They were read-only unless the person also held the platform's `setting.edit`, which
+    opens every setting in the system. The new `PATCH /fleet/settings/values` takes only Fleet
+    keys, company-wide; the platform route stays closed to these holders. Every change is still
+    audited.
+  - **«المخالفات» — «السنة» on the drivers' half**, like the company half: several years at once.
+    `GET /fleet/violations?year=` takes a comma-separated list; one year still works. A dashboard
+    link's year now shows in this picker.
+
+- **Leave: a new type «إجازة اعتيادي», and the medical certificate attached and opened**
+  (owner, 2026-12-20).
+  - **«إجازة اعتيادي»** (`REGULAR`) is seeded at boot beside the existing types: its own type, drawn
+    from the annual balance as casual leave is, fully paid and approved by the manager; after six
+    months of service, three days' notice. Status officers can record it as they record annual
+    leave. Its rules can be edited on «أنواع الإجازات» like any seeded type.
+  - **The sick-leave certificate in the request dialog.** A type that needs a document shows
+    «المستند المطلوب» (PDF or a photo, up to 10 MB); it is uploaded as soon as the request is
+    filed. If the upload fails the request stays filed and a toast says to attach it from the
+    request page.
+  - **The request page lists its files** — name, upload date and a download — for whoever may
+    open the request (the requester, the manager, `leave.view` in scope, a covering approver),
+    through two new routes, `GET /hr/leave-requests/:id/attachments` and
+    `GET /hr/leave-requests/:id/attachments/:fileId`. Before, it showed only a count, and an
+    approver could not open the certificate without the `file.download` key.
+  - **Tighter:** a Files authorizer now guards leave files, so the platform's own download route
+    also asks whether the caller may open the request; a `file.download` holder no longer reads
+    any leave file. Writing follows the attach rule (a pending request; the requester, the manager
+    or a covering approver), and the break-glass erases (`employee.purge`, `file.purge`) still
+    remove a decided request's files, so «مسح نهائي» of an employee leaves no certificate behind.
+
 - **Batches: «إرجاع إلى مسودة» for the Super Admin, the preview on the live server, «حفظ البيانات»**
   (owner, 2026-12-17).
   - **«إرجاع إلى مسودة»** on an issued batch returns it to draft so its members can be changed and
@@ -77,6 +168,25 @@ its entry here in the same PR.
 
 ### Added
 
+- **Employees: «فرع التشغيل» beside «فرع التعيين»** (owner, 2026-12-20; design
+  [operating-branch-design.md](docs/12-planning/operating-branch-design.md)).
+  - An employee now has an operating branch, the branch they actually work at, beside the
+    appointment branch they are employed at. It is the appointment branch unless HR changes it with
+    the new action «تغيير فرع التشغيل» (`operatingBranchChange`); choosing the appointment branch
+    again ends the secondment. The code, the employee number, the appointment branch and the data
+    scope do not move with it. Only an active branch can be chosen.
+  - A transfer, a rehire or a roster import that changes the appointment branch moves the
+    operating branch with it, and the transfer dialog says so. Each change is kept with its Cairo
+    business date, and `hr.employee.operatingBranchChanged` is emitted (no consumer yet).
+  - Screens: both branches on «شروط التوظيف» and on the offline «ملفي» card; a «فرع التشغيل» column
+    and filter on the employees list (`operatingBranchId`), where «الموقع» now reads «فرع التعيين»;
+    the history shows «من ← إلى» for either branch.
+  - At boot every existing employee gets the appointment branch as operating branch, with the
+    history of their transfers, closed at today's appointment branch when a change left no entry
+    (idempotent).
+  - Attendance, leave and the crews still follow the appointment branch; they follow the
+    operating branch in later changes, after the owner's answers.
+
 - **«بيانات ناقصة» names whoever has no ID card, with a button to upload one** (owner, 2026-12-16:
   «if someone dont have id card put it here too … submitted to his folder and being fixed»). On a
   security check, a member with no National-ID card front on file is listed with «لا توجد صورة
@@ -106,6 +216,19 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **Leave: «التواريخ» came out jumbled in Arabic** (owner, 2026-12-20). On the leave lists
+  («إجازاتي», «كل الطلبات», «الاعتمادات», the employee's leave tab) and the request page, a range such
+  as 19 → 20 December read «192026/12/20 → 2026/12/». An Arabic date carries right-to-left marks
+  between its parts, and the range was forced left-to-right, which reorders them. The range is now
+  written in the page's own direction through `leave.columns.spanRange`: «2026/12/19 ← 2026/12/20»
+  in Arabic, «19 Dec 2026 → 20 Dec 2026» in English.
+
+- **«إرسال الطلب» stayed disabled in «طلب إجازة» for every type without half-days** (found while
+  building the leave items above, 2026-12-20). The dialog always sends `halfDayStart=false` to
+  `GET /hr/employees/:id/leave-eligibility`, and the query read the text `"false"` as true, so the
+  check reported the hard rule "this type does not allow half-days" and blocked the request. Both
+  half-day flags are now read with `booleanQuery()`, as the other boolean query parameters are.
 
 - **«إصلاح صور البطاقات» stopped at once on production with «the reader stopped answering»**
   (owner, 2026-12-16: «i tried the fix all button and it gives me this error»). The card cuts — the
@@ -406,7 +529,7 @@ its entry here in the same PR.
   «طنطا», «السائقون» still listed every branch's drivers and «المخالفات» every branch's fines; only
   «السيارات» was confined. Now every Fleet route answers inside the branches its own key reaches
   ([design](docs/12-planning/fleet-module-design.md#every-fleet-screen-by-the-readers-branch-2026-12-20),
-  revision 1.35):
+  revision 1.36):
   - **Which branch a record belongs to.** A car's records (readings, workshop visits, alarms,
     accidents, fines, licensing, notices, receipts, dealership bills, fuel charges) by the car's
     branch today, a fine carried onto another car by the car it came from; a driver's records by his
@@ -426,9 +549,13 @@ its entry here in the same PR.
   - **Web:** the «الفرع» filter on the 12 boards offers only the reader's branches and is hidden for
     one; the driver pickers offer his branches' drivers; the vehicle form offers the branches he may
     file a car in.
-  - **Guarded by** a route census spec (all 186 Fleet routes, each in one of 117 confined, 38
-    company-wide only and 31 with no branch, with its reason; a new route fails until it is
-    classified) and integration matrices over reads and writes in two branches.
+  - **«المخالفات»' totals follow the branch too:** `meta.totalAmount` (the drivers' footer
+    «إجمالي السائقين») and `meta.outstandingAmount` add up the fines of the reader's branch only,
+    over the same filter as the rows, and the drivers' Excel and print hold his branch's fines.
+  - **Guarded by** a route census spec (all 187 Fleet routes, each in one of 117 confined, 38
+    company-wide only and 32 with no branch, with its reason; a new route fails until it is
+    classified; «إعدادات الحركة»'s `PATCH /fleet/settings/values` has no branch) and integration
+    matrices over reads and writes in two branches.
 
 - **Four list searches took the typed text as a pattern** (DB review 2026-12, DB-8). The ATM
   machine list's `search` (`GET /atm/machines`, the search box of «إضافة البيانات»), «المواقف

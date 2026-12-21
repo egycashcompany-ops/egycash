@@ -49,6 +49,8 @@ import {
   departmentIdsFor,
   groupChoicesOf,
   hasPlacementFilter,
+  jobTitlesIn,
+  keepJobTitlesAfter,
   prunePlacement,
   sectionGroupsIn,
   sectionIdsFor,
@@ -81,6 +83,7 @@ const REMEMBERED_FILTERS = [
   'q',
   'status',
   'branch',
+  'opbranch',
   'dept',
   'section',
   'job',
@@ -128,6 +131,9 @@ export const EmployeesListPage = (): JSX.Element => {
   // «زود فلتر للموظفين الخارجيين» — how the person entered the registry, external among them.
   const origins = known(readList(sp, 'origin'), EMPLOYEE_ORIGINS);
   const search = sp.get('q') ?? '';
+  // «فرع التشغيل»: where the people work today, apart from the branch they are appointed to. Its own
+  // filter, outside the placement cascade — departments and sections belong to the appointment.
+  const operatingBranchIds = readList(sp, 'opbranch');
   const statuses = known(readList(sp, 'status'), EMPLOYEE_STATUSES);
   // `dept` and `section` hold GROUP keys — a company-wide department, not one branch's copy of it.
   const placement: PlacementSelection = {
@@ -214,6 +220,7 @@ export const EmployeesListPage = (): JSX.Element => {
       // A department is one record per branch, so «الأمن» company-wide is every branch copy of it:
       // the chosen groups are expanded to their ids here, narrowed to the chosen sites when any are.
       ...(placement.branchIds.length === 0 ? {} : { branchId: placement.branchIds }),
+      ...(operatingBranchIds.length === 0 ? {} : { operatingBranchId: operatingBranchIds }),
       ...(departmentIds.length === 0 ? {} : { departmentId: departmentIds }),
       ...(sectionIds.length === 0 ? {} : { sectionId: sectionIds }),
       ...(placement.jobTitleIds.length === 0 ? {} : { jobTitleId: placement.jobTitleIds }),
@@ -242,6 +249,7 @@ export const EmployeesListPage = (): JSX.Element => {
     statuses.length > 0 ||
     view !== 'employed' ||
     hasPlacementFilter(placement) ||
+    operatingBranchIds.length > 0 ||
     origins.length > 0 ||
     idCards.length > 0;
   const clearFilters = (): void =>
@@ -250,6 +258,7 @@ export const EmployeesListPage = (): JSX.Element => {
       status: null,
       view: null,
       branch: null,
+      opbranch: null,
       dept: null,
       section: null,
       job: null,
@@ -270,6 +279,12 @@ export const EmployeesListPage = (): JSX.Element => {
     () => sectionGroupsIn(sectionOptions, departmentOptions, placement),
     [sectionOptions, departmentOptions, branchKey, departmentKey],
   );
+  // The jobs placed under the chosen departments and sections (ADR-038) — every job when neither
+  // is chosen.
+  const jobTitles = useMemo(
+    () => jobTitlesIn(jobTitleOptions, placement, placement.jobTitleIds),
+    [jobTitleOptions, departmentKey, sectionKey, placement.jobTitleIds.join(',')],
+  );
 
   /**
    * Change one placement filter and drop whatever no longer sits under it.
@@ -279,7 +294,10 @@ export const EmployeesListPage = (): JSX.Element => {
    * opened.
    */
   const setPlacement = (part: Partial<PlacementSelection>): void => {
-    const next = prunePlacement({ ...placement, ...part }, departmentOptions, sectionOptions);
+    const pruned = prunePlacement({ ...placement, ...part }, departmentOptions, sectionOptions);
+    // A job pick is dropped only when the departments or sections moved — never by ticking a job.
+    const before = prunePlacement(placement, departmentOptions, sectionOptions);
+    const next = { ...pruned, jobTitleIds: keepJobTitlesAfter(before, pruned, jobTitleOptions) };
     patch({
       branch: writeList(next.branchIds),
       dept: next.departmentKeys.length === 0 ? null : joinNameList(next.departmentKeys),
@@ -385,7 +403,8 @@ export const EmployeesListPage = (): JSX.Element => {
           )}
           {/*
             Placement, in the order the columns read: site → department → section, then job title.
-            The first three cascade; the job title is a flat catalog and narrows nothing.
+            Each narrows the next: the job title offers the jobs placed under the chosen departments
+            and sections (ADR-038).
 
             Withheld in the settlement queue, which is a different endpoint and takes none of them —
             offering a filter that would be ignored is worse than not offering it.
@@ -396,6 +415,12 @@ export const EmployeesListPage = (): JSX.Element => {
                 label={t('employees.columns.branch')}
                 value={placement.branchIds}
                 onChange={(branchIds) => setPlacement({ branchIds })}
+                options={branchOptions.map((b) => ({ value: b.id, label: b.name[locale] }))}
+              />
+              <MultiSelect
+                label={t('employees.columns.operatingBranch')}
+                value={operatingBranchIds}
+                onChange={(ids) => patch({ opbranch: writeList(ids) })}
                 options={branchOptions.map((b) => ({ value: b.id, label: b.name[locale] }))}
               />
               <MultiSelect
@@ -414,7 +439,7 @@ export const EmployeesListPage = (): JSX.Element => {
                 label={t('employees.columns.jobTitle')}
                 value={placement.jobTitleIds}
                 onChange={(jobTitleIds) => setPlacement({ jobTitleIds })}
-                options={jobTitleOptions.map((j) => ({ value: j.id, label: j.name[locale] }))}
+                options={jobTitles.map((j) => ({ value: j.id, label: j.name[locale] }))}
               />
               {/* How the person entered the registry — «تعيين خارجي» is the external employees. */}
               <MultiSelect

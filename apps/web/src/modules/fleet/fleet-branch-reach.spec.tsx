@@ -470,3 +470,21 @@ describe('the company-wide tools open to organization-wide holders only', () => 
     expect(source('pages/FleetDashboardPage.tsx')).not.toContain('useCan()');
   });
 });
+
+describe('«المخالفات»: the drivers’ Excel and print (1.35) read the board’s own reach', () => {
+  // The press pages `GET /fleet/violations`, which the server confines, with the board's own
+  // params — the «الفرع» among them is `useFleetBranchFilter`'s, so a branch holder's report holds
+  // his branch's fines and no remembered pick outside it. Nothing about it is company-wide.
+  it('pages the list with the board’s params, never a wider question, for any reader', () => {
+    const page = source('pages/ViolationsPage.tsx');
+    expect(page).toContain('branchIds: branchFilter.branchIds,');
+    const at = page.indexOf('<DriverViolationsPanel');
+    expect(page.slice(at, page.indexOf('\n          />', at))).toContain('vehicleSet={setQuery}');
+    const panel = source('components/DriverViolationsPanel.tsx');
+    expect(panel).toContain('fetchPage: (page: number) => listViolations({ ...params, page }),');
+    expect(panel).toMatch(
+      /const params = useMemo\([\s\S]*?\.\.\.vehicleSet,[\s\S]*?const list = useViolationsPages\(params\);/,
+    );
+    expect(panel).not.toMatch(/useCanOrgWide|holdsOrgWide/);
+  });
+});

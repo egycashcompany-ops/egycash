@@ -32,6 +32,7 @@ import { ReferenceChip } from '../components/RefPickers';
 import { AttachmentsPanel } from '../components/AttachmentsPanel';
 import { NationalIdCardPanel } from '../components/NationalIdCardPanel';
 import { ApplicantLifecycleActions } from '../components/ApplicantLifecycleActions';
+import { ApplicationHistoryCard } from '../../past-applications/components/ApplicationHistoryCard';
 import { useApplicant } from '../api/applicant-queries';
 import { CandidateTimeline } from '../../timeline/components/CandidateTimeline';
 import { ApplicantStepBar } from '../../shared/ApplicantStepBar';
@@ -113,6 +114,8 @@ export const ApplicantDetailPage = (): JSX.Element => {
           </span>
         )}
       </div>
+
+      <ApplicationHistoryCard applicantId={a.id} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">

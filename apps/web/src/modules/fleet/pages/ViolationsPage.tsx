@@ -19,6 +19,7 @@ import {
 import { useT } from '../../../platform/localization/useT';
 import { useCan } from '../../../platform/rbac/Can';
 import { readList, writeList } from '../../../shared/lib/list-param';
+import { validViolationYears } from '../lib/violation-years';
 import { clickSort, readSorts, writeSorts } from '../lib/table-sort';
 import { useAppSelector } from '../../../store';
 import { PageContainer } from '../../../platform/layout/PageContainer';
@@ -126,13 +127,10 @@ export const ViolationsPage = (): JSX.Element => {
       ? [...driverEmployeeIds, UNKNOWN_DRIVER]
       : driverEmployeeIds;
   const driverAmount = sp.get('damt') ?? '';
-  // The drivers' fines of ONE year — a dashboard figure's year («على السائقين» / «مجهول» of the
-  // Cairo year). The company half's `year` stays its own: each half keeps its own narrowing.
-  const driverYearParam = Number(sp.get('dyear') ?? '');
-  const driverYear =
-    Number.isInteger(driverYearParam) && driverYearParam >= 2000 && driverYearParam <= 2100
-      ? driverYearParam
-      : null;
+  // The drivers' half's «السنة» — SEVERAL years, comma-separated in `dyear`, like the company's
+  // `year`. A dashboard figure's year («على السائقين» / «مجهول» of the Cairo year) arrives as one.
+  // The company half's `year` stays its own: each half keeps its own narrowing.
+  const driverYears = validViolationYears(readList(sp, 'dyear'));
   // The drivers' fines of a PERIOD, by the fine's day — a dashboard figure's period («مخالفات
   // السائقين في الفترة»): its first and last day, whole days, on this half only (the company's
   // statements carry a year, not a day). A day that is not a calendar day is no narrowing at all.
@@ -345,8 +343,8 @@ export const ViolationsPage = (): JSX.Element => {
             typeIds={typeIds}
             amount={driverAmount}
             settled={driverSettled}
-            year={driverYear}
-            onYearClear={() => patch({ dyear: null })}
+            years={driverYears}
+            onYearsChange={(next) => patch({ dyear: writeList(next) })}
             from={driverFrom}
             to={driverTo}
             onPeriodClear={() => patch({ dfrom: null, dto: null })}

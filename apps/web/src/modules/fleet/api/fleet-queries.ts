@@ -10,6 +10,7 @@ import {
   cairoYmd,
   ErrorCodes,
   type ChangeFleetVehicleStatus,
+  type SetFleetSetting,
   type CheckInFleetMaintenance,
   type CheckOutFleetMaintenance,
   type CorrectFleetOdometer,
@@ -95,7 +96,7 @@ import { ApiError } from '../../../shared/lib/api-client';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { store } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
-import { useSetSetting } from '../../../platform/settings/settings-api';
+import { SETTINGS_KEY } from '../../../platform/settings/settings-api';
 import * as api from './fleet-api';
 import { type FleetListParams } from './fleet-api';
 import { odometerSummaryKey, type OdometerSummaryParams } from './odometer-summary-queries';
@@ -377,17 +378,24 @@ export const useDeleteCatalogItem = () => {
 };
 
 /**
- * Fleet settings write: the platform owns the endpoint; what FLEET knows is which of its
- * server-derived caches a changed value moves — alarm thresholds re-colour the odometer
- * projection, the HR-leave switch changes the roster's availability verdicts.
+ * Fleet settings write, through Fleet's own route (`PATCH /fleet/settings/values`): the screen's
+ * key saves these, so holders of «إعدادات الحركة» are not sent to the platform's `setting.edit`.
+ * What FLEET knows is which of its server-derived caches a changed value moves — alarm thresholds
+ * re-colour the odometer projection, the HR-leave switch changes the roster's availability verdicts.
  */
 export const useSetFleetSetting = () => {
   const qc = useQueryClient();
-  return useSetSetting(() => {
-    void qc.invalidateQueries({ queryKey: fleetKeys.odometer });
-    // The yellow and red thresholds re-colour the alarms board itself.
-    void qc.invalidateQueries({ queryKey: fleetKeys.alarms });
-    void qc.invalidateQueries({ queryKey: fleetKeys.roster });
+  return useMutation({
+    // The Fleet route, behind the screen's own key — not the platform's `setting.edit` one.
+    mutationFn: (body: SetFleetSetting) => api.setFleetSetting(body),
+    onSuccess: () => {
+      // The values every screen reads (GET /settings/me) — what the platform's own save refreshes.
+      void qc.invalidateQueries({ queryKey: SETTINGS_KEY });
+      void qc.invalidateQueries({ queryKey: fleetKeys.odometer });
+      // The yellow and red thresholds re-colour the alarms board itself.
+      void qc.invalidateQueries({ queryKey: fleetKeys.alarms });
+      void qc.invalidateQueries({ queryKey: fleetKeys.roster });
+    },
   });
 };
 

@@ -593,6 +593,15 @@ export interface OcrImagesDto {
 
 // ── List / search / export ──────────────────────────────────────────────────
 
+/**
+ * «قدّم من قبل» on the applicants list — by the same rules as the mark on a row: `any` applied
+ * before (in ECMS or on the old sheet), `rejected` was rejected in one of those, `possible` is
+ * matched only by phone or name and waits for HR to say whether it is the same person.
+ */
+export const APPLIED_BEFORE_FILTERS = ['any', 'rejected', 'possible'] as const;
+export const AppliedBeforeFilterSchema = z.enum(APPLIED_BEFORE_FILTERS);
+export type AppliedBeforeFilter = z.infer<typeof AppliedBeforeFilterSchema>;
+
 export const ListApplicantsQuerySchema = PaginationQuerySchema.extend({
   status: listQuery(ApplicantStatusSchema),
   sourceId: listQuery(objectId()),
@@ -602,6 +611,7 @@ export const ListApplicantsQuerySchema = PaginationQuerySchema.extend({
   identityVerification: listQuery(IdentityVerificationSchema),
   duplicateOnly: z.coerce.boolean().optional(),
   hasAttachments: z.coerce.boolean().optional(),
+  appliedBefore: AppliedBeforeFilterSchema.optional(),
   /**
    * True → ONLY the candidates filed in no branch and no department yet.
    *

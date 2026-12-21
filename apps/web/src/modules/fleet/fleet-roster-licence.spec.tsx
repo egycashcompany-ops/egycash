@@ -506,6 +506,27 @@ describe('/fleet/settings offers the refusal and the reading days', () => {
     expect(markup).toContain(t('fleet.settings.keys.odometerMissingReadingDaysHint'));
   });
 
+  it('opens the values to the screen’s own key — the platform settings permission is not asked', () => {
+    // «انا عملت دور بالشاشات دى … الشاشات بتتفتح ومش بيعرفوا يعدلوا»: the owner gives people the
+    // screen; its key saves its values (the server's PATCH /fleet/settings/values asks the same).
+    const box = (markup: string): string => {
+      const marker = `data-fleet-setting="${FleetSettingKeys.RosterRefuseExpiredLicence}"`;
+      const at = markup.indexOf(marker);
+      const next = markup.indexOf('data-fleet-setting="', at + marker.length);
+      return markup.slice(at, next === -1 ? undefined : next);
+    };
+    const holder = settings(['fleetMaintenanceRule.manage']);
+    expect(box(holder)).toContain('<input');
+    expect(box(holder)).not.toContain('disabled=""');
+    expect(holder).toContain(t('fleet.settings.valuesHint'));
+
+    // Without it the values are only shown, and the hint names the key that opens them.
+    const reader = settings(['setting.edit']);
+    expect(box(reader)).toContain('disabled=""');
+    expect(reader).toContain(t('fleet.settings.readOnlyHint'));
+    expect(t('fleet.settings.readOnlyHint')).toContain('إعدادات الحركة');
+  });
+
   it('keeps HR leave where it was — the refusal is a second switch, not a replacement', () => {
     const markup = settings(['setting.edit']);
     expect(markup).toContain(`data-fleet-setting="${FleetSettingKeys.UseHrLeave}"`);

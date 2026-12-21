@@ -26,6 +26,8 @@ export interface ApplicantListFilter {
   createdFrom?: Date | undefined;
   createdTo?: Date | undefined;
   search?: string | undefined;
+  /** Only these applicants — the ones `appliedBefore` found. Empty means nobody. */
+  ids?: readonly Types.ObjectId[] | undefined;
 }
 
 export interface DuplicateProbe {
@@ -74,6 +76,7 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
       } as QueryFilter<ApplicantDoc>);
     }
     if (f.duplicateOnly === true) clauses.push({ duplicateFlag: true });
+    if (f.ids !== undefined) clauses.push({ _id: { $in: [...f.ids] } });
     if (f.hasAttachments !== undefined) {
       clauses.push(f.hasAttachments ? { attachmentCount: { $gt: 0 } } : { attachmentCount: 0 });
     }
@@ -162,6 +165,19 @@ class ApplicantRepository extends BaseRepository<ApplicantDoc> {
       .findOne({ nationalId, isDeleted: false, status: 'new' })
       .lean<ApplicantDoc>()
       .exec();
+  }
+
+  /** Which of these applicants the reader may open — the rest are named to them, never linked. */
+  async readableIds(
+    ids: readonly Types.ObjectId[],
+    scope: ScopeSelector | undefined,
+  ): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const rows = await this.model
+      .find(this.baseFilter(scope, { _id: { $in: [...ids] } }), { _id: 1 })
+      .lean<{ _id: Types.ObjectId }[]>()
+      .exec();
+    return new Set(rows.map((row) => String(row._id)));
   }
 
   async findByIntakeKey(intakeKey: string): Promise<ApplicantDoc | null> {

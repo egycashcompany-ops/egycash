@@ -96,10 +96,10 @@ describe('the department, the section and the job are typed into', () => {
     expect(PAGE.match(/<Combobox\b/g)).toHaveLength(3);
     expect(PAGE).toContain('options={idsMatching(departments, departmentLabel, departmentTyped)}');
     expect(PAGE).toContain('options={idsMatching(sections, sectionLabel, sectionTyped)}');
-    // The branch's own titles first, as the old list's groups put them.
-    expect(PAGE).toContain(
-      'options={idsMatching([...titlesHere, ...titlesElsewhere], jobTitleLabel, jobTitleTyped)}',
-    );
+    // The branch's own titles first, as the old list's groups put them — and, once a department is
+    // chosen, the jobs placed under it ahead of the others (ADR-038).
+    expect(PAGE).toContain('[...titlesHere, ...titlesElsewhere],');
+    expect(PAGE).toContain('options={idsMatching(placedFirst.jobs, jobTitleLabel, jobTitleTyped)}');
   });
 
   it('does the same in the external employee dialog, whose branch is typed into too', () => {

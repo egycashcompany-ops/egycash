@@ -38,9 +38,11 @@ export const listViolations = async (req: Request, res: Response): Promise<void>
   // an empty page (A3).
   const asked = query.branchIds === undefined ? query : confineQuery(query, reach);
   // The codes for the cars ON this page, in one read — a row kept from the old book for a car
-  // the registry never had carries its own code and needs no lookup. The page block carries the
-  // owed amount over the WHOLE filter beside it (D03): the drivers' footer prints that.
-  const { items, meta } = await fleetViolationService.listWithOutstanding(asked, reach);
+  // the registry never had carries its own code and needs no lookup. The page block carries two
+  // sums over the WHOLE confined filter beside it: every listed fine's amount, which the drivers'
+  // footer prints (rev 1.35), and the owed part of it (D03) — a branch holder's footer adds his
+  // branch's fines only.
+  const { items, meta } = await fleetViolationService.listWithAmounts(asked, reach);
   const codes = await fleetVehicleRepository.codesByIds(vehicleIdsOf(items));
   ok<FleetViolationDto[], FleetViolationsListMeta>(
     res,

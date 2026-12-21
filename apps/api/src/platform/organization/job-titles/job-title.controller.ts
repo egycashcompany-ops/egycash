@@ -30,7 +30,7 @@ export const getJobTitle = async (req: Request, res: Response): Promise<void> =>
  * units, and stating it differently here would be the two-answers-to-one-question failure.
  */
 export const jobTitleOptions = async (_req: Request, res: Response): Promise<void> => {
-  ok(res, await jobTitleService.options());
+  ok(res, await jobTitleService.placedOptions());
 };
 
 export const createJobTitle = async (req: Request, res: Response): Promise<void> => {

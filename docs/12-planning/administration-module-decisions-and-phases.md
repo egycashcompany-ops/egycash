@@ -1652,8 +1652,9 @@ Administrative Affairs is OD-66.
   counts only `export`, `apps/api/src/platform/audit/audit.signals.ts:129-142`; §10.2, §11.6.6); other papers, the
   RFQ's first, ride `.view`; formal Arabic; signatories from settings (S). **B** owner wording verbatim (S; a spec
   change). **C** none (S).
-  - *Who maintains signatory names:* **(i)** `setting.edit` holders on the generic settings screen, as in Fleet (S; the
-    same bypass OD-18 notes). **(ii)** a module key at organization scope through the module's own card, as in ATM
+  - *Who maintains signatory names:* **(i)** `setting.edit` holders on the generic settings screen, as Fleet did until
+    2026-12-20 (S; the same bypass OD-18 notes). Fleet now saves them with its settings screen's own key
+    (`fleet-module-design.md` rev 1.34). **(ii)** a module key at organization scope through the module's own card, as in ATM
     (S–M; this design's only settings key, `administrationProcurementPolicy.manage`, arrives at P4, or P3 under
     OD-23 A). **(iii)** a module screen whose row and route ride the platform's `setting.edit` itself, as Operations'
     «إدارات العمليات» does (`apps/api/src/seed-navigation.ts:705-719`;

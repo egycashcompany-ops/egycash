@@ -29,6 +29,7 @@ import {
   type NationalIdOcrProvider,
   type OcrInput,
   type RawOcrResult,
+  type VehicleLicenceCutResult,
 } from './national-id-ocr';
 
 /** Confidence bands the sidecar may return; anything else is treated as unusable. */
@@ -337,12 +338,32 @@ export class PaddleNationalIdOcrProvider implements NationalIdOcrProvider {
    * `unavailable`.
    */
   async cutCard(image: Buffer, side: 'front' | 'back' | null): Promise<CardCutResult> {
-    const body = JSON.stringify({
+    const answer = await this.postCut({
       imageBase64: image.toString('base64'),
       ...(side === null ? {} : { side }),
       // The holder's portrait, cut from a front found by its print (where it is printed).
       returnPortrait: true,
     });
+    return 'status' in answer ? answer : sanitizeCut(answer.cut);
+  }
+
+  /**
+   * One vehicle licence photo through the same `/cut`, asked as `kind: vehicleLicence`: the reader
+   * finds the licence by its QR code. Down, refused or not read are answered exactly as for a card.
+   */
+  async cutVehicleLicence(image: Buffer): Promise<VehicleLicenceCutResult> {
+    const answer = await this.postCut({
+      imageBase64: image.toString('base64'),
+      kind: 'vehicleLicence',
+    });
+    return 'status' in answer ? answer : sanitizeLicenceCut(answer.cut);
+  }
+
+  /** POST `/cut`, with the retries: the sidecar's answer, or what its failure means. */
+  private async postCut(
+    payload: Record<string, unknown>,
+  ): Promise<{ cut: SidecarCut } | { status: 'notFound' } | { status: 'unavailable' }> {
+    const body = JSON.stringify(payload);
     for (let attempt = 0; attempt <= this.retries; attempt += 1) {
       try {
         const response = await outboundFetch(`${this.baseUrl}/cut`, {
@@ -359,7 +380,7 @@ export class PaddleNationalIdOcrProvider implements NationalIdOcrProvider {
           if (PHOTO_NOT_READ.has(response.status)) return { status: 'notFound' };
           if (response.status < 500 || attempt === this.retries) return { status: 'unavailable' };
         } else {
-          return sanitizeCut((await response.json()) as SidecarCut);
+          return { cut: (await response.json()) as SidecarCut };
         }
       } catch (error) {
         if (error instanceof OutboundBlockedError) return { status: 'unavailable' };
@@ -377,6 +398,8 @@ const PHOTO_NOT_READ = new Set([400, 413, 415, 422]);
 
 /** What the sidecar answers on `/cut`. Untrusted, like every sidecar body. */
 interface SidecarCut {
+  kind?: unknown;
+  foundByQr?: unknown;
   action?: unknown;
   side?: unknown;
   turned?: unknown;
@@ -447,5 +470,43 @@ const sanitizeCut = (payload: SidecarCut): CardCutResult => {
     corners,
     notWhole: notes.includes('card-not-whole-in-photo'),
     ...(portrait === undefined ? {} : { portrait }),
+  };
+};
+
+/**
+ * A `/cut` answer for a vehicle licence → what the API may file. Only a licence found by its QR
+ * code: an older sidecar that does not know `kind` answers with an ID-card cut, and that is never
+ * taken for a licence (it does not say `kind: vehicleLicence`).
+ */
+const sanitizeLicenceCut = (payload: SidecarCut): VehicleLicenceCutResult => {
+  if (payload.kind !== 'vehicleLicence' || payload.foundByQr !== true || payload.action !== 'cut') {
+    return { status: 'notFound' };
+  }
+  const turned =
+    typeof payload.turned === 'number' && [0, 90, 180, 270].includes(payload.turned)
+      ? payload.turned
+      : null;
+  const encoded = payload.imageBase64;
+  const jpeg =
+    typeof encoded === 'string' &&
+    encoded.length <= MAX_CUT_BASE64 &&
+    encoded.startsWith('/9j/') &&
+    BASE64.test(encoded)
+      ? Buffer.from(encoded, 'base64')
+      : null;
+  if (turned === null || jpeg === null || jpeg.length === 0) {
+    logger.warn(
+      'vehicle licence cut: the sidecar answered a found licence in a shape the API does not take',
+    );
+    return { status: 'notFound' };
+  }
+  const notes = Array.isArray(payload.notes)
+    ? payload.notes.filter((n): n is string => typeof n === 'string')
+    : [];
+  return {
+    status: 'found',
+    image: jpeg,
+    turned,
+    notWhole: notes.includes('card-not-whole-in-photo'),
   };
 };

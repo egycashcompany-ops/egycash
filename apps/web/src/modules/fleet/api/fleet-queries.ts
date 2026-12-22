@@ -239,6 +239,18 @@ export const useUploadVehicleLicenseImage = () =>
   useVehicleMutation(({ id, file }: { id: string; file: File }) =>
     api.uploadVehicleLicenseImage(id, file),
   );
+/** The wand: the cut licence comes back as the vehicle's new image, so the row repaints. */
+export const useFixVehicleLicenseImage = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.fixVehicleLicenseImage(id),
+    onSuccess: (result) => {
+      if (result.outcome !== 'fixed') return;
+      qc.setQueryData(detailKey(MODULE, 'vehicles', result.vehicle.id), result.vehicle);
+      void qc.invalidateQueries({ queryKey: fleetKeys.vehicles });
+    },
+  });
+};
 export const useDeleteVehicleLicenseImage = () =>
   useVehicleMutation((id: string) => api.deleteVehicleLicenseImage(id));
 

@@ -9,6 +9,23 @@ its entry here in the same PR.
 
 ## [Unreleased]
 
+### Added
+
+- **The car licence photo can be straightened with one button** (owner, 2026-12-22: «put the
+  card correction for car license … like national id card»). The licence photo window on the
+  vehicles page has a wand button, «تعديل صورة الرخصة».
+  - The card reader finds the licence (رخصة تسيير) by the **QR code** printed in its lower left
+    corner. The code says which way up the licence is, at any angle, and where its edges are. It
+    then cuts the licence out of the page or table and turns it upright. Measured on 9 real scans
+    and photos, each one also turned 90° and 180°: all 27 came out cut and upright.
+  - The cut is saved as the photo's **next version**, so the photo as it was stays in the file's
+    history. The window shows the cut straight away.
+  - A photo with no readable QR code (the other side, a driving licence, a blurred code) is left
+    as it was, and the window says so. If the reader is not reachable, it says that instead.
+  - `POST /fleet/vehicles/:id/license-image/fix`, under `fleetVehicle.edit`, the same grant as an
+    upload. The reader's `/cut` takes `kind: "vehicleLicence"`; without it, it cuts ID cards as
+    before. The fix runs in the API, not the worker, so no new setting is needed on Railway.
+
 ### Changed
 
 - **The National-ID OCR service runs numpy 2.3.5** (was 2.2.4; owner, 2026-12-15). Only

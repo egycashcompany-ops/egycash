@@ -248,6 +248,8 @@ const CONFINED: Census = {
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
   'POST /fleet/vehicles/:id/license-image':
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
+  'POST /fleet/vehicles/:id/license-image/fix':
+    "CAR · a write: 404 unless its car's branch today is in the write key's reach",
   'POST /fleet/vehicles/:id/status':
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
 };
@@ -543,8 +545,8 @@ const LISTS: readonly Census[] = [CONFINED, ORG_ONLY, NO_BRANCH];
 const ROUTES = MOUNTED.map((r) => r.route);
 
 describe('the Fleet route census — every route in exactly one list, each with a reason', () => {
-  it('reads the real routers (189 routes, nested ones included)', () => {
-    expect(MOUNTED.length).toBe(189);
+  it('reads the real routers (190 routes, nested ones included)', () => {
+    expect(MOUNTED.length).toBe(190);
     expect(BY_ROUTE.size, 'no route is mounted twice').toBe(MOUNTED.length);
     expect(BY_ROUTE.has('GET /fleet/fuel-cards/number-repair'), 'a nested router is walked').toBe(
       true,
@@ -568,8 +570,8 @@ describe('the Fleet route census — every route in exactly one list, each with 
     }
   });
 
-  it('counts 109 confined, 48 organization-wide only, 32 with no branch', () => {
-    expect(LISTS.map((list) => Object.keys(list).length)).toEqual([109, 48, 32]);
+  it('counts 110 confined, 48 organization-wide only, 32 with no branch', () => {
+    expect(LISTS.map((list) => Object.keys(list).length)).toEqual([110, 48, 32]);
   });
 });
 

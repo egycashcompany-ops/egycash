@@ -53,7 +53,7 @@ const keys = {
 };
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
   deleteVehicleCheck.mockReset();
   queryClient.clear();
 });

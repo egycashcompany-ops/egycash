@@ -559,6 +559,29 @@ its entry here in the same PR.
 
 ### Security
 
+- **Dependency updates that close the critical advisories** (owner, 2026-12-22). `npm audit` goes
+  from 17 vulnerable packages to 6, none critical; in production from 8 to 3, all moderate and all
+  through `bullmq`, which needs its next major version. Every version here was published at least a
+  week before (`npm install --before=2026-12-15`).
+  - **`archiver` and `@types/archiver` are removed**, not upgraded: nothing has imported them since
+    the evaluation batch's ZIP was dropped. Four moderate advisories leave production with it
+    (`glob`, `minimatch` and what they reach), and its row leaves /system/stack.
+  - **`vitest` 3.2.7 → 4.1.12** in the three workspaces. It drops `tinypool`, which had two critical
+    advisories, and closes the file read in `@vitest/mocker`. Tests only; nothing ships.
+    Two of its changes would have weakened specs in silence, so they are handled, not just the four
+    that failed: `vi.restoreAllMocks()` no longer clears a `vi.fn()`, so the 43 specs that rely on
+    it call `vi.resetAllMocks().restoreAllMocks()`; and a second `vi.spyOn` on one method returns
+    the first spy with its old calls, so the three Fleet helpers that spy twice in a test read the
+    last call (one of them was passing on the first).
+  - **`handlebars` 4.7.8 → 4.7.10**, by a root override: `eslint-plugin-boundaries` pins an exact
+    vulnerable version, and so does its next major. Lint only.
+  - **`semver` 7.8.5 → 7.8.6** in the api (ReDoS in range parsing).
+  - In range, no code change: `@tanstack/react-query` 5.108.7, `@reduxjs/toolkit` 2.16.0,
+    `react-redux` 9.3.1, `socket.io` and `socket.io-client` 4.8.4, `helmet` 8.3.1, `tsx` 4.23.16,
+    `supertest` 7.3.2.
+  - Left out: `@azure/storage-blob` 12.34 brings `apache-arrow` into production; `autoprefixer`
+    waits for a decision on how the secret scan reads `caniuse-lite`'s version.
+
 - **The TOTP secret is sealed at rest (DB-4, step 1 of 2).** Every account's two-step sign-in
   secret was stored in the clear in `users.security.totp.secret`. It is now also sealed by the
   platform secret store, under `users:<id>:security.totp.secret` (a copy moved to another account

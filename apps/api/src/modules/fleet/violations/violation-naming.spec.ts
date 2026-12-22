@@ -101,7 +101,7 @@ const fine = (over: Partial<FleetViolationDoc> = {}): FleetViolationDoc =>
     ...over,
   }) as unknown as FleetViolationDoc;
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => vi.resetAllMocks().restoreAllMocks());
 beforeEach(() => {
   roster.current = [DRIVER_A1, DRIVER_A2, DRIVER_B1];
   branchOfCar.current = new Map([
@@ -397,7 +397,8 @@ describe('a full edit that changes the driver clears the naming (B2)', () => {
       { version: 0, ...input } as never,
       SOMEONE,
     );
-    return (update.mock.calls[0]?.[1] ?? {}) as Record<string, unknown>;
+    // The last call: a second edit in one test spies on the same spy, first call included.
+    return (update.mock.lastCall?.[1] ?? {}) as Record<string, unknown>;
   };
 
   it('to another driver', async () => {

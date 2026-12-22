@@ -18,7 +18,8 @@ const sent = async (
     meta: { page: 1, pageSize: 25, totalItems: 0, totalPages: 1 },
   });
   await fleetReceiptRepository.listReceipts({ page: 1, pageSize: 25, ...params });
-  return list.mock.calls[0]![0];
+  // The last call: a second `sent` in one test spies on the same spy, first call included.
+  return list.mock.lastCall![0];
 };
 
 describe('«النوع» on the receipts table', () => {

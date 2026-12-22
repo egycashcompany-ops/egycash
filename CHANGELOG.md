@@ -531,6 +531,58 @@ its entry here in the same PR.
 
 ### Security
 
+- **The TOTP secret is sealed at rest (DB-4, step 1 of 2).** Every account's two-step sign-in
+  secret was stored in the clear in `users.security.totp.secret`. It is now also sealed by the
+  platform secret store, under `users:<id>:security.totp.secret` (a copy moved to another account
+  does not open), in a new `security.totp.secretRef`. **For one release the plaintext stays beside
+  it**, still written and still read, so rolling back to the release before signs everybody in;
+  step 2 stops writing and reading it and removes it, after a soak the owner decides. Until then a
+  copy of the database still reveals every TOTP secret. **Fuel-card PINs are a separate change**
+  (DB-6). What changes ([security architecture §3](docs/06-security/security-architecture.md),
+  [platform crypto](docs/02-architecture/platform-crypto.md),
+  [deployment guide §4d](docs/09-guides/railway-deployment.md)):
+  - **Writes.** An enrolment seals the secret and writes both copies; an administrator's reset and
+    "require two-step sign-in" clear both. The pending secret an enrolment keeps in the cache for
+    ten minutes is sealed too (`users:<id>:security.totp.pending`); a plaintext one the release
+    before left during the deploy is still accepted. An enrolment is refused when the store has no
+    usable key.
+  - **The api's boot** seals every account still holding only a plaintext, deleted accounts
+    included, and keeps the plaintext: awaited, after the HR-only confinement, at every boot (a
+    rollback and a return write such rows again), with a compare-and-set per account and
+    `timestamps: false`. It logs counts only, and never puts a plaintext in a filter.
+  - **Reads.** Sign-in, disabling and the step-up use the plaintext while it is there, open the
+    sealed copy beside it and warn, with the account id and key id only, when the two differ;
+    with no plaintext they open the sealed copy. They key on `enabled`: an account with TOTP on
+    and no usable secret is answered INTERNAL at a six-digit code and at a step-up — never
+    "Invalid TOTP code", and never a step-up on the password alone. Its backup codes still sign
+    it in. The step-up opens nothing for a wrong password, a spent guess limit or a malformed
+    code. The code is still checked with no window either side (otplib's default, unchanged).
+  - **Production does not start without a usable key** (owner, 2026-12-15): when the active key id
+    is not in `PLATFORM_ENCRYPTION_KEYS`, or a key is not 32 bytes, the api stops before it listens
+    (`api boot failed`), its deploy fails the healthcheck, and Railway keeps the deployment before
+    it serving instead of one that would lock TOTP accounts out. The worker is not checked.
+  - **A nightly re-wrap**, `platform.users.rotateTotpSecretKeys` at 02:55 in the worker, moves every
+    sealed secret off a retired key, deleted accounts included, in one run (it pages by `_id`), and
+    logs its line every night, zeros included. A new partial index, `ix_totp_secret_key`, serves
+    it; the pre-deploy sync builds it in `apply` mode.
+  - **The count**, `node apps/api/dist/secrets-at-rest.cli.js` (locally
+    `npm run secrets:at-rest -w apps/api`), prints the store's state with a key check per key id —
+    16 hex digits of HMAC-SHA256(key, a fixed label), never the key — and the TOTP states in
+    numbers: `plaintextOnly`, `sealedOnly`, `both`, `bothMismatch`, `unopenable`,
+    `enabledWithoutSecret`, `byKeyId`. It does not boot the platform, so it runs on the app's and
+    the worker's shells alike; the two must show the same checks. `--write` (app shell) seals with
+    the boot's own step and re-seals from the plaintext a ref that will not open or opens to
+    another secret; `--report <file>` writes account ObjectIds only.
+  - **Logs and Sentry.** The logger also redacts `security.totp.secret`, at the root and up to two
+    levels down, and the enrolment's `otpauthUrl`, which carries the secret; Sentry removes fields
+    named `secret` and `otpauthUrl` at any depth.
+  - **Keys.** Every key id that was ever active must be kept, outside Railway, for at least as long
+    as a backup could be restored: after step 2, a restored account whose sealed copy is on a
+    dropped key could sign in with a backup code only.
+  - **Specs.** `step-up.spec.ts` freezes `Date`, and the integration specs make a code only with
+    enough of its 30-second step left (`tests/integration/helpers/totp-codes.ts`), so a step
+    turning mid-test no longer fails them.
+
 - **Four list searches took the typed text as a pattern** (DB review 2026-12, DB-8). The ATM
   machine list's `search` (`GET /atm/machines`, the search box of «إضافة البيانات»), «المواقف
   الأمنية», «حركة الزوار» and «حركة الأجهزة» handed it straight to `$regex`: a typed `(`, `[` or

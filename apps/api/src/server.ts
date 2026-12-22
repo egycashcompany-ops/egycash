@@ -7,6 +7,8 @@ import { closeCache } from './infrastructure/redis/cache';
 import { closeQueues } from './infrastructure/queue/jobs';
 import { closeSocketServer } from './infrastructure/realtime/socket-server';
 import { bootPlatform } from './platform/kernel/bootstrap';
+import { assertSecretStoreUsable, platformCryptoStore } from './platform/secrets';
+import { sealLegacyTotpSecrets } from './platform/users/totp-secret';
 import { startAuditIndexBuild } from './platform/audit';
 import { attachNotificationSocket } from './platform/notifications';
 import { attachRealtimeSocket } from './platform/realtime';
@@ -35,6 +37,11 @@ import { buildApp } from './app';
 
 const main = async (): Promise<void> => {
   initSentry('api');
+  // Production refuses to start without a usable secret store — sign-in depends on it, since the
+  // TOTP secret is sealed (DB-4; owner, 15 December). BEFORE the boot, so a deploy that will not
+  // go live writes nothing: the process exits, /health/ready never answers, and Railway keeps the
+  // deployment before it serving. The store checked is the one `bootPlatform` registers.
+  assertSecretStoreUsable({ nodeEnv: env.NODE_ENV, store: platformCryptoStore });
   await bootPlatform({ modules: moduleManifests });
   // The two audit_logs indexes the security-signal sweep and the audit list need, which nothing
   // else builds in production. NOT AWAITED — a build over a large collection must not stand
@@ -49,6 +56,12 @@ const main = async (): Promise<void> => {
   // Re-assert the HR-only confinement AFTER boot's own role grants (the Leave module re-grants
   // `employee-self-service` on every start), so it cannot drift back open between seeds.
   await syncHrOnlyAccounts();
+  // Every TOTP secret still held only in the clear, sealed beside its plaintext (DB-4, step 1 of
+  // 2; counts only — see the file). AWAITED, and AFTER the HR-only confinement, so a secret that
+  // step is about to clear is not sealed. EVERY BOOT, not once: a release rolled back to writes
+  // plaintext-only rows again. The api ONLY: it is the one process that opens these secrets, so
+  // the seal is checked on the key ring that will open it.
+  await sealLegacyTotpSecrets();
   // The company's facts on the hiring papers (A29), copied once from the template rows this
   // database stores into «بيانات الشركة في أوراق التعيين» — AWAITED, right before the sync, because
   // the sync's rewrite of those rows erases the only copy (`go-live:hr-hiring-paper-facts-to-db:v1`,

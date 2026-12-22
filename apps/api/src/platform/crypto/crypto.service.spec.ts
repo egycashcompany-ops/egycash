@@ -199,3 +199,63 @@ describe('configuration', () => {
     expect(() => cryptoService.seal('x', CONTEXT)).toThrow(/not configured/);
   });
 });
+
+// ── Key checks ──────────────────────────────────────────────────────────────
+
+describe('key checks', () => {
+  // The api opens what the worker's nightly re-wrap writes, so both must hold the same bytes under
+  // every key id. A check per id is how an operator compares two shells without printing a key.
+  it('gives one check per key id, in ring order: 16 hex digits of HMAC-SHA256 of a fixed label', () => {
+    useKeys(`a:${KEY_A},b:${KEY_B}`, 'b');
+    // Pinned: the label never changes, or every check written down before would look like a new
+    // key — and an api and a worker built from different commits must still agree.
+    expect(cryptoService.keyChecks()).toEqual([
+      { keyId: 'a', check: '922dbb7e8aaa66ea' },
+      { keyId: 'b', check: '6f39d1097d0b3ae3' },
+    ]);
+  });
+
+  it('is the same for the same bytes in another process, and differs for other bytes under the same id', () => {
+    useKeys(`a:${KEY_A}`, 'a');
+    const first = cryptoService.keyChecks();
+    // Another process: the ring read again from the same environment.
+    useKeys(`a:${KEY_A}`, 'a');
+    expect(cryptoService.keyChecks()).toEqual(first);
+    // The case comparing key ids misses: one id, other bytes.
+    useKeys(`a:${KEY_B}`, 'a');
+    expect(cryptoService.keyChecks()[0]?.check).not.toBe(first[0]?.check);
+  });
+
+  it('never shows the key, in base64 or in hex', () => {
+    const key = Buffer.alloc(32, 9);
+    useKeys(`k:${key.toString('base64')}`, 'k');
+    const printed = JSON.stringify(cryptoService.keyChecks());
+    expect(printed).not.toContain(key.toString('base64'));
+    expect(printed).not.toContain(key.toString('hex').slice(0, 8));
+  });
+
+  it('still checks the ring when the active key is not in it — what a refused boot needs', () => {
+    useKeys(`a:${KEY_A}`, 'missing');
+    expect(cryptoService.available()).toBe(false);
+    expect(cryptoService.keyChecks().map((entry) => entry.keyId)).toEqual(['a']);
+  });
+
+  it('names a bad entry by its place and length only, never by its text', () => {
+    useKeys(`a:${KEY_A},short:${Buffer.alloc(16, 3).toString('base64')}`, 'a');
+    expect(() => cryptoService.keyChecks()).toThrow(/entry 2 decodes to 16 bytes, expected 32/);
+  });
+
+  // `<key>:id` instead of `id:<key>`: the text where the id belongs IS the master key, and this
+  // message is logged by the count (`secrets-at-rest.cli.ts`).
+  it('does not repeat a key written where the id belongs', () => {
+    useKeys(`${KEY_A}:a`, 'a');
+    let message = '';
+    try {
+      cryptoService.keyChecks();
+    } catch (error) {
+      message = String(error);
+    }
+    expect(message).toContain('entry 1');
+    expect(message).not.toContain(KEY_A);
+  });
+});

@@ -302,12 +302,10 @@ const en: Record<string, string> = {
   'account.security.thisDevice': 'This device',
   'account.security.revoke': 'Sign out',
   'account.security.passkeys': 'Fingerprint or face sign-in',
-  'account.security.passkeysHint':
-    "Sign in with this device's fingerprint, face or screen lock instead of typing your password. Add each phone or computer you use.",
+  'account.security.passkeysHint': 'Sign in with this device\'s fingerprint, face or screen lock instead of typing your password. Add each phone or computer you use.',
   'account.security.passkeysEmpty': 'No device has been added yet.',
   'account.security.passkeyAdd': 'Add this device',
-  'account.security.passkeyAddBody':
-    'Confirm it is you first. Your device will then ask for your fingerprint, face or screen lock.',
+  'account.security.passkeyAddBody': 'Confirm it is you first. Your device will then ask for your fingerprint, face or screen lock.',
   'account.security.passkeyContinue': 'Continue',
   'account.security.passkeyAdded': 'This device can now sign in with your fingerprint or face.',
   'account.security.passkeyRename': 'Rename',
@@ -315,21 +313,16 @@ const en: Record<string, string> = {
   'account.security.passkeyRenamed': 'Name saved.',
   'account.security.passkeyRemove': 'Remove',
   'account.security.passkeyRemoveTitle': 'Remove this device?',
-  'account.security.passkeyRemoveBody':
-    '«{{name}}» will no longer be able to sign in to your account. You can add it again at any time.',
-  'account.security.passkeyRemoveBodyOff':
-    '«{{name}}» will no longer be able to sign in to your account.',
+  'account.security.passkeyRemoveBody': '«{{name}}» will no longer be able to sign in to your account. You can add it again at any time.',
+  'account.security.passkeyRemoveBodyOff': '«{{name}}» will no longer be able to sign in to your account.',
   'account.security.passkeyRemoved': 'Device removed.',
   'account.security.passkeyAddedOn': 'Added {{date}}',
   'account.security.passkeyLastUsed': 'Last used {{date}}',
   'account.security.passkeyNeverUsed': 'Not used yet',
   'account.security.passkeySynced': 'Synced',
-  'account.security.passkeySyncedHint':
-    'Saved in your iCloud or Google account, so it also works on your other devices.',
-  'account.security.passkeyUnsupported':
-    'This browser cannot add fingerprint or face sign-in. Open this page on your phone, or in an up-to-date browser.',
-  'account.security.passkeysOff':
-    'Fingerprint and face sign-in is turned off for this organization.',
+  'account.security.passkeySyncedHint': 'Saved in your iCloud or Google account, so it also works on your other devices.',
+  'account.security.passkeyUnsupported': 'This browser cannot add fingerprint or face sign-in. Open this page on your phone, or in an up-to-date browser.',
+  'account.security.passkeysOff': 'Fingerprint and face sign-in is turned off for this organization.',
   'account.security.passkeysOffRemove': 'You can still remove your devices.',
   'account.security.signedInWith.password': 'Password',
   'account.security.signedInWith.passkey': 'Fingerprint or face',
@@ -406,26 +399,19 @@ const en: Record<string, string> = {
     'The server could not be reached. The connection may have been interrupted, or the service may be restarting. Please try again shortly.',
   'platform.auth.passkey.signIn': 'Sign in with fingerprint or face',
   'platform.auth.passkey.or': 'or',
-  'platform.auth.passkey.invalid':
-    'This fingerprint sign-in was not accepted. Sign in with your password, then add this device again from the Security page.',
+  'platform.auth.passkey.invalid': 'This fingerprint sign-in was not accepted. Sign in with your password, then add this device again from the Security page.',
   'platform.auth.passkey.expired': 'That took too long and the request expired. Try again.',
-  'platform.auth.passkey.disabled':
-    'Fingerprint and face sign-in is turned off for this organization.',
+  'platform.auth.passkey.disabled': 'Fingerprint and face sign-in is turned off for this organization.',
   'platform.auth.passkey.notAllowed': 'This account cannot use fingerprint or face sign-in.',
-  'platform.auth.passkey.limit':
-    'This account already has the maximum of ten devices. Remove one from the Security page first.',
-  'platform.auth.passkey.alreadyAdded':
-    'This device is already set up for fingerprint or face sign-in.',
-  'platform.auth.passkey.cancelled':
-    'Fingerprint sign-in did not finish. Try again, or sign in with your password.',
+  'platform.auth.passkey.limit': 'This account already has the maximum of ten devices. Remove one from the Security page first.',
+  'platform.auth.passkey.alreadyAdded': 'This device is already set up for fingerprint or face sign-in.',
+  'platform.auth.passkey.cancelled': 'Fingerprint sign-in did not finish. Try again, or sign in with your password.',
   'platform.auth.passkey.deviceFailed': 'This device could not finish the request. Try again.',
   'platform.auth.passkey.offer.title': 'Sign in faster next time?',
-  'platform.auth.passkey.offer.body':
-    "Use this device's fingerprint, face or screen lock instead of typing your password. Your fingerprint never leaves the device.",
+  'platform.auth.passkey.offer.body': 'Use this device\'s fingerprint, face or screen lock instead of typing your password. Your fingerprint never leaves the device.',
   'platform.auth.passkey.offer.enable': 'Turn on fingerprint sign-in',
   'platform.auth.passkey.offer.later': 'Not now',
-  'platform.auth.passkey.offer.totpHint':
-    'Enter the current code from your authenticator app to confirm.',
+  'platform.auth.passkey.offer.totpHint': 'Enter the current code from your authenticator app to confirm.',
   'platform.auth.passkey.offer.done': 'Fingerprint sign-in is on for this device.',
   'platform.auth.login.unexpected':
     'Sign-in could not be completed due to an unexpected error. Please try again, and contact technical support if the problem persists.',
@@ -508,8 +494,7 @@ const en: Record<string, string> = {
   'employees.photo.saved': 'The photo was saved',
   'employees.photo.removed': 'The photo was removed',
   'employees.photo.discard': 'Discard this photo',
-  'employees.photo.removeQuestion':
-    "Remove this employee's photo? The ID card will print with an empty frame until a new one is added.",
+  'employees.photo.removeQuestion': 'Remove this employee\'s photo? The ID card will print with an empty frame until a new one is added.',
   'employees.photo.cardCrop': 'The marked frame is what the ID card shows',
   'employees.photo.hint':
     'A photo (JPG, PNG, WebP) or the A4 page (PDF or scan) — the face is found and cut out automatically.',
@@ -693,8 +678,7 @@ const en: Record<string, string> = {
   'nav.branchSwitcher.all': 'The whole company',
   'nav.branchSwitcher.mine': 'All my sites',
   // Delegated grants (ADR-032): the «Permissions» tab a manager sees on a colleague.
-  'delegation.treeIntro':
-    'Open a branch, choose the departments this person works in, then the screens he sees in each.',
+  'delegation.treeIntro': 'Open a branch, choose the departments this person works in, then the screens he sees in each.',
   'delegation.clearBranch': 'Clear this branch',
   'delegation.noLogin': 'This person has no login account yet, so there is nothing to grant.',
   'delegation.noReach': 'You do not delegate in any unit.',
@@ -713,13 +697,10 @@ const en: Record<string, string> = {
   'delegation.departmentsOn': '{{on}} of {{total}} departments',
   'delegation.noDepartments': 'No departments are declared in this branch yet.',
   'delegation.wholeTitle': 'The branch as one unit',
-  'delegation.wholeHint':
-    'Every department in the branch — the ones that exist now and the ones opened later. A grant of its own, not a «tick them all» button.',
-  'delegation.wholeLockedHint':
-    'This is given by an account whose authority covers the whole branch. Yours covers a department.',
+  'delegation.wholeHint': 'Every department in the branch — the ones that exist now and the ones opened later. A grant of its own, not a «tick them all» button.',
+  'delegation.wholeLockedHint': 'This is given by an account whose authority covers the whole branch. Yours covers a department.',
   'delegation.covered': 'carried by the branch',
-  'delegation.coveredHint':
-    'Included in the branch grant. What it holds separately is untouched, and comes back if the branch grant is cleared.',
+  'delegation.coveredHint': 'Included in the branch grant. What it holds separately is untouched, and comes back if the branch grant is cleared.',
   'delegation.screens': '{{count}} screens',
   'delegation.screensOn': '{{on}} of {{total}} screens',
   'delegation.actionsAll': 'every action',
@@ -734,8 +715,7 @@ const en: Record<string, string> = {
   'delegation.willSee': 'This person will see',
   'delegation.willSeeNamed': '{{name}} will see',
   'delegation.noneYet': 'Nothing is ticked yet.',
-  'delegation.lineWholeBranch':
-    'All of {{branch}} — every department, the current ones and the ones opened later',
+  'delegation.lineWholeBranch': 'All of {{branch}} — every department, the current ones and the ones opened later',
   'delegation.lineAll': '{{department}} in {{branch}} — {{screens}} screens, every action',
   'delegation.lineView': '{{department}} in {{branch}} — {{screens}} screens, view only',
   'delegation.lineSome': '{{department}} in {{branch}} — {{screens}} screens, {{actions}} actions',
@@ -807,8 +787,7 @@ const en: Record<string, string> = {
   'common.validation.enterRequired': 'Enter the required data: {{fields}}.',
   'common.validation.separator': ', ',
   'fleet.fuelCards.errors.numberShort': 'The card number is at least 4 digits.',
-  'fleet.fuelCards.transfer.sameCard':
-    'The card to transfer to must differ from the card to transfer from.',
+  'fleet.fuelCards.transfer.sameCard': 'The card to transfer to must differ from the card to transfer from.',
   'fleet.attendance.toBeforeFrom': 'The end date comes before the start date.',
   'fleet.violations.yearRange': 'The year is between 2000 and 2100.',
   'fleet.violations.countMin': 'The count is at least 1.',
@@ -1025,8 +1004,7 @@ const en: Record<string, string> = {
   'employees.ready.printPapers': 'Print the contract and papers',
   'employees.ready.printSelected': 'Print for all selected',
   'contracts.bulk.title': 'Print for the selected ({{count}})',
-  'contracts.bulk.hint':
-    'Each person has a line of their own with the papers of their department and job. Tick what to print for each person.',
+  'contracts.bulk.hint': 'Each person has a line of their own with the papers of their department and job. Tick what to print for each person.',
   'contracts.bulk.people': 'People ({{count}})',
   'contracts.bulk.everyoneAll': 'Select all for everyone',
   'contracts.bulk.everyoneNone': 'Clear for everyone',
@@ -1037,27 +1015,22 @@ const en: Record<string, string> = {
   'contracts.bulk.skipped': '{{count}} could not be printed for.',
   'employees.ready.jobPapers': 'Job papers',
   'contracts.insuranceTitles.title': 'Job titles at social insurance',
-  'contracts.insuranceTitles.subtitle':
-    'Our job titles, their titles at social insurance and their occupation codes',
-  'contracts.insuranceTitles.hint':
-    'Every job in the system is listed. Press «Edit» beside a job to enter its title at social insurance and its occupation code; form 1 then prints them for whoever holds the job.',
+  'contracts.insuranceTitles.subtitle': 'Our job titles, their titles at social insurance and their occupation codes',
+  'contracts.insuranceTitles.hint': 'Every job in the system is listed. Press «Edit» beside a job to enter its title at social insurance and its occupation code; form 1 then prints them for whoever holds the job.',
   'contracts.insuranceTitles.ours': 'Our job title',
   'contracts.insuranceTitles.theirs': 'Job title at social insurance',
   'contracts.insuranceTitles.code': 'Occupation code',
   'contracts.insuranceTitles.problem.code': 'Up to six digits, or 123/456.',
   'contracts.insuranceTitles.empty': 'No active job in the system yet.',
-  'contracts.insuranceTitles.searchPlaceholder':
-    'Search a job, its title at social insurance or its code',
+  'contracts.insuranceTitles.searchPlaceholder': 'Search a job, its title at social insurance or its code',
   'contracts.insuranceTitles.noMatch': 'No job matches the search.',
   'contracts.insuranceTitles.edit': 'Edit',
   'contracts.insuranceTitles.editTitle': 'Edit the title at social insurance',
-  'contracts.insuranceTitles.editHint':
-    'Left empty, form 1 prints our job title and leaves the code boxes blank.',
+  'contracts.insuranceTitles.editHint': 'Left empty, form 1 prints our job title and leaves the code boxes blank.',
   'contracts.insuranceTitles.save': 'Save',
   'contracts.insuranceTitles.saved': 'Saved the job title at social insurance.',
   'contracts.jobPapers.title': 'Job papers',
-  'contracts.jobPapers.hint':
-    'Each department with the jobs in it, and beside each job every paper: what is ticked prints for whoever is hired into that job in that department. The first line of a department ticks a paper for all its jobs at once.',
+  'contracts.jobPapers.hint': 'Each department with the jobs in it, and beside each job every paper: what is ticked prints for whoever is hired into that job in that department. The first line of a department ticks a paper for all its jobs at once.',
   'contracts.jobPapers.departments': 'Departments ({{count}})',
   'contracts.jobPapers.jobsIn': 'Jobs: {{count}}',
   'contracts.jobPapers.allJobs': 'Every job in the department',
@@ -1118,10 +1091,8 @@ const en: Record<string, string> = {
   'batches.package.retry': 'Build again',
   'batches.package.refresh': 'Update the list with current data',
   'batches.incomplete.title': 'Missing details — {{n}} (optional)',
-  'batches.incomplete.hintDraft':
-    'These cells print blank on the official form. Fill them in here if you wish, or issue the batch as it is.',
-  'batches.incomplete.hintIssued':
-    'These cells print blank on the official form. Fill them in if you wish, then press «Update the list with current data».',
+  'batches.incomplete.hintDraft': 'These cells print blank on the official form. Fill them in here if you wish, or issue the batch as it is.',
+  'batches.incomplete.hintIssued': 'These cells print blank on the official form. Fill them in if you wish, then press «Update the list with current data».',
   'batches.incomplete.noAddress': 'No address',
   'batches.incomplete.noMother': "No mother's name",
   'batches.incomplete.noIdCard': 'No ID card',
@@ -1129,8 +1100,7 @@ const en: Record<string, string> = {
   'batches.incomplete.idCardUploaded':
     "The ID card was saved to the applicant's file. It will be cut out and turned upright in a few seconds.",
   'batches.incomplete.editAddress': 'Edit address',
-  'batches.incomplete.addressHint':
-    "The address of {{name}}. It is saved on the applicant's file and used on this batch's form.",
+  'batches.incomplete.addressHint': "The address of {{name}}. It is saved on the applicant's file and used on this batch's form.",
   'batches.incomplete.addressSaved': 'Address saved',
   'batches.incomplete.line1': 'Street and building',
   'batches.incomplete.city': 'City / district',
@@ -1156,13 +1126,11 @@ const en: Record<string, string> = {
   'batches.columns.motherName': "Mother's name",
   'batches.manual.open': 'Add a person to the list',
   'batches.manual.title': 'Add a person to this security list',
-  'batches.manual.hint':
-    'Printed on this batch PDF only. No applicant is created and they do not enter the hiring cycle. Every field is optional; a blank field prints empty.',
+  'batches.manual.hint': 'Printed on this batch PDF only. No applicant is created and they do not enter the hiring cycle. Every field is optional; a blank field prints empty.',
   'batches.manual.emptyEntry': 'Enter at least a name, a national ID or a card photo.',
   'batches.preview.open': 'Preview the list',
   'batches.preview.title': 'Preview — {{code}}',
-  'batches.preview.hint':
-    'View only. It shows the list exactly as it will print, with the data as it is now. The PDF can be downloaded once the batch is issued.',
+  'batches.preview.hint': 'View only. It shows the list exactly as it will print, with the data as it is now. The PDF can be downloaded once the batch is issued.',
   'batches.preview.cards': 'National ID cards',
   'batches.preview.failed': 'The preview could not be loaded.',
   'batches.manual.name': 'Full name (four parts)',
@@ -1174,12 +1142,9 @@ const en: Record<string, string> = {
   'batches.manual.fix.shown': 'The corrected photo is shown, and it is the one printed on the PDF.',
   'batches.manual.fix.undo': 'Use the original photo',
   'batches.manual.fix.done': 'The card was cut out and turned upright.',
-  'batches.manual.fix.notWhole':
-    'Corrected, but part of the card is outside the photo. Please check it.',
-  'batches.manual.fix.notFound':
-    'No card was found in this photo. Take it again, flat and in good light, or keep it as it is.',
-  'batches.manual.fix.unavailable':
-    'The card reader is not available now. The photo stays as it is.',
+  'batches.manual.fix.notWhole': 'Corrected, but part of the card is outside the photo. Please check it.',
+  'batches.manual.fix.notFound': 'No card was found in this photo. Take it again, flat and in good light, or keep it as it is.',
+  'batches.manual.fix.unavailable': 'The card reader is not available now. The photo stays as it is.',
   'batches.manual.cardRequired': 'Upload or take a photo of the front of the card.',
   'batches.manual.confirm': 'Yes, add to the list',
   'batches.manual.added': 'Added to the list.',
@@ -1191,8 +1156,7 @@ const en: Record<string, string> = {
   'batches.manual.remove': 'Remove from the list',
   'batches.manual.removeConfirm': 'Remove {{name}} from this list?',
   'batches.manual.activity.title': 'Activity',
-  'batches.manual.activity.hint':
-    'Who added or removed people on this list, and who opened their ID cards. Newest first.',
+  'batches.manual.activity.hint': 'Who added or removed people on this list, and who opened their ID cards. Newest first.',
   'batches.manual.activity.added': 'Added {{name}} to the list',
   'batches.manual.activity.removed': 'Removed {{name}} from the list',
   'batches.manual.activity.cardViewed': 'Opened the ID card of {{name}}',
@@ -1203,8 +1167,7 @@ const en: Record<string, string> = {
   'batches.motherName.hintIssued':
     "Printed on the security-check form for {{name}}. Saved on this record only — the applicant's file is not changed. The official list will be built again with the new name.",
   'batches.motherName.saved': "Mother's name saved",
-  'batches.motherName.savedRebuilding':
-    "Mother's name saved — the official list is being built again",
+  'batches.motherName.savedRebuilding': "Mother's name saved — the official list is being built again",
   'batches.fields.title': 'Title',
   'batches.fields.scheduledFor': 'Scheduled for',
   'batches.summary.title': 'Batch',
@@ -1237,10 +1200,8 @@ const en: Record<string, string> = {
   'batches.actions.issue': 'Issue',
   'batches.actions.close': 'Close',
   'batches.reopen.action': 'Return to draft',
-  'batches.reopen.confirm':
-    'Return {{code}} to draft? Its members can then be changed and it must be issued again.',
-  'batches.reopen.blocked':
-    'Some members already have a decision, so the batch cannot be returned to draft.',
+  'batches.reopen.confirm': 'Return {{code}} to draft? Its members can then be changed and it must be issued again.',
+  'batches.reopen.blocked': 'Some members already have a decision, so the batch cannot be returned to draft.',
   'batches.actions.cancel': 'Cancel batch',
   'batches.actions.remove': 'Remove',
   'batches.actions.approve': 'Approve',
@@ -1463,8 +1424,7 @@ const en: Record<string, string> = {
   'pastApplications.history.details': 'View details',
   'pastApplications.history.waiting': 'Waiting for HR to confirm this is the same person',
   'pastApplications.upload.examinedOn': 'Examination date',
-  'pastApplications.upload.examinedOnHint':
-    'One date for everybody in this file. Leave it empty if it is not known.',
+  'pastApplications.upload.examinedOnHint': 'One date for everybody in this file. Leave it empty if it is not known.',
   'pastApplications.upload.error.INVALID_DATE': 'The examination date is not valid.',
   'pastApplications.filters.examinedFrom': 'Examined from',
   'pastApplications.filters.examinedTo': 'to',
@@ -1484,8 +1444,7 @@ const en: Record<string, string> = {
   'pastApplications.upload.step.review': 'Review',
   'pastApplications.upload.step.save': 'Saved',
   'pastApplications.upload.change': 'Choose another file',
-  'pastApplications.upload.summary':
-    'The file has {{people}} people; {{rejected}} of them were rejected. Nothing is saved until you press Save.',
+  'pastApplications.upload.summary': 'The file has {{people}} people; {{rejected}} of them were rejected. Nothing is saved until you press Save.',
   'pastApplications.upload.outcomesTitle': 'How their applications ended',
   'pastApplications.upload.rejectedTitle': 'Rejected, by phase',
   'pastApplications.upload.remarksTitle': 'Worth knowing before saving ({{count}})',
@@ -1584,10 +1543,8 @@ const en: Record<string, string> = {
   'recruitmentForm.addBuiltin': 'Add a standard field',
   'recruitmentForm.papers.title': 'Papers',
   'recruitmentForm.papers.nationalIdCard': 'National ID card photos',
-  'recruitmentForm.papers.nationalIdCardHint':
-    'Required: the card is read and must match the number typed. Optional or closed: the application is accepted without that check, and HR verifies the identity.',
-  'recruitmentForm.papers.hint':
-    'What the apply page asks candidates to upload. «Off» hides it from the page.',
+  'recruitmentForm.papers.nationalIdCardHint': 'Required: the card is read and must match the number typed. Optional or closed: the application is accepted without that check, and HR verifies the identity.',
+  'recruitmentForm.papers.hint': 'What the apply page asks candidates to upload. «Off» hides it from the page.',
   'recruitmentForm.papers.cv': 'CV',
   'recruitmentForm.papers.birthCertificate': 'Birth certificate',
   'recruitmentForm.papers.militaryService': 'Military service certificate',
@@ -1677,8 +1634,7 @@ const en: Record<string, string> = {
   'apply.aside.idCard': 'Your National ID card',
   'apply.aside.title': 'Have these ready',
   'apply.photo.useDevice': 'Use device camera',
-  'apply.photo.cameraBlocked':
-    "We couldn't open your camera. Allow camera access in your browser, or use your device camera instead.",
+  'apply.photo.cameraBlocked': 'We couldn\'t open your camera. Allow camera access in your browser, or use your device camera instead.',
   'apply.photo.use': 'Use this photo',
   'apply.photo.retake': 'Retake',
   'apply.photo.capture': 'Capture',
@@ -1688,12 +1644,11 @@ const en: Record<string, string> = {
   'apply.photo.upload': 'Upload photo',
   'apply.photo.take': 'Take photo',
   'apply.sendHint': 'Check your details, then send. Your ID card is checked when you send.',
-  'apply.papers.uploadAgain': "We couldn't use this photo. Upload it again.",
+  'apply.papers.uploadAgain': 'We couldn\'t use this photo. Upload it again.',
   'apply.rail.stepTodo': 'not done yet',
   'apply.rail.stepDone': 'done',
   'apply.rail.checklist': 'Your application',
-  'apply.rail.intro':
-    'Applying takes about {{minutes}} minutes. Have your National ID card ready — and your military certificate if you are a man.',
+  'apply.rail.intro': 'Applying takes about {{minutes}} minutes. Have your National ID card ready — and your military certificate if you are a man.',
   'apply.required': 'Required',
   'apply.cv.title': 'CV',
   'apply.cv.hint': 'PDF, Word or a photo — up to 10 MB.',
@@ -1702,8 +1657,7 @@ const en: Record<string, string> = {
   'apply.cv.wrongType': 'Choose a PDF, a Word file or a photo.',
   'apply.optional': 'optional',
   'apply.eyebrow': 'Job application',
-  'apply.doneNext':
-    'HR will review your application and contact you on the phone number you wrote.',
+  'apply.doneNext': 'HR will review your application and contact you on the phone number you wrote.',
   'apply.step.details': 'Your details',
   'apply.step.source': 'How you heard of us',
   'apply.step.card': 'ID card photos',
@@ -1718,12 +1672,10 @@ const en: Record<string, string> = {
   'apply.heardFrom.otherPlaceholder': 'e.g. a friend, a street poster, a newspaper',
   'apply.heardFrom.required': 'Choose where you heard about the job.',
   'apply.papers.title': 'Papers',
-  'apply.papers.intro':
-    'Add a clear photo of each paper. Anything not marked «optional» is required.',
+  'apply.papers.intro': 'Add a clear photo of each paper. Anything not marked «optional» is required.',
   'apply.papers.birthCertificate': 'Birth certificate',
   'apply.papers.required': 'Add a photo of this paper to continue.',
-  'apply.motherNameHint':
-    "Write your mother's full name (four names), exactly as on your birth certificate.",
+  'apply.motherNameHint': "Write your mother's full name (four names), exactly as on your birth certificate.",
   'apply.papers.military': 'Military service certificate',
   'apply.papers.militaryMen': 'Required for men only.',
   'apply.papers.militaryRequired': 'Add a photo of your military service certificate to continue.',
@@ -1737,10 +1689,8 @@ const en: Record<string, string> = {
   'interviews.room.live': 'Live',
   'interviews.room.yrs': 'yrs',
   'interviews.ask.title': 'Ask about',
-  'interviews.ask.subtitle':
-    'Questions raised by this candidate’s own file — tick them off as you go.',
-  'interviews.ask.noExperience':
-    'No previous job is recorded — any work, training or volunteering so far?',
+  'interviews.ask.subtitle': 'Questions raised by this candidate’s own file — tick them off as you go.',
+  'interviews.ask.noExperience': 'No previous job is recorded — any work, training or volunteering so far?',
   'interviews.ask.lastRole': 'Walk me through your work as {{position}} at {{employer}}.',
   'interviews.ask.leaving': 'Why did you leave {{employer}}?',
   'interviews.ask.skills': 'Which practical skills would you bring to this job?',
@@ -1785,8 +1735,7 @@ const en: Record<string, string> = {
   'interviews.brief.more': 'More from the application',
   'interviews.brief.fullFile': 'Full file',
   'interviews.page.readyTitle': 'Ready when you are',
-  'interviews.page.readyBody':
-    'Start the interview when the candidate is with you. The evaluation stays on this page for when you finish.',
+  'interviews.page.readyBody': 'Start the interview when the candidate is with you. The evaluation stays on this page for when you finish.',
   'interviews.eval.title': 'Your evaluation',
   'interviews.eval.subtitle': 'Write it when the interview is over, then approve or reject.',
   'interviews.eval.notes': 'Notes',
@@ -1804,34 +1753,27 @@ const en: Record<string, string> = {
   'interviews.quick.title': 'Decision',
   'interviews.quick.subtitle': 'This round is approve or reject only — add a note for the record.',
   'interviews.quick.approveBody': 'They move on to the next stage.',
-  'interviews.quick.rejectBody':
-    'They leave the recruitment pipeline. The note is kept on their file.',
+  'interviews.quick.rejectBody': 'They leave the recruitment pipeline. The note is kept on their file.',
   'interviews.quick.approveNotes': 'Note for the approval (optional)…',
   'interviews.quick.rejectNotes': 'Why are they rejected? (kept on their file)',
   'interviews.quick.approveMany': 'Approve {{n}} candidates?',
   'interviews.quick.rejectMany': 'Reject {{n}} candidates?',
   'interviews.quick.approveSelected': 'Approve ({{n}})',
   'interviews.quick.rejectSelected': 'Reject ({{n}})',
-  'interviews.quick.queueHint':
-    'Approve or reject each candidate with ✓ / ✕, or tick several and decide them together.',
+  'interviews.quick.queueHint': 'Approve or reject each candidate with ✓ / ✕, or tick several and decide them together.',
   'interviews.quick.empty': 'No candidates here.',
-  'interviews.quick.noRating':
-    'Closing the round here records your decision and your note, but no rating, and marks any other interviewer as skipped. To give a rating, change the suggested job or read the panel, press the candidate\u2019s name instead.',
-  'interviews.row.hint':
-    'Press «Start now» to begin the round in the row, then approve or reject it under «In progress». Press the candidate\u2019s name to open their file and rate, re-place or decide there instead.',
+  'interviews.quick.noRating': 'Closing the round here records your decision and your note, but no rating, and marks any other interviewer as skipped. To give a rating, change the suggested job or read the panel, press the candidate\u2019s name instead.',
+  'interviews.row.hint': 'Press «Start now» to begin the round in the row, then approve or reject it under «In progress». Press the candidate\u2019s name to open their file and rate, re-place or decide there instead.',
   'interviews.row.openFile': 'Open the interview file',
   'interviews.room.fullFile': 'Open the full file',
   'interviews.stages.mode': 'How this round is run',
   'interviews.stages.modeName.evaluation': 'Full interview',
   'interviews.stages.modeName.decisionOnly': 'Approve / reject only',
-  'interviews.stages.modeHint.evaluation':
-    'Start the interview, read the candidate file, write an evaluation and decide in it.',
-  'interviews.stages.modeHint.decisionOnly':
-    'No evaluation form — approve or reject with a note, one by one or in bulk.',
+  'interviews.stages.modeHint.evaluation': 'Start the interview, read the candidate file, write an evaluation and decide in it.',
+  'interviews.stages.modeHint.decisionOnly': 'No evaluation form — approve or reject with a note, one by one or in bulk.',
   'apply.idCard.title': 'National ID card photos',
   'apply.idCard.bothOrNone': 'Add a photo of the other side too, or remove this one.',
-  'apply.idCard.intro':
-    'Take a photo of the front and the back. We match the number printed on the card with the number you wrote.',
+  'apply.idCard.intro': 'Take a photo of the front and the back. We match the number printed on the card with the number you wrote.',
   'apply.idCard.front': 'Front of the card',
   'apply.idCard.back': 'Back of the card',
   'apply.idCard.hint': 'Lay the card flat in good light, with all four corners showing.',
@@ -1843,17 +1785,13 @@ const en: Record<string, string> = {
   'apply.idCard.uploadFailed': 'The photo could not be uploaded. Try again.',
   'apply.idCard.checking': 'Checking your ID card — this can take up to a minute…',
   'apply.idCard.error.ID_CARD_REQUIRED': 'Add a photo of the front and the back of your card.',
-  'apply.idCard.error.ID_OCR_UNAVAILABLE':
-    "We can't check your card right now. Try again in a few minutes.",
-  'apply.idCard.error.ID_CARD_UNREADABLE':
-    "We couldn't read your card. Take each side again in good light, without glare, with all four corners showing.",
-  'apply.idCard.error.ID_CARD_MISMATCH':
-    "The National ID number on the card doesn't match the one you wrote. Check the number, or photograph the right card.",
+  'apply.idCard.error.ID_OCR_UNAVAILABLE': 'We can\'t check your card right now. Try again in a few minutes.',
+  'apply.idCard.error.ID_CARD_UNREADABLE': 'We couldn\'t read your card. Take each side again in good light, without glare, with all four corners showing.',
+  'apply.idCard.error.ID_CARD_MISMATCH': 'The National ID number on the card doesn\'t match the one you wrote. Check the number, or photograph the right card.',
   'applicants.idCard.title': 'National ID card',
   'applicants.idCard.none': 'No National ID card is on file.',
   'applicants.idCard.edit.open': 'Edit image',
-  'applicants.idCard.edit.hint':
-    'Rotate it, crop it, or replace it with a new photo. The original is kept and can be restored from the history.',
+  'applicants.idCard.edit.hint': 'Rotate it, crop it, or replace it with a new photo. The original is kept and can be restored from the history.',
   'applicants.idCard.edit.rotateLeft': 'Rotate left',
   'applicants.idCard.edit.rotateRight': 'Rotate right',
   'applicants.idCard.edit.cropHint': 'Drag on the picture to crop',
@@ -1884,16 +1822,11 @@ const en: Record<string, string> = {
   'applicants.idCard.autoFix.open': 'Fix automatically',
   'applicants.idCard.autoFix.pending':
     'The card is being cut out and turned upright. This takes a few seconds.',
-  'applicants.idCard.autoFix.fixed':
-    'The card was cut out and turned upright. The original is kept in the history.',
-  'applicants.idCard.autoFix.notWhole':
-    'Fixed, but part of the card is outside the photo. Please check it.',
-  'applicants.idCard.autoFix.alreadyFine':
-    'The card is already cut and upright. Nothing was changed.',
-  'applicants.idCard.autoFix.notFound':
-    'The card could not be found in this photo. Nothing was changed.',
-  'applicants.idCard.autoFix.unavailable':
-    'The card reader is not available now. Please try again later.',
+  'applicants.idCard.autoFix.fixed': 'The card was cut out and turned upright. The original is kept in the history.',
+  'applicants.idCard.autoFix.notWhole': 'Fixed, but part of the card is outside the photo. Please check it.',
+  'applicants.idCard.autoFix.alreadyFine': 'The card is already cut and upright. Nothing was changed.',
+  'applicants.idCard.autoFix.notFound': 'The card could not be found in this photo. Nothing was changed.',
+  'applicants.idCard.autoFix.unavailable': 'The card reader is not available now. Please try again later.',
   'applicants.idCard.autoFix.notImage': 'This file is not an image that can be fixed.',
   'applicants.idCard.autoFix.failed': 'The card could not be fixed.',
   'applicants.idCard.history.automatic': 'automatically',
@@ -2064,8 +1997,7 @@ const en: Record<string, string> = {
   'nationalIdOcr.step.review': 'Review & confirm',
   'nationalIdOcr.clear': 'Clear',
   'nationalIdOcr.status.none': 'Add a photo of each side of the card.',
-  'nationalIdOcr.status.one':
-    'One side ready — add the other side for the full data, or read it now.',
+  'nationalIdOcr.status.one': 'One side ready — add the other side for the full data, or read it now.',
   'nationalIdOcr.status.both': 'Both sides ready — read the card.',
   'nationalIdOcr.status.reading': 'Reading the card…',
   'nationalIdOcr.status.seconds': '{{n}} s',
@@ -2079,7 +2011,8 @@ const en: Record<string, string> = {
   'nationalIdOcr.review.download': 'Download',
   'nationalIdOcr.review.quality.sideFront': 'front',
   'nationalIdOcr.review.quality.sideBack': 'back',
-  'nationalIdOcr.review.quality.reject': 'The {{side}} photo cannot be read ({{why}}). Retake it.',
+  'nationalIdOcr.review.quality.reject':
+    'The {{side}} photo cannot be read ({{why}}). Retake it.',
   'nationalIdOcr.review.quality.rejectFields':
     'The fields from this side are left empty — a wrong guess typed into a record is harder to catch than an empty box.',
   'nationalIdOcr.review.quality.retake': 'Retake the {{side}}',
@@ -2099,17 +2032,14 @@ const en: Record<string, string> = {
   'nationalIdOcr.camera.retake': 'Retake',
   'nationalIdOcr.camera.titleFront': 'Front of the card',
   'nationalIdOcr.camera.titleBack': 'Back of the card',
-  'nationalIdOcr.camera.hint':
-    'Hold the card inside the frame. The photo is taken by itself once the card is clear.',
+  'nationalIdOcr.camera.hint': 'Hold the card inside the frame. The photo is taken by itself once the card is clear.',
   'nationalIdOcr.camera.snap': 'Take it now',
   'nationalIdOcr.camera.cancel': 'Close',
   'nationalIdOcr.camera.starting': 'Starting the camera…',
-  'nationalIdOcr.camera.unavailable':
-    'The camera could not be opened. Allow camera access for this site, or use Upload.',
+  'nationalIdOcr.camera.unavailable': 'The camera could not be opened. Allow camera access for this site, or use Upload.',
   'nationalIdOcr.camera.flip.frontDone': 'Front captured',
   'nationalIdOcr.camera.flip.title': 'Now turn the card over',
-  'nationalIdOcr.camera.flip.body':
-    'Hold the back of the card up to the camera, then press the button below.',
+  'nationalIdOcr.camera.flip.body': 'Hold the back of the card up to the camera, then press the button below.',
   'nationalIdOcr.camera.flip.scanBack': 'Scan the back',
   'nationalIdOcr.camera.flip.retakeFront': 'Retake the front',
   'nationalIdOcr.camera.guide.noCard': 'Place the card inside the frame',
@@ -2119,8 +2049,7 @@ const en: Record<string, string> = {
   'nationalIdOcr.camera.guide.tilt': 'Straighten the card',
   'nationalIdOcr.camera.guide.keystone': 'Hold the phone flat, straight above the card',
   'nationalIdOcr.camera.guide.dark': 'More light, please',
-  'nationalIdOcr.camera.guide.glare':
-    'Glare on the card: tilt it slightly or move away from the light',
+  'nationalIdOcr.camera.guide.glare': 'Glare on the card: tilt it slightly or move away from the light',
   'nationalIdOcr.camera.guide.moving': 'Hold still',
   'nationalIdOcr.camera.guide.blurry': 'Hold still, the picture is blurred',
   'nationalIdOcr.camera.guide.same': 'Turn the card over',
@@ -2134,8 +2063,7 @@ const en: Record<string, string> = {
   'nationalIdOcr.review.sideBack': 'Back',
   'nationalIdOcr.review.noCard': 'No card image to show.',
   'nationalIdOcr.review.extracted': 'Extracted data',
-  'nationalIdOcr.review.compareHint':
-    'Compare each value with the card on the side before confirming.',
+  'nationalIdOcr.review.compareHint': 'Compare each value with the card on the side before confirming.',
   'nationalIdOcr.confidence.high': 'High',
   'nationalIdOcr.confidence.medium': 'Medium',
   'nationalIdOcr.confidence.low': 'Low',
@@ -2404,16 +2332,14 @@ const en: Record<string, string> = {
   'approvals.waitingHere': 'Waiting here now',
   'approvals.yourStep': 'This step is yours',
   'approvals.willCancel': 'Approving here cancels {{n}} step(s) below it',
-  'approvals.overrideNotice':
-    'You are not on this chain. Deciding uses your override permission and is recorded.',
+  'approvals.overrideNotice': 'You are not on this chain. Deciding uses your override permission and is recorded.',
   'approvals.decidedBy': 'by {{name}}',
   'approvals.noChain': 'No approval chain is configured for this request.',
   'approvals.page.title': 'Approval chains',
   'approvals.page.description':
     'A step names a permission and how far its holder’s authority must reach — never a job title. The same key held at three distances is the branch manager, the general manager and HR, so a promotion changes who answers and nothing here is edited.',
   'approvals.page.add': 'New chain',
-  'approvals.page.empty':
-    'No chain has been configured yet — every request follows its module’s own default.',
+  'approvals.page.empty': 'No chain has been configured yet — every request follows its module’s own default.',
   'approvals.place.default': 'Company-wide default',
   'approvals.place.defaultHint': 'Applies wherever nothing more specific is written',
   'approvals.inactive': 'Inactive',
@@ -2919,8 +2845,7 @@ const en: Record<string, string> = {
   // family so the wording the owner approved stays word for word, and so the formal-Arabic and
   // placeholder guards read it like every other string the product speaks.
   'attendanceView.dailyAttendance': 'Daily attendance',
-  'attendanceView.sheetStory':
-    'Who came in today, when they arrived, and who is late or not in yet — straight from the fingerprint machines.',
+  'attendanceView.sheetStory': 'Who came in today, when they arrived, and who is late or not in yet — straight from the fingerprint machines.',
   'attendanceView.inToday': 'In today',
   'attendanceView.usualDay': 'usual',
   'attendanceView.attendance': 'Attendance',
@@ -2929,8 +2854,7 @@ const en: Record<string, string> = {
   'attendanceView.arrivalsTitle': 'When people arrived today',
   'attendanceView.arrivalsNote': 'Busiest quarter hour {{busy}}; {{p}}% arrived on time.',
   'attendanceView.arrivalsEmpty': 'Nobody has arrived yet on this day.',
-  'attendanceView.arrivalsNoteNoRoster':
-    'Busiest quarter hour {{busy}}. No working hours are set for this sheet, so nothing here is counted as late.',
+  'attendanceView.arrivalsNoteNoRoster': 'Busiest quarter hour {{busy}}. No working hours are set for this sheet, so nothing here is counted as late.',
   'attendanceView.dayStarts': 'Day starts',
   'attendanceView.now': 'Now',
   'attendanceView.people': '{{n}} people',
@@ -2940,10 +2864,8 @@ const en: Record<string, string> = {
   'attendanceView.calendarNote': '{{a}} days absent and {{l}} days late in this period.',
   'attendanceView.weekdays': 'Sat,Sun,Mon,Tue,Wed,Thu,Fri',
   'attendanceView.punctualityTitle': 'Arrival times',
-  'attendanceView.punctualityNote':
-    'First check-in of each day. Usually arrives {{u}}; the day starts {{s}}; a higher line means a later arrival.',
-  'attendanceView.punctualityNoteNoRoster':
-    'First check-in of each day. Usually arrives {{u}}. No working hours are set for this employee, so no lateness line is drawn.',
+  'attendanceView.punctualityNote': 'First check-in of each day. Usually arrives {{u}}; the day starts {{s}}; a higher line means a later arrival.',
+  'attendanceView.punctualityNoteNoRoster': 'First check-in of each day. Usually arrives {{u}}. No working hours are set for this employee, so no lateness line is drawn.',
   'attendanceView.onTime': 'On time',
   'attendanceView.lateAfter': 'Late after',
   'attendanceView.weekN': 'Week {{n}}',
@@ -2981,8 +2903,7 @@ const en: Record<string, string> = {
   'attendanceView.absentDays': 'Absent days',
   'attendanceView.incomplete': 'checked in only',
   'attendanceView.hoursChart': 'Hours worked per day',
-  'attendanceView.hoursChartNote':
-    "Usually {{t}} hours a day. A day missing a check-in or check-out shows no bar, because its hours can't be counted.",
+  'attendanceView.hoursChartNote': "Usually {{t}} hours a day. A day missing a check-in or check-out shows no bar, because its hours can't be counted.",
   'attendanceView.hoursChartEmpty': 'No complete days in this period.',
   'attendanceView.avg': 'avg {{t}}',
   'attendanceView.dailyRecord': 'Daily record',
@@ -3963,7 +3884,7 @@ const en: Record<string, string> = {
   'offers.form.department': 'Department',
   'offers.form.branch': 'Branch',
   'offers.form.manager': 'Reporting manager',
-  'offers.form.managerSearch': "Type the manager's name",
+  'offers.form.managerSearch': 'Type the manager\'s name',
   'offers.form.managerUseName': 'Use «{{name}}» — no account on the system',
   'offers.form.managerNoAccount': '(no account)',
   'offers.form.jobTitleSearch': 'Type the first letters of the job',
@@ -4109,8 +4030,7 @@ const en: Record<string, string> = {
   'employees.salary.insurance': 'Insurance salary',
   'employees.salary.insuranceRule': 'The gross ÷ 1.3',
   'employees.salary.inWords': 'Gross salary in words',
-  'employees.salary.computedNote':
-    'The shaded figures are calculated from the gross salary and cannot be typed.',
+  'employees.salary.computedNote': 'The shaded figures are calculated from the gross salary and cannot be typed.',
   'employees.detail.hiredAt': 'Hired',
   'employees.detail.offer': 'From offer',
   'employees.detail.revision': 'rev. {{n}}',
@@ -4123,8 +4043,7 @@ const en: Record<string, string> = {
   'employees.roster.action': 'Import roster',
   'employees.photoBatch.action': 'Upload photos',
   'employees.photoBatch.title': 'Upload employee photos in bulk',
-  'employees.photoBatch.hint':
-    'Name each photo with the employee code (the name may follow it). Photos are matched by the code only, cut around the face as on the profile, and replace the current photo.',
+  'employees.photoBatch.hint': 'Name each photo with the employee code (the name may follow it). Photos are matched by the code only, cut around the face as on the profile, and replace the current photo.',
   'employees.photoBatch.drop': 'Drop the photos or their folder here, or choose:',
   'employees.photoBatch.pickFiles': 'Choose photos',
   'employees.photoBatch.pickFolder': 'Choose a folder',
@@ -4142,8 +4061,7 @@ const en: Record<string, string> = {
   'employees.photoBatch.countRecent': 'Already uploaded (skipped): {{n}}',
   'employees.photoBatch.pickOneEach': 'Pick one photo for each duplicate ({{n}} employees)',
   'employees.photoBatch.autoKept': 'Picked automatically from the duplicates',
-  'employees.photoBatch.autoLeft':
-    'Left out — another photo of this employee was picked automatically',
+  'employees.photoBatch.autoLeft': 'Left out — another photo of this employee was picked automatically',
   'employees.photoBatch.skipLabel': 'Skip photos uploaded:',
   'employees.photoBatch.skip.today': 'today',
   'employees.photoBatch.skip.week': 'in the last 7 days',
@@ -4153,16 +4071,11 @@ const en: Record<string, string> = {
   'employees.photoBatch.view.all': 'everything',
   'employees.photoBatch.view.attention': 'what needs a look',
   'employees.photoBatch.view.several': 'duplicates only',
-  'employees.photoBatch.ambiguous':
-    'The name holds the codes of different people ({{codes}}) — not sent; keep only the right code in the name',
-  'employees.photoBatch.unconfirmed':
-    'Matched only by putting back the leading zero, and the name in the file does not confirm it — not sent; name the file with the full code',
-  'employees.photoBatch.unreadable':
-    'This picture cannot be opened (damaged, or not really a JPEG, PNG or WebP) — nothing was sent',
-  'employees.photoBatch.faceSearchFailed':
-    'The face search failed on this photo — nothing was sent; the next upload tries it again',
-  'employees.photoBatch.dropSkipped':
-    '{{n}} item(s) of the drop could not be read and were skipped.',
+  'employees.photoBatch.ambiguous': 'The name holds the codes of different people ({{codes}}) — not sent; keep only the right code in the name',
+  'employees.photoBatch.unconfirmed': 'Matched only by putting back the leading zero, and the name in the file does not confirm it — not sent; name the file with the full code',
+  'employees.photoBatch.unreadable': 'This picture cannot be opened (damaged, or not really a JPEG, PNG or WebP) — nothing was sent',
+  'employees.photoBatch.faceSearchFailed': 'The face search failed on this photo — nothing was sent; the next upload tries it again',
+  'employees.photoBatch.dropSkipped': '{{n}} item(s) of the drop could not be read and were skipped.',
   'employees.photoBatch.colFile': 'File',
   'employees.photoBatch.colCode': 'Code',
   'employees.photoBatch.colEmployee': 'Employee',
@@ -4182,16 +4095,14 @@ const en: Record<string, string> = {
   'employees.photoBatch.uploading': 'Uploading…',
   'employees.photoBatch.doneCropped': 'Uploaded, cut around the face',
   'employees.photoBatch.doneNoFace': 'Uploaded uncropped — no face found; check it on the profile',
-  'employees.photoBatch.doneShrunk':
-    'Uploaded uncropped and made smaller — no face found; check it on the profile',
+  'employees.photoBatch.doneShrunk': 'Uploaded uncropped and made smaller — no face found; check it on the profile',
   'employees.photoBatch.faceSearchUnavailable':
     'The face search could not load, so nothing was uploaded (each photo would have gone uncropped). Reload the page and try again.',
   'employees.photoBatch.upload': 'Upload {{n}} photos',
   'employees.photoBatch.stop': 'Stop',
   'employees.photoBatch.progress': '{{done}} of {{total}} uploaded',
   'employees.photoBatch.closeTitle': 'Stop uploading?',
-  'employees.photoBatch.closeBody':
-    'Photos are still being uploaded. Those already sent stay; the rest will not be sent.',
+  'employees.photoBatch.closeBody': 'Photos are still being uploaded. Those already sent stay; the rest will not be sent.',
   'employees.photoBatch.keepGoing': 'Keep uploading',
   'employees.photoBatch.stopAndClose': 'Stop and close',
   'employees.roster.title': 'Import the workforce roster',
@@ -4208,8 +4119,7 @@ const en: Record<string, string> = {
   'employees.roster.additionsTitle': 'New employees',
   'employees.roster.addedServing': 'on the job',
   'employees.roster.addedExited': 'added as a leaver',
-  'employees.roster.addedExitedHint':
-    'These come from the Resignation sheet, so they join the registry already exited. The employees list hides exited people unless the view filter is set to All.',
+  'employees.roster.addedExitedHint': 'These come from the Resignation sheet, so they join the registry already exited. The employees list hides exited people unless the view filter is set to All.',
   'employees.roster.refusedTitle': 'Asked for, but not done',
   'employees.changeCode.title': 'Change employee code',
   'employees.purge.title': 'Permanently delete',
@@ -4222,25 +4132,22 @@ const en: Record<string, string> = {
   'employees.purge.confirmLabel': 'Type the employee code {{code}} to confirm',
   'employees.purge.mismatch': 'That is not this employee’s code',
   'employees.purge.submit': 'Permanently delete',
-  'employees.purge.done':
-    '{{name}} was permanently deleted — {{rows}} records removed, {{names}} names rewritten.',
+  'employees.purge.done': '{{name}} was permanently deleted — {{rows}} records removed, {{names}} names rewritten.',
   'employees.changeCode.current': 'Current code',
   'employees.changeCode.new': 'New code',
   'employees.changeCode.reason': 'Reason for the change',
   'employees.changeCode.save': 'Change the code',
   'employees.changeCode.required': 'Enter the new code.',
-  'employees.changeCode.shape':
-    'A code is digits only: 3 for the branch (such as 001), then at least 4 for the employee number.',
+  'employees.changeCode.shape': 'A code is digits only: 3 for the branch (such as 001), then at least 4 for the employee number.',
   'employees.changeCode.same': 'That is already this employee’s code.',
   'employees.changeCode.taken': 'This code is already used by another employee.',
   'employees.changeCode.loginTaken':
-    "Another account already signs in with this code, so it cannot become this employee's login. Choose another code.",
+    'Another account already signs in with this code, so it cannot become this employee\'s login. Choose another code.',
   'employees.changeCode.reasonRequired': 'Write why the code is being changed.',
   'employees.changeCode.note':
     'Contracts and documents already issued keep the code they were made with. The next employee file uploaded must carry the new code.',
   'employees.changeCode.done': 'The code was changed.',
-  'employees.changeCode.doneWithLogin':
-    'The code was changed. The employee now signs in with {{code}}.',
+  'employees.changeCode.doneWithLogin': 'The code was changed. The employee now signs in with {{code}}.',
   'employees.roster.rejectedTitle': 'Rows that could not be read',
   'employees.roster.copiesTitle': 'Repeated rows that did not match — one was used',
   'employees.roster.copiesHint':
@@ -4341,8 +4248,7 @@ const en: Record<string, string> = {
   'employees.external.fullNameAr': 'Full name in Arabic',
   'employees.external.submit': 'Register',
   'employees.external.pickBranchFirst': 'Choose the branch first',
-  'employees.external.incomplete':
-    'The name, the branch, the department and the job title are required',
+  'employees.external.incomplete': 'The name, the branch, the department and the job title are required',
   'employees.external.registered': '{{name}} was registered — code {{code}}',
   'employees.external.failed': 'The external employee was not registered',
   'employees.detail.origin': 'Origin',
@@ -4362,8 +4268,7 @@ const en: Record<string, string> = {
   'employees.idCard.title': 'Company ID card',
   'employees.idCard.receipt.title': 'Card printed — now print the receipt for the employee to sign',
   'employees.idCard.receipt.done': 'Receipt printed',
-  'employees.idCard.receipt.hint':
-    'Hand the card over with the receipt (إقرار استلام), signed by the employee, and keep it in their file.',
+  'employees.idCard.receipt.hint': 'Hand the card over with the receipt (إقرار استلام), signed by the employee, and keep it in their file.',
   'employees.idCard.receipt.print': 'Print receipt',
   'employees.idCard.receipt.again': 'Print it again',
   'employees.idCard.open': 'Open the ID card',
@@ -4372,20 +4277,16 @@ const en: Record<string, string> = {
   'employees.idCard.receivedSummary': '{{count}} card(s) received · last on {{date}}',
   'employees.idCard.awaitingHandover': 'Printed — the receipt is not printed yet',
   'employees.idCard.waitingEmployee': 'Waiting for the employee to take the card',
-  'employees.idCard.waitingEmployeeSince':
-    'Waiting for the employee to sign the receipt and take the card · receipt printed {{date}}',
-  'employees.idCard.handover.titleWaiting':
-    'Card #{{n}} and its receipt are printed — waiting for the employee',
+  'employees.idCard.waitingEmployeeSince': 'Waiting for the employee to sign the receipt and take the card · receipt printed {{date}}',
+  'employees.idCard.handover.titleWaiting': 'Card #{{n}} and its receipt are printed — waiting for the employee',
   'employees.idCard.printNew': 'Print a new card',
   'employees.idCard.handover.title': 'Card #{{n}} is printed — hand it over',
-  'employees.idCard.handover.hint':
-    'The card counts only when you confirm the employee received it. Reprinting does not count.',
+  'employees.idCard.handover.hint': 'The card counts only when you confirm the employee received it. Reprinting does not count.',
   'employees.idCard.handover.step1': 'Card printed',
   'employees.idCard.handover.step2': 'Print the receipt for the employee to sign',
   'employees.idCard.handover.step3': 'The employee signed and took the card',
   'employees.idCard.handover.confirm': 'Confirm handover',
-  'employees.idCard.handover.question':
-    'Confirm that {{name}} signed the receipt and received card #{{n}}? This counts the card and cannot be undone here.',
+  'employees.idCard.handover.question': 'Confirm that {{name}} signed the receipt and received card #{{n}}? This counts the card and cannot be undone here.',
   'employees.idCard.handover.yes': 'Yes, they received it',
   'employees.idCard.handover.confirmed': 'Handover confirmed — card #{{n}} counted',
   'employees.idCard.history.received': 'Card #{{n}} received',
@@ -4401,11 +4302,9 @@ const en: Record<string, string> = {
   'employees.idCard.addPhoto': 'Add photo',
   'employees.idCard.noNationalId': 'No national ID on file.',
   'employees.idCard.printed': 'Card sent to the printer',
-  'employees.idCard.noAccess':
-    'You can see how often this card was printed; printing it takes the permission to edit personal data.',
+  'employees.idCard.noAccess': 'You can see how often this card was printed; printing it takes the permission to edit personal data.',
   'employees.idCard.stats.count': 'Cards received',
-  'employees.idCard.stats.prints':
-    'Printed {{count}} time(s) in all — prints alone are not counted as cards',
+  'employees.idCard.stats.prints': 'Printed {{count}} time(s) in all — prints alone are not counted as cards',
   'employees.idCard.stats.first': 'First card received',
   'employees.idCard.stats.last': 'Last card received',
   'employees.idCard.history': 'Print history',
@@ -4415,31 +4314,25 @@ const en: Record<string, string> = {
   'employees.idCard.unsigned': 'No signature on file — the card will print unsigned.',
   'employees.idCard.settings.open': 'Card settings',
   'employees.idCard.settings.title': 'ID card settings',
-  'employees.idCard.settings.hint':
-    "The signature and the signer's name and title print on every card. The signature is kept protected and is shown only to those who may print the card.",
+  'employees.idCard.settings.hint': 'The signature and the signer\'s name and title print on every card. The signature is kept protected and is shown only to those who may print the card.',
   'employees.idCard.settings.signature': 'Signature',
   'employees.idCard.settings.current': 'Current signature',
   'employees.idCard.settings.noSignature': 'No signature uploaded yet — cards print unsigned.',
   'employees.idCard.settings.upload': 'Upload signature',
   'employees.idCard.settings.replace': 'Replace signature',
   'employees.idCard.settings.remove': 'Remove signature',
-  'employees.idCard.settings.removeQuestion':
-    'Remove the signature? Every card printed after this will be unsigned.',
+  'employees.idCard.settings.removeQuestion': 'Remove the signature? Every card printed after this will be unsigned.',
   'employees.idCard.settings.removed': 'Signature removed — cards print unsigned.',
   'employees.idCard.settings.uploaded': 'Signature uploaded',
   'employees.idCard.settings.uploading': 'Uploading the signature…',
-  'employees.idCard.settings.uploadHint':
-    'A picture of the signature on a transparent or white background, {{mb}} MB at most.',
-  'employees.idCard.settings.notAnImage':
-    'The chosen file is not a picture. Choose a picture of the signature.',
+  'employees.idCard.settings.uploadHint': 'A picture of the signature on a transparent or white background, {{mb}} MB at most.',
+  'employees.idCard.settings.notAnImage': 'The chosen file is not a picture. Choose a picture of the signature.',
   'employees.idCard.settings.tooLarge': 'The picture is larger than {{mb}} MB.',
   'employees.idCard.settings.signerName': 'Signer name',
   'employees.idCard.settings.signerTitle': 'Signer title',
-  'employees.idCard.settings.signerHint':
-    'The name and title print under the signature; an empty line prints nothing.',
+  'employees.idCard.settings.signerHint': 'The name and title print under the signature; an empty line prints nothing.',
   'employees.idCard.settings.saved': 'ID card settings saved',
-  'employees.idCard.settings.readOnly':
-    'Changing these settings takes the permission to edit personal data company-wide.',
+  'employees.idCard.settings.readOnly': 'Changing these settings takes the permission to edit personal data company-wide.',
   'employees.tabs.leave': 'Leave',
   'employees.probation.banner': 'In probation — confirm, extend or fail it before {{date}}.',
   'employees.exit.title': 'Exit',
@@ -4480,8 +4373,7 @@ const en: Record<string, string> = {
   'employees.actions.transfer.noSection': 'No section',
   'employees.actions.transfer.nothingChanged': 'Change at least one field.',
   'employees.actions.transfer.jobTitleHint': 'Leave it as it is to keep the current job title.',
-  'employees.actions.transfer.endsSecondment':
-    'The operating branch will return to the new appointment branch.',
+  'employees.actions.transfer.endsSecondment': 'The operating branch will return to the new appointment branch.',
   'employees.actions.operatingBranch.title': 'Change operating branch',
   'employees.actions.operatingBranch.hint':
     'The branch the employee actually works at. The appointment branch, the employee code and the employee number stay as they are.',
@@ -4579,8 +4471,7 @@ const en: Record<string, string> = {
   'employees.nationalIdCard.image': 'Image {{n}}',
   'employees.nationalIdCard.download': 'Download',
   'employees.nationalIdCard.downloadFailed': 'The image could not be downloaded.',
-  'employees.nationalIdCard.none':
-    'No card image on file. It is saved when the applicant is registered with a scanned card.',
+  'employees.nationalIdCard.none': 'No card image on file. It is saved when the applicant is registered with a scanned card.',
   // Social insurance — the wages here are statutory brackets, never pay. The hint says so on the
   // screen, because the distinction is the whole reason this block is separate from the salary.
   'employees.insurance.title': 'Social insurance',
@@ -4984,26 +4875,22 @@ const en: Record<string, string> = {
   'organization.chart.sectionName': 'Section name',
   'organization.chart.branches': 'Branches',
   'organization.chart.branchesHint': 'The section is created in the ticked branches.',
-  'organization.chart.branchNotLinked':
-    'In this branch the department is not linked to the company list.',
+  'organization.chart.branchNotLinked': 'In this branch the department is not linked to the company list.',
   'organization.chart.rename': 'Rename',
   'organization.chart.renameTitle': 'Rename {{name}}',
   'organization.chart.stop': 'Stop section',
   'organization.chart.stopTitle': 'Stop {{name}}?',
-  'organization.chart.stopBody':
-    'The section stops being offered in every branch; the people in it keep it.',
+  'organization.chart.stopBody': 'The section stops being offered in every branch; the people in it keep it.',
   'organization.chart.saved': 'Saved',
   'organization.chart.sectionAdded': 'Section added',
   'organization.chart.sectionRenamed': 'Section renamed',
   'organization.chart.sectionStopped': 'Section stopped',
   'organization.jobTitles.places.title': 'Place in the structure',
-  'organization.jobTitles.places.hint':
-    'Where this job is found. It describes the structure and blocks nothing.',
+  'organization.jobTitles.places.hint': 'Where this job is found. It describes the structure and blocks nothing.',
   'organization.jobTitles.places.add': 'Add',
   'organization.jobTitles.places.none': 'Not set yet',
   'organization.jobTitles.places.stopped': 'Stopped',
-  'organization.jobTitles.places.optionsFailed':
-    'The departments could not be loaded, so a place cannot be added now.',
+  'organization.jobTitles.places.optionsFailed': 'The departments could not be loaded, so a place cannot be added now.',
   'organization.sections.title': 'Organize navigation',
   'organization.sections.subtitle':
     'Group a module’s pages into sections and drag them into the order they should read',
@@ -5105,16 +4992,12 @@ const en: Record<string, string> = {
   'employees.tabs.papers': 'Print contract & papers',
   'employeePapers.contract': 'Current contract',
   'employeePapers.renew': 'Renew the contract',
-  'employeePapers.noContract':
-    "No contract yet — printing the contract makes one from the job's template.",
+  'employeePapers.noContract': 'No contract yet — printing the contract makes one from the job\'s template.',
   'employeePapers.papers': 'Contract and papers',
-  'employeePapers.papersHint':
-    "Tick what to print. «Edit» opens a paper's values below; «Print» prints it alone.",
-  'employeePapers.formTitle': "«{{name}}» — the employee's values",
-  'employeePapers.formHint':
-    "Saved as you leave a box, for this employee only — their file and the template do not change. Clear a box to use the record's own value.",
-  'employeePapers.lockedHint':
-    'The contract prints as issued under {{code}}; its values change only by renewing or amending it.',
+  'employeePapers.papersHint': 'Tick what to print. «Edit» opens a paper\'s values below; «Print» prints it alone.',
+  'employeePapers.formTitle': '«{{name}}» — the employee\'s values',
+  'employeePapers.formHint': 'Saved as you leave a box, for this employee only — their file and the template do not change. Clear a box to use the record\'s own value.',
+  'employeePapers.lockedHint': 'The contract prints as issued under {{code}}; its values change only by renewing or amending it.',
   'employeePapers.overridden': 'Typed in for this employee',
   'employeePapers.fixedValue': 'Not changed here',
   'employeePapers.previewOf': '«{{name}}» as it prints',
@@ -5122,7 +5005,7 @@ const en: Record<string, string> = {
   'employeePapers.saving': 'Saving…',
   'employeePapers.saveFailed': 'Not saved — the values were reloaded from the last save.',
   'employeePapers.savedAt': 'Saved automatically — {{at}}',
-  'employeePapers.loadFailed': "The employee's papers could not be loaded.",
+  'employeePapers.loadFailed': 'The employee\'s papers could not be loaded.',
   'employees.tabs.payItems': 'Pay items',
   // Payroll adjustments — one-off bonuses and penalties (P-HR-04).
   'employees.tabs.adjustments': 'Adjustments',
@@ -5498,8 +5381,7 @@ const en: Record<string, string> = {
   'contracts.templates.preview': 'Preview',
   // A27 — a template is a contract or a hiring form, for chosen jobs, in a print order.
   'contracts.templates.kind': 'Kind',
-  'contracts.templates.kindHint':
-    'A form prints beside the contract in the hiring documents; it never makes a contract.',
+  'contracts.templates.kindHint': 'A form prints beside the contract in the hiring documents; it never makes a contract.',
   'contracts.templates.kinds.contract': 'Contract',
   'contracts.templates.kinds.form': 'Hiring form',
   'contracts.templates.printOrder': 'Print order',
@@ -5512,29 +5394,22 @@ const en: Record<string, string> = {
   'hiringPack.print': 'Print documents',
   'hiringPack.printFromContract': 'Print the hiring documents',
   'hiringPack.preparing': 'Preparing the hiring documents…',
-  'hiringPack.popupBlocked':
-    'The browser blocked the print window. Allow pop-ups for this site and try again.',
+  'hiringPack.popupBlocked': 'The browser blocked the print window. Allow pop-ups for this site and try again.',
   'hiringPack.empty': 'No documents are published for this employee’s job.',
   'hiringPack.contractCreated': 'Contract {{code}} was created and generated.',
-  'hiringPack.note.noTemplate':
-    'No contract template is published for this job, so only the forms were printed.',
-  'hiringPack.note.approvalRequired':
-    'The contract awaits approval before it can be generated, so only the forms were printed.',
+  'hiringPack.note.noTemplate': 'No contract template is published for this job, so only the forms were printed.',
+  'hiringPack.note.approvalRequired': 'The contract awaits approval before it can be generated, so only the forms were printed.',
   'hiringPack.note.notPermitted': 'You may not create contracts, so only the forms were printed.',
   'hiringPack.note.missingValues':
     'The contract is missing required details from the employee’s record, so only the forms were printed. Open the contract to complete it.',
   'hiringPack.note.missingCompanyFactsTitle': 'Only the forms were printed.',
   'hiringPack.note.missingCompanyFacts':
     'The company facts on the hiring papers are incomplete on the «Contract templates» page. Complete them, then print again.',
-  'hiringPack.note.notCreated':
-    'The contract could not be created automatically, so only the forms were printed.',
-  'hiringPack.hiredBanner':
-    'Hired. Print the hiring documents for the employee to sign, then upload the signed copies here.',
-  'contracts.candidate.subtitle':
-    "The candidate's contract and papers, by their job. Print what you choose, then hire.",
-  'contracts.candidate.formTitle': "«{{name}}» — the candidate's values",
-  'contracts.candidate.formHint':
-    "Saved as you leave a box, for this candidate only — the template does not change. Clear a box to use the record's own value.",
+  'hiringPack.note.notCreated': 'The contract could not be created automatically, so only the forms were printed.',
+  'hiringPack.hiredBanner': 'Hired. Print the hiring documents for the employee to sign, then upload the signed copies here.',
+  'contracts.candidate.subtitle': 'The candidate\'s contract and papers, by their job. Print what you choose, then hire.',
+  'contracts.candidate.formTitle': '«{{name}}» — the candidate\'s values',
+  'contracts.candidate.formHint': 'Saved as you leave a box, for this candidate only — the template does not change. Clear a box to use the record\'s own value.',
   'contracts.candidate.previewOf': '«{{name}}» as it prints',
   'contracts.candidate.previewHint': 'Press «Edit» under a paper above to open it here.',
   'contracts.candidate.details': 'Contract details',
@@ -5552,8 +5427,7 @@ const en: Record<string, string> = {
   'contracts.candidate.noPapers': 'No contract or paper is published for this job.',
   'contracts.candidate.edit': 'Edit',
   'contracts.candidate.printOne': 'Print',
-  'contracts.candidate.editNothing':
-    'This paper prints blank: the employee writes their details on it by hand and signs.',
+  'contracts.candidate.editNothing': 'This paper prints blank: the employee writes their details on it by hand and signs.',
   'contracts.candidate.overridden': 'Typed in for this candidate',
   'contracts.candidate.startDate': 'Subscription start date',
   'contracts.candidate.startDateHint': 'The start of work, unless another date is chosen',
@@ -5564,8 +5438,7 @@ const en: Record<string, string> = {
   'contracts.candidate.hired': 'Hired as {{code}}.',
   'contracts.candidate.alreadyHired': 'This candidate is hired.',
   'contracts.candidate.openEmployee': 'Open the employee',
-  'contracts.candidate.loadFailed':
-    "The candidate's papers could not be opened. The offer may not be accepted.",
+  'contracts.candidate.loadFailed': 'The candidate\'s papers could not be opened. The offer may not be accepted.',
   'contracts.templates.previewTitle': 'Sample preview',
   'contracts.templates.previewFailed': 'Preview failed.',
   'contracts.templates.previewSampleHint':
@@ -5650,10 +5523,8 @@ const en: Record<string, string> = {
     'Digits only, at most 7. Printed in the «رقم المنشأة» boxes and in «رقمها التأميني».',
   'contracts.paperSettings.hint.insuredBasicWage': '4 digits. Printed in the «أجر أساسي» boxes.',
   'contracts.paperSettings.hint.insuranceAddress': 'Printed on the second page of the form.',
-  'contracts.paperSettings.hint.payrollBankName':
-    'Printed on the letter’s first line, after «السادة».',
-  'contracts.paperSettings.hint.payrollBankCode':
-    'Digits only. Printed in the account-linking line.',
+  'contracts.paperSettings.hint.payrollBankName': 'Printed on the letter’s first line, after «السادة».',
+  'contracts.paperSettings.hint.payrollBankCode': 'Digits only. Printed in the account-linking line.',
   'contracts.paperSettings.invalid.insuranceNumber': 'Digits only, at most 7.',
   'contracts.paperSettings.invalid.insuredBasicWage': 'Exactly 4 digits.',
   'contracts.paperSettings.invalid.payrollBankCode': 'Digits only.',
@@ -5857,8 +5728,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.updated': 'Card saved.',
   'fleet.fuelCards.deleted': 'Card deleted.',
   'fleet.fuelCards.deleteTitle': 'Delete this card?',
-  'fleet.fuelCards.deleteBody':
-    'A card that still holds a balance cannot be deleted — transfer it first.',
+  'fleet.fuelCards.deleteBody': 'A card that still holds a balance cannot be deleted — transfer it first.',
   'fleet.fuelCards.filters.anyCompany': 'All companies',
   'fleet.fuelCards.filters.number': 'Search by card number…',
   'fleet.fuelCards.filters.expiresBefore': 'Expires before',
@@ -5895,8 +5765,7 @@ const en: Record<string, string> = {
   'fleet.fuelCards.history.cardOf': 'Card {{place}} ({{company}})',
   'fleet.fuelCards.history.saveEdit': 'Save change',
   'fleet.fuelCards.history.removeTitle': 'Remove this line?',
-  'fleet.fuelCards.history.removeHint':
-    'It leaves the log but stays on file, and the balances go back to what they were without it.',
+  'fleet.fuelCards.history.removeHint': 'It leaves the log but stays on file, and the balances go back to what they were without it.',
   'fleet.fuelCards.history.confirmRemove': 'Confirm removal',
   'fleet.fuelCards.history.back': 'Back',
   'fleet.fuelCards.history.negative': 'Not enough balance — a card would go below zero.',
@@ -5919,10 +5788,8 @@ const en: Record<string, string> = {
   'fleet.fuelCards.transfer.action': 'Transfer',
   'fleet.fuelCards.transfer.pickCar': 'Pick a car to see its cards.',
   'fleet.fuelCards.transfer.notEnough': 'The card holds only {{balance}}.',
-  'fleet.fuelCards.transfer.fromLine':
-    'Taken from — {{company}} {{code}}: was {{before}}, becomes {{after}}',
-  'fleet.fuelCards.transfer.toLine':
-    'Given to — {{company}} {{code}}: was {{before}}, becomes {{after}}',
+  'fleet.fuelCards.transfer.fromLine': 'Taken from — {{company}} {{code}}: was {{before}}, becomes {{after}}',
+  'fleet.fuelCards.transfer.toLine': 'Given to — {{company}} {{code}}: was {{before}}, becomes {{after}}',
   'fleet.fuelCards.transfer.done': 'Balance transferred.',
   'fleet.fuelCards.transfer.doneDetail': '{{amount}} transferred from {{from}} to {{to}}.',
   'fleet.fuelCards.transfer.fromCard': 'Transferred from — {{company}} {{code}}',
@@ -6625,8 +6492,7 @@ const en: Record<string, string> = {
   'fleet.receipts.otherCard.loading': 'Loading the cards…',
   'fleet.receipts.otherCard.failed': 'The cards could not be loaded.',
   'fleet.receipts.otherCard.pick': 'Pick the card to take it off.',
-  'fleet.receipts.fields.driverHint':
-    'From the daily roster for that day — clear it and type another name.',
+  'fleet.receipts.fields.driverHint': 'From the daily roster for that day — clear it and type another name.',
   'fleet.receipts.fields.driverPlaceholder': 'Type the driver’s name or pick one…',
   'fleet.receipts.fields.card': 'Card',
   'fleet.receipts.fields.useCard': 'Take it off the card',
@@ -6643,16 +6509,14 @@ const en: Record<string, string> = {
   'fleet.receipts.fields.litres': '= {{litres}} litres',
   'fleet.receipts.fields.image': 'Receipt image',
   'fleet.receipts.fields.imageHint': 'Optional — JPG / PNG / WEBP, uploaded with the receipt.',
-  'fleet.receipts.summary.card':
-    'Taken off {{company}} {{code}}: was {{before}}, becomes {{after}}',
+  'fleet.receipts.summary.card': 'Taken off {{company}} {{code}}: was {{before}}, becomes {{after}}',
   'fleet.receipts.summary.notEnough': 'The card holds only {{balance}}.',
   'fleet.receipts.summary.pickCard': 'This car has two cards — pick the one to take it off.',
   'fleet.receipts.summary.custody': 'Taken from the custody fund: {{amount}}',
   'fleet.receipts.saved': 'Receipt saved.',
   'fleet.receipts.deleted': 'Receipt deleted.',
   'fleet.receipts.deleteTitle': 'Delete this receipt?',
-  'fleet.receipts.deleteBody':
-    'A receipt taken off a card gives the card its money back. The row is kept in the database.',
+  'fleet.receipts.deleteBody': 'A receipt taken off a card gives the card its money back. The row is kept in the database.',
   'fleet.receipts.filters.anyKind': 'All kinds',
   'fleet.receipts.filters.anySource': 'Taken from: all',
   'fleet.receipts.filters.driver': 'Driver…',
@@ -6673,8 +6537,7 @@ const en: Record<string, string> = {
   'fleet.receipts.image.deleted': 'Receipt image deleted.',
   'fleet.receipts.image.deleteTitle': 'Delete the receipt image?',
   'fleet.receipts.image.deleteBody': 'The image leaves the row; the receipt itself stays.',
-  'fleet.receipts.image.notUploaded':
-    'The receipt was saved but its photo was not uploaded — add it from the image column.',
+  'fleet.receipts.image.notUploaded': 'The receipt was saved but its photo was not uploaded — add it from the image column.',
   // A receipt on a custody memo: its chip, and what the memo locks.
   'fleet.receipts.memo.chip': 'Memo no. {{no}}',
   'fleet.receipts.memo.pendingTitle': 'On custody memo no. {{no}}, not replenished yet',
@@ -7436,8 +7299,7 @@ const en: Record<string, string> = {
   'fleet.receipts.memo.heldNotice':
     'This receipt is on custody memo no. {{no}}, reserved for a replenishment on hold waiting for the transfer: its amount, date, vehicle, kind and what paid for it cannot change, and it cannot be deleted. The driver, the photo, the odometer, the fuel type and the company can still change.',
   'fleet.nav.dealership': 'Dealership',
-  'fleet.dealership.subtitle':
-    'Every car leaving the workshop appears here in yellow until its invoice is recorded.',
+  'fleet.dealership.subtitle': 'Every car leaving the workshop appears here in yellow until its invoice is recorded.',
   'fleet.dealership.columns.outDate': 'Date',
   'fleet.dealership.columns.workType': 'Work type',
   'fleet.dealership.columns.invoiceNumber': 'Invoice number',
@@ -7450,22 +7312,17 @@ const en: Record<string, string> = {
   'fleet.dealership.record': 'Record invoice',
   'fleet.dealership.edit': 'Edit invoice',
   'fleet.dealership.recordTitle': 'Dealership invoice — vehicle {{code}}',
-  'fleet.dealership.recordHint':
-    'The workshop details come from the workshop and the vehicle record and are not typed here.',
+  'fleet.dealership.recordHint': 'The workshop details come from the workshop and the vehicle record and are not typed here.',
   'fleet.dealership.privateCar': 'Private car',
-  'fleet.dealership.privateCarHint':
-    'From the operation type on the vehicles screen — you may change it.',
+  'fleet.dealership.privateCarHint': 'From the operation type on the vehicles screen — you may change it.',
   'fleet.dealership.invoiceNumberPrivate': 'Optional for a private car',
-  'fleet.dealership.insurerHint':
-    'None unless you pick, from the list, the vehicle’s insurer as recorded on the vehicles screen.',
+  'fleet.dealership.insurerHint': 'None unless you pick, from the list, the vehicle’s insurer as recorded on the vehicles screen.',
   'fleet.dealership.insurerCarNone': 'The vehicle has no insurer on the vehicles screen.',
-  'fleet.dealership.insurerCarInactive':
-    'The vehicle’s insurer, {{name}}, is archived in Fleet catalogs, so it cannot be picked.',
+  'fleet.dealership.insurerCarInactive': 'The vehicle’s insurer, {{name}}, is archived in Fleet catalogs, so it cannot be picked.',
   'fleet.dealership.saved': 'Invoice saved.',
   'fleet.dealership.deleted': 'Row deleted.',
   'fleet.dealership.deleteTitle': 'Delete this row?',
-  'fleet.dealership.deleteBody':
-    'The row leaves the screen and its totals; it is kept in the database.',
+  'fleet.dealership.deleteBody': 'The row leaves the screen and its totals; it is kept in the database.',
   'fleet.dealership.totals.dealership': 'Dealership total',
   'fleet.dealership.totals.pending': 'Awaiting invoice',
   'fleet.dealership.totals.count': 'Rows',
@@ -7486,16 +7343,14 @@ const en: Record<string, string> = {
   'fleet.dealership.image.deleteTitle': 'Delete the invoice image?',
   'fleet.dealership.image.deleteBody': 'The image leaves the row; the invoice itself stays.',
   'fleet.dealership.image.pickTitle': 'Click to add the invoice photo',
-  'fleet.dealership.image.pickHint':
-    'Optional — JPG / PNG / WEBP up to 10MB, uploaded when the invoice is saved.',
+  'fleet.dealership.image.pickHint': 'Optional — JPG / PNG / WEBP up to 10MB, uploaded when the invoice is saved.',
   'fleet.dealership.image.stored': 'A photo is saved: {{name}}',
   'fleet.dealership.image.replaceHint': 'Picking a new photo replaces the saved one when you save.',
   'fleet.dealership.image.picked': '{{size}} MB — uploaded when the invoice is saved.',
   'fleet.dealership.image.remove': 'Remove the photo',
   'fleet.dealership.image.tooBig': 'The photo is larger than 10MB.',
   'fleet.dealership.image.badType': 'The photo must be JPG, PNG or WEBP.',
-  'fleet.dealership.image.notUploaded':
-    'The invoice was saved but its photo was not uploaded — add it from the image column.',
+  'fleet.dealership.image.notUploaded': 'The invoice was saved but its photo was not uploaded — add it from the image column.',
   'fleet.notices.choose': 'Choose the form',
   'fleet.notices.count': '{{count}} notices',
   'fleet.licenseExpenses.title': 'Licensing expenses',
@@ -7550,8 +7405,7 @@ const en: Record<string, string> = {
   'fleet.licenseExpenses.savedToast': 'Memo saved',
   'fleet.licenseExpenses.deletedToast': 'Memo deleted',
   'fleet.licenseExpenses.deleteTitle': 'Delete this memo?',
-  'fleet.licenseExpenses.deleteBody':
-    'The memo leaves the list; its record stays in the audit trail.',
+  'fleet.licenseExpenses.deleteBody': 'The memo leaves the list; its record stays in the audit trail.',
   'fleet.licenseExpenses.saveDefaults': 'Use these names for every new memo',
   'fleet.licenseExpenses.defaultsSavedToast': 'Names saved for new memos',
   'fleet.licenseExpenses.addToList': 'Add to list',
@@ -7594,8 +7448,7 @@ const en: Record<string, string> = {
   'fleet.licenseExpenses.setup.newItemShowsIn': 'Shows in',
   'fleet.licenseExpenses.setup.newItemAdd': 'Add',
   'fleet.licenseExpenses.setup.newItemEmpty': 'Write the item’s name first.',
-  'fleet.licenseExpenses.setup.newItemAddedToast':
-    '“{{name}}” was added — Fleet catalogs show it too.',
+  'fleet.licenseExpenses.setup.newItemAddedToast': '“{{name}}” was added — Fleet catalogs show it too.',
   'fleet.licenseExpenses.setup.newItemExistsToast':
     '“{{name}}” is already on the list — it is highlighted; set where it shows on its own row.',
   'fleet.licenseExpenses.setup.newItemArchivedToast':
@@ -9284,8 +9137,7 @@ const en: Record<string, string> = {
   'fleet.drivers.profile.createdAt': 'Created on',
   'fleet.drivers.profile.mainBranch': 'Main branch',
   'fleet.drivers.profile.verified': 'Official documents and security checks verified',
-  'fleet.drivers.profile.attendanceHint':
-    'This driver’s operating attendance and readiness records',
+  'fleet.drivers.profile.attendanceHint': 'This driver’s operating attendance and readiness records',
   'fleet.drivers.profile.newAttendance': 'Record attendance',
   'fleet.drivers.profile.recordUnavailability': 'Record unavailability +',
   'fleet.drivers.profile.metric.workingDays': 'Total working days',
@@ -9296,21 +9148,17 @@ const en: Record<string, string> = {
   'fleet.drivers.profile.metric.compliance': 'Compliance rate',
   'fleet.drivers.profile.attendanceTab': 'Attendance and operating log',
   'fleet.drivers.profile.notesTab': 'Notes and alerts',
-  'fleet.drivers.profile.emptyHint':
-    'No unavailability is recorded for this driver. The driver is fully available for routes and missions.',
+  'fleet.drivers.profile.emptyHint': 'No unavailability is recorded for this driver. The driver is fully available for routes and missions.',
   'fleet.drivers.profile.addLeave': 'Add leave or a day off now',
   'fleet.drivers.profile.attendanceEmpty': 'No attendance log',
-  'fleet.drivers.profile.attendanceEmptyHint':
-    'No odometer readings are recorded under this driver.',
+  'fleet.drivers.profile.attendanceEmptyHint': 'No odometer readings are recorded under this driver.',
   'fleet.drivers.profile.readingCar': 'Vehicle {{code}}',
   'fleet.drivers.profile.notesEmpty': 'No notes or alerts',
-  'fleet.drivers.profile.notesEmptyHint':
-    'No violations or accidents are recorded against this driver.',
+  'fleet.drivers.profile.notesEmptyHint': 'No violations or accidents are recorded against this driver.',
   'fleet.drivers.profile.note.licenceExpired': 'The driving licence has expired',
   'fleet.drivers.profile.note.violation': 'Violation on vehicle {{code}} for {{amount}}',
   'fleet.drivers.profile.note.accident': 'Accident on vehicle {{code}}',
-  'fleet.drivers.profile.footer.copyright':
-    'Cash-in-transit fleet and logistics management system © 2026 All rights reserved',
+  'fleet.drivers.profile.footer.copyright': 'Cash-in-transit fleet and logistics management system © 2026 All rights reserved',
   'fleet.drivers.profile.footer.server': 'Server',
   'fleet.drivers.profile.footer.version': 'Version',
   'fleet.drivers.profile.licenseGrade': 'Licence grade',
@@ -9519,13 +9367,10 @@ const en: Record<string, string> = {
   'fleet.filters.expiryWindow.between': 'From {{from}} to {{to}}',
   'fleet.filters.expiryWindow.until': 'Until {{to}}',
   'fleet.filters.expiryWindow.from': 'From {{from}}',
-  'fleet.odometer.readingOptionalHint':
-    'This day has already passed — the counter is optional. Leave it empty if nobody wrote it down, and record it for this same day later if it turns up.',
-  'fleet.odometer.recordingWithoutReading':
-    'Saving with no counter. The maintenance alarm will count this day as unmeasured — record the reading for this same day later and it will fill this row rather than adding another.',
+  'fleet.odometer.readingOptionalHint': 'This day has already passed — the counter is optional. Leave it empty if nobody wrote it down, and record it for this same day later if it turns up.',
+  'fleet.odometer.recordingWithoutReading': 'Saving with no counter. The maintenance alarm will count this day as unmeasured — record the reading for this same day later and it will fill this row rather than adding another.',
   'fleet.alarms.columns.daysWithoutReading': 'Days with no reading',
-  'fleet.alarms.daysWithoutReadingHint':
-    'Days since the last service that were recorded with no counter — the real distance is at least what is shown.',
+  'fleet.alarms.daysWithoutReadingHint': 'Days since the last service that were recorded with no counter — the real distance is at least what is shown.',
   'fleet.odometer.openPeriod': 'Open period',
   'fleet.odometer.openPeriodHint': 'The open period is closed by the next recorded reading.',
   'fleet.odometer.expectedHint': 'The server expects {{km}} km or more',
@@ -9869,140 +9714,98 @@ const en: Record<string, string> = {
   'fleet.goLive.field.enrolled': 'Drivers enrolled',
   'fleet.goLive.field.unmatched': 'Scans with no driver of that code',
   'fleet.goLive.field.unknownCodes': 'Scans whose code is no employee at all — add them in HR',
-  'fleet.goLive.field.notDrivers':
-    'Employees whose job title does not require a driving test — not on the drivers registry',
+  'fleet.goLive.field.notDrivers': 'Employees whose job title does not require a driving test — not on the drivers registry',
   'fleet.goLive.field.exited': 'Scans of drivers who have left',
   'fleet.goLive.field.notImages': 'Files that are not images',
   'fleet.goLive.field.duplicates': 'Codes under two file names',
   'fleet.goLive.panel.title': 'What the go-live import did',
-  'fleet.goLive.panel.hint':
-    'The four old books, the vehicle registry and the licence scans, as the server recorded each run. Kept here rather than on the screens themselves.',
+  'fleet.goLive.panel.hint': 'The four old books, the vehicle registry and the licence scans, as the server recorded each run. Kept here rather than on the screens themselves.',
   'fleet.goLive.step.odometer': 'Odometer book import',
-  'fleet.goLive.reason.vehicles-not-done':
-    'the vehicle registry has not finished importing — the book waits for the next boot',
+  'fleet.goLive.reason.vehicles-not-done': 'the vehicle registry has not finished importing — the book waits for the next boot',
   'fleet.goLive.field.vehicles': 'Vehicles',
   'fleet.goLive.field.imported': 'Rows imported',
   'fleet.goLive.field.alreadyThere': 'Already there',
-  'fleet.goLive.field.keptDeleted':
-    'Rows the old system had deleted — imported already deleted: in the database, on no screen',
-  'fleet.goLive.field.deletedRows':
-    'Rows written deleted in all — the old system’s own, and the ones the model cannot hold alive yet',
-  'fleet.goLive.field.unreadable':
-    'Rows the book did not say readably — imported deleted, with the book’s own words in their notes',
-  'fleet.goLive.field.relinked':
-    'Rows already there whose import-filled closing reading now meets the row after it',
-  'fleet.goLive.field.restored':
-    'Readings an earlier run had buried over a contested open period — brought back',
-  'fleet.goLive.field.openedByPrevious':
-    'Rows the book left with no opening reading — opened at the car’s last known reading',
+  'fleet.goLive.field.keptDeleted': 'Rows the old system had deleted — imported already deleted: in the database, on no screen',
+  'fleet.goLive.field.deletedRows': 'Rows written deleted in all — the old system’s own, and the ones the model cannot hold alive yet',
+  'fleet.goLive.field.unreadable': 'Rows the book did not say readably — imported deleted, with the book’s own words in their notes',
+  'fleet.goLive.field.relinked': 'Rows already there whose import-filled closing reading now meets the row after it',
+  'fleet.goLive.field.restored': 'Readings an earlier run had buried over a contested open period — brought back',
+  'fleet.goLive.field.openedByPrevious': 'Rows the book left with no opening reading — opened at the car’s last known reading',
   'fleet.goLive.field.typesCreated': 'Violation types added for rows whose type nobody wrote',
   'fleet.goLive.field.rejected': 'Files that are not a list of rows at all',
   'fleet.goLive.field.unknownCars':
     'Car codes the registry does not have — their rows were kept with the code as text',
   'fleet.goLive.field.closedByNext': 'Rows closed with the next row’s reading',
-  'fleet.goLive.field.badInReading':
-    'Rows whose closing reading was below the opening one — closed with the next row’s',
-  'fleet.goLive.field.closedByExisting':
-    'Last rows closed against a reading recorded on the new screen',
-  'fleet.goLive.field.openConflicts':
-    'Rows that would have contested a car’s one open period — written deleted, not dropped',
-  'fleet.goLive.field.unmatchedDrivers':
-    'Driver names HR does not have — kept as text on their rows; add them in HR if they are still here',
-  'fleet.goLive.field.ambiguousDrivers':
-    'Driver names that fit several employees — kept as text on their rows',
+  'fleet.goLive.field.badInReading': 'Rows whose closing reading was below the opening one — closed with the next row’s',
+  'fleet.goLive.field.closedByExisting': 'Last rows closed against a reading recorded on the new screen',
+  'fleet.goLive.field.openConflicts': 'Rows that would have contested a car’s one open period — written deleted, not dropped',
+  'fleet.goLive.field.unmatchedDrivers': 'Driver names HR does not have — kept as text on their rows; add them in HR if they are still here',
+  'fleet.goLive.field.ambiguousDrivers': 'Driver names that fit several employees — kept as text on their rows',
   'fleet.goLive.field.placeholders': 'Names read as «no driver»',
   'fleet.goLive.step.maintenance': 'Workshop book import',
-  'fleet.goLive.reason.prior-steps-not-done':
-    'the vehicle registry or the odometer book has not finished importing — the book waits for the next boot',
-  'fleet.goLive.field.outBeforeIn':
-    'Visits that left before they arrived — kept with both of the book’s dates; correct them on the screen',
+  'fleet.goLive.reason.prior-steps-not-done': 'the vehicle registry or the odometer book has not finished importing — the book waits for the next boot',
+  'fleet.goLive.field.outBeforeIn': 'Visits that left before they arrived — kept with both of the book’s dates; correct them on the screen',
   'fleet.goLive.field.counterFromOdometer': 'Visits whose counter was taken from the odometer book',
-  'fleet.goLive.field.noCounter':
-    'Visits with no counter anywhere — written as 0; put the real reading in on the screen',
+  'fleet.goLive.field.noCounter': 'Visits with no counter anywhere — written as 0; put the real reading in on the screen',
   'fleet.goLive.field.catalogCreated': 'Catalog rows added from the book’s own words',
   'fleet.goLive.step.violations': 'Violations book import',
   'fleet.goLive.step.accidents': 'Accidents book import',
   'fleet.goLive.field.grievancesWritten': 'Grievance figures written',
-  'fleet.goLive.field.grievancesKept':
-    'Grievance figures already on the new screen, with a different value — kept',
-  'fleet.goLive.field.grievanceConflicts':
-    'Years the book stamped with two grievance figures — the first was kept',
-  'fleet.goLive.field.zeroCount':
-    'Statement rows the book counted zero — written as the book had them',
-  'fleet.goLive.field.unknownTypes':
-    'Rows whose type is blank or not in the catalog on that side — filed under «غير محدد»',
+  'fleet.goLive.field.grievancesKept': 'Grievance figures already on the new screen, with a different value — kept',
+  'fleet.goLive.field.grievanceConflicts': 'Years the book stamped with two grievance figures — the first was kept',
+  'fleet.goLive.field.zeroCount': 'Statement rows the book counted zero — written as the book had them',
+  'fleet.goLive.field.unknownTypes': 'Rows whose type is blank or not in the catalog on that side — filed under «غير محدد»',
   'fleet.goLive.field.noDate': 'Files with no date — kept, with no date',
-  'fleet.goLive.field.namesFilled':
-    'Rows already there whose driver was empty and now carries the book’s name',
-  'fleet.goLive.field.counterUnknown':
-    'Visits on cars the registry does not have, with no counter in the book — written as 0',
-  'fleet.goLive.field.grievancesUnplaced':
-    'Grievance figures on cars the registry does not have — not written',
+  'fleet.goLive.field.namesFilled': 'Rows already there whose driver was empty and now carries the book’s name',
+  'fleet.goLive.field.counterUnknown': 'Visits on cars the registry does not have, with no counter in the book — written as 0',
+  'fleet.goLive.field.grievancesUnplaced': 'Grievance figures on cars the registry does not have — not written',
   'fleet.goLive.field.statementFilled': 'Files written with «غير مذكور» for a blank statement',
   'fleet.goLive.field.blankAmounts': 'Blank amounts written as 0',
   'fleet.goLive.field.amountNotes': 'Words the book wrote after an amount',
-  'fleet.goLive.field.unmatchedCulprits':
-    'Culprit names HR does not have — the name was kept as written, without an employee',
-  'fleet.goLive.field.ambiguousCulprits':
-    'Culprit names that fit several employees — kept as written, without an employee',
+  'fleet.goLive.field.unmatchedCulprits': 'Culprit names HR does not have — the name was kept as written, without an employee',
+  'fleet.goLive.field.ambiguousCulprits': 'Culprit names that fit several employees — kept as written, without an employee',
   'fleet.goLive.field.cars': 'Cars in the new export',
   'fleet.goLive.field.carsWithChanges': 'Cars the new export changes',
   'fleet.goLive.field.inExport': 'What the new export changes, by field',
   'fleet.goLive.field.changed': 'Changes applied, by field',
   'fleet.goLive.field.alreadyNew': 'Values ECMS already had at the new value',
   'fleet.goLive.field.keptEcmsEditsCount': 'How many edits were kept',
-  'fleet.goLive.field.keptEcmsEdits':
-    'Values edited on ECMS since the import — the edit was kept (ECMS, old and new values)',
-  'fleet.goLive.field.notInRegistry':
-    'Codes with no live car in the registry — nothing was applied',
-  'fleet.goLive.field.disposedCars':
-    'Disposed cars left unchanged — return them to service, then edit them by hand',
-  'fleet.goLive.field.newCars':
-    'Cars only in the new export — not added; add them on the vehicles screen',
+  'fleet.goLive.field.keptEcmsEdits': 'Values edited on ECMS since the import — the edit was kept (ECMS, old and new values)',
+  'fleet.goLive.field.notInRegistry': 'Codes with no live car in the registry — nothing was applied',
+  'fleet.goLive.field.disposedCars': 'Disposed cars left unchanged — return them to service, then edit them by hand',
+  'fleet.goLive.field.newCars': 'Cars only in the new export — not added; add them on the vehicles screen',
   'fleet.goLive.field.goneFromExport': 'Rows missing from the new export — nothing was deleted',
   'fleet.goLive.field.photosNotInBuild':
     "Licence scans the new export names whose files were not supplied — send them or upload them on the car's screen",
-  'fleet.goLive.field.photoAlreadyThere':
-    'Cars that already have a licence scan on ECMS — the existing scan was kept',
-  'fleet.goLive.field.photoDropped':
-    'Cars whose licence scan the new export no longer names — the scan on ECMS stays',
+  'fleet.goLive.field.photoAlreadyThere': 'Cars that already have a licence scan on ECMS — the existing scan was kept',
+  'fleet.goLive.field.photoDropped': 'Cars whose licence scan the new export no longer names — the scan on ECMS stays',
   'fleet.goLive.field.vehicleTypesCreated': 'Vehicle types added for a new value',
-  'fleet.goLive.field.cutoff':
-    'Recorded before this instant (midnight at the start of 24 September, Cairo time) — deleted',
-  'fleet.goLive.field.deletedViolations':
-    'Violations recorded on the system up to 23 September — deleted (kept in the database only)',
+  'fleet.goLive.field.cutoff': 'Recorded before this instant (midnight at the start of 24 September, Cairo time) — deleted',
+  'fleet.goLive.field.deletedViolations': 'Violations recorded on the system up to 23 September — deleted (kept in the database only)',
   'fleet.goLive.field.deletedGrievances':
     "Grievance figures recorded up to 23 September — deleted so the book's figures could be written again",
-  'fleet.goLive.field.keptRecordedSince':
-    'Violations recorded from 24 September on — kept exactly as they are',
+  'fleet.goLive.field.keptRecordedSince': 'Violations recorded from 24 September on — kept exactly as they are',
   'fleet.goLive.field.changedSinceCutoff':
     "Deleted violations that somebody had changed from 24 September on (a tick, a move, an amount) — the book's copy came back without that change; redo it on the screen",
   'fleet.goLive.field.changedSinceCutoffCount': 'How many such violations in all',
-  'fleet.goLive.field.grievancesKeptSinceCutoff':
-    'Grievance figures recorded before 24 September but set again since — kept as they are',
+  'fleet.goLive.field.grievancesKeptSinceCutoff': 'Grievance figures recorded before 24 September but set again since — kept as they are',
   'fleet.goLive.field.exportRows': 'Rows in the new export',
   'fleet.goLive.field.added': 'Rows added from the new export',
-  'fleet.goLive.field.changesAlreadyThere':
-    'Changed fields that already held the new value, by field',
-  'fleet.goLive.field.deletedByBook':
-    'Rows the old system has deleted since — deleted here too, kept in the database only',
+  'fleet.goLive.field.changesAlreadyThere': 'Changed fields that already held the new value, by field',
+  'fleet.goLive.field.deletedByBook': 'Rows the old system has deleted since — deleted here too, kept in the database only',
   'fleet.goLive.field.restoredByBook': 'Rows the old system has restored — restored here',
   'fleet.goLive.field.unappliedCount': 'Changes that could not be applied',
-  'fleet.goLive.field.unapplied':
-    'Changes not applied, with the reason — review them on the screen',
+  'fleet.goLive.field.unapplied': 'Changes not applied, with the reason — review them on the screen',
   'fleet.goLive.field.parkedChanged':
     "Visits the import had written deleted as a car's second open visit — updated and still deleted; restore them if they are not the same visit",
   'fleet.goLive.field.columnsChanged': 'Columns the old system changed, by column',
   'fleet.goLive.field.drivers': 'Drivers in the two books',
   'fleet.goLive.field.filled': 'Empty fields filled, by field',
   'fleet.goLive.field.keptOnScreen': 'Fields a person had already set to another value — kept',
-  'fleet.goLive.field.enrolledExited':
-    'Drivers who have left — their facts kept on a switched-off profile',
-  'fleet.goLive.field.unmatchedLegacy':
-    'Old drivers-book rows whose person HR does not have — add them there to link',
+  'fleet.goLive.field.enrolledExited': 'Drivers who have left — their facts kept on a switched-off profile',
+  'fleet.goLive.field.unmatchedLegacy': 'Old drivers-book rows whose person HR does not have — add them there to link',
   'fleet.goLive.field.ambiguousLegacy': 'Old drivers-book rows that fit several employees',
-  'fleet.goLive.field.duplicateCodes':
-    'Codes the old register lists twice — the first row was read',
+  'fleet.goLive.field.duplicateCodes': 'Codes the old register lists twice — the first row was read',
   'fleet.goLive.field.deleted': 'Accident files deleted (kept in the database only)',
   'fleet.goLive.field.notOnRegistry': 'Drivers not on the registry',
   'fleet.goLive.step.vehicle-changes': 'Vehicle changes from the new cars export',
@@ -10011,34 +9814,25 @@ const en: Record<string, string> = {
   'fleet.goLive.step.maintenance-sync': 'Workshop book — new export',
   'fleet.goLive.step.violations-reload': 'Violations book reloaded',
   'fleet.goLive.step.accidents-clear': 'Accident files cleared',
-  'fleet.goLive.reason.violations-not-done':
-    'The vehicle registry or the first violations import has not finished — the reload waits for the next boot',
-  'fleet.goLive.reason.maintenance-not-done':
-    'The vehicles, odometer or workshop import has not finished — the new workshop export waits for the next boot',
-  'fleet.goLive.reason.accidents-not-done':
-    'The accidents import has not finished — the clearing waits for the next boot',
+  'fleet.goLive.reason.violations-not-done': 'The vehicle registry or the first violations import has not finished — the reload waits for the next boot',
+  'fleet.goLive.reason.maintenance-not-done': 'The vehicles, odometer or workshop import has not finished — the new workshop export waits for the next boot',
+  'fleet.goLive.reason.accidents-not-done': 'The accidents import has not finished — the clearing waits for the next boot',
   'fleet.goLive.step.violations-restore': 'Violation changes made from 24 September, put back',
   'fleet.goLive.step.odometer-fix': 'Readings of cars 150 and 153',
-  'fleet.goLive.reason.reload-not-done':
-    'The violations reload has not finished — the restore waits for the next boot',
-  'fleet.goLive.reason.odometer-sync-not-done':
-    'The new odometer book has not finished — the fix waits for the next boot',
-  'fleet.goLive.field.restoredFields':
-    'Fields put back on the book’s rows as people had set them, by field',
+  'fleet.goLive.reason.reload-not-done': 'The violations reload has not finished — the restore waits for the next boot',
+  'fleet.goLive.reason.odometer-sync-not-done': 'The new odometer book has not finished — the fix waits for the next boot',
+  'fleet.goLive.field.restoredFields': 'Fields put back on the book’s rows as people had set them, by field',
   'fleet.goLive.field.yearTicksRestored': 'Fines marked collected again from a car-year tick',
   'fleet.goLive.field.deletedAgain': 'Rows a person had deleted from 24 September, deleted again',
   'fleet.goLive.field.auditEntries': 'Audit entries read',
   'fleet.goLive.field.noTwin': 'Changed fines with no counterpart in the book',
-  'fleet.goLive.field.keptSinceReload':
-    'Rows changed after the reload — the latest change was kept',
+  'fleet.goLive.field.keptSinceReload': 'Rows changed after the reload — the latest change was kept',
   'fleet.goLive.field.laterTicks': 'Years ticked again after the reload — the latest tick stands',
   'fleet.goLive.field.corrected': 'Readings set to the old system’s figure',
-  'fleet.goLive.field.correctedAlready':
-    'Readings that no longer hold the typed figure — left as they are',
+  'fleet.goLive.field.correctedAlready': 'Readings that no longer hold the typed figure — left as they are',
   'fleet.goLive.field.reopened': 'Readings brought back open',
   'fleet.goLive.field.closedAgainstOpen': 'Readings brought back, closed against the open reading',
-  'fleet.goLive.field.stillParked':
-    'Readings not brought back because another is open — the car’s readings from 16 September',
+  'fleet.goLive.field.stillParked': 'Readings not brought back because another is open — the car’s readings from 16 September',
   'fleet.roster.unsaved': 'Unsaved changes',
   'fleet.roster.clearSlot': 'Remove from this slot',
   'fleet.roster.inWorkshopNoDrop': 'In workshop — unassignable',
@@ -10144,13 +9938,11 @@ const en: Record<string, string> = {
   'fleet.accidents.transfer.title': 'Take from another car’s remaining (optional)',
   'fleet.accidents.transfer.fromVehicle': 'Car code to take from',
   'fleet.accidents.transfer.amount': 'Amount to take',
-  'fleet.accidents.transfer.pickOrder':
-    'Taken first from the cars you pick, in the order you pick them; the system then completes from the others',
+  'fleet.accidents.transfer.pickOrder': 'Taken first from the cars you pick, in the order you pick them; the system then completes from the others',
   'fleet.accidents.transfer.amountAuto': 'Worked out automatically — not typed',
   'fleet.accidents.transfer.before': 'This accident’s remaining before taking:',
   'fleet.accidents.transfer.after': 'This accident’s remaining after taking:',
-  'fleet.accidents.transfer.noDeficit':
-    'This accident has no negative remaining for another car to cover',
+  'fleet.accidents.transfer.noDeficit': 'This accident has no negative remaining for another car to cover',
   'fleet.accidents.transfer.columns.car': 'Car',
   'fleet.accidents.transfer.columns.available': 'Its remaining',
   'fleet.accidents.transfer.columns.take': 'Taken from it',
@@ -10174,8 +9966,7 @@ const en: Record<string, string> = {
   'fleet.accidents.log.totalPaidTo': 'Total paid to other cars',
   'fleet.accidents.log.remove': 'Remove transfer',
   'fleet.accidents.log.removeTitle': 'Remove this transfer?',
-  'fleet.accidents.log.removeBody':
-    'The {{amount}} returns to where it was taken from (car {{code}}), and the transfer leaves the log.',
+  'fleet.accidents.log.removeBody': 'The {{amount}} returns to where it was taken from (car {{code}}), and the transfer leaves the log.',
   'fleet.accidents.log.removed': 'Transfer removed',
   'fleet.accidents.fields.notes': 'Notes',
   'fleet.accidents.searchCode': 'Code',
@@ -10190,31 +9981,23 @@ const en: Record<string, string> = {
   'fleet.accidents.form.sections.incident': 'Accident details',
   'fleet.accidents.form.sections.amounts': 'Amounts',
   'fleet.accidents.form.remaining': 'Remaining on this accident',
-  'fleet.accidents.transfer.amountHint':
-    'Leave it empty to cover the whole negative, or type a smaller amount',
-  'fleet.accidents.transfer.amountHintNoPick':
-    'Type the amount, or pick a car to cover the whole negative',
+  'fleet.accidents.transfer.amountHint': 'Leave it empty to cover the whole negative, or type a smaller amount',
+  'fleet.accidents.transfer.amountHintNoPick': 'Type the amount, or pick a car to cover the whole negative',
   'fleet.accidents.transfer.amountWorkedOut': '{{amount}} — automatic',
   'fleet.accidents.transfer.coverAll': 'Cover the whole negative automatically',
   'fleet.accidents.transfer.manual': 'Picked by hand',
   'fleet.accidents.transfer.auto': 'Picked automatically',
   'fleet.accidents.transfer.unneeded': 'Not needed',
   'fleet.accidents.transfer.overLimit': 'Past the {{max}}-car limit',
-  'fleet.accidents.transfer.planNote':
-    'The system completes with the cars with the least remaining first, each down to zero; you can untick any car before saving.',
+  'fleet.accidents.transfer.planNote': 'The system completes with the cars with the least remaining first, each down to zero; you can untick any car before saving.',
   'fleet.accidents.transfer.planNoteManual': 'You can untick any car before saving.',
-  'fleet.accidents.transfer.shortAll':
-    'Everything available in the cars is taken ({{available}}), and {{after}} stays on this accident',
-  'fleet.accidents.transfer.shortSelected':
-    'Everything available in the selected cars is taken ({{available}}), and {{after}} stays on this accident',
-  'fleet.accidents.transfer.shortLimit':
-    'At most {{max}} cars give in one save: {{available}} is taken, and {{after}} stays on this accident',
-  'fleet.accidents.transfer.overDeficit':
-    'You cannot take more than this accident’s negative ({{max}})',
+  'fleet.accidents.transfer.shortAll': 'Everything available in the cars is taken ({{available}}), and {{after}} stays on this accident',
+  'fleet.accidents.transfer.shortSelected': 'Everything available in the selected cars is taken ({{available}}), and {{after}} stays on this accident',
+  'fleet.accidents.transfer.shortLimit': 'At most {{max}} cars give in one save: {{available}} is taken, and {{after}} stays on this accident',
+  'fleet.accidents.transfer.overDeficit': 'You cannot take more than this accident’s negative ({{max}})',
   'fleet.accidents.transfer.zero': 'Type an amount above zero, or leave it empty',
   'fleet.accidents.transfer.nothingToTake': 'No selected car has a remaining to take from',
-  'fleet.accidents.transfer.refusedShort':
-    'The selected cars no longer have enough: {{available}} available now, {{amount}} asked. The figures were refreshed — check them and save again.',
+  'fleet.accidents.transfer.refusedShort': 'The selected cars no longer have enough: {{available}} available now, {{amount}} asked. The figures were refreshed — check them and save again.',
   'fleet.accidents.refusedLine': '{{field}}: {{reason}}',
 
   // Fleet — violations + grievances (FW-9)
@@ -10230,8 +10013,7 @@ const en: Record<string, string> = {
   'fleet.violations.driverTitle': 'Violations the drivers bear',
   'fleet.violations.unknownDriver': 'Unknown',
   'fleet.violations.useCompanyCars': 'Company ({{count}})',
-  'fleet.violations.useCompanyCarsHint':
-    'Filter this board by the cars chosen on the company board',
+  'fleet.violations.useCompanyCarsHint': 'Filter this board by the cars chosen on the company board',
   'fleet.violations.allYears': 'All years',
   'fleet.violations.allTypes': 'All types',
   'fleet.violations.allVehicles': 'All vehicles',
@@ -10983,7 +10765,8 @@ const en: Record<string, string> = {
   'it.custody.receipt.accessories': 'Accessories handed over — one per line',
   'it.custody.receipt.nationalIdWithheld':
     'The national ID was left blank on the paper: showing it on custody receipts needs its own permission.',
-  'it.custody.receipt.handedOver': 'Handed over. Upload the receipt once the employee signs it.',
+  'it.custody.receipt.handedOver':
+    'Handed over. Upload the receipt once the employee signs it.',
   'it.custody.receipt.handedOverUnprinted':
     'Handed over without a printed receipt. Print it from Asset custody, the asset’s page or the employee’s page, then upload the signed copy.',
   'it.custody.receipt.preparing': 'Preparing the receipt…',
@@ -12270,8 +12053,7 @@ const en: Record<string, string> = {
   'systemAdmin.users.audit.applicantFolderDeleted': "Emptied an applicant's documents folder",
   'systemAdmin.users.audit.batchManualEntryAdded': 'Added a person to a security check list',
   'systemAdmin.users.audit.batchManualEntryRemoved': 'Removed a person from a security check list',
-  'systemAdmin.users.audit.batchManualEntryCardViewed':
-    'Opened the ID card of a person on a security check list',
+  'systemAdmin.users.audit.batchManualEntryCardViewed': 'Opened the ID card of a person on a security check list',
   // One rung of an approval chain decided (OD-82 A): the event catalog's `approvalDecided` words.
   'systemAdmin.users.audit.approvalDecision': 'Approval decided',
   'systemAdmin.users.audit.unlock': 'Unlocked',
@@ -12652,8 +12434,7 @@ const en: Record<string, string> = {
   'systemAdmin.roles.noDepartment': 'General',
   'systemAdmin.roles.groupCount': '{{count}} roles',
   'systemAdmin.roles.department': 'Department',
-  'systemAdmin.roles.departmentHint':
-    'Groups the role in the list. It grants nothing — leave it empty for a role that belongs to no department.',
+  'systemAdmin.roles.departmentHint': 'Groups the role in the list. It grants nothing — leave it empty for a role that belongs to no department.',
   'systemAdmin.roles.module.platform': 'Platform',
   'systemAdmin.roles.module.hr': 'HR',
   'systemAdmin.roles.module.fleet': 'Fleet',
@@ -12718,8 +12499,7 @@ const en: Record<string, string> = {
   'systemAdmin.roles.quick.group.exceptional': 'Exceptional permissions',
   'systemAdmin.roles.quick.groupHint.manage':
     'Full management of a list or a setting, as each module names it.',
-  'systemAdmin.roles.quick.groupHint.other':
-    'Close, send, receive, plan, cancel and similar steps.',
+  'systemAdmin.roles.quick.groupHint.other': 'Close, send, receive, plan, cancel and similar steps.',
   'systemAdmin.roles.quick.groupHint.sensitive':
     'Pay, medical, security checks, national IDs, audit log, machine secrets — never in View or Export.',
   'systemAdmin.roles.quick.groupHint.exceptional':
@@ -12830,8 +12610,7 @@ const en: Record<string, string> = {
   'systemAdmin.assignments.branchesHint':
     "The account's own site is always included. Tick the sites added to it.",
   'systemAdmin.assignments.homeBranch': 'own site',
-  'systemAdmin.assignments.noBranches':
-    'Choose at least one site — this account has none of its own.',
+  'systemAdmin.assignments.noBranches': 'Choose at least one site — this account has none of its own.',
   'systemAdmin.assignments.role': 'Role',
   'systemAdmin.assignments.scope': 'Reach',
   'systemAdmin.assignments.scopeHint':
@@ -12930,7 +12709,8 @@ const en: Record<string, string> = {
     'Through Etisalat Egypt (etisalat by e&), with the template and the token set below.',
   'systemAdmin.messaging.channelHints.whatsapp':
     'Through the WhatsApp service configured on the server, as before.',
-  'systemAdmin.messaging.channelHints.both': 'Sent both ways; delivered when either one arrives.',
+  'systemAdmin.messaging.channelHints.both':
+    'Sent both ways; delivered when either one arrives.',
   'systemAdmin.messaging.smsOffWarning':
     'Text messages are switched off: no SMS is sent until you switch them on and save.',
   'systemAdmin.messaging.whatsappOffWarning':
@@ -13109,13 +12889,13 @@ const en: Record<string, string> = {
     'Vehicle licence expiry warning (days)',
   'systemAdmin.settings.keys.fleet.odometer.missingReadingDays':
     'Missing odometer reading alert (days)',
-  'systemAdmin.settings.keys.fleet.report.approvedByName': "Report approver's name",
-  'systemAdmin.settings.keys.fleet.report.approvedByTitle': "Report approver's title",
+  'systemAdmin.settings.keys.fleet.report.approvedByName': 'Report approver\'s name',
+  'systemAdmin.settings.keys.fleet.report.approvedByTitle': 'Report approver\'s title',
   'systemAdmin.settings.keys.fleet.report.endorsedByName':
     'Report endorser (rank, name and position)',
   'systemAdmin.settings.keys.fleet.report.endorsementNote': 'Report endorsement request line',
-  'systemAdmin.settings.keys.fleet.report.preparedByName': "Report preparer's name",
-  'systemAdmin.settings.keys.fleet.report.preparedByTitle': "Report preparer's title",
+  'systemAdmin.settings.keys.fleet.report.preparedByName': 'Report preparer\'s name',
+  'systemAdmin.settings.keys.fleet.report.preparedByTitle': 'Report preparer\'s title',
   'systemAdmin.settings.keys.fleet.roster.refuseExpiredLicence':
     'Block roster assignments with expired licences',
   'systemAdmin.settings.keys.fleet.vehicle.defaultBranchName': 'Default branch for new vehicles',
@@ -13124,7 +12904,8 @@ const en: Record<string, string> = {
     'Apply the default working hours',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.startTime': 'Default start time',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.endTime': 'Default end time',
-  'systemAdmin.settings.keys.hr.attendance.defaultPattern.breakMinutes': 'Default break (minutes)',
+  'systemAdmin.settings.keys.hr.attendance.defaultPattern.breakMinutes':
+    'Default break (minutes)',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.graceInMinutes':
     'Lateness grace (minutes)',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.graceOutMinutes':
@@ -13137,7 +12918,8 @@ const en: Record<string, string> = {
     'Minutes within which two scans count as one',
   'systemAdmin.settings.keys.hr.attendance.countAbsence':
     'Record a working day with no scan as an absence',
-  'systemAdmin.settings.keys.hr.attendance.departmentHours': 'Working hours per department',
+  'systemAdmin.settings.keys.hr.attendance.departmentHours':
+    'Working hours per department',
   'systemAdmin.settings.keys.hr.attendance.decisionWeeklyReviewThreshold':
     'Weekly changes by one manager before review flags them',
   'systemAdmin.settings.keys.hr.attendance.autoComputeHour':
@@ -13168,11 +12950,11 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.atm.maintenanceLeaderDepartmentIds':
     'Employees of these departments are offered as the leader when maintenance is closed and when a replenishment or maintenance is edited, and are listed on Leaders and specialists unless ATM crew job titles are chosen; the ATM crew board offers only those whose role is set there. When none is chosen, the department named ATM is used.',
   'systemAdmin.settings.descriptions.atm.crewJobTitleIds':
-    "Employees holding these job titles are listed on Leaders and specialists, each in their branch and whatever their department; the ATM crew board offers only those whose role is set there. When none is chosen, the employees of the leader list's departments are listed.",
+    'Employees holding these job titles are listed on Leaders and specialists, each in their branch and whatever their department; the ATM crew board offers only those whose role is set there. When none is chosen, the employees of the leader list\'s departments are listed.',
   'systemAdmin.settings.descriptions.atm.display':
-    "The text size, bold or not, and how dark the tables' lines are on every ATM page. Set in ATM settings, under «How the pages read».",
+    'The text size, bold or not, and how dark the tables\' lines are on every ATM page. Set in ATM settings, under «How the pages read».',
   'systemAdmin.settings.descriptions.atm.register.bankLabels':
-    "No longer used: each bank's name in Operations is now set in Banks, in the ATM Register. Changing this value has no effect.",
+    'No longer used: each bank\'s name in Operations is now set in Banks, in the ATM Register. Changing this value has no effect.',
   'systemAdmin.settings.descriptions.atm.register.branchCodes':
     'Links each EGYCASH code in the register workbook to a branch. A branch with no code gets nothing recorded in the ATM Register, and the import stays blocked while the file has an unmapped code.',
   'systemAdmin.settings.descriptions.atm.settlements.banks':
@@ -13182,7 +12964,7 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.audit.retention.activityDays':
     'Activity-log entries older than this are deleted automatically; the minimum is 365 days. The audit log is never deleted.',
   'systemAdmin.settings.descriptions.audit.signals.deniedThreshold':
-    "When one user is refused access this many times within an hour, a security alert goes to everyone who can read the organization's audit log. The minimum is 3.",
+    'When one user is refused access this many times within an hour, a security alert goes to everyone who can read the organization\'s audit log. The minimum is 3.',
   'systemAdmin.settings.descriptions.audit.signals.exportSpikeThreshold':
     'When one user exports data this many times within 24 hours (from the audit log, attendance, contracts or other screens), a security alert is raised. The minimum is 5.',
   'systemAdmin.settings.descriptions.auth.activationLink.ttlHours':
@@ -13214,19 +12996,19 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.contracts.requireApproval':
     'When on, a new contract must be approved before its document can be generated. Contracts already created keep the rule they were created under.',
   'systemAdmin.settings.descriptions.fleet.alarm.redKm':
-    "A vehicle's maintenance alarm turns red when it has this many kilometres or fewer left before its next service, or has already passed it. Keep it lower than the yellow threshold.",
+    'A vehicle\'s maintenance alarm turns red when it has this many kilometres or fewer left before its next service, or has already passed it. Keep it lower than the yellow threshold.',
   'systemAdmin.settings.descriptions.fleet.alarm.yellowKm':
-    "A vehicle's maintenance alarm turns yellow when it has this many kilometres or fewer left before its next service. The maintenance interval itself is set for each vehicle type in Fleet Settings.",
+    'A vehicle\'s maintenance alarm turns yellow when it has this many kilometres or fewer left before its next service. The maintenance interval itself is set for each vehicle type in Fleet Settings.',
   'systemAdmin.settings.descriptions.fleet.availability.useHrLeave':
     'When on, a driver on approved leave in Human Resources is unavailable for the roster on those days. When off, leave is ignored; unavailability recorded in Fleet still applies.',
   'systemAdmin.settings.descriptions.fleet.fuel.price.diesel':
-    "A diesel fuel receipt's litres are its amount divided by this price. Each receipt is priced when it is saved; 0 leaves its litres blank.",
+    'A diesel fuel receipt\'s litres are its amount divided by this price. Each receipt is priced when it is saved; 0 leaves its litres blank.',
   'systemAdmin.settings.descriptions.fleet.fuel.price.petrol80':
-    "A petrol 80 fuel receipt's litres are its amount divided by this price. Each receipt is priced when it is saved; 0 leaves its litres blank.",
+    'A petrol 80 fuel receipt\'s litres are its amount divided by this price. Each receipt is priced when it is saved; 0 leaves its litres blank.',
   'systemAdmin.settings.descriptions.fleet.fuel.price.petrol92':
-    "A petrol 92 fuel receipt's litres are its amount divided by this price. Each receipt is priced when it is saved; 0 leaves its litres blank.",
+    'A petrol 92 fuel receipt\'s litres are its amount divided by this price. Each receipt is priced when it is saved; 0 leaves its litres blank.',
   'systemAdmin.settings.descriptions.fleet.fuel.price.petrol95':
-    "A petrol 95 fuel receipt's litres are its amount divided by this price. Each receipt is priced when it is saved; 0 leaves its litres blank.",
+    'A petrol 95 fuel receipt\'s litres are its amount divided by this price. Each receipt is priced when it is saved; 0 leaves its litres blank.',
   'systemAdmin.settings.descriptions.fleet.fuelCard.balanceRed':
     'A fuel card with a balance below this amount shows in red on the Fuel card charging screen, and the Fleet dashboard shows how many cards are below it. Keep it lower than the yellow limit.',
   'systemAdmin.settings.descriptions.fleet.fuelCard.balanceYellow':
@@ -13234,23 +13016,23 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.fleet.fuelCard.expiryWarnDays':
     'A fuel card that expires within this many days is flagged as expiring soon on the Fuel cards screen and the Fleet dashboard. Enter 1 to 365.',
   'systemAdmin.settings.descriptions.fleet.license.driverWarnDays':
-    "From this many days before a driver's licence expires, the Fleet dashboard lists the driver as expiring. The system sends no notification for it by itself. Enter 1 to 365.",
+    'From this many days before a driver\'s licence expires, the Fleet dashboard lists the driver as expiring. The system sends no notification for it by itself. Enter 1 to 365.',
   'systemAdmin.settings.descriptions.fleet.license.vehicleWarnDays':
-    "From this many days before a vehicle's licence expires, the Fleet dashboard lists the vehicle as expiring. The system sends no notification for it by itself. Enter 1 to 365.",
+    'From this many days before a vehicle\'s licence expires, the Fleet dashboard lists the vehicle as expiring. The system sends no notification for it by itself. Enter 1 to 365.',
   'systemAdmin.settings.descriptions.fleet.odometer.missingReadingDays':
     'The Fleet dashboard flags an active vehicle that has had no odometer reading for this many days; vehicles in the workshop are not counted. Enter a whole number from 1 to 30.',
   'systemAdmin.settings.descriptions.fleet.report.approvedByName':
-    "The person who approves Fleet reports, printed under the approver's title in the signature block when a report is printed or exported.",
+    'The person who approves Fleet reports, printed under the approver\'s title in the signature block when a report is printed or exported.',
   'systemAdmin.settings.descriptions.fleet.report.approvedByTitle':
-    "The job title printed above the approver's name in the signature block when a Fleet report is printed or exported.",
+    'The job title printed above the approver\'s name in the signature block when a Fleet report is printed or exported.',
   'systemAdmin.settings.descriptions.fleet.report.endorsedByName':
-    "The executive who endorses a Fleet report's totals, printed under the endorsement line with a place to sign. Keep it to one printed line, up to 160 characters.",
+    'The executive who endorses a Fleet report\'s totals, printed under the endorsement line with a place to sign. Keep it to one printed line, up to 160 characters.',
   'systemAdmin.settings.descriptions.fleet.report.endorsementNote':
-    "The line printed at the foot of a Fleet report asking for its totals to be endorsed. It appears above the endorser's name.",
+    'The line printed at the foot of a Fleet report asking for its totals to be endorsed. It appears above the endorser\'s name.',
   'systemAdmin.settings.descriptions.fleet.report.preparedByName':
-    "The person who prepares Fleet reports, printed under the preparer's title in the signature block when a report is printed or exported.",
+    'The person who prepares Fleet reports, printed under the preparer\'s title in the signature block when a report is printed or exported.',
   'systemAdmin.settings.descriptions.fleet.report.preparedByTitle':
-    "The job title printed above the preparer's name in the signature block when a Fleet report is printed or exported.",
+    'The job title printed above the preparer\'s name in the signature block when a Fleet report is printed or exported.',
   'systemAdmin.settings.descriptions.fleet.roster.refuseExpiredLicence':
     'When on, the daily roster refuses a driver or vehicle whose licence has expired; when off, it only flags them. A licence with no recorded expiry date never blocks an assignment.',
   'systemAdmin.settings.descriptions.fleet.vehicle.defaultBranchName':
@@ -13282,21 +13064,21 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.hr.attendance.decisionWeeklyReviewThreshold':
     'The number of attendance days one supervisor may change in a week before the change log highlights them for a look. Nothing is blocked or refused by it — a broken reader produces many legitimate changes.',
   'systemAdmin.settings.descriptions.hr.attendance.autoComputeHour':
-    "The hour, Cairo time on a 24-hour clock, at which the previous day's attendance is calculated for every employee. For example, 2 runs it shortly after 2:00 am.",
+    'The hour, Cairo time on a 24-hour clock, at which the previous day\'s attendance is calculated for every employee. For example, 2 runs it shortly after 2:00 am.',
   'systemAdmin.settings.descriptions.hr.attendance.overtimeRequiresApproval':
     'When on, overtime calculated from punches reaches payroll only after it is approved. When off, all calculated overtime goes to payroll automatically.',
   'systemAdmin.settings.descriptions.hr.attendance.selfPunchEnabled':
     'When on, employees may record their own check-in and check-out from the web. When off, only device punches, manual punches and approved corrections are accepted.',
   'systemAdmin.settings.descriptions.hr.leave.approvalReminderDays':
-    "When a leave request is still undecided this many days after it was submitted, a reminder is sent every day until it is decided. It goes to the employee's manager at the manager step; otherwise, to everyone who can approve leave.",
+    'When a leave request is still undecided this many days after it was submitted, a reminder is sent every day until it is decided. It goes to the employee\'s manager at the manager step; otherwise, to everyone who can approve leave.',
   'systemAdmin.settings.descriptions.hr.leave.serviceAcrossPeriods':
-    "When on, a rehired employee's earlier employment periods count toward service-based leave entitlements and minimum-service rules. When off, only the current period counts.",
+    'When on, a rehired employee\'s earlier employment periods count toward service-based leave entitlements and minimum-service rules. When off, only the current period counts.',
   'systemAdmin.settings.descriptions.hr.workCalendar.weekendDays':
     'Weekly rest days as numbers from 1 (Monday) to 7 (Sunday), so Friday and Saturday are 5 and 6; an empty field means none. Leave counted in working days skips them, and attendance expects no work on them.',
   'systemAdmin.settings.descriptions.it.license.warnDays':
     'This many days before a software licence expires, it shows as Expiring soon on the Licences screen. 0 turns that state off, so a licence stays Active until it expires.',
   'systemAdmin.settings.descriptions.it.maintenance.preventiveHorizonDays':
-    "A preventive maintenance plan's work order is created this many days before it falls due. 0 creates it only on the due date.",
+    'A preventive maintenance plan\'s work order is created this many days before it falls due. 0 creates it only on the due date.',
   'systemAdmin.settings.descriptions.it.sla.atRiskPercent':
     'A ticket shows as at risk once this share of its response or resolution time has passed. For example, 80 flags it when 80% of the time is used.',
   'systemAdmin.settings.descriptions.it.technicianDepartmentIds':
@@ -13304,9 +13086,9 @@ const en: Record<string, string> = {
   'systemAdmin.settings.descriptions.it.ticket.autoCloseDays':
     'A ticket left in Resolved for this many days is closed automatically. 0 turns automatic closing off.',
   'systemAdmin.settings.descriptions.it.warranty.warnDays':
-    "How many days before an IT asset's warranty ends it counts as ending soon; 0 turns that off. This warning does not yet reach anyone or appear on any screen.",
+    'How many days before an IT asset\'s warranty ends it counts as ending soon; 0 turns that off. This warning does not yet reach anyone or appear on any screen.',
   'systemAdmin.settings.descriptions.notifications.email.enabled':
-    "When off, no notification is sent by email; notifications still appear in the app. A user's own email preference, where set, takes precedence.",
+    'When off, no notification is sent by email; notifications still appear in the app. A user\'s own email preference, where set, takes precedence.',
   'systemAdmin.settings.descriptions.notifications.quietHours.enabledByDefault':
     'Whether quiet hours (22:00 to 07:00) appear switched on for a user who has not chosen yet. Non-urgent notifications are held overnight only for users who have saved quiet hours of their own.',
   'systemAdmin.settings.descriptions.operations.cashTransferOperationIds':
@@ -13686,14 +13468,12 @@ const en: Record<string, string> = {
   'operations.board.figures.count': 'Shipments shown',
   'operations.board.figures.countUnit': 'shipments',
   'operations.board.figures.otherCurrencies': 'Other currencies',
-  'operations.board.figures.otherCurrenciesHint':
-    'Different currencies added together — click to see each one',
+  'operations.board.figures.otherCurrenciesHint': 'Different currencies added together — click to see each one',
   'operations.board.figures.otherCurrenciesTitle': 'Other currencies, each on its own',
   'operations.board.figures.otherCurrenciesEmpty': 'No other currency on the shipments shown',
   'operations.board.status.delivered': 'Delivered',
   'operations.board.status.notDelivered': 'Not delivered',
-  'operations.board.status.byCaptain':
-    'Delivered by the crew captain — awaiting the desk’s confirmation',
+  'operations.board.status.byCaptain': 'Delivered by the crew captain — awaiting the desk’s confirmation',
   'operations.board.status.byDesk': 'Delivery confirmed by the desk',
   // A secured shipment's stage — its «الحالة» on the secured screen, the day board and the history.
   'operations.board.stage.awaitingPickup': 'Not handed over',
@@ -13745,8 +13525,7 @@ const en: Record<string, string> = {
   'operations.shipment.receiptImage.uploaded': 'Receipt image uploaded',
   'operations.shipment.receiptImage.deleted': 'Receipt image deleted',
   'operations.shipment.receiptImage.deleteTitle': 'Delete the receipt image?',
-  'operations.shipment.receiptImage.deleteBody':
-    'The image is removed from this shipment; the shipment itself stays.',
+  'operations.shipment.receiptImage.deleteBody': 'The image is removed from this shipment; the shipment itself stays.',
   'operations.shipment.receiptImage.loadFailed': 'The image could not be loaded.',
   'operations.shipment.add': 'Add shipment',
   'operations.shipment.edit': 'Edit shipment',
@@ -13787,8 +13566,7 @@ const en: Record<string, string> = {
   'operations.shipment.deliveryDateHint':
     'The day it leaves for delivery — the day after collection unless changed.',
   'operations.shipment.notes': 'Notes',
-  'operations.shipment.form.subtitle':
-    'The billed bank, where the money comes from and goes to, and who carries it',
+  'operations.shipment.form.subtitle': 'The billed bank, where the money comes from and goes to, and who carries it',
   'operations.shipment.form.mainBank': 'Main bank',
   'operations.shipment.form.mainBankHint': 'The bank billed for this shipment',
   'operations.shipment.form.pickBank': 'Choose a bank',
@@ -13814,17 +13592,13 @@ const en: Record<string, string> = {
   'operations.shipment.form.crewElsewhere':
     'The crew of a saved shipment is set from dispatch, not from this form.',
   'operations.shipment.form.crewNoAccess': 'Assigning the crew needs access to the crew plan.',
-  'operations.shipment.errors.branchBank':
-    'The destination branch is not a branch of the chosen bank.',
-  'operations.shipment.errors.unknownBranch':
-    'One of the branches no longer exists or is inactive.',
+  'operations.shipment.errors.branchBank': 'The destination branch is not a branch of the chosen bank.',
+  'operations.shipment.errors.unknownBranch': 'One of the branches no longer exists or is inactive.',
   'operations.shipment.errors.unknownBank': 'One of the banks no longer exists or is inactive.',
-  'operations.shipment.errors.unknownCurrency':
-    'One of the currencies no longer exists or is inactive.',
+  'operations.shipment.errors.unknownCurrency': 'One of the currencies no longer exists or is inactive.',
   'operations.shipment.errors.crewDay': "That vehicle is not on the shipment day's crew plan.",
   'operations.shipment.errors.crewCaptain': 'That captain is not on the chosen vehicle that day.',
-  'operations.shipment.errors.stale':
-    'Someone saved this shipment after you opened it. Close and open it again.',
+  'operations.shipment.errors.stale': 'Someone saved this shipment after you opened it. Close and open it again.',
   'operations.shipment.errors.dateInPast':
     'A shipment cannot be dated on a day that has passed — choose today or a later day.',
   'operations.shipment.errors.dateBeforeOriginal':
@@ -14177,8 +13951,7 @@ const en: Record<string, string> = {
   // «اعملى ايقون اقدر اجيب منه اللى اتمسح» — the deleted shipments of the history's range.
   'operations.shipment.deletedList.open': 'Deleted shipments',
   'operations.shipment.deletedList.openCount': 'Deleted shipments: {{count}}',
-  'operations.shipment.deletedList.unavailable':
-    'Choose a valid period to see its deleted shipments',
+  'operations.shipment.deletedList.unavailable': 'Choose a valid period to see its deleted shipments',
   'operations.shipment.deletedList.title': 'Deleted shipments',
   'operations.shipment.deletedList.subtitle': 'Shipments of {{from}} to {{to}} that were deleted',
   'operations.shipment.deletedList.empty': 'No shipment of this period was deleted.',
@@ -14411,8 +14184,7 @@ const en: Record<string, string> = {
   'operations.crewPlan.title': 'Crew board',
   'operations.crewPlan.fileStem': 'crew-board',
   'operations.crewPlan.day': 'Operating day',
-  'operations.crewPlan.viewOnly':
-    'You can view the plan; planning needs the crew-planning permission.',
+  'operations.crewPlan.viewOnly': 'You can view the plan; planning needs the crew-planning permission.',
   'operations.crewPlan.viewOnlyMark': 'View only',
   // Round 32 — a past day opens as its record, view only.
   'operations.crewPlan.record.title': 'Record of {{day}} — view only, it cannot be changed',
@@ -14597,8 +14369,7 @@ const en: Record<string, string> = {
   'operations.crewPlan.colour.outside': '{{colour}} — not among the palette shown now',
   'operations.crewPlan.colour.empty': 'No active shift types — no colours to offer',
   'operations.crewPlan.colour.loading': 'Loading the types’ colours…',
-  'operations.crewPlan.colour.failed':
-    'The shift types could not be read, so their colours cannot be shown yet',
+  'operations.crewPlan.colour.failed': 'The shift types could not be read, so their colours cannot be shown yet',
   'operations.crewPlan.typeColours.open': 'Type colours',
   'operations.crewPlan.typeColours.title': 'Type colours',
   'operations.crewPlan.typeColours.subtitle':
@@ -14940,8 +14711,7 @@ const en: Record<string, string> = {
   'operations.secured.receive.errors.notDraft':
     'This shipment is no longer waiting to be received — it was received meanwhile.',
   'operations.secured.receive.done': 'Received into the vault',
-  'operations.secured.receive.failed':
-    'Could not record the receipt. Check the values and try again.',
+  'operations.secured.receive.failed': 'Could not record the receipt. Check the values and try again.',
   // «إيصال» — the vault receipt on the company's report form.
   'operations.secured.receive.print.title': 'Secured shipment receipt',
   'operations.secured.receive.print.titleDraft': 'Secured shipment receipt — draft',
@@ -15059,8 +14829,7 @@ const en: Record<string, string> = {
   'operations.secured.cancelReceipt.reasonShort': 'Write a reason of at least {{min}} characters.',
   'operations.secured.cancelReceipt.save': 'Cancel the receipt',
   'operations.secured.cancelReceipt.back': 'Back',
-  'operations.secured.cancelReceipt.done':
-    'Vault receipt cancelled — the shipment is yellow again.',
+  'operations.secured.cancelReceipt.done': 'Vault receipt cancelled — the shipment is yellow again.',
   // Round 13 — a receipt nobody handed over («والخزنه تستلم عادي») goes back WHITE: no pickup is invented.
   'operations.secured.cancelReceipt.bodyNoPickup':
     'The shipment leaves the vault and turns white again, as before the receipt — nobody had confirmed collecting it from the bank: it can be edited, then received into the vault anew. The cancelled receipt and its reason stay in the log.',
@@ -15088,8 +14857,7 @@ const en: Record<string, string> = {
   'operations.vault.queue.vaultColumn': 'Vault status',
   'operations.vault.queue.pickupHint.captain':
     'The crew captain confirmed collecting it from the bank, in the app',
-  'operations.vault.queue.pickupHint.operations':
-    'Operations confirmed collecting it from the bank',
+  'operations.vault.queue.pickupHint.operations': 'Operations confirmed collecting it from the bank',
   'operations.vault.queue.pickupHint.none':
     'Neither the crew captain nor Operations confirmed collecting it from the bank',
   'operations.vault.queue.hold.waiting': 'Not received yet',
@@ -15112,8 +14880,7 @@ const en: Record<string, string> = {
   'operations.reportBoard.cartons': 'Cartons',
   'operations.reportBoard.boxes': 'Boxes',
   'operations.reportBoard.total': 'Total',
-  'operations.reportBoard.othersOf':
-    'Every currency but the Egyptian pound and the US dollar — {{name}}',
+  'operations.reportBoard.othersOf': 'Every currency but the Egyptian pound and the US dollar — {{name}}',
   // Round 12 (web A) — the reports' name filter and files; «محصنات الخزينة»; «سجل الخزينة» with its
   // live «تقرير الخزينة».
   'operations.reports.bankName': 'Bank name',
@@ -15124,8 +14891,7 @@ const en: Record<string, string> = {
   'operations.reportExport.item': 'Item',
   'operations.reportExport.amount': 'Amount',
   'operations.reportExport.empty': 'Nothing matched.',
-  'operations.reportExport.popupBlocked':
-    'The print window was blocked — allow pop-ups for this site.',
+  'operations.reportExport.popupBlocked': 'The print window was blocked — allow pop-ups for this site.',
   'operations.vaultHistory.title': 'Vault history',
   'operations.vaultHistory.held': 'Vault report — held now',
   'operations.vaultHistory.heldAsOf': 'As of {{at}}',
@@ -15187,8 +14953,7 @@ const en: Record<string, string> = {
   'operations.catalogs.shiftType.restore': 'Restore',
   'operations.catalogs.shiftType.archived':
     'Type archived — rows that hold it keep it; new rows can no longer be given it.',
-  'operations.catalogs.shiftType.restored':
-    'Type restored — it is offered on the crew board again.',
+  'operations.catalogs.shiftType.restored': 'Type restored — it is offered on the crew board again.',
   'operations.catalogs.shiftType.colours.rose': 'Rose',
   'operations.catalogs.shiftType.colours.orange': 'Orange',
   'operations.catalogs.shiftType.colours.amber': 'Amber',
@@ -15218,8 +14983,7 @@ const en: Record<string, string> = {
   'operations.cards.attendance': "The crew's attendance for a day — information only",
   'operations.reports.captains.title': 'Captain report',
   'operations.reports.banks.title': 'Bank report',
-  'operations.reports.banks.empty':
-    'No secured shipment was received into the vault in this period',
+  'operations.reports.banks.empty': 'No secured shipment was received into the vault in this period',
   'operations.reports.banks.noName': 'No bank by that name in this period',
   'operations.reports.captain': 'Captain',
   'operations.reports.bank': 'Bank',
@@ -15248,8 +15012,7 @@ const en: Record<string, string> = {
   'operations.bankDashboard.branchCount.few': '{{count}} branches',
   'operations.bankDashboard.branchCount.many': '{{count}} branches',
   'operations.bankDashboard.branchCount.other': '{{count}} branches',
-  'operations.bankDashboard.empty':
-    "The vault received none of this bank's secured shipments in this period",
+  'operations.bankDashboard.empty': "The vault received none of this bank's secured shipments in this period",
   'operations.bankDashboard.notFound': 'This bank could not be found.',
   'operations.bankDashboard.chart.egp': 'Egyptian pounds by branch',
   'operations.bankDashboard.chart.count': 'Secured shipments by branch',
@@ -15834,12 +15597,10 @@ const en: Record<string, string> = {
   'hr.applicantFolders.registered': 'Registered {{date}}',
   'hr.applicantFolders.cardTitle': 'National ID card',
   'hr.applicantFolders.otherFiles': 'Other files ({{n}})',
-  'hr.applicantFolders.noOtherFiles':
-    'No other files yet. Attachments and handed-in documents appear here.',
+  'hr.applicantFolders.noOtherFiles': 'No other files yet. Attachments and handed-in documents appear here.',
   'hr.applicantFolders.notOnFile': 'Not on file',
   'applicantFile.title': "Applicant's file",
-  'applicantFile.hint':
-    'Click a picture to open it full size. If a photo is unclear, replace it with a clearer one — the old copy is kept as an earlier version.',
+  'applicantFile.hint': 'Click a picture to open it full size. If a photo is unclear, replace it with a clearer one — the old copy is kept as an earlier version.',
   'applicantFile.missing': 'Not handed in yet',
   'applicantFile.openFolder': "Open the applicant's file",
   'applicantFile.addFile': 'Add a file',
@@ -15851,8 +15612,7 @@ const en: Record<string, string> = {
   'applicantFile.saved': 'Saved to the applicant’s file',
   'applicantFile.removed': 'Removed from the file',
   'applicantFile.removeTitle': 'Remove «{{name}}»?',
-  'applicantFile.removeBody':
-    'The paper is taken out of the file and the applicant can hand it in again.',
+  'applicantFile.removeBody': 'The paper is taken out of the file and the applicant can hand it in again.',
   'applicantFile.card.front': 'National ID — front',
   'applicantFile.card.back': 'National ID — back',
   'applicantFile.status.pending': 'Waiting for review',
@@ -15899,7 +15659,8 @@ const en: Record<string, string> = {
   'hr.applicantFolders.withdrawReasonOther': 'State the reason',
   'hr.applicantFolders.withdrawNote':
     'The applicant record stays. Its status becomes withdrawn, with this reason recorded against it.',
-  'hr.applicantFolders.withdrawSkipsKept': '{{n}} kept folders are neither emptied nor withdrawn.',
+  'hr.applicantFolders.withdrawSkipsKept':
+    '{{n}} kept folders are neither emptied nor withdrawn.',
   'hr.applicantFolders.withdrawn': 'Application withdrawn',
   'hr.applicantFolders.withdrawnMany': '{{n}} applications withdrawn',
   'hr.applicantFolders.withdrawReasons.candidateWithdrew': 'The candidate withdrew',
@@ -15929,11 +15690,9 @@ const en: Record<string, string> = {
   'hr.applicantDocuments.settled': 'All settled',
   'hr.applicantDocuments.cardFix.open': 'Fix ID card photos',
   'hr.applicantDocuments.cardFix.title': 'Fix every ID card photo',
-  'hr.applicantDocuments.cardFix.intro':
-    'Each card photo on file is found by its printed design, cut out whole and turned upright. The photo as it was uploaded stays as the first version and can be restored from the card history. Cards fixed before are skipped, so running it again is safe.',
+  'hr.applicantDocuments.cardFix.intro': 'Each card photo on file is found by its printed design, cut out whole and turned upright. The photo as it was uploaded stays as the first version and can be restored from the card history. Cards fixed before are skipped, so running it again is safe.',
   'hr.applicantDocuments.cardFix.cardImages': 'Card photos on file: {{n}}',
-  'hr.applicantDocuments.cardFix.unavailable':
-    'The card reader is not available now, so no card can be fixed.',
+  'hr.applicantDocuments.cardFix.unavailable': 'The card reader is not available now, so no card can be fixed.',
   'hr.applicantDocuments.cardFix.start': 'Start',
   'hr.applicantDocuments.cardFix.resume': 'Continue',
   'hr.applicantDocuments.cardFix.runAgain': 'Run again',
@@ -15942,14 +15701,10 @@ const en: Record<string, string> = {
   'hr.applicantDocuments.cardFix.status.running': 'Running',
   'hr.applicantDocuments.cardFix.status.done': 'Finished',
   'hr.applicantDocuments.cardFix.status.stopped': 'Stopped',
-  'hr.applicantDocuments.cardFix.stoppedByUser':
-    'Stopped by hand. Continue picks up where it stopped.',
-  'hr.applicantDocuments.cardFix.readerDown':
-    'Stopped because the card reader stopped answering. Continue once it is back.',
-  'hr.applicantDocuments.cardFix.readerNotSetUp':
-    'Stopped before any card: the background service (worker) is not connected to the card reader. The system administrator needs to set NATIONAL_ID_OCR_URL on the worker; then continue.',
-  'hr.applicantDocuments.cardFix.background':
-    'It runs in the background, so this window can be closed.',
+  'hr.applicantDocuments.cardFix.stoppedByUser': 'Stopped by hand. Continue picks up where it stopped.',
+  'hr.applicantDocuments.cardFix.readerDown': 'Stopped because the card reader stopped answering. Continue once it is back.',
+  'hr.applicantDocuments.cardFix.readerNotSetUp': 'Stopped before any card: the background service (worker) is not connected to the card reader. The system administrator needs to set NATIONAL_ID_OCR_URL on the worker; then continue.',
+  'hr.applicantDocuments.cardFix.background': 'It runs in the background, so this window can be closed.',
   'hr.applicantDocuments.cardFix.startedBy': 'Started by {{name}} on {{at}}',
   'hr.applicantDocuments.cardFix.startFailed': 'The run could not be started.',
   'hr.applicantDocuments.cardFix.count.fixed': 'Fixed',
@@ -16117,8 +15872,7 @@ const en: Record<string, string> = {
   'atm.common.leaderShiftManyHint':
     'Changing the leader applies to the selected operations and to every open operation of the same area in the same shift as each of them.',
   'atm.common.leaderRowOnlyHint': 'Changing the leader applies to this operation only.',
-  'atm.common.leaderSelectedOnlyHint':
-    'Changing the leader applies to the selected operations only.',
+  'atm.common.leaderSelectedOnlyHint': 'Changing the leader applies to the selected operations only.',
   'atm.common.pickLeader': 'Choose the leader…',
   'atm.common.noLeadersHint':
     'No ATM employees were found. Choose their department on the ATM settings page.',
@@ -16279,8 +16033,7 @@ const en: Record<string, string> = {
   'atm.machineSync.nothingToApply': 'Nothing to apply',
   'atm.machineSync.summary': '{{total}} machines in the file — {{same}} already match.',
   'atm.machineSync.allMatch': 'Every machine in the file matches the branch.',
-  'atm.machineSync.appliedLine':
-    'Applied. The file was compared again with the branch as it is now.',
+  'atm.machineSync.appliedLine': 'Applied. The file was compared again with the branch as it is now.',
   'atm.machineSync.appliedNothing': 'Nothing needed changing.',
   'atm.machineSync.applied.added': 'Added: {{count}}',
   'atm.machineSync.applied.reactivated': 'Brought back: {{count}}',
@@ -16298,12 +16051,9 @@ const en: Record<string, string> = {
   'atm.machineSync.group.invalid': 'Rows the file does not complete',
   'atm.machineSync.group.duplicate': 'Listed twice in the file',
   'atm.machineSync.group.extra': 'On the branch but not in the file',
-  'atm.machineSync.groupHint.add':
-    'Not on this branch: added with the file’s bank, name and area, and recorded in the register.',
-  'atm.machineSync.groupHint.reactivate':
-    'Archived on this branch: brought back with the file’s bank, name and area.',
-  'atm.machineSync.groupHint.update':
-    'On this branch with a different bank, name or area: the file’s value replaces the struck-through one.',
+  'atm.machineSync.groupHint.add': 'Not on this branch: added with the file’s bank, name and area, and recorded in the register.',
+  'atm.machineSync.groupHint.reactivate': 'Archived on this branch: brought back with the file’s bank, name and area.',
+  'atm.machineSync.groupHint.update': 'On this branch with a different bank, name or area: the file’s value replaces the struck-through one.',
   'atm.machineSync.groupHint.elsewhere':
     'Not working here, and active or open in another branch’s register, so not added or brought back here. Move the branch’s data first, or tell the administrator.',
   'atm.machineSync.groupHint.invalid': 'Left out: the reason is beside each row.',
@@ -16315,16 +16065,14 @@ const en: Record<string, string> = {
   'atm.machineSync.issue.noBank': 'No bank',
   'atm.machineSync.issue.unknownBank': 'A bank the bank list does not know',
   'atm.machineSync.issue.archivedBank': 'An archived bank',
-  'atm.machineSync.error.header':
-    'No row of the file names the columns Bank, ID, ATM Name and Area.',
+  'atm.machineSync.error.header': 'No row of the file names the columns Bank, ID, ATM Name and Area.',
   'atm.machineSync.error.sheet': 'The file has no sheet to read.',
   'atm.machineSync.error.unreadable': 'This file is not an Excel workbook (.xlsx).',
   'atm.machineSync.error.tooLarge': 'The file is larger than the comparison reads.',
   'atm.machineSync.error.changed': 'The file changed since it was compared. Compare it again.',
   'atm.machineSync.changeFile': 'Choose another file',
   'atm.machineSync.repickHint': 'If you edit the file after choosing it, choose it again.',
-  'atm.machineSync.skippedCodes':
-    'Changed by someone else during the apply, left as they made it: {{codes}}',
+  'atm.machineSync.skippedCodes': 'Changed by someone else during the apply, left as they made it: {{codes}}',
   'atm.machineSync.elsewhere.activeElsewhere': 'Active in another branch',
   'atm.machineSync.elsewhere.openElsewhere': 'Open in another branch’s register',
   'atm.machineSync.error.planChanged':
@@ -17284,8 +17032,7 @@ const en: Record<string, string> = {
     'The machine’s cassette denominations changed after the line was added.',
   'atm.settlement.issue.LAYOUT_CHANGED_AFTER_ISSUE':
     'The machine’s cassette denominations changed after the line was issued; reopen it and reprint the Note if needed.',
-  'atm.settlement.issue.STANDARD_LOAD_CHANGED':
-    'The machine’s standard load changed after the line was filled.',
+  'atm.settlement.issue.STANDARD_LOAD_CHANGED': 'The machine’s standard load changed after the line was filled.',
   'atm.settlement.issue.NO_TIME': 'No replenishment time is set.',
   'atm.settlement.issue.STANDARD_DENOMINATION_UNPLACED':
     'The standard load has a denomination this machine has no cassette for.',
@@ -17697,7 +17444,7 @@ const en: Record<string, string> = {
   'atm.settings.crewTitles.inactive': 'Inactive',
   'atm.settings.crewTitles.missing': 'No longer exists',
   'atm.settings.crewTitles.unknown': 'Unknown job title',
-  'atm.settings.crewTitles.reset': "Use the leader list's employees",
+  'atm.settings.crewTitles.reset': 'Use the leader list\'s employees',
   'atm.settings.crewTitles.saved': 'ATM crew job titles saved',
   'atm.settings.display.title': 'How the pages read',
   'atm.settings.display.hint':
@@ -18006,13 +17753,10 @@ const en: Record<string, string> = {
   'it.fp.lv.scope.clear': 'Show all machines',
   'it.fp.lv.admin.go': 'Remove admin role',
   'it.fp.lv.admin.title': 'Remove admin role',
-  'it.fp.lv.admin.body':
-    '{{name}} (ID {{id}}) becomes a normal user on {{machine}}. Nobody is deleted yet.',
-  'it.fp.lv.admin.then':
-    'When the machine confirms, this row unlocks and you can tick it for removal.',
+  'it.fp.lv.admin.body': '{{name}} (ID {{id}}) becomes a normal user on {{machine}}. Nobody is deleted yet.',
+  'it.fp.lv.admin.then': 'When the machine confirms, this row unlocks and you can tick it for removal.',
   'it.fp.lv.admin.still': 'The row stays locked after that: {{why}}.',
-  'it.fp.lv.admin.only':
-    'This is the only admin on {{machine}}. Choose another admin on its page first, so its menu can still be opened.',
+  'it.fp.lv.admin.only': 'This is the only admin on {{machine}}. Choose another admin on its page first, so its menu can still be opened.',
   'it.fp.lv.admin.openMachine': 'Open the machine',
   'it.fp.lv.admin.open': 'Removing the admin role',
   'it.fp.lv.admin.openHint': 'waiting for the machine',
@@ -18098,8 +17842,7 @@ const en: Record<string, string> = {
   'it.fp.cooldown.sync.succeeded': 'This machine just synced. Try again in {{wait}}.',
   'it.fp.cooldown.sync.failed': 'This machine’s sync just failed. Try again in {{wait}}.',
   'it.fp.cooldown.set_time.succeeded': 'This machine’s clock was just set. Try again in {{wait}}.',
-  'it.fp.cooldown.set_time.failed':
-    'Setting this machine’s clock just failed. Try again in {{wait}}.',
+  'it.fp.cooldown.set_time.failed': 'Setting this machine’s clock just failed. Try again in {{wait}}.',
   'it.fp.cooldown.wait.zero': '{{n}} seconds',
   'it.fp.cooldown.wait.one': '{{n}} second',
   'it.fp.cooldown.wait.two': '{{n}} seconds',
@@ -18338,22 +18081,22 @@ const en: Record<string, string> = {
     'Different fingerprint algorithm ({{v}}.0): the person must register there.',
   'it.fp.move.safety':
     'The person, their card and PIN and their fingerprints are copied. The old machine is not changed. The fingerprints travel encrypted and are deleted from ECMS as soon as the new machine has them (after 24 hours at most).',
-  'it.fp.mv.theirMachine': 'Already here',
-  'it.fp.mv.failedOn': 'Could not copy to {{machine}}',
-  'it.fp.mv.startedMany': '{{name}} is on the way to {{n}} machines. Follow it under Activity.',
-  'it.fp.mv.submitMany': 'Copy to {{n}} machines',
-  'it.fp.mv.from': 'From',
-  'it.fp.mv.to': 'To',
-  'it.fp.mv.nobodyYet': 'Pick a person',
-  'it.fp.mv.noMachineYet': 'Pick machines',
-  'it.fp.mv.nMachines': '{{n}} machines',
-  'it.fp.mv.step2': 'To which machines',
-  'it.fp.mv.pickMany': 'Pick one or more',
-  'it.fp.mv.machinesN': '{{n}} machines',
+  'it.fp.mv.theirMachine': "Already here",
+  'it.fp.mv.failedOn': "Could not copy to {{machine}}",
+  'it.fp.mv.startedMany': "{{name}} is on the way to {{n}} machines. Follow it under Activity.",
+  'it.fp.mv.submitMany': "Copy to {{n}} machines",
+  'it.fp.mv.from': "From",
+  'it.fp.mv.to': "To",
+  'it.fp.mv.nobodyYet': "Pick a person",
+  'it.fp.mv.noMachineYet': "Pick machines",
+  'it.fp.mv.nMachines': "{{n}} machines",
+  'it.fp.mv.step2': "To which machines",
+  'it.fp.mv.pickMany': "Pick one or more",
+  'it.fp.mv.machinesN': "{{n}} machines",
   'it.fp.mv.machines1': '1 machine',
   'it.fp.mv.machines2': '2 machines',
-  'it.fp.mv.allBranch': 'Select all',
-  'it.fp.mv.clearBranch': 'Clear',
+  'it.fp.mv.allBranch': "Select all",
+  'it.fp.mv.clearBranch': "Clear",
   'it.fp.move.submit': 'Copy',
   'it.fp.move.started': 'Copy started',
   'it.fp.move.startedHint': '{{name}} is on the way to {{machine}}. Follow it under Activity.',
@@ -18381,8 +18124,7 @@ const en: Record<string, string> = {
   // ── Leavers check (owner, 2026-12-08) ──
   'it.fp.lv.open': 'Leavers check',
   'it.fp.lv.title': 'Leavers check',
-  'it.fp.lv.lead':
-    'People still registered on the fingerprint machines who no longer work here. The list is rebuilt the moment you check, from each machine’s own people list, the employee files and the attendance enrolments.',
+  'it.fp.lv.lead': 'People still registered on the fingerprint machines who no longer work here. The list is rebuilt the moment you check, from each machine’s own people list, the employee files and the attendance enrolments.',
   'it.fp.lv.checkNow': 'Check now',
   'it.fp.lv.checking': 'Checking…',
   'it.fp.lv.checkedAt': 'Checked at {{at}}',
@@ -18405,8 +18147,7 @@ const en: Record<string, string> = {
   'it.fp.lv.ofPeople': '{{n}} of {{total}}',
   'it.fp.lv.readAt': 'list read {{at}}',
   'it.fp.lv.stale': 'list read {{at}} — older than a day',
-  'it.fp.lv.staleWarn':
-    'The people list of {{n}} machine(s) is more than a day old. Sync them first so the rows can be trusted.',
+  'it.fp.lv.staleWarn': 'The people list of {{n}} machine(s) is more than a day old. Sync them first so the rows can be trusted.',
   'it.fp.lv.skipped': 'Not read:',
   'it.fp.lv.skip.gone': 'no longer reported',
   'it.fp.lv.skip.neverSynced': 'never synced',
@@ -18431,10 +18172,8 @@ const en: Record<string, string> = {
   'it.fp.lv.pickOne': 'Choose ID {{id}}',
   'it.fp.lv.selectAll': 'Select all leavers',
   'it.fp.lv.removeSelected': 'Remove selected ({{n}})',
-  'it.fp.lv.unknownOneByOne':
-    'An unknown person is chosen one at a time, with its own confirmation.',
-  'it.fp.lv.recentOneByOne':
-    'A recent exit is chosen one at a time: a wrong exit date looks exactly like this.',
+  'it.fp.lv.unknownOneByOne': 'An unknown person is chosen one at a time, with its own confirmation.',
+  'it.fp.lv.recentOneByOne': 'A recent exit is chosen one at a time: a wrong exit date looks exactly like this.',
   'it.fp.lv.noName': 'no name on the machine',
   'it.fp.lv.admin': 'Machine admin',
   'it.fp.lv.noGuess': 'no name match',
@@ -18490,8 +18229,7 @@ const en: Record<string, string> = {
   'it.fp.lv.tag.noNationalId': 'No national ID on file',
   'it.fp.lv.block.admin': 'Machine admin — remove the admin role first',
   'it.fp.lv.block.employedNow': 'This employee works here now — the exit was undone or corrected',
-  'it.fp.lv.block.liveRecord':
-    'The same national ID holds a record that has not ended — rehired or moved',
+  'it.fp.lv.block.liveRecord': 'The same national ID holds a record that has not ended — rehired or moved',
   'it.fp.lv.block.recentScan': 'Scanned within the last 14 days — this person is still coming in',
   'it.fp.lv.block.machineOff': 'The machine is turned off — turn it on first',
   'it.fp.lv.block.neverSynced': 'Never synced — sync the machine first',
@@ -18506,18 +18244,14 @@ const en: Record<string, string> = {
   'it.fp.lv.rm.cancelled': 'Cancelled',
   'it.fp.lv.confirm.title': 'Remove these people from the machines?',
   'it.fp.lv.confirm.lead': '{{n}} person(s) on {{machines}} machine(s).',
-  'it.fp.lv.confirm.backup':
-    'Each person’s fingerprints are read off the machine and kept first. If that fails, that person is NOT deleted.',
-  'it.fp.lv.confirm.unknown':
-    '{{n}} of them are people nobody has identified. Read their rows again before you go on.',
-  'it.fp.lv.confirm.queueOffline':
-    'Wait for the branch: {{n}} of them are on a branch server that is offline.',
+  'it.fp.lv.confirm.backup': 'Each person’s fingerprints are read off the machine and kept first. If that fails, that person is NOT deleted.',
+  'it.fp.lv.confirm.unknown': '{{n}} of them are people nobody has identified. Read their rows again before you go on.',
+  'it.fp.lv.confirm.queueOffline': 'Wait for the branch: {{n}} of them are on a branch server that is offline.',
   'it.fp.lv.confirm.type': 'Type {{n}} to confirm',
   'it.fp.lv.confirm.go': 'Remove {{n}}',
   'it.fp.lv.drop.title': 'Delete the saved fingerprints?',
   'it.fp.lv.drop.lead': 'ID {{id}} on the machine — {{who}}, {{n}} fingerprint(s) kept.',
-  'it.fp.lv.drop.warn':
-    'This cannot be undone. Once they are deleted this person can no longer be put back from here, and would have to register at the terminal again.',
+  'it.fp.lv.drop.warn': 'This cannot be undone. Once they are deleted this person can no longer be put back from here, and would have to register at the terminal again.',
   'it.fp.lv.drop.go': 'Delete them',
   'it.fp.lv.auto.off': 'Automatic removal: off',
   'it.fp.lv.auto.on': 'Automatic removal: on',
@@ -18529,30 +18263,24 @@ const en: Record<string, string> = {
   'it.fp.lv.auto.settings': 'Automatic removal',
   'it.fp.lv.auto.change': 'Change the settings',
   'it.fp.lv.auto.runNow': 'Run a dry run now',
-  'it.fp.lv.auto.help':
-    'It is off until you turn it on, and it never touches an unknown person, a test entry, a machine admin, anyone who scanned recently, or anyone whose service has not actually ended.',
+  'it.fp.lv.auto.help': 'It is off until you turn it on, and it never touches an unknown person, a test entry, a machine admin, anyone who scanned recently, or anyone whose service has not actually ended.',
   'it.fp.lv.auto.switch': 'Remove leavers from the fingerprint machines automatically',
   'it.fp.lv.auto.switchHint': 'Off by default. Every change is recorded with who made it.',
   'it.fp.lv.auto.dryRun': 'Dry run',
   'it.fp.lv.auto.dryRunHint': 'The nightly run works out the list, reports it, and deletes nobody.',
   'it.fp.lv.auto.branches': 'Branches it may act in',
-  'it.fp.lv.auto.branchesHint':
-    'Each branch is off until you tick it. None ticked means it acts nowhere.',
+  'it.fp.lv.auto.branchesHint': 'Each branch is off until you tick it. None ticked means it acts nowhere.',
   'it.fp.lv.auto.noBranchesSeen': 'This check read no machine filed under a branch.',
   'it.fp.lv.auto.grace': 'Grace period, in days after the exit date',
-  'it.fp.lv.auto.graceHint':
-    'So a quick rehire, or a wrong exit date, does not lock anybody out. Three days by default.',
+  'it.fp.lv.auto.graceHint': 'So a quick rehire, or a wrong exit date, does not lock anybody out. Three days by default.',
   'it.fp.lv.auto.limit': 'Most people one run may remove',
-  'it.fp.lv.auto.limitHint':
-    'A run that wants more than this removes nobody and waits for you. Twenty by default.',
-  'it.fp.lv.auto.never':
-    'It never removes an unknown person, a test entry, a machine admin, or anybody who scanned in the last {{days}} days.',
+  'it.fp.lv.auto.limitHint': 'A run that wants more than this removes nobody and waits for you. Twenty by default.',
+  'it.fp.lv.auto.never': 'It never removes an unknown person, a test entry, a machine admin, or anybody who scanned in the last {{days}} days.',
   'it.fp.lv.dry.title': 'Dry run',
   'it.fp.lv.dry.body': 'It would have removed {{n}} people, across {{branches}} ticked branch(es).',
   'it.fp.lv.dry.nothing': 'Nothing was written and no machine was asked anything.',
   'it.fp.lv.toast.queued': '{{n}} queued',
-  'it.fp.lv.toast.queuedHint':
-    'The fingerprints are saved first, then the person is deleted from the machine.',
+  'it.fp.lv.toast.queuedHint': 'The fingerprints are saved first, then the person is deleted from the machine.',
   'it.fp.lv.toast.refused': 'ID {{id}} was not removed',
   'it.fp.lv.toast.refusedMore': '{{n}} more were not removed',
   'it.fp.lv.toast.syncHint': 'The machine’s list of people will be read again in a few seconds.',
@@ -18731,7 +18459,8 @@ const en: Record<string, string> = {
   'it.employeeTasks.dialog.imagesLater':
     'Images are not edited here — add a later image in a comment.',
   'it.employeeTasks.composer.label': 'Write a comment',
-  'it.employeeTasks.composer.placeholder': 'Write a comment — images can be dropped or pasted here',
+  'it.employeeTasks.composer.placeholder':
+    'Write a comment — images can be dropped or pasted here',
   'it.employeeTasks.composer.send': 'Comment',
   'it.employeeTasks.composer.sent': 'The comment was posted.',
   'it.employeeTasks.composer.imagesHint': 'Up to {{max}} images',
@@ -18862,7 +18591,7 @@ const en: Record<string, string> = {
   'atm.crew.pools.emptySpecialists': 'No specialists — they are set on Leaders and specialists',
   // §20 (docs/12-planning/atm-crew-board.md): nobody of the branch has a role set yet.
   'atm.crew.pools.noRoles':
-    "Nobody of this branch's crew is set as a leader, a specialist or a reserve yet; the board offers only those whose role is set on Leaders and specialists.",
+    'Nobody of this branch\'s crew is set as a leader, a specialist or a reserve yet; the board offers only those whose role is set on Leaders and specialists.',
   'atm.crew.pools.reserves': 'Reserves · {{count}}',
   'atm.crew.pools.rolesLink': 'Set the leaders and specialists',
   'atm.crew.viewOnly': 'You do not have permission to plan this board in this branch — view only',
@@ -18955,10 +18684,10 @@ const en: Record<string, string> = {
   'atm.crew.refusal.person.WRONG_SLOT': "{{name}} is a leader and cannot take a specialist's slot",
   'atm.crew.refusal.person.NO_ROLE':
     '{{name}} has no role set on Leaders and specialists yet, so they cannot be placed until it is set',
-  'atm.crew.refusal.person.RESERVE_SLOT': "{{name}} is a reserve and takes the leader's slot only",
-  'atm.crew.drop.reserveSlot': "A reserve does not go in a specialist's slot",
+  'atm.crew.refusal.person.RESERVE_SLOT': '{{name}} is a reserve and takes the leader\'s slot only',
+  'atm.crew.drop.reserveSlot': 'A reserve does not go in a specialist\'s slot',
   'atm.crew.wrongSlot.held.reserve':
-    "A reserve — kept in this slot from before they were set as one. Take them out, or move them to the leader's slot.",
+    'A reserve — kept in this slot from before they were set as one. Take them out, or move them to the leader\'s slot.',
   'atm.crew.refusal.plan.VAN_SHIFT_TAKEN': 'The vehicle has another row in the same shift',
   'atm.crew.refusal.plan.PAIR_TAKEN':
     'The row is linked to another row in the same shift — refresh the page',
@@ -19081,7 +18810,7 @@ const en: Record<string, string> = {
   'atm.crewRoles.counts':
     'Leaders {{leaders}} · Specialists {{specialists}} · Reserves {{reserves}} · Not set {{unset}}',
   'atm.crewRoles.rule':
-    "A leader or a reserve takes the leader's slot only; a specialist takes any slot",
+    'A leader or a reserve takes the leader\'s slot only; a specialist takes any slot',
   'atm.crewRoles.source.jobTitles':
     'Listed here: the branch\'s employees holding the job titles chosen in "ATM crew — job titles".',
   'atm.crewRoles.source.departments':
@@ -19190,15 +18919,13 @@ const en: Record<string, string> = {
   'hr.statusOfficers.officers.notServing': 'Not in service',
   'attendance.flag.repeatedPunches': 'Repeated scans',
   'attendanceView.repeatLog': 'Repeated scans log',
-  'attendanceView.repeatLogNote':
-    'Days with more than one check-in or check-out. Only the first of each counts; the days with 5 or more come first',
+  'attendanceView.repeatLogNote': 'Days with more than one check-in or check-out. Only the first of each counts; the days with 5 or more come first',
   'attendanceView.repeatLogEmpty': 'No repeated scans in this period.',
   'attendanceView.repeatIns': 'Check-in ×{{n}}',
   'attendanceView.repeatOuts': 'Check-out ×{{n}}',
   'attendanceView.repeatHeavy': '{{n}} or more',
   'attendanceView.scanLog': 'Scan log',
-  'attendanceView.scanLogNote':
-    'Every scan of the day, to the second. Only the first check-in and the first check-out after it are counted.',
+  'attendanceView.scanLogNote': 'Every scan of the day, to the second. Only the first check-in and the first check-out after it are counted.',
   'attendanceView.repeats': '{{n}} repeats',
   'attendanceView.scans': 'Scans {{n}}',
   'attendanceView.role.arrival': 'Counted as arrival',
@@ -19241,11 +18968,9 @@ const en: Record<string, string> = {
   'attendanceView.peakArrivals': 'Busiest',
   'attendanceView.onTimeShare': 'Arrived on time',
   'attendance.workingHours.title': 'Working hours',
-  'attendance.workingHours.lead':
-    'How many hours each department works per day. Employees with no shift assignment are measured against their department; a department you leave on the default uses the company pattern.',
+  'attendance.workingHours.lead': 'How many hours each department works per day. Employees with no shift assignment are measured against their department; a department you leave on the default uses the company pattern.',
   'attendance.workingHours.companyDefault': 'Company default',
-  'attendance.workingHours.companyDefaultNote':
-    'From the default working pattern ({{start}}–{{end}}). Departments set to default follow it.',
+  'attendance.workingHours.companyDefaultNote': 'From the default working pattern ({{start}}–{{end}}). Departments set to default follow it.',
   'attendance.workingHours.department': 'Department',
   'attendance.workingHours.branch': 'Branch',
   'attendance.workingHours.employees': 'Employees',
@@ -19256,8 +18981,7 @@ const en: Record<string, string> = {
   'attendance.workingHours.custom': 'Custom',
   'attendance.workingHours.nextDay': 'next day',
   'attendance.workingHours.log.title': 'Change log',
-  'attendance.workingHours.log.note':
-    'Who changed the working hours of a department, and when. Newest first.',
+  'attendance.workingHours.log.note': 'Who changed the working hours of a department, and when. Newest first.',
   'attendance.workingHours.log.empty': 'No changes yet.',
   'attendance.workingHours.log.default': 'Company default',
   'attendance.workingHours.log.rule': 'From {{start}} · {{hours}} h',
@@ -19269,8 +18993,7 @@ const en: Record<string, string> = {
   'attendance.workingHours.reset': 'Back to default',
   'attendance.workingHours.search': 'Search departments',
   'attendance.workingHours.applyAll': 'Apply to this department in every branch',
-  'attendance.workingHours.rule':
-    'Arriving late is only counted when the day’s hours are not completed. A 24-hour shift ends at the same time the next day; leaving before it ends is a short day.',
+  'attendance.workingHours.rule': 'Arriving late is only counted when the day’s hours are not completed. A 24-hour shift ends at the same time the next day; leaving before it ends is a short day.',
   'attendance.workingHours.presets': 'Quick set',
   'attendance.workingHours.changed': '{{n}} unsaved changes',
   'employeeFiles.folder.empty': 'No employee files yet.',
@@ -19771,8 +19494,7 @@ const en: Record<string, string> = {
   'compliance.folder.upload': 'Upload file',
   'compliance.folder.showMore': 'Show more files',
   'compliance.folder.sharedWith': 'Shared with: {{names}}',
-  'compliance.folder.notShared':
-    'Not shared with anyone yet — edit the folder to choose who sees it.',
+  'compliance.folder.notShared': 'Not shared with anyone yet — edit the folder to choose who sees it.',
   'compliance.folder.empty': 'This folder holds no files yet.',
   'compliance.folder.emptyManager': 'This folder holds no files yet — add one with «Upload file».',
   'compliance.folder.deleteTitle': 'Delete the folder «{{name}}»?',
@@ -19809,10 +19531,8 @@ const en: Record<string, string> = {
   'compliance.upload.pick': 'Choose a file',
   'compliance.upload.pickAnother': 'Choose another file',
   'compliance.upload.name': 'Name shown',
-  'compliance.upload.nameHint':
-    'The file’s own name unless you type another; it can be changed later.',
-  'compliance.upload.wrongType':
-    'Only PDF, Word (.doc, .docx) and Excel (.xls, .xlsx) files are accepted.',
+  'compliance.upload.nameHint': 'The file’s own name unless you type another; it can be changed later.',
+  'compliance.upload.wrongType': 'Only PDF, Word (.doc, .docx) and Excel (.xls, .xlsx) files are accepted.',
   'compliance.upload.tooLarge': 'The file is larger than {{size}} MB.',
   'compliance.upload.save': 'Upload',
   'compliance.upload.progress': 'Upload progress',
@@ -19835,8 +19555,7 @@ const en: Record<string, string> = {
   'compliance.seen.open': 'Who has seen it',
   'compliance.seen.badge': 'Seen {{seen}} of {{total}}',
   'compliance.seen.summary': '{{seen}} of {{total}} have seen this file.',
-  'compliance.seen.notShared':
-    'The folder is not shared with anyone, so nobody has been asked to see this file.',
+  'compliance.seen.notShared': 'The folder is not shared with anyone, so nobody has been asked to see this file.',
   'compliance.seen.notSeen': 'Not seen',
   'compliance.seen.never': 'Has not seen the file yet',
   'compliance.seen.views': 'Views: {{n}}',
@@ -19848,8 +19567,7 @@ const en: Record<string, string> = {
   'compliance.seen.action.download': 'Downloaded',
   'compliance.preview.unavailable':
     'This file cannot be shown here — older Word and Excel files (.doc, .xls) are downloaded to be read.',
-  'compliance.preview.truncated':
-    'The file is long: only its first part is shown here. Download it to read all of it.',
+  'compliance.preview.truncated': 'The file is long: only its first part is shown here. Download it to read all of it.',
   'compliance.preview.emptyDocument': 'This document has no text to show.',
   'compliance.preview.emptySheet': 'This sheet is empty.',
   'compliance.confirm.keep': 'Keep',
@@ -19881,8 +19599,7 @@ const en: Record<string, string> = {
   'security.weapons.returnedOn': 'Returned on',
   'security.weapons.returningFrom': 'Taking it back from',
   'security.weapons.noBranch': 'No branch',
-  'security.weapons.serialFrozen':
-    'The weapon number cannot be changed. Withdraw the weapon and enter it again.',
+  'security.weapons.serialFrozen': 'The weapon number cannot be changed. Withdraw the weapon and enter it again.',
   'security.weapons.created': 'The weapon has been added.',
   'security.weapons.updated': 'The weapon has been updated.',
   'security.weapons.handedOver': 'The weapon has been handed over.',
@@ -20106,8 +19823,7 @@ const en: Record<string, string> = {
   'security.relatives.save': 'Save the form',
   'security.relatives.saved': 'The form was saved.',
   'security.relatives.print': 'Print the form',
-  'security.relatives.popupBlocked':
-    'The browser blocked the print window. Allow pop-ups and try again.',
+  'security.relatives.popupBlocked': 'The browser blocked the print window. Allow pop-ups and try again.',
   'security.relatives.named': '{{count}} relative(s) named.',
   'security.relatives.note':
     'The station asks that no relative be left out, that every name be given in full, and that the deceased be written in as well.',
@@ -20185,8 +19901,7 @@ const en: Record<string, string> = {
   'security.weaponLicenses.allKinds': 'Every kind',
   'security.weaponLicenses.allBranches': 'Every branch',
   'security.weaponLicenses.noKind': 'Not recorded',
-  'security.weaponLicenses.kindHint':
-    'A temporary licence becomes a secured one; correct it here rather than filing a second licence.',
+  'security.weaponLicenses.kindHint': 'A temporary licence becomes a secured one; correct it here rather than filing a second licence.',
   'security.weaponLicenses.expiryHint': 'Both a company-held and a personal licence expire.',
   'security.weaponLicenses.weaponRefHint': 'Serial, or the company asset reference',
   'security.weaponLicenses.militaryExemption': 'Armed-forces exemption',
@@ -20238,13 +19953,18 @@ const en: Record<string, string> = {
 
 const ar: Record<string, string> = {
   // مهلة عدم النشاط. الصياغة لواحد قام من مكتبه، مش لواحد عمل غلط.
-  'auth.idle.warningTitle': 'هل ما زلت متواجدًا؟',
-  'auth.idle.warningBody': 'تُغلق الجلسة خلال {{seconds}} ثانية.',
+  'auth.idle.warningTitle':
+    'هل ما زلت متواجدًا؟',
+  'auth.idle.warningBody':
+    'تُغلق الجلسة خلال {{seconds}} ثانية.',
   'auth.idle.warningHint':
     'تُغلق الجلسة بعد فترة من عدم النشاط. أي بيانات أدخلتها ولم تحفظها ستُفقد، لذا اضغط «متابعة العمل» للبقاء داخل النظام.',
-  'auth.idle.staySignedIn': 'متابعة العمل',
-  'auth.idle.signOutNow': 'تسجيل الخروج الآن',
-  'auth.idle.signedOutNotice': 'أُغلقت الجلسة بعد فترة من عدم النشاط. يُرجى تسجيل الدخول للمتابعة.',
+  'auth.idle.staySignedIn':
+    'متابعة العمل',
+  'auth.idle.signOutNow':
+    'تسجيل الخروج الآن',
+  'auth.idle.signedOutNotice':
+    'أُغلقت الجلسة بعد فترة من عدم النشاط. يُرجى تسجيل الدخول للمتابعة.',
   // Auth / shell (platform)
   'platform.auth.login.title': 'تسجيل الدخول إلى ECMS',
   'platform.auth.login.email': 'البريد الإلكتروني',
@@ -20513,12 +20233,10 @@ const ar: Record<string, string> = {
   'account.security.thisDevice': 'هذا الجهاز',
   'account.security.revoke': 'تسجيل الخروج',
   'account.security.passkeys': 'الدخول بالبصمة أو الوجه',
-  'account.security.passkeysHint':
-    'ادخل ببصمة هذا الجهاز أو وجهك أو قفل الشاشة بدلًا من كتابة كلمة المرور. أضف كل هاتف أو حاسوب تستخدمه.',
+  'account.security.passkeysHint': 'ادخل ببصمة هذا الجهاز أو وجهك أو قفل الشاشة بدلًا من كتابة كلمة المرور. أضف كل هاتف أو حاسوب تستخدمه.',
   'account.security.passkeysEmpty': 'لم يُضف أي جهاز بعد.',
   'account.security.passkeyAdd': 'إضافة هذا الجهاز',
-  'account.security.passkeyAddBody':
-    'أكّد هويتك أولًا، ثم سيطلب منك الجهاز بصمتك أو وجهك أو قفل الشاشة.',
+  'account.security.passkeyAddBody': 'أكّد هويتك أولًا، ثم سيطلب منك الجهاز بصمتك أو وجهك أو قفل الشاشة.',
   'account.security.passkeyContinue': 'متابعة',
   'account.security.passkeyAdded': 'أصبح بإمكان هذا الجهاز الدخول ببصمتك أو وجهك.',
   'account.security.passkeyRename': 'إعادة التسمية',
@@ -20526,18 +20244,15 @@ const ar: Record<string, string> = {
   'account.security.passkeyRenamed': 'حُفظ الاسم.',
   'account.security.passkeyRemove': 'حذف',
   'account.security.passkeyRemoveTitle': 'حذف هذا الجهاز؟',
-  'account.security.passkeyRemoveBody':
-    'لن يتمكن «{{name}}» من الدخول إلى حسابك بعد الآن، ويمكنك إضافته مجددًا في أي وقت.',
+  'account.security.passkeyRemoveBody': 'لن يتمكن «{{name}}» من الدخول إلى حسابك بعد الآن، ويمكنك إضافته مجددًا في أي وقت.',
   'account.security.passkeyRemoveBodyOff': 'لن يتمكن «{{name}}» من الدخول إلى حسابك بعد الآن.',
   'account.security.passkeyRemoved': 'حُذف الجهاز.',
   'account.security.passkeyAddedOn': 'أُضيف في {{date}}',
   'account.security.passkeyLastUsed': 'آخر استخدام {{date}}',
   'account.security.passkeyNeverUsed': 'لم يُستخدم بعد',
   'account.security.passkeySynced': 'متزامن',
-  'account.security.passkeySyncedHint':
-    'محفوظ في حسابك على iCloud أو Google، لذا يعمل أيضًا على أجهزتك الأخرى.',
-  'account.security.passkeyUnsupported':
-    'لا يستطيع هذا المتصفح إضافة الدخول بالبصمة أو الوجه. افتح هذه الصفحة من هاتفك أو من متصفح حديث.',
+  'account.security.passkeySyncedHint': 'محفوظ في حسابك على iCloud أو Google، لذا يعمل أيضًا على أجهزتك الأخرى.',
+  'account.security.passkeyUnsupported': 'لا يستطيع هذا المتصفح إضافة الدخول بالبصمة أو الوجه. افتح هذه الصفحة من هاتفك أو من متصفح حديث.',
   'account.security.passkeysOff': 'الدخول بالبصمة أو الوجه موقوف في هذه المؤسسة.',
   'account.security.passkeysOffRemove': 'ويظل بإمكانك حذف أجهزتك.',
   'account.security.signedInWith.password': 'كلمة المرور',
@@ -20615,20 +20330,16 @@ const ar: Record<string, string> = {
     'تعذّر الوصول إلى الخادم. قد يكون الاتصال قد انقطع، أو تكون الخدمة قيد إعادة التشغيل. يُرجى المحاولة بعد قليل.',
   'platform.auth.passkey.signIn': 'الدخول بالبصمة أو الوجه',
   'platform.auth.passkey.or': 'أو',
-  'platform.auth.passkey.invalid':
-    'لم يُقبل الدخول بالبصمة. ادخل بكلمة المرور، ثم أضف هذا الجهاز من جديد من صفحة الأمان.',
+  'platform.auth.passkey.invalid': 'لم يُقبل الدخول بالبصمة. ادخل بكلمة المرور، ثم أضف هذا الجهاز من جديد من صفحة الأمان.',
   'platform.auth.passkey.expired': 'انتهت مهلة الطلب. حاول مرة أخرى.',
   'platform.auth.passkey.disabled': 'الدخول بالبصمة أو الوجه موقوف في هذه المؤسسة.',
   'platform.auth.passkey.notAllowed': 'لا يمكن لهذا الحساب استخدام الدخول بالبصمة أو الوجه.',
-  'platform.auth.passkey.limit':
-    'بلغ هذا الحساب الحد الأقصى وهو عشرة أجهزة. احذف أحدها من صفحة الأمان أولًا.',
+  'platform.auth.passkey.limit': 'بلغ هذا الحساب الحد الأقصى وهو عشرة أجهزة. احذف أحدها من صفحة الأمان أولًا.',
   'platform.auth.passkey.alreadyAdded': 'هذا الجهاز مُعَدّ مسبقًا للدخول بالبصمة أو الوجه.',
-  'platform.auth.passkey.cancelled':
-    'لم يكتمل الدخول بالبصمة. حاول مرة أخرى، أو ادخل بكلمة المرور.',
+  'platform.auth.passkey.cancelled': 'لم يكتمل الدخول بالبصمة. حاول مرة أخرى، أو ادخل بكلمة المرور.',
   'platform.auth.passkey.deviceFailed': 'تعذّر على هذا الجهاز إتمام الطلب. حاول مرة أخرى.',
   'platform.auth.passkey.offer.title': 'الدخول أسرع في المرة القادمة؟',
-  'platform.auth.passkey.offer.body':
-    'استخدم بصمة هذا الجهاز أو وجهك أو قفل الشاشة بدلًا من كتابة كلمة المرور. لا تغادر بصمتك هذا الجهاز أبدًا.',
+  'platform.auth.passkey.offer.body': 'استخدم بصمة هذا الجهاز أو وجهك أو قفل الشاشة بدلًا من كتابة كلمة المرور. لا تغادر بصمتك هذا الجهاز أبدًا.',
   'platform.auth.passkey.offer.enable': 'تفعيل الدخول بالبصمة',
   'platform.auth.passkey.offer.later': 'ليس الآن',
   'platform.auth.passkey.offer.totpHint': 'أدخل الرمز الحالي من تطبيق المصادقة للتأكيد.',
@@ -20712,8 +20423,7 @@ const ar: Record<string, string> = {
   'employees.photo.saved': 'حُفظت الصورة',
   'employees.photo.removed': 'أُزيلت الصورة',
   'employees.photo.discard': 'تجاهل هذه الصورة',
-  'employees.photo.removeQuestion':
-    'حذف صورة الموظف؟ سيُطبع الكارنيه بإطار فارغ حتى تُضاف صورة جديدة.',
+  'employees.photo.removeQuestion': 'حذف صورة الموظف؟ سيُطبع الكارنيه بإطار فارغ حتى تُضاف صورة جديدة.',
   'employees.photo.cardCrop': 'الإطار المحدد هو ما يظهر في الكارنيه',
   'employees.photo.hint':
     'صورة (JPG أو PNG أو WebP) أو صفحة A4 (PDF أو صورة ممسوحة) — يُعثر على الوجه ويُقص تلقائيًا.',
@@ -20824,7 +20534,8 @@ const ar: Record<string, string> = {
   'platform.offline.security.lastContact': 'آخر اتصال',
   'platform.offline.security.until': 'متاح حتى',
   'platform.offline.security.revoke': 'إلغاء النسخة على هذا الهاتف',
-  'platform.offline.security.persisted': 'يحتفظ الهاتف بالنسخة المحفوظة ولا يحذفها لتوفير المساحة.',
+  'platform.offline.security.persisted':
+    'يحتفظ الهاتف بالنسخة المحفوظة ولا يحذفها لتوفير المساحة.',
   'platform.offline.security.notPersisted': 'قد يحذف الهاتف النسخة المحفوظة إذا احتاج إلى مساحة.',
   'platform.offline.evicted':
     'لم تعد النسخة المحفوظة موجودة على هذا الهاتف، وربما حذفها الهاتف لتوفير المساحة.',
@@ -20869,8 +20580,7 @@ const ar: Record<string, string> = {
   'platform.offline.pin.stepUp': 'أكّد هويتك أولًا بكلمة المرور الحالية.',
   'platform.offline.pin.submit': 'التفعيل بهذا الرمز',
   'platform.offline.pin.settingUp': 'جارٍ إعداد النسخة المحفوظة، وقد يستغرق ذلك بضع ثوانٍ.',
-  'platform.offline.pin.wiped':
-    'أُدخل الرمز خمس مرات دون فتح النسخة المحفوظة، فحُذفت من هذا الهاتف.',
+  'platform.offline.pin.wiped': 'أُدخل الرمز خمس مرات دون فتح النسخة المحفوظة، فحُذفت من هذا الهاتف.',
   'platform.offline.turnOffUnsent':
     'إيقاف الاستخدام دون اتصال يحذف النسخة المحفوظة على هذا الهاتف.',
   'common.forbidden.title': 'تم رفض الوصول',
@@ -20885,13 +20595,16 @@ const ar: Record<string, string> = {
   // توزيع الصلاحيات (ADR-032): تبويب «الصلاحيات» اللي المدير بيشوفه على زميله.
   'delegation.treeIntro':
     'افتح الفرع، ثم اختر الإدارات التي يعمل بها هذا الشخص، ثم حدّد الشاشات التي يطّلع عليها في كل إدارة.',
-  'delegation.clearBranch': 'إزالة صلاحيات الفرع',
-  'delegation.noLogin': 'لا يملك هذا الشخص حساب دخول بعد، لذا لا توجد صلاحيات يمكن توزيعها.',
+  'delegation.clearBranch':
+    'إزالة صلاحيات الفرع',
+  'delegation.noLogin':
+    'لا يملك هذا الشخص حساب دخول بعد، لذا لا توجد صلاحيات يمكن توزيعها.',
   'delegation.noReach': 'أنت لا توزّع صلاحيات في أي وحدة.',
   'delegation.homeTag': 'وحدته',
   'delegation.wholeBranch': 'الفرع كله',
   'delegation.other': 'أخرى',
-  'delegation.readOnly': 'أنت لا توزّع الصلاحيات في هذه الوحدة؛ وهي معروضة للاطلاع فقط.',
+  'delegation.readOnly':
+    'أنت لا توزّع الصلاحيات في هذه الوحدة؛ وهي معروضة للاطلاع فقط.',
   'delegation.save': 'حفظ',
   'delegation.saved': 'تم حفظ الصلاحيات.',
   'delegation.failed': 'تعذّر حفظ الصلاحيات.',
@@ -20901,7 +20614,8 @@ const ar: Record<string, string> = {
   'delegation.summary': '{{screens}} شاشة · {{actions}} أكشن',
   'delegation.departments': '{{count}} إدارة',
   'delegation.departmentsOn': '{{on}} من {{total}} إدارة',
-  'delegation.noDepartments': 'لا توجد إدارات مسجَّلة في هذا الفرع حتى الآن.',
+  'delegation.noDepartments':
+    'لا توجد إدارات مسجَّلة في هذا الفرع حتى الآن.',
   'delegation.wholeTitle': 'الفرع كله كوحدة واحدة',
   'delegation.wholeHint':
     'جميع الإدارات في الفرع — الحالية وما يُضاف لاحقًا. هذا منح مستقل، وليس زر «تحديد الكل».',
@@ -20915,16 +20629,24 @@ const ar: Record<string, string> = {
   'delegation.actionsAll': 'كل الأكشنز',
   'delegation.actionsOn': '{{on}} من {{total}} أكشن',
   'delegation.tickAll': 'علّم الكل',
-  'delegation.clearAll': 'إزالة الكل',
-  'delegation.unticked': '{{count}} غير محدَّدة',
-  'delegation.lockedScreens': '{{count}} مُنحت من مستوى أعلى — للاطلاع فقط دون تعديل',
-  'delegation.grantedElsewhere': 'مُنحت من حساب صلاحيته أوسع من صلاحيتك.',
+  'delegation.clearAll':
+    'إزالة الكل',
+  'delegation.unticked':
+    '{{count}} غير محدَّدة',
+  'delegation.lockedScreens':
+    '{{count}} مُنحت من مستوى أعلى — للاطلاع فقط دون تعديل',
+  'delegation.grantedElsewhere':
+    'مُنحت من حساب صلاحيته أوسع من صلاحيتك.',
   'delegation.expand': 'فتح',
   'delegation.collapse': 'قفل',
-  'delegation.willSee': 'ما سيطّلع عليه هذا الشخص',
-  'delegation.willSeeNamed': 'ما سيطّلع عليه {{name}}',
-  'delegation.noneYet': 'لم يُحدَّد شيء بعد.',
-  'delegation.lineWholeBranch': '{{branch}} بالكامل — جميع الإدارات، الحالية وما يُضاف لاحقًا',
+  'delegation.willSee':
+    'ما سيطّلع عليه هذا الشخص',
+  'delegation.willSeeNamed':
+    'ما سيطّلع عليه {{name}}',
+  'delegation.noneYet':
+    'لم يُحدَّد شيء بعد.',
+  'delegation.lineWholeBranch':
+    '{{branch}} بالكامل — جميع الإدارات، الحالية وما يُضاف لاحقًا',
   'delegation.lineAll': '{{department}} في {{branch}} — {{screens}} شاشة، كل الأكشنز',
   'delegation.lineView': '{{department}} في {{branch}} — {{screens}} شاشة، عرض بس',
   'delegation.lineSome': '{{department}} في {{branch}} — {{screens}} شاشة، {{actions}} أكشن',
@@ -21205,8 +20927,7 @@ const ar: Record<string, string> = {
   'employees.ready.printPapers': 'طباعة العقد والمستندات',
   'employees.ready.printSelected': 'طباعة لكل المحدد',
   'contracts.bulk.title': 'طباعة لكل المحدد ({{count}})',
-  'contracts.bulk.hint':
-    'لكل شخص سطر خاص به فيه مستندات إدارته ووظيفته. حدِّد ما تريد طباعته لكل شخص على حدة.',
+  'contracts.bulk.hint': 'لكل شخص سطر خاص به فيه مستندات إدارته ووظيفته. حدِّد ما تريد طباعته لكل شخص على حدة.',
   'contracts.bulk.people': 'الأشخاص ({{count}})',
   'contracts.bulk.everyoneAll': 'تحديد الكل للجميع',
   'contracts.bulk.everyoneNone': 'إلغاء التحديد للجميع',
@@ -21217,27 +20938,22 @@ const ar: Record<string, string> = {
   'contracts.bulk.skipped': 'تعذرت الطباعة لـ {{count}}.',
   'employees.ready.jobPapers': 'مستندات الوظائف',
   'contracts.insuranceTitles.title': 'مسميات الوظائف لدى التأمينات',
-  'contracts.insuranceTitles.subtitle':
-    'المسميات الوظيفية لدينا ومسمياتها لدى التأمينات وأكواد المهن',
-  'contracts.insuranceTitles.hint':
-    'تظهر هنا كل الوظائف المسجلة في النظام. اضغط «تعديل» بجوار الوظيفة لإدخال مسماها لدى التأمينات وكود المهنة، فيُطبعان في نموذج رقم (1) لمن يشغلها.',
+  'contracts.insuranceTitles.subtitle': 'المسميات الوظيفية لدينا ومسمياتها لدى التأمينات وأكواد المهن',
+  'contracts.insuranceTitles.hint': 'تظهر هنا كل الوظائف المسجلة في النظام. اضغط «تعديل» بجوار الوظيفة لإدخال مسماها لدى التأمينات وكود المهنة، فيُطبعان في نموذج رقم (1) لمن يشغلها.',
   'contracts.insuranceTitles.ours': 'المسمى الوظيفي لدينا',
   'contracts.insuranceTitles.theirs': 'المسمى الوظيفي لدى التأمينات',
   'contracts.insuranceTitles.code': 'كود المهنة',
   'contracts.insuranceTitles.problem.code': 'حتى ستة أرقام، أو بالشكل 123/456.',
   'contracts.insuranceTitles.empty': 'لا توجد وظائف نشطة في النظام بعد.',
-  'contracts.insuranceTitles.searchPlaceholder':
-    'ابحث عن وظيفة أو مسماها لدى التأمينات أو كود المهنة',
+  'contracts.insuranceTitles.searchPlaceholder': 'ابحث عن وظيفة أو مسماها لدى التأمينات أو كود المهنة',
   'contracts.insuranceTitles.noMatch': 'لا توجد وظيفة تطابق البحث.',
   'contracts.insuranceTitles.edit': 'تعديل',
   'contracts.insuranceTitles.editTitle': 'تعديل المسمى لدى التأمينات',
-  'contracts.insuranceTitles.editHint':
-    'إذا تُرك فارغًا، يُطبع في نموذج رقم (1) المسمى الوظيفي لدينا وتبقى خانات الكود فارغة.',
+  'contracts.insuranceTitles.editHint': 'إذا تُرك فارغًا، يُطبع في نموذج رقم (1) المسمى الوظيفي لدينا وتبقى خانات الكود فارغة.',
   'contracts.insuranceTitles.save': 'حفظ',
   'contracts.insuranceTitles.saved': 'حُفظ المسمى الوظيفي لدى التأمينات.',
   'contracts.jobPapers.title': 'مستندات الوظائف',
-  'contracts.jobPapers.hint':
-    'كل إدارة والوظائف التي فيها، وبجانب كل وظيفة كل المستندات: المحدَّد منها يُطبع لمن يُعيَّن على هذه الوظيفة في هذه الإدارة. الصف الأول في كل إدارة يحدِّد المستند لكل وظائفها مرة واحدة.',
+  'contracts.jobPapers.hint': 'كل إدارة والوظائف التي فيها، وبجانب كل وظيفة كل المستندات: المحدَّد منها يُطبع لمن يُعيَّن على هذه الوظيفة في هذه الإدارة. الصف الأول في كل إدارة يحدِّد المستند لكل وظائفها مرة واحدة.',
   'contracts.jobPapers.departments': 'الإدارات ({{count}})',
   'contracts.jobPapers.jobsIn': 'الوظائف: {{count}}',
   'contracts.jobPapers.allJobs': 'كل وظائف الإدارة',
@@ -21297,10 +21013,8 @@ const ar: Record<string, string> = {
   'batches.package.retry': 'إعادة الإنشاء',
   'batches.package.refresh': 'تحديث الكشف بالبيانات الحالية',
   'batches.incomplete.title': 'بيانات ناقصة — {{n}} (اختياري)',
-  'batches.incomplete.hintDraft':
-    'هذه الخانات ستُطبع فارغة في النموذج الرسمي. يمكنك استكمالها من هنا، أو إصدار الدفعة كما هي.',
-  'batches.incomplete.hintIssued':
-    'هذه الخانات تُطبع فارغة في النموذج الرسمي. يمكنك استكمالها ثم الضغط على «تحديث الكشف بالبيانات الحالية».',
+  'batches.incomplete.hintDraft': 'هذه الخانات ستُطبع فارغة في النموذج الرسمي. يمكنك استكمالها من هنا، أو إصدار الدفعة كما هي.',
+  'batches.incomplete.hintIssued': 'هذه الخانات تُطبع فارغة في النموذج الرسمي. يمكنك استكمالها ثم الضغط على «تحديث الكشف بالبيانات الحالية».',
   'batches.incomplete.noAddress': 'لا يوجد عنوان',
   'batches.incomplete.noMother': 'لا يوجد اسم الأم',
   'batches.incomplete.noIdCard': 'لا توجد صورة بطاقة',
@@ -21308,8 +21022,7 @@ const ar: Record<string, string> = {
   'batches.incomplete.idCardUploaded':
     'تم حفظ صورة البطاقة في ملف المتقدم، وستُقص وتُدوَّر إلى الوضع الصحيح خلال ثوانٍ.',
   'batches.incomplete.editAddress': 'تعديل العنوان',
-  'batches.incomplete.addressHint':
-    'عنوان {{name}}. يُحفظ في ملف المتقدم ويُستخدم في نموذج هذه الدفعة.',
+  'batches.incomplete.addressHint': 'عنوان {{name}}. يُحفظ في ملف المتقدم ويُستخدم في نموذج هذه الدفعة.',
   'batches.incomplete.addressSaved': 'تم حفظ العنوان',
   'batches.incomplete.line1': 'الشارع والعقار',
   'batches.incomplete.city': 'المدينة / الحي',
@@ -21335,13 +21048,11 @@ const ar: Record<string, string> = {
   'batches.columns.motherName': 'اسم الأم',
   'batches.manual.open': 'إضافة شخص للكشف',
   'batches.manual.title': 'إضافة شخص لكشف الفحص الأمني',
-  'batches.manual.hint':
-    'يُطبع في كشف هذه الدفعة فقط. لا يُنشأ له ملف متقدم ولا يدخل دورة التعيين. جميع الخانات اختيارية، وما يُترك فارغًا يُطبع فارغًا.',
+  'batches.manual.hint': 'يُطبع في كشف هذه الدفعة فقط. لا يُنشأ له ملف متقدم ولا يدخل دورة التعيين. جميع الخانات اختيارية، وما يُترك فارغًا يُطبع فارغًا.',
   'batches.manual.emptyEntry': 'أدخل الاسم أو الرقم القومي أو صورة البطاقة على الأقل.',
   'batches.preview.open': 'معاينة الكشف',
   'batches.preview.title': 'معاينة — {{code}}',
-  'batches.preview.hint':
-    'للعرض فقط. تعرض الكشف كما سيُطبع بالبيانات الحالية، ويمكن تحميل ملف PDF بعد إصدار الدفعة.',
+  'batches.preview.hint': 'للعرض فقط. تعرض الكشف كما سيُطبع بالبيانات الحالية، ويمكن تحميل ملف PDF بعد إصدار الدفعة.',
   'batches.preview.cards': 'صور بطاقات الرقم القومي',
   'batches.preview.failed': 'تعذّر تحميل المعاينة.',
   'batches.manual.name': 'الاسم رباعي',
@@ -21354,8 +21065,7 @@ const ar: Record<string, string> = {
   'batches.manual.fix.undo': 'استخدام الصورة الأصلية',
   'batches.manual.fix.done': 'قُصّت البطاقة وأُديرت إلى الوضع الصحيح.',
   'batches.manual.fix.notWhole': 'صُحّحت الصورة، لكن جزءًا من البطاقة خارجها. يُرجى مراجعتها.',
-  'batches.manual.fix.notFound':
-    'لم يُعثر على بطاقة في هذه الصورة. يمكن التقاطها مرة أخرى على سطح مستوٍ وفي إضاءة جيدة، أو إبقاؤها كما هي.',
+  'batches.manual.fix.notFound': 'لم يُعثر على بطاقة في هذه الصورة. يمكن التقاطها مرة أخرى على سطح مستوٍ وفي إضاءة جيدة، أو إبقاؤها كما هي.',
   'batches.manual.fix.unavailable': 'قارئ البطاقات غير متاح الآن. تبقى الصورة كما هي.',
   'batches.manual.cardRequired': 'ارفع صورة وجه البطاقة أو صوّرها.',
   'batches.manual.confirm': 'نعم، أضِفه للكشف',
@@ -21368,8 +21078,7 @@ const ar: Record<string, string> = {
   'batches.manual.remove': 'حذف من الكشف',
   'batches.manual.removeConfirm': 'حذف {{name}} من هذا الكشف؟',
   'batches.manual.activity.title': 'السجل',
-  'batches.manual.activity.hint':
-    'من أضاف أشخاصًا لهذا الكشف أو حذفهم، ومن فتح صور بطاقاتهم. الأحدث أولًا.',
+  'batches.manual.activity.hint': 'من أضاف أشخاصًا لهذا الكشف أو حذفهم، ومن فتح صور بطاقاتهم. الأحدث أولًا.',
   'batches.manual.activity.added': 'أضاف {{name}} للكشف',
   'batches.manual.activity.removed': 'حذف {{name}} من الكشف',
   'batches.manual.activity.cardViewed': 'فتح صورة بطاقة {{name}}',
@@ -21412,8 +21121,7 @@ const ar: Record<string, string> = {
   'batches.actions.issue': 'إصدار',
   'batches.actions.close': 'إغلاق',
   'batches.reopen.action': 'إرجاع إلى مسودة',
-  'batches.reopen.confirm':
-    'هل تريد إرجاع {{code}} إلى مسودة؟ يمكن بعدها تعديل أعضائها، ويلزم إصدارها من جديد.',
+  'batches.reopen.confirm': 'هل تريد إرجاع {{code}} إلى مسودة؟ يمكن بعدها تعديل أعضائها، ويلزم إصدارها من جديد.',
   'batches.reopen.blocked': 'لبعض الأعضاء قرار مسجّل، لذا لا يمكن إرجاع الدفعة إلى مسودة.',
   'batches.actions.cancel': 'إلغاء الدفعة',
   'batches.actions.remove': 'إزالة',
@@ -21628,8 +21336,7 @@ const ar: Record<string, string> = {
   'pastApplications.history.details': 'عرض التفاصيل',
   'pastApplications.history.waiting': 'بانتظار تأكيد الموارد البشرية أنه الشخص نفسه',
   'pastApplications.upload.examinedOn': 'تاريخ الفحص',
-  'pastApplications.upload.examinedOnHint':
-    'تاريخ واحد لكل من في هذا الملف، ويُترك فارغًا إن لم يكن معروفًا.',
+  'pastApplications.upload.examinedOnHint': 'تاريخ واحد لكل من في هذا الملف، ويُترك فارغًا إن لم يكن معروفًا.',
   'pastApplications.upload.error.INVALID_DATE': 'تاريخ الفحص غير صحيح.',
   'pastApplications.filters.examinedFrom': 'الفحص من',
   'pastApplications.filters.examinedTo': 'إلى',
@@ -21649,8 +21356,7 @@ const ar: Record<string, string> = {
   'pastApplications.upload.step.review': 'المراجعة',
   'pastApplications.upload.step.save': 'الحفظ',
   'pastApplications.upload.change': 'اختيار ملف آخر',
-  'pastApplications.upload.summary':
-    'في الملف {{people}} شخصًا، رُفض منهم {{rejected}}. لا يُحفظ شيء قبل الضغط على «حفظ».',
+  'pastApplications.upload.summary': 'في الملف {{people}} شخصًا، رُفض منهم {{rejected}}. لا يُحفظ شيء قبل الضغط على «حفظ».',
   'pastApplications.upload.outcomesTitle': 'نتائج طلباتهم',
   'pastApplications.upload.rejectedTitle': 'المرفوضون حسب المرحلة',
   'pastApplications.upload.remarksTitle': 'ملاحظات قبل الحفظ ({{count}})',
@@ -21749,10 +21455,8 @@ const ar: Record<string, string> = {
   'recruitmentForm.addBuiltin': 'إضافة حقل قياسي',
   'recruitmentForm.papers.title': 'الأوراق المطلوبة',
   'recruitmentForm.papers.nationalIdCard': 'صور بطاقة الرقم القومي',
-  'recruitmentForm.papers.nationalIdCardHint':
-    'مطلوب: تُقرأ البطاقة ويُطابَق رقمها بالرقم المكتوب. اختياري أو مُغلق: يُقبل الطلب دون هذا التحقق، ويتحقق الموظف من الهوية لاحقًا.',
-  'recruitmentForm.papers.hint':
-    'ما تطلبه صفحة التقديم من المتقدّم رفعه. «مُغلق» يُخفيه من الصفحة.',
+  'recruitmentForm.papers.nationalIdCardHint': 'مطلوب: تُقرأ البطاقة ويُطابَق رقمها بالرقم المكتوب. اختياري أو مُغلق: يُقبل الطلب دون هذا التحقق، ويتحقق الموظف من الهوية لاحقًا.',
+  'recruitmentForm.papers.hint': 'ما تطلبه صفحة التقديم من المتقدّم رفعه. «مُغلق» يُخفيه من الصفحة.',
   'recruitmentForm.papers.cv': 'السيرة الذاتية',
   'recruitmentForm.papers.birthCertificate': 'شهادة الميلاد',
   'recruitmentForm.papers.militaryService': 'شهادة الخدمة العسكرية',
@@ -21841,8 +21545,7 @@ const ar: Record<string, string> = {
   'apply.aside.idCard': 'بطاقة الرقم القومي',
   'apply.aside.title': 'جهّز قبل أن تبدأ',
   'apply.photo.useDevice': 'استخدام كاميرا الجهاز',
-  'apply.photo.cameraBlocked':
-    'تعذّر فتح الكاميرا. اسمح للمتصفح باستخدام الكاميرا، أو استخدم كاميرا جهازك بدلًا من ذلك.',
+  'apply.photo.cameraBlocked': 'تعذّر فتح الكاميرا. اسمح للمتصفح باستخدام الكاميرا، أو استخدم كاميرا جهازك بدلًا من ذلك.',
   'apply.photo.use': 'استخدام هذه الصورة',
   'apply.photo.retake': 'إعادة الالتقاط',
   'apply.photo.capture': 'التقاط',
@@ -21856,8 +21559,7 @@ const ar: Record<string, string> = {
   'apply.rail.stepTodo': 'لم تكتمل بعد',
   'apply.rail.stepDone': 'مكتملة',
   'apply.rail.checklist': 'خطوات التقديم',
-  'apply.rail.intro':
-    'يستغرق التقديم حوالي {{minutes}} دقائق. جهّز بطاقة الرقم القومي، وشهادة الخدمة العسكرية للذكور.',
+  'apply.rail.intro': 'يستغرق التقديم حوالي {{minutes}} دقائق. جهّز بطاقة الرقم القومي، وشهادة الخدمة العسكرية للذكور.',
   'apply.required': 'مطلوب',
   'apply.cv.title': 'السيرة الذاتية (CV)',
   'apply.cv.hint': 'ملف PDF أو Word أو صورة — حتى 10 ميجابايت.',
@@ -21944,8 +21646,7 @@ const ar: Record<string, string> = {
   'interviews.brief.more': 'بيانات أخرى من الطلب',
   'interviews.brief.fullFile': 'الملف الكامل',
   'interviews.page.readyTitle': 'جاهز للبدء',
-  'interviews.page.readyBody':
-    'ابدأ المقابلة عندما يكون المتقدّم معك. التقييم يبقى في هذه الصفحة حتى تنتهي.',
+  'interviews.page.readyBody': 'ابدأ المقابلة عندما يكون المتقدّم معك. التقييم يبقى في هذه الصفحة حتى تنتهي.',
   'interviews.eval.title': 'تقييمك',
   'interviews.eval.subtitle': 'اكتبه بعد انتهاء المقابلة، ثم اقبل أو ارفض.',
   'interviews.eval.notes': 'الملاحظات',
@@ -21970,22 +21671,17 @@ const ar: Record<string, string> = {
   'interviews.quick.rejectMany': 'رفض {{n}} متقدّم؟',
   'interviews.quick.approveSelected': 'قبول ({{n}})',
   'interviews.quick.rejectSelected': 'رفض ({{n}})',
-  'interviews.quick.queueHint':
-    'اقبل أو ارفض كل متقدّم بـ ✓ / ✕، أو حدّد أكثر من متقدّم واتخذ القرار لهم مرة واحدة.',
+  'interviews.quick.queueHint': 'اقبل أو ارفض كل متقدّم بـ ✓ / ✕، أو حدّد أكثر من متقدّم واتخذ القرار لهم مرة واحدة.',
   'interviews.quick.empty': 'لا يوجد متقدمون هنا.',
-  'interviews.quick.noRating':
-    'إنهاء المقابلة من هنا يُسجّل قرارك وملاحظتك دون تقييم، ويُسجّل تخطّي بقية المحاورين. لإعطاء تقييم أو تعديل الوظيفة المقترحة أو مراجعة لجنة المقابلة، اضغط اسم المتقدّم.',
-  'interviews.row.hint':
-    'اضغط «بدء الآن» لبدء المقابلة في السجل نفسه، ثم اقبلها أو ارفضها من تبويب «قيد التنفيذ». واضغط اسم المتقدّم لفتح ملفه وإعطاء التقييم أو تعديل الوظيفة أو اتخاذ القرار من هناك.',
+  'interviews.quick.noRating': 'إنهاء المقابلة من هنا يُسجّل قرارك وملاحظتك دون تقييم، ويُسجّل تخطّي بقية المحاورين. لإعطاء تقييم أو تعديل الوظيفة المقترحة أو مراجعة لجنة المقابلة، اضغط اسم المتقدّم.',
+  'interviews.row.hint': 'اضغط «بدء الآن» لبدء المقابلة في السجل نفسه، ثم اقبلها أو ارفضها من تبويب «قيد التنفيذ». واضغط اسم المتقدّم لفتح ملفه وإعطاء التقييم أو تعديل الوظيفة أو اتخاذ القرار من هناك.',
   'interviews.row.openFile': 'فتح ملف المقابلة',
   'interviews.room.fullFile': 'فتح الملف الكامل',
   'interviews.stages.mode': 'طريقة إدارة المرحلة',
   'interviews.stages.modeName.evaluation': 'مقابلة كاملة',
   'interviews.stages.modeName.decisionOnly': 'قبول / رفض فقط',
-  'interviews.stages.modeHint.evaluation':
-    'ابدأ المقابلة، اطّلع على ملف المتقدّم، واكتب التقييم واتخذ القرار من خلاله.',
-  'interviews.stages.modeHint.decisionOnly':
-    'بدون نموذج تقييم — قبول أو رفض مع ملاحظة، فرديًا أو لمجموعة.',
+  'interviews.stages.modeHint.evaluation': 'ابدأ المقابلة، اطّلع على ملف المتقدّم، واكتب التقييم واتخذ القرار من خلاله.',
+  'interviews.stages.modeHint.decisionOnly': 'بدون نموذج تقييم — قبول أو رفض مع ملاحظة، فرديًا أو لمجموعة.',
   'apply.idCard.title': 'صور بطاقة الرقم القومي',
   'apply.idCard.bothOrNone': 'أضف صورة الوجه الآخر أيضًا، أو احذف هذه الصورة.',
   'apply.idCard.intro': 'صوّر وجه البطاقة وظهرها. نطابق الرقم المطبوع عليها مع الرقم الذي كتبته.',
@@ -22000,17 +21696,13 @@ const ar: Record<string, string> = {
   'apply.idCard.uploadFailed': 'تعذّر رفع الصورة. حاول مرة أخرى.',
   'apply.idCard.checking': 'جارٍ التحقق من بطاقتك — قد يستغرق ذلك دقيقة…',
   'apply.idCard.error.ID_CARD_REQUIRED': 'أضف صورة لوجه البطاقة وظهرها.',
-  'apply.idCard.error.ID_OCR_UNAVAILABLE':
-    'لا يمكننا التحقق من البطاقة الآن. حاول مرة أخرى بعد دقائق.',
-  'apply.idCard.error.ID_CARD_UNREADABLE':
-    'لم نتمكن من قراءة البطاقة. صوّر كل وجه مرة أخرى في إضاءة جيدة وبدون انعكاس، مع ظهور الأركان الأربعة.',
-  'apply.idCard.error.ID_CARD_MISMATCH':
-    'الرقم القومي على البطاقة لا يطابق الرقم الذي كتبته. راجع الرقم، أو صوّر البطاقة الصحيحة.',
+  'apply.idCard.error.ID_OCR_UNAVAILABLE': 'لا يمكننا التحقق من البطاقة الآن. حاول مرة أخرى بعد دقائق.',
+  'apply.idCard.error.ID_CARD_UNREADABLE': 'لم نتمكن من قراءة البطاقة. صوّر كل وجه مرة أخرى في إضاءة جيدة وبدون انعكاس، مع ظهور الأركان الأربعة.',
+  'apply.idCard.error.ID_CARD_MISMATCH': 'الرقم القومي على البطاقة لا يطابق الرقم الذي كتبته. راجع الرقم، أو صوّر البطاقة الصحيحة.',
   'applicants.idCard.title': 'بطاقة الرقم القومي',
   'applicants.idCard.none': 'لا توجد صورة بطاقة رقم قومي.',
   'applicants.idCard.edit.open': 'تعديل الصورة',
-  'applicants.idCard.edit.hint':
-    'دوّر الصورة أو قصّها أو استبدلها بصورة جديدة. تبقى الصورة الأصلية محفوظة ويمكن استعادتها من السجل.',
+  'applicants.idCard.edit.hint': 'دوّر الصورة أو قصّها أو استبدلها بصورة جديدة. تبقى الصورة الأصلية محفوظة ويمكن استعادتها من السجل.',
   'applicants.idCard.edit.rotateLeft': 'تدوير لليسار',
   'applicants.idCard.edit.rotateRight': 'تدوير لليمين',
   'applicants.idCard.edit.cropHint': 'اسحب على الصورة لتحديد القص',
@@ -22039,12 +21731,9 @@ const ar: Record<string, string> = {
   'applicants.idCard.side.portrait': 'الصورة الشخصية',
   'applicants.idCard.previewFailed': 'تعذّر تحميل المعاينة.',
   'applicants.idCard.autoFix.open': 'إصلاح تلقائي',
-  'applicants.idCard.autoFix.pending':
-    'جارٍ قص البطاقة وتدويرها إلى الوضع الصحيح، ويستغرق ذلك بضع ثوانٍ.',
-  'applicants.idCard.autoFix.fixed':
-    'تم قص البطاقة وتدويرها إلى الوضع الصحيح. الصورة الأصلية محفوظة في السجل.',
-  'applicants.idCard.autoFix.notWhole':
-    'تم الإصلاح، لكن جزءًا من البطاقة خارج الصورة. يُرجى مراجعتها.',
+  'applicants.idCard.autoFix.pending': 'جارٍ قص البطاقة وتدويرها إلى الوضع الصحيح، ويستغرق ذلك بضع ثوانٍ.',
+  'applicants.idCard.autoFix.fixed': 'تم قص البطاقة وتدويرها إلى الوضع الصحيح. الصورة الأصلية محفوظة في السجل.',
+  'applicants.idCard.autoFix.notWhole': 'تم الإصلاح، لكن جزءًا من البطاقة خارج الصورة. يُرجى مراجعتها.',
   'applicants.idCard.autoFix.alreadyFine': 'البطاقة مقصوصة ومعتدلة بالفعل. لم يتغير شيء.',
   'applicants.idCard.autoFix.notFound': 'تعذّر العثور على البطاقة في هذه الصورة. لم يتغير شيء.',
   'applicants.idCard.autoFix.unavailable': 'قارئ البطاقات غير متاح حاليًا. يُرجى المحاولة لاحقًا.',
@@ -22167,7 +21856,8 @@ const ar: Record<string, string> = {
   // Applicants — OCR
   'applicants.ocr.reviewBanner':
     'تم ملء الحقول بالأسفل من مراجعة الرقم القومي — عدّل ما يلزم قبل حفظ المتقدم.',
-  'applicants.ocr.forbidden': 'لا تملك صلاحية قراءة بطاقات الرقم القومي. راجع مدير النظام.',
+  'applicants.ocr.forbidden':
+    'لا تملك صلاحية قراءة بطاقات الرقم القومي. راجع مدير النظام.',
   'applicants.ocr.failed': 'تعذّرت قراءة البطاقة الآن. حاول مرة أخرى.',
 
   // National-ID OCR (قابل لإعادة الاستخدام عبر الوحدات)
@@ -22205,16 +21895,14 @@ const ar: Record<string, string> = {
   'nationalIdOcr.step.front': 'الوجه الأمامي للبطاقة',
   'nationalIdOcr.step.back': 'الوجه الخلفي للبطاقة',
   'nationalIdOcr.upload.drop': 'اسحب صورة إلى هنا، أو انقر للاختيار',
-  'nationalIdOcr.upload.hint':
-    'البطاقة مستوية، في إضاءة جيدة، وأركانها الأربعة ظاهرة · حتى 10 ميجابايت',
+  'nationalIdOcr.upload.hint': 'البطاقة مستوية، في إضاءة جيدة، وأركانها الأربعة ظاهرة · حتى 10 ميجابايت',
   'nationalIdOcr.upload.added': 'أُضيفت',
   'nationalIdOcr.upload.choose': 'رفع صورة',
   'nationalIdOcr.upload.orDrag': 'أو اسحب صورة إلى هنا',
   'nationalIdOcr.step.review': 'المراجعة والتأكيد',
   'nationalIdOcr.clear': 'مسح',
   'nationalIdOcr.status.none': 'أضف صورة لكل وجه من وجهي البطاقة.',
-  'nationalIdOcr.status.one':
-    'وجه واحد جاهز — أضف الوجه الآخر لاستكمال البيانات، أو اقرأ البطاقة الآن.',
+  'nationalIdOcr.status.one': 'وجه واحد جاهز — أضف الوجه الآخر لاستكمال البيانات، أو اقرأ البطاقة الآن.',
   'nationalIdOcr.status.both': 'الوجهان جاهزان — اقرأ البطاقة.',
   'nationalIdOcr.status.reading': 'جارٍ قراءة البطاقة…',
   'nationalIdOcr.status.seconds': '{{n}} ث',
@@ -22228,7 +21916,8 @@ const ar: Record<string, string> = {
   'nationalIdOcr.review.download': 'تنزيل',
   'nationalIdOcr.review.quality.sideFront': 'الوجه الأمامي',
   'nationalIdOcr.review.quality.sideBack': 'الوجه الخلفي',
-  'nationalIdOcr.review.quality.reject': 'تعذّرت قراءة صورة {{side}} ({{why}}). أعِد تصويرها.',
+  'nationalIdOcr.review.quality.reject':
+    'تعذّرت قراءة صورة {{side}} ({{why}}). أعِد تصويرها.',
   'nationalIdOcr.review.quality.rejectFields':
     'تُركت حقول هذا الوجه فارغة؛ فالقيمة الخطأ في السجل أصعب كشفًا من الحقل الفارغ.',
   'nationalIdOcr.review.quality.retake': 'إعادة تصوير {{side}}',
@@ -22252,8 +21941,7 @@ const ar: Record<string, string> = {
   'nationalIdOcr.camera.snap': 'التقاط الآن',
   'nationalIdOcr.camera.cancel': 'إغلاق',
   'nationalIdOcr.camera.starting': 'جارٍ تشغيل الكاميرا…',
-  'nationalIdOcr.camera.unavailable':
-    'تعذّر فتح الكاميرا. اسمح لهذا الموقع باستخدام الكاميرا، أو استخدم رفع صورة.',
+  'nationalIdOcr.camera.unavailable': 'تعذّر فتح الكاميرا. اسمح لهذا الموقع باستخدام الكاميرا، أو استخدم رفع صورة.',
   'nationalIdOcr.camera.flip.frontDone': 'تم تصوير الوجه الأمامي',
   'nationalIdOcr.camera.flip.title': 'اقلب البطاقة الآن',
   'nationalIdOcr.camera.flip.body': 'وجّه الوجه الخلفي للبطاقة إلى الكاميرا، ثم اضغط الزر أدناه.',
@@ -22266,8 +21954,7 @@ const ar: Record<string, string> = {
   'nationalIdOcr.camera.guide.tilt': 'اجعل البطاقة مستقيمة',
   'nationalIdOcr.camera.guide.keystone': 'أمسك الهاتف مستويًا فوق البطاقة مباشرةً',
   'nationalIdOcr.camera.guide.dark': 'الإضاءة غير كافية',
-  'nationalIdOcr.camera.guide.glare':
-    'يوجد انعكاس على البطاقة: أمِلها قليلًا أو ابتعد عن مصدر الضوء',
+  'nationalIdOcr.camera.guide.glare': 'يوجد انعكاس على البطاقة: أمِلها قليلًا أو ابتعد عن مصدر الضوء',
   'nationalIdOcr.camera.guide.moving': 'ثبّت الهاتف',
   'nationalIdOcr.camera.guide.blurry': 'ثبّت الهاتف، الصورة غير واضحة',
   'nationalIdOcr.camera.guide.same': 'اقلب البطاقة',
@@ -22541,16 +22228,23 @@ const ar: Record<string, string> = {
   'approvals.outcome.approved': 'تمت الموافقة',
   'approvals.outcome.rejected': 'مرفوضة',
   'approvals.outcome.pending': 'في الانتظار',
-  'approvals.outcome.skipped': 'لا يوجد أحد على هذه الخطوة',
-  'approvals.outcome.covered': 'أُلغيت بقرار أعلى منها',
-  'approvals.outcome.unreached': 'لم يصل إليها الطلب',
-  'approvals.waitingHere': 'الطلب متوقف عند هذه الخطوة حاليًا',
-  'approvals.yourStep': 'هذه الخطوة من مسؤوليتك',
-  'approvals.willCancel': 'موافقتك هنا تُلغي {{n}} خطوة تحتها',
+  'approvals.outcome.skipped':
+    'لا يوجد أحد على هذه الخطوة',
+  'approvals.outcome.covered':
+    'أُلغيت بقرار أعلى منها',
+  'approvals.outcome.unreached':
+    'لم يصل إليها الطلب',
+  'approvals.waitingHere':
+    'الطلب متوقف عند هذه الخطوة حاليًا',
+  'approvals.yourStep':
+    'هذه الخطوة من مسؤوليتك',
+  'approvals.willCancel':
+    'موافقتك هنا تُلغي {{n}} خطوة تحتها',
   'approvals.overrideNotice':
     'أنت لست ضمن هذا المسار. سيُسجَّل القرار باسم صلاحية التجاوز الممنوحة لك.',
   'approvals.decidedBy': 'بواسطة {{name}}',
-  'approvals.noChain': 'لا يوجد مسار موافقة مُعرَّف لهذا الطلب.',
+  'approvals.noChain':
+    'لا يوجد مسار موافقة مُعرَّف لهذا الطلب.',
   'approvals.page.title': 'مسارات الموافقة',
   'approvals.page.description':
     'تحدّد الخطوة صلاحيةً، ومدى السلطة المطلوبة لصاحبها، لا مسمى وظيفيًا. فالصلاحية الواحدة على ثلاثة مستويات مختلفة هي مدير الفرع والمدير العام والموارد البشرية، وعند ترقية أي موظف يتغيّر صاحب الموافقة دون تعديل أي شيء هنا.',
@@ -22558,7 +22252,8 @@ const ar: Record<string, string> = {
   'approvals.page.empty':
     'لا يوجد مسار مُعرَّف بعد — ويسير كل طلب على المسار الافتراضي للوحدة التابع لها.',
   'approvals.place.default': 'الافتراضي على مستوى الشركة',
-  'approvals.place.defaultHint': 'يُطبَّق في كل موضع لم يُعرَّف له مسار أكثر تحديدًا',
+  'approvals.place.defaultHint':
+    'يُطبَّق في كل موضع لم يُعرَّف له مسار أكثر تحديدًا',
   'approvals.inactive': 'موقوف',
   'approvals.editor.title': 'مسار الموافقة',
   'approvals.editor.requestType': 'نوع الطلب',
@@ -23043,8 +22738,7 @@ const ar: Record<string, string> = {
   // family so the wording the owner approved stays word for word, and so the formal-Arabic and
   // placeholder guards read it like every other string the product speaks.
   'attendanceView.dailyAttendance': 'الحضور اليومي',
-  'attendanceView.sheetStory':
-    'من حضر اليوم، ومتى وصل، ومن تأخر أو لم يحضر بعد — مباشرةً من أجهزة البصمة.',
+  'attendanceView.sheetStory': 'من حضر اليوم، ومتى وصل، ومن تأخر أو لم يحضر بعد — مباشرةً من أجهزة البصمة.',
   'attendanceView.inToday': 'حضروا حتى الآن',
   'attendanceView.usualDay': 'المعتاد',
   'attendanceView.attendance': 'الحضور',
@@ -23053,8 +22747,7 @@ const ar: Record<string, string> = {
   'attendanceView.arrivalsTitle': 'متى وصلوا اليوم',
   'attendanceView.arrivalsNote': 'أكثر ربع ساعة ازدحامًا {{busy}}، ووصل ⁦{{p}}%⁩ في الموعد.',
   'attendanceView.arrivalsEmpty': 'لم يصل أحد بعد في هذا اليوم.',
-  'attendanceView.arrivalsNoteNoRoster':
-    'أكثر ربع ساعة ازدحامًا {{busy}}. لا توجد ساعات عمل محددة لهذه القائمة، فلا يُحتسب أي تأخير.',
+  'attendanceView.arrivalsNoteNoRoster': 'أكثر ربع ساعة ازدحامًا {{busy}}. لا توجد ساعات عمل محددة لهذه القائمة، فلا يُحتسب أي تأخير.',
   'attendanceView.dayStarts': 'بداية الدوام',
   'attendanceView.now': 'الآن',
   'attendanceView.people': '{{n}} موظف',
@@ -23064,10 +22757,8 @@ const ar: Record<string, string> = {
   'attendanceView.calendarNote': '{{a}} أيام غياب و{{l}} أيام تأخير في هذه الفترة.',
   'attendanceView.weekdays': 'سبت,أحد,إثنين,ثلاثاء,أربعاء,خميس,جمعة',
   'attendanceView.punctualityTitle': 'مواعيد الحضور',
-  'attendanceView.punctualityNote':
-    'أول بصمة دخول في كل يوم. يصل عادةً {{u}}، والدوام يبدأ {{s}}؛ كلما ارتفع الخط كان الوصول متأخرًا أكثر.',
-  'attendanceView.punctualityNoteNoRoster':
-    'أول بصمة دخول في كل يوم. يصل عادةً {{u}}. لا توجد ساعات عمل محددة لهذا الموظف، فلا يظهر خط التأخير.',
+  'attendanceView.punctualityNote': 'أول بصمة دخول في كل يوم. يصل عادةً {{u}}، والدوام يبدأ {{s}}؛ كلما ارتفع الخط كان الوصول متأخرًا أكثر.',
+  'attendanceView.punctualityNoteNoRoster': 'أول بصمة دخول في كل يوم. يصل عادةً {{u}}. لا توجد ساعات عمل محددة لهذا الموظف، فلا يظهر خط التأخير.',
   'attendanceView.onTime': 'في الموعد',
   'attendanceView.lateAfter': 'تأخير بعد',
   'attendanceView.weekN': 'الأسبوع {{n}}',
@@ -23105,8 +22796,7 @@ const ar: Record<string, string> = {
   'attendanceView.absentDays': 'أيام الغياب',
   'attendanceView.incomplete': 'دخول بلا خروج',
   'attendanceView.hoursChart': 'ساعات العمل لكل يوم',
-  'attendanceView.hoursChartNote':
-    'المعتاد {{t}} ساعة يوميًا. اليوم الذي ينقصه الحضور أو الانصراف لا يظهر له عمود، لأن ساعاته لا يمكن حسابها.',
+  'attendanceView.hoursChartNote': 'المعتاد {{t}} ساعة يوميًا. اليوم الذي ينقصه الحضور أو الانصراف لا يظهر له عمود، لأن ساعاته لا يمكن حسابها.',
   'attendanceView.hoursChartEmpty': 'لا توجد أيام مكتملة في هذه الفترة.',
   'attendanceView.avg': 'المتوسط {{t}}',
   'attendanceView.dailyRecord': 'السجل اليومي',
@@ -24205,8 +23895,7 @@ const ar: Record<string, string> = {
   'employees.salary.insurance': 'الأجر التأميني',
   'employees.salary.insuranceRule': 'الراتب الشامل ÷ 1.3',
   'employees.salary.inWords': 'الراتب الشامل بالحروف',
-  'employees.salary.computedNote':
-    'تُحسب الخانات المظلّلة تلقائيًا من الراتب الشامل، ولا تُكتب يدويًا.',
+  'employees.salary.computedNote': 'تُحسب الخانات المظلّلة تلقائيًا من الراتب الشامل، ولا تُكتب يدويًا.',
   'employees.detail.hiredAt': 'تاريخ التعيين',
   'employees.detail.offer': 'من العرض',
   'employees.detail.revision': 'مراجعة {{n}}',
@@ -24219,8 +23908,7 @@ const ar: Record<string, string> = {
   'employees.roster.action': 'استيراد ملف',
   'employees.photoBatch.action': 'رفع صور الموظفين',
   'employees.photoBatch.title': 'رفع صور الموظفين دفعة واحدة',
-  'employees.photoBatch.hint':
-    'سمِّ كل صورة بكود الموظف، ويمكن أن يكون الاسم بجانبه. تتم المطابقة بالكود وحده، وتُقص كل صورة حول الوجه كما في الملف الشخصي، وتحل محل الصورة الحالية.',
+  'employees.photoBatch.hint': 'سمِّ كل صورة بكود الموظف، ويمكن أن يكون الاسم بجانبه. تتم المطابقة بالكود وحده، وتُقص كل صورة حول الوجه كما في الملف الشخصي، وتحل محل الصورة الحالية.',
   'employees.photoBatch.drop': 'اسحب الصور أو المجلد إلى هنا، أو اختر:',
   'employees.photoBatch.pickFiles': 'اختيار الصور',
   'employees.photoBatch.pickFolder': 'اختيار مجلد',
@@ -24248,14 +23936,10 @@ const ar: Record<string, string> = {
   'employees.photoBatch.view.all': 'الكل',
   'employees.photoBatch.view.attention': 'ما يحتاج مراجعة',
   'employees.photoBatch.view.several': 'المكرر فقط',
-  'employees.photoBatch.ambiguous':
-    'الاسم فيه أكواد لأكثر من شخص ({{codes}}) — لن تُرفع؛ اترك الكود الصحيح فقط في الاسم',
-  'employees.photoBatch.unconfirmed':
-    'طابقت فقط بعد إعادة الصفر في أول الكود، والاسم في الملف لا يؤكدها — لن تُرفع؛ سمِّ الملف بالكود كاملًا',
-  'employees.photoBatch.unreadable':
-    'تعذّر فتح هذه الصورة (تالفة، أو ليست JPEG أو PNG أو WebP فعلًا) — لم يُرفع شيء',
-  'employees.photoBatch.faceSearchFailed':
-    'فشل البحث عن الوجه في هذه الصورة — لم يُرفع شيء؛ يُعاد مع الرفع التالي',
+  'employees.photoBatch.ambiguous': 'الاسم فيه أكواد لأكثر من شخص ({{codes}}) — لن تُرفع؛ اترك الكود الصحيح فقط في الاسم',
+  'employees.photoBatch.unconfirmed': 'طابقت فقط بعد إعادة الصفر في أول الكود، والاسم في الملف لا يؤكدها — لن تُرفع؛ سمِّ الملف بالكود كاملًا',
+  'employees.photoBatch.unreadable': 'تعذّر فتح هذه الصورة (تالفة، أو ليست JPEG أو PNG أو WebP فعلًا) — لم يُرفع شيء',
+  'employees.photoBatch.faceSearchFailed': 'فشل البحث عن الوجه في هذه الصورة — لم يُرفع شيء؛ يُعاد مع الرفع التالي',
   'employees.photoBatch.dropSkipped': 'تعذّرت قراءة {{n}} من العناصر المسحوبة فتم تخطيها.',
   'employees.photoBatch.colFile': 'الملف',
   'employees.photoBatch.colCode': 'الكود',
@@ -24276,16 +23960,14 @@ const ar: Record<string, string> = {
   'employees.photoBatch.uploading': 'جارٍ الرفع…',
   'employees.photoBatch.doneCropped': 'تم الرفع بعد القص حول الوجه',
   'employees.photoBatch.doneNoFace': 'تم الرفع بدون قص لعدم العثور على وجه؛ راجعها من الملف الشخصي',
-  'employees.photoBatch.doneShrunk':
-    'تم الرفع بعد تصغيرها وبدون قص لعدم العثور على وجه؛ راجعها من الملف الشخصي',
+  'employees.photoBatch.doneShrunk': 'تم الرفع بعد تصغيرها وبدون قص لعدم العثور على وجه؛ راجعها من الملف الشخصي',
   'employees.photoBatch.faceSearchUnavailable':
     'تعذّر تحميل البحث عن الوجه، فلم تُرفع أي صورة (كانت كل صورة ستُرفع بدون قص). أعد تحميل الصفحة وحاول مرة أخرى.',
   'employees.photoBatch.upload': 'رفع {{n}} صورة',
   'employees.photoBatch.stop': 'إيقاف',
   'employees.photoBatch.progress': 'تم رفع {{done}} من {{total}}',
   'employees.photoBatch.closeTitle': 'إيقاف الرفع؟',
-  'employees.photoBatch.closeBody':
-    'ما زالت هناك صور تُرفع. الصور التي رُفعت تبقى، والباقي لن يُرفع.',
+  'employees.photoBatch.closeBody': 'ما زالت هناك صور تُرفع. الصور التي رُفعت تبقى، والباقي لن يُرفع.',
   'employees.photoBatch.keepGoing': 'متابعة الرفع',
   'employees.photoBatch.stopAndClose': 'إيقاف وإغلاق',
   'employees.roster.title': 'استيراد ملف الموظفين',
@@ -24293,18 +23975,24 @@ const ar: Record<string, string> = {
     'يضيف الموظفين الجدد ويعدّل ما تغيّر. والحقل الفارغ في الملف لا يمسح بيانات قائمة في النظام.',
   'employees.roster.reading': 'جارٍ قراءة الملف ومقارنته بما في النظام…',
   'employees.roster.applying': 'جارٍ تطبيق التعديلات…',
-  'employees.roster.previewNotice': 'لم يُكتب شيء بعد. هذا ما سينفّذه الملف.',
-  'employees.roster.appliedNotice': 'تم تطبيق الملف.',
+  'employees.roster.previewNotice':
+    'لم يُكتب شيء بعد. هذا ما سينفّذه الملف.',
+  'employees.roster.appliedNotice':
+    'تم تطبيق الملف.',
   'employees.roster.apply': 'طبّق التعديلات',
-  'employees.roster.nothingToDo': 'الملف مطابق لما في النظام. لا يوجد ما يُطبَّق.',
+  'employees.roster.nothingToDo':
+    'الملف مطابق لما في النظام. لا يوجد ما يُطبَّق.',
   'employees.roster.sampled': 'معروض أول {{n}}. الأرقام فوق شاملة كل الصفوف.',
-  'employees.roster.changesTitle': 'ما سيتغيّر',
-  'employees.roster.additionsTitle': 'موظفون جدد',
+  'employees.roster.changesTitle':
+    'ما سيتغيّر',
+  'employees.roster.additionsTitle':
+    'موظفون جدد',
   'employees.roster.addedServing': 'على رأس العمل',
   'employees.roster.addedExited': 'يُضاف منتهي الخدمة',
   'employees.roster.addedExitedHint':
     'هؤلاء واردون من ورقة Resignation، فيُضافون بحالة «منتهي الخدمة». وتُخفي شاشة الموظفين منتهي الخدمة ما لم يُضبط فلتر العرض على «الكل».',
-  'employees.roster.refusedTitle': 'مطلوب في الملف ولن يُنفَّذ',
+  'employees.roster.refusedTitle':
+    'مطلوب في الملف ولن يُنفَّذ',
   'employees.changeCode.title': 'تغيير كود الموظف',
   'employees.purge.title': 'مسح نهائي',
   'employees.purge.description':
@@ -24316,15 +24004,13 @@ const ar: Record<string, string> = {
   'employees.purge.confirmLabel': 'اكتب كود الموظف {{code}} للتأكيد',
   'employees.purge.mismatch': 'هذا ليس كود هذا الموظف',
   'employees.purge.submit': 'مسح نهائي',
-  'employees.purge.done':
-    'تم المسح النهائي لـ{{name}} — حُذف {{rows}} سجلاً، وأُعيدت كتابة {{names}} اسماً.',
+  'employees.purge.done': 'تم المسح النهائي لـ{{name}} — حُذف {{rows}} سجلاً، وأُعيدت كتابة {{names}} اسماً.',
   'employees.changeCode.current': 'الكود الحالي',
   'employees.changeCode.new': 'الكود الجديد',
   'employees.changeCode.reason': 'سبب التغيير',
   'employees.changeCode.save': 'غيّر الكود',
   'employees.changeCode.required': 'أدخل الكود الجديد.',
-  'employees.changeCode.shape':
-    'الكود أرقام فقط: 3 أرقام للفرع (مثل 001)، ثم 4 أرقام على الأقل لرقم الموظف.',
+  'employees.changeCode.shape': 'الكود أرقام فقط: 3 أرقام للفرع (مثل 001)، ثم 4 أرقام على الأقل لرقم الموظف.',
   'employees.changeCode.same': 'هذا هو كود الموظف الحالي.',
   'employees.changeCode.taken': 'هذا الكود مستخدم لموظف آخر.',
   'employees.changeCode.loginTaken':
@@ -24333,9 +24019,9 @@ const ar: Record<string, string> = {
   'employees.changeCode.note':
     'تحتفظ العقود والمستندات الصادرة من قبل بالكود الذي صدرت به. ويجب أن يحمل ملف الموظفين الذي يُرفع بعد ذلك الكود الجديد.',
   'employees.changeCode.done': 'تم تغيير الكود.',
-  'employees.changeCode.doneWithLogin':
-    'تم تغيير الكود. سيسجّل الموظف الدخول من الآن بالكود {{code}}.',
-  'employees.roster.rejectedTitle': 'صفوف تعذّرت قراءتها',
+  'employees.changeCode.doneWithLogin': 'تم تغيير الكود. سيسجّل الموظف الدخول من الآن بالكود {{code}}.',
+  'employees.roster.rejectedTitle':
+    'صفوف تعذّرت قراءتها',
   'employees.roster.copiesTitle': 'صفوف مكرّرة غير متطابقة — اعتُمد صف واحد منها',
   'employees.roster.copiesHint':
     'لم يُستبعد الموظف. إذا كان الصف المعتمد غير صحيح، فصحّح الملف ثم أعد رفعه.',
@@ -24376,14 +24062,17 @@ const ar: Record<string, string> = {
   'employees.roster.counts.addedExitedDone': 'أُضيفوا منتهية خدمتهم',
   'employees.roster.leaversLine':
     'منتهية خدمتهم في الملف: {{total}}. منهم {{exits}} سيُسجَّل انتهاء خدمتهم الآن، و{{added}} يُضافون منتهية خدمتهم، و{{already}} انتهاء خدمتهم مسجَّل من قبل.',
-  'employees.roster.exitsTitle': 'من سيُسجَّل انتهاء خدمتهم',
+  'employees.roster.exitsTitle':
+    'من سيُسجَّل انتهاء خدمتهم',
   'employees.roster.pickHint':
     'اضغط على أي رقم لتحديده أو إلغاء تحديده. كل الأرقام محدَّدة تلقائيًا عدا «ستُعدَّل بياناتهم».',
   'employees.roster.counts.added': 'جُدد على رأس العمل',
   'employees.roster.counts.updated': 'ستُعدَّل بياناتهم',
   'employees.roster.counts.updatedDone': 'عُدِّلت بياناتهم',
-  'employees.roster.counts.unchanged': 'دون تغيير',
-  'employees.roster.counts.failed': 'تعذّرت قراءتهم',
+  'employees.roster.counts.unchanged':
+    'دون تغيير',
+  'employees.roster.counts.failed':
+    'تعذّرت قراءتهم',
   'employees.roster.field.educationLevel': 'الدرجة العلمية',
   'employees.roster.field.educationInstitution': 'جهة الحصول',
   'employees.roster.field.educationSpecialization': 'التخصص',
@@ -24455,8 +24144,7 @@ const ar: Record<string, string> = {
   'employees.idCard.title': 'كارنيه الشركة',
   'employees.idCard.receipt.title': 'تمت طباعة الكارنيه — اطبع إقرار الاستلام ليوقّع عليه الموظف',
   'employees.idCard.receipt.done': 'تمت طباعة إقرار الاستلام',
-  'employees.idCard.receipt.hint':
-    'سلّم الكارنيه مع إقرار الاستلام بعد توقيع الموظف عليه، واحفظه في ملفه.',
+  'employees.idCard.receipt.hint': 'سلّم الكارنيه مع إقرار الاستلام بعد توقيع الموظف عليه، واحفظه في ملفه.',
   'employees.idCard.receipt.print': 'طباعة إقرار الاستلام',
   'employees.idCard.receipt.again': 'طباعة مرة أخرى',
   'employees.idCard.open': 'عرض الكارنيه',
@@ -24465,20 +24153,16 @@ const ar: Record<string, string> = {
   'employees.idCard.receivedSummary': 'استلم {{count}} كارنيه · آخرها {{date}}',
   'employees.idCard.awaitingHandover': 'تمت الطباعة — لم يُطبع الإقرار بعد',
   'employees.idCard.waitingEmployee': 'في انتظار استلام الموظف للكارنيه',
-  'employees.idCard.waitingEmployeeSince':
-    'في انتظار توقيع الموظف على الإقرار واستلامه للكارنيه · طُبع الإقرار {{date}}',
-  'employees.idCard.handover.titleWaiting':
-    'تمت طباعة الكارنيه رقم {{n}} والإقرار — في انتظار الموظف',
+  'employees.idCard.waitingEmployeeSince': 'في انتظار توقيع الموظف على الإقرار واستلامه للكارنيه · طُبع الإقرار {{date}}',
+  'employees.idCard.handover.titleWaiting': 'تمت طباعة الكارنيه رقم {{n}} والإقرار — في انتظار الموظف',
   'employees.idCard.printNew': 'طباعة كارنيه جديد',
   'employees.idCard.handover.title': 'تمت طباعة الكارنيه رقم {{n}} — سلّمه للموظف',
-  'employees.idCard.handover.hint':
-    'لا يُحتسب الكارنيه إلا بعد تأكيدك أن الموظف استلمه. إعادة الطباعة لا تُحتسب.',
+  'employees.idCard.handover.hint': 'لا يُحتسب الكارنيه إلا بعد تأكيدك أن الموظف استلمه. إعادة الطباعة لا تُحتسب.',
   'employees.idCard.handover.step1': 'تمت طباعة الكارنيه',
   'employees.idCard.handover.step2': 'اطبع إقرار الاستلام ليوقّع عليه الموظف',
   'employees.idCard.handover.step3': 'وقّع الموظف واستلم الكارنيه',
   'employees.idCard.handover.confirm': 'تأكيد الاستلام',
-  'employees.idCard.handover.question':
-    'هل وقّع {{name}} على إقرار الاستلام واستلم الكارنيه رقم {{n}}؟ سيُحتسب الكارنيه، ولا يمكن التراجع عن ذلك من هنا.',
+  'employees.idCard.handover.question': 'هل وقّع {{name}} على إقرار الاستلام واستلم الكارنيه رقم {{n}}؟ سيُحتسب الكارنيه، ولا يمكن التراجع عن ذلك من هنا.',
   'employees.idCard.handover.yes': 'نعم، تم الاستلام',
   'employees.idCard.handover.confirmed': 'تم تأكيد الاستلام — احتُسب الكارنيه رقم {{n}}',
   'employees.idCard.history.received': 'استلام الكارنيه رقم {{n}}',
@@ -24494,11 +24178,9 @@ const ar: Record<string, string> = {
   'employees.idCard.addPhoto': 'إضافة صورة',
   'employees.idCard.noNationalId': 'لا يوجد رقم قومي مسجل للموظف.',
   'employees.idCard.printed': 'تم إرسال الكارنيه للطباعة',
-  'employees.idCard.noAccess':
-    'يمكنك رؤية عدد مرات الطباعة؛ الطباعة نفسها تتطلب صلاحية تعديل البيانات الشخصية.',
+  'employees.idCard.noAccess': 'يمكنك رؤية عدد مرات الطباعة؛ الطباعة نفسها تتطلب صلاحية تعديل البيانات الشخصية.',
   'employees.idCard.stats.count': 'الكارنيهات المستلمة',
-  'employees.idCard.stats.prints':
-    'إجمالي مرات الطباعة: {{count}} — الطباعة وحدها لا تُحتسب كارنيه',
+  'employees.idCard.stats.prints': 'إجمالي مرات الطباعة: {{count}} — الطباعة وحدها لا تُحتسب كارنيه',
   'employees.idCard.stats.first': 'أول استلام',
   'employees.idCard.stats.last': 'آخر استلام',
   'employees.idCard.history': 'سجل الطباعة',
@@ -24508,30 +24190,25 @@ const ar: Record<string, string> = {
   'employees.idCard.unsigned': 'لا يوجد توقيع محفوظ — سيُطبع الكارنيه دون توقيع.',
   'employees.idCard.settings.open': 'إعدادات الكارنيه',
   'employees.idCard.settings.title': 'إعدادات الكارنيه',
-  'employees.idCard.settings.hint':
-    'يُطبع التوقيع واسم الموقّع ومسماه الوظيفي على كل كارنيه. يُحفظ التوقيع محميًا، ولا يظهر إلا لمن يملك صلاحية طباعة الكارنيه.',
+  'employees.idCard.settings.hint': 'يُطبع التوقيع واسم الموقّع ومسماه الوظيفي على كل كارنيه. يُحفظ التوقيع محميًا، ولا يظهر إلا لمن يملك صلاحية طباعة الكارنيه.',
   'employees.idCard.settings.signature': 'التوقيع',
   'employees.idCard.settings.current': 'التوقيع الحالي',
   'employees.idCard.settings.noSignature': 'لم يُرفع توقيع بعد — يُطبع الكارنيه دون توقيع.',
   'employees.idCard.settings.upload': 'رفع التوقيع',
   'employees.idCard.settings.replace': 'استبدال التوقيع',
   'employees.idCard.settings.remove': 'حذف التوقيع',
-  'employees.idCard.settings.removeQuestion':
-    'هل تريد حذف التوقيع؟ سيُطبع كل كارنيه بعد ذلك دون توقيع.',
+  'employees.idCard.settings.removeQuestion': 'هل تريد حذف التوقيع؟ سيُطبع كل كارنيه بعد ذلك دون توقيع.',
   'employees.idCard.settings.removed': 'تم حذف التوقيع — سيُطبع الكارنيه دون توقيع.',
   'employees.idCard.settings.uploaded': 'تم رفع التوقيع',
   'employees.idCard.settings.uploading': 'جارٍ رفع التوقيع…',
-  'employees.idCard.settings.uploadHint':
-    'صورة للتوقيع بخلفية شفافة أو بلون أبيض، لا يتجاوز حجمها {{mb}} ميجابايت.',
+  'employees.idCard.settings.uploadHint': 'صورة للتوقيع بخلفية شفافة أو بلون أبيض، لا يتجاوز حجمها {{mb}} ميجابايت.',
   'employees.idCard.settings.notAnImage': 'الملف المختار ليس صورة. اختر صورة للتوقيع.',
   'employees.idCard.settings.tooLarge': 'حجم الصورة أكبر من {{mb}} ميجابايت.',
   'employees.idCard.settings.signerName': 'اسم الموقّع',
   'employees.idCard.settings.signerTitle': 'المسمى الوظيفي للموقّع',
-  'employees.idCard.settings.signerHint':
-    'يُطبع الاسم والمسمى تحت التوقيع، ولا يُطبع السطر الفارغ.',
+  'employees.idCard.settings.signerHint': 'يُطبع الاسم والمسمى تحت التوقيع، ولا يُطبع السطر الفارغ.',
   'employees.idCard.settings.saved': 'تم حفظ إعدادات الكارنيه',
-  'employees.idCard.settings.readOnly':
-    'يتطلب تعديل هذه الإعدادات صلاحية تعديل البيانات الشخصية على مستوى الشركة.',
+  'employees.idCard.settings.readOnly': 'يتطلب تعديل هذه الإعدادات صلاحية تعديل البيانات الشخصية على مستوى الشركة.',
   'employees.tabs.leave': 'الإجازات',
   'employees.probation.banner':
     'في فترة الاختبار — يجب التثبيت أو التمديد أو الإنهاء قبل {{date}}.',
@@ -24729,7 +24406,8 @@ const ar: Record<string, string> = {
   'employees.register.codeBranch': 'الفرع: {{branch}}',
   'employees.register.codeNoBranch': 'لا يوجد فرع كوده {{prefix}}',
   'employees.register.codeTaken': 'هذا الرقم مسجَّل بالفعل للموظف {{code}}',
-  'employees.register.codeRequired': 'اكتب كود موظف صحيحًا وغير مستخدم: كود الفرع ثم رقم الموظف.',
+  'employees.register.codeRequired':
+    'اكتب كود موظف صحيحًا وغير مستخدم: كود الفرع ثم رقم الموظف.',
   'employees.register.branchFromCode': 'يُحدَّد من كود الموظف.',
   'employees.register.typeCodeFirst': 'اكتب كود الموظف أولًا',
   'employees.register.titlesHereFirst': 'تظهر أولًا المسميات الموجودة في هذا الفرع.',
@@ -25033,8 +24711,7 @@ const ar: Record<string, string> = {
   'organization.chart.notLinked': 'غير مربوطة',
   'organization.chart.notEditable': 'غير مربوط بقائمة الشركة، فلا يمكن تعديله من هنا.',
   'organization.chart.stoppedInList': 'الإدارة موقوفة في قائمة الشركة.',
-  'organization.chart.sectionLocked':
-    'موقوف في قائمة الشركة أو مسجّل فيها تحت إدارة أخرى، فلا يمكن تعديله من هنا.',
+  'organization.chart.sectionLocked': 'موقوف في قائمة الشركة أو مسجّل فيها تحت إدارة أخرى، فلا يمكن تعديله من هنا.',
   'organization.chart.moveTo': 'نقل إلى',
   'organization.chart.moveUp': 'تحريك لأعلى',
   'organization.chart.moveDown': 'تحريك لأسفل',
@@ -25049,8 +24726,7 @@ const ar: Record<string, string> = {
   'organization.chart.printCount': 'طباعة ({{n}})',
   'organization.chart.printCompany': 'ايجى كاش للحلول النقدية',
   'organization.chart.printedOn': 'طُبع في {{date}}',
-  'organization.chart.popupBlocked':
-    'منع المتصفح نافذة الطباعة. اسمح بالنوافذ المنبثقة لهذا الموقع ثم حاول مرة أخرى.',
+  'organization.chart.popupBlocked': 'منع المتصفح نافذة الطباعة. اسمح بالنوافذ المنبثقة لهذا الموقع ثم حاول مرة أخرى.',
   'organization.chart.remove': 'إزالة من هنا',
   'organization.chart.addJob': 'إضافة وظيفة',
   'organization.chart.addJobTitle': 'إضافة وظيفة إلى {{place}}',
@@ -25066,8 +24742,7 @@ const ar: Record<string, string> = {
   'organization.chart.renameTitle': 'تغيير اسم {{name}}',
   'organization.chart.stop': 'إيقاف القسم',
   'organization.chart.stopTitle': 'إيقاف {{name}}؟',
-  'organization.chart.stopBody':
-    'سيتوقف عرض القسم للاختيار في كل الفروع، ويبقى الموظفون المسجلون فيه عليه.',
+  'organization.chart.stopBody': 'سيتوقف عرض القسم للاختيار في كل الفروع، ويبقى الموظفون المسجلون فيه عليه.',
   'organization.chart.saved': 'تم الحفظ',
   'organization.chart.sectionAdded': 'تمت إضافة القسم',
   'organization.chart.sectionRenamed': 'تم تغيير اسم القسم',
@@ -25180,13 +24855,10 @@ const ar: Record<string, string> = {
   'employeePapers.renew': 'تجديد العقد',
   'employeePapers.noContract': 'لا يوجد عقد بعد، وطباعة العقد تُنشئ عقدًا من قالب الوظيفة.',
   'employeePapers.papers': 'العقد والمستندات',
-  'employeePapers.papersHint':
-    'حدِّد ما تريد طباعته. «تعديل» يفتح بيانات المستند بالأسفل، و«طباعة» يطبعه وحده.',
+  'employeePapers.papersHint': 'حدِّد ما تريد طباعته. «تعديل» يفتح بيانات المستند بالأسفل، و«طباعة» يطبعه وحده.',
   'employeePapers.formTitle': 'بيانات «{{name}}»',
-  'employeePapers.formHint':
-    'تُحفظ عند مغادرة الخانة، ولهذا الموظف فقط، ولا يتغير ملفه ولا القالب. امسح الخانة لاستخدام القيمة المسجلة.',
-  'employeePapers.lockedHint':
-    'يُطبع العقد كما صدر برقم {{code}}، ولا تتغير بياناته إلا بتجديده أو تعديله.',
+  'employeePapers.formHint': 'تُحفظ عند مغادرة الخانة، ولهذا الموظف فقط، ولا يتغير ملفه ولا القالب. امسح الخانة لاستخدام القيمة المسجلة.',
+  'employeePapers.lockedHint': 'يُطبع العقد كما صدر برقم {{code}}، ولا تتغير بياناته إلا بتجديده أو تعديله.',
   'employeePapers.overridden': 'مُدخلة لهذا الموظف',
   'employeePapers.fixedValue': 'لا تُعدَّل من هنا',
   'employeePapers.previewOf': 'شكل «{{name}}»',
@@ -25569,8 +25241,7 @@ const ar: Record<string, string> = {
   'hiringPack.print': 'طباعة المستندات',
   'hiringPack.printFromContract': 'طباعة مستندات التعيين',
   'hiringPack.preparing': 'جارٍ تجهيز مستندات التعيين…',
-  'hiringPack.popupBlocked':
-    'منع المتصفح فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.',
+  'hiringPack.popupBlocked': 'منع المتصفح فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.',
   'hiringPack.empty': 'لا توجد مستندات منشورة لوظيفة هذا الموظف.',
   'hiringPack.contractCreated': 'تم إنشاء العقد {{code}} وتوليده.',
   'hiringPack.note.noTemplate': 'لا يوجد قالب عقد منشور لهذه الوظيفة، لذلك طُبعت النماذج فقط.',
@@ -25582,12 +25253,10 @@ const ar: Record<string, string> = {
   'hiringPack.note.missingCompanyFacts':
     '«بيانات الشركة في أوراق التعيين» ناقصة في صفحة «قوالب العقود». أكملها ثم أعد الطباعة.',
   'hiringPack.note.notCreated': 'تعذّر إنشاء العقد تلقائيًا، لذلك طُبعت النماذج فقط.',
-  'hiringPack.hiredBanner':
-    'تم التعيين. اطبع مستندات التعيين ليوقّعها الموظف، ثم ارفع النسخ الموقّعة هنا.',
+  'hiringPack.hiredBanner': 'تم التعيين. اطبع مستندات التعيين ليوقّعها الموظف، ثم ارفع النسخ الموقّعة هنا.',
   'contracts.candidate.subtitle': 'عقد المرشح ومستنداته حسب وظيفته. اطبع ما تختاره، ثم عيِّنه.',
   'contracts.candidate.formTitle': 'بيانات «{{name}}»',
-  'contracts.candidate.formHint':
-    'تُحفظ عند مغادرة الخانة، ولهذا المرشح فقط، ولا يتغير القالب. امسح الخانة لاستخدام القيمة المسجلة.',
+  'contracts.candidate.formHint': 'تُحفظ عند مغادرة الخانة، ولهذا المرشح فقط، ولا يتغير القالب. امسح الخانة لاستخدام القيمة المسجلة.',
   'contracts.candidate.previewOf': 'شكل «{{name}}»',
   'contracts.candidate.previewHint': 'اضغط «تعديل» تحت أي مستند بالأعلى لفتحه هنا.',
   'contracts.candidate.details': 'بيانات العقد',
@@ -25605,8 +25274,7 @@ const ar: Record<string, string> = {
   'contracts.candidate.noPapers': 'لا يوجد عقد أو مستند منشور لهذه الوظيفة.',
   'contracts.candidate.edit': 'تعديل',
   'contracts.candidate.printOne': 'طباعة',
-  'contracts.candidate.editNothing':
-    'هذا المستند يُطبع فارغًا، ويكتب الموظف بياناته فيه بخط يده ويوقّع عليه.',
+  'contracts.candidate.editNothing': 'هذا المستند يُطبع فارغًا، ويكتب الموظف بياناته فيه بخط يده ويوقّع عليه.',
   'contracts.candidate.overridden': 'مُدخلة لهذا المرشح',
   'contracts.candidate.startDate': 'تاريخ بدء الاشتراك',
   'contracts.candidate.startDateHint': 'تاريخ بدء العمل ما لم يُختر تاريخ آخر',
@@ -25941,8 +25609,7 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.history.cardOf': 'كارت {{place}} ({{company}})',
   'fleet.fuelCards.history.saveEdit': 'حفظ التعديل',
   'fleet.fuelCards.history.removeTitle': 'حذف هذه الحركة؟',
-  'fleet.fuelCards.history.removeHint':
-    'ستختفي من السجل وتبقى محفوظة في قاعدة البيانات، وتعود الأرصدة كما كانت بدونها.',
+  'fleet.fuelCards.history.removeHint': 'ستختفي من السجل وتبقى محفوظة في قاعدة البيانات، وتعود الأرصدة كما كانت بدونها.',
   'fleet.fuelCards.history.confirmRemove': 'تأكيد الحذف',
   'fleet.fuelCards.history.back': 'رجوع',
   'fleet.fuelCards.history.negative': 'الرصيد لا يكفي — سيصبح أحد الكروت بالسالب.',
@@ -25965,10 +25632,8 @@ const ar: Record<string, string> = {
   'fleet.fuelCards.transfer.action': 'تحويل',
   'fleet.fuelCards.transfer.pickCar': 'اختر سيارة لتظهر كروتها.',
   'fleet.fuelCards.transfer.notEnough': 'الكارت عليه {{balance}} فقط.',
-  'fleet.fuelCards.transfer.fromLine':
-    'الكارت المأخوذ منه — {{company}} {{code}}: كان {{before}} ويصبح {{after}}',
-  'fleet.fuelCards.transfer.toLine':
-    'الكارت المُحوَّل إليه — {{company}} {{code}}: كان {{before}} ويصبح {{after}}',
+  'fleet.fuelCards.transfer.fromLine': 'الكارت المأخوذ منه — {{company}} {{code}}: كان {{before}} ويصبح {{after}}',
+  'fleet.fuelCards.transfer.toLine': 'الكارت المُحوَّل إليه — {{company}} {{code}}: كان {{before}} ويصبح {{after}}',
   'fleet.fuelCards.transfer.done': 'تم تحويل الرصيد.',
   'fleet.fuelCards.transfer.doneDetail': 'تم تحويل {{amount}} من {{from}} إلى {{to}}.',
   'fleet.fuelCards.transfer.fromCard': 'المحوَّل منه — {{company}} {{code}}',
@@ -26653,16 +26318,14 @@ const ar: Record<string, string> = {
   'fleet.receipts.fields.litres': '= {{litres}} لتر',
   'fleet.receipts.fields.image': 'صورة الإيصال',
   'fleet.receipts.fields.imageHint': 'اختياري — JPG / PNG / WEBP، تُرفع مع الإيصال.',
-  'fleet.receipts.summary.card':
-    'يُخصم من كارت {{company}} {{code}}: كان {{before}} ويصبح {{after}}',
+  'fleet.receipts.summary.card': 'يُخصم من كارت {{company}} {{code}}: كان {{before}} ويصبح {{after}}',
   'fleet.receipts.summary.notEnough': 'رصيد الكارت {{balance}} فقط.',
   'fleet.receipts.summary.pickCard': 'على السيارة كارتان — اختر الكارت الذي سيُخصم منه.',
   'fleet.receipts.summary.custody': 'يُخصم من العهدة: {{amount}}',
   'fleet.receipts.saved': 'تم حفظ الإيصال.',
   'fleet.receipts.deleted': 'تم حذف الإيصال.',
   'fleet.receipts.deleteTitle': 'حذف هذا الإيصال؟',
-  'fleet.receipts.deleteBody':
-    'الإيصال المخصوم من كارت يُعيد المبلغ إلى الكارت. يبقى الصف في قاعدة البيانات.',
+  'fleet.receipts.deleteBody': 'الإيصال المخصوم من كارت يُعيد المبلغ إلى الكارت. يبقى الصف في قاعدة البيانات.',
   'fleet.receipts.filters.anyKind': 'كل الأنواع',
   'fleet.receipts.filters.anySource': 'الخصم من: الكل',
   'fleet.receipts.filters.driver': 'السائق…',
@@ -26683,8 +26346,7 @@ const ar: Record<string, string> = {
   'fleet.receipts.image.deleted': 'تم حذف صورة الإيصال.',
   'fleet.receipts.image.deleteTitle': 'حذف صورة الإيصال؟',
   'fleet.receipts.image.deleteBody': 'تُحذف الصورة من الصف ويبقى الإيصال نفسه.',
-  'fleet.receipts.image.notUploaded':
-    'تم حفظ الإيصال ولم تُرفع صورته — أضفها من عمود الصورة في الجدول.',
+  'fleet.receipts.image.notUploaded': 'تم حفظ الإيصال ولم تُرفع صورته — أضفها من عمود الصورة في الجدول.',
   // A receipt on a custody memo: its chip, and what the memo locks.
   'fleet.receipts.memo.chip': 'مذكرة رقم {{no}}',
   'fleet.receipts.memo.pendingTitle': 'ضمن مذكرة العهدة رقم {{no}}، ولم تُستعَض بعد',
@@ -27436,16 +27098,13 @@ const ar: Record<string, string> = {
   'fleet.dealership.privateCar': 'ملاكي',
   'fleet.dealership.privateCarHint': 'من نوع التشغيل في شاشة السيارات، ويمكن تغييره.',
   'fleet.dealership.invoiceNumberPrivate': 'اختياري لسيارة ملاكي',
-  'fleet.dealership.insurerHint':
-    'لا يوجد ما لم تختر من القائمة شركة تأمين السيارة المسجلة في شاشة السيارات.',
+  'fleet.dealership.insurerHint': 'لا يوجد ما لم تختر من القائمة شركة تأمين السيارة المسجلة في شاشة السيارات.',
   'fleet.dealership.insurerCarNone': 'السيارة ليس عليها تأمين في شاشة السيارات.',
-  'fleet.dealership.insurerCarInactive':
-    'شركة تأمين السيارة «{{name}}» غير مفعّلة في قوائم الحركة، فلا يمكن اختيارها.',
+  'fleet.dealership.insurerCarInactive': 'شركة تأمين السيارة «{{name}}» غير مفعّلة في قوائم الحركة، فلا يمكن اختيارها.',
   'fleet.dealership.saved': 'تم حفظ الفاتورة.',
   'fleet.dealership.deleted': 'تم حذف الصف.',
   'fleet.dealership.deleteTitle': 'حذف هذا الصف؟',
-  'fleet.dealership.deleteBody':
-    'يُزال الصف من الشاشة ومن الإجماليات ويبقى محفوظاً في قاعدة البيانات.',
+  'fleet.dealership.deleteBody': 'يُزال الصف من الشاشة ومن الإجماليات ويبقى محفوظاً في قاعدة البيانات.',
   'fleet.dealership.totals.dealership': 'إجمالي التوكيل',
   'fleet.dealership.totals.pending': 'بانتظار الفاتورة',
   'fleet.dealership.totals.count': 'عدد الصفوف',
@@ -27473,8 +27132,7 @@ const ar: Record<string, string> = {
   'fleet.dealership.image.remove': 'إزالة الصورة',
   'fleet.dealership.image.tooBig': 'الصورة أكبر من 10MB.',
   'fleet.dealership.image.badType': 'يجب أن تكون الصورة JPG أو PNG أو WEBP.',
-  'fleet.dealership.image.notUploaded':
-    'تم حفظ الفاتورة ولم تُرفع صورتها — أضفها من عمود الصورة في الجدول.',
+  'fleet.dealership.image.notUploaded': 'تم حفظ الفاتورة ولم تُرفع صورتها — أضفها من عمود الصورة في الجدول.',
   'fleet.notices.choose': 'اختر النموذج',
   'fleet.notices.count': '{{count}} إخطار',
   'fleet.licenseExpenses.title': 'مصروفات التراخيص',
@@ -27570,8 +27228,7 @@ const ar: Record<string, string> = {
   'fleet.licenseExpenses.setup.newItemShowsIn': 'يظهر في',
   'fleet.licenseExpenses.setup.newItemAdd': 'إضافة',
   'fleet.licenseExpenses.setup.newItemEmpty': 'اكتب اسم البند أولًا.',
-  'fleet.licenseExpenses.setup.newItemAddedToast':
-    'تمت إضافة «{{name}}» — ويظهر كذلك في «قوائم الحركة».',
+  'fleet.licenseExpenses.setup.newItemAddedToast': 'تمت إضافة «{{name}}» — ويظهر كذلك في «قوائم الحركة».',
   'fleet.licenseExpenses.setup.newItemExistsToast':
     '«{{name}}» موجود بالفعل في القائمة — تم تمييزه، واختر أين يظهر من صفّه.',
   'fleet.licenseExpenses.setup.newItemArchivedToast':
@@ -28008,7 +27665,8 @@ const ar: Record<string, string> = {
   'fleet.licensing.empty': 'لا توجد سيارات في لوحة التراخيص.',
   'fleet.licensing.emptyHint':
     'تظهر السيارة هنا عندما ينتهي رقم ترخيصها بحرف «ت» — مثل «برقاش ت» و«العجوزة ت».',
-  'fleet.licensing.noMatches': 'لا توجد سيارة مطابقة لعوامل التصفية.',
+  'fleet.licensing.noMatches':
+    'لا توجد سيارة مطابقة لعوامل التصفية.',
   'fleet.licensing.count': '{{count}} سيارة',
   'fleet.licensing.stats.cars': 'السيارات',
   'fleet.licensing.stats.thisMonth': 'تنتهي هذا الشهر',
@@ -29129,7 +28787,8 @@ const ar: Record<string, string> = {
     'تم إنشاء السيارة، لكن تعذّر رفع صورة الرخصة. أعد المحاولة من صف السيارة.',
   'fleet.vehicles.licenseImage.loadFailed': 'تعذّر تحميل الصورة.',
   'fleet.vehicles.licenseImage.previewTitle': 'صورة رخصة السيارة',
-  'fleet.vehicles.licenseImage.previewSubtitle': 'كود السيارة: {{code}} | الماركة: {{make}}',
+  'fleet.vehicles.licenseImage.previewSubtitle':
+    'كود السيارة: {{code}} | الماركة: {{make}}',
   'fleet.vehicles.licenseImage.deleteTitle': 'حذف صورة الرخصة؟',
   'fleet.vehicles.licenseImage.deleteBody':
     'ستُحذف الصورة من هذه السيارة. السيارة نفسها لن تُحذف، والتغيير مسجّل في سجل التدقيق.',
@@ -29214,8 +28873,7 @@ const ar: Record<string, string> = {
   'fleet.drivers.profile.metric.compliance': 'معدل الالتزام',
   'fleet.drivers.profile.attendanceTab': 'سجل الحضور والتمامات التشغيلية',
   'fleet.drivers.profile.notesTab': 'الملاحظات والتنبيهات',
-  'fleet.drivers.profile.emptyHint':
-    'لا توجد تمامات تشغيلية مسجلة لهذا السائق. السائق متاح بالكامل ومستعد لتلقي خطوط السير والمأموريات.',
+  'fleet.drivers.profile.emptyHint': 'لا توجد تمامات تشغيلية مسجلة لهذا السائق. السائق متاح بالكامل ومستعد لتلقي خطوط السير والمأموريات.',
   'fleet.drivers.profile.addLeave': 'إضافة إجازة أو عطلة الآن',
   'fleet.drivers.profile.attendanceEmpty': 'لا يوجد سجل حضور',
   'fleet.drivers.profile.attendanceEmptyHint': 'لا توجد قراءات عداد مسجلة باسم هذا السائق.',
@@ -29225,8 +28883,7 @@ const ar: Record<string, string> = {
   'fleet.drivers.profile.note.licenceExpired': 'رخصة القيادة منتهية',
   'fleet.drivers.profile.note.violation': 'مخالفة على السيارة {{code}} بقيمة {{amount}}',
   'fleet.drivers.profile.note.accident': 'حادث على السيارة {{code}}',
-  'fleet.drivers.profile.footer.copyright':
-    'نظام إدارة أسطول نقل الأموال والتشغيل اللوجستي © 2026 جميع الحقوق محفوظة',
+  'fleet.drivers.profile.footer.copyright': 'نظام إدارة أسطول نقل الأموال والتشغيل اللوجستي © 2026 جميع الحقوق محفوظة',
   'fleet.drivers.profile.footer.server': 'رقم الخادم',
   'fleet.drivers.profile.footer.version': 'الإصدار',
   'fleet.drivers.profile.licenseGrade': 'درجة الرخصة',
@@ -29300,7 +28957,8 @@ const ar: Record<string, string> = {
   'fleet.drivers.licenseImage.print': 'طباعة الرخصة',
   'fleet.drivers.licenseImage.addViaProfile':
     'إضافة صورة الرخصة — سيُطلب بعدها رقم الرخصة وتاريخ انتهائها',
-  'fleet.drivers.licenseImage.stagedHint': 'تُرفع الصورة فور تسجيل السائق.',
+  'fleet.drivers.licenseImage.stagedHint':
+    'تُرفع الصورة فور تسجيل السائق.',
   'fleet.drivers.licenseImage.staged': 'تم اختيار: {{name}}',
   'fleet.drivers.licenseImage.printTitle': 'رخصة القيادة',
   'fleet.drivers.licenseImage.popupBlocked':
@@ -29309,7 +28967,8 @@ const ar: Record<string, string> = {
   'fleet.drivers.licenseImage.deleted': 'تم حذف صورة الرخصة.',
   'fleet.drivers.licenseImage.loadFailed': 'تعذّر تحميل الصورة.',
   'fleet.drivers.licenseImage.previewTitle': 'صورة رخصة القيادة',
-  'fleet.drivers.licenseImage.vehicleToday': 'سيارة اليوم: كود {{code}} | الماركة: {{make}}',
+  'fleet.drivers.licenseImage.vehicleToday':
+    'سيارة اليوم: كود {{code}} | الماركة: {{make}}',
   'fleet.drivers.licenseImage.previewSubtitle':
     'السائق: {{driver}} | كود الموظف: {{code}} | رقم الرخصة: {{license}}',
   'fleet.drivers.licenseImage.deleteTitle': 'حذف صورة الرخصة؟',
@@ -29455,7 +29114,8 @@ const ar: Record<string, string> = {
   'fleet.odometer.columns.shiftDrivers': 'السائق (صباحي / مسائي)',
   'fleet.odometer.driverShift.morning': 'صباحي',
   'fleet.odometer.driverShift.evening': 'مسائي',
-  'fleet.odometer.emptyMonth.title': 'لا توجد قراءات في هذا الشهر',
+  'fleet.odometer.emptyMonth.title':
+    'لا توجد قراءات في هذا الشهر',
   'fleet.odometer.emptyMonth.description':
     'يفتح الجدول على الشهر الحالي. والقراءات الأقدم من ذلك ليست ناقصة، وإنما خارج المدى المعروض.',
   'fleet.odometer.emptyMonth.action': 'اعرض آخر 12 شهر',
@@ -29759,12 +29419,11 @@ const ar: Record<string, string> = {
   'fleet.goLive.field.exited': 'صور سائقين تركوا العمل',
   'fleet.goLive.field.notImages': 'ملفات ليست صورًا',
   'fleet.goLive.field.duplicates': 'أكواد مكرّرة باسمين',
-  'fleet.goLive.panel.title': 'ما نفّذه استيراد البيانات القديمة',
-  'fleet.goLive.panel.hint':
-    'الدفاتر الأربعة وسجل السيارات وصور الرخص، زى ما الخادم سجّل كل تشغيل. محفوظة هنا بدل ما تكون فوق كل شاشة.',
+  'fleet.goLive.panel.title':
+    'ما نفّذه استيراد البيانات القديمة',
+  'fleet.goLive.panel.hint': 'الدفاتر الأربعة وسجل السيارات وصور الرخص، زى ما الخادم سجّل كل تشغيل. محفوظة هنا بدل ما تكون فوق كل شاشة.',
   'fleet.goLive.step.odometer': 'استيراد دفتر العداد',
-  'fleet.goLive.reason.vehicles-not-done':
-    'استيراد السيارات لم ينتهِ بعد — الدفتر ينتظر التشغيل التالي',
+  'fleet.goLive.reason.vehicles-not-done': 'استيراد السيارات لم ينتهِ بعد — الدفتر ينتظر التشغيل التالي',
   'fleet.goLive.field.vehicles': 'سيارات',
   'fleet.goLive.field.imported': 'صفوف أُضيفت',
   'fleet.goLive.field.alreadyThere': 'موجودة مسبقًا',
@@ -29776,24 +29435,25 @@ const ar: Record<string, string> = {
     'صفوف لم يكتبها الدفتر بشكل مقروء — أُضيفت محذوفة، ونصّ الدفتر نفسه محفوظ في ملاحظاتها',
   'fleet.goLive.field.relinked':
     'صفوف قائمة كانت قراءة إقفالها من الاستيراد، وأصبحت الآن مطابقة للصف الذي يليها',
-  'fleet.goLive.field.restored': 'قراءات أخفاها تشغيل سابق بسبب تعارض على الفترة المفتوحة — أُعيدت',
+  'fleet.goLive.field.restored':
+    'قراءات أخفاها تشغيل سابق بسبب تعارض على الفترة المفتوحة — أُعيدت',
   'fleet.goLive.field.openedByPrevious':
     'صفوف ترك الدفتر قراءة خروجها فارغة — فُتحت على آخر قراءة معروفة للسيارة',
-  'fleet.goLive.field.typesCreated': 'أنواع مخالفات أُضيفت للصفوف التي لم يُدوَّن نوعها',
-  'fleet.goLive.field.rejected': 'ملفات ليست قوائم صفوف من الأساس',
+  'fleet.goLive.field.typesCreated':
+    'أنواع مخالفات أُضيفت للصفوف التي لم يُدوَّن نوعها',
+  'fleet.goLive.field.rejected':
+    'ملفات ليست قوائم صفوف من الأساس',
   'fleet.goLive.field.unknownCars': 'أكواد سيارات غير موجودة في السجل — أُضيفت صفوفها بالكود نصًا',
   'fleet.goLive.field.closedByNext': 'صفوف أُغلقت بقراءة الصف التالي',
   'fleet.goLive.field.badInReading': 'صفوف قراءة دخولها أقل من الخروج — أُغلقت بقراءة الصف التالي',
   'fleet.goLive.field.closedByExisting': 'صفوف أخيرة أُغلقت على قراءة سُجّلت في الشاشة الجديدة',
   'fleet.goLive.field.openConflicts':
     'صفوف كانت ستتعارض مع الفترة المفتوحة الوحيدة للسيارة — كُتبت محذوفة، ولم تُهمل',
-  'fleet.goLive.field.unmatchedDrivers':
-    'أسماء سائقين غير موجودة في الموارد البشرية — حُفظت نصًا على صفوفها؛ أضفهم هناك لو ما زالوا موجودين',
+  'fleet.goLive.field.unmatchedDrivers': 'أسماء سائقين غير موجودة في الموارد البشرية — حُفظت نصًا على صفوفها؛ أضفهم هناك لو ما زالوا موجودين',
   'fleet.goLive.field.ambiguousDrivers': 'أسماء تنطبق على أكثر من موظف — حُفظت نصًا على صفوفها',
   'fleet.goLive.field.placeholders': 'أسماء قُرئت على أنها «بلا سائق»',
   'fleet.goLive.step.maintenance': 'استيراد دفتر الورشة',
-  'fleet.goLive.reason.prior-steps-not-done':
-    'استيراد السيارات أو دفتر العداد لم ينتهِ بعد — الدفتر ينتظر التشغيل التالي',
+  'fleet.goLive.reason.prior-steps-not-done': 'استيراد السيارات أو دفتر العداد لم ينتهِ بعد — الدفتر ينتظر التشغيل التالي',
   'fleet.goLive.field.outBeforeIn':
     'زيارات سبق خروجها دخولها — حُفظت بتاريخَي الدفتر كليهما؛ يُرجى تصحيحها من الشاشة',
   'fleet.goLive.field.counterFromOdometer': 'زيارات أُخذ عدادها من دفتر العداد',
@@ -29803,74 +29463,57 @@ const ar: Record<string, string> = {
   'fleet.goLive.step.violations': 'استيراد دفتر المخالفات',
   'fleet.goLive.step.accidents': 'استيراد دفتر الحوادث',
   'fleet.goLive.field.grievancesWritten': 'أرقام تظلّم كُتبت',
-  'fleet.goLive.field.grievancesKept':
-    'أرقام تظلّم موجودة في الشاشة الجديدة بقيمة مختلفة — تُركت كما هي',
+  'fleet.goLive.field.grievancesKept': 'أرقام تظلّم موجودة في الشاشة الجديدة بقيمة مختلفة — تُركت كما هي',
   'fleet.goLive.field.grievanceConflicts': 'سنوات كتب لها الدفتر رقمي تظلّم مختلفين — أُخذ الأول',
-  'fleet.goLive.field.zeroCount': 'صفوف كشف عددها صفر — كُتبت كما دوّنها الدفتر',
+  'fleet.goLive.field.zeroCount':
+    'صفوف كشف عددها صفر — كُتبت كما دوّنها الدفتر',
   'fleet.goLive.field.unknownTypes':
     'صفوف نوعها فارغ أو غير موجود في الكتالوج على هذا الجانب — صُنّفت تحت «غير محدد»',
   'fleet.goLive.field.noDate': 'ملفات بلا تاريخ — أُضيفت بلا تاريخ',
   'fleet.goLive.field.namesFilled': 'صفوف كانت موجودة بلا سائق وكُتب عليها اسم الدفتر',
-  'fleet.goLive.field.counterUnknown':
-    'زيارات على سيارات غير موجودة في السجل وبلا عداد في الدفتر — كُتب العداد صفرًا',
+  'fleet.goLive.field.counterUnknown': 'زيارات على سيارات غير موجودة في السجل وبلا عداد في الدفتر — كُتب العداد صفرًا',
   'fleet.goLive.field.grievancesUnplaced': 'أرقام تظلّم على سيارات غير موجودة في السجل — لم تُكتب',
   'fleet.goLive.field.statementFilled': 'ملفات كُتب فيها «غير مذكور» مكان بيان فارغ',
   'fleet.goLive.field.blankAmounts': 'مبالغ فارغة كُتبت صفرًا',
   'fleet.goLive.field.amountNotes': 'كلمات كتبها الدفتر بعد مبلغ',
-  'fleet.goLive.field.unmatchedCulprits':
-    'أسماء متسبّبين غير موجودة في الموارد البشرية — الاسم بقي كما كُتب بلا موظف',
-  'fleet.goLive.field.ambiguousCulprits':
-    'أسماء متسبّبين تنطبق على أكثر من موظف — بقيت كما كُتبت بلا موظف',
+  'fleet.goLive.field.unmatchedCulprits': 'أسماء متسبّبين غير موجودة في الموارد البشرية — الاسم بقي كما كُتب بلا موظف',
+  'fleet.goLive.field.ambiguousCulprits': 'أسماء متسبّبين تنطبق على أكثر من موظف — بقيت كما كُتبت بلا موظف',
   'fleet.goLive.field.cars': 'السيارات في التصدير الجديد',
   'fleet.goLive.field.carsWithChanges': 'سيارات غيّر التصدير الجديد شيئًا فيها',
   'fleet.goLive.field.inExport': 'ما يغيّره التصدير الجديد، حسب الحقل',
   'fleet.goLive.field.changed': 'تعديلات طُبّقت، حسب الحقل',
   'fleet.goLive.field.alreadyNew': 'قيم كانت على النظام بقيمتها الجديدة مسبقًا',
   'fleet.goLive.field.keptEcmsEditsCount': 'عدد القيم التي أُبقي تعديلها',
-  'fleet.goLive.field.keptEcmsEdits':
-    'قيم عُدّلت على النظام بعد الاستيراد — أُبقي التعديل (قيمة النظام، والقيمة القديمة، والقيمة الجديدة)',
-  'fleet.goLive.field.notInRegistry':
-    'أكواد لا توجد لها سيارة قائمة في السجل — لم يُطبَّق عليها شيء',
+  'fleet.goLive.field.keptEcmsEdits': 'قيم عُدّلت على النظام بعد الاستيراد — أُبقي التعديل (قيمة النظام، والقيمة القديمة، والقيمة الجديدة)',
+  'fleet.goLive.field.notInRegistry': 'أكواد لا توجد لها سيارة قائمة في السجل — لم يُطبَّق عليها شيء',
   'fleet.goLive.field.disposedCars': 'سيارات مكهنة لم تُعدَّل — أعِدها إلى الخدمة ثم عدّلها يدويًا',
   'fleet.goLive.field.newCars': 'سيارات في التصدير الجديد فقط — لم تُضَف؛ أضفها من شاشة السيارات',
   'fleet.goLive.field.goneFromExport': 'صفوف غابت عن التصدير الجديد — لم يُحذف شيء',
-  'fleet.goLive.field.photosNotInBuild':
-    'صور رخص يذكرها التصدير الجديد ولم تُرسَل ملفاتها — أرسلها أو ارفعها من شاشة السيارة',
-  'fleet.goLive.field.photoAlreadyThere':
-    'سيارات لها صورة رخصة على النظام بالفعل — أُبقيت الصورة الموجودة',
-  'fleet.goLive.field.photoDropped':
-    'سيارات لم يعد التصدير الجديد يذكر صورة رخصتها — الصورة على النظام باقية',
+  'fleet.goLive.field.photosNotInBuild': 'صور رخص يذكرها التصدير الجديد ولم تُرسَل ملفاتها — أرسلها أو ارفعها من شاشة السيارة',
+  'fleet.goLive.field.photoAlreadyThere': 'سيارات لها صورة رخصة على النظام بالفعل — أُبقيت الصورة الموجودة',
+  'fleet.goLive.field.photoDropped': 'سيارات لم يعد التصدير الجديد يذكر صورة رخصتها — الصورة على النظام باقية',
   'fleet.goLive.field.vehicleTypesCreated': 'أنواع سيارات أُضيفت لقيمة جديدة',
-  'fleet.goLive.field.cutoff':
-    'ما سُجّل قبل هذه اللحظة (منتصف ليل بداية 24 سبتمبر بتوقيت القاهرة) — حُذف',
-  'fleet.goLive.field.deletedViolations':
-    'مخالفات سُجّلت على النظام حتى 23 سبتمبر — حُذفت (باقية في قاعدة البيانات فقط)',
-  'fleet.goLive.field.deletedGrievances':
-    'أرقام تظلّم سُجّلت حتى 23 سبتمبر — حُذفت لتُكتب أرقام الدفتر من جديد',
+  'fleet.goLive.field.cutoff': 'ما سُجّل قبل هذه اللحظة (منتصف ليل بداية 24 سبتمبر بتوقيت القاهرة) — حُذف',
+  'fleet.goLive.field.deletedViolations': 'مخالفات سُجّلت على النظام حتى 23 سبتمبر — حُذفت (باقية في قاعدة البيانات فقط)',
+  'fleet.goLive.field.deletedGrievances': 'أرقام تظلّم سُجّلت حتى 23 سبتمبر — حُذفت لتُكتب أرقام الدفتر من جديد',
   'fleet.goLive.field.keptRecordedSince': 'مخالفات سُجّلت من 24 سبتمبر فصاعدًا — بقيت كما هي',
-  'fleet.goLive.field.changedSinceCutoff':
-    'مخالفات حُذفت وكان أحدٌ قد عدّلها من 24 سبتمبر فصاعدًا (تحصيل أو نقل أو مبلغ) — عادت نسخة الدفتر بدون هذا التعديل؛ أعِد تطبيقه من الشاشة',
+  'fleet.goLive.field.changedSinceCutoff': 'مخالفات حُذفت وكان أحدٌ قد عدّلها من 24 سبتمبر فصاعدًا (تحصيل أو نقل أو مبلغ) — عادت نسخة الدفتر بدون هذا التعديل؛ أعِد تطبيقه من الشاشة',
   'fleet.goLive.field.changedSinceCutoffCount': 'عدد هذه المخالفات إجمالًا',
-  'fleet.goLive.field.grievancesKeptSinceCutoff':
-    'أرقام تظلّم سُجّلت قبل 24 سبتمبر وعُدّلت بعده — تُركت كما هي',
+  'fleet.goLive.field.grievancesKeptSinceCutoff': 'أرقام تظلّم سُجّلت قبل 24 سبتمبر وعُدّلت بعده — تُركت كما هي',
   'fleet.goLive.field.exportRows': 'صفوف التصدير الجديد',
   'fleet.goLive.field.added': 'صفوف أُضيفت من التصدير الجديد',
-  'fleet.goLive.field.changesAlreadyThere':
-    'حقول معدّلة كانت تحمل القيمة الجديدة مسبقًا، حسب الحقل',
-  'fleet.goLive.field.deletedByBook':
-    'صفوف حذفها النظام القديم لاحقًا — حُذفت هنا أيضًا، وبقيت في قاعدة البيانات فقط',
+  'fleet.goLive.field.changesAlreadyThere': 'حقول معدّلة كانت تحمل القيمة الجديدة مسبقًا، حسب الحقل',
+  'fleet.goLive.field.deletedByBook': 'صفوف حذفها النظام القديم لاحقًا — حُذفت هنا أيضًا، وبقيت في قاعدة البيانات فقط',
   'fleet.goLive.field.restoredByBook': 'صفوف استعادها النظام القديم — استُعيدت هنا',
   'fleet.goLive.field.unappliedCount': 'تعديلات تعذّر تطبيقها',
   'fleet.goLive.field.unapplied': 'تعديلات لم تُطبَّق مع سببها — راجعها من الشاشة',
-  'fleet.goLive.field.parkedChanged':
-    'زيارات كتبها الاستيراد محذوفة لأنها زيارة مفتوحة ثانية للسيارة — عُدّلت وبقيت محذوفة؛ استعدها إن لم تكن الزيارة نفسها',
+  'fleet.goLive.field.parkedChanged': 'زيارات كتبها الاستيراد محذوفة لأنها زيارة مفتوحة ثانية للسيارة — عُدّلت وبقيت محذوفة؛ استعدها إن لم تكن الزيارة نفسها',
   'fleet.goLive.field.columnsChanged': 'أعمدة غيّرها النظام القديم، حسب العمود',
   'fleet.goLive.field.drivers': 'سائقون في الدفترين',
   'fleet.goLive.field.filled': 'حقول فارغة كُتبت، حسب الحقل',
   'fleet.goLive.field.keptOnScreen': 'حقول كان أحدٌ قد أدخلها في الشاشة بقيمة أخرى — أُبقيت كما هي',
   'fleet.goLive.field.enrolledExited': 'سائقون تركوا العمل — حُفظت معلوماتهم على سجل موقوف',
-  'fleet.goLive.field.unmatchedLegacy':
-    'صفوف في دفتر السائقين القديم لا يوجد صاحبها في الموارد البشرية — أضفه هناك لتُربط',
+  'fleet.goLive.field.unmatchedLegacy': 'صفوف في دفتر السائقين القديم لا يوجد صاحبها في الموارد البشرية — أضفه هناك لتُربط',
   'fleet.goLive.field.ambiguousLegacy': 'صفوف في دفتر السائقين القديم تنطبق على أكثر من موظف',
   'fleet.goLive.field.duplicateCodes': 'أكواد مكرّرة في سجل الموظفين القديم — أُخذ الصف الأول',
   'fleet.goLive.field.deleted': 'ملفات حوادث حُذفت (باقية في قاعدة البيانات فقط)',
@@ -29881,22 +29524,15 @@ const ar: Record<string, string> = {
   'fleet.goLive.step.maintenance-sync': 'دفتر الورشة — التصدير الجديد',
   'fleet.goLive.step.violations-reload': 'إعادة تحميل دفتر المخالفات',
   'fleet.goLive.step.accidents-clear': 'حذف ملفات الحوادث',
-  'fleet.goLive.reason.violations-not-done':
-    'استيراد السيارات أو الاستيراد الأول للمخالفات لم ينتهِ بعد — إعادة التحميل تنتظر التشغيل التالي',
-  'fleet.goLive.reason.maintenance-not-done':
-    'لم ينتهِ استيراد السيارات أو دفتر العداد أو دفتر الورشة بعد — ينتظر التصدير الجديد للورشة التشغيل التالي',
-  'fleet.goLive.reason.accidents-not-done':
-    'استيراد دفتر الحوادث لم ينتهِ بعد — يُنفَّذ الحذف في التشغيل التالي',
+  'fleet.goLive.reason.violations-not-done': 'استيراد السيارات أو الاستيراد الأول للمخالفات لم ينتهِ بعد — إعادة التحميل تنتظر التشغيل التالي',
+  'fleet.goLive.reason.maintenance-not-done': 'لم ينتهِ استيراد السيارات أو دفتر العداد أو دفتر الورشة بعد — ينتظر التصدير الجديد للورشة التشغيل التالي',
+  'fleet.goLive.reason.accidents-not-done': 'استيراد دفتر الحوادث لم ينتهِ بعد — يُنفَّذ الحذف في التشغيل التالي',
   'fleet.goLive.step.violations-restore': 'استرجاع ما عُدّل في المخالفات من 24 سبتمبر',
   'fleet.goLive.step.odometer-fix': 'قراءات السيارتين 150 و153',
-  'fleet.goLive.reason.reload-not-done':
-    'إعادة تحميل دفتر المخالفات لم تنتهِ بعد — ينتظر الاسترجاع التشغيل التالي',
-  'fleet.goLive.reason.odometer-sync-not-done':
-    'دفتر العداد الجديد لم ينتهِ بعد — ينتظر الإصلاح التشغيل التالي',
-  'fleet.goLive.field.restoredFields':
-    'حقول أُعيدت إلى صفوف الدفتر كما عدّلها المستخدمون، حسب الحقل',
-  'fleet.goLive.field.yearTicksRestored':
-    'مخالفات أُعيد تحصيلها من علامة «تم التحصيل» على سنة السيارة',
+  'fleet.goLive.reason.reload-not-done': 'إعادة تحميل دفتر المخالفات لم تنتهِ بعد — ينتظر الاسترجاع التشغيل التالي',
+  'fleet.goLive.reason.odometer-sync-not-done': 'دفتر العداد الجديد لم ينتهِ بعد — ينتظر الإصلاح التشغيل التالي',
+  'fleet.goLive.field.restoredFields': 'حقول أُعيدت إلى صفوف الدفتر كما عدّلها المستخدمون، حسب الحقل',
+  'fleet.goLive.field.yearTicksRestored': 'مخالفات أُعيد تحصيلها من علامة «تم التحصيل» على سنة السيارة',
   'fleet.goLive.field.deletedAgain': 'صفوف حذفها مستخدم من 24 سبتمبر فحُذفت مرة أخرى',
   'fleet.goLive.field.auditEntries': 'ما قُرئ من سجل التعديلات',
   'fleet.goLive.field.noTwin': 'مخالفات عُدّلت ولم يوجد مقابلها في الدفتر',
@@ -29906,8 +29542,7 @@ const ar: Record<string, string> = {
   'fleet.goLive.field.correctedAlready': 'قراءات لم تعد بالقيمة المكتوبة — تُركت كما هي',
   'fleet.goLive.field.reopened': 'قراءات أُعيدت مفتوحة',
   'fleet.goLive.field.closedAgainstOpen': 'قراءات أُعيدت وأُغلقت على القراءة المفتوحة',
-  'fleet.goLive.field.stillParked':
-    'قراءات لم تُعد لوجود قراءة مفتوحة أخرى — قراءات السيارة من 16 سبتمبر',
+  'fleet.goLive.field.stillParked': 'قراءات لم تُعد لوجود قراءة مفتوحة أخرى — قراءات السيارة من 16 سبتمبر',
   'fleet.roster.unsaved': 'تغييرات غير محفوظة',
   'fleet.roster.clearSlot': 'إزالة من هذه الخانة',
   'fleet.roster.inWorkshopNoDrop': 'في الورشة — غير قابلة للتعيين',
@@ -29979,7 +29614,8 @@ const ar: Record<string, string> = {
   'fleet.accidents.edit': 'تعديل الحادث',
   'fleet.accidents.vehiclePlaceholder': 'اكتب الكود أو اختر…',
   'fleet.accidents.vehicleHint': 'اكتب الكود أو اختر من القائمة — كل السيارات',
-  'fleet.accidents.formHint': 'سجّل بيانات الحادث ومبالغه كما وقعت، ويُحسب المتبقي تلقائياً.',
+  'fleet.accidents.formHint':
+    'سجّل بيانات الحادث ومبالغه كما وقعت، ويُحسب المتبقي تلقائياً.',
   'fleet.accidents.created': 'تم تسجيل الحادث',
   'fleet.accidents.updated': 'تم تعديل الحادث',
   'fleet.accidents.fields.occurredAt': 'تاريخ الحادث',
@@ -30013,8 +29649,7 @@ const ar: Record<string, string> = {
   'fleet.accidents.transfer.title': 'أخذ مبلغ من متبقي سيارة أخرى (اختياري)',
   'fleet.accidents.transfer.fromVehicle': 'كود السيارة المأخوذ منها',
   'fleet.accidents.transfer.amount': 'المبلغ المأخوذ',
-  'fleet.accidents.transfer.pickOrder':
-    'يُؤخذ أولاً من السيارات التي تختارها بترتيب اختيارها، ثم يُكمل النظام من غيرها',
+  'fleet.accidents.transfer.pickOrder': 'يُؤخذ أولاً من السيارات التي تختارها بترتيب اختيارها، ثم يُكمل النظام من غيرها',
   'fleet.accidents.transfer.amountAuto': 'يُحسب تلقائياً ولا يُكتب يدوياً',
   'fleet.accidents.transfer.before': 'المتبقي على هذا الحادث قبل الأخذ:',
   'fleet.accidents.transfer.after': 'المتبقي على هذا الحادث بعد الأخذ:',
@@ -30042,8 +29677,7 @@ const ar: Record<string, string> = {
   'fleet.accidents.log.totalPaidTo': 'إجمالي ما تم الدفع له',
   'fleet.accidents.log.remove': 'حذف التحويل',
   'fleet.accidents.log.removeTitle': 'حذف هذا التحويل؟',
-  'fleet.accidents.log.removeBody':
-    'يعود مبلغ {{amount}} إلى المكان الذي أُخذ منه (السيارة {{code}})، ويُحذف التحويل من السجل.',
+  'fleet.accidents.log.removeBody': 'يعود مبلغ {{amount}} إلى المكان الذي أُخذ منه (السيارة {{code}})، ويُحذف التحويل من السجل.',
   'fleet.accidents.log.removed': 'تم حذف التحويل',
   'fleet.accidents.fields.notes': 'ملاحظات',
   'fleet.accidents.searchCode': 'كود',
@@ -30066,20 +29700,15 @@ const ar: Record<string, string> = {
   'fleet.accidents.transfer.auto': 'اختيار تلقائي',
   'fleet.accidents.transfer.unneeded': 'لم يُحتج إليها',
   'fleet.accidents.transfer.overLimit': 'بعد حد {{max}} سيارة',
-  'fleet.accidents.transfer.planNote':
-    'يُكمل النظام بالسيارات الأقل متبقياً أولاً حتى تصبح صفراً، ويمكنك إلغاء تحديد أي سيارة قبل الحفظ.',
+  'fleet.accidents.transfer.planNote': 'يُكمل النظام بالسيارات الأقل متبقياً أولاً حتى تصبح صفراً، ويمكنك إلغاء تحديد أي سيارة قبل الحفظ.',
   'fleet.accidents.transfer.planNoteManual': 'يمكنك إلغاء تحديد أي سيارة قبل الحفظ.',
-  'fleet.accidents.transfer.shortAll':
-    'يُؤخذ كل المتاح في السيارات ({{available}})، ويبقى على هذا الحادث {{after}}',
-  'fleet.accidents.transfer.shortSelected':
-    'يُؤخذ كل المتاح في السيارات المحددة ({{available}})، ويبقى على هذا الحادث {{after}}',
-  'fleet.accidents.transfer.shortLimit':
-    'يُؤخذ من {{max}} سيارة على الأكثر في المرة الواحدة ({{available}})، ويبقى على هذا الحادث {{after}}',
+  'fleet.accidents.transfer.shortAll': 'يُؤخذ كل المتاح في السيارات ({{available}})، ويبقى على هذا الحادث {{after}}',
+  'fleet.accidents.transfer.shortSelected': 'يُؤخذ كل المتاح في السيارات المحددة ({{available}})، ويبقى على هذا الحادث {{after}}',
+  'fleet.accidents.transfer.shortLimit': 'يُؤخذ من {{max}} سيارة على الأكثر في المرة الواحدة ({{available}})، ويبقى على هذا الحادث {{after}}',
   'fleet.accidents.transfer.overDeficit': 'لا يمكن أخذ أكثر من سالب هذا الحادث ({{max}})',
   'fleet.accidents.transfer.zero': 'اكتب مبلغاً أكبر من صفر، أو اتركه فارغاً',
   'fleet.accidents.transfer.nothingToTake': 'لا توجد سيارة محددة بها متبقٍ يُؤخذ منه',
-  'fleet.accidents.transfer.refusedShort':
-    'لم يعد في السيارات المحددة ما يكفي: المتاح فيها الآن {{available}}، والمطلوب {{amount}}. حُدّثت الأرقام، فراجعها ثم احفظ مرة أخرى.',
+  'fleet.accidents.transfer.refusedShort': 'لم يعد في السيارات المحددة ما يكفي: المتاح فيها الآن {{available}}، والمطلوب {{amount}}. حُدّثت الأرقام، فراجعها ثم احفظ مرة أخرى.',
   'fleet.accidents.refusedLine': '{{field}}: {{reason}}',
 
   // Fleet — violations + grievances (FW-9)
@@ -30095,8 +29724,7 @@ const ar: Record<string, string> = {
   'fleet.violations.driverTitle': 'مخالفات يتحملها السائقين',
   'fleet.violations.unknownDriver': 'مجهول',
   'fleet.violations.useCompanyCars': 'الشركة ({{count}})',
-  'fleet.violations.useCompanyCarsHint':
-    'تصفية هذا الجدول بالسيارات المختارة في مخالفات تتحملها الشركة',
+  'fleet.violations.useCompanyCarsHint': 'تصفية هذا الجدول بالسيارات المختارة في مخالفات تتحملها الشركة',
   'fleet.violations.allYears': 'كل السنوات',
   'fleet.violations.allTypes': 'كل الأنواع',
   'fleet.violations.allVehicles': 'كل السيارات',
@@ -30151,11 +29779,15 @@ const ar: Record<string, string> = {
   'fleet.violations.report.preparing': 'جارٍ تجهيز التقرير…',
   'fleet.violations.report.filterChanged':
     'تغيّرت الفلاتر أو ترتيب الجدول أثناء تجهيز التقرير، فلم يُصدَر. يُرجى إعادة المحاولة.',
-  'fleet.export.excel': 'تحميل ملف إكسيل (كل ما أظهره الفلتر)',
-  'fleet.violations.returnToOwnYear': 'أعِد المخالفة إلى سنتها',
-  'fleet.violations.returnToCar': 'أعِد المخالفة إلى السيارة {{code}} وإلى سنتها',
+  'fleet.export.excel':
+    'تحميل ملف إكسيل (كل ما أظهره الفلتر)',
+  'fleet.violations.returnToOwnYear':
+    'أعِد المخالفة إلى سنتها',
+  'fleet.violations.returnToCar':
+    'أعِد المخالفة إلى السيارة {{code}} وإلى سنتها',
   'fleet.violations.returnedToOwnYear': 'رجعت لسنتها',
-  'fleet.violations.movedToYear': 'نُقلت {{count}} مخالفة إلى {{code}} — {{year}}',
+  'fleet.violations.movedToYear':
+    'نُقلت {{count}} مخالفة إلى {{code}} — {{year}}',
   'fleet.violations.collectYear': 'تحصيل مخالفات {{code}} لسنة {{year}}',
   'fleet.violations.collectedOf': 'تم تحصيل {{collected}} من {{total}}',
   'fleet.violations.collect': 'تحصيل المخالفة',
@@ -30171,7 +29803,8 @@ const ar: Record<string, string> = {
   'fleet.violations.pickVehicleFirst': 'اختر كود السيارة أولاً — الدفعة تُسجَّل على سيارة واحدة.',
   'fleet.violations.columns.settledState': 'الحالة',
   'fleet.violations.settled': 'محصَّلة',
-  'fleet.violations.outstanding': 'قائمة',
+  'fleet.violations.outstanding':
+    'قائمة',
   'fleet.violations.enteredEmpty': 'اكتب عدد المخالفات فوق ويفتح كارت لكل واحدة.',
   'fleet.violations.enteredCount': '{{count}} للتسجيل',
   'common.print': 'طباعة',
@@ -30266,7 +29899,8 @@ const ar: Record<string, string> = {
   'fleet.catalogs.fields.nameAr': 'الاسم (عربي)',
   'fleet.catalogs.fields.nameEn': 'الاسم (إنجليزي)',
   'fleet.catalogs.fields.countsForAlarm': 'تُحتسب لإنذار الصيانة',
-  'fleet.maintenance.sparePartAdded': 'أُضيفت «{{name}}» إلى قطع الغيار واختيرت.',
+  'fleet.maintenance.sparePartAdded':
+    'أُضيفت «{{name}}» إلى قطع الغيار واختيرت.',
   'fleet.maintenance.workTypeNotCounting':
     'لا يصفّر هذا النوع من العمل عدّاد الصيانة — وسيظل الإنذار يحتسب من الصيانة السابقة له.',
   'fleet.maintenance.inTo': 'تاريخ الدخول حتى',
@@ -30839,8 +30473,7 @@ const ar: Record<string, string> = {
   'it.custody.receipt.loadFailed': 'تعذّر تحميل النسخة الموقّعة.',
   'it.custody.receipt.openNewTab': 'فتح في نافذة جديدة',
   'it.custody.receipt.issue': 'إصدار إيصال',
-  'it.custody.receipt.issueHint':
-    'سُلّمت هذه العهدة قبل العمل بالإيصالات؛ أصدر لها إيصالًا واطبعه.',
+  'it.custody.receipt.issueHint': 'سُلّمت هذه العهدة قبل العمل بالإيصالات؛ أصدر لها إيصالًا واطبعه.',
   'it.custody.transferHint':
     'النقل حركة واحدة تُسجَّل كواقعة واحدة: غيّر المستلِم أو الفرع أو كليهما.',
   'it.custody.disposalMethod': 'الطريقة',
@@ -32516,8 +32149,7 @@ const ar: Record<string, string> = {
   'systemAdmin.roles.quick.group.exceptional': 'الصلاحيات الاستثنائية',
   'systemAdmin.roles.quick.groupHint.manage':
     'الإدارة الكاملة لقائمة أو إعداد كما يسمّيها كل موديول.',
-  'systemAdmin.roles.quick.groupHint.other':
-    'الإغلاق والإرسال والاستلام والتخطيط والإلغاء وما يماثلها.',
+  'systemAdmin.roles.quick.groupHint.other': 'الإغلاق والإرسال والاستلام والتخطيط والإلغاء وما يماثلها.',
   'systemAdmin.roles.quick.groupHint.sensitive':
     'الأجور والطبي والتحريات والأرقام القومية وسجل التدقيق وأسرار الماكينات — خارج العرض والتصدير.',
   'systemAdmin.roles.quick.groupHint.exceptional':
@@ -32619,7 +32251,8 @@ const ar: Record<string, string> = {
     'الإدارة على مستوى الشركة — «الحركة» مثلًا، لا نسخة فرع واحد منها.',
   'systemAdmin.assignments.departmentHome': 'إدارة الحساب نفسه',
   'systemAdmin.assignments.reach': 'المدى',
-  'systemAdmin.assignments.reachHint': 'إلى أي مدى تصل هذه الصلاحية بعد فرع الحساب نفسه.',
+  'systemAdmin.assignments.reachHint':
+    'إلى أي مدى تصل هذه الصلاحية بعد فرع الحساب نفسه.',
   'systemAdmin.assignments.reaches.home': 'فرعه بس',
   'systemAdmin.assignments.reaches.some': 'فروع محددة',
   'systemAdmin.assignments.reaches.all': 'كل الفروع',
@@ -32740,8 +32373,7 @@ const ar: Record<string, string> = {
   'systemAdmin.messaging.sms.portalHint':
     'من بوابة اتصالات: أنشئ قالبًا من نوع API نصه {{script}} تمامًا وبالحروف نفسها، مربوطًا باسم المرسل المعتمد، ثم أنشئ رمزًا (Token) لوكيل (Agent) ببروتوكول REST.',
   'systemAdmin.messaging.sms.enabled': 'تفعيل الرسائل النصية',
-  'systemAdmin.messaging.sms.enabledHint':
-    'عند الإيقاف لا تُرسل أي رسالة نصية، ويظل الاختبار متاحًا.',
+  'systemAdmin.messaging.sms.enabledHint': 'عند الإيقاف لا تُرسل أي رسالة نصية، ويظل الاختبار متاحًا.',
   'systemAdmin.messaging.sms.templateId': 'رقم القالب (Template ID)',
   'systemAdmin.messaging.sms.templateIdHint': 'كما يظهر في بوابة اتصالات.',
   'systemAdmin.messaging.sms.templateIdInvalid': 'أرقام فقط، بحد أقصى 20 رقمًا.',
@@ -32762,8 +32394,7 @@ const ar: Record<string, string> = {
   'systemAdmin.messaging.test.phone': 'رقم الهاتف المحمول',
   'systemAdmin.messaging.test.phoneHint': 'مثل 01012345678 أو +201012345678',
   'systemAdmin.messaging.test.send': 'إرسال رسالة تجريبية',
-  'systemAdmin.messaging.test.saveFirst':
-    'احفظ التغييرات أولًا: الاختبار يستخدم الإعدادات المحفوظة.',
+  'systemAdmin.messaging.test.saveFirst': 'احفظ التغييرات أولًا: الاختبار يستخدم الإعدادات المحفوظة.',
   'systemAdmin.messaging.test.never': 'لم تُرسل أي رسالة تجريبية بعد.',
   'systemAdmin.messaging.test.lastAt': 'آخر تجربة: {{at}}',
   'systemAdmin.messaging.test.sent': 'أُرسلت الرسالة التجريبية.',
@@ -32879,8 +32510,7 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.keys.auth.loginIdentifiers': 'معرّفات الدخول المقبولة',
   'systemAdmin.settings.keys.auth.passkeys.enabled':
     'السماح بالدخول بالبصمة أو الوجه (مفاتيح المرور)',
-  'systemAdmin.settings.keys.auth.offline.enabled':
-    'السماح بالاستخدام دون اتصال على هواتف الموظفين',
+  'systemAdmin.settings.keys.auth.offline.enabled': 'السماح بالاستخدام دون اتصال على هواتف الموظفين',
   'systemAdmin.settings.keys.auth.offline.pilotAccounts': 'حسابات تجربة الاستخدام دون اتصال',
   'systemAdmin.settings.keys.auth.password.minLength': 'الحد الأدنى لطول كلمة المرور (بالأحرف)',
   'systemAdmin.settings.keys.auth.password.requireComplexity': 'اشتراط تعقيد كلمة المرور',
@@ -32919,12 +32549,15 @@ const ar: Record<string, string> = {
     'منع تعيين السائق أو السيارة برخصة منتهية',
   'systemAdmin.settings.keys.fleet.vehicle.defaultBranchName': 'الفرع الافتراضي للسيارات الجديدة',
   'systemAdmin.settings.keys.hr.attendance.absenceNotify': 'إشعار الموظف بتسجيل غيابه',
-  'systemAdmin.settings.keys.hr.attendance.defaultPattern.enabled': 'تطبيق مواعيد العمل الافتراضية',
-  'systemAdmin.settings.keys.hr.attendance.defaultPattern.startTime': 'موعد بداية العمل الافتراضي',
+  'systemAdmin.settings.keys.hr.attendance.defaultPattern.enabled':
+    'تطبيق مواعيد العمل الافتراضية',
+  'systemAdmin.settings.keys.hr.attendance.defaultPattern.startTime':
+    'موعد بداية العمل الافتراضي',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.endTime': 'موعد نهاية العمل الافتراضي',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.breakMinutes':
     'مدة الراحة الافتراضية بالدقائق',
-  'systemAdmin.settings.keys.hr.attendance.defaultPattern.graceInMinutes': 'سماح التأخير بالدقائق',
+  'systemAdmin.settings.keys.hr.attendance.defaultPattern.graceInMinutes':
+    'سماح التأخير بالدقائق',
   'systemAdmin.settings.keys.hr.attendance.defaultPattern.graceOutMinutes':
     'سماح الانصراف المبكر بالدقائق',
   'systemAdmin.settings.keys.hr.attendance.decisionApprovalAfterDays':
@@ -32933,8 +32566,10 @@ const ar: Record<string, string> = {
     'أقصى عمر للبصمة المقبولة عند الاستيراد',
   'systemAdmin.settings.keys.hr.attendance.minPunchGapMinutes':
     'الدقائق التي تُحتسب خلالها بصمتان كبصمة واحدة',
-  'systemAdmin.settings.keys.hr.attendance.countAbsence': 'تسجيل يوم العمل بدون بصمة كغياب',
-  'systemAdmin.settings.keys.hr.attendance.departmentHours': 'ساعات العمل لكل إدارة',
+  'systemAdmin.settings.keys.hr.attendance.countAbsence':
+    'تسجيل يوم العمل بدون بصمة كغياب',
+  'systemAdmin.settings.keys.hr.attendance.departmentHours':
+    'ساعات العمل لكل إدارة',
   'systemAdmin.settings.keys.hr.attendance.decisionWeeklyReviewThreshold':
     'عدد التعديلات الأسبوعية قبل تمييزها للمراجعة',
   'systemAdmin.settings.keys.hr.attendance.autoComputeHour': 'ساعة الاحتساب الليلي للحضور (0–23)',
@@ -33442,13 +33077,11 @@ const ar: Record<string, string> = {
   'operations.delivered.dayMoved':
     'انتقلت الشاشة إلى تسليمات اليوم. تسليمات يوم {{day}} تجدها باختياره في «يوم التسليم».',
   'operations.nav.shipmentsHistory': 'سجل الشحنات',
-  'operations.cards.shipmentsHistory':
-    'كل الشحنات خلال مدة من الأيام — اليوم التشغيلي من تاريخ إلى تاريخ',
+  'operations.cards.shipmentsHistory': 'كل الشحنات خلال مدة من الأيام — اليوم التشغيلي من تاريخ إلى تاريخ',
   'operations.history.from': 'من',
   'operations.history.to': 'إلى',
   'operations.history.empty': 'لا توجد شحنات في هذه المدة',
-  'operations.history.rangeOrder':
-    'تاريخ البداية بعد تاريخ النهاية — اختر تاريخ «من» يسبق تاريخ «إلى» أو يساويه.',
+  'operations.history.rangeOrder': 'تاريخ البداية بعد تاريخ النهاية — اختر تاريخ «من» يسبق تاريخ «إلى» أو يساويه.',
   'operations.history.rangeTooLong': 'المدة أطول من {{max}} يومًا — ضيِّق المدة.',
   'operations.history.tooLarge': 'تحتوي المدة على أكثر من {{max}} شحنة — ضيِّق المدة لعرضها.',
   'operations.dailyOps.title': 'العمليات اليومية',
@@ -33485,11 +33118,9 @@ const ar: Record<string, string> = {
   'operations.board.stage.inVault': 'بالخزينة',
   'operations.board.stage.dispatched': 'خرجت للتسليم',
   'operations.board.stage.completed': 'تم التسليم',
-  'operations.board.stageHint.awaitingPickup':
-    'لم يؤكد قائد الطاقم ولا العمليات استلامها من البنك بعد',
+  'operations.board.stageHint.awaitingPickup': 'لم يؤكد قائد الطاقم ولا العمليات استلامها من البنك بعد',
   'operations.board.stageHint.withCaptain': 'استلمها قائد الطاقم من البنك، وتنتظر استلام الخزينة',
-  'operations.board.stageHint.withOperations':
-    'أكّدت العمليات استلامها من البنك، وتنتظر استلام الخزينة',
+  'operations.board.stageHint.withOperations': 'أكّدت العمليات استلامها من البنك، وتنتظر استلام الخزينة',
   // الجولة 10 — المحصنة التي استلمتها الخزينة مقفلة: لا تعديل ولا حذف ولا صورة.
   'operations.board.locked': 'مقفلة — استلمتها الخزينة، فلم يعد تعديلها أو حذفها ممكنًا',
   'operations.board.select': 'تحديد',
@@ -33501,8 +33132,7 @@ const ar: Record<string, string> = {
   'operations.board.card.crewTitle': 'المعيّنون على هذه السيارة',
   'operations.board.card.drivers': 'السائقون',
   'operations.board.vehicleCode': 'كود السيارة',
-  'operations.board.figures.otherCurrenciesSubtitle':
-    'كل العملات عدا الجنيه المصري والدولار، في الشحنات المعروضة',
+  'operations.board.figures.otherCurrenciesSubtitle': 'كل العملات عدا الجنيه المصري والدولار، في الشحنات المعروضة',
   'operations.board.figures.otherCurrenciesTotal': 'إجمالي العملات الأخرى',
   'operations.board.figures.currencyCount.one': 'عملة واحدة',
   'operations.board.figures.currencyCount.two': 'عملتان',
@@ -33523,8 +33153,7 @@ const ar: Record<string, string> = {
   'operations.shipment.receiptImage.uploaded': 'تم رفع صورة الإيصال',
   'operations.shipment.receiptImage.deleted': 'تم حذف صورة الإيصال',
   'operations.shipment.receiptImage.deleteTitle': 'حذف صورة الإيصال؟',
-  'operations.shipment.receiptImage.deleteBody':
-    'ستُحذف الصورة من هذه الشحنة، وتبقى الشحنة كما هي.',
+  'operations.shipment.receiptImage.deleteBody': 'ستُحذف الصورة من هذه الشحنة، وتبقى الشحنة كما هي.',
   'operations.shipment.receiptImage.loadFailed': 'تعذّر تحميل الصورة.',
   'operations.shipment.add': 'إضافة شحنة',
   'operations.shipment.edit': 'تعديل شحنة',
@@ -33562,11 +33191,9 @@ const ar: Record<string, string> = {
     'لا توجد تشغيلة مخطَّطة لهذا الفرع في تاريخ التحصيل هذا بعد — سجّل الشحنة الآن وعيّنها من لوحة التشغيلة.',
   'operations.shipment.collectionDate': 'تاريخ التحصيل',
   'operations.shipment.deliveryDate': 'تاريخ التسليم',
-  'operations.shipment.deliveryDateHint':
-    'يوم الخروج للتسليم — اليوم التالي للاستلام ما لم يُغيَّر.',
+  'operations.shipment.deliveryDateHint': 'يوم الخروج للتسليم — اليوم التالي للاستلام ما لم يُغيَّر.',
   'operations.shipment.notes': 'ملاحظات',
-  'operations.shipment.form.subtitle':
-    'البنك المُحاسَب، ومن أين تُستلم الأموال وإلى أين تُسلَّم، ومن يحملها',
+  'operations.shipment.form.subtitle': 'البنك المُحاسَب، ومن أين تُستلم الأموال وإلى أين تُسلَّم، ومن يحملها',
   'operations.shipment.form.mainBank': 'البنك الرئيسي',
   'operations.shipment.form.mainBankHint': 'البنك الذي تُحاسَب عليه الشحنة',
   'operations.shipment.form.pickBank': 'اختر البنك',
@@ -33589,8 +33216,7 @@ const ar: Record<string, string> = {
     'اختيار السيارة يجيب قائدها، واختيار القائد يجيب سيارته — من تشغيلة يوم الشحنة.',
   'operations.shipment.form.crewHeld': 'القائد: {{captain}} — السيارة: {{vehicle}}',
   'operations.shipment.form.crewNotOnEdit': 'لم يُعيَّن طاقم لهذه الشحنة بعد.',
-  'operations.shipment.form.crewElsewhere':
-    'يُعيَّن طاقم الشحنة المحفوظة من شاشة التوزيع، لا من هذا النموذج.',
+  'operations.shipment.form.crewElsewhere': 'يُعيَّن طاقم الشحنة المحفوظة من شاشة التوزيع، لا من هذا النموذج.',
   'operations.shipment.form.crewNoAccess': 'تعيين الطاقم يحتاج صلاحية عرض التشغيلة.',
   'operations.shipment.errors.branchBank': 'فرع الوجهة لا يتبع البنك المختار.',
   'operations.shipment.errors.unknownBranch': 'أحد الفروع لم يعد موجودًا أو أصبح موقوفًا.',
@@ -33598,16 +33224,14 @@ const ar: Record<string, string> = {
   'operations.shipment.errors.unknownCurrency': 'إحدى العملات لم تعد موجودة أو أصبحت موقوفة.',
   'operations.shipment.errors.crewDay': 'هذه السيارة ليست على تشغيلة يوم الشحنة.',
   'operations.shipment.errors.crewCaptain': 'هذا القائد ليس على السيارة المختارة في هذا اليوم.',
-  'operations.shipment.errors.stale':
-    'قام شخص آخر بحفظ هذه الشحنة بعد أن فتحتها. أغلقها وافتحها من جديد.',
+  'operations.shipment.errors.stale': 'قام شخص آخر بحفظ هذه الشحنة بعد أن فتحتها. أغلقها وافتحها من جديد.',
   'operations.shipment.errors.dateInPast':
     'لا يمكن تسجيل الشحنة بتاريخ يوم مضى — اختر اليوم أو يومًا بعده.',
   'operations.shipment.errors.dateBeforeOriginal':
     'لا يمكن تقديم تاريخ الشحنة عن اليوم الذي كانت عليه — أبقِه كما هو أو اختر يومًا بعده.',
   'operations.shipment.errors.deliveryBeforeCollection':
     'لا يمكن أن يسبق تاريخ التسليم تاريخ الاستلام — اختر اليوم نفسه أو يومًا بعده.',
-  'operations.shipment.errors.locked':
-    'استلمت الخزينة هذه الشحنة بعد فتحها، فلم يعد تعديلها ممكنًا.',
+  'operations.shipment.errors.locked': 'استلمت الخزينة هذه الشحنة بعد فتحها، فلم يعد تعديلها ممكنًا.',
   'operations.shipment.errors.legStarted':
     'بدأ قائدها هذا التسليم من التطبيق، فلم يعد نقل تاريخ تسليمها إلى يوم آخر أو حذفه ممكنًا.',
   // «هيكون فى سجل بالاكشنز اللى حصلت على الشحنة» — سجل الإجراءات، على الشاشتين.
@@ -33681,8 +33305,7 @@ const ar: Record<string, string> = {
   'operations.distribution.switchCaptain': 'تحويلها إلى {{name}}',
   'operations.distribution.moveTo': 'نقل إلى…',
   'operations.distribution.remove': 'إزالة من السيارة',
-  'operations.distribution.autoNone':
-    'لا توجد محصنة بلا سيارة يطابق منطقتها اتجاه سيارة واحدة فقط.',
+  'operations.distribution.autoNone': 'لا توجد محصنة بلا سيارة يطابق منطقتها اتجاه سيارة واحدة فقط.',
   'operations.distribution.autoDone.one': 'اقتُرحت محصنة واحدة حسب الاتجاه — راجعها ثم احفظ.',
   'operations.distribution.autoDone.two': 'اقتُرحت محصنتان حسب الاتجاه — راجعهما ثم احفظ.',
   'operations.distribution.autoDone.few': 'اقتُرحت {{count}} محصنات حسب الاتجاه — راجعها ثم احفظ.',
@@ -33767,8 +33390,7 @@ const ar: Record<string, string> = {
   'operations.distribution.packagesUnknown':
     'تعدّ الخزينة العبوات عند استلامها، وتُعرض لمن يملك صلاحية عرض الخزينة.',
   'operations.distribution.packagesPending': 'جارٍ قراءة أعداد العبوات من الخزينة…',
-  'operations.distribution.packagesFailed':
-    'تعذّرت قراءة أعداد العبوات من الخزينة — أعد تحميل الصفحة.',
+  'operations.distribution.packagesFailed': 'تعذّرت قراءة أعداد العبوات من الخزينة — أعد تحميل الصفحة.',
   'operations.distribution.card.from': 'من',
   'operations.distribution.card.to': 'إلى',
   'operations.distribution.card.deliveryDay': 'يوم التسليم',
@@ -34098,7 +33720,8 @@ const ar: Record<string, string> = {
   'operations.crew.requirements.save': 'حفظ ({{count}})',
   'operations.crew.requirements.discard': 'تراجع',
   'operations.crew.requirements.pendingCell': 'تغيير لم يُحفظ بعد',
-  'operations.crew.requirements.fromRegister': 'من سجل رخص السلاح، لا يُسجل هنا',
+  'operations.crew.requirements.fromRegister':
+    'من سجل رخص السلاح، لا يُسجل هنا',
   'operations.crew.requirements.readOnly': 'للاطلاع فقط — تعديل المؤشرات يتطلب صلاحية تخطيط الطاقم',
   'operations.crew.requirements.rowNotSaved': 'لم يُحفظ هذا الصف: {{reason}}',
   'operations.crew.requirements.saved.one': 'حُفظت تعديلات فرد واحد.',
@@ -34156,8 +33779,7 @@ const ar: Record<string, string> = {
   'operations.crewPlan.title': 'لوحة التشغيلة',
   'operations.crewPlan.fileStem': 'لوحة-التشغيلة',
   'operations.crewPlan.day': 'يوم التشغيلة',
-  'operations.crewPlan.viewOnly':
-    'يمكنك الاطلاع على التشغيلة؛ أما التوزيع فيحتاج صلاحية تخطيط الطاقم.',
+  'operations.crewPlan.viewOnly': 'يمكنك الاطلاع على التشغيلة؛ أما التوزيع فيحتاج صلاحية تخطيط الطاقم.',
   'operations.crewPlan.viewOnlyMark': 'للعرض فقط',
   // Round 32 — «لما بجيب السجل فى لوحة التشغيل بيخلى اعدل وانا عاوزها اظهار فقط».
   'operations.crewPlan.record.title': 'سجل يوم {{day}} — للعرض فقط، لا يمكن التعديل',
@@ -34233,8 +33855,7 @@ const ar: Record<string, string> = {
   // §20، المراجعة البند 4: لا تأخذه خانة جديدة، فلا يُقترح نقله.
   'operations.crewPlan.wrongSlot.held.noRole':
     'غير مُعلَّم «قائد» ولا «أخصائي» في «كشف الأطقم» — بقي في هذه الخانة من قبل. أخرِجه، أو علِّمه في الكشف.',
-  'operations.crewPlan.refused.notCaptain':
-    '{{name}} ليس قائدًا — أخرِجه من خانة القائد في هذا الصف.',
+  'operations.crewPlan.refused.notCaptain': '{{name}} ليس قائدًا — أخرِجه من خانة القائد في هذا الصف.',
   'operations.crewPlan.refused.notSpecialist':
     '{{name}} ليس أخصائيًا — أخرِجه من خانة الأخصائي في هذا الصف.',
   'operations.crewPlan.refused.slot': 'على هذا الصف من يجلس في خانة لا تناسبه.',
@@ -34284,8 +33905,7 @@ const ar: Record<string, string> = {
     'موقوف في البيانات المرجعية — يبقى على هذا الصف، ولا يُختار لصف جديد',
   'operations.crewPlan.type.empty':
     'لا توجد أنواع مفعّلة — أضِفها من «أنواع التشغيل» في البيانات المرجعية.',
-  'operations.crewPlan.refused.type':
-    'لم يعد هذا النوع مفعّلًا في البيانات المرجعية — اختر نوعًا آخر.',
+  'operations.crewPlan.refused.type': 'لم يعد هذا النوع مفعّلًا في البيانات المرجعية — اختر نوعًا آخر.',
   'operations.crewPlan.direction.empty': 'اكتب الاتجاه',
   'operations.crewPlan.direction.useTyped': 'استخدام «{{text}}» اتجاهًا',
   'operations.crewPlan.direction.handTyped':
@@ -34325,7 +33945,8 @@ const ar: Record<string, string> = {
   'operations.crewPlan.colour.none': 'بدون لون',
   'operations.crewPlan.colour.auto': 'لون النوع',
   'operations.crewPlan.colour.autoOf': 'لون النوع ({{colour}})',
-  'operations.crewPlan.colour.autoHint': 'يأخذ الصف لون نوعه تلقائيًا، واللون المختار هنا يحل محله',
+  'operations.crewPlan.colour.autoHint':
+    'يأخذ الصف لون نوعه تلقائيًا، واللون المختار هنا يحل محله',
   'operations.crewPlan.colour.noneHint':
     'يظهر الصف بلا لون ولو كان لنوعه لون، ويعيده «لون النوع» إلى لون نوعه',
   'operations.crewPlan.colour.noType': 'لا نوع للصف',
@@ -34666,8 +34287,7 @@ const ar: Record<string, string> = {
   'operations.secured.receive.print.title': 'إيصال استلام محصنة',
   'operations.secured.receive.print.titleDraft': 'إيصال استلام محصنة — مسودة',
   'operations.secured.receive.print.department': 'الخزينة',
-  'operations.secured.receive.print.draftNote':
-    'مسودة — لم تُستلم بعد؛ طُبعت من النموذج قبل «استلام».',
+  'operations.secured.receive.print.draftNote': 'مسودة — لم تُستلم بعد؛ طُبعت من النموذج قبل «استلام».',
   'operations.secured.receive.print.takenNote': 'استُلمت في {{at}} — المستلم: {{name}}',
   'operations.secured.receive.print.item': 'البيان',
   'operations.secured.receive.print.value': 'القيمة',
@@ -34685,7 +34305,8 @@ const ar: Record<string, string> = {
   'operations.secured.dispatch.done': 'تم صرف {{count}} شحنة',
   'operations.secured.dispatch.empty': 'لا توجد محصنات بالخزينة للتسليم في هذا اليوم',
   'operations.secured.dispatch.emptyAll': 'لا توجد محصنات بالخزينة',
-  'operations.secured.dispatch.tooLarge': 'بالخزينة أكثر من {{max}} محصنة — اختر يوم تسليم لعرضها.',
+  'operations.secured.dispatch.tooLarge':
+    'بالخزينة أكثر من {{max}} محصنة — اختر يوم تسليم لعرضها.',
   'operations.secured.dispatch.overdue': 'متأخرة',
   'operations.secured.dispatch.dueToday': 'تسليمها اليوم',
   'operations.secured.dispatch.inVaultSince': 'منذ {{at}}',
@@ -34830,8 +34451,7 @@ const ar: Record<string, string> = {
   'operations.reportExport.item': 'البيان',
   'operations.reportExport.amount': 'المبلغ',
   'operations.reportExport.empty': 'لا توجد بيانات مطابقة.',
-  'operations.reportExport.popupBlocked':
-    'منع المتصفح نافذة الطباعة — اسمح بالنوافذ المنبثقة لهذا الموقع.',
+  'operations.reportExport.popupBlocked': 'منع المتصفح نافذة الطباعة — اسمح بالنوافذ المنبثقة لهذا الموقع.',
   'operations.vaultHistory.title': 'سجل الخزينة',
   'operations.vaultHistory.held': 'تقرير الخزينة — الموجود الآن',
   'operations.vaultHistory.heldAsOf': 'حتى {{at}}',
@@ -34958,8 +34578,7 @@ const ar: Record<string, string> = {
   'operations.bankDashboard.chart.rest': 'باقي الفروع ({{count}})',
   'operations.bankDashboard.chart.noneEgp': 'لا توجد مبالغ بالجنيه المصري في هذه الفترة',
   'operations.bankDashboard.chart.noneCount': 'لا توجد محصنات في هذه الفترة',
-  'operations.bankDashboard.chart.bar':
-    '{{label}} — عدد المحصنات {{count}} · المصري {{egp}} · الدولار {{usd}}',
+  'operations.bankDashboard.chart.bar': '{{label}} — عدد المحصنات {{count}} · المصري {{egp}} · الدولار {{usd}}',
   'operations.attendance.title': 'حضور الطاقم',
   'operations.attendance.subtitle': 'حضور طاقم العمليات لليوم، كما سجّلته الموارد البشرية.',
   'operations.attendance.nonGatingNotice':
@@ -35514,12 +35133,10 @@ const ar: Record<string, string> = {
   'hr.applicantFolders.registered': 'سُجِّل في {{date}}',
   'hr.applicantFolders.cardTitle': 'بطاقة الرقم القومي',
   'hr.applicantFolders.otherFiles': 'ملفات أخرى ({{n}})',
-  'hr.applicantFolders.noOtherFiles':
-    'لا توجد ملفات أخرى بعد. تظهر هنا المرفقات والمستندات المقدَّمة.',
+  'hr.applicantFolders.noOtherFiles': 'لا توجد ملفات أخرى بعد. تظهر هنا المرفقات والمستندات المقدَّمة.',
   'hr.applicantFolders.notOnFile': 'غير محفوظة',
   'applicantFile.title': 'ملف المتقدّم',
-  'applicantFile.hint':
-    'اضغط على أي صورة لفتحها بالحجم الكامل. إذا كانت الصورة غير واضحة فاستبدلها بصورة أوضح، وتُحفظ النسخة القديمة إصدارًا سابقًا.',
+  'applicantFile.hint': 'اضغط على أي صورة لفتحها بالحجم الكامل. إذا كانت الصورة غير واضحة فاستبدلها بصورة أوضح، وتُحفظ النسخة القديمة إصدارًا سابقًا.',
   'applicantFile.missing': 'لم تُقدَّم بعد',
   'applicantFile.openFolder': 'فتح ملف المتقدّم',
   'applicantFile.addFile': 'إضافة ملف',
@@ -35583,7 +35200,8 @@ const ar: Record<string, string> = {
   'hr.applicantFolders.withdrawn': 'تم سحب الطلب',
   'hr.applicantFolders.withdrawnMany': 'تم سحب {{n}} طلبات',
   'hr.applicantFolders.withdrawReasons.candidateWithdrew': 'انسحب المتقدم من التقديم',
-  'hr.applicantFolders.withdrawReasons.candidateAskedToRemove': 'طلب المتقدم حذف مستنداته',
+  'hr.applicantFolders.withdrawReasons.candidateAskedToRemove':
+    'طلب المتقدم حذف مستنداته',
   'hr.applicantFolders.withdrawReasons.unreachable': 'تعذّر الوصول إلى المتقدم',
   'hr.applicantFolders.withdrawReasons.notSuitable': 'المتقدم غير مطابق لشروط الوظيفة',
   'hr.applicantFolders.withdrawReasons.positionClosed': 'أُغلقت الوظيفة المتقدَّم إليها',
@@ -35593,7 +35211,8 @@ const ar: Record<string, string> = {
   'hr.applicantFolders.deletedMany': 'تم حذف {{n}} مجلدات',
   'hr.applicantFolders.deleteFailed': 'تعذّر حذف المجلد.',
   'hr.applicantFolders.deleteRefused': 'تم الإبقاء على {{n}} مجلدات: {{names}}',
-  'hr.applicantFolders.blocked.hired': 'تم تعيين هذا المتقدم، ومجلده سجل محفوظ لا يجوز حذفه.',
+  'hr.applicantFolders.blocked.hired':
+    'تم تعيين هذا المتقدم، ومجلده سجل محفوظ لا يجوز حذفه.',
   'hr.applicantFolders.blocked.employed':
     'أُنشئ سجل موظف من هذا المتقدم، ولا تزال بطاقته تُقرأ من هذا المجلد.',
   'hr.applicantFolders.blocked.acceptedOffer':
@@ -35606,11 +35225,9 @@ const ar: Record<string, string> = {
   'hr.applicantDocuments.settled': 'اكتمل',
   'hr.applicantDocuments.cardFix.open': 'إصلاح صور البطاقات',
   'hr.applicantDocuments.cardFix.title': 'إصلاح صور بطاقات الرقم القومي جميعها',
-  'hr.applicantDocuments.cardFix.intro':
-    'يُعثر على كل صورة بطاقة محفوظة من خلال تصميمها المطبوع، ثم تُقص كاملة وتُدار إلى الوضع الصحيح. تبقى الصورة كما رُفعت نسخةً أولى، ويمكن استعادتها من سجل البطاقة. تُتخطّى البطاقات التي أُصلحت من قبل، لذا فإن إعادة التشغيل آمنة.',
+  'hr.applicantDocuments.cardFix.intro': 'يُعثر على كل صورة بطاقة محفوظة من خلال تصميمها المطبوع، ثم تُقص كاملة وتُدار إلى الوضع الصحيح. تبقى الصورة كما رُفعت نسخةً أولى، ويمكن استعادتها من سجل البطاقة. تُتخطّى البطاقات التي أُصلحت من قبل، لذا فإن إعادة التشغيل آمنة.',
   'hr.applicantDocuments.cardFix.cardImages': 'عدد صور البطاقات المحفوظة: {{n}}',
-  'hr.applicantDocuments.cardFix.unavailable':
-    'قارئ البطاقات غير متاح حاليًا، لذا لا يمكن إصلاح أي بطاقة.',
+  'hr.applicantDocuments.cardFix.unavailable': 'قارئ البطاقات غير متاح حاليًا، لذا لا يمكن إصلاح أي بطاقة.',
   'hr.applicantDocuments.cardFix.start': 'بدء',
   'hr.applicantDocuments.cardFix.resume': 'متابعة',
   'hr.applicantDocuments.cardFix.runAgain': 'تشغيل مرة أخرى',
@@ -35620,10 +35237,8 @@ const ar: Record<string, string> = {
   'hr.applicantDocuments.cardFix.status.done': 'اكتمل',
   'hr.applicantDocuments.cardFix.status.stopped': 'متوقف',
   'hr.applicantDocuments.cardFix.stoppedByUser': 'أُوقف يدويًا. يستأنف زر «متابعة» من حيث توقف.',
-  'hr.applicantDocuments.cardFix.readerDown':
-    'توقف لأن قارئ البطاقات لم يعد يستجيب. يمكن المتابعة بعد عودته.',
-  'hr.applicantDocuments.cardFix.readerNotSetUp':
-    'توقف قبل فحص أي بطاقة: خدمة المهام الخلفية غير مربوطة بقارئ البطاقات. يلزم أن يضبط مسؤول النظام الإعداد NATIONAL_ID_OCR_URL على خدمة المهام الخلفية، ثم يمكن المتابعة.',
+  'hr.applicantDocuments.cardFix.readerDown': 'توقف لأن قارئ البطاقات لم يعد يستجيب. يمكن المتابعة بعد عودته.',
+  'hr.applicantDocuments.cardFix.readerNotSetUp': 'توقف قبل فحص أي بطاقة: خدمة المهام الخلفية غير مربوطة بقارئ البطاقات. يلزم أن يضبط مسؤول النظام الإعداد NATIONAL_ID_OCR_URL على خدمة المهام الخلفية، ثم يمكن المتابعة.',
   'hr.applicantDocuments.cardFix.background': 'يعمل في الخلفية، لذا يمكن إغلاق هذه النافذة.',
   'hr.applicantDocuments.cardFix.startedBy': 'بدأه {{name}} في {{at}}',
   'hr.applicantDocuments.cardFix.startFailed': 'تعذّر بدء التشغيل.',
@@ -35795,11 +35410,9 @@ const ar: Record<string, string> = {
   'atm.common.pickLeader': 'اختر القائد…',
   'atm.common.noLeadersHint':
     'لم يُعثر على موظفين للصراف الآلي. اختر إدارتهم من صفحة إعدادات الصراف الآلي.',
-  'atm.common.leadersLoadFailed':
-    'تعذّر تحميل موظفي الصراف الآلي. أغلق النافذة ثم افتحها مرة أخرى.',
+  'atm.common.leadersLoadFailed': 'تعذّر تحميل موظفي الصراف الآلي. أغلق النافذة ثم افتحها مرة أخرى.',
   'atm.common.openStopped': 'توقف الإرسال قبل آخر {{count}} سطر',
-  'atm.common.openStoppedHint':
-    'لم تُرسل وأُعيدت إلى الخانات، فاضغط «{{action}}» مرة أخرى لإرسالها.',
+  'atm.common.openStoppedHint': 'لم تُرسل وأُعيدت إلى الخانات، فاضغط «{{action}}» مرة أخرى لإرسالها.',
   'atm.common.openUncertain': 'لم تتأكد نتيجة {{count}} سطر',
   'atm.common.openUncertainRisk': 'قد يكون بعضها فُتح.',
   'atm.common.openUncertainHint': 'راجع الجدول قبل فتحها مرة أخرى (ليست في الخانات): {{codes}}',
@@ -35964,12 +35577,9 @@ const ar: Record<string, string> = {
   'atm.machineSync.group.invalid': 'سطور ناقصة في الملف',
   'atm.machineSync.group.duplicate': 'مكررة في الملف',
   'atm.machineSync.group.extra': 'على الفرع وليست في الملف',
-  'atm.machineSync.groupHint.add':
-    'غير موجودة في هذا الفرع: تُضاف ببنك الملف واسمه ومنطقته، وتُسجَّل في السجل.',
-  'atm.machineSync.groupHint.reactivate':
-    'مؤرشفة في هذا الفرع: تعود للعمل ببنك الملف واسمه ومنطقته.',
-  'atm.machineSync.groupHint.update':
-    'موجودة في هذا الفرع ببنك أو اسم أو منطقة مختلفة: قيمة الملف تحل محل القيمة المشطوبة.',
+  'atm.machineSync.groupHint.add': 'غير موجودة في هذا الفرع: تُضاف ببنك الملف واسمه ومنطقته، وتُسجَّل في السجل.',
+  'atm.machineSync.groupHint.reactivate': 'مؤرشفة في هذا الفرع: تعود للعمل ببنك الملف واسمه ومنطقته.',
+  'atm.machineSync.groupHint.update': 'موجودة في هذا الفرع ببنك أو اسم أو منطقة مختلفة: قيمة الملف تحل محل القيمة المشطوبة.',
   'atm.machineSync.groupHint.elsewhere':
     'لا تعمل في هذا الفرع، وهي نشطة في فرع آخر أو مفتوحة في سجله، فلا تُضاف ولا تُعاد هنا. انقل بيانات الفرع أولًا، أو تواصل مع مدير النظام.',
   'atm.machineSync.groupHint.invalid': 'لا تُضاف، والسبب مكتوب بجانب كل سطر.',
@@ -35981,16 +35591,14 @@ const ar: Record<string, string> = {
   'atm.machineSync.issue.noBank': 'بدون بنك',
   'atm.machineSync.issue.unknownBank': 'بنك غير موجود في قائمة البنوك',
   'atm.machineSync.issue.archivedBank': 'بنك مؤرشف',
-  'atm.machineSync.error.header':
-    'لا يوجد في الملف سطر بعناوين الأعمدة: البنك والكود واسم الماكينة والمنطقة.',
+  'atm.machineSync.error.header': 'لا يوجد في الملف سطر بعناوين الأعمدة: البنك والكود واسم الماكينة والمنطقة.',
   'atm.machineSync.error.sheet': 'لا توجد في الملف ورقة للقراءة.',
   'atm.machineSync.error.unreadable': 'هذا الملف ليس ملف Excel ‏(.xlsx).',
   'atm.machineSync.error.tooLarge': 'الملف أكبر مما تقرؤه المقارنة.',
   'atm.machineSync.error.changed': 'تغيّر الملف منذ المقارنة. أعد المقارنة.',
   'atm.machineSync.changeFile': 'اختيار ملف آخر',
   'atm.machineSync.repickHint': 'إذا عدّلت الملف بعد اختياره، فاختره مرة أخرى.',
-  'atm.machineSync.skippedCodes':
-    'تغيّرت في أثناء التطبيق على يد مستخدم آخر، فتُركت كما هي: {{codes}}',
+  'atm.machineSync.skippedCodes': 'تغيّرت في أثناء التطبيق على يد مستخدم آخر، فتُركت كما هي: {{codes}}',
   'atm.machineSync.elsewhere.activeElsewhere': 'نشطة في فرع آخر',
   'atm.machineSync.elsewhere.openElsewhere': 'لها فترة مفتوحة في سجل فرع آخر',
   'atm.machineSync.error.planChanged': 'تغيّر الفرع منذ المقارنة، فلم يُطبَّق شيء. أعد المقارنة.',
@@ -36037,7 +35645,8 @@ const ar: Record<string, string> = {
     'ستختفي الماكينة {{code}} من جميع القوائم، ويتحرر كودها للتسجيل من جديد، ويبقى تاريخها كما هو. وإذا أردت إبقاء الكود محجوزًا، فأرشِفها بدلًا من حذفها.',
   'atm.dataEdit.machineAdded': 'تمت إضافة الماكينة.',
   'atm.dataEdit.machineSaved': 'تم حفظ الماكينة.',
-  'atm.dataEdit.codeTaken': 'هذا الكود مسجَّل من قبل.',
+  'atm.dataEdit.codeTaken':
+    'هذا الكود مسجَّل من قبل.',
   'atm.dataEdit.codeIsIdentity': 'الكود هو هوية الماكينة في كل السجلات ولا يمكن تعديله.',
   'atm.dataEdit.isActive': 'نشطة',
   'atm.dataEdit.isActiveHint':
@@ -36050,7 +35659,8 @@ const ar: Record<string, string> = {
   'atm.dataEdit.editArea': 'تعديل المنطقة',
   'atm.dataEdit.labelSaved': 'تم الحفظ.',
   'atm.dataEdit.bulkTitle': 'إضافة / حذف بالجملة',
-  'atm.dataEdit.lineAlignHint': 'اسم في كل سطر، مقابل الكود الذي بجواره.',
+  'atm.dataEdit.lineAlignHint':
+    'اسم في كل سطر، مقابل الكود الذي بجواره.',
   // The four tabs, the spellings' unmapped callout, bilingual areas, and what an add recorded in
   // the register (DEC-35 … DEC-38).
   'atm.dataEdit.tab.bankLabel': 'أسماء البنوك في التشغيل',
@@ -36245,8 +35855,7 @@ const ar: Record<string, string> = {
   'atm.register.form.startDateHint': 'اتركه فارغًا لتسجيل الماكينة دون تاريخ بدء.',
   'atm.register.form.areaRequired': 'المنطقة مطلوبة عند إدخال تاريخ البدء.',
   'atm.register.form.newAreaHint': 'منطقة جديدة — ستُضاف إلى قائمة الفرع.',
-  'atm.register.form.areaExistsPicked':
-    'توجد منطقة بهذا الاسم في هذا الفرع، فوُضعت في خانة المنطقة.',
+  'atm.register.form.areaExistsPicked': 'توجد منطقة بهذا الاسم في هذا الفرع، فوُضعت في خانة المنطقة.',
   'atm.register.form.dataIncompleteHint':
     'أبقِ العلامة حتى تُستكمل بيانات السجل، ثم أزِلها بعد مراجعته.',
   'atm.register.form.operationsNote':
@@ -37928,20 +37537,20 @@ const ar: Record<string, string> = {
   'it.fp.move.otherAlgorithm': 'خوارزمية بصمة مختلفة ({{v}}.0): يجب أن يسجل الشخص بصمته هناك.',
   'it.fp.move.safety':
     'يُنسخ الشخص وبطاقته ورقمه السري وبصماته، ولا يتغير الجهاز القديم. تنتقل البصمات مشفرة وتُحذف من النظام فور وصولها إلى الجهاز الجديد (خلال 24 ساعة على الأكثر).',
-  'it.fp.mv.theirMachine': 'مسجل عليه بالفعل',
-  'it.fp.mv.failedOn': 'تعذر النسخ إلى {{machine}}',
-  'it.fp.mv.startedMany': 'جارٍ نسخ {{name}} إلى {{n}} أجهزة. تابع العملية في سجل النشاط.',
-  'it.fp.mv.submitMany': 'نسخ إلى {{n}} أجهزة',
-  'it.fp.mv.from': 'من',
-  'it.fp.mv.to': 'إلى',
-  'it.fp.mv.nobodyYet': 'اختر الشخص',
-  'it.fp.mv.noMachineYet': 'اختر الأجهزة',
-  'it.fp.mv.nMachines': '{{n}} أجهزة',
-  'it.fp.mv.step2': 'إلى أي الأجهزة',
-  'it.fp.mv.pickMany': 'يمكنك اختيار أكثر من جهاز',
-  'it.fp.mv.machinesN': '{{n}} أجهزة',
-  'it.fp.mv.allBranch': 'تحديد الكل',
-  'it.fp.mv.clearBranch': 'إلغاء التحديد',
+  'it.fp.mv.theirMachine': "مسجل عليه بالفعل",
+  'it.fp.mv.failedOn': "تعذر النسخ إلى {{machine}}",
+  'it.fp.mv.startedMany': "جارٍ نسخ {{name}} إلى {{n}} أجهزة. تابع العملية في سجل النشاط.",
+  'it.fp.mv.submitMany': "نسخ إلى {{n}} أجهزة",
+  'it.fp.mv.from': "من",
+  'it.fp.mv.to': "إلى",
+  'it.fp.mv.nobodyYet': "اختر الشخص",
+  'it.fp.mv.noMachineYet': "اختر الأجهزة",
+  'it.fp.mv.nMachines': "{{n}} أجهزة",
+  'it.fp.mv.step2': "إلى أي الأجهزة",
+  'it.fp.mv.pickMany': "يمكنك اختيار أكثر من جهاز",
+  'it.fp.mv.machinesN': "{{n}} أجهزة",
+  'it.fp.mv.allBranch': "تحديد الكل",
+  'it.fp.mv.clearBranch': "إلغاء التحديد",
   'it.fp.move.submit': 'نسخ',
   'it.fp.move.started': 'بدأ النسخ',
   'it.fp.move.startedHint': 'يجري نقل {{name}} إلى {{machine}}. تابعه في قسم النشاط.',
@@ -37968,8 +37577,7 @@ const ar: Record<string, string> = {
   // ── Leavers check (owner, 2026-12-08) ──
   'it.fp.lv.open': 'فحص من انتهت خدمتهم',
   'it.fp.lv.title': 'فحص من انتهت خدمتهم',
-  'it.fp.lv.lead':
-    'الأشخاص المسجلون على أجهزة البصمة ولم يعودوا على رأس العمل. تُبنى القائمة لحظة الفحص من قائمة الأشخاص على كل جهاز، ومن ملفات الموظفين، ومن سجلات تسجيل الحضور.',
+  'it.fp.lv.lead': 'الأشخاص المسجلون على أجهزة البصمة ولم يعودوا على رأس العمل. تُبنى القائمة لحظة الفحص من قائمة الأشخاص على كل جهاز، ومن ملفات الموظفين، ومن سجلات تسجيل الحضور.',
   'it.fp.lv.checkNow': 'فحص الآن',
   'it.fp.lv.checking': 'جارٍ الفحص…',
   'it.fp.lv.checkedAt': 'تم الفحص في {{at}}',
@@ -37994,8 +37602,7 @@ const ar: Record<string, string> = {
   'it.fp.lv.ofPeople': '{{n}} من {{total}}',
   'it.fp.lv.readAt': 'قُرئت القائمة {{at}}',
   'it.fp.lv.stale': 'قُرئت القائمة {{at}} — أقدم من يوم',
-  'it.fp.lv.staleWarn':
-    'قائمة الأشخاص على {{n}} من الأجهزة أقدم من يوم. يلزم مزامنتها أولاً حتى يمكن الاعتماد على صفوفها.',
+  'it.fp.lv.staleWarn': 'قائمة الأشخاص على {{n}} من الأجهزة أقدم من يوم. يلزم مزامنتها أولاً حتى يمكن الاعتماد على صفوفها.',
   'it.fp.lv.skipped': 'لم تُقرأ:',
   'it.fp.lv.skip.gone': 'لم يعد الخادم يُبلغ عنه',
   'it.fp.lv.skip.neverSynced': 'لم تتم مزامنته قط',
@@ -38021,18 +37628,15 @@ const ar: Record<string, string> = {
   'it.fp.lv.selectAll': 'تحديد كل من انتهت خدمتهم',
   'it.fp.lv.removeSelected': 'حذف المحددين ({{n}})',
   'it.fp.lv.unknownOneByOne': 'يُحدد الشخص غير المعروف واحدًا واحدًا، مع تأكيد خاص به.',
-  'it.fp.lv.recentOneByOne':
-    'تُحدد الخدمة المنتهية حديثًا واحدة واحدة: تاريخ انتهاء خدمة خاطئ يبدو هكذا تمامًا.',
+  'it.fp.lv.recentOneByOne': 'تُحدد الخدمة المنتهية حديثًا واحدة واحدة: تاريخ انتهاء خدمة خاطئ يبدو هكذا تمامًا.',
   'it.fp.lv.noName': 'لا يوجد اسم على الجهاز',
   'it.fp.lv.admin': 'مسؤول على الجهاز',
   'it.fp.lv.admin.go': 'إلغاء صلاحية المسؤول',
   'it.fp.lv.admin.title': 'إلغاء صلاحية المسؤول',
-  'it.fp.lv.admin.body':
-    'سيصبح {{name}} (رقم {{id}}) مستخدمًا عاديًا على {{machine}}، ولن يُحذف أحد الآن.',
+  'it.fp.lv.admin.body': 'سيصبح {{name}} (رقم {{id}}) مستخدمًا عاديًا على {{machine}}، ولن يُحذف أحد الآن.',
   'it.fp.lv.admin.then': 'بعد تأكيد الجهاز يُفتح هذا الصف، ويمكن تحديده للحذف.',
   'it.fp.lv.admin.still': 'يظل الصف مقفلًا بعد ذلك: {{why}}.',
-  'it.fp.lv.admin.only':
-    'هذا هو المسؤول الوحيد على {{machine}}. يلزم تعيين مسؤول آخر من صفحة الجهاز أولًا حتى يظل فتح قائمته ممكنًا.',
+  'it.fp.lv.admin.only': 'هذا هو المسؤول الوحيد على {{machine}}. يلزم تعيين مسؤول آخر من صفحة الجهاز أولًا حتى يظل فتح قائمته ممكنًا.',
   'it.fp.lv.admin.openMachine': 'فتح صفحة الجهاز',
   'it.fp.lv.admin.open': 'جارٍ إلغاء صلاحية المسؤول',
   'it.fp.lv.admin.openHint': 'في انتظار الجهاز',
@@ -38106,17 +37710,14 @@ const ar: Record<string, string> = {
   'it.fp.lv.rm.cancelled': 'أُلغي',
   'it.fp.lv.confirm.title': 'حذف هؤلاء الأشخاص من الأجهزة؟',
   'it.fp.lv.confirm.lead': 'عدد {{n}} من الأشخاص على {{machines}} من الأجهزة.',
-  'it.fp.lv.confirm.backup':
-    'تُقرأ بصمات كل شخص من الجهاز وتُحفظ أولاً. وإذا تعذر ذلك، فلا يُحذف هذا الشخص.',
-  'it.fp.lv.confirm.unknown':
-    'عدد {{n}} منهم أشخاص لم يحددهم أحد. يلزم مراجعة صفوفهم مرة أخرى قبل المتابعة.',
+  'it.fp.lv.confirm.backup': 'تُقرأ بصمات كل شخص من الجهاز وتُحفظ أولاً. وإذا تعذر ذلك، فلا يُحذف هذا الشخص.',
+  'it.fp.lv.confirm.unknown': 'عدد {{n}} منهم أشخاص لم يحددهم أحد. يلزم مراجعة صفوفهم مرة أخرى قبل المتابعة.',
   'it.fp.lv.confirm.queueOffline': 'الانتظار حتى يعود الفرع: {{n}} منهم على خادم فرع غير متصل.',
   'it.fp.lv.confirm.type': 'اكتب {{n}} للتأكيد',
   'it.fp.lv.confirm.go': 'حذف {{n}}',
   'it.fp.lv.drop.title': 'حذف البصمات المحفوظة؟',
   'it.fp.lv.drop.lead': 'الرقم {{id}} على الجهاز — {{who}}، عدد {{n}} من البصمات محفوظة.',
-  'it.fp.lv.drop.warn':
-    'لا يمكن التراجع عن هذا. بعد حذفها لا يمكن إعادة هذا الشخص من هنا، وسيلزم تسجيله على الجهاز من جديد.',
+  'it.fp.lv.drop.warn': 'لا يمكن التراجع عن هذا. بعد حذفها لا يمكن إعادة هذا الشخص من هنا، وسيلزم تسجيله على الجهاز من جديد.',
   'it.fp.lv.drop.go': 'حذفها',
   'it.fp.lv.auto.off': 'الحذف التلقائي: متوقف',
   'it.fp.lv.auto.on': 'الحذف التلقائي: مُشغّل',
@@ -38128,24 +37729,19 @@ const ar: Record<string, string> = {
   'it.fp.lv.auto.settings': 'الحذف التلقائي',
   'it.fp.lv.auto.change': 'تغيير الإعدادات',
   'it.fp.lv.auto.runNow': 'تشغيل تجربة الآن',
-  'it.fp.lv.auto.help':
-    'يبقى متوقفًا حتى تُشغّله، ولا يمس شخصًا غير معروف، ولا سجلاً تجريبيًا، ولا مسؤولاً على الجهاز، ولا من سجّل بصمته حديثًا، ولا من لم تنتهِ خدمته فعلاً.',
+  'it.fp.lv.auto.help': 'يبقى متوقفًا حتى تُشغّله، ولا يمس شخصًا غير معروف، ولا سجلاً تجريبيًا، ولا مسؤولاً على الجهاز، ولا من سجّل بصمته حديثًا، ولا من لم تنتهِ خدمته فعلاً.',
   'it.fp.lv.auto.switch': 'حذف من انتهت خدمتهم من أجهزة البصمة تلقائيًا',
   'it.fp.lv.auto.switchHint': 'متوقف افتراضيًا. يُسجَّل كل تغيير ومن أجراه.',
   'it.fp.lv.auto.dryRun': 'تجربة بدون تنفيذ',
   'it.fp.lv.auto.dryRunHint': 'يحسب التشغيل الليلي القائمة ويعرضها، ولا يحذف أحدًا.',
   'it.fp.lv.auto.branches': 'الفروع التي يعمل فيها',
-  'it.fp.lv.auto.branchesHint':
-    'كل فرع متوقف حتى تحدده. عدم تحديد أي فرع يعني أنه لن يعمل في أي مكان.',
+  'it.fp.lv.auto.branchesHint': 'كل فرع متوقف حتى تحدده. عدم تحديد أي فرع يعني أنه لن يعمل في أي مكان.',
   'it.fp.lv.auto.noBranchesSeen': 'لم يقرأ هذا الفحص أي جهاز مُسجَّل تحت فرع.',
   'it.fp.lv.auto.grace': 'مدة السماح، بالأيام بعد تاريخ انتهاء الخدمة',
-  'it.fp.lv.auto.graceHint':
-    'حتى لا يُحجب أحد بسبب إعادة تعيين سريعة أو تاريخ انتهاء خدمة خاطئ. ثلاثة أيام افتراضيًا.',
+  'it.fp.lv.auto.graceHint': 'حتى لا يُحجب أحد بسبب إعادة تعيين سريعة أو تاريخ انتهاء خدمة خاطئ. ثلاثة أيام افتراضيًا.',
   'it.fp.lv.auto.limit': 'أقصى عدد يحذفه التشغيل الواحد',
-  'it.fp.lv.auto.limitHint':
-    'التشغيل الذي يريد أكثر من ذلك لا يحذف أحدًا وينتظر موافقتك. عشرون افتراضيًا.',
-  'it.fp.lv.auto.never':
-    'لا يحذف أبدًا شخصًا غير معروف، ولا سجلاً تجريبيًا، ولا مسؤولاً على الجهاز، ولا من سجّل بصمته خلال {{days}} يومًا الماضية.',
+  'it.fp.lv.auto.limitHint': 'التشغيل الذي يريد أكثر من ذلك لا يحذف أحدًا وينتظر موافقتك. عشرون افتراضيًا.',
+  'it.fp.lv.auto.never': 'لا يحذف أبدًا شخصًا غير معروف، ولا سجلاً تجريبيًا، ولا مسؤولاً على الجهاز، ولا من سجّل بصمته خلال {{days}} يومًا الماضية.',
   'it.fp.lv.dry.title': 'تجربة بدون تنفيذ',
   'it.fp.lv.dry.body': 'كان سيحذف {{n}} من الأشخاص، في {{branches}} من الفروع المحددة.',
   'it.fp.lv.dry.nothing': 'لم يُكتب شيء ولم يُطلب من أي جهاز شيء.',
@@ -38343,7 +37939,8 @@ const ar: Record<string, string> = {
   'it.employeeTasks.images.uploaded': 'رُفعت',
   'it.employeeTasks.images.failed': 'لم تُرفع',
   'it.employeeTasks.images.refused': 'رُفضت: {{reason}}',
-  'it.employeeTasks.images.tooMany': 'لم تُضف بعض الصور: لا يتسع هذا المكان لأكثر من {{max}} صور.',
+  'it.employeeTasks.images.tooMany':
+    'لم تُضف بعض الصور: لا يتسع هذا المكان لأكثر من {{max}} صور.',
   'it.employeeTasks.images.tooLarge': 'الصورة كبيرة جدًا حتى بعد تصغيرها.',
   'it.employeeTasks.images.windowClosed':
     'انقضت الدقائق الثلاثون المتاحة لإضافة الصور — أضف الصورة اللاحقة في تعليق جديد.',
@@ -38755,15 +38352,13 @@ const ar: Record<string, string> = {
   'hr.statusOfficers.officers.notServing': 'ليس على رأس العمل',
   'attendance.flag.repeatedPunches': 'بصمات مكررة',
   'attendanceView.repeatLog': 'سجل البصمات المتكررة',
-  'attendanceView.repeatLogNote':
-    'الأيام التي تكررت فيها بصمة الحضور أو الانصراف. تُحتسب الأولى فقط، والأيام التي بلغت 5 مرات أو أكثر تظهر أولًا',
+  'attendanceView.repeatLogNote': 'الأيام التي تكررت فيها بصمة الحضور أو الانصراف. تُحتسب الأولى فقط، والأيام التي بلغت 5 مرات أو أكثر تظهر أولًا',
   'attendanceView.repeatLogEmpty': 'لا توجد بصمات متكررة في هذه الفترة.',
   'attendanceView.repeatIns': 'حضور ×{{n}}',
   'attendanceView.repeatOuts': 'انصراف ×{{n}}',
   'attendanceView.repeatHeavy': '{{n}} مرات أو أكثر',
   'attendanceView.scanLog': 'سجل البصمات',
-  'attendanceView.scanLogNote':
-    'كل بصمات اليوم بالثانية. تُحتسب أول بصمة حضور وأول بصمة انصراف بعدها فقط.',
+  'attendanceView.scanLogNote': 'كل بصمات اليوم بالثانية. تُحتسب أول بصمة حضور وأول بصمة انصراف بعدها فقط.',
   'attendanceView.repeats': '{{n}} تكرار',
   'attendanceView.scans': 'البصمات {{n}}',
   'attendanceView.role.arrival': 'احتُسبت حضورًا',
@@ -38806,11 +38401,9 @@ const ar: Record<string, string> = {
   'attendanceView.peakArrivals': 'وقت الذروة',
   'attendanceView.onTimeShare': 'وصلوا في الموعد',
   'attendance.workingHours.title': 'ساعات العمل',
-  'attendance.workingHours.lead':
-    'عدد ساعات العمل اليومية لكل إدارة. يُحاسَب الموظف الذي ليس له وردية مُسندة على ساعات إدارته، والإدارة المتروكة على الافتراضي تتبع نمط الشركة.',
+  'attendance.workingHours.lead': 'عدد ساعات العمل اليومية لكل إدارة. يُحاسَب الموظف الذي ليس له وردية مُسندة على ساعات إدارته، والإدارة المتروكة على الافتراضي تتبع نمط الشركة.',
   'attendance.workingHours.companyDefault': 'الافتراضي للشركة',
-  'attendance.workingHours.companyDefaultNote':
-    'من نمط العمل الافتراضي ({{start}}–{{end}}). الإدارات المتروكة على الافتراضي تتبعه.',
+  'attendance.workingHours.companyDefaultNote': 'من نمط العمل الافتراضي ({{start}}–{{end}}). الإدارات المتروكة على الافتراضي تتبعه.',
   'attendance.workingHours.department': 'الإدارة',
   'attendance.workingHours.branch': 'الفرع',
   'attendance.workingHours.employees': 'الموظفون',
@@ -38833,8 +38426,7 @@ const ar: Record<string, string> = {
   'attendance.workingHours.reset': 'العودة للافتراضي',
   'attendance.workingHours.search': 'البحث في الإدارات',
   'attendance.workingHours.applyAll': 'تطبيق على هذه الإدارة في كل الفروع',
-  'attendance.workingHours.rule':
-    'لا يُحتسب التأخير إلا إذا لم تكتمل ساعات اليوم. وردية الـ 24 ساعة تنتهي في نفس الوقت من اليوم التالي، والانصراف قبل انتهائها يُعد نقصًا.',
+  'attendance.workingHours.rule': 'لا يُحتسب التأخير إلا إذا لم تكتمل ساعات اليوم. وردية الـ 24 ساعة تنتهي في نفس الوقت من اليوم التالي، والانصراف قبل انتهائها يُعد نقصًا.',
   'attendance.workingHours.presets': 'اختيار سريع',
   'attendance.workingHours.changed': '{{n}} تغيير غير محفوظ',
   'employeeFiles.folder.empty': 'لا توجد ملفات موظفين بعد.',
@@ -39644,8 +39236,7 @@ const ar: Record<string, string> = {
   'security.relatives.save': 'حفظ النموذج',
   'security.relatives.saved': 'تم حفظ النموذج.',
   'security.relatives.print': 'طباعة النموذج',
-  'security.relatives.popupBlocked':
-    'منع المتصفح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.',
+  'security.relatives.popupBlocked': 'منع المتصفح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.',
   'security.relatives.named': 'عدد الأقارب المسجَّلين {{count}}.',
   'security.relatives.note':
     'يطلب القسم عدم إغفال أي من الأقارب، وكتابة جميع الأسماء رباعية، وكتابة المتوفين كذلك.',
@@ -39677,7 +39268,8 @@ const ar: Record<string, string> = {
   'security.attachments.noTypes': 'لا توجد مستندات مطلوبة لوظيفة هذا الموظف.',
   // ── «أوراق ترخيص مزاولة المهنة» (SEC-2a) ──
   'security.licenceLetters.title': 'أوراق الترخيص',
-  'security.licenceLetters.subtitle': 'أوراق ترخيص مزاولة المهنة الأربع، وسجل بما تم تحريره منها.',
+  'security.licenceLetters.subtitle':
+    'أوراق ترخيص مزاولة المهنة الأربع، وسجل بما تم تحريره منها.',
   'security.licenceLetters.generate': 'تحرير ورقة',
   'security.licenceLetters.generateAction': 'تحرير',
   'security.licenceLetters.generated': 'تم تحرير الورقة',
@@ -39721,8 +39313,7 @@ const ar: Record<string, string> = {
   'security.weaponLicenses.allKinds': 'كل الأنواع',
   'security.weaponLicenses.allBranches': 'كل الفروع',
   'security.weaponLicenses.noKind': 'غير مسجَّل',
-  'security.weaponLicenses.kindHint':
-    'الرخصة المؤقتة تصير مؤمنة؛ تُصحَّح هنا بدلًا من تسجيل رخصة ثانية.',
+  'security.weaponLicenses.kindHint': 'الرخصة المؤقتة تصير مؤمنة؛ تُصحَّح هنا بدلًا من تسجيل رخصة ثانية.',
   'security.weaponLicenses.expiryHint': 'رخصة عهدة الشركة والرخصة الشخصية كلتاهما تنتهى.',
   'security.weaponLicenses.weaponRefHint': 'الرقم المسلسل أو رقم عهدة الشركة',
   'security.weaponLicenses.militaryExemption': 'إعفاء القوات المسلحة',

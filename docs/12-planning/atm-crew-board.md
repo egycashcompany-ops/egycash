@@ -260,6 +260,12 @@ wraps under it. The owner's codes are three digits. With the menu pinned open th
 (22–156px), as revision 4 recorded and as the CIT board does. Every other page keeps the menu strip's
 bar: its fit is these two pages' opt-in.
 
+**The lists and the branch, 2026-12-22.** The owner asked for sectors with lines inside them per branch,
+types of ATM's own, and October on a board of its own. That design and what it changes here are in
+[atm-crew-lists.md](atm-crew-lists.md); the sections it touches carry a dated note (§5.5, §6, §8.3,
+§8.5, §22.3, X-9, G-11).
+
+
 Implementers follow §15: one pull request, eight slices (S0–S7) as commits in order, each with its own
 tests.
 
@@ -916,7 +922,7 @@ Each row is the rule and where it is built; the evidence is in the section it po
 | X-6 | D6/D11 "save with version" over `atm_crew_assignments` alone | D6's person rule spans rows, so no unique index holds it (write skew). | A day head `atm_crew_days` whose `version` every save moves by compare-and-set. | §8.2 |
 | X-7 | D6 "either one 'both' row, or at most one 'morning' and one 'evening'" | A unique index on (date, vehicle, shift) lets `morning` and `both` coexist. | A derived `vanSlot` (`main` / `evening`) under a unique partial index. | §8.2 |
 | X-8 | D5/D8/D12 "ATM reads Fleet and Operations" | "ATM imports no other module" (`apps/api/src/modules/atm/atm-indexes.ts:1-3`), true today. | Two boundary files of read functions and one lint block. | §2.3 |
-| X-9 | D8 "people of the selected branch" | ATM branch links make a source work as its target, and rows filed under the source before its link are the target's until moved (`atm/branch-links/link-context.ts:1-22`; `branchesFiledAs`, `atm/shared/atm-context.ts:129-138`). | "Of the branch" = filed as the branch (`branchesFiledAs`), for people, vans and the board's rows; the day head is the board branch's own (§8.2); the board answers its `filedAs` and the save sends it back (§8.7 step 1); a kept row stays filed where it is. | §5.5, §8.6, §8.7 |
+| X-9 (**no longer so**: [atm-crew-lists.md](atm-crew-lists.md) CL-1) | D8 "people of the selected branch" | ATM branch links make a source work as its target, and rows filed under the source before its link are the target's until moved (`atm/branch-links/link-context.ts:1-22`; `branchesFiledAs`, `atm/shared/atm-context.ts:129-138`). | "Of the branch" = filed as the branch (`branchesFiledAs`), for people, vans and the board's rows; the day head is the board branch's own (§8.2); the board answers its `filedAs` and the save sends it back (§8.7 step 1); a kept row stays filed where it is. | §5.5, §8.6, §8.7 |
 | X-10 | D9 `atm_crew_roles (employeeId, role, branchId)` | A role is a fact about the person, and HR may move the person. | One row per employee; `branchId` records where it was set. | §8.2 |
 | X-11 | D11 "swap" carried | `crew-swap.ts` hard-codes CIT's capacity, slot rule and fields (`apps/web/src/modules/operations/lib/crew-swap.ts:45, 60-66, 265, 303`). | A `SwapModel` parameter (P6); ATM swaps only within one shift. | §10.4, §10.12 |
 | X-12 | D5 "ATM readers need only the ATM key" + realtime | Catalog topics are joined only by `operationsCatalog.manage` holders (`platform/realtime/realtime-registry.ts:72-78`). | Accepted: catalog edits reach an ATM board live only for holders of both keys. | §11.3 |
@@ -1140,6 +1146,9 @@ newly placed (RM-3).
 
 ### 5.5 ATM people — the leader list's departments, per branch (R-5)
 
+> **Changed 2026-12-22** ([atm-crew-lists.md](atm-crew-lists.md) CL-1, «أكتوبر لوحده»): the crew
+> screens do not read `atm.branchLinks`. "Filed as the branch" below is the branch alone.
+
 - **The departments: the leader list's own source.** `AtmLeadersService.source()`
   (`atm/leaders/leaders.service.ts:40-56`) reads `atm.maintenanceLeaderDepartmentIds` at the
   organization subject: ticked → those unit ids as saved, `source: 'configured'`; none ticked → every
@@ -1192,6 +1201,11 @@ board (`isCaptain`). Populations: (1) and (2) are drawn from one setting, so the
 ---
 
 ## 6. «القطاعات» — the Sectors list (D5, A1, Q-sector)
+
+> **Superseded 2026-12-22** by [atm-crew-lists.md](atm-crew-lists.md): each branch has its own sectors,
+> with lines inside them, on ATM's page «القطاعات والخطوط» (CL-2, CL-4). The tab, routes, contracts
+> and code below are gone (CL-9); the collection `operations_sectors` stays, and ATM's lists were
+> copied from it. This section is the record of what was built first.
 
 Built as «أنواع التشغيل» is, file for file (`apps/api/src/modules/operations/shift-types/`), without the
 colour, the seed and the «محصنة» lookup.
@@ -1748,6 +1762,11 @@ standing row per van and van slot, `ux_vehicle_slot`; no branch, no date, no pai
 
 ### 8.3 `apps/api/src/modules/atm/operations-boundary.ts` (new) — the catalogs, read only
 
+> **Changed 2026-12-22** ([atm-crew-lists.md](atm-crew-lists.md) CL-2, §5.4): the sectors and the types
+> are ATM's own lists (`atm/crew-lists/`), and a direction is judged against its sector's lines
+> (`crew-line.ts`) before the areas' rule. Only the areas, the cash types and the direction rule are
+> read from Operations.
+
 Operations owns «المناطق», «القطاعات», «أنواع التشغيل» and the direction store rule over the areas;
 ATM reads them here and copies none (R-4):
 
@@ -1802,6 +1821,11 @@ differ is owner question 13 (§14.3); the default is that they do not, and a sec
 owner says otherwise, is a later and separate change.
 
 ### 8.5 The branch (D1, R-1, R-2) — `apps/api/src/modules/atm/crew/crew-branch.ts` (new)
+
+> **Changed 2026-12-22** ([atm-crew-lists.md](atm-crew-lists.md) CL-1, §5.1): the module's refiner skips
+> the crew routes, and no function here resolves a branch through the links. A caller is where HR and
+> his grants put him; `filedAs` stays on the wire as the board's one branch, here and in §8.6, §8.7
+> and §22.7.
 
 | Function | Does |
 |---|---|
@@ -3587,7 +3611,7 @@ Documents (in the slice that makes the change true):
 | G-8 | A van whose Fleet branch changes after a CIT row was saved stays on its old branch's board that day; the new branch sees it as taken. | Unchanged per row (DC-7). | Owner |
 | G-9 | A person held on another branch's CIT row is left out of this branch's pool. For people away, the owner asked for "listed last, faded" («يظهر تحت الكل … باللون الباهت», `crew-requirements.service.ts:81-82`). | Left out (DC-10). Listing them faded with «في فرع آخر» is a follow-up. | Owner |
 | G-10 | Fleet's name rule tests «نقل» before «ATM» (`dashboard-kinds.ts:30-31`): an item named «نقل ATM» counts as cash. No ATM setting overrides it (D8 asked for none). | The name rule; §13.1 item 1 lists the items. | Owner |
-| G-11 | Does the sector narrow the direction list (sector → areas)? Not asked. | No link. | Owner |
+| G-11 | Does the sector narrow the direction list (sector → areas)? | **Answered 2026-12-22: yes.** «الاتجاه» is one of the sector's lines ([atm-crew-lists.md](atm-crew-lists.md) L-2, L-4). | Closed |
 | G-12 | «النوع» on ATM uses Operations' «أنواع التشغيل», whose list includes CIT-only types («محصنة», «مسائي») — the latter now overlaps the evening row. | The whole list, as D5 says. | Owner |
 | G-13 | «الطاقم الثابت» for ATM (D11: not in v1). **Reopened by the owner and decided** (2026-12-08, ST-req…ST-alone; 2026-12-09, ST-past, ST-off, ST-colour): like Fleet's, a page of its own, shown by itself on every day not yet saved (§22, SC-1). | **Closed:** built in §22 (S14; as built, §22.17). | Decided by the owner (§3.1, §22.1) |
 | G-14 | Does anything downstream read the ATM plan (Control's free-text route leader, `atm-settlements.ts:1453-1464`; the maintenance leader pickers)? | Nothing reads it. | Owner |
@@ -3629,7 +3653,7 @@ review, 2026-12-13).*
    its vans go to?
 8. **G-12** — Should the ATM board's «النوع» list leave out the CIT-only types («محصنة», «مسائي»)?
 9. **G-11 / G-17** — Should a sector narrow the directions offered, be required on a crewed row, or be
-   a filter on the bar?
+   a filter on the bar? **The first, answered 2026-12-22: yes** (G-11).
 10. **G-14** — Should ATM Control's crew lines or the maintenance leader pickers read the ATM crew
     board's leaders?
 11. **G-18 / G-20** — Must the system stop the same person being on a CIT row and an ATM row on the same
@@ -5473,6 +5497,10 @@ SC-22); a reader of the ATM plan downstream (G-14 stays; SC-9 names the one read
 a separate permission (SC-5).
 
 ### 22.3 The model it mirrors — Fleet's overlay — what of cash transfer's load is not taken, and the ATM board today
+
+> **Changed 2026-12-22** ([atm-crew-lists.md](atm-crew-lists.md) CL-1): where §22 says a branch "filed
+> as" the board's, or that a link source has no page, read the branch alone: every branch has its own
+> standing crew.
 
 #### 22.3.1 Fleet («الحركة»), read from the code
 

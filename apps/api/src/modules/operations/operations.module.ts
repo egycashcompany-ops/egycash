@@ -91,10 +91,7 @@ const dayPermissions = declarePermissions(
   [],
   [
     // Create/open/close are one management decision surface (design §16.2 opsDay.manage).
-    {
-      action: 'manage',
-      name: { en: 'Open and close operating days', ar: 'فتح وإغلاق أيام التشغيل' },
-    },
+    { action: 'manage', name: { en: 'Open and close operating days', ar: 'فتح وإغلاق أيام التشغيل' } },
   ],
   'operations.crew-board',
 );
@@ -108,10 +105,7 @@ const vaultPermissions = declarePermissions(
     // The treasury's own two acts. Separate from the Operations grants by design: the legacy
     // screens had different owners, and the Treasury port exists to keep them different.
     { action: 'receive', name: { en: 'Receive into the vault', ar: 'استلام في الخزينة' } },
-    {
-      action: 'dispatch',
-      name: { en: 'Release and dispatch from the vault', ar: 'صرف من الخزينة' },
-    },
+    { action: 'dispatch', name: { en: 'Release and dispatch from the vault', ar: 'صرف من الخزينة' } },
     // Round 10 — after the vault's ✓ nobody edits a محصنة, «بس صلاحية خاصة تقدر تلغى استلام الخزينة».
     // A grant of its OWN, apart from `receive`: undoing the treasury's signature is a rarer and
     // heavier decision than giving it, so no role holds it unless an administrator grants it (the

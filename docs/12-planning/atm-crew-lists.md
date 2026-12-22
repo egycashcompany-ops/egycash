@@ -1,6 +1,7 @@
 # ATM sectors, lines and types, and October's own crew board — implementation spec
 
-**Status:** design for implementation, revision 2 (2026-12-22): revised after the review in [§11](#11-review). It extends the ATM crew board
+**Status:** built 2026-12-22, as written here; what the build adds is in [§12](#12-as-built).
+Revision 2 followed the review in [§11](#11-review). It extends the ATM crew board
 ([atm-crew-board.md](atm-crew-board.md), "the board doc" below) and changes three of its rules, listed
 in [§9](#9-what-this-changes-in-the-board-doc). Only ATM's crew screens change; the cash-transfer (CIT)
 boards do not.
@@ -284,8 +285,8 @@ stopped line stays); the CIT specs unchanged.
 
 - **X-9, K-13 and the "ATM branch links" paragraph (§5.5), §8.5, §8.6 step 2, §8.7 step 1, §22.7**: a
   board holds its own branch only (CL-1). `filedAs` stays on the wire as that one branch.
-- **D5, §6, §8.3**: «القطاعات» and «أنواع التشغيل» are ATM's own (CL-2); only the areas and the direction
-  rule are still read from Operations.
+- **D5, §6, §8.3**: «القطاعات» and «أنواع التشغيل» are ATM's own (CL-2); only the areas, the cash types
+  and the direction rule are still read from Operations.
 - **G-11** (does the sector narrow the direction list?) is answered: yes.
 
 ## 10. The work, in steps that each build and pass
@@ -314,3 +315,22 @@ stopped line stays); the CIT specs unchanged.
   (§4, §5.2); the realtime registries (§5.2); the direction filter (§6.2).
 - **Fixed in the release:** October's planned days (CL-10); mixed crews and open pages named (§5.1, §7).
 - **Accepted, no change:** a full file list. §10 gives the steps; the build is by the author.
+
+## 12. As built
+
+What the text above left open, and how the code fills it. No rule changed.
+
+- **The page.** The branch's sectors are in a grid, two or three cards to a line. The new-sector form
+  takes the lines too, so a sheet is entered in one go; a pasted column is counted as it is typed, and
+  the toast names what the sector held already. A taken name is said on its box. A click outside a form
+  does not close it: a pasted column would go with it. A form of the types writes ATM's list through
+  the reference data's own dialog (`ShiftTypeDialog`, its new `save`).
+- **Shared by the two screens that draw a dragged list** (`operations/components/catalog-list.tsx`,
+  `ShiftTypesTable.tsx`): moved out of `CatalogsPage`, unchanged.
+- **A kept direction.** A row that holds a line stopped since shows «… (موقوف)»; a text written before
+  its sector had lines shows as it is, marked, with why in its title. Neither is offered again.
+- **The swap.** `fieldMayGo` is asked with the row that sends the value, as a line is judged by its
+  sector. Two new reasons: `stoppedLine`, and `boundPair` for a value that stays because the one it
+  crosses with does.
+- **Words elsewhere.** The branch-links card says the crew screens are not included; the two stale-save
+  messages no longer name the links.

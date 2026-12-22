@@ -121,8 +121,9 @@ export const LinePicker = ({
         data-line-list={rowKey}
         onKeyDown={walk}
       >
-        <div className="relative mb-1">
-          <SearchIcon className="pointer-events-none absolute start-2 top-2 h-4 w-4 text-slate-400" />
+        {/* The panel scrolls; the search keeps its place over the lines. */}
+        <div className="sticky -top-1.5 z-10 -mx-1.5 -mt-1.5 mb-1 bg-white p-1.5 dark:bg-[#111827]">
+          <SearchIcon className="pointer-events-none absolute start-3.5 top-3.5 h-4 w-4 text-slate-400" />
           <input
             ref={search}
             type="search"

@@ -39,12 +39,7 @@ import {
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { cn } from '../../../shared/lib/cn';
 import { MissingFieldsBanner, useRequiredFields } from '../../../shared/ui/required-fields';
-import {
-  DesignCancel,
-  DesignDialog,
-  DesignSave,
-  DesignSection,
-} from '../../fleet/components/DesignDialog';
+import { DesignCancel, DesignDialog, DesignSave, DesignSection } from '../../fleet/components/DesignDialog';
 import { DesignField, LOOK, MONO, Stroke, boxTone } from '../../fleet/components/FuelCardDialog';
 import { FILTER_ICON } from '../../fleet/components/FilterWithIcon';
 import { SHIPMENT_PATH } from './shipment-icons';
@@ -364,10 +359,7 @@ export const BankBranchDialog = ({
     >
       <MissingFieldsBanner missing={required.missing} attempt={required.attempt} />
 
-      <DesignSection
-        title={t('operations.catalogs.branch.sections.details')}
-        icon={SHIPMENT_PATH.bank}
-      >
+      <DesignSection title={t('operations.catalogs.branch.sections.details')} icon={SHIPMENT_PATH.bank}>
         <div className={FORM_GRID}>
           <DesignField
             label={t('operations.catalogs.branch.bank')}
@@ -416,10 +408,7 @@ export const BankBranchDialog = ({
         </DesignField>
       </DesignSection>
 
-      <DesignSection
-        title={t('operations.catalogs.branch.sections.areas')}
-        icon={SHIPMENT_PATH.route}
-      >
+      <DesignSection title={t('operations.catalogs.branch.sections.areas')} icon={SHIPMENT_PATH.route}>
         <div className={FORM_GRID}>
           <DesignField
             label={t('operations.catalogs.branch.opsArea')}
@@ -459,10 +448,7 @@ export const BankBranchDialog = ({
         link field below is only how a point gets in, and a saved point regenerates a working
         link forever, which a pasted URL would not.
       */}
-      <DesignSection
-        title={t('operations.catalogs.branch.sections.location')}
-        icon={FILTER_ICON.map}
-      >
+      <DesignSection title={t('operations.catalogs.branch.sections.location')} icon={FILTER_ICON.map}>
         <DesignField
           label={t('operations.catalogs.branch.address')}
           hint={t('operations.catalogs.branch.addressHint')}
@@ -507,7 +493,11 @@ export const BankBranchDialog = ({
                 applyLink(linkDraft);
               }}
             />
-            <button type="button" onClick={() => applyLink(linkDraft)} className={SECONDARY_BUTTON}>
+            <button
+              type="button"
+              onClick={() => applyLink(linkDraft)}
+              className={SECONDARY_BUTTON}
+            >
               {t('operations.catalogs.branch.maps.read')}
             </button>
           </div>
@@ -519,11 +509,7 @@ export const BankBranchDialog = ({
           className={DASHED_BUTTON}
         >
           <Stroke d={[...FILTER_ICON.map]} className="h-4 w-4" />
-          {t(
-            mapOpen
-              ? 'operations.catalogs.branch.maps.hide'
-              : 'operations.catalogs.branch.maps.pick',
-          )}
+          {t(mapOpen ? 'operations.catalogs.branch.maps.hide' : 'operations.catalogs.branch.maps.pick')}
         </button>
         {mapOpen && (
           <Suspense
@@ -616,9 +602,7 @@ export const CurrencyDialog = ({
       open={open}
       onClose={onClose}
       title={t(
-        currency === null
-          ? 'operations.catalogs.currency.add'
-          : 'operations.catalogs.currency.edit',
+        currency === null ? 'operations.catalogs.currency.add' : 'operations.catalogs.currency.edit',
       )}
     >
       <form onSubmit={submit} className="space-y-4">

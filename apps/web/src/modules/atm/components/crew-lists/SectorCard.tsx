@@ -73,7 +73,7 @@ export const SectorCard = ({
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1.5 bg-slate-50 px-3 py-2.5 dark:bg-[#0a1233]">
         <h3
           className={cn(
-            'min-w-0 flex-1 break-words text-sm font-black text-slate-800 dark:text-slate-100',
+            'min-w-0 flex-1 basis-full break-words text-sm font-black sm:basis-0 text-slate-800 dark:text-slate-100',
             !sector.isActive && 'opacity-60',
           )}
         >

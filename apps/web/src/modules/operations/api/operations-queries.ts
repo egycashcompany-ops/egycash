@@ -247,9 +247,7 @@ const shipmentHistoryKey = (
 ): readonly unknown[] => [
   ...featureKey(MODULE, 'dayBoard'),
   'history',
-  type === undefined
-    ? { from: range.from, to: range.to }
-    : { from: range.from, to: range.to, type },
+  type === undefined ? { from: range.from, to: range.to } : { from: range.from, to: range.to, type },
 ];
 
 /**
@@ -307,9 +305,7 @@ const deletedShipmentsKey = (
   ...featureKey(MODULE, 'dayBoard'),
   'deleted',
   // One shipment type when asked (Round 12, «سجل الخزينة»), as the history's own key.
-  type === undefined
-    ? { from: range.from, to: range.to }
-    : { from: range.from, to: range.to, type },
+  type === undefined ? { from: range.from, to: range.to } : { from: range.from, to: range.to, type },
 ];
 
 /**
@@ -856,9 +852,8 @@ export const useSetCrewRequirements = () => {
 export const useSaveCrewRequirementsBatch = () => {
   const invalidate = useRosterInvalidation();
   return useMutation({
-    mutationFn: (
-      requests: readonly { employeeId: string; body: SetOperationsCrewRequirements }[],
-    ) => saveRowsInTurn(requests, api.setCrewRequirements),
+    mutationFn: (requests: readonly { employeeId: string; body: SetOperationsCrewRequirements }[]) =>
+      saveRowsInTurn(requests, api.setCrewRequirements),
     onSettled: invalidate,
   });
 };

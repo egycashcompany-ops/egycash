@@ -169,7 +169,7 @@ describe('issue (S18)', () => {
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    vi.resetAllMocks().restoreAllMocks();
   });
 
   it('orders the serials by run, time (nulls last) and position', async () => {

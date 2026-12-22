@@ -916,7 +916,7 @@ describe('«صرف»: a refusal is the dialog’s to say, with its figures', () 
     });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    vi.resetAllMocks().restoreAllMocks();
   });
 
   it('an issue refused on its counter raises no global toast over the dialog’s own words', async () => {

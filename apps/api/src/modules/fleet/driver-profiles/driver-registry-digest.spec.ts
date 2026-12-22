@@ -123,7 +123,7 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => vi.resetAllMocks().restoreAllMocks());
 
 const digest = (branchIds: readonly string[] | null) =>
   fleetDriverProfileService.registryDigest({

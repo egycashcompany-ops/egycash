@@ -115,7 +115,7 @@ beforeEach(() => {
       })) as never,
   );
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => vi.resetAllMocks().restoreAllMocks());
 
 describe('dashboardRows — the dealership screen’s first page of the period', () => {
   it('the screen’s order: exit day newest first, then the newest recorded; `more` the rest', async () => {

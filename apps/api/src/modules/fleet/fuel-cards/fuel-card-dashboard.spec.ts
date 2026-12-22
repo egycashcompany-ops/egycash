@@ -199,7 +199,7 @@ beforeEach(() => {
       })) as never,
   );
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => vi.resetAllMocks().restoreAllMocks());
 
 describe('summary — the cards of the reader’s branches, by their CURRENT car', () => {
   it('the company view: every live card, each company’s, and the cards on no car with their balance', async () => {

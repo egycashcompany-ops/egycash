@@ -185,7 +185,7 @@ afterEach(() => {
   sent.length = 0;
   postAnswer = () => Promise.resolve(RESULT);
   putAnswer = LINKS;
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
 });
 
 const store = (permissions: readonly string[]) =>

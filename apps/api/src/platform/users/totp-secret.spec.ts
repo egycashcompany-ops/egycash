@@ -103,7 +103,7 @@ beforeEach(() => {
   error = vi.spyOn(logger, 'error');
   info = vi.spyOn(logger, 'info');
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => vi.resetAllMocks().restoreAllMocks());
 
 describe('the contexts', () => {
   it('name the account and the field, the pending enrolment apart', () => {

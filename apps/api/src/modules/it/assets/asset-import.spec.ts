@@ -340,7 +340,8 @@ describe('the workbook is never inflated whole — one sheet, under caps, stoppe
   /**
    * Spies on what would read on: ExcelJS loading the workbook WHOLE (`xlsx.load` — what the
    * reader must never do), JSZip opening the file, ExcelJS streaming the sheet. The spy calls what
-   * it wraps without `new`, so the streaming reader's is built here, by hand.
+   * it wraps without `new`, so the streaming reader's is built here, by hand: a `function`, since
+   * the reader is called with `new` and an arrow cannot be.
    */
   const readers = () => {
     const Reader = ExcelJS.stream.xlsx.WorkbookReader;
@@ -351,11 +352,11 @@ describe('the workbook is never inflated whole — one sheet, under caps, stoppe
     return {
       loadedWhole: vi.spyOn(xlsx, 'load'),
       opened: vi.spyOn(JSZip, 'loadAsync'),
-      streamed: vi
-        .spyOn(ExcelJS.stream.xlsx, 'WorkbookReader')
-        .mockImplementation(
-          (...args: ReaderArgs): InstanceType<typeof Reader> => new Reader(...args),
-        ),
+      streamed: vi.spyOn(ExcelJS.stream.xlsx, 'WorkbookReader').mockImplementation(function (
+        ...args: ReaderArgs
+      ): InstanceType<typeof Reader> {
+        return new Reader(...args);
+      }),
     };
   };
 

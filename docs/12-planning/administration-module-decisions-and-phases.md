@@ -1955,6 +1955,8 @@ words in «». An answer that changes this design is applied as a revision (§22
 | D3, for P5's re-detail: the item's kind once stock moves | editable until the first stock movement names the item; then a change is refused 422, a sibling of the unit lock's code, through the same checker registry; P5's posting reads the live kind | 2026-11-29 | «شوف الأصح واعمله» |
 | D4: P2's other defaults | kept as built: the sweep's task marked failed each morning while a send keeps failing; «بلا رقم» / "No number"; the lost-race toast «لم يعد هذا الإجراء متاحًا»; the home count «طلبات بانتظار قرار ضمن نطاقك» (its English at 640 and 360 px looked at in the owner's staging run); the P2 UI checklist's questions a to d and proposals P-1 and P-2 as their defaults | 2026-11-29 | «شوف الأصح واعمله» |
 | RK-09, the zod 4 migration | started as its own pull request; it removes the `GHSA-mrhx-c7xc-m3w5` waiver | 2026-12-14 | «تمام ابدأ zod 4 في PR لوحده» |
+| Delivery (Status, §18), the start of Phase 3 | P3 starts, its re-detail first, with P2's criteria 8 (the contention run on staging) and 15 (the owner's acceptance) and Phase 1's criterion 9 (the owner's acceptance) still owed | 2026-12-22 | «yes continue phase Three» |
+| P3Q-1 to P3Q-5 (P3 re-detail §2) | each its recommendation: P3Q-1 (a), three valid quotations for any amount and a written reason when fewer, editable on the policy page; P3Q-2 (a), one purchasing department for all branches; P3Q-3, the request signed by «مسؤول المشتريات» and «مدير المشتريات», the award sheet «محضر ترسية عروض الأسعار» signed by those two and «مدير الشئون الإدارية», and the names kept by whoever holds the procurement-policy page, in place of OD-59's (i); P3Q-4 (a), a PR may be cancelled after the award; P3Q-5 (a), no production use before P4 | 2026-12-22 | «yes work with your recommendations» |
 
 ---
 
@@ -4466,6 +4468,72 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. Nothing is migrated and nothing needs cleaning: lines saved meanwhile
     carry a `stockTracked` the earlier code ignores, and after the revert a closed copy or branch takes new requests
     again.
+- **P3 re-detailed** (2026-12-22). Phase 3, requests for quotation, quotations and the award, is re-detailed in
+  [administration-module-phase-3.md](administration-module-phase-3.md), as §18 and §21 ask, under the owner's adoption
+  of every recommended default and their start of the phase on 2026-12-22 (both §16.12). Its drift check read `main` at
+  `4f5b16a1`. It plans twelve code pull requests, P3.0 to P3.8 and P3.W1 to P3.W3. Its first five questions, P3Q-1 to
+  P3Q-5, were answered by the owner on 2026-12-22, each with its recommendation (§16.12, the re-detail's §2); P3Q-3
+  replaces OD-59's default (i), so the signatories' names are kept on the procurement-policy page, under its key. Its
+  design review raised two more, both open, with the recommendation built until they are answered: P3Q-6, whether
+  suppliers' offers are confidential inside the company (recommended: no, OD-73's option C left out), and P3Q-7, whether
+  the minimum counts quotations on the whole RFQ or on each awarded line (recommended: the whole RFQ). The details the
+  adopted defaults leave open are settled in its §1.2, each with the rejected reading, its reason and the cost of
+  changing it later. Three of them depart from the adopted words: ECMS tests the lowest unexpired price and does not
+  judge compliance (OD-24 A); it records no channel for a sent request (OD-31 A); and the overdue reminder is sent once,
+  not daily (OD-61 A). The owner is told of them all with the review's result, before P3.0, and again at the close.
+  - *The design review*, Full preset, ran on 2026-12-22 and is recorded in the re-detail's §18: 72 findings over two
+    rounds, merged into 57 groups, 25 Major and 32 Nit, no Blocker. 56 are fixed, one is fixed in part and contested in
+    part, and none was dropped. Its last stage, run again, found six more, merged into five groups, 2 Major and 3 Nit,
+    all fixed. What it changed: which quotations count and which offer is the lowest, so that no later change to a file
+    or a supplier moves either once the award is made, nor the lowest before it; the `adjustment`, with its note; a
+    system read of files' states and link facts in P3.0; one rule for turning purchase-request lines into RFQ lines; one
+    gate key for the queue; the refusal of an RFQ whose creator's branch the top bar leaves out; and one check, before
+    P3.0, of who holds the five roles P3 widens. It is the gate before P3.0.
+  - *The conditional revision under OD-23 A* (below) is triggered: `administrationProcurementPolicy.manage`, its page
+    and the value bands move from P4 to P3. P3's bands hold an amount and a minimum number of quotations; the approval
+    type per band, the band's basis and the tolerance stay in P4.
+  - *Departures from the plan of record*, each with its rejected alternative in the re-detail's §1.4: the counter keeps
+    P2's `ensureCounter` and `nextNumber`; an RFQ line always names an item and has no description; `availableActions`
+    works from an act list; the procurement policy is a module record, `administration_procurement_policies`, not
+    platform settings, so RK-32 does not arise; each signatory has a title and a name setting, and a blank name prints a
+    line for the pen instead of dropping the role; papers are composed with Latin figures; PC-5 becomes P3.0, which also
+    moves the CSV formula guard and escaping to shared code in place of §11.7's module copy, and after which four
+    exports of HR and ATM follow the branch switcher as their lists do; a quotation file's state and link facts are read
+    by id through a new read in Files, also P3.0's, in place of §11.5's `list` and `getById`; §3.6's registry table
+    gains the question OD-28.3 asks, owned by `purchase-requests` and answered by `rfqs`; the comparison's export is
+    built in memory on the RFQ's own route; a second live quotation answers 409 `ADMINISTRATION_DUPLICATE`; a quotation
+    has an `adjustment`, for what the paper adds or takes off between its lines and its tax, never without a note; test
+    hooks sit before the transaction; two status sets say when an RFQ cites a purchase request, one for the queue and
+    one for the cancel; the RFQ's file authorizer reads the RFQ's status, as P2's reads the request's, with two
+    exposures accepted by name; `ix_supplier_received` is left for the phase that reads it; and the policy has a topic
+    and `update` audit rows of its own.
+  - *Corrections to the frozen text.* P3 reads these as shown, and the re-detail cites them as C1 to C20; the design
+    files are not edited:
+    - C1: §2.5's `quotationFile` is pattern C of §11.4, not "pattern D".
+    - C2: §2.5's RFQ line has a required `itemId` and no `description` (OD-14 C, OD-27 A).
+    - C3: §4.2.3's live set, which includes `awarded`, serves the queue's hint and not OD-28.3's refusal.
+    - C4: §1.5 and §15.1 keep the policy in settings, against OD-18's adopted answer; §18.2's P3 collections gain
+      `procurement_policies`.
+    - C5: §2.1's `SignatorySnap` gains `title`, so that a title edited later does not change a paper already issued.
+    - C6: P3's export is the quotation comparison (§11.7, §14.5); §18.3's "RFQ export" is that one.
+    - C7: RF6's "supplier notice" (§5.5) is the request paper of a cancelled RFQ, printed «ملغى».
+    - C8: "purchasing unit" means the buyer's, as §7.5 uses it, not §0.4's.
+    - C9: OD-59's two RFQ papers are told apart by title alone, since OD-68 B has no form codes.
+    - C10: §2.5's quotation gains `taxMinor`, `totalMinor` and `adjustmentMinor`, which OD-29 B needs.
+    - C11: an award names no quantity per source; P4 splits it (§4.2.2 step 8, OD-25 (i)).
+    - C12: §5.5's `responseDueAt` is an instant, `validUntil` a Cairo date and `receivedAt` the server's instant.
+    - C13: §3.6's registry table lacks OD-28.3's question, which P3 adds.
+    - C14: OD-31 A records a channel and cites §11.6.7, which names none; P3 records none.
+    - C15: §2.1 keeps `ADMINISTRATION_DUPLICATE` for master rows; it also answers `ux_rfq_supplier`.
+    - C16: §11.6.1's award sheet, printed from `evaluating`, shows the comparison until there is an award.
+    - C17: §11.6.5's "Fleet ships real names as defaults" is out of date: every Fleet name now defaults to blank.
+    - C18: §5.5 RF2 leaves the number of invited suppliers to OD-23, whose answer judges quotations at the award; an
+      issue needs one supplier.
+    - C19: §11.6.4's `AdministrationPaperDto` does not fit the two RFQ papers, which get DTOs of their own.
+    - C20: §5.1.3 moves file links without a version bump; every link write raises `__v`, as P2's do.
+  - *Pins that moved.* §16.12's two new rows move every later line of this file by two, and this entry moves what
+    follows it. The pins that other documents hold into those lines are left as they are, for the next change of each
+    file.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -16,6 +16,7 @@ import {
   createVehicle,
   deleteVehicle,
   deleteVehicleLicenseImage,
+  fixVehicleLicenseImage,
   getDefaultBranch,
   getVehicle,
   getVehicleLicenseImage,
@@ -93,6 +94,15 @@ export const buildFleetVehiclesRouter = (): Router => {
     multipartSingle(),
     validate({ params: IdParamSchema }),
     asyncHandler(uploadVehicleLicenseImage),
+  );
+  // The wand: the licence cut out of its photo and stood upright, filed as the photo's next version.
+  // An edit of the scan like a re-upload, so the same grant.
+  router.post(
+    '/:id/license-image/fix',
+    authenticate,
+    authorize('fleetVehicle.edit'),
+    validate({ params: IdParamSchema }),
+    asyncHandler(fixVehicleLicenseImage),
   );
   router.delete(
     '/:id/license-image',

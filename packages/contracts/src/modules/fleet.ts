@@ -382,6 +382,19 @@ export interface FleetLicenseImageDto {
   uploadedAt: string;
 }
 export type FleetVehicleLicenseImageDto = FleetLicenseImageDto;
+
+/**
+ * What the licence photo's fix did (the wand in its preview, `POST …/license-image/fix`): the
+ * reader found the licence by its QR code and the cut, upright, is now the photo (`fixed`; the one
+ * before it stays as an earlier version); or it could not find the licence (`notFound`); or the
+ * reader is not reachable (`unavailable`). Only `fixed` changes anything.
+ */
+export interface FleetVehicleLicenseFixDto {
+  outcome: 'fixed' | 'notFound' | 'unavailable';
+  /** Part of the licence lies outside the photo: the cut cannot show it. */
+  notWhole: boolean;
+  vehicle: FleetVehicleDto;
+}
 export type FleetDriverLicenseImageDto = FleetLicenseImageDto;
 
 export interface FleetVehicleDto {

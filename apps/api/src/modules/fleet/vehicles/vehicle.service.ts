@@ -25,14 +25,17 @@ import { diffChanges } from '../../../shared/utils/diff';
 import { fleetCatalogItemRepository } from '../catalogs/catalog-item.repository';
 import { fleetVehicleTypeRepository } from '../vehicle-types/vehicle-type.repository';
 import { fleetMaintenanceRepository } from '../maintenance/maintenance.repository';
-import {
-  fleetVehicleRepository,
-  vehicleListFilter,
-} from './vehicle.repository';
+import { fleetVehicleRepository, vehicleListFilter } from './vehicle.repository';
 import { resolveVehicleDocsCategoryId } from './vehicle-files';
 import { canTransitionVehicle, isVehicleWritable } from './vehicle-status';
 import { fleetVehicleLicensingRepository } from '../licensing/licensing.repository';
 import { FleetVehicleModel, type FleetVehicleDoc } from './vehicle.model';
+// The reader that tidies national ID cards also cuts vehicle licences (found by their QR code).
+// The seam file itself, not the Applicants barrel: it imports nothing of HR beyond the provider.
+import { cutVehicleLicenceImage } from '../../hr/recruitment/applicants/national-id-ocr';
+
+/** Photos the reader can cut. A licence filed as a PDF is a document, not a photo to tidy. */
+const FIXABLE_LICENSE_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 const entityRef = (id: string) => ({ moduleId: 'fleet', entityType: 'vehicle', entityId: id });
 
@@ -91,11 +94,7 @@ class FleetVehicleService {
    * an id alone would let an insurance company be stored as a license class, and both are valid
    * ids in the same collection.
    */
-  private async assertCatalogRef(
-    id: string,
-    kind: FleetCatalogKind,
-    field: string,
-  ): Promise<void> {
+  private async assertCatalogRef(id: string, kind: FleetCatalogKind, field: string): Promise<void> {
     const item = await fleetCatalogItemRepository.findActiveOfKind(id, kind);
     if (item === null) {
       throw new ValidationError([
@@ -489,6 +488,52 @@ class FleetVehicleService {
       String(vehicle.licenseImage.fileId),
     );
     return { buffer, mime: doc.mime, fileName: doc.originalName };
+  }
+
+  /**
+   * Tidy the licence photo: the reader finds the licence by its QR code, cuts it out of the page or
+   * table and stands it upright, and the cut becomes the vehicle's licence image — through
+   * `setLicenseImage`, so as the file's NEXT VERSION: the photo as it was stays in the file's
+   * history, and the change is audited and announced exactly as a re-upload is.
+   *
+   * Nothing changes unless the licence was found: `notFound` and `unavailable` return the vehicle
+   * as it is, for the screen to say which. The same grants and the same disposed-vehicle refusal as
+   * an upload, because that is what this is.
+   */
+  async fixLicenseImage(
+    ctx: AuthContext,
+    id: string,
+    scope: ScopeSelector,
+  ): Promise<{
+    outcome: 'fixed' | 'notFound' | 'unavailable';
+    notWhole: boolean;
+    doc: FleetVehicleDoc;
+  }> {
+    const before = await fleetVehicleRepository.getById(id, scope);
+    if (before.licenseImage == null) {
+      throw new ConflictError('this vehicle has no license image to fix');
+    }
+    if (!isVehicleWritable(before.status)) {
+      throw new ConflictError('a disposed vehicle is history and cannot be edited');
+    }
+    const photo = await this.readLicenseImage(ctx, id, scope);
+    if (!FIXABLE_LICENSE_MIMES.has(photo.mime)) {
+      return { outcome: 'notFound', notWhole: false, doc: before };
+    }
+    const cut = await cutVehicleLicenceImage(photo.buffer);
+    if (cut.status !== 'found') return { outcome: cut.status, notWhole: false, doc: before };
+    const doc = await this.setLicenseImage(
+      ctx,
+      id,
+      {
+        originalName: `${photo.fileName.replace(/\.[^./\\]+$/, '')}.jpg`,
+        mime: 'image/jpeg',
+        size: cut.image.length,
+        buffer: cut.image,
+      },
+      scope,
+    );
+    return { outcome: 'fixed', notWhole: cut.notWhole, doc };
   }
 
   /**

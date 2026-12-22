@@ -967,7 +967,9 @@ describe('the request for quotation (P3.2; phase-3 §5)', () => {
     expect(refusedAt(CreateAdministrationRfqSchema, { lines: lines(100, 1) })).toEqual([]);
     expect(refusedAt(CreateAdministrationRfqSchema, { lines: lines(2, 50) })).toEqual([]);
     expect(refusedAt(CreateAdministrationRfqSchema, { lines: lines(3, 34) })).toEqual(['lines']);
-    expect(CreateAdministrationRfqSchema.safeParse({ lines: lines(101, 1) }).success).toBe(false);
+    // 101 lines cite 101 sources, which the other bound refuses too: the code says the lines' own does.
+    const over = CreateAdministrationRfqSchema.safeParse({ lines: lines(101, 1) });
+    expect(over.error?.issues.map((issue) => issue.code)).toContain('too_big');
     expect(
       UpdateAdministrationRfqSchema.safeParse({ version: 0, lines: lines(3, 34) }).success,
     ).toBe(false);
@@ -987,6 +989,9 @@ describe('the request for quotation (P3.2; phase-3 §5)', () => {
       {},
       { version: -1 },
       { version: 3, responseDueAt: '2026-12-30' },
+      // Offsets no clock has: each reads as one and names no instant.
+      { version: 3, responseDueAt: '2026-12-30T10:00:00+24:00' },
+      { version: 3, responseDueAt: '2026-12-30T10:00:00+02:60' },
       { version: 3, lines: null },
       { version: 3, supplierIds: null },
       { version: 3, status: 'issued' },

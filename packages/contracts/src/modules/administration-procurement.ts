@@ -924,10 +924,10 @@ export interface AdministrationPurchaseRequestAttachmentDto {
 // ── Requests for quotation — «طلبات عروض الأسعار» (P3; design §2.5, §5.5) ───
 //
 // The buyer combines lines of approved purchase requests, from any department and branch, into one
-// request sent to several suppliers (OD-27 A). An RFQ belongs to the branch of whoever drafts it
-// (OD-13 A), never a body field; it is numbered at its issue (P3.3), never deleted, and its status
-// is the server's. A line names its sources and nothing else: its item, its unit and its quantity
-// are the server's, read from the lines it cites.
+// request sent to several suppliers (OD-25 A). An RFQ belongs to the branch of whoever drafts it
+// (OD-22 A; design §7.5), never a body field; it is numbered at its issue (P3.3), never deleted,
+// and its status is the server's. A line names its sources and nothing else: its item, its unit and
+// its quantity are the server's, read from the lines it cites.
 
 /** The five statuses of design §5.5, in its order. */
 export const ADMINISTRATION_RFQ_STATUSES = [
@@ -1014,6 +1014,14 @@ export const AdministrationRfqLineSchema = z
 export type AdministrationRfqLine = z.infer<typeof AdministrationRfqLineSchema>;
 
 const rfqSubject = z.string().trim().min(1).check(utf16Max(200));
+/**
+ * An ISO instant, its offset a real one: `zod3Datetime` takes any four digits there, as zod 3 did,
+ * and a time at `+24:00` names no instant to store.
+ */
+const rfqInstant = z
+  .string()
+  .check(zod3Datetime({ offset: true }))
+  .refine((value) => !Number.isNaN(Date.parse(value)), { message: 'must name a real instant' });
 const rfqLines = z
   .array(AdministrationRfqLineSchema)
   .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
@@ -1044,11 +1052,7 @@ export const UpdateAdministrationRfqSchema = z
   .object({
     subject: rfqSubject.nullable().optional(),
     notes: requestText.nullable().optional(),
-    responseDueAt: z
-      .string()
-      .check(zod3Datetime({ offset: true }))
-      .nullable()
-      .optional(),
+    responseDueAt: rfqInstant.nullable().optional(),
     supplierIds: z
       .array(objectId())
       .max(ADMINISTRATION_RFQ_MAX_SUPPLIERS)

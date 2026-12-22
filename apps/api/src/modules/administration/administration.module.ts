@@ -110,9 +110,9 @@ const purchaseRequestPermissions = declarePermissions(
 );
 
 // Requests for quotation (P3 plan §9.1; design §6.2): `view` reads the register and a record,
-// fail-closed by branch (§7.2); `create` drafts one on the holder's own branch (OD-13 A), and sends
-// it from P3.3; `edit` changes a draft and cancels it. Writes ask the key's reach over the branch,
-// as a warehouse's do. The award's key is P3.6's, with the award.
+// fail-closed by branch (§7.2); `create` drafts one on the holder's own branch (OD-22 A, §7.5), and
+// sends it from P3.3; `edit` changes a draft and cancels it. Writes ask the key's reach over the
+// branch, as a warehouse's do. The award's key is P3.6's, with the award.
 const rfqPermissions = declarePermissions(
   'administration',
   'administrationRfq',

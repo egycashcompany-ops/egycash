@@ -27,6 +27,7 @@ import {
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { rbacService } from '../../src/platform/rbac';
 import { RoleModel } from '../../src/platform/rbac/role.model';
+import { BranchModel } from '../../src/platform/organization/branches/branch.model';
 import { AdministrationPurchaseRequestModel } from '../../src/modules/administration/procurement/purchase-requests/purchase-request.model';
 import { AdministrationRfqModel } from '../../src/modules/administration/procurement/rfqs/rfq.model';
 import { administrationRfqRepository } from '../../src/modules/administration/procurement/rfqs/rfq.repository';
@@ -287,7 +288,7 @@ describe('a draft from chosen lines (P3 plan §4.1, §4.2)', () => {
       status: 'draft',
       subject: 'ورق وأقلام',
       notes: 'التوريد على دفعة واحدة',
-      // The creator's own branch, though half of it is B's need (OD-13 A, OD-27 A).
+      // The creator's own branch, though half of it is B's need (OD-22 A, OD-25 A).
       branchId: world.branchAId,
       branchName: { ar: 'فرع أ', en: 'Branch A' },
       responseDueAt: null,
@@ -458,7 +459,26 @@ describe('what a line may cite (P3 plan §4.4)', () => {
     );
   });
 
-  it('no retired item, though its request was approved before it was retired', async () => {
+  it('no line twice in two spellings of its ids: each spelling alone asks for no more than is left', async () => {
+    const pr = await approved();
+    const [plain, shouted] = [
+      source(pr, 10),
+      {
+        purchaseRequestId: pr.id.toUpperCase(),
+        prLineId: source(pr).prLineId.toUpperCase(),
+        qty: 10,
+      },
+    ];
+    refused(await answer([{ sources: [plain, shouted] }]), 422, BLOCKED, [
+      'lines.0.sources.1:duplicateSource',
+    ]);
+    // Said once, in capitals, it is the same line, cited under the id the database holds.
+    expect((await draft(officer, { lines: [{ sources: [shouted] }] })).lines[0]?.sources).toEqual([
+      { ...plain, purchaseRequestNumber: pr.number },
+    ]);
+  });
+
+  it('no retired item, at the create or at an edit, though its request was approved before it was retired', async () => {
     const retiring = await item();
     const pr = await approved([{ itemId: retiring.id, qty: 2 }]);
     const res = await as(world.adminToken).patch(`/items/${retiring.id}`, {
@@ -469,6 +489,21 @@ describe('what a line may cite (P3 plan §4.4)', () => {
     refused(await answer([{ sources: [source(pr)] }]), 422, 'ADMINISTRATION_REFERENCE_INACTIVE', [
       'lines.0.itemId:inactive',
     ]);
+    // An edit that brings the line in is refused too, with every retired thing it names (§4.2).
+    const gone = await supplier();
+    await retireSupplier(gone);
+    const rfq = await draft(officer, { lines: [] });
+    refused(
+      await as(officer.token).patch(`/rfqs/${rfq.id}`, {
+        version: rfq.version,
+        lines: [{ sources: [source(pr)] }],
+        supplierIds: [gone.id],
+      }),
+      422,
+      'ADMINISTRATION_REFERENCE_INACTIVE',
+      ['lines.0.itemId:inactive', 'supplierIds.0:inactive'],
+    );
+    expect(await stored(rfq.id)).toMatchObject({ lines: [], invitedSuppliers: [], __v: 0 });
   });
 
   it('more than 100 sources, or more than 100 lines: 400', async () => {
@@ -534,15 +569,14 @@ describe('a draft’s edit (P3 plan §4.2)', () => {
   it('reads the snapshots again on every save, and writes no audit row for a save that changed no fact', async () => {
     const named = await supplier();
     const renamed = await item();
-    const rfq = await edited(
-      officer,
-      await draft(officer, {
-        lines: [{ sources: [source(await approved([{ itemId: renamed.id, qty: 1 }]))] }],
-      }),
-      { supplierIds: [named.id] },
-    );
+    // B's, so the branch renamed here is the one no other case names.
+    const pr = await approved([{ itemId: renamed.id, qty: 1 }], focalB);
+    const rfq = await edited(buyerB, await draft(buyerB, { lines: [{ sources: [source(pr)] }] }), {
+      supplierIds: [named.id],
+    });
     const name = { ar: 'مكتبة النخيل', en: 'Palm Stationers' };
     const itemName = { ar: 'ورق مقوى', en: 'Card stock' };
+    const branchName = { ar: 'فرع ب الجديد', en: 'New Branch B' };
     for (const [path, body] of [
       [`/suppliers/${named.id}`, { name, version: named.version }],
       [`/items/${renamed.id}`, { name: itemName, version: renamed.version }],
@@ -550,7 +584,12 @@ describe('a draft’s edit (P3 plan §4.2)', () => {
       const res = await as(world.adminToken).patch(path, body);
       expect(res.status, JSON.stringify(res.body)).toBe(200);
     }
-    const saved = await edited(officer, rfq, {});
+    await BranchModel.updateOne(
+      { _id: new Types.ObjectId(world.branchBId) },
+      { $set: { name: branchName } },
+    ).exec();
+    const saved = await edited(buyerB, rfq, {});
+    expect(saved).toMatchObject({ branchId: world.branchBId, branchName });
     expect(saved.invitedSuppliers[0]?.name).toEqual(name);
     expect(saved.lines[0]).toMatchObject({ lineId: rfq.lines[0]?.lineId, itemName });
     expect(await trail(rfq.id)).toHaveLength(2);
@@ -623,7 +662,30 @@ describe('a draft’s edit (P3 plan §4.2)', () => {
       'VALIDATION_FAILED',
     );
     // Left out, the retired one is kept: the issue is what refuses it.
-    expect((await edited(officer, rfq, { notes: 'x' })).supplierCount).toBe(1);
+    const kept = await edited(officer, rfq, { notes: 'x' });
+    expect(kept.invitedSuppliers.map((one) => one.supplierId)).toEqual([retired.id]);
+    // An id in capitals names the same supplier.
+    const invited = await edited(officer, kept, { supplierIds: [working.id.toUpperCase()] });
+    expect(invited.invitedSuppliers).toEqual([
+      { supplierId: working.id, code: working.code, name: working.name },
+    ]);
+  });
+
+  it('takes a response time that names an instant, and refuses one that names none: 400', async () => {
+    const rfq = await anyDraft();
+    // Each reads as an ISO time with an offset, and no clock has that offset.
+    for (const offset of ['+24:00', '+02:60', '-99:99']) {
+      refused(
+        await as(officer.token).patch(`/rfqs/${rfq.id}`, {
+          version: rfq.version,
+          responseDueAt: `2026-12-31T10:00:00${offset}`,
+        }),
+        400,
+        'VALIDATION_FAILED',
+        ['body.responseDueAt:CUSTOM'],
+      );
+    }
+    expect(await stored(rfq.id)).toMatchObject({ responseDueAt: null, __v: rfq.version });
   });
 
   it('answers a status before a version, and a version before its rules', async () => {

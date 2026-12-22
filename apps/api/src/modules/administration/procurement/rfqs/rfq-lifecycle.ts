@@ -33,7 +33,7 @@ export const RFQ_TRANSITIONS: TransitionTable<AdministrationRfqStatus, RfqTransi
     permission: EDIT,
     stamps: 'biddingClosed',
   },
-  // RF4. Line by line (OD-22 B). A justification and a shortfall's reason are asked by rule, not by
+  // RF4. Line by line (OD-24 A). A justification and a shortfall's reason are asked by rule, not by
   // the row (P3 plan §7.5).
   { action: 'award', from: 'evaluating', to: 'awarded', permission: AWARD, stamps: 'awarded' },
   // RF5–RF7. A draft tells nobody and needs no reason; what the suppliers were sent does.

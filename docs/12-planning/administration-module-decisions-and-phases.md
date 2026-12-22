@@ -4611,7 +4611,7 @@ Repository-wide findings outside this module are listed for the owner in
   - *Files outside §13's list:* `purchase-request-rules.ts`, which holds the two refusals, now in the list, and
     `purchase-request-snapshots.ts`, whose comment alone changed.
   - *Tests.* The lifecycle, rules, guards, citations and audit specs beside their files, the registry's own beside the
-    registry, and the placement's; `administration-rfqs.spec.ts`, 29 cases over the seeded officer bundle and
+    registry, and the placement's; `administration-rfqs.spec.ts`, 31 cases over the seeded officer bundle and
     `approvedRequest()`, which the shared world gains. An edit and a cancel meet on one draft in both orders. The later
     statuses are planted, since nothing issues or awards yet.
   - *Teeth.* The specs were run with each of these rules taken out and seen to fail: a new source's scope, and the
@@ -4622,6 +4622,17 @@ Repository-wide findings outside this module are listed for the owner in
     cancel's citation check. The narrowing of the offered acts had no case at first and gained one. The draft condition
     alone is held by the guard spec only: the version in the same write already stops the race the integration case
     drives.
+  - *The review.* Two lenses, behaviour and plan, read `fa6881c08`; their six findings were checked against the code,
+    and all six are fixed in one follow-up change. One changes an answer: a response time whose offset no clock has, as
+    `+24:00`, passed the schema and ended as a 500 at the write. The contract now refuses it, 400, on that field alone,
+    because the shared `zod3Datetime` keeps zod 3's wider pattern on purpose (§4.4's edit row names it). Four rules had
+    no test and gained one: the retired item an edit brings in, named beside a retired supplier; one line cited in two
+    spellings of its ids; a supplier invited by its id in capitals; and the branch's name, read again at a save. Taking
+    each of the slice's rules out again found a fifth: the cap of 100 lines, hidden by the cap of 100 sources, since
+    every line has one. The comments cite the decisions they apply: the award per line is OD-24 A, the creator's branch
+    OD-22 A, and lines of several departments and branches in one RFQ OD-25 A. In §12.3 the seeded bundles' row no
+    longer stands between `administration.module.spec.ts` and its "the same" rows, and the page registry's row has
+    today's figures.
   - *Pins that moved* (RK-17): §12.3's P3.2 rows, each with its slice named in the spec: the module's keys, pages,
     routers, collections, bundles, topics and lock registrants; the number uniques; the scope kinds, with
     `branchDocument`; the isolation pair; and the contracts' kinds, prefixes, locks and cancel problems. The seeded

@@ -1,10 +1,10 @@
 // Requests for quotation (design §2.5, §5.5; P3 plan §6.1) — «طلب عرض أسعار»: lines of approved
 // purchase requests, from any department and branch, combined and sent to several suppliers
-// (OD-27 A). Drafted from chosen lines, numbered at its issue, and never deleted: it ends awarded
+// (OD-25 A). Drafted from chosen lines, numbered at its issue, and never deleted: it ends awarded
 // or cancelled.
 //
 // THE BUYER'S BRANCH, FOR GOOD. `branchId` is the branch of the department copy its creator worked
-// in when they drafted it (OD-13 A; design §7.5) — the one scope field, written once. No
+// in when they drafted it (OD-22 A; design §7.5) — the one scope field, written once. No
 // department: the departments its lines came from are their purchase requests'. The creator is
 // `createdBy`.
 //

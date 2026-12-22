@@ -472,7 +472,7 @@ naming it, and its doc comment (`errors/index.ts:977-997`) gains these lists.
 | create, edit | one PR line cited twice in the RFQ | 422 the same | `lines.<i>.sources.<j>` · `duplicateSource` |
 | create, edit | a line's sources name different items | 422 the same | `lines.<i>.sources` · `mixedItems` |
 | create, edit, issue | a retired item or supplier named, or retired since the draft | 422 `ADMINISTRATION_REFERENCE_INACTIVE` | `supplierIds.<i>` or `lines.<i>.itemId` · `inactive` |
-| edit | more than 20 suppliers, or one twice; an unknown supplier | 400, the body's schema; 404 `NOT_FOUND`, as a PR's unknown item | — |
+| edit | more than 20 suppliers, one twice, or a response time that names no instant; an unknown supplier | 400, the body's schema; 404 `NOT_FOUND`, as a PR's unknown item | — |
 | issue | no line, no supplier, no subject, no response time, or one already past | 422 `…_TRANSITION_BLOCKED` | `lines` · `noLines`; `supplierIds` · `noSuppliers`; `subject` · `missing`; `responseDueAt` · `missing` or `notFuture` |
 | close bidding | before the response time | 422 `…_TRANSITION_BLOCKED` | `responseDueAt` · `notReached` |
 | record | a supplier not invited | 422 the same | `supplierId` · `notInvited` |
@@ -1075,10 +1075,10 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | the same `:110-112, :130`, scheduled tasks | 1 | 2 | P3.8 |
 | the same `:116-127`, file entities | 2 | 3 | P3.4 |
 | the same `:273-468`, bundles | — | §9.3 | P3.2, P3.5 to P3.7 |
-| API integration `administration-catalog.spec.ts:165-223`, the seeded bundles (left out of this table until 2026-12-22) | — | §9.3 | P3.2, P3.5 to P3.7 |
 | the same `:503-517`, topics | 6 | 9 | P3.2, P3.4, P3.5 |
 | the same `:565-633, :662-687`, route census | the PR's | the queue, the RFQ and the policy routers | each |
 | the same `:652-659, :691-700`, unit-lock registrants | 1 | 2 | P3.2 |
+| API integration `administration-catalog.spec.ts:165-223`, the seeded bundles (left out of this table until 2026-12-22) | — | §9.3 | P3.2, P3.5 to P3.7 |
 | Module `administration-indexes.spec.ts:147-237, :335, :381-416` | 7 models; two exemption sets; the writing methods | 10; three (§6.4); and P3's (§7.3) | P3.2, P3.4, P3.5 |
 | Module `administration-scope-guards.spec.ts:40-91`, and beside `:187-235` | three kinds | three repositories and two kinds more (§6.7) | P3.2, P3.4, P3.5 |
 | Module `administration-isolation.spec.ts:163`, and its pairs `:141-158` | features reached through their index only | and two pairs: `quotations` and `purchase-requests` never import `rfqs` | P3.2, P3.4 |
@@ -1100,7 +1100,7 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | Web module `administration-realtime.spec.ts`, `administration-i18n.spec.ts`, `api/administration-keys.spec.ts` | — | the new keys and words | P3.2 on |
 | `apps/web/src/shared/lib/print-window.spec.ts:138-155`; `browser-files-latin.spec.ts:39` | — | `rfq-print.ts` | P3.W1 |
 | `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:48-52, :346-354` | — | the new pages | P3.W1 to P3.W3 |
-| `scripts/check-page-registry.mjs`'s report | 145 pages; 484 of 514 | 147; 490 of 520 | P3.2, P3.5 to P3.7 |
+| `scripts/check-page-registry.mjs`'s report | 145 pages; 484 of 514, then 485 of 515 with a key of Fleet's; after P3.2, 146; 488 of 518 | 147; 491 of 521 | P3.2, P3.5 to P3.7 |
 
 **Unchanged, and checked to be:** `EXPECTED_DYNAMIC_SITES` (18: every P3 audit site is literal); `errors.spec.ts` (no
 new code); `stream-rows.spec.ts` (§8.4); the verbatim list of

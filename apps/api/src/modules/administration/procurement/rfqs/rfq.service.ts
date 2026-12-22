@@ -1,7 +1,7 @@
 // Requests for quotation (P3 plan §4; design §5.5): the register, the record, a draft's create, its
 // edit and its cancel — P3.2. Nothing is deleted: an RFQ ends in a terminal status.
 //
-// THE RFQ IS ITS CREATOR'S BRANCH'S (OD-13 A; design §7.5): the branch of the department copy the
+// THE RFQ IS ITS CREATOR'S BRANCH'S (OD-22 A; design §7.5): the branch of the department copy the
 // caller's own employee works in, never a body field. It is a branch's document, not a person's:
 // whoever's key reaches that branch edits it or cancels it. `.view` narrows a department or section
 // grant to its branch (design §7.2), which reads there and writes nothing.

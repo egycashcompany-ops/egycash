@@ -128,7 +128,7 @@ const render = (
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
   onlineManager.setOnline(true);
 });
 

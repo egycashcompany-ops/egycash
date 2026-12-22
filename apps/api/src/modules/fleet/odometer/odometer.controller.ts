@@ -13,7 +13,16 @@ import {
 } from '@ecms/contracts';
 import { created, noContent, ok, validated } from '../../../platform/web';
 import { authContext } from '../../../platform/auth';
+import { NotFoundError } from '../../../shared/errors';
 import { toOdometerLogDto } from '../fleet.mappers';
+import {
+  assertCarReach,
+  carInReach,
+  confineQuery,
+  fleetReadBranches,
+  fleetReadBranchesAny,
+  ODOMETER_OR_WORKSHOP_KEYS,
+} from '../fleet-reach';
 import { fleetOdometerService } from './odometer.service';
 import { type FleetOdometerLogDoc } from './odometer.model';
 
@@ -34,7 +43,10 @@ const withJoins = (
 
 export const listOdometerLogs = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, ListFleetOdometerQuery>(req);
-  const page = await fleetOdometerService.list(query);
+  // A1 — the readings of the reader's cars only: «الفرع» narrowed to the key's reach (the top bar
+  // folded in), so the page, the alarm column carried with it and its total cover the same cars.
+  const reach = fleetReadBranches(authContext(req), 'fleetOdometer.view');
+  const page = await fleetOdometerService.list(confineQuery(query, reach));
   // The page block, and what the request computed anyway for the screen beside it — see
   // `FleetOdometerListMetaDto`. On a plain request `carried` is empty and the meta is the page's.
   ok<FleetOdometerLogDto[], FleetOdometerListMetaDto>(
@@ -57,20 +69,24 @@ export const listOdometerLogs = async (req: Request, res: Response): Promise<voi
  */
 export const odometerSummary = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, FleetOdometerSummaryQuery>(req);
-  ok(res, await fleetOdometerService.summary(query));
+  const reach = fleetReadBranches(authContext(req), 'fleetOdometer.view');
+  ok(res, await fleetOdometerService.summary(confineQuery(query, reach)));
 };
 
 export const recordOdometer = async (req: Request, res: Response): Promise<void> => {
   const { body } = validated<RecordFleetOdometer>(req);
+  const ctx = authContext(req);
+  await assertCarReach(ctx, 'fleetOdometer.record', 'write', body.vehicleId);
   const { doc, vehicleCode, serviceGapKm, branchId } = await fleetOdometerService.record(
     body,
-    authContext(req).userId,
+    ctx.userId,
   );
   created(res, withJoins(doc, vehicleCode, serviceGapKm, branchId));
 };
 
 export const expectedOdometerReading = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, FleetVehicleIdQuery>(req);
+  await assertCarReach(authContext(req), 'fleetOdometer.view', 'read', query.vehicleId);
   const expected = await fleetOdometerService.expectedReading(query.vehicleId);
   ok(res, {
     vehicleId: query.vehicleId,
@@ -83,8 +99,10 @@ export const expectedOdometerReading = async (req: Request, res: Response): Prom
  * Every registry car's last reading (any status) — the car card's «آخر قراءة عداد». One answer
  * behind both the odometer's and the workshop's permission (`authorizeAny` on the route).
  */
-export const listLatestReadings = async (_req: Request, res: Response): Promise<void> => {
-  ok(res, await fleetOdometerService.latestReadingsOfFleet());
+export const listLatestReadings = async (req: Request, res: Response): Promise<void> => {
+  // The reader's cars only — the union of the two keys the route opens on, over the ones he holds.
+  const reach = fleetReadBranchesAny(authContext(req), ODOMETER_OR_WORKSHOP_KEYS);
+  ok(res, await fleetOdometerService.latestReadingsOfFleet(reach));
 };
 
 /**
@@ -99,6 +117,9 @@ export const listLatestReadings = async (_req: Request, res: Response): Promise<
  */
 export const odometerBracket = async (req: Request, res: Response): Promise<void> => {
   const { query } = validated<never, FleetOdometerBracketQuery>(req);
+  // One car named by the query: 404 outside the reach of the keys this door opens on (A3).
+  const reach = fleetReadBranchesAny(authContext(req), ODOMETER_OR_WORKSHOP_KEYS);
+  if (!(await carInReach(reach, query.vehicleId))) throw new NotFoundError();
   const bracket = await fleetOdometerService.bracket(query.vehicleId, query.on);
   ok(res, {
     vehicleId: query.vehicleId,
@@ -112,16 +133,30 @@ export const odometerBracket = async (req: Request, res: Response): Promise<void
 
 export const correctOdometer = async (req: Request, res: Response): Promise<void> => {
   const { body, params } = validated<CorrectFleetOdometer, never, IdParam>(req);
+  const ctx = authContext(req);
+  await assertCarReach(
+    ctx,
+    'fleetOdometer.correct',
+    'write',
+    await fleetOdometerService.vehicleIdOf(params.id),
+  );
   const { doc, vehicleCode, serviceGapKm, branchId } = await fleetOdometerService.correct(
     params.id,
     body,
-    authContext(req).userId,
+    ctx.userId,
   );
   ok(res, withJoins(doc, vehicleCode, serviceGapKm, branchId));
 };
 
 export const deleteOdometer = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
-  await fleetOdometerService.softDelete(params.id, authContext(req).userId);
+  const ctx = authContext(req);
+  await assertCarReach(
+    ctx,
+    'fleetOdometer.delete',
+    'write',
+    await fleetOdometerService.vehicleIdOf(params.id),
+  );
+  await fleetOdometerService.softDelete(params.id, ctx.userId);
   noContent(res);
 };

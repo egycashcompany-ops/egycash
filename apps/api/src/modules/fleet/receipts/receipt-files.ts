@@ -4,6 +4,7 @@
 import { FLEET_RECEIPT_FILE_CATEGORY, type CreateFileCategory } from '@ecms/contracts';
 import { fileCategoryService, type FileEntityAuthorizer } from '../../../platform/files';
 import { hasPermission } from '../../../shared/types';
+import { canReadCar, canWriteCar } from '../fleet-reach';
 import { fleetReceiptRepository } from './receipt.repository';
 
 const RECEIPT_DOCS_CATEGORY: CreateFileCategory = {
@@ -27,15 +28,21 @@ export const resolveReceiptDocsCategoryId = async (): Promise<string> => {
   return cachedCategoryId ?? '';
 };
 
-/** Reads need `fleetReceipt.view`, writes `fleetReceipt.edit` — the screen's own grants. */
+/**
+ * Reads need `fleetReceipt.view`, writes `fleetReceipt.edit` — the screen's own grants — over the
+ * receipt's car's branch (A1): one receipt read and one car read, inside the authorizer's budget.
+ */
 export const receiptFileAuthorizer: FileEntityAuthorizer = {
   entityType: 'receipt',
   async authorize({ ctx, entityId, intent }): Promise<boolean> {
     const permission = intent === 'write' ? 'fleetReceipt.edit' : 'fleetReceipt.view';
     if (!hasPermission(ctx, permission)) return false;
     try {
-      await fleetReceiptRepository.getById(entityId);
-      return true;
+      const receipt = await fleetReceiptRepository.getById(entityId);
+      const car = receipt.vehicleId == null ? null : String(receipt.vehicleId);
+      return intent === 'write'
+        ? await canWriteCar(ctx, permission, car)
+        : await canReadCar(ctx, permission, car);
     } catch {
       return false;
     }

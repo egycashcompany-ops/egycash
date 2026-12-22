@@ -245,8 +245,9 @@ describe('D04 — «استهلاك الوقود الحالي (الشهر)» asks
     at(NOW, 'Africa/Cairo');
     setActiveBranch(B1);
     try {
-      // The cards and cars tiles are narrowed by the server under X-Active-Branch; the receipts'
-      // summary takes no scope of its own, so the screen sends the same branch.
+      // The cards and cars tiles are narrowed by the server under X-Active-Branch and the cards'
+      // grant; the receipts' summary under the receipts' grant, so the screen sends the cards'
+      // reach — the same branch.
       const html = fuelCardsAt('/fleet/fuel-cards', {
         receiptQuery: { from: '2026-11-01', to: '2026-11-01', branchIds: [B1] },
         receipts: B1_FUEL,
@@ -258,13 +259,13 @@ describe('D04 — «استهلاك الوقود الحالي (الشهر)» asks
         receipts: COMPANY_FUEL,
       });
       expect(kpi(company, 'consumption')).toBe('');
-      // The address's «الفرع» still wins over the top bar.
+      // An address's «الفرع» outside the top bar's branch is dropped (fleet A7): the server would
+      // answer it empty, so the screen reads the top bar's branch instead.
       const picked = fuelCardsAt(`/fleet/fuel-cards?branch=${B2}`, {
-        cardFilters: { branchIds: [B2] },
-        receiptQuery: { from: '2026-11-01', to: '2026-11-01', branchIds: [B2] },
-        receipts: fuelReceipts(99.99, 1),
+        receiptQuery: { from: '2026-11-01', to: '2026-11-01', branchIds: [B1] },
+        receipts: B1_FUEL,
       });
-      expect(kpi(picked, 'consumption')).toContain('99.99');
+      expect(kpi(picked, 'consumption')).toContain('420.55');
     } finally {
       setActiveBranch(null);
     }

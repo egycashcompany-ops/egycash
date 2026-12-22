@@ -9,6 +9,7 @@ import {
   type AdministrationItemDto,
   type AdministrationPersonDto,
   type AdministrationPurchaseRequestAttachmentDto,
+  type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestDto,
   type AdministrationSupplierDetailDto,
@@ -24,6 +25,7 @@ import { type AdministrationItemCategoryDoc } from './catalog/item-categories/it
 import { type ItemCategoryParentNames } from './catalog/item-categories/item-category.service';
 import { type AdministrationItemDoc } from './catalog/items/item.model';
 import { type ItemLabels } from './catalog/items/item.service';
+import { sourceableQty } from './procurement/purchase-requests/purchase-request-lifecycle';
 import {
   type AdministrationApprovalEntrySub,
   type AdministrationPurchaseRequestAttachmentSub,
@@ -259,6 +261,36 @@ export const toAdministrationPurchaseRequestDto = (
   submittedAt: isoOrNull(doc.submittedAt),
   createdAt: iso(doc.createdAt),
   version: doc.__v,
+});
+
+/**
+ * A row of the awaiting-sourcing queue (P3 plan §7.7; P3.1): the request named as in the register,
+ * with the lines that still have something to buy, in the request's own order.
+ */
+export const toAdministrationPurchaseRequestAwaitingSourcingDto = (
+  doc: AdministrationPurchaseRequestDoc,
+): AdministrationPurchaseRequestAwaitingSourcingDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  departmentId: String(doc.departmentId),
+  departmentName: doc.requester.departmentName ?? null,
+  requesterUserId: String(doc.requesterUserId),
+  requesterName: doc.requesterName,
+  neededBy: dayOrNull(doc.neededBy),
+  lines: doc.lines
+    .filter((line) => sourceableQty(line) > 0)
+    .map((line) => ({
+      lineId: String(line._id),
+      itemId: String(line.itemId),
+      itemCode: line.itemCode,
+      itemName: line.itemName,
+      unitId: String(line.unitId),
+      unitName: line.unitName ?? null,
+      notes: line.notes,
+      sourceableQty: sourceableQty(line),
+    })),
 });
 
 const toApprovalEntryDto = (

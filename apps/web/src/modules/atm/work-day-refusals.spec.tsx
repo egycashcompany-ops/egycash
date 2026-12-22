@@ -69,7 +69,7 @@ vi.mock('./api/atm-api', async () => {
 });
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
   failure = () => refused(ATM_PAST_WORK_DAY_MESSAGES.reopen);
 });
 

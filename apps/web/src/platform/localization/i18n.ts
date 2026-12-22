@@ -9002,6 +9002,15 @@ const en: Record<string, string> = {
   'fleet.vehicles.licenseImage.delete': 'Delete image',
   'fleet.vehicles.licenseImage.uploaded': 'License image saved.',
   'fleet.vehicles.licenseImage.deleted': 'License image deleted.',
+  'fleet.vehicles.licenseImage.fix': 'Straighten the licence',
+  'fleet.vehicles.licenseImage.fixed':
+    'The licence was cut out and turned upright. The previous photo is kept in its history.',
+  'fleet.vehicles.licenseImage.fixedNotWhole':
+    'The licence was cut out and turned upright, but part of it is outside the photo. Consider scanning it again.',
+  'fleet.vehicles.licenseImage.fixNotFound':
+    'The licence could not be found in this photo (its QR code was not read). The photo was left unchanged.',
+  'fleet.vehicles.licenseImage.fixUnavailable':
+    'The card reader is not available right now. Please try again later.',
   'fleet.vehicles.licenseImage.pending': 'Selected: {{name}} — uploaded once the vehicle is saved.',
   'fleet.vehicles.licenseImage.uploadFailedAfterCreate':
     'The vehicle was created, but the license image could not be uploaded. Try again from its row.',
@@ -10074,6 +10083,25 @@ const en: Record<string, string> = {
   'fleet.violations.periodChip': 'From {{from}} to {{to}}',
   'fleet.violations.periodFrom': 'From {{from}}',
   'fleet.violations.periodTo': 'Up to {{to}}',
+  // «حدد السائق» (owner, 2026-12-14, B1–B5): a branch user names the driver of a «مجهول» fine.
+  'fleet.violations.nameDriver.action': 'Name the driver',
+  'fleet.violations.nameDriver.title': 'Name the driver',
+  'fleet.violations.nameDriver.hint':
+    'Choose the driver of this violation from the drivers of the car’s branch.',
+  'fleet.violations.nameDriver.choose': 'Driver',
+  'fleet.violations.nameDriver.placeholder': 'Choose a driver',
+  'fleet.violations.nameDriver.noChoices': 'The car’s branch has no drivers to choose from.',
+  'fleet.violations.nameDriver.exited': 'Left work',
+  'fleet.violations.nameDriver.next': 'Next',
+  'fleet.violations.nameDriver.back': 'Back',
+  'fleet.violations.nameDriver.confirm':
+    'Name {{name}} as the driver of this violation? This cannot be undone from this screen.',
+  'fleet.violations.nameDriver.saved': 'The driver was named.',
+  'fleet.violations.nameDriver.alreadyNamed':
+    'This violation already has a driver, or it changed since you opened it.',
+  'fleet.violations.nameDriver.outsideBranch':
+    'This driver is not one of the drivers of the car’s branch.',
+  'fleet.violations.namedByYou': 'Named by you',
   'fleet.violations.rollup.vehicleCount': 'Vehicle count',
   'fleet.violations.rollup.vehicleAmount': 'Vehicle amount',
   'fleet.violations.rollup.driverCount': 'Driver count',
@@ -28597,6 +28625,15 @@ const ar: Record<string, string> = {
   'fleet.vehicles.licenseImage.delete': 'حذف الصورة',
   'fleet.vehicles.licenseImage.uploaded': 'تم حفظ صورة الرخصة.',
   'fleet.vehicles.licenseImage.deleted': 'تم حذف صورة الرخصة.',
+  'fleet.vehicles.licenseImage.fix': 'تعديل صورة الرخصة',
+  'fleet.vehicles.licenseImage.fixed':
+    'قُصّت الرخصة وعُدِّل وضعها لتكون مستقيمة. الصورة السابقة محفوظة في سجلها.',
+  'fleet.vehicles.licenseImage.fixedNotWhole':
+    'قُصّت الرخصة وعُدِّل وضعها لتكون مستقيمة، لكن جزءًا منها خارج الصورة. يُستحسن إعادة تصويرها.',
+  'fleet.vehicles.licenseImage.fixNotFound':
+    'تعذّر العثور على الرخصة في هذه الصورة (لم يُقرأ رمز QR). لم تُغيَّر الصورة.',
+  'fleet.vehicles.licenseImage.fixUnavailable':
+    'قارئ البطاقات غير متاح حاليًا. يُرجى المحاولة لاحقًا.',
   'fleet.vehicles.licenseImage.pending': 'تم اختيار: {{name}} — سترفع بعد حفظ السيارة.',
   'fleet.vehicles.licenseImage.uploadFailedAfterCreate':
     'تم إنشاء السيارة، لكن تعذّر رفع صورة الرخصة. أعد المحاولة من صف السيارة.',
@@ -29655,6 +29692,23 @@ const ar: Record<string, string> = {
   'fleet.violations.periodChip': 'من {{from}} إلى {{to}}',
   'fleet.violations.periodFrom': 'من {{from}}',
   'fleet.violations.periodTo': 'حتى {{to}}',
+  // «حدد السائق» (owner, 2026-12-14, B1–B5).
+  'fleet.violations.nameDriver.action': 'حدد السائق',
+  'fleet.violations.nameDriver.title': 'تحديد السائق',
+  'fleet.violations.nameDriver.hint': 'اختر سائق هذه المخالفة من سائقي فرع السيارة.',
+  'fleet.violations.nameDriver.choose': 'السائق',
+  'fleet.violations.nameDriver.placeholder': 'اختر السائق',
+  'fleet.violations.nameDriver.noChoices': 'لا يوجد سائقون في فرع السيارة.',
+  'fleet.violations.nameDriver.exited': 'ترك العمل',
+  'fleet.violations.nameDriver.next': 'التالي',
+  'fleet.violations.nameDriver.back': 'رجوع',
+  'fleet.violations.nameDriver.confirm':
+    'هل تريد تسجيل {{name}} سائقًا لهذه المخالفة؟ لا يمكن التراجع عن ذلك من هذه الشاشة.',
+  'fleet.violations.nameDriver.saved': 'تم تحديد السائق.',
+  'fleet.violations.nameDriver.alreadyNamed':
+    'حُدِّد سائق هذه المخالفة من قبل، أو عُدِّلت بعد فتحها.',
+  'fleet.violations.nameDriver.outsideBranch': 'هذا السائق ليس من سائقي فرع السيارة.',
+  'fleet.violations.namedByYou': 'حددته أنت',
   'fleet.violations.rollup.vehicleCount': 'عدد مخالفات السيارة',
   'fleet.violations.rollup.vehicleAmount': 'مبلغ السيارة',
   'fleet.violations.rollup.driverCount': 'عدد مخالفات السائقين',

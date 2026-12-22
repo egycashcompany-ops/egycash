@@ -31,6 +31,18 @@ const UNKNOWN_DRIVER_NAME_PATTERN = new RegExp(
   'u',
 );
 
+/**
+ * «مجهول»: no employee, and the book's word for it or no name at all — `isUnknownFleetDriver`'s
+ * rule, in Mongo. ONE clause for the register's filter, the narrow list (R3) and the naming write
+ * (B3), so the three can never disagree on which fine is unknown. «اسم غير مربوط» (a name the old
+ * book wrote that HR has no employee for) is NOT unknown.
+ */
+export const unknownDriverClause = (): QueryFilter<FleetViolationDoc> =>
+  ({
+    driverEmployeeId: null,
+    $or: [{ driverName: null }, { driverName: UNKNOWN_DRIVER_NAME_PATTERN }],
+  }) as QueryFilter<FleetViolationDoc>;
+
 /** Per-vehicle sums for one year — the aggregate half of the FR-9 rollup. */
 export interface ViolationYearSums {
   /** `null` for rows kept from the old book on a car the registry never had — `vehicleCode` names it. */
@@ -170,6 +182,43 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
       .exec();
   }
 
+  /**
+   * «حدد السائق» (owner, 2026-12-14, B3): «مجهول» → this employee, once.
+   *
+   * The 409 is decided HERE, by the database at write time, not by an earlier read: the filter
+   * matches only a live driver fine that is still unknown at this version. `null` when it is not —
+   * named since, edited since, or gone. It writes the employee and the two naming fields and
+   * nothing else: `driverName` stays as the book wrote it, and the money, the car, the dates and
+   * `collected` are never touched (an old-book or collected fine can be named, B4).
+   */
+  async nameUnknownDriver(
+    id: string,
+    input: { driverEmployeeId: string; version: number; by: string; at: Date },
+  ): Promise<FleetViolationDoc | null> {
+    return this.model
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(id),
+          isDeleted: false,
+          kind: 'driver',
+          __v: input.version,
+          ...unknownDriverClause(),
+        } as QueryFilter<FleetViolationDoc>,
+        {
+          $set: {
+            driverEmployeeId: new Types.ObjectId(input.driverEmployeeId),
+            driverNamedBy: new Types.ObjectId(input.by),
+            driverNamedAt: input.at,
+            updatedBy: new Types.ObjectId(input.by),
+          },
+          $inc: { __v: 1 },
+        },
+        { returnDocument: 'after' },
+      )
+      .lean<FleetViolationDoc>()
+      .exec();
+  }
+
   /** The go-live import's one repair on a fine already written: the driver's name, where it had none. */
   async setDriverName(id: Types.ObjectId, driverName: string): Promise<void> {
     await this.model.updateOne({ _id: id }, { $set: { driverName } }).exec();
@@ -230,6 +279,12 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     vehicleIds?: readonly string[] | undefined;
     /** The typed codes, for rows kept from the old book on a car the registry never had. */
     vehicleCodes?: readonly string[] | undefined;
+    /**
+     * The reader's cars (A1): a fine belongs to the car it was committed on — `homeVehicleId` when
+     * it was carried onto another car's statement, else `vehicleId`. `[]` narrows to nothing; a row
+     * on no car is never inside a list.
+     */
+    placedOn?: readonly string[] | undefined;
     /** Several drivers, ORed. `[]` narrows to nothing, exactly as `vehicleIds` does. */
     driverEmployeeId?: readonly string[] | undefined;
     /** «مجهول» — ORed with `driverEmployeeId`: the fines no employee is named on. */
@@ -250,6 +305,12 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     dateFrom?: Date | undefined;
     /** …up to this instant (`$lte`) — the LAST instant of a calendar day, the whole day again. */
     dateBefore?: Date | undefined;
+    /**
+     * A NARROW reader's user id (owner, 2026-12-21, R2–R4): only the drivers' fines still «مجهول»,
+     * or the ones THIS user named. Set by the service, never read from the client's query. ANDed
+     * with every other clause, so a client filter can only narrow it further.
+     */
+    narrowFor?: string | undefined;
   }): QueryFilter<FleetViolationDoc> {
     const clauses: QueryFilter<FleetViolationDoc>[] = [];
     if (query.kind !== undefined) clauses.push({ kind: query.kind } as QueryFilter<FleetViolationDoc>);
@@ -258,6 +319,12 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     }
     if (query.vehicleIds !== undefined) {
       clauses.push(byVehicleOrBookCode(query.vehicleIds, query.vehicleCodes));
+    }
+    if (query.placedOn !== undefined) {
+      const ids = query.placedOn.map((id) => new Types.ObjectId(id));
+      clauses.push({
+        $or: [{ homeVehicleId: { $in: ids } }, { homeVehicleId: null, vehicleId: { $in: ids } }],
+      } as QueryFilter<FleetViolationDoc>);
     }
     const unknown = query.unknownDriver === 'true';
     if (query.driverEmployeeId !== undefined || unknown) {
@@ -269,12 +336,7 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
       }
       // «مجهول»: no employee, and the book's word for it or no name at all — the same rule as
       // `isUnknownFleetDriver`, so the filter finds what the print leaves out.
-      if (unknown) {
-        drivers.push({
-          driverEmployeeId: null,
-          $or: [{ driverName: null }, { driverName: UNKNOWN_DRIVER_NAME_PATTERN }],
-        });
-      }
+      if (unknown) drivers.push(unknownDriverClause());
       clauses.push(
         drivers.length === 1 ? (drivers[0] as QueryFilter<FleetViolationDoc>) : { $or: drivers },
       );
@@ -305,6 +367,13 @@ class FleetViolationRepository extends BaseRepository<FleetViolationDoc> {
     }
     if (query.dateFrom !== undefined) clauses.push({ date: { $gte: query.dateFrom } });
     if (query.dateBefore !== undefined) clauses.push({ date: { $lte: query.dateBefore } });
+    // The narrow reader (R3): the drivers' half only, and of it the «مجهول» fines and his own.
+    if (query.narrowFor !== undefined) {
+      clauses.push({ kind: 'driver' });
+      clauses.push({
+        $or: [unknownDriverClause(), { driverNamedBy: new Types.ObjectId(query.narrowFor) }],
+      } as QueryFilter<FleetViolationDoc>);
+    }
     return clauses.length === 0 ? {} : { $and: clauses };
   }
 

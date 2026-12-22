@@ -227,7 +227,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
   vi.mocked(verifyRegistrationResponse).mockClear();
 });
 

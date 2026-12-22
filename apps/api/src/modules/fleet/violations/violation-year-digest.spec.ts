@@ -113,7 +113,7 @@ describe('driverFineGroups — the rollup’s own question, narrowed to the driv
       return { exec: async () => [] };
     }) as unknown as typeof FleetViolationModel.aggregate);
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.resetAllMocks().restoreAllMocks());
 
   it('matches live driver fines, not collected, in the year by the rollup’s year rule', async () => {
     await fleetViolationRepository.driverFineGroups(2026);
@@ -156,7 +156,7 @@ describe('yearDigest and the screens — one vehicle narrowing for list, rollup 
     }) as unknown as typeof FleetViolationModel.aggregate);
     vi.spyOn(fleetGrievanceRepository, 'forYears').mockResolvedValue([]);
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.resetAllMocks().restoreAllMocks());
 
   it('the digest asks the rollup’s sums and the split with the SAME scope', async () => {
     const out = await fleetViolationService.yearDigest({

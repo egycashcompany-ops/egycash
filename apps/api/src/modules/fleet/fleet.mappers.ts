@@ -240,10 +240,8 @@ export const toAccidentDto = (
   updatedAt: iso(doc.updatedAt),
 });
 
-export const toViolationDto = (
-  doc: FleetViolationDoc,
-  vehicleCode: string | null = null,
-): FleetViolationDto => ({
+/** A violation row's own facts — everything but who named its driver and its version stamps. */
+const violationFacts = (doc: FleetViolationDoc, vehicleCode: string | null) => ({
   id: String(doc._id),
   kind: doc.kind,
   vehicleId: vehicleIdOf(doc),
@@ -268,10 +266,45 @@ export const toViolationDto = (
   // `=== true`, not the stored value: rows written before the field existed have no key at all,
   // and those are all rows somebody typed or the first import wrote — never the green ones.
   fromOldBook: doc.fromOldBook === true,
-  version: doc.__v,
-  createdAt: iso(doc.createdAt),
-  updatedAt: iso(doc.updatedAt),
 });
+
+/**
+ * Who is reading a violation row, for the «حددته أنت» tag (owner, 2026-12-14, B5): the reader's
+ * user id, and the names of the drivers he named, by employee id (`namedDriversOf`). `nameable`
+ * holds the ids of the fines he may name now (`nameableOf`), for «حدد السائق». With no viewer
+ * every row reads `namedByMe: false`, `namedDriver: null` and `canNameDriver: false`.
+ */
+export interface ViolationViewer {
+  userId: string | null;
+  names?: ReadonlyMap<string, { fullNameAr: string; code: string }>;
+  nameable?: ReadonlySet<string>;
+}
+
+export const toViolationDto = (
+  doc: FleetViolationDoc,
+  vehicleCode: string | null = null,
+  viewer: ViolationViewer = { userId: null },
+): FleetViolationDto => {
+  // `?? null`: rows stored before «حدد السائق» existed carry neither field (no backfill, B2).
+  const namedBy = doc.driverNamedBy ?? null;
+  const namedAt = doc.driverNamedAt ?? null;
+  const namedByMe = viewer.userId !== null && namedBy !== null && String(namedBy) === viewer.userId;
+  const named =
+    namedByMe && doc.driverEmployeeId !== null
+      ? (viewer.names?.get(String(doc.driverEmployeeId)) ?? null)
+      : null;
+  return {
+    ...violationFacts(doc, vehicleCode),
+    driverNamedBy: namedBy === null ? null : String(namedBy),
+    driverNamedAt: namedAt === null ? null : iso(namedAt),
+    namedByMe,
+    namedDriver: named === null ? null : { fullNameAr: named.fullNameAr, code: named.code },
+    canNameDriver: viewer.nameable?.has(String(doc._id)) ?? false,
+    version: doc.__v,
+    createdAt: iso(doc.createdAt),
+    updatedAt: iso(doc.updatedAt),
+  };
+};
 
 export const toGrievanceDto = (doc: FleetGrievanceDoc): FleetGrievanceDto => ({
   id: String(doc._id),

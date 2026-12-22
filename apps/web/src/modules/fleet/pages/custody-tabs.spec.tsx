@@ -229,6 +229,8 @@ describe('«سجل العهدة · المذكرات · لوحة تحكم الع�
   });
 
   it('routes every custody address behind the custody grant — writes behind the receipts’ too', () => {
+    // Organization-wide grants (fleet A2): the fund and its memos are a company-wide tool, so each
+    // gate is `RequireOrgWide` — the key held, and held organization-wide.
     const routes = read('../routes.tsx');
     /** The element routed at `path`: its gates, outermost first, and the page inside them. */
     const routed = (path: string): { gates: string[]; page: string } => {
@@ -236,7 +238,7 @@ describe('«سجل العهدة · المذكرات · لوحة تحكم الع�
       expect(at, path).toBeGreaterThan(-1);
       const element = routes.slice(at, routes.indexOf('/>\n', routes.indexOf('<Custody', at)));
       return {
-        gates: [...element.matchAll(/<RequirePermission permission="([^"]+)">/gu)].map(
+        gates: [...element.matchAll(/<RequireOrgWide permission="([^"]+)">/gu)].map(
           (m) => m[1] ?? '',
         ),
         page: /<(Custody\w*(?:Page|Entry)) $/u.exec(element)?.[1] ?? '',

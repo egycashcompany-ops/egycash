@@ -26,8 +26,8 @@ import { formatMoneyParts } from '../../../shared/lib/format';
 import { latinDate } from '../lib/fleet-figures';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { readList, writeList } from '../../../shared/lib/list-param';
-import { getActiveBranch } from '../../../shared/lib/api-client';
 import { BranchFilterSelect } from '../../hr/recruitment/shared/BranchFilterSelect';
+import { useFleetBranchFilter } from '../lib/use-reader-branches';
 import {
   useAllFuelCards,
   useAllVehicles,
@@ -61,7 +61,6 @@ import { saveSheet } from '../lib/fleet-sheet';
 import { printFleetReport } from '../lib/fleet-report-print';
 import { useReportSignatories } from '../lib/use-report-signatories';
 import { expiryWindowQuery } from '../lib/vehicle-set-params';
-import { registryBranchesOf } from '../lib/reader-branches';
 
 const REMEMBERED_FILTERS = [
   'vehicleCodes',
@@ -91,7 +90,10 @@ export const FuelCardsPage = (): JSX.Element => {
   // «الفرع» a dashboard figure was counted over: the branch of each card's CURRENT car (a car
   // deleted since by its last branch). The server narrows; a card on no car is in no branch, so the
   // stock below is empty under it.
-  const branchIds = readList(sp, 'branch');
+  // «الفرع» offers the reader's own branches only and is not drawn for one; a pick outside them
+  // (a remembered filter, an old link) is dropped, so the board reads the reach (fleet A7).
+  const branchFilter = useFleetBranchFilter(readList(sp, 'branch'), 'fleetFuelCard.view');
+  const branchIds = branchFilter.branchIds;
   const paramsKey = sp.toString();
   const patch = (updates: Record<string, string | null>): void => {
     const next = new URLSearchParams(sp);
@@ -195,21 +197,13 @@ export const FuelCardsPage = (): JSX.Element => {
   //
   // With no «الفرع» in the address the tile still answers for the branches the tiles beside it do:
   // the cards and the cars are scoped by the server under the command bar's branch (X-Active-Branch)
-  // and the reader's grant, while the receipts' summary takes no scope of its own — so the same
-  // fold is sent as `branchIds` (the switcher's branch, the reader's reach, or nothing for the whole
-  // company), never the company's month beside one branch's cards.
+  // and the cards' grant, while the receipts' summary is scoped under the RECEIPTS' grant — so the
+  // cards' reach is sent as `branchIds` (the switcher's branch, the reader's reach, or nothing for
+  // the whole company), never a wider month beside one branch's cards.
   const month = periodOf('thisMonth', cairoYmd(new Date()));
   const mayReceipts = can('fleetReceipt.view');
-  const me = useAppSelector((state) => state.auth.me);
-  const receiptBranches =
-    branchIds.length > 0
-      ? branchIds
-      : registryBranchesOf({
-          scope: me?.permissions['fleetFuelCard.view'],
-          active: getActiveBranch(),
-          home: me?.branchId ?? null,
-          reach: me?.branchIds ?? [],
-        });
+  // The cards' reach (`readerBranchesFor` under `fleetFuelCard.view`, the top bar folded in).
+  const receiptBranches = branchIds.length > 0 ? branchIds : branchFilter.offered;
   // A reach of no branch has no month to answer (an empty `branchIds` would be no filter at all).
   const noReach = receiptBranches !== null && receiptBranches.length === 0;
   const receipts = useReceiptSummary(
@@ -614,7 +608,7 @@ export const FuelCardsPage = (): JSX.Element => {
             {/* «الفرع» a dashboard link narrowed the cards to — shown only while it does, so a
                 remembered one is never a filter with nothing on the bar saying so; it comes off
                 here or with «مسح». `BranchFilterSelect` takes no width of its own. */}
-            {branchIds.length > 0 && (
+            {branchFilter.visible && branchIds.length > 0 && (
               <div data-fuel-branch-filter={branchIds.join(',')} className="contents">
                 <FilterWithIcon
                   icon={FILTER_ICON.branch}
@@ -623,6 +617,7 @@ export const FuelCardsPage = (): JSX.Element => {
                 >
                   <BranchFilterSelect
                     clearable
+                    offered={branchFilter.offered}
                     value={branchIds}
                     onChange={(ids) => patch({ branch: writeList(ids) })}
                   />

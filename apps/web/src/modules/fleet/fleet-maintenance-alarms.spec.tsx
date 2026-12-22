@@ -535,12 +535,16 @@ describe('«الفرع» on the alarms board — the CAR’s branch today', () =
     expect(markup).toContain(`>${translate('ar', 'fleet.vehicles.count', { count: '2' })}</span>`);
   });
 
-  it('is on the bar always, several at once, cleared by «مسح» and remembered', () => {
+  it('is on the bar for every reader with a choice, several at once, cleared by «مسح» and remembered', () => {
     const filter = pickerSource('<BranchFilterSelect', '<BranchFilterSelect');
     expect(filter).toContain('clearable');
     expect(filter).toContain('value={branchIds}');
-    // Not inside a condition: the bar draws it on a bare visit (the first test above).
-    expect(SOURCE).toContain("const branchIds = csv(sp.get('branch'));");
+    // Drawn on a bare visit (the first test above) for the company and a reader of several
+    // branches; not for a one-branch reader, who has nothing to choose (fleet A7 — the twelve
+    // boards' `fleet-branch-reach.spec.tsx`). The pick is kept to the reader's branches.
+    expect(SOURCE).toContain("csv(sp.get('branch')),");
+    expect(SOURCE).toContain('const branchIds = branchFilter.branchIds;');
+    expect(SOURCE).toContain('{branchFilter.visible && (');
     expect(SOURCE).toMatch(/onClear=\{\(\) => patch\(\{[^}]*branch: null[^}]*\}\)\}/u);
     expect(SOURCE).toMatch(/hasActiveFilters=\{[^}]*branchIds\.length > 0/u);
     // Right after the car filter: the car → «الفرع» → the alarm.

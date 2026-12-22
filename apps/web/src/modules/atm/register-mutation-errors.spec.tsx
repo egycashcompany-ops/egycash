@@ -61,7 +61,7 @@ const held = <T,>(hook: () => T): T => {
 };
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
 });
 
 describe('a refused register write is reported once, by its own dialog', () => {

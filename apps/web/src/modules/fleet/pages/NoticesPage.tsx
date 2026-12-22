@@ -65,6 +65,7 @@ import { VehicleCodeFilter } from '../components/VehicleCodeFilter';
 import { CatalogMultiSelect } from '../components/CatalogMultiSelect';
 import { VehicleSetChip } from '../components/VehicleSetChip';
 import { BranchFilterSelect } from '../../hr/recruitment/shared/BranchFilterSelect';
+import { useFleetBranchFilter } from '../lib/use-reader-branches';
 import {
   CLEAR_VEHICLE_SET,
   hasVehicleSet,
@@ -140,10 +141,13 @@ export const NoticesPage = (): JSX.Element => {
   // The cars a dashboard figure was counted over — «النوع» · «التشغيل» · «الفرع» — resolved by the
   // server against the registry (a notice follows its car's CURRENT branch; one with no car is in no
   // set), so the notices here are the ones the figure counted.
+  // «الفرع» offers the reader's own branches only and is not drawn for one; a pick outside them
+  // (a remembered filter, an old link) is dropped, so the board reads the reach (fleet A7).
+  const branchFilter = useFleetBranchFilter(readList(sp, 'branch'), 'fleetNotice.view');
   const vehicleSet = {
     typeIds: readList(sp, 'type'),
     operationIds: readList(sp, 'operation'),
-    branchIds: readList(sp, 'branch'),
+    branchIds: branchFilter.branchIds,
   };
   const narrowedToSet = hasVehicleSet(vehicleSet);
   // The types list and the operations catalog are their own endpoints' (TYPE_READERS /
@@ -740,17 +744,20 @@ export const NoticesPage = (): JSX.Element => {
                   )
                 )}
                 {/* `BranchFilterSelect` takes no width of its own, so its trigger is sized here. */}
-                <FilterWithIcon
-                  icon={FILTER_ICON.branch}
-                  tone="text-violet-600 dark:text-violet-300"
-                  className="[&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between"
-                >
-                  <BranchFilterSelect
-                    clearable
-                    value={vehicleSet.branchIds}
-                    onChange={(ids) => patch({ branch: writeList(ids) })}
-                  />
-                </FilterWithIcon>
+                {branchFilter.visible && (
+                  <FilterWithIcon
+                    icon={FILTER_ICON.branch}
+                    tone="text-violet-600 dark:text-violet-300"
+                    className="[&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between"
+                  >
+                    <BranchFilterSelect
+                      clearable
+                      offered={branchFilter.offered}
+                      value={vehicleSet.branchIds}
+                      onChange={(ids) => patch({ branch: writeList(ids) })}
+                    />
+                  </FilterWithIcon>
+                )}
               </>
             )}
           </FilterBar>

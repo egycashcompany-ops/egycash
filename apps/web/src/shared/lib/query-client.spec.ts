@@ -27,7 +27,7 @@ const OFFLINE_WORDS = [
 afterEach(() => {
   onlineManager.setOnline(true);
   queryClient.clear();
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
   vi.unstubAllGlobals();
 });
 

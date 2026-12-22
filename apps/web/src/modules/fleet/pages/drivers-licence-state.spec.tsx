@@ -10,7 +10,8 @@
 //   D30  the licence-date chip says «رخصة غير مسجّلة», the dashboard line's words; «غير مسجَّل» in
 //        the header's note meant «بلا ملف سائق».
 //   D31  «الإحصائيات» counts the branches the dashboard's driver figures cover: the top bar's
-//        branch, or the reader's own; the table still follows the URL.
+//        branch, or the reader's own — the NARROWEST of his dashboard keys (fleet part A); the
+//        table still follows the URL.
 //   D14  a closed branch is named, in the column, the picker's chip and the driver file.
 //   D47  a suspended file reads «الملف موقوف», as the dashboard and «تعيين السيارات» write it.
 //
@@ -37,7 +38,7 @@ import { translate } from '../../../platform/localization/i18n';
 import { detailKey, listKey } from '../../../shared/lib/query-keys';
 import { setActiveBranch } from '../../../shared/lib/api-client';
 import { DriversListPage, driverLicenceFiguresOf } from './DriversListPage';
-import { dashboardScopeOf, registryBranchesOf } from '../lib/reader-branches';
+import { dashboardBranchesFor, type FleetReader } from '../lib/reader-branches';
 import { DriverProfilePage } from './DriverProfilePage';
 import type * as FleetApi from '../api/fleet-api';
 
@@ -262,34 +263,24 @@ describe('«الإحصائيات» count by the Cairo day and month (D28)', () =
 
 describe('«الإحصائيات» count the dashboard’s branches (D31)', () => {
   it('folds the top bar’s branch into the reader’s grant, as the server does', () => {
+    const reader = (scope: DataScope, home: string | null, reach: string[] = []): FleetReader => ({
+      permissions: { 'fleetDriver.view': scope },
+      branchId: home,
+      branchIds: reach,
+    });
     // Organization-wide: the company, or the switcher's branch.
-    expect(registryBranchesOf({ scope: 'organization', active: null, home: 'b1', reach: [] })).toBe(
-      null,
-    );
-    expect(
-      registryBranchesOf({ scope: 'organization', active: 'b2', home: 'b1', reach: [] }),
-    ).toEqual(['b2']);
+    expect(dashboardBranchesFor(reader('organization', 'b1'), null)).toBe(null);
+    expect(dashboardBranchesFor(reader('organization', 'b1'), 'b2')).toEqual(['b2']);
     // A branch reader: their own branch — the switcher cannot widen it.
-    expect(registryBranchesOf({ scope: 'branch', active: null, home: 'b1', reach: [] })).toEqual([
-      'b1',
-    ]);
-    expect(registryBranchesOf({ scope: 'branch', active: 'b2', home: 'b1', reach: [] })).toEqual([
-      'b1',
-    ]);
+    expect(dashboardBranchesFor(reader('branch', 'b1'), null)).toEqual(['b1']);
+    expect(dashboardBranchesFor(reader('branch', 'b1'), 'b2')).toEqual(['b1']);
     // «كل فروعي»: every branch of the reach, or the one chosen among them.
-    expect(
-      registryBranchesOf({ scope: 'branch', active: null, home: 'b1', reach: ['b1', 'b2'] }),
-    ).toEqual(['b1', 'b2']);
-    expect(
-      registryBranchesOf({ scope: 'branch', active: 'b2', home: 'b1', reach: ['b1', 'b2'] }),
-    ).toEqual(['b2']);
-    expect(
-      registryBranchesOf({ scope: 'branch', active: 'b3', home: 'b1', reach: ['b1', 'b2'] }),
-    ).toEqual(['b1', 'b2']);
-    // A reach that holds no branch counts nobody — never the whole company.
-    expect(registryBranchesOf({ scope: 'branch', active: null, home: null, reach: [] })).toEqual(
-      [],
-    );
+    expect(dashboardBranchesFor(reader('branch', 'b1', ['b1', 'b2']), null)).toEqual(['b1', 'b2']);
+    expect(dashboardBranchesFor(reader('branch', 'b1', ['b1', 'b2']), 'b2')).toEqual(['b2']);
+    expect(dashboardBranchesFor(reader('branch', 'b1', ['b1', 'b2']), 'b3')).toEqual(['b1', 'b2']);
+    // A reach that holds no branch counts nobody — never the whole company; `own` neither (A1).
+    expect(dashboardBranchesFor(reader('branch', null), null)).toEqual([]);
+    expect(dashboardBranchesFor(reader('own', 'b1'), null)).toEqual([]);
   });
 
   /** The whole-registry read the page registered on its first paint (disabled until pressed). */
@@ -354,23 +345,36 @@ describe('«الإحصائيات» count the dashboard’s branches (D31)', () =
     expect(listDrivers).not.toHaveBeenCalled();
   });
 
-  it('the grant is the dashboard’s widest, not `fleetDriver.view` alone (a mixed-grant reader)', () => {
-    // Drivers branch-wide, cars company-wide: the dashboard's driver figures cover the company.
+  it('the reach is the dashboard’s NARROWEST, not `fleetDriver.view` alone (a mixed-grant reader)', () => {
+    const reader = (permissions: Record<string, DataScope>): FleetReader => ({
+      permissions,
+      branchId: 'b1',
+      branchIds: [],
+    });
+    // Drivers branch-wide, cars company-wide: the dashboard's figures cover the drivers' branch —
+    // every card under the narrowest reach the reader holds (the server's `dashboardBranches`).
     expect(
-      dashboardScopeOf({ 'fleetDriver.view': 'branch', 'fleetVehicle.view': 'organization' }),
-    ).toBe('organization');
-    expect(dashboardScopeOf({ 'fleetDriver.view': 'organization' })).toBe('organization');
-    expect(dashboardScopeOf({ 'fleetDriver.view': 'branch' })).toBe('branch');
-    // The custody fund's and the licence expenses' keys never widen what the figures cover.
+      dashboardBranchesFor(
+        reader({ 'fleetDriver.view': 'branch', 'fleetVehicle.view': 'organization' }),
+      ),
+    ).toEqual(['b1']);
+    // Drivers company-wide, cars branch-wide: the cars' branch, though the drivers reach further.
     expect(
-      dashboardScopeOf({
-        'fleetDriver.view': 'branch',
-        'fleetCustody.view': 'organization',
-        'fleetLicenseExpense.view': 'organization',
-      }),
-    ).toBe('branch');
-    expect(dashboardScopeOf({})).toBeUndefined();
-    expect(dashboardScopeOf(undefined)).toBeUndefined();
+      dashboardBranchesFor(
+        reader({ 'fleetDriver.view': 'organization', 'fleetVehicle.view': 'branch' }),
+      ),
+    ).toEqual(['b1']);
+    expect(dashboardBranchesFor(reader({ 'fleetDriver.view': 'organization' }))).toBe(null);
+    // The custody fund's and the licence expenses' keys never narrow what the figures cover.
+    expect(
+      dashboardBranchesFor(
+        reader({
+          'fleetDriver.view': 'organization',
+          'fleetCustody.view': 'branch',
+          'fleetLicenseExpense.view': 'own',
+        }),
+      ),
+    ).toBe(null);
     const mixed = client(REGISTRY);
     render(<DriversListPage />, mixed, {
       reader: {
@@ -379,7 +383,7 @@ describe('«الإحصائيات» count the dashboard’s branches (D31)', () =
       } as MeDto,
     });
     expect(registryQuery(mixed).queryKey).toEqual(
-      listKey('fleet', 'drivers', { whole: true, branchId: null }),
+      listKey('fleet', 'drivers', { whole: true, branchId: ['b1'] }),
     );
   });
 

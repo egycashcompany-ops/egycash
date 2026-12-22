@@ -19,6 +19,7 @@ import {
 } from '@ecms/contracts';
 import { authenticate } from '../../../platform/auth';
 import { authorize, authorizeAny } from '../../../platform/rbac';
+import { fleetOrgWideOnly } from '../fleet-reach';
 import { asyncHandler, validate } from '../../../platform/web';
 import { multipartImageAndThumb, multipartThumb } from './fuel-card-upload';
 import {
@@ -118,6 +119,7 @@ export const buildFleetFuelCardsRouter = (): Router => {
     '/reconcile',
     authenticate,
     authorize('fleetFuelCharge.view'),
+    fleetOrgWideOnly('fleetFuelCharge.view'),
     noStore,
     fuelSheetUpload(),
     validate({ body: UploadFleetFuelSheetSchema }),
@@ -127,6 +129,7 @@ export const buildFleetFuelCardsRouter = (): Router => {
     '/reconcile/:id/decisions',
     authenticate,
     authorize('fleetFuelCharge.approve'),
+    fleetOrgWideOnly('fleetFuelCharge.approve'),
     noStore,
     validate({ body: DecideFleetFuelReconcileSchema, params: IdParamSchema }),
     asyncHandler(decideFuelReconcile),
@@ -136,6 +139,7 @@ export const buildFleetFuelCardsRouter = (): Router => {
     '/reconcile/:id/links',
     authenticate,
     authorize('fleetFuelCard.edit'),
+    fleetOrgWideOnly('fleetFuelCard.edit'),
     noStore,
     validate({ body: DecideFleetFuelLinksSchema, params: IdParamSchema }),
     asyncHandler(decideFuelReconcileLinks),
@@ -149,6 +153,7 @@ export const buildFleetFuelCardsRouter = (): Router => {
     authenticate,
     authorize('fleetFuelCard.create'),
     authorize('fleetFuelCharge.approve'),
+    fleetOrgWideOnly('fleetFuelCard.create', 'fleetFuelCharge.approve'),
     noStore,
     validate({ body: AddFleetFuelSheetCardSchema, params: IdParamSchema }),
     asyncHandler(addFuelReconcileCard),

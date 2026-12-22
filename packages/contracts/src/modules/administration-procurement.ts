@@ -623,6 +623,19 @@ export type ListAdministrationPurchaseRequestsAwaitingDecisionQuery = z.infer<
   typeof ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema
 >;
 
+/**
+ * The awaiting-sourcing queue's query (phase-3 §4.1, §7.7): paging only, by request, 50 to a page.
+ * It lists the approved requests within the reader's `.view` reach that still have something to
+ * buy, oldest approval first.
+ */
+export const ListAdministrationPurchaseRequestsAwaitingSourcingQuerySchema =
+  PaginationQuerySchema.pick({ page: true })
+    .extend({ pageSize: PaginationQuerySchema.shape.pageSize.removeDefault().default(50) })
+    .strict();
+export type ListAdministrationPurchaseRequestsAwaitingSourcingQuery = z.infer<
+  typeof ListAdministrationPurchaseRequestsAwaitingSourcingQuerySchema
+>;
+
 /** The columns the register sorts on (phase-2 §4.1). */
 export const ADMINISTRATION_PURCHASE_REQUEST_SORTS = [
   'number',
@@ -728,6 +741,35 @@ export interface AdministrationPurchaseRequestLineDto {
    * (OD-14 C) on the record and in the editor. Null for a line saved before the copy was kept.
    */
   stockTracked: boolean | null;
+}
+
+/** One line of the queue (phase-3 §7.7): the item as the request's snapshot names it, and what is left. */
+export interface AdministrationPurchaseRequestSourceableLineDto extends Pick<
+  AdministrationPurchaseRequestLineDto,
+  'lineId' | 'itemId' | 'itemCode' | 'itemName' | 'unitId' | 'unitName' | 'notes'
+> {
+  /** What is still to buy: asked for, less what approvers cut and what is ordered. Above 0. */
+  sourceableQty: number;
+}
+
+/**
+ * A row of the awaiting-sourcing queue (phase-3 §7.7): an approved request, named by its own
+ * snapshots as a register row is, with its lines still to buy — a line ordered or cut in full is
+ * left out.
+ */
+export interface AdministrationPurchaseRequestAwaitingSourcingDto extends Pick<
+  AdministrationPurchaseRequestDto,
+  | 'id'
+  | 'number'
+  | 'branchId'
+  | 'branchName'
+  | 'departmentId'
+  | 'departmentName'
+  | 'requesterUserId'
+  | 'requesterName'
+  | 'neededBy'
+> {
+  lines: AdministrationPurchaseRequestSourceableLineDto[];
 }
 
 /** The facts printed with the requester's name (design §2.1, `PersonSnap`). */

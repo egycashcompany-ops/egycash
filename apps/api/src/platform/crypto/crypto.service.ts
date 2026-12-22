@@ -27,6 +27,7 @@
 import {
   createCipheriv,
   createDecipheriv,
+  createHmac,
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
@@ -36,6 +37,15 @@ import { env } from '../../infrastructure/config/env';
 const ALGORITHM = 'aes-256-gcm';
 const KEY_BYTES = 32;
 const IV_BYTES = 12; // 96 bits — the size GCM is specified for; anything else costs security
+
+/**
+ * What every key check is an HMAC of. FIXED FOR GOOD: a check written down today has to compare
+ * with one printed next year, and the api's and the worker's builds have to agree on it — a new
+ * label would make every key look changed.
+ */
+const KEY_CHECK_LABEL = 'ecms:platform-crypto:key-check:v1';
+/** 64 bits of the HMAC: plenty to tell two keys apart, nothing a key can be recovered from. */
+const KEY_CHECK_HEX_DIGITS = 16;
 
 export class CryptoUnavailableError extends Error {
   constructor() {
@@ -62,17 +72,21 @@ export class DecryptionError extends Error {
  * More than one key exists so that rotation has an overlap window: the retired key still decrypts
  * everything not yet re-wrapped, while everything new is sealed under the active one. A scheme
  * with a single key forces a big-bang migration, which is how rotations get postponed forever.
+ *
+ * A bad entry is named by its PLACE in the list, never by its text: an entry written the wrong way
+ * round (`<key>:id`) has the master key where the id belongs, and this message reaches a log.
  */
 const parseKeyRing = (raw: string): Map<string, Buffer> => {
   const ring = new Map<string, Buffer>();
-  for (const entry of raw.split(',').map((part) => part.trim()).filter(Boolean)) {
+  const entries = raw.split(',').map((part) => part.trim()).filter(Boolean);
+  for (const [index, entry] of entries.entries()) {
     const separator = entry.indexOf(':');
     if (separator <= 0) continue;
     const id = entry.slice(0, separator);
     const key = Buffer.from(entry.slice(separator + 1), 'base64');
     if (key.length !== KEY_BYTES) {
       throw new Error(
-        `PLATFORM_ENCRYPTION_KEYS: key '${id}' is ${key.length} bytes, expected ${KEY_BYTES}`,
+        `PLATFORM_ENCRYPTION_KEYS: entry ${index + 1} decodes to ${key.length} bytes, expected ${KEY_BYTES}`,
       );
     }
     ring.set(id, key);
@@ -133,6 +147,25 @@ export const cryptoService = {
       activeKeyId: available ? env.PLATFORM_ENCRYPTION_ACTIVE_KEY : '',
       acceptedKeyIds: available ? [...keyRing().keys()] : [],
     };
+  },
+
+  /**
+   * A key-check value for each key in the ring: the first 16 hex digits of
+   * HMAC-SHA256(key, a fixed label). Two processes whose checks are equal for a key id hold the
+   * same bytes under it; equal key ids alone prove nothing, and the worker's re-wrap onto a key the
+   * api holds different bytes for would seal values the api cannot open.
+   *
+   * Never the key, and nothing a key can be worked back from. Throws what reading the ring throws
+   * (a key of the wrong length), whose message names the entry's place and its length only.
+   */
+  keyChecks(): { keyId: string; check: string }[] {
+    return [...keyRing()].map(([keyId, key]) => ({
+      keyId,
+      check: createHmac('sha256', key)
+        .update(KEY_CHECK_LABEL, 'utf8')
+        .digest('hex')
+        .slice(0, KEY_CHECK_HEX_DIGITS),
+    }));
   },
 
   /**

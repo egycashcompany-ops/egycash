@@ -334,7 +334,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
   vi.mocked(timingSafeEqual).mockClear();
 });
 

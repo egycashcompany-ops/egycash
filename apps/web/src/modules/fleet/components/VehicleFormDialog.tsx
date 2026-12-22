@@ -18,6 +18,8 @@ import { MissingFieldsBanner, useRequiredFields } from '../../../shared/ui/requi
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { localized } from '../../../shared/lib/format';
 import { useBranchOptions } from '../../organization/shared/references';
+import { inReach } from '../lib/reader-branches';
+import { useReaderBranches } from '../lib/use-reader-branches';
 import {
   useCreateVehicle,
   useDefaultVehicleBranch,
@@ -85,7 +87,14 @@ export const VehicleFormDialog = ({
   const [previewOpen, setPreviewOpen] = useState(false);
 
   const types = useVehicleTypes();
-  const { data: branches = [] } = useBranchOptions(open);
+  const { data: activeBranches = [] } = useBranchOptions(open);
+  // The branches the create / edit key reaches — the only ones the server lets this car be filed
+  // in (a branch outside them is refused, OUT_OF_REACH; fleet A3, A7). An edited car's own branch
+  // stays on the list, so its box never reads empty.
+  const reach = useReaderBranches(vehicle === null ? 'fleetVehicle.create' : 'fleetVehicle.edit');
+  const branches = activeBranches.filter(
+    (branch) => inReach(reach, branch.id) || branch.id === vehicle?.branchId,
+  );
   const defaultBranch = useDefaultVehicleBranch(open && vehicle === null);
   const create = useCreateVehicle();
   const update = useUpdateVehicle();
@@ -101,8 +110,12 @@ export const VehicleFormDialog = ({
 
   // Preselect the configured default branch (§2.1) once the server answers, and only while the
   // user has not chosen one — a resolved default must never overwrite a deliberate pick, nor
-  // touch an existing vehicle's branch.
-  const defaultBranchId = defaultBranch.data?.branchId ?? null;
+  // touch an existing vehicle's branch. A reader who may file cars in ONE branch has it
+  // preselected; a default outside his branches is not.
+  const configured = defaultBranch.data?.branchId ?? null;
+  const onlyBranch = reach !== null && reach.length === 1 ? (reach[0] ?? null) : null;
+  const defaultBranchId =
+    onlyBranch ?? (configured !== null && inReach(reach, configured) ? configured : null);
   useEffect(() => {
     if (!open || vehicle !== null || defaultBranchId === null) return;
     setForm((prev) => (prev.branchId === '' ? { ...prev, branchId: defaultBranchId } : prev));
@@ -218,7 +231,7 @@ export const VehicleFormDialog = ({
   };
 
   const branchHint =
-    defaultBranch.data?.branchId == null && vehicle === null
+    defaultBranch.data?.branchId == null && vehicle === null && onlyBranch === null
       ? t('fleet.vehicles.fields.defaultBranchMissing', {
           name: defaultBranch.data?.configuredName ?? '',
         })

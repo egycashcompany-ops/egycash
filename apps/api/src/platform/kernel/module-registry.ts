@@ -74,6 +74,14 @@ export interface ModuleManifest {
    * the module's files under the pre-ADR-023 rules exactly as they were.
    */
   fileEntityAuthorizers?: FileEntityAuthorizer[];
+  /**
+   * The module's menu rows (by route) whose screen is a COMPANY-WIDE tool: every read behind it
+   * answers organization-wide holders only. The caller's navigation lists such a row only when he
+   * holds one of the keys that open it at `organization` scope — a branch, department or `own`
+   * holder of the key would otherwise be offered a screen that opens onto a refusal. Every other row
+   * still ignores scope (`effective-applications.ts`). Each route lies under `/<id>`.
+   */
+  orgWideScreens?: readonly string[];
   seed?: () => Promise<void>;
 }
 
@@ -145,6 +153,11 @@ export const validateManifest = (manifest: ModuleManifest): void => {
   for (const route of manifest.routes) {
     if (route.prefix !== `/${id}` && !route.prefix.startsWith(`/${id}/`)) {
       throw new ManifestValidationError(id, `route prefix ${route.prefix} outside /${id}`);
+    }
+  }
+  for (const screen of manifest.orgWideScreens ?? []) {
+    if (screen !== `/${id}` && !screen.startsWith(`/${id}/`)) {
+      throw new ManifestValidationError(id, `org-wide screen ${screen} outside /${id}`);
     }
   }
   for (const task of manifest.scheduledTasks ?? []) {

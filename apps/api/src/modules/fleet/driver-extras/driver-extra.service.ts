@@ -20,6 +20,7 @@ import { fleetCatalogItemRepository } from '../catalogs/catalog-item.repository'
 import { drivingSeatEmployeeIds } from '../driver-profiles/driving-seat-roster';
 import { foldDriverExtraGroups } from './driver-extra-summary';
 import { fleetDriverExtraRepository } from './driver-extra.repository';
+import { assertDriverInReach, employeesInReach, type FleetBranches } from '../fleet-reach';
 import { type FleetDriverExtraDoc } from './driver-extra.model';
 
 const entityRef = (id: string) => ({
@@ -117,8 +118,32 @@ const assertDuty = async (dutyId: string): Promise<Types.ObjectId> => {
   return item._id;
 };
 
+/**
+ * A1 — the filter, inside the reader's drivers: their HR branch in the reach. `'all'` adds nothing,
+ * so an organization-wide reader's filter is exactly the one asked.
+ */
+const reachFilter = async (
+  query: Parameters<typeof extraFilter>[0],
+  reach: FleetBranches,
+): Promise<QueryFilter<FleetDriverExtraDoc>> => {
+  const own = extraFilter(query);
+  const inReach = await employeesInReach(reach, () =>
+    fleetDriverExtraRepository.employeeIdsOnFile(),
+  );
+  if (inReach === undefined) return own;
+  const clause = { employeeId: { $in: inReach.map((id) => new Types.ObjectId(id)) } };
+  return Object.keys(own).length === 0 ? clause : { $and: [own, clause] };
+};
+
 class FleetDriverExtraService {
-  async create(input: CreateFleetDriverExtra, by: string): Promise<FleetDriverExtraDoc> {
+  async create(
+    input: CreateFleetDriverExtra,
+    by: string,
+    reach: FleetBranches,
+  ): Promise<FleetDriverExtraDoc> {
+    // A3 — another branch's driver is not this writer's to record: 404, asked FIRST so that to a
+    // branch writer an id of another branch and an id nobody has answer alike.
+    await assertDriverInReach(reach, input.employeeId);
     const employeeId = await assertDriver(input.employeeId);
     const dutyId = await assertDuty(input.dutyId);
     // One per driver per day is `ux_driver_day`'s to refuse (409), not a read before the write:
@@ -135,9 +160,12 @@ class FleetDriverExtraService {
     return doc;
   }
 
-  async list(query: ListFleetDriverExtrasQuery): Promise<Paginated<FleetDriverExtraDoc>> {
+  async list(
+    query: ListFleetDriverExtrasQuery,
+    reach: FleetBranches,
+  ): Promise<Paginated<FleetDriverExtraDoc>> {
     return fleetDriverExtraRepository.listExtras({
-      filter: extraFilter(query),
+      filter: await reachFilter(query, reach),
       page: query.page,
       pageSize: query.pageSize,
       // Newest day first unless the reader asked otherwise — `ix_list_date` serves exactly this.
@@ -152,8 +180,11 @@ class FleetDriverExtraService {
    * «التمام» — over every row the filters match, never the page on screen. The period is the one
    * the schema capped, echoed as days so the sheet names the dates the server counted.
    */
-  async summary(query: FleetDriverExtraSummaryQuery): Promise<FleetDriverExtraSummaryDto> {
-    const groups = await fleetDriverExtraRepository.summaryGroups(extraFilter(query));
+  async summary(
+    query: FleetDriverExtraSummaryQuery,
+    reach: FleetBranches,
+  ): Promise<FleetDriverExtraSummaryDto> {
+    const groups = await fleetDriverExtraRepository.summaryGroups(await reachFilter(query, reach));
     return {
       from: ymdOf(cairoDay(query.from)),
       to: ymdOf(cairoDay(query.to)),
@@ -165,8 +196,10 @@ class FleetDriverExtraService {
     id: string,
     input: UpdateFleetDriverExtra,
     by: string,
+    reach: FleetBranches,
   ): Promise<FleetDriverExtraDoc> {
     const before = await fleetDriverExtraRepository.getById(id);
+    await assertDriverInReach(reach, String(before.employeeId));
     const set: Partial<FleetDriverExtraDoc> = {};
     // Checked only when it CHANGES: a driver who has since left, or a duty since archived, must
     // not stop a clerk correcting the notes or the day of an old record. Ids compare in lower
@@ -174,6 +207,8 @@ class FleetDriverExtraService {
     const changed = (next: string | undefined, current: Types.ObjectId): next is string =>
       next !== undefined && next.toLowerCase() !== String(current);
     if (changed(input.employeeId, before.employeeId)) {
+      // The row may only move to a driver this writer reaches too — asked first, as on a create.
+      await assertDriverInReach(reach, input.employeeId);
       set.employeeId = await assertDriver(input.employeeId);
     }
     if (changed(input.dutyId, before.dutyId)) {
@@ -195,8 +230,9 @@ class FleetDriverExtraService {
   }
 
   /** Soft: the row stays for the audit trail, and its day is free again for that driver. */
-  async remove(id: string, by: string): Promise<void> {
+  async remove(id: string, by: string, reach: FleetBranches): Promise<void> {
     const before = await fleetDriverExtraRepository.getById(id);
+    await assertDriverInReach(reach, String(before.employeeId));
     await fleetDriverExtraRepository.softDeleteById(id, { by });
     await auditService.record({
       entityRef: entityRef(id),

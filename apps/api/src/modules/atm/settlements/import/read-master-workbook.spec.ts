@@ -260,7 +260,7 @@ describe('the entry count, before JSZip opens the file (SEC-13)', () => {
   const opened = () => vi.spyOn(JSZip, 'loadAsync');
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    vi.resetAllMocks().restoreAllMocks();
   });
 
   it('a zip of 501 empty entries → TOO_LARGE entries', async () => {

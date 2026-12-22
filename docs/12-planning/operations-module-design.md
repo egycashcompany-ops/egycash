@@ -813,7 +813,7 @@ after it resolves. Copy this exactly.
   `fleet/vehicles/vehicle-status.spec.ts`. Extract pure logic into `<name>.ts` and test it there.
 - **Integration/business-rule tests**: `apps/api/tests/integration/<module>.spec.ts` — one file per
   module (`tests/integration/fleet.spec.ts`, 47 files total). New module → `tests/integration/operations.spec.ts`.
-- **Runner**: Vitest 3. `apps/api/vitest.config.ts` → `include: ['src/**/*.spec.ts', 'tests/**/*.spec.ts']`,
+- **Runner**: Vitest 4. `apps/api/vitest.config.ts` → `include: ['src/**/*.spec.ts', 'tests/**/*.spec.ts']`,
   `pool: 'forks'`, `testTimeout: 60_000`, `hookTimeout: 120_000`, `NODE_ENV=test`.
 - **Mongo**: `mongodb-memory-server`'s `MongoMemoryReplSet` (a replica set, because `unitOfWork` needs
   real transactions), overridable by `MONGO_TEST_URI`, one fresh db name per run

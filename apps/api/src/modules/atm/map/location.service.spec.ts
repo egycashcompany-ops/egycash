@@ -13,7 +13,7 @@ import {
 } from './location.service';
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
 });
 
 describe('openEntryLocationTexts', () => {

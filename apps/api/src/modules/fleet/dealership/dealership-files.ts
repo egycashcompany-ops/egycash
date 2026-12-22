@@ -5,6 +5,7 @@
 import { FLEET_DEALERSHIP_FILE_CATEGORY, type CreateFileCategory } from '@ecms/contracts';
 import { fileCategoryService, type FileEntityAuthorizer } from '../../../platform/files';
 import { hasPermission } from '../../../shared/types';
+import { canReadCar, canWriteCar } from '../fleet-reach';
 import { fleetDealershipRepository } from './dealership.repository';
 
 /** A photo or a scan of the bill — what the screen renders in an `<img>` and prints inline. */
@@ -30,15 +31,22 @@ export const resolveDealershipDocsCategoryId = async (): Promise<string> => {
   return cachedCategoryId ?? '';
 };
 
-/** Reads need `fleetDealership.view`, writes `fleetDealership.edit` — the screen's own grants. */
+/**
+ * Reads need `fleetDealership.view`, writes `fleetDealership.edit` — the screen's own grants — over
+ * the invoice's car's branch (A1; an invoice on no car is a company-wide holder's): one invoice read
+ * and one car read, inside the authorizer's budget.
+ */
 export const dealershipFileAuthorizer: FileEntityAuthorizer = {
   entityType: 'dealershipInvoice',
   async authorize({ ctx, entityId, intent }): Promise<boolean> {
     const permission = intent === 'write' ? 'fleetDealership.edit' : 'fleetDealership.view';
     if (!hasPermission(ctx, permission)) return false;
     try {
-      await fleetDealershipRepository.getById(entityId);
-      return true;
+      const invoice = await fleetDealershipRepository.getById(entityId);
+      const car = invoice.vehicleId == null ? null : String(invoice.vehicleId);
+      return intent === 'write'
+        ? await canWriteCar(ctx, permission, car)
+        : await canReadCar(ctx, permission, car);
     } catch {
       return false;
     }

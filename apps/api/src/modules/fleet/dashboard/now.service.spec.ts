@@ -561,22 +561,31 @@ describe('R1 — data scope (R-27)', () => {
     expect(NOW_SECTIONS.map((s) => s.key)).toEqual([...FLEET_DASHBOARD_NOW_SECTIONS]);
   });
 
-  it('an `own` grant reaches the screen sections as its own selector and never the company ones', async () => {
+  it('an `own` grant reaches no branch (as on every Fleet board): the screen sections ask a selector that matches nothing, the company ones `branchIds: []`', async () => {
     const ctx = ctxWith(ALL_KEYS, {}, 'own');
     await fleetDashboardNowService.read(ctx, NOW);
-    const own = expect.objectContaining({ scope: 'own', userId: ctx.userId });
-    expect(vehicles.statusCounts).toHaveBeenCalledWith(own);
-    expect(roster.boardWithCrews).toHaveBeenCalledWith(new Date(`${TODAY}T00:00:00.000Z`), own);
+    // `fleetScope`'s answer for no branch: a branch selector with no list and no home — NEVER_MATCH
+    // in the repositories — never an `own` selector that a registry would read as `createdBy`.
+    const none = {
+      scope: 'branch',
+      userId: ctx.userId,
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+    };
+    expect(vehicles.statusCounts).toHaveBeenCalledWith(none);
+    expect(roster.boardWithCrews).toHaveBeenCalledWith(new Date(`${TODAY}T00:00:00.000Z`), none);
     expect(crews.findAll).toHaveBeenCalledTimes(1); // the board's read, never a second one
-    expect(licensing.openPaperCounts).toHaveBeenCalledWith(own);
-    // The company sources: no scope argument at all, nothing that could become `createdBy`.
-    expect(accidents.summaryOver).toHaveBeenCalledWith({ status: 'open' });
-    expect(dealership.summaryOver).toHaveBeenCalledWith({ pending: true });
-    expect(maintenance.openNow).toHaveBeenCalledWith({ today: TODAY, filter: {} });
-    expect(violations.yearDigest).toHaveBeenCalledWith({ year: 2026, filter: {} });
-    expect(violations.openDigest).toHaveBeenCalledWith({ filter: {}, bookOnly: true });
-    // The notices: the whole company (a notice with no car included), the reader's own grants.
-    expect(notices.dashboardDigest).toHaveBeenCalledWith({}, ctx);
+    expect(licensing.openPaperCounts).toHaveBeenCalledWith(none);
+    // The company sources: narrowed to NOTHING, never the whole company.
+    expect(accidents.summaryOver).toHaveBeenCalledWith({ status: 'open', branchIds: [] });
+    expect(maintenance.openNow).toHaveBeenCalledWith({ today: TODAY, filter: { branchIds: [] } });
+    expect(violations.yearDigest).toHaveBeenCalledWith({ year: 2026, filter: { branchIds: [] } });
+    expect(violations.openDigest).toHaveBeenCalledWith({
+      filter: { branchIds: [] },
+      bookOnly: false,
+    });
+    expect(notices.dashboardDigest).toHaveBeenCalledWith({ branchIds: [] }, ctx);
     expect(JSON.stringify(accidents.summaryOver.mock.calls)).not.toContain('createdBy');
   });
 
@@ -774,31 +783,35 @@ describe('R1 — data scope (R-27)', () => {
     expect(dto.scopeBranches).toEqual([]);
   });
 
-  it('an `own` grant keeps the company figures; an organization grant with a home branch too', async () => {
+  it('an `own` grant covers no branch, even with a home branch; an organization grant with one is the company', async () => {
     const own = await fleetDashboardNowService.read(
       ctxWith(ALL_KEYS, { branchId: B1 }, 'own'),
       NOW,
     );
-    expect(accidents.summaryOver).toHaveBeenCalledWith({ status: 'open' });
-    expect(own.scopeBranches).toBeNull();
-    expect(own.vehicleScope).toBeNull();
+    expect(accidents.summaryOver).toHaveBeenCalledWith({ status: 'open', branchIds: [] });
+    expect(own.scopeBranches).toEqual([]);
     const org = await fleetDashboardNowService.read(ctxWith(ALL_KEYS, { branchId: B2 }), NOW);
     expect(org.scopeBranches).toBeNull();
     expect(org.vehicleScope).toBeNull();
   });
 
-  it('the widest grant decides: one organization key among branch keys is the company', async () => {
-    const ctx = ctxWith(ALL_KEYS, { branchId: B1 }, 'branch');
-    ctx.permissions['fleetAccident.view'] = 'organization';
-    const dto = await fleetDashboardNowService.read(ctx, NOW);
-    expect(dto.scopeBranches).toBeNull();
-    expect(dealership.summaryOver).toHaveBeenCalledWith({ pending: true });
+  it('the NARROWEST grant decides (A1): one branch key among organization keys narrows every card to its branch', async () => {
+    // One organization key among branch keys stays the branch: no card counts a branch the
+    // reader's other screens do not show him.
+    const wide = ctxWith(ALL_KEYS, { branchId: B1 }, 'branch');
+    wide.permissions['fleetAccident.view'] = 'organization';
+    const dto = await fleetDashboardNowService.read(wide, NOW);
+    expect(dto.scopeBranches).toEqual([{ id: B1, name: CAIRO }]);
+    expect(dealership.summaryOver).toHaveBeenCalledWith({ pending: true, branchIds: [B1] });
+    // …and one branch key among organization keys narrows the company to that branch.
+    const narrow = ctxWith(ALL_KEYS, { branchId: B1 });
+    narrow.permissions['fleetAccident.view'] = 'branch';
+    expect(dashboardBranches(narrow)).toEqual([B1]);
   });
 
-  it('equal grants reaching different branches per key: the LAST such key decides, one list for all (D9)', () => {
-    // The known limit of one answer per request: the figures are narrowed by ONE key's reach. Two
-    // branch grants of the same rank tie, and the last of them in the two reads' key order wins —
-    // pinned so the choice cannot drift silently (exact per-key narrowing is a later hand-off).
+  it('grants reaching different branches per key: the branches they ALL reach, one list for all (D9)', () => {
+    // One answer per request, so it is the branches every held key shares — never one key's reach
+    // standing in for another's.
     const keys = DASHBOARD_KEYS;
     const first = keys[0] ?? '';
     const last = keys[keys.length - 1] ?? '';
@@ -807,12 +820,17 @@ describe('R1 — data scope (R-27)', () => {
       [first]: { branchIds: [B1], departments: [] },
       [last]: { branchIds: [B1, B2], departments: [] },
     };
-    expect(dashboardBranches(ctx)).toEqual([B1, B2]);
+    expect(dashboardBranches(ctx)).toEqual([B1]);
+    ctx.keyReach = {
+      [first]: { branchIds: [B1, B2], departments: [] },
+      [last]: { branchIds: [B2, B3], departments: [] },
+    };
+    expect(dashboardBranches(ctx)).toEqual([B2]);
     ctx.keyReach = {
       [first]: { branchIds: [B1, B2], departments: [] },
       [last]: { branchIds: [B3], departments: [] },
     };
-    expect(dashboardBranches(ctx)).toEqual([B3]);
+    expect(dashboardBranches(ctx)).toEqual([]);
   });
 
   it('the custody fund’s key (a browser read) never decides what the figures cover', () => {
@@ -1087,10 +1105,13 @@ describe('R1 — one clock, Cairo day', () => {
   });
 
   it('«أقرب تراخيص السيارات»: the board’s papers only beside the board’s key, under ITS scope', async () => {
-    const ctx = ctxWith(['fleetVehicle.view', 'fleetLicensing.view'], {}, 'own');
+    // The cars' key organization-wide, the board's at the home branch: the papers are asked under
+    // the BOARD's selector.
+    const ctx = ctxWith(['fleetVehicle.view', 'fleetLicensing.view'], { branchId: B1 });
+    ctx.permissions['fleetLicensing.view'] = 'branch';
     const dto = await fleetDashboardNowService.read(ctx, NOW);
     expect(licensing.paperStagesFor).toHaveBeenCalledWith(
-      expect.objectContaining({ scope: 'own', userId: ctx.userId }),
+      expect.objectContaining({ scope: 'branch', branchIds: [B1], userId: ctx.userId }),
       ['v3'],
     );
     expect(dto.licenceVehicles?.list[0]?.papers).toEqual({ insurance: 'open', tax: 'done' });

@@ -93,6 +93,25 @@ export type CardCutResult =
   | { status: 'notFound' }
   | { status: 'unavailable' };
 
+/**
+ * One VEHICLE LICENCE photo (رخصة تسيير), tidied by the same reader: the licence alone, upright.
+ *
+ * `found` only when the reader found the licence by the QR code printed on it, which is also what
+ * says which way up it is. Anything else leaves the photo exactly as it is (`notFound`).
+ */
+export type VehicleLicenceCutResult =
+  | {
+      status: 'found';
+      /** The cut licence, JPEG. */
+      image: Buffer;
+      /** Clockwise turn the photo needed: 0, 90, 180 or 270. */
+      turned: number;
+      /** Part of the licence lies outside the photo. */
+      notWhole: boolean;
+    }
+  | { status: 'notFound' }
+  | { status: 'unavailable' };
+
 export interface NationalIdOcrProvider {
   id: string;
   /** `available: false` short-circuits — no provider wired. */
@@ -103,6 +122,8 @@ export interface NationalIdOcrProvider {
    * nothing is ever cut — see `canCutNationalIdCards`.
    */
   cutCard?(image: Buffer, side: 'front' | 'back' | null): Promise<CardCutResult>;
+  /** Optional, the same way: a provider that can tidy a vehicle licence photo (Fleet). */
+  cutVehicleLicence?(image: Buffer): Promise<VehicleLicenceCutResult>;
 }
 
 /** The default until a real OCR capability is built: reports unavailable, extracts nothing. */
@@ -139,6 +160,20 @@ export const cutNationalIdCard = async (
   const active = getNationalIdOcrProvider();
   if (!active.available || active.cutCard === undefined) return { status: 'unavailable' };
   return active.cutCard(image, side);
+};
+
+/**
+ * One vehicle licence photo through the reader's cut. `unavailable` when no reader can do it.
+ *
+ * The reader is the one wired for national ID cards: the same sidecar cuts both, and Fleet asks it
+ * through here rather than holding a second connection with its own settings to keep in step.
+ */
+export const cutVehicleLicenceImage = async (image: Buffer): Promise<VehicleLicenceCutResult> => {
+  const active = getNationalIdOcrProvider();
+  if (!active.available || active.cutVehicleLicence === undefined) {
+    return { status: 'unavailable' };
+  }
+  return active.cutVehicleLicence(image);
 };
 
 /**

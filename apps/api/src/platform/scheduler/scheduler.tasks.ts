@@ -11,6 +11,7 @@ import { rescanPendingFiles, RESCAN_AFTER_MINUTES } from '../files';
 import { rotateSmsTokenKey } from '../messaging/sms-token-rotation';
 import { runSoftwareStackTask } from '../software-stack';
 import { userService } from '../users';
+import { rotateTotpSecretKeys } from '../users/totp-secret';
 import { schedulerService } from './scheduler.service';
 
 export const registerPlatformScheduledTasks = (): void => {
@@ -108,6 +109,23 @@ export const registerPlatformScheduledTasks = (): void => {
     },
   });
 
+  // The TOTP secrets' share of the nightly re-wrap (DB-4): the documented key rotation drops the
+  // old key after the re-wrap, and a secret left on it would fail every six-digit code of its
+  // account once the plaintext copy is gone. The data key only; no plaintext exists. Deleted
+  // accounts included, and one run reaches every stale account (see the file).
+  schedulerService.declareTask({
+    key: 'platform.users.rotateTotpSecretKeys',
+    description:
+      'Re-wrap the TOTP secrets still sealed under a retired key. Touches the data key only — no plaintext exists at any point.',
+    // Nightly, after the automation (02:30), ATM (02:45) and SMS key (02:50) sweeps, before the
+    // audit retention (03:00).
+    cron: '55 2 * * *',
+    ownerService: 'users',
+    handler: async () => {
+      await rotateTotpSecretKeys();
+    },
+  });
+
   // «البرمجيات والإصدارات» (/system/stack) — the installed software against the npm registry, npm's
   // advisories, PyPI and endoflife.date. The same task runs on «فحص الآن» and once after a deploy
   // that changed the manifest (software-stack.check.ts); those two jobs say so in their payload, and
@@ -117,7 +135,8 @@ export const registerPlatformScheduledTasks = (): void => {
     description:
       'Check installed software against the npm registry, npm advisories, PyPI and endoflife.date',
     // Nightly, quiet in Cairo: 03:20 in winter (UTC+2), 04:20 in summer (UTC+3). Cron is UTC
-    // (RK-13); clear of 02:30 automation, 02:45 ATM, 02:50 SMS key and 03:00 audit retention.
+    // (RK-13); clear of 02:30 automation, 02:45 ATM, 02:50 SMS key, 02:55 TOTP key and 03:00
+    // audit retention.
     cron: '20 1 * * *',
     ownerService: 'software-stack',
     // Tomorrow's run and «فحص الآن» are the retry; a retry would only meet the same outage.

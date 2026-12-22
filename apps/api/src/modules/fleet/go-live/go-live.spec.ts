@@ -93,9 +93,13 @@ describe('the long-running processes are what import the vehicle registry', () =
   ];
   /**
    * Started by the api alone: the one-off masking of the stored run outcomes — Fleet's, and IT's
-   * right after it (`it/go-live/mask-outcomes.ts`).
+   * right after it (`it/go-live/mask-outcomes.ts`) — and «حدد السائق»'s one-off grant.
    */
-  const API_ONLY_STARTERS = ['startMaskOutcomesGoLive', 'startItMaskOutcomesGoLive'];
+  const API_ONLY_STARTERS = [
+    'startMaskOutcomesGoLive',
+    'startItMaskOutcomesGoLive',
+    'startViolationNameDriverGrantsGoLive',
+  ];
   /**
    * The steps that read a FILE of company data — the cars, the drivers' books and scans, the
    * odometer, workshop, violations and accidents books, the fuel cards and their photos — and the

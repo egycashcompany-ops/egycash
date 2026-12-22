@@ -296,7 +296,7 @@ describe('a run that died is finished by the next boot — without re-uploading 
     // path had enrolled them. The take-over must attach to that profile, not open a second one.
     const driverC = await mkEmployee('سائق ج', jobTitleId);
     const adminId = String((await userService.findByEmail(env.SEED_ADMIN_EMAIL))?._id);
-    await fleetDriverProfileService.create({ employeeId: driverC.id }, adminId);
+    await fleetDriverProfileService.create({ employeeId: driverC.id }, adminId, 'all');
     await writeFile(join(photoDir, `${driverC.code}.jpg`), SCAN);
     // Driver A lost their scan; driver B still has theirs.
     await FleetDriverProfileModel.updateOne(

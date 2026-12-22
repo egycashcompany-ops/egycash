@@ -94,7 +94,7 @@ const run = async (hook: unknown, input: unknown): Promise<{ keys: string[]; qc:
 };
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
   calls.length = 0;
   refuse.with = null;
   raised.length = 0;

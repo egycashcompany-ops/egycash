@@ -25,6 +25,7 @@ import {
   FleetFuelCardModel,
   type FleetFuelCardDoc,
 } from '../../src/modules/fleet/fuel-cards/fuel-card.model';
+import { fleetFuelCardService } from '../../src/modules/fleet/fuel-cards/fuel-card.service';
 import { FleetFuelReconciliationModel } from '../../src/modules/fleet/fuel-cards/reconcile/fuel-reconcile.model';
 import { FleetFuelSheetCodeModel } from '../../src/modules/fleet/fuel-cards/reconcile/fuel-sheet-codes.model';
 import {
@@ -434,6 +435,14 @@ describe('«إضافة» a card the sheet lists and the system does not', () => 
     });
     expect(JSON.stringify(stored)).not.toContain('pin-ZQ7x');
     expect(String(stored?.newCards?.[0]?.cardId)).toBe(made.id);
+    // On the card it is sealed, never in the clear (DB-6), and reveals as it was typed.
+    const rawCard = await FleetFuelCardModel.collection.findOne({
+      _id: new Types.ObjectId(made.id),
+    });
+    expect(rawCard?.password).toBeNull();
+    expect(rawCard?.passwordRef).toMatchObject({ provider: 'platformCrypto' });
+    expect(JSON.stringify(rawCard)).not.toContain('pin-ZQ7x');
+    expect(await fleetFuelCardService.reveal(made.id)).toBe('pin-ZQ7x');
   });
 
   it('a number another card holds is refused', async () => {

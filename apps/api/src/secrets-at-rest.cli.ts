@@ -1,21 +1,24 @@
-// The secrets ECMS keeps sealed at rest, counted from a service shell (DB-4): the operator's dry
-// run before and after a release that seals a value, and the check that two services hold the
-// same key ring.
+// The secrets ECMS keeps sealed at rest, counted from a service shell — the accounts' TOTP secrets
+// (DB-4) and the fuel cards' PINs (DB-6): the operator's dry run before and after a release that
+// seals a value, and the check that two services hold the same key ring.
 //
 //   node apps/api/dist/secrets-at-rest.cli.js                     # DRY RUN: counts; writes nothing
-//   node apps/api/dist/secrets-at-rest.cli.js --report ids.json   # and the account ids to look at
+//   node apps/api/dist/secrets-at-rest.cli.js --report ids.json   # and the ids to look at
 //   node apps/api/dist/secrets-at-rest.cli.js --write             # seal, and repair what diverged
+//   node apps/api/dist/secrets-at-rest.cli.js --restore-kept-pin <card id>   # alone: swap one card's PINs
 //
 // Locally the same flags go through `npm run secrets:at-rest -w apps/api -- …` (tsx, dev only).
 //
 // IT DOES NOT BOOT THE PLATFORM. `bootPlatform` runs the seeds, the migrations and HR's login
 // backfill, which messages every employee who has no login — so a "dry run" that booted would not
 // be one. This connects, registers the secret store `bootPlatform` would register, loads the user
-// model and nothing else, counts and exits: the shape of `sync-indexes.cli.ts`. That is also why
-// it runs from the api's shell and the worker's alike, with `HR_PROVISION_MISSING_LOGINS` as it is.
+// and the fuel-card models and nothing else, counts and exits: the shape of `sync-indexes.cli.ts`.
+// That is also why it runs from the api's shell and the worker's alike, with
+// `HR_PROVISION_MISSING_LOGINS` as it is.
 //
-// WHAT IT PRINTS: counts, key ids, and a key check per key id — never a secret, a ref, a code or a
-// key. The key check is the first 16 hex digits of HMAC-SHA256(key, a fixed label)
+// WHAT IT PRINTS: counts, key ids, a key check per key id, and the ids of the cards whose PIN an
+// earlier release replaced — never a secret, a PIN, a ref, a code, a card number or a key. The key
+// check is the first 16 hex digits of HMAC-SHA256(key, a fixed label)
 // (`cryptoService.keyChecks`). Run it on the api's shell and on the worker's: the two
 // `secrets at rest: the secret store` lines must show the same active key id and the same check
 // for every key id. Equal ids alone prove nothing: one id with other bytes passes that comparison,
@@ -26,16 +29,29 @@
 // its account's context and compared with the plaintext beside it; "unopenable" is on THIS
 // service's key ring.
 //
-// --write, FROM THE API'S SHELL: seals every plaintext-only secret with the boot's own function
+// THE FUEL-CARD PIN COUNT: `{ scanned, withPin, plaintextOnly, sealedOnly, both, bothMismatch, kept,
+// unopenable, byKeyId }`, deleted cards included. `kept` is the cards that keep, sealed, a PIN they
+// had before, whichever release replaced it; `unopenable` and `byKeyId` cover those refs too.
+//
+// --write, FROM THE API'S SHELL: seals every plaintext-only TOTP secret with the boot's own function
 // (`sealLegacyTotpSecrets`, the same compare-and-set), then gives every account whose ref will not
 // open, or opens to another secret, a new ref sealed from the plaintext — the copy this release
-// still treats as the truth — and counts again. New refs are sealed under this service's active
-// key, which is why the api's shell: the api opens them. Refused before connecting when the store
-// has no usable key. Idempotent; a second run finds nothing to do. Exits 1 if anything failed.
+// still treats as the truth. Then it seals and clears every PIN still in the clear, with the boot's
+// own function again (`sealLegacyFuelCardPins`), and counts both again. New refs are sealed under
+// this service's active key, which is why the api's shell: the api opens them. Refused before
+// connecting when the store has no usable key. Idempotent; a second run finds nothing to do. Exits 1
+// if anything failed.
 //
-// --report <file>: account ObjectIds only, grouped as `unopenable`, `mismatch` and
-// `enabledWithoutSecret` — after the write, when there was one. The file lives as long as the
-// shell's container; read it there.
+// --report <file>: ObjectIds only — accounts grouped as `unopenable`, `mismatch` and
+// `enabledWithoutSecret`, fuel cards as `unopenable` and `kept` — after the write, when there was
+// one. The file lives as long as the shell's container; read it there.
+//
+// --restore-kept-pin <card id>, ALONE: swaps the card's PIN and the last one it had before, for a
+// card whose earlier PIN turns out to be the right one. Run again, it brings back the one before
+// that, and after the last of them the PIN it started from; none is dropped. Refused with no kept
+// PIN, with a PIN still in the clear on the card (seal it first), and when no kept one opens on this
+// ring. Prints the card id and the outcome, and exits 1 when nothing was swapped. It writes no
+// audit row: no person's session is behind a shell.
 import { writeFile } from 'node:fs/promises';
 import mongoose from 'mongoose';
 import { connectMongo, disconnectMongo } from './infrastructure/database/mongo';
@@ -76,19 +92,44 @@ const main = async (): Promise<number> => {
         'not in PLATFORM_ENCRYPTION_KEYS). The dry run still counts; fix the ring first.',
     );
   }
+  if (options.restoreKeptPin !== null && !status.available) {
+    throw new Error(
+      'refusing --restore-kept-pin: the secret store has no usable key on this service, so the ' +
+        'kept PIN cannot be shown to open. Fix the ring first.',
+    );
+  }
 
   await connectMongo();
-  // Nothing built behind the count's back. Set before the model loads: a model reads the option
-  // when it initialises.
+  // Nothing built behind the count's back. Set before a model loads: a model reads the option when
+  // it initialises.
   mongoose.set('autoIndex', false);
+  const { censusFuelCardPins, restoreKeptFuelCardPin } =
+    await import('./modules/fleet/fuel-cards/fuel-card-pin-census');
+  if (options.restoreKeptPin !== null) {
+    const cardId = options.restoreKeptPin;
+    const outcome = await restoreKeptFuelCardPin(cardId);
+    if (outcome === 'swapped') {
+      logger.info(
+        { cardId, outcome },
+        'secrets at rest: the last PIN the card had before is its PIN again, and the one it replaces is kept; run it again for the one before that or, with no other, to swap them back',
+      );
+      return 0;
+    }
+    logger.warn({ cardId, outcome }, 'secrets at rest: nothing swapped');
+    return 1;
+  }
   const { censusTotpSecrets, resealDivergentTotpSecrets } =
     await import('./platform/users/totp-secret-census');
   const { sealLegacyTotpSecrets } = await import('./platform/users/totp-secret');
+  const { sealLegacyFuelCardPins } = await import('./modules/fleet/fuel-cards/fuel-card-pin');
 
   const before = await censusTotpSecrets();
   logger.info(before.counts, 'secrets at rest: TOTP secrets');
+  const beforePins = await censusFuelCardPins();
+  logger.info(beforePins.counts, 'secrets at rest: fuel-card PINs');
 
   let final = before;
+  let finalPins = beforePins;
   let failed = 0;
   if (options.write) {
     const sealed = await sealLegacyTotpSecrets();
@@ -98,21 +139,31 @@ const main = async (): Promise<number> => {
       resealed,
       'secrets at rest: TOTP refs that diverged, sealed again from the plaintext',
     );
-    failed = sealed.failed + resealed.failed;
+    const pins = await sealLegacyFuelCardPins();
+    logger.info(pins, 'secrets at rest: fuel-card PINs held in the clear, sealed');
+    failed = sealed.failed + resealed.failed + pins.failed;
     final = await censusTotpSecrets();
     logger.info(final.counts, 'secrets at rest: TOTP secrets after the write');
+    finalPins = await censusFuelCardPins();
+    logger.info(finalPins.counts, 'secrets at rest: fuel-card PINs after the write');
   }
 
   if (options.reportPath !== null) {
-    await writeFile(options.reportPath, secretsAtRestReport({ totp: final.ids }), 'utf8');
+    await writeFile(
+      options.reportPath,
+      secretsAtRestReport({ totp: final.ids, fuelCards: finalPins.ids }),
+      'utf8',
+    );
     logger.info(
       {
         reportPath: options.reportPath,
         unopenable: final.ids.unopenable.length,
         mismatch: final.ids.mismatch.length,
         enabledWithoutSecret: final.ids.enabledWithoutSecret.length,
+        cardsUnopenable: finalPins.ids.unopenable.length,
+        cardsKept: finalPins.ids.kept.length,
       },
-      'secrets at rest: report written — account ids only',
+      'secrets at rest: report written — account and card ids only',
     );
   }
 

@@ -1,8 +1,8 @@
 # Administrative Affairs — Phase 3: requests for quotation, quotations and award (re-detail)
 
-**Status:** DRAFT v0.3 (2026-12-22). The owner's answers to its first five questions and the fixes of its design review
-(§18) are folded in; two questions are open (§2). This is the P3 re-detail that design §18 and §21 require before a
-phase's first pull request: the plan of record re-checked against the code (a drift check) and re-detailed in a sibling
+**Status:** DRAFT v0.4 (2026-12-22). The owner's answers to its seven questions (§2) and the fixes of its design review
+(§18) are folded in; no question is open. This is the P3 re-detail that design §18 and §21 require before a phase's
+first pull request: the plan of record re-checked against the code (a drift check) and re-detailed in a sibling
 file, whose design review "is the gate before that phase's first pull request" (design §18). Design §22 records it.
 
 The design is FROZEN v1.0, in four files: §0–§3 in [administration-module-design.md](administration-module-design.md),
@@ -108,7 +108,7 @@ On 2026-11-24 the owner adopted every recommended default as the working answer 
 | OD-18 | A; thresholds organization-wide; the settings bypass closed, (i) | The bands are a module-owned record, not platform settings (§1.4 item 4). P3 stores amounts and quotation minimums only; approval types per band, the band's basis and the tolerance are P4's. |
 | OD-21 B | the pairs of design §6.6 | None binds in P3. `awardedByUserId` is stored for P4's pair B3. The recorder may award (a candidate pair, not enforced), and the policy setter is kept apart from the awarder by bundles alone (§9.3). |
 | OD-22 A | central, organization-scope buyers, "unless branches buy locally today" | The buyers' roles are assigned at organization scope; an RFQ's `branchId` is its creator's department copy's branch (design §7.5). No branch buys for itself (P3Q-2). |
-| OD-23 A | a minimum per value band, judged at award on the awarded total, a written reason when fewer; one live offer (i); late and expired (i) | §7.5's award rules; `ux_rfq_supplier` on the live statuses; quotations only while `issued` and only from invited suppliers. The number is P3Q-1's: three, for any amount. What it counts is P3Q-7's. |
+| OD-23 A | a minimum per value band, judged at award on the awarded total, a written reason when fewer; one live offer (i); late and expired (i) | §7.5's award rules; `ux_rfq_supplier` on the live statuses; quotations only while `issued` and only from invited suppliers. The number is P3Q-1's: three, for any amount. It counts the quotations on the whole RFQ (P3Q-7). |
 | OD-24 A | lowest compliant price, else justified; award per line; no separate approval | One selection per RFQ line, with a justification unless it is the lowest offer (a reading below). No approval type in P3. |
 | OD-25 A | one RFQ may combine PR lines of several departments and branches within the buyer's reach | An RFQ line has one or more sources (§6.1). The order sources are filled in is P4's and P5's. |
 | OD-26 A | no change after approval, no re-award | `awarded` is final. |
@@ -120,7 +120,7 @@ On 2026-11-24 the owner adopted every recommended default as the working answer 
 | OD-59 A | other papers than the PO, GRN and issue ride `.view`; formal Arabic; signatories from settings | No `.print` key and no print counter in P3. Who signs, and who keeps the names, is P3Q-3's answer. |
 | OD-60 A | server CSV for registers with money, the RFQ's in P3 | `administrationRfq.export`, for the comparison alone (a reading below; C6). |
 | OD-61 A | `approval` and `workflow` categories; daily reminders; a notice about a line or a quotation carries its parent's reference | Two notices, both about the RFQ, one of them a reminder sent once (a reading below; §11). |
-| OD-73 A, audit (i), notices (i), action log (i) | prices only to RFQ viewers, with a read log (C) "if bids are confidential"; prices in clear in audit; no amounts in notices or events; no action log | DTOs carry prices under `administrationRfq.view`; events carry ids, counts and status. Whether bids are confidential is P3Q-6. |
+| OD-73 A, audit (i), notices (i), action log (i) | prices only to RFQ viewers, with a read log (C) "if bids are confidential"; prices in clear in audit; no amounts in notices or events; no action log | DTOs carry prices under `administrationRfq.view`; events carry ids, counts and status. Bids are not confidential, so C is not built (P3Q-6). |
 | OD-74 A | no back-dating | `receivedAt` and every act's stamp are the server's. |
 | OD-76 A, OD-77 A | a file per quotation, PDF and images; everything kept | A quotation cannot be recorded without its file (§4.3). |
 | OD-78 A, OD-80 A, OD-81 A | ready-made roles; all branches at once; several pull requests per phase | §9.3; nothing to build, and no role is given in production before P4 (P3Q-5); §3. |
@@ -285,8 +285,8 @@ did not edit them: design §22's entry for this re-detail lists each one with P3
 ## 2. Questions for the owner
 
 Seven business questions arose. The owner answered the first five on 2026-12-22, each with its recommendation: «yes work
-with your recommendations» (design §16.12). The design review raised P3Q-6 and P3Q-7. They are put to the owner with the
-review's result, and P3 builds the recommendation until they answer.
+with your recommendations» (design §16.12). The design review raised P3Q-6 and P3Q-7. They were put to the owner with
+the review's result and answered the same day, each with its recommendation too: «Do your recommendation».
 
 | # | Question, and why it was asked | Answered: the recommendation | Rejected |
 |---|---|---|---|
@@ -296,26 +296,26 @@ review's result, and P3 builds the recommendation until they answer.
 | P3Q-4 | OD-28.3 refuses to cancel a PR while a live RFQ cites it. Is an awarded RFQ still live for this rule? An award is final (OD-26 A), and P3 has no purchase order | (a) No: only a draft, issued or evaluating RFQ blocks the cancel (`RFQ_HOLDS_PR`, §7.4). After the award the procurement manager may cancel the PR, and P4, which claims only lines in `PR_SOURCEABLE`, refuses to order its lines | (b) Yes, until a purchase order exists: a need that disappears after the award would stay approved with no way out until P4 |
 | P3Q-5 | Are the RFQ and policy roles given to people in production before P4 ships purchase orders? PRQ-3's answer gives no PR role in production before then, and an RFQ starts from an approved PR | (a) No, as for PRQ-3: staging only until P4. The bundles exist (§9.3), and nobody is given them in production | (b) Yes, with the PR roles too, purchase orders staying on paper: P4 would then have to take over awards made before it |
 
-### P3Q-6: are suppliers' offers confidential inside the company (open)
+### P3Q-6: are suppliers' offers confidential inside the company (answered)
 
 - **Question.** May everyone who can open an RFQ see the suppliers' prices and quotation files as soon as they are
   recorded, with no record of who opened a file?
 - **Evidence.** OD-73 was adopted as "A; C if bids are confidential", and nobody has said whether they are. C writes one
   audited row per file opened; it hides no price. Hiding prices until bidding closes is none of OD-73's options and
   would be a design revision.
-- **Recommendation**, built in P3.4 unless the owner says otherwise: (a), they are not confidential. Every holder of
+- **Answered: the recommendation**, built in P3.4: (a), they are not confidential. Every holder of
   `administrationRfq.view` sees prices and opens files from the moment they are recorded, and a file read is not logged.
-- **The alternative.** (b) C: one hook on one route (design §11.5). Added later, it leaves the earlier reads unlogged.
+- **Rejected.** (b) C: one hook on one route (design §11.5). Added later, it leaves the earlier reads unlogged.
 
-### P3Q-7: does the minimum count quotations on the whole RFQ or on each line (open)
+### P3Q-7: does the minimum count quotations on the whole RFQ or on each line (answered)
 
 - **Question.** For P3Q-1's three quotations, is it enough that three suppliers answered the RFQ, or must each awarded
   line have three offers?
 - **Evidence.** P3Q-1 did not say. Counted on the RFQ, three suppliers who each quote one different line of a three-line
   RFQ meet the minimum: no reason is asked for a shortfall, nor for a price, each line's only offer being its lowest.
-- **Recommendation**, built in P3.6 unless the owner says otherwise: (a), on the whole RFQ, since OD-23 A judges one
+- **Answered: the recommendation**, built in P3.6: (a), on the whole RFQ, since OD-23 A judges one
   awarded total against one band. The award dialog marks a line that has a single valid offer.
-- **The alternative.** (b) On each awarded line, the stricter control: one supplier who leaves a line out then costs the
+- **Rejected.** (b) On each awarded line, the stricter control: one supplier who leaves a line out then costs the
   award a written reason. It is one rule in `awardProblem` and the dialog's count; earlier awards keep theirs (§6.1).
 
 ## 3. Delivery plan: pull requests
@@ -1355,5 +1355,5 @@ P3's first code pull request (design §18).
   operator's edit (`apps/api/src/platform/files/file-category.service.ts:50-68`; `ensure` never changes a stored row,
   `:83-87`). Only a split after P3.6 is costly, and §1.2 says so. The finding's other parts are fixed or escalated.
 - **Accepted, declined, open.** None.
-- **Escalated.** P3Q-6 and P3Q-7 (§2), both from round 1 and not answered yet. P3 builds the recommendation meanwhile;
-  P3Q-6 goes to the owner before P3.4 and P3Q-7 before P3.6.
+- **Escalated.** P3Q-6 and P3Q-7 (§2), both from round 1. The owner answered both on 2026-12-22, each with its
+  recommendation, while P3.4 was being built and before P3.6.

@@ -4735,9 +4735,10 @@ export type AddFleetFuelSheetCard = z.infer<typeof AddFleetFuelSheetCardSchema>;
 // NUMBER: the PIN, the photo and the expiry belong with the number. The repair, run once by the
 // owner after he reviewed the live dry run:
 //   · a cycle record keeps its name, car, balance and log, and RECEIVES the number of the card
-//     embossed with its name — with that card's PIN (as stored, never read), photo and expiry. Its
-//     balance does not change: the latest company statement, approved afterwards in «مطابقة
-//     أرصدة الكروت», gives each card the company's figure for its own physical card;
+//     embossed with its name — with that card's PIN (sealed for the card it is on, so opened in
+//     memory and sealed again for this one; never returned), photo and expiry. Its balance does not
+//     change: the latest company statement, approved afterwards in «مطابقة أرصدة الكروت», gives each
+//     card the company's figure for its own physical card;
 //   · the pair keeps number, car, photo, expiry and PIN, swaps the names, and moves each balance by
 //     the go-live opening's difference (530 −11,872.62 · 283 +11,872.62).
 // A unit (one cycle, or the pair) is fixed whole or not at all; a record whose car, number or name

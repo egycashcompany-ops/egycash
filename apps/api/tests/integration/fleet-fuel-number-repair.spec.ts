@@ -3,13 +3,16 @@
 // test card numbers, invented names — `helpers/fuel-number-repair-synthetic.ts`):
 //
 //   1. the dry run: three ready cycles and a ready pair, masked numbers only, no Chill Out card;
-//   2. execute: every number with its PIN (as stored), photo and expiry; names, cars and balances
-//      kept; the pair's names and openings swapped; one `dataFix` line and one audit row a record;
-//   3. no PIN in any answer, line, audit row or log call;
+//   2. execute: every number with its PIN, photo and expiry; names, cars and balances kept; the
+//      pair's names and openings swapped; one `dataFix` line and one audit row a record. The PIN is
+//      sealed for the card it is on (DB-6): it reveals the same on the card that receives the
+//      number, sealed again there, whether it was sealed, still in the clear, or a kept one;
+//   3. no PIN in any answer, line, audit row, log call or stored card;
 //   4–7. the physical card's own data (expiry, PIN, photo) never holds a unit — it travels with the
 //      number; a record changed by hand (car, number, name) holds its unit only, re-checked at
 //      execution; a re-run is a no-op; a cycle fixed by hand reads done;
-//   8–9. an error rolls back its unit only; two executes at once apply each unit once;
+//   8–9. an error, or a PIN that will not open, rolls back its unit only; two executes at once apply
+//      each unit once;
 //   10–11. Chill Out cards, other Wataniya cards and the «S» names are never touched;
 //   12. the grants; 13. the pair's lock of «مطابقة أرصدة الكروت» lifts with the repair;
 //   14. the route is not read as a card id; 15. a `dataFix` line is never changed or removed;
@@ -37,6 +40,8 @@ import {
   type FleetFuelCardDoc,
   type FleetFuelCardMovementDoc,
 } from '../../src/modules/fleet/fuel-cards/fuel-card.model';
+import { openPins, sealPins } from '../../src/modules/fleet/fuel-cards/fuel-card-pin';
+import { fleetFuelCardService } from '../../src/modules/fleet/fuel-cards/fuel-card.service';
 import { fleetFuelCardMovementRepository } from '../../src/modules/fleet/fuel-cards/fuel-card.repository';
 import { fleetFuelNumberRepairService } from '../../src/modules/fleet/fuel-cards/number-repair/number-repair.service';
 import { buildFuelSheet, type FuelSheetCell } from './helpers/fuel-sheet-workbook';
@@ -53,6 +58,9 @@ import {
   ALL_PINS,
   CARDS,
   EXTRA_CAR,
+  KEPT_PINS,
+  KEPT_PIN_NUMBER,
+  LEGACY_PIN_NUMBER,
   NEIGHBOURS,
   REPAIR,
   auth,
@@ -105,6 +113,15 @@ const allCards = () =>
 /** A card as stored, but for the time it was last touched. */
 const strip = (doc: FleetFuelCardDoc): unknown =>
   JSON.parse(JSON.stringify({ ...doc, updatedAt: null })) as unknown;
+/** The PIN a holder of the reveal grant is shown for a card — opened, whatever form it is in. */
+const pinOn = (card: FleetFuelCardDoc): Promise<string | null> =>
+  fleetFuelCardService.reveal(String(card._id));
+/** The stored form every write of this release leaves: sealed or none, never in the clear. */
+const expectSealed = (card: FleetFuelCardDoc, hasPin: boolean, label: string): void => {
+  expect(card.password, label).toBeNull();
+  if (hasPin) expect(card.passwordRef, label).toMatchObject({ provider: 'platformCrypto' });
+  else expect(card.passwordRef, label).toBeNull();
+};
 const unitCars = (unit: string) => DEF.records.filter((r) => r.unit === unit).map((r) => r.car);
 const patchCard = async (car: string, body: Record<string, unknown>) => {
   const card = await cardOnCar(car);
@@ -193,6 +210,14 @@ describe('1 · the dry run', () => {
 describe('2–3 · execute, and no PIN anywhere', () => {
   it('moves number, PIN, photo and expiry together; keeps name, car, balance; swaps the pair', async () => {
     const before = new Map((await allCards()).map((c) => [c.number, c]));
+    const pinBefore = new Map<string, string | null>();
+    for (const card of before.values()) pinBefore.set(card.number, await pinOn(card));
+    // One of the numbers that move has its PIN still in the clear; another keeps two earlier ones.
+    expect(before.get(LEGACY_PIN_NUMBER)).toMatchObject({
+      password: pinOf(LEGACY_PIN_NUMBER),
+      passwordRef: null,
+    });
+    expect(before.get(KEPT_PIN_NUMBER)?.passwordKeptRefs).toHaveLength(KEPT_PINS.length);
     const spies = (['trace', 'debug', 'info', 'warn', 'error', 'fatal'] as const).map((level) =>
       vi.spyOn(logger, level),
     );
@@ -214,9 +239,18 @@ describe('2–3 · execute, and no PIN anywhere', () => {
       const held = before.get(after) as FleetFuelCardDoc;
       const was = before.get(goLiveOf(record.car).number) as FleetFuelCardDoc;
       expect(card.number, record.car).toBe(after);
-      // The PIN that was stored with that number — or none (the three).
-      expect(card.password, record.car).toBe(held.password);
-      expect(card.password ?? null, record.car).toBe(record.after.hasPin ? pinOf(after) : null);
+      // The PIN that was stored with that number — or none (the three) — sealed for this card: the
+      // ref of the card it came from would not open here.
+      const pin = await pinOn(card);
+      expect(pin, record.car).toBe(pinBefore.get(after));
+      expect(pin, record.car).toBe(record.after.hasPin ? pinOf(after) : null);
+      expectSealed(card, record.after.hasPin, record.car);
+      if (record.after.hasPin) expect(card.passwordRef).not.toEqual(held.passwordRef);
+      // The kept PINs are the number's too: they go where it goes, in order, and are left nowhere
+      // else.
+      expect((await openPins(card)).kept, record.car).toEqual(
+        after === KEPT_PIN_NUMBER ? KEPT_PINS : [],
+      );
       expect(String(card.image?.fileId), record.car).toBe(String(photoIdOf.get(after)));
       expect(card.image?.fileName).toBe(`${after}.jpg`);
       expect(card.expiresAt?.toISOString().slice(0, 10)).toBe(record.after.expiresAt);
@@ -231,12 +265,15 @@ describe('2–3 · execute, and no PIN anywhere', () => {
     for (const pair of DEF.pair) {
       const card = await cardOnCar(pair.car);
       const was = before.get(goLiveOf(pair.car).number) as FleetFuelCardDoc;
-      expect([card.number, card.name, card.password, card.balance]).toEqual([
+      expect([card.number, card.name, await pinOn(card), card.balance]).toEqual([
         goLiveOf(pair.car).number,
         pairNameAfter(pair.car),
-        was.password,
+        pinBefore.get(goLiveOf(pair.car).number),
         Math.round((was.balance + pair.delta) * 100) / 100,
       ]);
+      expect(await pinOn(card)).toBe(pinOf(goLiveOf(pair.car).number));
+      // Its number stays, so its sealed PIN is not even written again.
+      expect(card.passwordRef).toEqual(was.passwordRef);
     }
     expect(await FleetFuelCardModel.countDocuments({ number: /^6d-tmp-/u })).toBe(0);
 
@@ -294,9 +331,11 @@ describe('2–3 · execute, and no PIN anywhere', () => {
     expect(audits).toHaveLength(RECORDS);
     expect(new Set(audits.map((a) => a.action))).toEqual(new Set(['correct']));
 
-    // 3 — no PIN in any answer, line, audit row, card DTO or log call.
+    // 3 — no PIN in any answer, line, audit row, card DTO, log call or stored card.
+    const stored = await allCards();
+    expect(leaks(JSON.stringify(stored))).toEqual([]);
     const texts: string[] = [JSON.stringify(result), JSON.stringify(lines), JSON.stringify(audits)];
-    for (const card of await allCards()) {
+    for (const card of stored) {
       const dto = await request(world.app)
         .get(`${CARDS}/${String(card._id)}`)
         .set(...auth(tokens.viewer));
@@ -309,6 +348,8 @@ describe('2–3 · execute, and no PIN anywhere', () => {
     }
     texts.push(JSON.stringify(logged));
     expect(texts.flatMap(leaks)).toEqual([]);
+    // Nor a sealed one, anywhere but on the card.
+    expect(texts.join('\n')).not.toMatch(/passwordRef|passwordKeptRefs|ciphertext|wrappedKey/u);
   });
 });
 
@@ -338,10 +379,12 @@ describe('4–7 · a changed record, re-checked; idempotent; fixed by hand', () 
     const card914 = await cardOnCar('914');
     expect([
       card914.number,
-      card914.password,
+      await pinOn(card914),
       card914.expiresAt?.toISOString().slice(0, 10),
       card914.name,
     ]).toEqual([afterNumberOf('914'), typed, '2030-06-30', goLiveOf('914').name]);
+    expectSealed(card914, true, '914');
+    expect(JSON.stringify(await allCards())).not.toContain(typed);
     const line = (await dataFixLines()).find((l) => String(l.cardId) === String(card914._id));
     expect([
       line?.repair?.pinMoved,
@@ -425,7 +468,7 @@ describe('4–7 · a changed record, re-checked; idempotent; fixed by hand', () 
         {
           $set: {
             number: afterNumberOf(r.car),
-            password: donor.password,
+            ...(await sealPins(String(docs.get(r.car)?._id), await openPins(donor))),
             image: donor.image,
             expiresAt: donor.expiresAt,
           },
@@ -474,6 +517,42 @@ describe('8–9 · rollback, and two executes at once', () => {
       ['C4'],
       'done',
     ]);
+  });
+
+  it('8b · a PIN that will not open rolls back its unit; typed again on the card, a re-run completes', async () => {
+    // 911's record holds the number another record of its cycle is to receive. Its ref is replaced
+    // by another card's, which does not open there.
+    const holder = await cardOnCar('911');
+    const receiver = DEF.records.find((r) => afterNumberOf(r.car) === holder.number);
+    expect(receiver?.unit).toBe('C5');
+    const foreign = (await cardOnCar('914')).passwordRef;
+    await FleetFuelCardModel.updateOne(
+      { _id: holder._id },
+      { $set: { passwordRef: foreign } },
+    ).exec();
+    const c5Before = (await Promise.all(unitCars('C5').map((car) => cardOnCar(car)))).map(strip);
+    const errors = vi.spyOn(logger, 'error');
+    const failed = await execute(ALL);
+    const logged = JSON.stringify(errors.mock.calls.map(([fields]) => fields as object));
+    errors.mockRestore();
+    expect([failed.status, failure(failed).code]).toEqual([500, ErrorCodes.INTERNAL]);
+    // Which card, on which key, and nothing of the PIN or of the ref.
+    expect(logged).toContain(String(holder._id));
+    for (const text of [failed.text, logged]) {
+      expect(leaks(text)).toEqual([]);
+      expect(text).not.toMatch(/ciphertext|wrappedKey/u);
+    }
+    for (const car of unitCars('C4')) {
+      expect((await cardOnCar(car)).number).toBe(afterNumberOf(car));
+    }
+    const c5After = await Promise.all(unitCars('C5').map((car) => cardOnCar(car)));
+    expect(c5After.map(strip)).toEqual(c5Before);
+
+    const typed = 'P-typed-911x';
+    await patchCard('911', { password: typed });
+    const rerun = await executeOk(ALL);
+    expect([rerun.executed, rerun.alreadyDone]).toEqual([['C5', 'C6', 'pair'], ['C4']]);
+    expect(await pinOn(await cardOnCar(receiver?.car ?? ''))).toBe(typed);
   });
 
   it('9 · two executes at once apply each unit once', async () => {

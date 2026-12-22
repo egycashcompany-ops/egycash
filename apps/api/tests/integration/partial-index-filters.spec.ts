@@ -112,6 +112,15 @@ describe('every declared index builds on an empty database', () => {
     );
     expect(totpKey?.key).toEqual({ 'security.totp.secretRef.keyId': 1 });
     expect(totpKey?.partialFilterExpression).toEqual(sealedTotpFilter());
+    // And the fuel-card PINs' (DB-6), the same way.
+    const { FleetFuelCardModel, sealedPinFilter } =
+      await import('../../src/modules/fleet/fuel-cards/fuel-card.model');
+    expect(report.built).toContain('fleet_fuel_cards.ix_sealed_pin_key');
+    const pinKey = (await FleetFuelCardModel.collection.indexes()).find(
+      (index) => index.name === 'ix_sealed_pin_key',
+    );
+    expect(pinKey?.key).toEqual({ 'passwordRef.keyId': 1 });
+    expect(pinKey?.partialFilterExpression).toEqual(sealedPinFilter());
 
     // And a second run finds every one of them as declared — nothing built differs from its
     // declaration, which is what the deploy step compares on the next deploy.

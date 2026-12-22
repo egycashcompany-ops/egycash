@@ -51,14 +51,14 @@ describe('a CLI that boots the platform cannot message the whole company by acci
   });
 });
 
-describe('the sealed-secrets count never boots, and refuses before it connects (DB-4)', () => {
+describe('the sealed-secrets count never boots, and refuses before it connects (DB-4, DB-6)', () => {
   const CLI = read('secrets-at-rest.cli.ts');
   const OPTIONS = read('secrets-at-rest/options.ts');
 
   it('does not boot the platform, so it messages nobody and runs on any service shell', () => {
     // Its dry run is run on the api's AND the worker's shells to compare their key rings. A boot
     // would run the seeds, the migrations and HR's login backfill there first — the messages this
-    // file's first block exists to stop — so it connects and loads one model instead, like the
+    // file's first block exists to stop — so it connects and loads two models instead, like the
     // index sync.
     expect(CLI).not.toContain('bootPlatform(');
     expect(CLI).not.toContain('platform/kernel/bootstrap');
@@ -73,13 +73,20 @@ describe('the sealed-secrets count never boots, and refuses before it connects (
     const connect = CLI.indexOf('await connectMongo(');
     const store = CLI.indexOf('setSecretStore(platformCryptoStore)');
     const refusal = CLI.indexOf('options.write && !status.available');
+    const restore = CLI.indexOf('options.restoreKeptPin !== null && !status.available');
+    const args = CLI.indexOf('parseSecretsAtRestArgs(process.argv.slice(2))');
     expect(store, 'the store bootPlatform would register').toBeGreaterThan(-1);
     expect(refusal, 'a write without a usable key is refused').toBeGreaterThan(-1);
-    expect(store).toBeLessThan(connect);
-    expect(refusal, 'refused while nothing has been read').toBeLessThan(connect);
+    expect(restore, 'and so is a restore').toBeGreaterThan(-1);
+    expect(args, 'the command line is read — a value that is no card id refused').toBeGreaterThan(
+      -1,
+    );
+    for (const step of [args, store, refusal, restore]) {
+      expect(step, 'refused while nothing has been read').toBeLessThan(connect);
+    }
   });
 
-  it('loads the user model only after index building is off, and no other model', () => {
+  it('loads the user and fuel-card models only after index building is off, and no other', () => {
     // A model loaded before `autoIndex` is off could build indexes behind a read-only count; the
     // options module may name the count's types only.
     const autoIndexOff = CLI.indexOf("mongoose.set('autoIndex', false)");
@@ -87,19 +94,42 @@ describe('the sealed-secrets count never boots, and refuses before it connects (
     expect(autoIndexOff).toBeGreaterThan(CLI.indexOf('await connectMongo('));
     expect(census, 'the count is imported after it').toBeGreaterThan(autoIndexOff);
     expect(CLI.indexOf("import('./platform/users/totp-secret')")).toBeGreaterThan(autoIndexOff);
-    expect(CLI).not.toMatch(/^import .*(\.model|totp-secret|users)['/]/mu);
+    for (const name of ['fuel-card-pin-census', 'fuel-card-pin']) {
+      expect(
+        CLI.indexOf(`import('./modules/fleet/fuel-cards/${name}')`),
+        `${name} is imported after it`,
+      ).toBeGreaterThan(autoIndexOff);
+    }
+    expect(CLI).not.toMatch(/^import .*(\.model|totp-secret|users|fuel-card-pin|modules)['/]/mu);
+    // Nothing else is loaded: these four, and no other dynamic import.
+    expect(CLI.match(/import\('[^']+'\)/gu)).toHaveLength(4);
     expect(OPTIONS).toContain(
       "import type { TotpCensusIds } from '../platform/users/totp-secret-census';",
     );
+    expect(OPTIONS).toContain(
+      "import type { FuelCardPinCensusIds } from '../modules/fleet/fuel-cards/fuel-card-pin-census';",
+    );
+  });
+
+  it('swaps a kept PIN alone: before any count or write, printing the card id and the outcome', () => {
+    const restore = CLI.indexOf('await restoreKeptFuelCardPin(');
+    expect(restore).toBeGreaterThan(CLI.indexOf('await connectMongo('));
+    expect(restore).toBeLessThan(CLI.indexOf('await censusTotpSecrets()'));
+    const lines = CLI.slice(restore, CLI.indexOf('await censusTotpSecrets()')).match(
+      /\{ [^{}]* \},/gu,
+    );
+    expect(lines).toEqual(['{ cardId, outcome },', '{ cardId, outcome },']);
   });
 
   it('writes with the boot’s own sealing, logs counts only, and exits 1 when a write failed', () => {
     // --write is "the same compare-and-set as the boot": the very function, not a copy of it.
     expect(CLI).toContain('await sealLegacyTotpSecrets()');
-    // The count's account ids go to the report and nowhere else; the log gets `.counts`.
-    expect(CLI).not.toMatch(/logger\.\w+\(\s*(before|final)\s*,/u);
-    expect(CLI.match(/\.ids\b(?!\.\w+\.length)/gu)).toEqual(['.ids']);
-    expect(CLI).toContain('secretsAtRestReport({ totp: final.ids })');
+    expect(CLI).toContain('await sealLegacyFuelCardPins()');
+    expect(CLI).toContain('failed = sealed.failed + resealed.failed + pins.failed;');
+    // The counts' account and card ids go to the report and nowhere else; the log gets `.counts`.
+    expect(CLI).not.toMatch(/logger\.\w+\(\s*(before|final)(Pins)?\s*,/u);
+    expect(CLI.match(/\.ids\b(?!\.\w+\.length)/gu)).toEqual(['.ids', '.ids']);
+    expect(CLI).toContain('secretsAtRestReport({ totp: final.ids, fuelCards: finalPins.ids })');
     expect(CLI).toContain('return failed > 0 ? 1 : 0;');
   });
 });

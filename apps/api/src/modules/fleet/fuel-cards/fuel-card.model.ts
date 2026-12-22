@@ -15,6 +15,7 @@ import {
   type FleetFuelMovementKind,
   type FleetFuelMovementRepairKind,
   type FleetFuelNumberRepairUnit,
+  type SecretRef,
 } from '@ecms/contracts';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shared/base/base.model';
 
@@ -48,7 +49,25 @@ export interface FleetFuelCardDoc extends BaseDocFields {
   number: string;
   /** `null` until it is known. */
   expiresAt: Date | null;
+  /**
+   * LEGACY (DB-6): the PIN in the clear. This release never writes a string here: every write seals
+   * the PIN into `passwordRef` and sets this to null. A string means a card the api's boot has not
+   * sealed yet, or a PIN typed on an earlier release after a rollback
+   * (`sealLegacyFuelCardPins`). Read through `openPin` and `hasPin` only.
+   */
   password: string | null;
+  /**
+   * The card's PIN, sealed by the secret store under `fleet_fuel_cards:<id>:password`
+   * (`fuel-card-pin.ts`). Absent on a card last written before it existed.
+   */
+  passwordRef?: SecretRef | null;
+  /**
+   * The PINs this card had before, sealed, oldest first: each one that another replaced, once
+   * (`fuel-card-pin.ts` says why none is dropped). Not the card's PIN: `hasPin` does not count them,
+   * no screen shows them, and only the operator brings one back
+   * (`secrets-at-rest.cli.ts --restore-kept-pin`). Absent on a card last written before it existed.
+   */
+  passwordKeptRefs?: SecretRef[];
   balance: number;
   requestedAmount: number | null;
   requestedAt: Date | null;
@@ -78,6 +97,17 @@ const imageSchema = new Schema<FleetFuelCardImage>(
   { _id: false },
 );
 
+// The secret store's ref, the house shape (user.model.ts, register.model.ts): `provider` and
+// `keyId` in the clear for the rotation sweep, `ref` opaque to everyone but the store.
+const secretRefSchema = new Schema(
+  {
+    provider: { type: String, required: true },
+    keyId: { type: String, default: null },
+    ref: { type: Schema.Types.Mixed, required: true },
+  },
+  { _id: false },
+);
+
 const fuelCardSchema = new Schema<FleetFuelCardDoc>(
   {
     vehicleId: { type: Schema.Types.ObjectId, default: null },
@@ -86,7 +116,10 @@ const fuelCardSchema = new Schema<FleetFuelCardDoc>(
     name: { type: String, required: true, trim: true },
     number: { type: String, required: true, trim: true },
     expiresAt: { type: Date, default: null },
+    // Legacy, never written with a string (DB-6); declared so the boot can find and clear one.
     password: { type: String, default: null },
+    passwordRef: { type: secretRefSchema, default: null },
+    passwordKeptRefs: { type: [secretRefSchema], default: [] },
     balance: { type: Number, required: true, default: 0 },
     requestedAmount: { type: Number, default: null, min: 0 },
     requestedAt: { type: Date, default: null },
@@ -114,6 +147,24 @@ fuelCardSchema.index(
   },
 );
 fuelCardSchema.index({ expiresAt: 1 }, { name: 'ix_fuel_card_expires' });
+
+/**
+ * The cards with a sealed PIN: `ix_sealed_pin_key`'s partial filter, and the rotation sweep's own
+ * condition (`rotateFuelCardPinKeys`), so the two cannot drift apart. `$type: 'object'`, not
+ * `$ne: null`: a partial filter cannot say `$ne` (database-design.md §1.3), and every write stores a
+ * `secretRefSchema` subdocument or null. A fresh object per call: Mongoose keeps the options it is
+ * handed.
+ */
+export const sealedPinFilter = (): { passwordRef: { $type: 'object' } } => ({
+  passwordRef: { $type: 'object' },
+});
+// The nightly re-wrap (DEC-33): "every sealed PIN not on the current key", deleted cards included.
+// NO INDEX for `passwordKeptRefs`: there are about 430 cards and it is empty on most of them, so the
+// sweep's one read of it a night is a short scan.
+fuelCardSchema.index(
+  { 'passwordRef.keyId': 1 },
+  { name: 'ix_sealed_pin_key', partialFilterExpression: sealedPinFilter() },
+);
 
 export const FleetFuelCardModel = model<FleetFuelCardDoc>(
   'FleetFuelCard',

@@ -55,14 +55,15 @@ export interface TotpCensusIds {
   enabledWithoutSecret: string[];
 }
 
-const nonEmptyString = (value: unknown): string | null =>
+// The three below are shared with the fuel-card count (`fuel-card-pin-census.ts`).
+export const nonEmptyString = (value: unknown): string | null =>
   typeof value === 'string' && value !== '' ? value : null;
 
-const isRefShaped = (value: unknown): value is SecretRef =>
+export const isRefShaped = (value: unknown): value is SecretRef =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The key id a ref names, for `byKeyId`; a ref that names none is counted under `(none)`. */
-const keyIdOf = (ref: SecretRef): string =>
+export const keyIdOf = (ref: SecretRef): string =>
   typeof ref.keyId === 'string' && ref.keyId !== '' ? ref.keyId : '(none)';
 
 /** Every account the count reads: TOTP on, a non-empty plaintext, or any ref at all. */

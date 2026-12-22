@@ -16,6 +16,7 @@ import {
   type AdministrationPurchaseRequestDecisionProblem,
   type AdministrationPurchaseRequestDraftProblem,
   type AdministrationPurchaseRequestSubmitProblem,
+  type AdministrationRfqStatus,
   type ApiErrorDetail,
   type Locale,
 } from '@ecms/contracts';
@@ -169,7 +170,9 @@ export const fieldRefusal = (
 // (`lines.<i>.itemId`, `cuts.<i>.qty`), and several name no box at all: who may raise one, the
 // approval chain, the copy's branch, a withdrawal after the first decision. So each detail is
 // worded with the place it belongs: beside a line's item, beside a cut's box, or — named nowhere on
-// the form — in the alert box, in place of the code's general sentence (`FRIENDLY`). A detail no
+// the form — in the alert box, in place of the code's general sentence (`FRIENDLY`). An RFQ that
+// still holds a request (P3.2) is said there too, by the number the detail's `message` carries. A
+// detail no
 // rule here words (a status, a pair, a reason left blank) leaves the code's own sentence, which
 // already says it.
 
@@ -182,6 +185,8 @@ export interface RequestRefusalWord {
   /** The catalog key that words it. */
   key: string;
   place: RequestRefusalPlace;
+  /** What the sentence names: the RFQ that holds the request. */
+  params?: Record<string, string>;
 }
 
 // Each vocabulary is held to the contracts' own, so a code renamed there fails to compile here
@@ -209,9 +214,13 @@ const NO_LINES = 'noLines' satisfies AdministrationPurchaseRequestSubmitProblem;
 const COPY_MOVED = 'copyMoved' satisfies AdministrationPurchaseRequestSubmitProblem;
 const NOTHING_LEFT = 'nothingLeft' satisfies AdministrationPurchaseRequestDecisionProblem;
 const DECIDED = 'decided' satisfies AdministrationPurchaseRequestCancelProblem;
+const CITED = 'cited' satisfies AdministrationPurchaseRequestCancelProblem;
+/** What a citing RFQ's detail says in place of a number it has none of yet. */
+const DRAFT = 'draft' satisfies AdministrationRfqStatus;
 
 const LINE_DETAIL = /^lines\.(\d+)\.(itemId|lineId|qty)$/u;
 const CUT_DETAIL = /^cuts\.(\d+)\.(qty|lineId)$/u;
+const RFQ_DETAIL = /^rfqs\.[0-9a-f]{24}$/u;
 
 const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWord | null => {
   const field = detail.field ?? '';
@@ -234,6 +243,12 @@ const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWor
       // The requester's withdrawal once an approver has decided: the record's own reason.
       if (field === 'approvalSteps' && detail.code === DECIDED) {
         return { key: 'administration.purchaseRequests.reasons.decided', place: null };
+      }
+      // An RFQ still holds the request, one detail each (OD-28.3; P3 plan §7.8).
+      if (RFQ_DETAIL.test(field) && detail.code === CITED) {
+        return detail.message === DRAFT
+          ? { key: `${REQUEST}.citedDraft`, place: null }
+          : { key: `${REQUEST}.cited`, place: null, params: { number: detail.message } };
       }
       if (line !== null && isOneOf(LINE_PROBLEMS, detail.code)) {
         return { key: `${REQUEST}.${detail.code}`, place: { line: Number(line[1]) } };
@@ -287,8 +302,9 @@ export const requestRefusalAt = (
 
 /**
  * The alert box's sentence: the details this form shows beside no box, in the reader's words — a
- * line's, on a form with no line boxes, prefixed by its line's number — else the code's own
- * sentence. `shown` says which places the form draws beside a box.
+ * line's, on a form with no line boxes, prefixed by its line's number — each sentence once, two
+ * drafts holding one request reading alike, else the code's own sentence. `shown` says which places
+ * the form draws beside a box.
  */
 export const requestRefusalAlert = (
   error: unknown,
@@ -300,16 +316,15 @@ export const requestRefusalAlert = (
     (word) => word.place === null || !shown(word.place),
   );
   if (alone.length === 0) return errorMessage(error, locale);
-  return alone
-    .map((word) =>
-      word.place !== null && 'line' in word.place
-        ? t(`${REQUEST}.onLine`, {
-            n: formatNumber(word.place.line + 1, locale),
-            words: t(word.key),
-          })
-        : t(word.key),
-    )
-    .join(' ');
+  const sentences = alone.map((word) =>
+    word.place !== null && 'line' in word.place
+      ? t(`${REQUEST}.onLine`, {
+          n: formatNumber(word.place.line + 1, locale),
+          words: t(word.key),
+        })
+      : t(word.key, word.params),
+  );
+  return [...new Set(sentences)].join(' ');
 };
 
 /**
@@ -330,6 +345,8 @@ export const REQUEST_REFUSAL_KEYS: readonly string[] = [
   `${REQUEST}.copyMoved`,
   `${REQUEST}.nothingLeft`,
   'administration.purchaseRequests.reasons.decided',
+  `${REQUEST}.cited`,
+  `${REQUEST}.citedDraft`,
   ...LINE_PROBLEMS.map((code) => `${REQUEST}.${code}`),
   ...CUT_PROBLEMS.map((code) => `${REQUEST}.${code}`),
   ...ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS.map((code) => `${REQUEST}.chain.${code}`),

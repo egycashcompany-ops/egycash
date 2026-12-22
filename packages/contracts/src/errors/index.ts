@@ -931,7 +931,8 @@ export const ErrorCodes = {
    * written. A row that already names one keeps it. One detail per retired reference, `code`
    * 'inactive': an item's `field` is 'unitId' or 'categoryId'; a supplier's is 'categoryIds', its
    * `message` the retired category's id; a request's is 'lines.<i>.itemId', `<i>` the line's index
-   * in the body.
+   * in the body. On an RFQ's create or draft edit: 'lines.<i>.itemId' (the item its sources name) or
+   * 'supplierIds.<i>', for each list the body sends, whether the RFQ already named it or not.
    */
   ADMINISTRATION_REFERENCE_INACTIVE: 'ADMINISTRATION_REFERENCE_INACTIVE',
   /**
@@ -943,10 +944,10 @@ export const ErrorCodes = {
   ADMINISTRATION_SUBCATEGORY_REQUIRED: 'ADMINISTRATION_SUBCATEGORY_REQUIRED',
   /**
    * 422 — a warehouse is given a keeper whom HR answers as having left (IT's rule: a positive
-   * `exited` only; an id the directory cannot read passes), or a purchase request is raised by an
-   * employee HR answers as having left; nothing was written. A warehouse whose keeper left later
-   * keeps them until the keeper is changed. One detail, `code` 'exited': `field`
-   * 'responsibleEmployeeId' on a warehouse, 'requester' on a purchase request.
+   * `exited` only; an id the directory cannot read passes), or a purchase request is raised, or an
+   * RFQ drafted, by an employee HR answers as having left; nothing was written. A warehouse whose
+   * keeper left later keeps them until the keeper is changed. One detail, `code` 'exited': `field`
+   * 'responsibleEmployeeId' on a warehouse, 'requester' on a purchase request or an RFQ.
    */
   ADMINISTRATION_EMPLOYEE_EXITED: 'ADMINISTRATION_EMPLOYEE_EXITED',
   /**
@@ -969,13 +970,13 @@ export const ErrorCodes = {
   // administration-module-phase-2.md §4.4). Each ships with the slice that first raises it.
   /**
    * 422 — the act is not defined from the document's current status: a draft's edit or submission
-   * of a request that left draft, say. Nothing was written, and a retry with a fresh version cannot
+   * of a request that left draft, or an RFQ's edit once it is cancelled, say. Nothing was written, and a retry with a fresh version cannot
    * help. One detail, `field` 'status', `code` the document's current status.
    */
   ADMINISTRATION_INVALID_TRANSITION: 'ADMINISTRATION_INVALID_TRANSITION',
   /**
    * 422 — the act is defined from this status, but a rule refuses it; nothing was written. One
-   * detail per failed rule, `field` and `code` naming it. On a purchase request's create:
+   * detail per failed rule, `field` and `code` naming it. On a purchase request's or an RFQ's create:
    * 'requester' with 'noEmployee' (the login names no employee), 'unplaced' (no branch or no
    * department, or only a closed one) or 'placementMismatch' (the employee's branch is not their
    * department copy's). On a draft's edit: 'lines.<i>.lineId' with 'unknownLine'. On a submission,
@@ -986,8 +987,12 @@ export const ErrorCodes = {
    * `ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS`: 'cuts.<i>.qty' with 'cutTooLarge',
    * 'cuts.<i>.lineId' with 'unknownLine', or 'cuts' with 'nothingLeft'. On a cancel, one of
    * `ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS`: 'approvalSteps' with 'decided' (the
-   * requester's withdrawal after the round's first entry), or 'lines.<i>.orderedQty' with
-   * 'ordered' (from P4). Later acts add theirs as they ship.
+   * requester's withdrawal after the round's first entry), 'lines.<i>.orderedQty' with 'ordered'
+   * (from P4), or 'rfqs.<rfqId>' with 'cited' (an RFQ holds the request, OD-28.3), `message` its
+   * number, or 'draft'. On an RFQ's create or draft edit, one of
+   * `ADMINISTRATION_RFQ_SOURCE_PROBLEMS`: 'lines.<i>.sources.<j>' with 'notSourceable' or
+   * 'duplicateSource', 'lines.<i>.sources.<j>.qty' with 'qtyTooLarge', or 'lines.<i>.sources' with
+   * 'mixedItems'. Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**

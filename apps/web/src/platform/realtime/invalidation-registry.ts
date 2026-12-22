@@ -737,11 +737,21 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   // own subtree (`warehouseBranchOptions`): no warehouse write changes what a key reaches.
   'administration.warehouse': [['administration', 'warehouses']],
   // A supplier moves the supplier screens (P1b.W) — its register, its record and the home's count —
-  // its papers included (§9.4); `rfqs` joins with P3 and `purchaseOrders` with P4.
-  'administration.supplier': [['administration', 'suppliers']],
+  // its papers included (§9.4) — and, from P3.2, the RFQs that invite it; `purchaseOrders` joins
+  // with P4.
+  'administration.supplier': [
+    ['administration', 'suppliers'],
+    ['administration', 'rfqs'],
+  ],
   // A purchase request moves the request screens — its register and its record (P2.W1). The
   // prefix is the module's `purchaseRequests` subtree, which its query keys join with the screens.
   'administration.purchaseRequest': [['administration', 'purchaseRequests']],
+  // An RFQ moves its own screens, and the awaiting-sourcing queue, which shows beside each line the
+  // RFQs that cite it (P3 plan §7.7, §10).
+  'administration.rfq': [
+    ['administration', 'rfqs'],
+    ['administration', 'purchaseRequests'],
+  ],
   // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
   'compliance.folder': [['compliance', 'folders']],

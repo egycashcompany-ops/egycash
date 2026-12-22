@@ -19298,6 +19298,10 @@ const en: Record<string, string> = {
     'This request’s department no longer lies in its branch, so it cannot be decided — ask an administrator.',
   'administration.purchaseRequests.refusals.nothingLeft':
     'These reductions leave nothing on any line — reject the request instead.',
+  'administration.purchaseRequests.refusals.cited':
+    'This request is on request for quotation {{number}} — it can be cancelled once that one is awarded or cancelled.',
+  'administration.purchaseRequests.refusals.citedDraft':
+    'This request is on a draft request for quotation — take its lines off the draft, or cancel the draft, first.',
   'administration.purchaseRequests.refusals.notPositive': 'A quantity must be 1 or more.',
   'administration.purchaseRequests.refusals.itemMissing':
     'This item is no longer on file — choose another.',
@@ -38623,6 +38627,10 @@ const ar: Record<string, string> = {
     'لم تعد إدارة هذا الطلب تتبع فرعه، فلا يمكن البت فيه — راجع مسؤول النظام.',
   'administration.purchaseRequests.refusals.nothingLeft':
     'هذه التخفيضات لا تُبقي شيئًا في أي بند — ارفض الطلب بدلًا من ذلك.',
+  'administration.purchaseRequests.refusals.cited':
+    'هذا الطلب مدرج في طلب عروض الأسعار {{number}} — يمكن إلغاؤه بعد ترسية طلب العروض أو إلغائه.',
+  'administration.purchaseRequests.refusals.citedDraft':
+    'هذا الطلب مدرج في مسودة طلب عروض أسعار — احذف بنوده من المسودة أو ألغِ المسودة أولًا.',
   'administration.purchaseRequests.refusals.notPositive': 'يجب أن تكون الكمية 1 أو أكثر.',
   'administration.purchaseRequests.refusals.itemMissing':
     'لم يعد هذا الصنف مسجَّلًا — اختر صنفًا آخر.',

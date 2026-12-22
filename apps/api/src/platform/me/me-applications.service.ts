@@ -32,6 +32,7 @@ import {
 import { applicationRepository } from '../applications/application.repository';
 import { applicationCategoryRepository } from '../application-categories/application-category.repository';
 import { ApplicationSectionModel } from '../application-sections/application-section.model';
+import { getRegisteredModules } from '../kernel/module-registry';
 import {
   assembleEffectiveApplications,
   type EffectiveAppInput,
@@ -98,7 +99,16 @@ class MeApplicationsService {
       status: section.status,
     }));
 
-    return assembleEffectiveApplications(appInputs, categoryInputs, permissions, sectionInputs);
+    // The modules' company-wide screens: listed only to an organization-wide holder of their key.
+    const orgWideScreens = new Set(getRegisteredModules().flatMap((m) => m.orgWideScreens ?? []));
+
+    return assembleEffectiveApplications(
+      appInputs,
+      categoryInputs,
+      permissions,
+      sectionInputs,
+      orgWideScreens,
+    );
   }
 }
 

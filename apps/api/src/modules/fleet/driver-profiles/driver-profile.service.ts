@@ -20,6 +20,12 @@ import {
 import { Types, type QueryFilter } from 'mongoose';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors';
 import { type AuthContext } from '../../../shared/types';
+import {
+  assertDriverInReach,
+  branchInReach,
+  driverInReach,
+  type FleetBranches,
+} from '../fleet-reach';
 import { auditService } from '../../../platform/audit';
 import {
   getDirectoryEmployee,
@@ -173,7 +179,15 @@ const assertCatalogRef = async (
 };
 
 class FleetDriverProfileService {
-  async create(input: CreateFleetDriverProfile, by: string): Promise<FleetDriverProfileDoc> {
+  async create(
+    input: CreateFleetDriverProfile,
+    by: string,
+    reach: FleetBranches,
+  ): Promise<FleetDriverProfileDoc> {
+    // A3 — a driver of another branch is not one this writer may open a file for: 404, as a profile
+    // outside the reach answers — asked FIRST, so to a branch writer an id of another branch and an
+    // id nobody has answer alike (an organization-wide writer still hears «employee not found»).
+    await assertDriverInReach(reach, input.employeeId);
     const employee = await getDirectoryEmployee(input.employeeId);
     if (employee === null) {
       throw new ValidationError([
@@ -241,7 +255,10 @@ class FleetDriverProfileService {
    * What it buys is a page that cannot lie: a filter is applied to the whole roster, never to one
    * fetched page of it.
    */
-  async listRoster(query: ListFleetDriversQuery): Promise<
+  async listRoster(
+    query: ListFleetDriversQuery,
+    reach: FleetBranches,
+  ): Promise<
     Paginated<{
       employeeId: string;
       branchId: string | null;
@@ -276,6 +293,9 @@ class FleetDriverProfileService {
       },
     }));
 
+    // The reader's branches first (A1: a driver is his HR branch's), then «الفرع» inside them — a
+    // pick outside the reach therefore empties the page instead of naming another branch's drivers.
+    rows = rows.filter((row) => branchInReach(reach, row.branchId));
     rows = rows.filter((row) => matchesRosterBranch(row.branchId, query.branchId));
     // The HR half of the filter bar, already resolved to ids by the browser (FR-11): Fleet narrows
     // its own roster by them and asks HR nothing more.
@@ -466,16 +486,20 @@ class FleetDriverProfileService {
     });
   }
 
-  async getById(id: string): Promise<FleetDriverProfileDoc> {
-    return fleetDriverProfileRepository.getById(id);
+  /** One profile — 404, as a missing one, when its driver's HR branch is outside the reach (A3). */
+  async getById(id: string, reach: FleetBranches): Promise<FleetDriverProfileDoc> {
+    const doc = await fleetDriverProfileRepository.getById(id);
+    if (!(await driverInReach(reach, String(doc.employeeId)))) throw new NotFoundError();
+    return doc;
   }
 
   async update(
     id: string,
     input: UpdateFleetDriverProfile,
     by: string,
+    reach: FleetBranches,
   ): Promise<FleetDriverProfileDoc> {
-    const before = await fleetDriverProfileRepository.getById(id);
+    const before = await this.getById(id, reach);
     const set: Partial<FleetDriverProfileDoc> = {};
     if (input.licenseNumber !== undefined) set.licenseNumber = input.licenseNumber;
     if (input.licenseExpiresAt !== undefined) set.licenseExpiresAt = input.licenseExpiresAt;
@@ -529,8 +553,9 @@ class FleetDriverProfileService {
     ctx: AuthContext,
     id: string,
     binary: UploadedBinary,
+    reach: FleetBranches,
   ): Promise<FleetDriverProfileDoc> {
-    const before = await fleetDriverProfileRepository.getById(id);
+    const before = await this.getById(id, reach);
     // `== null` covers both "no image yet" (null) and "row predates the field" (undefined);
     // `=== null` would send a legacy profile down the REPLACE path with nothing to replace.
     const current = before.licenseImage ?? null;
@@ -615,8 +640,9 @@ class FleetDriverProfileService {
   async readLicenseImage(
     ctx: AuthContext,
     id: string,
+    reach: FleetBranches,
   ): Promise<{ buffer: Buffer; mime: string; fileName: string }> {
-    const profile = await fleetDriverProfileRepository.getById(id);
+    const profile = await this.getById(id, reach);
     if (profile.licenseImage == null) {
       throw new NotFoundError('this driver has no license image');
     }
@@ -633,8 +659,12 @@ class FleetDriverProfileService {
    * follows. A profile with no image is not an error to delete from: it is a no-op worth refusing
    * so the UI never shows a delete action that does nothing.
    */
-  async deleteLicenseImage(ctx: AuthContext, id: string): Promise<FleetDriverProfileDoc> {
-    const before = await fleetDriverProfileRepository.getById(id);
+  async deleteLicenseImage(
+    ctx: AuthContext,
+    id: string,
+    reach: FleetBranches,
+  ): Promise<FleetDriverProfileDoc> {
+    const before = await this.getById(id, reach);
     if (before.licenseImage == null) {
       throw new ConflictError('this driver has no license image to delete');
     }

@@ -54,6 +54,9 @@ export const buildFleetCatalogRouter = (): Router => {
       'fleetMaintenance.view',
       'fleetRoster.view',
       'fleetViolation.view',
+      // A branch user who only names an «مجهول» fine's driver still reads the violation types:
+      // the drivers' filter and the type names (owner, 2026-12-14, B1).
+      'fleetViolation.nameDriver',
       'fleetDriverExtra.view',
       'fleetCatalog.manage',
     ),

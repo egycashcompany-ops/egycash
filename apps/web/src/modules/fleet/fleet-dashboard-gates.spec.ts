@@ -22,6 +22,7 @@ import {
   FLEET_DASHBOARD_PAGE_KEYS,
   FLEET_DASHBOARD_PART_SECTIONS,
   FLEET_DASHBOARD_PERIOD_KEYS,
+  FLEET_VIOLATION_READ_KEYS,
   fleetDashboardGateKeys,
   type FleetDashboardSection,
 } from '@ecms/contracts';
@@ -88,12 +89,32 @@ const PAGE_SECTIONS = SECTIONS.filter(
     !(FLEET_DASHBOARD_PAGELESS_SECTIONS as readonly string[]).includes(section),
 );
 
+/**
+ * The key lists a route guard names by constant (`anyOf={NAME}`), by that name. «المخالفات» opens
+ * to either of two keys (owner, 2026-12-14): its readers, and the branch users who only name the
+ * driver of a «مجهول» fine.
+ */
+const ANY_OF: Readonly<Record<string, readonly string[]>> = {
+  FLEET_VIOLATION_READ_KEYS,
+};
+
 describe('every gate names the guard of the screen it links to', () => {
   it.each(SECTIONS)('%s', (section) => {
     const gate = FLEET_DASHBOARD_GATES[section];
     const route = gate.path.replace(/^\/fleet\//u, '');
     expect(GUARDS.has(route), `${gate.path} is a route of the module`).toBe(true);
-    expect([...(GUARDS.get(route) ?? [])].sort()).toEqual([...gate.page].sort());
+    const guard = GUARDS.get(route) ?? [];
+    const anyOf = /^anyOf:([A-Z_]+)$/u.exec(guard[0] ?? '')?.[1];
+    if (anyOf === undefined) {
+      expect([...guard].sort()).toEqual([...gate.page].sort());
+      return;
+    }
+    // A guard that opens to ANY of a list: the gate's own key is one of them, so a reader the gate
+    // lets through is never met by the 403 page.
+    const keys = ANY_OF[anyOf];
+    expect(keys, `${anyOf} is a list this spec knows`).toBeDefined();
+    expect(gate.page).toHaveLength(1);
+    expect(keys).toContain(gate.page[0]);
   });
 
   it('asks for the charging page’s guard AND the cards’ API key for the charging figures', () => {

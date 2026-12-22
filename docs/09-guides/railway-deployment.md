@@ -343,13 +343,37 @@ on the **app** service. Every deploy after that builds whatever a code change de
 > an outcome becomes its last four) and IT's (`go-live:it-mask-outcomes:v1`: every phone number,
 > SIM serial and device serial, tag, printed label or IMEI in an `it_go_live_runs` outcome becomes
 > its last four, the api only, right after Fleet's) — IT's register restart, consumable types and
-> screen grants, and HR's working-hours grants. Each is versioned in its run collection, so a
-> redeploy repeats none of them; each writes its outcome (counts only) where
+> screen grants, HR's working-hours grants, and Fleet's «حدد السائق» grant
+> (`violation-name-driver-grants`, the api only, below). Each is versioned in its run collection,
+> so a redeploy repeats none of them; each writes its outcome (counts only) where
 > `GET /api/v1/fleet/go-live` or its own collection shows it. The Fleet seed also still runs the
 > reset (`go-live:reset:v2`, once per database) and the house vocabulary (create-if-missing, every
 > boot); both read only code. On a database that never went live (a developer's, a fresh
 > install, CI), the five Fleet repairs close at once as `notLive` and write nothing; IT's clean
 > records zeros where there is no IT run row.
+>
+> **«حدد السائق» is given once, from the database (owner, 2026-12-14, B6).** The release that adds
+> `fleetViolation.nameDriver` (a branch user names the driver of an «مجهول» fine) runs
+> `go-live:violation-name-driver-grants:v1` once, on the api only, on Fleet's run lease
+> (`fleet_go_live_runs`). It reads only roles. It looks for the role the branch users share: a role
+> that grants `fleetOdometer.view`, has at least one active assignment at BRANCH scope over named
+> branches, and none at organization scope or over every branch. It never touches an
+> organization-wide role, a delegation, `super-admin`, `platform-admin` or an HR-only role.
+> Production could not be inspected before the release, and the owner expects exactly one such
+> role, so the step is conservative. Its outcomes, all `done` and all counts only:
+>
+> - **exactly one role** (the expected first boot): that role gains the key and nothing else —
+>   `{ matchedRoles: 1, rolesChanged: 1, holders }`, `holders` being the number of people who hold
+>   the role. The role change is audited under the seeding admin;
+> - **more than one role: HOLD** — nothing changes, `{ held: true, matchedRoles, rolesChanged: 0 }`
+>   and a log warning. A held run is finished: give the key by hand on the roles screen;
+> - **no role** — nothing changes, `{ matchedRoles: 0, rolesChanged: 0 }`. Give the key by hand if
+>   it is needed (on a developer's or a fresh database this is the normal outcome).
+>
+> With no seeded admin it records a `no-admin` refusal, claims nothing and tries again at the next
+> boot; on an error it records `reason: 'error'` and the next boot retries after the lease. A
+> redeploy repeats nothing, and a key an administrator removes later stays removed. The checks are
+> in §4c.
 >
 > **The two one-off copies of the signatories ran and are gone.** PR-1 shipped a step that copied
 > the names the papers printed into their settings (Fleet's custody papers, licence-expense memo
@@ -524,6 +548,24 @@ booleans only:
 8. Contracts generated since the deploy whose pinned template's placeholders hold
    `company.signatoryName` but whose frozen `variables` have it empty: 0 (a count). Above 0, the
    previous deployment generated them during the overlap (§4b): HR amends each one.
+
+**After the «حدد السائق» deploy** (Fleet, `fleetViolation.nameDriver`), on production — counts
+and booleans only:
+
+1. `GET /api/v1/fleet/go-live`, read by a user who holds `fleetVehicle.create` or
+   `fleetDriver.manage` organization-wide, lists `go-live:violation-name-driver-grants:v1` as
+   `done`. Its outcome is counts only, never a name or an id.
+2. The expected outcome is `{ matchedRoles: 1, rolesChanged: 1, holders }`, with `holders` equal to
+   the number of branch users the owner named. A later boot leaves the row as it is: the run is not
+   repeated.
+3. `held: true` (more than one role matched) or `matchedRoles: 0` (none did): nothing was changed.
+   Give the key by hand on the roles screen to the role the branch users share, then check 4.
+4. The number of roles that grant `fleetViolation.nameDriver`, other than `super-admin`: 1. No
+   organization-wide role and no delegation gained it.
+5. When the step gave the key (check 2): one audit entry, an `update` of that role, its actor the
+   seeding admin. A key given by hand is audited under whoever gave it.
+6. A branch user who holds the role opens «المخالفات» and sees only the «مجهول» drivers' fines of
+   his branch, with «حدد السائق»; the organization-wide users see the screen as before.
 
 ## 5. Serving under a subpath — `https://egycash.com.eg/ecms`
 

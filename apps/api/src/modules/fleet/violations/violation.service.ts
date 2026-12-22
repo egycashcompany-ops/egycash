@@ -6,7 +6,9 @@
 // `.grievanceApplied` only: edits and deletes are audited facts, not announcements.
 import {
   FLEET_UNKNOWN_DRIVER_NAME,
+  FLEET_VIOLATION_DRIVER_OUTSIDE_BRANCH,
   FleetEvents,
+  isUnknownFleetDriver,
   calendarDayBounds,
   parseFleetSort,
   ymdOf,
@@ -14,12 +16,14 @@ import {
   type FleetDashboardNowViolationsOpenDto,
   type FleetDashboardPeriodViolationRowDto,
   type FleetDashboardPeriodViolationsDto,
+  type FleetViolationDriverChoiceDto,
   type FleetViolationKind,
   type FleetViolationRollupDto,
   type FleetViolationSide,
   type FleetViolationsListMeta,
   type ListFleetViolationsQuery,
   type MoveFleetViolations,
+  type NameFleetViolationDriver,
   type Paginated,
   type RecordFleetDriverViolation,
   type RecordFleetDriverViolations,
@@ -31,7 +35,7 @@ import {
   type LocalizedString,
 } from '@ecms/contracts';
 import { Types, type QueryFilter } from 'mongoose';
-import { ValidationError } from '../../../shared/errors';
+import { NotFoundError, StaleDocumentError, ValidationError } from '../../../shared/errors';
 import { auditService } from '../../../platform/audit';
 import { emit } from '../../../platform/kernel/event-bus';
 import { unitOfWork } from '../../../platform/kernel/unit-of-work';
@@ -44,13 +48,21 @@ import {
 } from '../vehicles/vehicle.repository';
 import { resolveVehicleFilterIds } from '../vehicles/vehicle-set';
 import { fleetCatalogItemRepository } from '../catalogs/catalog-item.repository';
-import { drivingSeatEmployeeIds } from '../driver-profiles/driving-seat-roster';
+import { drivingSeatEmployeeIds, drivingSeatRoster } from '../driver-profiles/driving-seat-roster';
 import { fleetVehicleTypeRepository } from '../vehicle-types/vehicle-type.repository';
 import { fleetGrievanceRepository, fleetViolationRepository } from './violation.repository';
 import { assembleOpenDigest, assembleRollups, assembleYearDigest } from './violation-rollup';
 import { isUnspecifiedViolationType } from './violation-unspecified';
 import { type FleetGrievanceDoc, type FleetViolationDoc } from './violation.model';
 import { vehicleIdOf } from '../fleet.mappers';
+import { branchInReach, carBranches, carIdsInReach, type FleetBranches } from '../fleet-reach';
+import {
+  driverChoicesFor,
+  nameableFineIds,
+  namedDriverNames,
+  placementCarOf,
+} from './violation-naming';
+import { signalViolationNaming } from './violation-signals';
 
 const entityRef = (id: string) => ({ moduleId: 'fleet', entityType: 'violation', entityId: id });
 const grievanceRef = (id: string) => ({
@@ -79,6 +91,9 @@ const snapshot = (doc: FleetViolationDoc) => ({
   driverEmployeeId: doc.driverEmployeeId === null ? null : String(doc.driverEmployeeId),
   driverName: doc.driverName,
   collected: doc.collected,
+  // «حدد السائق» (B2): who named the driver of an «مجهول» fine, and when — so the trail shows it.
+  driverNamedBy: doc.driverNamedBy == null ? null : String(doc.driverNamedBy),
+  driverNamedAt: doc.driverNamedAt ?? null,
 });
 
 const recordedPayload = (doc: FleetViolationDoc) => ({
@@ -386,20 +401,39 @@ class FleetViolationService {
     };
   }
 
-  /** The register's filter for a list query — its cars as `carsOf` resolves them, its whole days. */
-  private async listFilter(query: ListFleetViolationsQuery) {
-    const cars = await this.carsOf(query);
+  /**
+   * The register's filter for a list query — its cars as `carsOf` resolves them, its whole days,
+   * and the reader's cars (A1): a fine by the car it was committed on (`homeVehicleId ??
+   * vehicleId`), so a fine carried onto another branch's statement stays its own branch's.
+   */
+  private async listFilter(
+    query: ListFleetViolationsQuery,
+    reach: FleetBranches,
+    narrowFor: string | undefined,
+  ) {
+    const [cars, placedOn] = await Promise.all([this.carsOf(query), carIdsInReach(reach)]);
     return fleetViolationRepository.violationFilter({
       ...query,
       ...(cars.vehicleIds === undefined ? {} : { vehicleIds: cars.vehicleIds }),
+      ...(placedOn === undefined ? {} : { placedOn }),
       vehicleCodes: cars.vehicleCodes,
       // «من / إلى» — the fine's day, whole days (a statement row has none, so it never matches).
       ...dayBounds(query),
+      // R3: a NARROW reader's rows, whatever the query asked — set here, never by the client.
+      ...(narrowFor === undefined ? {} : { narrowFor }),
     });
   }
 
-  async list(query: ListFleetViolationsQuery): Promise<Paginated<FleetViolationDoc>> {
-    return this.pageOf(query, await this.listFilter(query));
+  /**
+   * `narrowFor` — a NARROW reader's user id (owner, 2026-12-21, R2–R4): only the drivers' fines
+   * still «مجهول» on his cars, and the ones he named. `undefined` for an organization-wide reader.
+   */
+  async list(
+    query: ListFleetViolationsQuery,
+    reach: FleetBranches = 'all',
+    narrowFor: string | undefined = undefined,
+  ): Promise<Paginated<FleetViolationDoc>> {
+    return this.pageOf(query, await this.listFilter(query, reach, narrowFor));
   }
 
   /**
@@ -410,8 +444,10 @@ class FleetViolationService {
    */
   async listWithAmounts(
     query: ListFleetViolationsQuery,
+    reach: FleetBranches = 'all',
+    narrowFor: string | undefined = undefined,
   ): Promise<{ items: FleetViolationDoc[]; meta: FleetViolationsListMeta }> {
-    const filter = await this.listFilter(query);
+    const filter = await this.listFilter(query, reach, narrowFor);
     const [page, amounts] = await Promise.all([
       this.pageOf(query, filter),
       fleetViolationRepository.listAmounts(filter),
@@ -501,6 +537,13 @@ class FleetViolationService {
           await this.assertDrivers([input.driverEmployeeId], () => 'driverEmployeeId');
         }
         Object.assign(set, driverOf(input.driverEmployeeId));
+        // B2: «حددته أنت» is about the driver he chose. An edit that puts another driver (or
+        // «مجهول») on the fine clears it; an edit that leaves the driver alone keeps it.
+        const was = before.driverEmployeeId === null ? null : String(before.driverEmployeeId);
+        if (input.driverEmployeeId !== was) {
+          set.driverNamedBy = null;
+          set.driverNamedAt = null;
+        }
       }
     }
 
@@ -575,6 +618,138 @@ class FleetViolationService {
       });
     }
     return moved;
+  }
+
+  /**
+   * A driver fine, and its car's branch, inside `reach` — the two «حدد السائق» routes' gate (B3).
+   *
+   * 404, with the body a missing id answers, when the fine is missing or deleted, is a company
+   * (statement) row, sits on no car, or its car (`homeVehicleId ?? vehicleId`, A1) is outside the
+   * reach. Even an organization-wide reach needs the car's branch: the driver must be one of it.
+   */
+  private async driverFineInReach(
+    id: string,
+    reach: FleetBranches,
+  ): Promise<{ before: FleetViolationDoc; carBranch: string }> {
+    const before = await fleetViolationRepository.findById(id);
+    if (before === null || before.kind !== 'driver') throw new NotFoundError();
+    const car = before.homeVehicleId ?? before.vehicleId;
+    if (car === null || car === undefined) throw new NotFoundError();
+    const carBranch = (await carBranches([String(car)])).get(String(car)) ?? null;
+    if (carBranch === null || !branchInReach(reach, carBranch)) throw new NotFoundError();
+    return { before, carBranch };
+  }
+
+  /**
+   * «حدد السائق» (owner, 2026-12-14, B3): a «مجهول» driver fine gets a driver of its car's branch,
+   * once. 404 outside `reach` (see `driverFineInReach`). 409 when the version sent is not the one
+   * read, or when it is no longer unknown at this version — the database decides that at write
+   * time. 400 `DRIVER_OUTSIDE_BRANCH` when the driver
+   * is not one of the car's branch's drivers, current or departed. An old-book or a collected fine
+   * can be named (B4). Audited; then the car's branch is told (`fleet.violationNaming`).
+   */
+  async nameDriver(
+    id: string,
+    input: NameFleetViolationDriver,
+    reach: FleetBranches,
+    by: string,
+  ): Promise<FleetViolationDoc> {
+    const { before, carBranch } = await this.driverFineInReach(id, reach);
+    // The write must land on the fine whose car and branch were checked just now. Its filter asks
+    // for the version the client sent, so that version must be the one read: a newer one could be
+    // the same fine after an edit moved it to another branch's car.
+    if (before.__v !== input.version) throw new StaleDocumentError();
+    // The friendly early answer; the write's own filter is the real guard.
+    if (!isUnknownFleetDriver(snapshot(before))) throw new StaleDocumentError();
+    const drivers = driverChoicesFor(await drivingSeatRoster({ includeExited: true }), carBranch);
+    if (!drivers.some((driver) => driver.employeeId === input.driverEmployeeId)) {
+      throw new ValidationError([
+        {
+          field: 'body.driverEmployeeId',
+          code: FLEET_VIOLATION_DRIVER_OUTSIDE_BRANCH,
+          message: "the driver is not one of the drivers of the car's branch",
+        },
+      ]);
+    }
+    const named = await fleetViolationRepository.nameUnknownDriver(id, {
+      driverEmployeeId: input.driverEmployeeId,
+      version: input.version,
+      by,
+      at: new Date(),
+    });
+    if (named === null) throw new StaleDocumentError();
+    // The audited write announces `fleet.violation` to the organization room, as every
+    // violation write does; the branch signal tells the car's branch's namers.
+    await auditService.record({
+      entityRef: entityRef(id),
+      action: 'update',
+      changes: diffChanges(snapshot(before), snapshot(named)),
+    });
+    await signalViolationNaming(carBranch, id);
+    return named;
+  }
+
+  /**
+   * The dialog's only list: the drivers of the fine's car's branch, current or departed (B3). 404
+   * outside `reach`. It does not ask whether the fine is still «مجهول»: a row named a moment ago
+   * still opens, and the naming answers 409.
+   */
+  async driverChoices(id: string, reach: FleetBranches): Promise<FleetViolationDriverChoiceDto[]> {
+    const { carBranch } = await this.driverFineInReach(id, reach);
+    return driverChoicesFor(await drivingSeatRoster({ includeExited: true }), carBranch);
+  }
+
+  /**
+   * The fines on the page this reader may name, by id: «حدد السائق» on those rows only (B1, B5).
+   * `reach` is his `fleetViolation.nameDriver` reach. One read of the page's cars' branches, and
+   * none for a reader who names nobody or a page with no «مجهول» fine on a car.
+   */
+  async nameableOf(
+    items: readonly FleetViolationDoc[],
+    reach: FleetBranches,
+  ): Promise<Set<string>> {
+    if (reach !== 'all' && reach.length === 0) return new Set();
+    const candidates = items.filter(
+      (row) => row.kind === 'driver' && isUnknownFleetDriver(snapshot(row)),
+    );
+    const cars = [...new Set(candidates.flatMap((row) => placementCarOf(row) ?? []))];
+    if (cars.length === 0) return new Set();
+    return nameableFineIds(candidates, await carBranches(cars), reach);
+  }
+
+  /**
+   * The names of the drivers THIS reader named on the page — the «حددته أنت» rows. A reader who
+   * names drivers may not hold `fleetDriver.view`, so the row carries the name itself. One roster
+   * read, and only when a row on the page is his.
+   */
+  async namedDriversOf(
+    items: readonly FleetViolationDoc[],
+    userId: string,
+  ): Promise<Map<string, { fullNameAr: string; code: string }>> {
+    const mine = items.filter(
+      (row) => row.driverNamedBy != null && String(row.driverNamedBy) === userId,
+    );
+    if (mine.length === 0) return new Map();
+    return namedDriverNames(mine, await drivingSeatRoster({ includeExited: true }));
+  }
+
+  /**
+   * The car a fine belongs to for the branch rule (A1): where it was committed — `homeVehicleId`
+   * when it was carried onto another car's statement, else `vehicleId`. 404 for a missing id.
+   */
+  async placementOf(id: string): Promise<string | null> {
+    const row = await fleetViolationRepository.getById(id);
+    const home = row.homeVehicleId ?? row.vehicleId;
+    return home === null || home === undefined ? null : String(home);
+  }
+
+  /** The same for several fines — the ones that exist; a missing id is the service's to refuse. */
+  async placementsOf(ids: readonly string[]): Promise<(string | null)[]> {
+    const rows = await fleetViolationRepository.findByIds(ids);
+    return rows.map((row) => {
+      const home = row.homeVehicleId ?? row.vehicleId;
+      return home === null || home === undefined ? null : String(home);
+    });
   }
 
   async softDelete(id: string, by: string): Promise<void> {

@@ -46,6 +46,7 @@ import { localized } from '../../../shared/lib/format';
 import { latinDate, latinNumber } from '../lib/fleet-figures';
 import { cn } from '../../../shared/lib/cn';
 import { BranchFilterSelect } from '../../hr/recruitment/shared/BranchFilterSelect';
+import { useFleetBranchFilter } from '../lib/use-reader-branches';
 import { useBranchNames } from '../../organization/shared/references';
 import {
   useAllVehicles,
@@ -194,7 +195,10 @@ export const VehiclesListPage = (): JSX.Element => {
   const licExpBefore = sp.get('licExpBefore') ?? '';
   const operationIds = readList(sp, 'operation');
   const insuranceCompanyIds = readList(sp, 'insurance');
-  const branchIds = readList(sp, 'branch');
+  // «الفرع» offers the reader's own branches only and is not drawn for one; a pick outside them
+  // (a remembered filter, an old link) is dropped, so the board reads the reach (fleet A7).
+  const branchFilter = useFleetBranchFilter(readList(sp, 'branch'), 'fleetVehicle.view');
+  const branchIds = branchFilter.branchIds;
   const page = Math.max(1, Number(sp.get('page') ?? '1') || 1);
   const pageSize = Number(sp.get('size') ?? String(DEFAULT_PAGE_SIZE)) || DEFAULT_PAGE_SIZE;
   /**
@@ -1115,13 +1119,16 @@ export const VehiclesListPage = (): JSX.Element => {
               />
             </FilterWithIcon>
             {/* `BranchFilterSelect` takes no width of its own; its trigger is sized from here. */}
-            <FilterWithIcon icon={FILTER_ICON.branch} tone="text-violet-600 dark:text-violet-300" className="w-20 shrink-0 [&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between [&_button[aria-haspopup]]:!pe-2">
-              <BranchFilterSelect
-                clearable
-                value={branchIds}
-                onChange={(ids) => patch({ branch: writeList(ids) })}
-              />
-            </FilterWithIcon>
+            {branchFilter.visible && (
+              <FilterWithIcon icon={FILTER_ICON.branch} tone="text-violet-600 dark:text-violet-300" className="w-20 shrink-0 [&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between [&_button[aria-haspopup]]:!pe-2">
+                <BranchFilterSelect
+                  clearable
+                  offered={branchFilter.offered}
+                  value={branchIds}
+                  onChange={(ids) => patch({ branch: writeList(ids) })}
+                />
+              </FilterWithIcon>
+            )}
             <FilterWithIcon icon={FILTER_ICON.operation} tone="text-slate-600 dark:text-slate-300" className="w-24 shrink-0">
               <CatalogMultiSelect
                 kind="operation"

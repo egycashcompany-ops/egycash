@@ -840,6 +840,25 @@ class FleetFuelCardService {
   }
 
   /**
+   * The cards a fuel line touches, for the branch rule (A1): its own and, for a transfer, the other
+   * half's. 404 for a missing or removed line.
+   */
+  async movementCardsOf(id: string): Promise<string[]> {
+    const line = await FleetFuelCardMovementModel.findOne({
+      _id: new Types.ObjectId(id),
+      isDeleted: false,
+    })
+      .select({ cardId: 1, counterpartCardId: 1 })
+      .lean<Pick<FleetFuelCardMovementDoc, 'cardId' | 'counterpartCardId'>>()
+      .exec();
+    if (line === null) throw new NotFoundError();
+    return [
+      String(line.cardId),
+      ...(line.counterpartCardId == null ? [] : [String(line.counterpartCardId)]),
+    ];
+  }
+
+  /**
    * «لو اديت ل كارت او اخدت من كارت او زود كارت ك رصيد اقدر اعدل او امسح»: a charge or a transfer
    * on a card's log takes a new amount (`newAmount`), or is removed (`null`). Everything moves in
    * ONE transaction — the card's balance, the line, the balance printed after every later line,

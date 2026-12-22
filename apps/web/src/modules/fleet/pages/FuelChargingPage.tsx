@@ -20,6 +20,7 @@ import { ACTION_GROUP, actionTone } from '../components/row-actions-look';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { readList, writeList } from '../../../shared/lib/list-param';
 import { BranchFilterSelect } from '../../hr/recruitment/shared/BranchFilterSelect';
+import { useFleetBranchFilter } from '../lib/use-reader-branches';
 import { cn } from '../../../shared/lib/cn';
 import {
   useAllFuelCards,
@@ -285,7 +286,10 @@ export const FuelChargingPage = (): JSX.Element => {
   // «الفرع» a dashboard figure was counted over: the branch of each card's CURRENT car (a car
   // deleted since by its last branch). The server narrows the list AND the totals above it —
   // «شُحن اليوم» too, to the charges of the cards shown; a card on no car is in no branch.
-  const branchIds = readList(sp, 'branch');
+  // «الفرع» offers the reader's own branches only and is not drawn for one; a pick outside them
+  // (a remembered filter, an old link) is dropped, so the board reads the reach (fleet A7).
+  const branchFilter = useFleetBranchFilter(readList(sp, 'branch'), 'fleetFuelCard.view');
+  const branchIds = branchFilter.branchIds;
   const paramsKey = sp.toString();
   const patch = (updates: Record<string, string | null>): void => {
     const next = new URLSearchParams(sp);
@@ -571,7 +575,7 @@ export const FuelChargingPage = (): JSX.Element => {
             {/* «الفرع» a dashboard link narrowed the cards to — shown only while it does, so a
                 remembered one is never a filter with nothing on the bar saying so; it comes off
                 here or with «مسح». `BranchFilterSelect` takes no width of its own. */}
-            {branchIds.length > 0 && (
+            {branchFilter.visible && branchIds.length > 0 && (
               <div data-fuel-branch-filter={branchIds.join(',')} className="contents">
                 <FilterWithIcon
                   icon={FILTER_ICON.branch}
@@ -580,6 +584,7 @@ export const FuelChargingPage = (): JSX.Element => {
                 >
                   <BranchFilterSelect
                     clearable
+                    offered={branchFilter.offered}
                     value={branchIds}
                     onChange={(ids) => patch({ branch: writeList(ids) })}
                   />

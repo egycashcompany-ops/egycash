@@ -56,7 +56,6 @@ import { Spinner } from '../../../shared/ui/Spinner';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { errorMessage } from '../../../shared/lib/errors';
 import { listKey } from '../../../shared/lib/query-keys';
-import { getActiveBranch } from '../../../shared/lib/api-client';
 import { readList, writeList } from '../../../shared/lib/list-param';
 import { DebouncedInput } from '../../../shared/ui/DebouncedInput';
 import { EyeIcon, PrinterIcon } from '../../../shared/ui/icons';
@@ -96,7 +95,8 @@ import { expiryWindowLabel, expiryWindowQuery } from '../lib/vehicle-set-params'
 import { clickSort, readSorts, sortQuery, writeSorts } from '../lib/table-sort';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useLicenceWarnDays } from '../lib/licence-warn-days';
-import { dashboardScopeOf, registryBranchesOf } from '../lib/reader-branches';
+import { inReach } from '../lib/reader-branches';
+import { useDashboardBranches, useFleetBranchFilter } from '../lib/use-reader-branches';
 
 /** Remembered across visits: this screen's filters and view preferences. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = [
@@ -283,7 +283,7 @@ const PrintLicenceButton = ({ driver }: { driver: FleetDriverProfileDto }): JSX.
 const DEFAULT_SORT = 'employeeCode:asc';
 
 /**
- * The counters across the top of «الإحصائيات», over the registry `registryBranchesOf` names —
+ * The counters across the top of «الإحصائيات», over the registry `useDashboardBranches` names —
  * each by the rule the dashboard's driver figure beside it counts with, on the Cairo calendar
  * (R-02):
  * - «رخص منتهية»: expired ON its expiry day (`expiryStateOn`).
@@ -325,7 +325,10 @@ export const DriversListPage = (): JSX.Element => {
   // ما بينهم اعملى multi selection». A comma-separated list in the address bar, which is what the
   // API's own `listQuery` parses, so a link carrying one id still means exactly that one id.
   const jobs = readList(sp, 'job');
-  const branchIds = readList(sp, 'branch');
+  // «الفرع» offers the reader's own branches only and is not drawn for one; a pick outside them
+  // (a remembered filter, an old link) is dropped, so the registry reads the reach (fleet A7).
+  const branchFilter = useFleetBranchFilter(readList(sp, 'branch'), 'fleetDriver.view');
+  const branchIds = branchFilter.branchIds;
   const specializations = readList(sp, 'spec');
   const licenseTypes = readList(sp, 'lic');
   // TWO ANSWERS, so it stays a single select: with «بصورة» and «بدون» a multi-select can only
@@ -483,13 +486,15 @@ export const DriversListPage = (): JSX.Element => {
   // The picker's options: the active branches, plus a chosen one that is not among them — a closed
   // branch an old link or a dashboard «فتح» carries — named, never its raw id; «—» for one no list
   // holds any more (a deleted branch), as the dashboard names it.
+  // Only the branches the reader's `fleetDriver.view` reaches are offered (fleet A7).
   const branchOptions = useMemo(() => {
-    const offered = branches.map((b) => ({ value: b.id, label: localized(b.name, locale) }));
+    const mine = branches.filter((b) => inReach(branchFilter.offered, b.id));
+    const offered = mine.map((b) => ({ value: b.id, label: localized(b.name, locale) }));
     const extra = branchIds
-      .filter((id) => !branches.some((b) => b.id === id))
+      .filter((id) => !mine.some((b) => b.id === id))
       .map((id) => ({ value: id, label: branchName.get(id) ?? '—' }));
     return [...offered, ...extra];
-  }, [branches, branchIds.join(','), branchName, locale]);
+  }, [branches, branchIds.join(','), branchName, locale, branchFilter.offered]);
 
   // The three fleet catalogs. The COLUMN and the FILTER read the same list — `useFleetCatalog` is
   // one cache entry per kind and `CatalogSelect` subscribes to it too — so a value an admin adds
@@ -508,14 +513,9 @@ export const DriversListPage = (): JSX.Element => {
   // cars its scope reaches. Read when the reader opens them, never on the way in. The table is not
   // narrowed by it: it follows the URL's «الفرع».
   const [statsOpen, setStatsOpen] = useState(false);
-  const me = useAppSelector((state) => state.auth.me);
-  const registryBranches = registryBranchesOf({
-    scope: dashboardScopeOf(me?.permissions),
-    // The header every request already carries; a switch reloads the page, so it is read here.
-    active: getActiveBranch(),
-    home: me?.branchId ?? null,
-    reach: me?.branchIds ?? [],
-  });
+  // The dashboard's branches: the NARROWEST of the reader's dashboard keys, with the top bar's
+  // branch folded in (`dashboardBranchesFor`, the server's `dashboardBranches`).
+  const registryBranches = useDashboardBranches();
   const wholeRegistry = useQuery({
     queryKey: listKey('fleet', 'drivers', { whole: true, branchId: registryBranches }),
     queryFn: () =>
@@ -1173,20 +1173,22 @@ export const DriversListPage = (): JSX.Element => {
                 density={TIGHT}
               />
             </FilterWithIcon>
-            <FilterWithIcon icon={FILTER_ICON.branch} tone="text-violet-600 dark:text-violet-300">
-              <MultiSelect
-                clearable
-                label={t('fleet.drivers.columns.branch')}
-                options={branchOptions}
-                value={branchIds}
-                onChange={(ids) => patch({ branch: writeList(ids) })}
-                showSelectedValues
-                chips
-                density={TIGHT}
-                fullWidth
-                className="w-full"
-              />
-            </FilterWithIcon>
+            {branchFilter.visible && (
+              <FilterWithIcon icon={FILTER_ICON.branch} tone="text-violet-600 dark:text-violet-300">
+                <MultiSelect
+                  clearable
+                  label={t('fleet.drivers.columns.branch')}
+                  options={branchOptions}
+                  value={branchIds}
+                  onChange={(ids) => patch({ branch: writeList(ids) })}
+                  showSelectedValues
+                  chips
+                  density={TIGHT}
+                  fullWidth
+                  className="w-full"
+                />
+              </FilterWithIcon>
+            )}
             {mayFilterByHr && (
               <FilterWithIcon icon={FILTER_ICON.phone} tone="text-slate-500 dark:text-slate-400">
                 <DebouncedInput

@@ -13,6 +13,12 @@ import {
 import { created, noContent, ok, okPage, validated } from '../../../platform/web';
 import { authContext } from '../../../platform/auth';
 import { ValidationError } from '../../../shared/errors';
+import {
+  assertCarReach,
+  assertCarsWritable,
+  confineQuery,
+  fleetReadBranches,
+} from '../fleet-reach';
 import { fleetNoticeService, toNoticeDto } from './notice.service';
 
 type IdParam = { id: string };
@@ -20,57 +26,77 @@ type ImageParam = { id: string; kind: FleetNoticeImageKind };
 type TemplateParam = { template: FleetNoticeTemplate };
 
 export const listNotices = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { query } = validated<never, ListFleetNoticesQuery>(req);
-  okPage(res, await fleetNoticeService.list(query, authContext(req)), toNoticeDto);
+  const confined = confineQuery(query, fleetReadBranches(ctx, 'fleetNotice.view'));
+  okPage(res, await fleetNoticeService.list(confined, ctx), toNoticeDto);
 };
 
 export const noticesSummary = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { query } = validated<never, FleetNoticesSummaryQuery>(req);
-  ok(res, await fleetNoticeService.summary(query, authContext(req)));
+  const confined = confineQuery(query, fleetReadBranches(ctx, 'fleetNotice.view'));
+  ok(res, await fleetNoticeService.summary(confined, ctx));
 };
 
 export const getNotice = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { params } = validated<never, never, IdParam>(req);
-  ok(res, toNoticeDto(await fleetNoticeService.get(params.id, authContext(req))));
+  const car = await fleetNoticeService.vehicleIdOf(params.id);
+  await assertCarReach(ctx, 'fleetNotice.view', 'read', car);
+  ok(res, toNoticeDto(await fleetNoticeService.get(params.id, ctx)));
 };
 
 export const createNotice = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { body } = validated<CreateFleetNotice>(req);
-  const doc = await fleetNoticeService.create(body, authContext(req).userId);
-  created(res, toNoticeDto(await fleetNoticeService.get(String(doc._id), authContext(req))));
+  // A notice on no car is a company-wide holder's (A2).
+  await assertCarReach(ctx, 'fleetNotice.create', 'write', body.vehicleId ?? null);
+  const doc = await fleetNoticeService.create(body, ctx.userId);
+  created(res, toNoticeDto(await fleetNoticeService.get(String(doc._id), ctx)));
 };
 
 export const updateNotice = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { body, params } = validated<UpdateFleetNotice, never, IdParam>(req);
-  await fleetNoticeService.update(params.id, body, authContext(req).userId);
-  ok(res, toNoticeDto(await fleetNoticeService.get(params.id, authContext(req))));
+  // The car it is on now, and the car it is moved to.
+  await assertCarsWritable(ctx, 'fleetNotice.edit', [
+    await fleetNoticeService.vehicleIdOf(params.id),
+    ...(body.vehicleId === undefined ? [] : [body.vehicleId]),
+  ]);
+  await fleetNoticeService.update(params.id, body, ctx.userId);
+  ok(res, toNoticeDto(await fleetNoticeService.get(params.id, ctx)));
 };
 
 export const deleteNotice = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { params } = validated<never, never, IdParam>(req);
-  await fleetNoticeService.remove(params.id, authContext(req).userId);
+  const car = await fleetNoticeService.vehicleIdOf(params.id);
+  await assertCarReach(ctx, 'fleetNotice.delete', 'write', car);
+  await fleetNoticeService.remove(params.id, ctx.userId);
   noContent(res);
 };
 
 export const setNoticeDone = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { body, params } = validated<SetFleetNoticeDone, never, IdParam>(req);
-  ok(
-    res,
-    toNoticeDto(
-      await fleetNoticeService.setDone(params.id, body, authContext(req).userId, authContext(req)),
-    ),
-  );
+  const car = await fleetNoticeService.vehicleIdOf(params.id);
+  await assertCarReach(ctx, 'fleetNotice.edit', 'write', car);
+  ok(res, toNoticeDto(await fleetNoticeService.setDone(params.id, body, ctx.userId, ctx)));
 };
 
 export const uploadNoticeImage = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { params } = validated<never, never, ImageParam>(req);
+  const car = await fleetNoticeService.vehicleIdOf(params.id);
+  await assertCarReach(ctx, 'fleetNotice.edit', 'write', car);
   const uploaded = req.file;
   if (uploaded === undefined) {
     throw new ValidationError([
       { field: 'file', code: 'REQUIRED', message: 'a file part named "file" is required' },
     ]);
   }
-  const row = await fleetNoticeService.setImage(authContext(req), params.id, params.kind, {
+  const row = await fleetNoticeService.setImage(ctx, params.id, params.kind, {
     originalName: uploaded.originalname,
     mime: uploaded.mimetype,
     size: uploaded.size,
@@ -80,8 +106,11 @@ export const uploadNoticeImage = async (req: Request, res: Response): Promise<vo
 };
 
 export const getNoticeImage = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { params } = validated<never, never, ImageParam>(req);
-  const image = await fleetNoticeService.readImage(authContext(req), params.id, params.kind);
+  const car = await fleetNoticeService.vehicleIdOf(params.id);
+  await assertCarReach(ctx, 'fleetNotice.view', 'read', car);
+  const image = await fleetNoticeService.readImage(ctx, params.id, params.kind);
   res.setHeader('Content-Type', image.mime);
   res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(image.fileName)}"`);
   res.setHeader('Cache-Control', 'private, no-store');
@@ -89,11 +118,11 @@ export const getNoticeImage = async (req: Request, res: Response): Promise<void>
 };
 
 export const deleteNoticeImage = async (req: Request, res: Response): Promise<void> => {
+  const ctx = authContext(req);
   const { params } = validated<never, never, ImageParam>(req);
-  ok(
-    res,
-    toNoticeDto(await fleetNoticeService.deleteImage(authContext(req), params.id, params.kind)),
-  );
+  const car = await fleetNoticeService.vehicleIdOf(params.id);
+  await assertCarReach(ctx, 'fleetNotice.edit', 'write', car);
+  ok(res, toNoticeDto(await fleetNoticeService.deleteImage(ctx, params.id, params.kind)));
 };
 
 export const getNoticeSettings = async (req: Request, res: Response): Promise<void> => {

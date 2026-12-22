@@ -16,6 +16,10 @@
 // The request for quotation (P3.2; phase-3 §5, §12.1): its schemas strict, a line naming its sources
 // and nothing the server reads from them; the bounds — 100 lines, 100 sources over them all, 20
 // suppliers, each once; the register's query; and the guard sets, one reason per status.
+//
+// Its quotations (P3.4): their schemas strict, so nothing the server owns — a line's total above all
+// — comes from the body; money of two decimals, only the adjustment below zero, in EGP; the bounds;
+// and `quotationTotals`, the one sum, which answers null out of range and never throws.
 import { describe, expect, it } from 'vitest';
 import {
   AddAdministrationPurchaseRequestAttachmentSchema,
@@ -61,8 +65,28 @@ import {
   RFQ_CITES_LINES,
   RFQ_CONTENT_EDITABLE,
   RFQ_HOLDS_PR,
+  RFQ_QUOTATION_WITHDRAWABLE,
   RFQ_TAKES_QUOTATIONS,
   UpdateAdministrationRfqSchema,
+  ADMINISTRATION_QUOTATIONS_FILE_CATEGORY,
+  ADMINISTRATION_QUOTATION_ACTIONS,
+  ADMINISTRATION_QUOTATION_ACTION_REASONS,
+  ADMINISTRATION_QUOTATION_DUPLICATE_FIELDS,
+  ADMINISTRATION_QUOTATION_FILE_MAX_MB,
+  ADMINISTRATION_QUOTATION_FILE_MIMES,
+  ADMINISTRATION_QUOTATION_FILE_PROBLEMS,
+  ADMINISTRATION_QUOTATION_PROBLEMS,
+  ADMINISTRATION_QUOTATION_STATUSES,
+  CreateAdministrationQuotationSchema,
+  QUOTATION_EDITABLE,
+  QUOTATION_LIVE,
+  ReplaceAdministrationQuotationFileSchema,
+  UpdateAdministrationQuotationSchema,
+  UploadAdministrationQuotationFileSchema,
+  WithdrawAdministrationQuotationSchema,
+  quotationTotals,
+  type AdministrationQuotationGuardSet,
+  type AdministrationQuotationStatus,
   type AdministrationPurchaseRequestGuardSet,
   type AdministrationPurchaseRequestStatus,
   type AdministrationRfqGuardSet,
@@ -81,6 +105,7 @@ import {
   ListAdministrationSuppliersQuerySchema,
   UpdateAdministrationSupplierSchema,
 } from './administration-procurement.js';
+import { MONEY_MAX_AMOUNT } from './hr-payroll-money.js';
 
 const oid = (n: number): string => n.toString(16).padStart(24, '0');
 const name = { ar: 'مؤسسة النور للتوريدات', en: 'Al Nour Supplies' };
@@ -918,7 +943,13 @@ describe('the request for quotation (P3.2, P3.3; phase-3 §5)', () => {
       'awarded',
       'cancelled',
     ]);
-    expect([...ADMINISTRATION_RFQ_ACTIONS]).toEqual(['edit', 'issue', 'closeBidding', 'cancel']);
+    expect([...ADMINISTRATION_RFQ_ACTIONS]).toEqual([
+      'edit',
+      'issue',
+      'recordQuotation',
+      'closeBidding',
+      'cancel',
+    ]);
     expect([...ADMINISTRATION_RFQ_ACTION_REASONS]).toEqual(['outOfReach', 'beforeDue']);
     expect([...ADMINISTRATION_RFQ_PAPER_KINDS]).toEqual(['request', 'awardSheet']);
     expect([...ADMINISTRATION_RFQ_SOURCE_PROBLEMS]).toEqual([
@@ -942,6 +973,8 @@ describe('the request for quotation (P3.2, P3.3; phase-3 §5)', () => {
     ['RFQ_CONTENT_EDITABLE', RFQ_CONTENT_EDITABLE, ['draft']],
     // An offer comes in only between the issue and the close, and only that is closed.
     ['RFQ_TAKES_QUOTATIONS', RFQ_TAKES_QUOTATIONS, ['issued']],
+    // An offer already in may still be taken back until the award or the cancel settles it.
+    ['RFQ_QUOTATION_WITHDRAWABLE', RFQ_QUOTATION_WITHDRAWABLE, ['issued', 'evaluating']],
     // Every RFQ that has not ended has a way out.
     ['RFQ_CANCELLABLE', RFQ_CANCELLABLE, ['draft', 'issued', 'evaluating']],
     // Every RFQ that still says something of the line; a cancelled one says nothing.
@@ -1107,5 +1140,277 @@ describe('the request for quotation (P3.2, P3.3; phase-3 §5)', () => {
         JSON.stringify(query),
       ).toBe(false);
     }
+  });
+});
+
+describe('a supplier’s quotation (P3.4; phase-3 §5, §6.2)', () => {
+  const line = { rfqLineId: oid(1), offeredQty: 5, unitPrice: 12.5 };
+  const paper = {
+    supplierId: oid(171),
+    validUntil: '2026-12-31',
+    currency: 'EGP',
+    tax: 8.75,
+    total: 71.25,
+    fileId: oid(200),
+    lines: [line],
+  };
+  const records = (over: Record<string, unknown>): boolean =>
+    CreateAdministrationQuotationSchema.safeParse({ ...paper, ...over }).success;
+  const edits = (body: Record<string, unknown>): boolean =>
+    UpdateAdministrationQuotationSchema.safeParse({ version: 1, ...body }).success;
+
+  it('names its statuses, its acts and their reason, each refusal and what may be taken', () => {
+    expect([...ADMINISTRATION_QUOTATION_STATUSES]).toEqual([
+      'received',
+      'selected',
+      'notSelected',
+      'withdrawn',
+    ]);
+    expect([...ADMINISTRATION_QUOTATION_ACTIONS]).toEqual(['edit', 'replaceFile', 'withdraw']);
+    expect([...ADMINISTRATION_QUOTATION_ACTION_REASONS]).toEqual(['outOfReach']);
+    expect([...ADMINISTRATION_QUOTATION_FILE_PROBLEMS]).toEqual([
+      'wrongFile',
+      'fileUnavailable',
+      'fileBlocked',
+    ]);
+    expect([...ADMINISTRATION_QUOTATION_PROBLEMS]).toEqual([
+      'notInvited',
+      'unknownLine',
+      'duplicateLine',
+      'qtyTooLarge',
+      'tooLarge',
+      'mismatch',
+      'required',
+      'wrongFile',
+      'fileUnavailable',
+      'fileBlocked',
+      'frozen',
+    ]);
+    expect([...ADMINISTRATION_QUOTATION_DUPLICATE_FIELDS]).toEqual(['supplierId', 'fileId']);
+  });
+
+  it('shares no status with its RFQ, so a refusal’s status names the document', () => {
+    const rfqs: readonly string[] = ADMINISTRATION_RFQ_STATUSES;
+    expect(ADMINISTRATION_QUOTATION_STATUSES.filter((status) => rfqs.includes(status))).toEqual([]);
+  });
+
+  it.each<[string, AdministrationQuotationGuardSet, AdministrationQuotationStatus[]]>([
+    // One settled or withdrawn is a record: nothing changes it.
+    ['QUOTATION_EDITABLE', QUOTATION_EDITABLE, ['received']],
+    // A withdrawn one makes room for the same supplier, and the same file, again.
+    ['QUOTATION_LIVE', QUOTATION_LIVE, ['received', 'selected', 'notSelected']],
+  ])('%s classifies every status', (_name, set, members) => {
+    expect(Object.keys(set)).toEqual([...ADMINISTRATION_QUOTATION_STATUSES]);
+    expect(ADMINISTRATION_QUOTATION_STATUSES.filter((status) => set[status])).toEqual(members);
+  });
+
+  it('files the supplier’s paper as PDF or images of at most 20 MB', () => {
+    expect(ADMINISTRATION_QUOTATIONS_FILE_CATEGORY).toBe('administration-quotations');
+    expect([...ADMINISTRATION_QUOTATION_FILE_MIMES]).toEqual([
+      'application/pdf',
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ]);
+    expect(ADMINISTRATION_QUOTATION_FILE_MAX_MB).toBe(20);
+  });
+
+  it('a recording takes what the paper says, a past validity date included', () => {
+    expect(CreateAdministrationQuotationSchema.parse(paper)).toEqual(paper);
+    const whole = {
+      ...paper,
+      supplierQuoteRef: ' Q-17 ',
+      validUntil: '2020-01-01',
+      deliveryTerms: 'تسليم المخزن',
+      paymentTerms: '30 يومًا',
+      adjustment: -0.25,
+      notes: 'خصم تقريب',
+      lines: [{ ...line, leadTimeDays: 0, notes: 'بديل' }],
+    };
+    expect(CreateAdministrationQuotationSchema.parse(whole)).toEqual({
+      ...whole,
+      supplierQuoteRef: 'Q-17',
+    });
+  });
+
+  it.each(['supplierId', 'validUntil', 'currency', 'tax', 'total', 'fileId', 'lines'])(
+    'a recording needs its %s',
+    (field) => {
+      expect(records({ [field]: undefined })).toBe(false);
+    },
+  );
+
+  it('a recording takes nothing the server gives, and no line total', () => {
+    for (const extra of [
+      { status: 'received' },
+      { receivedAt: '2026-12-22T10:00:00Z' },
+      { branchId: oid(1) },
+      { version: 0 },
+      { quotationFile: { fileId: oid(200) } },
+      { lines: [{ ...line, lineTotal: 62.5 }] },
+      { lines: [{ ...line, lineId: oid(1) }] },
+    ]) {
+      expect(records(extra), JSON.stringify(extra)).toBe(false);
+    }
+  });
+
+  it('money has at most two decimals and is EGP, and only the adjustment may be below zero', () => {
+    for (const amount of [0, 0.01, MONEY_MAX_AMOUNT]) {
+      expect(records({ tax: amount }), String(amount)).toBe(true);
+    }
+    expect(records({ adjustment: -10 })).toBe(true);
+    for (const over of [
+      { tax: -0.01 },
+      { total: -1 },
+      { lines: [{ ...line, unitPrice: -1 }] },
+      { tax: 1.005 },
+      { adjustment: 0.001 },
+      { total: MONEY_MAX_AMOUNT + 1 },
+      { currency: 'USD' },
+      { currency: 'egp' },
+    ]) {
+      expect(records(over), JSON.stringify(over)).toBe(false);
+    }
+    expect(edits({ currency: 'USD' }), 'an edit holds the same currency').toBe(false);
+    expect(edits({ tax: -1 }), 'and the same signs').toBe(false);
+  });
+
+  it('bounds its lines, quantities, delivery days and texts', () => {
+    const lines = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ ...line, rfqLineId: oid(i + 1) }));
+    expect(records({ lines: lines(100) })).toBe(true);
+    for (const over of [
+      { lines: [] },
+      { lines: lines(101) },
+      ...[0, 1.5, 1_000_001].map((offeredQty) => ({ lines: [{ ...line, offeredQty }] })),
+      ...[-1, 1.5, 366].map((leadTimeDays) => ({ lines: [{ ...line, leadTimeDays }] })),
+      { lines: [{ ...line, notes: 'x'.repeat(2001) }] },
+      { supplierQuoteRef: 'x'.repeat(101) },
+      { supplierQuoteRef: ' ' },
+      { deliveryTerms: 'x'.repeat(501) },
+      { paymentTerms: 'x'.repeat(501) },
+      { notes: 'x'.repeat(2001) },
+      { validUntil: '2026-02-30' },
+      { validUntil: '2026-12-31T00:00:00Z' },
+    ]) {
+      expect(records(over), JSON.stringify(over).slice(0, 120)).toBe(false);
+    }
+    expect(records({ lines: [{ ...line, leadTimeDays: 365 }] })).toBe(true);
+  });
+
+  it('an edit carries its version, clears with null what may be empty, and keeps what it leaves out', () => {
+    expect(UpdateAdministrationQuotationSchema.parse({ version: 1 })).toEqual({ version: 1 });
+    const cleared = {
+      version: 1,
+      supplierQuoteRef: null,
+      deliveryTerms: null,
+      paymentTerms: null,
+      adjustment: null,
+      notes: null,
+    };
+    expect(UpdateAdministrationQuotationSchema.parse(cleared)).toEqual(cleared);
+    for (const body of [
+      { version: undefined },
+      { version: -1 },
+      { validUntil: null },
+      { tax: null },
+      { total: null },
+      { lines: null },
+      { lines: [] },
+      // Neither the supplier nor the file moves by an edit.
+      { supplierId: oid(171) },
+      { fileId: oid(200) },
+      { status: 'withdrawn' },
+    ]) {
+      expect(edits(body), JSON.stringify(body)).toBe(false);
+    }
+  });
+
+  it('a withdrawal takes the version, and the reason the server asks for', () => {
+    expect(WithdrawAdministrationQuotationSchema.parse({ version: 2 })).toEqual({ version: 2 });
+    expect(
+      WithdrawAdministrationQuotationSchema.parse({ version: 2, reason: ' سحب المورد عرضه ' }),
+    ).toEqual({ version: 2, reason: 'سحب المورد عرضه' });
+    for (const body of [
+      {},
+      { version: 2, reason: ' ' },
+      { version: 2, reason: 'x'.repeat(1001) },
+    ]) {
+      expect(
+        WithdrawAdministrationQuotationSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+  });
+
+  it('a file goes up with no field, and replaces another with the quotation’s version', () => {
+    expect(UploadAdministrationQuotationFileSchema.parse({})).toEqual({});
+    expect(UploadAdministrationQuotationFileSchema.safeParse({ version: '1' }).success).toBe(false);
+    expect(ReplaceAdministrationQuotationFileSchema.parse({ version: '4' })).toEqual({
+      version: 4,
+    });
+    for (const body of [{}, { version: '-1' }, { version: '1.5' }, { version: '1', label: 'x' }]) {
+      expect(
+        ReplaceAdministrationQuotationFileSchema.safeParse(body).success,
+        JSON.stringify(body),
+      ).toBe(false);
+    }
+  });
+});
+
+describe('quotationTotals: the one sum the server judges by and the form shows (phase-3 §6.2)', () => {
+  const MAX = MONEY_MAX_AMOUNT * 100;
+  const totals = (
+    lines: [offeredQty: number, unitPriceMinor: number][],
+    adjustmentMinor = 0,
+    taxMinor = 0,
+  ) =>
+    quotationTotals({
+      lines: lines.map(([offeredQty, unitPriceMinor]) => ({ offeredQty, unitPriceMinor })),
+      adjustmentMinor,
+      taxMinor,
+    });
+
+  it('multiplies each line, then adds the adjustment and the tax', () => {
+    expect(
+      totals(
+        [
+          [3, 3333],
+          [2, 5000],
+        ],
+        1,
+        2800,
+      ),
+    ).toEqual({ lineTotalsMinor: [9999, 10000], sumMinor: 22800 });
+    // Three pieces at a net 100.00, and a discount the paper takes off the whole.
+    expect(totals([[3, 3333]], 1).sumMinor).toBe(10000);
+    expect(totals([[3, 3334]], -2).sumMinor).toBe(10000);
+    expect(totals([[1, 100]], -300).sumMinor, 'below zero, no total can equal it').toBe(-200);
+  });
+
+  it('a line above the bound is null, and so is the sum; its neighbours keep their totals', () => {
+    expect(
+      totals([
+        [2, 100],
+        [2, MAX],
+        [1, MAX],
+      ]),
+    ).toEqual({ lineTotalsMinor: [200, null, MAX], sumMinor: null });
+  });
+
+  it('a sum above the bound is null though every line is within it', () => {
+    expect(totals([[1, MAX]]).sumMinor).toBe(MAX);
+    expect(totals([[1, MAX]], 0, 1)).toEqual({ lineTotalsMinor: [MAX], sumMinor: null });
+    expect(totals([[1, MAX]], -1, 1).sumMinor, 'an adjustment may bring it back').toBe(MAX);
+    expect(totals([], 0, MAX + 1).sumMinor).toBeNull();
+  });
+
+  it('never throws on the largest figures the contract lets in', () => {
+    const hundred = Array.from({ length: 100 }, (): [number, number] => [1, MAX]);
+    expect(totals(hundred, MAX, MAX).sumMinor).toBeNull();
+    expect(totals([[1_000_000, MAX]], -MAX, MAX)).toEqual({
+      lineTotalsMinor: [null],
+      sumMinor: null,
+    });
   });
 });

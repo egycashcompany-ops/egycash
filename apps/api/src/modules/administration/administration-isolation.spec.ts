@@ -152,6 +152,21 @@ describe('the feature graph inside the module (§3.6)', () => {
     ).toBe(true);
   });
 
+  it('`quotations` never imports `rfqs`, which writes them, and `purchase-requests` neither (P3 plan §12.3)', () => {
+    const between = internal.filter(
+      (entry) =>
+        (entry.from === 'procurement/quotations' && entry.to === 'procurement/rfqs') ||
+        (entry.from === 'procurement/purchase-requests' && entry.to === 'procurement/quotations'),
+    );
+    expect(between.map((entry) => `${entry.file} → ${entry.specifier}`)).toEqual([]);
+    expect(
+      internal.some(
+        (entry) => entry.from === 'procurement/rfqs' && entry.to === 'procurement/quotations',
+      ),
+      'the scan sees the direction that is allowed',
+    ).toBe(true);
+  });
+
   it('a feature takes from the module root only the mappers — never the manifest or the seed', () => {
     const leaks = internal
       .filter((entry) => entry.from !== '' && entry.to === '')

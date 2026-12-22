@@ -9,6 +9,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { QUOTATION_LIVE } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AuthContext } from '../../shared/types';
@@ -16,6 +17,7 @@ import { type AuthContext } from '../../shared/types';
 // approvals engine through the purchase request's pin fields.
 import { administrationModule } from './administration.module';
 import { administrationModels } from './administration-indexes';
+import { statusesWhere } from './shared/lifecycle';
 
 const mocks = vi.hoisted(() => ({
   audit: vi.fn(),
@@ -163,6 +165,17 @@ const NUMBER_UNIQUES = new Set([
   'AdministrationRfq.ux_number',
 ]);
 
+/**
+ * The unique indexes that hold only while a document stands, by its status, and never on live rows:
+ * nothing deletes a quotation, so `isDeleted` would let no row go (P3 plan §6.4).
+ */
+const STATUS_UNIQUES = {
+  // A withdrawn offer makes room for its supplier's next one on the RFQ.
+  'AdministrationQuotation.ux_rfq_supplier': { rfqId: 1, supplierId: 1 },
+  // …and for its file, which the next offer may name again.
+  'AdministrationQuotation.ux_quotation_file': { 'quotationFile.fileId': 1 },
+} as const;
+
 describe('the model list the seed syncs covers the whole module', () => {
   const covered = administrationModels.map((model) => model.collection.collectionName);
 
@@ -199,7 +212,9 @@ describe('the model list the seed syncs covers the whole module', () => {
       for (const [, options] of model.schema.indexes()) {
         if (options?.unique !== true) continue;
         const id = `${model.modelName}.${String(options.name)}`;
-        if (WHOLE_COLLECTION_UNIQUES.has(id) || NUMBER_UNIQUES.has(id)) continue;
+        if (WHOLE_COLLECTION_UNIQUES.has(id) || NUMBER_UNIQUES.has(id) || id in STATUS_UNIQUES) {
+          continue;
+        }
         expect(options.partialFilterExpression, String(options.name)).toMatchObject({
           isDeleted: false,
         });
@@ -236,6 +251,24 @@ describe('the model list the seed syncs covers the whole module', () => {
     expect(found.sort()).toEqual([...NUMBER_UNIQUES].sort());
   });
 
+  it('…and a quotation’s supplier and file only while it stands (P3.4)', () => {
+    const found: Record<string, unknown> = {};
+    for (const model of administrationModels) {
+      for (const [fields, options] of model.schema.indexes()) {
+        const id = `${model.modelName}.${String(options?.name)}`;
+        if (!(id in STATUS_UNIQUES)) continue;
+        found[id] = fields;
+        expect(options?.unique, id).toBe(true);
+        // `received`, `selected` and `notSelected`: from the guard set, so the two cannot drift.
+        expect(options?.partialFilterExpression, id).toMatchObject({
+          status: { $in: statusesWhere(QUOTATION_LIVE) },
+        });
+      }
+    }
+    expect(found).toEqual(STATUS_UNIQUES);
+    expect(statusesWhere(QUOTATION_LIVE)).not.toContain('withdrawn');
+  });
+
   it('a purchase request’s register and queues have their indexes (P2 plan §6.1)', () => {
     const indexes = Object.fromEntries(
       (
@@ -265,6 +298,22 @@ describe('the model list the seed syncs covers the whole module', () => {
       ux_number: { number: 1 },
       ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
       ix_pr: { 'lines.sources.purchaseRequestId': 1 },
+    });
+  });
+
+  it('an RFQ’s quotations are indexed by their status, and a supplier’s are not (P3 plan §6.4)', () => {
+    const indexes = Object.fromEntries(
+      (
+        administrationModels
+          .find((model) => model.modelName === 'AdministrationQuotation')
+          ?.schema.indexes() ?? []
+      ).map(([fields, options]) => [String(options?.name), fields]),
+    );
+    // No `ix_supplier_received`: only the suppliers' evaluation will read it (§1.4 item 16).
+    expect(indexes).toEqual({
+      ux_rfq_supplier: { rfqId: 1, supplierId: 1 },
+      ux_quotation_file: { 'quotationFile.fileId': 1 },
+      ix_rfq_status: { rfqId: 1, status: 1 },
     });
   });
 
@@ -332,7 +381,7 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(body).not.toMatch(/throw |process\.exit/);
   });
 
-  it('raises the counters, then ensures the papers’ and the requests’ file categories and the templates, after the indexes and before the roles', () => {
+  it('raises the counters, then ensures the papers’, the requests’ and the quotations’ file categories and the templates, after the indexes and before the roles', () => {
     const sync = body.indexOf('await syncDeclaredIndexes(');
     const items = body.indexOf('await ensureItemCodeCounter();');
     const suppliers = body.indexOf('await ensureSupplierCodeCounter();');
@@ -343,6 +392,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const category = body.indexOf('await ensureSupplierDocumentsCategory();');
     // The requests' files (P2.6): the first upload ensures the category again.
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
+    // The suppliers' quotations (P3.4), ensured again by a first upload as well.
+    const quotationFiles = body.indexOf('await ensureQuotationsCategory();');
     // The requests' notices (P2.3): before any act sends one (P2 plan §11.1; RK-22).
     const templates = body.indexOf('await ensurePurchaseRequestTemplates();');
     const roles = body.indexOf('rbacService.ensureManagedRole(');
@@ -353,7 +404,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(rfqs).toBeGreaterThan(requests);
     expect(category).toBeGreaterThan(rfqs);
     expect(requestFiles).toBeGreaterThan(category);
-    expect(templates).toBeGreaterThan(requestFiles);
+    expect(quotationFiles).toBeGreaterThan(requestFiles);
+    expect(templates).toBeGreaterThan(quotationFiles);
     expect(roles).toBeGreaterThan(templates);
     // Each step logs its own failure and the boot goes on: the write that needs it repeats it.
     for (const [from, to] of [
@@ -362,7 +414,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
       [requests, rfqs],
       [rfqs, category],
       [category, requestFiles],
-      [requestFiles, templates],
+      [requestFiles, quotationFiles],
+      [quotationFiles, templates],
       [templates, roles],
     ] as const) {
       expect(body.slice(from, to)).toMatch(/catch \(err\)[\s\S]*logger\.warn\(/);
@@ -398,14 +451,15 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     );
   });
 
-  // Those services, and the papers' links, which write the supplier row outside its service.
+  // Those services, and the files' links, which write a supplier, a purchase request or an RFQ
+  // outside its service.
   const writers = [...writingServices(), ...files('-files.ts')];
 
   it.each(writers)('%s awaits it inside every method that writes', (service) => {
     const source = read(service);
     const writes = [
       ...source.matchAll(
-        /repository\.(create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|moveStatus)\(/g,
+        /repository\.(create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|moveStatus|touch|settle)\(/g,
       ),
     ];
     expect(writes.length, 'the scan found writes at all').toBeGreaterThan(0);

@@ -923,7 +923,10 @@ export const ErrorCodes = {
    * detail whose `field` names what clashed: 'name' (compared folded, «قطعه» = «قطعة»: the
    * `nameKey` of the Arabic name), 'code' or 'barcode' (an item's; its unique index is its only
    * check). Retired rows still hold theirs: reactivate, never recreate. The answer to the
-   * service's own check and to a unique index that refused a racing write alike.
+   * service's own check and to a unique index that refused a racing write alike. On a quotation's
+   * recording the same, `field` one of `ADMINISTRATION_QUOTATION_DUPLICATE_FIELDS`: 'supplierId'
+   * (the supplier has a live quotation on that RFQ) or 'fileId' (the file already backs one); a
+   * quotation withdrawn holds neither.
    */
   ADMINISTRATION_DUPLICATE: 'ADMINISTRATION_DUPLICATE',
   /**
@@ -979,8 +982,10 @@ export const ErrorCodes = {
   // administration-module-phase-2.md §4.4). Each ships with the slice that first raises it.
   /**
    * 422 — the act is not defined from the document's current status: a draft's edit or submission
-   * of a request that left draft, or an RFQ's edit once it is cancelled, say. Nothing was written, and a retry with a fresh version cannot
-   * help. One detail, `field` 'status', `code` the document's current status.
+   * of a request that left draft, or an RFQ's edit once it is cancelled, say. Nothing was written,
+   * and a retry with a fresh version cannot help. One detail, `field` 'status', `code` the current
+   * status of the document that refused: an act on a quotation asks its RFQ's first, then its own,
+   * and the two share no status.
    */
   ADMINISTRATION_INVALID_TRANSITION: 'ADMINISTRATION_INVALID_TRANSITION',
   /**
@@ -1005,7 +1010,9 @@ export const ErrorCodes = {
    * 'noLines', 'supplierIds' with 'noSuppliers', 'subject' or 'responseDueAt' with 'missing', or
    * 'responseDueAt' with 'notFuture'. On the close of its bidding, 'responseDueAt' with 'notReached'.
    * On its print, 'kind' with 'notAvailable' (a paper it does not have now) or 'supplierId' with
-   * 'notInvited'. Later acts add theirs as they ship.
+   * 'notInvited'. On a quotation's recording, its edit and its file's replacement, one of
+   * `ADMINISTRATION_QUOTATION_PROBLEMS`, each with its field as listed there. Later acts add theirs
+   * as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**
@@ -1036,9 +1043,9 @@ export const ErrorCodes = {
   /**
    * 422 — the act needs a reason and none was given (design §5.1.2 item 5): a rejection without a
    * comment, which is its reason (OD-72 B: a rejection is final); a cancel without one of a request
-   * that carries a number (design §5.4 rows 6–8) or of an RFQ past draft (§5.5 RF6 and RF7). Nothing
-   * was written. One detail, `field`
-   * 'comment' on a decision or 'reason' on a cancel, `code` 'required'.
+   * that carries a number (design §5.4 rows 6–8) or of an RFQ past draft (§5.5 RF6 and RF7); or a
+   * quotation's withdrawal without one. Nothing was written. One detail, `field` 'comment' on a
+   * decision or 'reason' on a cancel or a withdrawal, `code` 'required'.
    */
   ADMINISTRATION_REASON_REQUIRED: 'ADMINISTRATION_REASON_REQUIRED',
   /**

@@ -1,7 +1,8 @@
 // Administrative Affairs — procurement (docs/12-planning/administration-module-design.md §2.3.6,
 // §11.2–§11.5, §19.4): the supplier register, P1b.1, and the purchase request from P2.2
 // (docs/12-planning/administration-module-phase-2.md §5), the request for quotation from P3.2
-// (docs/12-planning/administration-module-phase-3.md §5). Quotations and orders join here later.
+// (docs/12-planning/administration-module-phase-3.md §5) and its suppliers' quotations from P3.4.
+// Orders join here later.
 //
 // The register is the module's own (OD-01 C, ADR-040): IT's vendors and Fleet's workshops stay
 // where they are, and a later platform seam may read this one. The fields are OD-11 A's — identity,
@@ -40,6 +41,13 @@ import {
   type AdministrationSignatoryDto,
 } from './administration.js';
 import { AdministrationNameSchema } from './administration-catalog.js';
+import {
+  MONEY_MAX_AMOUNT,
+  MoneyAmountSchema,
+  MoneyCurrencySchema,
+  scaleMinorUnits,
+  toMinorUnits,
+} from './hr-payroll-money.js';
 
 // ── Field shapes ────────────────────────────────────────────────────────────
 
@@ -961,6 +969,18 @@ export const RFQ_TAKES_QUOTATIONS: AdministrationRfqGuardSet = {
   cancelled: false,
 };
 
+/**
+ * While a quotation already in may still be withdrawn, and its file changed: from the issue to the
+ * award or the cancel, which settle every one (phase-3 §4.2, §7.4).
+ */
+export const RFQ_QUOTATION_WITHDRAWABLE: AdministrationRfqGuardSet = {
+  draft: false,
+  issued: true,
+  evaluating: true,
+  awarded: false,
+  cancelled: false,
+};
+
 /** Which RFQs may be cancelled (RF5 to RF7): every one not ended, so none is without a way out. */
 export const RFQ_CANCELLABLE: AdministrationRfqGuardSet = {
   draft: true,
@@ -992,7 +1012,13 @@ export const RFQ_HOLDS_PR: AdministrationRfqGuardSet = {
 };
 
 /** The acts an RFQ's record may offer (phase-3 §4.4): each joins with the slice that ships it. */
-export const ADMINISTRATION_RFQ_ACTIONS = ['edit', 'issue', 'closeBidding', 'cancel'] as const;
+export const ADMINISTRATION_RFQ_ACTIONS = [
+  'edit',
+  'issue',
+  'recordQuotation',
+  'closeBidding',
+  'cancel',
+] as const;
 export type AdministrationRfqAction = (typeof ADMINISTRATION_RFQ_ACTIONS)[number];
 
 /**
@@ -1261,4 +1287,306 @@ export interface AdministrationRfqRequestPaperDto {
   supplier: AdministrationRfqSupplierDto;
   notes: string | null;
   lines: AdministrationRfqRequestPaperLineDto[];
+}
+
+// ── Quotations — «عروض أسعار الموردين» (P3.4; design §2.5, §5.5) ─────────────
+//
+// What one supplier answers an RFQ with, typed from the supplier's paper, whose file is uploaded
+// first and is always there (OD-76 A). Money is in pounds on the wire, at most two decimals, EGP
+// alone (OD-29 B). A quotation is never deleted: it is withdrawn, or settled by the RFQ's end.
+
+/** The four statuses of phase-3 §7.2, in its order. */
+export const ADMINISTRATION_QUOTATION_STATUSES = [
+  'received',
+  'selected',
+  'notSelected',
+  'withdrawn',
+] as const;
+export type AdministrationQuotationStatus = (typeof ADMINISTRATION_QUOTATION_STATUSES)[number];
+
+/** A guard set over the quotation's statuses (design §5.14; phase-3 §7.4), each one classified. */
+export type AdministrationQuotationGuardSet = Readonly<
+  Record<AdministrationQuotationStatus, boolean>
+>;
+
+/** Which quotations still change: one that is neither withdrawn nor settled. */
+export const QUOTATION_EDITABLE: AdministrationQuotationGuardSet = {
+  received: true,
+  selected: false,
+  notSelected: false,
+  withdrawn: false,
+};
+
+/** Which quotations stand: a supplier has one of them on an RFQ, and a file backs one of them. */
+export const QUOTATION_LIVE: AdministrationQuotationGuardSet = {
+  received: true,
+  selected: true,
+  notSelected: true,
+  withdrawn: false,
+};
+
+/** The acts a quotation may offer (phase-3 §4.4), in the order a screen shows them. */
+export const ADMINISTRATION_QUOTATION_ACTIONS = ['edit', 'replaceFile', 'withdraw'] as const;
+export type AdministrationQuotationAction = (typeof ADMINISTRATION_QUOTATION_ACTIONS)[number];
+
+/** Why a listed act is not enabled: its key does not reach the RFQ's branch. */
+export const ADMINISTRATION_QUOTATION_ACTION_REASONS = ['outOfReach'] as const;
+export type AdministrationQuotationActionReason =
+  (typeof ADMINISTRATION_QUOTATION_ACTION_REASONS)[number];
+
+/**
+ * Why the file a recording names cannot back it (phase-3 §4.3): 'wrongFile', another record's,
+ * another category's, or a version since replaced; 'fileUnavailable', archived or deleted;
+ * 'fileBlocked', found infected. A file still being scanned passes (OD-76 A).
+ */
+export const ADMINISTRATION_QUOTATION_FILE_PROBLEMS = [
+  'wrongFile',
+  'fileUnavailable',
+  'fileBlocked',
+] as const;
+export type AdministrationQuotationFileProblem =
+  (typeof ADMINISTRATION_QUOTATION_FILE_PROBLEMS)[number];
+
+/**
+ * Why a quotation is refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code`, phase-3 §4.4).
+ * On a recording: 'supplierId' with 'notInvited', and 'fileId' with one of the file's above. On a
+ * recording and an edit: 'lines.<i>.rfqLineId' with 'unknownLine' or 'duplicateLine';
+ * 'lines.<i>.offeredQty' with 'qtyTooLarge' (more than was asked); 'lines.<i>.unitPrice' or 'total'
+ * with 'tooLarge' (the line's total, or the sum, is above `MONEY_MAX_AMOUNT`); 'total' with
+ * 'mismatch' (the lines, the adjustment and the tax do not make it); or 'notes' with 'required' (an
+ * adjustment that nothing explains). On a file's replacement: 'quotationFile' with 'frozen' (bidding
+ * is closed, and the file is not a blocked one).
+ */
+export const ADMINISTRATION_QUOTATION_PROBLEMS = [
+  'notInvited',
+  'unknownLine',
+  'duplicateLine',
+  'qtyTooLarge',
+  'tooLarge',
+  'mismatch',
+  'required',
+  ...ADMINISTRATION_QUOTATION_FILE_PROBLEMS,
+  'frozen',
+] as const;
+export type AdministrationQuotationProblem = (typeof ADMINISTRATION_QUOTATION_PROBLEMS)[number];
+
+/**
+ * What a recording finds taken (`ADMINISTRATION_DUPLICATE`'s detail `field`): the supplier already
+ * has a live quotation on the RFQ, or the file already backs one.
+ */
+export const ADMINISTRATION_QUOTATION_DUPLICATE_FIELDS = ['supplierId', 'fileId'] as const;
+export type AdministrationQuotationDuplicateField =
+  (typeof ADMINISTRATION_QUOTATION_DUPLICATE_FIELDS)[number];
+
+/** The file category a supplier's quotation is filed in, one key per purpose (design §11.2). */
+export const ADMINISTRATION_QUOTATIONS_FILE_CATEGORY = 'administration-quotations';
+
+/** PDF and images only (OD-76 (i)), each previewable in the browser. */
+export const ADMINISTRATION_QUOTATION_FILE_MIMES = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const;
+
+/** The category's limit, the one a user meets: the upload's own cap sits 5 MB above it. */
+export const ADMINISTRATION_QUOTATION_FILE_MAX_MB = 20;
+
+/** The only currency a quotation is recorded in (OD-29 B). */
+export const ADMINISTRATION_QUOTATION_CURRENCY = 'EGP';
+
+const MAX_MINOR = toMinorUnits(MONEY_MAX_AMOUNT);
+
+/** A quotation's figures in piasters, as `quotationTotals` reads them. */
+export interface AdministrationQuotationFigures {
+  lines: readonly { offeredQty: number; unitPriceMinor: number }[];
+  /** Signed: what the paper adds or takes off between its lines and its tax. */
+  adjustmentMinor: number;
+  taxMinor: number;
+}
+
+/** What a quotation's figures make, in piasters. */
+export interface AdministrationQuotationTotals {
+  /** Each line's total, in the lines' order; null for one above `MONEY_MAX_AMOUNT`. */
+  lineTotalsMinor: (number | null)[];
+  /** The lines, the adjustment and the tax; null when a line, or the sum, is above that bound. */
+  sumMinor: number | null;
+}
+
+/**
+ * The one sum a quotation is judged by and its form shows (phase-3 §6.2): a line's total is its unit
+ * price times what is offered, and the paper's total must equal the lines, the adjustment and the
+ * tax. It never throws, where `scaleMinorUnits` and `sumMinorUnits` do past a safe integer, which
+ * the contract's own bounds allow: a figure above `MONEY_MAX_AMOUNT` is answered as null.
+ */
+export const quotationTotals = (
+  figures: AdministrationQuotationFigures,
+): AdministrationQuotationTotals => {
+  const lineTotalsMinor = figures.lines.map(({ offeredQty, unitPriceMinor }) =>
+    unitPriceMinor * offeredQty > MAX_MINOR ? null : scaleMinorUnits(unitPriceMinor, offeredQty),
+  );
+  // No line is below zero, so a sum within the bound was within it at every step, and is exact.
+  const sum = lineTotalsMinor.reduce<number>(
+    (total, lineTotal) => total + (lineTotal ?? Infinity),
+    figures.adjustmentMinor + figures.taxMinor,
+  );
+  return { lineTotalsMinor, sumMinor: sum > MAX_MINOR ? null : sum };
+};
+
+const quotationAmount = MoneyAmountSchema.refine((value) => value >= 0, {
+  message: 'an amount is zero or more',
+});
+/** The shared code without its default: the paper's currency is said, never assumed. */
+const quotationCurrency = MoneyCurrencySchema.unwrap().refine(
+  (code) => code === ADMINISTRATION_QUOTATION_CURRENCY,
+  { message: 'a quotation is recorded in EGP' },
+);
+const supplierQuoteRef = z.string().trim().min(1).check(utf16Max(100));
+const deliveryTerms = z.string().trim().check(utf16Max(500));
+
+/** One line's offer. No line total: the server counts it, and never reads the client's. */
+export const AdministrationQuotationLineSchema = z
+  .object({
+    rfqLineId: objectId(),
+    offeredQty: requestQty,
+    unitPrice: quotationAmount,
+    leadTimeDays: zod3Number().check(integer()).min(0).max(365).optional(),
+    notes: requestText.optional(),
+  })
+  .strict();
+export type AdministrationQuotationLine = z.infer<typeof AdministrationQuotationLineSchema>;
+
+const quotationLines = z
+  .array(AdministrationQuotationLineSchema)
+  .min(1)
+  .max(ADMINISTRATION_MAX_DOCUMENT_LINES);
+
+/**
+ * A quotation as its supplier's paper has it (phase-3 §4.1). `validUntil` may be past: the record
+ * says what the paper says, and the offer is then expired from the start. `fileId` names a file
+ * uploaded to this RFQ; its name, type and size are the server's to read. No status, no supplier
+ * name and no received date: each is the server's.
+ */
+export const CreateAdministrationQuotationSchema = z
+  .object({
+    supplierId: objectId(),
+    supplierQuoteRef: supplierQuoteRef.optional(),
+    validUntil: ymd,
+    currency: quotationCurrency,
+    deliveryTerms: deliveryTerms.optional(),
+    paymentTerms: paymentTerms.optional(),
+    adjustment: MoneyAmountSchema.optional(),
+    tax: quotationAmount,
+    total: quotationAmount,
+    notes: requestText.optional(),
+    fileId: objectId(),
+    lines: quotationLines,
+  })
+  .strict();
+export type CreateAdministrationQuotation = z.infer<typeof CreateAdministrationQuotationSchema>;
+
+/**
+ * An edit: a field left out is kept, `null` clears one that may be empty (an adjustment back to
+ * none), and `lines` replaces the whole list under new ids. The supplier never changes, and the file
+ * has a route of its own.
+ */
+export const UpdateAdministrationQuotationSchema = z
+  .object({
+    supplierQuoteRef: supplierQuoteRef.nullable().optional(),
+    validUntil: ymd.optional(),
+    currency: quotationCurrency.optional(),
+    deliveryTerms: deliveryTerms.nullable().optional(),
+    paymentTerms: paymentTerms.nullable().optional(),
+    adjustment: MoneyAmountSchema.nullable().optional(),
+    tax: quotationAmount.optional(),
+    total: quotationAmount.optional(),
+    notes: requestText.nullable().optional(),
+    lines: quotationLines.optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
+  .strict();
+export type UpdateAdministrationQuotation = z.infer<typeof UpdateAdministrationQuotationSchema>;
+
+/** A quotation's file uploaded before the quotation is recorded: the file alone, and no field. */
+export const UploadAdministrationQuotationFileSchema = z.object({}).strict();
+
+/** The field beside a replacing file (multipart, so a string): the quotation's version. */
+export const ReplaceAdministrationQuotationFileSchema = z
+  .object({ version: zod3CoercedNumber().check(integer()).min(0) })
+  .strict();
+export type ReplaceAdministrationQuotationFile = z.infer<
+  typeof ReplaceAdministrationQuotationFileSchema
+>;
+
+/** A withdrawal: the version it was read at, and the reason the server asks for. */
+export const WithdrawAdministrationQuotationSchema = z
+  .object({ version: zod3Number().check(integer()).min(0), reason: reason.optional() })
+  .strict();
+export type WithdrawAdministrationQuotation = z.infer<typeof WithdrawAdministrationQuotationSchema>;
+
+/** What an upload answers: the file a recording may then name. */
+export interface AdministrationQuotationUploadDto {
+  fileId: string;
+  fileName: string;
+  mime: string;
+  size: number;
+}
+
+export interface AdministrationQuotationLineDto {
+  lineId: string;
+  rfqLineId: string;
+  offeredQty: number;
+  unitPrice: number;
+  lineTotal: number;
+  leadTimeDays: number | null;
+  notes: string | null;
+}
+
+/** The supplier's paper, as the quotation links it. */
+export interface AdministrationQuotationFileDto extends AdministrationQuotationUploadDto {
+  uploadedAt: string;
+  /** Read live, never stored; null when the file is archived or deleted. */
+  scanStatus: ScanStatus | null;
+}
+
+/** The supplier as the quotation copied it when it was recorded. */
+export interface AdministrationQuotationSupplierDto extends AdministrationRfqSupplierDto {
+  taxNumber: string | null;
+  commercialRegistry: string | null;
+  address: string | null;
+}
+
+/** A quotation (phase-3 §6.6), its amounts in pounds. */
+export interface AdministrationQuotationDto {
+  id: string;
+  rfqId: string;
+  /** Every RFQ that takes quotations holds one. */
+  rfqNumber: string | null;
+  branchId: string;
+  status: AdministrationQuotationStatus;
+  supplier: AdministrationQuotationSupplierDto;
+  supplierQuoteRef: string | null;
+  /** The last Cairo day the offer holds, YYYY-MM-DD. */
+  validUntil: string;
+  /** Whether that day has passed; on a settled quotation, whether it had when the RFQ ended. */
+  expired: boolean;
+  deliveryTerms: string | null;
+  paymentTerms: string | null;
+  notes: string | null;
+  receivedAt: string;
+  receivedByUserId: string;
+  currency: string;
+  /** Signed; 0 when the paper has nothing between its lines and its tax. */
+  adjustment: number;
+  tax: number;
+  total: number;
+  lines: AdministrationQuotationLineDto[];
+  quotationFile: AdministrationQuotationFileDto;
+  withdrawnAt: string | null;
+  withdrawnByUserId: string | null;
+  withdrawReason: string | null;
+  /** When the RFQ's award or cancel settled it. */
+  settledAt: string | null;
+  version: number;
+  availableActions: AdministrationAvailableActionDto[];
 }

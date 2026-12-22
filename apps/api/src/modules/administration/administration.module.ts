@@ -15,7 +15,8 @@
 // P2.7 adds their daily sweep, the module's first scheduled task (P2 plan §11.2), and the
 // register's summary on the same router. P3.2 adds the requests for quotation, their three keys and
 // their page (P3 plan §9.1), and P3.3 their issue, the close of their bidding and their paper within
-// that router, with the module's six settings: who signs its papers.
+// that router, with the module's six settings: who signs its papers. P3.4 adds the quotations their
+// suppliers answer with, nested under the same router and its keys, and their files' authorizer.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -29,7 +30,7 @@ import {
   purchaseRequestFileAuthorizer,
   purchaseRequestSweeps,
 } from './procurement/purchase-requests/index';
-import { buildAdministrationRfqsRouter } from './procurement/rfqs/index';
+import { buildAdministrationRfqsRouter, rfqFileAuthorizer } from './procurement/rfqs/index';
 import {
   buildAdministrationSuppliersRouter,
   supplierFileAuthorizer,
@@ -116,7 +117,9 @@ const purchaseRequestPermissions = declarePermissions(
 // Requests for quotation (P3 plan §9.1; design §6.2): `view` reads the register and a record, and
 // prints its papers, fail-closed by branch (§7.2); `create` drafts one on the holder's own branch
 // (OD-22 A, §7.5) and issues it; `edit` changes a draft, closes the bidding and cancels. Writes
-// ask the key's reach over the branch, as a warehouse's do. The award's key is P3.6's.
+// ask the key's reach over the branch, as a warehouse's do. The suppliers' quotations have no key of
+// their own (P3.4): `view` reads them, prices and files included (P3Q-6), and `edit` records,
+// corrects and withdraws them. The award's key is P3.6's.
 const rfqPermissions = declarePermissions(
   'administration',
   'administrationRfq',
@@ -214,6 +217,7 @@ export const administrationModule: ModuleManifest = {
     'administration_suppliers',
     'administration_purchase_requests',
     'administration_rfqs',
+    'administration_quotations',
     'administration_counters',
   ],
   eventSubscriptions: [],
@@ -234,8 +238,9 @@ export const administrationModule: ModuleManifest = {
       },
     },
   ],
-  // A supplier's papers are filed under `administration/supplier` (§11.3), and a purchase
-  // request's files under `administration/purchaseRequest` (P2 plan §4.3, P2.6).
-  fileEntityAuthorizers: [supplierFileAuthorizer, purchaseRequestFileAuthorizer],
+  // A supplier's papers are filed under `administration/supplier` (§11.3), a purchase request's
+  // files under `administration/purchaseRequest` (P2 plan §4.3, P2.6), and a quotation's under its
+  // RFQ, `administration/rfq` (P3 plan §4.3, P3.4): the quotation itself names no entity of files.
+  fileEntityAuthorizers: [supplierFileAuthorizer, purchaseRequestFileAuthorizer, rfqFileAuthorizer],
   seed: seedAdministration,
 };

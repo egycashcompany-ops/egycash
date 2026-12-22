@@ -294,6 +294,27 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»): suppliers' quotations are recorded.** This is P3.4 of
+  Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. No
+  screen reads it yet (P3.W2), and nothing compares or awards the offers before P3.6.
+  - Under `/administration/rfqs/:id/quotations`: the list, the upload of a supplier's paper, the
+    recording, its correction, a new file for it, its withdrawal with a reason, and the file itself.
+    `administrationRfq.view` reads and `administrationRfq.edit` writes; no key is added.
+  - A quotation names an invited supplier, its validity date, its lines, what the paper adds or takes
+    off, the tax and the total, in Egyptian pounds. The server counts each line and refuses a total
+    that does not add up, an adjustment without a note, and more than was asked for; everything wrong
+    is named at once. A supplier has one standing quotation per request, and a file backs one.
+  - Quotations are taken until the bidding is closed. After that one can only be withdrawn, and its
+    file replaced only if it was found infected.
+  - The paper is a PDF or an image of at most 20 MB. It is filed in a new category, «عروض أسعار
+    الموردين», kept without limit.
+  - **Whoever may open a request for quotation sees its suppliers' prices and files** as soon as they
+    are recorded, and opening a file is not logged. The owner has not confirmed this yet (P3Q-6).
+  - Cancelling an issued request marks every quotation still standing as not chosen.
+  - Rollback (RK-30): revert the change. The quotations recorded meanwhile stay stored, and their
+    files too, but no screen or route of the module opens them until this is back. A request cancelled
+    in between leaves its quotations unmarked.
+
 - **Administrative Affairs («الشئون الإدارية»): requests for quotation are issued, closed and
   printed.** This is P3.3 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the
   contracts, the API and one part of the system settings page. No screen of the module reads it yet

@@ -70,7 +70,12 @@ describe('the RFQ’s realtime row', () => {
     ]);
   });
 
-  it('is reached by a supplier’s signal, since an RFQ names whom it invites, and by no other topic', () => {
+  // P3.4: a quotation is read under its RFQ, whose version its acts raise and whose cancel settles it.
+  it('is what a quotation’s signal refetches too', () => {
+    expect(keysForTopic('administration.quotation')).toEqual(keysForTopic('administration.rfq'));
+  });
+
+  it('is reached by a supplier’s signal, since an RFQ names whom it invites, and by no topic but these', () => {
     expect(keysForTopic('administration.supplier')).toContainEqual(rfqs);
     for (const topic of [
       'administration.item',

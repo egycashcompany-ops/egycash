@@ -4779,6 +4779,75 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. An RFQ issued meanwhile keeps its status and number, but the code before this
     slice closes and cancels none, so the purchase requests it cites stay held until the slice is back. The six settings
     and the year's counter row stay, unread.
+- **P3.4 built** (2026-12-22). Suppliers' quotations are recorded on an issued RFQ, corrected, given a new file and
+  withdrawn, as the P3 re-detail's §3 row says ([administration-module-phase-3.md](administration-module-phase-3.md)):
+  `administration_quotations` with its two unique indexes; Q1, Q2, and Q4 by a cancel; the seven routes under
+  `/rfqs/:id/quotations`; the category `administration-quotations` and the `rfq` file authorizer; `recordQuotation` on
+  the RFQ's record; the settlement by a cancel; the topic `administration.quotation`; and four test hooks. Contracts and
+  API, with one row of the web's invalidation registry; the screens are P3.W2's. P3Q-6 is still open, and its
+  recommendation is what is built: whoever may open an RFQ sees its prices and files, and opening a file writes no audit
+  row. Where the code had to choose, or to leave the re-detail's words:
+  - *Every cancel is one transaction,* a draft's too, whose settlement finds no quotation. The plan kept a draft's as
+    one plain write (corrected in §4.2). *Rejected:* two write paths for one act, told apart by a status that the write
+    itself has yet to check.
+  - *Which file holds what.* `rfq-files.ts` holds the category, the authorizer, the check before a link, the upload, the
+    replacement and the bytes, and beside them the two loads every quotation act starts from, since the service calls
+    this file and never the reverse. The quotations' functions ask nothing of the RFQ: the touch-write before them is
+    what keeps an offer off an RFQ that has moved on. The file link's five fields are written out again in the
+    quotation's model, because `quotations` may not import `rfqs`.
+  - *Rules before duplicates.* A recording answers everything wrong with it in one 422, and only then the 409 of a
+    second live quotation (stated in §4.2). The unique index's refusal, which is what decides between two recordings at
+    once, is turned into the same 409 by the read that gives the early one. The two fields have their own list in
+    contracts, beside the master rows' three.
+  - *What is taken as it came.* An offer already past its validity, one from a supplier retired since the issue, and one
+    whose file is still being scanned are recorded, and the award will judge them. The supplier's tax number, commercial
+    registry and address are copied that day; a later edit of the register does not reach them.
+  - *`expired` on an ended RFQ* is judged on the Cairo day of the quotation's own `settledAt`. A withdrawn one has none
+    and is judged on today (stated in §7.6).
+  - *A replacement that a close overtakes* has stored its version already. A healthy file's is answered `frozen`; an
+    infected one's 409, because the act is still allowed and the caller has only to ask again. The version stays in
+    Files, and the next replacement follows the group's latest. That is found through Files' version list, under the
+    authorizer's read rule, so there alone a caller who holds `.edit` and not `.view` is refused (stated in §4.2).
+    *Rejected:* a new read in Files that asks nobody, for a case none of the ready-made roles can meet.
+  - *A file archived or deleted since* leaves its quotation with no scan state and its file a 404. Files itself refuses
+    to replace it while bidding is open, and it is `frozen` while the offers are compared: the quotation is withdrawn,
+    or an archived file restored (§4.3).
+  - *`currency` is required* though EGP alone passes, so that a body written for another currency is refused and not
+    read as pounds. A line's notes are bounded at 2,000 characters, as an RFQ line's are.
+  - *No refusal word on the web,* since no screen can meet these refusals before P3.W2, which brings them with its
+    editor (stated in §13.2).
+  - *Files outside §13's list:* `shared/master-data.ts`, now in it. The 409 of a duplicate, and the re-read after an
+    index refused, were typed for the master rows' three fields and take the quotation's two as well.
+  - *Tests.* New specs for the quotation's lifecycle, rules, guards and audit, and for the RFQ's files; the audit's is
+    now in §12.1. `administration-quotations.spec.ts`, 46 cases, takes each route through its path, its authorization,
+    its validation and each refusal of §4.4, with every file a real one. The races §12 asks, driven by the hooks in both
+    orders: the close against a recording, and against a file's replacement, an infected one's too where the close lands
+    first; a cancel against a recording; two recordings for one supplier; one file recorded twice. Recordings are also
+    sent together, two for one supplier and three for three. An edit and a withdrawal have no hook: they are overtaken,
+    by a close, a cancel or a second withdrawal, as the act readies its collection. The two exposures of the re-detail's
+    §1.4 item 15 are pinned as accepted, the `awarded` one with the slice that awards.
+  - *Teeth.* The specs were run with each of these rules taken out and seen to fail. Of the offer: a quantity above what
+    was asked; a line offered twice; a note under an adjustment of either sign, and one an edit clears; a sum whose
+    lines do not fit left unsaid; a supplier's id in capitals; the last day of its validity, and `expired` on the day it
+    was settled. Of its file: the RFQ's own, its category, its latest version, archived, infected; the frozen rule, and
+    the judgment repeated after a close; a new version following the group's latest; the category ensured again once an
+    operator removed it; no caching of the bytes. Of the acts: the key's reach over the branch; `.edit` on a write; the
+    RFQ's status before the quotation's and both before the version; the statuses a withdrawal is allowed from; the 204
+    without `.view`; the quotation found under its own RFQ alone. Of the writes: the RFQ's status inside the
+    touch-write, its version raised, and the touch-write's answer heeded by the recording, the edit and the withdrawal;
+    the session of the cancel's write; the index's refusal answered 409; both partial filters; the settlement of
+    `received` ones alone, at the cancel's instant, each with its audit row. None survived.
+  - *Pins that moved* (RK-17): §12.3's P3.4 rows. The module has three file entities and nine collections; the RFQ
+    router goes from eight routes to fifteen; the index spec has its third exemption set, the uniques that are live by
+    status, and its writing methods gain `touch` and `settle`; the scope guards have the kind `child`; the isolation
+    spec has `quotations` never importing `rfqs`, and `purchase-requests` neither, a pair §12.3 had left out. The guard
+    spec of the RFQ counts six transactions where it had the issue's alone. The act lists of an issued RFQ in
+    `administration-rfqs.spec.ts` begin with `recordQuotation`. The re-detail's own pins into this slice's files are set
+    to the lines they quote.
+  - *Rollback* (RK-30): revert the change. The quotations recorded meanwhile stay in `administration_quotations`, and
+    their files under their RFQ in Files, where the revert leaves no authorizer, so that the platform's own file keys
+    alone open them until the slice is back. An RFQ cancelled during the revert settles none of its quotations, which
+    would then read `received` under a cancelled RFQ once the slice is back.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

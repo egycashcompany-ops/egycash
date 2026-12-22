@@ -274,6 +274,19 @@ describe('the fuel-card sheets, as a boot step', () => {
       .get(`/api/v1/fleet/fuel-cards/${by(numberOf(1)).id}/password`)
       .set('Authorization', `Bearer ${adminToken}`);
     expect((secret.body as { data: { password: string } }).data.password).toBe('0000');
+    // At rest each PIN is sealed for its card, and none is in the clear (DB-6); a card the sheet
+    // gave no password has no ref either.
+    const stored = await FleetFuelCardModel.collection
+      .find({ number: /^548564000000000/u })
+      .sort({ number: 1 })
+      .toArray();
+    expect(stored.map((doc) => doc.password)).toEqual(Array(6).fill(null));
+    expect(stored.map((doc) => doc.passwordRef?.provider ?? null)).toEqual([
+      'platformCrypto',
+      null,
+      ...(Array(4).fill('platformCrypto') as string[]),
+    ]);
+    expect(JSON.stringify(stored)).not.toContain('"password":"0000"');
   });
 
   it('a later boot writes nothing', async () => {

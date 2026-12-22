@@ -23,6 +23,7 @@ import { startOdometerFixGoLive } from './modules/fleet/go-live/odometer-fix';
 import { startReadingsFixGoLive } from './modules/fleet/go-live/readings-fix';
 import { startDealershipBackfillGoLive } from './modules/fleet/go-live/dealership-backfill';
 import { startMaskOutcomesGoLive } from './modules/fleet/go-live/mask-outcomes';
+import { startFuelCardPinSealing } from './modules/fleet/fuel-cards/fuel-card-pin';
 import { startViolationNameDriverGrantsGoLive } from './modules/fleet/go-live/violation-name-driver-grants';
 import { startItAssetRestartGoLive } from './modules/it/go-live/asset-restart';
 import { startItConsumableTypesGoLive } from './modules/it/go-live/consumable-types';
@@ -103,6 +104,12 @@ const main = async (): Promise<void> => {
   // The stored go-live run reports, cleaned once: a full card number in an outcome becomes its
   // last four (`go-live:mask-outcomes:v1`, counts only; see the file). The api ONLY.
   startMaskOutcomesGoLive();
+  // Every fuel-card PIN still held in the clear, sealed and the clear one removed (DB-6; counts
+  // only — see the file). NOT a once-per-database step like its neighbours: EVERY BOOT, because a
+  // release rolled back to stores typed PINs in the clear again. NOT AWAITED: until a card is
+  // sealed its PIN is still read as it is. The api ONLY: it is the one process that opens PINs, so
+  // the seal is checked on the key ring that will open it.
+  startFuelCardPinSealing();
   // IT's stored go-live run reports, cleaned the same way: every phone, SIM serial and device serial
   // in an outcome becomes its last four (`go-live:it-mask-outcomes:v1`, counts only; see the file).
   // The api ONLY.
@@ -145,11 +152,12 @@ const main = async (): Promise<void> => {
 
   // From here every mongoose read this process sends stops at MONGO_QUERY_TIME_LIMIT_MS (30 s by
   // default; see `limitQueryTime`). The awaited boot above ran without it. NOT EVERYTHING ABOVE HAS
-  // FINISHED, though: the go-live steps started without being awaited may still be running, and
-  // their mongoose reads from this line on carry the ceiling too (each reads its collections once
-  // per database, under its lease). The audit index build and the gold integrity report, also
-  // still running, send native-driver calls, which the ceiling never reaches (the report's reads
-  // carry a limit of their own).
+  // FINISHED, though: the go-live steps and the fuel-card PIN sealing, started without being
+  // awaited, may still be running, and their mongoose reads from this line on carry the ceiling too
+  // (each step reads its collections once per database, under its lease; the sealing reads 200
+  // cards at a time). The audit index build and the gold integrity report, also still running, send
+  // native-driver calls, which the ceiling never reaches (the report's reads carry a limit of their
+  // own).
   limitQueryTime();
 
   const app = buildApp();

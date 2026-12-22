@@ -38,6 +38,7 @@ import { buildFleetCustodyFundRouter } from './custody/custody-fund.routes';
 import { buildFleetVehicleContractsRouter } from './vehicle-contracts/vehicle-contract.routes';
 import { receiptFileAuthorizer } from './receipts/receipt-files';
 import { fuelCardFileAuthorizer, fuelCardThumbFileAuthorizer } from './fuel-cards/fuel-card-files';
+import { rotateFuelCardPinKeys } from './fuel-cards/fuel-card-pin';
 import { noticeFileAuthorizer } from './notices/notice-files';
 import { dealershipFileAuthorizer } from './dealership/dealership-files';
 import { vehicleContractFileAuthorizer } from './vehicle-contracts/vehicle-contract-files';
@@ -693,6 +694,21 @@ export const fleetModule: ModuleManifest = {
       ownerService: 'fleet',
       handler: async () => {
         await maintenanceAlarmSweep();
+      },
+    },
+    {
+      // The fuel cards' share of the nightly re-wrap (DB-6, DEC-33): the documented key rotation
+      // drops the retired key once nothing is left on it, and a PIN still sealed under it would
+      // then not open. One run covers every card, deleted ones and kept PINs included.
+      key: 'fleet.rotateFuelCardPinKeys',
+      description:
+        'Re-wrap the fuel-card PINs still sealed under a retired key. Touches the data key only — no plaintext exists at any point.',
+      // Nightly, after the automation sweep (02:30), before the ATM (02:45), SMS key (02:50) and
+      // TOTP (02:55) ones.
+      cron: '40 2 * * *',
+      ownerService: 'fleet',
+      handler: async () => {
+        await rotateFuelCardPinKeys();
       },
     },
   ],

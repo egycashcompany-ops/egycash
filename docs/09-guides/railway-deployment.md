@@ -587,8 +587,9 @@ redeploy. The worker does not make this check.
 
 ```bash
 node apps/api/dist/secrets-at-rest.cli.js                     # dry run: counts only, writes nothing
-node apps/api/dist/secrets-at-rest.cli.js --report ids.json   # and the account ids to look at
+node apps/api/dist/secrets-at-rest.cli.js --report ids.json   # and the ids to look at
 node apps/api/dist/secrets-at-rest.cli.js --write             # app shell only: seal and repair
+node apps/api/dist/secrets-at-rest.cli.js --restore-kept-pin <card id>   # alone; see DB-6 below
 ```
 
 It does not boot the platform, so it runs on the app's and the worker's shells alike, with no other
@@ -600,13 +601,19 @@ variable to set (`HR_PROVISION_MISSING_LOGINS` stays as it is). It prints:
 - `secrets at rest: TOTP secrets`: `{ scanned, enabled, plaintextOnly, sealedOnly, both,
   bothMismatch, unopenable, enabledWithoutSecret, byKeyId }`, deleted accounts included.
   `unopenable` is counted on that service's own ring.
+- `secrets at rest: fuel-card PINs`: `{ scanned, withPin, plaintextOnly, sealedOnly, both,
+  bothMismatch, kept, unopenable, byKeyId }`, deleted cards included. `scanned` is every card,
+  `kept` the cards that hold a PIN they had before beside their own (below); `unopenable` and
+  `byKeyId` count the kept ones too.
 
 `--write` seals every plaintext-only secret with the boot's own step, then gives every account
 whose ref will not open, or opens to another secret, a new ref sealed from the plaintext. It then
-counts again, and exits 1 if anything failed. It seals under the shell's own active key, so it runs
+seals and clears every fuel-card PIN still in the clear, with the boot's own step again, counts
+both again, and exits 1 if anything failed. It seals under the shell's own active key, so it runs
 on the **app**'s shell, and it refuses before connecting when the store has no usable key.
-`--report` writes account ObjectIds only, grouped as `unopenable`, `mismatch` and
-`enabledWithoutSecret`, to a file that lasts as long as the shell's container.
+`--report` writes ObjectIds only — accounts grouped as `unopenable`, `mismatch` and
+`enabledWithoutSecret`, fuel cards as `unopenable` and `kept` — to a file that lasts as long as the
+shell's container.
 
 **After the deploy of DB-4 step 1**, on production:
 
@@ -636,7 +643,86 @@ also removes its passkeys and signs it out).
 **Rolling back.** Going back from step 1 to the release before it changes nothing for anybody: the
 plaintext is still written and read. Step 2, after a soak the owner decides, stops writing and
 reading it and removes it. From then on, **never redeploy anything older than step 1**: record step
-1's deployment id. Fuel-card PINs are sealed by a separate change (DB-6).
+1's deployment id.
+
+### The fuel-card PINs (DB-6)
+
+The release that seals them has no second copy: the api's first boot on it seals every PIN and
+clears the one in the clear, and that cannot be undone from the database. The keys are then the only
+way to read a PIN.
+
+**A deploy that fails its healthcheck may have sealed the PINs already:** the sealing starts before
+the app listens. The deployment that goes on serving then reads every sealed PIN as missing, though
+nobody rolled anything back. If the failed deployment's log has the sealing line below, or cards that
+had a PIN show none, treat the deployment still serving as one rolled back to («Rolling back», below)
+and get this release live again.
+
+**Before the deploy:**
+
+1. The key ring is escrowed: every key id in `PLATFORM_ENCRYPTION_KEYS`, with its value and its key
+   check, is kept somewhere the owner controls outside Railway
+   ([platform crypto](../02-architecture/platform-crypto.md), «Keep every key that was ever active»).
+2. The count, run on the **app**'s and the **worker**'s shells of the release before (it is there
+   since DB-4), shows the same `currentKeyId` and the same `check` for every key id. Otherwise
+   correct the worker's variables first: its nightly re-wrap would seal PINs the app cannot open.
+
+**After the deploy**, on production — counts and card ids only:
+
+1. The app's log has `fleet: fuel-card PINs held in the clear, sealed` with
+   `{ scanned, sealed, cleared, emptied, kept, raced, failed, keyId }`: `sealed` is the cards that
+   had a PIN, `kept` and `failed` are 0. It is not awaited, so it may follow `api listening`.
+   `failed` above 0 leaves those cards as they were, still readable; the next boot tries again.
+   `raced` above 0 is a card edited on the old deployment during the overlap: `--write`, or the next
+   boot, seals it. A later boot logs the line only when it found something.
+2. On the **app**'s shell, the fuel-card count reads `plaintextOnly` 0, `both` 0, `unopenable` 0 and
+   `kept` 0, with `sealedOnly` equal to `withPin` and every ref in `byKeyId` on the active key. A
+   card counted in `plaintextOnly` or `both` was edited on the old deployment during the overlap:
+   `--write` seals it. A card counted in `kept` had its PIN changed since the deploy (below).
+3. On the **worker**'s shell, the same command shows the same counts and the same key checks. An
+   `unopenable` there that the app does not show means the two rings differ.
+4. A holder of `fleetFuelCard.reveal` opens a card on «بطاقات الوقود» and sees its PIN.
+5. The next morning the worker's log has `fleet: fuel-card PIN key rotation pass` with
+   `rotated: 0, failed: 0`.
+
+**`kept`** counts the cards whose PIN was replaced by another since this release first sealed it: the
+one before stays on the card, sealed. A PIN changed on purpose is counted too and needs nothing. Two
+ways of replacing one do need a look, because an earlier release sees no PIN on a sealed card and
+asks for one on **any** edit, so what was typed may be anything:
+
+- **the card was edited on an earlier release** (a rollback, or the old deployment during the
+  overlap). What was typed is sealed as the card's PIN on this release's next boot, and a warning in
+  the app's log, `fleet: these fuel cards hold a PIN typed on an earlier release`, names the card
+  ids;
+- **a card list or an edit window loaded from the earlier release was saved on this one**, during the
+  overlap or after a return. No warning names it. The audit log does: after the deploy, and after
+  every return from a rollback, look at the fuel cards' edits since then that changed «كلمة السر».
+
+`--report` lists every card in `kept`. For each one that needs a look, somebody who has the card
+checks which PIN is right:
+
+- the one ECMS shows: nothing to do. The earlier one stays, sealed, and no screen shows it;
+- an earlier one: `--restore-kept-pin <card id>` on the **app**'s shell swaps the card's PIN and the
+  last one it had before. Run again, it brings back the one before that and, after the last of them,
+  the PIN it started from; with one kept, that is swapping them back. Reveal the PIN on «بطاقات
+  الوقود» after each run. It prints the card id and an outcome, never a PIN: `swapped`, or why
+  nothing was (`notFound`, `noKeptPin`, `heldInTheClear` — run `--write` first — `keptUnopenable`,
+  `raced`), and exits 1 then. It writes no audit entry, so note who ran it and why;
+- neither: type the right one on the card.
+
+**`unopenable` above 0** is a card with a PIN, its own or an earlier one, sealed on a key this ring
+does not have, or whose stored value was altered. Revealing it answers a server error, never an empty
+PIN. Put the key back if it is known, **before** anybody types a PIN on the card: typing one drops
+the values that do not open. Otherwise type the PIN again on the card.
+
+**Rolling back** to a release before this one locks nobody out, and no PIN is lost, but until this
+release is back:
+
+- every sealed PIN reads as missing: the card shows none, and there is nothing to reveal;
+- **every edit of a card asks for its PIN**, whatever is being edited. What is typed is stored in
+  the clear, and sealed when this release boots again (above). Once it is back, whoever has «بطاقات
+  الوقود» open reloads the page: a list loaded before goes on asking for PINs;
+- **do not run «تصحيح أرقام الكروت» there**: that release would move the numbers without their
+  sealed PINs.
 
 ## 5. Serving under a subpath — `https://egycash.com.eg/ecms`
 

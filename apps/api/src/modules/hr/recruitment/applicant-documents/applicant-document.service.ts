@@ -8,7 +8,9 @@ import { Types } from 'mongoose';
 import {
   APPLICANT_DOCUMENT_REVIEW_STATUSES,
   HrApplicantDocumentEvents,
+  NATIONAL_ID_CARD_AUTO_FIX_NOTE,
   nationalIdCardTag,
+  type NationalIdCardAutoFixDto,
   type NationalIdCardHistoryDto,
   type NationalIdCardSide,
   type ApplicantDocumentDto,
@@ -30,7 +32,7 @@ import {
   ValidationError,
 } from '../../../../shared/errors';
 import { type AuthContext } from '../../../../shared/types';
-import { applicantService } from '../applicants';
+import { applicantService, autoFixCardFile, queueCardAutoFix } from '../applicants';
 // I5 — what happens to a candidate's FILE belongs on the candidate's history, not only in the
 // audit trail: the audit answers «who touched this record», the timeline answers «what happened to
 // this person», and HR reading a file wants the second one.
@@ -62,7 +64,11 @@ const entityRef = (applicantId: string) => ({
   entityId: applicantId,
 });
 
-const CARD_SIDE_AR: Record<NationalIdCardSide, string> = { front: 'الوجه', back: 'الظهر', portrait: 'الصورة الشخصية' };
+const CARD_SIDE_AR: Record<NationalIdCardSide, string> = {
+  front: 'الوجه',
+  back: 'الظهر',
+  portrait: 'الصورة الشخصية',
+};
 
 const factsOf = (doc: ApplicantDocumentTypeDoc): DocumentTypeFacts => ({
   id: String(doc._id),
@@ -74,7 +80,10 @@ const factsOf = (doc: ApplicantDocumentTypeDoc): DocumentTypeFacts => ({
   active: doc.active,
 });
 
-const slotDto = (type: DocumentTypeFacts, name: ApplicantDocumentTypeDoc['name']): ApplicantDocumentSlotDto => ({
+const slotDto = (
+  type: DocumentTypeFacts,
+  name: ApplicantDocumentTypeDoc['name'],
+): ApplicantDocumentSlotDto => ({
   typeId: type.id,
   typeKey: type.key,
   typeName: name,
@@ -206,7 +215,11 @@ class ApplicantDocumentService {
     // them would put a document on their file that nobody asked for and nobody will review.
     if (target === undefined) {
       throw new ValidationError([
-        { field: 'typeId', code: 'INVALID', message: 'this document is not asked of this applicant' },
+        {
+          field: 'typeId',
+          code: 'INVALID',
+          message: 'this document is not asked of this applicant',
+        },
       ]);
     }
     const problem = licenseClassProblem(target.facts, meta.licenseClass);
@@ -230,7 +243,9 @@ class ApplicantDocumentService {
     );
     const existing = set.documents.find((doc) => String(doc.typeId) === meta.typeId) ?? null;
     if (existing !== null && !mayReplace(existing.status)) {
-      throw new BusinessRuleError('this document was already accepted and can no longer be replaced');
+      throw new BusinessRuleError(
+        'this document was already accepted and can no longer be replaced',
+      );
     }
 
     const categoryId = await resolveApplicantDocsCategoryId();
@@ -268,7 +283,8 @@ class ApplicantDocumentService {
       // Null means another request filled the slot between the read and this write. The rule is
       // "one document per slot", so the loser is told to try again rather than being handed a
       // second row that would make the slot ambiguous forever.
-      if (added === null) throw new ConflictError('this document was just uploaded — reload and replace it');
+      if (added === null)
+        throw new ConflictError('this document was just uploaded — reload and replace it');
       await auditService.record({
         entityRef: entityRef(applicantId),
         action: 'create',
@@ -425,15 +441,27 @@ class ApplicantDocumentService {
     const target = asked.find((entry) => entry.facts.id === typeId);
     if (target === undefined) {
       throw new ValidationError([
-        { field: 'typeId', code: 'INVALID', message: 'this document is not asked of this applicant' },
+        {
+          field: 'typeId',
+          code: 'INVALID',
+          message: 'this document is not asked of this applicant',
+        },
       ]);
     }
-    const set = await applicantDocumentRepository.ensureFor(applicantId, applicant.code, applicant.fullNameAr);
+    const set = await applicantDocumentRepository.ensureFor(
+      applicantId,
+      applicant.code,
+      applicant.fullNameAr,
+    );
     const existing = set.documents.find((doc) => String(doc.typeId) === typeId) ?? null;
     const licenseClass = licenseClassIn ?? existing?.licenseClass ?? undefined;
     if (licenseClassProblem(target.facts, licenseClass) !== null) {
       throw new ValidationError([
-        { field: 'licenseClass', code: 'INVALID', message: 'choose the licence class — first or second' },
+        {
+          field: 'licenseClass',
+          code: 'INVALID',
+          message: 'choose the licence class — first or second',
+        },
       ]);
     }
     const filing = hrFilingContext(ctx, applicantId);
@@ -475,7 +503,8 @@ class ApplicantDocumentService {
         uploadedAt: now,
         ...verdict,
       });
-      if (result === null) throw new ConflictError('this document was just uploaded — reload and replace it');
+      if (result === null)
+        throw new ConflictError('this document was just uploaded — reload and replace it');
       filed = { name: file.originalName, version: file.fileVersion };
     } else {
       const file = await fileService.replace(filing, String(existing.fileId), binary);
@@ -487,13 +516,20 @@ class ApplicantDocumentService {
         uploadedAt: now,
         ...verdict,
       });
-      if (result === null) throw new ConflictError('this document changed while you were uploading — reload it');
+      if (result === null)
+        throw new ConflictError('this document changed while you were uploading — reload it');
       filed = { name: file.originalName, version: file.fileVersion };
     }
     await auditService.record({
       entityRef: entityRef(applicantId),
       action: existing === null ? 'create' : 'update',
-      changes: [{ field: 'documentByHr', old: existing === null ? null : existing.typeKey, new: target.facts.key }],
+      changes: [
+        {
+          field: 'documentByHr',
+          old: existing === null ? null : existing.typeKey,
+          new: target.facts.key,
+        },
+      ],
     });
     await recruitmentTimelineService.recordFileEvent({
       applicantId,
@@ -515,7 +551,11 @@ class ApplicantDocumentService {
   }
 
   /** HR takes a paper out of the folder; the slot is empty again and the file goes to the bin. */
-  async staffRemove(ctx: AuthContext, applicantId: string, typeId: string): Promise<ApplicantDocumentSetDto> {
+  async staffRemove(
+    ctx: AuthContext,
+    applicantId: string,
+    typeId: string,
+  ): Promise<ApplicantDocumentSetDto> {
     const applicant = await applicantService.findByIdSystem(applicantId);
     if (applicant === null) throw new NotFoundError();
     const asked = await this.askedOf(applicant);
@@ -546,7 +586,12 @@ class ApplicantDocumentService {
 
   /**
    * HR swaps one side of the National-ID card for a clearer photo. The old image is kept as an
-   * earlier version of the same file; with no card on file yet, the photo is filed as that side.
+   * earlier version of the same file; with no card on file yet, the photo is filed as that side
+   * (the security check's «بيانات ناقصة» uploads a missing front this way).
+   *
+   * A front or a back is then cut out and stood upright in the background, as a card filed with a
+   * new applicant is; cutting a front also files the holder's portrait. A card the automatic cut
+   * already went over once is left as HR filed it.
    */
   async staffReplaceCard(
     ctx: AuthContext,
@@ -557,7 +602,15 @@ class ApplicantDocumentService {
     const applicant = await applicantService.findByIdSystem(applicantId);
     if (applicant === null) throw new NotFoundError();
     const found = await fileService.list(
-      { moduleId: 'hr', entityType: 'applicant', entityId: applicantId, tag: nationalIdCardTag(side), page: 1, pageSize: 1, sortDir: 'desc' },
+      {
+        moduleId: 'hr',
+        entityType: 'applicant',
+        entityId: applicantId,
+        tag: nationalIdCardTag(side),
+        page: 1,
+        pageSize: 1,
+        sortDir: 'desc',
+      },
       { scope: 'organization', userId: '', branchId: null, departmentId: null, sectionId: null },
     );
     const current = found.items[0];
@@ -576,7 +629,10 @@ class ApplicantDocumentService {
             },
             binary,
           )
-        : await fileService.replace(ctx, String(current._id), binary, { description: 'صورة جديدة (استبدال)' });
+        : await fileService.replace(ctx, String(current._id), binary, {
+            description: 'صورة جديدة (استبدال)',
+          });
+    if (side !== 'portrait') await queueCardAutoFix(String(file._id));
     await auditService.record({
       entityRef: { moduleId: 'hr', entityType: 'applicant', entityId: applicantId },
       action: 'update',
@@ -599,7 +655,15 @@ class ApplicantDocumentService {
   /** The current (latest) file of one card side, or null when none is filed. */
   private async currentCardFile(applicantId: string, side: NationalIdCardSide) {
     const found = await fileService.list(
-      { moduleId: 'hr', entityType: 'applicant', entityId: applicantId, tag: nationalIdCardTag(side), page: 1, pageSize: 1, sortDir: 'desc' },
+      {
+        moduleId: 'hr',
+        entityType: 'applicant',
+        entityId: applicantId,
+        tag: nationalIdCardTag(side),
+        page: 1,
+        pageSize: 1,
+        sortDir: 'desc',
+      },
       { scope: 'organization', userId: '', branchId: null, departmentId: null, sectionId: null },
     );
     return found.items[0] ?? null;
@@ -622,8 +686,48 @@ class ApplicantDocumentService {
     const current = await this.currentCardFile(applicantId, side);
     if (current === null) throw new NotFoundError('no card image is filed for this side');
     const file = await fileService.replace(ctx, String(current._id), binary, { description: note });
-    await this.recordCardChange(ctx, applicant, side, file.fileVersion, 'nationalIdCardEdited', note);
+    await this.recordCardChange(
+      ctx,
+      applicant,
+      side,
+      file.fileVersion,
+      'nationalIdCardEdited',
+      note,
+    );
     return this.cardHistory(ctx, applicantId, side);
+  }
+
+  /**
+   * HR's «fix automatically» on one card: found by its print, cut out whole and stood upright, filed
+   * as the card's next version (`autoFixCardFile`). Looks again even at a card that was tidied
+   * before — whoever pressed the button wants it looked at now. When the card is not found, or the
+   * reader does not answer, nothing changes and the outcome says so.
+   */
+  async autoFixCard(
+    ctx: AuthContext,
+    applicantId: string,
+    side: NationalIdCardSide,
+  ): Promise<NationalIdCardAutoFixDto> {
+    if (side === 'portrait') {
+      throw new ValidationError([
+        { field: 'side', code: 'INVALID', message: 'only a side of the card can be fixed' },
+      ]);
+    }
+    const applicant = await applicantService.findByIdSystem(applicantId);
+    if (applicant === null) throw new NotFoundError();
+    const current = await this.currentCardFile(applicantId, side);
+    if (current === null) throw new NotFoundError('no card image is filed for this side');
+    const result = await autoFixCardFile({
+      fileId: String(current._id),
+      actor: ctx,
+      skipIfDoneBefore: false,
+    });
+    return {
+      outcome: result.outcome,
+      shows: result.shows,
+      notWhole: result.notWhole,
+      history: await this.cardHistory(ctx, applicantId, side),
+    };
   }
 
   /** Bring an earlier version back as the current one — itself a new version, so nothing is lost. */
@@ -640,19 +744,35 @@ class ApplicantDocumentService {
     const versions = await fileService.listVersions(String(current._id), undefined, ctx);
     const target = versions.find((v) => String(v._id) === fileId);
     if (target === undefined) {
-      throw new ValidationError([{ field: 'fileId', code: 'INVALID', message: 'not a version of this card image' }]);
+      throw new ValidationError([
+        { field: 'fileId', code: 'INVALID', message: 'not a version of this card image' },
+      ]);
     }
     if (target.isLatest) return this.cardHistory(ctx, applicantId, side);
     const read = await fileService.readBuffer(ctx, fileId);
     const note =
-      target.fileVersion === 1 ? 'استعادة الصورة الأصلية' : `استعادة الإصدار ${String(target.fileVersion)}`;
+      target.fileVersion === 1
+        ? 'استعادة الصورة الأصلية'
+        : `استعادة الإصدار ${String(target.fileVersion)}`;
     const file = await fileService.replace(
       ctx,
       String(current._id),
-      { originalName: read.doc.originalName, mime: read.doc.mime, size: read.buffer.length, buffer: read.buffer },
+      {
+        originalName: read.doc.originalName,
+        mime: read.doc.mime,
+        size: read.buffer.length,
+        buffer: read.buffer,
+      },
       { description: note },
     );
-    await this.recordCardChange(ctx, applicant, side, file.fileVersion, 'nationalIdCardRestored', note);
+    await this.recordCardChange(
+      ctx,
+      applicant,
+      side,
+      file.fileVersion,
+      'nationalIdCardRestored',
+      note,
+    );
     return this.cardHistory(ctx, applicantId, side);
   }
 
@@ -666,7 +786,9 @@ class ApplicantDocumentService {
     if (current === null) return { side, versions: [] };
     const versions = await fileService.listVersions(String(current._id), undefined, ctx);
     const names = new Map<string, string | null>();
-    for (const id of new Set(versions.map((v) => (v.uploadedBy === null ? '' : String(v.uploadedBy))))) {
+    for (const id of new Set(
+      versions.map((v) => (v.uploadedBy === null ? '' : String(v.uploadedBy))),
+    )) {
       if (id === '') continue;
       const user = await userService.findByIdSystem(id).catch(() => null);
       names.set(
@@ -690,6 +812,7 @@ class ApplicantDocumentService {
             byUserId: by,
             byName: by === null ? null : (names.get(by) ?? null),
             at: v.uploadedAt.toISOString(),
+            automatic: v.fileVersion > 1 && v.description === NATIONAL_ID_CARD_AUTO_FIX_NOTE,
           };
         }),
     };

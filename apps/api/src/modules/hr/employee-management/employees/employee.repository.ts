@@ -40,6 +40,8 @@ export interface EmployeeListFilter {
   applicantId?: string | undefined;
   jobOfferId?: string | undefined;
   branchId?: readonly string[] | undefined;
+  /** «فرع التشغيل»: where the person works today — the appointment branch unless seconded. */
+  operatingBranchId?: readonly string[] | undefined;
   /** Lists, like `branchId`: a company-wide «الأمن» is one id per branch it exists in. */
   departmentId?: readonly string[] | undefined;
   sectionId?: readonly string[] | undefined;
@@ -468,6 +470,43 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
         },
         { $project: { _id: 0, jobTitleId: '$_id', departmentId: 1, sectionId: 1, employees: 1 } },
         { $sort: { employees: -1 } },
+      ])
+      .exec();
+  }
+
+  /**
+   * Every branch, department, section and job title that employed people hold together, once each,
+   * company-wide. Read off the same fields a status-officer group selects on (`members.ts`), so a
+   * job offered for a branch is one the group can reach there.
+   */
+  async jobHoldings(): Promise<
+    { branchId: unknown; departmentId: unknown; sectionId: unknown; jobTitleId: unknown }[]
+  > {
+    return this.model
+      .aggregate<{
+        branchId: unknown;
+        departmentId: unknown;
+        sectionId: unknown;
+        jobTitleId: unknown;
+      }>([
+        {
+          $match: {
+            isDeleted: false,
+            status: { $in: [...EMPLOYED_STATUSES] },
+            'employment.jobTitleId': { $ne: null },
+          },
+        },
+        {
+          $group: {
+            _id: {
+              branchId: '$branchId',
+              departmentId: '$departmentId',
+              sectionId: '$sectionId',
+              jobTitleId: '$employment.jobTitleId',
+            },
+          },
+        },
+        { $replaceRoot: { newRoot: '$_id' } },
       ])
       .exec();
   }
@@ -940,6 +979,10 @@ class EmployeeRepository extends BaseRepository<EmployeeDoc> {
     if (f.jobOfferId !== undefined) clauses.push({ jobOfferId: new Types.ObjectId(f.jobOfferId) });
     if (f.branchId !== undefined)
       clauses.push({ branchId: { $in: f.branchId.map((id) => new Types.ObjectId(id)) } });
+    if (f.operatingBranchId !== undefined)
+      clauses.push({
+        operatingBranchId: { $in: f.operatingBranchId.map((id) => new Types.ObjectId(id)) },
+      });
     if (f.departmentId !== undefined)
       clauses.push({ departmentId: { $in: f.departmentId.map((id) => new Types.ObjectId(id)) } });
     if (f.sectionId !== undefined)

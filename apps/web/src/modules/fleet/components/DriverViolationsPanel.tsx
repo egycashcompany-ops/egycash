@@ -11,7 +11,7 @@
 // One save, one request: `POST /violations/driver/batch` is a transaction, so a stack of tickets
 // is filed whole or not at all — five stored fines out of six is the outcome this shape exists to
 // make impossible.
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
   MAX_PAGE_SIZE,
   isUnknownFleetDriver,
@@ -48,6 +48,7 @@ import {
 } from '../api/fleet-queries';
 import { SideLayer } from '../../../shared/ui/SideLayer';
 import { MultiSelect } from '../../../shared/ui/MultiSelect';
+import { offeredViolationYears } from '../lib/violation-years';
 import { FilterBar } from '../../../shared/ui/FilterBar';
 import { sortQuery, writeSorts, type TableSort } from '../lib/table-sort';
 import { FilterField } from '../../../shared/ui/FilterField';
@@ -60,7 +61,7 @@ import { violationTypeColour } from '../lib/violation-type-colour';
 import { cn } from '../../../shared/lib/cn';
 import { VehicleCodeFilter } from './VehicleCodeFilter';
 import { VehicleCodeCombobox } from './VehicleCodeCombobox';
-import { DriverName, useEmployeeRecords } from './EmployeeName';
+import { DriverName, useFleetPeopleMap } from './EmployeeName';
 import { FromOldBookLegend, violationRowTone } from './ViolationRowTone';
 import { DateBox } from './DateBox';
 import { VehicleHoverCode } from './VehicleHoverCard';
@@ -75,21 +76,28 @@ import {
   type DriverEntryCard,
   type DriverEntryType,
 } from '../lib/driver-violation-entry';
-import { buildXlsxBook, signatureColumns, xlsxFilename, type XlsxCell } from '../lib/fleet-xlsx';
+import { buildXlsxBook, xlsxFilename } from '../lib/fleet-xlsx';
 import { useReportSignatories } from '../lib/use-report-signatories';
-import { printFleetReport, reportMoney, signatureRows } from '../lib/fleet-report-print';
 import {
-  driverSummaryLines,
-  outstandingTotal,
-  reportableFines,
-  type DriverSummaryLine,
+  openFleetReport,
+  printFleetReport,
+  type PendingFleetReport,
+} from '../lib/fleet-report-print';
+import {
+  driverReportBook,
+  driverReportPages,
+  type DriverReportContext,
 } from '../lib/driver-violations-sheet';
+import { pressDriverReport } from '../lib/driver-report-press';
+import { listViolations } from '../api/fleet-api';
 
 // The filter bar's rhythm, shared by all four fields — see `FilterField` for why the name sits
 // above the control and why every control is the same width.
 const TIGHT = 'tight' as const;
 /** `flex-1 basis-0` = an EQUAL share of the row; `min-w` keeps a field from collapsing past its name. */
 const CELL = 'flex-1 basis-0 min-w-[6rem]';
+/** «السنة»'s share — the same equal share, with a floor wide enough for two chosen years. */
+const YEAR_CELL = 'flex-1 basis-0 min-w-[10rem]';
 
 /**
  * One ENTRY field's share of the counting bar, and every one of the five gets the same.
@@ -109,8 +117,8 @@ export const DriverViolationsPanel = ({
   typeIds,
   amount,
   settled,
-  year = null,
-  onYearClear,
+  years = [],
+  onYearsChange,
   from = null,
   to = null,
   onPeriodClear,
@@ -144,12 +152,15 @@ export const DriverViolationsPanel = ({
   /** '' = both, 'true' = settled, 'false' = still outstanding. */
   settled: string;
   /**
-   * The drivers' fines of ONE year (`dyear`) — what a dashboard figure counted («على السائقين» of
-   * the Cairo year), so its link lists the same rows. This half's own narrowing, apart from the
-   * company half's years; shown as a chip and cleared with the others. `null` = every year.
+   * «السنة» on this half (`dyear`) — SEVERAL years, ORed, like the company half's picker:
+   * «عاوز فلتر السنه عند السواقيين كمان». This half's own narrowing, apart from the company half's
+   * years. A dashboard figure's link («على السائقين» of the Cairo year) arrives as one year in it, so
+   * its link lists the same rows. A fine counts in the year of its day, or the year whose statement
+   * it was carried onto — the server's rule, the one the company groups are summed by. EMPTY =
+   * every year.
    */
-  year?: number | null;
-  onYearClear?: () => void;
+  years?: readonly string[];
+  onYearsChange?: (next: string[]) => void;
   /**
    * The drivers' fines of a PERIOD by the fine's day (`dfrom` / `dto`, 'YYYY-MM-DD'): what a
    * dashboard figure counted («مخالفات السائقين في الفترة»), so its link lists the same rows — whole
@@ -206,9 +217,12 @@ export const DriverViolationsPanel = ({
     typeIds.length > 0 ||
     amount !== '' ||
     settled !== '' ||
-    year !== null ||
+    years.length > 0 ||
     from !== null ||
     to !== null;
+  // The same years the company half offers, newest first.
+  const thisYear = new Date().getFullYear();
+  const offeredYears = useMemo(() => offeredViolationYears(thisYear), [thisYear]);
   // The period chip's words: its days as the dashboard writes them («2026/11/01»), Latin digits.
   const slashed = (ymd: string): string => ymd.replace(/-/gu, '/');
   const periodWords =
@@ -361,7 +375,8 @@ export const DriverViolationsPanel = ({
         : { amount: amount.trim() }),
       ...(typeIds.length === 0 ? {} : { violationTypeId: typeIds.join(',') }),
       ...(settled === '' ? {} : { collected: settled === 'true' }),
-      ...(year === null ? {} : { year }),
+      // Several years, comma-joined — what the server's list parses (a lone year still works).
+      ...(years.length === 0 ? {} : { year: years.join(',') }),
       // The fine's day, whole days — the dashboard's period (the server reads the calendar days).
       ...(from === null ? {} : { from }),
       ...(to === null ? {} : { to }),
@@ -377,7 +392,8 @@ export const DriverViolationsPanel = ({
       typeIds,
       amount,
       settled,
-      year,
+      // The years as one string, not the array — a fresh array each render would rebuild the key.
+      years.join(','),
       from,
       to,
       writeSorts(sorts),
@@ -390,8 +406,16 @@ export const DriverViolationsPanel = ({
   // is reachable without «السابق / التالي» ever coming back.
   const rows = (list.data?.pages ?? []).flatMap((p) => p.items);
   // The counts come from the FIRST page's meta — `totalItems` is the size of the whole answer, not
-  // of the chunk, and every page repeats it; so does `outstandingAmount`, the footer's figure.
+  // of the chunk, and every page repeats it; so does `totalAmount`, the footer's figure.
   const meta: FleetViolationsListMeta | undefined = list.data?.pages[0]?.meta;
+  // THE FILTER AS ONE STRING, kept current in a ref: a press of «طباعة» / «Excel» that has to
+  // fetch the pages not loaded yet reads it at the press and again when they are in, and builds
+  // nothing if the reader changed the filter in between (`driver-report-press`).
+  const filterKey = JSON.stringify(params);
+  const filterKeyRef = useRef(filterKey);
+  useEffect(() => {
+    filterKeyRef.current = filterKey;
+  }, [filterKey]);
   const loadState = violationsLoadState(meta, rows.length);
   const collect = useSetViolationCollected();
 
@@ -649,153 +673,88 @@ export const DriverViolationsPanel = ({
   ];
 
   /**
-   * THE FORM'S OWN HEADINGS, word for word — «اسم السائـق» and «القيمة», not the board's «السائق»
-   * and «المبلغ». The screen names a column for somebody reading it live; the signed sheet names it
-   * the way the company's form does.
-   *
-   * And these are the columns the form HAS: «المحصل» is working state — whether the money is in —
-   * not a line on a document that goes into a binder.
-   */
-  const exportHeader = [
-    t('fleet.violations.report.date'),
-    t('fleet.violations.report.vehicleCode'),
-    t('fleet.violations.report.driverName'),
-    t('fleet.violations.report.type'),
-    t('fleet.violations.report.value'),
-  ];
-  /**
    * THE DRIVER'S NAME, not their id. The board draws it through `DriverName`, which resolves each
    * employee on its own; a document does not have that option, so the whole page is resolved at
-   * once. `useEmployeeRecords` shares the SAME cache keys those cells already filled, so this
-   * subscribes to requests the panel has paid for and sends nothing extra.
+   * once — from Fleet's WHOLE roster (`useFleetPeopleMap`), the one list those cells already read,
+   * so this sends nothing extra and names the fines the report fetched as well as those on screen.
    *
    * A row kept from the old book has no employee and carries the name as the book wrote it; the
    * fallback order here is the one `DriverName` itself uses, so the sheet and the screen agree.
    */
-  const people = useEmployeeRecords(
-    rows.map((row) => row.driverEmployeeId).filter((id): id is string => id !== null),
-  );
-  const driverOf = (row: FleetViolationDto): string =>
-    (row.driverEmployeeId === null ? undefined : people.get(row.driverEmployeeId)?.fullNameAr) ??
-    row.driverName ??
-    '';
-
-  const vehicleCodeOf = (row: FleetViolationDto): string =>
-    row.vehicleCode ?? (row.vehicleId === null ? '' : (codeOf.get(row.vehicleId) ?? ''));
-  const employeeCodeOf = (row: FleetViolationDto): string =>
-    row.driverEmployeeId === null ? '' : (people.get(row.driverEmployeeId)?.code ?? '');
-
-  // THE REPORT — printed and exported alike, «الاكسيل يبقى زى الطباعه». Two pages: every fine,
-  // then one line per driver. A fine naming nobody («مجهول») is on neither, and the total is what
-  // is still owed on the fines that ARE on it.
-  const report = (): {
-    fines: FleetViolationDto[];
-    lines: DriverSummaryLine[];
-    total: number;
-  } => {
-    const fines = reportableFines(rows);
-    return {
-      fines,
-      lines: driverSummaryLines({ rows: fines, driverOf, employeeCodeOf }),
-      total: outstandingTotal(fines),
-    };
-  };
-  /** Page 2's columns: the driver, their EMPLOYEE code, and what their fines come to. */
-  const summaryHeader = [
-    t('fleet.violations.report.driverName'),
-    t('fleet.violations.report.employeeCode'),
-    t('fleet.violations.report.grandTotal'),
-  ];
-
+  const people = useFleetPeopleMap();
   /**
-   * The same rows, TYPED — the amount is a number, so the column adds up in Excel. Exporting
-   * «200.00» as text hands the reader a column the spreadsheet will not sum, which is the one
-   * thing they opened it for.
+   * THE REPORT — printed and exported alike, «الاكسيل يبقى زى الطباعه», composed in
+   * `driver-violations-sheet` from EVERY fine the filter finds (`pressDriverReport`), not the pages
+   * loaded. «مجهول» is on neither page — «في الإكسيل والطباعة بس»: the screen still lists it — and
+   * the total is what the fines on it add up to, whatever «الحالة» says: «ما انا عاوز كل حاجه تظهر
+   * على حسب الفلاتر اللى انا عاملها».
    */
-  const sheetRows = (fines: readonly FleetViolationDto[]): XlsxCell[][] =>
-    fines.map((row) => [
-      row.date === null ? '' : row.date.slice(0, 10),
-      vehicleCodeOf(row),
-      driverOf(row),
-      typeName.get(row.violationTypeId) ?? '',
-      row.amount,
-    ]);
+  const context: DriverReportContext = {
+    t,
+    signatories,
+    driverOf: (row) =>
+      (row.driverEmployeeId === null ? undefined : people.get(row.driverEmployeeId)?.fullNameAr) ??
+      row.driverName ??
+      '',
+    employeeCodeOf: (row) =>
+      row.driverEmployeeId === null ? '' : (people.get(row.driverEmployeeId)?.code ?? ''),
+    vehicleCodeOf: (row) =>
+      row.vehicleCode ?? (row.vehicleId === null ? '' : (codeOf.get(row.vehicleId) ?? '')),
+    typeOf: (row) => typeName.get(row.violationTypeId) ?? '',
+  };
+
+  /*
+   * PREPARING — a press whose board is not whole fetches the rest first. Both buttons are busy
+   * meanwhile and a second press does nothing; the ref is what a second click in the same tick
+   * reads, the state what the buttons draw.
+   */
+  const [preparing, setPreparing] = useState(false);
+  const preparingRef = useRef(false);
+  /** The parts of a press that are the same for both buttons — see `driver-report-press`. */
+  const pressOf = {
+    pages: list.data?.pages ?? [],
+    // The board's own question, page by page — the params its pages were asked with.
+    fetchPage: (page: number) => listViolations({ ...params, page }),
+    filterKey: () => filterKeyRef.current,
+    busy: preparingRef,
+    onBusy: setPreparing,
+    onFailed: (error: unknown) => toast.error(errorMessage(error, locale)),
+    onFilterChanged: () => toast.error(t('fleet.violations.report.filterChanged')),
+  };
 
   const onExport = (): void => {
-    const { fines, lines, total } = report();
-    const trailer = (columns: number): string[][] =>
-      signatureRows(signatories, signatureColumns(columns), t('fleet.violations.report.signLine'));
-    const blob = buildXlsxBook([
-      {
-        name: t('fleet.violations.report.driverSheet'),
-        serialHeader: t('fleet.violations.report.serial'),
-        header: exportHeader,
-        rows: sheetRows(fines),
-        // «القيمة» — two decimals on the face of it, a number underneath.
-        moneyColumns: [4],
-        // THE SAME BLOCK THE PAGE CARRIES, inside the sheet — this is a document somebody
-        // prints and signs, not a dump of the table.
-        trailer: trailer(6),
-        // The total sits under «المبلغ», where the column it sums is.
-        totals: ['', '', t('fleet.violations.report.grandTotal'), '', total],
-      },
-      {
-        name: t('fleet.violations.report.driverSummarySheet'),
-        serialHeader: t('fleet.violations.report.serial'),
-        header: summaryHeader,
-        rows: lines.map((line) => [line.name, line.code, line.amount]),
-        moneyColumns: [2],
-        trailer: trailer(4),
-        totals: [t('fleet.violations.report.driversLine'), '', total],
-      },
-    ]);
-    saveBlob(
-      blob,
-      xlsxFilename(t('fleet.violations.report.driverSheet'), new Date().toISOString().slice(0, 10)),
-    );
+    void pressDriverReport({
+      ...pressOf,
+      deliver: (every) =>
+        saveBlob(
+          buildXlsxBook(driverReportBook(every, context)),
+          xlsxFilename(
+            t('fleet.violations.report.driverSheet'),
+            new Date().toISOString().slice(0, 10),
+          ),
+        ),
+    });
   };
   const onPrint = (): void => {
-    const { fines, lines, total } = report();
-    const page = {
-      title: t('fleet.violations.report.driverTitle'),
-      department: t('fleet.violations.report.department'),
-      // NO SUBTITLE — the sent form has none. See the company panel for the whole of it.
-      subtitle: '',
-      // The drivers' sheet carries its total INSIDE the table, on the last line — which is where
-      // the signed copies put it, and where the workbook puts it too.
-      totals: [],
-      totalRow: {
-        label: t('fleet.violations.report.driversLine'),
-        value: reportMoney(total),
+    void pressDriverReport<PendingFleetReport>({
+      ...pressOf,
+      // The tab first, inside the click, saying it is being prepared — only when there are pages
+      // to fetch; a whole board prints in one step, as it always did.
+      open: () => openFleetReport(t('fleet.violations.report.preparing')),
+      deliver: (every, tab) => {
+        if (tab !== undefined) {
+          tab.fill(driverReportPages(every, context));
+          return;
+        }
+        try {
+          printFleetReport(driverReportPages(every, context));
+        } catch {
+          toast.error(t('fleet.violations.popupBlocked'));
+        }
       },
-      signatories,
-      serialHeader: t('fleet.violations.report.serial'),
-      emptyLabel: t('fleet.violations.report.empty'),
-    };
-    try {
-      // «صورتين ينزلو مره واحده» — both pages in ONE document, so one click prints both and no
-      // second window is left for a popup blocker to eat.
-      printFleetReport([
-        {
-          ...page,
-          header: exportHeader,
-          rows: fines.map((row) => [
-            row.date === null ? '' : row.date.slice(0, 10),
-            vehicleCodeOf(row),
-            driverOf(row),
-            typeName.get(row.violationTypeId) ?? '',
-            reportMoney(row.amount),
-          ]),
-        },
-        {
-          ...page,
-          header: summaryHeader,
-          rows: lines.map((line) => [line.name, line.code, reportMoney(line.amount)]),
-        },
-      ]);
-    } catch {
-      toast.error(t('fleet.violations.popupBlocked'));
-    }
+      discard: (tab) => tab.close(),
+      onBlocked: () => toast.error(t('fleet.violations.popupBlocked')),
+    });
   };
 
   return (
@@ -816,13 +775,17 @@ export const DriverViolationsPanel = ({
       <div className="mb-3 flex items-start gap-3">
         {/* Listed LAST so an RTL row draws it on the LEFT — see the company panel for the note. */}
         <div className="order-last flex shrink-0 flex-col gap-1">
+          {/* BUSY WHILE A PRESS PREPARES — fetching the pages the board has not loaded. Both
+              buttons, because either press would build from the same fetch. */}
           <button
             type="button"
             data-print="driver"
             aria-label={t('common.print')}
             title={t('common.print')}
             onClick={onPrint}
-            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-slate-400 dark:hover:bg-slate-800"
+            disabled={preparing}
+            aria-busy={preparing}
+            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:cursor-wait disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800"
           >
             <PrinterIcon className="h-6 w-6" />
           </button>
@@ -832,7 +795,9 @@ export const DriverViolationsPanel = ({
             aria-label={t('fleet.violations.exportCsv')}
             title={t('fleet.violations.exportCsv')}
             onClick={onExport}
-            className="rounded-md p-1.5 text-emerald-600 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 dark:text-emerald-400 dark:hover:bg-emerald-950"
+            disabled={preparing}
+            aria-busy={preparing}
+            className="rounded-md p-1.5 text-emerald-600 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 disabled:cursor-wait disabled:opacity-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
           >
             <DownloadIcon className="h-6 w-6" />
           </button>
@@ -1143,9 +1108,11 @@ export const DriverViolationsPanel = ({
           `flex-1 basis-0` is what makes them equal: the share of the row a control gets no longer
           depends on how long its own words are. And with the question written above, each control
           only has to hold an ANSWER — «الكل», a code, a name — which is short. */}
+      {/* NOT `singleRow`: with «السنة» this half holds SIX filters, and once the two halves sit side
+          by side (2xl) a half is ~550-740px — six 6rem floors do not fit before ~1860px, and
+          `flex-nowrap` would push the row off the panel. Wrapping is free when they fit: every
+          field is `flex-1 basis-0`, so a line breaks only where the floors no longer fit. */}
       <FilterBar
-        singleRow
-        singleRowFrom={1280}
         trailing={
           <>
             {/* CLEARS this half's filters — it called `refetch()` before, which changed nothing a
@@ -1176,25 +1143,32 @@ export const DriverViolationsPanel = ({
           </>
         }
       >
-        {year !== null && (
-          <FilterField
-            label={t('fleet.violations.fields.year')}
-            active
-            className="shrink-0"
-            density={TIGHT}
-          >
-            <button
-              type="button"
-              data-driver-year={year}
-              onClick={onYearClear}
-              aria-label={`${t('common.remove')} ${t('fleet.violations.fields.year')} ${year}`}
-              className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-brand-300 bg-brand-50 px-2 text-sm font-medium tabular-nums text-brand-700 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:border-brand-800 dark:bg-brand-950 dark:text-brand-300 dark:hover:bg-brand-900"
-            >
-              {year}
-              <span aria-hidden="true">×</span>
-            </button>
-          </FilterField>
-        )}
+        {/* «السنة» — FIRST, as on the company half beside it: the two bars read the same way. Its
+            floor holds two chosen years («2025، 2026») rather than «…25»: the picked years are the
+            answer this box exists to show. */}
+        <FilterField
+          label={t('fleet.violations.fields.year')}
+          active={years.length > 0}
+          className={YEAR_CELL}
+          density={TIGHT}
+        >
+          <div data-driver-years={years.join(',')} className="w-full">
+            <MultiSelect
+              clearable
+              label={t('fleet.violations.fields.year')}
+              placeholder={t('common.filters.all')}
+              options={offeredYears.map((y) => ({ value: String(y), label: String(y) }))}
+              value={[...years]}
+              onChange={(next) => onYearsChange?.(next)}
+              showSelectedValues
+              chips
+              searchThreshold={0}
+              density={TIGHT}
+              fullWidth
+              className="w-full"
+            />
+          </div>
+        </FilterField>
         {(from !== null || to !== null) && (
           <FilterField
             label={t('fleet.violations.fields.period')}
@@ -1411,16 +1385,18 @@ export const DriverViolationsPanel = ({
                 <td className="px-3 py-2 text-sm text-slate-700 dark:text-slate-200">
                   {t('fleet.violations.lines.drivers')}
                 </td>
-                {/* WHAT IS STILL OWED over the WHOLE filter — every row it finds, all pages, from
-                    the server (`meta.outstandingAmount`, D03), never a sum of the rows loaded so
-                    far: past a hundred fines that sum was short of the dashboard's «قائمة على
-                    السائقين» that opens this list. A ticked fine is settled and leaves it; the
-                    rows themselves stay, because this board is where a clerk unticks a mistake. */}
+                {/* WHAT THE FILTER FINDS, ADDED UP — every row, all pages, from the server
+                    (`meta.totalAmount`), never a sum of the rows loaded so far: past a hundred
+                    fines that sum was short of the dashboard's «قائمة على السائقين» (D03). It
+                    follows the filter, «الحالة» included — «ما انا عاوز كل حاجه تظهر على حسب
+                    الفلاتر اللى انا عاملها»: «الكل» is collected + owed, «غير محصّل» what is owed
+                    (the dashboard's links ask that, so there it is still the dashboard's figure),
+                    «محصّل» what was collected. «مجهول» fines are in it — they are on the board. */}
                 <td
-                  data-driver-outstanding
+                  data-driver-total
                   className="px-3 py-2 text-end text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200"
                 >
-                  {formatMoney(meta.outstandingAmount, 'EGP', locale)}
+                  {formatMoney(meta.totalAmount, 'EGP', locale)}
                 </td>
               </tr>
             </tbody>

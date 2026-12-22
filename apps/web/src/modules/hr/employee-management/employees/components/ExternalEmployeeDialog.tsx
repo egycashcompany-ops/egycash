@@ -46,6 +46,7 @@ import {
   useLastExternalEmployeeCode,
   useRegisterEmployeeExternal,
 } from '../api/employee-queries';
+import { jobTitlesPlacedFirst } from '../lib/placement-filters';
 import { idsMatching } from '../lib/register-code';
 
 export const ExternalEmployeeDialog = ({
@@ -76,6 +77,13 @@ export const ExternalEmployeeDialog = ({
   const departments = departmentsQuery.data ?? [];
   const sections = sectionsQuery.data ?? [];
   const jobTitles = jobTitlesQuery.data ?? [];
+  // The jobs placed under the chosen department or section first, the rest after under their own
+  // heading — none hidden: where the structure puts a job does not gate a hire (ADR-038).
+  const placedFirst = jobTitlesPlacedFirst(
+    jobTitles,
+    departments.find((d) => d.id === departmentId),
+    sections.find((sec) => sec.id === sectionId),
+  );
   // The boxes commit ids and read as names; «…» while the catalog that names one is still loading.
   // What is typed is matched against the name alone (`idsMatching`).
   const [departmentTyped, setDepartmentTyped] = useState('');
@@ -267,8 +275,9 @@ export const ExternalEmployeeDialog = ({
           <Combobox
             id="external-job"
             value={jobTitleId}
-            options={idsMatching(jobTitles, jobTitleLabel, jobTitleTyped)}
+            options={idsMatching(placedFirst.jobs, jobTitleLabel, jobTitleTyped)}
             optionLabel={nameIn(jobTitles, jobTitleLabel)}
+            optionHeading={(id) => (placedFirst.others.has(id) ? t('employees.jobTitles.others') : undefined)}
             onSearch={setJobTitleTyped}
             onChange={(id) => {
               setJobTitleTyped('');

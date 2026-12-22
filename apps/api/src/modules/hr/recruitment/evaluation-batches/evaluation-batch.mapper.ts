@@ -22,17 +22,23 @@ import {
 
 /** Every part of the ZIP, or the single file of a package built before there were parts. */
 const archiveIds = (p: BatchPackage): string[] => {
-  if (p.archiveFileIds !== undefined && p.archiveFileIds.length > 0) return p.archiveFileIds.map(String);
+  if (p.archiveFileIds !== undefined && p.archiveFileIds.length > 0)
+    return p.archiveFileIds.map(String);
   return p.archiveFileId === null ? [] : [String(p.archiveFileId)];
 };
 
 export const packageDto = (p: BatchPackage): BatchPackageDto => ({
   status: p.status,
   listPdfFileId: p.listPdfFileId === null ? null : String(p.listPdfFileId),
+  cardsPdfFileId: p.cardsPdfFileId == null ? null : String(p.cardsPdfFileId),
   archiveFileId: p.archiveFileId === null ? null : String(p.archiveFileId),
   archiveFileIds: archiveIds(p),
   attachmentCount: p.attachmentCount,
-  omittedFiles: (p.omittedFiles ?? []).map(({ owner, fileName, reason }) => ({ owner, fileName, reason })),
+  omittedFiles: (p.omittedFiles ?? []).map(({ owner, fileName, reason }) => ({
+    owner,
+    fileName,
+    reason,
+  })),
   archiveFailed: p.archiveFailed ?? false,
   builtAt: p.builtAt === null ? null : p.builtAt.toISOString(),
   error: p.error,
@@ -68,11 +74,11 @@ const documentDto = (d: BatchDocument): BatchDocumentDto => ({
 
 const manualEntryDto = (e: BatchManualEntry): BatchManualEntryDto => ({
   id: String(e._id),
-  name: e.name,
+  name: e.name ?? '',
   position: e.position ?? null,
-  nationalIdMasked: maskNationalId(e.nationalId),
-  address: e.address,
-  motherName: e.motherName,
+  nationalIdMasked: maskNationalId(e.nationalId ?? ''),
+  address: e.address ?? '',
+  motherName: e.motherName ?? '',
   cardFileId: e.cardFileId == null ? null : String(e.cardFileId),
   addedBy: e.addedBy == null ? null : String(e.addedBy),
   addedAt: e.addedAt.toISOString(),

@@ -1111,7 +1111,8 @@ interface AdministrationPaperDto {                 // one per paper, e.g. Admini
 - **Snapshot.** When the document leaves draft, it snapshots the whole block into `signatories: SignatorySnap[]` (§2.1).
   Fleet custody memos do the same: "a snapshot taken at create, never refreshed" (`custody-memo.model.ts:48-49`).
 - **Decisions.** OD-59 decides who signs which paper, and also who maintains the names. Recommended default:
-  `setting.edit` on the generic screen (`settings.routes.ts:19-25`), as in Fleet, which needs no new key. The
+  `setting.edit` on the generic screen (`settings.routes.ts:19-25`), which needs no new key — as Fleet did until
+  2026-12-20, when its settings screen's own key took the save over (`fleet-module-design.md` rev 1.34). The
   alternative is a module key at organization scope through the module's own card
   (`atm/shared/settings-authority.ts:21-32`, `atm/branch-links/branch-links.service.ts:30-61`).
 - **Pins.** New settings move the pins in `settings-inventory.spec.ts:90-110` (64) and `SettingsPage.spec.tsx:280-284`

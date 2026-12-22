@@ -66,11 +66,43 @@ export interface RawOcrResult {
   unavailable?: true;
 }
 
+/**
+ * One card photo, tidied by the reader: the card alone, upright, cut out whole.
+ *
+ * `found` is the only outcome that carries a picture, and the only one anything is filed from:
+ * the card was found by its PRINTED DESIGN, which also says which way up it is. Found only by its
+ * edges, or not at all, the photo is left exactly as it came — the edge finder was what the owner
+ * called «not accurate at all», and a wrong cut is a loss nobody sees until the card is needed.
+ */
+export type CardCutResult =
+  | {
+      status: 'found';
+      /** The cut card, JPEG. */
+      image: Buffer;
+      /** The side the card's print says it shows. */
+      side: 'front' | 'back';
+      /** Clockwise turn the photo needed: 0, 90, 180 or 270. */
+      turned: number;
+      /** The card's corners in the photo, TL TR BR BL of the upright card, as shares of its size. */
+      corners: [number, number][];
+      /** Part of the card lies outside the photo. */
+      notWhole: boolean;
+      /** The holder's portrait cut from a front, JPEG — when the reader sent one. */
+      portrait?: Buffer;
+    }
+  | { status: 'notFound' }
+  | { status: 'unavailable' };
+
 export interface NationalIdOcrProvider {
   id: string;
   /** `available: false` short-circuits — no provider wired. */
   readonly available: boolean;
   extract(input: OcrInput): Promise<RawOcrResult>;
+  /**
+   * Optional: a provider that can tidy a card photo. Absent (the null stub, an older test double),
+   * nothing is ever cut — see `canCutNationalIdCards`.
+   */
+  cutCard?(image: Buffer, side: 'front' | 'back' | null): Promise<CardCutResult>;
 }
 
 /** The default until a real OCR capability is built: reports unavailable, extracts nothing. */
@@ -91,6 +123,22 @@ export const getNationalIdOcrProvider = (): NationalIdOcrProvider => provider;
 /** Test-only: restore the null stub between suites. */
 export const resetNationalIdOcrProvider = (): void => {
   provider = nullNationalIdOcrProvider;
+};
+
+/** Whether the wired reader can tidy card photos at all. */
+export const canCutNationalIdCards = (): boolean => {
+  const active = getNationalIdOcrProvider();
+  return active.available && active.cutCard !== undefined;
+};
+
+/** One card photo through the reader's cut. `unavailable` when no reader can do it. */
+export const cutNationalIdCard = async (
+  image: Buffer,
+  side: 'front' | 'back' | null,
+): Promise<CardCutResult> => {
+  const active = getNationalIdOcrProvider();
+  if (!active.available || active.cutCard === undefined) return { status: 'unavailable' };
+  return active.cutCard(image, side);
 };
 
 /**
@@ -124,8 +172,7 @@ export const extractNationalIdFields = async (input: OcrInput): Promise<OcrExtra
   // The provider reached nothing, so there is no verdict about these photographs to report. Said
   // as unavailability rather than as an empty reading: see `RawOcrResult.unavailable`.
   if (raw.unavailable === true) return noReading();
-  const parsed =
-    raw.nationalId !== undefined ? parseNationalId(raw.nationalId.value) : null;
+  const parsed = raw.nationalId !== undefined ? parseNationalId(raw.nationalId.value) : null;
   return {
     available: true,
     nationalId: raw.nationalId ?? null,

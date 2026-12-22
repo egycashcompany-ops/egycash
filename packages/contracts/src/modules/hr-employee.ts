@@ -656,6 +656,8 @@ export const ListEmployeesQuerySchema = PaginationQuerySchema.extend({
   applicantId: objectId().optional(),
   jobOfferId: objectId().optional(),
   branchId: listQuery(objectId()),
+  /** The operating branch («فرع التشغيل»), a list like `branchId`. */
+  operatingBranchId: listQuery(objectId()),
   /**
    * LISTS, like `branchId`. A department is one record per branch, so «الأمن» company-wide is
    * eight ids — the screen folds them to one name and sends all eight. A single id still parses as
@@ -851,10 +853,16 @@ export interface EmployeePlacementUnitDto {
  * was hard-deleted, or an employee with no section at all.
  */
 export interface EmployeePlacementDto {
+  /** The appointment branch («فرع التعيين») — `employment.branchId`. */
   branch: EmployeePlacementUnitDto | null;
   department: EmployeePlacementUnitDto | null;
   section: EmployeePlacementUnitDto | null;
   jobTitle: EmployeePlacementUnitDto | null;
+  /**
+   * The operating branch («فرع التشغيل»): where the employee works day to day. The same unit as
+   * `branch` unless they are seconded to another branch (operating-branch design §4).
+   */
+  operatingBranch: EmployeePlacementUnitDto | null;
 }
 
 /**
@@ -874,6 +882,8 @@ export interface MyEmployeeSummaryDto {
   jobTitle: LocalizedString | null;
   department: LocalizedString | null;
   branch: LocalizedString | null;
+  /** Where they work day to day — null unless it differs from `branch` (a secondment). */
+  operatingBranch: LocalizedString | null;
 }
 
 // ── The employee's personal photo ───────────────────────────────────────────
@@ -1133,6 +1143,11 @@ export const HrEmployeeEvents = {
   EmployeeStatusChanged: 'hr.employee.statusChanged',
   EmployeeActionApplied: 'hr.employee.actionApplied',
   EmployeeTransferred: 'hr.employee.transferred',
+  /**
+   * Where the employee works day to day changed: the «تغيير فرع التشغيل» action, or a transfer,
+   * rehire or roster import that moved the appointment branch and so ended a secondment.
+   */
+  EmployeeOperatingBranchChanged: 'hr.employee.operatingBranchChanged',
   EmployeeExited: 'hr.employee.exited',
   EmployeeRehired: 'hr.employee.rehired',
   /** C1-R: a login was linked to an employee — own-scope owner-field backfill hook. */
@@ -1211,6 +1226,18 @@ export const EmployeeExitedPayloadV1 = z.object({
   employeeId: objectId(),
   code: z.string(),
   exitType: EmployeeExitTypeSchema,
+  effectiveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date is YYYY-MM-DD'),
+});
+
+/**
+ * Emitted on the reliable tier AFTER the employee is saved, so a consumer that re-reads the
+ * employee sees the new operating branch. `effectiveDate` is the first day worked at `to`
+ * (date-only ISO); a back-dated change names a day in the past.
+ */
+export const EmployeeOperatingBranchChangedPayloadV1 = z.object({
+  employeeId: objectId(),
+  from: objectId(),
+  to: objectId(),
   effectiveDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date is YYYY-MM-DD'),
 });
 

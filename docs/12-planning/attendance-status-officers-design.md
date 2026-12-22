@@ -296,6 +296,7 @@ organization scope (§6):
 | `GET /officers?search=` | Searches serving employees (§0) company-wide by name or code, with a login or without one: employee id, code, name, job title (`jobTitle`, the organization catalogue's name; null when none is on file), whether the login linked to them is active (`hasActiveAccount`) and whether they are serving. The officers picker uses it; a group's `officers` carry the same facts. |
 | `GET /people?search=` | Searches active employee logins of serving employees (§0) by name or username: user id, name, username, job title (`jobTitle`, the title on the employee file the login is linked to; null when there is none) and whether the login is active. The managers picker uses it; a group's `managers` carry the same facts. |
 | `GET /employees?search=` | Searches employed staff company-wide by name or code: id, code, name and job title (`jobTitle`; null when none is on file). The include and exclude pickers use it; a group's `includeEmployees` and `excludeEmployees`, and the preview's sample, carry the same facts. The employee register's own search would need `employee.view` at the holder's own scope, which a holder of the settings key need not have. |
+| `GET /job-holdings` | Lists, once each, every branch, department, section and job title that employed people hold together, company-wide (`StatusOfficerJobHoldingDto`), read off the fields the membership query selects on. The settings page reads it with its other option lists, so a branch's job list in the editor includes the jobs held there (§4.9). |
 
 Every write is audited under entity `hr/attendanceStatusOfficerGroup` with a diff of the fields.
 
@@ -856,7 +857,17 @@ number after a colon agrees with nothing, in either language.
     الوظيفى لكل أسم بيظهر»: on a result as a second line under the name, on a chip after the name. A
     manager's is the one on the employee file their login is linked to;
   - the filter: branches, company departments and sections (one choice per company unit, as the
-    employees list shows them), job titles, and direct managers (the people picker);
+    employees list shows them), job titles, and direct managers (the people picker). Once branches
+    are chosen, the department, section and job lists offer only what those branches have — «كل حاجه
+    تكون موجوده للفرع المختار بس ولو حطيت اكتر من فرع تظهر اللي موجوده فالافرع دي بس» (owner,
+    2026-12-21): a department or section a chosen branch has a copy of; a job the org chart places
+    in a department or section the chosen branches have (ADR-038), or that somebody there holds
+    (`GET /job-holdings`), narrowed further by the chosen departments and sections, where a choice
+    with no job there leaves the level above to decide; until the holdings are read (or if the read
+    fails), the job list is narrowed as with no branch. With no branch chosen the lists are the whole
+    company's. A pick already made stays on its list, ticked, wherever it is, so it can be unticked:
+    dropping it would widen the group on save. What a department or section pick stores is
+    unchanged: every copy of it in the company (`apps/web/src/modules/hr/status-officers/lib/branch-lists.ts`);
   - the employees added by name and the employees excluded by name (the same search box over
     `GET /employees`, §4.1);
   - an active switch;

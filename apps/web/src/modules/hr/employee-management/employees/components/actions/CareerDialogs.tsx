@@ -22,6 +22,7 @@ import {
   useUser,
 } from '../../../../../organization/shared/references';
 import { useCompensationAction, useEmploymentAction } from '../../api/employee-queries';
+import { jobTitlesPlacedFirst } from '../../lib/placement-filters';
 import { ActionDialog, useActionCommonFields } from './ActionDialog';
 
 interface DialogProps {
@@ -117,6 +118,16 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
   // the one they hold, so it stays on the list, by the name their record carries, instead of the
   // list showing its first title as if it were theirs.
   const heldTitleRetired = !jobTitles.some((jt) => jt.id === employee.employment.jobTitleId);
+  // The jobs placed under the chosen department or section first, the rest after under their own
+  // heading — none hidden: where the structure puts a job does not gate a move (ADR-038).
+  const placedFirst = jobTitlesPlacedFirst(
+    jobTitles,
+    departments.find((d) => d.id === departmentId),
+    sections.find((sec) => sec.id === sectionId),
+  );
+  const seconded =
+    employee.placement.operatingBranch !== null &&
+    employee.placement.operatingBranch.id !== employee.employment.branchId;
 
   const submit = async (): Promise<void> => {
     const changedBranch = branchId !== employee.employment.branchId;
@@ -157,7 +168,14 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
       submitting={action.isPending}
       onSubmit={() => void submit()}
     >
-      <Field label={t('offers.form.branch')} required>
+      <Field
+        label={t('employees.columns.branch')}
+        required
+        // A seconded person's operating branch follows a new appointment branch (the API does it).
+        {...(seconded && branchId !== employee.employment.branchId
+          ? { warning: t('employees.actions.transfer.endsSecondment') }
+          : {})}
+      >
         <SearchableSelect
           value={branchId}
           onChange={(next) => {
@@ -167,7 +185,7 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
             setSectionId('');
           }}
           options={branches.map((b) => ({ value: b.id, label: localized(b.name, locale) }))}
-          ariaLabel={t('offers.form.branch')}
+          ariaLabel={t('employees.columns.branch')}
         />
       </Field>
       <Field label={t('offers.form.department')} required>
@@ -207,8 +225,9 @@ export const TransferDialog = ({ employee, open, onClose }: DialogProps): JSX.El
                   },
                 ]
               : []),
-            ...jobTitles.map((jt) => ({ value: jt.id, label: localized(jt.name, locale) })),
+            ...placedFirst.jobs.map((jt) => ({ value: jt.id, label: localized(jt.name, locale) })),
           ]}
+          optionHeading={(id) => (placedFirst.others.has(id) ? t('employees.jobTitles.others') : undefined)}
           ariaLabel={t('offers.form.jobTitle')}
         />
       </Field>
@@ -352,6 +371,96 @@ export const ManagerChangeDialog = ({ employee, open, onClose }: DialogProps): J
           </button>
         )}
       </div>
+      {fields}
+    </ActionDialog>
+  );
+};
+
+/** The picker's value for «the appointment branch» — never an id, so it cannot collide with one. */
+const SAME_AS_APPOINTMENT = 'appointment';
+
+/**
+ * «تغيير فرع التشغيل»: the branch the employee works at, apart from the one they are appointed to.
+ * The appointment branch, the code and the number stay; choosing the appointment branch again ends
+ * the secondment (the API takes null for it).
+ */
+export const OperatingBranchDialog = ({ employee, open, onClose }: DialogProps): JSX.Element | null => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const action = useEmploymentAction(employee.id);
+  const { effectiveDate, fields, common } = useActionCommonFields(employee.id);
+  const appointment = employee.employment.branchId;
+  const current = employee.placement.operatingBranch?.id ?? appointment;
+  const [choice, setChoice] = useState(current === appointment ? SAME_AS_APPOINTMENT : current);
+  const [reason, setReason] = useState('');
+  const { data: branches = [] } = useBranchOptions();
+  const appointmentName =
+    employee.placement.branch === null ? '—' : localized(employee.placement.branch.name, locale);
+  // A branch closed since the secondment began is still where the person works: it stays on the
+  // list by the name their record carries, as a retired job title does in the transfer.
+  const currentClosed = current !== appointment && !branches.some((b) => b.id === current);
+
+  const submit = async (): Promise<void> => {
+    const target = choice === SAME_AS_APPOINTMENT ? null : choice;
+    // Only today's branch is known here: a dated change is checked against its own day when it applies.
+    if (effectiveDate === '' && (target ?? appointment) === current) {
+      toast.error(t('employees.actions.operatingBranch.nothingChanged'));
+      return;
+    }
+    try {
+      await action.mutateAsync({
+        type: 'operatingBranchChange',
+        operatingBranchId: target,
+        ...(reason.trim() === '' ? {} : { reason: reason.trim() }),
+        version: employee.version,
+        ...common,
+      });
+      toast.success(t('employees.actions.done'));
+      onClose();
+    } catch {
+      // surfaced globally
+    }
+  };
+
+  return (
+    <ActionDialog
+      open={open}
+      onClose={onClose}
+      title={t('employees.actions.operatingBranch.title')}
+      overlap={{ employeeId: employee.id, type: 'operatingBranchChange' }}
+      description={t('employees.actions.operatingBranch.hint')}
+      submitting={action.isPending}
+      onSubmit={() => void submit()}
+    >
+      <Field label={t('employees.actions.operatingBranch.current')}>
+        <p className="text-sm text-slate-500">
+          {current === appointment || employee.placement.operatingBranch === null
+            ? t('employees.actions.operatingBranch.same', { branch: appointmentName })
+            : localized(employee.placement.operatingBranch.name, locale)}
+        </p>
+      </Field>
+      <Field label={t('employees.actions.operatingBranch.new')} required>
+        <SearchableSelect
+          value={choice}
+          onChange={setChoice}
+          options={[
+            {
+              value: SAME_AS_APPOINTMENT,
+              label: t('employees.actions.operatingBranch.same', { branch: appointmentName }),
+            },
+            ...(currentClosed && employee.placement.operatingBranch !== null
+              ? [{ value: current, label: localized(employee.placement.operatingBranch.name, locale) }]
+              : []),
+            ...branches
+              .filter((b) => b.id !== appointment)
+              .map((b) => ({ value: b.id, label: localized(b.name, locale) })),
+          ]}
+          ariaLabel={t('employees.actions.operatingBranch.new')}
+        />
+      </Field>
+      <Field label={t('employees.actions.reason')} hint={t('offers.form.optional')}>
+        <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+      </Field>
       {fields}
     </ActionDialog>
   );

@@ -25,6 +25,7 @@ import { logger } from '../../../../infrastructure/logging/logger';
 import { fileService } from '../../../../platform/files';
 import { type AuthContext } from '../../../../shared/types';
 import {
+  type CardCutResult,
   type NationalIdOcrProvider,
   type OcrInput,
   type RawOcrResult,
@@ -99,7 +100,8 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
 /** A sidecar image as a data URL, or undefined if it is not plainly a base64 JPEG of sane size. */
 const asJpegDataUrl = (value: unknown): string | undefined => {
-  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_IMAGE_BASE64) return undefined;
+  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_IMAGE_BASE64)
+    return undefined;
   if (!BASE64.test(value) || !value.startsWith('/9j/')) return undefined; // '/9j/' = a JPEG's first bytes
   return `data:image/jpeg;base64,${value}`;
 };
@@ -247,7 +249,10 @@ export class PaddleNationalIdOcrProvider implements NationalIdOcrProvider {
     this.timeoutMs = options.timeoutMs ?? 20_000;
     this.retries = options.retries ?? 1;
     const code = options.accessCode?.trim() ?? '';
-    this.headers = { 'Content-Type': 'application/json', ...(code === '' ? {} : { 'X-Access-Code': code }) };
+    this.headers = {
+      'Content-Type': 'application/json',
+      ...(code === '' ? {} : { 'X-Access-Code': code }),
+    };
   }
 
   /** The caller's context, set per request — see `extractNationalIdFields`. */
@@ -321,4 +326,126 @@ export class PaddleNationalIdOcrProvider implements NationalIdOcrProvider {
     }
     return { unavailable: true };
   }
+
+  /**
+   * One card photo through the sidecar's `/cut`. Only a card found by its printed design comes back
+   * as `found`; anything else — not found, found by its edges alone, or an answer that does not
+   * look right — is `notFound`, and the photo stays as it is. So is a photo the sidecar could not
+   * read at all (400, 413, 415, 422: broken, too large, not an image): that is about THIS photo, and
+   * must neither be retried as if the sidecar were down nor stop a run over every card. A sidecar
+   * that does not answer, refuses the access code, or is an older one with no `/cut` (404), is
+   * `unavailable`.
+   */
+  async cutCard(image: Buffer, side: 'front' | 'back' | null): Promise<CardCutResult> {
+    const body = JSON.stringify({
+      imageBase64: image.toString('base64'),
+      ...(side === null ? {} : { side }),
+      // The holder's portrait, cut from a front found by its print (where it is printed).
+      returnPortrait: true,
+    });
+    for (let attempt = 0; attempt <= this.retries; attempt += 1) {
+      try {
+        const response = await outboundFetch(`${this.baseUrl}/cut`, {
+          method: 'POST',
+          headers: this.headers,
+          body,
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
+        if (!response.ok) {
+          logger.warn(
+            { status: response.status },
+            'national-id card cut: the sidecar refused the request',
+          );
+          if (PHOTO_NOT_READ.has(response.status)) return { status: 'notFound' };
+          if (response.status < 500 || attempt === this.retries) return { status: 'unavailable' };
+        } else {
+          return sanitizeCut((await response.json()) as SidecarCut);
+        }
+      } catch (error) {
+        if (error instanceof OutboundBlockedError) return { status: 'unavailable' };
+        logger.warn({ err: error, attempt }, 'national-id card cut: the sidecar is unreachable');
+        if (attempt === this.retries) return { status: 'unavailable' };
+      }
+      await delay(250 * (attempt + 1));
+    }
+    return { status: 'unavailable' };
+  }
 }
+
+/** The sidecar's answers that mean «this photo could not be read», not «the sidecar is down». */
+const PHOTO_NOT_READ = new Set([400, 413, 415, 422]);
+
+/** What the sidecar answers on `/cut`. Untrusted, like every sidecar body. */
+interface SidecarCut {
+  action?: unknown;
+  side?: unknown;
+  turned?: unknown;
+  foundByDesign?: unknown;
+  notes?: unknown;
+  corners?: unknown;
+  imageBase64?: unknown;
+  portraitBase64?: unknown;
+}
+
+/** The portrait from a `/cut` answer, or undefined when it is missing or not plainly a JPEG. */
+const cutPortrait = (value: unknown): Buffer | undefined => {
+  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_IMAGE_BASE64)
+    return undefined;
+  if (!BASE64.test(value) || !value.startsWith('/9j/')) return undefined;
+  return Buffer.from(value, 'base64');
+};
+
+/**
+ * Largest cut the API will take back, in base64 characters: a little over the National-ID
+ * category's 10 MB, which the cut is filed under. A card cut from a phone photo is 1-3 MB.
+ */
+const MAX_CUT_BASE64 = 14_000_000;
+
+const isCorner = (value: unknown): value is [number, number] =>
+  Array.isArray(value) &&
+  value.length === 2 &&
+  value.every((n) => typeof n === 'number' && Number.isFinite(n));
+
+/** A `/cut` answer → what the API may file. Anything that does not look right files nothing. */
+const sanitizeCut = (payload: SidecarCut): CardCutResult => {
+  if (payload.foundByDesign !== true || payload.action !== 'cut') return { status: 'notFound' };
+  const side = payload.side === 'front' || payload.side === 'back' ? payload.side : null;
+  const turned =
+    typeof payload.turned === 'number' && [0, 90, 180, 270].includes(payload.turned)
+      ? payload.turned
+      : null;
+  const corners =
+    Array.isArray(payload.corners) &&
+    payload.corners.length === 4 &&
+    payload.corners.every(isCorner)
+      ? (payload.corners as [number, number][])
+      : null;
+  const encoded = payload.imageBase64;
+  const jpeg =
+    typeof encoded === 'string' &&
+    encoded.length <= MAX_CUT_BASE64 &&
+    encoded.startsWith('/9j/') &&
+    BASE64.test(encoded)
+      ? Buffer.from(encoded, 'base64')
+      : null;
+  if (side === null || turned === null || corners === null || jpeg === null || jpeg.length === 0) {
+    logger.warn(
+      'national-id card cut: the sidecar answered a found card in a shape the API does not take',
+    );
+    return { status: 'notFound' };
+  }
+  const notes = Array.isArray(payload.notes)
+    ? payload.notes.filter((n): n is string => typeof n === 'string')
+    : [];
+  // A portrait only ever from a front; one that does not look right is dropped, never the cut.
+  const portrait = side === 'front' ? cutPortrait(payload.portraitBase64) : undefined;
+  return {
+    status: 'found',
+    image: jpeg,
+    side,
+    turned,
+    corners,
+    notWhole: notes.includes('card-not-whole-in-photo'),
+    ...(portrait === undefined ? {} : { portrait }),
+  };
+};

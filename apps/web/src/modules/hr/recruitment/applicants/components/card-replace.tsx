@@ -24,11 +24,14 @@ export const ReplaceCardInput = ({
   side,
   trigger,
   onDone,
+  doneMessage,
 }: {
   applicantId: string;
   side: NationalIdCardSide;
   trigger: (pick: () => void, busy: boolean) => ReactNode;
   onDone?: () => void;
+  /** Said when it is saved, in place of «the old one is kept in the history» (a first card has none). */
+  doneMessage?: string;
 }): JSX.Element => {
   const t = useT();
   const qc = useQueryClient();
@@ -41,7 +44,7 @@ export const ReplaceCardInput = ({
     try {
       await staffReplaceCard(applicantId, side, file);
       await refreshCardQueries(qc, applicantId);
-      toast.success(t('applicants.idCard.replace.done'));
+      toast.success(doneMessage ?? t('applicants.idCard.replace.done'));
       onDone?.();
     } catch {
       toast.error(t('applicants.idCard.edit.failed'));

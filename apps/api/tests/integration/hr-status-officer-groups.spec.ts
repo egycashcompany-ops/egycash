@@ -23,6 +23,7 @@ import {
   platformPermissions,
   type StatusOfficerGroupDto,
   type StatusOfficerGroupPreviewDto,
+  type StatusOfficerJobHoldingDto,
   type StatusOfficerNamedEmployeeDto,
   type StatusOfficerOfficerDto,
   type StatusOfficerPersonDto,
@@ -404,6 +405,7 @@ describe('handing the settings key to HR’s attendance managers', () => {
     expect((await call('get', '/people', branchToken)).status).toBe(403);
     expect((await call('get', '/officers', branchToken)).status).toBe(403);
     expect((await call('get', '/employees', branchToken)).status).toBe(403);
+    expect((await call('get', '/job-holdings', branchToken)).status).toBe(403);
     expect(
       (
         await call('post', '/groups/preview', branchToken).send({
@@ -457,6 +459,43 @@ describe('the include and exclude pickers', () => {
     expect(await titleOf(retiredHolder)).toEqual({ ar: 'أمين مخزن', en: 'Storekeeper' });
     // A title the catalogue does not hold is none on file: null, not left out.
     expect(await titleOf(untitled)).toBeNull();
+  });
+});
+
+describe('where jobs are held', () => {
+  it('lists each branch, department, section and job employed people hold, once each', async () => {
+    // «كل حاجه تكون موجوده للفرع المختار بس»: the editor offers a branch the jobs held there too.
+    // A branch of its own, so no other test's count meets these people.
+    const created = await request(app)
+      .post('/api/v1/platform/branches')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ code: '83', name: { ar: 'فرع ج', en: 'Branch C' } });
+    expect(created.status).toBe(201);
+    const branchCId = (created.body as { data: { id: string } }).data.id;
+    const guard = await mkJobTitle({ ar: 'فرد أمن', en: 'Security guard' });
+    const first = await mkEmployee(branchCId);
+    const second = await mkEmployee(branchCId);
+    const left = await mkEmployee(branchCId, { exited: true });
+    for (const id of [first, second, left]) await holdTitle(id, guard);
+    const firstDoc = await EmployeeModel.findById(first).lean<{ departmentId: Types.ObjectId }>();
+    // The two employed sit in one department: one row for both.
+    await EmployeeModel.updateOne(
+      { _id: new Types.ObjectId(second) },
+      { $set: { departmentId: firstDoc?.departmentId } },
+    ).exec();
+
+    const res = await call('get', '/job-holdings', await login('so-hr-org@ecms.local'));
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const rows = (res.body as { data: StatusOfficerJobHoldingDto[] }).data;
+    // Nobody who has left: the third holder is not read.
+    expect(rows.filter((row) => row.jobTitleId === guard)).toEqual([
+      {
+        branchId: branchCId,
+        departmentId: String(firstDoc?.departmentId),
+        sectionId: null,
+        jobTitleId: guard,
+      },
+    ]);
   });
 });
 

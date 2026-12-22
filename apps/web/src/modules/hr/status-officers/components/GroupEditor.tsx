@@ -6,17 +6,22 @@
 // «الأمن» is eight rows in the database, one per site, and one choice here. Choosing it stores
 // every copy, and the server widens it again to a copy a site adds tomorrow.
 //
+// Once branches are chosen, the department, section and job lists offer only what those branches
+// have (`branch-lists.ts`); a pick already made stays in sight wherever it is.
+//
 // The preview answers the question the save cannot: who will this group actually reach? It asks
 // the server the same rule the officer's page will read, a moment after the draft stops changing.
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   STATUS_OFFICER_GROUP_LIMITS,
+  type JobTitleOptionDto,
   type Locale,
   type OrgUnitOptionDto,
   type PreviewStatusOfficerGroup,
   type StatusOfficerGroupDto,
   type StatusOfficerGroupFilter,
+  type StatusOfficerJobHoldingDto,
   type StatusOfficerNamedEmployeeDto,
   type StatusOfficerOfficerDto,
   type StatusOfficerPersonDto,
@@ -35,6 +40,7 @@ import {
   type UnitGroup,
 } from '../../employee-management/employees/lib/placement-filters';
 import { previewStatusOfficerGroup, statusOfficerKeys } from '../api/status-officer-api';
+import { departmentChoicesAt, jobTitlesAt, sectionChoicesAt } from '../lib/branch-lists';
 import { EmployeesPicker, OfficersPicker, PeoplePicker, personLabel } from './PeoplePicker';
 
 export interface GroupDraft {
@@ -98,7 +104,12 @@ export interface UnitOptions {
   branches: OrgUnitOptionDto[];
   departments: OrgUnitOptionDto[];
   sections: OrgUnitOptionDto[];
-  jobTitles: OrgUnitOptionDto[];
+  jobTitles: JobTitleOptionDto[];
+  /**
+   * Where employed people hold each job: a branch's jobs include the ones held there. `null` until
+   * read (loading, or the read failed): the job list is then not narrowed by branch.
+   */
+  jobHoldings: StatusOfficerJobHoldingDto[] | null;
 }
 
 /** The folded choices whose copies the stored ids name. */
@@ -142,6 +153,7 @@ export const GroupEditor = ({
   const set = <K extends keyof GroupDraft>(key: K, value: GroupDraft[K]): void =>
     onChange({ ...draft, [key]: value });
 
+  // What a pick STORES: every copy of it in the company, whichever branches are chosen.
   const departmentGroups = useMemo(
     () => departmentGroupsIn(options.departments, []),
     [options.departments],
@@ -153,6 +165,28 @@ export const GroupEditor = ({
     [options.sections, options.departments, departmentKeys.join('|')],
   );
   const sectionKeys = keysOf(sectionGroups, draft.sectionIds);
+  // What the lists OFFER: what the chosen branches have — everything with none chosen — and every
+  // pick already made. A group is a SAVED rule whose lists AND together: a change of branch,
+  // department or section never drops its jobs, as the table filters do — a pick dropped here would
+  // quietly widen the group on save.
+  const departmentChoices = departmentChoicesAt(
+    options.departments,
+    draft.branchIds,
+    departmentKeys,
+  );
+  const sectionChoices = sectionChoicesAt(
+    options.sections,
+    options.departments,
+    { branchIds: draft.branchIds, departmentKeys },
+    sectionKeys,
+  );
+  const jobTitles = jobTitlesAt(
+    options.jobTitles,
+    options,
+    options.jobHoldings,
+    { branchIds: draft.branchIds, departmentKeys, sectionKeys },
+    draft.jobTitleIds,
+  );
 
   const label = (unit: { name: OrgUnitOptionDto['name'] }): string => localized(unit.name, locale);
 
@@ -232,19 +266,19 @@ export const GroupEditor = ({
           />
           <MultiSelect
             label={t('hr.statusOfficers.filter.departments')}
-            options={departmentGroups.map((g) => ({ value: g.key, label: label(g) }))}
+            options={departmentChoices.map((g) => ({ value: g.key, label: label(g) }))}
             value={departmentKeys}
             onChange={setDepartments}
           />
           <MultiSelect
             label={t('hr.statusOfficers.filter.sections')}
-            options={sectionGroups.map((g) => ({ value: g.key, label: label(g) }))}
+            options={sectionChoices.map((g) => ({ value: g.key, label: label(g) }))}
             value={sectionKeys}
             onChange={(keys: string[]) => set('sectionIds', idsOf(sectionGroups, keys))}
           />
           <MultiSelect
             label={t('hr.statusOfficers.filter.jobTitles')}
-            options={options.jobTitles.map((u) => ({ value: u.id, label: label(u) }))}
+            options={jobTitles.map((u) => ({ value: u.id, label: label(u) }))}
             value={draft.jobTitleIds}
             onChange={(v: string[]) => set('jobTitleIds', v)}
           />

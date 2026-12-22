@@ -8,9 +8,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { type Express } from 'express';
 import {
   maskNationalId,
+  nationalIdCardTag,
   platformPermissions,
   SettingKeys,
   type BatchManualEntryActivityDto,
+  type BatchMissingCardsDto,
   type AuditAction,
   type ApplicantDto,
   type BatchCandidateDto,
@@ -38,6 +40,10 @@ import { generatedJpeg } from './helpers/generated-jpeg';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { fileService } from '../../src/platform/files';
 import { resolveNationalIdCardCategoryId } from '../../src/modules/hr/recruitment/applicants/national-id-card.files';
+import {
+  resetNationalIdOcrProvider,
+  setNationalIdOcrProvider,
+} from '../../src/modules/hr/recruitment/applicants/national-id-ocr';
 
 const PASSWORD = 'Str0ng#Pass!';
 let replSet: MongoMemoryReplSet | null = null;
@@ -91,7 +97,9 @@ const sourceId = async (): Promise<string> => {
     .get('/api/v1/hr/applicant-sources')
     .query({ pageSize: 50 })
     .set('Authorization', `Bearer ${adminToken}`);
-  const found = (res.body as { data: { id: string; key: string }[] }).data.find((s) => s.key === 'internalHr');
+  const found = (res.body as { data: { id: string; key: string }[] }).data.find(
+    (s) => s.key === 'internalHr',
+  );
   if (found === undefined) throw new Error('internalHr source not seeded');
   return found.id;
 };
@@ -111,7 +119,9 @@ const stageId = async (key: string): Promise<string> => {
     .get('/api/v1/hr/interview-stages')
     .query({ pageSize: 50 })
     .set('Authorization', `Bearer ${adminToken}`);
-  const found = (res.body as { data: { id: string; key: string }[] }).data.find((s) => s.key === key);
+  const found = (res.body as { data: { id: string; key: string }[] }).data.find(
+    (s) => s.key === key,
+  );
   if (found === undefined) throw new Error(`stage ${key} not seeded`);
   return found.id;
 };
@@ -239,14 +249,20 @@ beforeAll(async () => {
 
   // RW7 — a company doctor sees the medical phase only; the security batch must stay closed to them.
   const medicRole = await rbacService.createRole(
-    { name: { en: 'Doctor', ar: 'طبيب' }, permissionKeys: ['medicalCheck.view', 'medicalCheck.manage'] },
+    {
+      name: { en: 'Doctor', ar: 'طبيب' },
+      permissionKeys: ['medicalCheck.view', 'medicalCheck.manage'],
+    },
     adminId,
   );
   const medicId = await mkUser('doctor@ecms.local');
   await rbacService.ensureAssignment(medicId, String(medicRole._id), 'organization');
 
   const panelRole = await rbacService.createRole(
-    { name: { en: 'Interviewer', ar: 'مُحاور' }, permissionKeys: ['interview.view', 'interview.evaluate'] },
+    {
+      name: { en: 'Interviewer', ar: 'مُحاور' },
+      permissionKeys: ['interview.view', 'interview.evaluate'],
+    },
     adminId,
   );
   interviewerId = await mkUser('interviewer@ecms.local');
@@ -302,7 +318,9 @@ describe('batch candidates', () => {
       .get('/api/v1/hr/evaluation-batches/candidates')
       .query({ phaseId: phase.id })
       .set('Authorization', `Bearer ${adminToken}`);
-    expect((after.body.data as BatchCandidateDto[]).map((c) => c.applicantId)).not.toContain(applicant.id);
+    expect((after.body.data as BatchCandidateDto[]).map((c) => c.applicantId)).not.toContain(
+      applicant.id,
+    );
   });
 
   it('lists the newest applicant first, and only the days asked for', async () => {
@@ -329,8 +347,12 @@ describe('batch candidates', () => {
       createdTo: new Date(Date.now() + hour).toISOString(),
     });
     expect(now).toEqual(expect.arrayContaining([older.id, newer.id]));
-    expect(await candidates({ createdTo: new Date(Date.now() - 365 * 24 * hour).toISOString() })).not.toContain(newer.id);
-    expect(await candidates({ createdFrom: new Date(Date.now() + 24 * hour).toISOString() })).toEqual([]);
+    expect(
+      await candidates({ createdTo: new Date(Date.now() - 365 * 24 * hour).toISOString() }),
+    ).not.toContain(newer.id);
+    expect(
+      await candidates({ createdFrom: new Date(Date.now() + 24 * hour).toISOString() }),
+    ).toEqual([]);
   });
 
   it('refuses a phase the caller cannot manage (RW7)', async () => {
@@ -350,7 +372,13 @@ describe('drafting a batch', () => {
 
     expect(batch.code).toMatch(/^SEC-\d{4}-\d{6}$/);
     expect(batch.status).toBe('draft');
-    expect(batch.counts).toMatchObject({ total: 1, pending: 1, approved: 0, rejected: 0, voided: 0 });
+    expect(batch.counts).toMatchObject({
+      total: 1,
+      pending: 1,
+      approved: 0,
+      rejected: 0,
+      voided: 0,
+    });
     const item = batch.items[0]!;
     expect(item.applicantId).toBe(applicant.id);
     // I1 — the item drives the applicant's ordinary evaluation record, it does not replace it.
@@ -464,9 +492,39 @@ describe('issuing a batch', () => {
     // about the test's timing and not about the package. So wait for the batch to go quiet.
     const built = await settledPackage(issued.id);
     expect(built.package.status).toBe('ready');
-    // No CHROMIUM_PATH in CI: the ZIP still exists, the missing list.pdf is reported.
-    expect(built.package.archiveFileId).not.toBeNull();
+    // There is no ZIP any more (owner, 2026-12-17). No CHROMIUM_PATH in CI: the missing PDF is reported.
+    expect(built.package.archiveFileId).toBeNull();
+    expect(built.package.archiveFileIds).toEqual([]);
     if (built.package.listPdfFileId === null) expect(built.package.error).not.toBeNull();
+  });
+});
+
+// Owner, 2026-12-17: «if i edit the name of someone the name of tables still holding the previous name».
+describe("an applicant's name corrected on the file", () => {
+  it('reaches the open batch holding them, and leaves a closed one as it was printed', async () => {
+    const applicant = await readyApplicant();
+    const draft = await createBatch([applicant.id]);
+    const before = draft.items[0]!.applicantName;
+
+    const current = await request(app)
+      .get(`/api/v1/hr/applicants/${applicant.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    const renamed = await request(app)
+      .patch(`/api/v1/hr/applicants/${applicant.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        fullNameAr: 'محمد أحمد علي حسن',
+        version: (current.body.data as ApplicantDto).version,
+      });
+    expect(renamed.status, JSON.stringify(renamed.body)).toBe(200);
+
+    // The follow runs on the applicant's event; give it a moment to land.
+    let name = before;
+    for (let attempt = 0; attempt < 50 && name === before; attempt += 1) {
+      name = (await getBatch(draft.id)).items[0]!.applicantName;
+      if (name === before) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(name).toBe('محمد أحمد علي حسن');
   });
 });
 
@@ -519,7 +577,9 @@ describe("the security form's mother's name", () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ version: mutated<EvaluationBatchDto>(approved).version });
     expect(closed.status).toBe(200);
-    expect((await setMotherName(closed.body.data as EvaluationBatchDto, member.id, 'سعاد محمود')).status).toBe(422);
+    expect(
+      (await setMotherName(closed.body.data as EvaluationBatchDto, member.id, 'سعاد محمود')).status,
+    ).toBe(422);
   });
 
   it('fills a blank from the applicant at issue, and never replaces one typed on the record', async () => {
@@ -604,7 +664,9 @@ describe('returning results and deciding items (RW8c)', () => {
     expect(body.workflow.applicantId).toBe(applicant.id);
     expect(body.workflow.applicantStatus).toBe('new');
     expect(body.timeline.produced.map((e) => e.type)).toContain('evaluationDecided');
-    expect(counter(body.counters, `evaluation:${(await phaseByKey('securityCheck')).id}`)).toBeDefined();
+    expect(
+      counter(body.counters, `evaluation:${(await phaseByKey('securityCheck')).id}`),
+    ).toBeDefined();
 
     const evaluation = await request(app)
       .get(`/api/v1/hr/evaluations/${evaluationId}`)
@@ -685,8 +747,13 @@ describe('returning results and deciding items (RW8c)', () => {
     expect(result.failed).toBe(1);
     // I6/RW17 — the batch spans candidates, so it reports the entries it wrote and the counters
     // rather than a single workflow state.
-    expect(result.timeline.produced.map((e) => e.type)).toEqual(['evaluationDecided', 'evaluationDecided']);
-    expect(counter(result.counters, `evaluation:${(await phaseByKey('securityCheck')).id}`)).toBeDefined();
+    expect(result.timeline.produced.map((e) => e.type)).toEqual([
+      'evaluationDecided',
+      'evaluationDecided',
+    ]);
+    expect(
+      counter(result.counters, `evaluation:${(await phaseByKey('securityCheck')).id}`),
+    ).toBeDefined();
 
     expect((await getBatch(issued.id)).counts).toMatchObject({ approved: 2, pending: 0 });
   });
@@ -741,7 +808,9 @@ describe('closing and cancelling', () => {
       .get('/api/v1/hr/evaluation-batches/candidates')
       .query({ phaseId: phase.id })
       .set('Authorization', `Bearer ${adminToken}`);
-    expect((pool.body.data as BatchCandidateDto[]).map((c) => c.applicantId)).toContain(applicant.id);
+    expect((pool.body.data as BatchCandidateDto[]).map((c) => c.applicantId)).toContain(
+      applicant.id,
+    );
   });
 
   it('a closed batch can no longer be changed', async () => {
@@ -793,7 +862,9 @@ describe('batch list and access', () => {
       .query({ pageSize: 100 })
       .set('Authorization', `Bearer ${medicToken}`);
     expect(theirs.status).toBe(200);
-    expect((theirs.body.data as EvaluationBatchSummaryDto[]).map((b) => b.id)).not.toContain(batch.id);
+    expect((theirs.body.data as EvaluationBatchSummaryDto[]).map((b) => b.id)).not.toContain(
+      batch.id,
+    );
   });
 
   it('refuses a phase filter the caller cannot view', async () => {
@@ -957,19 +1028,34 @@ describe('a person added by hand to a security-check list', () => {
   let viewerToken = '';
   let viewerId = '';
 
-  const AUDIT_ACTS: AuditAction[] = ['batchManualEntryAdded', 'batchManualEntryRemoved', 'batchManualEntryCardViewed'];
+  const AUDIT_ACTS: AuditAction[] = [
+    'batchManualEntryAdded',
+    'batchManualEntryRemoved',
+    'batchManualEntryCardViewed',
+  ];
 
   beforeAll(async () => {
     const role = async (en: string, permissionKeys: string[], email: string): Promise<string> => {
-      const created = await rbacService.createRole({ name: { en, ar: en }, permissionKeys }, adminId);
+      const created = await rbacService.createRole(
+        { name: { en, ar: en }, permissionKeys },
+        adminId,
+      );
       const userId = await mkUser(email);
       await rbacService.ensureAssignment(userId, String(created._id), 'organization');
       return userId;
     };
     const manage = ['securityCheck.view', 'securityCheck.manageBatch', 'applicant.view'];
     await role('Security officer', manage, 'officer@ecms.local');
-    keeperId = await role('List keeper', [...manage, 'securityCheck.addToList'], 'keeper@ecms.local');
-    viewerId = await role('Card viewer', ['securityCheck.view', 'securityCheck.viewIdCard'], 'viewer@ecms.local');
+    keeperId = await role(
+      'List keeper',
+      [...manage, 'securityCheck.addToList'],
+      'keeper@ecms.local',
+    );
+    viewerId = await role(
+      'Card viewer',
+      ['securityCheck.view', 'securityCheck.viewIdCard'],
+      'viewer@ecms.local',
+    );
     officerToken = await login('officer@ecms.local');
     keeperToken = await login('keeper@ecms.local');
     viewerToken = await login('viewer@ecms.local');
@@ -997,7 +1083,9 @@ describe('a person added by hand to a security-check list', () => {
       .send({ version: batch.version });
 
   const openCard = (fileId: string, token: string) =>
-    request(app).get(`/api/v1/hr/recruitment-files/${fileId}/content`).set('Authorization', `Bearer ${token}`);
+    request(app)
+      .get(`/api/v1/hr/recruitment-files/${fileId}/content`)
+      .set('Authorization', `Bearer ${token}`);
 
   /** The batch's list acts in the trail, waiting a moment for the audit write to land. */
   const listAudit = async (batchId: string, count: number) => {
@@ -1019,6 +1107,114 @@ describe('a person added by hand to a security-check list', () => {
 
   const fieldOf = (row: { changes: { field: string; new: unknown }[] }, field: string): unknown =>
     row.changes.find((c) => c.field === field)?.new;
+
+  // Owner, 2026-12-17: «put the correction for the photo beside this national id card uploading».
+  it('corrects a picked card photo through the reader and saves nothing', async () => {
+    const batch = await createBatch([(await readyApplicant()).id], 'كشف يدوي — تصحيح الصورة');
+    const cutPhoto = (answer: 'found' | 'notFound' | 'unavailable') =>
+      request(app)
+        .post(`/api/v1/hr/evaluation-batches/${batch.id}/manual-entries/card-cut`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .attach('file', generatedJpeg(1600, 1000, `cut-${answer}`), {
+          filename: 'card.jpg',
+          contentType: 'image/jpeg',
+        });
+
+    // No reader wired: said so, never an error.
+    const none = await cutPhoto('unavailable');
+    expect(none.status, JSON.stringify(none.body)).toBe(200);
+    expect(none.body.data).toEqual({ status: 'unavailable' });
+
+    const corrected = Buffer.from('corrected-card-jpeg');
+    let found = true;
+    setNationalIdOcrProvider({
+      id: 'fake-reader',
+      available: true,
+      extract: () => Promise.resolve({}),
+      cutCard: () =>
+        Promise.resolve(
+          found
+            ? { status: 'found', image: corrected, side: 'front', turned: 90, corners: [[0, 0], [1, 0], [1, 1], [0, 1]], notWhole: false }
+            : { status: 'notFound' },
+        ),
+    });
+    try {
+      const res = await cutPhoto('found');
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.data).toMatchObject({ status: 'found', side: 'front', notWhole: false });
+      expect(Buffer.from(res.body.data.imageBase64 as string, 'base64').equals(corrected)).toBe(true);
+      found = false;
+      expect((await cutPhoto('notFound')).body.data).toEqual({ status: 'notFound' });
+    } finally {
+      resetNationalIdOcrProvider();
+    }
+    // Nothing was added to the list.
+    expect((await getBatch(batch.id)).manualEntries).toHaveLength(0);
+  });
+
+  // Owner, 2026-12-17: «i dont need anything is must … he can put the data or not».
+  it('takes a person with only a name — every other field optional — but not an empty row', async () => {
+    const batch = await createBatch([(await readyApplicant()).id], 'كشف يدوي — اختياري');
+    const onlyName = await request(app)
+      .post(`/api/v1/hr/evaluation-batches/${batch.id}/manual-entries`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .field('name', 'اسم فقط')
+      .field('nationalId', '')
+      .field('version', String(batch.version));
+    expect(onlyName.status, JSON.stringify(onlyName.body)).toBe(201);
+    const [entry] = (onlyName.body.data as EvaluationBatchDto).manualEntries;
+    expect(entry).toMatchObject({
+      name: 'اسم فقط',
+      position: null,
+      nationalIdMasked: '',
+      address: '',
+      motherName: '',
+      cardFileId: null,
+    });
+
+    const after = onlyName.body.data as EvaluationBatchDto;
+    const empty = await request(app)
+      .post(`/api/v1/hr/evaluation-batches/${batch.id}/manual-entries`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .field('version', String(after.version));
+    expect(empty.status, JSON.stringify(empty.body)).toBe(400);
+    expect((await getBatch(batch.id)).manualEntries).toHaveLength(1);
+  });
+
+  // Owner, 2026-12-17: «a super admin only could bring it back from صادرة … not appearing to any hr».
+  it('returns an issued batch to draft for the Super Admin only, and never once a decision is in', async () => {
+    const reopen = (batch: EvaluationBatchDto, token: string) =>
+      request(app)
+        .post(`/api/v1/hr/evaluation-batches/${batch.id}/reopen`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ version: batch.version });
+
+    const [first, second] = [await readyApplicant(), await readyApplicant()];
+    const draft = await createBatch([first.id, second.id], 'كشف — إرجاع إلى مسودة');
+    expect((await reopen(draft, adminToken)).status).toBe(422);
+
+    const issued = await issue(draft);
+    // Whoever manages the batch is not enough.
+    expect((await reopen(issued, officerToken)).status).toBe(403);
+    expect((await getBatch(issued.id)).status).toBe('issued');
+
+    const back = await reopen(issued, adminToken);
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    const reopened = back.body.data as EvaluationBatchDto;
+    expect(reopened).toMatchObject({ status: 'draft', issuedAt: null, sentAt: null });
+    expect(reopened.items).toHaveLength(2);
+
+    // Issued again, and a member decided: the results came back against THIS issue.
+    const again = await issue(reopened);
+    const decided = await request(app)
+      .patch(`/api/v1/hr/evaluation-batches/${again.id}/items/${first.id}/decision`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ result: 'approved', version: again.version });
+    expect(decided.status).toBe(200);
+    const refused = await reopen(mutated<EvaluationBatchDto>(decided), adminToken);
+    expect(refused.status, JSON.stringify(refused.body)).toBe(422);
+    expect((await getBatch(again.id)).status).toBe('issued');
+  });
 
   it('refuses adding or removing without securityCheck.addToList, even to whoever manages the batch (403)', async () => {
     const batch = await createBatch([(await readyApplicant()).id], 'كشف يدوي — بلا صلاحية');
@@ -1052,7 +1248,10 @@ describe('a person added by hand to a security-check list', () => {
     expect(added.status, JSON.stringify(added.body)).toBe(201);
     const withEntry = added.body.data as EvaluationBatchDto;
     const [entry] = withEntry.manualEntries;
-    expect(entry).toMatchObject({ name: 'محمود سيد أحمد علي', nationalIdMasked: maskNationalId(nationalId) });
+    expect(entry).toMatchObject({
+      name: 'محمود سيد أحمد علي',
+      nationalIdMasked: maskNationalId(nationalId),
+    });
     expect(entry?.cardFileId).not.toBeNull();
 
     const removed = await remove(withEntry, entry?.id ?? '', keeperToken);
@@ -1060,7 +1259,10 @@ describe('a person added by hand to a security-check list', () => {
     expect((removed.body.data as EvaluationBatchDto).manualEntries).toEqual([]);
 
     const rows = await listAudit(batch.id, 2);
-    expect(rows.map((row) => row.action)).toEqual(['batchManualEntryAdded', 'batchManualEntryRemoved']);
+    expect(rows.map((row) => row.action)).toEqual([
+      'batchManualEntryAdded',
+      'batchManualEntryRemoved',
+    ]);
     for (const row of rows) {
       expect(fieldOf(row, 'batchCode')).toBe(batch.code);
       expect(fieldOf(row, 'entryId')).toBe(entry?.id);
@@ -1079,7 +1281,10 @@ describe('a person added by hand to a security-check list', () => {
     expect(activity.status, JSON.stringify(activity.body)).toBe(200);
     const acts = activity.body.data as BatchManualEntryActivityDto[];
     expect(acts.map((a) => a.act)).toEqual(['removed', 'added']);
-    expect(acts[0]).toMatchObject({ entryId: entry?.id, nationalIdMasked: maskNationalId(nationalId) });
+    expect(acts[0]).toMatchObject({
+      entryId: entry?.id,
+      nationalIdMasked: maskNationalId(nationalId),
+    });
     expect(JSON.stringify(acts)).not.toContain(nationalId);
   });
 
@@ -1121,7 +1326,12 @@ describe('a person added by hand to a security-check list', () => {
         visibility: 'private',
         tags: [],
       },
-      { originalName: 'front.jpg', mime: 'image/jpeg', size: 64, buffer: generatedJpeg(1600, 1000, 'applicant') },
+      {
+        originalName: 'front.jpg',
+        mime: 'image/jpeg',
+        size: 64,
+        buffer: generatedJpeg(1600, 1000, 'applicant'),
+      },
     );
     expect((await openCard(String(applicantCard._id), officerToken)).status).toBe(200);
 
@@ -1143,3 +1353,80 @@ describe('a person added by hand to a security-check list', () => {
   });
 });
 
+describe('«بيانات ناقصة» names the members with no ID card on file', () => {
+  const missing = (batchId: string, token = adminToken) =>
+    request(app)
+      .get(`/api/v1/hr/evaluation-batches/${batchId}/missing-cards`)
+      .set('Authorization', `Bearer ${token}`);
+
+  /** A made-up card image filed on the applicant, as the folder files one. */
+  const fileCard = async (applicantId: string, tags: string[]): Promise<void> => {
+    const ctx: AuthContext = {
+      userId: adminId,
+      sessionId: 'seed',
+      branchId: null,
+      departmentId: null,
+      sectionId: null,
+      locale: 'en',
+      permissions: { 'file.create': 'organization' },
+      permissionVersion: 1,
+      isPrivileged: true,
+    };
+    await fileService.upload(
+      ctx,
+      {
+        moduleId: 'hr',
+        entityType: 'applicant',
+        entityId: applicantId,
+        categoryId: await resolveNationalIdCardCategoryId(),
+        displayName: 'made-up card',
+        visibility: 'private',
+        tags,
+      },
+      {
+        originalName: 'card.jpg',
+        mime: 'image/jpeg',
+        size: 64,
+        buffer: generatedJpeg(1600, 1000, `card-${applicantId}`),
+      },
+    );
+  };
+
+  it('lists who has no card front — a back alone is not one — and drops them once one is filed', async () => {
+    const tagged = await readyApplicant();
+    const filedBeforeSides = await readyApplicant();
+    const backOnly = await readyApplicant();
+    const nothing = await readyApplicant();
+    await fileCard(tagged.id, [nationalIdCardTag('front')]);
+    // Filed before the two sides were told apart: an untagged image in the ID-card category.
+    await fileCard(filedBeforeSides.id, []);
+    await fileCard(backOnly.id, [nationalIdCardTag('back')]);
+    const batch = await createBatch([tagged.id, filedBeforeSides.id, backOnly.id, nothing.id]);
+
+    const first = await missing(batch.id);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect([...(first.body.data as BatchMissingCardsDto).applicantIds].sort()).toEqual(
+      [backOnly.id, nothing.id].sort(),
+    );
+
+    await fileCard(nothing.id, [nationalIdCardTag('front')]);
+    const after = await missing(batch.id);
+    expect((after.body.data as BatchMissingCardsDto).applicantIds).toEqual([backOnly.id]);
+  });
+
+  it('leaves out a member taken off the batch, and answers only whoever may see it', async () => {
+    const kept = await readyApplicant();
+    const voided = await readyApplicant();
+    const issued = await issue(await createBatch([kept.id, voided.id]));
+    const off = await request(app)
+      .post(`/api/v1/hr/evaluation-batches/${issued.id}/items/${voided.id}/void`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ reason: 'سُحب من الكشف', version: issued.version });
+    expect(off.status, JSON.stringify(off.body)).toBe(200);
+
+    expect(((await missing(issued.id)).body.data as BatchMissingCardsDto).applicantIds).toEqual([
+      kept.id,
+    ]);
+    expect([403, 404]).toContain((await missing(issued.id, medicToken)).status);
+  });
+});

@@ -176,6 +176,8 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   'hr.notificationRule': { permission: 'notificationRule.view' },
   'hr.applicant': { permission: 'applicant.view' },
   'hr.applicantSource': { permission: 'applicantSource.manage' },
+  // The old applicants' sheet landing: every list that marks «applied before» may change.
+  'hr.pastApplication': { permission: 'applicant.view' },
   'hr.recruitmentForm': { permission: 'recruitmentForm.manage' },
   'hr.screening': { permission: 'screening.view' },
   'hr.interview': { permission: 'interview.view' },
@@ -402,6 +404,11 @@ export const REALTIME_EXCLUDED_ENTITIES: Readonly<Record<string, string>> = {
     'a scratch pre-applicant scan — no screen lists one, and the images reach a screen as copies under the applicant’s own topic',
   // An export is an artifact, not a record with a list screen to refresh.
   'hr.applicantExport': 'export artifact — no screen lists exports',
+  // «Fix every ID card photo»: one run at a time, whose window asks for its progress every few
+  // seconds while it is open. No screen lists runs, and the cards it cuts reach their screens
+  // under the applicant's own topic.
+  'hr.cardAutoFixRun':
+    'progress is polled by its own window — no screen lists runs, and each cut card refreshes under the applicant’s own topic',
   // AT-D1 ships the device registry as an API with no screen; the surface it belongs on is the
   // device HEALTH screen, and health is AT-D4. It will leave this map in the change that builds
   // that screen — the same discipline the page registry applies to its own two keys, and never

@@ -28,7 +28,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { BATCH_PACKAGE_OMISSIONS, type BatchPackageDto } from '@ecms/contracts';
+import { type BatchPackageDto } from '@ecms/contracts';
 import { translate } from '../../../../platform/localization/i18n';
 import { packageFiles } from './lib/package-files';
 
@@ -49,11 +49,14 @@ const fn = (name: string): string => {
   return end === -1 ? rest : rest.slice(0, end);
 };
 
-const withPackage = (over: Partial<BatchPackageDto>): { code: string; package: BatchPackageDto } => ({
+const withPackage = (
+  over: Partial<BatchPackageDto>,
+): { code: string; package: BatchPackageDto } => ({
   code: 'SEC-2026-000007',
   package: {
     status: 'ready',
     listPdfFileId: null,
+    cardsPdfFileId: null,
     archiveFileId: null,
     archiveFileIds: [],
     attachmentCount: 0,
@@ -65,22 +68,18 @@ const withPackage = (over: Partial<BatchPackageDto>): { code: string; package: B
   },
 });
 
-describe('a package that did not come out whole says so', () => {
-  it('keeps the list on offer when only the ZIP failed, and names every file left out', () => {
-    expect(PAGE).toContain("batch.package.status === 'failed' && batch.package.archiveFailed");
-    expect(PAGE).toContain('batch.package.omittedFiles.map(');
+// Owner, 2026-12-17: «remove the zip file i dont need it». The package is the two PDFs; a ZIP left
+// on an older batch is not offered either, and the page no longer speaks of attachments.
+describe('there is no ZIP', () => {
+  it('offers no ZIP, even one an older build left on the batch', () => {
+    const files = packageFiles(withPackage({ listPdfFileId: 'l1', archiveFileIds: ['z1', 'z2'] }));
+    expect(files.map((f) => f.filename)).toEqual(['SEC-2026-000007-list.pdf']);
   });
 
-  it('has the words in both languages', () => {
-    const keys = [
-      'batches.package.part',
-      'batches.package.archiveFailed',
-      'batches.package.omitted',
-      ...BATCH_PACKAGE_OMISSIONS.map((reason) => `batches.package.omitted.${reason}`),
-    ];
-    for (const locale of ['ar', 'en'] as const) {
-      for (const key of keys) expect(translate(locale, key), `${locale} ${key}`).not.toBe(key);
-    }
+  it('says nothing about attachments or files left out of an archive', () => {
+    expect(PAGE).not.toContain('batches.package.attachments');
+    expect(PAGE).not.toContain('omittedFiles');
+    expect(PAGE).not.toContain('archiveFailed');
   });
 });
 
@@ -98,28 +97,48 @@ describe('the package buttons save the file', () => {
     expect(PAGE).toContain('savePackageFile(file.id, file.filename)');
   });
 
-  it('offers one PDF and one ZIP, under the two names they always had', () => {
-    expect(packageFiles(withPackage({ listPdfFileId: 'l1', archiveFileIds: ['z1'] }))).toEqual([
-      { id: 'l1', label: 'batches.package.list', filename: 'SEC-2026-000007-list.pdf', part: 1, total: 1 },
-      { id: 'z1', label: 'batches.package.archive', filename: 'SEC-2026-000007.zip', part: 1, total: 1 },
+  it('offers the list as one PDF, under the name it always had', () => {
+    expect(packageFiles(withPackage({ listPdfFileId: 'l1' }))).toEqual([
+      {
+        id: 'l1',
+        label: 'batches.package.list',
+        filename: 'SEC-2026-000007-list.pdf',
+        part: 1,
+        total: 1,
+      },
     ]);
   });
 
-  it('gives every part of a ZIP too big for one file its own button; the list is still one PDF', () => {
-    const files = packageFiles(withPackage({ listPdfFileId: 'l1', archiveFileIds: ['z1', 'z2'] }));
-    expect(files.map((f) => f.filename)).toEqual([
-      'SEC-2026-000007-list.pdf',
-      'SEC-2026-000007-part-1.zip',
-      'SEC-2026-000007-part-2.zip',
+  // Owner, 2026-12-16: «separate the pdf … with names only (كشف) and the another pdf has the
+  // applicant id card».
+  it('offers the ID cards as their own PDF, after the list', () => {
+    const files = packageFiles(withPackage({ listPdfFileId: 'l1', cardsPdfFileId: 'c1' }));
+    expect(files).toEqual([
+      {
+        id: 'l1',
+        label: 'batches.package.list',
+        filename: 'SEC-2026-000007-list.pdf',
+        part: 1,
+        total: 1,
+      },
+      {
+        id: 'c1',
+        label: 'batches.package.cards',
+        filename: 'SEC-2026-000007-cards.pdf',
+        part: 1,
+        total: 1,
+      },
     ]);
-    expect(files.map((f) => `${f.part}/${f.total}`)).toEqual(['1/1', '1/2', '2/2']);
+    for (const locale of ['ar', 'en'] as const) {
+      expect(translate(locale, 'batches.package.cards'), locale).not.toBe('batches.package.cards');
+    }
   });
 
   it('offers nothing to press when nothing was built', () => {
     expect(packageFiles(withPackage({}))).toEqual([]);
   });
 
-  it('says it is working — the archive carries every attachment in the batch', () => {
+  it('says it is working while the file comes down', () => {
     expect(PAGE).toContain('loading={saving === file.id}');
     // And it lets go again, whether the file arrived or not.
     expect(SAVE).toContain('finally');
@@ -170,7 +189,7 @@ describe('the viewing path keeps its tab, and opens it inside the press', () => 
 describe('the download helper the screen now uses', () => {
   it('reads the HR route, so no role needs the platform-wide file.download', () => {
     expect(APPLICANT_API).toContain(
-      "downloadBlob(`/hr/recruitment-files/${fileId}/content`, filename)",
+      'downloadBlob(`/hr/recruitment-files/${fileId}/content`, filename)',
     );
   });
 

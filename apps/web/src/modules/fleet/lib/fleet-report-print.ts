@@ -13,7 +13,11 @@
 // Standalone HTML on purpose, the idiom `gold/lib/gold-print.ts` and `violations-print.ts` already
 // use: what prints is what this file says and nothing the app's stylesheet contributes.
 import { EGYCASH_LOGO } from '../../gold/lib/egycash-logo';
-import { openPrintDocument } from '../../../shared/lib/print-window';
+import {
+  openPrintDocument,
+  openPrintWindow,
+  writePrintWindow,
+} from '../../../shared/lib/print-window';
 
 /** The company's own indigo, from `gold-print.ts` — a printed record's letterhead is not a theme. */
 const BRAND = {
@@ -211,6 +215,10 @@ export const buildFleetReportsHtml = (docs: readonly FleetReport[]): string => {
 /** The printable document. Exported for its own test — composing it is where the rules live. */
 export const buildFleetReportHtml = (doc: FleetReport): string => buildFleetReportsHtml([doc]);
 
+/** One report or several pages of one, as the builders take them. */
+const pagesOf = (doc: FleetReport | readonly FleetReport[]): readonly FleetReport[] =>
+  Array.isArray(doc) ? doc : [doc as FleetReport];
+
 /**
  * Open the composed document and print it — the dialog opened from here, once the letterhead has
  * decoded (`openPrintDocument`).
@@ -218,10 +226,41 @@ export const buildFleetReportHtml = (doc: FleetReport): string => buildFleetRepo
  * Throws on a blocked popup so the caller can say so — a silent no-op reads as a broken button.
  */
 export const printFleetReport = (doc: FleetReport | readonly FleetReport[]): void => {
-  const win = openPrintDocument(
-    buildFleetReportsHtml(Array.isArray(doc) ? doc : [doc as FleetReport]),
-  );
+  const win = openPrintDocument(buildFleetReportsHtml(pagesOf(doc)));
   if (win === null) throw new Error('popup blocked');
+};
+
+/** A report's tab, opened before its rows are in — `openFleetReport`. */
+export interface PendingFleetReport {
+  /**
+   * Write the composed report into the tab and print it, as `printFleetReport` would have. A tab
+   * the reader closed while it waited stays closed: nothing is written into it.
+   */
+  fill: (doc: FleetReport | readonly FleetReport[]) => void;
+  /** The rows never came — close the tab rather than leave it waiting for ever. */
+  close: () => void;
+}
+
+/**
+ * The same document in TWO steps, for a report whose rows are still on their way (the drivers'
+ * report, which fetches the pages the board has not loaded). The tab opens NOW, inside the click,
+ * showing `waiting` — a tab opened once a fetch has come back is one a popup blocker eats — and
+ * the report is written into it by `fill` when the rows are in.
+ *
+ * Throws on a blocked popup, as `printFleetReport` does, so the caller says so.
+ */
+export const openFleetReport = (waiting: string): PendingFleetReport => {
+  const win = openPrintWindow(waiting);
+  if (win === null) throw new Error('popup blocked');
+  return {
+    fill: (doc) => {
+      if (win.closed) return;
+      writePrintWindow(win, buildFleetReportsHtml(pagesOf(doc)));
+    },
+    close: () => {
+      if (!win.closed) win.close();
+    },
+  };
 };
 
 /**

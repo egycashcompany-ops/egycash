@@ -12,13 +12,19 @@
 // collection is excluded from retention purge so the complete history stays available forever.
 import { z } from 'zod';
 import {
+  firstCheckedOption,
   integer,
   utf16Max,
   utf16Min,
   zod3CoercedNumber,
   zod3Number,
 } from '../common/zod-compat.js';
-import { NationalIdSchema, objectId, PaginationQuerySchema, type LocalizedString } from '../common/index.js';
+import {
+  NationalIdSchema,
+  objectId,
+  PaginationQuerySchema,
+  type LocalizedString,
+} from '../common/index.js';
 import { type ActorSnapshotDto } from '../platform/directory.js';
 import {
   BulkRequestBaseSchema,
@@ -196,6 +202,12 @@ export const CloseEvaluationBatchSchema = z
   .strict();
 export type CloseEvaluationBatch = z.infer<typeof CloseEvaluationBatchSchema>;
 
+/** «إرجاع إلى مسودة» — an issued batch back to draft (Super Admin only). */
+export const ReopenEvaluationBatchSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type ReopenEvaluationBatch = z.infer<typeof ReopenEvaluationBatchSchema>;
+
 export const CancelEvaluationBatchSchema = z
   .object({
     reason: z.string().min(1).check(utf16Max(500)),
@@ -259,7 +271,10 @@ export interface BatchDocumentDto {
  */
 export interface BatchPackageDto {
   status: BatchPackageStatus;
+  /** The official list: the names table. */
   listPdfFileId: string | null;
+  /** Security check only: the members' National-ID fronts, ten to a page. Null when none is on file. */
+  cardsPdfFileId: string | null;
   /** The first part of the export package. */
   archiveFileId: string | null;
   /** Every part of the export package, in order. One entry unless it was too big for one file. */
@@ -446,14 +461,23 @@ export type SetBatchItemAddress = z.infer<typeof SetBatchItemAddressSchema>;
  * opens no applicant, no evaluation, no timeline entry, and it prints with the applicants on the
  * PDF, followed by its front-of-card image. Multipart (`file` = the card front), so `version`
  * is coerced.
+ *
+ * EVERY FIELD IS OPTIONAL (owner, 2026-12-17: «i dont need anything is must … he can put the data
+ * or not»). A field left out prints as an empty cell on the sheet. The service still refuses an
+ * entry with nothing at all — no name, no national ID and no card — since that is an empty row. A
+ * national ID, when one is typed, must still be a real one: a wrong number on an official sheet is
+ * worse than a blank.
  */
 export const AddBatchManualEntrySchema = z
   .object({
-    name: z.string().trim().check(utf16Min(2)).check(utf16Max(200)),
+    name: z.string().trim().check(utf16Max(200)).optional(),
     position: z.string().trim().check(utf16Max(200)).optional(),
-    nationalId: NationalIdSchema,
-    address: z.string().trim().check(utf16Min(2)).check(utf16Max(500)),
-    motherName: z.string().trim().check(utf16Min(2)).check(utf16Max(200)),
+    nationalId: z
+      .union([z.literal(''), NationalIdSchema])
+      .check(firstCheckedOption())
+      .optional(),
+    address: z.string().trim().check(utf16Max(500)).optional(),
+    motherName: z.string().trim().check(utf16Max(200)).optional(),
     version: zod3CoercedNumber().check(integer()).min(0),
   })
   .strict();
@@ -466,6 +490,7 @@ export type RemoveBatchManualEntry = z.infer<typeof RemoveBatchManualEntrySchema
 
 export interface BatchManualEntryDto {
   id: string;
+  /** Any of these may be '' — every field of a hand-added person is optional. */
   name: string;
   position: string | null;
   nationalIdMasked: string;
@@ -480,6 +505,14 @@ export interface BatchManualEntryDto {
 /** What the batch page's «السجل» shows: one act on the hand-added list, from the audit trail. */
 export const BATCH_MANUAL_ENTRY_ACTS = ['added', 'removed', 'cardViewed'] as const;
 export type BatchManualEntryAct = (typeof BATCH_MANUAL_ENTRY_ACTS)[number];
+
+/**
+ * The members of a security check with no National-ID card front on file: the cards sheet has no
+ * place for them, so «بيانات ناقصة» lists them with a button to upload one. Ids only.
+ */
+export interface BatchMissingCardsDto {
+  applicantIds: string[];
+}
 
 export interface BatchManualEntryActivityDto {
   id: string;

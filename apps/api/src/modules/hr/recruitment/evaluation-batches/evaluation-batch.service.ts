@@ -30,10 +30,12 @@ import {
   type CreateEvaluationBatch,
   type DecideBatchItem,
   type IssueEvaluationBatch,
+  type ReopenEvaluationBatch,
   type ListBatchCandidatesQuery,
   type ListEvaluationBatchesQuery,
   MAX_PAGE_SIZE,
   maskNationalId,
+  nationalIdCardTag,
   type Paginated,
   type SetBatchItemAddress,
   type SetBatchItemMotherName,
@@ -41,7 +43,12 @@ import {
   type UploadBatchResult,
   type VoidBatchItem,
 } from '@ecms/contracts';
-import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '../../../../shared/errors';
+import {
+  BusinessRuleError,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from '../../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { auditService } from '../../../../platform/audit';
 import { emit } from '../../../../platform/kernel/event-bus';
@@ -54,6 +61,7 @@ import { runBulk } from '../workflow';
 import { batchManageScope } from './evaluation-batch.access';
 import { nextBatchNumber } from './batch-sequence';
 import { resolveEvaluationBatchCategoryId } from './evaluation-batch.files';
+import { resolveNationalIdCardCategoryId } from '../applicants/national-id-card.files';
 import {
   emptyPackage,
   type BatchCounts,
@@ -62,6 +70,9 @@ import {
   type EvaluationBatchDoc,
 } from './evaluation-batch.model';
 import { formatAddress } from './batch-form-fields';
+import { pdfDriverEnabled } from '../../../../platform/pdf';
+import { renderEvaluationBatchPreview, type BatchPreviewPart } from './evaluation-batch-package';
+import { renderPreviewInWorker } from './evaluation-batch-preview-remote';
 import {
   evaluationBatchRepository,
   type EvaluationBatchListFilter,
@@ -101,7 +112,11 @@ const manualEntryChanges = (
   { field: 'batchCode', old: null, new: code },
   { field: 'entryId', old: null, new: entryId },
   { field: 'name', old: null, new: entry?.name ?? null },
-  { field: 'nationalIdMasked', old: null, new: entry === null ? null : maskNationalId(entry.nationalId) },
+  {
+    field: 'nationalIdMasked',
+    old: null,
+    new: entry === null ? null : maskNationalId(entry.nationalId),
+  },
 ];
 
 /** The one phase whose printed form carries a mother's name (see `evaluation-batch-package.ts`). */
@@ -152,6 +167,31 @@ class EvaluationBatchService {
 
   async getById(id: string, scope: ScopeSelector): Promise<EvaluationBatchDoc> {
     return evaluationBatchRepository.getById(id, scope);
+  }
+
+  /**
+   * The members of a security check with no National-ID card front on file (owner, 2026-12-16:
+   * «if someone dont have id card put it here too»). A front is what the cards sheet prints: an
+   * image tagged as the front, or, filed before the sides were told apart, an untagged image in the
+   * National-ID category. A back or a portrait alone is not a front. Empty for any other phase.
+   */
+  async membersWithoutCard(id: string, scope: ScopeSelector): Promise<string[]> {
+    const doc = await this.getById(id, scope);
+    if (doc.phaseKey !== 'securityCheck') return [];
+    const members = doc.items
+      .filter((i) => i.result !== 'voided')
+      .map((i) => String(i.applicantId));
+    const tagged = await fileService.entityIdsWithLiveFiles('hr', ['applicant'], members, {
+      tag: nationalIdCardTag('front'),
+      mimePrefix: 'image/',
+    });
+    const rest = members.filter((applicantId) => !tagged.has(applicantId));
+    const untagged = await fileService.entityIdsWithLiveFiles('hr', ['applicant'], rest, {
+      categoryId: await resolveNationalIdCardCategoryId(),
+      mimePrefix: 'image/',
+      excludeTags: [nationalIdCardTag('back'), nationalIdCardTag('portrait')],
+    });
+    return rest.filter((applicantId) => !untagged.has(applicantId));
   }
 
   /**
@@ -289,7 +329,11 @@ class EvaluationBatchService {
     await auditService.record({
       entityRef: entityRef(id),
       action: 'update',
-      changes: Object.keys(set).map((field) => ({ field, old: null, new: String(set[field] ?? '') })),
+      changes: Object.keys(set).map((field) => ({
+        field,
+        old: null,
+        new: String(set[field] ?? ''),
+      })),
     });
     return after;
   }
@@ -408,6 +452,49 @@ class EvaluationBatchService {
     return after;
   }
 
+  /**
+   * «إرجاع إلى مسودة» — an issued batch back to draft, so its members can be changed and it can be
+   * issued again (Super Admin only: the controller checks `evaluation.reopenIssued`).
+   *
+   * Refused once any member carries a decision: those results came back against THIS issue, and
+   * a draft has no decisions. The PDFs already built stay in Files as the record of what went out;
+   * the package is cleared so the next «إصدار» builds a fresh one.
+   */
+  async reopen(
+    ctx: AuthContext,
+    id: string,
+    input: ReopenEvaluationBatch,
+    scope: ScopeSelector,
+  ): Promise<EvaluationBatchDoc> {
+    const before = await evaluationBatchRepository.getById(id, scope);
+    if (before.status !== 'issued') {
+      throw new BusinessRuleError('only an issued batch can be returned to draft');
+    }
+    if (before.counts.approved + before.counts.rejected > 0) {
+      throw new BusinessRuleError(
+        'a batch with decided members cannot be returned to draft — clear the decisions first',
+      );
+    }
+    const after = await evaluationBatchRepository.updateById(
+      id,
+      {
+        status: 'draft',
+        issuedAt: null,
+        issuedBy: null,
+        sentAt: null,
+        'package.status': 'none',
+        'package.error': null,
+      },
+      { by: ctx.userId, version: input.version, scope },
+    );
+    await auditService.record({
+      entityRef: entityRef(id),
+      action: 'update',
+      changes: [{ field: 'status', old: 'issued', new: 'draft' }],
+    });
+    return after;
+  }
+
   /** Re-request the package build after a failure (RW8b — retryable from the UI). */
   /**
    * «تحديث الكشف» — build the package again WITH THE DATA AS IT IS NOW.
@@ -418,10 +505,16 @@ class EvaluationBatchService {
    * had. Then the package is queued; the earlier list.pdf stays in Files as the record of what
    * went out before. Also the retry after a failure.
    */
-  async retryPackage(ctx: AuthContext, id: string, scope: ScopeSelector): Promise<EvaluationBatchDoc> {
+  async retryPackage(
+    ctx: AuthContext,
+    id: string,
+    scope: ScopeSelector,
+  ): Promise<EvaluationBatchDoc> {
     const before = await evaluationBatchRepository.getById(id, scope);
-    if (before.status === 'draft') throw new BusinessRuleError('issue the batch before building its package');
-    if (before.status === 'cancelled') throw new BusinessRuleError('a cancelled batch can no longer be changed');
+    if (before.status === 'draft')
+      throw new BusinessRuleError('issue the batch before building its package');
+    if (before.status === 'cancelled')
+      throw new BusinessRuleError('a cancelled batch can no longer be changed');
     const changes: { field: string; old: string | null; new: string | null }[] = [];
     const items: BatchItem[] = [];
     for (const item of before.items) {
@@ -431,7 +524,9 @@ class EvaluationBatchService {
       }
       const applicant = await applicantService.findByIdSystem(String(item.applicantId));
       const onRecord =
-        before.phaseKey === SECURITY_CHECK_PHASE_KEY ? await evaluationService.motherNameOf(String(item.evaluationId)) : null;
+        before.phaseKey === SECURITY_CHECK_PHASE_KEY
+          ? await evaluationService.motherNameOf(String(item.evaluationId))
+          : null;
       const keep = (fresh: string | null | undefined, old: string | null): string | null =>
         isBlank(fresh) ? old : (fresh as string).trim();
       const next: BatchItem = {
@@ -442,10 +537,19 @@ class EvaluationBatchService {
         address:
           applicant === null
             ? item.address
-            : keep(formatAddress(applicant.officialAddress ?? applicant.currentAddress), item.address),
+            : keep(
+                formatAddress(applicant.officialAddress ?? applicant.currentAddress),
+                item.address,
+              ),
         phone: keep(applicant?.contact?.primaryPhone, item.phone),
       };
-      for (const field of ['applicantName', 'nationalId', 'motherName', 'address', 'phone'] as const) {
+      for (const field of [
+        'applicantName',
+        'nationalId',
+        'motherName',
+        'address',
+        'phone',
+      ] as const) {
         if ((item[field] ?? null) !== (next[field] ?? null)) {
           changes.push({
             field: `items.${item.applicantCode}.${field}`,
@@ -472,6 +576,22 @@ class EvaluationBatchService {
       { reliable: true, actorId: ctx.userId },
     );
     return after;
+  }
+
+  /**
+   * «معاينة الكشف» — the batch's list or cards PDF, rendered from the data as it is now with the
+   * builders the issued package uses. Nothing is stored. Null when the part has nothing to print.
+   */
+  async preview(
+    ctx: AuthContext,
+    id: string,
+    part: BatchPreviewPart,
+    scope: ScopeSelector,
+  ): Promise<Buffer | null> {
+    const doc = await evaluationBatchRepository.getById(id, scope);
+    // Production installs chromium on the worker only: there, the worker renders it and this waits.
+    if (!pdfDriverEnabled()) return renderPreviewInWorker(String(doc._id), part, ctx.userId);
+    return renderEvaluationBatchPreview(doc, part, ctx.userId);
   }
 
   // ── Form fields ───────────────────────────────────────────────────────────
@@ -516,7 +636,11 @@ class EvaluationBatchService {
       entityRef: entityRef(id),
       action: 'update',
       changes: [
-        { field: `items.${item.applicantCode}.motherName`, old: item.motherName ?? null, new: motherName },
+        {
+          field: `items.${item.applicantCode}.motherName`,
+          old: item.motherName ?? null,
+          new: motherName,
+        },
       ],
     });
     await recruitmentTimelineService.recordDetailChange({
@@ -530,7 +654,9 @@ class EvaluationBatchService {
       where: `الدفعة ${before.code}`,
     });
     // The security-check queue shows the same record — keep it agreeing with the batch.
-    await evaluationService.recordMotherName(String(item.evaluationId), motherName).catch(() => undefined);
+    await evaluationService
+      .recordMotherName(String(item.evaluationId), motherName)
+      .catch(() => undefined);
     if (rebuild) {
       await emit(
         HrEvaluationBatchEvents.BatchGenerated,
@@ -554,14 +680,21 @@ class EvaluationBatchService {
     scope: ScopeSelector,
   ): Promise<EvaluationBatchDoc> {
     const before = await evaluationBatchRepository.getById(id, scope);
-    if (before.status === 'cancelled') throw new BusinessRuleError('a cancelled batch can no longer be changed');
+    if (before.status === 'cancelled')
+      throw new BusinessRuleError('a cancelled batch can no longer be changed');
     const item = before.items.find((i) => String(i.applicantId) === applicantId);
     if (item === undefined) throw new NotFoundError('no such applicant in this batch');
     if (item.result === 'voided') throw new BusinessRuleError('a voided item cannot be changed');
 
-    const { before: oldAddress, applicant } = await applicantService.setOfficialAddress(ctx, applicantId, input.address);
+    const { before: oldAddress, applicant } = await applicantService.setOfficialAddress(
+      ctx,
+      applicantId,
+      input.address,
+    );
     const line = formatAddress(applicant.officialAddress);
-    const items = before.items.map((i) => (String(i.applicantId) === applicantId ? { ...i, address: line } : i));
+    const items = before.items.map((i) =>
+      String(i.applicantId) === applicantId ? { ...i, address: line } : i,
+    );
     const after = await evaluationBatchRepository.updateById(
       id,
       { items },
@@ -570,7 +703,9 @@ class EvaluationBatchService {
     await auditService.record({
       entityRef: entityRef(id),
       action: 'update',
-      changes: [{ field: `items.${item.applicantCode}.address`, old: item.address ?? null, new: line }],
+      changes: [
+        { field: `items.${item.applicantCode}.address`, old: item.address ?? null, new: line },
+      ],
     });
     await recruitmentTimelineService.recordDetailChange({
       applicantId,
@@ -599,7 +734,10 @@ class EvaluationBatchService {
     if (before.status === 'draft') {
       throw new BusinessRuleError('results can only be returned against an issued batch');
     }
-    if (meta.applicantId !== undefined && !before.items.some((i) => String(i.applicantId) === meta.applicantId)) {
+    if (
+      meta.applicantId !== undefined &&
+      !before.items.some((i) => String(i.applicantId) === meta.applicantId)
+    ) {
       throw new ValidationError([
         { field: 'applicantId', code: 'INVALID', message: 'no such applicant in this batch' },
       ]);
@@ -677,15 +815,34 @@ class EvaluationBatchService {
     }
     this.assertNotTerminal(before);
     if (card !== null && !card.mime.startsWith('image/')) {
-      throw new ValidationError([{ field: 'file', code: 'INVALID', message: 'the card must be a photo' }]);
+      throw new ValidationError([
+        { field: 'file', code: 'INVALID', message: 'the card must be a photo' },
+      ]);
     }
-    const nationalId = input.nationalId;
+    // Every field is optional (AddBatchManualEntrySchema); a blank one prints as an empty cell.
+    const text = (value: string | undefined): string => (value ?? '').trim();
+    const name = text(input.name);
+    const nationalId = text(input.nationalId);
+    if (name === '' && nationalId === '' && card === null) {
+      throw new ValidationError([
+        {
+          field: 'name',
+          code: 'REQUIRED',
+          message: 'enter a name, a national ID or a card photo — the row would be empty',
+        },
+      ]);
+    }
     const duplicate =
-      (before.manualEntries ?? []).some((e) => e.nationalId === nationalId) ||
-      before.items.some((i) => i.result !== 'voided' && i.nationalId === nationalId);
+      nationalId !== '' &&
+      ((before.manualEntries ?? []).some((e) => e.nationalId === nationalId) ||
+        before.items.some((i) => i.result !== 'voided' && i.nationalId === nationalId));
     if (duplicate) {
       throw new ValidationError([
-        { field: 'nationalId', code: 'DUPLICATE', message: 'this national ID is already on the list' },
+        {
+          field: 'nationalId',
+          code: 'DUPLICATE',
+          message: 'this national ID is already on the list',
+        },
       ]);
     }
     const entryId = new Types.ObjectId();
@@ -699,7 +856,7 @@ class EvaluationBatchService {
               entityType: 'evaluationBatch',
               entityId: id,
               categoryId: await resolveEvaluationBatchCategoryId(),
-              displayName: `${before.code} card — ${input.name}`,
+              displayName: `${before.code} card — ${name === '' ? 'manual entry' : name}`,
               visibility: 'private',
               // Marks the file as a hand-added person's card for good — see `MANUAL_CARD_TAG`.
               tags: [MANUAL_CARD_TAG, manualCardEntryTag(String(entryId))],
@@ -708,11 +865,11 @@ class EvaluationBatchService {
           );
     const entry = {
       _id: entryId,
-      name: input.name.trim(),
-      position: input.position === undefined || input.position.trim() === '' ? null : input.position.trim(),
+      name,
+      position: text(input.position) === '' ? null : text(input.position),
       nationalId,
-      address: input.address.trim(),
-      motherName: input.motherName.trim(),
+      address: text(input.address),
+      motherName: text(input.motherName),
       cardFileId: file === null ? null : file._id,
       addedBy: new Types.ObjectId(ctx.userId),
       addedAt: new Date(),
@@ -913,7 +1070,10 @@ class EvaluationBatchService {
     session: ClientSession,
   ): Promise<{ id: string; code: string; issued: boolean }[]> {
     const wanted = new Set(evaluationIds.map(String));
-    const batches = await evaluationBatchRepository.openHoldingEvaluationsSystem(evaluationIds, session);
+    const batches = await evaluationBatchRepository.openHoldingEvaluationsSystem(
+      evaluationIds,
+      session,
+    );
     const now = new Date();
     const touched: { id: string; code: string; issued: boolean }[] = [];
     for (const batch of batches) {
@@ -979,7 +1139,14 @@ class EvaluationBatchService {
     if (item === undefined) throw new NotFoundError('no such applicant in this batch');
     // Voiding only retires the batch membership — the evaluation record stays exactly as it is,
     // so the applicant simply returns to the phase queue.
-    const after = await this.applyItemResult(ctx, before, applicantId, 'voided', input.reason, input.version);
+    const after = await this.applyItemResult(
+      ctx,
+      before,
+      applicantId,
+      'voided',
+      input.reason,
+      input.version,
+    );
     await evaluationService
       .attachToBatch(ctx, String(item.evaluationId), null, scope)
       .catch(() => undefined);
@@ -1038,9 +1205,12 @@ class EvaluationBatchService {
     scope: ScopeSelector,
   ): Promise<EvaluationBatchDoc> {
     const before = await evaluationBatchRepository.getById(id, scope);
-    if (before.status !== 'issued') throw new BusinessRuleError('only an issued batch can be closed');
+    if (before.status !== 'issued')
+      throw new BusinessRuleError('only an issued batch can be closed');
     if (before.counts.pending > 0) {
-      throw new BusinessRuleError('every item must be decided or voided before the batch is closed');
+      throw new BusinessRuleError(
+        'every item must be decided or voided before the batch is closed',
+      );
     }
     const after = await evaluationBatchRepository.updateById(
       id,
@@ -1145,7 +1315,9 @@ class EvaluationBatchService {
   /** A batch spanning several branches carries none; a single-branch batch keeps the scope. */
   private commonBranch(items: BatchItem[]): Types.ObjectId | null {
     const branches = new Set(
-      items.map((i) => (i.placementSnapshot.branchId === null ? '' : String(i.placementSnapshot.branchId))),
+      items.map((i) =>
+        i.placementSnapshot.branchId === null ? '' : String(i.placementSnapshot.branchId),
+      ),
     );
     if (branches.size !== 1) return null;
     const [only] = [...branches];
@@ -1216,7 +1388,8 @@ class EvaluationBatchService {
         continue;
       }
       const onRecord = await evaluationService.motherNameOf(String(item.evaluationId));
-      const applicant = onRecord !== null ? null : await applicantService.findByIdSystem(String(item.applicantId));
+      const applicant =
+        onRecord !== null ? null : await applicantService.findByIdSystem(String(item.applicantId));
       const fromApplicant = onRecord ?? applicant?.motherName ?? null;
       if (fromApplicant === null || isBlank(fromApplicant)) {
         items.push(item);

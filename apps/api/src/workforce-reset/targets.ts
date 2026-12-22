@@ -425,6 +425,10 @@ const APPLICANT_CLASSIFICATION: Record<string, { action: Action; why: string }> 
   hr_evaluations: { action: 'purge', why: 'somebody’s evaluation' },
   hr_evaluation_batches: { action: 'purge', why: 'a batch made of specific candidates' },
   hr_applicant_document_sets: { action: 'purge', why: 'the documents somebody uploaded' },
+  hr_past_applications: {
+    action: 'purge',
+    why: 'HR’s answer that an old application is, or is not, this applicant’s',
+  },
   hr_recruitment_timeline: { action: 'purge', why: 'the history of somebody’s application' },
   hr_recruitment_events: { action: 'purge', why: 'the workflow events behind that history' },
   // The one reversal, and it is deliberate. The employee rule classifies job offers `keep`, because

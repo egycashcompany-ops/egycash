@@ -1,43 +1,46 @@
-// RW8b — the worker-side package job. Issuing a batch queues this; it builds three artifacts and
+// RW8b — the worker-side package job. Issuing a batch queues this; it builds these artifacts and
 // stores them in the Files service:
 //
-//   1. the official PDF list  — rendered through the existing chromium seam
-//   2. the manifest CSV       — the same rows in machine-readable form
-//   3. the export package     — a ZIP holding list.pdf (the table), manifest.csv and
-//                               attachments/<applicantCode>/… for every member
+//   1. the official PDF list  — the names table alone, rendered through the existing chromium seam
+//   2. the cards PDF          — security check only: every member's National-ID front, ten to an
+//                               A4 page (owner, 2026-12-16: «5 on the left and 5 on the right only
+//                               id cards … dont put it on low quality»)
+//   3. the manifest CSV       — the same rows in machine-readable form (kept on the batch)
 //
-// SIZE. Photos go out at full size and quality, and the list is ONE PDF whatever the batch (owner,
-// 2026-12-14). What keeps it small is that each photo goes in at its own size (card-image.ts says
-// why it used to be four times that) and reaches Chromium on its own, not inside the HTML. The ZIP
-// holds each photo once: its list.pdf is the table, the photos are under attachments/. Only a ZIP
-// over PACKAGE_FILE_MAX_BYTES becomes several numbered files.
+// There is NO ZIP any more (owner, 2026-12-17: «remove the zip file i dont need it»).
 //
-// The list is saved BEFORE the ZIP is built: a ZIP that fails costs the ZIP, not the list.
+// The same builders also serve «معاينة الكشف» (renderEvaluationBatchPreview): the preview is the
+// issued PDF rendered from the data as it is now, never saved.
 //
-// With the PDF driver disabled (no CHROMIUM_PATH — dev/CI) the batch still issues: the ZIP is
-// built without `list.pdf` and the package reports the reason, exactly the graceful degradation
-// contracts uses. The job is retryable from the UI.
-import archiver from 'archiver';
+// SIZE. Photos go out at full size and quality, and each document is ONE PDF whatever the batch
+// (owner, 2026-12-14). What keeps it small is that each photo goes in at its own size (card-image.ts
+// says why it used to be four times that) and reaches Chromium on its own, not inside the HTML.
+//
+// With the PDF driver disabled (no CHROMIUM_PATH — dev/CI) the batch still issues and the package
+// reports the reason. The job is retryable from the UI.
 import {
   DRIVING_TEST_GRADES,
   HrEvaluationBatchEvents,
   nationalIdCardTag,
-  type BatchPackageOmittedFileDto,
 } from '@ecms/contracts';
 import { applicantService } from '../applicants';
 import { logger } from '../../../../infrastructure/logging/logger';
 import { type AuthContext } from '../../../../shared/types';
 import { emit } from '../../../../platform/kernel/event-bus';
 import { fileService, type FileDoc } from '../../../../platform/files';
-import { PDF_ASSET_ORIGIN, pdfDriverEnabled, renderPdfFromHtml, type PdfAsset } from '../../../../platform/pdf';
+import {
+  PDF_ASSET_ORIGIN,
+  pdfDriverEnabled,
+  renderPdfFromHtml,
+  type PdfAsset,
+} from '../../../../platform/pdf';
 import { contractBrandingService } from '../../contracts/branding';
 import { resolveNationalIdCardCategoryId } from '../applicants/national-id-card.files';
 import { DRIVING_GRADE_LABELS } from './batch-form-fields';
-import { CARD_MAX_HEIGHT, cardImageHtml, toCardPhoto, type CardImage } from './card-image';
-import { PACKAGE_FILE_MAX_BYTES, resolveEvaluationBatchCategoryId } from './evaluation-batch.files';
+import { cardImageHtml, toCardPhoto, type CardImage } from './card-image';
+import { resolveEvaluationBatchCategoryId } from './evaluation-batch.files';
 import { type BatchItem, type EvaluationBatchDoc } from './evaluation-batch.model';
 import { evaluationBatchRepository } from './evaluation-batch.repository';
-import { packBySize, uniqueEntryName } from './package-parts';
 
 /** Minimal system context for the worker-side reads/writes (route permissions don't apply here). */
 const systemCtx = (userId: string): AuthContext => ({
@@ -57,11 +60,7 @@ const systemCtx = (userId: string): AuthContext => ({
 });
 
 const escapeHtml = (value: string): string =>
-  value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 /** RFC-4180 quoting — a name with a comma must not shift every following column. */
 const csvCell = (value: string): string => `"${value.replace(/"/g, '""')}"`;
@@ -80,7 +79,9 @@ export const buildManifestCsv = (doc: EvaluationBatchDoc): string => {
       item.placementSnapshotLabel.position ?? '',
       item.placementSnapshotLabel.branch ?? '',
       item.placementSnapshotLabel.department ?? '',
-    ].map(csvCell).join(','),
+    ]
+      .map(csvCell)
+      .join(','),
   );
   return [header.map(csvCell).join(','), ...rows].join('\r\n');
 };
@@ -91,7 +92,9 @@ const headerHtml = (
   subtitle: string,
 ): string => {
   const logo =
-    branding.logoDataUri === null ? '' : `<img class="logo" src="${branding.logoDataUri}" alt="" />`;
+    branding.logoDataUri === null
+      ? ''
+      : `<img class="logo" src="${branding.logoDataUri}" alt="" />`;
   return `<header>${logo}<div><h1>${escapeHtml(branding.headerText)}</h1><div class="dept">${escapeHtml(subtitle)}</div></div></header>`;
 };
 
@@ -110,20 +113,42 @@ const BASE_CSS = `
   td.num { text-align: center; width: 34px; }
 `;
 
+/** Cards on one page of the cards sheet: two columns of five (owner: «5 on the left and 5 on the right»). */
+export const CARDS_PER_PAGE = 10;
+
 /**
- * One page per card. A candidate with no card on file is still named, so the reader knows a page is
- * missing rather than silently receiving a shorter stack.
+ * The CARDS SHEET of a security check: the members' National-ID fronts and nothing else, ten to an
+ * A4 page in list order, the first at the top right as Arabic reads.
+ *
+ * Each card prints at nearly its real size (84 × 53 mm; a card is 85.6 × 54) so it can be read like
+ * a photocopy, and each photo goes in at its own full resolution (card-image.ts). A member with no
+ * card on file has no cell: the sheet is cards only, and the name is on each card. Null when there
+ * is no card to print.
  */
-const cardPagesHtml = (cards: readonly BatchCard[]): string =>
-  cards
-    .map(
-      (card) => `<section class="card-page">
-      <div class="card-name">${escapeHtml(card.applicantName)}${card.applicantCode === '' ? '' : ` — ${escapeHtml(card.applicantCode)}`}</div>
-      ${card.images.map(cardImageHtml).join('\n')}
-      ${card.images.length > 0 ? '' : '<div class="card-missing">لا توجد صورة بطاقة مرفقة</div>'}
-    </section>`,
-    )
-    .join('\n');
+export const buildCardsHtml = (images: readonly CardImage[]): string | null => {
+  if (images.length === 0) return null;
+  const pages: string[] = [];
+  for (let from = 0; from < images.length; from += CARDS_PER_PAGE) {
+    const cells = images
+      .slice(from, from + CARDS_PER_PAGE)
+      .map((image) => `<div class="cell">${cardImageHtml(image)}</div>`)
+      .join('');
+    pages.push(`<section class="sheet">${cells}</section>`);
+  }
+  return `<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8" />
+  <style>
+    @page { size: A4 portrait; margin: 8mm; }
+    html, body { margin: 0; padding: 0; }
+    .sheet {
+      display: grid; grid-template-columns: repeat(2, 84mm); grid-template-rows: repeat(5, 53mm);
+      column-gap: 8mm; row-gap: 3mm; justify-content: center; align-content: start;
+      break-after: page;
+    }
+    .sheet:last-child { break-after: auto; }
+    .cell { width: 84mm; height: 53mm; overflow: hidden; }
+    .card { display: block; width: 100%; height: 100%; object-fit: contain; }
+  </style></head><body>${pages.join('\n')}</body></html>`;
+};
 
 /**
  * The SECURITY CHECK form (`securityCheck`).
@@ -136,12 +161,11 @@ const cardPagesHtml = (cards: readonly BatchCard[]): string =>
  * unheaded sheet cannot be traced back to the batch that produced it once it is on a desk with
  * twenty others.
  *
- * `cards` are the National-ID images, ONE PER PAGE after the table, in the same order as the rows.
+ * The names only: the National-ID cards are their own PDF, the cards sheet (`buildCardsHtml`).
  */
 const securityCheckHtml = (
   doc: EvaluationBatchDoc,
   branding: { logoDataUri: string | null; headerText: string; primaryColor: string },
-  cards: readonly BatchCard[],
 ): string => {
   // Applicants first, then the people HR added to this list by hand — one numbering for both.
   const people = [
@@ -177,10 +201,6 @@ const securityCheckHtml = (
   <style>
     ${BASE_CSS}
     header { border-bottom: 2px solid ${branding.primaryColor}; }
-    .card-page { page-break-before: always; text-align: center; }
-    .card-name { font-size: 13px; margin-bottom: 8px; font-weight: bold; }
-    .card { max-width: 100%; max-height: ${CARD_MAX_HEIGHT}; margin: 6px auto; display: block; border: 1px solid #999; }
-    .card-missing { font-size: 12px; color: #666; margin-top: 24px; }
   </style>
   ${headerHtml(branding, 'إدارة الموارد البشرية')}
   <h2>${escapeHtml(doc.phaseName.ar)}</h2>
@@ -196,7 +216,6 @@ const securityCheckHtml = (
     </tr></thead>
     <tbody>${rows}</tbody>
   </table>
-  ${cardPagesHtml(cards)}
 </section>`;
 };
 
@@ -313,27 +332,11 @@ const genericListHtml = (
 </section>`;
 };
 
-/** One member's National-ID images, by the address the page gets each from. */
-export interface BatchCard {
-  applicantCode: string;
-  applicantName: string;
-  images: readonly CardImage[];
-}
-
-/** Whose card a page is, and which stored file it prints. Null when none is on file. */
+/** Whose card a cell is, and which stored file it prints. Null when none is on file. */
 interface CardRef {
   applicantCode: string;
   applicantName: string;
   fileId: string | null;
-}
-
-/** One stored file on its way into the ZIP. */
-interface AttachmentRef {
-  owner: string;
-  entryName: string;
-  fileName: string;
-  fileId: string;
-  size: number;
 }
 
 /**
@@ -350,9 +353,8 @@ interface AttachmentRef {
 export const buildListHtml = (
   doc: EvaluationBatchDoc,
   branding: { logoDataUri: string | null; headerText: string; primaryColor: string },
-  cards: readonly BatchCard[] = [],
 ): string => {
-  if (doc.phaseKey === 'securityCheck') return securityCheckHtml(doc, branding, cards);
+  if (doc.phaseKey === 'securityCheck') return securityCheckHtml(doc, branding);
   if (doc.phaseKey === 'drivingTest') return drivingTestHtml(doc, branding);
   return genericListHtml(doc, branding);
 };
@@ -360,16 +362,21 @@ export const buildListHtml = (
 /** Where each member's National-ID front is filed.
  *
  * Only files in the National-ID CATEGORY — an applicant's other attachments (a CV, a certificate)
- * are in the ZIP already and have no business in a security list. A member with no card on file
- * still gets an entry with no images, so the form names them and says the page is missing rather
- * than quietly shipping a shorter stack.
+ * are in the ZIP already and have no business on the cards sheet. A member with no card on file
+ * gets an entry with no file, and no cell on the sheet.
  */
 const cardRefsOf = async (
   ctx: AuthContext,
   items: readonly BatchItem[],
   categoryId: string,
 ): Promise<CardRef[]> => {
-  const scope = { scope: 'organization' as const, userId: ctx.userId, branchId: null, departmentId: null, sectionId: null };
+  const scope = {
+    scope: 'organization' as const,
+    userId: ctx.userId,
+    branchId: null,
+    departmentId: null,
+    sectionId: null,
+  };
   const listFor = (
     applicantId: string,
     filter: { tag?: string; categoryId?: string; sortDir: 'asc' | 'desc' },
@@ -412,11 +419,16 @@ const cardRefsOf = async (
 };
 
 /** The card files of the people added to the list by hand, by entry. A missing file is absent. */
-const manualCardFilesOf = async (ctx: AuthContext, doc: EvaluationBatchDoc): Promise<Map<string, FileDoc>> => {
+const manualCardFilesOf = async (
+  ctx: AuthContext,
+  doc: EvaluationBatchDoc,
+): Promise<Map<string, FileDoc>> => {
   const out = new Map<string, FileDoc>();
   for (const entry of doc.manualEntries ?? []) {
     if (entry.cardFileId === null) continue;
-    const file = await fileService.getById(String(entry.cardFileId), undefined, ctx).catch(() => null);
+    const file = await fileService
+      .getById(String(entry.cardFileId), undefined, ctx)
+      .catch(() => null);
     if (file !== null) out.set(String(entry._id), file);
   }
   return out;
@@ -435,153 +447,136 @@ const manualCardRefsOf = (doc: EvaluationBatchDoc, files: Map<string, FileDoc>):
   });
 
 /**
- * The card pages, and the photos they ask for: each is handed to the renderer beside the HTML.
- * A file that cannot be read is skipped, never fatal: the list must still go out.
+ * The cards on the sheet, in list order, and the photos they ask for: each is handed to the renderer
+ * beside the HTML. A file that cannot be read is skipped, never fatal: the sheet must still go out.
  */
 const loadCards = async (
   ctx: AuthContext,
   refs: readonly CardRef[],
-): Promise<{ cards: BatchCard[]; photos: Map<string, PdfAsset> }> => {
-  const cards: BatchCard[] = [];
+): Promise<{ images: CardImage[]; photos: Map<string, PdfAsset> }> => {
+  const images: CardImage[] = [];
   const photos = new Map<string, PdfAsset>();
-  for (const { applicantCode, applicantName, fileId } of refs) {
-    const read = fileId === null ? null : await fileService.readBuffer(ctx, fileId).catch(() => null);
-    const images: CardImage[] = [];
-    if (read !== null) {
-      const src = `${PDF_ASSET_ORIGIN}/card-${photos.size + 1}`;
-      const { body, turn } = toCardPhoto(read.doc.mime, read.buffer);
-      photos.set(src, { mime: read.doc.mime, body });
-      images.push(turn === undefined ? { src } : { src, turn });
-    }
-    cards.push({ applicantCode, applicantName, images });
+  for (const { fileId } of refs) {
+    const read =
+      fileId === null ? null : await fileService.readBuffer(ctx, fileId).catch(() => null);
+    if (read === null) continue;
+    const src = `${PDF_ASSET_ORIGIN}/card-${photos.size + 1}`;
+    const { body, turn } = toCardPhoto(read.doc.mime, read.buffer);
+    photos.set(src, { mime: read.doc.mime, body });
+    images.push(turn === undefined ? { src } : { src, turn });
   }
-  return { cards, photos };
+  return { images, photos };
 };
 
-/** Everything filed on one applicant, by name and size. The bytes are read one file at a time later. */
-const attachmentRefsOf = async (ctx: AuthContext, item: BatchItem): Promise<AttachmentRef[]> => {
-  const out: AttachmentRef[] = [];
-  const taken = new Set<string>();
-  for (let page = 1; ; page += 1) {
-    const files = await fileService.list(
-      { page, pageSize: 50, sortDir: 'desc', moduleId: 'hr', entityType: 'applicant', entityId: String(item.applicantId) },
-      { scope: 'organization', userId: ctx.userId, branchId: null, departmentId: null, sectionId: null },
-    );
-    for (const file of files.items) {
-      out.push({
-        owner: item.applicantCode,
-        entryName: `attachments/${item.applicantCode}/${uniqueEntryName(taken, file.originalName)}`,
-        fileName: file.originalName,
-        fileId: String(file._id),
-        size: file.size,
-      });
-    }
-    if (page >= files.meta.totalPages) return out;
-  }
-};
-
-/**
- * The cards of the people added by hand. They used to reach the ZIP only inside list.pdf, which now
- * holds the table alone. The folder carries their row number in the list: they have no code.
- */
-const manualAttachmentRefsOf = (doc: EvaluationBatchDoc, files: Map<string, FileDoc>): AttachmentRef[][] =>
-  (doc.manualEntries ?? []).flatMap((entry, index) => {
-    const file = files.get(String(entry._id));
-    if (file === undefined) return [];
-    const row = liveItems(doc).length + index + 1;
-    const entryName = `attachments/added-${row}/${uniqueEntryName(new Set(), file.originalName)}`;
-    return [[{ owner: entry.name, entryName, fileName: file.originalName, fileId: String(file._id), size: file.size }]];
-  });
-
-/** A ZIP written one file at a time, so only the file being added is in memory beside the archive. */
-const openZip = (): { add: (name: string, buffer: Buffer) => Promise<void>; finish: () => Promise<Buffer> } => {
-  const archive = archiver('zip', { zlib: { level: 9 } });
-  const chunks: Buffer[] = [];
-  archive.on('data', (chunk: Buffer) => chunks.push(chunk));
-  const failed = new Promise<never>((_resolve, reject) => {
-    archive.on('error', (error: unknown) => reject(error instanceof Error ? error : new Error(String(error))));
-  });
-  failed.catch(() => undefined); // reported by whichever call is waiting, never as an unhandled one
-  const ended = new Promise<void>((resolve) => archive.on('end', () => resolve()));
-  return {
-    add: async (name, buffer) => {
-      const written = new Promise<void>((resolve) => archive.once('entry', () => resolve()));
-      archive.append(buffer, { name });
-      await Promise.race([written, failed]);
-    },
-    finish: async () => {
-      await Promise.race([archive.finalize(), failed]);
-      await Promise.race([ended, failed]);
-      return Buffer.concat(chunks);
-    },
-  };
-};
-
-type SaveFile = (displayName: string, originalName: string, mime: string, buffer: Buffer) => Promise<FileDoc>;
+type SaveFile = (
+  displayName: string,
+  originalName: string,
+  mime: string,
+  buffer: Buffer,
+) => Promise<FileDoc>;
 
 type Branding = Parameters<typeof buildListHtml>[1];
 
-/** Prints the list and saves it: one PDF, whatever the batch. Null when the PDF driver is off. */
+/** Prints the list (the names table) and saves it. Null when the PDF driver is off. */
 const saveList = async (
-  ctx: AuthContext,
   doc: EvaluationBatchDoc,
   branding: Branding,
+  upload: SaveFile,
+): Promise<{ file: FileDoc; pdf: Buffer } | null> => {
+  const pdf = await renderPdfFromHtml(buildListHtml(doc, branding));
+  if (pdf === null) return null;
+  return {
+    file: await upload(`${doc.code} list`, `${doc.code}-list.pdf`, 'application/pdf', pdf),
+    pdf,
+  };
+};
+
+/**
+ * Prints the cards sheet and saves it: one PDF, whatever the batch. Null when there is no card to
+ * print or the PDF driver is off.
+ */
+const saveCards = async (
+  ctx: AuthContext,
+  doc: EvaluationBatchDoc,
   refs: readonly CardRef[],
   upload: SaveFile,
 ): Promise<FileDoc | null> => {
-  const { cards, photos } = await loadCards(ctx, refs);
-  const pdf = await renderPdfFromHtml(buildListHtml(doc, branding, cards), photos);
-  return pdf === null ? null : upload(`${doc.code} list`, `${doc.code}-list.pdf`, 'application/pdf', pdf);
+  const { images, photos } = await loadCards(ctx, refs);
+  const html = buildCardsHtml(images);
+  const pdf = html === null ? null : await renderPdfFromHtml(html, photos);
+  return pdf === null
+    ? null
+    : upload(`${doc.code} cards`, `${doc.code}-cards.pdf`, 'application/pdf', pdf);
 };
 
-/** Room kept in a ZIP for what is not an attachment's bytes: its own directory of names. */
-const ZIP_OVERHEAD_BYTES = 1024 * 1024;
+const brandingOf = (ctx: AuthContext): Promise<Branding> =>
+  contractBrandingService
+    .resolveRenderBranding(ctx, 'ar')
+    .catch(() => ({ logoDataUri: null, headerText: '', primaryColor: '#111111' }));
 
 /**
- * Builds and saves the ZIP: one file, or numbered parts (`<code>-part-2.zip`) when the attachments
- * are more than one file may hold.
- *
- * The first part carries the manifest and the table; every file goes in as it is stored. One that
- * cannot go in, because it cannot be read or is bigger than a whole part, is reported by name.
+ * The cards on the sheet, in list order. The cards sheet is the security check's alone; looking
+ * for cards in every phase would search the files of a batch that will never print one.
  */
-const saveArchive = async (
+const sheetCardRefsOf = async (
   ctx: AuthContext,
   doc: EvaluationBatchDoc,
-  documents: readonly { name: string; buffer: Buffer }[],
-  groups: readonly (readonly AttachmentRef[])[],
-  upload: SaveFile,
-): Promise<{ saved: FileDoc[]; attachmentCount: number; omitted: BatchPackageOmittedFileDto[] }> => {
-  const limit = PACKAGE_FILE_MAX_BYTES - ZIP_OVERHEAD_BYTES;
-  const omitted: BatchPackageOmittedFileDto[] = [];
-  const omit = (ref: AttachmentRef, reason: BatchPackageOmittedFileDto['reason']): void => {
-    omitted.push({ owner: ref.owner, fileName: ref.fileName, reason });
-  };
-  const fitting = groups.map((group) =>
-    group.filter((ref) => {
-      if (ref.size <= limit) return true;
-      omit(ref, 'tooLarge');
-      return false;
-    }),
-  );
-  const parts = packBySize(fitting, limit, documents.reduce((sum, entry) => sum + entry.buffer.length, 0));
-  const saved: FileDoc[] = [];
-  let attachmentCount = 0;
-  for (const [index, refs] of parts.entries()) {
-    const zip = openZip();
-    if (index === 0) for (const document of documents) await zip.add(document.name, document.buffer);
-    for (const ref of refs) {
-      const read = await fileService.readBuffer(ctx, ref.fileId).catch(() => null);
-      if (read === null) {
-        omit(ref, 'unreadable');
-        continue;
-      }
-      attachmentCount += 1;
-      await zip.add(ref.entryName, read.buffer);
-    }
-    const name = parts.length === 1 ? `${doc.code}.zip` : `${doc.code}-part-${index + 1}.zip`;
-    saved.push(await upload(`${doc.code} package`, name, 'application/zip', await zip.finish()));
+  manualCards: Map<string, FileDoc>,
+): Promise<CardRef[]> =>
+  doc.phaseKey === 'securityCheck'
+    ? [
+        ...(await cardRefsOf(ctx, liveItems(doc), await resolveNationalIdCardCategoryId()).catch(
+          () => [],
+        )),
+        ...manualCardRefsOf(doc, manualCards),
+      ]
+    : [];
+
+/**
+ * The batch as it prints. «الوظيفة» shows the job the applicant holds NOW; the snapshot taken when
+ * they joined the batch is often empty (no job had been chosen yet) and only fills in when nothing
+ * newer exists.
+ */
+const printedDocOf = async (doc: EvaluationBatchDoc): Promise<EvaluationBatchDoc> => {
+  const positions = await applicantService
+    .currentPositions(doc.items.map((i) => String(i.applicantId)))
+    .catch(() => new Map<string, string | null>());
+  return {
+    ...doc,
+    items: doc.items.map((i) => ({
+      ...i,
+      placementSnapshotLabel: {
+        ...i.placementSnapshotLabel,
+        position: positions.get(String(i.applicantId)) ?? i.placementSnapshotLabel.position ?? null,
+      },
+    })),
+  } as EvaluationBatchDoc;
+};
+
+/** The two documents a batch prints: the names table and (security check) the cards sheet. */
+export const BATCH_PREVIEW_PARTS = ['list', 'cards'] as const;
+export type BatchPreviewPart = (typeof BATCH_PREVIEW_PARTS)[number];
+
+/**
+ * «معاينة الكشف» — one of the batch's documents, rendered NOW from the data as it is, through the
+ * very same builders the issued package uses, so the preview and the issued PDF cannot disagree.
+ * Never saved anywhere: it is for looking at, before (or after) issuing.
+ *
+ * Null when the part has nothing to print (no card on file for anybody) or the PDF driver is off.
+ */
+export const renderEvaluationBatchPreview = async (
+  doc: EvaluationBatchDoc,
+  part: BatchPreviewPart,
+  userId: string,
+): Promise<Buffer | null> => {
+  const ctx = systemCtx(userId);
+  if (part === 'list') {
+    return renderPdfFromHtml(buildListHtml(await printedDocOf(doc), await brandingOf(ctx)));
   }
-  return { saved, attachmentCount, omitted };
+  const refs = await sheetCardRefsOf(ctx, doc, await manualCardFilesOf(ctx, doc));
+  const { images, photos } = await loadCards(ctx, refs);
+  const html = buildCardsHtml(images);
+  return html === null ? null : renderPdfFromHtml(html, photos);
 };
 
 /** Handles `hr.evaluationBatch.generated` (reliable tier → executes in the worker). */
@@ -590,38 +585,12 @@ export const buildEvaluationBatchPackage = async (batchId: string): Promise<void
   if (doc === null || doc.status === 'draft' || doc.status === 'cancelled') return;
   await evaluationBatchRepository.systemSet(batchId, { 'package.status': 'building' });
   const ctx = systemCtx(String(doc.issuedBy ?? doc.createdBy ?? doc._id));
-  // What this build has put on the batch so far. A failure keeps it: see the catch.
-  let listSaved = false;
   try {
-    const branding = await contractBrandingService
-      .resolveRenderBranding(ctx, 'ar')
-      .catch(() => ({ logoDataUri: null, headerText: '', primaryColor: '#111111' }));
+    const branding = await brandingOf(ctx);
     const manifestCsv = buildManifestCsv(doc);
     const manualCards = await manualCardFilesOf(ctx, doc);
-    // The card pages are the security form's alone; looking for them in every phase would search
-    // the files of a batch that will never print one.
-    const cardRefs =
-      doc.phaseKey === 'securityCheck'
-        ? [
-            ...(await cardRefsOf(ctx, liveItems(doc), await resolveNationalIdCardCategoryId()).catch(() => [])),
-            ...manualCardRefsOf(doc, manualCards),
-          ]
-        : [];
-    // «الوظيفة» prints the job the applicant holds NOW; the snapshot taken when they joined the
-    // batch is often empty (no job had been chosen yet) and only fills in when nothing newer exists.
-    const positions = await applicantService
-      .currentPositions(doc.items.map((i) => String(i.applicantId)))
-      .catch(() => new Map<string, string | null>());
-    const printed: EvaluationBatchDoc = {
-      ...doc,
-      items: doc.items.map((i) => ({
-        ...i,
-        placementSnapshotLabel: {
-          ...i.placementSnapshotLabel,
-          position: positions.get(String(i.applicantId)) ?? i.placementSnapshotLabel.position ?? null,
-        },
-      })),
-    } as EvaluationBatchDoc;
+    const cardRefs = await sheetCardRefsOf(ctx, doc, manualCards);
+    const printed = await printedDocOf(doc);
 
     const categoryId = await resolveEvaluationBatchCategoryId();
     const upload: SaveFile = (displayName, originalName, mime, buffer) =>
@@ -639,72 +608,38 @@ export const buildEvaluationBatchPackage = async (batchId: string): Promise<void
         { originalName, mime, size: buffer.length, buffer },
       );
 
-    const list = await saveList(ctx, printed, branding, cardRefs, upload);
-    if (list !== null) {
-      await evaluationBatchRepository.systemSet(batchId, {
-        'package.listPdfFileId': list._id,
-        'package.manifestCsv': manifestCsv,
-        'package.builtAt': new Date(),
-      });
-      listSaved = true;
-    }
+    const list = await saveList(printed, branding, upload);
+    const cards = await saveCards(ctx, doc, cardRefs, upload);
 
-    // The ZIP's own list is the table alone: every photo it would repeat is under attachments/.
-    const table = list === null ? null : await renderPdfFromHtml(buildListHtml(printed, branding));
-    const groups: AttachmentRef[][] = [];
-    for (const item of liveItems(doc)) groups.push(await attachmentRefsOf(ctx, item));
-    groups.push(...manualAttachmentRefsOf(doc, manualCards));
-    const archive = await saveArchive(
-      ctx,
-      doc,
-      [
-        { name: 'manifest.csv', buffer: Buffer.from(manifestCsv, 'utf8') },
-        ...(table === null ? [] : [{ name: 'list.pdf', buffer: table }]),
-      ],
-      groups,
-      upload,
-    );
-    const archiveIds = archive.saved.map((file) => file._id);
-
+    // NO ZIP ANY MORE (owner, 2026-12-17: «remove the zip file i dont need it»). The package is the
+    // two PDFs; the archive fields are cleared so an older ZIP is never offered beside a new list.
     await evaluationBatchRepository.systemSet(batchId, {
       'package.status': 'ready',
-      'package.listPdfFileId': list?._id ?? null,
-      'package.archiveFileId': archiveIds[0] ?? null,
-      'package.archiveFileIds': archiveIds,
+      'package.listPdfFileId': list?.file._id ?? null,
+      'package.cardsPdfFileId': cards?._id ?? null,
+      'package.archiveFileId': null,
+      'package.archiveFileIds': [],
       'package.manifestCsv': manifestCsv,
-      'package.attachmentCount': archive.attachmentCount,
-      'package.omittedFiles': archive.omitted,
+      'package.attachmentCount': 0,
+      'package.omittedFiles': [],
       'package.archiveFailed': false,
       'package.builtAt': new Date(),
-      // With no driver the package is still usable — the reason rides along so the UI can say so.
-      'package.error': list === null ? 'the PDF driver is disabled; the package holds no list.pdf' : null,
+      // The reason rides along so the UI can say why there is no PDF.
+      'package.error': list === null ? 'the PDF driver is disabled; no PDF was produced' : null,
     });
     if (list === null && pdfDriverEnabled()) logger.warn({ batchId }, 'pdf driver returned null');
-    if (archive.omitted.length > 0) {
-      logger.warn({ batchId, omitted: archive.omitted.length }, 'evaluation batch package left files out');
-    }
     await emit(HrEvaluationBatchEvents.BatchPackageReady, {
       batchId,
       code: doc.code,
-      ...(list === null ? {} : { listPdfFileId: String(list._id) }),
-      archiveFileId: String(archiveIds[0]),
+      ...(list === null ? {} : { listPdfFileId: String(list.file._id) }),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'package build failed';
-    logger.error({ err: error, batchId, listSaved }, 'evaluation batch package build failed');
+    logger.error({ err: error, batchId }, 'evaluation batch package build failed');
     await evaluationBatchRepository.systemSet(batchId, {
       'package.status': 'failed',
       'package.error': message,
-      'package.archiveFailed': listSaved,
-      // The new list is on the batch; an older ZIP beside it would describe other people.
-      ...(listSaved
-        ? {
-            'package.archiveFileId': null,
-            'package.archiveFileIds': [],
-            'package.attachmentCount': 0,
-            'package.omittedFiles': [],
-          }
-        : {}),
+      'package.archiveFailed': false,
     });
     await emit(HrEvaluationBatchEvents.BatchPackageFailed, {
       batchId,

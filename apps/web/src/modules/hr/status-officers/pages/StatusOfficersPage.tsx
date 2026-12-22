@@ -13,7 +13,12 @@
 // card is the only place that says who they were.
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type Locale, type OrgUnitOptionDto, type StatusOfficerGroupDto } from '@ecms/contracts';
+import {
+  type JobTitleOptionDto,
+  type Locale,
+  type OrgUnitOptionDto,
+  type StatusOfficerGroupDto,
+} from '@ecms/contracts';
 import { useAppSelector } from '../../../../store';
 import { useT } from '../../../../platform/localization/useT';
 import { PageContainer, PageHeader } from '../../../../platform/layout/PageContainer';
@@ -37,6 +42,7 @@ import {
   createStatusOfficerGroup,
   deleteStatusOfficerGroup,
   listStatusOfficerGroups,
+  listStatusOfficerJobHoldings,
   statusOfficerKeys,
   updateStatusOfficerGroup,
 } from '../api/status-officer-api';
@@ -96,7 +102,13 @@ export const StatusOfficersPage = (): JSX.Element => {
   });
   const jobTitles = useQuery({
     queryKey: ['org', 'job-titles'],
-    queryFn: () => orgOptions('job-titles'),
+    queryFn: () => get<JobTitleOptionDto[]>('/platform/job-titles/options'),
+  });
+  // The editor's job list for the chosen branches; read with the other lists, so it is there when a
+  // group is opened.
+  const jobHoldings = useQuery({
+    queryKey: statusOfficerKeys.jobHoldings,
+    queryFn: listStatusOfficerJobHoldings,
   });
 
   const refresh = (): void => {
@@ -302,6 +314,7 @@ export const StatusOfficersPage = (): JSX.Element => {
               departments: departments.data ?? [],
               sections: sections.data ?? [],
               jobTitles: jobTitles.data ?? [],
+              jobHoldings: jobHoldings.data ?? null,
             }}
             onChange={(draft) => setEditing({ group: editing.group, draft })}
           />

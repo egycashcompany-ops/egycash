@@ -26,6 +26,7 @@ import { Field, Input, Select, Textarea, FormActions } from '../../../../../shar
 import { SearchableSelect } from '../../../../../shared/ui/SearchableSelect';
 import { PlusIcon, TrashIcon } from '../../../../../shared/ui/icons';
 import { localized } from '../../../../../shared/lib/format';
+import { jobTitlesPlacedFirst } from '../../../employee-management/employees/lib/placement-filters';
 import { ManagerPicker, type ManagerRef } from './ManagerPicker';
 import {
   useBranchOptions,
@@ -121,6 +122,13 @@ export const OfferTermsForm = ({
     if (department !== undefined && department.parentId !== next) setDepartmentId('');
   };
   const departmentsInBranch = (departments.data ?? []).filter((d) => branchId === '' || d.parentId === branchId);
+  // The jobs placed under the chosen department first, the rest after under their own heading —
+  // none hidden: where the structure puts a job does not gate an offer (ADR-038).
+  const placedFirst = jobTitlesPlacedFirst(
+    jobTitles.data ?? [],
+    (departments.data ?? []).find((d) => d.id === departmentId),
+    undefined,
+  );
   const [allowances, setAllowances] = useState<AllowanceRow[]>(
     initial === null
       ? []
@@ -196,7 +204,8 @@ export const OfferTermsForm = ({
           {/* «مش select بس لا هكتب كمان و هو يجبلي الحاجه» — type a few letters, pick from the list. */}
           <SearchableSelect
             value={jobTitleId}
-            options={(jobTitles.data ?? []).map((j) => ({ value: j.id, label: localized(j.name, locale) }))}
+            options={placedFirst.jobs.map((j) => ({ value: j.id, label: localized(j.name, locale) }))}
+            optionHeading={(id) => (placedFirst.others.has(id) ? t('employees.jobTitles.others') : undefined)}
             onChange={chooseJob}
             placeholder={t('offers.form.jobTitleSearch')}
             loading={jobTitles.isLoading}

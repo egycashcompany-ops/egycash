@@ -3,7 +3,12 @@
 // gated by its own `*.view` permission on the server; on denial the query degrades to empty rather
 // than erroring the whole screen.
 import { useQuery } from '@tanstack/react-query';
-import { type OrgUnitOptionDto, type Paginated, type UserDto } from '@ecms/contracts';
+import {
+  type JobTitleOptionDto,
+  type OrgUnitOptionDto,
+  type Paginated,
+  type UserDto,
+} from '@ecms/contracts';
 import { buildQuery, get, getPage } from '../../../shared/lib/api-client';
 import { ORG_MODULE } from './org-unit-resource';
 
@@ -33,8 +38,10 @@ const listDepartmentNames = (): Promise<OrgUnitOptionDto[]> =>
 const listSectionOptions = (): Promise<OrgUnitOptionDto[]> =>
   get<OrgUnitOptionDto[]>('/platform/sections/options');
 
-const listJobTitleOptions = (): Promise<OrgUnitOptionDto[]> =>
-  get<OrgUnitOptionDto[]>('/platform/job-titles/options');
+// A job title's option also carries its places in the structure (ADR-038), so a job filter can
+// follow the department and section filters beside it (`jobTitlesIn`).
+const listJobTitleOptions = (): Promise<JobTitleOptionDto[]> =>
+  get<JobTitleOptionDto[]>('/platform/job-titles/options');
 
 const searchUsers = (term: string): Promise<Paginated<UserDto>> =>
   getPage<UserDto>(`/platform/users${buildQuery({ search: term, status: 'active', pageSize: 8 })}`);
@@ -139,7 +146,10 @@ export const useSectionReferenceOptions = (enabled = true) =>
     retry: false,
   });
 
-/** Every active job title, org-wide. `parentId` is always null — the catalog is flat (ADR-015). */
+/**
+ * Every active job title, org-wide, each with its `places`. `parentId` is always null — the catalog
+ * is flat (ADR-015); where a job hangs in the structure is its places instead.
+ */
 export const useJobTitleReferenceOptions = (enabled = true) =>
   useQuery({
     queryKey: [ORG_MODULE, 'job-titles', 'reference-options'],

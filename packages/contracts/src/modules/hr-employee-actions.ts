@@ -40,6 +40,7 @@ export const EMPLOYEE_ACTION_TYPES = [
   'death',
   'rehire',
   'dataCorrection',
+  'operatingBranchChange',
 ] as const;
 export const EmployeeActionTypeSchema = z.enum(EMPLOYEE_ACTION_TYPES);
 export type EmployeeActionType = z.infer<typeof EmployeeActionTypeSchema>;
@@ -150,6 +151,20 @@ const TransferSchema = z
 // NOTE: "a transfer must change at least one placement field" is enforced in the service —
 // a refined schema cannot be a discriminated-union member (zod v3).
 
+/**
+ * «تغيير فرع التشغيل»: the branch the employee works at day to day, apart from the branch they are
+ * appointed to (`branchId`, which this never moves). null = back to the appointment branch
+ * («نفس فرع التعيين»). Design: docs/12-planning/operating-branch-design.md §5.
+ */
+const OperatingBranchChangeSchema = z
+  .object({
+    type: z.literal('operatingBranchChange'),
+    operatingBranchId: objectId().nullable(),
+    reason: z.string().check(utf16Max(500)).optional(),
+    ...base,
+  })
+  .strict();
+
 const ManagerChangeSchema = z
   .object({
     type: z.literal('managerChange'),
@@ -234,6 +249,7 @@ export const EmploymentActionSchema = z.discriminatedUnion('type', [
   LeaveStartSchema,
   LeaveEndSchema,
   DataCorrectionSchema,
+  OperatingBranchChangeSchema,
 ]);
 export type EmploymentAction = z.infer<typeof EmploymentActionSchema>;
 

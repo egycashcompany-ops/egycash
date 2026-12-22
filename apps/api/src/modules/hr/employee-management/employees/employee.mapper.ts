@@ -205,6 +205,7 @@ const periodDto = (p: {
 /** What a caller that has not resolved names gets: the ids are still on `employment`. */
 export const UNRESOLVED_PLACEMENT: EmployeePlacementDto = {
   branch: null,
+  operatingBranch: null,
   department: null,
   section: null,
   jobTitle: null,
@@ -284,4 +285,9 @@ export const toMyEmployeeSummaryDto = (
   jobTitle: unitName(placement.jobTitle),
   department: unitName(placement.department),
   branch: unitName(placement.branch),
+  // Named only while the person works away from the appointment branch.
+  operatingBranch:
+    placement.operatingBranch === null || placement.operatingBranch.id === placement.branch?.id
+      ? null
+      : unitName(placement.operatingBranch),
 });

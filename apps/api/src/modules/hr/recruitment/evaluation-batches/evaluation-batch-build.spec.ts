@@ -1,10 +1,10 @@
-// The worker's build, end to end over a stand-in file store (SEC-2026-000012: 58 people, and
+// The worker's build — and «معاينة الكشف», which renders through the same builders — end to end
+// over a stand-in file store (SEC-2026-000012: 58 people, and
 // «File exceeds the 100 MB limit of category hr-evaluation-batches»).
 //
 // The store REFUSES what the real one refuses: anything over the limit of the category. The PDF
 // stand-in answers with what Chromium was measured to write: the bytes of every photo, plus a little.
 import { randomBytes } from 'node:crypto';
-import JSZip from 'jszip';
 import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as BatchFiles from './evaluation-batch.files';
@@ -42,29 +42,48 @@ vi.mock('./evaluation-batch.files', async (original) => ({
   ...(await original<typeof BatchFiles>()),
   resolveEvaluationBatchCategoryId: async () => 'batches',
 }));
-vi.mock('../applicants/national-id-card.files', () => ({ resolveNationalIdCardCategoryId: async () => 'cards' }));
+vi.mock('../applicants/national-id-card.files', () => ({
+  resolveNationalIdCardCategoryId: async () => 'cards',
+}));
 vi.mock('../applicants', () => ({ applicantService: { currentPositions: async () => new Map() } }));
 vi.mock('../../contracts/branding', () => ({
   contractBrandingService: {
-    resolveRenderBranding: async () => ({ logoDataUri: null, headerText: 'EgyCash', primaryColor: '#111111' }),
+    resolveRenderBranding: async () => ({
+      logoDataUri: null,
+      headerText: 'EgyCash',
+      primaryColor: '#111111',
+    }),
   },
 }));
 vi.mock('../../../../platform/kernel/event-bus', () => ({
-  emit: async (name: string, payload: Record<string, unknown>) => void h.events.push({ name, payload }),
+  emit: async (name: string, payload: Record<string, unknown>) =>
+    void h.events.push({ name, payload }),
 }));
 vi.mock('../../../../platform/pdf', () => ({
   PDF_ASSET_ORIGIN: 'https://pdf-asset.invalid',
   pdfDriverEnabled: () => true,
-  renderPdfFromHtml: async (html: string, assets = new Map<string, { mime: string; body: Buffer }>()) => {
+  renderPdfFromHtml: async (
+    html: string,
+    assets = new Map<string, { mime: string; body: Buffer }>(),
+  ) => {
     h.html.push(html);
     h.photos.push(new Map(assets));
-    return Buffer.alloc([...assets.values()].reduce((sum, photo) => sum + photo.body.length, 200_000), 'x');
+    return Buffer.alloc(
+      [...assets.values()].reduce((sum, photo) => sum + photo.body.length, 200_000),
+      'x',
+    );
   },
 }));
 vi.mock('../../../../platform/files', () => ({
   fileCategoryService: {},
   fileService: {
-    list: async (query: { entityId: string; tag?: string; sortDir: string; page: number; pageSize: number }) => {
+    list: async (query: {
+      entityId: string;
+      tag?: string;
+      sortDir: string;
+      page: number;
+      pageSize: number;
+    }) => {
       const all = (h.files.get(query.entityId) ?? []) as Stored[];
       const match = all.filter((f) => query.tag === undefined || f.tags.includes(query.tag));
       if (query.sortDir === 'desc') match.reverse(); // filed in order, so the last is the newest
@@ -80,8 +99,13 @@ vi.mock('../../../../platform/files', () => ({
       if (file === undefined || file.buffer.length === 0) throw new Error('cannot be read');
       return { doc: file, buffer: file.buffer };
     },
-    upload: async (_ctx: unknown, _fields: unknown, file: { originalName: string; mime: string; buffer: Buffer }) => {
-      if (file.buffer.length > 500 * 1024 * 1024) throw new Error(`File exceeds the limit: ${file.originalName}`);
+    upload: async (
+      _ctx: unknown,
+      _fields: unknown,
+      file: { originalName: string; mime: string; buffer: Buffer },
+    ) => {
+      if (file.buffer.length > 500 * 1024 * 1024)
+        throw new Error(`File exceeds the limit: ${file.originalName}`);
       if (h.refuse(file.originalName)) throw new Error('the store is down');
       h.uploads.push({ name: file.originalName, mime: file.mime, buffer: file.buffer });
       return { _id: file.originalName };
@@ -89,7 +113,9 @@ vi.mock('../../../../platform/files', () => ({
   },
 }));
 
-const { buildEvaluationBatchPackage } = await import('./evaluation-batch-package');
+const { buildEvaluationBatchPackage, renderEvaluationBatchPreview } = await import(
+  './evaluation-batch-package'
+);
 
 const put = (owner: string, over: Partial<Stored> & { buffer: Buffer }): Stored => {
   const file: Stored = {
@@ -133,15 +159,8 @@ const issue = (count: number, manualEntries: unknown[] = []): { applicantId: Typ
   return items;
 };
 
-const named = (extension: string): typeof h.uploads => h.uploads.filter((u) => u.name.endsWith(extension));
-const entriesOf = async (zips: typeof h.uploads): Promise<string[]> => {
-  const out: string[] = [];
-  for (const zip of zips) {
-    const { files } = await JSZip.loadAsync(zip.buffer);
-    out.push(...Object.values(files).filter((f) => !f.dir).map((f) => f.name));
-  }
-  return out;
-};
+const named = (extension: string): typeof h.uploads =>
+  h.uploads.filter((u) => u.name.endsWith(extension));
 
 beforeEach(() => {
   h.files.clear();
@@ -154,9 +173,20 @@ beforeEach(() => {
   h.photos.length = 0;
 });
 
+/** The two renders of a security check: the names list first, then the cards sheet. */
+const renders = (): {
+  list: string;
+  sheet: string;
+  photos: Map<string, { mime: string; body: Buffer }>;
+} => ({
+  list: h.html[0] ?? '',
+  sheet: h.html[1] ?? '',
+  photos: h.photos[1] ?? new Map(),
+});
+
 describe('a large batch', () => {
-  it('is ONE PDF and ONE ZIP for 58 people with full-size photos, and everybody is in both', async () => {
-    const photo = randomBytes(1.4 * MB); // random bytes compress as little as a JPEG does
+  it('is ONE list and ONE cards PDF for 58 people with full-size photos, and everybody is in them', async () => {
+    const photo = randomBytes(1.4 * MB);
     for (const { applicantId } of issue(58)) {
       put(String(applicantId), { originalName: 'front.jpg', tags: ['national-id-front'], buffer: photo });
       put(String(applicantId), { originalName: 'back.jpg', tags: ['national-id-back'], buffer: photo });
@@ -167,48 +197,49 @@ describe('a large batch', () => {
       'package.status': 'ready',
       'package.error': null,
       'package.listPdfFileId': 'SEC-2026-000012-list.pdf',
-      'package.archiveFileIds': ['SEC-2026-000012.zip'],
-      'package.attachmentCount': 116,
+      'package.cardsPdfFileId': 'SEC-2026-000012-cards.pdf',
+    });
+    expect(h.uploads.map((u) => u.name)).toEqual([
+      'SEC-2026-000012-list.pdf',
+      'SEC-2026-000012-cards.pdf',
+    ]);
+
+    // The list is the names; every front is on the sheet, ten to a page, handed over beside the
+    // HTML, untouched and not inside it.
+    const { list, sheet, photos } = renders();
+    for (let n = 1; n <= 58; n += 1) expect(list, `APP-${n}`).toContain(`شخص تجريبي ${n}<`);
+    expect(list).not.toContain('class="card"');
+    expect(h.photos[0]?.size).toBe(0);
+    expect(sheet.split('<section class="sheet">')).toHaveLength(1 + 6); // 58 cards: 6 pages
+    const asked = [...sheet.matchAll(/<img class="card" src="([^"]+)"/g)].map((m) => m[1]);
+    expect(asked).toEqual([...photos.keys()]);
+    expect(new Set(asked).size).toBe(58);
+    for (const { body } of photos.values()) expect(body.equals(photo)).toBe(true);
+    expect(sheet).not.toContain(';base64,');
+  });
+});
+
+// Owner, 2026-12-17: «remove the zip file i dont need it».
+describe('there is no ZIP', () => {
+  it('builds the list and the cards and nothing else, and clears a ZIP an older build left', async () => {
+    const [one] = issue(1);
+    put(String(one?.applicantId), { originalName: 'front.jpg', tags: ['national-id-front'], buffer: randomBytes(1000) });
+    put(String(one?.applicantId), { originalName: 'cv.pdf', mime: 'application/pdf', buffer: Buffer.from('cv') });
+    await buildEvaluationBatchPackage('batch');
+    expect(h.uploads.some((u) => u.name.endsWith('.zip'))).toBe(false);
+    expect(h.html).toHaveLength(2);
+    expect(h.saved).toMatchObject({
+      'package.status': 'ready',
+      'package.archiveFileId': null,
+      'package.archiveFileIds': [],
+      'package.attachmentCount': 0,
       'package.omittedFiles': [],
     });
-    expect(h.uploads.map((u) => u.name)).toEqual(['SEC-2026-000012-list.pdf', 'SEC-2026-000012.zip']);
-
-    // One page each, and the photo of each handed over beside the HTML, untouched and not inside it.
-    const [html = ''] = h.html;
-    for (let n = 1; n <= 58; n += 1) expect(html.split(`— APP-${n}</div>`), `APP-${n}`).toHaveLength(2);
-    const asked = [...html.matchAll(/<img class="card" src="([^"]+)"/g)].map((m) => m[1]);
-    expect(asked).toEqual([...(h.photos[0]?.keys() ?? [])]);
-    expect(new Set(asked).size).toBe(58);
-    for (const { body } of h.photos[0]?.values() ?? []) expect(body.equals(photo)).toBe(true);
-    expect(html).not.toContain(';base64,');
-
-    const entries = await entriesOf(named('.zip'));
-    expect(entries.filter((name) => name.startsWith('attachments/'))).toHaveLength(116);
-    expect(new Set(entries).size).toBe(entries.length);
+    expect(h.events.map((e) => e.name)).toEqual(['hr.evaluationBatch.packageReady']);
   });
 });
 
 describe('an ordinary batch', () => {
-  it('is still one PDF and one ZIP under the names they always had, and the ZIP holds each photo once', async () => {
-    const [one, two] = issue(2);
-    const photo = randomBytes(200_000);
-    put(String(one?.applicantId), { originalName: 'front.jpg', tags: ['national-id-front'], buffer: photo });
-    put(String(two?.applicantId), { originalName: 'front.jpg', tags: ['national-id-front'], buffer: photo });
-    await buildEvaluationBatchPackage('batch');
-    expect(h.uploads.map((u) => u.name)).toEqual(['SEC-2026-000012-list.pdf', 'SEC-2026-000012.zip']);
-    // The printed list carries the photos; the ZIP's copy is the table, with the photos beside it.
-    const [printed = '', table = ''] = h.html;
-    expect(printed.match(/<img class="card"/g)).toHaveLength(2);
-    expect(table).not.toContain('class="card"');
-    expect(table).toContain('شخص تجريبي 2');
-    expect((await entriesOf(named('.zip'))).sort()).toEqual([
-      'attachments/APP-1/front.jpg',
-      'attachments/APP-2/front.jpg',
-      'list.pdf',
-      'manifest.csv',
-    ]);
-  });
-
   it('prints the newest front on file, the one the applicant folder edits and replaces', async () => {
     const [one, untagged] = issue(2);
     put(String(one?.applicantId), { tags: ['national-id-front'], buffer: Buffer.from('the old photo') });
@@ -217,82 +248,104 @@ describe('an ordinary batch', () => {
     put(String(untagged?.applicantId), { buffer: Buffer.from('front') });
     put(String(untagged?.applicantId), { buffer: Buffer.from('back') });
     await buildEvaluationBatchPackage('batch');
-    expect([...(h.photos[0]?.values() ?? [])].map((photo) => photo.body.toString())).toEqual(['the new photo', 'front']);
+    expect([...renders().photos.values()].map((photo) => photo.body.toString())).toEqual([
+      'the new photo',
+      'front',
+    ]);
   });
 
-  it('puts both of two files that share a name in the ZIP', async () => {
+  it('makes no cards PDF when nobody has a card on file', async () => {
     const [one] = issue(1);
-    put(String(one?.applicantId), { originalName: 'image.jpg', buffer: Buffer.from('first') });
-    put(String(one?.applicantId), { originalName: 'image.jpg', buffer: Buffer.from('second') });
+    put(String(one?.applicantId), { originalName: 'cv.pdf', mime: 'application/pdf', buffer: Buffer.from('cv') });
     await buildEvaluationBatchPackage('batch');
-    expect(await entriesOf(named('.zip'))).toEqual(
-      expect.arrayContaining(['attachments/APP-1/image.jpg', 'attachments/APP-1/image (2).jpg']),
-    );
+    expect(h.uploads.map((u) => u.name)).toEqual(['SEC-2026-000012-list.pdf']);
+    expect(h.saved).toMatchObject({ 'package.status': 'ready', 'package.cardsPdfFileId': null });
   });
 
-  it('takes every file of somebody with more than one page of them', async () => {
+  it('makes no cards PDF for a phase other than the security check', async () => {
     const [one] = issue(1);
-    for (let n = 0; n < 53; n += 1) put(String(one?.applicantId), { originalName: `${n}.pdf`, mime: 'application/pdf', buffer: Buffer.from('x') });
+    (h.doc as { phaseKey: string }).phaseKey = 'drivingTest';
+    put(String(one?.applicantId), { tags: ['national-id-front'], buffer: randomBytes(1000) });
     await buildEvaluationBatchPackage('batch');
-    expect(h.saved['package.attachmentCount']).toBe(53);
+    expect(named('-cards.pdf')).toHaveLength(0);
+    expect(h.saved['package.cardsPdfFileId']).toBeNull();
   });
 
-  it('prints a person added by hand, and puts their card in the ZIP under their row', async () => {
+  it('prints a person added by hand, with their card on the sheet', async () => {
     const card = put('manual', { originalName: 'card.jpg', buffer: randomBytes(1000) });
-    issue(1, [{ _id: new Types.ObjectId(), name: 'مضاف يدويًا', position: null, nationalId: '29001011200001', address: 'عنوان', motherName: 'اسم', cardFileId: card._id }]);
+    issue(1, [
+      {
+        _id: new Types.ObjectId(),
+        name: 'مضاف يدويًا',
+        position: null,
+        nationalId: '29001011200001',
+        address: 'عنوان',
+        motherName: 'اسم',
+        cardFileId: card._id,
+      },
+    ]);
     await buildEvaluationBatchPackage('batch');
-    expect(h.html[0]).toContain('<div class="card-name">مضاف يدويًا</div>');
-    expect(h.html[0]?.match(/<img class="card"/g)).toHaveLength(1);
-    expect(await entriesOf(named('.zip'))).toContain('attachments/added-2/card.jpg');
+    expect(renders().list).toContain('مضاف يدويًا');
+    expect(renders().sheet.match(/<img class="card"/g)).toHaveLength(1);
+  });
+
+  // Owner, 2026-12-17: «he can put the data or not and this data will be missed on the pdf».
+  it('prints a person added by hand with only a name: the other cells are empty, not refused', async () => {
+    issue(0, [
+      { _id: new Types.ObjectId(), name: 'اسم فقط', position: null, nationalId: '', address: '', motherName: '', cardFileId: null },
+    ]);
+    await buildEvaluationBatchPackage('batch');
+    expect(h.saved['package.status']).toBe('ready');
+    const row = /<tr>\s*<td class="num">1<\/td>([\s\S]*?)<\/tr>/.exec(renders().list)?.[1] ?? '';
+    expect(row).toContain('<td>اسم فقط</td>');
+    expect(row.match(/<td( dir="ltr")?><\/td>/g)).toHaveLength(4);
   });
 });
 
-describe('nothing is left out in silence', () => {
-  it('builds without a photo that cannot be read, and names it', async () => {
+describe('a photo that cannot be read', () => {
+  it('builds without it: the sheet carries the cards that could be read', async () => {
     const [one, two] = issue(2);
     put(String(one?.applicantId), { originalName: 'damaged.jpg', tags: ['national-id-front'], buffer: Buffer.alloc(0), size: 900 });
     put(String(two?.applicantId), { originalName: 'front.jpg', tags: ['national-id-front'], buffer: randomBytes(1000) });
     await buildEvaluationBatchPackage('batch');
     expect(h.saved['package.status']).toBe('ready');
-    expect(h.html[0]).toContain('لا توجد صورة بطاقة مرفقة');
-    expect(h.saved['package.omittedFiles']).toEqual([{ owner: 'APP-1', fileName: 'damaged.jpg', reason: 'unreadable' }]);
-    expect(h.saved['package.attachmentCount']).toBe(1);
-  });
-
-  it('builds without a file no ZIP can hold, and names it', async () => {
-    const [one] = issue(1);
-    put(String(one?.applicantId), { originalName: 'scan.pdf', mime: 'application/pdf', buffer: Buffer.from('x'), size: 501 * MB });
-    put(String(one?.applicantId), { originalName: 'cv.pdf', mime: 'application/pdf', buffer: Buffer.from('cv') });
-    await buildEvaluationBatchPackage('batch');
-    expect(h.saved['package.status']).toBe('ready');
-    expect(h.saved['package.omittedFiles']).toEqual([{ owner: 'APP-1', fileName: 'scan.pdf', reason: 'tooLarge' }]);
-    expect(await entriesOf(named('.zip'))).toContain('attachments/APP-1/cv.pdf');
+    expect(renders().sheet.match(/<img class="card"/g)).toHaveLength(1);
   });
 });
 
-describe('when the ZIP fails', () => {
-  it('keeps the list: saved, on the batch, and said so', async () => {
-    issue(1);
-    h.refuse = (name) => name.endsWith('.zip');
-    await buildEvaluationBatchPackage('batch');
-    expect(h.saved).toMatchObject({
-      'package.status': 'failed',
-      'package.archiveFailed': true,
-      'package.listPdfFileId': 'SEC-2026-000012-list.pdf',
-      // An older ZIP is not left beside the new list.
-      'package.archiveFileId': null,
-      'package.archiveFileIds': [],
-      'package.error': 'the store is down',
-    });
-    expect(h.events.map((e) => e.name)).toEqual(['hr.evaluationBatch.packageFailed']);
-  });
-
+describe('when the build fails', () => {
   it('does not claim a list when it was the list that failed', async () => {
     issue(1);
     h.refuse = (name) => name.endsWith('.pdf');
     await buildEvaluationBatchPackage('batch');
-    expect(h.saved).toMatchObject({ 'package.status': 'failed', 'package.archiveFailed': false });
+    expect(h.saved).toMatchObject({ 'package.status': 'failed', 'package.error': 'the store is down' });
     expect(h.saved).not.toHaveProperty('package.listPdfFileId');
-    expect(h.saved).not.toHaveProperty('package.archiveFileId');
+    expect(h.events.map((e) => e.name)).toEqual(['hr.evaluationBatch.packageFailed']);
+  });
+});
+
+// «معاينة الكشف» — the same documents, rendered now, saved nowhere.
+describe('the preview', () => {
+  it('renders the list and the cards with the builders the issued PDFs use, and stores nothing', async () => {
+    const [one] = issue(1);
+    (h.doc as { status: string }).status = 'draft';
+    const photo = randomBytes(1000);
+    put(String(one?.applicantId), { originalName: 'front.jpg', tags: ['national-id-front'], buffer: photo });
+    const doc = h.doc as Parameters<typeof renderEvaluationBatchPreview>[0];
+
+    expect(await renderEvaluationBatchPreview(doc, 'list', 'user')).toBeInstanceOf(Buffer);
+    expect(await renderEvaluationBatchPreview(doc, 'cards', 'user')).toBeInstanceOf(Buffer);
+    expect(h.html[0]).toContain('شخص تجريبي 1<');
+    expect(h.html[1]?.match(/<img class="card"/g)).toHaveLength(1);
+    expect([...(h.photos[1]?.values() ?? [])][0]?.body.equals(photo)).toBe(true);
+    expect(h.uploads).toEqual([]);
+    expect(h.saved).toEqual({});
+    expect(h.events).toEqual([]);
+  });
+
+  it('has no cards to show when nobody has a card on file', async () => {
+    issue(1);
+    const doc = h.doc as Parameters<typeof renderEvaluationBatchPreview>[0];
+    expect(await renderEvaluationBatchPreview(doc, 'cards', 'user')).toBeNull();
   });
 });

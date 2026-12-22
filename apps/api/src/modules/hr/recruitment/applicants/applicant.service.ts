@@ -23,7 +23,12 @@ import {
   nationalIdCardTag,
   type NationalIdCardSide,
 } from '@ecms/contracts';
-import { BusinessRuleError, ConflictError, NotFoundError, ValidationError } from '../../../../shared/errors';
+import {
+  BusinessRuleError,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from '../../../../shared/errors';
 import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { diffChanges } from '../../../../shared/utils/diff';
 import { auditService } from '../../../../platform/audit';
@@ -31,6 +36,7 @@ import { emit } from '../../../../platform/kernel/event-bus';
 import { logger } from '../../../../infrastructure/logging/logger';
 import { fileService, type UploadedBinary } from '../../../../platform/files';
 import { resolveNationalIdCardCategoryId } from './national-id-card.files';
+import { queueCardAutoFix } from './national-id-card-cut';
 import {
   APPLICANT_CARD_SCAN_ENTITY_ID,
   APPLICANT_CARD_SCAN_ENTITY_TYPE,
@@ -41,6 +47,7 @@ import {
   materializeAfterRegistration,
 } from './stage-materializer-seam';
 import { applicantRepository, type ApplicantListFilter } from './applicant.repository';
+import { applicationHistoryService } from '../past-applications/application-history.service';
 import { applicantSourceRepository } from './applicant-source.repository';
 import { ApplicantSourceModel, type ApplicantSourceDoc } from './applicant-source.model';
 import { recruitmentFormRepository } from '../recruitment-form/recruitment-form.repository';
@@ -91,7 +98,10 @@ interface ApplicantLifecycleDoc extends BaseDocFields {
  */
 registerWorkflowApplicantReader(async (applicantId) => {
   if (!Types.ObjectId.isValid(applicantId)) return null;
-  const doc = await ApplicantModel.findOne({ _id: new Types.ObjectId(applicantId), isDeleted: false })
+  const doc = await ApplicantModel.findOne({
+    _id: new Types.ObjectId(applicantId),
+    isDeleted: false,
+  })
     // `movedToOfferAt` is the record of HR having taken the move-to-offer decision (I11), which is
     // what tells the envelope whether offering is still something to do or already done.
     .select('code status placement placementLabel movedToOfferAt')
@@ -173,14 +183,17 @@ class ApplicantService {
           });
     if (resolution !== null && !resolution.ok) {
       throw new ValidationError([
-        { field: 'jobRequisitionId', code: 'INVALID', message: resolution.error ?? 'invalid requisition' },
+        {
+          field: 'jobRequisitionId',
+          code: 'INVALID',
+          message: resolution.error ?? 'invalid requisition',
+        },
       ]);
     }
 
     // Identity: derive from the National ID when supplied; enforce live-uniqueness.
-    const derived = input.identity.nationalId !== undefined
-      ? parseNationalId(input.identity.nationalId)
-      : null;
+    const derived =
+      input.identity.nationalId !== undefined ? parseNationalId(input.identity.nationalId) : null;
     if (input.identity.nationalId !== undefined && derived === null) {
       throw new ValidationError([
         { field: 'identity.nationalId', code: 'INVALID', message: 'invalid Egyptian national ID' },
@@ -416,13 +429,22 @@ class ApplicantService {
 
   async list(query: ListApplicantsQuery, scope: ScopeSelector): Promise<Paginated<ApplicantDoc>> {
     return applicantRepository.listApplicants({
-      filter: this.toFilter(query),
+      filter: await this.withAppliedBefore(query, this.toFilter(query)),
       page: query.page,
       pageSize: query.pageSize,
       sortBy: query.sortBy,
       sortDir: query.sortDir,
       scope,
     });
+  }
+
+  /** «قدّم من قبل» is worked out from two places, so it arrives as the ids it found. */
+  private async withAppliedBefore(
+    query: ListApplicantsQuery | ExportApplicantsQuery,
+    filter: ApplicantListFilter,
+  ): Promise<ApplicantListFilter> {
+    if (query.appliedBefore === undefined) return filter;
+    return { ...filter, ids: await applicationHistoryService.matchingIds(query.appliedBefore) };
   }
 
   private toFilter(query: ListApplicantsQuery | ExportApplicantsQuery): ApplicantListFilter {
@@ -455,7 +477,9 @@ class ApplicantService {
     const rows = await ApplicantModel.find(
       { _id: { $in: unique.map((id) => new Types.ObjectId(id)) } },
       { birthDate: 1, 'education.level': 1 },
-    ).lean<{ _id: Types.ObjectId; birthDate: Date | null; education: { level: EducationLevel } | null }[]>();
+    ).lean<
+      { _id: Types.ObjectId; birthDate: Date | null; education: { level: EducationLevel } | null }[]
+    >();
     return new Map(
       rows.map((r) => [
         String(r._id),
@@ -510,12 +534,21 @@ class ApplicantService {
     };
     await ApplicantModel.updateOne(
       { _id: before._id },
-      { $set: { officialAddress: official, updatedBy: new Types.ObjectId(ctx.userId) }, $inc: { __v: 1 } },
+      {
+        $set: { officialAddress: official, updatedBy: new Types.ObjectId(ctx.userId) },
+        $inc: { __v: 1 },
+      },
     ).exec();
     await auditService.record({
       entityRef: entityRef(id),
       action: 'update',
-      changes: [{ field: 'officialAddress', old: null, new: [official.line1, official.city, official.governorate].join(' / ') }],
+      changes: [
+        {
+          field: 'officialAddress',
+          old: null,
+          new: [official.line1, official.city, official.governorate].join(' / '),
+        },
+      ],
     });
     const applicant = (await this.findByIdSystem(id)) ?? before;
     return { before: before.officialAddress ?? null, applicant };
@@ -537,10 +570,19 @@ class ApplicantService {
       { _id: { $in: valid.map((id) => new Types.ObjectId(id)) } },
       { 'placementLabel.position': 1, motherName: 1 },
     )
-      .lean<{ _id: Types.ObjectId; placementLabel?: { position?: string | null }; motherName?: string | null }[]>()
+      .lean<
+        {
+          _id: Types.ObjectId;
+          placementLabel?: { position?: string | null };
+          motherName?: string | null;
+        }[]
+      >()
       .exec();
     return new Map(
-      rows.map((r) => [String(r._id), { position: r.placementLabel?.position ?? null, motherName: r.motherName ?? null }]),
+      rows.map((r) => [
+        String(r._id),
+        { position: r.placementLabel?.position ?? null, motherName: r.motherName ?? null },
+      ]),
     );
   }
 
@@ -579,7 +621,8 @@ class ApplicantService {
     const conditions: QueryFilter<ApplicantDoc> = {};
     const birthDate = birthDateRangeForAges(filter.ageFrom, filter.ageTo);
     if (birthDate !== null) conditions.birthDate = birthDate;
-    if (filter.educationLevel !== undefined) conditions['education.level'] = { $in: filter.educationLevel };
+    if (filter.educationLevel !== undefined)
+      conditions['education.level'] = { $in: filter.educationLevel };
     if (Object.keys(conditions).length === 0) return null;
 
     const rows = await ApplicantModel.find({ ...conditions, isDeleted: false }, { _id: 1 })
@@ -596,7 +639,10 @@ class ApplicantService {
    * held in memory. `visit` owns its own failures; one applicant throwing must not end the walk,
    * so anything it lets escape is the caller's decision, not this seam's.
    */
-  async eachLiveIdSystem(batchSize: number, visit: (applicantId: string) => Promise<void>): Promise<void> {
+  async eachLiveIdSystem(
+    batchSize: number,
+    visit: (applicantId: string) => Promise<void>,
+  ): Promise<void> {
     const cursor = ApplicantModel.find({ status: 'new', isDeleted: false }, { _id: 1 })
       .sort({ _id: 1 })
       .batchSize(batchSize)
@@ -699,13 +745,16 @@ class ApplicantService {
     sides: readonly NationalIdCardSide[] = [],
   ): Promise<void> {
     if (fileIds.length === 0) return;
+    // The cards to cut once EVERY image is filed: cutting a front files the holder's portrait,
+    // replacing the read's own — which must already be on file by then, or there would be two.
+    const toCut: string[] = [];
     try {
       const categoryId = await resolveNationalIdCardCategoryId();
       for (const [index, fileId] of fileIds.entries()) {
         // Named by what it shows when the scanner said so — which is how the documents folder
         // tells the front, the back and the face apart — else numbered, as before.
         const side = sides[index];
-        await fileService
+        const filed = await fileService
           .copy(ctx, fileId, {
             moduleId: 'hr',
             entityType: 'applicant',
@@ -722,11 +771,17 @@ class ApplicantService {
           })
           .catch((error: unknown) => {
             logger.warn({ err: error, applicantId, fileId }, 'filing a national-id card failed');
+            return null;
           });
+        // The card itself, front or back (or a scan that did not say which): tidied a moment later,
+        // in the background — cut out whole and stood upright, as its next version. The face cut
+        // from the card is not a card, and is left as it is.
+        if (filed !== null && side !== 'portrait') toCut.push(String(filed._id));
       }
     } catch (error) {
       logger.warn({ err: error, applicantId }, 'the national-id card category is unavailable');
     }
+    for (const fileId of toCut) await queueCardAutoFix(fileId);
   }
 
   async update(
@@ -791,7 +846,10 @@ class ApplicantService {
       }));
     }
     if (input.drivingLicenses !== undefined) {
-      set.drivingLicenses = input.drivingLicenses.map((l) => ({ class: l.class, expiry: l.expiry ?? null }));
+      set.drivingLicenses = input.drivingLicenses.map((l) => ({
+        class: l.class,
+        expiry: l.expiry ?? null,
+      }));
     }
     if (input.certifications !== undefined) set.certifications = input.certifications;
     if (input.references !== undefined) {
@@ -962,7 +1020,11 @@ class ApplicantService {
       action: 'statusChange',
       changes: [{ field: 'status', old: before.status, new: 'withdrawn' }],
     });
-    await emit(HrEvents.ApplicantWithdrawn, { applicantId: id, code: updated.code, reason: input.reason });
+    await emit(HrEvents.ApplicantWithdrawn, {
+      applicantId: id,
+      code: updated.code,
+      reason: input.reason,
+    });
     return updated;
   }
 
@@ -1000,7 +1062,9 @@ class ApplicantService {
       action: 'statusChange',
       changes: [
         { field: 'status', old: before.status, new: 'new' },
-        ...(input.reason === undefined ? [] : [{ field: 'restoreReason', old: null, new: input.reason }]),
+        ...(input.reason === undefined
+          ? []
+          : [{ field: 'restoreReason', old: null, new: input.reason }]),
       ],
     });
     await emit(HrEvents.ApplicantRestored, {
@@ -1030,7 +1094,9 @@ class ApplicantService {
     const before = await applicantRepository.getById(id, scope);
     if (before.movedToOfferAt !== null) return before; // idempotent — already in the offer stage
     if (before.status !== 'new') {
-      throw new BusinessRuleError('only an applicant in the active pipeline can be moved to the offer stage');
+      throw new BusinessRuleError(
+        'only an applicant in the active pipeline can be moved to the offer stage',
+      );
     }
     return this.moveToOfferStage(before, ctx.userId, input.version, input.note ?? null, scope);
   }
@@ -1062,7 +1128,10 @@ class ApplicantService {
     const id = String(before._id);
     const updated = await applicantRepository.updateById(
       id,
-      { movedToOfferAt: new Date(), movedToOfferBy: actorUserId === null ? null : new Types.ObjectId(actorUserId) },
+      {
+        movedToOfferAt: new Date(),
+        movedToOfferBy: actorUserId === null ? null : new Types.ObjectId(actorUserId),
+      },
       { by: actorUserId, version, scope },
     );
     await auditService.record({
@@ -1076,7 +1145,9 @@ class ApplicantService {
     await emit(HrEvents.ApplicantMovedToOffer, {
       applicantId: id,
       code: updated.code,
-      ...(updated.jobRequisitionId === null ? {} : { jobRequisitionId: String(updated.jobRequisitionId) }),
+      ...(updated.jobRequisitionId === null
+        ? {}
+        : { jobRequisitionId: String(updated.jobRequisitionId) }),
       sourceId: String(updated.sourceId),
     });
     // Moving to the Job Offer stage opens that stage's queue row (I11).
@@ -1269,7 +1340,7 @@ class ApplicantService {
     unmask: boolean,
   ): Promise<{ csv: string; rowCount: number }> {
     const rows = await applicantRepository.streamForExport(
-      this.toFilter(query),
+      await this.withAppliedBefore(query, this.toFilter(query)),
       scope,
       APPLICANT_EXPORT_MAX_ROWS,
     );
@@ -1347,7 +1418,14 @@ class ApplicantService {
   async listAttachments(id: string, scope: ScopeSelector): Promise<unknown[]> {
     await applicantRepository.getById(id, scope);
     const page = await fileService.list(
-      { moduleId: 'hr', entityType: 'applicant', entityId: id, page: 1, pageSize: 100, sortDir: 'desc' },
+      {
+        moduleId: 'hr',
+        entityType: 'applicant',
+        entityId: id,
+        page: 1,
+        pageSize: 100,
+        sortDir: 'desc',
+      },
       scope,
     );
     return page.items.map((f) => fileService.toDto(f));
@@ -1381,7 +1459,10 @@ class ApplicantService {
    * Applicant counts per lifecycle status, for the aggregated stage counters (RW15/I3). One
    * grouped query, scoped like every other read.
    */
-  async statusCounts(branchId: string | undefined, scope: ScopeSelector): Promise<Record<string, number>> {
+  async statusCounts(
+    branchId: string | undefined,
+    scope: ScopeSelector,
+  ): Promise<Record<string, number>> {
     return applicantRepository.countByStatus(
       branchId === undefined ? {} : { branchId: new Types.ObjectId(branchId) },
       scope,

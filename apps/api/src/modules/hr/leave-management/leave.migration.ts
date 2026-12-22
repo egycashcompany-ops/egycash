@@ -38,6 +38,20 @@ const SEED_TYPES: SeedType[] = [
     }),
   },
   {
+    // The owner's «إجازة اعتيادي»: its own type, drawn from the annual balance like casual leave,
+    // fully paid and approved by the manager (the defaults).
+    ...t({
+      code: 'REGULAR',
+      name: { ar: 'إجازة اعتيادي', en: 'Regular leave' },
+      balanceSource: 'otherType',
+      balanceTypeId: '000000000000000000000000', // resolved by balanceTypeCode below
+      minServiceMonths: 6,
+      minNoticeDays: 3,
+      sortOrder: 15,
+    }),
+    balanceTypeCode: 'ANNUAL',
+  },
+  {
     ...t({
       code: 'CASUAL',
       name: { ar: 'إجازة عارضة', en: 'Casual leave' },
@@ -133,7 +147,7 @@ const SEED_HOLIDAYS_2026: { date: string; ar: string; en: string }[] = [
 ];
 
 export const migrateLeaveModule = async (): Promise<void> => {
-  // ① types (create-if-missing by code; ANNUAL first so CASUAL can reference it).
+  // ① types (create-if-missing by code; ANNUAL first so REGULAR and CASUAL can reference it).
   for (const seed of SEED_TYPES) {
     await leaveTypeService.ensure(seed);
   }

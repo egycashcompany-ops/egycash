@@ -11,6 +11,144 @@ its entry here in the same PR.
 
 ### Changed
 
+- **HR: a status officers' group offers only what the chosen branches have** (owner, 2026-12-21).
+  «كل حاجه تكون موجوده للفرع المختار بس ولو حطيت اكتر من فرع تظهر اللي موجوده فالافرع دي بس». In
+  «مسؤولو المواقف», once branches are chosen, «الإدارات» and «الأقسام» offer only those branches'
+  departments and sections, and «الوظائف» only the jobs the org chart places in them or that somebody
+  there holds. A pick already made stays ticked in sight. New `GET
+  /hr/attendance/status-officers/job-holdings`.
+  [attendance-status-officers-design.md §4.9](docs/12-planning/attendance-status-officers-design.md).
+- **HR: «قدّم من قبل» filter on the applicants list** (owner, 2026-12-21). Shows only who applied
+  before (in ECMS or on the old sheet), who was rejected before, or who is only a possible match
+  waiting for HR — the same rules as the mark on a row; the export follows it too.
+- **HR: the job filter follows the department and section filters** (owner, 2026-12-20). «لما اجي مثلا
+  اعمل فلتر علي الاداره … فالوظيفه مش بيجبلي الحاجات المقتصره علي الاداره او القسم».
+  - **Filters.** With a department chosen, «المسمى الوظيفي» offers the jobs placed under it in the org
+    chart, directly or in its sections; with a section chosen, that section's jobs. A section with no
+    job placed in it follows its department; a department with none offers every job. On «الموظفين», «عروض العمل»,
+    «جاهزون للتعيين», «المعينون» and a status officers' group. In the table filters, a ticked job the
+    new department does not hold is dropped, as a section is; a status officers' group, a saved rule,
+    keeps its ticked jobs.
+  - **Forms** hide nothing: in «نقل», «إعادة التعيين», «موظف تعيين خارجي», the direct register and the
+    job offer, the jobs placed under the chosen department (or the chosen section, when it holds
+    some) come first, the rest under «وظائف أخرى».
+  - `GET /platform/job-titles/options` gives each job its places (`places`, catalog ids).
+    [org-chart-design.md §2.5](docs/12-planning/org-chart-design.md).
+
+- **Fleet: «المخالفات» — the drivers' Excel and print hold every fine of the filter, and their
+  totals add up** (owner, 2026-12-20: the drivers' Excel had fewer rows than the board counted, and
+  its «الإجمالي» was only what is still owed while its rows listed the collected fines too).
+  - **Every row of the filter** — «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها». The
+    Excel and the print were built from the pages loaded so far («تحميل المزيد»); they now fetch
+    the rest of the filter first, with the board's own filters. A board already fully loaded
+    sends no extra request; a press before the board's first page has arrived fetches the whole
+    filter rather than producing an empty file. The print tab opens at once with «جارٍ تجهيز
+    التقرير…» and fills when the rows are in; if fetching fails it closes and an error is shown.
+    Both buttons are busy while the report is prepared, and if the filters or the board's order
+    change meanwhile nothing is produced.
+  - **«مجهول» stays off the Excel and the print**, as before — «لا خلى المجهول ميظهرش» … «في
+    الإكسيل والطباعة بس». The screen still lists those fines, and the document carries no line
+    about them.
+  - **The totals are the fines listed**: the detail sheet's «الإجمالي», the summary sheet's total
+    and the printed total row are the sum of the listed fines — collected + owed under «الحالة» =
+    الكل, owed only under «غير محصّل», collected only under «محصّل» — and the summary lines add up
+    to it.
+  - **«إجمالي السائقين» under the board** is the sum of every fine the whole filter finds, on the
+    same rule. `GET /fleet/violations` adds `meta.totalAmount` beside `meta.outstandingAmount`
+    (kept). The dashboard's owed links open the list «غير محصّل», so there the footer still shows
+    the dashboard's figure. The company half is unchanged.
+
+- **Recruitment: the people who applied before ECMS, and who is applying again** (owner, 2026-12-20).
+  - **«رفع متقدِّمين سابقين»** on «المتقدِّمون» takes the company's old Excel sheet. It is checked
+    first (what it holds, who in it is already an applicant and at which stage) and saved only on
+    confirmation; the same file uploaded again adds nobody twice. New permission
+    `applicant.importPast`. «المتقدِّمون السابقون» lists them, in `hr_past_applications`.
+  - **Applied before** — the applicants list, the screening queue and the candidate's page say who
+    applied or was rejected before, and at which stage, from the old sheet and from ECMS itself. The
+    same national ID is certain; a same name is «possible» until HR confirms it.
+  - **Each earlier application says why, who and when** — the stage that refused, the reason typed
+    at that stage (the security check's own reason, not a generated one), who decided and the date
+    and time. An old-file row shows its note as the reason and says the file never recorded who or
+    when. The upload window walks through three steps: choose, review, save.
+  - **The day a sheet was examined** is typed beside the file and put on everybody in it; the list
+    shows it and filters by it. Each earlier application is one line with «عرض التفاصيل», which
+    opens everything about it — the reason, who, when, every phase — in a side panel; so does a
+    row of «المتقدِّمون السابقون».
+
+- **Fleet: «إعدادات الحركة» saves with the screen's own key, and «السنة» on the drivers'
+  violations** (owner, 2026-12-20).
+  - **«إعدادات الحركة»** — whoever holds the screen's key, «إدارة قواعد الصيانة وأنواع السيارات
+    وإعدادات الحركة» (`fleetMaintenanceRule.manage`, at any scope), now edits its values: fuel
+    prices, fuel-card limits, the default branch, the printed reports' names and the on/off
+    switches. They were read-only unless the person also held the platform's `setting.edit`, which
+    opens every setting in the system. The new `PATCH /fleet/settings/values` takes only Fleet
+    keys, company-wide; the platform route stays closed to these holders. Every change is still
+    audited.
+  - **«المخالفات» — «السنة» on the drivers' half**, like the company half: several years at once.
+    `GET /fleet/violations?year=` takes a comma-separated list; one year still works. A dashboard
+    link's year now shows in this picker.
+
+- **Leave: a new type «إجازة اعتيادي», and the medical certificate attached and opened**
+  (owner, 2026-12-20).
+  - **«إجازة اعتيادي»** (`REGULAR`) is seeded at boot beside the existing types: its own type, drawn
+    from the annual balance as casual leave is, fully paid and approved by the manager; after six
+    months of service, three days' notice. Status officers can record it as they record annual
+    leave. Its rules can be edited on «أنواع الإجازات» like any seeded type.
+  - **The sick-leave certificate in the request dialog.** A type that needs a document shows
+    «المستند المطلوب» (PDF or a photo, up to 10 MB); it is uploaded as soon as the request is
+    filed. If the upload fails the request stays filed and a toast says to attach it from the
+    request page.
+  - **The request page lists its files** — name, upload date and a download — for whoever may
+    open the request (the requester, the manager, `leave.view` in scope, a covering approver),
+    through two new routes, `GET /hr/leave-requests/:id/attachments` and
+    `GET /hr/leave-requests/:id/attachments/:fileId`. Before, it showed only a count, and an
+    approver could not open the certificate without the `file.download` key.
+  - **Tighter:** a Files authorizer now guards leave files, so the platform's own download route
+    also asks whether the caller may open the request; a `file.download` holder no longer reads
+    any leave file. Writing follows the attach rule (a pending request; the requester, the manager
+    or a covering approver), and the break-glass erases (`employee.purge`, `file.purge`) still
+    remove a decided request's files, so «مسح نهائي» of an employee leaves no certificate behind.
+
+- **Batches: «إرجاع إلى مسودة» for the Super Admin, the preview on the live server, «حفظ البيانات»**
+  (owner, 2026-12-17).
+  - **«إرجاع إلى مسودة»** on an issued batch returns it to draft so its members can be changed and
+    it can be issued again. A new key, `evaluation.reopenIssued`, granted to no HR role, so only
+    the Super Admin sees the button and the API refuses anyone else (403). Refused (422) once any
+    member has a decision, and on a batch that is not issued. Audited as issued → draft.
+  - **«معاينة الكشف» works on the live server.** Chromium is on the worker only there, so the API
+    answered «not configured». An API with no PDF driver now asks the worker to render the preview
+    (one `files` job, answer collected once from Redis, nothing stored).
+  - **«متقدّم جديد» form:** the save button reads «حفظ البيانات» / «Save data».
+
+- **The security check list: optional fields, a view-only preview, no ZIP, and a photo fix**
+  (owner, 2026-12-17).
+  - **«إضافة شخص للكشف» asks for nothing.** Every field is optional and a blank one prints as an
+    empty cell; only a completely empty row is refused, and a national ID that is typed must still
+    be a real one. «الوظيفة» starts as «أخصائي» and can be changed.
+  - **«تصحيح الصورة»** beside the card photo in that dialog: the photo goes through the card reader
+    (the same cut as the automatic fix), and the corrected, upright card replaces it in the dialog
+    and is what is saved and printed. «استخدام الصورة الأصلية» undoes it. Nothing is stored until
+    the person is added (`POST /hr/evaluation-batches/:id/manual-entries/card-cut`).
+  - **«معاينة الكشف»** shows the names list and the ID-cards sheet before «إصدار», drawn by the same
+    builders as the issued PDFs from the current data. It is view-only (pages drawn on a canvas, no
+    download or print) and refreshes on every open and every change to the batch
+    (`GET /hr/evaluation-batches/:id/preview?part=list|cards`, never stored).
+  - **The ZIP is gone.** The package is the list PDF and the cards PDF; the old archive fields stay
+    in the DTO, always empty, so older clients keep working.
+  - **A name corrected on the applicant's file reaches every table that shows it**: screening,
+    interviews, evaluations, document sets, job offers and open batches (with the national ID on an
+    open batch); an issued batch rebuilds its PDF. Closed and cancelled batches keep what they
+    printed.
+
+- **The security check's names and ID cards are two PDFs** (owner, 2026-12-16: «separate the pdf …
+  with names only (كشف) and the another pdf has the applicant id card … 5 on the left and 5 on the
+  right only id cards and dont put it on low quality»). «الكشف الرسمي» is the names table alone, and
+  a new «صور بطاقات الرقم القومي (PDF)» beside it holds every member's ID card front and nothing
+  else: ten to an A4 page in two columns of five, in list order, each card at nearly its real size
+  (84 × 53 mm) with its photo at full resolution. Somebody with no card on file has no place on that
+  sheet; it is not made at all when nobody has one. The ZIP is unchanged: the same names table as
+  list.pdf, and every photo under attachments/.
+
 - **The National-ID OCR service runs Pillow 13.0.0** (was 11.1.0; owner, 2026-12-15). PyPI lists
   85 vulnerability records against 11.1.0 and none against 13.0.0, so the system-stack page's
   «يجب التحديث لسد ثغرة» on Pillow clears after the next check.
@@ -35,7 +173,104 @@ its entry here in the same PR.
     release (3.7.0–3.8.0) declares `numpy<2.4`. 2.3.5 installs, but paddlepaddle 3.0.0 still calls
     `ndarray.tostring()`, which numpy 2.3 removed. The reason is recorded in `requirements.txt`.
 
+### Added
+
+- **Employees: «فرع التشغيل» beside «فرع التعيين»** (owner, 2026-12-20; design
+  [operating-branch-design.md](docs/12-planning/operating-branch-design.md)).
+  - An employee now has an operating branch, the branch they actually work at, beside the
+    appointment branch they are employed at. It is the appointment branch unless HR changes it with
+    the new action «تغيير فرع التشغيل» (`operatingBranchChange`); choosing the appointment branch
+    again ends the secondment. The code, the employee number, the appointment branch and the data
+    scope do not move with it. Only an active branch can be chosen.
+  - A transfer, a rehire or a roster import that changes the appointment branch moves the
+    operating branch with it, and the transfer dialog says so. Each change is kept with its Cairo
+    business date, and `hr.employee.operatingBranchChanged` is emitted (no consumer yet).
+  - Screens: both branches on «شروط التوظيف» and on the offline «ملفي» card; a «فرع التشغيل» column
+    and filter on the employees list (`operatingBranchId`), where «الموقع» now reads «فرع التعيين»;
+    the history shows «من ← إلى» for either branch.
+  - At boot every existing employee gets the appointment branch as operating branch, with the
+    history of their transfers, closed at today's appointment branch when a change left no entry
+    (idempotent).
+  - Attendance, leave and the crews still follow the appointment branch; they follow the
+    operating branch in later changes, after the owner's answers.
+
+- **«بيانات ناقصة» names whoever has no ID card, with a button to upload one** (owner, 2026-12-16:
+  «if someone dont have id card put it here too … submitted to his folder and being fixed»). On a
+  security check, a member with no National-ID card front on file is listed with «لا توجد صورة
+  بطاقة» and «رفع صورة البطاقة» (for holders of `applicantDocument.review`). The photo is filed in
+  the applicant's folder as the card's front through HR's existing card upload, with its audit and
+  timeline entries, and the row leaves the list. A card HR uploads this way, or as a new photo of
+  either side, is now cut out and stood upright in the background as a card filed with a new
+  applicant is, and a front gives the holder's portrait. New `GET
+  /hr/evaluation-batches/:id/missing-cards`, read as the batch is.
+- **National-ID card photos are cut out and stood upright by themselves** (owner, 2026-12-15:
+  «when someone is filling from apply link the photo automatically being like that … button beside
+  it or button for all to fix them»). The card reader finds the card by its printed design, cuts it
+  out whole with a thin margin, and turns it upright. Only a card found by its print is ever cut; any
+  other photo is left as it is.
+  - **On filing.** A front or back filed with a new applicant (apply link or HR registration, read
+    or not) is cut a few seconds later, in the background. The OCR check still reads the photo as
+    it came.
+  - **Every cut is the card's next version.** The photo as it came stays version 1 and can be
+    restored from the card's history, which marks the cut as made «automatically».
+  - **A button beside each card** (front and back, `applicantDocument.review`) cuts that one card
+    now.
+  - **«Fix every ID card photo»** on the applicant documents page runs over every card already on
+    file, one at a time, with progress, a stop button and «continue». It skips a card cut before,
+    including one HR restored as it came, so running it again changes nothing. It stops by itself if
+    the reader stops answering. Behind its own key, `applicantDocument.fixAllCards`.
+  - The reader's new `POST /cut` route; its design files (`profiles/designs/`) hold matched points
+    of the card's shared print only, no picture.
+
 ### Fixed
+
+- **Leave: «التواريخ» came out jumbled in Arabic** (owner, 2026-12-20). On the leave lists
+  («إجازاتي», «كل الطلبات», «الاعتمادات», the employee's leave tab) and the request page, a range such
+  as 19 → 20 December read «192026/12/20 → 2026/12/». An Arabic date carries right-to-left marks
+  between its parts, and the range was forced left-to-right, which reorders them. The range is now
+  written in the page's own direction through `leave.columns.spanRange`: «2026/12/19 ← 2026/12/20»
+  in Arabic, «19 Dec 2026 → 20 Dec 2026» in English.
+
+- **«إرسال الطلب» stayed disabled in «طلب إجازة» for every type without half-days** (found while
+  building the leave items above, 2026-12-20). The dialog always sends `halfDayStart=false` to
+  `GET /hr/employees/:id/leave-eligibility`, and the query read the text `"false"` as true, so the
+  check reported the hard rule "this type does not allow half-days" and blocked the request. Both
+  half-day flags are now read with `booleanQuery()`, as the other boolean query parameters are.
+
+- **«إصلاح صور البطاقات» stopped at once on production with «the reader stopped answering»**
+  (owner, 2026-12-16: «i tried the fix all button and it gives me this error»). The card cuts — the
+  run over every card and the cut a few seconds after a card is filed — happen in the **worker**,
+  and the deployment guide said only the app needs `NATIONAL_ID_OCR_URL`. The guide now points the
+  app and the worker at the reader (§6), with `NATIONAL_ID_OCR_ACCESS_CODE` where the reader is
+  locked. A worker with no reader now stops the run before any card with its own reason,
+  «خدمة المهام الخلفية غير مربوطة بقارئ البطاقات», naming the setting; the cut after filing logs
+  the same once and leaves the photo as it came instead of trying five times. Nothing was changed
+  by the stopped run: it had checked 0 of the 350 cards.
+- **HR «new applicant»: a card photo picked and saved without «extract» was lost** (owner,
+  2026-12-15: «i need if he uploaded it it will saved in his profile easily»). The photos were
+  uploaded only by the read, so nothing reached the applicant's documents or the automatic cut. The
+  form now uploads at save any side the read did not, reusing the read's uploads, and files every
+  picked side. A side replaced or removed after the read is no longer filed. If the upload fails,
+  no applicant is registered and HR is told to try again.
+- **The card cut after HR registration looked like it never happened** (owner, 2026-12-15: «THE
+  FIXING OF THE PHOTO IS NOT WORKING … MAKE IT LIKE APPLICANT FORM FROM THE LINK»). The cut lands
+  about ten seconds after saving, but HR is already on the applicant, whose card panel kept the
+  photo as it came. The panel now looks again every few seconds while a new card waits for its cut
+  (for a minute and a half at most), says the card is being cut, and shows the cut when it lands.
+  The panel's previews are kept per version, so a cut or edited card is never shown as it was.
+  - The «fix automatically» button waits while the automatic cut runs. A cut that loses to a newer
+    version filed meanwhile (that cut, or HR's own edit) now stands back as «already done» instead
+    of failing with «Only the latest version of a file can be replaced».
+- **The holder's portrait was sometimes not cut, or cut from the wrong place** (owner, 2026-12-15:
+  «THE FACE CUTTING AND PUTTING IT ON THE FOLDER SOMETIMES IT IS FAILS AND NOT WORKING»). The
+  portrait came only from «extract», as the largest face found on the front the reading step had
+  stood upright: a card saved without being read got none, a photo taken sideways often got none,
+  and a face-like shape in the card's print could be taken for the holder. The automatic cut now
+  also cuts the portrait from the front it found by its print, from where the portrait is printed
+  (on a face found there, or that place as printed), and files it with the cards: a new portrait
+  when there is none, or the next version of the read's. A portrait HR filed themselves is left
+  alone, and a portrait that cannot be filed never stops the card's own cut. «Extract» cuts its
+  portrait the same way.
 
 - **The ATM register's list, total, export and nightly key sweep, and three HR reads, no longer
   read every row or have the database sort them** (Atlas Performance Advisor, 2026-12-14). No

@@ -135,6 +135,7 @@ const MY_SUMMARY_FIXTURE = {
   jobTitle: { ar: 'محاسب', en: 'Accountant' },
   department: { ar: 'المالية', en: 'Finance' },
   branch: { ar: 'القاهرة', en: 'Cairo' },
+  operatingBranch: { ar: 'المعادي', en: 'Maadi' },
 } satisfies Complete<MyEmployeeSummaryDto>;
 
 const MY_ATTENDANCE_PERIOD_FIXTURE = [
@@ -316,7 +317,7 @@ const PINS: Record<string, { shapeVersion: number; fixture: unknown; shapeHash: 
     fixture: MY_APPLICATIONS_FIXTURE,
     shapeHash: 'b433e6c91ede68f7',
   },
-  'hr.mySummary': { shapeVersion: 1, fixture: MY_SUMMARY_FIXTURE, shapeHash: 'df83f928e50d3888' },
+  'hr.mySummary': { shapeVersion: 2, fixture: MY_SUMMARY_FIXTURE, shapeHash: '5b3ff761fad7eb7f' },
   'hr.myAttendancePeriod': {
     shapeVersion: 1,
     fixture: MY_ATTENDANCE_PERIOD_FIXTURE,

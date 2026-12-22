@@ -3,7 +3,7 @@
 // cancel, early return, attachments. Visibility itself is server-enforced.
 import { useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { type Locale } from '@ecms/contracts';
+import { LEAVE_ATTACHMENT_MIMES, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { ApprovalChainPanel } from '../../../../platform/approvals/ApprovalChainPanel';
 import { useAppSelector } from '../../../../store';
@@ -23,8 +23,10 @@ import {
   useCancelLeaveRequest,
   useDecideLeaveRequest,
   useLeaveRequest,
+  useLeaveTypes,
   useReturnLeaveRequest,
 } from '../api/leave-queries';
+import { LeaveAttachments } from '../components/LeaveAttachments';
 import { LeaveStatusBadge } from '../components/LeaveStatusBadge';
 import { typeLabel } from '../components/typeLabel';
 import { mayDecideOn, showsDeskCard, showsHandedToHr } from '../lib/leave-request-view';
@@ -43,6 +45,7 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
   const cancel = useCancelLeaveRequest();
   const doReturn = useReturnLeaveRequest();
   const attach = useAttachToLeaveRequest();
+  const { data: types } = useLeaveTypes();
 
   if (isLoading) return <PageContainer><LoadingState /></PageContainer>;
   if (isError || request === undefined) {
@@ -57,6 +60,8 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
     request.status === 'pendingManager' ||
     request.status === 'pendingHr' ||
     request.status === 'pendingApproval';
+  const needsDocument =
+    types?.find((type) => type.id === request.typeId)?.requiresAttachment === true;
   /**
    * Whether to offer the decision at all.
    *
@@ -135,8 +140,11 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
               <dt className="text-slate-500">{t('leave.columns.status')}</dt>
               <dd><LeaveStatusBadge status={request.status} /></dd>
               <dt className="text-slate-500">{t('leave.columns.span')}</dt>
-              <dd dir="ltr">
-                {formatDate(request.startDate, locale)} → {formatDate(request.endDate, locale)}
+              <dd>
+                {t('leave.columns.spanRange', {
+                  from: formatDate(request.startDate, locale),
+                  to: formatDate(request.endDate, locale),
+                })}
                 {request.halfDayStart ? ` · ${t('leave.request.halfDayStart')}` : ''}
                 {request.halfDayEnd ? ` · ${t('leave.request.halfDayEnd')}` : ''}
               </dd>
@@ -167,23 +175,32 @@ export const LeaveRequestDetailPage = (): JSX.Element => {
                 </>
               )}
             </dl>
-            {pending && (
+            {(pending || request.attachments.length > 0) && (
               <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700">
-                <label className="flex cursor-pointer items-center gap-2 text-sm text-brand-600">
-                  <input
-                    type="file"
-                    className="hidden"
-                    accept="application/pdf,image/*"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file !== undefined) attach.mutate({ id, file });
-                    }}
-                  />
-                  {attach.isPending ? t('common.loading') : t('leave.actions.attach')}
-                </label>
-                <p className="mt-1 text-xs text-slate-500">
-                  {t('leave.detail.attachments')}: {toReaderNumeral(request.attachments.length, locale)}
-                </p>
+                <h3 className="mb-3 text-sm font-semibold">{t('leave.detail.attachments')}</h3>
+                {/* Why «اعتماد» is refused until a file is here: the type needs one (sick leave). */}
+                {pending && needsDocument && request.attachments.length === 0 && (
+                  <p className="mb-3 text-xs text-amber-700 dark:text-amber-400">
+                    {t('leave.detail.attachmentRequired')}
+                  </p>
+                )}
+                <LeaveAttachments requestId={id} count={request.attachments.length} />
+                {pending && (
+                  <label className="mt-2 flex cursor-pointer items-center gap-2 text-sm text-brand-600">
+                    <input
+                      type="file"
+                      className="hidden"
+                      accept={LEAVE_ATTACHMENT_MIMES.join(',')}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file !== undefined) attach.mutate({ id, file });
+                        // The same file chosen again after a refusal is a change too.
+                        e.target.value = '';
+                      }}
+                    />
+                    {attach.isPending ? t('common.loading') : t('leave.actions.attach')}
+                  </label>
+                )}
               </div>
             )}
           </CardBody>

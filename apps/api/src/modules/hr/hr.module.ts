@@ -18,11 +18,13 @@ import {
   applicantService,
   buildApplicantSourcesRouter,
   buildApplicantsRouter,
+  cardAutoFixJobHandlers,
 } from './recruitment/applicants';
 import { applicantPortalService, APPLICANT_PORTAL_PREFIX } from './recruitment/applicant-portal';
 import {
   buildApplicantDocumentsRouter,
   buildApplicantPortalDocumentsRouter,
+  cardAutoFixRunJobHandlers,
   hrApplicantDocumentFileAuthorizers,
 } from './recruitment/applicant-documents';
 import { hrApplicantCardScanFileAuthorizers } from './recruitment/applicants/national-id-scan.files';
@@ -37,9 +39,12 @@ import { buildEvaluationPhasesRouter, buildEvaluationsRouter } from './recruitme
 import {
   buildEvaluationBatchesRouter,
   buildEvaluationBatchPackage,
+  evaluationBatchPreviewJobHandlers,
   registerBatchMotherNameFollow,
   registerBatchPositionFollow,
 } from './recruitment/evaluation-batches';
+import { registerApplicantNameFollow } from './recruitment/applicant-name-follow';
+import { buildPastApplicationsRouter } from './recruitment/past-applications';
 import { buildRecruitmentCountersRouter } from './recruitment/counters';
 import { buildReturnToStageRouter } from './recruitment/return-to-stage';
 import { buildRecruitmentTimelineRouter } from './recruitment/timeline/recruitment-timeline.routes';
@@ -164,12 +169,16 @@ import {
 import { reconcileRecruitmentTimeline } from './recruitment/recruitment.reconciler';
 import { registerQueueMaterializer } from './recruitment/materializer';
 import { registerNationalIdOcrProvider } from './recruitment/applicants';
-import { registerDefaultJobAtFirstInterview, registerPlacementReassignment } from './recruitment/placement';
+import {
+  registerDefaultJobAtFirstInterview,
+  registerPlacementReassignment,
+} from './recruitment/placement';
 import { buildLeaveTypesRouter } from './leave-management/leave-types';
 import { buildLeaveBalancesRouter, leaveBalanceService } from './leave-management/leave-balances';
 import {
   buildLeaveCalendarRouter,
   buildLeaveRequestsRouter,
+  leaveRequestFileAuthorizer,
   leaveRequestService,
 } from './leave-management/leave-requests';
 import { buildContractTypesRouter } from './contracts/contract-types';
@@ -215,6 +224,8 @@ registerDefaultJobAtFirstInterview();
 registerBatchPositionFollow();
 // «اسم الأم» typed on the security-check queue reaches the open batches holding the applicant.
 registerBatchMotherNameFollow();
+// A name corrected on the applicant file reaches every recruitment table and open batch.
+registerApplicantNameFollow();
 
 const applicantPermissions = declarePermissions(
   'hr',
@@ -236,6 +247,12 @@ const applicantPermissions = declarePermissions(
     {
       action: 'reassign',
       name: { en: 'Reassign applicant position or branch', ar: 'إعادة تعيين وظيفة أو فرع المتقدم' },
+    },
+    // «رفع المتقدمين السابقين» — the old applicants' sheet. Its own key: one press files thousands
+    // of people, which registering one at the desk never does.
+    {
+      action: 'importPast',
+      name: { en: 'Upload past applicants', ar: 'رفع المتقدمين السابقين' },
     },
     {
       /**
@@ -395,7 +412,16 @@ const evaluationPermissions = declarePermissions(
   'evaluation',
   { en: 'evaluations', ar: 'التقييمات' },
   ['view'],
-  [{ action: 'manage', name: { en: 'Manage evaluations', ar: 'إدارة التقييمات' } }],
+  [
+    { action: 'manage', name: { en: 'Manage evaluations', ar: 'إدارة التقييمات' } },
+    // «إرجاع إلى مسودة» on an ISSUED batch (owner, 2026-12-17: «a super admin only could bring it
+    // back from صادرة … not appearing to any hr»). Its own key, granted to no HR role: the Super
+    // Admin holds it because that role holds the whole catalogue.
+    {
+      action: 'reopenIssued',
+      name: { en: 'Return an issued batch to draft', ar: 'إرجاع الدفعة الصادرة إلى مسودة' },
+    },
+  ],
   'hr.evaluations',
 );
 
@@ -481,6 +507,12 @@ const applicantDocumentPermissions = declarePermissions(
     {
       action: 'review',
       name: { en: 'Review applicant documents', ar: 'مراجعة مستندات المتقدمين' },
+    },
+    // One run over EVERY applicant's National-ID card photos, cutting and turning each one. Its own
+    // key, not `review`: fixing one card is a reviewer's act; changing everybody's at once is not.
+    {
+      action: 'fixAllCards',
+      name: { en: 'Fix every ID card photo', ar: 'إصلاح صور بطاقات الرقم القومي جميعها' },
     },
   ],
   'hr.applicant-documents',
@@ -1485,7 +1517,10 @@ const insuranceJobTitlePermissions = declarePermissions(
   [
     {
       action: 'manage',
-      name: { en: 'Manage the job titles at social insurance', ar: 'إدارة مسميات الوظائف لدى التأمينات' },
+      name: {
+        en: 'Manage the job titles at social insurance',
+        ar: 'إدارة مسميات الوظائف لدى التأمينات',
+      },
     },
   ],
   'hr.insurance-job-titles',
@@ -1918,6 +1953,7 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/applicants', router: buildRecruitmentTimelineRouter() },
     { prefix: '/hr/applicants', router: buildReturnToStageRouter() },
     { prefix: '/hr/applicants', router: buildApplicantsRouter() },
+    { prefix: '/hr/past-applications', router: buildPastApplicationsRouter() },
     { prefix: '/hr/applicant-sources', router: buildApplicantSourcesRouter() },
     { prefix: '/hr/recruitment-form', router: buildRecruitmentFormRouter() },
     // Unauthenticated by design — the token in the path is the credential (see the router).
@@ -2026,6 +2062,7 @@ export const hrModule: ModuleManifest = {
   collections: [
     'hr_applicants',
     'hr_applicant_sources',
+    'hr_past_applications',
     'hr_applicant_document_types',
     'hr_applicant_document_sets',
     'hr_sequences',
@@ -2117,6 +2154,9 @@ export const hrModule: ModuleManifest = {
     // The ID card's signature: reading is the card's print grant; changing it, that grant
     // company-wide.
     ...hrIdCardSignatureFileAuthorizers,
+    // A leave request's documents (the sick-leave certificate): read by whoever may open the
+    // request, attached while it is pending by its requester, the manager or a covering approver.
+    leaveRequestFileAuthorizer,
   ],
   eventSubscriptions: [
     {
@@ -2611,6 +2651,14 @@ export const hrModule: ModuleManifest = {
   // Task 2 — the history backfill's chunk worker. Declared here rather than registered from the
   // service, like every other piece of wiring this module owns, so the work the worker process can
   // be asked to do is readable in one place.
-  jobHandlers: [...attendanceBackfillJobHandlers, ...attendanceQuarantineJobHandlers],
+  jobHandlers: [
+    ...attendanceBackfillJobHandlers,
+    ...attendanceQuarantineJobHandlers,
+    // A National-ID card filed on a new applicant, tidied a moment later; and the run over every card.
+    ...cardAutoFixJobHandlers,
+    ...cardAutoFixRunJobHandlers,
+    // «معاينة الكشف» rendered by the worker, where chromium is, when the API has none.
+    ...evaluationBatchPreviewJobHandlers,
+  ],
   seed: seedHrRecruitment,
 };

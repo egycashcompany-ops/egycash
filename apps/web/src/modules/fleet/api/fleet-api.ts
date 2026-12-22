@@ -127,6 +127,7 @@ import {
   type FleetLicensingRowDto,
   type FleetPersonDto,
   type SetFleetLicensingMark,
+  type SetFleetSetting,
 } from '@ecms/contracts';
 import {
   api,
@@ -158,6 +159,15 @@ export const updateVehicleType = (
   id: string,
   body: UpdateFleetVehicleType,
 ): Promise<FleetVehicleTypeDto> => patch<FleetVehicleTypeDto>(`/fleet/vehicle-types/${id}`, body);
+
+// ── «إعدادات الحركة»'s values ───────────────────────────────────────────────────
+/**
+ * Save one Fleet setting behind the screen's own key (`fleetMaintenanceRule.manage`), not the
+ * platform's `setting.edit` — the server's fleet-settings.routes.ts. Values are still READ from the
+ * platform's GET /settings/me.
+ */
+export const setFleetSetting = (body: SetFleetSetting): Promise<void> =>
+  patch<void>('/fleet/settings/values', body);
 
 // ── Catalogs (§2.10 — workshops, work types, spare parts, mission/violation types…) ─
 export const listCatalogItems = (
@@ -437,17 +447,20 @@ export const deleteAccident = (id: string): Promise<void> => del<void>(`/fleet/a
 
 // ── Violations + grievances (§4.7, FR-9 — amounts and rollups are server-derived) ─
 /**
- * One page of the register — and, on EVERY page alike, what is still owed over the WHOLE filter
- * (`meta.outstandingAmount`, D03): every row the filter finds, all pages, never only the rows a
- * reader has loaded. The drivers' footer «إجمالي السائقين» prints it, so it names the dashboard's
- * «قائمة على السائقين» figure that opens this list.
+ * One page of the register — and, on EVERY page alike, two sums over the WHOLE filter: every row
+ * the filter finds, all pages, never only the rows a reader has loaded.
+ *   · `meta.totalAmount` — every listed fine's amount, collected and owed (rev 1.35). The drivers'
+ *     footer «إجمالي السائقين» prints it, so it follows «الحالة»: الكل is collected + owed.
+ *   · `meta.outstandingAmount` — what is still owed (D03). Under the dashboard's owed links, which
+ *     open the list at «غير محصّل» (`dset=false`), the two are equal, so the footer still names
+ *     the «قائمة على السائقين» figure that opened it.
  */
 export interface FleetViolationsPage {
   items: FleetViolationDto[];
   meta: FleetViolationsListMeta;
 }
 export const listViolations = async (params: FleetListParams): Promise<FleetViolationsPage> => {
-  // `getPage` hands the envelope's `meta` through whole; this endpoint's carries the owed sum.
+  // `getPage` hands the envelope's `meta` through whole; this endpoint's carries both sums.
   const page = await getPage<FleetViolationDto>(`/fleet/violations${buildQuery(params)}`);
   return page as FleetViolationsPage;
 };

@@ -92,18 +92,34 @@ const Link = ({ filled }: { filled: boolean }): JSX.Element => (
   </li>
 );
 
+/** The photo picked for each side of the card, or null where none is. */
+export interface NationalIdPhotos {
+  front: File | null;
+  back: File | null;
+}
+
 export const NationalIdOcr = ({
   extract,
   onConfirm,
+  onPhotosChange,
 }: {
   /** Runs the OCR for the two images (owns upload + endpoint) — injected by the host module. */
   extract: NationalIdExtractor;
   /** Called with the reviewed, confirmed fields — the host maps them into its own form/record. */
   onConfirm: (data: NationalIdReviewData) => void;
+  /** Told each time a side's photo is picked, replaced or removed — read or not. A host that keeps
+   *  the card itself (not only what it says) needs the photos even when nobody presses «extract». */
+  onPhotosChange?: (photos: NationalIdPhotos) => void;
 }): JSX.Element => {
   const t = useT();
   const [front, setFront] = useState<File | null>(null);
   const [back, setBack] = useState<File | null>(null);
+  // Held in a ref so a host that passes a new function each render does not re-run the effect.
+  const photosListener = useRef(onPhotosChange);
+  photosListener.current = onPhotosChange;
+  useEffect(() => {
+    photosListener.current?.({ front, back });
+  }, [front, back]);
   const [busy, setBusy] = useState(false);
   // The side the live camera is photographing, or null while it is closed.
   const [cameraSide, setCameraSide] = useState<CardSide | null>(null);

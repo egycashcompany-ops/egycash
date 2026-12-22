@@ -8,7 +8,13 @@ import { useCan } from '../../../../../../platform/rbac/Can';
 import { Button } from '../../../../../../shared/ui/Button';
 import { ChevronIcon } from '../../../../../../shared/ui/icons';
 import { useOnClickOutside } from '../../../../../../shared/lib/useOnClickOutside';
-import { PromotionDialog, TransferDialog, SalaryChangeDialog, ManagerChangeDialog } from './CareerDialogs';
+import {
+  PromotionDialog,
+  TransferDialog,
+  SalaryChangeDialog,
+  ManagerChangeDialog,
+  OperatingBranchDialog,
+} from './CareerDialogs';
 import {
   SuspendDialog,
   ReinstateDialog,
@@ -25,6 +31,7 @@ type DialogKind =
   | 'transfer'
   | 'salary'
   | 'manager'
+  | 'operatingBranch'
   | 'suspend'
   | 'reinstate'
   | 'probationConfirm'
@@ -71,6 +78,11 @@ export const ActionsMenu = ({ employee }: { employee: EmployeeDto }): JSX.Elemen
     items.push({ kind: 'promotion', label: t('employees.actions.promotion.title') });
     items.push({ kind: 'transfer', label: t('employees.actions.transfer.title') });
     items.push({ kind: 'manager', label: t('employees.actions.manager.title') });
+  }
+  // «تغيير فرع التشغيل»: any employed status — a person on leave or suspended still belongs to the
+  // branch they work at, and HR may need to record where that is.
+  if (employed && manage) {
+    items.push({ kind: 'operatingBranch', label: t('employees.actions.operatingBranch.title') });
   }
   if (employed && comp && (s === 'probation' || s === 'active')) {
     items.push({ kind: 'salary', label: t('employees.actions.salary.title') });
@@ -130,6 +142,11 @@ export const ActionsMenu = ({ employee }: { employee: EmployeeDto }): JSX.Elemen
           dialog, and the transfer sent it back as a change, undoing the promotion. */}
       {dialog === 'transfer' && (
         <TransferDialog employee={employee} open onClose={() => setDialog(null)} />
+      )}
+      {/* Mounted only while open, for the transfer's reason: it starts from the branch the person
+          works at NOW. */}
+      {dialog === 'operatingBranch' && (
+        <OperatingBranchDialog employee={employee} open onClose={() => setDialog(null)} />
       )}
       <SalaryChangeDialog employee={employee} open={dialog === 'salary'} onClose={() => setDialog(null)} />
       <ManagerChangeDialog employee={employee} open={dialog === 'manager'} onClose={() => setDialog(null)} />

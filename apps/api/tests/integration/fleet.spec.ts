@@ -26,6 +26,7 @@ import {
   type FleetVehicleTypeDto,
   type FleetViolationDto,
   type FleetViolationRollupDto,
+  type FleetViolationsListMeta,
   type PageMeta,
   SaveFleetFixedRosterSchema,
 } from '@ecms/contracts';
@@ -536,6 +537,95 @@ describe('vehicle types + catalogs', () => {
       .get('/api/v1/fleet/catalog-items')
       .query({ kind: 'workshop' })
       .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(403);
+  });
+});
+
+describe('«إعدادات الحركة» saves with the screen’s own key', () => {
+  // «انا عملت دور بالشاشات دى واديته ل اشخاص معينه الشاشات بتتفتح ومش بيعرفوا يعدلوا» — the
+  // values were saved through the platform's generic route, behind `setting.edit`. The owner chose
+  // that the screen's own key opens them («صلاحية الصفحة نفسها تكفي»), at whatever scope it is held.
+  const savePrice = (token: string, body: Record<string, unknown>) =>
+    request(app)
+      .patch('/api/v1/fleet/settings/values')
+      .set('Authorization', `Bearer ${token}`)
+      .send(body);
+  const diesel = (): Promise<number> =>
+    settingsService.resolve<number>(FleetSettingKeys.FuelPriceDiesel, {
+      userId: null,
+      branchId: null,
+    });
+
+  it('a BRANCH-scoped holder of fleetMaintenanceRule.manage alone saves a Fleet value', async () => {
+    const role = await rbacService.createRole(
+      {
+        name: { en: 'Fleet settings clerk', ar: 'إعدادات الحركة' },
+        permissionKeys: ['fleetMaintenanceRule.manage'],
+      },
+      adminUserId,
+    );
+    const userId = await mkUser('fleet-settings@ecms.local', branchAId);
+    await rbacService.ensureAssignment(userId, String(role._id), 'branch');
+    const token = await tokenFor(userId);
+    const before = await diesel();
+
+    // The platform's own route stays closed to this holder: the key opens the Fleet values only.
+    const generic = await request(app)
+      .patch('/api/v1/platform/settings/values')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ key: FleetSettingKeys.FuelPriceDiesel, scope: 'organization', value: before + 1 });
+    expect(generic.status).toBe(403);
+
+    const saved = await savePrice(token, {
+      key: FleetSettingKeys.FuelPriceDiesel,
+      scope: 'organization',
+      value: before + 1,
+    });
+    expect(saved.status).toBe(204);
+    expect(await diesel()).toBe(before + 1);
+
+    // Only a Fleet key, and only company-wide — a platform setting is not this screen's.
+    const notFleet = await savePrice(token, {
+      key: SettingKeys.TotpEnforcedForPrivileged,
+      scope: 'organization',
+      value: true,
+    });
+    expect(notFleet.status).toBe(400);
+    const branchScope = await savePrice(token, {
+      key: FleetSettingKeys.FuelPriceDiesel,
+      scope: 'branch',
+      scopeRef: branchAId,
+      value: 1,
+    });
+    expect(branchScope.status).toBe(400);
+
+    // The value is still held to the setting's own declared schema.
+    const negative = await savePrice(token, {
+      key: FleetSettingKeys.FuelPriceDiesel,
+      scope: 'organization',
+      value: -5,
+    });
+    expect(negative.status).toBeGreaterThanOrEqual(400);
+    expect(await diesel()).toBe(before + 1);
+
+    // Put it back: an ORGANIZATION value, read by every later receipt test in this file.
+    expect(
+      (
+        await savePrice(adminToken, {
+          key: FleetSettingKeys.FuelPriceDiesel,
+          scope: 'organization',
+          value: before,
+        })
+      ).status,
+    ).toBe(204);
+  });
+
+  it('a reader without the key is refused', async () => {
+    const res = await savePrice(branchAToken, {
+      key: FleetSettingKeys.FuelPriceDiesel,
+      scope: 'organization',
+      value: 10,
+    });
     expect(res.status).toBe(403);
   });
 });
@@ -6796,6 +6886,136 @@ describe('accidents + violations + grievances (§4.6/§4.7, FR-9/FR-10 — FL-6)
 
     it('still honours the deprecated `vehicleId`, for a link saved before the picker', async () => {
       expect(await listBy({ vehicleId: carA.id })).toEqual([carA.id]);
+    });
+
+    it('asks the drivers’ ledger about SEVERAL years at once — «عاوز فلتر السنه عند السواقيين كمان»', async () => {
+      const typeId = await violationTypeIdByName('حزام'); // a DRIVER-side type
+      const car = data<FleetVehicleDto>(await createVehicle(adminToken));
+      const dates = ['2024-04-01', '2025-04-01', '2026-04-01'];
+      const ids: Record<string, string> = {};
+      for (const date of dates) {
+        const res = await request(app)
+          .post('/api/v1/fleet/violations/driver')
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({
+            vehicleId: car.id,
+            date,
+            driverEmployeeId: null,
+            violationTypeId: typeId,
+            amount: 50,
+          });
+        expect(res.status, JSON.stringify(res.body)).toBe(201);
+        ids[date.slice(0, 4)] = data<{ id: string }>(res).id;
+      }
+      const finesIn = async (year: string): Promise<string[]> => {
+        const res = await request(app)
+          .get('/api/v1/fleet/violations')
+          .query({ kind: 'driver', vehicleCodes: car.code, year, pageSize: 100 })
+          .set('Authorization', `Bearer ${adminToken}`);
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        return data<{ id: string }[]>(res)
+          .map((r) => r.id)
+          .sort();
+      };
+      // One year, as every saved link and every dashboard link still sends it…
+      expect(await finesIn('2025')).toEqual([ids['2025']]);
+      // …and two that are not adjacent: the year between them is NOT widened in.
+      expect(await finesIn('2024,2026')).toEqual([ids['2024'], ids['2026']].sort());
+    });
+
+    it('sums EVERY fine of the filter in meta.totalAmount and the owed part in outstandingAmount — a fine carried onto the year included', async () => {
+      // «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها» (rev 1.35): the drivers' footer
+      // «إجمالي السائقين» prints `totalAmount` — collected + owed under «الكل» — over the very
+      // year clause the list uses, so a fine carried onto 2026's statement counts in 2026 and one
+      // carried away from it does not.
+      const typeId = await violationTypeIdByName('حزام'); // a DRIVER-side type
+      const car = data<FleetVehicleDto>(await createVehicle(adminToken));
+      const file = async (
+        date: string,
+        amount: number,
+      ): Promise<{ id: string; version: number }> => {
+        const res = await request(app)
+          .post('/api/v1/fleet/violations/driver')
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({
+            vehicleId: car.id,
+            date,
+            driverEmployeeId: null,
+            violationTypeId: typeId,
+            amount,
+          });
+        expect(res.status, JSON.stringify(res.body)).toBe(201);
+        return data<{ id: string; version: number }>(res);
+      };
+      const collect = async (fine: { id: string; version: number }): Promise<void> => {
+        const res = await request(app)
+          .patch(`/api/v1/fleet/violations/${fine.id}/collected`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ collected: true, version: fine.version });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+      };
+      const carry = async (fine: { id: string }, filedYear: number): Promise<void> => {
+        const res = await request(app)
+          .patch('/api/v1/fleet/violations/move')
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ ids: [fine.id], vehicleId: car.id, filedYear });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+      };
+      // 2026 by its own day: one owed, one collected.
+      await file('2026-03-01', 100);
+      await collect(await file('2026-04-01', 250));
+      // 2025 by its day, carried onto 2026's statement: one owed, one collected.
+      await carry(await file('2025-11-20', 300), 2026);
+      const carriedCollected = await file('2025-12-05', 80);
+      await collect(carriedCollected);
+      await carry(carriedCollected, 2026);
+      // 2025 and staying there; 2026 by its day but carried AWAY onto 2027.
+      await file('2025-06-01', 70);
+      await carry(await file('2026-08-01', 40), 2027);
+
+      const metaOf = async (query: Record<string, unknown>): Promise<FleetViolationsListMeta> => {
+        const res = await request(app)
+          .get('/api/v1/fleet/violations')
+          // A page of ONE, so the sums are plainly the filter's and not the page's.
+          .query({ kind: 'driver', vehicleCodes: car.code, pageSize: 1, ...query })
+          .set('Authorization', `Bearer ${adminToken}`);
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        return (res.body as { meta: FleetViolationsListMeta }).meta;
+      };
+      // «الحالة» = الكل: every fine of 2026 — 100 + 250 + the carried 300 + 80.
+      expect(await metaOf({ year: '2026' })).toMatchObject({
+        totalItems: 4,
+        totalPages: 4,
+        totalAmount: 730,
+        outstandingAmount: 400,
+      });
+      // «غير محصّل» — the dashboard's owed link: the two figures are one.
+      expect(await metaOf({ year: '2026', collected: 'false' })).toMatchObject({
+        totalItems: 2,
+        totalAmount: 400,
+        outstandingAmount: 400,
+      });
+      // «محصّل»: what was collected, and nothing owed.
+      expect(await metaOf({ year: '2026', collected: 'true' })).toMatchObject({
+        totalItems: 2,
+        totalAmount: 330,
+        outstandingAmount: 0,
+      });
+      // The carried fines left 2025; the one carried away is 2027's.
+      expect(await metaOf({ year: '2025' })).toMatchObject({
+        totalAmount: 70,
+        outstandingAmount: 70,
+      });
+      expect(await metaOf({ year: '2027' })).toMatchObject({
+        totalAmount: 40,
+        outstandingAmount: 40,
+      });
+      // Two years at once: the union, never the year between widened in.
+      expect(await metaOf({ year: '2025,2027' })).toMatchObject({
+        totalItems: 2,
+        totalAmount: 110,
+        outstandingAmount: 110,
+      });
     });
   });
 

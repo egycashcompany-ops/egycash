@@ -4,7 +4,9 @@
 //
 //   D03 — `GET /fleet/violations` carries `meta.outstandingAmount`: the owed amount over EVERY row
 //         the list's filter finds. 130 owed drivers' fines are two pages, and the drivers' footer
-//         still reads the dashboard's «قائمة على السائقين» 1,588 — not the 100 rows in hand.
+//         still reads the dashboard's «قائمة على السائقين» 1,588 — not the 100 rows in hand. Since
+//         rev 1.35 the footer prints `meta.totalAmount` (every listed fine); the dashboard's link
+//         asks «غير محصّل», so there the two are the same 1,588.
 //   D42 — « مجهول» written with a no-break space is «مجهول» on the register's filter
 //         (`unknownDriver=true`) as on the dashboard: 4 · 119.00 on both.
 //   D05 — «مصروفات التراخيص» under «لم تُسوَّ» / «النوع» sums the MATCHED memos only, so the
@@ -415,7 +417,7 @@ afterAll(async () => {
 
 // ── D03 / D42 — «المخالفات» ────────────────────────────────────────────────────────────────────
 
-describe('D03 — the drivers’ footer is the whole filter’s owed amount', () => {
+describe('D03 — under the dashboard’s owed link, the drivers’ footer is the whole filter’s owed amount', () => {
   it('130 owed fines: «قائمة على السائقين» 1,588 = meta.outstandingAmount, a page of 100 in hand', async () => {
     const now = ok<FleetDashboardNowDto>(await get('/fleet/dashboard/now'));
     expect(now.today).toBe(TODAY);
@@ -426,6 +428,9 @@ describe('D03 — the drivers’ footer is the whole filter’s owed amount', ()
     expect(meta.totalItems).toBe(130);
     expect(meta.outstandingAmount).toBe(1588);
     expect(meta.outstandingAmount).toBe(now.violationsOpen?.drivers.total.amount);
+    // The footer prints `totalAmount` since rev 1.35 — every listed fine's amount. The link asks
+    // «غير محصّل», so every listed fine is owed and the footer still names the dashboard's figure.
+    expect(meta.totalAmount).toBe(now.violationsOpen?.drivers.total.amount);
     // The old footer — the rows in hand — fell short.
     expect(piastres(rows.reduce((sum, row) => sum + row.amount, 0))).toBeLessThan(piastres(1588));
     // The second page carries the same figure.
@@ -467,6 +472,8 @@ describe('D42 — « مجهول» with a no-break space is «مجهول» on the
     expect({ amount: meta.outstandingAmount, count: meta.totalItems }).toEqual(
       now.violationsOpen?.drivers.unknown,
     );
+    // …and the footer's figure, `totalAmount`, under the same owed link.
+    expect(meta.totalAmount).toBe(now.violationsOpen?.drivers.unknown.amount);
     expect(rows.map((row) => row.id)).toContain(ids['nbsp']);
   });
 });

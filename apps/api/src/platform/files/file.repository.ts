@@ -6,6 +6,30 @@ import { NotFoundError } from '../../shared/errors';
 import { FileModel, type FileDoc } from './file.model';
 import { FileGroupModel, type FileGroupDoc } from './file-group.model';
 
+/** The live files of one category on one kind of entity — see `fileService.liveFileIdsInCategory`. */
+export interface LiveInCategory {
+  moduleId: string;
+  entityType: string;
+  categoryId: string;
+  /** Only files whose type starts with this, e.g. `image/`. */
+  mimePrefix?: string | undefined;
+  /** Leave out files carrying any of these tags. */
+  excludeTags?: readonly string[] | undefined;
+}
+
+/** Which live files count for `entityIdsWithLiveFiles`. Every part is optional; none means any. */
+export interface LiveFileFilter {
+  /** Only files carrying this tag. */
+  tag?: string | undefined;
+  categoryId?: string | undefined;
+  /** Only files whose type starts with this, e.g. `image/`. */
+  mimePrefix?: string | undefined;
+  /** Leave out files carrying any of these tags. */
+  excludeTags?: readonly string[] | undefined;
+}
+
+const escapeRegex = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 class FileRepository extends BaseRepository<FileDoc> {
   constructor() {
     // Files carry no branch dimension in 3.1: `own` scope = uploader; branch
@@ -170,8 +194,14 @@ class FileRepository extends BaseRepository<FileDoc> {
     moduleId: string,
     entityTypes: readonly string[],
     entityIds: readonly string[],
+    filter: LiveFileFilter = {},
   ): Promise<Set<string>> {
     if (entityIds.length === 0) return new Set<string>();
+    const exclude = filter.excludeTags ?? [];
+    const tags = {
+      ...(filter.tag === undefined ? {} : { $in: [filter.tag] }),
+      ...(exclude.length === 0 ? {} : { $nin: [...exclude] }),
+    };
     const found = await this.model.distinct('entityRef.entityId', {
       isDeleted: false,
       isLatest: true,
@@ -179,8 +209,54 @@ class FileRepository extends BaseRepository<FileDoc> {
       'entityRef.moduleId': moduleId,
       'entityRef.entityType': { $in: [...entityTypes] },
       'entityRef.entityId': { $in: [...entityIds] },
+      ...(Object.keys(tags).length === 0 ? {} : { tags }),
+      ...(filter.categoryId === undefined
+        ? {}
+        : { categoryId: new Types.ObjectId(filter.categoryId) }),
+      ...(filter.mimePrefix === undefined
+        ? {}
+        : { mime: { $regex: `^${escapeRegex(filter.mimePrefix)}` } }),
     } as QueryFilter<FileDoc>);
     return new Set(found.map((value) => String(value)));
+  }
+
+  /** The filter behind `liveIdsInCategory` and `countLiveInCategory`. */
+  private liveInCategoryFilter(input: LiveInCategory): QueryFilter<FileDoc> {
+    return {
+      isDeleted: false,
+      isLatest: true,
+      status: 'active',
+      categoryId: new Types.ObjectId(input.categoryId),
+      'entityRef.moduleId': input.moduleId,
+      'entityRef.entityType': input.entityType,
+      ...(input.mimePrefix === undefined
+        ? {}
+        : { mime: { $regex: `^${input.mimePrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}` } }),
+      ...(input.excludeTags === undefined || input.excludeTags.length === 0
+        ? {}
+        : { tags: { $nin: [...input.excludeTags] } }),
+    } as QueryFilter<FileDoc>;
+  }
+
+  /** Ids of the live files of one category on one entity type, by group, after `afterGroupId`. */
+  async liveIdsInCategory(
+    input: LiveInCategory & { afterGroupId: string | null; limit: number },
+  ): Promise<Array<{ fileId: string; groupId: string }>> {
+    const filter = this.liveInCategoryFilter(input) as Record<string, unknown>;
+    if (input.afterGroupId !== null)
+      filter.groupId = { $gt: new Types.ObjectId(input.afterGroupId) };
+    const docs = await this.model
+      .find(filter as QueryFilter<FileDoc>)
+      .sort({ groupId: 1 })
+      .limit(input.limit)
+      .select({ _id: 1, groupId: 1 })
+      .lean<Array<Pick<FileDoc, '_id' | 'groupId'>>>()
+      .exec();
+    return docs.map((doc) => ({ fileId: String(doc._id), groupId: String(doc.groupId) }));
+  }
+
+  async countLiveInCategory(input: LiveInCategory): Promise<number> {
+    return this.model.countDocuments(this.liveInCategoryFilter(input)).exec();
   }
 
   /** Live files whose scan has been `pending` since before `uploadedBefore`, oldest first. */

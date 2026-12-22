@@ -36,6 +36,7 @@ const unit = (ar: string, en: string) => ({ id: 'x', code: 'c', name: { ar, en }
 
 const PLACED: EmployeePlacementDto = {
   branch: unit('الرئيسي', 'HQ'),
+  operatingBranch: unit('الرئيسي', 'HQ'),
   department: unit('التشغيل', 'Operations'),
   section: unit('الوردية', 'Shift'),
   jobTitle: unit('سائق', 'Driver'),
@@ -43,13 +44,14 @@ const PLACED: EmployeePlacementDto = {
 
 const UNPLACED: EmployeePlacementDto = {
   branch: null,
+  operatingBranch: null,
   department: null,
   section: null,
   jobTitle: null,
 };
 
 describe('the welcome card', () => {
-  it('carries exactly its ten fields — nothing else of the record rides along', () => {
+  it('carries exactly its eleven fields — nothing else of the record rides along', () => {
     const card = toMyEmployeeSummaryDto(doc(), PLACED);
     expect(card).toEqual({
       employeeId: String(ID),
@@ -62,6 +64,7 @@ describe('the welcome card', () => {
       jobTitle: { ar: 'سائق', en: 'Driver' },
       department: { ar: 'التشغيل', en: 'Operations' },
       branch: { ar: 'الرئيسي', en: 'HQ' },
+      operatingBranch: null,
     });
     const wire = JSON.stringify(card);
     expect(wire).not.toContain('29001011234567');
@@ -94,6 +97,15 @@ describe('the welcome card', () => {
     expect(toMyEmployeeSummaryDto(doc(), PLACED).photoFileId).toBeNull();
     // A record written before the field existed has no `photoFileId` at all: no photo.
     expect(toMyEmployeeSummaryDto(doc({ photoFileId: undefined }), PLACED).hasPhoto).toBe(false);
+  });
+
+  it('names the operating branch only while it differs from the appointment branch', () => {
+    const seconded = toMyEmployeeSummaryDto(doc(), {
+      ...PLACED,
+      operatingBranch: { id: 'y', code: 'c', name: { ar: 'المعادي', en: 'Maadi' } },
+    });
+    expect(seconded.operatingBranch).toEqual({ ar: 'المعادي', en: 'Maadi' });
+    expect(toMyEmployeeSummaryDto(doc(), PLACED).operatingBranch).toBeNull();
   });
 
   it('leaves a unit that did not resolve as null', () => {

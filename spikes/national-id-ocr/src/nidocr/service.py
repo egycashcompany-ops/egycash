@@ -14,13 +14,14 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .cardcut import cut_card
 from .diagnose import diagnose
 from .document import read_document
 from . import access, pool, registry
 from .extract import extract
 from .layout import active_profile_name
 from .preprocess import load_bgr
-from .portrait import find_portrait
+from .portrait import find_card_portrait, find_portrait
 from .trace import Trace, render_html
 
 LOG = logging.getLogger("nidocr.service")
@@ -129,10 +130,96 @@ def _preview(image) -> str:
     return base64.b64encode(buffer.tobytes()).decode("ascii") if ok else ""
 
 
+#: JPEG quality of a cut card. The cut is what is FILED in place of the photo, so it stays close to
+#: the photo itself: the preview's 80 is for looking, not for keeping.
+CUT_JPEG_QUALITY = 92
+
+
+def run_cut(payload: dict) -> tuple[int, dict]:
+    """POST /cut, as a function: one card photo → the card alone, upright, cut out whole (cardcut.py).
+
+    Needs no model and reads no text, so it runs on the request's own thread. The answer carries the
+    picture only when it differs from the photo that was sent (`action` is not 'kept'), and never
+    anything printed on the card: geometry and the side it shows.
+    """
+    import cv2  # noqa: PLC0415 - already loaded by the pipeline; kept local to this helper
+
+    side = payload.get("side") or ""
+    if side not in ("", "front", "back"):
+        return 400, {"error": "side must be 'front' or 'back'"}
+    path = None
+    try:
+        path = _decode(payload.get("imageBase64"), "-card.jpg")
+        if path is None:
+            return 400, {"error": "imageBase64 is required"}
+        try:
+            photo = load_bgr(path)
+        except FileNotFoundError as error:
+            raise ValueError("image could not be read") from error
+        _forget(path)
+        started = time.perf_counter()
+        cut = cut_card(photo, side)
+        elapsed = (time.perf_counter() - started) * 1000.0
+        answer: dict = {
+            "action": cut.action,
+            "side": cut.side,
+            "turned": cut.turned,
+            "uprightKnown": cut.upright_known,
+            "foundByDesign": "found-by-design" in cut.notes,
+            "notes": list(cut.notes),
+            "corners": cut.corners,
+            "elapsedMs": round(elapsed, 1),
+        }
+        if cut.action != "kept":
+            ok, buffer = cv2.imencode(".jpg", cut.image, [cv2.IMWRITE_JPEG_QUALITY, CUT_JPEG_QUALITY])
+            if not ok:
+                return 500, {"error": "cut failed"}
+            height, width = cut.image.shape[:2]
+            answer.update(
+                imageBase64=base64.b64encode(buffer.tobytes()).decode("ascii"), width=width, height=height
+            )
+        # The holder's portrait, only when asked and only from a FRONT found by its print: upright
+        # and in known proportions, so the face is looked for where it is printed (portrait.py).
+        if payload.get("returnPortrait") and cut.side == "front" and "found-by-design" in cut.notes:
+            ok, buffer = cv2.imencode(
+                ".jpg", find_card_portrait(cut.image), [cv2.IMWRITE_JPEG_QUALITY, CUT_JPEG_QUALITY]
+            )
+            if ok:
+                answer["portraitBase64"] = base64.b64encode(buffer.tobytes()).decode("ascii")
+        # What was done and why, never the picture.
+        LOG.info("cut a card: %s, side %s, turned %d, notes %s, in %.0f ms",
+                 cut.action, cut.side, cut.turned, list(cut.notes), elapsed)
+        return 200, answer
+    except ValueError as error:
+        return 400, {"error": str(error)}
+    except Exception:  # noqa: BLE001 - a failed cut must not take the service down
+        LOG.exception("cut failed")
+        return 500, {"error": "cut failed"}
+    finally:
+        # Card images are personal data; they do not outlive the request.
+        _forget(path)
+
+
+def _card_portrait(front):
+    """The portrait from the front of the card: from the card cut out by its print when it is found
+    that way — upright, so the face is looked for where it is printed — else wherever a face is.
+
+    The reading pipeline's own upright image is not enough on its own: on a photo taken sideways it
+    could come out on its side, and then no face is found, or the largest «face» is the print.
+    """
+    try:
+        cut = cut_card(front, "front")
+        if cut.side == "front" and "found-by-design" in cut.notes:
+            return find_card_portrait(cut.image)
+    except Exception:  # noqa: BLE001 - the portrait is a help; the read must not fail over it
+        LOG.warning("portrait: the card could not be cut, using the face finder", exc_info=True)
+    return find_portrait(front)
+
+
 def _portrait_payload(result, payload: dict) -> dict:
     if not payload.get("returnPortrait") or "front" not in result.oriented:
         return {}
-    portrait = find_portrait(result.oriented["front"])
+    portrait = _card_portrait(result.oriented["front"])
     return {} if portrait is None else {"portraitImage": _preview(portrait)}
 
 
@@ -271,7 +358,7 @@ class Handler(BaseHTTPRequestHandler):
         if not access.guard(self):
             return
         route = self.path.rstrip("/")
-        if route not in ("/extract", "/diagnose", "/trace", "/read", "/jobs"):
+        if route not in ("/extract", "/diagnose", "/trace", "/read", "/jobs", "/cut"):
             self._send(404, {"error": "not found"})
             return
         if route == "/trace" and os.environ.get("OCR_TRACE_DISABLED") == "1":
@@ -297,6 +384,11 @@ class Handler(BaseHTTPRequestHandler):
 
         if route == "/read":
             self._read_document(payload)
+            return
+
+        if route == "/cut":
+            status, body = run_cut(payload)
+            self._send(status, body)
             return
 
         if route == "/jobs":

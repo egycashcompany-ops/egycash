@@ -20,6 +20,7 @@ import {
   addEvaluationBatchItems,
   addEvaluationBatchManualEntry,
   listEvaluationBatchManualEntryActivity,
+  listEvaluationBatchMissingCards,
   removeEvaluationBatchManualEntry,
   bulkEvaluationBatchItems,
   bulkEvaluationBatches,
@@ -33,6 +34,9 @@ import {
   listEvaluationBatches,
   removeEvaluationBatchItem,
   retryEvaluationBatchPackage,
+  previewEvaluationBatch,
+  reopenEvaluationBatch,
+  cutEvaluationBatchManualCard,
   setEvaluationBatchItemAddress,
   setEvaluationBatchItemMotherName,
   updateEvaluationBatch,
@@ -53,6 +57,7 @@ import {
   EvaluationBatchIdParamSchema,
   EvaluationBatchItemParamSchema,
   IssueEvaluationBatchSchema,
+  ReopenEvaluationBatchSchema,
   ListBatchCandidatesQuerySchema,
   ListEvaluationBatchesQuerySchema,
   RemoveBatchItemSchema,
@@ -78,7 +83,9 @@ const multipartSingle = (): RequestHandler => {
         return;
       }
       if (error instanceof multer.MulterError && error.code === 'LIMIT_FILE_SIZE') {
-        next(new AppError(ErrorCodes.FILE_TOO_LARGE, 422, `File exceeds the ${RESULT_MAX_MB} MB cap`));
+        next(
+          new AppError(ErrorCodes.FILE_TOO_LARGE, 422, `File exceeds the ${RESULT_MAX_MB} MB cap`),
+        );
         return;
       }
       next(error);
@@ -121,6 +128,20 @@ export const buildEvaluationBatchesRouter = (): Router => {
     validate({ params: EvaluationBatchIdParamSchema }),
     asyncHandler(getEvaluationBatch),
   );
+  // «بيانات ناقصة» on a security check: who has no National-ID card front on file.
+  router.get(
+    '/:id/missing-cards',
+    authenticate,
+    validate({ params: EvaluationBatchIdParamSchema }),
+    asyncHandler(listEvaluationBatchMissingCards),
+  );
+  // «معاينة الكشف» — the list (or cards) PDF as it would print right now; never stored.
+  router.get(
+    '/:id/preview',
+    authenticate,
+    validate({ params: EvaluationBatchIdParamSchema }),
+    asyncHandler(previewEvaluationBatch),
+  );
   router.patch(
     '/:id',
     authenticate,
@@ -150,6 +171,13 @@ export const buildEvaluationBatchesRouter = (): Router => {
     authenticate,
     validate({ body: IssueEvaluationBatchSchema, params: EvaluationBatchIdParamSchema }),
     asyncHandler(issueEvaluationBatch),
+  );
+  // «إرجاع إلى مسودة» — an issued batch back to draft; Super Admin only (the controller).
+  router.post(
+    '/:id/reopen',
+    authenticate,
+    validate({ body: ReopenEvaluationBatchSchema, params: EvaluationBatchIdParamSchema }),
+    asyncHandler(reopenEvaluationBatch),
   );
   router.post(
     '/:id/package/retry',
@@ -198,6 +226,14 @@ export const buildEvaluationBatchesRouter = (): Router => {
     authenticate,
     validate({ params: EvaluationBatchIdParamSchema }),
     asyncHandler(listEvaluationBatchManualEntryActivity),
+  );
+  // «تصحيح الصورة»: the picked card photo, cut and stood upright, sent back — nothing is saved.
+  router.post(
+    '/:id/manual-entries/card-cut',
+    authenticate,
+    multipartSingle(),
+    validate({ params: EvaluationBatchIdParamSchema }),
+    asyncHandler(cutEvaluationBatchManualCard),
   );
   router.post(
     '/:id/manual-entries',

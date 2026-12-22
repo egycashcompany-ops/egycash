@@ -264,7 +264,7 @@ describe('the editor’s preview', () => {
     render(
       <GroupEditor
         draft={draft}
-        options={{ branches: [], departments: [], sections: [], jobTitles: [] }}
+        options={{ branches: [], departments: [], sections: [], jobTitles: [], jobHoldings: [] }}
         onChange={() => undefined}
       />,
       {

@@ -61,9 +61,15 @@ import {
 } from '../../../../../shared/ui/FormSection';
 import {
   transliterateArabicName,
+  type NationalIdPhotos,
   type NationalIdReviewData,
 } from '../../../../../shared/national-id';
-import { ApplicantNationalIdOcr, type ScannedCardFile } from './ApplicantNationalIdOcr';
+import { toast } from '../../../../../shared/ui/toast/toast-store';
+import {
+  ApplicantNationalIdOcr,
+  cardFilesToRegister,
+  type ScannedCardFile,
+} from './ApplicantNationalIdOcr';
 import {
   firstErrorField,
   validateField,
@@ -424,6 +430,9 @@ export const ApplicantForm = ({
   // The scanned card images, held only until the register call can name them: the applicant does
   // not exist while the scan runs, so the server files them once it does.
   const [cardFileIds, setCardFileIds] = useState<ScannedCardFile[]>([]);
+  // The photos picked for each side, read or not: the card is kept even if nobody pressed «extract».
+  const [cardPhotos, setCardPhotos] = useState<NationalIdPhotos>({ front: null, back: null });
+  const [uploadingCards, setUploadingCards] = useState(false);
 
   const applyReview = (r: NationalIdReviewData): void => {
     setExtracted(true);
@@ -473,6 +482,21 @@ export const ApplicantForm = ({
     }
 
     const common = buildCommon(f);
+    // Every card photo picked is filed with the applicant, read or not: a side the scan already
+    // uploaded is reused, a side never read is uploaded now. If that fails nothing is registered,
+    // rather than an applicant saved without the card HR just gave.
+    let cards: ScannedCardFile[] = [];
+    if (mode === 'create') {
+      setUploadingCards(true);
+      try {
+        cards = await cardFilesToRegister(cardPhotos, cardFileIds);
+      } catch {
+        toast.error(t('applicants.form.cardUploadFailed'));
+        return;
+      } finally {
+        setUploadingCards(false);
+      }
+    }
     let body: RegisterApplicant | UpdateApplicant;
     if (mode === 'create') {
       const identity = {
@@ -504,11 +528,11 @@ export const ApplicantForm = ({
         ...(presetBranchId !== undefined && presetBranchId.trim() !== ''
           ? { branchId: presetBranchId.trim() }
           : {}),
-        ...(cardFileIds.length === 0
+        ...(cards.length === 0
           ? {}
           : {
-              nationalIdCardFileIds: cardFileIds.map((c) => c.id),
-              nationalIdCardSides: cardFileIds.map((c) => c.side),
+              nationalIdCardFileIds: cards.map((c) => c.id),
+              nationalIdCardSides: cards.map((c) => c.side),
             }),
         // With no internal source set up, the server files it as a direct registration.
         ...(internalSourceId === null ? {} : { sourceId: internalSourceId }),
@@ -689,7 +713,11 @@ export const ApplicantForm = ({
 
       {mode === 'create' && (
         <>
-          <ApplicantNationalIdOcr onConfirm={applyReview} onScanned={setCardFileIds} />
+          <ApplicantNationalIdOcr
+            onConfirm={applyReview}
+            onScanned={setCardFileIds}
+            onPhotosChange={setCardPhotos}
+          />
           {extracted && (
             <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
               {t('applicants.ocr.reviewBanner')}
@@ -746,7 +774,10 @@ export const ApplicantForm = ({
           {mode !== 'create' && (
             // Editing: the identity block below is read from the card at registration and is not
             // re-typed here — but the mother's name is entered by hand, so it stays editable.
-            <Field label={t('applicants.form.motherName')} hint={t('applicants.form.motherNameHint')}>
+            <Field
+              label={t('applicants.form.motherName')}
+              hint={t('applicants.form.motherNameHint')}
+            >
               <Input
                 value={f.motherName}
                 onChange={(e) => set({ motherName: e.target.value })}
@@ -1374,8 +1405,12 @@ export const ApplicantForm = ({
           <Button variant="secondary" className="min-h-[44px] px-5" onClick={onCancel}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" className="min-h-[44px] px-6" loading={submitting}>
-            {mode === 'create' ? t('applicants.actions.create') : t('common.save')}
+          <Button
+            type="submit"
+            className="min-h-[44px] px-6"
+            loading={submitting || uploadingCards}
+          >
+            {mode === 'create' ? t('applicants.form.submitCreate') : t('common.save')}
           </Button>
         </FormActions>
       </div>

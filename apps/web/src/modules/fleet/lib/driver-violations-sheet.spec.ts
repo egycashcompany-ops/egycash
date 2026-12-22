@@ -1,7 +1,8 @@
-// The drivers' report: every fine, then one line per driver — and «مجهول» on neither.
+// The drivers' report: every fine, then one line per driver — and «مجهول» on neither. The total is
+// what the listed fines add up to, whatever «الحالة» chose (rev 1.35).
 import type { FleetViolationDto } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
-import { driverSummaryLines, outstandingTotal, reportableFines } from './driver-violations-sheet';
+import { driverSummaryLines, listedTotal, reportableFines } from './driver-violations-sheet';
 
 const NAMES: Record<string, { name: string; code: string }> = {
   e1: { name: 'حسين فادي لؤي البدوي', code: '0920353' },
@@ -77,9 +78,27 @@ describe('the drivers’ report', () => {
     ]);
   });
 
-  it('totals what is still owed', () => {
-    expect(
-      outstandingTotal([fine('a', 'e1', 700), fine('b', 'e1', 400, { collected: true })]),
-    ).toBe(700);
+  it('totals EVERY listed fine — collected and owed alike, not only what is still owed', () => {
+    // «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها»: the filter decides which fines
+    // are listed («الحالة» = الكل lists both), and the total is theirs.
+    expect(listedTotal([fine('a', 'e1', 700), fine('b', 'e1', 400, { collected: true })])).toBe(
+      1100,
+    );
+    expect(listedTotal([fine('b', 'e1', 400, { collected: true })]), 'محصّل only').toBe(400);
+    expect(listedTotal([fine('a', 'e1', 700)]), 'غير محصّل only').toBe(700);
+    expect(listedTotal([])).toBe(0);
+  });
+
+  it('adds in piastres — 0.1 + 0.2 is 0.30, and page 2 adds up to page 1 exactly', () => {
+    const rows = [
+      fine('a', 'e1', 0.1),
+      fine('b', 'e2', 0.2, { collected: true }),
+      fine('c', 'e1', 1234.55),
+      fine('d', null, 99.99, { bookName: 'سائق من الدفتر' }),
+    ];
+    expect(listedTotal(rows)).toBe(1334.84);
+    const summed = lines(rows).reduce((sum, line) => sum + Math.round(line.amount * 100), 0);
+    expect(summed / 100).toBe(listedTotal(rows));
+    expect(lines(rows).map((line) => line.amount)).toEqual([1234.65, 0.2, 99.99]);
   });
 });

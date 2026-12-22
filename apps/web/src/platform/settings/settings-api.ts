@@ -17,7 +17,11 @@ const resolveMySettings = (): Promise<ResolvedSettingDto[]> =>
 const setSettingValue = (body: SetSetting): Promise<void> =>
   api<void>('/platform/settings/values', { method: 'PATCH', body: JSON.stringify(body) });
 
-const SETTINGS_KEY = ['platform', 'settings'] as const;
+/**
+ * Every settings query — exported for a module whose screen saves through its own route (Fleet's
+ * «إعدادات الحركة») and must still refresh the values every screen reads from here.
+ */
+export const SETTINGS_KEY = ['platform', 'settings'] as const;
 
 /** Definitions carry descriptions + code defaults — `setting.view` guards them server-side. */
 export const useSettingDefinitions = (enabled = true) =>

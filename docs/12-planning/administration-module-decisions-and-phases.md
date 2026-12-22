@@ -4793,11 +4793,13 @@ Repository-wide findings outside this module are listed for the owner in
     *Rejected:* a second constant in piasters.
   - *The limits rise strictly.* Two bands up to one amount would leave the second unreachable. A limit of zero is taken,
     since §5 wants every amount to be zero or more.
-  - *A save that changes nothing leaves no trace of a change:* the bands' leaves no audit row, as in the module's other
-    records, and the signatories' writes no setting and sends no signal (stated in §4.2 and §8.3). An empty list of
-    signatories is taken as such a save.
+  - *A save that changes nothing writes nothing,* so it leaves no audit row and sends no signal (stated in §4.2 and
+    §8.3). This departs from the module's other records, whose version such a save raises: here one row is shared by
+    every holder, and a version raised without a signal would refuse the next save of another's open page. An empty list
+    of signatories is taken as such a save.
   - *The signatories are compared by the server,* so a page that sends back all six values writes the one that changed.
-    A blank name sent for a name already blank is no change.
+    They are compared with the stored values, read in one query past the settings' cache. A blank name sent for a name
+    already blank is no change.
   - *The caller gains `setting.edit` in a copy of their context,* handed to the settings service alone, once the
     policy's key has passed: ATM's four lines, repeated because no module imports another. The audit reads the actor
     from the request, so each `settingChanged` row is the caller's. The same person is still refused at the generic
@@ -4808,16 +4810,25 @@ Repository-wide findings outside this module are listed for the owner in
   - *Files outside this slice's rows of §13:* `shared/signatories.ts`, which exports the map of each role's two
     settings. A second copy could part from the one that reads them (§13.1 now says so).
   - *Tests.* A new unit spec for the service; the bands' and the signatories' schemas in the contracts' spec, where
-    §12.1 had put them in the unit one; and twelve cases in `administration-rfqs.spec.ts`. These hold the seed run twice
-    and after an edit; a failed seed and the reads after it, four together and two racing; the stale version; two saves
-    at once, with the rival held between the check and the write, and with neither held; one value of six, and none;
-    what a paper prints before and after a new name; and a branch's holder, a delegate, `setting.edit` alone and no key,
-    each refused on all three routes.
+    §12.1 had put them in the unit one; and thirteen cases in `administration-rfqs.spec.ts`. These hold the seed run
+    twice and after an edit; a failed seed and the reads after it, four together and two racing; the stale version; two
+    saves at once, with the rival held between the check and the write, and with neither held; the same bands sent
+    again; one value of six, and none; a value put back while the cache still holds it; what a paper prints before and
+    after a new name; and a branch's holder, a delegate, `setting.edit` alone and no key, each refused on all three
+    routes.
   - *Teeth.* The specs were run with each of these rules taken out and seen to fail: the key asked on each route; the
     default written once and after its index; the other reader's row answered, and another failure let through; the
     version, checked and inside the write; the silence of a save that changes nothing; the values left out, and those
-    already in force; the signal; the added permission; the caller as the actor; the seed's step; `ux_key` itself; and,
-    in the contracts, each rule of the bands and of the signatories.
+    already stored; the signal, and a cut-short save's; the added permission; the caller as the actor; the seed's step;
+    `ux_key` itself; and, in the contracts, each rule of the bands and of the signatories.
+  - *The review.* Two lenses, behaviour and plan, read `14baab6ae`; their four findings were checked against the code,
+    seen to fail, and fixed. Saving the bands as they stood raised the version and told no open page, so another
+    holder's next edit was refused for a change nobody made: such a save now writes nothing. The signatories' save
+    compared with a cached value, so for up to a minute it could answer 204 to a value put back and leave the other one
+    stored: it now compares with the stored ones. Cut short, it sent no signal, though its first values were in: it now
+    sends it whatever came of it. What saving again cannot repair is stated in §8.3: a value stored just before the
+    failure, whose audit row was lost with it. The settings service writes every setting in that order, and it is left
+    as it is here: it is shared by every module and outside §13.
   - *Pins that moved* (RK-17): §12.3's P3.5 rows, each with its slice named in the spec: the module's key, page, router,
     collection, bundle, topic and route census; the whole-collection uniques and the order of the seed's steps; the
     scope guards' `master` rows; the organization keys and their message; the seeded bundle; the web keys and rows; and

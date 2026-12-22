@@ -94,7 +94,11 @@ class AdministrationProcurementPolicyService {
     return this.view(await this.ensure());
   }
 
-  /** The bands sent replace the stored ones; a save that changes none leaves no row, as elsewhere. */
+  /**
+   * The bands sent replace the stored ones. A save that changes none writes nothing, unlike the
+   * module's registers: it would raise the version of the one row every holder edits, and the audit
+   * row it does not leave is what tells an open page to read the policy again.
+   */
   async update(
     input: UpdateAdministrationProcurementPolicy,
     ctx: AuthContext,
@@ -102,55 +106,57 @@ class AdministrationProcurementPolicyService {
     assertAdministrationOrgAuthority(ctx, MANAGE);
     const before = await this.ensure();
     assertCurrentVersion(before, input.version);
+    const quotationBands = toStoredBands(input.quotationBands);
+    const changes = diffChanges({ quotationBands: before.quotationBands }, { quotationBands });
+    if (changes.length === 0) return this.view(before);
     const id = String(before._id);
     await repository.ensureCollection();
     const after = await repository.updateById(
       id,
-      { quotationBands: toStoredBands(input.quotationBands) },
+      { quotationBands },
       { by: ctx.userId, version: input.version },
     );
-    const changes = diffChanges(
-      { quotationBands: before.quotationBands },
-      { quotationBands: after.quotationBands },
-    );
-    if (changes.length > 0) {
-      await auditService.record({
-        entityRef: procurementPolicyEntityRef(id),
-        action: 'update',
-        changes,
-      });
-    }
+    await auditService.record({
+      entityRef: procurementPolicyEntityRef(id),
+      action: 'update',
+      changes,
+    });
     return this.view(after);
   }
 
   /**
-   * Who signs the papers: each value sent that differs from the one in force is one write and one
+   * Who signs the papers: each value sent that differs from the one stored is one write and one
    * `settingChanged` row, one after the other and in no transaction — a save cut short is completed
    * by saving again. Then the policy's own signal, since `platform.setting` reaches only the holders
-   * of `setting.view`; a save that changed nothing sends none.
+   * of `setting.view`: after a save cut short too, whose first values may be in; a save that changed
+   * nothing sends none.
    */
   async saveSignatories(input: UpdateAdministrationSignatories, ctx: AuthContext): Promise<void> {
     assertAdministrationOrgAuthority(ctx, MANAGE);
-    const { policy, signatories } = await this.view(await this.ensure());
+    const policy = await this.ensure();
+    // Not `signatoriesInForce`: its settings are cached for a minute, and a value judged against an
+    // old one would be left unwritten.
+    const settings = await settingsService.resolveAll({ userId: null, branchId: null });
+    const stored = new Map(settings.map(({ key, value }) => [key, value]));
     const changed = input.signatories
-      .flatMap(({ role, title, name }) => {
-        const now = signatories.find((signatory) => signatory.role === role);
-        return [
-          { key: SIGNATORY_SETTINGS[role].title, value: title, now: now?.title },
-          { key: SIGNATORY_SETTINGS[role].name, value: name, now: now?.name ?? '' },
-        ];
-      })
-      .filter(({ value, now }) => value !== undefined && value !== now);
+      .flatMap(({ role, title, name }) => [
+        { key: SIGNATORY_SETTINGS[role].title, value: title },
+        { key: SIGNATORY_SETTINGS[role].name, value: name },
+      ])
+      .filter(({ key, value }) => value !== undefined && value !== stored.get(key));
     if (changed.length === 0) return;
     const editor = asSettingsEditor(ctx);
-    for (const { key, value } of changed) {
-      await settingsService.set(editor, { key, scope: 'organization', value });
+    try {
+      for (const { key, value } of changed) {
+        await settingsService.set(editor, { key, scope: 'organization', value });
+      }
+    } finally {
+      publishAuditedChange({
+        entityRef: procurementPolicyEntityRef(String(policy._id)),
+        action: 'update',
+        at: new Date().toISOString(),
+      });
     }
-    publishAuditedChange({
-      entityRef: procurementPolicyEntityRef(String(policy._id)),
-      action: 'update',
-      at: new Date().toISOString(),
-    });
   }
 
   private async view(policy: AdministrationProcurementPolicyDoc): Promise<ProcurementPolicyView> {

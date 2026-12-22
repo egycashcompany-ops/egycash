@@ -7,7 +7,8 @@
 // print before anyone has typed its holder, over a blank line for the pen (P3 plan §1.4 item 5).
 // The names default to blank, since people's names do not belong in the code.
 //
-// Read through `signatoriesInForce` (`shared/signatories.ts`) alone.
+// Read through `signatoriesInForce` (`shared/signatories.ts`) alone, but for the policy page's save,
+// which compares what it is sent with the stored values (`procurement-policy`).
 import { AdministrationSettingKeys, utf16Max } from '@ecms/contracts';
 import { z } from 'zod';
 import { declareSetting } from '../../platform/settings';

@@ -38,6 +38,7 @@ import {
   type DataScope,
   type EventEnvelope,
 } from '@ecms/contracts';
+import { getCache } from '../../src/infrastructure/redis/cache';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { subscribe } from '../../src/platform/kernel/event-bus';
 import { rbacService } from '../../src/platform/rbac';
@@ -1591,6 +1592,8 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
       expect(others).toEqual([]);
       await seedAdministration();
       expect(await rows()).toEqual([first]);
+      await saved(0, DEFAULT_QUOTATION_BANDS);
+      expect(await rows()).toEqual([first]);
 
       await saved(0, upTo(50_000, 1, 3));
       const edited = await rows();
@@ -1656,8 +1659,10 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
           { field: 'quotationBands', old: stored?.quotationBands, new: row?.quotationBands },
         ],
       });
-      // The same bands again are no change to tell of.
-      await saved(after.version, after.quotationBands);
+      // The same bands again change nothing, the version included: no open page is told of a save
+      // that leaves no row, and its next one must not be refused for it.
+      expect(await saved(after.version, after.quotationBands)).toEqual(after);
+      expect(await rows()).toEqual([row]);
       expect((await edits()).slice(trailBefore)).toHaveLength(1);
     });
 
@@ -1768,6 +1773,24 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
       await signed(...whole(SHIPPED));
       await signed();
       expect(await settingRows()).toHaveLength(before);
+    });
+
+    it('is judged by the stored value: one put back is written while the cache still holds it', async () => {
+      const key = `settings:${AdministrationSettingKeys.ProcurementManagerName}:u:-:b:-`;
+      await signed({ role: 'procurementManager', name: 'اسم أول' });
+      expect((await read()).signatories[1]?.name).toBe('اسم أول');
+      const old = await getCache().get(key);
+      expect(old).toContain('اسم أول');
+      await signed({ role: 'procurementManager', name: 'اسم ثان' });
+      // A reader that had read the first name before that save, and caches it after.
+      await getCache().set(key, old ?? '', 60);
+      const before = (await settingRows()).length;
+      await signed({ role: 'procurementManager', name: 'اسم أول' });
+      const written = (await settingRows()).slice(before);
+      expect(written.map(({ changes }) => changes)).toMatchObject([
+        [{ old: 'اسم ثان', new: 'اسم أول' }],
+      ]);
+      expect((await read()).signatories[1]?.name).toBe('اسم أول');
     });
 
     it('a value not sent stays, a blank name is taken, and a blank title is 400', async () => {

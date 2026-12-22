@@ -326,8 +326,8 @@ its entry here in the same PR.
     last one with no limit. It starts as one band, three quotations for any amount. The first start
     writes that, and no later start touches the policy again.
   - `GET` and `PATCH /administration/procurement-policy` read and change it. A change made on an older
-    copy is refused, and each change leaves an audit row with the bands before and after. The system
-    settings permission does not open the bands.
+    copy is refused, and each change leaves an audit row with the bands before and after. Saving the
+    bands as they stand writes nothing. The system settings permission does not open the bands.
   - `PATCH …/procurement-policy/signatories` changes who signs the module's papers, the six settings
     above. Only the values that differ are written, each with its own audit row. A request already
     issued keeps the titles and names it was issued with.

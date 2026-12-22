@@ -1,7 +1,8 @@
 // The procurement policy (P3 plan §6.3, §8.3; P3.5): the default its first read writes, once, and no
 // later read touches; an edit over the version it was read at, audited with the bands before and
-// after; the signatories' save, which writes only the values sent that differ from those in force
-// and then sends the policy's own signal; and the policy's key, asked before anything is read or
+// after, and nothing written when they are the same; the signatories' save, which writes only the
+// values sent that differ from those stored and then sends the policy's own signal, cut short or not;
+// and the policy's key, asked before anything is read or
 // written, on all three. The repository, the settings, the audit and the realtime are mocked;
 // which bodies are taken is the contracts' spec's, and the races are the integration file's.
 import {
@@ -23,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   ready: vi.fn(),
   inForce: vi.fn(),
+  stored: vi.fn(),
   set: vi.fn(),
   record: vi.fn(),
   publish: vi.fn(),
@@ -39,7 +41,9 @@ vi.mock('../../shared/signatories', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   signatoriesInForce: mocks.inForce,
 }));
-vi.mock('../../../../platform/settings', () => ({ settingsService: { set: mocks.set } }));
+vi.mock('../../../../platform/settings', () => ({
+  settingsService: { resolveAll: mocks.stored, set: mocks.set },
+}));
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: mocks.record } }));
 vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: mocks.publish }));
 
@@ -72,10 +76,23 @@ const IN_FORCE: AdministrationSignatoryDto[] = [
   { role: 'affairsManager', title: 'مدير الشئون الإدارية', name: null },
 ];
 
+/** The settings as the database holds them: IN_FORCE's six, any of them changed. */
+const storedSettings = (over: Record<string, string> = {}) =>
+  Object.entries({
+    [AdministrationSettingKeys.ProcurementOfficerTitle]: 'مسؤول المشتريات',
+    [AdministrationSettingKeys.ProcurementOfficerName]: '',
+    [AdministrationSettingKeys.ProcurementManagerTitle]: 'مدير المشتريات',
+    [AdministrationSettingKeys.ProcurementManagerName]: 'مدير تجريبي',
+    [AdministrationSettingKeys.AffairsManagerTitle]: 'مدير الشئون الإدارية',
+    [AdministrationSettingKeys.AffairsManagerName]: '',
+    ...over,
+  }).map(([key, value]) => ({ key, value, resolvedFrom: 'organization' }));
+
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.find.mockResolvedValue(policy());
   mocks.inForce.mockResolvedValue(IN_FORCE);
+  mocks.stored.mockResolvedValue(storedSettings());
 });
 
 describe('the one read of the policy', () => {
@@ -179,9 +196,13 @@ describe('an edit of the bands', () => {
     expect(view.signatories).toBe(IN_FORCE);
   });
 
-  it('leaves no row when the bands sent are the ones stored', async () => {
-    mocks.update.mockResolvedValue(policy({ __v: 1 }));
-    await service.update({ version: 0, quotationBands: [...DEFAULT_QUOTATION_BANDS] }, caller());
+  it('writes nothing when the bands sent are the ones stored: no row, and the version stays', async () => {
+    const view = await service.update(
+      { version: 0, quotationBands: [...DEFAULT_QUOTATION_BANDS] },
+      caller(),
+    );
+    expect(view).toEqual({ policy: policy(), signatories: IN_FORCE });
+    expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.record).not.toHaveBeenCalled();
   });
 
@@ -257,6 +278,55 @@ describe('the signatories’ save', () => {
     expect(mocks.publish).not.toHaveBeenCalled();
   });
 
+  it('judges a value by the one stored, not by the one the page may still be shown', async () => {
+    // Someone has saved another name, and the cached read still answers the one before it.
+    mocks.stored.mockResolvedValue(
+      storedSettings({ [AdministrationSettingKeys.ProcurementManagerName]: 'اسم لاحق' }),
+    );
+    const save = (name: string) =>
+      service.saveSignatories({ signatories: [{ role: 'procurementManager', name }] }, caller());
+    await save('اسم لاحق');
+    expect(mocks.set).not.toHaveBeenCalled();
+    await save('مدير تجريبي');
+    expect(written()).toEqual([
+      {
+        key: AdministrationSettingKeys.ProcurementManagerName,
+        scope: 'organization',
+        value: 'مدير تجريبي',
+      },
+    ]);
+  });
+
+  it('cut short, answers the failure and still sends the signal; saved again, writes only the rest', async () => {
+    const title = 'مدير عام الشئون الإدارية';
+    const save = () =>
+      service.saveSignatories(
+        { signatories: [{ role: 'affairsManager', title, name: 'اسم تجريبي' }] },
+        caller(),
+      );
+    const down = new Error('the database is down');
+    // At the first value, which may be in all the same: its write lands before the cache is cleared.
+    mocks.set.mockRejectedValueOnce(down);
+    await expect(save()).rejects.toBe(down);
+    expect(mocks.set).toHaveBeenCalledOnce();
+    expect(mocks.publish.mock.calls).toEqual([[signal]]);
+
+    // At the second, with the first in.
+    mocks.set.mockResolvedValueOnce(undefined).mockRejectedValueOnce(down);
+    await expect(save()).rejects.toBe(down);
+    expect(mocks.publish.mock.calls).toEqual([[signal], [signal]]);
+
+    mocks.set.mockClear();
+    mocks.stored.mockResolvedValue(
+      storedSettings({ [AdministrationSettingKeys.AffairsManagerTitle]: title }),
+    );
+    await save();
+    expect(written().map(({ key, value }) => [key, value])).toEqual([
+      [AdministrationSettingKeys.AffairsManagerName, 'اسم تجريبي'],
+    ]);
+    expect(mocks.publish).toHaveBeenCalledTimes(3);
+  });
+
   it('adds `setting.edit` to the caller for those writes, and nothing else', async () => {
     const ctx = caller({ [KEY]: 'organization', 'administrationItem.view': 'branch' });
     await service.saveSignatories({ signatories: [{ role: 'affairsManager', name: 'أ' }] }, ctx);
@@ -287,7 +357,15 @@ describe('the policy’s key, at organization scope', () => {
     ]) {
       await expect(act()).rejects.toMatchObject({ httpStatus: 403 });
     }
-    for (const call of [mocks.find, mocks.create, mocks.update, mocks.set, mocks.publish]) {
+    for (const call of [
+      mocks.find,
+      mocks.create,
+      mocks.update,
+      mocks.inForce,
+      mocks.stored,
+      mocks.set,
+      mocks.publish,
+    ]) {
       expect(call).not.toHaveBeenCalled();
     }
   });

@@ -446,7 +446,7 @@ The order is the purchase requests' (`procurement/purchase-requests/purchase-req
 | **Award** (RF4) | T | §7.5's rules, computed from a fresh read; then the RFQ on `{ status: 'evaluating', __v }`, then every `received` quotation to `selected` or `notSelected`, whose matched counts must equal the ids read inside the transaction. Any quotation act since the read has raised `__v`, so the award answers 409 instead of awarding on stale offers. Audit `statusChange` on the RFQ (`quotationIds`, the justifications, `shortfallReason`) and on each quotation. Event `.awarded`. |
 | **Cancel** (RF5; RF6, RF7) | C; T | A draft needs no reason and tells nobody. After the issue: a reason, the RFQ first, then every `received` quotation to `notSelected`. Audit `cancel` with `reason`, one `statusChange` per quotation. Event `.cancelled`. P3.3 ships it as one write (C), since no quotation can exist yet; P3.4 adds the settlement. A draft's cancel is that same write from P3.3 on, so the one an issue overtakes is answered 409, and asked again it needs its reason (stated in P3.3, 2026-12-22). |
 | **The signed copy** | C | A first upload links or is soft-deleted; a later one is a new version from the group's latest; a withdrawal unlinks, then soft-deletes. The link write raises `__v` (C20), as the purchase requests' does (`procurement/purchase-requests/purchase-request.repository.ts:393`), and the answer carries the new version. Audit `update`, field `signedCopy`. |
-| **The policy** | V | `assertAdministrationOrgAuthority`, so the key must be held at organization scope and a delegate is refused (`shared/org-authority.ts:28`); then the version. Audit `update` with the bands before and after, and no row for a save that changes none. |
+| **The policy** | V | `assertAdministrationOrgAuthority`, so the key must be held at organization scope and a delegate is refused (`shared/org-authority.ts:28`); then the version. Audit `update` with the bands before and after. A save that changes none writes nothing, so the version stays and no other holder's open page goes stale (in P3.5's review, 2026-12-22; as built it raised the version and told nobody). |
 | **The signatories** | — | The policy's authority check, then the settings' writes and the policy's signal (§8.3). |
 | **A PR's cancel** (changed) | as built | One more rule after `cancelProblem` (`procurement/purchase-requests/purchase-request.service.ts:865`): §7.8. Its filter does not change. |
 
@@ -855,13 +855,20 @@ of three roles, a title and a name, at organization scope.
   organization scope and writes through the settings service with `setting.edit` added to the caller's context, as ATM
   does (`apps/api/src/modules/atm/shared/settings-authority.ts:12-31`). The body carries only what the user changed, so
   a card opened before someone else's save does not write the old values back. Each value sent that differs from the one
-  in force is one write and one `settingChanged` row on `platform.setting`, whose actor is the caller
-  (`apps/api/src/platform/settings/settings.service.ts:247-309`). The writes are not one transaction: a save cut short
-  is completed by saving again. There is no version; the last save of a value wins, as on the generic screen.
-- **The card** reads the signatories from `GET /procurement-policy`. A save that wrote something then sends the policy's
-  own signal too (§10; not one that changed nothing, added while building, 2026-12-22), so a second open policy page
-  reads them again; `platform.setting` reaches only the holders of `setting.view`
-  (`apps/api/src/platform/realtime/realtime-registry.ts:378`).
+  stored is one write and one `settingChanged` row on `platform.setting`, whose actor is the caller
+  (`apps/api/src/platform/settings/settings.service.ts:247-309`). There is no version; the last save of a value wins, as
+  on the generic screen. So the stored values are compared and not `signatoriesInForce`'s, which are cached for up to a
+  minute: a value put back in that minute would be taken for no change (this said "the one in force" until P3.5's
+  review, 2026-12-22).
+- **A save cut short.** The writes are not one transaction: saving again writes the values not yet stored. A value whose
+  write landed before the failure is not written twice, so an audit row lost with it stays lost. The settings service
+  records after its write and after it clears the cache, so a row can be lost like this wherever a setting is saved; the
+  generic screen, which compares nothing, leaves one when the save is repeated (stated in P3.5's review, 2026-12-22).
+- **The card** reads the signatories from `GET /procurement-policy`. A save that changes something sends the policy's
+  own signal too (§10), once, after its last write or after the one that failed, so a second open policy page reads them
+  again; `platform.setting` reaches only the holders of `setting.view`
+  (`apps/api/src/platform/realtime/realtime-registry.ts:378`). One that changes nothing sends none (both stated in P3.5,
+  2026-12-22).
 
 ### 8.4 The comparison export
 
@@ -1042,7 +1049,7 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `purchase-request-citations.spec.ts`, `rfq-citations.spec.ts` | new | P3.2 | The registry with no registrant, one and an error, and the statuses each question keeps, beside the registry; what one RFQ answers and the reader it registers, beside the registrant (one spec here until 2026-12-22, which the isolation spec refuses: it would reach past the PR feature's index) |
 | `rfq-papers.spec.ts`, `rfq-events.spec.ts`, `shared/signatories.spec.ts` | new | P3.3 | Which paper prints at each status, and the request's data for a draft, an issued and a cancelled RFQ; each event's name and payload; the six settings read into three signatories, in the order they sign (added while building, 2026-12-22) |
 | `people/placement.spec.ts`, `rfq-audit.spec.ts` | new | P3.2 | The placement's cases, moved with their rule out of `purchase-request-rules.spec.ts`; each act's audit row and signal |
-| `procurement-policy.spec.ts` | new | P3.5 | The default, as stored; ensure before read; the edit and its audit row; the signatories' save, which writes only the values sent that differ and sends the policy's signal; the key asked first. The bands' schema (order, one open band, last) is in the contracts' spec below, with the other schemas (here until 2026-12-22) |
+| `procurement-policy.spec.ts` | new | P3.5 | The default, as stored; ensure before read; the edit and its audit row, and neither for the same bands; the signatories' save, which writes only the values sent that differ from the stored ones and sends the policy's signal, cut short or not; the key asked first. The bands' schema (order, one open band, last) is in the contracts' spec below, with the other schemas (here until 2026-12-22) |
 | `rfq-export.spec.ts` | new | P3.7 | The mark, the escaping, the formula guard, two-decimal amounts, a `HEAD` request, one audit row |
 | `administration-procurement.spec.ts` (contracts) | changed | each | The guard sets, each `Record` whole; the schemas' bounds; `quotationTotals` |
 | `rfq-print.spec.ts` (web) | new | P3.W1, P3.W2 | Both papers: «مسودة», «ملغى», blank names, Latin digits, no script, no price on the request |
@@ -1092,7 +1099,9 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 - **Reminder.** Silent on the response day itself, even when its hour has passed; sent the next day, not repeated on a
   second run, silent once bidding is closed.
 - **The policy** (added while building, 2026-12-22). A stale version is 409 and writes nothing; of two saves at once the
-  first to land stands; a first read after a failed seed writes the default, once however many read at the same moment.
+  first to land stands; the same bands sent again leave the version as it is; a first read after a failed seed writes
+  the default, once however many read at the same moment. A signatory's value put back is written while the settings'
+  cache still holds it.
 - **Seed.** Run twice: one policy row, unchanged after an edit; two categories; one counter row for the year.
 
 ### 12.3 Existing tests and counts that change (RK-17)

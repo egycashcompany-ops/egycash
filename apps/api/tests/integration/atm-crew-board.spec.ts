@@ -546,8 +546,11 @@ beforeAll(async () => {
   });
 
   // «القطاعات», «أنواع التشغيل» and «المناطق» — one of each archived.
-  sectorOn = await post('/operations/sectors', { name: 'قطاع تجريبي شمال' });
-  sectorArchived = await post('/operations/sectors', { name: 'قطاع تجريبي جنوب' });
+  sectorOn = await post('/atm/crew-lists/sectors', { branchId: A, name: 'قطاع تجريبي شمال' });
+  sectorArchived = await post('/atm/crew-lists/sectors', {
+    branchId: A,
+    name: 'قطاع تجريبي جنوب',
+  });
   const types = await call('get', '/operations/shift-types?page=1&pageSize=100', adminToken);
   const typeList = data<OperationsShiftTypeDto[]>(types).filter((t) => t.isActive);
   typeOn = typeList[0]?.id ?? '';
@@ -1450,7 +1453,7 @@ describe('D7 / D10 / refusals', () => {
     );
   });
 
-  it('18 — a sector or type newly chosen must be active; «الاتجاه» by the CIT rule', async () => {
+  it('18 — a sector or type newly chosen must be active; «الاتجاه» by the CIT rule while no line decides', async () => {
     const day = D_CATALOG;
     const first = await saved(day, A, [
       row({ sectorId: sectorArchived, shiftTypeId: typeArchived, plannedTime: '11:00' }),
@@ -1458,30 +1461,13 @@ describe('D7 / D10 / refusals', () => {
     const loose = first.vehiclelessRows[0];
     if (loose === undefined) throw new Error('the row is saved');
     // Archived since: kept on its row; newly chosen, refused.
-    const sector = await call('get', '/operations/sectors?page=1&pageSize=100', adminToken);
-    const archive = data<{ id: string; version: number }[]>(sector).find(
-      (s) => s.id === sectorArchived,
-    );
-    expect(
-      (
-        await call('patch', `/operations/sectors/${sectorArchived}`, adminToken, {
-          isActive: false,
-          version: archive?.version,
-        })
-      ).status,
-    ).toBe(200);
-    const types = data<OperationsShiftTypeDto[]>(
-      await call('get', '/operations/shift-types?page=1&pageSize=100', adminToken),
-    );
-    const archivedType = types.find((t) => t.id === typeArchived);
-    expect(
-      (
-        await call('patch', `/operations/shift-types/${typeArchived}`, adminToken, {
-          isActive: false,
-          version: archivedType?.version,
-        })
-      ).status,
-    ).toBe(200);
+    for (const path of [`sectors/${sectorArchived}`, `types/${typeArchived}`]) {
+      const res = await call('patch', `/atm/crew-lists/${path}`, adminToken, {
+        isActive: false,
+        version: 0,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    }
     await saved(day, A, [kept(loose, { plannedTime: '11:30' })]);
     const newSector = await save(day, A, [kept(loose), row({ sectorId: sectorArchived })]);
     expect(newSector.status).toBe(422);

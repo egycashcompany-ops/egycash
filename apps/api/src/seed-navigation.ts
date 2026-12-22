@@ -1405,6 +1405,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'badge',
         permission: 'atmCrew.view',
       },
+      // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1) — its own page and key.
+      {
+        en: 'Sectors and Lines',
+        ar: 'القطاعات والخطوط',
+        route: '/atm/crew-lists',
+        icon: 'layers',
+        permission: 'atmCrewLists.view',
+      },
       // The maintenance mailbox and the branches that work together (the owner, 2026-10-28),
       // behind the page's one key — organization scope is the services' check, not the row's.
       {

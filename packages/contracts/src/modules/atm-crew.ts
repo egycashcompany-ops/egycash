@@ -13,11 +13,12 @@
 //   · A3 / Q-shifts — a van opens as its morning row, «+» adds its evening row, or one row works
 //     «صباحي ومسائي»; «ممكن حد يتكرر الصبح وبليل عادى»: morning and evening may repeat a person,
 //     and a van holds at most one main row and one evening row (D6, `atmCrewPlanIssues`);
-//   · A1 «القطاع» before «الاتجاه», from «القطاعات»; A2 «الملاحظات هنشيلها» — no notes anywhere.
+//   · A1 «القطاع» before «الاتجاه», which is a line («خط») of it — both, and «النوع», from ATM's own
+//     lists (atm-crew-lists.ts); A2 «الملاحظات هنشيلها» — no notes anywhere.
 //
 // "Pure" means no I/O: the board's wire lives here too, so the API and the web read one shape. It
-// is the first ATM contracts file to import an Operations one — the palette, the direction tidier,
-// the catalogs' DTOs and the uncoded-car DTO — the contract-level face of the documented web
+// is the first ATM contracts file to import an Operations one — the palette, the direction tidier
+// and the uncoded-car DTO — the contract-level face of the documented web
 // exception (§10.3): the ATM board is assembled from the CIT board's pieces.
 import { z } from 'zod';
 import { integer, utf16Max, validBeforeTransform, zod3Number } from '../common/zod-compat.js';
@@ -26,10 +27,9 @@ import {
   OperationsCrewRowColourSchema,
   normalizeOperationsDirection,
   type OperationsCrewRowColourSetting,
-  type OperationsSectorDto,
-  type OperationsShiftTypeDto,
 } from './operations.js';
 import { type OperationsUncodedVehicleDto } from './operations-vehicle-codes.js';
+import { type AtmCrewSectorDto, type AtmCrewTypeDto } from './atm-crew-lists.js';
 import { ATM_BRANCH_LINKS_MAX } from './atm-settings.js';
 import type { AtmCrewPeopleSource } from './atm-departments.js';
 
@@ -118,9 +118,12 @@ export const SaveAtmCrewRowSchema = z
     /** Null — a row without a van. */
     vehicleId: objectId().nullable(),
     shift: z.enum(ATM_CREW_SHIFTS),
-    /** «القطاع» → «القطاعات» (operations_sectors). */
+    /** «القطاع» → atm_crew_sectors. */
     sectorId: objectId().nullable(),
-    /** «الاتجاه» — tidied as the CIT board tidies it; its store rule is the CIT one (§8.3). */
+    /**
+     * «الاتجاه» — tidied as the CIT board tidies it. A line of the row's sector, by its name, once the
+     * sector has lines; else the CIT store rule (atm-crew-lists.md §5.4).
+     */
     direction: z
       .string()
       .min(1)
@@ -129,7 +132,7 @@ export const SaveAtmCrewRowSchema = z
       .nullable(),
     /** «التوقيت» — free text, as on the CIT board. */
     plannedTime: z.string().min(1).check(utf16Max(40)).nullable(),
-    /** «النوع» → «أنواع التشغيل» (operations_shift_types). */
+    /** «النوع» → atm_crew_types. */
     shiftTypeId: objectId().nullable(),
     /**
      * The colour picked on the row — any shift, an evening row's too — or null for none: «عاوز
@@ -400,9 +403,11 @@ export interface AtmCrewBoardDto {
   unidentifiedVehicles: number;
   people: AtmCrewPersonDto[];
   peopleSource: AtmCrewPeopleSource;
-  sectors: OperationsSectorDto[];
+  /** The sectors offered on this board, each with its lines, then any other a row holds. */
+  sectors: AtmCrewSectorDto[];
+  /** «المناطق» — what «الاتجاه» offers on a row whose sector has no lines (CL-6). */
   directions: string[];
-  shiftTypes: OperationsShiftTypeDto[];
+  shiftTypes: AtmCrewTypeDto[];
   /**
    * SC-9 — the standing crew «الطاقم الثابت» projected onto a day the board never
    * saved (§22.6): computed on each read, never written. Null on a saved day — even emptied —
@@ -454,6 +459,7 @@ export type AtmStandingLeftOffCode =
   | 'RESERVE_SLOT'
   | 'TOO_SMALL'
   | 'TOO_BIG'
+  | 'NOT_A_LINE'
   | 'SAME_PERSON_IN_ROW'
   | 'PERSON_SHIFT_TAKEN'
   | 'VAN_SHIFT_TAKEN';

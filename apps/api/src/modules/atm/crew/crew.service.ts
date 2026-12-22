@@ -10,8 +10,8 @@
 //     «صباحي ومسائي»; the same person may work the morning and the evening (D6, atm-crew.ts);
 //   · B1 / B2 — one person per slot; a specialist may lead, a leader never takes a specialist's slot
 //     (the save refuses a NEW seat that does not fit; a seat held before a role change stays);
-//   · A1 «القطاع» and «النوع» and «الاتجاه» from «البيانات المرجعية» (operations-boundary.ts); A2 — no
-//     notes.
+//   · A1 «القطاع», «الاتجاه» — a line of it — and «النوع» from ATM's own lists (crew-lists/,
+//     atm-crew-lists.md); A2 — no notes.
 //
 // «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية»: every branch a request names is checked
 // against the caller's grants first (crew-branch.ts). A board is one branch's, whatever ATM's branch
@@ -39,8 +39,6 @@ import {
   type AtmCrewProjectionDto,
   type AtmCrewVanDto,
   type OperationsCrewAvailability,
-  type OperationsSectorDto,
-  type OperationsShiftTypeDto,
   type SaveAtmCrewPlan,
   type SaveAtmCrewRow,
 } from '@ecms/contracts';
@@ -62,14 +60,17 @@ import {
   vehicleTypeNames,
   type FleetKindVehicle,
 } from '../fleet-boundary';
+import { activeAreaNames, directionResolver } from '../operations-boundary';
+import { judgeDirection } from '../crew-lists/crew-line';
 import {
-  activeAreaNames,
-  directionResolver,
-  sectorsByIds,
-  sectorsInOrder,
-  shiftTypesByIds,
-  shiftTypesInOrder,
-} from '../operations-boundary';
+  activeTypes,
+  boardSectors,
+  boardTypes,
+  offeredSectors,
+  readAtmCrewLists,
+  type AtmCrewLists,
+} from '../crew-lists/crew-lists.reads';
+import { directionsToStore } from '../crew-lists/directions-to-store';
 import { type AtmStandingCrewDoc } from '../standing-crew/standing-crew.model';
 import { atmStandingCrewRepository } from '../standing-crew/standing-crew.repository';
 import { atmStandingRowFacts } from '../standing-crew/standing-crew-snapshot';
@@ -221,7 +222,7 @@ const directionRefusal = (error: unknown): 'TOO_SMALL' | 'TOO_BIG' | null => {
  * standing text (Round 28b, operations/lib/standing-load.ts) — so the first of (the respelling, the
  * stored text) the resolver takes is projected, and a `TOO_SMALL` / `TOO_BIG` is left off.
  */
-const judgeDirection = async (
+const judgeFreeDirection = async (
   resolve: ReturnType<typeof directionResolver>,
   stored: string | null,
   index: number,
@@ -258,8 +259,7 @@ interface ProjectionFacts {
   onRoster: ReadonlySet<string>;
   people: readonly AtmCrewPersonFacts[];
   away: ReadonlyMap<string, OperationsCrewAvailability>;
-  sectors: readonly OperationsSectorDto[];
-  shiftTypes: readonly OperationsShiftTypeDto[];
+  lists: AtmCrewLists;
 }
 
 /**
@@ -285,10 +285,26 @@ const projectionOf = async (
     vansInWorkshop(vanIds, facts.day),
   ]);
   const resolve = directionResolver();
+  const offered = offeredSectors(facts.lists, facts.branchId);
+  const { linesOf } = facts.lists;
+  /** The direction the day may show, by the sector it keeps (atm-crew-lists.md §5.5). */
+  const directionOf = async (
+    { sectorId, direction }: { sectorId: string | null; direction: string | null },
+    index: number,
+  ): Promise<Pick<StandingProjectionRow, 'direction' | 'directionRefused'>> => {
+    const kept = sectorId !== null && offered.get(sectorId) === true ? sectorId : null;
+    if (direction !== null && kept !== sectorId && linesOf.has(sectorId ?? '')) {
+      return { direction: null, directionRefused: 'NOT_ACTIVE' };
+    }
+    const verdict = judgeDirection({ sectorId: kept, direction }, null, linesOf);
+    if (verdict.kind === 'store') return { direction: verdict.direction, directionRefused: null };
+    if (verdict.kind === 'refuse') return { direction: null, directionRefused: verdict.code };
+    return judgeFreeDirection(resolve, direction, index);
+  };
   const rows: StandingProjectionRow[] = [];
   for (const [index, doc] of ordered.entries()) {
     const row = atmStandingRowFacts(doc);
-    rows.push({ ...row, ...(await judgeDirection(resolve, row.direction, index)) });
+    rows.push({ ...row, ...(await directionOf(row, index)) });
   }
   const codes = new Map(facts.vans.map((car) => [car.vehicleId, car.code]));
   return projectStandingCrew({
@@ -310,8 +326,8 @@ const projectionOf = async (
     inWorkshop,
     people: new Map(facts.people.map((person) => [person.employeeId, person])),
     away: facts.away,
-    activeSectors: new Map(facts.sectors.map((sector) => [sector.id, sector.isActive])),
-    activeTypes: new Map(facts.shiftTypes.map((type) => [type.id, type.isActive])),
+    activeSectors: offered,
+    activeTypes: activeTypes(facts.lists),
     others: dayRows.filter((doc) => String(doc.branchId) !== facts.branchId).map(toSavedRow),
     vanCode: (vehicleId) => codes.get(vehicleId) ?? vehicleId,
   });
@@ -367,16 +383,14 @@ class AtmCrewService {
     // 409; the other order would label old rows with the new version and let that save overwrite
     // the other desk's work (§8.6 step 2). The save's answer is this read too.
     const version = await atmCrewAssignmentRepository.dayVersion(branch.branchId, date);
-    const [rows, operationIds, sectors, shiftTypes, directions, typeNames, duty] =
-      await Promise.all([
-        atmCrewAssignmentRepository.liveForBranchDay(branch.branchId, date),
-        atmOperationIds(),
-        sectorsInOrder(),
-        shiftTypesInOrder(),
-        activeAreaNames(),
-        vehicleTypeNames(),
-        dutyRowsOn(day),
-      ]);
+    const [rows, operationIds, lists, directions, typeNames, duty] = await Promise.all([
+      atmCrewAssignmentRepository.liveForBranchDay(branch.branchId, date),
+      atmOperationIds(),
+      readAtmCrewLists(),
+      activeAreaNames(),
+      vehicleTypeNames(),
+      dutyRowsOn(day),
+    ]);
 
     // Step 3 — the branch's active ATM vans (D8); the roster vans are those Fleet rosters that day.
     const vans = await atmVans([branch.branchId], operationIds);
@@ -413,8 +427,7 @@ class AtmCrewService {
             onRoster: new Set(dutyById.keys()),
             people,
             away,
-            sectors,
-            shiftTypes,
+            lists,
           });
     // SC-11 (ST-off «تظهر بطاقمها») — a van a projected row holds that Fleet did not roster is
     // brought onto the day as an off-roster van, in Fleet's vehicle-code order.
@@ -504,9 +517,13 @@ class AtmCrewService {
         availability: away.get(person.employeeId) ?? null,
       })),
       peopleSource: source,
-      sectors,
+      sectors: boardSectors(
+        lists,
+        branch.branchId,
+        new Set(rows.flatMap((row) => (row.sectorId == null ? [] : [String(row.sectorId)]))),
+      ),
       directions,
-      shiftTypes,
+      shiftTypes: boardTypes(lists),
       projection,
     };
   }
@@ -606,32 +623,27 @@ class AtmCrewService {
       }
     }
 
-    // Step 6 — a sector or type newly chosen must be live and active; a kept archived one stays.
+    // Step 6 — a sector newly chosen must be offered on this board, a type active; a kept one stays.
+    const lists = await readAtmCrewLists();
     const chosenSectors = newlyChosen(rows, saved, 'sectorId');
     if (chosenSectors.length > 0) {
-      const live = await sectorsByIds([...new Set(chosenSectors.map((c) => c.id))]);
       const details = catalogRefusalDetails(
         chosenSectors,
-        new Map(live.map((sector) => [sector.id, sector.isActive])),
+        offeredSectors(lists, branch.branchId),
         'sectorId',
       );
       if (details.length > 0) {
         throw new AppError(
           ErrorCodes.ATM_CREW_UNKNOWN_SECTOR,
           422,
-          'a sector newly chosen is not an active sector of the list',
+          'a sector newly chosen is not an active sector of this branch',
           { details },
         );
       }
     }
     const chosenTypes = newlyChosen(rows, saved, 'shiftTypeId');
     if (chosenTypes.length > 0) {
-      const live = await shiftTypesByIds([...new Set(chosenTypes.map((c) => c.id))]);
-      const details = catalogRefusalDetails(
-        chosenTypes,
-        new Map(live.map((type) => [type.id, type.isActive])),
-        'shiftTypeId',
-      );
+      const details = catalogRefusalDetails(chosenTypes, activeTypes(lists), 'shiftTypeId');
       if (details.length > 0) {
         throw new AppError(
           ErrorCodes.ATM_CREW_UNKNOWN_SHIFT_TYPE,
@@ -642,8 +654,16 @@ class AtmCrewService {
       }
     }
 
-    // Step 7 — «الاتجاه» by the CIT rule, the saved row's text kept as written.
-    const directionOf = directionResolver();
+    // Step 7 — «الاتجاه»: a line of the row's sector, or where it has none, the CIT rule; the saved
+    // row's text kept as written.
+    const directions = await directionsToStore(
+      rows,
+      (row) => {
+        const before = row.id === undefined ? undefined : savedById.get(row.id);
+        return before === undefined ? null : atmCrewRowFacts(before);
+      },
+      lists.linesOf,
+    );
     const next: AtmCrewRowFacts[] = [];
     for (const [index, row] of rows.entries()) {
       const before = row.id === undefined ? undefined : savedById.get(row.id);
@@ -651,7 +671,7 @@ class AtmCrewService {
         vehicleId: row.vehicleId,
         shift: row.shift,
         sectorId: row.sectorId,
-        direction: await directionOf(row.direction, [before?.direction], index),
+        direction: directions[index] ?? null,
         plannedTime: row.plannedTime,
         shiftTypeId: row.shiftTypeId,
         rowColour: row.rowColour,

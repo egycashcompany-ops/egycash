@@ -27,9 +27,15 @@ const PLAN_KEY = 'atmCrew.plan';
 export const atmCrewActiveBranches = async (): Promise<{ id: string; name: LocalizedString }[]> =>
   (await branchService.options()).map((branch) => ({ id: branch.id, name: branch.name }));
 
-/** App. B.6: the branches the board may be read for, in the top bar's order; `own` → `[]` (R-2). */
-export const atmCrewReadableBranches = async (ctx: AuthContext): Promise<string[]> => {
-  const covered = branchScopeBranches(scopeSelector(ctx, VIEW_KEY));
+/**
+ * App. B.6: the branches a crew screen may be read for, in the top bar's order; `own` → `[]` (R-2).
+ * `key` is the screen's: the board's unless another is named («القطاعات والخطوط» has its own).
+ */
+export const atmCrewReadableBranches = async (
+  ctx: AuthContext,
+  key: string = VIEW_KEY,
+): Promise<string[]> => {
+  const covered = branchScopeBranches(scopeSelector(ctx, key));
   const all = (await atmCrewActiveBranches()).map((branch) => branch.id);
   if (covered === 'all') return all;
   const reached = new Set(covered.map((id) => id.toLowerCase()));

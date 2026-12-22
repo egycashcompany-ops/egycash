@@ -496,8 +496,8 @@ beforeAll(async () => {
   });
 
   // «القطاعات», «أنواع التشغيل» and «المناطق» — one of each archived.
-  sectorOn = await post('/operations/sectors', { name: 'قطاع ثابت شمال' });
-  sectorArchived = await post('/operations/sectors', { name: 'قطاع ثابت جنوب' });
+  sectorOn = await post('/atm/crew-lists/sectors', { branchId: A, name: 'قطاع ثابت شمال' });
+  sectorArchived = await post('/atm/crew-lists/sectors', { branchId: A, name: 'قطاع ثابت جنوب' });
   const types = await call('get', '/operations/shift-types?page=1&pageSize=100', adminToken);
   const typeList = data<OperationsShiftTypeDto[]>(types).filter((t) => t.isActive);
   typeOn = typeList[0]?.id ?? '';
@@ -505,18 +505,15 @@ beforeAll(async () => {
   expect(typeOn).not.toBe('');
   expect(typeArchived).not.toBe('');
   await post('/operations/areas', { name: 'المعادي' });
-  const archive = async (catalog: 'sectors' | 'shift-types', id: string) => {
-    const list = data<{ id: string; version: number }[]>(
-      await call('get', `/operations/${catalog}?page=1&pageSize=100`, adminToken),
-    );
-    const res = await call('patch', `/operations/${catalog}/${id}`, adminToken, {
+  const stop = async (path: string) => {
+    const res = await call('patch', `/atm/crew-lists/${path}`, adminToken, {
       isActive: false,
-      version: list.find((item) => item.id === id)?.version,
+      version: 0,
     });
-    expect(res.status, `${catalog} ${JSON.stringify(res.body)}`).toBe(200);
+    expect(res.status, `${path} ${JSON.stringify(res.body)}`).toBe(200);
   };
-  await archive('sectors', sectorArchived);
-  await archive('shift-types', typeArchived);
+  await stop(`sectors/${sectorArchived}`);
+  await stop(`types/${typeArchived}`);
 
   await putLinks([{ branchId: L, actsAsBranchId: A }]);
 

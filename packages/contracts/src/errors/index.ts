@@ -646,10 +646,18 @@ export const ErrorCodes = {
   ATM_CREW_PERSON_REFUSED: 'ATM_CREW_PERSON_REFUSED',
   /** 409 — another branch's row seats the person in that shift. */
   ATM_CREW_PERSON_TAKEN: 'ATM_CREW_PERSON_TAKEN',
-  /** 422 — a sector newly chosen is not a live, active sector of «القطاعات». */
+  /** 422 — a sector newly chosen is not an active sector offered on the board's branch. */
   ATM_CREW_UNKNOWN_SECTOR: 'ATM_CREW_UNKNOWN_SECTOR',
-  /** 422 — a type newly chosen is not a live, active type of «أنواع التشغيل». */
+  /** 422 — a type newly chosen is not a live, active type of ATM's list. */
   ATM_CREW_UNKNOWN_SHIFT_TYPE: 'ATM_CREW_UNKNOWN_SHIFT_TYPE',
+  /**
+   * 422 — the row's sector has lines, and the direction newly written is none of its active ones
+   * (docs/12-planning/atm-crew-lists.md §5.4); one detail per row `{ field: 'body.rows.i.direction',
+   * code: 'NOT_A_LINE' | 'NOT_ACTIVE', message: <the text sent> }` — `NOT_ACTIVE` names a stopped line.
+   */
+  ATM_CREW_DIRECTION_NOT_A_LINE: 'ATM_CREW_DIRECTION_NOT_A_LINE',
+  /** 422 — a line added to a sector with no branch, which every branch is offered (CL-4). */
+  ATM_CREW_SECTOR_NEEDS_BRANCH: 'ATM_CREW_SECTOR_NEEDS_BRANCH',
   /**
    * 409 — «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.7.3): another desk
    * saved this branch's standing crew since the page was read (its head's version moved), the page

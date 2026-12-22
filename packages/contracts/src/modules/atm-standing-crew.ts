@@ -16,8 +16,8 @@
 import { z } from 'zod';
 import { integer, utf16Max, zod3Number } from '../common/zod-compat.js';
 import { objectId, type LocalizedString } from '../common/index.js';
-import { type OperationsSectorDto, type OperationsShiftTypeDto } from './operations.js';
 import { type OperationsUncodedVehicleDto } from './operations-vehicle-codes.js';
+import { type AtmCrewSectorDto, type AtmCrewTypeDto } from './atm-crew-lists.js';
 import { ATM_BRANCH_LINKS_MAX } from './atm-settings.js';
 import type { AtmCrewPeopleSource } from './atm-departments.js';
 import {
@@ -108,9 +108,10 @@ export interface AtmStandingCrewDto {
   /** The branch's ATM crew and the seated outsiders, each with `availability: null` (SC-27). */
   people: AtmCrewPersonDto[];
   peopleSource: AtmCrewPeopleSource;
-  sectors: OperationsSectorDto[];
+  /** As the board's (`AtmCrewBoardDto`). */
+  sectors: AtmCrewSectorDto[];
   directions: string[];
-  shiftTypes: OperationsShiftTypeDto[];
+  shiftTypes: AtmCrewTypeDto[];
 }
 
 /** `POST /atm/standing-crew`'s answer: the page as saved, and how many rows the save wrote. */

@@ -59,7 +59,7 @@ export interface StandingProjectionRow {
   /** The text the save will take. */
   direction: string | null;
   /** Set → `direction` is null, and it is left off with this code. */
-  directionRefused: 'TOO_SMALL' | 'TOO_BIG' | null;
+  directionRefused: 'TOO_SMALL' | 'TOO_BIG' | 'NOT_A_LINE' | 'NOT_ACTIVE' | null;
 }
 
 /** Every fact the projection asks, read once per request by the board's read. */
@@ -133,6 +133,7 @@ const LEFT_OFF_CODES: ReadonlySet<string> = new Set<AtmStandingLeftOffCode>([
   'RESERVE_SLOT',
   'TOO_SMALL',
   'TOO_BIG',
+  'NOT_A_LINE',
   'SAME_PERSON_IN_ROW',
   'PERSON_SHIFT_TAKEN',
   'VAN_SHIFT_TAKEN',

@@ -43,14 +43,15 @@ import {
   vehicleTypeNames,
   type FleetKindVehicle,
 } from '../fleet-boundary';
+import { activeAreaNames } from '../operations-boundary';
 import {
-  activeAreaNames,
-  directionResolver,
-  sectorsByIds,
-  sectorsInOrder,
-  shiftTypesByIds,
-  shiftTypesInOrder,
-} from '../operations-boundary';
+  activeTypes,
+  boardSectors,
+  boardTypes,
+  offeredSectors,
+  readAtmCrewLists,
+} from '../crew-lists/crew-lists.reads';
+import { directionsToStore } from '../crew-lists/directions-to-store';
 import {
   atmCrewPlans,
   requireAtmCrewPlannable,
@@ -200,10 +201,9 @@ class AtmStandingCrewService {
     // between the two reads gives newer rows under the older version, so the next save is a 409,
     // never the reverse. Then the catalogs, the vans and their live rows.
     const version = await atmStandingCrewRepository.headVersion(branch.branchId);
-    const [operationIds, sectors, shiftTypes, directions, typeNames] = await Promise.all([
+    const [operationIds, lists, directions, typeNames] = await Promise.all([
       atmOperationIds(),
-      sectorsInOrder(),
-      shiftTypesInOrder(),
+      readAtmCrewLists(),
       activeAreaNames(),
       vehicleTypeNames(),
     ]);
@@ -254,9 +254,13 @@ class AtmStandingCrewService {
       rowsStamp: atmStandingRowsStamp(rows),
       people: people.map((person) => ({ ...person, availability: null })),
       peopleSource: source,
-      sectors,
+      sectors: boardSectors(
+        lists,
+        branch.branchId,
+        new Set(rows.flatMap((row) => (row.sectorId == null ? [] : [String(row.sectorId)]))),
+      ),
       directions,
-      shiftTypes,
+      shiftTypes: boardTypes(lists),
     };
   }
 
@@ -359,30 +363,27 @@ class AtmStandingCrewService {
       }
     }
 
-    // Step 5 — a sector or type newly chosen must be live and active; a kept archived one stays.
-    const refuseCatalog = async (
-      field: 'sectorId' | 'shiftTypeId',
-      byIds: (ids: readonly string[]) => Promise<{ id: string; isActive: boolean }[]>,
-    ): Promise<ApiErrorDetail[]> => {
-      const chosen = newlyChosen(rows, saved, field);
-      if (chosen.length === 0) return [];
-      const live = await byIds([...new Set(chosen.map((c) => c.id))]);
-      return catalogRefusalDetails(
-        chosen,
-        new Map(live.map((item) => [item.id, item.isActive])),
-        field,
-      );
-    };
-    const sectorRefusals = await refuseCatalog('sectorId', sectorsByIds);
+    // Step 5 — a sector newly chosen must be offered on this page's branch, a type active; a kept one
+    // stays.
+    const lists = await readAtmCrewLists();
+    const sectorRefusals = catalogRefusalDetails(
+      newlyChosen(rows, saved, 'sectorId'),
+      offeredSectors(lists, branch.branchId),
+      'sectorId',
+    );
     if (sectorRefusals.length > 0) {
       throw new AppError(
         ErrorCodes.ATM_CREW_UNKNOWN_SECTOR,
         422,
-        'a sector newly chosen is not an active sector of the list',
+        'a sector newly chosen is not an active sector of this branch',
         { details: sectorRefusals },
       );
     }
-    const typeRefusals = await refuseCatalog('shiftTypeId', shiftTypesByIds);
+    const typeRefusals = catalogRefusalDetails(
+      newlyChosen(rows, saved, 'shiftTypeId'),
+      activeTypes(lists),
+      'shiftTypeId',
+    );
     if (typeRefusals.length > 0) {
       throw new AppError(
         ErrorCodes.ATM_CREW_UNKNOWN_SHIFT_TYPE,
@@ -393,15 +394,21 @@ class AtmStandingCrewService {
     }
 
     // Step 6 — «الاتجاه» by the day rows' rule, the saved row's text kept as written.
-    const directionOf = directionResolver();
+    const directions = await directionsToStore(
+      rows,
+      (row) => {
+        const before = row.id === undefined ? undefined : savedById.get(row.id);
+        return before === undefined ? null : atmStandingRowFacts(before);
+      },
+      lists.linesOf,
+    );
     const next: AtmStandingRowFacts[] = [];
     for (const [index, row] of rows.entries()) {
-      const before = row.id === undefined ? undefined : savedById.get(row.id);
       next.push({
         vehicleId: row.vehicleId,
         shift: row.shift,
         sectorId: row.sectorId,
-        direction: await directionOf(row.direction, [before?.direction], index),
+        direction: directions[index] ?? null,
         plannedTime: row.plannedTime,
         shiftTypeId: row.shiftTypeId,
         rowColour: row.rowColour,

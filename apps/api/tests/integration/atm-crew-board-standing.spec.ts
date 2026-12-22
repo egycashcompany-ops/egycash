@@ -23,6 +23,7 @@ import {
   cairoYmd,
   platformPermissions,
   type AtmCrewBoardDto,
+  type AtmCrewListsDto,
   type AtmCrewPlanResultDto,
   type AtmCrewProjectedRowDto,
   type FleetVehicleDto,
@@ -69,6 +70,7 @@ const D_TAKEN = shift(66); // P8
 const D_LINKED = shift(67); // P10
 const D_NONE = shift(68); // P11
 const D_DIRECTIONS = shift(69); // P12
+const D_LINES = shift(71); // P13
 const PAST = shift(-2); // P9
 const ROSTER_DAYS = [D_FIRST, D_EMPTIED, D_FOLLOWS, D_RACE, D_FACTS, D_TAKEN, D_DIRECTIONS];
 
@@ -213,7 +215,12 @@ const mkVehicle = async (code: string, branchId: string) => {
   return data<FleetVehicleDto>(res).id;
 };
 
-const call = (method: 'get' | 'post' | 'put', path: string, as: string, body?: object) => {
+const call = (
+  method: 'get' | 'post' | 'put' | 'patch',
+  path: string,
+  as: string,
+  body?: object,
+) => {
   const req = request(app)[method](`/api/v1${path}`).set('Authorization', `Bearer ${as}`);
   return body === undefined ? req : req.send(body);
 };
@@ -401,7 +408,7 @@ beforeAll(async () => {
     computedAt: new Date(),
   });
 
-  sectorOn = await post('/operations/sectors', { name: 'قطاع جدول شمال' });
+  sectorOn = await post('/atm/crew-lists/sectors', { branchId: A, name: 'قطاع جدول شمال' });
   const types = await call('get', '/operations/shift-types?page=1&pageSize=100', adminToken);
   typeOn = data<OperationsShiftTypeDto[]>(types).filter((t) => t.isActive)[0]?.id ?? '';
   expect(typeOn).not.toBe('');
@@ -683,6 +690,82 @@ describe('the day’s facts cut the projection (SC-12)', () => {
       ]);
       const res = await saveDay(read, asSent(read.projection?.rows ?? []));
       expect(res.status, JSON.stringify(res.body)).toBe(200);
+    } finally {
+      await setStanding(BASE());
+    }
+  });
+
+  it('P13 — a sector with lines: the line by its name, whatever it was typed as; one that is none, a stopped one and a sector gone left off; the save is 200', async () => {
+    const sector = async (name: string, lines: string[], branchId = A) =>
+      post('/atm/crew-lists/sectors', { branchId, name, lines });
+    const lined = await sector('قطاع خطوط', ['خط تجريبي 1', 'خط تجريبي 2']);
+    const gone = await sector('قطاع انتقل', ['خط راحل']);
+    await setStanding([]);
+    await AtmStandingCrewModel.create(
+      (
+        [
+          [t01, 'main', lined, 'تجريبى 1'],
+          [t01, 'evening', lined, 'كلام مكتوب'],
+          [t03, 'main', lined, 'خط تجريبي 2'],
+          [t04, 'main', gone, 'خط راحل'],
+        ] as const
+      ).map(([vehicleId, vanSlot, sectorId, direction]) => ({
+        vehicleId: oid(vehicleId),
+        shift: vanSlot === 'main' ? ('morning' as const) : ('evening' as const),
+        vanSlot,
+        sectorId: oid(sectorId),
+        direction,
+        plannedTime: '06:00',
+      })),
+    );
+    const page = await call('get', '/atm/crew-lists', adminToken);
+    const lists = data<AtmCrewListsDto>(page).sectors;
+    const second = lists.find((s) => s.id === lined)?.lines[1];
+    for (const [path, body] of [
+      [`lines/${second?.id}`, { isActive: false, version: 0 }],
+      [`sectors/${gone}`, { branchId: B, version: 0 }],
+    ] as const) {
+      const res = await call('patch', `/atm/crew-lists/${path}`, adminToken, body);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+    }
+    try {
+      const read = await board(D_LINES);
+      expect(read.projection?.rows.map((r) => [r.vehicleId, r.sectorId, r.direction])).toEqual([
+        [t01, lined, 'خط تجريبي 1'],
+        [t01, lined, null],
+        [t03, lined, null],
+        [t04, null, null],
+      ]);
+      expect(read.projection?.leftOff.map((e) => [e.vehicleId, e.what, e.code])).toEqual([
+        [t01, 'direction', 'NOT_A_LINE'],
+        [t03, 'direction', 'NOT_ACTIVE'],
+        [t04, 'sectorId', 'NOT_ACTIVE'],
+        [t04, 'direction', 'NOT_ACTIVE'],
+      ]);
+      expect(read.sectors.find((s) => s.id === lined)?.lines.map((l) => l.isActive)).toEqual([
+        true,
+        false,
+      ]);
+      // Another branch's sector is not offered here, and no row of the day holds it.
+      expect(read.sectors.map((s) => s.id)).not.toContain(gone);
+      const res = await saveDay(read, asSent(read.projection?.rows ?? []));
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+
+      // Newly written on a saved day: only an active line of the row's sector.
+      const saved = data<AtmCrewBoardDto>(res);
+      const refused = await saveDay(saved, [
+        { ...sRow(t01, { sectorId: lined, direction: 'خط تجريبي 1' }) },
+        { ...sRow(t03, { sectorId: lined, direction: 'خط تجريبي 2' }) },
+        { ...sRow(t04, { sectorId: lined, direction: 'خط غير موجود' }) },
+      ]);
+      expect(refused.status).toBe(422);
+      expect(errorOf(refused)).toMatchObject({
+        code: ErrorCodes.ATM_CREW_DIRECTION_NOT_A_LINE,
+        details: [
+          { field: 'body.rows.1.direction', code: 'NOT_ACTIVE' },
+          { field: 'body.rows.2.direction', code: 'NOT_A_LINE' },
+        ],
+      });
     } finally {
       await setStanding(BASE());
     }

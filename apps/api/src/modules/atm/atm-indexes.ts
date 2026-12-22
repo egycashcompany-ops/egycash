@@ -103,6 +103,9 @@ import { AtmLegacyImportRunModel } from './migration/legacy-history-run.model';
 import { AtmCrewAssignmentModel } from './crew/crew-assignment.model';
 import { AtmCrewDayModel } from './crew/crew-day.model';
 import { AtmCrewRoleModel } from './crew-roles/crew-role.model';
+import { AtmCrewLineModel } from './crew-lists/crew-line.model';
+import { AtmCrewSectorModel } from './crew-lists/crew-sector.model';
+import { AtmCrewTypeModel } from './crew-lists/crew-type.model';
 import { AtmStandingCrewModel } from './standing-crew/standing-crew.model';
 import { AtmStandingCrewHeadModel } from './standing-crew/standing-crew-head.model';
 import { RETIRED_OPEN_OPERATION_INDEX_NAMES } from './shared/open-operation';
@@ -166,6 +169,9 @@ export const atmIndexedModels = (): AtmIndexedModel[] => [
       AtmCrewRoleModel,
       AtmStandingCrewModel,
       AtmStandingCrewHeadModel,
+      AtmCrewSectorModel,
+      AtmCrewLineModel,
+      AtmCrewTypeModel,
     ] as unknown as Model<never>[]
   ).map((model) => ({
     collection: model.collection.name,

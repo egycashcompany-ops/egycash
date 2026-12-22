@@ -94,13 +94,17 @@ vi.mock('../fleet-boundary', () => ({
 }));
 vi.mock('../operations-boundary', () => ({
   activeAreaNames: vi.fn(async () => ['المعادي']),
-  sectorsInOrder: vi.fn(async () => []),
-  shiftTypesInOrder: vi.fn(async () => []),
-  sectorsByIds: vi.fn(async () => []),
-  shiftTypesByIds: vi.fn(async () => []),
   // The save's resolver, keeping every text as given.
   directionResolver: vi.fn(() => async (sent: string | null | undefined) => sent ?? null),
 }));
+vi.mock('../crew-lists/crew-lists.repository', () => {
+  const none = { inOrder: vi.fn(async () => []) };
+  return {
+    atmCrewSectorRepository: none,
+    atmCrewLineRepository: none,
+    atmCrewTypeRepository: none,
+  };
+});
 vi.mock('./crew-assignment.repository', () => ({
   atmCrewAssignmentRepository: {
     liveForBranchDay: seams.liveForBranchDay,

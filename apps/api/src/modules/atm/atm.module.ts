@@ -50,6 +50,7 @@ import { buildAtmLeadersRouter } from './leaders/leaders.routes';
 import { buildAtmDisplayRouter } from './display/display.routes';
 import { refineAtmAuthContext } from './branch-links/link-context';
 import { buildAtmCrewRouter } from './crew/crew.routes';
+import { buildAtmCrewListsRouter } from './crew-lists/crew-lists.routes';
 import { ATM_CREW_ROUTES } from './crew/crew-route-prefixes';
 import { buildAtmCrewRolesRouter } from './crew-roles/crew-roles.routes';
 import { buildAtmStandingCrewRouter } from './standing-crew/standing-crew.routes';
@@ -366,6 +367,27 @@ const crewPermissions = declarePermissions(
   'atm.crew-board',
 );
 
+// «القطاعات والخطوط» (2026-12-22, docs/12-planning/atm-crew-lists.md CL-8) — ATM's own sectors, the
+// lines inside them and the types its crews work under. Its own grant, apart from planning the board:
+// `manage` over a branch changes that branch's sectors and lines; the types, and a sector no branch
+// owns yet, need it over the whole company.
+const crewListsPermissions = declarePermissions(
+  'atm',
+  'atmCrewLists',
+  { en: 'ATM sectors, lines and types', ar: 'قطاعات وخطوط وأنواع تشغيلة الصراف الآلي' },
+  ['view'],
+  [
+    {
+      action: 'manage',
+      name: {
+        en: 'Add, edit and stop ATM sectors, lines and types',
+        ar: 'إضافة وتعديل وإيقاف القطاعات والخطوط والأنواع',
+      },
+    },
+  ],
+  'atm.crew-lists',
+);
+
 registerAtmSettings();
 // Opt-in and silent when no mailbox is configured (the OCR-sidecar precedent): without the four
 // `ATM_MAIL_GRAPH_*` settings and without a document saved on /atm/settings, the poll task below
@@ -397,6 +419,7 @@ export const atmPermissions: PermissionDef[] = [
   ...controlPermissions,
   ...settingsPermissions,
   ...crewPermissions,
+  ...crewListsPermissions,
 ];
 
 export const atmPages: PageDef[] = [
@@ -485,6 +508,13 @@ export const atmPages: PageDef[] = [
     sortOrder: 87,
   },
   {
+    id: 'atm.crew-lists',
+    moduleId: 'atm',
+    name: { en: 'Sectors and lines', ar: 'القطاعات والخطوط' },
+    route: '/atm/crew-lists',
+    sortOrder: 88,
+  },
+  {
     id: 'atm.settings',
     moduleId: 'atm',
     name: { en: 'ATM settings', ar: 'إعدادات الصراف الآلي' },
@@ -536,6 +566,8 @@ export const atmModule: ModuleManifest = {
     { prefix: ATM_CREW_ROUTES.roles, router: buildAtmCrewRolesRouter() },
     // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.7.1): no key, no page.
     { prefix: ATM_CREW_ROUTES.standing, router: buildAtmStandingCrewRouter() },
+    // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §5.2).
+    { prefix: ATM_CREW_ROUTES.lists, router: buildAtmCrewListsRouter() },
   ],
   collections: [
     'atm_machines',
@@ -575,6 +607,11 @@ export const atmModule: ModuleManifest = {
     // and the per-branch version head its save moves.
     'atm_standing_crews',
     'atm_standing_crew_heads',
+    // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §4): ATM's own sectors, the lines inside
+    // them, and the types its crews work under.
+    'atm_crew_sectors',
+    'atm_crew_lines',
+    'atm_crew_types',
   ],
   eventSubscriptions: [],
   scheduledTasks: [

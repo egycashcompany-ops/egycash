@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .cardcut import cut_card
+from .licencecut import cut_vehicle_licence
 from .diagnose import diagnose
 from .document import read_document
 from . import access, pool, registry
@@ -147,6 +148,11 @@ def run_cut(payload: dict) -> tuple[int, dict]:
     side = payload.get("side") or ""
     if side not in ("", "front", "back"):
         return 400, {"error": "side must be 'front' or 'back'"}
+    # Which document the photo shows: the national ID card (the default), or a vehicle licence,
+    # which is found by its QR code instead of the card's print (licencecut.py).
+    kind = payload.get("kind") or "nationalId"
+    if kind not in ("nationalId", "vehicleLicence"):
+        return 400, {"error": "kind must be 'nationalId' or 'vehicleLicence'"}
     path = None
     try:
         path = _decode(payload.get("imageBase64"), "-card.jpg")
@@ -158,14 +164,16 @@ def run_cut(payload: dict) -> tuple[int, dict]:
             raise ValueError("image could not be read") from error
         _forget(path)
         started = time.perf_counter()
-        cut = cut_card(photo, side)
+        cut = cut_vehicle_licence(photo) if kind == "vehicleLicence" else cut_card(photo, side)
         elapsed = (time.perf_counter() - started) * 1000.0
         answer: dict = {
+            "kind": kind,
             "action": cut.action,
             "side": cut.side,
             "turned": cut.turned,
             "uprightKnown": cut.upright_known,
             "foundByDesign": "found-by-design" in cut.notes,
+            "foundByQr": "found-by-qr" in cut.notes,
             "notes": list(cut.notes),
             "corners": cut.corners,
             "elapsedMs": round(elapsed, 1),
@@ -187,8 +195,8 @@ def run_cut(payload: dict) -> tuple[int, dict]:
             if ok:
                 answer["portraitBase64"] = base64.b64encode(buffer.tobytes()).decode("ascii")
         # What was done and why, never the picture.
-        LOG.info("cut a card: %s, side %s, turned %d, notes %s, in %.0f ms",
-                 cut.action, cut.side, cut.turned, list(cut.notes), elapsed)
+        LOG.info("cut a card (%s): %s, side %s, turned %d, notes %s, in %.0f ms",
+                 kind, cut.action, cut.side, cut.turned, list(cut.notes), elapsed)
         return 200, answer
     except ValueError as error:
         return 400, {"error": str(error)}
@@ -613,4 +621,12 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    # `python -m nidocr.service` (the Dockerfile's CMD) runs this file as `__main__`, and pool.py
+    # imports it again as `nidocr.service`: two modules, each with its own recognizer and its own
+    # build lock. The one loaded at start answered /health and /read; the first card loaded the
+    # models a second time, and Paddle then ran on two threads of one process, which is what
+    # `get_recognizer` and engine.PaddleRecognizer._call exist to prevent. Serve from the module
+    # everything else imports, so there is one of each.
+    from nidocr.service import main as serve
+
+    serve()

@@ -257,6 +257,8 @@ const CONFINED: Census = {
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
   'POST /fleet/vehicles/:id/license-image':
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
+  'POST /fleet/vehicles/:id/license-image/fix':
+    "CAR · a write: 404 unless its car's branch today is in the write key's reach",
   'POST /fleet/vehicles/:id/status':
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
 };
@@ -418,6 +420,7 @@ const FULL_EDIT: Census = {
   'POST /fleet/drivers/:id/license-image': FULL_EDIT_DRIVER,
   'POST /fleet/vehicles': FULL_EDIT_CAR,
   'POST /fleet/vehicles/:id/license-image': FULL_EDIT_CAR,
+  'POST /fleet/vehicles/:id/license-image/fix': FULL_EDIT_CAR,
   'POST /fleet/vehicles/:id/status': FULL_EDIT_CAR,
 };
 
@@ -630,8 +633,8 @@ const LISTS: readonly Census[] = [CONFINED, ORG_ONLY, NO_BRANCH];
 const ROUTES = MOUNTED.map((r) => r.route);
 
 describe('the Fleet route census — every route in exactly one list, each with a reason', () => {
-  it('reads the real routers (192 routes, nested ones included)', () => {
-    expect(MOUNTED.length).toBe(192);
+  it('reads the real routers (193 routes, nested ones included)', () => {
+    expect(MOUNTED.length).toBe(193);
     expect(BY_ROUTE.size, 'no route is mounted twice').toBe(MOUNTED.length);
     expect(BY_ROUTE.has('GET /fleet/fuel-cards/number-repair'), 'a nested router is walked').toBe(
       true,
@@ -655,15 +658,15 @@ describe('the Fleet route census — every route in exactly one list, each with 
     }
   });
 
-  it('counts 111 confined, 48 organization-wide only, 33 with no branch', () => {
-    expect(LISTS.map((list) => Object.keys(list).length)).toEqual([111, 48, 33]);
+  it('counts 112 confined, 48 organization-wide only, 33 with no branch', () => {
+    expect(LISTS.map((list) => Object.keys(list).length)).toEqual([112, 48, 33]);
   });
 });
 
 describe('FULL_EDIT — a full write on «السيارات» or «السائقين» answers a full writer only', () => {
   it('lists exactly the routes gated by one full-edit key — a new car or driver write fails here', () => {
     expect(Object.keys(FULL_EDIT).sort()).toEqual(fullEditRoutes(MOUNTED));
-    expect(Object.keys(FULL_EDIT)).toHaveLength(10);
+    expect(Object.keys(FULL_EDIT)).toHaveLength(11);
   });
 
   it('is an overlay: every route is also CONFINED', () => {

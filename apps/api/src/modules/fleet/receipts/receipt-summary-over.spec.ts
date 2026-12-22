@@ -60,7 +60,7 @@ beforeEach(() => {
   vi.spyOn(fleetVehicleRepository, 'idsByCodes').mockResolvedValue(CODE_IDS);
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => vi.resetAllMocks().restoreAllMocks());
 
 describe('summaryOver — the /summary computation, byte for byte', () => {
   it('summary answers through it: the same pipeline, the same figures', async () => {

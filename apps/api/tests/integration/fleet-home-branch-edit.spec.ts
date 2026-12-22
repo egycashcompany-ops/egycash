@@ -521,6 +521,13 @@ describe('«السيارات» — a branch writer outside the full-edit branch 
     expect(await denialsReach('fleetVehicle.delete', 1)).toBe(1);
   });
 
+  it('the licence wand answers 403 too, with the denial row', async () => {
+    const refusedBefore = await denials('fleetVehicle.edit');
+    const res = await as('carA', 'post', `/fleet/vehicles/${cars.A}/license-image/fix`);
+    expect(res.status, JSON.stringify(res.body).slice(0, 200)).toBe(403);
+    expect(await denialsReach('fleetVehicle.edit', refusedBefore + 1)).toBe(refusedBefore + 1);
+  });
+
   it('he still reads his cars', async () => {
     expect((await as('carA', 'get', `/fleet/vehicles/${cars.A}`)).status).toBe(200);
     expect((await as('carA', 'get', `/fleet/vehicles/${cars.A}/license-image`)).status).toBe(200);

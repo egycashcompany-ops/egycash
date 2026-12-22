@@ -98,7 +98,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
   resetAtmMailSource();
   registerAtmMailSourceFactory(null);
   resetAtmMailSweep();

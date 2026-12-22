@@ -10,7 +10,7 @@
 // catalog would use.
 import { useQuery } from '@tanstack/react-query';
 import { type ActivityLogDto, type AuditLogDto, type Paginated } from '@ecms/contracts';
-import { downloadBlob, getPage } from '../../../../shared/lib/api-client';
+import { downloadExport, getPage } from '../../../../shared/lib/api-client';
 import { type ActivityScreenFilters, type AuditScreenFilters } from '../lib/audit-filters';
 
 export const AUDIT_KEY = ['platform', 'audit-logs'] as const;
@@ -56,7 +56,7 @@ export const useAuditLogs = (filters: AuditScreenFilters) =>
  * true of paging through the list, which is why the screen keeps the two controls distinct.
  */
 export const downloadAuditExport = (filters: AuditScreenFilters): Promise<void> =>
-  downloadBlob(
+  downloadExport(
     `/platform/audit-logs/export${toSearch({
       entityType: filters.entityType,
       entityId: filters.entityId,

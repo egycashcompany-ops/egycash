@@ -53,6 +53,10 @@ const SECRET_NAMES: ReadonlySet<string> = new Set([
   'clientSecret',
   'checkSecret',
   'totpCode',
+  // An account's TOTP secret (`security.totp.secret`) and the enrolment's `otpauthUrl`, which
+  // carries it (DB-4). The sealed `secretRef` holds no plaintext.
+  'secret',
+  'otpauthUrl',
 ]);
 
 /**

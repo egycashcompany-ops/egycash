@@ -500,7 +500,7 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
   const gate = (route: { body: string }): string =>
     (/authorize(?:Any)?\(([^)]*)\)/.exec(route.body)?.[1] ?? '').replace(/\s+/g, ' ').trim();
 
-  it('serves P2.2’s four routes, P2.3’s submission under the key that raised the draft, P2.4’s three, P2.5’s cancel and P2.7’s summary', () => {
+  it('serves P2.2’s four routes, P2.3’s submission under the key that raised the draft, P2.4’s three, P2.5’s cancel, P2.7’s summary and P3.1’s queue', () => {
     expect(
       routes
         .filter((r) => !r.path.includes('/attachments'))
@@ -511,6 +511,8 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
       "GET /summary 'administrationPurchaseRequest.view'",
       // A literal segment before `/:id`, which would read it as an id and refuse it (P2 plan §4.1).
       "GET /awaiting-decision 'administrationPurchaseRequest.approve'",
+      // P3.1 (P3 plan §4.1): what is approved and still to buy, under the register's key.
+      "GET /awaiting-sourcing 'administrationPurchaseRequest.view'",
       "GET /:id 'administrationPurchaseRequest.view', 'administrationPurchaseRequest.approve'",
       "POST / 'administrationPurchaseRequest.create'",
       "PATCH /:id 'administrationPurchaseRequest.edit'",
@@ -532,6 +534,9 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
       'query: ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema',
     );
     expect(body('/summary')).toContain('query: AdministrationPurchaseRequestSummaryQuerySchema');
+    expect(body('/awaiting-sourcing')).toContain(
+      'query: ListAdministrationPurchaseRequestsAwaitingSourcingQuerySchema',
+    );
   });
 
   it('serves P2.6’s three file routes: written under either draft key, read as the record is', () => {

@@ -420,20 +420,6 @@ export const SOFTWARE_COMPONENTS: readonly SoftwareComponentDef[] = [
     homepage: 'https://stuk.github.io/jszip',
   },
   {
-    id: 'archiver',
-    name: 'archiver',
-    purpose: {
-      en: 'Builds the ZIP file of a recruitment evaluation batch.',
-      ar: 'ينشئ الملف المضغوط لدفعة تقييم التوظيف.',
-    },
-    kind: 'npm',
-    packages: ['archiver', '@types/archiver'],
-    category: 'files',
-    runsIn: ['api', 'worker'],
-    logoKey: null,
-    homepage: 'https://github.com/archiverjs/node-archiver',
-  },
-  {
     id: 'puppeteerCore',
     name: 'Puppeteer',
     purpose: {

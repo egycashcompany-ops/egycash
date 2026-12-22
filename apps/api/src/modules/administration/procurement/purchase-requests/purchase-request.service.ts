@@ -1,9 +1,9 @@
 // Purchase requests (P2 plan §4; design §5.4, §7.3, §7.5): the register, the record, the create
 // and a draft's edit — P2.2 — the submission to the approval chain — P2.3 — the decisions, the
 // return and the awaiting-decision list — P2.4 — the cancel and the requester's withdrawal — P2.5
-// — and the register's summary — P2.7. A request's files are `purchase-request-files.ts`'s (P2.6),
-// and its daily sweep `purchase-request-sweeps.ts`'s (P2.7). Nothing is deleted: a request ends in
-// a terminal status.
+// — the register's summary — P2.7 — and what is still to buy, as a queue and by line — P3.1. A
+// request's files are `purchase-request-files.ts`'s (P2.6), its daily sweep
+// `purchase-request-sweeps.ts`'s (P2.7). Nothing is deleted: a request ends in a terminal status.
 //
 // THE REQUESTER IS THE CALLER (OD-16 A, design §7.3). The create reads the caller's own employee
 // through the directory, never a body field, and files the request on that employee's department
@@ -13,9 +13,9 @@
 //
 // SCOPED READS, ONE KEY AT A TIME. Every read loads through the selector of the key its route
 // authorized: the register and its summary (P2.7) under `.view`, through one filter builder, so
-// the two count one set; the record under `.view`, then `.approve`, each with its own scope, the
-// first that finds the request winning — never the widest of the two (design §11.3). A miss under
-// every key is a 404.
+// the two count one set, and the awaiting-sourcing queue (P3.1) under it too; the record under
+// `.view`, then `.approve`, each with its own scope, the first that finds the request winning —
+// never the widest of the two (design §11.3). A miss under every key is a 404.
 //
 // THE ORDER OF A WRITE'S CHECKS (P2 plan §4.2). A request is not master data: it is loaded (404),
 // the act's key must cover its Unit (403), the act must be the requester's own (403), its status
@@ -41,6 +41,7 @@ import {
   APPROVAL_PENDING,
   CONTENT_EDITABLE,
   PR_CANCELLABLE,
+  PR_SOURCEABLE,
   formatAdministrationNumber,
   ymdToUtcDate,
   type ApprovalTrailDto,
@@ -48,6 +49,7 @@ import {
   type CreateAdministrationPurchaseRequest,
   type DecideAdministrationPurchaseRequest,
   type ListAdministrationPurchaseRequestsAwaitingDecisionQuery,
+  type ListAdministrationPurchaseRequestsAwaitingSourcingQuery,
   type ListAdministrationPurchaseRequestsQuery,
   type Paginated,
   type ReturnAdministrationPurchaseRequest,
@@ -119,6 +121,7 @@ import {
   PURCHASE_REQUEST_TRANSITIONS,
   cancelProblem,
   decisionTransition,
+  sourceableQty,
   submitProblem,
 } from './purchase-request-lifecycle';
 import {
@@ -440,6 +443,30 @@ class AdministrationPurchaseRequestService {
       sortDir: 'asc',
       sortableFields: ['submittedAt'],
       scope: scopeSelector(ctx, APPROVE),
+    });
+  }
+
+  /**
+   * The awaiting-sourcing queue (P3 plan §7.7; P3.1): the approved requests within the reader's
+   * `.view` reach that orders have not claimed in full, oldest approval first. Derived, never stored
+   * (design §4.2.3): a request leaves it once every line is ordered, or once it is cancelled. The
+   * mapper keeps the lines still to buy.
+   */
+  async awaitingSourcing(
+    query: ListAdministrationPurchaseRequestsAwaitingSourcingQuery,
+    ctx: AuthContext,
+  ): Promise<Paginated<AdministrationPurchaseRequestDoc>> {
+    return repository.list({
+      filter: {
+        status: { $in: statusesWhere(PR_SOURCEABLE) },
+        orderStatus: { $in: ['notOrdered', 'partiallyOrdered'] },
+      },
+      page: query.page,
+      pageSize: query.pageSize,
+      sortBy: 'approvedAt',
+      sortDir: 'asc',
+      sortableFields: ['approvedAt'],
+      scope: scopeSelector(ctx, VIEW),
     });
   }
 
@@ -1100,3 +1127,52 @@ class AdministrationPurchaseRequestService {
 }
 
 export const administrationPurchaseRequestService = new AdministrationPurchaseRequestService();
+
+/** A source: the one line of a purchase request that an RFQ line cites (P3 plan, Terms). */
+export interface PurchaseRequestSource {
+  purchaseRequestId: string;
+  prLineId: string;
+}
+
+/** What the RFQ feature reads of a source (P3 plan §7.7). */
+export interface SourceableLine {
+  /** Null on a request that never left draft. */
+  number: string | null;
+  itemId: string;
+  unitId: string;
+  sourceableQty: number;
+  /** Whether its request may be cited now; how much of the line is left is `sourceableQty`. */
+  sourceable: boolean;
+}
+
+/**
+ * The lines an RFQ's sources name, each answered in its source's place (P3 plan §7.7; P3.1). A
+ * source named anew is read as the queue reads for `reader`: under `.view`'s scope, and not at all
+ * without that key, for which a selector would answer the reader's own requests. A null `reader`
+ * reads without a scope the sources an RFQ already cites. Null where the read finds no such request
+ * or the request has no such line.
+ */
+export const sourceableLines = async (
+  sources: readonly PurchaseRequestSource[],
+  reader: AuthContext | null,
+): Promise<(SourceableLine | null)[]> => {
+  if (reader !== null && !hasPermission(reader, VIEW)) return sources.map(() => null);
+  const docs = await repository.findByIds(
+    [...new Set(sources.map((source) => canonicalId(source.purchaseRequestId)))],
+    reader === null ? undefined : scopeSelector(reader, VIEW),
+  );
+  const requests = new Map(docs.map((doc) => [String(doc._id), doc]));
+  return sources.map((source) => {
+    const request = requests.get(canonicalId(source.purchaseRequestId));
+    const lineId = canonicalId(source.prLineId);
+    const line = request?.lines.find((entry) => String(entry._id) === lineId);
+    if (request === undefined || line === undefined) return null;
+    return {
+      number: request.number,
+      itemId: String(line.itemId),
+      unitId: String(line.unitId),
+      sourceableQty: sourceableQty(line),
+      sourceable: PR_SOURCEABLE[request.status],
+    };
+  });
+};

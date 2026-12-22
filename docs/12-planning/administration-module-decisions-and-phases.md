@@ -4534,6 +4534,103 @@ Repository-wide findings outside this module are listed for the owner in
   - *Pins that moved.* §16.12's two new rows move every later line of this file by two, and this entry moves what
     follows it. The pins that other documents hold into those lines are left as they are, for the next change of each
     file.
+- **P3.0 built** (2026-12-22). P3's first code pull request ships as the §3 row of
+  [administration-module-phase-3.md](administration-module-phase-3.md) says, with no code of this module but two
+  comments: PC-5 (its §1.4 item 7), the CSV helpers in shared code (item 8) and Files' read of files' states by id
+  (item 18). One small change in HR goes with PC-5: the file name below, for which the attendance export also says
+  which branch it was narrowed to. Where the code had to choose what the re-detail leaves open, or to leave its words:
+  - *One request for both.* `fetchBlob` and `getText` were the same request written twice, so both now go through one
+    private GET, `getRaw` (`apps/web/src/shared/lib/api-client.ts:650-678`). It throws the envelope's code, message,
+    details and request id, as `api` does; it keeps the one silent refresh on any 401. An answer that is no envelope
+    keeps `EXPORT_FAILED` or `FETCH_FAILED`. For the offline notice, a refusal in the envelope counts as the server
+    answering, and a gateway's page does not, as for every other request.
+  - *Every caller was read.* None matches on the two old codes. The previews and thumbnails branch on the HTTP status
+    alone (404, 403, 422), which does not change, or show their own words whatever the error. The ATM register and the
+    audit log word a refusal by its code, so they now say it in the reader's language. Four attendance screens and
+    Security's print of the licence relatives' paper show the error's message as it comes: they said "export failed" or
+    "text fetch failed", and now show the server's sentence, in English still.
+  - *What narrows* (a departure, recorded in the re-detail's §1.4 item 7). The re-detail had every file request carry
+    the switcher's branch. Only a list written to a file does, through the new `downloadExport`
+    (`apps/web/src/shared/lib/api-client.ts:785-795`): the four exports the re-detail names, and the audit log's,
+    which has no branch in its scope. One photo, scan or document is asked for as before, without it. The screen has
+    already chosen that file, from a list that may ignore the switcher or be read under a key of another reach, and
+    the file's own route still asks the reader's grant. One employee's attendance days, a person the screen has
+    already chosen, go the same way. The switcher is a preference and not a permission (ADR-028), so nothing opens
+    that should not. ADR-028 speaks of the header on every call; file requests never carried it, and this keeps them
+    so on purpose, with the reason at `getRaw`. *Rejected:* the header on every file, with the switcher set aside in
+    each route where it refused what a screen showed. Three reviews found five such places one after another (an
+    applicant's files, an evaluation batch's preview, an employee's photo, a fuel card's photo and a notice's
+    licence, the last since closed by `9981b919`), all in other modules, and nothing would have told of the next.
+  - *The daily attendance file is named for the branch it holds.* The owner's rule names the file after its one branch.
+    The name read the page's filter alone, so a file that the switcher had narrowed was called what the whole company's
+    is. The screen cannot tell a narrowed file by itself: it knows the reach of all the reader's keys together
+    (`MeDto.branchIds`), while the server narrows by the reach of `attendance.export` alone (ADR-032) and ignores a
+    choice outside it. So the export answers with `X-Active-Branch` when the branch chosen is the one branch its scope
+    covers (`apps/api/src/modules/hr/attendance/day-records/attendance-export.ts:198-205`), and `exportedBranches`
+    (`apps/web/src/modules/hr/attendance/export-name.ts:41-48`) names the file from that and from the page's filter.
+    With no such header the filter alone names it. `apps/api/src/app.ts` exposes the header to a web client on another
+    origin, which is local development; deployments are same-origin. *Rejected:* comparing the choice with
+    `me.branchIds` on the screen, which named a file after a branch whose people were not in it; sending each key's
+    reach in `me`, a second copy of the server's rule in the web. The other three exports never named a branch.
+  - *`statesOf` tells, and does not judge.* An archived file and a replaced version are in the answer, as `status` and
+    `isLatest` say; a deleted or unknown id is missing; a failed lookup throws. It asks no authorizer, and its doc
+    comment says that the caller must have authorized on its own record. Its fields are read by name, so neither the
+    checksum nor the stored name leaves with them. Its answer's type, `FileState`, is exported from the feature's index,
+    for P3.4's use. `files.spec.ts`, not on the re-detail's §12 list, gains one case that reads it on a real database;
+    §12.1 now lists it.
+  - *Two comments of this module corrected.* `SupplierDocuments.tsx` and `PurchaseRequestAttachments.tsx` said that
+    `fetchBlob` reads no error body, which this change makes false. Only the comments change: both screens go by the
+    422 and read the record again, which tells a pending scan from a blocked file. The re-detail's §13.2 now lists them.
+  - *Found, and left to its owners.* Two of HR's exports write what people type without the formula guard, so a name or
+    a reason that starts with `=` runs as a formula where the file is opened: the applicants
+    (`apps/api/src/modules/hr/recruitment/applicants/applicant.service.ts:84, 1363`) and the attendance decisions
+    (`apps/api/src/modules/hr/attendance/decisions/decision-export.ts:77`). P3.0 moves the guard and changes no file, so
+    they are as they were; the shared guard is one call away for each.
+  - *Corrected in review* (2026-12-22): what narrows, the file's name and the exported type above, and a spec for the
+    ATM register's row, since no test failed when it skipped the moved guard. A second review found that the first fix
+    of the file's name guessed the narrowing on the screen, from the wrong reach; the server now says it.
+  - *Teeth.* Each new case that pins a change was run with that change reverted on its own and seen to fail, then the
+    change restored. The cases that pin what stays (the bytes and the text unchanged, a 204 as an empty file, no
+    authorizer asked) have no change to revert.
+  - *Pins that moved.* The re-detail's pins into `api-client.ts`, `file.service.ts` and `register-export.ts` are re-read
+    on this slice. Those that other documents hold into these files, into `audit.export.ts` and into `app.ts` are left
+    as they are, for the next change of each, as is this entry's shift of the lines below it.
+  - *Rollback* (RK-30): revert the change. The four exports ignore the switcher again; nothing is stored or migrated.
+- **P3.1 built** (2026-12-22). The awaiting-sourcing queue ships as the P3 re-detail's §3 row and §7.7 say
+  ([administration-module-phase-3.md](administration-module-phase-3.md)): `GET /purchase-requests/awaiting-sourcing`
+  under `administrationPurchaseRequest.view`, the function `sourceableQty`, and `sourceableLines`, the read the RFQ
+  feature will call. Contracts and API only: no key, page, collection, index or write. The hints, the citation registry
+  and the cancel's cited refusal are P3.2's, and the screen P3.W1's. Where the code had to choose, or to leave the
+  re-detail's words:
+  - *The read takes its reader, not a scope* (a departure, recorded in the re-detail's §7.7). `scopeSelector` answers
+    `own` for a key its caller does not hold, so a scope built for a drafter without the purchase request's `.view`
+    would have found the requests they raised themselves. `sourceableLines` takes the `AuthContext` and answers null for
+    each source when `.view` is not held; a null reader reads without a scope the sources an RFQ already cites.
+    *Rejected:* the scope as a parameter, with the key's check left to each of its callers.
+  - *What the read answers.* One entry per source, in the sources' order, so that the caller can name the refused source
+    by its place; null for a request out of reach or unknown and for a line the request does not have, told apart
+    nowhere. `sourceable` is the request's status alone, by `PR_SOURCEABLE`: a line with nothing left answers `true` and
+    a `sourceableQty` of 0, because the re-detail's §4.4 has a refusal for each. Ids compare without regard to case, as
+    the module's other reads do.
+  - *A row* carries the fields §7.7 names and no other, so not the approval's instant that orders the queue; P3.W1 may
+    ask for it. A page counts requests, not lines. The quantity is computed in the mapper from the stored counters, and
+    nothing is stored. No row can be without lines: an approval that cuts every line to nothing is refused, and
+    `orderStatus` is `fullyOrdered` once every line is ordered or cut.
+  - *The page size* is the shared pagination's, with a default of 50 and its ceiling of 100. The query is strict, so a
+    filter or a sort is a 400.
+  - *Tests.* The lifecycle spec's `sourceableQty` cases; the query's contract case; the route census, whose title names
+    P3.1; and the integration cases in the purchase requests' one file, inside P2.4's block for its chain helpers: one
+    request approved and cut through its chain, the rest planted as Phase 4's orders will leave them, since nothing
+    orders yet. `sourceableLines` has no route, so it is called through the feature's index. The slice only reads, so it
+    has no race to drive.
+  - *Teeth.* The integration cases were run with each rule taken out and seen to fail: the status filter, the
+    `orderStatus` filter, the scope, the approval order, the mapper's lines still to buy, and the read's `.view` check.
+  - *Pins that moved.* The re-detail's pins into this slice's files are re-pinned to the lines they quote: the service's
+    `:431` → `:434`, `:476-483` → `:503-510` and `:845` → `:872`, the controller's `:130-140` → `:142-152` and
+    `:211-224` → `:223-236`, the repository's `:382` → `:393`, the module spec's `:495-558` → `:495-563` and
+    `:577-584` → `:582-589`, and the contracts spec's `:585` → `:586`. `sourceableQty` stands after `openQty`, and the
+    contracts' additions after the last line the re-detail cites, so the pins into those two files hold.
+  - *Rollback* (RK-30): revert the change. It writes nothing, so nothing is migrated or cleaned.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

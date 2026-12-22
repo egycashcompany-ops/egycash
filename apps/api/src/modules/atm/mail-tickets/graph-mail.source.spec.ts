@@ -63,7 +63,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
 });
 
 describe('the mailbox document’s listing', () => {

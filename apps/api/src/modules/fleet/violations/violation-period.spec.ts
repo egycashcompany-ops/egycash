@@ -226,7 +226,7 @@ beforeEach(() => {
       new Map(ids.flatMap((id) => (NAMES.has(id) ? [[id, NAMES.get(id) as LocalizedString]] : []))),
   );
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => vi.resetAllMocks().restoreAllMocks());
 
 const idsOf = (rows: { violationId: string }[]): string[] => rows.map((r) => r.violationId);
 const idOf = (doc: Record<string, unknown>): string => String(doc['_id']);

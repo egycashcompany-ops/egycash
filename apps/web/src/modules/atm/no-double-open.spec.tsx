@@ -86,7 +86,7 @@ const held = <T,>(hook: () => T): T => {
 };
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
   vi.unstubAllGlobals();
   reopenFailure = refusal;
 });

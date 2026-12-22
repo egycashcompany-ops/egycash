@@ -105,8 +105,31 @@ All 403s are audited (permission probing is a signal).
 ## 3. Data protection
 
 - **In transit:** TLS everywhere (Railway-terminated), HSTS.
-- **At rest:** provider disk encryption; secrets (connector credentials) encrypted at
-  application level (AES-256-GCM, key from environment) before storage in settings.
+- **At rest:** the database provider's disk encryption, and beneath it:
+  - **Sealed by the platform secret store** — envelope encryption, AES-256-GCM, a data key per
+    value under a master key from `PLATFORM_ENCRYPTION_KEYS`
+    ([platform crypto](../02-architecture/platform-crypto.md),
+    [secret store](../02-architecture/secret-store.md)). Each value is bound to its record and
+    field, so a copy moved to another record does not open. Sealed: the automation credentials,
+    the ATM register's safe-door combination, the maintenance mailbox's client secret, the SMS
+    token, and **every account's TOTP secret** (DB-4, since 2026-12), with the enrolment's pending
+    secret in the cache. IT's fingerprint transfers and removal backups are sealed with the same
+    primitive directly. Every key that was ever active is kept for as long as a backup could be
+    restored (platform crypto, «Keep every key that was ever active»).
+  - **The TOTP secret is still stored in the clear too, for one release** (DB-4 step 1 of 2): the
+    plaintext is written beside the sealed copy so that rolling back to the release before signs
+    everybody in. Step 2 removes it after a soak the owner decides. Until then a copy of the
+    database still reveals every TOTP secret.
+  - **Fuel-card PINs are still stored in the clear.** Sealing them is a separate change (DB-6).
+  - **Hashed, never stored:** passwords (argon2id), TOTP backup codes, refresh tokens and offline
+    check secrets (SHA-256).
+  - **What sealing protects against:** a database-only compromise — an Atlas user, Data Explorer,
+    a backup copy or an export. **Not** a compromise of the Railway environment, where the master
+    keys live, nor of the running api, which opens what it needs. Snapshots, the point-in-time
+    window and dumps taken before step 2 keep the plaintext TOTP secrets until they age out.
+  - **Production does not boot without a usable key**, because signing in depends on it: an api
+    whose active key is not in the ring stops before it listens, and Railway keeps the deployment
+    before it serving ([deployment guide](../09-guides/railway-deployment.md) §4d).
 - **PII handling:** national IDs, phones, addresses classified as PII → redacted from system logs
   (Pino redaction paths), never in URLs, masked by default in list views
   (`298*******4567`) with `*.viewSensitive`-style permissions for full display where required.

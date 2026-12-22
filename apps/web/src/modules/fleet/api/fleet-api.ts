@@ -100,6 +100,7 @@ import {
   type FleetFixedRosterDto,
   type SaveFleetFixedRoster,
   type FleetVehicleDto,
+  type FleetVehicleLicenseFixDto,
   type FleetVehicleLatestReadingDto,
   type FleetVehicleTypeDto,
   type FleetViolationDto,
@@ -227,6 +228,9 @@ export const uploadVehicleLicenseImage = (id: string, file: File): Promise<Fleet
  */
 export const fetchVehicleLicenseImage = (id: string): Promise<Blob> =>
   fetchBlob(`/fleet/vehicles/${id}/license-image`);
+/** The wand: the licence cut out of its photo and stood upright, as the photo's next version. */
+export const fixVehicleLicenseImage = (id: string): Promise<FleetVehicleLicenseFixDto> =>
+  post<FleetVehicleLicenseFixDto>(`/fleet/vehicles/${id}/license-image/fix`, {});
 export const deleteVehicleLicenseImage = (id: string): Promise<FleetVehicleDto> =>
   del<FleetVehicleDto>(`/fleet/vehicles/${id}/license-image`);
 

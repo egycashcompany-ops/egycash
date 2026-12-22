@@ -51,6 +51,7 @@ import { env } from '../../src/infrastructure/config/env';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { type AuthContext } from '../../src/shared/types';
 import { SoftAuthenticator } from './helpers/soft-authenticator';
+import { freshCode } from './helpers/totp-codes';
 
 const PASSWORD = 'Str0ng#Pass!';
 const NEW_PASSWORD = 'An0ther#Pass!';
@@ -195,17 +196,6 @@ const issuePinRaw = (
     .post('/api/v1/auth/offline/grants')
     .set(bearer(token))
     .send({ deviceLabel, unlockMethod: 'pin', ...proof });
-
-/**
- * A code that will not expire on its way: the step-up checks the password (argon2) before the code,
- * and a code made in the last seconds of its 30-second step can be refused as the step turns.
- */
-const freshCode = async (secret: string): Promise<string> => {
-  while (authenticator.timeRemaining() < 5) {
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  return authenticator.generate(secret);
-};
 
 /** A six-digit code that is not the current one. */
 const wrongCode = (secret: string): string =>

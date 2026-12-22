@@ -9002,6 +9002,15 @@ const en: Record<string, string> = {
   'fleet.vehicles.licenseImage.delete': 'Delete image',
   'fleet.vehicles.licenseImage.uploaded': 'License image saved.',
   'fleet.vehicles.licenseImage.deleted': 'License image deleted.',
+  'fleet.vehicles.licenseImage.fix': 'Straighten the licence',
+  'fleet.vehicles.licenseImage.fixed':
+    'The licence was cut out and turned upright. The previous photo is kept in its history.',
+  'fleet.vehicles.licenseImage.fixedNotWhole':
+    'The licence was cut out and turned upright, but part of it is outside the photo. Consider scanning it again.',
+  'fleet.vehicles.licenseImage.fixNotFound':
+    'The licence could not be found in this photo (its QR code was not read). The photo was left unchanged.',
+  'fleet.vehicles.licenseImage.fixUnavailable':
+    'The card reader is not available right now. Please try again later.',
   'fleet.vehicles.licenseImage.pending': 'Selected: {{name}} — uploaded once the vehicle is saved.',
   'fleet.vehicles.licenseImage.uploadFailedAfterCreate':
     'The vehicle was created, but the license image could not be uploaded. Try again from its row.',
@@ -28637,6 +28646,15 @@ const ar: Record<string, string> = {
   'fleet.vehicles.licenseImage.delete': 'حذف الصورة',
   'fleet.vehicles.licenseImage.uploaded': 'تم حفظ صورة الرخصة.',
   'fleet.vehicles.licenseImage.deleted': 'تم حذف صورة الرخصة.',
+  'fleet.vehicles.licenseImage.fix': 'تعديل صورة الرخصة',
+  'fleet.vehicles.licenseImage.fixed':
+    'قُصّت الرخصة وعُدِّل وضعها لتكون مستقيمة. الصورة السابقة محفوظة في سجلها.',
+  'fleet.vehicles.licenseImage.fixedNotWhole':
+    'قُصّت الرخصة وعُدِّل وضعها لتكون مستقيمة، لكن جزءًا منها خارج الصورة. يُستحسن إعادة تصويرها.',
+  'fleet.vehicles.licenseImage.fixNotFound':
+    'تعذّر العثور على الرخصة في هذه الصورة (لم يُقرأ رمز QR). لم تُغيَّر الصورة.',
+  'fleet.vehicles.licenseImage.fixUnavailable':
+    'قارئ البطاقات غير متاح حاليًا. يُرجى المحاولة لاحقًا.',
   'fleet.vehicles.licenseImage.pending': 'تم اختيار: {{name}} — سترفع بعد حفظ السيارة.',
   'fleet.vehicles.licenseImage.uploadFailedAfterCreate':
     'تم إنشاء السيارة، لكن تعذّر رفع صورة الرخصة. أعد المحاولة من صف السيارة.',

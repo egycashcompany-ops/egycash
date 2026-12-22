@@ -9,7 +9,75 @@ its entry here in the same PR.
 
 ## [Unreleased]
 
+### Added
+
+- **The car licence photo can be straightened with one button** (owner, 2026-12-22: «put the
+  card correction for car license … like national id card»). The licence photo window on the
+  vehicles page has a wand button, «تعديل صورة الرخصة».
+  - The card reader finds the licence (رخصة تسيير) by the **QR code** printed in its lower left
+    corner. The code says which way up the licence is, at any angle, and where its edges are. It
+    then cuts the licence out of the page or table and turns it upright. Measured on 9 real scans
+    and photos, each one also turned 90° and 180°: all 27 came out cut and upright.
+  - The cut is saved as the photo's **next version**, so the photo as it was stays in the file's
+    history. The window shows the cut straight away.
+  - A photo with no readable QR code (the other side, a driving licence, a blurred code) is left
+    as it was, and the window says so. If the reader is not reachable, it says that instead.
+  - `POST /fleet/vehicles/:id/license-image/fix`, under `fleetVehicle.edit`, the same grant as an
+    upload. The reader's `/cut` takes `kind: "vehicleLicence"`; without it, it cuts ID cards as
+    before. The fix runs in the API, not the worker, so no new setting is needed on Railway.
+
 ### Changed
+
+- **Exports follow the branch switcher, and a refused download says why** (P3.0, the shared code
+  Administrative Affairs' Phase 3 needs, with none of that module's own;
+  [administration-module-phase-3.md §1.4](docs/12-planning/administration-module-phase-3.md), items
+  7, 8 and 18).
+  - **Four exports now hold the branch chosen in «المعروض الآن».** They ignored the switcher and
+    wrote every branch the reader's permission covers:
+    - HR, attendance days: «الحضور اليومي»;
+    - HR, attendance decisions: «سجل التغييرات» in «تسويات الحضور»;
+    - HR, applicants: «المتقدِّمون»;
+    - ATM, the register: «سجل الماكينات».
+
+    Only somebody whose permission covers more than the branch they have chosen sees a shorter file.
+    With «الشركة كلها» or «كل فروعي» chosen, each file is what it was. The audit log's export is not
+    kept by branch and does not change. When the file of «الحضور اليومي» is cut to the branch chosen,
+    it carries that branch in its name, as it already did for the one branch filtered on the page. A
+    choice that the reader's export permission does not reach changes neither the file nor its name.
+    Each file follows the choice by its export permission: where that covers other branches than the
+    permission to read the list, the file and the list can hold different people.
+  - **One photo, scan, document or employee's month opens as before**, whichever branch is chosen:
+    the screen that shows it already chose it, and the reader's own permission is still the limit.
+  - **A refused download or preview carries the server's own code and message** (`fetchBlob`,
+    `downloadBlob`, `downloadExport` and `getText` in `api-client.ts`), where every refusal was «export failed» or
+    «text fetch failed». The ATM register and the audit log say it in the reader's language; the
+    attendance exports show the server's sentence. An answer that is not the API's keeps the old
+    codes, and the HTTP status that image previews go by is unchanged.
+  - **For developers.** `csvEscape` and `guardCsvFormula` now live in
+    `apps/api/src/shared/utils/csv.ts`; the audit export and the ATM register's export re-export
+    them, and no file they write changes. New `fileService.statesOf(ids)`: the state and link
+    facts of files a module holds by id (`FileState`), read without the caller's file permissions.
+    Nothing calls it before P3.4. A list written to a file is downloaded with
+    the new `downloadExport`, which sends the branch; `downloadBlob` is for one named file. The
+    attendance export answers with `X-Active-Branch`, the branch it was cut to, and `downloadExport`
+    takes a file name made from that.
+  - Rollback (RK-30): revert the change. The four exports ignore the switcher again; nothing is
+    stored.
+- **The National-ID OCR service runs numpy 2.3.5** (was 2.2.4; owner, 2026-12-15). Only
+  `spikes/national-id-ocr/requirements.txt` and the regenerated software-stack manifest change;
+  Railway rebuilds the OCR service from it. 2.3.5 is the newest numpy that installs: every paddlex
+  release declares `numpy<2.4`.
+  - **Readings are bit-identical.** Measured with the real PP-OCRv5 models on the 8 synthetic cards,
+    the old version against the new: every recognizer call (text, score and box), every field with
+    its confidence, and the verdicts. Time per card and memory are within run-to-run noise.
+  - **So is card cutting** (`/cut`, the newest NumPy-heavy code): the same answer on the 16 synthetic
+    card photos, and the same corners to the last bit on 240 made-up views matched against the real
+    design files, 148 found and 92 not.
+  - The OCR suite passes: 653 tests, 1 skipped (no IPv6 on the test machine).
+  - **PaddlePaddle stays 3.0.0.** The Pillow entry below implied numpy 2.3 should wait for a newer
+    PaddlePaddle. It need not: every release through 3.3.1 still calls the removed
+    `ndarray.tostring()`, in code only `@paddle.jit.to_static` reaches. A real read calls it 0 times.
+  - **Not covered:** real cards (synthetic only, by rule) and Railway's own CPU.
 
 - **HR: a status officers' group offers only what the chosen branches have** (owner, 2026-12-21).
   «كل حاجه تكون موجوده للفرع المختار بس ولو حطيت اكتر من فرع تظهر اللي موجوده فالافرع دي بس». In
@@ -175,6 +243,20 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»), purchase requests: the awaiting-sourcing queue.**
+  This is P3.1 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §7.7): the
+  contracts and the API. No screen reads it yet (P3.W1). No key, page, collection or index is
+  added.
+  - `GET /administration/purchase-requests/awaiting-sourcing`, under
+    `administrationPurchaseRequest.view` and its scope, lists the approved requests that orders have
+    not claimed in full, the oldest approval first, by page (50 requests unless asked otherwise).
+    Each names its branch, department, requester and needed-by date, with the lines still to buy.
+  - A line's quantity there is what is left of it: what was asked for, less what the approvers cut
+    and less what is ordered. A line with nothing left is not listed. Nothing is ordered before
+    Phase 4, so until then only the cuts lower it.
+  - The read a request for quotation will take its lines from, inside the server only, for P3.2.
+  - Rollback (RK-30): revert the change. It writes nothing, so nothing is migrated or cleaned.
+
 - **Employees: «فرع التشغيل» beside «فرع التعيين»** (owner, 2026-12-20; design
   [operating-branch-design.md](docs/12-planning/operating-branch-design.md)).
   - An employee now has an operating branch, the branch they actually work at, beside the
@@ -223,6 +305,18 @@ its entry here in the same PR.
     of the card's shared print only, no picture.
 
 ### Fixed
+
+- **The National-ID OCR service loads its models once** (owner, 2026-12-22). `python -m
+  nidocr.service`, the container's command, ran `service.py` as `__main__`, and `pool.py` imported it
+  again as `nidocr.service`: two copies, each with its own recognizer and its own build lock. The
+  first card therefore loaded the models a second time, and from then on Paddle ran on two threads
+  of one process, against the one-thread rule that stops the heap corruption `get_recognizer`
+  describes. The command now serves from the module everything else imports.
+  - Measured with the real models: the log shows one load instead of two, the same answers on 4
+    synthetic cards, and about 100 MB less once `/read` is also used. Reading cards alone, memory
+    is unchanged.
+  - A new test runs the container's own command, with and without `OCR_PRELOAD`; it fails on the
+    old code. With `OCR_WORKERS=2` each worker still builds its own.
 
 - **Leave: «التواريخ» came out jumbled in Arabic** (owner, 2026-12-20). On the leave lists
   («إجازاتي», «كل الطلبات», «الاعتمادات», the employee's leave tab) and the request page, a range such
@@ -531,6 +625,81 @@ its entry here in the same PR.
 
 ### Security
 
+- **Dependency updates that close the critical advisories** (owner, 2026-12-22). `npm audit` goes
+  from 17 vulnerable packages to 6, none critical; in production from 8 to 3, all moderate and all
+  through `bullmq`, which needs its next major version. Every version here was published at least a
+  week before (`npm install --before=2026-12-15`).
+  - **`archiver` and `@types/archiver` are removed**, not upgraded: nothing has imported them since
+    the evaluation batch's ZIP was dropped. Four moderate advisories leave production with it
+    (`glob`, `minimatch` and what they reach), and its row leaves /system/stack.
+  - **`vitest` 3.2.7 → 4.1.12** in the three workspaces. It drops `tinypool`, which had two critical
+    advisories, and closes the file read in `@vitest/mocker`. Tests only; nothing ships.
+    Two of its changes would have weakened specs in silence, so they are handled, not just the four
+    that failed: `vi.restoreAllMocks()` no longer clears a `vi.fn()`, so the 43 specs that rely on
+    it call `vi.resetAllMocks().restoreAllMocks()`; and a second `vi.spyOn` on one method returns
+    the first spy with its old calls, so the three Fleet helpers that spy twice in a test read the
+    last call (one of them was passing on the first).
+  - **`handlebars` 4.7.8 → 4.7.10**, by a root override: `eslint-plugin-boundaries` pins an exact
+    vulnerable version, and so does its next major. Lint only.
+  - **`semver` 7.8.5 → 7.8.6** in the api (ReDoS in range parsing).
+  - In range, no code change: `@tanstack/react-query` 5.108.7, `@reduxjs/toolkit` 2.16.0,
+    `react-redux` 9.3.1, `socket.io` and `socket.io-client` 4.8.4, `helmet` 8.3.1, `tsx` 4.23.16,
+    `supertest` 7.3.2.
+  - Left out: `@azure/storage-blob` 12.34 brings `apache-arrow` into production; `autoprefixer`
+    waits for a decision on how the secret scan reads `caniuse-lite`'s version.
+
+- **The TOTP secret is sealed at rest (DB-4, step 1 of 2).** Every account's two-step sign-in
+  secret was stored in the clear in `users.security.totp.secret`. It is now also sealed by the
+  platform secret store, under `users:<id>:security.totp.secret` (a copy moved to another account
+  does not open), in a new `security.totp.secretRef`. **For one release the plaintext stays beside
+  it**, still written and still read, so rolling back to the release before signs everybody in;
+  step 2 stops writing and reading it and removes it, after a soak the owner decides. Until then a
+  copy of the database still reveals every TOTP secret. **Fuel-card PINs are a separate change**
+  (DB-6). What changes ([security architecture §3](docs/06-security/security-architecture.md),
+  [platform crypto](docs/02-architecture/platform-crypto.md),
+  [deployment guide §4d](docs/09-guides/railway-deployment.md)):
+  - **Writes.** An enrolment seals the secret and writes both copies; an administrator's reset and
+    "require two-step sign-in" clear both. The pending secret an enrolment keeps in the cache for
+    ten minutes is sealed too (`users:<id>:security.totp.pending`); a plaintext one the release
+    before left during the deploy is still accepted. An enrolment is refused when the store has no
+    usable key.
+  - **The api's boot** seals every account still holding only a plaintext, deleted accounts
+    included, and keeps the plaintext: awaited, after the HR-only confinement, at every boot (a
+    rollback and a return write such rows again), with a compare-and-set per account and
+    `timestamps: false`. It logs counts only, and never puts a plaintext in a filter.
+  - **Reads.** Sign-in, disabling and the step-up use the plaintext while it is there, open the
+    sealed copy beside it and warn, with the account id and key id only, when the two differ;
+    with no plaintext they open the sealed copy. They key on `enabled`: an account with TOTP on
+    and no usable secret is answered INTERNAL at a six-digit code and at a step-up — never
+    "Invalid TOTP code", and never a step-up on the password alone. Its backup codes still sign
+    it in. The step-up opens nothing for a wrong password, a spent guess limit or a malformed
+    code. The code is still checked with no window either side (otplib's default, unchanged).
+  - **Production does not start without a usable key** (owner, 2026-12-15): when the active key id
+    is not in `PLATFORM_ENCRYPTION_KEYS`, or a key is not 32 bytes, the api stops before it listens
+    (`api boot failed`), its deploy fails the healthcheck, and Railway keeps the deployment before
+    it serving instead of one that would lock TOTP accounts out. The worker is not checked.
+  - **A nightly re-wrap**, `platform.users.rotateTotpSecretKeys` at 02:55 in the worker, moves every
+    sealed secret off a retired key, deleted accounts included, in one run (it pages by `_id`), and
+    logs its line every night, zeros included. A new partial index, `ix_totp_secret_key`, serves
+    it; the pre-deploy sync builds it in `apply` mode.
+  - **The count**, `node apps/api/dist/secrets-at-rest.cli.js` (locally
+    `npm run secrets:at-rest -w apps/api`), prints the store's state with a key check per key id —
+    16 hex digits of HMAC-SHA256(key, a fixed label), never the key — and the TOTP states in
+    numbers: `plaintextOnly`, `sealedOnly`, `both`, `bothMismatch`, `unopenable`,
+    `enabledWithoutSecret`, `byKeyId`. It does not boot the platform, so it runs on the app's and
+    the worker's shells alike; the two must show the same checks. `--write` (app shell) seals with
+    the boot's own step and re-seals from the plaintext a ref that will not open or opens to
+    another secret; `--report <file>` writes account ObjectIds only.
+  - **Logs and Sentry.** The logger also redacts `security.totp.secret`, at the root and up to two
+    levels down, and the enrolment's `otpauthUrl`, which carries the secret; Sentry removes fields
+    named `secret` and `otpauthUrl` at any depth.
+  - **Keys.** Every key id that was ever active must be kept, outside Railway, for at least as long
+    as a backup could be restored: after step 2, a restored account whose sealed copy is on a
+    dropped key could sign in with a backup code only.
+  - **Specs.** `step-up.spec.ts` freezes `Date`, and the integration specs make a code only with
+    enough of its 30-second step left (`tests/integration/helpers/totp-codes.ts`), so a step
+    turning mid-test no longer fails them.
+
 - **Fleet: every screen shows the reader's own branch — «المفروض الداتا فى كل شاشات الحركة تظهر
   على حسب فرعه اتوماتيك»** (owner, 2026-12-14 and 2026-12-20). With the top bar on «اسيوط» or
   «طنطا», «السائقون» still listed every branch's drivers and «المخالفات» every branch's fines; only
@@ -635,7 +804,7 @@ its entry here in the same PR.
     screen keep the key at any scope. The field has its own hint; the default-branch hint now
     shows under its own field only.
   - **«السيارات» for anyone else: read only.** Adding, editing, changing the status of and deleting
-    a car, and uploading or deleting its licence picture, answer 403 (audited as a refused
+    a car, and uploading, straightening (the wand) or deleting its licence picture, answer 403 (audited as a refused
     permission), and the screen shows none of these buttons. The car's files are closed to him on
     the platform's file routes too. The other screens reached from a car (readings, workshop,
     accidents, violations, roster) are unchanged.
@@ -667,8 +836,8 @@ its entry here in the same PR.
     nothing; if none matches, it does nothing. Organization-wide roles and delegations are never
     touched. Counts and one yes-or-no (`roleHoldsDriverView`) only on its run row; audited under the
     seeding admin. The checks: [railway-deployment.md §4b and §4c](docs/09-guides/railway-deployment.md).
-  - **Guarded by** the route census, now 192 routes (111 confined, 48 company-wide only, 33 with no
-    branch), with a new `FULL_EDIT` list of the ten full writes on the two screens: a new car or
+  - **Guarded by** the route census, now 193 routes (112 confined, 48 company-wide only, 33 with no
+    branch), with a new `FULL_EDIT` list of the eleven full writes on the two screens: a new car or
     driver write fails until it is listed. Integration specs run actors who hold only the keys
     under test.
 

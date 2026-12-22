@@ -120,7 +120,7 @@ describe('the line — «لحد يوم 23 يعنى من يوم 24 البدايه
 });
 
 describe('which rows the sweep takes', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.resetAllMocks().restoreAllMocks());
 
   it('fines: live, RECORDED before the line, and never a row of the book', () => {
     expect(violationsRecordedBefore(VIOLATIONS_RELOAD_CUTOFF)).toEqual({
@@ -446,7 +446,7 @@ describe('the run — sweep first, then the book, and nothing over a failed swee
       return {} as never;
     });
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.resetAllMocks().restoreAllMocks());
 
   it('waits for the cars AND the first import, and refuses unclaimed while they are not done', async () => {
     runs.waitForGoLiveRuns.mockImplementation(async () => false);
@@ -567,7 +567,7 @@ describe('the run — sweep first, then the book, and nothing over a failed swee
 describe('a take-over after a sweep that never finished', () => {
   // Kept apart from the run above so its spies are its own: an earlier attempt wrote its list and
   // died before (or during) the sweep, so this attempt finds the very same changed rows again.
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => vi.resetAllMocks().restoreAllMocks());
 
   it('joins the earlier list rather than adding to it — a row is counted once', async () => {
     const stash = { changedSinceCutoff: ['175 2025-03-06: 700 ✓'], changedSinceCutoffCount: 1 };

@@ -87,6 +87,8 @@ let buyerB: Buyer;
 /** The focal points whose requests the RFQs cite, one per branch. */
 let focalA: Buyer;
 let focalB: Buyer;
+/** Who may cancel an approved purchase request. */
+let manager: Buyer;
 
 const as = (token: string, activeBranchId?: string) =>
   administrationApi(world.app, token, activeBranchId);
@@ -257,11 +259,33 @@ const issued = async (
   pr?: AdministrationPurchaseRequestDetailDto,
 ): Promise<AdministrationRfqDetailDto> => acted(who, 'issue', await complete(who, pr));
 /** The same once its response time has come, and so its bidding may close. */
-const due = async (): Promise<AdministrationRfqDetailDto> => {
-  const rfq = await issued();
+const due = async (
+  pr?: AdministrationPurchaseRequestDetailDto,
+): Promise<AdministrationRfqDetailDto> => {
+  const rfq = await issued(officer, pr);
   await plant(rfq.id, { responseDueAt: new Date(Date.now() - 1_000) });
   return rfq;
 };
+
+/** The request's paper, for the first supplier the RFQ invites. */
+const print = async (
+  rfq: AdministrationRfqDetailDto,
+  who: Buyer = officer,
+): Promise<AdministrationRfqRequestPaperDto> => {
+  const res = await as(who.token).post(`/rfqs/${rfq.id}/print`, {
+    kind: 'request',
+    supplierId: rfq.invitedSuppliers[0]?.supplierId,
+  });
+  expect(res.status, JSON.stringify(res.body)).toBe(200);
+  return data<AdministrationRfqRequestPaperDto>(res);
+};
+
+/** The cancel of an approved purchase request, by a holder of its key (OD-28.3). */
+const cancelPr = (pr: AdministrationPurchaseRequestDetailDto) =>
+  as(manager.token).post(`/purchase-requests/${pr.id}/cancel`, {
+    version: pr.version,
+    reason: 'لم تعد الإدارة بحاجة إليه',
+  });
 
 /** The series of a Cairo year, this one unless told, and the last number it gave. */
 const seriesAt = (at = new Date()) => documentNumberAt('rfq', at).series;
@@ -325,6 +349,13 @@ beforeAll(async () => {
   focalA = await buyer('focal-a', requesterKeys, 'department', atA);
   focalB = await buyer('focal-b', requesterKeys, 'department', atB);
   buyerB = await buyer('buyer-b', BUYER_KEYS, 'branch', atB);
+  manager = await buyer(
+    'pr-manager',
+    [PR_VIEW, 'administrationPurchaseRequest.cancel'],
+    'organization',
+    {},
+    null,
+  );
   // The seeded bundle, not a role made for the case: what it holds is what a buyer has (§9.3).
   const signed = await buyer('officer', [], 'own', atA);
   const bundle = await RoleModel.findOne({ key: 'administration-procurement-officer' })
@@ -898,7 +929,7 @@ describe('the issue (RF2; P3 plan §4.2)', () => {
       await draft(officer, { subject: 'أحبار', lines: [{ sources: [source(pr, 5)] }] }),
       { responseDueAt: LATER, supplierIds: [invited.id] },
     );
-    // Both are renamed after the draft's last save, so the issue is what reads them again.
+    // All three are renamed after the draft's last save, so the issue is what reads them again.
     const words = { ar: 'حبر طابعة', en: 'Printer ink' };
     for (const [path, row] of [
       ['items', named],
@@ -910,11 +941,20 @@ describe('the issue (RF2; P3 plan §4.2)', () => {
       });
       expect(res.status, JSON.stringify(res.body)).toBe(200);
     }
+    const branchName = { ar: 'فرع أ الجديد', en: 'New Branch A' };
+    const nameBranch = (name: { ar: string; en: string }) =>
+      BranchModel.updateOne(
+        { _id: new Types.ObjectId(world.branchAId) },
+        { $set: { name } },
+      ).exec();
+    await nameBranch(branchName);
     const before = await counter();
-    const sent = await acted(officer, 'issue', rfq);
+    // Its own name again at once, for every other case reads it.
+    const sent = await acted(officer, 'issue', rfq).finally(() => nameBranch(rfq.branchName));
     expect(sent).toMatchObject({
       status: 'issued',
       number: numbered(before + 1),
+      branchName,
       issuedByUserId: officer.id,
       version: rfq.version + 1,
       lines: [{ lineId: rfq.lines[0]?.lineId, itemName: words, qty: 5 }],
@@ -925,6 +965,8 @@ describe('the issue (RF2; P3 plan §4.2)', () => {
     expect(await counter()).toBe(before + 1);
 
     const row = await stored(rfq.id);
+    expect(row?.branch.name).toEqual(branchName);
+    expect((await print(sent)).branch.name).toEqual(branchName);
     expect(row?.issuedAt).toBeInstanceOf(Date);
     // The Cairo day of the same instant the issue is stamped with (OD-58 A).
     expect(row?.businessDate).toEqual(
@@ -1271,12 +1313,25 @@ describe('the close of bidding (RF3)', () => {
 
 describe('the cancel once issued (RF6, RF7)', () => {
   it.each([
-    ['before its bidding closed', issued],
-    ['after it', async () => acted(officer, 'close-bidding', await due())],
+    [
+      'before its bidding closed',
+      (pr: AdministrationPurchaseRequestDetailDto) => issued(officer, pr),
+    ],
+    [
+      'after it',
+      async (pr: AdministrationPurchaseRequestDetailDto) =>
+        acted(officer, 'close-bidding', await due(pr)),
+    ],
   ])(
     '%s: needs its reason, keeps its number, is told, and lets its request go',
     async (_n, make) => {
-      const rfq = await make();
+      const pr = await approved(undefined, focalB);
+      const rfq = await make(pr);
+      // Until then it holds the request, whose own cancel names it (OD-28.3).
+      const held = await cancelPr(pr);
+      refused(held, 422, 'ADMINISTRATION_TRANSITION_BLOCKED', [`rfqs.${rfq.id}:cited`]);
+      expect(held.body).toMatchObject({ error: { details: [{ message: rfq.number }] } });
+
       refused(await act(officer, 'cancel', rfq), 422, 'ADMINISTRATION_REASON_REQUIRED', [
         'reason:required',
       ]);
@@ -1308,18 +1363,8 @@ describe('the cancel once issued (RF6, RF7)', () => {
           status: 'cancelled',
         },
       });
-      // The line may be asked about again, and its number never is.
-      const [cited] = rfq.lines[0]?.sources ?? [];
-      const again = await draft(officer, {
-        lines: [
-          {
-            sources: [
-              { purchaseRequestId: cited?.purchaseRequestId, prLineId: cited?.prLineId, qty: 2 },
-            ],
-          },
-        ],
-      });
-      expect(again.number).toBeNull();
+      const freed = await cancelPr(pr);
+      expect(freed.status, JSON.stringify(freed.body)).toBe(200);
       expect((await listed(officer, `&search=${rfq.number ?? ''}`)).map((row) => row.id)).toEqual([
         rfq.id,
       ]);
@@ -1352,17 +1397,6 @@ describe('the cancel once issued (RF6, RF7)', () => {
 });
 
 describe('the request’s paper (P3 plan §8.2, §8.3)', () => {
-  const print = async (
-    rfq: AdministrationRfqDetailDto,
-    who: Buyer = officer,
-  ): Promise<AdministrationRfqRequestPaperDto> => {
-    const res = await as(who.token).post(`/rfqs/${rfq.id}/print`, {
-      kind: 'request',
-      supplierId: rfq.invitedSuppliers[0]?.supplierId,
-    });
-    expect(res.status, JSON.stringify(res.body)).toBe(200);
-    return data<AdministrationRfqRequestPaperDto>(res);
-  };
   const set = async (key: AdministrationSettingKey, value: string): Promise<void> => {
     const res = await request(world.app)
       .patch('/api/v1/platform/settings/values')
@@ -1370,10 +1404,13 @@ describe('the request’s paper (P3 plan §8.2, §8.3)', () => {
       .send({ key, scope: 'organization', value });
     expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
   };
-  const names = (signatories: AdministrationSignatoryDto[]) =>
-    signatories.map(({ role, name }) => [role, name]);
+  /** Who signs the request as the settings ship. */
+  const AS_SHIPPED: AdministrationSignatoryDto[] = [
+    { role: 'procurementOfficer', title: 'مسؤول المشتريات', name: null },
+    { role: 'procurementManager', title: 'مدير المشتريات', name: null },
+  ];
 
-  it('a draft’s is unnumbered under who signs now; an issue keeps who signed that day', async () => {
+  it('a draft’s is unnumbered under who signs now; from the issue on it keeps who signed that day', async () => {
     const rfq = await complete();
     const paperNow = await print(rfq);
     expect(paperNow).toEqual({
@@ -1385,17 +1422,19 @@ describe('the request’s paper (P3 plan §8.2, §8.3)', () => {
       subject: 'ورق تصوير',
       responseDueAt: LATER,
       cancelledAt: null,
-      signatories: [
-        { role: 'procurementOfficer', title: 'مسؤول المشتريات', name: null },
-        { role: 'procurementManager', title: 'مدير المشتريات', name: null },
-      ],
+      signatories: AS_SHIPPED,
       supplier: rfq.invitedSuppliers[0],
       notes: null,
       lines: [
         { itemCode: paper.code, itemName: paper.name, unitName: unit.name, qty: 2, notes: null },
       ],
     });
-    const old = await issued();
+    const old = [
+      await issued(),
+      await acted(officer, 'close-bidding', await due()),
+      await acted(officer, 'cancel', await issued(), { reason: 'ألغي الاحتياج' }),
+    ];
+    expect(old.map((one) => one.status)).toEqual(['issued', 'evaluating', 'cancelled']);
     try {
       await set(AdministrationSettingKeys.ProcurementManagerTitle, 'رئيس المشتريات');
       await set(AdministrationSettingKeys.ProcurementManagerName, 'مدير تجريبي');
@@ -1409,10 +1448,9 @@ describe('the request’s paper (P3 plan §8.2, §8.3)', () => {
         status: 'issued',
         signatories: [{ role: 'procurementOfficer' }, renamed],
       });
-      expect(names((await print(old)).signatories)).toEqual([
-        ['procurementOfficer', null],
-        ['procurementManager', null],
-      ]);
+      for (const one of old) {
+        expect((await print(one)).signatories, one.status).toEqual(AS_SHIPPED);
+      }
     } finally {
       await set(AdministrationSettingKeys.ProcurementManagerTitle, 'مدير المشتريات');
       await set(AdministrationSettingKeys.ProcurementManagerName, '');
@@ -1625,20 +1663,39 @@ describe('who reads and who writes (P3 plan §4.2; design §7.2)', () => {
     expect((await acted(editor, 'close-bidding', sent)).biddingClosedByUserId).toBe(editor.id);
   });
 
-  it('a writer who may not open the RFQ is answered 204, and the write stands', async () => {
+  it('a writer who may not open the RFQ is answered 204 to every act, and each write stands', async () => {
     const here = { branchId: world.branchAId, departmentId: deptA };
     const writer = await buyer('blind', [PR_VIEW, CREATE, EDIT], 'organization', here);
-    const made = await as(writer.token).post('/rfqs', {
-      lines: [{ sources: [source(await approved())] }],
-    });
-    expect(made.status, JSON.stringify(made.body)).toBe(204);
+    const blind = (res: Answer): void => {
+      expect(res.status, JSON.stringify(res.body)).toBe(204);
+      expect(res.body).toEqual({});
+    };
+    blind(
+      await as(writer.token).post('/rfqs', { lines: [{ sources: [source(await approved())] }] }),
+    );
     const rfq = await AdministrationRfqModel.findOne({ createdBy: writer.id }).lean().exec();
     const id = String(rfq?._id);
-    expect(
-      (await as(writer.token).patch(`/rfqs/${id}`, { version: 0, notes: 'دون عرض' })).status,
-    ).toBe(204);
-    expect((await as(writer.token).post(`/rfqs/${id}/cancel`, { version: 1 })).status).toBe(204);
-    expect(await stored(id)).toMatchObject({ status: 'cancelled', notes: 'دون عرض', __v: 2 });
+    blind(
+      await as(writer.token).patch(`/rfqs/${id}`, {
+        version: 0,
+        subject: 'دون عرض',
+        responseDueAt: LATER,
+        supplierIds: [(await supplier()).id],
+      }),
+    );
+    blind(await act(writer, 'issue', { id, version: 1 }));
+    await plant(id, { responseDueAt: new Date(Date.now() - 1_000) });
+    blind(await act(writer, 'close-bidding', { id, version: 2 }));
+    blind(await act(writer, 'cancel', { id, version: 3 }, { reason: 'ألغي الاحتياج' }));
+    const by = new Types.ObjectId(writer.id);
+    expect(await stored(id)).toMatchObject({
+      status: 'cancelled',
+      subject: 'دون عرض',
+      issuedByUserId: by,
+      biddingClosedByUserId: by,
+      cancelledByUserId: by,
+      __v: 4,
+    });
   });
 });
 
@@ -1690,21 +1747,6 @@ describe('the register (P3 plan §4.1)', () => {
 });
 
 describe('the purchase request under an RFQ (OD-28.3; P3 plan §7.7, §7.8)', () => {
-  let manager: Buyer;
-  beforeAll(async () => {
-    manager = await buyer(
-      'pr-manager',
-      [PR_VIEW, 'administrationPurchaseRequest.cancel'],
-      'organization',
-      {},
-      null,
-    );
-  });
-  const cancelPr = (pr: AdministrationPurchaseRequestDetailDto) =>
-    as(manager.token).post(`/purchase-requests/${pr.id}/cancel`, {
-      version: pr.version,
-      reason: 'لم تعد الإدارة بحاجة إليه',
-    });
   const hints = async (
     pr: AdministrationPurchaseRequestDetailDto,
   ): Promise<(string | boolean | null)[][][]> => {

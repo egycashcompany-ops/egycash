@@ -4759,11 +4759,22 @@ Repository-wide findings outside this module are listed for the owner in
     supplier named in capitals, and the draft cancelled. The statuses inside the write are held by the guard spec alone,
     since the version in the same filter already stops every race an integration case can drive. The answer to a cancel
     that another cancel overtook had no case at first and gained one.
+  - *The review.* Two lenses, behaviour and plan, read `8ec282b8d`; their seven findings were checked against the code,
+    and all seven are fixed, without a change to what the code does. The branch is merged with main: §5's
+    `errors/index.ts` row keeps main's correction beside this slice's three rows, and the pins that main moved are set
+    again. Five rules had no test and gained one: the 204 to whoever may issue an RFQ or close it and not open it; the
+    signatories that a closed or a cancelled RFQ was issued with; the branch's name, read again at the issue; the
+    purchase request that a cancel after the issue lets go, and that until then refuses its own with the RFQ's number;
+    and the seed's new step, whose failure must not stop the boot. Taking each of the slice's rules out again found a
+    sixth, the branch scope inside the write that moves a status. The guard spec holds it, since the load before that
+    write already refuses every case an integration spec can drive. Two sentences of the re-detail are corrected: a
+    rollback frees the purchase requests a stranded RFQ cites only if it includes P3.2 (§15), and the words of P3.2's
+    and P3.3's refusals are P3.W1's (§13.2).
   - *Pins that moved* (RK-17): §12.3's P3.3 rows. The events catalogue names six of the module's, with the lexicon's
     `rfq`; the settings inventory goes from 66 to 72, the settings page from 76 to 82 and its departments from seven to
-    eight, a pin §12.3 had left out. The route census goes from five RFQ routes to eight, the index spec's list of
-    writing methods gains `moveStatus`, and the scope guards read each act's own key. The re-detail's own pins into this
-    slice's files are set to the lines they quote.
+    eight, a pin §12.3 had left out. The route census goes from five RFQ routes to eight; the index spec's list of
+    writing methods gains `moveStatus`, and its order of the seed's steps the RFQ counter; and the scope guards read
+    each act's own key. The re-detail's own pins into this slice's files are set to the lines they quote.
   - *Rollback* (RK-30): revert the change. An RFQ issued meanwhile keeps its status and number, but the code before this
     slice closes and cancels none, so the purchase requests it cites stay held until the slice is back. The six settings
     and the year's counter row stay, unread.

@@ -134,7 +134,7 @@ describe('spec 10: every write is version-checked', () => {
     }
   });
 
-  it('each `moveStatus` carries it too, in the filter of its one write — the close’s and the cancel’s', () => {
+  it('each `moveStatus` carries it too, beside the scope and the statuses, in the filter of its one write', () => {
     const calls = service.split('repository.moveStatus(').slice(1);
     expect(calls).toHaveLength(2);
     for (const call of calls) {
@@ -142,7 +142,12 @@ describe('spec 10: every write is version-checked', () => {
         /version: input\.version[\s\S]*ctx\.userId,\s*scope\b/,
       );
     }
-    expect(read(REPOSITORY)).toContain('__v: read.version,');
+    // The scope is the act's own, so the write reaches no RFQ its load would not have.
+    const filter = /async moveStatus\([\s\S]*?this\.baseFilter\(scope, \{([\s\S]*?)\}\),\n/.exec(
+      read(REPOSITORY),
+    )?.[1];
+    expect(filter).toContain('__v: read.version,');
+    expect(filter).toContain('status: { $in: statusesWhere(read.from) },');
   });
 
   it('an RFQ is loaded, reached, in its status and at its version, in that order (P3 plan §4.2)', () => {

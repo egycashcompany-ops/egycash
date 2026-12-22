@@ -284,6 +284,10 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
 /** Screens whose query state must not survive a visit. Every reason is a fact about the code. */
 const EXCLUDED: readonly (readonly [string, string])[] = [
   [
+    'modules/hr/inquiry/pages/InquiryPage.tsx',
+    '`q`, `group` and `state` look somebody up now — the page opens on everybody, and a remembered pick would hide people the reader never asked to hide',
+  ],
+  [
     'modules/hr/attendance/mobile/pages/MobileDevicesPage.tsx',
     '`q` is the employee at the HR desk now \u2014 a remembered name would hide the next person\u2019s request; `tab` and `status` are the worklist being read',
   ],
@@ -448,6 +452,7 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/hr/performance/pages/MyPerformancePage.tsx'],
   ['modules/hr/recruitment/applicant-portal/ApplicantPortalLoginPage.tsx'],
   ['modules/hr/recruitment/applicant-portal/pages/ApplicantPortalPage.tsx'],
+  ['modules/hr/inquiry/pages/InquiryPersonPage.tsx'],
   ['modules/hr/recruitment/applicants/pages/ApplicantDetailPage.tsx'],
   ['modules/hr/recruitment/applicants/pages/ApplicantFormPage.tsx'],
   [

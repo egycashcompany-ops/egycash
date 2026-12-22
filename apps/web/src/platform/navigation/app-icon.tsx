@@ -34,6 +34,7 @@ import {
   PinIcon,
   QrIcon,
   ReceiptIcon,
+  SearchIcon,
   ShieldIcon,
   SitemapIcon,
   TagIcon,
@@ -64,6 +65,7 @@ const REGISTRY: Record<string, NavIcon> = {
   chat: ChatIcon,
   offer: OfferIcon,
   inbox: InboxIcon,
+  search: SearchIcon,
   link: LinkIcon,
   // Fleet (FW-1) — plus names the seed already used that previously fell back.
   truck: TruckIcon,

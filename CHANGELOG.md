@@ -11,6 +11,30 @@ its entry here in the same PR.
 
 ### Added
 
+- **«استعلام عن أشخاص», one page that finds anybody HR has a record of** (owner, 2026-12-22). It is in the HR
+  menu, at `/inquiry`, and it only reads.
+  - It opens on everybody. Four figures count everyone, the applicants, the employees and the past
+    applicants; pressing one shows those people, then splits them by where they stand. What is
+    narrowing the list is named above it and comes off with a press.
+  - People stand under a title — applicants, employees, past applicants — one to a line. A switch shows
+    cards instead; a person's phases have their own. Each choice is kept apart, on the device.
+  - Each circle is the person's photo when one is filed: the employee's profile photo, else the
+    portrait on their application. Without one it is the first letter of their name.
+  - The ring round each face is how far they went, red where they were refused.
+  - One search covers all three: a name in Arabic or English, a code, part of a phone number, or a
+    whole national ID. Past applicants have only a name in the old sheets.
+  - Opening a person shows their phases with who decided each one and when, where and why they were
+    rejected, their employment, their details, and links to their files.
+  - Records are joined only when they are certainly one person: an employee hired from that
+    application, the same national ID, or an old record HR confirmed. An old record that only
+    carries the same name is mentioned as waiting for HR, never joined.
+  - New permission `inquiry.view`, given to no role except Super Admin. It opens the page and
+    nothing more: applicants and past applicants still need `applicant.view`, employees need
+    `employee.view`, each within its own scope, and salary, insurance and officer data keep their
+    own keys.
+  - «المتقدِّمون» no longer has the «المتقدِّمون السابقون» button. That page is still at
+    `/applicants/past`.
+
 - **HR has its own fingerprint registration page** (owner, 2026-12-22). «تسجيل البصمات», under
   HR › Attendance & Leave, asks one thing at a time: the device (a branch first, for someone who has
   several), the person, the finger, then the transfer. IT's fingerprint page is unchanged.

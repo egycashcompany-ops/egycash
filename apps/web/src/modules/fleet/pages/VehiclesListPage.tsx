@@ -18,7 +18,6 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
-import { Can, useCan } from '../../../platform/rbac/Can';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { readList, writeList } from '../../../shared/lib/list-param';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
@@ -47,6 +46,7 @@ import { latinDate, latinNumber } from '../lib/fleet-figures';
 import { cn } from '../../../shared/lib/cn';
 import { BranchFilterSelect } from '../../hr/recruitment/shared/BranchFilterSelect';
 import { useFleetBranchFilter } from '../lib/use-reader-branches';
+import { useFleetFullEdit } from '../lib/use-fleet-full-edit';
 import { useBranchNames } from '../../organization/shared/references';
 import {
   useAllVehicles,
@@ -163,7 +163,10 @@ const DEFAULT_SORT = 'code:asc';
 
 export const VehiclesListPage = (): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  // «ميعرفش يعدل على اى حاجه فى شاشة السيارات» (owner, 2026-12-22): every write here asks the
+  // server's answer, not the bare key — a branch user outside the full-edit branch sees the cars
+  // and edits none. `undefined` while it is asked shows nothing either.
+  const fullEdit = useFleetFullEdit();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const navigate = useNavigate();
   const [sp, setSp] = useSearchParams();
@@ -765,7 +768,7 @@ export const VehiclesListPage = (): JSX.Element => {
           >
             <EyeIcon className="h-4 w-4" />
           </button>
-          {can('fleetVehicle.edit') && v.status !== 'disposed' && (
+          {fullEdit('fleetVehicle.edit') === true && v.status !== 'disposed' && (
             <button
               type="button"
               className={actionTone('edit')}
@@ -782,7 +785,7 @@ export const VehiclesListPage = (): JSX.Element => {
           {/* OFFERED ON A DISPOSED CAR TOO — it is the only way back, and hiding it was what made
               a mis-keyed disposal permanent. Editing such a car is still hidden above: the record
               stays frozen while it is out of the fleet, and the way to edit one is to return it. */}
-          {can('fleetVehicle.changeStatus') && (
+          {fullEdit('fleetVehicle.changeStatus') === true && (
             <button
               type="button"
               className={actionTone('status')}
@@ -802,7 +805,7 @@ export const VehiclesListPage = (): JSX.Element => {
           >
             <PrinterIcon className="h-4 w-4" />
           </button>
-          {can('fleetVehicle.delete') && (
+          {fullEdit('fleetVehicle.delete') === true && (
             <button
               type="button"
               className={actionTone('delete')}
@@ -931,7 +934,7 @@ export const VehiclesListPage = (): JSX.Element => {
                 </button>
               </div>
             )}
-            <Can permission="fleetVehicle.create">
+            {fullEdit('fleetVehicle.create') === true && (
               <button
                 type="button"
                 data-vehicle-add="true"
@@ -945,7 +948,7 @@ export const VehiclesListPage = (): JSX.Element => {
                 <span className="sm:hidden">{t('fleet.vehicles.board.addShort')}</span>
                 <span className="hidden sm:inline">{t('fleet.vehicles.create')}</span>
               </button>
-            </Can>
+            )}
           </span>
         </div>
         {/* Every figure lives behind «الإحصائيات»: the screen opens on the cars themselves. */}

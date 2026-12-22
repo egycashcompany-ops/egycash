@@ -1429,6 +1429,26 @@ const attendanceDevicePermissions = declarePermissions(
 );
 
 /**
+ * «تسجيل البصمات» — registering people and their fingers on the fingerprint machines, and nothing
+ * else (owner, 2026-12-22). ONE key: whoever holds it registers at the branches it reaches; deleting,
+ * machine admins and settings stay with IT's `itFingerprint.manage`. The routes are IT's
+ * (`it/fingerprint-fleet/registration.routes.ts`), since the machines are.
+ */
+const attendanceFingerprintPermissions = declarePermissions(
+  'hr',
+  'attendanceFingerprint',
+  { en: 'fingerprint registration', ar: 'تسجيل البصمات' },
+  [],
+  [
+    {
+      action: 'register',
+      name: { en: 'Register fingerprints on the machines', ar: 'تسجيل البصمات على الأجهزة' },
+    },
+  ],
+  'hr.fingerprint-registration',
+);
+
+/**
  * D13 — the phone check-in's three HR screens, each with its own keys on its own page.
  *
  * The employee's own endpoints (`/hr/attendance/mobile/me…`) need NONE of these: they are own by
@@ -1480,6 +1500,7 @@ const attendancePermissions = [
   ...attendanceShiftAdminPermissions,
   ...attendanceWorkingHoursPermissions,
   ...attendanceDevicePermissions,
+  ...attendanceFingerprintPermissions,
   ...attendanceAreaPermissions,
   ...attendanceMobileDevicePermissions,
   ...attendanceAttemptPermissions,
@@ -1856,6 +1877,13 @@ export const hrPages: PageDef[] = [
     name: { en: 'Punch devices', ar: 'أجهزة البصمة' },
     route: '/attendance/devices',
     sortOrder: 205,
+  },
+  {
+    id: 'hr.fingerprint-registration',
+    moduleId: 'hr',
+    name: { en: 'Fingerprint registration', ar: 'تسجيل البصمات' },
+    route: '/attendance/fingerprint-registration',
+    sortOrder: 207,
   },
   {
     id: 'hr.pay-items',

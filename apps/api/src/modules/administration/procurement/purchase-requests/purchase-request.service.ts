@@ -1,7 +1,8 @@
 // Purchase requests (P2 plan §4; design §5.4, §7.3, §7.5): the register, the record, the create
 // and a draft's edit — P2.2 — the submission to the approval chain — P2.3 — the decisions, the
 // return and the awaiting-decision list — P2.4 — the cancel and the requester's withdrawal — P2.5
-// — the register's summary — P2.7 — and what is still to buy, as a queue and by line — P3.1. A
+// — the register's summary — P2.7 — and what is still to buy, as a queue and by line — P3.1, with
+// the RFQs that cite each line, which also hold their requests from a cancel — P3.2. A
 // request's files are `purchase-request-files.ts`'s (P2.6), its daily sweep
 // `purchase-request-sweeps.ts`'s (P2.7). Nothing is deleted: a request ends in a terminal status.
 //
@@ -42,6 +43,7 @@ import {
   CONTENT_EDITABLE,
   PR_CANCELLABLE,
   PR_SOURCEABLE,
+  RFQ_CITES_LINES,
   formatAdministrationNumber,
   ymdToUtcDate,
   type ApprovalTrailDto,
@@ -62,7 +64,7 @@ import {
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
-import { branchRepository, departmentRepository } from '../../../../platform/organization';
+import { departmentRepository } from '../../../../platform/organization';
 import { narrowToBranch } from '../../../../shared/base/branch-scope';
 import {
   AppError,
@@ -79,7 +81,7 @@ import {
   type ScopeSelector,
 } from '../../../../shared/types';
 import { itemActiveFor, itemSnapsOf } from '../../catalog/items/index';
-import { administrationPeopleService } from '../../people/index';
+import { administrationPeopleService, creatorPlacement } from '../../people/index';
 import {
   PURCHASE_REQUEST_APPROVAL_TYPE,
   approvalNotPending,
@@ -110,6 +112,7 @@ import {
   auditPurchaseRequestReturned,
   auditPurchaseRequestSubmitted,
 } from './purchase-request-audit';
+import { rfqCitationsOf, type RfqCitation } from './purchase-request-citations';
 import {
   announcePurchaseRequestApproved,
   announcePurchaseRequestCancelled,
@@ -136,6 +139,7 @@ import {
   cancelAuthorityOf,
   cancelAuthorityRefusal,
   cancelRuleRefusal,
+  citedRefusal,
   cutsRefusal,
   foldCuts,
   inactiveItemsRefusal,
@@ -169,13 +173,6 @@ const CANCEL = 'administrationPurchaseRequest.cancel';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
-
-/**
- * A directory id that names a place. HR's directory answers `String(id)`, so a person with no
- * department reads as 'null'; that is no place either.
- */
-const placed = (id: string | null): string | null =>
-  id !== null && Types.ObjectId.isValid(id) ? canonicalId(id) : null;
 
 const refuseIf = (refusal: AppError | null): void => {
   if (refusal !== null) throw refusal;
@@ -450,7 +447,7 @@ class AdministrationPurchaseRequestService {
    * The awaiting-sourcing queue (P3 plan §7.7; P3.1): the approved requests within the reader's
    * `.view` reach that orders have not claimed in full, oldest approval first. Derived, never stored
    * (design §4.2.3): a request leaves it once every line is ordered, or once it is cancelled. The
-   * mapper keeps the lines still to buy.
+   * mapper keeps the lines still to buy, each with its citations (`citationsByLine`).
    */
   async awaitingSourcing(
     query: ListAdministrationPurchaseRequestsAwaitingSourcingQuery,
@@ -470,36 +467,32 @@ class AdministrationPurchaseRequestService {
     });
   }
 
+  /**
+   * The RFQs citing these requests' lines, by line, oldest first (P3 plan §7.7; P3.2): the queue's
+   * hint, so a buyer sees who already asks prices for a line, and whether an award chose it. It
+   * blocks nothing. A cancelled RFQ says nothing of a line and is left out.
+   */
+  async citationsByLine(
+    docs: readonly AdministrationPurchaseRequestDoc[],
+  ): Promise<ReadonlyMap<string, readonly RfqCitation[]>> {
+    const byLine = new Map<string, RfqCitation[]>();
+    for (const citation of await rfqCitationsOf(docs.map((doc) => String(doc._id)))) {
+      if (!RFQ_CITES_LINES[citation.status]) continue;
+      const cited = byLine.get(citation.prLineId);
+      if (cited === undefined) byLine.set(citation.prLineId, [citation]);
+      else cited.push(citation);
+    }
+    return byLine;
+  }
+
   async create(
     input: CreateAdministrationPurchaseRequest,
     ctx: AuthContext,
   ): Promise<AdministrationPurchaseRequestDoc> {
     // The requester is the caller's own employee, and the request is filed on their copy.
-    const employee = await administrationPeopleService.self(ctx.userId);
-    const departmentId = employee === null ? null : placed(employee.departmentId);
-    const department =
-      departmentId === null ? null : await departmentRepository.findById(departmentId);
-    // A closed copy, or a copy in a closed branch, takes no new request (the owner's answer of
-    // 2026-11-29); a closed branch leaves its copies active, so both are read.
-    const branchOfCopy =
-      department === null ? null : await branchRepository.findById(String(department.branchId));
-    const refusal = requesterRefusal({
-      employee:
-        employee === null ? null : { status: employee.status, branchId: placed(employee.branchId) },
-      department:
-        department === null
-          ? null
-          : {
-              branchId: String(department.branchId),
-              open: department.status === 'active' && branchOfCopy?.status === 'active',
-            },
-    });
-    // `requesterRefusal` answers both nulls; the second half only tells the type system so.
-    if (refusal !== null || employee === null || department === null) {
-      throw refusal ?? new NotFoundError('requester not found');
-    }
-    const branchId = String(department.branchId);
-    const copyId = String(department._id);
+    const placement = await creatorPlacement(ctx.userId);
+    if (placement.problem !== null) throw requesterRefusal(placement.problem);
+    const { employee, copyId, branchId } = placement;
     // The scope that hides another department's requests from the caller must not let them file
     // one there — and a key that covers the Unit still files under the top bar's choice (ADR-028):
     // another branch is 400 OUT_OF_REACH, so a narrowed holder never makes a draft their own
@@ -870,6 +863,10 @@ class AdministrationPurchaseRequestService {
       }),
     );
     refuseIf(cancelProblem(before.lines));
+    // Only an approved request can be cited, so only its cancel asks (P3 plan §7.8; OD-28.3).
+    if (PR_SOURCEABLE[before.status]) {
+      refuseIf(citedRefusal(await rfqCitationsOf([String(before._id)])));
+    }
 
     const set: CancelSet = {
       status: 'cancelled',

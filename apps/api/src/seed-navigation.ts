@@ -275,6 +275,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'alert',
         permission: 'attendanceAttempt.view',
       },
+      // «تسجيل البصمات»: people and fingers onto the reader's own branch's machines, nothing else.
+      {
+        en: 'Fingerprint Registration',
+        ar: 'تسجيل البصمات',
+        route: '/attendance/fingerprint-registration',
+        icon: 'fingerprint',
+        permission: 'attendanceFingerprint.register',
+      },
       // Payroll (P-HR-02). PY-1 catalogues the pay items; the run, the payslip and the export
       // each bring their own row with the phase that ships them.
       {
@@ -1404,6 +1412,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         route: '/atm/crew-roles',
         icon: 'badge',
         permission: 'atmCrew.view',
+      },
+      // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1) — its own page and key.
+      {
+        en: 'Sectors and Lines',
+        ar: 'القطاعات والخطوط',
+        route: '/atm/crew-lists',
+        icon: 'layers',
+        permission: 'atmCrewLists.view',
       },
       // The maintenance mailbox and the branches that work together (the owner, 2026-10-28),
       // behind the page's one key — organization scope is the services' check, not the row's.

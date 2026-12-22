@@ -5,6 +5,7 @@
 // interview notification templates the interview service sends through. The OCR provider
 // and requisition validator default to their safe stubs at import time (OQ-30).
 import {
+  HR_FP_REGISTER,
   HrAttendanceTemplates,
   HrContractTemplates,
   HrEmployeeFileTemplates,
@@ -911,6 +912,23 @@ export const seedHrRecruitment = async (): Promise<void> => {
   });
 
   await ensureMedicalOfficerRole();
+  await ensureFingerprintRegistrarRole();
+};
+
+export const HR_FINGERPRINT_REGISTRAR_ROLE_KEY = 'hr-fingerprint-registrar';
+
+/**
+ * «only has the registration page» (owner, 2026-12-22): a role holding that one key. Managed, for the
+ * reasons `ensureMedicalOfficerRole` gives: its grant set is re-asserted on every boot, so it cannot
+ * grow into deleting or making admins. Assigned to nobody here; giving it at BRANCH scope is what
+ * limits the holder to that branch's machines.
+ */
+const ensureFingerprintRegistrarRole = async (): Promise<void> => {
+  await rbacService.ensureManagedRole(
+    HR_FINGERPRINT_REGISTRAR_ROLE_KEY,
+    { en: 'Fingerprint Registrar', ar: 'مسؤول تسجيل البصمات' },
+    [HR_FP_REGISTER],
+  );
 };
 
 /** The one role that reads bodies (P-HR-MED D3, §8 Q1 as ruled). */

@@ -11,6 +11,15 @@ export {
   type PurchaseRequestSource,
   type SourceableLine,
 } from './purchase-request.service';
+// What the RFQ feature registers at module load, so the queue and the cancel ask it who cites a
+// request (P3 plan §7.8, P3.2); and the branch snapshot both documents copy.
+export {
+  registerRfqCitationReader,
+  type RfqCitation,
+  type RfqCitationReader,
+} from './purchase-request-citations';
+export { branchSnap } from './purchase-request-snapshots';
+export { type AdministrationPurchaseRequestBranchSnap } from './purchase-request.model';
 // The seed ensures the request files' category; the manifest registers their authorizer (P2.6).
 export {
   ensureRequestAttachmentsCategory,

@@ -95,6 +95,7 @@ describe('placementOf — by department, then section, not by the code that decl
     ['it.sla.atRiskPercent', 'it', 'helpdesk'],
     ['it.technicianDepartmentIds', 'it', 'helpdesk'],
     ['it.warranty.warnDays', 'it', 'assets'],
+    ['administration.signatory.affairsManagerName', 'administration', 'signatories'],
   ])('%s → %s / %s', (key, department, section) => {
     expect(placementOf(key)).toEqual({ department, section });
   });
@@ -114,6 +115,10 @@ describe('placementOf — by department, then section, not by the code that decl
   it('puts a new key of a known department in that department’s «more» section, not in Other', () => {
     expect(placementOf('fleet.somethingNew')).toEqual({ department: 'fleet', section: 'more' });
     expect(placementOf('atm.branchLinksArchive')).toEqual({ department: 'atm', section: 'more' });
+    expect(placementOf('administration.somethingNew')).toEqual({
+      department: 'administration',
+      section: 'more',
+    });
   });
 
   it('sends a department it does not know to Other rather than losing it', () => {
@@ -239,6 +244,7 @@ describe('buildSettingGroups', () => {
       define('operations.x', 'boolean', true),
       define('atm.x', 'boolean', true),
       define('it.x', 'boolean', true),
+      define('administration.x', 'boolean', true),
       define('warehouse.x', 'boolean', true),
     ];
     expect(buildSettingGroups(all, []).map((g) => g.department)).toEqual([...SETTING_DEPARTMENTS]);

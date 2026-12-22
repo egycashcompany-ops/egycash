@@ -12,6 +12,9 @@ import {
   type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestDto,
+  type AdministrationRfqDetailDto,
+  type AdministrationRfqDto,
+  type AdministrationRfqPaperKind,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
   type AdministrationWarehouseDto,
@@ -25,12 +28,14 @@ import { type AdministrationItemCategoryDoc } from './catalog/item-categories/it
 import { type ItemCategoryParentNames } from './catalog/item-categories/item-category.service';
 import { type AdministrationItemDoc } from './catalog/items/item.model';
 import { type ItemLabels } from './catalog/items/item.service';
+import { type RfqCitation } from './procurement/purchase-requests/purchase-request-citations';
 import { sourceableQty } from './procurement/purchase-requests/purchase-request-lifecycle';
 import {
   type AdministrationApprovalEntrySub,
   type AdministrationPurchaseRequestAttachmentSub,
   type AdministrationPurchaseRequestDoc,
 } from './procurement/purchase-requests/purchase-request.model';
+import { type AdministrationRfqDoc } from './procurement/rfqs/rfq.model';
 import { type AdministrationSupplierDoc } from './procurement/suppliers/supplier.model';
 import {
   type SupplierDetailFacts,
@@ -265,10 +270,12 @@ export const toAdministrationPurchaseRequestDto = (
 
 /**
  * A row of the awaiting-sourcing queue (P3 plan §7.7; P3.1): the request named as in the register,
- * with the lines that still have something to buy, in the request's own order.
+ * with the lines that still have something to buy, in the request's own order, each with the RFQs
+ * that cite it (P3.2), read for the page by the service and kept by line.
  */
 export const toAdministrationPurchaseRequestAwaitingSourcingDto = (
   doc: AdministrationPurchaseRequestDoc,
+  citations: ReadonlyMap<string, readonly RfqCitation[]>,
 ): AdministrationPurchaseRequestAwaitingSourcingDto => ({
   id: String(doc._id),
   number: doc.number,
@@ -290,6 +297,12 @@ export const toAdministrationPurchaseRequestAwaitingSourcingDto = (
       unitName: line.unitName ?? null,
       notes: line.notes,
       sourceableQty: sourceableQty(line),
+      rfqs: (citations.get(String(line._id)) ?? []).map(({ rfqId, number, status, awarded }) => ({
+        rfqId,
+        number,
+        status,
+        awarded,
+      })),
     })),
 });
 
@@ -381,5 +394,65 @@ export const toAdministrationPurchaseRequestDetailDto = (
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
+  availableActions: actions,
+});
+
+/** A row of the RFQ register (P3 plan §6.6), named by the RFQ's own snapshots. */
+export const toAdministrationRfqDto = (doc: AdministrationRfqDoc): AdministrationRfqDto => ({
+  id: String(doc._id),
+  number: doc.number,
+  status: doc.status,
+  subject: doc.subject,
+  branchId: String(doc.branchId),
+  branchName: doc.branch.name,
+  responseDueAt: isoOrNull(doc.responseDueAt),
+  lineCount: doc.lines.length,
+  supplierCount: doc.invitedSuppliers.length,
+  createdAt: iso(doc.createdAt),
+  issuedAt: isoOrNull(doc.issuedAt),
+  version: doc.__v,
+});
+
+/**
+ * The RFQ's record (P3 plan §6.6): the `papers` that print now, and the `actions` of this reader, as
+ * the service judged them.
+ */
+export const toAdministrationRfqDetailDto = (
+  doc: AdministrationRfqDoc,
+  papers: AdministrationRfqPaperKind[],
+  actions: AdministrationAvailableActionDto[],
+): AdministrationRfqDetailDto => ({
+  ...toAdministrationRfqDto(doc),
+  notes: doc.notes,
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    itemId: String(line.itemId),
+    itemCode: line.itemCode,
+    itemName: line.itemName,
+    unitId: String(line.unitId),
+    unitName: line.unitName ?? null,
+    stockTracked: line.stockTracked,
+    qty: line.qty,
+    notes: line.notes,
+    sources: line.sources.map((source) => ({
+      purchaseRequestId: String(source.purchaseRequestId),
+      purchaseRequestNumber: source.purchaseRequestNumber,
+      prLineId: String(source.prLineId),
+      qty: source.qty,
+    })),
+  })),
+  invitedSuppliers: doc.invitedSuppliers.map((supplier) => ({
+    supplierId: String(supplier.supplierId),
+    code: supplier.code,
+    name: supplier.name,
+  })),
+  createdByUserId: idOrNull(doc.createdBy),
+  issuedByUserId: idOrNull(doc.issuedByUserId),
+  biddingClosedAt: isoOrNull(doc.biddingClosedAt),
+  biddingClosedByUserId: idOrNull(doc.biddingClosedByUserId),
+  cancelledAt: isoOrNull(doc.cancelledAt),
+  cancelledByUserId: idOrNull(doc.cancelledByUserId),
+  cancelReason: doc.cancelReason,
+  papers,
   availableActions: actions,
 });

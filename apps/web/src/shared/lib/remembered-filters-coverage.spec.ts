@@ -110,6 +110,9 @@ const COVERED: readonly (readonly [string, readonly string[]])[] = [
   // «الطاقم الثابت للصراف الآلي» — «الفرع» is remembered, and it reads nothing else: no day, the
   // standing crew is no day's (docs/12-planning/atm-crew-board.md §22.10.2).
   ['modules/atm/pages/AtmStandingCrewPage.tsx', []],
+  // «القطاعات والخطوط» — «الفرع» is remembered; `tab` is a view: a link to the types opens the types
+  // (docs/12-planning/atm-crew-lists.md §6.1).
+  ['modules/atm/pages/AtmCrewListsPage.tsx', ['tab']],
   ['modules/fleet/pages/AccidentsPage.tsx', []],
   ['modules/fleet/pages/AttendancePage.tsx', ['date']],
   // «إضافي السائقين»: the driver, the period and the duty are all remembered. The period summary's
@@ -400,6 +403,8 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/gold/portal/pages/PortalSecurityPage.tsx'],
   ['modules/gold/portal/pages/PortalTransfersPage.tsx'],
   ['modules/hr/announcements/pages/ComposeAnnouncementPage.tsx'],
+  // A wizard: a device, a person, a finger, a transfer. Every visit starts a new registration.
+  ['modules/hr/attendance/fingerprint/pages/FingerprintRegistrationPage.tsx'],
   ['modules/hr/attendance/mobile/pages/AttendanceAreasPage.tsx'],
   [
     'modules/hr/attendance/pages/AssignmentsPage.tsx',
@@ -688,6 +693,7 @@ describe('the detector agrees with the partition', () => {
  * renders no control to clear it. So these keep one memory per (pathname, tab).
  */
 const TAB_SCOPED: readonly (readonly [string, string])[] = [
+  ['modules/atm/pages/AtmCrewListsPage.tsx', 'sectors'],
   ['modules/atm/pages/DataEditPage.tsx', 'machines'],
   ['modules/gold/portal/pages/PortalReportsPage.tsx', 'movement'],
   ['modules/hr/attendance/pages/RegularizationQueuePage.tsx', 'queue'],
@@ -722,7 +728,7 @@ describe('a tabbed screen keeps one memory per tab', () => {
       .map(([p]) => p)
       .sort();
     expect([...TAB_SCOPED, ...TAB_SHARED].map(([p]) => p).sort()).toEqual(excludesTab);
-    expect(TAB_SCOPED).toHaveLength(7);
+    expect(TAB_SCOPED).toHaveLength(8);
     // A screen is one or the other, never both.
     const scoped = new Set(TAB_SCOPED.map(([p]) => p));
     expect(TAB_SHARED.filter(([p]) => scoped.has(p)).map(([p]) => p)).toEqual([]);

@@ -88,6 +88,12 @@ export interface SwapModel<R extends PlanRow = PlanRow> {
   capacity: number;
   fits: (role: CrewRole, slot: CrewSlot) => boolean;
   fields: readonly SwapField<R>[];
+  /**
+   * The fields that cross as ONE between these two rows (optional; none by default): ticking any moves
+   * all, and what keeps one back keeps them all. ATM's «القطاع» and «الاتجاه», once a sector has lines:
+   * a line belongs to its sector.
+   */
+  bound?: (a: R, b: R) => readonly SwapField<R>[];
 }
 
 /** «لوحة التشغيلة» — `CREW_SLOT_CAPACITY` a slot, Round 23's `fitsCrewSlot`, `SWAP_FIELDS`. */
@@ -186,8 +192,8 @@ export const NO_PICKS: SwapPicks = { a: [], b: [] };
  * (`resolveDrop`): `roleOf` null for somebody the roster no longer names (the save, which reads his
  * requirements, judges him — as everywhere on the board); `typeMayGo` — may this type be given to
  * that row: active, or the row's saved row already holds it. `fieldMayGo` (optional; a board's own
- * catalog field, the ATM board's «القطاع») — the same question for another field's value; absent,
- * every other value goes.
+ * list fields, the ATM board's «القطاع» and «الاتجاه») — the same question for another field's value
+ * on the row `from`; absent, every other value goes.
  */
 export interface SwapRules {
   roleOf: (employeeId: string) => CrewRole | null;
@@ -199,13 +205,14 @@ export interface SwapRules {
    */
   marked?: (employeeId: string) => boolean;
   typeMayGo: (shiftTypeId: string, toKey: string) => boolean;
-  fieldMayGo?: (field: string, value: string, toKey: string) => boolean;
+  fieldMayGo?: (field: string, value: string, toKey: string, from: PlanRow) => boolean;
 }
 
 /**
  * Why an item stays where it is. `archivedPair` — an exchanged field whose other half is an
  * archived type that stays on its row: there is nowhere for this one to land. `archivedSector` /
- * `archivedSectorPair` — the same, for another field `fieldMayGo` keeps (the ATM board's sector).
+ * `archivedSectorPair` — the same, for another field `fieldMayGo` keeps (the ATM board's sector);
+ * `stoppedLine` — its direction. `boundPair` — a value that crosses only with one that stays (`bound`).
  */
 export type SwapRefusal =
   | CrewAway
@@ -216,7 +223,9 @@ export type SwapRefusal =
   | 'archivedType'
   | 'archivedPair'
   | 'archivedSector'
-  | 'archivedSectorPair';
+  | 'archivedSectorPair'
+  | 'stoppedLine'
+  | 'boundPair';
 
 export interface SwapMove {
   /** The side it leaves. */
@@ -420,56 +429,88 @@ export const planSwap = <R extends PlanRow>(
   const set = (side: SwapSide, field: SwapField<R>, to: string | null): void => {
     Object.assign(fields[side], { [field]: to });
   };
-  for (const field of board.fields) {
-    const item = fieldItem(field);
-    const value = { a: valueOf(a, field), b: valueOf(b, field) };
+  // Each field on its own, but the model's `bound` ones, which cross together or not at all.
+  const bound = board.bound?.(a, b) ?? [];
+  const groups = [
+    ...board.fields.filter((field) => !bound.includes(field)).map((field) => [field]),
+    ...(bound.length === 0 ? [] : [bound]),
+  ];
+  // In the cards' order, a group where its first field stands.
+  groups.sort((x, y) => board.fields.indexOf(x[0]!) - board.fields.indexOf(y[0]!));
+  for (const group of groups) {
+    const value = (side: SwapSide, field: SwapField<R>): string | null =>
+      valueOf(rowOf[side], field);
     // A type archived since the row took it stays on that row: the other row would be GIVEN it,
     // which the save refuses (only an active type is newly given). So does another field's value
-    // the board's `fieldMayGo` keeps (the ATM board's archived sector).
-    const stays = (side: SwapSide): boolean => {
-      const own = value[side];
+    // the board's `fieldMayGo` keeps (the ATM board's archived sector, its stopped line).
+    const stays = (side: SwapSide, field: SwapField<R>): boolean => {
+      const own = value(side, field);
       if (own === null) return false;
       const toKey = rowOf[otherSide(side)].key;
       return field === 'shiftTypeId'
         ? !rules.typeMayGo(own, toKey)
-        : rules.fieldMayGo?.(field, own, toKey) === false;
+        : rules.fieldMayGo?.(field, own, toKey, rowOf[side]) === false;
     };
-    const kept: SwapRefusal = field === 'shiftTypeId' ? 'archivedType' : 'archivedSector';
-    const keptPair: SwapRefusal = field === 'shiftTypeId' ? 'archivedPair' : 'archivedSectorPair';
+    const kept = (field: SwapField<R>): SwapRefusal =>
+      field === 'shiftTypeId'
+        ? 'archivedType'
+        : field === 'direction'
+          ? 'stoppedLine'
+          : 'archivedSector';
+    const keptPair: SwapRefusal =
+      group.length > 1
+        ? 'boundPair'
+        : group[0] === 'shiftTypeId'
+          ? 'archivedPair'
+          : 'archivedSectorPair';
+    /** What stays is named on its own row, with why: its own, or the one it cannot go without. */
+    const keep = (side: SwapSide): void => {
+      for (const field of group) {
+        if (value(side, field) === null) continue;
+        const item = fieldItem(field);
+        refused.push({ from: side, item, reason: stays(side, field) ? kept(field) : keptPair });
+      }
+    };
+    const items = group.map(fieldItem);
     if (mode === 'swap') {
       // ONE exchange the two cards share: ticked on either, both values cross.
-      if (!ticked.a.has(item) && !ticked.b.has(item)) continue;
-      if (value.a === null && value.b === null) continue;
-      if (stays('a') || stays('b')) {
-        // Off, both ways: the archived type stays — and so does the other row's, which could only
-        // land where it stays. Each named on its own row.
-        for (const side of ['a', 'b'] as const) {
-          if (value[side] === null) continue;
-          refused.push({ from: side, item, reason: stays(side) ? kept : keptPair });
-        }
+      if (!items.some((item) => ticked.a.has(item) || ticked.b.has(item))) continue;
+      if (group.every((field) => value('a', field) === null && value('b', field) === null)) {
         continue;
       }
-      for (const side of ['a', 'b'] as const) {
-        if (value[side] !== null) moved.push({ from: side, item });
+      if (group.some((field) => stays('a', field) || stays('b', field))) {
+        // Off, both ways: the archived type stays — and so does the other row's, which could only
+        // land where it stays. Each named on its own row.
+        keep('a');
+        keep('b');
+        continue;
       }
-      set('a', field, value.b);
-      set('b', field, value.a);
+      for (const field of group) {
+        for (const side of ['a', 'b'] as const) {
+          if (value(side, field) !== null) moved.push({ from: side, item: fieldItem(field) });
+        }
+        set('a', field, value('b', field));
+        set('b', field, value('a', field));
+      }
       continue;
     }
     // One way: the sending row's ticked value moves; the receiving row's own is replaced, named.
     const from: SwapSide = mode === 'aToB' ? 'a' : 'b';
     const to = otherSide(from);
-    const own = value[from];
-    if (own === null || !sends(from, item)) continue;
-    if (stays(from)) {
-      refused.push({ from, item, reason: kept });
+    if (!group.some((field) => value(from, field) !== null && sends(from, fieldItem(field)))) {
       continue;
     }
-    moved.push({ from, item });
-    const was = value[to];
-    if (was !== null) replaced.push({ on: to, field, was });
-    set(to, field, own);
-    set(from, field, null);
+    if (group.some((field) => stays(from, field))) {
+      keep(from);
+      continue;
+    }
+    for (const field of group) {
+      if (value(from, field) !== null) moved.push({ from, item: fieldItem(field) });
+      const was = value(to, field);
+      if (was !== null) replaced.push({ on: to, field, was });
+      set(to, field, value(from, field));
+      set(from, field, null);
+    }
   }
 
   const crossed = moved.length > 0;

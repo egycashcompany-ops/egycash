@@ -621,8 +621,8 @@ export const ErrorCodes = {
   // ── ATM crew board «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md §8.8) ───────
   /**
    * 409 — another desk saved this branch's day since the draft was read (the day head's version
-   * moved), or a branch link changed which branches' rows the board holds (the `filedAs` sent back
-   * is not the current one, §8.7 step 1). Nothing written.
+   * moved), or the draft holds another branch's rows too (its `filedAs` is not the board's branch
+   * alone, §8.7 step 1). Nothing written.
    */
   ATM_CREW_PLAN_STALE: 'ATM_CREW_PLAN_STALE',
   /** 422 — a day before today (Cairo) is its record, view only; detail `MIN_DATE`, message today. */
@@ -646,14 +646,22 @@ export const ErrorCodes = {
   ATM_CREW_PERSON_REFUSED: 'ATM_CREW_PERSON_REFUSED',
   /** 409 — another branch's row seats the person in that shift. */
   ATM_CREW_PERSON_TAKEN: 'ATM_CREW_PERSON_TAKEN',
-  /** 422 — a sector newly chosen is not a live, active sector of «القطاعات». */
+  /** 422 — a sector newly chosen is not an active sector offered on the board's branch. */
   ATM_CREW_UNKNOWN_SECTOR: 'ATM_CREW_UNKNOWN_SECTOR',
-  /** 422 — a type newly chosen is not a live, active type of «أنواع التشغيل». */
+  /** 422 — a type newly chosen is not a live, active type of ATM's list. */
   ATM_CREW_UNKNOWN_SHIFT_TYPE: 'ATM_CREW_UNKNOWN_SHIFT_TYPE',
   /**
+   * 422 — the row's sector has lines, and the direction newly written is none of its active ones
+   * (docs/12-planning/atm-crew-lists.md §5.4); one detail per row `{ field: 'body.rows.i.direction',
+   * code: 'NOT_A_LINE' | 'NOT_ACTIVE', message: <the text sent> }` — `NOT_ACTIVE` names a stopped line.
+   */
+  ATM_CREW_DIRECTION_NOT_A_LINE: 'ATM_CREW_DIRECTION_NOT_A_LINE',
+  /** 422 — a line added to a sector with no branch, which every branch is offered (CL-4). */
+  ATM_CREW_SECTOR_NEEDS_BRANCH: 'ATM_CREW_SECTOR_NEEDS_BRANCH',
+  /**
    * 409 — «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.7.3): another desk
-   * saved this branch's standing crew since the page was read (its head's version moved), a branch
-   * link changed (the `filedAs` sent back is not the current one), or Fleet moved a van a saved row
+   * saved this branch's standing crew since the page was read (its head's version moved), the page
+   * holds another branch's vans too (its `filedAs` is not its branch alone), or Fleet moved a van a saved row
    * the body names off the page since the read. Nothing written.
    */
   ATM_STANDING_CREW_STALE: 'ATM_STANDING_CREW_STALE',
@@ -931,7 +939,9 @@ export const ErrorCodes = {
    * written. A row that already names one keeps it. One detail per retired reference, `code`
    * 'inactive': an item's `field` is 'unitId' or 'categoryId'; a supplier's is 'categoryIds', its
    * `message` the retired category's id; a request's is 'lines.<i>.itemId', `<i>` the line's index
-   * in the body.
+   * in the body. On an RFQ's create or draft edit: 'lines.<i>.itemId' (the item its sources name) or
+   * 'supplierIds.<i>', for each list the body sends, whether the RFQ already named it or not; on its
+   * issue the same two, `<i>` the place in the RFQ itself.
    */
   ADMINISTRATION_REFERENCE_INACTIVE: 'ADMINISTRATION_REFERENCE_INACTIVE',
   /**
@@ -943,10 +953,10 @@ export const ErrorCodes = {
   ADMINISTRATION_SUBCATEGORY_REQUIRED: 'ADMINISTRATION_SUBCATEGORY_REQUIRED',
   /**
    * 422 — a warehouse is given a keeper whom HR answers as having left (IT's rule: a positive
-   * `exited` only; an id the directory cannot read passes), or a purchase request is raised by an
-   * employee HR answers as having left; nothing was written. A warehouse whose keeper left later
-   * keeps them until the keeper is changed. One detail, `code` 'exited': `field`
-   * 'responsibleEmployeeId' on a warehouse, 'requester' on a purchase request.
+   * `exited` only; an id the directory cannot read passes), or a purchase request is raised, or an
+   * RFQ drafted, by an employee HR answers as having left; nothing was written. A warehouse whose
+   * keeper left later keeps them until the keeper is changed. One detail, `code` 'exited': `field`
+   * 'responsibleEmployeeId' on a warehouse, 'requester' on a purchase request or an RFQ.
    */
   ADMINISTRATION_EMPLOYEE_EXITED: 'ADMINISTRATION_EMPLOYEE_EXITED',
   /**
@@ -969,13 +979,13 @@ export const ErrorCodes = {
   // administration-module-phase-2.md §4.4). Each ships with the slice that first raises it.
   /**
    * 422 — the act is not defined from the document's current status: a draft's edit or submission
-   * of a request that left draft, say. Nothing was written, and a retry with a fresh version cannot
+   * of a request that left draft, or an RFQ's edit once it is cancelled, say. Nothing was written, and a retry with a fresh version cannot
    * help. One detail, `field` 'status', `code` the document's current status.
    */
   ADMINISTRATION_INVALID_TRANSITION: 'ADMINISTRATION_INVALID_TRANSITION',
   /**
    * 422 — the act is defined from this status, but a rule refuses it; nothing was written. One
-   * detail per failed rule, `field` and `code` naming it. On a purchase request's create:
+   * detail per failed rule, `field` and `code` naming it. On a purchase request's or an RFQ's create:
    * 'requester' with 'noEmployee' (the login names no employee), 'unplaced' (no branch or no
    * department, or only a closed one) or 'placementMismatch' (the employee's branch is not their
    * department copy's). On a draft's edit: 'lines.<i>.lineId' with 'unknownLine'. On a submission,
@@ -986,8 +996,16 @@ export const ErrorCodes = {
    * `ADMINISTRATION_PURCHASE_REQUEST_DECISION_PROBLEMS`: 'cuts.<i>.qty' with 'cutTooLarge',
    * 'cuts.<i>.lineId' with 'unknownLine', or 'cuts' with 'nothingLeft'. On a cancel, one of
    * `ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS`: 'approvalSteps' with 'decided' (the
-   * requester's withdrawal after the round's first entry), or 'lines.<i>.orderedQty' with
-   * 'ordered' (from P4). Later acts add theirs as they ship.
+   * requester's withdrawal after the round's first entry), 'lines.<i>.orderedQty' with 'ordered'
+   * (from P4), or 'rfqs.<rfqId>' with 'cited' (an RFQ holds the request, OD-28.3), `message` its
+   * number, or 'draft'. On an RFQ's create or draft edit, one of
+   * `ADMINISTRATION_RFQ_SOURCE_PROBLEMS`: 'lines.<i>.sources.<j>' with 'notSourceable' or
+   * 'duplicateSource', 'lines.<i>.sources.<j>.qty' with 'qtyTooLarge', or 'lines.<i>.sources' with
+   * 'mixedItems'. On its issue those, and one of `ADMINISTRATION_RFQ_ISSUE_PROBLEMS`: 'lines' with
+   * 'noLines', 'supplierIds' with 'noSuppliers', 'subject' or 'responseDueAt' with 'missing', or
+   * 'responseDueAt' with 'notFuture'. On the close of its bidding, 'responseDueAt' with 'notReached'.
+   * On its print, 'kind' with 'notAvailable' (a paper it does not have now) or 'supplierId' with
+   * 'notInvited'. Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**
@@ -1017,8 +1035,9 @@ export const ErrorCodes = {
   ADMINISTRATION_APPROVAL_NOT_YOUR_STEP: 'ADMINISTRATION_APPROVAL_NOT_YOUR_STEP',
   /**
    * 422 — the act needs a reason and none was given (design §5.1.2 item 5): a rejection without a
-   * comment, which is its reason (OD-72 B: a rejection is final); a cancel of a request that
-   * carries a number without one (design §5.4 rows 6–8). Nothing was written. One detail, `field`
+   * comment, which is its reason (OD-72 B: a rejection is final); a cancel without one of a request
+   * that carries a number (design §5.4 rows 6–8) or of an RFQ past draft (§5.5 RF6 and RF7). Nothing
+   * was written. One detail, `field`
    * 'comment' on a decision or 'reason' on a cancel, `code` 'required'.
    */
   ADMINISTRATION_REASON_REQUIRED: 'ADMINISTRATION_REASON_REQUIRED',
@@ -1034,7 +1053,7 @@ export const ErrorCodes = {
    * 422 — an item's edit changes its base unit while a document line names the item in it (design
    * §2.3.4); nothing was written. A hint read before the write; from P5 a posting is the binding
    * guard. One detail per lock, `field` 'unitId', `code` one of `ADMINISTRATION_ITEM_UNIT_LOCKS`:
-   * 'purchaseRequestLine'.
+   * 'purchaseRequestLine', or 'rfqLine' (P3.2).
    */
   ADMINISTRATION_ITEM_UNIT_LOCKED: 'ADMINISTRATION_ITEM_UNIT_LOCKED',
 

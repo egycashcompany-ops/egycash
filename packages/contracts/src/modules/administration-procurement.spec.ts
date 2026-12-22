@@ -12,6 +12,10 @@
 // platform's decision with a version and an approval's cuts — none on a rejection, one per line, at
 // most 100 — a return's reason of 1 to 1,000 characters, and the awaiting list's paging alone.
 // The cancel (P2.5): a version and a reason that may be left out, and the reasons it is refused.
+//
+// The request for quotation (P3.2; phase-3 §5, §12.1): its schemas strict, a line naming its sources
+// and nothing the server reads from them; the bounds — 100 lines, 100 sources over them all, 20
+// suppliers, each once; the register's query; and the guard sets, one reason per status.
 import { describe, expect, it } from 'vitest';
 import {
   AddAdministrationPurchaseRequestAttachmentSchema,
@@ -37,8 +41,32 @@ import {
   ReturnAdministrationPurchaseRequestSchema,
   SubmitAdministrationPurchaseRequestSchema,
   UpdateAdministrationPurchaseRequestSchema,
+  ADMINISTRATION_RFQ_ACTIONS,
+  ADMINISTRATION_RFQ_ACTION_REASONS,
+  ADMINISTRATION_RFQ_CLOSE_PROBLEMS,
+  ADMINISTRATION_RFQ_ISSUE_PROBLEMS,
+  ADMINISTRATION_RFQ_MAX_SOURCES,
+  ADMINISTRATION_RFQ_MAX_SUPPLIERS,
+  ADMINISTRATION_RFQ_PAPER_KINDS,
+  ADMINISTRATION_RFQ_PRINT_PROBLEMS,
+  ADMINISTRATION_RFQ_SOURCE_PROBLEMS,
+  ADMINISTRATION_RFQ_STATUSES,
+  CancelAdministrationRfqSchema,
+  CloseAdministrationRfqBiddingSchema,
+  CreateAdministrationRfqSchema,
+  IssueAdministrationRfqSchema,
+  ListAdministrationRfqsQuerySchema,
+  PrintAdministrationRfqSchema,
+  RFQ_CANCELLABLE,
+  RFQ_CITES_LINES,
+  RFQ_CONTENT_EDITABLE,
+  RFQ_HOLDS_PR,
+  RFQ_TAKES_QUOTATIONS,
+  UpdateAdministrationRfqSchema,
   type AdministrationPurchaseRequestGuardSet,
   type AdministrationPurchaseRequestStatus,
+  type AdministrationRfqGuardSet,
+  type AdministrationRfqStatus,
   ADMINISTRATION_SUPPLIER_DOCUMENTS_FILE_CATEGORY,
   ADMINISTRATION_SUPPLIER_DOCUMENT_MAX_MB,
   ADMINISTRATION_SUPPLIER_DOCUMENT_MIMES,
@@ -583,7 +611,11 @@ describe('a purchase request’s cancel and withdrawal (P2.5)', () => {
 
   it('names the reasons a cancel is refused to a caller who may cancel', () => {
     // ADMINISTRATION_TRANSITION_BLOCKED's detail codes on a cancel, which the web words one by one.
-    expect([...ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS]).toEqual(['decided', 'ordered']);
+    expect([...ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS]).toEqual([
+      'decided',
+      'ordered',
+      'cited',
+    ]);
   });
 });
 
@@ -868,5 +900,212 @@ describe('a purchase request’s files (P2.6)', () => {
       AdministrationPurchaseRequestAttachmentVersionQuerySchema.safeParse({ version: '2', x: '1' })
         .success,
     ).toBe(false);
+  });
+});
+
+describe('the request for quotation (P3.2, P3.3; phase-3 §5)', () => {
+  const source = (n = 1, qty = 5) => ({ purchaseRequestId: oid(100), prLineId: oid(n), qty });
+  const refusedAt = (schema: typeof CreateAdministrationRfqSchema, body: unknown): string[] => {
+    const parsed = schema.safeParse(body);
+    return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join('.'));
+  };
+
+  it('names its statuses, its acts so far and their reasons, its papers, and each refusal', () => {
+    expect([...ADMINISTRATION_RFQ_STATUSES]).toEqual([
+      'draft',
+      'issued',
+      'evaluating',
+      'awarded',
+      'cancelled',
+    ]);
+    expect([...ADMINISTRATION_RFQ_ACTIONS]).toEqual(['edit', 'issue', 'closeBidding', 'cancel']);
+    expect([...ADMINISTRATION_RFQ_ACTION_REASONS]).toEqual(['outOfReach', 'beforeDue']);
+    expect([...ADMINISTRATION_RFQ_PAPER_KINDS]).toEqual(['request', 'awardSheet']);
+    expect([...ADMINISTRATION_RFQ_SOURCE_PROBLEMS]).toEqual([
+      'notSourceable',
+      'qtyTooLarge',
+      'duplicateSource',
+      'mixedItems',
+    ]);
+    expect([...ADMINISTRATION_RFQ_ISSUE_PROBLEMS]).toEqual([
+      'noLines',
+      'noSuppliers',
+      'missing',
+      'notFuture',
+    ]);
+    expect([...ADMINISTRATION_RFQ_CLOSE_PROBLEMS]).toEqual(['notReached']);
+    expect([...ADMINISTRATION_RFQ_PRINT_PROBLEMS]).toEqual(['notAvailable', 'notInvited']);
+  });
+
+  it.each<[string, AdministrationRfqGuardSet, AdministrationRfqStatus[]]>([
+    // A paper sent to suppliers never changes under them.
+    ['RFQ_CONTENT_EDITABLE', RFQ_CONTENT_EDITABLE, ['draft']],
+    // An offer comes in only between the issue and the close, and only that is closed.
+    ['RFQ_TAKES_QUOTATIONS', RFQ_TAKES_QUOTATIONS, ['issued']],
+    // Every RFQ that has not ended has a way out.
+    ['RFQ_CANCELLABLE', RFQ_CANCELLABLE, ['draft', 'issued', 'evaluating']],
+    // Every RFQ that still says something of the line; a cancelled one says nothing.
+    ['RFQ_CITES_LINES', RFQ_CITES_LINES, ['draft', 'issued', 'evaluating', 'awarded']],
+    // An awarded RFQ no longer holds the requests it cites (P3Q-4).
+    ['RFQ_HOLDS_PR', RFQ_HOLDS_PR, ['draft', 'issued', 'evaluating']],
+  ])('%s classifies every status', (_name, set, members) => {
+    expect(Object.keys(set)).toEqual([...ADMINISTRATION_RFQ_STATUSES]);
+    expect(ADMINISTRATION_RFQ_STATUSES.filter((status) => set[status])).toEqual(members);
+  });
+
+  it('a create takes a subject, notes and lines of sources, and nothing the server gives', () => {
+    const body = { subject: '  ورق تصوير  ', lines: [{ sources: [source()], notes: 'مقاس A4' }] };
+    expect(CreateAdministrationRfqSchema.parse(body)).toEqual({ ...body, subject: 'ورق تصوير' });
+    expect(CreateAdministrationRfqSchema.parse({ lines: [] })).toEqual({ lines: [] });
+    for (const extra of [
+      { branchId: oid(1) },
+      { number: 'RFQ-2026-000001' },
+      { status: 'issued' },
+      { supplierIds: [oid(1)] },
+      { responseDueAt: '2026-12-30T10:00:00Z' },
+      { subject: '' },
+      { subject: 'x'.repeat(201) },
+      { notes: 'x'.repeat(2001) },
+      { lines: undefined },
+      { lines: [{ sources: [] }] },
+      { lines: [{ sources: [source()], itemId: oid(1) }] },
+      { lines: [{ sources: [source()], qty: 5 }] },
+      { lines: [{ sources: [{ ...source(), itemId: oid(1) }] }] },
+      ...[0, 1.5, 1_000_001].map((qty) => ({ lines: [{ sources: [source(1, qty)] }] })),
+    ]) {
+      expect(
+        CreateAdministrationRfqSchema.safeParse({ lines: [], ...extra }).success,
+        JSON.stringify(extra),
+      ).toBe(false);
+    }
+  });
+
+  it('caps an RFQ at 100 lines, and at 100 sources over all of them', () => {
+    expect(ADMINISTRATION_RFQ_MAX_SOURCES).toBe(100);
+    const lines = (count: number, each: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        sources: Array.from({ length: each }, (_unused, j) => source(1 + i * each + j)),
+      }));
+    expect(refusedAt(CreateAdministrationRfqSchema, { lines: lines(100, 1) })).toEqual([]);
+    expect(refusedAt(CreateAdministrationRfqSchema, { lines: lines(2, 50) })).toEqual([]);
+    expect(refusedAt(CreateAdministrationRfqSchema, { lines: lines(3, 34) })).toEqual(['lines']);
+    // 101 lines cite 101 sources, which the other bound refuses too: the code says the lines' own does.
+    const over = CreateAdministrationRfqSchema.safeParse({ lines: lines(101, 1) });
+    expect(over.error?.issues.map((issue) => issue.code)).toContain('too_big');
+    expect(
+      UpdateAdministrationRfqSchema.safeParse({ version: 0, lines: lines(3, 34) }).success,
+    ).toBe(false);
+  });
+
+  it('an edit carries its version, clears with null what may be empty, and keeps what it leaves out', () => {
+    expect(UpdateAdministrationRfqSchema.parse({ version: 3 })).toEqual({ version: 3 });
+    const cleared = { version: 3, subject: null, notes: null, responseDueAt: null };
+    expect(UpdateAdministrationRfqSchema.parse(cleared)).toEqual(cleared);
+    for (const responseDueAt of ['2026-12-30T10:00:00Z', '2026-12-30T12:00:00+02:00']) {
+      expect(
+        UpdateAdministrationRfqSchema.safeParse({ version: 3, responseDueAt }).success,
+        responseDueAt,
+      ).toBe(true);
+    }
+    for (const body of [
+      {},
+      { version: -1 },
+      { version: 3, responseDueAt: '2026-12-30' },
+      // Offsets no clock has: each reads as one and names no instant.
+      { version: 3, responseDueAt: '2026-12-30T10:00:00+24:00' },
+      { version: 3, responseDueAt: '2026-12-30T10:00:00+02:60' },
+      { version: 3, lines: null },
+      { version: 3, supplierIds: null },
+      { version: 3, status: 'issued' },
+      { version: 3, branchId: oid(1) },
+      { version: 3, lines: [{ lineId: oid(1), sources: [source()] }] },
+    ]) {
+      expect(UpdateAdministrationRfqSchema.safeParse(body).success, JSON.stringify(body)).toBe(
+        false,
+      );
+    }
+  });
+
+  it('invites at most 20 suppliers, each once, however its id is written', () => {
+    const ids = (count: number) => Array.from({ length: count }, (_, i) => oid(i + 1));
+    const invites = (supplierIds: string[]): boolean =>
+      UpdateAdministrationRfqSchema.safeParse({ version: 0, supplierIds }).success;
+    expect(ADMINISTRATION_RFQ_MAX_SUPPLIERS).toBe(20);
+    expect(invites([])).toBe(true);
+    expect(invites(ids(20))).toBe(true);
+    expect(invites(ids(21))).toBe(false);
+    expect(invites([oid(171), oid(171)])).toBe(false);
+    expect(invites([oid(171), oid(171).toUpperCase()])).toBe(false);
+  });
+
+  it('a cancel takes the version, and a reason the server asks for after the issue', () => {
+    expect(CancelAdministrationRfqSchema.parse({ version: 2 })).toEqual({ version: 2 });
+    expect(CancelAdministrationRfqSchema.parse({ version: 2, reason: ' ألغي الاحتياج ' })).toEqual({
+      version: 2,
+      reason: 'ألغي الاحتياج',
+    });
+    for (const body of [
+      {},
+      { version: 2, reason: ' ' },
+      { version: 2, reason: 'x'.repeat(1001) },
+    ]) {
+      expect(CancelAdministrationRfqSchema.safeParse(body).success, JSON.stringify(body)).toBe(
+        false,
+      );
+    }
+  });
+
+  it.each([
+    ['an issue', IssueAdministrationRfqSchema],
+    ['the close of bidding', CloseAdministrationRfqBiddingSchema],
+  ])('%s takes the version alone — the server gives the rest', (_name, schema) => {
+    expect(schema.parse({ version: 2 })).toEqual({ version: 2 });
+    for (const body of [
+      {},
+      { version: -1 },
+      { version: 1.5 },
+      { version: 2, number: 'RFQ-2026-000001' },
+      { version: 2, reason: 'لا يلزم سبب' },
+    ]) {
+      expect(schema.safeParse(body).success, JSON.stringify(body)).toBe(false);
+    }
+  });
+
+  it('a print names its paper, and the supplier where the paper is one supplier’s', () => {
+    const request = { kind: 'request', supplierId: oid(171) };
+    expect(PrintAdministrationRfqSchema.parse(request)).toEqual(request);
+    expect(PrintAdministrationRfqSchema.parse({ kind: 'awardSheet' })).toEqual({
+      kind: 'awardSheet',
+    });
+    for (const body of [
+      {},
+      { kind: 'request' },
+      { kind: 'request', supplierId: 'x' },
+      { kind: 'awardSheet', supplierId: oid(171) },
+      { kind: 'comparison' },
+    ]) {
+      expect(PrintAdministrationRfqSchema.safeParse(body).success, JSON.stringify(body)).toBe(
+        false,
+      );
+    }
+  });
+
+  it('the register filters by status and search, pages, and takes no sort', () => {
+    expect(ListAdministrationRfqsQuerySchema.parse({})).toEqual({ page: 1, pageSize: 25 });
+    expect(
+      ListAdministrationRfqsQuerySchema.parse({ status: 'draft,issued', search: ' ورق ' }),
+    ).toEqual({ page: 1, pageSize: 25, status: ['draft', 'issued'], search: 'ورق' });
+    for (const query of [
+      { status: 'approved' },
+      { sortBy: 'number' },
+      { branchId: oid(1) },
+      { pageSize: '101' },
+      { search: 'x'.repeat(201) },
+    ]) {
+      expect(
+        ListAdministrationRfqsQuerySchema.safeParse(query).success,
+        JSON.stringify(query),
+      ).toBe(false);
+    }
   });
 });

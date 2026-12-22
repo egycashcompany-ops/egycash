@@ -572,7 +572,7 @@ describe('atm i18n catalog', () => {
   // Each `ATM_CREW_*` refusal is said in the board's words (`atmPlanRefusal`, the save's toast).
   it.each(LOCALES)('every ATM_CREW_* error code has its words in %s', (locale) => {
     const codes = Object.values(ErrorCodes).filter((code) => code.startsWith('ATM_CREW_'));
-    expect(codes).toHaveLength(8);
+    expect(codes).toHaveLength(10);
     const missing = codes
       .map((code) => `atm.crew.error.${code}`)
       .filter((key) => translate(locale, key) === key);
@@ -598,6 +598,7 @@ describe('atm i18n catalog', () => {
         'TOO_SMALL',
         'TOO_BIG',
       ].map((code) => `atm.crew.refusal.plan.${code}`),
+      ...['NOT_A_LINE', 'NOT_ACTIVE'].map((code) => `atm.crew.refusal.direction.${code}`),
       'atm.crew.refusal.OUT_OF_REACH',
       'atm.crew.error.ATM_CREW_DAY_IN_PAST',
     ];
@@ -845,6 +846,8 @@ describe('atm i18n catalog', () => {
           'لم تُحفظ تشغيلة لهذا اليوم: المعروض هو الطاقم الثابت كما هو الآن، وليس سجلًّا لما جرى فيه.',
         'atm.crew.standing.leftOffTitle': 'لم يُنقل من الطاقم الثابت إلى هذا اليوم:',
         'atm.crew.standing.why.sector': 'القطاع موقوف أو محذوف',
+        'atm.crew.standing.why.line': 'الخط موقوف',
+        'atm.crew.standing.why.notALine': 'الاتجاه ليس من خطوط قطاعه',
         'atm.crew.standing.why.type': 'النوع موقوف أو محذوف',
         'atm.crew.standing.keepHint': 'حفظ هذا اليوم كما يظهر، فلا يتغيّر إن تغيّر الطاقم الثابت',
       },
@@ -862,6 +865,8 @@ describe('atm i18n catalog', () => {
           'No crews were saved for this day: what you see is the standing crew as it is now, not a record of the day.',
         'atm.crew.standing.leftOffTitle': 'Not carried from the standing crew to this day:',
         'atm.crew.standing.why.sector': 'the sector is archived or deleted',
+        'atm.crew.standing.why.line': 'the line is stopped',
+        'atm.crew.standing.why.notALine': 'the direction is not one of its sector’s lines',
         'atm.crew.standing.why.type': 'the type is archived or deleted',
         'atm.crew.standing.keepHint':
           'Save this day as shown, so it no longer follows the standing crew',
@@ -905,7 +910,7 @@ describe('atm i18n catalog', () => {
         'atm.standingCrew.sheet': 'الطاقم الثابت',
         'atm.standingCrew.fileStem': 'atm-standing-crew',
         'atm.crew.error.ATM_STANDING_CREW_STALE':
-          'تغيّر الطاقم الثابت في أثناء عملك: حفظه مكتب آخر، أو تغيّر ربط الفروع، أو نُقلت إحدى سياراته في «الحركة». عُرضت تغييراته مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
+          'تغيّر الطاقم الثابت في أثناء عملك: حفظه مكتب آخر، أو نُقلت إحدى سياراته في «الحركة». عُرضت تغييراته مع تغييراتك؛ راجعها ثم احفظ مرة أخرى.',
       },
       'تم حفظ الطاقم الثابت (3)',
     ],
@@ -925,7 +930,7 @@ describe('atm i18n catalog', () => {
         'atm.standingCrew.sheet': 'Standing crew',
         'atm.standingCrew.fileStem': 'atm-standing-crew',
         'atm.crew.error.ATM_STANDING_CREW_STALE':
-          'The standing crew changed while you worked: another desk saved it, the branch links changed, or Fleet moved one of its vehicles. Its changes are shown with yours; check them and save again.',
+          'The standing crew changed while you worked: another desk saved it, or Fleet moved one of its vehicles. Its changes are shown with yours; check them and save again.',
       },
       'Standing crew saved (3)',
     ],

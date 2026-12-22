@@ -207,6 +207,7 @@ describe('every Fleet date box opens through our calendar', () => {
       'components/AccidentFormDialog',
       'components/CorrectOdometerDialog',
       'components/DriverExtraDialog',
+      'components/DriverLicenseExpiryDialog',
       'components/FuelCardDialog',
       'components/MaintenanceDialogs',
       'components/ReceiptDialog',

@@ -1215,6 +1215,10 @@ export const atmPlanRefusal = (
     ) {
       return named(`atm.crew.error.${code}`);
     }
+    // docs/12-planning/atm-crew-lists.md §5.4 — `NOT_A_LINE`, or `NOT_ACTIVE`: a line stopped since.
+    if (code === ErrorCodes.ATM_CREW_DIRECTION_NOT_A_LINE) {
+      return named(`atm.crew.refusal.direction.${detail.code}`);
+    }
   }
   return null;
 };

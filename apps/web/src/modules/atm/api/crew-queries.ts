@@ -1,9 +1,8 @@
 // TanStack Query hooks for «لوحة تشغيلة الصراف الآلي» (ADR-013; docs/12-planning/atm-crew-board.md
 // §10.6). Keys follow the platform factory — ['atm', feature, kind, params] — and name the families
 // the realtime registry invalidates for `atm.crewAssignment`, `atm.crewRole` and `atm.crewBoard`
-// (§11.3), and for the three Operations catalogs the board reads (`operations.sector`,
-// `operations.shiftType`, `operations.area`, DA-21), so a save here and a save on another desk go
-// stale identically.
+// (§11.3), for ATM's own lists (`atm.crewLists`) and for Operations' areas (`operations.area`, DA-21),
+// so a save here and a save on another desk go stale identically.
 //
 // THE ORDER OF THE READS (§10.1): the context first; the board is asked only with a branch the
 // context offered, so a branch remembered on this browser by another account, or a stale link, never
@@ -20,6 +19,9 @@
 // «الطاقم الثابت للصراف الآلي» (§22.8.1): one branch's standing crew, read and saved as a whole page,
 // as the board's day is. Its save stales every board of the branch in this tab — every day not yet
 // saved shows the standing crew (SC-16) — and a role saved here stales it, as its pools read the role.
+//
+// «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1): one read, and a write a gesture. Every
+// write, refused or not, re-reads the page and stales both boards, which offer the lists.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ErrorCodes,
@@ -27,9 +29,18 @@ import {
   type AtmCrewRolePersonDto,
   type AtmCrewRolesDto,
   type AtmStandingCrewDto,
+  type AddAtmCrewLines,
+  type CreateAtmCrewSector,
+  type CreateAtmCrewType,
+  type OrderAtmCrewLines,
+  type OrderAtmCrewSectors,
+  type OrderAtmCrewTypes,
   type SaveAtmCrewPlan,
   type SaveAtmStandingCrew,
   type SetAtmCrewRole,
+  type UpdateAtmCrewLine,
+  type UpdateAtmCrewSector,
+  type UpdateAtmCrewType,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { featureKey, listKey } from '../../../shared/lib/query-keys';
@@ -44,6 +55,8 @@ export const atmCrewKeys = {
   roles: featureKey(MODULE, 'crewRoles'),
   /** «الطاقم الثابت للصراف الآلي» (§22.8.1). */
   standing: featureKey(MODULE, 'standingCrew'),
+  /** «القطاعات والخطوط» — sectors, lines and types. */
+  lists: featureKey(MODULE, 'crewLists'),
 };
 
 export const atmCrewContextKey = (): readonly unknown[] => listKey(MODULE, 'crewContext');
@@ -56,6 +69,9 @@ export const atmCrewRolesKey = (branchId: string | null): readonly unknown[] =>
 /** «الطاقم الثابت للصراف الآلي» of one branch — no date: the standing crew is no day's. */
 export const atmStandingCrewKey = (branchId: string | null): readonly unknown[] =>
   listKey(MODULE, 'standingCrew', { branchId });
+
+/** «القطاعات والخطوط» — one page, whichever branch it shows. */
+export const atmCrewListsKey = (): readonly unknown[] => listKey(MODULE, 'crewLists');
 
 const reportedByCaller = (): void => undefined;
 
@@ -199,3 +215,62 @@ export const useSaveAtmStandingCrew = () => {
     },
   });
 };
+
+/** «القطاعات والخطوط» — everything the caller reads of the three lists. */
+export const useAtmCrewLists = () =>
+  useQuery({ queryKey: atmCrewListsKey(), queryFn: () => api.getAtmCrewLists() });
+
+/**
+ * A write of the lists. The page's re-read is RETURNED, so a dragged order is let go of and a dialog
+ * closes only once the page holds the answer; a refusal (a name taken, a version gone by) re-reads it
+ * too, and the page alone words it. `onRefused` — for a button on a card: called even when the card has
+ * left the screen since (another tab, another branch), where the press's own callbacks are not.
+ */
+const useListsWrite = <V, R>(
+  mutationFn: (variables: V) => Promise<R>,
+  onRefused: (failure: Error) => void = reportedByCaller,
+) => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: atmCrewKeys.board });
+      void client.invalidateQueries({ queryKey: atmCrewKeys.standing });
+      return client.invalidateQueries({ queryKey: atmCrewKeys.lists });
+    },
+    onError: onRefused,
+  });
+};
+
+export const useCreateAtmCrewSector = () =>
+  useListsWrite((body: CreateAtmCrewSector) => api.createAtmCrewSector(body));
+type OnRefused = (failure: Error) => void;
+
+export const useUpdateAtmCrewSector = (onRefused?: OnRefused) =>
+  useListsWrite(
+    ({ id, body }: { id: string; body: UpdateAtmCrewSector }) => api.updateAtmCrewSector(id, body),
+    onRefused,
+  );
+export const useOrderAtmCrewSectors = (onRefused?: OnRefused) =>
+  useListsWrite((body: OrderAtmCrewSectors) => api.orderAtmCrewSectors(body), onRefused);
+
+export const useAddAtmCrewLines = () =>
+  useListsWrite(({ sectorId, body }: { sectorId: string; body: AddAtmCrewLines }) =>
+    api.addAtmCrewLines(sectorId, body),
+  );
+export const useUpdateAtmCrewLine = (onRefused?: OnRefused) =>
+  useListsWrite(
+    ({ id, body }: { id: string; body: UpdateAtmCrewLine }) => api.updateAtmCrewLine(id, body),
+    onRefused,
+  );
+export const useOrderAtmCrewLines = (sectorId: string, onRefused?: OnRefused) =>
+  useListsWrite((body: OrderAtmCrewLines) => api.orderAtmCrewLines(sectorId, body), onRefused);
+
+export const useCreateAtmCrewType = () =>
+  useListsWrite((body: CreateAtmCrewType) => api.createAtmCrewType(body));
+export const useUpdateAtmCrewType = () =>
+  useListsWrite(({ id, body }: { id: string; body: UpdateAtmCrewType }) =>
+    api.updateAtmCrewType(id, body),
+  );
+export const useOrderAtmCrewTypes = () =>
+  useListsWrite((body: OrderAtmCrewTypes) => api.orderAtmCrewTypes(body));

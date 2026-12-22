@@ -158,7 +158,10 @@ const WHOLE_COLLECTION_UNIQUES = new Set([
  * The unique indexes on a number a document takes after its draft (§2.1, Indexes): partial on the
  * field's type, so drafts never collide, and never on live rows, since a number is never reused.
  */
-const NUMBER_UNIQUES = new Set(['AdministrationPurchaseRequest.ux_number']);
+const NUMBER_UNIQUES = new Set([
+  'AdministrationPurchaseRequest.ux_number',
+  'AdministrationRfq.ux_number',
+]);
 
 describe('the model list the seed syncs covers the whole module', () => {
   const covered = administrationModels.map((model) => model.collection.collectionName);
@@ -250,6 +253,21 @@ describe('the model list the seed syncs covers the whole module', () => {
     });
   });
 
+  it('an RFQ’s register and its citations have their indexes (P3 plan §6.4)', () => {
+    const indexes = Object.fromEntries(
+      (
+        administrationModels
+          .find((model) => model.modelName === 'AdministrationRfq')
+          ?.schema.indexes() ?? []
+      ).map(([fields, options]) => [String(options?.name), fields]),
+    );
+    expect(indexes).toEqual({
+      ux_number: { number: 1 },
+      ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
+      ix_pr: { 'lines.sources.purchaseRequestId': 1 },
+    });
+  });
+
   it('the item’s barcode is unique only where one is set, among live rows (OD-05 (i))', () => {
     const barcode = administrationModels
       .find((model) => model.modelName === 'AdministrationItem')
@@ -320,6 +338,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const suppliers = body.indexOf('await ensureSupplierCodeCounter();');
     // The year's purchase-request series (P2.2): each submission raises it again first (P2.3).
     const requests = body.indexOf('await ensurePurchaseRequestNumberCounter();');
+    // The year's RFQ series (P3.3): each issue raises it again first.
+    const rfqs = body.indexOf('await ensureRfqNumberCounter();');
     const category = body.indexOf('await ensureSupplierDocumentsCategory();');
     // The requests' files (P2.6): the first upload ensures the category again.
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
@@ -330,7 +350,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(items).toBeGreaterThan(sync);
     expect(suppliers).toBeGreaterThan(items);
     expect(requests).toBeGreaterThan(suppliers);
-    expect(category).toBeGreaterThan(requests);
+    expect(rfqs).toBeGreaterThan(requests);
+    expect(category).toBeGreaterThan(rfqs);
     expect(requestFiles).toBeGreaterThan(category);
     expect(templates).toBeGreaterThan(requestFiles);
     expect(roles).toBeGreaterThan(templates);
@@ -338,7 +359,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     for (const [from, to] of [
       [items, suppliers],
       [suppliers, requests],
-      [requests, category],
+      [requests, rfqs],
+      [rfqs, category],
       [category, requestFiles],
       [requestFiles, templates],
       [templates, roles],
@@ -383,7 +405,7 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     const source = read(service);
     const writes = [
       ...source.matchAll(
-        /repository\.(create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite)\(/g,
+        /repository\.(create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|moveStatus)\(/g,
       ),
     ];
     expect(writes.length, 'the scan found writes at all').toBeGreaterThan(0);

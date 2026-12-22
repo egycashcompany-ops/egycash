@@ -206,6 +206,9 @@ describe('coverage', () => {
       'administration.purchaseRequest.rejected',
       // P2.5: the cancel of a request that left draft.
       'administration.purchaseRequest.cancelled',
+      // P3.3: the RFQ's issue, and its cancel once issued.
+      'administration.rfq.issued',
+      'administration.rfq.cancelled',
     ]);
     for (const name of ADMINISTRATION_EVENT_CONSTANTS) {
       expect(isCatalogedEventName(name), `${name} is not catalogued`).toBe(true);

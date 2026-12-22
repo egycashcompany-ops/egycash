@@ -28,7 +28,7 @@ export interface AtmStandingCrewDoc extends BaseDocFields {
   shift: AtmCrewShift;
   /** DERIVED, never sent: `atmVanSlotOf(shift)` — what `ux_vehicle_slot` keeps to one each. */
   vanSlot: AtmCrewVanSlot;
-  /** «القطاع» → operations_sectors. */
+  /** «القطاع» → atm_crew_sectors. */
   sectorId: Types.ObjectId | null;
   /** «الاتجاه» — the day rows' store rule (`directionResolver`, through operations-boundary.ts). */
   direction: string | null;

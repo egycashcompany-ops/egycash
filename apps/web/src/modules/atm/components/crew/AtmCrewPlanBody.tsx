@@ -665,6 +665,11 @@ export const AtmCrewPlanBody = ({
       setRefusal(null);
     }
   }
+  /** The board on screen and its newest answer — for a save that settles later (`save`). */
+  const onScreen = useRef({ identity, rows: serverRows });
+  useBrowserLayoutEffect(() => {
+    onScreen.current = { identity, rows: serverRows };
+  });
   const sequence = useRef(0);
 
   /** ONE operation on the draft: the change, and what «تراجع» will say it takes back. */
@@ -1455,9 +1460,10 @@ export const AtmCrewPlanBody = ({
   /**
    * A refused save, said: on its row and box (`atmPlanRefusal`) and in one toast — the whole save
    * (another desk, a link changed, a past day, the branch's reach) in words only. A stale draft
-   * re-reads the board (`useSaveAtmCrewPlan`), and the draft is rebased under it.
+   * re-reads the board (`useSaveAtmCrewPlan`), and the draft is rebased under it. `here` — the board it
+   * was sent from is still on screen; on another one it is said in words only.
    */
-  const sayRefused = (failure: unknown, sent: AtmSentRows): void => {
+  const sayRefused = (failure: unknown, sent: AtmSentRows, here = true): void => {
     const named =
       failure instanceof ApiError
         ? atmPlanRefusal(failure, sent, (id) => shownMember(id).fullNameAr, vanCodeOf)
@@ -1467,7 +1473,7 @@ export const AtmCrewPlanBody = ({
       return;
     }
     const text = t(named.message.key, named.message.vars);
-    if (named.key === null) {
+    if (named.key === null || !here) {
       toast.error(text);
       return;
     }
@@ -1511,16 +1517,20 @@ export const AtmCrewPlanBody = ({
       return;
     }
     setSaving(true);
+    // Another day or branch chosen since: the answer is said, and the draft now on screen is not its.
+    const stillHere = (): boolean => onScreen.current.identity === identity;
     try {
       const answer = await saveDraft(rows);
-      // Saved: the answered rows are the draft, and nothing is left to take back. They are what the read
-      // that came meanwhile is rebased from, so it is taken whole.
-      setHistory(startHistory({ rows: answer.rows }));
-      setSeen({ rows: answer.rows, identity });
+      if (stillHere()) {
+        // Saved: the answered rows are the draft, and nothing is left to take back. The page's own rows
+        // count as taken as they are: the ones from before the save would be drawn over its answer.
+        setHistory(startHistory({ rows: answer.rows }));
+        setSeen({ rows: onScreen.current.rows, identity });
+      }
       // The rows the save wrote — on a projected day's first save, every row (SC-15).
       toast.success(t(savedKey, { count: formatNumber(answer.changedCount, locale) }));
     } catch (failure) {
-      sayRefused(failure, sent);
+      sayRefused(failure, sent, stillHere());
     } finally {
       setSaving(false);
     }

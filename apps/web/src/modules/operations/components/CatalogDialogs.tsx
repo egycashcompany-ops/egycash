@@ -44,6 +44,7 @@ import { DesignField, LOOK, MONO, Stroke, boxTone } from '../../fleet/components
 import { FILTER_ICON } from '../../fleet/components/FilterWithIcon';
 import { SHIPMENT_PATH } from './shipment-icons';
 import { errorMessage } from '../../../shared/lib/errors';
+import { useOwnForm } from '../../../shared/lib/useOwnForm';
 import { ApiError } from '../../../shared/lib/api-client';
 import { useAppSelector } from '../../../store';
 import { NoColourSwatch, SHIFT_TYPE_TONE, ShiftTypeTag } from './shift-type-look';
@@ -791,6 +792,7 @@ export const ShiftTypeDialog = ({
   );
   /** A name another type holds (409) — said on the name's own box. */
   const [taken, setTaken] = useState(false);
+  const ownForm = useOwnForm(open ? (shiftType?.id ?? 'new') : null);
 
   useEffect(() => {
     if (!open) return;
@@ -804,6 +806,7 @@ export const ShiftTypeDialog = ({
   const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
     const core = { name: name.trim(), nameEn: orNull(nameEn), colour };
+    const stillOpen = ownForm();
     try {
       if (shiftType === null) await create.mutateAsync(core);
       else
@@ -812,11 +815,11 @@ export const ShiftTypeDialog = ({
           body: { ...core, version: shiftType.version },
         });
       toast.success(t('operations.catalogs.saved'));
-      onClose();
+      if (stillOpen()) onClose();
     } catch (failure) {
       // The catalog's unique name (a live type's Arabic name) — the one 409 that is about a field.
       if (failure instanceof ApiError && failure.code === 'DUPLICATE') {
-        setTaken(true);
+        if (stillOpen()) setTaken(true);
         toast.error(t('operations.catalogs.shiftType.nameTaken'));
         return;
       }

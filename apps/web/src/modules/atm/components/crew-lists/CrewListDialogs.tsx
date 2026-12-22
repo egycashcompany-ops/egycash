@@ -2,7 +2,7 @@
 // a line's name, and a pasted column of lines. The reference data's forms (`CatalogDialogs`): a taken
 // name (409) is said on the name's own box; stopping is not here — the row's own button does it. A
 // click outside closes none of them: a pasted column would go with it.
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import {
   ATM_CREW_LINES_PER_ADD,
   ErrorCodes,
@@ -16,6 +16,7 @@ import { useT } from '../../../../platform/localization/useT';
 import { ApiError } from '../../../../shared/lib/api-client';
 import { errorMessage } from '../../../../shared/lib/errors';
 import { formatNumber, localized } from '../../../../shared/lib/format';
+import { useOwnForm } from '../../../../shared/lib/useOwnForm';
 import { Button } from '../../../../shared/ui/Button';
 import { Dialog } from '../../../../shared/ui/Dialog';
 import { Field, Input, Select, Textarea } from '../../../../shared/ui/form';
@@ -33,23 +34,6 @@ const SECTOR_NAME_MAX = 60;
 
 const isTaken = (failure: unknown): boolean =>
   failure instanceof ApiError && failure.code === 'DUPLICATE';
-
-/**
- * Close the form an answer is for — not another one opened while it was on its way, whose text would go
- * with it. Taken when the save is sent; every opening and closing makes the ones before it old.
- */
-const useOwnClose = (form: string | null, onClose: () => void): (() => () => void) => {
-  const opening = useRef(0);
-  useEffect(() => {
-    opening.current += 1;
-  }, [form]);
-  return () => {
-    const mine = opening.current;
-    return () => {
-      if (opening.current === mine) onClose();
-    };
-  };
-};
 
 /** The form in its frame: the fields, then «إلغاء» and «حفظ». */
 const ListDialog = ({
@@ -196,7 +180,7 @@ export const SectorDialog = ({
   const [lines, setLines] = useState('');
   const [taken, setTaken] = useState(false);
 
-  const ownClose = useOwnClose(open ? (sector?.id ?? 'new') : null, onClose);
+  const ownForm = useOwnForm(open ? (sector?.id ?? 'new') : null);
 
   const loose = sector !== null && sector.branchId === null;
   useEffect(() => {
@@ -214,7 +198,7 @@ export const SectorDialog = ({
       nameEn: nameEn.trim() === '' ? null : nameEn.trim(),
     };
     const pasted = pastedLines(lines).names;
-    const close = ownClose();
+    const stillOpen = ownForm();
     try {
       if (sector === null) {
         const made = await create.mutateAsync({
@@ -235,10 +219,10 @@ export const SectorDialog = ({
         });
         toast.success(t('atm.crewLists.saved'));
       }
-      close();
+      if (stillOpen()) onClose();
     } catch (failure) {
       if (isTaken(failure)) {
-        setTaken(true);
+        if (stillOpen()) setTaken(true);
         toast.error(t('atm.crewLists.sector.nameTaken'));
         return;
       }
@@ -325,16 +309,16 @@ export const AddLinesDialog = ({
   const [text, setText] = useState('');
   const id = sector?.id ?? null;
   useEffect(() => setText(''), [id]);
-  const ownClose = useOwnClose(id, onClose);
+  const ownForm = useOwnForm(id);
   const { names, problem } = pastedLines(text);
 
   const submit = async (): Promise<void> => {
     if (id === null || names.length === 0) return;
-    const close = ownClose();
+    const stillOpen = ownForm();
     try {
       const result = await add.mutateAsync({ sectorId: id, body: { names } });
       sayAdded(t, locale, result);
-      close();
+      if (stillOpen()) onClose();
     } catch (failure) {
       toast.error(
         failure instanceof ApiError && failure.code === ErrorCodes.ATM_CREW_SECTOR_NEEDS_BRANCH
@@ -376,18 +360,18 @@ export const LineDialog = ({
     setName(line?.name ?? '');
     setTaken(false);
   }, [line]);
-  const ownClose = useOwnClose(line?.id ?? null, onClose);
+  const ownForm = useOwnForm(line?.id ?? null);
 
   const submit = async (): Promise<void> => {
     if (line === null) return;
-    const close = ownClose();
+    const stillOpen = ownForm();
     try {
       await update.mutateAsync({ id: line.id, body: { name: name.trim(), version: line.version } });
       toast.success(t('atm.crewLists.saved'));
-      close();
+      if (stillOpen()) onClose();
     } catch (failure) {
       if (isTaken(failure)) {
-        setTaken(true);
+        if (stillOpen()) setTaken(true);
         toast.error(t('atm.crewLists.line.nameTaken'));
         return;
       }

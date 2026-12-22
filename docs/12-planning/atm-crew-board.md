@@ -6726,17 +6726,17 @@ branch at `9cf720bb`.
     (`AtmCrewPlanBody.tsx:548`). The board drew no people notice before its read answered
     (`board.data?.peopleSource === …`), and none of the source's three values does that.
   - **`identity !== null` stands for "the read has answered".** It is the board's
-    `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:751`),
-    and «حفظ» sends nothing while it is null (`:1491`), as the page's save did. No prop of its own.
+    `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:756`),
+    and «حفظ» sends nothing while it is null (`:1497`), as the page's save did. No prop of its own.
   - **`branch.error` is null when there is no error.** The board passes
     `context.isError ? context.error : null` (`AtmCrewBoardPage.tsx:338`).
   - **`directions` arrive as answered.** The body sorts them with Arabic order, as the page did
-    (`AtmCrewPlanBody.tsx:761`).
+    (`AtmCrewPlanBody.tsx:766`).
   - **The body's own `saving` state replaces `saveCrew.isPending` (`:633`).** It is set before `save`
     runs and cleared in a `finally`, in the same batch as the new draft. While it is set, the rebase
     waits, «تراجع» is held and «حفظ» shows its spinner, as they did on `isPending`.
   - **`onLost` is reported in a layout effect in the browser** (an ordinary effect on the server,
-    `:491`, `:696`). The record mark's lost count is drawn in the frame the record appears, as when
+    `:491`, `:701`). The record mark's lost count is drawn in the frame the record appears, as when
     the page computed it in its own render.
   - **The page's `save` throws** if no branch is shown or the board has not answered
     (`AtmCrewBoardPage.tsx:238`). This never happens: the body's guard above stops «حفظ» first. The
@@ -6746,8 +6746,8 @@ branch at `9cf720bb`.
     their classes.
   - **What `vanless: null` takes away is built now, though only the standing page (S14.6) passes it.**
     That is: the add-row act, the «بدون سيارة» `VanPicker` (a van-less top half then names its row to
-    a screen reader only, `:1794`), the floating van list, the release «إزالة السيارة» (`:1666`), and
-    the `unidentified` notice (SC-28, `:2401`). The board always passes `vanless`, so none of it shows
+    a screen reader only, `:1804`), the floating van list, the release «إزالة السيارة» (`:1676`), and
+    the `unidentified` notice (SC-28, `:2411`). The board always passes `vanless`, so none of it shows
     on the board.
   - **`savedKey` is `'atm.crew.saved'` alone, and `excel` is `{ stem, day }`.** S14.5 and S14.6 widen
     them, as §22.8.1 says.
@@ -7134,7 +7134,7 @@ sentence marked «as built»):
 | The projection (§22.6.2) | `apps/api/src/modules/atm/standing-crew/standing-projection.ts:177-314` |
 | The board read's unsaved-day branch (§22.6.3) | `apps/api/src/modules/atm/crew/crew.service.ts:401-438` (`judgeFreeDirection`, `:225-251`; `projectionOf`, `:270-334`); the branch's own day head alone, since 2026-12-22 |
 | Manifest, indexes, reset, realtime, navigation (§22.10) | `atm.module.ts:568, 608-609`; `atm-indexes.ts:153-154`; `apps/api/src/workforce-reset/targets.ts:198`; `apps/api/src/platform/realtime/realtime-registry.ts:60`; `apps/api/src/seed-navigation.ts:1369-1377` |
-| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:501-598`; the bin, `:1286-1308`; `canSave`, `:692`; «حفظ», `:1491-1525`; `keepHint`, `:2233`; «في الصيانة اليوم», `:1737-1756` (revision 6: the wrench alone; the strip's key, `:2127-2144`); the unidentified notice, `:2400-2406` |
+| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:501-598`; the bin, `:1291-1313`; `canSave`, `:697`; «حفظ», `:1497-1535`; `keepHint`, `:2243`; «في الصيانة اليوم», `:1747-1766` (revision 6: the wrench alone; the strip's key, `:2137-2154`); the unidentified notice, `:2410-2416` |
 | The board page (§22.9) | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`: `StandingMark`, `:103-145`; the mark's words, `:194-214`; `dayMarks`, `:275-313`; the body's props, `:315-355` |
 | The standing page (§22.8) | `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx:40-158` |
 | The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:207`; `atmChangeCount`, `:938-954`; `atmSentRows`, `:1018-1048`; `atmPlanRefusal`, `:1136`, its stale words `:1149-1150`, a refused van's name `:1183-1194`, a taken van's `:1202-1204`); `atm-standing-plan.ts:70-99, 117-141` (the bin, `:154-171`); `atm-standing-words.ts:61-75`; `atm-crew-export.ts:34-40` |

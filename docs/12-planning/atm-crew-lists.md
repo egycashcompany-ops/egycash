@@ -342,6 +342,17 @@ each with a test where one can hold it:
   then refused dropped the draft (older than this work, and easier to meet with it).
 - **Refuted:** a form keeps the version it was opened with, as every catalog's form does.
 
+**The fixes read again**, 2026-12-22, by two fresh readers: five small findings, all fixed, and the board
+and the forms then driven in a browser with slow answers:
+
+- the rules that go by a request's path (the branch link, an external account's surface, the first-login
+  gate) take the path Express routed, not the address as written (`routedPathOf`);
+- the bundle check covers default imports too;
+- a save answered after the desk moved to another day or branch dropped what had been done there since. It
+  is now only said, and a refusal of it marks nothing;
+- the rows from before a save could be drawn for a moment after its answer;
+- a late «name taken» marked another form, and a late answer closed the types' form (`useOwnForm`).
+
 ## 12. As built
 
 What the text above left open, and how the code fills it. No rule changed.

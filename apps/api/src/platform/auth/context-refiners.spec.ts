@@ -69,18 +69,10 @@ describe('refineAuthContext', () => {
       api('/atm/crew-board/context'),
       api('/ATM/Crew-Board'),
       `${env.BASE_PATH}/api/v1//atm//crew-board`,
-      `${api('/atm/crew-board')}#x`,
-      `http://host.test${api('/atm/crew-board')}`,
     ]) {
       expect(await refineAuthContext(ctx, path), path).toBe(ctx);
     }
-    for (const path of [
-      api('/atm/machines'),
-      api('/atm/crew-boards'),
-      api('/atm'),
-      `${api('/atm/machines')}#/atm/crew-board`,
-      `http://host.test${api('/atm/machines')}`,
-    ]) {
+    for (const path of [api('/atm/machines'), api('/atm/crew-boards'), api('/atm')]) {
       expect((await refineAuthContext(ctx, path)).branchId, path).toBe('mohandessin');
     }
   });

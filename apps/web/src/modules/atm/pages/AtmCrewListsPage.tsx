@@ -117,8 +117,8 @@ export const AtmCrewListsPage = (): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state) => state.locale.locale);
   const [sp, setSp] = useSearchParams();
-  useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
   const tab = sp.get('tab') === 'types' ? 'types' : 'sectors';
+  useRememberedFilters([sp, setSp], REMEMBERED_FILTERS, '', tab);
 
   const query = useAtmCrewLists();
   const lists = query.data;
@@ -166,7 +166,7 @@ export const AtmCrewListsPage = (): JSX.Element => {
           role="tab"
           aria-selected={tab === key}
           data-crew-lists-tab={key}
-          onClick={() => setParam('tab', key === 'types' ? key : null)}
+          onClick={() => setParam('tab', key === 'sectors' ? null : key)}
           className={cn(
             'rounded-md px-3 py-1 text-xs font-medium',
             tab === key

@@ -62,11 +62,15 @@ if (offenders.length > 0) {
 const imported = new Map();
 for (const file of files) {
   const body = await readFile(join(DIST, file), 'utf8');
-  for (const [, names, from] of body.matchAll(
-    /^import (?:[\w$]+, )?\{([^}]*)\} from ["']([^"'./][^"']*)["'];?$/gmu,
+  for (const [, whole, names, from] of body.matchAll(
+    /^import (?:([\w$]+)(?:, )?)?(?:\{([^}]*)\})? from ["']([^"'./][^"']*)["'];?$/gmu,
   )) {
     const of = imported.get(from) ?? new Set();
-    for (const name of names.split(',')) of.add(name.trim().split(/\s+as\s+/u)[0]);
+    if (whole !== undefined) of.add('default');
+    for (const name of (names ?? '').split(',')) {
+      const own = name.trim().split(/\s+as\s+/u)[0];
+      if (own !== '') of.add(own);
+    }
     imported.set(from, of);
   }
 }

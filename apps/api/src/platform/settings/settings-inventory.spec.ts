@@ -106,17 +106,21 @@ describe('the settings inventory the screen renders', () => {
     // Sixty-six since 2 December: `auth.offline.pilotAccounts`, the test accounts that may use
     // offline mode while that switch is off (OM10 as built: no staging, so the phone QA runs in
     // production on the owner's own accounts).
+    //
+    // Sixty-seven since 22 December: `fleet.edit.fullEditBranchName`, the branch whose users edit
+    // «السيارات» and «السائقين» in full (any other branch user only the driver's licence date and
+    // picture).
     registerAll();
     const keys = listSettingDeclarations().map((declaration) => declaration.key);
-    expect(keys).toHaveLength(66);
-    expect(new Set(keys).size).toBe(66);
+    expect(keys).toHaveLength(67);
+    expect(new Set(keys).size).toBe(67);
   });
 
   it('declares exactly the keys the contracts name — no more, no fewer', () => {
     registerAll();
     const declared = listSettingDeclarations().map((d) => d.key).sort();
     const expected = Object.values(EXPECTED).flat().sort();
-    expect(expected).toHaveLength(66);
+    expect(expected).toHaveLength(67);
     expect(declared).toEqual(expected);
   });
 

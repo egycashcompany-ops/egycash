@@ -24,6 +24,7 @@ import { LICENCE_STATE_KEY } from '../components/VehicleStatusBadge';
 import { useAppSelector } from '../../../store';
 import { Can, useCan } from '../../../platform/rbac/Can';
 import { useCanOrgWide } from '../lib/use-reader-branches';
+import { useFleetFullEdit } from '../lib/use-fleet-full-edit';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { Button } from '../../../shared/ui/Button';
 import { Dialog } from '../../../shared/ui/Dialog';
@@ -107,6 +108,7 @@ export const DriverProfilePage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
   const orgWide = useCanOrgWide();
+  const fullEdit = useFleetFullEdit();
   // «ينتهي قريبًا» inside the drivers' warning days of «إعدادات الحركة» (audit D29) — the days the
   // drivers list and the dashboard's «رخص تنتهي خلال N يومًا» count with.
   const licenceWarnDays = useLicenceWarnDays().driver;
@@ -485,7 +487,9 @@ export const DriverProfilePage = (): JSX.Element => {
               <BoardIcon d={PROFILE_ICON.printer} className="h-4 w-4 text-slate-400" />
               {t('fleet.drivers.profile.print')}
             </button>
-            <Can permission="fleetDriver.manage">
+            {/* A full writer's only (owner, 2026-12-22): a branch user outside the full-edit
+                branch changes the licence date and picture from the list, and nothing else. */}
+            {fullEdit('fleetDriver.manage') === true && (
               <button
                 type="button"
                 data-driver-edit="true"
@@ -495,7 +499,7 @@ export const DriverProfilePage = (): JSX.Element => {
                 <EditIcon className="h-4 w-4 text-brand-500 transition-colors group-hover:text-brand-400" />
                 {t('fleet.drivers.edit')}
               </button>
-            </Can>
+            )}
           </div>
         </header>
 

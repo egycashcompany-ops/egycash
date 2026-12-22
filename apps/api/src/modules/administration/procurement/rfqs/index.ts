@@ -1,0 +1,6 @@
+// What the RFQ answers to the features it reads registers as this index loads, with the manifest
+// (design §3.6): the item's unit lock, and the purchase request's citations.
+import './rfq-citations';
+import './rfq-item-lock';
+
+export { buildAdministrationRfqsRouter } from './rfq.routes';

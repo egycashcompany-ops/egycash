@@ -27,6 +27,14 @@ export const authContext = (req: Request): AuthContext => {
   return ctx;
 };
 
+/**
+ * The path this request was ROUTED by — Express's own reading of it, the query off. Never the address
+ * as written (`originalUrl`): a hand-made one can name the host, carry a fragment or a backslash, and
+ * be routed all the same — while a rule matched on the address as written would not see it.
+ */
+export const routedPathOf = (req: Pick<Request, 'baseUrl' | 'path'>): string =>
+  `${req.baseUrl}${req.path}`.replace(/(.)\/+$/, '$1');
+
 export const authenticate: RequestHandler = (
   req: Request,
   _res: Response,
@@ -48,7 +56,7 @@ export const authenticate: RequestHandler = (
         typeof active === 'string' ? active : undefined,
         touchedBranches(built.reach),
       );
-      const path = req.originalUrl.split('?')[0] ?? '';
+      const path = routedPathOf(req);
       // A module's own reading of the caller on its own routes (context-refiners.ts) — after the
       // switcher, so it sees the branch the caller chose. Every other route gets `built` as is.
       const ctx = await refineAuthContext(built, path);
@@ -79,9 +87,7 @@ export const authenticate: RequestHandler = (
         void auditService.record({
           entityRef: { moduleId: 'platform', entityType: 'user', entityId: ctx.userId },
           action: 'permissionDenied',
-          changes: [
-            { field: 'externalSurface', old: null, new: `${req.method} ${path}` },
-          ],
+          changes: [{ field: 'externalSurface', old: null, new: `${req.method} ${path}` }],
         });
         next(new ForbiddenError());
         return;

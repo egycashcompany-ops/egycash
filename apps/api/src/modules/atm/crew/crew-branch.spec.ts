@@ -1,20 +1,20 @@
 // The ATM crew board's branch (docs/12-planning/atm-crew-board.md §8.5, App. B.6, R-2, DA-2, DA-23):
 //   · «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية» — the branches a caller may read are
-//     decided here from his grants (`own` reads nothing), a linked source offered as its target
-//     only; a sent source id resolves to its target BEFORE the reach check;
-//   · plan = the shared write rule `keyReachesBranch(ctx, 'atmCrew.plan', b)` on the resolved branch:
+//     decided here from his grants (`own` reads nothing);
+//   · ATM's branch links are not read: a branch linked to another has its own board (CL-1);
+//   · plan = the shared write rule `keyReachesBranch(ctx, 'atmCrew.plan', b)`:
 //     a department-scoped planner placed in A, and a delegate holding department copies in A, are
 //     refused A (a copy is not the whole branch), unlike the CIT board's compatibility rule.
-// `branchService.options()` and the stored links are mocked; the rest of atm-context.ts is real.
+// `branchService.options()` is mocked.
 // Every id is invented.
 import { type OrgUnitOptionDto } from '@ecms/contracts';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ForbiddenError, ValidationError } from '../../../shared/errors';
 import { type AuthContext, type UnitReach } from '../../../shared/types';
 
 const A = '64f100000000000000000001';
 const B = '64f100000000000000000002';
-const L = '64f100000000000000000003'; // works as A
+const L = '64f100000000000000000003'; // linked to A on the machines' pages
 const DEPT_A = '64f1000000000000000000d1';
 
 const branch = (id: string, code: string): OrgUnitOptionDto => ({
@@ -29,12 +29,6 @@ vi.mock('../../../platform/organization', () => ({
   branchService: {
     options: vi.fn(async () => [branch(A, '01'), branch(B, '02'), branch(L, '03')]),
   },
-}));
-
-const links = vi.hoisted(() => ({ map: new Map<string, string>() }));
-vi.mock('../shared/atm-context', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  loadAtmBranchLinks: vi.fn(async () => links.map),
 }));
 
 const {
@@ -66,14 +60,10 @@ const reach = (over: Partial<UnitReach>): UnitReach => ({
   ...over,
 });
 
-beforeEach(() => {
-  links.map = new Map([[L, A]]);
-});
-
 describe('atmCrewReadableBranches — App. B.6', () => {
-  it('reads every active branch at organization scope, a linked source as its target only', async () => {
+  it('reads every active branch at organization scope, a linked one among them (CL-1)', async () => {
     const ctx = context({ branchId: null, permissions: { [VIEW]: 'organization' } });
-    expect(await atmCrewReadableBranches(ctx)).toEqual([A, B]);
+    expect(await atmCrewReadableBranches(ctx)).toEqual([A, B, L]);
   });
 
   it('follows the top bar for an organization-wide reader', async () => {
@@ -107,15 +97,21 @@ describe('atmCrewReadableBranches — App. B.6', () => {
   });
 });
 
-describe('requireAtmCrewReadable — the branch resolved through the links, then the reach', () => {
-  it('answers the branch, and a sent source id as its target', async () => {
+describe('requireAtmCrewReadable — the reach', () => {
+  it('answers the branch named, a linked one as itself', async () => {
     const ctx = context({ permissions: { [VIEW]: 'branch' } });
     expect((await requireAtmCrewReadable(ctx, A, 'query.branchId')).branchId).toBe(A);
-    const resolved = await requireAtmCrewReadable(ctx, L, 'query.branchId');
-    expect(resolved.branchId).toBe(A);
-    expect(resolved.name).toEqual({ ar: 'فرع 01', en: 'Branch 01' });
+    const october = context({ branchId: L, permissions: { [VIEW]: 'branch' } });
+    const own = await requireAtmCrewReadable(october, L, 'query.branchId');
+    expect(own).toEqual({ branchId: L, name: { ar: 'فرع 03', en: 'Branch 03' } });
     // An id sent in capitals is the same branch.
-    expect((await requireAtmCrewReadable(ctx, L.toUpperCase(), 'query.branchId')).branchId).toBe(A);
+    expect(
+      (await requireAtmCrewReadable(october, L.toUpperCase(), 'query.branchId')).branchId,
+    ).toBe(L);
+    // The branch it is linked to is not his.
+    await expect(requireAtmCrewReadable(october, A, 'query.branchId')).rejects.toBeInstanceOf(
+      ValidationError,
+    );
   });
 
   it('refuses a branch outside the reach 400 OUT_OF_REACH, under the field it came in', async () => {
@@ -135,11 +131,12 @@ describe('requireAtmCrewReadable — the branch resolved through the links, then
   });
 });
 
-describe('the plan rule — keyReachesBranch on the resolved branch (R-2, DA-23)', () => {
-  it('plans a branch the key reaches whole, and its linked source resolved to it', async () => {
+describe('the plan rule — keyReachesBranch (R-2, DA-23)', () => {
+  it('plans a branch the key reaches whole, and never the one linked to it', async () => {
     const ctx = context({ permissions: { [VIEW]: 'branch', [PLAN]: 'branch' } });
     expect(atmCrewPlans(ctx, A)).toBe(true);
-    expect((await requireAtmCrewPlannable(ctx, L)).branchId).toBe(A);
+    expect((await requireAtmCrewPlannable(ctx, A)).branchId).toBe(A);
+    await expect(requireAtmCrewPlannable(ctx, L)).rejects.toBeInstanceOf(ValidationError);
   });
 
   it('refuses a department-scoped planner placed in A, with no reach list (403)', async () => {

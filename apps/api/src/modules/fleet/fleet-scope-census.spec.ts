@@ -10,6 +10,10 @@
 //     `authorize`, asking every key the route asks organization-wide (A2);
 //   · NO_BRANCH — data that has no branch (catalogs, makes, settings, supply contracts).
 //
+// Over CONFINED, one overlay: FULL_EDIT — the full writes on «السيارات» and «السائقين», which
+// answer only a full writer (organization-wide, or a grant reaching the full-edit branch): a
+// `fleetFullEditOnly` guard on the route's own key, after its `authorize` (owner, 2026-12-22).
+//
 // The routes are read off the REAL routers (`fleetModule.routes`, nested routers included), with
 // `authorize` / `authorizeAny` replaced by stand-ins that carry their keys and `asyncHandler` by a
 // wrapper that keeps the handler it wraps, so a route added tomorrow fails here until it is
@@ -21,12 +25,13 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Router } from 'express';
 import { describe, expect, it, vi } from 'vitest';
-import { FLEET_ORG_WIDE_SCREENS } from '@ecms/contracts';
+import { FLEET_FULL_EDIT_KEYS, FLEET_ORG_WIDE_SCREENS } from '@ecms/contracts';
 import type * as WebModule from '../../platform/web';
 
 type Gate = { keys: readonly string[]; any: boolean };
 type Fn = (...args: never[]) => unknown;
-type Tagged = Fn & { gate?: Gate; inner?: Fn; fleetOrgWide?: Gate };
+type FullEdit = { keys: readonly string[] };
+type Tagged = Fn & { gate?: Gate; inner?: Fn; fleetOrgWide?: Gate; fleetFullEdit?: FullEdit };
 
 vi.mock('../../platform/rbac', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -176,6 +181,8 @@ const CONFINED: Census = {
     "DRV · a write: 404 unless the driver's HR branch is in the write key's reach",
   'PATCH /fleet/drivers/:id':
     "DRV · a write: 404 unless the driver's HR branch is in the write key's reach",
+  'PATCH /fleet/drivers/employee/:employeeId/license-expiry':
+    "DRV · a write: 404 unless the driver's HR branch is in manage's reach, or in the narrow key's reach cut to the view reach",
   'PATCH /fleet/fuel-cards/:id':
     "CARD · a write: 404 unless its card's current car's branch is in the write key's reach",
   'PATCH /fleet/fuel-cards/:id/request':
@@ -208,6 +215,8 @@ const CONFINED: Census = {
     "DRV · a write: 404 unless the driver's HR branch is in the write key's reach",
   'POST /fleet/drivers/:id/license-image':
     "DRV · a write: 404 unless the driver's HR branch is in the write key's reach",
+  'POST /fleet/drivers/employee/:employeeId/license-image':
+    "DRV · a write: 404 unless the driver's HR branch is in manage's reach, or in the narrow key's reach cut to the view reach",
   'POST /fleet/fixed-roster':
     "CAR · a write: 404 unless its car's branch today is in the write key's reach",
   'POST /fleet/fuel-cards':
@@ -354,6 +363,8 @@ const NO_BRANCH: Census = {
     'NO_BRANCH · a supply contract delivers cars to any branch',
   'GET /fleet/catalog-items': 'NO_BRANCH · a catalog: the company-wide vocabulary',
   'GET /fleet/custody/paper-settings': "NO_BRANCH · the custody papers' print set-up",
+  'GET /fleet/edit-rights':
+    "NO_BRANCH · the caller's own full-edit rights, from his grants and one company setting: no record",
   'GET /fleet/license-expenses/settings': "NO_BRANCH · the licence memo's set-up",
   'GET /fleet/notices/settings/:template': "NO_BRANCH · a notice form's defaults",
   'GET /fleet/vehicle-contracts': 'NO_BRANCH · a supply contract delivers cars to any branch',
@@ -370,7 +381,7 @@ const NO_BRANCH: Census = {
     "NO_BRANCH · the reader's own default branch for a new car: no record",
   'PATCH /fleet/catalog-items/:id': 'NO_BRANCH · a catalog: the company-wide vocabulary',
   'PATCH /fleet/settings/values':
-    "NO_BRANCH · «إعدادات الحركة»'s company-wide values: the screen's own key, at any scope",
+    "NO_BRANCH · «إعدادات الحركة»'s company-wide values: the screen's own key, at any scope; the full-edit branch's name organization-wide only",
   'PATCH /fleet/vehicle-contracts/:id': 'NO_BRANCH · a supply contract delivers cars to any branch',
   'PATCH /fleet/vehicle-contracts/:id/deliveries/:deliveryId':
     'NO_BRANCH · a supply contract delivers cars to any branch',
@@ -391,6 +402,28 @@ const NO_BRANCH: Census = {
   'PUT /fleet/vehicle-types/order': 'NO_BRANCH · makes and their service rules: no branch',
 };
 
+// «عاوز ميعرفش يعدل على اى حاجه فى شاشة السيارات و يقدر يرفع صورة رخصه بس لسواق او يعدل تاريخ
+// انتهاء الرخصه» (owner, 2026-12-22). Every route here is ALSO in CONFINED: the guard adds to the
+// branch rule and replaces none of it.
+const FULL_EDIT_CAR =
+  'FULL · «السيارات»: a branch user outside the full-edit branch changes nothing on a car (owner, 2026-12-22)';
+const FULL_EDIT_DRIVER =
+  'FULL · «السائقين»: a branch user outside the full-edit branch changes a driver only through the two licence routes (owner, 2026-12-22)';
+
+const FULL_EDIT: Census = {
+  'DELETE /fleet/drivers/:id/license-image': FULL_EDIT_DRIVER,
+  'DELETE /fleet/vehicles/:id': FULL_EDIT_CAR,
+  'DELETE /fleet/vehicles/:id/license-image': FULL_EDIT_CAR,
+  'PATCH /fleet/drivers/:id': FULL_EDIT_DRIVER,
+  'PATCH /fleet/vehicles/:id': FULL_EDIT_CAR,
+  'POST /fleet/drivers': FULL_EDIT_DRIVER,
+  'POST /fleet/drivers/:id/license-image': FULL_EDIT_DRIVER,
+  'POST /fleet/vehicles': FULL_EDIT_CAR,
+  'POST /fleet/vehicles/:id/license-image': FULL_EDIT_CAR,
+  'POST /fleet/vehicles/:id/license-image/fix': FULL_EDIT_CAR,
+  'POST /fleet/vehicles/:id/status': FULL_EDIT_CAR,
+};
+
 // ── The router, as it is mounted ────────────────────────────────────────────────────────────────
 
 interface Layer {
@@ -407,6 +440,9 @@ interface MountedRoute {
   /** Where the org-wide guard sits among the route's handlers, and where the last gate does. */
   orgWideAt: number;
   lastGateAt: number;
+  fullEdit: FullEdit[];
+  /** Where the full-edit guard sits among the route's handlers. */
+  fullEditAt: number;
   handler: Fn | undefined;
 }
 
@@ -431,6 +467,7 @@ const routesOf = (prefix: string, router: Router | { stack: Layer[] }): MountedR
     const handles = route.stack.map((s) => s.handle);
     const gateAt = handles.flatMap((h, i) => (h.gate === undefined ? [] : [i]));
     const orgAt = handles.findIndex((h) => h.fleetOrgWide !== undefined);
+    const fullAt = handles.findIndex((h) => h.fleetFullEdit !== undefined);
     return [
       {
         route: `${method} ${normalise(`${prefix}${route.path}`)}`,
@@ -438,6 +475,8 @@ const routesOf = (prefix: string, router: Router | { stack: Layer[] }): MountedR
         orgWide: handles.flatMap((h) => (h.fleetOrgWide === undefined ? [] : [h.fleetOrgWide])),
         orgWideAt: orgAt,
         lastGateAt: gateAt.length === 0 ? -1 : (gateAt[gateAt.length - 1] ?? -1),
+        fullEdit: handles.flatMap((h) => (h.fleetFullEdit === undefined ? [] : [h.fleetFullEdit])),
+        fullEditAt: fullAt,
         handler: handles.map((h) => h.inner).find((inner) => inner !== undefined),
       },
     ];
@@ -451,8 +490,15 @@ const BY_ROUTE = new Map(MOUNTED.map((r) => [r.route, r]));
 /** Every helper `fleet-reach.ts` exports that narrows or checks by branch. */
 const REACH_HELPERS = Object.keys(reach).filter(
   (name) =>
-    !['fleetOrgWideOnly', 'fleetOrgWideOnlyAny', 'ODOMETER_OR_WORKSHOP_KEYS'].includes(name) &&
-    typeof (reach as Record<string, unknown>)[name] === 'function',
+    // `fleetGrantReaches` answers whether a grant covers the full-edit branch, and
+    // `fleetBranchesBoth` intersects two reaches already asked: neither asks a grant to confine.
+    ![
+      'fleetOrgWideOnly',
+      'fleetOrgWideOnlyAny',
+      'fleetGrantReaches',
+      'fleetBranchesBoth',
+      'ODOMETER_OR_WORKSHOP_KEYS',
+    ].includes(name) && typeof (reach as Record<string, unknown>)[name] === 'function',
 );
 // The transformed source calls an import as `(0,name)(…)`, the file text as
 // `name(…)` — both are a call.
@@ -517,6 +563,44 @@ const orgGuardFaults = (
 const strayGuards = (routes: readonly MountedRoute[], orgOnly: Census): string[] =>
   routes.filter((r) => !(r.route in orgOnly) && r.orgWide.length > 0).map((r) => r.route);
 
+/** What is wrong with a FULL_EDIT route's guard: one, on the route's one key, after `authorize`. */
+const fullEditFaults = (
+  mounted: Pick<MountedRoute, 'gates' | 'fullEdit' | 'fullEditAt' | 'lastGateAt'>,
+): string[] => {
+  if (mounted.gates.length === 0) return ['the route has no `authorize`'];
+  if (mounted.fullEdit.length !== 1)
+    return [`${mounted.fullEdit.length} full-edit guards, not one`];
+  const faults: string[] = [];
+  const keys = mounted.gates.flatMap((gate) => gate.keys);
+  const [guard] = mounted.fullEdit;
+  if (keys.length !== 1 || guard?.keys.join() !== keys.join())
+    faults.push('the guard does not ask the one key the route asks');
+  if (mounted.fullEditAt <= mounted.lastGateAt)
+    faults.push('the guard sits before `authorize` (or instead of it)');
+  return faults;
+};
+
+/** Routes outside FULL_EDIT that carry the full-edit guard all the same. */
+const strayFullEdit = (routes: readonly MountedRoute[], fullEdit: Census): string[] =>
+  routes.filter((r) => !(r.route in fullEdit) && r.fullEdit.length > 0).map((r) => r.route);
+
+/**
+ * The routes that MUST be in FULL_EDIT, read off the routers: every route gated by one key of
+ * `FLEET_FULL_EDIT_KEYS` alone (`authorize`, not `authorizeAny`). A new car or driver write fails
+ * until it is listed. The go-live log (`authorizeAny`, ORG_ONLY) and the two narrow licence routes
+ * (`authorizeAny` with their own keys) are not such routes.
+ */
+const fullEditRoutes = (routes: readonly MountedRoute[]): string[] =>
+  routes
+    .filter(
+      (r) =>
+        r.gates.length === 1 &&
+        r.gates[0]?.any === false &&
+        (FLEET_FULL_EDIT_KEYS as readonly string[]).includes(r.gates[0].keys[0] ?? ''),
+    )
+    .map((r) => r.route)
+    .sort();
+
 /** What is wrong with a CONFINED handler, read off its source and its file's text. */
 const confinementFaults = (source: string, fileText: string, gates: readonly Gate[]): string[] => {
   const faults: string[] = [];
@@ -533,6 +617,10 @@ const BRANCH_RULE_HOLDER = /(\.controller|\.routes|dashboard\/[\w-]+)\.ts$/;
 const callsScopeSelector = (file: string, text: string): boolean =>
   BRANCH_RULE_HOLDER.test(file) && /\bscopeSelector\)?\(/.test(text);
 
+/** A file authorizer asks the full-edit rule for a write — the car's and the driver's (D6). */
+const authorizerAsksFullEdit = (source: string): boolean =>
+  /\bfleetEditsFullyNow\)?\(/.test(source);
+
 /** A file authorizer asks a branch helper — itself, or the one local helper it hands over to. */
 const BRANCH_ASK =
   /\b(canReadCar|canWriteCar|canReadDriver|canWriteDriver|canReadCard|canWriteCard|fleetScope)\)?\(/;
@@ -545,8 +633,8 @@ const LISTS: readonly Census[] = [CONFINED, ORG_ONLY, NO_BRANCH];
 const ROUTES = MOUNTED.map((r) => r.route);
 
 describe('the Fleet route census — every route in exactly one list, each with a reason', () => {
-  it('reads the real routers (190 routes, nested ones included)', () => {
-    expect(MOUNTED.length).toBe(190);
+  it('reads the real routers (193 routes, nested ones included)', () => {
+    expect(MOUNTED.length).toBe(193);
     expect(BY_ROUTE.size, 'no route is mounted twice').toBe(MOUNTED.length);
     expect(BY_ROUTE.has('GET /fleet/fuel-cards/number-repair'), 'a nested router is walked').toBe(
       true,
@@ -570,8 +658,62 @@ describe('the Fleet route census — every route in exactly one list, each with 
     }
   });
 
-  it('counts 110 confined, 48 organization-wide only, 32 with no branch', () => {
-    expect(LISTS.map((list) => Object.keys(list).length)).toEqual([110, 48, 32]);
+  it('counts 112 confined, 48 organization-wide only, 33 with no branch', () => {
+    expect(LISTS.map((list) => Object.keys(list).length)).toEqual([112, 48, 33]);
+  });
+});
+
+describe('FULL_EDIT — a full write on «السيارات» or «السائقين» answers a full writer only', () => {
+  it('lists exactly the routes gated by one full-edit key — a new car or driver write fails here', () => {
+    expect(Object.keys(FULL_EDIT).sort()).toEqual(fullEditRoutes(MOUNTED));
+    expect(Object.keys(FULL_EDIT)).toHaveLength(11);
+  });
+
+  it('is an overlay: every route is also CONFINED', () => {
+    expect(Object.keys(FULL_EDIT).filter((route) => !(route in CONFINED))).toEqual([]);
+  });
+
+  it('gives every route a reason', () => {
+    for (const [route, why] of Object.entries(FULL_EDIT))
+      expect(why.length, route).toBeGreaterThan(20);
+  });
+
+  it.each(Object.keys(FULL_EDIT))(
+    '%s carries the full-edit guard on its own key, after `authorize`',
+    (route) => {
+      const mounted = BY_ROUTE.get(route);
+      expect(mounted, route).toBeDefined();
+      if (mounted !== undefined) expect(fullEditFaults(mounted)).toEqual([]);
+    },
+  );
+
+  it('no other route carries it — the two licence routes are open to a restricted writer', () => {
+    expect(strayFullEdit(MOUNTED, FULL_EDIT)).toEqual([]);
+    for (const route of [
+      'PATCH /fleet/drivers/employee/:employeeId/license-expiry',
+      'POST /fleet/drivers/employee/:employeeId/license-image',
+    ]) {
+      expect(BY_ROUTE.get(route)?.gates, route).toEqual([
+        {
+          keys: [
+            route.includes('expiry')
+              ? 'fleetDriver.editLicenseExpiry'
+              : 'fleetDriver.uploadLicenseImage',
+            'fleetDriver.manage',
+          ],
+          any: true,
+        },
+      ]);
+    }
+  });
+
+  it('the car and driver file authorizers ask it for a write, so the platform file routes do too', () => {
+    const authorizers = fleetModule.fileEntityAuthorizers ?? [];
+    const asks = authorizers
+      .filter((a) => authorizerAsksFullEdit(a.authorize.toString()))
+      .map((a) => a.entityType)
+      .sort();
+    expect(asks).toEqual(['driverProfile', 'vehicle']);
   });
 });
 
@@ -725,6 +867,17 @@ describe('the census has teeth — each check refuses a counter-example', () => 
     ]);
   });
 
+  it('a handler that only intersects two reaches, or asks only a grant’s cover, is refused', () => {
+    for (const line of [
+      `const reach = (0,fleetBranchesBoth)('all', ['b1']); // 'fleetNotice.view'`,
+      `const full = (0,fleetGrantReaches)(ctx, 'fleetNotice.view', 'b1');`,
+    ]) {
+      expect(confinementFaults(synthetic(`${ctxLine}\n${line}`), '', noticeGates), line).toEqual([
+        'it asks no fleet-reach helper, directly or through a local wrapper',
+      ]);
+    }
+  });
+
   it('a handler that asks the helper for another screen’s key is refused', () => {
     const source = synthetic(
       `${ctxLine}\nconst reach = (0,fleetReadBranches)(ctx, 'fleetDriver.view');`,
@@ -766,6 +919,46 @@ describe('the census has teeth — each check refuses a counter-example', () => 
       'the guard sits before `authorize` (or instead of it)',
     ]);
     expect(orgGuardFaults({ ...real, gates: [] })).toEqual(['the route has no `authorize`']);
+  });
+
+  it('a full-edit guard taken away, doubled, put first or on another key is refused', () => {
+    const route = 'PATCH /fleet/vehicles/:id';
+    const real = BY_ROUTE.get(route);
+    expect(real, route).toBeDefined();
+    if (real === undefined) return;
+    expect(fullEditFaults(real)).toEqual([]);
+    const [guard] = real.fullEdit;
+    if (guard === undefined) return;
+    expect(fullEditFaults({ ...real, fullEdit: [] })).toEqual(['0 full-edit guards, not one']);
+    expect(fullEditFaults({ ...real, fullEdit: [guard, guard] })).toEqual([
+      '2 full-edit guards, not one',
+    ]);
+    expect(fullEditFaults({ ...real, fullEdit: [{ keys: ['fleetVehicle.delete'] }] })).toEqual([
+      'the guard does not ask the one key the route asks',
+    ]);
+    expect(fullEditFaults({ ...real, fullEditAt: real.lastGateAt - 1 })).toEqual([
+      'the guard sits before `authorize` (or instead of it)',
+    ]);
+    expect(fullEditFaults({ ...real, gates: [] })).toEqual(['the route has no `authorize`']);
+  });
+
+  it('a full-edit guard on a route outside FULL_EDIT is a stray; a car write left out is missed', () => {
+    const notices = BY_ROUTE.get(NOTICES);
+    if (notices === undefined) throw new Error(NOTICES);
+    const guarded = { ...notices, fullEdit: [{ keys: ['fleetNotice.view'] }] };
+    expect(
+      strayFullEdit([...MOUNTED.filter((r) => r.route !== NOTICES), guarded], FULL_EDIT),
+    ).toEqual([NOTICES]);
+    // A new car write on `fleetVehicle.edit` is required in the list as soon as it is mounted.
+    const added = {
+      ...notices,
+      route: 'POST /fleet/vehicles/:id/plate',
+      gates: [{ keys: ['fleetVehicle.edit'], any: false }],
+    };
+    expect(fullEditRoutes([...MOUNTED, added])).toContain('POST /fleet/vehicles/:id/plate');
+    expect(
+      authorizerAsksFullEdit('async (ctx) => (0,hasPermission)(ctx, "fleetVehicle.edit")'),
+    ).toBe(false);
   });
 
   it('a guard on a route outside ORG_ONLY is a stray', () => {

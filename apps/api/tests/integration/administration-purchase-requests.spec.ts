@@ -4285,6 +4285,8 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
             unitName: unitA.name,
             notes: 'مقاس A4',
             sourceableQty: 5,
+            // No RFQ cites it; the hint with one is the RFQ suite's (P3.2).
+            rfqs: [],
           },
         ],
       });

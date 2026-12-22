@@ -335,6 +335,13 @@ beforeAll(async () => {
   };
   branchAId = await mkBranch('90', 'فرع أ', 'Branch A');
   branchBId = await mkBranch('91', 'فرع ب', 'Branch B');
+  // The branch operator below writes cars and drivers in branch A, so A is the full-edit branch
+  // here: a branch user outside it may change no car (owner, 2026-12-22; fleet-home-branch-edit).
+  await settingsService.set(ctx, {
+    key: FleetSettingKeys.FullEditBranchName,
+    scope: 'organization',
+    value: 'فرع أ',
+  });
 
   // Direct registration verifies the department belongs to the branch and the title is active,
   // so the drivers this suite hires need REAL org rows, not fabricated ids.

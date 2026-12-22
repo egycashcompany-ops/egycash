@@ -77,16 +77,16 @@ export const parseAdministrationMasterCode = (
 // for the whole company, restarted each year, gap-free, never reused. The year is the Cairo
 // calendar year of the act's business date (OD-57 A), which the server works out once from the
 // act's instant; the formatter takes it as given, so a screen and the server print one number
-// one way. More kinds join with their phases (the RFQ in P3, the PO in P4 …), each with its
-// prefix.
+// one way. More kinds join with their phases (the PO in P4 …), each with its prefix.
 
-/** Each document that takes a yearly number: the purchase request (P2). */
-export const ADMINISTRATION_DOCUMENT_KINDS = ['purchaseRequest'] as const;
+/** Each document that takes a yearly number: the purchase request (P2) and the RFQ (P3). */
+export const ADMINISTRATION_DOCUMENT_KINDS = ['purchaseRequest', 'rfq'] as const;
 export type AdministrationDocumentKind = (typeof ADMINISTRATION_DOCUMENT_KINDS)[number];
 
 /** Each document's prefix: one per kind, and a kind without one does not compile. */
 export const ADMINISTRATION_DOCUMENT_PREFIXES = {
   purchaseRequest: 'PR',
+  rfq: 'RFQ',
 } as const satisfies Record<AdministrationDocumentKind, string>;
 
 /**
@@ -244,9 +244,10 @@ export interface AdministrationAvailableActionDto {
 /**
  * Why an item's base unit may not change now (`ADMINISTRATION_ITEM_UNIT_LOCKED`'s detail `code`,
  * design §2.3.4): a document line names the item in that unit. A purchase request's line from
- * P2.2; the receipt, issue and count lines join with their phases, each as its checker registers.
+ * P2.2 and an RFQ's from P3.2; the receipt, issue and count lines join with their phases, each as
+ * its checker registers.
  */
-export const ADMINISTRATION_ITEM_UNIT_LOCKS = ['purchaseRequestLine'] as const;
+export const ADMINISTRATION_ITEM_UNIT_LOCKS = ['purchaseRequestLine', 'rfqLine'] as const;
 export type AdministrationItemUnitLock = (typeof ADMINISTRATION_ITEM_UNIT_LOCKS)[number];
 
 // ── Approvals — what every approval document shares (design §5.2; P2.3) ────

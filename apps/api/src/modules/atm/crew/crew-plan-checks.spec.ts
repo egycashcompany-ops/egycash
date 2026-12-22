@@ -145,7 +145,7 @@ describe('step 4 — the vans newly placed (ATM_CREW_VEHICLE_REFUSED)', () => {
       ],
     ]),
     atmOperationIds: new Set([ATM_OP]),
-    filedAs: new Set([A, L]),
+    branchId: A,
     onRoster: new Set(['64f4000000000000000000a6']),
     inWorkshop: new Set(['64f4000000000000000000a5', '64f4000000000000000000a6']),
   };
@@ -173,7 +173,7 @@ describe('step 4 — the vans newly placed (ATM_CREW_VEHICLE_REFUSED)', () => {
     ]);
   });
 
-  it('takes a linked source’s van, and a roster van the workshop holds (the CIT rule)', () => {
+  it('refuses the van of a branch ATM links to this one (CL-1); takes a roster van the workshop holds (the CIT rule)', () => {
     expect(
       vanRefusalDetails(
         [
@@ -182,7 +182,7 @@ describe('step 4 — the vans newly placed (ATM_CREW_VEHICLE_REFUSED)', () => {
         ],
         facts,
       ),
-    ).toEqual([]);
+    ).toEqual([{ field: 'body.rows.0.vehicleId', code: 'OTHER_BRANCH', message: 'ATM-T04' }]);
   });
 });
 

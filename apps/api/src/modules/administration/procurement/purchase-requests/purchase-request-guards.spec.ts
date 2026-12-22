@@ -7,7 +7,8 @@
 // P2.4 adds the chain's write — the decision's append and the return's — held to the version, the
 // pending set and the round as read, its status the service's, and spec 11's pairs; P2.5 adds the
 // cancel — a draft's through the draft's versioned update, one past draft through its own write,
-// held to the version, the cancellable set and nothing ordered — and its order of checks.
+// held to the version, the cancellable set and nothing ordered — and its order of checks. P3.2 adds
+// the RFQs that still hold an approved request, the last of those checks.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -286,6 +287,8 @@ describe('spec 10: every write is version-checked or status-filtered', () => {
       'assertCurrentVersion(before, input.version)',
       'cancelRuleRefusal(',
       'cancelProblem(before.lines)',
+      // P3.2: an approved request an RFQ still holds, asked last — it reads another collection.
+      'citedRefusal(',
       'repository.ensureCollection()',
       'this.cancelDraft(',
       'repository.cancelWrite(',

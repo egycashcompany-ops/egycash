@@ -8,10 +8,7 @@
 // mismatch is 409 `ATM_CREW_PLAN_STALE` and writes nothing. An absent document is version 0; the
 // first save of a day creates it with version 1, and a second "first save" meets `ux_branch_date`.
 //
-// Only the BOARD branch's head is read and moved: a head filed under a linked source before its
-// link is ignored (its rows are read through `filedAs`, and the board's version is the target's).
-// A link change moves no head, so the save also checks `filedAs` (§8.7 step 1). Holds no fact, so
-// it is not audited.
+// Holds no fact, so it is not audited.
 import { Schema, model, type Types } from 'mongoose';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shared/base/base.model';
 

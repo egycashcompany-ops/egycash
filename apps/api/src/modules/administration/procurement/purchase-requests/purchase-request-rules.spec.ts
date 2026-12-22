@@ -8,11 +8,13 @@
 // and the stuck audience they choose. P2.5: the cancel table of §7.4 — who may end a request at
 // each status, "before a decision" for the requester's withdrawal, the reason where a row needs
 // one, and the order those refusals come in — and the record's cancel and withdrawal agreeing
-// with what the route allows.
+// with what the route allows. P3.2: the RFQs that still hold a request, each named in the refusal of
+// its cancel.
 import {
   ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
   ErrorCodes,
   type AdministrationPurchaseRequestStatus,
+  type AdministrationRfqStatus,
 } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../../shared/errors';
@@ -22,6 +24,7 @@ import {
   cancelAuthorityRefusal,
   cancelRowOf,
   cancelRuleRefusal,
+  citedRefusal,
   cutsRefusal,
   foldCuts,
   inPairA1,
@@ -56,75 +59,25 @@ const answer = (refusal: AppError | null) =>
       };
 
 describe('who may raise a request (OD-16 A; P2 plan §4.2)', () => {
-  const employee = (
-    over: Partial<{ status: 'active' | 'exited'; branchId: string | null }> = {},
-  ) => ({
-    status: 'active' as const,
-    branchId: BRANCH,
-    ...over,
-  });
-
-  it('an employee placed in their department copy’s branch raises one', () => {
-    expect(
-      requesterRefusal({ employee: employee(), department: { branchId: BRANCH, open: true } }),
-    ).toBeNull();
-  });
-
-  it('a login that names no employee: 422, requester · noEmployee', () => {
-    expect(answer(requesterRefusal({ employee: null, department: null }))).toEqual({
-      code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
-      status: 422,
-      details: ['requester:noEmployee'],
-    });
-  });
-
-  it('an employee with no branch, or no department: 422, requester · unplaced', () => {
-    for (const facts of [
-      { employee: employee({ branchId: null }), department: { branchId: BRANCH, open: true } },
-      { employee: employee(), department: null },
-    ]) {
-      expect(answer(requesterRefusal(facts))?.details).toEqual(['requester:unplaced']);
-    }
-  });
-
-  it('a closed copy, or a copy in a closed branch, is no department to file on: 422, requester · unplaced, before exited and placementMismatch (the owner’s answer of 2026-11-29)', () => {
-    for (const facts of [
-      { employee: employee(), department: { branchId: BRANCH, open: false } },
-      { employee: employee({ status: 'exited' }), department: { branchId: BRANCH, open: false } },
-      { employee: employee(), department: { branchId: OTHER_BRANCH, open: false } },
-    ]) {
-      expect(answer(requesterRefusal(facts))).toEqual({
+  // Which placement has which problem is the people's rule, shared with the RFQs since P3.2
+  // (`people/placement.spec.ts`); here, each problem in a request's own words.
+  it.each(['noEmployee', 'unplaced', 'placementMismatch'] as const)(
+    '%s: 422 TRANSITION_BLOCKED on the requester',
+    (problem) => {
+      expect(answer(requesterRefusal(problem))).toEqual({
         code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
         status: 422,
-        details: ['requester:unplaced'],
+        details: [`requester:${problem}`],
       });
-    }
-  });
+    },
+  );
 
   it('an employee who has left: 422 ADMINISTRATION_EMPLOYEE_EXITED, requester · exited', () => {
-    expect(
-      answer(
-        requesterRefusal({
-          employee: employee({ status: 'exited' }),
-          department: { branchId: BRANCH, open: true },
-        }),
-      ),
-    ).toEqual({
+    expect(answer(requesterRefusal('exited'))).toEqual({
       code: ErrorCodes.ADMINISTRATION_EMPLOYEE_EXITED,
       status: 422,
       details: ['requester:exited'],
     });
-  });
-
-  it('an employee whose branch is not their copy’s: 422, requester · placementMismatch', () => {
-    expect(
-      answer(
-        requesterRefusal({
-          employee: employee(),
-          department: { branchId: OTHER_BRANCH, open: true },
-        }),
-      )?.details,
-    ).toEqual(['requester:placementMismatch']);
   });
 });
 
@@ -782,5 +735,43 @@ describe('who hears of a request nobody can decide (PRQ-2 (b); P2 plan §8.6)', 
         scope: 'organization',
       });
     }
+  });
+});
+
+describe('the RFQs that hold an approved request (OD-28.3; P3 plan §7.8)', () => {
+  const cited = (rfqId: string, status: AdministrationRfqStatus, number: string | null = null) => ({
+    rfqId,
+    status,
+    number,
+  });
+
+  it('names each once, by its number or as a draft: 422 TRANSITION_BLOCKED, rfqs.<id> · cited', () => {
+    const refusal = citedRefusal([
+      cited('r1', 'draft'),
+      cited('r2', 'issued', 'RFQ-2026-000001'),
+      // A second line of the same RFQ cites the request too.
+      cited('r2', 'issued', 'RFQ-2026-000001'),
+      cited('r3', 'evaluating', 'RFQ-2026-000002'),
+    ]);
+    expect(answer(refusal)).toEqual({
+      code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+      status: 422,
+      details: ['rfqs.r1:cited', 'rfqs.r2:cited', 'rfqs.r3:cited'],
+    });
+    expect(refusal?.details?.map((detail) => detail.message)).toEqual([
+      'draft',
+      'RFQ-2026-000001',
+      'RFQ-2026-000002',
+    ]);
+  });
+
+  it('an awarded or a cancelled one holds nothing, and neither does none', () => {
+    expect(citedRefusal([])).toBeNull();
+    expect(
+      citedRefusal([
+        cited('r1', 'awarded', 'RFQ-2026-000001'),
+        cited('r2', 'cancelled', 'RFQ-2026-000002'),
+      ]),
+    ).toBeNull();
   });
 });

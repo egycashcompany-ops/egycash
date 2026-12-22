@@ -3193,6 +3193,13 @@ export const FleetSettingKeys = {
    */
   DefaultBranchName: 'fleet.vehicle.defaultBranchName',
   /**
+   * The branch whose users edit «السيارات» and «السائقين» in full, BY NAME («المهندسين»), resolved
+   * against live branch data on every request. A user whose grant reaches it, or the whole company,
+   * edits in full; any other branch user edits no car, and on a driver only the licence date and
+   * picture (owner, 2026-12-22). A name that matches no active branch exempts nobody.
+   */
+  FullEditBranchName: 'fleet.edit.fullEditBranchName',
+  /**
    * THE SIGNATURE BLOCK every Fleet report is printed with — six lines, all admin-editable.
    *
    * A printed Fleet table is not a screenshot: it is a company document that goes up for signature

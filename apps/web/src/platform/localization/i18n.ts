@@ -19266,7 +19266,7 @@ const en: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'A new warehouse is filed under the top bar’s branch — choose that branch here, or change it in the top bar.',
   'administration.refusals.unitLocked':
-    'A purchase request line already names this item in this unit — keep the unit.',
+    'A purchase request or a request for quotation already names this item in this unit — keep the unit.',
   // The supplier register and record (P1b.W): the parties the company buys from, their contacts and
   // their papers (administration-module-design-integration.md §13.6 B, §11.4–§11.5).
   'administration.nav.suppliers': 'Suppliers',
@@ -19580,6 +19580,176 @@ const en: Record<string, string> = {
   'administration.home.awaitingDecision': 'Awaiting a decision within your reach',
   'administration.items.fields.stockTracked':
     'Kept in stock — a non-stock item is a service or a good no warehouse keeps',
+  // The requests for quotation (P3.W1): what still awaits sourcing, the register, the record with
+  // its acts' dialogs, the editor with its supplier picker and its lines dialog, and the printed
+  // request (administration-module-phase-3.md §6–§8, §10). `administration.paper.*` is the
+  // letterhead every paper of the department shares.
+  'administration.nav.rfqs': 'Requests for quotation',
+  'administration.home.cards.rfqs':
+    'What suppliers are asked to price, who was invited, and when their quotations are due.',
+  'administration.purchaseRequests.sourcing.title': 'Awaiting sourcing',
+  'administration.purchaseRequests.sourcing.empty':
+    'No approved request line in your reach is still to be bought.',
+  'administration.purchaseRequests.sourcing.stillToBuy': 'Still to buy',
+  'administration.purchaseRequests.sourcing.lineAwarded': 'This line was awarded',
+  'administration.purchaseRequests.sourcing.lineNotAwarded': 'This line was not awarded',
+  'administration.rfqs.create': 'Create a request for quotation',
+  'administration.rfqs.created': 'Draft saved',
+  'administration.rfqs.createdUnread': 'Your access does not open requests for quotation.',
+  'administration.rfqs.createFailed': 'Request for quotation not created',
+  'administration.rfqs.updated': 'Request for quotation saved',
+  'administration.rfqs.sourcesFull':
+    'A request for quotation takes at most 100 purchase request lines.',
+  'administration.rfqs.unnumbered': 'Draft',
+  'administration.rfqs.noNumber': 'No number',
+  'administration.rfqs.searchPlaceholder': 'Number or subject',
+  'administration.rfqs.empty.filtered': 'No requests for quotation match these filters.',
+  'administration.rfqs.empty.none': 'No requests for quotation yet.',
+  'administration.rfqs.empty.noneCreate':
+    'No requests for quotation yet — start one from “Awaiting sourcing”.',
+  'administration.rfqs.columns.number': 'Number',
+  'administration.rfqs.columns.status': 'Status',
+  'administration.rfqs.columns.subject': 'Subject',
+  'administration.rfqs.columns.branch': 'Branch',
+  'administration.rfqs.columns.responseDue': 'Response time',
+  'administration.rfqs.columns.lines': 'Lines',
+  'administration.rfqs.columns.suppliers': 'Invited suppliers',
+  'administration.rfqs.columns.created': 'Created',
+  'administration.rfqs.columns.issued': 'Issued',
+  'administration.rfqs.columns.citations': 'Requests for quotation',
+  'administration.rfqs.status.draft': 'Draft',
+  'administration.rfqs.status.issued': 'Issued',
+  'administration.rfqs.status.evaluating': 'Under evaluation',
+  'administration.rfqs.status.awarded': 'Awarded',
+  'administration.rfqs.status.cancelled': 'Cancelled',
+  'administration.rfqs.sections.request': 'Request for quotation',
+  'administration.rfqs.sections.lines': 'Lines',
+  'administration.rfqs.sections.suppliers': 'Invited suppliers',
+  'administration.rfqs.fields.subject': 'Subject',
+  'administration.rfqs.fields.branch': 'Branch',
+  'administration.rfqs.fields.responseDueAt': 'Response time',
+  'administration.rfqs.fields.notes': 'Notes',
+  'administration.rfqs.fields.createdAt': 'Created on',
+  'administration.rfqs.fields.createdBy': 'Created by',
+  'administration.rfqs.fields.issuedAt': 'Issued on',
+  'administration.rfqs.fields.issuedBy': 'Issued by',
+  'administration.rfqs.fields.biddingClosedAt': 'Bidding closed on',
+  'administration.rfqs.fields.biddingClosedBy': 'Closed by',
+  'administration.rfqs.fields.cancelledAt': 'Cancelled on',
+  'administration.rfqs.fields.cancelledBy': 'Cancelled by',
+  'administration.rfqs.fields.cancelReason': 'Reason for cancellation',
+  'administration.rfqs.lines.itemCode': 'Item code',
+  'administration.rfqs.lines.item': 'Item',
+  'administration.rfqs.lines.unit': 'Unit',
+  'administration.rfqs.lines.qty': 'Quantity',
+  'administration.rfqs.lines.notes': 'Notes',
+  'administration.rfqs.lines.sources': 'From purchase requests',
+  'administration.rfqs.noLines': 'This request for quotation has no lines yet.',
+  'administration.rfqs.noSuppliers': 'No supplier is invited yet.',
+  'administration.rfqs.acts.edit': 'Edit request for quotation',
+  'administration.rfqs.acts.issue': 'Issue request for quotation',
+  'administration.rfqs.acts.closeBidding': 'Close bidding',
+  'administration.rfqs.acts.cancel': 'Cancel request for quotation',
+  'administration.rfqs.reasons.outOfReach':
+    'Your permission for this act does not reach this request for quotation — its branch, or the branch chosen in the top bar.',
+  'administration.rfqs.reasons.beforeDue': 'Bidding can be closed once the response time has come.',
+  'administration.rfqs.dialogs.issue.title': 'Issue the request for quotation',
+  'administration.rfqs.dialogs.issue.confirm': 'Issue',
+  'administration.rfqs.dialogs.issue.body':
+    'The request for quotation takes its number and is issued to its invited suppliers ({{count}}); it cannot be edited after that.',
+  'administration.rfqs.dialogs.closeBidding.title': 'Close bidding',
+  'administration.rfqs.dialogs.closeBidding.body':
+    'No quotation can be added to this request for quotation once bidding is closed.',
+  'administration.rfqs.dialogs.cancel.title': 'Cancel the request for quotation',
+  'administration.rfqs.dialogs.cancel.body':
+    'A cancelled request for quotation stays listed, with its number if it has one, and cannot be reopened.',
+  'administration.rfqs.outcomes.issued': 'Request for quotation issued',
+  'administration.rfqs.outcomes.biddingClosed': 'Bidding closed',
+  'administration.rfqs.outcomes.cancelled': 'Request for quotation cancelled',
+  'administration.rfqs.outcomes.gone': 'You can no longer open this request for quotation.',
+  'administration.rfqs.editor.editTitle': 'Edit request for quotation',
+  'administration.rfqs.editor.cairoTime': 'Cairo time',
+  'administration.rfqs.editor.pastDue':
+    'This time has passed — the draft can be saved with it, but not issued until it is changed.',
+  'administration.rfqs.editor.halfTyped': 'Complete the date and the time, or clear the box.',
+  'administration.rfqs.editor.totalQty': 'Total quantity',
+  'administration.rfqs.editor.stillToBuy': 'Still to buy: {{qty}} {{unit}}',
+  'administration.rfqs.editor.sourceQty': 'Line {{n}} — quantity from {{number}}',
+  'administration.rfqs.editor.removeSource': 'Line {{n}} — remove {{number}}',
+  'administration.rfqs.editor.addLines': 'Add lines from purchase requests',
+  'administration.rfqs.editor.addNoAccess':
+    'Adding lines needs the right to view purchase requests.',
+  'administration.rfqs.editor.noLines':
+    'No lines yet — add them from the approved purchase requests.',
+  'administration.rfqs.editor.notEditable': 'This request for quotation cannot be edited now',
+  'administration.rfqs.editor.stale':
+    'This request for quotation was saved elsewhere after it was opened here — the form now shows it as it is, with your changes kept. Check them, then save again.',
+  'administration.rfqs.editor.staleUnread':
+    'This request for quotation was saved elsewhere after it was opened here, and it could not be read again — the form still shows it as it was opened, with your changes kept, and saving now would be refused again. Retry to read it again, or reload the page.',
+  'administration.rfqs.picking.confirm': 'Add the selected lines',
+  'administration.rfqs.picking.selected': 'Lines selected: {{count}}',
+  'administration.rfqs.picking.alreadyHere': 'Already on this request for quotation',
+  'administration.rfqs.suppliers.placeholder': 'Search suppliers by code or name',
+  'administration.rfqs.suppliers.noResults': 'No active supplier matches.',
+  'administration.rfqs.suppliers.noAccess': 'Inviting suppliers needs the right to view suppliers.',
+  'administration.rfqs.suppliers.clearPick': 'Clear the supplier',
+  'administration.rfqs.suppliers.invited': 'Invited',
+  'administration.rfqs.suppliers.full': 'At most 20 suppliers are invited.',
+  'administration.rfqs.refusals.requester.noEmployee':
+    'Your login is linked to no employee, so it cannot create a request for quotation — ask HR.',
+  'administration.rfqs.refusals.requester.exited':
+    'HR records you as having left the company, so you cannot create a request for quotation — ask HR.',
+  'administration.rfqs.refusals.branchOutOfReach':
+    'Your branch is outside the branch chosen in the top bar — choose it there, or all branches, to create a request for quotation.',
+  'administration.rfqs.refusals.notSourceable':
+    'The purchase request line can no longer be bought, or is out of your reach.',
+  'administration.rfqs.refusals.qtyTooLarge':
+    'The quantity is more than is still to buy on the purchase request line.',
+  'administration.rfqs.refusals.duplicateSource':
+    'This purchase request line is already on the request for quotation — keep it once.',
+  'administration.rfqs.refusals.mixedItems':
+    'A line holds one item only — take off what is for another item.',
+  'administration.rfqs.refusals.itemInactive':
+    'This item is retired, so a request for quotation cannot take it.',
+  'administration.rfqs.refusals.supplierInactive':
+    'Supplier {{name}} is retired — take it off the invited suppliers.',
+  'administration.rfqs.refusals.onItem': 'Item {{item}}: {{words}}',
+  'administration.rfqs.refusals.noLines': 'Add at least one line before issuing.',
+  'administration.rfqs.refusals.noSuppliers': 'Invite at least one supplier before issuing.',
+  'administration.rfqs.refusals.subjectMissing': 'Write the subject before issuing.',
+  'administration.rfqs.refusals.responseDueMissing': 'Set the response time before issuing.',
+  'administration.rfqs.refusals.responseDuePassed':
+    'The response time has passed — set one still to come.',
+  'administration.rfqs.refusals.paperNotAvailable':
+    'This paper cannot be printed as the request for quotation stands now.',
+  'administration.rfqs.refusals.notInvited':
+    'This supplier is no longer invited to this request for quotation.',
+  'administration.rfqs.refusals.stale':
+    'This request for quotation changed after it was opened — the page now shows it as it is. Check it, then try again.',
+  'administration.rfqs.refusals.moved':
+    'This request for quotation changed after it was opened and no longer allows this — the page now shows where it stands.',
+  'administration.paper.banner': 'Administrative Affairs',
+  'administration.paper.department.procurement': 'Procurement',
+  'administration.rfqs.paper.title': 'Request for quotation',
+  'administration.rfqs.paper.draft': 'Draft',
+  'administration.rfqs.paper.cancelled': 'Cancelled',
+  'administration.rfqs.paper.cancelledOn': 'Cancelled on',
+  'administration.rfqs.paper.to': 'To',
+  'administration.rfqs.paper.subject': 'Subject',
+  'administration.rfqs.paper.branch': 'Branch',
+  'administration.rfqs.paper.date': 'Date',
+  'administration.rfqs.paper.responseDueAt': 'Response time',
+  'administration.rfqs.paper.columns.n': 'No.',
+  'administration.rfqs.paper.columns.item': 'Item',
+  'administration.rfqs.paper.columns.unit': 'Unit',
+  'administration.rfqs.paper.columns.qty': 'Quantity',
+  'administration.rfqs.paper.columns.notes': 'Notes',
+  'administration.rfqs.paper.notes': 'Notes',
+  'administration.rfqs.paper.signature.name': 'Name',
+  'administration.rfqs.paper.signature.sign': 'Signature',
+  'administration.rfqs.paper.popupBlocked':
+    'The browser blocked the print window. Allow pop-ups for this site and try again.',
+  'administration.rfqs.paper.failed': 'The paper was not printed',
 
   // ── Compliance and Risks — «الملفات» (docs/12-planning/compliance-files-design.md) ──────────
   'compliance.module.title': 'Compliance and Risks',
@@ -38793,7 +38963,7 @@ const ar: Record<string, string> = {
   'administration.refusals.branchOutOfReach':
     'يُسجَّل المخزن الجديد تحت فرع الشريط العلوي — اختر ذلك الفرع هنا، أو غيِّره من الشريط العلوي.',
   'administration.refusals.unitLocked':
-    'يذكر بند في طلب شراء هذا الصنف بهذه الوحدة — أبقِ الوحدة كما هي.',
+    'يذكر بند في طلب شراء أو في طلب عروض أسعار هذا الصنف بهذه الوحدة — أبقِ الوحدة كما هي.',
   // سجل الموردين وصفحة المورد (P1b.W).
   'administration.nav.suppliers': 'الموردون',
   'administration.home.activeSuppliers': 'الموردون النشطون',
@@ -39099,6 +39269,168 @@ const ar: Record<string, string> = {
   'administration.home.awaitingDecision': 'طلبات بانتظار قرار ضمن نطاقك',
   'administration.items.fields.stockTracked':
     'صنف مخزني — الصنف غير المخزني خدمة أو سلعة لا يحتفظ بها مخزن',
+  // طلبات عروض الأسعار (P3.W1): ما ينتظر الشراء، والسجل، وصفحة طلب العروض وإجراءاته، والمحرر،
+  // واختيار الموردين وبنود طلبات الشراء، والورقة المطبوعة.
+  'administration.nav.rfqs': 'طلبات عروض الأسعار',
+  'administration.home.cards.rfqs':
+    'ما يُطلب من الموردين تسعيره، ومن دُعي منهم، وموعد استلام عروضهم.',
+  'administration.purchaseRequests.sourcing.title': 'بانتظار الشراء',
+  'administration.purchaseRequests.sourcing.empty': 'لا يوجد بند معتمد ضمن نطاقك بانتظار الشراء.',
+  'administration.purchaseRequests.sourcing.stillToBuy': 'المتبقي للشراء',
+  'administration.purchaseRequests.sourcing.lineAwarded': 'تمت ترسية هذا البند',
+  'administration.purchaseRequests.sourcing.lineNotAwarded': 'لم تتم ترسية هذا البند',
+  'administration.rfqs.create': 'إنشاء طلب عروض أسعار',
+  'administration.rfqs.created': 'حُفظت المسودة',
+  'administration.rfqs.createdUnread': 'لا تتيح لك صلاحيتك فتح طلبات عروض الأسعار.',
+  'administration.rfqs.createFailed': 'لم يُنشأ طلب عروض الأسعار',
+  'administration.rfqs.updated': 'حُفظ طلب العروض',
+  'administration.rfqs.sourcesFull':
+    'يتسع طلب عروض الأسعار لمئة بند من بنود طلبات الشراء على الأكثر.',
+  'administration.rfqs.unnumbered': 'مسودة',
+  'administration.rfqs.noNumber': 'بلا رقم',
+  'administration.rfqs.searchPlaceholder': 'الرقم أو الموضوع',
+  'administration.rfqs.empty.filtered': 'لا توجد طلبات عروض أسعار مطابقة لعوامل التصفية.',
+  'administration.rfqs.empty.none': 'لا توجد طلبات عروض أسعار بعد.',
+  'administration.rfqs.empty.noneCreate':
+    'لا توجد طلبات عروض أسعار بعد — ابدأ من «بانتظار الشراء».',
+  'administration.rfqs.columns.number': 'الرقم',
+  'administration.rfqs.columns.status': 'الحالة',
+  'administration.rfqs.columns.subject': 'الموضوع',
+  'administration.rfqs.columns.branch': 'الفرع',
+  'administration.rfqs.columns.responseDue': 'موعد استلام العروض',
+  'administration.rfqs.columns.lines': 'البنود',
+  'administration.rfqs.columns.suppliers': 'الموردون المدعوون',
+  'administration.rfqs.columns.created': 'تاريخ الإنشاء',
+  'administration.rfqs.columns.issued': 'تاريخ الإصدار',
+  'administration.rfqs.columns.citations': 'طلبات عروض الأسعار',
+  'administration.rfqs.status.draft': 'مسودة',
+  'administration.rfqs.status.issued': 'صادر',
+  'administration.rfqs.status.evaluating': 'قيد التقييم',
+  'administration.rfqs.status.awarded': 'تمت الترسية',
+  'administration.rfqs.status.cancelled': 'ملغى',
+  'administration.rfqs.sections.request': 'طلب العروض',
+  'administration.rfqs.sections.lines': 'البنود',
+  'administration.rfqs.sections.suppliers': 'الموردون المدعوون',
+  'administration.rfqs.fields.subject': 'الموضوع',
+  'administration.rfqs.fields.branch': 'الفرع',
+  'administration.rfqs.fields.responseDueAt': 'موعد استلام العروض',
+  'administration.rfqs.fields.notes': 'ملاحظات',
+  'administration.rfqs.fields.createdAt': 'تاريخ الإنشاء',
+  'administration.rfqs.fields.createdBy': 'أنشأه',
+  'administration.rfqs.fields.issuedAt': 'تاريخ الإصدار',
+  'administration.rfqs.fields.issuedBy': 'أصدره',
+  'administration.rfqs.fields.biddingClosedAt': 'تاريخ إغلاق باب تقديم العروض',
+  'administration.rfqs.fields.biddingClosedBy': 'أغلقه',
+  'administration.rfqs.fields.cancelledAt': 'تاريخ الإلغاء',
+  'administration.rfqs.fields.cancelledBy': 'ألغاه',
+  'administration.rfqs.fields.cancelReason': 'سبب الإلغاء',
+  'administration.rfqs.lines.itemCode': 'كود الصنف',
+  'administration.rfqs.lines.item': 'الصنف',
+  'administration.rfqs.lines.unit': 'الوحدة',
+  'administration.rfqs.lines.qty': 'الكمية',
+  'administration.rfqs.lines.notes': 'ملاحظات',
+  'administration.rfqs.lines.sources': 'من طلبات الشراء',
+  'administration.rfqs.noLines': 'لا توجد بنود في طلب العروض بعد.',
+  'administration.rfqs.noSuppliers': 'لم يُدعَ أي مورد بعد.',
+  'administration.rfqs.acts.edit': 'تعديل طلب العروض',
+  'administration.rfqs.acts.issue': 'إصدار طلب العروض',
+  'administration.rfqs.acts.closeBidding': 'إغلاق باب تقديم العروض',
+  'administration.rfqs.acts.cancel': 'إلغاء طلب العروض',
+  'administration.rfqs.reasons.outOfReach':
+    'لا تمتد صلاحيتك لهذا الإجراء إلى طلب العروض هذا — إلى فرعه، أو إلى الفرع المختار في الشريط العلوي.',
+  'administration.rfqs.reasons.beforeDue': 'لا يُغلق باب تقديم العروض قبل حلول موعد استلام العروض.',
+  'administration.rfqs.dialogs.issue.title': 'إصدار طلب العروض',
+  'administration.rfqs.dialogs.issue.confirm': 'إصدار',
+  'administration.rfqs.dialogs.issue.body':
+    'يأخذ طلب العروض رقمه ويصدر للموردين المدعوين ({{count}})، ولا يمكن تعديله بعد ذلك.',
+  'administration.rfqs.dialogs.closeBidding.title': 'إغلاق باب تقديم العروض',
+  'administration.rfqs.dialogs.closeBidding.body':
+    'لا يمكن إضافة أي عرض إلى طلب العروض بعد إغلاق باب تقديم العروض.',
+  'administration.rfqs.dialogs.cancel.title': 'إلغاء طلب العروض',
+  'administration.rfqs.dialogs.cancel.body':
+    'يبقى طلب العروض الملغى ظاهرًا في السجل برقمه إن كان له رقم، ولا يمكن إعادة فتحه.',
+  'administration.rfqs.outcomes.issued': 'صدر طلب العروض',
+  'administration.rfqs.outcomes.biddingClosed': 'أُغلق باب تقديم العروض',
+  'administration.rfqs.outcomes.cancelled': 'أُلغي طلب العروض',
+  'administration.rfqs.outcomes.gone': 'لم يعد بإمكانك فتح طلب العروض هذا.',
+  'administration.rfqs.editor.editTitle': 'تعديل طلب عروض الأسعار',
+  'administration.rfqs.editor.cairoTime': 'بتوقيت القاهرة',
+  'administration.rfqs.editor.pastDue':
+    'مضى هذا الموعد — يمكن حفظ المسودة به، ولا يمكن إصدارها قبل تغييره.',
+  'administration.rfqs.editor.halfTyped': 'أكمل التاريخ والوقت، أو امسح الخانة.',
+  'administration.rfqs.editor.totalQty': 'إجمالي الكمية',
+  'administration.rfqs.editor.stillToBuy': 'المتبقي للشراء: {{qty}} {{unit}}',
+  'administration.rfqs.editor.sourceQty': 'البند {{n}} — الكمية من {{number}}',
+  'administration.rfqs.editor.removeSource': 'البند {{n}} — إزالة {{number}}',
+  'administration.rfqs.editor.addLines': 'إضافة بنود من طلبات الشراء',
+  'administration.rfqs.editor.addNoAccess': 'تتطلب إضافة البنود صلاحية عرض طلبات الشراء.',
+  'administration.rfqs.editor.noLines': 'لا توجد بنود بعد — أضفها من طلبات الشراء المعتمدة.',
+  'administration.rfqs.editor.notEditable': 'لا يمكن تعديل طلب عروض الأسعار هذا الآن',
+  'administration.rfqs.editor.stale':
+    'حُفظ طلب العروض هذا في مكان آخر بعد فتحه هنا — يعرض النموذج الآن وضعه الحالي مع الإبقاء على تعديلاتك. راجعها ثم احفظ مجددًا.',
+  'administration.rfqs.editor.staleUnread':
+    'حُفظ طلب العروض هذا في مكان آخر بعد فتحه هنا، وتعذّرت قراءته من جديد — لا يزال النموذج يعرضه كما فُتح مع الإبقاء على تعديلاتك، وسيُرفض الحفظ الآن مرة أخرى. أعد المحاولة لقراءته من جديد، أو أعد تحميل الصفحة.',
+  'administration.rfqs.picking.confirm': 'إضافة البنود المحددة',
+  'administration.rfqs.picking.selected': 'عدد البنود المحددة: {{count}}',
+  'administration.rfqs.picking.alreadyHere': 'مدرج في طلب العروض هذا',
+  'administration.rfqs.suppliers.placeholder': 'ابحث عن مورد بالكود أو الاسم',
+  'administration.rfqs.suppliers.noResults': 'لا يوجد مورد نشط مطابق.',
+  'administration.rfqs.suppliers.noAccess': 'تتطلب دعوة الموردين صلاحية عرض الموردين.',
+  'administration.rfqs.suppliers.clearPick': 'إزالة المورد المختار',
+  'administration.rfqs.suppliers.invited': 'مدعو',
+  'administration.rfqs.suppliers.full': 'يُدعى عشرون موردًا على الأكثر.',
+  'administration.rfqs.refusals.requester.noEmployee':
+    'حسابك غير مرتبط بموظف، فلا يمكنه إنشاء طلب عروض أسعار — راجع الموارد البشرية.',
+  'administration.rfqs.refusals.requester.exited':
+    'تُسجّلك الموارد البشرية ضمن من تركوا العمل، فلا يمكنك إنشاء طلب عروض أسعار — راجع الموارد البشرية.',
+  'administration.rfqs.refusals.branchOutOfReach':
+    'فرعك خارج الفرع المختار في الشريط العلوي — اختره هناك أو اختر كل الفروع لإنشاء طلب عروض أسعار.',
+  'administration.rfqs.refusals.notSourceable':
+    'بند طلب الشراء لم يعد متاحًا للشراء، أو هو خارج نطاق صلاحيتك.',
+  'administration.rfqs.refusals.qtyTooLarge': 'الكمية أكبر من المتبقي للشراء في بند طلب الشراء.',
+  'administration.rfqs.refusals.duplicateSource':
+    'بند طلب الشراء هذا مدرج من قبل في طلب العروض — أبقِه مرة واحدة.',
+  'administration.rfqs.refusals.mixedItems':
+    'يضم البند الواحد صنفًا واحدًا فقط — احذف ما يخص صنفًا آخر.',
+  'administration.rfqs.refusals.itemInactive': 'هذا الصنف موقوف، فلا يُدرج في طلب عروض أسعار.',
+  'administration.rfqs.refusals.supplierInactive':
+    'المورد {{name}} موقوف — احذفه من الموردين المدعوين.',
+  'administration.rfqs.refusals.onItem': 'الصنف {{item}}: {{words}}',
+  'administration.rfqs.refusals.noLines': 'أضف بندًا واحدًا على الأقل قبل إصدار طلب العروض.',
+  'administration.rfqs.refusals.noSuppliers': 'أضف موردًا واحدًا على الأقل قبل إصدار طلب العروض.',
+  'administration.rfqs.refusals.subjectMissing': 'اكتب موضوع طلب العروض قبل إصداره.',
+  'administration.rfqs.refusals.responseDueMissing': 'حدد موعد استلام العروض قبل إصدار طلب العروض.',
+  'administration.rfqs.refusals.responseDuePassed': 'انقضى موعد استلام العروض — حدد موعدًا لاحقًا.',
+  'administration.rfqs.refusals.paperNotAvailable':
+    'لا يمكن طباعة هذه الورقة في الوضع الحالي لطلب العروض.',
+  'administration.rfqs.refusals.notInvited':
+    'لم يعد هذا المورد ضمن الموردين المدعوين إلى طلب العروض.',
+  'administration.rfqs.refusals.stale':
+    'تغيّر طلب العروض بعد فتحه — تعرض الصفحة الآن وضعه الحالي. راجعه ثم أعد المحاولة.',
+  'administration.rfqs.refusals.moved':
+    'تغيّر طلب العروض بعد فتحه ولم يعد يسمح بهذا الإجراء — تعرض الصفحة الآن حالته.',
+  'administration.paper.banner': 'الشئون الإدارية',
+  'administration.paper.department.procurement': 'المشتريات',
+  'administration.rfqs.paper.title': 'طلب عروض أسعار',
+  'administration.rfqs.paper.draft': 'مسودة',
+  'administration.rfqs.paper.cancelled': 'ملغى',
+  'administration.rfqs.paper.cancelledOn': 'تاريخ الإلغاء',
+  'administration.rfqs.paper.to': 'السادة /',
+  'administration.rfqs.paper.subject': 'الموضوع',
+  'administration.rfqs.paper.branch': 'الفرع',
+  'administration.rfqs.paper.date': 'التاريخ',
+  'administration.rfqs.paper.responseDueAt': 'موعد استلام العروض',
+  'administration.rfqs.paper.columns.n': 'م',
+  'administration.rfqs.paper.columns.item': 'الصنف',
+  'administration.rfqs.paper.columns.unit': 'الوحدة',
+  'administration.rfqs.paper.columns.qty': 'الكمية',
+  'administration.rfqs.paper.columns.notes': 'ملاحظات',
+  'administration.rfqs.paper.notes': 'ملاحظات',
+  'administration.rfqs.paper.signature.name': 'الاسم',
+  'administration.rfqs.paper.signature.sign': 'التوقيع',
+  'administration.rfqs.paper.popupBlocked':
+    'منع المتصفح نافذة الطباعة؛ اسمح بالنوافذ المنبثقة لهذا الموقع ثم أعد المحاولة.',
+  'administration.rfqs.paper.failed': 'لم تُطبع الورقة',
 
   // ── الالتزام والمخاطر — «الملفات» ────────────────────────────────────────────────────────
   'compliance.module.title': 'الالتزام والمخاطر',

@@ -15,11 +15,14 @@ import {
   ADMINISTRATION_PURCHASE_REQUEST_ACTIONS,
   ADMINISTRATION_PURCHASE_REQUEST_ACTION_REASONS,
   ADMINISTRATION_PURCHASE_REQUEST_STATUSES,
+  ADMINISTRATION_RFQ_ACTION_REASONS,
+  ADMINISTRATION_RFQ_STATUSES,
   ADMINISTRATION_WAREHOUSE_TYPES,
   type Locale,
 } from '@ecms/contracts';
 import { translate } from '../../platform/localization/i18n';
-import { REFUSAL_FIELD_KEYS, REQUEST_REFUSAL_KEYS } from './lib/refusals';
+import { REFUSAL_FIELD_KEYS, REQUEST_REFUSAL_KEYS, RFQ_REFUSAL_KEYS } from './lib/refusals';
+import { RFQ_RECORD_ACTS } from './lib/rfq-view';
 import { PAPER_CHIPS } from './lib/supplier-view';
 import { CATALOG_TABS } from './pages/CatalogsPage';
 
@@ -59,6 +62,19 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
     ),
   },
   { name: 'a purchase request refusal’s detail', keys: REQUEST_REFUSAL_KEYS },
+  // The same of a request for quotation (P3.W1); its acts are those the screens draw.
+  {
+    name: 'RFQ status',
+    keys: ADMINISTRATION_RFQ_STATUSES.map((status) => `administration.rfqs.status.${status}`),
+  },
+  { name: 'RFQ act', keys: RFQ_RECORD_ACTS.map((act) => `administration.rfqs.acts.${act}`) },
+  {
+    name: 'RFQ act reason',
+    keys: ADMINISTRATION_RFQ_ACTION_REASONS.map(
+      (reason) => `administration.rfqs.reasons.${reason}`,
+    ),
+  },
+  { name: 'an RFQ refusal’s detail', keys: RFQ_REFUSAL_KEYS },
   // The status words every register and the item's record show, picked by a ternary.
   {
     name: 'status',
@@ -87,7 +103,7 @@ const VOCABULARIES: { name: string; keys: readonly string[] }[] = [
   // The sidebar rows' labels are the page titles (the routes spec holds them word for word).
   {
     name: 'nav row',
-    keys: ['home', 'warehouses', 'items', 'catalogs', 'suppliers', 'purchaseRequests'].map(
+    keys: ['home', 'warehouses', 'items', 'catalogs', 'suppliers', 'purchaseRequests', 'rfqs'].map(
       (page) => `administration.nav.${page}`,
     ),
   },
@@ -146,6 +162,28 @@ describe('the module’s vocabularies are translated in every locale', () => {
       });
     }
   }
+});
+
+describe('a toast’s title is read whole on a phone', () => {
+  // The shared toast cuts its title to one line and wraps its description, so a longer sentence is
+  // the description (P3.W1).
+  it.each(
+    [
+      'created',
+      'updated',
+      'createFailed',
+      'outcomes.issued',
+      'outcomes.biddingClosed',
+      'outcomes.cancelled',
+      'paper.failed',
+    ].map((key) => ({ key: `administration.rfqs.${key}` })),
+  )('$key', ({ key }) => {
+    for (const locale of LOCALES) {
+      const title = translate(locale, key);
+      expect(title, `${locale}: ${key}`).not.toBe(key);
+      expect(title.length, `${locale}: ${title}`).toBeLessThanOrEqual(40);
+    }
+  });
 });
 
 describe('every literal key the module’s screens use exists in both locales', () => {

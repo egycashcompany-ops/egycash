@@ -8,8 +8,8 @@
 // act (422 `ADMINISTRATION_INVALID_TRANSITION`) — re-reads it as well: its words say to reload,
 // and a reader outside the branch room (`.approve` without `.view`, P2 plan §10.1) gets no signal
 // that would. The branch signal of `administration.purchaseRequest` refetches the same subtree for
-// every reader in the branch room: the register, its grouped counts, the awaiting-decision list and
-// every record (P2.W2).
+// every reader in the branch room: the register, its grouped counts, the awaiting-decision list,
+// the awaiting-sourcing list (P3.W1) and every record (P2.W2).
 //
 // A request's file still being scanned is not signalled when the scanner answers (no audit row, so
 // no realtime signal, design §11.5), so the record reads itself again with the supplier papers'
@@ -33,6 +33,7 @@ import {
 import {
   administrationKeys,
   awaitingDecisionKey,
+  awaitingSourcingKey,
   purchaseRequestKey,
   purchaseRequestListKey,
   purchaseRequestSummaryKey,
@@ -67,6 +68,18 @@ export const usePurchaseRequestsAwaitingDecision = (
   useQuery({
     queryKey: awaitingDecisionKey(params),
     queryFn: () => api.listPurchaseRequestsAwaitingDecision(params),
+    placeholderData: (prev) => prev,
+    enabled,
+  });
+
+/** What the reader may still source — paging only (P3.W1); the queue page and the lines dialog. */
+export const usePurchaseRequestsAwaitingSourcing = (
+  params: AdministrationListParams,
+  enabled = true,
+) =>
+  useQuery({
+    queryKey: awaitingSourcingKey(params),
+    queryFn: () => api.listPurchaseRequestsAwaitingSourcing(params),
     placeholderData: (prev) => prev,
     enabled,
   });
@@ -119,7 +132,10 @@ export const useRereadPurchaseRequest = (): ((
   return (id) => rereadPurchaseRequest(qc, id);
 };
 
-/** A request is shown on the request screens only: no other screen names one in P2. */
+/**
+ * The requests alone. An RFQ names a request too, by the number it copied when it cited the line,
+ * and no act changes that number.
+ */
 export const PURCHASE_REQUEST_SUBTREES = [administrationKeys.purchaseRequests] as const;
 
 /** The refusals of an act on the record that mean the request moved on, so it is re-read. */

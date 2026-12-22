@@ -318,6 +318,28 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»): the screens for requests for quotation.** This is
+  P3.W1 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §9.4): the web, and one
+  row of the sidebar. The API, the keys and the data are P3.1's to P3.3's.
+  - «بانتظار الشراء» lists the approved lines still to be bought, under their purchase requests,
+    with the requests for quotation that already cite each. Ticking lines and pressing «إنشاء طلب عروض
+    أسعار» makes a draft and opens its editor. The button is held back, and says why, while the top
+    bar is on another branch than the buyer's own. The page is opened from the two registers.
+  - «طلبات عروض الأسعار», a new row in the sidebar and a tile on the department's home, is the
+    register: by status, and by number or subject.
+  - The record shows the lines with the requests they came from, the invited suppliers, the response
+    time, who did what and when, and one button per act the reader may take: edit, issue, close the
+    bidding, cancel. A page left open offers the close by itself once the response time has come.
+  - The editor takes the subject, the response time on Cairo's clock, notes, more lines from the
+    purchase requests with a quantity for each, and up to twenty suppliers, found by code or name
+    and by what they supply.
+  - Each invited supplier has a printed request of its own, on the department's letterhead: no
+    price, «مسودة» on a draft, «ملغى» with its date on a cancelled one, and Latin digits.
+  - A purchase request's cancel that is refused because a request for quotation holds it now shows
+    that request's number unbroken, and opens it for whoever may.
+  - Rollback (RK-30): revert the change. Requests already made stay, reached through the API alone
+    until the screens are back; the sidebar keeps the new row, which then opens no page.
+
 - **Administrative Affairs («الشئون الإدارية»): requests for quotation are issued, closed and
   printed.** This is P3.3 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the
   contracts, the API and one part of the system settings page. No screen of the module reads it yet

@@ -1494,6 +1494,16 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'clipboard',
         permission: 'administrationPurchaseRequest.view',
       },
+      // The register of the requests for quotation (P3.W1) — what suppliers are asked to price. The
+      // lines still to buy, which a draft is made from, have no row (OD-62 A): the two registers open
+      // them. An RFQ's record and its editor are opened from here.
+      {
+        en: 'Requests for quotation',
+        ar: 'طلبات عروض الأسعار',
+        route: '/administration/rfqs',
+        icon: 'chat',
+        permission: 'administrationRfq.view',
+      },
     ],
   },
   {

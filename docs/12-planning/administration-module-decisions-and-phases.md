@@ -4780,6 +4780,81 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. An RFQ issued meanwhile keeps its status and number, but the code before this
     slice closes and cancels none, so the purchase requests it cites stay held until the slice is back. The six settings
     and the year's counter row stay, unread.
+- **P3.W1 built** (2026-12-22). The requests for quotation have their screens, as the P3 re-detail's §3 row says
+  ([administration-module-phase-3.md](administration-module-phase-3.md) §9), from the slice's UI plan: the queue
+  «بانتظار الشراء», the register, the record, the draft's editor, the issue, close and cancel dialogs, `SupplierPicker`,
+  the letterhead with the request's paper, the module's seventh navigation row «طلبات عروض الأسعار» on
+  `administrationRfq.view` with the `chat` glyph (173 → 174) and its home tile. No route, key, contract or stored field
+  changes. Where the code had to choose what the re-detail leaves open:
+  - *A draft starts in the queue and nowhere else.* The queue's lines are ticked under their requests and the create
+    opens the editor. A create refused in the queue names each line by its item, since nothing there numbers them, and
+    the ticks stay unless the refusal says the line left the queue. An empty register names the queue in its sentence.
+  - *The branch, said before a tick.* While the top bar's branch is not the account's own, the reason stands above the
+    table, and beside the disabled button once something is ticked, once at a time.
+  - *The acts drawn are the ones these screens can run.* `RFQ_RECORD_ACTS` picks and orders them from
+    `availableActions`, so P3.4 may list `recordQuotation` before P3.W2 gives it a page, and no button goes nowhere.
+  - *The record reads itself again at the response time.* The close is disabled by a time, and nothing is written when
+    it comes, so no signal says so. The record's query waits for it, never under a minute nor over an hour, and stops;
+    a time that came while the tab was hidden is read when the reader returns, so a hidden tab asks for nothing.
+  - *Dialogs.* A draft's cancel asks no reason; from the issue on it asks one, by the live status, so a draft that
+    someone else issues while the dialog is open starts to ask. What the act dialogs of the two documents share, a
+    refusal's alert and the close of a dialog whose act is gone, now has one home, `components/act-dialogs.ts`, taken
+    out of the purchase request's and used by both.
+  - *The editor.* A line exists through its sources: its quantity is their sum, and removing the last removes it. A
+    half-typed date and time is stopped before the save, since the browser reports it as empty and the save would clear
+    the stored one in silence. A time already past is advice, as only the issue refuses it. A refusal stands beside
+    the line, the quantity or the supplier it names, found by what was sent, so one moved since is still found and one
+    removed is said in the alert. A stale save lays the reader's changes over the RFQ as it now is.
+  - *Lines from the queue inside the editor* open in a dialog with rows of its own, not the page's table, which has no
+    disabled tick: a line the form already holds is ticked, disabled and marked «مدرج في طلب العروض هذا», judged on the
+    form and not on the stored draft. Its ticks are kept from page to page, with their number above the list.
+  - *The paper.* One per invited supplier, in Arabic, on the module's own letterhead, in the layout the owner approved
+    for IT's papers. The tab opens within the click and is filled when the answer comes; a refusal closes it. Each page
+    carries its number, which Chromium draws from the style alone. A blank signatory leaves a line for the pen.
+  - *The purchase request's cancel* (§9.4 of the re-detail): the RFQ's number is cut out of its finished sentence and
+    drawn whole, left to right, as a link for a holder of `administrationRfq.view`. The frame's `error` stays text,
+    since it is what scrolls the alert into view, and `errorContent` draws it.
+  - *Words.* «طلب العروض» in a sentence and «طلب عروض الأسعار» in titles, never «الطلب» alone, which is the purchase
+    request on the same screens. «المتبقي للشراء» is what is left after cuts and orders, apart from the record's
+    «المتبقي», after cuts alone. The names are drafts under OD-67 for the owner to read on staging, «بانتظار الشراء»
+    first, since no document had given the queue one. The unit lock's two sentences (`FRIENDLY` and the item form's)
+    now name an RFQ beside a purchase request, which P3.2 had left out; every RFQ code already had its words in
+    `FRIENDLY`, and what was missing is the sentence per detail in `lib/refusals.ts`.
+  - *Corrected or stated in the re-detail:* the stamps carry ids and the web reads the names (§6.6); what the
+    letterhead's file holds (§8.2); the selection, the buyer's branch, the bound of a hundred, the minutes, and the 204
+    of every write (§9.4); the specs (§12.1), the pins (§12.3) and the files (§13.2) this slice adds.
+  - *Files outside §13.2's list,* each with its row there now: the queue's and the picker's reads
+    (`api/purchase-requests-*.ts`, `api/suppliers-*.ts`, `api/administration-keys.ts`); `SourcingLinesDialog.tsx` and
+    `RfqCitations.tsx`, split from the listed components; `act-dialogs.ts`, `PurchaseRequestActionDialogs.tsx`,
+    `lib/purchase-request-view.ts` and `AdministrationDialogFrame.tsx`; `CatalogSelect.tsx` and `SuppliersPage.tsx`, for
+    one constant that no component imports from a page; and the specs' `rfq-fixtures.ts` and `screen-fixtures.tsx`.
+  - *Looked at in Chromium,* on invented data behind a mocked API, not the real one: each page in Arabic and English, at
+    1280 by 720 and at 390 and 360 pixels, light and dark, and the paper as a draft, numbered, cancelled and at a
+    hundred lines. It changed three things: the register's search hint was cut in both languages; in the editor's
+    dialog a long item name pressed the tick box and its mark ran into the next column; and on a phone the paper's
+    headings broke inside a word in the tab. No other browser and no device was looked at.
+  - *Tests.* Twelve new specs, in §12.1. The web's specs render without a DOM, so what a press does is held by the pure
+    functions it calls and by pins on the source; the presses themselves were made in the browser, above.
+  - *Teeth.* The specs were run with each of these rules taken out and seen to fail: a pick joined by item and notes,
+    and skipped when cited; the bound of a hundred; the box's minutes; an emptied field cleared; a refusal placed by
+    what was sent; the last source taking its line; the reason by status, and none sent for a draft; the branch, and its
+    reason said once; the wait for the response time and the read on return; an unknown act undrawn; the links under
+    their key; a line judged on the form; the queue read only while its dialog is open; a half-typed time; no form
+    without the edit; the editor's guard; the 204 of the create and of an act; a dialog whose act is gone; twenty
+    suppliers; and, on the paper, the digits, the cancelled mark, the blanks and the refused tab. Three had nothing to
+    hold them at first and gained it: the record's wiring to the response time, the active suppliers alone asked for,
+    and a line removed and picked again counting as no change in a stale save.
+  - *Pins that moved* (RK-17): §12.3's P3.W1 rows. The navigation goes from 173 to 174, since main had brought a row of
+    HR's, and the module's rows from six to seven; the module's routes from eleven paths to fifteen, with a third
+    editor guard; the client's routers from seven to eight; the home's untiled screens gain three; the lists of printed
+    papers, of Latin-digit files (both) and of remembered filters gain theirs. The cases of `actGoneAfterRefusal` move
+    with it to `act-dialogs.spec.ts`. The re-detail's own pins into these files are set to the lines they quote.
+  - *Left for others, as found:* the tick boxes of every selectable table are named in English to a screen reader; a
+    failed search in a picker reads as no result; no editor of the app warns before it is left; and the purchase
+    request's toast after a decision answered 204 is cut in its title.
+  - *Rollback* (RK-30): revert the change. It adds no key, collection or migration. RFQs already made stay as they are,
+    reached through the API alone until the screens are back. The seed adds rows and removes none, so the sidebar keeps
+    the register's row, which then opens the page for an address that does not exist.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

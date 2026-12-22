@@ -106,6 +106,7 @@ export const AdministrationDialogFrame = ({
   onSave,
   busy,
   error,
+  errorContent,
   size,
   tall = false,
   saveLabel,
@@ -126,6 +127,12 @@ export const AdministrationDialogFrame = ({
   busy: boolean;
   /** The server's refusal, already in the reader's language, or null. */
   error: string | null;
+  /**
+   * What the alert box draws in place of `error`'s plain text — the same words, with a document they
+   * name drawn as one (P3.W1). `error` still says whether there is a refusal and brings it into
+   * view: a node is new at every render, and would scroll the box back under the reader's typing.
+   */
+  errorContent?: ReactNode;
   size?: 'md' | 'lg';
   /** For a form whose drop-down lists open inside it. */
   tall?: boolean;
@@ -186,7 +193,7 @@ export const AdministrationDialogFrame = ({
             data-administration-refusal=""
             className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300"
           >
-            {error}
+            {errorContent ?? error}
           </p>
         )}
         {children}

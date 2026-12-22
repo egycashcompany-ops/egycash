@@ -1,0 +1,345 @@
+// One request for quotation's record, proven against what it renders (P3 plan §9.4): the number — or
+// «مسودة» — as the title under the module and the register, its status beside it; one button per act
+// the server listed that these screens can run, disabled with its reason's words; the facts, each
+// stamp only once set, a person named from the directory; the response time on Cairo's clock; each
+// line with the requests it came from; each invited supplier with a print of its own while the RFQ
+// has a paper; and a print that was blocked or refused said, never silent.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ErrorCodes,
+  type AdministrationAvailableActionDto,
+  type AdministrationRfqDetailDto,
+} from '@ecms/contracts';
+import { directoryKey } from '../../../platform/directory';
+import { translate } from '../../../platform/localization/i18n';
+import { ApiError } from '../../../shared/lib/api-client';
+import { formatBusinessDateTime } from '../../../shared/lib/format';
+import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-window';
+import { toast } from '../../../shared/ui/toast/toast-store';
+import { rfqKey } from '../api/administration-keys';
+import { act } from '../purchase-request-fixtures';
+import { rfqDetail, rfqDraft, rfqLine, rfqPaper, rfqSource } from '../rfq-fixtures';
+import { ar, headings, renderScreen, rowOf, text } from '../screen-fixtures';
+import { RfqDetailPage, printAndSay } from './RfqDetailPage';
+
+(globalThis as Record<string, unknown>).document ??= { body: {} };
+vi.mock('react-dom', async () => {
+  const actual = await vi.importActual<Record<string, unknown>>('react-dom');
+  return { ...actual, createPortal: (node: unknown) => node };
+});
+vi.mock('../../../shared/lib/print-window', () => ({
+  openPrintWindow: vi.fn(),
+  writePrintWindow: vi.fn(),
+}));
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SOURCE = readFileSync(join(HERE, 'RfqDetailPage.tsx'), 'utf8');
+
+const VIEW = 'administrationRfq.view';
+const EDIT = 'administrationRfq.edit';
+const CREATE = 'administrationRfq.create';
+const PR_VIEW = 'administrationPurchaseRequest.view';
+const PR_APPROVE = 'administrationPurchaseRequest.approve';
+const P = 'administration.rfqs';
+
+const render = (
+  rfq: AdministrationRfqDetailDto | null = rfqDetail(),
+  keys: string[] = [VIEW],
+  more: readonly (readonly [readonly unknown[], unknown])[] = [],
+): string =>
+  renderScreen({
+    element: <RfqDetailPage />,
+    route: '/administration/rfqs/:id',
+    path: '/administration/rfqs/rfq-1',
+    keys,
+    seed: rfq === null ? [...more] : [[rfqKey('rfq-1'), rfq], ...more],
+    failing: rfq === null ? [rfqKey('rfq-1')] : [],
+  });
+
+/** A person as the platform's directory answers for them. */
+const profileOf = (userId: string, name: { ar: string; en: string } | null) =>
+  [
+    directoryKey(userId),
+    name === null
+      ? null
+      : {
+          userId,
+          displayName: name,
+          avatarFileId: null,
+          jobTitle: null,
+          department: null,
+          branch: null,
+          active: true,
+          workEmail: null,
+        },
+  ] as const;
+
+/** The `<dd>` under the `<dt>` that says `label`. */
+const fact = (html: string, label: string): string => {
+  const at = html.indexOf(`>${label}</dt>`);
+  expect(at, label).toBeGreaterThan(-1);
+  return /<dd\b[^>]*>([\s\S]*?)<\/dd>/u.exec(html.slice(at))?.[0] ?? '';
+};
+
+/** The act buttons drawn, in order, as `key:enabled`. */
+const actsDrawn = (html: string): string[] =>
+  [...html.matchAll(/<button[^>]*data-rfq-act="([a-zA-Z]+)"[^>]*>/gu)].map(
+    (m) => `${m[1] as string}:${m[0].includes('disabled=""') ? 'off' : 'on'}`,
+  );
+
+/** The print buttons drawn, as their opening tags. */
+const prints = (html: string): string[] =>
+  [...html.matchAll(/<button[^>]*>/gu)]
+    .map((m) => m[0])
+    .filter((tag) => tag.includes(`aria-label="${ar('common.print')} — `));
+
+describe('the RFQ’s record', () => {
+  it('is titled with its number, under the module and the register, its status beside it', () => {
+    const html = render();
+    expect(html).toMatch(/<h1[^>]*>RFQ-2026-000007<\/h1>/u);
+    expect(html).toContain('href="/administration"');
+    expect(html).toContain('href="/administration/rfqs"');
+    expect(html).toContain(ar(`${P}.status.issued`));
+  });
+
+  it('calls a draft «مسودة», and one cancelled before it took a number «بلا رقم»', () => {
+    expect(render(rfqDraft())).toMatch(new RegExp(`<h1[^>]*>${ar(`${P}.unnumbered`)}</h1>`, 'u'));
+    const cancelled = render(
+      rfqDraft({ status: 'cancelled', cancelledAt: '2026-12-03T09:00:00.000Z', papers: [] }),
+    );
+    expect(cancelled).toMatch(new RegExp(`<h1[^>]*>${ar(`${P}.noNumber`)}</h1>`, 'u'));
+    // Nothing to print, and a draft ends with no reason to show.
+    expect(prints(cancelled)).toEqual([]);
+    expect(cancelled).not.toContain(ar(`${P}.fields.cancelReason`));
+  });
+
+  it('is mounted afresh for each RFQ, and stays within a phone', () => {
+    expect(SOURCE).toContain('return <RfqRecord key={id} id={id} />;');
+    expect(SOURCE).toContain('<div className="grid grid-cols-1 gap-4 lg:grid-cols-3">');
+  });
+
+  it('says in the shared panel that an RFQ could not be read', () => {
+    const html = render(null);
+    expect(html).toContain(ar('common.retry'));
+    expect(html).not.toContain('<h1');
+  });
+});
+
+describe('its acts', () => {
+  it('draws the server’s, in one order, whatever order it listed them in', () => {
+    const html = render(
+      rfqDraft({
+        availableActions: [act('cancel', EDIT), act('issue', CREATE), act('edit', EDIT)],
+      }),
+      [VIEW, EDIT, CREATE],
+    );
+    expect(actsDrawn(html)).toEqual(['edit:on', 'issue:on', 'cancel:on']);
+    expect(SOURCE).toContain('navigate(`/administration/rfqs/${rfq.id}/edit`)');
+  });
+
+  it('draws one held back disabled, saying why in both languages', () => {
+    const html = render(
+      rfqDetail({
+        availableActions: [
+          act('closeBidding', EDIT, 'beforeDue'),
+          act('cancel', EDIT, 'outOfReach'),
+        ],
+      }),
+    );
+    expect(actsDrawn(html)).toEqual(['closeBidding:off', 'cancel:off']);
+    for (const reason of ['beforeDue', 'outOfReach']) {
+      expect(html).toContain(`title="${ar(`${P}.reasons.${reason}`)}"`);
+      expect(translate('en', `${P}.reasons.${reason}`)).not.toBe(`${P}.reasons.${reason}`);
+    }
+  });
+
+  it('draws none for a reader of the record alone, nor one these screens cannot run', () => {
+    expect(actsDrawn(render())).toEqual([]);
+    const quotation = act('recordQuotation', EDIT) as AdministrationAvailableActionDto;
+    expect(actsDrawn(render(rfqDetail({ availableActions: [quotation] })))).toEqual([]);
+  });
+});
+
+describe('its facts', () => {
+  it('writes the subject and the notes in their own direction, a dash for what is unset', () => {
+    const html = render(rfqDraft({ subject: null, responseDueAt: null }));
+    expect(text(fact(html, ar(`${P}.fields.subject`)))).toBe('—');
+    expect(text(fact(html, ar(`${P}.fields.responseDueAt`)))).toBe('—');
+    expect(fact(render(rfqDetail({ notes: 'التسليم بالمقر' })), ar(`${P}.fields.notes`))).toContain(
+      '<span dir="auto">التسليم بالمقر</span>',
+    );
+  });
+
+  it('reads the response time on Cairo’s clock, whatever clock the browser keeps', () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      const due = text(fact(render(), ar(`${P}.fields.responseDueAt`)));
+      expect(due).toBe(formatBusinessDateTime('2026-12-20T10:00:00.000Z', 'ar'));
+      expect(due).toContain('12:00');
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  });
+
+  it('names who acted from the directory, and shows a dash for an account gone or unread, never its id', () => {
+    const named = render(
+      rfqDetail({ issuedByUserId: 'u-boss' }),
+      [VIEW],
+      [profileOf('u-buyer', { ar: 'هالة نبيل', en: 'Hala Nabil' }), profileOf('u-boss', null)],
+    );
+    expect(fact(named, ar(`${P}.fields.createdBy`))).toContain('<span dir="auto">هالة نبيل</span>');
+    expect(text(fact(named, ar(`${P}.fields.issuedBy`)))).toBe('—');
+    expect(text(fact(render(), ar(`${P}.fields.createdBy`)))).toBe('—');
+    expect(text(render())).not.toContain('u-buyer');
+  });
+
+  it('shows each stamp only once it is set', () => {
+    const labels = ['issuedAt', 'issuedBy', 'biddingClosedAt', 'cancelledAt', 'cancelReason'].map(
+      (field) => `>${ar(`${P}.fields.${field}`)}</dt>`,
+    );
+    const shown = (rfq: AdministrationRfqDetailDto): boolean[] => {
+      const html = render(rfq);
+      return labels.map((label) => html.includes(label));
+    };
+    expect(shown(rfqDraft())).toEqual([false, false, false, false, false]);
+    expect(shown(rfqDetail())).toEqual([true, true, false, false, false]);
+    expect(
+      shown(rfqDetail({ status: 'evaluating', biddingClosedAt: '2026-12-20T10:30:00.000Z' })),
+    ).toEqual([true, true, true, false, false]);
+    const cancelled = rfqDetail({
+      status: 'cancelled',
+      cancelledAt: '2026-12-10T09:00:00.000Z',
+      cancelReason: 'أُلغي الاحتياج',
+    });
+    expect(shown(cancelled)).toEqual([true, true, false, true, true]);
+    expect(render(cancelled)).toContain('<span dir="auto">أُلغي الاحتياج</span>');
+  });
+});
+
+describe('its lines', () => {
+  const rfq = rfqDetail({
+    lines: [
+      rfqLine({
+        qty: 1250,
+        sources: [
+          rfqSource({ qty: 1200 }),
+          rfqSource({
+            purchaseRequestId: '6500000000000000000000c2',
+            purchaseRequestNumber: 'PR-2026-000021',
+            prLineId: '6500000000000000000000a7',
+            qty: 50,
+          }),
+        ],
+      }),
+      rfqLine({
+        lineId: 'd-9',
+        itemCode: 'ITM-00031',
+        itemName: { ar: 'خدمة نظافة', en: 'Cleaning' },
+        unitName: null,
+        stockTracked: false,
+        notes: 'شهري',
+        sources: [rfqSource({ purchaseRequestNumber: null, prLineId: 'a-9' })],
+      }),
+    ],
+  });
+
+  it('shows each with its unit, quantity and note, a service marked, a kept item not', () => {
+    const html = render(rfq);
+    expect(headings(html)).toEqual(
+      ['itemCode', 'item', 'unit', 'qty', 'sources', 'notes'].map((c) => ar(`${P}.lines.${c}`)),
+    );
+    const paper = rowOf(html, 'ITM-00001');
+    expect(text(paper[3] ?? '')).toBe('1,250');
+    expect(text(paper[5] ?? '')).toBe('—');
+    const service = rowOf(html, 'ITM-00031');
+    expect(text(service[1] ?? '')).toBe(`خدمة نظافة${ar('administration.items.picker.nonStock')}`);
+    expect(text(service[2] ?? '')).toBe('—');
+    expect(service[5]).toContain('<span dir="auto">شهري</span>');
+    expect(html.match(new RegExp(ar('administration.items.picker.nonStock'), 'gu'))).toHaveLength(
+      1,
+    );
+  });
+
+  it('gives each source a row, linked for whoever may open a request, by either key', () => {
+    for (const keys of [
+      [VIEW, PR_VIEW],
+      [VIEW, PR_APPROVE],
+    ]) {
+      const cell = rowOf(render(rfq, keys), 'ITM-00001')[4] ?? '';
+      expect(cell.match(/data-rfq-source=/gu)).toHaveLength(2);
+      expect(cell).toContain('href="/administration/purchase-requests/6500000000000000000000c2"');
+      expect(text(cell)).toContain('PR-2026-000021 — 50');
+    }
+    const plain = rowOf(render(rfq), 'ITM-00001')[4] ?? '';
+    expect(plain).not.toContain('<a ');
+    expect(text(plain)).toContain('PR-2026-000014 — 1,200');
+    // A source whose request took no number is a dash, never an empty link.
+    expect(text(rowOf(render(rfq, [VIEW, PR_VIEW]), 'ITM-00031')[4] ?? '')).toBe('— — 10');
+  });
+
+  it('says a draft has none', () => {
+    const html = render(rfqDraft({ lines: [], invitedSuppliers: [] }));
+    expect(html).toContain(ar(`${P}.noLines`));
+    expect(html).toContain(ar(`${P}.noSuppliers`));
+  });
+});
+
+describe('the invited suppliers and their paper', () => {
+  it('gives each a print of its own copy, named for a reader who cannot see the row', () => {
+    const buttons = prints(render());
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toContain(`aria-label="${ar('common.print')} — المورد الأول"`);
+    expect(buttons[1]).toContain(`aria-label="${ar('common.print')} — المورد الثاني"`);
+    // One at a time: while it runs, every one of them waits.
+    expect(SOURCE).toContain('disabled={printing}');
+    expect(SOURCE).toContain("printRfq(rfq.id, { kind: 'request', supplierId })");
+  });
+
+  it('offers none while the server says the RFQ has no paper', () => {
+    expect(prints(render(rfqDetail({ papers: [] })))).toEqual([]);
+  });
+});
+
+describe('a print that comes to nothing', () => {
+  const t = (key: string, params?: Record<string, string | number>): string =>
+    translate('ar', key, params);
+  const said = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  const open = vi.mocked(openPrintWindow);
+  beforeEach(() => {
+    said.mockClear();
+    open.mockReset();
+    vi.mocked(writePrintWindow).mockReset();
+  });
+
+  it('says the browser blocked the tab, and asks the server for nothing', async () => {
+    open.mockReturnValue(null);
+    const load = vi.fn(() => Promise.resolve(rfqPaper()));
+    expect(await printAndSay(load, 'ar', t)).toEqual({ refused: false });
+    expect(load).not.toHaveBeenCalled();
+    expect(said).toHaveBeenCalledWith(ar(`${P}.paper.failed`), ar(`${P}.paper.popupBlocked`));
+  });
+
+  it('says why the server refused, and answers that the record must be read again', async () => {
+    open.mockReturnValue({ close: vi.fn() } as unknown as Window);
+    const refused = new ApiError(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, 'x', 422, [
+      { field: 'supplierId', code: 'notInvited', message: 'x' },
+    ]);
+    expect(await printAndSay(() => Promise.reject(refused), 'ar', t)).toEqual({ refused: true });
+    expect(said).toHaveBeenCalledWith(ar(`${P}.paper.failed`), ar(`${P}.refusals.notInvited`));
+    expect(SOURCE).toContain('if (refused) onRefused();');
+    expect(SOURCE).toContain('onRefused={() => void refetch()}');
+  });
+
+  it('says nothing over a paper that printed', async () => {
+    open.mockReturnValue({ close: vi.fn() } as unknown as Window);
+    expect(await printAndSay(() => Promise.resolve(rfqPaper()), 'ar', t)).toEqual({
+      refused: false,
+    });
+    expect(said).not.toHaveBeenCalled();
+  });
+});

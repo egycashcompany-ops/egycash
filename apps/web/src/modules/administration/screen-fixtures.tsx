@@ -64,6 +64,7 @@ export const renderScreen = ({
   keys,
   seed = [],
   failing = [],
+  me = {},
 }: {
   element: ReactElement;
   route: string;
@@ -71,6 +72,8 @@ export const renderScreen = ({
   keys: readonly string[];
   seed?: readonly (readonly [readonly unknown[], unknown])[];
   failing?: readonly (readonly unknown[])[];
+  /** What this reader has beside the keys: a home branch, for a rule that reads one. */
+  me?: Partial<MeDto>;
 }): string => {
   const qc = new QueryClient({
     // `retryOnMount: false`, or a failed read would be shown as loading again on mount.
@@ -93,7 +96,7 @@ export const renderScreen = ({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer, ui: uiSlice.reducer },
     preloadedState: {
       locale: { locale: 'ar' as Locale, dir: 'rtl' as const },
-      auth: { me: meWith(keys), status: 'signedIn' as const },
+      auth: { me: { ...meWith(keys), ...me }, status: 'signedIn' as const },
       ui: { theme: 'light' as const, sidebarOpen: false },
     },
   });

@@ -629,9 +629,12 @@ date and the series come from one instant (`:116-122`), and the floor from the h
   created and issued dates.
 - **Detail:** each slice adds what its acts write: P3.2's has the row, the lines, the suppliers, the creator, the cancel
   and `availableActions`; P3.3's adds who issued it, when bidding was closed and by whom, and `papers` (2026-12-22). In
-  the end: the row, plus lines with their sources, the invited suppliers, the awards with their figures, the stamps with
-  their people's names from the directory (as the purchase request names who cancelled it), the signed copy with its
-  scan state, `papers` (which kinds print now, §8.2) and `availableActions`.
+  the end: the row, plus lines with their sources, the invited suppliers, the awards with their figures, the stamps, the
+  signed copy with its scan state, `papers` (which kinds print now, §8.2) and `availableActions`.
+  *Corrected in P3.W1 (2026-12-22):* a stamp carries the account's id alone, where this said its person's name too. The
+  record reads each name from the platform's directory, as the purchase request's reads who cancelled it, and an account
+  the directory no longer holds is a dash. A stored source carries its quantity and not what is still to buy, so the
+  editor shows that figure beside a line picked in the session only, and the server's refusal says the rest.
 - **Quotation:** every field, amounts in pounds, `expired` derived, the file's scan state, `availableActions`.
 - **Queue row** (§7.7), **comparison** (§7.6), **policy** (bands in pounds, `version`, the signatories in force).
 - **Papers** (§8.2). Both: `kind`, `number`, `businessDate`, `status`, `branch`, `subject`, `responseDueAt`,
@@ -826,7 +829,8 @@ Ensured in the seed, each with its first endpoint (design §11.1; the plan's own
 - **The composer** is `lib/rfq-print.ts` over a new `lib/administration-letterhead.ts`, in the shape of IT's memo
   (`apps/web/src/modules/it/lib/consumable-memo-print.ts:187-190, 234-249`), whose letterhead is IT's own and is not
   imported. It uses `PAPER_FONT_CSS`, the logo from `@ecms/contracts/egycash-logo`, `withLatinFigures` (§1.4 item 6) and
-  the one print door, `apps/web/src/shared/lib/print-window.ts`.
+  the one print door, `apps/web/src/shared/lib/print-window.ts`. The letterhead's file also holds the A4 sheet, the tab
+  around it and the page numbers, for the award sheet to stand on (P3.W2; stated in P3.W1, 2026-12-22).
 - **The wording** is formal Arabic, checked by `scripts/check-formal-arabic.mjs`; no file joins its exemptions.
 
 ### 8.3 The signatories
@@ -911,7 +915,7 @@ The policy key's label differs from design §6.2's, which has parentheses, refus
 - **Two navigation rows** in the administration block: the RFQs (icon `chat`) after the purchase requests, in P3.W1, and
   the policy (icon `settings`) last, in P3.W3. The queue has none: the purchase-request register and the RFQ register
   link to it.
-- **Two home tiles**, one per row, as `administration-routes.spec.ts:258-275` requires of every register. No new count.
+- **Two home tiles**, one per row, as `administration-routes.spec.ts:285-304` requires of every register. No new count.
 
 ### 9.3 Bundles
 
@@ -940,19 +944,29 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
 - **Awaiting sourcing.** The queue's rows with their hints, oldest approval first; a selection of lines across requests;
   "Create a request for quotation", shown to holders of `.create`. While the top bar is on a branch other than the
   buyer's own it is disabled and says why (§4.2): other branches' lines are bought with the whole company chosen.
+  *Stated in P3.W1 (2026-12-22):* a selection crosses the requests of one page of the queue and counts only the lines
+  that page shows, as the shared table's does; the editor's dialog keeps its ticks from page to page. A row carries no
+  approval date and the page shows none, since the order alone says it. The web knows the account's home branch, and the
+  server files the draft on the branch of the buyer's department: where the two differ, the button may hold back a
+  create the server would take, or offer one it refuses in words. Nobody gains access either way.
 - **From the queue to RFQ lines**, on the queue page and in the editor alike, by one function in `lib/rfq-form.ts`. A PR
   line joins the RFQ line that has its item and its notes, blank matching blank, as one more source; with no such line
   it opens one, which starts with its notes. Each source starts at its whole sourceable quantity. Nothing else joins or
-  splits lines, so a need to be priced apart goes on another RFQ.
+  splits lines, so a need to be priced apart goes on another RFQ. Every line has a source, so the bound of a hundred
+  sources is always met before that of a hundred lines, and the screens name the sources' alone (P3.W1, 2026-12-22).
 - **RFQ register.** §6.6's row; filters for status and search, remembered as the module's registers remember theirs.
 - **RFQ record.** The header with its acts; the lines and where each came from; the invited suppliers and a print per
-  supplier; from P3.W2 the quotations, the comparison, the award and the signed copy.
+  supplier; from P3.W2 the quotations, the comparison, the award and the signed copy. It draws the acts it has a dialog
+  or a page for, so one the server lists first, as P3.4's `recordQuotation`, has no button until its slice. Nothing is
+  written when the response time comes, so an open record whose close waits for it alone reads itself again then, or
+  when the reader comes back to a tab that was hidden (P3.W1, 2026-12-22).
 - **The purchase request's cancel dialog.** P3.2 words its `cited` refusal. P3.W1 keeps the RFQ's number whole in the
   alert, left to right, for on a phone it breaks at its hyphen and the piece on the next line finds nothing in the
   register's search; and the number opens the RFQ for whoever may open it (added in review, 2026-12-22).
 - **RFQ editor.** The subject, the response date and time, the lines with their notes and each source's quantity, and
   the suppliers through `SupplierPicker`, built on `ReferencePicker` over the suppliers' list with its category filter,
-  active suppliers only.
+  active suppliers only. The time is typed to the minute on Cairo's clock, through `cairoWallClockInstant`, which takes
+  whole hours; `lib/rfq-form.ts` adds the minutes (P3.W1, 2026-12-22).
 - **Issue dialog.** The number of suppliers invited. **Close-bidding dialog.** That no quotation can be added after it.
   From P3.W2 both show the smallest minimum in the policy's bands, and the second sets the number of valid quotations
   beside it, with the number recorded when that differs, all read with the comparison. It is information: neither act is
@@ -970,6 +984,10 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   a title and a name for each role of §8.3, saved on its own.
 
 `SupplierPicker` needs `administrationSupplier.view`, which both procurement bundles hold; no supplier route is widened.
+
+**Every write on an RFQ may answer 204**, the create too, for whoever holds its key without `.view` (P3.3's review).
+Each screen then says the outcome, and that the reader cannot open the RFQ, and reads no body (stated in P3.W1,
+2026-12-22).
 
 ## 10. Realtime, audit and events
 
@@ -1044,7 +1062,10 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `rfq-export.spec.ts` | new | P3.7 | The mark, the escaping, the formula guard, two-decimal amounts, a `HEAD` request, one audit row |
 | `administration-procurement.spec.ts` (contracts) | changed | each | The guard sets, each `Record` whole; the schemas' bounds; `quotationTotals` |
 | `rfq-print.spec.ts` (web) | new | P3.W1, P3.W2 | Both papers: «مسودة», «ملغى», blank names, Latin digits, no script, no price on the request |
-| `rfq-form.spec.ts`, `quotation-form.spec.ts` (web) | new | P3.W1; P3.W2 | Queue lines to RFQ lines (§9.4): one item with the same notes joined, onto a draft's own line too, and with different notes kept apart. The signed adjustment from each direction; the difference shown and never filled in |
+| `rfq-view.spec.ts`; `components/act-dialogs.spec.ts` (web) | new | P3.W1 | Words, tones and acts; the branch that holds a create back; when an open record reads itself again. A refused act that is gone closes its dialog, for the PR's dialogs and the RFQ's (added while building, 2026-12-22) |
+| `rfqs-screen.spec.tsx`, `rfq-detail-screen.spec.tsx`, `rfq-editor-screen.spec.tsx`, `awaiting-sourcing-screen.spec.tsx`; `rfq-action-dialogs.spec.tsx`, `rfq-citations.spec.tsx`, `sourcing-lines-dialog.spec.tsx`, `supplier-picker.spec.tsx` (web) | new | P3.W1 | Each page and component, by key, status and answer (added while building, 2026-12-22) |
+| `refusals.spec.ts`, `home-screen.spec.tsx`, `purchase-requests-screen.spec.tsx`, `purchase-request-detail-screen.spec.tsx`, `purchase-request-view.spec.ts` (web) | changed | P3.W1 | Each detail of an RFQ's refusals and its place; the tile; the register's link to the queue; the cancel's RFQ numbers whole, and links for whoever may open one (added while building, 2026-12-22) |
+| `rfq-form.spec.ts`, `quotation-form.spec.ts` (web) | new | P3.W1; P3.W2 | Queue lines to RFQ lines (§9.4): one item with the same notes joined, onto a draft's own line too, and with different notes kept apart. The response time on Cairo's clock; what a save sends; a stale save's rebase; a refusal's place. The signed adjustment from each direction; the difference shown and never filled in |
 | `purchase-request-lifecycle.spec.ts` | changed | P3.1 | `sourceableQty` on a line partly cut and partly ordered |
 | `shared/utils/csv.spec.ts`; `platform/files/file.states.spec.ts` | new | P3.0 | The formula guard and the escaping in their new home, the exports' own specs unchanged; `statesOf`'s fields, the four link facts among them, and a missing or deleted id left out |
 | `files.spec.ts` | changed | P3.0 | `statesOf` on a real database, after a real upload, archive, replace and delete (added while building, 2026-12-22) |
@@ -1117,17 +1138,18 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | `apps/api/src/platform/settings/settings-inventory.spec.ts:44-54, :121-132` | 66, then 67 with a setting of Fleet's | 73, and `registerAdministrationSettings` | P3.3 |
 | `apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx:318-319, :520, :742, :749, :754, :757` | 76, then 77 with the same | 83 | P3.3 |
 | `apps/web/src/modules/system-admin/settings/lib/settings-view.spec.ts:239-251`, the departments in their order (left out of this table until 2026-12-22) | 7 | 8 | P3.3 |
-| `apps/api/src/seed-navigation.spec.ts:111`; `apps/api/tests/integration/auth-seed-login.spec.ts:63`, and its comment's sum `:363-366` | 172, 6 of them the module's | 173 then 174; 7 then 8 | P3.W1, P3.W3 |
-| the same `auth-seed-login.spec.ts:345-349` | names four of the module's routes | and the two new ones | P3.W1, P3.W3 |
-| `apps/api/src/seed-navigation-administration.spec.ts:48, :118-127, :150-167` | 6 rows | 8 rows, two icons, the rowless routes | P3.W1 to P3.W3 |
+| `apps/api/src/seed-navigation.spec.ts:114`; `apps/api/tests/integration/auth-seed-login.spec.ts:66`, and its comment's sum `:368-377` | 172, then 173 with a row of HR's; 6 of them the module's | 174 then 175; 7 then 8 | P3.W1, P3.W3 |
+| the same `auth-seed-login.spec.ts:348-354` | names four of the module's routes | and the two new ones | P3.W1, P3.W3 |
+| `apps/api/src/seed-navigation-administration.spec.ts:48-95, :133-143, :174-182` | 6 rows | 8 rows, two icons, the rowless routes | P3.W1 to P3.W3 |
 | `apps/api/tests/integration/administration-warehouses.spec.ts:837` | six rows | 7 then 8 | P3.W1, P3.W3 |
 | `apps/web/src/platform/realtime/realtime.spec.ts:180-214` | — | three topics mapped | P3.2, P3.4, P3.5 |
-| Web module `administration-routes.spec.ts:74-105, :186-196, :258-275` | 11 paths; editors for the PR alone | 15, 17, then 18; editors for the RFQ and the quotation; 8 rows and their tiles | P3.W1 to P3.W3 |
-| Web module `administration-api-contract.spec.ts:45` | 7 routers | 8 then 9 | P3.W1, P3.W3 |
+| Web module `administration-routes.spec.ts:74-121, :209-219, :285-304` | 11 paths; editors for the PR alone | 15, 17, then 18; editors for the RFQ and the quotation; 8 rows and their tiles | P3.W1 to P3.W3 |
+| the same spec's `:127`, one guard more per editor route (left out of this table until 2026-12-22) | 2 | 3, then 5 | P3.W1, P3.W2 |
+| Web module `administration-api-contract.spec.ts:47` | 7 routers | 8 then 9 | P3.W1, P3.W3 |
 | Web module `administration-realtime.spec.ts`, `administration-i18n.spec.ts`, `api/administration-keys.spec.ts` | — | the new keys and words | P3.2 on |
-| `apps/web/src/shared/lib/print-window.spec.ts:138-155`; `browser-files-latin.spec.ts:39` | — | `rfq-print.ts` | P3.W1 |
-| `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:48-52, :349-357` | — | the new pages | P3.W1 to P3.W3 |
-| `scripts/check-page-registry.mjs`'s report | 145 pages; 484 of 514, then 485 of 515 with a key of Fleet's; after P3.2, a page of HR's, one of ATM's and two keys of Fleet's, 148; 493 of 523 | 149; 496 of 526 | P3.2, P3.5 to P3.7 |
+| `apps/web/src/shared/lib/print-window.spec.ts:138-156`; `browser-files-latin.spec.ts:39-85`, and its second list `:100` for a writer whose own spec builds the file (left out of this table until 2026-12-22) | — | `rfq-print.ts` | P3.W1 |
+| `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:48-53, :354-368` | — | the new pages | P3.W1 to P3.W3 |
+| `scripts/check-page-registry.mjs`'s report | 145 pages; 484 of 514, then 485 of 515 with a key of Fleet's; after P3.2, a page of HR's, one of ATM's and two keys of Fleet's, 148; 493 of 523; with another page of HR's, 149; 494 of 524 | 150; 497 of 527 | P3.2, P3.5 to P3.7 |
 
 **Unchanged, and checked to be:** `EXPECTED_DYNAMIC_SITES` (18: every P3 audit site is literal); `errors.spec.ts` (no
 new code); `stream-rows.spec.ts` (§8.4); the verbatim list of
@@ -1181,13 +1203,19 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `pages/EmployeeMonthPage.tsx`, `components/EmployeeAttendanceTab.tsx` beside them | changed | P3.0 | one employee's days are asked for without the branch (§1.4 item 7; added in review, 2026-12-22) |
 | `apps/web/src/shared/lib/errors.ts`, `lib/refusals.ts` | changed | with each act; those of P3.2's and P3.3's acts with P3.W1 | the refusals' words, `en` and `ar`. P3.2 words only what an existing screen can meet, the PR cancel's `cited`; the refusals of an RFQ's create, edit, issue, close, cancel and print are first met on P3.W1's screens, which bring their words (corrected in P3.3's review, 2026-12-22: this row said "with each act" alone) |
 | `apps/web/src/platform/realtime/invalidation-registry.ts` | changed | P3.2, P3.4, P3.5 | the topics' keys |
-| `api/administration-keys.ts` | changed | P3.2, P3.5 | `rfqs`, `procurementPolicy` |
+| `api/administration-keys.ts` | changed | P3.2, P3.W1, P3.5 | `rfqs`, `procurementPolicy`; the keys of the queue, the register and the record |
 | `apps/web/src/modules/system-admin/settings/lib/settings-catalog.ts` | changed | P3.3 | the department, its section and one placement for the namespace the six keys share, as Fleet's report keys have (six placements here until 2026-12-22) |
 | `apps/web/src/platform/localization/i18n.ts` | changed | each | the words |
 | `api/rfqs-api.ts`, `api/rfqs-queries.ts` | new | P3.W1, changed in P3.W2 | calls and queries |
 | `pages/AwaitingSourcingPage.tsx`, `RfqsPage.tsx`, `RfqDetailPage.tsx`, `RfqEditorPage.tsx` | new | P3.W1 | §9.4 |
 | `components/SupplierPicker.tsx`, `RfqActionDialogs.tsx`, `RfqStatusBadge.tsx` | new | P3.W1, dialogs changed in P3.W2 | the picker, the dialogs, the badge |
 | `lib/rfq-view.ts`, `lib/rfq-form.ts`, `lib/administration-letterhead.ts`, `lib/rfq-print.ts` | new | P3.W1, print changed in P3.W2 | view rules, the form, the papers |
+| `components/SourcingLinesDialog.tsx`, `RfqCitations.tsx` | new | P3.W1 | the editor's lines from the queue; the RFQs that cite a line, drawn in the queue and in that dialog (split from the rows above, 2026-12-22) |
+| `components/act-dialogs.ts`; `PurchaseRequestActionDialogs.tsx`, `lib/purchase-request-view.ts` | new; changed | P3.W1 | what the two documents' act dialogs share, moved out of the PR's; the PR cancel's RFQ numbers (§9.4; added while building, 2026-12-22) |
+| `components/AdministrationDialogFrame.tsx` | changed | P3.W1 | an alert that draws a link beside its words (added while building, 2026-12-22) |
+| `api/purchase-requests-api.ts`, `api/purchase-requests-queries.ts`; `api/suppliers-api.ts`, `api/suppliers-queries.ts` | changed | P3.W1 | the queue's read; the supplier picker's search (added while building, 2026-12-22) |
+| `components/CatalogSelect.tsx`, `pages/SuppliersPage.tsx` | changed | P3.W1 | the keys that read the categories, moved from the page, for the picker's filter (added while building, 2026-12-22) |
+| `rfq-fixtures.ts` · `screen-fixtures.tsx` | new · changed | P3.W1 | the RFQs the specs draw, on invented data · an account with a home branch (added while building, 2026-12-22) |
 | `pages/QuotationEditorPage.tsx`; `components/QuotationsCard.tsx`, `RfqComparison.tsx`, `AwardDialog.tsx`, `RfqSignedCopy.tsx`; `lib/quotation-form.ts` | new | P3.W2 | quotations and award |
 | `pages/ProcurementPolicyPage.tsx`, `components/SignatoriesCard.tsx`, `api/procurement-policy-api.ts` | new | P3.W3 | the policy, and the signatories' card |
 | `routes.tsx`, `pages/AdministrationHomePage.tsx`, `pages/PurchaseRequestsPage.tsx` | changed | P3.W1 to P3.W3 | routes, tiles, the link to the queue |

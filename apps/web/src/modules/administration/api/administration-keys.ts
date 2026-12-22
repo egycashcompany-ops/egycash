@@ -81,6 +81,21 @@ export const awaitingDecisionKey = (params: object): readonly unknown[] =>
 export const purchaseRequestSummaryKey = (params: object): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'purchaseRequests', { summary: params });
 
+/**
+ * One page of what the reader may still source (P3.W1) — a purchase-request read, so it sits under
+ * `purchaseRequests`: that document's signal and every RFQ write, which books or frees its lines,
+ * re-read it.
+ */
+export const awaitingSourcingKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'purchaseRequests', { sourcing: params });
+
+export const rfqListKey = (params: object): readonly unknown[] =>
+  listKey(ADMINISTRATION_MODULE, 'rfqs', params);
+
+/** One RFQ's record (P3.W1) — under `rfqs`, so the branch signal and its acts re-read it. */
+export const rfqKey = (id: string): readonly unknown[] =>
+  detailKey(ADMINISTRATION_MODULE, 'rfqs', id);
+
 /** The platform's department options, which name a warehouse's department (§19.8). */
 export const departmentOptionsKey = (): readonly unknown[] =>
   listKey(ADMINISTRATION_MODULE, 'departmentOptions');

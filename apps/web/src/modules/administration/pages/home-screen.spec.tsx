@@ -99,6 +99,7 @@ const render = (
 
 const PR_VIEW = 'administrationPurchaseRequest.view';
 const PR_APPROVE = 'administrationPurchaseRequest.approve';
+const RFQ_VIEW = 'administrationRfq.view';
 
 const ALL = [
   'administrationWarehouse.view',
@@ -107,6 +108,7 @@ const ALL = [
   'administrationSupplier.view',
   PR_VIEW,
   PR_APPROVE,
+  RFQ_VIEW,
 ];
 
 describe('the Administrative Affairs home', () => {
@@ -195,6 +197,17 @@ describe('the Administrative Affairs home', () => {
     // The approve key's count is not the read key's.
     expect(html).not.toContain(ar('administration.home.awaitingDecision'));
     expect(html).not.toContain('href="/administration/purchase-requests/awaiting-decision"');
+  });
+
+  it('gives the requests for quotation their tile, the last, and no count (P3.W1)', () => {
+    const html = render([RFQ_VIEW]);
+    expect(html).toContain('href="/administration/rfqs"');
+    expect(html).toContain(ar('administration.home.cards.rfqs'));
+    expect(html).not.toContain('data-administration-counts');
+    expect(html).not.toContain(ar('administration.home.noAccessTitle'));
+    expect(ADMINISTRATION_SHORTCUTS.at(-1)?.to).toBe('/administration/rfqs');
+    // What is still to be bought is opened from the two registers, never from here.
+    expect(render(ALL)).not.toContain('awaiting-sourcing');
   });
 
   it('counts what awaits a decision within the reader’s reach, under the approve key alone', () => {

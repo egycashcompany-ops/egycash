@@ -636,8 +636,12 @@ export const put = <T>(path: string, body: unknown): Promise<T> =>
   api<T>(path, { method: 'PUT', body: JSON.stringify(body) });
 
 /**
- * GET an answer that is not the JSON envelope (a document's HTML, a file's bytes), narrowed to the
- * switcher's branch like every other request, with the same one-shot silent-refresh retry as `api`.
+ * GET an answer that is not the JSON envelope (a document's HTML, a file's bytes), with the same
+ * one-shot silent-refresh retry as `api`.
+ *
+ * `narrowed` sends the switcher's branch, for a LIST written to a file. One named file or document
+ * goes without it: the screen that shows it already chose it, sometimes from a list the switcher
+ * does not narrow or under a key of another reach, and its own route still asks the reader's grant.
  *
  * A refusal still speaks the envelope, so it is thrown as `api` throws one: under the server's own
  * code (`FILE_SCAN_PENDING`, `NOT_FOUND`), which `errors.ts` words. What is not the envelope (a
@@ -647,11 +651,12 @@ const getRaw = async (
   path: string,
   failedCode: string,
   failedMessage: string,
+  narrowed = false,
 ): Promise<Response> => {
   const request = (): RequestInit => {
     const headers = new Headers();
     if (accessToken !== null) headers.set('Authorization', `Bearer ${accessToken}`);
-    if (activeBranch !== null) headers.set('X-Active-Branch', activeBranch);
+    if (narrowed && activeBranch !== null) headers.set('X-Active-Branch', activeBranch);
     return { headers, credentials: 'include' };
   };
   let response = await send(`${BASE_URL}${path}`, request());
@@ -752,12 +757,6 @@ export const saveBlob = (blob: Blob, filename: string): void => {
   URL.revokeObjectURL(url);
 };
 
-/** A binary answer's bytes with its headers; a refusal is thrown under its own code (`getRaw`). */
-const getFile = async (path: string): Promise<{ blob: Blob; headers: Headers }> => {
-  const response = await getRaw(path, 'EXPORT_FAILED', 'export failed');
-  return { blob: await readAnswer(() => response.blob(), 'GET'), headers: response.headers };
-};
-
 /**
  * GET a binary response and hand back the bytes; a refusal is thrown under its own code (`getRaw`).
  * What the caller does with the bytes is the caller's business — save, render, embed.
@@ -766,23 +765,32 @@ const getFile = async (path: string): Promise<{ blob: Blob; headers: Headers }> 
  * `<img>`, and an `<img src>` cannot carry the bearer token this request needs. Fetching the bytes
  * here and handing the caller an object URL is what lets an authorized image render at all.
  */
-export const fetchBlob = async (path: string): Promise<Blob> => (await getFile(path)).blob;
+export const fetchBlob = async (path: string): Promise<Blob> => {
+  const response = await getRaw(path, 'EXPORT_FAILED', 'export failed');
+  return readAnswer(() => response.blob(), 'GET');
+};
+
+/** Fetch one named file (an attachment, a scan) and trigger a browser download. */
+export const downloadBlob = async (path: string, filename: string): Promise<void> =>
+  saveBlob(await fetchBlob(path), filename);
 
 /**
- * Fetch a binary response (e.g. a CSV export) and trigger a browser download.
+ * Fetch a LIST the server writes to a file (a CSV export) and trigger a browser download, narrowed
+ * to the switcher's branch as the list on screen is (ADR-028).
  *
  * A name that says which branch is in the file is a function of the branch the server narrowed it
  * to: `X-Active-Branch` on the answer, `null` when the server names none. The branch chosen in the
  * command bar does not say it, since a key that does not reach that branch ignores the choice.
  */
-export const downloadBlob = async (
+export const downloadExport = async (
   path: string,
   filename: string | ((narrowedTo: string | null) => string),
 ): Promise<void> => {
-  const { blob, headers } = await getFile(path);
+  const response = await getRaw(path, 'EXPORT_FAILED', 'export failed', true);
+  const blob = await readAnswer(() => response.blob(), 'GET');
   saveBlob(
     blob,
-    typeof filename === 'string' ? filename : filename(headers.get('X-Active-Branch')),
+    typeof filename === 'string' ? filename : filename(response.headers.get('X-Active-Branch')),
   );
 };
 

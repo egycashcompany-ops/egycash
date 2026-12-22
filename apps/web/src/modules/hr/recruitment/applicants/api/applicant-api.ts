@@ -35,6 +35,7 @@ import {
   buildQuery,
   del,
   downloadBlob,
+  downloadExport,
   fetchBlob,
   get,
   getPage,
@@ -181,7 +182,7 @@ export const uploadNationalIdCardScan = (form: FormData): Promise<{ fileId: stri
 
 /** Export the current filtered set as CSV (paging/search are ignored server-side). */
 export const exportApplicantsCsv = (params: ApplicantListParams): Promise<void> =>
-  downloadBlob(
+  downloadExport(
     `/hr/applicants/export${buildQuery(params)}`,
     `applicants-${new Date().toISOString().slice(0, 10)}.csv`,
   );

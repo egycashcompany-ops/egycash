@@ -39,7 +39,7 @@ import {
 import {
   buildQuery,
   del,
-  downloadBlob,
+  downloadExport,
   get,
   getPage,
   patch,
@@ -164,7 +164,7 @@ export const attendanceDecisionSignals = (
   get<AttendanceDecisionSignalsDto>(`/hr/attendance/decisions/signals${buildQuery(params)}`);
 
 export const downloadDecisionsExport = (params: QueryParams): Promise<void> =>
-  downloadBlob(
+  downloadExport(
     `/hr/attendance/decisions/export${buildQuery(params)}`,
     `attendance-decisions-${new Date().toISOString().slice(0, 10)}.csv`,
   );
@@ -216,7 +216,7 @@ export const approveOvertime = (id: string, body: ApproveOvertime): Promise<Atte
 export const downloadAttendanceExport = (
   params: QueryParams,
   filename: string | ((narrowedTo: string | null) => string),
-): Promise<void> => downloadBlob(`/hr/attendance/export${buildQuery(params)}`, filename);
+): Promise<void> => downloadExport(`/hr/attendance/export${buildQuery(params)}`, filename);
 
 // ── Status officers (attendance-status-officers-design.md §4.3, §4.5) ──────────
 //

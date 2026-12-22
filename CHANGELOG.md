@@ -28,12 +28,12 @@ its entry here in the same PR.
 
 ### Changed
 
-- **Downloads follow the branch switcher, and a refused one says why** (P3.0, the shared code
+- **Exports follow the branch switcher, and a refused download says why** (P3.0, the shared code
   Administrative Affairs' Phase 3 needs, with none of that module's own;
   [administration-module-phase-3.md §1.4](docs/12-planning/administration-module-phase-3.md), items
   7, 8 and 18).
-  - **Four exports now hold the branch chosen in «المعروض الآن»**, as the list beside each already
-    did. They ignored the switcher and wrote every branch the reader's permission covers:
+  - **Four exports now hold the branch chosen in «المعروض الآن».** They ignored the switcher and
+    wrote every branch the reader's permission covers:
     - HR, attendance days: «الحضور اليومي», an employee's month and the attendance tab of an
       employee's file;
     - HR, attendance decisions: «سجل التغييرات» in «تسويات الحضور»;
@@ -45,11 +45,12 @@ its entry here in the same PR.
     kept by branch and does not change. When the file of «الحضور اليومي» is cut to the branch chosen,
     it carries that branch in its name, as it already did for the one branch filtered on the page. A
     choice that the reader's export permission does not reach changes neither the file nor its name.
-  - **What a screen shows still opens.** «مستندات المتقدمين» lists every branch's applicants whatever
-    the switcher says, so their files open whatever it says too. What the reader's own permission
-    covers is still the limit.
+    Each file follows the choice by its export permission: where that covers other branches than the
+    permission to read the list, the file and the list can hold different people.
+  - **One photo, scan or document opens as before**, whichever branch is chosen: the screen that
+    shows it already chose it, and the reader's own permission is still the limit.
   - **A refused download or preview carries the server's own code and message** (`fetchBlob`,
-    `downloadBlob` and `getText` in `api-client.ts`), where every refusal was «export failed» or
+    `downloadBlob`, `downloadExport` and `getText` in `api-client.ts`), where every refusal was «export failed» or
     «text fetch failed». The ATM register and the audit log say it in the reader's language; the
     attendance exports show the server's sentence. An answer that is not the API's keeps the old
     codes, and the HTTP status that image previews go by is unchanged.
@@ -57,8 +58,10 @@ its entry here in the same PR.
     `apps/api/src/shared/utils/csv.ts`; the audit export and the ATM register's export re-export
     them, and no file they write changes. New `fileService.statesOf(ids)`: the state and link
     facts of files a module holds by id (`FileState`), read without the caller's file permissions.
-    Nothing calls it before P3.4. The attendance export answers with `X-Active-Branch`, the branch it
-    was cut to, and `downloadBlob` takes a file name made from that.
+    Nothing calls it before P3.4. A list written to a file is downloaded with
+    the new `downloadExport`, which sends the branch; `downloadBlob` is for one named file. The
+    attendance export answers with `X-Active-Branch`, the branch it was cut to, and `downloadExport`
+    takes a file name made from that.
   - Rollback (RK-30): revert the change. The four exports ignore the switcher again; nothing is
     stored.
 - **The National-ID OCR service runs numpy 2.3.5** (was 2.2.4; owner, 2026-12-15). Only

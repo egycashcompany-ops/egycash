@@ -193,13 +193,15 @@ Each item says what the design planned, what the code shows, what P3 does, and w
    narrow to that branch: HR's attendance days, attendance decisions and applicants, and ATM's register
    (`downloadBlob`'s callers; each builds its scope with `scopeSelector`, `apps/api/src/shared/types/index.ts:219-230`).
    P3.0's CHANGELOG bullet tells their users. *Rejected:* sending the header for this module alone, which leaves four
-   files that disagree with the screen they come from. **Built in P3.0** (2026-12-22), which moved this item's pins:
-   `fetchBlob` (`:755-769`) and `getText` (`:676-679`) share one private GET, `getRaw` (`:646-673`), and `postBinary`'s
-   two are now `:806` and `:813-830`. Two of the module's comments said that `fetchBlob` reads no error body; §13.2
-   lists their correction. The four exports were not all that the header reaches: HR's applicant documents are listed
-   whatever the switcher says while their files' route obeyed it. That read now sets the switcher aside. (Fleet's
-   notices had the same gap until `9981b919` confined them.) The daily attendance file is named for the branch chosen when
-   the export's answer says that it was narrowed to it (design §22's P3.0 entry; §13.1 and §13.2 list the files).
+   files that disagree with the screen they come from. **Built in P3.0** (2026-12-22), with one change: the header
+   goes with a list written to a file, never with one named file or document. A new `downloadExport` (`:785-795`)
+   sends it, for the five list exports; `fetchBlob` (`:768-771`), `downloadBlob` (`:774-775`) and `getText`
+   (`:681-684`) do not. All of them share one private GET, `getRaw` (`:650-678`), which reads the envelope;
+   `postBinary`'s two pins are now `:814` and `:821-838`. Sent with every file, the header refused photos and scans
+   that a screen had just shown, since a list may ignore the switcher or be read under a key of another reach (design
+   §22's P3.0 entry). Two of the module's comments said that `fetchBlob` reads no error body; §13.2 lists their
+   correction. The daily attendance file is named for the branch chosen when the export's answer says that it was
+   narrowed to it (§13.1 and §13.2 list the files).
 8. **The CSV helpers move to shared code first.** Design §11.7 has the module copy `guardCsvFormula` and import
    `csvEscape` past the audit barrel, unless a prerequisite writes them once. The guard has one definition, in ATM
    (`apps/api/src/modules/atm/register/register-export.ts:50-55`), and HR already imports it from there
@@ -326,7 +328,7 @@ for one pull request, so it is cut by act, over P3.2, P3.3, P3.6, P3.7 and P3.8.
 
 | Pull request | Content | Depends on | Size (lines) |
 |---|---|---|---|
-| **P3.0** shared code P3 needs | PC-5: `fetchBlob` and `getText` send `X-Active-Branch` and throw a refusal's own code and message (§1.4 item 7); the CSV helpers in `shared/utils/csv.ts` (item 8); Files' read of files' states and link facts by id (item 18) | — | ~300 |
+| **P3.0** shared code P3 needs | PC-5: a list's export sends `X-Active-Branch`, and every download throws a refusal's own code and message (§1.4 item 7); the CSV helpers in `shared/utils/csv.ts` (item 8); Files' read of files' states and link facts by id (item 18) | — | ~300 |
 | **P3.1** the queue | `GET /purchase-requests/awaiting-sourcing`, the sourceable-lines read the RFQ feature will call | — | ~350 |
 | **P3.2** RFQ drafts | Contracts, model, indexes, the whole transition table; create, edit, cancel a draft, list, detail; three keys and their page; the `administration.rfq` topic; the citation registry with its registrant, the queue's hint and the PR cancel's `cited` refusal; the item lock; bundles | P3.1 | ~1,400 |
 | **P3.3** issue and the request paper | RF2 with the counter, RF3; the cancel after the issue, RF6 and RF7; the signatory settings; `POST /rfqs/:id/print` for the request; the events `administration.rfq.issued` and `.cancelled` | P3.2 | ~1,000 |
@@ -1029,11 +1031,10 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `purchase-request-lifecycle.spec.ts` | changed | P3.1 | `sourceableQty` on a line partly cut and partly ordered |
 | `shared/utils/csv.spec.ts`; `platform/files/file.states.spec.ts` | new | P3.0 | The formula guard and the escaping in their new home, the exports' own specs unchanged; `statesOf`'s fields, the four link facts among them, and a missing or deleted id left out |
 | `files.spec.ts` | changed | P3.0 | `statesOf` on a real database, after a real upload, archive, replace and delete (added while building, 2026-12-22) |
-| `hr-applicant-folder-delete.spec.ts` | changed | P3.0 | With another branch chosen, an applicant's file opens for a company-wide reader, and stays shut beyond a branch reader's reach (added in review, 2026-12-22) |
 | `apps/api/src/modules/atm/register/register-export.spec.ts` | new | P3.0 | A register row still passes the guard and the escaping, which no test held (added in review, 2026-12-22) |
 | `hr-attendance.spec.ts` | changed | P3.0 | The attendance export names the branch it was narrowed to, and names none when the choice is outside its key's own reach, with the people in each file (added in review, 2026-12-22) |
 | `export-name.spec.ts` (web) · `daily-sheet-export.spec.tsx` (web) | changed · new | P3.0 | The branches the daily attendance file holds · the page's export named after them (added in review, 2026-12-22) |
-| `api-client.spec.ts` (web) | changed | P3.0 | `fetchBlob` and `getText` send the branch header and surface the envelope's code; the bytes are unchanged; a download named from the branch the answer names |
+| `api-client.spec.ts` (web) | changed | P3.0 | `downloadExport` sends the branch header, and `fetchBlob`, `downloadBlob` and `getText` do not; all surface the envelope's code; the bytes are unchanged; an export named from the branch the answer names |
 
 ### 12.2 Integration
 
@@ -1146,7 +1147,6 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `packages/contracts/src/`: the five files of §5 | changed | §5 | contracts |
 | `apps/api/src/shared/utils/csv.ts`; `apps/api/src/platform/audit/audit.export.ts`, `apps/api/src/modules/atm/register/register-export.ts` | new; changed | P3.0 | the CSV helpers, and the two re-exports (§1.4 item 8) |
 | `apps/api/src/platform/files/file.service.ts`, `file.repository.ts`, `index.ts` | changed | P3.0 | `statesOf`, and its answer's type `FileState` exported (§1.4 item 18) |
-| `apps/api/src/modules/hr/recruitment/recruitment-files.ts` | changed | P3.0 | an applicant's files read without the branch switcher, as the lists that show them are (§1.4 item 7; added in review, 2026-12-22) |
 | `apps/api/src/modules/hr/attendance/day-records/attendance-export.ts`, `apps/api/src/app.ts` | changed | P3.0 | the export answers with the branch it was narrowed to, and that header is exposed to a web client on another origin (§1.4 item 7; added in review, 2026-12-22) |
 
 ### 13.2 Web
@@ -1154,6 +1154,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | File | Is | Slice | Purpose |
 |---|---|---|---|
 | `apps/web/src/shared/lib/api-client.ts` | changed | P3.0 | PC-5 |
+| `modules/atm/api/register-api.ts`, `modules/hr/recruitment/applicants/api/applicant-api.ts`, `modules/system-admin/audit/api/audit-api.ts` under `apps/web/src/` | changed | P3.0 | their list exports call `downloadExport` (§1.4 item 7; added in review, 2026-12-22) |
 | `components/SupplierDocuments.tsx`, `components/PurchaseRequestAttachments.tsx` | changed | P3.0 | one comment each, which said that `fetchBlob` reads no error body (added while building, 2026-12-22) |
 | `apps/web/src/modules/hr/attendance/export-name.ts`, `api/attendance-api.ts` and `pages/DailySheetPage.tsx` beside it | changed | P3.0 | the daily file named for the branch it was narrowed to (§1.4 item 7; added in review, 2026-12-22) |
 | `apps/web/src/shared/lib/errors.ts`, `lib/refusals.ts` | changed | with each act | the refusals' words, `en` and `ar` |
@@ -1189,7 +1190,7 @@ Every slice adds its bullet to `CHANGELOG.md`, its "built" entry to design §22,
   under `packages/contracts/src/permissions/`. No new audit verb, no server PDF (design §11.6.7).
 - **PC-7 and PC-11.** An RFQ has no `own`-scope reader (design §7.1), and nothing is exported in the browser.
 - **The PR's claim fields.** `orderedQty` and `orderStatus` are read, never written.
-- **Other modules.** P3.0 makes four of their exports follow the branch switcher, keeps two of their files out of it,
+- **Other modules.** P3.0 makes four of their exports follow the branch switcher,
   names one export for the branch it was narrowed to, and makes ATM's formula guard a re-export (§1.4 items 7 and 8);
   P3.3 adds this module's settings to system-admin's catalogue and re-pins its page's spec.
 - **Warehouses and stock**, not at all. Items gain a unit-lock registrant and nothing else.
@@ -1229,8 +1230,8 @@ Every slice adds its bullet to `CHANGELOG.md`, its "built" entry to design §22,
 
 Design §18.3's row for P3, widened with thresholds:
 
-1. **P3.0.** Merged before P3.4. Downloads follow the branch switcher and are unchanged when no branch is chosen;
-   previews and prints of a record on screen behave as before.
+1. **P3.0.** Merged before P3.4. The list exports follow the branch switcher and are unchanged when no branch is chosen;
+   previews, prints and single files behave as before.
 2. **The machines.** RF1–RF7 and Q1–Q4 behave as §7 tables them, and no other edge exists; design §5.16's specs pass;
    `expired` is derived and never stored.
 3. **Numbers.** Twenty concurrent issues in one year give twenty numbers with no gap and no duplicate; a cancelled draft
@@ -1274,7 +1275,7 @@ Likelihood (L) and impact (I) are H, M or L, judged before mitigation, as design
 |---|---|---|---|---|
 | P3-R1 | **The policy record does not fit P4's bands** (approval types, the band's basis, the tolerance) | M | L | the record is the module's own and P4 adds fields to a band (§6.3) |
 | P3-R2 | **Contention on one RFQ**: every quotation act writes it first | L | L | `unitOfWork` retries; at most 20 suppliers |
-| P3-R3 | **PC-5 breaks or narrows another module's download**, since every module uses `fetchBlob` | M | M | no code of this module in P3.0; a spec per behavior (§12.1); the four narrowed exports named in it and in the CHANGELOG, and every file's route compared with the list that shows it (§1.4 item 7) |
+| P3-R3 | **PC-5 breaks or narrows another module's download**, since every module uses `fetchBlob` | M | M | no code of this module in P3.0; a spec per behavior (§12.1); the four narrowed exports named in it and in the CHANGELOG, and the header kept off single files (§1.4 item 7) |
 | P3-R4 | **A category's rules are wrong once ensured** | L | M | types and sizes are an operator's edit; the owner hears of the one signed-papers category before P3.0 (§1.2) |
 | P3-R5 | **Pull requests above 500 lines**: P3.2 to P3.6, P3.W1, P3.W2 | H | L | each says which files hold it together (design §18.4) |
 | P3-R6 | **A PR is cancelled in the instant an RFQ cites it** | L | L | the issue and the award read their sources again; P4's claim is the binding guard (§7.8) |

@@ -34,7 +34,7 @@ vi.mock('./views', async (importOriginal) => ({
 }));
 vi.mock('../../../shared/lib/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof ApiClientModule>()),
-  downloadBlob: h.download,
+  downloadExport: h.download,
 }));
 
 const branch = (id: string, ar: string, en: string): OrgUnitOptionDto => ({

@@ -4537,28 +4537,28 @@ Repository-wide findings outside this module are listed for the owner in
 - **P3.0 built** (2026-12-22). P3's first code pull request ships as the §3 row of
   [administration-module-phase-3.md](administration-module-phase-3.md) says, with no code of this module but two
   comments: PC-5 (its §1.4 item 7), the CSV helpers in shared code (item 8) and Files' read of files' states by id
-  (item 18). Two small changes in HR go with PC-5: the read and the file name below, for which the
-  attendance export also says which branch it was narrowed to. Where the code had to choose what the re-detail leaves
-  open:
+  (item 18). One small change in HR goes with PC-5: the file name below, for which the attendance export also says
+  which branch it was narrowed to. Where the code had to choose what the re-detail leaves open, or to leave its words:
   - *One request for both.* `fetchBlob` and `getText` were the same request written twice, so both now go through one
-    private GET, `getRaw` (`apps/web/src/shared/lib/api-client.ts:646-673`). It adds the header and throws the
-    envelope's code, message, details and request id, as `api` does; it keeps the one silent refresh on any 401. An
-    answer that is no envelope keeps `EXPORT_FAILED` or `FETCH_FAILED`. For the offline notice, a refusal in the
-    envelope counts as the server answering, and a gateway's page does not, as for every other request.
+    private GET, `getRaw` (`apps/web/src/shared/lib/api-client.ts:650-678`). It throws the envelope's code, message,
+    details and request id, as `api` does; it keeps the one silent refresh on any 401. An answer that is no envelope
+    keeps `EXPORT_FAILED` or `FETCH_FAILED`. For the offline notice, a refusal in the envelope counts as the server
+    answering, and a gateway's page does not, as for every other request.
   - *Every caller was read.* None matches on the two old codes. The previews and thumbnails branch on the HTTP status
     alone (404, 403, 422), which does not change, or show their own words whatever the error. The ATM register and the
     audit log word a refusal by its code, so they now say it in the reader's language. Four attendance screens and
     Security's print of the licence relatives' paper show the error's message as it comes: they said "export failed" or
     "text fetch failed", and now show the server's sentence, in English still.
-  - *What narrows.* The four exports the re-detail names, and no other: the audit log's export has no branch in its
-    scope. For each file a screen opens, the scope of its route was compared with the scope of the read that puts its
-    record on screen. They agree, so previews and prints behave as before, except where the record's read ignores the
-    switcher and the file's obeyed it. There is one such route, an applicant's files
-    (`apps/api/src/modules/hr/recruitment/recruitment-files.ts:59-62`): the shelf of «مستندات المتقدمين» and its review
-    queue list them whatever the branch. It now sets the switcher aside (`activeBranchId: null`), while the key's own
-    reach stays the limit. A second was found, the car's licence that a fleet notice borrows from the registry, and its
-    fix was dropped at the merge: `9981b919` had since put Fleet's notices, and the licences printed with them, under
-    one branch rule that the switcher narrows (`apps/api/src/modules/fleet/fleet-reach.ts`).
+  - *What narrows* (a departure, recorded in the re-detail's §1.4 item 7). The re-detail had every file request carry
+    the switcher's branch. Only a list written to a file does, through the new `downloadExport`
+    (`apps/web/src/shared/lib/api-client.ts:785-795`): the four exports the re-detail names, and the audit log's,
+    which has no branch in its scope. One photo, scan or document is asked for as before, without it. The screen has
+    already chosen that file, from a list that may ignore the switcher or be read under a key of another reach, and
+    the file's own route still asks the reader's grant. The switcher is a preference and not a permission (ADR-028),
+    so nothing opens that should not. *Rejected:* the header on every file, with the switcher set aside in each route
+    where it refused what a screen showed. Three reviews found five such places one after another (an applicant's
+    files, an evaluation batch's preview, an employee's photo, a fuel card's photo and a notice's licence, the last
+    since closed by `9981b919`), all in other modules, and nothing would have told of the next.
   - *The daily attendance file is named for the branch it holds.* The owner's rule names the file after its one branch.
     The name read the page's filter alone, so a file that the switcher had narrowed was called what the whole company's
     is. The screen cannot tell a narrowed file by itself: it knows the reach of all the reader's keys together
@@ -4584,11 +4584,9 @@ Repository-wide findings outside this module are listed for the owner in
     (`apps/api/src/modules/hr/recruitment/applicants/applicant.service.ts:84, 1363`) and the attendance decisions
     (`apps/api/src/modules/hr/attendance/decisions/decision-export.ts:77`). P3.0 moves the guard and changes no file, so
     they are as they were; the shared guard is one call away for each.
-  - *Corrected in review* (2026-12-22): the read, the file's name and the exported type above, and a spec for the
-    ATM register's row, since no test failed when it skipped the moved guard. This entry had said that every file is
-    read under its record's scope, and had named an attendance photo as the one exception. That photo does not differ:
-    the daily sheet lists people by the branch they are in now, as their photo's route does. A second review found that
-    the first fix of the file's name guessed the narrowing on the screen, from the wrong reach; the server now says it.
+  - *Corrected in review* (2026-12-22): what narrows, the file's name and the exported type above, and a spec for the
+    ATM register's row, since no test failed when it skipped the moved guard. A second review found that the first fix
+    of the file's name guessed the narrowing on the screen, from the wrong reach; the server now says it.
   - *Teeth.* Each new case that pins a change was run with that change reverted on its own and seen to fail, then the
     change restored. The cases that pin what stays (the bytes and the text unchanged, a 204 as an empty file, no
     authorizer asked) have no change to revert.

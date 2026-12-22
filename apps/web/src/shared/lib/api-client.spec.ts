@@ -759,7 +759,8 @@ describe('renewals take turns across tabs', () => {
 });
 
 // PC-5 (administration-module-phase-3.md §1.4 item 7): a document's HTML and a file's bytes come
-// outside the JSON envelope, and their request and refusals follow the same rules as every other.
+// outside the JSON envelope, and their refusals follow the same rules as every other. The switcher's
+// branch goes with a list written to a file alone.
 describe('a text and a file, fetched outside the envelope', () => {
   let mod: ApiClient;
 
@@ -775,6 +776,11 @@ describe('a text and a file, fetched outside the envelope', () => {
   const READS = [
     { name: 'getText', read: (path: string) => mod.getText(path), failed: 'FETCH_FAILED' },
     { name: 'fetchBlob', read: (path: string) => mod.fetchBlob(path), failed: 'EXPORT_FAILED' },
+    {
+      name: 'downloadExport',
+      read: (path: string) => mod.downloadExport(path, 'things.csv'),
+      failed: 'EXPORT_FAILED',
+    },
   ] as const;
 
   const headersSeen = (answer: (headers: Headers) => Response): Headers[] => {
@@ -788,18 +794,49 @@ describe('a text and a file, fetched outside the envelope', () => {
     return seen;
   };
 
-  it.each(READS)('$name sends the switcher’s branch, and none when none is chosen', async (r) => {
+  /** The browser's save, faked: the names the files were saved under. */
+  const savedNames = (): string[] => {
+    const saved: string[] = [];
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        download: '',
+        click(this: { download: string }) {
+          saved.push(this.download);
+        },
+        remove: () => undefined,
+      }),
+      body: { appendChild: () => undefined },
+    });
+    return saved;
+  };
+
+  it('a list written to a file goes under the switcher’s branch, and under none when none is chosen', async () => {
+    savedNames();
     const seen = headersSeen(() => new Response('x', { status: 200 }));
     mod.setAccessToken('token-1');
-    await r.read('/things/1');
+    await mod.downloadExport('/things/export', 'things.csv');
     mod.setActiveBranch('branch-1');
-    await r.read('/things/1');
+    await mod.downloadExport('/things/export', 'things.csv');
 
     expect(seen.map((h) => h.get('X-Active-Branch'))).toEqual([null, 'branch-1']);
     expect(seen.map((h) => h.get('Authorization'))).toEqual(['Bearer token-1', 'Bearer token-1']);
   });
 
-  it.each(READS)('$name repeats both headers on the retry after a silent refresh', async (r) => {
+  it('one named file or document goes under no branch: the screen that shows it already chose it', async () => {
+    savedNames();
+    const seen = headersSeen(() => new Response('x', { status: 200 }));
+    mod.setAccessToken('token-1');
+    mod.setActiveBranch('branch-1');
+    await mod.getText('/documents/1/html');
+    await mod.fetchBlob('/files/1');
+    await mod.downloadBlob('/files/1', 'one.pdf');
+
+    expect(seen.map((h) => h.get('X-Active-Branch'))).toEqual([null, null, null]);
+    expect(seen.map((h) => h.get('Authorization'))).toEqual(Array(3).fill('Bearer token-1'));
+  });
+
+  it('the retry after a silent refresh repeats both headers', async () => {
+    savedNames();
     const seen = headersSeen((headers) =>
       headers.get('Authorization') === 'Bearer fresh'
         ? new Response('x', { status: 200 })
@@ -807,7 +844,7 @@ describe('a text and a file, fetched outside the envelope', () => {
     );
     mod.setAccessToken('stale');
     mod.setActiveBranch('branch-1');
-    await r.read('/things/1');
+    await mod.downloadExport('/things/export', 'things.csv');
 
     expect(seen.map((h) => h.get('Authorization'))).toEqual(['Bearer stale', 'Bearer fresh']);
     expect(seen.map((h) => h.get('X-Active-Branch'))).toEqual(['branch-1', 'branch-1']);
@@ -870,18 +907,8 @@ describe('a text and a file, fetched outside the envelope', () => {
     expect(await mod.getText('/documents/1/html')).toBe('<p>عقد عمل</p>');
   });
 
-  it('a download is saved under the name given, or one made from the branch the answer names', async () => {
-    const saved: string[] = [];
-    vi.stubGlobal('document', {
-      createElement: () => ({
-        download: '',
-        click(this: { download: string }) {
-          saved.push(this.download);
-        },
-        remove: () => undefined,
-      }),
-      body: { appendChild: () => undefined },
-    });
+  it('an export is saved under the name given, or one made from the branch the answer names', async () => {
+    const saved = savedNames();
     const answers = (headers: Record<string, string>): void => {
       vi.stubGlobal('fetch', async () => new Response('x', { status: 200, headers }));
     };
@@ -890,10 +917,10 @@ describe('a text and a file, fetched outside the envelope', () => {
     mod.setActiveBranch('branch-1');
 
     answers({ 'X-Active-Branch': 'branch-1' });
-    await mod.downloadBlob('/things/export', named);
-    await mod.downloadBlob('/things/export', 'things.csv');
+    await mod.downloadExport('/things/export', named);
+    await mod.downloadExport('/things/export', 'things.csv');
     answers({});
-    await mod.downloadBlob('/things/export', named);
+    await mod.downloadExport('/things/export', named);
 
     expect(saved).toEqual(['days-branch-1.csv', 'things.csv', 'days-all.csv']);
   });

@@ -11,6 +11,23 @@ its entry here in the same PR.
 
 ### Added
 
+- **HR has its own fingerprint registration page** (owner, 2026-12-22). «تسجيل البصمات», under
+  HR › Attendance & Leave, asks one thing at a time: the device (a branch first, for someone who has
+  several), the person, the finger, then the transfer. IT's fingerprint page is unchanged.
+  - It registers only. There is no delete, no machine admin and no settings, and the server refuses
+    them too. A finger cannot be registered under a machine admin's ID, because that would open the
+    machine's menu to whoever's finger it is.
+  - After a registration, its last step offers a branch and then its machines, and carries the person's
+    fingerprints to the ones chosen, without another press. Both machines have to be in the
+    registrar's reach. The server refuses a machine admin's ID, an ID that is somebody else's on the
+    other machine, a different fingerprint version, and a machine that is not answering.
+  - It is drawn with IT's own pieces, on a plain panel with no coloured sky behind the wires.
+  - One new permission, `attendanceFingerprint.register`, and a role that holds only it,
+    «Fingerprint Registrar» (`hr-fingerprint-registrar`), given to nobody. Assigned at branch scope
+    it reaches that branch's machines only; at organization scope, every branch's.
+  - `/it/fingerprint-registration` (machines, their people, requests, transfers) uses the same command queue as
+    IT's page, so the branch servers need no update.
+
 - **The car licence photo can be straightened with one button** (owner, 2026-12-22: «put the
   card correction for car license … like national id card»). The licence photo window on the
   vehicles page has a wand button, «تعديل صورة الرخصة».

@@ -3,6 +3,7 @@
 // historical attendance — the module starts from its go-live date, and this seed records nothing
 // that implies data that was never captured.
 import { type QueryFilter } from 'mongoose';
+import { HR_FP_REGISTER } from '@ecms/contracts';
 import { logger } from '../../../infrastructure/logging/logger';
 import { rbacService } from '../../../platform/rbac';
 import { shiftService } from './shifts';
@@ -42,6 +43,9 @@ const ESS_ATTENDANCE_GRANTS = ['attendance.view', 'attendance.requestRegularizat
  * what makes the screen reachable on an installed database.
  */
 const SUPER_ADMIN_WORKING_HOURS_GRANTS = ['attendance.manageWorkingHours'];
+
+/** «تسجيل البصمات» — the same, for an install seeded before the page existed (22 December). */
+const SUPER_ADMIN_FINGERPRINT_GRANTS = [HR_FP_REGISTER];
 
 /**
  * AT-D1 backfill — give punches written before the split their reader axis.
@@ -131,6 +135,17 @@ export const migrateAttendance = async (): Promise<void> => {
     logger.info(
       { added: workingHours },
       'attendance: super-admin widened with the working-hours grant (pre-existing install)',
+    );
+  }
+
+  const fingerprints = await rbacService.addSystemRoleGrants(
+    'super-admin',
+    SUPER_ADMIN_FINGERPRINT_GRANTS,
+  );
+  if (fingerprints > 0) {
+    logger.info(
+      { added: fingerprints },
+      'attendance: super-admin widened with the fingerprint-registration grant (pre-existing install)',
     );
   }
 

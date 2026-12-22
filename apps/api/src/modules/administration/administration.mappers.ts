@@ -26,7 +26,6 @@ import {
   type AdministrationWarehouseKeeperDto,
   type ApprovalTrailDto,
   type ScanStatus,
-  fromMinorUnits,
 } from '@ecms/contracts';
 import { type DirectoryEmployee, type DirectoryEmployeeListing } from '../../platform/directory';
 import { type AdministrationCatalogItemDoc } from './catalog/catalog-items/catalog-item.model';

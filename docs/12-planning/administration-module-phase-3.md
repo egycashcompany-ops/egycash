@@ -1147,7 +1147,7 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | `apps/api/src/platform/settings/settings-inventory.spec.ts:44-54, :121-132` | 66, then 67 with a setting of Fleet's | 73, and `registerAdministrationSettings` | P3.3 |
 | `apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx:318-319, :520, :742, :749, :754, :757` | 76, then 77 with the same | 83 | P3.3 |
 | `apps/web/src/modules/system-admin/settings/lib/settings-view.spec.ts:239-251`, the departments in their order (left out of this table until 2026-12-22) | 7 | 8 | P3.3 |
-| `apps/api/src/seed-navigation.spec.ts:111`; `apps/api/tests/integration/auth-seed-login.spec.ts:63`, and its comment's sum `:363-366` | 172, 6 of them the module's | 173 then 174; 7 then 8 | P3.W1, P3.W3 |
+| `apps/api/src/seed-navigation.spec.ts:112`; `apps/api/tests/integration/auth-seed-login.spec.ts:65`, and its comment's sum `:365-374` | 172, then 173 with a row of HR's; 6 of them the module's | 174 then 175; 7 then 8 | P3.W1, P3.W3 |
 | the same `auth-seed-login.spec.ts:347-351` | names four of the module's routes | and the two new ones | P3.W1, P3.W3 |
 | `apps/api/src/seed-navigation-administration.spec.ts:48, :118-127, :150-167` | 6 rows | 8 rows, two icons, the rowless routes | P3.W1 to P3.W3 |
 | `apps/api/tests/integration/administration-warehouses.spec.ts:837` | six rows | 7 then 8 | P3.W1, P3.W3 |

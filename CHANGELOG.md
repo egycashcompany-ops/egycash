@@ -175,6 +175,20 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»), purchase requests: the awaiting-sourcing queue.**
+  This is P3.1 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §7.7): the
+  contracts and the API. No screen reads it yet (P3.W1). No key, page, collection or index is
+  added.
+  - `GET /administration/purchase-requests/awaiting-sourcing`, under
+    `administrationPurchaseRequest.view` and its scope, lists the approved requests that orders have
+    not claimed in full, the oldest approval first, by page (50 requests unless asked otherwise).
+    Each names its branch, department, requester and needed-by date, with the lines still to buy.
+  - A line's quantity there is what is left of it: what was asked for, less what the approvers cut
+    and less what is ordered. A line with nothing left is not listed. Nothing is ordered before
+    Phase 4, so until then only the cuts lower it.
+  - The read a request for quotation will take its lines from, inside the server only, for P3.2.
+  - Rollback (RK-30): revert the change. It writes nothing, so nothing is migrated or cleaned.
+
 - **Employees: «فرع التشغيل» beside «فرع التعيين»** (owner, 2026-12-20; design
   [operating-branch-design.md](docs/12-planning/operating-branch-design.md)).
   - An employee now has an operating branch, the branch they actually work at, beside the

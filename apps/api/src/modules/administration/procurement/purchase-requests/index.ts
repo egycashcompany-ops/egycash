@@ -6,6 +6,10 @@ export { buildAdministrationPurchaseRequestsRouter } from './purchase-request.ro
 export {
   administrationPurchaseRequestService,
   ensurePurchaseRequestNumberCounter,
+  // What a request for quotation reads of the request lines it cites (P3 plan §7.7, P3.1).
+  sourceableLines,
+  type PurchaseRequestSource,
+  type SourceableLine,
 } from './purchase-request.service';
 // The seed ensures the request files' category; the manifest registers their authorizer (P2.6).
 export {

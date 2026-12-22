@@ -30,6 +30,7 @@ import {
   CreateAdministrationPurchaseRequestSchema,
   DecideAdministrationPurchaseRequestSchema,
   ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema,
+  ListAdministrationPurchaseRequestsAwaitingSourcingQuerySchema,
   ListAdministrationPurchaseRequestsQuerySchema,
   PR_CANCELLABLE,
   PR_SOURCEABLE,
@@ -603,6 +604,25 @@ describe('the awaiting-decision list’s query (P2.4)', () => {
         ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema.safeParse(query).success,
         JSON.stringify(query),
       ).toBe(false);
+    }
+  });
+});
+
+describe('the awaiting-sourcing queue’s query (P3.1; phase-3 §4.1)', () => {
+  it('pages, 50 requests unless asked otherwise, and takes nothing else — no filter and no sort', () => {
+    const schema = ListAdministrationPurchaseRequestsAwaitingSourcingQuerySchema;
+    expect(schema.parse({})).toEqual({ page: 1, pageSize: 50 });
+    expect(schema.parse({ page: '2', pageSize: '100' })).toEqual({ page: 2, pageSize: 100 });
+    for (const query of [
+      { pageSize: '101' },
+      { pageSize: '0' },
+      { page: '0' },
+      { page: '1.5' },
+      { status: 'approved' },
+      { sortBy: 'number' },
+      { sortDir: 'desc' },
+    ]) {
+      expect(schema.safeParse(query).success, JSON.stringify(query)).toBe(false);
     }
   });
 });

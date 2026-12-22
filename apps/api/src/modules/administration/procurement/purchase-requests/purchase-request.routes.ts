@@ -1,13 +1,13 @@
-// Purchase requests (P2 plan §4.1): `administrationPurchaseRequest.view` reads the register and its
-// summary (P2.7); `.view` or `.approve` reads one request, each with its own scope, so a holder of
-// the approve key alone opens what they decide (design §5.1.4); `.create` raises a draft and
-// submits it, and `.edit` edits one — the requester's own, checked in the service, since the gate
-// here knows the key and not the request. `.approve` decides a rung and returns a request, and the
-// platform's `approval.override` stands in for it within its own reach (P2.4; P2 plan §1.2 item
-// 19), the engine judging which rung; `.approve` also lists what awaits a decision. `.view` gates
-// the cancel (P2.5): the service admits a holder of `.cancel` over the request's Unit, or its
-// requester's own withdrawal (P2 plan §7.4). There is no delete of a request: it ends in a terminal
-// status; the one DELETE removes a file's link (P2.6).
+// Purchase requests (P2 plan §4.1): `administrationPurchaseRequest.view` reads the register, its
+// summary (P2.7) and the awaiting-sourcing queue (P3.1); `.view` or `.approve` reads one request,
+// each with its own scope, so a holder of the approve key alone opens what they decide (design
+// §5.1.4); `.create` raises a draft and submits it, and `.edit` edits one — the requester's own,
+// checked in the service, since the gate here knows the key and not the request. `.approve` decides
+// a rung and returns a request, and the platform's `approval.override` stands in for it within its
+// own reach (P2.4; P2 plan §1.2 item 19), the engine judging which rung; `.approve` also lists what
+// awaits a decision. `.view` gates the cancel (P2.5): the service admits a holder of `.cancel` over
+// the request's Unit, or its requester's own withdrawal (P2 plan §7.4). There is no delete of a
+// request: it ends in a terminal status; the one DELETE removes a file's link (P2.6).
 import { Router } from 'express';
 import { z } from 'zod';
 import {
@@ -19,6 +19,7 @@ import {
   CreateAdministrationPurchaseRequestSchema,
   DecideAdministrationPurchaseRequestSchema,
   ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema,
+  ListAdministrationPurchaseRequestsAwaitingSourcingQuerySchema,
   ListAdministrationPurchaseRequestsQuerySchema,
   ReturnAdministrationPurchaseRequestSchema,
   SubmitAdministrationPurchaseRequestSchema,
@@ -38,6 +39,7 @@ import {
   getAdministrationPurchaseRequest,
   listAdministrationPurchaseRequests,
   listAdministrationPurchaseRequestsAwaitingDecision,
+  listAdministrationPurchaseRequestsAwaitingSourcing,
   removeAdministrationPurchaseRequestAttachment,
   returnAdministrationPurchaseRequest,
   submitAdministrationPurchaseRequest,
@@ -73,6 +75,14 @@ export const buildAdministrationPurchaseRequestsRouter = (): Router => {
     authorize('administrationPurchaseRequest.approve'),
     validate({ query: ListAdministrationPurchaseRequestsAwaitingDecisionQuerySchema }),
     asyncHandler(listAdministrationPurchaseRequestsAwaitingDecision),
+  );
+  // A literal segment, before `/:id` (P3 plan §4.1, §7.7; P3.1): what is approved and still to buy.
+  router.get(
+    '/awaiting-sourcing',
+    authenticate,
+    authorize('administrationPurchaseRequest.view'),
+    validate({ query: ListAdministrationPurchaseRequestsAwaitingSourcingQuerySchema }),
+    asyncHandler(listAdministrationPurchaseRequestsAwaitingSourcing),
   );
   router.get(
     '/:id',

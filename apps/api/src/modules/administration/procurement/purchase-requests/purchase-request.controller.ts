@@ -13,6 +13,7 @@ import {
   type CreateAdministrationPurchaseRequest,
   type DecideAdministrationPurchaseRequest,
   type ListAdministrationPurchaseRequestsAwaitingDecisionQuery,
+  type ListAdministrationPurchaseRequestsAwaitingSourcingQuery,
   type ListAdministrationPurchaseRequestsQuery,
   type ReturnAdministrationPurchaseRequest,
   type SubmitAdministrationPurchaseRequest,
@@ -23,6 +24,7 @@ import { authContext } from '../../../../platform/auth';
 import { ValidationError } from '../../../../shared/errors';
 import { type AuthContext } from '../../../../shared/types';
 import {
+  toAdministrationPurchaseRequestAwaitingSourcingDto,
   toAdministrationPurchaseRequestDetailDto,
   toAdministrationPurchaseRequestDto,
 } from '../../administration.mappers';
@@ -82,6 +84,16 @@ export const listAdministrationPurchaseRequestsAwaitingDecision = async (
   const { query } = validated<never, ListAdministrationPurchaseRequestsAwaitingDecisionQuery>(req);
   const page = await service.awaitingDecision(query, authContext(req));
   okPage(res, page, toAdministrationPurchaseRequestDto);
+};
+
+/** The awaiting-sourcing queue within the reader's `.view` reach (P3.1): what is still to buy. */
+export const listAdministrationPurchaseRequestsAwaitingSourcing = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query } = validated<never, ListAdministrationPurchaseRequestsAwaitingSourcingQuery>(req);
+  const page = await service.awaitingSourcing(query, authContext(req));
+  okPage(res, page, toAdministrationPurchaseRequestAwaitingSourcingDto);
 };
 
 export const getAdministrationPurchaseRequest = async (

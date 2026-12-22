@@ -4,7 +4,8 @@
 // guard set already names, or an act that answers in another order than its table's. P3.3 adds the
 // issue's transaction — the number first, nothing announced inside it — and the conditional write
 // that moves a status, the close's and every cancel's; P3.4 adds the write of the version alone,
-// which opens every act on a quotation, and the transactions it opens: the acts' and the cancel's.
+// which opens every act on a quotation, and the transactions it opens: the acts' and the cancel's;
+// P3.6 adds the award's, and the signed copy's link.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +51,12 @@ const transactions = (source: string): string[] =>
   [...source.matchAll(/^( *).*\bunitOfWork\(/gm)].map((call) =>
     source.slice(call.index, source.indexOf(`\n${call[1] ?? ''}})`, call.index)),
   );
+/** A private step of the signed copy's acts (P3.6). */
+const signedCopy = (name: string): string => {
+  const start = files.indexOf(`  private async ${name}(`);
+  expect(start, `${name} is in the files`).toBeGreaterThan(0);
+  return files.slice(start, files.indexOf('\n  }\n', start));
+};
 const loadFor = service.slice(service.indexOf('  private async loadFor('));
 const moveMiss = service.slice(service.indexOf('  private async moveMiss('));
 
@@ -83,18 +90,24 @@ describe('spec 9: one writer of an RFQ’s status', () => {
       FILES,
       SERVICE,
     ]);
+    // The signed copy's link (P3.6) is the files' own, by the conditional write of a moved status.
+    expect(feature.filter((file) => read(file).includes('repository.linkSignedCopy('))).toEqual([
+      FILES,
+    ]);
+    expect(read(REPOSITORY)).toContain('return this.moveStatus(id, read, { awardSignedCopy }, by');
     expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
     expect(read(REPOSITORY).match(raw)).toEqual(['.findOneAndUpdate(', '.updateOne(']);
     for (const source of [service, files]) expect(source).not.toContain('AdministrationRfqModel');
   });
 
-  it('writes a status in four places: a create’s draft, the issue, the close and the cancel', () => {
-    // An edit sets none, nothing un-cancels, and the award's is P3.6's. The fifth here is a settled
-    // quotation's, as the trail says it: its write is the quotations' own (P3.4).
+  it('writes a status in five places: a create’s draft, the issue, the close, the award and the cancel', () => {
+    // An edit sets none, and nothing un-cancels. The last here is a settled quotation's, as the
+    // trail says it: its write is the quotations' own (P3.4), as the award's two are.
     expect([...service.matchAll(/\bstatus: '(\w+)'/g)].map((m) => m[1])).toEqual([
       'draft',
       'issued',
       'evaluating',
+      'awarded',
       'cancelled',
       'notSelected',
     ]);
@@ -126,6 +139,7 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
       ['update', 'EDIT', 'RFQ_CONTENT_EDITABLE'],
       ['issue', 'CREATE', 'RFQ_CONTENT_EDITABLE'],
       ['closeBidding', 'EDIT', 'RFQ_TAKES_QUOTATIONS'],
+      ['award', 'AWARD', 'RFQ_AWARDABLE'],
       ['cancel', 'EDIT', 'RFQ_CANCELLABLE'],
     ] as const) {
       const body = method(act);
@@ -192,7 +206,7 @@ describe('spec 10: every write is version-checked', () => {
 
   it('each `moveStatus` carries it too, beside the scope and the statuses, in the filter of its one write', () => {
     const calls = service.split('repository.moveStatus(').slice(1);
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(3);
     for (const call of calls) {
       expect(call.slice(0, call.indexOf(');'))).toMatch(
         /version: input\.version[\s\S]*ctx\.userId,\s*scope\b/,
@@ -301,14 +315,64 @@ describe('spec 10: every write is version-checked', () => {
     ]);
   });
 
+  it('an award judges what the server reads after its load, writes once, and tells after (P3.6)', () => {
+    inOrder(method('award'), [
+      'this.loadFor(',
+      'this.compare(before, awardedAt)',
+      'this.sourcesNow(before.lines)',
+      'policy.ensure()',
+      'judgeAward(',
+      'throw judged.refusal',
+      'repository.ensureCollection()',
+      'quotations.ready()',
+      "runAdministrationHook('rfq.award.beforeWrite')",
+      'unitOfWork(',
+      'repository.moveStatus(',
+      'this.moveMiss(',
+      'auditRfqAwarded(',
+      'auditQuotationStatusChanged(',
+      'announceRfqAwarded(',
+    ]);
+    // One instant judges the offers' expiry and stamps the award, which is read on its day later.
+    expect(method('award').match(/new Date\(/g)).toHaveLength(1);
+  });
+
+  it('a signed copy is judged before a byte is stored, and unlinked before its file goes (P3.6)', () => {
+    inOrder(signedCopy('awaitingSignedCopy'), [
+      'rfqUnder(ctx, AWARD, id)',
+      'if (!RFQ_TAKES_SIGNED_COPY[target.rfq.status]) throw invalidTransition(target.rfq.status);',
+      'assertCurrentVersion(target.rfq, version)',
+    ]);
+    inOrder(signedCopy('linkSignedCopy'), [
+      '{ version: rfq.__v, from: RFQ_TAKES_SIGNED_COPY }',
+      "runAdministrationHook('rfq.signedCopy.beforeWrite')",
+      'repository.linkSignedCopy(id, read, link, ctx.userId, scope)',
+      'await this.awaitingSignedCopy(ctx, id, read);\n      throw new StaleDocumentError()',
+    ]);
+    inOrder(method('fileSignedCopy', files), [
+      'await judge()',
+      'repository.ensureCollection()',
+      'this.store(',
+      'this.linkSignedCopy(',
+      'auditRfqSignedCopy(',
+    ]);
+    inOrder(method('withdrawSignedCopy', files), [
+      'await this.awaitingSignedCopy(',
+      'throw noSignedCopy()',
+      'this.linkSignedCopy(ctx, target, null)',
+      'fileService.softDelete(',
+      'auditRfqSignedCopy(',
+    ]);
+  });
+
   it('a quotation’s act is judged by its RFQ, then itself, then its version, then its rules, and tells after (P3.4)', () => {
-    inOrder(loader('rfqUnderEdit'), [
+    inOrder(loader('rfqUnder'), [
       'repository.findById(id, scope)',
       'throw new NotFoundError(',
-      'keyReachesBranch(ctx, EDIT,',
+      'keyReachesBranch(ctx, key,',
     ]);
     inOrder(loader('quotationToChange'), [
-      'rfqUnderEdit(ctx, id)',
+      'rfqUnder(ctx, EDIT, id)',
       'quotations.inRfq(',
       'from[rfq.status]',
       'QUOTATION_EDITABLE[quotation.status]',
@@ -342,6 +406,9 @@ describe('spec 10: every write is version-checked', () => {
         audit,
       ]);
     }
+    expect(method('withdrawQuotation')).toContain(
+      "await runAdministrationHook('quotation.withdraw.beforeWrite');\n    const after = await unitOfWork(",
+    );
     // The upload answers every refusal of the RFQ before a byte is stored; a replacement its file's
     // too, and a second judgement answers one the RFQ overtook.
     inOrder(method('upload', files), ['rfqTakingQuotations(', 'this.store(']);
@@ -361,11 +428,11 @@ describe('spec 10: every write is version-checked', () => {
 describe('the transactions (design §5.1.3, T; P3 plan §4.2)', () => {
   const inService = transactions(service);
   const blocks = [...inService, ...transactions(files)];
-  const [issue = '', cancel = '', ...acts] = inService;
+  const [issue = '', award = '', cancel = '', ...acts] = inService;
 
-  it('are six: the issue’s, the cancel’s, a quotation’s recording, edit and withdrawal, and its file’s', () => {
-    expect(inService).toHaveLength(5);
-    expect(blocks).toHaveLength(6);
+  it('are seven: the issue’s, the award’s, the cancel’s, a quotation’s recording, edit and withdrawal, and its file’s', () => {
+    expect(inService).toHaveLength(6);
+    expect(blocks).toHaveLength(7);
   });
 
   it('the issue’s takes the number first, and writes the draft on its session', () => {
@@ -374,6 +441,15 @@ describe('the transactions (design §5.1.3, T; P3 plan §4.2)', () => {
       'nextNumber(series.key, session)',
       'repository.updateById(',
       'scope, session }',
+    ]);
+  });
+
+  it('the award’s ends the RFQ first, then settles its quotations on the same session (P3.6)', () => {
+    inOrder(award, [
+      'repository.moveStatus(',
+      'session,\n      );\n      if (after === null) return null;',
+      'quotations.settleForAward(',
+      'selectedIds,\n        awardedAt,\n        ctx.userId,\n        session,',
     ]);
   });
 
@@ -416,9 +492,9 @@ describe('the race hooks (P3 plan §1.4 item 13)', () => {
   });
 });
 
-describe('a print writes nothing (OD-59 A)', () => {
-  it('no write, no audit row, no event', () => {
-    expect(method('print')).not.toMatch(
+describe('a print and a comparison write nothing (OD-59 A; design §10.7)', () => {
+  it.each(['print', 'comparison'])('%s: no write, no audit row, no event', (read) => {
+    expect(method(read)).not.toMatch(
       /repository\.|audit[A-Za-z]*\(|announce[A-Za-z]*\(|unitOfWork\(/,
     );
   });

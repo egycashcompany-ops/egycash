@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   AdministrationEvents,
+  AdministrationRfqAwardedPayloadV1,
   AdministrationRfqCancelledPayloadV1,
   AdministrationRfqIssuedPayloadV1,
   eventCatalogEntry,
@@ -18,7 +19,8 @@ import type { AdministrationRfqDoc } from './rfq.model';
 const mocks = vi.hoisted(() => ({ emit: vi.fn() }));
 vi.mock('../../../../platform/kernel/event-bus', () => ({ emit: mocks.emit }));
 
-const { announceRfqCancelled, announceRfqIssued } = await import('./rfq-events');
+const { announceRfqAwarded, announceRfqCancelled, announceRfqIssued } =
+  await import('./rfq-events');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RFQ = '64a0000000000000000000f9';
@@ -38,6 +40,20 @@ const issued = {
     name: { ar: 'مكتبة النخيل', en: 'Palm Stationers' },
   })),
   lines: [{ itemCode: 'ITM-00001' }, { itemCode: 'ITM-00002' }],
+} as unknown as AdministrationRfqDoc;
+const QUOTATIONS = ['64a0000000000000000000d1', '64a0000000000000000000d2'];
+/** Awarded: three lines' choices, two of them from one quotation. */
+const awarded = {
+  ...issued,
+  status: 'awarded',
+  shortfallReason: 'مورد وحيد',
+  awards: [0, 1, 0].map((at) => ({
+    rfqLineId: new Types.ObjectId(),
+    quotationId: new Types.ObjectId(QUOTATIONS[at]),
+    quotationLineId: new Types.ObjectId(),
+    supplierId: new Types.ObjectId(SUPPLIERS[at]),
+    justification: 'ألغي الاحتياج',
+  })),
 } as unknown as AdministrationRfqDoc;
 const cancelled = { ...issued, status: 'cancelled', cancelReason: 'ألغي الاحتياج' } as const;
 
@@ -60,6 +76,14 @@ describe.each([
     issued,
     AdministrationRfqIssuedPayloadV1,
     { supplierIds: SUPPLIERS },
+  ],
+  [
+    'RfqAwarded',
+    announceRfqAwarded,
+    awarded,
+    AdministrationRfqAwardedPayloadV1,
+    // Each quotation and each supplier once, however many lines they won.
+    { quotationIds: QUOTATIONS, supplierIds: SUPPLIERS, status: 'awarded' },
   ],
   [
     'RfqCancelled',
@@ -90,7 +114,7 @@ describe.each([
   it('carries exactly the catalog’s keys — no name, no subject, no reason', async () => {
     const payload = await emitted();
     expect(Object.keys(payload).sort()).toEqual(catalogKeys(name));
-    expect(JSON.stringify(payload)).not.toMatch(/مكتبة النخيل|ورق تصوير|ألغي الاحتياج/);
+    expect(JSON.stringify(payload)).not.toMatch(/مكتبة النخيل|ورق تصوير|ألغي الاحتياج|مورد وحيد/);
   });
 
   it('is emitted as a literal, one key per line, so the publisher scan reads every key', () => {

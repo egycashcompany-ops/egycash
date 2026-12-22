@@ -1,12 +1,14 @@
 // An RFQ's files (P3 plan §4.3, §12.1; design §11.3–§11.5; ADR-023). The authorizer: a read is the
 // record's own; a write asks `.edit` over the RFQ's branch while the RFQ is `issued` or
-// `evaluating`, with the exposure P3 plan §1.4 item 15 accepts pinned as accepted; another branch and
-// a missing RFQ are denied. The check of the file a recording names, one case per problem, on
+// `evaluating`, and `.award` over it once it is `awarded` (P3.6), with the exposure P3 plan §1.4 item
+// 15 accepts pinned as accepted; another branch and a missing RFQ are denied. The check of the file a recording names, one case per problem, on
 // states read in the system's name: a lookup that fails fails the request, and an id it does not
 // answer is unavailable. The replacement: judged before a byte is stored, from the latest of the
 // file's group, and judged again when the RFQ overtook it. A refusal by Files itself, on either way
-// in, is answered from the RFQ as it then stands. A file read only through its RFQ. Files, the
-// quotations and the repository mocked: no database.
+// in, is answered from the RFQ as it then stands. A file read only through its RFQ. The signed copy's
+// slot (P3.6): filed, filed again and withdrawn, each refusal before a byte is stored, and what
+// becomes of a file whose link did not land. Files, the quotations and the repository mocked: no
+// database.
 import {
   ErrorCodes,
   type AdministrationQuotationStatus,
@@ -28,6 +30,9 @@ import { type AdministrationRfqDoc } from './rfq.model';
 const mocks = vi.hoisted(() => ({
   findById: vi.fn(),
   touch: vi.fn(),
+  linkSignedCopy: vi.fn(),
+  signedCopyAudited: vi.fn(),
+  softDelete: vi.fn(),
   inRfq: vi.fn(),
   linkFile: vi.fn(),
   edited: vi.fn(),
@@ -44,9 +49,11 @@ vi.mock('./rfq.repository', () => ({
   administrationRfqRepository: {
     findById: mocks.findById,
     touch: mocks.touch,
+    linkSignedCopy: mocks.linkSignedCopy,
     ensureCollection: async () => undefined,
   },
 }));
+vi.mock('./rfq-audit', () => ({ auditRfqSignedCopy: mocks.signedCopyAudited }));
 // The rules are the feature's own; its writes and its trail are not.
 vi.mock('../quotations/index', async (original) => ({
   ...(await original<typeof quotationsFeature>()),
@@ -63,6 +70,7 @@ vi.mock('../../../../platform/files', () => ({
     listVersions: mocks.listVersions,
     upload: mocks.upload,
     replace: mocks.replace,
+    softDelete: mocks.softDelete,
     readEntityOwnedBuffer: mocks.readBuffer,
   },
   fileCategoryService: { ensure: mocks.ensure },
@@ -77,6 +85,7 @@ type AdministrationQuotationDoc = quotationsFeature.AdministrationQuotationDoc;
 
 const VIEW = 'administrationRfq.view';
 const EDIT = 'administrationRfq.edit';
+const AWARD = 'administrationRfq.award';
 
 const BUYER = '64a0000000000000000000aa';
 const BRANCH = '64a000000000000000000001';
@@ -198,7 +207,27 @@ describe('the authorizer (P3 plan §4.3)', () => {
       if (await ask(ctx({ [EDIT]: 'branch' }), 'write')) allowed.push(status);
     }
     expect(allowed).toEqual(['issued', 'evaluating']);
-    expect(new Set(asked().map((selector) => selector.scope))).toEqual(new Set(['branch']));
+    // The first question is `.edit`'s; the award's is asked where it said no, and nobody holds it here.
+    expect(new Set(asked().map((selector) => selector.scope))).toEqual(new Set(['branch', 'own']));
+  });
+
+  it('or asks `.award` over it, once it is awarded and never before (P3.6)', async () => {
+    const allowed: string[] = [];
+    for (const status of ['draft', 'issued', 'evaluating', 'awarded', 'cancelled'] as const) {
+      // The key not held finds nothing, as a real read under its selector does.
+      mocks.findById.mockImplementation(async (_id, selector: { scope: DataScope }) =>
+        selector.scope === 'own' ? null : rfq(status),
+      );
+      if (await ask(ctx({ [AWARD]: 'branch' }), 'write')) allowed.push(status);
+    }
+    expect(allowed).toEqual(['awarded']);
+    // One that only reads there writes nothing, and neither does the officer who never awards.
+    mocks.findById.mockResolvedValue(rfq('awarded'));
+    expect(await ask(ctx({ [AWARD]: 'department' }), 'write')).toBe(false);
+    mocks.findById.mockImplementation(async (_id, selector: { scope: DataScope }) =>
+      selector.scope === 'own' ? null : rfq('awarded'),
+    );
+    expect(await ask(buyer(), 'write')).toBe(false);
   });
 
   it('accepted, and pinned as such: while evaluating it allows a write on a healthy file too (§1.4 item 15)', async () => {
@@ -208,6 +237,10 @@ describe('the authorizer (P3 plan §4.3)', () => {
     mocks.findById.mockResolvedValue(rfq('evaluating'));
     expect(await ask(buyer(), 'write')).toBe(true);
     expect(mocks.statesOf, 'no file is looked at').not.toHaveBeenCalled();
+    // And after the award, of a quotation's file as of the signed copy, by `.award`.
+    mocks.findById.mockResolvedValue(rfq('awarded'));
+    expect(await ask(ctx({ [AWARD]: 'branch' }), 'write')).toBe(true);
+    expect(mocks.statesOf, 'nor here').not.toHaveBeenCalled();
   });
 
   it('denies a write key that only reads there, and a read key', async () => {
@@ -224,7 +257,7 @@ describe('the authorizer (P3 plan §4.3)', () => {
     const elsewhere = ctx({ [VIEW]: 'branch', [EDIT]: 'branch' }, OTHER_BRANCH);
     expect(await ask(elsewhere, 'read')).toBe(false);
     expect(await ask(elsewhere, 'write')).toBe(false);
-    expect(asked().map((selector) => selector.scope)).toEqual(['branch', 'branch']);
+    expect(asked().map((selector) => selector.scope)).toEqual(['branch', 'branch', 'own']);
   });
 
   it('claims `rfq`, and does not opt into the delete intent: a removal is asked as a write', () => {
@@ -529,5 +562,215 @@ describe('the scan states a list shows', () => {
     ]);
     expect(mocks.statesOf).toHaveBeenCalledTimes(1);
     expect(mocks.statesOf).toHaveBeenCalledWith([FILE, NEWER, NEWEST]);
+  });
+});
+
+describe('the signed copy of the award sheet (P3 plan §4.2; design §11.4)', () => {
+  const awarder = (): AuthContext => ctx({ [VIEW]: 'branch', [AWARD]: 'branch' });
+  const link = (id: string, fileName = binary.originalName) => ({
+    fileId: new Types.ObjectId(id),
+    fileName,
+    mime: 'application/pdf',
+    size: 3,
+    uploadedAt: UPLOADED_AT,
+  });
+  /** An awarded RFQ, its signed copy filed or not. */
+  const awarded = (fileId: string | null = null, version = 7): AdministrationRfqDoc =>
+    ({
+      ...rfq('awarded'),
+      __v: version,
+      awardSignedCopy: fileId === null ? null : link(fileId),
+    }) as unknown as AdministrationRfqDoc;
+  const file = (who = awarder(), version = 7) =>
+    files.fileSignedCopy(who, RFQ, { version }, binary);
+  const withdraw = (who = awarder(), version = 7) =>
+    files.withdrawSignedCopy(who, RFQ, { version });
+  const linked = () => mocks.linkSignedCopy.mock.calls[0] ?? [];
+
+  beforeEach(() => {
+    mocks.findById.mockResolvedValue(awarded());
+    mocks.upload.mockResolvedValue(storedFile(FILE));
+    mocks.replace.mockResolvedValue(storedFile(NEWER));
+    mocks.softDelete.mockResolvedValue(undefined);
+    mocks.linkSignedCopy.mockResolvedValue(awarded(FILE, 8));
+  });
+
+  it('the first is a file of its own, in the signed papers’ category, linked at the version it was judged at', async () => {
+    const after = await file();
+    expect(after.__v).toBe(8);
+    expect(mocks.ensure).toHaveBeenCalledTimes(1);
+    expect(mocks.ensure.mock.calls[0]?.[0]).toMatchObject({
+      key: 'administration-signed-papers',
+      maxSizeMb: 10,
+      retentionDays: null,
+    });
+    expect(mocks.upload.mock.calls[0]?.slice(1)).toEqual([
+      {
+        moduleId: 'administration',
+        entityType: 'rfq',
+        entityId: RFQ,
+        categoryId: CATEGORY,
+        visibility: 'private',
+        tags: [],
+      },
+      binary,
+    ]);
+    const [id, read, stored, by, scope] = linked() as [
+      string,
+      { version: number; from: Record<string, boolean> },
+      unknown,
+      string,
+      { scope: DataScope },
+    ];
+    expect([id, read.version, by, scope.scope]).toEqual([RFQ, 7, BUYER, 'branch']);
+    expect(Object.keys(read.from).filter((status) => read.from[status])).toEqual(['awarded']);
+    expect(stored).toEqual(link(FILE));
+    expect(mocks.signedCopyAudited).toHaveBeenCalledWith(awarded(), after);
+    expect(mocks.softDelete).not.toHaveBeenCalled();
+  });
+
+  it('a later one is a new version, from the latest of the filed one’s group', async () => {
+    mocks.findById.mockResolvedValue(awarded(FILE));
+    await file();
+    expect(mocks.replace.mock.calls[0]?.slice(1)).toEqual([FILE, binary]);
+    expect(linked()[2]).toEqual(link(NEWER));
+
+    // The latest is another after a link that missed.
+    answers({ [FILE]: state({ isLatest: false }) });
+    mocks.listVersions.mockResolvedValue([
+      { _id: new Types.ObjectId(NEWEST), isLatest: true, status: 'active' },
+      { _id: new Types.ObjectId(FILE), isLatest: false, status: 'active' },
+    ]);
+    await file();
+    expect(mocks.replace.mock.calls[1]?.[1]).toBe(NEWEST);
+    expect(mocks.upload).not.toHaveBeenCalled();
+  });
+
+  it('one archived or deleted since takes no version, so the slot takes a file of its own again', async () => {
+    mocks.findById.mockResolvedValue(awarded(NEWER));
+    for (const states of [{ [NEWER]: state({ status: 'archived' }) }, {}]) {
+      answers(states);
+      await file();
+    }
+    answers({ [NEWER]: state({ isLatest: false }) });
+    mocks.listVersions.mockResolvedValue([
+      { _id: new Types.ObjectId(NEWEST), isLatest: true, status: 'archived' },
+    ]);
+    await file();
+    expect(mocks.upload).toHaveBeenCalledTimes(3);
+    expect(mocks.replace).not.toHaveBeenCalled();
+  });
+
+  it('a file found infected takes a clean version: the slot never sticks', async () => {
+    mocks.findById.mockResolvedValue(awarded(FILE));
+    answers({ [FILE]: state({ scanStatus: 'blocked' }) });
+    await file();
+    expect(mocks.replace.mock.calls[0]?.[1]).toBe(FILE);
+  });
+
+  it('is refused in the plan’s order, each before a byte is stored, and a withdrawal alike', async () => {
+    for (const act of [file, withdraw]) {
+      mocks.findById.mockResolvedValue(null);
+      await expect(act()).rejects.toBeInstanceOf(NotFoundError);
+      for (const status of ['draft', 'issued', 'evaluating', 'cancelled'] as const) {
+        mocks.findById.mockResolvedValue(rfq(status));
+        // The key's reach first, then the status, then the version.
+        const reader = ctx({ [AWARD]: 'department' });
+        await expect(act(reader, 9), status).rejects.toBeInstanceOf(ForbiddenError);
+        expect(await said(act(awarder(), 9))).toBe(`${INVALID} status:${status}`);
+      }
+      mocks.findById.mockResolvedValue(awarded(FILE));
+      await expect(act(awarder(), 9)).rejects.toBeInstanceOf(StaleDocumentError);
+    }
+    for (const never of [mocks.upload, mocks.replace, mocks.softDelete, mocks.linkSignedCopy]) {
+      expect(never).not.toHaveBeenCalled();
+    }
+    const asked = mocks.findById.mock.calls.map((call) => (call[1] as { scope: DataScope }).scope);
+    expect(new Set(asked), 'under the award’s key').toEqual(new Set(['branch', 'department']));
+  });
+
+  it('a link that missed, or failed, withdraws the file it was for and says why', async () => {
+    mocks.linkSignedCopy.mockResolvedValue(null);
+    mocks.findById.mockResolvedValueOnce(awarded()).mockResolvedValue(awarded(NEWEST, 8));
+    await expect(file()).rejects.toBeInstanceOf(StaleDocumentError);
+    expect(mocks.softDelete).toHaveBeenCalledWith(expect.anything(), FILE);
+
+    const stepdown = new Error('not primary');
+    mocks.linkSignedCopy.mockRejectedValue(stepdown);
+    mocks.softDelete.mockRejectedValue(new Error('the withdrawal failed too'));
+    mocks.findById.mockResolvedValue(awarded());
+    await expect(file()).rejects.toBe(stepdown);
+    expect(mocks.softDelete).toHaveBeenCalledTimes(2);
+    expect(mocks.signedCopyAudited).not.toHaveBeenCalled();
+  });
+
+  it('a new version whose link missed stays in Files, as history', async () => {
+    mocks.findById.mockResolvedValueOnce(awarded(FILE)).mockResolvedValue(awarded(NEWEST, 8));
+    mocks.linkSignedCopy.mockResolvedValue(null);
+    await expect(file()).rejects.toBeInstanceOf(StaleDocumentError);
+    expect(mocks.replace).toHaveBeenCalledTimes(1);
+    expect(mocks.softDelete).not.toHaveBeenCalled();
+  });
+
+  it('a refusal by Files is its own while the RFQ still takes one', async () => {
+    const refused = new AppError(ErrorCodes.FILE_TYPE_NOT_ALLOWED, 422, 'not a PDF');
+    mocks.upload.mockRejectedValue(refused);
+    await expect(file()).rejects.toBe(refused);
+    expect(mocks.linkSignedCopy).not.toHaveBeenCalled();
+  });
+
+  it('a withdrawal unlinks, then deletes the file, and is audited though the deletion failed', async () => {
+    const order: string[] = [];
+    mocks.findById.mockResolvedValue(awarded(FILE));
+    mocks.linkSignedCopy.mockImplementation(async () => {
+      order.push('unlinked');
+      return awarded(null, 8);
+    });
+    mocks.softDelete.mockImplementation(async () => {
+      order.push('deleted');
+      throw new Error('files did not answer');
+    });
+    expect((await withdraw()).__v).toBe(8);
+    expect(order).toEqual(['unlinked', 'deleted']);
+    expect(linked()[2]).toBeNull();
+    expect(mocks.softDelete).toHaveBeenCalledWith(expect.anything(), FILE);
+    expect(mocks.signedCopyAudited).toHaveBeenCalledWith(awarded(FILE), awarded(null, 8));
+  });
+
+  it('with none filed, a withdrawal and a read are 404', async () => {
+    await expect(withdraw()).rejects.toBeInstanceOf(NotFoundError);
+    await expect(files.readSignedCopy(awarder(), RFQ)).rejects.toBeInstanceOf(NotFoundError);
+    expect(mocks.linkSignedCopy).not.toHaveBeenCalled();
+    expect(mocks.readBuffer).not.toHaveBeenCalled();
+    expect(await files.signedCopyScan(awarded())).toBeNull();
+    expect(mocks.statesOf, 'no lookup for an empty slot').not.toHaveBeenCalled();
+  });
+
+  it('is read by whoever may open the RFQ, through the scan-gated read; archived since, 404', async () => {
+    const buffer = Buffer.from('pdf');
+    const doc = { status: 'active', mime: 'application/pdf' };
+    mocks.readBuffer.mockResolvedValue({ doc, buffer });
+    mocks.findById.mockResolvedValue(awarded(FILE));
+    const reader = ctx({ [VIEW]: 'branch' });
+    expect(await files.readSignedCopy(reader, RFQ)).toEqual({
+      buffer,
+      mime: 'application/pdf',
+      fileName: binary.originalName,
+    });
+    expect(mocks.readBuffer).toHaveBeenCalledWith(reader, FILE);
+    mocks.readBuffer.mockResolvedValue({ doc: { ...doc, status: 'archived' }, buffer });
+    await expect(files.readSignedCopy(reader, RFQ)).rejects.toBeInstanceOf(NotFoundError);
+    mocks.findById.mockResolvedValue(null);
+    await expect(files.readSignedCopy(reader, RFQ)).rejects.toBeInstanceOf(NotFoundError);
+    expect(mocks.readBuffer).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows its scan state on the record: null for one archived or deleted', async () => {
+    answers({ [FILE]: state({ scanStatus: 'pending' }) });
+    expect(await files.signedCopyScan(awarded(FILE))).toBe('pending');
+    answers({ [FILE]: state({ status: 'archived' }) });
+    expect(await files.signedCopyScan(awarded(FILE))).toBeNull();
+    answers({});
+    expect(await files.signedCopyScan(awarded(FILE))).toBeNull();
   });
 });

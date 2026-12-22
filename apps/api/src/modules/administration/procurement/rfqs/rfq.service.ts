@@ -1,6 +1,7 @@
 // Requests for quotation (P3 plan §4; design §5.5): the register, the record, a draft's create and
 // its edit (P3.2), then its issue, the close of its bidding, its cancel and its paper (P3.3), and the
-// quotations its suppliers answer with (P3.4). Nothing is deleted: an RFQ ends in a terminal status.
+// quotations its suppliers answer with (P3.4), then their comparison and its award (P3.6). Nothing is
+// deleted: an RFQ ends in a terminal status.
 //
 // THE RFQ IS ITS CREATOR'S BRANCH'S (OD-22 A; design §7.5): the branch of the department copy the
 // caller's own employee works in, never a body field. It is a branch's document, not a person's:
@@ -25,18 +26,21 @@
 // THE QUOTATIONS ARE WRITTEN THROUGH THEIR RFQ (P3 plan §7.3). Each act on one is a transaction that
 // opens with the RFQ's touch-write, its version raised while its status still allows the act; then
 // the quotation's own write, held to the version its caller saw. So the act and whatever moves the
-// RFQ meet on one row, and whichever lands second is answered from what the first left. A cancel
-// ends the RFQ and settles the quotations still in hand together, or does neither.
+// RFQ meet on one row, and whichever lands second is answered from what the first left. An award
+// and a cancel each end the RFQ and settle the quotations still in hand together, or do neither.
 import {
+  RFQ_AWARDABLE,
   RFQ_CANCELLABLE,
   RFQ_CONTENT_EDITABLE,
   RFQ_QUOTATION_WITHDRAWABLE,
   RFQ_TAKES_QUOTATIONS,
   formatAdministrationNumber,
   type AdministrationAvailableActionDto,
+  type AdministrationRfqComparisonDto,
   type AdministrationRfqGuardSet,
   type AdministrationRfqLine,
-  type AdministrationRfqRequestPaperDto,
+  type AdministrationRfqPaperDto,
+  type AwardAdministrationRfq,
   type CancelAdministrationRfq,
   type CloseAdministrationRfqBidding,
   type CreateAdministrationQuotation,
@@ -66,6 +70,7 @@ import {
   type AuthContext,
   type ScopeSelector,
 } from '../../../../shared/types';
+import { toAdministrationRfqComparisonDto } from '../../administration.mappers';
 import { itemActiveFor, itemSnapsOf } from '../../catalog/items/index';
 import { creatorPlacement } from '../../people/index';
 import { ensureCounter, nextNumber } from '../../shared/counter.model';
@@ -79,6 +84,7 @@ import {
 } from '../../shared/master-data';
 import { signatoriesInForce } from '../../shared/signatories';
 import { runAdministrationHook } from '../../shared/test-hooks';
+import { administrationProcurementPolicyService as policy } from '../procurement-policy/index';
 import { branchSnap, sourceableLines, type SourceableLine } from '../purchase-requests/index';
 import {
   administrationQuotationService as quotations,
@@ -93,18 +99,20 @@ import {
 } from '../quotations/index';
 import { supplierActiveFor, supplierPartySnapOf, supplierSnapsOf } from '../suppliers/index';
 import {
+  auditRfqAwarded,
   auditRfqCancelled,
   auditRfqCreated,
   auditRfqEdited,
   auditRfqStatusChanged,
 } from './rfq-audit';
-import { announceRfqCancelled, announceRfqIssued } from './rfq-events';
+import { compareOffers, type RfqComparison } from './rfq-comparison';
+import { announceRfqAwarded, announceRfqCancelled, announceRfqIssued } from './rfq-events';
 import {
   administrationRfqFiles as files,
   quotationToChange,
   rfqTakingQuotations,
 } from './rfq-files';
-import { papersOf, requestPaper } from './rfq-papers';
+import { awardSheetPaper, papersOf, requestPaper } from './rfq-papers';
 import {
   biddingDue,
   cancelReasonRefusal,
@@ -113,6 +121,7 @@ import {
   inactiveReferencesRefusal,
   invalidTransition,
   issueRefusal,
+  judgeAward,
   printRefusal,
   rfqActions,
   sourcesRefusal,
@@ -128,6 +137,7 @@ import { administrationRfqRepository as repository } from './rfq.repository';
 const VIEW = 'administrationRfq.view';
 const CREATE = 'administrationRfq.create';
 const EDIT = 'administrationRfq.edit';
+const AWARD = 'administrationRfq.award';
 
 /** An id as the database spells it: the contract takes A-F too, and ids compare as strings. */
 const canonicalId = (id: string): string => String(new Types.ObjectId(id));
@@ -407,6 +417,80 @@ class AdministrationRfqService {
   }
 
   /**
+   * The offers side by side (P3 plan §7.6), to whoever may open the RFQ, in any status: worked out
+   * now, stored nowhere, and not audited. The RFQ is read first, so a quotation changed while this
+   * is read has already moved the RFQ past the version it answers, and an award of that is refused.
+   */
+  async comparison(id: string, ctx: AuthContext): Promise<AdministrationRfqComparisonDto> {
+    return this.comparisonOf(await this.get(id, ctx));
+  }
+
+  /**
+   * The award (RF4), once bidding is closed: each line chosen goes to one offer, and a line left out
+   * to nobody (OD-24 A). It is judged on what the server reads now — the offers, their files, their
+   * suppliers, what the lines cite, the policy — and stores what it was judged on. The RFQ moves
+   * first, at the version the offers were read at, and every quotation still in hand is settled in
+   * the same transaction: an act on a quotation raises that version, so no award lands on offers
+   * that changed since.
+   */
+  async award(
+    id: string,
+    input: AwardAdministrationRfq,
+    ctx: AuthContext,
+  ): Promise<AdministrationRfqDoc> {
+    const { before, scope } = await this.loadFor(AWARD, RFQ_AWARDABLE, id, input, ctx);
+    // One instant judges the offers' expiry and stamps the award, which is read on its day later.
+    const awardedAt = new Date();
+    const [comparison, sources, { quotationBands }] = await Promise.all([
+      this.compare(before, awardedAt),
+      this.sourcesNow(before.lines),
+      policy.ensure(),
+    ]);
+    const judged = judgeAward(input, { comparison, sources, bands: quotationBands });
+    if (judged.refusal !== null) throw judged.refusal;
+    const { award } = judged;
+    const selectedIds = [...new Set(award.awards.map(({ quotationId }) => String(quotationId)))];
+
+    await repository.ensureCollection();
+    await quotations.ready();
+    await runAdministrationHook('rfq.award.beforeWrite');
+    const ended = await unitOfWork(async (session) => {
+      const after = await repository.moveStatus(
+        id,
+        { version: input.version, from: RFQ_AWARDABLE },
+        {
+          status: 'awarded',
+          ...award,
+          awardedAt,
+          awardedByUserId: new Types.ObjectId(ctx.userId),
+        },
+        ctx.userId,
+        scope,
+        session,
+      );
+      if (after === null) return null;
+      const settled = await quotations.settleForAward(
+        id,
+        selectedIds,
+        awardedAt,
+        ctx.userId,
+        session,
+      );
+      return { after, settled };
+    });
+    if (ended === null) throw await this.moveMiss(id, RFQ_AWARDABLE, scope);
+    const { after, settled } = ended;
+    await auditRfqAwarded(before, after);
+    for (const status of ['selected', 'notSelected'] as const) {
+      for (const quotation of settled[status]) {
+        await auditQuotationStatusChanged(quotation, { status, withdrawReason: null });
+      }
+    }
+    await announceRfqAwarded(after);
+    return after;
+  }
+
+  /**
    * The cancel (RF5 to RF7), from any status that has not ended. A draft's needs no reason and tells
    * nobody: no supplier has seen it and it never took a number. Once issued it gives its reason, it
    * keeps its number, every quotation still in hand is settled as not selected in the same
@@ -459,18 +543,17 @@ class AdministrationRfqService {
 
   /**
    * One paper's data (P3 plan §8.2), to whoever may open the RFQ: what the RFQ stored, a draft's
-   * signatories alone read as they are now. It writes nothing, and is not audited (OD-59 A).
+   * signatories alone read as they are now, and on the award sheet its offers compared. It writes
+   * nothing, and is not audited (OD-59 A).
    */
   async print(
     id: string,
     input: PrintAdministrationRfq,
     ctx: AuthContext,
-  ): Promise<AdministrationRfqRequestPaperDto> {
+  ): Promise<AdministrationRfqPaperDto> {
     const doc = await this.get(id, ctx);
-    // No RFQ has an award sheet before the award ships (P3.6).
-    if (input.kind === 'awardSheet' || !papersOf(doc).includes(input.kind)) {
-      throw printRefusal('notAvailable');
-    }
+    if (!papersOf(doc).includes(input.kind)) throw printRefusal('notAvailable');
+    if (input.kind === 'awardSheet') return awardSheetPaper(doc, await this.comparisonOf(doc));
     const supplierId = canonicalId(input.supplierId);
     const supplier = doc.invitedSuppliers.find((one) => String(one.supplierId) === supplierId);
     if (supplier === undefined) throw printRefusal('notInvited');
@@ -571,6 +654,7 @@ class AdministrationRfqService {
 
     await repository.ensureCollection();
     await quotations.ready();
+    await runAdministrationHook('quotation.withdraw.beforeWrite');
     const after = await unitOfWork(async (session) => {
       if (!(await repository.touch(id, statusesWhere(from), scope, session))) return null;
       return quotations.withdraw(quotation, reason, ctx.userId, session);
@@ -578,6 +662,29 @@ class AdministrationRfqService {
     if (after === null) throw await this.moveMiss(id, from, scope);
     await auditQuotationStatusChanged(quotation, after);
     return after;
+  }
+
+  /** Its offers as they compare at `now`, or as they did when it ended. */
+  private async compare(rfq: AdministrationRfqDoc, now: Date): Promise<RfqComparison> {
+    const listed = await quotations.ofRfq(String(rfq._id));
+    const [scans, suppliers] = await Promise.all([
+      files.scanStates(listed),
+      supplierSnapsOf(listed.map(({ supplierId }) => String(supplierId))),
+    ]);
+    const active = [...suppliers].filter(([, one]) =>
+      supplierActiveFor(one.supplier, 'newReference'),
+    );
+    const activeSuppliers = new Set(active.map(([supplierId]) => supplierId));
+    return compareOffers(rfq, { quotations: listed, scans, activeSuppliers, now });
+  }
+
+  /** The comparison as it is answered: with the policy's bands while the RFQ has not ended. */
+  private async comparisonOf(rfq: AdministrationRfqDoc): Promise<AdministrationRfqComparisonDto> {
+    const [comparison, bands] = await Promise.all([
+      this.compare(rfq, new Date()),
+      RFQ_CANCELLABLE[rfq.status] ? policy.ensure() : null,
+    ]);
+    return toAdministrationRfqComparisonDto(rfq, comparison, bands);
   }
 
   /**

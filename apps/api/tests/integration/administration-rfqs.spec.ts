@@ -443,6 +443,11 @@ describe('a draft from chosen lines (P3 plan §4.1, §4.2)', () => {
       cancelledAt: null,
       cancelledByUserId: null,
       cancelReason: null,
+      awards: [],
+      awardFigures: null,
+      awardedAt: null,
+      awardedByUserId: null,
+      awardSignedCopy: null,
       papers: ['request'],
       availableActions: [
         { key: 'edit', permission: EDIT, enabled: true, reason: null },
@@ -1286,7 +1291,7 @@ describe('the close of bidding (RF3)', () => {
       number: rfq.number,
       biddingClosedByUserId: officer.id,
       version: rfq.version + 1,
-      papers: ['request'],
+      papers: ['request', 'awardSheet'],
     });
     expect(closed.biddingClosedAt).not.toBeNull();
     expect(actsOf(closed)).toEqual(['cancel:on']);
@@ -1325,15 +1330,17 @@ describe('the cancel once issued (RF6, RF7)', () => {
     [
       'before its bidding closed',
       (pr: AdministrationPurchaseRequestDetailDto) => issued(officer, pr),
+      ['request'],
     ],
     [
       'after it',
       async (pr: AdministrationPurchaseRequestDetailDto) =>
         acted(officer, 'close-bidding', await due(pr)),
+      ['request', 'awardSheet'],
     ],
   ])(
-    '%s: needs its reason, keeps its number, is told, and lets its request go',
-    async (_n, make) => {
+    '%s: needs its reason, keeps its number and its papers, is told, and lets its request go',
+    async (_n, make, papers) => {
       const pr = await approved(undefined, focalB);
       const rfq = await make(pr);
       // Until then it holds the request, whose own cancel names it (OD-28.3).
@@ -1352,7 +1359,7 @@ describe('the cancel once issued (RF6, RF7)', () => {
         number: rfq.number,
         cancelReason: 'ألغي الاحتياج',
         cancelledByUserId: officer.id,
-        papers: ['request'],
+        papers,
         availableActions: [],
       });
       expect((await trail(rfq.id)).at(-1)).toMatchObject({
@@ -1482,7 +1489,7 @@ describe('the request’s paper (P3 plan §8.2, §8.3)', () => {
     ]);
   });
 
-  it('is one invited supplier’s, and the award sheet is not to be had yet', async () => {
+  it('is one invited supplier’s, and no award sheet is to be had while bidding is open', async () => {
     const rfq = await issued();
     const ask = (body: Record<string, unknown>) =>
       as(officer.token).post(`/rfqs/${rfq.id}/print`, body);
@@ -2173,7 +2180,7 @@ describe('the purchase request under an RFQ (OD-28.3; P3 plan §7.7, §7.8)', ()
       ],
       [[both.id, null, 'draft', false]],
     ]);
-    // As P3.6 will leave it: the award chose an offer for the first line, and none for the second.
+    // As an award leaves it, which chose an offer for the first line, and none for the second.
     await plant(both.id, {
       status: 'awarded',
       number: 'RFQ-2025-000011',

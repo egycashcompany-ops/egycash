@@ -1,11 +1,13 @@
 // Thin HTTP mapping only (ADR-003). Every single-record answer is the record as `.view` reads it,
 // with this reader's acts, so the screen that wrote it holds the RFQ's new version; a caller who may
 // write an RFQ and not open it is answered 204, with no body (P3 plan §4.2). A quotation's writes
-// answer the quotation the same way; its file's bytes go out inline and are cached by nothing.
+// answer the quotation the same way; a file's bytes go out inline and are cached by nothing.
 import { type Request, type Response } from 'express';
 import {
   type AdministrationQuotationDto,
   type AdministrationRfqDetailDto,
+  type AdministrationRfqSignedCopyVersion,
+  type AwardAdministrationRfq,
   type CancelAdministrationRfq,
   type CloseAdministrationRfqBidding,
   type CreateAdministrationQuotation,
@@ -30,7 +32,7 @@ import {
 } from '../../administration.mappers';
 import { uploadedFileName } from '../../shared/file-upload';
 import { type AdministrationQuotationDoc } from '../quotations/index';
-import { administrationRfqFiles as files } from './rfq-files';
+import { administrationRfqFiles as files, type RfqFileContent } from './rfq-files';
 import { papersOf } from './rfq-papers';
 import { type AdministrationRfqDoc } from './rfq.model';
 import { administrationRfqService as service } from './rfq.service';
@@ -38,9 +40,14 @@ import { administrationRfqService as service } from './rfq.service';
 type IdParam = { id: string };
 type QuotationParam = IdParam & { quotationId: string };
 
-/** The record as this reader has it: its papers, and the acts they may take. */
-const detail = (doc: AdministrationRfqDoc, ctx: AuthContext): AdministrationRfqDetailDto =>
-  toAdministrationRfqDetailDto(doc, papersOf(doc), service.actionsFor(doc, ctx));
+/** The record as this reader has it: its papers, its signed copy, and the acts they may take. */
+const detail = async (
+  doc: AdministrationRfqDoc,
+  ctx: AuthContext,
+): Promise<AdministrationRfqDetailDto> => {
+  const scan = await files.signedCopyScan(doc);
+  return toAdministrationRfqDetailDto(doc, papersOf(doc), scan, service.actionsFor(doc, ctx));
+};
 
 /** A write's answer: the record to a caller who may open it, and no body to one who may not. */
 const answerWrite = async (
@@ -53,7 +60,7 @@ const answerWrite = async (
     noContent(res);
     return;
   }
-  answer(res, detail(doc, ctx));
+  answer(res, await detail(doc, ctx));
 };
 
 export const listAdministrationRfqs = async (req: Request, res: Response): Promise<void> => {
@@ -64,7 +71,7 @@ export const listAdministrationRfqs = async (req: Request, res: Response): Promi
 export const getAdministrationRfq = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
   const ctx = authContext(req);
-  ok(res, detail(await service.get(params.id, ctx), ctx));
+  ok(res, await detail(await service.get(params.id, ctx), ctx));
 };
 
 export const createAdministrationRfq = async (req: Request, res: Response): Promise<void> => {
@@ -189,12 +196,7 @@ export const replaceAdministrationQuotationFile = async (
 };
 
 /** The bytes inline, never cached by anything between the server and the reader (design §11.5). */
-export const getAdministrationQuotationFile = async (
-  req: Request,
-  res: Response,
-): Promise<void> => {
-  const { params } = validated<never, never, QuotationParam>(req);
-  const file = await files.read(authContext(req), params.id, params.quotationId);
+const sendFile = (res: Response, file: RfqFileContent): void => {
   res.setHeader('Content-Type', file.mime);
   res.setHeader(
     'Content-Disposition',
@@ -202,6 +204,14 @@ export const getAdministrationQuotationFile = async (
   );
   res.setHeader('Cache-Control', 'private, no-store');
   res.send(file.buffer);
+};
+
+export const getAdministrationQuotationFile = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, QuotationParam>(req);
+  sendFile(res, await files.read(authContext(req), params.id, params.quotationId));
 };
 
 export const withdrawAdministrationQuotation = async (
@@ -212,4 +222,43 @@ export const withdrawAdministrationQuotation = async (
   const ctx = authContext(req);
   const doc = await service.withdrawQuotation(params.id, params.quotationId, body, ctx);
   await answerQuotation(res, ctx, doc);
+};
+
+// ── The comparison and the award (P3.6) ─────────────────────────────────────
+
+export const compareAdministrationRfq = async (req: Request, res: Response): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  ok(res, await service.comparison(params.id, authContext(req)));
+};
+
+export const awardAdministrationRfq = async (req: Request, res: Response): Promise<void> => {
+  const { body, params } = validated<AwardAdministrationRfq, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.award(params.id, body, ctx));
+};
+
+export const fileAdministrationRfqSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { body, params } = validated<AdministrationRfqSignedCopyVersion, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await files.fileSignedCopy(ctx, params.id, body, uploadedFile(req)));
+};
+
+export const getAdministrationRfqSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { params } = validated<never, never, IdParam>(req);
+  sendFile(res, await files.readSignedCopy(authContext(req), params.id));
+};
+
+export const withdrawAdministrationRfqSignedCopy = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  const { query, params } = validated<never, AdministrationRfqSignedCopyVersion, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await files.withdrawSignedCopy(ctx, params.id, query));
 };

@@ -9,9 +9,11 @@
 // An RFQ is on no approval chain (design §4.2.4, step 9): its money is decided on the purchase
 // order. RF6 and RF7 came with the issue (P3.3), so no issued RFQ is ever without a way out.
 import {
+  RFQ_AWARDABLE,
   RFQ_CANCELLABLE,
   RFQ_CONTENT_EDITABLE,
   RFQ_TAKES_QUOTATIONS,
+  RFQ_TAKES_SIGNED_COPY,
   type AdministrationRfqAction,
   type AdministrationRfqStatus,
 } from '@ecms/contracts';
@@ -22,7 +24,7 @@ export type RfqTransitionAction = 'create' | 'issue' | 'closeBidding' | 'award' 
 
 const CREATE = 'administrationRfq.create';
 const EDIT = 'administrationRfq.edit';
-/** Declared by P3.6, with the award; until then no role can hold it. */
+/** Never held beside the procurement policy's (OD-21): who sets the minimums does not choose. */
 const AWARD = 'administrationRfq.award';
 
 /** Design §5.5's rows, in its order. */
@@ -68,7 +70,9 @@ export const RFQ_ACTS: readonly ActDef<AdministrationRfqStatus, AdministrationRf
   { key: 'issue', from: statusesWhere(RFQ_CONTENT_EDITABLE) },
   { key: 'recordQuotation', from: statusesWhere(RFQ_TAKES_QUOTATIONS) },
   { key: 'closeBidding', from: statusesWhere(RFQ_TAKES_QUOTATIONS) },
+  { key: 'award', from: statusesWhere(RFQ_AWARDABLE) },
   { key: 'cancel', from: statusesWhere(RFQ_CANCELLABLE) },
+  { key: 'signedCopy', from: statusesWhere(RFQ_TAKES_SIGNED_COPY) },
 ];
 
 /** The key each act of the record runs under. */
@@ -77,5 +81,7 @@ export const RFQ_ACT_KEYS: Readonly<Record<AdministrationRfqAction, string>> = {
   issue: CREATE,
   recordQuotation: EDIT,
   closeBidding: EDIT,
+  award: AWARD,
   cancel: EDIT,
+  signedCopy: AWARD,
 };

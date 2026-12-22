@@ -19300,8 +19300,16 @@ const en: Record<string, string> = {
     'These reductions leave nothing on any line — reject the request instead.',
   'administration.purchaseRequests.refusals.cited':
     'This request is on request for quotation {{number}} — it can be cancelled once that one is awarded or cancelled.',
-  'administration.purchaseRequests.refusals.citedDraft':
+  'administration.purchaseRequests.refusals.citedDrafts.one':
     'This request is on a draft request for quotation — take its lines off the draft, or cancel the draft, first.',
+  'administration.purchaseRequests.refusals.citedDrafts.two':
+    'This request is on two draft requests for quotation — take its lines off both, or cancel them, first.',
+  'administration.purchaseRequests.refusals.citedDrafts.few':
+    'This request is on {{count}} draft requests for quotation — take its lines off each of them, or cancel them, first.',
+  'administration.purchaseRequests.refusals.citedDrafts.many':
+    'This request is on {{count}} draft requests for quotation — take its lines off each of them, or cancel them, first.',
+  'administration.purchaseRequests.refusals.citedDrafts.other':
+    'This request is on {{count}} draft requests for quotation — take its lines off each of them, or cancel them, first.',
   'administration.purchaseRequests.refusals.notPositive': 'A quantity must be 1 or more.',
   'administration.purchaseRequests.refusals.itemMissing':
     'This item is no longer on file — choose another.',
@@ -38629,8 +38637,16 @@ const ar: Record<string, string> = {
     'هذه التخفيضات لا تُبقي شيئًا في أي بند — ارفض الطلب بدلًا من ذلك.',
   'administration.purchaseRequests.refusals.cited':
     'هذا الطلب مدرج في طلب عروض الأسعار {{number}} — يمكن إلغاؤه بعد ترسية طلب العروض أو إلغائه.',
-  'administration.purchaseRequests.refusals.citedDraft':
+  'administration.purchaseRequests.refusals.citedDrafts.one':
     'هذا الطلب مدرج في مسودة طلب عروض أسعار — احذف بنوده من المسودة أو ألغِ المسودة أولًا.',
+  'administration.purchaseRequests.refusals.citedDrafts.two':
+    'هذا الطلب مدرج في مسودتين لطلبات عروض أسعار — احذف بنوده منهما أو ألغِهما أولًا.',
+  'administration.purchaseRequests.refusals.citedDrafts.few':
+    'هذا الطلب مدرج في {{count}} مسودات لطلبات عروض أسعار — احذف بنوده منها أو ألغِها أولًا.',
+  'administration.purchaseRequests.refusals.citedDrafts.many':
+    'هذا الطلب مدرج في {{count}} مسودة لطلبات عروض أسعار — احذف بنوده منها أو ألغِها أولًا.',
+  'administration.purchaseRequests.refusals.citedDrafts.other':
+    'هذا الطلب مدرج في {{count}} مسودة لطلبات عروض أسعار — احذف بنوده منها أو ألغِها أولًا.',
   'administration.purchaseRequests.refusals.notPositive': 'يجب أن تكون الكمية 1 أو أكثر.',
   'administration.purchaseRequests.refusals.itemMissing':
     'لم يعد هذا الصنف مسجَّلًا — اختر صنفًا آخر.',

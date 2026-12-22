@@ -1039,7 +1039,7 @@ export const ErrorCodes = {
    * 422 — an item's edit changes its base unit while a document line names the item in it (design
    * §2.3.4); nothing was written. A hint read before the write; from P5 a posting is the binding
    * guard. One detail per lock, `field` 'unitId', `code` one of `ADMINISTRATION_ITEM_UNIT_LOCKS`:
-   * 'purchaseRequestLine'.
+   * 'purchaseRequestLine', or 'rfqLine' (P3.2).
    */
   ADMINISTRATION_ITEM_UNIT_LOCKED: 'ADMINISTRATION_ITEM_UNIT_LOCKED',
 

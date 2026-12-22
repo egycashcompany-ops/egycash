@@ -222,8 +222,8 @@ const FRIENDLY: Record<Locale, Record<string, string>> = {
       'This category cannot go under that parent: categories have two levels, and a category with subcategories stays at the top.',
     ADMINISTRATION_STOCK_LEVELS_ORDER:
       'The stock levels are out of order: where set, minimum ≤ reorder point ≤ maximum.',
-    // An item's unit or category, one of a supplier's categories (P1b.1), or a purchase request
-    // line's item (P2.W1): said of whatever the record names, never of one kind of record.
+    // An item's unit or category, one of a supplier's categories (P1b.1), a purchase request line's
+    // item (P2.W1), or an RFQ's supplier (P3.2): said of whatever the record names, never of one kind.
     ADMINISTRATION_REFERENCE_INACTIVE:
       'A unit, category, item or supplier chosen is retired, so no record can be given it anew — choose an active one.',
     ADMINISTRATION_SUBCATEGORY_REQUIRED:

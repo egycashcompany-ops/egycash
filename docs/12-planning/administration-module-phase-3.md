@@ -531,7 +531,7 @@ disabled, `outOfReach`. An act joins the list in the slice that ships its route:
 | `modules/administration-procurement.ts` | `ADMINISTRATION_RFQ_STATUSES`, `ADMINISTRATION_QUOTATION_STATUSES`; the guard sets of §7.4; the act keys and reasons; the problem lists of §4.4 (`…_RFQ_SOURCE_PROBLEMS`, `…_RFQ_ISSUE_PROBLEMS`, `…_QUOTATION_PROBLEMS`, `…_RFQ_AWARD_PROBLEMS`); `'cited'` in `ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS` (`:450`) and its doc; the schemas of §4.1 and their DTOs (§6.6); the queue's row; the comparison; the schemas of the policy and of its signatories; `DEFAULT_QUOTATION_BANDS`; each file category's key, types and limit (§8.1), as the supplier papers' (`:101-116`); `quotationTotals`, the one pure sum the server judges by and the form shows | P3.1 to P3.6 |
 | `modules/administration.ts` | `'rfq'` in `ADMINISTRATION_DOCUMENT_KINDS` and `rfq: 'RFQ'` in the prefixes (`:84-91`); `'rfqLine'` in `ADMINISTRATION_ITEM_UNIT_LOCKS` (`:250`); three names in `AdministrationEvents` (`:287-292`) and their payload schemas; two in `AdministrationTemplates` (`:365-375`); `AdministrationSettingKeys`, the six signatory keys (§8.3) | P3.2, P3.3, P3.6, P3.8 |
 | `events/catalog.ts` | the entity `rfq` and the action `awarded` («ترسية»), which the lexicon lacks; `issued` and `cancelled` exist (`:888-1040`); three catalog entries, `stable` with their emitters | P3.3, P3.6 |
-| `errors/index.ts` | doc comments only: `ADMINISTRATION_DUPLICATE`, `ADMINISTRATION_REFERENCE_INACTIVE`, `ADMINISTRATION_TRANSITION_BLOCKED` | with their acts |
+| `errors/index.ts` | doc comments only: `ADMINISTRATION_DUPLICATE`, `ADMINISTRATION_REFERENCE_INACTIVE`, `ADMINISTRATION_TRANSITION_BLOCKED`, `ADMINISTRATION_ITEM_UNIT_LOCKED` | with their acts |
 | `platform/notification-target.ts` | `administration/rfq` → `/administration/rfqs/<id>` | P3.8 |
 
 - Every schema is `.strict()` and built with the zod compatibility helpers (`zod3Number`, `integer`, `utf16Max`,
@@ -758,7 +758,7 @@ Withdrawn quotations are in the quotations' list only. The read is not audited (
 
 ### 7.7 The awaiting-sourcing queue
 
-In the PR feature, in the shape of `awaitingDecision` (`procurement/purchase-requests/purchase-request.service.ts:430`):
+In the PR feature, in the shape of `awaitingDecision` (`procurement/purchase-requests/purchase-request.service.ts:431`):
 
 - **Filter:** status in `PR_SOURCEABLE` and `orderStatus` `notOrdered` or `partiallyOrdered`, under
   `scopeSelector(ctx, 'administrationPurchaseRequest.view')`. Oldest first (`approvedAt`, `_id`), paged by request.
@@ -944,6 +944,9 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
 - **RFQ register.** §6.6's row; filters for status and search, remembered as the module's registers remember theirs.
 - **RFQ record.** The header with its acts; the lines and where each came from; the invited suppliers and a print per
   supplier; from P3.W2 the quotations, the comparison, the award and the signed copy.
+- **The purchase request's cancel dialog.** P3.2 words its `cited` refusal. P3.W1 keeps the RFQ's number whole in the
+  alert, left to right, for on a phone it breaks at its hyphen and the piece on the next line finds nothing in the
+  register's search; and the number opens the RFQ for whoever may open it (added in review, 2026-12-22).
 - **RFQ editor.** The subject, the response date and time, the lines with their notes and each source's quantity, and
   the suppliers through `SupplierPicker`, built on `ReferencePicker` over the suppliers' list with its category filter,
   active suppliers only.

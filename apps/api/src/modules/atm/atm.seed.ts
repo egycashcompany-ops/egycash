@@ -18,7 +18,7 @@
 // Then ATM's own sectors and types, copied from the lists it shared with Operations, and the days of
 // a linked branch's vans moved to its own crew board (docs/12-planning/atm-crew-lists.md §4.1) —
 // after the indexes, whose unique names guard the copy, and after Operations' own seed, which runs
-// first (modules/index.ts).
+// first (modules/index.ts). Then the owner's sheets, on the release that carries them (§4.2).
 //
 // Last, the area labels (DEC-38): every area an active machine or an open or pending register entry
 // carries becomes a data-edit label of its branch, so data-edit's list finally shows what the
@@ -33,6 +33,7 @@ import { migrateAtmIndexes } from './atm-indexes';
 import { migrateAtmLegacyTimestamps } from './machines/machine.migration';
 import { backfillAtmAreaLabels, recoverAreaFormerNames } from './catalogs/area-labels';
 import { backfillBankLabelCodes, seedAtmBankCatalog } from './catalogs/catalog.migration';
+import { importAtmCrewLists } from './crew-lists/crew-lists.import';
 import { migrateAtmCrewLists } from './crew-lists/crew-lists.migration';
 
 export const seedAtm = async (): Promise<void> => {
@@ -54,6 +55,7 @@ export const seedAtm = async (): Promise<void> => {
     );
   }
   await migrateAtmCrewLists();
+  await importAtmCrewLists();
   await seedAtmBankCatalog();
   await backfillBankLabelCodes();
   await recoverAreaFormerNames();

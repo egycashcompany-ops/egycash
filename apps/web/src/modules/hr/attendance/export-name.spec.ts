@@ -73,32 +73,18 @@ describe('the branch in the name', () => {
 });
 
 describe('the branches the file holds', () => {
-  const company = { scope: 'organization', active: 'b-1', reach: [] } as const;
-
-  it('are the page‘s filter while the command bar shows every branch', () => {
-    expect(exportedBranches([], { ...company, active: null })).toEqual([]);
-    expect(exportedBranches(['b-1', 'b-2'], { ...company, active: null })).toEqual(['b-1', 'b-2']);
+  it('are the page‘s filter while the server names no branch', () => {
+    expect(exportedBranches([], null)).toEqual([]);
+    expect(exportedBranches(['b-1', 'b-2'], null)).toEqual(['b-1', 'b-2']);
   });
 
-  it('are the command bar‘s branch alone once one is chosen, filtered on the page or not', () => {
-    // The server cuts the export to it: a file with no branch in its name would read as the
-    // whole company's.
-    expect(exportedBranches([], company)).toEqual(['b-1']);
-    expect(exportedBranches(['b-1', 'b-2'], company)).toEqual(['b-1']);
+  it('are the branch the server narrowed it to alone, filtered on the page or not', () => {
+    // A file with no branch in its name would read as the whole company's.
+    expect(exportedBranches([], 'b-1')).toEqual(['b-1']);
+    expect(exportedBranches(['b-1', 'b-2'], 'b-1')).toEqual(['b-1']);
   });
 
-  it('are the filter still when it leaves the chosen branch out', () => {
-    expect(exportedBranches(['b-2'], company)).toEqual(['b-2']);
-  });
-
-  it('follow the choice for a reader of several branches, and ignore one outside their reach', () => {
-    for (const scope of ['branch', 'department'] as const) {
-      const reached = { scope, active: 'b-1', reach: ['b-1', 'b-2'] };
-      expect(exportedBranches([], reached)).toEqual(['b-1']);
-      expect(exportedBranches([], { scope, active: 'b-1', reach: ['b-2'] })).toEqual([]);
-    }
-    // The server narrows no «own» or section grant by it.
-    expect(exportedBranches([], { scope: 'own', active: 'b-1', reach: ['b-1'] })).toEqual([]);
-    expect(exportedBranches([], { scope: 'section', active: 'b-1', reach: ['b-1'] })).toEqual([]);
+  it('are the filter still when it leaves that branch out', () => {
+    expect(exportedBranches(['b-2'], 'b-1')).toEqual(['b-2']);
   });
 });

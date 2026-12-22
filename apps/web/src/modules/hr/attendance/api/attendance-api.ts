@@ -208,12 +208,15 @@ export const approveOvertime = (id: string, body: ApproveOvertime): Promise<Atte
  * The CSV, through the shared download seam — a separate grant from reading.
  *
  * The caller names the file, because the caller is the screen: it knows which dates were exported
- * and which branch was filtered, and the owner's naming rule needs both. It used to stamp the file
- * with TODAY whatever date had been exported, so a folder of files about different days all had
- * the same name but one.
+ * and which branch was filtered, and the owner's naming rule needs both. The daily sheet also needs
+ * the branch the server narrowed the file to, so its name is a function of that. It used to stamp
+ * the file with TODAY whatever date had been exported, so a folder of files about different days all
+ * had the same name but one.
  */
-export const downloadAttendanceExport = (params: QueryParams, filename: string): Promise<void> =>
-  downloadBlob(`/hr/attendance/export${buildQuery(params)}`, filename);
+export const downloadAttendanceExport = (
+  params: QueryParams,
+  filename: string | ((narrowedTo: string | null) => string),
+): Promise<void> => downloadBlob(`/hr/attendance/export${buildQuery(params)}`, filename);
 
 // ── Status officers (attendance-status-officers-design.md §4.3, §4.5) ──────────
 //

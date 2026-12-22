@@ -194,12 +194,12 @@ Each item says what the design planned, what the code shows, what P3 does, and w
    (`downloadBlob`'s callers; each builds its scope with `scopeSelector`, `apps/api/src/shared/types/index.ts:219-230`).
    P3.0's CHANGELOG bullet tells their users. *Rejected:* sending the header for this module alone, which leaves four
    files that disagree with the screen they come from. **Built in P3.0** (2026-12-22), which moved this item's pins:
-   `fetchBlob` (`:763-766`) and `getText` (`:676-679`) share one private GET, `getRaw` (`:646-673`), and `postBinary`'s
-   two are now `:790` and `:797-814`. Two of the module's comments said that `fetchBlob` reads no error body; §13.2
+   `fetchBlob` (`:755-769`) and `getText` (`:676-679`) share one private GET, `getRaw` (`:646-673`), and `postBinary`'s
+   two are now `:806` and `:813-830`. Two of the module's comments said that `fetchBlob` reads no error body; §13.2
    lists their correction. The four exports were not all that the header reaches: two lists ignore the switcher while
    their files' routes obeyed it, Fleet's notices with the licence borrowed from the registry, and HR's applicant
-   documents. Those two reads now set the switcher aside, and the daily attendance file is named for the branch chosen
-   (design §22's P3.0 entry; §13.1 and §13.2 list the files).
+   documents. Those two reads now set the switcher aside. The daily attendance file is named for the branch chosen when
+   the export's answer says that it was narrowed to it (design §22's P3.0 entry; §13.1 and §13.2 list the files).
 8. **The CSV helpers move to shared code first.** Design §11.7 has the module copy `guardCsvFormula` and import
    `csvEscape` past the audit barrel, unless a prerequisite writes them once. The guard has one definition, in ATM
    (`apps/api/src/modules/atm/register/register-export.ts:50-55`), and HR already imports it from there
@@ -1027,8 +1027,9 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `files.spec.ts` | changed | P3.0 | `statesOf` on a real database, after a real upload, archive, replace and delete (added while building, 2026-12-22) |
 | `fleet-notices.spec.ts`, `hr-applicant-folder-delete.spec.ts` | changed | P3.0 | With another branch chosen, a notice's registry licence and an applicant's file open for a company-wide reader, and stay shut beyond a branch reader's reach (added in review, 2026-12-22) |
 | `apps/api/src/modules/atm/register/register-export.spec.ts` | new | P3.0 | A register row still passes the guard and the escaping, which no test held (added in review, 2026-12-22) |
+| `hr-attendance.spec.ts` | changed | P3.0 | The attendance export names the branch it was narrowed to, and names none when the choice is outside its key's own reach, with the people in each file (added in review, 2026-12-22) |
 | `export-name.spec.ts` (web) · `daily-sheet-export.spec.tsx` (web) | changed · new | P3.0 | The branches the daily attendance file holds · the page's export named after them (added in review, 2026-12-22) |
-| `api-client.spec.ts` (web) | changed | P3.0 | `fetchBlob` and `getText` send the branch header and surface the envelope's code; the bytes are unchanged |
+| `api-client.spec.ts` (web) | changed | P3.0 | `fetchBlob` and `getText` send the branch header and surface the envelope's code; the bytes are unchanged; a download named from the branch the answer names |
 
 ### 12.2 Integration
 
@@ -1142,6 +1143,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `apps/api/src/shared/utils/csv.ts`; `apps/api/src/platform/audit/audit.export.ts`, `apps/api/src/modules/atm/register/register-export.ts` | new; changed | P3.0 | the CSV helpers, and the two re-exports (§1.4 item 8) |
 | `apps/api/src/platform/files/file.service.ts`, `file.repository.ts`, `index.ts` | changed | P3.0 | `statesOf`, and its answer's type `FileState` exported (§1.4 item 18) |
 | `apps/api/src/modules/fleet/notices/notice.service.ts`, `apps/api/src/modules/hr/recruitment/recruitment-files.ts` | changed | P3.0 | two files read without the branch switcher, as the lists that show them are (§1.4 item 7; added in review, 2026-12-22) |
+| `apps/api/src/modules/hr/attendance/day-records/attendance-export.ts`, `apps/api/src/app.ts` | changed | P3.0 | the export answers with the branch it was narrowed to, and that header is exposed to a web client on another origin (§1.4 item 7; added in review, 2026-12-22) |
 
 ### 13.2 Web
 
@@ -1149,7 +1151,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 |---|---|---|---|
 | `apps/web/src/shared/lib/api-client.ts` | changed | P3.0 | PC-5 |
 | `components/SupplierDocuments.tsx`, `components/PurchaseRequestAttachments.tsx` | changed | P3.0 | one comment each, which said that `fetchBlob` reads no error body (added while building, 2026-12-22) |
-| `apps/web/src/modules/hr/attendance/export-name.ts`, `pages/DailySheetPage.tsx` beside it | changed | P3.0 | the daily file named for the branch chosen (§1.4 item 7; added in review, 2026-12-22) |
+| `apps/web/src/modules/hr/attendance/export-name.ts`, `api/attendance-api.ts` and `pages/DailySheetPage.tsx` beside it | changed | P3.0 | the daily file named for the branch it was narrowed to (§1.4 item 7; added in review, 2026-12-22) |
 | `apps/web/src/shared/lib/errors.ts`, `lib/refusals.ts` | changed | with each act | the refusals' words, `en` and `ar` |
 | `apps/web/src/platform/realtime/invalidation-registry.ts` | changed | P3.2, P3.4, P3.5 | the topics' keys |
 | `api/administration-keys.ts` | changed | P3.2, P3.5 | `rfqs`, `procurementPolicy` |
@@ -1184,8 +1186,8 @@ Every slice adds its bullet to `CHANGELOG.md`, its "built" entry to design §22,
 - **PC-7 and PC-11.** An RFQ has no `own`-scope reader (design §7.1), and nothing is exported in the browser.
 - **The PR's claim fields.** `orderedQty` and `orderStatus` are read, never written.
 - **Other modules.** P3.0 makes four of their exports follow the branch switcher, keeps two of their files out of it,
-  names one export for the branch chosen, and makes ATM's formula guard a re-export (§1.4 items 7 and 8); P3.3 adds
-  this module's settings to system-admin's catalogue and re-pins its page's spec.
+  names one export for the branch it was narrowed to, and makes ATM's formula guard a re-export (§1.4 items 7 and 8);
+  P3.3 adds this module's settings to system-admin's catalogue and re-pins its page's spec.
 - **Warehouses and stock**, not at all. Items gain a unit-lock registrant and nothing else.
 
 **Considered, and left out** because nothing in §16, an adopted default or a cited design section needs it, beside what

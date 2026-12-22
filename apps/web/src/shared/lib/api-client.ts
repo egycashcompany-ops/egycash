@@ -752,6 +752,12 @@ export const saveBlob = (blob: Blob, filename: string): void => {
   URL.revokeObjectURL(url);
 };
 
+/** A binary answer's bytes with its headers; a refusal is thrown under its own code (`getRaw`). */
+const getFile = async (path: string): Promise<{ blob: Blob; headers: Headers }> => {
+  const response = await getRaw(path, 'EXPORT_FAILED', 'export failed');
+  return { blob: await readAnswer(() => response.blob(), 'GET'), headers: response.headers };
+};
+
 /**
  * GET a binary response and hand back the bytes; a refusal is thrown under its own code (`getRaw`).
  * What the caller does with the bytes is the caller's business — save, render, embed.
@@ -760,14 +766,24 @@ export const saveBlob = (blob: Blob, filename: string): void => {
  * `<img>`, and an `<img src>` cannot carry the bearer token this request needs. Fetching the bytes
  * here and handing the caller an object URL is what lets an authorized image render at all.
  */
-export const fetchBlob = async (path: string): Promise<Blob> => {
-  const response = await getRaw(path, 'EXPORT_FAILED', 'export failed');
-  return readAnswer(() => response.blob(), 'GET');
-};
+export const fetchBlob = async (path: string): Promise<Blob> => (await getFile(path)).blob;
 
-/** Fetch a binary response (e.g. a CSV export) and trigger a browser download. */
-export const downloadBlob = async (path: string, filename: string): Promise<void> => {
-  saveBlob(await fetchBlob(path), filename);
+/**
+ * Fetch a binary response (e.g. a CSV export) and trigger a browser download.
+ *
+ * A name that says which branch is in the file is a function of the branch the server narrowed it
+ * to: `X-Active-Branch` on the answer, `null` when the server names none. The branch chosen in the
+ * command bar does not say it, since a key that does not reach that branch ignores the choice.
+ */
+export const downloadBlob = async (
+  path: string,
+  filename: string | ((narrowedTo: string | null) => string),
+): Promise<void> => {
+  const { blob, headers } = await getFile(path);
+  saveBlob(
+    blob,
+    typeof filename === 'string' ? filename : filename(headers.get('X-Active-Branch')),
+  );
 };
 
 /**

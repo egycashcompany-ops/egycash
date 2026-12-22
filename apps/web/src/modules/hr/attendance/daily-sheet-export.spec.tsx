@@ -1,15 +1,16 @@
-// The daily sheet's «تصدير» names its file after the branch the file holds, the command bar's
-// choice included. The page is drawn with its view replaced, so the case presses the export the
-// page handed that view; the rule itself is pinned in `export-name.spec.ts`.
+// The daily sheet's «تصدير» names its file after the branch the file holds, which for the command
+// bar's choice is what the export's answer says. The page is drawn with its view replaced, so the
+// case presses the export the page handed that view; the rule itself is pinned in
+// `export-name.spec.ts`, and which branch the server names in `hr-attendance.spec.ts`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ViewsModule from './views';
-import type * as AttendanceApiModule from './api/attendance-api';
+import type * as ApiClientModule from '../../../shared/lib/api-client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { DataScope, MeDto, OrgUnitOptionDto } from '@ecms/contracts';
+import type { MeDto, OrgUnitOptionDto } from '@ecms/contracts';
 import { localeSlice } from '../../../store/localeSlice';
 import { authSlice } from '../../../store/authSlice';
 import { uiSlice } from '../../../store/uiSlice';
@@ -20,7 +21,9 @@ import { DailySheetPage } from './pages/DailySheetPage';
 
 const h = vi.hoisted(() => ({
   view: null as { onExport?: () => void } | null,
-  download: vi.fn((_params: unknown, _filename: string) => Promise.resolve()),
+  download: vi.fn((_path: string, _filename: string | ((narrowedTo: string | null) => string)) =>
+    Promise.resolve(),
+  ),
 }));
 vi.mock('./views', async (importOriginal) => ({
   ...(await importOriginal<typeof ViewsModule>()),
@@ -29,9 +32,9 @@ vi.mock('./views', async (importOriginal) => ({
     return null;
   },
 }));
-vi.mock('./api/attendance-api', async (importOriginal) => ({
-  ...(await importOriginal<typeof AttendanceApiModule>()),
-  downloadAttendanceExport: h.download,
+vi.mock('../../../shared/lib/api-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof ApiClientModule>()),
+  downloadBlob: h.download,
 }));
 
 const branch = (id: string, ar: string, en: string): OrgUnitOptionDto => ({
@@ -42,12 +45,8 @@ const branch = (id: string, ar: string, en: string): OrgUnitOptionDto => ({
   catalogId: null,
 });
 
-/** Press «تصدير» as this reader, on this address, and answer the name the file is saved under. */
-const savedAs = (
-  scope: DataScope,
-  path = '/attendance/daily',
-  branchIds: string[] = [],
-): string => {
+/** Press «تصدير» at this address; the name the file is saved under, its answer naming `narrowedTo`. */
+const savedAs = (narrowedTo: string | null, path = '/attendance/daily'): string => {
   const me: MeDto = {
     id: 'u-1',
     email: 'user@ecms.local',
@@ -58,9 +57,9 @@ const savedAs = (
     theme: 'system',
     navLayout: 'rail',
     branchId: null,
-    branchIds,
+    branchIds: ['b-1', 'b-2'],
     employeeId: null,
-    permissions: { 'attendance.view': scope, 'attendance.export': scope },
+    permissions: { 'attendance.view': 'branch', 'attendance.export': 'branch' },
     isPrivileged: false,
     flags: {},
     totpEnabled: true,
@@ -93,8 +92,9 @@ const savedAs = (
     </Provider>,
   );
   h.view?.onExport?.();
-  const [, filename] = h.download.mock.calls.at(-1) ?? [];
-  return filename ?? '';
+  const [address, filename = ''] = h.download.mock.calls.at(-1) ?? [];
+  expect(address).toContain('/hr/attendance/export?');
+  return typeof filename === 'string' ? filename : filename(narrowedTo);
 };
 
 beforeEach(() => {
@@ -104,23 +104,20 @@ beforeEach(() => {
 afterEach(() => setActiveBranch(null));
 
 describe('the daily export‘s file name', () => {
-  it('carries the command bar‘s branch, with no branch filtered on the page', () => {
-    setActiveBranch('b-2');
-    expect(savedAs('organization')).toBe(`attendance-${cairoToday()}-مدينة-نصر.csv`);
-    expect(savedAs('branch', undefined, ['b-1', 'b-2'])).toBe(
-      `attendance-${cairoToday()}-مدينة-نصر.csv`,
-    );
+  it('carries the branch the server narrowed the file to, with none filtered on the page', () => {
+    expect(savedAs('b-2')).toBe(`attendance-${cairoToday()}-مدينة-نصر.csv`);
   });
 
-  it('carries no branch for the whole company, and the filtered one when the page holds one', () => {
-    expect(savedAs('organization')).toBe(`attendance-${cairoToday()}.csv`);
-    expect(savedAs('organization', '/attendance/daily?branch=b-1')).toBe(
+  it('carries no branch when the server names none, whatever the command bar holds', () => {
+    // The reader's grants reach the branch chosen, and their export does not: the file holds
+    // another branch's people, or several branches'.
+    setActiveBranch('b-2');
+    expect(savedAs(null)).toBe(`attendance-${cairoToday()}.csv`);
+  });
+
+  it('carries the filtered branch when the page holds one', () => {
+    expect(savedAs(null, '/attendance/daily?branch=b-1')).toBe(
       `attendance-${cairoToday()}-المهندسين.csv`,
     );
-  });
-
-  it('names nothing after a branch outside the reader‘s reach', () => {
-    setActiveBranch('b-2');
-    expect(savedAs('branch', undefined, ['b-1'])).toBe(`attendance-${cairoToday()}.csv`);
   });
 });

@@ -870,6 +870,34 @@ describe('a text and a file, fetched outside the envelope', () => {
     expect(await mod.getText('/documents/1/html')).toBe('<p>عقد عمل</p>');
   });
 
+  it('a download is saved under the name given, or one made from the branch the answer names', async () => {
+    const saved: string[] = [];
+    vi.stubGlobal('document', {
+      createElement: () => ({
+        download: '',
+        click(this: { download: string }) {
+          saved.push(this.download);
+        },
+        remove: () => undefined,
+      }),
+      body: { appendChild: () => undefined },
+    });
+    const answers = (headers: Record<string, string>): void => {
+      vi.stubGlobal('fetch', async () => new Response('x', { status: 200, headers }));
+    };
+    const named = (narrowedTo: string | null): string => `days-${narrowedTo ?? 'all'}.csv`;
+    // The branch chosen is not what names the file: the server may not have kept to it.
+    mod.setActiveBranch('branch-1');
+
+    answers({ 'X-Active-Branch': 'branch-1' });
+    await mod.downloadBlob('/things/export', named);
+    await mod.downloadBlob('/things/export', 'things.csv');
+    answers({});
+    await mod.downloadBlob('/things/export', named);
+
+    expect(saved).toEqual(['days-branch-1.csv', 'things.csv', 'days-all.csv']);
+  });
+
   it('a 204 is an empty file, not a failure', async () => {
     vi.stubGlobal('fetch', async () => new Response(null, { status: 204 }));
     expect((await mod.fetchBlob('/previews/1')).size).toBe(0);

@@ -5,10 +5,10 @@
 // decided here from his grants; a branch the browser sends only selects inside that reach, and one
 // outside it is refused (400 `OUT_OF_REACH`), never widened, never answered with an empty board.
 //
-// ATM's branch links (`atm.branchLinks`): a linked SOURCE works as its TARGET, so a source is never
-// offered — its target is — and a source id a request names is resolved to its target BEFORE the
-// reach check. The module's refiner has already moved every reach a caller holds in a source to its
-// target (branch-links/link-context.ts), so the target is the one branch asked.
+// ATM's branch links (`atm.branchLinks`) are NOT read here, nor anywhere on the crew screens: the
+// owner, 2026-12-22, «أكتوبر لوحده» — October works as Mohandessin on the machines' pages and has a
+// crew board of its own. The module's refiner leaves the crew routes alone for the same reason
+// (`ATM_CREW_ROUTES`, atm-crew-lists.md CL-1), so the context these functions get is the caller's own.
 //
 // Plan = the shared write rule, `keyReachesBranch(ctx, 'atmCrew.plan', b)` (R-2), as ATM settlements
 // write: `atmCrew.*` are new keys with no grants, so no planner loses anything, and a department-,
@@ -19,65 +19,53 @@ import { branchService } from '../../../platform/organization';
 import { branchScopeBranches } from '../../../shared/base/branch-scope';
 import { ForbiddenError, ValidationError } from '../../../shared/errors';
 import { keyReachesBranch, scopeSelector, type AuthContext } from '../../../shared/types';
-import { linkedBranchOf, loadAtmBranchLinks } from '../shared/atm-context';
 
 const VIEW_KEY = 'atmCrew.view';
 const PLAN_KEY = 'atmCrew.plan';
-
-/** The stored links, source → target, as one lookup. */
-export type AtmBranchLinks = ReadonlyMap<string, string>;
 
 /** The company's active branches, by code — the top bar's own list (`branchService.options()`). */
 export const atmCrewActiveBranches = async (): Promise<{ id: string; name: LocalizedString }[]> =>
   (await branchService.options()).map((branch) => ({ id: branch.id, name: branch.name }));
 
 /**
- * App. B.6: the branches the board may be read for, as ATM files them, in the top bar's order;
- * `own` → `[]` (R-2). A linked source is its target.
+ * App. B.6: the branches a crew screen may be read for, in the top bar's order; `own` → `[]` (R-2).
+ * `key` is the screen's: the board's unless another is named («القطاعات والخطوط» has its own).
  */
 export const atmCrewReadableBranches = async (
   ctx: AuthContext,
-  given?: AtmBranchLinks,
+  key: string = VIEW_KEY,
 ): Promise<string[]> => {
-  const covered = branchScopeBranches(scopeSelector(ctx, VIEW_KEY));
-  const [all, links] = await Promise.all([
-    atmCrewActiveBranches(),
-    given === undefined ? loadAtmBranchLinks() : Promise.resolve(given),
-  ]);
-  const ids = covered === 'all' ? all.map((b) => b.id) : covered;
-  const filed = new Set(ids.map((id) => linkedBranchOf(links, id)));
-  return all.map((b) => b.id).filter((id) => filed.has(id));
+  const covered = branchScopeBranches(scopeSelector(ctx, key));
+  const all = (await atmCrewActiveBranches()).map((branch) => branch.id);
+  if (covered === 'all') return all;
+  const reached = new Set(covered.map((id) => id.toLowerCase()));
+  return all.filter((id) => reached.has(id));
 };
 
-/** A branch the board works in: resolved through the links, named, and the links it was read with. */
+/** A branch the board works in, checked and named. */
 export interface AtmCrewBranch {
   branchId: string;
   name: LocalizedString;
-  links: AtmBranchLinks;
 }
 
-/**
- * §8.5: the branch a request names, resolved through the links (one read of them for the request),
- * then 400 `OUT_OF_REACH` under the field it came in, outside the readable list.
- */
+/** §8.5: the branch a request names — 400 `OUT_OF_REACH` under its field, outside the readable list. */
 export const requireAtmCrewReadable = async (
   ctx: AuthContext,
   branchId: string,
   field: 'query.branchId' | 'body.branchId',
 ): Promise<AtmCrewBranch> => {
-  const links = await loadAtmBranchLinks();
-  const resolved = linkedBranchOf(links, branchId);
+  const id = branchId.toLowerCase();
   const [readable, active] = await Promise.all([
-    atmCrewReadableBranches(ctx, links),
+    atmCrewReadableBranches(ctx),
     atmCrewActiveBranches(),
   ]);
-  const name = active.find((branch) => branch.id === resolved)?.name;
-  if (!readable.includes(resolved) || name === undefined) {
+  const name = active.find((branch) => branch.id === id)?.name;
+  if (!readable.includes(id) || name === undefined) {
     throw new ValidationError([
       { field, code: 'OUT_OF_REACH', message: 'the branch is outside your reach' },
     ]);
   }
-  return { branchId: resolved, name, links };
+  return { branchId: id, name };
 };
 
 /** DA-23: whether the caller plans the branch — the shared write rule on the plan key (R-2). */

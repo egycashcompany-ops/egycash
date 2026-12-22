@@ -270,14 +270,15 @@ describe('assembled from the CIT board’s pieces (D12 option (b), §10.3)', () 
     expect(BODY).toMatch(
       /offer=\{\{\s*list: \(search\) => atmSlotPickList\(crew, rows, picker, search, roleOf\),\s*roles: atmSlotRoles\(picker\.slot\),/u,
     );
-    expect(BODY).toContain('model={ATM_SWAP_MODEL}');
-    // An archived «القطاع» stays on its row in the swap, as an archived type does: the save refuses
-    // one newly given — unless the receiving row's saved row already holds it.
+    // The board's own sectors say what crosses (`atmSwapModel`): a stopped «القطاع» or line stays on
+    // its row — the save refuses one newly given — unless the receiving row's saved row holds it.
+    expect(BODY).toContain('model={swapModel}');
+    expect(BODY).toContain('useMemo(() => atmSwapModel(sectors), [sectors])');
     expect(BODY).toMatch(
-      /fieldMayGo: \(field, value, toKey\) => \{\s*if \(field !== 'sectorId'\) return true;[^]*?serverRows\.some\(\(row\) => row\.key === toKey && row\.sectorId === value\)/u,
+      /pairFieldMayGo\(\s*sectors,\s*field,\s*from as AtmPlanRow,\s*serverRows\.find\(\(row\) => row\.key === toKey\),/u,
     );
-    expect(BODY).toContain('replaySwap(a, b, steps, swapRules, ATM_SWAP_MODEL)');
-    expect(BODY).toContain('swapChanged({ a, b }, after, ATM_SWAP_MODEL)');
+    expect(BODY).toContain('replaySwap(a, b, steps, swapRules, swapModel)');
+    expect(BODY).toContain('swapChanged({ a, b }, after, swapModel)');
   });
 
   it('declares what it remembers, in the page itself (§10.1 step 3)', () => {

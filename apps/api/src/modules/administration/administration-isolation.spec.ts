@@ -138,6 +138,20 @@ describe('the feature graph inside the module (§3.6)', () => {
     expect(leaks).toEqual([]);
   });
 
+  it('`purchase-requests` never imports `rfqs`, which imports it — each asks the other through a registry (P3 plan §7.3)', () => {
+    const between = internal.filter(
+      (entry) => entry.from === 'procurement/purchase-requests' && entry.to === 'procurement/rfqs',
+    );
+    expect(between.map((entry) => `${entry.file} → ${entry.specifier}`)).toEqual([]);
+    expect(
+      internal.some(
+        (entry) =>
+          entry.from === 'procurement/rfqs' && entry.to === 'procurement/purchase-requests',
+      ),
+      'the scan sees the direction that is allowed',
+    ).toBe(true);
+  });
+
   it('a feature takes from the module root only the mappers — never the manifest or the seed', () => {
     const leaks = internal
       .filter((entry) => entry.from !== '' && entry.to === '')

@@ -324,9 +324,17 @@ export const FilteredCount = ({
  * فيحتاج صلاحية تخطيط الطاقم.» on the board, «يمكنك الاطلاع على الطاقم الثابت؛ أما تعديله فيحتاج صلاحية
  * تخطيط الطاقم.» on «الطاقم الثابت» (Round 34 G — the hint's line there gave way to it).
  */
-export const ViewOnlyMark = ({ className }: { className?: string }): JSX.Element => {
+export const ViewOnlyMark = ({
+  className,
+  why: said,
+}: {
+  className?: string;
+  /** Why, in the page's own words — for one that is no crew board («القطاعات والخطوط» of ATM). */
+  why?: string;
+}): JSX.Element => {
   const t = useT();
-  const why = t(scopedKey(useCrewPlanScope(), 'operations.crewPlan.viewOnly'));
+  const scoped = t(scopedKey(useCrewPlanScope(), 'operations.crewPlan.viewOnly'));
+  const why = said ?? scoped;
   return (
     <span
       data-crew-view-only="true"

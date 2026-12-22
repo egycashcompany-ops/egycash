@@ -7,16 +7,23 @@
 // on the spot. Written once, so each suite states its cases and not its plumbing; the warehouse
 // suite's people (P1a.3) are in `bootWarehouseWorld`: one person per row of §7.2's table, a
 // department and its copies, and employees planted as HR stores them, one at work and one who left.
+// `approvedRequest` (P3.2) is a purchase request past its chain, for whoever cites one.
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import request from 'supertest';
 import { type Express } from 'express';
 import { Types } from 'mongoose';
 import { expect } from 'vitest';
-import { SettingKeys, platformPermissions, type DataScope } from '@ecms/contracts';
+import {
+  SettingKeys,
+  platformPermissions,
+  type AdministrationPurchaseRequestDetailDto,
+  type DataScope,
+} from '@ecms/contracts';
 import { bootPlatform } from '../../../src/platform/kernel/bootstrap';
 import { buildApp } from '../../../src/app';
 import { moduleManifests } from '../../../src/modules';
 import { administrationPermissions } from '../../../src/modules/administration/administration.module';
+import { AdministrationPurchaseRequestModel } from '../../../src/modules/administration/procurement/purchase-requests/purchase-request.model';
 import { rbacService } from '../../../src/platform/rbac';
 import { userService } from '../../../src/platform/users';
 import { settingsService } from '../../../src/platform/settings';
@@ -292,6 +299,29 @@ export const bootAdministration = async (label: string): Promise<AdministrationW
     login,
     personWith,
   };
+};
+
+// ── Purchase requests (P3.2) ────────────────────────────────────────────────
+
+/**
+ * An approved purchase request: drafted by `requesterToken` over the module's own route, then put
+ * past its chain as an approval leaves it, with `set` for what orders and cuts would write. The
+ * chain itself is the purchase-request suite's.
+ */
+export const approvedRequest = async (
+  app: Express,
+  requesterToken: string,
+  lines: { itemId: string; qty: number; notes?: string }[],
+  set: { number: string; [field: string]: unknown },
+): Promise<AdministrationPurchaseRequestDetailDto> => {
+  const res = await administrationApi(app, requesterToken).post('/purchase-requests', { lines });
+  expect(res.status, JSON.stringify(res.body)).toBe(201);
+  const drafted = data<AdministrationPurchaseRequestDetailDto>(res);
+  await AdministrationPurchaseRequestModel.collection.updateOne(
+    { _id: new Types.ObjectId(drafted.id) },
+    { $set: { status: 'approved', approvedAt: new Date(), ...set } },
+  );
+  return { ...drafted, status: 'approved', number: set.number };
 };
 
 // ── Warehouses (P1a.3) ──────────────────────────────────────────────────────

@@ -1619,8 +1619,8 @@ driver file: there was no key for one of them alone.
   the picture (upload, replace, no delete, the bare file, 422 with no file opened, 404 outside);
   the platform file routes 403 (D6) and not over-closed for a full writer; the setting by Arabic
   and English name, unmatched, and changed on «إعدادات الحركة»; `GET /fleet/edit-rights`.
-- The census (`fleet-scope-census.spec.ts`), `page-registry.spec.ts` (362 keys, 333 on a page) and
-  `settings-inventory.spec.ts` (67 settings).
+- The census (`fleet-scope-census.spec.ts`), `page-registry.spec.ts` (two keys more, both on the
+  drivers page) and `settings-inventory.spec.ts` (67 settings).
 - Web: `apps/web/src/modules/fleet/fleet-full-edit.spec.tsx` (both screens for the restricted, the
   full and the narrow-only reader, the date dialog, upload and replace with its confirm, the wait
   for the answer, «إعدادات الحركة»'s hints) and the system settings page spec (77 settings).

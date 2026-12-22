@@ -309,6 +309,76 @@ describe('another board’s model', () => {
       }
     });
 
+    // docs/12-planning/atm-crew-lists.md §6.2 — a line belongs to its sector.
+    describe('`bound`: two fields that cross as one', () => {
+      const PAIRED: SwapModel<SectorRow> = {
+        ...ONE_A_SLOT,
+        bound: () => ['sectorId', 'direction'],
+      };
+      const pairOf = (row: SectorRow) => [row.sectorId, row.direction];
+      const swap = (ticked: SwapPicks, mode: 'swap' | 'aToB' | 'bToA', rules = RULES) =>
+        planSwap(A, B, ticked, mode, rules, undefined, PAIRED);
+
+      it('ticking either moves both, in an exchange and one way — an empty half too', () => {
+        for (const field of ['sectorId', 'direction']) {
+          const both = swap(picks([fieldItem(field)]), 'swap');
+          expect(pairOf(both.a), field).toEqual(['sec-west', null]);
+          expect(pairOf(both.b), field).toEqual(['sec-east', 'التجمع']);
+          expect(both.moved.map((move) => [move.from, move.item])).toEqual([
+            ['a', 'field:sectorId'],
+            ['b', 'field:sectorId'],
+            ['a', 'field:direction'],
+          ]);
+          const one = swap(picks([fieldItem(field)]), 'aToB');
+          expect([pairOf(one.a), pairOf(one.b)], field).toEqual([
+            [null, null],
+            ['sec-east', 'التجمع'],
+          ]);
+          expect(one.replaced).toEqual([{ on: 'b', field: 'sectorId', was: 'sec-west' }]);
+        }
+        // From the row with no direction: the other row's goes with its sector.
+        const back = swap(picks([], [fieldItem('sectorId')]), 'bToA');
+        expect([pairOf(back.a), pairOf(back.b)]).toEqual([
+          ['sec-west', null],
+          [null, null],
+        ]);
+        expect(back.replaced.map((one) => one.was)).toEqual(['sec-east', 'التجمع']);
+      });
+
+      it('what keeps one back keeps both, each named on its row', () => {
+        const stopped: SwapRules = {
+          ...RULES,
+          fieldMayGo: (field, _value, _toKey, from) => field !== 'direction' || from !== A,
+        };
+        const both = swap(picks([fieldItem('sectorId')]), 'swap', stopped);
+        expect([both.a, both.b]).toEqual([A, B]);
+        expect(both.refused).toEqual([
+          { from: 'a', item: 'field:sectorId', reason: 'boundPair' },
+          { from: 'a', item: 'field:direction', reason: 'stoppedLine' },
+          { from: 'b', item: 'field:sectorId', reason: 'boundPair' },
+        ]);
+        const one = swap(picks([fieldItem('sectorId')]), 'aToB', stopped);
+        expect(one.moved).toEqual([]);
+        expect(one.refused.map((kept) => kept.reason)).toEqual(['boundPair', 'stoppedLine']);
+        for (const locale of ['ar', 'en'] as const) {
+          for (const reason of ['stoppedLine', 'boundPair']) {
+            const key = `operations.crewPlan.swap.reason.${reason}`;
+            expect(translate(locale, key), `${locale} ${key}`).not.toBe(key);
+          }
+        }
+      });
+
+      it('nothing ticked of the two, or a model that binds none: as each field alone', () => {
+        const ticked = picks([fieldItem('plannedTime')]);
+        expect(swap(ticked, 'swap').moved).toEqual([]);
+        const loose = { ...ONE_A_SLOT, bound: () => [] };
+        const alone = picks([fieldItem('sectorId')]);
+        expect(planSwap(A, B, alone, 'swap', RULES, undefined, loose)).toEqual(
+          planSwap(A, B, alone, 'swap', RULES, undefined, ONE_A_SLOT),
+        );
+      });
+    });
+
     it('in the window: «الكل» ticks it, a press crosses it, the footer counts it', () => {
       let state = swapWindowReducer(SWAP_WINDOW_START, {
         type: 'quick',

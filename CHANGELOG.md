@@ -11,6 +11,45 @@ its entry here in the same PR.
 
 ### Added
 
+- **HR has its own fingerprint registration page** (owner, 2026-12-22). «تسجيل البصمات», under
+  HR › Attendance & Leave, asks one thing at a time: the device (a branch first, for someone who has
+  several), the person, the finger, then the transfer. IT's fingerprint page is unchanged.
+  - It registers only. There is no delete, no machine admin and no settings, and the server refuses
+    them too. A finger cannot be registered under a machine admin's ID, because that would open the
+    machine's menu to whoever's finger it is.
+  - After a registration, its last step offers a branch and then its machines, and carries the person's
+    fingerprints to the ones chosen, without another press. Both machines have to be in the
+    registrar's reach. The server refuses a machine admin's ID, an ID that is somebody else's on the
+    other machine, a different fingerprint version, and a machine that is not answering.
+  - It is drawn with IT's own pieces, on a plain panel with no coloured sky behind the wires.
+  - One new permission, `attendanceFingerprint.register`, and a role that holds only it,
+    «Fingerprint Registrar» (`hr-fingerprint-registrar`), given to nobody. Assigned at branch scope
+    it reaches that branch's machines only; at organization scope, every branch's.
+  - `/it/fingerprint-registration` (machines, their people, requests, transfers) uses the same command queue as
+    IT's page, so the branch servers need no update.
+
+- **«القطاعات والخطوط» for the ATM crew** (the owner, 2026-12-22: «عاوز بيدج اقدر اعدل او اضيف او
+  الغى تفعيل قطاع او اتجاه او النوع / وعاوز اقدر اعمل قطاع واضيف جوا القطاع كذا خط»;
+  [atm-crew-lists.md](docs/12-planning/atm-crew-lists.md)). A new page, `/atm/crew-lists`:
+  - **Each branch has its own sectors, and each sector its lines.** A sector is added with its lines in
+    one go: a column copied from an Excel file is pasted as it is, one line a row, and a name the sector
+    holds already is skipped and said. Sectors and lines are renamed, put in order, stopped and started;
+    nothing is deleted.
+  - **On «لوحة تشغيلة الصراف الآلي» and «الطاقم الثابت للصراف الآلي»** a branch is offered its own
+    sectors, and «الاتجاه» is chosen from the lines of the row's sector, with a search. Changing a row's
+    sector clears a line that is not the new sector's. In «تبديل بين سيارتين» a sector and its line move
+    together. A renamed line is renamed on the standing crew and on the planned days from today; a past
+    day keeps its name.
+  - **A sector with no lines yet works as before**: its direction is an area, or typed.
+  - **ATM has its own list of types**, on the page's second tab. It starts as a copy of today's, so
+    stopping a type here no longer stops it for cash transfer, nor the reverse.
+  - **New permission** «قطاعات وخطوط وأنواع تشغيلة الصراف الآلي» (`atmCrewLists.view`, `.manage`), per
+    branch: a branch's manager changes his branch's sectors and lines only. The types, and a sector with
+    no branch, need it for the whole company. `super-admin` gets it at the first start; whoever added
+    sectors through the reference data's permission needs this one.
+  - **After the release:** today's sectors are there with no branch, shown to every branch as before.
+    Give each its branch, then add its lines.
+
 - **The car licence photo can be straightened with one button** (owner, 2026-12-22: «put the
   card correction for car license … like national id card»). The licence photo window on the
   vehicles page has a wand button, «تعديل صورة الرخصة».
@@ -27,6 +66,18 @@ its entry here in the same PR.
     before. The fix runs in the API, not the worker, so no new setting is needed on Railway.
 
 ### Changed
+
+- **October has an ATM crew board of its own** (the owner, 2026-12-22: «أكتوبر لوحده»). The branches
+  linked in «إعدادات الصراف الآلي» no longer share a crew board: «لوحة التشغيلة», «الطاقم الثابت»,
+  «القادة والأخصائيون» and the new page show each branch its own vans, people and sectors. Machines,
+  settlements and every other ATM screen follow the link as before. At the first start the planned days
+  of a linked branch's vans, from today on, move once to that branch's board.
+- **CI's build refuses an API bundle that would not start.** `scripts/check-bundle-require.mjs` now also
+  links the bundle's named imports from its packages with Node. One that a CommonJS package does not give
+  (`import { connection } from 'mongoose'`) passes the type check, the tests and the build, and stops both
+  processes at start.
+- **«القطاعات» left «البيانات المرجعية»** for the ATM page above; `/operations/sectors` is gone. Its
+  documents stay in the database.
 
 - **Exports follow the branch switcher, and a refused download says why** (P3.0, the shared code
   Administrative Affairs' Phase 3 needs, with none of that module's own;
@@ -242,6 +293,29 @@ its entry here in the same PR.
     `ndarray.tostring()`, which numpy 2.3 removed. The reason is recorded in `requirements.txt`.
 
 ### Added
+
+- **Administrative Affairs («الشئون الإدارية»): requests for quotation, as drafts.** This is P3.2 of
+  Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. No
+  screen reads it yet (P3.W1), and no request for quotation can be sent before P3.3.
+  - Under `/administration/rfqs`: a register (by status, by the start of a number or any part of the
+    subject, newest first), the record, and a draft's create, edit and cancel. A draft is made from
+    chosen lines of approved purchase requests, of any department and branch, and belongs to the
+    branch its creator works in. The item, its unit and the quantity come from the lines it names.
+  - A draft is refused, every fault at once, when it names a line outside the caller's reach or not
+    approved, more than is still to buy, one line twice, or two items in one line; and when it names
+    a retired item or supplier. Citing a line reserves none of it.
+  - Three keys on the new page «طلبات عروض الأسعار»: `administrationRfq.view`, `.create` and `.edit`.
+    The procurement officer's and manager's ready-made roles gain all three, and the Administrative
+    Affairs manager's and the auditor's gain `.view`. Whoever holds one of these roles has the new
+    keys from the first start.
+  - The awaiting-sourcing queue names, beside each line, the requests for quotation that cite it.
+  - **An approved purchase request can no longer be cancelled while a request for quotation holds
+    it** — as a draft, issued or under evaluation. The refusal names each one. It can be cancelled
+    once they are awarded or cancelled.
+  - An item keeps its unit while a request for quotation names it.
+  - Rollback (RK-30): revert the change. The drafts made meanwhile stay in `administration_rfqs`,
+    where nothing reads them and no other document names them. The next start takes the three keys
+    off the ready-made roles.
 
 - **Administrative Affairs («الشئون الإدارية»), purchase requests: the awaiting-sourcing queue.**
   This is P3.1 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §7.7): the

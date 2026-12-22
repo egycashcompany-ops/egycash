@@ -255,7 +255,7 @@ const tagWith = (html: string, attr: string): string => {
 describe('the kinds as a row of cards — still a real tab list', () => {
   const html = render('/operations/catalogs?kind=branches');
 
-  it('is a tablist of the six kinds, in the screen’s order', () => {
+  it('is a tablist of the five kinds, in the screen’s order', () => {
     expect(tagWith(html, 'data-catalog-kinds="true"')).toContain('role="tablist"');
     expect(tagWith(html, 'data-catalog-kinds="true"')).toContain(
       `aria-label="${ar('operations.catalogs.kinds')}"`,

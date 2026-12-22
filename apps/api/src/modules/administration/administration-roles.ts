@@ -9,7 +9,9 @@
 // Administrative Affairs manager and the auditor with the item keys (P1a.2), each with the keys
 // §6.5 gives it so far — the warehouse keys joined them in P1a.3, the supplier keys in P1b.1; the
 // department requester with the purchase-request keys (P2.2), which also joined four of the others
-// (P2 plan §9.3), and the request's cancel the procurement manager's (P2.5). The titles are the
+// (P2 plan §9.3), and the request's cancel the procurement manager's (P2.5); the RFQ's keys the
+// officer's and the manager's, its view the Affairs manager's and the auditor's (P3.2; P3 plan
+// §9.3). The titles are the
 // design's candidates: OD-67's fallback, A (B, the owner's words, not yet given).
 // `ensureManagedRole` writes a title only when it creates the role, so a title changed later is
 // renamed by hand.
@@ -26,7 +28,8 @@ export interface AdministrationRoleBundle {
 }
 
 /**
- * What the procurement officer reads so far; the procurement manager holds it all, and more later.
+ * The procurement officer's keys: what they read, and the RFQs they draft, edit and cancel (P3.2).
+ * The procurement manager holds them all, and more.
  * The supplier register's writes are the master-data desk's, not the officer's: OD-04 A keeps
  * master data central, so §6.5's "+ create/edit if OD-04 gives suppliers to procurement" is not met.
  */
@@ -35,6 +38,9 @@ const PROCUREMENT_OFFICER_KEYS = [
   'administrationWarehouse.view',
   'administrationSupplier.view',
   'administrationPurchaseRequest.view',
+  'administrationRfq.view',
+  'administrationRfq.create',
+  'administrationRfq.edit',
 ] as const;
 
 export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = [
@@ -84,6 +90,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationSupplier.view',
       'administrationPurchaseRequest.view',
       'administrationPurchaseRequest.approve',
+      'administrationRfq.view',
     ],
   },
   {
@@ -113,6 +120,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationWarehouse.view',
       'administrationSupplier.view',
       'administrationPurchaseRequest.view',
+      'administrationRfq.view',
     ],
   },
 ];

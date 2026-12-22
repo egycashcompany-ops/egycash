@@ -135,15 +135,16 @@ export interface AtmVanCheckFacts {
 export interface VanFacts {
   vans: ReadonlyMap<string, AtmVanCheckFacts>;
   atmOperationIds: ReadonlySet<string>;
-  filedAs: ReadonlySet<string>;
+  /** The board's branch. */
+  branchId: string;
   onRoster: ReadonlySet<string>;
   inWorkshop: ReadonlySet<string>;
 }
 
 /**
  * Step 4 — a van newly placed must be an active car Fleet knows (`NOT_ACTIVE`; an id Fleet does not
- * know is named by the id, as on the CIT board), running an ATM «التشغيل» (`NOT_ATM`), of a branch
- * filed as the board's (`OTHER_BRANCH`), and — off the day's roster — not in the workshop that day
+ * know is named by the id, as on the CIT board), running an ATM «التشغيل» (`NOT_ATM`), of the board's
+ * branch (`OTHER_BRANCH`), and — off the day's roster — not in the workshop that day
  * (`IN_WORKSHOP`, the CIT rule). One refusal per row, named by the van's code.
  */
 export const vanRefusals = (placed: readonly PlacedVan[], facts: VanFacts): AtmCheckRefusal[] =>
@@ -156,7 +157,7 @@ export const vanRefusals = (placed: readonly PlacedVan[], facts: VanFacts): AtmC
       ? 'NOT_ACTIVE'
       : van.operationId === null || !facts.atmOperationIds.has(van.operationId)
         ? 'NOT_ATM'
-        : van.branchId === null || !facts.filedAs.has(van.branchId)
+        : van.branchId !== facts.branchId
           ? 'OTHER_BRANCH'
           : !facts.onRoster.has(vehicleId) && facts.inWorkshop.has(vehicleId)
             ? 'IN_WORKSHOP'

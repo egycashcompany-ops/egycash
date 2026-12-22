@@ -21,7 +21,7 @@ import { type AtmStandingCrewDoc } from '../standing-crew/standing-crew.model';
 import { type AtmCrewAssignmentDoc } from './crew-assignment.model';
 
 const A = '64f500000000000000000001';
-const L = '64f500000000000000000003'; // works as A
+const L = '64f500000000000000000003'; // linked to A on the machines' pages
 const ATM_OP = '64f5000000000000000000f1';
 const TYPE = '64f5000000000000000000f9';
 const V = (n: number) => `64f50000000000000000a${String(n).padStart(3, '0')}`;
@@ -78,12 +78,10 @@ const seams = vi.hoisted(() => ({
   vansInWorkshop: vi.fn(),
   liveForBranchDay: vi.fn(),
   dayVersion: vi.fn(),
-  anyDayHead: vi.fn(),
   liveForDate: vi.fn(),
   liveForVehicles: vi.fn(),
   people: vi.fn(),
   availability: vi.fn(),
-  links: new Map<string, string>(),
 }));
 
 vi.mock('../fleet-boundary', () => ({
@@ -96,18 +94,21 @@ vi.mock('../fleet-boundary', () => ({
 }));
 vi.mock('../operations-boundary', () => ({
   activeAreaNames: vi.fn(async () => ['المعادي']),
-  sectorsInOrder: vi.fn(async () => []),
-  shiftTypesInOrder: vi.fn(async () => []),
-  sectorsByIds: vi.fn(async () => []),
-  shiftTypesByIds: vi.fn(async () => []),
   // The save's resolver, keeping every text as given.
   directionResolver: vi.fn(() => async (sent: string | null | undefined) => sent ?? null),
 }));
+vi.mock('../crew-lists/crew-lists.repository', () => {
+  const none = { inOrder: vi.fn(async () => []) };
+  return {
+    atmCrewSectorRepository: none,
+    atmCrewLineRepository: none,
+    atmCrewTypeRepository: none,
+  };
+});
 vi.mock('./crew-assignment.repository', () => ({
   atmCrewAssignmentRepository: {
     liveForBranchDay: seams.liveForBranchDay,
     dayVersion: seams.dayVersion,
-    anyDayHead: seams.anyDayHead,
     liveForDate: seams.liveForDate,
   },
 }));
@@ -117,10 +118,6 @@ vi.mock('../standing-crew/standing-crew.repository', () => ({
 }));
 vi.mock('./crew-people', () => ({ atmCrewPeople: seams.people }));
 vi.mock('./crew-availability', () => ({ atmCrewAvailabilityOn: seams.availability }));
-vi.mock('../shared/atm-context', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  loadAtmBranchLinks: vi.fn(async () => seams.links),
-}));
 vi.mock('../../../platform/organization', () => ({
   branchService: {
     options: vi.fn(async () => [
@@ -155,7 +152,6 @@ const NOW = new Date('2026-12-01T08:00:00.000Z');
 
 beforeEach(() => {
   created = 0;
-  seams.links = new Map();
   // The branch's ATM vans in Fleet's code order: 1, 2 and 3 on the roster's list, 4 free, 5 free
   // and unidentified (code and plate both name nothing), 6 free and in the workshop.
   seams.atmVans.mockReset();
@@ -189,8 +185,6 @@ beforeEach(() => {
   seams.liveForBranchDay.mockResolvedValue([]);
   seams.dayVersion.mockReset();
   seams.dayVersion.mockResolvedValue(0);
-  seams.anyDayHead.mockReset();
-  seams.anyDayHead.mockResolvedValue(false);
   seams.liveForDate.mockReset();
   seams.liveForDate.mockResolvedValue([]);
   seams.liveForVehicles.mockReset();
@@ -223,7 +217,7 @@ describe('the vans of the board (§8.6 steps 3–7)', () => {
     expect(second?.evening).toBeNull();
     expect(third?.main).toMatchObject({ id: String(held3._id), shift: 'both' });
     // The people the rows seat are named, in or out of the crew.
-    expect(seams.people).toHaveBeenCalledWith(A, [P(1), P(2)], expect.any(Map));
+    expect(seams.people).toHaveBeenCalledWith(A, [P(1), P(2)]);
   });
 
   it('offers the branch’s free ATM vans, the workshop marked, the unidentified counted', async () => {
@@ -279,23 +273,22 @@ describe('the day (DA-1, DA-23)', () => {
   });
 });
 
-describe('branch links (X-9, re-run Z1)', () => {
-  it('reads every branch filed as the board’s, the board branch’s own head, and answers filedAs', async () => {
-    seams.links = new Map([[L, A]]);
+describe('one branch, whatever ATM’s branch links say (atm-crew-lists.md CL-1)', () => {
+  it('reads the branch’s own rows, head and vans, and answers it alone in filedAs', async () => {
     seams.dayVersion.mockResolvedValue(4);
-    const fromSource = doc({ branchId: oid(L), plannedTime: '09:00' });
-    seams.liveForBranchDay.mockResolvedValue([fromSource]);
-
-    // Asked for the source, the board is its target's.
-    const board = await atmCrewService.board({ branchId: L, date: '2026-12-02' }, planner(), NOW);
-    expect(board.branch.id).toBe(A);
-    expect(board.filedAs).toEqual([A, L]);
-    expect(seams.liveForBranchDay).toHaveBeenCalledWith([A, L], '2026-12-02');
-    expect(seams.dayVersion).toHaveBeenCalledWith(A, '2026-12-02');
-    expect(seams.dayVersion).toHaveBeenCalledTimes(1);
-    expect(board.version).toBe(4);
-    expect(seams.atmVans).toHaveBeenCalledWith([A, L], [ATM_OP]);
-    expect(board.vehiclelessRows.map((row) => row.id)).toEqual([String(fromSource._id)]);
+    const own = doc({ branchId: oid(L), plannedTime: '09:00' });
+    seams.liveForBranchDay.mockResolvedValue([own]);
+    const board = await atmCrewService.board(
+      { branchId: L, date: '2026-12-02' },
+      planner({ branchId: L }),
+      NOW,
+    );
+    expect(board.branch.id).toBe(L);
+    expect(board.filedAs).toEqual([L]);
+    expect(seams.liveForBranchDay).toHaveBeenCalledWith(L, '2026-12-02');
+    expect(seams.dayVersion).toHaveBeenCalledWith(L, '2026-12-02');
+    expect(seams.atmVans).toHaveBeenCalledWith([L], [ATM_OP]);
+    expect(board.vehiclelessRows.map((row) => row.id)).toEqual([String(own._id)]);
   });
 });
 
@@ -331,7 +324,6 @@ describe('the standing crew on an unsaved day (§22.6, SC-8, SC-9)', () => {
   it('answers projection null on a day nobody planned and nothing is standing — one head read', async () => {
     const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
     expect(board.projection).toBeNull();
-    expect(seams.anyDayHead).toHaveBeenCalledWith([A], '2026-12-02');
     expect(seams.liveForVehicles).toHaveBeenCalledWith([V(1), V(2), V(3), V(4), V(5), V(6)]);
     expect(seams.liveForDate).not.toHaveBeenCalled();
     expect(seams.dayVersion).toHaveBeenCalledTimes(1);
@@ -342,7 +334,6 @@ describe('the standing crew on an unsaved day (§22.6, SC-8, SC-9)', () => {
     seams.liveForVehicles.mockResolvedValue([standing(1)]);
     const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
     expect(board.projection).toBeNull();
-    expect(seams.anyDayHead).not.toHaveBeenCalled();
     expect(seams.liveForVehicles).not.toHaveBeenCalled();
   });
 
@@ -385,28 +376,16 @@ describe('the standing crew on an unsaved day (§22.6, SC-8, SC-9)', () => {
       ['ATM-T04', false, true],
     ]);
     expect(board.freeVans.map((v) => v.vehicleCode)).toEqual(['ATM-T03', 'ATM-T06']);
-    expect(seams.people).toHaveBeenCalledWith(A, [P(1), P(2)], expect.any(Map));
+    expect(seams.people).toHaveBeenCalledWith(A, [P(1), P(2)]);
     expect(seams.liveForDate).toHaveBeenCalledWith('2026-12-02');
     expect(seams.dayVersion).toHaveBeenCalledTimes(1);
   });
 
-  it('answers projection null when a linked source saved the day before its link', async () => {
-    seams.links = new Map([[L, A]]);
-    seams.anyDayHead.mockResolvedValue(true);
+  it('answers projection null when the day has rows', async () => {
+    seams.liveForBranchDay.mockResolvedValue([doc({ plannedTime: '09:00' })]);
     seams.liveForVehicles.mockResolvedValue([standing(1)]);
     const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
     expect(board.projection).toBeNull();
-    expect(seams.anyDayHead).toHaveBeenCalledWith([A, L], '2026-12-02');
-    expect(seams.liveForVehicles).not.toHaveBeenCalled();
-  });
-
-  it('answers projection null when rows are filed under a source', async () => {
-    seams.links = new Map([[L, A]]);
-    seams.liveForBranchDay.mockResolvedValue([doc({ branchId: oid(L), plannedTime: '09:00' })]);
-    seams.liveForVehicles.mockResolvedValue([standing(1)]);
-    const board = await atmCrewService.board({ branchId: A, date: '2026-12-02' }, planner(), NOW);
-    expect(board.projection).toBeNull();
-    expect(seams.anyDayHead).not.toHaveBeenCalled();
     expect(seams.liveForVehicles).not.toHaveBeenCalled();
   });
 });

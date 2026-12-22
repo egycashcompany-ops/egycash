@@ -42,6 +42,24 @@ const SCREENS = [
   ['crew-roles', 'AtmCrewRolesPage', 'crewRoles', BadgeIcon],
 ] as const;
 
+// «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.1) has a key of its own.
+describe('/atm/crew-lists', () => {
+  it('is served, carded and in the sidebar behind atmCrewLists.view alone, after the roles', () => {
+    const block = routeBlock('crew-lists');
+    expect(block).toContain('<AtmCrewListsPage />');
+    expect(keysOf(block)).toEqual(['atmCrewLists.view']);
+    expect(navPermission('/atm/crew-lists')).toBe('atmCrewLists.view');
+    expect(ROUTES.indexOf('path="crew-lists"')).toBeGreaterThan(
+      ROUTES.indexOf('path="crew-roles"'),
+    );
+    const cards = ATM_SHORTCUTS.map((card) => card.to);
+    expect(cards.indexOf('/atm/crew-lists')).toBe(cards.indexOf('/atm/crew-roles') + 1);
+    expect(ATM_SHORTCUTS.find((card) => card.to === '/atm/crew-lists')?.permission).toBe(
+      'atmCrewLists.view',
+    );
+  });
+});
+
 describe('routes.tsx serves the crew screens', () => {
   it.each(SCREENS.map(([path, page]) => ({ path, page })))(
     '/atm/$path renders $page behind atmCrew.view alone',

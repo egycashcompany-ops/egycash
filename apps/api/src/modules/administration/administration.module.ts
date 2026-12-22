@@ -13,7 +13,8 @@
 // operation and a page with its keys: a key whose page is missing fails boot, and so does a page
 // with no key.
 // P2.7 adds their daily sweep, the module's first scheduled task (P2 plan §11.2), and the
-// register's summary on the same router.
+// register's summary on the same router. P3.2 adds the requests for quotation, their three keys and
+// their page (P3 plan §9.1).
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
@@ -26,6 +27,7 @@ import {
   purchaseRequestFileAuthorizer,
   purchaseRequestSweeps,
 } from './procurement/purchase-requests/index';
+import { buildAdministrationRfqsRouter } from './procurement/rfqs/index';
 import {
   buildAdministrationSuppliersRouter,
   supplierFileAuthorizer,
@@ -107,12 +109,26 @@ const purchaseRequestPermissions = declarePermissions(
   'administration.purchase-requests',
 );
 
+// Requests for quotation (P3 plan §9.1; design §6.2): `view` reads the register and a record,
+// fail-closed by branch (§7.2); `create` drafts one on the holder's own branch (OD-22 A, §7.5), and
+// sends it from P3.3; `edit` changes a draft and cancels it. Writes ask the key's reach over the
+// branch, as a warehouse's do. The award's key is P3.6's, with the award.
+const rfqPermissions = declarePermissions(
+  'administration',
+  'administrationRfq',
+  { en: 'Requests for quotation', ar: 'طلبات عروض الأسعار' },
+  ['view', 'create', 'edit'],
+  [],
+  'administration.rfqs',
+);
+
 export const administrationPermissions: PermissionDef[] = [
   ...warehousePermissions,
   ...itemPermissions,
   ...catalogPermissions,
   ...supplierPermissions,
   ...purchaseRequestPermissions,
+  ...rfqPermissions,
 ];
 
 export const administrationPages: PageDef[] = [
@@ -151,6 +167,13 @@ export const administrationPages: PageDef[] = [
     route: '/administration/purchase-requests',
     sortOrder: 50,
   },
+  {
+    id: 'administration.rfqs',
+    moduleId: 'administration',
+    name: { en: 'Requests for quotation', ar: 'طلبات عروض الأسعار' },
+    route: '/administration/rfqs',
+    sortOrder: 60,
+  },
 ];
 
 export const administrationModule: ModuleManifest = {
@@ -175,6 +198,7 @@ export const administrationModule: ModuleManifest = {
       prefix: '/administration/purchase-requests',
       router: buildAdministrationPurchaseRequestsRouter(),
     },
+    { prefix: '/administration/rfqs', router: buildAdministrationRfqsRouter() },
   ],
   // Bookkeeping included (§3.3): the counter the item and supplier codes, and the requests' yearly
   // numbers, are taken from.
@@ -185,6 +209,7 @@ export const administrationModule: ModuleManifest = {
     'administration_warehouses',
     'administration_suppliers',
     'administration_purchase_requests',
+    'administration_rfqs',
     'administration_counters',
   ],
   eventSubscriptions: [],

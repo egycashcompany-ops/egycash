@@ -38,6 +38,14 @@ const SOURCES = [
   'mobile/pages/RefusedAttemptsPage.tsx',
   'mobile/components/MobilePunchCardView.tsx',
   'mobile/components/AttemptDetailDialog.tsx',
+  'fingerprint/pages/FingerprintRegistrationPage.tsx',
+  'fingerprint/components/BranchTiles.tsx',
+  'fingerprint/components/FingerStep.tsx',
+  'fingerprint/components/PersonStep.tsx',
+  'fingerprint/components/RecentRegistrations.tsx',
+  'fingerprint/components/RegistrationWires.tsx',
+  'fingerprint/components/Steps.tsx',
+  'fingerprint/components/TransferStep.tsx',
   'pages/StatusDecisionsPage.tsx',
   'components/StatusDecisionDialog.tsx',
   'components/status-decision-form.ts',
@@ -63,6 +71,7 @@ describe('Attendance routes', () => {
         'daily',
         'devices',
         'employees/:id',
+        'fingerprint-registration',
         'me',
         'mobile-devices',
         'punch-attempts',
@@ -78,7 +87,7 @@ describe('Attendance routes', () => {
     const guarded = [...ROUTES.matchAll(/<RequirePermission permission="([^"]+)">/g)].map(
       (m) => m[1],
     );
-    // daily + employees/:id share one guard (an Outlet), so nine guards cover ten admin routes.
+    // daily + employees/:id share one guard (an Outlet), so ten guards cover eleven admin routes.
     // «ساعات العمل» is not among them: its address only redirects to «الإعدادات», which guards it.
     expect(guarded.sort()).toEqual(
       [
@@ -90,6 +99,7 @@ describe('Attendance routes', () => {
         'attendanceArea.view',
         'attendanceAttempt.view',
         'attendanceDevice.view',
+        'attendanceFingerprint.register',
         'attendanceMobileDevice.view',
       ].sort(),
     );
@@ -194,6 +204,7 @@ describe('Attendance navigation matches the routes that exist', () => {
         '/attendance/areas',
         '/attendance/mobile-devices',
         '/attendance/punch-attempts',
+        '/attendance/fingerprint-registration',
       ].sort(),
     );
   });
@@ -209,6 +220,7 @@ describe('Attendance navigation matches the routes that exist', () => {
       ['areas', 'attendanceArea.view'],
       ['mobile-devices', 'attendanceMobileDevice.view'],
       ['punch-attempts', 'attendanceAttempt.view'],
+      ['fingerprint-registration', 'attendanceFingerprint.register'],
       // The owner: «هو بس اللى يظهرله صفحة تحديد موقف موظفين» — the row and the page, one key.
       ['status-decisions', 'attendance.decideAsStatusOfficer'],
     ] as const) {

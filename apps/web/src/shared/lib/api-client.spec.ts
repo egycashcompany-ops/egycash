@@ -838,6 +838,9 @@ describe('a text and a file, fetched outside the envelope', () => {
     await expect(r.read('/things/1')).rejects.toMatchObject(failure);
     vi.stubGlobal('fetch', async () => envelope(502, { status: 'error', code: 502 }));
     await expect(r.read('/things/1')).rejects.toMatchObject(failure);
+    // Nor does an envelope that names no error.
+    vi.stubGlobal('fetch', async () => envelope(502, { success: true, data: null }));
+    await expect(r.read('/things/1')).rejects.toMatchObject(failure);
   });
 
   it('a file the scanner holds or blocked is worded, where it read «export failed»', async () => {

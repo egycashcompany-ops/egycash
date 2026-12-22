@@ -25,7 +25,11 @@ its entry here in the same PR.
 
     Only somebody whose permission covers more than the branch they have chosen sees a shorter file.
     With «الشركة كلها» or «كل فروعي» chosen, each file is what it was. The audit log's export is not
-    kept by branch and does not change.
+    kept by branch and does not change. The file of «الحضور اليومي» carries the chosen branch in its
+    name, as it already did for the one branch filtered on the page.
+  - **What a screen shows still opens.** Two lists hold every branch whatever the switcher says, so
+    their files do too: the car's licence printed with a notice in «الإخطارات», and the files of
+    «مستندات المتقدمين». What the reader's own permission covers is still the limit.
   - **A refused download or preview carries the server's own code and message** (`fetchBlob`,
     `downloadBlob` and `getText` in `api-client.ts`), where every refusal was «export failed» or
     «text fetch failed». The ATM register and the audit log say it in the reader's language; the
@@ -34,8 +38,8 @@ its entry here in the same PR.
   - **For developers.** `csvEscape` and `guardCsvFormula` now live in
     `apps/api/src/shared/utils/csv.ts`; the audit export and the ATM register's export re-export
     them, and no file they write changes. New `fileService.statesOf(ids)`: the state and link
-    facts of files a module holds by id, read without the caller's file permissions. Nothing calls
-    it before P3.4.
+    facts of files a module holds by id (`FileState`), read without the caller's file permissions.
+    Nothing calls it before P3.4.
   - Rollback (RK-30): revert the change. The four exports ignore the switcher again; nothing is
     stored.
 - **HR: a status officers' group offers only what the chosen branches have** (owner, 2026-12-21).

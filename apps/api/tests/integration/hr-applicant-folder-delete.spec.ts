@@ -90,21 +90,26 @@ const resolveMongoUri = async (): Promise<string> => {
   return replSet.getUri(dbName);
 };
 
-const account = async (email: string, roleId: string): Promise<string> => {
+const account = async (
+  email: string,
+  roleId: string,
+  scope: 'organization' | 'branch' = 'organization',
+  branchId: string | null = null,
+): Promise<string> => {
   const { user: created } = await userService.create(
     {
       email,
       firstName: { ar: 'م', en: 'A' },
       lastName: { ar: 'م', en: 'A' },
       locale: 'en',
-      organization: { branchId: null, departmentId: null, sectionId: null, jobTitleId: null },
+      organization: { branchId, departmentId: null, sectionId: null, jobTitleId: null },
     },
     null,
   );
   const id = String(created._id);
   await userService.setPassword(id, PASSWORD, 'passwordReset');
   await userService.forceActivate(id);
-  await rbacService.ensureAssignment(id, roleId, 'organization');
+  await rbacService.ensureAssignment(id, roleId, scope);
   return id;
 };
 
@@ -396,6 +401,53 @@ describe('the folder says, before anybody tries, whether it may be emptied', () 
     const rows = data<ApplicantFolderDto[]>(res);
     expect(rows.find((row) => row.applicantId === hired.id)?.deleteBlock).toBe('hired');
     expect(rows.find((row) => row.applicantId === subject.id)?.deleteBlock).toBeNull();
+  });
+});
+
+describe('the folder’s files under the command bar’s branch', () => {
+  it('open whichever branch is chosen, as the shelf lists them — inside the reader’s own reach', async () => {
+    const branch = async (code: string, ar: string): Promise<string> => {
+      const res = await request(app)
+        .post('/api/v1/platform/branches')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ code, name: { ar, en: ar } });
+      expect(res.status, 'create a branch').toBe(201);
+      return data<{ id: string }>(res).id;
+    };
+    const chosen = await branch('61', 'فرع المستندات ١');
+    const elsewhere = await branch('62', 'فرع المستندات ٢');
+    const placed = await registerApplicant('29001010100019', '01000000199');
+    const file = await attach(placed.id, generalCategoryId, 'placed-cv.png');
+    await ApplicantModel.updateOne(
+      { _id: placed.id },
+      { $set: { branchId: new Types.ObjectId(elsewhere) } },
+    ).exec();
+    const read = (path: string, token: string) =>
+      request(app)
+        .get(`/api/v1/hr/${path}`)
+        .set('Authorization', `Bearer ${token}`)
+        .set('X-Active-Branch', chosen);
+
+    // The shelf lists every branch's applicants, so what it lists has to open.
+    const shelf = await read('applicant-documents/folders?pageSize=50', readerToken);
+    expect(data<ApplicantFolderDto[]>(shelf).map((row) => row.applicantId)).toContain(placed.id);
+    for (const token of [readerToken, adminToken]) {
+      const opened = await read(`recruitment-files/${file.id}/content`, token);
+      expect(opened.status).toBe(200);
+      expect((opened.body as Buffer).toString()).toBe('bytes-of-placed-cv.png');
+    }
+
+    // The switcher is what is set aside, never the grant: another branch's reader is refused.
+    const local = await rbacService.createRole(
+      {
+        name: { en: 'Branch documents reader', ar: 'قارئ مستندات الفرع' },
+        permissionKeys: ['applicantDocument.view'],
+      },
+      new Types.ObjectId().toString(),
+    );
+    await account('folder-local@ecms.local', String(local._id), 'branch', chosen);
+    const localToken = await login('folder-local@ecms.local');
+    expect((await read(`recruitment-files/${file.id}/content`, localToken)).status).toBe(404);
   });
 });
 

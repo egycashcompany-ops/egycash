@@ -10,7 +10,7 @@
 // The read is decided here by the HR permission that already lets the caller see the thing the
 // file belongs to, and the file is matched to that owner before a byte is read:
 //   · `applicant` / `applicantDocuments` → `applicant.view` or `applicantDocument.view`, and the
-//     applicant must be inside the caller's data scope;
+//     applicant must be inside the caller's data scope, whichever branch the command bar holds;
 //   · `hiringDocuments`                  → `hiringDocuments.view`;
 //   · `evaluationBatch`                  → the batch's own view rule (phase grant + scope); and
 //     the national-ID card of a person added to a security-check list BY HAND also needs
@@ -56,7 +56,10 @@ const assertOwnerVisible = async (
         ? 'applicantDocument.view'
         : null;
     if (key === null) throw new NotFoundError();
-    await applicantService.getById(ref.entityId, scopeSelector(ctx, key));
+    // The documents shelf and its review queue list every branch's applicants whatever the command
+    // bar holds, so their pictures ignore it too. The key's own reach stays the limit.
+    const selector = scopeSelector({ ...ctx, activeBranchId: null }, key);
+    await applicantService.getById(ref.entityId, selector);
     return null;
   }
   if (ref.entityType === 'hiringDocuments') {

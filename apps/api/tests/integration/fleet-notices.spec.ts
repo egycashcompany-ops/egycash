@@ -3,8 +3,19 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { Types } from 'mongoose';
-import { CreateFleetNoticeSchema, ListFleetNoticesQuerySchema } from '@ecms/contracts';
+import request from 'supertest';
+import {
+  CreateFleetNoticeSchema,
+  ListFleetNoticesQuerySchema,
+  type FleetNoticeDto,
+  type FleetVehicleTypeDto,
+} from '@ecms/contracts';
+import { buildApp } from '../../src/app';
+import { AuditLogModel } from '../../src/platform/audit/audit.model';
+import { authService } from '../../src/platform/auth';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
+import { rbacService } from '../../src/platform/rbac';
+import { userService } from '../../src/platform/users';
 import { moduleManifests } from '../../src/modules';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { FleetNoticeModel } from '../../src/modules/fleet/notices/notice.model';
@@ -409,5 +420,111 @@ describe('the notices table’s vehicle set — «النوع / التشغيل / 
     expect(
       ListFleetNoticesQuerySchema.parse({ branchIds: `${String(B1)},${String(B2)}` }),
     ).toMatchObject({ branchIds: [String(B1), String(B2)] });
+  });
+});
+
+describe('a registry licence under the command bar’s branch', () => {
+  it('is read with its notice whichever branch is chosen — inside the reader’s own reach only', async () => {
+    const app = buildApp();
+    /** Somebody signed in with exactly these keys at this scope. */
+    const person = async (
+      who: string,
+      permissionKeys: string[],
+      scope: 'organization' | 'branch' = 'organization',
+      branchId: string | null = null,
+    ) => {
+      const { user } = await userService.create(
+        {
+          email: `notices-${who}@ecms.local`,
+          firstName: { ar: 'م', en: 'T' },
+          lastName: { ar: 'م', en: 'T' },
+          locale: 'en',
+          organization: { branchId, departmentId: null, sectionId: null, jobTitleId: null },
+        },
+        null,
+      );
+      const id = String(user._id);
+      await userService.forceActivate(id);
+      const role = await rbacService.createRole(
+        { name: { en: `Notices ${who}`, ar: `إخطارات ${who}` }, permissionKeys },
+        ACTOR,
+      );
+      await rbacService.ensureAssignment(id, String(role._id), scope);
+      return {
+        id,
+        token: await authService.signAccessToken(id, new Types.ObjectId().toString(), 0),
+      };
+    };
+    const keeper = await person('keeper', [
+      'branch.create',
+      'fleetMaintenanceRule.manage',
+      'fleetVehicle.view',
+      'fleetVehicle.create',
+      'fleetVehicle.edit',
+    ]);
+    const add = async <T>(path: string, body: object): Promise<T> => {
+      const res = await request(app)
+        .post(`/api/v1${path}`)
+        .set('Authorization', `Bearer ${keeper.token}`)
+        .send(body);
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return (res.body as { data: T }).data;
+    };
+    const branch = async (code: string, ar: string): Promise<string> =>
+      (await add<{ id: string }>('/platform/branches', { code, name: { ar, en: ar } })).id;
+    const chosen = await branch('71', 'فرع الإخطارات ١');
+    const elsewhere = await branch('72', 'فرع الإخطارات ٢');
+    const type = await add<FleetVehicleTypeDto>('/fleet/vehicle-types', {
+      name: { ar: 'مصفحة الإخطارات', en: 'Notices armoured' },
+      maintenanceIntervalKm: 10_000,
+    });
+    const car = await add<{ id: string }>('/fleet/vehicles', {
+      code: 'NL-1',
+      typeId: type.id,
+      plateNumber: 'ن ل 1',
+      chassisNumber: 'NLCH-1',
+      motorNumber: 'NLMO-1',
+      joinedAt: '2025-01-01T00:00:00.000Z',
+      licenseExpiresAt: '2027-01-01T00:00:00.000Z',
+      radio: { issi: 'NL-1' },
+      branchId: elsewhere,
+    });
+    const scan = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64',
+    );
+    const uploaded = await request(app)
+      .post(`/api/v1/fleet/vehicles/${car.id}/license-image`)
+      .set('Authorization', `Bearer ${keeper.token}`)
+      .attach('file', scan, 'licence.png');
+    expect(uploaded.status, JSON.stringify(uploaded.body)).toBe(200);
+    const notice = await fleetNoticeService.create(
+      CreateFleetNoticeSchema.parse({ template: 'misrInsurance', vehicleId: car.id }),
+      ACTOR,
+    );
+
+    const read = (token: string, path: string) =>
+      request(app)
+        .get(`/api/v1/fleet/notices/${String(notice._id)}${path}`)
+        .set('Authorization', `Bearer ${token}`)
+        .set('X-Active-Branch', chosen);
+    const denied = (userId: string) =>
+      AuditLogModel.countDocuments({ 'entityRef.entityId': userId, action: 'permissionDenied' });
+    const KEYS = ['fleetNotice.view', 'fleetVehicle.view'];
+
+    // Company-wide, with another branch chosen: the notice names the licence, so the licence opens.
+    const company = await person('company', KEYS);
+    const shown = await read(company.token, '');
+    expect((shown.body as { data: FleetNoticeDto }).data.vehicleLicense).not.toBeNull();
+    const licence = await read(company.token, '/images/vehicleLicense');
+    expect(licence.status, JSON.stringify(licence.body)).toBe(200);
+    expect((licence.body as Buffer).equals(scan)).toBe(true);
+
+    // The switcher is what is set aside, never the grant: a car outside the reach stays shut.
+    const local = await person('local', KEYS, 'branch', chosen);
+    expect((await read(local.token, '/images/vehicleLicense')).status).toBe(404);
+    // Their refusal is on the trail; the company reader, who asked before them, left none.
+    await expect.poll(() => denied(local.id)).toBe(1);
+    expect(await denied(company.id)).toBe(0);
   });
 });

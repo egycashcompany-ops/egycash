@@ -645,8 +645,10 @@ class FleetNoticeService {
     if (own == null && (kind === 'vehicleLicense' || kind === 'driverLicense')) {
       const registry = mayReadRegistry(ctx, kind) ? await this.registryLicence(row, kind) : null;
       if (registry !== null) {
+        // The notices take no branch from the command bar, so the licence printed with one takes
+        // none either: it is read inside the caller's own reach, whichever branch is chosen.
         const { doc, buffer } = await fileService.readEntityOwnedBuffer(
-          ctx,
+          { ...ctx, activeBranchId: null },
           String(registry.fileId),
         );
         return { buffer, mime: doc.mime, fileName: doc.originalName };

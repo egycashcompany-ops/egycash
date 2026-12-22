@@ -4537,7 +4537,8 @@ Repository-wide findings outside this module are listed for the owner in
 - **P3.0 built** (2026-12-22). P3's first code pull request ships as the §3 row of
   [administration-module-phase-3.md](administration-module-phase-3.md) says, with no code of this module but two
   comments: PC-5 (its §1.4 item 7), the CSV helpers in shared code (item 8) and Files' read of files' states by id
-  (item 18). Where the code had to choose what the re-detail leaves open:
+  (item 18). Three small changes in Fleet and HR go with PC-5: the two reads and the file name below. Where the code
+  had to choose what the re-detail leaves open:
   - *One request for both.* `fetchBlob` and `getText` were the same request written twice, so both now go through one
     private GET, `getRaw` (`apps/web/src/shared/lib/api-client.ts:646-673`). It adds the header and throws the
     envelope's code, message, details and request id, as `api` does; it keeps the one silent refresh on any 401. An
@@ -4547,17 +4548,27 @@ Repository-wide findings outside this module are listed for the owner in
     alone (404, 403, 422), which does not change, or show their own words whatever the error. The ATM register and the
     audit log word a refusal by its code, so they now say it in the reader's language. Four attendance screens and
     Security's print of the licence relatives' paper show the error's message as it comes: they said "export failed" or
-    "text fetch failed", and now show the server's sentence, in English still. No other module's code is changed.
+    "text fetch failed", and now show the server's sentence, in English still.
   - *What narrows.* The four exports the re-detail names, and no other: the audit log's export has no branch in its
-    scope. A file or a photo of a record is read under the same key as the record, whose own read already sent the
-    header, so previews and prints of a record on screen behave as before. One case differs: with a branch chosen, the
-    photo of somebody who has since moved to another branch gives way to their initials on an old attendance row, as
-    their file is already refused there.
+    scope. For each file a screen opens, the scope of its route was compared with the scope of the read that puts its
+    record on screen. They agree, so previews and prints behave as before, except where the record's read ignores the
+    switcher and the file's obeyed it. There are two such routes, and both now set the switcher aside
+    (`activeBranchId: null`), while the key's own reach stays the limit:
+    - the car's licence that a fleet notice borrows from the registry
+      (`apps/api/src/modules/fleet/notices/notice.service.ts:648-654`), as the notices take no branch. With another
+      branch chosen it was refused, left out of the print, and counted as a denied access in the audit log;
+    - an applicant's files (`apps/api/src/modules/hr/recruitment/recruitment-files.ts:59-62`), as the shelf of
+      «مستندات المتقدمين» and its review queue list them whatever the branch.
+  - *The daily attendance file is named for the branch it holds.* The owner's rule names the file after its one branch.
+    The name read the page's filter alone, so a file that the switcher had narrowed was called what the whole company's
+    is. `exportedBranches` (`apps/web/src/modules/hr/attendance/export-name.ts:41-58`) folds the switcher in as the
+    server does. The other three exports never named a branch.
   - *`statesOf` tells, and does not judge.* An archived file and a replaced version are in the answer, as `status` and
     `isLatest` say; a deleted or unknown id is missing; a failed lookup throws. It asks no authorizer, and its doc
     comment says that the caller must have authorized on its own record. Its fields are read by name, so neither the
-    checksum nor the stored name leaves with them. `files.spec.ts`, not on the re-detail's §12 list, gains one case
-    that reads it on a real database; §12.1 now lists it.
+    checksum nor the stored name leaves with them. Its answer's type, `FileState`, is exported from the feature's index,
+    for P3.4's use. `files.spec.ts`, not on the re-detail's §12 list, gains one case that reads it on a real database;
+    §12.1 now lists it.
   - *Two comments of this module corrected.* `SupplierDocuments.tsx` and `PurchaseRequestAttachments.tsx` said that
     `fetchBlob` reads no error body, which this change makes false. Only the comments change: both screens go by the
     422 and read the record again, which tells a pending scan from a blocked file. The re-detail's §13.2 now lists them.
@@ -4566,6 +4577,10 @@ Repository-wide findings outside this module are listed for the owner in
     (`apps/api/src/modules/hr/recruitment/applicants/applicant.service.ts:84, 1363`) and the attendance decisions
     (`apps/api/src/modules/hr/attendance/decisions/decision-export.ts:77`). P3.0 moves the guard and changes no file, so
     they are as they were; the shared guard is one call away for each.
+  - *Corrected in review* (2026-12-22): the two reads, the file's name and the exported type above, and a spec for the
+    ATM register's row, since no test failed when it skipped the moved guard. This entry had said that every file is
+    read under its record's scope, and had named an attendance photo as the one exception. That photo does not differ:
+    the daily sheet lists people by the branch they are in now, as their photo's route does.
   - *Teeth.* Each new case that pins a change was run with that change reverted on its own and seen to fail, then the
     change restored. The cases that pin what stays (the bytes and the text unchanged, a 204 as an empty file, no
     authorizer asked) have no change to revert.

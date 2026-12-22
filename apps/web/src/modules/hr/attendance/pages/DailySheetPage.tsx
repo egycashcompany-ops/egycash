@@ -28,6 +28,7 @@ import { Button, Pagination } from '../../../../shared/ui';
 import { DebouncedInput } from '../../../../shared/ui/DebouncedInput';
 import { Input } from '../../../../shared/ui/form';
 import { MultiSelect } from '../../../../shared/ui/MultiSelect';
+import { getActiveBranch } from '../../../../shared/lib/api-client';
 import { readList, writeList } from '../../../../shared/lib/list-param';
 import {
   formatDate,
@@ -47,7 +48,7 @@ import { cairoNowMinutes, cairoToday, toSheetRow } from '../view-model';
 import { boardOrder, DailySheetView, type SheetFilter, type SheetSortKey } from '../views';
 import { EmployeeQuickPanel } from '../components/EmployeeQuickPanel';
 import { EmployeeFace } from '../components/EmployeeFace';
-import { exportFileName, soleBranchName } from '../export-name';
+import { exportedBranches, exportFileName, soleBranchName } from '../export-name';
 
 /**
  * Remembered across visits: this screen's filters AND its order. `page` is derived, never kept.
@@ -103,6 +104,7 @@ export const DailySheetPage = (): JSX.Element => {
   const can = useCan();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
+  const me = useAppSelector((state) => state.auth.me);
   // «الأرقام»: the memoised «منذ دقيقتين» below must be rebuilt when the reader's digits change.
   const digits = useAppSelector(selectDigits);
   const [date, setDate] = useState(cairoToday);
@@ -220,6 +222,12 @@ export const DailySheetPage = (): JSX.Element => {
     if (exporting) return;
     setExporting(true);
     setExportError(null);
+    // Read at the press: the header the export carries, so the file is named for what it holds.
+    const held = exportedBranches(branchIds, {
+      scope: me?.permissions['attendance.export'],
+      active: getActiveBranch(),
+      reach: me?.branchIds ?? [],
+    });
     // THE FILE IS WHAT IS ON SCREEN: the same date, branches, sections, status buckets, search
     // box AND order. It used to send only the date and the two id lists, so a reader who had
     // filtered to «غائب» and sorted by arrival got an unfiltered file ordered by employee code.
@@ -234,7 +242,7 @@ export const DailySheetPage = (): JSX.Element => {
         ...(statuses.length === 0 ? {} : { status: statuses }),
         ...(search === '' ? {} : { search }),
       },
-      exportFileName(date, date, soleBranchName(branchIds, branches.data, locale)),
+      exportFileName(date, date, soleBranchName(held, branches.data, locale)),
     )
       .catch((error: unknown) => {
         setExportError(error instanceof Error ? error.message : String(error));

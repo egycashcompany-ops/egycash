@@ -77,7 +77,7 @@ describe('the assembled page registry', () => {
   // `securityCheck.viewIdCard`, which stay with the rest of their resource (see below).
   // «البرمجيات والإصدارات» added one page and its two keys, `softwareStack.view` and the special
   // `softwareStack.check`, both on `platform.stack`.
-  it('declares 100 pages over 360 permissions', () => {
+  it('declares 101 pages over 361 permissions', () => {
     // The 89th is `hr.attendance-devices` (AT-D4), and it adds NO key: it is the screen the two
     // `attendanceDevice` keys were declared for in AT-D1 and left waiting on. A page arriving
     // without a permission is the healthy direction — a screen built for keys that already
@@ -98,14 +98,16 @@ describe('the assembled page registry', () => {
     // and it adds NO key: `attendance.decideAsStatusOfficer` was declared for it in part 3 — the
     // `hr.attendance-devices` shape again.
     // The 100th is «البرمجيات والإصدارات» (`platform.stack`, /system/stack), WITH its two keys.
+    // The 101st is «استعلام عن أشخاص» (`hr.inquiry`, /inquiry), WITH its own key, `inquiry.view`.
     // 357 keys: `applicantDocument.fixAllCards` («Fix every ID card photo») adds a key and no
     // page — it is a button on the applicant documents screen.
     // 358: `evaluation.reopenIssued` («إرجاع إلى مسودة», Super Admin only) — a button on a batch.
-    expect(pages).toHaveLength(100);
+    expect(pages).toHaveLength(101);
     // 359: `applicant.importPast` («رفع المتقدمين السابقين») — a button on the applicants page.
     // 360: `fleetViolation.nameDriver` («تحديد سائق المخالفة المجهولة») — a button on the
     // violations page.
-    expect(permissions).toHaveLength(360);
+    // 361: `inquiry.view`, WITH its page.
+    expect(permissions).toHaveLength(361);
   });
 
   /**
@@ -229,7 +231,7 @@ describe('the assembled page registry', () => {
    * a power over the violations screen, routed to `fleet.violations` with the rest of
    * `fleetViolation.*`, so the unassigned count does not move.
    */
-  it('assigns 331 permissions to a page and leaves 29 deliberately unassigned', () => {
+  it('assigns 332 permissions to a page and leaves 29 deliberately unassigned', () => {
     const assigned = permissions.filter((p) => p.pageId !== null);
     // `hiringRequirement.manage` arrives WITH its page, so it lands here and the unassigned count
     // below does not move — the same shape as `insuranceJobTitle.manage` before it.
@@ -253,7 +255,8 @@ describe('the assembled page registry', () => {
     // 329: `evaluation.reopenIssued`, on the evaluations page its resource already belongs to.
     // 330: `applicant.importPast`, on the applicants page.
     // 331: `fleetViolation.nameDriver`, on the violations page its resource already belongs to.
-    expect(assigned).toHaveLength(331);
+    // 332: `inquiry.view`, WITH its page.
+    expect(assigned).toHaveLength(332);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.
@@ -296,12 +299,13 @@ describe('the assembled page registry', () => {
     // HR's 42nd to 44th are the phone check-in's three screens (D13), and its 45th «مسؤولو المواقف»
     // (`hr.status-officers`), another tab of «الإعدادات». Its 46th is the officer's worklist
     // «تحديد موقف الموظفين» (`hr.attendance-status-decisions`).
+    // Its 47th is «استعلام عن أشخاص» (`hr.inquiry`).
     // IT's thirteenth is the fingerprint machines (`it.fingerprint-machines`), and its fourteenth
     // the employee tasks (`it.employee-tasks`).
     // Fleet's twentieth is the drivers' extra shifts (`fleet.driver-extras`), its twenty-first
     // «الرئيسية» (`fleet.dashboard`).
     // The platform's nineteenth is «البرمجيات والإصدارات» (`platform.stack`, /system/stack).
-    expect(Object.fromEntries(byModule)).toEqual({ platform: 19, hr: 46, fleet: 21, it: 14 });
+    expect(Object.fromEntries(byModule)).toEqual({ platform: 19, hr: 47, fleet: 21, it: 14 });
   });
 
   // Named rather than counted, because "which permissions have no home" is the question a reviewer

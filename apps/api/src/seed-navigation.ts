@@ -150,6 +150,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'cog',
         permission: 'recruitmentForm.manage',
       },
+      // «استعلام عن أشخاص»: applicants, employees and past applicants in one search.
+      {
+        en: 'People inquiry',
+        ar: 'استعلام عن أشخاص',
+        route: '/inquiry',
+        icon: 'search',
+        permission: 'inquiry.view',
+      },
       {
         en: 'Applicants',
         ar: 'المتقدمون',

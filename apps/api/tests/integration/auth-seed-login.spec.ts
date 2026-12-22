@@ -11,6 +11,7 @@ import { type Express } from 'express';
 import { bootPlatform } from '../../src/platform/kernel/bootstrap';
 import { buildApp } from '../../src/app';
 import { moduleManifests } from '../../src/modules';
+import { RoleModel } from '../../src/platform/rbac/role.model';
 import { env } from '../../src/infrastructure/config/env';
 import { seedDevData } from '../../src/seed-data';
 import { seedApplicationSections } from '../../src/seed-application-sections';
@@ -58,7 +59,8 @@ let app: Express;
 // 167 → 168: «عهدة السلاح», after «رخص السلاح» in Security (SEC-7).
 // 168 → 169: «تحديد موقف الموظفين», the status officer's worklist, after «تسويات الحضور» in HR.
 // 169 → 170: «البرمجيات والإصدارات», last in Administration (/system/stack).
-const SEEDED_APPLICATIONS = 170;
+// 170 → 171: «استعلام عن أشخاص», before «المتقدمون» in HR (/inquiry).
+const SEEDED_APPLICATIONS = 171;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -356,13 +358,13 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/security/equipment');
     expect(routes).toContain('/security/incidents');
     expect(routes).toContain('/security/dashboard');
-    // 35 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
+    // 36 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
     //   + 21 (ATM) + 6 (Administrative Affairs) + 13 (Administration) + 1 (Compliance and Risks)
     //   + 11 (Security Administration)
-    //   = 170 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
+    //   = 171 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
     //   (it-employee-tasks-design.md); ATM 21 since its crew board, «القادة والأخصائيون»
-    //   (atm-crew-board.md §11.1) and «الطاقم الثابت للصراف الآلي» (§22.10.2); HR 35 since the
-    //   phone check-in’s three screens (D13) and «تحديد موقف الموظفين», Administration 13 since
+    //   (atm-crew-board.md §11.1) and «الطاقم الثابت للصراف الآلي» (§22.10.2); HR 36 since the
+    //   phone check-in’s three screens (D13), «تحديد موقف الموظفين» and «استعلام عن أشخاص», Administration 13 since
     //   «الرسائل التلقائية» and «البرمجيات والإصدارات»; Administrative Affairs' five Phase 1 rows
     //   (four in P1a.W, the suppliers in P1b.W) and its purchase-request register (P2.W1);
     //   Operations 19 since «الشحنات المسلَّمة» (Round 33 B); Security Administration 11 since
@@ -405,6 +407,23 @@ describe('seed → password login (regression)', () => {
     expect(result.status).toBe(200);
     expect(result.body.data?.totpRequired).toBe(false);
     expect(result.body.data?.accessToken).toBeTruthy();
+  });
+
+  // «استعلام عن أشخاص» is HR's page: people's applications, rejections and employment in one place.
+  it('gives «استعلام عن أشخاص» to no built-in role but Super Admin, in the menu and on the server', async () => {
+    const holders = await RoleModel.find({ permissionKeys: 'inquiry.view' }).lean();
+    expect(holders.map((role) => role.key)).toEqual(['super-admin']);
+
+    // Platform Admin, the other administrator role, is what this seeded account holds.
+    const login = await doLogin(env.SEED_HR_EMAIL, env.SEED_HR_PASSWORD);
+    const as = (path: string) =>
+      request(app)
+        .get(path)
+        .set('Authorization', `Bearer ${login.body.data?.accessToken ?? ''}`);
+    const menu = await as('/api/v1/platform/me/applications');
+    expect(menu.status).toBe(200);
+    expect(JSON.stringify(menu.body)).not.toContain('"/inquiry"');
+    expect((await as('/api/v1/hr/inquiry')).status).toBe(403);
   });
 
   it('rejects a wrong password with a stable error code', async () => {
@@ -672,7 +691,7 @@ describe('the default sections migration', () => {
 
     // The person, and the last step of hiring them — its own service says the document set is
     // collected AFTER the employee exists.
-    expect(inSection('Employees')).toEqual(['/employees', '/hiring-documents']);
+    expect(inSection('Employees')).toEqual(['/inquiry', '/employees', '/hiring-documents']);
     // The record that follows them.
     expect(inSection('Employee File')).toEqual(['/employee-files', '/contracts']);
     // And the group they were all in before is gone from the payload — empty sections are

@@ -56,12 +56,12 @@ export const healthLiveUrlOf = (baseUrl: string): string =>
 export const healthLiveUrl = (): string => healthLiveUrlOf(BASE_URL);
 
 /**
- * The branch the command bar's switcher has narrowed to, sent on every request.
- *
- * A header rather than a query parameter because it applies to EVERY call the application makes,
- * and threading it through each one would be a change nobody could keep up to date. The server
- * treats it as a narrowing of the caller's own grants and never as a widening, so it carries no
- * authority — a request that omits it simply sees everything the account may see.
+ * The branch the command bar's switcher has narrowed to, sent on every request but one kind: a named
+ * file or document, which a screen has already chosen (see `getRaw`).
+ * A header rather than a query parameter, since threading it through each call would be a change
+ * nobody could keep up to date. The server treats it as a narrowing of the caller's own grants and
+ * never as a widening, so it carries no authority: a request that omits it simply sees everything
+ * the account may see.
  */
 let activeBranch: string | null = null;
 

@@ -34,8 +34,7 @@ its entry here in the same PR.
   7, 8 and 18).
   - **Four exports now hold the branch chosen in «المعروض الآن».** They ignored the switcher and
     wrote every branch the reader's permission covers:
-    - HR, attendance days: «الحضور اليومي», an employee's month and the attendance tab of an
-      employee's file;
+    - HR, attendance days: «الحضور اليومي»;
     - HR, attendance decisions: «سجل التغييرات» in «تسويات الحضور»;
     - HR, applicants: «المتقدِّمون»;
     - ATM, the register: «سجل الماكينات».
@@ -47,8 +46,8 @@ its entry here in the same PR.
     choice that the reader's export permission does not reach changes neither the file nor its name.
     Each file follows the choice by its export permission: where that covers other branches than the
     permission to read the list, the file and the list can hold different people.
-  - **One photo, scan or document opens as before**, whichever branch is chosen: the screen that
-    shows it already chose it, and the reader's own permission is still the limit.
+  - **One photo, scan, document or employee's month opens as before**, whichever branch is chosen:
+    the screen that shows it already chose it, and the reader's own permission is still the limit.
   - **A refused download or preview carries the server's own code and message** (`fetchBlob`,
     `downloadBlob`, `downloadExport` and `getText` in `api-client.ts`), where every refusal was «export failed» or
     «text fetch failed». The ATM register and the audit log say it in the reader's language; the

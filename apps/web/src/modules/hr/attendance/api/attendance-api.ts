@@ -39,6 +39,7 @@ import {
 import {
   buildQuery,
   del,
+  downloadBlob,
   downloadExport,
   get,
   getPage,
@@ -217,6 +218,15 @@ export const downloadAttendanceExport = (
   params: QueryParams,
   filename: string | ((narrowedTo: string | null) => string),
 ): Promise<void> => downloadExport(`/hr/attendance/export${buildQuery(params)}`, filename);
+
+/**
+ * One employee's days as the same CSV, whichever branch the command bar holds: the screen already
+ * chose the person, and read them under `attendance.view`, whose reach may differ from the export's.
+ */
+export const downloadEmployeeAttendance = (
+  params: { employeeId: string; from: string; to: string },
+  filename: string,
+): Promise<void> => downloadBlob(`/hr/attendance/export${buildQuery(params)}`, filename);
 
 // ── Status officers (attendance-status-officers-design.md §4.3, §4.5) ──────────
 //

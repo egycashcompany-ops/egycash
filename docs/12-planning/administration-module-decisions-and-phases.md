@@ -4554,11 +4554,13 @@ Repository-wide findings outside this module are listed for the owner in
     (`apps/web/src/shared/lib/api-client.ts:785-795`): the four exports the re-detail names, and the audit log's,
     which has no branch in its scope. One photo, scan or document is asked for as before, without it. The screen has
     already chosen that file, from a list that may ignore the switcher or be read under a key of another reach, and
-    the file's own route still asks the reader's grant. The switcher is a preference and not a permission (ADR-028),
-    so nothing opens that should not. *Rejected:* the header on every file, with the switcher set aside in each route
-    where it refused what a screen showed. Three reviews found five such places one after another (an applicant's
-    files, an evaluation batch's preview, an employee's photo, a fuel card's photo and a notice's licence, the last
-    since closed by `9981b919`), all in other modules, and nothing would have told of the next.
+    the file's own route still asks the reader's grant. One employee's attendance days, a person the screen has
+    already chosen, go the same way. The switcher is a preference and not a permission (ADR-028), so nothing opens
+    that should not. ADR-028 speaks of the header on every call; file requests never carried it, and this keeps them
+    so on purpose, with the reason at `getRaw`. *Rejected:* the header on every file, with the switcher set aside in
+    each route where it refused what a screen showed. Three reviews found five such places one after another (an
+    applicant's files, an evaluation batch's preview, an employee's photo, a fuel card's photo and a notice's
+    licence, the last since closed by `9981b919`), all in other modules, and nothing would have told of the next.
   - *The daily attendance file is named for the branch it holds.* The owner's rule names the file after its one branch.
     The name read the page's filter alone, so a file that the switcher had narrowed was called what the whole company's
     is. The screen cannot tell a narrowed file by itself: it knows the reach of all the reader's keys together

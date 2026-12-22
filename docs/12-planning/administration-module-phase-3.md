@@ -1034,6 +1034,7 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `apps/api/src/modules/atm/register/register-export.spec.ts` | new | P3.0 | A register row still passes the guard and the escaping, which no test held (added in review, 2026-12-22) |
 | `hr-attendance.spec.ts` | changed | P3.0 | The attendance export names the branch it was narrowed to, and names none when the choice is outside its key's own reach, with the people in each file (added in review, 2026-12-22) |
 | `export-name.spec.ts` (web) · `daily-sheet-export.spec.tsx` (web) | changed · new | P3.0 | The branches the daily attendance file holds · the page's export named after them (added in review, 2026-12-22) |
+| `modules/hr/attendance/api/attendance-export-branch.spec.ts` (web) | new | P3.0 | The day's attendance file goes under the chosen branch; one employee's days do not (added in review, 2026-12-22) |
 | `api-client.spec.ts` (web) | changed | P3.0 | `downloadExport` sends the branch header, and `fetchBlob`, `downloadBlob` and `getText` do not; all surface the envelope's code; the bytes are unchanged; an export named from the branch the answer names |
 
 ### 12.2 Integration
@@ -1157,6 +1158,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `modules/atm/api/register-api.ts`, `modules/hr/recruitment/applicants/api/applicant-api.ts`, `modules/system-admin/audit/api/audit-api.ts` under `apps/web/src/` | changed | P3.0 | their list exports call `downloadExport` (§1.4 item 7; added in review, 2026-12-22) |
 | `components/SupplierDocuments.tsx`, `components/PurchaseRequestAttachments.tsx` | changed | P3.0 | one comment each, which said that `fetchBlob` reads no error body (added while building, 2026-12-22) |
 | `apps/web/src/modules/hr/attendance/export-name.ts`, `api/attendance-api.ts` and `pages/DailySheetPage.tsx` beside it | changed | P3.0 | the daily file named for the branch it was narrowed to (§1.4 item 7; added in review, 2026-12-22) |
+| `pages/EmployeeMonthPage.tsx`, `components/EmployeeAttendanceTab.tsx` beside them | changed | P3.0 | one employee's days are asked for without the branch (§1.4 item 7; added in review, 2026-12-22) |
 | `apps/web/src/shared/lib/errors.ts`, `lib/refusals.ts` | changed | with each act | the refusals' words, `en` and `ar` |
 | `apps/web/src/platform/realtime/invalidation-registry.ts` | changed | P3.2, P3.4, P3.5 | the topics' keys |
 | `api/administration-keys.ts` | changed | P3.2, P3.5 | `rfqs`, `procurementPolicy` |

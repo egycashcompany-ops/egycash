@@ -57,6 +57,25 @@ describe('pastedLines — a column of a sheet', () => {
     expect(pastedLines('')).toEqual({ names: [], problem: null });
   });
 
+  it('a cell with a break or a quote inside it is one line, as Excel copies it', () => {
+    expect(pastedLines('خط أول\r\n"خط ثان\nوثالث"\r\nخط رابع\r\n').names).toEqual([
+      'خط أول',
+      'خط ثان وثالث',
+      'خط رابع',
+    ]);
+    expect(pastedLines('"خط ""أ"""').names).toEqual(['خط "أ"']);
+    // A quote typed inside a name is no cell's.
+    expect(pastedLines('خط "أ" شمال\nخط ب').names).toEqual(['خط "أ" شمال', 'خط ب']);
+  });
+
+  it('two columns are not joined; empty cells beside the one column are no column', () => {
+    expect(pastedLines('1\tخط أول\n2\tخط ثان').problem).toBe('columns');
+    expect(pastedLines('\tخط أول\t\n\tخط ثان\t')).toEqual({
+      names: ['خط أول', 'خط ثان'],
+      problem: null,
+    });
+  });
+
   it('says why it cannot be sent: too many at once, or a name too long', () => {
     const many = (n: number) => Array.from({ length: n }, (_, i) => `خط ${i + 1}`).join('\n');
     expect(pastedLines(many(ATM_CREW_LINES_PER_ADD)).problem).toBeNull();

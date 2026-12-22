@@ -227,9 +227,11 @@ import {
 import {
   atmSwapModel,
   directionUnder,
+  heldLineId,
   keptDirection,
   lineGroups,
   pairFieldMayGo,
+  withHeldSectors,
 } from '../../lib/atm-crew-lines';
 import { asStandingBinRow, discardStandingRow } from '../../lib/atm-standing-plan';
 import { atmResolveDrop, type AtmSeat } from '../../lib/atm-crew-drag';
@@ -610,7 +612,7 @@ export const AtmCrewPlanBody = ({
   branch,
   people,
   peopleSource,
-  sectors,
+  sectors: answeredSectors,
   directions: directionList,
   shiftTypes,
   workshopVehicleIds,
@@ -644,10 +646,12 @@ export const AtmCrewPlanBody = ({
   } | null>(null);
   /** The last save's refusal, on the row and the box it names — until that box is changed. */
   const [refusal, setRefusal] = useState<(AtmPlanRefusal & { text: string }) | null>(null);
-  if (seen === null || seen.rows !== serverRows) {
+  // Not while a save is on its way: refused, it would leave no draft to put right; the answer that came
+  // meanwhile is taken once it settles.
+  if (seen === null || (seen.rows !== serverRows && !(saving && seen.identity === identity))) {
     setSeen({ rows: serverRows, identity });
     const sameBoard = seen?.identity === identity;
-    if (seen !== null && seen.identity !== null && sameBoard && !saving) {
+    if (seen !== null && seen.identity !== null && sameBoard) {
       const base = seen.rows;
       setHistory((current) =>
         rebaseHistory(
@@ -747,6 +751,12 @@ export const AtmCrewPlanBody = ({
   const rosterReady = identity !== null;
 
   // ── The lists, in the page's own answer (D5: ATM readers need only the ATM key) ─────────────
+  /** Every sector an answer has named here — a draft row can hold one the next answer drops. */
+  const seenSectors = useRef(new Map<string, AtmCrewSectorDto>());
+  const sectors = useMemo(() => {
+    for (const sector of answeredSectors) seenSectors.current.set(sector.id, sector);
+    return withHeldSectors(answeredSectors, rows, seenSectors.current);
+  }, [answeredSectors, rows]);
   const directions = useMemo(
     () => [...directionList].sort((a, b) => a.localeCompare(b, 'ar')),
     [directionList],
@@ -1469,8 +1479,9 @@ export const AtmCrewPlanBody = ({
         ? t(`atm.crew.error.${code}`)
         : errorMessage(failure, locale);
     toast.error(title, title === text ? undefined : text);
-    // A van refused: read the board again, so the vans its «بدون سيارة» offers are the free ones.
-    if (named.box === 'vehicle') onRetry();
+    // A van refused: read the board again, so the vans its «بدون سيارة» offers are the free ones. So
+    // with a sector or a line, changed on «القطاعات والخطوط» since: the lists its box offers.
+    if (['vehicle', 'sector', 'direction'].includes(named.box ?? '')) onRetry();
     const key = named.key;
     if (!shown.some((row) => row.key === key)) clearFilters();
     bringIntoView(key);
@@ -1502,8 +1513,10 @@ export const AtmCrewPlanBody = ({
     setSaving(true);
     try {
       const answer = await saveDraft(rows);
-      // Saved: the answered rows are the draft, and nothing is left to take back.
+      // Saved: the answered rows are the draft, and nothing is left to take back. They are what the read
+      // that came meanwhile is rebased from, so it is taken whole.
       setHistory(startHistory({ rows: answer.rows }));
+      setSeen({ rows: answer.rows, identity });
       // The rows the save wrote — on a projected day's first save, every row (SC-15).
       toast.success(t(savedKey, { count: formatNumber(answer.changedCount, locale) }));
     } catch (failure) {
@@ -1850,7 +1863,9 @@ export const AtmCrewPlanBody = ({
                 value={row.direction}
                 groups={lines}
                 sectorId={row.sectorId}
-                kept={keptDirection(sectors, row)}
+                held={heldLineId(sectors, row)}
+                // A past day says what it was planned under, whatever became of the line.
+                kept={frozen ? null : keptDirection(sectors, row)}
                 locale={locale}
                 disabled={!canPlan}
                 refused={refusedOn(row, 'direction')}

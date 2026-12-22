@@ -223,9 +223,13 @@ export const useAtmCrewLists = () =>
 /**
  * A write of the lists. The page's re-read is RETURNED, so a dragged order is let go of and a dialog
  * closes only once the page holds the answer; a refusal (a name taken, a version gone by) re-reads it
- * too, and the page alone words it.
+ * too, and the page alone words it. `onRefused` — for a button on a card: called even when the card has
+ * left the screen since (another tab, another branch), where the press's own callbacks are not.
  */
-const useListsWrite = <V, R>(mutationFn: (variables: V) => Promise<R>) => {
+const useListsWrite = <V, R>(
+  mutationFn: (variables: V) => Promise<R>,
+  onRefused: (failure: Error) => void = reportedByCaller,
+) => {
   const client = useQueryClient();
   return useMutation({
     mutationFn,
@@ -234,29 +238,33 @@ const useListsWrite = <V, R>(mutationFn: (variables: V) => Promise<R>) => {
       void client.invalidateQueries({ queryKey: atmCrewKeys.standing });
       return client.invalidateQueries({ queryKey: atmCrewKeys.lists });
     },
-    onError: reportedByCaller,
+    onError: onRefused,
   });
 };
 
 export const useCreateAtmCrewSector = () =>
   useListsWrite((body: CreateAtmCrewSector) => api.createAtmCrewSector(body));
-export const useUpdateAtmCrewSector = () =>
-  useListsWrite(({ id, body }: { id: string; body: UpdateAtmCrewSector }) =>
-    api.updateAtmCrewSector(id, body),
+type OnRefused = (failure: Error) => void;
+
+export const useUpdateAtmCrewSector = (onRefused?: OnRefused) =>
+  useListsWrite(
+    ({ id, body }: { id: string; body: UpdateAtmCrewSector }) => api.updateAtmCrewSector(id, body),
+    onRefused,
   );
-export const useOrderAtmCrewSectors = () =>
-  useListsWrite((body: OrderAtmCrewSectors) => api.orderAtmCrewSectors(body));
+export const useOrderAtmCrewSectors = (onRefused?: OnRefused) =>
+  useListsWrite((body: OrderAtmCrewSectors) => api.orderAtmCrewSectors(body), onRefused);
 
 export const useAddAtmCrewLines = () =>
   useListsWrite(({ sectorId, body }: { sectorId: string; body: AddAtmCrewLines }) =>
     api.addAtmCrewLines(sectorId, body),
   );
-export const useUpdateAtmCrewLine = () =>
-  useListsWrite(({ id, body }: { id: string; body: UpdateAtmCrewLine }) =>
-    api.updateAtmCrewLine(id, body),
+export const useUpdateAtmCrewLine = (onRefused?: OnRefused) =>
+  useListsWrite(
+    ({ id, body }: { id: string; body: UpdateAtmCrewLine }) => api.updateAtmCrewLine(id, body),
+    onRefused,
   );
-export const useOrderAtmCrewLines = (sectorId: string) =>
-  useListsWrite((body: OrderAtmCrewLines) => api.orderAtmCrewLines(sectorId, body));
+export const useOrderAtmCrewLines = (sectorId: string, onRefused?: OnRefused) =>
+  useListsWrite((body: OrderAtmCrewLines) => api.orderAtmCrewLines(sectorId, body), onRefused);
 
 export const useCreateAtmCrewType = () =>
   useListsWrite((body: CreateAtmCrewType) => api.createAtmCrewType(body));

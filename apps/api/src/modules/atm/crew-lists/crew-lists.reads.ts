@@ -79,6 +79,7 @@ export const boardSectors = (
           id: String(line._id),
           name: line.name,
           isActive: line.isActive,
+          formerKeys: [...line.formerKeys],
         })),
       },
     ];

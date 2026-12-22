@@ -10,10 +10,6 @@ import { BaseRepository } from '../../../shared/base/base.repository';
 import { AtmCrewAssignmentModel, type AtmCrewAssignmentDoc } from './crew-assignment.model';
 import { AtmCrewDayModel, type AtmCrewDayDoc } from './crew-day.model';
 
-/** Ids as the query takes them; an id that is not one names nothing. */
-const objectIds = (ids: readonly string[]): Types.ObjectId[] =>
-  [...new Set(ids)].filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
-
 /** The order rows were added in — what the board lists van-less rows and off-roster vans by. */
 const byCreation = { createdAt: 1, _id: 1 } as const;
 

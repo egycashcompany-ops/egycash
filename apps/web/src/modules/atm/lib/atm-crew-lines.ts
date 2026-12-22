@@ -18,12 +18,16 @@ export const linesOfSector = (
   sectorId: string | null,
 ): readonly AtmCrewLineDto[] => sectors.find((sector) => sector.id === sectorId)?.lines ?? NO_LINES;
 
+/** The line a text names: by its name first, then by one it had before — as the save reads it. */
 const lineNamed = (
   lines: readonly AtmCrewLineDto[],
   direction: string,
 ): AtmCrewLineDto | undefined => {
   const key = atmLineKey(direction);
-  return lines.find((line) => atmLineKey(line.name) === key);
+  return (
+    lines.find((line) => atmLineKey(line.name) === key) ??
+    lines.find((line) => line.formerKeys.includes(key))
+  );
 };
 
 /**
@@ -43,6 +47,37 @@ export const directionUnder = (
   }
   const line = lineNamed(lines, row.direction);
   return line?.isActive === true ? line.name : null;
+};
+
+/** The line a row holds, among those of its sector — what its list marks chosen. */
+export const heldLineId = (sectors: Sectors, row: Written): string | null =>
+  row.direction === null
+    ? null
+    : (lineNamed(linesOfSector(sectors, row.sectorId), row.direction)?.id ?? null);
+
+/**
+ * The sectors the board's answer gives, and any a draft row holds that this answer no longer does —
+ * stopped, or given to another branch, since it was picked here: as last answered (`seen`), and not
+ * offered. Without it the row would read «…», its line would become a text typed by hand, and the save
+ * would refuse a sector the page cannot name. The answer itself while nothing is missing.
+ */
+export const withHeldSectors = (
+  answered: Sectors,
+  rows: readonly Pick<AtmPlanRow, 'sectorId'>[],
+  seen: ReadonlyMap<string, AtmCrewSectorDto>,
+): Sectors => {
+  const known = new Set(answered.map((sector) => sector.id));
+  const missing = new Set(
+    rows.flatMap((row) => (row.sectorId === null || known.has(row.sectorId) ? [] : [row.sectorId])),
+  );
+  if (missing.size === 0) return answered;
+  return [
+    ...answered,
+    ...[...missing].flatMap((id) => {
+      const sector = seen.get(id);
+      return sector === undefined ? [] : [{ ...sector, isActive: false }];
+    }),
+  ];
 };
 
 /** What a row's line list offers under one heading: a sector's active lines. */
@@ -101,17 +136,21 @@ export const pairFieldMayGo = (
 ): boolean => {
   const sector = sectors.find((candidate) => candidate.id === from.sectorId);
   const sameSector = saved !== undefined && saved.sectorId === from.sectorId;
-  if (field === 'sectorId') return sector === undefined || sector.isActive || sameSector;
+  if (field === 'sectorId') return sector?.isActive === true || sameSector;
   return (
     keptDirection(sectors, from) === null || (sameSector && saved.direction === from.direction)
   );
 };
 
-/** The ATM swap: «القطاع» and «الاتجاه» cross as one once either row's sector has lines. */
-export const atmSwapModel = (sectors: Sectors): SwapModel<AtmPlanRow> => ({
-  ...ATM_SWAP_MODEL,
-  bound: (a, b) =>
-    [a, b].some((row) => linesOfSector(sectors, row.sectorId).length > 0)
-      ? ['sectorId', 'direction']
-      : [],
-});
+/**
+ * The ATM swap: «القطاع» and «الاتجاه» cross as one once either row's sector has lines — or is one the
+ * board does not know, whose lines it cannot tell.
+ */
+export const atmSwapModel = (sectors: Sectors): SwapModel<AtmPlanRow> => {
+  const hasLines = ({ sectorId }: AtmPlanRow): boolean =>
+    sectorId !== null && (sectors.find((sector) => sector.id === sectorId)?.lines.length ?? 1) > 0;
+  return {
+    ...ATM_SWAP_MODEL,
+    bound: (a, b) => (hasLines(a) || hasLines(b) ? ['sectorId', 'direction'] : []),
+  };
+};

@@ -37,6 +37,7 @@ import { settingsService } from '../../src/platform/settings';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { disconnectMongo } from '../../src/infrastructure/database/mongo';
 import { AtmCrewAssignmentModel } from '../../src/modules/atm/crew/crew-assignment.model';
+import { AtmCrewDayModel } from '../../src/modules/atm/crew/crew-day.model';
 import { AtmStandingCrewModel } from '../../src/modules/atm/standing-crew/standing-crew.model';
 import { AtmCrewLineModel } from '../../src/modules/atm/crew-lists/crew-line.model';
 import { AtmCrewSectorModel } from '../../src/modules/atm/crew-lists/crew-sector.model';
@@ -109,6 +110,23 @@ const mkSector = (name: string, lines?: string[], branchId = A, as = admin) =>
     }),
     201,
   );
+/** An active van of Fleet's, in the branch. */
+const van = async (branchId: string, code: string): Promise<string> => {
+  const { insertedId } = await FleetVehicleModel.collection.insertOne({
+    code,
+    plateNumber: `س ص ${code.slice(-1)}`,
+    chassisNumber: `${code}-CH`,
+    motorNumber: `${code}-MO`,
+    typeId: new Types.ObjectId(),
+    operationId: new Types.ObjectId(),
+    branchId: oid(branchId),
+    isActive: true,
+    isDeleted: false,
+    __v: 0,
+  } as never);
+  return String(insertedId);
+};
+
 const names = (sector: AtmCrewListsSectorDto) => sector.lines.map((line) => line.name);
 
 const mkUser = async (email: string, branchId: string | null): Promise<string> => {
@@ -361,10 +379,12 @@ describe('sectors and their lines (L-1, L-2)', () => {
       (await call('put', `${LISTS}/sectors/${y.id}/lines/order`, admin, { ids: reversed })).status,
     ).toBe(204);
     expect(names(await sectorOf(y.id))).toEqual(['خط 3', 'خط 2', 'خط 1']);
-    const part = await call('put', `${LISTS}/sectors/${y.id}/lines/order`, admin, {
-      ids: ids.slice(0, 2),
-    });
-    expect(part.status).toBe(409);
+    // Sent by a page that has not seen every line: those it names share their places, the rest stay.
+    const order = (some: string[]) =>
+      call('put', `${LISTS}/sectors/${y.id}/lines/order`, admin, { ids: some });
+    expect((await order(ids.slice(0, 2))).status).toBe(204);
+    expect(names(await sectorOf(y.id))).toEqual(['خط 3', 'خط 1', 'خط 2']);
+    expect((await order([ids[0]!, String(new Types.ObjectId())])).status).toBe(409);
   });
 
   it('CL-4 — a sector no branch owns takes no line until it has a branch', async () => {
@@ -388,11 +408,11 @@ describe('a line renamed (CL-5)', () => {
   it('its standing rows and days from today on follow; a past day keeps its name; an open page still saves', async () => {
     const sector = await mkSector('قطاع إعادة تسمية', ['خط قبل', 'خط جار']);
     const other = await mkSector('قطاع جار', ['خط قبل']);
-    const row = async (date: string, sectorId: string, direction: string) =>
+    const row = async (date: string, sectorId: string, direction: string, branchId = A) =>
       String(
         (
           await AtmCrewAssignmentModel.create({
-            branchId: oid(A),
+            branchId: oid(branchId),
             date,
             sectorId: oid(sectorId),
             direction,
@@ -405,12 +425,17 @@ describe('a line renamed (CL-5)', () => {
     const typed = await row(TODAY, sector.id, 'قبل'); // typed before the sector had lines
     const beside = await row(TODAY, sector.id, 'خط جار');
     const elsewhere = await row(TODAY, other.id, 'خط قبل');
-    const standing = await AtmStandingCrewModel.create({
-      vehicleId: new Types.ObjectId(),
-      vanSlot: 'main',
-      sectorId: oid(sector.id),
-      direction: 'خط قبل',
-    });
+    const standingOn = async (branchId: string, code: string) =>
+      AtmStandingCrewModel.create({
+        vehicleId: oid(await van(branchId, code)),
+        vanSlot: 'main',
+        sectorId: oid(sector.id),
+        direction: 'خط قبل',
+      });
+    const standing = await standingOn(A, 'ATM-R5');
+    // Another branch's rows on the sector — planned while every branch was offered it.
+    const ofB = await row(TODAY, sector.id, 'خط قبل', B);
+    const standingOfB = await standingOn(B, 'ATM-R6');
     const board = () =>
       okay<AtmCrewBoardDto>(call('get', `/atm/crew-board?date=${TODAY}&branchId=${A}`));
     const open = await board();
@@ -430,6 +455,11 @@ describe('a line renamed (CL-5)', () => {
     const after = await AtmStandingCrewModel.findById(standing._id).lean().exec();
     expect(after?.direction).toBe('خط بعد');
     expect(after?.__v).toBe(standing.__v);
+    // B's stay as B planned them: A's manager reaches none of them.
+    expect(await directionOf(ofB)).toBe('خط قبل');
+    expect((await AtmStandingCrewModel.findById(standingOfB._id).lean().exec())?.direction).toBe(
+      'خط قبل',
+    );
 
     // The page read before the rename: its own rows as it drew them, and a new one on the old name.
     const body = {
@@ -464,13 +494,25 @@ describe('a line renamed (CL-5)', () => {
         .sort(),
     ).toEqual(['خط بعد', 'خط بعد', 'خط بعد', 'خط جار']);
 
+    // A row a save in flight put back on the old name is caught by the next rename.
+    const missed = await row(TODAY, sector.id, 'خط قبل');
+    const again = await okay<{ name: string }>(
+      call('patch', `${LISTS}/lines/${line.id}`, admin, {
+        name: 'خط بعدها',
+        version: renamed.version,
+      }),
+    );
+    expect(again.name).toBe('خط بعدها');
+    expect(await directionOf(missed)).toBe('خط بعدها');
+    expect(await directionOf(today)).toBe('خط بعدها');
+
     // The old name taken by a new line means the new line.
     await okay(
       call('post', `${LISTS}/sectors/${sector.id}/lines`, admin, { names: ['خط قبل'] }),
       201,
     );
-    expect((await AtmCrewLineModel.findById(line.id).lean().exec())?.formerKeys).toEqual([]);
-    await AtmStandingCrewModel.deleteOne({ _id: standing._id }).exec();
+    expect((await AtmCrewLineModel.findById(line.id).lean().exec())?.formerKeys).toEqual(['بعد']);
+    await AtmStandingCrewModel.deleteMany({ sectorId: oid(sector.id) }).exec();
   });
 });
 
@@ -508,22 +550,6 @@ describe('ATM’s own types (L-5, L-7)', () => {
 });
 
 describe('the boot step (§4.1)', () => {
-  const van = async (branchId: string, code: string): Promise<string> => {
-    const { insertedId } = await FleetVehicleModel.collection.insertOne({
-      code,
-      plateNumber: `س ص ${code.slice(-1)}`,
-      chassisNumber: `${code}-CH`,
-      motorNumber: `${code}-MO`,
-      typeId: new Types.ObjectId(),
-      operationId: new Types.ObjectId(),
-      branchId: oid(branchId),
-      isActive: true,
-      isDeleted: false,
-      __v: 0,
-    } as never);
-    return String(insertedId);
-  };
-
   it('copies the shared lists under their ids, once; a later cash type only when a row uses it; moves a linked branch’s days', async () => {
     await okay(
       call('put', '/atm/branch-links', admin, { links: [{ branchId: L, actsAsBranchId: A }] }),
@@ -551,6 +577,14 @@ describe('the boot step (§4.1)', () => {
     };
     const branchOf = async (id: string) =>
       String((await AtmCrewAssignmentModel.findById(id).lean().exec())?.branchId);
+    // Saved on the shared board with the linked branch's vans left without a crew; and one long past.
+    const bare = addDaysYmd(TODAY, 3);
+    for (const date of [addDaysYmd(TODAY, -5), bare]) {
+      await AtmCrewDayModel.create({ branchId: oid(A), date, version: 4 });
+    }
+    const versionOn = async (date: string) =>
+      (await okay<AtmCrewBoardDto>(call('get', `/atm/crew-board?date=${date}&branchId=${L}`)))
+        .version;
 
     // The day before the release: no ATM list, the shared sectors as Operations kept them.
     await Promise.all([
@@ -579,6 +613,10 @@ describe('the boot step (§4.1)', () => {
     expect(await branchOf(rows.next)).toBe(L);
     expect(await branchOf(rows.ofA)).toBe(A);
     expect(await branchOf(rows.noVan)).toBe(A);
+    // A day the shared board saved is a saved day of the linked branch's own, crewed or not.
+    expect(await versionOn(bare)).toBe(1);
+    expect(await versionOn(addDaysYmd(TODAY, -5))).toBe(0);
+    expect(await versionOn(addDaysYmd(TODAY, 4))).toBe(0);
     const cash = await okay<OperationsShiftTypeDto[]>(
       call('get', '/operations/shift-types?page=1&pageSize=100'),
     );

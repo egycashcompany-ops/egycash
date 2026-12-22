@@ -19,7 +19,6 @@ import {
   isUnidentified,
   uncodedOf,
   ymdToUtcDate,
-  type ApiErrorDetail,
   type AtmCrewVanSlot,
   type AtmStandingCrewDto,
   type AtmStandingCrewQuery,

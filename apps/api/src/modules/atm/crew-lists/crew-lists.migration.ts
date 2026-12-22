@@ -3,17 +3,18 @@
 //
 //   1. while ATM has no type at all — the release's first boot — the day rows of a LINKED branch's
 //      vans move to that branch's board (CL-10: «أكتوبر لوحده»; its days were planned on
-//      Mohandessin's), then the cash-transfer types are copied whole, in one transaction, under their
+//      Mohandessin's) and a day saved there is a saved day here; then the cash-transfer types are copied whole, in one transaction, under their
 //      own `_id`s. The copy is last and all or nothing: a crash before it runs both again.
 //   2. every document of `operations_sectors` ATM's list lacks is inserted, with no branch. Nothing of
 //      this release writes that collection, so only a rolled-back one can have added to it.
 //   3. a cash-transfer type some crew row names and ATM's list lacks is inserted — a row an older
 //      release saved. No other: a type added there later is not ATM's (L-7).
-import { connection, type Types } from 'mongoose';
+import mongoose, { type Types } from 'mongoose';
 import { type OperationsShiftTypeDto, cairoYmd } from '@ecms/contracts';
 import { logger } from '../../../infrastructure/logging/logger';
 import { unitOfWork } from '../../../platform/kernel/unit-of-work';
 import { AtmCrewAssignmentModel } from '../crew/crew-assignment.model';
+import { AtmCrewDayModel } from '../crew/crew-day.model';
 import { vanFacts } from '../fleet-boundary';
 import { shiftTypesInOrder } from '../operations-boundary';
 import { loadAtmBranchLinks } from '../shared/atm-context';
@@ -51,6 +52,38 @@ const moveLinkedBranchDays = async (now: Date): Promise<number> => {
     })),
   );
   return moves.length;
+};
+
+/**
+ * A day from today on that the shared board saved was saved for the linked branch's vans too — those
+ * left without a crew included. Its own board says so with a head of its own; without one the day would
+ * open as unsaved and show the standing crew on it (§5.1).
+ */
+const headLinkedBranchDays = async (now: Date): Promise<number> => {
+  const links = await loadAtmBranchLinks();
+  if (links.size === 0) return 0;
+  const heads = await AtmCrewDayModel.find({
+    branchId: { $in: [...new Set(links.values())] },
+    date: { $gte: cairoYmd(now) },
+    isDeleted: false,
+  })
+    .select({ branchId: 1, date: 1 })
+    .lean<{ branchId: Types.ObjectId; date: string }[]>()
+    .exec();
+  let made = 0;
+  for (const [own, target] of links) {
+    for (const { date } of heads.filter((head) => String(head.branchId) === target)) {
+      if ((await AtmCrewDayModel.exists({ branchId: own, date }).exec()) !== null) continue;
+      try {
+        await AtmCrewDayModel.create({ branchId: own, date, version: 1 });
+        made += 1;
+      } catch (error) {
+        // The app and the Worker start together: the other one made it.
+        if (!isDuplicateKeyError(error)) throw error;
+      }
+    }
+  }
+  return made;
 };
 
 const typeOf = (type: OperationsShiftTypeDto, sortOrder: number) => ({
@@ -92,7 +125,7 @@ interface SourceSector {
 
 const copyMissingSectors = async (): Promise<number> => {
   const source = (
-    await connection
+    await mongoose.connection
       .collection<SourceSector>('operations_sectors')
       .find({ isDeleted: { $ne: true } })
       .toArray()
@@ -163,16 +196,17 @@ const copyAllTypes = async (types: readonly OperationsShiftTypeDto[]): Promise<b
 };
 
 export const migrateAtmCrewLists = async (now: Date = new Date()): Promise<void> => {
-  const done = { movedRows: 0, types: 0, sectors: 0 };
+  const done = { movedRows: 0, savedDays: 0, types: 0, sectors: 0 };
   if ((await AtmCrewTypeModel.exists({}).exec()) === null) {
     done.movedRows = await moveLinkedBranchDays(now);
+    done.savedDays = await headLinkedBranchDays(now);
     const types = await shiftTypesInOrder();
     if (types.length > 0 && (await copyAllTypes(types))) done.types = types.length;
   } else {
     done.types = await copyMissingTypes();
   }
   done.sectors = await copyMissingSectors();
-  if (done.movedRows + done.types + done.sectors > 0) {
+  if (Object.values(done).some((count) => count > 0)) {
     logger.info(done, 'atm: crew lists copied from the shared ones');
   }
 };

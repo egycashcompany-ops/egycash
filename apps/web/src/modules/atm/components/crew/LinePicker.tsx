@@ -23,6 +23,7 @@ export const LinePicker = ({
   value,
   groups,
   sectorId,
+  held,
   kept,
   locale,
   disabled,
@@ -36,6 +37,8 @@ export const LinePicker = ({
   groups: readonly LineGroup[];
   /** The row's sector; none: the list is grouped by sector, and a pick sets it. */
   sectorId: string | null;
+  /** The line the row holds (`heldLineId`), or null. */
+  held: string | null;
   /** The held direction is none the list offers, and why (`keptDirection`). */
   kept: 'stopped' | 'notALine' | null;
   locale: Locale;
@@ -118,12 +121,13 @@ export const LinePicker = ({
         open={open}
         onClose={() => setOpen(false)}
         width={260}
+        // The list scrolls inside the panel, so the search never covers the line in focus.
+        className="flex flex-col [&&]:overflow-hidden"
         data-line-list={rowKey}
         onKeyDown={walk}
       >
-        {/* The panel scrolls; the search keeps its place over the lines. */}
-        <div className="sticky -top-1.5 z-10 -mx-1.5 -mt-1.5 mb-1 bg-white p-1.5 dark:bg-[#111827]">
-          <SearchIcon className="pointer-events-none absolute start-3.5 top-3.5 h-4 w-4 text-slate-400" />
+        <div className="relative mb-1 shrink-0">
+          <SearchIcon className="pointer-events-none absolute start-2 top-2 h-4 w-4 text-slate-400" />
           <input
             ref={search}
             type="search"
@@ -138,7 +142,7 @@ export const LinePicker = ({
             className={cn(CELL_BOX, 'ps-8')}
           />
         </div>
-        <div id={id} role="listbox" aria-label={label}>
+        <div id={id} role="listbox" aria-label={label} className="min-h-0 flex-1 overflow-y-auto">
           {listed.every((group) => group.lines.length === 0) && (
             <p className="px-2.5 py-2 text-[12.5px] font-semibold text-slate-500 dark:text-slate-400">
               {t(text.trim() === '' ? 'atm.crew.line.empty' : 'atm.crew.line.noMatch')}
@@ -165,9 +169,9 @@ export const LinePicker = ({
                   type="button"
                   role="option"
                   data-line-option={line.id}
-                  aria-selected={line.name === value}
+                  aria-selected={line.id === held}
                   onClick={() => pick({ direction: line.name, sectorId: group.sector.id })}
-                  className={cn(OPTION, line.name === value && 'bg-slate-100 dark:bg-slate-800/80')}
+                  className={cn(OPTION, line.id === held && 'bg-slate-100 dark:bg-slate-800/80')}
                 >
                   <span className="min-w-0 flex-1 break-words">{line.name}</span>
                 </button>

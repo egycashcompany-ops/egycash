@@ -1,27 +1,34 @@
 // «الاتجاه» from the lines of «القطاع» on the boards' draft (docs/12-planning/atm-crew-lists.md §6.2).
 // Every id and name below is invented.
 import { describe, expect, it } from 'vitest';
-import { type AtmCrewSectorDto } from '@ecms/contracts';
+import { atmLineKey, type AtmCrewSectorDto } from '@ecms/contracts';
 import {
   atmSwapModel,
   directionUnder,
+  heldLineId,
   keptDirection,
   lineGroups,
   pairFieldMayGo,
   searchLines,
+  withHeldSectors,
 } from './atm-crew-lines';
 import { type AtmPlanRow } from './atm-crew-plan';
 
 const sector = (
   id: string,
-  lines: [name: string, isActive?: boolean][],
+  lines: [name: string, isActive?: boolean, ...former: string[]][],
   isActive = true,
 ): AtmCrewSectorDto => ({
   id,
   name: `قطاع ${id}`,
   nameEn: null,
   isActive,
-  lines: lines.map(([name, active = true], at) => ({ id: `${id}-${at}`, name, isActive: active })),
+  lines: lines.map(([name, active = true, ...former], at) => ({
+    id: `${id}-${at}`,
+    name,
+    isActive: active,
+    formerKeys: former.map(atmLineKey),
+  })),
 });
 const ONE = sector('one', [['خط أول'], ['خط ثان'], ['خط واقف', false]]);
 const TWO = sector('two', [['أول'], ['خط ثالث']]);
@@ -32,7 +39,7 @@ const ALL = [ONE, TWO, BARE, BARE_TOO, AWAY];
 const row = (sectorId: string | null, direction: string | null) => ({ sectorId, direction });
 
 describe('a new sector and the direction the row had', () => {
-  it.each([
+  it.each<[string | null, string | null, string | null, string | null, string]>([
     ['one', 'خط ثان', 'two', null, 'a line of another sector'],
     ['one', 'خط أول', 'two', 'أول', 'the same name there, as that sector spells it'],
     ['one', 'خط أول', 'bare', null, 'a sector with no line'],
@@ -88,6 +95,36 @@ describe('what the box offers', () => {
   });
 });
 
+describe('a line by a name it had before', () => {
+  const RENAMED = sector('renamed', [['خط جديد', true, 'خط قديم'], ['خط آخر']]);
+  it('is that line: nothing to mark, chosen in the list, kept under a sector that knows it', () => {
+    expect(keptDirection([RENAMED], row('renamed', 'خط قديم'))).toBeNull();
+    expect(heldLineId([RENAMED], row('renamed', 'خط قديم'))).toBe('renamed-0');
+    expect(heldLineId([RENAMED], row('renamed', 'لا شيء'))).toBeNull();
+    expect(directionUnder([BARE, RENAMED], row('bare', 'قديم'), 'renamed')).toBe('خط جديد');
+    const from = { sectorId: 'renamed', direction: 'خط قديم' } as AtmPlanRow;
+    expect(pairFieldMayGo([RENAMED], 'direction', from, undefined)).toBe(true);
+  });
+});
+
+describe('a sector a draft row holds and the next answer drops', () => {
+  const seen = new Map(ALL.map((known) => [known.id, known]));
+  it('is kept as last answered, and not offered; the answer itself while nothing is missing', () => {
+    const answered = [TWO, BARE];
+    expect(withHeldSectors(answered, [row('two', null), row(null, null)], seen)).toBe(answered);
+    const kept = withHeldSectors(answered, [row('one', 'خط أول'), row('one', null)], seen);
+    expect(kept.map((known) => [known.id, known.isActive])).toEqual([
+      ['two', true],
+      ['bare', true],
+      ['one', false],
+    ]);
+    // Its lines are still its lines, and the swap keeps the pair where the save would refuse it.
+    expect(lineGroups(kept, 'one')?.[0]?.lines).toHaveLength(2);
+    // One never seen here stays unknown.
+    expect(withHeldSectors(answered, [row('never', null)], seen)).toEqual(answered);
+  });
+});
+
 describe('the swap', () => {
   const plan = (sectorId: string | null, direction: string | null) =>
     row(sectorId, direction) as AtmPlanRow;
@@ -96,6 +133,8 @@ describe('the swap', () => {
     const { bound } = atmSwapModel(ALL);
     expect(bound?.(plan('bare', 'أ'), plan(null, 'ب'))).toEqual([]);
     expect(bound?.(plan('bare', 'أ'), plan('one', null))).toEqual(['sectorId', 'direction']);
+    // A sector the board does not know: its lines cannot be told, so its pair is not split.
+    expect(bound?.(plan('bare', 'أ'), plan('unknown', null))).toEqual(['sectorId', 'direction']);
   });
 
   it('gives what the save takes: offered, or what the receiving row was saved with', () => {
@@ -108,6 +147,7 @@ describe('the swap', () => {
     expect(may('direction', plan('one', 'خط واقف'), plan('two', 'خط واقف'))).toBe(false);
     expect(may('direction', plan('bare', 'اتجاه مكتوب'))).toBe(true);
     expect(may('sectorId', plan('away', 'خط بعيد'))).toBe(false);
+    expect(may('sectorId', plan('unknown', null))).toBe(false);
     expect(may('sectorId', plan('away', 'خط بعيد'), plan('away', null))).toBe(true);
   });
 });

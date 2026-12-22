@@ -47,9 +47,16 @@ const under = (path: string, base: string): boolean => path === base || path.sta
  * A path as Express ROUTES it: its routers ignore case and let a doubled slash through, so
  * `/api/v1/ATM/machines` and `/api/v1//atm/machines` both reach the ATM handlers. Matched as
  * written, either would skip the refiner — and an October employee's write would be filed under
- * October, where Mohandessin never sees it. An `except` prefix is matched the same way.
+ * October, where Mohandessin never sees it. An `except` prefix is matched the same way. A hand-made
+ * request can also name the host (`http://host/api/…`) or carry a fragment (`…/crew-board#x`): Express
+ * routes both by the path alone, so both are taken off.
  */
-const routedPath = (path: string): string => path.toLowerCase().replace(/\/{2,}/g, '/');
+const routedPath = (path: string): string =>
+  path
+    .replace(/^[a-z][a-z\d+.-]*:\/\/[^/?#]*/i, '')
+    .replace(/[?#].*$/s, '')
+    .toLowerCase()
+    .replace(/\/{2,}/g, '/');
 
 /** The context for this request path: refined by every prefix it sits under, else as given. */
 export const refineAuthContext = async (ctx: AuthContext, path: string): Promise<AuthContext> => {

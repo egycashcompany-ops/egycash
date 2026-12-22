@@ -15,8 +15,15 @@
 //
 // The fix for any offender is `external` in `tsup.config.ts`, plus moving it to `dependencies` so
 // the runtime image installs it. This check is the tripwire, not the fix.
-import { readdir, readFile } from 'node:fs/promises';
+//
+// THE OTHER WAY TO CRASH THERE is a named import an external CommonJS package does not give an ES
+// module: `import { connection } from 'mongoose'` type-checks, passes under vitest, builds — and Node
+// refuses to link the bundle (found by the review of 2026-12-22, before it shipped). So the bundle's
+// own imports from packages are linked here by Node, from the bundle's folder, with none of its code.
+import { execFile } from 'node:child_process';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
 const DIST = 'apps/api/dist';
 // esbuild's shim, verbatim. It appears once per output file that needs it.
@@ -44,9 +51,53 @@ if (offenders.length > 0) {
     console.error(`  ${o.file}`);
     if (o.packages.length > 0) console.error(`    bundled CommonJS: ${o.packages.join(', ')}`);
   }
-  console.error('\nAdd the offending package to `external` in apps/api/tsup.config.ts, and move it');
+  console.error(
+    '\nAdd the offending package to `external` in apps/api/tsup.config.ts, and move it',
+  );
   console.error('to `dependencies` so the runtime image installs it.');
   process.exit(1);
 }
 
-console.log(`bundle OK — ${files.length} output files, no dynamic-require shim`);
+/** Package → the names the bundle imports from it. */
+const imported = new Map();
+for (const file of files) {
+  const body = await readFile(join(DIST, file), 'utf8');
+  for (const [, names, from] of body.matchAll(
+    /^import (?:[\w$]+, )?\{([^}]*)\} from ["']([^"'./][^"']*)["'];?$/gmu,
+  )) {
+    const of = imported.get(from) ?? new Set();
+    for (const name of names.split(',')) of.add(name.trim().split(/\s+as\s+/u)[0]);
+    imported.set(from, of);
+  }
+}
+const probe = join(DIST, 'link-check.mjs');
+try {
+  const statements = [...imported].map(
+    ([from, names], at) =>
+      `import { ${[...names].map((name, i) => `${name} as _${at}_${i}`).join(', ')} } from ${JSON.stringify(from)};`,
+  );
+  await writeFile(probe, `${statements.join('\n')}\nprocess.exit(0);\n`);
+  await promisify(execFile)(process.execPath, [probe]);
+} catch (error) {
+  console.error(
+    'the bundle imports a name its package does not export — the API would not start:\n',
+  );
+  console.error(
+    String(error.stderr ?? error)
+      .split('\n')
+      .slice(0, 12)
+      .join('\n'),
+  );
+  console.error(
+    "\nImport the package whole (`import mongoose from 'mongoose'`) and read the name off it.",
+  );
+  process.exitCode = 1;
+} finally {
+  await rm(probe, { force: true });
+}
+
+if (process.exitCode !== 1) {
+  console.log(
+    `bundle OK — ${files.length} output files, no dynamic-require shim, imports from ${imported.size} packages link`,
+  );
+}

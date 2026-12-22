@@ -41,19 +41,41 @@ export const sectorGroups = (lists: AtmCrewListsDto, branchId: string | null): S
 /** What the box holds, one line a row, and why it cannot be sent as it is. */
 export interface PastedLines {
   names: string[];
-  problem: 'tooMany' | 'tooLong' | null;
+  problem: 'columns' | 'tooMany' | 'tooLong' | null;
 }
 
-/** A column copied from a workbook: each row a line's name, tidied; a row naming nothing is dropped. */
+/**
+ * A cell Excel puts in quotes on the clipboard — one with a line break or a quote inside it — as the
+ * one text it is: the quotes off, the break a space.
+ */
+const QUOTED_CELL = /(^|[\t\n])"((?:[^"]|"")*)"(?=[\t\n]|$)/g;
+const unquoted = (text: string): string =>
+  text.replace(
+    QUOTED_CELL,
+    (_cell, before: string, inner: string) =>
+      before + inner.replaceAll('""', '"').replaceAll('\n', ' '),
+  );
+
+/**
+ * A column copied from a workbook: each row a line's name, tidied; a row naming nothing is dropped. Two
+ * columns are not joined into one name (`columns`): which of them is the line is the reader's to say.
+ */
 export const pastedLines = (text: string): PastedLines => {
-  const names = text
-    .split(/\r?\n/)
-    .map(normalizeOperationsDirection)
-    .filter((name) => atmLineKey(name) !== '');
+  const rows = unquoted(text.replaceAll('\r\n', '\n'))
+    .split('\n')
+    .map((row) =>
+      row
+        .split('\t')
+        .map(normalizeOperationsDirection)
+        .filter((cell) => atmLineKey(cell) !== ''),
+    )
+    .filter((cells) => cells.length > 0);
+  const names = rows.map((cells) => cells.join(' '));
   return {
     names,
-    problem:
-      names.length > ATM_CREW_LINES_PER_ADD
+    problem: rows.some((cells) => cells.length > 1)
+      ? 'columns'
+      : names.length > ATM_CREW_LINES_PER_ADD
         ? 'tooMany'
         : names.some((name) => name.length > OPERATIONS_DIRECTION_MAX_LENGTH)
           ? 'tooLong'

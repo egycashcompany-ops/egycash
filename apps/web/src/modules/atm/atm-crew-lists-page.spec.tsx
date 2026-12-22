@@ -278,6 +278,7 @@ describe('the board’s «الاتجاه» over a sector’s lines (§6.2)', () 
         value="خط أول"
         groups={[]}
         sectorId="s1"
+        held={null}
         kept={null}
         locale="ar"
         disabled={false}

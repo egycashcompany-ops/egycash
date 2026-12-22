@@ -91,6 +91,8 @@ export interface AtmCrewLineDto {
   id: string;
   name: string;
   isActive: boolean;
+  /** The keys (`atmLineKey`) of the names it had: a row that still says one means this line. */
+  formerKeys: string[];
 }
 
 /** A sector as one branch's board knows it. */
@@ -167,7 +169,7 @@ export const UpdateAtmCrewLineSchema = z
   .strict();
 export type UpdateAtmCrewLine = z.infer<typeof UpdateAtmCrewLineSchema>;
 
-/** `PUT /atm/crew-lists/sectors/:id/lines/order` → 204 — every line of the sector, once. */
+/** `PUT /atm/crew-lists/sectors/:id/lines/order` → 204 — the lines named, as the sectors' order. */
 export const OrderAtmCrewLinesSchema = orderOf('line');
 export type OrderAtmCrewLines = z.infer<typeof OrderAtmCrewLinesSchema>;
 

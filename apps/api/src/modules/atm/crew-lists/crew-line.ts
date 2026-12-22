@@ -37,8 +37,9 @@ const lineNamed = (lines: readonly LineFacts[], text: string): LineFacts | undef
 
 /**
  * 1. nothing written → nothing;
- * 2. kept — the saved row's own sector and direction, the same text or the same line by another of
- *    its names → as stored, a stopped line's too;
+ * 2. kept — the saved row's own sector and text → as stored, a stopped line's too; the same line by
+ *    another of its names → the line's name, so a pick of the line a typed text named is a change, and
+ *    a row left on a name the line no longer has takes the new one;
  * 3. the row's sector has lines → an active one, stored by its name; else refused;
  * 4. no sector, or one with no line yet (CL-6) → free.
  */
@@ -51,11 +52,14 @@ export const judgeDirection = (
   const lines = row.sectorId === null ? [] : (linesOf.get(row.sectorId) ?? []);
   const line = lineNamed(lines, row.direction);
   if (saved !== null && saved.direction !== null && saved.sectorId === row.sectorId) {
-    const same =
-      normalizeOperationsDirection(saved.direction) ===
-        normalizeOperationsDirection(row.direction) ||
-      (line !== undefined && line === lineNamed(lines, saved.direction));
-    if (same) return { kind: 'store', direction: saved.direction };
+    const sameText =
+      normalizeOperationsDirection(saved.direction) === normalizeOperationsDirection(row.direction);
+    if (sameText && (line === undefined || line.nameKey === atmLineKey(row.direction))) {
+      return { kind: 'store', direction: saved.direction };
+    }
+    if (line !== undefined && line === lineNamed(lines, saved.direction)) {
+      return { kind: 'store', direction: line.name };
+    }
   }
   if (lines.length === 0) return { kind: 'free' };
   if (line === undefined) return { kind: 'refuse', code: 'NOT_A_LINE' };

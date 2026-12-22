@@ -54,7 +54,7 @@ enters them on the page ([§6.1](#61-the-page-القطاعات-والخطوط)).
 | CL-2 | **ATM owns three catalogs**: `atm_crew_sectors`, `atm_crew_lines`, `atm_crew_types`. | L-5, L-7. ATM is the only reader of sectors; a shared type cannot be stopped for one side. |
 | CL-3 | **The existing sectors and types are copied, keeping their `_id`.** | Saved rows and standing rows point at them by id and need no rewrite. |
 | CL-4 | **A sector has a branch, or none.** A copied sector has none, and is offered on every branch, as today, until someone gives it one. A sector made on the page must have a branch, and **a sector with no branch can hold no lines**. | The day of the release changes nothing for anybody, and which branch an old sector belongs to is not ours to guess. A line on a sector every branch uses would change every branch at once. |
-| CL-5 | **A row stores its line as text, the line's name, in `direction`, as today.** No line id, on the row or on the wire. Renaming a line rewrites that text on the standing rows and on the day rows from today on; the line also remembers its former names, so a page opened before the rename still saves. | A past day keeps the name it was planned under. No row shape changes, so filters, undo, export and an older release keep reading rows as they do. |
+| CL-5 | **A row stores its line as text, the line's name, in `direction`, as today.** No line id, on the row or on the wire. Renaming a line rewrites that text on the branch's standing rows and on its day rows from today on; the line also remembers its former names, so a page opened before the rename still saves. | A past day keeps the name it was planned under. No row shape changes, so filters, undo, export and an older release keep reading rows as they do. |
 | CL-6 | **While a sector has no line at all, its rows' «الاتجاه» works as today** (an area, or typed), and so does a row with no sector. The sector's first line makes it a list. Stopped lines count: a sector whose every line is stopped offers none. | The owner fills the sectors one after the other; a sector he has not reached must still be plannable. The sector stays optional. |
 | CL-7 | **Stopped is never deleted.** A stopped sector, line or type is offered to no row; a saved row that holds it keeps it. | L-1, and the catalogs' rule everywhere. |
 | CL-8 | **A new grant, `atmCrewLists` (`view`, `manage`), read per branch.** `manage` over a branch covers that branch's sectors and lines. Types, and sectors with no branch, belong to the whole company and need it at organization scope. | L-3: he may hand a branch's lists to its own manager. |
@@ -94,7 +94,8 @@ of `operations_shift_types` without `seedKey`. Index `ux_name`, as there.
 Operations is seeded before ATM (`modules/index.ts:26,28`), so a fresh database has its types by then.
 
 1. **While `atm_crew_types` is empty** (the release's first boot): move the linked branches' day rows
-   (CL-10), then copy every live type, stopped ones included, in one transaction. The copy comes last and
+   (CL-10), give each linked branch a day head for every day from today on that the shared board saved
+   (a van left without a crew there was left so on purpose, so the day must not open as unsaved), then copy every live type, stopped ones included, in one transaction. The copy comes last and
    is all or nothing, so a crash anywhere before it runs both again; both are repeatable. Two processes
    booting together: the second meets the same `_id`s and takes the duplicate key as "done".
 2. **Sectors:** insert each live document of `operations_sectors` whose `_id` ATM's list lacks, with
@@ -155,8 +156,8 @@ as in every catalog).
 | `PATCH /sectors/:id` | `manage` on its branch **and** on a new one (company for a sector with none) | `{ branchId?, name?, nameEn?, isActive?, version }`. `branchId` is never set back to null. |
 | `PUT /sectors/order` | `manage` on every branch named | `{ ids }`: the sectors named share out the places they already hold, in the order given. No other sector is written. |
 | `POST /sectors/:id/lines` | `manage` on its branch | `{ names }`, 1–200 → `{ added, skipped }`: a name whose key the sector already holds, or repeated in the list, is skipped and said, never an error. A key added is taken off any other line's `formerKeys`. A sector with no branch → 422 `ATM_CREW_SECTOR_NEEDS_BRANCH`. |
-| `PATCH /lines/:id` | `manage` on its sector's branch | `{ name?, isActive?, version }`. A taken name → 409 `DUPLICATE`. A rename, in one transaction: the old key joins `formerKeys`, and every live standing row, and day row from today on, of that sector whose `direction` has the old key takes the new name. Their `updatedAt`, `__v` and day heads do not move, so no open page goes stale: it sends the old name, which the save still knows. |
-| `PUT /sectors/:id/lines/order` | `manage` on its branch | `{ ids }`: every line of the sector once, else 409. |
+| `PATCH /lines/:id` | `manage` on its sector's branch | `{ name?, isActive?, version }`. A taken name → 409 `DUPLICATE`. A rename, in one transaction: the old key joins `formerKeys`, and every live standing row, and day row from today on, of that sector **in its branch** whose `direction` has that key, or one the line had before, takes the new name. Another branch's rows on the sector (planned while every branch was offered it, or before it moved) stay as that branch planned them. Their `updatedAt`, `__v` and day heads do not move, so no open page goes stale: it sends the old name, which the save still knows. |
+| `PUT /sectors/:id/lines/order` | `manage` on its branch | `{ ids }`: as the sectors' order: the lines named share out the places they hold, so one added since the page was read stays where it is. A line that is not the sector's → 409. |
 | `POST /types`, `PATCH /types/:id`, `PUT /types/order` | company | As `/operations/shift-types`, over ATM's list. |
 
 A branch outside the reach answers 400 `OUT_OF_REACH` on `body.branchId` when the body names it, and 403
@@ -172,7 +173,7 @@ refreshes the ATM boards.
 
 ### 5.3 The board's and the standing page's payload
 
-`sectors: AtmCrewSectorDto[]` — `{ id, name, nameEn, isActive, lines: { id, name, isActive }[] }`: the
+`sectors: AtmCrewSectorDto[]` — `{ id, name, nameEn, isActive, lines: { id, name, isActive, formerKeys }[] }`: the
 sectors offered on this branch (its own and those with none), then any other a row of the answer holds.
 `isActive` here means "offered on this board": false for a stopped sector and for one that is now
 another branch's. `shiftTypes: AtmCrewTypeDto[]` is ATM's list. `directions` (the areas) stays, for
@@ -183,12 +184,14 @@ CL-6.
 Step 6 (the sector and the type newly chosen are active) asks ATM's lists, and a sector newly chosen
 must also be offered on the board's branch: `NOT_ACTIVE` under `sectorId`, as today.
 
-Step 7 asks one pure function, `judgeDirection` in `atm/crew/crew-line.ts`, which both saves and the
+Step 7 asks one pure function, `judgeDirection` in `atm/crew-lists/crew-line.ts`, which both saves and the
 projection share. It answers the text to store, or a code, and never throws:
 
 1. No direction → none.
 2. **Kept:** the row has a saved row with the same sector and the same text (tidied) → as stored, a
-   stopped line's too.
+   stopped line's too. The two texts naming one line by different names → the line's name: a line picked
+   over a text that names it is a change, and a row left on a name its line no longer has takes the new
+   one.
 3. The row's sector has a line → the text is compared by `atmLineKey` with the sector's lines, first
    their names, then their former names. An active match → that line's name. A stopped one →
    `NOT_ACTIVE`. None → `NOT_A_LINE`.
@@ -315,6 +318,29 @@ stopped line stays); the CIT specs unchanged.
   (§4, §5.2); the realtime registries (§5.2); the direction filter (§6.2).
 - **Fixed in the release:** October's planned days (CL-10); mixed crews and open pages named (§5.1, §7).
 - **Accepted, no change:** a full file list. §10 gives the steps; the build is by the author.
+
+**Code review**, 2026-12-22, by four fresh reviewers (the lists, the boards, the page, the board on the
+web), each part's findings checked by another. 23 findings: 21 confirmed, 19 after merging, and all fixed,
+each with a test where one can hold it:
+
+- **The built API would not have started:** a named import that Node cannot take from Mongoose. Type
+  check, tests and the build itself were green. `scripts/check-bundle-require.mjs`, which CI's build runs,
+  now links the bundle's imports.
+- **The save:** a line picked over a text that named it was put back (§5.4 rule 2); a hand-made request
+  with `#` after a crew path was read through the branch link (CL-1).
+- **A rename** changed other branches' rows; it now stops at its branch, and catches a row an earlier
+  rename missed. A save running at the very moment of a rename can still store the old name: the page
+  reads it as its line, and that board's next save, or the next rename, puts the new name on it.
+- **The first start:** a day saved with none of the linked branch's vans crewed opened as unsaved (§4.1).
+- **The page:** an Excel cell with a line break made two lines, and two columns were joined into one
+  name; an order sent by a page that had not seen every line was refused in English; a refusal was lost
+  when the card had left the screen; a late answer closed another form; a long list of skipped names
+  covered a phone; a narrow card squeezed the names; a line could be dropped on another sector's card.
+- **The board:** a sector stopped elsewhere while an unsaved row held it lost its name and its lines, and
+  the swap split the pair; a renamed line was marked as no line, on past days too; the search covered the
+  line in focus; a refused line did not re-read the lists; and a re-read that came during a save which was
+  then refused dropped the draft (older than this work, and easier to meet with it).
+- **Refuted:** a form keeps the version it was opened with, as every catalog's form does.
 
 ## 12. As built
 

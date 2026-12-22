@@ -68,15 +68,7 @@ import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { NumberedPager } from '../../../shared/ui/NumberedPager';
 import { EmptyState } from '../../../shared/ui/states/EmptyState';
 import { BOARD_FRAME } from '../../../shared/ui/board-scroll';
-import {
-  ChevronIcon,
-  GripIcon,
-  PauseIcon,
-  PinIcon,
-  PlayIcon,
-  SearchIcon,
-  UploadIcon,
-} from '../../../shared/ui/icons';
+import { ChevronIcon, GripIcon, PinIcon, SearchIcon, UploadIcon } from '../../../shared/ui/icons';
 import { cn } from '../../../shared/lib/cn';
 import { useAppSelector } from '../../../store';
 import { BoardIcon, NUM, PATH } from '../../fleet/components/FuelCardBoard';

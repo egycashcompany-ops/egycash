@@ -27,9 +27,13 @@ import {
 
 const CARD =
   'flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#111827]';
-/** The reference table's row lines, drawn between a card's lines. */
+/**
+ * The reference table's row lines, drawn between a card's lines. On a card too narrow for both, the
+ * name keeps the line and the state and buttons go under it — by the card's width, not the window's.
+ */
 const LINE =
-  'flex items-center gap-2 border-t border-slate-100 px-3 py-1.5 first:border-t-0 dark:border-slate-800';
+  'flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-slate-100 px-3 py-1.5 first:border-t-0 dark:border-slate-800';
+const TAIL = 'ms-auto flex shrink-0 items-center gap-2';
 
 export const SectorCard = ({
   sector,
@@ -50,11 +54,15 @@ export const SectorCard = ({
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state) => state.locale.locale);
-  const updateSector = useUpdateAtmCrewSector();
-  const updateLine = useUpdateAtmCrewLine();
+  // Said by the hooks, not by each press: a press's own callbacks go with the card.
+  const refused = (failure: Error): void => {
+    toast.error(errorMessage(failure, locale));
+  };
+  const updateSector = useUpdateAtmCrewSector(refused);
+  const updateLine = useUpdateAtmCrewLine(refused);
   const drag = useDragOrder(
     sector.lines,
-    useOrderAtmCrewLines(sector.id),
+    useOrderAtmCrewLines(sector.id, refused),
     t('atm.crewLists.orderSaved'),
   );
   const loose = sector.branchId === null;
@@ -63,7 +71,6 @@ export const SectorCard = ({
   const said = (active: boolean, name: string) => ({
     onSuccess: () =>
       toast.success(t(active ? 'atm.crewLists.stopped' : 'atm.crewLists.started', { name })),
-    onError: (failure: Error) => toast.error(errorMessage(failure, locale)),
   });
   const toggleLabel = (active: boolean): string =>
     t(active ? 'atm.crewLists.stop' : 'atm.crewLists.start');
@@ -73,44 +80,46 @@ export const SectorCard = ({
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1.5 bg-slate-50 px-3 py-2.5 dark:bg-[#0a1233]">
         <h3
           className={cn(
-            'min-w-0 flex-1 basis-full break-words text-sm font-black sm:basis-0 text-slate-800 dark:text-slate-100',
+            'min-w-0 flex-1 basis-40 break-words text-sm font-black text-slate-800 dark:text-slate-100',
             !sector.isActive && 'opacity-60',
           )}
         >
           {sector.name}
         </h3>
-        <span
-          className="shrink-0 text-xs font-semibold text-slate-500 dark:text-slate-400"
-          data-atm-sector-lines={sector.lines.length}
-        >
-          {t('atm.crewLists.lineCount', { count: formatNumber(sector.lines.length, locale) })}
+        <span className={TAIL}>
+          <span
+            className="shrink-0 text-xs font-semibold text-slate-500 dark:text-slate-400"
+            data-atm-sector-lines={sector.lines.length}
+          >
+            {t('atm.crewLists.lineCount', { count: formatNumber(sector.lines.length, locale) })}
+          </span>
+          <ActiveBadge active={sector.isActive} />
+          {canManage && (
+            <ListRowActions
+              data-atm-sector-actions={sector.id}
+              edit={{ label: t('atm.crewLists.sector.edit'), onEdit }}
+              toggle={{
+                active: sector.isActive,
+                label: toggleLabel(sector.isActive),
+                disabled: updateSector.isPending,
+                onToggle: () =>
+                  updateSector.mutate(
+                    {
+                      id: sector.id,
+                      body: { isActive: !sector.isActive, version: sector.version },
+                    },
+                    said(sector.isActive, sector.name),
+                  ),
+                mark: 'data-atm-sector-toggle',
+              }}
+              order={{
+                ...place,
+                up: t('atm.crewLists.sector.earlier'),
+                down: t('atm.crewLists.sector.later'),
+              }}
+            />
+          )}
         </span>
-        <ActiveBadge active={sector.isActive} />
-        {canManage && (
-          <ListRowActions
-            data-atm-sector-actions={sector.id}
-            edit={{ label: t('atm.crewLists.sector.edit'), onEdit }}
-            toggle={{
-              active: sector.isActive,
-              label: toggleLabel(sector.isActive),
-              disabled: updateSector.isPending,
-              onToggle: () =>
-                updateSector.mutate(
-                  {
-                    id: sector.id,
-                    body: { isActive: !sector.isActive, version: sector.version },
-                  },
-                  said(sector.isActive, sector.name),
-                ),
-              mark: 'data-atm-sector-toggle',
-            }}
-            order={{
-              ...place,
-              up: t('atm.crewLists.sector.earlier'),
-              down: t('atm.crewLists.sector.later'),
-            }}
-          />
-        )}
       </header>
 
       {drag.rows.length > 0 && (
@@ -125,37 +134,42 @@ export const SectorCard = ({
               {canManage && <DragGrip id={line.id} title={t('atm.crewLists.dragToOrder')} />}
               <span
                 className={cn(
-                  'min-w-0 flex-1 break-words text-[13px] font-bold text-slate-700 dark:text-slate-200',
+                  'min-w-0 flex-1 basis-28 break-words text-[13px] font-bold text-slate-700 dark:text-slate-200',
                   !line.isActive && 'opacity-60',
                 )}
               >
                 {line.name}
               </span>
-              {!line.isActive && <ActiveBadge active={false} />}
-              {canManage && (
-                <ListRowActions
-                  data-atm-line-actions={line.id}
-                  edit={{ label: t('atm.crewLists.line.edit'), onEdit: () => onEditLine(line) }}
-                  toggle={{
-                    active: line.isActive,
-                    label: toggleLabel(line.isActive),
-                    disabled: updateLine.isPending,
-                    onToggle: () =>
-                      updateLine.mutate(
-                        { id: line.id, body: { isActive: !line.isActive, version: line.version } },
-                        said(line.isActive, line.name),
-                      ),
-                    mark: 'data-atm-line-toggle',
-                  }}
-                  order={{
-                    at: drag.ids.indexOf(line.id),
-                    count: drag.ids.length,
-                    up: t('atm.crewLists.line.up'),
-                    down: t('atm.crewLists.line.down'),
-                    onStep: (by) => drag.save(stepInOrder(drag.ids, line.id, by)),
-                  }}
-                />
-              )}
+              <span className={TAIL}>
+                {!line.isActive && <ActiveBadge active={false} />}
+                {canManage && (
+                  <ListRowActions
+                    data-atm-line-actions={line.id}
+                    edit={{ label: t('atm.crewLists.line.edit'), onEdit: () => onEditLine(line) }}
+                    toggle={{
+                      active: line.isActive,
+                      label: toggleLabel(line.isActive),
+                      disabled: updateLine.isPending,
+                      onToggle: () =>
+                        updateLine.mutate(
+                          {
+                            id: line.id,
+                            body: { isActive: !line.isActive, version: line.version },
+                          },
+                          said(line.isActive, line.name),
+                        ),
+                      mark: 'data-atm-line-toggle',
+                    }}
+                    order={{
+                      at: drag.ids.indexOf(line.id),
+                      count: drag.ids.length,
+                      up: t('atm.crewLists.line.up'),
+                      down: t('atm.crewLists.line.down'),
+                      onStep: (by) => drag.save(stepInOrder(drag.ids, line.id, by)),
+                    }}
+                  />
+                )}
+              </span>
             </li>
           ))}
         </ol>

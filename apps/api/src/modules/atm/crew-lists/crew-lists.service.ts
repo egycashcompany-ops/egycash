@@ -39,6 +39,7 @@ import { auditService } from '../../../platform/audit';
 import { unitOfWork } from '../../../platform/kernel/unit-of-work';
 import { AtmCrewAssignmentModel } from '../crew/crew-assignment.model';
 import { atmCrewActiveBranches, atmCrewReadableBranches } from '../crew/crew-branch';
+import { vanFacts } from '../fleet-boundary';
 import { AtmStandingCrewModel } from '../standing-crew/standing-crew.model';
 import { AtmCrewLineModel, type AtmCrewLineDoc } from './crew-line.model';
 import { toAtmCrewTypeDto } from './crew-lists.reads';
@@ -205,38 +206,44 @@ const addNames = async (
 };
 
 /**
- * The rows that name a line, given its new name: the standing rows, and the day rows from today on — a
- * past day keeps the name it was planned under (CL-5). Their versions and day heads do not move: a page
- * open on them sends the old name, which the save still knows (`formerKeys`).
+ * The rows of the sector's branch that name a line, given its new name: the standing rows, and the day
+ * rows from today on — a past day keeps the name it was planned under (CL-5). `keys`: the name it had
+ * and those before it, so a row an older rename missed is caught too. Their versions and day heads do
+ * not move: a page open on them sends the old name, which the save still knows (`formerKeys`). A row of
+ * another branch — saved while every branch was offered the sector, or before it moved — is that
+ * branch's: no manager of this one reaches it.
  */
 const renameOnRows = async (
-  sectorId: Types.ObjectId,
-  oldKey: string,
+  sector: AtmCrewSectorDoc,
+  keys: readonly string[],
   name: string,
   today: string,
   session: ClientSession,
 ): Promise<void> => {
-  type Row = { _id: Types.ObjectId; direction: string };
-  const live = { sectorId, direction: { $ne: null }, isDeleted: false };
-  const naming = (rows: readonly Row[]): Types.ObjectId[] =>
-    rows
-      .filter((row) => atmLineKey(row.direction) === oldKey && row.direction !== name)
-      .map((row) => row._id);
-  const select = { direction: 1 } as const;
-  const standing = await AtmStandingCrewModel.find(live)
-    .select(select)
-    .session(session)
-    .lean<Row[]>()
-    .exec();
-  const days = await AtmCrewAssignmentModel.find({ ...live, date: { $gte: today } })
-    .select(select)
-    .session(session)
-    .lean<Row[]>()
-    .exec();
+  type Row = { _id: Types.ObjectId; direction: string; vehicleId: Types.ObjectId | null };
+  const live = { sectorId: sector._id, direction: { $ne: null }, isDeleted: false };
+  const naming = (rows: readonly Row[]): Row[] =>
+    rows.filter((row) => row.direction !== name && keys.includes(atmLineKey(row.direction)));
+  const select = { direction: 1, vehicleId: 1 } as const;
+  const standing = naming(
+    await AtmStandingCrewModel.find(live).select(select).session(session).lean<Row[]>().exec(),
+  );
+  const vans = await vanFacts(standing.map((row) => String(row.vehicleId)));
+  const ownStanding = standing.filter(
+    (row) => vans.get(String(row.vehicleId))?.branchId === idOrNull(sector.branchId),
+  );
+  const days = naming(
+    await AtmCrewAssignmentModel.find({ ...live, branchId: sector.branchId, date: { $gte: today } })
+      .select(select)
+      .session(session)
+      .lean<Row[]>()
+      .exec(),
+  );
+  const ids = (rows: readonly Row[]) => ({ _id: { $in: rows.map((row) => row._id) } });
   const set = { $set: { direction: name } };
   const quiet = { session, timestamps: false } as const;
-  await AtmStandingCrewModel.updateMany({ _id: { $in: naming(standing) } }, set, quiet).exec();
-  await AtmCrewAssignmentModel.updateMany({ _id: { $in: naming(days) } }, set, quiet).exec();
+  await AtmStandingCrewModel.updateMany(ids(ownStanding), set, quiet).exec();
+  await AtmCrewAssignmentModel.updateMany(ids(days), set, quiet).exec();
 };
 
 /** The documents of a list in the order asked for, sharing out the places they hold already. */
@@ -416,7 +423,13 @@ class AtmCrewListsService {
           { by: ctx.userId, version, session },
         );
         await atmCrewLineRepository.forgetKeys(sector._id, [nameKey], session);
-        await renameOnRows(sector._id, before.nameKey, name, cairoYmd(now), session);
+        await renameOnRows(
+          sector,
+          [before.nameKey, ...before.formerKeys],
+          name,
+          cairoYmd(now),
+          session,
+        );
         return updated;
       }),
     );
@@ -429,14 +442,14 @@ class AtmCrewListsService {
     return toLineDto(after);
   }
 
+  /** The lines named share out the places they hold: one added since the page was read stays put. */
   async orderLines(sectorId: string, input: OrderAtmCrewLines, ctx: AuthContext): Promise<void> {
     const sector = await requireSector(ctx, sectorId);
     const ids = lowered(input.ids);
-    const before = await atmCrewLineRepository.ofSectors([sectorId]);
+    const lines = await atmCrewLineRepository.ofSectors([sectorId]);
+    const before = lines.filter((line) => ids.includes(String(line._id)));
+    if (before.length !== ids.length) throw new ConflictError('a line named is not the sector’s');
     const after = inAsked(before, ids);
-    if (after.length !== ids.length || before.length !== ids.length) {
-      throw new ConflictError('the lines named are not the sector’s lines');
-    }
     await atmCrewLineRepository.place(sharedPlaces(before, ids), ctx.userId);
     await recordOrder(
       lineRef(ids[0] ?? ''),

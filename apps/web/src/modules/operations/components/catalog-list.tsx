@@ -107,6 +107,8 @@ export const useDragOrder = <T extends { id: string }>(
       setOver(null);
     },
     onDragOver: (e) => {
+      // A row of another list on the screen is not this one's to take: no drop, and the cursor says so.
+      if (dragging === null) return;
       e.preventDefault();
       setOver(row.id);
     },

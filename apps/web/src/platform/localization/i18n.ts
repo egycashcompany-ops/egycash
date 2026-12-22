@@ -18787,11 +18787,14 @@ const en: Record<string, string> = {
   'atm.crewLists.lines.namesHint':
     'Write each line on its own row, or paste the column of lines from an Excel file as it is.',
   'atm.crewLists.lines.count': 'Number of lines: {{count}}',
+  'atm.crewLists.lines.columns':
+    'Some rows hold more than one cell. Paste the column of lines alone.',
   'atm.crewLists.lines.tooMany': 'At most {{max}} lines at a time.',
   'atm.crewLists.lines.tooLong': 'One of the lines is longer than {{max}} characters.',
   'atm.crewLists.lines.added': 'Lines added: {{count}}',
   'atm.crewLists.lines.noneAdded': 'No line was added',
   'atm.crewLists.lines.skipped': 'Already in the sector: {{names}}',
+  'atm.crewLists.lines.skippedMore': 'Already in the sector: {{names}}, and {{count}} more',
   'atm.crewLists.lines.empty':
     'No lines yet — the direction is chosen from the areas or typed, as before.',
   'atm.nav.crewRoles': 'Leaders and specialists',
@@ -38234,11 +38237,13 @@ const ar: Record<string, string> = {
   'atm.crewLists.lines.names': 'الخطوط',
   'atm.crewLists.lines.namesHint': 'اكتب كل خط في سطر، أو الصق عمود الخطوط من ملف الإكسل كما هو.',
   'atm.crewLists.lines.count': 'عدد الخطوط: {{count}}',
+  'atm.crewLists.lines.columns': 'بعض الصفوف فيها أكثر من خانة. الصق عمود الخطوط وحده.',
   'atm.crewLists.lines.tooMany': 'الحد الأقصى {{max}} خط في المرة الواحدة.',
   'atm.crewLists.lines.tooLong': 'أحد الخطوط أطول من {{max}} حرفًا.',
   'atm.crewLists.lines.added': 'الخطوط المضافة: {{count}}',
   'atm.crewLists.lines.noneAdded': 'لم يُضَف أي خط',
   'atm.crewLists.lines.skipped': 'موجودة في القطاع من قبل: {{names}}',
+  'atm.crewLists.lines.skippedMore': 'موجودة في القطاع من قبل: {{names}}، وعدد {{count}} غيرها',
   'atm.crewLists.lines.empty': 'لا توجد خطوط بعد — يُختار الاتجاه من المناطق أو يُكتب كما كان.',
   'atm.nav.crewRoles': 'القادة والأخصائيون',
   'atm.cards.crewRoles': 'تحديد من يعمل قائدًا ومن يعمل أخصائيًا في أطقم الصراف الآلي.',

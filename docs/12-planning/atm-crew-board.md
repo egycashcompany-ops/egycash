@@ -6560,23 +6560,23 @@ branch at `9cf720bb`.
   collections and the purge target missing; the unmapped topic). Settled in the build, besides the
   colour of §22.7.3's own note:
   - **The service is `atmStandingCrewService`**
-    (`apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:507`, the class
+    (`apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:506`, the class
     `AtmStandingCrewService`), as the board's is `atmCrewService`; §22.7.3 and §22.7.5 name it so.
-    `page(query, ctx, now)` checks the branch (`:186`) and a private `read(branch, ctx, now)` answers
-    it (`:196`); `save(input, ctx, now)` (`:271`) answers that same read. `now` is the day whose
+    `page(query, ctx, now)` checks the branch (`:184`) and a private `read(branch, ctx, now)` answers
+    it (`:194`); `save(input, ctx, now)` (`:270`) answers that same read. `now` is the day whose
     workshop the page shows.
   - **Standing step 2's order:** an id naming no live standing row is refused first, 400
     `UNKNOWN_ROW`, by the board's own `unknownRowDetails` over the rows the ids name whatever their van
-    (`:294-299`); then an id whose row's van is no longer the page's is 409 stale (`:300`); then
-    (*since the code review of §22*) a page van holding a live row the page did not draw (`:301-306`);
+    (`:290-295`); then an id whose row's van is no longer the page's is 409 stale (`:296`); then
+    (*since the code review of §22*) a page van holding a live row the page did not draw (`:297-302`);
     then (*since its second code review*) rows of the page's vans that are not the ones the page drew,
-    by their stamp (`:307-313`).
+    by their stamp (`:303-309`).
   - **Every accepted save moves the head and signals the branch**, one that writes no row too
     (`changedCount: 0`), as the board's save does; the audit is recorded only when a row was written
-    (`:493-502`).
+    (`:492-501`).
   - **A second first save** meets `ux_branch` inside `moveHead`, which answers null for the duplicate
     key, so it is 409 stale like a moved version (`standing-crew.repository.ts:76-86`); a duplicate
-    key at a row's write is stale too (`isDuplicateKeyError`, `standing-crew.service.ts:444-451`).
+    key at a row's write is stale too (`isDuplicateKeyError`, `standing-crew.service.ts:443-450`).
   - **A row's facts are compared as JSON in one key order** (`atmStandingRowFacts`,
     `standing-crew-snapshot.ts:35-47`), so an unchanged row is neither written nor audited; the
     snapshot is those facts (SC-18).
@@ -6723,31 +6723,31 @@ branch at `9cf720bb`.
   below.
   None of them changes what a desk sees or does:
   - **`peopleSource` is `AtmCrewPeopleSource | null`.** It is null before an answer
-    (`AtmCrewPlanBody.tsx:539`). The board drew no people notice before its read answered
+    (`AtmCrewPlanBody.tsx:548`). The board drew no people notice before its read answered
     (`board.data?.peopleSource === …`), and none of the source's three values does that.
   - **`identity !== null` stands for "the read has answered".** It is the board's
-    `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:740`),
-    and «حفظ» sends nothing while it is null (`:1467`), as the page's save did. No prop of its own.
+    `board.data === undefined` turned round. The pools and the slot list read it as `ready` (`:751`),
+    and «حفظ» sends nothing while it is null (`:1491`), as the page's save did. No prop of its own.
   - **`branch.error` is null when there is no error.** The board passes
     `context.isError ? context.error : null` (`AtmCrewBoardPage.tsx:338`).
   - **`directions` arrive as answered.** The body sorts them with Arabic order, as the page did
-    (`AtmCrewPlanBody.tsx:744`).
-  - **The body's own `saving` state replaces `saveCrew.isPending` (`:624`).** It is set before `save`
+    (`AtmCrewPlanBody.tsx:761`).
+  - **The body's own `saving` state replaces `saveCrew.isPending` (`:633`).** It is set before `save`
     runs and cleared in a `finally`, in the same batch as the new draft. While it is set, the rebase
     waits, «تراجع» is held and «حفظ» shows its spinner, as they did on `isPending`.
   - **`onLost` is reported in a layout effect in the browser** (an ordinary effect on the server,
-    `:482`, `:685`). The record mark's lost count is drawn in the frame the record appears, as when
+    `:491`, `:696`). The record mark's lost count is drawn in the frame the record appears, as when
     the page computed it in its own render.
   - **The page's `save` throws** if no branch is shown or the board has not answered
     (`AtmCrewBoardPage.tsx:238`). This never happens: the body's guard above stops «حفظ» first. The
     throw is only there so the code can read `board.data.version`.
   - **The seam grew by three exports for the `marks` slot:** `WORD_ACT`, `NARROW_WORD_ACT` and
-    `NARROW_WORD_ICON` (`AtmCrewPlanBody.tsx:274-276`). The record mark and «العودة إلى اليوم» keep
+    `NARROW_WORD_ICON` (`AtmCrewPlanBody.tsx:283-285`). The record mark and «العودة إلى اليوم» keep
     their classes.
   - **What `vanless: null` takes away is built now, though only the standing page (S14.6) passes it.**
     That is: the add-row act, the «بدون سيارة» `VanPicker` (a van-less top half then names its row to
-    a screen reader only, `:1768`), the floating van list, the release «إزالة السيارة» (`:1640`), and
-    the `unidentified` notice (SC-28, `:2349`). The board always passes `vanless`, so none of it shows
+    a screen reader only, `:1794`), the floating van list, the release «إزالة السيارة» (`:1666`), and
+    the `unidentified` notice (SC-28, `:2401`). The board always passes `vanless`, so none of it shows
     on the board.
   - **`savedKey` is `'atm.crew.saved'` alone, and `excel` is `{ stem, day }`.** S14.5 and S14.6 widen
     them, as §22.8.1 says.
@@ -7125,22 +7125,22 @@ sentence marked «as built»):
 
 | Piece | Where |
 |---|---|
-| The standing wire (SC-2, SC-3, SC-6) | `packages/contracts/src/modules/atm-standing-crew.ts:30-116` (`rowsStamp`, `:64`, `:102-106`); exported, `packages/contracts/src/index.ts:90` |
-| The projection's types and the board's `projection` (SC-9) | `packages/contracts/src/modules/atm-crew.ts:405-472` |
+| The standing wire (SC-2, SC-3, SC-6) | `packages/contracts/src/modules/atm-standing-crew.ts:30-117` (`rowsStamp`, `:64`, `:102-106`); exported, `packages/contracts/src/index.ts:90` |
+| The projection's types and the board's `projection` (SC-9) | `packages/contracts/src/modules/atm-crew.ts:411-478` |
 | `ATM_STANDING_CREW_STALE` | `packages/contracts/src/errors/index.ts:639-645` |
-| The two collections (§22.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.model.ts:48-82` (`ux_vehicle_slot`, `:73-76`); `standing-crew-head.model.ts:22-38` (`ux_branch`) |
+| The two collections (§22.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.model.ts:48-82` (`ux_vehicle_slot`, `:73-76`); `standing-crew-head.model.ts:20-36` (`ux_branch`) |
 | The repository | `apps/api/src/modules/atm/standing-crew/standing-crew.repository.ts:20-146` |
-| The page's read and the save (§22.7.3, §22.7.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:186-265, 271-504` (`isNothing`, `:161-170`; the van that joined since the read, `:301-306`; the rows not the ones drawn, `:307-313`); routes, `standing-crew.routes.ts:19-38`; snapshot, `standing-crew-snapshot.ts:35-76` (`atmStandingRowsStamp`, `:60-76`) |
-| The projection (§22.6.2) | `apps/api/src/modules/atm/standing-crew/standing-projection.ts:175-312` |
-| The board read's unsaved-day branch (§22.6.3) | `apps/api/src/modules/atm/crew/crew.service.ts:394-436` (`judgeDirection`, `:227-253`; `projectionOf`, `:273-322`); `anyDayHead`, `crew-assignment.repository.ts:67-82` |
-| Manifest, indexes, reset, realtime, navigation (§22.10) | `atm.module.ts:534, 572-573`; `atm-indexes.ts:150-151`; `apps/api/src/workforce-reset/targets.ts:198`; `apps/api/src/platform/realtime/realtime-registry.ts:60`; `apps/api/src/seed-navigation.ts:1369-1377` |
-| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:492-589`; the bin, `:1263-1285`; `canSave`, `:681`; «حفظ», `:1467-1499`; `keepHint`, `:2181`; «في الصيانة اليوم», `:1711-1730` (revision 6: the wrench alone; the strip's key, `:2075-2092`); the unidentified notice, `:2348-2354` |
+| The page's read and the save (§22.7.3, §22.7.5) | `apps/api/src/modules/atm/standing-crew/standing-crew.service.ts:184-264, 270-503` (`isNothing`, `:159-168`; the van that joined since the read, `:297-302`; the rows not the ones drawn, `:303-309`); routes, `standing-crew.routes.ts:19-38`; snapshot, `standing-crew-snapshot.ts:35-76` (`atmStandingRowsStamp`, `:60-76`) |
+| The projection (§22.6.2) | `apps/api/src/modules/atm/standing-crew/standing-projection.ts:177-314` |
+| The board read's unsaved-day branch (§22.6.3) | `apps/api/src/modules/atm/crew/crew.service.ts:401-438` (`judgeFreeDirection`, `:225-251`; `projectionOf`, `:270-334`); the branch's own day head alone, since 2026-12-22 |
+| Manifest, indexes, reset, realtime, navigation (§22.10) | `atm.module.ts:568, 608-609`; `atm-indexes.ts:153-154`; `apps/api/src/workforce-reset/targets.ts:198`; `apps/api/src/platform/realtime/realtime-registry.ts:60`; `apps/api/src/seed-navigation.ts:1369-1377` |
+| The body (SC-26) | `apps/web/src/modules/atm/components/crew/AtmCrewPlanBody.tsx`: props `:501-598`; the bin, `:1286-1308`; `canSave`, `:692`; «حفظ», `:1491-1525`; `keepHint`, `:2233`; «في الصيانة اليوم», `:1737-1756` (revision 6: the wrench alone; the strip's key, `:2127-2144`); the unidentified notice, `:2400-2406` |
 | The board page (§22.9) | `apps/web/src/modules/atm/pages/AtmCrewBoardPage.tsx`: `StandingMark`, `:103-145`; the mark's words, `:194-214`; `dayMarks`, `:275-313`; the body's props, `:315-355` |
 | The standing page (§22.8) | `apps/web/src/modules/atm/pages/AtmStandingCrewPage.tsx:40-158` |
-| The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:207`; `atmChangeCount`, `:938-954`; `atmSentRows`, `:1018-1048`; `atmPlanRefusal`, `:1136`, its stale words `:1149-1150`, a refused van's name `:1183-1194`, a taken van's `:1202-1204`); `atm-standing-plan.ts:70-99, 117-141` (the bin, `:154-171`); `atm-standing-words.ts:56-70`; `atm-crew-export.ts:34-40` |
-| The client, keys and invalidations | `apps/web/src/modules/atm/api/crew-api.ts:64-71`; `crew-queries.ts:46, 57, 154, 170-201`; `settings-queries.ts:200, 219`; `apps/web/src/platform/realtime/invalidation-registry.ts:230, 235, 239-242, 318, 339, 347` |
-| Route, card, census | `apps/web/src/modules/atm/routes.tsx:43, 259-268`; `AtmOverviewPage.tsx:184-191`; `remembered-filters-coverage.spec.ts:109` |
-| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:17911-17939` (en), `:36406-36434` (ar) |
+| The web libraries | `apps/web/src/modules/atm/lib/atm-crew-plan.ts` (`toAtmRows`, `:207`; `atmChangeCount`, `:938-954`; `atmSentRows`, `:1018-1048`; `atmPlanRefusal`, `:1136`, its stale words `:1149-1150`, a refused van's name `:1183-1194`, a taken van's `:1202-1204`); `atm-standing-plan.ts:70-99, 117-141` (the bin, `:154-171`); `atm-standing-words.ts:61-75`; `atm-crew-export.ts:34-40` |
+| The client, keys and invalidations | `apps/web/src/modules/atm/api/crew-api.ts:81-88`; `crew-queries.ts:57, 70, 170, 186-217`; `settings-queries.ts:200, 219`; `apps/web/src/platform/realtime/invalidation-registry.ts:28, 241, 246, 250-253, 336` |
+| Route, card, census | `apps/web/src/modules/atm/routes.tsx:43, 261-270`; `AtmOverviewPage.tsx:184-191`; `remembered-filters-coverage.spec.ts:109` |
+| The words (§22.11) | `apps/web/src/platform/localization/i18n.ts:17894-17922` (en), `:36446-36474` (ar) |
 
 **Corrected in this pass** (the doc, never the code; each now says what the code does):
 

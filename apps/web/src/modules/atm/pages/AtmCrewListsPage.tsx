@@ -28,6 +28,7 @@ import { Select } from '../../../shared/ui/form';
 import { EmptyState } from '../../../shared/ui/states/EmptyState';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
+import { toast } from '../../../shared/ui/toast/toast-store';
 import { useAppSelector } from '../../../store';
 import { FILTER_ICON, FilterWithIcon } from '../../fleet/components/FilterWithIcon';
 import { BoardIcon, PATH } from '../../fleet/components/FuelCardBoard';
@@ -76,7 +77,7 @@ const BranchSectors = ({
   const locale = useAppSelector((state) => state.locale.locale);
   const order = useDragOrder(
     group.sectors,
-    useOrderAtmCrewSectors(),
+    useOrderAtmCrewSectors((failure) => toast.error(errorMessage(failure, locale))),
     t('atm.crewLists.orderSaved'),
   );
   const lines = group.sectors.reduce((sum, sector) => sum + sector.lines.length, 0);

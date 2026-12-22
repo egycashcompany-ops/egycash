@@ -72,6 +72,10 @@ its entry here in the same PR.
   «القادة والأخصائيون» and the new page show each branch its own vans, people and sectors. Machines,
   settlements and every other ATM screen follow the link as before. At the first start the planned days
   of a linked branch's vans, from today on, move once to that branch's board.
+- **CI's build refuses an API bundle that would not start.** `scripts/check-bundle-require.mjs` now also
+  links the bundle's named imports from its packages with Node. One that a CommonJS package does not give
+  (`import { connection } from 'mongoose'`) passes the type check, the tests and the build, and stops both
+  processes at start.
 - **«القطاعات» left «البيانات المرجعية»** for the ATM page above; `/operations/sectors` is gone. Its
   documents stay in the database.
 

@@ -47,7 +47,7 @@ import { cairoNowMinutes, cairoToday, toSheetRow } from '../view-model';
 import { boardOrder, DailySheetView, type SheetFilter, type SheetSortKey } from '../views';
 import { EmployeeQuickPanel } from '../components/EmployeeQuickPanel';
 import { EmployeeFace } from '../components/EmployeeFace';
-import { exportFileName, soleBranchName } from '../export-name';
+import { exportedBranches, exportFileName, soleBranchName } from '../export-name';
 
 /**
  * Remembered across visits: this screen's filters AND its order. `page` is derived, never kept.
@@ -234,7 +234,13 @@ export const DailySheetPage = (): JSX.Element => {
         ...(statuses.length === 0 ? {} : { status: statuses }),
         ...(search === '' ? {} : { search }),
       },
-      exportFileName(date, date, soleBranchName(branchIds, branches.data, locale)),
+      // Named once the answer is here: only the server knows whether it kept to the branch chosen.
+      (narrowedTo) =>
+        exportFileName(
+          date,
+          date,
+          soleBranchName(exportedBranches(branchIds, narrowedTo), branches.data, locale),
+        ),
     )
       .catch((error: unknown) => {
         setExportError(error instanceof Error ? error.message : String(error));

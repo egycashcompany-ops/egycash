@@ -13,7 +13,7 @@ import { logger } from './infrastructure/logging/logger';
 import { newRequestId, runWithContext } from './infrastructure/http/request-context';
 import { errorHandler, notFoundHandler } from './infrastructure/http/error-handler';
 import { mongoReady } from './infrastructure/database/mongo';
-import { buildAuthRouter } from './platform/auth';
+import { ACTIVE_BRANCH_HEADER, buildAuthRouter } from './platform/auth';
 import { buildUsersRouter } from './platform/users';
 import {
   buildPermissionsRouter,
@@ -178,7 +178,15 @@ export const buildApp = (): Express => {
       },
     }),
   );
-  app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
+  app.use(
+    cors({
+      origin: env.CORS_ORIGINS,
+      credentials: true,
+      // Readable by a web client on another origin (local dev): the attendance export answers with
+      // it, and the saved file is named from it.
+      exposedHeaders: [ACTIVE_BRANCH_HEADER],
+    }),
+  );
   // A custody memo («مذكرة») is the one write whose contract-valid body can pass 1mb, so the
   // app-wide parser leaves its path alone: the memo router reads that body itself, with room for
   // it, only AFTER `authenticate` and `authorize` — nobody unauthenticated makes the server buffer

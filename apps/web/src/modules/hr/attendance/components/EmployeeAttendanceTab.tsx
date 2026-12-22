@@ -17,7 +17,7 @@ import { EmployeePeriodView, type PeriodState } from './EmployeePeriodView';
 import { RegularizationsTable } from './RegularizationsTable';
 import { RegularizationDialog } from './RegularizationDialog';
 import { periodRange } from './period';
-import { downloadAttendanceExport } from '../api/attendance-api';
+import { downloadEmployeeAttendance } from '../api/attendance-api';
 import {
   useAttendanceEmployeePeriod,
   useAttendanceEmployeeSummary,
@@ -63,7 +63,7 @@ const EmployeeAttendanceTab = ({ employee }: { employee: EmployeeDto }): JSX.Ele
     if (exporting) return;
     setExporting(true);
     setExportError(null);
-    downloadAttendanceExport(
+    downloadEmployeeAttendance(
       { from: period.from, to: period.to, employeeId: employee.id },
       // The code rather than the name: a file name is read in a folder listing, where «0910052»
       // identifies one person and a repeated Arabic given name does not.

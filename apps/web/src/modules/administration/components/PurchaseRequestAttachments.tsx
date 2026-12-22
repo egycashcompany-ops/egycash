@@ -158,8 +158,8 @@ const CHIP: Record<PaperChip, { tone: 'warning' | 'danger' | 'neutral'; key: str
 };
 
 /**
- * A file's bytes as an object URL while its viewer is open. A 422 is a scan that has not answered
- * yet (`fetchBlob` reads no error body, design §11.5): the record is read again so its chip says so.
+ * A file's bytes as an object URL while its viewer is open. A 422 is the scanner's: not answered
+ * yet, or the file is blocked (design §11.5). The record is read again so its chip says which.
  */
 const useFileUrl = (
   requestId: string,

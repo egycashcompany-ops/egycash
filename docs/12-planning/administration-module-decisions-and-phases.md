@@ -1957,6 +1957,7 @@ words in «». An answer that changes this design is applied as a revision (§22
 | RK-09, the zod 4 migration | started as its own pull request; it removes the `GHSA-mrhx-c7xc-m3w5` waiver | 2026-12-14 | «تمام ابدأ zod 4 في PR لوحده» |
 | Delivery (Status, §18), the start of Phase 3 | P3 starts, its re-detail first, with P2's criteria 8 (the contention run on staging) and 15 (the owner's acceptance) and Phase 1's criterion 9 (the owner's acceptance) still owed | 2026-12-22 | «yes continue phase Three» |
 | P3Q-1 to P3Q-5 (P3 re-detail §2) | each its recommendation: P3Q-1 (a), three valid quotations for any amount and a written reason when fewer, editable on the policy page; P3Q-2 (a), one purchasing department for all branches; P3Q-3, the request signed by «مسؤول المشتريات» and «مدير المشتريات», the award sheet «محضر ترسية عروض الأسعار» signed by those two and «مدير الشئون الإدارية», and the names kept by whoever holds the procurement-policy page, in place of OD-59's (i); P3Q-4 (a), a PR may be cancelled after the award; P3Q-5 (a), no production use before P4 | 2026-12-22 | «yes work with your recommendations» |
+| P3Q-6 and P3Q-7 (P3 re-detail §2) | each its recommendation: P3Q-6 (a), suppliers' offers are not confidential inside the company, so OD-73's option C is left out: every holder of `administrationRfq.view` sees prices and opens quotation files once they are recorded, and a file read is not logged; P3Q-7 (a), the minimum counts the valid quotations on the whole RFQ, and the award dialog marks a line with a single valid offer | 2026-12-22 | «Do your recommendation» |
 
 ---
 
@@ -4474,9 +4475,9 @@ Repository-wide findings outside this module are listed for the owner in
   `4f5b16a1`. It plans twelve code pull requests, P3.0 to P3.8 and P3.W1 to P3.W3. Its first five questions, P3Q-1 to
   P3Q-5, were answered by the owner on 2026-12-22, each with its recommendation (§16.12, the re-detail's §2); P3Q-3
   replaces OD-59's default (i), so the signatories' names are kept on the procurement-policy page, under its key. Its
-  design review raised two more, both open, with the recommendation built until they are answered: P3Q-6, whether
-  suppliers' offers are confidential inside the company (recommended: no, OD-73's option C left out), and P3Q-7, whether
-  the minimum counts quotations on the whole RFQ or on each awarded line (recommended: the whole RFQ). The details the
+  design review raised two more, answered later the same day, each with its recommendation too (§16.12): P3Q-6,
+  suppliers' offers are not confidential inside the company (OD-73's option C left out), and P3Q-7, the minimum counts
+  quotations on the whole RFQ, not on each awarded line. The details the
   adopted defaults leave open are settled in its §1.2, each with the rejected reading, its reason and the cost of
   changing it later. Three of them depart from the adopted words: ECMS tests the lowest unexpired price and does not
   judge compliance (OD-24 A); it records no channel for a sent request (OD-31 A); and the overdue reminder is sent once,

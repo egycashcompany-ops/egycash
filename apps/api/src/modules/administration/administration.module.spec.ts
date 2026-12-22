@@ -665,7 +665,7 @@ describe('the RFQ routes (P3 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P3.2’s five, each under its one key and its schema, and no delete', () => {
+  it('serves P3.2’s five and P3.3’s three, each under its one key and its schema, and no delete', () => {
     expect(
       routes.map((r) =>
         [
@@ -680,7 +680,11 @@ describe('the RFQ routes (P3 plan §4.1)', () => {
       'GET /:id administrationRfq.view ',
       'POST / administrationRfq.create CreateAdministrationRfqSchema',
       'PATCH /:id administrationRfq.edit UpdateAdministrationRfqSchema',
+      'POST /:id/issue administrationRfq.create IssueAdministrationRfqSchema',
+      'POST /:id/close-bidding administrationRfq.edit CloseAdministrationRfqBiddingSchema',
       'POST /:id/cancel administrationRfq.edit CancelAdministrationRfqSchema',
+      // A read that is a POST for its body: it prints under the view key.
+      'POST /:id/print administrationRfq.view PrintAdministrationRfqSchema',
     ]);
     for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
     for (const route of routes.filter((r) => r.path.includes(':'))) {

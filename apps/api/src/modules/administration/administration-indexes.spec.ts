@@ -401,7 +401,7 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     const source = read(service);
     const writes = [
       ...source.matchAll(
-        /repository\.(create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite)\(/g,
+        /repository\.(create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|moveStatus)\(/g,
       ),
     ];
     expect(writes.length, 'the scan found writes at all').toBeGreaterThan(0);

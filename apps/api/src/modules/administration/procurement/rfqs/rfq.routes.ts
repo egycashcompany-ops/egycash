@@ -1,12 +1,16 @@
-// Requests for quotation (P3 plan §4.1): `administrationRfq.view` reads the register and one RFQ;
-// `.create` drafts one, on the caller's own branch; `.edit` changes a draft and cancels it. There is
-// no delete: an RFQ ends in a terminal status. The issue and the acts after it join with P3.3.
+// Requests for quotation (P3 plan §4.1): `administrationRfq.view` reads the register and one RFQ,
+// and prints its papers, a POST that writes nothing; `.create` drafts one, on the caller's own
+// branch, and issues it; `.edit` changes a draft, closes the bidding and cancels. There is no
+// delete: an RFQ ends in a terminal status.
 import { Router } from 'express';
 import { z } from 'zod';
 import {
   CancelAdministrationRfqSchema,
+  CloseAdministrationRfqBiddingSchema,
   CreateAdministrationRfqSchema,
+  IssueAdministrationRfqSchema,
   ListAdministrationRfqsQuerySchema,
+  PrintAdministrationRfqSchema,
   UpdateAdministrationRfqSchema,
   objectId,
 } from '@ecms/contracts';
@@ -15,9 +19,12 @@ import { authorize } from '../../../../platform/rbac';
 import { asyncHandler, validate } from '../../../../platform/web';
 import {
   cancelAdministrationRfq,
+  closeAdministrationRfqBidding,
   createAdministrationRfq,
   getAdministrationRfq,
+  issueAdministrationRfq,
   listAdministrationRfqs,
+  printAdministrationRfq,
   updateAdministrationRfq,
 } from './rfq.controller';
 
@@ -54,11 +61,32 @@ export const buildAdministrationRfqsRouter = (): Router => {
     asyncHandler(updateAdministrationRfq),
   );
   router.post(
+    '/:id/issue',
+    authenticate,
+    authorize('administrationRfq.create'),
+    validate({ params: IdParamSchema, body: IssueAdministrationRfqSchema }),
+    asyncHandler(issueAdministrationRfq),
+  );
+  router.post(
+    '/:id/close-bidding',
+    authenticate,
+    authorize('administrationRfq.edit'),
+    validate({ params: IdParamSchema, body: CloseAdministrationRfqBiddingSchema }),
+    asyncHandler(closeAdministrationRfqBidding),
+  );
+  router.post(
     '/:id/cancel',
     authenticate,
     authorize('administrationRfq.edit'),
     validate({ params: IdParamSchema, body: CancelAdministrationRfqSchema }),
     asyncHandler(cancelAdministrationRfq),
+  );
+  router.post(
+    '/:id/print',
+    authenticate,
+    authorize('administrationRfq.view'),
+    validate({ params: IdParamSchema, body: PrintAdministrationRfqSchema }),
+    asyncHandler(printAdministrationRfq),
   );
   return router;
 };

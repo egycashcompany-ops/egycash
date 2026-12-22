@@ -20,6 +20,7 @@ import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  AdministrationSettingKeys,
   AtmSettingKeys,
   FleetSettingKeys,
   HrAttendanceSettingKeys,
@@ -157,6 +158,22 @@ const SHAPES: Record<string, { type: string; defaultValue: unknown }> = {
     type: 'object',
     defaultValue: { textSize: 100, bold: false, tableLines: 'normal' },
   },
+  // Who signs a purchasing paper: a title each, and a name that ships blank.
+  [AdministrationSettingKeys.ProcurementOfficerTitle]: {
+    type: 'string',
+    defaultValue: 'مسؤول المشتريات',
+  },
+  [AdministrationSettingKeys.ProcurementOfficerName]: { type: 'string', defaultValue: '' },
+  [AdministrationSettingKeys.ProcurementManagerTitle]: {
+    type: 'string',
+    defaultValue: 'مدير المشتريات',
+  },
+  [AdministrationSettingKeys.ProcurementManagerName]: { type: 'string', defaultValue: '' },
+  [AdministrationSettingKeys.AffairsManagerTitle]: {
+    type: 'string',
+    defaultValue: 'مدير الشئون الإدارية',
+  },
+  [AdministrationSettingKeys.AffairsManagerName]: { type: 'string', defaultValue: '' },
 };
 
 /** Every key the contracts declare, which is what the API registers at boot. */
@@ -169,6 +186,7 @@ const DECLARED_KEYS: string[] = [
   ...Object.values(FleetSettingKeys),
   ...Object.values(OperationsSettingKeys),
   ...Object.values(AtmSettingKeys),
+  ...Object.values(AdministrationSettingKeys),
 ];
 
 /** The settings that get a field here: every one but the retired and those edited elsewhere. */
@@ -282,7 +300,7 @@ const sectionAround = (markup: string, key: string): string | null => {
 };
 
 describe('the fixture tracks the real registry', () => {
-  it('covers every declared setting key, and there are seventy-six of them', () => {
+  it('covers every declared setting key, and there are eighty-two of them', () => {
     // Seventy-two since 18 November: `hr.attendance.minPunchGapMinutes` and
     // `hr.attendance.countAbsence`, both of which carry one of the owner's rulings.
     // Seventy-four since 1 December: `auth.offline.enabled`, the switch for offline use on
@@ -291,8 +309,10 @@ describe('the fixture tracks the real registry', () => {
     // it while that switch is off (OM10 as built: the phone QA runs in production).
     // Seventy-six since 8 December: `atm.crewJobTitleIds`, the ATM crew's job titles
     // (docs/12-planning/atm-crew-board.md §21).
-    expect(DECLARED_KEYS).toHaveLength(76);
-    expect(new Set(DECLARED_KEYS).size).toBe(76);
+    // Eighty-two since 22 December: the six `administration.signatory.*` lines, who signs a request
+    // for quotation and its award sheet (docs/12-planning/administration-module-phase-3.md §8.3).
+    expect(DECLARED_KEYS).toHaveLength(82);
+    expect(new Set(DECLARED_KEYS).size).toBe(82);
     const uncovered = DECLARED_KEYS.filter((key) => SHAPES[key] === undefined);
     expect(uncovered, 'a setting was declared without a shape in this fixture').toEqual([]);
   });
@@ -369,7 +389,15 @@ describe('every setting reaches the screen', () => {
   });
 
   it('introduces every department under «all», by its name', () => {
-    for (const department of ['general', 'hr', 'fleet', 'operations', 'atm', 'it']) {
+    for (const department of [
+      'general',
+      'hr',
+      'fleet',
+      'operations',
+      'atm',
+      'it',
+      'administration',
+    ]) {
       const name = translate('en', `systemAdmin.settings.departments.${department}`).replace(
         /&/g,
         '&amp;',
@@ -485,7 +513,7 @@ describe('every setting reaches the screen', () => {
   });
 
   it('shows a count of what is displayed against the total', () => {
-    expect(markup).toContain('Showing 76 of 76');
+    expect(markup).toContain('Showing 82 of 82');
   });
 });
 
@@ -707,22 +735,22 @@ describe('the filters are addressable', () => {
     const markup = render({ search: '?q=auth.lockout' });
     expect(markup).toContain(SettingKeys.LockoutMaxAttempts);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 2 of 76');
+    expect(markup).toContain('Showing 2 of 82');
   });
 
   it('reads the department from the URL, and selects its tab', () => {
     const markup = render({ search: '?dept=fleet' });
     expect(markup).toContain(FleetSettingKeys.AlarmRedKm);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 21 of 76');
+    expect(markup).toContain('Showing 21 of 82');
     expect(markup).toMatch(new RegExp(`role="tab" aria-selected="true"[^>]*>${translate('en', 'systemAdmin.settings.departments.fleet')}`));
   });
 
   it('falls back to all for a department the screen has nothing for', () => {
-    expect(render({ search: '?dept=warehouse' })).toContain('Showing 76 of 76');
+    expect(render({ search: '?dept=warehouse' })).toContain('Showing 82 of 82');
     // A real department with no setting today (or a stale remembered one) is not a dead end.
     const other = render({ search: '?dept=other' });
-    expect(other).toContain('Showing 76 of 76');
+    expect(other).toContain('Showing 82 of 82');
     expect(other).toMatch(/role="tab" aria-selected="true"[^>]*>All/);
   });
 

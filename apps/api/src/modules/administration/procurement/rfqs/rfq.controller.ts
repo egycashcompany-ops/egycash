@@ -5,18 +5,26 @@ import { type Request, type Response } from 'express';
 import {
   type AdministrationRfqDetailDto,
   type CancelAdministrationRfq,
+  type CloseAdministrationRfqBidding,
   type CreateAdministrationRfq,
+  type IssueAdministrationRfq,
   type ListAdministrationRfqsQuery,
+  type PrintAdministrationRfq,
   type UpdateAdministrationRfq,
 } from '@ecms/contracts';
 import { created, noContent, ok, okPage, validated } from '../../../../platform/web';
 import { authContext } from '../../../../platform/auth';
 import { type AuthContext } from '../../../../shared/types';
 import { toAdministrationRfqDetailDto, toAdministrationRfqDto } from '../../administration.mappers';
+import { papersOf } from './rfq-papers';
 import { type AdministrationRfqDoc } from './rfq.model';
 import { administrationRfqService as service } from './rfq.service';
 
 type IdParam = { id: string };
+
+/** The record as this reader has it: its papers, and the acts they may take. */
+const detail = (doc: AdministrationRfqDoc, ctx: AuthContext): AdministrationRfqDetailDto =>
+  toAdministrationRfqDetailDto(doc, papersOf(doc), service.actionsFor(doc, ctx));
 
 /** A write's answer: the record to a caller who may open it, and no body to one who may not. */
 const answerWrite = async (
@@ -29,7 +37,7 @@ const answerWrite = async (
     noContent(res);
     return;
   }
-  answer(res, toAdministrationRfqDetailDto(doc, service.actionsFor(doc, ctx)));
+  answer(res, detail(doc, ctx));
 };
 
 export const listAdministrationRfqs = async (req: Request, res: Response): Promise<void> => {
@@ -40,8 +48,7 @@ export const listAdministrationRfqs = async (req: Request, res: Response): Promi
 export const getAdministrationRfq = async (req: Request, res: Response): Promise<void> => {
   const { params } = validated<never, never, IdParam>(req);
   const ctx = authContext(req);
-  const doc = await service.get(params.id, ctx);
-  ok(res, toAdministrationRfqDetailDto(doc, service.actionsFor(doc, ctx)));
+  ok(res, detail(await service.get(params.id, ctx), ctx));
 };
 
 export const createAdministrationRfq = async (req: Request, res: Response): Promise<void> => {
@@ -56,8 +63,25 @@ export const updateAdministrationRfq = async (req: Request, res: Response): Prom
   await answerWrite(res, ctx, await service.update(params.id, body, ctx));
 };
 
+export const issueAdministrationRfq = async (req: Request, res: Response): Promise<void> => {
+  const { body, params } = validated<IssueAdministrationRfq, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.issue(params.id, body, ctx));
+};
+
+export const closeAdministrationRfqBidding = async (req: Request, res: Response): Promise<void> => {
+  const { body, params } = validated<CloseAdministrationRfqBidding, never, IdParam>(req);
+  const ctx = authContext(req);
+  await answerWrite(res, ctx, await service.closeBidding(params.id, body, ctx));
+};
+
 export const cancelAdministrationRfq = async (req: Request, res: Response): Promise<void> => {
   const { body, params } = validated<CancelAdministrationRfq, never, IdParam>(req);
   const ctx = authContext(req);
   await answerWrite(res, ctx, await service.cancel(params.id, body, ctx));
+};
+
+export const printAdministrationRfq = async (req: Request, res: Response): Promise<void> => {
+  const { body, params } = validated<PrintAdministrationRfq, never, IdParam>(req);
+  ok(res, await service.print(params.id, body, authContext(req)));
 };

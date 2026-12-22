@@ -16,6 +16,7 @@ export const SETTING_DEPARTMENTS = [
   'operations',
   'atm',
   'it',
+  'administration',
   'other',
 ] as const;
 export type SettingDepartment = (typeof SETTING_DEPARTMENTS)[number];
@@ -29,6 +30,7 @@ export const SETTING_SECTIONS: Record<SettingDepartment, readonly string[]> = {
   // «طاقم التشغيلة» (docs/12-planning/atm-crew-board.md §21) right after the leader list's section.
   atm: ['maintenance', 'crew', 'mail', 'register', 'more'],
   it: ['helpdesk', 'assets', 'more'],
+  administration: ['signatories', 'more'],
   other: ['more'],
 };
 
@@ -78,6 +80,9 @@ export const PLACEMENTS: ReadonlyArray<readonly [string, SettingDepartment, stri
   ['it.maintenance.', 'it', 'assets'],
   ['it.warranty.', 'it', 'assets'],
   ['it.license.', 'it', 'assets'],
+
+  // Who signs the module's papers: a title and a name for each of three roles.
+  ['administration.signatory.', 'administration', 'signatories'],
 ];
 
 const matches = (key: string, prefix: string): boolean =>
@@ -95,6 +100,7 @@ const DEPARTMENT_OF_SEGMENT: Record<string, SettingDepartment> = {
   operations: 'operations',
   atm: 'atm',
   it: 'it',
+  administration: 'administration',
 };
 
 export const placementOf = (key: string): SettingPlacement => {

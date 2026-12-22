@@ -14,6 +14,7 @@ import {
   type AdministrationPurchaseRequestDto,
   type AdministrationRfqDetailDto,
   type AdministrationRfqDto,
+  type AdministrationRfqPaperKind,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
   type AdministrationWarehouseDto,
@@ -412,9 +413,13 @@ export const toAdministrationRfqDto = (doc: AdministrationRfqDoc): Administratio
   version: doc.__v,
 });
 
-/** The RFQ's record (P3 plan §6.6); `actions` are this reader's, as the service judged them. */
+/**
+ * The RFQ's record (P3 plan §6.6): the `papers` that print now, and the `actions` of this reader, as
+ * the service judged them.
+ */
 export const toAdministrationRfqDetailDto = (
   doc: AdministrationRfqDoc,
+  papers: AdministrationRfqPaperKind[],
   actions: AdministrationAvailableActionDto[],
 ): AdministrationRfqDetailDto => ({
   ...toAdministrationRfqDto(doc),
@@ -442,8 +447,12 @@ export const toAdministrationRfqDetailDto = (
     name: supplier.name,
   })),
   createdByUserId: idOrNull(doc.createdBy),
+  issuedByUserId: idOrNull(doc.issuedByUserId),
+  biddingClosedAt: isoOrNull(doc.biddingClosedAt),
+  biddingClosedByUserId: idOrNull(doc.biddingClosedByUserId),
   cancelledAt: isoOrNull(doc.cancelledAt),
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
+  papers,
   availableActions: actions,
 });

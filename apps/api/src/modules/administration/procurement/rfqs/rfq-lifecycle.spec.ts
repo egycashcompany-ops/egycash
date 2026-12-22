@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import {
   ADMINISTRATION_RFQ_ACTIONS,
   ADMINISTRATION_RFQ_STATUSES as STATUSES,
+  RFQ_CANCELLABLE,
   RFQ_CONTENT_EDITABLE,
+  RFQ_TAKES_QUOTATIONS,
   type AdministrationRfqStatus,
 } from '@ecms/contracts';
 import { describe, expect, it } from 'vitest';
@@ -126,22 +128,40 @@ describe('the table (design §5.5)', () => {
 });
 
 describe('the acts the record offers (P3 plan §4.4)', () => {
-  it('are the contract’s two, each starting where its set and its shipped rows do', () => {
+  it('are the contract’s, each starting where its guard set and its rows of the table do', () => {
     expect(RFQ_ACTS.map((act) => act.key)).toEqual([...ADMINISTRATION_RFQ_ACTIONS]);
     const from = Object.fromEntries(RFQ_ACTS.map((act) => [act.key, [...act.from]]));
-    expect(from.edit).toEqual(statusesWhere(RFQ_CONTENT_EDITABLE));
-    // P3.2 serves RF5 alone; RF6 and RF7 come with the issue, and widen this list.
-    expect(from.cancel).toEqual(['draft']);
-    for (const status of from.cancel ?? []) {
-      expect(transitionsFrom(TABLE, status).some((row) => row.action === 'cancel')).toBe(true);
-    }
-    expect(RFQ_ACT_KEYS).toEqual({
-      edit: 'administrationRfq.edit',
-      cancel: 'administrationRfq.edit',
+    expect(from).toEqual({
+      edit: statusesWhere(RFQ_CONTENT_EDITABLE),
+      issue: statusesWhere(RFQ_CONTENT_EDITABLE),
+      closeBidding: statusesWhere(RFQ_TAKES_QUOTATIONS),
+      cancel: statusesWhere(RFQ_CANCELLABLE),
     });
+    // An edit is no row: it moves no status. Every other act starts exactly where its rows do.
+    for (const { key, from: starts } of RFQ_ACTS.filter((act) => act.key !== 'edit')) {
+      expect(
+        STATUSES.filter((status) =>
+          transitionsFrom(TABLE, status).some((row) => row.action === key),
+        ),
+        key,
+      ).toEqual([...starts]);
+    }
   });
 
-  it('offers both on a draft and nothing past it, per status', () => {
+  it('ask the key their rows name', () => {
+    expect(RFQ_ACT_KEYS).toEqual({
+      edit: 'administrationRfq.edit',
+      issue: 'administrationRfq.create',
+      closeBidding: 'administrationRfq.edit',
+      cancel: 'administrationRfq.edit',
+    });
+    for (const row of TABLE) {
+      const act = RFQ_ACTS.find(({ key }) => key === row.action);
+      if (act !== undefined) expect(RFQ_ACT_KEYS[act.key], row.action).toBe(row.permission);
+    }
+  });
+
+  it('offers each status its acts, and an ended RFQ none', () => {
     const offered = Object.fromEntries(
       STATUSES.map((status) => [
         status,
@@ -153,9 +173,9 @@ describe('the acts the record offers (P3 plan §4.4)', () => {
       ]),
     );
     expect(offered).toEqual({
-      draft: ['edit', 'cancel'],
-      issued: [],
-      evaluating: [],
+      draft: ['edit', 'issue', 'cancel'],
+      issued: ['closeBidding', 'cancel'],
+      evaluating: ['cancel'],
       awarded: [],
       cancelled: [],
     });

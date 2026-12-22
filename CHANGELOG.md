@@ -243,6 +243,30 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»): requests for quotation are issued, closed and
+  printed.** This is P3.3 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the
+  contracts, the API and one part of the system settings page. No screen of the module reads it yet
+  (P3.W1).
+  - `POST /administration/rfqs/:id/issue`, under `administrationRfq.create`, sends a draft to its
+    suppliers: it takes the year's next number, «RFQ-2026-000001», and its words are fixed from then
+    on. A draft that lacks a line, a supplier, a subject or a response time to come is refused, with
+    everything it lacks and every line that can no longer be bought named at once.
+  - `POST …/close-bidding`, under `.edit`, ends the offers. It is refused before the response time.
+  - An issued request, or one whose bidding is closed, can be cancelled, and then a reason is
+    required. A draft is still cancelled without one. The cancel frees the purchase requests it held.
+  - `POST …/print`, under `.view`, answers what the request's paper says for one invited supplier: no
+    price, and no other supplier. A draft's has no number, and a cancelled request's says when it
+    was cancelled, without the reason. Printing changes nothing. The award sheet comes with P3.6.
+  - Six settings name who signs: a title and a name for the procurement officer, the procurement
+    manager and the Administrative Affairs manager. They are in the system settings page under the
+    new «الشئون الإدارية». A blank name leaves a line for the pen. An issued request keeps the titles
+    and names of the day it was issued.
+  - Two new events for automation: `administration.rfq.issued` and `administration.rfq.cancelled`.
+    Closing the bidding tells nobody yet (P3.8).
+  - Rollback (RK-30): revert the change. Requests issued meanwhile keep their status and number, but
+    nothing before P3.3 can close or cancel one, so the purchase requests it cites cannot be
+    cancelled until this is back. The six settings and the year's counter stay, unread.
+
 - **Administrative Affairs («الشئون الإدارية»): requests for quotation, as drafts.** This is P3.2 of
   Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. No
   screen reads it yet (P3.W1), and no request for quotation can be sent before P3.3.

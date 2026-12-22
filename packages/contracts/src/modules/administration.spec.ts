@@ -27,12 +27,16 @@ import {
   ADMINISTRATION_REQUEST_ATTACHMENT_MAX_MB,
   ADMINISTRATION_REQUEST_ATTACHMENT_MIMES,
   ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS,
+  ADMINISTRATION_SIGNATORY_ROLES,
   AdministrationEvents,
   AdministrationPersonIdParamSchema,
   AdministrationPurchaseRequestApprovedPayloadV1,
   AdministrationPurchaseRequestCancelledPayloadV1,
   AdministrationPurchaseRequestRejectedPayloadV1,
   AdministrationPurchaseRequestSubmittedPayloadV1,
+  AdministrationRfqCancelledPayloadV1,
+  AdministrationRfqIssuedPayloadV1,
+  AdministrationSettingKeys,
   AdministrationTemplates,
   ListAdministrationPeopleQuerySchema,
   formatAdministrationMasterCode,
@@ -304,13 +308,16 @@ describe('the approval chain, its events and its notices (P2.3)', () => {
     ]);
   });
 
-  it('declares the submission’s event, the decision’s two and the cancel’s — each name lands with its act (design §8.1)', () => {
+  it('declares a purchase request’s four events and an RFQ’s two — each name lands with its act (design §8.1)', () => {
     expect(AdministrationEvents).toEqual({
       PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
       PurchaseRequestApproved: 'administration.purchaseRequest.approved',
       PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
       // P2.5.
       PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
+      // P3.3.
+      RfqIssued: 'administration.rfq.issued',
+      RfqCancelled: 'administration.rfq.cancelled',
     });
   });
 
@@ -428,5 +435,56 @@ describe('the cancel (P2.5)', () => {
     expect(AdministrationPurchaseRequestCancelledPayloadV1.shape.orderStatus.options).toEqual([
       ...ADMINISTRATION_PURCHASE_REQUEST_ORDER_STATUSES,
     ]);
+  });
+});
+
+describe('an RFQ’s issue and cancel, and who signs its paper (P3.3)', () => {
+  const oid = (n: number): string => n.toString(16).padStart(24, '0');
+  const facts = { rfqId: oid(1), number: 'RFQ-2026-000001', branchId: oid(2), lineCount: 3 };
+  const keysOf = (shape: object): string[] => Object.keys(shape).sort();
+
+  it('the issued event names the RFQ, its branch and the suppliers it invites — no name, no amount', () => {
+    const payload = { ...facts, supplierIds: [oid(3), oid(4)] };
+    expect(AdministrationRfqIssuedPayloadV1.parse(payload)).toEqual(payload);
+    expect(keysOf(AdministrationRfqIssuedPayloadV1.shape)).toEqual(keysOf(payload));
+    for (const wrong of [
+      facts,
+      { ...payload, number: null },
+      { ...payload, supplierIds: ['شركة الدلتا للتوريدات'] },
+    ]) {
+      expect(AdministrationRfqIssuedPayloadV1.safeParse(wrong).success, JSON.stringify(wrong)).toBe(
+        false,
+      );
+    }
+  });
+
+  it('the cancelled event carries the same facts and its one outcome, and no reason', () => {
+    const payload = { ...facts, status: 'cancelled' };
+    expect(AdministrationRfqCancelledPayloadV1.parse(payload)).toEqual(payload);
+    expect(keysOf(AdministrationRfqCancelledPayloadV1.shape)).toEqual(keysOf(payload));
+    // A draft's cancel is no event, and a draft has no number.
+    for (const wrong of [
+      { ...payload, status: 'issued' },
+      { ...payload, number: null },
+    ]) {
+      expect(
+        AdministrationRfqCancelledPayloadV1.safeParse(wrong).success,
+        JSON.stringify(wrong),
+      ).toBe(false);
+    }
+  });
+
+  it('declares a title and a name for each signatory role, in the order they sign', () => {
+    expect([...ADMINISTRATION_SIGNATORY_ROLES]).toEqual([
+      'procurementOfficer',
+      'procurementManager',
+      'affairsManager',
+    ]);
+    expect(Object.values(AdministrationSettingKeys)).toEqual(
+      ADMINISTRATION_SIGNATORY_ROLES.flatMap((role) => [
+        `administration.signatory.${role}Title`,
+        `administration.signatory.${role}Name`,
+      ]),
+    );
   });
 });

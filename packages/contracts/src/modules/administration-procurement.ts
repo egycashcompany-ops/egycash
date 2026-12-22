@@ -37,6 +37,7 @@ import { type ScanStatus } from '../platform/files.js';
 import {
   ADMINISTRATION_MAX_DOCUMENT_LINES,
   type AdministrationAvailableActionDto,
+  type AdministrationSignatoryDto,
 } from './administration.js';
 import { AdministrationNameSchema } from './administration-catalog.js';
 
@@ -925,8 +926,8 @@ export interface AdministrationPurchaseRequestAttachmentDto {
 //
 // The buyer combines lines of approved purchase requests, from any department and branch, into one
 // request sent to several suppliers (OD-25 A). An RFQ belongs to the branch of whoever drafts it
-// (OD-22 A; design §7.5), never a body field; it is numbered at its issue (P3.3), never deleted,
-// and its status is the server's. A line names its sources and nothing else: its item, its unit and
+// (OD-22 A; design §7.5), never a body field; it is numbered at its issue, never deleted, and its
+// status is the server's. A line names its sources and nothing else: its item, its unit and
 // its quantity are the server's, read from the lines it cites.
 
 /** The five statuses of design §5.5, in its order. */
@@ -947,6 +948,24 @@ export const RFQ_CONTENT_EDITABLE: AdministrationRfqGuardSet = {
   draft: true,
   issued: false,
   evaluating: false,
+  awarded: false,
+  cancelled: false,
+};
+
+/** While suppliers' offers come in: what closing the bidding ends (phase-3 §7.1, RF3). */
+export const RFQ_TAKES_QUOTATIONS: AdministrationRfqGuardSet = {
+  draft: false,
+  issued: true,
+  evaluating: false,
+  awarded: false,
+  cancelled: false,
+};
+
+/** Which RFQs may be cancelled (RF5 to RF7): every one not ended, so none is without a way out. */
+export const RFQ_CANCELLABLE: AdministrationRfqGuardSet = {
+  draft: true,
+  issued: true,
+  evaluating: true,
   awarded: false,
   cancelled: false,
 };
@@ -973,16 +992,19 @@ export const RFQ_HOLDS_PR: AdministrationRfqGuardSet = {
 };
 
 /** The acts an RFQ's record may offer (phase-3 §4.4): each joins with the slice that ships it. */
-export const ADMINISTRATION_RFQ_ACTIONS = ['edit', 'cancel'] as const;
+export const ADMINISTRATION_RFQ_ACTIONS = ['edit', 'issue', 'closeBidding', 'cancel'] as const;
 export type AdministrationRfqAction = (typeof ADMINISTRATION_RFQ_ACTIONS)[number];
 
-/** Why a listed act is not enabled: the act's key does not reach the RFQ's branch. */
-export const ADMINISTRATION_RFQ_ACTION_REASONS = ['outOfReach'] as const;
+/**
+ * Why a listed act is not enabled: 'outOfReach', the act's key does not reach the RFQ's branch;
+ * 'beforeDue', bidding cannot be closed before the response time.
+ */
+export const ADMINISTRATION_RFQ_ACTION_REASONS = ['outOfReach', 'beforeDue'] as const;
 export type AdministrationRfqActionReason = (typeof ADMINISTRATION_RFQ_ACTION_REASONS)[number];
 
 /**
- * Why an RFQ's lines are refused as sent (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on a
- * create or a draft's edit, phase-3 §4.4): 'lines.<i>.sources.<j>' with 'notSourceable' (no such
+ * Why an RFQ's lines are refused (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on a create,
+ * a draft's edit or an issue, phase-3 §4.4): 'lines.<i>.sources.<j>' with 'notSourceable' (no such
  * line within the caller's reach, or its request is not approved) or 'duplicateSource' (the RFQ
  * already cites that line); 'lines.<i>.sources.<j>.qty' with 'qtyTooLarge' (more than is still to
  * buy); or 'lines.<i>.sources' with 'mixedItems' (the line's sources name different items).
@@ -994,6 +1016,31 @@ export const ADMINISTRATION_RFQ_SOURCE_PROBLEMS = [
   'mixedItems',
 ] as const;
 export type AdministrationRfqSourceProblem = (typeof ADMINISTRATION_RFQ_SOURCE_PROBLEMS)[number];
+
+/**
+ * What a draft still lacks when it is issued (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code`,
+ * phase-3 §4.4), beside its lines' own problems above: 'lines' with 'noLines'; 'supplierIds' with
+ * 'noSuppliers'; 'subject' or 'responseDueAt' with 'missing'; or 'responseDueAt' with 'notFuture',
+ * a response time that has passed.
+ */
+export const ADMINISTRATION_RFQ_ISSUE_PROBLEMS = [
+  'noLines',
+  'noSuppliers',
+  'missing',
+  'notFuture',
+] as const;
+export type AdministrationRfqIssueProblem = (typeof ADMINISTRATION_RFQ_ISSUE_PROBLEMS)[number];
+
+/** Why bidding cannot be closed yet: 'responseDueAt', the time the suppliers were given. */
+export const ADMINISTRATION_RFQ_CLOSE_PROBLEMS = ['notReached'] as const;
+export type AdministrationRfqCloseProblem = (typeof ADMINISTRATION_RFQ_CLOSE_PROBLEMS)[number];
+
+/**
+ * Why a paper does not print (phase-3 §4.4): 'kind' with 'notAvailable', a paper the RFQ does not
+ * have now; or 'supplierId' with 'notInvited'.
+ */
+export const ADMINISTRATION_RFQ_PRINT_PROBLEMS = ['notAvailable', 'notInvited'] as const;
+export type AdministrationRfqPrintProblem = (typeof ADMINISTRATION_RFQ_PRINT_PROBLEMS)[number];
 
 /** The most suppliers one RFQ invites (phase-3 §5). */
 export const ADMINISTRATION_RFQ_MAX_SUPPLIERS = 20;
@@ -1073,7 +1120,18 @@ export const UpdateAdministrationRfqSchema = z
   .strict();
 export type UpdateAdministrationRfq = z.infer<typeof UpdateAdministrationRfqSchema>;
 
-/** A cancel: the version it was read at and, once the RFQ is issued (P3.3), the reason it needs. */
+/** The issue, and the close of bidding: each acts on the RFQ as it was read, and adds nothing. */
+export const IssueAdministrationRfqSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type IssueAdministrationRfq = z.infer<typeof IssueAdministrationRfqSchema>;
+
+export const CloseAdministrationRfqBiddingSchema = z
+  .object({ version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type CloseAdministrationRfqBidding = z.infer<typeof CloseAdministrationRfqBiddingSchema>;
+
+/** A cancel: the version it was read at and, once the RFQ is issued, the reason it needs. */
 export const CancelAdministrationRfqSchema = z
   .object({ version: zod3Number().check(integer()).min(0), reason: reason.optional() })
   .strict();
@@ -1143,14 +1201,64 @@ export interface AdministrationRfqSupplierDto {
   name: LocalizedString;
 }
 
-/** The record (phase-3 §6.6). What the issue, the quotations and the award add joins with them. */
+/**
+ * An RFQ's papers (phase-3 §8.2): the request, one per invited supplier, and the award sheet, which
+ * comes with the award.
+ */
+export const ADMINISTRATION_RFQ_PAPER_KINDS = ['request', 'awardSheet'] as const;
+export type AdministrationRfqPaperKind = (typeof ADMINISTRATION_RFQ_PAPER_KINDS)[number];
+
+/** Which paper to print, and for which supplier: the request is each supplier's own. */
+export const PrintAdministrationRfqSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('request'), supplierId: objectId() }).strict(),
+  z.object({ kind: z.literal('awardSheet') }).strict(),
+]);
+export type PrintAdministrationRfq = z.infer<typeof PrintAdministrationRfqSchema>;
+
+/** The record (phase-3 §6.6). What the quotations and the award add joins with them. */
 export interface AdministrationRfqDetailDto extends AdministrationRfqDto {
   notes: string | null;
   lines: AdministrationRfqLineDto[];
   invitedSuppliers: AdministrationRfqSupplierDto[];
   createdByUserId: string | null;
+  issuedByUserId: string | null;
+  biddingClosedAt: string | null;
+  biddingClosedByUserId: string | null;
   cancelledAt: string | null;
   cancelledByUserId: string | null;
   cancelReason: string | null;
+  /** The papers that print now. */
+  papers: AdministrationRfqPaperKind[];
   availableActions: AdministrationAvailableActionDto[];
+}
+
+/** One line as the request asks a price for it. */
+export interface AdministrationRfqRequestPaperLineDto {
+  itemCode: string;
+  itemName: LocalizedString;
+  unitName: LocalizedString | null;
+  qty: number;
+  notes: string | null;
+}
+
+/**
+ * «طلب عروض أسعار», the paper one supplier is handed (phase-3 §8.2), as the RFQ stored it: a draft's
+ * is unnumbered, and one cancelled after its issue is marked with the day it ended and no reason.
+ * No price is on it.
+ */
+export interface AdministrationRfqRequestPaperDto {
+  kind: 'request';
+  number: string | null;
+  /** The Cairo date of the issue, YYYY-MM-DD; null on a draft. */
+  businessDate: string | null;
+  status: AdministrationRfqStatus;
+  branch: { code: string; name: LocalizedString };
+  subject: string | null;
+  responseDueAt: string | null;
+  cancelledAt: string | null;
+  /** Who signs this paper, in the order of its blocks. */
+  signatories: AdministrationSignatoryDto[];
+  supplier: AdministrationRfqSupplierDto;
+  notes: string | null;
+  lines: AdministrationRfqRequestPaperLineDto[];
 }

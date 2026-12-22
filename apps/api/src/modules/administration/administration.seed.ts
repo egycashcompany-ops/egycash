@@ -3,8 +3,8 @@
 //   1. its indexes, FIRST — a unique index is the only race guard for one-name-one-row, and the
 //      counter's upsert is safe only once `ux_counter_key` exists;
 //   2. its counters (OD-05 A): the item code's and the supplier code's, each raised to the highest
-//      code of its own already given, and this Cairo year's purchase-request series (OD-58 A,
-//      P2.2), raised to its highest number;
+//      code of its own already given, and this Cairo year's series of each numbered document, the
+//      purchase request's (OD-58 A, P2.2) and the RFQ's (P3.3), raised to its highest number;
 //   3. its file categories: the suppliers' papers (OD-11 A) and the requests' files (OD-76 A,
 //      P2.6), before any upload asks for either;
 //   4. its notification templates (P2 plan §11.1), before any act sends one — a send whose template
@@ -13,8 +13,8 @@
 //
 // It holds no state and refuses nothing: a build that failed is a line in the log, and the write
 // that needed it is refused by its repository's `ensureCollection`, which tries the build again.
-// The counter and category steps are the same: every create repeats its counter's before its
-// transaction, and the first upload ensures the category.
+// The counter and category steps are the same: every act that numbers a row repeats its counter's
+// before its transaction, and the first upload ensures the category.
 import { AdministrationTemplates } from '@ecms/contracts';
 import { logger } from '../../infrastructure/logging/logger';
 import { notificationTemplateService } from '../../platform/notifications';
@@ -27,6 +27,7 @@ import {
   ensurePurchaseRequestNumberCounter,
   ensureRequestAttachmentsCategory,
 } from './procurement/purchase-requests/index';
+import { ensureRfqNumberCounter } from './procurement/rfqs/index';
 import {
   ensureSupplierCodeCounter,
   ensureSupplierDocumentsCategory,
@@ -165,6 +166,11 @@ export const seedAdministration = async (): Promise<void> => {
       { module: 'administration', err },
       'the purchase-request number counter was not ensured',
     );
+  }
+  try {
+    await ensureRfqNumberCounter();
+  } catch (err) {
+    logger.warn({ module: 'administration', err }, 'the RFQ number counter was not ensured');
   }
   try {
     await ensureSupplierDocumentsCategory();

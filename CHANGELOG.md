@@ -11,6 +11,22 @@ its entry here in the same PR.
 
 ### Changed
 
+- **The National-ID OCR service runs numpy 2.3.5** (was 2.2.4; owner, 2026-12-15). Only
+  `spikes/national-id-ocr/requirements.txt` and the regenerated software-stack manifest change;
+  Railway rebuilds the OCR service from it. 2.3.5 is the newest numpy that installs: every paddlex
+  release declares `numpy<2.4`.
+  - **Readings are bit-identical.** Measured with the real PP-OCRv5 models on the 8 synthetic cards,
+    the old version against the new: every recognizer call (text, score and box), every field with
+    its confidence, and the verdicts. Time per card and memory are within run-to-run noise.
+  - **So is card cutting** (`/cut`, the newest NumPy-heavy code): the same answer on the 16 synthetic
+    card photos, and the same corners to the last bit on 240 made-up views matched against the real
+    design files, 148 found and 92 not.
+  - The OCR suite passes: 653 tests, 1 skipped (no IPv6 on the test machine).
+  - **PaddlePaddle stays 3.0.0.** The Pillow entry below implied numpy 2.3 should wait for a newer
+    PaddlePaddle. It need not: every release through 3.3.1 still calls the removed
+    `ndarray.tostring()`, in code only `@paddle.jit.to_static` reaches. A real read calls it 0 times.
+  - **Not covered:** real cards (synthetic only, by rule) and Railway's own CPU.
+
 - **HR: a status officers' group offers only what the chosen branches have** (owner, 2026-12-21).
   «كل حاجه تكون موجوده للفرع المختار بس ولو حطيت اكتر من فرع تظهر اللي موجوده فالافرع دي بس». In
   «مسؤولو المواقف», once branches are chosen, «الإدارات» and «الأقسام» offer only those branches'

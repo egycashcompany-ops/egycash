@@ -9252,6 +9252,20 @@ const en: Record<string, string> = {
   'fleet.drivers.licenseImage.deleteTitle': 'Delete the license image?',
   'fleet.drivers.licenseImage.deleteBody':
     'The scan is removed from the driver profile. The driver, the license number and its expiry date are untouched.',
+  // «يقدر يرفع صورة رخصه بس لسواق او يعدل تاريخ انتهاء الرخصه» (owner, 2026-12-22): what a branch
+  // user outside the full-edit branch may do on a driver — the licence date, and the image
+  // (upload or replace, never delete).
+  'fleet.drivers.licenseImage.replaceTitle': 'Replace the license image?',
+  'fleet.drivers.licenseImage.replaceBody':
+    'The new image «{{name}}» takes the place of the one on file. The earlier image stays in the file history.',
+  'fleet.drivers.licenseImage.replaceConfirm': 'Replace',
+  'fleet.drivers.licenseExpiry.edit': 'Edit the license expiry date',
+  'fleet.drivers.licenseExpiry.title': 'License expiry date',
+  'fleet.drivers.licenseExpiry.subtitle': 'Driver: {{name}}',
+  'fleet.drivers.licenseExpiry.window':
+    'A day from {{first}} to {{last}}, that is up to 20 years from today.',
+  'fleet.drivers.licenseExpiry.outOfWindow': 'Enter a day from {{first}} to {{last}}.',
+  'fleet.drivers.licenseExpiry.saved': 'License expiry date saved.',
   'fleet.drivers.specialization.cashTransport': 'Cash transport',
   'fleet.drivers.specialization.atm': 'ATM',
   'fleet.drivers.specialization.both': 'Both',
@@ -10253,6 +10267,9 @@ const en: Record<string, string> = {
   'fleet.settings.keys.fuelCardBalanceRed': 'Fuel-card balance — red below (EGP)',
   'fleet.settings.keys.defaultBranchNameHint':
     'Matched against live branch names (Arabic or English). The create form preselects it; a branch is still required.',
+  'fleet.settings.keys.fullEditBranchName': 'Branch that edits cars and drivers in full',
+  'fleet.settings.keys.fullEditBranchNameHint':
+    'Matched against live branch names (Arabic or English). A user whose grant covers this branch, or the whole company, edits cars and drivers in full. Any other branch user edits no car, and on a driver only the license expiry date and image. A name that matches no active branch exempts nobody. Only a holder of this screen for the whole company changes it.',
   'fleet.settings.keys.refuseExpiredLicence':
     'Refuse planning a driver or vehicle with an expired licence',
   'fleet.settings.keys.refuseExpiredLicenceHint':
@@ -12877,6 +12894,8 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.fleet.alarm.yellowKm': 'Yellow maintenance alarm (km remaining)',
   'systemAdmin.settings.keys.fleet.availability.useHrLeave':
     'Count HR leave in driver availability',
+  'systemAdmin.settings.keys.fleet.edit.fullEditBranchName':
+    'Branch that edits vehicles and drivers in full',
   'systemAdmin.settings.keys.fleet.fuel.price.diesel': 'Diesel price per litre (EGP)',
   'systemAdmin.settings.keys.fleet.fuel.price.petrol80': 'Petrol 80 price per litre (EGP)',
   'systemAdmin.settings.keys.fleet.fuel.price.petrol92': 'Petrol 92 price per litre (EGP)',
@@ -13001,6 +13020,8 @@ const en: Record<string, string> = {
     'A vehicle\'s maintenance alarm turns yellow when it has this many kilometres or fewer left before its next service. The maintenance interval itself is set for each vehicle type in Fleet Settings.',
   'systemAdmin.settings.descriptions.fleet.availability.useHrLeave':
     'When on, a driver on approved leave in Human Resources is unavailable for the roster on those days. When off, leave is ignored; unavailability recorded in Fleet still applies.',
+  'systemAdmin.settings.descriptions.fleet.edit.fullEditBranchName':
+    'The branch, by its Arabic or English name, whose users edit the Vehicles and Drivers screens in full; so does a user whose grant covers the whole company. Other branch users edit no vehicle, and on a driver only the license expiry date and image. If no active branch matches, only company-wide users edit.',
   'systemAdmin.settings.descriptions.fleet.fuel.price.diesel':
     'A diesel fuel receipt\'s litres are its amount divided by this price. Each receipt is priced when it is saved; 0 leaves its litres blank.',
   'systemAdmin.settings.descriptions.fleet.fuel.price.petrol80':
@@ -28989,6 +29010,18 @@ const ar: Record<string, string> = {
   'fleet.drivers.licenseImage.deleteTitle': 'حذف صورة الرخصة؟',
   'fleet.drivers.licenseImage.deleteBody':
     'تُزال الصورة من ملف السائق فقط. السائق ورقم الرخصة وتاريخ انتهائها لا تتأثر.',
+  // «يقدر يرفع صورة رخصه بس لسواق او يعدل تاريخ انتهاء الرخصه» (المالك، 2026-12-22).
+  'fleet.drivers.licenseImage.replaceTitle': 'استبدال صورة الرخصة؟',
+  'fleet.drivers.licenseImage.replaceBody':
+    'ستحلّ الصورة الجديدة «{{name}}» محلّ الصورة الحالية، وتبقى الصورة السابقة محفوظة في سجل الملف.',
+  'fleet.drivers.licenseImage.replaceConfirm': 'استبدال',
+  'fleet.drivers.licenseExpiry.edit': 'تعديل تاريخ انتهاء الرخصة',
+  'fleet.drivers.licenseExpiry.title': 'تاريخ انتهاء الرخصة',
+  'fleet.drivers.licenseExpiry.subtitle': 'السائق: {{name}}',
+  'fleet.drivers.licenseExpiry.window':
+    'يُقبل تاريخ من {{first}} حتى {{last}}، أي حتى 20 عامًا من اليوم.',
+  'fleet.drivers.licenseExpiry.outOfWindow': 'أدخل تاريخًا من {{first}} حتى {{last}}.',
+  'fleet.drivers.licenseExpiry.saved': 'تم حفظ تاريخ انتهاء الرخصة.',
   'fleet.drivers.specialization.cashTransport': 'نقل أموال',
   'fleet.drivers.specialization.atm': 'صراف آلي',
   'fleet.drivers.specialization.both': 'الاثنان',
@@ -29972,6 +30005,9 @@ const ar: Record<string, string> = {
   'fleet.settings.keys.fuelCardBalanceRed': 'الحد الأحمر لرصيد بطاقة الوقود (ج.م.)',
   'fleet.settings.keys.defaultBranchNameHint':
     'يُطابق أسماء الفروع الفعلية (عربي أو إنجليزي). نموذج الإضافة يختاره تلقائياً، والفرع مطلوب في كل الأحوال.',
+  'fleet.settings.keys.fullEditBranchName': 'الفرع الذي يعدّل السيارات والسائقين بالكامل',
+  'fleet.settings.keys.fullEditBranchNameHint':
+    'يُطابق أسماء الفروع الفعلية (عربي أو إنجليزي). من تشمل صلاحيته هذا الفرع أو الشركة كلها يعدّل السيارات والسائقين بالكامل، وأي مستخدم لفرع آخر لا يعدّل أي سيارة، ولا يعدّل في السائق إلا تاريخ انتهاء الرخصة وصورتها. والاسم الذي لا يطابق فرعًا نشطًا لا يستثني أحدًا. ولا يغيّره إلا من يملك صلاحية هذه الشاشة على مستوى الشركة كلها.',
   'fleet.settings.keys.refuseExpiredLicence': 'رفض تخطيط السائق أو السيارة برخصة منتهية',
   'fleet.settings.keys.refuseExpiredLicenceHint':
     'عند الإيقاف تكتفي شاشة تعيين السيارات بالتنبيه. قبل التفعيل راجِع قائمة «منهم رخصة منتهية» في شاشة تعيين السيارات وصحِّح التواريخ القديمة. الرخصة التي لا تاريخ لها لا تمنع التخطيط أبدًا.',
@@ -32538,6 +32574,8 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.keys.fleet.alarm.yellowKm': 'حد الإنذار الأصفر للصيانة (كم متبقية)',
   'systemAdmin.settings.keys.fleet.availability.useHrLeave':
     'احتساب إجازات الموارد البشرية في إتاحة السائقين',
+  'systemAdmin.settings.keys.fleet.edit.fullEditBranchName':
+    'الفرع الذي يعدّل السيارات والسائقين بالكامل',
   'systemAdmin.settings.keys.fleet.fuel.price.diesel': 'سعر لتر السولار (بالجنيه)',
   'systemAdmin.settings.keys.fleet.fuel.price.petrol80': 'سعر لتر بنزين 80 (بالجنيه)',
   'systemAdmin.settings.keys.fleet.fuel.price.petrol92': 'سعر لتر بنزين 92 (بالجنيه)',
@@ -32666,6 +32704,8 @@ const ar: Record<string, string> = {
     'يتحول إنذار الصيانة إلى اللون الأصفر عندما تبلغ المسافة المتبقية على الصيانة التالية للسيارة هذا العدد من الكيلومترات أو أقل. أما فترة الصيانة فتُحدَّد لكل نوع سيارة في إعدادات الحركة.',
   'systemAdmin.settings.descriptions.fleet.availability.useHrLeave':
     'عند التفعيل يُعدّ السائق الحاصل على إجازة معتمدة في الموارد البشرية غير متاح للتعيين خلال أيامها. وعند الإيقاف تُتجاهل الإجازات، ويظل عدم الإتاحة المسجَّل في الحركة نافذًا.',
+  'systemAdmin.settings.descriptions.fleet.edit.fullEditBranchName':
+    'الفرع، باسمه العربي أو الإنجليزي، الذي يعدّل مستخدموه شاشتي السيارات والسائقين بالكامل، وكذلك من تشمل صلاحيته الشركة كلها. أما مستخدمو الفروع الأخرى فلا يعدّلون أي سيارة، ولا يعدّلون في السائق إلا تاريخ انتهاء الرخصة وصورتها. وإذا لم يطابق الاسم فرعًا نشطًا فلا يعدّل إلا من تشمل صلاحيته الشركة كلها.',
   'systemAdmin.settings.descriptions.fleet.fuel.price.diesel':
     'يُحسب عدد اللترات في إيصال وقود السولار بقسمة مبلغ الإيصال على هذا السعر. يُسعَّر الإيصال بالقيمة السارية عند حفظه، والقيمة صفر تترك عدد اللترات فارغًا.',
   'systemAdmin.settings.descriptions.fleet.fuel.price.petrol80':

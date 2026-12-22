@@ -108,7 +108,9 @@ describe('the assembled page registry', () => {
     // 360: `fleetViolation.nameDriver` («تحديد سائق المخالفة المجهولة») — a button on the
     // violations page.
     // 361: `attendanceFingerprint.register`, with its page.
-    expect(permissions).toHaveLength(361);
+    // 363: `fleetDriver.editLicenseExpiry` and `fleetDriver.uploadLicenseImage` — the licence date
+    // and picture a branch user keeps current on the drivers page.
+    expect(permissions).toHaveLength(363);
   });
 
   /**
@@ -231,8 +233,12 @@ describe('the assembled page registry', () => {
    * `fleetViolation.nameDriver` adds ONE key and no page: naming the driver of an «مجهول» fine is
    * a power over the violations screen, routed to `fleet.violations` with the rest of
    * `fleetViolation.*`, so the unassigned count does not move.
+   *
+   * `fleetDriver.editLicenseExpiry` and `fleetDriver.uploadLicenseImage` add two keys and no page:
+   * each is a power over the drivers screen, routed to `fleet.drivers` with the rest of
+   * `fleetDriver.*`, so the unassigned count does not move.
    */
-  it('assigns 332 permissions to a page and leaves 29 deliberately unassigned', () => {
+  it('assigns 334 permissions to a page and leaves 29 deliberately unassigned', () => {
     const assigned = permissions.filter((p) => p.pageId !== null);
     // `hiringRequirement.manage` arrives WITH its page, so it lands here and the unassigned count
     // below does not move — the same shape as `insuranceJobTitle.manage` before it.
@@ -257,7 +263,8 @@ describe('the assembled page registry', () => {
     // 330: `applicant.importPast`, on the applicants page.
     // 331: `fleetViolation.nameDriver`, on the violations page its resource already belongs to.
     // 332: `attendanceFingerprint.register`, WITH its page.
-    expect(assigned).toHaveLength(332);
+    // 334: the two licence keys, on the drivers page their resource already belongs to.
+    expect(assigned).toHaveLength(334);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.

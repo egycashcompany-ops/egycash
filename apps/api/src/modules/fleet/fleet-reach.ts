@@ -115,6 +115,24 @@ export const fleetWriteBranchesAny = (ctx: AuthContext, keys: readonly string[])
   fleetReadBranchesAny(ctx, keys);
 
 /**
+ * Does the GRANT of `key` itself reach `branchId` — before the command bar narrows it? `'all'` does.
+ * The same rules as every reach here (a bare branch grant is the home branch, a department copy its
+ * whole branch, `own` / `section` no branch). It confines nothing: it answers whether a writer's
+ * grant covers the full-edit branch (`fleet-full-edit.ts`), whatever the top bar shows.
+ */
+export const fleetGrantReaches = (ctx: AuthContext, key: string, branchId: string): boolean => {
+  const branches = grantBranches(ctx, key);
+  return branches === 'all' || branches.includes(branchId);
+};
+
+/** Both reaches at once: the branches in `a` AND in `b` (`'all'` is no limit). */
+export const fleetBranchesBoth = (a: FleetBranches, b: FleetBranches): FleetBranches => {
+  if (a === 'all') return b;
+  if (b === 'all') return a;
+  return a.filter((id) => b.includes(id));
+};
+
+/**
  * The two grants the shared odometer answers open on — the odometer's and the workshop's: the alarm
  * projection, the latest readings and the chain's bracket are each mounted behind both.
  */

@@ -527,12 +527,14 @@ describe('the registry table renders the frozen column order', () => {
     // served. The comment that used to sit there asserted the opposite, which is how it survived.
     const cell = readFileSync(join(HERE, 'components/VehicleLicenseImage.tsx'), 'utf8');
     const code = cell.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    // Both ask the server's full-edit answer (owner, 2026-12-22), not the bare key.
+    expect(code, 'the permission is the full writer').toMatch(
+      /fullWriter = fullEdit\('fleetVehicle.edit'\) === true;/,
+    );
     expect(code, 'upload still respects the status').toMatch(
-      /mayUpload = can\('fleetVehicle.edit'\) && vehicle.status !== 'disposed'/,
+      /mayUpload = fullWriter && vehicle.status !== 'disposed'/,
     );
-    expect(code, 'delete asks only about the permission').toMatch(
-      /mayDelete = can\('fleetVehicle.edit'\);/,
-    );
+    expect(code, 'delete asks only about the permission').toMatch(/mayDelete = fullWriter;/);
     expect(code, 'and the two are no longer one flag').not.toContain('const mayEdit =');
 
     const html = withRows([

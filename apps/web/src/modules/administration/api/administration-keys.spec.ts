@@ -124,6 +124,7 @@ describe('the module’s query keys', () => {
       warehouses: ['administration', 'warehouses'],
       suppliers: ['administration', 'suppliers'],
       purchaseRequests: ['administration', 'purchaseRequests'],
+      rfqs: ['administration', 'rfqs'],
     });
   });
 });

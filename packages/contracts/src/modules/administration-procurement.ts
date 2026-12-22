@@ -1,6 +1,7 @@
 // Administrative Affairs — procurement (docs/12-planning/administration-module-design.md §2.3.6,
 // §11.2–§11.5, §19.4): the supplier register, P1b.1, and the purchase request from P2.2
-// (docs/12-planning/administration-module-phase-2.md §5). Quotations and orders join here later.
+// (docs/12-planning/administration-module-phase-2.md §5), the request for quotation from P3.2
+// (docs/12-planning/administration-module-phase-3.md §5). Quotations and orders join here later.
 //
 // The register is the module's own (OD-01 C, ADR-040): IT's vendors and Fleet's workshops stay
 // where they are, and a later platform seam may read this one. The fields are OD-11 A's — identity,
@@ -12,7 +13,13 @@
 // service folds `name.ar`, §2.1), and every write schema is strict, so a stray key is refused
 // rather than dropped.
 import { z } from 'zod';
-import { integer, utf16Max, zod3CoercedNumber, zod3Number } from '../common/zod-compat.js';
+import {
+  integer,
+  utf16Max,
+  zod3CoercedNumber,
+  zod3Datetime,
+  zod3Number,
+} from '../common/zod-compat.js';
 import {
   PaginationQuerySchema,
   booleanQuery,
@@ -435,10 +442,16 @@ export type AdministrationPurchaseRequestDecisionProblem =
  * Why a cancel is refused although its caller may cancel (`ADMINISTRATION_TRANSITION_BLOCKED`'s
  * detail `code` on a cancel, phase-2 §7.4): 'approvalSteps' with 'decided' (the requester's own
  * withdrawal once the current round has its first entry — a holder of the cancel key may still end
- * it), or 'lines.<i>.orderedQty' with 'ordered' (something on the line is ordered, so only its
- * remainder may go — from P4, when a line can first be ordered).
+ * it), 'lines.<i>.orderedQty' with 'ordered' (something on the line is ordered, so only its
+ * remainder may go — from P4, when a line can first be ordered), or 'rfqs.<rfqId>' with 'cited' (an
+ * RFQ in `RFQ_HOLDS_PR` cites the request, OD-28.3; phase-3 §7.8), one per RFQ, its `message` the
+ * RFQ's number, or `draft` for one that has none.
  */
-export const ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS = ['decided', 'ordered'] as const;
+export const ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS = [
+  'decided',
+  'ordered',
+  'cited',
+] as const;
 export type AdministrationPurchaseRequestCancelProblem =
   (typeof ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS)[number];
 
@@ -743,6 +756,19 @@ export interface AdministrationPurchaseRequestLineDto {
   stockTracked: boolean | null;
 }
 
+/**
+ * An RFQ that cites the line (phase-3 §7.7): a hint, which blocks nothing — citing a line claims
+ * none of it.
+ */
+export interface AdministrationPurchaseRequestLineRfqDto {
+  rfqId: string;
+  /** Null until the RFQ is issued. */
+  number: string | null;
+  status: AdministrationRfqStatus;
+  /** Whether the RFQ's award chose an offer for this line; false before an award. */
+  awarded: boolean;
+}
+
 /** One line of the queue (phase-3 §7.7): the item as the request's snapshot names it, and what is left. */
 export interface AdministrationPurchaseRequestSourceableLineDto extends Pick<
   AdministrationPurchaseRequestLineDto,
@@ -750,6 +776,8 @@ export interface AdministrationPurchaseRequestSourceableLineDto extends Pick<
 > {
   /** What is still to buy: asked for, less what approvers cut and what is ordered. Above 0. */
   sourceableQty: number;
+  /** The RFQs in `RFQ_CITES_LINES` that cite the line, oldest first (P3.2). */
+  rfqs: AdministrationPurchaseRequestLineRfqDto[];
 }
 
 /**
@@ -891,4 +919,238 @@ export interface AdministrationPurchaseRequestAttachmentDto {
    * may not open the request's files.
    */
   scanStatus: ScanStatus | null;
+}
+
+// ── Requests for quotation — «طلبات عروض الأسعار» (P3; design §2.5, §5.5) ───
+//
+// The buyer combines lines of approved purchase requests, from any department and branch, into one
+// request sent to several suppliers (OD-25 A). An RFQ belongs to the branch of whoever drafts it
+// (OD-22 A; design §7.5), never a body field; it is numbered at its issue (P3.3), never deleted,
+// and its status is the server's. A line names its sources and nothing else: its item, its unit and
+// its quantity are the server's, read from the lines it cites.
+
+/** The five statuses of design §5.5, in its order. */
+export const ADMINISTRATION_RFQ_STATUSES = [
+  'draft',
+  'issued',
+  'evaluating',
+  'awarded',
+  'cancelled',
+] as const;
+export type AdministrationRfqStatus = (typeof ADMINISTRATION_RFQ_STATUSES)[number];
+
+/** A guard set over the RFQ's statuses (design §5.14; phase-3 §7.4), each status classified. */
+export type AdministrationRfqGuardSet = Readonly<Record<AdministrationRfqStatus, boolean>>;
+
+/** Whose content may still change: the draft alone, which its repository's every edit requires. */
+export const RFQ_CONTENT_EDITABLE: AdministrationRfqGuardSet = {
+  draft: true,
+  issued: false,
+  evaluating: false,
+  awarded: false,
+  cancelled: false,
+};
+
+/** Which RFQs the queue shows beside a line they cite, and which lock their items' units. */
+export const RFQ_CITES_LINES: AdministrationRfqGuardSet = {
+  draft: true,
+  issued: true,
+  evaluating: true,
+  awarded: true,
+  cancelled: false,
+};
+
+/**
+ * Which RFQs refuse the cancel of a purchase request they cite (OD-28.3). An awarded one no longer
+ * does: a department whose need is gone is released once the award leaves its line unselected.
+ */
+export const RFQ_HOLDS_PR: AdministrationRfqGuardSet = {
+  draft: true,
+  issued: true,
+  evaluating: true,
+  awarded: false,
+  cancelled: false,
+};
+
+/** The acts an RFQ's record may offer (phase-3 §4.4): each joins with the slice that ships it. */
+export const ADMINISTRATION_RFQ_ACTIONS = ['edit', 'cancel'] as const;
+export type AdministrationRfqAction = (typeof ADMINISTRATION_RFQ_ACTIONS)[number];
+
+/** Why a listed act is not enabled: the act's key does not reach the RFQ's branch. */
+export const ADMINISTRATION_RFQ_ACTION_REASONS = ['outOfReach'] as const;
+export type AdministrationRfqActionReason = (typeof ADMINISTRATION_RFQ_ACTION_REASONS)[number];
+
+/**
+ * Why an RFQ's lines are refused as sent (`ADMINISTRATION_TRANSITION_BLOCKED`'s detail `code` on a
+ * create or a draft's edit, phase-3 §4.4): 'lines.<i>.sources.<j>' with 'notSourceable' (no such
+ * line within the caller's reach, or its request is not approved) or 'duplicateSource' (the RFQ
+ * already cites that line); 'lines.<i>.sources.<j>.qty' with 'qtyTooLarge' (more than is still to
+ * buy); or 'lines.<i>.sources' with 'mixedItems' (the line's sources name different items).
+ */
+export const ADMINISTRATION_RFQ_SOURCE_PROBLEMS = [
+  'notSourceable',
+  'qtyTooLarge',
+  'duplicateSource',
+  'mixedItems',
+] as const;
+export type AdministrationRfqSourceProblem = (typeof ADMINISTRATION_RFQ_SOURCE_PROBLEMS)[number];
+
+/** The most suppliers one RFQ invites (phase-3 §5). */
+export const ADMINISTRATION_RFQ_MAX_SUPPLIERS = 20;
+
+/** The most purchase-request lines one RFQ cites, over all its lines (phase-3 §5). */
+export const ADMINISTRATION_RFQ_MAX_SOURCES = 100;
+
+/** One source: a line of a purchase request, and how much of it this RFQ asks prices for. */
+export const AdministrationRfqSourceSchema = z
+  .object({ purchaseRequestId: objectId(), prLineId: objectId(), qty: requestQty })
+  .strict();
+export type AdministrationRfqSource = z.infer<typeof AdministrationRfqSourceSchema>;
+
+/** No item, unit or quantity on a line: each is the server's, from the sources it names. */
+export const AdministrationRfqLineSchema = z
+  .object({ sources: z.array(AdministrationRfqSourceSchema).min(1), notes: requestText.optional() })
+  .strict();
+export type AdministrationRfqLine = z.infer<typeof AdministrationRfqLineSchema>;
+
+const rfqSubject = z.string().trim().min(1).check(utf16Max(200));
+/**
+ * An ISO instant, its offset a real one: `zod3Datetime` takes any four digits there, as zod 3 did,
+ * and a time at `+24:00` names no instant to store.
+ */
+const rfqInstant = z
+  .string()
+  .check(zod3Datetime({ offset: true }))
+  .refine((value) => !Number.isNaN(Date.parse(value)), { message: 'must name a real instant' });
+const rfqLines = z
+  .array(AdministrationRfqLineSchema)
+  .max(ADMINISTRATION_MAX_DOCUMENT_LINES)
+  .superRefine((lines, ctx) => {
+    const cited = lines.reduce((sum, line) => sum + line.sources.length, 0);
+    if (cited <= ADMINISTRATION_RFQ_MAX_SOURCES) return;
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `an RFQ cites at most ${String(ADMINISTRATION_RFQ_MAX_SOURCES)} purchase-request lines`,
+    });
+  });
+
+/**
+ * A draft starts from chosen lines (phase-3 §9.2). No branch (the creator's own, design §7.5), no
+ * number or status (the server's), and no supplier or response time, which its edit gives. A draft
+ * may hold no line yet: the issue requires one.
+ */
+export const CreateAdministrationRfqSchema = z
+  .object({ subject: rfqSubject.optional(), notes: requestText.optional(), lines: rfqLines })
+  .strict();
+export type CreateAdministrationRfq = z.infer<typeof CreateAdministrationRfqSchema>;
+
+/**
+ * A draft's edit: a field left out is kept, `null` clears one, and `supplierIds` or `lines` replaces
+ * its whole list, the lines under new ids. An invited supplier is named once.
+ */
+export const UpdateAdministrationRfqSchema = z
+  .object({
+    subject: rfqSubject.nullable().optional(),
+    notes: requestText.nullable().optional(),
+    responseDueAt: rfqInstant.nullable().optional(),
+    supplierIds: z
+      .array(objectId())
+      .max(ADMINISTRATION_RFQ_MAX_SUPPLIERS)
+      .superRefine((ids, ctx) => {
+        ids.forEach((id, index) => {
+          if (ids.findIndex((other) => other.toLowerCase() === id.toLowerCase()) === index) return;
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [index],
+            message: 'a supplier is invited once',
+          });
+        });
+      })
+      .optional(),
+    lines: rfqLines.optional(),
+    version: zod3Number().check(integer()).min(0),
+  })
+  .strict();
+export type UpdateAdministrationRfq = z.infer<typeof UpdateAdministrationRfqSchema>;
+
+/** A cancel: the version it was read at and, once the RFQ is issued (P3.3), the reason it needs. */
+export const CancelAdministrationRfqSchema = z
+  .object({ version: zod3Number().check(integer()).min(0), reason: reason.optional() })
+  .strict();
+export type CancelAdministrationRfq = z.infer<typeof CancelAdministrationRfqSchema>;
+
+/**
+ * The register's query (phase-3 §4.1), newest first: `status` is a comma list, and `search` is the
+ * start of a number or any part of the subject, without regard to case.
+ */
+export const ListAdministrationRfqsQuerySchema = PaginationQuerySchema.pick({
+  page: true,
+  pageSize: true,
+})
+  .extend({
+    status: listQuery(z.enum(ADMINISTRATION_RFQ_STATUSES)),
+    search: z.string().trim().check(utf16Max(200)).optional(),
+  })
+  .strict();
+export type ListAdministrationRfqsQuery = z.infer<typeof ListAdministrationRfqsQuerySchema>;
+
+/** A register row (phase-3 §6.6), named by the RFQ's own snapshots. */
+export interface AdministrationRfqDto {
+  id: string;
+  /** «RFQ-2026-000001» from the issue; null on a draft, and on one cancelled as a draft. */
+  number: string | null;
+  status: AdministrationRfqStatus;
+  subject: string | null;
+  /** The buyer's branch, which the RFQ belongs to. */
+  branchId: string;
+  branchName: LocalizedString;
+  /** The instant offers are due by, or null. */
+  responseDueAt: string | null;
+  lineCount: number;
+  supplierCount: number;
+  createdAt: string;
+  issuedAt: string | null;
+  version: number;
+}
+
+/** Where a line's quantity came from: one purchase-request line, and its part. */
+export interface AdministrationRfqSourceDto {
+  purchaseRequestId: string;
+  /** Kept as the source was cited; every request that may be cited holds one. */
+  purchaseRequestNumber: string | null;
+  prLineId: string;
+  qty: number;
+}
+
+export interface AdministrationRfqLineDto {
+  lineId: string;
+  itemId: string;
+  itemCode: string;
+  itemName: LocalizedString;
+  unitId: string;
+  unitName: LocalizedString | null;
+  /** The item's kind as the line copied it (design §2.1, `ItemSnap`). */
+  stockTracked: boolean;
+  /** The sum of its sources'. */
+  qty: number;
+  notes: string | null;
+  sources: AdministrationRfqSourceDto[];
+}
+
+export interface AdministrationRfqSupplierDto {
+  supplierId: string;
+  code: string;
+  name: LocalizedString;
+}
+
+/** The record (phase-3 §6.6). What the issue, the quotations and the award add joins with them. */
+export interface AdministrationRfqDetailDto extends AdministrationRfqDto {
+  notes: string | null;
+  lines: AdministrationRfqLineDto[];
+  invitedSuppliers: AdministrationRfqSupplierDto[];
+  createdByUserId: string | null;
+  cancelledAt: string | null;
+  cancelledByUserId: string | null;
+  cancelReason: string | null;
+  availableActions: AdministrationAvailableActionDto[];
 }

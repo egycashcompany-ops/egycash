@@ -20,6 +20,10 @@
 // repository over three fields — the branch, the department copy and the requester (§7.1) — with
 // one override: a `section` grant reads as `own`, since a request carries no section and the base
 // would answer that grant with the whole organization (§7.3, RK-15).
+//
+// A branch's documents (the RFQ, P3.2) are read with the warehouses' fail-closed rule: no
+// department and no owner of their own, so a department grant reads its branch's and `own` nothing
+// (P3 plan §6.7).
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,7 +34,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 /**
  * §7.1, one row per repository as each slice ships it. `master`, options `{}`: read whole;
  * `branch`, options `{ branchField: 'branchId' }`: a branch record, read fail-closed (§7.2);
- * `document`: a document of a department copy, read over its branch, its copy and its requester.
+ * `document`: a document of a department copy, read over its branch, its copy and its requester;
+ * `branchDocument`: a document of a branch alone, read fail-closed as a branch record is (§7.2).
  */
 const REPOSITORIES = [
   {
@@ -68,6 +73,13 @@ const REPOSITORIES = [
     kind: 'document',
     options:
       "{ branchField: 'branchId', departmentField: 'departmentId', ownerUserField: 'requesterUserId', }",
+  },
+  {
+    file: 'procurement/rfqs/rfq.repository.ts',
+    collection: 'administration_rfqs',
+    model: 'AdministrationRfqModel',
+    kind: 'branchDocument',
+    options: "{ branchField: 'branchId' }",
   },
   {
     file: 'warehouses/warehouses/warehouse.repository.ts',
@@ -270,6 +282,60 @@ describe('documents of a department copy (§7.1, §7.3; P2.2)', () => {
     expect(body).not.toMatch(
       /set\.(branchId|departmentId|requesterUserId)|branchId: new|departmentId: new Types/,
     );
+  });
+});
+
+describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
+  const documents = REPOSITORIES.filter((row) => row.kind === 'branchDocument');
+
+  it('there is one so far — the RFQ, which stores no department', () => {
+    expect(documents.map((row) => row.collection)).toEqual(['administration_rfqs']);
+    for (const row of documents) {
+      expect(read(row.file.replace('.repository.ts', '.model.ts'))).not.toContain('departmentId:');
+    }
+  });
+
+  it.each(documents)('$file answers every scoped read with the shared fail-closed rule', (row) => {
+    const source = read(row.file);
+    expect(source).toContain('protected override scopeFilter(');
+    expect(source).toContain('return branchScopeMatch(selector)');
+    expect(source).toContain(
+      "import { branchScopeMatch } from '../../../../shared/base/branch-scope';",
+    );
+    for (const option of ['departmentField', 'sectionField', 'ownerUserField', 'hasAssignees']) {
+      expect(source, option).not.toContain(option);
+    }
+  });
+
+  it.each(documents)(
+    '$file is loaded under the act’s own key, and written within its reach',
+    (row) => {
+      const service = read(row.file.replace('.repository.ts', '.service.ts'));
+      expect(service).not.toContain('widestScopeSelector');
+      // Every load names a selector: the reads' under `.view`, the draft's acts' under `.edit`.
+      const loads = [...service.matchAll(/repository\.findById\(([^;]*)\);/g)].map((m) => m[1]);
+      expect(loads).toEqual(['id, scopeSelector(ctx, VIEW)', 'id, scope']);
+      expect(service).toMatch(
+        /const scope = scopeSelector\(ctx, EDIT\);\s*const before = await repository\.findById\(id, scope\);/,
+      );
+      expect(service).toContain('scope: scopeSelector(ctx, VIEW),');
+      // Every write asks the key's reach over the branch, and carries its version and its scope.
+      expect(service).toContain('if (!keyReachesBranch(ctx, CREATE, branchId)) {');
+      expect(service).toContain('if (!keyReachesBranch(ctx, EDIT, String(before.branchId))) {');
+      const writes = [...service.matchAll(/repository\.updateById\([\s\S]*?\);/g)].map((m) => m[0]);
+      expect(writes.length).toBeGreaterThan(0);
+      for (const write of writes) expect(write).toMatch(/version: input\.version,\s*scope\b/);
+      // The create files under the top bar's choice, or not at all.
+      expect(service).toContain(
+        "narrowToBranch(scopeSelector(ctx, CREATE), branchId, 'branchId');",
+      );
+    },
+  );
+
+  it.each(documents)('$file writes its branch once, at the create', (row) => {
+    const service = read(row.file.replace('.repository.ts', '.service.ts'));
+    expect(service.match(/branchId: new Types\.ObjectId\(/g)).toHaveLength(1);
+    expect(service).not.toMatch(/set\.branchId/);
   });
 });
 

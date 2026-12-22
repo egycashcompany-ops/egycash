@@ -3,8 +3,9 @@
 // so a write invalidates exactly its own subtree. The realtime rows repeat the prefixes as literals
 // (`platform/realtime/invalidation-registry.ts` imports nothing): `catalogs` and `items` for the two
 // catalog topics, `items` for the item topic, `warehouses` for the warehouse topic, `suppliers` for
-// the supplier topic and the item-category topic (a supplier row names its categories), and
-// `purchaseRequests` for the purchase-request topic (P2.W1).
+// the supplier topic and the item-category topic (a supplier row names its categories),
+// `purchaseRequests` for the purchase-request topic (P2.W1), and `rfqs` for the RFQ topic and the
+// supplier topic (P3.2) — the RFQ topic reaches `purchaseRequests` too, for the queue's hints.
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
 export const ADMINISTRATION_MODULE = 'administration';
@@ -24,6 +25,8 @@ export const administrationKeys = {
    * and the register's grouped counts (P2.W2).
    */
   purchaseRequests: featureKey(ADMINISTRATION_MODULE, 'purchaseRequests'),
+  /** The RFQ register and each RFQ's record (P3.2); their screens join with P3.W1. */
+  rfqs: featureKey(ADMINISTRATION_MODULE, 'rfqs'),
 } as const;
 
 /** One page of a catalogs tab — `kind` keeps the two tabs apart. */

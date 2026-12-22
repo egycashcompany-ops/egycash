@@ -14,7 +14,9 @@
 // and the awaiting-decision list, three routes on the same router; P2.5: the cancel's key and its
 // route, and the key in the procurement manager's bundle;
 // P2.7: the module's first scheduled task, the purchase requests' daily sweep
-// `administration.purchaseRequestApprovals`, and the register's summary route.
+// `administration.purchaseRequestApprovals`, and the register's summary route; P3.2: the RFQs' three
+// keys and page, their router and collection, their topic, the keys four bundles gain (P3 plan §9),
+// and what the RFQ registers with the items and the purchase requests as its index loads.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +40,7 @@ import { getApprovalRequestType, listApprovalRequestTypes } from '../../platform
 const HERE = dirname(fileURLToPath(import.meta.url));
 const read = (relative: string): string => readFileSync(join(HERE, relative), 'utf8');
 
-describe('administration module manifest (Administrative Affairs, P2.2)', () => {
+describe('administration module manifest (Administrative Affairs)', () => {
   it('passes kernel manifest validation', () => {
     expect(() => {
       validateManifest(administrationModule);
@@ -62,6 +64,9 @@ describe('administration module manifest (Administrative Affairs, P2.2)', () => 
       'administrationPurchaseRequest.create',
       'administrationPurchaseRequest.edit',
       'administrationPurchaseRequest.view',
+      'administrationRfq.create',
+      'administrationRfq.edit',
+      'administrationRfq.view',
       'administrationSupplier.create',
       'administrationSupplier.edit',
       'administrationSupplier.view',
@@ -70,21 +75,23 @@ describe('administration module manifest (Administrative Affairs, P2.2)', () => 
       'administrationWarehouse.view',
     ]);
     // §6.3's order: the warehouses first (10), then the items (20), the catalogs (30), the
-    // suppliers (40) and the purchase requests (50).
+    // suppliers (40), the purchase requests (50) and the RFQs (60, P3.2).
     expect(administrationPages.map((p) => p.id)).toEqual([
       'administration.warehouses',
       'administration.items',
       'administration.catalogs',
       'administration.suppliers',
       'administration.purchase-requests',
+      'administration.rfqs',
     ]);
-    expect(administrationPages.map((p) => p.sortOrder)).toEqual([10, 20, 30, 40, 50]);
+    expect(administrationPages.map((p) => p.sortOrder)).toEqual([10, 20, 30, 40, 50, 60]);
     expect(administrationModule.routes.map((r) => r.prefix).sort()).toEqual([
       '/administration/catalog-items',
       '/administration/item-categories',
       '/administration/items',
       '/administration/people',
       '/administration/purchase-requests',
+      '/administration/rfqs',
       '/administration/suppliers',
       '/administration/warehouses',
     ]);
@@ -94,6 +101,7 @@ describe('administration module manifest (Administrative Affairs, P2.2)', () => 
       'administration_item_categories',
       'administration_items',
       'administration_purchase_requests',
+      'administration_rfqs',
       'administration_suppliers',
       'administration_warehouses',
     ]);
@@ -196,6 +204,36 @@ describe('administration module manifest (Administrative Affairs, P2.2)', () => 
     });
   });
 
+  it('names the RFQ keys and page as P3 plan §9.1 does, after the purchase requests', () => {
+    expect(administrationPages.find((p) => p.id === 'administration.rfqs')).toEqual({
+      id: 'administration.rfqs',
+      moduleId: 'administration',
+      name: { en: 'Requests for quotation', ar: 'طلبات عروض الأسعار' },
+      route: '/administration/rfqs',
+      sortOrder: 60,
+    });
+    expect(
+      Object.fromEntries(
+        administrationPermissions
+          .filter((p) => p.resource === 'administrationRfq')
+          .map((p) => [p.key, p.name]),
+      ),
+    ).toEqual({
+      'administrationRfq.view': {
+        en: 'View Requests for quotation',
+        ar: 'عرض طلبات عروض الأسعار',
+      },
+      'administrationRfq.create': {
+        en: 'Create Requests for quotation',
+        ar: 'إنشاء طلبات عروض الأسعار',
+      },
+      'administrationRfq.edit': {
+        en: 'Edit Requests for quotation',
+        ar: 'تعديل طلبات عروض الأسعار',
+      },
+    });
+  });
+
   it('is named as the owner names the department (OD-62 A) — never plain “Administration”', () => {
     // The navigation seed finds a category by its English name, and «إدارة النظام» already owns
     // "Administration" (design §19.5).
@@ -270,6 +308,9 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationWarehouse.view',
       'administrationSupplier.view',
       'administrationPurchaseRequest.view',
+      'administrationRfq.view',
+      'administrationRfq.create',
+      'administrationRfq.edit',
     ]);
     expect(bundle('administration-master-data')?.permissionKeys).toEqual([
       'administrationWarehouse.view',
@@ -299,6 +340,9 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationWarehouse.view',
       'administrationSupplier.view',
       'administrationPurchaseRequest.view',
+      'administrationRfq.view',
+      'administrationRfq.create',
+      'administrationRfq.edit',
       'administrationPurchaseRequest.cancel',
     ]);
     expect(
@@ -327,6 +371,27 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administration-affairs-manager',
       'administration-auditor',
     ]);
+  });
+
+  it('writes an RFQ in the two procurement bundles alone, and reads one in the Affairs manager’s and the auditor’s too (P3 plan §9.3)', () => {
+    const holders = (key: string) =>
+      ADMINISTRATION_ROLE_BUNDLES.filter((b) => b.permissionKeys.includes(key)).map((b) => b.key);
+    const procurement = [
+      'administration-procurement-officer',
+      'administration-procurement-manager',
+    ];
+    expect(holders('administrationRfq.create')).toEqual(procurement);
+    expect(holders('administrationRfq.edit')).toEqual(procurement);
+    expect(holders('administrationRfq.view')).toEqual([
+      ...procurement,
+      'administration-affairs-manager',
+      'administration-auditor',
+    ]);
+    // A source named anew is read under the purchase request's own `.view` (P3 plan §7.7), so a
+    // bundle that drafts an RFQ holds it.
+    for (const key of procurement) {
+      expect(bundle(key)?.permissionKeys, key).toContain('administrationPurchaseRequest.view');
+    }
   });
 
   it('gives the warehouse writes to the master-data administrator alone (§6.5)', () => {
@@ -431,6 +496,10 @@ describe('the realtime topics (§19.6)', () => {
     });
   });
 
+  it('classifies RFQs on their view key — a branch record, signalled with its branch (P3.2)', () => {
+    expect(REALTIME_TOPICS['administration.rfq']).toEqual({ permission: 'administrationRfq.view' });
+  });
+
   it('names no other topic of this module yet', () => {
     expect(
       Object.keys(REALTIME_TOPICS)
@@ -441,6 +510,7 @@ describe('the realtime topics (§19.6)', () => {
       'administration.item',
       'administration.itemCategory',
       'administration.purchaseRequest',
+      'administration.rfq',
       'administration.supplier',
       'administration.warehouse',
     ]);
@@ -586,6 +656,46 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
     expect(read('procurement/purchase-requests/purchase-request-item-lock.ts')).toMatch(
       /registerItemReferenceChecker\(async \(itemId\) =>\s*\(await repository\.namesItem\(itemId\)\) \? 'purchaseRequestLine' : null,/,
     );
+  });
+});
+
+describe('the RFQ routes (P3 plan §4.1)', () => {
+  const source = read('procurement/rfqs/rfq.routes.ts');
+  const routes = [
+    ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
+  ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
+
+  it('serves P3.2’s five, each under its one key and its schema, and no delete', () => {
+    expect(
+      routes.map((r) =>
+        [
+          r.method.toUpperCase(),
+          r.path,
+          /authorize\('([^']+)'\)/.exec(r.body)?.[1] ?? '',
+          /(?:body|query): (\w+)/.exec(r.body)?.[1] ?? '',
+        ].join(' '),
+      ),
+    ).toEqual([
+      'GET / administrationRfq.view ListAdministrationRfqsQuerySchema',
+      'GET /:id administrationRfq.view ',
+      'POST / administrationRfq.create CreateAdministrationRfqSchema',
+      'PATCH /:id administrationRfq.edit UpdateAdministrationRfqSchema',
+      'POST /:id/cancel administrationRfq.edit CancelAdministrationRfqSchema',
+    ]);
+    for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
+    for (const route of routes.filter((r) => r.path.includes(':'))) {
+      expect(route.body, route.path).toContain('params: IdParamSchema');
+    }
+  });
+
+  it('registers its line lock with the items and its citations with the purchase requests as its index loads', () => {
+    const index = read('procurement/rfqs/index.ts');
+    expect(index).toContain("import './rfq-item-lock';");
+    expect(index).toContain("import './rfq-citations';");
+    expect(read('procurement/rfqs/rfq-item-lock.ts')).toMatch(
+      /registerItemReferenceChecker\(async \(itemId\) =>\s*\(await repository\.namesItem\(itemId\)\) \? 'rfqLine' : null,/,
+    );
+    expect(read('procurement/rfqs/rfq-citations.ts')).toContain('registerRfqCitationReader(async');
   });
 });
 

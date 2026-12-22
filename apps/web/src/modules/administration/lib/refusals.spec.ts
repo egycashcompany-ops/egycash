@@ -19,12 +19,16 @@ import {
   requestRefusalWords,
 } from './refusals';
 
-const refused = (code: string, details: { field?: string; code: string }[], status = 422) =>
+const refused = (
+  code: string,
+  details: { field?: string; code: string; message?: string }[],
+  status = 422,
+) =>
   new ApiError(
     code,
     'server english',
     status,
-    details.map((detail) => ({ ...detail, message: 'server english' })),
+    details.map((detail) => ({ message: 'server english', ...detail })),
   );
 
 describe('a refusal lands on the box it names', () => {
@@ -325,6 +329,45 @@ describe('a purchase request’s refusal, each detail in its place', () => {
         ]),
       ),
     ).toEqual([{ key: 'administration.purchaseRequests.reasons.decided', place: null }]);
+  });
+
+  it('names each RFQ that still holds the request, by its number or as a draft (P3.2)', () => {
+    const rfq = (n: number) => `rfqs.${String(n).padStart(24, '0')}`;
+    const cited = refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [
+      { field: rfq(1), code: 'cited', message: 'RFQ-2026-000004' },
+      { field: rfq(2), code: 'cited', message: 'draft' },
+      { field: rfq(3), code: 'cited', message: 'draft' },
+    ]);
+    expect(requestRefusalWords(cited)).toEqual([
+      { key: `${R}.cited`, place: null, params: { number: 'RFQ-2026-000004' } },
+      { key: `${R}.citedDrafts.one`, place: null },
+      { key: `${R}.citedDrafts.one`, place: null },
+    ]);
+    // The cancel's dialog draws no box for it: the alert says each number, then the drafts in one
+    // sentence that counts them — cancelling one of two must not bring the same words back.
+    const alert = requestRefusalAlert(cited, 'ar', t);
+    expect(alert).toBe(
+      `${t(`${R}.cited`, { number: 'RFQ-2026-000004' })} ${t(`${R}.citedDrafts.two`)}`,
+    );
+    const drafts = (count: number, locale: 'ar' | 'en'): string =>
+      requestRefusalAlert(
+        refused(
+          ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+          Array.from({ length: count }, (_, i) => ({
+            field: rfq(i + 1),
+            code: 'cited',
+            message: 'draft',
+          })),
+        ),
+        locale,
+        (key, params) => translate(locale, key, params),
+      );
+    expect(drafts(1, 'en')).toContain('is on a draft request for quotation');
+    expect(drafts(3, 'en')).toContain('is on 3 draft requests for quotation');
+    expect(drafts(3, 'ar')).toContain('3 مسودات');
+    expect(drafts(3, 'ar')).not.toContain('{{');
+    expect(alert).toContain('RFQ-2026-000004');
+    expect(alert).not.toContain('{{');
   });
 
   it('leaves the code’s own sentence to a detail it does not word — a status, a pair, a blank reason', () => {

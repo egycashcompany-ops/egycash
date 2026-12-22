@@ -294,6 +294,29 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»): requests for quotation, as drafts.** This is P3.2 of
+  Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. No
+  screen reads it yet (P3.W1), and no request for quotation can be sent before P3.3.
+  - Under `/administration/rfqs`: a register (by status, by the start of a number or any part of the
+    subject, newest first), the record, and a draft's create, edit and cancel. A draft is made from
+    chosen lines of approved purchase requests, of any department and branch, and belongs to the
+    branch its creator works in. The item, its unit and the quantity come from the lines it names.
+  - A draft is refused, every fault at once, when it names a line outside the caller's reach or not
+    approved, more than is still to buy, one line twice, or two items in one line; and when it names
+    a retired item or supplier. Citing a line reserves none of it.
+  - Three keys on the new page «طلبات عروض الأسعار»: `administrationRfq.view`, `.create` and `.edit`.
+    The procurement officer's and manager's ready-made roles gain all three, and the Administrative
+    Affairs manager's and the auditor's gain `.view`. Whoever holds one of these roles has the new
+    keys from the first start.
+  - The awaiting-sourcing queue names, beside each line, the requests for quotation that cite it.
+  - **An approved purchase request can no longer be cancelled while a request for quotation holds
+    it** — as a draft, issued or under evaluation. The refusal names each one. It can be cancelled
+    once they are awarded or cancelled.
+  - An item keeps its unit while a request for quotation names it.
+  - Rollback (RK-30): revert the change. The drafts made meanwhile stay in `administration_rfqs`,
+    where nothing reads them and no other document names them. The next start takes the three keys
+    off the ready-made roles.
+
 - **Administrative Affairs («الشئون الإدارية»), purchase requests: the awaiting-sourcing queue.**
   This is P3.1 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §7.7): the
   contracts and the API. No screen reads it yet (P3.W1). No key, page, collection or index is

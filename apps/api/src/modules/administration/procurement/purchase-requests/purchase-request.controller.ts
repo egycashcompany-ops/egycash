@@ -93,7 +93,8 @@ export const listAdministrationPurchaseRequestsAwaitingSourcing = async (
 ): Promise<void> => {
   const { query } = validated<never, ListAdministrationPurchaseRequestsAwaitingSourcingQuery>(req);
   const page = await service.awaitingSourcing(query, authContext(req));
-  okPage(res, page, toAdministrationPurchaseRequestAwaitingSourcingDto);
+  const citations = await service.citationsByLine(page.items);
+  okPage(res, page, (doc) => toAdministrationPurchaseRequestAwaitingSourcingDto(doc, citations));
 };
 
 export const getAdministrationPurchaseRequest = async (

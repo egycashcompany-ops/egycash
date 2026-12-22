@@ -58,6 +58,31 @@ describe('the supplier screens’ realtime rows', () => {
   });
 });
 
+// P3.2: the RFQ topic, and the two subtrees it moves (P3 plan §10): its own, whose screens join with
+// P3.W1, and the purchase requests', whose awaiting-sourcing queue shows the RFQs citing each line.
+describe('the RFQ’s realtime row', () => {
+  const rfqs = [...administrationKeys.rfqs];
+
+  it('refetches the RFQs and the queue’s hints on the RFQ’s signal', () => {
+    expect(keysForTopic('administration.rfq')).toEqual([
+      rfqs,
+      [...administrationKeys.purchaseRequests],
+    ]);
+  });
+
+  it('is reached by a supplier’s signal, since an RFQ names whom it invites, and by no other topic', () => {
+    expect(keysForTopic('administration.supplier')).toContainEqual(rfqs);
+    for (const topic of [
+      'administration.item',
+      'administration.catalogItem',
+      'administration.itemCategory',
+      'administration.purchaseRequest',
+    ]) {
+      expect(keysForTopic(topic), topic).not.toContainEqual(rfqs);
+    }
+  });
+});
+
 // P2.W1: a request's register and record refresh on its branch signal (P2 plan §10.1), the topic the
 // API signals after every audited act; the requester holds department-scope `.view`, so joins the
 // branch room. Every act's own write re-reads the same subtree, so a reader with realtime down

@@ -111,13 +111,22 @@ describe('the master codes', () => {
 
 describe('the yearly document numbers', () => {
   it('numbers a purchase request «PR-2026-000001»: its year, then six digits (OD-58 A)', () => {
-    expect(ADMINISTRATION_DOCUMENT_KINDS).toEqual(['purchaseRequest']);
-    expect(ADMINISTRATION_DOCUMENT_PREFIXES).toEqual({ purchaseRequest: 'PR' });
+    expect(ADMINISTRATION_DOCUMENT_KINDS).toEqual(['purchaseRequest', 'rfq']);
+    expect(ADMINISTRATION_DOCUMENT_PREFIXES).toEqual({ purchaseRequest: 'PR', rfq: 'RFQ' });
     expect(ADMINISTRATION_DOCUMENT_DIGITS).toBe(6);
     expect(formatAdministrationNumber('purchaseRequest', 2026, 1)).toBe('PR-2026-000001');
     expect(formatAdministrationNumber('purchaseRequest', 2027, 4321)).toBe('PR-2027-004321');
     expect(parseAdministrationNumber('PR-2026-000001')).toEqual({
       kind: 'purchaseRequest',
+      year: 2026,
+      seq: 1,
+    });
+  });
+
+  it('numbers an RFQ «RFQ-2026-000001», and reads it as an RFQ (P3.2)', () => {
+    expect(formatAdministrationNumber('rfq', 2026, 1)).toBe('RFQ-2026-000001');
+    expect(parseAdministrationNumber('RFQ-2026-000001')).toEqual({
+      kind: 'rfq',
       year: 2026,
       seq: 1,
     });
@@ -276,10 +285,10 @@ describe('what every document shares (P2.2)', () => {
     expect(ADMINISTRATION_MAX_DOCUMENT_LINES).toBe(100);
   });
 
-  it('names the one lock a document line puts on an item’s unit so far: a purchase request’s', () => {
+  it('names the locks a document line puts on an item’s unit so far: a purchase request’s and an RFQ’s', () => {
     // The detail codes of ADMINISTRATION_ITEM_UNIT_LOCKED, read in this order by the item edit;
     // the receipt, issue and count lines join with their phases.
-    expect([...ADMINISTRATION_ITEM_UNIT_LOCKS]).toEqual(['purchaseRequestLine']);
+    expect([...ADMINISTRATION_ITEM_UNIT_LOCKS]).toEqual(['purchaseRequestLine', 'rfqLine']);
   });
 });
 

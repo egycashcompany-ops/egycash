@@ -44,7 +44,7 @@ const settled = async (observer: QueryObserver<Blob | null>): Promise<void> => {
 
 afterEach(() => {
   queryClient.clear();
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
   answer.next = [];
 });
 

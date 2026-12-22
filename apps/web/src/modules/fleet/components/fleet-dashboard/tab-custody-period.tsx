@@ -12,8 +12,9 @@
 //   · under the row, that these are the very columns of «الوقود والمصروفات» — never added to them
 //     (the fuel tab's critic B4) — and a link to that tab when the reader sees it.
 //
-// A figure opens «مصروفات العهدة» while nothing but the codes narrows the read, else the receipts
-// with `source=custody` under the whole set (D20, `periodLinks.custodySpend`) — and the card's foot
+// A figure opens «مصروفات العهدة» while nothing but the codes narrows the read and the reader holds
+// `fleetCustody.view` organization-wide (a company-wide tool, A2), else the receipts with
+// `source=custody` under the whole set (D20, `periodLinks.custodySpend`) — and the card's foot
 // names the screen it opens: «عرض مصروفات العهدة», or «عرض إيصالات العهدة» when it opens the
 // receipts (audit D46). NOTHING IS COUNTED HERE: every figure is a field R2 sent; the browser draws
 // a bar's length and a share.
@@ -21,6 +22,7 @@ import { type FleetCustodySource, type FleetDashboardPeriodDto } from '@ecms/con
 import { useT } from '../../../../platform/localization/useT';
 import { Skeleton } from '../../../../shared/ui/Skeleton';
 import { periodLinks, type PeriodLinks } from '../../lib/fleet-dashboard-links';
+import { useCanOrgWide } from '../../lib/use-reader-branches';
 import { shareText, slashDay } from '../../lib/fleet-dashboard-tabs';
 import { RECEIPT_ICON } from '../custody-memo-parts';
 import { Amount, Phrase, SectionError, type MixedTabProps } from './dash-shell';
@@ -255,7 +257,8 @@ const PeriodBody = ({
   const t = useT();
   const w = useCustodyWords();
   const { can } = props;
-  const links = periodLinks(data);
+  // «مصروفات العهدة» is a company-wide tool (A2): opened only by an organization-wide holder.
+  const links = periodLinks(data, { custodyScreen: useCanOrgWide()('fleetCustody.view') });
   const opexView = periodView(data, can, 'opex');
   const statesView = periodView(data, can, 'custodyStates');
   const fuelTab = props.tabLink('fuel', 'opex.custody.tab');

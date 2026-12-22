@@ -5,6 +5,7 @@
 import { FLEET_NOTICE_FILE_CATEGORY, type CreateFileCategory } from '@ecms/contracts';
 import { fileCategoryService, type FileEntityAuthorizer } from '../../../platform/files';
 import { hasPermission } from '../../../shared/types';
+import { canReadCar, canWriteCar } from '../fleet-reach';
 import { fleetNoticeRepository } from './notice.repository';
 
 const NOTICE_DOCS_CATEGORY: CreateFileCategory = {
@@ -28,15 +29,22 @@ export const resolveNoticeDocsCategoryId = async (): Promise<string> => {
   return cachedCategoryId ?? '';
 };
 
-/** Reads need `fleetNotice.view`, writes `fleetNotice.edit` — the screen's own grants. */
+/**
+ * Reads need `fleetNotice.view`, writes `fleetNotice.edit` — the screen's own grants — over the
+ * notice's car's branch (A1; a notice on no car is a company-wide holder's): one notice read and
+ * one car read, inside the authorizer's budget.
+ */
 export const noticeFileAuthorizer: FileEntityAuthorizer = {
   entityType: 'fleetNotice',
   async authorize({ ctx, entityId, intent }): Promise<boolean> {
     const permission = intent === 'write' ? 'fleetNotice.edit' : 'fleetNotice.view';
     if (!hasPermission(ctx, permission)) return false;
     try {
-      await fleetNoticeRepository.getById(entityId);
-      return true;
+      const notice = await fleetNoticeRepository.getById(entityId);
+      const car = notice.vehicleId === null ? null : String(notice.vehicleId);
+      return intent === 'write'
+        ? await canWriteCar(ctx, permission, car)
+        : await canReadCar(ctx, permission, car);
     } catch {
       return false;
     }

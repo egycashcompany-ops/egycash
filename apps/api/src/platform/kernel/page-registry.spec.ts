@@ -77,7 +77,7 @@ describe('the assembled page registry', () => {
   // `securityCheck.viewIdCard`, which stay with the rest of their resource (see below).
   // «البرمجيات والإصدارات» added one page and its two keys, `softwareStack.view` and the special
   // `softwareStack.check`, both on `platform.stack`.
-  it('declares 100 pages over 358 permissions', () => {
+  it('declares 100 pages over 360 permissions', () => {
     // The 89th is `hr.attendance-devices` (AT-D4), and it adds NO key: it is the screen the two
     // `attendanceDevice` keys were declared for in AT-D1 and left waiting on. A page arriving
     // without a permission is the healthy direction — a screen built for keys that already
@@ -103,7 +103,9 @@ describe('the assembled page registry', () => {
     // 358: `evaluation.reopenIssued` («إرجاع إلى مسودة», Super Admin only) — a button on a batch.
     expect(pages).toHaveLength(100);
     // 359: `applicant.importPast` («رفع المتقدمين السابقين») — a button on the applicants page.
-    expect(permissions).toHaveLength(359);
+    // 360: `fleetViolation.nameDriver` («تحديد سائق المخالفة المجهولة») — a button on the
+    // violations page.
+    expect(permissions).toHaveLength(360);
   });
 
   /**
@@ -222,8 +224,12 @@ describe('the assembled page registry', () => {
    * «البرمجيات والإصدارات» adds TWO keys and one page: `softwareStack.view` and
    * `softwareStack.check`, both on `platform.stack`, built in the same change as the screen they
    * open. Assigned, so the unassigned count does not move.
+   *
+   * `fleetViolation.nameDriver` adds ONE key and no page: naming the driver of an «مجهول» fine is
+   * a power over the violations screen, routed to `fleet.violations` with the rest of
+   * `fleetViolation.*`, so the unassigned count does not move.
    */
-  it('assigns 330 permissions to a page and leaves 29 deliberately unassigned', () => {
+  it('assigns 331 permissions to a page and leaves 29 deliberately unassigned', () => {
     const assigned = permissions.filter((p) => p.pageId !== null);
     // `hiringRequirement.manage` arrives WITH its page, so it lands here and the unassigned count
     // below does not move — the same shape as `insuranceJobTitle.manage` before it.
@@ -246,7 +252,8 @@ describe('the assembled page registry', () => {
     // 328: «Fix every ID card photo»'s key, on the applicant documents page it is a button of.
     // 329: `evaluation.reopenIssued`, on the evaluations page its resource already belongs to.
     // 330: `applicant.importPast`, on the applicants page.
-    expect(assigned).toHaveLength(330);
+    // 331: `fleetViolation.nameDriver`, on the violations page its resource already belongs to.
+    expect(assigned).toHaveLength(331);
     // P-HR-APP added two keys and no page, which is the movement this number is here to show: the
     // portal's own key belongs to accounts outside the company and has no staff screen at all, and
     // sending a candidate their link is an action on the applicant screen rather than a screen.

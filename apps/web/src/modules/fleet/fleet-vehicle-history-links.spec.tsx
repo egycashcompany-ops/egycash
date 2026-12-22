@@ -31,6 +31,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   splitVehicleCodeList,
+  type DataScope,
   type FleetVehicleDto,
   type FleetViolationRollupDto,
   type Locale,
@@ -84,7 +85,8 @@ const ROW_PERMISSIONS = [
   'fleetRoster.view',
 ];
 
-const store = () =>
+/** `scope`: how far the reader's keys reach. Organization-wide unless a case says otherwise. */
+const store = (scope: DataScope = 'organization') =>
   configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer },
     preloadedState: {
@@ -92,7 +94,7 @@ const store = () =>
       auth: {
         me: {
           id: 'u1',
-          permissions: Object.fromEntries(ROW_PERMISSIONS.map((p) => [p, 'organization'])),
+          permissions: Object.fromEntries(ROW_PERMISSIONS.map((p) => [p, scope])),
         } as unknown as MeDto,
         status: 'signedIn' as const,
       },
@@ -102,12 +104,13 @@ const store = () =>
 const drawProfile = (
   vehicle: FleetVehicleDto,
   seed: (qc: QueryClient) => void = () => undefined,
+  scope: DataScope = 'organization',
 ): string => {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   qc.setQueryData(detailKey('fleet', 'vehicles', vehicle.id), vehicle);
   seed(qc);
   return renderToStaticMarkup(
-    <Provider store={store()}>
+    <Provider store={store(scope)}>
       <QueryClientProvider client={qc}>
         <MemoryRouter initialEntries={[`/fleet/vehicles/${vehicle.id}`]}>
           <Routes>
@@ -483,12 +486,28 @@ describe('«المخالفات» counts exactly what its link opens — both hal
     expect(countOf('violations', 0)).toBe('0 مخالفات');
   });
 
+  it('a branch reader asks no rollup: it is company-wide, and a 403 is not a count (R5)', () => {
+    let client: QueryClient | undefined;
+    const markup = drawProfile(
+      vehicleWith('200'),
+      (qc) => {
+        client = qc;
+      },
+      'branch',
+    );
+    const rollup = client?.getQueryCache().find({ queryKey: rollupKey('200') });
+    // `enabled` is an observer option, which `QueryOptions` does not type.
+    expect((rollup?.options as { enabled?: unknown } | undefined)?.enabled).toBe(false);
+    expect(rowTags(markup).has('violations'), 'no count is drawn').toBe(false);
+    expect(historyHrefs(markup).has('violations'), 'the link still opens the screen').toBe(true);
+  });
+
   it('the profile asks the rollup by code in its source — never the list by id', () => {
     const source = read('pages/VehicleDetailPage.tsx');
     const hook = /const useHistoryCounts[\s\S]*?\n\};\n/u.exec(source)?.[0] ?? '';
     expect(hook).not.toBe('');
     expect(hook).toMatch(
-      /useViolationRollup\(\s*undefined,\s*\[vehicleCode\],\s*can\('fleetViolation\.view'\) && vehicleCode !== '',?\s*\)/u,
+      /useViolationRollup\(\s*undefined,\s*\[vehicleCode\],\s*orgWide\('fleetViolation\.view'\) && vehicleCode !== '',?\s*\)/u,
     );
     expect(hook).toMatch(/\.reduce\(\(sum, row\) => sum \+ row\.totalCount, 0\)/u);
     expect(hook).not.toMatch(/useViolations\(/u);

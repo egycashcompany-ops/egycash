@@ -70,7 +70,7 @@ beforeAll(async () => {
 afterEach(() => {
   // The ceiling lives on the mongoose instance: no test hands it to the next.
   delete (mongoose as unknown as { options: Record<string, unknown> }).options['maxTimeMS'];
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
 });
 
 afterAll(async () => {

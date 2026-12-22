@@ -76,7 +76,7 @@ describe('rowToCsv', () => {
 
 describe('streamAuditExport', () => {
   afterEach(() => {
-    vi.restoreAllMocks();
+    vi.resetAllMocks().restoreAllMocks();
   });
 
   /** Takes the header and ten rows, then fills up, and its client leaves before it drains. */

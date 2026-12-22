@@ -54,6 +54,12 @@ class FleetDriverExtraRepository extends BaseRepository<FleetDriverExtraDoc> {
     }
   }
 
+  /** Every employee a live row names — the candidates of the branch rule (`employeesInReach`). */
+  async employeeIdsOnFile(): Promise<string[]> {
+    const ids = await this.model.distinct('employeeId', { isDeleted: false }).exec();
+    return ids.map((id) => String(id));
+  }
+
   async listExtras(
     params: ListParams<FleetDriverExtraDoc>,
   ): Promise<Paginated<FleetDriverExtraDoc>> {

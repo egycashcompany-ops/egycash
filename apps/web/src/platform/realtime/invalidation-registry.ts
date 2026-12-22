@@ -594,6 +594,8 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     FLEET_DASHBOARD_PAST,
   ],
   'fleet.violationGrievance': [['fleet', 'violations'], ...fleetDashboardNow],
+  // «حدد السائق» — the car's branch's namers: a row someone else named leaves their list.
+  'fleet.violationNaming': [['fleet', 'violations']],
   // The board — and tab 4's paper counts, which read the same papers.
   'fleet.vehicleLicensing': [['fleet', 'licensing'], ...fleetDashboardNow],
   'fleet.notice': [['fleet', 'notices'], ...fleetDashboardNow],

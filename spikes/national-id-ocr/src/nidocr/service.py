@@ -613,4 +613,12 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    # `python -m nidocr.service` (the Dockerfile's CMD) runs this file as `__main__`, and pool.py
+    # imports it again as `nidocr.service`: two modules, each with its own recognizer and its own
+    # build lock. The one loaded at start answered /health and /read; the first card loaded the
+    # models a second time, and Paddle then ran on two threads of one process, which is what
+    # `get_recognizer` and engine.PaddleRecognizer._call exist to prevent. Serve from the module
+    # everything else imports, so there is one of each.
+    from nidocr.service import main as serve
+
+    serve()

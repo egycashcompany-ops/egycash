@@ -485,7 +485,7 @@ export const build = (d, S, lang) => {
             },
             {
               h: 'المخرجات',
-              b: 'puppeteer-core لملفات PDF، وExcelJS، وJSZip، وarchiver، وqrcode.',
+              b: 'puppeteer-core لملفات PDF، وExcelJS، وJSZip، وqrcode.',
             },
             { h: 'الملفات', b: 'AWS S3 بروابط موقَّعة، وAzure Blob، وmulter للرفع.' },
             { h: 'الإشعارات', b: 'nodemailer للبريد، وweb-push لإشعارات المتصفح.' },
@@ -523,7 +523,7 @@ export const build = (d, S, lang) => {
             },
             {
               h: 'Documents',
-              b: 'puppeteer-core for PDFs, plus ExcelJS, JSZip, archiver and qrcode.',
+              b: 'puppeteer-core for PDFs, plus ExcelJS, JSZip and qrcode.',
             },
             { h: 'Files', b: 'AWS S3 with signed URLs, Azure Blob, and multer for uploads.' },
             {
@@ -566,7 +566,7 @@ export const build = (d, S, lang) => {
             { h: 'الخطوط', b: 'Cairo للعربية، وJetBrains Mono وAzeret Mono للأرقام والأكواد.' },
             {
               h: 'الاختبار',
-              b: `Vitest 3 و Supertest، وقاعدة بيانات فى الذاكرة؛ ${n(S.figures.specFiles)} ملف اختبار.`,
+              b: `Vitest 4 و Supertest، وقاعدة بيانات فى الذاكرة؛ ${n(S.figures.specFiles)} ملف اختبار.`,
             },
             { h: 'البناء', b: 'tsup للخادم، وVite للواجهة، وtsx لأدوات التشغيل.' },
             {
@@ -596,7 +596,7 @@ export const build = (d, S, lang) => {
             },
             {
               h: 'Testing',
-              b: `Vitest 3 and Supertest against an in-memory database; ${n(S.figures.specFiles)} test files.`,
+              b: `Vitest 4 and Supertest against an in-memory database; ${n(S.figures.specFiles)} test files.`,
             },
             {
               h: 'Build',

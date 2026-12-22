@@ -15,6 +15,7 @@ import { auditService } from '../../../platform/audit';
 import { emit } from '../../../platform/kernel/event-bus';
 import { diffChanges } from '../../../shared/utils/diff';
 import { drivingSeatEmployeeIds } from '../driver-profiles/driving-seat-roster';
+import { assertDriverInReach, employeesInReach, type FleetBranches } from '../fleet-reach';
 import { fleetUnavailabilityRepository } from './unavailability.repository';
 import { type FleetUnavailabilityDoc } from './unavailability.model';
 
@@ -40,7 +41,11 @@ const eventPayload = (doc: FleetUnavailabilityDoc) => ({
 });
 
 class FleetUnavailabilityService {
-  async create(input: CreateFleetUnavailability, by: string): Promise<FleetUnavailabilityDoc> {
+  async create(
+    input: CreateFleetUnavailability,
+    by: string,
+    reach: FleetBranches,
+  ): Promise<FleetUnavailabilityDoc> {
     // §2.4: the subject must be a DRIVER — التمامات is about the driver pool, and it has to be
     // about the same pool the roster draws from.
     //
@@ -49,6 +54,10 @@ class FleetUnavailabilityService {
     // every driver nobody has enrolled: they would appear on the roster as available and there
     // would be NO WAY to mark them unavailable — the overlay would be dead for exactly the
     // population the roster fix just added. Same question as the pool, so the two agree.
+    //
+    // A3 — another branch's driver is not this writer's to record: 404, asked FIRST so that to a
+    // branch writer an id of another branch and an id nobody has answer alike.
+    await assertDriverInReach(reach, input.employeeId);
     const seats = new Set(await drivingSeatEmployeeIds());
     if (!seats.has(input.employeeId)) {
       throw new ValidationError([
@@ -78,8 +87,18 @@ class FleetUnavailabilityService {
     return doc;
   }
 
-  async list(query: ListFleetUnavailabilityQuery): Promise<Paginated<FleetUnavailabilityDoc>> {
+  async list(
+    query: ListFleetUnavailabilityQuery,
+    reach: FleetBranches,
+  ): Promise<Paginated<FleetUnavailabilityDoc>> {
     const clauses: QueryFilter<FleetUnavailabilityDoc>[] = [];
+    // A1 — the reader's drivers only: their HR branch inside the reach.
+    const inReach = await employeesInReach(reach, () =>
+      fleetUnavailabilityRepository.employeeIdsOnFile(),
+    );
+    if (inReach !== undefined) {
+      clauses.push({ employeeId: { $in: inReach.map((id) => new Types.ObjectId(id)) } });
+    }
     if (query.employeeId !== undefined) {
       clauses.push({ employeeId: new Types.ObjectId(query.employeeId) });
     }
@@ -102,8 +121,10 @@ class FleetUnavailabilityService {
     id: string,
     input: UpdateFleetUnavailability,
     by: string,
+    reach: FleetBranches,
   ): Promise<FleetUnavailabilityDoc> {
     const before = await fleetUnavailabilityRepository.getById(id);
+    await assertDriverInReach(reach, String(before.employeeId));
     const set: Partial<FleetUnavailabilityDoc> = {};
     if (input.from !== undefined) set.from = input.from;
     if (input.to !== undefined) set.to = input.to;
@@ -134,8 +155,9 @@ class FleetUnavailabilityService {
   }
 
   /** Cancellation — the unavailability ends as a fact, so `.ended` is published (post-commit). */
-  async cancel(id: string, by: string): Promise<void> {
+  async cancel(id: string, by: string, reach: FleetBranches): Promise<void> {
     const doc = await fleetUnavailabilityRepository.getById(id);
+    await assertDriverInReach(reach, String(doc.employeeId));
     await fleetUnavailabilityRepository.softDeleteById(id, { by });
     await auditService.record({ entityRef: entityRef(id), action: 'delete' });
     await emit(FleetEvents.UnavailabilityEnded, eventPayload(doc));

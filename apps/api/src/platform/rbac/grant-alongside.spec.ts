@@ -96,6 +96,19 @@ describe('which roles take part', () => {
     expect(roleTakesGrantsAlongside({ key: null }, reach)).toBe(true);
   });
 
+  it('a copy that picked its roles writes those only — and still never the two seeded roles', () => {
+    // Fleet's «حدد السائق» grant (B6): one branch role, found by its assignments.
+    const picked = '650000000000000000000002';
+    const reach = { onlyRoleIds: [picked] };
+    expect(roleTakesGrantsAlongside({ key: null, _id: picked }, reach)).toBe(true);
+    expect(roleTakesGrantsAlongside({ key: null, _id: '650000000000000000000003' }, reach)).toBe(
+      false,
+    );
+    expect(roleTakesGrantsAlongside({ key: null }, reach)).toBe(false);
+    expect(roleTakesGrantsAlongside({ key: 'super-admin', _id: picked }, reach)).toBe(false);
+    expect(roleTakesGrantsAlongside({ key: null, _id: picked }, { onlyRoleIds: [] })).toBe(false);
+  });
+
   it('takes an administrator’s role, and any other keyed role', () => {
     expect(roleTakesGrantsAlongside({ key: null })).toBe(true);
     expect(roleTakesGrantsAlongside({ key: 'employee-self-service' })).toBe(true);

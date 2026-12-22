@@ -49,7 +49,7 @@ const clausesOf = (filter: unknown): Record<string, unknown> => {
 };
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
 });
 
 describe('atmMailTicketRepository.decidePending', () => {

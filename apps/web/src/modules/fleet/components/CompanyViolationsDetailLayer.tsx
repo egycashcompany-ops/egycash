@@ -24,7 +24,7 @@ import {
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
-import { useCan } from '../../../platform/rbac/Can';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 import { SideLayer } from '../../../shared/ui/SideLayer';
 import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
@@ -54,7 +54,8 @@ export const CompanyViolationsDetailLayer = ({
   onGrievance: (row: FleetViolationRollupDto) => void;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  // Each action asks its key organization-wide, as its route does (R4, owner 2026-12-21).
+  const orgWide = useCanOrgWide();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const open = row !== null;
 
@@ -121,7 +122,7 @@ export const CompanyViolationsDetailLayer = ({
   const rowActions = (v: FleetViolationDto): JSX.Element => (
     // «اعملى الالوان دى»: the pen, the tick (violet — a status), the bin, in the owner's box.
     <span className={ACTION_GROUP} data-row-actions="violation-detail">
-      {can('fleetViolation.edit') && (
+      {orgWide('fleetViolation.edit') && (
         <button
           type="button"
           data-detail-edit={v.id}
@@ -133,7 +134,7 @@ export const CompanyViolationsDetailLayer = ({
           <SquarePenIcon className="h-4 w-4" />
         </button>
       )}
-      {can('fleetViolation.collect') && (
+      {orgWide('fleetViolation.collect') && (
         <button
           type="button"
           data-detail-collect={v.id}
@@ -146,7 +147,7 @@ export const CompanyViolationsDetailLayer = ({
           <CheckIcon className="h-4 w-4" />
         </button>
       )}
-      {can('fleetViolation.delete') && (
+      {orgWide('fleetViolation.delete') && (
         <button
           type="button"
           data-detail-delete={v.id}
@@ -259,7 +260,7 @@ export const CompanyViolationsDetailLayer = ({
               <span data-detail-grievance className="font-semibold tabular-nums">
                 {formatMoney(row.totalBeforeGrievance, 'EGP', locale)}
               </span>
-              {can('fleetViolation.grievance') && (
+              {orgWide('fleetViolation.grievance') && (
                 <button
                   type="button"
                   data-detail-grievance-edit="true"

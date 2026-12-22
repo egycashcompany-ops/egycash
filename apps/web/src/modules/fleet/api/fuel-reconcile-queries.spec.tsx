@@ -72,7 +72,7 @@ const mount = (hook: () => unknown, qc: QueryClient): Mutation => {
 };
 
 afterEach(() => {
-  vi.restoreAllMocks();
+  vi.resetAllMocks().restoreAllMocks();
   calls.length = 0;
   refuse.with = null;
   raised.length = 0;

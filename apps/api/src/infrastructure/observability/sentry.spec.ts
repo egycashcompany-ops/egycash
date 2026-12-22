@@ -332,6 +332,31 @@ describe('scrubSentryEvent', () => {
     expect(scrubbed.contexts?.line).toEqual({ deep: {} });
   });
 
+  // DB-4: a user document's TOTP secret and the enrolment's otpauthUrl, by name, at any depth.
+  it('removes an account’s TOTP secret and an otpauthUrl at any depth, and keeps the sealed ref', () => {
+    const url = `otpauth://totp/ECMS:someone?secret=${FAKE}&issuer=ECMS`;
+    const scrubbed = scrubSentryEvent({
+      extra: {
+        user: {
+          _id: 'u-1',
+          security: { totp: { enabled: true, secret: FAKE, secretRef: { keyId: 'a' } } },
+        },
+        enrollment: { secret: FAKE, otpauthUrl: url },
+      },
+      contexts: { deep: { rows: [{ otpauthUrl: url, at: 1 }] } },
+    });
+    expect(JSON.stringify(scrubbed)).not.toContain(FAKE);
+    expect(scrubbed.extra?.user).toEqual({
+      _id: 'u-1',
+      security: { totp: { enabled: true, secretRef: { keyId: 'a' } } },
+    });
+    expect(scrubbed.extra?.enrollment).toEqual({});
+    expect(scrubbed.contexts?.deep).toEqual({ rows: [{ at: 1 }] });
+    expect(isPersonalFieldName('secret')).toBe(true);
+    expect(isPersonalFieldName('otpauthUrl')).toBe(true);
+    expect(isPersonalFieldName('secretRef')).toBe(false);
+  });
+
   // The same data under another key: judged by the key's shape, not only by the list.
   it('removes a personal-data key by its shape — the IT line, the applicant form, the compounds', () => {
     for (const key of [

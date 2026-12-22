@@ -19,7 +19,6 @@
 // needs what deleting a receipt needs (`fleetReceipt.delete`). A reader without the dialog's grant
 // opening its address sees nothing — a delete-only reader never sees the fund's dialogs.
 import { useSearchParams } from 'react-router-dom';
-import { useCan } from '../../../platform/rbac/Can';
 import { useFundParam, useOverlayHistory } from './CustodyFundActions';
 import { CustodyChargeDialog } from './CustodyChargeDialog';
 import { CustodyReplenishDialog } from './CustodyReplenishDialog';
@@ -27,6 +26,7 @@ import { CustodySettleDialog } from './CustodySettleDialog';
 import { CustodyConfirmTransferDialog } from './CustodyConfirmTransferDialog';
 import { CustodyCancelHeldDialog } from './CustodyCancelHeldDialog';
 import { CustodyDeleteOperationDialog } from './CustodyDeleteOperationDialog';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 
 /**
  * An operation's dialogs, as the address names them: a held replenishment's two ways out, and
@@ -70,24 +70,25 @@ export const useHoldParam = (): {
 };
 
 export const CustodyFundDialogs = (): JSX.Element | null => {
-  const can = useCan();
+  // Every write behind these dialogs is company-wide (A2): its key organization-wide.
+  const orgWide = useCanOrgWide();
   const [fund, setFund] = useFundParam();
   const hold = useHoldParam();
   if (hold.open !== null) {
     const { dialog, id } = hold.open;
     if (dialog === 'deleteOp') {
-      return can('fleetReceipt.delete') ? (
+      return orgWide('fleetReceipt.delete') ? (
         <CustodyDeleteOperationDialog key={id} id={id} onClose={hold.closeHold} />
       ) : null;
     }
-    if (!can('fleetReceipt.create')) return null;
+    if (!orgWide('fleetReceipt.create')) return null;
     return dialog === 'cancelHeld' ? (
       <CustodyCancelHeldDialog key={id} id={id} onClose={hold.closeHold} />
     ) : (
       <CustodyConfirmTransferDialog key={id} id={id} onClose={hold.closeHold} />
     );
   }
-  if (!can('fleetReceipt.create') || fund === null) return null;
+  if (!orgWide('fleetReceipt.create') || fund === null) return null;
   const close = (): void => setFund(null);
   switch (fund) {
     case 'settle':

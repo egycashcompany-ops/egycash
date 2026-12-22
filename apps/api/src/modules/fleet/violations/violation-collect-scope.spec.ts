@@ -34,7 +34,7 @@ const tickFilter = async (): Promise<Record<string, unknown>> => {
   // `updateMany` is awaited directly in the repository, so the mock resolves as a thenable.
   updateMany.mockResolvedValue({ modifiedCount: 0 } as never);
   await fleetViolationRepository.setCollectedForYear(VEHICLE, 2026, true);
-  return (updateMany.mock.calls[0]?.[0] ?? {}) as Record<string, unknown>;
+  return (updateMany.mock.lastCall?.[0] ?? {}) as Record<string, unknown>;
 };
 
 describe('the company board’s tick settles the WHOLE group — «يعملى صح برضو على كل السواقيين»', () => {
@@ -80,7 +80,8 @@ const sumsPipeline = async (
 ): Promise<Record<string, unknown>[]> => {
   const aggregate = vi.spyOn(FleetViolationModel, 'aggregate').mockResolvedValue([] as never);
   await fleetViolationRepository.yearSums([2026], scope);
-  return (aggregate.mock.calls[0]?.[0] ?? []) as unknown as Record<string, unknown>[];
+  // The last call: a second `sumsPipeline` in one test spies on the same spy, first call included.
+  return (aggregate.mock.lastCall?.[0] ?? []) as unknown as Record<string, unknown>[];
 };
 
 describe('the two numbers the tick is read from count EVERY row the tick reaches', () => {

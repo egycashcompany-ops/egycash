@@ -56,6 +56,15 @@ export interface FleetViolationDoc extends BaseDocFields {
    * which is why every reader asks `=== true` and never trusts the key to be there.
    */
   fromOldBook: boolean;
+  /**
+   * Who named the driver of this fine while it was «مجهول», and when (owner, 2026-12-14, B2).
+   *
+   * Set ONLY by «حدد السائق» (`PATCH /:id/driver`). A full edit that changes the driver clears
+   * both. Optional: the rows stored before the fields existed have no key, and there is no
+   * backfill, so every reader asks `?? null`.
+   */
+  driverNamedBy?: Types.ObjectId | null;
+  driverNamedAt?: Date | null;
 }
 
 const violationSchema = new Schema<FleetViolationDoc>(
@@ -78,6 +87,9 @@ const violationSchema = new Schema<FleetViolationDoc>(
     // path would fail validation wherever one of them is ever saved whole. `false` is only what a
     // NEW row starts as; the import is the one writer that sets `true`.
     fromOldBook: { type: Boolean, default: false },
+    // «حدد السائق» (B2). No index: the narrow list is already bounded by its cars and its kind.
+    driverNamedBy: { type: Schema.Types.ObjectId, default: null },
+    driverNamedAt: { type: Date, default: null },
     ...baseFields,
   },
   baseSchemaOptions,

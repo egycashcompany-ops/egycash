@@ -34,6 +34,7 @@ import {
   type FleetDashboardNowDto,
   type FleetDashboardPeriodDto,
   type FleetLicenseExpenseDto,
+  type DataScope,
   type Locale,
   type MeDto,
   type Paginated,
@@ -1037,11 +1038,14 @@ export const renderDashboard = ({
   url = '/fleet',
   client = dashboardClient(),
   locale = 'ar',
+  scopes = {},
 }: {
   permissions?: readonly string[];
   url?: string;
   client?: QueryClient;
   locale?: Locale;
+  /** A key held below organization scope (a branch holder's): every other key is organization-wide. */
+  scopes?: Readonly<Record<string, DataScope>>;
 } = {}): string => {
   const store = configureStore({
     reducer: { locale: localeSlice.reducer, auth: authSlice.reducer },
@@ -1050,7 +1054,9 @@ export const renderDashboard = ({
       auth: {
         me: {
           id: 'u1',
-          permissions: Object.fromEntries(permissions.map((key) => [key, 'organization'])),
+          permissions: Object.fromEntries(
+            permissions.map((key) => [key, scopes[key] ?? 'organization']),
+          ),
         } as unknown as MeDto,
         status: 'signedIn' as const,
       },

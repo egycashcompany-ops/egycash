@@ -70,9 +70,10 @@ Inferred from the manifest and the review of 2026-12-14, not from a check agains
 - **Pillow 11.1.0** (until 2026-12-15): PyPI lists many records against it, merged into one
   advisory per flaw and all unrated, so «يجب التحديث لسد ثغرة» in the OCR group (R10), drawn
   neutral where this deployment does not use the OCR sidecar. Since 2026-12-15 the OCR pins
-  **Pillow 13.0.0**, which PyPI lists no record against. Its **numpy 2.2.4** has no record either.
-  The row still offers 2.5.x, but every paddlex release caps numpy below 2.4, and 2.5 needs
-  Python 3.12 (`spikes/national-id-ocr/requirements.txt` says why).
+  **Pillow 13.0.0**, which PyPI lists no record against, and since 2026-12-22 **numpy 2.3.5** (it
+  was 2.2.4), which has no record either. The numpy row still offers 2.5.x, but every paddlex
+  release caps numpy below 2.4, and 2.5 needs Python 3.12
+  (`spikes/national-id-ocr/requirements.txt` says why).
 - **React 18**: endoflife.date may list it as ended (R13).
 
 ## 1. Data model

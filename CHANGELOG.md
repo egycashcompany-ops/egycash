@@ -240,6 +240,18 @@ its entry here in the same PR.
 
 ### Fixed
 
+- **The National-ID OCR service loads its models once** (owner, 2026-12-22). `python -m
+  nidocr.service`, the container's command, ran `service.py` as `__main__`, and `pool.py` imported it
+  again as `nidocr.service`: two copies, each with its own recognizer and its own build lock. The
+  first card therefore loaded the models a second time, and from then on Paddle ran on two threads
+  of one process, against the one-thread rule that stops the heap corruption `get_recognizer`
+  describes. The command now serves from the module everything else imports.
+  - Measured with the real models: the log shows one load instead of two, the same answers on 4
+    synthetic cards, and about 100 MB less once `/read` is also used. Reading cards alone, memory
+    is unchanged.
+  - A new test runs the container's own command, with and without `OCR_PRELOAD`; it fails on the
+    old code. With `OCR_WORKERS=2` each worker still builds its own.
+
 - **Leave: «التواريخ» came out jumbled in Arabic** (owner, 2026-12-20). On the leave lists
   («إجازاتي», «كل الطلبات», «الاعتمادات», the employee's leave tab) and the request page, a range such
   as 19 → 20 December read «192026/12/20 → 2026/12/». An Arabic date carries right-to-left marks

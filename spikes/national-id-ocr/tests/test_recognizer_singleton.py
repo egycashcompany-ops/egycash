@@ -17,10 +17,17 @@ they need. What is real is the concurrency — these are genuine threads racing 
 
 from __future__ import annotations
 
+import base64
+import json
+import os
+import socket
+import subprocess
 import sys
 import threading
 import time
 import types
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -153,3 +160,78 @@ def test_using_the_recognizer_needs_no_lock(stub_engine):
     with service_module._recognizer_lock:
         assert service_module.get_recognizer() is built
     assert stub_engine.builds == 1
+
+
+#: Put first on the service's PYTHONPATH, so it runs before the service: the real engine, except
+#: that building the recognizer writes a line and loads no models.
+_STUB_ENGINE = """
+import os
+from nidocr import engine
+
+class Counting(engine.MockRecognizer):
+    def __init__(self, model_dir=None):
+        super().__init__({})
+        with open(os.environ["BUILDS_FILE"], "a", encoding="utf-8") as log:
+            log.write("built\\n")
+
+engine.PaddleRecognizer = Counting
+"""
+
+
+@pytest.mark.parametrize("preload", ["1", "0"])
+def test_the_service_as_docker_starts_it_loads_the_models_once(tmp_path, preload):
+    """`python -m nidocr.service`, the Dockerfile's CMD, in a process of its own.
+
+    That command runs service.py as `__main__`, and pool.py imports it again as `nidocr.service`.
+    Each copy used to keep its own recognizer behind its own lock: one built at start, a second on
+    the first card, and Paddle on two threads of one process from then on. No test that imports the
+    module can see that, so this one runs the command.
+    """
+    (tmp_path / "sitecustomize.py").write_text(_STUB_ENGINE, encoding="utf-8")
+    builds = tmp_path / "builds.txt"
+    builds.touch()
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    environment = {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT / "src")]),
+        "BUILDS_FILE": str(builds), "OCR_PORT": str(port), "OCR_PRELOAD": preload, "OCR_WORKERS": "0",
+    }
+    environment.pop("OCR_ACCESS_CODE", None)
+
+    def ask(route: str, body: dict | None = None) -> tuple[int, dict]:
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{port}{route}", None if body is None else json.dumps(body).encode(),
+            {"Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(request, timeout=60) as answer:
+            return answer.status, json.loads(answer.read())
+
+    with (tmp_path / "service.log").open("w", encoding="utf-8") as log:
+        service = subprocess.Popen(
+            [sys.executable, "-m", "nidocr.service"], env=environment, stdout=log, stderr=log
+        )
+        try:
+            deadline = time.monotonic() + 60
+            while True:
+                try:
+                    _, health = ask("/health")
+                    break
+                except (urllib.error.URLError, ConnectionError):
+                    assert service.poll() is None, (tmp_path / "service.log").read_text(encoding="utf-8")
+                    assert time.monotonic() < deadline, "the service did not start"
+                    time.sleep(0.1)
+            assert health["recognizerLoaded"] is (preload == "1")
+
+            card = base64.b64encode(
+                (ROOT / "fixtures" / "synthetic" / "synthetic-000-front.jpg").read_bytes()
+            ).decode("ascii")
+            assert ask("/extract", {"frontImageBase64": card})[0] == 200  # through pool.py
+            assert ask("/read", {"imageBase64": card})[0] == 200  # straight from the handler
+            assert ask("/health")[1]["recognizerLoaded"] is True
+        finally:
+            service.terminate()
+            service.wait(timeout=20)
+
+    assert builds.read_text(encoding="utf-8").splitlines() == ["built"]

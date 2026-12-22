@@ -12831,7 +12831,10 @@ const en: Record<string, string> = {
   'systemAdmin.settings.departments.operations': 'Operations',
   'systemAdmin.settings.departments.atm': 'ATM',
   'systemAdmin.settings.departments.it': 'IT',
+  'systemAdmin.settings.departments.administration': 'Administrative Affairs',
   'systemAdmin.settings.departments.other': 'Other',
+  'systemAdmin.settings.sections.administration.more': 'Other settings',
+  'systemAdmin.settings.sections.administration.signatories': 'Purchasing paper signatures',
   'systemAdmin.settings.sections.atm.mail': 'Maintenance mail',
   'systemAdmin.settings.sections.atm.maintenance': 'Maintenance',
   'systemAdmin.settings.sections.atm.crew': 'Crew',
@@ -12859,6 +12862,18 @@ const en: Record<string, string> = {
   'systemAdmin.settings.sections.operations.crew': 'Crew',
   'systemAdmin.settings.sections.operations.more': 'Other settings',
   'systemAdmin.settings.sections.other.more': 'Other settings',
+  'systemAdmin.settings.keys.administration.signatory.affairsManagerName':
+    "Administrative Affairs manager's name",
+  'systemAdmin.settings.keys.administration.signatory.affairsManagerTitle':
+    "Administrative Affairs manager's title",
+  'systemAdmin.settings.keys.administration.signatory.procurementManagerName':
+    "Procurement manager's name",
+  'systemAdmin.settings.keys.administration.signatory.procurementManagerTitle':
+    "Procurement manager's title",
+  'systemAdmin.settings.keys.administration.signatory.procurementOfficerName':
+    "Procurement officer's name",
+  'systemAdmin.settings.keys.administration.signatory.procurementOfficerTitle':
+    "Procurement officer's title",
   'systemAdmin.settings.keys.atm.branchLinks': 'Branches that work together',
   'systemAdmin.settings.keys.atm.mail.branchCategories': 'Outlook category per branch',
   'systemAdmin.settings.keys.atm.maintenanceLeaderDepartmentIds': 'Leader list departments',
@@ -12962,6 +12977,18 @@ const en: Record<string, string> = {
   'systemAdmin.settings.keys.operations.cashTransferOperationIds':
     'Cash-transfer vehicle operations',
   'systemAdmin.settings.keys.operations.crewDepartmentIds': 'Operations crew departments',
+  'systemAdmin.settings.descriptions.administration.signatory.affairsManagerName':
+    'The Administrative Affairs manager who signs award sheets, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
+  'systemAdmin.settings.descriptions.administration.signatory.affairsManagerTitle':
+    "The job title printed above the Administrative Affairs manager's name in the signature block of award sheets.",
+  'systemAdmin.settings.descriptions.administration.signatory.procurementManagerName':
+    'The procurement manager who signs requests for quotation and award sheets, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
+  'systemAdmin.settings.descriptions.administration.signatory.procurementManagerTitle':
+    "The job title printed above the procurement manager's name in the signature block of requests for quotation and award sheets.",
+  'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerName':
+    'The procurement officer who signs requests for quotation and award sheets, printed under the title in the signature block. Left blank, the paper leaves an empty line for the name to be written by hand.',
+  'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerTitle':
+    "The job title printed above the procurement officer's name in the signature block of requests for quotation and award sheets.",
   'systemAdmin.settings.descriptions.atm.branchLinks':
     "In ATM only, a linked branch works as another: its users see that branch's ATM data, and what they record is filed under it. The crew screens are not included: each branch has its own. Nothing outside ATM changes.",
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':
@@ -32512,7 +32539,10 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.departments.operations': 'العمليات',
   'systemAdmin.settings.departments.atm': 'الصراف الآلي',
   'systemAdmin.settings.departments.it': 'تقنية المعلومات',
+  'systemAdmin.settings.departments.administration': 'الشئون الإدارية',
   'systemAdmin.settings.departments.other': 'أخرى',
+  'systemAdmin.settings.sections.administration.more': 'إعدادات أخرى',
+  'systemAdmin.settings.sections.administration.signatories': 'توقيعات مستندات المشتريات',
   'systemAdmin.settings.sections.atm.mail': 'بريد الصيانة',
   'systemAdmin.settings.sections.atm.maintenance': 'الصيانة',
   'systemAdmin.settings.sections.atm.crew': 'طاقم التشغيلة',
@@ -32540,6 +32570,17 @@ const ar: Record<string, string> = {
   'systemAdmin.settings.sections.operations.crew': 'الطاقم',
   'systemAdmin.settings.sections.operations.more': 'إعدادات أخرى',
   'systemAdmin.settings.sections.other.more': 'إعدادات أخرى',
+  'systemAdmin.settings.keys.administration.signatory.affairsManagerName':
+    'اسم مدير الشئون الإدارية',
+  'systemAdmin.settings.keys.administration.signatory.affairsManagerTitle':
+    'صفة مدير الشئون الإدارية',
+  'systemAdmin.settings.keys.administration.signatory.procurementManagerName': 'اسم مدير المشتريات',
+  'systemAdmin.settings.keys.administration.signatory.procurementManagerTitle':
+    'صفة مدير المشتريات',
+  'systemAdmin.settings.keys.administration.signatory.procurementOfficerName':
+    'اسم مسؤول المشتريات',
+  'systemAdmin.settings.keys.administration.signatory.procurementOfficerTitle':
+    'صفة مسؤول المشتريات',
   'systemAdmin.settings.keys.atm.branchLinks': 'فروع تعمل معًا',
   'systemAdmin.settings.keys.atm.mail.branchCategories': 'تصنيف Outlook لكل فرع',
   'systemAdmin.settings.keys.atm.maintenanceLeaderDepartmentIds': 'إدارات قائمة القائد',
@@ -32646,6 +32687,18 @@ const ar: Record<string, string> = {
     'ساعات الهدوء مفعّلة افتراضيًا',
   'systemAdmin.settings.keys.operations.cashTransferOperationIds': 'تشغيل مركبات نقل الأموال',
   'systemAdmin.settings.keys.operations.crewDepartmentIds': 'إدارات طاقم العمليات',
+  'systemAdmin.settings.descriptions.administration.signatory.affairsManagerName':
+    'اسم مدير الشئون الإدارية الذي يوقّع محاضر ترسية عروض الأسعار، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
+  'systemAdmin.settings.descriptions.administration.signatory.affairsManagerTitle':
+    'المسمى الوظيفي الذي يُطبع فوق اسم مدير الشئون الإدارية في خانة التوقيعات بمحاضر ترسية عروض الأسعار.',
+  'systemAdmin.settings.descriptions.administration.signatory.procurementManagerName':
+    'اسم مدير المشتريات الذي يوقّع طلبات عروض الأسعار ومحاضر ترسيتها، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
+  'systemAdmin.settings.descriptions.administration.signatory.procurementManagerTitle':
+    'المسمى الوظيفي الذي يُطبع فوق اسم مدير المشتريات في خانة التوقيعات بطلبات عروض الأسعار ومحاضر ترسيتها.',
+  'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerName':
+    'اسم مسؤول المشتريات الذي يوقّع طلبات عروض الأسعار ومحاضر ترسيتها، ويُطبع تحت صفته في خانة التوقيعات، وإن تُرك فارغًا طُبع مكانه سطر خالٍ يُكتب فيه الاسم بخط اليد.',
+  'systemAdmin.settings.descriptions.administration.signatory.procurementOfficerTitle':
+    'المسمى الوظيفي الذي يُطبع فوق اسم مسؤول المشتريات في خانة التوقيعات بطلبات عروض الأسعار ومحاضر ترسيتها.',
   'systemAdmin.settings.descriptions.atm.branchLinks':
     'في الصراف الآلي فقط، يعمل الفرع المرتبط باسم فرع آخر: يرى مستخدموه بيانات الصراف الآلي الخاصة بذلك الفرع، ويُسجَّل ما يُدخلونه باسمه. ولا يشمل ذلك التشغيلة، فلكل فرع تشغيلته. ولا يتغيّر شيء خارج الصراف الآلي.',
   'systemAdmin.settings.descriptions.atm.mail.branchCategories':

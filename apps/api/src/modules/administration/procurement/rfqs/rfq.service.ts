@@ -1,5 +1,6 @@
-// Requests for quotation (P3 plan §4; design §5.5): the register, the record, a draft's create, its
-// edit and its cancel — P3.2. Nothing is deleted: an RFQ ends in a terminal status.
+// Requests for quotation (P3 plan §4; design §5.5): the register, the record, a draft's create and
+// its edit (P3.2), then its issue, the close of its bidding, its cancel and its paper (P3.3).
+// Nothing is deleted: an RFQ ends in a terminal status.
 //
 // THE RFQ IS ITS CREATOR'S BRANCH'S (OD-22 A; design §7.5): the branch of the department copy the
 // caller's own employee works in, never a body field. It is a branch's document, not a person's:
@@ -13,22 +14,40 @@
 // Citing a line claims none of it: two RFQs may ask prices for the same need (P3 plan §7.7).
 //
 // THE ORDER OF A WRITE'S CHECKS (P3 plan §4.2): loaded under the act's key (404), whose reach must
-// cover the RFQ's branch (403); its status (422); its version (409); then the act's rules (422). A
-// write that matched nothing is answered from the RFQ as it stands, in the same order, by the base
-// repository. After the write: its audit row and the branch signal.
+// cover the RFQ's branch (403); its status (422); its version (409); a reason where the act needs
+// one (422); then the act's rules (422). A write that matched nothing is answered from the RFQ as it
+// stands, in the same order. After the write: its audit row and the branch signal, then its event.
+//
+// THE NUMBER (OD-57 A, OD-58 A; P3 plan §6.5). The issue takes it, as the first write of its one
+// transaction, so an issue that fails gives it back and the year's series has no gap. The year is
+// the Cairo year of the instant the issue is stamped with.
 import {
+  RFQ_CANCELLABLE,
   RFQ_CONTENT_EDITABLE,
+  RFQ_TAKES_QUOTATIONS,
+  formatAdministrationNumber,
   type AdministrationAvailableActionDto,
+  type AdministrationRfqGuardSet,
   type AdministrationRfqLine,
+  type AdministrationRfqRequestPaperDto,
   type CancelAdministrationRfq,
+  type CloseAdministrationRfqBidding,
   type CreateAdministrationRfq,
+  type IssueAdministrationRfq,
   type ListAdministrationRfqsQuery,
   type Paginated,
+  type PrintAdministrationRfq,
   type UpdateAdministrationRfq,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
+import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
 import { branchScopeBranches, narrowToBranch } from '../../../../shared/base/branch-scope';
-import { type AppError, ForbiddenError, NotFoundError } from '../../../../shared/errors';
+import {
+  ForbiddenError,
+  NotFoundError,
+  StaleDocumentError,
+  type AppError,
+} from '../../../../shared/errors';
 import {
   hasPermission,
   keyReachesBranch,
@@ -38,16 +57,32 @@ import {
 } from '../../../../shared/types';
 import { itemActiveFor, itemSnapsOf } from '../../catalog/items/index';
 import { creatorPlacement } from '../../people/index';
+import { ensureCounter, nextNumber } from '../../shared/counter.model';
+import { documentNumberAt, type DocumentNumberSeries } from '../../shared/document-number';
 import { assertCurrentVersion, escapeRegExp } from '../../shared/master-data';
+import { signatoriesInForce } from '../../shared/signatories';
 import { branchSnap, sourceableLines, type SourceableLine } from '../purchase-requests/index';
 import { supplierActiveFor, supplierSnapsOf } from '../suppliers/index';
-import { auditRfqCancelled, auditRfqCreated, auditRfqEdited } from './rfq-audit';
 import {
+  auditRfqCancelled,
+  auditRfqCreated,
+  auditRfqEdited,
+  auditRfqStatusChanged,
+} from './rfq-audit';
+import { announceRfqCancelled, announceRfqIssued } from './rfq-events';
+import { papersOf, requestPaper } from './rfq-papers';
+import {
+  biddingDue,
+  cancelReasonRefusal,
+  closeRefusal,
   creatorRefusal,
   inactiveReferencesRefusal,
   invalidTransition,
+  issueRefusal,
+  printRefusal,
   rfqActions,
   sourcesRefusal,
+  type SourceFacts,
 } from './rfq-rules';
 import {
   type AdministrationRfqDoc,
@@ -71,11 +106,21 @@ const refuseIf = (refusal: AppError | null): void => {
 const sourceKey = (source: { purchaseRequestId: unknown; prLineId: unknown }): string =>
   `${canonicalId(String(source.purchaseRequestId))}:${canonicalId(String(source.prLineId))}`;
 
-/** A list as the draft will hold it, and which entries of the body named something retired. */
+/** A list as the RFQ will hold it, and which of its entries name something retired. */
 interface Named<T> {
   entries: T[];
   retired: number[];
 }
+
+/** The counter of a year's series, made to exist and stand at its highest number. */
+const ensureSeriesCounter = async (series: DocumentNumberSeries): Promise<void> => {
+  await ensureCounter(series.key, await repository.highestNumber(series));
+};
+
+/** This Cairo year's RFQ counter, at every boot; each issue makes sure of its own year's too. */
+export const ensureRfqNumberCounter = async (at = new Date()): Promise<void> => {
+  await ensureSeriesCounter(documentNumberAt('rfq', at).series);
+};
 
 class AdministrationRfqService {
   /** The register, newest first, within the reader's `.view` reach. */
@@ -128,6 +173,7 @@ class AdministrationRfqService {
     const branchId = String(doc.branchId);
     return rfqActions({
       status: doc.status,
+      due: biddingDue(doc, new Date()),
       holds: (key) => hasPermission(ctx, key),
       reaches: (key) => {
         const loadable = branchScopeBranches(scopeSelector(ctx, key));
@@ -181,14 +227,14 @@ class AdministrationRfqService {
     input: UpdateAdministrationRfq,
     ctx: AuthContext,
   ): Promise<AdministrationRfqDoc> {
-    const { before, scope } = await this.loadDraft(id, input.version, ctx);
+    const { before, scope } = await this.loadFor(EDIT, RFQ_CONTENT_EDITABLE, id, input, ctx);
     const lines =
       input.lines === undefined
-        ? { entries: await this.linesKept(before.lines), retired: [] }
+        ? { ...(await this.linesNow(before.lines)), retired: [] }
         : await this.linesFrom(input.lines, before.lines, ctx);
     const suppliers =
       input.supplierIds === undefined
-        ? { entries: await this.suppliersKept(before.invitedSuppliers), retired: [] }
+        ? { ...(await this.suppliersNow(before.invitedSuppliers)), retired: [] }
         : await this.suppliersFrom(input.supplierIds);
     refuseIf(inactiveReferencesRefusal({ lines: lines.retired, suppliers: suppliers.retired }));
 
@@ -215,46 +261,186 @@ class AdministrationRfqService {
   }
 
   /**
-   * A draft's cancel (RF5): no reason asked, one kept when given, and nobody told — no supplier has
-   * seen it and it never took a number. The cancel of an issued RFQ is P3.3's, with the issue.
+   * The issue (RF2): the draft is numbered and sent to its suppliers, and its content is fixed from
+   * here. The draft must be complete, and what it cites is judged as it is now, by the server and
+   * not under this caller's scope: a request may have ended, been cut or been ordered since. Then a
+   * retired item or supplier. The snapshots are taken once more, and the signatories with them, so
+   * the paper reads later as it reads today.
+   */
+  async issue(
+    id: string,
+    input: IssueAdministrationRfq,
+    ctx: AuthContext,
+  ): Promise<AdministrationRfqDoc> {
+    const { before, scope } = await this.loadFor(CREATE, RFQ_CONTENT_EDITABLE, id, input, ctx);
+    // One instant for the response time's check, the stamp, the business date and the number's year.
+    const issuedAt = new Date();
+    refuseIf(
+      issueRefusal(
+        {
+          lines: await this.sourcesNow(before.lines),
+          supplierCount: before.invitedSuppliers.length,
+          subject: before.subject,
+          responseDueAt: before.responseDueAt,
+        },
+        issuedAt,
+      ),
+    );
+    const [lines, suppliers, branch, signatories] = await Promise.all([
+      this.linesNow(before.lines),
+      this.suppliersNow(before.invitedSuppliers),
+      branchSnap(String(before.branchId)),
+      signatoriesInForce(),
+    ]);
+    refuseIf(inactiveReferencesRefusal({ lines: lines.retired, suppliers: suppliers.retired }));
+
+    const { businessDate, series } = documentNumberAt('rfq', issuedAt);
+    await repository.ensureCollection();
+    await ensureSeriesCounter(series);
+    // The draft's own conditional write, `{ _id, status: draft, __v }`. A miss throws inside the
+    // transaction, so it aborts and the number it took goes back.
+    const after = await unitOfWork(async (session) => {
+      const seq = await nextNumber(series.key, session);
+      return repository.updateById(
+        id,
+        {
+          status: 'issued',
+          number: formatAdministrationNumber(series.kind, series.year, seq),
+          businessDate,
+          issuedAt,
+          issuedByUserId: new Types.ObjectId(ctx.userId),
+          branch,
+          lines: lines.entries,
+          invitedSuppliers: suppliers.entries,
+          signatories,
+        },
+        { by: ctx.userId, version: input.version, scope, session },
+      );
+    });
+
+    await auditRfqStatusChanged(before, after);
+    await announceRfqIssued(after);
+    return after;
+  }
+
+  /** The close of bidding (RF3), from the response time on: no offer comes in after it. */
+  async closeBidding(
+    id: string,
+    input: CloseAdministrationRfqBidding,
+    ctx: AuthContext,
+  ): Promise<AdministrationRfqDoc> {
+    const { before, scope } = await this.loadFor(EDIT, RFQ_TAKES_QUOTATIONS, id, input, ctx);
+    const biddingClosedAt = new Date();
+    refuseIf(closeRefusal(before, biddingClosedAt));
+
+    await repository.ensureCollection();
+    const after = await repository.moveStatus(
+      id,
+      { version: input.version, from: RFQ_TAKES_QUOTATIONS },
+      {
+        status: 'evaluating',
+        biddingClosedAt,
+        biddingClosedByUserId: new Types.ObjectId(ctx.userId),
+      },
+      ctx.userId,
+      scope,
+    );
+    if (after === null) throw await this.moveMiss(id, RFQ_TAKES_QUOTATIONS, scope);
+    await auditRfqStatusChanged(before, after);
+    return after;
+  }
+
+  /**
+   * The cancel (RF5 to RF7), from any status that has not ended. A draft's needs no reason and tells
+   * nobody: no supplier has seen it and it never took a number. Once issued it gives its reason, it
+   * keeps its number, and it is announced.
    */
   async cancel(
     id: string,
     input: CancelAdministrationRfq,
     ctx: AuthContext,
   ): Promise<AdministrationRfqDoc> {
-    const { before, scope } = await this.loadDraft(id, input.version, ctx);
+    const { before, scope } = await this.loadFor(EDIT, RFQ_CANCELLABLE, id, input, ctx);
+    refuseIf(cancelReasonRefusal(before.status, input.reason));
 
     await repository.ensureCollection();
-    const after = await repository.updateById(
+    const after = await repository.moveStatus(
       id,
+      { version: input.version, from: RFQ_CANCELLABLE },
       {
         status: 'cancelled',
         cancelledAt: new Date(),
         cancelledByUserId: new Types.ObjectId(ctx.userId),
         cancelReason: input.reason ?? null,
       },
-      { by: ctx.userId, version: input.version, scope },
+      ctx.userId,
+      scope,
     );
+    if (after === null) throw await this.moveMiss(id, RFQ_CANCELLABLE, scope);
     await auditRfqCancelled(before, after);
+    // Nothing that happens to a draft is an event (design §8.1).
+    if (!RFQ_CONTENT_EDITABLE[before.status]) await announceRfqCancelled(after);
     return after;
   }
 
-  /** The draft an act of `.edit` writes, held to the order of P3 plan §4.2: 404, 403, 422, 409. */
-  private async loadDraft(
+  /**
+   * One paper's data (P3 plan §8.2), to whoever may open the RFQ: what the RFQ stored, a draft's
+   * signatories alone read as they are now. It writes nothing, and is not audited (OD-59 A).
+   */
+  async print(
     id: string,
-    version: number,
+    input: PrintAdministrationRfq,
+    ctx: AuthContext,
+  ): Promise<AdministrationRfqRequestPaperDto> {
+    const doc = await this.get(id, ctx);
+    // No RFQ has an award sheet before the award ships (P3.6).
+    if (input.kind === 'awardSheet' || !papersOf(doc).includes(input.kind)) {
+      throw printRefusal('notAvailable');
+    }
+    const supplierId = canonicalId(input.supplierId);
+    const supplier = doc.invitedSuppliers.find((one) => String(one.supplierId) === supplierId);
+    if (supplier === undefined) throw printRefusal('notInvited');
+    const signatories = RFQ_CONTENT_EDITABLE[doc.status]
+      ? await signatoriesInForce()
+      : doc.signatories;
+    return requestPaper(doc, supplier, signatories);
+  }
+
+  /**
+   * The RFQ an act of `key` writes, from one of the statuses in `from`, held to the order of P3 plan
+   * §4.2: 404, 403, 422, 409.
+   */
+  private async loadFor(
+    key: string,
+    from: AdministrationRfqGuardSet,
+    id: string,
+    { version }: { version: number },
     ctx: AuthContext,
   ): Promise<{ before: AdministrationRfqDoc; scope: ScopeSelector }> {
-    const scope = scopeSelector(ctx, EDIT);
+    const scope = scopeSelector(ctx, key);
     const before = await repository.findById(id, scope);
     if (before === null) throw new NotFoundError('RFQ not found');
-    if (!keyReachesBranch(ctx, EDIT, String(before.branchId))) {
-      throw new ForbiddenError(`${EDIT} does not reach this RFQ's branch`);
+    if (!keyReachesBranch(ctx, key, String(before.branchId))) {
+      throw new ForbiddenError(`${key} does not reach this RFQ's branch`);
     }
-    if (!RFQ_CONTENT_EDITABLE[before.status]) throw invalidTransition(before.status);
+    if (!from[before.status]) throw invalidTransition(before.status);
     assertCurrentVersion(before, version);
     return { before, scope };
+  }
+
+  /**
+   * Why a move of the status matched nothing, read from the RFQ as it stands: 404, then 422 once its
+   * status no longer defines the act, else 409 — so a cancel that an issue overtook is asked again,
+   * and then needs its reason.
+   */
+  private async moveMiss(
+    id: string,
+    from: AdministrationRfqGuardSet,
+    scope: ScopeSelector,
+  ): Promise<AppError> {
+    const current = await repository.findById(id, scope);
+    if (current === null) return new NotFoundError('RFQ not found');
+    return from[current.status] ? new StaleDocumentError() : invalidTransition(current.status);
   }
 
   /**
@@ -324,15 +510,39 @@ class AdministrationRfqService {
     ]);
   }
 
-  /** The lines a save keeps, each under its id, its item's snapshot rewritten from the live row. */
-  private async linesKept(
+  /** What the stored lines cite, each source beside the purchase-request line as it is now. */
+  private async sourcesNow(lines: readonly AdministrationRfqLineSub[]): Promise<SourceFacts[][]> {
+    const cited = lines.flatMap((line) =>
+      line.sources.map((source) => ({
+        purchaseRequestId: String(source.purchaseRequestId),
+        prLineId: String(source.prLineId),
+      })),
+    );
+    const answers = await sourceableLines(cited, null);
+    const found = new Map(cited.map((source, i) => [sourceKey(source), answers[i] ?? null]));
+    return lines.map((line) =>
+      line.sources.map((source) => {
+        const key = sourceKey(source);
+        return { key, qty: source.qty, found: found.get(key) ?? null };
+      }),
+    );
+  }
+
+  /**
+   * The stored lines, each under its id, its item's snapshot rewritten from the live row; and which
+   * name an item now retired, or no longer on file, for the issue to refuse.
+   */
+  private async linesNow(
     stored: readonly AdministrationRfqLineSub[],
-  ): Promise<AdministrationRfqLineSub[]> {
+  ): Promise<Named<AdministrationRfqLineSub>> {
     const items = await itemSnapsOf(stored.map((line) => String(line.itemId)));
-    return stored.map((line) => {
+    const retired: number[] = [];
+    const entries = stored.map((line, i) => {
       const named = items.get(String(line.itemId));
+      if (named === undefined || !itemActiveFor(named.item, 'newReference')) retired.push(i);
       return named === undefined ? line : { ...line, ...named.snap, unitId: named.item.unitId };
     });
+    return { entries, retired };
   }
 
   /** The suppliers an edit invites, in the body's order; one that does not exist is a 404. */
@@ -351,15 +561,19 @@ class AdministrationRfqService {
     return { entries, retired };
   }
 
-  /** The suppliers a save keeps, each snapshot rewritten from the live row. */
-  private async suppliersKept(
+  /** The stored suppliers, each snapshot rewritten from the live row, and which are now retired. */
+  private async suppliersNow(
     stored: readonly AdministrationRfqSupplierSub[],
-  ): Promise<AdministrationRfqSupplierSub[]> {
+  ): Promise<Named<AdministrationRfqSupplierSub>> {
     const suppliers = await supplierSnapsOf(stored.map((supplier) => String(supplier.supplierId)));
-    return stored.map((supplier) => ({
-      ...supplier,
-      ...suppliers.get(String(supplier.supplierId))?.snap,
-    }));
+    const retired: number[] = [];
+    const entries = stored.map((supplier, i) => {
+      const named = suppliers.get(String(supplier.supplierId));
+      if (named === undefined || !supplierActiveFor(named.supplier, 'newReference'))
+        retired.push(i);
+      return { ...supplier, ...named?.snap };
+    });
+    return { entries, retired };
   }
 }
 

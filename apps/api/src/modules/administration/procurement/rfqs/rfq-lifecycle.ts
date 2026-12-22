@@ -7,9 +7,15 @@
 //         └──cancel────▶ cancelled ◀──────────────────┘
 //
 // An RFQ is on no approval chain (design §4.2.4, step 9): its money is decided on the purchase
-// order. RF6 and RF7 come with the issue (P3.3), so no issued RFQ is ever without a way out.
-import { type AdministrationRfqAction, type AdministrationRfqStatus } from '@ecms/contracts';
-import { type ActDef, type TransitionTable } from '../../shared/lifecycle';
+// order. RF6 and RF7 came with the issue (P3.3), so no issued RFQ is ever without a way out.
+import {
+  RFQ_CANCELLABLE,
+  RFQ_CONTENT_EDITABLE,
+  RFQ_TAKES_QUOTATIONS,
+  type AdministrationRfqAction,
+  type AdministrationRfqStatus,
+} from '@ecms/contracts';
+import { statusesWhere, type ActDef, type TransitionTable } from '../../shared/lifecycle';
 
 /** The table's actions: the dispatch keys, the audit mapping (design §10.2). */
 export type RfqTransitionAction = 'create' | 'issue' | 'closeBidding' | 'award' | 'cancel';
@@ -56,17 +62,18 @@ export const RFQ_TRANSITIONS: TransitionTable<AdministrationRfqStatus, RfqTransi
   },
 ];
 
-/**
- * The acts a record may offer (P3 plan §4.4), each with the statuses it starts from. Both start
- * from a draft alone in P3.2; the cancel's other two rows join with the issue (P3.3).
- */
+/** The acts a record may offer (P3 plan §4.4), each with the guard set its write starts from. */
 export const RFQ_ACTS: readonly ActDef<AdministrationRfqStatus, AdministrationRfqAction>[] = [
-  { key: 'edit', from: ['draft'] },
-  { key: 'cancel', from: ['draft'] },
+  { key: 'edit', from: statusesWhere(RFQ_CONTENT_EDITABLE) },
+  { key: 'issue', from: statusesWhere(RFQ_CONTENT_EDITABLE) },
+  { key: 'closeBidding', from: statusesWhere(RFQ_TAKES_QUOTATIONS) },
+  { key: 'cancel', from: statusesWhere(RFQ_CANCELLABLE) },
 ];
 
 /** The key each act of the record runs under. */
 export const RFQ_ACT_KEYS: Readonly<Record<AdministrationRfqAction, string>> = {
   edit: EDIT,
+  issue: CREATE,
+  closeBidding: EDIT,
   cancel: EDIT,
 };

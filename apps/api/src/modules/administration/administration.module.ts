@@ -14,10 +14,12 @@
 // with no key.
 // P2.7 adds their daily sweep, the module's first scheduled task (P2 plan §11.2), and the
 // register's summary on the same router. P3.2 adds the requests for quotation, their three keys and
-// their page (P3 plan §9.1).
+// their page (P3 plan §9.1), and P3.3 their issue, the close of their bidding and their paper within
+// that router, with the module's six settings: who signs its papers.
 import { declarePermissions, type PageDef, type PermissionDef } from '@ecms/contracts';
 import { type ModuleManifest } from '../../platform/kernel/module-registry';
 import { seedAdministration } from './administration.seed';
+import { registerAdministrationSettings } from './administration.settings';
 import { buildAdministrationCatalogItemsRouter } from './catalog/catalog-items';
 import { buildAdministrationItemCategoriesRouter } from './catalog/item-categories';
 import { buildAdministrationItemsRouter } from './catalog/items';
@@ -36,6 +38,8 @@ import { buildAdministrationWarehousesRouter } from './warehouses/warehouses/ind
 // The module's approval request types register as the manifest loads, beside its permissions
 // (design §6.4): a chain can name only a type the engine knows, and a key the type offers.
 import './shared/approvals';
+
+registerAdministrationSettings();
 
 // One grant over every catalog kind, as `itCatalog.manage` is (§6.2): units and item categories
 // are configuration the same people keep. Held at ORGANIZATION scope by its services (OD-04 A).
@@ -109,10 +113,10 @@ const purchaseRequestPermissions = declarePermissions(
   'administration.purchase-requests',
 );
 
-// Requests for quotation (P3 plan §9.1; design §6.2): `view` reads the register and a record,
-// fail-closed by branch (§7.2); `create` drafts one on the holder's own branch (OD-22 A, §7.5), and
-// sends it from P3.3; `edit` changes a draft and cancels it. Writes ask the key's reach over the
-// branch, as a warehouse's do. The award's key is P3.6's, with the award.
+// Requests for quotation (P3 plan §9.1; design §6.2): `view` reads the register and a record, and
+// prints its papers, fail-closed by branch (§7.2); `create` drafts one on the holder's own branch
+// (OD-22 A, §7.5) and issues it; `edit` changes a draft, closes the bidding and cancels. Writes
+// ask the key's reach over the branch, as a warehouse's do. The award's key is P3.6's.
 const rfqPermissions = declarePermissions(
   'administration',
   'administrationRfq',
@@ -200,7 +204,7 @@ export const administrationModule: ModuleManifest = {
     },
     { prefix: '/administration/rfqs', router: buildAdministrationRfqsRouter() },
   ],
-  // Bookkeeping included (§3.3): the counter the item and supplier codes, and the requests' yearly
+  // Bookkeeping included (§3.3): the counter the item and supplier codes, and the documents' yearly
   // numbers, are taken from.
   collections: [
     'administration_catalog_items',

@@ -277,18 +277,56 @@ export const ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS = ['A1', 'B1'] as const;
 export type AdministrationSeparationOfDutiesPair =
   (typeof ADMINISTRATION_SEPARATION_OF_DUTIES_PAIRS)[number];
 
+// ── Who signs the module's papers (design §11.6.5; phase-3 §8.3) ────────────
+
+/**
+ * The three roles whose titles and names the papers print, in the order they sign: the first two
+ * sign the request for quotation, and all three the award sheet.
+ */
+export const ADMINISTRATION_SIGNATORY_ROLES = [
+  'procurementOfficer',
+  'procurementManager',
+  'affairsManager',
+] as const;
+export type AdministrationSignatoryRole = (typeof ADMINISTRATION_SIGNATORY_ROLES)[number];
+
+/**
+ * The module's settings: a title and a name per signatory role, organization-wide. People move and
+ * posts are renamed, so neither is code; the names are blank until someone types them.
+ */
+export const AdministrationSettingKeys = {
+  ProcurementOfficerTitle: 'administration.signatory.procurementOfficerTitle',
+  ProcurementOfficerName: 'administration.signatory.procurementOfficerName',
+  ProcurementManagerTitle: 'administration.signatory.procurementManagerTitle',
+  ProcurementManagerName: 'administration.signatory.procurementManagerName',
+  AffairsManagerTitle: 'administration.signatory.affairsManagerTitle',
+  AffairsManagerName: 'administration.signatory.affairsManagerName',
+} as const;
+export type AdministrationSettingKey =
+  (typeof AdministrationSettingKeys)[keyof typeof AdministrationSettingKeys];
+
+/** One signature block of a paper; a null name prints a blank line for the pen. */
+export interface AdministrationSignatoryDto {
+  role: AdministrationSignatoryRole;
+  title: string;
+  name: string | null;
+}
+
 // ── Events (design §8; phase-2 §10.3) ───────────────────────────────────────
 //
 // One flat constant, the form `scripts/check-event-reachability.mjs` reads, and each name declared
 // in the slice that emits it, `stable` on arrival (design §8.1): nothing waits here `planned` for a
 // publisher, because an automation built on a name nobody emits never fires. A request's approval
-// and rejection join with the decision (P2.4), its cancel with that act (P2.5).
+// and rejection join with the decision (P2.4), its cancel with that act (P2.5); an RFQ's issue and
+// its cancel together (P3.3), its award with that act (P3.6).
 
 export const AdministrationEvents = {
   PurchaseRequestSubmitted: 'administration.purchaseRequest.submitted',
   PurchaseRequestApproved: 'administration.purchaseRequest.approved',
   PurchaseRequestRejected: 'administration.purchaseRequest.rejected',
   PurchaseRequestCancelled: 'administration.purchaseRequest.cancelled',
+  RfqIssued: 'administration.rfq.issued',
+  RfqCancelled: 'administration.rfq.cancelled',
 } as const;
 export type AdministrationEventName =
   (typeof AdministrationEvents)[keyof typeof AdministrationEvents];
@@ -352,6 +390,34 @@ export const AdministrationPurchaseRequestCancelledPayloadV1 =
 export type AdministrationPurchaseRequestCancelledPayload = z.infer<
   typeof AdministrationPurchaseRequestCancelledPayloadV1
 >;
+
+/** What every event of an RFQ says of it: ids, its number, its branch and its line count. */
+const rfqFacts = {
+  rfqId: objectId(),
+  number: z.string(),
+  branchId: objectId(),
+  lineCount: zod3Number().check(integer()).min(0),
+};
+
+/**
+ * An RFQ sent to its suppliers (design §5.5 RF2; phase-3 §10): its facts and the suppliers it
+ * invites, by id. No amount: it asks for prices and holds none.
+ */
+export const AdministrationRfqIssuedPayloadV1 = z.object({
+  ...rfqFacts,
+  supplierIds: z.array(objectId()),
+});
+export type AdministrationRfqIssuedPayload = z.infer<typeof AdministrationRfqIssuedPayloadV1>;
+
+/**
+ * An RFQ cancelled once it had been issued (RF6, RF7). A draft's cancel is no event, since no
+ * supplier has seen it. The reason stays on the record, never here.
+ */
+export const AdministrationRfqCancelledPayloadV1 = z.object({
+  ...rfqFacts,
+  status: z.literal('cancelled'),
+});
+export type AdministrationRfqCancelledPayload = z.infer<typeof AdministrationRfqCancelledPayloadV1>;
 
 // ── Notices (phase-2 §11.1) ─────────────────────────────────────────────────
 

@@ -4,3 +4,4 @@ import './rfq-citations';
 import './rfq-item-lock';
 
 export { buildAdministrationRfqsRouter } from './rfq.routes';
+export { ensureRfqNumberCounter } from './rfq.service';

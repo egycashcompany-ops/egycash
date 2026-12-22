@@ -940,7 +940,8 @@ export const ErrorCodes = {
    * 'inactive': an item's `field` is 'unitId' or 'categoryId'; a supplier's is 'categoryIds', its
    * `message` the retired category's id; a request's is 'lines.<i>.itemId', `<i>` the line's index
    * in the body. On an RFQ's create or draft edit: 'lines.<i>.itemId' (the item its sources name) or
-   * 'supplierIds.<i>', for each list the body sends, whether the RFQ already named it or not.
+   * 'supplierIds.<i>', for each list the body sends, whether the RFQ already named it or not; on its
+   * issue the same two, `<i>` the place in the RFQ itself.
    */
   ADMINISTRATION_REFERENCE_INACTIVE: 'ADMINISTRATION_REFERENCE_INACTIVE',
   /**
@@ -1000,7 +1001,11 @@ export const ErrorCodes = {
    * number, or 'draft'. On an RFQ's create or draft edit, one of
    * `ADMINISTRATION_RFQ_SOURCE_PROBLEMS`: 'lines.<i>.sources.<j>' with 'notSourceable' or
    * 'duplicateSource', 'lines.<i>.sources.<j>.qty' with 'qtyTooLarge', or 'lines.<i>.sources' with
-   * 'mixedItems'. Later acts add theirs as they ship.
+   * 'mixedItems'. On its issue those, and one of `ADMINISTRATION_RFQ_ISSUE_PROBLEMS`: 'lines' with
+   * 'noLines', 'supplierIds' with 'noSuppliers', 'subject' or 'responseDueAt' with 'missing', or
+   * 'responseDueAt' with 'notFuture'. On the close of its bidding, 'responseDueAt' with 'notReached'.
+   * On its print, 'kind' with 'notAvailable' (a paper it does not have now) or 'supplierId' with
+   * 'notInvited'. Later acts add theirs as they ship.
    */
   ADMINISTRATION_TRANSITION_BLOCKED: 'ADMINISTRATION_TRANSITION_BLOCKED',
   /**
@@ -1030,8 +1035,9 @@ export const ErrorCodes = {
   ADMINISTRATION_APPROVAL_NOT_YOUR_STEP: 'ADMINISTRATION_APPROVAL_NOT_YOUR_STEP',
   /**
    * 422 — the act needs a reason and none was given (design §5.1.2 item 5): a rejection without a
-   * comment, which is its reason (OD-72 B: a rejection is final); a cancel of a request that
-   * carries a number without one (design §5.4 rows 6–8). Nothing was written. One detail, `field`
+   * comment, which is its reason (OD-72 B: a rejection is final); a cancel without one of a request
+   * that carries a number (design §5.4 rows 6–8) or of an RFQ past draft (§5.5 RF6 and RF7). Nothing
+   * was written. One detail, `field`
    * 'comment' on a decision or 'reason' on a cancel, `code` 'required'.
    */
   ADMINISTRATION_REASON_REQUIRED: 'ADMINISTRATION_REASON_REQUIRED',

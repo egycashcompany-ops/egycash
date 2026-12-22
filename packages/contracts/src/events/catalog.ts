@@ -291,6 +291,8 @@ import {
   AdministrationPurchaseRequestCancelledPayloadV1,
   AdministrationPurchaseRequestRejectedPayloadV1,
   AdministrationPurchaseRequestSubmittedPayloadV1,
+  AdministrationRfqCancelledPayloadV1,
+  AdministrationRfqIssuedPayloadV1,
 } from '../modules/administration.js';
 
 // ── The shape a consumer sees ───────────────────────────────────────────────
@@ -881,8 +883,9 @@ export const EVENT_ENTITY_NAMES: Readonly<Record<string, LocalizedString>> = {
   custody: { en: 'Vault custody', ar: 'عهدة الخزينة' },
   shipmentAssignment: { en: 'Shipment assignment', ar: 'تعيين شحنة' },
 
-  // administration (P2): the purchase request, the first document of the purchasing cycle.
+  // administration (P2, P3): the purchasing cycle's documents, in its order.
   purchaseRequest: { en: 'Purchase request', ar: 'طلب شراء' },
+  rfq: { en: 'Request for quotation', ar: 'طلب عروض أسعار' },
 };
 
 export const EVENT_ACTION_NAMES: Readonly<Record<string, LocalizedString>> = {
@@ -1629,7 +1632,7 @@ export const OPERATIONS_EVENT_SOURCE: EventCatalogSource = {
 
 // Administrative Affairs (P2.3): each name lands with its emitter, stable on arrival (design §8.1) —
 // a purchase request's submission first (P2.3), its approval and rejection with the decision that
-// settles its chain (P2.4), its cancel with that act (P2.5).
+// settles its chain (P2.4), its cancel with that act (P2.5); an RFQ's issue and cancel (P3.3).
 export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   Record<AdministrationEventName, z.ZodTypeAny | null>
 > = {
@@ -1637,6 +1640,8 @@ export const ADMINISTRATION_EVENT_PAYLOAD_SCHEMAS: Readonly<
   [AdministrationEvents.PurchaseRequestApproved]: AdministrationPurchaseRequestApprovedPayloadV1,
   [AdministrationEvents.PurchaseRequestRejected]: AdministrationPurchaseRequestRejectedPayloadV1,
   [AdministrationEvents.PurchaseRequestCancelled]: AdministrationPurchaseRequestCancelledPayloadV1,
+  [AdministrationEvents.RfqIssued]: AdministrationRfqIssuedPayloadV1,
+  [AdministrationEvents.RfqCancelled]: AdministrationRfqCancelledPayloadV1,
 };
 
 export const ADMINISTRATION_EVENT_SOURCE: EventCatalogSource = {

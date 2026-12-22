@@ -1,0 +1,48 @@
+// Who signs the module's papers today (P3 plan §8.3): the one read of the six signatory settings. A
+// document copies the answer when it leaves draft, so a paper printed later carries the titles and
+// names of that day (design §11.6.5); a draft's paper takes it as it is now.
+import {
+  ADMINISTRATION_SIGNATORY_ROLES,
+  AdministrationSettingKeys,
+  type AdministrationSettingKey,
+  type AdministrationSignatoryDto,
+  type AdministrationSignatoryRole,
+} from '@ecms/contracts';
+import { settingsService } from '../../../platform/settings';
+
+/** The two settings of each role. */
+const SETTINGS: Readonly<
+  Record<
+    AdministrationSignatoryRole,
+    { title: AdministrationSettingKey; name: AdministrationSettingKey }
+  >
+> = {
+  procurementOfficer: {
+    title: AdministrationSettingKeys.ProcurementOfficerTitle,
+    name: AdministrationSettingKeys.ProcurementOfficerName,
+  },
+  procurementManager: {
+    title: AdministrationSettingKeys.ProcurementManagerTitle,
+    name: AdministrationSettingKeys.ProcurementManagerName,
+  },
+  affairsManager: {
+    title: AdministrationSettingKeys.AffairsManagerTitle,
+    name: AdministrationSettingKeys.AffairsManagerName,
+  },
+};
+
+/** The organization's own value: a signatory is the company's, not a branch's or a reader's. */
+const valueOf = (key: AdministrationSettingKey): Promise<string> =>
+  settingsService.resolve<string>(key, { userId: null, branchId: null });
+
+/** The three roles in the order they sign, each with its title and its name, null while blank. */
+export const signatoriesInForce = (): Promise<AdministrationSignatoryDto[]> =>
+  Promise.all(
+    ADMINISTRATION_SIGNATORY_ROLES.map(async (role) => {
+      const [title, name] = await Promise.all([
+        valueOf(SETTINGS[role].title),
+        valueOf(SETTINGS[role].name),
+      ]);
+      return { role, title, name: name === '' ? null : name };
+    }),
+  );

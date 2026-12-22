@@ -1,6 +1,7 @@
 // An RFQ's trail (P3 plan §10; P3.2's share): the literal ref the realtime registry scans for; a
 // `create` row of the RFQ's facts, its lines summarized and its suppliers by code; an `update` row
 // of what an edit changed, and nothing at all — no row, no signal — for a save that changed none; a
+// `statusChange` row for the issue, with the number it took, and for the close of bidding (P3.3); a
 // `cancel` row, with its reason where one was given; and after each row one `update` signal
 // carrying the RFQ's branch, which a branch buyer's room hears and the audit row alone never
 // reaches. The purchase request's posture: the platform's audit and realtime mocked.
@@ -15,8 +16,14 @@ const mocks = vi.hoisted(() => ({ record: vi.fn(), publish: vi.fn() }));
 vi.mock('../../../../platform/audit', () => ({ auditService: { record: mocks.record } }));
 vi.mock('../../../../platform/realtime', () => ({ publishAuditedChange: mocks.publish }));
 
-const { auditRfqCancelled, auditRfqCreated, auditRfqEdited, rfqEntityRef, rfqSnapshot } =
-  await import('./rfq-audit');
+const {
+  auditRfqCancelled,
+  auditRfqCreated,
+  auditRfqEdited,
+  auditRfqStatusChanged,
+  rfqEntityRef,
+  rfqSnapshot,
+} = await import('./rfq-audit');
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RFQ = '64a0000000000000000000f9';
@@ -161,6 +168,29 @@ describe('one row and one signal per act', () => {
     });
     expect(recorded()).toEqual([]);
     expect(signals()).toEqual([]);
+  });
+
+  it('an issue and a close: a `statusChange` row each, the issue’s with its number', async () => {
+    const draft = rfq();
+    const issued = { ...draft, status: 'issued' as const, number: 'RFQ-2026-000001' };
+    await auditRfqStatusChanged(draft, issued);
+    await auditRfqStatusChanged(issued, { ...issued, status: 'evaluating' });
+    expect(recorded()).toEqual([
+      {
+        entityRef: rfqEntityRef(RFQ),
+        action: 'statusChange',
+        changes: [
+          { field: 'status', old: 'draft', new: 'issued' },
+          { field: 'number', old: null, new: 'RFQ-2026-000001' },
+        ],
+      },
+      {
+        entityRef: rfqEntityRef(RFQ),
+        action: 'statusChange',
+        changes: [{ field: 'status', old: 'issued', new: 'evaluating' }],
+      },
+    ]);
+    expect(signals()).toEqual([SIGNAL, SIGNAL]);
   });
 
   it('a cancel: a `cancel` row, its reason where one was given', async () => {

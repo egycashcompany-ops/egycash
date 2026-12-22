@@ -338,6 +338,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const suppliers = body.indexOf('await ensureSupplierCodeCounter();');
     // The year's purchase-request series (P2.2): each submission raises it again first (P2.3).
     const requests = body.indexOf('await ensurePurchaseRequestNumberCounter();');
+    // The year's RFQ series (P3.3): each issue raises it again first.
+    const rfqs = body.indexOf('await ensureRfqNumberCounter();');
     const category = body.indexOf('await ensureSupplierDocumentsCategory();');
     // The requests' files (P2.6): the first upload ensures the category again.
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
@@ -348,7 +350,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(items).toBeGreaterThan(sync);
     expect(suppliers).toBeGreaterThan(items);
     expect(requests).toBeGreaterThan(suppliers);
-    expect(category).toBeGreaterThan(requests);
+    expect(rfqs).toBeGreaterThan(requests);
+    expect(category).toBeGreaterThan(rfqs);
     expect(requestFiles).toBeGreaterThan(category);
     expect(templates).toBeGreaterThan(requestFiles);
     expect(roles).toBeGreaterThan(templates);
@@ -356,7 +359,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     for (const [from, to] of [
       [items, suppliers],
       [suppliers, requests],
-      [requests, category],
+      [requests, rfqs],
+      [rfqs, category],
       [category, requestFiles],
       [requestFiles, templates],
       [templates, roles],
@@ -401,7 +405,7 @@ describe('a repository’s first write waits for its collection (RK-03)', () => 
     const source = read(service);
     const writes = [
       ...source.matchAll(
-        /repository\.(create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite)\(/g,
+        /repository\.(create|updateById|pushAttachment|pullAttachment|appendDecision|archiveRound|cancelWrite|moveStatus)\(/g,
       ),
     ];
     expect(writes.length, 'the scan found writes at all').toBeGreaterThan(0);

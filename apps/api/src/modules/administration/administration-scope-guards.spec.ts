@@ -312,19 +312,30 @@ describe('a branch’s documents (P3 plan §6.7; design §7.2)', () => {
     (row) => {
       const service = read(row.file.replace('.repository.ts', '.service.ts'));
       expect(service).not.toContain('widestScopeSelector');
-      // Every load names a selector: the reads' under `.view`, the draft's acts' under `.edit`.
+      // Every load names a selector: the reads' under `.view`, the acts' under the key each names —
+      // the edit key's, and from P3.3 the create key's too, for the issue. A missed write is read
+      // again under the act's own.
       const loads = [...service.matchAll(/repository\.findById\(([^;]*)\);/g)].map((m) => m[1]);
-      expect(loads).toEqual(['id, scopeSelector(ctx, VIEW)', 'id, scope']);
+      expect(loads).toEqual(['id, scopeSelector(ctx, VIEW)', 'id, scope', 'id, scope']);
       expect(service).toMatch(
-        /const scope = scopeSelector\(ctx, EDIT\);\s*const before = await repository\.findById\(id, scope\);/,
+        /const scope = scopeSelector\(ctx, key\);\s*const before = await repository\.findById\(id, scope\);/,
       );
+      const acts = [...service.matchAll(/this\.loadFor\((\w+), /g)].map((m) => m[1]);
+      expect(acts).toEqual(['EDIT', 'CREATE', 'EDIT', 'EDIT']);
       expect(service).toContain('scope: scopeSelector(ctx, VIEW),');
       // Every write asks the key's reach over the branch, and carries its version and its scope.
       expect(service).toContain('if (!keyReachesBranch(ctx, CREATE, branchId)) {');
-      expect(service).toContain('if (!keyReachesBranch(ctx, EDIT, String(before.branchId))) {');
+      expect(service).toContain('if (!keyReachesBranch(ctx, key, String(before.branchId))) {');
       const writes = [...service.matchAll(/repository\.updateById\([\s\S]*?\);/g)].map((m) => m[0]);
       expect(writes.length).toBeGreaterThan(0);
       for (const write of writes) expect(write).toMatch(/version: input\.version,\s*scope\b/);
+      const moves = [...service.matchAll(/repository\.moveStatus\([\s\S]*?\n {4}\);/g)].map(
+        (m) => m[0],
+      );
+      expect(moves).toHaveLength(2);
+      for (const move of moves) {
+        expect(move).toMatch(/version: input\.version[\s\S]*ctx\.userId,\s*scope,\s*\);$/);
+      }
       // The create files under the top bar's choice, or not at all.
       expect(service).toContain(
         "narrowToBranch(scopeSelector(ctx, CREATE), branchId, 'branchId');",

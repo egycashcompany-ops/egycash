@@ -75,6 +75,26 @@ export const auditRfqEdited = async (
   signalRfq(id, String(after.branchId));
 };
 
+/**
+ * An RFQ issued, or its bidding closed: one `statusChange` row — the status's move and, on the
+ * issue, the number it took — then its signal.
+ */
+export const auditRfqStatusChanged = async (
+  before: AdministrationRfqDoc,
+  after: AdministrationRfqDoc,
+): Promise<void> => {
+  const id = String(after._id);
+  await auditService.record({
+    entityRef: rfqEntityRef(id),
+    action: 'statusChange',
+    changes: diffChanges(
+      { status: before.status, number: before.number },
+      { status: after.status, number: after.number },
+    ),
+  });
+  signalRfq(id, String(after.branchId));
+};
+
 /** An RFQ cancelled: one `cancel` row — the status's move, and the reason where one was given. */
 export const auditRfqCancelled = async (
   before: AdministrationRfqDoc,

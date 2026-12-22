@@ -4708,6 +4708,77 @@ Repository-wide findings outside this module are listed for the owner in
     files are set to the lines they quote.
   - *Rollback* (RK-30): revert the change. The drafts made meanwhile stay in `administration_rfqs`, which nothing reads
     after the revert and no other document names; the next start takes the three keys off the ready-made roles.
+- **P3.3 built** (2026-12-22). An RFQ is issued, its bidding closed, the RFQ cancelled after its issue, and its request
+  printed, as the P3 re-detail's §3 row says ([administration-module-phase-3.md](administration-module-phase-3.md)): RF2
+  with the number's counter, joined to the seed; RF3; RF6 and RF7; the six signatory settings with `signatoriesInForce`;
+  `POST /rfqs/:id/print` for the request; the events `administration.rfq.issued` and `.cancelled` with the lexicon's
+  `rfq`; and the settings page's new department. Contracts, API and that one page's catalogue; the RFQ's screens and the
+  paper's composer are P3.W1's. Where the code had to choose, or to leave the re-detail's words:
+  - *One write moves a status.* `moveStatus` is the close's and every cancel's one conditional write, on the id, the
+    version, the act's guard set and the branch scope. A draft's cancel is that write too, no longer the draft's
+    versioned one (stated in §4.2). What matched nothing is read again and answered in the checks' order: 404, 422, then
+    409. So a draft's cancel that an issue overtakes is a stale 409, and asked again it needs its reason. *Rejected:* a
+    second path for the draft, with the same checks.
+  - *`RFQ_TAKES_QUOTATIONS` ships here,* not with the quotations: bidding can be closed exactly while the RFQ takes
+    offers, so the close is the first to read the set (§7.4 is corrected). *Rejected:* a second set with the same one
+    member, or the status written out in the service.
+  - *One instant* judges the response time, stamps the issue and gives the business date and the number's year, so an
+    issue at the turn of the year cannot be dated in one year and numbered in the other.
+  - *The issue answers all it can at once.* What the draft lacks and what is wrong with its sources share one code, so
+    they share one answer; the retired items and suppliers have their own code and come after. The sources are read with
+    no reader, as §7.7 says: whoever may issue needs no view of the purchase requests.
+  - *All three signatories are kept at the issue,* though the request carries two, because the award sheet will print
+    the third from the same snapshot (§8.3). A blank name is answered null, by the one function that reads the settings.
+  - *Whether a cancel needs its reason is read from the transition table,* the `requiresReason` its rows already
+    carried, and not from a second list. The event goes out unless the RFQ was a draft.
+  - *`papers` says what prints now,* and the print asks the same function, so the record cannot offer a paper its route
+    refuses. The award sheet is not listed and its print answers `kind` · `notAvailable` until P3.6. A department's
+    reader, who writes nothing, prints: a paper is under `.view` (OD-59 A).
+  - *The record leaves the signatories and the business date out:* §6.6 puts them on the paper alone, and no act reads
+    them.
+  - *One placement for six keys.* The settings page places a namespace, as it does Fleet's report keys, so the six take
+    one line where §13.2 counted six. A key of the module that has no section yet falls into its «إعدادات أخرى», as in
+    every other department. The descriptions name the award sheet already, since the third signatory signs nothing else.
+  - *No refusal word on the web,* since no screen can meet these refusals before P3.W1, which brings them with its
+    dialogs.
+  - *Files outside §13's list:* none beyond the specs. `rfq.model.ts`, already in it, changes one type, the signatory's
+    role, and its comment.
+  - *Tests.* New specs for the papers, the events and the signatories, now in §12.1. `administration-rfqs.spec.ts` goes
+    from 31 cases to 54: the issue and each of its refusals; the close; the cancel from each status; the paper of a
+    draft, an issued and a cancelled RFQ; the keys and the branch of each route. The races §12 asks: two issues of one
+    draft; an issue against an edit and against a cancel, in both orders; the close against a cancel and against another
+    close; two cancels; twenty issues at once beside one repeated and one refused, taking twenty numbers with no gap and
+    none twice. The year turns at Cairo's midnight, to the millisecond, and a counter lost is lifted back by the next
+    issue and by the seed. The settings page's specs and the settings inventory read the six new keys.
+  - *Teeth.* The specs were run with each of these rules taken out and seen to fail: each thing a draft may lack; the
+    response time's boundary; the sources and the retired references judged again; the words and the signatories copied
+    at the issue; the number inside the transaction; the counter ensured before it, and by the seed; the year taken in
+    Cairo; the close's time and the disabled act it explains; the reason; the event of each act, and its silence for a
+    draft; the version and the statuses inside the one write; the answer to a write that missed; each act's own key;
+    and, on the paper, the draft's live signatories, the issued one's kept ones, the third one left out, the invited
+    supplier named in capitals, and the draft cancelled. The statuses inside the write are held by the guard spec alone,
+    since the version in the same filter already stops every race an integration case can drive. The answer to a cancel
+    that another cancel overtook had no case at first and gained one.
+  - *The review.* Two lenses, behaviour and plan, read `8ec282b8d`; their seven findings were checked against the code,
+    and all seven are fixed, without a change to what the code does. The branch is merged with main: §5's
+    `errors/index.ts` row keeps main's correction beside this slice's three rows, and the pins that main moved are set
+    again. Five rules had no test and gained one: the 204 to whoever may issue an RFQ or close it and not open it; the
+    signatories that a closed or a cancelled RFQ was issued with; the branch's name, read again at the issue; the
+    purchase request that a cancel after the issue lets go, and that until then refuses its own with the RFQ's number;
+    and the seed's new step, whose failure must not stop the boot. Taking each of the slice's rules out again found a
+    sixth, the branch scope inside the write that moves a status. The guard spec holds it, since the load before that
+    write already refuses every case an integration spec can drive. Two sentences of the re-detail are corrected: a
+    rollback frees the purchase requests a stranded RFQ cites only if it includes P3.2 (§15), and the words of P3.2's
+    and P3.3's refusals are P3.W1's (§13.2).
+  - *Pins that moved* (RK-17): §12.3's P3.3 rows. The events catalogue names six of the module's, with the lexicon's
+    `rfq`; the settings inventory goes from 67 to 73, the settings page from 77 to 83, each one above this slice's first
+    count since main brought a setting of Fleet's, and the page's departments from seven to eight, a pin §12.3 had left
+    out. The route census goes from five RFQ routes to eight; the index spec's list of
+    writing methods gains `moveStatus`, and its order of the seed's steps the RFQ counter; and the scope guards read
+    each act's own key. The re-detail's own pins into this slice's files are set to the lines they quote.
+  - *Rollback* (RK-30): revert the change. An RFQ issued meanwhile keeps its status and number, but the code before this
+    slice closes and cancels none, so the purchase requests it cites stay held until the slice is back. The six settings
+    and the year's counter row stay, unread.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -2,7 +2,8 @@
 // `purchase-request-guards.spec.ts`. Each holds a rule no type can: a status written from a second
 // place, a write that skips its version or its draft condition, a filter that spells statuses a
 // guard set already names, or an act that answers in another order than its table's. P3.3 adds the
-// issue's transaction and its order; P3.4 the write of the version alone.
+// issue's transaction — the number first, nothing announced inside it — and the conditional write
+// that moves a status, the close's and every cancel's; P3.4 adds the write of the version alone.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +36,8 @@ const method = (signature: string): string => {
   expect(start, `${signature} is in the service`).toBeGreaterThan(0);
   return service.slice(start, service.indexOf('\n  }\n', start));
 };
-const loadDraft = service.slice(service.indexOf('  private async loadDraft('));
+const loadFor = service.slice(service.indexOf('  private async loadFor('));
+const moveMiss = service.slice(service.indexOf('  private async moveMiss('));
 
 const inOrder = (body: string, steps: string[]): void => {
   const order = steps.map((step) => [step, body.indexOf(step)] as const);
@@ -55,25 +57,28 @@ describe('spec 9: one writer of an RFQ’s status', () => {
     ]);
   });
 
-  it('inside the feature every write is the service’s, and the repository writes nothing itself', () => {
-    const writes =
-      /\brepository\.(create|updateById|softDeleteById|restoreById|createManyUnordered)\(|\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/;
-    expect(
-      sources()
-        .filter((file) => file.startsWith(FEATURE))
-        .filter((file) => writes.test(read(file))),
-    ).toEqual([SERVICE]);
-    expect(service).not.toMatch(/\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/);
+  it('inside the feature every write is the service’s, and the repository has one of its own', () => {
+    const calls =
+      /\brepository\.(create|updateById|moveStatus|softDeleteById|restoreById|createManyUnordered)\(/;
+    const raw = /\.(findOneAndUpdate|updateOne|updateMany|bulkWrite)\(/g;
+    const feature = sources().filter((file) => file.startsWith(FEATURE));
+    expect(feature.filter((file) => calls.test(read(file)))).toEqual([SERVICE]);
+    // `moveStatus`, the one conditional write a versioned update cannot make (P3.3).
+    expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
+    expect(read(REPOSITORY).match(raw)).toHaveLength(1);
     expect(service).not.toContain('AdministrationRfqModel');
   });
 
-  it('writes a status in two places: the draft a create makes, and the cancel of one', () => {
-    // `status: 'draft'` and `status: 'cancelled'`; an edit sets none, and nothing un-cancels.
+  it('writes a status in four places: a create’s draft, the issue, the close and the cancel', () => {
+    // An edit sets none, nothing un-cancels, and the award's is P3.6's.
     expect([...service.matchAll(/\bstatus: '(\w+)'/g)].map((m) => m[1])).toEqual([
       'draft',
+      'issued',
+      'evaluating',
       'cancelled',
     ]);
     expect(service).not.toMatch(/set\.status/);
+    expect(read(REPOSITORY)).not.toMatch(/set\.status/);
   });
 });
 
@@ -87,9 +92,29 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
     expect(repository).toContain(
       'if (!RFQ_CONTENT_EDITABLE[current.status]) throw invalidTransition(current.status);',
     );
-    expect(loadDraft).toContain(
-      'if (!RFQ_CONTENT_EDITABLE[before.status]) throw invalidTransition(before.status);',
-    );
+  });
+
+  it('each act is loaded, and a status moved, from the set its act starts from', () => {
+    expect(loadFor).toContain('if (!from[before.status]) throw invalidTransition(before.status);');
+    expect(repository).toContain('status: { $in: statusesWhere(read.from) }');
+    for (const [act, key, set] of [
+      ['update', 'EDIT', 'RFQ_CONTENT_EDITABLE'],
+      ['issue', 'CREATE', 'RFQ_CONTENT_EDITABLE'],
+      ['closeBidding', 'EDIT', 'RFQ_TAKES_QUOTATIONS'],
+      ['cancel', 'EDIT', 'RFQ_CANCELLABLE'],
+    ] as const) {
+      const body = method(act);
+      expect(body, act).toContain(
+        `const { before, scope } = await this.loadFor(${key}, ${set}, id, input, ctx);`,
+      );
+      // The write and its miss name the set the load judged.
+      if (body.includes('repository.moveStatus(')) {
+        expect(body, act).toContain(`{ version: input.version, from: ${set} }`);
+        expect(body, act).toContain(
+          `if (after === null) throw await this.moveMiss(id, ${set}, scope);`,
+        );
+      }
+    }
   });
 
   it('no filter spells a status: the repository names none', () => {
@@ -101,7 +126,7 @@ describe('specs 8 and 13: a write’s statuses come from a guard set', () => {
 });
 
 describe('spec 10: every write is version-checked', () => {
-  it('each `updateById` carries the body’s version — the edit’s and a draft’s cancel', () => {
+  it('each `updateById` carries the body’s version — the edit’s and the issue’s', () => {
     const calls = service.split('repository.updateById(').slice(1);
     expect(calls).toHaveLength(2);
     for (const call of calls) {
@@ -109,19 +134,32 @@ describe('spec 10: every write is version-checked', () => {
     }
   });
 
-  it('a draft is loaded, reached, in its status and at its version, in that order (P3 plan §4.2)', () => {
-    inOrder(loadDraft, [
-      'repository.findById(id, scope)',
-      'throw new NotFoundError(',
-      'keyReachesBranch(ctx, EDIT,',
-      'RFQ_CONTENT_EDITABLE[before.status]',
-      'assertCurrentVersion(before, version)',
-    ]);
-    for (const act of ['update', 'cancel']) {
-      expect(method(act)).toContain(
-        'const { before, scope } = await this.loadDraft(id, input.version, ctx);',
+  it('each `moveStatus` carries it too, beside the scope and the statuses, in the filter of its one write', () => {
+    const calls = service.split('repository.moveStatus(').slice(1);
+    expect(calls).toHaveLength(2);
+    for (const call of calls) {
+      expect(call.slice(0, call.indexOf(');'))).toMatch(
+        /version: input\.version[\s\S]*ctx\.userId,\s*scope\b/,
       );
     }
+    // The scope is the act's own, so the write reaches no RFQ its load would not have.
+    const filter = /async moveStatus\([\s\S]*?this\.baseFilter\(scope, \{([\s\S]*?)\}\),\n/.exec(
+      read(REPOSITORY),
+    )?.[1];
+    expect(filter).toContain('__v: read.version,');
+    expect(filter).toContain('status: { $in: statusesWhere(read.from) },');
+  });
+
+  it('an RFQ is loaded, reached, in its status and at its version, in that order (P3 plan §4.2)', () => {
+    inOrder(loadFor, [
+      'repository.findById(id, scope)',
+      'throw new NotFoundError(',
+      'keyReachesBranch(ctx, key,',
+      'from[before.status]',
+      'assertCurrentVersion(before, version)',
+    ]);
+    // A moved status that matched nothing answers in the same order.
+    inOrder(moveMiss, ['new NotFoundError(', 'from[current.status]', 'new StaleDocumentError()']);
   });
 
   it('a create answers the creator’s place, the key’s reach, the top bar, then its lines, then writes', () => {
@@ -140,7 +178,7 @@ describe('spec 10: every write is version-checked', () => {
 
   it('an edit answers its rules after its load, and is audited after its write', () => {
     inOrder(method('update'), [
-      'this.loadDraft(',
+      'this.loadFor(',
       'this.linesFrom(',
       'this.suppliersFrom(',
       'inactiveReferencesRefusal(',
@@ -148,5 +186,72 @@ describe('spec 10: every write is version-checked', () => {
       'repository.updateById(',
       'auditRfqEdited(',
     ]);
+  });
+
+  it('an issue judges the draft, then its retired references, then numbers it, and tells after', () => {
+    inOrder(method('issue'), [
+      'this.loadFor(',
+      'issueRefusal(',
+      'signatoriesInForce()',
+      'inactiveReferencesRefusal(',
+      'repository.ensureCollection()',
+      'ensureSeriesCounter(series)',
+      'unitOfWork(',
+      'auditRfqStatusChanged(',
+      'announceRfqIssued(',
+    ]);
+    // One instant decides the response time, the stamp, the business date and the number's year.
+    expect(method('issue').match(/new Date\(/g)).toHaveLength(1);
+  });
+
+  it('a close and a cancel answer their rule after the load, and write once', () => {
+    inOrder(method('closeBidding'), [
+      'this.loadFor(',
+      'closeRefusal(',
+      'repository.ensureCollection()',
+      'repository.moveStatus(',
+      'this.moveMiss(',
+      'auditRfqStatusChanged(',
+    ]);
+    inOrder(method('cancel'), [
+      'this.loadFor(',
+      'cancelReasonRefusal(',
+      'repository.ensureCollection()',
+      'repository.moveStatus(',
+      'this.moveMiss(',
+      'auditRfqCancelled(',
+      'announceRfqCancelled(',
+    ]);
+  });
+});
+
+describe('the issue’s transaction (design §5.1.3, T; P3 plan §4.2)', () => {
+  const blocks = [...service.matchAll(/^( *).*\bunitOfWork\(/gm)].map((call) =>
+    service.slice(call.index, service.indexOf(`\n${call[1] ?? ''}})`, call.index)),
+  );
+
+  it('is the feature’s one, takes the number first, and writes the draft on its session', () => {
+    expect(blocks).toHaveLength(1);
+    const [block = ''] = blocks;
+    // The counter is the first write, so a lost race gives its number back (OD-57 A).
+    inOrder(block, [
+      'nextNumber(series.key, session)',
+      'repository.updateById(',
+      'scope, session }',
+    ]);
+  });
+
+  it('tells nobody inside it: the callback may run more than once', () => {
+    expect(blocks.join('')).not.toMatch(
+      /audit[A-Za-z]*\(|notify[A-Za-z]*\(|announce[A-Za-z]*\(|\bemit\(/,
+    );
+  });
+});
+
+describe('a print writes nothing (OD-59 A)', () => {
+  it('no write, no audit row, no event', () => {
+    expect(method('print')).not.toMatch(
+      /repository\.|audit[A-Za-z]*\(|announce[A-Za-z]*\(|unitOfWork\(/,
+    );
   });
 });

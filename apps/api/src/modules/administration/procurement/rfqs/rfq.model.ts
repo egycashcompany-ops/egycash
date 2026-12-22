@@ -12,12 +12,14 @@
 // copied and rewritten from live data on every draft save, and once more by the issue; frozen from
 // there, since the suppliers hold that paper.
 //
-// EVERY FIELD OF THE PLAN AT ONCE, though P3.2 writes the draft's and the cancel's alone: the
-// number, the signatories and the issue's stamps are P3.3's, the award and its figures P3.6's.
+// EVERY FIELD OF THE PLAN AT ONCE: the draft's and the cancel's are written from P3.2, the number,
+// the signatories and the issue's and the close's stamps from P3.3, and the award with its figures
+// from P3.6.
 import { Schema, model, type Types } from 'mongoose';
 import {
   ADMINISTRATION_RFQ_STATUSES,
   type AdministrationRfqStatus,
+  type AdministrationSignatoryRole,
   type LocalizedString,
 } from '@ecms/contracts';
 import {
@@ -75,7 +77,7 @@ export interface AdministrationRfqAwardSub {
 
 /** Who signs the paper, as the settings named them at the issue (P3 plan §8.3). */
 export interface AdministrationRfqSignatorySub {
-  role: string;
+  role: AdministrationSignatoryRole;
   title: string;
   name: string | null;
 }

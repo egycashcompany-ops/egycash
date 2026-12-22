@@ -386,6 +386,13 @@ const EnvSchema = z.object({
   HR_ONLY_USER_IDENTIFIERS: z.string().default(''),
 
   /**
+   * The branches' sectors and lines of «القطاعات والخطوط», loaded once at boot (JSON; its shape is in
+   * modules/atm/crew-lists/crew-lists.import.ts). EMPTY BY DEFAULT: set on the api for the one release
+   * that loads the owner's sheets and removed after it — a sheet's content is never in the repository.
+   */
+  ATM_CREW_LISTS_IMPORT: z.string().default(''),
+
+  /**
    * Opt in to `name:<full English name>` identifiers in the list above — a FALLBACK for a database
    * whose logins are not known yet, off by default (see `hr-only-policy.ts`). Even when enabled, a
    * name matching more than one account is refused rather than guessed.

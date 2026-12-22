@@ -205,6 +205,27 @@ const addNames = async (
   return { added: added.map((line) => line.toObject() as AtmCrewLineDoc), skipped };
 };
 
+/** One new sector with its first lines, last in the list. */
+const insertSector = async (
+  input: CreateAtmCrewSector,
+  by: string,
+  session: ClientSession,
+): Promise<{ sector: AtmCrewSectorDoc; lines: AtmCrewLineDoc[]; skipped: string[] }> => {
+  const sector = await atmCrewSectorRepository.create(
+    {
+      branchId: new Types.ObjectId(input.branchId),
+      name: input.name,
+      nameEn: input.nameEn,
+      sortOrder: await atmCrewSectorRepository.nextPlace({}, session),
+      isActive: true,
+    },
+    { by, session },
+  );
+  if (input.lines === undefined) return { sector, lines: [], skipped: [] };
+  const { added, skipped } = await addNames(sector._id, input.lines, by, session);
+  return { sector, lines: added, skipped };
+};
+
 /**
  * The rows of the sector's branch that name a line, given its new name: the standing rows, and the day
  * rows from today on — a past day keeps the name it was planned under (CL-5). `keys`: the name it had
@@ -300,23 +321,7 @@ class AtmCrewListsService {
   async createSector(input: CreateAtmCrewSector, ctx: AuthContext): Promise<AtmCrewListsSectorDto> {
     const branchId = await requireBranchNamed(ctx, input.branchId);
     const { sector, lines } = await orTaken(
-      unitOfWork(async (session) => {
-        const created = await atmCrewSectorRepository.create(
-          {
-            branchId: new Types.ObjectId(branchId),
-            name: input.name,
-            nameEn: input.nameEn,
-            sortOrder: await atmCrewSectorRepository.nextPlace({}, session),
-            isActive: true,
-          },
-          { by: ctx.userId, session },
-        );
-        const { added } =
-          input.lines === undefined
-            ? { added: [] }
-            : await addNames(created._id, input.lines, ctx.userId, session);
-        return { sector: created, lines: added };
-      }),
+      unitOfWork((session) => insertSector({ ...input, branchId }, ctx.userId, session)),
     );
     await auditService.record({
       entityRef: sectorRef(String(sector._id)),
@@ -326,6 +331,50 @@ class AtmCrewListsService {
     await this.recordAdded(lines);
     await signalCrewLists([branchId]);
     return toSectorDto(sector, lines);
+  }
+
+  /**
+   * The boot's load of a whole list (`crew-lists.import.ts`), all or none. `held`: the places in it of
+   * the sectors a branch has already, by name — then nothing is written.
+   */
+  async importSectors(
+    inputs: readonly CreateAtmCrewSector[],
+    by: string,
+  ): Promise<{ held: number[] } | { sectors: number; lines: number; skipped: number }> {
+    const outcome = await unitOfWork(async (session) => {
+      const live = await atmCrewSectorRepository.inOrder({}, session);
+      const held = inputs.flatMap(({ branchId, name }, at) =>
+        live.some((one) => idOrNull(one.branchId) === branchId && one.name === name) ? [at] : [],
+      );
+      if (held.length > 0) return { held };
+      const made: Awaited<ReturnType<typeof insertSector>>[] = [];
+      for (const input of inputs) made.push(await insertSector(input, by, session));
+      return { made };
+    });
+    if ('held' in outcome) return { held: outcome.held };
+    const { made } = outcome;
+    const lines = made.flatMap((one) => one.lines);
+    const actor = { userId: by, ip: null, userAgent: null };
+    await auditService.recordMany([
+      ...made.map(({ sector }) => ({
+        entityRef: sectorRef(String(sector._id)),
+        action: 'create' as const,
+        changes: diffChanges({}, sectorSnapshot(sector)),
+        actor,
+      })),
+      ...lines.map((line) => ({
+        entityRef: lineRef(String(line._id)),
+        action: 'create' as const,
+        changes: diffChanges({}, lineSnapshot(line)),
+        actor,
+      })),
+    ]);
+    await signalCrewLists([...new Set(inputs.map((input) => input.branchId))]);
+    return {
+      sectors: made.length,
+      lines: lines.length,
+      skipped: made.reduce((count, one) => count + one.skipped.length, 0),
+    };
   }
 
   async updateSector(

@@ -73,6 +73,10 @@ its entry here in the same PR.
     sectors through the reference data's permission needs this one.
   - **After the release:** today's sectors are there with no branch, shown to every branch as before.
     Give each its branch, then add its lines.
+  - **The owner's sheets are loaded once at boot** (the owner: «انا مديك الشيتات اصلا عشان انت تضيفها»),
+    all or none, from the api's private variable `ATM_CREW_LISTS_IMPORT`
+    ([§4.2](docs/12-planning/atm-crew-lists.md)). Their names are not in the repository, and a sector
+    that is there already stops the load, so nothing anybody changed is undone.
 
 - **The car licence photo can be straightened with one button** (owner, 2026-12-22: «put the
   card correction for car license … like national id card»). The licence photo window on the

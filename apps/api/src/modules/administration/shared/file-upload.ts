@@ -14,7 +14,7 @@ import { type NextFunction, type Request, type RequestHandler, type Response } f
 import multer from 'multer';
 import { ErrorCodes } from '@ecms/contracts';
 import { env } from '../../../infrastructure/config/env';
-import { AppError } from '../../../shared/errors';
+import { AppError, ValidationError } from '../../../shared/errors';
 
 /** The margin the multipart cap keeps above a category's limit (§11.2: 15 MB over 10, 25 over 20). */
 const CAP_MARGIN_MB = 5;
@@ -40,7 +40,9 @@ export const multipartUpload = (categoryMaxMb: number): RequestHandler => {
         next(new AppError(ErrorCodes.FILE_TOO_LARGE, 422, `File exceeds the ${capMb} MB cap`));
         return;
       }
-      next(error);
+      // Nothing else can fail here but the body: the file is held in memory and stored nowhere yet.
+      const message = 'the body must be multipart and hold one file, in a part named "file"';
+      next(new ValidationError([{ field: 'file', code: 'INVALID', message }]));
     });
   };
 };

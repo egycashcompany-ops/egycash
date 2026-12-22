@@ -2,6 +2,8 @@
 // and dates become strings, a reference's label is resolved by the caller at read time and handed
 // in, and nothing the server owns alone — `nameKey` above all — leaves it.
 import {
+  cairoYmd,
+  fromMinorUnits,
   type AdministrationApprovalEntryDto,
   type AdministrationAvailableActionDto,
   type AdministrationCatalogItemDto,
@@ -13,6 +15,7 @@ import {
   type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationPurchaseRequestDto,
+  type AdministrationQuotationDto,
   type AdministrationRfqDetailDto,
   type AdministrationRfqDto,
   type AdministrationRfqPaperKind,
@@ -23,7 +26,6 @@ import {
   type AdministrationWarehouseKeeperDto,
   type ApprovalTrailDto,
   type ScanStatus,
-  fromMinorUnits,
 } from '@ecms/contracts';
 import { type DirectoryEmployee, type DirectoryEmployeeListing } from '../../platform/directory';
 import { type AdministrationCatalogItemDoc } from './catalog/catalog-items/catalog-item.model';
@@ -39,6 +41,8 @@ import {
   type AdministrationPurchaseRequestAttachmentSub,
   type AdministrationPurchaseRequestDoc,
 } from './procurement/purchase-requests/purchase-request.model';
+import { isExpired } from './procurement/quotations/quotation-lifecycle';
+import { type AdministrationQuotationDoc } from './procurement/quotations/quotation.model';
 import { type AdministrationRfqDoc } from './procurement/rfqs/rfq.model';
 import { type AdministrationSupplierDoc } from './procurement/suppliers/supplier.model';
 import {
@@ -471,5 +475,66 @@ export const toAdministrationRfqDetailDto = (
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
   papers,
+  availableActions: actions,
+});
+
+/**
+ * A supplier's quotation (P3 plan §6.6), its money in pounds: the `scanStatus` of its file and the
+ * `actions` of this reader, as the caller read them. Whether it has expired is judged on the Cairo
+ * day of `now`; one settled reads as it stood on the day its RFQ ended (P3 plan §7.6).
+ */
+export const toAdministrationQuotationDto = (
+  doc: AdministrationQuotationDoc,
+  scanStatus: ScanStatus | null,
+  actions: AdministrationAvailableActionDto[],
+  now: Date,
+): AdministrationQuotationDto => ({
+  id: String(doc._id),
+  rfqId: String(doc.rfqId),
+  rfqNumber: doc.rfqNumber,
+  branchId: String(doc.branchId),
+  status: doc.status,
+  supplier: {
+    supplierId: String(doc.supplierId),
+    code: doc.supplier.code,
+    name: doc.supplier.name,
+    taxNumber: doc.supplier.taxNumber,
+    commercialRegistry: doc.supplier.commercialRegistry,
+    address: doc.supplier.address,
+  },
+  supplierQuoteRef: doc.supplierQuoteRef,
+  validUntil: iso(doc.validUntil).slice(0, 10),
+  expired: isExpired(doc.validUntil, cairoYmd(doc.settledAt ?? now)),
+  deliveryTerms: doc.deliveryTerms,
+  paymentTerms: doc.paymentTerms,
+  notes: doc.notes,
+  receivedAt: iso(doc.receivedAt),
+  receivedByUserId: String(doc.receivedByUserId),
+  currency: doc.currency,
+  adjustment: fromMinorUnits(doc.adjustmentMinor),
+  tax: fromMinorUnits(doc.taxMinor),
+  total: fromMinorUnits(doc.totalMinor),
+  lines: doc.lines.map((line) => ({
+    lineId: String(line._id),
+    rfqLineId: String(line.rfqLineId),
+    offeredQty: line.offeredQty,
+    unitPrice: fromMinorUnits(line.unitPriceMinor),
+    lineTotal: fromMinorUnits(line.lineTotalMinor),
+    leadTimeDays: line.leadTimeDays,
+    notes: line.notes,
+  })),
+  quotationFile: {
+    fileId: String(doc.quotationFile.fileId),
+    fileName: doc.quotationFile.fileName,
+    mime: doc.quotationFile.mime,
+    size: doc.quotationFile.size,
+    uploadedAt: iso(doc.quotationFile.uploadedAt),
+    scanStatus,
+  },
+  withdrawnAt: isoOrNull(doc.withdrawnAt),
+  withdrawnByUserId: idOrNull(doc.withdrawnByUserId),
+  withdrawReason: doc.withdrawReason,
+  settledAt: isoOrNull(doc.settledAt),
+  version: doc.__v,
   availableActions: actions,
 });

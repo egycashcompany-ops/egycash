@@ -754,6 +754,12 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['administration', 'rfqs'],
     ['administration', 'purchaseRequests'],
   ],
+  // A quotation is read under its RFQ, whose version its acts raise and whose cancel settles it, so
+  // it moves the RFQ's own screens and the queue beside them (P3 plan §10).
+  'administration.quotation': [
+    ['administration', 'rfqs'],
+    ['administration', 'purchaseRequests'],
+  ],
   // Compliance and Risks (compliance-files-design.md §9): a folder's or a file's write re-reads the
   // whole shelf subtree — the shelf, the folder, its files and their seen lines.
   'compliance.folder': [['compliance', 'folders']],

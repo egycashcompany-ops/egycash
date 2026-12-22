@@ -969,7 +969,7 @@ describe('the issue (RF2; P3 plan §4.2)', () => {
       invitedSuppliers: [{ supplierId: invited.id, name: words }],
       papers: ['request'],
     });
-    expect(actsOf(sent)).toEqual(['closeBidding:beforeDue', 'cancel:on']);
+    expect(actsOf(sent)).toEqual(['recordQuotation:on', 'closeBidding:beforeDue', 'cancel:on']);
     expect(await counter()).toBe(before + 1);
 
     const row = await stored(rfq.id);
@@ -1278,7 +1278,8 @@ describe('the close of bidding (RF3)', () => {
 
     const rfq = await due();
     const read = data<AdministrationRfqDetailDto>(await as(officer.token).get(`/rfqs/${rfq.id}`));
-    expect(actsOf(read)).toEqual(['closeBidding:on', 'cancel:on']);
+    // A late quotation may still be recorded: the close ends the bidding, not the clock.
+    expect(actsOf(read)).toEqual(['recordQuotation:on', 'closeBidding:on', 'cancel:on']);
     const closed = await acted(officer, 'close-bidding', rfq);
     expect(closed).toMatchObject({
       status: 'evaluating',

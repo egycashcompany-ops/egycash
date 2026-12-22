@@ -66,6 +66,7 @@ export const RFQ_TRANSITIONS: TransitionTable<AdministrationRfqStatus, RfqTransi
 export const RFQ_ACTS: readonly ActDef<AdministrationRfqStatus, AdministrationRfqAction>[] = [
   { key: 'edit', from: statusesWhere(RFQ_CONTENT_EDITABLE) },
   { key: 'issue', from: statusesWhere(RFQ_CONTENT_EDITABLE) },
+  { key: 'recordQuotation', from: statusesWhere(RFQ_TAKES_QUOTATIONS) },
   { key: 'closeBidding', from: statusesWhere(RFQ_TAKES_QUOTATIONS) },
   { key: 'cancel', from: statusesWhere(RFQ_CANCELLABLE) },
 ];
@@ -74,6 +75,7 @@ export const RFQ_ACTS: readonly ActDef<AdministrationRfqStatus, AdministrationRf
 export const RFQ_ACT_KEYS: Readonly<Record<AdministrationRfqAction, string>> = {
   edit: EDIT,
   issue: CREATE,
+  recordQuotation: EDIT,
   closeBidding: EDIT,
   cancel: EDIT,
 };

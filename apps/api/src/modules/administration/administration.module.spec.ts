@@ -16,9 +16,10 @@
 // P2.7: the module's first scheduled task, the purchase requests' daily sweep
 // `administration.purchaseRequestApprovals`, and the register's summary route; P3.2: the RFQs' three
 // keys and page, their router and collection, their topic, the keys four bundles gain (P3 plan §9),
-// and what the RFQ registers with the items and the purchase requests as its index loads; P3.5: the
-// procurement policy's key and page, its router and collection, its topic, and the key in the
-// master-data administrator's bundle.
+// and what the RFQ registers with the items and the purchase requests as its index loads; P3.4: the
+// quotations' collection and topic, their files' authorizer, and seven routes on the RFQs' router;
+// P3.5: the procurement policy's key and page, its router and collection, its topic, and the key in
+// the master-data administrator's bundle.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +30,7 @@ import {
   purchaseRequestFileAuthorizer,
   purchaseRequestSweeps,
 } from './procurement/purchase-requests/index';
+import { rfqFileAuthorizer } from './procurement/rfqs/index';
 import { supplierFileAuthorizer } from './procurement/suppliers';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import {
@@ -108,6 +110,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration_items',
       'administration_procurement_policies',
       'administration_purchase_requests',
+      'administration_quotations',
       'administration_rfqs',
       'administration_suppliers',
       'administration_warehouses',
@@ -120,17 +123,21 @@ describe('administration module manifest (Administrative Affairs)', () => {
     expect(administrationModule.jobHandlers ?? []).toEqual([]);
   });
 
-  it('claims two file entities: the supplier for its papers, the purchase request for its files (§11.3)', () => {
+  it('claims three file entities: the supplier for its papers, the purchase request for its files, the RFQ for its quotations’ (§11.3; P3.4)', () => {
     expect(administrationModule.fileEntityAuthorizers).toEqual([
       supplierFileAuthorizer,
       purchaseRequestFileAuthorizer,
+      rfqFileAuthorizer,
     ]);
     expect(supplierFileAuthorizer.entityType).toBe('supplier');
     // The request's audited entity type, so the files' own pair is one the registry classifies.
     expect(purchaseRequestFileAuthorizer.entityType).toBe('purchaseRequest');
-    // Neither opts into the separate delete intent: a removal is asked as a write (§11.3).
+    // A quotation's file is filed under its RFQ; `quotation` registers none of its own (P3 plan §4.3).
+    expect(rfqFileAuthorizer.entityType).toBe('rfq');
+    // None opts into the separate delete intent: a removal is asked as a write (§11.3).
     expect(supplierFileAuthorizer.understandsDelete).toBeUndefined();
     expect(purchaseRequestFileAuthorizer.understandsDelete).toBeUndefined();
+    expect(rfqFileAuthorizer.understandsDelete).toBeUndefined();
   });
 
   it('schedules the purchase requests’ daily sweep: its key, owner and hour, retried by default, run by the sweep (P2.7; P2 plan §11.2)', async () => {
@@ -536,6 +543,12 @@ describe('the realtime topics (§19.6)', () => {
     expect(REALTIME_TOPICS['administration.rfq']).toEqual({ permission: 'administrationRfq.view' });
   });
 
+  it('classifies quotations on their RFQ’s view key — signalled with its branch (P3.4)', () => {
+    expect(REALTIME_TOPICS['administration.quotation']).toEqual({
+      permission: 'administrationRfq.view',
+    });
+  });
+
   it('classifies the procurement policy on its one key (P3.5; P3 plan §10)', () => {
     expect(REALTIME_TOPICS['administration.procurementPolicy']).toEqual({
       permission: 'administrationProcurementPolicy.manage',
@@ -553,6 +566,7 @@ describe('the realtime topics (§19.6)', () => {
       'administration.itemCategory',
       'administration.procurementPolicy',
       'administration.purchaseRequest',
+      'administration.quotation',
       'administration.rfq',
       'administration.supplier',
       'administration.warehouse',
@@ -732,7 +746,7 @@ describe('the RFQ routes (P3 plan §4.1)', () => {
     ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',[\s\S]*?\n {2}\);/g),
   ].map((m) => ({ method: m[1] ?? '', path: m[2] ?? '', body: m[0] }));
 
-  it('serves P3.2’s five and P3.3’s three, each under its one key and its schema, and no delete', () => {
+  it('serves P3.2’s five, P3.3’s three and P3.4’s seven, each under its one key and its schema, and no delete', () => {
     expect(
       routes.map((r) =>
         [
@@ -752,10 +766,33 @@ describe('the RFQ routes (P3 plan §4.1)', () => {
       'POST /:id/cancel administrationRfq.edit CancelAdministrationRfqSchema',
       // A read that is a POST for its body: it prints under the view key.
       'POST /:id/print administrationRfq.view PrintAdministrationRfqSchema',
+      // A quotation has no key of its own: the RFQ's reads it and writes it (P3 plan §4.1).
+      'GET /:id/quotations administrationRfq.view ',
+      'POST /:id/quotations administrationRfq.edit CreateAdministrationQuotationSchema',
+      'POST /:id/quotations/file administrationRfq.edit UploadAdministrationQuotationFileSchema',
+      'PATCH /:id/quotations/:quotationId administrationRfq.edit UpdateAdministrationQuotationSchema',
+      'GET /:id/quotations/:quotationId/file administrationRfq.view ',
+      'POST /:id/quotations/:quotationId/file administrationRfq.edit ReplaceAdministrationQuotationFileSchema',
+      'POST /:id/quotations/:quotationId/withdraw administrationRfq.edit WithdrawAdministrationQuotationSchema',
     ]);
     for (const route of routes) expect(route.body, route.path).toContain('authenticate,');
     for (const route of routes.filter((r) => r.path.includes(':'))) {
-      expect(route.body, route.path).toContain('params: IdParamSchema');
+      const params = route.path.includes(':quotationId') ? 'QuotationParamSchema' : 'IdParamSchema';
+      expect(route.body, route.path).toContain(`params: ${params}`);
+    }
+  });
+
+  it('takes a quotation’s file through the module’s one intake, capped by its category, and nothing else does', () => {
+    const uploads = routes.filter((r) => r.body.includes('multipartUpload('));
+    expect(uploads.map((r) => `${r.method} ${r.path}`)).toEqual([
+      'post /:id/quotations/file',
+      'post /:id/quotations/:quotationId/file',
+    ]);
+    for (const { body } of uploads) {
+      const intake = body.indexOf('multipartUpload(ADMINISTRATION_QUOTATION_FILE_MAX_MB)');
+      // After the key, so no stranger's bytes are buffered; before the schema, which reads the fields.
+      expect(intake).toBeGreaterThan(body.indexOf('authorize('));
+      expect(body.indexOf('validate(')).toBeGreaterThan(intake);
     }
   });
 

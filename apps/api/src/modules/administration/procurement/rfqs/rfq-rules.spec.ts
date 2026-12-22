@@ -314,9 +314,14 @@ describe('what the record offers its reader (P3 plan §4.4)', () => {
     ]);
   });
 
-  it('an issued RFQ offers its close, disabled with beforeDue until the response time, and its cancel', () => {
-    expect(said('issued', { due: false })).toEqual(['closeBidding:beforeDue', 'cancel:on']);
-    expect(said('issued')).toEqual(['closeBidding:on', 'cancel:on']);
+  it('an issued RFQ offers a quotation’s recording until bidding closes, its close, disabled with beforeDue until the response time, and its cancel', () => {
+    expect(said('issued', { due: false })).toEqual([
+      'recordQuotation:on',
+      'closeBidding:beforeDue',
+      'cancel:on',
+    ]);
+    // A late quotation is recorded all the same: the close is what ends the bidding, not the clock.
+    expect(said('issued')).toEqual(['recordQuotation:on', 'closeBidding:on', 'cancel:on']);
     expect(said('evaluating')).toEqual(['cancel:on']);
   });
 
@@ -332,7 +337,11 @@ describe('what the record offers its reader (P3 plan §4.4)', () => {
       'issue:on',
       'cancel:outOfReach',
     ]);
-    expect(said('issued', { due: false, reaches: [] })[0]).toBe('closeBidding:outOfReach');
+    expect(said('issued', { due: false, reaches: [] })).toEqual([
+      'recordQuotation:outOfReach',
+      'closeBidding:outOfReach',
+      'cancel:outOfReach',
+    ]);
   });
 
   it('offers each act to a holder of its key alone, and nothing of an RFQ that ended', () => {

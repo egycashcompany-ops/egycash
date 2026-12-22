@@ -58,6 +58,25 @@ describe('refineAuthContext', () => {
     expect(await refineAuthContext(ctx, '/atm/machines')).toBe(ctx);
   });
 
+  // ATM's crew screens read each caller in their own branch, while the rest of /atm reads October
+  // as Mohandessin (docs/12-planning/atm-crew-lists.md, CL-1).
+  it('leaves an excepted prefix alone, in every spelling Express routes to it, and nothing beside it', async () => {
+    registerAuthContextRefiner('/atm', (c) => ({ ...c, branchId: 'mohandessin' }), {
+      except: ['/atm/crew-board'],
+    });
+    for (const path of [
+      api('/atm/crew-board'),
+      api('/atm/crew-board/context'),
+      api('/ATM/Crew-Board'),
+      `${env.BASE_PATH}/api/v1//atm//crew-board`,
+    ]) {
+      expect(await refineAuthContext(ctx, path), path).toBe(ctx);
+    }
+    for (const path of [api('/atm/machines'), api('/atm/crew-boards'), api('/atm')]) {
+      expect((await refineAuthContext(ctx, path)).branchId, path).toBe('mohandessin');
+    }
+  });
+
   it('awaits an async refiner, and the last registration for a prefix wins', async () => {
     registerAuthContextRefiner('/atm', (c) => ({ ...c, branchId: 'first' }));
     registerAuthContextRefiner('/atm', async (c) => Promise.resolve({ ...c, branchId: 'second' }));

@@ -69,7 +69,8 @@ export interface StandingProjectionInput {
   /** `vanFacts` of those vans. */
   vans: ReadonlyMap<string, AtmVanCheckFacts>;
   atmOperationIds: ReadonlySet<string>;
-  filedAs: ReadonlySet<string>;
+  /** The board's branch. */
+  branchId: string;
   /** The day's Fleet roster (`dutyRowsOn`). */
   onRoster: ReadonlySet<string>;
   /** That day (`vansInWorkshop`). */
@@ -80,7 +81,7 @@ export interface StandingProjectionInput {
   away: ReadonlyMap<string, OperationsCrewAvailability>;
   activeSectors: ReadonlyMap<string, boolean>;
   activeTypes: ReadonlyMap<string, boolean>;
-  /** Other branches' live rows of the date (`liveForDate` minus `filedAs`). */
+  /** Other branches' live rows of the date (`liveForDate` minus the board's own). */
   others: readonly AtmSavedRow[];
   vanCode: (vehicleId: string) => string;
 }
@@ -211,7 +212,7 @@ export const projectStandingCrew = (input: StandingProjectionInput): StandingPro
   for (const refusal of vanRefusals(newlyPlacedVans(all(), none), {
     vans: input.vans,
     atmOperationIds: input.atmOperationIds,
-    filedAs: input.filedAs,
+    branchId: input.branchId,
     onRoster: input.onRoster,
     inWorkshop: input.inWorkshop,
   })) {

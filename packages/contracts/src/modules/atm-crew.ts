@@ -264,14 +264,15 @@ export const atmCrewPlanIssuesToZod = (
 /**
  * `POST /atm/crew-board` — the whole day of one branch (§8.7). The rows are the board's plan for the
  * date: a saved row no `id` names is deleted. `version` is the board branch's day head as read;
- * `filedAs` is the board's, sent back exactly — a link changed since the read answers 409 stale.
+ * `filedAs` is the board's, sent back: its own branch alone. A page read before 2026-12-22, when
+ * ATM's branch links still joined two branches on one board, sends both and is answered 409 stale.
  */
 export const SaveAtmCrewPlanSchema = z
   .object({
     branchId: objectId(),
     date: CrewDate,
     version: zod3Number().check(integer()).min(0),
-    /** The board's `filedAs`, sent back (§8.7 step 1). A target and at most every source linked to it. */
+    /** The board's `filedAs`, sent back (§8.7 step 1). */
     filedAs: z
       .array(objectId())
       .min(1)
@@ -302,12 +303,11 @@ export type SetAtmCrewRole = z.infer<typeof SetAtmCrewRoleSchema>;
 
 /** `GET /atm/crew-board/context` — the branches the board and the roles screen may be read for. */
 export interface AtmCrewContextDto {
-  /** In the top bar's order, named as the top bar names them; a linked source is its target. */
+  /** In the top bar's order, named as the top bar names them. */
   branches: { id: string; name: LocalizedString; canPlan: boolean }[];
   /**
    * Where the page opens when the address names no offered branch (`branchChoices`, §19): the top
-   * bar's branch when it is offered, else the caller's own HR branch (a linked source's target) when
-   * it is offered, else the FIRST of `branches` (the first entry «الفرع» lists) — so the page opens
+   * bar's branch when it is offered, else the caller's own HR branch when it is offered, else the FIRST of `branches` (the first entry «الفرع» lists) — so the page opens
    * with data at once, and «الفرع» switches among several. Null only when `branches` is empty. Never
    * a security fact: the server checks every read and save against the caller's grants.
    */
@@ -390,7 +390,7 @@ export interface AtmCrewBoardDto {
   canPlan: boolean;
   /** The board branch's day head; 0 before its first save. */
   version: number;
-  /** The board branch, then every source linked to it — sent back by the save (§8.7 step 1). */
+  /** The board's branch alone (atm-crew-lists.md CL-1) — sent back by the save (§8.7 step 1). */
   filedAs: string[];
   vans: AtmCrewVanDto[];
   vehiclelessRows: AtmCrewRowDto[];
@@ -404,8 +404,8 @@ export interface AtmCrewBoardDto {
   directions: string[];
   shiftTypes: OperationsShiftTypeDto[];
   /**
-   * SC-9 — the standing crew «الطاقم الثابت» projected onto a day no branch filed as the board's
-   * ever saved (§22.6): computed on each read, never written. Null on a saved day — even emptied —
+   * SC-9 — the standing crew «الطاقم الثابت» projected onto a day the board never
+   * saved (§22.6): computed on each read, never written. Null on a saved day — even emptied —
    * and when no standing row holds a van of the branch.
    */
   projection: AtmCrewProjectionDto | null;

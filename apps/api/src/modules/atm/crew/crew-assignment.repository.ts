@@ -22,21 +22,11 @@ class AtmCrewAssignmentRepository extends BaseRepository<AtmCrewAssignmentDoc> {
     super(AtmCrewAssignmentModel, {});
   }
 
-  /**
-   * The live rows of the board: every branch filed as the board's (`filedAs`, the target and its
-   * linked sources) on the date, in creation order (`ix_branch_date`).
-   */
-  async liveForBranchDay(
-    filedAs: readonly string[],
-    date: string,
-    session?: ClientSession,
-  ): Promise<AtmCrewAssignmentDoc[]> {
-    const branches = objectIds(filedAs);
-    if (branches.length === 0) return [];
+  /** The live rows of the branch's board on the date, in creation order (`ix_branch_date`). */
+  async liveForBranchDay(branchId: string, date: string): Promise<AtmCrewAssignmentDoc[]> {
     return this.model
-      .find({ branchId: { $in: branches }, date, isDeleted: false })
+      .find({ branchId: new Types.ObjectId(branchId), date, isDeleted: false })
       .sort(byCreation)
-      .session(session ?? null)
       .lean<AtmCrewAssignmentDoc[]>()
       .exec();
   }
@@ -62,22 +52,6 @@ class AtmCrewAssignmentRepository extends BaseRepository<AtmCrewAssignmentDoc> {
       .lean<{ version: number }>()
       .exec();
     return head?.version ?? 0;
-  }
-
-  /**
-   * Was the day saved under ANY branch filed as the board's — a live head of the target or of a
-   * linked source (one saved, even emptied, before its link) on the date (`ux_branch_date`)? The
-   * board's read asks it before it shows the standing crew on a day (§22.6.3, SC-8).
-   */
-  async anyDayHead(filedAs: readonly string[], date: string): Promise<boolean> {
-    const branches = objectIds(filedAs);
-    if (branches.length === 0) return false;
-    const head = await AtmCrewDayModel.exists({
-      branchId: { $in: branches },
-      date,
-      isDeleted: false,
-    }).exec();
-    return head !== null;
   }
 
   /** The day head's id, or null before the day's first save — what the board's signal names. */

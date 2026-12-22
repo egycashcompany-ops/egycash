@@ -8,9 +8,8 @@
 // One person per slot (B1 «القادة واحد بس و أخصائي 1 يبقى 1 بس و أخصائي 2 يبقى 1 بس»); no notes (A2
 // «الملاحظات هنشيلها»); a van's row works «صباحي», «مسائي» or «صباحي ومسائي» (A3, Q-shifts).
 //
-// Filed: a row a save CREATES is filed under the board's branch; a saved row keeps its `branchId`
-// on every update, so a row filed under a linked source before its link stays there and shows on
-// the target's board through `branchesFiledAs` (§8.6; the register's own rule, re-run Z2).
+// Filed: a row is filed under the board's branch it was saved on, and keeps it on every update. ATM's
+// branch links never move a row between boards (atm-crew-lists.md CL-1).
 import { Schema, model, type Types } from 'mongoose';
 import {
   ATM_CREW_SHIFTS,
@@ -98,7 +97,7 @@ crewAssignmentSchema.index(
     partialFilterExpression: { isDeleted: false, vehicleId: { $type: 'objectId' } },
   },
 );
-// The board's read and the save's: the rows of every branch filed as the board's (`$in` over filedAs).
+// The board's read and the save's.
 crewAssignmentSchema.index({ branchId: 1, date: 1 }, { name: 'ix_branch_date' });
 // The company-wide person and van checks of a save (§8.7 step 9).
 crewAssignmentSchema.index({ date: 1 }, { name: 'ix_date' });

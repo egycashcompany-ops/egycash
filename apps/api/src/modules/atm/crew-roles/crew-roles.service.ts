@@ -46,7 +46,7 @@ class AtmCrewRolesService {
   /** `GET /atm/crew-roles?branchId=` — every ATM person of the branch, with his role. */
   async list(query: AtmCrewRolesQuery, ctx: AuthContext): Promise<AtmCrewRolesDto> {
     const branch = await requireAtmCrewReadable(ctx, query.branchId, 'query.branchId');
-    const { people, source } = await atmCrewPeople(branch.branchId, [], branch.links);
+    const { people, source } = await atmCrewPeople(branch.branchId, []);
     return {
       branch: { id: branch.branchId, name: branch.name },
       // DA-23 without the past-day term: a role is no day's.
@@ -68,7 +68,7 @@ class AtmCrewRolesService {
   ): Promise<AtmCrewRolePersonDto> {
     const branch = await requireAtmCrewPlannable(ctx, input.branchId);
     const id = employeeId.toLowerCase();
-    const { people } = await atmCrewPeople(branch.branchId, [], branch.links);
+    const { people } = await atmCrewPeople(branch.branchId, []);
     const person = people.find((candidate) => candidate.employeeId === id && candidate.inCrew);
     if (person === undefined) {
       throw new AppError(

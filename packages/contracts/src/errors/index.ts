@@ -621,8 +621,8 @@ export const ErrorCodes = {
   // ── ATM crew board «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md §8.8) ───────
   /**
    * 409 — another desk saved this branch's day since the draft was read (the day head's version
-   * moved), or a branch link changed which branches' rows the board holds (the `filedAs` sent back
-   * is not the current one, §8.7 step 1). Nothing written.
+   * moved), or the draft holds another branch's rows too (its `filedAs` is not the board's branch
+   * alone, §8.7 step 1). Nothing written.
    */
   ATM_CREW_PLAN_STALE: 'ATM_CREW_PLAN_STALE',
   /** 422 — a day before today (Cairo) is its record, view only; detail `MIN_DATE`, message today. */
@@ -652,8 +652,8 @@ export const ErrorCodes = {
   ATM_CREW_UNKNOWN_SHIFT_TYPE: 'ATM_CREW_UNKNOWN_SHIFT_TYPE',
   /**
    * 409 — «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.7.3): another desk
-   * saved this branch's standing crew since the page was read (its head's version moved), a branch
-   * link changed (the `filedAs` sent back is not the current one), or Fleet moved a van a saved row
+   * saved this branch's standing crew since the page was read (its head's version moved), the page
+   * holds another branch's vans too (its `filedAs` is not its branch alone), or Fleet moved a van a saved row
    * the body names off the page since the read. Nothing written.
    */
   ATM_STANDING_CREW_STALE: 'ATM_STANDING_CREW_STALE',

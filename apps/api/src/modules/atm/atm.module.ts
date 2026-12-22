@@ -50,6 +50,7 @@ import { buildAtmLeadersRouter } from './leaders/leaders.routes';
 import { buildAtmDisplayRouter } from './display/display.routes';
 import { refineAtmAuthContext } from './branch-links/link-context';
 import { buildAtmCrewRouter } from './crew/crew.routes';
+import { ATM_CREW_ROUTES } from './crew/crew-route-prefixes';
 import { buildAtmCrewRolesRouter } from './crew-roles/crew-roles.routes';
 import { buildAtmStandingCrewRouter } from './standing-crew/standing-crew.routes';
 import { buildAtmCrewJobTitlesRouter } from './crew-roles/crew-job-titles.routes';
@@ -372,8 +373,11 @@ registerAtmSettings();
 registerGraphMailSource();
 // «فرع أكتوبر شغال هو والمهندسين مع بعض» — for ATM only: on this module's routes a caller placed in
 // a linked branch is read as placed in the branch it acts as (branch-links/link-context.ts); on
-// every other route nothing changes.
-registerAuthContextRefiner('/atm', refineAtmAuthContext);
+// every other route nothing changes. The crew screens are left out: «أكتوبر لوحده» (2026-12-22,
+// docs/12-planning/atm-crew-lists.md CL-1).
+registerAuthContextRefiner('/atm', refineAtmAuthContext, {
+  except: Object.values(ATM_CREW_ROUTES),
+});
 
 export const atmPermissions: PermissionDef[] = [
   ...replenishmentPermissions,
@@ -528,10 +532,10 @@ export const atmModule: ModuleManifest = {
     // How every ATM page reads — read by all of them, written by the /atm/settings card.
     { prefix: '/atm/display', router: buildAtmDisplayRouter() },
     // «لوحة تشغيلة الصراف الآلي» and «القادة والأخصائيون» (docs/12-planning/atm-crew-board.md §8.9, §9.1).
-    { prefix: '/atm/crew-board', router: buildAtmCrewRouter() },
-    { prefix: '/atm/crew-roles', router: buildAtmCrewRolesRouter() },
+    { prefix: ATM_CREW_ROUTES.board, router: buildAtmCrewRouter() },
+    { prefix: ATM_CREW_ROUTES.roles, router: buildAtmCrewRolesRouter() },
     // «الطاقم الثابت للصراف الآلي» (docs/12-planning/atm-crew-board.md §22.7.1): no key, no page.
-    { prefix: '/atm/standing-crew', router: buildAtmStandingCrewRouter() },
+    { prefix: ATM_CREW_ROUTES.standing, router: buildAtmStandingCrewRouter() },
   ],
   collections: [
     'atm_machines',

@@ -85,7 +85,7 @@ let t01 = ''; // ATM-T01 — A, on the roster of the ROSTER_DAYS
 let t03 = ''; // ATM-T03 — A, never rostered
 let t04 = ''; // ATM-T04 — A, never rostered
 let t05 = ''; // ATM-T05 — B
-let t06 = ''; // ATM-T06 — L (works as A)
+let t06 = ''; // ATM-T06 — L (linked to A on the rest of /atm)
 
 let leaderA = '';
 let specA1 = '';
@@ -264,8 +264,8 @@ const sRow = (vehicleId: string, over: Partial<SaveAtmStandingRow> = {}): SaveAt
 });
 
 /** A's standing page, saved whole (every row new). */
-const setStanding = async (rows: SaveAtmStandingRow[]) => {
-  const read = await call('get', `/atm/standing-crew?branchId=${A}`, orgToken);
+const setStanding = async (rows: SaveAtmStandingRow[], branchId = A) => {
+  const read = await call('get', `/atm/standing-crew?branchId=${branchId}`, orgToken);
   expect(read.status, JSON.stringify(read.body)).toBe(200);
   const page = data<{
     version: number;
@@ -274,7 +274,7 @@ const setStanding = async (rows: SaveAtmStandingRow[]) => {
     rowsStamp: string;
   }>(read);
   const res = await call('post', '/atm/standing-crew', orgToken, {
-    branchId: A,
+    branchId,
     version: page.version,
     filedAs: page.filedAs,
     vehicleIds: page.vans.map((van) => van.vehicleId),
@@ -284,9 +284,13 @@ const setStanding = async (rows: SaveAtmStandingRow[]) => {
   expect(res.status, JSON.stringify(res.body)).toBe(200);
 };
 
-const setRole = async (employeeId: string, roleName: 'leader' | 'specialist' | 'reserve') => {
+const setRole = async (
+  employeeId: string,
+  roleName: 'leader' | 'specialist' | 'reserve',
+  branchId = A,
+) => {
   const res = await call('put', `/atm/crew-roles/${employeeId}`, orgToken, {
-    branchId: A,
+    branchId,
     role: roleName,
   });
   expect(res.status, JSON.stringify(res.body)).toBe(200);
@@ -424,9 +428,10 @@ beforeAll(async () => {
   orgToken = await login('atm-cbs-org@ecms.local');
 
   await setRole(leaderA, 'leader');
-  for (const id of [specA1, specA2, specA3, reserveA, absentA, moverA, specL]) {
+  for (const id of [specA1, specA2, specA3, reserveA, absentA, moverA]) {
     await setRole(id, 'specialist');
   }
+  await setRole(specL, 'specialist', L);
 }, 300_000);
 
 beforeEach(async () => {
@@ -496,7 +501,7 @@ describe('an unsaved day shows the standing crew (SC-9)', () => {
         ['ATM-T03', false, true, null, null],
       ],
     );
-    expect(day.freeVans.map((v) => v.vehicleCode)).toEqual(['ATM-T04', 'ATM-T06']);
+    expect(day.freeVans.map((v) => v.vehicleCode)).toEqual(['ATM-T04']);
   });
 
   it('P3 — the first save of the projection as the web sends it is 200, writes every row; the next read is saved', async () => {
@@ -631,15 +636,18 @@ describe('the day’s facts cut the projection (SC-12)', () => {
     expect(day.projection?.rows.map((r) => r.vehicleId)).toEqual([t01, t01, t03]);
   });
 
-  it('P10 — a linked source’s standing rows project onto the target’s board', async () => {
-    await setStanding([...BASE(), sRow(t06, { specialist1EmployeeId: specL })]);
+  it('P10 — «أكتوبر لوحده»: a linked branch’s standing rows project onto its own board, not A’s', async () => {
+    await setStanding([sRow(t06, { specialist1EmployeeId: specL })], L);
     try {
-      const day = await board(D_LINKED);
-      expect(day.projection?.rows.map((r) => r.vehicleId)).toEqual([t01, t01, t03, t06]);
-      expect(day.vans.map((v) => v.vehicleCode)).toEqual(['ATM-T01', 'ATM-T03', 'ATM-T06']);
-      expect((await board(D_LINKED, L)).projection?.rows).toEqual(day.projection?.rows);
+      const own = await board(D_LINKED, L);
+      expect(own.projection?.rows.map((r) => r.vehicleId)).toEqual([t06]);
+      expect(own.projection?.leftOff).toEqual([]);
+      expect(own.vans.map((v) => v.vehicleCode)).toEqual(['ATM-T06']);
+      const onA = await board(D_LINKED);
+      expect(onA.projection?.rows.map((r) => r.vehicleId)).toEqual([t01, t01, t03]);
+      expect(onA.vans.map((v) => v.vehicleCode)).toEqual(['ATM-T01', 'ATM-T03']);
     } finally {
-      await setStanding(BASE());
+      await setStanding([], L);
     }
   });
 

@@ -51,7 +51,6 @@ import {
   shiftTypesByIds,
   shiftTypesInOrder,
 } from '../operations-boundary';
-import { branchesFiledAs } from '../shared/atm-context';
 import {
   atmCrewPlans,
   requireAtmCrewPlannable,
@@ -88,9 +87,8 @@ const entityRef = (id: string) => ({
 });
 
 /**
- * 409 — another desk saved the page, a link changed, or Fleet moved a van a named row holds, or one
- * holding standing rows onto the page, or the rows of a van the page drew changed elsewhere, since
- * the read.
+ * 409 — another desk saved the page, or Fleet moved a van a named row holds, or one holding standing
+ * rows onto the page, or the rows of a van the page drew changed elsewhere, since the read.
  */
 const stale = (): AppError =>
   new AppError(
@@ -198,8 +196,6 @@ class AtmStandingCrewService {
     ctx: AuthContext,
     now: Date,
   ): Promise<AtmStandingCrewDto> {
-    const filedAs = branchesFiledAs(branch.links, branch.branchId);
-
     // Step 2 — the head FIRST, on its own (the board's order, §8.6 step 2): a save committing
     // between the two reads gives newer rows under the older version, so the next save is a 409,
     // never the reverse. Then the catalogs, the vans and their live rows.
@@ -211,7 +207,7 @@ class AtmStandingCrewService {
       activeAreaNames(),
       vehicleTypeNames(),
     ]);
-    const vans = await atmVans(filedAs, operationIds);
+    const vans = await atmVans([branch.branchId], operationIds);
     const rows = await atmStandingCrewRepository.liveForVehicles(vans.map((car) => car.vehicleId));
 
     // Step 3 — every van with its two standing rows, in Fleet's code order; a van whose code and
@@ -244,14 +240,14 @@ class AtmStandingCrewService {
 
     // Step 5 — the people: the branch's ATM crew and everybody the rows seat, nobody away (SC-27).
     const seated = [...new Set(rows.flatMap(seatsOf))];
-    const { people, source } = await atmCrewPeople(branch.branchId, seated, branch.links);
+    const { people, source } = await atmCrewPeople(branch.branchId, seated);
 
     return {
       branch: { id: branch.branchId, name: branch.name },
       // Step 6 — DA-23 without the past-day term: the standing crew is no day's.
       canPlan: atmCrewPlans(ctx, branch.branchId),
       version,
-      filedAs,
+      filedAs: [branch.branchId],
       vans: standingVans,
       workshopVehicleIds: shownIds.filter((id) => inWorkshop.has(id)),
       unidentifiedVehicles: unidentified.length,
@@ -273,12 +269,9 @@ class AtmStandingCrewService {
     ctx: AuthContext,
     now: Date = new Date(),
   ): Promise<AtmStandingCrewResultDto> {
-    // Step 1 — the write rule (400 / 403), then the page's `filedAs` as the page answered it.
+    // Step 1 — the write rule (400 / 403), then the `filedAs` the page answered: its own branch.
     const branch = await requireAtmCrewPlannable(ctx, input.branchId);
-    const filedAs = branchesFiledAs(branch.links, branch.branchId);
-    const filed = new Set(filedAs);
-    const sent = new Set(input.filedAs.map((id) => id.toLowerCase()));
-    if (sent.size !== filed.size || [...sent].some((id) => !filed.has(id))) throw stale();
+    if (input.filedAs.some((id) => id.toLowerCase() !== branch.branchId)) throw stale();
     const rows = input.rows.map(normalized);
 
     // Step 2 — the page's vans read again and their live rows; every id names a live standing row
@@ -286,7 +279,7 @@ class AtmStandingCrewService {
     // every van holding one is a van the page drew (else it joined since the read: 409 stale), and
     // the rows are the ones the page drew (else another page wrote them since the read: 409 stale).
     const operations = await atmOperationIds();
-    const vans = await atmVans(filedAs, operations);
+    const vans = await atmVans([branch.branchId], operations);
     const pageVans = new Set(vans.map((car) => car.vehicleId));
     const savedDocs = await atmStandingCrewRepository.liveForVehicles([...pageVans]);
     const savedById = new Map(savedDocs.map((doc) => [String(doc._id), doc]));
@@ -306,7 +299,7 @@ class AtmStandingCrewService {
     if (savedDocs.some((doc) => !drawn.has(String(doc.vehicleId)))) throw stale();
     // A van the page drew whose rows another page wrote meanwhile: Fleet moved it to another branch
     // since the read, that branch's page changed, added or deleted its rows (moving that branch's
-    // head alone), and Fleet moved it back. The head, the `filedAs` and the vans all still match, so
+    // head alone), and Fleet moved it back. The head and the vans all still match, so
     // step 8 would write the page's old rows over them and delete the new ones, unseen. The rows
     // themselves tell it: their stamp is not the one the page read — 409 stale (SC-4; second code
     // review of §22, 2026-12-13).
@@ -332,7 +325,7 @@ class AtmStandingCrewService {
           ]),
         ),
         atmOperationIds: new Set(operations),
-        filedAs: filed,
+        branchId: branch.branchId,
         onRoster: new Set(placedIds),
         inWorkshop: new Set(),
       });
@@ -350,7 +343,7 @@ class AtmStandingCrewService {
     const placedPeople = newlyPlacedPeople(rows, saved);
     if (placedPeople.length > 0) {
       const placedIds = [...new Set(placedPeople.map((person) => person.employeeId))];
-      const { people } = await atmCrewPeople(branch.branchId, placedIds, branch.links);
+      const { people } = await atmCrewPeople(branch.branchId, placedIds);
       const details = personRefusalDetails(
         placedPeople,
         new Map(people.map((person) => [person.employeeId, person])),
@@ -440,7 +433,7 @@ class AtmStandingCrewService {
 
       // Step 8 — deletes first, then updates, then creates: a van slot whose row is removed and
       // another created for it never meets its old row in `ux_vehicle_slot`. An E11000 left after
-      // that is another page that saved the van slot first (a link changed under both).
+      // that is another page that saved the van slot first (Fleet moved the van between their branches).
       const writeOrStale = async <T>(write: () => Promise<T>): Promise<T> => {
         try {
           return await write();

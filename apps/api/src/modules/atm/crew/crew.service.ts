@@ -13,15 +13,13 @@
 //   · A1 «القطاع» and «النوع» and «الاتجاه» from «البيانات المرجعية» (operations-boundary.ts); A2 — no
 //     notes.
 //
-// «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية»: every branch a request names is resolved
-// through ATM's links and checked against the caller's grants first (crew-branch.ts). ATM's links:
-// the rows of every branch filed as the board's are its rows (`branchesFiledAs`, X-9); a save keeps
-// a saved row filed where it is and files only a new row under the board's branch (re-run Z2), and
-// refuses a draft read under other links (re-run Z1). One person per shift and one van per slot hold
-// company-wide for the date (DA-18): the van half by `ux_date_vehicle_slot`, the person half by a
-// best-effort read inside the save's transaction (G-20).
+// «لا تعتمد على إدخال branchId من الـfrontend كحقيقة أمنية»: every branch a request names is checked
+// against the caller's grants first (crew-branch.ts). A board is one branch's, whatever ATM's branch
+// links say (atm-crew-lists.md CL-1). One person per shift and one van per slot hold company-wide for
+// the date (DA-18): the van half by `ux_date_vehicle_slot`, the person half by a best-effort read
+// inside the save's transaction (G-20).
 //
-// §22 (ST-alone «يظهر لوحده زي الحركة»): on a day no branch filed as the board's ever saved, the read
+// §22 (ST-alone «يظهر لوحده زي الحركة»): on a day the board never saved, the read
 // answers the standing crew «الطاقم الثابت» projected onto that day (`projection`, §22.6) — computed
 // on each read by the save's own checks (standing-crew/standing-projection.ts), never written. A
 // saved day speaks as stored, even emptied. The day's save never reads the standing crew (SC-9).
@@ -72,7 +70,6 @@ import {
   shiftTypesByIds,
   shiftTypesInOrder,
 } from '../operations-boundary';
-import { branchesFiledAs } from '../shared/atm-context';
 import { type AtmStandingCrewDoc } from '../standing-crew/standing-crew.model';
 import { atmStandingCrewRepository } from '../standing-crew/standing-crew.repository';
 import { atmStandingRowFacts } from '../standing-crew/standing-crew-snapshot';
@@ -117,7 +114,7 @@ const entityRef = (id: string) => ({
   entityId: id,
 });
 
-/** 409 — another desk saved this board since the draft was read, or a link changed (§8.7). */
+/** 409 — another desk saved this board since the draft was read (§8.7). */
 const stale = (): AppError =>
   new AppError(
     ErrorCodes.ATM_CREW_PLAN_STALE,
@@ -255,7 +252,7 @@ const judgeDirection = async (
 interface ProjectionFacts {
   date: string;
   day: Date;
-  filedAs: readonly string[];
+  branchId: string;
   operationIds: readonly string[];
   vans: readonly FleetKindVehicle[];
   onRoster: ReadonlySet<string>;
@@ -283,7 +280,6 @@ const projectionOf = async (
       slotOrder[atmVanSlotOf(a.shift)] - slotOrder[atmVanSlotOf(b.shift)],
   );
   const vanIds = [...new Set(ordered.map((doc) => String(doc.vehicleId)))];
-  const filed = new Set(facts.filedAs);
   const [dayRows, inWorkshop] = await Promise.all([
     atmCrewAssignmentRepository.liveForDate(facts.date),
     vansInWorkshop(vanIds, facts.day),
@@ -309,14 +305,14 @@ const projectionOf = async (
       ]),
     ),
     atmOperationIds: new Set(facts.operationIds),
-    filedAs: filed,
+    branchId: facts.branchId,
     onRoster: facts.onRoster,
     inWorkshop,
     people: new Map(facts.people.map((person) => [person.employeeId, person])),
     away: facts.away,
     activeSectors: new Map(facts.sectors.map((sector) => [sector.id, sector.isActive])),
     activeTypes: new Map(facts.shiftTypes.map((type) => [type.id, type.isActive])),
-    others: dayRows.filter((doc) => !filed.has(String(doc.branchId))).map(toSavedRow),
+    others: dayRows.filter((doc) => String(doc.branchId) !== facts.branchId).map(toSavedRow),
     vanCode: (vehicleId) => codes.get(vehicleId) ?? vehicleId,
   });
 };
@@ -365,18 +361,15 @@ class AtmCrewService {
     const today = cairoYmd(now);
     const past = date < today;
     const day = ymdToUtcDate(date);
-    const filedAs = branchesFiledAs(branch.links, branch.branchId);
 
-    // Step 2 — the board branch's own head (a head filed under a linked source is ignored) FIRST,
-    // then the rows of every branch filed as the board's, and the catalogs. The head before the
-    // rows, as the zone set's read (map.service.ts `zones()`) and the CIT board read them: a save
+    // Step 2 — the board's head FIRST, then its rows and the catalogs. The head before the rows, as the zone set's read (map.service.ts `zones()`) and the CIT board read them: a save
     // committing between the two gives newer rows under the older version, so the next save is a
     // 409; the other order would label old rows with the new version and let that save overwrite
     // the other desk's work (§8.6 step 2). The save's answer is this read too.
     const version = await atmCrewAssignmentRepository.dayVersion(branch.branchId, date);
     const [rows, operationIds, sectors, shiftTypes, directions, typeNames, duty] =
       await Promise.all([
-        atmCrewAssignmentRepository.liveForBranchDay(filedAs, date),
+        atmCrewAssignmentRepository.liveForBranchDay(branch.branchId, date),
         atmOperationIds(),
         sectorsInOrder(),
         shiftTypesInOrder(),
@@ -386,19 +379,15 @@ class AtmCrewService {
       ]);
 
     // Step 3 — the branch's active ATM vans (D8); the roster vans are those Fleet rosters that day.
-    const vans = await atmVans(filedAs, operationIds);
+    const vans = await atmVans([branch.branchId], operationIds);
     const vanById = new Map(vans.map((car) => [car.vehicleId, car]));
     const dutyById = new Map(duty.map((row) => [row.vehicleId, row]));
     const rosterVans = vans.filter((car) => dutyById.has(car.vehicleId));
 
-    // §22.6.3 — a day no branch filed as the board's ever saved shows the standing crew (SC-8),
-    // each read only when the one before leaves the day unsaved: the board branch's head and the
-    // rows (above), then the heads of every branch filed as the board's, then the standing rows of
-    // the branch's vans.
+    // §22.6.3 — a day the board never saved shows the standing crew (SC-8): the standing rows of the
+    // branch's vans, read only then.
     const standing =
-      version === 0 &&
-      rows.length === 0 &&
-      !(await atmCrewAssignmentRepository.anyDayHead(filedAs, date))
+      version === 0 && rows.length === 0
         ? await atmStandingCrewRepository.liveForVehicles(vans.map((car) => car.vehicleId))
         : [];
 
@@ -406,7 +395,7 @@ class AtmCrewService {
     // everybody the rows seat (DA-14) or, on an unsaved day, the standing rows seat, so one left off
     // as `NOT_CREW` is named (§22.6.3); each with the day's availability (DA-17).
     const seated = [...new Set([...rows.flatMap(seatsOf), ...standing.flatMap(seatsOf)])];
-    const { people, source } = await atmCrewPeople(branch.branchId, seated, branch.links);
+    const { people, source } = await atmCrewPeople(branch.branchId, seated);
     const away = await atmCrewAvailabilityOn(
       people.map((person) => person.employeeId),
       day,
@@ -418,7 +407,7 @@ class AtmCrewService {
         : await projectionOf(standing, {
             date,
             day,
-            filedAs,
+            branchId: branch.branchId,
             operationIds,
             vans,
             onRoster: new Set(dutyById.keys()),
@@ -504,7 +493,7 @@ class AtmCrewService {
       // Step 9 (DA-23) — the rule the save applies, so the screen never offers a plan it refuses.
       canPlan: !past && atmCrewPlans(ctx, branch.branchId),
       version,
-      filedAs,
+      filedAs: [branch.branchId],
       vans: boardVans,
       vehiclelessRows: rows.filter((row) => row.vehicleId == null).map(toAtmCrewRowDto),
       freeVans,
@@ -531,12 +520,9 @@ class AtmCrewService {
     ctx: AuthContext,
     now: Date = new Date(),
   ): Promise<AtmCrewPlanResultDto> {
-    // Step 1 — the write rule (400 / 403), then the board's `filedAs` as the board answered it.
+    // Step 1 — the write rule (400 / 403), then the `filedAs` the board answered: its own branch.
     const branch = await requireAtmCrewPlannable(ctx, input.branchId);
-    const filedAs = branchesFiledAs(branch.links, branch.branchId);
-    const filed = new Set(filedAs);
-    const sent = new Set(input.filedAs.map((id) => id.toLowerCase()));
-    if (sent.size !== filed.size || [...sent].some((id) => !filed.has(id))) throw stale();
+    if (input.filedAs.some((id) => id.toLowerCase() !== branch.branchId)) throw stale();
 
     // Step 2 — a past day is its record.
     const today = cairoYmd(now);
@@ -553,7 +539,7 @@ class AtmCrewService {
     const rows = input.rows.map(normalized);
 
     // Step 3 — every id names a live row of the board.
-    const savedDocs = await atmCrewAssignmentRepository.liveForBranchDay(filedAs, date);
+    const savedDocs = await atmCrewAssignmentRepository.liveForBranchDay(branch.branchId, date);
     const savedById = new Map(savedDocs.map((doc) => [String(doc._id), doc]));
     const saved = new Map(savedDocs.map((doc) => [String(doc._id), toSavedRow(doc)]));
     const unknown = unknownRowDetails(rows, saved);
@@ -583,7 +569,7 @@ class AtmCrewService {
           ]),
         ),
         atmOperationIds: new Set(operations),
-        filedAs: filed,
+        branchId: branch.branchId,
         onRoster,
         inWorkshop: offRoster.length === 0 ? new Set() : await vansInWorkshop(offRoster, day),
       });
@@ -602,7 +588,7 @@ class AtmCrewService {
     if (placedPeople.length > 0) {
       const ids = [...new Set(placedPeople.map((person) => person.employeeId))];
       const [{ people }, away] = await Promise.all([
-        atmCrewPeople(branch.branchId, ids, branch.links),
+        atmCrewPeople(branch.branchId, ids),
         atmCrewAvailabilityOn(ids, day),
       ]);
       const details = personRefusalDetails(
@@ -717,7 +703,7 @@ class AtmCrewService {
       // Step 9 — another branch's live rows of the date: the van in that slot, the person in that
       // shift (DA-18; the person half best-effort, G-20).
       const others = (await atmCrewAssignmentRepository.liveForDate(date, session))
-        .filter((doc) => !filed.has(String(doc.branchId)))
+        .filter((doc) => String(doc.branchId) !== branch.branchId)
         .map(toSavedRow);
       if (others.length > 0) {
         const taken = takenElsewhereDetails(rows, others, (id) => id);
@@ -774,7 +760,6 @@ class AtmCrewService {
         const before = savedById.get(row.id);
         if (before === undefined) continue;
         if (JSON.stringify(atmCrewRowFacts(before)) === JSON.stringify(facts)) continue;
-        // A kept row keeps its `branchId` (re-run Z2): an update never writes it.
         const after = await writeOrRefuse(index, () =>
           atmCrewAssignmentRepository.writeRow(before._id, toStored(facts), by, session),
         );

@@ -4483,11 +4483,12 @@ Repository-wide findings outside this module are listed for the owner in
   not daily (OD-61 A). The owner is told of them all with the review's result, before P3.0, and again at the close.
   - *The design review*, Full preset, ran on 2026-12-22 and is recorded in the re-detail's §18: 72 findings over two
     rounds, merged into 57 groups, 25 Major and 32 Nit, no Blocker. 56 are fixed, one is fixed in part and contested in
-    part, and none was dropped. What it changed: which quotations count and which offer is the lowest, so that no later
-    change to a file or a supplier moves either once the award is made, nor the lowest before it; the `adjustment`, with
-    its note; a system read of files' states in P3.0; one gate key for the queue; the refusal of an RFQ whose creator's
-    branch the top bar leaves out; and one check, before P3.0, of who holds the five roles P3 widens. It is the gate
-    before P3.0.
+    part, and none was dropped. Its last stage, run again, found six more, merged into five groups, 2 Major and 3 Nit,
+    all fixed. What it changed: which quotations count and which offer is the lowest, so that no later change to a file
+    or a supplier moves either once the award is made, nor the lowest before it; the `adjustment`, with its note; a
+    system read of files' states and link facts in P3.0; one rule for turning purchase-request lines into RFQ lines; one
+    gate key for the queue; the refusal of an RFQ whose creator's branch the top bar leaves out; and one check, before
+    P3.0, of who holds the five roles P3 widens. It is the gate before P3.0.
   - *The conditional revision under OD-23 A* (below) is triggered: `administrationProcurementPolicy.manage`, its page
     and the value bands move from P4 to P3. P3's bands hold an amount and a minimum number of quotations; the approval
     type per band, the band's basis and the tolerance stay in P4.
@@ -4497,15 +4498,15 @@ Repository-wide findings outside this module are listed for the owner in
     platform settings, so RK-32 does not arise; each signatory has a title and a name setting, and a blank name prints a
     line for the pen instead of dropping the role; papers are composed with Latin figures; PC-5 becomes P3.0, which also
     moves the CSV formula guard and escaping to shared code in place of §11.7's module copy, and after which four
-    exports of HR and ATM follow the branch switcher as their lists do; a quotation file's state is read by id through a
-    new read in Files, also P3.0's, in place of §11.5's `list` and `getById`; §3.6's registry table gains the question
-    OD-28.3 asks, owned by `purchase-requests` and answered by `rfqs`; the comparison's export is built in memory on the
-    RFQ's own route; a second live quotation answers 409 `ADMINISTRATION_DUPLICATE`; a quotation has an `adjustment`,
-    for what the paper adds or takes off between its lines and its tax, never without a note; test hooks sit before the
-    transaction; two status sets say when an RFQ cites a purchase request, one for the queue and one for the cancel; the
-    RFQ's file authorizer reads the RFQ's status, as P2's reads the request's, with two exposures accepted by name;
-    `ix_supplier_received` is left for the phase that reads it; and the policy has a topic and `update` audit rows of
-    its own.
+    exports of HR and ATM follow the branch switcher as their lists do; a quotation file's state and link facts are read
+    by id through a new read in Files, also P3.0's, in place of §11.5's `list` and `getById`; §3.6's registry table
+    gains the question OD-28.3 asks, owned by `purchase-requests` and answered by `rfqs`; the comparison's export is
+    built in memory on the RFQ's own route; a second live quotation answers 409 `ADMINISTRATION_DUPLICATE`; a quotation
+    has an `adjustment`, for what the paper adds or takes off between its lines and its tax, never without a note; test
+    hooks sit before the transaction; two status sets say when an RFQ cites a purchase request, one for the queue and
+    one for the cancel; the RFQ's file authorizer reads the RFQ's status, as P2's reads the request's, with two
+    exposures accepted by name; `ix_supplier_received` is left for the phase that reads it; and the policy has a topic
+    and `update` audit rows of its own.
   - *Corrections to the frozen text.* P3 reads these as shown, and the re-detail cites them as C1 to C20; the design
     files are not edited:
     - C1: §2.5's `quotationFile` is pattern C of §11.4, not "pattern D".

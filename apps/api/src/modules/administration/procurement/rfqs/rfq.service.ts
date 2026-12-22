@@ -88,8 +88,10 @@ class AdministrationRfqService {
     // The start of a number as typed, or any part of the subject, without regard to case. A draft
     // has no number, so it is found by its subject alone.
     if (query.search !== undefined && query.search !== '') {
-      const typed = escapeRegExp(query.search);
-      filter.$or = [{ number: new RegExp(`^${typed}`, 'i') }, { subject: new RegExp(typed, 'i') }];
+      filter.$or = [
+        { number: new RegExp(`^${escapeRegExp(query.search)}`, 'i') },
+        { subject: new RegExp(escapeRegExp(query.search), 'i') },
+      ];
     }
     return repository.list({
       filter,
@@ -111,10 +113,9 @@ class AdministrationRfqService {
   /**
    * The RFQ as `get` finds it for this reader, or null where it would 404. A write's answer asks it
    * too: a role may hold `.edit` without `.view`, and the answer to a write must not be the read
-   * that gate refuses.
+   * that gate refuses. A key not held selects `own`, which reads no RFQ (design §7.2).
    */
   async readable(id: string, ctx: AuthContext): Promise<AdministrationRfqDoc | null> {
-    if (!hasPermission(ctx, VIEW)) return null;
     return repository.findById(id, scopeSelector(ctx, VIEW));
   }
 

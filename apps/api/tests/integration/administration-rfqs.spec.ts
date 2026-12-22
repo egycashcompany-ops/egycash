@@ -763,6 +763,33 @@ describe('who reads and who writes (P3 plan §4.2; design §7.2)', () => {
     );
   });
 
+  it('offers no act the top bar keeps from the RFQ, though the reader’s `.view` still opens it', async () => {
+    // A branch's `.view` reads its branch whatever the top bar says; an organization's `.edit`
+    // follows the choice, so under B its write would not find A's RFQ.
+    const mixed = await buyer('mixed', [VIEW], 'branch', {
+      branchId: world.branchAId,
+      departmentId: deptA,
+    });
+    const role = await rbacService.createRole(
+      { name: { en: 'RFQ editor', ar: 'محرر طلبات العروض' }, permissionKeys: [EDIT] },
+      world.adminId,
+    );
+    await rbacService.ensureAssignment(mixed.id, String(role._id), 'organization');
+    const acts = async (activeBranchId?: string) =>
+      actsOf(
+        data<AdministrationRfqDetailDto>(
+          await as(mixed.token, activeBranchId).get(`/rfqs/${inA.id}`),
+        ),
+      );
+    expect(await acts()).toEqual(['edit:on', 'cancel:on']);
+    expect(await acts(world.branchBId)).toEqual(['edit:outOfReach', 'cancel:outOfReach']);
+    refused(
+      await as(mixed.token, world.branchBId).patch(`/rfqs/${inA.id}`, { version: inA.version }),
+      404,
+      'NOT_FOUND',
+    );
+  });
+
   it('a department’s grant reads its branch’s RFQs and writes none: 403, its acts shown out of reach', async () => {
     const here = { branchId: world.branchAId, departmentId: deptA };
     const clerk = await buyer('department', BUYER_KEYS, 'department', here);

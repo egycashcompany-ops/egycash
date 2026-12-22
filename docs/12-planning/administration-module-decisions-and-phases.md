@@ -4569,6 +4569,67 @@ Repository-wide findings outside this module are listed for the owner in
     `:577-584` → `:582-589`, and the contracts spec's `:585` → `:586`. `sourceableQty` stands after `openQty`, and the
     contracts' additions after the last line the re-detail cites, so the pins into those two files hold.
   - *Rollback* (RK-30): revert the change. It writes nothing, so nothing is migrated or cleaned.
+- **P3.2 built** (2026-12-22). Requests for quotation ship as drafts, as the P3 re-detail's §3 row says
+  ([administration-module-phase-3.md](administration-module-phase-3.md)): `procurement/rfqs/` with its model, indexes
+  and whole transition table; the create, a draft's edit and cancel, the register and the record; the three
+  `administrationRfq` keys, their page and their bundles; the `administration.rfq` topic; the item's lock; and, on the
+  purchase request, the citation registry, the queue's hint and the cancel's `cited` refusal. Contracts, API and the
+  words of that one refusal; the issue is P3.3's and the screens P3.W1's. Where the code had to choose, or to leave the
+  re-detail's words:
+  - *The model is whole, the rest is this slice's.* Every field of the re-detail's §6.1 is in the schema at once, as
+    P2.2 did for the purchase request, with the numbers, the signatories and the award empty until their slices. The
+    record's DTO, the acts it offers and the guard sets are P3.2's alone: three sets ship, `RFQ_CONTENT_EDITABLE`,
+    `RFQ_CITES_LINES` and `RFQ_HOLDS_PR`, and the others come with the first slice that reads them (stated in §7.4).
+    Until P3.3 a draft alone can be cancelled; its reason is optional, and kept when given.
+  - *An edit judges what it sends.* A list in the body is judged whole, kept entries included, so an officer who sends
+    the suppliers again drops the retired one. A list left out is kept and not judged, its snapshots alone rewritten:
+    otherwise a request cancelled or an item retired since would stop them from saving the subject. The issue judges
+    both lists again (stated in §4.1). *Rejected:* judging the whole draft at every save.
+  - *Two codes cannot share an answer.* The source problems come first, all of them, then the retired items and
+    suppliers, all of them (stated in §4.2).
+  - *Whose word a line is.* A line's unit is the item's own, as the purchase request's line takes it, not a copy of the
+    source's. A source keeps its request's number as it was cited. Two lines may ask for one item. A draft may have no
+    line; the issue requires one. A response time already past is taken at an edit, because the issue is what refuses
+    it.
+  - *A write its caller may not read answers 204*, the create too, as the purchase request's decision does. A role made
+    of the ready-made bundles never meets it.
+  - *The placement* (`people/placement.ts`) answers the caller's employee, copy and branch, or the one problem that
+    leaves them without a place. Its cases moved with it out of the purchase request's rules spec, unchanged; each
+    create keeps its own refusal. The rules files take the problem's type alone, since a value import of the people's
+    index would load its routes under every pure spec.
+  - *A type can load a module.* `verbatimModuleSyntax` keeps `import { type X } from` as an import of the file. The
+    mappers name the RFQ's document, so the model's type from the purchase requests' index would have loaded that whole
+    feature under everything that maps a document. It is written `import type`.
+  - *The citations.* The registry, its reader and the read are the purchase request's file's; the RFQ registers one
+    read over `ix_pr`, of every status, unscoped, and the queue and the cancel each keep their own set's statuses. The
+    cancel asks for an approved request only, last of its checks, and a read that fails fails the cancel. The hint shows
+    an RFQ's number and status to whoever reads the queue, as §7.7 designs it, whether or not they may open that RFQ.
+  - *The refusal's words* (web). The cancel dialog's alert names each RFQ by its number, or says once that a draft holds
+    the request; this is the one code of the slice an existing screen can meet. `ADMINISTRATION_REFERENCE_INACTIVE`'s
+    sentence gains the supplier. The item lock's sentence is left: an RFQ line only cites a request that holds a number,
+    whose own line keeps locking the unit, so what it says stays true.
+  - *Files outside §13's list:* `purchase-request-rules.ts`, which holds the two refusals, now in the list, and
+    `purchase-request-snapshots.ts`, whose comment alone changed.
+  - *Tests.* The lifecycle, rules, guards, citations and audit specs beside their files, the registry's own beside the
+    registry, and the placement's; `administration-rfqs.spec.ts`, 29 cases over the seeded officer bundle and
+    `approvedRequest()`, which the shared world gains. An edit and a cancel meet on one draft in both orders. The later
+    statuses are planted, since nothing issues or awards yet.
+  - *Teeth.* The specs were run with each of these rules taken out and seen to fail: a new source's scope, and the
+    unscoped read of one already cited; the key's reach over the branch, at the create and at a draft's acts; the top
+    bar's narrowing, of the create and of the acts offered; the status before the version and the version before the
+    rules; the draft condition inside the write, and the reason it gives; the fail-closed branch scope; a retired item
+    and a retired supplier; the refresh of a kept list; the item lock's, the queue's and the cancel's statuses; and the
+    cancel's citation check. The narrowing of the offered acts had no case at first and gained one. The draft condition
+    alone is held by the guard spec only: the version in the same write already stops the race the integration case
+    drives.
+  - *Pins that moved* (RK-17): §12.3's P3.2 rows, each with its slice named in the spec: the module's keys, pages,
+    routers, collections, bundles, topics and lock registrants; the number uniques; the scope kinds, with
+    `branchDocument`; the isolation pair; and the contracts' kinds, prefixes, locks and cancel problems. The seeded
+    bundles in `administration-catalog.spec.ts` move too: §12.3 had left them out and now names them. The other kind's
+    number in `document-number.spec.ts` is now a real RFQ's, with no cast. The re-detail's own pins into this slice's
+    files are set to the lines they quote.
+  - *Rollback* (RK-30): revert the change. The drafts made meanwhile stay in `administration_rfqs`, which nothing reads
+    after the revert and no other document names; the next start takes the three keys off the ready-made roles.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

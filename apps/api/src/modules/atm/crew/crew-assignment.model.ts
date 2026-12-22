@@ -35,7 +35,7 @@ export interface AtmCrewAssignmentDoc extends BaseDocFields {
    * `ux_date_vehicle_slot` keeps to one main and one evening row per van and day.
    */
   vanSlot: AtmCrewVanSlot | null;
-  /** «القطاع» → operations_sectors. */
+  /** «القطاع» → atm_crew_sectors. */
   sectorId: Types.ObjectId | null;
   /** «الاتجاه» — the CIT store rule (crew-direction.ts, through operations-boundary.ts). */
   direction: string | null;

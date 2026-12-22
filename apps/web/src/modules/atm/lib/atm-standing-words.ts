@@ -7,7 +7,8 @@
 //   · a seat's other codes → `atm.crew.refusal.person.<code>`;
 //   · another branch's row → `atm.crew.error.ATM_CREW_VEHICLE_TAKEN` / `ATM_CREW_PERSON_TAKEN`;
 //   · the direction's `TOO_SMALL` / `TOO_BIG` and the plan schema's codes → `atm.crew.refusal.plan.<code>`;
-//   · an archived or deleted sector or type → `atm.crew.standing.why.sector` / `why.type`.
+//   · an archived or deleted sector or type → `atm.crew.standing.why.sector` / `why.type`;
+//   · a direction that is a stopped line, or no line of its sector → `why.line` / `why.notALine`.
 // One line per entry, «{{van}} ({{shift}}) — {{why}}», the shift the standing row's.
 import { ATM_CREW_SLOT_FIELDS, type AtmCrewLeftOffDto } from '@ecms/contracts';
 import { type Translate } from '../../operations/lib/crew-plan-export';
@@ -31,8 +32,12 @@ const whyOf = (entry: AtmCrewLeftOffDto, van: string, name: string, t: Translate
       return t(
         entry.what === 'shiftTypeId'
           ? 'atm.crew.standing.why.type'
-          : 'atm.crew.standing.why.sector',
+          : entry.what === 'direction'
+            ? 'atm.crew.standing.why.line'
+            : 'atm.crew.standing.why.sector',
       );
+    case 'NOT_A_LINE':
+      return t('atm.crew.standing.why.notALine');
     case 'NOT_CREW':
     case 'EXITED':
     case 'ABSENT':

@@ -586,64 +586,6 @@ export const OrderOperationsShiftTypesSchema = z
   .strict();
 export type OrderOperationsShiftTypes = z.infer<typeof OrderOperationsShiftTypesSchema>;
 
-// ── Sectors «القطاعات» (2026-12-01 — the ATM crew board's «القطاع») ────────────────────────────
-//
-// «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه برضو» — a catalog on the reference screen,
-// its last tab, built as «أنواع التشغيل»: dragged order, archived never deleted, audited, no
-// events, no seed (the values are the owner's). Read by the ATM crew board inside its own payload
-// (docs/12-planning/atm-crew-board.md §6). Not the ATM map's zones, which are «قطاع» there too.
-
-export interface OperationsSectorDto {
-  id: string;
-  /** The Arabic name the board shows. Unique among the live sectors. */
-  name: string;
-  /** The English name, or null — the shift types' rule: optional, the board reads Arabic. */
-  nameEn: string | null;
-  /**
-   * The sector's place in the catalog's ARRANGED order — 0 first — or null while nobody has
-   * arranged the list (`PUT /operations/sectors/order`). THE ORDER THE LIST ANSWERS IN when no
-   * `sortBy` is asked for: `sortOrder` ascending (null after every placed one), then the Arabic name.
-   */
-  sortOrder: number | null;
-  /** An archived sector is offered for no new row; a row that already carries it keeps it. */
-  isActive: boolean;
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-const sectorCore = {
-  name: z.string().trim().min(1).check(utf16Max(60)),
-  nameEn: z.string().trim().min(1).check(utf16Max(60)).nullable().default(null),
-  /** Optional, as the shift types': left out on create, a new sector joins the END of an arranged list. */
-  sortOrder: zod3Number().check(integer()).min(0).nullable().optional(),
-};
-/** `POST /operations/sectors` (`operationsCatalog.manage`) → 201. A taken name → 409. */
-export const CreateOperationsSectorSchema = z.object(sectorCore).strict();
-export type CreateOperationsSector = z.infer<typeof CreateOperationsSectorSchema>;
-/** `PATCH /operations/sectors/:id` (`operationsCatalog.manage`). No DELETE: `isActive: false`. */
-export const UpdateOperationsSectorSchema = partialKeepAbsent(z.object(sectorCore))
-  .extend({ isActive: z.boolean().optional(), version: zod3Number().check(integer()).min(0) })
-  .strict();
-export type UpdateOperationsSector = z.infer<typeof UpdateOperationsSectorSchema>;
-
-/**
- * `PUT /operations/sectors/order` (`operationsCatalog.manage`) → 204 — the dragged order, the shift
- * types' `PUT /operations/shift-types/order` exactly: the ids named first, in the order given, every
- * sector not named after them in its old place; an id that is not a sector → 409, nothing written;
- * versions untouched; audited as one `update` with the field `order` (old → new, names).
- */
-export const OrderOperationsSectorsSchema = z
-  .object({
-    ids: z
-      .array(objectId())
-      .min(1)
-      .max(1000)
-      .refine((ids) => new Set(ids).size === ids.length, { message: 'A sector is listed twice' }),
-  })
-  .strict();
-export type OrderOperationsSectors = z.infer<typeof OrderOperationsSectorsSchema>;
-
 // ── Cash shipments (OP-2) ───────────────────────────────────────────────────────────────────────
 //
 // The legacy `transactions` document normalized per the approved SPLIT (design §15): this entity
@@ -2187,9 +2129,7 @@ export interface OperationsCrewAttendanceDayDto {
   };
 }
 
-export const OperationsCrewAttendanceQuerySchema = z
-  .object({ date: z.coerce.date() })
-  .strict();
+export const OperationsCrewAttendanceQuerySchema = z.object({ date: z.coerce.date() }).strict();
 export type OperationsCrewAttendanceQuery = z.infer<typeof OperationsCrewAttendanceQuerySchema>;
 
 // ── Operating day (OP-3) ────────────────────────────────────────────────────────────────────────
@@ -2358,8 +2298,13 @@ export const OPERATIONS_LEGACY_CREW_ROW_COLOURS = {
 export type OperationsLegacyCrewRowColour = keyof typeof OPERATIONS_LEGACY_CREW_ROW_COLOURS;
 
 /** The legacy names that are NOT palette names — the ones the boundary has to translate. */
-const LEGACY_ONLY_ROW_COLOURS = ['yellow', 'green', 'blue', 'red', 'purple'] as const satisfies
-  readonly Exclude<OperationsLegacyCrewRowColour, OperationsShiftTypeColour>[];
+const LEGACY_ONLY_ROW_COLOURS = [
+  'yellow',
+  'green',
+  'blue',
+  'red',
+  'purple',
+] as const satisfies readonly Exclude<OperationsLegacyCrewRowColour, OperationsShiftTypeColour>[];
 
 /**
  * A stored or sent row colour → the palette's name, `'none'`, or null: a palette name as it is, a
@@ -3002,7 +2947,6 @@ export const OperationsCrewBoardQuerySchema = z
   .object({ date: z.coerce.date().optional(), branchId: objectId().optional() })
   .strict();
 export type OperationsCrewBoardQuery = z.infer<typeof OperationsCrewBoardQuerySchema>;
-
 
 export const OperationsSettingKeys = {
   /**
@@ -4453,7 +4397,8 @@ const directionPartSpans = (direction: string): PartSpan[] => {
     const raw = direction.slice(start, end);
     const from = start + (raw.length - raw.trimStart().length);
     const trimmed = raw.trim();
-    if (foldOperationsAreaName(trimmed) !== '') spans.push({ start: from, end: from + trimmed.length });
+    if (foldOperationsAreaName(trimmed) !== '')
+      spans.push({ start: from, end: from + trimmed.length });
   };
   let from = 0;
   for (const match of direction.matchAll(DIRECTION_SEPARATORS)) {
@@ -4492,7 +4437,9 @@ export const operationsDirectionVanIds = (
   }[],
 ): string[] =>
   vans
-    .filter((van) => van.captains.length > 0 && operationsDirectionMatchesArea(van.direction, areaName))
+    .filter(
+      (van) => van.captains.length > 0 && operationsDirectionMatchesArea(van.direction, areaName),
+    )
     .map((van) => van.crewAssignmentId);
 
 // ── The secured screen and the vault's receive queue (Round 8) ─────────────────────────────────
@@ -4593,7 +4540,6 @@ export interface OperationsVaultQueueDto {
   /** As `OperationsDayBoardDto.crews` — empty without `operationsCrew.view`. */
   crews: OperationsDayBoardVehicleCrewDto[];
 }
-
 
 // ── Assignment & sequencing (OP-5) ──────────────────────────────────────────────────────────────
 //
@@ -4697,10 +4643,13 @@ export interface OperationsCaptainRouteDto {
 }
 
 export const OperationsCaptainRouteQuerySchema = z
-  .object({ date: z.coerce.date(), captainEmployeeId: objectId(), leg: OperationsShipmentLegSchema.optional() })
+  .object({
+    date: z.coerce.date(),
+    captainEmployeeId: objectId(),
+    leg: OperationsShipmentLegSchema.optional(),
+  })
   .strict();
 export type OperationsCaptainRouteQuery = z.infer<typeof OperationsCaptainRouteQuerySchema>;
-
 
 // ── Captain mobile read model (OP-6) ────────────────────────────────────────────────────────────
 //
@@ -4865,9 +4814,7 @@ export type OperationsMobileDayQuery = z.infer<typeof OperationsMobileDayQuerySc
 // these shapes lets a client nominate a captain, a sequence or an order.
 
 /** The stop being acted on. There is no captain field here, by design. */
-export const OperationsExecutionParamsSchema = z
-  .object({ assignmentId: objectId() })
-  .strict();
+export const OperationsExecutionParamsSchema = z.object({ assignmentId: objectId() }).strict();
 export type OperationsExecutionParams = z.infer<typeof OperationsExecutionParamsSchema>;
 
 /**

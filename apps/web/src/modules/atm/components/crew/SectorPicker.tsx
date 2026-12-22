@@ -1,13 +1,13 @@
 // «القطاع» on a row of «لوحة تشغيلة الصراف الآلي» (docs/12-planning/atm-crew-board.md §10.8, A1). The
-// owner: «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه برضو» — the column before «الاتجاه»,
-// its list «القطاعات» of «البيانات المرجعية».
+// owner: «قبل الاتجاه هيكون فيه القطاع» — the column before «الاتجاه», its list the branch's own sectors
+// of «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §6.2).
 //
 // A thin box in the row's boxes' look (`CELL_BOX`, the type's box), opening the CIT board's floating
-// list (`FloatingPanel`): the ACTIVE sectors in the catalog's order, then «بدون قطاع». A sector the row
-// already holds that was archived since stays on it, named «… (موقوف)» and marked; it is never
-// offered to a row that does not hold it (the save refuses a newly chosen archived one).
+// list (`FloatingPanel`): the sectors this board offers in their order, then «بدون قطاع». A sector the
+// row already holds that was stopped since — or moved to another branch — stays on it, named «…
+// (موقوف)» and marked; it is never offered to a row that does not hold it (the save refuses it).
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { type Locale, type OperationsSectorDto } from '@ecms/contracts';
+import { type AtmCrewSectorDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { cn } from '../../../../shared/lib/cn';
 import {
@@ -16,34 +16,49 @@ import {
   REFUSED_BOX,
 } from '../../../operations/components/CrewPlanControls';
 
-/** A value the box keeps but the catalog no longer offers — the type box's amber. */
-const KEPT_BOX =
+/** A value the box keeps but the list no longer offers — the type box's amber. */
+export const KEPT_BOX =
   '[&&]:border-amber-400 [&&]:text-amber-800 dark:[&&]:border-amber-500/70 dark:[&&]:text-amber-200';
 
-const OPTION =
+export const OPTION =
   'flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-[13px] font-bold text-slate-800 transition hover:bg-brand-500/10 focus:outline-none focus-visible:bg-brand-500/15 dark:text-slate-100';
 
 /** A sector's name in the reader's language: the Arabic, or the English one when it has one. */
-export const sectorName = (sector: OperationsSectorDto, locale: Locale): string =>
+export const sectorName = (sector: AtmCrewSectorDto, locale: Locale): string =>
   locale === 'en' && sector.nameEn !== null ? sector.nameEn : sector.name;
 
 /** What a row's «القطاع» list offers: the active sectors, and the one it holds if archived since. */
 export const sectorChoices = (
-  sectors: readonly OperationsSectorDto[],
+  sectors: readonly AtmCrewSectorDto[],
   current: string | null,
-): OperationsSectorDto[] => sectors.filter((sector) => sector.isActive || sector.id === current);
+): AtmCrewSectorDto[] => sectors.filter((sector) => sector.isActive || sector.id === current);
 
 /** The arrows walk the list's buttons, wrapping at either end. */
-const walk = (event: KeyboardEvent<HTMLElement>): void => {
+export const walk = (event: KeyboardEvent<HTMLElement>): void => {
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
   event.preventDefault();
   const list = Array.from(
     event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])'),
   );
   const at = list.indexOf(document.activeElement as HTMLButtonElement);
-  const next = event.key === 'ArrowDown' ? at + 1 : at - 1;
+  // From a search box over the list, up goes to its last.
+  const next = event.key === 'ArrowDown' ? at + 1 : at === -1 ? -1 : at - 1;
   list[(next + list.length) % list.length]?.focus();
 };
+
+/** The arrow at a box's end, as the sector's and the line's boxes draw it. */
+export const PickerChevron = (): JSX.Element => (
+  <svg
+    viewBox="0 0 24 24"
+    aria-hidden
+    className="pointer-events-none absolute end-1.5 top-2 h-4 w-4 text-slate-400"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={2}
+  >
+    <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
 
 export const SectorPicker = ({
   rowKey,
@@ -57,11 +72,11 @@ export const SectorPicker = ({
   rowKey: string;
   /** The row's sector, by id, or null. */
   value: string | null;
-  /** The whole catalog, archived sectors included — so a row's archived sector is still named. */
-  sectors: readonly OperationsSectorDto[];
+  /** Every sector the board knows, stopped ones included — so a row's stopped sector is still named. */
+  sectors: readonly AtmCrewSectorDto[];
   locale: Locale;
   disabled: boolean;
-  /** The last save refused this row's sector (archived on another desk since it was picked). */
+  /** The last save refused this row's sector (stopped on another desk since it was picked). */
   refused?: string | null;
   onChange: (next: string | null) => void;
 }): JSX.Element => {
@@ -82,7 +97,7 @@ export const SectorPicker = ({
   const choices = sectorChoices(sectors, value);
   const current = value === null ? undefined : sectors.find((sector) => sector.id === value);
   const archived = current !== undefined && !current.isActive;
-  const named = (sector: OperationsSectorDto): string =>
+  const named = (sector: AtmCrewSectorDto): string =>
     sector.isActive
       ? sectorName(sector, locale)
       : t('atm.crew.sector.archived', { name: sectorName(sector, locale) });
@@ -123,16 +138,7 @@ export const SectorPicker = ({
           {name}
         </span>
       </button>
-      <svg
-        viewBox="0 0 24 24"
-        aria-hidden
-        className="pointer-events-none absolute end-1.5 top-2 h-4 w-4 text-slate-400"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2}
-      >
-        <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+      <PickerChevron />
       <FloatingPanel
         anchor={anchor}
         open={open}

@@ -1398,6 +1398,19 @@ describe('atmPlanRefusal — every detail code, on its row and box', () => {
         vans,
       ),
     ).toMatchObject({ box: 'sector', message: { key: 'atm.crew.error.ATM_CREW_UNKNOWN_SECTOR' } });
+    for (const why of ['NOT_A_LINE', 'NOT_ACTIVE']) {
+      expect(
+        atmPlanRefusal(
+          fail(ErrorCodes.ATM_CREW_DIRECTION_NOT_A_LINE, 'body.rows.1.direction', why, 'خط'),
+          sent,
+          name,
+          vans,
+        ),
+      ).toMatchObject({
+        box: 'direction',
+        message: { key: `atm.crew.refusal.direction.${why}` },
+      });
+    }
     expect(
       atmPlanRefusal(
         fail(ErrorCodes.ATM_CREW_UNKNOWN_SHIFT_TYPE, 'body.rows.1.shiftTypeId', 'NOT_ACTIVE', 't'),

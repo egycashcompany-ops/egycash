@@ -35,10 +35,10 @@ import {
   type AtmCrewPeopleSource,
   type AtmCrewPersonDto,
   type AtmCrewRole,
+  type AtmCrewSectorDto,
   type AtmCrewShift,
   type Locale,
   type OperationsCrewMemberDto,
-  type OperationsSectorDto,
   type OperationsShiftTypeDto,
 } from '@ecms/contracts';
 import { ApiError } from '../../../../shared/lib/api-client';
@@ -184,7 +184,6 @@ import { useUnsavedGuard } from '../../lib/useUnsavedGuard';
 import {
   ATM_SLOT_CAPACITY,
   ATM_SLOT_OF,
-  ATM_SWAP_MODEL,
   addEvening,
   atmCardHalves,
   atmChangeCount,
@@ -225,11 +224,19 @@ import {
   type AtmRowPatch,
   type AtmSentRows,
 } from '../../lib/atm-crew-plan';
+import {
+  atmSwapModel,
+  directionUnder,
+  keptDirection,
+  lineGroups,
+  pairFieldMayGo,
+} from '../../lib/atm-crew-lines';
 import { asStandingBinRow, discardStandingRow } from '../../lib/atm-standing-plan';
 import { atmResolveDrop, type AtmSeat } from '../../lib/atm-crew-drag';
 import { atmSlotPickList, atmSlotRoles } from '../../lib/atm-crew-picker';
 import { atmCrewSheet } from '../../lib/atm-crew-export';
 import { RESERVE_LOOK, SHIFT_CHIP_TONE } from './atm-crew-look';
+import { LinePicker } from './LinePicker';
 import { SectorPicker, sectorName } from './SectorPicker';
 
 /** The settings screen whose card chooses the ATM crew's departments (R-5), and its grant. */
@@ -537,7 +544,7 @@ export interface AtmCrewPlanBodyProps {
   people: readonly AtmCrewPersonDto[];
   /** Null before an answer: no people notice. */
   peopleSource: AtmCrewPeopleSource | null;
-  sectors: readonly OperationsSectorDto[];
+  sectors: readonly AtmCrewSectorDto[];
   /** «الاتجاه»'s list, sorted here. */
   directions: readonly string[];
   shiftTypes: readonly OperationsShiftTypeDto[];
@@ -739,11 +746,17 @@ export const AtmCrewPlanBody = ({
   /** The read has answered (`identity`): until then the pools and the slot lists are not ready. */
   const rosterReady = identity !== null;
 
-  // ── The catalogs, in the page's own answer (D5: ATM readers need only the ATM key) ──────────
+  // ── The lists, in the page's own answer (D5: ATM readers need only the ATM key) ─────────────
   const directions = useMemo(
     () => [...directionList].sort((a, b) => a.localeCompare(b, 'ar')),
     [directionList],
   );
+  /** The names a direction is matched by whole in the filter: an area's, or a line's. */
+  const directionNames = useMemo(
+    () => [...directions, ...sectors.flatMap((sector) => sector.lines.map((line) => line.name))],
+    [directions, sectors],
+  );
+  const swapModel = useMemo(() => atmSwapModel(sectors), [sectors]);
   const typeName = (shiftTypeId: string): string => {
     const type = shiftTypes.find((candidate) => candidate.id === shiftTypeId);
     return type === undefined ? '—' : shiftTypeName(type, locale);
@@ -779,7 +792,7 @@ export const AtmCrewPlanBody = ({
   const filtering = isRowFiltering(rowFilter) || typeFilter !== '';
   const isShown = (row: AtmPlanRow): boolean =>
     matchesShiftType(row, typeFilter) &&
-    matchesRowFilter(row, rowFilter, { memberOf, areaNames: directions });
+    matchesRowFilter(row, rowFilter, { memberOf, areaNames: directionNames });
   // The drawn order (DA-3): each van's evening row directly under its main row — a pair's too.
   const drawn = orderAtmRows(rows);
   const shown = drawn.filter(isShown);
@@ -1363,17 +1376,17 @@ export const AtmCrewPlanBody = ({
         serverRows.some((row) => row.key === toKey && row.shiftTypeId === shiftTypeId)
       );
     },
-    // «القطاع» as the type: an archived sector stays on its row — the save refuses one newly
-    // chosen (§8.7 step 6), unless the receiving row's saved row holds it.
-    fieldMayGo: (field, value, toKey) => {
-      if (field !== 'sectorId') return true;
-      const sector = sectors.find((candidate) => candidate.id === value);
-      return (
-        sector === undefined ||
-        sector.isActive ||
-        serverRows.some((row) => row.key === toKey && row.sectorId === value)
-      );
-    },
+    // «القطاع» and «الاتجاه» as the type: a stopped sector or line stays on its row — the save refuses
+    // one newly given (docs/12-planning/atm-crew-lists.md §5.4), unless the receiving row's saved row
+    // holds it.
+    fieldMayGo: (field, _value, toKey, from) =>
+      (field !== 'sectorId' && field !== 'direction') ||
+      pairFieldMayGo(
+        sectors,
+        field,
+        from as AtmPlanRow,
+        serverRows.find((row) => row.key === toKey),
+      ),
   };
   const openSwap = (key: string): void => {
     setSelected(null);
@@ -1390,8 +1403,8 @@ export const AtmCrewPlanBody = ({
       const a = current.find((row) => row.key === aKey);
       const b = current.find((row) => row.key === bKey);
       if (a === undefined || b === undefined || aKey === bKey || steps.length === 0) return current;
-      const after = replaySwap(a, b, steps, swapRules, ATM_SWAP_MODEL);
-      if (!swapChanged({ a, b }, after, ATM_SWAP_MODEL)) return current;
+      const after = replaySwap(a, b, steps, swapRules, swapModel);
+      if (!swapChanged({ a, b }, after, swapModel)) return current;
       return current.map((row) => (row.key === aKey ? after.a : row.key === bKey ? after.b : row));
     });
     setSwapFrom(null);
@@ -1808,7 +1821,9 @@ export const AtmCrewPlanBody = ({
             locale={locale}
             disabled={!canPlan}
             refused={refusedOn(row, 'sector')}
-            onChange={(sectorId) => patch(row.key, { sectorId })}
+            onChange={(sectorId) =>
+              patch(row.key, { sectorId, direction: directionUnder(sectors, row, sectorId) })
+            }
           />
         </div>
       ),
@@ -1816,18 +1831,40 @@ export const AtmCrewPlanBody = ({
     {
       key: 'direction',
       header: t('atm.crew.columns.direction'),
-      render: (row) => (
-        <div className="w-[7rem] min-[1460px]:w-[8rem] min-[1830px]:w-[10rem]">
-          {/* No «إضافة إلى القائمة» (§1.4): it writes «المناطق», an Operations surface. */}
-          <DirectionPicker
-            rowKey={row.key}
-            value={row.direction}
-            options={directions}
-            disabled={!canPlan}
-            onChange={(direction) => patch(row.key, { direction })}
-          />
-        </div>
-      ),
+      render: (row) => {
+        const lines = lineGroups(sectors, row.sectorId);
+        return (
+          <div className="w-[7rem] min-[1460px]:w-[8rem] min-[1830px]:w-[10rem]">
+            {lines === null ? (
+              // No «إضافة إلى القائمة» (§1.4): it writes «المناطق», an Operations surface.
+              <DirectionPicker
+                rowKey={row.key}
+                value={row.direction}
+                options={directions}
+                disabled={!canPlan}
+                onChange={(direction) => patch(row.key, { direction })}
+              />
+            ) : (
+              <LinePicker
+                rowKey={row.key}
+                value={row.direction}
+                groups={lines}
+                sectorId={row.sectorId}
+                kept={keptDirection(sectors, row)}
+                locale={locale}
+                disabled={!canPlan}
+                refused={refusedOn(row, 'direction')}
+                onChange={({ direction, sectorId }) =>
+                  patch(
+                    row.key,
+                    sectorId === row.sectorId ? { direction } : { direction, sectorId },
+                  )
+                }
+              />
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'time',
@@ -2274,7 +2311,7 @@ export const AtmCrewPlanBody = ({
               showSelectedValues
               label={t('operations.crewPlan.filter.direction')}
               options={[
-                ...directionFilterOptions(rows, directions),
+                ...directionFilterOptions(rows, directionNames),
                 { value: NO_DIRECTION, label: t('operations.crewPlan.filter.noDirection') },
               ]}
               value={[...rowFilter.directions]}
@@ -2548,7 +2585,7 @@ export const AtmCrewPlanBody = ({
           locale={locale}
           onApply={swapRows}
           onClose={() => setSwapFrom(null)}
-          model={ATM_SWAP_MODEL}
+          model={swapModel}
           fieldWords={{
             sectorId: { label: t('atm.crew.columns.sector'), text: sectorWords },
           }}

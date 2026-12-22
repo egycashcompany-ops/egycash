@@ -18,7 +18,6 @@ import {
   type OperationsBankDto,
   type OperationsCurrencyDto,
   type OperationsLocation,
-  type OperationsSectorDto,
   type OperationsShiftTypeColour,
   type OperationsShiftTypeDto,
 } from '@ecms/contracts';
@@ -40,7 +39,12 @@ import {
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { cn } from '../../../shared/lib/cn';
 import { MissingFieldsBanner, useRequiredFields } from '../../../shared/ui/required-fields';
-import { DesignCancel, DesignDialog, DesignSave, DesignSection } from '../../fleet/components/DesignDialog';
+import {
+  DesignCancel,
+  DesignDialog,
+  DesignSave,
+  DesignSection,
+} from '../../fleet/components/DesignDialog';
 import { DesignField, LOOK, MONO, Stroke, boxTone } from '../../fleet/components/FuelCardDialog';
 import { FILTER_ICON } from '../../fleet/components/FilterWithIcon';
 import { SHIPMENT_PATH } from './shipment-icons';
@@ -55,13 +59,11 @@ import {
   useCreateOperationsBank,
   useCreateOperationsBankBranch,
   useCreateOperationsCurrency,
-  useCreateOperationsSector,
   useCreateOperationsShiftType,
   useUpdateOperationsArea,
   useUpdateOperationsBank,
   useUpdateOperationsBankBranch,
   useUpdateOperationsCurrency,
-  useUpdateOperationsSector,
   useUpdateOperationsShiftType,
 } from '../api/operations-queries';
 
@@ -362,7 +364,10 @@ export const BankBranchDialog = ({
     >
       <MissingFieldsBanner missing={required.missing} attempt={required.attempt} />
 
-      <DesignSection title={t('operations.catalogs.branch.sections.details')} icon={SHIPMENT_PATH.bank}>
+      <DesignSection
+        title={t('operations.catalogs.branch.sections.details')}
+        icon={SHIPMENT_PATH.bank}
+      >
         <div className={FORM_GRID}>
           <DesignField
             label={t('operations.catalogs.branch.bank')}
@@ -411,7 +416,10 @@ export const BankBranchDialog = ({
         </DesignField>
       </DesignSection>
 
-      <DesignSection title={t('operations.catalogs.branch.sections.areas')} icon={SHIPMENT_PATH.route}>
+      <DesignSection
+        title={t('operations.catalogs.branch.sections.areas')}
+        icon={SHIPMENT_PATH.route}
+      >
         <div className={FORM_GRID}>
           <DesignField
             label={t('operations.catalogs.branch.opsArea')}
@@ -451,7 +459,10 @@ export const BankBranchDialog = ({
         link field below is only how a point gets in, and a saved point regenerates a working
         link forever, which a pasted URL would not.
       */}
-      <DesignSection title={t('operations.catalogs.branch.sections.location')} icon={FILTER_ICON.map}>
+      <DesignSection
+        title={t('operations.catalogs.branch.sections.location')}
+        icon={FILTER_ICON.map}
+      >
         <DesignField
           label={t('operations.catalogs.branch.address')}
           hint={t('operations.catalogs.branch.addressHint')}
@@ -496,11 +507,7 @@ export const BankBranchDialog = ({
                 applyLink(linkDraft);
               }}
             />
-            <button
-              type="button"
-              onClick={() => applyLink(linkDraft)}
-              className={SECONDARY_BUTTON}
-            >
+            <button type="button" onClick={() => applyLink(linkDraft)} className={SECONDARY_BUTTON}>
               {t('operations.catalogs.branch.maps.read')}
             </button>
           </div>
@@ -512,7 +519,11 @@ export const BankBranchDialog = ({
           className={DASHED_BUTTON}
         >
           <Stroke d={[...FILTER_ICON.map]} className="h-4 w-4" />
-          {t(mapOpen ? 'operations.catalogs.branch.maps.hide' : 'operations.catalogs.branch.maps.pick')}
+          {t(
+            mapOpen
+              ? 'operations.catalogs.branch.maps.hide'
+              : 'operations.catalogs.branch.maps.pick',
+          )}
         </button>
         {mapOpen && (
           <Suspense
@@ -605,7 +616,9 @@ export const CurrencyDialog = ({
       open={open}
       onClose={onClose}
       title={t(
-        currency === null ? 'operations.catalogs.currency.add' : 'operations.catalogs.currency.edit',
+        currency === null
+          ? 'operations.catalogs.currency.add'
+          : 'operations.catalogs.currency.edit',
       )}
     >
       <form onSubmit={submit} className="space-y-4">
@@ -733,6 +746,20 @@ export const shiftTypeFormPalette = (
     : palette;
 };
 
+type ShiftTypeForm = Pick<OperationsShiftTypeDto, 'name' | 'nameEn' | 'colour'>;
+
+/** The two writes of the type's form, over the list it is given. */
+export interface ShiftTypeSave {
+  create: { isPending: boolean; mutateAsync: (body: ShiftTypeForm) => Promise<unknown> };
+  update: {
+    isPending: boolean;
+    mutateAsync: (change: {
+      id: string;
+      body: ShiftTypeForm & { version: number };
+    }) => Promise<unknown>;
+  };
+}
+
 /**
  * «أنواع التشغيل» — one type of the crew board's «النوع» (Round 20): «انا عاوز النوع يكون بيضاف من
  * البيانات المرجعيه». The areas' form (an Arabic name, an optional English one) and a colour from
@@ -745,23 +772,29 @@ export const shiftTypeFormPalette = (
  * Round 34 F — «ممكن عملية تكون من غير لون مش لازم ان يومى او محصنة تبقى واخده لون اجبارى»: a NEW type
  * opens on «بدون لون» and is saved with none unless a colour is pressed — the palette beside it, a
  * colour nobody wears among it, one press away. An edited type opens on the colour it has, or none.
+ *
+ * `save` — whose list the form writes: the cash-transfer types' unless given. The ATM crew's own types
+ * («القطاعات والخطوط», docs/12-planning/atm-crew-lists.md) are the same form over another list.
  */
 export const ShiftTypeDialog = ({
   open,
   shiftType,
   types,
+  save,
   onClose,
 }: {
   open: boolean;
   shiftType: OperationsShiftTypeDto | null;
   /** The catalog — the palette the form shows (one swatch a live type, and one for the new type). */
   types: readonly OperationsShiftTypeDto[];
+  save?: ShiftTypeSave | undefined;
   onClose: () => void;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state) => state.locale.locale);
-  const create = useCreateOperationsShiftType();
-  const update = useUpdateOperationsShiftType();
+  const createOperations = useCreateOperationsShiftType();
+  const updateOperations = useUpdateOperationsShiftType();
+  const { create, update } = save ?? { create: createOperations, update: updateOperations };
 
   const [name, setName] = useState('');
   const [nameEn, setNameEn] = useState('');
@@ -911,103 +944,6 @@ export const ShiftTypeDialog = ({
               <ShiftTypeTag type={preview} locale={locale} size="md" />
             </div>
           </div>
-        </Field>
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
-          <Button type="submit" disabled={busy}>
-            {t('common.save')}
-          </Button>
-        </div>
-      </form>
-    </Dialog>
-  );
-};
-
-/**
- * «القطاعات» — one sector of the ATM crew board's «القطاع» (2026-12-01): «قبل الاتجاه هيكون فيه القطاع
- * هيجى من البيانات المرجعيه برضو». The shift type's form without the colour: an Arabic name and an
- * optional English one. Archiving is not here: the tab's own button says it in one click
- * (`isActive`), as the server takes it. A name another sector holds (409) is said on its own box.
- */
-export const SectorDialog = ({
-  open,
-  sector,
-  onClose,
-}: {
-  open: boolean;
-  sector: OperationsSectorDto | null;
-  onClose: () => void;
-}): JSX.Element => {
-  const t = useT();
-  const locale = useAppSelector((state) => state.locale.locale);
-  const create = useCreateOperationsSector();
-  const update = useUpdateOperationsSector();
-
-  const [name, setName] = useState('');
-  const [nameEn, setNameEn] = useState('');
-  /** A name another sector holds (409) — said on the name's own box. */
-  const [taken, setTaken] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    setName(sector?.name ?? '');
-    setNameEn(sector?.nameEn ?? '');
-    setTaken(false);
-  }, [open, sector]);
-
-  const submit = async (event: FormEvent): Promise<void> => {
-    event.preventDefault();
-    const core = { name: name.trim(), nameEn: orNull(nameEn) };
-    try {
-      if (sector === null) await create.mutateAsync(core);
-      else
-        await update.mutateAsync({
-          id: sector.id,
-          body: { ...core, version: sector.version },
-        });
-      toast.success(t('operations.catalogs.saved'));
-      onClose();
-    } catch (failure) {
-      // The catalog's unique name (a live sector's Arabic name) — the one 409 that is about a field.
-      if (failure instanceof ApiError && failure.code === 'DUPLICATE') {
-        setTaken(true);
-        toast.error(t('operations.catalogs.sector.nameTaken'));
-        return;
-      }
-      toast.error(errorMessage(failure, locale));
-    }
-  };
-
-  const busy = create.isPending || update.isPending;
-  return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title={t(
-        sector === null ? 'operations.catalogs.sector.add' : 'operations.catalogs.sector.edit',
-      )}
-    >
-      <form onSubmit={submit} className="space-y-4" data-sector-form="true">
-        <Field
-          label={t('operations.catalogs.sector.name')}
-          required
-          error={taken ? t('operations.catalogs.sector.nameTaken') : undefined}
-        >
-          <Input
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setTaken(false);
-            }}
-            required
-            maxLength={60}
-            error={taken}
-          />
-        </Field>
-        <Field label={t('operations.catalogs.sector.nameEn')}>
-          <Input value={nameEn} onChange={(e) => setNameEn(e.target.value)} maxLength={60} />
         </Field>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>

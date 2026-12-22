@@ -19,19 +19,36 @@
 //   · `getAtmStandingCrew` — ONE branch's standing crew, no date (`branchId` required);
 //   · `saveAtmStandingCrew` — the whole page of the branch, with the `version` and the `filedAs` it
 //     answered; a stale page is 409 `ATM_STANDING_CREW_STALE`, and nothing is written.
+//
+// And of `/atm/crew-lists` — «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §5.2): one read of
+// the whole page, and a write a gesture. Which of it the caller may change is in the answer.
 import {
+  type AddAtmCrewLines,
+  type AddAtmCrewLinesResultDto,
   type AtmCrewBoardDto,
   type AtmCrewContextDto,
+  type AtmCrewListsDto,
+  type AtmCrewListsLineDto,
+  type AtmCrewListsSectorDto,
   type AtmCrewPlanResultDto,
   type AtmCrewRolePersonDto,
   type AtmCrewRolesDto,
+  type AtmCrewTypeDto,
   type AtmStandingCrewDto,
   type AtmStandingCrewResultDto,
+  type CreateAtmCrewSector,
+  type CreateAtmCrewType,
+  type OrderAtmCrewLines,
+  type OrderAtmCrewSectors,
+  type OrderAtmCrewTypes,
   type SaveAtmCrewPlan,
   type SaveAtmStandingCrew,
   type SetAtmCrewRole,
+  type UpdateAtmCrewLine,
+  type UpdateAtmCrewSector,
+  type UpdateAtmCrewType,
 } from '@ecms/contracts';
-import { buildQuery, get, post, put } from '../../../shared/lib/api-client';
+import { buildQuery, get, patch, post, put } from '../../../shared/lib/api-client';
 
 const BASE = '/atm/crew-board';
 
@@ -69,3 +86,39 @@ export const getAtmStandingCrew = (branchId: string): Promise<AtmStandingCrewDto
 /** The whole standing page of one branch (§22.7.3): the page as saved, and how many rows it wrote. */
 export const saveAtmStandingCrew = (body: SaveAtmStandingCrew): Promise<AtmStandingCrewResultDto> =>
   post<AtmStandingCrewResultDto>(STANDING, body);
+
+const LISTS = '/atm/crew-lists';
+
+/** «القطاعات والخطوط»: the sectors of every branch he reads with their lines, and the types. */
+export const getAtmCrewLists = (): Promise<AtmCrewListsDto> => get<AtmCrewListsDto>(LISTS);
+
+export const createAtmCrewSector = (body: CreateAtmCrewSector): Promise<AtmCrewListsSectorDto> =>
+  post<AtmCrewListsSectorDto>(`${LISTS}/sectors`, body);
+export const updateAtmCrewSector = (
+  id: string,
+  body: UpdateAtmCrewSector,
+): Promise<AtmCrewListsSectorDto> => patch<AtmCrewListsSectorDto>(`${LISTS}/sectors/${id}`, body);
+/** The sectors named, in the order given, share out the places they hold; 204. */
+export const orderAtmCrewSectors = (body: OrderAtmCrewSectors): Promise<void> =>
+  put<void>(`${LISTS}/sectors/order`, body);
+
+/** A pasted column of lines: what was added, and what the sector already held. */
+export const addAtmCrewLines = (
+  sectorId: string,
+  body: AddAtmCrewLines,
+): Promise<AddAtmCrewLinesResultDto> =>
+  post<AddAtmCrewLinesResultDto>(`${LISTS}/sectors/${sectorId}/lines`, body);
+export const updateAtmCrewLine = (
+  id: string,
+  body: UpdateAtmCrewLine,
+): Promise<AtmCrewListsLineDto> => patch<AtmCrewListsLineDto>(`${LISTS}/lines/${id}`, body);
+/** Every line of the sector, in the order given; 204. */
+export const orderAtmCrewLines = (sectorId: string, body: OrderAtmCrewLines): Promise<void> =>
+  put<void>(`${LISTS}/sectors/${sectorId}/lines/order`, body);
+
+export const createAtmCrewType = (body: CreateAtmCrewType): Promise<AtmCrewTypeDto> =>
+  post<AtmCrewTypeDto>(`${LISTS}/types`, body);
+export const updateAtmCrewType = (id: string, body: UpdateAtmCrewType): Promise<AtmCrewTypeDto> =>
+  patch<AtmCrewTypeDto>(`${LISTS}/types/${id}`, body);
+export const orderAtmCrewTypes = (body: OrderAtmCrewTypes): Promise<void> =>
+  put<void>(`${LISTS}/types/order`, body);

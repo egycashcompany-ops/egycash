@@ -20,7 +20,6 @@ import {
   type CreateOperationsBank,
   type CreateOperationsBankBranch,
   type CreateOperationsCurrency,
-  type CreateOperationsSector,
   type CreateOperationsShipment,
   type CreateOperationsShiftType,
   type DispatchSecuredShipments,
@@ -45,7 +44,6 @@ import {
   type OperationsDeletedShipmentsDto,
   type OperationsExecutionResultDto,
   type OperationsMobileDayDto,
-  type OperationsSectorDto,
   type OperationsShipmentDto,
   type OperationsShipmentHistoryDto,
   type OperationsShipmentType,
@@ -61,7 +59,6 @@ import {
   type OperationsVaultHeldReportDto,
   type OperationsVaultQueueDto,
   type OrderOperationsCurrencies,
-  type OrderOperationsSectors,
   type OrderOperationsShiftTypes,
   type Paginated,
   type PlanOperationsCrew,
@@ -73,7 +70,6 @@ import {
   type UpdateOperationsBank,
   type UpdateOperationsBankBranch,
   type UpdateOperationsCurrency,
-  type UpdateOperationsSector,
   type UpdateOperationsShipment,
   type UpdateOperationsShiftType,
   type ConfirmOperationsDelivery,
@@ -102,10 +98,8 @@ export const listBanks = (params: OperationsListParams): Promise<Paginated<Opera
   getPage<OperationsBankDto>(`/operations/banks${buildQuery(params)}`);
 export const createBank = (body: CreateOperationsBank): Promise<OperationsBankDto> =>
   post<OperationsBankDto>('/operations/banks', body);
-export const updateBank = (
-  id: string,
-  body: UpdateOperationsBank,
-): Promise<OperationsBankDto> => patch<OperationsBankDto>(`/operations/banks/${id}`, body);
+export const updateBank = (id: string, body: UpdateOperationsBank): Promise<OperationsBankDto> =>
+  patch<OperationsBankDto>(`/operations/banks/${id}`, body);
 
 // ── Bank branches (the legacy "location" model — discovery §11.1) ───────────
 export const listBankBranches = (
@@ -322,9 +316,7 @@ export const deleteShipmentReceiptImage = (id: string): Promise<OperationsShipme
  * the board page reads one branch's (`getCrewBranchBoard`).
  */
 export const getCrewBoard = (date: string | null): Promise<OperationsCrewBoardDto> =>
-  get<OperationsCrewBoardDto>(
-    `/operations/crew-board${date === null ? '' : buildQuery({ date })}`,
-  );
+  get<OperationsCrewBoardDto>(`/operations/crew-board${date === null ? '' : buildQuery({ date })}`);
 
 /**
  * «الفرع» (docs/12-planning/atm-crew-board.md §7.2, §7.3): the branches the board may be read for,
@@ -385,10 +377,7 @@ export const setCrewRequirements = (
   employeeId: string,
   body: SetOperationsCrewRequirements,
 ): Promise<OperationsCrewRequirementsDto> =>
-  put<OperationsCrewRequirementsDto>(
-    `/operations/crew-board/requirements/${employeeId}`,
-    body,
-  );
+  put<OperationsCrewRequirementsDto>(`/operations/crew-board/requirements/${employeeId}`, body);
 
 // ── The standing crew (الطاقم الثابت) ───────────────────────────────────────────────────────────
 // No date on any of the three: that absence IS the entity. Both writes answer with the refreshed
@@ -403,9 +392,7 @@ export const setStandingCrew = (
   put<OperationsStandingCrewBoardDto & { changedCount: number }>('/operations/standing-crew', body);
 
 /** Take a vehicle out of the cash-transfer fleet. Touches no day that has already been planned. */
-export const removeStandingCrew = (
-  vehicleId: string,
-): Promise<OperationsStandingCrewBoardDto> =>
+export const removeStandingCrew = (vehicleId: string): Promise<OperationsStandingCrewBoardDto> =>
   del<OperationsStandingCrewBoardDto>(`/operations/standing-crew/${vehicleId}`);
 
 // ── Secured shipments and the vault (B4) ────────────────────────────────────
@@ -418,9 +405,7 @@ export const removeStandingCrew = (
 export const listSecuredBacklog = (
   params: ListSecuredBacklogQuery,
 ): Promise<Paginated<OperationsShipmentDto>> =>
-  getPage<OperationsShipmentDto>(
-    `/operations/secured/backlog${buildQuery(params as QueryParams)}`,
-  );
+  getPage<OperationsShipmentDto>(`/operations/secured/backlog${buildQuery(params as QueryParams)}`);
 
 /**
  * «شاشة الشحنات المحصنة» — the same open backlog as BOARD ROWS (branches with their banks, the crew
@@ -559,16 +544,22 @@ export const getSecuredDistribution = (
 /** «حفظ» — every change of the screen in ONE request, all or nothing (`distributionSaveBody`). */
 export const saveSecuredDistribution = (body: {
   date: string;
-  changes: { shipmentId: string; crewAssignmentId: string | null; captainEmployeeId: string | null; version: number | null }[];
+  changes: {
+    shipmentId: string;
+    crewAssignmentId: string | null;
+    captainEmployeeId: string | null;
+    version: number | null;
+  }[];
 }): Promise<OperationsSecuredDistributionSaveDto> =>
   post<OperationsSecuredDistributionSaveDto>('/operations/secured/distribution', body);
 
 // ── Reports + attendance (B5) ───────────────────────────────────────────────────────────────────
 
 /** `/ops_report` — one row per captain over a date range. */
-export const getCaptainReport = (
-  params: { from: string; to: string },
-): Promise<OperationsCaptainReportDto> =>
+export const getCaptainReport = (params: {
+  from: string;
+  to: string;
+}): Promise<OperationsCaptainReportDto> =>
   get<OperationsCaptainReportDto>(`/operations/reports/captains${buildQuery(params)}`);
 
 /**
@@ -621,30 +612,6 @@ export const orderOperationsShiftTypes = (body: OrderOperationsShiftTypes): Prom
   put<void>('/operations/shift-types/order', body);
 
 /**
- * «القطاعات» (2026-12-01) — the ATM crew board's «القطاع» as reference data: «قبل الاتجاه هيكون فيه
- * القطاع هيجى من البيانات المرجعيه برضو». The shift types' four calls without the colour, every one
- * under `operationsCatalog.manage`. Listed in the catalog's dragged order when no `sortBy` is asked
- * for, archived sectors included unless `isActive` filters them out. No DELETE.
- */
-export const listOperationsSectors = (
-  params: OperationsListParams,
-): Promise<Paginated<OperationsSectorDto>> =>
-  getPage<OperationsSectorDto>(`/operations/sectors${buildQuery(params)}`);
-
-export const createOperationsSector = (
-  body: CreateOperationsSector,
-): Promise<OperationsSectorDto> => post<OperationsSectorDto>('/operations/sectors', body);
-
-export const updateOperationsSector = (
-  id: string,
-  body: UpdateOperationsSector,
-): Promise<OperationsSectorDto> => patch<OperationsSectorDto>(`/operations/sectors/${id}`, body);
-
-/** The sectors' dragged order, as the shift types': the ids in order; 204. */
-export const orderOperationsSectors = (body: OrderOperationsSectors): Promise<void> =>
-  put<void>('/operations/sectors/order', body);
-
-/**
  * «تقرير البنوك» (Round 14) — the legacy `/vault1_reports`, the vault roll-up that shipped as «تجميع
  * الخزينة»: «خلي المحتوى بتاع تجميع خزينه ده يبقى اسمه تقرير بنوك». Over a period, both days
  * inclusive, as the captain report takes his. Legacy's two dates filtered nothing (Q32); the owner
@@ -652,9 +619,10 @@ export const orderOperationsSectors = (body: OrderOperationsSectors): Promise<vo
  * into the vault in the period, whether it has gone out since or not, judged on the receipt's Cairo
  * day. At the screen's own name: `/reports/vault` is gone.
  */
-export const getBankReport = (
-  params: { from: string; to: string },
-): Promise<OperationsBankReportDto> =>
+export const getBankReport = (params: {
+  from: string;
+  to: string;
+}): Promise<OperationsBankReportDto> =>
   get<OperationsBankReportDto>(`/operations/reports/banks${buildQuery(params)}`);
 
 /**

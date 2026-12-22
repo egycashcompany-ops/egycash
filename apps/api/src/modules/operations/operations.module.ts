@@ -18,7 +18,6 @@ import { buildOperationsBankBranchesRouter } from './bank-branches/bank-branch.r
 import { buildOperationsCurrenciesRouter } from './currencies/currency.routes';
 import { buildOperationsAreasRouter } from './areas/area.routes';
 import { buildOperationsShiftTypesRouter } from './shift-types/shift-type.routes';
-import { buildOperationsSectorsRouter } from './sectors/sector.routes';
 import { buildOperationsShipmentsRouter } from './shipments/shipment.routes';
 import { buildOperationsDaysRouter } from './days/day.routes';
 import { buildOperationsCrewRouter } from './crew/crew.routes';
@@ -92,7 +91,10 @@ const dayPermissions = declarePermissions(
   [],
   [
     // Create/open/close are one management decision surface (design §16.2 opsDay.manage).
-    { action: 'manage', name: { en: 'Open and close operating days', ar: 'فتح وإغلاق أيام التشغيل' } },
+    {
+      action: 'manage',
+      name: { en: 'Open and close operating days', ar: 'فتح وإغلاق أيام التشغيل' },
+    },
   ],
   'operations.crew-board',
 );
@@ -106,7 +108,10 @@ const vaultPermissions = declarePermissions(
     // The treasury's own two acts. Separate from the Operations grants by design: the legacy
     // screens had different owners, and the Treasury port exists to keep them different.
     { action: 'receive', name: { en: 'Receive into the vault', ar: 'استلام في الخزينة' } },
-    { action: 'dispatch', name: { en: 'Release and dispatch from the vault', ar: 'صرف من الخزينة' } },
+    {
+      action: 'dispatch',
+      name: { en: 'Release and dispatch from the vault', ar: 'صرف من الخزينة' },
+    },
     // Round 10 — after the vault's ✓ nobody edits a محصنة, «بس صلاحية خاصة تقدر تلغى استلام الخزينة».
     // A grant of its OWN, apart from `receive`: undoing the treasury's signature is a rarer and
     // heavier decision than giving it, so no role holds it unless an administrator grants it (the
@@ -236,11 +241,9 @@ export const operationsModule: ModuleManifest = {
   // on boot, once. The crew row gains a type, a colour, and rows WITHOUT A VAN (`ux_day_vehicle`
   // becomes partial on a present van — rebuilt on boot by the index-drift repair).
   //
-  // «القطاعات» (2026-12-01, docs/12-planning/atm-crew-board.md §6) — the ATM crew board's «القطاع»,
-  // «قبل الاتجاه هيكون فيه القطاع هيجى من البيانات المرجعيه برضو» — adds no permission or page, one
-  // prefix and one collection: `/operations/sectors`, `operations_sectors`, built as «أنواع التشغيل»
-  // without the colour and the seed, read and written under the EXISTING catalog grant. Its
-  // `ux_name` is built at boot (`seedOperations`), as production runs with `autoIndex` off.
+  // «القطاعات» (2026-12-01) left on 2026-12-22 for the ATM module's own lists (docs/12-planning/
+  // atm-crew-lists.md CL-9): no route, page or model here any more. The documents stay in
+  // `operations_sectors`, which ATM reads once at boot to copy them.
   version: '0.16.0',
   requiresPlatform: '^2.2',
   permissions: operationsPermissions,
@@ -252,7 +255,6 @@ export const operationsModule: ModuleManifest = {
     { prefix: '/operations/currencies', router: buildOperationsCurrenciesRouter() },
     { prefix: '/operations/areas', router: buildOperationsAreasRouter() },
     { prefix: '/operations/shift-types', router: buildOperationsShiftTypesRouter() },
-    { prefix: '/operations/sectors', router: buildOperationsSectorsRouter() },
     { prefix: '/operations/days', router: buildOperationsDaysRouter() },
     { prefix: '/operations/crew-board', router: buildOperationsCrewRouter() },
     { prefix: '/operations/standing-crew', router: buildOperationsStandingCrewRouter() },
@@ -268,7 +270,6 @@ export const operationsModule: ModuleManifest = {
     'operations_currencies',
     'operations_areas',
     'operations_shift_types',
-    'operations_sectors',
     'operations_days',
     'operations_crew_assignments',
     'operations_crew_requirements',

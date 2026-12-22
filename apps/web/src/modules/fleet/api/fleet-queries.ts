@@ -78,6 +78,7 @@ import {
   type MoveFleetViolations,
   type SetRollupCollected,
   type UpdateFleetViolation,
+  type NameFleetViolationDriver,
   type UpdateFleetMaintenance,
   type UpdateFleetUnavailability,
   type UpdateFleetVehicle,
@@ -1045,6 +1046,27 @@ export const useSetGrievance = () =>
   useViolationMutation((body: SetFleetGrievance) => api.setGrievance(body));
 export const useDeleteViolation = () =>
   useViolationMutation((id: string) => api.deleteViolation(id));
+
+/**
+ * «حدد السائق» (B3). The list is read again whether it worked or not: a 409 means the fine was
+ * named or changed since the board was drawn, so the board should show it as it now is.
+ */
+export const useNameViolationDriver = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: NameFleetViolationDriver }) =>
+      api.nameViolationDriver(id, body),
+    onSettled: () => void qc.invalidateQueries({ queryKey: fleetKeys.violations }),
+  });
+};
+/** The drivers the naming dialog offers for one fine: its car's branch's. Asked fresh each open. */
+export const useViolationDriverChoices = (id: string | null) =>
+  useQuery({
+    queryKey: [...fleetKeys.violations, 'driver-choices', id ?? ''],
+    queryFn: () => api.violationDriverChoices(id ?? ''),
+    enabled: id !== null,
+    staleTime: 0,
+  });
 
 /**
  * The go-live run rows, for the notice on the vehicles and drivers screens. Asked only by a

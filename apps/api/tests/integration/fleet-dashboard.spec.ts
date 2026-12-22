@@ -58,7 +58,10 @@ import { FleetOdometerLogModel } from '../../src/modules/fleet/odometer/odometer
 import { FleetMaintenanceVisitModel } from '../../src/modules/fleet/maintenance/maintenance.model';
 import { FleetFuelCardModel } from '../../src/modules/fleet/fuel-cards/fuel-card.model';
 import { FleetViolationModel } from '../../src/modules/fleet/violations/violation.model';
-import { FleetReceiptModel, type FleetReceiptDoc } from '../../src/modules/fleet/receipts/receipt.model';
+import {
+  FleetReceiptModel,
+  type FleetReceiptDoc,
+} from '../../src/modules/fleet/receipts/receipt.model';
 import { FleetCustodyMemoModel } from '../../src/modules/fleet/custody/custody-memo.model';
 import { FleetLicenseExpenseModel } from '../../src/modules/fleet/license-expenses/license-expense.model';
 
@@ -667,18 +670,20 @@ describe('the doors — real roles (R-28, §5.5)', () => {
     expect(now.licenceVehicles?.list.map((row) => row.code)).toEqual([car2.code]);
   });
 
-  it('an `own` grant never turns a company figure into «what I created»', async () => {
+  it('an `own` grant reaches no branch: its cards are as empty as its own register (A8)', async () => {
+    // Never «what I created», and no longer the company's either: the branch rule gives an `own`
+    // or `section` grant no branch, on the dashboard as on every Fleet board.
     const own = await reader(['fleetAccident.view'], 'own');
     const mine = await nowOf(own.token);
     const admin = await nowOf(adminToken);
-    expect(mine.accidentsOpen).toEqual(admin.accidentsOpen);
-    expect(mine.accidentsOpen?.count).toBe(2);
+    expect(admin.accidentsOpen?.count).toBe(2);
+    expect(mine.accidentsOpen).toEqual({ count: 0, remaining: 0 });
     const screen = ok<{ count: number }>(
       await call('/fleet/accidents/summary', own.token, { status: 'open' }),
     );
     expect(mine.accidentsOpen?.count).toBe(screen.count);
     const period = await periodOf(own.token);
-    expect(period.accidents?.count).toBe(1);
+    expect(period.accidents?.count).toBe(0);
   });
 
   it('the switcher narrows the read to its branch and says so', async () => {
@@ -1264,15 +1269,17 @@ describe('«العهدة» and «التراخيص والتجديدات» — the
       expect(period.opex?.custodyCount).toBe(2);
       expect(period.licenceSpend).toEqual(company.licenceSpend);
     }
-    // «كل فروعي»: both branches' custody receipts, the licence memos unchanged.
+    // «كل فروعي» held at branch level: the custody fund and the licence memos are company-wide
+    // tools (A2), so their sections stay closed to it — the receipts it reaches still count.
     const both = await multiReader([
       'fleetReceipt.view',
       'fleetCustody.view',
       'fleetLicenseExpense.view',
     ]);
     const reach = await periodOf(both.token);
-    expect(reach.custodyStates).toEqual(company.custodyStates);
-    expect(reach.licenceSpend).toEqual(company.licenceSpend);
+    expect(reach.custodyStates).toBeNull();
+    expect(reach.licenceSpend).toBeNull();
+    expect(reach.opex?.custody).toBe(company.opex?.custody);
   });
 
   it('the cars’ licences: each row named, the board’s papers on a «ت» car, 12 months from November', async () => {

@@ -15,6 +15,7 @@
 import { FLEET_DRIVER_FILE_CATEGORY, type CreateFileCategory } from '@ecms/contracts';
 import { fileCategoryService, type FileEntityAuthorizer } from '../../../platform/files';
 import { hasPermission } from '../../../shared/types';
+import { canReadDriver, canWriteDriver } from '../fleet-reach';
 import { fleetDriverProfileRepository } from './driver-profile.repository';
 
 /**
@@ -49,11 +50,10 @@ export const resolveDriverDocsCategoryId = async (): Promise<string> => {
  * Fleet's answer to "may this caller reach a driver's files?".
  *
  * Reads need `fleetDriver.view`, writes need `fleetDriver.manage` — the SAME grants the driver
- * endpoints use: whoever may manage a driver profile may manage its licence scan. Unlike the
- * vehicle seam there is no data scope to apply, because driver profiles are organization-level
- * (the repository is constructed with no scope map: a driver's placement is an HR fact read
- * through the directory seam, not a copy this collection re-scopes on). A missing profile denies
- * rather than throws: the caller learns nothing about whether the id exists.
+ * endpoints use: whoever may manage a driver profile may manage its licence scan. The branch rule
+ * is the driver endpoints' too: the driver's HR branch inside the key's reach (`canReadDriver` /
+ * `canWriteDriver`, one directory read — the profile collection carries no branch of its own). A
+ * missing profile denies rather than throws: the caller learns nothing about whether the id exists.
  */
 export const driverProfileFileAuthorizer: FileEntityAuthorizer = {
   entityType: 'driverProfile',
@@ -61,8 +61,11 @@ export const driverProfileFileAuthorizer: FileEntityAuthorizer = {
     const permission = intent === 'write' ? 'fleetDriver.manage' : 'fleetDriver.view';
     if (!hasPermission(ctx, permission)) return false;
     try {
-      await fleetDriverProfileRepository.getById(entityId);
-      return true;
+      const profile = await fleetDriverProfileRepository.getById(entityId);
+      const employeeId = String(profile.employeeId);
+      return intent === 'write'
+        ? await canWriteDriver(ctx, permission, employeeId)
+        : await canReadDriver(ctx, permission, employeeId);
     } catch {
       return false;
     }

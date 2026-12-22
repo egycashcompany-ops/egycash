@@ -12,6 +12,7 @@ import { type FleetVehicleDto, type Locale, type LocalizedString } from '@ecms/c
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { Can, useCan } from '../../../platform/rbac/Can';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
@@ -339,10 +340,13 @@ const useHistoryCounts = (
     can('fleetAccident.view') && vehicleCode !== '',
   );
   // The rollup's key is built from strings, so a fresh `[vehicleCode]` each render asks nothing new.
+  // The rollup is company-wide (owner, 2026-12-21, R4): a branch reader gets no count, and no 403.
+  // His link still opens «المخالفات», narrowed to the car.
+  const orgWide = useCanOrgWide();
   const violations = useViolationRollup(
     undefined,
     [vehicleCode],
-    can('fleetViolation.view') && vehicleCode !== '',
+    orgWide('fleetViolation.view') && vehicleCode !== '',
   );
   return {
     ...(odometer.data === undefined ? {} : { odometer: odometer.data.meta.totalItems }),

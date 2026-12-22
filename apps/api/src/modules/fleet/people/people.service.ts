@@ -18,6 +18,7 @@
 // was already printing.
 import { type FleetPersonDto } from '@ecms/contracts';
 import { drivingSeatRoster } from '../driver-profiles/driving-seat-roster';
+import { branchInReach, type FleetBranches } from '../fleet-reach';
 
 class FleetPeopleService {
   /**
@@ -32,21 +33,34 @@ class FleetPeopleService {
    * still that driver's, and a cell that fell back to a raw id the day somebody resigned would be
    * losing history rather than tidying it.
    */
-  async list(options: { includeExited?: boolean } = {}): Promise<FleetPersonDto[]> {
+  /**
+   * THE BRANCH RULE (A5). Another branch's driver who appears on the reader's rows — a fine carried
+   * home, an old reading — still shows BY NAME, so every driver keeps his name and code here. His
+   * phone, address, governorate and hire date are the drivers registry's facts, and that registry
+   * shows the reader's own branch only, so they are sent for the drivers inside `reach` alone. The
+   * pickers offer the reader's drivers only: the browser keeps the rows whose `branchId` it reaches.
+   */
+  async list(
+    options: { includeExited?: boolean } = {},
+    reach: FleetBranches = 'all',
+  ): Promise<FleetPersonDto[]> {
     const roster = await drivingSeatRoster(
       options.includeExited === true ? { includeExited: true } : {},
     );
-    return roster.map((employee) => ({
-      employeeId: employee.employeeId,
-      code: employee.code,
-      fullNameAr: employee.fullNameAr,
-      status: employee.status,
-      branchId: employee.branchId,
-      address: employee.address,
-      governorate: employee.governorate,
-      phone: employee.phone,
-      hiredAt: employee.hiredAt === null ? null : employee.hiredAt.toISOString(),
-    }));
+    return roster.map((employee) => {
+      const mine = branchInReach(reach, employee.branchId);
+      return {
+        employeeId: employee.employeeId,
+        code: employee.code,
+        fullNameAr: employee.fullNameAr,
+        status: employee.status,
+        branchId: employee.branchId,
+        address: mine ? employee.address : null,
+        governorate: mine ? employee.governorate : null,
+        phone: mine ? employee.phone : null,
+        hiredAt: !mine || employee.hiredAt === null ? null : employee.hiredAt.toISOString(),
+      };
+    });
   }
 }
 

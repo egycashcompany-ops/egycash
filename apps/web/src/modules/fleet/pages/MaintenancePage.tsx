@@ -76,6 +76,7 @@ import {
 import { chosenSorts, clickSort, readSorts, sortQuery, writeSorts } from '../lib/table-sort';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { BranchFilterSelect } from '../../hr/recruitment/shared/BranchFilterSelect';
+import { useFleetBranchFilter } from '../lib/use-reader-branches';
 import { useVehicleTypeOptions, vehicleSetReaders } from '../lib/vehicle-set-params';
 import { useBranchNames } from '../../organization/shared/references';
 import { VehicleHoverCode } from '../components/VehicleHoverCard';
@@ -190,7 +191,10 @@ export const MaintenancePage = (): JSX.Element => {
   const operationIds = csv(sp.get('operation'));
   // «وحطلى الفرع فى الفلاتر» — the car's branch, several at once, under the `branch` parameter
   // the vehicles screen carries.
-  const branchIds = csv(sp.get('branch'));
+  // «الفرع» offers the reader's own branches only and is not drawn for one; a pick outside them
+  // (a remembered filter, an old link) is dropped, so the board reads the reach (fleet A7).
+  const branchFilter = useFleetBranchFilter(csv(sp.get('branch')), 'fleetMaintenance.view');
+  const branchIds = branchFilter.branchIds;
   // WHO, as ids picked off the drivers registry — the same `drv` parameter the drivers screen
   // and the odometer carry, so a filtered link reads the same on all three.
   const drivers = csv(sp.get('drv'));
@@ -914,17 +918,20 @@ export const MaintenancePage = (): JSX.Element => {
               )
             )}
             {/* `BranchFilterSelect` takes no width of its own, so its trigger is sized from here. */}
-            <FilterWithIcon
-              icon={FILTER_ICON.branch}
-              tone="text-violet-600 dark:text-violet-300"
-              className="[&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between"
-            >
-              <BranchFilterSelect
-                clearable
-                value={branchIds}
-                onChange={(next) => patch({ branch: next.length === 0 ? null : next.join(',') })}
-              />
-            </FilterWithIcon>
+            {branchFilter.visible && (
+              <FilterWithIcon
+                icon={FILTER_ICON.branch}
+                tone="text-violet-600 dark:text-violet-300"
+                className="[&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between"
+              >
+                <BranchFilterSelect
+                  clearable
+                  offered={branchFilter.offered}
+                  value={branchIds}
+                  onChange={(next) => patch({ branch: next.length === 0 ? null : next.join(',') })}
+                />
+              </FilterWithIcon>
+            )}
             {/* Several drivers at once: a visit is matched on its ENTRY driver or its EXIT driver,
                 so asking about a crew is one question, not two searches run in turn. */}
             {mayFilterByDriver && (

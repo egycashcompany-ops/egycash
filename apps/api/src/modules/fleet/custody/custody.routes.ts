@@ -6,6 +6,7 @@ import {
 } from '@ecms/contracts';
 import { authenticate } from '../../../platform/auth';
 import { authorize } from '../../../platform/rbac';
+import { fleetOrgWideOnly } from '../fleet-reach';
 import { asyncHandler, validate } from '../../../platform/web';
 import { custodyDashboard, custodySummary, listCustodyMovements } from './custody.controller';
 
@@ -16,6 +17,7 @@ export const buildFleetCustodyRouter = (): Router => {
     '/summary',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     validate({ query: FleetCustodySummaryQuerySchema }),
     asyncHandler(custodySummary),
   );
@@ -24,6 +26,7 @@ export const buildFleetCustodyRouter = (): Router => {
     '/dashboard',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     validate({ query: FleetCustodyDashboardQuerySchema }),
     asyncHandler(custodyDashboard),
   );
@@ -31,6 +34,7 @@ export const buildFleetCustodyRouter = (): Router => {
     '/movements',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     validate({ query: ListFleetCustodyMovementsQuerySchema }),
     asyncHandler(listCustodyMovements),
   );

@@ -11,9 +11,16 @@
 // One save, one request: `POST /violations/driver/batch` is a transaction, so a stack of tickets
 // is filed whole or not at all — five stored fines out of six is the outcome this shape exists to
 // make impossible.
+//
+// NARROW (owner, 2026-12-21, R2 and R3): a reader whose view of the ledger is not organization-wide,
+// or who only names drivers, gets this half alone. His rows are read-only and their status shows.
+// He has the filters, and nothing else: no counting bar, no total, no print, no Excel, no ticks, no
+// edit, delete or collect. His one act is «حدد السائق» on a «مجهول» fine (B5). The page decides
+// the mode and what this reader may do (`may`); this half only draws it.
 import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
   MAX_PAGE_SIZE,
+  compareFleetVehicleCodes,
   isUnknownFleetDriver,
   type FleetViolationDto,
   type FleetViolationsListMeta,
@@ -22,6 +29,7 @@ import {
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { useCan } from '../../../platform/rbac/Can';
+import { Badge } from '../../../shared/ui/Badge';
 import { Button } from '../../../shared/ui/Button';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { Field, Input, Select } from '../../../shared/ui/form';
@@ -90,6 +98,7 @@ import {
 } from '../lib/driver-violations-sheet';
 import { pressDriverReport } from '../lib/driver-report-press';
 import { listViolations } from '../api/fleet-api';
+import { NameViolationDriverDialog } from './ViolationDialogs';
 
 // The filter bar's rhythm, shared by all four fields — see `FilterField` for why the name sits
 // above the control and why every control is the same width.
@@ -108,6 +117,19 @@ const YEAR_CELL = 'flex-1 basis-0 min-w-[10rem]';
  * below that rather than pushing anything off the panel.
  */
 const ENTRY_CELL = 'flex-1 basis-0 min-w-[4.5rem]';
+
+/**
+ * What this reader may do on the drivers' half. The PAGE decides it: each write needs its key
+ * organization-wide, because its route is company-wide (R4), and none of them in narrow mode.
+ * `nameDriver` is «حدد السائق», the one act a branch user has (B1).
+ */
+export interface DriverViolationGrants {
+  record: boolean;
+  collect: boolean;
+  edit: boolean;
+  delete: boolean;
+  nameDriver: boolean;
+}
 
 export const DriverViolationsPanel = ({
   vehicleCodes,
@@ -135,6 +157,8 @@ export const DriverViolationsPanel = ({
   onClear,
   onEdit,
   onDelete,
+  narrow,
+  may,
 }: {
   vehicleCodes: string[];
   /** The cars the COMPANY half is narrowed to — what «نقل عربيات الشركة» copies over here. */
@@ -201,16 +225,26 @@ export const DriverViolationsPanel = ({
   onClear: () => void;
   onEdit: (row: FleetViolationDto) => void;
   onDelete: (row: FleetViolationDto) => void;
+  /**
+   * R2 and R3: this reader is not an organization-wide reader of the ledger. The half is read-only:
+   * its rows, their status and the filters, and «حدد السائق» where `may.nameDriver` allows it.
+   */
+  narrow: boolean;
+  /** What this reader may do here — decided by the page (see `DriverViolationGrants`). */
+  may: DriverViolationGrants;
 }): JSX.Element => {
   const t = useT();
-  const offerCompanyCars = offersCompanyCars(companyVehicleCodes, vehicleCodes);
+  // «نقل عربيات الشركة» copies the company half's cars; the narrow screen has no company half (R3).
+  const offerCompanyCars = !narrow && offersCompanyCars(companyVehicleCodes, vehicleCodes);
   const can = useCan();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const signatories = useReportSignatories();
-  const mayRecord = can('fleetViolation.record');
-  const mayCollect = can('fleetViolation.collect');
-  const mayEdit = can('fleetViolation.edit');
-  const mayDelete = can('fleetViolation.delete');
+  const mayRecord = may.record;
+  const mayCollect = may.collect;
+  const mayEdit = may.edit;
+  const mayDelete = may.delete;
+  /** The «مجهول» fine whose driver is being named — the dialog is open while it is set. */
+  const [naming, setNaming] = useState<FleetViolationDto | null>(null);
   const hasActiveFilters =
     vehicleCodes.length > 0 ||
     driverEmployeeIds.length > 0 ||
@@ -234,8 +268,10 @@ export const DriverViolationsPanel = ({
           ? t('fleet.violations.periodTo', { to: slashed(to) })
           : '';
 
-  // The WHOLE registry: a car past the first hundred by code read as «—».
-  const vehicles = useAllVehicles({ anyStatus: true });
+  // The WHOLE registry: a car past the first hundred by code read as «—». Only for a reader of the
+  // registry: a branch user who only names drivers may not read it, and the rows carry their code.
+  const mayReadRegistry = can('fleetVehicle.view');
+  const vehicles = useAllVehicles({ anyStatus: true }, mayReadRegistry);
   const codeOf = useMemo(() => {
     const map = new Map<string, string>();
     for (const v of vehicles.data?.items ?? []) map.set(v.id, v.code);
@@ -405,6 +441,16 @@ export const DriverViolationsPanel = ({
   // pager: the board grows downward instead of swapping its contents, so the four-hundredth fine
   // is reachable without «السابق / التالي» ever coming back.
   const rows = (list.data?.pages ?? []).flatMap((p) => p.items);
+  /**
+   * The code filter's list for a NARROW reader who may not read the registry: the codes on his
+   * board and the ones he picked. The registry would answer him 403. `undefined`: the registry.
+   */
+  const boardCodeOptions =
+    narrow && !mayReadRegistry
+      ? [...new Set([...vehicleCodes, ...rows.flatMap((row) => row.vehicleCode ?? [])])]
+          .sort(compareFleetVehicleCodes)
+          .map((code) => ({ value: code, label: code }))
+      : undefined;
   // The counts come from the FIRST page's meta — `totalItems` is the size of the whole answer, not
   // of the chunk, and every page repeats it; so does `totalAmount`, the footer's figure.
   const meta: FleetViolationsListMeta | undefined = list.data?.pages[0]?.meta;
@@ -431,7 +477,7 @@ export const DriverViolationsPanel = ({
    * left the view come back selected if the same rows return.
    */
   const selection = useTableSelection(rows.map((row) => row.id));
-  const mayMove = can('fleetViolation.edit');
+  const mayMove = may.edit;
   const move = useMoveViolations();
   /**
    * Put one fine back where it came from — the way out of a drop, on the row it landed from.
@@ -526,14 +572,46 @@ export const DriverViolationsPanel = ({
       // A fine that names nobody — no employee, and no name or «مجهول» however it was spaced —
       // reads «مجهول», muted (D43): the word the «مجهول» filter finds it by and the dashboard
       // prints, never a «—» that looks like a missing value.
+      //
+      // «حدد السائق» sits after «مجهول» for a reader who names drivers (B1, B5), on the rows the
+      // server marks `canNameDriver`: a «مجهول» fine whose car is in his nameDriver reach. The
+      // list can reach wider than that key (a full reader whose key is one branch's), and a fine
+      // on no car belongs to no branch, so the server's mark is the test, never a 404 after the
+      // press. A fine this reader named carries «حددته أنت», with the name the server sends for
+      // it: he may not read the drivers.
       render: (row) => (
         <span className="block [overflow-wrap:anywhere]">
           {isUnknownFleetDriver(row) ? (
             <span data-driver-unknown={row.id} className="text-slate-500 dark:text-slate-400">
               {t('fleet.violations.unknownDriver')}
             </span>
+          ) : row.namedByMe && row.namedDriver !== null ? (
+            <span data-named-driver={row.id}>
+              {row.namedDriver.fullNameAr}
+              <span className="ms-2 font-figures text-xs text-slate-500">
+                <bdi dir="ltr">{row.namedDriver.code}</bdi>
+              </span>
+            </span>
           ) : (
             <DriverName employeeId={row.driverEmployeeId} name={row.driverName} />
+          )}
+          {row.namedByMe && (
+            <span data-named-by-me={row.id} className="ms-2 inline-block align-middle">
+              <Badge tone="brand" size="sm">
+                {t('fleet.violations.namedByYou')}
+              </Badge>
+            </span>
+          )}
+          {may.nameDriver && row.canNameDriver && (
+            <button
+              type="button"
+              data-name-driver={row.id}
+              onClick={() => setNaming(row)}
+              // The look of the in-cell action beside it on this board («محمولة على»).
+              className="ms-2 whitespace-nowrap rounded-md border border-brand-300 bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-700 hover:bg-brand-100 dark:border-brand-900 dark:bg-brand-950/60 dark:text-brand-300 dark:hover:bg-brand-900"
+            >
+              {t('fleet.violations.nameDriver.action')}
+            </button>
           )}
         </span>
       ),
@@ -612,6 +690,26 @@ export const DriverViolationsPanel = ({
         <span className="tabular-nums">{formatMoney(row.amount, 'EGP', locale)}</span>
       ),
     },
+    // THE STATUS, read-only, for the narrow reader (B5): he has no tick to read it from, and the
+    // row's tint alone does not say it. The words are the «الحالة» filter's own.
+    ...(narrow
+      ? [
+          {
+            key: 'settled',
+            header: t('fleet.violations.columns.settledState'),
+            align: 'center' as const,
+            className: 'w-px whitespace-nowrap',
+            headerClassName: 'w-px',
+            render: (row: FleetViolationDto) => (
+              <span data-settled-state={row.collected ? 'true' : 'false'}>
+                <Badge tone={row.collected ? 'success' : 'neutral'} size="sm">
+                  {t(row.collected ? 'fleet.violations.settled' : 'fleet.violations.outstanding')}
+                </Badge>
+              </span>
+            ),
+          },
+        ]
+      : []),
     ...(mayCollect || mayEdit || mayDelete
       ? [
           {
@@ -772,81 +870,84 @@ export const DriverViolationsPanel = ({
         {t('fleet.violations.driverTitle')}
       </h2>
 
-      <div className="mb-3 flex items-start gap-3">
-        {/* Listed LAST so an RTL row draws it on the LEFT — see the company panel for the note. */}
-        <div className="order-last flex shrink-0 flex-col gap-1">
-          {/* BUSY WHILE A PRESS PREPARES — fetching the pages the board has not loaded. Both
+      {/* NOT IN NARROW MODE (R3, B5): no print, no Excel, no counting bar. Its reader files nothing
+          and takes no report away; the board and its filters are his. */}
+      {!narrow && (
+        <div className="mb-3 flex items-start gap-3">
+          {/* Listed LAST so an RTL row draws it on the LEFT — see the company panel for the note. */}
+          <div className="order-last flex shrink-0 flex-col gap-1">
+            {/* BUSY WHILE A PRESS PREPARES — fetching the pages the board has not loaded. Both
               buttons, because either press would build from the same fetch. */}
-          <button
-            type="button"
-            data-print="driver"
-            aria-label={t('common.print')}
-            title={t('common.print')}
-            onClick={onPrint}
-            disabled={preparing}
-            aria-busy={preparing}
-            className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:cursor-wait disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800"
-          >
-            <PrinterIcon className="h-6 w-6" />
-          </button>
-          <button
-            type="button"
-            data-export="driver"
-            aria-label={t('fleet.violations.exportCsv')}
-            title={t('fleet.violations.exportCsv')}
-            onClick={onExport}
-            disabled={preparing}
-            aria-busy={preparing}
-            className="rounded-md p-1.5 text-emerald-600 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 disabled:cursor-wait disabled:opacity-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
-          >
-            <DownloadIcon className="h-6 w-6" />
-          </button>
-        </div>
+            <button
+              type="button"
+              data-print="driver"
+              aria-label={t('common.print')}
+              title={t('common.print')}
+              onClick={onPrint}
+              disabled={preparing}
+              aria-busy={preparing}
+              className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 disabled:cursor-wait disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800"
+            >
+              <PrinterIcon className="h-6 w-6" />
+            </button>
+            <button
+              type="button"
+              data-export="driver"
+              aria-label={t('fleet.violations.exportCsv')}
+              title={t('fleet.violations.exportCsv')}
+              onClick={onExport}
+              disabled={preparing}
+              aria-busy={preparing}
+              className="rounded-md p-1.5 text-emerald-600 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/40 disabled:cursor-wait disabled:opacity-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
+            >
+              <DownloadIcon className="h-6 w-6" />
+            </button>
+          </div>
 
-        {/* ── count the stack ─────────────────────────────────────────────── */}
-        <div
-          data-driver-bar="true"
-          // IT WRAPS, IT DOES NOT SCROLL. This was `overflow-x-auto`, which had two problems. The
-          // owner does not want a sideways scroll in a form — «ميكونش فيه اسكرول يمين وشمال» — and
-          // an `overflow-x` ancestor computes `overflow-y` to `auto` as well, which would clip the
-          // car box's own dropdown: the list of codes would open inside a scroll port instead of
-          // over the bar. A native `<select>` popup escaped that; a typed combobox cannot.
-          className="flex min-w-0 flex-1 flex-wrap items-end gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-800/50"
-        >
-          <Field
-            label={t('fleet.odometer.columns.vehicle')}
-            required
-            missing={required.isMissing('entryVehicle')}
-            className={ENTRY_CELL}
+          {/* ── count the stack ─────────────────────────────────────────────── */}
+          <div
+            data-driver-bar="true"
+            // IT WRAPS, IT DOES NOT SCROLL. This was `overflow-x-auto`, which had two problems. The
+            // owner does not want a sideways scroll in a form — «ميكونش فيه اسكرول يمين وشمال» — and
+            // an `overflow-x` ancestor computes `overflow-y` to `auto` as well, which would clip the
+            // car box's own dropdown: the list of codes would open inside a scroll port instead of
+            // over the bar. A native `<select>` popup escaped that; a typed combobox cannot.
+            className="flex min-w-0 flex-1 flex-wrap items-end gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 dark:border-slate-700 dark:bg-slate-800/50"
           >
-            {/* TYPED OR PICKED, exactly as the company half now does it — the owner asked for
+            <Field
+              label={t('fleet.odometer.columns.vehicle')}
+              required
+              missing={required.isMissing('entryVehicle')}
+              className={ENTRY_CELL}
+            >
+              {/* TYPED OR PICKED, exactly as the company half now does it — the owner asked for
                 both rows: «انه يقدر يكتب برضو وهتكون واحد بس». The typing is only ever a SEARCH:
                 the control commits an option or nothing, so a code no car carries still cannot be
                 stored, which is what this bar needs — it files a stack of fines against one car in
                 one transaction, and a typo used to mean the whole batch refused. */}
-            {/* AN EQUAL SHARE, not a fixed width. See the group below. */}
-            <div className="w-full">
-              <VehicleCodeCombobox
-                value={formVehicleId}
-                onChange={setFormVehicleId}
-                anyStatus
-                testId="driver-entry"
-                ariaLabel={t('fleet.odometer.columns.vehicle')}
-              />
-            </div>
-          </Field>
-          {/* THE COUNTERS ARE SHUT UNTIL A CAR IS CHOSEN. The batch is filed against ONE car, so
+              {/* AN EQUAL SHARE, not a fixed width. See the group below. */}
+              <div className="w-full">
+                <VehicleCodeCombobox
+                  value={formVehicleId}
+                  onChange={setFormVehicleId}
+                  anyStatus
+                  testId="driver-entry"
+                  ariaLabel={t('fleet.odometer.columns.vehicle')}
+                />
+              </div>
+            </Field>
+            {/* THE COUNTERS ARE SHUT UNTIL A CAR IS CHOSEN. The batch is filed against ONE car, so
               counting before picking one leads somewhere that cannot be saved: a reader would fill
               a date, a driver and an amount in the layer, see «1 للتسجيل» and a live-looking
               button, and never learn that the one missing thing was behind the layer they were
               working in. Refusing the first keystroke is better than explaining the dead end
               afterwards — and the field that has to be filled first is the one right beside it. */}
-          {/* THE COUNTERS ARE ONE GROUP, and they wrap as one. Each was a direct child of the
+            {/* THE COUNTERS ARE ONE GROUP, and they wrap as one. Each was a direct child of the
               wrapping bar, so a narrow-enough bar broke the four of them across two lines —
               «عكس» and «سرعة» on the first, «تليفون» and «حزام» underneath. They are four
               readings of the SAME stack and belong on one line beside each other; the group may
               drop below the car box, but it may not split. */}
-          {/* THE FIVE OF THEM FILL THE BAR, AND ALL FIVE ARE THE SAME WIDTH — «انا عاوزهم يكونوا
+            {/* THE FIVE OF THEM FILL THE BAR, AND ALL FIVE ARE THE SAME WIDTH — «انا عاوزهم يكونوا
               كلهم ب كود السياره ماليين المكان اللى هما فيه».
               
               They were a 112px car box beside four 80px counters, which left the far end of the
@@ -863,138 +964,142 @@ export const DriverViolationsPanel = ({
 
               It stays `flex-nowrap` for the reason it always has: the four are one reading of one
               stack and may drop below the car box together, but may not split. */}
-          <div className="flex flex-[4_1_1.5rem] flex-nowrap items-end gap-2">
-            {types.map((type) => (
-              // THE WIDTH LIVES ON THE FIELD. `Input` is `w-full` at its base and `cn` does not
-              // merge Tailwind classes, so the `w-20` this used to pass to the control sat beside
-              // that `w-full` and LOST on emission order: every counter rendered 200px wide, the
-              // four of them needed 800px inside a 716px panel, and «حزام» was measured at
-              // `left: -18` — off the edge of its own panel, which is exactly what the owner
-              // photographed. Passed here it stands, because `Field`'s wrapper carries no width
-              // of its own to lose to.
-              <Field key={type.id} label={type.name} className={ENTRY_CELL}>
-                <Input
-                  data-driver-count={type.id}
-                  aria-label={type.name}
-                  disabled={formVehicleId === ''}
-                  title={formVehicleId === '' ? t('fleet.violations.pickVehicleFirst') : type.name}
-                  value={String(counts[type.id] ?? 0)}
-                  onChange={(e) => setCount(type.id, e.target.value)}
-                  // Its own colour, the same one its rows and its cards carry, so counting «عكس»
-                  // here and reading «عكس» on the board below are visibly the same subject.
-                  // Through `tone`, NOT `className`: passed as a class it landed beside the
-                  // control's own `bg-white` and lost, so every counter rendered plain white while
-                  // the source said otherwise.
-                  tone={violationTypeColour(type.id, { index: typeIndex.get(type.id) })}
-                  rule="integer"
-                />
-              </Field>
-            ))}
-          </div>
-          {formVehicleId === '' && (
-            <p
-              data-driver-needs-vehicle
-              role="status"
-              // BOUNDED, and allowed to shrink. Unbounded it demanded the width of its own
-              // sentence — 283px, measured — and that was what pushed the counters onto a second
-              // line long before the panel had actually run out of room. Capped and shrinkable it
-              // wraps to two or three short lines at the end of the row instead, which is where
-              // the owner drew it.
-              className="min-w-0 max-w-[11rem] shrink self-center text-xs text-amber-600 dark:text-amber-400"
-            >
-              {t('fleet.violations.pickVehicleFirst')}
-            </p>
-          )}
-          {/* NO Save here any more. Counting opens the layer, and the layer is where each fine is
+            <div className="flex flex-[4_1_1.5rem] flex-nowrap items-end gap-2">
+              {types.map((type) => (
+                // THE WIDTH LIVES ON THE FIELD. `Input` is `w-full` at its base and `cn` does not
+                // merge Tailwind classes, so the `w-20` this used to pass to the control sat beside
+                // that `w-full` and LOST on emission order: every counter rendered 200px wide, the
+                // four of them needed 800px inside a 716px panel, and «حزام» was measured at
+                // `left: -18` — off the edge of its own panel, which is exactly what the owner
+                // photographed. Passed here it stands, because `Field`'s wrapper carries no width
+                // of its own to lose to.
+                <Field key={type.id} label={type.name} className={ENTRY_CELL}>
+                  <Input
+                    data-driver-count={type.id}
+                    aria-label={type.name}
+                    disabled={formVehicleId === ''}
+                    title={
+                      formVehicleId === '' ? t('fleet.violations.pickVehicleFirst') : type.name
+                    }
+                    value={String(counts[type.id] ?? 0)}
+                    onChange={(e) => setCount(type.id, e.target.value)}
+                    // Its own colour, the same one its rows and its cards carry, so counting «عكس»
+                    // here and reading «عكس» on the board below are visibly the same subject.
+                    // Through `tone`, NOT `className`: passed as a class it landed beside the
+                    // control's own `bg-white` and lost, so every counter rendered plain white while
+                    // the source said otherwise.
+                    tone={violationTypeColour(type.id, { index: typeIndex.get(type.id) })}
+                    rule="integer"
+                  />
+                </Field>
+              ))}
+            </div>
+            {formVehicleId === '' && (
+              <p
+                data-driver-needs-vehicle
+                role="status"
+                // BOUNDED, and allowed to shrink. Unbounded it demanded the width of its own
+                // sentence — 283px, measured — and that was what pushed the counters onto a second
+                // line long before the panel had actually run out of room. Capped and shrinkable it
+                // wraps to two or three short lines at the end of the row instead, which is where
+                // the owner drew it.
+                className="min-w-0 max-w-[11rem] shrink self-center text-xs text-amber-600 dark:text-amber-400"
+              >
+                {t('fleet.violations.pickVehicleFirst')}
+              </p>
+            )}
+            {/* NO Save here any more. Counting opens the layer, and the layer is where each fine is
               named and filed — a Save on this bar could only ever be the disabled twin of the one
               beside the cards it depends on, which is precisely the button that told a reader
               nothing about why it would not work. */}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* ── name what was counted ─────────────────────────────────────────── */}
-      <SideLayer
-        open={cards.length > 0}
-        onClose={() => {
-          setCounts({});
-          setCards([]);
-        }}
-        side="right"
-        // As wide as the ledger it covers, because the card below needs a whole row for the three
-        // things a fine is: the day, the person, and the money.
-        width="half"
-        // NON-MODAL, which is what makes «five عكس and two حزام» possible at all. This opens the
-        // instant the first counter is typed into, and while it was a dialog it covered the very
-        // counters the reader still had to use — so a stack of mixed fines could only be entered
-        // one KIND at a time. The counters stay live behind it now.
-        modal={false}
-        // Cards being filled in are unsaved work: a stray click on the board behind used to wipe
-        // the lot. Escape and the two buttons are the ways out.
-        dismissOnOutsideClick={false}
-        title={t('fleet.violations.enteredTitle')}
-        description={t('fleet.violations.enteredHint')}
-        footer={
-          <>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setCounts({});
-                setCards([]);
-              }}
-            >
-              {t('common.cancel')}
-            </Button>
-            {/* Shut only for a reader who may not record — a permission is not something they
-                could fill in. A missing car or card value is named on press instead. */}
-            <Button
-              data-driver-save="true"
-              disabled={!mayRecord}
-              loading={record.isPending}
-              onClick={required.guard(save)}
-            >
-              {t('common.save')}
-            </Button>
-          </>
-        }
-      >
-        <div data-entered-panel="true">
-          {cards.length === 0 ? (
-            <p data-entered-empty className="py-4 text-center text-xs text-slate-400">
-              {t('fleet.violations.enteredEmpty')}
-            </p>
-          ) : (
+      {!narrow && (
+        <SideLayer
+          open={cards.length > 0}
+          onClose={() => {
+            setCounts({});
+            setCards([]);
+          }}
+          side="right"
+          // As wide as the ledger it covers, because the card below needs a whole row for the three
+          // things a fine is: the day, the person, and the money.
+          width="half"
+          // NON-MODAL, which is what makes «five عكس and two حزام» possible at all. This opens the
+          // instant the first counter is typed into, and while it was a dialog it covered the very
+          // counters the reader still had to use — so a stack of mixed fines could only be entered
+          // one KIND at a time. The counters stay live behind it now.
+          modal={false}
+          // Cards being filled in are unsaved work: a stray click on the board behind used to wipe
+          // the lot. Escape and the two buttons are the ways out.
+          dismissOnOutsideClick={false}
+          title={t('fleet.violations.enteredTitle')}
+          description={t('fleet.violations.enteredHint')}
+          footer={
             <>
-              <MissingFieldsBanner
-                missing={required.missing}
-                attempt={required.attempt}
-                className="mb-2"
-              />
-              {/* NO scroll box of its own. This was `max-h-72 overflow-y-auto`, a 288px window
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setCounts({});
+                  setCards([]);
+                }}
+              >
+                {t('common.cancel')}
+              </Button>
+              {/* Shut only for a reader who may not record — a permission is not something they
+                could fill in. A missing car or card value is named on press instead. */}
+              <Button
+                data-driver-save="true"
+                disabled={!mayRecord}
+                loading={record.isPending}
+                onClick={required.guard(save)}
+              >
+                {t('common.save')}
+              </Button>
+            </>
+          }
+        >
+          <div data-entered-panel="true">
+            {cards.length === 0 ? (
+              <p data-entered-empty className="py-4 text-center text-xs text-slate-400">
+                {t('fleet.violations.enteredEmpty')}
+              </p>
+            ) : (
+              <>
+                <MissingFieldsBanner
+                  missing={required.missing}
+                  attempt={required.attempt}
+                  className="mb-2"
+                />
+                {/* NO scroll box of its own. This was `max-h-72 overflow-y-auto`, a 288px window
                   nested inside the drawer's own scroller — and an `overflow` ancestor CLIPS the
                   absolutely-positioned dropdown of the driver picker inside each card, so the
                   list of names opened into a sliver and the control was unusable for the one
                   thing it is there for. The drawer already scrolls; one scrollbar is also the
                   better read. */}
-              <ul className="space-y-2">
-                {cards.map((card) => (
-                  <li
-                    key={card.key}
-                    data-entry-card={card.key}
-                    data-entry-incomplete={missing.includes(card.key) ? 'true' : undefined}
-                    // THE CARD WEARS ITS TYPE'S COLOUR — «كل مخالفة بباك جراوند مختلف». A stack of
-                    // seven cards of two kinds was seven identical grey boxes told apart only by
-                    // reading each heading; the colour is the one its counter above and its row
-                    // below already carry, so one fine is visibly one subject all the way through.
-                    // An INCOMPLETE card keeps its amber ring on top: «this will not save» has to
-                    // outrank «this is a speeding fine».
-                    className={cn(
-                      'rounded-lg border p-2',
-                      violationTypeColour(card.typeId, { index: typeIndex.get(card.typeId) }),
-                      missing.includes(card.key) && 'border-amber-500 ring-1 ring-amber-500/60',
-                    )}
-                  >
-                    <div className="mb-1.5 text-xs font-semibold">{cardLabel(card)}</div>
-                    {/* THE THREE THINGS A FINE IS, on one row: the day, the person, the money.
+                <ul className="space-y-2">
+                  {cards.map((card) => (
+                    <li
+                      key={card.key}
+                      data-entry-card={card.key}
+                      data-entry-incomplete={missing.includes(card.key) ? 'true' : undefined}
+                      // THE CARD WEARS ITS TYPE'S COLOUR — «كل مخالفة بباك جراوند مختلف». A stack of
+                      // seven cards of two kinds was seven identical grey boxes told apart only by
+                      // reading each heading; the colour is the one its counter above and its row
+                      // below already carry, so one fine is visibly one subject all the way through.
+                      // An INCOMPLETE card keeps its amber ring on top: «this will not save» has to
+                      // outrank «this is a speeding fine».
+                      className={cn(
+                        'rounded-lg border p-2',
+                        violationTypeColour(card.typeId, { index: typeIndex.get(card.typeId) }),
+                        missing.includes(card.key) && 'border-amber-500 ring-1 ring-amber-500/60',
+                      )}
+                    >
+                      <div className="mb-1.5 text-xs font-semibold">{cardLabel(card)}</div>
+                      {/* THE THREE THINGS A FINE IS, on one row: the day, the person, the money.
                         They used to wrap onto three lines because the layer was 512px wide and the
                         date alone asked for 160 of it. The layer is now the width of the ledger it
                         covers, so the row fits — `min-w-0` on the middle field is what lets the
@@ -1002,100 +1107,101 @@ export const DriverViolationsPanel = ({
                         Each is a `Field` with no label, so a press with it empty turns its box red
                         and writes «حقل مطلوب» under it; `items-start` keeps the other two boxes
                         where they were when that line appears under one of them. */}
-                    <div className="flex flex-nowrap items-start gap-2">
-                      {/* The width is on the WRAPPER. `Input` carries its own `w-full` and `cn`
+                      <div className="flex flex-nowrap items-start gap-2">
+                        {/* The width is on the WRAPPER. `Input` carries its own `w-full` and `cn`
                           is a plain joiner, so a `w-36` handed to it loses — measured, the date
                           rendered 750px and squeezed the driver beside it to 26. */}
-                      <Field
-                        className="w-36 shrink-0"
-                        missing={required.isMissing(`${card.key}:date`)}
-                      >
-                        <DateBox
-                          label={`${cardLabel(card)} · ${t('fleet.violations.fields.date')}`}
+                        <Field
+                          className="w-36 shrink-0"
+                          missing={required.isMissing(`${card.key}:date`)}
                         >
-                          <Input
-                            type="date"
-                            data-entry-date={card.key}
-                            aria-label={`${cardLabel(card)} · ${t('fleet.violations.fields.date')}`}
-                            value={card.date}
-                            onChange={(e) => patchCard(card.key, { date: e.target.value })}
-                            dir="ltr"
-                          />
-                        </DateBox>
-                      </Field>
-                      <Field
-                        className="min-w-0 flex-1"
-                        missing={required.isMissing(`${card.key}:driver`)}
-                      >
-                        {/* The REGISTRY, not the payroll: the server files a fine only against a
+                          <DateBox
+                            label={`${cardLabel(card)} · ${t('fleet.violations.fields.date')}`}
+                          >
+                            <Input
+                              type="date"
+                              data-entry-date={card.key}
+                              aria-label={`${cardLabel(card)} · ${t('fleet.violations.fields.date')}`}
+                              value={card.date}
+                              onChange={(e) => patchCard(card.key, { date: e.target.value })}
+                              dir="ltr"
+                            />
+                          </DateBox>
+                        </Field>
+                        <Field
+                          className="min-w-0 flex-1"
+                          missing={required.isMissing(`${card.key}:driver`)}
+                        >
+                          {/* The REGISTRY, not the payroll: the server files a fine only against a
                             person who HAS a driver profile, so offering anyone else was offering a
                             400 the reader could do nothing about — «بعض الحقول تحتاج إلى مراجعة»
                             about the one field they had filled correctly. */}
-                        {/* ONE driver, never several: a fine belongs to a person. `multiple` is
+                          {/* ONE driver, never several: a fine belongs to a person. `multiple` is
                             off by default, and `fullWidth` is what makes the trigger fill the
                             share of the row it was given instead of shrinking to its own text. */}
-                        <RegistryDriverPicker
-                          withUnknown
-                          value={card.driverEmployeeId === '' ? [] : [card.driverEmployeeId]}
-                          onChange={(next) =>
-                            patchCard(card.key, { driverEmployeeId: next[0] ?? '' })
-                          }
-                          fullWidth
-                          className="w-full"
-                        />
-                      </Field>
-                      <Field
-                        className="w-28 shrink-0"
-                        missing={required.isMissing(`${card.key}:amount`)}
-                      >
-                        <MoneyInput
-                          data-entry-amount={card.key}
-                          aria-label={`${cardLabel(card)} · ${t('fleet.violations.fields.amount')}`}
-                          placeholder={t('fleet.violations.fields.amount')}
-                          value={card.amount}
-                          onChange={(amount) => patchCard(card.key, { amount })}
-                        />
-                      </Field>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              {/* WHAT STILL STANDS BETWEEN THE CARDS AND A SAVE, in words, before Save is pressed —
+                          <RegistryDriverPicker
+                            withUnknown
+                            value={card.driverEmployeeId === '' ? [] : [card.driverEmployeeId]}
+                            onChange={(next) =>
+                              patchCard(card.key, { driverEmployeeId: next[0] ?? '' })
+                            }
+                            fullWidth
+                            className="w-full"
+                          />
+                        </Field>
+                        <Field
+                          className="w-28 shrink-0"
+                          missing={required.isMissing(`${card.key}:amount`)}
+                        >
+                          <MoneyInput
+                            data-entry-amount={card.key}
+                            aria-label={`${cardLabel(card)} · ${t('fleet.violations.fields.amount')}`}
+                            placeholder={t('fleet.violations.fields.amount')}
+                            value={card.amount}
+                            onChange={(amount) => patchCard(card.key, { amount })}
+                          />
+                        </Field>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                {/* WHAT STILL STANDS BETWEEN THE CARDS AND A SAVE, in words, before Save is pressed —
                   and the CAR comes first.
                   The counters are shut until a car is picked, so this cannot be how a batch STARTS
                   any more. It is still reachable the other way round: pick a car, count, then set
                   the car back to «اختر…» with the cards already open. Named first because it
                   blocks the whole batch, where an incomplete card blocks only itself. */}
-              {formVehicleId === '' && (
-                <p
-                  data-entry-blocked="vehicle"
-                  role="status"
-                  className="mt-2 rounded-md border border-amber-500/60 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-200"
-                >
-                  {t('fleet.violations.entryNeedsVehicle')}
-                </p>
-              )}
-              {missing.length > 0 && (
-                <p
-                  data-entry-blocked="cards"
-                  role="status"
-                  className="mt-2 rounded-md border border-amber-500/60 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-200"
-                >
-                  {t('fleet.violations.entryIncomplete', { count: String(missing.length) })}
-                </p>
-              )}
-              <div className="mt-2 flex items-center justify-between text-xs text-slate-300">
-                <span data-entered-count>
-                  {t('fleet.violations.enteredCount', { count: String(cards.length) })}
-                </span>
-                <span data-entered-total className="tabular-nums">
-                  {formatMoney(entryTotal(cards), 'EGP', locale)}
-                </span>
-              </div>
-            </>
-          )}
-        </div>
-      </SideLayer>
+                {formVehicleId === '' && (
+                  <p
+                    data-entry-blocked="vehicle"
+                    role="status"
+                    className="mt-2 rounded-md border border-amber-500/60 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-200"
+                  >
+                    {t('fleet.violations.entryNeedsVehicle')}
+                  </p>
+                )}
+                {missing.length > 0 && (
+                  <p
+                    data-entry-blocked="cards"
+                    role="status"
+                    className="mt-2 rounded-md border border-amber-500/60 bg-amber-500/10 px-2 py-1.5 text-xs text-amber-200"
+                  >
+                    {t('fleet.violations.entryIncomplete', { count: String(missing.length) })}
+                  </p>
+                )}
+                <div className="mt-2 flex items-center justify-between text-xs text-slate-300">
+                  <span data-entered-count>
+                    {t('fleet.violations.enteredCount', { count: String(cards.length) })}
+                  </span>
+                  <span data-entered-total className="tabular-nums">
+                    {formatMoney(entryTotal(cards), 'EGP', locale)}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+        </SideLayer>
+      )}
 
       {/* ── what the board is showing ────────────────────────────────────
           FOUR filters, each with its NAME above it and all four the same width — the same shape
@@ -1111,7 +1217,9 @@ export const DriverViolationsPanel = ({
       {/* NOT `singleRow`: with «السنة» this half holds SIX filters, and once the two halves sit side
           by side (2xl) a half is ~550-740px — six 6rem floors do not fit before ~1860px, and
           `flex-nowrap` would push the row off the panel. Wrapping is free when they fit: every
-          field is `flex-1 basis-0`, so a line breaks only where the floors no longer fit. */}
+          field is `flex-1 basis-0`, so a line breaks only where the floors no longer fit. In the
+          narrow screen (a branch reader, R3) this half takes the whole width, so the row is one
+          line at every desktop width. */}
       <FilterBar
         trailing={
           <>
@@ -1215,6 +1323,7 @@ export const DriverViolationsPanel = ({
           <VehicleCodeFilter
             value={vehicleCodes}
             onChange={onVehicleCodesChange}
+            {...(boardCodeOptions === undefined ? {} : { options: boardCodeOptions })}
             placeholder={t('common.filters.all')}
             density={TIGHT}
             fullWidth
@@ -1379,28 +1488,32 @@ export const DriverViolationsPanel = ({
       </div>
       {meta !== undefined && meta.totalItems > 0 && (
         <>
-          <table className="mt-2 w-full border-collapse text-sm">
-            <tbody>
-              <tr className="border-t border-slate-200 dark:border-slate-800">
-                <td className="px-3 py-2 text-sm text-slate-700 dark:text-slate-200">
-                  {t('fleet.violations.lines.drivers')}
-                </td>
-                {/* WHAT THE FILTER FINDS, ADDED UP — every row, all pages, from the server
+          {/* No total in narrow mode (B5): his rows are the «مجهول» ones and his own, not a sum
+              anyone reads the ledger by. */}
+          {!narrow && (
+            <table className="mt-2 w-full border-collapse text-sm">
+              <tbody>
+                <tr className="border-t border-slate-200 dark:border-slate-800">
+                  <td className="px-3 py-2 text-sm text-slate-700 dark:text-slate-200">
+                    {t('fleet.violations.lines.drivers')}
+                  </td>
+                  {/* WHAT THE FILTER FINDS, ADDED UP — every row, all pages, from the server
                     (`meta.totalAmount`), never a sum of the rows loaded so far: past a hundred
                     fines that sum was short of the dashboard's «قائمة على السائقين» (D03). It
                     follows the filter, «الحالة» included — «ما انا عاوز كل حاجه تظهر على حسب
                     الفلاتر اللى انا عاملها»: «الكل» is collected + owed, «غير محصّل» what is owed
                     (the dashboard's links ask that, so there it is still the dashboard's figure),
                     «محصّل» what was collected. «مجهول» fines are in it — they are on the board. */}
-                <td
-                  data-driver-total
-                  className="px-3 py-2 text-end text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200"
-                >
-                  {formatMoney(meta.totalAmount, 'EGP', locale)}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                  <td
+                    data-driver-total
+                    className="px-3 py-2 text-end text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200"
+                  >
+                    {formatMoney(meta.totalAmount, 'EGP', locale)}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          )}
 
           {/* HOW MUCH OF THE ANSWER IS ON SCREEN, and the way to the rest.
               This is what stands in for «السابق / التالي», which the owner asked to be gone: the
@@ -1453,6 +1566,9 @@ export const DriverViolationsPanel = ({
             </p>
           )}
         </>
+      )}
+      {may.nameDriver && (
+        <NameViolationDriverDialog violation={naming} onClose={() => setNaming(null)} />
       )}
     </section>
   );

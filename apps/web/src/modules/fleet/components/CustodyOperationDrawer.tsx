@@ -38,7 +38,7 @@ import {
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
-import { useCan } from '../../../platform/rbac/Can';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 import { useAppSelector } from '../../../store';
 import { Button } from '../../../shared/ui/Button';
 import { Skeleton } from '../../../shared/ui/Skeleton';
@@ -372,7 +372,7 @@ const ReplenishBody = ({
 /** The settlement: the licensing memos it took off the fund, ticked. */
 const SettleBody = ({ op }: { op: FleetCustodyOperationDto }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  const orgWide = useCanOrgWide();
   const kit = useLedgerWordsKit();
   const parts = op.parts;
   // «3 مذكرات — في «مصروفات التراخيص»», as the approved drawer reads.
@@ -453,7 +453,7 @@ const SettleBody = ({ op }: { op: FleetCustodyOperationDto }): JSX.Element => {
       <div className={SECTION_STRIP}>
         <h3 className={TITLE}>{t('fleet.custody.ledger.drawer.parts')}</h3>
         {/* Settling needs no licence grant: the licence screen is offered only to who may open it. */}
-        {can('fleetLicenseExpense.view') ? (
+        {orgWide('fleetLicenseExpense.view') ? (
           <Link to="/fleet/license-expenses" className={cn(MOVES_CHIP, 'hover:brightness-95')}>
             {partsLink}
           </Link>

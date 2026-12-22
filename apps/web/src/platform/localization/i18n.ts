@@ -10074,6 +10074,25 @@ const en: Record<string, string> = {
   'fleet.violations.periodChip': 'From {{from}} to {{to}}',
   'fleet.violations.periodFrom': 'From {{from}}',
   'fleet.violations.periodTo': 'Up to {{to}}',
+  // «حدد السائق» (owner, 2026-12-14, B1–B5): a branch user names the driver of a «مجهول» fine.
+  'fleet.violations.nameDriver.action': 'Name the driver',
+  'fleet.violations.nameDriver.title': 'Name the driver',
+  'fleet.violations.nameDriver.hint':
+    'Choose the driver of this violation from the drivers of the car’s branch.',
+  'fleet.violations.nameDriver.choose': 'Driver',
+  'fleet.violations.nameDriver.placeholder': 'Choose a driver',
+  'fleet.violations.nameDriver.noChoices': 'The car’s branch has no drivers to choose from.',
+  'fleet.violations.nameDriver.exited': 'Left work',
+  'fleet.violations.nameDriver.next': 'Next',
+  'fleet.violations.nameDriver.back': 'Back',
+  'fleet.violations.nameDriver.confirm':
+    'Name {{name}} as the driver of this violation? This cannot be undone from this screen.',
+  'fleet.violations.nameDriver.saved': 'The driver was named.',
+  'fleet.violations.nameDriver.alreadyNamed':
+    'This violation already has a driver, or it changed since you opened it.',
+  'fleet.violations.nameDriver.outsideBranch':
+    'This driver is not one of the drivers of the car’s branch.',
+  'fleet.violations.namedByYou': 'Named by you',
   'fleet.violations.rollup.vehicleCount': 'Vehicle count',
   'fleet.violations.rollup.vehicleAmount': 'Vehicle amount',
   'fleet.violations.rollup.driverCount': 'Driver count',
@@ -29655,6 +29674,23 @@ const ar: Record<string, string> = {
   'fleet.violations.periodChip': 'من {{from}} إلى {{to}}',
   'fleet.violations.periodFrom': 'من {{from}}',
   'fleet.violations.periodTo': 'حتى {{to}}',
+  // «حدد السائق» (owner, 2026-12-14, B1–B5).
+  'fleet.violations.nameDriver.action': 'حدد السائق',
+  'fleet.violations.nameDriver.title': 'تحديد السائق',
+  'fleet.violations.nameDriver.hint': 'اختر سائق هذه المخالفة من سائقي فرع السيارة.',
+  'fleet.violations.nameDriver.choose': 'السائق',
+  'fleet.violations.nameDriver.placeholder': 'اختر السائق',
+  'fleet.violations.nameDriver.noChoices': 'لا يوجد سائقون في فرع السيارة.',
+  'fleet.violations.nameDriver.exited': 'ترك العمل',
+  'fleet.violations.nameDriver.next': 'التالي',
+  'fleet.violations.nameDriver.back': 'رجوع',
+  'fleet.violations.nameDriver.confirm':
+    'هل تريد تسجيل {{name}} سائقًا لهذه المخالفة؟ لا يمكن التراجع عن ذلك من هذه الشاشة.',
+  'fleet.violations.nameDriver.saved': 'تم تحديد السائق.',
+  'fleet.violations.nameDriver.alreadyNamed':
+    'حُدِّد سائق هذه المخالفة من قبل، أو عُدِّلت بعد فتحها.',
+  'fleet.violations.nameDriver.outsideBranch': 'هذا السائق ليس من سائقي فرع السيارة.',
+  'fleet.violations.namedByYou': 'حددته أنت',
   'fleet.violations.rollup.vehicleCount': 'عدد مخالفات السيارة',
   'fleet.violations.rollup.vehicleAmount': 'مبلغ السيارة',
   'fleet.violations.rollup.driverCount': 'عدد مخالفات السائقين',

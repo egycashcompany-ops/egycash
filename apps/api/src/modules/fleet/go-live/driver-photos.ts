@@ -183,19 +183,24 @@ export const applyDriverPhotos = async (
       if (existing === null) outcome.enrolled += 1;
       const profile =
         existing ??
-        (await fleetDriverProfileService.create({ employeeId: employee.employeeId }, ctx.userId));
+        (await fleetDriverProfileService.create(
+          { employeeId: employee.employeeId },
+          ctx.userId,
+          'all',
+        ));
       if (profile.licenseImage?.fileName === file) {
         outcome.kept += 1;
         continue;
       }
       const buffer = await readFile(join(photoDir, file));
       const mime = MIME[extname(file).toLowerCase()] as string;
-      await fleetDriverProfileService.setLicenseImage(ctx, String(profile._id), {
-        originalName: file,
-        mime,
-        size: buffer.byteLength,
-        buffer,
-      });
+      // The boot step acts for the whole company (A2: a go-live step is organization-wide).
+      await fleetDriverProfileService.setLicenseImage(
+        ctx,
+        String(profile._id),
+        { originalName: file, mime, size: buffer.byteLength, buffer },
+        'all',
+      );
       outcome.attached += 1;
     } catch (error) {
       outcome.failures.push({

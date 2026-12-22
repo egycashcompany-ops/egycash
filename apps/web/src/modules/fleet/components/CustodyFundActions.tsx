@@ -10,10 +10,10 @@
 import { Fragment, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useT } from '../../../platform/localization/useT';
-import { useCan } from '../../../platform/rbac/Can';
 import { cn } from '../../../shared/lib/cn';
 import { BoardIcon } from './FuelCardBoard';
 import { PILL_BUTTON, PILL_FRAME } from './custody-board-looks';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 
 export type CustodyFundOp = 'settle' | 'replenish' | 'charge';
 
@@ -159,9 +159,10 @@ export const useOverlayHistory = (): {
  */
 export const CustodyFundActions = (): JSX.Element | null => {
   const t = useT();
-  const can = useCan();
+  // The fund's writes are company-wide (A2): the key organization-wide, as the server asks it.
+  const orgWide = useCanOrgWide();
   const [, setFund] = useFundParam();
-  if (!can('fleetReceipt.create')) return null;
+  if (!orgWide('fleetReceipt.create')) return null;
   return (
     <div data-custody-fund-actions="true" className={PILL_FRAME}>
       {CUSTODY_FUND_ORDER.map((key, index) => (

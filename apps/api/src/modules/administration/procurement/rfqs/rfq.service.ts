@@ -235,7 +235,7 @@ class AdministrationRfqService {
     return quotationActions({
       status: quotation.status,
       rfqStatus: rfq.status,
-      fileBlocked: scanStatus === 'blocked',
+      scanStatus,
       ...grantsOver(ctx, String(rfq.branchId)),
     });
   }

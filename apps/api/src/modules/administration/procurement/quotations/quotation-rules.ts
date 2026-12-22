@@ -16,6 +16,7 @@ import {
   type AdministrationQuotationStatus,
   type AdministrationRfqStatus,
   type CreateAdministrationQuotation,
+  type ScanStatus,
   type UpdateAdministrationQuotation,
 } from '@ecms/contracts';
 import { type Types } from 'mongoose';
@@ -173,13 +174,32 @@ export const editRefusal = (
   return blocked('a quotation answers what its RFQ asked, and adds up', problems);
 };
 
+/** Why a quotation's file is not replaced now. */
+export type FileReplaceProblem = Extract<
+  AdministrationQuotationProblem,
+  'frozen' | 'fileUnavailable'
+>;
+
 /**
- * 422 `quotationFile` · `frozen`: bidding is closed, and the offers in hand are what is compared. A
- * file found infected is the exception, which its caller judges: nobody can open it to compare.
+ * Why a quotation's file may not be replaced now, or null, its RFQ being in `status` and the file in
+ * `scan`, null for one archived or deleted (P3 plan §4.2, §4.3). `frozen`: bidding is closed, and the
+ * offers in hand are what is compared; one found infected is the exception, since nobody can open it
+ * to compare. `fileUnavailable`: Files gives no new version to a file that is archived or deleted.
  */
-export const fileFrozenRefusal = (): AppError =>
-  blocked('a quotation’s file stays as it is once bidding is closed', [
-    { field: 'quotationFile', code: 'frozen' },
+export const fileReplaceProblem = (
+  status: AdministrationRfqStatus,
+  scan: ScanStatus | null,
+): FileReplaceProblem | null => {
+  const open =
+    RFQ_TAKES_QUOTATIONS[status] || (RFQ_QUOTATION_WITHDRAWABLE[status] && scan === 'blocked');
+  if (!open) return 'frozen';
+  return scan === null ? 'fileUnavailable' : null;
+};
+
+/** 422 `quotationFile` with that problem. */
+export const fileReplaceRefusal = (problem: FileReplaceProblem): AppError =>
+  blocked('a quotation’s file is replaced while bidding is open and Files still holds it', [
+    { field: 'quotationFile', code: problem },
   ]);
 
 /** 422 `ADMINISTRATION_REASON_REQUIRED`, `reason` · `required`, or null: a withdrawal says why. */
@@ -194,36 +214,35 @@ export const withdrawReasonRefusal = (reason: string | undefined): AppError | nu
 // ── What a quotation offers a reader ────────────────────────────────────────
 
 /**
- * Whether a quotation's file may be replaced now, its RFQ being in `status`: while bidding is open,
- * and while the offers are compared for a file found infected alone (P3 plan §4.2).
- */
-export const fileReplaceable = (status: AdministrationRfqStatus, fileBlocked: boolean): boolean =>
-  RFQ_TAKES_QUOTATIONS[status] || (RFQ_QUOTATION_WITHDRAWABLE[status] && fileBlocked);
-
-/**
  * The acts a quotation offers this reader now (P3 plan §4.4): each one its own status and its RFQ's
- * both allow and whose key they hold, disabled with `outOfReach` when that key does not write to the
- * RFQ's branch.
+ * both allow and whose key they hold. One is disabled with `outOfReach` when that key does not write
+ * to the RFQ's branch, and the file's replacement with `fileUnavailable` when Files no longer holds
+ * the file.
  */
 export const quotationActions = (facts: {
   status: AdministrationQuotationStatus;
   rfqStatus: AdministrationRfqStatus;
-  /** Whether its file was found infected. */
-  fileBlocked: boolean;
+  /** Its file's scan state: null for one archived or deleted. */
+  scanStatus: ScanStatus | null;
   holds: (key: string) => boolean;
   reaches: (key: string) => boolean;
 }): AdministrationAvailableActionDto[] => {
+  const fileProblem = fileReplaceProblem(facts.rfqStatus, facts.scanStatus);
   const open: Readonly<Record<AdministrationQuotationAction, boolean>> = {
     edit: RFQ_TAKES_QUOTATIONS[facts.rfqStatus],
-    replaceFile: fileReplaceable(facts.rfqStatus, facts.fileBlocked),
+    replaceFile: fileProblem !== 'frozen',
     withdraw: RFQ_QUOTATION_WITHDRAWABLE[facts.rfqStatus],
+  };
+  const disabledBy = (
+    act: AdministrationQuotationAction,
+  ): AdministrationQuotationActionReason | null => {
+    if (!facts.reaches(QUOTATION_ACT_KEYS[act])) return 'outOfReach';
+    return act === 'replaceFile' && fileProblem === 'fileUnavailable' ? fileProblem : null;
   };
   return availableActions(QUOTATION_ACTS, facts.status, (act) => {
     const key = QUOTATION_ACT_KEYS[act];
     if (!open[act] || !facts.holds(key)) return null;
-    const reason: AdministrationQuotationActionReason | null = facts.reaches(key)
-      ? null
-      : 'outOfReach';
+    const reason = disabledBy(act);
     return { permission: key, enabled: reason === null, reason };
   });
 };

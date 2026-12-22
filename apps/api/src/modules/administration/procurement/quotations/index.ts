@@ -8,8 +8,8 @@ export {
 } from './quotation-audit';
 export {
   editRefusal,
-  fileFrozenRefusal,
-  fileReplaceable,
+  fileReplaceProblem,
+  fileReplaceRefusal,
   quotationActions,
   quotationInvalidTransition,
   recordingRefusal,

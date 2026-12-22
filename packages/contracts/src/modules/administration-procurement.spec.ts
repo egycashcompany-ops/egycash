@@ -1167,7 +1167,7 @@ describe('a supplier’s quotation (P3.4; phase-3 §5, §6.2)', () => {
       'withdrawn',
     ]);
     expect([...ADMINISTRATION_QUOTATION_ACTIONS]).toEqual(['edit', 'replaceFile', 'withdraw']);
-    expect([...ADMINISTRATION_QUOTATION_ACTION_REASONS]).toEqual(['outOfReach']);
+    expect([...ADMINISTRATION_QUOTATION_ACTION_REASONS]).toEqual(['outOfReach', 'fileUnavailable']);
     expect([...ADMINISTRATION_QUOTATION_FILE_PROBLEMS]).toEqual([
       'wrongFile',
       'fileUnavailable',
@@ -1282,7 +1282,7 @@ describe('a supplier’s quotation (P3.4; phase-3 §5, §6.2)', () => {
     for (const over of [
       { lines: [] },
       { lines: lines(101) },
-      ...[0, 1.5, 1_000_001].map((offeredQty) => ({ lines: [{ ...line, offeredQty }] })),
+      ...[0, 1.5, 100_000_001].map((offeredQty) => ({ lines: [{ ...line, offeredQty }] })),
       ...[-1, 1.5, 366].map((leadTimeDays) => ({ lines: [{ ...line, leadTimeDays }] })),
       { lines: [{ ...line, notes: 'x'.repeat(2001) }] },
       { supplierQuoteRef: 'x'.repeat(101) },
@@ -1296,6 +1296,18 @@ describe('a supplier’s quotation (P3.4; phase-3 §5, §6.2)', () => {
       expect(records(over), JSON.stringify(over).slice(0, 120)).toBe(false);
     }
     expect(records({ lines: [{ ...line, leadTimeDays: 365 }] })).toBe(true);
+  });
+
+  it('may offer the whole of the largest line an RFQ can ask for: every source it cites, each at its most', () => {
+    const sources = Array.from({ length: 100 }, (_, i) => ({
+      purchaseRequestId: oid(900),
+      prLineId: oid(i + 1),
+      qty: 1_000_000,
+    }));
+    expect(CreateAdministrationRfqSchema.safeParse({ lines: [{ sources }] }).success).toBe(true);
+    const offeredQty = sources.reduce((sum, source) => sum + source.qty, 0);
+    expect(records({ lines: [{ ...line, offeredQty }] })).toBe(true);
+    expect(edits({ lines: [{ ...line, offeredQty }] })).toBe(true);
   });
 
   it('an edit carries its version, clears with null what may be empty, and keeps what it leaves out', () => {
@@ -1335,6 +1347,7 @@ describe('a supplier’s quotation (P3.4; phase-3 §5, §6.2)', () => {
       {},
       { version: 2, reason: ' ' },
       { version: 2, reason: 'x'.repeat(1001) },
+      { version: 2, reason: 'سبب', status: 'withdrawn' },
     ]) {
       expect(
         WithdrawAdministrationQuotationSchema.safeParse(body).success,
@@ -1408,7 +1421,7 @@ describe('quotationTotals: the one sum the server judges by and the form shows (
   it('never throws on the largest figures the contract lets in', () => {
     const hundred = Array.from({ length: 100 }, (): [number, number] => [1, MAX]);
     expect(totals(hundred, MAX, MAX).sumMinor).toBeNull();
-    expect(totals([[1_000_000, MAX]], -MAX, MAX)).toEqual({
+    expect(totals([[100_000_000, MAX]], -MAX, MAX)).toEqual({
       lineTotalsMinor: [null],
       sumMinor: null,
     });

@@ -4,8 +4,9 @@
 // a missing RFQ are denied. The check of the file a recording names, one case per problem, on
 // states read in the system's name: a lookup that fails fails the request, and an id it does not
 // answer is unavailable. The replacement: judged before a byte is stored, from the latest of the
-// file's group, and judged again when the RFQ overtook it. A file read only through its RFQ. Files,
-// the quotations and the repository mocked: no database.
+// file's group, and judged again when the RFQ overtook it. A refusal by Files itself, on either way
+// in, is answered from the RFQ as it then stands. A file read only through its RFQ. Files, the
+// quotations and the repository mocked: no database.
 import {
   ErrorCodes,
   type AdministrationQuotationStatus,
@@ -340,6 +341,16 @@ describe('uploading a quotation’s file', () => {
     mocks.upload.mockRejectedValue(refused);
     await expect(files.upload(buyer(), RFQ, binary)).rejects.toBe(refused);
   });
+
+  it('a cancel that lands before Files is asked answers its status, not Files’ bare 403', async () => {
+    const forbidden = new ForbiddenError();
+    mocks.upload.mockRejectedValue(forbidden);
+    mocks.findById.mockResolvedValueOnce(rfq()).mockResolvedValue(rfq('cancelled'));
+    expect(await said(files.upload(buyer(), RFQ, binary))).toBe(`${INVALID} status:cancelled`);
+    // Still open when judged again: the refusal is Files' own, as when its authorizer is slow.
+    mocks.findById.mockResolvedValue(rfq());
+    await expect(files.upload(buyer(), RFQ, binary)).rejects.toBe(forbidden);
+  });
 });
 
 describe('replacing a quotation’s file (P3 plan §4.2)', () => {
@@ -406,11 +417,51 @@ describe('replacing a quotation’s file (P3 plan §4.2)', () => {
   it('starts from the group’s latest when the linked one is not: after a replacement that missed', async () => {
     answers({ [FILE]: state({ isLatest: false }) });
     mocks.listVersions.mockResolvedValue([
-      { _id: new Types.ObjectId(NEWEST), isLatest: true },
-      { _id: new Types.ObjectId(FILE), isLatest: false },
+      { _id: new Types.ObjectId(NEWEST), isLatest: true, status: 'active' },
+      { _id: new Types.ObjectId(FILE), isLatest: false, status: 'active' },
     ]);
     await replace();
     expect(mocks.replace.mock.calls[0]?.[1]).toBe(NEWEST);
+  });
+
+  it('a file archived or deleted since, or whose group’s latest is, takes no new version: fileUnavailable', async () => {
+    const unavailable = `${BLOCKED} quotationFile:fileUnavailable`;
+    answers({ [FILE]: state({ status: 'archived' }) });
+    expect(await said(replace())).toBe(unavailable);
+    answers({});
+    expect(await said(replace())).toBe(unavailable);
+
+    answers({ [FILE]: state({ isLatest: false }) });
+    const older = { _id: new Types.ObjectId(FILE), isLatest: false, status: 'active' };
+    mocks.listVersions.mockResolvedValue([
+      { _id: new Types.ObjectId(NEWEST), isLatest: true, status: 'archived' },
+      older,
+    ]);
+    expect(await said(replace())).toBe(unavailable);
+    // Files lists no deleted version, so nothing it answers is the latest.
+    mocks.listVersions.mockResolvedValue([older]);
+    expect(await said(replace())).toBe(unavailable);
+    expect(mocks.replace, 'nothing reaches Files').not.toHaveBeenCalled();
+  });
+
+  it('a refusal by Files is answered from the act judged again, and stands when it is still allowed', async () => {
+    const forbidden = new ForbiddenError();
+    mocks.replace.mockRejectedValue(forbidden);
+    // A cancel landed first: its authorizer refused, and the buyer lacks no key.
+    mocks.findById.mockResolvedValueOnce(rfq()).mockResolvedValue(rfq('cancelled'));
+    expect(await said(replace())).toBe(`${INVALID} status:cancelled`);
+    // A withdrawal did, or another replacement.
+    mocks.findById.mockResolvedValue(rfq());
+    mocks.inRfq.mockResolvedValueOnce(quotation()).mockResolvedValue(quotation('withdrawn'));
+    expect(await said(replace())).toBe(`${INVALID} status:withdrawn`);
+    mocks.inRfq.mockResolvedValue(quotation());
+    await expect(replace()).rejects.toBe(forbidden);
+    // A fault is no refusal, and is not judged.
+    const fault = new Error('the store is down');
+    mocks.replace.mockRejectedValue(fault);
+    mocks.findById.mockResolvedValueOnce(rfq()).mockResolvedValue(rfq('cancelled'));
+    await expect(replace()).rejects.toBe(fault);
+    expect(mocks.touch).not.toHaveBeenCalled();
   });
 
   it('a close that lands after the file is stored freezes a healthy one: nothing linked, no row', async () => {
@@ -444,6 +495,11 @@ describe('reading a quotation’s file', () => {
       fileName: 'عرض السعر.pdf',
     });
     expect(mocks.readBuffer).toHaveBeenCalledWith(reader, FILE);
+    // Asked under `.view`'s own selector, and not left to Files' authorizer, which would leave a
+    // `permissionDenied` row, or say that a file is still being scanned, about an RFQ they never see.
+    expect(mocks.findById.mock.calls).toEqual([
+      [RFQ, expect.objectContaining({ scope: 'branch' })],
+    ]);
   });
 
   it('a file archived since is 404, as the record names it unavailable', async () => {

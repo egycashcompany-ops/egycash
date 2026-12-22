@@ -1,8 +1,8 @@
 // A quotation's pure rules (P3 plan §4.4, §6.2, §12.1): each problem of a recording and of an edit,
 // one case per code and every failed rule at once; the paper's total, with an adjustment of each
 // sign and one nothing explains; a figure out of range, answered `tooLarge` and never thrown; an
-// edit judged as it leaves the quotation; the file frozen by the close, the withdrawal's reason; and
-// what a quotation offers a reader, by its own status and its RFQ's.
+// edit judged as it leaves the quotation; the file frozen by the close, or gone from Files; the
+// withdrawal's reason; and what a quotation offers a reader, by its own status, its RFQ's and its file.
 import {
   ADMINISTRATION_QUOTATION_STATUSES,
   ADMINISTRATION_RFQ_STATUSES,
@@ -11,14 +11,15 @@ import {
   type AdministrationQuotationStatus,
   type AdministrationRfqStatus,
   type CreateAdministrationQuotation,
+  type ScanStatus,
 } from '@ecms/contracts';
 import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { type AppError } from '../../../../shared/errors';
 import {
   editRefusal,
-  fileFrozenRefusal,
-  fileReplaceable,
+  fileReplaceProblem,
+  fileReplaceRefusal,
   offerAfter,
   offerOf,
   quotationActions,
@@ -246,7 +247,7 @@ describe('the paper’s total (P3 plan §6.2)', () => {
     // Past a safe integer, where the shared helpers throw (`scaleMinorUnits`, `sumMinorUnits`).
     const lines = Array.from({ length: 100 }, () => ({
       rfqLineId: PAPER_LINE,
-      offeredQty: 1_000_000,
+      offeredQty: 100_000_000,
       unitPrice: MONEY_MAX_AMOUNT,
     }));
     const refused = recording({ lines, adjustment: MONEY_MAX_AMOUNT, tax: MONEY_MAX_AMOUNT });
@@ -313,8 +314,10 @@ describe('the other refusals', () => {
     expect(ADMINISTRATION_QUOTATION_STATUSES.filter((status) => rfqs.includes(status))).toEqual([]);
   });
 
-  it('a file’s replacement once bidding is closed: quotationFile · frozen', () => {
-    expect(answer(fileFrozenRefusal())).toEqual(blocked('quotationFile:frozen'));
+  it('a file’s replacement: quotationFile · frozen, or fileUnavailable', () => {
+    for (const problem of ['frozen', 'fileUnavailable'] as const) {
+      expect(answer(fileReplaceRefusal(problem))).toEqual(blocked(`quotationFile:${problem}`));
+    }
   });
 
   it('a withdrawal without its reason: 422 REASON_REQUIRED, reason · required', () => {
@@ -332,12 +335,12 @@ describe('what a quotation offers its reader (P3 plan §4.4)', () => {
   const said = (
     status: AdministrationQuotationStatus,
     rfqStatus: AdministrationRfqStatus,
-    over: Partial<{ fileBlocked: boolean; holds: boolean; reaches: boolean }> = {},
+    over: Partial<{ scanStatus: ScanStatus | null; holds: boolean; reaches: boolean }> = {},
   ): string[] =>
     quotationActions({
       status,
       rfqStatus,
-      fileBlocked: over.fileBlocked ?? false,
+      scanStatus: over.scanStatus === undefined ? 'clean' : over.scanStatus,
       holds: (key) => key === EDIT && (over.holds ?? true),
       reaches: (key) => key === EDIT && (over.reaches ?? true),
     }).map((act) => {
@@ -351,34 +354,54 @@ describe('what a quotation offers its reader (P3 plan §4.4)', () => {
 
   it('while the offers are compared: its withdrawal, and its file only when it was found infected', () => {
     expect(said('received', 'evaluating')).toEqual(['withdraw:on']);
-    expect(said('received', 'evaluating', { fileBlocked: true })).toEqual([
+    expect(said('received', 'evaluating', { scanStatus: 'blocked' })).toEqual([
       'replaceFile:on',
       'withdraw:on',
     ]);
   });
 
+  it('its file archived or deleted: listed while bidding is open, disabled with fileUnavailable', () => {
+    expect(said('received', 'issued', { scanStatus: null })).toEqual([
+      'edit:on',
+      'replaceFile:fileUnavailable',
+      'withdraw:on',
+    ]);
+    expect(said('received', 'evaluating', { scanStatus: null })).toEqual(['withdraw:on']);
+  });
+
   it('nothing on an RFQ that ended, nor on a quotation that did, whatever its file', () => {
     for (const rfqStatus of ['awarded', 'cancelled'] as const) {
-      expect(said('received', rfqStatus, { fileBlocked: true }), rfqStatus).toEqual([]);
+      expect(said('received', rfqStatus, { scanStatus: 'blocked' }), rfqStatus).toEqual([]);
     }
     for (const status of ['selected', 'notSelected', 'withdrawn'] as const) {
-      expect(said(status, 'issued', { fileBlocked: true }), status).toEqual([]);
+      expect(said(status, 'issued', { scanStatus: 'blocked' }), status).toEqual([]);
     }
   });
 
   it('disabled with outOfReach for a key that does not write to the branch, and unseen without it', () => {
-    expect(said('received', 'issued', { reaches: false })).toEqual([
-      'edit:outOfReach',
-      'replaceFile:outOfReach',
-      'withdraw:outOfReach',
-    ]);
+    for (const scanStatus of ['clean', null] as const) {
+      expect(said('received', 'issued', { reaches: false, scanStatus })).toEqual([
+        'edit:outOfReach',
+        'replaceFile:outOfReach',
+        'withdraw:outOfReach',
+      ]);
+    }
     expect(said('received', 'issued', { holds: false })).toEqual([]);
   });
 
-  it('the file’s rule itself, over every status of the RFQ', () => {
-    const open = (blocked: boolean): AdministrationRfqStatus[] =>
-      ADMINISTRATION_RFQ_STATUSES.filter((status) => fileReplaceable(status, blocked));
-    expect(open(false)).toEqual(['issued']);
-    expect(open(true)).toEqual(['issued', 'evaluating']);
+  it('the file’s rule itself, over every status of the RFQ and every state of the file', () => {
+    const open = (scan: ScanStatus | null): AdministrationRfqStatus[] =>
+      ADMINISTRATION_RFQ_STATUSES.filter((status) => fileReplaceProblem(status, scan) === null);
+    for (const scan of ['pending', 'clean', 'unscanned'] as const) {
+      expect(open(scan), scan).toEqual(['issued']);
+    }
+    expect(open('blocked')).toEqual(['issued', 'evaluating']);
+    // One Files no longer holds is frozen by the close like any other, and says why before it.
+    expect(open(null)).toEqual([]);
+    expect(
+      ADMINISTRATION_RFQ_STATUSES.filter(
+        (status) => fileReplaceProblem(status, null) === 'fileUnavailable',
+      ),
+    ).toEqual(['issued']);
   });
 });

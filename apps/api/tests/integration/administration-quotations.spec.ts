@@ -22,6 +22,7 @@ import {
   type DataScope,
 } from '@ecms/contracts';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
+import { fileService } from '../../src/platform/files';
 import { FileCategoryModel } from '../../src/platform/files/file-category.model';
 import { FileModel } from '../../src/platform/files/file.model';
 import { rbacService } from '../../src/platform/rbac';
@@ -224,6 +225,15 @@ const readBack = async (quotation: Read): Promise<AdministrationQuotationDto | u
   (await list({ id: quotation.rfqId })).find((one) => one.id === quotation.id);
 const actsOf = (one: AdministrationQuotationDto | AdministrationRfqDetailDto | undefined) =>
   one?.availableActions.map((a) => `${a.key}:${a.enabled ? 'on' : (a.reason ?? '')}`);
+
+/** A multipart body whose parts are not the one `file` a route takes. */
+const misfiled = (who: { token: string }, at: string, ...parts: string[]) => {
+  let req = request(world.app)
+    .post(`/api/v1/administration${at}`)
+    .set('Authorization', `Bearer ${who.token}`);
+  for (const part of parts) req = req.attach(part, pdf().buffer, { ...pdf() });
+  return req;
+};
 
 /** A file's bytes, read whole: superagent keeps no body of its own for a PDF. */
 const bytes = (who: { token: string }, quotation: Pick<Read, 'id' | 'rfqId'>) =>
@@ -525,6 +535,18 @@ describe('a supplier’s quotation recorded from its paper (Q1; P3 plan §4.2)',
     });
   });
 
+  it('one invited whom the register does not hold is 404, and nothing is written', async () => {
+    const rfq = await issued();
+    const gone = new Types.ObjectId();
+    await AdministrationRfqModel.collection.updateOne(
+      { _id: new Types.ObjectId(rfq.id) },
+      { $set: { 'invitedSuppliers.0.supplierId': gone } },
+    );
+    const body = offer(rfq, await uploaded(rfq), { supplierId: String(gone) });
+    refused(await record(officer, rfq, body), 404, 'NOT_FOUND');
+    expect(await storedOf(rfq)).toEqual([]);
+  });
+
   it('takes a body’s known fields within their bounds, and nothing else: 400', async () => {
     const rfq = await issued();
     const fileId = await uploaded(rfq);
@@ -604,6 +626,26 @@ describe('a supplier’s quotation recorded from its paper (Q1; P3 plan §4.2)',
     expect(await storedOf(rfq)).toEqual([]);
   });
 
+  it('takes the whole of a line merged from many requests, above what one of them may ask', async () => {
+    const rfq = await issued();
+    await AdministrationRfqModel.collection.updateOne(
+      { _id: new Types.ObjectId(rfq.id) },
+      { $set: { 'lines.0.qty': 1_600_000 } },
+    );
+    const whole = (offeredQty: number) => ({
+      lines: [{ rfqLineId: rfq.lines[0]?.lineId, offeredQty, unitPrice: 0.5 }],
+      tax: 0,
+      total: offeredQty / 2,
+    });
+    refused(
+      await record(officer, rfq, offer(rfq, await uploaded(rfq), whole(1_600_001))),
+      422,
+      'ADMINISTRATION_TRANSITION_BLOCKED',
+      ['lines.0.offeredQty:qtyTooLarge'],
+    );
+    expect(await recorded(rfq, 0, whole(1_600_000))).toMatchObject({ total: 800_000 });
+  });
+
   it('is taken as it came in, and pinned as such: one past its validity, and a retired supplier’s', async () => {
     const rfq = await issued();
     const late = await recorded(rfq, 0, { validUntil: '2020-01-31' });
@@ -655,6 +697,14 @@ describe('the file a quotation stands on (P3 plan §4.3)', () => {
       400,
       'VALIDATION_FAILED',
     );
+    for (const parts of [['paper'], ['file', 'file']]) {
+      refused(
+        await misfiled(officer, `/rfqs/${rfq.id}/quotations/file`, ...parts),
+        400,
+        'VALIDATION_FAILED',
+        ['file:INVALID'],
+      );
+    }
     expect(await filesUnder(rfq)).toEqual([]);
   });
 
@@ -796,19 +846,28 @@ describe('one quotation that stands per supplier, and one per file (P3 plan §6.
 describe('a quotation corrected (P3 plan §4.2)', () => {
   it('keeps what the body leaves out, counts its totals again, and says what changed', async () => {
     const rfq = await issued();
-    const before = await recorded(rfq, 0, { notes: 'كما ورد' });
+    const before = await recorded(rfq, 0, {
+      notes: 'كما ورد',
+      deliveryTerms: 'التسليم بالفرع',
+      paymentTerms: 'آجل 30 يومًا',
+    });
     const after = answered<AdministrationQuotationDto>(
       await edit(officer, before, {
         validUntil: '2099-12-31',
+        deliveryTerms: 'التسليم بالمخزن',
+        paymentTerms: null,
         lines: [{ rfqLineId: rfq.lines[1]?.lineId, offeredQty: 4, unitPrice: 250 }],
         tax: 0,
         total: 1000,
       }),
       200,
     );
+    expect(await readBack(before)).toEqual(after);
     expect(after).toEqual({
       ...before,
       validUntil: '2099-12-31',
+      deliveryTerms: 'التسليم بالمخزن',
+      paymentTerms: null,
       tax: 0,
       total: 1000,
       lines: [
@@ -828,14 +887,25 @@ describe('a quotation corrected (P3 plan §4.2)', () => {
     const rows = await trail('quotation', before.id);
     expect(rows.map((row) => row.action)).toEqual(['create', 'update']);
     expect(rows[1]?.changes.map((change) => change.field).sort()).toEqual([
+      'deliveryTerms',
       'lines',
+      'paymentTerms',
       'tax',
       'total',
       'validUntil',
     ]);
-    // A save of the same facts is a write, and no news.
-    answered(await edit(officer, after, { tax: 0 }), 200);
+    expect(rows[1]?.changes).toEqual(
+      expect.arrayContaining([
+        { field: 'deliveryTerms', old: 'التسليم بالفرع', new: 'التسليم بالمخزن' },
+        { field: 'paymentTerms', old: 'آجل 30 يومًا', new: null },
+      ]),
+    );
+    // A save of the same facts is a write all the same: it raises the RFQ's version, which its signal
+    // tells (`quotation-audit.spec.ts`), and leaves no row. Lines it does not send keep their ids.
+    const same = answered<AdministrationQuotationDto>(await edit(officer, after, { tax: 0 }), 200);
+    expect(same).toEqual({ ...after, version: 2 });
     expect(await trail('quotation', before.id)).toHaveLength(2);
+    expect(await storedRfq(rfq.id)).toMatchObject({ __v: rfq.version + 3 });
   });
 
   it('is judged as it would stand: the note under a stored adjustment is not cleared alone', async () => {
@@ -932,6 +1002,26 @@ describe('its file replaced (P3 plan §4.2)', () => {
     expect(actsOf(after)).toEqual(['withdraw:on']);
   });
 
+  it.each([
+    ['archived', { status: 'archived' }],
+    ['deleted', { isDeleted: true, deletedAt: new Date() }],
+  ])(
+    'one %s in Files since takes no new version: shown disabled, refused by name, and the offer recorded again',
+    async (_what, set) => {
+      const rfq = await issued();
+      const quotation = await recorded(rfq);
+      await setFile(quotation.quotationFile.fileId, set);
+      const seen = await readBack(quotation);
+      expect(seen?.quotationFile.scanStatus).toBeNull();
+      expect(actsOf(seen)).toEqual(['edit:on', 'replaceFile:fileUnavailable', 'withdraw:on']);
+      refused(await replace(officer, quotation), 422, 'ADMINISTRATION_TRANSITION_BLOCKED', [
+        'quotationFile:fileUnavailable',
+      ]);
+      answered(await withdraw(officer, quotation), 200);
+      expect((await recorded(rfq)).status).toBe('received');
+    },
+  );
+
   it('asks for the file and the version: 400', async () => {
     const quotation = await recorded(await issued());
     const at = `${path(quotation)}/file`;
@@ -940,6 +1030,7 @@ describe('its file replaced (P3 plan §4.2)', () => {
     refused(await as(officer.token).post(at, { version: 0 }), 400, 'VALIDATION_FAILED', [
       'file:REQUIRED',
     ]);
+    refused(await misfiled(officer, at, 'paper'), 400, 'VALIDATION_FAILED', ['file:INVALID']);
   });
 });
 
@@ -1186,8 +1277,18 @@ describe('the RFQ’s cancel settles what is in hand (Q4; P3 plan §4.2)', () =>
       ];
       answered(await withdraw(officer, third), 200);
       if (from === 'evaluating') await closed(rfq);
-      const ended = await acted('cancel', rfq, { reason: 'ألغي الاحتياج' });
+      // Someone else ends the RFQ than the officer who recorded: the settlement is stamped as theirs.
+      const canceller = { token: world.adminToken };
+      const ended = answered<AdministrationRfqDetailDto>(
+        await act(canceller, 'cancel', await readRfq(rfq.id), { reason: 'ألغي الاحتياج' }),
+        200,
+      );
       expect(ended.status).toBe('cancelled');
+      expect((await storedOf(rfq)).map((one) => String(one.updatedBy))).toEqual([
+        world.adminId,
+        world.adminId,
+        officer.id,
+      ]);
 
       const after = await list(rfq);
       expect(after.map((one) => [one.id, one.status, one.settledAt, one.version])).toEqual([
@@ -1213,15 +1314,19 @@ describe('the RFQ’s cancel settles what is in hand (Q4; P3 plan §4.2)', () =>
     const rfq = await issued();
     const quotation = await recorded(rfq, 0, { validUntil: '2020-01-31' });
     await acted('cancel', rfq, { reason: 'ألغي الاحتياج' });
-    const settledOn = (day: string) =>
-      AdministrationQuotationModel.collection.updateOne(
+    // That day is Cairo's, two hours ahead of UTC in winter: its midnight is 22:00Z the day before.
+    for (const [settledAt, expired] of [
+      ['2020-01-31T10:00:00.000Z', false],
+      ['2020-01-31T21:30:00.000Z', false],
+      ['2020-01-31T22:30:00.000Z', true],
+      ['2020-02-01T10:00:00.000Z', true],
+    ] as const) {
+      await AdministrationQuotationModel.collection.updateOne(
         { _id: new Types.ObjectId(quotation.id) },
-        { $set: { settledAt: new Date(`${day}T10:00:00.000Z`) } },
+        { $set: { settledAt: new Date(settledAt) } },
       );
-    await settledOn('2020-01-31');
-    expect((await readBack(quotation))?.expired).toBe(false);
-    await settledOn('2020-02-01');
-    expect((await readBack(quotation))?.expired).toBe(true);
+      expect((await readBack(quotation))?.expired, settledAt).toBe(expired);
+    }
   });
 
   it('does both or neither: a settlement that fails leaves the RFQ as it was', async () => {
@@ -1242,6 +1347,12 @@ describe('two acts at once (P3 plan §12.2)', () => {
   /** Lands `rival` after the paused act's checks, before it opens its transaction. */
   const landAt = (point: AdministrationHookPoint, rival: () => Promise<unknown>): void => {
     setAdministrationHookForTests(point, async () => {
+      await rival();
+    });
+  };
+  /** Lands `rival` as the act makes sure of its collection: after its checks, before it writes. */
+  const landFirst = (rival: () => Promise<unknown>): void => {
+    vi.spyOn(administrationRfqRepository, 'ensureCollection').mockImplementationOnce(async () => {
       await rival();
     });
   };
@@ -1385,13 +1496,6 @@ describe('two acts at once (P3 plan §12.2)', () => {
   });
 
   describe('an edit and a withdrawal, which have no point of their own (P3 plan §1.4 item 13)', () => {
-    /** Lands `rival` as the act makes sure of its collection: after its checks, before it writes. */
-    const landFirst = (rival: () => Promise<unknown>): void => {
-      vi.spyOn(administrationRfqRepository, 'ensureCollection').mockImplementationOnce(async () => {
-        await rival();
-      });
-    };
-
     it('the close first: the edit is refused, and the withdrawal, which it allows, goes through', async () => {
       const rfq = await issued();
       const [first, second] = [await recorded(rfq, 0), await recorded(rfq, 1)];
@@ -1437,6 +1541,93 @@ describe('two acts at once (P3 plan §12.2)', () => {
         ['status:withdrawn'],
       );
       expect((await readBack(quotation))?.withdrawReason).toBe('السبب الأول');
+    });
+
+    it('an edit first: another edit, and a withdrawal, are asked again, and what it corrected stands', async () => {
+      const rfq = await issued();
+      const quotation = await recorded(rfq);
+      const first = { supplierQuoteRef: 'الأول', tax: 0, total: 1005 };
+      landFirst(async () => answered(await edit(officer, quotation, first), 200));
+      refused(
+        await edit(officer, quotation, { supplierQuoteRef: 'الثاني' }),
+        409,
+        'STALE_DOCUMENT',
+      );
+      const corrected = await readBack(quotation);
+      expect(corrected).toMatchObject({ ...first, version: 1 });
+      // The refused edit took its touch of the RFQ back with it.
+      expect(await storedRfq(rfq.id)).toMatchObject({ __v: rfq.version + 2 });
+
+      if (corrected === undefined) throw new Error('the quotation stands');
+      landFirst(async () => answered(await edit(officer, corrected, { notes: 'مراجع' }), 200));
+      refused(await withdraw(officer, corrected), 409, 'STALE_DOCUMENT');
+      expect(await readBack(quotation)).toMatchObject({
+        status: 'received',
+        withdrawReason: null,
+        notes: 'مراجع',
+        version: 2,
+      });
+      expect((await trail('quotation', quotation.id)).map((row) => row.action)).toEqual([
+        'create',
+        'update',
+        'update',
+      ]);
+    });
+  });
+
+  describe('a file’s replacement against the quotation’s own acts', () => {
+    it('an edit first is asked again, a withdrawal first is final, and neither links the new version', async () => {
+      const rfq = await issued();
+      const quotation = await recorded(rfq);
+      const { fileId } = quotation.quotationFile;
+      landAt('quotation.replaceFile.beforeWrite', async () =>
+        answered(await edit(officer, quotation, { supplierQuoteRef: 'أ' }), 200),
+      );
+      refused(await replace(officer, quotation), 409, 'STALE_DOCUMENT');
+      const edited = await readBack(quotation);
+      expect(edited).toMatchObject({
+        supplierQuoteRef: 'أ',
+        quotationFile: { fileId },
+        version: 1,
+      });
+
+      if (edited === undefined) throw new Error('the quotation stands');
+      landAt('quotation.replaceFile.beforeWrite', async () =>
+        answered(await withdraw(officer, edited), 200),
+      );
+      refused(await replace(officer, edited), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
+        'status:withdrawn',
+      ]);
+      expect(await readBack(quotation)).toMatchObject({
+        status: 'withdrawn',
+        quotationFile: { fileId },
+        version: 2,
+      });
+      // Each version stored for nothing stays in Files, as history.
+      expect((await filesUnder(rfq)).map((row) => row.fileVersion)).toEqual([1, 2, 3]);
+    });
+  });
+
+  describe('a cancel that lands before Files is asked, whose authorizer then refuses', () => {
+    it('answers the RFQ’s status to a replacement and to an upload, not a key they hold', async () => {
+      const rfq = await issued();
+      const quotation = await recorded(rfq);
+      landFirst(() => acted('cancel', rfq, { reason: 'سبب' }));
+      refused(await replace(officer, quotation), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
+        'status:cancelled',
+      ]);
+      expect(await filesUnder(rfq)).toHaveLength(1);
+
+      const other = await issued();
+      const upload = fileService.upload.bind(fileService);
+      vi.spyOn(fileService, 'upload').mockImplementationOnce(async (...args) => {
+        await acted('cancel', other, { reason: 'سبب' });
+        return upload(...args);
+      });
+      refused(await uploadAs(officer, other), 422, 'ADMINISTRATION_INVALID_TRANSITION', [
+        'status:cancelled',
+      ]);
+      expect(await filesUnder(other)).toEqual([]);
     });
   });
 });

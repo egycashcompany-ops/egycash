@@ -43,7 +43,12 @@ import {
   type UploadedBinary,
 } from '../../../../platform/files';
 import { unitOfWork } from '../../../../platform/kernel/unit-of-work';
-import { ForbiddenError, NotFoundError, StaleDocumentError } from '../../../../shared/errors';
+import {
+  AppError,
+  ForbiddenError,
+  NotFoundError,
+  StaleDocumentError,
+} from '../../../../shared/errors';
 import {
   keyReachesBranch,
   scopeSelector,
@@ -55,8 +60,8 @@ import { runAdministrationHook } from '../../shared/test-hooks';
 import {
   administrationQuotationService as quotations,
   auditQuotationEdited,
-  fileFrozenRefusal,
-  fileReplaceable,
+  fileReplaceProblem,
+  fileReplaceRefusal,
   quotationInvalidTransition,
   type AdministrationQuotationDoc,
   type AdministrationQuotationFileSub,
@@ -177,6 +182,23 @@ const linkOf = (
 const shownScan = (state: FileState | undefined): ScanStatus | null =>
   state?.status === 'active' ? state.scanStatus : null;
 
+/**
+ * A write into Files, whose refusal is answered from the act judged again: a cancel that landed
+ * since the first judgement makes the authorizer refuse, and its bare 403 would tell a buyer that
+ * they lack the key. Files' own answer stands when the act is still allowed.
+ */
+const storedOrJudgedAgain = async <T>(
+  store: () => Promise<T>,
+  judge: () => Promise<unknown>,
+): Promise<T> => {
+  try {
+    return await store();
+  } catch (error) {
+    if (error instanceof AppError) await judge();
+    throw error;
+  }
+};
+
 /** The bytes and the name a file's read sends. */
 export interface QuotationFileContent {
   buffer: Buffer;
@@ -196,7 +218,10 @@ class AdministrationRfqFiles {
     binary: UploadedBinary,
   ): Promise<AdministrationQuotationUploadDto> {
     const { rfq } = await rfqTakingQuotations(ctx, id);
-    const file = await this.store(ctx, String(rfq._id), binary);
+    const file = await storedOrJudgedAgain(
+      () => this.store(ctx, String(rfq._id), binary),
+      () => rfqTakingQuotations(ctx, id),
+    );
     return {
       fileId: String(file._id),
       fileName: file.originalName,
@@ -247,7 +272,10 @@ class AdministrationRfqFiles {
     const judged = await this.replaceable(ctx, id, quotationId, input);
     await repository.ensureCollection();
     await quotations.ready();
-    const stored = await fileService.replace(ctx, judged.latestFileId, binary);
+    const stored = await storedOrJudgedAgain(
+      () => fileService.replace(ctx, judged.latestFileId, binary),
+      () => this.replaceable(ctx, id, quotationId, input),
+    );
 
     await runAdministrationHook('quotation.replaceFile.beforeWrite');
     const after = await unitOfWork(async (session) => {
@@ -298,7 +326,8 @@ class AdministrationRfqFiles {
   /**
    * The quotation whose file may be replaced now, and the version a new one follows: the group's
    * latest, which is not the linked one after a replacement that missed or one made through the
-   * platform.
+   * platform. Files gives no new version to a group whose latest is archived or deleted, so that is
+   * refused as the linked one's absence is.
    */
   private async replaceable(
     ctx: AuthContext,
@@ -309,13 +338,13 @@ class AdministrationRfqFiles {
     const target = await quotationToChange(ctx, id, quotationId, input, RFQ_QUOTATION_WITHDRAWABLE);
     const fileId = String(target.quotation.quotationFile.fileId);
     const state = (await fileService.statesOf([fileId])).get(fileId);
-    if (!fileReplaceable(target.rfq.status, shownScan(state) === 'blocked')) {
-      throw fileFrozenRefusal();
-    }
+    const problem = fileReplaceProblem(target.rfq.status, shownScan(state));
+    if (problem !== null) throw fileReplaceRefusal(problem);
     if (state?.isLatest !== false) return { ...target, latestFileId: fileId };
     const versions = await fileService.listVersions(fileId, undefined, ctx);
     const latest = versions.find((version) => version.isLatest);
-    return { ...target, latestFileId: latest === undefined ? fileId : String(latest._id) };
+    if (latest?.status !== 'active') throw fileReplaceRefusal('fileUnavailable');
+    return { ...target, latestFileId: String(latest._id) };
   }
 
   /**

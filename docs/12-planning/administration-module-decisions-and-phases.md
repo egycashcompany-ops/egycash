@@ -4809,23 +4809,36 @@ Repository-wide findings outside this module are listed for the owner in
     Files, and the next replacement follows the group's latest. That is found through Files' version list, under the
     authorizer's read rule, so there alone a caller who holds `.edit` and not `.view` is refused (stated in §4.2).
     *Rejected:* a new read in Files that asks nobody, for a case none of the ready-made roles can meet.
-  - *A file archived or deleted since* leaves its quotation with no scan state and its file a 404. Files itself refuses
-    to replace it while bidding is open, and it is `frozen` while the offers are compared: the quotation is withdrawn,
-    or an archived file restored (§4.3).
+  - *A file archived or deleted since* leaves its quotation with no scan state and its file a 404. It takes no new
+    version, so while bidding is open `replaceFile` is shown disabled and refused, both with `fileUnavailable`; while
+    the offers are compared it is `frozen`. The quotation is withdrawn, or an archived file restored (§4.3).
+  - *Files' refusals are answered from the act judged again.* A cancel that lands between the judgement and the call
+    makes the `rfq` authorizer refuse, and its 403 would say that the caller lacks a key they hold: they are told the
+    RFQ's status. On a replacement Files has written a `permissionDenied` row by then, which stays. *Rejected:* a change
+    to Files, which cannot know why its authorizer refused.
+  - *A save of the same facts* leaves no audit row and sends its signal: every quotation's act raises the RFQ's version,
+    and a colleague who has the RFQ open is refused its close or cancel until they read it again (§10).
+  - *What may be offered of one line* is bounded by the most an RFQ line can ask for, 100 sources of 1,000,000 each, and
+    not by one request's line (§5).
+  - *An upload that is not one file under `file`* is 400 where multer's error made it 500. The intake is the module's,
+    so the supplier's and the purchase request's uploads answer the same.
   - *`currency` is required* though EGP alone passes, so that a body written for another currency is refused and not
     read as pounds. A line's notes are bounded at 2,000 characters, as an RFQ line's are.
   - *No refusal word on the web,* since no screen can meet these refusals before P3.W2, which brings them with its
     editor (stated in §13.2).
-  - *Files outside §13's list:* `shared/master-data.ts`, now in it. The 409 of a duplicate, and the re-read after an
-    index refused, were typed for the master rows' three fields and take the quotation's two as well.
+  - *Files outside §13's list:* `shared/master-data.ts` and `shared/file-upload.ts`, now in it. The 409 of a duplicate,
+    and the re-read after an index refused, were typed for the master rows' three fields and take the quotation's two as
+    well; the intake is the bullet above.
   - *Tests.* New specs for the quotation's lifecycle, rules, guards and audit, and for the RFQ's files; the audit's is
-    now in §12.1. `administration-quotations.spec.ts`, 46 cases, takes each route through its path, its authorization,
+    now in §12.1. `administration-quotations.spec.ts`, 53 cases, takes each route through its path, its authorization,
     its validation and each refusal of §4.4, with every file a real one. The races §12 asks, driven by the hooks in both
     orders: the close against a recording, and against a file's replacement, an infected one's too where the close lands
     first; a cancel against a recording; two recordings for one supplier; one file recorded twice. Recordings are also
     sent together, two for one supplier and three for three. An edit and a withdrawal have no hook: they are overtaken,
-    by a close, a cancel or a second withdrawal, as the act readies its collection. The two exposures of the re-detail's
-    §1.4 item 15 are pinned as accepted, the `awarded` one with the slice that awards.
+    by a close, a cancel, an edit or a second withdrawal, as the act readies its collection. A replacement is overtaken
+    by an edit and by a withdrawal after its version is stored, and it and an upload by a cancel before Files is asked.
+    The two exposures of the re-detail's §1.4 item 15 are pinned as accepted, the `awarded` one with the slice that
+    awards.
   - *Teeth.* The specs were run with each of these rules taken out and seen to fail. Of the offer: a quantity above what
     was asked; a line offered twice; a note under an adjustment of either sign, and one an edit clears; a sum whose
     lines do not fit left unsaid; a supplier's id in capitals; the last day of its validity, and `expired` on the day it
@@ -4836,7 +4849,12 @@ Repository-wide findings outside this module are listed for the owner in
     without `.view`; the quotation found under its own RFQ alone. Of the writes: the RFQ's status inside the
     touch-write, its version raised, and the touch-write's answer heeded by the recording, the edit and the withdrawal;
     the session of the cancel's write; the index's refusal answered 409; both partial filters; the settlement of
-    `received` ones alone, at the cancel's instant, each with its audit row. None survived.
+    `received` ones alone, at the cancel's instant, each with its audit row. None survived. The review then took out
+    every line of the slice that refuses, scopes, guards or copies, one at a time: some 260, in the API, the contracts
+    and the web's one row. What nothing held has its test now: the version under an edit, a withdrawal and a
+    replacement, `expired` on Cairo's day, the two terms an edit changes, the ids of lines an edit leaves out, the
+    file read's own scope, who settled an offer, a supplier the register does not hold, and a withdrawal's unknown
+    field.
   - *Pins that moved* (RK-17): §12.3's P3.4 rows. The module has three file entities and nine collections; the RFQ
     router goes from eight routes to fifteen; the index spec has its third exemption set, the uniques that are live by
     status, and its writing methods gain `touch` and `settle`; the scope guards have the kind `child`; the isolation

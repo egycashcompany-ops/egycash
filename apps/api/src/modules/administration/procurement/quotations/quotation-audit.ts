@@ -68,17 +68,19 @@ export const auditQuotationRecorded = async (doc: AdministrationQuotationDoc): P
 };
 
 /**
- * A quotation edited, or its file replaced, which changes `quotationFile` alone: one `update` row
- * and its signal — and nothing at all when the facts the trail compares did not change.
+ * A quotation edited, or its file replaced, which changes `quotationFile` alone: one `update` row,
+ * and none when the facts the trail compares did not change. The signal goes either way: the write
+ * raised the RFQ's version too, which whoever has it open must read again before they close it.
  */
 export const auditQuotationEdited = async (
   before: AdministrationQuotationDoc,
   after: AdministrationQuotationDoc,
 ): Promise<void> => {
   const changes = diffChanges(quotationSnapshot(before), quotationSnapshot(after));
-  if (changes.length === 0) return;
   const id = String(after._id);
-  await auditService.record({ entityRef: quotationEntityRef(id), action: 'update', changes });
+  if (changes.length > 0) {
+    await auditService.record({ entityRef: quotationEntityRef(id), action: 'update', changes });
+  }
   signalQuotation(id, String(after.branchId));
 };
 

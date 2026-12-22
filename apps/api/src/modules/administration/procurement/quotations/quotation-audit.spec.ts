@@ -1,9 +1,9 @@
 // A quotation's trail (P3 plan §10; P3.4): the literal ref the realtime registry scans for; a
 // `create` row of the offer, its money in pounds and its file by id and name; an `update` row of
-// what an edit or a file's replacement changed, and nothing at all — no row, no signal — for a save
-// that changed none; a `statusChange` row for the withdrawal, with its reason, and for the RFQ's
-// cancel; and after each row one `update` signal carrying the RFQ's branch. The RFQ's posture: the
-// platform's audit and realtime mocked.
+// what an edit or a file's replacement changed, and none for a save that changed nothing; a
+// `statusChange` row for the withdrawal, with its reason, and for the RFQ's cancel; and after each act
+// one `update` signal carrying the RFQ's branch, that save's too, since it raised the RFQ's version.
+// The RFQ's posture: the platform's audit and realtime mocked.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -176,7 +176,7 @@ describe('one row and one signal per act', () => {
     expect(signals()).toEqual([SIGNAL]);
   });
 
-  it('an edit that changed nothing leaves no row and sends no signal, though its lines have new ids', async () => {
+  it('an edit that changed nothing leaves no row, though its lines have new ids, and signals the RFQ’s new version', async () => {
     const [line] = quotation().lines;
     if (line === undefined) throw new Error('the fixture holds a line');
     await auditQuotationEdited(
@@ -184,7 +184,7 @@ describe('one row and one signal per act', () => {
       quotation({ lines: [{ ...line, _id: new Types.ObjectId() }] }),
     );
     expect(mocks.record).not.toHaveBeenCalled();
-    expect(mocks.publish).not.toHaveBeenCalled();
+    expect(signals()).toEqual([SIGNAL]);
   });
 
   it('a withdrawal: a `statusChange` row with its reason', async () => {

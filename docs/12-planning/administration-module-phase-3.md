@@ -389,7 +389,7 @@ router declares its own.
 - **An RFQ's edit judges the lists it sends**, whole, each entry kept from before included. A list left out is kept and
   not judged; only its snapshots are rewritten, so an item, a supplier or a PR that ended since the draft does not stop
   the officer from saving the subject, and the issue reads both lists again. *Stated in P3.2 (2026-12-22).*
-- **Both document edits are partial**, as the PR's is (`modules/administration-procurement.ts:511-542`): a field left
+- **Both document edits are partial**, as the PR's is (`modules/administration-procurement.ts:512-543`): a field left
   out is kept, `null` clears one that may be empty, and `lines` or `supplierIds` replaces the whole list. Line ids are
   given anew, since nothing names an RFQ's before its issue or a quotation's before the award. A quotation's rules
   (§4.4) judge it as the edit leaves it, so a stored `adjustment` cannot lose its note.
@@ -439,10 +439,10 @@ The order is the purchase requests' (`procurement/purchase-requests/purchase-req
 | **Edit** | V | `writeConditions` = draft. At most 20 suppliers, none twice, each active. Audit `update` with the changed fields, none if nothing changed. |
 | **Issue** (RF2) | T | The draft is complete (§4.4) and its sources and suppliers are read again. `ensureCounter` runs before the transaction and lifts the counter row to its floor; `nextNumber` is the transaction's first write; then the RFQ, filtered on `{ _id, status: 'draft', __v }`, gets its number, `businessDate`, `issuedAt`, `issuedByUserId`, fresh snapshots and the signatories. Audit `statusChange` with `number`. Event `.issued`. |
 | **Close bidding** (RF3) | C | Refused before `responseDueAt`. Stamps `biddingClosedAt` and its person. Audit `statusChange`. Notice (§11). |
-| **Upload a quotation's file** | — | Judged before a byte is stored. Filed under the RFQ in the quotations category. No module audit row: Files writes its own `create` (`apps/api/src/platform/files/file.service.ts:241-255`), and the recording audits the link. If bidding closes meanwhile, the file stays unrecorded (§4.3). |
+| **Upload a quotation's file** | — | Judged before a byte is stored. Filed under the RFQ in the quotations category. No module audit row: Files writes its own `create` (`apps/api/src/platform/files/file.service.ts:241-255`), and the recording audits the link. If bidding closes meanwhile, the file stays unrecorded (§4.3). When Files refuses, the RFQ is judged again first: a cancel that landed since the judgement makes the authorizer refuse, and is answered as the RFQ's status, 422, not as the authorizer's 403 (stated in P3.4, 2026-12-22). |
 | **Record a quotation** (Q1) | T | The rules of §4.4, the file's check (§4.3), then the touch-write on `status: 'issued'`, then the insert. A unique index's refusal becomes 409 outside the transaction, as ATM's plan does. Audit `create` on the quotation. |
-| **Edit a quotation** | T | The touch-write on `issued`, then the quotation filtered on `{ status: 'received', __v }`. Audit `update`. |
-| **Replace a quotation's file** | T | The new version is stored first. Then the touch-write, filtered on the exact status the check read, so a close that lands between them makes a healthy file's replace miss, answered `frozen`; then the link, filtered on `{ status: 'received', __v }`, which keeps the file the check judged. If either misses, the version stays as history and the next replace starts from the group's latest (design §11.4). A blocked file's replace that a close overtook is answered 409, since the act is still allowed. The group's latest is read through Files' version list, under the authorizer's read rule, so in that one case a caller without `.view` is refused (stated in P3.4, 2026-12-22). Audit `update`, field `quotationFile`. |
+| **Edit a quotation** | T | The touch-write on `issued`, then the quotation filtered on `{ status: 'received', __v }`. Audit `update`, none if no fact changed; its signal goes all the same, since the RFQ's version is raised (stated in P3.4, 2026-12-22). |
+| **Replace a quotation's file** | T | The new version is stored first. Then the touch-write, filtered on the exact status the check read, so a close that lands between them makes a healthy file's replace miss, answered `frozen`; then the link, filtered on `{ status: 'received', __v }`, which keeps the file the check judged. If either misses, the version stays as history and the next replace starts from the group's latest (design §11.4). A blocked file's replace that a close overtook is answered 409, since the act is still allowed. The group's latest is read through Files' version list, under the authorizer's read rule, so in that one case a caller without `.view` is refused (stated in P3.4, 2026-12-22). A file archived or deleted in Files, or whose group's latest is, takes no new version: `fileUnavailable`, before anything reaches Files (corrected in P3.4, 2026-12-22: Files' own refusals, a 422 without a field and a 404, answered it). When Files refuses, the act is judged again first, as an upload's RFQ is. Files' authorizer has written its own `permissionDenied` row by then, which this accepts: it is the platform's, on a race of moments. Audit `update`, field `quotationFile`. |
 | **Withdraw** (Q2) | T | The touch-write on `issued` or `evaluating`, then the quotation. Audit `statusChange` with `reason`. |
 | **Award** (RF4) | T | §7.5's rules, computed from a fresh read; then the RFQ on `{ status: 'evaluating', __v }`, then every `received` quotation to `selected` or `notSelected`, whose matched counts must equal the ids read inside the transaction. Any quotation act since the read has raised `__v`, so the award answers 409 instead of awarding on stale offers. Audit `statusChange` on the RFQ (`quotationIds`, the justifications, `shortfallReason`) and on each quotation. Event `.awarded`. |
 | **Cancel** (RF5; RF6, RF7) | T; C in P3.3 | A draft needs no reason and tells nobody. After the issue: a reason, the RFQ first, then every `received` quotation to `notSelected`. Audit `cancel` with `reason`, one `statusChange` per quotation. Event `.cancelled`. P3.3 ships it as one write (C), since no quotation can exist yet; P3.4 adds the settlement. A draft's cancel is that same write from P3.3 on, so the one an issue overtakes is answered 409, and asked again it needs its reason (stated in P3.3, 2026-12-22). From P3.4 every cancel is the one transaction, a draft's too, whose settlement finds no quotation (corrected in P3.4, 2026-12-22: a draft's stood here as C). |
@@ -466,8 +466,9 @@ The order is the purchase requests' (`procurement/purchase-requests/purchase-req
   (OD-76 A). Then `quotationFile` takes its name, type, size and upload time from that same answer, never from the body.
 - **A file that goes bad later**, found `blocked`, or archived or deleted through Files, makes its quotation not valid,
   unless the RFQ is already awarded (Terms, §7.6). A blocked file is replaced (§4.2). Files refuses to replace an
-  archived one (`apps/api/src/platform/files/file.service.ts:278-280`): it is restored there, or the quotation is
-  withdrawn and, while the RFQ is `issued`, recorded again.
+  archived one (`apps/api/src/platform/files/file.service.ts:278-280`) and finds no deleted one, so `replaceFile` is
+  then disabled and refused with `fileUnavailable` (§4.4): the file is restored there, or the quotation is withdrawn
+  and, while the RFQ is `issued`, recorded again.
 - **Bytes** go out through `readEntityOwnedBuffer`, which keeps the scan gate and needs no platform file key, as the
   purchase requests' do (`procurement/purchase-requests/purchase-request.controller.ts:224-237`).
 - **An upload never recorded** stays under the RFQ, readable by its readers (design §11.4). Nothing sweeps it.
@@ -495,6 +496,8 @@ naming it, and its doc comment (`errors/index.ts:991-1017`) gains these lists.
 | record, edit | the lines, the adjustment and the tax do not make the total; a line's total, or the sum, is above `MONEY_MAX_AMOUNT`; an adjustment has no note | 422 the same | `total` · `mismatch`; `lines.<i>.unitPrice` or `total` · `tooLarge`; `notes` · `required` |
 | record | the file is another record's, another category's, or not the latest; it is archived or deleted; it is blocked | 422 the same | `fileId` · `wrongFile`, `fileUnavailable`, `fileBlocked` |
 | replace | the RFQ is `evaluating` and the current file is not blocked | 422 the same | `quotationFile` · `frozen` |
+| replace | the current file, or the latest of its group, is archived or deleted (added in P3.4, 2026-12-22) | 422 the same | `quotationFile` · `fileUnavailable` |
+| upload, replace | the body is not one file under `file`: another part name, two files, or no readable multipart (added in P3.4, 2026-12-22) | 400 `VALIDATION_FAILED` | `file` · `REQUIRED`, `INVALID` |
 | record | the supplier already has a live quotation; the file already backs one | 409 `ADMINISTRATION_DUPLICATE` | `supplierId`, `fileId` |
 | award | no selection; an unknown or repeated line | 422 `…_TRANSITION_BLOCKED` | `selections` · `empty`; `selections.<i>.lineId` · `unknownLine`, `duplicateLine` |
 | award | the quotation is not this RFQ's or not `received`; has no offer for the line; is not valid (Terms) | 422 the same | `selections.<i>.quotationId` · `notReceived`, `noOffer`; `expired`, `fileUnavailable`, `fileBlocked`, `supplierInactive` |
@@ -522,7 +525,7 @@ disabled, `outOfReach`. An act joins the list in the slice that ships its route:
 | RFQ `cancel` | draft, issued, evaluating | `.edit` | — |
 | RFQ `signedCopy` | awarded | `.award` | — |
 | Quotation `edit` | received, RFQ issued | `.edit` | — |
-| Quotation `replaceFile` | received, RFQ issued, or evaluating with its file blocked | `.edit` | — |
+| Quotation `replaceFile` | received, RFQ issued, or evaluating with its file blocked | `.edit` | `fileUnavailable`, the linked file archived or deleted; that of its group's latest is read by the act alone (P3.4) |
 | Quotation `withdraw` | received, RFQ issued or evaluating | `.edit` | — |
 
 ## 5. Contracts
@@ -542,7 +545,9 @@ disabled, `outOfReach`. An act joins the list in the slice that ships its route:
   `MoneyCurrencySchema` refined to `'EGP'` (OD-29 B).
 - Bounds: 100 lines (`ADMINISTRATION_MAX_DOCUMENT_LINES`, `modules/administration.ts:228`) and 100 cited PR lines per
   RFQ; 20 suppliers; `subject` 200 characters, `supplierQuoteRef` 100, terms 500, notes 2,000, a reason or a
-  justification 1,000; `leadTimeDays` 0 to 365; a quantity 1 to 1,000,000.
+  justification 1,000; `leadTimeDays` 0 to 365; a quantity 1 to 1,000,000. An `offeredQty` goes to 100,000,000: one
+  RFQ line may join 100 sources of 1,000,000 each, and what it asks for is the real limit, `qtyTooLarge` (corrected in
+  P3.4, 2026-12-22: the bound of one request's line refused a whole offer of a merged one).
 
 ## 6. Data model
 
@@ -646,7 +651,7 @@ date and the series come from one instant (`:116-122`), and the floor from the h
 - **Scope guards** (`administration-scope-guards.spec.ts`). The policy is a `master` row, options `{}`. The RFQ's and
   the quotation's repositories declare `{ branchField: 'branchId' }` and override `scopeFilter` with the shared
   `branchScopeMatch`, fail-closed as the warehouses' (design §7.2). They are not `branch` rows: that kind's assertions
-  describe the warehouse's service (`:187-235`) and stay as they are. P3 adds two kinds. `branchDocument`, the RFQ:
+  describe the warehouse's service (`:205-253`) and stay as they are. P3 adds two kinds. `branchDocument`, the RFQ:
   every load under the act's own key, `keyReachesBranch` on every write, the create's narrowing, the branch written
   once. `child`, the quotation: no selector, every read by `rfqId`, called by the RFQ feature alone.
 - **Workforce reset and the name census:** no row. No P3 collection stores an employee; `createdBy` and the stamps are
@@ -807,7 +812,7 @@ Ensured in the seed, each with its first endpoint (design §11.1; the plan's own
 
 | Key | Types | Limit | Retention | Slice |
 |---|---|---|---|---|
-| `administration-quotations` | PDF, JPEG, PNG, WebP | 20 MB (the intake refuses above 25, `shared/file-upload.ts:19-46`) | none | P3.4 |
+| `administration-quotations` | PDF, JPEG, PNG, WebP | 20 MB (the intake refuses above 25, `shared/file-upload.ts:19-48`) | none | P3.4 |
 | `administration-signed-papers` | the same | 10 MB | none | P3.6 |
 
 ### 8.2 The two papers
@@ -987,7 +992,9 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
   `administration.supplier` also invalidates `rfqs` from P3.2 (design §9.4). The policy's topic is §1.4 item 17's.
   A save of the signatories sends it too (§8.3).
 - **Signals.** `signalRfq` and `signalQuotation` send the RFQ's branch after every act (design §9.1), in the shape of
-  `procurement/purchase-requests/purchase-request-audit.ts:53-60`. An award and a cancel after the issue send both.
+  `procurement/purchase-requests/purchase-request-audit.ts:53-60`. An award and a cancel after the issue send both. A
+  save of the same facts on a quotation leaves no row and sends its signal: it raised the RFQ's version, which whoever
+  has the RFQ open must hold to close or cancel it (P3.4).
 - **Audit.** The verbs are §4.2's, all existing ones (design §10.2): `create`, `update`, `statusChange`, `cancel`,
   `export`. Prices appear in clear (OD-73, audit (i)). No verb is added, so RK-29's deploy order does not apply. The
   entity is `administration/rfq/<id>`, `administration/quotation/<id>` or `administration/procurementPolicy/<id>`, the
@@ -1037,8 +1044,9 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `rfq-rules.spec.ts` | new | P3.2, P3.3, P3.6; its lists of acts in P3.4 | The source, issue, close, cancel and award problems of §4.4, one case per code; every failed rule reported at once; the band chosen at, below and above each limit; ties for the lowest |
 | `quotation-lifecycle.spec.ts`, `quotation-rules.spec.ts` | new | P3.4, changed in P3.6 | Q1 to Q4; `isExpired` on the day, the day after and across Cairo midnight; the quotation problems; the totals, with an adjustment of each sign, one without a note, and a line and a sum out of range, each answered `tooLarge` and never thrown; an edit that clears the note under a stored adjustment refused |
 | `rfq-guards.spec.ts`, `quotation-guards.spec.ts` | new | P3.2, changed in P3.3, P3.4 and P3.6; P3.4 | Specs 8, 9, 10 and 13 over each feature's sources, in the shape of `purchase-request-guards.spec.ts`: filters built from the guard sets, one writer of `status`, no write without a version or a status, the number first in the issue's transaction, the touch-write first in each quotation act's, and no production file that sets a test hook (the last two added while building, 2026-12-22) |
-| `rfq-files.spec.ts` | new | P3.4, changed in P3.6 | The authorizer: read as the record's own read; write by key and status, item 15's two exposures pinned as accepted; another branch and a missing RFQ refused. A file-state lookup that fails fails the request; an id it does not answer is unavailable |
-| `quotation-audit.spec.ts` | new | P3.4 | Each act's audit row and signal, amounts in pounds; no row for an edit that changed nothing (added while building, 2026-12-22) |
+| `rfq-files.spec.ts` | new | P3.4, changed in P3.6 | The authorizer: read as the record's own read; write by key and status, item 15's two exposures pinned as accepted; another branch and a missing RFQ refused. A file-state lookup that fails fails the request; an id it does not answer is unavailable. A refusal by Files answered from the act judged again |
+| `shared/file-upload.spec.ts` | changed | P3.4 | A body that is not one file under `file` is 400, never 500 (added in review, 2026-12-22) |
+| `quotation-audit.spec.ts` | new | P3.4 | Each act's audit row and signal, amounts in pounds; no row for an edit that changed nothing, and its signal all the same (added while building, 2026-12-22) |
 | `rfq-comparison.spec.ts` | new | P3.6 | §7.6's flags: ties, partial, withdrawn left out; an expired offer neither lowest nor counted; one whose file is blocked, archived or deleted, or whose supplier is retired, not counted and still the lowest; after the award, none of them moves the lowest or the count, and after a cancel no count is shown |
 | `purchase-request-citations.spec.ts`, `rfq-citations.spec.ts` | new | P3.2 | The registry with no registrant, one and an error, and the statuses each question keeps, beside the registry; what one RFQ answers and the reader it registers, beside the registrant (one spec here until 2026-12-22, which the isolation spec refuses: it would reach past the PR feature's index) |
 | `rfq-papers.spec.ts`, `rfq-events.spec.ts`, `shared/signatories.spec.ts` | new | P3.3 | Which paper prints at each status, and the request's data for a draft, an issued and a cancelled RFQ; each event's name and payload; the six settings read into three signatories, in the order they sign (added while building, 2026-12-22) |
@@ -1166,6 +1174,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `administration.settings.ts`, `shared/signatories.ts` | new | P3.3 | the six signatory settings; the one read of them |
 | `administration.module.ts`, `administration.seed.ts`, `administration-indexes.ts`, `administration.mappers.ts`, `administration-roles.ts` | changed | each | registration, seeds, mapping, bundles |
 | `shared/master-data.ts` | changed | P3.4 | the 409 of a duplicate, and its re-read after a unique index refused, take the quotation's two fields beside the master rows' three. Left out of this list until 2026-12-22 |
+| `shared/file-upload.ts` | changed | P3.4 | a body that is not one file under `file` is 400 and not 500, on this slice's two upload routes, and so on the supplier's and the request's, which share the intake. Left out of this list until 2026-12-22 |
 | `shared/org-authority.ts` · `shared/test-hooks.ts` | changed | P3.5 · P3.4, P3.6 | the policy key, and a message that also fits it · the hook points |
 | `apps/api/src/platform/realtime/realtime-registry.ts` | changed | P3.2, P3.4, P3.5 | the topics |
 | `apps/api/src/seed-navigation.ts` | changed | P3.W1, P3.W3 | the two rows |

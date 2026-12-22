@@ -394,6 +394,12 @@ describe('the transactions (design §5.1.3, T; P3 plan §4.2)', () => {
     }
   });
 
+  it('a quotation is written as it was judged, never read again: its version is the one asked (P3.4)', () => {
+    expect(method('updateQuotation')).toContain('quotations.edit(quotation, input,');
+    expect(method('withdrawQuotation')).toContain('quotations.withdraw(quotation, reason,');
+    expect(method('replace', files)).toContain('quotations.linkFile(judged.quotation, link,');
+  });
+
   it('tell nobody and wait for nobody inside: the callback may run more than once', () => {
     expect(blocks.join('')).not.toMatch(
       /audit[A-Za-z]*\(|notify[A-Za-z]*\(|announce[A-Za-z]*\(|\bemit\(|runAdministrationHook\(/,

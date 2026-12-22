@@ -305,9 +305,11 @@ its entry here in the same PR.
     that does not add up, an adjustment without a note, and more than was asked for; everything wrong
     is named at once. A supplier has one standing quotation per request, and a file backs one.
   - Quotations are taken until the bidding is closed. After that one can only be withdrawn, and its
-    file replaced only if it was found infected.
+    file replaced only if it was found infected. A file archived or deleted in Files takes no new
+    version: the replacement is shown disabled, with its reason.
   - The paper is a PDF or an image of at most 20 MB. It is filed in a new category, «عروض أسعار
-    الموردين», kept without limit.
+    الموردين», kept without limit. An upload that is not one file under `file` is now answered 400
+    and not 500, here and on the suppliers' and the purchase requests' uploads.
   - **Whoever may open a request for quotation sees its suppliers' prices and files** as soon as they
     are recorded, and opening a file is not logged. The owner has not confirmed this yet (P3Q-6).
   - Cancelling an issued request marks every quotation still standing as not chosen.

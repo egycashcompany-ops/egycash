@@ -465,7 +465,8 @@ export type AdministrationPurchaseRequestCancelProblem =
   (typeof ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS)[number];
 
 /** A line's quantity, in the item's base unit (design §2.1, Quantities). */
-const requestQty = zod3Number().check(integer()).min(1).max(1_000_000);
+const MAX_REQUEST_QTY = 1_000_000;
+const requestQty = zod3Number().check(integer()).min(1).max(MAX_REQUEST_QTY);
 /** The catalog's `notes` bound (`administration-catalog.ts`), for the request's two texts. */
 const requestText = z.string().trim().check(utf16Max(2000));
 const lineNotes = z.string().trim().check(utf16Max(500));
@@ -1329,8 +1330,11 @@ export const QUOTATION_LIVE: AdministrationQuotationGuardSet = {
 export const ADMINISTRATION_QUOTATION_ACTIONS = ['edit', 'replaceFile', 'withdraw'] as const;
 export type AdministrationQuotationAction = (typeof ADMINISTRATION_QUOTATION_ACTIONS)[number];
 
-/** Why a listed act is not enabled: its key does not reach the RFQ's branch. */
-export const ADMINISTRATION_QUOTATION_ACTION_REASONS = ['outOfReach'] as const;
+/**
+ * Why a listed act is not enabled: its key does not reach the RFQ's branch, or, on 'replaceFile',
+ * the file is archived or deleted and has no new version.
+ */
+export const ADMINISTRATION_QUOTATION_ACTION_REASONS = ['outOfReach', 'fileUnavailable'] as const;
 export type AdministrationQuotationActionReason =
   (typeof ADMINISTRATION_QUOTATION_ACTION_REASONS)[number];
 
@@ -1355,7 +1359,7 @@ export type AdministrationQuotationFileProblem =
  * with 'tooLarge' (the line's total, or the sum, is above `MONEY_MAX_AMOUNT`); 'total' with
  * 'mismatch' (the lines, the adjustment and the tax do not make it); or 'notes' with 'required' (an
  * adjustment that nothing explains). On a file's replacement: 'quotationFile' with 'frozen' (bidding
- * is closed, and the file is not a blocked one).
+ * is closed, and the file is not a blocked one) or 'fileUnavailable' (it is archived or deleted).
  */
 export const ADMINISTRATION_QUOTATION_PROBLEMS = [
   'notInvited',
@@ -1443,12 +1447,21 @@ const quotationCurrency = MoneyCurrencySchema.unwrap().refine(
 );
 const supplierQuoteRef = z.string().trim().min(1).check(utf16Max(100));
 const deliveryTerms = z.string().trim().check(utf16Max(500));
+/**
+ * What is offered of a line, up to the most an RFQ's line can ask for: that is the sum of its
+ * sources, each up to a purchase request's own bound. The RFQ's line is the real limit
+ * ('qtyTooLarge').
+ */
+const offeredQty = zod3Number()
+  .check(integer())
+  .min(1)
+  .max(ADMINISTRATION_RFQ_MAX_SOURCES * MAX_REQUEST_QTY);
 
 /** One line's offer. No line total: the server counts it, and never reads the client's. */
 export const AdministrationQuotationLineSchema = z
   .object({
     rfqLineId: objectId(),
-    offeredQty: requestQty,
+    offeredQty,
     unitPrice: quotationAmount,
     leadTimeDays: zod3Number().check(integer()).min(0).max(365).optional(),
     notes: requestText.optional(),

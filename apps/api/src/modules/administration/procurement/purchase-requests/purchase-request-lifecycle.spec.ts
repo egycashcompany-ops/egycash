@@ -24,6 +24,7 @@ import {
   openQty,
   orderStatusOf,
   reasonRequired,
+  sourceableQty,
   submitProblem,
 } from './purchase-request-lifecycle';
 
@@ -251,6 +252,21 @@ describe('cancelProblem (design §5.4 row 8)', () => {
     expect(refused?.details).toEqual([
       expect.objectContaining({ field: 'lines.1.orderedQty', code: 'ordered' }),
     ]);
+  });
+});
+
+describe('sourceableQty (P3 plan §7.7)', () => {
+  it('is what is still to buy: a line partly cut and partly ordered leaves neither to source again', () => {
+    const line = { qty: 10, orderedQty: 4, cancelledQty: 1 };
+    expect(sourceableQty(line)).toBe(5);
+    // The open quantity ignores what is ordered, so it is not what an RFQ may take.
+    expect(openQty(line)).toBe(9);
+  });
+
+  it('is the whole quantity before a cut or an order, and nothing once they add up to it', () => {
+    expect(sourceableQty({ qty: 4, orderedQty: 0, cancelledQty: 0 })).toBe(4);
+    expect(sourceableQty({ qty: 4, orderedQty: 3, cancelledQty: 1 })).toBe(0);
+    expect(sourceableQty({ qty: 4, orderedQty: 0, cancelledQty: 4 })).toBe(0);
   });
 });
 

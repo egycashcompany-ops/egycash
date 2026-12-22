@@ -236,6 +236,12 @@ export const cancelProblem = (lines: readonly LineCounters[]): AppError | null =
 export const openQty = (line: LineCounters): number => line.qty - line.cancelledQty;
 
 /**
+ * A line's sourceable quantity: what is still to buy, its open quantity less what is ordered (P3
+ * plan §7.7). `openQty` alone would offer again what an order already claimed.
+ */
+export const sourceableQty = (line: LineCounters): number => openQty(line) - line.orderedQty;
+
+/**
  * Whether an approved request closes (design §5.4 row 9): every line ordered or cancelled in
  * full, and no citing purchase order still holding an open claim on it (§4.2.2). P4's acts ask it.
  */

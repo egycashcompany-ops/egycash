@@ -111,6 +111,17 @@ class AdministrationPurchaseRequestRepository extends BaseRepository<Administrat
     if (!CONTENT_EDITABLE[current.status]) throw invalidTransition(current.status);
   }
 
+  /** The requests `ids` name, in no set order: those `scope` reads, or all of them without one. */
+  async findByIds(
+    ids: readonly string[],
+    scope?: ScopeSelector,
+  ): Promise<AdministrationPurchaseRequestDoc[]> {
+    return this.model
+      .find(this.baseFilter(scope, { _id: { $in: ids.map((id) => new Types.ObjectId(id)) } }))
+      .lean<AdministrationPurchaseRequestDoc[]>()
+      .exec();
+  }
+
   /**
    * The sequence of the series' highest number already taken, deleted rows included — a number is
    * never reused — and 0 before the first: the yearly counter's floor (P2 plan §6.3).

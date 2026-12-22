@@ -26,7 +26,12 @@ import { hmacSha256, safeEqualHex, sha256Buffer } from '../../shared/utils/crypt
 import { auditService } from '../audit';
 import { emit, nudgeOutboxRelay } from '../kernel/event-bus';
 import { unitOfWork } from '../kernel/unit-of-work';
-import { fileRepository, type LiveFileFilter, type LiveInCategory } from './file.repository';
+import {
+  fileRepository,
+  type FileState,
+  type LiveFileFilter,
+  type LiveInCategory,
+} from './file.repository';
 import { fileCategoryRepository } from './file-category.repository';
 import { enqueueFileProcessing, hasFileProcessor } from './file.processors';
 import {
@@ -408,6 +413,20 @@ class FileService {
    */
   async uploadedAtOf(ids: readonly string[]): Promise<Map<string, Date>> {
     return fileRepository.uploadedAtByIds(ids);
+  }
+
+  /**
+   * The state of each of these files, read in the system's name for an owning module that holds
+   * their ids and has authorized its caller on its own record. It asks no authorizer, whose slow
+   * answer reads as a refusal, so the module never takes a file it holds for one it has lost.
+   *
+   * Per file: where it is filed (entity, category), whether it is the latest version, its status
+   * and scan verdict, and the name, type, size and upload time a link keeps beside the id — nothing
+   * that opens its content. A file with no live row (never there, or deleted) is missing from the
+   * answer; an archived one is in it, as `archived`. A lookup that fails throws.
+   */
+  async statesOf(ids: readonly string[]): Promise<Map<string, FileState>> {
+    return fileRepository.statesByIds(ids);
   }
 
   /**

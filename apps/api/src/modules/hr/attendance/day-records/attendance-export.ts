@@ -29,8 +29,9 @@ import {
   type LocalizedString,
 } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
+import { ACTIVE_BRANCH_HEADER } from '../../../../platform/auth';
 import { NotFoundError } from '../../../../shared/errors';
-import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
+import { selectorBranches, type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import { drainingWriter } from '../../../../shared/utils/draining-writer';
 import { isHeadRequest } from '../../../../shared/utils/stream-rows';
 import { addDays, dateOnlyIso, toDateOnly } from '../../shared/business-date';
@@ -194,6 +195,14 @@ export const streamAttendanceExport = async (
     from.getTime() === to.getTime() ? dateOnlyIso(from) : `${dateOnlyIso(from)}_${dateOnlyIso(to)}`;
   res.setHeader('Content-Disposition', `attachment; filename="attendance-${span}.csv"`);
   res.setHeader('Cache-Control', 'private, no-store');
+  // The branch chosen in the command bar, said back only when it is the one branch this scope
+  // covers: the client names the file after it. It cannot work this out itself, because a choice
+  // outside the reach of THIS key is ignored, and the client knows only the reach of all its keys.
+  const covered = selectorBranches(scope);
+  const chosen = ctx.activeBranchId ?? null;
+  if (chosen !== null && covered.length === 1 && covered[0] === chosen) {
+    res.setHeader(ACTIVE_BRANCH_HEADER, chosen);
+  }
 
   if (isHeadRequest(res)) {
     res.end();

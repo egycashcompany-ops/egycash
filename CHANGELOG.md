@@ -28,6 +28,41 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Exports follow the branch switcher, and a refused download says why** (P3.0, the shared code
+  Administrative Affairs' Phase 3 needs, with none of that module's own;
+  [administration-module-phase-3.md §1.4](docs/12-planning/administration-module-phase-3.md), items
+  7, 8 and 18).
+  - **Four exports now hold the branch chosen in «المعروض الآن».** They ignored the switcher and
+    wrote every branch the reader's permission covers:
+    - HR, attendance days: «الحضور اليومي»;
+    - HR, attendance decisions: «سجل التغييرات» in «تسويات الحضور»;
+    - HR, applicants: «المتقدِّمون»;
+    - ATM, the register: «سجل الماكينات».
+
+    Only somebody whose permission covers more than the branch they have chosen sees a shorter file.
+    With «الشركة كلها» or «كل فروعي» chosen, each file is what it was. The audit log's export is not
+    kept by branch and does not change. When the file of «الحضور اليومي» is cut to the branch chosen,
+    it carries that branch in its name, as it already did for the one branch filtered on the page. A
+    choice that the reader's export permission does not reach changes neither the file nor its name.
+    Each file follows the choice by its export permission: where that covers other branches than the
+    permission to read the list, the file and the list can hold different people.
+  - **One photo, scan, document or employee's month opens as before**, whichever branch is chosen:
+    the screen that shows it already chose it, and the reader's own permission is still the limit.
+  - **A refused download or preview carries the server's own code and message** (`fetchBlob`,
+    `downloadBlob`, `downloadExport` and `getText` in `api-client.ts`), where every refusal was «export failed» or
+    «text fetch failed». The ATM register and the audit log say it in the reader's language; the
+    attendance exports show the server's sentence. An answer that is not the API's keeps the old
+    codes, and the HTTP status that image previews go by is unchanged.
+  - **For developers.** `csvEscape` and `guardCsvFormula` now live in
+    `apps/api/src/shared/utils/csv.ts`; the audit export and the ATM register's export re-export
+    them, and no file they write changes. New `fileService.statesOf(ids)`: the state and link
+    facts of files a module holds by id (`FileState`), read without the caller's file permissions.
+    Nothing calls it before P3.4. A list written to a file is downloaded with
+    the new `downloadExport`, which sends the branch; `downloadBlob` is for one named file. The
+    attendance export answers with `X-Active-Branch`, the branch it was cut to, and `downloadExport`
+    takes a file name made from that.
+  - Rollback (RK-30): revert the change. The four exports ignore the switcher again; nothing is
+    stored.
 - **The National-ID OCR service runs numpy 2.3.5** (was 2.2.4; owner, 2026-12-15). Only
   `spikes/national-id-ocr/requirements.txt` and the regenerated software-stack manifest change;
   Railway rebuilds the OCR service from it. 2.3.5 is the newest numpy that installs: every paddlex

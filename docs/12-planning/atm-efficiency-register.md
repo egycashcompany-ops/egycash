@@ -1600,7 +1600,7 @@ refreshes after machine and label writes — §8.7.
 | `deleteRegisterEntry(id, version)` | `del(…/:id, { version })` (`shared/lib/api-client.ts:267`) |
 | `revealRegisterCombination(id)` | `post<AtmRegisterRevealDto>(…/:id/reveal, {})` |
 | `linkRegisterEntry(id, version)` | `post<AtmRegisterWriteResultDto>(…/:id/link, { version })` (DEC-30) |
-| `exportRegisterEntries(params)` | `downloadBlob('/atm/register/entries/export' + buildQuery(params), 'atm-register.csv')` (`api-client.ts:355`) |
+| `exportRegisterEntries(params)` | `downloadExport('/atm/register/entries/export' + buildQuery(params), 'atm-register.csv')`, which carries the top bar's branch |
 | `getRegisterMeta()` / `getRegisterBranchOptions(branchId)` / `getRegisterReport()` | `get(...)` |
 | `importRegisterWorkbook(file, { apply, fileSha256, reportOverride })` | `FormData` + `upload<AtmRegisterImportResultDto>('/atm/register/import', form)` (precedent `modules/hr/employee-management/employees/api/employee-api.ts:52-62`, `api-client.ts:401`) |
 | `listRegisterImportRuns()` | `get('/atm/register/import/runs')` |

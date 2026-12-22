@@ -58,7 +58,8 @@ let app: Express;
 // 167 → 168: «عهدة السلاح», after «رخص السلاح» in Security (SEC-7).
 // 168 → 169: «تحديد موقف الموظفين», the status officer's worklist, after «تسويات الحضور» in HR.
 // 169 → 170: «البرمجيات والإصدارات», last in Administration (/system/stack).
-const SEEDED_APPLICATIONS = 170;
+// 170 → 171: «تسجيل البصمات», in HR (/attendance/fingerprint-registration).
+const SEEDED_APPLICATIONS = 171;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -356,13 +357,13 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/security/equipment');
     expect(routes).toContain('/security/incidents');
     expect(routes).toContain('/security/dashboard');
-    // 35 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
+    // 36 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
     //   + 21 (ATM) + 6 (Administrative Affairs) + 13 (Administration) + 1 (Compliance and Risks)
     //   + 11 (Security Administration)
-    //   = 170 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
+    //   = 171 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
     //   (it-employee-tasks-design.md); ATM 21 since its crew board, «القادة والأخصائيون»
-    //   (atm-crew-board.md §11.1) and «الطاقم الثابت للصراف الآلي» (§22.10.2); HR 35 since the
-    //   phone check-in’s three screens (D13) and «تحديد موقف الموظفين», Administration 13 since
+    //   (atm-crew-board.md §11.1) and «الطاقم الثابت للصراف الآلي» (§22.10.2); HR 36 since the
+    //   phone check-in’s three screens (D13), «تحديد موقف الموظفين» and «تسجيل البصمات», Administration 13 since
     //   «الرسائل التلقائية» and «البرمجيات والإصدارات»; Administrative Affairs' five Phase 1 rows
     //   (four in P1a.W, the suppliers in P1b.W) and its purchase-request register (P2.W1);
     //   Operations 19 since «الشحنات المسلَّمة» (Round 33 B); Security Administration 11 since

@@ -267,6 +267,14 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         icon: 'alert',
         permission: 'attendanceAttempt.view',
       },
+      // «تسجيل البصمات»: people and fingers onto the reader's own branch's machines, nothing else.
+      {
+        en: 'Fingerprint Registration',
+        ar: 'تسجيل البصمات',
+        route: '/attendance/fingerprint-registration',
+        icon: 'fingerprint',
+        permission: 'attendanceFingerprint.register',
+      },
       // Payroll (P-HR-02). PY-1 catalogues the pay items; the run, the payslip and the export
       // each bring their own row with the phase that ships them.
       {

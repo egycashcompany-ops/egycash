@@ -59,20 +59,75 @@ a big-bang migration, which is how rotations get postponed indefinitely.
 To rotate: add the new key to the ring, point `ACTIVE_KEY` at it, run `rewrap()` over stored values
 (`keyId` is in the clear precisely so they can be *found* without decrypting), then drop the old key.
 
-The `rewrap()` step runs unattended, as nightly scheduled tasks that touch the data key only — no
-plaintext exists at any point:
+The `rewrap()` step runs unattended, as nightly scheduled tasks in the **worker** that touch the
+data key only — no plaintext exists at any point:
 
 | Task | Re-wraps | When |
 |---|---|---|
 | `automation.rotateCredentialKeys` | automation credentials | 02:30 |
 | `atm.rotateRegisterCombinationKeys` | the ATM register's safe-door combinations, soft-deleted entries included ([Efficiency register spec](../12-planning/atm-efficiency-register.md) DEC-33), and the maintenance mailbox's client secret ([ATM port §6a](../12-planning/atm-operations-port.md)) | 02:45 |
+| `platform.messaging.rotateSmsTokenKey` | the SMS token of «الرسائل التلقائية» (`/system/messaging`) | 02:50 |
+| `platform.users.rotateTotpSecretKeys` | every account's sealed TOTP secret, deleted accounts included (DB-4) | 02:55 |
 
-Each pass moves a bounded batch and logs `{ provider, currentKeyId, rotated, failed }` only when it
-found work; the next night continues where it stopped. Drop the old key only after **both** sweeps
-have stopped finding values on it (no rotation log line, or `rotated: 0, failed: 0`). A sealed value
-a person may read — the register's combination — is opened only through an audited reveal
+The first three move a bounded batch a night and log `{ provider, currentKeyId, rotated, failed }`
+only when they found work; the next night continues where they stopped. The TOTP sweep reaches
+every stale account in one run — it pages by `_id`, so an account that keeps failing never holds
+the rest back — and logs that line every night, zeros included. A `rotation pass skipped` warning
+means the worker's store has no usable key: the api refuses to boot in that state, the worker does
+not, and none of the four sweeps runs until its `PLATFORM_ENCRYPTION_*` variables are corrected. A
+sealed value a person may read —
+the register's combination — is opened only through an audited reveal
 ([ADR-034](../03-decisions/ADR-034-audited-reveal-of-a-sealed-value.md)), so a value stranded on a
 dropped key surfaces as a failed reveal naming the missing key.
+
+**Drop the old key only when all of these hold:**
+
+1. **Every sweep has stopped finding values on it:** no rotation line from the first three, or
+   `rotated: 0, failed: 0`, and a TOTP line reading `rotated: 0, failed: 0`. A ref a sweep cannot
+   re-wrap is counted as `failed` night after night and never moves.
+2. **The count shows nothing left on it:** `node apps/api/dist/secrets-at-rest.cli.js` on the
+   api's shell, whose `byKeyId` names no ref on the old key (below).
+3. **No sealing is running:** neither an api boot (it seals any TOTP secret still held only in the
+   clear) nor the count's `--write`. Both seal under the active key, so starting a rotation — a new
+   active key — is safe at any time; only the drop waits.
+4. **The old key is escrowed** (below).
+5. **No fingerprint removal backup sealed under it is still wanted.** IT's fingerprint transfers
+   (`it_fp_transfers.payload`) and removal backups (`it_fp_removals.backup`) are sealed with
+   `cryptoService` directly, and no sweep re-wraps them. A transfer's payload lives 24 hours at most;
+   a removal backup is kept, and dropping the key it was sealed under strands it.
+
+### Keep every key that was ever active
+
+A database restored from a backup — an Atlas snapshot, a point-in-time restore, an operator's dump
+— holds its refs as they were when it was taken, on the keys that were active then. A key dropped
+from the ring since cannot open them. Once the plaintext TOTP copy is gone (DB-4 step 2), every
+account whose ref is on that key is refused at its six-digit code (a server error; its backup codes
+still sign it in) until the key is back.
+
+So **every key id that has ever been active is kept, with its value, somewhere the owner controls
+outside Railway, for at least as long as the oldest backup that could be restored** — Atlas's
+snapshot retention and point-in-time window, and any dump an operator keeps. Write its key check
+(below) beside it. Restoring such a backup means putting those keys back into
+`PLATFORM_ENCRYPTION_KEYS`, not as the active key, on the api **and** the worker; the sweeps then
+move the restored refs onto the active key, and the old key is dropped again under the rules above.
+
+### Two services, one ring
+
+The api opens what the worker's sweeps write, so both services carry the same
+`PLATFORM_ENCRYPTION_KEYS` and `PLATFORM_ENCRYPTION_ACTIVE_KEY`. Comparing key ids is not enough:
+one id with other bytes passes that comparison, and the worker's re-wrap would then seal values the
+api cannot open. `cryptoService.keyChecks()` gives each key id a **key check** — the first 16 hex
+digits of HMAC-SHA256(key, a fixed label), never the key and nothing it can be worked back from —
+and the count prints them:
+
+```bash
+node apps/api/dist/secrets-at-rest.cli.js     # on the api's shell, then on the worker's
+```
+
+The two `secrets at rest: the secret store on this service` lines must show the same
+`currentKeyId` and the same `check` for every `keyId`. The command reads only, does not boot the
+platform and needs no other variable; [the deployment guide](../09-guides/railway-deployment.md)
+§4d has the rest of what it prints, and its `--write`.
 
 `keyId` is stored per value. Retiring a key too early is recoverable — put it back — and the error
 names the missing key rather than saying "failed".
@@ -80,6 +135,14 @@ names the missing key rather than saying "failed".
 The dev default is a published, worthless key. **`env.ts` refuses to boot production with it**;
 reaching production with a key from this repository would mean every stored credential is readable
 by anyone who can read the source.
+
+**The api refuses to start in production without a usable key** — when the active key id is not in
+the ring, or a key is not 32 bytes (`platform/secrets/boot-check.ts`, owner approval 2026-12-15).
+Signing in depends on the store since the TOTP secret is sealed: an account that must enrol cannot
+enrol without it, and after DB-4 step 2 no six-digit code can be checked. The process stops before
+it listens (`api boot failed`, naming the two variables), `/health/ready` never answers, the deploy
+fails its healthcheck, and Railway keeps the deployment before it serving. The worker is not
+checked; outside production an unavailable store refuses each write that needs it, as before.
 
 ## Reading the errors
 

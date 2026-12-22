@@ -103,6 +103,15 @@ describe('every declared index builds on an empty database', () => {
     // The two that were refused on every deploy until 2026-12-13.
     expect(report.built).toContain('hr_training_enrollments.ux_live_employee_session');
     expect(report.built).toContain('security_incidents.ix_incident_open');
+    // The TOTP re-wrap's index (DB-4), partial on the filter the sweep itself spreads, as built.
+    // Imported here, not at the top: the models load after `autoIndex` is off (see `beforeAll`).
+    const { UserModel, sealedTotpFilter } = await import('../../src/platform/users/user.model');
+    expect(report.built).toContain('users.ix_totp_secret_key');
+    const totpKey = (await UserModel.collection.indexes()).find(
+      (index) => index.name === 'ix_totp_secret_key',
+    );
+    expect(totpKey?.key).toEqual({ 'security.totp.secretRef.keyId': 1 });
+    expect(totpKey?.partialFilterExpression).toEqual(sealedTotpFilter());
 
     // And a second run finds every one of them as declared — nothing built differs from its
     // declaration, which is what the deploy step compares on the next deploy.

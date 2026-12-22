@@ -86,7 +86,7 @@ and the Recruitment feature set. Visual relationships: [ER Diagrams](er-diagrams
   both out of production until 2026-12-13; `tests/integration/partial-index-filters.spec.ts` now
   builds every declared index on an empty database. «Has a subdocument» is `$type: 'object'`, and
   the query spreads the same exported filter (`atm_register_entries.ix_sealed_combination_key`,
-  `sealedCombinationFilter`).
+  `sealedCombinationFilter`; `users.ix_totp_secret_key`, `sealedTotpFilter`).
 - A list's index ends with `_id`. `BaseRepository.list` always closes its order with `_id`
   (`{ <field>, _id }`, one direction), so an index whose keys stop at the sort field narrows the
   read but never gives its order: the page is sorted in memory. Equality keys first, then the sort
@@ -121,6 +121,39 @@ and the Recruitment feature set. Visual relationships: [ER Diagrams](er-diagrams
                 "permissionVersion": 7 } }
 ```
 Indexes: `ux_email`, `ix_companyId_branchId_status`.
+
+**`security.totp` — two-step sign-in, the secret sealed at rest (DB-4).** `setTotp`, `resetTotp`
+and `setTotpRequired(true)` each replace the whole subdocument, so a write that carries no ref (the
+release before this one's) leaves none behind. `setTotpRequired(false)` sets only `required`, and a
+used backup code only `$pull`s its hash: neither touches either copy of the secret.
+
+```jsonc
+"security": { "totp": {
+  "enabled": true,
+  "secret": "…",          // LEGACY plaintext, DB-4 step 1 of 2 only: written beside secretRef for
+                          // one release so a rollback signs everybody in. Step 2 removes the path
+                          // ($unset — never null on an enabled account, which the release before
+                          // reads as "TOTP is off")
+  "secretRef": { "provider": "platformCrypto", "keyId": "…", "ref": { … } },
+                          // the secret sealed under `users:<id>:security.totp.secret`; null when
+                          // TOTP is off; absent on an account last written before it existed
+  "backupCodeHashes": ["…"],   // SHA-256
+  "required": false } }
+```
+
+- `ix_totp_secret_key` on `security.totp.secretRef.keyId`, partial on `sealedTotpFilter()`
+  (`{ 'security.totp.secretRef': { $type: 'object' } }`, `user.model.ts`). The nightly re-wrap
+  `platform.users.rotateTotpSecretKeys` (02:55, deleted accounts included) reads "every sealed
+  secret not on the current key" through it. Built by the pre-deploy index sync in `apply` mode
+  (§1.3).
+- The api seals every plaintext-only secret at each boot (`sealLegacyTotpSecrets`), keeping the
+  plaintext, with a compare-and-set on "still a plaintext, still no ref" and `timestamps: false`.
+  No plaintext is ever in a filter: the slow-query log and the profiler record filter values.
+- The enrolment's pending secret lives in Redis (`totp:pending:<id>`, ten minutes), sealed under
+  `users:<id>:security.totp.pending`.
+- `secrets-at-rest.cli.ts` counts the states from the raw collection (`plaintextOnly`,
+  `sealedOnly`, `both`, `bothMismatch`, `unopenable`, `enabledWithoutSecret`, `byKeyId`); counts
+  and ObjectIds only ([deployment guide](../09-guides/railway-deployment.md) §4d).
 
 ### sessions  *(auth)*
 

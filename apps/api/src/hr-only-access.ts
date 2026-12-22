@@ -44,6 +44,7 @@ import { rbacService } from './platform/rbac';
 import { roleAssignmentRepository, roleRepository } from './platform/rbac/rbac.repository';
 import { userService } from './platform/users';
 import { userRepository } from './platform/users/user.repository';
+import { hasTotpSecret } from './platform/users/totp-secret';
 import { applicationRepository } from './platform/applications/application.repository';
 import { userApplicationRepository } from './platform/user-applications/user-application.repository';
 import { userApplicationService } from './platform/user-applications';
@@ -218,7 +219,8 @@ const reconcileApplicationGrants = async (userId: string, deps: ReconcileDeps): 
 
 /**
  * Turn TOTP off for the account, explicitly and in both places login looks:
- *   • `security.totp.enabled` false with no secret — so no challenge step is offered,
+ *   • `security.totp.enabled` false with no secret, plaintext or sealed — so no challenge step is
+ *     offered,
  *   • `security.totp.required` false — the D6 admin force-on flag, so no enrollment step either.
  *
  * Combined with the account being unprivileged (see the file header), this means login never enters
@@ -235,7 +237,8 @@ const reconcileApplicationGrants = async (userId: string, deps: ReconcileDeps): 
 const disableTotp = async (userId: string): Promise<boolean> => {
   const before = await userRepository.findById(userId);
   if (before === null) return false;
-  const wasEnabled = before.security.totp.enabled || before.security.totp.secret !== null;
+  // Presence in either form (DB-4): a sealed-only secret counts; an absent plaintext is not one.
+  const wasEnabled = before.security.totp.enabled || hasTotpSecret(before.security.totp);
   if (wasEnabled) {
     await userService.setTotp(userId, { enabled: false, secret: null, backupCodeHashes: [] });
   }

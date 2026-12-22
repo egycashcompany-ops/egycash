@@ -94,7 +94,7 @@ const curvePoint = (
 };
 
 /** A smooth S-curve from one point to another, leaving and arriving level. */
-const curve = (x1: number, y1: number, x2: number, y2: number): string => {
+export const curve = (x1: number, y1: number, x2: number, y2: number): string => {
   const mx = (x1 + x2) / 2;
   return `M${String(x1)},${String(y1)} C${String(mx)},${String(y1)} ${String(mx)},${String(y2)} ${String(x2)},${String(y2)}`;
 };
@@ -104,7 +104,7 @@ const curve = (x1: number, y1: number, x2: number, y2: number): string => {
  * signal, which sets off and dies out at the cut. The path is walked in steps of equal distance, and
  * given to the browser once as an animation of transform and opacity.
  */
-const Packet = ({ from, to, until = 1, seconds, start, lost = false }: {
+export const Packet = ({ from, to, until = 1, seconds, start, lost = false }: {
   from: readonly [number, number];
   to: readonly [number, number];
   until?: number;

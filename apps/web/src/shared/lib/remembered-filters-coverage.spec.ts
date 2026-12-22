@@ -396,6 +396,8 @@ const NOT_FILTER_CAPABLE: readonly (readonly [string, string?])[] = [
   ['modules/gold/portal/pages/PortalSecurityPage.tsx'],
   ['modules/gold/portal/pages/PortalTransfersPage.tsx'],
   ['modules/hr/announcements/pages/ComposeAnnouncementPage.tsx'],
+  // A wizard: a device, a person, a finger, a transfer. Every visit starts a new registration.
+  ['modules/hr/attendance/fingerprint/pages/FingerprintRegistrationPage.tsx'],
   ['modules/hr/attendance/mobile/pages/AttendanceAreasPage.tsx'],
   [
     'modules/hr/attendance/pages/AssignmentsPage.tsx',

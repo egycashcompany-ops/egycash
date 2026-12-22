@@ -329,8 +329,9 @@ its entry here in the same PR.
     copy is refused, and each change leaves an audit row with the bands before and after. Saving the
     bands as they stand writes nothing. The system settings permission does not open the bands.
   - `PATCH …/procurement-policy/signatories` changes who signs the module's papers, the six settings
-    above. Only the values that differ are written, each with its own audit row. A request already
-    issued keeps the titles and names it was issued with.
+    above. Only the values that differ are written, each with its own audit row, and a save that
+    failed partway is completed by saving again. A request already issued keeps the titles and names
+    it was issued with.
   - One key for all three, `administrationProcurementPolicy.manage`, on the new page «سياسة
     المشتريات». It must be held for the whole company: a branch's holder and a delegate are refused,
     the read included. The ready-made «مسؤول البيانات الأساسية» role gains it, so whoever holds that

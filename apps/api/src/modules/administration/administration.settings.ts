@@ -8,7 +8,7 @@
 // The names default to blank, since people's names do not belong in the code.
 //
 // Read through `signatoriesInForce` (`shared/signatories.ts`) alone, but for the policy page's save,
-// which compares what it is sent with the stored values (`procurement-policy`).
+// which compares what it is sent with the stored values too (`procurement-policy`).
 import { AdministrationSettingKeys, utf16Max } from '@ecms/contracts';
 import { z } from 'zod';
 import { declareSetting } from '../../platform/settings';

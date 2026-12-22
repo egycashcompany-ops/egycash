@@ -1,10 +1,10 @@
 // The procurement policy (P3 plan §6.3, §8.3; P3.5): the default its first read writes, once, and no
 // later read touches; an edit over the version it was read at, audited with the bands before and
 // after, and nothing written when they are the same; the signatories' save, which writes only the
-// values sent that differ from those stored and then sends the policy's own signal, cut short or not;
-// and the policy's key, asked before anything is read or
-// written, on all three. The repository, the settings, the audit and the realtime are mocked;
-// which bodies are taken is the contracts' spec's, and the races are the integration file's.
+// values sent that differ from the one stored or the one in force, and then sends the policy's own
+// signal, cut short or not; and the policy's key, asked before anything is read or written, on all
+// three. The repository, the settings, the audit and the realtime are mocked; which bodies are taken
+// is the contracts' spec's, and the races are the integration file's.
 import {
   AdministrationSettingKeys,
   DEFAULT_QUOTATION_BANDS,
@@ -75,6 +75,12 @@ const IN_FORCE: AdministrationSignatoryDto[] = [
   { role: 'procurementManager', title: 'مدير المشتريات', name: 'مدير تجريبي' },
   { role: 'affairsManager', title: 'مدير الشئون الإدارية', name: null },
 ];
+
+/** Who signs now, as the cached read answers it: IN_FORCE's, one of them changed. */
+const inForce = (changed: Partial<AdministrationSignatoryDto>) =>
+  IN_FORCE.map((signatory) =>
+    signatory.role === changed.role ? { ...signatory, ...changed } : signatory,
+  );
 
 /** The settings as the database holds them: IN_FORCE's six, any of them changed. */
 const storedSettings = (over: Record<string, string> = {}) =>
@@ -278,53 +284,68 @@ describe('the signatories’ save', () => {
     expect(mocks.publish).not.toHaveBeenCalled();
   });
 
-  it('judges a value by the one stored, not by the one the page may still be shown', async () => {
+  it('writes a value that differs from the one stored, or from the one still in force', async () => {
     // Someone has saved another name, and the cached read still answers the one before it.
     mocks.stored.mockResolvedValue(
       storedSettings({ [AdministrationSettingKeys.ProcurementManagerName]: 'اسم لاحق' }),
     );
-    const save = (name: string) =>
-      service.saveSignatories({ signatories: [{ role: 'procurementManager', name }] }, caller());
-    await save('اسم لاحق');
-    expect(mocks.set).not.toHaveBeenCalled();
-    await save('مدير تجريبي');
-    expect(written()).toEqual([
-      {
-        key: AdministrationSettingKeys.ProcurementManagerName,
-        scope: 'organization',
-        value: 'مدير تجريبي',
-      },
-    ]);
+    const save = async (name: string) => {
+      mocks.set.mockClear();
+      await service.saveSignatories(
+        { signatories: [{ role: 'procurementManager', name }] },
+        caller(),
+      );
+      return written().map(({ key, value }) => [key, value]);
+    };
+    // Both are written: the write is also what clears the cache.
+    for (const name of ['مدير تجريبي', 'اسم لاحق']) {
+      expect(await save(name)).toEqual([[AdministrationSettingKeys.ProcurementManagerName, name]]);
+    }
+    expect(mocks.publish).toHaveBeenCalledTimes(2);
+
+    // The later name in force too: sent again, it is no change.
+    mocks.inForce.mockResolvedValue(inForce({ role: 'procurementManager', name: 'اسم لاحق' }));
+    expect(await save('اسم لاحق')).toEqual([]);
+    expect(mocks.publish).toHaveBeenCalledTimes(2);
   });
 
-  it('cut short, answers the failure and still sends the signal; saved again, writes only the rest', async () => {
+  it('cut short, answers the failure and still sends the signal; saved again, writes what is not both stored and in force', async () => {
     const title = 'مدير عام الشئون الإدارية';
     const save = () =>
       service.saveSignatories(
         { signatories: [{ role: 'affairsManager', title, name: 'اسم تجريبي' }] },
         caller(),
       );
-    const down = new Error('the database is down');
-    // At the first value, which may be in all the same: its write lands before the cache is cleared.
+    const again = async () => {
+      mocks.set.mockClear();
+      await save();
+      return written().map(({ key, value }) => [key, value]);
+    };
+    const theTitle = [AdministrationSettingKeys.AffairsManagerTitle, title];
+    const theName = [AdministrationSettingKeys.AffairsManagerName, 'اسم تجريبي'];
+    const down = new Error('the cache is down');
+    // At the first value, stored before the cache failed to clear: the old title is still in force.
     mocks.set.mockRejectedValueOnce(down);
     await expect(save()).rejects.toBe(down);
     expect(mocks.set).toHaveBeenCalledOnce();
     expect(mocks.publish.mock.calls).toEqual([[signal]]);
-
-    // At the second, with the first in.
-    mocks.set.mockResolvedValueOnce(undefined).mockRejectedValueOnce(down);
-    await expect(save()).rejects.toBe(down);
-    expect(mocks.publish.mock.calls).toEqual([[signal], [signal]]);
-
-    mocks.set.mockClear();
     mocks.stored.mockResolvedValue(
       storedSettings({ [AdministrationSettingKeys.AffairsManagerTitle]: title }),
     );
-    await save();
-    expect(written().map(({ key, value }) => [key, value])).toEqual([
-      [AdministrationSettingKeys.AffairsManagerName, 'اسم تجريبي'],
-    ]);
-    expect(mocks.publish).toHaveBeenCalledTimes(3);
+    expect(await again()).toEqual([theTitle, theName]);
+
+    // At the second, with the first in and in force.
+    mocks.stored.mockResolvedValue(storedSettings());
+    mocks.publish.mockClear();
+    mocks.set.mockResolvedValueOnce(undefined).mockRejectedValueOnce(down);
+    await expect(save()).rejects.toBe(down);
+    expect(mocks.publish.mock.calls).toEqual([[signal]]);
+    mocks.stored.mockResolvedValue(
+      storedSettings({ [AdministrationSettingKeys.AffairsManagerTitle]: title }),
+    );
+    mocks.inForce.mockResolvedValue(inForce({ role: 'affairsManager', title }));
+    expect(await again()).toEqual([theName]);
+    expect(mocks.publish).toHaveBeenCalledTimes(2);
   });
 
   it('adds `setting.edit` to the caller for those writes, and nothing else', async () => {

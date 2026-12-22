@@ -1793,6 +1793,36 @@ describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
       expect((await read()).signatories[1]?.name).toBe('اسم أول');
     });
 
+    it('cut short after its write, with the old name still cached, is completed by saving again', async () => {
+      const renamed = { role: 'procurementManager', name: 'اسم ثان' };
+      await signed({ ...renamed, name: 'اسم أول' });
+      expect((await read()).signatories[1]?.name).toBe('اسم أول');
+      const draft = await complete();
+      const before = (await settingRows()).length;
+
+      // The value is stored, then the cache fails to clear: the old name is in force until the next
+      // save, or until its minute is over.
+      vi.spyOn(getCache(), 'delByPrefix').mockRejectedValueOnce(new Error('the cache is down'));
+      refused(await sign(renamed), 500, 'INTERNAL');
+      expect((await read()).signatories[1]?.name).toBe('اسم أول');
+      expect(await settingRows()).toHaveLength(before);
+
+      await signed(renamed);
+      expect((await read()).signatories[1]?.name).toBe('اسم ثان');
+      expect((await print(await acted(officer, 'issue', draft))).signatories[1]?.name).toBe(
+        'اسم ثان',
+      );
+      // The first save's row was lost with it; this one's names the value stored on both sides.
+      const written = (await settingRows()).slice(before);
+      expect(written.map(({ changes }) => changes)).toMatchObject([
+        [{ old: 'اسم ثان', new: 'اسم ثان' }],
+      ]);
+
+      // Stored and in force: the same name once more is no change.
+      await signed(renamed);
+      expect(await settingRows()).toHaveLength(before + 1);
+    });
+
     it('a value not sent stays, a blank name is taken, and a blank title is 400', async () => {
       await signed({ role: 'affairsManager', title: 'رئيس الشئون الإدارية', name: 'اسم أول' });
       // Someone whose page still shows the first name renames the office alone.

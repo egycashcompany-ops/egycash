@@ -854,16 +854,21 @@ of three roles, a title and a name, at organization scope.
 - **The route**, `PATCH /procurement-policy/signatories`, is the policy feature's. It checks the policy key at
   organization scope and writes through the settings service with `setting.edit` added to the caller's context, as ATM
   does (`apps/api/src/modules/atm/shared/settings-authority.ts:12-31`). The body carries only what the user changed, so
-  a card opened before someone else's save does not write the old values back. Each value sent that differs from the one
-  stored is one write and one `settingChanged` row on `platform.setting`, whose actor is the caller
+  a card opened before someone else's save does not write the old values back. Each value sent that is not already both
+  stored and in force is one write and one `settingChanged` row on `platform.setting`, whose actor is the caller
   (`apps/api/src/platform/settings/settings.service.ts:247-309`). There is no version; the last save of a value wins, as
-  on the generic screen. So the stored values are compared and not `signatoriesInForce`'s, which are cached for up to a
-  minute: a value put back in that minute would be taken for no change (this said "the one in force" until P3.5's
-  review, 2026-12-22).
-- **A save cut short.** The writes are not one transaction: saving again writes the values not yet stored. A value whose
-  write landed before the failure is not written twice, so an audit row lost with it stays lost. The settings service
-  records after its write and after it clears the cache, so a row can be lost like this wherever a setting is saved; the
-  generic screen, which compares nothing, leaves one when the save is repeated (stated in P3.5's review, 2026-12-22).
+  on the generic screen. Both are compared because what is in force, `signatoriesInForce`'s answer, is cached for up to
+  a minute, and the setting's write is what clears it. By the cache alone, a value put back in that minute would be
+  taken for no change; by the stored value alone, so would one whose old value is still in force (this said "the one in
+  force", then "the one stored", until P3.5's review, 2026-12-22).
+- **A save cut short.** The writes are not one transaction, and the settings service stores a value, then clears its
+  cache, then records it. Saving again completes the save: it writes the values not yet stored, and any stored one whose
+  cache was not cleared. Until then, or until the minute is over, that one's old value stays in force, and an RFQ issued
+  meanwhile keeps it. The same minute can follow a save that succeeded, when a reader that had read the old value caches
+  it after the clear; whoever sees the old value and saves again puts that right too.
+- **What saving again does not repair** is the audit row lost with the first save. If the old value was still in force,
+  the second save leaves a row, with the new value on both its sides; if not, it writes nothing. A row can be lost like
+  this wherever a setting is saved (this and the bullet above stated in P3.5's review, 2026-12-22).
 - **The card** reads the signatories from `GET /procurement-policy`. A save that changes something sends the policy's
   own signal too (§10), once, after its last write or after the one that failed, so a second open policy page reads them
   again; `platform.setting` reaches only the holders of `setting.view`
@@ -1049,7 +1054,7 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `purchase-request-citations.spec.ts`, `rfq-citations.spec.ts` | new | P3.2 | The registry with no registrant, one and an error, and the statuses each question keeps, beside the registry; what one RFQ answers and the reader it registers, beside the registrant (one spec here until 2026-12-22, which the isolation spec refuses: it would reach past the PR feature's index) |
 | `rfq-papers.spec.ts`, `rfq-events.spec.ts`, `shared/signatories.spec.ts` | new | P3.3 | Which paper prints at each status, and the request's data for a draft, an issued and a cancelled RFQ; each event's name and payload; the six settings read into three signatories, in the order they sign (added while building, 2026-12-22) |
 | `people/placement.spec.ts`, `rfq-audit.spec.ts` | new | P3.2 | The placement's cases, moved with their rule out of `purchase-request-rules.spec.ts`; each act's audit row and signal |
-| `procurement-policy.spec.ts` | new | P3.5 | The default, as stored; ensure before read; the edit and its audit row, and neither for the same bands; the signatories' save, which writes only the values sent that differ from the stored ones and sends the policy's signal, cut short or not; the key asked first. The bands' schema (order, one open band, last) is in the contracts' spec below, with the other schemas (here until 2026-12-22) |
+| `procurement-policy.spec.ts` | new | P3.5 | The default, as stored; ensure before read; the edit and its audit row, and neither for the same bands; the signatories' save, which writes only the values sent that are not already both stored and in force, and sends the policy's signal, cut short or not; the key asked first. The bands' schema (order, one open band, last) is in the contracts' spec below, with the other schemas (here until 2026-12-22) |
 | `rfq-export.spec.ts` | new | P3.7 | The mark, the escaping, the formula guard, two-decimal amounts, a `HEAD` request, one audit row |
 | `administration-procurement.spec.ts` (contracts) | changed | each | The guard sets, each `Record` whole; the schemas' bounds; `quotationTotals` |
 | `rfq-print.spec.ts` (web) | new | P3.W1, P3.W2 | Both papers: «مسودة», «ملغى», blank names, Latin digits, no script, no price on the request |

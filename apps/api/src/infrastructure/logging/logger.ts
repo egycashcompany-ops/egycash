@@ -50,6 +50,19 @@ export const CONTACT_PHONE_PATHS = [
   '*.*.contacts[*].phone',
 ] as const;
 
+/**
+ * The TOTP secret (DB-4): the legacy plaintext path of a user document, at the root, one and two
+ * levels deep, and the enrolment's `otpauthUrl`, which carries the secret in its query string.
+ * Like every list here, a backstop: no user document or enrolment answer is passed to the logger.
+ */
+export const TOTP_SECRET_PATHS = [
+  'security.totp.secret',
+  '*.security.totp.secret',
+  '*.*.security.totp.secret',
+  'otpauthUrl',
+  '*.otpauthUrl',
+] as const;
+
 export const PII_REDACTION_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',
@@ -58,6 +71,9 @@ export const PII_REDACTION_PATHS = [
   '*.refreshToken',
   ...CONTACT_PHONE_PATHS,
   '*.secret',
+  // An account's TOTP secret where a user document is logged whole (DB-4): `*.secret` reaches one
+  // level only, and the secret sits three deep.
+  ...TOTP_SECRET_PATHS,
   // A TOTP code sent with a password for a step-up (adding a passkey, setting an offline PIN).
   '*.totpCode',
   // An offline grant's check secret (ADR-043): a bearer value, of which only its SHA-256 is kept.

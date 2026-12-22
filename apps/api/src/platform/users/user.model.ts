@@ -11,6 +11,7 @@ import {
   type DigitSystem,
   type LocalizedString,
   type NavLayout,
+  type SecretRef,
   type ThemeMode,
   type UserStatus,
 } from '@ecms/contracts';
@@ -66,8 +67,20 @@ export interface UserDoc extends BaseDocFields {
     mustChangePassword: boolean;
     totp: {
       enabled: boolean;
-      /** Base32 TOTP secret; at-rest encryption is the DB provider's (Security §3). */
-      secret: string | null;
+      /**
+       * LEGACY (DB-4, step 1 of 2): the Base32 secret in the clear, still written beside
+       * `secretRef` for one release, so that going back to the release before signs everybody in.
+       * Step 2 removes it. ABSENT IS NOT NULL: an enabled account is never given `secret: null`
+       * while it keeps a `secretRef` (the release before reads null as "TOTP is off" and skips the
+       * step-up's code); the path is removed instead. Read through `totpSecretOf` only.
+       */
+      secret?: string | null;
+      /**
+       * The Base32 secret sealed by the secret store under `users:<id>:security.totp.secret`
+       * (`totp-secret.ts`). Absent on an account last written before it existed, which the boot
+       * seals (`sealLegacyTotpSecrets`).
+       */
+      secretRef?: SecretRef | null;
       backupCodeHashes: string[];
       /** D6 — admin-forced enrollment: login demands enrollment until enabled. */
       required: boolean;
@@ -99,6 +112,18 @@ export interface UserDoc extends BaseDocFields {
 }
 
 const localized = { ar: { type: String, required: true }, en: { type: String, required: true } };
+
+// The secret store's ref, the house shape (messaging-config.model.ts, register.model.ts):
+// `provider` and `keyId` in the clear for the rotation sweep, `ref` opaque to everyone but the
+// store.
+const secretRefSchema = new Schema(
+  {
+    provider: { type: String, required: true },
+    keyId: { type: String, default: null },
+    ref: { type: Schema.Types.Mixed, required: true },
+  },
+  { _id: false },
+);
 
 const userSchema = new Schema<UserDoc>(
   {
@@ -152,7 +177,9 @@ const userSchema = new Schema<UserDoc>(
       mustChangePassword: { type: Boolean, default: false },
       totp: {
         enabled: { type: Boolean, default: false },
+        // Legacy, written beside `secretRef` for one release (DB-4, step 1 of 2); step 2 drops it.
         secret: { type: String, default: null },
+        secretRef: { type: secretRefSchema, default: null },
         backupCodeHashes: { type: [String], default: [] },
         required: { type: Boolean, default: false },
       },
@@ -215,6 +242,24 @@ userSchema.index({ 'organization.branchId': 1, status: 1 }, { name: 'ix_branchId
 userSchema.index(
   { 'externalSubject.moduleId': 1, 'externalSubject.subjectId': 1 },
   { name: 'ix_external_subject' },
+);
+
+/**
+ * The accounts with a sealed TOTP secret: `ix_totp_secret_key`'s partial filter, and the rotation
+ * sweep's own condition (`rotateTotpSecretKeys`), so the two cannot drift apart. `$type: 'object'`,
+ * not `$ne: null`: a partial filter cannot say `$ne` (database-design.md §1.3), and every write
+ * stores a `secretRefSchema` subdocument or null. A fresh object per call: Mongoose keeps the
+ * options it is handed.
+ */
+export const sealedTotpFilter = (): { 'security.totp.secretRef': { $type: 'object' } } => ({
+  'security.totp.secretRef': { $type: 'object' },
+});
+// The nightly re-wrap (DEC-33): "every sealed TOTP secret not on the current key", deleted
+// accounts included. Partial on the accounts that HAVE one, so a night with nothing to rotate
+// reads one key and no account.
+userSchema.index(
+  { 'security.totp.secretRef.keyId': 1 },
+  { name: 'ix_totp_secret_key', partialFilterExpression: sealedTotpFilter() },
 );
 
 export const UserModel = model<UserDoc>('User', userSchema, 'users');

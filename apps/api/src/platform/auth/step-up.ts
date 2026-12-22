@@ -17,6 +17,11 @@
 // 3. for an account with TOTP, the code is checked under the sign-in's own per-account bucket
 //    (`/totp/challenge`'s, ten per five minutes, `RATE_LIMITED` past it), and a missing, malformed
 //    or wrong one is refused (`AUTH_TOTP_INVALID`) with a `loginFailed` row naming `<step>-totp`.
+//    The sealed secret (DB-4) is opened for a well-formed code only, after the password and the
+//    limiter (ADR-034 §3: nothing is opened for a caller about to be refused). "An account with
+//    TOTP" is `enabled`, not "has a secret": an enabled account whose secret is missing or will not
+//    open is a server error (`INTERNAL`, no row, nothing counted) — never a step-up on the password
+//    alone.
 //
 // It reads no setting: the passkey switch (ADR-036) is the passkey registration's own check, made
 // before it calls here, and the PIN path must work with passkeys switched off (§3.13). A successful
@@ -28,6 +33,7 @@ import { RateLimitedError, UnauthenticatedError } from '../../shared/errors';
 import { verifyPassword } from '../../shared/utils/passwords';
 import { auditService } from '../audit';
 import type { UserDoc } from '../users';
+import { totpSecretOf } from '../users/totp-secret';
 
 /**
  * Wrong TOTP codes at a step-up share the sign-in's per-account bucket (`/totp/challenge`, keyed
@@ -87,14 +93,16 @@ export const proveItIsThem = async (
       'Current password is wrong',
     );
   }
-  const totp = user.security.totp;
-  if (totp.enabled && totp.secret !== null) {
+  if (user.security.totp.enabled) {
     // Ten codes per account per five minutes, in the same bucket as the sign-in's TOTP step —
     // keyed on the account, not the access token, which every renewal replaces.
     const guess = await consumeRateLimit(TOTP_GUESS_LIMIT, hashedKey(`account:${userId}`));
     if (!guess.allowed) throw new RateLimitedError(guess.retryAfter);
     const code = proof.totpCode ?? '';
-    if (!/^\d{6}$/.test(code) || !authenticator.verify({ token: code, secret: totp.secret })) {
+    // The format first, so a malformed code opens nothing; `totpSecretOf` throws INTERNAL, which
+    // passes straight through — no row, no count.
+    const wellFormed = /^\d{6}$/.test(code);
+    if (!wellFormed || !authenticator.verify({ token: code, secret: await totpSecretOf(user) })) {
       await auditService.record({
         entityRef: userRef(userId),
         action: 'loginFailed',

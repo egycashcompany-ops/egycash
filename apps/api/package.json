@@ -27,7 +27,8 @@
     "report:org-duplication": "tsx --env-file-if-exists=../../.env src/org-duplication-report.cli.ts",
     "migrate:org-catalog": "tsx --env-file=../../.env src/migrate-org-catalog.cli.ts",
     "rescan:files": "tsx --env-file=../../.env src/rescan-files.cli.ts",
-    "backfill:weapon-licences": "tsx --env-file=../../.env src/weapon-licence-backfill.cli.ts"
+    "backfill:weapon-licences": "tsx --env-file=../../.env src/weapon-licence-backfill.cli.ts",
+    "secrets:at-rest": "tsx --env-file=../../.env src/secrets-at-rest.cli.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1083.0",

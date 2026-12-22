@@ -10,3 +10,4 @@ export {
   type SecretStoreStatusDto,
 } from './secret-store';
 export { platformCryptoStore } from './providers/platform-crypto.store';
+export { assertSecretStoreUsable, secretStoreBootProblem } from './boot-check';

@@ -30,6 +30,9 @@ export default defineConfig({
     // db:sync-indexes — the api service's Railway pre-deploy command (infra/railway/services.json)
     // runs this before every api deploy, so it has to exist on the image like the CLIs above.
     'src/sync-indexes.cli.ts',
+    // secrets:at-rest (DB-4) — the sealed-secrets count and key-ring check, run on the api's and
+    // the worker's service shells before and after a release that seals a value.
+    'src/secrets-at-rest.cli.ts',
   ],
   format: ['esm'],
   target: 'node22',

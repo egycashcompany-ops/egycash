@@ -39,6 +39,7 @@ export * from './modules/automation.js';
 export * from './modules/hr-recruitment-workflow.js';
 export * from './modules/hr-recruitment.js';
 export * from './modules/hr-past-applications.js';
+export * from './modules/hr-inquiry.js';
 export * from './modules/hr-recruitment-form.js';
 export * from './modules/hr-screening.js';
 export * from './modules/hr-interview.js';

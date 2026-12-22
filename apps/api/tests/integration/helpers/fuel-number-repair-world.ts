@@ -10,8 +10,11 @@
 // no name to seed from.
 //
 // PINs are FAKE and distinctive (`P-0001x` …, never four digits), so a leak anywhere is
-// unambiguous; photos are go-live-like image sub-documents (`<number>.jpg`, its go-live byte size)
-// with a fake file id — no bytes are uploaded. Each test starts from this world (`resetRepairWorld`).
+// unambiguous. They are sealed as every write of this release leaves them (DB-6), but for one card
+// still holding its PIN in the clear — one the boot has not sealed — and one that keeps two earlier
+// PINs beside its own; both are in cycle C4, so the repair moves them. Photos are go-live-like image
+// sub-documents (`<number>.jpg`, its go-live byte size) with a fake file id — no bytes are uploaded.
+// Each test starts from this world (`resetRepairWorld`).
 import type request from 'supertest';
 import { afterAll, beforeAll, beforeEach } from 'vitest';
 import { type Express } from 'express';
@@ -32,6 +35,7 @@ import {
   FleetFuelCardMovementModel,
   type FleetFuelCardDoc,
 } from '../../../src/modules/fleet/fuel-cards/fuel-card.model';
+import { sealPin } from '../../../src/modules/fleet/fuel-cards/fuel-card-pin';
 import { FleetFuelReconciliationModel } from '../../../src/modules/fleet/fuel-cards/reconcile/fuel-reconcile.model';
 import {
   CARD_FACTS,
@@ -78,10 +82,28 @@ export const auth = (token: string): [string, string] => ['Authorization', `Bear
 
 /** The fake PIN stored with each go-live number that has one — distinctive, never four digits. */
 export const pinOf = (number: string): string => `P-${number.slice(-6)}x`;
-/** Every fake PIN of the world — none may appear in any answer, line, audit or log. */
-export const ALL_PINS: string[] = Object.values(CARD_FACTS).flatMap((facts) =>
-  facts.hasPin ? [pinOf(facts.number)] : [],
-);
+/** The card whose PIN is still in the clear (`password`), as a release before DB-6 stored it. */
+export const LEGACY_PIN_NUMBER = N.a2;
+/** The card that keeps two PINs it had before, sealed beside its own, oldest first. */
+export const KEPT_PIN_NUMBER = N.a3;
+export const KEPT_PINS = ['j', 'k'].map((end) => `P-${KEPT_PIN_NUMBER.slice(-6)}${end}`);
+
+/** A card document and the PINs to write it with: sealed, or in the clear for the one legacy card. */
+type CardSeed = Partial<FleetFuelCardDoc> & { number: string; pin: string | null };
+const sealedSeed = async ({ pin, ...card }: CardSeed): Promise<Partial<FleetFuelCardDoc>> => {
+  const _id = new Types.ObjectId();
+  const legacy = card.number === LEGACY_PIN_NUMBER;
+  return {
+    ...card,
+    _id,
+    password: legacy ? pin : null,
+    passwordRef: legacy || pin === null ? null : await sealPin(String(_id), pin),
+    passwordKeptRefs:
+      card.number === KEPT_PIN_NUMBER
+        ? await Promise.all(KEPT_PINS.map((pin) => sealPin(String(_id), pin)))
+        : [],
+  };
+};
 
 /** A fake Files id per number — stable across the file, so a moved photo is recognisable. */
 export const photoIdOf = new Map(
@@ -89,7 +111,7 @@ export const photoIdOf = new Map(
 );
 
 /** The card document a number's go-live card is — on `car`, under `name`. */
-export const goLiveCard = (number: string, car: string, name: string, balance: number) => {
+const goLiveCard = (number: string, car: string, name: string, balance: number): CardSeed => {
   const facts = CARD_FACTS[number] as (typeof CARD_FACTS)[string];
   return {
     vehicleId: world.vehicles.get(car) ?? null,
@@ -98,7 +120,7 @@ export const goLiveCard = (number: string, car: string, name: string, balance: n
     name,
     number,
     expiresAt: new Date(`${facts.expiresAt}T00:00:00.000Z`),
-    password: facts.hasPin ? pinOf(number) : null,
+    pin: facts.hasPin ? pinOf(number) : null,
     balance,
     requestedAmount: null,
     requestedAt: null,
@@ -123,6 +145,16 @@ export const NEIGHBOURS = {
   travelS922: N.c7,
 };
 
+/** Every fake PIN of the world — none may appear in any answer, line, audit or log. */
+export const ALL_PINS: string[] = [
+  ...Object.values(CARD_FACTS).flatMap((facts) => (facts.hasPin ? [pinOf(facts.number)] : [])),
+  ...KEPT_PINS,
+  ...Object.values(NEIGHBOURS).flatMap((number) => [
+    `P-${number.slice(-6)}c`,
+    `P-${number.slice(-6)}t`,
+  ]),
+];
+
 /** The extra car — a Chill Out card's, and where a pair card is moved to. */
 export const EXTRA_CAR = '941';
 
@@ -144,7 +176,7 @@ const mkVehicle = async (code: string) => {
 
 /** The records in «before», their neighbours, and a few charges. */
 export const seedRepairWorld = async (): Promise<void> => {
-  await FleetFuelCardModel.create([
+  const seeds: CardSeed[] = [
     ...SYNTHETIC_REPAIR.records.map((r) =>
       goLiveCard(goLiveOf(r.car).number, r.car, goLiveOf(r.car).name, r.goLiveBalance),
     ),
@@ -162,7 +194,7 @@ export const seedRepairWorld = async (): Promise<void> => {
       name,
       number,
       expiresAt: new Date('2027-06-30T00:00:00.000Z'),
-      password: `P-${number.slice(-6)}c`,
+      pin: `P-${number.slice(-6)}c`,
       balance: 50,
     })),
     ...[
@@ -171,14 +203,15 @@ export const seedRepairWorld = async (): Promise<void> => {
     ].map(({ number, label, name }) => ({
       vehicleId: null,
       label,
-      company: 'wataniya',
+      company: 'wataniya' as const,
       name,
       number,
       expiresAt: new Date('2027-06-30T00:00:00.000Z'),
-      password: `P-${number.slice(-6)}t`,
+      pin: `P-${number.slice(-6)}t`,
       balance: 70,
     })),
-  ] as Partial<FleetFuelCardDoc>[]);
+  ];
+  await FleetFuelCardModel.create(await Promise.all(seeds.map(sealedSeed)));
   // A few charges since go-live — information only on the dry run.
   const cardOn = async (car: string) =>
     (await FleetFuelCardModel.findOne({

@@ -1,7 +1,8 @@
 // «تصحيح أرقام الكروت» (6d) — the reads. Every card is found as «the live Wataniya card on car X»
 // (`ux_fuel_card_vehicle_company` makes it one) — never by name, never by last four — and turned into
-// the planner's PIN-free shape at once. The raw documents (their PIN included, as stored) leave this
-// file only for execute's in-memory donor map, inside its transaction.
+// the planner's PIN-free shape at once. The raw documents (their sealed PIN included, or one still
+// in the clear that the boot has not sealed) leave this file only for execute, which opens the
+// donors' PINs in memory, inside its transaction. Nothing here opens one.
 //
 // What identifies each record (full numbers, names) is read here first: the repair's own `dataFix`
 // lines and the cards they are on, then `resolveRecords` (the definition's reference, else those
@@ -15,6 +16,7 @@ import {
   type FleetFuelCardDoc,
   type FleetFuelCardMovementDoc,
 } from '../fuel-card.model';
+import { hasPin } from '../fuel-card-pin';
 import { REPAIR_DEFINITION, repairCarsOf, type RepairDefinition } from './number-repair-definition';
 import {
   recordNumbers,
@@ -44,7 +46,7 @@ export const liveCardOf = (doc: FleetFuelCardDoc, vehicleCode: string | null): R
   name: doc.name,
   number: doc.number,
   expiresAt: dayOf(doc.expiresAt),
-  hasPin: doc.password != null && doc.password !== '',
+  hasPin: hasPin(doc),
   image: doc.image == null ? null : { fileName: doc.image.fileName, size: doc.image.size },
   balance: doc.balance,
   version: doc.__v,

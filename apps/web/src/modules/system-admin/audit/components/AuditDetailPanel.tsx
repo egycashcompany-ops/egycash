@@ -14,7 +14,7 @@ import { type AuditLogDto } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
 import { formatDateTime } from '../../../../shared/lib/format';
-import { auditActionLabelKey } from '../lib/audit-labels';
+import { auditActionLabelKey, auditFieldLabelKey } from '../lib/audit-labels';
 
 /** A change value as text. `null` is a real value here — "there was nothing before". */
 const asText = (value: unknown): string =>
@@ -89,18 +89,25 @@ export const AuditDetailPanel = ({ row }: { row: AuditLogDto }): JSX.Element => 
                 </tr>
               </thead>
               <tbody>
-                {row.changes.map((change, index) => (
-                  <tr
-                    key={`${change.field}-${String(index)}`}
-                    className="border-t border-slate-100 dark:border-slate-800"
-                  >
-                    <td className="p-2 font-mono text-xs" dir="ltr">
-                      {change.field}
-                    </td>
-                    <td className="p-2 text-slate-500 dark:text-slate-400">{asText(change.old)}</td>
-                    <td className="p-2">{asText(change.new)}</td>
-                  </tr>
-                ))}
+                {row.changes.map((change, index) => {
+                  const label = auditFieldLabelKey(row.entityRef, change.field);
+                  return (
+                    <tr
+                      key={`${change.field}-${String(index)}`}
+                      className="border-t border-slate-100 dark:border-slate-800"
+                    >
+                      {label === null ? (
+                        <td className="p-2 font-mono text-xs" dir="ltr">
+                          {change.field}
+                        </td>
+                      ) : (
+                        <td className="p-2">{t(label)}</td>
+                      )}
+                      <td className="p-2 text-slate-500 dark:text-slate-400">{asText(change.old)}</td>
+                      <td className="p-2">{asText(change.new)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

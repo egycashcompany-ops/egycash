@@ -63,6 +63,15 @@ permission, and every call is audited — whether or not a value is stored.** Fo
 The automation credentials keep their rule: they have no reveal, and this ADR does not give them
 one. Any other sealed value a person must read follows this decision rather than inventing a route.
 
+> **2026-12-22 — one sealed value does not follow this yet.** The fuel card's PIN, named in the
+> Context as a plain-text precedent, is sealed at rest since DB-6
+> ([database design §4B](../05-database/database-design.md)), so the paragraph above now covers it.
+> Its reveal is still `GET /fleet/fuel-cards/:id/password` under `fleetFuelCard.reveal`, answered
+> `no-store`, with no audit row: DB-6 changed how the PIN is stored, and no route, contract or
+> screen. It is an open exception, not a precedent to copy. Bringing it here means a `POST …/reveal`
+> with its audit row and the Fleet dialog that calls it, and waits for the owner's decision. This
+> ADR is not amended; this note records the gap.
+
 ## Alternatives considered
 
 - **`GET …/combination`, like the fuel card.** Rejected: unaudited by construction, and a `GET` is

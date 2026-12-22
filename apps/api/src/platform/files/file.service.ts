@@ -457,6 +457,19 @@ class FileService {
   }
 
   /**
+   * The newest matching file of each of these entities, IDS ONLY — a page of people asks once which
+   * of them has a portrait. Opening one still goes through the paths that authorize its reader.
+   */
+  async newestFileIds(
+    moduleId: string,
+    entityType: string,
+    entityIds: readonly string[],
+    filter: LiveFileFilter,
+  ): Promise<Map<string, string>> {
+    return fileRepository.newestIdByEntity(moduleId, entityType, entityIds, filter);
+  }
+
+  /**
    * The live files of one category on one kind of entity, a page at a time, IDS ONLY.
    *
    * For an owning module walking its own files once over — the run that tidies every applicant's

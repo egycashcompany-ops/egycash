@@ -45,6 +45,7 @@ import {
 } from './recruitment/evaluation-batches';
 import { registerApplicantNameFollow } from './recruitment/applicant-name-follow';
 import { buildPastApplicationsRouter } from './recruitment/past-applications';
+import { buildInquiryRouter } from './inquiry';
 import { buildRecruitmentCountersRouter } from './recruitment/counters';
 import { buildReturnToStageRouter } from './recruitment/return-to-stage';
 import { buildRecruitmentTimelineRouter } from './recruitment/timeline/recruitment-timeline.routes';
@@ -309,6 +310,20 @@ const applicantReturnPermissions = declarePermissions(
     },
   ],
   'hr.applicants',
+);
+
+/**
+ * «استعلام عن أشخاص» — one search over applicants, employees and past applicants. It opens the page and
+ * nothing more: each group still needs its own key (`applicant.view`, `employee.view`), and is
+ * narrowed by both. Granted to no role here.
+ */
+const inquiryPermissions = declarePermissions(
+  'hr',
+  'inquiry',
+  { en: 'inquiry', ar: 'الاستعلام' },
+  ['view'],
+  [],
+  'hr.inquiry',
 );
 
 const recruitmentFormPermissions = declarePermissions(
@@ -1563,6 +1578,7 @@ export const hrPermissions: PermissionDef[] = [
   ...insuranceJobTitlePermissions,
   ...applicantPermissions,
   ...applicantReturnPermissions,
+  ...inquiryPermissions,
   ...applicantSourcePermissions,
   ...recruitmentFormPermissions,
   ...hiringRequirementPermissions,
@@ -1642,6 +1658,13 @@ export const hrPages: PageDef[] = [
     name: { en: 'Status officers', ar: 'مسؤولو المواقف' },
     route: '/hr-settings/status-officers',
     sortOrder: 8,
+  },
+  {
+    id: 'hr.inquiry',
+    moduleId: 'hr',
+    name: { en: 'People inquiry', ar: 'استعلام عن أشخاص' },
+    route: '/inquiry',
+    sortOrder: 9,
   },
   {
     id: 'hr.applicants',
@@ -1982,6 +2005,7 @@ export const hrModule: ModuleManifest = {
     { prefix: '/hr/applicants', router: buildReturnToStageRouter() },
     { prefix: '/hr/applicants', router: buildApplicantsRouter() },
     { prefix: '/hr/past-applications', router: buildPastApplicationsRouter() },
+    { prefix: '/hr/inquiry', router: buildInquiryRouter() },
     { prefix: '/hr/applicant-sources', router: buildApplicantSourcesRouter() },
     { prefix: '/hr/recruitment-form', router: buildRecruitmentFormRouter() },
     // Unauthenticated by design — the token in the path is the credential (see the router).

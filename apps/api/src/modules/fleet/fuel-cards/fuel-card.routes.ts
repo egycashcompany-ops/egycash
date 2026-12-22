@@ -165,7 +165,8 @@ export const buildFleetFuelCardsRouter = (): Router => {
     validate({ params: IdParamSchema }),
     asyncHandler(getFuelCard),
   );
-  // The password — its own grant, and never in the list.
+  // The password — its own grant, and never in the list. A sealed value read by an unaudited GET is
+  // the one open exception to ADR-034, noted there: not a route to copy.
   router.get(
     '/:id/password',
     authenticate,

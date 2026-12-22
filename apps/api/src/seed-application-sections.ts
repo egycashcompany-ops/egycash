@@ -115,7 +115,9 @@ export const APPLICATION_SECTION_DEFAULTS: Record<string, SectionDef[]> = {
     {
       en: 'Employees',
       ar: 'الموظفون',
-      routes: ['/employees', '/hiring-documents'],
+      // «استعلام عن أشخاص» reads candidates, employees and past applicants alike. It is filed here because the
+      // Recruitment group is the hiring pipeline, and this page is no step of it.
+      routes: ['/inquiry', '/employees', '/hiring-documents'],
       regroupFrom: ['Employee Management'],
     },
     {

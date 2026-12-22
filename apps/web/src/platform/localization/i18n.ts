@@ -19582,7 +19582,7 @@ const en: Record<string, string> = {
     'Kept in stock — a non-stock item is a service or a good no warehouse keeps',
   // The requests for quotation (P3.W1): what still awaits sourcing, the register, the record with
   // its acts' dialogs, the editor with its supplier picker and its lines dialog, and the printed
-  // request (administration-module-phase-3.md §6–§8, §10). `administration.paper.*` is the
+  // request (administration-module-phase-3.md §8.2, §9.4). `administration.paper.*` is the
   // letterhead every paper of the department shares.
   'administration.nav.rfqs': 'Requests for quotation',
   'administration.home.cards.rfqs':
@@ -19597,6 +19597,7 @@ const en: Record<string, string> = {
   'administration.rfqs.created': 'Draft saved',
   'administration.rfqs.createdUnread': 'Your access does not open requests for quotation.',
   'administration.rfqs.createFailed': 'Request for quotation not created',
+  'administration.rfqs.createUnanswered': 'The server did not answer',
   'administration.rfqs.updated': 'Request for quotation saved',
   'administration.rfqs.sourcesFull':
     'A request for quotation takes at most 100 purchase request lines.',
@@ -19714,6 +19715,7 @@ const en: Record<string, string> = {
   'administration.rfqs.refusals.supplierInactive':
     'Supplier {{name}} is retired — take it off the invited suppliers.',
   'administration.rfqs.refusals.onItem': 'Item {{item}}: {{words}}',
+  'administration.rfqs.refusals.onSource': 'Item {{item}}, from {{number}}: {{words}}',
   'administration.rfqs.refusals.noLines': 'Add at least one line before issuing.',
   'administration.rfqs.refusals.noSuppliers': 'Invite at least one supplier before issuing.',
   'administration.rfqs.refusals.subjectMissing': 'Write the subject before issuing.',
@@ -39283,6 +39285,7 @@ const ar: Record<string, string> = {
   'administration.rfqs.created': 'حُفظت المسودة',
   'administration.rfqs.createdUnread': 'لا تتيح لك صلاحيتك فتح طلبات عروض الأسعار.',
   'administration.rfqs.createFailed': 'لم يُنشأ طلب عروض الأسعار',
+  'administration.rfqs.createUnanswered': 'لم يصل رد الخادم',
   'administration.rfqs.updated': 'حُفظ طلب العروض',
   'administration.rfqs.sourcesFull':
     'يتسع طلب عروض الأسعار لمئة بند من بنود طلبات الشراء على الأكثر.',
@@ -39396,6 +39399,7 @@ const ar: Record<string, string> = {
   'administration.rfqs.refusals.supplierInactive':
     'المورد {{name}} موقوف — احذفه من الموردين المدعوين.',
   'administration.rfqs.refusals.onItem': 'الصنف {{item}}: {{words}}',
+  'administration.rfqs.refusals.onSource': 'الصنف {{item}}، من {{number}}: {{words}}',
   'administration.rfqs.refusals.noLines': 'أضف بندًا واحدًا على الأقل قبل إصدار طلب العروض.',
   'administration.rfqs.refusals.noSuppliers': 'أضف موردًا واحدًا على الأقل قبل إصدار طلب العروض.',
   'administration.rfqs.refusals.subjectMissing': 'اكتب موضوع طلب العروض قبل إصداره.',

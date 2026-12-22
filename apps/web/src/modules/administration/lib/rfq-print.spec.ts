@@ -1,7 +1,8 @@
 // The request for quotation on paper (P3 plan §8.2; design §11.6): what a supplier is handed as the
 // RFQ stands — a draft's word in place of its number, a cancelled one's notice with the day and no
 // reason — no price anywhere, the server's signatories in its order, everything typed made safe, no
-// script in the page, Latin digits for every reader, and the one print door.
+// script in the page, Latin digits for every reader, and the one print door. The paper's fixed words
+// are written out here, since a paper that lost one would still match the dictionary it came from.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { type AdministrationRfqRequestPaperDto } from '@ecms/contracts';
 import { EGYCASH_LOGO } from '@ecms/contracts/egycash-logo';
@@ -9,6 +10,7 @@ import { openPrintWindow, writePrintWindow } from '../../../shared/lib/print-win
 import { ARABIC_INDIC_FIGURE, withReaderDigits } from '../../../shared/lib/reader-digits-fixture';
 import { rfqPaper, rfqSupplier } from '../rfq-fixtures';
 import { ar } from '../screen-fixtures';
+import { formatYmd } from './purchase-request-view';
 import { buildRfqRequestHtml, printRfqRequest } from './rfq-print';
 
 vi.mock('../../../shared/lib/print-window', () => ({
@@ -64,8 +66,24 @@ describe('the request as it stands', () => {
     const html = paper({ status: 'cancelled', cancelledAt: '2026-12-09T22:30:00.000Z' });
     expect(says(html)).toContain('RFQ-2026-000007');
     expect(says(html)).toContain(ar(`${P}.cancelled`));
-    expect(says(html)).toMatch(new RegExp(`${ar(`${P}.cancelledOn`)}: [^—]*10`, 'u'));
+    expect(sheet(html)).toContain(
+      `${ar(`${P}.cancelledOn`)}: ${formatYmd('2026-12-10', 'ar')}</p>`,
+    );
     expect(says(html)).not.toContain(ar('administration.rfqs.fields.cancelReason'));
+  });
+});
+
+describe('the paper’s fixed words', () => {
+  it('are its title, a draft’s and a cancelled one’s, and the office it comes from', () => {
+    expect(sheet(paper())).toContain('<h1>طلب عروض أسعار</h1>');
+    expect(sheet(paper())).toContain('<p class="office">المشتريات</p>');
+    expect(sheet(paper(DRAFT))).toContain('<p class="number-line">مسودة</p>');
+    const cancelled = sheet(
+      paper({ status: 'cancelled', cancelledAt: '2026-12-10T09:00:00.000Z' }),
+    );
+    expect(cancelled).toContain(
+      '<p class="number-line"><bdi dir="ltr">RFQ-2026-000007</bdi> — ملغى<br />',
+    );
   });
 });
 
@@ -147,6 +165,12 @@ describe('the page', () => {
     expect(office).toBeGreaterThan(html.indexOf('<hr class="rule" />'));
     expect(office).toBeGreaterThan(banner);
     expect(office).toBeLessThan(html.indexOf('<h1>'));
+  });
+
+  it('is A4, each page numbered at its foot by the browser, which alone knows how many there are', () => {
+    const rule = /@page \{[^}]*\{[^}]*\}\s*\}/u.exec(paper())?.[0] ?? '';
+    expect(rule).toContain('size: A4 portrait;');
+    expect(rule).toContain('@bottom-center { content: counter(page);');
   });
 
   it('makes everything typed or stored safe', () => {

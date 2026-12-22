@@ -144,7 +144,7 @@ describe('the Administrative Affairs routes', () => {
     expect(guardOf('purchase-requests/awaiting-decision')).toEqual([
       'administrationPurchaseRequest.approve',
     ]);
-    // What is still to be bought is read under the request's own key, the queue's (P3 plan §4.6).
+    // What is still to be bought is read under the request's own key, the queue's (P3 plan §7.7).
     expect(guardOf('purchase-requests/awaiting-sourcing')).toEqual([
       'administrationPurchaseRequest.view',
     ]);

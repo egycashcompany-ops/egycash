@@ -7,16 +7,17 @@
 // category is empty at first, is never guessed from the RFQ's lines, and lists nothing by itself:
 // the box asks once something is typed.
 //
-// IT INVITES MANY, ONE PICK AT A TIME: the caller keeps the list, so a pick clears the search and the
-// box is ready for the next. A supplier already on the list is marked «مدعو», and picking it again
-// is the caller's to ignore.
+// IT INVITES MANY, ONE PICK AT A TIME: the caller keeps the list, so a pick clears the search, and
+// the box takes the focus back from the picked row, which goes with the results: the next name can
+// be typed at once. The other two boxes pick one record, so only this one does it. A supplier
+// already on the list is marked «مدعو», and picking it again is the caller's to ignore.
 //
 // WHO MAY OPEN IT: the supplier read alone (`supplier.routes.ts`). Without it the box says so,
 // rather than searching into a 403 the reader could not interpret.
 //
 // ENTER IN ITS SEARCH BOX SENDS NOTHING: the box sits inside the RFQ's form, which it would
 // otherwise save. A result row still answers Enter.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { type AdministrationSupplierDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
@@ -48,12 +49,14 @@ export const SupplierPicker = ({
   const canAny = useHasAnyPermission();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [categoryId, setCategoryId] = useState('');
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const allowed = can(SUPPLIER_PICKER_GRANT);
   const useSearch = (search: string, enabled: boolean) =>
     useSupplierSearch(search, categoryId, enabled);
 
   return (
     <div
+      ref={rootRef}
       className="space-y-2"
       onKeyDown={(e) => {
         if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault();
@@ -77,6 +80,7 @@ export const SupplierPicker = ({
         onChange={(supplierId, _label, supplier) => {
           if (supplier !== undefined) {
             onPick({ supplierId, code: supplier.code, name: supplier.name });
+            rootRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
           }
         }}
         searchLabel={t('administration.rfqs.suppliers.placeholder')}

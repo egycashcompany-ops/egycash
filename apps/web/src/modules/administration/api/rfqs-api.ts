@@ -67,7 +67,7 @@ export const cancelRfq = (
   post<AdministrationRfqDetailDto | undefined>(`/administration/rfqs/${id}/cancel`, body);
 
 /**
- * One invited supplier's copy of the request, under the record's own read (P3 plan §10): its fields
+ * One invited supplier's copy of the request, under the record's own read (P3 plan §8.2): its fields
  * only, and nothing is written.
  */
 export const printRfq = (

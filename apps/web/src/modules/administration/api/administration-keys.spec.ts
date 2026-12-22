@@ -12,7 +12,7 @@ import {
   type AdministrationPurchaseRequestDetailDto,
   type AdministrationRfqDetailDto,
 } from '@ecms/contracts';
-import { ApiError } from '../../../shared/lib/api-client';
+import { ApiError, unansweredAs } from '../../../shared/lib/api-client';
 import { keysForTopic } from '../../../platform/realtime/invalidation-registry';
 import { createRealtimeInvalidator } from '../../../platform/realtime/invalidator';
 import { purchaseRequestDetail } from '../purchase-request-fixtures';
@@ -49,7 +49,7 @@ import {
   rereadPurchaseRequest,
 } from './purchase-requests-queries';
 import * as requestsApi from './purchase-requests-api';
-import { RFQ_ACT_REREADS, RFQ_CREATE_REREADS, RFQ_SUBTREES, rereadRfq } from './rfqs-queries';
+import { RFQ_ACT_REREADS, RFQ_SUBTREES, createRfqCallbacks, rereadRfq } from './rfqs-queries';
 import * as rfqsApi from './rfqs-api';
 import { WAREHOUSE_SUBTREES } from './warehouses-queries';
 
@@ -227,18 +227,52 @@ describe('an RFQ write’s refusal', () => {
     return spy.mock.calls.map(([filters]) => filters?.queryKey);
   };
   const both = [administrationKeys.rfqs, administrationKeys.purchaseRequests];
+  /** What a create re-reads once it lands, or once `error` refused it. */
+  const rereadAfterCreate = (error?: Error): unknown[] => {
+    const qc = new QueryClient();
+    const spy = vi.spyOn(qc, 'invalidateQueries').mockResolvedValue(undefined);
+    const { onSuccess, onError } = createRfqCallbacks(qc);
+    if (error === undefined) onSuccess();
+    else onError(error);
+    return spy.mock.calls.map(([filters]) => filters?.queryKey);
+  };
+  /** A create that met no answer, as the api client hands it back. */
+  const unanswered = async (onLine: boolean): Promise<Error> => {
+    vi.stubGlobal('navigator', { onLine });
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    try {
+      await rfqsApi.createRfq({ lines: [] });
+    } catch (error) {
+      if (error instanceof Error) return error;
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    throw new Error('the create was answered');
+  };
 
-  it('re-reads the queue when a create says it has moved, and on nothing else', () => {
+  it('re-reads the queue once a create lands, or when it says the queue has moved, and on no other refusal', () => {
+    expect(rereadAfterCreate()).toEqual(both);
     // A line no longer sourceable, a quantity over what is left, or a retired item.
     for (const code of [
       ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
       ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
     ]) {
-      expect(rereadAfter(code, RFQ_CREATE_REREADS), code).toEqual(both);
+      expect(rereadAfterCreate(new ApiError(code, 'refused', 422)), code).toEqual(both);
     }
     // A create carries no version, so it is never stale; a body refused says nothing moved.
-    expect(rereadAfter(ErrorCodes.STALE_DOCUMENT, RFQ_CREATE_REREADS)).toEqual([]);
-    expect(rereadAfter(ErrorCodes.VALIDATION_FAILED, RFQ_CREATE_REREADS)).toEqual([]);
+    for (const code of [ErrorCodes.STALE_DOCUMENT, ErrorCodes.VALIDATION_FAILED]) {
+      expect(rereadAfterCreate(new ApiError(code, 'refused', 422)), code).toEqual([]);
+    }
+  });
+
+  it('re-reads the queue when a create’s answer was lost, which may have saved its draft', async () => {
+    const lost = await unanswered(true);
+    expect(unansweredAs(lost)).toBe('outcomeUnknown');
+    expect(rereadAfterCreate(lost)).toEqual(both);
+    // One that never left the browser saved nothing.
+    const kept = await unanswered(false);
+    expect(unansweredAs(kept)).toBe('notSent');
+    expect(rereadAfterCreate(kept)).toEqual([]);
   });
 
   it('re-reads the record when an act finds it moved, and keeps the dialog’s other refusals still', () => {
@@ -341,6 +375,25 @@ describe('the editor’s re-read after a stale save', () => {
       .mockReset()
       .mockRejectedValue(new ApiError(ErrorCodes.NOT_FOUND, 'gone', 404));
     await expect(rereadRfq(new QueryClient(), 'rfq-1')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('asks for the RFQ again when the read it joined was let go with none in its place', async () => {
+    // The installed TanStack Query hands a cancelled read's caller the one that replaced it, so the
+    // case above passes without the catch; a read dropped with its query has none to be handed.
+    const qc = new QueryClient();
+    const answers: ((dto: AdministrationRfqDetailDto) => void)[] = [];
+    vi.mocked(rfqsApi.getRfq)
+      .mockReset()
+      .mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const reading = rereadRfq(qc, 'rfq-1').then(
+      (dto) => dto.version,
+      (error: unknown) => error,
+    );
+    expect(answers).toHaveLength(1);
+    qc.removeQueries({ queryKey: rfqKey('rfq-1') });
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    answers[1]?.(rfqDetail({ version: 3 }));
+    await expect(reading).resolves.toBe(3);
   });
 
   it('still rejects a read that failed, so the editor says it could not read it again', async () => {

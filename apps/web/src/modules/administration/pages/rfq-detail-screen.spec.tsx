@@ -3,11 +3,16 @@
 // the server listed that these screens can run, disabled with its reason's words; the facts, each
 // stamp only once set, a person named from the directory; the response time on Cairo's clock; each
 // line with the requests it came from; each invited supplier with a print of its own while the RFQ
-// has a paper; and a print that was blocked or refused said, never silent.
+// has a paper; a print that was blocked or refused said, never silent; and a record, with the dialog
+// open on it, that outlives a re-read which failed but not one that was refused.
+//
+// The suite runs in node with no DOM, so nothing can be pressed: for an open dialog React's
+// `useState` is replaced by one that starts the page's own as `state.open`.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
 import {
   ErrorCodes,
   type AdministrationAvailableActionDto,
@@ -30,6 +35,20 @@ vi.mock('react-dom', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('react-dom');
   return { ...actual, createPortal: (node: unknown) => node };
 });
+const state = vi.hoisted(() => ({ open: null as string | null }));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    useState: (initial: unknown) => {
+      // The page's own state is the first that starts at null.
+      const { open } = state;
+      if (initial !== null || open === null) return actual.useState(initial);
+      state.open = null;
+      return actual.useState(open);
+    },
+  };
+});
 vi.mock('../../../shared/lib/print-window', () => ({
   openPrintWindow: vi.fn(),
   writePrintWindow: vi.fn(),
@@ -49,6 +68,8 @@ const render = (
   rfq: AdministrationRfqDetailDto | null = rfqDetail(),
   keys: string[] = [VIEW],
   more: readonly (readonly [readonly unknown[], unknown])[] = [],
+  /** What the last read of the RFQ met, over the one held: a re-read that came to nothing. */
+  failure?: Error,
 ): string =>
   renderScreen({
     element: <RfqDetailPage />,
@@ -56,7 +77,8 @@ const render = (
     path: '/administration/rfqs/rfq-1',
     keys,
     seed: rfq === null ? [...more] : [[rfqKey('rfq-1'), rfq], ...more],
-    failing: rfq === null ? [rfqKey('rfq-1')] : [],
+    failing: rfq === null || failure !== undefined ? [rfqKey('rfq-1')] : [],
+    ...(failure === undefined ? {} : { failure }),
   });
 
 /** A person as the platform's directory answers for them. */
@@ -126,6 +148,33 @@ describe('the RFQ’s record', () => {
     expect(html).toContain(ar('common.retry'));
     expect(html).not.toContain('<h1');
   });
+
+  it('stays through a re-read that failed, and so does the dialog open on it', () => {
+    const issued = rfqDetail({ availableActions: [act('cancel', EDIT)] });
+    for (const failure of [
+      new TypeError('Failed to fetch'),
+      new ApiError(ErrorCodes.INTERNAL, 'x', 503),
+    ]) {
+      state.open = 'cancel';
+      const html = render(issued, [VIEW, EDIT], [], failure);
+      expect(html).toMatch(/<h1[^>]*>RFQ-2026-000007<\/h1>/u);
+      expect(html).toContain(ar(`${P}.dialogs.cancel.title`));
+      expect(html).toContain('<textarea');
+      expect(html).not.toContain(ar('common.retry'));
+    }
+  });
+
+  it('goes once a re-read is refused: it is out of the reader’s reach', () => {
+    for (const status of [403, 404]) {
+      const html = render(rfqDetail(), [VIEW], [], new ApiError('REFUSED', 'x', status));
+      expect(html, String(status)).toContain(ar('common.retry'));
+      expect(html, String(status)).not.toContain('<h1');
+    }
+  });
+});
+
+afterEach(() => {
+  state.open = null;
 });
 
 describe('its acts', () => {
@@ -196,6 +245,31 @@ describe('its facts', () => {
     expect(text(fact(named, ar(`${P}.fields.issuedBy`)))).toBe('—');
     expect(text(fact(render(), ar(`${P}.fields.createdBy`)))).toBe('—');
     expect(text(render())).not.toContain('u-buyer');
+  });
+
+  it('names each act’s own person: who created, issued, closed the bidding and cancelled', () => {
+    const people = [
+      ['createdBy', 'u-1', 'هالة نبيل'],
+      ['issuedBy', 'u-2', 'سمير عادل'],
+      ['biddingClosedBy', 'u-3', 'منى حسن'],
+      ['cancelledBy', 'u-4', 'طارق فؤاد'],
+    ] as const;
+    const html = render(
+      rfqDetail({
+        status: 'cancelled',
+        createdByUserId: 'u-1',
+        issuedByUserId: 'u-2',
+        biddingClosedAt: '2026-12-20T10:30:00.000Z',
+        biddingClosedByUserId: 'u-3',
+        cancelledAt: '2026-12-21T09:00:00.000Z',
+        cancelledByUserId: 'u-4',
+      }),
+      [VIEW],
+      people.map(([, userId, name]) => profileOf(userId, { ar: name, en: userId })),
+    );
+    for (const [field, , name] of people) {
+      expect(text(fact(html, ar(`${P}.fields.${field}`))), field).toBe(name);
+    }
   });
 
   it('shows each stamp only once it is set', () => {

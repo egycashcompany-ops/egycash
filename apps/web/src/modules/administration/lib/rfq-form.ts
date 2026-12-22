@@ -2,14 +2,17 @@
 // contracts: pure, so a spec proves each rule without a browser. The server decides; these only
 // shape what is sent and say what is missing before a round trip.
 //
-//   • A LINE EXISTS THROUGH ITS SOURCES (P3 plan §2): its item, unit and quantity are the server's,
-//     read from the purchase-request lines it names, so nothing here picks an item and a line sends
-//     its sources and its notes alone. No line id is ever sent: an edit replaces the list whole, and
-//     the server gives the lines new ids.
+//   • A LINE EXISTS THROUGH ITS SOURCES (P3 plan §1.2, §6.1): its item, unit and quantity are the
+//     server's, read from the purchase-request lines it names, so nothing here picks an item and a
+//     line sends its sources and its notes alone. No line id is ever sent: an edit replaces the list
+//     whole, and the server gives the lines new ids.
 //   • WHAT IS PICKED FROM THE QUEUE JOINS A LINE of the same item and the same notes, else opens
 //     one (P3 plan §9.4) — one function, for the queue's create and for the editor's dialog.
 //   • AN EDIT SENDS WHAT CHANGED (design §13.6 E): a field the reader did not touch is not sent,
 //     and `lines` and `supplierIds` go whole once anything in them differs.
+//   • TWO OFFICERS MAY HOLD ONE DRAFT, which is its branch's and not one person's. Since those lists
+//     go whole, a stale save merges each by what it holds — a supplier, a request line — and never
+//     as one value: what the other officer added stays, and what they took off stays off.
 //   • THE RESPONSE TIME IS CAIRO'S, whatever clock the browser keeps: the box shows the Cairo wall
 //     clock and what is typed is read on it. A box is compared as its text, so a time stored with
 //     seconds, or in the hour that autumn's change repeats, is not sent until someone changes it.
@@ -109,6 +112,13 @@ export const cairoBoxInstant = (boxText: string): string | null => {
 /** Whether the box can be saved: empty, or a whole date and time. */
 export const responseDueOk = (boxText: string): boolean =>
   boxText === '' || cairoBoxInstant(boxText) !== null;
+
+/**
+ * Whether the box itself is half typed. It then reads '' as an empty one does, and only its own
+ * validity tells the two apart.
+ */
+export const dueHalfTyped = (box: { value: string; validity: { badInput: boolean } }): boolean =>
+  box.validity.badInput || !responseDueOk(box.value);
 
 /** Whether the time in the box has passed: advice under it, since only the issue refuses one. */
 export const isPast = (boxText: string, now: number): boolean => {
@@ -282,11 +292,96 @@ export const rfqChanges = (
   return changes;
 };
 
+// ── A stale save ────────────────────────────────────────────────────────────
+
+/** A request line's name on every version of the form: a line's own id is new after each save. */
+const sourceIdOf = ({ purchaseRequestId, prLineId }: RfqSourceForm): string =>
+  `${purchaseRequestId}.${prLineId}`;
+
+/** Each source of the lines, with the line it is on. */
+const bySource = (
+  lines: readonly RfqLineForm[],
+): Map<string, { line: RfqLineForm; source: RfqSourceForm }> =>
+  new Map(
+    lines.flatMap((line) =>
+      line.sources.map((source) => [sourceIdOf(source), { line, source }] as const),
+    ),
+  );
+
+/**
+ * The lines after a stale save. Where the other save left them alone, the reader's stand as they
+ * are; else they are merged source by source:
+ *
+ *   • the other save's lines stand, less the sources the reader took off;
+ *   • a quantity the reader changed stays as they typed it, and so does a note: the sources it was
+ *     changed for go on the reader's line, under that note;
+ *   • what the reader added comes last, joined as a pick from the queue is: to a line of the same
+ *     item and note, else on a line of its own;
+ *   • a source the other save took off stays off, whatever the reader had typed on it.
+ */
+const mergedLines = (
+  opened: readonly RfqLineForm[],
+  typed: readonly RfqLineForm[],
+  fresh: readonly RfqLineForm[],
+): RfqLineForm[] => {
+  if (sameLines(fresh, opened)) return [...typed];
+  const was = bySource(opened);
+  const mine = bySource(typed);
+  const now = bySource(fresh);
+  const merged: RfqLineForm[] = [];
+  const put = (
+    line: RfqLineForm,
+    source: RfqSourceForm,
+    on: (one: RfqLineForm) => boolean,
+  ): void => {
+    const at = merged.findIndex(on);
+    const held = merged[at];
+    if (held === undefined) merged.push({ ...line, sources: [source] });
+    else merged[at] = { ...held, sources: [...held.sources, source] };
+  };
+  for (const [id, theirs] of now) {
+    const before = was.get(id);
+    const reader = mine.get(id);
+    if (reader === undefined && before !== undefined) continue;
+    // A source both sides added has no value before: where they differ, the reader's is on the form.
+    const { line, source } = before ?? theirs;
+    const qtyMine =
+      reader !== undefined && reader.source.qty.trim() !== source.qty.trim() ? reader : theirs;
+    const noteMine =
+      reader !== undefined && reader.line.notes.trim() !== line.notes.trim() ? reader : theirs;
+    put(noteMine.line, qtyMine.source, (one) => one.key === noteMine.line.key);
+  }
+  for (const [id, { line, source }] of mine) {
+    if (was.has(id) || now.has(id)) continue;
+    put(
+      line,
+      source,
+      (one) => one.itemId === line.itemId && one.notes.trim() === line.notes.trim(),
+    );
+  }
+  return merged;
+};
+
+/** The invited after a stale save: the other save's, less those the reader took off, then theirs. */
+const mergedSuppliers = (
+  opened: readonly RfqSupplierForm[],
+  typed: readonly RfqSupplierForm[],
+  fresh: readonly RfqSupplierForm[],
+): RfqSupplierForm[] => {
+  const was = new Set(supplierIdsOf(opened));
+  const mine = new Set(supplierIdsOf(typed));
+  const now = new Set(supplierIdsOf(fresh));
+  return [
+    ...fresh.filter(({ supplierId }) => mine.has(supplierId) || !was.has(supplierId)),
+    ...typed.filter(({ supplierId }) => !was.has(supplierId) && !now.has(supplierId)),
+  ];
+};
+
 /**
  * What a stale save leaves the editor holding: the RFQ as it now is for the next Save to be judged
  * against, and the form with the reader's own changes since `base` laid over it — a field the
- * reader did not change takes the other save's value, so the next Save never undoes it. The lists
- * are judged by what they would send, so a line removed and picked again is no change.
+ * reader did not change takes the other save's value, and the two lists are merged by what they
+ * hold — so the next Save never undoes the other one.
  */
 export const rebaseRfqAfterStale = (
   base: AdministrationRfqDetailDto,
@@ -294,19 +389,14 @@ export const rebaseRfqAfterStale = (
   fresh: AdministrationRfqDetailDto,
 ): { base: AdministrationRfqDetailDto; form: RfqForm } => {
   const opened = rfqFormFrom(base);
+  const now = rfqFormFrom(fresh);
   return {
     base: fresh,
-    form: carryEdits(
-      opened,
-      {
-        ...form,
-        lines: sameLines(form.lines, opened.lines) ? opened.lines : form.lines,
-        suppliers: sameSuppliers(form.suppliers, opened.suppliers)
-          ? opened.suppliers
-          : form.suppliers,
-      },
-      rfqFormFrom(fresh),
-    ),
+    form: {
+      ...carryEdits(opened, form, now),
+      lines: mergedLines(opened.lines, form.lines, now.lines),
+      suppliers: mergedSuppliers(opened.suppliers, form.suppliers, now.suppliers),
+    },
   };
 };
 
@@ -346,6 +436,37 @@ export const rfqPlaceOnForm =
     return held.sources.some((source) => source.prLineId === refused);
   };
 
+// ── What a press changes ────────────────────────────────────────────────────
+
+/** The lines with a new quantity typed on one source. */
+export const withQty = (
+  lines: readonly RfqLineForm[],
+  key: string,
+  prLineId: string,
+  qty: string,
+): RfqLineForm[] =>
+  lines.map((line) =>
+    line.key === key
+      ? {
+          ...line,
+          sources: line.sources.map((source) =>
+            source.prLineId === prLineId ? { ...source, qty } : source,
+          ),
+        }
+      : line,
+  );
+
+/** The lines with new notes typed on one. */
+export const withNotes = (
+  lines: readonly RfqLineForm[],
+  key: string,
+  notes: string,
+): RfqLineForm[] => lines.map((line) => (line.key === key ? { ...line, notes } : line));
+
+/** The lines without one, its sources with it. */
+export const withoutLine = (lines: readonly RfqLineForm[], key: string): RfqLineForm[] =>
+  lines.filter((line) => line.key !== key);
+
 /** The lines without one source; the line goes with its last, since it exists through them. */
 export const withoutSource = (
   lines: readonly RfqLineForm[],
@@ -359,3 +480,22 @@ export const withoutSource = (
         : line,
     )
     .filter((line) => line.sources.length > 0);
+
+/**
+ * The invited with one more. A supplier already invited, or one past the most an RFQ takes, changes
+ * nothing: the save would be refused whole, with no word to say why.
+ */
+export const withSupplier = (
+  suppliers: readonly RfqSupplierForm[],
+  supplier: RfqSupplierForm,
+): RfqSupplierForm[] =>
+  suppliers.length >= MAX_SUPPLIERS ||
+  suppliers.some((one) => one.supplierId === supplier.supplierId)
+    ? [...suppliers]
+    : [...suppliers, supplier];
+
+/** The invited without one. */
+export const withoutSupplier = (
+  suppliers: readonly RfqSupplierForm[],
+  supplierId: string,
+): RfqSupplierForm[] => suppliers.filter((supplier) => supplier.supplierId !== supplierId);

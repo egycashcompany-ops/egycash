@@ -5,13 +5,14 @@
 //
 // THE TICKS ARE KEPT ACROSS PAGES, as the picked rows and not their ids: another page's row is no
 // longer held by the read. How many there are is said above the list, with a way to clear them, so
-// one ticked on another page is never added unseen.
+// one ticked on another page is never added unseen. A page opens at its top, where the count is: the
+// buttons that change it stand below up to twenty-five requests.
 //
 // A LINE THE FORM ALREADY CITES is ticked, disabled and marked, judged on the form and not on the
 // stored RFQ: one removed there and not yet saved may be picked again. For the same reason this RFQ
 // is left out of the RFQs shown beside a line, and those are plain text: a link here would leave
 // the editor, and what was typed in it.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestSourceableLineDto,
@@ -157,6 +158,7 @@ export const SourcingLinesDialog = ({
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [page, setPage] = useState(1);
   const [picks, setPicks] = useState<QueuePick[]>([]);
+  const topRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!open) return;
     setPage(1);
@@ -167,6 +169,11 @@ export const SourcingLinesDialog = ({
     open && can('administrationPurchaseRequest.view'),
   );
   const requests = queue.data?.items ?? [];
+  // Once the new page's rows have come: until then the page being left stands in the list.
+  const shownPage = queue.data?.meta.page;
+  useEffect(() => {
+    topRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [shownPage]);
   const required = useRequiredFields(
     [{ key: 'lines', label: t(`${P}.sections.lines`), ok: picks.length > 0 }],
     open,
@@ -189,49 +196,51 @@ export const SourcingLinesDialog = ({
       saveLabel={t(`${P}.picking.confirm`)}
       saveDisabled={overFull}
     >
-      {picks.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <p role="status" className="text-sm font-medium text-slate-700 dark:text-slate-200">
-            {t(`${P}.picking.selected`, { count: formatNumber(picks.length, locale) })}
+      <div ref={topRef} className="scroll-mt-4 space-y-4">
+        {picks.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="status" className="text-sm font-medium text-slate-700 dark:text-slate-200">
+              {t(`${P}.picking.selected`, { count: formatNumber(picks.length, locale) })}
+            </p>
+            <Button size="sm" variant="ghost" onClick={() => setPicks([])}>
+              {t('common.clear')}
+            </Button>
+          </div>
+        )}
+        {overFull && (
+          <p
+            role="status"
+            className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+          >
+            {t(`${P}.sourcesFull`)}
           </p>
-          <Button size="sm" variant="ghost" onClick={() => setPicks([])}>
-            {t('common.clear')}
-          </Button>
-        </div>
-      )}
-      {overFull && (
-        <p
-          role="status"
-          className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-        >
-          {t(`${P}.sourcesFull`)}
-        </p>
-      )}
-      {queue.isError ? (
-        <ErrorState error={queue.error} onRetry={() => void queue.refetch()} />
-      ) : queue.data === undefined ? (
-        <LoadingState />
-      ) : requests.length === 0 ? (
-        <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
-          {t('administration.purchaseRequests.sourcing.empty')}
-        </p>
-      ) : (
-        <ul className="space-y-3" aria-busy={queue.isPlaceholderData}>
-          {requests.map((request) => (
-            <SourcingRequestCard
-              key={request.id}
-              request={request}
-              rfqId={rfqId}
-              lines={lines}
-              picks={picks}
-              onToggle={(pick) => setPicks((held) => togglePick(held, pick))}
-            />
-          ))}
-        </ul>
-      )}
-      {queue.data !== undefined && queue.data.meta.totalPages > 1 && (
-        <Pagination meta={queue.data.meta} onPageChange={setPage} />
-      )}
+        )}
+        {queue.isError ? (
+          <ErrorState error={queue.error} onRetry={() => void queue.refetch()} />
+        ) : queue.data === undefined ? (
+          <LoadingState />
+        ) : requests.length === 0 ? (
+          <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+            {t('administration.purchaseRequests.sourcing.empty')}
+          </p>
+        ) : (
+          <ul className="space-y-3" aria-busy={queue.isPlaceholderData}>
+            {requests.map((request) => (
+              <SourcingRequestCard
+                key={request.id}
+                request={request}
+                rfqId={rfqId}
+                lines={lines}
+                picks={picks}
+                onToggle={(pick) => setPicks((held) => togglePick(held, pick))}
+              />
+            ))}
+          </ul>
+        )}
+        {queue.data !== undefined && queue.data.meta.totalPages > 1 && (
+          <Pagination meta={queue.data.meta} onPageChange={setPage} />
+        )}
+      </div>
     </AdministrationDialogFrame>
   );
 };

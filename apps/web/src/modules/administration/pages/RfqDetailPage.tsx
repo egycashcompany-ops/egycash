@@ -37,6 +37,7 @@ import { Button } from '../../../shared/ui/Button';
 import { Card, CardBody, CardHeader } from '../../../shared/ui/Card';
 import { EditIcon, PrinterIcon } from '../../../shared/ui/icons';
 import { toast } from '../../../shared/ui/toast/toast-store';
+import { ApiError } from '../../../shared/lib/api-client';
 import {
   formatBusinessDateTime,
   formatDateTime,
@@ -245,12 +246,16 @@ const InvitedSuppliers = ({
   );
 };
 
+/** Whether the server refused the read, as against one that failed. */
+const readRefused = (error: unknown): boolean =>
+  error instanceof ApiError && (error.status === 403 || error.status === 404);
+
 /** One RFQ's record, mounted for one id: neither its dialogs nor its print outlive it. */
 const RfqRecord = ({ id }: { id: string }): JSX.Element => {
   const t = useT();
   const navigate = useNavigate();
   const locale = useAppSelector((state): Locale => state.locale.locale);
-  const { data: rfq, isPending, isError, error, refetch } = useRfq(id);
+  const { data: rfq, isPending, error, refetch } = useRfq(id);
   const [open, setOpen] = useState<OpenAct>(null);
   const createdBy = nameOf(useDirectoryProfile(rfq?.createdByUserId ?? null).data);
   const issuedBy = nameOf(useDirectoryProfile(rfq?.issuedByUserId ?? null).data);
@@ -264,7 +269,10 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
       </PageContainer>
     );
   }
-  if (isError || rfq === undefined) {
+  // A re-read that fails keeps the record it holds, and a dialog open on it with what was typed: it
+  // asks by itself when the response time comes and on every signal. One that is refused says the RFQ
+  // is out of the reader's reach now, and takes the record away.
+  if (rfq === undefined || readRefused(error)) {
     return (
       <PageContainer>
         <ErrorState error={error} onRetry={() => void refetch()} />
@@ -416,7 +424,7 @@ const RfqRecord = ({ id }: { id: string }): JSX.Element => {
                     value={formatDateTime(rfq.cancelledAt, locale)}
                   />
                   <Fact label={t(`${P}.fields.cancelledBy`)} value={cancelledBy} auto />
-                  {/* A draft ends with no reason (P3 plan §7.7). */}
+                  {/* A draft ends with no reason (P3 plan §7.1). */}
                   {rfq.cancelReason !== null && (
                     <Fact
                       label={t(`${P}.fields.cancelReason`)}

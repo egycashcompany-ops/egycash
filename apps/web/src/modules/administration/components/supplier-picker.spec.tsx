@@ -2,7 +2,7 @@
 // proven against what it renders: open to exactly the key the supplier list takes, and a sentence —
 // never a 403 — to anyone else; the active suppliers only, narrowed by a category where the reader
 // may read the categories; a supplier already on the list marked; its code whole, left to right; and
-// a pick handing the caller what its list holds.
+// a pick handing the caller what its list holds, then the focus back to the box.
 //
 // The suite runs in node with no DOM, so nothing can be typed: React's `useState` is replaced by one
 // that starts an empty string as `state.typed`, as the item picker's own spec does. The category is
@@ -110,6 +110,17 @@ describe('the supplier box', () => {
   it('hands the caller the id, the code and the name, and keeps no pick of its own', () => {
     expect(SOURCE).toContain('onPick({ supplierId, code: supplier.code, name: supplier.name });');
     expect(SOURCE).toMatch(/value=""\s+valueLabel=""/u);
+  });
+
+  it('takes the focus back after a pick, whose row goes with the results', () => {
+    expect(SOURCE).toMatch(
+      /onPick\(\{[^}]*\}\);\s+rootRef\.current\?\.querySelector<HTMLInputElement>\('input\[type="search"\]'\)\?\.focus\(\);/u,
+    );
+    expect(SOURCE).toMatch(/<div\s+ref=\{rootRef\}/u);
+    // The one search box under it.
+    expect(drawn([VIEW, 'administrationItem.view']).match(/<input type="search"/gu)).toHaveLength(
+      1,
+    );
   });
 
   it('sends nothing on Enter in its search box, inside the RFQ’s form', () => {

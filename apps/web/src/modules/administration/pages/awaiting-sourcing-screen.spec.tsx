@@ -1,9 +1,9 @@
-// What is still to be bought «بانتظار الشراء», proven against what it renders (P3 plan §4.6, §9.4): the
+// What is still to be bought «بانتظار الشراء», proven against what it renders (P3 plan §7.7, §9.4): the
 // module's board frame; one row per line under a line that names its request, in the server's order,
 // with no filter, sort or search; what is left to buy and the RFQs that cite it; ticks for whoever
 // may create an RFQ, and why a create is held back — another branch chosen in the top bar, said
 // before anything is ticked, or too many lines; and what a create says once it lands, is refused,
-// or answers a reader who may not read it.
+// meets no answer, or answers a reader who may not read it.
 //
 // The suite runs in node with no DOM, so nothing can be ticked: for the ticked states React's
 // `useState` is replaced by one that starts the selection's empty set as `state.ticked`.
@@ -18,10 +18,12 @@ import {
   type Locale,
 } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
-import { ApiError, setActiveBranch } from '../../../shared/lib/api-client';
+import { ApiError, setActiveBranch, unansweredAs } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { isolatedLabel } from '../components/PurchaseRequestAttachments';
 import { awaitingSourcingKey } from '../api/administration-keys';
+import { createRfq } from '../api/rfqs-api';
 import { addQueueLines } from '../lib/rfq-form';
 import { queueLine, queueRequest, rfqDraft } from '../rfq-fixtures';
 import { ar, headings, pageOf, renderScreen, rowOf, text } from '../screen-fixtures';
@@ -263,9 +265,11 @@ describe('what a create says', () => {
       translate(locale, key, params);
   const success = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
   const error = vi.spyOn(toast, 'error').mockImplementation(() => 'toast');
+  const warning = vi.spyOn(toast, 'warning').mockImplementation(() => 'toast');
   beforeEach(() => {
     success.mockClear();
     error.mockClear();
+    warning.mockClear();
   });
 
   it('opens the draft in its editor for whoever may edit it, else its record', () => {
@@ -279,6 +283,33 @@ describe('what a create says', () => {
     expect(sayCreated(undefined, true, t('ar'))).toBeNull();
     expect(success).toHaveBeenCalledWith(ar(`${Q}.created`), ar(`${Q}.createdUnread`));
     expect(SOURCE).toContain('if (path !== null) navigate(path);');
+  });
+
+  it('never calls a create whose answer was lost «not created»: it may have been', async () => {
+    const met = async (onLine: boolean): Promise<unknown> => {
+      vi.stubGlobal('navigator', { onLine });
+      vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+      try {
+        return await createRfq({ lines: [] }).catch((failure: unknown) => failure);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    };
+    const lost = await met(true);
+    expect(unansweredAs(lost)).toBe('outcomeUnknown');
+    for (const locale of ['ar', 'en'] as const) {
+      sayCreateRefused(lost, [], locale, t(locale));
+      expect(warning).toHaveBeenLastCalledWith(
+        translate(locale, `${Q}.createUnanswered`),
+        errorMessage(lost, locale),
+      );
+    }
+    expect(error).not.toHaveBeenCalled();
+    // One that never left made nothing, and says so.
+    const kept = await met(false);
+    sayCreateRefused(kept, [], 'ar', t('ar'));
+    expect(error).toHaveBeenLastCalledWith(ar(`${Q}.createFailed`), errorMessage(kept, 'ar'));
+    expect(warning).toHaveBeenCalledTimes(2);
   });
 
   it('names a refused line by its item, whose number the reader never saw, and keeps the ticks', () => {

@@ -13,10 +13,12 @@
 //
 // THE RESPONSE TIME IS TYPED ON CAIRO'S CLOCK, whatever clock the browser keeps. A half-typed box
 // reads as an empty one, which would clear the stored time in silence, so the box itself is asked
-// before a save. A time already past is advice: a draft may keep it, and only the issue refuses it.
+// before a save, and its words go once it is whole or empty. A time already past is advice: a draft
+// may keep it, and only the issue refuses it.
 //
 // WHAT IT SENDS: what changed, the lines and the suppliers whole once any of them did, and the
-// version. The answer is not read: it may be a 204 with no body.
+// version. An answer with no body (204) says the RFQ is now out of the reader's reach: the save is
+// told with that, and the reader goes to the department's home, since the record would be refused.
 //
 // WHO MAY EDIT: the record's `availableActions` says. Where `edit` is not listed enabled — issued
 // meanwhile, or out of the reader's reach — no form is drawn, and the page says why.
@@ -36,10 +38,10 @@ import { MissingFieldsBanner, useRequiredFields } from '../../../shared/ui/requi
 import { EmptyState } from '../../../shared/ui/states/EmptyState';
 import { ErrorState } from '../../../shared/ui/states/ErrorState';
 import { LoadingState } from '../../../shared/ui/states/LoadingState';
-import { toast } from '../../../shared/ui/toast/toast-store';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { useRereadRfq, useRfq, useUpdateRfq } from '../api/rfqs-queries';
 import { isolatedLabel } from '../components/PurchaseRequestAttachments';
+import { sayRfqOutcome } from '../components/RfqActionDialogs';
 import { SourcingLinesDialog } from '../components/SourcingLinesDialog';
 import { SupplierPicker, type PickedSupplier } from '../components/SupplierPicker';
 import { qtyOk } from '../lib/purchase-request-form';
@@ -50,17 +52,22 @@ import {
   RFQ_NOTES_MAX,
   RFQ_SUBJECT_MAX,
   addQueueLines,
+  dueHalfTyped,
   isPast,
   lineTotal,
   overStillToBuy,
   rebaseRfqAfterStale,
-  responseDueOk,
   rfqChanges,
   rfqFormFrom,
   rfqPlaceOnForm,
   sentRfq,
   sourceCount,
+  withNotes,
+  withQty,
+  withSupplier,
+  withoutLine,
   withoutSource,
+  withoutSupplier,
   type QueuePick,
   type RfqForm,
   type RfqLineForm,
@@ -103,6 +110,9 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
   const added = useRef(0);
   const alertRef = useRef<HTMLDivElement | null>(null);
   const dueRef = useRef<HTMLInputElement | null>(null);
+  const fullRef = useRef<HTMLParagraphElement | null>(null);
+  /** The last pick filled the list of the invited, which takes the picker's box away. */
+  const filled = useRef(false);
   const update = useUpdateRfq();
   const reread = useRereadRfq();
 
@@ -114,24 +124,18 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
     if (failure !== null) alertRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [failure]);
 
+  // The pick that fills the list takes the box it was made in away: the sentence that says so, in
+  // the box's place, takes the focus, which would otherwise fall to the page's top.
+  const suppliersFull = form.suppliers.length >= MAX_SUPPLIERS;
+  useEffect(() => {
+    if (suppliersFull && filled.current) fullRef.current?.focus();
+    filled.current = false;
+  }, [suppliersFull]);
+
   const set = <K extends keyof RfqForm>(key: K, value: RfqForm[K]): void =>
     setForm((prev) => ({ ...prev, [key]: value }));
-  const setLine = (key: string, change: (line: RfqLineForm) => RfqLineForm): void =>
-    setForm((prev) => ({
-      ...prev,
-      lines: prev.lines.map((line) => (line.key === key ? change(line) : line)),
-    }));
-  const setQty = (key: string, prLineId: string, qty: string): void =>
-    setLine(key, (line) => ({
-      ...line,
-      sources: line.sources.map((source) =>
-        source.prLineId === prLineId ? { ...source, qty } : source,
-      ),
-    }));
-  const removeLine = (key: string): void =>
-    setForm((prev) => ({ ...prev, lines: prev.lines.filter((line) => line.key !== key) }));
-  const removeSource = (key: string, prLineId: string): void =>
-    setForm((prev) => ({ ...prev, lines: withoutSource(prev.lines, key, prLineId) }));
+  const setLines = (change: (lines: readonly RfqLineForm[]) => RfqLineForm[]): void =>
+    setForm((prev) => ({ ...prev, lines: change(prev.lines) }));
   const addPicks = (picks: readonly QueuePick[]): void =>
     set(
       'lines',
@@ -140,18 +144,15 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
         return `new-${added.current}`;
       }),
     );
-  const invite = (supplier: PickedSupplier): void =>
-    setForm((prev) =>
-      prev.suppliers.length >= MAX_SUPPLIERS ||
-      prev.suppliers.some((one) => one.supplierId === supplier.supplierId)
-        ? prev
-        : { ...prev, suppliers: [...prev.suppliers, supplier] },
-    );
-  const uninvite = (supplierId: string): void =>
-    setForm((prev) => ({
-      ...prev,
-      suppliers: prev.suppliers.filter((supplier) => supplier.supplierId !== supplierId),
-    }));
+  const invite = (supplier: PickedSupplier): void => {
+    const suppliers = withSupplier(form.suppliers, supplier);
+    filled.current = suppliers.length >= MAX_SUPPLIERS;
+    set('suppliers', suppliers);
+  };
+
+  const clearHalfTyped = (box: HTMLInputElement): void => {
+    if (!dueHalfTyped(box)) setHalfTyped(false);
+  };
 
   const sourceNumber = (source: RfqSourceForm): string => source.purchaseRequestNumber ?? '—';
   const sourceLabel = (key: 'sourceQty' | 'removeSource', n: string, source: RfqSourceForm) =>
@@ -220,21 +221,22 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
 
   const save = async (): Promise<void> => {
     // The box reads '' while any part of it is blank, with no change to hear of: it is asked itself.
-    if (dueRef.current?.validity.badInput === true || !responseDueOk(form.responseDueAt)) {
+    if (dueRef.current !== null && dueHalfTyped(dueRef.current)) {
       setHalfTyped(true);
-      dueRef.current?.focus();
+      dueRef.current.focus();
       return;
     }
+    setHalfTyped(false);
     setFailure(null);
     setRereadFailed(false);
     setSent(sentRfq(form));
     try {
-      await update.mutateAsync({
+      const answered = await update.mutateAsync({
         id: base.id,
         body: { ...rfqChanges(form, base), version: base.version },
       });
-      toast.success(t(`${P}.updated`));
-      navigate(recordPath);
+      sayRfqOutcome(t, t(`${P}.updated`), answered);
+      navigate(answered === undefined ? '/administration' : recordPath);
     } catch (error) {
       // The stale sentence is said once the re-read has answered, rebased or not.
       if (isStaleRefusal(error)) await rebase(base, form);
@@ -291,7 +293,10 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
             dir="ltr"
             aria-label={sourceLabel('sourceQty', n, source)}
             value={source.qty}
-            onChange={(e) => setQty(line.key, source.prLineId, e.target.value)}
+            onChange={(e) => {
+              const qty = e.target.value;
+              setLines((lines) => withQty(lines, line.key, source.prLineId, qty));
+            }}
           />
         </Field>
         <Button
@@ -300,7 +305,7 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
           className="shrink-0"
           aria-label={sourceLabel('removeSource', n, source)}
           title={sourceLabel('removeSource', n, source)}
-          onClick={() => removeSource(line.key, source.prLineId)}
+          onClick={() => setLines((lines) => withoutSource(lines, line.key, source.prLineId))}
         >
           <TrashIcon className="h-4 w-4" />
         </Button>
@@ -329,7 +334,7 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
               variant="ghost"
               aria-label={t(`${REQUEST}.editor.removeLine`, { n })}
               title={t(`${REQUEST}.editor.removeLine`, { n })}
-              onClick={() => removeLine(line.key)}
+              onClick={() => setLines((lines) => withoutLine(lines, line.key))}
             >
               <TrashIcon className="h-4 w-4" />
             </Button>
@@ -364,7 +369,10 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
             aria-label={t(`${REQUEST}.editor.lineNotes`, { n })}
             maxLength={RFQ_NOTES_MAX}
             value={line.notes}
-            onChange={(e) => setLine(line.key, (held) => ({ ...held, notes: e.target.value }))}
+            onChange={(e) => {
+              const notes = e.target.value;
+              setLines((lines) => withNotes(lines, line.key, notes));
+            }}
           />
         </Field>
       </li>
@@ -439,6 +447,10 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
                   setHalfTyped(false);
                   set('responseDueAt', e.target.value);
                 }}
+                // Emptying a half-typed box changes no value, so no change is heard of either: its
+                // words go once the box itself says it is no longer half typed.
+                onKeyUp={(e) => clearHalfTyped(e.currentTarget)}
+                onBlur={(e) => clearHalfTyped(e.currentTarget)}
               />
             </Field>
             <Field label={t(`${P}.fields.notes`)} htmlFor="rfq-notes">
@@ -515,7 +527,9 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
                       </span>
                       <button
                         type="button"
-                        onClick={() => uninvite(supplier.supplierId)}
+                        onClick={() =>
+                          set('suppliers', withoutSupplier(form.suppliers, supplier.supplierId))
+                        }
                         aria-label={`${t('common.remove')} — ${name}`}
                         title={t('common.remove')}
                         className="rounded-md p-1 text-brand-700 hover:bg-brand-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 dark:text-brand-300 dark:hover:bg-brand-900/60"
@@ -532,8 +546,12 @@ const EditorForm = ({ opened }: { opened: AdministrationRfqDetailDto }): JSX.Ele
                 {word}
               </p>
             ))}
-            {form.suppliers.length >= MAX_SUPPLIERS ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+            {suppliersFull ? (
+              <p
+                ref={fullRef}
+                tabIndex={-1}
+                className="text-sm text-slate-500 focus:outline-none dark:text-slate-400"
+              >
                 {t(`${P}.suppliers.full`)}
               </p>
             ) : (

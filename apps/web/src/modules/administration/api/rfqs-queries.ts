@@ -1,4 +1,4 @@
-// TanStack Query hooks for the requests for quotation (ADR-013; P3 plan §7.8, §9.5). Every write —
+// TanStack Query hooks for the requests for quotation (ADR-013; P3 plan §9.4, §10). Every write —
 // a draft created or saved, an issue, the bidding's close, a cancel — re-reads the `rfqs` subtree,
 // the register and the record alike, and the `purchaseRequests` subtree with it: what awaits
 // sourcing shows which RFQs cite a line and what is left of it, and both move with the RFQ. The
@@ -8,12 +8,15 @@
 // A refusal re-reads them only where it means the page behind is out of date, and which codes mean
 // that differs by write (`rereadOn` replaces the default of `useAdministrationWrite`):
 //   • a create holds no version; a line no longer sourceable, a quantity over what is left or a
-//     retired item says the queue it was picked from has moved;
+//     retired item says the queue it was picked from has moved. One that left and met no answer may
+//     have saved its draft (ADR-044 decision 2), so it re-reads them too: the queue then shows the
+//     draft beside its lines, before anyone makes a second;
 //   • an edit's stale version (409 `STALE_DOCUMENT`) says the record has;
 //   • an act's says so too, and so does a status that no longer allows it (422
 //     `ADMINISTRATION_INVALID_TRANSITION`) — a race lost to another act on the same RFQ.
 import {
   isCancelledError,
+  useMutation,
   useQuery,
   useQueryClient,
   type QueryClient,
@@ -27,8 +30,9 @@ import {
   type IssueAdministrationRfq,
   type UpdateAdministrationRfq,
 } from '@ecms/contracts';
+import { unansweredAs } from '../../../shared/lib/api-client';
 import { administrationKeys, rfqKey, rfqListKey } from './administration-keys';
-import { useAdministrationWrite } from './catalog-queries';
+import { useAdministrationWrite, writeCallbacks } from './catalog-queries';
 import { type AdministrationListParams } from './catalog-api';
 import { dueCameUnread, dueRecheckDelay } from '../lib/rfq-view';
 import * as api from './rfqs-api';
@@ -78,7 +82,7 @@ export const useRereadRfq = (): ((id: string) => Promise<AdministrationRfqDetail
 export const RFQ_SUBTREES = [administrationKeys.rfqs, administrationKeys.purchaseRequests] as const;
 
 /** The refusals of a create that mean the queue it was picked from has moved. */
-export const RFQ_CREATE_REREADS = [
+const RFQ_CREATE_REREADS = [
   ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
   ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE,
 ] as const;
@@ -89,12 +93,25 @@ export const RFQ_ACT_REREADS = [
   ErrorCodes.ADMINISTRATION_INVALID_TRANSITION,
 ] as const;
 
-export const useCreateRfq = () =>
-  useAdministrationWrite(
-    (body: CreateAdministrationRfq) => api.createRfq(body),
-    RFQ_SUBTREES,
-    RFQ_CREATE_REREADS,
-  );
+/** What a create does once it is answered; one whose answer was lost re-reads as a saved one does. */
+export const createRfqCallbacks = (qc: QueryClient): ReturnType<typeof writeCallbacks> => {
+  const { onSuccess, onError } = writeCallbacks(qc, RFQ_SUBTREES, RFQ_CREATE_REREADS);
+  return {
+    onSuccess,
+    onError: (error) => {
+      if (unansweredAs(error) === 'outcomeUnknown') onSuccess();
+      else onError(error);
+    },
+  };
+};
+
+export const useCreateRfq = () => {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateAdministrationRfq) => api.createRfq(body),
+    ...createRfqCallbacks(qc),
+  });
+};
 
 export const useUpdateRfq = () =>
   useAdministrationWrite(

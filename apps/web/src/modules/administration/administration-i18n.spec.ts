@@ -172,6 +172,7 @@ describe('a toast’s title is read whole on a phone', () => {
       'created',
       'updated',
       'createFailed',
+      'createUnanswered',
       'outcomes.issued',
       'outcomes.biddingClosed',
       'outcomes.cancelled',

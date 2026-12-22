@@ -1,13 +1,15 @@
 // An RFQ draft's editor state and the bodies it sends (P3 plan §4.2, §9.2, §9.4): the lines picked
 // from the queue join a line of the same item and notes or open one; a create sends the lines alone
 // and an edit what changed, never a line's id; the response time is Cairo's whatever clock the
-// browser keeps; a stale save keeps the reader's own changes over the other save; and a refusal's
-// place is looked for in what was sent.
+// browser keeps; a stale save keeps the reader's own changes over the other save's, and where both
+// changed one list neither undoes the other; a press changes the one line, source or supplier it is
+// on; and a refusal's place is looked for in what was sent.
 import { describe, expect, it } from 'vitest';
 import {
   CreateAdministrationRfqSchema,
   UpdateAdministrationRfqSchema,
   type AdministrationRfqDetailDto,
+  type AdministrationRfqLineDto,
 } from '@ecms/contracts';
 import {
   queueLine,
@@ -18,10 +20,12 @@ import {
   rfqSupplier,
 } from '../rfq-fixtures';
 import {
+  MAX_SUPPLIERS,
   addQueueLines,
   cairoBoxInstant,
   cairoBoxText,
   citesLine,
+  dueHalfTyped,
   isPast,
   lineTotal,
   overStillToBuy,
@@ -33,9 +37,16 @@ import {
   rfqPlaceOnForm,
   sentRfq,
   sourceCount,
+  withNotes,
+  withQty,
+  withSupplier,
+  withoutLine,
   withoutSource,
+  withoutSupplier,
   type QueuePick,
   type RfqForm,
+  type RfqLineForm,
+  type RfqSupplierForm,
 } from './rfq-form';
 
 const REQUEST_2 = '6500000000000000000000c2';
@@ -154,12 +165,70 @@ describe('lines picked from the queue', () => {
     expect(overStillToBuy({ ...source, qty: '5' })).toBe(true);
     expect(overStillToBuy({ ...source, qty: '5', stillToBuy: null })).toBe(false);
   });
+});
+
+describe('what a press changes', () => {
+  const lines = (): RfqLineForm[] =>
+    addQueueLines(
+      [],
+      [
+        pick({ notes: 'مقاس A4' }),
+        pick({ lineId: LINE_3, notes: 'مقاس A4', sourceableQty: 4 }, { id: REQUEST_2 }),
+        pick({ lineId: LINE_4, itemId: 'b9' }, { id: REQUEST_2 }),
+      ],
+      keys(),
+    );
+  const supplier = (n: number): RfqSupplierForm => ({
+    supplierId: `e-${String(n)}`,
+    code: `SUP-${String(n)}`,
+    name: { ar: `المورد ${String(n)}`, en: `Supplier ${String(n)}` },
+  });
+  const invited = (count: number): RfqSupplierForm[] =>
+    Array.from({ length: count }, (_, n) => supplier(n));
+
+  it('is one source’s quantity, as it was typed', () => {
+    const typed = withQty(lines(), 'new-1', LINE_3, '3');
+    expect(typed.flatMap((line) => line.sources.map((source) => source.qty))).toEqual([
+      '10',
+      '3',
+      '10',
+    ]);
+    // Of the line it is on: the same id under another line's key is not its own.
+    expect(withQty(lines(), 'new-2', LINE_3, '3')).toEqual(lines());
+  });
+
+  it('is one line’s notes, as they were typed', () => {
+    const typed = withNotes(lines(), 'new-2', ' أزرق ');
+    expect(typed.map((line) => line.notes)).toEqual(['مقاس A4', ' أزرق ']);
+  });
+
+  it('drops a line with its sources, and no other', () => {
+    expect(withoutLine(lines(), 'new-1').map((line) => line.key)).toEqual(['new-2']);
+    expect(withoutLine(lines(), 'new-2').map((line) => line.key)).toEqual(['new-1']);
+  });
 
   it('drops a source, and its line with the last of them', () => {
-    const lines = addQueueLines([], [pick(), pick({ lineId: LINE_3 }, { id: REQUEST_2 })], keys());
-    const one = withoutSource(lines, 'new-1', LINE_3);
+    const two = addQueueLines([], [pick(), pick({ lineId: LINE_3 }, { id: REQUEST_2 })], keys());
+    const one = withoutSource(two, 'new-1', LINE_3);
     expect(one[0]?.sources.map((source) => source.prLineId)).toEqual(['6500000000000000000000a1']);
     expect(withoutSource(one, 'new-1', '6500000000000000000000a1')).toEqual([]);
+  });
+
+  it('invites a supplier last, once, and twenty at most', () => {
+    expect(withSupplier(invited(2), supplier(7)).map((one) => one.supplierId)).toEqual([
+      'e-0',
+      'e-1',
+      'e-7',
+    ]);
+    // The save would be refused whole for either, and the box draws an invited one as pressable.
+    expect(withSupplier(invited(2), supplier(1))).toEqual(invited(2));
+    expect(MAX_SUPPLIERS).toBe(20);
+    expect(withSupplier(invited(19), supplier(19))).toHaveLength(20);
+    expect(withSupplier(invited(20), supplier(20))).toEqual(invited(20));
+  });
+
+  it('drops one supplier, and no other', () => {
+    expect(withoutSupplier(invited(3), 'e-1').map((one) => one.supplierId)).toEqual(['e-0', 'e-2']);
   });
 });
 
@@ -300,6 +369,15 @@ describe('the response time, on Cairo’s clock', () => {
     }
   });
 
+  it('knows a half-typed box, which reads as an empty one, by its own validity', () => {
+    const box = (value: string, badInput: boolean) => ({ value, validity: { badInput } });
+    expect(dueHalfTyped(box('', true))).toBe(true);
+    expect(dueHalfTyped(box('', false))).toBe(false);
+    expect(dueHalfTyped(box('2026-12-20T12:15', false))).toBe(false);
+    // A year the box takes and no date of ours has.
+    expect(dueHalfTyped(box('+12026-12-20T12:15', false))).toBe(true);
+  });
+
   it('knows a time already past, and advises on nothing else', () => {
     const at = Date.parse('2026-12-20T10:15:00.000Z');
     expect(isPast('2026-12-20T12:15', at)).toBe(true);
@@ -328,15 +406,27 @@ describe('a stale save', () => {
     expect(rfqChanges(rebased.form, rebased.base)).toEqual({ subject: 'كتبته أنا' });
   });
 
-  it('keeps the reader’s lines when they changed, and the other save’s when they did not', () => {
+  it('takes a list one side alone changed as that side left it', () => {
     const others = rfqDraft({
       version: 4,
       lines: [rfqLine({ qty: 2, sources: [rfqSource({ qty: 2 })] })],
     });
     const untouched = rebaseRfqAfterStale(base, rfqFormFrom(base), others);
-    expect(untouched.form.lines).toHaveLength(1);
-    const mine = { ...rfqFormFrom(base), lines: rfqFormFrom(base).lines.slice(1) };
-    expect(rebaseRfqAfterStale(base, mine, others).form.lines).toEqual(mine.lines);
+    expect(untouched.form.lines).toEqual(rfqFormFrom(others).lines);
+    // The other save left the lines alone: the reader's stand, even where two now read alike.
+    const picked = addQueueLines(
+      rfqFormFrom(base).lines,
+      [pick({ lineId: LINE_3, notes: 'مقاس A4' }, { id: REQUEST_2 })],
+      keys(),
+    );
+    const mine = withNotes(picked, picked[0]?.key ?? '', 'مقاس A4').filter((_, at) => at !== 1);
+    expect(mine.map((line) => [line.itemId, line.notes])).toEqual([
+      ['6500000000000000000000b1', 'مقاس A4'],
+      ['6500000000000000000000b1', 'مقاس A4'],
+    ]);
+    expect(
+      rebaseRfqAfterStale(base, { ...rfqFormFrom(base), lines: mine }, fresh).form.lines,
+    ).toEqual(mine);
   });
 
   it('counts a line removed and picked again as no change, so the other save’s stands', () => {
@@ -355,6 +445,152 @@ describe('a stale save', () => {
     expect(rebaseRfqAfterStale(base, { ...opened, lines: again }, others).form.lines).toEqual(
       rfqFormFrom(others).lines,
     );
+  });
+});
+
+describe('a stale save where both sides changed one list', () => {
+  const A1 = '6500000000000000000000a1';
+  const A2 = '6500000000000000000000a2';
+  const base = rfqDraft();
+  const opened = rfqFormFrom(base);
+  /** The RFQ as the other save left it: every line under a new id, as the server gives them. */
+  const saved = (...lines: Partial<AdministrationRfqLineDto>[]): AdministrationRfqDetailDto =>
+    rfqDraft({
+      version: 4,
+      lines: lines.map((line, index) => rfqLine({ ...line, lineId: `n${String(index + 1)}` })),
+    });
+  const paper = { sources: [rfqSource()] };
+  const pens = {
+    itemId: '6500000000000000000000b2',
+    sources: [rfqSource({ prLineId: A2, qty: 5 })],
+  };
+  const added = { itemId: 'b9', sources: [rfqSource({ prLineId: LINE_3, qty: 7 })] };
+  /** Each line as its note and its sources with their quantities. */
+  const drawn = (lines: readonly RfqLineForm[]): string[] =>
+    lines.map(
+      (line) =>
+        `${line.notes}|${line.sources.map((source) => `${source.prLineId}=${source.qty}`).join(',')}`,
+    );
+  const rebased = (lines: RfqLineForm[], others: AdministrationRfqDetailDto): RfqForm => {
+    const { form } = rebaseRfqAfterStale(base, { ...opened, lines }, others);
+    // Two lines under one key would be drawn, and changed, as one.
+    expect(new Set(form.lines.map((line) => line.key)).size).toBe(form.lines.length);
+    return form;
+  };
+
+  it('keeps the supplier each side invited, and drops the one each side took off', () => {
+    const three = rfqSupplier({ supplierId: 'e3', code: 'SUP-00003' });
+    const four = rfqSupplier({ supplierId: 'e4', code: 'SUP-00004' });
+    const five = rfqSupplier({ supplierId: 'e5', code: 'SUP-00005' });
+    const [first, second] = base.invitedSuppliers;
+    if (first === undefined || second === undefined) throw new Error('the draft invites two');
+    const before = rfqDraft({ invitedSuppliers: [first, second, three] });
+    // The other officer took the first off and invited the fourth.
+    const others = rfqDraft({ version: 4, invitedSuppliers: [second, three, four] });
+    // The reader took the second off, and invited the fourth too and a fifth.
+    const suppliers = [first, three, four, five];
+    const { form } = rebaseRfqAfterStale(before, { ...rfqFormFrom(before), suppliers }, others);
+    expect(form.suppliers.map((one) => one.supplierId)).toEqual(['e3', 'e4', 'e5']);
+    // One side's change alone: theirs, then the reader's.
+    const untouched = rebaseRfqAfterStale(before, rfqFormFrom(before), others);
+    expect(untouched.form.suppliers.map((one) => one.supplierId)).toEqual([
+      second.supplierId,
+      'e3',
+      'e4',
+    ]);
+    expect(
+      rebaseRfqAfterStale(before, { ...rfqFormFrom(before), suppliers }, before).form.suppliers,
+    ).toEqual(suppliers);
+  });
+
+  it('keeps a line the other save added beside the quantity the reader changed', () => {
+    const form = rebased(
+      withQty(opened.lines, opened.lines[0]?.key ?? '', A1, '3'),
+      saved(paper, pens, added),
+    );
+    expect(drawn(form.lines)).toEqual([`|${A1}=3`, `|${A2}=5`, `|${LINE_3}=7`]);
+    // The next save carries both, by what the RFQ now holds.
+    expect(rfqChanges(form, saved(paper, pens, added)).lines).toHaveLength(3);
+  });
+
+  it('takes the other save’s quantity on a source the reader did not change', () => {
+    const others = saved({ sources: [rfqSource({ qty: 8 })] }, pens);
+    const form = rebased(withQty(opened.lines, opened.lines[1]?.key ?? '', A2, '4'), others);
+    expect(drawn(form.lines)).toEqual([`|${A1}=8`, `|${A2}=4`]);
+    // The reader's where both changed one, an emptied box included.
+    const both = rebased(withQty(opened.lines, opened.lines[0]?.key ?? '', A1, ''), others);
+    expect(drawn(both.lines)).toEqual([`|${A1}=`, `|${A2}=5`]);
+  });
+
+  it('keeps the reader’s note on the sources they changed it for, and the other save’s elsewhere', () => {
+    const others = saved(
+      { sources: [rfqSource(), rfqSource({ prLineId: LINE_4, qty: 2 })] },
+      { ...pens, notes: 'أزرق' },
+    );
+    const form = rebased(withNotes(opened.lines, opened.lines[0]?.key ?? '', 'مقاس A4'), others);
+    // What the other save joined to that line was joined by its old note, and stays under it.
+    expect(drawn(form.lines)).toEqual([`مقاس A4|${A1}=10`, `|${LINE_4}=2`, `أزرق|${A2}=5`]);
+    const both = rebased(withNotes(opened.lines, opened.lines[1]?.key ?? '', 'أحمر'), others);
+    expect(drawn(both.lines)).toEqual([`|${A1}=10,${LINE_4}=2`, `أحمر|${A2}=5`]);
+  });
+
+  it('drops what either side took off, whatever the other had typed on it', () => {
+    const others = saved({ sources: [rfqSource({ qty: 8 })] }, added);
+    // The reader took the paper off and changed the pens, which the other save had taken off.
+    const mine = withoutLine(
+      withQty(opened.lines, opened.lines[1]?.key ?? '', A2, '4'),
+      opened.lines[0]?.key ?? '',
+    );
+    expect(drawn(rebased(mine, others).lines)).toEqual([`|${LINE_3}=7`]);
+  });
+
+  it('joins what the reader added to a line of the same item and note, else opens its line', () => {
+    const picked = addQueueLines(
+      opened.lines,
+      [
+        pick({ lineId: LINE_4, sourceableQty: 6 }, { id: REQUEST_2 }),
+        pick({ lineId: 'a5', itemId: 'b7', sourceableQty: 1 }, { id: REQUEST_2 }),
+      ],
+      keys(),
+    );
+    const form = rebased(picked, saved(paper, pens, added));
+    expect(drawn(form.lines)).toEqual([
+      `|${A1}=10,${LINE_4}=6`,
+      `|${A2}=5`,
+      `|${LINE_3}=7`,
+      '|a5=1',
+    ]);
+    // The other save gave the paper a note: the pick no longer matches it, and opens its own line.
+    const noted = rebased(picked, saved({ ...paper, notes: 'مقاس A3' }, pens));
+    expect(drawn(noted.lines)).toEqual([`مقاس A3|${A1}=10`, `|${A2}=5`, `|${LINE_4}=6`, '|a5=1']);
+  });
+
+  it('cites a line both sides added once, at the reader’s quantity', () => {
+    const picked = addQueueLines(
+      opened.lines,
+      [pick({ lineId: LINE_3, itemId: 'b9', sourceableQty: 9 })],
+      keys(),
+    );
+    expect(drawn(rebased(picked, saved(paper, pens, added)).lines)).toEqual([
+      `|${A1}=10`,
+      `|${A2}=5`,
+      `|${LINE_3}=9`,
+    ]);
+  });
+
+  it('leaves nothing to save when the save that moved it was the reader’s own, its answer lost', () => {
+    const mine = addQueueLines(
+      withNotes(
+        withQty(opened.lines, opened.lines[0]?.key ?? '', A1, '3'),
+        opened.lines[1]?.key ?? '',
+        'أزرق',
+      ),
+      [pick({ lineId: LINE_3, itemId: 'b9', sourceableQty: 7 })],
+      keys(),
+    );
+    const others = saved({ sources: [rfqSource({ qty: 3 })] }, { ...pens, notes: 'أزرق' }, added);
+    const { form } = rebaseRfqAfterStale(base, { ...opened, lines: mine }, others);
+    expect(rfqChanges(form, others)).toEqual({});
   });
 });
 

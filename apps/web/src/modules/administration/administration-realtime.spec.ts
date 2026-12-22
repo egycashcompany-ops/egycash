@@ -109,10 +109,13 @@ describe('the RFQ’s realtime row', () => {
       const at = RFQ_QUERIES.indexOf(`export const ${hook} = () =>`);
       return RFQ_QUERIES.slice(at, RFQ_QUERIES.indexOf(');\n', at));
     };
-    for (const hook of hooks) expect(bodyOf(hook), hook).toContain('RFQ_SUBTREES');
-    // Which refusals re-read them too: a create's say the queue moved, an act's say the RFQ did,
-    // and an edit's stale one is the default.
-    expect(bodyOf('useCreateRfq')).toContain('RFQ_CREATE_REREADS');
+    // Which refusals re-read them too: a create's say the queue moved, or that its answer was lost
+    // (`createRfqCallbacks`, run in administration-keys.spec.ts); an act's say the RFQ did; and an
+    // edit's stale one is the default.
+    expect(RFQ_QUERIES).toMatch(
+      /export const useCreateRfq = \(\) => \{[^}]*\.\.\.createRfqCallbacks\(qc\),\s+\}\);/u,
+    );
+    for (const hook of hooks.slice(1)) expect(bodyOf(hook), hook).toContain('RFQ_SUBTREES');
     expect(bodyOf('useUpdateRfq')).not.toContain('_REREADS');
     for (const hook of ['useIssueRfq', 'useCloseRfqBidding', 'useCancelRfq']) {
       expect(bodyOf(hook), hook).toContain('RFQ_ACT_REREADS');

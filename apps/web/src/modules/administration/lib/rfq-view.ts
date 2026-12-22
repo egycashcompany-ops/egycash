@@ -5,7 +5,7 @@
 //     `availableActions`, enabled or disabled with its reason. The only choice made here is which
 //     acts THESE screens can run: one the server lists and no screen has a dialog for — a
 //     quotation's, until the quotations come — draws no button, so the API may list it first.
-//   • A CANCEL ASKS ITS REASON BY THE STATUS (P3 plan §7.7): from the issue on. A purchase request
+//   • A CANCEL ASKS ITS REASON BY THE STATUS (P3 plan §7.1): from the issue on. A purchase request
 //     asks by its number, which is another rule (`cancelNeedsReason`).
 //   • A DRAFT IS FILED ON ITS CREATOR'S OWN BRANCH (OD-22 A), so the top bar's choice of another
 //     branch holds the create back, in words, before anything is picked. The web knows the

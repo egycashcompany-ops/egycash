@@ -1,4 +1,4 @@
-// What is still to be bought «بانتظار الشراء» (P3 plan §4.6, §9.4): every approved purchase-request
+// What is still to be bought «بانتظار الشراء» (P3 plan §7.7, §9.4): every approved purchase-request
 // line in the reader's reach with something left to buy, under its request, in the order the API
 // sends them — the oldest approval first. Written after the module's other work list
 // (`AwaitingDecisionPage`), in the board frame (OD-83 B): only the rows scroll.
@@ -39,7 +39,8 @@ import { Pagination } from '../../../shared/ui/Pagination';
 import { PlusIcon } from '../../../shared/ui/icons';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { useTableSelection } from '../../../shared/ui/useTableSelection';
-import { getActiveBranch } from '../../../shared/lib/api-client';
+import { ApiError, getActiveBranch, unansweredAs } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { formatNumber, localized } from '../../../shared/lib/format';
 import { usePurchaseRequestsAwaitingSourcing } from '../api/purchase-requests-queries';
 import { useCreateRfq } from '../api/rfqs-queries';
@@ -117,13 +118,21 @@ export const sayCreated = (
   return `/administration/rfqs/${made.id}${mayEdit ? '/edit' : ''}`;
 };
 
-/** Says why no draft was saved, each line by the item it is of. */
+/**
+ * Says why no draft was saved, each line by the item it is of. A create that left and met no answer
+ * may have saved one (ADR-044 decision 2): it is never called «not created», but warned of under a
+ * neutral title, and the queue read again shows the draft beside its lines if there is one.
+ */
 export const sayCreateRefused = (
   error: unknown,
   sent: readonly RfqLineForm[],
   locale: Locale,
   t: Translate,
 ): void => {
+  if (!(error instanceof ApiError) && unansweredAs(error) !== 'notSent') {
+    toast.warning(t(`${RFQ}.createUnanswered`), errorMessage(error, locale));
+    return;
+  }
   toast.error(
     t(`${RFQ}.createFailed`),
     rfqRefusalAlert(error, locale, t, {

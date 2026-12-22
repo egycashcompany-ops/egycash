@@ -1,18 +1,27 @@
 // An RFQ's act dialogs, proven against what they render (P3 plan §9.4): the issue saying to how many
 // it goes, the bidding's close, and the cancel, whose reason is asked by the status; each confirm in
-// the act's own words; a refusal said whole in the reader's words, a retired supplier by name; and a
-// 204 said as the outcome with what it means under it.
+// the act's own words; each press sent with the version of the record on the page; a refusal said
+// whole in the dialog, a retired supplier by name, a line by its item and a bad source by its request
+// too; and a 204 said as the outcome with what it means under it.
+//
+// The suite runs in node with no DOM, so nothing can be pressed: for a refused press React's
+// `useState` is replaced by one that starts the failure as `state.failure`, and the frame is watched,
+// so that its save can be run as the press would run it.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as ReactModule from 'react';
 import { ErrorCodes, type AdministrationRfqDetailDto } from '@ecms/contracts';
 import { translate } from '../../../platform/localization/i18n';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import { ar, renderScreen, text } from '../screen-fixtures';
-import { rfqDetail, rfqDraft } from '../rfq-fixtures';
+import { rfqDetail, rfqDraft, rfqLine, rfqSource } from '../rfq-fixtures';
+import * as rfqsApi from '../api/rfqs-api';
+import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { isolatedLabel } from './PurchaseRequestAttachments';
 import {
   CancelRfqDialog,
   CloseRfqBiddingDialog,
@@ -26,6 +35,31 @@ vi.mock('react-dom', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('react-dom');
   return { ...actual, createPortal: (node: unknown) => node };
 });
+const state = vi.hoisted(() => ({ failure: null as unknown, reason: '' }));
+vi.mock('react', async (importOriginal) => {
+  const actual = await importOriginal<typeof ReactModule>();
+  return {
+    ...actual,
+    useState: (initial: unknown) => {
+      if (initial === '') return actual.useState(state.reason);
+      // The dialog's own state is the first that starts at null, before the frame's.
+      if (initial !== null || state.failure === null) return actual.useState(initial);
+      const { failure } = state;
+      state.failure = null;
+      return actual.useState(failure);
+    },
+  };
+});
+vi.mock('./AdministrationDialogFrame', async (importOriginal) => {
+  const actual = await importOriginal<{ AdministrationDialogFrame: (props: never) => unknown }>();
+  return { ...actual, AdministrationDialogFrame: vi.fn(actual.AdministrationDialogFrame) };
+});
+vi.mock('../api/rfqs-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof rfqsApi>()),
+  issueRfq: vi.fn(),
+  closeRfqBidding: vi.fn(),
+  cancelRfq: vi.fn(),
+}));
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SOURCE = readFileSync(join(HERE, 'RfqActionDialogs.tsx'), 'utf8');
@@ -55,6 +89,15 @@ const refused = (code: string, details: { field: string; code: string }[]): ApiE
     422,
     details.map((detail) => ({ message: 'server english', ...detail })),
   );
+
+/** What the dialog's frame draws in its alert box, or null while there is none. */
+const alertBox = (html: string): string | null =>
+  /data-administration-refusal=""[^>]*>([\s\S]*?)<\/(?:p|div)>/u.exec(html)?.[1] ?? null;
+
+afterEach(() => {
+  state.failure = null;
+  state.reason = '';
+});
 
 describe('the issue', () => {
   it('says how many suppliers it goes to, and confirms in the act’s words', () => {
@@ -104,7 +147,75 @@ describe('the cancel', () => {
   });
 });
 
+describe('a press', () => {
+  const frame = vi.mocked(AdministrationDialogFrame);
+  const said = vi.spyOn(toast, 'success').mockImplementation(() => 'toast');
+  beforeEach(() => {
+    frame.mockClear();
+    said.mockClear();
+  });
+  /** The dialog drawn, and its save run as its confirm would run it. */
+  const pressed = async (Which: Dialog, rfq: AdministrationRfqDetailDto): Promise<void> => {
+    drawn(Which, rfq);
+    await frame.mock.lastCall?.[0].onSave();
+  };
+
+  it('sends the version of the record on the page, so one that moved is refused', async () => {
+    const issue = vi.mocked(rfqsApi.issueRfq).mockResolvedValue(undefined);
+    await pressed(IssueRfqDialog, rfqDraft({ version: 7 }));
+    expect(issue).toHaveBeenCalledWith('rfq-1', { version: 7 });
+    const close = vi.mocked(rfqsApi.closeRfqBidding).mockResolvedValue(undefined);
+    await pressed(CloseRfqBiddingDialog, rfqDetail({ version: 8 }));
+    expect(close).toHaveBeenCalledWith('rfq-1', { version: 8 });
+    const cancel = vi.mocked(rfqsApi.cancelRfq).mockResolvedValue(undefined);
+    await pressed(CancelRfqDialog, rfqDraft({ version: 9 }));
+    expect(cancel).toHaveBeenLastCalledWith('rfq-1', { version: 9 });
+    state.reason = '  أُلغي الاحتياج ';
+    await pressed(CancelRfqDialog, rfqDetail({ version: 10 }));
+    expect(cancel).toHaveBeenLastCalledWith('rfq-1', { version: 10, reason: 'أُلغي الاحتياج' });
+    expect(said.mock.calls.map(([title]) => title)).toEqual(
+      ['issued', 'biddingClosed', 'cancelled', 'cancelled'].map((key) =>
+        ar(`${P}.outcomes.${key}`),
+      ),
+    );
+  });
+
+  it('is held back on a cancel that needs a reason and has none, and on no other', () => {
+    const missing = (rfq: AdministrationRfqDetailDto): boolean => {
+      drawn(CancelRfqDialog, rfq);
+      const save = vi.fn(() => Promise.resolve());
+      frame.mock.lastCall?.[0].required.guard(save)();
+      return save.mock.calls.length === 0;
+    };
+    state.reason = '   ';
+    expect(missing(rfqDetail())).toBe(true);
+    expect(missing(rfqDraft())).toBe(false);
+    state.reason = 'أُلغي الاحتياج';
+    expect(missing(rfqDetail())).toBe(false);
+  });
+});
+
 describe('a refused press', () => {
+  it('is said in each dialog’s own alert box, and nothing is before it', () => {
+    const dialogs = [
+      [IssueRfqDialog, rfqDraft()],
+      [CloseRfqBiddingDialog, rfqDetail()],
+      [CancelRfqDialog, rfqDetail()],
+    ] as const;
+    for (const [Which, rfq] of dialogs) {
+      expect(alertBox(drawn(Which, rfq))).toBeNull();
+      state.failure = new ApiError(ErrorCodes.STALE_DOCUMENT, 'server english', 409);
+      expect(alertBox(drawn(Which, rfq))).toBe(ar(`${P}.refusals.stale`));
+    }
+    state.failure = refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [
+      { field: 'lines', code: 'noLines' },
+      { field: 'responseDueAt', code: 'missing' },
+    ]);
+    expect(alertBox(drawn(IssueRfqDialog, rfqDraft()))).toBe(
+      `${ar(`${P}.refusals.noLines`)} ${ar(`${P}.refusals.responseDueMissing`)}`,
+    );
+  });
+
   it('stays in the dialog: everything an issue lacks, in one alert', () => {
     const issue = refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [
       { field: 'subject', code: 'missing' },
@@ -124,6 +235,43 @@ describe('a refused press', () => {
     );
     expect(rfqAlert(retired, rfqDraft({ invitedSuppliers: [] }), 'ar', t)).toBe(
       errorMessage(retired, 'ar'),
+    );
+  });
+
+  it('names a line by its item, and a bad source by its request too: the record numbers no line', () => {
+    const rfq = rfqDraft({
+      lines: [
+        rfqLine(),
+        rfqLine({
+          lineId: 'd-2',
+          itemName: { ar: 'أقلام جاف', en: 'Ballpoint pens' },
+          sources: [
+            rfqSource(),
+            rfqSource({ prLineId: 'a-7', purchaseRequestNumber: 'PR-2026-000021' }),
+            rfqSource({ prLineId: 'a-8', purchaseRequestNumber: null }),
+          ],
+        }),
+      ],
+    });
+    const item = isolatedLabel('أقلام جاف');
+    const retired = refused(ErrorCodes.ADMINISTRATION_REFERENCE_INACTIVE, [
+      { field: 'lines.1.itemId', code: 'inactive' },
+    ]);
+    expect(rfqAlert(retired, rfq, 'ar', t)).toBe(
+      ar(`${P}.refusals.onItem`, { item, words: ar(`${P}.refusals.itemInactive`) }),
+    );
+    const words = ar(`${P}.refusals.notSourceable`);
+    const source = (at: number): ApiError =>
+      refused(ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED, [
+        { field: `lines.1.sources.${String(at)}`, code: 'notSourceable' },
+      ]);
+    expect(rfqAlert(source(1), rfq, 'ar', t)).toBe(
+      ar(`${P}.refusals.onSource`, { item, number: isolatedLabel('PR-2026-000021'), words }),
+    );
+    // A request that took no number, and a line the record no longer holds.
+    expect(rfqAlert(source(2), rfq, 'ar', t)).toBe(ar(`${P}.refusals.onItem`, { item, words }));
+    expect(rfqAlert(source(1), rfqDraft({ lines: [] }), 'ar', t)).toBe(
+      ar('administration.purchaseRequests.refusals.onLine', { n: '2', words }),
     );
   });
 

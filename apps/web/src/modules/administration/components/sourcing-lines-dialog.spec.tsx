@@ -2,7 +2,8 @@
 // (P3 plan §9.4): the queue asked only while the dialog is open and only for its readers; one card a
 // request; a line the form already cites ticked, disabled and marked; this RFQ left out of the RFQs
 // shown beside a line, and no link that would leave the editor; ticks kept over a page change, said
-// and cleared in one press; a hundred lines at most; and nothing ticked named, never a dead confirm.
+// and cleared in one press; each page opened at its top; a hundred lines at most; and nothing ticked
+// named, never a dead confirm.
 //
 // The suite runs in node with no DOM, so nothing can be ticked: for the ticked states React's
 // `useState` is replaced by one that starts the picks' empty list as `state.picks`.
@@ -209,6 +210,18 @@ describe('the ticks', () => {
     expect(SOURCE).toMatch(/if \(!open\) return;\s+setPage\(1\);\s+setPicks\(\[\]\);/u);
     state.picks = null;
     expect(render()).not.toContain(`>${ar('common.clear')}<`);
+  });
+
+  it('stand over a page that opens at its top, once its rows have come', () => {
+    // Its buttons stand below up to twenty-five requests, and the page left shows until they come.
+    expect(SOURCE).toContain('const shownPage = queue.data?.meta.page;');
+    expect(SOURCE).toMatch(
+      /topRef\.current\?\.scrollIntoView\?\.\(\{ block: 'start' \}\);\s+\}, \[shownPage\]\);/u,
+    );
+    // From the count down: one ticked on another page is said there.
+    const list = SOURCE.slice(SOURCE.indexOf('<div ref={topRef}'));
+    expect(list.indexOf('.picking.selected`')).toBeGreaterThan(-1);
+    expect(list.indexOf('.picking.selected`')).toBeLessThan(list.indexOf('<SourcingRequestCard'));
   });
 
   it('stop at a hundred lines over the whole RFQ, and say so', () => {

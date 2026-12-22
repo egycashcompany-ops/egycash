@@ -4804,7 +4804,13 @@ Repository-wide findings outside this module are listed for the owner in
     half-typed date and time is stopped before the save, since the browser reports it as empty and the save would clear
     the stored one in silence. A time already past is advice, as only the issue refuses it. A refusal stands beside
     the line, the quantity or the supplier it names, found by what was sent, so one moved since is still found and one
-    removed is said in the alert. A stale save lays the reader's changes over the RFQ as it now is.
+    removed is said in the alert. A draft is its branch's, so two buyers may hold one: a stale save merges the lines
+    source by source and the invited supplier by supplier, and each side's additions, changes and removals stay. A
+    source or a supplier the other save took off stays off, even where this reader had typed on it.
+  - *An answer that never came.* A create that met none may have saved its draft, so it is never titled "not created":
+    the page warns that the outcome is unknown and reads the queue again.
+  - *A read that fails over an open record* leaves the record, and the dialog on it with what was typed; one that is
+    refused takes both away. An editor's save answered 204 goes to the department's home.
   - *Lines from the queue inside the editor* open in a dialog with rows of its own, not the page's table, which has no
     disabled tick: a line the form already holds is ticked, disabled and marked «مدرج في طلب العروض هذا», judged on the
     form and not on the stored draft. Its ticks are kept from page to page, with their number above the list.
@@ -4833,8 +4839,10 @@ Repository-wide findings outside this module are listed for the owner in
     hundred lines. It changed three things: the register's search hint was cut in both languages; in the editor's
     dialog a long item name pressed the tick box and its mark ran into the next column; and on a phone the paper's
     headings broke inside a word in the tab. No other browser and no device was looked at.
-  - *Tests.* Twelve new specs, in §12.1. The web's specs render without a DOM, so what a press does is held by the pure
-    functions it calls and by pins on the source; the presses themselves were made in the browser, above.
+  - *Tests.* Twelve new specs, in §12.1. The web's specs render without a DOM. What a press changes is a pure function
+    of `lib/rfq-form.ts`, tested there. The save, the three acts' versions and refusals, and what the item dialog and
+    the supplier box hand back run through the drawn page, with the child component or the API watched. The wiring of
+    the other boxes and buttons is held by pins on the source, and was pressed in the browser, above.
   - *Teeth.* The specs were run with each of these rules taken out and seen to fail: a pick joined by item and notes,
     and skipped when cited; the bound of a hundred; the box's minutes; an emptied field cleared; a refusal placed by
     what was sent; the last source taking its line; the reason by status, and none sent for a draft; the branch, and its
@@ -4844,6 +4852,17 @@ Repository-wide findings outside this module are listed for the owner in
     suppliers; and, on the paper, the digits, the cancelled mark, the blanks and the refused tab. Three had nothing to
     hold them at first and gained it: the record's wiring to the response time, the active suppliers alone asked for,
     and a line removed and picked again counting as no change in a stale save.
+  - *After the review* (2026-12-22). A stale save had replaced whole lists, so the second buyer's lines or suppliers
+    undid the first's; it merges now. The issue's refusal named a line by a number the record never shows; it names the
+    item and the purchase request. The lost create, the failed re-read and the editor's 204 are as said above. The item
+    dialog opens each page at its top; the supplier box takes the focus back after a pick, and the sentence that says
+    the list is full takes it after the twentieth; and the words on a half-typed time go once the box is whole or empty.
+    The specs gained what nothing held: the three dialogs' refusals and versions, the editor's handlers, who closed the
+    bidding and who cancelled, and the paper's fixed words and page number. The slice's rules were then taken out one at
+    a time, the older ones too, until a spec failed for each; that gave a spec to the cancel's required reason, a save
+    over an empty quantity, a refused supplier found by what was sent, the day a cancelled paper carries, the words of
+    the unit's lock, and the re-read whose own read was dropped. Sections of the plan cited wrongly in comments are
+    corrected. The changed behaviour was looked at in Chromium again, in Arabic, at 1280 by 720 and 390 by 844.
   - *Pins that moved* (RK-17): §12.3's P3.W1 rows. The navigation goes from 173 to 174, since main had brought a row of
     HR's, and the module's rows from six to seven; the module's routes from eleven paths to fifteen, with a third
     editor guard; the client's routers from seven to eight; the home's untiled screens gain three; the lists of printed

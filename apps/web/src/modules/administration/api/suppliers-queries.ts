@@ -29,7 +29,7 @@ export const useAdministrationSuppliers = (params: AdministrationListParams, ena
   });
 
 /**
- * The supplier picker's search (ADR-019 rule 5; P3 plan §8.2): the active suppliers for what was
+ * The supplier picker's search (ADR-019 rule 5; P3 plan §9.4): the active suppliers for what was
  * typed, in the category chosen if one is, a page of eight, asked only once something is typed and
  * the reader may open the box. Keyed under `suppliers`, so the supplier topic's realtime row and
  * every supplier write refresh it.

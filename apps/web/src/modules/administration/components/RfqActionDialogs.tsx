@@ -7,7 +7,8 @@
 //
 // THE ISSUE CHECKS NOTHING HERE: the server names everything the draft still lacks at once, and the
 // dialog says it. It may refuse twice — first what is missing, then, once that is mended, an item or
-// a supplier retired since — so the dialog stays open each time.
+// a supplier retired since — so the dialog stays open each time. A line is named by its item, and a
+// bad source by its purchase request's number too: the record numbers no line.
 //
 // EVERY WRITE MAY ANSWER 204 with no body, to a caller who may act on RFQs and not read them. The
 // dialog then closes with the outcome said and, under it, that the RFQ is out of reach; nothing is
@@ -26,6 +27,7 @@ import { REASON_MAX } from '../lib/purchase-request-form';
 import { rfqNeedsReason } from '../lib/rfq-view';
 import { rfqRefusalAlert } from '../lib/refusals';
 import { AdministrationDialogFrame } from './AdministrationDialogFrame';
+import { isolatedLabel } from './PurchaseRequestAttachments';
 import { alertOf, useClosedWhenActGone } from './act-dialogs';
 
 const P = 'administration.rfqs';
@@ -39,10 +41,10 @@ interface RfqActDialogProps {
   rfq: AdministrationRfqDetailDto;
 }
 
-/** The alert's sentence for a refused press, or nothing: a supplier is named from the record. */
+/** The alert's sentence for a refused press, or nothing: what it names is read from the record. */
 export const rfqAlert = (
   failure: unknown,
-  rfq: Pick<AdministrationRfqDetailDto, 'invitedSuppliers'>,
+  rfq: Pick<AdministrationRfqDetailDto, 'invitedSuppliers' | 'lines'>,
   locale: Locale,
   t: Translate,
 ): string | null =>
@@ -51,6 +53,14 @@ export const rfqAlert = (
       supplierName: (index) => {
         const supplier = rfq.invitedSuppliers[index];
         return supplier === undefined ? undefined : localized(supplier.name, locale);
+      },
+      itemName: (index) => {
+        const line = rfq.lines[index];
+        return line === undefined ? undefined : isolatedLabel(localized(line.itemName, locale));
+      },
+      requestNumber: (index, source) => {
+        const number = rfq.lines[index]?.sources[source]?.purchaseRequestNumber ?? null;
+        return number === null ? undefined : isolatedLabel(number);
       },
     }),
   );
@@ -61,7 +71,7 @@ export const sayRfqOutcome = (t: Translate, outcome: string, answered: unknown):
   else toast.success(outcome);
 };
 
-// ── The issue (design §7.4) ─────────────────────────────────────────────────
+// ── The issue (P3 plan §4.2, §9.4) ──────────────────────────────────────────
 
 export const IssueRfqDialog = ({ open, onClose, rfq }: RfqActDialogProps): JSX.Element => {
   const t = useT();
@@ -151,7 +161,7 @@ export const CloseRfqBiddingDialog = ({ open, onClose, rfq }: RfqActDialogProps)
   );
 };
 
-// ── The cancel (P3 plan §7.7) ───────────────────────────────────────────────
+// ── The cancel (P3 plan §4.2, §7.1) ─────────────────────────────────────────
 
 export const CancelRfqDialog = ({ open, onClose, rfq }: RfqActDialogProps): JSX.Element => {
   const t = useT();

@@ -9,6 +9,7 @@ import {
   ADMINISTRATION_RFQ_PRINT_PROBLEMS,
   ADMINISTRATION_RFQ_SOURCE_PROBLEMS,
   ErrorCodes,
+  type Locale,
 } from '@ecms/contracts';
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
@@ -139,7 +140,7 @@ describe('a refusal lands on the box it names', () => {
     ).toEqual({ branchId: 'administration.refusals.branchOutOfReach' });
   });
 
-  it('an item’s unit that a purchase request line already names in it', () => {
+  it('an item’s unit that a purchase request or an RFQ already names in it', () => {
     expect(
       refusalFieldKeys(
         refused(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, [
@@ -147,6 +148,15 @@ describe('a refusal lands on the box it names', () => {
         ]),
       ),
     ).toEqual({ unitId: 'administration.refusals.unitLocked' });
+    // Beside the box and in the alert, in either language: both documents hold the unit (P3.W1).
+    const locked = new ApiError(ErrorCodes.ADMINISTRATION_ITEM_UNIT_LOCKED, 'x', 422);
+    const box = (locale: Locale): string => translate(locale, 'administration.refusals.unitLocked');
+    for (const words of [box('ar'), errorMessage(locked, 'ar')]) {
+      expect(words).toContain('طلب شراء أو في طلب عروض أسعار');
+    }
+    for (const words of [box('en'), errorMessage(locked, 'en')]) {
+      expect(words).toMatch(/a purchase request or a request for quotation/iu);
+    }
     // A lock the contracts do not name is left to the alert's sentence.
     expect(
       refusalFieldKeys(
@@ -573,6 +583,15 @@ describe('an RFQ’s refusal, worded where the screen can say it', () => {
     });
     expect(byItem).toBe(t(`${Q}.onItem`, { item: 'ورق تصوير', words: t(`${Q}.notSourceable`) }));
     expect(byItem).not.toContain('{{');
+    // With each source's request named too, the two are two again.
+    const bySource = rfqRefusalAlert(two, 'ar', t, {
+      itemName: () => 'ورق تصوير',
+      requestNumber: (line, source) => (line === 1 ? ['PR-1', 'PR-2', 'PR-3'][source] : undefined),
+    });
+    const said = (number: string): string =>
+      t(`${Q}.onSource`, { item: 'ورق تصوير', number, words: t(`${Q}.notSourceable`) });
+    expect(bySource).toBe(`${said('PR-1')} ${said('PR-3')}`);
+    expect(bySource).not.toContain('{{');
   });
 
   it('names a retired supplier, and falls back when nobody can say which', () => {

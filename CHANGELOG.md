@@ -332,7 +332,8 @@ its entry here in the same PR.
     bidding, cancel. A page left open offers the close by itself once the response time has come.
   - The editor takes the subject, the response time on Cairo's clock, notes, more lines from the
     purchase requests with a quantity for each, and up to twenty suppliers, found by code or name
-    and by what they supply.
+    and by what they supply. Two people may edit one draft: the second to save keeps what the first
+    changed in the lines and the suppliers, and is asked to check it before saving again.
   - Each invited supplier has a printed request of its own, on the department's letterhead: no
     price, «مسودة» on a draft, «ملغى» with its date on a cancelled one, and Latin digits.
   - A purchase request's cancel that is refused because a request for quotation holds it now shows

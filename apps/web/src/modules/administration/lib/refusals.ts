@@ -404,13 +404,14 @@ export const REQUEST_REFUSAL_KEYS: readonly string[] = [
   `${REQUEST}.onLine`,
 ];
 
-// ── An RFQ's refusals (P3 plan §4.4, §7.8; P3.W1) ───────────────────────────
+// ── An RFQ's refusals (P3 plan §4.4, §9.4; P3.W1) ───────────────────────────
 //
 // An RFQ's refusals name its lines, their sources and its suppliers by their index in the body sent
 // (`lines.<i>.sources.<j>.qty`, `supplierIds.<k>`), so whoever words one keeps what it sent. Three
 // screens word them: the queue, whose reader never saw the lines numbered and is told which ITEM is
-// meant; the editor, beside each box; and the record's dialogs, in their alert. A detail nobody words
-// here leaves the code's own sentence, which `FRIENDLY` holds for every code an RFQ act answers.
+// meant; the editor, beside each box; and the record's dialogs, in their alert, by the item too and
+// the purchase request a bad source is of, since the record does not number its lines. A detail nobody
+// words here leaves the code's own sentence, which `FRIENDLY` holds for every code an RFQ act answers.
 
 const RFQ = 'administration.rfqs.refusals';
 
@@ -560,19 +561,24 @@ export interface RfqRefusalOptions {
    * line's number says which one everywhere else.
    */
   itemName?: (line: number) => string | undefined;
+  /**
+   * The number of the purchase request a line's source is of, beside its item: a line may join
+   * several, and the reader has to know which one to take off.
+   */
+  requestNumber?: (line: number, source: number) => string | undefined;
 }
 
 /**
  * The alert's sentence for an RFQ's refusal: the details the screen shows beside no box, each
  * sentence once, in the order sent, else the code's own. A line's words say which line — by its
- * number, or by its item where the screen names items — and two bad sources of one line, which
- * would read alike, are said once.
+ * number, or by its item where the screen names items, with the request of a bad source where it
+ * names those too — and two bad sources of one line that would read alike are said once.
  */
 export const rfqRefusalAlert = (
   error: unknown,
   locale: Locale,
   t: Translate,
-  { shown = () => false, supplierName, itemName }: RfqRefusalOptions = {},
+  { shown = () => false, supplierName, itemName, requestNumber }: RfqRefusalOptions = {},
 ): string => {
   const alone = rfqRefusalWords(error).filter((word) => word.place === null || !shown(word.place));
   if (alone.length === 0) return errorMessage(error, locale);
@@ -583,9 +589,14 @@ export const rfqRefusalAlert = (
     }
     if (place?.line === undefined) return t(key);
     const item = itemName?.(place.line);
-    return item === undefined
-      ? t(`${REQUEST}.onLine`, { n: formatNumber(place.line + 1, locale), words: t(key) })
-      : t(`${RFQ}.onItem`, { item, words: t(key) });
+    if (item === undefined) {
+      return t(`${REQUEST}.onLine`, { n: formatNumber(place.line + 1, locale), words: t(key) });
+    }
+    const number =
+      place.source === undefined ? undefined : requestNumber?.(place.line, place.source);
+    return number === undefined
+      ? t(`${RFQ}.onItem`, { item, words: t(key) })
+      : t(`${RFQ}.onSource`, { item, number, words: t(key) });
   });
   return [...new Set(sentences)].join(' ');
 };
@@ -610,4 +621,5 @@ export const RFQ_REFUSAL_KEYS: readonly string[] = [
   `${RFQ}.paperNotAvailable`,
   `${RFQ}.notInvited`,
   `${RFQ}.onItem`,
+  `${RFQ}.onSource`,
 ];

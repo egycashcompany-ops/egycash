@@ -6,6 +6,7 @@
 // the supplier topic and the item-category topic (a supplier row names its categories),
 // `purchaseRequests` for the purchase-request topic (P2.W1), and `rfqs` for the RFQ topic and the
 // supplier topic (P3.2) — the RFQ topic reaches `purchaseRequests` too, for the queue's hints.
+// `procurementPolicy` is for the policy topic (P3.5).
 import { detailKey, featureKey, listKey } from '../../../shared/lib/query-keys';
 
 export const ADMINISTRATION_MODULE = 'administration';
@@ -20,6 +21,8 @@ export const administrationKeys = {
   warehouses: featureKey(ADMINISTRATION_MODULE, 'warehouses'),
   /** The supplier register and each supplier's record, its papers included (P1b.W). */
   suppliers: featureKey(ADMINISTRATION_MODULE, 'suppliers'),
+  /** The procurement policy and who signs the papers (P3.5); its page joins with P3.W3. */
+  procurementPolicy: featureKey(ADMINISTRATION_MODULE, 'procurementPolicy'),
   /**
    * The purchase-request register and each request's record (P2.W1); the awaiting-decision list
    * and the register's grouped counts (P2.W2).

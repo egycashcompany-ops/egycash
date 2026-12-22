@@ -67,6 +67,13 @@ const REPOSITORIES = [
     options: '{}',
   },
   {
+    file: 'procurement/procurement-policy/procurement-policy.repository.ts',
+    collection: 'administration_procurement_policies',
+    model: 'AdministrationProcurementPolicyModel',
+    kind: 'master',
+    options: '{}',
+  },
+  {
     file: 'procurement/purchase-requests/purchase-request.repository.ts',
     collection: 'administration_purchase_requests',
     model: 'AdministrationPurchaseRequestModel',

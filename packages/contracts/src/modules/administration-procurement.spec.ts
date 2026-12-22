@@ -16,6 +16,10 @@
 // The request for quotation (P3.2; phase-3 §5, §12.1): its schemas strict, a line naming its sources
 // and nothing the server reads from them; the bounds — 100 lines, 100 sources over them all, 20
 // suppliers, each once; the register's query; and the guard sets, one reason per status.
+//
+// The procurement policy (P3.5; phase-3 §6.3, §8.3): 1 to 10 bands whose limits rise, the last alone
+// open, each asking for 1 to 20 quotations; the default; and the signatories' save, a role once and
+// with something of it.
 import { describe, expect, it } from 'vitest';
 import {
   AddAdministrationPurchaseRequestAttachmentSchema,
@@ -41,6 +45,11 @@ import {
   ReturnAdministrationPurchaseRequestSchema,
   SubmitAdministrationPurchaseRequestSchema,
   UpdateAdministrationPurchaseRequestSchema,
+  ADMINISTRATION_POLICY_MAX_BANDS,
+  ADMINISTRATION_POLICY_MAX_QUOTATIONS,
+  DEFAULT_QUOTATION_BANDS,
+  UpdateAdministrationProcurementPolicySchema,
+  UpdateAdministrationSignatoriesSchema,
   ADMINISTRATION_RFQ_ACTIONS,
   ADMINISTRATION_RFQ_ACTION_REASONS,
   ADMINISTRATION_RFQ_CLOSE_PROBLEMS,
@@ -81,6 +90,7 @@ import {
   ListAdministrationSuppliersQuerySchema,
   UpdateAdministrationSupplierSchema,
 } from './administration-procurement.js';
+import { MONEY_MAX_AMOUNT } from './hr-payroll-money.js';
 
 const oid = (n: number): string => n.toString(16).padStart(24, '0');
 const name = { ar: 'مؤسسة النور للتوريدات', en: 'Al Nour Supplies' };
@@ -900,6 +910,137 @@ describe('a purchase request’s files (P2.6)', () => {
       AdministrationPurchaseRequestAttachmentVersionQuerySchema.safeParse({ version: '2', x: '1' })
         .success,
     ).toBe(false);
+  });
+});
+
+describe('the procurement policy (P3.5; phase-3 §6.3)', () => {
+  const band = (upTo: unknown, minimumQuotations: unknown = 3) => ({ upTo, minimumQuotations });
+  /** Where a save of these bands is refused; nothing when it is taken. */
+  const refusedAt = (quotationBands: unknown): string[] => {
+    const parsed = UpdateAdministrationProcurementPolicySchema.safeParse({
+      version: 0,
+      quotationBands,
+    });
+    return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join('.'));
+  };
+
+  it('ships one open band that asks for three quotations, a policy its own edit takes', () => {
+    expect(DEFAULT_QUOTATION_BANDS).toEqual([{ upTo: null, minimumQuotations: 3 }]);
+    expect(refusedAt(DEFAULT_QUOTATION_BANDS)).toEqual([]);
+  });
+
+  it('an edit carries its version and the bands, and nothing the policy keeps for itself', () => {
+    const body = { version: 4, quotationBands: [band(50_000.25, 1), band(null, 3)] };
+    expect(UpdateAdministrationProcurementPolicySchema.parse(body)).toEqual(body);
+    for (const extra of [
+      { version: undefined },
+      { version: -1 },
+      { version: 1.5 },
+      { quotationBands: undefined },
+      { currency: 'EGP' },
+      { key: 'organization' },
+      { signatories: [] },
+      { quotationBands: [{ ...band(null), upToMinor: null }] },
+      { quotationBands: [{ minimumQuotations: 3 }] },
+    ]) {
+      expect(
+        UpdateAdministrationProcurementPolicySchema.safeParse({ ...body, ...extra }).success,
+        JSON.stringify(extra),
+      ).toBe(false);
+    }
+  });
+
+  it('the limits rise, and the last band, alone, is open', () => {
+    expect(refusedAt([band(0), band(10_000), band(50_000), band(null)])).toEqual([]);
+    // Two bands up to one amount, and a limit below the one before it.
+    expect(refusedAt([band(10_000), band(10_000), band(null)])).toEqual(['quotationBands.1.upTo']);
+    expect(refusedAt([band(10_000), band(9_999.99), band(null)])).toEqual([
+      'quotationBands.1.upTo',
+    ]);
+    // No open band leaves the amounts above the last limit without a rule; a second one is never
+    // reached, and neither is what follows it.
+    expect(refusedAt([band(10_000)])).toEqual(['quotationBands.0.upTo']);
+    expect(refusedAt([band(null), band(null)])).toEqual(['quotationBands.0.upTo']);
+    expect(refusedAt([band(null), band(10_000)])).toEqual([
+      'quotationBands.0.upTo',
+      'quotationBands.1.upTo',
+    ]);
+  });
+
+  it('takes 1 to 10 bands, each asking for 1 to 20 quotations', () => {
+    const bands = (count: number) =>
+      Array.from({ length: count }, (_, i) => band(i === count - 1 ? null : (i + 1) * 1_000));
+    expect(ADMINISTRATION_POLICY_MAX_BANDS).toBe(10);
+    expect(refusedAt(bands(10))).toEqual([]);
+    expect(refusedAt(bands(11))).toEqual(['quotationBands']);
+    expect(refusedAt([])).toEqual(['quotationBands']);
+    expect(ADMINISTRATION_POLICY_MAX_QUOTATIONS).toBe(20);
+    for (const minimum of [1, 20]) expect(refusedAt([band(null, minimum)])).toEqual([]);
+    for (const minimumQuotations of [0, 21, 2.5, '3', null, undefined]) {
+      expect(refusedAt([{ upTo: null, minimumQuotations }]), String(minimumQuotations)).toEqual([
+        'quotationBands.0.minimumQuotations',
+      ]);
+    }
+  });
+
+  it('a limit is an amount in pounds: not negative, to the piaster, within the money bound', () => {
+    for (const upTo of [0.01, 1.5, MONEY_MAX_AMOUNT]) {
+      expect(refusedAt([band(upTo), band(null)]), String(upTo)).toEqual([]);
+    }
+    for (const upTo of [-0.01, 1.005, MONEY_MAX_AMOUNT + 1, '100', undefined]) {
+      expect(refusedAt([band(upTo), band(null)]), String(upTo)).toContain('quotationBands.0.upTo');
+    }
+  });
+});
+
+describe('who signs the papers (P3.5; phase-3 §4.1, §8.3)', () => {
+  const taken = (signatories: unknown): boolean =>
+    UpdateAdministrationSignatoriesSchema.safeParse({ signatories }).success;
+
+  it('takes what changed alone, trimmed: a title, a name or both, a blank name included', () => {
+    expect(
+      UpdateAdministrationSignatoriesSchema.parse({
+        signatories: [
+          { role: 'procurementOfficer', name: '  موظف تجريبي  ' },
+          { role: 'procurementManager', title: ' رئيس المشتريات ' },
+          { role: 'affairsManager', title: 'مدير الشئون الإدارية', name: '   ' },
+        ],
+      }),
+    ).toEqual({
+      signatories: [
+        { role: 'procurementOfficer', name: 'موظف تجريبي' },
+        { role: 'procurementManager', title: 'رئيس المشتريات' },
+        { role: 'affairsManager', title: 'مدير الشئون الإدارية', name: '' },
+      ],
+    });
+    // Nothing changed, nothing to write.
+    expect(taken([])).toBe(true);
+  });
+
+  it('refuses a role twice, a role with neither value, a blank title and an unknown role', () => {
+    const role = 'procurementManager';
+    expect(
+      taken([
+        { role, title: 'أ' },
+        { role, name: 'ب' },
+      ]),
+    ).toBe(false);
+    expect(taken([{ role }])).toBe(false);
+    expect(taken([{ role, title: '   ' }])).toBe(false);
+    expect(taken([{ role, name: null }])).toBe(false);
+    expect(taken([{ role: 'chairman', name: 'أ' }])).toBe(false);
+    expect(taken([{ role, name: 'أ', key: 'administration.signatory.x' }])).toBe(false);
+    expect(UpdateAdministrationSignatoriesSchema.safeParse({}).success).toBe(false);
+    expect(
+      UpdateAdministrationSignatoriesSchema.safeParse({ signatories: [], version: 1 }).success,
+    ).toBe(false);
+  });
+
+  it('holds each value to 160 characters, as the settings that keep them do', () => {
+    const role = 'affairsManager';
+    expect(taken([{ role, title: 'م'.repeat(160), name: 'م'.repeat(160) }])).toBe(true);
+    expect(taken([{ role, title: 'م'.repeat(161) }])).toBe(false);
+    expect(taken([{ role, name: 'م'.repeat(161) }])).toBe(false);
   });
 });
 

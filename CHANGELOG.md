@@ -342,6 +342,28 @@ its entry here in the same PR.
     nothing before P3.3 can close or cancel one, so the purchase requests it cites cannot be
     cancelled until this is back. The six settings and the year's counter stay, unread.
 
+- **Administrative Affairs («الشئون الإدارية»): the procurement policy, «سياسة المشتريات».** This is
+  P3.5 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §6.3): the contracts and
+  the API. No screen reads it yet (P3.W3), and no award is judged by it before P3.6.
+  - One policy for the whole company says how many quotations a purchase needs before its supplier is
+    chosen, by value bands in Egyptian pounds: 1 to 10 bands, each asking for 1 to 20 quotations, the
+    last one with no limit. It starts as one band, three quotations for any amount. The first start
+    writes that, and no later start touches the policy again.
+  - `GET` and `PATCH /administration/procurement-policy` read and change it. A change made on an older
+    copy is refused, and each change leaves an audit row with the bands before and after. Saving the
+    bands as they stand writes nothing. The system settings permission does not open the bands.
+  - `PATCH …/procurement-policy/signatories` changes who signs the module's papers, the six settings
+    above. Only the values that differ are written, each with its own audit row, and a save that
+    failed partway is completed by saving again. A request already issued keeps the titles and names
+    it was issued with.
+  - One key for all three, `administrationProcurementPolicy.manage`, on the new page «سياسة
+    المشتريات». It must be held for the whole company: a branch's holder and a delegate are refused,
+    the read included. The ready-made «مسؤول البيانات الأساسية» role gains it, so whoever holds that
+    role has the key from the first start.
+  - Rollback (RK-30): revert the change. The policy's one row stays in
+    `administration_procurement_policies`, where nothing reads it, and the names saved stay in the
+    settings. The next start takes the key off the ready-made role.
+
 - **Administrative Affairs («الشئون الإدارية»): requests for quotation, as drafts.** This is P3.2 of
   Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. No
   screen reads it yet (P3.W1), and no request for quotation can be sent before P3.3.

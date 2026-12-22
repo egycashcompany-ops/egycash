@@ -3,7 +3,8 @@
 // approved purchase requests, its edit, its cancel, the register and the record; the item's unit
 // lock; the queue's hint; and the purchase request's cancel, refused while an RFQ holds it. P3.3:
 // the issue and its yearly number, the close of bidding, the cancel once issued, and the request's
-// paper with the signatories in force.
+// paper with the signatories in force. P3.5: the procurement policy, its one row and its default,
+// two saves meeting on it, and the signatories saved under its key.
 //
 // What a mocked spec cannot see: the RFQ filed on the branch its creator's own employee works in,
 // under the top bar's choice; what a source says read from the request it names, within the caller's
@@ -17,13 +18,16 @@ import { Types } from 'mongoose';
 import {
   AdministrationEvents,
   AdministrationSettingKeys,
+  DEFAULT_QUOTATION_BANDS,
   RFQ_HOLDS_PR,
   formatAdministrationNumber,
   type AdministrationCatalogItemDto,
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
+  type AdministrationProcurementPolicyDto,
   type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestDetailDto,
+  type AdministrationQuotationBand,
   type AdministrationRfqDetailDto,
   type AdministrationRfqDto,
   type AdministrationRfqRequestPaperDto,
@@ -34,6 +38,7 @@ import {
   type DataScope,
   type EventEnvelope,
 } from '@ecms/contracts';
+import { getCache } from '../../src/infrastructure/redis/cache';
 import { AuditLogModel } from '../../src/platform/audit/audit.model';
 import { subscribe } from '../../src/platform/kernel/event-bus';
 import { rbacService } from '../../src/platform/rbac';
@@ -42,6 +47,9 @@ import { BranchModel } from '../../src/platform/organization/branches/branch.mod
 import { seedAdministration } from '../../src/modules/administration/administration.seed';
 import { AdministrationCounterModel } from '../../src/modules/administration/shared/counter.model';
 import { documentNumberAt } from '../../src/modules/administration/shared/document-number';
+import { administrationProcurementPolicyService } from '../../src/modules/administration/procurement/procurement-policy';
+import { AdministrationProcurementPolicyModel } from '../../src/modules/administration/procurement/procurement-policy/procurement-policy.model';
+import { administrationProcurementPolicyRepository } from '../../src/modules/administration/procurement/procurement-policy/procurement-policy.repository';
 import { AdministrationPurchaseRequestModel } from '../../src/modules/administration/procurement/purchase-requests/purchase-request.model';
 import { AdministrationRfqModel } from '../../src/modules/administration/procurement/rfqs/rfq.model';
 import { administrationRfqRepository } from '../../src/modules/administration/procurement/rfqs/rfq.repository';
@@ -1515,6 +1523,393 @@ describe('the request’s paper (P3 plan §8.2, §8.3)', () => {
       422,
       'ADMINISTRATION_TRANSITION_BLOCKED',
       ['kind:notAvailable'],
+    );
+  });
+});
+
+describe('the procurement policy (P3 plan §6.3, §8.3; P3.5)', () => {
+  const POLICY = 'administrationProcurementPolicy.manage';
+  /** Holds the policy's key company-wide, and no `setting.edit`. */
+  let keeper: Buyer;
+
+  beforeAll(async () => {
+    keeper = await buyer('policy-keeper', [POLICY], 'organization', {}, null);
+  });
+
+  const read = async (activeBranchId?: string): Promise<AdministrationProcurementPolicyDto> => {
+    const res = await as(keeper.token, activeBranchId).get('/procurement-policy');
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return data<AdministrationProcurementPolicyDto>(res);
+  };
+  const save = (version: number, quotationBands: readonly AdministrationQuotationBand[]) =>
+    as(keeper.token).patch('/procurement-policy', { version, quotationBands });
+  const saved = async (
+    ...args: Parameters<typeof save>
+  ): Promise<AdministrationProcurementPolicyDto> => {
+    const res = await save(...args);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return data<AdministrationProcurementPolicyDto>(res);
+  };
+  const upTo = (limit: number, below: number, above: number): AdministrationQuotationBand[] => [
+    { upTo: limit, minimumQuotations: below },
+    { upTo: null, minimumQuotations: above },
+  ];
+  const rows = () => AdministrationProcurementPolicyModel.find({}).lean().exec();
+  /** The policy's own trail, or the signatory settings', oldest first. */
+  const trailOf = (moduleId: string, entityType: string, entityId: string | RegExp) =>
+    AuditLogModel.find({
+      'entityRef.moduleId': moduleId,
+      'entityRef.entityType': entityType,
+      'entityRef.entityId': entityId,
+    })
+      .sort({ _id: 1 })
+      .lean()
+      .exec();
+  const edits = () => trailOf('administration', 'procurementPolicy', /./);
+  const settingRows = () => trailOf('platform', 'setting', /^administration\.signatory\./);
+
+  describe('its one row', () => {
+    /** As a deployment whose seed could not write it. */
+    const unseeded = async (): Promise<void> => {
+      await AdministrationProcurementPolicyModel.collection.deleteMany({});
+      vi.spyOn(administrationProcurementPolicyRepository, 'create').mockRejectedValueOnce(
+        new Error('the seed could not write'),
+      );
+      await seedAdministration();
+      expect(await rows()).toEqual([]);
+    };
+    const shipped = {
+      key: 'organization',
+      quotationBands: [{ upToMinor: null, minimumQuotations: 3 }],
+      currency: 'EGP',
+      createdBy: null,
+      __v: 0,
+    };
+
+    it('is seeded with the default, once, and no later boot touches it, edited or not', async () => {
+      const [first, ...others] = await rows();
+      expect(first).toMatchObject(shipped);
+      expect(others).toEqual([]);
+      await seedAdministration();
+      expect(await rows()).toEqual([first]);
+      await saved(0, DEFAULT_QUOTATION_BANDS);
+      expect(await rows()).toEqual([first]);
+
+      await saved(0, upTo(50_000, 1, 3));
+      const edited = await rows();
+      expect(edited).toMatchObject([{ _id: first?._id, __v: 1 }]);
+      await seedAdministration();
+      expect(await rows()).toEqual(edited);
+    });
+
+    it('is written by the first read when the seed failed, as nobody’s act', async () => {
+      await unseeded();
+      const answers = await Promise.all([read(), read(), read(), read()]);
+      for (const answer of answers) {
+        expect(answer).toMatchObject({ quotationBands: DEFAULT_QUOTATION_BANDS, version: 0 });
+      }
+      const [row, ...others] = await rows();
+      expect(row).toMatchObject(shipped);
+      expect(others).toEqual([]);
+      expect(await trailOf('administration', 'procurementPolicy', String(row?._id))).toEqual([]);
+    });
+
+    it('is the other reader’s when two write it at once', async () => {
+      await unseeded();
+      // Another process writes it after this read found none and before its own insert.
+      vi.spyOn(
+        administrationProcurementPolicyRepository,
+        'ensureCollection',
+      ).mockImplementationOnce(async () => {
+        await administrationProcurementPolicyService.ensure();
+      });
+      expect(await read()).toMatchObject({ quotationBands: DEFAULT_QUOTATION_BANDS, version: 0 });
+      expect(await rows()).toHaveLength(1);
+    });
+  });
+
+  describe('its bands', () => {
+    it('are read and saved in pounds, with one audit row holding them before and after', async () => {
+      const before = await read();
+      const [stored] = await rows();
+      const trailBefore = (await edits()).length;
+      const after = await saved(before.version, upTo(1_000.25, 2, 4));
+      expect(after).toMatchObject({
+        quotationBands: upTo(1_000.25, 2, 4),
+        version: before.version + 1,
+      });
+      // Read the same from the page, whatever branch the top bar names: the policy has none.
+      expect(await read()).toEqual(after);
+      expect(await read(world.branchBId)).toEqual(after);
+      const [row] = await rows();
+      expect(row).toMatchObject({
+        quotationBands: [
+          { upToMinor: 100_025, minimumQuotations: 2 },
+          { upToMinor: null, minimumQuotations: 4 },
+        ],
+        updatedBy: new Types.ObjectId(keeper.id),
+      });
+      const written = (await edits()).slice(trailBefore);
+      expect(written).toHaveLength(1);
+      expect(written[0]).toMatchObject({
+        action: 'update',
+        entityRef: { entityId: String(row?._id) },
+        actor: { userId: new Types.ObjectId(keeper.id) },
+        changes: [
+          { field: 'quotationBands', old: stored?.quotationBands, new: row?.quotationBands },
+        ],
+      });
+      // The same bands again change nothing, the version included: no open page is told of a save
+      // that leaves no row, and its next one must not be refused for it.
+      expect(await saved(after.version, after.quotationBands)).toEqual(after);
+      expect(await rows()).toEqual([row]);
+      expect((await edits()).slice(trailBefore)).toHaveLength(1);
+    });
+
+    it('are refused out of order or without an open band: 400, and the policy stands', async () => {
+      const { version } = await read();
+      const before = await rows();
+      const band = (limit: number | null) => ({ upTo: limit, minimumQuotations: 3 });
+      for (const bands of [
+        [],
+        [band(100)],
+        [band(200), band(100), band(null)],
+        [band(null), band(null)],
+      ]) {
+        refused(await save(version, bands), 400, 'VALIDATION_FAILED');
+      }
+      expect(await rows()).toEqual(before);
+    });
+
+    it('a save against a version the policy has left is 409, and writes nothing', async () => {
+      const { version } = await read();
+      await saved(version, upTo(2_000, 1, 2));
+      const before = [await rows(), (await edits()).length];
+      refused(await save(version, upTo(3_000, 1, 5)), 409, 'STALE_DOCUMENT');
+      expect([await rows(), (await edits()).length]).toEqual(before);
+    });
+
+    it('of two saves at once the first to land stands, and the other is 409', async () => {
+      const { version } = await read();
+      const trailBefore = (await edits()).length;
+      // The rival lands after this save's checks and before its write.
+      vi.spyOn(
+        administrationProcurementPolicyRepository,
+        'ensureCollection',
+      ).mockImplementationOnce(async () => {
+        await saved(version, upTo(4_000, 1, 2));
+      });
+      refused(await save(version, upTo(5_000, 1, 9)), 409, 'STALE_DOCUMENT');
+      expect(await read()).toMatchObject({
+        quotationBands: upTo(4_000, 1, 2),
+        version: version + 1,
+      });
+      // And with neither held back.
+      const pair = await Promise.all([
+        save(version + 1, upTo(6_000, 1, 2)),
+        save(version + 1, upTo(7_000, 1, 2)),
+      ]);
+      expect(pair.map((res) => res.status).sort()).toEqual([200, 409]);
+      expect((await read()).version).toBe(version + 2);
+      expect((await edits()).slice(trailBefore)).toHaveLength(2);
+    });
+  });
+
+  describe('who signs the papers', () => {
+    const SHIPPED: AdministrationSignatoryDto[] = [
+      { role: 'procurementOfficer', title: 'مسؤول المشتريات', name: null },
+      { role: 'procurementManager', title: 'مدير المشتريات', name: null },
+      { role: 'affairsManager', title: 'مدير الشئون الإدارية', name: null },
+    ];
+    const sign = (...signatories: Record<string, unknown>[]) =>
+      as(keeper.token).patch('/procurement-policy/signatories', { signatories });
+    const signed = async (...args: Parameters<typeof sign>): Promise<void> => {
+      const res = await sign(...args);
+      expect(res.status, JSON.stringify(res.body)).toBe(204);
+    };
+    /** The whole card sent, as a page that does not know what changed would. */
+    const whole = (signatories: AdministrationSignatoryDto[]) =>
+      signatories.map(({ role, title, name }) => ({ role, title, name: name ?? '' }));
+
+    afterEach(async () => {
+      await signed(...whole(SHIPPED));
+    });
+
+    it('one value of six is one write and one row, the caller’s, without `setting.edit`', async () => {
+      expect((await read()).signatories).toEqual(SHIPPED);
+      const { version } = await read();
+      const before = (await settingRows()).length;
+      const [officerNow, managerNow, affairsNow] = SHIPPED;
+      const renamed = [officerNow, { ...managerNow, name: 'مدير تجريبي' }, affairsNow];
+      await signed(...whole(renamed as AdministrationSignatoryDto[]));
+      const written = (await settingRows()).slice(before);
+      expect(written).toHaveLength(1);
+      expect(written[0]).toMatchObject({
+        action: 'settingChanged',
+        entityRef: { entityId: AdministrationSettingKeys.ProcurementManagerName },
+        actor: { userId: new Types.ObjectId(keeper.id) },
+        changes: [{ new: 'مدير تجريبي' }],
+      });
+      // The policy itself has not moved: its bands' next save still holds the version it read.
+      expect(await read()).toMatchObject({ signatories: renamed, version });
+
+      // Their key opens the settings for this and nothing else.
+      refused(
+        await request(world.app)
+          .patch('/api/v1/platform/settings/values')
+          .set('Authorization', `Bearer ${keeper.token}`)
+          .send({
+            key: AdministrationSettingKeys.ProcurementManagerName,
+            scope: 'organization',
+            value: 'اسم آخر',
+          }),
+        403,
+        'FORBIDDEN',
+      );
+    });
+
+    it('a save that changes nothing writes nothing', async () => {
+      const before = (await settingRows()).length;
+      await signed(...whole(SHIPPED));
+      await signed();
+      expect(await settingRows()).toHaveLength(before);
+    });
+
+    it('is judged by the stored value: one put back is written while the cache still holds it', async () => {
+      const key = `settings:${AdministrationSettingKeys.ProcurementManagerName}:u:-:b:-`;
+      await signed({ role: 'procurementManager', name: 'اسم أول' });
+      expect((await read()).signatories[1]?.name).toBe('اسم أول');
+      const old = await getCache().get(key);
+      expect(old).toContain('اسم أول');
+      await signed({ role: 'procurementManager', name: 'اسم ثان' });
+      // A reader that had read the first name before that save, and caches it after.
+      await getCache().set(key, old ?? '', 60);
+      const before = (await settingRows()).length;
+      await signed({ role: 'procurementManager', name: 'اسم أول' });
+      const written = (await settingRows()).slice(before);
+      expect(written.map(({ changes }) => changes)).toMatchObject([
+        [{ old: 'اسم ثان', new: 'اسم أول' }],
+      ]);
+      expect((await read()).signatories[1]?.name).toBe('اسم أول');
+    });
+
+    it('cut short after its write, with the old name still cached, is completed by saving again', async () => {
+      const renamed = { role: 'procurementManager', name: 'اسم ثان' };
+      await signed({ ...renamed, name: 'اسم أول' });
+      expect((await read()).signatories[1]?.name).toBe('اسم أول');
+      const draft = await complete();
+      const before = (await settingRows()).length;
+
+      // The value is stored, then the cache fails to clear: the old name is in force until the next
+      // save, or until its minute is over.
+      vi.spyOn(getCache(), 'delByPrefix').mockRejectedValueOnce(new Error('the cache is down'));
+      refused(await sign(renamed), 500, 'INTERNAL');
+      expect((await read()).signatories[1]?.name).toBe('اسم أول');
+      expect(await settingRows()).toHaveLength(before);
+
+      await signed(renamed);
+      expect((await read()).signatories[1]?.name).toBe('اسم ثان');
+      expect((await print(await acted(officer, 'issue', draft))).signatories[1]?.name).toBe(
+        'اسم ثان',
+      );
+      // The first save's row was lost with it; this one's names the value stored on both sides.
+      const written = (await settingRows()).slice(before);
+      expect(written.map(({ changes }) => changes)).toMatchObject([
+        [{ old: 'اسم ثان', new: 'اسم ثان' }],
+      ]);
+
+      // Stored and in force: the same name once more is no change.
+      await signed(renamed);
+      expect(await settingRows()).toHaveLength(before + 1);
+    });
+
+    it('a value not sent stays, a blank name is taken, and a blank title is 400', async () => {
+      await signed({ role: 'affairsManager', title: 'رئيس الشئون الإدارية', name: 'اسم أول' });
+      // Someone whose page still shows the first name renames the office alone.
+      await signed({ role: 'affairsManager', title: 'مدير عام الشئون الإدارية' });
+      expect((await read()).signatories[2]).toEqual({
+        role: 'affairsManager',
+        title: 'مدير عام الشئون الإدارية',
+        name: 'اسم أول',
+      });
+      await signed({ role: 'affairsManager', name: '  ' });
+      expect((await read()).signatories[2]?.name).toBeNull();
+
+      const before = (await settingRows()).length;
+      for (const entries of [
+        [{ role: 'affairsManager', title: '  ' }],
+        [{ role: 'affairsManager' }],
+        [
+          { role: 'affairsManager', name: 'أ' },
+          { role: 'affairsManager', name: 'ب' },
+        ],
+        // One refused value refuses the whole save.
+        [
+          { role: 'procurementOfficer', name: 'أ' },
+          { role: 'affairsManager', name: 'م'.repeat(161) },
+        ],
+      ]) {
+        refused(await sign(...entries), 400, 'VALIDATION_FAILED');
+      }
+      expect(await settingRows()).toHaveLength(before);
+    });
+
+    it('a draft’s paper and the next issue carry the new names; an RFQ already issued keeps its own', async () => {
+      const old = await issued();
+      const next = await complete();
+      await signed(
+        { role: 'procurementOfficer', name: 'موظف تجريبي' },
+        { role: 'procurementManager', title: 'رئيس المشتريات' },
+      );
+      const now = [
+        { role: 'procurementOfficer', title: 'مسؤول المشتريات', name: 'موظف تجريبي' },
+        { role: 'procurementManager', title: 'رئيس المشتريات', name: null },
+      ];
+      expect((await print(next)).signatories).toEqual(now);
+      expect((await print(await acted(officer, 'issue', next))).signatories).toEqual(now);
+      expect((await print(old)).signatories).toEqual(SHIPPED.slice(0, 2));
+    });
+  });
+
+  it('is its key’s alone, at organization scope: a branch’s holder, a delegate and `setting.edit` are 403 on all three', async () => {
+    const here = { branchId: world.branchAId, departmentId: deptA };
+    const local = await buyer('policy-branch', [POLICY], 'branch', here);
+    const editor = await buyer('policy-settings', ['setting.edit'], 'organization', {}, null);
+    const deputy = await buyer('policy-deputy', [], 'own', here);
+    const delegation = await request(world.app)
+      .put(`/api/v1/platform/delegations/users/${deputy.id}/grants`)
+      .set('Authorization', `Bearer ${world.adminToken}`)
+      .send({ ...here, permissionKeys: [POLICY] });
+    expect(delegation.status, JSON.stringify(delegation.body)).toBe(200);
+    const delegated = await world.login(deputy.email);
+
+    const { version, signatories } = await read();
+    const before = [await rows(), (await settingRows()).length];
+    for (const [who, token] of Object.entries({
+      local: local.token,
+      delegated,
+      editor: editor.token,
+      outsider: world.outsiderToken,
+    })) {
+      for (const answer of [
+        as(token).get('/procurement-policy'),
+        as(token).patch('/procurement-policy', {
+          version,
+          quotationBands: DEFAULT_QUOTATION_BANDS,
+        }),
+        as(token).patch('/procurement-policy/signatories', {
+          signatories: [{ role: 'procurementOfficer', name: 'اسم' }],
+        }),
+      ]) {
+        const res = await answer;
+        expect(res.status, `${who}: ${JSON.stringify(res.body)}`).toBe(403);
+        expect(refusal(res).code, who).toBe('FORBIDDEN');
+      }
+    }
+    expect([await rows(), (await settingRows()).length]).toEqual(before);
+    expect((await read()).signatories).toEqual(signatories);
+    expect((await request(world.app).get('/api/v1/administration/procurement-policy')).status).toBe(
+      401,
     );
   });
 });

@@ -1,5 +1,5 @@
-// The master-data writes' authority (design §6.7, OD-04 A): only an organization-scope holder of
-// the key passes; every narrower scope, and a key not held at all, is the shared check's 403 —
+// The authority over the master data and the procurement policy (design §6.7, OD-04 A; P3 plan
+// §4.2): only an organization-scope holder of the key passes; every narrower scope, and a key not held at all, is the shared check's 403 —
 // asserted by its exact message, so a module-local copy of the rule would fail here.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -34,11 +34,12 @@ const refusal = (run: () => void): ForbiddenError => {
 };
 
 describe('assertAdministrationOrgAuthority', () => {
-  it('names the master-data write keys shipped so far: the catalog, the items’ and the suppliers’', () => {
+  it('names the master-data write keys, the catalog’s, the items’ and the suppliers’, and the procurement policy’s (P3.5)', () => {
     expect(ADMINISTRATION_ORG_KEYS).toEqual([
       'administrationCatalog.manage',
       'administrationItem.create',
       'administrationItem.edit',
+      'administrationProcurementPolicy.manage',
       'administrationSupplier.create',
       'administrationSupplier.edit',
     ]);
@@ -89,13 +90,27 @@ describe('assertAdministrationOrgAuthority', () => {
     ).toBeInstanceOf(ForbiddenError);
   });
 
+  it('holds the procurement policy to the same rule, in words that fit it too (P3.5)', () => {
+    const KEY = 'administrationProcurementPolicy.manage';
+    expect(() =>
+      assertAdministrationOrgAuthority(context({ [KEY]: 'organization' }), KEY),
+    ).not.toThrow();
+    const error = refusal(() =>
+      assertAdministrationOrgAuthority(context({ [KEY]: 'branch' }), KEY),
+    );
+    expect(error).toBeInstanceOf(ForbiddenError);
+    expect(error.message).toBe(
+      `${KEY} must be held at organization scope — one register and one policy serve the whole company`,
+    );
+  });
+
   it('refuses a key not held, through the shared check and its message', () => {
     const error = refusal(() =>
       assertAdministrationOrgAuthority(context({}), 'administrationCatalog.manage'),
     );
     expect(error).toBeInstanceOf(ForbiddenError);
     expect(error.message).toBe(
-      'administrationCatalog.manage must be held at organization scope — master data is one register for the whole company',
+      'administrationCatalog.manage must be held at organization scope — one register and one policy serve the whole company',
     );
   });
 

@@ -17,8 +17,8 @@ of record, which this document re-details. P3 touches no stock rule.
 **Paths.** Code paths are from the repository root, with these shorthands. Module paths are under
 `apps/api/src/modules/administration/` unless they say otherwise. "The PR feature" is `procurement/purchase-requests/`
 there, "the RFQ feature" `procurement/rfqs/`, "the quotations feature" `procurement/quotations/` and "the policy
-feature" `procurement/procurement-policy/`; the last two do not exist yet. Contract paths that start with `modules/`,
-`events/`, `errors/` or `platform/` are under `packages/contracts/src/`. Web paths in §9 and §13 are under
+feature" `procurement/procurement-policy/`; the quotations feature comes with P3.4. Contract paths that start with
+`modules/`, `events/`, `errors/` or `platform/` are under `packages/contracts/src/`. Web paths in §9 and §13 are under
 `apps/web/src/modules/administration/` unless they say otherwise. Documents in `docs/12-planning/` are cited by file
 name. A bare `:n` cites the file named last before it.
 
@@ -382,7 +382,7 @@ router declares its own.
 | `POST /rfqs/:id/award` | `.award` | `{ version, selections: [{ lineId, quotationId, justification? }], shortfallReason? }` | P3.6 |
 | `POST`, `DELETE`, `GET /rfqs/:id/award-signed-copy` | `.award` to write, `.view` to read | multipart with `version`; `?version=`; the bytes | P3.6 |
 | `GET /rfqs/:id/comparison/export` | `.export` | — ; `text/csv` | P3.7 |
-| `GET`, `PATCH /procurement-policy` | `administrationProcurementPolicy.manage` at organization scope, both | `{ version, quotationBands: [{ upTo, minimumQuotations }] }`; the `GET` answers the bands, the version and the signatories in force | P3.5 |
+| `GET`, `PATCH /procurement-policy` | `administrationProcurementPolicy.manage` at organization scope, both | `{ version, quotationBands: [{ upTo, minimumQuotations }] }`; both answer the bands, the version and the signatories in force (what the `PATCH` answers was not stated until 2026-12-22) | P3.5 |
 | `PATCH /procurement-policy/signatories` | the same | `{ signatories: [{ role, title?, name? }] }`: only what the user changed, each role at most once and with one of the two at least; answers 204 | P3.5 |
 
 - Money on the wire is in pounds with at most two decimals; it is stored in piasters (§6.2).
@@ -446,7 +446,7 @@ The order is the purchase requests' (`procurement/purchase-requests/purchase-req
 | **Award** (RF4) | T | §7.5's rules, computed from a fresh read; then the RFQ on `{ status: 'evaluating', __v }`, then every `received` quotation to `selected` or `notSelected`, whose matched counts must equal the ids read inside the transaction. Any quotation act since the read has raised `__v`, so the award answers 409 instead of awarding on stale offers. Audit `statusChange` on the RFQ (`quotationIds`, the justifications, `shortfallReason`) and on each quotation. Event `.awarded`. |
 | **Cancel** (RF5; RF6, RF7) | C; T | A draft needs no reason and tells nobody. After the issue: a reason, the RFQ first, then every `received` quotation to `notSelected`. Audit `cancel` with `reason`, one `statusChange` per quotation. Event `.cancelled`. P3.3 ships it as one write (C), since no quotation can exist yet; P3.4 adds the settlement. A draft's cancel is that same write from P3.3 on, so the one an issue overtakes is answered 409, and asked again it needs its reason (stated in P3.3, 2026-12-22). |
 | **The signed copy** | C | A first upload links or is soft-deleted; a later one is a new version from the group's latest; a withdrawal unlinks, then soft-deletes. The link write raises `__v` (C20), as the purchase requests' does (`procurement/purchase-requests/purchase-request.repository.ts:393`), and the answer carries the new version. Audit `update`, field `signedCopy`. |
-| **The policy** | V | `assertAdministrationOrgAuthority`, so the key must be held at organization scope and a delegate is refused (`shared/org-authority.ts:24`); then the version. Audit `update` with the bands before and after. |
+| **The policy** | V | `assertAdministrationOrgAuthority`, so the key must be held at organization scope and a delegate is refused (`shared/org-authority.ts:28`); then the version. Audit `update` with the bands before and after. A save that changes none writes nothing, so the version stays and no other holder's open page goes stale (in P3.5's review, 2026-12-22; as built it raised the version and told nobody). |
 | **The signatories** | — | The policy's authority check, then the settings' writes and the policy's signal (§8.3). |
 | **A PR's cancel** (changed) | as built | One more rule after `cancelProblem` (`procurement/purchase-requests/purchase-request.service.ts:865`): §7.8. Its filter does not change. |
 
@@ -596,7 +596,8 @@ One document: `{ key: 'organization', quotationBands: { upToMinor, minimumQuotat
 base fields. Bands ascend; the last has `upToMinor: null` and catches everything above; there are 1 to 10 of them, and a
 minimum is 1 to 20. The seed inserts it if missing with `DEFAULT_QUOTATION_BANDS`, one open band with minimum 3 (P3Q-1),
 and never touches it again. The award and the page read it through one function that ensures it first, so a failed seed
-leaves no award without a rule. P4 adds the approval type per band beside `minimumQuotations`.
+leaves no award without a rule. The default is nobody's act, so it names no user and leaves no audit row. P4 adds the
+approval type per band beside `minimumQuotations`.
 
 ### 6.4 Indexes
 
@@ -853,13 +854,26 @@ of three roles, a title and a name, at organization scope.
 - **The route**, `PATCH /procurement-policy/signatories`, is the policy feature's. It checks the policy key at
   organization scope and writes through the settings service with `setting.edit` added to the caller's context, as ATM
   does (`apps/api/src/modules/atm/shared/settings-authority.ts:12-31`). The body carries only what the user changed, so
-  a card opened before someone else's save does not write the old values back. Each value sent that differs from the one
-  in force is one write and one `settingChanged` row on `platform.setting`, whose actor is the caller
-  (`apps/api/src/platform/settings/settings.service.ts:247-309`). The writes are not one transaction: a save cut short
-  is completed by saving again. There is no version; the last save of a value wins, as on the generic screen.
-- **The card** reads the signatories from `GET /procurement-policy`. A save then sends the policy's own signal too
-  (§10), so a second open policy page reads them again; `platform.setting` reaches only the holders of `setting.view`
-  (`apps/api/src/platform/realtime/realtime-registry.ts:378`).
+  a card opened before someone else's save does not write the old values back. Each value sent that is not already both
+  stored and in force is one write and one `settingChanged` row on `platform.setting`, whose actor is the caller
+  (`apps/api/src/platform/settings/settings.service.ts:247-309`). There is no version; the last save of a value wins, as
+  on the generic screen. Both are compared because what is in force, `signatoriesInForce`'s answer, is cached for up to
+  a minute, and the setting's write is what clears it. By the cache alone, a value put back in that minute would be
+  taken for no change; by the stored value alone, so would one whose old value is still in force (this said "the one in
+  force", then "the one stored", until P3.5's review, 2026-12-22).
+- **A save cut short.** The writes are not one transaction, and the settings service stores a value, then clears its
+  cache, then records it. Saving again completes the save: it writes the values not yet stored, and any stored one whose
+  cache was not cleared. Until then, or until the minute is over, that one's old value stays in force, and an RFQ issued
+  meanwhile keeps it. The same minute can follow a save that succeeded, when a reader that had read the old value caches
+  it after the clear; whoever sees the old value and saves again puts that right too.
+- **What saving again does not repair** is the audit row lost with the first save. If the old value was still in force,
+  the second save leaves a row, with the new value on both its sides; if not, it writes nothing. A row can be lost like
+  this wherever a setting is saved (this and the bullet above stated in P3.5's review, 2026-12-22).
+- **The card** reads the signatories from `GET /procurement-policy`. A save that changes something sends the policy's
+  own signal too (§10), once, after its last write or after the one that failed, so a second open policy page reads them
+  again; `platform.setting` reaches only the holders of `setting.view`
+  (`apps/api/src/platform/realtime/realtime-registry.ts:378`). One that changes nothing sends none (both stated in P3.5,
+  2026-12-22).
 
 ### 8.4 The comparison export
 
@@ -891,7 +905,7 @@ Literal `declarePermissions` calls in `administration.module.ts`, beside the pur
 
 The policy key's label differs from design §6.2's, which has parentheses, refused by
 `administration.module.spec.ts:256`, and names tolerances P3 does not have. `ADMINISTRATION_ORG_KEYS`
-(`shared/org-authority.ts:14-20`) gains the policy key.
+(`shared/org-authority.ts:17-24`) gains the policy key.
 
 ### 9.2 Web routes and navigation
 
@@ -1040,7 +1054,7 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `purchase-request-citations.spec.ts`, `rfq-citations.spec.ts` | new | P3.2 | The registry with no registrant, one and an error, and the statuses each question keeps, beside the registry; what one RFQ answers and the reader it registers, beside the registrant (one spec here until 2026-12-22, which the isolation spec refuses: it would reach past the PR feature's index) |
 | `rfq-papers.spec.ts`, `rfq-events.spec.ts`, `shared/signatories.spec.ts` | new | P3.3 | Which paper prints at each status, and the request's data for a draft, an issued and a cancelled RFQ; each event's name and payload; the six settings read into three signatories, in the order they sign (added while building, 2026-12-22) |
 | `people/placement.spec.ts`, `rfq-audit.spec.ts` | new | P3.2 | The placement's cases, moved with their rule out of `purchase-request-rules.spec.ts`; each act's audit row and signal |
-| `procurement-policy.spec.ts` | new | P3.5 | The bands' schema (order, one open band, last); the default; ensure before read; the signatories' save, which writes only the values sent that differ and sends the policy's signal |
+| `procurement-policy.spec.ts` | new | P3.5 | The default, as stored; ensure before read; the edit and its audit row, and neither for the same bands; the signatories' save, which writes only the values sent that are not already both stored and in force, and sends the policy's signal, cut short or not; the key asked first. The bands' schema (order, one open band, last) is in the contracts' spec below, with the other schemas (here until 2026-12-22) |
 | `rfq-export.spec.ts` | new | P3.7 | The mark, the escaping, the formula guard, two-decimal amounts, a `HEAD` request, one audit row |
 | `administration-procurement.spec.ts` (contracts) | changed | each | The guard sets, each `Record` whole; the schemas' bounds; `quotationTotals` |
 | `rfq-print.spec.ts` (web) | new | P3.W1, P3.W2 | Both papers: «مسودة», «ملغى», blank names, Latin digits, no script, no price on the request |
@@ -1089,6 +1103,10 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
   keeps its own.
 - **Reminder.** Silent on the response day itself, even when its hour has passed; sent the next day, not repeated on a
   second run, silent once bidding is closed.
+- **The policy** (added while building, 2026-12-22). A stale version is 409 and writes nothing; of two saves at once the
+  first to land stands; the same bands sent again leave the version as it is; a first read after a failed seed writes
+  the default, once however many read at the same moment. A signatory's value put back is written while the settings'
+  cache still holds it.
 - **Seed.** Run twice: one policy row, unchanged after an edit; two categories; one counter row for the year.
 
 ### 12.3 Existing tests and counts that change (RK-17)
@@ -1104,8 +1122,9 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | the same `:503-517`, topics | 6 | 9 | P3.2, P3.4, P3.5 |
 | the same `:565-633, :662-691`, route census | the PR's | the queue, the RFQ and the policy routers | each |
 | the same `:652-659, :695-704`, unit-lock registrants | 1 | 2 | P3.2 |
-| API integration `administration-catalog.spec.ts:165-223`, the seeded bundles (left out of this table until 2026-12-22) | — | §9.3 | P3.2, P3.5 to P3.7 |
+| API integration `administration-catalog.spec.ts:165-225`, the seeded bundles (left out of this table until 2026-12-22) | — | §9.3 | P3.2, P3.5 to P3.7 |
 | Module `administration-indexes.spec.ts:147-237, :335-370, :385-420` | 7 models; two exemption sets; the seed's steps in order, each catching its own failure (`:335-370`, not described here until 2026-12-22); the writing methods | 10; three (§6.4); each slice's new step in its place, P3.3's the RFQ counter's; and P3's (§7.3) | P3.2 to P3.6, P3.8 |
+| Module `shared/org-authority.spec.ts:37`, and beside it (left out of this table until 2026-12-22) | the master-data keys, and a message naming their one register | the policy's key, and a message that fits it too | P3.5 |
 | Module `administration-scope-guards.spec.ts:40-91`, and beside `:187-235` | three kinds | three repositories and two kinds more (§6.7); from P3.3, `branchDocument`'s acts each under their own key | P3.2 to P3.5 |
 | Module `administration-isolation.spec.ts:163`, and its pairs `:141-158` | features reached through their index only | and two pairs: `quotations` and `purchase-requests` never import `rfqs` | P3.2, P3.4 |
 | Module `administration.seed.spec.ts:73-90, :184-190` | 7 templates; the approved notice reads the `.cancel` holders | 9; the holders of `administrationRfq.create` | P3.8 |
@@ -1127,7 +1146,7 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | Web module `administration-realtime.spec.ts`, `administration-i18n.spec.ts`, `api/administration-keys.spec.ts` | — | the new keys and words | P3.2 on |
 | `apps/web/src/shared/lib/print-window.spec.ts:138-155`; `browser-files-latin.spec.ts:39` | — | `rfq-print.ts` | P3.W1 |
 | `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:48-52, :349-357` | — | the new pages | P3.W1 to P3.W3 |
-| `scripts/check-page-registry.mjs`'s report | 145 pages; 484 of 514, then 485 of 515 with a key of Fleet's; after P3.2, a page of HR's, one of ATM's and two keys of Fleet's, 148; 493 of 523 | 149; 496 of 526 | P3.2, P3.5 to P3.7 |
+| `scripts/check-page-registry.mjs`'s report | 145 pages; 484 of 514, then 485 of 515 with a key of Fleet's; after P3.2, a page of HR's, one of ATM's and two keys of Fleet's, 148; 493 of 523; after P3.5 and one more page of HR's with its key, 150; 495 of 525 | 150; 497 of 527 | P3.2, P3.5 to P3.7 |
 
 **Unchanged, and checked to be:** `EXPECTED_DYNAMIC_SITES` (18: every P3 audit site is literal); `errors.spec.ts` (no
 new code); `stream-rows.spec.ts` (§8.4); the verbatim list of
@@ -1160,7 +1179,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `procurement/quotations/`: `quotation.model.ts`, `quotation.repository.ts`, `quotation.service.ts`, `quotation-lifecycle.ts`, `quotation-rules.ts`, `quotation-audit.ts`, `index.ts` | new | P3.4, changed in P3.6 | the document, without routes of its own |
 | `procurement/procurement-policy/`: `procurement-policy.model.ts`, `.repository.ts`, `.service.ts`, `.controller.ts`, `.routes.ts`, `index.ts` | new | P3.5 | the policy, and the signatories' route |
 | `procurement/suppliers/index.ts`, `supplier-snapshots.ts` | changed, new | P3.2, P3.4 | exports `activeFor`; the supplier's snapshot |
-| `administration.settings.ts`, `shared/signatories.ts` | new | P3.3 | the six signatory settings; the one read of them |
+| `administration.settings.ts`, `shared/signatories.ts` | new | P3.3; the second changed in P3.5 | the six signatory settings; the one read of them, whose map of each role's two settings the policy's save writes by |
 | `administration.module.ts`, `administration.seed.ts`, `administration-indexes.ts`, `administration.mappers.ts`, `administration-roles.ts` | changed | each | registration, seeds, mapping, bundles |
 | `shared/org-authority.ts` · `shared/test-hooks.ts` | changed | P3.5 · P3.4, P3.6 | the policy key, and a message that also fits it · the hook points |
 | `apps/api/src/platform/realtime/realtime-registry.ts` | changed | P3.2, P3.4, P3.5 | the topics |

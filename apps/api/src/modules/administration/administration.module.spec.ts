@@ -16,7 +16,9 @@
 // P2.7: the module's first scheduled task, the purchase requests' daily sweep
 // `administration.purchaseRequestApprovals`, and the register's summary route; P3.2: the RFQs' three
 // keys and page, their router and collection, their topic, the keys four bundles gain (P3 plan §9),
-// and what the RFQ registers with the items and the purchase requests as its index loads.
+// and what the RFQ registers with the items and the purchase requests as its index loads; P3.5: the
+// procurement policy's key and page, its router and collection, its topic, and the key in the
+// master-data administrator's bundle.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,6 +61,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationItem.create',
       'administrationItem.edit',
       'administrationItem.view',
+      'administrationProcurementPolicy.manage',
       'administrationPurchaseRequest.approve',
       'administrationPurchaseRequest.cancel',
       'administrationPurchaseRequest.create',
@@ -75,7 +78,8 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administrationWarehouse.view',
     ]);
     // §6.3's order: the warehouses first (10), then the items (20), the catalogs (30), the
-    // suppliers (40), the purchase requests (50) and the RFQs (60, P3.2).
+    // suppliers (40), the purchase requests (50), the RFQs (60, P3.2) and the procurement policy
+    // (70, P3.5).
     expect(administrationPages.map((p) => p.id)).toEqual([
       'administration.warehouses',
       'administration.items',
@@ -83,13 +87,15 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration.suppliers',
       'administration.purchase-requests',
       'administration.rfqs',
+      'administration.procurement-policy',
     ]);
-    expect(administrationPages.map((p) => p.sortOrder)).toEqual([10, 20, 30, 40, 50, 60]);
+    expect(administrationPages.map((p) => p.sortOrder)).toEqual([10, 20, 30, 40, 50, 60, 70]);
     expect(administrationModule.routes.map((r) => r.prefix).sort()).toEqual([
       '/administration/catalog-items',
       '/administration/item-categories',
       '/administration/items',
       '/administration/people',
+      '/administration/procurement-policy',
       '/administration/purchase-requests',
       '/administration/rfqs',
       '/administration/suppliers',
@@ -100,6 +106,7 @@ describe('administration module manifest (Administrative Affairs)', () => {
       'administration_counters',
       'administration_item_categories',
       'administration_items',
+      'administration_procurement_policies',
       'administration_purchase_requests',
       'administration_rfqs',
       'administration_suppliers',
@@ -234,6 +241,25 @@ describe('administration module manifest (Administrative Affairs)', () => {
     });
   });
 
+  it('names the procurement policy’s key and page as P3 plan §9.1 does, after the RFQs', () => {
+    expect(administrationPages.find((p) => p.id === 'administration.procurement-policy')).toEqual({
+      id: 'administration.procurement-policy',
+      moduleId: 'administration',
+      name: { en: 'Procurement policy', ar: 'سياسة المشتريات' },
+      route: '/administration/procurement-policy',
+      sortOrder: 70,
+    });
+    const keys = administrationPermissions.filter(
+      (p) => p.resource === 'administrationProcurementPolicy',
+    );
+    expect(Object.fromEntries(keys.map((p) => [p.key, p.name]))).toEqual({
+      'administrationProcurementPolicy.manage': {
+        en: 'Manage the procurement policy and its value bands',
+        ar: 'إدارة سياسة المشتريات وشرائح القيمة',
+      },
+    });
+  });
+
   it('is named as the owner names the department (OD-62 A) — never plain “Administration”', () => {
     // The navigation seed finds a category by its English name, and «إدارة النظام» already owns
     // "Administration" (design §19.5).
@@ -323,6 +349,7 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
       'administrationSupplier.view',
       'administrationSupplier.create',
       'administrationSupplier.edit',
+      'administrationProcurementPolicy.manage',
     ]);
   });
 
@@ -392,6 +419,15 @@ describe('the ready-made roles (OD-78 A, D-20)', () => {
     for (const key of procurement) {
       expect(bundle(key)?.permissionKeys, key).toContain('administrationPurchaseRequest.view');
     }
+  });
+
+  it('gives the procurement policy to the master-data administrator alone, who never awards (OD-21; P3 plan §9.3)', () => {
+    const holders = ADMINISTRATION_ROLE_BUNDLES.filter((b) =>
+      b.permissionKeys.includes('administrationProcurementPolicy.manage'),
+    );
+    expect(holders.map((b) => b.key)).toEqual(['administration-master-data']);
+    // Whoever sets the minimums an award is judged on does not choose the supplier.
+    expect(holders.flatMap((b) => b.permissionKeys)).not.toContain('administrationRfq.award');
   });
 
   it('gives the warehouse writes to the master-data administrator alone (§6.5)', () => {
@@ -500,6 +536,12 @@ describe('the realtime topics (§19.6)', () => {
     expect(REALTIME_TOPICS['administration.rfq']).toEqual({ permission: 'administrationRfq.view' });
   });
 
+  it('classifies the procurement policy on its one key (P3.5; P3 plan §10)', () => {
+    expect(REALTIME_TOPICS['administration.procurementPolicy']).toEqual({
+      permission: 'administrationProcurementPolicy.manage',
+    });
+  });
+
   it('names no other topic of this module yet', () => {
     expect(
       Object.keys(REALTIME_TOPICS)
@@ -509,6 +551,7 @@ describe('the realtime topics (§19.6)', () => {
       'administration.catalogItem',
       'administration.item',
       'administration.itemCategory',
+      'administration.procurementPolicy',
       'administration.purchaseRequest',
       'administration.rfq',
       'administration.supplier',
@@ -656,6 +699,30 @@ describe('the purchase-request routes (P2 plan §4.1)', () => {
     expect(read('procurement/purchase-requests/purchase-request-item-lock.ts')).toMatch(
       /registerItemReferenceChecker\(async \(itemId\) =>\s*\(await repository\.namesItem\(itemId\)\) \? 'purchaseRequestLine' : null,/,
     );
+  });
+});
+
+describe('the procurement policy’s routes (P3 plan §4.1)', () => {
+  const source = read('procurement/procurement-policy/procurement-policy.routes.ts');
+
+  it('serves the read, the bands and the signatories, each under the policy’s one key', () => {
+    const routes = [
+      ...source.matchAll(/router\.(get|post|patch|put|delete)\(\s*'([^']+)',([\s\S]*?)\n {2}\);/g),
+    ].map(([, method = '', path = '', body = '']) => {
+      expect(body, path).toContain('authenticate,');
+      return [
+        method.toUpperCase(),
+        path,
+        /authorize\('([^']+)'\)/.exec(body)?.[1] ?? '',
+        /body: (\w+)/.exec(body)?.[1] ?? '',
+      ].join(' ');
+    });
+    expect(routes).toEqual([
+      'GET / administrationProcurementPolicy.manage ',
+      'PATCH / administrationProcurementPolicy.manage UpdateAdministrationProcurementPolicySchema',
+      'PATCH /signatories administrationProcurementPolicy.manage UpdateAdministrationSignatoriesSchema',
+    ]);
+    expect(source.match(/router\.\w+\(/g), 'the scan read them all').toHaveLength(3);
   });
 });
 

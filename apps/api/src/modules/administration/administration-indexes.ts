@@ -15,6 +15,7 @@ import { type Model } from 'mongoose';
 import { AdministrationCatalogItemModel } from './catalog/catalog-items/catalog-item.model';
 import { AdministrationItemCategoryModel } from './catalog/item-categories/item-category.model';
 import { AdministrationItemModel } from './catalog/items/item.model';
+import { AdministrationProcurementPolicyModel } from './procurement/procurement-policy/procurement-policy.model';
 import { AdministrationPurchaseRequestModel } from './procurement/purchase-requests/purchase-request.model';
 import { AdministrationRfqModel } from './procurement/rfqs/rfq.model';
 import { AdministrationSupplierModel } from './procurement/suppliers/supplier.model';
@@ -27,6 +28,7 @@ export const administrationModels: Model<never>[] = [
   AdministrationItemModel,
   AdministrationWarehouseModel,
   AdministrationSupplierModel,
+  AdministrationProcurementPolicyModel,
   AdministrationPurchaseRequestModel,
   AdministrationRfqModel,
   AdministrationCounterModel,

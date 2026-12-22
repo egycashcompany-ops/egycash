@@ -96,6 +96,7 @@ const SHAPES: Record<string, { type: string; defaultValue: unknown }> = {
   [FleetSettingKeys.VehicleLicenseWarnDays]: { type: 'number', defaultValue: 30 },
   [FleetSettingKeys.DriverLicenseWarnDays]: { type: 'number', defaultValue: 30 },
   [FleetSettingKeys.DefaultBranchName]: { type: 'string', defaultValue: 'المهندسين' },
+  [FleetSettingKeys.FullEditBranchName]: { type: 'string', defaultValue: 'المهندسين' },
   // The signature block on a printed Fleet report — six lines, editable because they are people.
   [FleetSettingKeys.ReportPreparedByTitle]: { type: 'string', defaultValue: 'القائم بالأعمال' },
   [FleetSettingKeys.ReportPreparedByName]: { type: 'string', defaultValue: 'م / كريم سعد خليل' },
@@ -300,7 +301,7 @@ const sectionAround = (markup: string, key: string): string | null => {
 };
 
 describe('the fixture tracks the real registry', () => {
-  it('covers every declared setting key, and there are eighty-two of them', () => {
+  it('covers every declared setting key, and there are eighty-three of them', () => {
     // Seventy-two since 18 November: `hr.attendance.minPunchGapMinutes` and
     // `hr.attendance.countAbsence`, both of which carry one of the owner's rulings.
     // Seventy-four since 1 December: `auth.offline.enabled`, the switch for offline use on
@@ -309,10 +310,13 @@ describe('the fixture tracks the real registry', () => {
     // it while that switch is off (OM10 as built: the phone QA runs in production).
     // Seventy-six since 8 December: `atm.crewJobTitleIds`, the ATM crew's job titles
     // (docs/12-planning/atm-crew-board.md §21).
-    // Eighty-two since 22 December: the six `administration.signatory.*` lines, who signs a request
-    // for quotation and its award sheet (docs/12-planning/administration-module-phase-3.md §8.3).
-    expect(DECLARED_KEYS).toHaveLength(82);
-    expect(new Set(DECLARED_KEYS).size).toBe(82);
+    // Seventy-seven since 22 December: `fleet.edit.fullEditBranchName`, the branch whose users edit
+    // «السيارات» and «السائقين» in full.
+    // Eighty-three since 22 December too: the six `administration.signatory.*` lines, who signs a
+    // request for quotation and its award sheet
+    // (docs/12-planning/administration-module-phase-3.md §8.3).
+    expect(DECLARED_KEYS).toHaveLength(83);
+    expect(new Set(DECLARED_KEYS).size).toBe(83);
     const uncovered = DECLARED_KEYS.filter((key) => SHAPES[key] === undefined);
     expect(uncovered, 'a setting was declared without a shape in this fixture').toEqual([]);
   });
@@ -513,7 +517,7 @@ describe('every setting reaches the screen', () => {
   });
 
   it('shows a count of what is displayed against the total', () => {
-    expect(markup).toContain('Showing 82 of 82');
+    expect(markup).toContain('Showing 83 of 83');
   });
 });
 
@@ -735,22 +739,22 @@ describe('the filters are addressable', () => {
     const markup = render({ search: '?q=auth.lockout' });
     expect(markup).toContain(SettingKeys.LockoutMaxAttempts);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 2 of 82');
+    expect(markup).toContain('Showing 2 of 83');
   });
 
   it('reads the department from the URL, and selects its tab', () => {
     const markup = render({ search: '?dept=fleet' });
     expect(markup).toContain(FleetSettingKeys.AlarmRedKm);
     expect(markup).not.toContain(SettingKeys.PasswordMinLength);
-    expect(markup).toContain('Showing 21 of 82');
+    expect(markup).toContain('Showing 22 of 83');
     expect(markup).toMatch(new RegExp(`role="tab" aria-selected="true"[^>]*>${translate('en', 'systemAdmin.settings.departments.fleet')}`));
   });
 
   it('falls back to all for a department the screen has nothing for', () => {
-    expect(render({ search: '?dept=warehouse' })).toContain('Showing 82 of 82');
+    expect(render({ search: '?dept=warehouse' })).toContain('Showing 83 of 83');
     // A real department with no setting today (or a stale remembered one) is not a dead end.
     const other = render({ search: '?dept=other' });
-    expect(other).toContain('Showing 82 of 82');
+    expect(other).toContain('Showing 83 of 83');
     expect(other).toMatch(/role="tab" aria-selected="true"[^>]*>All/);
   });
 

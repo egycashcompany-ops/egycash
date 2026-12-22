@@ -174,7 +174,7 @@ Each item says what the design planned, what the code shows, what P3 does, and w
 5. **Two settings per signatory, and a blank name prints a line.** Design §11.6.5 declares one string per paper role and
    drops a blank role from the paper. P3 declares a title and a name per role, as Fleet does, so that an office prints
    before anyone has typed its holder. A name may stay blank, where Fleet refuses to save an empty one
-   (`apps/api/src/modules/fleet/fleet.settings.ts:72-110`), and prints an empty line for the pen, which is
+   (`apps/api/src/modules/fleet/fleet.settings.ts:84-122`), and prints an empty line for the pen, which is
    `SignatorySnap`'s own note (`administration-module-design.md:734`). *Rejected:* dropping the role, which would leave
    a required signature off the paper; a signatories field on the policy record (item 4), which is simpler but not what
    was adopted: OD-59 A takes the signatories of every paper from settings, and most later papers are not purchasing's.
@@ -261,13 +261,13 @@ Each item says what the design planned, what the code shows, what P3 does, and w
     does to display it (`procurement/purchase-requests/purchase-request-files.ts:363-406`). Both ask the authorizer in
     the caller's name; an authorizer slower than 200 ms denies (`apps/api/src/platform/files/file-authorizers.ts:66`),
     and P2 answers any error as "not available". In P3 that state decides an award, which stores it for good. P3.0 adds
-    `fileService.statesOf(ids)`, a sibling of `uploadedAtOf` (`apps/api/src/platform/files/file.service.ts:409-416`):
+    `fileService.statesOf(ids)`, a sibling of `uploadedAtOf` (`apps/api/src/platform/files/file.service.ts:418-425`):
     per file its entity, category, `isLatest`, `status` and `scanStatus`, and the four facts a link stores beside the
     id, `originalName`, `mime`, `size` and `uploadedAt`, but nothing that opens its content; an id with no live row is
     missing from the answer, so its file is unavailable. The module calls it wherever P3 judges, links or shows a file
     of an RFQ, after authorizing the caller on the RFQ. A lookup that fails fails the request; it never drops an offer.
     *Rejected:* P2's shape, which would turn a slow moment into a wrong award. **Built in P3.0** (2026-12-22,
-    `file.service.ts:428-430`): an archived file and a replaced version are in the answer, as their `status` and
+    `file.service.ts:437-439`): an archived file and a replaced version are in the answer, as their `status` and
     `isLatest` say, and only a deleted or unknown id is missing. An id that is not an ObjectId throws, as in
     `uploadedAtOf`.
 
@@ -438,7 +438,7 @@ The order is the purchase requests' (`procurement/purchase-requests/purchase-req
 | **Edit** | V | `writeConditions` = draft. At most 20 suppliers, none twice, each active. Audit `update` with the changed fields, none if nothing changed. |
 | **Issue** (RF2) | T | The draft is complete (§4.4) and its sources and suppliers are read again. `ensureCounter` runs before the transaction and lifts the counter row to its floor; `nextNumber` is the transaction's first write; then the RFQ, filtered on `{ _id, status: 'draft', __v }`, gets its number, `businessDate`, `issuedAt`, `issuedByUserId`, fresh snapshots and the signatories. Audit `statusChange` with `number`. Event `.issued`. |
 | **Close bidding** (RF3) | C | Refused before `responseDueAt`. Stamps `biddingClosedAt` and its person. Audit `statusChange`. Notice (§11). |
-| **Upload a quotation's file** | — | Judged before a byte is stored. Filed under the RFQ in the quotations category. No module audit row: Files writes its own `create` (`apps/api/src/platform/files/file.service.ts:232-246`), and the recording audits the link. If bidding closes meanwhile, the file stays unrecorded (§4.3). |
+| **Upload a quotation's file** | — | Judged before a byte is stored. Filed under the RFQ in the quotations category. No module audit row: Files writes its own `create` (`apps/api/src/platform/files/file.service.ts:241-255`), and the recording audits the link. If bidding closes meanwhile, the file stays unrecorded (§4.3). |
 | **Record a quotation** (Q1) | T | The rules of §4.4, the file's check (§4.3), then the touch-write on `status: 'issued'`, then the insert. A unique index's refusal becomes 409 outside the transaction, as ATM's plan does. Audit `create` on the quotation. |
 | **Edit a quotation** | T | The touch-write on `issued`, then the quotation filtered on `{ status: 'received', __v }`. Audit `update`. |
 | **Replace a quotation's file** | T | The new version is stored first. Then the touch-write, filtered on the exact status the check read, so a close that lands between them makes a healthy file's replace miss, answered `frozen`; then the link, filtered on `{ status: 'received', __v }`, which keeps the file the check judged. If either misses, the version stays as history and the next replace starts from the group's latest (design §11.4). Audit `update`, field `quotationFile`. |
@@ -465,7 +465,7 @@ The order is the purchase requests' (`procurement/purchase-requests/purchase-req
   (OD-76 A). Then `quotationFile` takes its name, type, size and upload time from that same answer, never from the body.
 - **A file that goes bad later**, found `blocked`, or archived or deleted through Files, makes its quotation not valid,
   unless the RFQ is already awarded (Terms, §7.6). A blocked file is replaced (§4.2). Files refuses to replace an
-  archived one (`apps/api/src/platform/files/file.service.ts:269-271`): it is restored there, or the quotation is
+  archived one (`apps/api/src/platform/files/file.service.ts:278-280`): it is restored there, or the quotation is
   withdrawn and, while the RFQ is `issued`, recorded again.
 - **Bytes** go out through `readEntityOwnedBuffer`, which keeps the scan gate and needs no platform file key, as the
   purchase requests' do (`procurement/purchase-requests/purchase-request.controller.ts:224-237`).
@@ -1114,8 +1114,8 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | contracts `modules/administration-procurement.spec.ts:614-618` | `decided`, `ordered` | and `cited` | P3.2 |
 | contracts `events/catalog.spec.ts:201-235` | 4 administration events | 7; `rfq` and `awarded` in the lexicon | P3.3, P3.6 |
 | contracts `platform/notification-target.spec.ts` | 7 routes | 8 | P3.8 |
-| `apps/api/src/platform/settings/settings-inventory.spec.ts:44-54, :119-129` | 66 | 72, and `registerAdministrationSettings` | P3.3 |
-| `apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx:314-315, :516, :738, :745, :750, :753` | 76 | 82 | P3.3 |
+| `apps/api/src/platform/settings/settings-inventory.spec.ts:44-54, :121-132` | 66, then 67 with a setting of Fleet's | 73, and `registerAdministrationSettings` | P3.3 |
+| `apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx:318-319, :520, :742, :749, :754, :757` | 76, then 77 with the same | 83 | P3.3 |
 | `apps/web/src/modules/system-admin/settings/lib/settings-view.spec.ts:239-251`, the departments in their order (left out of this table until 2026-12-22) | 7 | 8 | P3.3 |
 | `apps/api/src/seed-navigation.spec.ts:111`; `apps/api/tests/integration/auth-seed-login.spec.ts:63`, and its comment's sum `:363-366` | 172, 6 of them the module's | 173 then 174; 7 then 8 | P3.W1, P3.W3 |
 | the same `auth-seed-login.spec.ts:345-349` | names four of the module's routes | and the two new ones | P3.W1, P3.W3 |
@@ -1127,7 +1127,7 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | Web module `administration-realtime.spec.ts`, `administration-i18n.spec.ts`, `api/administration-keys.spec.ts` | — | the new keys and words | P3.2 on |
 | `apps/web/src/shared/lib/print-window.spec.ts:138-155`; `browser-files-latin.spec.ts:39` | — | `rfq-print.ts` | P3.W1 |
 | `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:48-52, :349-357` | — | the new pages | P3.W1 to P3.W3 |
-| `scripts/check-page-registry.mjs`'s report | 145 pages; 484 of 514, then 485 of 515 with a key of Fleet's; after P3.2, a page of HR's and one of ATM's, 148; 491 of 521 | 149; 494 of 524 | P3.2, P3.5 to P3.7 |
+| `scripts/check-page-registry.mjs`'s report | 145 pages; 484 of 514, then 485 of 515 with a key of Fleet's; after P3.2, a page of HR's, one of ATM's and two keys of Fleet's, 148; 493 of 523 | 149; 496 of 526 | P3.2, P3.5 to P3.7 |
 
 **Unchanged, and checked to be:** `EXPECTED_DYNAMIC_SITES` (18: every P3 audit site is literal); `errors.spec.ts` (no
 new code); `stream-rows.spec.ts` (§8.4); the verbatim list of

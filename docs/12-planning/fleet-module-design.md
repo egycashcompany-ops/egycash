@@ -103,7 +103,7 @@ this row holds only what Fleet is the authority on.
 |---|---|---|
 | `employeeId` | ref → hr employee, **unique** | the join key |
 | `licenseNumber` | string | driving license |
-| `licenseExpiresAt` | date | |
+| `licenseExpiresAt` | date | since 1.38 also set alone, by a branch user outside the full-edit branch: a calendar day from 2000-01-01 to 20 years from today (Cairo), never emptied (§7) |
 | `specialization` | enum `cashTransport \| atm \| both` | legacy free-text تخصص |
 | `area` | string, nullable | legacy المنطقة |
 | `isActive` | bool | leaving the driver pool without touching the HR record |
@@ -670,9 +670,9 @@ car's branch, never back, and no other field changes (§7).
 | Screen | View needs | Operations on it |
 |---|---|---|
 | `/fleet` (home) | `fleetDashboard.view` (since 2026-12-13; below) | — each part inside keeps its own key; every figure counts the narrowest branch reach of the reader's dashboard keys (1.36, below) |
-| `/fleet/vehicles` | `fleetVehicle.view` | `fleetVehicle.create`, `.edit`, `.changeStatus`, `.delete`; a car filed or moved outside the key's branches is 400 `OUT_OF_REACH` (1.36) |
-| `/fleet/vehicles/:id` | `fleetVehicle.view` | tabs reuse their own view permissions |
-| `/fleet/drivers` | `fleetDriver.view` — the drivers whose HR branch the key reaches (1.36) | `fleetDriver.manage` (profile create/edit/deactivate), inside the same branches |
+| `/fleet/vehicles` | `fleetVehicle.view` | `fleetVehicle.create`, `.edit`, `.changeStatus`, `.delete`; a car filed or moved outside the key's branches is 400 `OUT_OF_REACH` (1.36). Every write, the licence picture included, is a full writer's only: the key organization-wide, or a grant that reaches the full-edit branch («المهندسين», `fleet.edit.fullEditBranchName`); any other holder gets 403 and sees the screen read-only (1.38, below) |
+| `/fleet/vehicles/:id` | `fleetVehicle.view` | tabs reuse their own view permissions; «تعديل», «تغيير الحالة» and the licence picture follow the `/fleet/vehicles` rule (1.38); the other tabs' writes keep their own keys |
+| `/fleet/drivers` | `fleetDriver.view` — the drivers whose HR branch the key reaches (1.36) | `fleetDriver.manage` (profile create/edit/deactivate, the licence picture's upload and delete), inside the same branches, and a full writer's only, as on `/fleet/vehicles` (1.38). `fleetDriver.editLicenseExpiry` (the licence date alone) and `fleetDriver.uploadLicenseImage` (the licence picture: upload or replace, never delete), each also open to `manage`, restricted or not, inside the same branches (1.38, below) |
 | `/fleet/availability` | `fleetAvailability.view` | `fleetAvailability.record`, `.edit` (covers delete) |
 | `/fleet/driver-extras` | `fleetDriverExtra.view` (+ `fleetDriver.view` for the drivers, below) | `fleetDriverExtra.create`, `.edit`, `.delete`; the period summary export rides `.view` |
 | `/fleet/odometer` | `fleetOdometer.view` | `fleetOdometer.record`, `.correct` (monotonic override + past edits) |
@@ -683,7 +683,7 @@ car's branch, never back, and no other field changes (§7).
 | `/fleet/accidents` | `fleetAccident.view` | `fleetAccident.create`, `.edit`, `.close` (both directions), `.delete` |
 | `/fleet/violations` | `fleetViolation.view` or `fleetViolation.nameDriver` (1.37). Organization-wide `.view`: both halves. `.view` at a branch or department, or `.nameDriver` alone: the narrow screen, the drivers' «مجهول» fines on his cars and the ones he named | `fleetViolation.record`, `.edit`, `.collect`, `.grievance`, `.delete`, organization-wide only (1.37); `fleetViolation.nameDriver` («حدد السائق», inside its branches) |
 | `/fleet/catalogs` | `fleetCatalog.manage` | catalog CRUD (archive, rename) |
-| `/fleet/settings` | `fleetMaintenanceRule.manage` | the vehicle-type table, and the Fleet settings values (`PATCH /fleet/settings/values`, since 1.34 — not the platform's `setting.edit`) |
+| `/fleet/settings` | `fleetMaintenanceRule.manage` | the vehicle-type table, and the Fleet settings values (`PATCH /fleet/settings/values`, since 1.34 — not the platform's `setting.edit`), the full-edit branch's name among them, which only an organization-wide holder of the key changes (1.38) |
 
 **«إضافي السائقين» and the drivers' roster.** The page (`fleet.driver-extras`) has its own four
 keys rather than «التمامات»'s, so the two screens can be given to different people. Its driver
@@ -866,12 +866,14 @@ shows. A projection (the alarms, the latest readings, the cars' balances) drops 
 reach. A single record answers 404 outside it. A write reads the record's car / driver / card and
 asks the WRITE key's reach. The Fleet file authorizers (vehicle, driver, dealership, receipt, fuel
 card and its thumbnail, notice) ask the same question once, inside the Files service's 200 ms
-budget. The dashboard counts every card over ONE reach, the narrowest: the branches that every
-dashboard key the reader holds reaches (`dashboardBranches`), so no card is ever wider than its own
-screen. The custody fund's and the licence expenses' sections open to organization-wide holders
-only (A2), and an `own` or `section` grant reaches no branch, so its cards are empty, as its boards
-are. A notice's «من السجل» licence is the registry's only when the reader
-may open that car's / driver's licence (`fleetVehicle.view` / `fleetDriver.view` over its branch).
+budget. Since 1.38 the vehicle and driver authorizers also refuse a write to a restricted writer
+(rule H, «السيارات» and «السائقين» for a branch user, below). The dashboard counts every card
+over ONE reach, the narrowest: the branches that every dashboard key the reader holds reaches
+(`dashboardBranches`), so no card is ever wider than its own screen. The custody fund's and the
+licence expenses' sections open to organization-wide holders only (A2), and an `own` or `section`
+grant reaches no branch, so its cards are empty, as its boards are. A notice's «من السجل» licence
+is the registry's only when the reader may open that car's / driver's licence (`fleetVehicle.view`
+/ `fleetDriver.view` over its branch).
 
 Three reads differ from the plain list rule:
 
@@ -907,7 +909,11 @@ name and HR branch, the phone, address, governorate and hire date only inside th
 unless organization-wide; N unchanged; V the violations list (1.37): every row to an
 organization-wide holder of `fleetViolation.view` (narrowed as R1), and to any other reader only
 the «مجهول» drivers' fines on his cars and the ones he named, inside the view key's reach (or
-`fleetViolation.nameDriver`'s, when he holds no view). The census spec
+`fleetViolation.nameDriver`'s, when he holds no view); H (1.38) a full write on «السيارات» or
+«السائقين»: R3, and 403 unless the key is held organization-wide or its grant reaches the
+full-edit branch; L (1.38) a narrow licence write: R3 over `fleetDriver.manage`'s reach and the
+narrow key's reach cut to the `fleetDriver.view` reach (each key keeps to its own), and a driver in
+a driving seat with no file gets one that carries this one fact. The census spec
 (`fleet-scope-census.spec.ts`) holds the same list.
 
 | Route | Guard | Class | Rule | Census |
@@ -974,11 +980,14 @@ the «مجهول» drivers' fines on his cars and the ones he named, inside the 
 | `DELETE /fleet/driver-extras/:id` | `fleetDriverExtra.delete` | DRV | R3 | CONFINED |
 | `GET /fleet/drivers` | `fleetDriver.view` | DRV | R1 | CONFINED |
 | `GET /fleet/drivers/:id` | `fleetDriver.view` | DRV | R2 | CONFINED |
-| `POST /fleet/drivers` | `fleetDriver.manage` | DRV | R3 | CONFINED |
-| `PATCH /fleet/drivers/:id` | `fleetDriver.manage` | DRV | R3 | CONFINED |
+| `POST /fleet/drivers` | `fleetDriver.manage` | DRV | R3·H | CONFINED |
+| `PATCH /fleet/drivers/:id` | `fleetDriver.manage` | DRV | R3·H | CONFINED |
 | `GET /fleet/drivers/:id/license-image` | `fleetDriver.view` | DRV | R2 | CONFINED |
-| `POST /fleet/drivers/:id/license-image` | `fleetDriver.manage` | DRV | R3 | CONFINED |
-| `DELETE /fleet/drivers/:id/license-image` | `fleetDriver.manage` | DRV | R3 | CONFINED |
+| `POST /fleet/drivers/:id/license-image` | `fleetDriver.manage` | DRV | R3·H | CONFINED |
+| `DELETE /fleet/drivers/:id/license-image` | `fleetDriver.manage` | DRV | R3·H | CONFINED |
+| `PATCH /fleet/drivers/employee/:employeeId/license-expiry` | any(`fleetDriver.editLicenseExpiry`, `fleetDriver.manage`) | DRV | L | CONFINED |
+| `POST /fleet/drivers/employee/:employeeId/license-image` | any(`fleetDriver.uploadLicenseImage`, `fleetDriver.manage`) | DRV | L | CONFINED |
+| `GET /fleet/edit-rights` | any(`fleetVehicle.create`, `.edit`, `.changeStatus`, `.delete`, `fleetDriver.manage`) | NO_BRANCH | N | NO_BRANCH |
 | `GET /fleet/fixed-roster` | `fleetRoster.view` | CAR | R1 | CONFINED |
 | `POST /fleet/fixed-roster` | `fleetRoster.plan` | CAR | R3 | CONFINED |
 | `GET /fleet/fuel-cards` | `fleetFuelCard.view` | CARD | R1 | CONFINED |
@@ -1081,13 +1090,14 @@ the «مجهول» drivers' fines on his cars and the ones he named, inside the 
 | `GET /fleet/vehicles` | `fleetVehicle.view` | CAR | R1 | CONFINED |
 | `GET /fleet/vehicles/default-branch` | `fleetVehicle.view` | NO_BRANCH | N | NO_BRANCH |
 | `GET /fleet/vehicles/:id` | `fleetVehicle.view` | CAR | R2 | CONFINED |
-| `POST /fleet/vehicles` | `fleetVehicle.create` | CAR | R3 | CONFINED |
-| `PATCH /fleet/vehicles/:id` | `fleetVehicle.edit` | CAR | R3 | CONFINED |
-| `POST /fleet/vehicles/:id/status` | `fleetVehicle.changeStatus` | CAR | R3 | CONFINED |
-| `DELETE /fleet/vehicles/:id` | `fleetVehicle.delete` | CAR | R3 | CONFINED |
+| `POST /fleet/vehicles` | `fleetVehicle.create` | CAR | R3·H | CONFINED |
+| `PATCH /fleet/vehicles/:id` | `fleetVehicle.edit` | CAR | R3·H | CONFINED |
+| `POST /fleet/vehicles/:id/status` | `fleetVehicle.changeStatus` | CAR | R3·H | CONFINED |
+| `DELETE /fleet/vehicles/:id` | `fleetVehicle.delete` | CAR | R3·H | CONFINED |
 | `GET /fleet/vehicles/:id/license-image` | `fleetVehicle.view` | CAR | R2 | CONFINED |
-| `POST /fleet/vehicles/:id/license-image` | `fleetVehicle.edit` | CAR | R3 | CONFINED |
-| `DELETE /fleet/vehicles/:id/license-image` | `fleetVehicle.edit` | CAR | R3 | CONFINED |
+| `POST /fleet/vehicles/:id/license-image` | `fleetVehicle.edit` | CAR | R3·H | CONFINED |
+| `POST /fleet/vehicles/:id/license-image/fix` | `fleetVehicle.edit` | CAR | R3·H | CONFINED |
+| `DELETE /fleet/vehicles/:id/license-image` | `fleetVehicle.edit` | CAR | R3·H | CONFINED |
 | `GET /fleet/violations` | any(`fleetViolation.view`, `fleetViolation.nameDriver`) | CAR | V | CONFINED |
 | `GET /fleet/violations/rollup` | `fleetViolation.view` | ORG | O | ORG_ONLY |
 | `POST /fleet/violations/vehicle` | `fleetViolation.record` | ORG | O | ORG_ONLY |
@@ -1102,9 +1112,14 @@ the «مجهول» drivers' fines on his cars and the ones he named, inside the 
 | `PATCH /fleet/violations/:id` | `fleetViolation.edit` | ORG | O | ORG_ONLY |
 | `DELETE /fleet/violations/:id` | `fleetViolation.delete` | ORG | O | ORG_ONLY |
 
-Counts: 189 routes — 109 CONFINED (71 CAR, 19 CARD, 17 DRV, 2 dashboard), 48 ORG_ONLY, 32 NO_BRANCH.
+Counts: 193 routes — 112 CONFINED (72 CAR, 19 CARD, 19 DRV, 2 dashboard), 48 ORG_ONLY, 33 NO_BRANCH.
 Revision 1.36 counted 187 — 117 / 38 / 32. In 1.37 the statement board and nine writes of
-«المخالفات» moved to ORG_ONLY, and the two «حدد السائق» routes were added as CONFINED.
+«المخالفات» moved to ORG_ONLY, and the two «حدد السائق» routes were added as CONFINED (189 — 109 /
+48 / 32). The car licence wand, `POST /fleet/vehicles/:id/license-image/fix`, came next as CONFINED
+(190 — 110 / 48 / 32). In 1.38 the two narrow licence routes were added as CONFINED and `GET /fleet/edit-rights`
+as NO_BRANCH (the caller's own rights, from his grants and one company setting; no record). The eleven
+full writes of «السيارات» and «السائقين» stay CONFINED and carry rule H on top (the census's
+`FULL_EDIT` overlay).
 `PATCH /fleet/settings/values` (1.34) is NO_BRANCH: «إعدادات الحركة»'s values are the company's, and
 a holder of the screen's key edits them at any scope («صلاحية الصفحة نفسها تكفي»).
 The vehicles, licensing, roster and fixed-roster routes were already confined; they moved from
@@ -1125,7 +1140,13 @@ handler that asks no helper or another screen's key, an org-wide guard taken awa
 narrowed, loosened or put before `authorize`, a stray guard, a `scopeSelector(` call, a file
 authorizer with no branch helper. Breaking the real code by hand (the notices list without its
 reach call, the reconcile route without its guard, one route removed from the lists) failed the
-census each time.
+census each time. Since 1.38 one overlay sits over CONFINED: `FULL_EDIT`, the eleven full writes of
+«السيارات» and «السائقين» (rule H). Each is also CONFINED. Each carries exactly one
+`fleetFullEditOnly` guard, on the route's one key, after its `authorize`. No other route carries
+one. The list is derived as well as written: it must equal the mounted routes gated by a single key
+of `FLEET_FULL_EDIT_KEYS` (plain `authorize`), so a new car or driver write fails until it is
+listed. The two narrow routes are pinned to their `authorizeAny` pair, and the car and driver file
+authorizers must ask `fleetEditsFullyNow(` for a write.
 
 **The specs that pin it.**
 
@@ -1155,7 +1176,10 @@ census each time.
   success at one's own), the registry / licensing / roster writes, 400 `OUT_OF_REACH`, writes that
   name a second car, card or driver of another branch, the top bar narrowing a head-office writer,
   and the 48 ORG_ONLY routes (403 unless organization-wide). 1.36 counted 59 and 38: since 1.37
-  nine violations writes are ORG_ONLY, and «حدد السائق» is the one confined violations write.
+  nine violations writes are ORG_ONLY, and «حدد السائق» is the one confined violations write. Since
+  1.38 the world's full-edit branch is A (`fullEditBranch(side)` in the helper), and the
+  department-copy writer's rows on «السيارات» and «السائقين» run with B as the full-edit branch, so
+  they still pin the branch rule; `fleet-home-branch-edit.spec.ts` pins rule H.
 - `apps/api/tests/integration/fleet-dashboard.spec.ts` — an `own` reader's empty cards; a
   branch-level holder of the custody and licence-expense keys gets no custody-fund or licence-spend
   section.
@@ -1429,6 +1453,194 @@ his branch, with the totals, the Excel, the print and every write his keys allow
   them. The vehicle record keeps its «المخالفات» link without the count.
 - In full mode, an organization-wide reader of the ledger without an organization-wide record key
   still sees the counting bar with «حفظ» shut, as before.
+
+### «السيارات» and «السائقين» for a branch user: no edits, only the licence date and picture (2026-12-22)
+
+**The owner's words.** 2026-12-22, on a picture of «السائقين» as a branch user (the columns
+«تاريخ انتهاء الرخصة», «صورة رخصة السائق» and «الإجراءات», which showed only the eye): «عاوز
+ميعرفش يعدل على اى حاجه فى شاشة السيارات و يقدر يرفع صورة رخصه بس لسواق او يعدل تاريخ انتهاء
+الرخصه», then «الكلام دا على اى حد مفتوحله فرع او اتنين بس مش مهندسين او الشركة كلها فهمت ؟». His
+answers: a user whose branches include «المهندسين» and another branch → «كل فروعه» (he edits in full
+on all of them); which screens → «السيارات والسائقين»; who gives the two new keys → «التحديث يديهم»
+(a one-off boot step). The licence rules he set on 2026-12-14 still hold: the picture is uploaded or
+replaced, with a confirm step before a replace, and never deleted by such a user; a driver of his
+branch with no Fleet file yet may get one that carries only the date or only the picture; the date
+is never emptied. The car licence picture key planned then (`fleetVehicle.uploadLicenseImage`) is
+dropped: nothing on «السيارات» is editable for such a user. Licence pictures inside «الإخطارات» are
+not part of this.
+
+**Before.** Since 1.36 every write on «السيارات» and «السائقين» was open to any holder of its key,
+inside the branches the key reaches. A branch user who held `fleetVehicle.edit` edited his
+branch's cars in full. The driver's licence date and picture rode `fleetDriver.manage`, the whole
+driver file: there was no key for one of them alone.
+
+**Decisions (binding), as built in revision 1.38.**
+
+- **C1 — the full-edit branch, by name.** A new organization setting,
+  `fleet.edit.fullEditBranchName` (`FleetSettingKeys.FullEditBranchName`, default «المهندسين»,
+  1 to 120 characters), names it. It is read on every request through the settings cache and
+  matched against live branch data, Arabic or English name, active branches only, as
+  `VehicleService.defaultBranch()` reads `fleet.vehicle.defaultBranchName`. It is a setting of its
+  own: the default branch only preselects the new-car form. A name that matches no active branch
+  exempts nobody, and then only organization-wide holders edit. Nothing is logged about it. It is
+  saved on «إعدادات الحركة» like the other values, but only by an organization-wide holder of
+  `fleetMaintenanceRule.manage`: a branch holder of that key could otherwise rename it to his own
+  branch and lift his own restriction. `PATCH /fleet/settings/values` answers anyone else 403 for
+  this one key, with a `fleetMaintenanceRule.manage@organization` denial row, and saves nothing;
+  every other value keeps the key at any scope (`FLEET_ORG_WIDE_SETTINGS` in
+  `settings/fleet-settings.service.ts`). The guard lives in `apps/api/src/modules/fleet/fleet-full-edit.ts` (`fleetHomeBranchId`,
+  `fleetEditsFully`, `fleetEditsFullyNow`, `fleetFullEditOnly`), not in `fleet-reach.ts`, because
+  it confines nothing.
+- **C2 — the restricted writer.** For each full-write key (`FLEET_FULL_EDIT_KEYS`:
+  `fleetVehicle.create`, `.edit`, `.changeStatus`, `.delete`, `fleetDriver.manage`), the holder is
+  a FULL writer when he holds the key organization-wide, or when his grant reaches the full-edit
+  branch (`fleetGrantReaches` in `fleet-reach.ts`). The grant is read before the top bar narrows
+  it, so a user whose branches include the full-edit branch edits in full on all of them, whatever
+  the top bar shows («كل فروعه»). A department grant counts as its branch (A6). An `own` or
+  `section` grant reaches no branch in Fleet, so its holder is restricted. Anyone else who holds
+  the key is RESTRICTED. A full writer keeps today's answers, still inside his reach (Part A).
+- **C3 — «السيارات» (rule H).** `POST /fleet/vehicles`, `PATCH /fleet/vehicles/:id`,
+  `POST /fleet/vehicles/:id/status`, `DELETE /fleet/vehicles/:id`, and the car licence picture's
+  `POST` and `DELETE /fleet/vehicles/:id/license-image` and its wand
+  (`POST /fleet/vehicles/:id/license-image/fix`) answer 403 to a restricted writer.
+  `fleetFullEditOnly(key)` runs after `authorize(key)` and before multer, so a refused upload is
+  never read, and writes the same `permissionDenied` audit row `authorize` writes, naming
+  `<key>@fullEdit`. The vehicle file authorizer refuses him a write too. Reads are unchanged. The
+  vehicle profile's other tabs (odometer, workshop, accidents, violations, roster) belong to other
+  screens and keep their own keys.
+- **C4 — «السائقين» (rule H).** `POST /fleet/drivers`, `PATCH /fleet/drivers/:id`, and the full
+  licence picture's `POST` and `DELETE /fleet/drivers/:id/license-image` answer 403 to a
+  restricted `fleetDriver.manage` holder, with the same audit row. The driver file authorizer
+  refuses him a write too. The availability record, extra shifts and every other screen are
+  unchanged.
+- **C5 — two keys** in the drivers' group of `apps/api/src/modules/fleet/fleet.module.ts`, page
+  `fleet.drivers`: `fleetDriver.editLicenseExpiry` («تعديل تاريخ انتهاء رخصة السائق», "Edit a
+  driver's licence expiry date") and `fleetDriver.uploadLicenseImage` («رفع صورة رخصة السائق أو
+  تغييرها», "Upload or replace a driver's licence picture"). Each opens its own narrow route, and
+  so does `fleetDriver.manage`, restricted or not (`authorizeAny`; `FLEET_LICENCE_EXPIRY_KEYS`,
+  `FLEET_LICENCE_IMAGE_KEYS` in `packages/contracts/src/modules/fleet-driver-licence.ts`).
+- **C6 — the two narrow routes (rule L)**, by the EMPLOYEE, so a row of «السائقين» with no file is
+  reached the same way as one with:
+  - `PATCH /fleet/drivers/employee/:employeeId/license-expiry`, body
+    `{ licenseExpiresAt, version }` (strict). The date is one calendar day from 2000-01-01 to 20
+    years from today (Cairo), both included, read when the body is parsed. `null`, `''`, `0`,
+    `true` and text that is not a day are 400: the day schema never hands them to
+    `z.coerce.date()`, which would turn `null` into 1970-01-01. `version` is the file the client
+    read, and `null` means «no file yet». A stale version is 409, and so is `null` when a file
+    exists, or a number when none does. Audited as the full edit's `update` row. No domain event,
+    as no profile edit emits one.
+  - `POST /fleet/drivers/employee/:employeeId/license-image` (multipart `file`, and the text field
+    `version`: the file the client read, empty for «no file yet»). It uploads, or replaces: a new
+    version of the same file, the old one kept in the file's history. There is no narrow delete. A
+    stale `version` is 409, as on the date route, so a picture someone put there since the screen
+    was read is never replaced without the screen's confirm step; a missing or malformed field is
+    400. A wrong type or a picture over the limit is 422 (`FILE_TYPE_NOT_ALLOWED`,
+    `FILE_TOO_LARGE`), the full route's own answers, checked before any file is opened
+    (`fileService.assertAcceptable`). It reuses `setLicenseImage`, with its audit row, its
+    `fleet.driverLicenseImage.uploaded` event and its compensation.
+  - Both answer inside the reach of the key used: the driver's HR branch inside `manage`'s reach,
+    or inside the narrow key's reach AND the `fleetDriver.view` reach. Each key keeps to its own:
+    `manage` held at one branch does not lift the narrow key's cut at another. Outside it, or
+    without the view, the answer is 404, as for a missing driver.
+- **C7 — the bare file.** A driver in a driving seat with no Fleet file gets one on the first date
+  or picture: `employeeId` and that one fact, every other field empty, active, audited as a
+  `create`. A person in no driving seat is not on «السائقين», so he is 404 and no file is opened. A
+  file opened for a picture that the Files service then refuses is withdrawn (soft-deleted and
+  audited), so the driver is left as he was.
+- **C8 — the platform's file routes stay closed (D6).** The narrow picture route hands the Files
+  service a one-file copy of the caller's context (`licenceWriteContext` in
+  `driver-profiles/driver-files.ts`), which only that service makes. The driver file authorizer
+  accepts a write from that copy for that one file. A request's own context never carries it, so
+  `POST /platform/files`, `PATCH /platform/files/:id` (visibility included), replace, archive,
+  restore, `DELETE` and the purge stay 403 to a narrow-key holder and to a restricted writer,
+  whatever `file.*` keys he holds. A full writer keeps his access there.
+- **C9 — one server answer for the web.** `GET /fleet/edit-rights`
+  (`apps/api/src/modules/fleet/edit-rights/edit-rights.routes.ts`), open to a holder of any
+  full-write key, answers `{ full: { <key>: boolean } }` for the five keys. The browser never
+  resolves the full-edit branch itself.
+- **C10 — web.** `apps/web/src/modules/fleet/lib/fleet-full-edit.ts` and
+  `lib/use-fleet-full-edit.ts`. A holder below organization scope asks `GET /fleet/edit-rights`
+  once (kept 60 s, dropped when «إعدادات الحركة» is saved); an organization-wide holder, or a holder
+  of the narrow keys alone, never asks. Until the answer arrives, or if it fails, no write action
+  is drawn and no error shows.
+  - «السيارات», restricted: no «إضافة سيارة», pen, «تغيير الحالة» or bin in the list; no upload,
+    replace or delete of the licence picture in the list or its preview; no «تعديل» or «تغيير
+    الحالة» on the profile. The eye, the printers and the picture's eye stay.
+  - «السائقين», restricted: no full pen, no enrol label, no bin, no full replace. On the drivers of
+    his own branches (the server's reach) he gets a pen in «الإجراءات» that opens a small dialog
+    with the date alone (`components/DriverLicenseExpiryDialog.tsx`, the same window, Latin
+    digits), and in «صورة رخصة السائق» an upload when no picture is on file, or a replace behind a
+    confirm step («استبدال صورة الرخصة؟»). There is never a delete. A row with no file gets the
+    same two actions. A row outside his branches shows neither. The driver profile page hides its
+    full «تعديل» from him and offers no narrow action.
+  - A full writer sees today's screens unchanged.
+  - «إعدادات الحركة» shows «الفرع الذي يعدّل السيارات والسائقين بالكامل» with its own hint. The
+    default-branch hint now shows under its own field only (it showed under every text box).
+    Neither branch-name box carries the Arabic-only rule. The new box is greyed unless
+    `fleetMaintenanceRule.manage` is held organization-wide, as the server asks (C1).
+- **C11 — the one-off grant («التحديث يديهم»).**
+  `apps/api/src/modules/fleet/go-live/driver-licence-narrow-grants.ts`, started by the api only
+  (`apps/api/src/server.ts`, right after Part B's step), mark
+  `go-live:driver-licence-narrow-grants:v1` on Fleet's run lease. It picks roles with Part B's
+  own rule (`selectNameDriverRoles`: the role grants `fleetOdometer.view`, has an assignment in
+  force at BRANCH scope, and none at organization scope or over every branch):
+  - more than one match: HOLD, nothing changes, `{ held: true, matchedRoles, rolesChanged: 0 }`;
+  - no match: nothing changes, `{ matchedRoles: 0, rolesChanged: 0 }`;
+  - exactly one: that role gains both keys and nothing else (no organization-wide role, no
+    delegation), audited under the seeding admin,
+    `{ matchedRoles: 1, rolesChanged, holders, roleHoldsDriverView }`.
+  `roleHoldsDriverView` says whether the role grants `fleetDriver.view`, without which the keys
+  reach no driver. No seeded admin: a `no-admin` refusal, not claimed. Counts and that one boolean
+  only on the run row. Once per database. The expected first boot and the checks are in
+  `docs/09-guides/railway-deployment.md` §4b and §4c.
+- **C12 — the census.** 193 routes — 112 CONFINED, 48 ORG_ONLY, 33 NO_BRANCH — and the `FULL_EDIT`
+  overlay of the eleven full writes (above, «Every route»).
+
+**The specs that pin it.**
+
+- `packages/contracts/src/modules/fleet-driver-licence.spec.ts` — the date: `null`, `''`, `true`,
+  `false`, `0`, `1`, text, a day that does not exist and a missing date refused; the day before the
+  window and the day after it refused, both ends accepted; the window read when the body is parsed;
+  29 February; an instant read as its Cairo day; `version`; the strict body; the key lists.
+- `apps/api/src/modules/fleet/fleet-full-edit.spec.ts` — the full writer for every grant shape
+  (organization, the full-edit branch, it beside another with the top bar on the other, a
+  department, `own`, `section`, no full-edit branch), the name in Arabic and English, an inactive
+  or unknown branch, the guard's 403 and audit row, one look-up per request.
+- `apps/api/src/modules/fleet/driver-profiles/driver-files.spec.ts` — the one-file context, a
+  narrow holder's own context refused, a restricted and a full writer, the vehicle authorizer.
+- `apps/api/src/modules/fleet/go-live/driver-licence-narrow-grants.spec.ts` and
+  `apps/api/tests/integration/fleet-go-live-driver-licence-narrow-grants.spec.ts` — the api starts
+  it and the worker does not, Part B's rule, no admin, two roles held, one role granted under the
+  admin with nothing else touched, none recorded, once.
+- `apps/api/tests/integration/fleet-home-branch-edit.spec.ts` — actors who hold ONLY the keys under
+  test: every car write 403 for a restricted writer; organization-wide, full-edit branch, and
+  full-edit branch beside another unchanged; the restricted `manage` holder; the date (set, 409,
+  400 for an empty or out-of-window date, 404 outside, the bare file, no driving seat, no view);
+  the picture (upload, replace, no delete, the bare file, 422 with no file opened, 404 outside);
+  the platform file routes 403 (D6) and not over-closed for a full writer; the setting by Arabic
+  and English name, unmatched, and changed on «إعدادات الحركة»; `GET /fleet/edit-rights`.
+- The census (`fleet-scope-census.spec.ts`), `page-registry.spec.ts` (two keys more, both on the
+  drivers page) and `settings-inventory.spec.ts` (67 settings).
+- Web: `apps/web/src/modules/fleet/fleet-full-edit.spec.tsx` (both screens for the restricted, the
+  full and the narrow-only reader, the date dialog, upload and replace with its confirm, the wait
+  for the answer, «إعدادات الحركة»'s hints) and the system settings page spec (77 settings).
+
+**Open questions and known limits** (each took the option that changes least):
+
+- An `own` or `section` holder of a full-write key is restricted. No such Fleet holder is known.
+- The boot step grants even when the role lacks `fleetDriver.view`; the keys then reach nobody.
+  The run row says so (`roleHoldsDriverView`), and nothing else is added.
+- The full `PATCH /fleet/drivers/:id` (a full writer's) still reads its date with
+  `z.coerce.date()`, so a `null` sent there would be stored as 1970-01-01. The web never sends
+  one. Only the narrow route refuses it.
+- A narrow write's audit row is the full route's `update` or `create`; it does not name the key
+  used. A 404 outside the reach is not audited, as on every Fleet write.
+- The two keys show under «أخرى» in the roles editor, as `fleetViolation.nameDriver` does.
+- On `/system/settings` the new setting is under Fleet's «المزيد»; «إعدادات الحركة» is where it is
+  edited.
+- The driver profile page offers no narrow action; the list is where both live.
+- While `GET /fleet/edit-rights` is on its way, a full driver writer briefly sees the reader's
+  licence cell, then today's cell.
 
 ## 8. Events (the Automation Engine surface)
 
@@ -1789,7 +2001,7 @@ Answers refine defaults/labels; none reopen structure.
 | Q1 | ~~التمامات~~ **ANSWERED (owner, 2026-08-02):** HR Leave is the base; fleet adds only the daily operational overlay | `fleet.availability.useHrLeave` default **true**; overlay = `fleet_driver_unavailability` |
 | Q2 | ~~Driver profile split~~ **ANSWERED:** profile is an extension of the HR employee, no personal-data duplication | as designed (FR-11) |
 | Q3 | Confirm OPS boundary: Fleet owns (vehicle, drivers, mission type)/day; OPS owns execution | designed as stated (§9.4) |
-| Q4 | ~~`المهندسين` hardcode~~ **ANSWERED:** data scopes only | as designed (§4.5) |
+| Q4 | ~~`المهندسين` hardcode~~ **ANSWERED:** data scopes only | as designed (§4.5). Since 1.38 «المهندسين» names, as a SETTING resolved by name (`fleet.edit.fullEditBranchName`), the branch whose users edit «السيارات» and «السائقين» in full; it confines no read (§7, «السيارات» and «السائقين» for a branch user) |
 | Q5 | Driver violation → payroll deduction, or record only? | record + event only; Payroll subscribes later |
 | Q6 | Disposal reasons (sold/scrapped/…)? Branch transfer: does the code change? | `disposed` + free reason; code immutable pending answer |
 | Q7 | ~~`licens` example values~~ **ANSWERED (owner, rev 1.18): as DATA.** The vocabulary is a `licenseClass` catalog the admin owns, so no code change is needed when the authority renames a class | `licenseClassId` → catalog ref; legacy strings migrated, none deleted |
@@ -1798,7 +2010,7 @@ Answers refine defaults/labels; none reopen structure.
 | Q10 | driver2 = codriver/guard or mid-day handover? | second slot, no handover semantics |
 | Q11 | ~~Fuel (التفويل)~~ **ANSWERED:** deferred to a later phase | out of scope v1 |
 | Q12 | Reference numbers for accidents/violations (sequences)? | none in v1 |
-| Q13 | Driver enrollment: who creates profiles, and bulk-import from current data? | `fleetDriver.manage`; import in FL-10 |
+| Q13 | Driver enrollment: who creates profiles, and bulk-import from current data? | `fleetDriver.manage`; import in FL-10. Since 1.38 a full writer's only (organization-wide, or a grant reaching the full-edit branch); a branch user outside it opens a file only by setting a driver's licence date or picture (§7) |
 | Q14 | Migration cutover: parallel run or hard switch? which collections' history matters most? | FL-10 plans after answer |
 
 ## 14. Answers to the extraction's §6 (superseded)
@@ -1848,3 +2060,4 @@ The ten questions from revision 0.1 are carried into §13 (renumbered) — none 
 | 2026-12-20 | 1.35 — **«المخالفات»: the drivers' Excel, print and footer follow the filter** (owner report of 20 December 2026: the drivers' Excel had fewer rows than the board counted, and its «الإجمالي» was only the owed part of the rows it listed; no new entity, endpoint, permission, event or migration, no data changed). The owner's decisions: «لا خلى المجهول ميظهرش» then «في الإكسيل والطباعة بس» — «مجهول» stays off the drivers' Excel and print as before, on the screen as before, with no note line — and «ما انا عاوز كل حاجه تظهر على حسب الفلاتر اللى انا عاملها». §12 gains ("«المخالفات»: the drivers' report and footer follow the filter"): the Excel and the print hold every fine of the filter, all pages (the press fetches the pages the board has not loaded with the board's own params, or the whole filter from page 1 when the board's first page has not arrived or failed; a board already whole sends nothing); the print tab opens inside the click with «جارٍ تجهيز التقرير…» and is filled when the rows are in, closed on a failure; both buttons are busy while a press prepares and a filter or sort order changed meanwhile builds nothing; «الإجمالي», the summary sheet's total and the printed total row are the sum of the fines listed (collected + owed under «الكل», owed under «غير محصّل», collected under «محصّل»). `FleetViolationsListMeta` gains `totalAmount` beside `outstandingAmount` (additive), computed over the list's own filter, and the footer «إجمالي السائقين» prints it; under the dashboard's owed links (`dset=false`) it is still the dashboard's figure. The company half is unchanged («الاجماليات بتاعت الجدول العربيه اللى خلصت تتطرح من الجدول»). |
 | 2026-12-21 | 1.36 — **Every Fleet screen by the reader's branch** (owner, 2026-12-14: «انا عاوز شاشات الحركة تظهر الداتا على حسب الفرع بتاعه بس … شاشات السيارات شغاله كويس باقى الشاشات لا»; 2026-12-20, with production screenshots of «السائقون» listing every branch's drivers and «المخالفات» every branch's fines under the top bar's «اسيوط» / «طنطا» while «السيارات» showed that branch's cars only: «فى مشكلة فى بعض الشاشات ان ببقى عامل اسيوط مثلا بيجيب باقى الفروع … لاحظ برضو ان اللى فوق دى مش بتظهر غير اللى مفتوحله اكتر من فرع يعنى المفروض الداتا فى كل شاشات الحركة تظهر على حسب فرعه اتوماتيك»; no new entity, endpoint, permission, event, setting or migration, no data changed). §7 gains «Every Fleet screen by the reader's branch», the decisions A1–A8 as built: every Fleet route reads and writes inside the branches its own key reaches — a CAR record by its car's branch today (a driver fine by `homeVehicleId ?? vehicleId`), a DRV record by the driver's HR branch, a CARD record by its current car's branch — through one helper, `apps/api/src/modules/fleet/fleet-reach.ts`, and no Fleet controller calls `scopeSelector(` any more. The top-bar branch narrows every board and write as it narrowed «السيارات» (A4). An id outside the reach answers 404 with a missing id's body, a «الفرع» outside it an empty page, a car filed outside it 400 `OUT_OF_REACH`, and a driver write asks the driver's reach before it looks him up, so another branch's employee and an unknown id answer alike (A3). Rows with no branch and the company-wide tools (the custody fund and memos, licence expenses, the fuel-sheet reconcile, the card-number repair, the go-live log) answer organization-wide holders only, 403 otherwise (A2). A department grant counts as its whole branch, and a branch role keeps its home branch beside a department copy (A6). `/fleet/people` names every driver and sends the phone, address, governorate and hire date inside the reach only (A5). The dashboard counts every card over the narrowest reach of the reader's dashboard keys; an `own` reader's cards are empty, and a branch-level holder gets no custody-fund or licence-spend section. A route census spec lists all 187 Fleet routes — 117 CONFINED, 38 ORG_ONLY, 32 NO_BRANCH, each with its reason — and proves each of its checks against counter-examples; two integration matrices (reads, writes) run five readers, and the top bar, over fixtures in two branches. Web (A7): the «الفرع» filter on the 12 boards offers only the reader's branches and hides for one; the driver pickers offer his branches' drivers; the vehicle form offers the branches the create / edit key reaches; `RequireOrgWide` closes the 15 company-wide routes to anyone not organization-wide. §7's rows for «الرئيسية», «السيارات» and «السائقون», the `/fleet/people` note and the data-scope paragraph now say so. Built on 1.34 and 1.35: `PATCH /fleet/settings/values` is NO_BRANCH (the screen's own key at any scope), and «المخالفات»' two sums, `meta.totalAmount` and `meta.outstandingAmount`, are taken over the page's confined filter, so a branch holder's «إجمالي السائقين» adds his branch's fines only. The menu (2026-12-21): «العهدة», «مصروفات العهدة», «مصروفات التراخيص» and «مطابقة أرصدة الكروت» are listed only to an organization-wide holder of their key — `FLEET_ORG_WIDE_SCREENS`, declared as the Fleet manifest's new `orgWideScreens` and honoured by the platform's navigation resolver, no Fleet name in platform code. Known limits recorded: the browser knows one reach per account; a sub-page of a company-wide screen opened by an old link still shows the forbidden page. After review (2026-12-21): the dashboard's «مطابقة أرصدة الكروت» links (quick links, fuel-sheet card) and the custody period's «مصروفات العهدة» link ask the organization-wide grant, the writes inside the company-wide tools ask their second key organization-wide as their routes do, and «إنذارات الصيانة»' «الفرع» offers the union of its two keys' reach. |
 | 2026-12-21 | 1.37 — **«المخالفات» for a branch user: only the «مجهول» drivers' fines, and «حدد السائق»** (owner, 2026-12-14, decisions B1–B6: «مخالفات السائقين المجهول بس او اللى كان مجهول وهو عدله وميقدرش يعمل اى اكشن غير انه يغير اسمه السواق من مجهول لاى اسم», the drivers to pick his branch's only, and «أيوه اديها» for the branch users he named; owner, 2026-12-21, on a picture of the screen as a one-branch user: «اولا انا مش عاوز المبلغ يكون تحت الفلاتر يكونوا كلهم صف واحد. ثانيا انا مخالفات السيارات متظهرش لو ليه فرع او فرعين لازم اللى تظهر عند يكون الشركة كلها + مخالفات السواقيين اللى هتظهر على حسب المخالفة على عربيه معها فى الفرع ولا لا ولما يظهر السواقيين يظهر اللى مجهول بس وهو يعين عليه سواق», then «متغيرش شكل نوع المخالفات دى ف الجدول سيبها زى ما هى» and «وخلى شكل الفلاتر زى ما هى»). §7 gains «المخالفات» for a branch user. New key `fleetViolation.nameDriver` («تحديد سائق المخالفة المجهولة»). FULL mode (both halves, as before) is for an organization-wide holder of `fleetViolation.view` only; anyone else who opens the page — the view at a branch or department, or `nameDriver` alone — gets the NARROW screen: the drivers' half alone at full width, read-only, with a «الحالة» column and no totals, print, Excel, counting bar or other action, listing only the drivers' fines on his cars (`homeVehicleId ?? vehicleId`) that are «مجهول» (`isUnknownFleetDriver`; «اسم غير مربوط» is not) or that he named («حددته أنت»). The server forces those rows whatever the query asks (`GET /fleet/violations` on `authorizeAny(view, nameDriver)`), and every other violations route — the statement board and nine writes — is organization-wide only (`fleetOrgWideOnly`). New `PATCH /fleet/violations/:id/driver` names an «مجهول» fine's driver once, from the drivers of its car's branch (current or departed): 404 outside the reach or on a company row, 409 once named (decided at write time), 400 `DRIVER_OUTSIDE_BRANCH`; old-book and collected fines can be named; audited; signalled to the car's branch (`fleet.violationNaming` and `fleet.violation`). New `GET /fleet/violations/:id/driver-choices`. Two stored fields, `driverNamedBy` and `driverNamedAt` (§2.9; no backfill; a full edit that changes the driver clears them). The census: 189 routes — 109 CONFINED, 48 ORG_ONLY, 32 NO_BRANCH. Web callers that would now meet a 403 are hidden for a branch reader (the vehicle record's count, the driver profile's notes); the Fleet dashboard is unchanged. The drivers' filter bar keeps its look: one row at 1920×1080 side by side and when the half is alone (measured), still two lines side by side with a period chip. A one-off boot step, `go-live:violation-name-driver-grants:v1`, gives the key to the one branch role that reads the odometer; it holds and changes nothing when more than one role matches, does nothing when none does, records counts only and is audited under the seeding admin (`docs/09-guides/railway-deployment.md` §4b). |
+| 2026-12-22 | 1.38 — **«السيارات» and «السائقين» for a branch user: no edits, only the licence date and picture** (owner, 2026-12-22, on a picture of «السائقين» as a branch user: «عاوز ميعرفش يعدل على اى حاجه فى شاشة السيارات و يقدر يرفع صورة رخصه بس لسواق او يعدل تاريخ انتهاء الرخصه» and «الكلام دا على اى حد مفتوحله فرع او اتنين بس مش مهندسين او الشركة كلها فهمت ؟»; his answers «كل فروعه», «السيارات والسائقين» and «التحديث يديهم»; the licence rules of 2026-12-14 still bind, and the car licence picture key planned then is dropped). §7 gains «السيارات» and «السائقين» for a branch user, decisions C1–C12 as built. New organization setting `fleet.edit.fullEditBranchName` (default «المهندسين»), resolved by name (Arabic or English) against live active branches on every request, as the default branch is; a name that matches no active branch exempts nobody. A writer of `fleetVehicle.create`, `.edit`, `.changeStatus`, `.delete` or `fleetDriver.manage` below organization scope whose grant does not reach that branch is RESTRICTED: the seven car writes (create, edit, status, delete, the licence picture's upload, wand and delete) and the four full driver writes (create, edit, the licence picture's upload and delete) answer him 403 with a `<key>@fullEdit` denial row (`fleetFullEditOnly`, `apps/api/src/modules/fleet/fleet-full-edit.ts`), and the car and driver file authorizers refuse him a write. A grant that reaches the branch counts on all the holder's branches, whatever the top bar shows («كل فروعه»); a department grant counts as its branch. Every other Fleet screen is unchanged. New keys `fleetDriver.editLicenseExpiry` («تعديل تاريخ انتهاء رخصة السائق») and `fleetDriver.uploadLicenseImage` («رفع صورة رخصة السائق أو تغييرها»). New `PATCH /fleet/drivers/employee/:employeeId/license-expiry` (`{ licenseExpiresAt, version }`: a calendar day from 2000-01-01 to 20 years from today, never `null` or empty — 400 — and 409 on a stale version) and `POST /fleet/drivers/employee/:employeeId/license-image` (upload or replace, never delete; 422 for a wrong type or size, before any file is opened; a multipart `version`, 409 when stale), each under its key or `manage`, restricted or not, inside the reach (404 outside it: `manage`'s reach, or the narrow key's cut to the `fleetDriver.view` reach). A driver in a driving seat with no file gets one carrying that one fact. The platform's file routes stay closed to these holders whatever `file.*` keys they hold (a one-file context only the Fleet service makes). New `GET /fleet/edit-rights` answers the caller's five full-write rights, and the web draws the buttons by it: «السيارات» read-only for a restricted writer; on «السائقين» a date pen and an upload or replace (with a confirm step) on his branches' drivers, files or not; «إعدادات الحركة» shows the new setting with its own hint, and the default-branch hint only under its own field; only an organization-wide holder of `fleetMaintenanceRule.manage` changes it (403 for anyone else, the box greyed). A one-off boot step, `go-live:driver-licence-narrow-grants:v1`, gives both keys to the one role Part B's rule picks; it holds and changes nothing when more than one role matches, does nothing when none does, records counts and one boolean (`roleHoldsDriverView`) only and is audited under the seeding admin (`docs/09-guides/railway-deployment.md` §4b). The census: 193 routes — 112 CONFINED, 48 ORG_ONLY, 33 NO_BRANCH — with the `FULL_EDIT` overlay of the eleven full writes (rule H). |

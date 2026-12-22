@@ -51,6 +51,8 @@ const FORMS: Record<string, number> = {
   'modules/fleet/components/DealershipInvoiceDialog.tsx': 1,
   // «إضافي السائقين» — the driver, the day and the duty.
   'modules/fleet/components/DriverExtraDialog.tsx': 1,
+  // «تاريخ انتهاء الرخصة» — the one date a branch user outside the full-edit branch may change.
+  'modules/fleet/components/DriverLicenseExpiryDialog.tsx': 1,
   // The drivers' counting bar and its cards.
   'modules/fleet/components/DriverViolationsPanel.tsx': 1,
   'modules/fleet/components/FuelCardDialog.tsx': 1,

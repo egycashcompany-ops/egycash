@@ -111,20 +111,24 @@ describe('the settings inventory the screen renders', () => {
     // offline mode while that switch is off (OM10 as built: no staging, so the phone QA runs in
     // production on the owner's own accounts).
     //
-    // Seventy-two since 22 December: the six `administration.signatory.*` lines, a title and a name
-    // for each of the three roles that sign a purchasing paper (administration-module-phase-3.md
-    // §8.3).
+    // Sixty-seven since 22 December: `fleet.edit.fullEditBranchName`, the branch whose users edit
+    // «السيارات» and «السائقين» in full (any other branch user only the driver's licence date and
+    // picture).
+    //
+    // Seventy-three since 22 December too: the six `administration.signatory.*` lines, a title and a
+    // name for each of the three roles that sign a purchasing paper
+    // (administration-module-phase-3.md §8.3).
     registerAll();
     const keys = listSettingDeclarations().map((declaration) => declaration.key);
-    expect(keys).toHaveLength(72);
-    expect(new Set(keys).size).toBe(72);
+    expect(keys).toHaveLength(73);
+    expect(new Set(keys).size).toBe(73);
   });
 
   it('declares exactly the keys the contracts name — no more, no fewer', () => {
     registerAll();
     const declared = listSettingDeclarations().map((d) => d.key).sort();
     const expected = Object.values(EXPECTED).flat().sort();
-    expect(expected).toHaveLength(72);
+    expect(expected).toHaveLength(73);
     expect(declared).toEqual(expected);
   });
 

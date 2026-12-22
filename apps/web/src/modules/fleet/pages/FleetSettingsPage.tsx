@@ -23,6 +23,7 @@ import { toast } from '../../../shared/ui/toast/toast-store';
 import { PlusIcon } from '../../../shared/ui/icons';
 import { useMySettings } from '../../../platform/settings/settings-api';
 import { useSetFleetSetting } from '../api/fleet-queries';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 import { VehicleTypesTable } from '../components/VehicleTypesTable';
 
 /** The module's §13 defaults surface — labels only; VALUES always come from the resolver. */
@@ -61,8 +62,9 @@ const MONEY_KEYS = [
 ] as const;
 
 /**
- * Free-text settings: the branch NAME the new-vehicle form preselects (§2.1), and the six lines of
- * the signature block every printed Fleet report carries.
+ * Free-text settings: the branch NAME the new-vehicle form preselects (§2.1), the branch NAME whose
+ * users edit «السيارات» and «السائقين» in full (owner, 2026-12-22), and the six lines of the
+ * signature block every printed Fleet report carries.
  *
  * The signatories are here because they are PEOPLE — «في إعدادات الحركة». A printed report goes up
  * for signature and into a binder, so it names who prepared it, who approves it and who endorses
@@ -72,6 +74,7 @@ const MONEY_KEYS = [
  */
 const TEXT_KEYS = [
   FleetSettingKeys.DefaultBranchName,
+  FleetSettingKeys.FullEditBranchName,
   FleetSettingKeys.ReportPreparedByTitle,
   FleetSettingKeys.ReportPreparedByName,
   FleetSettingKeys.ReportApprovedByTitle,
@@ -80,6 +83,27 @@ const TEXT_KEYS = [
   FleetSettingKeys.ReportEndorsedByName,
 ] as const;
 
+/**
+ * The text settings that carry a line of explanation under the box — each its OWN line. The
+ * default-branch hint used to sit under every text box, the signatories' included.
+ */
+const TEXT_HINTS: Partial<Record<string, string>> = {
+  [FleetSettingKeys.DefaultBranchName]: 'fleet.settings.keys.defaultBranchNameHint',
+  [FleetSettingKeys.FullEditBranchName]: 'fleet.settings.keys.fullEditBranchNameHint',
+};
+
+/**
+ * The values only a company-wide holder of the screen's key changes (the server refuses anyone
+ * else): the full-edit branch's name. Everyone else sees it, greyed.
+ */
+const ORG_WIDE_KEYS: ReadonlySet<string> = new Set([FleetSettingKeys.FullEditBranchName]);
+
+/** The branch names: matched as a branch is written, in Arabic or English — no Arabic-only rule. */
+const BRANCH_NAME_KEYS: ReadonlySet<string> = new Set([
+  FleetSettingKeys.DefaultBranchName,
+  FleetSettingKeys.FullEditBranchName,
+]);
+
 const SETTING_LABELS: Record<string, string> = {
   [FleetSettingKeys.AlarmYellowKm]: 'fleet.settings.keys.alarmYellowKm',
   [FleetSettingKeys.AlarmRedKm]: 'fleet.settings.keys.alarmRedKm',
@@ -87,6 +111,7 @@ const SETTING_LABELS: Record<string, string> = {
   [FleetSettingKeys.VehicleLicenseWarnDays]: 'fleet.settings.keys.vehicleLicenseWarnDays',
   [FleetSettingKeys.DriverLicenseWarnDays]: 'fleet.settings.keys.driverLicenseWarnDays',
   [FleetSettingKeys.DefaultBranchName]: 'fleet.settings.keys.defaultBranchName',
+  [FleetSettingKeys.FullEditBranchName]: 'fleet.settings.keys.fullEditBranchName',
   [FleetSettingKeys.ReportPreparedByTitle]: 'fleet.settings.keys.reportPreparedByTitle',
   [FleetSettingKeys.ReportPreparedByName]: 'fleet.settings.keys.reportPreparedByName',
   [FleetSettingKeys.ReportApprovedByTitle]: 'fleet.settings.keys.reportApprovedByTitle',
@@ -122,6 +147,11 @@ const FleetSettingsCard = ({ resolved }: { resolved: ResolvedSettingDto[] }): JS
   const can = useCan();
   // The screen's own key, as the server's route asks (fleet-settings.routes.ts).
   const canEdit = can('fleetMaintenanceRule.manage');
+  // The full-edit branch's name asks the key company-wide (fleet-settings.service.ts): a branch
+  // holder who renamed it to his own branch would lift his own restriction.
+  const canOrgWide = useCanOrgWide();
+  const canEditKey = (key: string): boolean =>
+    canEdit && (!ORG_WIDE_KEYS.has(key) || canOrgWide('fleetMaintenanceRule.manage'));
   const setSetting = useSetFleetSetting();
 
   const valueOf = (key: string): unknown => resolved.find((s) => s.key === key)?.value;
@@ -141,6 +171,10 @@ const FleetSettingsCard = ({ resolved }: { resolved: ResolvedSettingDto[] }): JS
   const isFlag = (key: string): boolean => (BOOLEAN_KEYS as readonly string[]).includes(key);
   const numberHint = (key: string): string | undefined => {
     const hintKey = NUMBER_HINTS[key];
+    return hintKey === undefined ? undefined : t(hintKey);
+  };
+  const textHint = (key: string): string | undefined => {
+    const hintKey = TEXT_HINTS[key];
     return hintKey === undefined ? undefined : t(hintKey);
   };
   const dirty = (key: string): boolean => {
@@ -263,17 +297,15 @@ const FleetSettingsCard = ({ resolved }: { resolved: ResolvedSettingDto[] }): JS
                 label={t(SETTING_LABELS[key] ?? key)}
                 required
                 missing={required.isMissing(key)}
-                hint={t('fleet.settings.keys.defaultBranchNameHint')}
+                hint={textHint(key)}
               >
                 <Input
                   value={texts[key] ?? ''}
                   onChange={(e) => setTexts((prev) => ({ ...prev, [key]: e.target.value }))}
-                  disabled={!canEdit}
-                  // The signatories' names and titles print in Arabic; the branch name matches a
+                  disabled={!canEditKey(key)}
+                  // The signatories' names and titles print in Arabic; a branch name matches a
                   // branch as it is written.
-                  {...(key === FleetSettingKeys.DefaultBranchName
-                    ? {}
-                    : { rule: 'arabic' as const })}
+                  {...(BRANCH_NAME_KEYS.has(key) ? {} : { rule: 'arabic' as const })}
                 />
               </Field>
             ))}

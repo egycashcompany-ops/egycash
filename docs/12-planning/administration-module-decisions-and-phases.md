@@ -4771,8 +4771,9 @@ Repository-wide findings outside this module are listed for the owner in
     rollback frees the purchase requests a stranded RFQ cites only if it includes P3.2 (§15), and the words of P3.2's
     and P3.3's refusals are P3.W1's (§13.2).
   - *Pins that moved* (RK-17): §12.3's P3.3 rows. The events catalogue names six of the module's, with the lexicon's
-    `rfq`; the settings inventory goes from 66 to 72, the settings page from 76 to 82 and its departments from seven to
-    eight, a pin §12.3 had left out. The route census goes from five RFQ routes to eight; the index spec's list of
+    `rfq`; the settings inventory goes from 67 to 73, the settings page from 77 to 83, each one above this slice's first
+    count since main brought a setting of Fleet's, and the page's departments from seven to eight, a pin §12.3 had left
+    out. The route census goes from five RFQ routes to eight; the index spec's list of
     writing methods gains `moveStatus`, and its order of the seed's steps the RFQ counter; and the scope guards read
     each act's own key. The re-detail's own pins into this slice's files are set to the lines they quote.
   - *Rollback* (RK-30): revert the change. An RFQ issued meanwhile keeps its status and number, but the code before this

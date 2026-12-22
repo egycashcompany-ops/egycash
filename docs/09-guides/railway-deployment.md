@@ -344,9 +344,10 @@ on the **app** service. Every deploy after that builds whatever a code change de
 > an outcome becomes its last four) and IT's (`go-live:it-mask-outcomes:v1`: every phone number,
 > SIM serial and device serial, tag, printed label or IMEI in an `it_go_live_runs` outcome becomes
 > its last four, the api only, right after Fleet's) — IT's register restart, consumable types and
-> screen grants, HR's working-hours grants, and Fleet's «حدد السائق» grant
-> (`violation-name-driver-grants`, the api only, below). Each is versioned in its run collection,
-> so a redeploy repeats none of them; each writes its outcome (counts only) where
+> screen grants, HR's working-hours grants, Fleet's «حدد السائق» grant
+> (`violation-name-driver-grants`, the api only, below) and Fleet's driver licence grant
+> (`driver-licence-narrow-grants`, the api only, right after it, below). Each is versioned in its
+> run collection, so a redeploy repeats none of them; each writes its outcome (counts only) where
 > `GET /api/v1/fleet/go-live` or its own collection shows it. The Fleet seed also still runs the
 > reset (`go-live:reset:v2`, once per database) and the house vocabulary (create-if-missing, every
 > boot); both read only code. On a database that never went live (a developer's, a fresh
@@ -375,6 +376,31 @@ on the **app** service. Every deploy after that builds whatever a code change de
 > boot; on an error it records `reason: 'error'` and the next boot retries after the lease. A
 > redeploy repeats nothing, and a key an administrator removes later stays removed. The checks are
 > in §4c.
+>
+> **The driver licence keys are given once, from the database (owner, 2026-12-22: «التحديث
+> يديهم»).** The release that keeps branch users outside «المهندسين» from editing «السيارات» and
+> «السائقين» adds two keys, `fleetDriver.editLicenseExpiry` («تعديل تاريخ انتهاء رخصة السائق») and
+> `fleetDriver.uploadLicenseImage` («رفع صورة رخصة السائق أو تغييرها»). It runs
+> `go-live:driver-licence-narrow-grants:v1` once, on the api only, on Fleet's run lease
+> (`fleet_go_live_runs`), started right after the «حدد السائق» step. It picks the role by the SAME
+> rule as that step (the same code, `selectNameDriverRoles`), so it finds the same role unless the
+> roles changed in between. It never touches an organization-wide role, a delegation,
+> `super-admin`, `platform-admin` or an HR-only role. Its outcomes, all `done` and all counts only:
+>
+> - **exactly one role** (the expected first boot, when the «حدد السائق» step's row shows
+>   `matchedRoles: 1`): that role gains the two keys and nothing else —
+>   `{ matchedRoles: 1, rolesChanged: 1, holders, roleHoldsDriverView }`. `holders` is the number
+>   of people who hold the role. `roleHoldsDriverView` is `true` when the role also grants
+>   `fleetDriver.view`; without it the two keys reach no driver. The role change is audited under
+>   the seeding admin;
+> - **more than one role: HOLD** — nothing changes, `{ held: true, matchedRoles, rolesChanged: 0 }`
+>   and a log warning. A held run is finished: give the two keys by hand on the roles screen;
+> - **no role** — nothing changes, `{ matchedRoles: 0, rolesChanged: 0 }`. Give the keys by hand if
+>   they are needed (on a developer's or a fresh database this is the normal outcome).
+>
+> No seeded admin, an error, a redeploy and a key removed later behave as in the «حدد السائق»
+> step. The same release adds the setting `fleet.edit.fullEditBranchName` (default «المهندسين»):
+> nothing to set on Railway, and nothing is written for it at boot. The checks are in §4c.
 >
 > **The two one-off copies of the signatories ran and are gone.** PR-1 shipped a step that copied
 > the names the papers printed into their settings (Fleet's custody papers, licence-expense memo
@@ -567,6 +593,31 @@ and booleans only:
    seeding admin. A key given by hand is audited under whoever gave it.
 6. A branch user who holds the role opens «المخالفات» and sees only the «مجهول» drivers' fines of
    his branch, with «حدد السائق»; the organization-wide users see the screen as before.
+
+**After the driver licence deploy** (Fleet, «السيارات» and «السائقين» for a branch user), on
+production — counts and booleans only:
+
+1. `GET /api/v1/fleet/go-live`, read as above, lists `go-live:driver-licence-narrow-grants:v1` as
+   `done`. Its outcome is counts and one boolean only, never a name or an id.
+2. The expected outcome is `{ matchedRoles: 1, rolesChanged: 1, holders, roleHoldsDriverView: true }`,
+   with `holders` equal to the number of branch users the owner named, and to the «حدد السائق»
+   row's `holders` when no one joined or left the role in between. A later boot leaves the row as
+   it is.
+3. `held: true` (more than one role matched) or `matchedRoles: 0` (none did): nothing was changed.
+   Give the two keys by hand on the roles screen to the role the branch users share, then check 4.
+   `roleHoldsDriverView: false`: the keys were given, but they act only beside `fleetDriver.view`;
+   the owner decides whether that role should read «السائقين».
+4. The number of roles that grant `fleetDriver.editLicenseExpiry`, and the number that grant
+   `fleetDriver.uploadLicenseImage`, other than `super-admin`: 1 each. No organization-wide role and
+   no delegation gained them.
+5. When the step gave the keys (check 2): one audit entry, an `update` of that role, its actor the
+   seeding admin.
+6. «إعدادات الحركة» shows «الفرع الذي يعدّل السيارات والسائقين بالكامل» = «المهندسين», and the name
+   matches an active branch on `/system`. A user of «المهندسين» still edits «السيارات» and
+   «السائقين» as before; so do the organization-wide users.
+7. A branch user who holds the role (and no grant over «المهندسين») sees «السيارات» with no add,
+   edit, status, delete or picture action. On «السائقين» he sees, on his branch's drivers only, the
+   pen of «تاريخ انتهاء الرخصة» and the upload or replace of «صورة رخصة السائق», and no delete.
 
 ## 4d. Secrets sealed at rest — the key ring, the boot refusal and the count
 

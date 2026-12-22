@@ -16,7 +16,7 @@
 //     and a lookup that fails fails the request: an offer is never dropped for a slow moment;
 //   * the FILES themselves: upload one, replace a quotation's with a new version, and read its bytes
 //     through `readEntityOwnedBuffer`, which keeps the scan gate. Opening a file writes no audit row
-//     (P3Q-6, open).
+//     (P3Q-6).
 //
 // The two loads of a quotation's act stand here too, since the service calls this file and not the
 // other way round.

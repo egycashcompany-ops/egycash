@@ -1,6 +1,6 @@
 // What a quotation's writes leave behind, after the commit (design §10.1–§10.2; P3 plan §10): one
 // audit row per act, then one `update` signal WITH its RFQ's branch, as the RFQ's own writes send.
-// The prices are in clear, in pounds: whoever may read the trail may read the offer (P3Q-6, open).
+// The prices are in clear, in pounds: whoever may read the trail may read the offer (P3Q-6).
 import { fromMinorUnits } from '@ecms/contracts';
 import { auditService } from '../../../../platform/audit';
 import { publishAuditedChange } from '../../../../platform/realtime';

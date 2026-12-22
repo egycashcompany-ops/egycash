@@ -65,31 +65,41 @@ data key only — no plaintext exists at any point:
 | Task | Re-wraps | When |
 |---|---|---|
 | `automation.rotateCredentialKeys` | automation credentials | 02:30 |
+| `fleet.rotateFuelCardPinKeys` | every fuel card's sealed PIN, and the earlier PINs a card keeps, deleted cards included (DB-6) | 02:40 |
 | `atm.rotateRegisterCombinationKeys` | the ATM register's safe-door combinations, soft-deleted entries included ([Efficiency register spec](../12-planning/atm-efficiency-register.md) DEC-33), and the maintenance mailbox's client secret ([ATM port §6a](../12-planning/atm-operations-port.md)) | 02:45 |
 | `platform.messaging.rotateSmsTokenKey` | the SMS token of «الرسائل التلقائية» (`/system/messaging`) | 02:50 |
 | `platform.users.rotateTotpSecretKeys` | every account's sealed TOTP secret, deleted accounts included (DB-4) | 02:55 |
 
-The first three move a bounded batch a night and log `{ provider, currentKeyId, rotated, failed }`
-only when they found work; the next night continues where they stopped. The TOTP sweep reaches
-every stale account in one run — it pages by `_id`, so an account that keeps failing never holds
-the rest back — and logs that line every night, zeros included. A `rotation pass skipped` warning
-means the worker's store has no usable key: the api refuses to boot in that state, the worker does
-not, and none of the four sweeps runs until its `PLATFORM_ENCRYPTION_*` variables are corrected. A
-sealed value a person may read —
-the register's combination — is opened only through an audited reveal
-([ADR-034](../03-decisions/ADR-034-audited-reveal-of-a-sealed-value.md)), so a value stranded on a
-dropped key surfaces as a failed reveal naming the missing key.
+The automation, ATM and SMS sweeps move a bounded batch a night and log
+`{ provider, currentKeyId, rotated, failed }` only when they found work; the next night continues
+where they stopped. The fuel-card and TOTP sweeps reach every stale value in one run — they page by
+`_id`, so a row that keeps failing never holds the rest back — and log that line every night, zeros
+included; the fuel-card one counts refs, so a card that keeps earlier PINs counts once for each. A
+`rotation pass skipped` warning means the worker's store has no usable key: the api refuses to boot
+in that state, the worker does not, and none of the five sweeps runs until its
+`PLATFORM_ENCRYPTION_*` variables are corrected.
+
+A person may read two of the sealed values. The register's combination is opened only through an
+audited reveal ([ADR-034](../03-decisions/ADR-034-audited-reveal-of-a-sealed-value.md)). A fuel
+card's PIN is the exception that ADR records: it is read by `GET /fleet/fuel-cards/:id/password`
+under `fleetFuelCard.reveal`, and no audit row says who read it. Either one stranded on a dropped key
+surfaces as a failed reveal naming the missing key.
 
 **Drop the old key only when all of these hold:**
 
-1. **Every sweep has stopped finding values on it:** no rotation line from the first three, or
-   `rotated: 0, failed: 0`, and a TOTP line reading `rotated: 0, failed: 0`. A ref a sweep cannot
-   re-wrap is counted as `failed` night after night and never moves.
+1. **Every sweep has stopped finding values on it:** no rotation line from the automation, ATM and
+   SMS sweeps, or `rotated: 0, failed: 0`, and a fuel-card and a TOTP line each reading
+   `rotated: 0, failed: 0`. A ref a sweep cannot re-wrap is counted as `failed` night after night
+   and never moves.
 2. **The count shows nothing left on it:** `node apps/api/dist/secrets-at-rest.cli.js` on the
-   api's shell, whose `byKeyId` names no ref on the old key (below).
-3. **No sealing is running:** neither an api boot (it seals any TOTP secret still held only in the
-   clear) nor the count's `--write`. Both seal under the active key, so starting a rotation — a new
-   active key — is safe at any time; only the drop waits.
+   api's shell, where neither the TOTP nor the fuel-card `byKeyId` names a ref on the old key
+   (below).
+3. **No sealing is running:** neither an api boot (it seals any TOTP secret and any fuel-card PIN
+   still held only in the clear; the PINs' part goes on after `api listening`) nor the count's
+   `--write`. Both seal under the active key, so starting a rotation — a new active key — is safe at
+   any time; only the drop waits. A PIN's boot sealing, or an edit that changes a PIN, can also move
+   a ref read a moment before the re-wrap among the kept ones, still on the old key: the count (2),
+   run after it, shows one, and the next night's sweep moves it.
 4. **The old key is escrowed** (below).
 5. **No fingerprint removal backup sealed under it is still wanted.** IT's fingerprint transfers
    (`it_fp_transfers.payload`) and removal backups (`it_fp_removals.backup`) are sealed with
@@ -102,7 +112,10 @@ A database restored from a backup — an Atlas snapshot, a point-in-time restore
 — holds its refs as they were when it was taken, on the keys that were active then. A key dropped
 from the ring since cannot open them. Once the plaintext TOTP copy is gone (DB-4 step 2), every
 account whose ref is on that key is refused at its six-digit code (a server error; its backup codes
-still sign it in) until the key is back.
+still sign it in) until the key is back. **A fuel card's PIN has had no other copy since DB-6:** on a
+restored backup whose key is gone, revealing it is a server error until the key is back, and without
+the key the PIN is lost to ECMS — it is typed again from the card, or from the bank. A backup taken
+before DB-6 holds the PINs in the clear; the first boot on it seals and clears them.
 
 So **every key id that has ever been active is kept, with its value, somewhere the owner controls
 outside Railway, for at least as long as the oldest backup that could be restored** — Atlas's

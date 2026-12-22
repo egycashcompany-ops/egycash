@@ -289,6 +289,20 @@ export class BaseRepository<T extends BaseDocFields> {
     return { $and: clauses } as QueryFilter<T>;
   }
 
+  /**
+   * The live documents that EVERY one of these selectors reaches — for a screen narrowed by two
+   * grants at once, where the wider of the two must not decide.
+   */
+  visibleTo(scopes: readonly ScopeSelector[]): QueryFilter<T> {
+    const narrowed = scopes
+      .map((scope) => this.scopeFilter(scope))
+      .filter((filter) => Object.keys(filter).length > 0);
+    return this.baseFilter(
+      undefined,
+      narrowed.length === 0 ? undefined : ({ $and: narrowed } as QueryFilter<T>),
+    );
+  }
+
   async findById(id: string, scope?: ScopeSelector): Promise<T | null> {
     if (!Types.ObjectId.isValid(id)) return null;
     return this.model

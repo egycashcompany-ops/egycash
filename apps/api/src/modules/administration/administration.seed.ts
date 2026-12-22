@@ -9,12 +9,15 @@
 //      and the suppliers' quotations (P3.4), before any upload asks for one;
 //   4. its notification templates (P2 plan §11.1), before any act sends one — a send whose template
 //      is missing is swallowed, so it would tell nobody and say nothing (RK-22);
-//   5. its ready-made roles (OD-78 A), as managed roles.
+//   5. the procurement policy, its default when there is none yet (P3Q-1, P3.5) — one that is there
+//      is never touched;
+//   6. its ready-made roles (OD-78 A), as managed roles.
 //
 // It holds no state and refuses nothing: a build that failed is a line in the log, and the write
 // that needed it is refused by its repository's `ensureCollection`, which tries the build again.
 // The counter and category steps are the same: every act that numbers a row repeats its counter's
-// before its transaction, and the first upload ensures the category.
+// before its transaction, the first upload ensures the category, and the first read of the policy
+// writes it.
 import { AdministrationTemplates } from '@ecms/contracts';
 import { logger } from '../../infrastructure/logging/logger';
 import { notificationTemplateService } from '../../platform/notifications';
@@ -23,6 +26,7 @@ import { reportLines, reportSummary, syncDeclaredIndexes } from '../../shared/ba
 import { administrationModels } from './administration-indexes';
 import { ADMINISTRATION_ROLE_BUNDLES } from './administration-roles';
 import { ensureItemCodeCounter } from './catalog/items';
+import { administrationProcurementPolicyService } from './procurement/procurement-policy/index';
 import {
   ensurePurchaseRequestNumberCounter,
   ensureRequestAttachmentsCategory,
@@ -197,6 +201,11 @@ export const seedAdministration = async (): Promise<void> => {
       { module: 'administration', err },
       'the purchase-request notification templates were not ensured',
     );
+  }
+  try {
+    await administrationProcurementPolicyService.ensure();
+  } catch (err) {
+    logger.warn({ module: 'administration', err }, 'the procurement policy was not ensured');
   }
 
   for (const bundle of ADMINISTRATION_ROLE_BUNDLES) {

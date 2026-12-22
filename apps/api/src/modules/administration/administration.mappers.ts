@@ -10,6 +10,7 @@ import {
   type AdministrationItemCategoryDto,
   type AdministrationItemDto,
   type AdministrationPersonDto,
+  type AdministrationProcurementPolicyDto,
   type AdministrationPurchaseRequestAttachmentDto,
   type AdministrationPurchaseRequestAwaitingSourcingDto,
   type AdministrationPurchaseRequestDetailDto,
@@ -18,12 +19,14 @@ import {
   type AdministrationRfqDetailDto,
   type AdministrationRfqDto,
   type AdministrationRfqPaperKind,
+  type AdministrationSignatoryDto,
   type AdministrationSupplierDetailDto,
   type AdministrationSupplierDto,
   type AdministrationWarehouseDto,
   type AdministrationWarehouseKeeperDto,
   type ApprovalTrailDto,
   type ScanStatus,
+  fromMinorUnits,
 } from '@ecms/contracts';
 import { type DirectoryEmployee, type DirectoryEmployeeListing } from '../../platform/directory';
 import { type AdministrationCatalogItemDoc } from './catalog/catalog-items/catalog-item.model';
@@ -31,6 +34,7 @@ import { type AdministrationItemCategoryDoc } from './catalog/item-categories/it
 import { type ItemCategoryParentNames } from './catalog/item-categories/item-category.service';
 import { type AdministrationItemDoc } from './catalog/items/item.model';
 import { type ItemLabels } from './catalog/items/item.service';
+import { type AdministrationProcurementPolicyDoc } from './procurement/procurement-policy/procurement-policy.model';
 import { type RfqCitation } from './procurement/purchase-requests/purchase-request-citations';
 import { sourceableQty } from './procurement/purchase-requests/purchase-request-lifecycle';
 import {
@@ -400,6 +404,19 @@ export const toAdministrationPurchaseRequestDetailDto = (
   cancelledByUserId: idOrNull(doc.cancelledByUserId),
   cancelReason: doc.cancelReason,
   availableActions: actions,
+});
+
+/** The procurement policy (P3 plan §6.6): its bands in pounds, and who signs the papers now. */
+export const toAdministrationProcurementPolicyDto = (
+  doc: AdministrationProcurementPolicyDoc,
+  signatories: AdministrationSignatoryDto[],
+): AdministrationProcurementPolicyDto => ({
+  quotationBands: doc.quotationBands.map(({ upToMinor, minimumQuotations }) => ({
+    upTo: upToMinor === null ? null : fromMinorUnits(upToMinor),
+    minimumQuotations,
+  })),
+  signatories,
+  version: doc.__v,
 });
 
 /** A row of the RFQ register (P3 plan §6.6), named by the RFQ's own snapshots. */

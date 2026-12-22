@@ -11,7 +11,7 @@
 // their files' authorizer (P2 plan §4.3), P2.4 their decisions and returns on that engine, and P2.5
 // their cancel, its key and its route, within the router P2.2 mounted. A key ships with its
 // operation and a page with its keys: a key whose page is missing fails boot, and so does a page
-// with no key.
+// with no key. The procurement policy, its key and its page joined in P3.5 (P3 plan §6.3, §9.1).
 // P2.7 adds their daily sweep, the module's first scheduled task (P2 plan §11.2), and the
 // register's summary on the same router. P3.2 adds the requests for quotation, their three keys and
 // their page (P3 plan §9.1), and P3.3 their issue, the close of their bidding and their paper within
@@ -25,6 +25,7 @@ import { buildAdministrationCatalogItemsRouter } from './catalog/catalog-items';
 import { buildAdministrationItemCategoriesRouter } from './catalog/item-categories';
 import { buildAdministrationItemsRouter } from './catalog/items';
 import { buildAdministrationPeopleRouter } from './people/index';
+import { buildAdministrationProcurementPolicyRouter } from './procurement/procurement-policy/index';
 import {
   buildAdministrationPurchaseRequestsRouter,
   purchaseRequestFileAuthorizer,
@@ -129,6 +130,26 @@ const rfqPermissions = declarePermissions(
   'administration.rfqs',
 );
 
+// The procurement policy (P3 plan §9.1; OD-23 A): how many quotations a purchase needs by its value,
+// and who signs the module's papers (P3Q-3). One key for the read and both writes, held at
+// ORGANIZATION scope by its service: one policy serves the whole company.
+const procurementPolicyPermissions = declarePermissions(
+  'administration',
+  'administrationProcurementPolicy',
+  { en: 'Procurement policy', ar: 'سياسة المشتريات' },
+  [],
+  [
+    {
+      action: 'manage',
+      name: {
+        en: 'Manage the procurement policy and its value bands',
+        ar: 'إدارة سياسة المشتريات وشرائح القيمة',
+      },
+    },
+  ],
+  'administration.procurement-policy',
+);
+
 export const administrationPermissions: PermissionDef[] = [
   ...warehousePermissions,
   ...itemPermissions,
@@ -136,6 +157,7 @@ export const administrationPermissions: PermissionDef[] = [
   ...supplierPermissions,
   ...purchaseRequestPermissions,
   ...rfqPermissions,
+  ...procurementPolicyPermissions,
 ];
 
 export const administrationPages: PageDef[] = [
@@ -181,6 +203,13 @@ export const administrationPages: PageDef[] = [
     route: '/administration/rfqs',
     sortOrder: 60,
   },
+  {
+    id: 'administration.procurement-policy',
+    moduleId: 'administration',
+    name: { en: 'Procurement policy', ar: 'سياسة المشتريات' },
+    route: '/administration/procurement-policy',
+    sortOrder: 70,
+  },
 ];
 
 export const administrationModule: ModuleManifest = {
@@ -206,6 +235,10 @@ export const administrationModule: ModuleManifest = {
       router: buildAdministrationPurchaseRequestsRouter(),
     },
     { prefix: '/administration/rfqs', router: buildAdministrationRfqsRouter() },
+    {
+      prefix: '/administration/procurement-policy',
+      router: buildAdministrationProcurementPolicyRouter(),
+    },
   ],
   // Bookkeeping included (§3.3): the counter the item and supplier codes, and the documents' yearly
   // numbers, are taken from.
@@ -215,6 +248,7 @@ export const administrationModule: ModuleManifest = {
     'administration_items',
     'administration_warehouses',
     'administration_suppliers',
+    'administration_procurement_policies',
     'administration_purchase_requests',
     'administration_rfqs',
     'administration_quotations',

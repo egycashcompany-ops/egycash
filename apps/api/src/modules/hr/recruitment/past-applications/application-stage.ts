@@ -35,7 +35,7 @@ export interface ApplicationEnding {
 }
 
 // What the system writes when nobody typed a reason («rejected at securityCheck») is not a reason.
-const typedReason = (text: string | null | undefined): string | null => {
+export const typedReason = (text: string | null | undefined): string | null => {
   const trimmed = text?.trim() ?? '';
   return trimmed === '' || /^rejected at \w+$/i.test(trimmed) ? null : trimmed;
 };

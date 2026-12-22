@@ -297,6 +297,9 @@ export const REALTIME_TOPICS: Readonly<Record<string, RealtimeTopicDef>> = {
   // Suppliers (§9.2), organization-wide as the items are; a paper's link is an `update` on its
   // supplier (§11.4).
   'administration.supplier': { permission: 'administrationSupplier.view' },
+  // The procurement policy (P3 plan §10), one record for the whole company: its bands' save and its
+  // signatories' both signal it, so a second open policy page reads them again.
+  'administration.procurementPolicy': { permission: 'administrationProcurementPolicy.manage' },
   // Purchase requests (P2 plan §10.1), branch records: every act sends one `update` WITH the
   // request's branch (`signalPurchaseRequest`), so a department requester — whose `.view` joins
   // their branch's room (OD-16 A) — sees their draft and its decisions live. An approver who holds

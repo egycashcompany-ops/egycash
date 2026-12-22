@@ -1957,6 +1957,7 @@ words in «». An answer that changes this design is applied as a revision (§22
 | RK-09, the zod 4 migration | started as its own pull request; it removes the `GHSA-mrhx-c7xc-m3w5` waiver | 2026-12-14 | «تمام ابدأ zod 4 في PR لوحده» |
 | Delivery (Status, §18), the start of Phase 3 | P3 starts, its re-detail first, with P2's criteria 8 (the contention run on staging) and 15 (the owner's acceptance) and Phase 1's criterion 9 (the owner's acceptance) still owed | 2026-12-22 | «yes continue phase Three» |
 | P3Q-1 to P3Q-5 (P3 re-detail §2) | each its recommendation: P3Q-1 (a), three valid quotations for any amount and a written reason when fewer, editable on the policy page; P3Q-2 (a), one purchasing department for all branches; P3Q-3, the request signed by «مسؤول المشتريات» and «مدير المشتريات», the award sheet «محضر ترسية عروض الأسعار» signed by those two and «مدير الشئون الإدارية», and the names kept by whoever holds the procurement-policy page, in place of OD-59's (i); P3Q-4 (a), a PR may be cancelled after the award; P3Q-5 (a), no production use before P4 | 2026-12-22 | «yes work with your recommendations» |
+| P3Q-6 and P3Q-7 (P3 re-detail §2) | each its recommendation: P3Q-6 (a), suppliers' offers are not confidential inside the company, so OD-73's option C is left out: every holder of `administrationRfq.view` sees prices and opens quotation files once they are recorded, and a file read is not logged; P3Q-7 (a), the minimum counts the valid quotations on the whole RFQ, and the award dialog marks a line with a single valid offer | 2026-12-22 | «Do your recommendation» |
 
 ---
 
@@ -4474,9 +4475,9 @@ Repository-wide findings outside this module are listed for the owner in
   `4f5b16a1`. It plans twelve code pull requests, P3.0 to P3.8 and P3.W1 to P3.W3. Its first five questions, P3Q-1 to
   P3Q-5, were answered by the owner on 2026-12-22, each with its recommendation (§16.12, the re-detail's §2); P3Q-3
   replaces OD-59's default (i), so the signatories' names are kept on the procurement-policy page, under its key. Its
-  design review raised two more, both open, with the recommendation built until they are answered: P3Q-6, whether
-  suppliers' offers are confidential inside the company (recommended: no, OD-73's option C left out), and P3Q-7, whether
-  the minimum counts quotations on the whole RFQ or on each awarded line (recommended: the whole RFQ). The details the
+  design review raised two more, answered later the same day, each with its recommendation too (§16.12): P3Q-6,
+  suppliers' offers are not confidential inside the company (OD-73's option C left out), and P3Q-7, the minimum counts
+  quotations on the whole RFQ, not on each awarded line. The details the
   adopted defaults leave open are settled in its §1.2, each with the rejected reading, its reason and the cost of
   changing it later. Three of them depart from the adopted words: ECMS tests the lowest unexpired price and does not
   judge compliance (OD-24 A); it records no channel for a sent request (OD-31 A); and the overdue reminder is sent once,
@@ -4784,9 +4785,9 @@ Repository-wide findings outside this module are listed for the owner in
   `administration_quotations` with its two unique indexes; Q1, Q2, and Q4 by a cancel; the seven routes under
   `/rfqs/:id/quotations`; the category `administration-quotations` and the `rfq` file authorizer; `recordQuotation` on
   the RFQ's record; the settlement by a cancel; the topic `administration.quotation`; and four test hooks. Contracts and
-  API, with one row of the web's invalidation registry; the screens are P3.W2's. P3Q-6 is still open, and its
-  recommendation is what is built: whoever may open an RFQ sees its prices and files, and opening a file writes no audit
-  row. Where the code had to choose, or to leave the re-detail's words:
+  API, with one row of the web's invalidation registry; the screens are P3.W2's. The owner's answer to P3Q-6 (§16.12) is
+  what is built: whoever may open an RFQ sees its prices and files, and opening a file writes no audit row. Where the
+  code had to choose, or to leave the re-detail's words:
   - *Every cancel is one transaction,* a draft's too, whose settlement finds no quotation. The plan kept a draft's as
     one plain write (corrected in §4.2). *Rejected:* two write paths for one act, told apart by a status that the write
     itself has yet to check.
@@ -4855,7 +4856,7 @@ Repository-wide findings outside this module are listed for the owner in
     replacement, `expired` on Cairo's day, the two terms an edit changes, the ids of lines an edit leaves out, the
     file read's own scope, who settled an offer, a supplier the register does not hold, and a withdrawal's unknown
     field.
-  - *Pins that moved* (RK-17): §12.3's P3.4 rows. The module has three file entities and nine collections; the RFQ
+  - *Pins that moved* (RK-17): §12.3's P3.4 rows. The module has three file entities and, with P3.5's, ten collections; the RFQ
     router goes from eight routes to fifteen; the index spec has its third exemption set, the uniques that are live by
     status, and its writing methods gain `touch` and `settle`; the scope guards have the kind `child`; the isolation
     spec has `quotations` never importing `rfqs`, and `purchase-requests` neither, a pair §12.3 had left out. The guard
@@ -4866,6 +4867,70 @@ Repository-wide findings outside this module are listed for the owner in
     their files under their RFQ in Files, where the revert leaves no authorizer, so that the platform's own file keys
     alone open them until the slice is back. An RFQ cancelled during the revert settles none of its quotations, which
     would then read `received` under a cancelled RFQ once the slice is back.
+- **P3.5 built** (2026-12-22). The procurement policy ships as the P3 re-detail's §3 row says
+  ([administration-module-phase-3.md](administration-module-phase-3.md)): the record with its default and the seed's
+  step; `GET` and `PATCH /procurement-policy`; `PATCH /procurement-policy/signatories` over P3.3's six settings; the
+  key, its page and its place in the master-data administrator's bundle; the topic with its web row. Contracts and API;
+  the page is P3.W3's, and no award reads the bands before P3.6. Where the code had to choose, or to leave the
+  re-detail's words:
+  - *One function reads the policy,* `ensure`, for the seed, the page and the award that P3.6 brings. It writes the
+    default when it finds none. Two first readers cannot write two: `ux_key` refuses the second, which then answers the
+    first's. It takes no caller, so the award will not need the policy's key. The default is nobody's act: no user on
+    the row, and no audit row (stated in §6.3).
+  - *The default is declared in pounds,* as the contracts speak, and stored in piasters by the conversion an edit uses.
+    *Rejected:* a second constant in piasters.
+  - *The limits rise strictly.* Two bands up to one amount would leave the second unreachable. A limit of zero is taken,
+    since §5 wants every amount to be zero or more.
+  - *A save that changes nothing writes nothing,* so it leaves no audit row and sends no signal (stated in §4.2 and
+    §8.3). This departs from the module's other records, whose version such a save raises: here one row is shared by
+    every holder, and a version raised without a signal would refuse the next save of another's open page. An empty list
+    of signatories is taken as such a save.
+  - *The signatories are compared by the server,* so a page that sends back all six values writes the one that changed.
+    A value is left unwritten only when it is already both stored and in force: the stored values are read in one query
+    past the settings' cache, and those in force through it (§8.3 says why both). A blank name sent for a name already
+    blank is no change.
+  - *The caller gains `setting.edit` in a copy of their context,* handed to the settings service alone, once the
+    policy's key has passed: ATM's four lines, repeated because no module imports another. The audit reads the actor
+    from the request, so each `settingChanged` row is the caller's. The same person is still refused at the generic
+    settings route, and a case says so.
+  - *The authority's message* is «one register and one policy serve the whole company» for every key it checks.
+    *Rejected:* a message per key, for a sentence no screen shows.
+  - *The audit row is written in the service.* §13.1 lists no audit file for the feature, and it has one audited act.
+  - *Files outside this slice's rows of §13:* `shared/signatories.ts`, which exports the map of each role's two
+    settings. A second copy could part from the one that reads them (§13.1 now says so).
+  - *Tests.* A new unit spec for the service; the bands' and the signatories' schemas in the contracts' spec, where
+    §12.1 had put them in the unit one; and fourteen cases in `administration-rfqs.spec.ts`. These hold the seed run
+    twice and after an edit; a failed seed and the reads after it, four together and two racing; the stale version; two
+    saves at once, with the rival held between the check and the write, and with neither held; the same bands sent
+    again; one value of six, and none; a value put back while the cache still holds it; a save whose cache failed to
+    clear, saved again, then an issue; what a paper prints before and after a new name; and a branch's holder, a
+    delegate, `setting.edit` alone and no key, each refused on all three routes.
+  - *Teeth.* The specs were run with each of these rules taken out and seen to fail: the key asked on each route; the
+    default written once and after its index; the other reader's row answered, and another failure let through; the
+    version, checked and inside the write; the silence of a save that changes nothing; the values left out; the two
+    comparisons, with the stored value and with the one in force, and a blank name's in the second; the signal, and a
+    cut-short save's; the added permission; the caller as the actor; the seed's step; `ux_key` itself; and, in the
+    contracts, each rule of the bands and of the signatories.
+  - *The review.* Two lenses, behaviour and plan, read `14baab6ae`; their four findings were checked against the code,
+    seen to fail, and fixed. Saving the bands as they stood raised the version and told no open page, so another
+    holder's next edit was refused for a change nobody made: such a save now writes nothing. The signatories' save
+    compared with a cached value, so for up to a minute it could answer 204 to a value put back and leave the other one
+    stored: it now compares with the stored ones. Cut short, it sent no signal, though its first values were in: it now
+    sends it whatever came of it.
+  - *The recheck of those fixes* found one more, seen to fail and fixed. Compared with the stored values alone, a save
+    whose write landed and whose cache then failed to clear could not be completed: saving again answered 204 and wrote
+    nothing, so the old name stayed in force for up to a minute, and an RFQ issued in it kept that name for good. Now
+    both are compared, and the second write clears the cache. What saving again still cannot repair is stated in §8.3:
+    the audit row lost with the first save. The settings service saves every setting in that order, and it is left as it
+    is here: it is shared by every module and outside §13.
+  - *Pins that moved* (RK-17): §12.3's P3.5 rows, each with its slice named in the spec: the module's key, page, router,
+    collection, bundle, topic and route census; the whole-collection uniques and the order of the seed's steps; the
+    scope guards' `master` rows; the organization keys and their message; the seeded bundle; the web keys and rows; and
+    the page registry's report. The re-detail's line numbers into the files that P3.4 changed at the same time were set
+    once, when P3.4 took this slice in.
+  - *Rollback* (RK-30): revert the change. The policy's row stays in `administration_procurement_policies`, which
+    nothing reads after the revert, and an edited policy is found as it was when the slice is back. The signatories stay
+    as settings, on the generic settings page. The next start takes the key off the ready-made role.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

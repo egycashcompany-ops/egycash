@@ -2,7 +2,7 @@
 // §11.2–§11.5, §19.4): the supplier register, P1b.1, and the purchase request from P2.2
 // (docs/12-planning/administration-module-phase-2.md §5), the request for quotation from P3.2
 // (docs/12-planning/administration-module-phase-3.md §5) and its suppliers' quotations from P3.4.
-// Orders join here later.
+// The procurement policy joined in P3.5 (the same, §6.3). Orders join here later.
 //
 // The register is the module's own (OD-01 C, ADR-040): IT's vendors and Fleet's workshops stay
 // where they are, and a later platform seam may read this one. The fields are OD-11 A's — identity,
@@ -37,6 +37,7 @@ import {
 import { type ScanStatus } from '../platform/files.js';
 import {
   ADMINISTRATION_MAX_DOCUMENT_LINES,
+  ADMINISTRATION_SIGNATORY_ROLES,
   type AdministrationAvailableActionDto,
   type AdministrationSignatoryDto,
 } from './administration.js';
@@ -929,6 +930,123 @@ export interface AdministrationPurchaseRequestAttachmentDto {
    * may not open the request's files.
    */
   scanStatus: ScanStatus | null;
+}
+
+// ── The procurement policy — «سياسة المشتريات» (P3; phase-3 §6.3, §8.3) ─────
+//
+// How many quotations must be in hand before a supplier is chosen, by the awarded total (OD-23 A;
+// P3Q-1). One policy for the whole company, a record of the module's and not a platform setting, so
+// no `setting.edit` holder can rewrite it (phase-3 §1.4 item 4). Beside it, who signs the module's
+// papers: six platform settings, saved under the same key (P3Q-3).
+
+/** A policy has 1 to 10 value bands. */
+export const ADMINISTRATION_POLICY_MAX_BANDS = 10;
+
+/** A band asks for 1 to 20 quotations. */
+export const ADMINISTRATION_POLICY_MAX_QUOTATIONS = 20;
+
+/**
+ * One value band: the awarded totals it covers, up to `upTo` Egyptian pounds and that amount
+ * included, and the quotations they need. A null `upTo` is the open band, any higher amount.
+ */
+export const AdministrationQuotationBandSchema = z
+  .object({
+    upTo: MoneyAmountSchema.refine((amount) => amount >= 0, {
+      message: 'an amount is not negative',
+    }).nullable(),
+    minimumQuotations: zod3Number()
+      .check(integer())
+      .min(1)
+      .max(ADMINISTRATION_POLICY_MAX_QUOTATIONS),
+  })
+  .strict();
+export type AdministrationQuotationBand = z.infer<typeof AdministrationQuotationBandSchema>;
+
+/** The policy until somebody edits it (P3Q-1): any amount needs three quotations. */
+export const DEFAULT_QUOTATION_BANDS: readonly AdministrationQuotationBand[] = [
+  { upTo: null, minimumQuotations: 3 },
+];
+
+/** What is wrong with a band's limit, in its place among the others; null when nothing is. */
+const bandLimitProblem = (
+  bands: readonly AdministrationQuotationBand[],
+  index: number,
+): string | null => {
+  const upTo = bands[index]?.upTo ?? null;
+  if (index === bands.length - 1) return upTo === null ? null : 'the last band has no limit';
+  if (upTo === null) return 'only the last band has no limit';
+  const previous = bands[index - 1]?.upTo ?? null;
+  return previous !== null && upTo <= previous ? 'each limit is above the one before it' : null;
+};
+
+/**
+ * The bands as a whole: their limits rise, and the last, alone, is open, so that every total falls
+ * in exactly one of them.
+ */
+const quotationBands = z
+  .array(AdministrationQuotationBandSchema)
+  .min(1)
+  .max(ADMINISTRATION_POLICY_MAX_BANDS)
+  .superRefine((bands, ctx) => {
+    bands.forEach((_band, index) => {
+      const message = bandLimitProblem(bands, index);
+      if (message === null) return;
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [index, 'upTo'], message });
+    });
+  });
+
+/** The policy's edit: the version it was read at, and every band, which replace the stored ones. */
+export const UpdateAdministrationProcurementPolicySchema = z
+  .object({ quotationBands, version: zod3Number().check(integer()).min(0) })
+  .strict();
+export type UpdateAdministrationProcurementPolicy = z.infer<
+  typeof UpdateAdministrationProcurementPolicySchema
+>;
+
+/** One line of a signature block, bounded as the settings that keep it are (phase-3 §8.3). */
+const signatureLine = z.string().trim().check(utf16Max(160));
+
+/**
+ * What changed of who signs the papers, and nothing else: a value left out stays as it is, so a page
+ * opened before someone else's save does not write the old values back. A title is required, since a
+ * signature stands over an office; a blank name prints a line for the pen.
+ */
+export const UpdateAdministrationSignatoriesSchema = z
+  .object({
+    signatories: z
+      .array(
+        z
+          .object({
+            role: z.enum(ADMINISTRATION_SIGNATORY_ROLES),
+            title: signatureLine.min(1).optional(),
+            name: signatureLine.optional(),
+          })
+          .strict()
+          .refine(({ title, name }) => title !== undefined || name !== undefined, {
+            message: 'a signatory is sent with a title, a name or both',
+          }),
+      )
+      .superRefine((signatories, ctx) => {
+        signatories.forEach(({ role }, index) => {
+          if (signatories.findIndex((other) => other.role === role) === index) return;
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: [index, 'role'],
+            message: 'a role is sent once',
+          });
+        });
+      }),
+  })
+  .strict();
+export type UpdateAdministrationSignatories = z.infer<typeof UpdateAdministrationSignatoriesSchema>;
+
+/** The policy as its page reads it (phase-3 §6.6), with who signs the papers now. */
+export interface AdministrationProcurementPolicyDto {
+  /** In the order of their limits, in Egyptian pounds; the last is the open one. */
+  quotationBands: AdministrationQuotationBand[];
+  signatories: AdministrationSignatoryDto[];
+  /** What the next edit of the bands sends; the signatories have none. */
+  version: number;
 }
 
 // ── Requests for quotation — «طلبات عروض الأسعار» (P3; design §2.5, §5.5) ───

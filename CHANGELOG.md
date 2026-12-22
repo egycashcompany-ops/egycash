@@ -11,6 +11,30 @@ its entry here in the same PR.
 
 ### Added
 
+- **«استعلام عن أشخاص», one page that finds anybody HR has a record of** (owner, 2026-12-22). It is in the HR
+  menu, at `/inquiry`, and it only reads.
+  - It opens on everybody. Four figures count everyone, the applicants, the employees and the past
+    applicants; pressing one shows those people, then splits them by where they stand. What is
+    narrowing the list is named above it and comes off with a press.
+  - People stand under a title — applicants, employees, past applicants — one to a line. A switch shows
+    cards instead; a person's phases have their own. Each choice is kept apart, on the device.
+  - Each circle is the person's photo when one is filed: the employee's profile photo, else the
+    portrait on their application. Without one it is the first letter of their name.
+  - The ring round each face is how far they went, red where they were refused.
+  - One search covers all three: a name in Arabic or English, a code, part of a phone number, or a
+    whole national ID. Past applicants have only a name in the old sheets.
+  - Opening a person shows their phases with who decided each one and when, where and why they were
+    rejected, their employment, their details, and links to their files.
+  - Records are joined only when they are certainly one person: an employee hired from that
+    application, the same national ID, or an old record HR confirmed. An old record that only
+    carries the same name is mentioned as waiting for HR, never joined.
+  - New permission `inquiry.view`, given to no role except Super Admin. It opens the page and
+    nothing more: applicants and past applicants still need `applicant.view`, employees need
+    `employee.view`, each within its own scope, and salary, insurance and officer data keep their
+    own keys.
+  - «المتقدِّمون» no longer has the «المتقدِّمون السابقون» button. That page is still at
+    `/applicants/past`.
+
 - **HR has its own fingerprint registration page** (owner, 2026-12-22). «تسجيل البصمات», under
   HR › Attendance & Leave, asks one thing at a time: the device (a branch first, for someone who has
   several), the person, the finger, then the transfer. IT's fingerprint page is unchanged.
@@ -311,7 +335,7 @@ its entry here in the same PR.
     الموردين», kept without limit. An upload that is not one file under `file` is now answered 400
     and not 500, here and on the suppliers' and the purchase requests' uploads.
   - **Whoever may open a request for quotation sees its suppliers' prices and files** as soon as they
-    are recorded, and opening a file is not logged. The owner has not confirmed this yet (P3Q-6).
+    are recorded, and opening a file is not logged. This is the owner's answer (P3Q-6).
   - Cancelling an issued request marks every quotation still standing as not chosen.
   - Rollback (RK-30): revert the change. The quotations recorded meanwhile stay stored, and their
     files too, but no screen or route of the module opens them until this is back. A request cancelled
@@ -340,6 +364,28 @@ its entry here in the same PR.
   - Rollback (RK-30): revert the change. Requests issued meanwhile keep their status and number, but
     nothing before P3.3 can close or cancel one, so the purchase requests it cites cannot be
     cancelled until this is back. The six settings and the year's counter stay, unread.
+
+- **Administrative Affairs («الشئون الإدارية»): the procurement policy, «سياسة المشتريات».** This is
+  P3.5 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §6.3): the contracts and
+  the API. No screen reads it yet (P3.W3), and no award is judged by it before P3.6.
+  - One policy for the whole company says how many quotations a purchase needs before its supplier is
+    chosen, by value bands in Egyptian pounds: 1 to 10 bands, each asking for 1 to 20 quotations, the
+    last one with no limit. It starts as one band, three quotations for any amount. The first start
+    writes that, and no later start touches the policy again.
+  - `GET` and `PATCH /administration/procurement-policy` read and change it. A change made on an older
+    copy is refused, and each change leaves an audit row with the bands before and after. Saving the
+    bands as they stand writes nothing. The system settings permission does not open the bands.
+  - `PATCH …/procurement-policy/signatories` changes who signs the module's papers, the six settings
+    above. Only the values that differ are written, each with its own audit row, and a save that
+    failed partway is completed by saving again. A request already issued keeps the titles and names
+    it was issued with.
+  - One key for all three, `administrationProcurementPolicy.manage`, on the new page «سياسة
+    المشتريات». It must be held for the whole company: a branch's holder and a delegate are refused,
+    the read included. The ready-made «مسؤول البيانات الأساسية» role gains it, so whoever holds that
+    role has the key from the first start.
+  - Rollback (RK-30): revert the change. The policy's one row stays in
+    `administration_procurement_policies`, where nothing reads it, and the names saved stay in the
+    settings. The next start takes the key off the ready-made role.
 
 - **Administrative Affairs («الشئون الإدارية»): requests for quotation, as drafts.** This is P3.2 of
   Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API. No
@@ -745,6 +791,47 @@ its entry here in the same PR.
     same day, in another shape, by the entry above (`ix_live_driver1_date`, `ix_live_driver2_date`).
 
 ### Security
+
+- **The fuel cards' PINs are sealed at rest (DB-6).** Every card's PIN was stored in the clear in
+  `fleet_fuel_cards.password`. It is now sealed by the platform secret store under
+  `fleet_fuel_cards:<id>:password` (a copy moved to another card does not open), in a new
+  `passwordRef`. **The api's first boot on this release seals every stored PIN and clears the one in
+  the clear**: there is no second copy, so from then on the key ring is the only way to read one,
+  and it has to be escrowed outside Railway before the deploy
+  ([deployment guide §4d](docs/09-guides/railway-deployment.md),
+  [platform crypto](docs/02-architecture/platform-crypto.md),
+  [database design §4B](docs/05-database/database-design.md)).
+  - **Nothing changes on the Fleet screens.** The same people see a PIN, under the same grant; a
+    card is added, edited and corrected as before. Seeing one still leaves no audit line, unlike the
+    register's combination: a recorded exception, open until the owner decides
+    ([ADR-034](docs/03-decisions/ADR-034-audited-reveal-of-a-sealed-value.md)).
+  - **A PIN that will not open is an error, never «no PIN».** The reveal answers a server error, and
+    typing the PIN again on the card repairs it.
+  - **A changed PIN is now in the audit log**, as `[redacted]` on both sides: before, replacing one
+    PIN by another left no line. The audit screen names the field «كلمة السر» / "Password". A PIN
+    the edit window sends back unchanged is no change and writes no line.
+  - **A rollback loses no PIN** (owner: «احمي الـ PIN القديم»). An earlier release cannot see a
+    sealed PIN: it shows none, asks for one on ANY edit of a card, and stores what is typed in the
+    clear. When this release boots again it seals what was typed, and where that is not the PIN it
+    had sealed, it keeps the earlier one, sealed, in `passwordKeptRefs`, and names the card ids in a
+    warning. A PIN typed on this release keeps the one it replaces too: an edit window loaded from
+    the earlier release asks for a PIN and can be saved here, during the deploy or after a return.
+    Every earlier PIN is kept, once each, however many rollbacks there are.
+  - **«تصحيح أرقام الكروت»** opens each PIN in memory and seals it again for the card that receives
+    the number, where it used to copy the stored value; one that will not open rolls its group back.
+    It must not be run on a release rolled back to.
+  - **A nightly re-wrap**, `fleet.rotateFuelCardPinKeys` at 02:40 in the worker, moves every sealed
+    PIN, kept ones and deleted cards included, off a retired key. A new partial index,
+    `ix_sealed_pin_key`, serves it; the pre-deploy sync builds it in `apply` mode.
+  - **The count**, `secrets-at-rest.cli.js`, has a second line for the fuel cards; `--write` seals
+    them too, and `--report` lists the cards to look at. New `--restore-kept-pin <card id>` swaps a
+    card's PIN and the last one it had before; run again, it brings back the one before that or,
+    with no other, swaps them back. A refused command line no longer repeats what was typed after a
+    flag, so a card number typed by mistake is not printed.
+  - **Not covered.** The PINs committed to the repository before 2026-12 are in its git history:
+    this changes nothing for them, and they still have to be changed with the bank. Database backups
+    taken before the deploy keep the PINs in the clear until they age out, and a card's full photo
+    still shows its PIN sticker (to the holders of the same grant).
 
 - **Dependency updates that close the critical advisories** (owner, 2026-12-22). `npm audit` goes
   from 17 vulnerable packages to 6, none critical; in production from 8 to 3, all moderate and all

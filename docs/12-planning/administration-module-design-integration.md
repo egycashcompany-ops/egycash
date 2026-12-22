@@ -1808,7 +1808,7 @@ When sections ship — now, if the owner asks for them (§19.2), or in a later p
 ### 13.3 Rows per phase
 
 Each row's `permission` is the key that the client route guard checks (`seed-navigation.ts:56-62`); a hub row or a
-shared row also opens on the other keys its contracts entry lists (`packages/contracts/src/platform/navigation-hubs.ts:97-104`),
+shared row also opens on the other keys its contracts entry lists (`packages/contracts/src/platform/navigation-hubs.ts:106-122`),
 which this plan uses only if OD-62 adopts one. The labels are candidates (OD-62; terms OD-67) and repeat §6.3's page
 names; the home row takes the label every module home row wears, `<Module> Home` / «الرئيسية» (Fleet
 `seed-navigation.ts:412-413`, Operations `:647-648`, IT `:905`, ATM `:1166-1167`). «جرد» is the product's word, not a
@@ -2475,7 +2475,7 @@ not designed here.
   (`apps/api/src/modules/atm/settlements/shared/day-signals.ts:1-30`;
   `apps/api/src/platform/realtime/realtime-registry.ts:45-47`). IT's `signalConsumable` is not one: it updates the item's
   own audited topic, `it.consumable` (`apps/api/src/modules/it/consumables/consumable-history.ts:104-111`;
-  `realtime-registry.ts:221`). The topic therefore has a `REALTIME_TOPICS` row, a web `INVALIDATION_REGISTRY` row
+  `realtime-registry.ts:257`). The topic therefore has a `REALTIME_TOPICS` row, a web `INVALIDATION_REGISTRY` row
   (`apps/web/src/platform/realtime/realtime.spec.ts:186-201` fails on a server topic without one), and one helper,
   `signalStock`, written with the literal pair `{ moduleId: 'administration', entityType: 'stock' }`.
 - **Branch signals.** `record()` reaches organization rooms only and never passes `branchId`, so every audited act on a

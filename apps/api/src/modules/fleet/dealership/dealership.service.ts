@@ -387,6 +387,11 @@ class FleetDealershipService {
     );
   }
 
+  /** The car an invoice is on, for the branch rule (A1) — `null` for none; 404 for a missing id. */
+  async vehicleIdOf(id: string): Promise<string | null> {
+    return stringOrNull((await fleetDealershipRepository.getById(id)).vehicleId);
+  }
+
   async get(id: string): Promise<DealershipInvoiceWithJoins> {
     const doc = await fleetDealershipRepository.getById(id);
     const joins = await this.joinsFor([doc]);

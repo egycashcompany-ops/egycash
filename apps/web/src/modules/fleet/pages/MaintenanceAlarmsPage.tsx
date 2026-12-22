@@ -37,6 +37,7 @@ import { errorMessage } from '../../../shared/lib/errors';
 import { cn } from '../../../shared/lib/cn';
 import { localized } from '../../../shared/lib/format';
 import { BranchFilterSelect } from '../../hr/recruitment/shared/BranchFilterSelect';
+import { useFleetBranchFilter } from '../lib/use-reader-branches';
 import { useBranchNames } from '../../organization/shared/references';
 import { VehicleCodeFilter } from '../components/VehicleCodeFilter';
 import { saveSheet } from '../lib/fleet-sheet';
@@ -73,6 +74,12 @@ import { useVehicleHoverCard } from '../components/VehicleHoverCard';
  * and that is the owner's call.
  */
 const REMEMBERED_FILTERS = ['level', 'branch', 'sort'] as const;
+
+/**
+ * The keys the alarms are answered under — the server's `ODOMETER_OR_WORKSHOP_KEYS`: whichever door
+ * they are read through, the rows are the union of the branches these keys reach.
+ */
+const ALARM_KEYS = ['fleetMaintenance.view', 'fleetOdometer.view'] as const;
 
 const LEVEL_ORDER = { red: 0, yellow: 1, none: 2 } as const;
 
@@ -219,8 +226,13 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
   // exactly what it used to.
   const levels = csv(sp.get('level'));
   const vehicleCodes = csv(sp.get('vehicleCodes'));
-  // «الفرع» — the CAR's branch ids, several at once, matched in the browser like the level.
-  const branchIds = csv(sp.get('branch'));
+  // «الفرع» — the CAR's branch ids, several at once, matched in the browser like the level. It
+  // offers the reader's own branches only and is not drawn for one; a pick outside them (a
+  // remembered filter, an old link) is dropped, so the board reads the reach (fleet A7) — the
+  // reach the server answers the alarms over, whichever door they are read through: the UNION of
+  // the workshop's and the odometer's keys the reader holds (`ODOMETER_OR_WORKSHOP_KEYS`).
+  const branchFilter = useFleetBranchFilter(csv(sp.get('branch')), ALARM_KEYS);
+  const branchIds = branchFilter.branchIds;
   /**
    * The columns the board is read in, in the order they were clicked.
    *
@@ -598,19 +610,23 @@ export const MaintenanceAlarmsPage = (): JSX.Element => {
                 }
               />
             </FilterWithIcon>
-            {/* «الفرع» — always on the bar, several at once, as on «الصيانة». `BranchFilterSelect`
-                takes no width of its own, so its trigger is sized from here. */}
-            <FilterWithIcon
-              icon={FILTER_ICON.branch}
-              tone="text-violet-600 dark:text-violet-300"
-              className="[&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between"
-            >
-              <BranchFilterSelect
-                clearable
-                value={branchIds}
-                onChange={(next) => patch({ branch: next.length === 0 ? null : next.join(',') })}
-              />
-            </FilterWithIcon>
+            {/* «الفرع» — on the bar for a reader with branches to choose between, several at once,
+                as on «الصيانة». `BranchFilterSelect` takes no width of its own, so its trigger is
+                sized from here. */}
+            {branchFilter.visible && (
+              <FilterWithIcon
+                icon={FILTER_ICON.branch}
+                tone="text-violet-600 dark:text-violet-300"
+                className="[&>div>div:not([role=listbox])]:flex [&>div>div:not([role=listbox])]:w-full [&_button[aria-haspopup]]:w-full [&_button[aria-haspopup]]:justify-between"
+              >
+                <BranchFilterSelect
+                  clearable
+                  offered={branchFilter.offered}
+                  value={branchIds}
+                  onChange={(next) => patch({ branch: next.length === 0 ? null : next.join(',') })}
+                />
+              </FilterWithIcon>
+            )}
             {/* The picked levels by name — «أحمر, أصفر» — as on «العدادات», never a count that
                 reads as «every alarm», and always in triage order, whatever order they were
                 ticked in. Nothing picked still reads «كل الإنذارات». */}

@@ -29,7 +29,7 @@ import { cn } from '../../../shared/lib/cn';
 import { foldIncludes } from '../../../shared/lib/fold';
 import { CloseIcon, SearchIcon } from '../../../shared/ui/icons';
 import { useFieldMissing } from '../../../shared/ui/required-fields';
-import { useEmployeeRecord, useFleetPeopleMap } from './EmployeeName';
+import { useEmployeeRecord, useFleetPeopleMap, usePickableDrivers } from './EmployeeName';
 import { useDriverHoverCard, type DriverCardTriggerProps } from './DriverHoverCard';
 
 /**
@@ -296,11 +296,14 @@ export const DriverCell = ({
 
 // ── The list both pickers open ──────────────────────────────────────────────────────────────
 
-/** Fleet's roster, by name, narrowed by what was typed — name or code, Arabic folded. */
+/**
+ * Fleet's roster, by name, narrowed by what was typed — name or code, Arabic folded. The reader's
+ * own branches' drivers only (`usePickableDrivers`, fleet A5).
+ */
 const useRosterMatches = (term: string): FleetPersonDto[] => {
-  const roster = useFleetPeopleMap();
+  const roster = usePickableDrivers();
   return useMemo(() => {
-    const all = [...roster.values()].sort((a, b) => a.fullNameAr.localeCompare(b.fullNameAr, 'ar'));
+    const all = [...roster].sort((a, b) => a.fullNameAr.localeCompare(b.fullNameAr, 'ar'));
     const typed = term.trim();
     if (typed === '') return all;
     return all.filter(

@@ -9,9 +9,11 @@ export {
 export { delegationService } from './delegation.service';
 export {
   keysAdded,
+  roleTakesGrantsAlongside,
   type DelegatedGrantsCopied,
   type GrantAlongsidePair,
   type GrantAlongsideReach,
   type GrantsAlongsideResult,
   type RoleGrantsCopied,
+  type RoleWithAssignments,
 } from './grant-alongside';

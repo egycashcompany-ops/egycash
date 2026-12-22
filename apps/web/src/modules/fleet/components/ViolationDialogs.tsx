@@ -6,23 +6,39 @@
 // fields + version; the vehicle is identity on an existing row, so it is not editable. The
 // grievance is the ONE per-(vehicle, year) figure — a PUT set/replace, prefilled from the
 // rollup row it was opened on.
+//
+// «تحديد السائق» (owner, 2026-12-14, B3 and B5) is the last dialog here: a «مجهول» driver's fine
+// gets a driver of its car's branch, once, after a confirm step. It sends the driver and the
+// version, nothing else.
 import { useEffect, useState } from 'react';
-import { isUnknownFleetDriver, type FleetViolationDto, type Locale } from '@ecms/contracts';
+import {
+  ErrorCodes,
+  FLEET_VIOLATION_DRIVER_OUTSIDE_BRANCH,
+  isUnknownFleetDriver,
+  type FleetViolationDriverChoiceDto,
+  type FleetViolationDto,
+  type Locale,
+} from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
 import { useAppSelector } from '../../../store';
 import { formatMoney } from '../../../shared/lib/format';
+import { ApiError } from '../../../shared/lib/api-client';
+import { errorMessage } from '../../../shared/lib/errors';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { MoneyInput } from '../../../shared/ui/MoneyInput';
 import { Button } from '../../../shared/ui/Button';
 import { Field, Input } from '../../../shared/ui/form';
+import { SearchableSelect, type SearchableOption } from '../../../shared/ui/SearchableSelect';
 import { MissingFieldsBanner, useRequiredFields } from '../../../shared/ui/required-fields';
 import { toast } from '../../../shared/ui/toast/toast-store';
 import {
+  useNameViolationDriver,
   useRecordDriverViolation,
   useRecordVehicleViolation,
   useSetGrievance,
   useUpdateViolation,
   useAllVehicles,
+  useViolationDriverChoices,
 } from '../api/fleet-queries';
 import { VehicleCodeCombobox } from './VehicleCodeCombobox';
 import { CatalogSelect } from './CatalogSelect';
@@ -541,5 +557,262 @@ export const GrievanceDialog = ({
         </Field>
       </div>
     </Dialog>
+  );
+};
+
+// ── «تحديد السائق» ────────────────────────────────────────────────────────────
+
+/** Where the naming dialog stands (B5): picking the driver, then confirming the pick. */
+export type NameDriverStep = 'choose' | 'confirm';
+
+/** The two refusals the dialog puts in its own words (B3). Any other failure is a toast. */
+export type NameDriverRefusal = 'alreadyNamed' | 'outsideBranch';
+
+/**
+ * Which of the two refusals the server's answer is, or `null`. 409 `STALE_DOCUMENT`: the fine was
+ * named, or changed, since the board was drawn. 400 with the `DRIVER_OUTSIDE_BRANCH` detail: the
+ * driver is not one of the drivers of the car's branch.
+ */
+export const nameDriverRefusal = (error: unknown): NameDriverRefusal | null => {
+  if (!(error instanceof ApiError)) return null;
+  if (error.code === ErrorCodes.STALE_DOCUMENT) return 'alreadyNamed';
+  const details = error.details ?? [];
+  return details.some((detail) => detail.code === FLEET_VIOLATION_DRIVER_OUTSIDE_BRANCH)
+    ? 'outsideBranch'
+    : null;
+};
+
+/** One driver as the list offers him: the name, then the code, then «ترك العمل» if he left. */
+export const nameDriverLabel = (
+  choice: FleetViolationDriverChoiceDto,
+  exitedWord: string,
+): string => [choice.fullNameAr, choice.code, ...(choice.exited ? [exitedWord] : [])].join(' · ');
+
+/** The list the dialog offers: the choices endpoint's drivers, in the order it sends them. */
+export const nameDriverOptions = (
+  choices: readonly FleetViolationDriverChoiceDto[],
+  exitedWord: string,
+): SearchableOption[] =>
+  choices.map((choice) => ({
+    value: choice.employeeId,
+    label: nameDriverLabel(choice, exitedWord),
+  }));
+
+/** Each refusal's words — named in full, so a search for the key finds its one use. */
+const REFUSAL_KEY: Record<NameDriverRefusal, string> = {
+  alreadyNamed: 'fleet.violations.nameDriver.alreadyNamed',
+  outsideBranch: 'fleet.violations.nameDriver.outsideBranch',
+};
+
+/** The red box a refused save shows inside a dialog (`MissingFieldsBanner`'s look). */
+const REFUSED_BOX =
+  'rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950/60 dark:text-red-200';
+
+/**
+ * What the naming dialog DRAWS, from its props alone. The state and the requests live in
+ * `NameViolationDriverDialog` below; this half has none, so each step can be drawn on its own.
+ */
+export const NameDriverDialogView = ({
+  violation,
+  step,
+  picked,
+  choices,
+  loading,
+  loadError,
+  refusal,
+  saving,
+  onPick,
+  onNext,
+  onBack,
+  onConfirm,
+  onClose,
+}: {
+  violation: FleetViolationDto | null;
+  step: NameDriverStep;
+  /** The employee id picked, or ''. */
+  picked: string;
+  choices: readonly FleetViolationDriverChoiceDto[];
+  loading: boolean;
+  /** The choices could not be read (the fine left the reader's reach, the network…), in words. */
+  loadError: string | null;
+  refusal: NameDriverRefusal | null;
+  saving: boolean;
+  onPick: (employeeId: string) => void;
+  onNext: () => void;
+  onBack: () => void;
+  onConfirm: () => void;
+  onClose: () => void;
+}): JSX.Element => {
+  const t = useT();
+  const exited = t('fleet.violations.nameDriver.exited');
+  const options = nameDriverOptions(choices, exited);
+  const chosen = choices.find((choice) => choice.employeeId === picked);
+  // The fine, so the reader knows which one he is naming: its car and its day, Latin digits.
+  const day = violation?.date == null ? '—' : violation.date.slice(0, 10).replace(/-/gu, '/');
+  return (
+    <Dialog
+      open={violation !== null}
+      onClose={onClose}
+      size="sm"
+      // The list of drivers opens INSIDE the body; from seven drivers it is the searchable list,
+      // taller than this short body, which cut it to one name. The choosing step gets the tall
+      // body; the confirm step is a sentence and keeps the short one.
+      tall={step === 'choose'}
+      // A pick is half a decision: a stray click outside must not throw it away.
+      dismissOnOutsideClick={false}
+      title={t('fleet.violations.nameDriver.title')}
+      description={t('fleet.violations.nameDriver.hint')}
+      footer={
+        step === 'choose' ? (
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              {t('common.cancel')}
+            </Button>
+            <Button data-name-driver-next="true" disabled={picked === ''} onClick={onNext}>
+              {t('fleet.violations.nameDriver.next')}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="secondary" onClick={onBack} disabled={saving}>
+              {t('fleet.violations.nameDriver.back')}
+            </Button>
+            <Button
+              data-name-driver-confirm="true"
+              loading={saving}
+              // Named already: there is nothing left to confirm. The board behind is read again.
+              disabled={refusal === 'alreadyNamed'}
+              onClick={onConfirm}
+            >
+              {t('common.confirm')}
+            </Button>
+          </>
+        )
+      }
+    >
+      <div
+        data-name-driver-dialog={violation?.id ?? ''}
+        data-name-driver-step={step}
+        className="space-y-3"
+      >
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
+          <span>
+            {t('fleet.odometer.columns.vehicle')}{' '}
+            <bdi dir="ltr" className="font-figures font-medium">
+              {violation?.vehicleCode ?? '—'}
+            </bdi>
+          </span>
+          <span>
+            {t('fleet.violations.fields.date')}{' '}
+            <bdi dir="ltr" className="font-medium tabular-nums">
+              {day}
+            </bdi>
+          </span>
+        </p>
+        {refusal !== null && (
+          <p role="alert" data-name-driver-refused={refusal} className={REFUSED_BOX}>
+            {t(REFUSAL_KEY[refusal])}
+          </p>
+        )}
+        {loadError !== null && (
+          <p role="alert" data-name-driver-load-failed="true" className={REFUSED_BOX}>
+            {loadError}
+          </p>
+        )}
+        {step === 'choose' ? (
+          <Field label={t('fleet.violations.nameDriver.choose')} required>
+            <SearchableSelect
+              value={picked}
+              onChange={onPick}
+              options={options}
+              placeholder={t('fleet.violations.nameDriver.placeholder')}
+              emptyText={t('fleet.violations.nameDriver.noChoices')}
+              loading={loading}
+              ariaLabel={t('fleet.violations.nameDriver.choose')}
+              testId="name-driver-select"
+            />
+          </Field>
+        ) : (
+          <p
+            data-name-driver-question="true"
+            className="text-sm text-slate-700 dark:text-slate-200"
+          >
+            {t('fleet.violations.nameDriver.confirm', {
+              name: chosen === undefined ? '—' : nameDriverLabel(chosen, exited),
+            })}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+};
+
+/**
+ * «تحديد السائق» (B3, B5): open while `violation` is set. The list is the choices endpoint's only
+ * (the car's branch's drivers); «التالي» asks to confirm; «تأكيد» sends the driver and the row's
+ * version. A 409 says the fine is named already and the board is read again; a 400 for a driver
+ * outside the branch goes back to the list.
+ */
+export const NameViolationDriverDialog = ({
+  violation,
+  onClose,
+}: {
+  violation: FleetViolationDto | null;
+  onClose: () => void;
+}): JSX.Element => {
+  const t = useT();
+  const locale = useAppSelector((state): Locale => state.locale.locale);
+  const [step, setStep] = useState<NameDriverStep>('choose');
+  const [picked, setPicked] = useState('');
+  const [refusal, setRefusal] = useState<NameDriverRefusal | null>(null);
+  const id = violation?.id ?? null;
+  // Each fine starts at the list, with nothing picked.
+  useEffect(() => {
+    setStep('choose');
+    setPicked('');
+    setRefusal(null);
+  }, [id]);
+  const choices = useViolationDriverChoices(id);
+  const name = useNameViolationDriver();
+
+  const confirm = async (): Promise<void> => {
+    if (violation === null || picked === '') return;
+    try {
+      await name.mutateAsync({
+        id: violation.id,
+        body: { driverEmployeeId: picked, version: violation.version },
+      });
+      toast.success(t('fleet.violations.nameDriver.saved'));
+      onClose();
+    } catch (error) {
+      const refused = nameDriverRefusal(error);
+      setRefusal(refused);
+      if (refused === 'outsideBranch') {
+        setPicked('');
+        setStep('choose');
+      }
+      if (refused === null) toast.error(errorMessage(error, locale));
+    }
+  };
+
+  return (
+    <NameDriverDialogView
+      violation={violation}
+      step={step}
+      picked={picked}
+      choices={choices.data ?? []}
+      loading={choices.isLoading}
+      loadError={choices.isError ? errorMessage(choices.error, locale) : null}
+      refusal={refusal}
+      saving={name.isPending}
+      onPick={(next) => {
+        setPicked(next);
+        setRefusal(null);
+      }}
+      onNext={() => setStep('confirm')}
+      onBack={() => setStep('choose')}
+      onConfirm={() => void confirm()}
+      onClose={onClose}
+    />
   );
 };

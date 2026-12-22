@@ -545,6 +545,8 @@ export const NAVIGATION_CATALOG: CategoryDef[] = [
         // anyone having to be taught it.
         icon: 'x',
         previousIcon: 'tag',
+        // Opened by `fleetViolation.nameDriver` too — `SHARED_NAVIGATION_ROWS` in the contracts
+        // (`FLEET_VIOLATION_READ_KEYS`): a branch user who names an «مجهول» fine's driver.
         permission: 'fleetViolation.view',
       },
       {

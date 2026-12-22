@@ -2,6 +2,7 @@
 // registry it can see; these hold the shape a route and a sidebar row can be built from.
 import { describe, expect, it } from 'vitest';
 import {
+  FLEET_VIOLATION_READ_KEYS,
   HR_SETTINGS_HUB,
   NAVIGATION_HUBS,
   OPERATIONS_BANK_REPORT_KEYS,
@@ -57,6 +58,9 @@ describe('navigation hubs', () => {
       'operationsVault.view',
     ]);
     expect(navigationRowKeys('/operations/reports/banks')).toEqual([...OPERATIONS_BANK_REPORT_KEYS]);
+    // «المخالفات» — the ledger's readers and the branch users who name an unknown fine's driver.
+    expect(navigationRowKeys('/fleet/violations')).toEqual([...FLEET_VIOLATION_READ_KEYS]);
+    expect(FLEET_VIOLATION_READ_KEYS).toEqual(['fleetViolation.view', 'fleetViolation.nameDriver']);
     // A hub's keys come through the same door.
     expect(navigationRowKeys(HR_SETTINGS_HUB.route)).toEqual(hubPermissions(HR_SETTINGS_HUB.route));
     expect(navigationRowKeys('/operations/reports/captains')).toEqual([]);

@@ -8,7 +8,8 @@
 //     ones as a red link;
 //   · the company view's note on the cards on no car (`unassigned`, only when there are such cards);
 //   · «مطابقة شيت شركة الوقود» (Q1 أ): each company's last READ sheet, as it was read — plain
-//     figures (no screen lists exactly them), one foot link to the reconcile screen;
+//     figures (no screen lists exactly them), one foot link to the reconcile screen — for an
+//     organization-wide holder of its key only (a company-wide tool, A2);
 //   · «كروت تحتاج متابعة» (Q2 أ), the page's full width: at most FLEET_DASHBOARD_FUEL_CARD_ROWS
 //     cards in the server's urgency order, the register's own state words and colours (C3), «فتح»
 //     per row (C6), the two figure-free foot links (C5); a table from 1024 px, each row a block below.
@@ -33,6 +34,7 @@ import { useAppSelector } from '../../../../store';
 import { localized } from '../../../../shared/lib/format';
 import { Skeleton } from '../../../../shared/ui/Skeleton';
 import { nowLinks, type DashLink, type NowLinks } from '../../lib/fleet-dashboard-links';
+import { useCanOrgWide } from '../../lib/use-reader-branches';
 import { CompanyBadge } from '../FuelCardBoard';
 import {
   Btn,
@@ -508,6 +510,9 @@ const SheetHalf = ({
 const SheetCard = ({ sheets, links }: { sheets: Sheets; links: NowLinks }): JSX.Element => {
   const t = useT();
   const w = useFuelWords();
+  // The reconcile screen is a company-wide tool (A2): its foot only for an organization-wide
+  // holder of its key — a branch reader keeps the figures, never a link onto its 403 page.
+  const mayReconcile = useCanOrgWide()('fleetFuelCharge.view');
   return (
     <Card data-fuel-block="sheets" className="mt-5">
       <BlockHead
@@ -525,11 +530,13 @@ const SheetCard = ({ sheets, links }: { sheets: Sheets; links: NowLinks }): JSX.
           className={cn('border-t min-[1800px]:border-s min-[1800px]:border-t-0', RULE)}
         />
       </div>
-      <BlockFoot>
-        <FootLink link={links.reconcile('fuelSheets.reconcile')}>
-          {t('fleet.fuelCards.reconcile.title')}
-        </FootLink>
-      </BlockFoot>
+      {mayReconcile && (
+        <BlockFoot>
+          <FootLink link={links.reconcile('fuelSheets.reconcile')}>
+            {t('fleet.fuelCards.reconcile.title')}
+          </FootLink>
+        </BlockFoot>
+      )}
     </Card>
   );
 };

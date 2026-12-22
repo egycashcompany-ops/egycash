@@ -54,7 +54,7 @@ import {
   type FleetDashboardSection,
   type FleetDashboardTab,
 } from '@ecms/contracts';
-import { useCan } from '../../../platform/rbac/Can';
+import { useDashboardCan } from '../lib/use-reader-branches';
 import { useT } from '../../../platform/localization/useT';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { EmptyState } from '../../../shared/ui/states/EmptyState';
@@ -201,7 +201,9 @@ const NOW_PANELS: Record<
 
 const Dashboard = ({ custody }: { custody: CustodyFigures | null }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  // The custody fund's and the licence expenses' sections org-wide only, as the server permits them
+  // (`permitsKey`, fleet A2); every other key at any scope.
+  const can = useDashboardCan();
   const [sp, setSp] = useSearchParams();
   useRememberedFilters([sp, setSp], REMEMBERED_FILTERS);
 
@@ -415,7 +417,7 @@ const Dashboard = ({ custody }: { custody: CustodyFigures | null }): JSX.Element
 };
 
 export const FleetDashboardPage = (): JSX.Element => {
-  const can = useCan();
+  const can = useDashboardCan();
   // The custody hooks ask unconditionally: they are mounted only for a reader who may read custody.
   return dashboardReads(can).custody ? (
     <CustodyFundSource>{(figures) => <Dashboard custody={figures} />}</CustodyFundSource>

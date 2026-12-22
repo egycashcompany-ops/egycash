@@ -16,6 +16,9 @@
 // does not hold (a closed branch, arriving with a dashboard «فتح» or a remembered filter) is still
 // drawn under its own name from the every-branch names list — «—» for one no list holds any more —
 // so the chip never shows a raw id or nothing at all (fleet audit D14).
+//
+// Fleet narrows the OFFER to the reader's own branches (`offered`, its `readerBranchesFor`): a
+// branch reader is offered his branches only, never one whose rows the server would answer empty.
 import { type Locale, type LocalizedString } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../store';
@@ -54,21 +57,28 @@ export const BranchFilterSelect = ({
   value,
   onChange,
   clearable = false,
+  offered = null,
 }: {
   value: readonly string[];
   onChange: (branchIds: string[]) => void;
   /** A ✕ that clears every pick — see `MultiSelect`. Fleet's bars turn it on. */
   clearable?: boolean;
+  /**
+   * The branches this reader may narrow to (Fleet's `readerBranchesFor`); the active branches
+   * outside them are not offered. `null` (the default): every active branch.
+   */
+  offered?: readonly string[] | null;
 }): JSX.Element => {
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const active = useBranchOptions();
-  const branches = active.data ?? [];
+  const branches = (active.data ?? []).filter((b) => offered === null || offered.includes(b.id));
   // A pick is "closed" only against the LOADED active list: while that list is on its way every
   // pick would look closed — the every-branch read fired for nothing and an active branch drawn as
   // «—» for a moment. Until it lands the options are the active list alone, as before D14.
   const closedPicked = active.isSuccess && value.some((id) => !branches.some((b) => b.id === id));
   const { data: names = [] } = useBranchNames(closedPicked);
+  // `branches` is already the offered part of the active list.
   const options = branchFilterOptions(branches, names, active.isSuccess ? value : [], locale);
 
   return (

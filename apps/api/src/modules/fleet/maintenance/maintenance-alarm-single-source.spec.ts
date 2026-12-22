@@ -96,8 +96,15 @@ describe('two doors, one handler', () => {
     // `computeAlarms` has other legitimate callers inside the API (the odometer `alerts` filter
     // and the sweep). What must not exist is a SECOND controller answering with it, because that
     // is where a third, subtly different alarm endpoint would begin.
+    // The one handler answers with the projection as it is, narrowed only to the reader's cars by
+    // the branch rule every Fleet board shares (`rowsInReach`, fleet-reach.ts) — never re-derived.
     const controllers = sources.filter((f) => f.endsWith('.controller.ts'));
-    const answering = controllers.filter((f) => /ok\(res, await computeAlarms\(\)\)/.test(read(f)));
+    const answering = controllers.filter((f) =>
+      /ok\(res, (?:rowsInReach\()?await computeAlarms\(\)/.test(read(f)),
+    );
+    expect(read(join(FLEET, 'maintenance/maintenance.controller.ts'))).toContain(
+      'ok(res, rowsInReach(await computeAlarms(), reach));',
+    );
     expect(answering.map((f) => f.slice(FLEET.length + 1))).toEqual([
       'maintenance/maintenance.controller.ts',
     ]);

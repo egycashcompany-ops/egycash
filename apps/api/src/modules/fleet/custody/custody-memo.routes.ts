@@ -15,6 +15,7 @@ import {
 } from '@ecms/contracts';
 import { authenticate } from '../../../platform/auth';
 import { authorize } from '../../../platform/rbac';
+import { fleetOrgWideOnly } from '../fleet-reach';
 import { asyncHandler, validate } from '../../../platform/web';
 import {
   createCustodyMemo,
@@ -45,6 +46,7 @@ export const buildFleetCustodyMemosRouter = (): Router => {
     '/summary',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     validate({ query: FleetCustodyMemoSummaryQuerySchema }),
     asyncHandler(custodyMemoSummary),
   );
@@ -52,12 +54,14 @@ export const buildFleetCustodyMemosRouter = (): Router => {
     '/outside',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     asyncHandler(custodyMemosOutside),
   );
   router.get(
     '/candidates',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     validate({ query: FleetCustodyMemoCandidatesQuerySchema }),
     asyncHandler(custodyMemoCandidates),
   );
@@ -65,6 +69,7 @@ export const buildFleetCustodyMemosRouter = (): Router => {
     '/',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     validate({ query: ListFleetCustodyMemosQuerySchema }),
     asyncHandler(listCustodyMemos),
   );
@@ -72,6 +77,7 @@ export const buildFleetCustodyMemosRouter = (): Router => {
     '/:id',
     authenticate,
     authorize('fleetCustody.view'),
+    fleetOrgWideOnly('fleetCustody.view'),
     validate({ params: IdParamSchema }),
     asyncHandler(getCustodyMemo),
   );
@@ -80,6 +86,7 @@ export const buildFleetCustodyMemosRouter = (): Router => {
     authenticate,
     authorize('fleetCustody.view'),
     authorize('fleetReceipt.create'),
+    fleetOrgWideOnly('fleetCustody.view', 'fleetReceipt.create'),
     ...memoBody,
     validate({ body: CreateFleetCustodyMemoSchema }),
     asyncHandler(createCustodyMemo),
@@ -89,6 +96,7 @@ export const buildFleetCustodyMemosRouter = (): Router => {
     authenticate,
     authorize('fleetCustody.view'),
     authorize('fleetReceipt.edit'),
+    fleetOrgWideOnly('fleetCustody.view', 'fleetReceipt.edit'),
     ...memoBody,
     validate({ body: UpdateFleetCustodyMemoSchema, params: IdParamSchema }),
     asyncHandler(updateCustodyMemo),
@@ -98,6 +106,7 @@ export const buildFleetCustodyMemosRouter = (): Router => {
     authenticate,
     authorize('fleetCustody.view'),
     authorize('fleetReceipt.delete'),
+    fleetOrgWideOnly('fleetCustody.view', 'fleetReceipt.delete'),
     validate({ params: IdParamSchema }),
     asyncHandler(deleteCustodyMemo),
   );

@@ -34,7 +34,6 @@ import {
   type Locale,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
-import { useCan } from '../../../platform/rbac/Can';
 import { useAppSelector } from '../../../store';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
@@ -103,6 +102,7 @@ import { fetchFilteredRows, filtersOnly, saveSheet } from '../lib/fleet-sheet';
 import { printFleetReport, reportMoney } from '../lib/fleet-report-print';
 import { useReportSignatories } from '../lib/use-report-signatories';
 import { clickSort, readSorts, sortQuery, writeSorts } from '../lib/table-sort';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 
 /** Remembered across visits: the filters, the page size and the order. Never `page`, never a drawer. */
 const REMEMBERED_FILTERS = ['from', 'to', 'op', 'size', 'sort'] as const;
@@ -399,12 +399,13 @@ export const CustodyLedgerPage = (): JSX.Element => {
   };
   // «تأكيد التحويل» / «إلغاء الاستعاضة المعلّقة» open in the head's dialogs (`?confirm=` /
   // `?cancelHeld=`) — from a line, or from the drawer, which gives way to them.
-  const can = useCan();
+  // Company-wide writes (A2): each key organization-wide, as the server asks it.
+  const orgWide = useCanOrgWide();
   const hold = useHoldParam();
-  const mayHold = can('fleetReceipt.create');
+  const mayHold = orgWide('fleetReceipt.create');
   const confirmTransfer = mayHold ? (id: string) => hold.openHold('confirm', id) : undefined;
   // «حذف العملية» opens in the head's dialog too (`?deleteOp=`), from a line or from the drawer.
-  const mayDelete = can('fleetReceipt.delete');
+  const mayDelete = orgWide('fleetReceipt.delete');
   const deleteOperation = mayDelete ? (id: string) => hold.openHold('deleteOp', id) : undefined;
   const hasActiveFilters = from !== '' || to !== '' || ops.length > 0;
   const clearFilters = (): void => patch({ from: null, to: null, op: null });

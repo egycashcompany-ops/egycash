@@ -47,6 +47,12 @@ class FleetUnavailabilityRepository extends BaseRepository<FleetUnavailabilityDo
     return new Set(rows.map((row) => String(row.employeeId)));
   }
 
+  /** Every employee a live row names — the candidates of the branch rule (`employeesInReach`). */
+  async employeeIdsOnFile(): Promise<string[]> {
+    const ids = await this.model.distinct('employeeId', { isDeleted: false }).exec();
+    return ids.map((id) => String(id));
+  }
+
   async listSpans(
     params: ListParams<FleetUnavailabilityDoc>,
   ): Promise<Paginated<FleetUnavailabilityDoc>> {

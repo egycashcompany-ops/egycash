@@ -14,6 +14,7 @@ import {
   type NowLinks,
 } from '../../lib/fleet-dashboard-links';
 import { share, shareText } from '../../lib/fleet-dashboard-tabs';
+import { useCanOrgWide } from '../../lib/use-reader-branches';
 import { CARD_SURFACE } from '../custody-dashboard-parts';
 import {
   BOX,
@@ -948,14 +949,13 @@ const QuickLinks = ({
   now,
   custody,
   links,
-  can,
 }: {
   now: FleetDashboardNowDto | null;
   custody: CustodyFigures | null;
   links: NowLinks | null;
-  can: (p: string) => boolean;
 }): JSX.Element | null => {
   const t = useT();
+  const orgWide = useCanOrgWide();
   const items: { link: DashLink; icon: IconPath; label: string; n?: number }[] = [];
   // A quick link with no list to open (`null`: a reader whose reach holds no branch, D21) is left out.
   const push = (item: {
@@ -966,7 +966,9 @@ const QuickLinks = ({
   }): void => {
     if (item.link !== null) items.push({ ...item, link: item.link });
   };
-  if (links !== null && now?.fuelCharging != null && can('fleetFuelCharge.view'))
+  // «مطابقة أرصدة الكروت» is a company-wide tool (A2): a holder of the charging key below
+  // organization scope sees the branch's charging figures, never a link onto its 403 page.
+  if (links !== null && now?.fuelCharging != null && orgWide('fleetFuelCharge.view'))
     push({
       link: links.reconcile(),
       icon: I.card,
@@ -1084,7 +1086,7 @@ export const SummariesTab = (props: NowTabProps): JSX.Element => {
           <OpenColumn accidents={accidents} violations={violations} links={links} />
         )}
       </div>
-      <QuickLinks now={now} custody={custody} links={links} can={props.can} />
+      <QuickLinks now={now} custody={custody} links={links} />
     </div>
   );
 };

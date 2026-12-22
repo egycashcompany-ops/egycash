@@ -5,7 +5,7 @@
 import { Link } from 'react-router-dom';
 import { type FleetReceiptMemoLinkDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
-import { useCan } from '../../../platform/rbac/Can';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 import { cn } from '../../../shared/lib/cn';
 import { memoDay } from '../lib/receipt-memo-lock';
 
@@ -18,7 +18,7 @@ const REPLENISHED =
 
 export const ReceiptMemoChip = ({ memo }: { memo: FleetReceiptMemoLinkDto }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  const orgWide = useCanOrgWide();
   const replenished = memo.replenishedAt !== null;
   const title = replenished
     ? t('fleet.receipts.memo.replenishedTitle', {
@@ -40,8 +40,9 @@ export const ReceiptMemoChip = ({ memo }: { memo: FleetReceiptMemoLinkDto }): JS
   );
   const look = cn(CHIP, replenished ? REPLENISHED : PENDING);
   const state = replenished ? 'replenished' : memo.held ? 'held' : 'pending';
-  // The memo opens on its own page, which asks for both grants — the link is offered only then.
-  return can('fleetCustody.view') && can('fleetReceipt.edit') ? (
+  // The memo opens on its own page, which asks for both grants ORGANIZATION-wide (the memos are a
+  // company-wide tool, fleet A2) — the link is offered only then.
+  return orgWide('fleetCustody.view') && orgWide('fleetReceipt.edit') ? (
     <Link
       to={`/fleet/custody/memos/${encodeURIComponent(memo.id)}`}
       title={title}

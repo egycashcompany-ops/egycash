@@ -25,6 +25,12 @@
 // Leave screen; scope narrows the rows the screen returns, it does not withhold the screen. That is
 // the same reading `authorize()` gives on the route, which is what keeps the two surfaces agreeing.
 //
+// A COMPANY-WIDE SCREEN is the one exception, for the same reason. A module declares the menu rows
+// whose every read answers organization-wide holders only (`ModuleManifest.orgWideScreens` — Fleet's
+// custody fund, licence expenses and fuel-sheet reconcile): there the route DOES read the scope, so
+// the row is listed only to a caller holding one of the keys that open it at `organization` scope.
+// A branch holder of the key would otherwise be offered a screen that opens onto a refusal.
+//
 // A HUB ROW IS OPENED BY ANY OF ITS TABS' KEYS (`NAVIGATION_HUBS` in the contracts). «الإعدادات» is
 // one row over six screens that each keep their own permission, and the page shows a reader only
 // the tabs he holds — so holding any one of the six is what makes the row worth showing, and the row
@@ -75,15 +81,20 @@ export const assembleEffectiveApplications = (
   categories: EffectiveCategoryInput[],
   permissions: Record<string, DataScope>,
   sections: EffectiveSectionInput[] = [],
+  /** The routes of the company-wide screens (`ModuleManifest.orgWideScreens`). */
+  orgWideScreens: ReadonlySet<string> = new Set(),
 ): MyApplicationCategoryDto[] => {
   // Dedupe by id (first wins), keep only active applications, and keep only the ones the caller is
   // entitled to: a declared permission that they hold — or, for a hub or a shared row, any of its
-  // other keys. No key declared → nobody is entitled, hub, shared row or not.
+  // other keys. No key declared → nobody is entitled, hub, shared row or not. A company-wide screen
+  // asks the same keys held at `organization` scope.
   const entitled = (app: EffectiveAppInput): boolean => {
     const key = app.permissionKey;
     if (key === null) return false;
-    if (permissions[key] !== undefined) return true;
-    return navigationRowKeys(app.route).some((other) => permissions[other] !== undefined);
+    const holds: (other: string) => boolean = orgWideScreens.has(app.route)
+      ? (other) => permissions[other] === 'organization'
+      : (other) => permissions[other] !== undefined;
+    return holds(key) || navigationRowKeys(app.route).some(holds);
   };
   const active = new Map<string, EffectiveAppInput>();
   for (const app of apps) {

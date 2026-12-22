@@ -75,6 +75,18 @@ describe('manifest validation (fails the boot loudly)', () => {
     ).toThrow(/route prefix/);
   });
 
+  it('accepts its own company-wide screens and rejects another module’s', () => {
+    expect(() =>
+      validateManifest(manifest({ orgWideScreens: ['/hr', '/hr/payroll-fund'] })),
+    ).not.toThrow();
+    expect(() => validateManifest(manifest({ orgWideScreens: ['/fleet/custody'] }))).toThrow(
+      /org-wide screen \/fleet\/custody outside \/hr/,
+    );
+    expect(() => validateManifest(manifest({ orgWideScreens: ['/hrx'] }))).toThrow(
+      /org-wide screen/,
+    );
+  });
+
   it('rejects duplicate module ids', () => {
     registerModule(manifest());
     expect(() => registerModule(manifest())).toThrow(/duplicate module id/);

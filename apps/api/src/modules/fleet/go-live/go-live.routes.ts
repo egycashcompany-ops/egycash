@@ -7,12 +7,14 @@
 // change somebody reviews.
 //
 // `authorizeAny` over the two WRITE grants the steps themselves act under: whoever may create a
-// vehicle or manage a driver is who acts on «the import refused because branch X is inactive».
+// vehicle or manage a driver is who acts on «the import refused because branch X is inactive». The
+// log is the whole company's, so one of the two must be held organization-wide (A2).
 import { Router } from 'express';
 import { type Request, type Response } from 'express';
 import { type FleetGoLiveRunDto, type FleetGoLiveRunsDto } from '@ecms/contracts';
 import { authenticate } from '../../../platform/auth';
 import { authorizeAny } from '../../../platform/rbac';
+import { fleetOrgWideOnlyAny } from '../fleet-reach';
 import { asyncHandler, ok } from '../../../platform/web';
 import { FleetGoLiveRunModel, type FleetGoLiveRunDoc } from './go-live-run.model';
 
@@ -37,6 +39,7 @@ export const buildFleetGoLiveRouter = (): Router => {
     '/',
     authenticate,
     authorizeAny('fleetVehicle.create', 'fleetDriver.manage'),
+    fleetOrgWideOnlyAny('fleetVehicle.create', 'fleetDriver.manage'),
     asyncHandler(listGoLiveRuns),
   );
   return router;

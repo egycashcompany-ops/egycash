@@ -21,6 +21,8 @@ import { type FleetPersonDto } from '@ecms/contracts';
 import { useCan } from '../../../platform/rbac/Can';
 import { useFleetPeople } from '../api/fleet-queries';
 import { useDriverHoverCard } from './DriverHoverCard';
+import { onlyInReach } from '../lib/reader-branches';
+import { useReaderBranches } from '../lib/use-reader-branches';
 
 /**
  * Fleet's people, by employee id — ONE query, however many cells ask.
@@ -44,6 +46,18 @@ export const useFleetPeopleMap = (): Map<string, FleetPersonDto> => {
   const includeExited = useContext(IncludeExitedDrivers);
   const { data } = useFleetPeople(can('fleetDriver.view'), includeExited);
   return useMemo(() => new Map((data ?? []).map((person) => [person.employeeId, person])), [data]);
+};
+
+/**
+ * The people a driver PICKER offers: the roster of the reader's own branches — `fleetDriver.view`'s
+ * reach, the top bar's branch folded in (fleet A5, A7). The NAME map above stays whole, so another
+ * branch's driver on one of the reader's rows is still named, and a driver already picked keeps his
+ * chip. The roster board (`DriverSlotPicker`) keeps its own pool.
+ */
+export const usePickableDrivers = (): FleetPersonDto[] => {
+  const roster = useFleetPeopleMap();
+  const reach = useReaderBranches('fleetDriver.view');
+  return useMemo(() => onlyInReach(roster.values(), reach), [roster, reach]);
 };
 
 /**

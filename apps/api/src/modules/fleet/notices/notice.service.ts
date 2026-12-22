@@ -25,7 +25,7 @@ import {
 import { auditService } from '../../../platform/audit';
 import { fileService, type FileDoc, type UploadedBinary } from '../../../platform/files';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors';
-import { type AuthContext, hasPermission } from '../../../shared/types';
+import { type AuthContext } from '../../../shared/types';
 import { diffChanges } from '../../../shared/utils/diff';
 import { fleetVehicleTypeRepository } from '../vehicle-types/vehicle-type.repository';
 import { fleetVehicleRepository, intersectVehicleIds } from '../vehicles/vehicle.repository';
@@ -36,6 +36,12 @@ import { fleetNoticeSettingsRepository } from './notice-settings.repository';
 import { resolveNoticeDocsCategoryId } from './notice-files';
 import { type FleetNoticeDoc, type FleetNoticeImage } from './notice.model';
 import { type FleetNoticeSettingsDoc } from './notice-settings.model';
+import {
+  branchInReach,
+  driverBranches,
+  fleetReadBranches,
+  type FleetBranches,
+} from '../fleet-reach';
 
 /**
  * A notice with what the registry adds: the car's code — what the table lists it by — and where the
@@ -200,17 +206,22 @@ export const toNoticeSettingsDto = (
  * and one driver read, not one per row.
  */
 /**
- * Whether the caller may read a registry licence — the vehicles' or the drivers' own grant, which
- * the file's authorizer asks again. Without it the notice's own copy stands, or the upload is
- * offered: no caller is shown a licence it would then be refused. No caller — an internal read —
- * reads them all.
+ * The branches whose registry licences the caller may read — the vehicles' or the drivers' own
+ * grant, BY ITS BRANCH (A1), which the file's authorizer asks again: the car's branch for a car's
+ * licence, the driver's HR branch for a driver's. Without it the notice's own copy stands, or the
+ * upload is offered: no caller is shown a licence it would then be refused. No caller — an internal
+ * read — reads them all.
  */
-const mayReadRegistry = (
+const registryReach = (
   ctx: AuthContext | undefined,
   kind: 'vehicleLicense' | 'driverLicense',
-): boolean =>
-  ctx === undefined ||
-  hasPermission(ctx, kind === 'vehicleLicense' ? 'fleetVehicle.view' : 'fleetDriver.view');
+): FleetBranches =>
+  ctx === undefined
+    ? 'all'
+    : fleetReadBranches(ctx, kind === 'vehicleLicense' ? 'fleetVehicle.view' : 'fleetDriver.view');
+
+const branchOrNull = (value: Types.ObjectId | null | undefined): string | null =>
+  value === null || value === undefined ? null : String(value);
 
 const withCodes = async (
   docs: FleetNoticeDoc[],
@@ -224,9 +235,15 @@ const withCodes = async (
       docs.flatMap((doc) => (doc.driverEmployeeId == null ? [] : [String(doc.driverEmployeeId)])),
     ),
   ];
-  const [vehicles, drivers] = await Promise.all([
+  const carReach = registryReach(ctx, 'vehicleLicense');
+  const driverReach = registryReach(ctx, 'driverLicense');
+  const [vehicles, drivers, driverBranchOf] = await Promise.all([
     ids.length === 0 ? [] : fleetVehicleRepository.findByIdsSystem(ids),
     fleetDriverProfileRepository.findForEmployeesSystem(employees),
+    // One directory read for the drivers' HR branches, and none when every one is readable.
+    driverReach === 'all' || driverReach.length === 0
+      ? new Map<string, string | null>()
+      : driverBranches(employees),
   ]);
   const byVehicle = new Map(vehicles.map((vehicle) => [String(vehicle._id), vehicle]));
   const licensed = new Set(
@@ -235,11 +252,13 @@ const withCodes = async (
   return docs.map((doc) => {
     const vehicle = doc.vehicleId === null ? undefined : byVehicle.get(String(doc.vehicleId));
     const vehicleLicenseOnFile =
-      vehicle?.licenseImage != null && !vehicle.isDeleted && mayReadRegistry(ctx, 'vehicleLicense');
+      vehicle?.licenseImage != null &&
+      !vehicle.isDeleted &&
+      branchInReach(carReach, branchOrNull(vehicle.branchId));
     const driverLicenseOnFile =
       doc.driverEmployeeId != null &&
       licensed.has(String(doc.driverEmployeeId)) &&
-      mayReadRegistry(ctx, 'driverLicense');
+      branchInReach(driverReach, driverBranchOf.get(String(doc.driverEmployeeId)) ?? null);
     // A copy uploaded with the notice wins — «عايز اعدل رخصة السواق او رخصة العربية» for this
     // notice alone; without one, the registry's own when the reader may open it.
     const vehicleLicense: FleetNoticeLicenceSource =
@@ -474,6 +493,11 @@ class FleetNoticeService {
     };
   }
 
+  /** The car a notice is about, for the branch rule (A1) — `null` for none; 404 for a missing id. */
+  async vehicleIdOf(id: string): Promise<string | null> {
+    return stringOrNull((await fleetNoticeRepository.getById(id)).vehicleId);
+  }
+
   async get(id: string, ctx?: AuthContext): Promise<FleetNoticeWithCode> {
     const [doc] = await withCodes([await fleetNoticeRepository.getById(id)], ctx);
     return doc as FleetNoticeWithCode;
@@ -643,7 +667,10 @@ class FleetNoticeService {
     // there is none and the caller may read it.
     const own = row[IMAGE_FIELD[kind]];
     if (own == null && (kind === 'vehicleLicense' || kind === 'driverLicense')) {
-      const registry = mayReadRegistry(ctx, kind) ? await this.registryLicence(row, kind) : null;
+      const [checked] = await withCodes([row], ctx);
+      const mayRead =
+        kind === 'vehicleLicense' ? checked?.vehicleLicenseOnFile : checked?.driverLicenseOnFile;
+      const registry = mayRead === true ? await this.registryLicence(row, kind) : null;
       if (registry !== null) {
         const { doc, buffer } = await fileService.readEntityOwnedBuffer(
           ctx,

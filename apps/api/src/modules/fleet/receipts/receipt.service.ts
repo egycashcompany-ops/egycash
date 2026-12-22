@@ -317,6 +317,11 @@ class FleetReceiptService {
     );
   }
 
+  /** The car a receipt is on, for the branch rule (A1); 404 for a missing id. */
+  async vehicleIdOf(id: string): Promise<string | null> {
+    return stringOrNull((await fleetReceiptRepository.getById(id)).vehicleId);
+  }
+
   async get(id: string): Promise<ReceiptWithJoins> {
     const doc = await fleetReceiptRepository.getById(id);
     const joins = await this.joinsFor([doc]);

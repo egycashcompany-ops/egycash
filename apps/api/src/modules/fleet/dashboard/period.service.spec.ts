@@ -584,9 +584,10 @@ describe('R2 — screen-shaped calls (D9)', () => {
     expect(violations.periodDigest).toHaveBeenCalledWith(both);
     expect(receipts.seriesOver).toHaveBeenCalledWith(both, 'day');
     expect(dealership.dashboardRows).toHaveBeenCalledWith(both, 6);
-    expect(receipts.custodyStatesOver).toHaveBeenCalledWith(both);
-    // The licence memos stay the whole company under «كل فروعي» too.
-    expect(licenceExpenses.periodSpend).toHaveBeenCalledWith({ from: day(TODAY), to: day(TODAY) });
+    // The custody fund's and the licence memos' parts are company-wide tools (A2): a branch grant
+    // of their keys opens neither — they are never narrowed, and never shown to a branch reader.
+    expect(receipts.custodyStatesOver).not.toHaveBeenCalled();
+    expect(licenceExpenses.periodSpend).not.toHaveBeenCalled();
     // Two branches are not «a branch»: the km come by branch, not by type.
     expect(odometer.kmBreakdown).toHaveBeenCalledWith(
       { from: TODAY, to: TODAY, branchIds: [B1, B2] },
@@ -647,14 +648,18 @@ describe('R2 — screen-shaped calls (D9)', () => {
     expect(dto.vehicleScope.scopeBranches).toEqual([]);
   });
 
-  it('an `own` grant keeps the company figures (own is not narrowed by branch)', async () => {
+  it('an `own` grant covers no branch (as on every Fleet board), never the company', async () => {
     const dto = await fleetDashboardPeriodService.read(
       ctxWith(ALL_KEYS, { branchId: B1 }, 'own'),
       NOW,
       parse({}),
     );
-    expect(dealership.summaryOver).toHaveBeenCalledWith({ from: day(TODAY), to: day(TODAY) });
-    expect(dto.vehicleScope.scopeBranches).toBeNull();
+    expect(dealership.summaryOver).toHaveBeenCalledWith({
+      from: day(TODAY),
+      to: day(TODAY),
+      branchIds: [],
+    });
+    expect(dto.vehicleScope.scopeBranches).toEqual([]);
   });
 
   it('the company view adds no vehicle clause and names the undated files', async () => {

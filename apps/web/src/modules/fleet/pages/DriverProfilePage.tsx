@@ -23,6 +23,7 @@ import { useLicenceWarnDays } from '../lib/licence-warn-days';
 import { LICENCE_STATE_KEY } from '../components/VehicleStatusBadge';
 import { useAppSelector } from '../../../store';
 import { Can, useCan } from '../../../platform/rbac/Can';
+import { useCanOrgWide } from '../lib/use-reader-branches';
 import { PageContainer } from '../../../platform/layout/PageContainer';
 import { Button } from '../../../shared/ui/Button';
 import { Dialog } from '../../../shared/ui/Dialog';
@@ -105,6 +106,7 @@ type Tab = 'unavailability' | 'attendance' | 'notes';
 export const DriverProfilePage = (): JSX.Element => {
   const t = useT();
   const can = useCan();
+  const orgWide = useCanOrgWide();
   // «ينتهي قريبًا» inside the drivers' warning days of «إعدادات الحركة» (audit D29) — the days the
   // drivers list and the dashboard's «رخص تنتهي خلال N يومًا» count with.
   const licenceWarnDays = useLicenceWarnDays().driver;
@@ -159,10 +161,12 @@ export const DriverProfilePage = (): JSX.Element => {
     { driverEmployeeIds: [employeeId], page: 1, pageSize: 25, sortBy: 'date', sortDir: 'desc' },
     mayOdometer,
   );
-  // «الملاحظات والتنبيهات»: what the records say against this driver.
+  // «الملاحظات والتنبيهات»: what the records say against this driver. His fines only for an
+  // organization-wide reader of the ledger: anyone else's list is the «مجهول» fines and the ones he
+  // named himself (owner, 2026-12-21, R3), which would be a misleading part of this driver's record.
   const violations = useViolations(
     { driverEmployeeId: [employeeId], page: 1, pageSize: 25 },
-    can('fleetViolation.view') && employeeId !== '',
+    orgWide('fleetViolation.view') && employeeId !== '',
   );
   const accidents = useAccidents(
     { culpritEmployeeId: [employeeId], page: 1, pageSize: 25 },

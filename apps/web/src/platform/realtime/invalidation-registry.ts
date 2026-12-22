@@ -22,6 +22,12 @@ const goldStockSweep: readonly KeyPrefix[] = [
   ['gold', 'reports'],
 ];
 
+const atmCrewListsSweep: readonly KeyPrefix[] = [
+  ['atm', 'crewLists'],
+  ['atm', 'crewBoard'],
+  ['atm', 'standingCrew'],
+];
+
 const shipmentSweep: readonly KeyPrefix[] = [
   ['operations', 'shipments'],
   ['operations', 'dayBoard'],
@@ -245,6 +251,13 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
     ['atm', 'standingCrew'],
     ['atm', 'crewBoard'],
   ],
+  // «القطاعات والخطوط» (docs/12-planning/atm-crew-lists.md §5.2): a sector, a line or a type changed —
+  // the page itself, and the two boards, which offer them in their own answers. `atm.crewLists` is
+  // the signal the branch's desks hear.
+  'atm.crewSector': atmCrewListsSweep,
+  'atm.crewLine': atmCrewListsSweep,
+  'atm.crewType': atmCrewListsSweep,
+  'atm.crewLists': atmCrewListsSweep,
 
   // ── Gold ───────────────────────────────────────────────────────────────────
   'gold.bar': goldStockSweep,
@@ -336,21 +349,8 @@ export const INVALIDATION_REGISTRY: Readonly<Record<string, readonly KeyPrefix[]
   'operations.currency': [['operations', 'currencies']],
   // Round 20 — «أنواع التشغيل»: a type renamed, recoloured, archived or dragged on another desk. The
   // crew board names a row's type from this list (the row holds only the id), so this one key is all
-  // a change of the catalog moves.
-  // The ATM crew board reads the types («النوع») in its own answer (DA-21).
-  'operations.shiftType': [
-    ['operations', 'shiftTypes'],
-    ['atm', 'crewBoard'],
-    ['atm', 'standingCrew'],
-  ],
-  // «القطاعات» (2026-12-01) — a sector renamed, archived or dragged on another desk: the reference
-  // tab's list, and the ATM crew board and standing page, which read them in their own answers
-  // (DA-21, §22.10.4).
-  'operations.sector': [
-    ['operations', 'sectors'],
-    ['atm', 'crewBoard'],
-    ['atm', 'standingCrew'],
-  ],
+  // a change of the catalog moves. The ATM crew has types of its own (`atm.crewType`).
+  'operations.shiftType': [['operations', 'shiftTypes']],
 
   // ── HR ─────────────────────────────────────────────────────────────────────
   // The company ID card's keys ride here rather than on a topic of their own: a print, a receipt

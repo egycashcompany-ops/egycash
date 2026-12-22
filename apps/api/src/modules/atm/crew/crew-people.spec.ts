@@ -3,13 +3,12 @@
 //   · A4 «القادة والاخصائيين اللى متعينين من الhr انهم ATM» — the leader list's own departments
 //     (`atmLeadersService.source()`): ticked ids RAW (only A's copy ticked → B has nobody), or none
 //     ticked → every active department named for ATM, in every branch; none named → nobody;
-//   · each in their branch — HR's branch filed as the board's (`branchesFiledAs`: a linked source's
-//     people are its target's);
+//   · each in their branch — HR's branch, ATM's branch links never read (atm-crew-lists.md CL-1);
 //   · nobody who has left; a person seated on the day who is no longer of the crew is named
 //     (`inCrew: false`) and never offered;
 //   · the role from «القادة والأخصائيون», no row = specialist (D7); leaders first, then the Arabic
 //     name, then the code.
-// The directory, the job titles, the leader source, the roles and the links are mocked. Every id
+// The directory, the job titles, the leader source and the roles are mocked. Every id
 // and name is invented.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +18,7 @@ import { type DirectoryEmployee } from '../../../platform/directory';
 
 const A = '64f300000000000000000001';
 const B = '64f300000000000000000002';
-const L = '64f300000000000000000003'; // works as A
+const L = '64f300000000000000000003'; // linked to A on the machines' pages
 const DEPT_A = '64f3000000000000000000d1'; // «الصراف الآلي» in A
 const DEPT_B = '64f3000000000000000000d2'; // «الصراف الآلي» in B
 const DEPT_L = '64f3000000000000000000d3'; // «الصراف الآلي» in L
@@ -73,7 +72,6 @@ const seams = vi.hoisted(() => ({
   byJobTitles: vi.fn(),
   employees: vi.fn(),
   roles: vi.fn(),
-  links: new Map<string, string>(),
 }));
 vi.mock('../../../platform/directory', () => ({
   listDirectoryEmployeesByDepartment: seams.byDepartment,
@@ -96,10 +94,6 @@ vi.mock('../crew-roles/crew-job-titles.service', () => ({
 vi.mock('../crew-roles/crew-role.repository', () => ({
   atmCrewRoleRepository: { findByEmployees: seams.roles },
 }));
-vi.mock('../shared/atm-context', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  loadAtmBranchLinks: vi.fn(async () => seams.links),
-}));
 
 const { atmCrewPeople } = await import('./crew-people');
 
@@ -111,7 +105,6 @@ const source = (effectiveIds: string[], kind: 'configured' | 'byName' | 'none') 
 });
 
 beforeEach(() => {
-  seams.links = new Map();
   seams.source.mockReset();
   seams.source.mockResolvedValue(source([DEPT_A, DEPT_B, DEPT_L], 'byName'));
   seams.titles.mockReset();
@@ -167,14 +160,9 @@ describe('the leader list’s departments, per branch', () => {
     expect(a.people).toEqual([]);
   });
 
-  it('a linked source’s people are its target’s (X-9)', async () => {
-    seams.links = new Map([[L, A]]);
-    expect(ids((await atmCrewPeople(A, [])).people).sort()).toEqual(
-      [E(1), E(2), E(5), E(6)].sort(),
-    );
-    // The links given by the caller are the ones read.
-    const given = await atmCrewPeople(A, [], new Map());
-    expect(ids(given.people)).not.toContain(E(5));
+  it('a branch linked to another keeps its own people — «أكتوبر لوحده» (CL-1)', async () => {
+    expect(ids((await atmCrewPeople(A, [])).people)).not.toContain(E(5));
+    expect(ids((await atmCrewPeople(L, [])).people)).toEqual([E(5)]);
   });
 
   it('drops somebody who has left', async () => {

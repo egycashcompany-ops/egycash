@@ -26,14 +26,7 @@ import {
   type CatalogKind,
 } from './catalog-filters';
 
-const KINDS: readonly CatalogKind[] = [
-  'banks',
-  'branches',
-  'currencies',
-  'areas',
-  'shiftTypes',
-  'sectors',
-];
+const KINDS: readonly CatalogKind[] = ['banks', 'branches', 'currencies', 'areas', 'shiftTypes'];
 const sp = (query: string): URLSearchParams => new URLSearchParams(query);
 const NONE = { q: '', status: '', bank: '' } as const;
 
@@ -199,18 +192,18 @@ describe('what the server is asked', () => {
 describe('the row of kind cards is a real tab list', () => {
   it('in Arabic the left arrow is the NEXT card (the row runs right to left), round at the ends', () => {
     expect(kindStep(KINDS, 'banks', 'ArrowLeft', 'rtl')).toBe('branches');
-    expect(kindStep(KINDS, 'banks', 'ArrowRight', 'rtl')).toBe('sectors');
-    expect(kindStep(KINDS, 'sectors', 'ArrowLeft', 'rtl')).toBe('banks');
+    expect(kindStep(KINDS, 'banks', 'ArrowRight', 'rtl')).toBe('shiftTypes');
+    expect(kindStep(KINDS, 'shiftTypes', 'ArrowLeft', 'rtl')).toBe('banks');
   });
 
   it('in English the right arrow is the next card', () => {
     expect(kindStep(KINDS, 'banks', 'ArrowRight', 'ltr')).toBe('branches');
-    expect(kindStep(KINDS, 'banks', 'ArrowLeft', 'ltr')).toBe('sectors');
+    expect(kindStep(KINDS, 'banks', 'ArrowLeft', 'ltr')).toBe('shiftTypes');
   });
 
   it('Home and End jump to the first and the last; any other key does nothing', () => {
     expect(kindStep(KINDS, 'areas', 'Home', 'rtl')).toBe('banks');
-    expect(kindStep(KINDS, 'areas', 'End', 'ltr')).toBe('sectors');
+    expect(kindStep(KINDS, 'areas', 'End', 'ltr')).toBe('shiftTypes');
     for (const key of ['Enter', ' ', 'ArrowUp', 'ArrowDown', 'a', 'Tab']) {
       expect(kindStep(KINDS, 'areas', key, 'rtl')).toBeNull();
     }

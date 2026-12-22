@@ -107,7 +107,8 @@ describe('the seeded navigation catalog', () => {
     //   (attendance-status-officers-design.md §4.9).
     // 169 → 170: «البرمجيات والإصدارات», last in the administration group (/system/stack).
     // 170 → 171: «تسجيل البصمات» in HR (/attendance/fingerprint-registration).
-    expect(rows).toHaveLength(171);
+    // 171 → 172: «القطاعات والخطوط», after «القادة والأخصائيون» in ATM (atm-crew-lists.md §6.1).
+    expect(rows).toHaveLength(172);
   });
 
   /**

@@ -7,9 +7,7 @@
 // transaction; a mismatch is 409 `ATM_STANDING_CREW_STALE` and writes nothing. An absent document is
 // version 0; the first save creates it at 1, and a second "first save" meets `ux_branch`.
 //
-// Only the PAGE branch's head is read and moved (a target, never a source): once a branch becomes a
-// linked source its head is never read again, and a link change is caught by the `filedAs` the save
-// sends back. Holds no fact and names nobody, so it is not audited.
+// Holds no fact and names nobody, so it is not audited.
 import { Schema, model, type Types } from 'mongoose';
 import { baseFields, baseSchemaOptions, type BaseDocFields } from '../../../shared/base/base.model';
 

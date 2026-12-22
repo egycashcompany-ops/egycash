@@ -42,6 +42,7 @@
 //   /atm/crew-board            atmCrew.view            (one branch's day: vans, crews, morning/evening)
 //   /atm/standing-crew         atmCrew.view            (each van's usual crew — edits need atmCrew.plan)
 //   /atm/crew-roles            atmCrew.view            (leaders and specialists — edits need atmCrew.plan)
+//   /atm/crew-lists            atmCrewLists.view       (sectors, their lines, types — edits need .manage)
 //
 // The ATM settings (2026-10-28) — no legacy screen; the maintenance mailbox the reader polls and
 // the branches that work as one, both one fact for the whole company:
@@ -71,6 +72,7 @@ import { LayoutImportPage } from './pages/LayoutImportPage';
 import { PreparationPage } from './pages/PreparationPage';
 import { ControlPage } from './pages/ControlPage';
 import { AtmCrewBoardPage } from './pages/AtmCrewBoardPage';
+import { AtmCrewListsPage } from './pages/AtmCrewListsPage';
 import { AtmCrewRolesPage } from './pages/AtmCrewRolesPage';
 import { AtmStandingCrewPage } from './pages/AtmStandingCrewPage';
 import { AtmSettingsPage } from './pages/AtmSettingsPage';
@@ -273,6 +275,14 @@ export default function AtmRoutes(): JSX.Element {
             element={
               <RequirePermission permission="atmCrew.view">
                 <AtmCrewRolesPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="crew-lists"
+            element={
+              <RequirePermission permission="atmCrewLists.view">
+                <AtmCrewListsPage />
               </RequirePermission>
             }
           />

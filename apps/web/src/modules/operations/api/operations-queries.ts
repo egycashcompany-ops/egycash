@@ -11,7 +11,6 @@
 //     renaming a bank changes what every branch row displays.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  MAX_PAGE_SIZE,
   type AssignSecuredDeliveryLeg,
   type CancelVaultReceipt,
   type CompleteOperationsShipment,
@@ -21,7 +20,6 @@ import {
   type CreateOperationsBank,
   type CreateOperationsBankBranch,
   type CreateOperationsCurrency,
-  type CreateOperationsSector,
   type CreateOperationsShipment,
   type CreateOperationsShiftType,
   type DispatchSecuredShipments,
@@ -36,7 +34,6 @@ import {
   type OperationsVaultSealCheckDto,
   type Paginated,
   type OrderOperationsCurrencies,
-  type OrderOperationsSectors,
   type OrderOperationsShiftTypes,
   type PlanOperationsCrew,
   type SetOperationsStandingCrew,
@@ -46,7 +43,6 @@ import {
   type UpdateOperationsBank,
   type UpdateOperationsBankBranch,
   type UpdateOperationsCurrency,
-  type UpdateOperationsSector,
   type UpdateOperationsShipment,
   type UpdateOperationsShiftType,
   type UndoOperationsDelivery,
@@ -109,8 +105,6 @@ const operationsKeys = {
   // id only and names it from THIS list, so a renamed or recoloured type re-reads one list and
   // nothing of the board's.
   shiftTypes: featureKey(MODULE, 'shiftTypes'),
-  // «القطاعات» (2026-12-01) — the ATM crew board's «القطاع», reference data like the shift types.
-  sectors: featureKey(MODULE, 'sectors'),
   vaultReport: featureKey(MODULE, 'vaultReport'),
   reportCaptains: featureKey(MODULE, 'reportCaptains'),
   crewAttendance: featureKey(MODULE, 'crewAttendance'),
@@ -1321,14 +1315,6 @@ export const useAskOperationsShiftTypes = (params: OperationsListParams) => {
     });
 };
 
-/**
- * The ATM crew board's read (docs/12-planning/atm-crew-board.md §11.3, DA-21): it carries the sectors,
- * the types and the areas (its directions) in its own answer, so a write of any of them here stales
- * it too — named by its key alone, as the realtime registry names it: Operations imports nothing of
- * ATM (§10.3).
- */
-const ATM_CREW_BOARD = featureKey('atm', 'crewBoard');
-
 /** The form words its own refusal (a name already taken → 409), so the global notifier is quiet. */
 export const useCreateOperationsShiftType = () => {
   const qc = useQueryClient();
@@ -1336,7 +1322,6 @@ export const useCreateOperationsShiftType = () => {
     mutationFn: (body: CreateOperationsShiftType) => api.createOperationsShiftType(body),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes });
-      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
     },
     onError: formOwnsTheError,
   });
@@ -1350,7 +1335,6 @@ export const useUpdateOperationsShiftType = () => {
       api.updateOperationsShiftType(id, body),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes });
-      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
     },
     onError: formOwnsTheError,
   });
@@ -1395,7 +1379,6 @@ export const useRecolourOperationsShiftType = () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes }),
         qc.invalidateQueries({ queryKey: operationsKeys.crewBoard }),
-        qc.invalidateQueries({ queryKey: ATM_CREW_BOARD }),
       ]);
     },
     onError: formOwnsTheError,
@@ -1411,71 +1394,19 @@ export const useOrderOperationsShiftTypes = () => {
   return useMutation({
     mutationFn: (body: OrderOperationsShiftTypes) => api.orderOperationsShiftTypes(body),
     onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
       return qc.invalidateQueries({ queryKey: operationsKeys.shiftTypes });
     },
     onError: formOwnsTheError,
   });
 };
 
-// ── «القطاعات» (2026-12-01) ─────────────────────────────────────────────────────────────────
-
 /**
- * «القطاعات» as the reference tab asks for it: the WHOLE catalog on one page, archived sectors
- * included, in the catalog's own order (no `sortBy` — the server's default IS the dragged order).
+ * The ATM crew board's read (docs/12-planning/atm-crew-board.md §11.3, DA-21): it carries the areas —
+ * the directions of a row whose sector holds no lines — in its own answer, so a write of one here
+ * stales it too. Named by its key alone, as the realtime registry names it: Operations imports nothing
+ * of ATM (§10.3). The sectors, lines and types it offers are ATM's own lists.
  */
-export const SECTOR_LIST = { page: 1, pageSize: MAX_PAGE_SIZE } as const;
-
-/** The sectors, archived ones included — the tab lists them to restore. */
-export const useOperationsSectors = (params: OperationsListParams, enabled = true) =>
-  useQuery({
-    queryKey: listKey(MODULE, 'sectors', params),
-    queryFn: () => api.listOperationsSectors(params),
-    enabled,
-  });
-
-/** The form words its own refusal (a name already taken → 409), so the global notifier is quiet. */
-export const useCreateOperationsSector = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: CreateOperationsSector) => api.createOperationsSector(body),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: operationsKeys.sectors });
-      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
-    },
-    onError: formOwnsTheError,
-  });
-};
-
-/** An edit, and the tab's archive / restore (`isActive`), which says its own outcome too. */
-export const useUpdateOperationsSector = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, body }: { id: string; body: UpdateOperationsSector }) =>
-      api.updateOperationsSector(id, body),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: operationsKeys.sectors });
-      await qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
-    },
-    onError: formOwnsTheError,
-  });
-};
-
-/**
- * The sectors' dragged order — `useOrderOperationsShiftTypes` exactly: refreshed whatever the
- * answer, the refresh RETURNED so the tab lets go of the order it shows only once there is a newer one.
- */
-export const useOrderOperationsSectors = () => {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: OrderOperationsSectors) => api.orderOperationsSectors(body),
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ATM_CREW_BOARD });
-      return qc.invalidateQueries({ queryKey: operationsKeys.sectors });
-    },
-    onError: formOwnsTheError,
-  });
-};
+const ATM_CREW_BOARD = featureKey('atm', 'crewBoard');
 
 export const useCreateOperationsArea = () => {
   const qc = useQueryClient();

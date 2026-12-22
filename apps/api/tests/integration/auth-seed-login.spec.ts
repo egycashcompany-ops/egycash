@@ -59,7 +59,8 @@ let app: Express;
 // 168 → 169: «تحديد موقف الموظفين», the status officer's worklist, after «تسويات الحضور» in HR.
 // 169 → 170: «البرمجيات والإصدارات», last in Administration (/system/stack).
 // 170 → 171: «تسجيل البصمات», in HR (/attendance/fingerprint-registration).
-const SEEDED_APPLICATIONS = 171;
+// 171 → 172: «القطاعات والخطوط», after «القادة والأخصائيون» in ATM (atm-crew-lists.md §6.1).
+const SEEDED_APPLICATIONS = 172;
 
 const resolveMongoUri = async (): Promise<string> => {
   const external = process.env.MONGO_TEST_URI;
@@ -337,6 +338,8 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/atm/crew-roles');
     // «الطاقم الثابت للصراف الآلي» (atm-crew-board.md §22.10.2).
     expect(routes).toContain('/atm/standing-crew');
+    // «القطاعات والخطوط» (atm-crew-lists.md §6.1).
+    expect(routes).toContain('/atm/crew-lists');
     // P-HR-REQ — the request to hire, beside the offer it may end in.
     expect(routes).toContain('/job-requisitions');
     // Administrative Affairs' Phase 1 screens (P1a.W, P1b.W) and its purchase requests (P2.W1).
@@ -358,11 +361,11 @@ describe('seed → password login (regression)', () => {
     expect(routes).toContain('/security/incidents');
     expect(routes).toContain('/security/dashboard');
     // 36 (HR) + 25 (Fleet) + 19 (Operations) + 7 (Organization) + 20 (IT) + 12 (Gold Vault)
-    //   + 21 (ATM) + 6 (Administrative Affairs) + 13 (Administration) + 1 (Compliance and Risks)
+    //   + 22 (ATM) + 6 (Administrative Affairs) + 13 (Administration) + 1 (Compliance and Risks)
     //   + 11 (Security Administration)
-    //   = 171 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
-    //   (it-employee-tasks-design.md); ATM 21 since its crew board, «القادة والأخصائيون»
-    //   (atm-crew-board.md §11.1) and «الطاقم الثابت للصراف الآلي» (§22.10.2); HR 36 since the
+    //   = 172 — Fleet 25 since «إضافي السائقين»; IT 20 since «مهمات الموظفين»
+    //   (it-employee-tasks-design.md); ATM 22 since its crew board, «القادة والأخصائيون»
+    //   (atm-crew-board.md §11.1), «الطاقم الثابت للصراف الآلي» (§22.10.2) and «القطاعات والخطوط»; HR 36 since the
     //   phone check-in’s three screens (D13), «تحديد موقف الموظفين» and «تسجيل البصمات», Administration 13 since
     //   «الرسائل التلقائية» and «البرمجيات والإصدارات»; Administrative Affairs' five Phase 1 rows
     //   (four in P1a.W, the suppliers in P1b.W) and its purchase-request register (P2.W1);

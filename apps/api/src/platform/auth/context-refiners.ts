@@ -18,15 +18,26 @@ import { type AuthContext } from '../../shared/types';
 
 export type AuthContextRefiner = (ctx: AuthContext) => AuthContext | Promise<AuthContext>;
 
+interface RegisteredRefiner {
+  refine: AuthContextRefiner;
+  /** Route prefixes under the refined one whose requests keep the context as built. */
+  except: readonly string[];
+}
+
 /** Route prefix under `/api/v1` (e.g. `/atm`) → the refiner its requests pass through. */
-const refiners = new Map<string, AuthContextRefiner>();
+const refiners = new Map<string, RegisteredRefiner>();
 
 /**
  * Declare how requests under `prefix` (relative to `/api/v1`, e.g. `/atm`) read the caller. One
- * refiner per prefix — the last registration wins, so a test can install its own.
+ * refiner per prefix — the last registration wins, so a test can install its own. `except`: prefixes
+ * inside it (e.g. `/atm/crew-board`) where the caller is read as built, unrefined.
  */
-export const registerAuthContextRefiner = (prefix: string, refine: AuthContextRefiner): void => {
-  refiners.set(prefix, refine);
+export const registerAuthContextRefiner = (
+  prefix: string,
+  refine: AuthContextRefiner,
+  { except = [] }: { except?: readonly string[] } = {},
+): void => {
+  refiners.set(prefix, { refine, except });
 };
 
 /** Path containment that cannot be fooled by a shared prefix: `/atmx` is not under `/atm`. */
@@ -36,7 +47,8 @@ const under = (path: string, base: string): boolean => path === base || path.sta
  * A path as Express ROUTES it: its routers ignore case and let a doubled slash through, so
  * `/api/v1/ATM/machines` and `/api/v1//atm/machines` both reach the ATM handlers. Matched as
  * written, either would skip the refiner — and an October employee's write would be filed under
- * October, where Mohandessin never sees it.
+ * October, where Mohandessin never sees it. An `except` prefix is matched the same way. The host, the
+ * query and the fragment are off already: `authenticate` passes the path Express read (`routedPathOf`).
  */
 const routedPath = (path: string): string => path.toLowerCase().replace(/\/{2,}/g, '/');
 
@@ -44,10 +56,10 @@ const routedPath = (path: string): string => path.toLowerCase().replace(/\/{2,}/
 export const refineAuthContext = async (ctx: AuthContext, path: string): Promise<AuthContext> => {
   let refined = ctx;
   const routed = routedPath(path);
-  for (const [prefix, refine] of refiners) {
-    if (under(routed, routedPath(`${env.BASE_PATH}/api/v1${prefix}`))) {
-      refined = await refine(refined);
-    }
+  const inside = (prefix: string): boolean =>
+    under(routed, routedPath(`${env.BASE_PATH}/api/v1${prefix}`));
+  for (const [prefix, { refine, except }] of refiners) {
+    if (inside(prefix) && !except.some(inside)) refined = await refine(refined);
   }
   return refined;
 };

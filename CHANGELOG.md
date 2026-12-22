@@ -28,6 +28,28 @@ its entry here in the same PR.
   - `/it/fingerprint-registration` (machines, their people, requests, transfers) uses the same command queue as
     IT's page, so the branch servers need no update.
 
+- **«القطاعات والخطوط» for the ATM crew** (the owner, 2026-12-22: «عاوز بيدج اقدر اعدل او اضيف او
+  الغى تفعيل قطاع او اتجاه او النوع / وعاوز اقدر اعمل قطاع واضيف جوا القطاع كذا خط»;
+  [atm-crew-lists.md](docs/12-planning/atm-crew-lists.md)). A new page, `/atm/crew-lists`:
+  - **Each branch has its own sectors, and each sector its lines.** A sector is added with its lines in
+    one go: a column copied from an Excel file is pasted as it is, one line a row, and a name the sector
+    holds already is skipped and said. Sectors and lines are renamed, put in order, stopped and started;
+    nothing is deleted.
+  - **On «لوحة تشغيلة الصراف الآلي» and «الطاقم الثابت للصراف الآلي»** a branch is offered its own
+    sectors, and «الاتجاه» is chosen from the lines of the row's sector, with a search. Changing a row's
+    sector clears a line that is not the new sector's. In «تبديل بين سيارتين» a sector and its line move
+    together. A renamed line is renamed on the standing crew and on the planned days from today; a past
+    day keeps its name.
+  - **A sector with no lines yet works as before**: its direction is an area, or typed.
+  - **ATM has its own list of types**, on the page's second tab. It starts as a copy of today's, so
+    stopping a type here no longer stops it for cash transfer, nor the reverse.
+  - **New permission** «قطاعات وخطوط وأنواع تشغيلة الصراف الآلي» (`atmCrewLists.view`, `.manage`), per
+    branch: a branch's manager changes his branch's sectors and lines only. The types, and a sector with
+    no branch, need it for the whole company. `super-admin` gets it at the first start; whoever added
+    sectors through the reference data's permission needs this one.
+  - **After the release:** today's sectors are there with no branch, shown to every branch as before.
+    Give each its branch, then add its lines.
+
 - **The car licence photo can be straightened with one button** (owner, 2026-12-22: «put the
   card correction for car license … like national id card»). The licence photo window on the
   vehicles page has a wand button, «تعديل صورة الرخصة».
@@ -44,6 +66,18 @@ its entry here in the same PR.
     before. The fix runs in the API, not the worker, so no new setting is needed on Railway.
 
 ### Changed
+
+- **October has an ATM crew board of its own** (the owner, 2026-12-22: «أكتوبر لوحده»). The branches
+  linked in «إعدادات الصراف الآلي» no longer share a crew board: «لوحة التشغيلة», «الطاقم الثابت»,
+  «القادة والأخصائيون» and the new page show each branch its own vans, people and sectors. Machines,
+  settlements and every other ATM screen follow the link as before. At the first start the planned days
+  of a linked branch's vans, from today on, move once to that branch's board.
+- **CI's build refuses an API bundle that would not start.** `scripts/check-bundle-require.mjs` now also
+  links the bundle's named imports from its packages with Node. One that a CommonJS package does not give
+  (`import { connection } from 'mongoose'`) passes the type check, the tests and the build, and stops both
+  processes at start.
+- **«القطاعات» left «البيانات المرجعية»** for the ATM page above; `/operations/sectors` is gone. Its
+  documents stay in the database.
 
 - **Exports follow the branch switcher, and a refused download says why** (P3.0, the shared code
   Administrative Affairs' Phase 3 needs, with none of that module's own;

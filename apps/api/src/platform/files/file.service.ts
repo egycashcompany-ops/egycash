@@ -125,6 +125,15 @@ class FileService {
     }
   }
 
+  /**
+   * Would `upload` accept this binary into the category? The same refusals, in the same words,
+   * asked before a caller does work an upload refusal would then have to undo (a Fleet driver file
+   * opened only to carry the picture). Not an authorization check: `upload` still asks that.
+   */
+  async assertAcceptable(categoryId: string, binary: UploadedBinary): Promise<void> {
+    this.assertCategoryRules(binary, await this.loadActiveCategory(categoryId));
+  }
+
   // ── Upload / replace ───────────────────────────────────────────────────────
 
   private async storeVersion(params: {

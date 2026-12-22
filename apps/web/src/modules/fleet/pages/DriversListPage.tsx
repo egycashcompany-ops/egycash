@@ -86,17 +86,20 @@ import { DriverPickerFilter } from '../components/DriverPickerFilter';
 import { DriverFormDialog } from '../components/DriverFormDialog';
 import {
   DRIVER_LICENSE_IMAGE_ACCEPT,
+  DriverLicenceImageNarrow,
   DriverLicenseImageCell,
   DriverLicenseImagePreviewDialog,
   usePrintDriverLicence,
 } from '../components/DriverLicenseImage';
+import { DriverLicenseExpiryDialog } from '../components/DriverLicenseExpiryDialog';
 import { driverIdFilter } from '../lib/driver-filter-selection';
 import { expiryWindowLabel, expiryWindowQuery } from '../lib/vehicle-set-params';
 import { clickSort, readSorts, sortQuery, writeSorts } from '../lib/table-sort';
 import { useRememberedFilters } from '../../../shared/lib/useRememberedFilters';
 import { useLicenceWarnDays } from '../lib/licence-warn-days';
-import { inReach } from '../lib/reader-branches';
+import { inReach, type ReaderBranches } from '../lib/reader-branches';
 import { useDashboardBranches, useFleetBranchFilter } from '../lib/use-reader-branches';
+import { useDriverLicenceActions } from '../lib/use-fleet-full-edit';
 
 /** Remembered across visits: this screen's filters and view preferences. `page` is derived, never kept. */
 const REMEMBERED_FILTERS = [
@@ -267,6 +270,37 @@ const PrintLicenceButton = ({ driver }: { driver: FleetDriverProfileDto }): JSX.
       onClick={() => void print()}
     >
       <PrinterIcon className="h-4 w-4" />
+    </button>
+  );
+};
+
+/**
+ * «يعدل تاريخ انتهاء الرخصه» — the row's pen for a branch user outside the full-edit branch (owner,
+ * 2026-12-22): it opens the licence date alone. Today's pen's look, on a row with a file or
+ * without; offered only on a driver of `reach`, so it never opens a form the server answers 404.
+ */
+const LicenceExpiryPen = ({
+  employeeId,
+  reach,
+  onOpen,
+}: {
+  employeeId: string;
+  reach: ReaderBranches;
+  onOpen: () => void;
+}): JSX.Element | null => {
+  const t = useT();
+  const person = useEmployeeRecord(employeeId);
+  if (!inReach(reach, person?.branchId)) return null;
+  return (
+    <button
+      type="button"
+      data-driver-licence-expiry={employeeId}
+      className={actionTone('edit')}
+      aria-label={t('fleet.drivers.licenseExpiry.edit')}
+      title={t('fleet.drivers.licenseExpiry.edit')}
+      onClick={onOpen}
+    >
+      <SquarePenIcon className="h-4 w-4" />
     </button>
   );
 };
@@ -575,6 +609,15 @@ export const DriversListPage = (): JSX.Element => {
    */
   const [stagedScan, setStagedScan] = useState<File | null>(null);
   const [pickerKey, setPickerKey] = useState(0);
+  /**
+   * «عاوز ميعرفش يعدل … و يقدر يرفع صورة رخصه بس لسواق او يعدل تاريخ انتهاء الرخصه» (owner,
+   * 2026-12-22). A full `fleetDriver.manage` writer — organization-wide, or a grant reaching the
+   * full-edit branch, by the server's answer — keeps today's screen. Any other reader is offered,
+   * on his own branches' drivers only, the licence date's pen and the picture's upload or replace,
+   * and nothing else. While the answer is on its way, neither.
+   */
+  const licence = useDriverLicenceActions();
+  const [expiryFor, setExpiryFor] = useState<FleetDriverRowDto | null>(null);
 
   /**
    * The people this file names — FLEET's own roster, in one request.
@@ -871,39 +914,44 @@ export const DriversListPage = (): JSX.Element => {
       header: t('fleet.drivers.table.licenseImage'),
       align: 'center',
       render: (d) =>
-        d.profile === null ? (
+        licence.fullManage !== true ? (
+          // A branch user outside the full-edit branch: upload or replace, never delete — and on a
+          // driver with no file too. A reader of neither key sees the eye, or «—».
+          <DriverLicenceImageNarrow
+            employeeId={d.employeeId}
+            driver={d.profile}
+            reach={licence.image}
+            onPreview={setPreviewing}
+          />
+        ) : d.profile === null ? (
           // THE PICKER OPENS FIRST — «تدوس الأيقونة، مستكشف الملفات يفتح على طول، تختار الصورة».
           // A driver with no profile has no id to upload against, so the scan is chosen first and
           // handed to the profile dialog already staged; the dialog asks only for what it cannot
           // invent and uploads the file the moment the create returns an id.
-          can('fleetDriver.manage') ? (
-            <label
-              data-driver-enrol={d.employeeId}
-              className={cn(IMAGE_EMPTY_BOX, 'relative')}
+          <label
+            data-driver-enrol={d.employeeId}
+            className={cn(IMAGE_EMPTY_BOX, 'relative')}
+            title={t('fleet.drivers.licenseImage.addViaProfile')}
+          >
+            <CloudUploadIcon className="h-4 w-4" />
+            <input
+              key={pickerKey}
+              type="file"
+              accept={DRIVER_LICENSE_IMAGE_ACCEPT}
+              className="hidden"
+              aria-label={t('fleet.drivers.licenseImage.addViaProfile')}
               title={t('fleet.drivers.licenseImage.addViaProfile')}
-            >
-              <CloudUploadIcon className="h-4 w-4" />
-              <input
-                key={pickerKey}
-                type="file"
-                accept={DRIVER_LICENSE_IMAGE_ACCEPT}
-                className="hidden"
-                aria-label={t('fleet.drivers.licenseImage.addViaProfile')}
-                title={t('fleet.drivers.licenseImage.addViaProfile')}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  // A cancelled picker must change nothing — no dialog, no staged file.
-                  if (file === undefined) return;
-                  setStagedScan(file);
-                  setEditing(d);
-                  setFormOpen(true);
-                  setPickerKey((k) => k + 1);
-                }}
-              />
-            </label>
-          ) : (
-            <span className="text-slate-400">—</span>
-          )
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                // A cancelled picker must change nothing — no dialog, no staged file.
+                if (file === undefined) return;
+                setStagedScan(file);
+                setEditing(d);
+                setFormOpen(true);
+                setPickerKey((k) => k + 1);
+              }}
+            />
+          </label>
         ) : (
           <DriverLicenseImageCell driver={d.profile} onPreview={setPreviewing} />
         ),
@@ -927,7 +975,7 @@ export const DriversListPage = (): JSX.Element => {
               <EyeIcon className="h-4 w-4" />
             </button>
           )}
-          {can('fleetDriver.manage') && (
+          {licence.fullManage === true && (
             <button
               type="button"
               className={actionTone('edit')}
@@ -940,6 +988,13 @@ export const DriversListPage = (): JSX.Element => {
             >
               <SquarePenIcon className="h-4 w-4" />
             </button>
+          )}
+          {licence.fullManage !== true && (
+            <LicenceExpiryPen
+              employeeId={d.employeeId}
+              reach={licence.date}
+              onOpen={() => setExpiryFor(d)}
+            />
           )}
           {d.profile !== null && d.profile.licenseImage !== null && (
             <PrintLicenceButton driver={d.profile} />
@@ -1378,6 +1433,12 @@ export const DriversListPage = (): JSX.Element => {
         employeeId={editing?.employeeId ?? ''}
         profile={editing?.profile ?? null}
         initialImage={stagedScan}
+      />
+      <DriverLicenseExpiryDialog
+        open={expiryFor !== null}
+        onClose={() => setExpiryFor(null)}
+        employeeId={expiryFor?.employeeId ?? ''}
+        profile={expiryFor?.profile ?? null}
       />
       <DriverLicenseImagePreviewDialog
         open={previewing !== null}

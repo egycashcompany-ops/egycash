@@ -619,6 +619,59 @@ its entry here in the same PR.
     roles and delegations are never touched. Counts only on its run row; audited under the seeding
     admin. The checks: [railway-deployment.md §4b and §4c](docs/09-guides/railway-deployment.md).
 
+- **Fleet: a branch user outside «المهندسين» edits no car, and on a driver only the licence date
+  and picture** (owner, 2026-12-22: «عاوز ميعرفش يعدل على اى حاجه فى شاشة السيارات و يقدر يرفع
+  صورة رخصه بس لسواق او يعدل تاريخ انتهاء الرخصه» — «الكلام دا على اى حد مفتوحله فرع او اتنين بس
+  مش مهندسين او الشركة كلها»; [design §7](docs/12-planning/fleet-module-design.md), revision 1.38):
+  - **Who still edits in full.** A person who holds the car or driver write key for the whole
+    company, or whose grant reaches the full-edit branch. That branch is a new company setting on
+    «إعدادات الحركة», «الفرع الذي يعدّل السيارات والسائقين بالكامل» (`fleet.edit.fullEditBranchName`,
+    default «المهندسين»), matched by its Arabic or English name against the live active branches on
+    every request. A person with «المهندسين» and another branch edits in full on all his branches
+    («كل فروعه»). A name that matches no active branch exempts nobody: only company-wide holders
+    edit then. Only a company-wide holder of the screen's key (`fleetMaintenanceRule.manage`)
+    changes the name: anyone else gets 403 for it (audited as a refused permission) and sees the
+    box greyed, so a branch user cannot rename it to his own branch. The other values on the
+    screen keep the key at any scope. The field has its own hint; the default-branch hint now
+    shows under its own field only.
+  - **«السيارات» for anyone else: read only.** Adding, editing, changing the status of and deleting
+    a car, and uploading or deleting its licence picture, answer 403 (audited as a refused
+    permission), and the screen shows none of these buttons. The car's files are closed to him on
+    the platform's file routes too. The other screens reached from a car (readings, workshop,
+    accidents, violations, roster) are unchanged.
+  - **«السائقين» for anyone else: the licence date and picture only.** Opening a driver's file,
+    editing it, and the full licence picture upload and delete answer 403 to a branch user who
+    holds `fleetDriver.manage`. Two new keys, `fleetDriver.editLicenseExpiry` («تعديل تاريخ انتهاء رخصة
+    السائق») and `fleetDriver.uploadLicenseImage` («رفع صورة رخصة السائق أو تغييرها»), each also
+    open to `fleetDriver.manage`, work on his branch's drivers only (404 outside it). Each key
+    keeps to its own reach: a narrow key reaches only the drivers its holder also views, even
+    when he holds `fleetDriver.manage` at another branch:
+    - New `PATCH /fleet/drivers/employee/:employeeId/license-expiry`: the date alone, a day from
+      2000-01-01 to 20 years from today. An empty or `null` date is refused (400), so it can never
+      be cleared or become 1970-01-01; a stale version is 409. On the screen: a pen in
+      «الإجراءات» that opens a small date dialog.
+    - New `POST /fleet/drivers/employee/:employeeId/license-image`: upload, or replace after a
+      confirm step («استبدال صورة الرخصة؟»); the old picture stays in the file's history. There is
+      no delete. A wrong type or size is refused before anything is written. The screen sends the
+      version of the file it read, so a picture someone else put there since is never replaced
+      without the confirm step: that answers 409.
+    - A driver of his branch with no Fleet file yet gets one that carries only that date or only
+      that picture.
+    - Neither key opens the platform's file routes (visibility, archive, restore, replace, delete,
+      purge), whatever file keys he holds.
+  - **One server answer for the buttons.** New `GET /fleet/edit-rights` tells the browser which full
+    writes the caller may make; the browser does not work out the branch itself.
+  - **Once at boot, the two keys for the branch users** («التحديث يديهم»).
+    `go-live:driver-licence-narrow-grants:v1` gives both keys to the one role that «حدد السائق»'s
+    step picks (the same rule, the same code). If more than one role matches, it holds and changes
+    nothing; if none matches, it does nothing. Organization-wide roles and delegations are never
+    touched. Counts and one yes-or-no (`roleHoldsDriverView`) only on its run row; audited under the
+    seeding admin. The checks: [railway-deployment.md §4b and §4c](docs/09-guides/railway-deployment.md).
+  - **Guarded by** the route census, now 192 routes (111 confined, 48 company-wide only, 33 with no
+    branch), with a new `FULL_EDIT` list of the ten full writes on the two screens: a new car or
+    driver write fails until it is listed. Integration specs run actors who hold only the keys
+    under test.
+
 - **Four list searches took the typed text as a pattern** (DB review 2026-12, DB-8). The ATM
   machine list's `search` (`GET /atm/machines`, the search box of «إضافة البيانات»), «المواقف
   الأمنية», «حركة الزوار» and «حركة الأجهزة» handed it straight to `$regex`: a typed `(`, `[` or

@@ -53,6 +53,18 @@ export const registerFleetSettings = (): void => {
     defaultValue: 'المهندسين',
     allowedScopes: ['organization'],
   });
+  declareSetting({
+    // «الكلام دا على اى حد مفتوحله فرع او اتنين بس مش مهندسين او الشركة كلها» (owner, 2026-12-22).
+    // A NAME for the same reason as the one above, and a setting of its own: that one only
+    // preselects the new-car form. Read on every full write to «السيارات» and «السائقين»
+    // (`fleet-full-edit.ts`); a name that matches no active branch exempts nobody.
+    key: FleetSettingKeys.FullEditBranchName,
+    description:
+      'Branch name (ar or en) whose users edit the Vehicles and Drivers screens in full; other branch users edit no car, and on a driver only the licence date and picture',
+    schema: z.string().trim().min(1).check(utf16Max(120)),
+    defaultValue: 'المهندسين',
+    allowedScopes: ['organization'],
+  });
 
   // ── The signature block on every printed Fleet report ─────────────────────
   //

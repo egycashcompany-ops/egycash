@@ -22,6 +22,7 @@ import { startReadingsFixGoLive } from './modules/fleet/go-live/readings-fix';
 import { startDealershipBackfillGoLive } from './modules/fleet/go-live/dealership-backfill';
 import { startMaskOutcomesGoLive } from './modules/fleet/go-live/mask-outcomes';
 import { startViolationNameDriverGrantsGoLive } from './modules/fleet/go-live/violation-name-driver-grants';
+import { startDriverLicenceNarrowGrantsGoLive } from './modules/fleet/go-live/driver-licence-narrow-grants';
 import { startItAssetRestartGoLive } from './modules/it/go-live/asset-restart';
 import { startItConsumableTypesGoLive } from './modules/it/go-live/consumable-types';
 import { startItConsumableCounterTypesGoLive } from './modules/it/go-live/consumable-counter-types';
@@ -123,6 +124,11 @@ const main = async (): Promise<void> => {
   // the api only, like the copies above. More than one such role: it holds and grants nothing;
   // counts only on its run row (`go-live:violation-name-driver-grants:v1`; see the file).
   startViolationNameDriverGrantsGoLive();
+  // «رفع صورة رخصة السائق أو تغييرها» and «تعديل تاريخ انتهاء رخصة السائق» to the same one branch
+  // role (owner, 22 December: «التحديث يديهم»), once — the api only. More than one such role: it
+  // holds and grants nothing; counts only on its run row
+  // (`go-live:driver-licence-narrow-grants:v1`; see the file).
+  startDriverLicenceNarrowGrantsGoLive();
 
   // The gold vault's custody rules as the stored rows meet them — drawers in no vault, keys out on
   // no drawer, and any group that keeps `ux_vault_cell`, `ux_vault_number` or

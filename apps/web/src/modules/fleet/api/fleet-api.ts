@@ -87,6 +87,7 @@ import {
   type FleetDriverProfileDto,
   type FleetDriverRowDto,
   type FleetDriverUnavailabilityDto,
+  type FleetEditRightsDto,
   type FleetExpectedReadingDto,
   type FleetOdometerBracketDto,
   type FleetGrievanceDto,
@@ -257,6 +258,43 @@ export const fetchDriverLicenseImage = (id: string): Promise<Blob> =>
   fetchBlob(`/fleet/drivers/${id}/license-image`);
 export const deleteDriverLicenseImage = (id: string): Promise<FleetDriverProfileDto> =>
   del<FleetDriverProfileDto>(`/fleet/drivers/${id}/license-image`);
+
+// ── «السيارات» and «السائقين» for a branch user (owner, 2026-12-22) ──────────
+/**
+ * May the caller make each full write on the two screens? The server answers from his grants and
+ * the full-edit branch it resolves by name; the browser never resolves that branch itself.
+ */
+export const getFleetEditRights = (): Promise<FleetEditRightsDto> =>
+  get<FleetEditRightsDto>('/fleet/edit-rights');
+
+/** What the licence-date form sends: one calendar day, and the file's version (`null`: no file). */
+export interface DriverLicenseExpiryBody {
+  licenseExpiresAt: string;
+  version: number | null;
+}
+
+/** «تعديل تاريخ انتهاء الرخصة» — the date alone, by the driver's EMPLOYEE (a row with no file too). */
+export const setDriverLicenseExpiry = (
+  employeeId: string,
+  body: DriverLicenseExpiryBody,
+): Promise<FleetDriverProfileDto> =>
+  patch<FleetDriverProfileDto>(`/fleet/drivers/employee/${employeeId}/license-expiry`, body);
+
+/**
+ * «رفع صورة رخصة السائق أو تغييرها» — upload or replace, never delete, by the EMPLOYEE. `version` is
+ * the file the screen read (`null`: no file), so a picture put there since answers 409 instead of
+ * being replaced without the screen's question.
+ */
+export const uploadDriverLicenceImageByEmployee = (
+  employeeId: string,
+  file: File,
+  version: number | null,
+): Promise<FleetDriverProfileDto> => {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('version', version === null ? '' : String(version));
+  return upload<FleetDriverProfileDto>(`/fleet/drivers/employee/${employeeId}/license-image`, form);
+};
 
 // ── Driver unavailability — التمامات (§2.4) ─────────────────────────────────
 export const listUnavailability = (

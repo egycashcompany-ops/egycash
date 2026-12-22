@@ -103,6 +103,8 @@ const day = z
   .refine((value) => inDayYears(value.getUTCFullYear()), DAY_MESSAGE)
   .check(validBeforeTransform())
   .transform((value) => cairoCalendarDate(value));
+/** The same day rule, for another Fleet form that takes one calendar day (the licence date). */
+export const FleetCalendarDaySchema = day;
 const notes = z.string().trim().min(1).check(utf16Max(500));
 
 export const CreateFleetDriverExtraSchema = z

@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react';
 import { type FleetVehicleDto } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
-import { useCan } from '../../../platform/rbac/Can';
+import { useFleetFullEdit } from '../lib/use-fleet-full-edit';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { Button } from '../../../shared/ui/Button';
 import { toast } from '../../../shared/ui/toast/toast-store';
@@ -131,7 +131,9 @@ export const LicenseImagePreviewDialog = ({
   typeName: string;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  // A full writer's only (owner, 2026-12-22): a branch user outside the full-edit branch reads the
+  // scan and removes nothing.
+  const fullEdit = useFleetFullEdit();
   const fileId = vehicle?.licenseImage?.fileId ?? null;
   const { url, loading, failed } = useLicenseImageUrl(vehicle?.id ?? '', open ? fileId : null);
   const [confirming, setConfirming] = useState(false);
@@ -158,7 +160,7 @@ export const LicenseImagePreviewDialog = ({
             <Button variant="secondary" onClick={onClose}>
               {t('common.close')}
             </Button>
-            {can('fleetVehicle.edit') && vehicle?.status !== 'disposed' && (
+            {fullEdit('fleetVehicle.edit') === true && vehicle?.status !== 'disposed' && (
               <Button variant="danger" onClick={() => setConfirming(true)}>
                 {t('fleet.vehicles.licenseImage.delete')}
               </Button>
@@ -224,7 +226,7 @@ export const VehicleLicenseImageCell = ({
   onPrint?: (vehicle: FleetVehicleDto) => void;
 }): JSX.Element => {
   const t = useT();
-  const can = useCan();
+  const fullEdit = useFleetFullEdit();
   const upload = useUploadVehicleLicenseImage();
   const [inputKey, setInputKey] = useState(0);
   const [confirming, setConfirming] = useState(false);
@@ -236,8 +238,12 @@ export const VehicleLicenseImageCell = ({
   // scan could not be deleted from the screen even though `DELETE …/license-image` would have
   // done it — and the comment that used to sit here asserted the opposite, which is how it
   // survived. Bringing the car back to active is now also an option; this is the other half.
-  const mayUpload = can('fleetVehicle.edit') && vehicle.status !== 'disposed';
-  const mayDelete = can('fleetVehicle.edit');
+  //
+  // Both ask the SERVER's answer, not the bare key (owner, 2026-12-22): «ميعرفش يعدل على اى حاجه فى
+  // شاشة السيارات» — a branch user outside the full-edit branch gets the eye and the printer only.
+  const fullWriter = fullEdit('fleetVehicle.edit') === true;
+  const mayUpload = fullWriter && vehicle.status !== 'disposed';
+  const mayDelete = fullWriter;
 
   const pick = async (file: File | undefined): Promise<void> => {
     if (file === undefined) return;

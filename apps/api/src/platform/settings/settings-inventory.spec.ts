@@ -94,7 +94,7 @@ afterEach(() => {
 });
 
 describe('the settings inventory the screen renders', () => {
-  it('declares seventy-two settings, and no key twice', () => {
+  it('declares seventy-three settings, and no key twice', () => {
     // Sixty-three since 18 November: `hr.attendance.minPunchGapMinutes`, which decides when two
     // scans are one visit to the reader, and `hr.attendance.countAbsence`, which decides whether a
     // working day with no scan is published as an absence. Both carry one of the owner's rulings,

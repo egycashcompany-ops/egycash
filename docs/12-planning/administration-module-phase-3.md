@@ -841,7 +841,7 @@ of three roles, a title and a name, at organization scope.
 | `affairsManager` | مدير الشئون الإدارية | blank | the award sheet |
 
 - The keys are `administration.signatory.<role>Title` and `administration.signatory.<role>Name`, in the shape of Fleet's
-  (`modules/fleet.ts:3124-3130`). A title is required and a name may be blank (§1.4 item 5); each is at most 160
+  (`modules/fleet.ts:3214-3220`). A title is required and a name may be blank (§1.4 item 5); each is at most 160
   characters.
 - One function, `signatoriesInForce` in `shared/signatories.ts`, reads the six keys through the settings service and
   answers `{ role, title, name }[]` in that order; the issue, a draft's paper and the policy's `GET` use it. The issue

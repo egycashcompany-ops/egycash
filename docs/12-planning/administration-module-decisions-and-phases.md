@@ -4666,10 +4666,10 @@ Repository-wide findings outside this module are listed for the owner in
     read over `ix_pr`, of every status, unscoped, and the queue and the cancel each keep their own set's statuses. The
     cancel asks for an approved request only, last of its checks, and a read that fails fails the cancel. The hint shows
     an RFQ's number and status to whoever reads the queue, as §7.7 designs it, whether or not they may open that RFQ.
-  - *The refusal's words* (web). The cancel dialog's alert names each RFQ by its number, or says once that a draft holds
-    the request; this is the one code of the slice an existing screen can meet. `ADMINISTRATION_REFERENCE_INACTIVE`'s
-    sentence gains the supplier. The item lock's sentence is left: an RFQ line only cites a request that holds a number,
-    whose own line keeps locking the unit, so what it says stays true.
+  - *The refusal's words* (web). The cancel dialog's alert names each RFQ by its number, and says in one sentence how
+    many drafts hold the request; this is the one code of the slice an existing screen can meet.
+    `ADMINISTRATION_REFERENCE_INACTIVE`'s sentence gains the supplier. The item lock's sentence is left: an RFQ line
+    only cites a request that holds a number, whose own line keeps locking the unit, so what it says stays true.
   - *Files outside §13's list:* `purchase-request-rules.ts`, which holds the two refusals, now in the list, and
     `purchase-request-snapshots.ts`, whose comment alone changed.
   - *Tests.* The lifecycle, rules, guards, citations and audit specs beside their files, the registry's own beside the
@@ -4695,6 +4695,11 @@ Repository-wide findings outside this module are listed for the owner in
     OD-22 A, and lines of several departments and branches in one RFQ OD-25 A. In §12.3 the seeded bundles' row no
     longer stands between `administration.module.spec.ts` and its "the same" rows, and the page registry's row has
     today's figures.
+  - *A last look* (2026-12-22), at the head merged with P3.0: the dialog on screen, in both languages and on a phone,
+    and access, races and the merge. Nothing was found in access or in what a race stores. Two drafts holding one
+    request read as a single one, so whoever cancelled that one met the same words again; the sentence now counts
+    them. An RFQ's number breaks at its hyphen on a phone; no RFQ has a number before P3.3, so P3.W1 keeps it whole
+    (the re-detail's §9.4).
   - *Pins that moved* (RK-17): §12.3's P3.2 rows, each with its slice named in the spec: the module's keys, pages,
     routers, collections, bundles, topics and lock registrants; the number uniques; the scope kinds, with
     `branchDocument`; the isolation pair; and the contracts' kinds, prefixes, locks and cancel problems. The seeded

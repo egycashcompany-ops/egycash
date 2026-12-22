@@ -28,10 +28,9 @@
 //     list, dragged into the order the board lists them in (`PUT /operations/shift-types/order`) —
 //     with a colour from the contract's palette, and archived (`isActive: false`) and restored from
 //     the row in one click: a type is never deleted, because a saved row may still carry it.
-//   · «القطاعات» (2026-12-01) — the ATM crew board's «القطاع»: «قبل الاتجاه هيكون فيه القطاع هيجى من
-//     البيانات المرجعيه برضو». The LAST tab, so every bookmarked tab keeps its place, built as «أنواع
-//     التشغيل» without the colour: the whole list, dragged (`PUT /operations/sectors/order`),
-//     archived and restored from the row (docs/12-planning/atm-crew-board.md §6.3).
+//   · «القطاعات» left for «القطاعات والخطوط» of the ATM module (2026-12-22, atm/pages/AtmCrewListsPage):
+//     each branch has its own sectors there, and the lines inside them
+//     (docs/12-planning/atm-crew-lists.md CL-9). A bookmark on its tab opens the banks.
 //
 // ROUND 34 B — «وعاوز أغير اللي اوت بتاع بيانات المراجعة يكون بروفيشنال أكتر من كده، وعاوز الداتا اللي
 // تبقى كبيرة زي الفروع والمناطق والبنوك وهكذا يكون في سيرش اقدر اسيرش بيه». The screen in the
@@ -39,22 +38,20 @@
 //   · the kinds are a row of cards (`CatalogKindCards`) — each one's icon, name and how many rows it
 //     holds, still a real tab list in the address bar's `?kind=`. The counts: banks from the bank
 //     list the screen already reads whole; branches and areas from a one-row read (`COUNT_READ` —
-//     its `totalItems`); currencies, «أنواع التشغيل» and «القطاعات» from the whole lists their tabs
-//     show;
+//     its `totalItems`); currencies and «أنواع التشغيل» from the whole lists their tabs show;
 //   · banks, branches and areas get a toolbar (`CatalogToolbar`): the search, «الحالة», on the
 //     branches «البنك», the reset and «n نتيجة». The search is the SERVER's (`search`, folded there),
 //     sent ~300ms after the last key, kept in `?q=`; the rules are `lib/catalog-filters.ts`;
 //   · the table sits in a frame with its pager in the frame's foot (25 / 50 / 100 a page), its head
 //     held while the rows scroll on a computer, and an empty answer says what was searched for and
 //     offers the way back;
-//   · currencies, «أنواع التشغيل» and «القطاعات» keep their drag, their arrows and their whole list
-//     on one page, and take no search: a filter over a dragged list would hide the rows a drop lands
-//     between.
+//   · currencies and «أنواع التشغيل» keep their drag, their arrows and their whole list on one page,
+//     and take no search: a filter over a dragged list would hide the rows a drop lands between.
 //   · without `operationsCatalog.manage` (the route asks for it; the screen does not lean on that)
 //     there is no add, no import, no pen, no grip and no archive.
 //
 // URL-synced tabs, exactly like the fleet catalogs screen, so an operator can bookmark a kind.
-import { useMemo, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   MAX_PAGE_SIZE,
@@ -62,7 +59,6 @@ import {
   type OperationsBankBranchDto,
   type OperationsBankDto,
   type OperationsCurrencyDto,
-  type OperationsSectorDto,
   type OperationsShiftTypeDto,
 } from '@ecms/contracts';
 import { useT } from '../../../platform/localization/useT';
@@ -70,27 +66,16 @@ import { useCan } from '../../../platform/rbac/Can';
 import { PageContainer, PageHeader } from '../../../platform/layout/PageContainer';
 import { DataTable, type Column } from '../../../shared/ui/DataTable';
 import { NumberedPager } from '../../../shared/ui/NumberedPager';
-import { Badge } from '../../../shared/ui/Badge';
 import { EmptyState } from '../../../shared/ui/states/EmptyState';
-import { BOARD_FRAME, BOARD_TABLE_FILL } from '../../../shared/ui/board-scroll';
-import {
-  ChevronIcon,
-  GripIcon,
-  PauseIcon,
-  PinIcon,
-  PlayIcon,
-  SearchIcon,
-  UploadIcon,
-} from '../../../shared/ui/icons';
-import { toast } from '../../../shared/ui/toast/toast-store';
+import { BOARD_FRAME } from '../../../shared/ui/board-scroll';
+import { ChevronIcon, GripIcon, PinIcon, SearchIcon, UploadIcon } from '../../../shared/ui/icons';
 import { cn } from '../../../shared/lib/cn';
-import { errorMessage } from '../../../shared/lib/errors';
 import { useAppSelector } from '../../../store';
 import { BoardIcon, NUM, PATH } from '../../fleet/components/FuelCardBoard';
 import { ACTION_GROUP, actionTone } from '../../fleet/components/row-actions-look';
 import { SquarePenIcon } from '../../fleet/components/row-action-icons';
 import { mapsUrl } from '../lib/maps-link';
-import { inPendingOrder, moveInOrder, stepInOrder } from '../lib/catalog-order';
+import { stepInOrder } from '../lib/catalog-order';
 import {
   CATALOG_DEFAULT_PAGE_SIZE,
   CATALOG_PAGE_SIZES,
@@ -107,7 +92,6 @@ import {
   withoutCatalogFilters,
 } from '../lib/catalog-filters';
 import {
-  SECTOR_LIST,
   useCatalogAreasPage,
   useCatalogBanksPage,
   useCatalogBranchesPage,
@@ -115,12 +99,9 @@ import {
   useOperationsBankBranches,
   useOperationsBanks,
   useOperationsCurrencies,
-  useOperationsSectors,
   useOperationsShiftTypes,
   useOrderOperationsCurrencies,
-  useOrderOperationsSectors,
   useOrderOperationsShiftTypes,
-  useUpdateOperationsSector,
   useUpdateOperationsShiftType,
 } from '../api/operations-queries';
 import {
@@ -128,14 +109,20 @@ import {
   BankBranchDialog,
   BankDialog,
   CurrencyDialog,
-  SectorDialog,
   ShiftTypeDialog,
 } from '../components/CatalogDialogs';
-import { ShiftTypeTag } from '../components/shift-type-look';
+import {
+  ActiveBadge,
+  CATALOG_FRAME,
+  CATALOG_TABLE,
+  OrderHintBar,
+  useDragOrder,
+} from '../components/catalog-list';
+import { ShiftTypesTable } from '../components/ShiftTypesTable';
 import { BranchImportPanel } from '../components/branch-import/BranchImportPanel';
 import { CATALOG_PANEL_ID, CatalogKindCards, catalogTabId } from '../components/CatalogKindCards';
 import { CatalogToolbar } from '../components/CatalogToolbar';
-import { ADD_BUTTON, BOARD_TABLE_LOOK, BRAND_BUTTON } from '../components/ShipmentsBoard';
+import { ADD_BUTTON, BRAND_BUTTON } from '../components/ShipmentsBoard';
 import { SHIFT_TYPE_LIST } from '../lib/crew-plan';
 import { toReaderNumeral } from '../../../shared/lib/format';
 
@@ -145,8 +132,6 @@ export const OPERATIONS_CATALOG_KINDS = [
   'currencies',
   'areas',
   'shiftTypes',
-  // «القطاعات» (2026-12-01) — LAST, so every bookmarked tab keeps its place.
-  'sectors',
 ] as const;
 export type OperationsCatalogKind = (typeof OPERATIONS_CATALOG_KINDS)[number];
 
@@ -178,26 +163,6 @@ export const BANK_OPTIONS = {
   sortDir: 'asc',
 } as const;
 
-/**
- * The frame the table and its pager sit in — the boards' surface. The table inside it is the
- * boards' table (`BOARD_TABLE_LOOK`), its own wrapper drawing no second frame: `embedded` drops its
- * border, and the doubled `&&` outranks the look's rounded corners, which on a scrolling wrapper
- * would clip the last row's corners above the pager.
- */
-const FRAME =
-  'flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#111827] lg:min-h-[14rem] lg:flex-1';
-const CATALOG_TABLE = cn(
-  BOARD_TABLE_LOOK,
-  BOARD_TABLE_FILL,
-  '[&&>div]:!rounded-none',
-  // A comfortable row: the rows are read one by one, not scanned fourteen columns wide.
-  '[&_tbody_td]:!py-3 min-[1750px]:[&_tbody_td]:!py-3.5',
-  // The names in Cairo. The boards' cells set their words in the figures' monospace stack, whose
-  // wide space pulls «فرع المعادي - شارع 9» apart word by word — right for a van code, wrong for a
-  // list read by its names. The codes and numbers keep the figure face (`Figure`).
-  "[&&_td]:[font-family:'Cairo',ui-sans-serif,sans-serif]",
-);
-
 /** What the search found, marked in the cell — the folded match (`matchParts`). */
 const Found = ({ text, term }: { text: string; term: string }): JSX.Element => (
   <>
@@ -223,92 +188,6 @@ const Figure = ({ children }: { children: ReactNode }): JSX.Element => (
     {children}
   </bdi>
 );
-
-/** The boards' status badge: the small one, its dot, «مُفعَّل» green or «غير مُفعَّل» grey. */
-const ActiveBadge = ({ active }: { active: boolean }): JSX.Element => {
-  const t = useT();
-  return (
-    <span data-catalog-status={active ? 'active' : 'inactive'}>
-      <Badge tone={active ? 'success' : 'neutral'} size="sm">
-        <span
-          className={cn('h-1.5 w-1.5 rounded-full', active ? 'bg-emerald-500' : 'bg-slate-400')}
-        />
-        {t(active ? 'operations.common.active' : 'operations.common.inactive')}
-      </Badge>
-    </span>
-  );
-};
-
-/**
- * A catalog DRAGGED INTO ORDER — Fleet's catalogs page, step for step: the currencies (Round 8) and
- * «أنواع التشغيل» (Round 20) alike. The order just dropped is shown at once while the save and the
- * refetch land; a refused save puts the rows back and SAYS so (a row that silently snaps back reads
- * as a screen that will not let you move it); only THIS drop's order is let go of once the fresh
- * list is in — a second drop made while the first was saving keeps showing until its own lands.
- */
-const useDragOrder = <T extends { id: string }>(
-  items: readonly T[],
-  order: {
-    mutate: (
-      body: { ids: string[] },
-      options: { onSuccess: () => void; onError: (failure: Error) => void; onSettled: () => void },
-    ) => void;
-  },
-  savedMessage: string,
-) => {
-  const locale = useAppSelector((state) => state.locale.locale);
-  const [pending, setPending] = useState<string[] | null>(null);
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [over, setOver] = useState<string | null>(null);
-  const rows = inPendingOrder(items, pending);
-  const ids = rows.map((row) => row.id);
-
-  const save = (next: string[] | null): void => {
-    if (next === null) return;
-    setPending(next);
-    order.mutate(
-      { ids: next },
-      {
-        onSuccess: () => toast.success(savedMessage),
-        onError: (failure) => toast.error(errorMessage(failure, locale)),
-        onSettled: () => setPending((current) => (current === next ? null : current)),
-      },
-    );
-  };
-
-  const rowClassName = (row: T): string | undefined =>
-    dragging === row.id
-      ? 'opacity-40'
-      : over === row.id && dragging !== null
-        ? 'bg-brand-50 outline outline-2 -outline-offset-2 outline-brand-400 dark:bg-brand-950/40'
-        : undefined;
-
-  const rowProps = (row: T): HTMLAttributes<HTMLTableRowElement> => ({
-    draggable: true,
-    onDragStart: (e) => {
-      e.dataTransfer.setData('text/plain', row.id);
-      e.dataTransfer.effectAllowed = 'move';
-      setDragging(row.id);
-    },
-    onDragEnd: () => {
-      setDragging(null);
-      setOver(null);
-    },
-    onDragOver: (e) => {
-      e.preventDefault();
-      setOver(row.id);
-    },
-    onDrop: (e) => {
-      e.preventDefault();
-      const id = e.dataTransfer.getData('text/plain');
-      setDragging(null);
-      setOver(null);
-      if (id !== '') save(moveInOrder(ids, id, row.id));
-    },
-  });
-
-  return { rows, ids, save, rowClassName, rowProps };
-};
 
 export const CatalogsPage = (): JSX.Element => {
   const t = useT();
@@ -351,8 +230,6 @@ export const CatalogsPage = (): JSX.Element => {
   // The board's own list (`SHIFT_TYPE_LIST` — whole, archived included, the catalog's order): one
   // cache entry, so a type dragged or recoloured here is what the board shows next.
   const shiftTypes = useOperationsShiftTypes(SHIFT_TYPE_LIST);
-  // «القطاعات»: the whole list, archived included, the catalog's order — the tab and its card's count.
-  const sectors = useOperationsSectors(SECTOR_LIST);
 
   // The branch FORM suggests areas, so that list is needed on the branches tab as well.
   const areaOptions = useOperationsAreas(
@@ -368,7 +245,6 @@ export const CatalogsPage = (): JSX.Element => {
   const [editingCurrency, setEditingCurrency] = useState<OperationsCurrencyDto | null>(null);
   const [editingArea, setEditingArea] = useState<OperationsAreaDto | null>(null);
   const [editingShiftType, setEditingShiftType] = useState<OperationsShiftTypeDto | null>(null);
-  const [editingSector, setEditingSector] = useState<OperationsSectorDto | null>(null);
   const [creating, setCreating] = useState(false);
   // Round 29 — «وعاوز جمب اضافة فرع فوق يقدر يضيف شيت ويقارن زى بتاع كروت الشحن كدا»: the branches
   // tab shows the sheet import in place of its list while this is on.
@@ -415,55 +291,9 @@ export const CatalogsPage = (): JSX.Element => {
   const saveCurrencyOrder = currencyOrder.save;
   const currencyIds = currencyOrder.ids;
 
-  // ── «أنواع التشغيل» ───────────────────────────────────────────────────────────────────────────
-  const shiftTypeOrder = useDragOrder(
-    shiftTypes.data?.items ?? [],
-    useOrderOperationsShiftTypes(),
-    t('operations.catalogs.shiftType.orderSaved'),
-  );
-  const shiftTypeIds = shiftTypeOrder.ids;
-  const archive = useUpdateOperationsShiftType();
-  /** Archive or restore in one click — the server keeps the type on every row that holds it. */
-  const toggleActive = (type: OperationsShiftTypeDto): void =>
-    archive.mutate(
-      { id: type.id, body: { isActive: !type.isActive, version: type.version } },
-      {
-        onSuccess: () =>
-          toast.success(
-            t(
-              type.isActive
-                ? 'operations.catalogs.shiftType.archived'
-                : 'operations.catalogs.shiftType.restored',
-            ),
-          ),
-        onError: (failure) => toast.error(errorMessage(failure, locale)),
-      },
-    );
-
-  // ── «القطاعات» — «أنواع التشغيل»'s drag and archive, without the colour ─────────────────────────
-  const sectorOrder = useDragOrder(
-    sectors.data?.items ?? [],
-    useOrderOperationsSectors(),
-    t('operations.catalogs.sector.orderSaved'),
-  );
-  const sectorIds = sectorOrder.ids;
-  const archiveSector = useUpdateOperationsSector();
-  /** Archive or restore in one click — the server keeps the sector on every row that holds it. */
-  const toggleSectorActive = (sector: OperationsSectorDto): void =>
-    archiveSector.mutate(
-      { id: sector.id, body: { isActive: !sector.isActive, version: sector.version } },
-      {
-        onSuccess: () =>
-          toast.success(
-            t(
-              sector.isActive
-                ? 'operations.catalogs.sector.archived'
-                : 'operations.catalogs.sector.restored',
-            ),
-          ),
-        onError: (failure) => toast.error(errorMessage(failure, locale)),
-      },
-    );
+  // ── «أنواع التشغيل» — its drag, its stop and its columns are the shared table's ─────────────────
+  const orderShiftTypes = useOrderOperationsShiftTypes();
+  const updateShiftType = useUpdateOperationsShiftType();
 
   const bankName = (bankId: string): string =>
     bankOptions.data?.items.find((bank) => bank.id === bankId)?.opsName ?? '—';
@@ -716,230 +546,6 @@ export const CatalogsPage = (): JSX.Element => {
     ...editColumn<OperationsAreaDto>('data-area-actions', setEditingArea),
   ];
 
-  const shiftTypeColumns: Column<OperationsShiftTypeDto>[] = [
-    ...(mayOrder
-      ? [
-          {
-            key: 'drag',
-            header: '',
-            render: (row: OperationsShiftTypeDto) => (
-              <span
-                data-drag-handle={row.id}
-                title={t('operations.catalogs.shiftType.dragToOrder')}
-                className="inline-flex cursor-grab rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 active:cursor-grabbing dark:hover:bg-slate-800 dark:hover:text-slate-200"
-              >
-                <GripIcon className="h-4 w-4" />
-              </span>
-            ),
-          } satisfies Column<OperationsShiftTypeDto>,
-        ]
-      : []),
-    {
-      // The type as the board draws it — its name in its colour.
-      key: 'name',
-      header: t('operations.catalogs.shiftType.name'),
-      render: (row) => (
-        <span data-shift-type-name={row.id}>
-          <ShiftTypeTag type={row} locale="ar" size="md" />
-        </span>
-      ),
-    },
-    {
-      key: 'nameEn',
-      header: t('operations.catalogs.shiftType.nameEn'),
-      render: (row) => (row.nameEn === null ? '—' : <bdi dir="ltr">{row.nameEn}</bdi>),
-    },
-    {
-      key: 'colour',
-      header: t('operations.catalogs.shiftType.colour'),
-      // Round 34 C — a type may have no colour: said in words, never a raw key.
-      render: (row) =>
-        row.colour === null ? (
-          <span data-shift-type-colour="none" className="text-slate-500 dark:text-slate-400">
-            {t('operations.catalogs.shiftType.noColour')}
-          </span>
-        ) : (
-          t(`operations.catalogs.shiftType.colours.${row.colour}`)
-        ),
-    },
-    {
-      key: 'status',
-      header: t('operations.common.status'),
-      render: (row) => <ActiveBadge active={row.isActive} />,
-    },
-    {
-      key: 'actions',
-      header: '',
-      align: 'end',
-      render: (row) => {
-        const at = shiftTypeIds.indexOf(row.id);
-        const toggleLabel = t(
-          row.isActive
-            ? 'operations.catalogs.shiftType.archive'
-            : 'operations.catalogs.shiftType.restore',
-        );
-        return (
-          // The currencies' row: the pen first, then archive / restore, then the two arrows.
-          <div className={ACTION_GROUP} data-shift-type-actions={row.id}>
-            {mayManage && (
-              <button
-                type="button"
-                className={actionTone('edit')}
-                aria-label={t('common.edit')}
-                title={t('common.edit')}
-                onClick={() => setEditingShiftType(row)}
-              >
-                <SquarePenIcon className="h-4 w-4" />
-              </button>
-            )}
-            {mayOrder && (
-              <>
-                <button
-                  type="button"
-                  className={actionTone('status')}
-                  data-shift-type-toggle={row.isActive ? 'archive' : 'restore'}
-                  aria-label={toggleLabel}
-                  title={toggleLabel}
-                  disabled={archive.isPending}
-                  onClick={() => toggleActive(row)}
-                >
-                  {row.isActive ? (
-                    <PauseIcon className="h-4 w-4" />
-                  ) : (
-                    <PlayIcon className="h-4 w-4" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className={actionTone('move')}
-                  aria-label={t('operations.catalogs.shiftType.moveUp')}
-                  title={t('operations.catalogs.shiftType.moveUp')}
-                  disabled={at <= 0}
-                  onClick={() => shiftTypeOrder.save(stepInOrder(shiftTypeIds, row.id, -1))}
-                >
-                  <ChevronIcon className="h-4 w-4 rotate-180" />
-                </button>
-                <button
-                  type="button"
-                  className={actionTone('move')}
-                  aria-label={t('operations.catalogs.shiftType.moveDown')}
-                  title={t('operations.catalogs.shiftType.moveDown')}
-                  disabled={at === shiftTypeIds.length - 1}
-                  onClick={() => shiftTypeOrder.save(stepInOrder(shiftTypeIds, row.id, 1))}
-                >
-                  <ChevronIcon className="h-4 w-4" />
-                </button>
-              </>
-            )}
-          </div>
-        );
-      },
-    },
-  ];
-
-  const sectorColumns: Column<OperationsSectorDto>[] = [
-    ...(mayOrder
-      ? [
-          {
-            key: 'drag',
-            header: '',
-            render: (row: OperationsSectorDto) => (
-              <span
-                data-drag-handle={row.id}
-                title={t('operations.catalogs.sector.dragToOrder')}
-                className="inline-flex cursor-grab rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 active:cursor-grabbing dark:hover:bg-slate-800 dark:hover:text-slate-200"
-              >
-                <GripIcon className="h-4 w-4" />
-              </span>
-            ),
-          } satisfies Column<OperationsSectorDto>,
-        ]
-      : []),
-    {
-      key: 'name',
-      header: t('operations.catalogs.sector.name'),
-      render: (row) => <span data-sector-name={row.id}>{row.name}</span>,
-    },
-    {
-      key: 'nameEn',
-      header: t('operations.catalogs.sector.nameEn'),
-      render: (row) => (row.nameEn === null ? '—' : <bdi dir="ltr">{row.nameEn}</bdi>),
-    },
-    {
-      key: 'status',
-      header: t('operations.common.status'),
-      render: (row) => <ActiveBadge active={row.isActive} />,
-    },
-    {
-      key: 'actions',
-      header: '',
-      align: 'end',
-      render: (row) => {
-        const at = sectorIds.indexOf(row.id);
-        const toggleLabel = t(
-          row.isActive
-            ? 'operations.catalogs.sector.archive'
-            : 'operations.catalogs.sector.restore',
-        );
-        return (
-          // The shift types' row: the pen first, then archive / restore, then the two arrows.
-          <div className={ACTION_GROUP} data-sector-actions={row.id}>
-            {mayManage && (
-              <button
-                type="button"
-                className={actionTone('edit')}
-                aria-label={t('common.edit')}
-                title={t('common.edit')}
-                onClick={() => setEditingSector(row)}
-              >
-                <SquarePenIcon className="h-4 w-4" />
-              </button>
-            )}
-            {mayOrder && (
-              <>
-                <button
-                  type="button"
-                  className={actionTone('status')}
-                  data-sector-toggle={row.isActive ? 'archive' : 'restore'}
-                  aria-label={toggleLabel}
-                  title={toggleLabel}
-                  disabled={archiveSector.isPending}
-                  onClick={() => toggleSectorActive(row)}
-                >
-                  {row.isActive ? (
-                    <PauseIcon className="h-4 w-4" />
-                  ) : (
-                    <PlayIcon className="h-4 w-4" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className={actionTone('move')}
-                  aria-label={t('operations.catalogs.sector.moveUp')}
-                  title={t('operations.catalogs.sector.moveUp')}
-                  disabled={at <= 0}
-                  onClick={() => sectorOrder.save(stepInOrder(sectorIds, row.id, -1))}
-                >
-                  <ChevronIcon className="h-4 w-4 rotate-180" />
-                </button>
-                <button
-                  type="button"
-                  className={actionTone('move')}
-                  aria-label={t('operations.catalogs.sector.moveDown')}
-                  title={t('operations.catalogs.sector.moveDown')}
-                  disabled={at === sectorIds.length - 1}
-                  onClick={() => sectorOrder.save(stepInOrder(sectorIds, row.id, 1))}
-                >
-                  <ChevronIcon className="h-4 w-4" />
-                </button>
-              </>
-            )}
-          </div>
-        );
-      },
-    },
-  ];
-
   /** The searchable kind's list on screen, or null on a dragged one. */
   const paged =
     kind === 'banks' ? banks : kind === 'branches' ? branches : kind === 'areas' ? areas : null;
@@ -958,7 +564,6 @@ export const CatalogsPage = (): JSX.Element => {
     currencies: currencies.data?.meta.totalItems ?? null,
     areas: areaCount.data?.meta.totalItems ?? null,
     shiftTypes: shiftTypes.data?.meta.totalItems ?? null,
-    sectors: sectors.data?.meta.totalItems ?? null,
   };
 
   /**
@@ -1016,7 +621,6 @@ export const CatalogsPage = (): JSX.Element => {
     currencies: 'operations.catalogs.currency.add',
     areas: 'operations.catalogs.area.add',
     shiftTypes: 'operations.catalogs.shiftType.add',
-    sectors: 'operations.catalogs.sector.add',
   };
 
   /** The dragged lists' note, on the toolbar's line — for whoever may drag. */
@@ -1027,13 +631,6 @@ export const CatalogsPage = (): JSX.Element => {
         data-currency-order-hint
       >
         {t('operations.catalogs.currency.orderHint')}
-      </p>
-    ) : kind === 'sectors' ? (
-      <p
-        className="text-xs font-semibold text-slate-500 dark:text-slate-400"
-        data-sector-order-hint
-      >
-        {t('operations.catalogs.sector.orderHint')}
       </p>
     ) : (
       <p
@@ -1118,18 +715,10 @@ export const CatalogsPage = (): JSX.Element => {
                   active={filtered}
                 />
               ) : (
-                mayOrder && (
-                  <div
-                    className="flex shrink-0 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-[#111827]"
-                    data-catalog-order-bar={kind}
-                  >
-                    <GripIcon className="h-4 w-4 shrink-0 text-slate-400" />
-                    {orderHint}
-                  </div>
-                )
+                mayOrder && <OrderHintBar data-catalog-order-bar={kind}>{orderHint}</OrderHintBar>
               )}
 
-              <div className={FRAME} data-catalog-frame={kind}>
+              <div className={CATALOG_FRAME} data-catalog-frame={kind}>
                 <div
                   className={cn(CATALOG_TABLE, 'transition-opacity', refreshing && 'opacity-60')}
                   aria-busy={refreshing || undefined}
@@ -1196,40 +785,15 @@ export const CatalogsPage = (): JSX.Element => {
                     />
                   )}
                   {kind === 'shiftTypes' && (
-                    <DataTable
-                      columns={shiftTypeColumns}
-                      rows={shiftTypeOrder.rows}
-                      rowKey={(row) => row.id}
+                    <ShiftTypesTable
+                      types={shiftTypes.data?.items ?? []}
                       loading={shiftTypes.isLoading}
                       error={shiftTypes.error}
                       onRetry={() => void shiftTypes.refetch()}
-                      empty={<EmptyState title={t('operations.catalogs.shiftType.empty')} />}
-                      rowClassName={(row) =>
-                        shiftTypeOrder.rowClassName(row) ??
-                        (row.isActive ? undefined : 'opacity-60')
-                      }
-                      rowProps={(row) => (mayOrder ? shiftTypeOrder.rowProps(row) : undefined)}
-                      embedded
-                      stickyHead
-                      minColumnWidth={6}
-                    />
-                  )}
-                  {kind === 'sectors' && (
-                    <DataTable
-                      columns={sectorColumns}
-                      rows={sectorOrder.rows}
-                      rowKey={(row) => row.id}
-                      loading={sectors.isLoading}
-                      error={sectors.error}
-                      onRetry={() => void sectors.refetch()}
-                      empty={<EmptyState title={t('operations.catalogs.sector.empty')} />}
-                      rowClassName={(row) =>
-                        sectorOrder.rowClassName(row) ?? (row.isActive ? undefined : 'opacity-60')
-                      }
-                      rowProps={(row) => (mayOrder ? sectorOrder.rowProps(row) : undefined)}
-                      embedded
-                      stickyHead
-                      minColumnWidth={6}
+                      mayManage={mayManage}
+                      order={orderShiftTypes}
+                      update={updateShiftType}
+                      onEdit={setEditingShiftType}
                     />
                   )}
                 </div>
@@ -1294,14 +858,6 @@ export const CatalogsPage = (): JSX.Element => {
         types={shiftTypes.data?.items ?? []}
         onClose={() => {
           setEditingShiftType(null);
-          setCreating(false);
-        }}
-      />
-      <SectorDialog
-        open={editingSector !== null || (creating && kind === 'sectors')}
-        sector={editingSector}
-        onClose={() => {
-          setEditingSector(null);
           setCreating(false);
         }}
       />

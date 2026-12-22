@@ -59,7 +59,7 @@ export interface StandingProjectionRow {
   /** The text the save will take. */
   direction: string | null;
   /** Set → `direction` is null, and it is left off with this code. */
-  directionRefused: 'TOO_SMALL' | 'TOO_BIG' | null;
+  directionRefused: 'TOO_SMALL' | 'TOO_BIG' | 'NOT_A_LINE' | 'NOT_ACTIVE' | null;
 }
 
 /** Every fact the projection asks, read once per request by the board's read. */
@@ -69,7 +69,8 @@ export interface StandingProjectionInput {
   /** `vanFacts` of those vans. */
   vans: ReadonlyMap<string, AtmVanCheckFacts>;
   atmOperationIds: ReadonlySet<string>;
-  filedAs: ReadonlySet<string>;
+  /** The board's branch. */
+  branchId: string;
   /** The day's Fleet roster (`dutyRowsOn`). */
   onRoster: ReadonlySet<string>;
   /** That day (`vansInWorkshop`). */
@@ -80,7 +81,7 @@ export interface StandingProjectionInput {
   away: ReadonlyMap<string, OperationsCrewAvailability>;
   activeSectors: ReadonlyMap<string, boolean>;
   activeTypes: ReadonlyMap<string, boolean>;
-  /** Other branches' live rows of the date (`liveForDate` minus `filedAs`). */
+  /** Other branches' live rows of the date (`liveForDate` minus the board's own). */
   others: readonly AtmSavedRow[];
   vanCode: (vehicleId: string) => string;
 }
@@ -132,6 +133,7 @@ const LEFT_OFF_CODES: ReadonlySet<string> = new Set<AtmStandingLeftOffCode>([
   'RESERVE_SLOT',
   'TOO_SMALL',
   'TOO_BIG',
+  'NOT_A_LINE',
   'SAME_PERSON_IN_ROW',
   'PERSON_SHIFT_TAKEN',
   'VAN_SHIFT_TAKEN',
@@ -211,7 +213,7 @@ export const projectStandingCrew = (input: StandingProjectionInput): StandingPro
   for (const refusal of vanRefusals(newlyPlacedVans(all(), none), {
     vans: input.vans,
     atmOperationIds: input.atmOperationIds,
-    filedAs: input.filedAs,
+    branchId: input.branchId,
     onRoster: input.onRoster,
     inWorkshop: input.inWorkshop,
   })) {

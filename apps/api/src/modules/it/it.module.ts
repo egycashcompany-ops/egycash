@@ -53,7 +53,12 @@ import {
 import { buildItPeopleRouter, buildItTechniciansRouter } from './people';
 import { buildItDashboardRouter } from './dashboard';
 import { buildItVehicleChecksRouter, vehicleCheckFileAuthorizer } from './vehicle-checks';
-import { buildItFingerprintFleetRouter, itFingerprintFleetService, itFpLeaversService } from './fingerprint-fleet';
+import {
+  buildFingerprintRegistrationRouter,
+  buildItFingerprintFleetRouter,
+  itFingerprintFleetService,
+  itFpLeaversService,
+} from './fingerprint-fleet';
 import {
   buildItEmployeeTasksRouter,
   employeeTaskFileAuthorizer,
@@ -571,6 +576,9 @@ export const itModule: ModuleManifest = {
     { prefix: '/it/vehicle-checks', router: buildItVehicleChecksRouter() },
     // Fingerprint machines — the branch servers' reports and the dashboard over them.
     { prefix: '/it/fingerprint-fleet', router: buildItFingerprintFleetRouter() },
+    // HR's registration page over the same machines. Mounted here because this module owns them and
+    // already depends on HR; the page, its key and its role are declared by HR.
+    { prefix: '/it/fingerprint-registration', router: buildFingerprintRegistrationRouter() },
     // FR-23 — «مهمات الموظفين»: the board, a task as a post and its thread, steps, the manager's
     // acts, comments and screenshots.
     { prefix: '/it/employee-tasks', router: buildItEmployeeTasksRouter() },

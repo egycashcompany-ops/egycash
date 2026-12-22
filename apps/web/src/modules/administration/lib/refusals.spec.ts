@@ -340,12 +340,32 @@ describe('a purchase request’s refusal, each detail in its place', () => {
     ]);
     expect(requestRefusalWords(cited)).toEqual([
       { key: `${R}.cited`, place: null, params: { number: 'RFQ-2026-000004' } },
-      { key: `${R}.citedDraft`, place: null },
-      { key: `${R}.citedDraft`, place: null },
+      { key: `${R}.citedDrafts.one`, place: null },
+      { key: `${R}.citedDrafts.one`, place: null },
     ]);
-    // The cancel's dialog draws no box for it: the alert says each once, in the code's place.
+    // The cancel's dialog draws no box for it: the alert says each number, then the drafts in one
+    // sentence that counts them — cancelling one of two must not bring the same words back.
     const alert = requestRefusalAlert(cited, 'ar', t);
-    expect(alert).toBe(`${t(`${R}.cited`, { number: 'RFQ-2026-000004' })} ${t(`${R}.citedDraft`)}`);
+    expect(alert).toBe(
+      `${t(`${R}.cited`, { number: 'RFQ-2026-000004' })} ${t(`${R}.citedDrafts.two`)}`,
+    );
+    const drafts = (count: number, locale: 'ar' | 'en'): string =>
+      requestRefusalAlert(
+        refused(
+          ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
+          Array.from({ length: count }, (_, i) => ({
+            field: rfq(i + 1),
+            code: 'cited',
+            message: 'draft',
+          })),
+        ),
+        locale,
+        (key, params) => translate(locale, key, params),
+      );
+    expect(drafts(1, 'en')).toContain('is on a draft request for quotation');
+    expect(drafts(3, 'en')).toContain('is on 3 draft requests for quotation');
+    expect(drafts(3, 'ar')).toContain('3 مسودات');
+    expect(drafts(3, 'ar')).not.toContain('{{');
     expect(alert).toContain('RFQ-2026-000004');
     expect(alert).not.toContain('{{');
   });

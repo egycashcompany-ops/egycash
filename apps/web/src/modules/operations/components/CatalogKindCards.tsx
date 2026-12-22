@@ -16,7 +16,6 @@ import { BoardIcon, NUM } from '../../fleet/components/FuelCardBoard';
 import { FILTER_ICON } from '../../fleet/components/FilterWithIcon';
 import { kindStep, type CatalogKind } from '../lib/catalog-filters';
 import { SHIPMENT_PATH } from './shipment-icons';
-import { PLAN_ICON } from './crew-plan-icons';
 import { formatNumber } from '../../../shared/lib/format';
 import { useAppSelector } from '../../../store';
 
@@ -41,11 +40,6 @@ const KIND_LOOK: Record<CatalogKind, { icon: readonly string[]; tone: string }> 
   shiftTypes: {
     icon: FILTER_ICON.make,
     tone: 'bg-rose-500/15 text-rose-600 dark:text-rose-300',
-  },
-  // «القطاعات» (2026-12-01) — the ATM crew board's «القطاع»: layers, from the crew board's drawings.
-  sectors: {
-    icon: PLAN_ICON.layers,
-    tone: 'bg-teal-500/15 text-teal-600 dark:text-teal-300',
   },
 };
 
@@ -109,7 +103,7 @@ export const CatalogKindCards = ({
       // A phone and a small tablet: one row that scrolls inside itself (no overhang past the
       // page's gutter — it would give the board's frame a sideways scroll). From `md` the six
       // share the row evenly («القطاعات», the sixth, 2026-12-01).
-      className="flex shrink-0 gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-6 md:gap-3 md:overflow-visible md:pb-0"
+      className="flex shrink-0 gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-5 md:gap-3 md:overflow-visible md:pb-0"
     >
       {kinds.map((kind) => {
         const selected = kind === current;

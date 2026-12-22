@@ -23,6 +23,7 @@ import {
 import { ApiError } from '../../../shared/lib/api-client';
 import { errorMessage } from '../../../shared/lib/errors';
 import { formatNumber } from '../../../shared/lib/format';
+import { PLURAL_FORMS, pluralKey } from '../../../shared/lib/plural';
 
 /** The form fields a refusal can name, keyed as the module's forms key their boxes. */
 export type RefusalField =
@@ -217,6 +218,9 @@ const DECIDED = 'decided' satisfies AdministrationPurchaseRequestCancelProblem;
 const CITED = 'cited' satisfies AdministrationPurchaseRequestCancelProblem;
 /** What a citing RFQ's detail says in place of a number it has none of yet. */
 const DRAFT = 'draft' satisfies AdministrationRfqStatus;
+/** The drafts that hold a request: they have no number to tell them apart, so they are counted. */
+const CITED_DRAFTS = 'administration.purchaseRequests.refusals.citedDrafts';
+const CITED_DRAFT = `${CITED_DRAFTS}.one`;
 
 const LINE_DETAIL = /^lines\.(\d+)\.(itemId|lineId|qty)$/u;
 const CUT_DETAIL = /^cuts\.(\d+)\.(qty|lineId)$/u;
@@ -247,7 +251,7 @@ const requestWording = (code: string, detail: ApiErrorDetail): RequestRefusalWor
       // An RFQ still holds the request, one detail each (OD-28.3; P3 plan §7.8).
       if (RFQ_DETAIL.test(field) && detail.code === CITED) {
         return detail.message === DRAFT
-          ? { key: `${REQUEST}.citedDraft`, place: null }
+          ? { key: CITED_DRAFT, place: null }
           : { key: `${REQUEST}.cited`, place: null, params: { number: detail.message } };
       }
       if (line !== null && isOneOf(LINE_PROBLEMS, detail.code)) {
@@ -302,9 +306,9 @@ export const requestRefusalAt = (
 
 /**
  * The alert box's sentence: the details this form shows beside no box, in the reader's words — a
- * line's, on a form with no line boxes, prefixed by its line's number — each sentence once, two
- * drafts holding one request reading alike, else the code's own sentence. `shown` says which places
- * the form draws beside a box.
+ * line's, on a form with no line boxes, prefixed by its line's number — each sentence once, the
+ * drafts that hold a request in one that counts them, else the code's own sentence. `shown` says
+ * which places the form draws beside a box.
  */
 export const requestRefusalAlert = (
   error: unknown,
@@ -316,14 +320,18 @@ export const requestRefusalAlert = (
     (word) => word.place === null || !shown(word.place),
   );
   if (alone.length === 0) return errorMessage(error, locale);
-  const sentences = alone.map((word) =>
-    word.place !== null && 'line' in word.place
+  const drafts = alone.filter((word) => word.key === CITED_DRAFT).length;
+  const sentences = alone.map((word) => {
+    if (word.key === CITED_DRAFT) {
+      return t(pluralKey(CITED_DRAFTS, locale, drafts), { count: drafts });
+    }
+    return word.place !== null && 'line' in word.place
       ? t(`${REQUEST}.onLine`, {
           n: formatNumber(word.place.line + 1, locale),
           words: t(word.key),
         })
-      : t(word.key, word.params),
-  );
+      : t(word.key, word.params);
+  });
   return [...new Set(sentences)].join(' ');
 };
 
@@ -346,7 +354,7 @@ export const REQUEST_REFUSAL_KEYS: readonly string[] = [
   `${REQUEST}.nothingLeft`,
   'administration.purchaseRequests.reasons.decided',
   `${REQUEST}.cited`,
-  `${REQUEST}.citedDraft`,
+  ...PLURAL_FORMS.map((form) => `${CITED_DRAFTS}.${form}`),
   ...LINE_PROBLEMS.map((code) => `${REQUEST}.${code}`),
   ...CUT_PROBLEMS.map((code) => `${REQUEST}.${code}`),
   ...ADMINISTRATION_APPROVAL_CHAIN_PROBLEMS.map((code) => `${REQUEST}.chain.${code}`),

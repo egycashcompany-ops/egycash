@@ -224,7 +224,7 @@ Each item says what the design planned, what the code shows, what P3 does, and w
     router is P5's (OD-79). *Rejected:* a cursor over quotations with a join per row; a router for one report.
 11. **A second live offer answers 409 `ADMINISTRATION_DUPLICATE`.** Design §2.1 keeps that code for master rows and
     design §5.15 names no answer for `ux_rfq_supplier`. The code's meaning, "a live row already holds this", fits, and
-    its doc comment (`errors/index.ts:914-921`) gains a sentence. *Rejected:* a new code for one index.
+    its doc comment (`errors/index.ts:922-929`) gains a sentence. *Rejected:* a new code for one index.
 12. **A quotation has an `adjustment`.** Design §2.5 gives it no field for anything between its lines and its tax, and
     OD-29 leaves the rounding step open. Without one, a paper that charges a net 100.00 for three pieces, or adds a
     delivery charge, could be recorded only with a false figure. P3 adds one signed amount per quotation (§6.2). It
@@ -474,7 +474,7 @@ The order is the purchase requests' (`procurement/purchase-requests/purchase-req
 ### 4.4 Refusals and available actions
 
 No new error code is needed. `ADMINISTRATION_TRANSITION_BLOCKED` carries one detail per failed rule, `field` and `code`
-naming it, and its doc comment (`errors/index.ts:978-1002`) gains these lists.
+naming it, and its doc comment (`errors/index.ts:986-1010`) gains these lists.
 
 | Act | When | Status · code | `field` · `code` |
 |---|---|---|---|
@@ -531,13 +531,13 @@ disabled, `outOfReach`. An act joins the list in the slice that ships its route:
 | `modules/administration-procurement.ts` | `ADMINISTRATION_RFQ_STATUSES`, `ADMINISTRATION_QUOTATION_STATUSES`; the guard sets of §7.4; the act keys and reasons; the problem lists of §4.4 (`…_RFQ_SOURCE_PROBLEMS`, `…_RFQ_ISSUE_PROBLEMS`, `…_RFQ_CLOSE_PROBLEMS`, `…_RFQ_PRINT_PROBLEMS`, `…_QUOTATION_PROBLEMS`, `…_RFQ_AWARD_PROBLEMS`), and the two paper kinds of §8.2; `'cited'` in `ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS` (`:451`) and its doc; the schemas of §4.1 and their DTOs (§6.6); the queue's row; the comparison; the schemas of the policy and of its signatories; `DEFAULT_QUOTATION_BANDS`; each file category's key, types and limit (§8.1), as the supplier papers' (`:102-117`); `quotationTotals`, the one pure sum the server judges by and the form shows | P3.1 to P3.6 |
 | `modules/administration.ts` | `'rfq'` in `ADMINISTRATION_DOCUMENT_KINDS` and `rfq: 'RFQ'` in the prefixes (`:84-91`); `'rfqLine'` in `ADMINISTRATION_ITEM_UNIT_LOCKS` (`:250`); three names in `AdministrationEvents` (`:323-330`) and their payload schemas; two in `AdministrationTemplates` (`:431-441`); `AdministrationSettingKeys`, the six signatory keys (§8.3) | P3.2, P3.3, P3.6, P3.8 |
 | `events/catalog.ts` | the entity `rfq` and the action `awarded` («ترسية»), which the lexicon lacks; `issued` and `cancelled` exist (`:891-1043`); three catalog entries, `stable` with their emitters | P3.3, P3.6 |
-| `errors/index.ts` | doc comments only: `ADMINISTRATION_DUPLICATE`, `ADMINISTRATION_REFERENCE_INACTIVE`, `ADMINISTRATION_TRANSITION_BLOCKED` | with their acts |
+| `errors/index.ts` | doc comments only: `ADMINISTRATION_DUPLICATE`, `ADMINISTRATION_REFERENCE_INACTIVE`, `ADMINISTRATION_TRANSITION_BLOCKED`, `ADMINISTRATION_ITEM_UNIT_LOCKED` | with their acts |
 | `platform/notification-target.ts` | `administration/rfq` → `/administration/rfqs/<id>` | P3.8 |
 
 - Every schema is `.strict()` and built with the zod compatibility helpers (`zod3Number`, `integer`, `utf16Max`,
   `partialKeepAbsent`), which a spec requires of every contract since zod 4.
 - Amounts use `MoneyAmountSchema` (`modules/hr-payroll-money.ts:135-141`), which refuses a third decimal and allows a
-  negative, so each but `adjustment` adds `≥ 0`, as Operations does (`modules/operations.ts:723-725`). `currency` is
+  negative, so each but `adjustment` adds `≥ 0`, as Operations does (`modules/operations.ts:665-667`). `currency` is
   `MoneyCurrencySchema` refined to `'EGP'` (OD-29 B).
 - Bounds: 100 lines (`ADMINISTRATION_MAX_DOCUMENT_LINES`, `modules/administration.ts:228`) and 100 cited PR lines per
   RFQ; 20 suppliers; `subject` 200 characters, `supplierQuoteRef` 100, terms 500, notes 2,000, a reason or a
@@ -761,7 +761,7 @@ Withdrawn quotations are in the quotations' list only. The read is not audited (
 
 ### 7.7 The awaiting-sourcing queue
 
-In the PR feature, in the shape of `awaitingDecision` (`procurement/purchase-requests/purchase-request.service.ts:430`):
+In the PR feature, in the shape of `awaitingDecision` (`procurement/purchase-requests/purchase-request.service.ts:431`):
 
 - **Filter:** status in `PR_SOURCEABLE` and `orderStatus` `notOrdered` or `partiallyOrdered`, under
   `scopeSelector(ctx, 'administrationPurchaseRequest.view')`. Oldest first (`approvedAt`, `_id`), paged by request.
@@ -859,7 +859,7 @@ of three roles, a title and a name, at organization scope.
   is completed by saving again. There is no version; the last save of a value wins, as on the generic screen.
 - **The card** reads the signatories from `GET /procurement-policy`. A save then sends the policy's own signal too
   (§10), so a second open policy page reads them again; `platform.setting` reaches only the holders of `setting.view`
-  (`apps/api/src/platform/realtime/realtime-registry.ts:370`).
+  (`apps/api/src/platform/realtime/realtime-registry.ts:378`).
 
 ### 8.4 The comparison export
 
@@ -947,6 +947,9 @@ settle the arrangement against design §13.5's reference pages; this list fixes 
 - **RFQ register.** §6.6's row; filters for status and search, remembered as the module's registers remember theirs.
 - **RFQ record.** The header with its acts; the lines and where each came from; the invited suppliers and a print per
   supplier; from P3.W2 the quotations, the comparison, the award and the signed copy.
+- **The purchase request's cancel dialog.** P3.2 words its `cited` refusal. P3.W1 keeps the RFQ's number whole in the
+  alert, left to right, for on a phone it breaks at its hyphen and the piece on the next line finds nothing in the
+  register's search; and the number opens the RFQ for whoever may open it (added in review, 2026-12-22).
 - **RFQ editor.** The subject, the response date and time, the lines with their notes and each source's quantity, and
   the suppliers through `SupplierPicker`, built on `ReferencePicker` over the suppliers' list with its category filter,
   active suppliers only.
@@ -1114,8 +1117,8 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | `apps/api/src/platform/settings/settings-inventory.spec.ts:44-54, :119-129` | 66 | 72, and `registerAdministrationSettings` | P3.3 |
 | `apps/web/src/modules/system-admin/settings/pages/SettingsPage.spec.tsx:314-315, :516, :738, :745, :750, :753` | 76 | 82 | P3.3 |
 | `apps/web/src/modules/system-admin/settings/lib/settings-view.spec.ts:239-251`, the departments in their order (left out of this table until 2026-12-22) | 7 | 8 | P3.3 |
-| `apps/api/src/seed-navigation.spec.ts:109`; `apps/api/tests/integration/auth-seed-login.spec.ts:61`, and its comment's sum `:359-362` | 170, 6 of them the module's | 171 then 172; 7 then 8 | P3.W1, P3.W3 |
-| the same `auth-seed-login.spec.ts:341-345` | names four of the module's routes | and the two new ones | P3.W1, P3.W3 |
+| `apps/api/src/seed-navigation.spec.ts:111`; `apps/api/tests/integration/auth-seed-login.spec.ts:63`, and its comment's sum `:363-366` | 172, 6 of them the module's | 173 then 174; 7 then 8 | P3.W1, P3.W3 |
+| the same `auth-seed-login.spec.ts:345-349` | names four of the module's routes | and the two new ones | P3.W1, P3.W3 |
 | `apps/api/src/seed-navigation-administration.spec.ts:48, :118-127, :150-167` | 6 rows | 8 rows, two icons, the rowless routes | P3.W1 to P3.W3 |
 | `apps/api/tests/integration/administration-warehouses.spec.ts:837` | six rows | 7 then 8 | P3.W1, P3.W3 |
 | `apps/web/src/platform/realtime/realtime.spec.ts:180-214` | — | three topics mapped | P3.2, P3.4, P3.5 |
@@ -1123,8 +1126,8 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | Web module `administration-api-contract.spec.ts:45` | 7 routers | 8 then 9 | P3.W1, P3.W3 |
 | Web module `administration-realtime.spec.ts`, `administration-i18n.spec.ts`, `api/administration-keys.spec.ts` | — | the new keys and words | P3.2 on |
 | `apps/web/src/shared/lib/print-window.spec.ts:138-155`; `browser-files-latin.spec.ts:39` | — | `rfq-print.ts` | P3.W1 |
-| `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:48-52, :346-354` | — | the new pages | P3.W1 to P3.W3 |
-| `scripts/check-page-registry.mjs`'s report | 145 pages; 484 of 514, then 485 of 515 with a key of Fleet's; after P3.2, 146; 488 of 518 | 147; 491 of 521 | P3.2, P3.5 to P3.7 |
+| `apps/web/src/shared/lib/remembered-filters-coverage.spec.ts:48-52, :349-357` | — | the new pages | P3.W1 to P3.W3 |
+| `scripts/check-page-registry.mjs`'s report | 145 pages; 484 of 514, then 485 of 515 with a key of Fleet's; after P3.2 and a page of HR's, 147; 489 of 519 | 148; 492 of 522 | P3.2, P3.5 to P3.7 |
 
 **Unchanged, and checked to be:** `EXPECTED_DYNAMIC_SITES` (18: every P3 audit site is literal); `errors.spec.ts` (no
 new code); `stream-rows.spec.ts` (§8.4); the verbatim list of

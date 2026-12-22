@@ -146,12 +146,14 @@ const declaredCollections = (): Set<string> => {
 
 /**
  * The unique indexes that are NOT partial: a generated code is never reused, so not even a deleted
- * row frees it (§2.1), and the counter's key is bookkeeping, never soft-deleted.
+ * row frees it (§2.1), the counter's key is bookkeeping, never soft-deleted, and there is only ever
+ * one procurement policy (P3 plan §6.4).
  */
 const WHOLE_COLLECTION_UNIQUES = new Set([
   'AdministrationItem.ux_code',
   'AdministrationSupplier.ux_code',
   'AdministrationCounter.ux_counter_key',
+  'AdministrationProcurementPolicy.ux_key',
 ]);
 
 /**
@@ -207,7 +209,7 @@ describe('the model list the seed syncs covers the whole module', () => {
     }
   });
 
-  it('…but a generated code and the counter’s key are unique across every row ever written', () => {
+  it('…but a generated code, the counter’s key and the one policy are unique across every row ever written', () => {
     const found: string[] = [];
     for (const model of administrationModels) {
       for (const [, options] of model.schema.indexes()) {
@@ -266,6 +268,15 @@ describe('the model list the seed syncs covers the whole module', () => {
       ix_branch_status_created: { branchId: 1, status: 1, createdAt: -1 },
       ix_pr: { 'lines.sources.purchaseRequestId': 1 },
     });
+  });
+
+  it('the procurement policy’s one index holds it to one row (P3 plan §6.4)', () => {
+    const policy = administrationModels.find(
+      (model) => model.modelName === 'AdministrationProcurementPolicy',
+    );
+    expect(
+      policy?.schema.indexes().map(([fields, options]) => [String(options?.name), fields]),
+    ).toEqual([['ux_key', { key: 1 }]]);
   });
 
   it('the item’s barcode is unique only where one is set, among live rows (OD-05 (i))', () => {
@@ -332,7 +343,7 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(body).not.toMatch(/throw |process\.exit/);
   });
 
-  it('raises the counters, then ensures the papers’ and the requests’ file categories and the templates, after the indexes and before the roles', () => {
+  it('raises the counters, then ensures the papers’ and the requests’ file categories, the templates and the procurement policy, after the indexes and before the roles', () => {
     const sync = body.indexOf('await syncDeclaredIndexes(');
     const items = body.indexOf('await ensureItemCodeCounter();');
     const suppliers = body.indexOf('await ensureSupplierCodeCounter();');
@@ -345,6 +356,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     const requestFiles = body.indexOf('await ensureRequestAttachmentsCategory();');
     // The requests' notices (P2.3): before any act sends one (P2 plan §11.1; RK-22).
     const templates = body.indexOf('await ensurePurchaseRequestTemplates();');
+    // The one policy (P3.5): its first read writes it again when this step failed.
+    const policy = body.indexOf('await administrationProcurementPolicyService.ensure();');
     const roles = body.indexOf('rbacService.ensureManagedRole(');
     expect(sync).toBeGreaterThanOrEqual(0);
     expect(items).toBeGreaterThan(sync);
@@ -354,7 +367,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
     expect(category).toBeGreaterThan(rfqs);
     expect(requestFiles).toBeGreaterThan(category);
     expect(templates).toBeGreaterThan(requestFiles);
-    expect(roles).toBeGreaterThan(templates);
+    expect(policy).toBeGreaterThan(templates);
+    expect(roles).toBeGreaterThan(policy);
     // Each step logs its own failure and the boot goes on: the write that needs it repeats it.
     for (const [from, to] of [
       [items, suppliers],
@@ -363,7 +377,8 @@ describe('the seed builds the indexes first, and holds no state', () => {
       [rfqs, category],
       [category, requestFiles],
       [requestFiles, templates],
-      [templates, roles],
+      [templates, policy],
+      [policy, roles],
     ] as const) {
       expect(body.slice(from, to)).toMatch(/catch \(err\)[\s\S]*logger\.warn\(/);
     }

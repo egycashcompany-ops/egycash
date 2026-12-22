@@ -202,11 +202,13 @@ describe('the seed', () => {
         'administrationSupplier.view',
         'administrationWarehouse.view',
       ],
+      // P3.5: the procurement policy's, never beside an award key (P3 plan §9.3).
       'administration-master-data': [
         'administrationCatalog.manage',
         'administrationItem.create',
         'administrationItem.edit',
         'administrationItem.view',
+        'administrationProcurementPolicy.manage',
         'administrationSupplier.create',
         'administrationSupplier.edit',
         'administrationSupplier.view',

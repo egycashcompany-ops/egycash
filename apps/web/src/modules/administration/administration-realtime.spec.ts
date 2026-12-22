@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { keysForTopic } from '../../platform/realtime/invalidation-registry';
+import { INVALIDATION_REGISTRY, keysForTopic } from '../../platform/realtime/invalidation-registry';
 import {
   administrationKeys,
   awaitingDecisionKey,
@@ -55,6 +55,21 @@ describe('the supplier screens’ realtime rows', () => {
     expect(CATALOG_QUERIES).toMatch(
       /const CATALOG_SUBTREES = \[administrationKeys\.catalogs, administrationKeys\.items\] as const;/u,
     );
+  });
+});
+
+// P3.5: the policy's topic moves its own page alone (P3 plan §10), which joins with P3.W3.
+describe('the procurement policy’s realtime row', () => {
+  const policy = [...administrationKeys.procurementPolicy];
+
+  it('refetches the policy on its own signal, and on no other of the module’s', () => {
+    expect(keysForTopic('administration.procurementPolicy')).toEqual([policy]);
+    const others = Object.keys(INVALIDATION_REGISTRY).filter(
+      (topic) =>
+        topic.startsWith('administration.') && topic !== 'administration.procurementPolicy',
+    );
+    expect(others.length).toBeGreaterThan(5);
+    for (const topic of others) expect(keysForTopic(topic), topic).not.toContainEqual(policy);
   });
 });
 

@@ -4779,6 +4779,53 @@ Repository-wide findings outside this module are listed for the owner in
   - *Rollback* (RK-30): revert the change. An RFQ issued meanwhile keeps its status and number, but the code before this
     slice closes and cancels none, so the purchase requests it cites stay held until the slice is back. The six settings
     and the year's counter row stay, unread.
+- **P3.5 built** (2026-12-22). The procurement policy ships as the P3 re-detail's §3 row says
+  ([administration-module-phase-3.md](administration-module-phase-3.md)): the record with its default and the seed's
+  step; `GET` and `PATCH /procurement-policy`; `PATCH /procurement-policy/signatories` over P3.3's six settings; the
+  key, its page and its place in the master-data administrator's bundle; the topic with its web row. Contracts and API;
+  the page is P3.W3's, and no award reads the bands before P3.6. Where the code had to choose, or to leave the
+  re-detail's words:
+  - *One function reads the policy,* `ensure`, for the seed, the page and the award that P3.6 brings. It writes the
+    default when it finds none. Two first readers cannot write two: `ux_key` refuses the second, which then answers the
+    first's. It takes no caller, so the award will not need the policy's key. The default is nobody's act: no user on
+    the row, and no audit row (stated in §6.3).
+  - *The default is declared in pounds,* as the contracts speak, and stored in piasters by the conversion an edit uses.
+    *Rejected:* a second constant in piasters.
+  - *The limits rise strictly.* Two bands up to one amount would leave the second unreachable. A limit of zero is taken,
+    since §5 wants every amount to be zero or more.
+  - *A save that changes nothing leaves no trace of a change:* the bands' leaves no audit row, as in the module's other
+    records, and the signatories' writes no setting and sends no signal (stated in §4.2 and §8.3). An empty list of
+    signatories is taken as such a save.
+  - *The signatories are compared by the server,* so a page that sends back all six values writes the one that changed.
+    A blank name sent for a name already blank is no change.
+  - *The caller gains `setting.edit` in a copy of their context,* handed to the settings service alone, once the
+    policy's key has passed: ATM's four lines, repeated because no module imports another. The audit reads the actor
+    from the request, so each `settingChanged` row is the caller's. The same person is still refused at the generic
+    settings route, and a case says so.
+  - *The authority's message* is «one register and one policy serve the whole company» for every key it checks.
+    *Rejected:* a message per key, for a sentence no screen shows.
+  - *The audit row is written in the service.* §13.1 lists no audit file for the feature, and it has one audited act.
+  - *Files outside this slice's rows of §13:* `shared/signatories.ts`, which exports the map of each role's two
+    settings. A second copy could part from the one that reads them (§13.1 now says so).
+  - *Tests.* A new unit spec for the service; the bands' and the signatories' schemas in the contracts' spec, where
+    §12.1 had put them in the unit one; and twelve cases in `administration-rfqs.spec.ts`. These hold the seed run twice
+    and after an edit; a failed seed and the reads after it, four together and two racing; the stale version; two saves
+    at once, with the rival held between the check and the write, and with neither held; one value of six, and none;
+    what a paper prints before and after a new name; and a branch's holder, a delegate, `setting.edit` alone and no key,
+    each refused on all three routes.
+  - *Teeth.* The specs were run with each of these rules taken out and seen to fail: the key asked on each route; the
+    default written once and after its index; the other reader's row answered, and another failure let through; the
+    version, checked and inside the write; the silence of a save that changes nothing; the values left out, and those
+    already in force; the signal; the added permission; the caller as the actor; the seed's step; `ux_key` itself; and,
+    in the contracts, each rule of the bands and of the signatories.
+  - *Pins that moved* (RK-17): §12.3's P3.5 rows, each with its slice named in the spec: the module's key, page, router,
+    collection, bundle, topic and route census; the whole-collection uniques and the order of the seed's steps; the
+    scope guards' `master` rows; the organization keys and their message; the seeded bundle; the web keys and rows; and
+    the page registry's report. The re-detail's line numbers into the files that P3.4 changes at the same time are left
+    as P3.3 set them, for the merge of the two to set once.
+  - *Rollback* (RK-30): revert the change. The policy's row stays in `administration_procurement_policies`, which
+    nothing reads after the revert, and an edited policy is found as it was when the slice is back. The signatories stay
+    as settings, on the generic settings page. The next start takes the key off the ready-made role.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

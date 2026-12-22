@@ -193,13 +193,19 @@ Each item says what the design planned, what the code shows, what P3 does, and w
    narrow to that branch: HR's attendance days, attendance decisions and applicants, and ATM's register
    (`downloadBlob`'s callers; each builds its scope with `scopeSelector`, `apps/api/src/shared/types/index.ts:219-230`).
    P3.0's CHANGELOG bullet tells their users. *Rejected:* sending the header for this module alone, which leaves four
-   files that disagree with the screen they come from.
+   files that disagree with the screen they come from. **Built in P3.0** (2026-12-22), which moved this item's pins:
+   `fetchBlob` (`:763-766`) and `getText` (`:676-679`) share one private GET, `getRaw` (`:646-673`), and `postBinary`'s
+   two are now `:790` and `:797-814`. Two of the module's comments said that `fetchBlob` reads no error body; §13.2
+   lists their correction.
 8. **The CSV helpers move to shared code first.** Design §11.7 has the module copy `guardCsvFormula` and import
    `csvEscape` past the audit barrel, unless a prerequisite writes them once. The guard has one definition, in ATM
    (`apps/api/src/modules/atm/register/register-export.ts:50-55`), and HR already imports it from there
    (`apps/api/src/modules/hr/attendance/day-records/attendance-report.ts:35`). P3.0 moves both functions to
    `apps/api/src/shared/utils/csv.ts`; ATM's file and `apps/api/src/platform/audit/audit.export.ts` re-export them, so
-   no other import changes. *Rejected:* a module copy, a second place to fix a security rule.
+   no other import changes. *Rejected:* a module copy, a second place to fix a security rule. **Built in P3.0**
+   (2026-12-22): the guard is `csv.ts:9-14` and the escaping `:17-20`. Nothing else moved: HR's applicants export keeps
+   its private escaping (`apps/api/src/modules/hr/recruitment/applicants/applicant.service.ts:84`), and two of HR's
+   exports pass no guard, which design §22's P3.0 entry reports.
 9. **A registry for OD-28.3.** Design §3.6's registry table has no row for "does a live RFQ cite this PR?", although
    OD-28.3 asks it and `purchase-requests` may not import `rfqs`. P3 adds the row: `purchase-requests` owns the
    registry, `rfqs` registers (§7.8), in the shape of the item lock (`catalog/items/item-unit-lock.ts:22`). The graph
@@ -250,12 +256,15 @@ Each item says what the design planned, what the code shows, what P3 does, and w
     does to display it (`procurement/purchase-requests/purchase-request-files.ts:363-406`). Both ask the authorizer in
     the caller's name; an authorizer slower than 200 ms denies (`apps/api/src/platform/files/file-authorizers.ts:66`),
     and P2 answers any error as "not available". In P3 that state decides an award, which stores it for good. P3.0 adds
-    `fileService.statesOf(ids)`, a sibling of `uploadedAtOf` (`apps/api/src/platform/files/file.service.ts:404-411`):
+    `fileService.statesOf(ids)`, a sibling of `uploadedAtOf` (`apps/api/src/platform/files/file.service.ts:409-416`):
     per file its entity, category, `isLatest`, `status` and `scanStatus`, and the four facts a link stores beside the
     id, `originalName`, `mime`, `size` and `uploadedAt`, but nothing that opens its content; an id with no live row is
     missing from the answer, so its file is unavailable. The module calls it wherever P3 judges, links or shows a file
     of an RFQ, after authorizing the caller on the RFQ. A lookup that fails fails the request; it never drops an offer.
-    *Rejected:* P2's shape, which would turn a slow moment into a wrong award.
+    *Rejected:* P2's shape, which would turn a slow moment into a wrong award. **Built in P3.0** (2026-12-22,
+    `file.service.ts:428-430`): an archived file and a replaced version are in the answer, as their `status` and
+    `isLatest` say, and only a deleted or unknown id is missing. An id that is not an ObjectId throws, as in
+    `uploadedAtOf`.
 
 **C. Pins that moved, with no effect on the plan.** The design's counts of navigation rows, declared settings, dynamic
 audit sites and notice routes have grown; §12.3 gives today's. The partial-unique precedent of design §2.5 is now at
@@ -420,7 +429,7 @@ The order is the purchase requests' (`procurement/purchase-requests/purchase-req
 | **Edit** | V | `writeConditions` = draft. At most 20 suppliers, none twice, each active. Audit `update` with the changed fields, none if nothing changed. |
 | **Issue** (RF2) | T | The draft is complete (§4.4) and its sources and suppliers are read again. `ensureCounter` runs before the transaction and lifts the counter row to its floor; `nextNumber` is the transaction's first write; then the RFQ, filtered on `{ _id, status: 'draft', __v }`, gets its number, `businessDate`, `issuedAt`, `issuedByUserId`, fresh snapshots and the signatories. Audit `statusChange` with `number`. Event `.issued`. |
 | **Close bidding** (RF3) | C | Refused before `responseDueAt`. Stamps `biddingClosedAt` and its person. Audit `statusChange`. Notice (§11). |
-| **Upload a quotation's file** | — | Judged before a byte is stored. Filed under the RFQ in the quotations category. No module audit row: Files writes its own `create` (`apps/api/src/platform/files/file.service.ts:227-241`), and the recording audits the link. If bidding closes meanwhile, the file stays unrecorded (§4.3). |
+| **Upload a quotation's file** | — | Judged before a byte is stored. Filed under the RFQ in the quotations category. No module audit row: Files writes its own `create` (`apps/api/src/platform/files/file.service.ts:232-246`), and the recording audits the link. If bidding closes meanwhile, the file stays unrecorded (§4.3). |
 | **Record a quotation** (Q1) | T | The rules of §4.4, the file's check (§4.3), then the touch-write on `status: 'issued'`, then the insert. A unique index's refusal becomes 409 outside the transaction, as ATM's plan does. Audit `create` on the quotation. |
 | **Edit a quotation** | T | The touch-write on `issued`, then the quotation filtered on `{ status: 'received', __v }`. Audit `update`. |
 | **Replace a quotation's file** | T | The new version is stored first. Then the touch-write, filtered on the exact status the check read, so a close that lands between them makes a healthy file's replace miss, answered `frozen`; then the link, filtered on `{ status: 'received', __v }`, which keeps the file the check judged. If either misses, the version stays as history and the next replace starts from the group's latest (design §11.4). Audit `update`, field `quotationFile`. |
@@ -447,7 +456,7 @@ The order is the purchase requests' (`procurement/purchase-requests/purchase-req
   (OD-76 A). Then `quotationFile` takes its name, type, size and upload time from that same answer, never from the body.
 - **A file that goes bad later**, found `blocked`, or archived or deleted through Files, makes its quotation not valid,
   unless the RFQ is already awarded (Terms, §7.6). A blocked file is replaced (§4.2). Files refuses to replace an
-  archived one (`apps/api/src/platform/files/file.service.ts:264-266`): it is restored there, or the quotation is
+  archived one (`apps/api/src/platform/files/file.service.ts:269-271`): it is restored there, or the quotation is
   withdrawn and, while the RFQ is `issued`, recorded again.
 - **Bytes** go out through `readEntityOwnedBuffer`, which keeps the scan gate and needs no platform file key, as the
   purchase requests' do (`procurement/purchase-requests/purchase-request.controller.ts:211-224`).
@@ -834,14 +843,14 @@ of three roles, a title and a name, at organization scope.
 ### 8.4 The comparison export
 
 `GET /rfqs/:id/comparison/export`, in the shape of ATM's register export
-(`apps/api/src/modules/atm/register/register-export.ts:26, 50-55, 116-155`) without its cursor (§1.4 item 10):
+(`apps/api/src/modules/atm/register/register-export.ts:27, 79, 108-147`) without its cursor (§1.4 item 10):
 
 - The RFQ is loaded under `scopeSelector(ctx, 'administrationRfq.export')`; a `HEAD` request answers headers and writes
   nothing.
 - One row per offer: the RFQ line, the supplier, quantities, unit price, line total, its quotation's adjustment, lead
   time, validity, and the comparison's flags. Amounts are two-decimal strings. A byte-order mark opens the file, so
   Excel reads the Arabic. Every cell passes the shared `guardCsvFormula`, then `csvEscape` (§1.4 item 8).
-- One audit row on `administration/rfq/export` (design §9.2; ATM's, `:145-153`): verb `export`, with `rowCount`,
+- One audit row on `administration/rfq/export` (design §9.2; ATM's, `:137-145`): verb `export`, with `rowCount`,
   `completed` and the RFQ's id and number in `filter`. It counts toward the security signal for repeated exports, as
   every export does (`apps/api/src/platform/audit/audit.signals.ts:129-142`).
 - `stream-rows.spec.ts` does not list it, since it uses no cursor.
@@ -1012,6 +1021,7 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `rfq-form.spec.ts`, `quotation-form.spec.ts` (web) | new | P3.W1; P3.W2 | Queue lines to RFQ lines (§9.4): one item with the same notes joined, onto a draft's own line too, and with different notes kept apart. The signed adjustment from each direction; the difference shown and never filled in |
 | `purchase-request-lifecycle.spec.ts` | changed | P3.1 | `sourceableQty` on a line partly cut and partly ordered |
 | `shared/utils/csv.spec.ts`; `platform/files/file.states.spec.ts` | new | P3.0 | The formula guard and the escaping in their new home, the exports' own specs unchanged; `statesOf`'s fields, the four link facts among them, and a missing or deleted id left out |
+| `files.spec.ts` | changed | P3.0 | `statesOf` on a real database, after a real upload, archive, replace and delete (added while building, 2026-12-22) |
 | `api-client.spec.ts` (web) | changed | P3.0 | `fetchBlob` and `getText` send the branch header and surface the envelope's code; the bytes are unchanged |
 
 ### 12.2 Integration
@@ -1131,6 +1141,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | File | Is | Slice | Purpose |
 |---|---|---|---|
 | `apps/web/src/shared/lib/api-client.ts` | changed | P3.0 | PC-5 |
+| `components/SupplierDocuments.tsx`, `components/PurchaseRequestAttachments.tsx` | changed | P3.0 | one comment each, which said that `fetchBlob` reads no error body (added while building, 2026-12-22) |
 | `apps/web/src/shared/lib/errors.ts`, `lib/refusals.ts` | changed | with each act | the refusals' words, `en` and `ar` |
 | `apps/web/src/platform/realtime/invalidation-registry.ts` | changed | P3.2, P3.4, P3.5 | the topics' keys |
 | `api/administration-keys.ts` | changed | P3.2, P3.5 | `rfqs`, `procurementPolicy` |

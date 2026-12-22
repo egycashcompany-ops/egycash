@@ -635,24 +635,46 @@ export const patchWithMeta = <T, M>(path: string, body: unknown): Promise<DataWi
 export const put = <T>(path: string, body: unknown): Promise<T> =>
   api<T>(path, { method: 'PUT', body: JSON.stringify(body) });
 
+/**
+ * GET an answer that is not the JSON envelope (a document's HTML, a file's bytes), narrowed to the
+ * switcher's branch like every other request, with the same one-shot silent-refresh retry as `api`.
+ *
+ * A refusal still speaks the envelope, so it is thrown as `api` throws one: under the server's own
+ * code (`FILE_SCAN_PENDING`, `NOT_FOUND`), which `errors.ts` words. What is not the envelope (a
+ * gateway's page) names no code, so it is thrown under the caller's `failedCode`.
+ */
+const getRaw = async (
+  path: string,
+  failedCode: string,
+  failedMessage: string,
+): Promise<Response> => {
+  const request = (): RequestInit => {
+    const headers = new Headers();
+    if (accessToken !== null) headers.set('Authorization', `Bearer ${accessToken}`);
+    if (activeBranch !== null) headers.set('X-Active-Branch', activeBranch);
+    return { headers, credentials: 'include' };
+  };
+  let response = await send(`${BASE_URL}${path}`, request());
+  if (response.status === 401 && (await tryRefresh())) {
+    response = await send(`${BASE_URL}${path}`, request());
+  }
+  if (response.ok) return response;
+  const body = await readEnvelope<ApiEnvelope<unknown>>(response, 'GET').catch(() => null);
+  if (body === null || body.success) {
+    throw new ApiError(failedCode, failedMessage, response.status);
+  }
+  throw new ApiError(
+    body.error.code,
+    body.error.message,
+    response.status,
+    body.error.details,
+    body.error.requestId,
+  );
+};
+
 /** Fetch a raw text response (endpoints outside the JSON envelope, e.g. document HTML). */
 export const getText = async (path: string): Promise<string> => {
-  const authHeaders = (): Headers => {
-    const h = new Headers();
-    if (accessToken !== null) h.set('Authorization', `Bearer ${accessToken}`);
-    return h;
-  };
-  let response = await send(`${BASE_URL}${path}`, {
-    headers: authHeaders(),
-    credentials: 'include',
-  });
-  if (response.status === 401 && (await tryRefresh())) {
-    response = await send(`${BASE_URL}${path}`, {
-      headers: authHeaders(),
-      credentials: 'include',
-    });
-  }
-  if (!response.ok) throw new ApiError('FETCH_FAILED', 'text fetch failed', response.status);
+  const response = await getRaw(path, 'FETCH_FAILED', 'text fetch failed');
   return readAnswer(() => response.text(), 'GET');
 };
 
@@ -731,30 +753,15 @@ export const saveBlob = (blob: Blob, filename: string): void => {
 };
 
 /**
- * GET a binary response and hand back the bytes, with the same one-shot silent-refresh retry as
- * `api`. What the caller does with them is the caller's business — save, render, embed.
+ * GET a binary response and hand back the bytes; a refusal is thrown under its own code (`getRaw`).
+ * What the caller does with the bytes is the caller's business — save, render, embed.
  *
  * Separate from `downloadBlob` because a private image is NOT a download: it has to reach an
  * `<img>`, and an `<img src>` cannot carry the bearer token this request needs. Fetching the bytes
  * here and handing the caller an object URL is what lets an authorized image render at all.
  */
 export const fetchBlob = async (path: string): Promise<Blob> => {
-  const authHeaders = (): Headers => {
-    const h = new Headers();
-    if (accessToken !== null) h.set('Authorization', `Bearer ${accessToken}`);
-    return h;
-  };
-  let response = await send(`${BASE_URL}${path}`, {
-    headers: authHeaders(),
-    credentials: 'include',
-  });
-  if (response.status === 401 && (await tryRefresh())) {
-    response = await send(`${BASE_URL}${path}`, {
-      headers: authHeaders(),
-      credentials: 'include',
-    });
-  }
-  if (!response.ok) throw new ApiError('EXPORT_FAILED', 'export failed', response.status);
+  const response = await getRaw(path, 'EXPORT_FAILED', 'export failed');
   return readAnswer(() => response.blob(), 'GET');
 };
 

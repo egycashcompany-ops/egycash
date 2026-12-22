@@ -4534,6 +4534,45 @@ Repository-wide findings outside this module are listed for the owner in
   - *Pins that moved.* §16.12's two new rows move every later line of this file by two, and this entry moves what
     follows it. The pins that other documents hold into those lines are left as they are, for the next change of each
     file.
+- **P3.0 built** (2026-12-22). P3's first code pull request ships as the §3 row of
+  [administration-module-phase-3.md](administration-module-phase-3.md) says, with no code of this module but two
+  comments: PC-5 (its §1.4 item 7), the CSV helpers in shared code (item 8) and Files' read of files' states by id
+  (item 18). Where the code had to choose what the re-detail leaves open:
+  - *One request for both.* `fetchBlob` and `getText` were the same request written twice, so both now go through one
+    private GET, `getRaw` (`apps/web/src/shared/lib/api-client.ts:646-673`). It adds the header and throws the
+    envelope's code, message, details and request id, as `api` does; it keeps the one silent refresh on any 401. An
+    answer that is no envelope keeps `EXPORT_FAILED` or `FETCH_FAILED`. For the offline notice, a refusal in the
+    envelope counts as the server answering, and a gateway's page does not, as for every other request.
+  - *Every caller was read.* None matches on the two old codes. The previews and thumbnails branch on the HTTP status
+    alone (404, 403, 422), which does not change, or show their own words whatever the error. The ATM register and the
+    audit log word a refusal by its code, so they now say it in the reader's language. Four attendance screens and
+    Security's print of the licence relatives' paper show the error's message as it comes: they said "export failed" or
+    "text fetch failed", and now show the server's sentence, in English still. No other module's code is changed.
+  - *What narrows.* The four exports the re-detail names, and no other: the audit log's export has no branch in its
+    scope. A file or a photo of a record is read under the same key as the record, whose own read already sent the
+    header, so previews and prints of a record on screen behave as before. One case differs: with a branch chosen, the
+    photo of somebody who has since moved to another branch gives way to their initials on an old attendance row, as
+    their file is already refused there.
+  - *`statesOf` tells, and does not judge.* An archived file and a replaced version are in the answer, as `status` and
+    `isLatest` say; a deleted or unknown id is missing; a failed lookup throws. It asks no authorizer, and its doc
+    comment says that the caller must have authorized on its own record. Its fields are read by name, so neither the
+    checksum nor the stored name leaves with them. `files.spec.ts`, not on the re-detail's §12 list, gains one case
+    that reads it on a real database; §12.1 now lists it.
+  - *Two comments of this module corrected.* `SupplierDocuments.tsx` and `PurchaseRequestAttachments.tsx` said that
+    `fetchBlob` reads no error body, which this change makes false. Only the comments change: both screens go by the
+    422 and read the record again, which tells a pending scan from a blocked file. The re-detail's §13.2 now lists them.
+  - *Found, and left to its owners.* Two of HR's exports write what people type without the formula guard, so a name or
+    a reason that starts with `=` runs as a formula where the file is opened: the applicants
+    (`apps/api/src/modules/hr/recruitment/applicants/applicant.service.ts:84, 1363`) and the attendance decisions
+    (`apps/api/src/modules/hr/attendance/decisions/decision-export.ts:77`). P3.0 moves the guard and changes no file, so
+    they are as they were; the shared guard is one call away for each.
+  - *Teeth.* Each new case that pins a change was run with that change reverted on its own and seen to fail, then the
+    change restored. The cases that pin what stays (the bytes and the text unchanged, a 204 as an empty file, no
+    authorizer asked) have no change to revert.
+  - *Pins that moved.* The re-detail's pins into `api-client.ts`, `file.service.ts` and `register-export.ts` are re-read
+    on this slice. Those that other documents hold into these files and into `audit.export.ts` are left as they are, for
+    the next change of each, as is this entry's shift of the lines below it.
+  - *Rollback* (RK-30): revert the change. The four exports ignore the switcher again; nothing is stored or migrated.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -11,6 +11,33 @@ its entry here in the same PR.
 
 ### Changed
 
+- **Downloads follow the branch switcher, and a refused one says why** (P3.0, the shared code
+  Administrative Affairs' Phase 3 needs, with none of that module's own;
+  [administration-module-phase-3.md §1.4](docs/12-planning/administration-module-phase-3.md), items
+  7, 8 and 18).
+  - **Four exports now hold the branch chosen in «المعروض الآن»**, as the list beside each already
+    did. They ignored the switcher and wrote every branch the reader's permission covers:
+    - HR, attendance days: «الحضور اليومي», an employee's month and the attendance tab of an
+      employee's file;
+    - HR, attendance decisions: «سجل التغييرات» in «تسويات الحضور»;
+    - HR, applicants: «المتقدِّمون»;
+    - ATM, the register: «سجل الماكينات».
+
+    Only somebody whose permission covers more than the branch they have chosen sees a shorter file.
+    With «الشركة كلها» or «كل فروعي» chosen, each file is what it was. The audit log's export is not
+    kept by branch and does not change.
+  - **A refused download or preview carries the server's own code and message** (`fetchBlob`,
+    `downloadBlob` and `getText` in `api-client.ts`), where every refusal was «export failed» or
+    «text fetch failed». The ATM register and the audit log say it in the reader's language; the
+    attendance exports show the server's sentence. An answer that is not the API's keeps the old
+    codes, and the HTTP status that image previews go by is unchanged.
+  - **For developers.** `csvEscape` and `guardCsvFormula` now live in
+    `apps/api/src/shared/utils/csv.ts`; the audit export and the ATM register's export re-export
+    them, and no file they write changes. New `fileService.statesOf(ids)`: the state and link
+    facts of files a module holds by id, read without the caller's file permissions. Nothing calls
+    it before P3.4.
+  - Rollback (RK-30): revert the change. The four exports ignore the switcher again; nothing is
+    stored.
 - **HR: a status officers' group offers only what the chosen branches have** (owner, 2026-12-21).
   «كل حاجه تكون موجوده للفرع المختار بس ولو حطيت اكتر من فرع تظهر اللي موجوده فالافرع دي بس». In
   «مسؤولو المواقف», once branches are chosen, «الإدارات» and «الأقسام» offer only those branches'

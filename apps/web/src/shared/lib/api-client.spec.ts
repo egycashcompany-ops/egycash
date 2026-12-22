@@ -758,6 +758,121 @@ describe('renewals take turns across tabs', () => {
   });
 });
 
+// PC-5 (administration-module-phase-3.md §1.4 item 7): a document's HTML and a file's bytes come
+// outside the JSON envelope, and their request and refusals follow the same rules as every other.
+describe('a text and a file, fetched outside the envelope', () => {
+  let mod: ApiClient;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    mod = await import('./api-client');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const READS = [
+    { name: 'getText', read: (path: string) => mod.getText(path), failed: 'FETCH_FAILED' },
+    { name: 'fetchBlob', read: (path: string) => mod.fetchBlob(path), failed: 'EXPORT_FAILED' },
+  ] as const;
+
+  const headersSeen = (answer: (headers: Headers) => Response): Headers[] => {
+    const seen: Headers[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/auth/refresh')) return okData({ accessToken: 'fresh' });
+      const headers = new Headers(init?.headers);
+      seen.push(headers);
+      return answer(headers);
+    });
+    return seen;
+  };
+
+  it.each(READS)('$name sends the switcher’s branch, and none when none is chosen', async (r) => {
+    const seen = headersSeen(() => new Response('x', { status: 200 }));
+    mod.setAccessToken('token-1');
+    await r.read('/things/1');
+    mod.setActiveBranch('branch-1');
+    await r.read('/things/1');
+
+    expect(seen.map((h) => h.get('X-Active-Branch'))).toEqual([null, 'branch-1']);
+    expect(seen.map((h) => h.get('Authorization'))).toEqual(['Bearer token-1', 'Bearer token-1']);
+  });
+
+  it.each(READS)('$name repeats both headers on the retry after a silent refresh', async (r) => {
+    const seen = headersSeen((headers) =>
+      headers.get('Authorization') === 'Bearer fresh'
+        ? new Response('x', { status: 200 })
+        : errData(401, 'AUTH_TOKEN_EXPIRED', 'expired'),
+    );
+    mod.setAccessToken('stale');
+    mod.setActiveBranch('branch-1');
+    await r.read('/things/1');
+
+    expect(seen.map((h) => h.get('Authorization'))).toEqual(['Bearer stale', 'Bearer fresh']);
+    expect(seen.map((h) => h.get('X-Active-Branch'))).toEqual(['branch-1', 'branch-1']);
+  });
+
+  it.each(READS)('$name throws the refusal the api gave, whole', async (r) => {
+    const details = [{ field: 'query.to', code: 'too_big', message: 'at most 92 days' }];
+    vi.stubGlobal('fetch', async () =>
+      envelope(400, {
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Invalid', details, requestId: 'req-1' },
+      }),
+    );
+    const error = await r.read('/things/1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(mod.ApiError);
+    expect(error).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      message: 'Invalid',
+      status: 400,
+      details,
+      requestId: 'req-1',
+    });
+  });
+
+  it.each(READS)('$name keeps $failed for an answer that is not the envelope', async (r) => {
+    const failure = { code: r.failed, status: 502 };
+    vi.stubGlobal('fetch', async () => new Response('<h1>Bad Gateway</h1>', { status: 502 }));
+    await expect(r.read('/things/1')).rejects.toMatchObject(failure);
+    vi.stubGlobal('fetch', async () => envelope(502, { status: 'error', code: 502 }));
+    await expect(r.read('/things/1')).rejects.toMatchObject(failure);
+  });
+
+  it('a file the scanner holds or blocked is worded, where it read «export failed»', async () => {
+    const { errorMessage } = await import('./errors');
+    const said = async (code: string): Promise<string> => {
+      vi.stubGlobal('fetch', async () => errData(422, code, 'the api’s own English'));
+      const error = await mod.fetchBlob('/files/1').catch((e: unknown) => e);
+      // The status is what the previews that ask again read, and it does not move.
+      expect(error).toMatchObject({ code, status: 422 });
+      return errorMessage(error, 'ar');
+    };
+    expect(await said('FILE_SCAN_PENDING')).toContain('قيد فحص الفيروسات');
+    expect(await said('FILE_BLOCKED')).toContain('حظر فاحص الفيروسات');
+  });
+
+  it('hands back the bytes and the text unchanged', async () => {
+    const bytes = new Uint8Array([0xff, 0xd8, 0x00, 0x0a, 0x0d, 0xc3, 0x28]);
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response(bytes, { status: 200, headers: { 'Content-Type': 'image/jpeg' } }),
+    );
+    const blob = await mod.fetchBlob('/files/1');
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes);
+    expect(blob.type).toBe('image/jpeg');
+
+    vi.stubGlobal('fetch', async () => new Response('<p>عقد عمل</p>', { status: 200 }));
+    expect(await mod.getText('/documents/1/html')).toBe('<p>عقد عمل</p>');
+  });
+
+  it('a 204 is an empty file, not a failure', async () => {
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 204 }));
+    expect((await mod.fetchBlob('/previews/1')).size).toBe(0);
+  });
+});
+
 // Offline-mode design §3.8: the api client tells connectivity whether each request reached the
 // server, through a handler main.tsx registers (it imports no store). An answer read is `reached`,
 // an error code included; no answer — a dropped connection, a gateway's HTML page — is not.
@@ -816,6 +931,16 @@ describe('request outcomes are reported', () => {
     vi.stubGlobal('fetch', async () => errData(422, 'BUSINESS_RULE', 'no'));
     await expect(mod.postBinary('/labels/sheet', {})).rejects.toBeInstanceOf(mod.ApiError);
     expect(outcomes).toEqual([true]);
+  });
+
+  it('a text or a file refused in the envelope is the api speaking; a gateway’s page is not', async () => {
+    vi.stubGlobal('fetch', async () => errData(422, 'FILE_BLOCKED', 'no'));
+    await expect(mod.getText('/documents/1/html')).rejects.toBeInstanceOf(mod.ApiError);
+    await expect(mod.fetchBlob('/files/1')).rejects.toBeInstanceOf(mod.ApiError);
+    vi.stubGlobal('fetch', async () => new Response('<html>504</html>', { status: 504 }));
+    await expect(mod.getText('/documents/1/html')).rejects.toBeInstanceOf(mod.ApiError);
+    await expect(mod.fetchBlob('/files/1')).rejects.toBeInstanceOf(mod.ApiError);
+    expect(outcomes).toEqual([true, true, false, false]);
   });
 
   it("a gateway's HTML page is not reached", async () => {

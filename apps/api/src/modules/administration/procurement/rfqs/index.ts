@@ -11,3 +11,5 @@ export {
   ensureSignedPapersCategory,
   rfqFileAuthorizer,
 } from './rfq-files';
+// The daily sweep the manifest schedules (P3 plan §11, P3.8).
+export { rfqSweeps } from './rfq-sweeps';

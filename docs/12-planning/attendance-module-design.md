@@ -846,11 +846,12 @@ hold it, and the platform would then refuse to register that very phone anew.
 **The scan log says where a phone punch was made** (owner, 2026-12-23: «لو الموظف بصم من الموبايل ..
 اظهرلى بردو لوكيشن البصمة»). Every scan of `AttendanceEmployeeDayDto.punches` carries a `place`:
 the area the punch was accepted in, by name (a removed area's included), and the point with its
-accuracy; null for every other source. The daily board's pop-up, the employee's attendance page and
-«حضوري» print the area beside «الموبايل», and «عرض على الخريطة» opens the point on the
-refused-attempt dialog's map. Reach is the scan log's own: `attendance.view` in its scope, and the
-employee's own days. The areas are drawn around the point only for a holder of
-`attendanceArea.view`; the area's name needs no key.
+accuracy; null for every other source. The daily board's pop-up, the employee's attendance page, the
+attendance tab of their file and «حضوري» print the area beside «الموبايل», and «عرض على الخريطة»
+opens the point on the refused-attempt dialog's map. Reach is the scan log's own: `attendance.view`
+in its scope, and the employee's own days. The areas are drawn around the point only for a holder of
+`attendanceArea.view`, as they stand today: one moved since the punch is drawn where it is now. The
+area's name needs no key.
 
 **HR's three screens**, each a page of its own with its own keys (two-segment, D-PR-01), a row in
 the HR sidebar under «الحضور والإجازات», and a server route that checks the same key its web route

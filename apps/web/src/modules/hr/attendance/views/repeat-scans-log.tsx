@@ -87,7 +87,7 @@ export const RepeatScansLog = ({ days, locale }: { days: EmployeeDay[]; locale: 
                         <ScanOrigin scan={s} />
                       </td>
                       <td className="py-1.5 text-end">
-                        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', SOFT[ROLE_TONE[s.role]])}>{t(`attendanceView.role.${s.role}`)}</span>
+                        <span className={cn('whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold', SOFT[ROLE_TONE[s.role]])}>{t(`attendanceView.role.${s.role}`)}</span>
                       </td>
                     </tr>
                   ))}

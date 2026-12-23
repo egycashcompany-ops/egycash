@@ -10,9 +10,9 @@ import {
   useAttendanceEmployeeSummary,
   useWorkingTimesInForce,
 } from '../api/attendance-queries';
-import { cairoToday, datesBetween, toEmployeeDay, type PlacedScan } from '../view-model';
+import { cairoToday, datesBetween, toEmployeeDay } from '../view-model';
 import { EmployeeQuickView, type SheetRow } from '../views';
-import { PunchPlaceDialog } from '../mobile/components/PunchPlaceDialog';
+import { PunchPlaceDialog, type OpenedPunch } from '../mobile/components/PunchPlaceDialog';
 import { addDays, rangeLabel } from './period';
 import { useEmployeePhotoUrl } from '../../employee-management/employees/api/employee-photo';
 
@@ -38,7 +38,7 @@ export const EmployeeQuickPanel = ({
   const t = useT();
   const locale = useAppSelector((state): Locale => state.locale.locale);
   const [period, setPeriod] = useState<QuickPeriod>('7');
-  const [placed, setPlaced] = useState<PlacedScan | null>(null);
+  const [placed, setPlaced] = useState<OpenedPunch | null>(null);
   const row = rows[index];
   const from = addDays(date, -(Number(period) - 1));
   const params = useMemo(() => ({ from, to: date, employeeId: row?.id ?? '' }), [from, date, row?.id]);
@@ -56,7 +56,12 @@ export const EmployeeQuickPanel = ({
       : datesBetween(from, date)
           .reverse()
           .map((d) =>
-            toEmployeeDay(d, byDate.get(d) ?? null, { today, label: t, locale, onShowPlace: setPlaced }),
+            toEmployeeDay(d, byDate.get(d) ?? null, {
+              today,
+              label: t,
+              locale,
+              onShowPlace: (scan) => setPlaced({ scan, name: row.name }),
+            }),
           );
   const s = summary.data;
 
@@ -102,7 +107,7 @@ export const EmployeeQuickPanel = ({
         onOpenProfile={() => onOpenProfile(row.id)}
         onClose={onClose}
       />
-      {placed !== null && <PunchPlaceDialog scan={placed} onClose={() => setPlaced(null)} />}
+      {placed !== null && <PunchPlaceDialog punch={placed} onClose={() => setPlaced(null)} />}
     </>
   );
 };

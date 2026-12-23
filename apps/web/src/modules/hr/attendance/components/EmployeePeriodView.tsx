@@ -41,8 +41,8 @@ import {
   type PeriodKey,
   type PeriodRange,
 } from './period';
-import { cairoToday, datesBetween, toEmployeeDay, type PlacedScan } from '../view-model';
-import { PunchPlaceDialog } from '../mobile/components/PunchPlaceDialog';
+import { cairoToday, datesBetween, toEmployeeDay } from '../view-model';
+import { PunchPlaceDialog, type OpenedPunch } from '../mobile/components/PunchPlaceDialog';
 import {
   EmployeeAttendanceView,
   Segmented,
@@ -169,7 +169,7 @@ export const EmployeePeriodView = ({
    */
   const [picked, setPicked] = useState<string | null>(null);
   /** The phone scan whose place is open on the map. */
-  const [placed, setPlaced] = useState<PlacedScan | null>(null);
+  const [placed, setPlaced] = useState<OpenedPunch | null>(null);
   const { sort, onSort } = useDaySort();
   const workingTimes = useWorkingTimesInForce();
 
@@ -349,7 +349,7 @@ export const EmployeePeriodView = ({
       today,
       label: t,
       locale,
-      onShowPlace: setPlaced,
+      onShowPlace: (scan) => setPlaced({ scan, name: header.name }),
       ...(action === undefined ? {} : { action }),
     });
   });
@@ -431,7 +431,7 @@ export const EmployeePeriodView = ({
           }}
         />
       )}
-      {placed !== null && <PunchPlaceDialog scan={placed} onClose={() => setPlaced(null)} />}
+      {placed !== null && <PunchPlaceDialog punch={placed} onClose={() => setPlaced(null)} />}
     </>
   );
 };

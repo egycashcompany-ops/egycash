@@ -19,6 +19,13 @@ import {
 } from './AttemptDetailDialog';
 import { PhoneCoordinates, PhonePositionMap } from './PhonePosition';
 
+/** The punch a page opened, with its person's name as the page had it when it was pressed. */
+export interface OpenedPunch {
+  scan: PlacedScan;
+  /** Empty for a login with no employee file. */
+  name: string;
+}
+
 /** Everything the dialog shows, without the dialog — so a render outside a browser can read it. */
 export const PunchPlace = ({ scan }: { scan: PlacedScan }): JSX.Element => {
   const t = useT();
@@ -57,10 +64,10 @@ export const PunchPlace = ({ scan }: { scan: PlacedScan }): JSX.Element => {
 };
 
 export const PunchPlaceDialog = ({
-  scan,
+  punch: { scan, name },
   onClose,
 }: {
-  scan: PlacedScan;
+  punch: OpenedPunch;
   onClose: () => void;
 }): JSX.Element => {
   const t = useT();
@@ -73,7 +80,9 @@ export const PunchPlaceDialog = ({
       title={
         scan.direction === 'out' ? t('attendance.place.titleOut') : t('attendance.place.titleIn')
       }
-      description={`${attemptClock(scan.at, locale)} · ${attemptDay(scan.at, locale)}`}
+      description={[name, attemptClock(scan.at, locale), attemptDay(scan.at, locale)]
+        .filter((part) => part !== '')
+        .join(' · ')}
       footer={
         <Button variant="secondary" onClick={onClose}>
           {t('common.close')}

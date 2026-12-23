@@ -209,7 +209,7 @@ export const DayTimelineList = ({
                         <li
                           key={`${sc.time}-${i}`}
                           title={`${tt('attendanceView.device')}: ${sc.device ?? tt(`attendanceView.source.${sc.source}`)} · ${tt('attendanceView.branch')}: ${sc.branch ?? '—'}`}
-                          className={cn('inline-flex items-center gap-2 rounded-lg bg-[var(--att-sheet-2)] px-2.5 py-1.5 text-[12px]', sc.role === 'repeat' && 'opacity-70')}
+                          className={cn('inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-lg bg-[var(--att-sheet-2)] px-2.5 py-1.5 text-[12px]', sc.role === 'repeat' && 'opacity-70')}
                         >
                           <span className={cn('font-semibold', FIG, INK)}>
                             {sc.time}

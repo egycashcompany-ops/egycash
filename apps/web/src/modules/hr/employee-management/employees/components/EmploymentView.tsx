@@ -6,11 +6,17 @@
 // last six characters of an id, shown to a person as their job. A unit the server could not
 // resolve is a dash, which is at least honest. Manager names still resolve through `UserName`.
 import { type ReactNode } from 'react';
-import { type EmployeePlacementDto, type EmploymentDetailsDto, type Locale } from '@ecms/contracts';
+import {
+  type EmployeePlacementDto,
+  type EmployeeReportingDto,
+  type EmploymentDetailsDto,
+  type Locale,
+} from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
 import { formatDate, formatMoney, localized } from '../../../../../shared/lib/format';
 import { UserName } from '../../../recruitment/job-offers/components/UserName';
+import { DirectManager } from './DirectManager';
 
 const Row = ({ label, children }: { label: string; children: ReactNode }): JSX.Element => (
   <div>
@@ -22,11 +28,14 @@ const Row = ({ label, children }: { label: string; children: ReactNode }): JSX.E
 export const EmploymentView = ({
   employment,
   placement,
+  reporting,
   compensationVisible = true,
 }: {
   employment: EmploymentDetailsDto;
   /** The same placement, resolved to names by the server. */
   placement: EmployeePlacementDto;
+  /** Who they answer to; null where it is not worked out — then the manager on the file, if any. */
+  reporting: EmployeeReportingDto | null;
   /** false → salary/allowances were redacted server-side (no employee.viewCompensation). */
   compensationVisible?: boolean;
 }): JSX.Element => {
@@ -49,7 +58,15 @@ export const EmploymentView = ({
             nameOf(placement.operatingBranch)
           )}
         </Row>
-        <Row label={t('offers.form.manager')}>{employment.managerId === null ? '—' : <UserName id={employment.managerId} />}</Row>
+        <Row label={t('offers.form.manager')}>
+          {reporting != null ? (
+            <DirectManager reporting={reporting} />
+          ) : employment.managerId === null ? (
+            '—'
+          ) : (
+            <UserName id={employment.managerId} />
+          )}
+        </Row>
         <Row label={t('offers.form.employmentType')}>{t(`offers.employmentType.${employment.employmentType}`)}</Row>
         <Row label={t('offers.form.salary')}>
           {!compensationVisible

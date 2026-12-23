@@ -97,6 +97,9 @@ export {
   placementEntries,
   judgeReportingLine,
   orgChartReporting,
+  setChartGuard,
+  withLine,
+  type ChartChange,
   type ChartInput,
 } from './org-chart';
 export {

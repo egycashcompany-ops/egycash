@@ -172,10 +172,11 @@ export const requestChanges = (
  * item, its quantity, its notes — then the lines the reader added. A line either side took off stays
  * off, whatever the other had typed on it: sent again by its old id, it would be refused.
  *
- * "The other save" may be this reader's own, stored though its answer never came: then a line they
- * added is on the request under an id the form never learned. `unanswered` holds the new lines such
- * saves sent, and each answers for one stored line that says the same. The line takes that id, or it
- * would be asked for twice.
+ * "The other save" may be this reader's own, stored though its answer never came. `unanswered` holds
+ * the lines such saves sent, and one that says what a stored line says is what that line is compared
+ * with: a value the reader has since put back is a change too. A line they added is stored under an id
+ * the form never learned: each such line answers for one stored line and takes its id, or it would be
+ * asked for twice.
  */
 const mergedLines = (
   opened: readonly RequestLineForm[],
@@ -188,13 +189,18 @@ const mergedLines = (
   const said = (line: RequestLineForm): string => JSON.stringify(sentLine(line));
   const stored = new Set<string>();
   const sentAs = (line: RequestLineForm): RequestLineForm | undefined => {
-    const sent = unanswered.find((one) => !stored.has(one.key) && said(one) === said(line));
+    const sent = unanswered.find(
+      (one) =>
+        (was.has(line.lineId)
+          ? one.lineId === line.lineId
+          : one.lineId === null && !stored.has(one.key)) && said(one) === said(line),
+    );
     if (sent !== undefined) stored.add(sent.key);
     return sent;
   };
   return [
     ...fresh.flatMap((line) => {
-      const before = was.get(line.lineId) ?? sentAs(line);
+      const before = sentAs(line) ?? was.get(line.lineId);
       if (before === undefined) return [line];
       const held = mine.get(before.lineId ?? before.key);
       if (held === undefined) return [];
@@ -211,21 +217,29 @@ const mergedLines = (
  * What a stale save leaves the editor holding: the request as it now is for the next Save to be
  * judged against, and the form with the reader's own changes since `base` laid over it — a box
  * the reader did not touch takes the other save's value, and the lines are merged one by one, so the
- * next Save never undoes it. `unanswered` is the new lines of this reader's unanswered saves.
+ * next Save never undoes it. `unanswered` is the forms this reader's unanswered saves sent: a value
+ * stored as one of them sent it is theirs, so what is typed now is laid over it.
  */
 export const rebaseAfterStale = (
   base: AdministrationPurchaseRequestDetailDto,
   form: RequestForm,
   fresh: AdministrationPurchaseRequestDetailDto,
-  unanswered: readonly RequestLineForm[] = [],
+  unanswered: readonly RequestForm[] = [],
 ): { base: AdministrationPurchaseRequestDetailDto; form: RequestForm } => {
   const opened = requestFormFrom(base);
   const now = requestFormFrom(fresh);
+  const before = { ...opened };
+  for (const field of ['neededBy', 'justification', 'notes'] as const) {
+    if (unanswered.some((sent) => sent[field].trim() === now[field].trim())) {
+      before[field] = now[field];
+    }
+  }
+  const sentLines = unanswered.flatMap((sent) => sent.lines);
   return {
     base: fresh,
     form: {
-      ...carryEdits(opened, form, now),
-      lines: mergedLines(opened.lines, form.lines, now.lines, unanswered),
+      ...carryEdits(before, form, now),
+      lines: mergedLines(opened.lines, form.lines, now.lines, sentLines),
     },
   };
 };

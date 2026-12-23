@@ -351,7 +351,7 @@ describe('a stale save’s rebase', () => {
           DRAFT,
           { ...opened, lines: typed },
           purchaseRequestDetail({ ...DRAFT, version: DRAFT.version + 1, lines: theirs }),
-          unanswered,
+          [{ ...opened, lines: unanswered }],
         ).form.lines.map(({ lineId, qty }) => [lineId, qty.trim()]);
 
       it('takes its new lines for the ones it stored, and never asks for them twice', () => {
@@ -393,14 +393,63 @@ describe('a stale save’s rebase', () => {
         ]);
       });
 
+      it('keeps a value put back since, on a line and in the request’s own fields', () => {
+        const sent = { ...opened, notes: ' عاجل', lines: [{ ...paper, qty: '6' }, pens, mine] };
+        const stored = { ...DRAFT, notes: 'عاجل', lines: [{ ...PAPER, qty: 6 }, PENS, asMine] };
+        const [fresh, typed] = [
+          purchaseRequestDetail(stored),
+          { ...opened, lines: [paper, pens, mine] },
+        ];
+        const next = rebaseAfterStale(DRAFT, typed, fresh, [sent]).form;
+        expect(next.notes).toBe(opened.notes);
+        expect(next.lines.map(({ lineId, qty }) => [lineId, qty])).toEqual([
+          [PAPER.lineId, '10'],
+          [PENS.lineId, '5'],
+          ['c1', '4'],
+        ]);
+        // Changed again in another window since, a value left as it was opened is theirs.
+        const raised = { ...stored, notes: 'لاحقًا', lines: [{ ...PAPER, qty: 7 }, PENS, asMine] };
+        const later = rebaseAfterStale(DRAFT, typed, purchaseRequestDetail(raised), [sent]).form;
+        expect([later.notes, later.lines[0]?.qty]).toEqual(['لاحقًا', '7']);
+      });
+
+      it('never takes a stored line for a new one that says the same as it', () => {
+        const like = { ...paper, key: 'new-1', lineId: null };
+        const all = [PAPER, { ...PAPER, lineId: 'c1' }];
+        expect(after([paper, like], all, [paper, like])).toEqual([
+          [PAPER.lineId, '10'],
+          ['c1', '10'],
+        ]);
+        // The stored one taken off since: it goes, and the new one stays under its own id.
+        expect(after([like], all, [like, paper])).toEqual([['c1', '10']]);
+        // The stored one changed by both, a line like it from another window is not it either.
+        const theirs = [
+          { ...PAPER, qty: 12 },
+          { ...PAPER, lineId: 'c1' },
+        ];
+        expect(after([{ ...paper, qty: '11' }], theirs, [paper])).toEqual([
+          [PAPER.lineId, '11'],
+          ['c1', '10'],
+        ]);
+        // Stored without it, the new one is still to be sent.
+        expect(after([paper, like], [PAPER], [paper, like])).toEqual([
+          [PAPER.lineId, '10'],
+          [null, '10'],
+        ]);
+      });
+
       it('keeps the card of a line it finds stored, and finds it by its id the next time', () => {
         const fresh = purchaseRequestDetail({ ...DRAFT, lines: [asMine] });
         const form = { ...opened, lines: [mine] };
-        const once = rebaseAfterStale(DRAFT, form, fresh, [mine]);
+        const once = rebaseAfterStale(DRAFT, form, fresh, [form]);
         expect(once.form.lines).toMatchObject([{ key: mine.key, lineId: 'c1' }]);
         const raised = { ...fresh, lines: [{ ...asMine, qty: 30 }] };
         const twice = rebaseAfterStale(once.base, once.form, raised).form.lines;
         expect(twice).toMatchObject([{ key: mine.key, lineId: 'c1', qty: '30' }]);
+        // Its own next save, unanswered too, names it by both.
+        const sent = { ...once.form, lines: twice };
+        const again = rebaseAfterStale(once.base, sent, raised, [sent]).form.lines;
+        expect(again).toEqual(twice);
       });
     });
 

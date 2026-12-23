@@ -148,8 +148,8 @@ interface PageState {
   rereading: boolean;
   /** The lines the last Save sent. */
   sent: readonly RequestLineForm[];
-  /** The new lines of saves that no answer came to. */
-  unanswered: readonly RequestLineForm[];
+  /** The forms of saves that no answer came to. */
+  unanswered: readonly RequestForm[];
 }
 /** The page as it opens on the draft, but for what a case starts it from. */
 const pageState = (over: Partial<PageState> = {}): PageState => ({
@@ -607,13 +607,13 @@ describe('a stale save', () => {
       const fresh = { ...THEIRS, lines: [...DRAFT.lines, stored] };
       reread.mockResolvedValue(fresh);
       update.mockReset().mockRejectedValueOnce(first).mockRejectedValueOnce(stale);
-      const state = pageState({
-        form: { ...requestFormFrom(DRAFT), lines: [...requestFormFrom(DRAFT).lines, toner] },
-      });
+      const typed = requestFormFrom(DRAFT);
+      const form = { ...typed, lines: [...typed.lines, toner] };
+      const state = pageState({ form });
       drawn(state);
       page.submit?.();
       await vi.waitFor(() => expect(state.failure).toBe(first));
-      expect(state.unanswered).toEqual(first === broken ? [toner] : []);
+      expect(state.unanswered).toEqual(first === broken ? [form] : []);
       drawn(state);
       page.submit?.();
       await vi.waitFor(() => expect(state.failure).toBe(stale));

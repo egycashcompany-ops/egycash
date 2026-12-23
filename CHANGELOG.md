@@ -535,8 +535,9 @@ its entry here in the same PR.
     is typed while a save is out is kept when the request had been changed elsewhere meanwhile, and
     typing on one line no longer undoes what the other save did to the rest: a quantity changed there
     stays changed, and a line removed there stays off, with what was typed on it here, as the message
-    now says (on a request for quotation too). A new line whose save went through though the
-    connection dropped before the answer is not added a second time by the next save.
+    now says (on a request for quotation too). When a save went through though the connection dropped
+    before the answer, the next one no longer adds its new lines a second time, and a value put back
+    in between stays as typed.
   - **The dialogs.** When someone else had changed the request, a dialog said at once that the page
     shows it as it is now, before it had been read again and even when that failed. It now waits,
     its button too, and says so when the request could not be read again, and where on the page to

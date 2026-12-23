@@ -5195,10 +5195,12 @@ Repository-wide findings outside this module are listed for the owner in
       the RFQ's editor too, whose merge has the same rule.
     - *A save stored though its answer was lost.* The next Save is then refused as stale by the reader's own, and the
       merge just described would have added its new lines a second time: the request asked for double. Found in a second
-      check, before this was merged. The page keeps the new lines of a save that no answer came to, or that the server
-      broke on (`maybeStored`, `lib/refusals.ts`), and each answers for one stored line that says the same, whose id it
-      takes. A line changed or removed since is changed or removed on the stored one. A refused save stored nothing, so
-      its lines are matched to none.
+      check, before this was merged. The page keeps the form of a save that no answer came to, or that the server broke
+      on (`maybeStored`, `lib/refusals.ts`), and each new line of it answers for one stored line that says the same,
+      whose id it takes. A line changed or removed since is changed or removed on the stored one. A value stored as that
+      save sent it is the reader's own, so one put back since stays as typed. A refused save stored nothing, so nothing
+      is compared with it. *Known limit:* a new line that another window changed before the next Save says otherwise by
+      then, so both lines are on the form, for the reader to remove one.
     - *A file on a request sent meanwhile.* The server asks the status before the version, so it answers 422
       `ADMINISTRATION_INVALID_TRANSITION`, and the two file dialogs said that the page shows where the request stands
       while it still showed a draft. They wait for that refusal's re-read too.
@@ -5214,7 +5216,7 @@ Repository-wide findings outside this module are listed for the owner in
     - *Looked at in Chromium,* on invented data behind a mocked API: the merge, the file sent meanwhile, the later read
       and the attach dialog, on the request's screens before and after; the cap and the retry's place after only. The
       later read on the RFQ's dialogs and the save whose answer was lost are held by specs. The fixes were undone one at
-      a time, 48 changes, and a spec failed each time.
+      a time, 56 changes, and a spec failed each time.
   - *Rollback* (RK-30): revert the change.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in

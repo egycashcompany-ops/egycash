@@ -1,10 +1,10 @@
 # Administrative Affairs — Phase 4: purchase orders (re-detail)
 
 **Status:** DRAFT v0.3 (2026-12-23). The fixes of its design review (§18) are folded in; its nine questions are built as
-working defaults and are put to the owner at the close (§2). Nothing of P4 is built. This is the P4 re-detail that
-design §18 and §21 require before a phase's first pull request: the plan of record re-checked against the code (a drift
-check) and re-detailed in a sibling file, whose design review "is the gate before that phase's first pull request"
-(design §18). Design §22 records it.
+working defaults and are put to the owner at the close (§2). What is built so far is recorded in design §22. This is the
+P4 re-detail that design §18 and §21 require before a phase's first pull request: the plan of record re-checked against
+the code (a drift check) and re-detailed in a sibling file, whose design review "is the gate before that phase's first
+pull request" (design §18). Design §22 records it.
 
 The design is FROZEN v1.0, in four files: §0–§3 in [administration-module-design.md](administration-module-design.md),
 §4–§7 in [administration-module-design-flows.md](administration-module-design-flows.md), §8–§14 in

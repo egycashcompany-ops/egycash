@@ -11,6 +11,29 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: each value band says who approves its purchase orders.** P4.2 of Phase
+  4 (`docs/12-planning/administration-module-phase-4.md` §6.4). A band of the procurement policy
+  has an approval chain of its own, by a number it keeps whatever is added or removed beside it.
+  «سياسة المشتريات» shows each band's chains: whom each serves and the desks it goes through, or
+  that none is set, and then that its orders will be refused. The chains are set on «مسارات
+  الموافقة», which has a kind of request for each of the ten numbers. The key to approve a
+  purchase order is there already, held by the affairs manager's ready-made role; the orders
+  themselves come next.
+- **«مسارات الموافقة» names a department or a branch that was deleted.** A chain set for one that
+  was deleted since read as the chain for everybody else, though it no longer decides anybody's
+  request.
+- **Administrative Affairs: what a purchase order shares with a request and an RFQ, in one
+  place.** P4.1 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §1.4 item 7).
+  Nothing changes on any screen. The rule that nobody approves what they asked for, the approval
+  trail and its writes, the signed copy of a paper, the year's numbering and the cells of an
+  exported list move to the module's shared code before any order is built, so that the order uses
+  the same code and not a copy of it.
+- **Administrative Affairs: the audit act for printing an official paper.** This is P4.0 of Phase 4,
+  purchase orders (`docs/12-planning/administration-module-phase-4.md` §3): the contracts and the
+  audit log's words. A new act, `administrationPrint`, reads "Printed a paper of record" / «طباعة
+  مستند رسمي» in the audit log, apart from an export, whose count warns of a leak. Nothing writes it
+  yet: it goes out ahead of the purchase order's paper, since a worker from before it would refuse the
+  entry and lose it.
 - **The old gold system's drawers and keys, compared with today's vaults** (owner, 2026-12-23: «ابدأ
   فحص الخزنة»). At boot, beside the gold integrity report and just as read only, the api logs what the
   250 drawers in no vault and the 92 keys on no drawer would meet if they were linked: whether the

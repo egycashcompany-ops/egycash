@@ -153,7 +153,8 @@ class ApprovalService {
     const rows = await approvalWorkflowRepository.findActiveForType(requestType);
     const chosen = selectChain(
       rows.map((row) => ({
-        departmentCatalogId: row.departmentCatalogId === null ? null : String(row.departmentCatalogId),
+        departmentCatalogId:
+          row.departmentCatalogId === null ? null : String(row.departmentCatalogId),
         branchId: row.branchId === null ? null : String(row.branchId),
         value: row,
       })),
@@ -599,13 +600,17 @@ class ApprovalService {
     );
   }
 
+  /**
+   * A chain as its screens read it. The place is named though its department or branch was deleted
+   * since: such a chain matches no Unit any more, and a null place would say it serves every one.
+   */
   private async toDto(row: ApprovalWorkflowDoc): Promise<ApprovalWorkflowDto> {
-    const department =
+    const [department = null] =
       row.departmentCatalogId === null
-        ? null
-        : await departmentCatalogRepository.findById(String(row.departmentCatalogId));
-    const branch =
-      row.branchId === null ? null : await branchRepository.findById(String(row.branchId));
+        ? []
+        : await departmentCatalogRepository.findByIdsSystem([String(row.departmentCatalogId)]);
+    const [branch = null] =
+      row.branchId === null ? [] : await branchRepository.findByIdsSystem([String(row.branchId)]);
     return {
       id: String(row._id),
       requestType: row.requestType,

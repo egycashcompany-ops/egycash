@@ -21,6 +21,8 @@ import {
   type SetReportingLine,
   type StopChartSection,
 } from '@ecms/contracts';
+import { ApiError } from '../../../shared/lib/api-client';
+import { retryRead } from '../../../shared/lib/query-client';
 import { featureKey } from '../../../shared/lib/query-keys';
 import { ORG_MODULE } from '../shared/org-unit-resource';
 import { updateJobTitle } from '../job-titles/job-title-api';
@@ -140,6 +142,16 @@ export const useReportingState = (enabled: boolean) =>
     enabled,
   });
 
+/**
+ * Did the server judge the line and refuse it? Not when it could not answer: too many requests, a time
+ * limit or a failure of its own say nothing about the line, and must not stop the save.
+ */
+export const isRefusal = (error: unknown): error is ApiError =>
+  error instanceof ApiError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  ![408, 429].includes(error.status);
+
 /** Who the box's people would answer to; the last answer stays while the next is worked out. */
 export const useReportingPreview = (draft: PreviewReportingLine | null) =>
   useQuery({
@@ -151,7 +163,9 @@ export const useReportingPreview = (draft: PreviewReportingLine | null) =>
     enabled: draft !== null,
     placeholderData: keepPreviousData,
     // A refusal is the answer: asking again would not change it.
-    retry: false,
+    retry: (failures, error) => !isRefusal(error) && retryRead(failures, error),
+    // The window says it where the managers are named; a toast would say it twice.
+    meta: { pageShows: () => true },
   });
 
 /** One box's line. Every profile under it now names another manager. */
@@ -162,7 +176,9 @@ export const useSetReportingLine = () => {
       api.setReportingLine(placeId, body),
     onSuccess: (chart) => {
       qc.setQueryData(ORG_CHART_KEY, chart);
+      // Another box's managers are worked out through this line too.
       void qc.invalidateQueries({ queryKey: [...ORG_CHART_KEY, 'reporting-state'] });
+      void qc.invalidateQueries({ queryKey: [...ORG_CHART_KEY, 'reporting-preview'] });
       void qc.invalidateQueries({ queryKey: featureKey('hr', 'employees') });
     },
   });

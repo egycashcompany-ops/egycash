@@ -175,7 +175,7 @@ export const placeAt = (
 
 /** Does nothing on this box say who it answers to, company-wide? «أعلى الهيكل» is an answer. */
 export const isWithoutLine = (place: OrgChartJobPlaceDto): boolean =>
-  place.reporting === null || (place.reporting.to === null && !place.reporting.isTop);
+  place.reporting == null || (place.reporting.to === null && !place.reporting.isTop);
 
 /** How many of a department's shown boxes have no line. */
 export const boxesWithoutLine = (

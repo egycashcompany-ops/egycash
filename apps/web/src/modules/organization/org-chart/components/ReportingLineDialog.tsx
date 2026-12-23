@@ -4,8 +4,9 @@
 // different one for a branch where that is needed, and under them who the job's people would answer to
 // by name: a line names jobs, and the names are how somebody sees they chose the right one. The
 // preview is the server's, asked with the draft, so it also says beforehand what the save would refuse.
-import { useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
+  ErrorCodes,
   REPORTING_EXCEPTIONS_MAX,
   type Locale,
   type OrgChartBoxDto,
@@ -20,9 +21,9 @@ import {
   type SetReportingLine,
 } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
-import { ApiError } from '../../../../shared/lib/api-client';
+import { type ApiError } from '../../../../shared/lib/api-client';
 import { cn } from '../../../../shared/lib/cn';
-import { errorMessage, validationDetails } from '../../../../shared/lib/errors';
+import { errorMessage, jobsInError } from '../../../../shared/lib/errors';
 import { localized } from '../../../../shared/lib/format';
 import { pluralKey } from '../../../../shared/lib/plural';
 import { useSettled } from '../../../../shared/lib/useSettled';
@@ -32,7 +33,7 @@ import { Field, Select } from '../../../../shared/ui/form';
 import { SearchableSelect, type SearchableOption } from '../../../../shared/ui/SearchableSelect';
 import { Spinner } from '../../../../shared/ui/Spinner';
 import { boxChoices, boxLabel } from '../lib/chart-model';
-import { useReportingPreview } from '../org-chart-queries';
+import { isRefusal, useReportingPreview } from '../org-chart-queries';
 
 /** The choice «أعلى الهيكل», beside the boxes' ids. */
 const TOP = 'top';
@@ -66,7 +67,8 @@ const Names = ({
   return (
     <>
       {names.join(` ${t('organization.chart.reporting.or')} `)}
-      {more > 0 && ` ${t('organization.chart.reporting.more', { n: more })}`}
+      {more > 0 &&
+        ` ${t(pluralKey('organization.chart.reporting.more', locale, more), { n: more })}`}
     </>
   );
 };
@@ -151,6 +153,7 @@ export const ReportingLineDialog = ({
   locale,
   pending,
   onClose,
+  onStale,
   onSubmit,
 }: {
   chart: OrgChartDto;
@@ -161,6 +164,8 @@ export const ReportingLineDialog = ({
   locale: Locale;
   pending: boolean;
   onClose: () => void;
+  /** The line was changed by somebody else since the chart was read: the page says so and reads it. */
+  onStale: (error: ApiError) => void;
   onSubmit: (line: SetReportingLine) => void;
 }): JSX.Element => {
   const t = useT();
@@ -193,14 +198,6 @@ export const ReportingLineDialog = ({
     return [...shown, ...kept];
   }, [chart, place, stored, locale, t]);
 
-  const branches = useMemo(() => {
-    const byId = new Map(department.branches.map((branch) => [branch.id, branch.name]));
-    for (const { branchId, branch } of stored?.exceptions ?? []) {
-      if (!byId.has(branchId)) byId.set(branchId, branch);
-    }
-    return [...byId].map(([id, name]) => ({ id, name: localized(name, locale) }));
-  }, [department, stored, locale]);
-
   const isTop = to === TOP;
   const rows = isTop ? [] : exceptions;
   const complete = rows.every((row) => row.branchId !== '' && row.toPlaceId !== '');
@@ -218,8 +215,27 @@ export const ReportingLineDialog = ({
     const ready = settled.exceptions.every((row) => row.branchId !== '' && row.toPlaceId !== '');
     return ready ? { placeId: place.id, ...settled } : null;
   }, [settledJson, place.id]);
-  const preview = useReportingPreview(draft);
-  const refusal = preview.error instanceof ApiError ? preview.error : null;
+  // Not while it is being saved: the answer would be judged against the version the save replaces.
+  const preview = useReportingPreview(pending ? null : draft);
+  const refusal = isRefusal(preview.error) ? preview.error : null;
+  const stale = refusal?.code === ErrorCodes.STALE_DOCUMENT ? refusal : null;
+  useEffect(() => {
+    if (stale !== null) onStale(stale);
+    // Once per refusal: the page's callback is a new function on every render.
+  }, [stale]);
+
+  // The department's branches, the ones the line already names, and any other the job's people work
+  // in: somebody seconded to a branch without this department follows that branch's exception too.
+  const branches = useMemo(() => {
+    const byId = new Map(department.branches.map((branch) => [branch.id, branch.name]));
+    for (const { branchId, branch } of [
+      ...(stored?.exceptions ?? []),
+      ...(preview.data?.groups ?? []),
+    ]) {
+      if (!byId.has(branchId)) byId.set(branchId, branch);
+    }
+    return [...byId].map(([id, name]) => ({ id, name: localized(name, locale) }));
+  }, [department, stored, preview.data, locale]);
   const unchanged =
     lineJson ===
     JSON.stringify({
@@ -279,6 +295,7 @@ export const ReportingLineDialog = ({
           <SearchableSelect
             value={to}
             onChange={setTo}
+            ariaLabel={t('organization.chart.reporting.job')}
             options={[
               { value: TOP, label: t('organization.chart.reporting.topChoice') },
               ...options,
@@ -360,11 +377,14 @@ export const ReportingLineDialog = ({
                   ? t('organization.chart.reporting.previewFailed')
                   : errorMessage(refusal, locale)}
               </p>
-              {refusal?.code === 'REPORTING_LOOP' && (
+              {refusal?.code === ErrorCodes.REPORTING_LOOP && (
                 <p>
-                  {validationDetails(refusal)
-                    .map((detail) => detail.message)
-                    .join(locale === 'ar' ? ' ← ' : ' → ')}
+                  {jobsInError(refusal, locale).map((job, index) => (
+                    <Fragment key={index}>
+                      {index > 0 && (locale === 'ar' ? ' ← ' : ' → ')}
+                      <bdi>{job}</bdi>
+                    </Fragment>
+                  ))}
                 </p>
               )}
             </>

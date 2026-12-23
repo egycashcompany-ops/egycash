@@ -183,10 +183,13 @@ in one transaction that loads the chart through its session, as every chart writ
    jobs on the loop).
 
 It audits the job title (`reportsTo`, old and new, as labels), which is what tells open charts to refresh
-(`platform.jobTitle` in the realtime registry), and emits `OrgUnitChanged` for the job. Profiles and inboxes open at
-that moment show the change on their next read. Two saves in the same instant on two boxes can still close a loop
-between them (each transaction sees the chart without the other's write). The resolver stops at a box it has already
-visited, so nothing hangs, and the next save of either box is refused until the loop is opened.
+(`platform.jobTitle` in the realtime registry), and emits `OrgUnitChanged` for the job. The entry also names which of the
+job's boxes changed. Profiles and inboxes open at that moment show the change on their next read.
+
+**One writer at a time.** A line, a move and a removal each change one row after judging the whole chart, so two in the same
+instant would write different documents and both commit: a circle closed between two saves, or a line to a box just
+removed. Each of these transactions also writes one shared document (`job-place-lock.ts`), so the second runs again on the
+chart the first one left. The resolver still stops at a box it has already visited, whatever the data says.
 
 **Moves and removals** (`planPlaces`, `job-title.service.ts`):
 
@@ -194,7 +197,8 @@ visited, so nothing hangs, and the next save of either box is refused until the 
   in place: it keeps its id and its line, and its `position` goes back to null. Any other mix is removals and
   additions;
 - a removed row that another job's line names is refused, by an edit or by deleting the job (`JOB_PLACE_HAS_REPORTS`,
-  422, with how many jobs). Lines between two boxes removed in the same save do not count. A move onto a place the job
+  422, naming the jobs, the stopped ones marked: a stopped job is not on the chart, so nobody could otherwise tell whose
+  line is in the way). Lines between two boxes removed in the same save do not count. A move onto a place the job
   already has is a removal, and is guarded as one;
 - a stopped section or an inactive job hides its boxes and keeps their lines working: their holders are still employed
   there.
@@ -416,8 +420,10 @@ As the approved sample. Strings are formal Arabic and in `i18n.ts` with English.
 ## 6. Security
 
 - `jobTitle.manageReporting` is asked at organization scope on every route: a line reaches every branch.
-- Nobody gives themselves reports (E-2): the line write compares the people the caller manages or decides for before and
-  after, and a personal line may not name the caller. A login that is nobody's employee, such as a system account, has no box and
+- Nobody gives themselves reports (E-2). HR's check (`self-appointment.ts`) compares the people the author manages or
+  decides for before and after, inside the transaction of every write that sets a line **or moves a job's box**: with
+  `jobTitle.edit` alone, dragging a job into the section where one holds it would otherwise do the same. A personal line may
+  not name the caller. A login that is nobody's employee, such as a system account, has no box and
   is never refused. Two holders can still name each other; the audit says who saved every line.
 - Nobody decides their own leave, punch correction or day: the subject checks of each module are unchanged and run after
   the resolver.

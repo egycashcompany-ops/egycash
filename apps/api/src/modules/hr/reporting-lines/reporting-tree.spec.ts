@@ -40,6 +40,7 @@ const person = (
     jobTitleId,
     departmentCatalogId: IT,
     sectionCatalogId,
+    hasSection: sectionCatalogId !== null,
     branchId: CAIRO,
     canAct: true,
     personalManagerId: null,
@@ -86,6 +87,20 @@ describe('an employee’s own box', () => {
 
   it('is unknown when the title is in several sections and none is theirs', () => {
     expect(own([person('t', 'tech', null)])).toBe('ambiguous');
+  });
+
+  it('is never guessed for a section the company list does not know: they are in one all the same', () => {
+    const unknown = { hasSection: true };
+    expect(own([person('h', 'head', null, unknown)])).toBe('notOnChart');
+    expect(own([person('t', 'tech', null, unknown)])).toBe('notOnChart');
+    // Such a section counts as directly under the department, where the title may have a box.
+    expect(own([person('m', 'itm', null, unknown)])).toBe('b-itm');
+    // …and so they manage nobody through a box that is not theirs.
+    const tree = resolveReporting({
+      boxes: boxes(),
+      people: [person('h', 'head', null, unknown), tech()],
+    });
+    expect(tree.directReportsOf('h')).toEqual([]);
   });
 
   it('is off the chart when the title, or the department, is not on it', () => {

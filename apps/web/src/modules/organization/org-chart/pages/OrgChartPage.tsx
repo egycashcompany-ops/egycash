@@ -19,7 +19,6 @@ import {
   type Locale,
   type OrgChartDepartmentDto,
   type OrgChartJobDto,
-  type OrgChartJobPlaceDto,
   type OrgChartSectionDto,
 } from '@ecms/contracts';
 import { useT } from '../../../../platform/localization/useT';
@@ -35,6 +34,7 @@ import { toast } from '../../../../shared/ui/toast/toast-store';
 import { localized } from '../../../../shared/lib/format';
 import { pluralKey } from '../../../../shared/lib/plural';
 import { openPrintDocument } from '../../../../shared/lib/print-window';
+import { toastFailure } from '../../../../shared/lib/query-client';
 import { useHealedGroupKeys } from '../../../../shared/lib/useHealedGroupKeys';
 import {
   useAddChartSection,
@@ -71,7 +71,7 @@ type Open =
   | { kind: 'stop'; section: OrgChartSectionDto }
   | { kind: 'addJob'; sectionCatalogId: string | null }
   | { kind: 'print' }
-  | { kind: 'line'; job: OrgChartJobDto; place: OrgChartJobPlaceDto }
+  | { kind: 'line'; placeId: string }
   | null;
 
 export const OrgChartPage = (): JSX.Element => {
@@ -187,10 +187,18 @@ export const OrgChartPage = (): JSX.Element => {
     onRename: (section) => setOpen({ kind: 'rename', section }),
     onStop: (section) => setOpen({ kind: 'stop', section }),
     canReport,
-    onReport: (job, place) => setOpen({ kind: 'line', job, place }),
+    onReport: (_job, place) => setOpen({ kind: 'line', placeId: place.id }),
   };
 
   const close = (): void => setOpen(null);
+  // The box the window is about, from the chart as it is now: read again, it carries the line
+  // somebody else saved meanwhile. A box that is gone closes the window.
+  const lineJob =
+    open?.kind === 'line'
+      ? jobs.find((job) => job.places.some((place) => place.id === open.placeId))
+      : undefined;
+  const linePlace =
+    open?.kind === 'line' ? lineJob?.places.find((place) => place.id === open.placeId) : undefined;
   const withoutLine = canReport && department !== null ? boxesWithoutLine(department, jobs) : 0;
 
   /** One landscape sheet per department, from the chart on the page (§2.4). */
@@ -423,19 +431,29 @@ export const OrgChartPage = (): JSX.Element => {
           }
         />
       )}
-      {open?.kind === 'line' && department !== null && (
+      {lineJob !== undefined && linePlace !== undefined && department !== null && (
         <ReportingLineDialog
+          // Another version of the line is another form: what was chosen over the old one is not
+          // what its author would choose over the new.
+          key={`${linePlace.id}:${String(linePlace.reporting?.version ?? 0)}`}
           chart={chart.data}
           department={department}
-          job={open.job}
-          place={open.place}
+          job={lineJob}
+          place={linePlace}
           locale={locale}
           pending={setLine.isPending}
           onClose={close}
+          onStale={(error) => {
+            toastFailure(error);
+            void chart.refetch();
+          }}
           onSubmit={(line) =>
             setLine.mutate(
-              { placeId: open.place.id, body: line },
-              doneThenClose(t('organization.chart.reporting.saved')),
+              { placeId: linePlace.id, body: line },
+              {
+                ...doneThenClose(t('organization.chart.reporting.saved')),
+                onError: () => void chart.refetch(),
+              },
             )
           }
         />

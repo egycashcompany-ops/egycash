@@ -5,6 +5,7 @@ import { type EmployeeReportingDto, type Locale } from '@ecms/contracts';
 import { useT } from '../../../../../platform/localization/useT';
 import { useAppSelector } from '../../../../../store';
 import { localized } from '../../../../../shared/lib/format';
+import { pluralKey } from '../../../../../shared/lib/plural';
 
 const NOTE = 'block text-xs text-slate-500 dark:text-slate-400';
 
@@ -36,7 +37,7 @@ export const DirectManager = ({ reporting }: { reporting: EmployeeReportingDto }
           </span>
         </li>
       ))}
-      {more > 0 && <li className={NOTE}>{t('employees.reporting.more', { n: more })}</li>}
+      {more > 0 && <li className={NOTE}>{t(pluralKey('employees.reporting.more', locale, more), { n: more })}</li>}
     </ul>
   );
 };

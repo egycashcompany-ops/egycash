@@ -10,12 +10,11 @@
 //   · a new target is a box the chart shows. One already stored may stay after its job or section was
 //     stopped, as a stopped place may (`job-place-plan.ts`): a form that was sent it sends it back.
 //
-// One transaction that loads the chart through its session, like every chart write (§5.4). Two saves
-// in the same instant on two boxes do not see each other and could close a loop between them; the
-// reader stops at a box it has been to, and the next save of either is refused until it is opened.
+// One transaction that loads the chart through its session, like every chart write (§5.4), and takes
+// the places' lock, so two saves in the same instant cannot close a loop between them.
 //
-// Who may write is HR's question, and so is who may not (a caller making themselves a manager):
-// `modules/hr/reporting-lines` asks both before it comes here.
+// Who may write is HR's question, and so is who may not: a caller making themselves a manager is
+// refused by HR's own check, inside the transaction (`org-chart.guard.ts`).
 import { Types } from 'mongoose';
 import {
   ErrorCodes,
@@ -31,7 +30,9 @@ import { unitOfWork } from '../../kernel/unit-of-work';
 import { auditService, type AuditEntry } from '../../audit';
 import { emit } from '../../kernel/event-bus';
 import { JobPlaceModel } from '../job-places/job-place.model';
+import { lockJobPlaces } from '../job-places/job-place-lock';
 import { boxesOf, indexOrgChart, type ChartInput, type ChartPlace } from './org-chart.groups';
+import { askChartGuard } from './org-chart.guard';
 import { loadOrgChart } from './org-chart.load';
 
 /** Why a line cannot be saved, as the refusal the screens word. */
@@ -82,6 +83,22 @@ const targetsOf = (line: ReportingLine | null): string[] =>
         ...line.exceptions.map((exception) => exception.toPlaceId),
       ];
 
+/** A job named in a refusal, once in each language: the screen shows the reader's. */
+export const jobDetails = (job: { ar: string; en: string }): ApiErrorDetail[] => [
+  { code: 'job.ar', message: job.ar },
+  { code: 'job.en', message: job.en },
+];
+
+/** The chart with one box's line changed. */
+export const withLine = (chart: ChartInput, placeId: string, line: ReportingLine): ChartInput => ({
+  ...chart,
+  places: chart.places.map((place) =>
+    place.id === placeId
+      ? { ...place, reporting: { ...line, version: (place.reporting?.version ?? 0) + 1 } }
+      : place,
+  ),
+});
+
 /** Judge a line against the chart it would join. Pure; `line` is normalized. */
 export const refuseLine = (
   place: ChartPlace,
@@ -121,15 +138,19 @@ export const refuseLine = (
   return {
     code: ErrorCodes.REPORTING_LOOP,
     message: 'the jobs would answer to one another in a circle',
-    details: loop.map((id) => ({ code: 'job', message: boxes.get(id)?.job.ar ?? id })),
+    details: loop.flatMap((id) => jobDetails(boxes.get(id)?.job ?? { ar: id, en: id })),
   };
 };
 
-/** «رئيس قسم الدعم الفني — تكنولوجيا المعلومات › الدعم الفني», as the audit shows a box. */
-const boxLabel = (box: OrgChartBoxDto | undefined): string =>
+/** «تكنولوجيا المعلومات › الدعم الفني». */
+const placeLabel = (box: OrgChartBoxDto | undefined): string =>
   box === undefined
     ? '—'
-    : `${box.job.ar} — ${box.department.ar}${box.section === null ? '' : ` › ${box.section.ar}`}`;
+    : `${box.department.ar}${box.section === null ? '' : ` › ${box.section.ar}`}`;
+
+/** «رئيس قسم الدعم الفني — تكنولوجيا المعلومات › الدعم الفني», as the audit shows a box. */
+const boxLabel = (box: OrgChartBoxDto | undefined): string =>
+  box === undefined ? '—' : `${box.job.ar} — ${placeLabel(box)}`;
 
 /** A whole line in words: what the job's history keeps. */
 const lineLabels = (
@@ -196,6 +217,8 @@ export const orgChartReporting = {
         const boxes = boxesOf(chart, indexOrgChart(chart));
         const { place, line } = judgeReportingLine(chart, boxes, placeId, input);
         if (sameLine(place.reporting, line)) return null;
+        await lockJobPlaces(session);
+        await askChartGuard({ before: chart, after: withLine(chart, place.id, line), by });
 
         const oid = (id: string): Types.ObjectId => new Types.ObjectId(id);
         await JobPlaceModel.updateOne(
@@ -222,6 +245,8 @@ export const orgChartReporting = {
             entityRef: { moduleId: 'platform', entityType: 'jobTitle', entityId: place.jobTitleId },
             action: 'update',
             changes: [
+              // Which of the job's boxes: one title in two sections has two lines.
+              { field: 'place', old: null, new: placeLabel(boxes.get(place.id)) },
               {
                 field: 'reportsTo',
                 old: lineLabels(place.reporting, chart, boxes),

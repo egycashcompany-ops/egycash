@@ -31,6 +31,12 @@ its entry here in the same PR.
     form says so. Where «سنوية» was switched off, start-up switches it back on: off, nobody is granted a
     year.
   - The exit settlement no longer counts days that moved to the next leave year as lost.
+- **Administrative Affairs: the audit act for printing an official paper.** This is P4.0 of Phase 4,
+  purchase orders (`docs/12-planning/administration-module-phase-4.md` §3): the contracts and the
+  audit log's words. A new act, `administrationPrint`, reads "Printed a paper of record" / «طباعة
+  مستند رسمي» in the audit log, apart from an export, whose count warns of a leak. Nothing writes it
+  yet: it goes out ahead of the purchase order's paper, since a worker from before it would refuse the
+  entry and lose it.
 - **The old gold system's drawers and keys, compared with today's vaults** (owner, 2026-12-23: «ابدأ
   فحص الخزنة»). At boot, beside the gold integrity report and just as read only, the api logs what the
   250 drawers in no vault and the 92 keys on no drawer would meet if they were linked: whether the

@@ -5766,6 +5766,11 @@ Repository-wide findings outside this module are listed for the owner in
   - *Pins that moved.* §16.12's two new rows move every later line of this file by two, and this entry moves what
     follows it. The pins that other documents hold into those lines are left as they are, for the next change of each
     file.
+- **P4.0 built** (2026-12-23). P4's first code pull request ships as the P4 re-detail's §3 row says: the audit verb
+  `administrationPrint`, last in `AUDIT_ACTIONS`, with its English and Arabic labels. Nothing writes it. P4.6 will, and
+  only once this is deployed (RK-29): the worker checks an audit job against the verbs it knows, so one that predates a
+  verb refuses the job. The verb stays out of `REALTIME_BROADCAST_ACTIONS`, since the order's own branch signal
+  refreshes its screens. A web spec pins that it is declared, and that its words are not an export's.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

@@ -444,7 +444,10 @@ const awardedHints = async (requestId: string | undefined): Promise<boolean[][] 
     .find((row) => row.id === requestId)
     ?.lines.map((line) => line.rfqs.map((hint) => hint.awarded));
 
-/** Saves the policy's bands: each its limit in pounds, null for the open one, and its minimum. */
+/**
+ * Saves the policy's bands: each its limit in pounds, null for the open one, and its minimum. All of
+ * them new, since no case here reads who approves a band's orders.
+ */
 const setBands = async (
   ...bands: [upTo: number | null, minimumQuotations: number][]
 ): Promise<void> => {
@@ -455,7 +458,11 @@ const setBands = async (
   answered(
     await as(world.adminToken).patch('/procurement-policy', {
       version,
-      quotationBands: bands.map(([upTo, minimumQuotations]) => ({ upTo, minimumQuotations })),
+      quotationBands: bands.map(([upTo, minimumQuotations]) => ({
+        upTo,
+        minimumQuotations,
+        approvalBand: null,
+      })),
     }),
     200,
   );

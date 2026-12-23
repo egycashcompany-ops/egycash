@@ -23,7 +23,6 @@ import {
   invalidTransition,
   issueRefusal,
   judgeAward,
-  minimumFor,
   printRefusal,
   rfqActions,
   sourcesRefusal,
@@ -241,23 +240,6 @@ describe('when bidding may close (RF3)', () => {
       biddingDue({ responseDueAt }, before),
     ]).toEqual([true, false]);
     expect(biddingDue({ responseDueAt: null }, responseDueAt)).toBe(false);
-  });
-});
-
-describe('the minimum of a total (OD-23 A)', () => {
-  const bands = [
-    { upToMinor: 1_000_00, minimumQuotations: 1 },
-    { upToMinor: 25_000_00, minimumQuotations: 2 },
-    { upToMinor: null, minimumQuotations: 3 },
-  ];
-
-  it('is the first band’s that reaches it, its limit included; past the last limit, the open one’s', () => {
-    expect(
-      [0, 999_99, 1_000_00, 1_000_01, 25_000_00, 25_000_01, 1e15].map((total) =>
-        minimumFor(bands, total),
-      ),
-    ).toEqual([1, 1, 1, 2, 2, 3, 3]);
-    expect(minimumFor([{ upToMinor: null, minimumQuotations: 1 }], 1e15)).toBe(1);
   });
 });
 

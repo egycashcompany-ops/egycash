@@ -20178,7 +20178,7 @@ const en: Record<string, string> = {
     'How many quotations each value band needs, and who signs the purchasing papers.',
   'administration.procurementPolicy.bands.title': 'Value bands',
   'administration.procurementPolicy.bands.hint':
-    'The valid quotations needed before an award, by the total awarded before adjustments and tax. An award with fewer needs a written reason.',
+    'The valid quotations needed before an award, by the total awarded before adjustments and tax. An award with fewer needs a written reason. A purchase order’s total, before adjustments and tax too, decides which band’s approval chain it follows.',
   'administration.procurementPolicy.bands.band': 'Band {{n}}',
   'administration.procurementPolicy.bands.upTo': 'Up to (EGP)',
   'administration.procurementPolicy.bands.upToHint': 'This amount included.',
@@ -20190,6 +20190,18 @@ const en: Record<string, string> = {
   'administration.procurementPolicy.bands.add': 'Add band',
   'administration.procurementPolicy.bands.remove': 'Remove band {{n}}',
   'administration.procurementPolicy.bands.full': 'The policy takes at most 10 bands.',
+  'administration.procurementPolicy.bands.approval': 'Purchase order approval',
+  'administration.procurementPolicy.bands.approvalBand': 'Purchase order approval, chain {{n}}',
+  'administration.procurementPolicy.bands.companyDesk': 'Company-level approver',
+  'administration.procurementPolicy.bands.then': ', then ',
+  'administration.procurementPolicy.bands.chainAfterSave':
+    'Shown once the band is saved. Until it has an approval chain, its purchase orders will be refused.',
+  'administration.procurementPolicy.bands.noChain':
+    'No approval chain is active for this band, so its purchase orders will be refused when they are submitted. Set one on the “Approval chains” page of System Administration, for the kind of request “Purchase orders, chain {{n}}”.',
+  'administration.procurementPolicy.bands.noChainElsewhere':
+    'Purchase orders from anywhere else have no approval chain for this band and will be refused when they are submitted.',
+  'administration.procurementPolicy.bands.splitNotChecked':
+    'The system does not check yet whether a purchase was split into several orders to stay under a band’s limit.',
   'administration.procurementPolicy.bands.saved': 'Value bands saved',
   'administration.procurementPolicy.bands.showSaved': 'Show the saved bands',
   'administration.procurementPolicy.bands.stale':
@@ -40505,7 +40517,7 @@ const ar: Record<string, string> = {
     'عدد عروض الأسعار المطلوب لكل شريحة قيمة، ومن يوقّع مستندات المشتريات.',
   'administration.procurementPolicy.bands.title': 'شرائح القيمة',
   'administration.procurementPolicy.bands.hint':
-    'عدد عروض الأسعار الصالحة المطلوب قبل الترسية، حسب إجمالي المبلغ المُرسى قبل التسويات والضريبة. وتتطلب الترسية بعدد أقل سببًا مكتوبًا.',
+    'عدد عروض الأسعار الصالحة المطلوب قبل الترسية، حسب إجمالي المبلغ المُرسى قبل التسويات والضريبة. وتتطلب الترسية بعدد أقل سببًا مكتوبًا. ويتبع أمر الشراء مسار موافقة الشريحة التي يقع فيها إجماليه، قبل التسويات والضريبة أيضًا.',
   'administration.procurementPolicy.bands.band': 'الشريحة {{n}}',
   'administration.procurementPolicy.bands.upTo': 'حتى مبلغ (ج.م.)',
   'administration.procurementPolicy.bands.upToHint': 'شاملًا هذا المبلغ.',
@@ -40517,6 +40529,19 @@ const ar: Record<string, string> = {
   'administration.procurementPolicy.bands.add': 'إضافة شريحة',
   'administration.procurementPolicy.bands.remove': 'حذف الشريحة {{n}}',
   'administration.procurementPolicy.bands.full': 'تتسع السياسة لعشر شرائح على الأكثر.',
+  'administration.procurementPolicy.bands.approval': 'الموافقة على أوامر الشراء',
+  'administration.procurementPolicy.bands.approvalBand': 'الموافقة على أوامر الشراء، مسار {{n}}',
+  'administration.procurementPolicy.bands.companyDesk':
+    'صاحب صلاحية الموافقة على مستوى الشركة',
+  'administration.procurementPolicy.bands.then': '، ثم ',
+  'administration.procurementPolicy.bands.chainAfterSave':
+    'يظهر مسار الموافقة بعد حفظ الشريحة. وسيُرفض تقديم أوامر الشراء التي تقع فيها ما لم يكن لها مسار.',
+  'administration.procurementPolicy.bands.noChain':
+    'لا يوجد مسار موافقة مفعَّل لهذه الشريحة، وسيُرفض تقديم أوامر الشراء التي تقع فيها. أضف المسار من صفحة «مسارات الموافقة» في إدارة النظام، لنوع الطلب «أوامر الشراء، مسار {{n}}».',
+  'administration.procurementPolicy.bands.noChainElsewhere':
+    'لا يوجد لهذه الشريحة مسار موافقة لما عدا ذلك من الإدارات والفروع، وسيُرفض تقديم أوامر الشراء الصادرة عنها.',
+  'administration.procurementPolicy.bands.splitNotChecked':
+    'لا يكشف النظام حاليًا تقسيم الشراء على عدة أوامر للبقاء تحت حد الشريحة.',
   'administration.procurementPolicy.bands.saved': 'حُفظت شرائح القيمة',
   'administration.procurementPolicy.bands.showSaved': 'عرض الشرائح المحفوظة',
   'administration.procurementPolicy.bands.stale':

@@ -946,7 +946,12 @@ describe('a purchase request’s files (P2.6)', () => {
 });
 
 describe('the procurement policy (P3.5; phase-3 §6.3)', () => {
-  const band = (upTo: unknown, minimumQuotations: unknown = 3) => ({ upTo, minimumQuotations });
+  /** A new band, as an edit sends it. */
+  const band = (upTo: unknown, minimumQuotations: unknown = 3) => ({
+    upTo,
+    minimumQuotations,
+    approvalBand: null,
+  });
   /** Where a save of these bands is refused; nothing when it is taken. */
   const refusedAt = (quotationBands: unknown): string[] => {
     const parsed = UpdateAdministrationProcurementPolicySchema.safeParse({
@@ -958,7 +963,9 @@ describe('the procurement policy (P3.5; phase-3 §6.3)', () => {
 
   it('ships one open band that asks for three quotations, a policy its own edit takes', () => {
     expect(DEFAULT_QUOTATION_BANDS).toEqual([{ upTo: null, minimumQuotations: 3 }]);
-    expect(refusedAt(DEFAULT_QUOTATION_BANDS)).toEqual([]);
+    expect(refusedAt(DEFAULT_QUOTATION_BANDS.map((one) => ({ ...one, approvalBand: 1 })))).toEqual(
+      [],
+    );
   });
 
   it('an edit carries its version and the bands, and nothing the policy keeps for itself', () => {
@@ -973,7 +980,7 @@ describe('the procurement policy (P3.5; phase-3 §6.3)', () => {
       { key: 'organization' },
       { signatories: [] },
       { quotationBands: [{ ...band(null), upToMinor: null }] },
-      { quotationBands: [{ minimumQuotations: 3 }] },
+      { quotationBands: [{ minimumQuotations: 3, approvalBand: null }] },
     ]) {
       expect(
         UpdateAdministrationProcurementPolicySchema.safeParse({ ...body, ...extra }).success,
@@ -999,6 +1006,30 @@ describe('the procurement policy (P3.5; phase-3 §6.3)', () => {
     ]);
   });
 
+  it('a band sent back carries its approval number, 1 to 10 and its own; a new one says null (P4)', () => {
+    const numbered = (upTo: number | null, approvalBand: unknown) => ({
+      ...band(upTo),
+      approvalBand,
+    });
+    expect(refusedAt([numbered(10_000, 10), band(50_000), numbered(null, 1)])).toEqual([]);
+    // Any number of new bands: none of them has a number that another could share.
+    expect(refusedAt([band(10_000), band(50_000), band(null)])).toEqual([]);
+    // A page loaded before the numbers existed: its save would move every band off its chain.
+    expect(refusedAt([{ upTo: null, minimumQuotations: 3 }])).toEqual([
+      'quotationBands.0.approvalBand',
+    ]);
+    expect(refusedAt([numbered(10_000, 2), numbered(50_000, 1), numbered(null, 2)])).toEqual([
+      'quotationBands.2.approvalBand',
+    ]);
+    for (const approvalBand of [0, 11, 1.5, '1', undefined]) {
+      expect(refusedAt([numbered(null, approvalBand)]), String(approvalBand)).toEqual([
+        'quotationBands.0.approvalBand',
+      ]);
+    }
+    // Its chains are the platform's to set, never this save's.
+    expect(refusedAt([{ ...numbered(null, 1), chains: [] }])).toEqual(['quotationBands.0']);
+  });
+
   it('takes 1 to 10 bands, each asking for 1 to 20 quotations', () => {
     const bands = (count: number) =>
       Array.from({ length: count }, (_, i) => band(i === count - 1 ? null : (i + 1) * 1_000));
@@ -1009,7 +1040,8 @@ describe('the procurement policy (P3.5; phase-3 §6.3)', () => {
     expect(ADMINISTRATION_POLICY_MAX_QUOTATIONS).toBe(20);
     for (const minimum of [1, 20]) expect(refusedAt([band(null, minimum)])).toEqual([]);
     for (const minimumQuotations of [0, 21, 2.5, '3', null, undefined]) {
-      expect(refusedAt([{ upTo: null, minimumQuotations }]), String(minimumQuotations)).toEqual([
+      const sent = { ...band(null), minimumQuotations };
+      expect(refusedAt([sent]), String(minimumQuotations)).toEqual([
         'quotationBands.0.minimumQuotations',
       ]);
     }
@@ -1020,7 +1052,9 @@ describe('the procurement policy (P3.5; phase-3 §6.3)', () => {
       expect(refusedAt([band(upTo), band(null)]), String(upTo)).toEqual([]);
     }
     for (const upTo of [-0.01, 1.005, MONEY_MAX_AMOUNT + 1, '100', undefined]) {
-      expect(refusedAt([band(upTo), band(null)]), String(upTo)).toContain('quotationBands.0.upTo');
+      expect(refusedAt([{ ...band(null), upTo }, band(null)]), String(upTo)).toContain(
+        'quotationBands.0.upTo',
+      );
     }
   });
 });

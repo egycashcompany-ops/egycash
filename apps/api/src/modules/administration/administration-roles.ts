@@ -12,7 +12,8 @@
 // (P2 plan §9.3), and the request's cancel the procurement manager's (P2.5); the RFQ's keys the
 // officer's and the manager's, its view the Affairs manager's and the auditor's (P3.2; P3 plan
 // §9.3), and the procurement policy's the master-data administrator's (P3.5); the RFQ's award the
-// procurement manager's (P3.6), and its comparison's export the auditor's (P3.7). The titles are the
+// procurement manager's (P3.6), and its comparison's export the auditor's (P3.7); the purchase
+// order's approve the Affairs manager's (P4.2), as every approve key. The titles are the
 // design's candidates: OD-67's fallback, A (B, the owner's words, not yet given). `ensureManagedRole`
 // writes a title only when it creates the role, so a title changed later is renamed by hand.
 //
@@ -97,6 +98,7 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
       'administrationPurchaseRequest.view',
       'administrationPurchaseRequest.approve',
       'administrationRfq.view',
+      'administrationPurchaseOrder.approve',
     ],
   },
   {

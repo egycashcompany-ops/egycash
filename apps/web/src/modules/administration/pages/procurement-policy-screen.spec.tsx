@@ -32,8 +32,8 @@ const P = 'administration.procurementPolicy';
 const POLICY: AdministrationProcurementPolicyDto = {
   version: 4,
   quotationBands: [
-    { upTo: 5000, minimumQuotations: 1 },
-    { upTo: null, minimumQuotations: 3 },
+    { upTo: 5000, minimumQuotations: 1, approvalBand: 2, chains: [] },
+    { upTo: null, minimumQuotations: 3, approvalBand: 1, chains: [] },
   ],
   signatories: [
     { role: 'procurementOfficer', title: 'مسؤول المشتريات', name: 'اسم أول' },

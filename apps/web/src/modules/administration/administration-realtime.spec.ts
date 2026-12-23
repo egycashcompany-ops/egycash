@@ -89,6 +89,14 @@ describe('the procurement policy’s realtime row', () => {
     expect(procurementPolicyKey().slice(0, 2)).toEqual(policy);
   });
 
+  it('is moved by a chain set for a band too, and by the return to the tab where that signal is not sent (P4 plan §6.4)', () => {
+    // The platform sends it to the holders of `approval.configure`, who are few.
+    expect(keysForTopic('platform.approvalWorkflow')).toContainEqual(policy);
+    const at = POLICY_QUERIES.indexOf('export const useProcurementPolicy = ');
+    const read = POLICY_QUERIES.slice(at, POLICY_QUERIES.indexOf('});\n', at));
+    expect(read).toContain('refetchOnWindowFocus: true');
+  });
+
   it('says what the signal says: the bands’ save and the signatories’ re-read the policy and the RFQs (P3.W3, P3.W2)', () => {
     const hooks = [
       ...POLICY_QUERIES.matchAll(/export const (use[A-Za-z]+) = \(\) =>\n\s*useAdm/gu),

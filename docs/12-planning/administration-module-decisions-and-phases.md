@@ -5792,6 +5792,27 @@ Repository-wide findings outside this module are listed for the owner in
   - *No test was lost.* Thirteen cases of `purchase-request-rules.spec.ts` and three of
     `purchase-request-sweeps.spec.ts` moved with their functions; `rfq-files.spec.ts` and `rfq-export.spec.ts` are as
     they were, and run the shared flow through the RFQ. The review compared every function with the one it came from.
+- **P4.2 built** (2026-12-23). A band's approval number, the ten approval types, the key
+  `administrationPurchaseOrder.approve` with its page, and each band's chains on the policy's page, as the P4
+  re-detail's §6.4 and §9.1 say. The page is declared with no screen behind it and no navigation row, which come with
+  P4.W1. Where the code had to choose, or shows more than the re-detail says:
+  - *The rules are one pure file.* `policy-bands.ts` reads a row that has no number as its place, finds the band of a
+    total, and numbers the bands of a save. The service reads which numbers have a chain, active or not, and hands them
+    in.
+  - *A band put in the middle.* The page adds a row before the open one alone, and a limit must rise, so a band goes in
+    the middle by typing its limit over the next one's and that one's in the new row. The new row then takes the number
+    of the stored band it now is, and the row typed over is looked at the same way. A row whose limit only moved keeps
+    its number. The review found that, before this, each later band's chain went to the band below it, which is what
+    §1.4 item 3 has the numbers for.
+  - *A limit on its way.* `5000` is on the way to `50000`, so a row takes a stored band's number only once its box is
+    left; and a row whose save was stored late, and met only as a stale refusal, takes the number of what it was sent
+    as.
+  - *A chain names a place that was deleted.* The platform's list of chains read a deleted department or branch as none,
+    which means every one: the policy's page would have said that a band is covered while its orders are refused.
+    `approvalService` now reads the name in any state, as other records of a retired place do, and `/system/approvals`
+    gains by it too. The engine matches ids and did not change. The re-detail names no file of the platform for P4.2.
+  - *A file more on the web:* the row of `platform.approvalWorkflow` in `invalidation-registry.ts` also reads the policy
+    again, for the reader who holds `approval.configure`.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

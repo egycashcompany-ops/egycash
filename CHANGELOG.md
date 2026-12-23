@@ -11,6 +11,17 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs: each value band says who approves its purchase orders.** P4.2 of Phase
+  4 (`docs/12-planning/administration-module-phase-4.md` §6.4). A band of the procurement policy
+  has an approval chain of its own, by a number it keeps whatever is added or removed beside it.
+  «سياسة المشتريات» shows each band's chains: whom each serves and the desks it goes through, or
+  that none is set, and then that its orders will be refused. The chains are set on «مسارات
+  الموافقة», which has a kind of request for each of the ten numbers. The key to approve a
+  purchase order is there already, held by the affairs manager's ready-made role; the orders
+  themselves come next.
+- **«مسارات الموافقة» names a department or a branch that was deleted.** A chain set for one that
+  was deleted since read as the chain for everybody else, though it no longer decides anybody's
+  request.
 - **Administrative Affairs: what a purchase order shares with a request and an RFQ, in one
   place.** P4.1 of Phase 4 (`docs/12-planning/administration-module-phase-4.md` §1.4 item 7).
   Nothing changes on any screen. The rule that nobody approves what they asked for, the approval

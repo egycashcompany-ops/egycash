@@ -100,7 +100,10 @@
       hover:border-slate-300 focus:border-brand-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/10
       dark:border-slate-700 dark:bg-slate-800/40 dark:hover:border-slate-600 dark:focus:border-brand-500 dark:focus:bg-slate-900;
   }
-  .applicant-form label.block { @apply text-[13px] font-semibold text-slate-600 dark:text-slate-300; }
+  /* `[class~='block']`, not `.block`: naming a utility's class here makes Tailwind write this rule
+     again for each of its variants in use (`dark:block`, `group-hover/col:block`), as selectors no
+     browser can read and the build's CSS minifier refuses. */
+  .applicant-form label[class~='block'] { @apply text-[13px] font-semibold text-slate-600 dark:text-slate-300; }
   .applicant-form section > header + div { @apply px-6 py-5; }
 }
 

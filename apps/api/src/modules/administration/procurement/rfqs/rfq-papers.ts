@@ -69,7 +69,7 @@ export const requestPaper = (
 
 /**
  * The sheet the award is signed on, over all three signatories the issue recorded: the offers as
- * they compare, and once awarded what was chosen, for what reason and on what figures.
+ * they compare, and once awarded what was chosen, when, for what reason and on what figures.
  */
 export const awardSheetPaper = (
   doc: AdministrationRfqDoc,
@@ -77,6 +77,7 @@ export const awardSheetPaper = (
 ): AdministrationRfqAwardSheetPaperDto => ({
   kind: 'awardSheet',
   ...facts(doc),
+  awardedAt: doc.awardedAt?.toISOString() ?? null,
   signatories: doc.signatories,
   comparison,
   awards: doc.awards.map(toAdministrationRfqAwardDto),

@@ -331,10 +331,10 @@ its entry here in the same PR.
     every quotation chosen or not chosen in the same step, and is final.
   - An award reads later as it was made. A change of the policy, a file or a supplier moves neither its
     figures nor its lowest offers. The purchase requests it answers can be cancelled again.
-  - The award sheet, «محضر ترسية عروض الأسعار», prints through `POST …/print` from the close of bidding.
-    Once signed it is filed on the request with `POST …/award-signed-copy`: a PDF or an image of at most
-    10 MB, in a new category, «المستندات الموقعة», kept without limit. It can be filed again or
-    withdrawn.
+  - The award sheet, «محضر ترسية عروض الأسعار», prints through `POST …/print` from the close of bidding,
+    with the date of the award once there is one. Once signed it is filed on the request with
+    `POST …/award-signed-copy`: a PDF or an image of at most 10 MB, in a new category, «المستندات
+    الموقعة», kept without limit. It can be filed again or withdrawn.
   - A new permission, `administrationRfq.award`, for the award and the signed copy. The ready-made
     procurement manager's role gains it alone, so whoever holds that role has it from the first start.
   - A new event for automation: `administration.rfq.awarded`. An award tells nobody yet (P3.8).

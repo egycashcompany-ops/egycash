@@ -243,6 +243,19 @@ const latestActive = async (ctx: AuthContext, fileId: string): Promise<string | 
   return latest?.status === 'active' ? String(latest._id) : null;
 };
 
+/**
+ * The context a signed copy's versions are listed with, once `.award` has let the caller through.
+ * Files asks the RFQ's read key for that list, which whoever files the copy need not hold (P3 plan
+ * §4.2, step 10), so the one read is made with it added, whatever branch the top bar names, as the
+ * policy adds `setting.edit` to its write of the signatories. It answers an id that goes to nobody,
+ * and the new version asks for the write in the caller's own name.
+ */
+const asReader = (ctx: AuthContext): AuthContext => ({
+  ...ctx,
+  activeBranchId: null,
+  permissions: { ...ctx.permissions, [VIEW]: 'organization' },
+});
+
 /** The bytes and the name a file's read sends. */
 export interface RfqFileContent {
   buffer: Buffer;
@@ -476,7 +489,7 @@ class AdministrationRfqFiles {
   ): Promise<string | null> {
     const state = (await fileService.statesOf([String(fileId)])).get(String(fileId));
     if (state === undefined) return null;
-    if (!state.isLatest) return latestActive(ctx, String(fileId));
+    if (!state.isLatest) return latestActive(asReader(ctx), String(fileId));
     return state.status === 'active' ? String(fileId) : null;
   }
 

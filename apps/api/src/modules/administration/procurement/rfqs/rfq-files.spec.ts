@@ -19,11 +19,12 @@ import { Types } from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AppError,
+  BusinessRuleError,
   ForbiddenError,
   NotFoundError,
   StaleDocumentError,
 } from '../../../../shared/errors';
-import { type AuthContext } from '../../../../shared/types';
+import { type AuthContext, type ScopeSelector } from '../../../../shared/types';
 import type * as quotationsFeature from '../quotations/index';
 import { type AdministrationRfqDoc } from './rfq.model';
 
@@ -646,6 +647,27 @@ describe('the signed copy of the award sheet (P3 plan §4.2; design §11.4)', ()
     expect(mocks.upload).not.toHaveBeenCalled();
   });
 
+  it('the latest is found for whoever may file, `.view` or not, whatever branch the top bar names', async () => {
+    // As Files answers the list: to whom the RFQ's authorizer lets read it.
+    mocks.findById.mockImplementation(async (_id, selector: ScopeSelector) =>
+      selector.scope === 'organization' ||
+      (selector.scope === 'branch' && selector.branchId === BRANCH)
+        ? awarded(FILE)
+        : null,
+    );
+    mocks.listVersions.mockImplementation(async (_id, _scope, who: AuthContext) => {
+      const ask = { ctx: who, entityId: RFQ, intent: 'read' } as const;
+      if (!(await rfqFileAuthorizer.authorize(ask))) throw new NotFoundError();
+      return [{ _id: new Types.ObjectId(NEWEST), isLatest: true, status: 'active' }];
+    });
+    answers({ [FILE]: state({ isLatest: false }) });
+    // A choice outside a branch key's reach is ignored (ADR-028), so their award's load finds it too.
+    const unread = { ...ctx({ [AWARD]: 'branch' }), activeBranchId: OTHER_BRANCH };
+    await file(unread);
+    expect(mocks.replace.mock.calls[0]).toEqual([unread, NEWEST, binary]);
+    expect(linked()[2]).toEqual(link(NEWER));
+  });
+
   it('one archived or deleted since takes no version, so the slot takes a file of its own again', async () => {
     mocks.findById.mockResolvedValue(awarded(NEWER));
     for (const states of [{ [NEWER]: state({ status: 'archived' }) }, {}]) {
@@ -712,11 +734,30 @@ describe('the signed copy of the award sheet (P3 plan §4.2; design §11.4)', ()
     expect(mocks.softDelete).not.toHaveBeenCalled();
   });
 
-  it('a refusal by Files is its own while the RFQ still takes one', async () => {
+  it('a refusal by Files is answered from the act judged again, and stands when it is still allowed', async () => {
+    // Another copy landed first: Files refuses the version, or its slow authorizer the file.
+    mocks.replace.mockRejectedValue(new BusinessRuleError('Only the latest version of a file'));
+    mocks.findById.mockResolvedValueOnce(awarded(FILE)).mockResolvedValue(awarded(NEWEST, 8));
+    await expect(file()).rejects.toBeInstanceOf(StaleDocumentError);
+    mocks.upload.mockRejectedValue(new ForbiddenError());
+    mocks.findById.mockResolvedValueOnce(awarded()).mockResolvedValue(awarded(NEWEST, 8));
+    await expect(file()).rejects.toBeInstanceOf(StaleDocumentError);
+
     const refused = new AppError(ErrorCodes.FILE_TYPE_NOT_ALLOWED, 422, 'not a PDF');
     mocks.upload.mockRejectedValue(refused);
+    mocks.findById.mockResolvedValue(awarded());
     await expect(file()).rejects.toBe(refused);
-    expect(mocks.linkSignedCopy).not.toHaveBeenCalled();
+    for (const never of [mocks.linkSignedCopy, mocks.softDelete, mocks.signedCopyAudited]) {
+      expect(never).not.toHaveBeenCalled();
+    }
+  });
+
+  it('an audit that fails after the link has landed is the answer, and withdraws nothing', async () => {
+    const lost = new Error('the trail did not answer');
+    mocks.signedCopyAudited.mockRejectedValue(lost);
+    await expect(file()).rejects.toBe(lost);
+    expect(mocks.linkSignedCopy).toHaveBeenCalledTimes(1);
+    expect(mocks.softDelete, 'the RFQ names the file').not.toHaveBeenCalled();
   });
 
   it('a withdrawal unlinks, then deletes the file, and is audited though the deletion failed', async () => {

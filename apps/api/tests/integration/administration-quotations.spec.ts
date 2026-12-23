@@ -2370,6 +2370,7 @@ describe('the award sheet (P3 plan §8.2)', () => {
       subject: 'ورق وأحبار',
       responseDueAt: undecided.responseDueAt,
       cancelledAt: null,
+      awardedAt: null,
       signatories: [
         { role: 'procurementOfficer', title: 'مسؤول المشتريات', name: null },
         { role: 'procurementManager', title: 'مدير المشتريات', name: null },
@@ -2383,6 +2384,7 @@ describe('the award sheet (P3 plan §8.2)', () => {
     const stored = [await storedRfq(rfq.id), await trail('rfq', rfq.id)];
     const decided = answered<AdministrationRfqAwardSheetPaperDto>(await sheet(rfq), 200);
     expect(decided).toMatchObject({ status: 'awarded', awards: after.awards });
+    expect([decided.awardedAt, after.awardedAt]).toEqual([after.awardedAt, expect.any(String)]);
     expect(decided.comparison).toEqual(await compare(rfq));
     expect(decided.comparison.awardFigures?.shortfallReason).toBe('مورد وحيد');
     // It writes nothing, and is not audited (OD-59 A).
@@ -2394,6 +2396,7 @@ describe('the award sheet (P3 plan §8.2)', () => {
     expect(answered(await sheet(other), 200)).toMatchObject({
       status: 'cancelled',
       cancelledAt: ended.cancelledAt,
+      awardedAt: null,
       awards: [],
       comparison: { quotationBands: null, awardFigures: null },
     });
@@ -2532,6 +2535,20 @@ describe('the signed copy of the award sheet (P3 plan §4.2, §8.1)', () => {
     const [lost, kept] = await signedFiles(rfq);
     expect([lost?.isDeleted, kept?.isDeleted]).toEqual([true, false]);
     expect(String(kept?._id)).toBe(first?.awardSignedCopy?.fileId);
+  });
+
+  it('of two that replace it at once the first to land stands, and the other is asked again, not told what Files said', async () => {
+    const filed = answered<AdministrationRfqDetailDto>(await file(manager, await decided()), 200);
+    let first: AdministrationRfqDetailDto | undefined;
+    landFirst(async () => {
+      first = answered<AdministrationRfqDetailDto>(await file(manager, filed), 200);
+    });
+    refused(await file(manager, filed), 409, 'STALE_DOCUMENT');
+    expect((await readRfq(filed.id)).awardSignedCopy?.fileId).toBe(first?.awardSignedCopy?.fileId);
+    expect((await signedFiles(filed)).map((row) => [row.fileVersion, row.isDeleted])).toEqual([
+      [1, false],
+      [2, false],
+    ]);
   });
 });
 
@@ -2736,25 +2753,61 @@ describe('who compares, who awards and who files the signed sheet (P3 plan §4.2
 });
 
 describe('an awarder who may not read (P3 plan §4.2, step 10)', () => {
-  it('`.award` without `.view` awards and files the sheet, and is answered 204 with no body', async () => {
-    const { rfq, quotations } = await evaluated([100, 900]);
-    const awarder = await world.person('awarder', [AWARD], 'branch', {
+  let awarder: Person;
+  beforeAll(async () => {
+    awarder = await world.person('awarder', [AWARD], 'branch', {
       branchId: world.branchAId,
       departmentId: deptA,
     });
-    const at = `/rfqs/${rfq.id}/award-signed-copy`;
-    const version = async () => String((await readRfq(rfq.id)).version);
+  });
+  const at = (rfq: { id: string }): string => `/rfqs/${rfq.id}/award-signed-copy`;
+  const version = async (rfq: { id: string }) => String((await readRfq(rfq.id)).version);
+  const file = async (rfq: { id: string }) =>
+    as(awarder.token).upload(at(rfq), { version: await version(rfq) }, pdf());
+
+  it('`.award` without `.view` awards and files the sheet, and is answered 204 with no body', async () => {
+    const { rfq, quotations } = await evaluated([100, 900]);
     for (const write of [
       () => award(awarder, rfq, [choice(rfq, 0, quotations[0])], { shortfallReason: 'سبب' }),
-      async () => as(awarder.token).upload(at, { version: await version() }, pdf()),
-      async () => as(awarder.token).upload(at, { version: await version() }, pdf()),
-      async () => as(awarder.token).delete(`${at}?version=${await version()}`),
+      () => file(rfq),
+      () => file(rfq),
+      async () => as(awarder.token).delete(`${at(rfq)}?version=${await version(rfq)}`),
     ]) {
       const res = await write();
       expect([res.status, res.text]).toEqual([204, '']);
     }
-    refused(await as(awarder.token).get(at), 403, 'FORBIDDEN');
+    refused(await as(awarder.token).get(at(rfq)), 403, 'FORBIDDEN');
     refused(await as(awarder.token).get(`/rfqs/${rfq.id}/comparison`), 403, 'FORBIDDEN');
+  });
+
+  it('files it again after a link that missed, whose version is the latest and not the one on record', async () => {
+    const { rfq, quotations } = await evaluated([100, 900]);
+    await awarded(rfq, [choice(rfq, 0, quotations[0])], { shortfallReason: 'سبب' });
+    expect((await file(rfq)).status).toBe(204);
+    landAt('rfq.signedCopy.beforeWrite', () =>
+      AdministrationRfqModel.collection.updateOne(
+        { _id: new Types.ObjectId(rfq.id) },
+        { $inc: { __v: 1 } },
+      ),
+    );
+    refused(await file(rfq), 409, 'STALE_DOCUMENT');
+    setAdministrationHookForTests('rfq.signedCopy.beforeWrite', null);
+
+    const again = await file(rfq);
+    expect([again.status, again.text], again.text).toEqual([204, '']);
+    const versions = (await filesUnder(rfq)).slice(-3);
+    expect(versions.map((row) => [row.fileVersion, row.isLatest])).toEqual([
+      [1, false],
+      [2, false],
+      [3, true],
+    ]);
+    expect((await readRfq(rfq.id)).awardSignedCopy?.fileId).toBe(String(versions[2]?._id));
+    // Nor does the trail say that they were refused the file they had just filed.
+    const denied = {
+      'actor.userId': new Types.ObjectId(awarder.id),
+      'changes.new': 'administration/rfq:read',
+    };
+    expect(await AuditLogModel.countDocuments(denied)).toBe(0);
   });
 });
 

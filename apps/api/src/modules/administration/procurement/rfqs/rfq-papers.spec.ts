@@ -159,10 +159,11 @@ describe('the sheet the award is signed on (P3.6)', () => {
   const QUOTATION = new Types.ObjectId();
   const OFFER = new Types.ObjectId();
 
-  it('says the comparison it was handed and each choice with its reason, over the three stored blocks', () => {
+  it('says when it was awarded, the comparison it was handed and each choice with its reason, over the three stored blocks', () => {
     const awarded = {
       ...issued,
       status: 'awarded',
+      awardedAt: new Date('2027-01-05T09:30:00.000Z'),
       signatories: SIGNATORIES,
       awards: [
         {
@@ -183,6 +184,7 @@ describe('the sheet the award is signed on (P3.6)', () => {
       subject: 'ورق تصوير',
       responseDueAt: '2026-12-30T12:00:00.000Z',
       cancelledAt: null,
+      awardedAt: '2027-01-05T09:30:00.000Z',
       signatories: SIGNATORIES,
       comparison,
       awards: [
@@ -201,11 +203,13 @@ describe('the sheet the award is signed on (P3.6)', () => {
     const evaluating = {
       ...issued,
       status: 'evaluating',
+      awardedAt: null,
       signatories: SIGNATORIES,
       awards: [],
     } as unknown as AdministrationRfqDoc;
     expect(awardSheetPaper(evaluating, comparison)).toMatchObject({
       status: 'evaluating',
+      awardedAt: null,
       awards: [],
     });
   });

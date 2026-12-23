@@ -1839,7 +1839,10 @@ export interface AdministrationRfqOfferDto {
   leadTimeDays: number | null;
   /** Judged on today's Cairo date, and once the RFQ has ended on the date it ended. */
   expired: boolean;
-  /** The file and the supplier as they are today, once the RFQ has ended too. */
+  /**
+   * The file and the supplier as they are today, once the RFQ has ended too: then they need not say
+   * why a quotation was not `valid`, which the award keeps no reason for.
+   */
   fileBlocked: boolean;
   fileUnavailable: boolean;
   supplierInactive: boolean;
@@ -1908,6 +1911,8 @@ export interface AdministrationRfqComparisonDto {
  */
 export interface AdministrationRfqAwardSheetPaperDto extends AdministrationRfqPaperFacts {
   kind: 'awardSheet';
+  /** When it was awarded, on whose Cairo day the offers' expiry was judged; null until then. */
+  awardedAt: string | null;
   comparison: AdministrationRfqComparisonDto;
   awards: AdministrationRfqAwardDto[];
 }

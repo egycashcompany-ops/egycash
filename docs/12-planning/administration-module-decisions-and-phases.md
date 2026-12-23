@@ -4936,9 +4936,9 @@ Repository-wide findings outside this module are listed for the owner in
   and Q4, under the new key `administrationRfq.award`, which the procurement manager's bundle alone gains; the award
   sheet's data; its signed copy, with three routes and the category `administration-signed-papers`; the authorizer's
   `.award` clause; the acts `award` and `signedCopy` on the RFQ's record; the event `administration.rfq.awarded`; and
-  three test hooks. Contracts and API; the screens are P3.W2's. The owner's answer to P3Q-7 (§16.12) is what is built:
-  the minimum counts the valid quotations of the whole RFQ. Where the code had to choose, or to leave the re-detail's
-  words:
+  three test hooks. Contracts and API; the screens are P3.W2's, and with them the refusals' words (§13.2). The owner's
+  answer to P3Q-7 (§16.12) is what is built: the minimum counts the valid quotations of the whole RFQ. Where the code
+  had to choose, or to leave the re-detail's words:
   - *The award is judged from the comparison,* not from the documents a second time: what the buyer reads and what the
     server refuses are one definition of a valid quotation and of the lowest offer. The function is `judgeAward`, and it
     answers either every refusal or what the award stores (stated in §7.5). *Rejected:* the re-detail's `awardProblem`
@@ -4972,7 +4972,7 @@ Repository-wide findings outside this module are listed for the owner in
   - *Files outside §13's list:* none. `administration.mappers.ts`, which is in it, imported `fromMinorUnits` twice after
     the merge of P3.5 into P3.4, and did not compile; the second import is removed here as it is on P3.4's branch.
   - *Tests.* A new spec for the comparison, and new cases in the contracts' three specs and the feature's unit specs for
-    its rules, acts, guards, files, papers, events and audit. `administration-quotations.spec.ts` gains 36 cases: the
+    its rules, acts, guards, files, papers, events and audit. `administration-quotations.spec.ts` gains 38 cases: the
     path of §12.2, from the approved request to the signed sheet; the comparison in every status, and after the award
     when the policy, a file, a supplier and the day have changed; each refusal of §4.4 with its real cause, several at
     once; the bands below, at and above a limit; a tie; the turn of Cairo's day between the read and the award; the
@@ -4995,11 +4995,26 @@ Repository-wide findings outside this module are listed for the owner in
     contracts, the two guard sets, the bodies' known fields and their bound, and the event's status. One case was
     missing, an expired offer at the lowest price, and is there now. The guard set inside the RFQ's conditional write is
     held by the guard spec alone: each act raises the version, so no race can tell the two filters apart.
+  - *The review.* Its eight findings on `f8c96667c` were checked against the code. One changes an answer. An awarder
+    without `.view` was answered 404 on each later upload of the signed copy once the copy on record was not its group's
+    latest, as after an upload whose link missed: Files lists versions to whoever may read the RFQ. That one read is now
+    made with `.view` added to a copy of the caller's context, as the policy's save adds `setting.edit`, and the new
+    version still asks for the write in the caller's own name (§4.2). *Rejected:* a new question to Files beside
+    `statesOf`, in a platform file outside §13. A quotation's replacement keeps the limit P3.4 stated. The award sheet
+    gains `awardedAt`, the instant whose day its offers were judged on (§6.6). Three rules had no test and gained one:
+    the act judged again when Files refuses a signed copy, an audit that fails after its link, and the scope of the
+    link's write. Taking the slice's lines out again, one at a time, found a fourth: an award that chooses nothing is
+    asked for no shortfall reason. The re-detail's lists of specs and of pins, and its row on the refusals' words, left
+    P3.6 out or named it where nothing changed, and are corrected. The eighth said that why an offer did not count is
+    written nowhere after an award. In part it is: §7.6 now says where, and that `valid`, not a file or supplier flag,
+    is what a reprinted sheet reads. The award keeps no reason of its own, which is left to the owner.
   - *Pins that moved* (RK-17): §12.3's P3.6 rows. The list of keys no role can hold yet is empty; the module has its new
     key, its bundle's pin and three event names; the lexicon has `awarded`; the RFQ router goes from fifteen routes to
-    twenty; the seed's steps have the second category; the guard spec counts seven transactions, the award's among them.
-    In `administration-rfqs.spec.ts` a draft's record has the award's fields, empty, and an RFQ whose bidding has closed
-    lists the award sheet among its papers, cancelled or not. `scripts/check-page-registry.mjs` reports 496 of 526.
+    twenty; the seed's steps have the second category; the guard spec counts seven transactions, the award's among them;
+    the scope guards have the award's act and its status move, the signed copy's link, and the comparison among the
+    callers of the quotations' index. In `administration-rfqs.spec.ts` a draft's record has the award's fields, empty,
+    and an RFQ whose bidding has closed lists the award sheet among its papers, cancelled or not.
+    `scripts/check-page-registry.mjs` reports 496 of 526.
   - *Rollback* (RK-30): revert the change. Awarded RFQs and their quotations stay as the award left them, and P3.4 reads
     both, without the award's figures. The signed copies stay under their RFQs in Files, whose authorizer then lets
     nobody change an awarded RFQ's files. The next start takes the key off the ready-made role.

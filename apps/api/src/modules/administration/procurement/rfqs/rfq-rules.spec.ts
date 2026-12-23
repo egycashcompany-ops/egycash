@@ -396,7 +396,9 @@ describe('what an award is refused for, and what it stores (P3 plan §7.5)', () 
   });
 
   it('empty: no line chosen is 422 TRANSITION_BLOCKED, and the one thing said', () => {
-    expect(refused([], facts())).toEqual({
+    // No quotation is valid either, but nothing chosen has no total to ask a reason for.
+    const [cheap, dear] = [compared({ expired: true }), compared({ expired: true })];
+    expect(refused([], facts({ cheap, dear }))).toEqual({
       code: ErrorCodes.ADMINISTRATION_TRANSITION_BLOCKED,
       status: 422,
       details: ['selections:empty'],

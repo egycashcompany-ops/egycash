@@ -94,7 +94,9 @@ describe('spec 9: one writer of an RFQ’s status', () => {
     expect(feature.filter((file) => read(file).includes('repository.linkSignedCopy('))).toEqual([
       FILES,
     ]);
-    expect(read(REPOSITORY)).toContain('return this.moveStatus(id, read, { awardSignedCopy }, by');
+    expect(read(REPOSITORY)).toContain(
+      'return this.moveStatus(id, read, { awardSignedCopy }, by, scope);',
+    );
     expect(feature.filter((file) => read(file).match(raw) !== null)).toEqual([REPOSITORY]);
     expect(read(REPOSITORY).match(raw)).toEqual(['.findOneAndUpdate(', '.updateOne(']);
     for (const source of [service, files]) expect(source).not.toContain('AdministrationRfqModel');

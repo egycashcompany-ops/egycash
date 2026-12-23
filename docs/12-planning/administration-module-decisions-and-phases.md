@@ -5218,6 +5218,57 @@ Repository-wide findings outside this module are listed for the owner in
       later read on the RFQ's dialogs and the save whose answer was lost are held by specs. The fixes were undone one at
       a time, 59 changes, and a spec failed each time.
   - *Rollback* (RK-30): revert the change.
+- **P3.8 built** (2026-12-23). Procurement is told of what waits for it, as the P3 re-detail's §3 row and §11 say
+  ([administration-module-phase-3.md](administration-module-phase-3.md)): the approved notice's audience under
+  PRQ-2 (a); `administration.rfq.awaitingAward`, sent by the close of bidding; `administration.rfq.biddingDue`, sent by
+  the module's second scheduled task, `administration.rfqBiddingDue`; and the RFQ in `ENTITY_ROUTES`. Contracts and
+  API. Where the code had to choose, or to leave the re-detail's words:
+  - *Two shared files.* The sweep of the RFQs would have written the purchase requests' loop a second time, and their
+    notices two small helpers, so both moved: the paging, the counts, the passed-over failure and the run's one line are
+    `shared/daily-sweep.ts`, and what every notice says is `shared/notices.ts`. The purchase requests' sweep keeps what
+    it judges and its spec, unchanged; only the words of its log line for a request it could not sweep differ.
+  - *An RFQ is judged twice,* when its page is read and just before its send, which the purchase requests' sweep does
+    not do (the P2.7 entry above). Its reminder says that bidding is still open and is never sent again, so a wrong one
+    would be the only one. What closes between that second read and the send, an instant, is still told. *Rejected:* the
+    send inside a transaction that locks the RFQ, for a notice.
+  - *One key per RFQ, with no day in it.* The code lets no response time move after the issue: only a draft's content is
+    edited, and nothing returns to a draft. A morning missed is made good by the next run. Of two runs at once, the
+    notifications' unique index lets one write; the other fails and its retry finds the notice, as P2.7's does.
+  - *On the response day itself nobody is reminded,* whatever the hour, though bidding may be closed from that hour on.
+  - *Who is not told.* `listUserIdsWithPermission` at organization scope reads whole-company roles, so a branch's holder
+    and a delegate hear of neither an approval nor a close, though a branch's holder of `.award` may award in their
+    branch. A person with the key twice is told once. The officer's bundle holds `administrationRfq.create`, so the
+    officer now hears of each approval beside the manager.
+  - *The issuer who has left.* The reminder goes to the login that issued the RFQ, whatever its state, as a purchase
+    request's notices go to its requester: nothing in the module or the platform turns a disabled account away, and
+    nobody else is told. Whether someone should be is a question for the owner.
+  - *The number is written bare,* as in every other notice: it starts with Latin letters, so it reads left to right
+    inside the Arabic sentence with no isolate around it.
+  - *A notice that fails.* The close's is swallowed after its commit; the sweep's fails its run for the scheduler to
+    retry, once the rest are swept. The RFQ's two templates are a step of the seed of their own, so neither feature's
+    failure is the other's.
+  - *Files outside §13's list:* the two shared files and `purchase-request-sweeps.ts`, now in §13.1. `rfq.service.ts`,
+    `rfq.repository.ts`, `rfq-events.ts` (a comment), the RFQ's index and the module's four files were in it already.
+  - *Tests.* `rfq-notices.spec.ts` and `rfq-sweeps.spec.ts` are new; the shared loop is held by the two sweeps' specs.
+    `administration-rfqs.spec.ts` gains 12 cases on a real database: the close's audience, with a holder by two roles
+    who closes it, a branch's holder and a delegate; both notices' words, whole; each notice failing for a template out
+    of use; the reminder on the day, the day after, five days late, on a rerun and the next morning; two runs held until
+    both are about to send; an RFQ closed, cancelled or awarded before the run, and one closed while it runs; an issuer
+    whose account is disabled; and the page read. The block stands last in the file, since its requests would push the
+    queue's case past the one page that it reads.
+  - *Teeth.* The specs were run with each of these rules taken out, 21 changes in all, and seen to fail: the day after,
+    and the day taken in Cairo; the second read, its status and a missing row; the key; the close's swallow; each
+    audience's key and scope; an RFQ with nobody to tell; the run failed at its end, and not before; the cursor and the
+    next page; the close's send; the seed's step, its templates and their categories; the page's statuses; and the
+    task's own sweep.
+  - *Pins that moved* (RK-17): §12.3's P3.8 rows, with two left out of it until now: the contracts' list of templates
+    and the approved notice's audience in the integration suite; and the order of the close's steps in
+    `rfq-guards.spec.ts` (§12.1). The index spec's list of writing methods is unchanged: the sweep writes nothing.
+    `scripts/automation-templates.mjs` checks the automation packages and names no notification template.
+  - *Rollback* (RK-30): first pause the task
+    (`POST /api/v1/platform/scheduled-tasks/administration.rfqBiddingDue/pause`), as P2.7's entry says of its own; then
+    revert the change. The approved notice goes to the `.cancel` holders again, a notice already sent for an RFQ opens
+    the inbox, and the two templates and the notices stay.
 - **Findings about other modules** (not this design's work, and not in `docs/10-reviews/technical-debt.md`, which
   holds only items someone decided to defer) are listed for their owners in
   `docs/10-reviews/2026-11-administration-design-cross-module-findings.md`.

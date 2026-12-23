@@ -29,7 +29,8 @@ export interface AdministrationRoleBundle {
 
 /**
  * The procurement officer's keys: what they read, and the RFQs they draft, edit and cancel (P3.2).
- * The procurement manager holds them all, and more.
+ * The procurement manager holds them all, and more. Whoever holds the RFQ's create key at organization
+ * scope hears of each approved purchase request (PRQ-2 (a); P3.8).
  * The supplier register's writes are the master-data desk's, not the officer's: OD-04 A keeps
  * master data central, so §6.5's "+ create/edit if OD-04 gives suppliers to procurement" is not met.
  */
@@ -74,9 +75,9 @@ export const ADMINISTRATION_ROLE_BUNDLES: readonly AdministrationRoleBundle[] = 
   {
     key: 'administration-procurement-manager',
     name: { en: 'Procurement manager', ar: 'مدير المشتريات' },
-    // The officer's keys, and the manager's own as each ships: a request's cancel (P2.5), held at
-    // organization scope, which is also who hears of each approval (PRQ-2 (a)); the award (P3.6),
-    // never beside the policy's key (OD-21); a purchase order's close with P4.
+    // The officer's keys, and the manager's own as each ships: a request's cancel (P2.5); the award
+    // (P3.6), never beside the policy's key (OD-21), whose holders at organization scope hear of each
+    // RFQ that awaits it (P3.8); a purchase order's close with P4.
     permissionKeys: [
       ...PROCUREMENT_OFFICER_KEYS,
       'administrationPurchaseRequest.cancel',

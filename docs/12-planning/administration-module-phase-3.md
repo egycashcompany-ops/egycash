@@ -343,7 +343,7 @@ for one pull request, so it is cut by act, over P3.2, P3.3, P3.6, P3.7 and P3.8.
 | **P3.W3** the policy page | The bands editor, the signatories' card, the page's navigation row and tile | P3.5, P3.W1 | ~500 |
 
 - P3.8 waits for P3.W1 because every route in `ENTITY_ROUTES` is one the client declares
-  (`platform/notification-target.ts:36-53`; design §13.4 rule 4).
+  (`platform/notification-target.ts:36-56`; design §13.4 rule 4).
 - Seven slices pass CONTRIBUTING's 500 changed lines (`CONTRIBUTING.md:53`): P3.2 to P3.6, P3.W1 and P3.W2. A feature's
   coupled files travel together (design §18.4), and each pull request says which files hold it together.
 - Every pull request states its CI minutes, its table of moved pins (§12.3), its CHANGELOG bullet and its rollback note
@@ -535,7 +535,7 @@ disabled, `outOfReach`. An act joins the list in the slice that ships its route:
 | File | Adds | Slice |
 |---|---|---|
 | `modules/administration-procurement.ts` | `ADMINISTRATION_RFQ_STATUSES`, `ADMINISTRATION_QUOTATION_STATUSES`; the guard sets of §7.4; the act keys and reasons; the problem lists of §4.4 (`…_RFQ_SOURCE_PROBLEMS`, `…_RFQ_ISSUE_PROBLEMS`, `…_RFQ_CLOSE_PROBLEMS`, `…_RFQ_PRINT_PROBLEMS`, `…_QUOTATION_PROBLEMS`, `…_RFQ_AWARD_PROBLEMS`), and the two paper kinds of §8.2; `'cited'` in `ADMINISTRATION_PURCHASE_REQUEST_CANCEL_PROBLEMS` (`:460`) and its doc; the schemas of §4.1 and their DTOs (§6.6); the queue's row; the comparison; the schemas of the policy and of its signatories; `DEFAULT_QUOTATION_BANDS`; each file category's key, types and limit (§8.1), as the supplier papers' (`:111-126`); `ADMINISTRATION_QUOTATION_DUPLICATE_FIELDS`, the two fields of a recording's 409 (P3.4); `quotationTotals`, the one pure sum the server judges by and the form shows | P3.1 to P3.6 |
-| `modules/administration.ts` | `'rfq'` in `ADMINISTRATION_DOCUMENT_KINDS` and `rfq: 'RFQ'` in the prefixes (`:84-91`); `'rfqLine'` in `ADMINISTRATION_ITEM_UNIT_LOCKS` (`:250`); three names in `AdministrationEvents` (`:323-331`) and their payload schemas; two in `AdministrationTemplates` (`:444-454`); `AdministrationSettingKeys`, the six signatory keys (§8.3) | P3.2, P3.3, P3.6, P3.8 |
+| `modules/administration.ts` | `'rfq'` in `ADMINISTRATION_DOCUMENT_KINDS` and `rfq: 'RFQ'` in the prefixes (`:84-91`); `'rfqLine'` in `ADMINISTRATION_ITEM_UNIT_LOCKS` (`:250`); three names in `AdministrationEvents` (`:323-331`) and their payload schemas; two in `AdministrationTemplates` (`:446-459`); `AdministrationSettingKeys`, the six signatory keys (§8.3) | P3.2, P3.3, P3.6, P3.8 |
 | `events/catalog.ts` | the entity `rfq` and the action `awarded` («ترسية»), which the lexicon lacks; `issued` and `cancelled` exist (`:892-1046`); three catalog entries, `stable` with their emitters | P3.3, P3.6 |
 | `errors/index.ts` | doc comments only: `ADMINISTRATION_DUPLICATE`, `ADMINISTRATION_REFERENCE_INACTIVE`, `ADMINISTRATION_TRANSITION_BLOCKED`, `ADMINISTRATION_ITEM_UNIT_LOCKED`; and `ADMINISTRATION_INVALID_TRANSITION`, whose status may be the RFQ's or the quotation's, and `ADMINISTRATION_REASON_REQUIRED` (P3.4, 2026-12-22) | with their acts |
 | `platform/notification-target.ts` | `administration/rfq` → `/administration/rfqs/<id>` | P3.8 |
@@ -708,7 +708,7 @@ withdraw, settle for an award, settle for a cancel, and the read of one RFQ's qu
 
 Before a transaction that writes both collections, the RFQ feature readies both, the quotations' through a function
 their index exports (design §2.1 item 10). Each method that writes still awaits its own `ensureCollection()`, a no-op by
-then, because the index spec asks it of every service and `*-files.ts` (`administration-indexes.spec.ts:457-495`). That
+then, because the index spec asks it of every service and `*-files.ts` (`administration-indexes.spec.ts:461-499`). That
 scan's list of writing methods gains P3's conditional writes, the file replace's touch-write in `rfq-files.ts` included.
 
 For the creator's placement the RFQ feature reads `people`, as the PR feature already does. Design §3.6's picture draws
@@ -935,7 +935,7 @@ Literal `declarePermissions` calls in `administration.module.ts`, beside the pur
 | `administrationProcurementPolicy.manage` | Manage the procurement policy and its value bands / «إدارة سياسة المشتريات وشرائح القيمة» | `administration.procurement-policy`, «سياسة المشتريات», order 70 | P3.5 |
 
 The policy key's label differs from design §6.2's, which has parentheses, refused by
-`administration.module.spec.ts:294`, and names tolerances P3 does not have. `ADMINISTRATION_ORG_KEYS`
+`administration.module.spec.ts:312`, and names tolerances P3 does not have. `ADMINISTRATION_ORG_KEYS`
 (`shared/org-authority.ts:17-24`) gains the policy key.
 
 ### 9.2 Web routes and navigation
@@ -1076,12 +1076,12 @@ Each screen then says the outcome, and that the reader cannot open the RFQ, and 
 
 ## 11. Notices and the reminder
 
-All in P3.8. Each goes to the audience its act names, read after the commit, and nobody is left out for being the actor
-(the owner's rule of 2026-11-29, design §16.12 N2).
+All in P3.8, built 2026-12-23. Each goes to the audience its act names, read after the commit, and nobody is left out
+for being the actor (the owner's rule of 2026-11-29, design §16.12 N2).
 
 | Template | Category | When | To |
 |---|---|---|---|
-| `administration.purchaseRequest.approved` (exists) | `workflow` | as today | the requester, and now the holders of `administrationRfq.create` at organization scope instead of `.cancel`'s (PRQ-2 (a); `procurement/purchase-requests/purchase-request-notices.ts:84-101`) |
+| `administration.purchaseRequest.approved` (exists) | `workflow` | as today | the requester, and now the holders of `administrationRfq.create` at organization scope instead of `.cancel`'s (PRQ-2 (a); `procurement/purchase-requests/purchase-request-notices.ts:79-97`) |
 | `administration.rfq.awaitingAward` | `approval` | bidding is closed | the holders of `administrationRfq.award` at organization scope |
 | `administration.rfq.biddingDue` | `workflow` | once, at the first run in which the RFQ is due (below) | the person who issued it |
 
@@ -1092,13 +1092,28 @@ All in P3.8. Each goes to the audience its act names, read after the commit, and
 
 - The one variable is the number. The entity reference is the RFQ's, so the notice opens the record.
 - **The reminder** is a second `scheduledTasks` entry, `administration.rfqBiddingDue`, at the purchase requests' hour,
-  06:00 UTC (`0 6 * * *`, `administration.module.ts:270-281`). An RFQ is due when it is `issued` and the Cairo day of
+  06:00 UTC (`0 6 * * *`, `administration.module.ts:277-298`). An RFQ is due when it is `issued` and the Cairo day of
   its `responseDueAt` is before today's, whatever the hour, as that sweep compares days
-  (`procurement/purchase-requests/purchase-request-sweeps.ts:63-66`). It pages issued RFQs by `_id`, as that sweep does
-  (`:76-144`), and sends with the idempotency key `administration.rfq.biddingDue:<rfqId>`, so it is sent once whatever
-  is retried (`apps/api/src/platform/notifications/notification.service.ts:226-231`). *Rejected:* the same task as the
-  purchase requests', where a failure in one would hold back the other.
-- Until P3.8 the approved notice still goes to the `.cancel` holders, the procurement manager, who also holds `.create`.
+  (`procurement/purchase-requests/purchase-request-sweeps.ts:61-64`). It pages issued RFQs by `_id`, in the loop that
+  sweep pages in, which both take from `shared/daily-sweep.ts` since P3.8, and sends with the idempotency key
+  `administration.rfq.biddingDue:<rfqId>`, so it is sent once whatever is retried
+  (`apps/api/src/platform/notifications/notification.service.ts:226-231`). *Rejected:* the same task as the purchase
+  requests', where a failure in one would hold back the other.
+- Until P3.8 the approved notice went to the `.cancel` holders. Both ready-made procurement roles hold `.create`, so
+  the officer now hears of an approval as the manager did, and whoever was given `.cancel` alone no longer does.
+
+*Stated while building (2026-12-23):*
+
+- **Organization scope is a role's.** Neither a holder over one branch nor a delegate, whose grant is always one
+  branch's, is told of an approval or of a closed bidding, and a person who holds the key twice is told once.
+- **An RFQ is read again just before its reminder.** The notice says that bidding is still open and is sent only once,
+  so one closed, cancelled or awarded after its page was read tells nobody. The purchase requests' sweep reads nothing
+  again.
+- **A response time cannot move after the issue** (§4.2), so the key needs no date in it. A morning with no run is made
+  good by the next one. Of two runs at once, one writes the notice; the other is refused by the notifications' unique
+  index, fails, and finds it written when it is retried.
+- **The issuer is told by login,** as a request's requester is: one who has left, or whose account is disabled, is
+  still the one named, and nobody is told in their place. The owner may want someone to be.
 
 ## 12. Tests
 
@@ -1114,7 +1129,7 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `rfq-lifecycle.spec.ts` | new | P3.2, changed in P3.4 and P3.6 | Specs 1 to 6: every row and no other; `from` equals the guard set; terminal states; every key declared, `.award` listed until P3.6; `availableActions` per status and slice |
 | `rfq-rules.spec.ts` | new | P3.2, P3.3, P3.6; its lists of acts in P3.4 | The source, issue, close, cancel and award problems of §4.4, one case per code; every failed rule reported at once; the band chosen at, below and above each limit; ties for the lowest |
 | `quotation-lifecycle.spec.ts`, `quotation-rules.spec.ts` | new | P3.4 | Q1 to Q4; `isExpired` on the day, the day after and across Cairo midnight; the quotation problems; the totals, with an adjustment of each sign, one without a note, and a line and a sum out of range, each answered `tooLarge` and never thrown; an edit that clears the note under a stored adjustment refused |
-| `rfq-guards.spec.ts`, `quotation-guards.spec.ts` | new | P3.2, changed in P3.3, P3.4 and P3.6; P3.4, changed in P3.6 | Specs 8, 9, 10 and 13 over each feature's sources, in the shape of `purchase-request-guards.spec.ts`: filters built from the guard sets, one writer of `status`, no write without a version or a status, the number first in the issue's transaction, the touch-write first in each quotation act's, and no production file that sets a test hook (the last two added while building, 2026-12-22) |
+| `rfq-guards.spec.ts`, `quotation-guards.spec.ts` | new | P3.2, changed in P3.3, P3.4, P3.6 and P3.8; P3.4, changed in P3.6 | Specs 8, 9, 10 and 13 over each feature's sources, in the shape of `purchase-request-guards.spec.ts`: filters built from the guard sets, one writer of `status`, no write without a version or a status, the number first in the issue's transaction, the touch-write first in each quotation act's, and no production file that sets a test hook (the last two added while building, 2026-12-22) |
 | `rfq-files.spec.ts` | new | P3.4, changed in P3.6 | The authorizer: read as the record's own read; write by key and status, item 15's two exposures pinned as accepted; another branch and a missing RFQ refused. A file-state lookup that fails fails the request; an id it does not answer is unavailable. A refusal by Files answered from the act judged again |
 | `shared/file-upload.spec.ts` | changed | P3.4 | A body that is not one file under `file` is 400, never 500 (added in review, 2026-12-22) |
 | `quotation-audit.spec.ts` | new | P3.4 | Each act's audit row and signal, amounts in pounds; no row for an edit that changed nothing, and its signal all the same (added while building, 2026-12-22) |
@@ -1124,6 +1139,7 @@ no adopted pair, no movement, no transfer), spec 12 is already module-wide
 | `people/placement.spec.ts`, `rfq-audit.spec.ts` | new | P3.2, the second changed in P3.6 | The placement's cases, moved with their rule out of `purchase-request-rules.spec.ts`; each act's audit row and signal |
 | `procurement-policy.spec.ts` | new | P3.5 | The default, as stored; ensure before read; the edit and its audit row, and neither for the same bands; the signatories' save, which writes only the values sent that are not already both stored and in force, and sends the policy's signal, cut short or not; the key asked first. The bands' schema (order, one open band, last) is in the contracts' spec below, with the other schemas (here until 2026-12-22) |
 | `rfq-export.spec.ts` | new | P3.7 | The mark, the escaping, the formula guard, two-decimal amounts, a `HEAD` request, one audit row |
+| `rfq-notices.spec.ts`, `rfq-sweeps.spec.ts` | new | P3.8 | Each notice's template, audience, one variable and record; the close's swallowed when it fails, the sweep's not. The day an RFQ is due, to the millisecond, in winter and in summer; one key whatever day a run is; an RFQ that moved on before its send; the pages by `_id`; one failure passed over and the run failed; nothing written (added while building, 2026-12-23) |
 | `administration-procurement.spec.ts` (contracts) | changed | each | The guard sets, each `Record` whole; the schemas' bounds; `quotationTotals` |
 | `rfq-print.spec.ts` (web) | new | P3.W1, P3.W2 | Both papers: «مسودة», «ملغى», blank names, Latin digits, no script, no price on the request |
 | `rfq-view.spec.ts`; `components/act-dialogs.spec.ts` (web) | new | P3.W1 | Words, tones and acts; the branch that holds a create back; when an open record reads itself again. A refused act that is gone closes its dialog, for the PR's dialogs and the RFQ's (added while building, 2026-12-22) |
@@ -1173,7 +1189,11 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
   /procurement-policy` answers the new names. A draft's paper and the next issue carry them, and an RFQ already issued
   keeps its own.
 - **Reminder.** Silent on the response day itself, even when its hour has passed; sent the next day, not repeated on a
-  second run, silent once bidding is closed.
+  second run, silent once bidding is closed. Two runs at once send one; one that closes while the run is under way gets
+  none; a failed send fails the run, and the next one sends it (added while building, 2026-12-23).
+- **The notices of an approval and of a close** (added while building, 2026-12-23). Every holder of the key at
+  organization scope, once each, the actor among them; no branch's holder, delegate or holder of another key. A notice
+  that cannot be sent leaves the close as it was recorded.
 - **The policy** (added while building, 2026-12-22). A stale version is 409 and writes nothing; of two saves at once the
   first to land stands; the same bands sent again leave the version as it is; a first read after a failed seed writes
   the default, once however many read at the same moment. A signatory's value put back is written while the settings'
@@ -1187,18 +1207,18 @@ the PR's cancel extend `administration-purchase-requests.spec.ts`, and the polic
 | Pin | Today | After P3 | Slice |
 |---|---|---|---|
 | Module `administration.module.spec.ts:58-124`: keys, pages, prefixes, collections | pages 10 to 50; 7 prefixes; 7 collections | six keys, pages 60 and 70, two prefixes, three collections more | P3.2, P3.4 to P3.7 |
-| the same `:121-123, :145`, scheduled tasks | 1 | 2 | P3.8 |
+| the same `:122-126, :146-179`, scheduled tasks | 1 | 2 | P3.8 |
 | the same `:127-142`, file entities | 2 | 3 | P3.4 |
 | the same `:311-528`, bundles | — | §9.3 | P3.2, P3.5 to P3.7 |
 | the same `:575-591`, topics | 6 | 9 | P3.2, P3.4, P3.5 |
 | the same `:639-707, :760-825`, route census | the PR's | the queue, the RFQ and the policy routers; the RFQ router's seven for quotations, two of them behind the upload intake (P3.4) | each |
 | the same `:726-733, :827-836`, unit-lock registrants | 1 | 2 | P3.2 |
 | API integration `administration-catalog.spec.ts:165-227`, the seeded bundles (left out of this table until 2026-12-22) | — | §9.3 | P3.2, P3.5 to P3.7 |
-| Module `administration-indexes.spec.ts:149-254, :395-442, :457-495` | 7 models; two exemption sets; the seed's steps in order, each catching its own failure (`:395-442`, not described here until 2026-12-22); the writing methods | 10; three (§6.4); each slice's new step in its place, P3.3's the RFQ counter's; and P3's (§7.3) | P3.2 to P3.6, P3.8 |
+| Module `administration-indexes.spec.ts:149-254, :395-446, :461-499` | 7 models; two exemption sets; the seed's steps in order, each catching its own failure (`:395-446`, not described here until 2026-12-22); the writing methods | 10; three (§6.4); each slice's new step in its place, P3.3's the RFQ counter's; and P3's (§7.3) | P3.2 to P3.6, P3.8 |
 | Module `shared/org-authority.spec.ts:37`, and beside it (left out of this table until 2026-12-22) | the master-data keys, and a message naming their one register | the policy's key, and a message that fits it too | P3.5 |
 | Module `administration-scope-guards.spec.ts:46-111`, and beside `:212-260` | three kinds | three repositories and two kinds more (§6.7); from P3.3, `branchDocument`'s acts each under their own key; from P3.6, the award's act and its status move, the signed copy's link, and `rfq-comparison.ts` among the callers of the quotations' index (P3.6 left out here until its review, 2026-12-23) | P3.2 to P3.6 |
 | Module `administration-isolation.spec.ts:178`, and its pairs `:141-168` | features reached through their index only | and three pairs: `quotations` and `purchase-requests` never import `rfqs`, nor `purchase-requests` `quotations` (§7.3; the third left out of this table until 2026-12-22) | P3.2, P3.4 |
-| Module `administration.seed.spec.ts:73-90, :184-190` | 7 templates; the approved notice reads the `.cancel` holders | 9; the holders of `administrationRfq.create` | P3.8 |
+| Module `administration.seed.spec.ts:76-98, :190-198`; contracts `modules/administration.spec.ts:355-371`, and the approved notice's audience in `apps/api/tests/integration/administration-purchase-requests.spec.ts:2534-2543` (both left out of this table until 2026-12-23) | 7 templates; the approved notice reads the `.cancel` holders | 9; the holders of `administrationRfq.create` | P3.8 |
 | Module `shared/document-number.spec.ts:271-276` | casts `'rfq'` as another kind | an RFQ's number under the PR's series, no cast: two real kinds exist | P3.2 |
 | contracts `modules/administration.spec.ts:119, :173, :296` | 1 kind, 1 prefix, 1 item lock | 2 of each | P3.2 |
 | contracts `modules/administration-procurement.spec.ts:656-660` | `decided`, `ordered` | and `cited` | P3.2 |
@@ -1241,6 +1261,7 @@ spec sits beside its file and is not listed; §12 names those that change elsewh
 | `procurement/purchase-requests/purchase-request-rules.ts` | changed | P3.2 | the requester's refusal by the placement's problem; `citedRefusal`. Left out of this list until 2026-12-22 |
 | `procurement/purchase-requests/index.ts` | changed | P3.1, P3.2 | exports the read, the registry and `branchSnap` |
 | `procurement/purchase-requests/purchase-request-notices.ts` | changed | P3.8 | PRQ-2 (a)'s audience |
+| `shared/daily-sweep.ts`, `shared/notices.ts`; `procurement/purchase-requests/purchase-request-sweeps.ts` | new; changed | P3.8 | the loop of a daily sweep and what every notice says, moved out of the purchase requests' two files so that the RFQs' share them. Left out of this list until 2026-12-23 |
 | `people/placement.ts`, `people/index.ts`; `purchase-request.service.ts` | new, changed | P3.2 | the creator's placement read, moved out of the PR's create so that both creates share it; each words its own refusal |
 | `procurement/rfqs/`: `rfq.model.ts`, `rfq.repository.ts`, `rfq.service.ts`, `rfq.controller.ts`, `rfq.routes.ts`, `rfq-lifecycle.ts`, `rfq-rules.ts`, `rfq-audit.ts`, `index.ts` | new | P3.2, then changed | the document and its acts |
 | `procurement/rfqs/rfq-citations.ts`, `rfq-item-lock.ts` | new | P3.2 | the two registrants |

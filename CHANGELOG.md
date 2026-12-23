@@ -322,6 +322,27 @@ its entry here in the same PR.
 
 ### Added
 
+- **Administrative Affairs («الشئون الإدارية»): procurement is told of what waits for it.** This is
+  P3.8 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3, §11): the contracts and the
+  API. Every notice comes in the app and by email, names its document by the number alone, and opens it.
+  - **An approved purchase request** is told, beside its requester, to whoever may start a request for
+    quotation across the company: the procurement officer now hears of it, as the manager did. Whoever
+    was given the purchase request's cancel key alone no longer does.
+  - **Bidding closed.** Whoever may award across the company is told that the offers wait for them,
+    «طلب عروض أسعار بانتظار الترسية» / "Request for quotation awaiting award", the person who closed it
+    included when they may award too.
+  - **Bidding left open.** A new scheduled task, `administration.rfqBiddingDue`, runs every morning at
+    06:00 UTC (08:00 or 09:00 in Cairo). It reminds whoever issued a request for quotation once, from
+    the morning after its response day, if its bidding is still open: «انتهى موعد استلام العروض» /
+    "Bidding time has passed". It is listed with the other scheduled tasks, where an administrator can
+    pause it or run it now. Its first run also reminds of requests already past their day.
+  - Someone who holds one of these keys over a single branch, or by delegation, is not told.
+  - Rollback (RK-30): first pause the task
+    (`POST /api/v1/platform/scheduled-tasks/administration.rfqBiddingDue/pause`), or the worker logs
+    "no handler registered for job" each morning; then revert the change. An approved purchase request
+    is then told to the holders of its cancel key again, and a notice already sent for a request for
+    quotation opens the inbox. The notices sent and the two templates stay.
+
 - **Administrative Affairs («الشئون الإدارية»): a request's offers are compared and awarded.** This is
   P3.6 of Phase 3 (`docs/12-planning/administration-module-phase-3.md` §3): the contracts and the API.
   No screen reads it yet (P3.W2).
@@ -341,7 +362,7 @@ its entry here in the same PR.
     الموقعة», kept without limit. It can be filed again or withdrawn.
   - A new permission, `administrationRfq.award`, for the award and the signed copy. The ready-made
     procurement manager's role gains it alone, so whoever holds that role has it from the first start.
-  - A new event for automation: `administration.rfq.awarded`. An award tells nobody yet (P3.8).
+  - A new event for automation: `administration.rfq.awarded`. An award sends no notice.
   - Rollback (RK-30): revert the change. Awarded requests and their quotations stay as they were
     awarded, and the signed copies stay in Files, where no screen or route of the module opens them
     until this is back. The next start takes the key off the ready-made role.
@@ -413,7 +434,7 @@ its entry here in the same PR.
     new «الشئون الإدارية». A blank name leaves a line for the pen. An issued request keeps the titles
     and names of the day it was issued.
   - Two new events for automation: `administration.rfq.issued` and `administration.rfq.cancelled`.
-    Closing the bidding tells nobody yet (P3.8).
+    Closing the bidding sends none: it is a notice, which comes with P3.8.
   - Rollback (RK-30): revert the change. Requests issued meanwhile keep their status and number, but
     nothing before P3.3 can close or cancel one, so the purchase requests it cites cannot be
     cancelled until this is back. The six settings and the year's counter stay, unread.

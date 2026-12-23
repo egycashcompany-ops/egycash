@@ -77,6 +77,7 @@ const CREATE = 'administrationPurchaseRequest.create';
 const EDIT = 'administrationPurchaseRequest.edit';
 const APPROVE = 'administrationPurchaseRequest.approve';
 const CANCEL = 'administrationPurchaseRequest.cancel';
+const RFQ_CREATE = 'administrationRfq.create';
 /** The department requester bundle's keys (P2 plan §9.3). */
 const REQUESTER_KEYS = [VIEW, CREATE, EDIT];
 
@@ -2406,19 +2407,23 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
     let at: { catalogId: string; copyId: string };
     let focalTwo: Requester;
     let rungZero: { id: string; email: string; token: string };
-    /** Procurement, as PRQ-2 (a) names it: a holder of `.cancel` at organization scope (P2.5). */
+    /** Procurement, as PRQ-2 (a) names it since P3.8: the RFQ's create key at organization scope. */
     let procurement: { id: string; email: string; token: string };
-    /** A holder of `.cancel` over branch A alone: not the audience PRQ-2 (a) names. */
-    let branchCanceller: { id: string; email: string; token: string };
+    /** The same key over branch A alone, and `.cancel`, the audience until P3.8: neither is told. */
+    let branchBuyer: { id: string; email: string; token: string };
+    let canceller: { id: string; email: string; token: string };
 
     beforeAll(async () => {
       at = await place(world.branchAId);
       await writeChain(at.catalogId, world.branchAId, [unitRung, companyRung]);
-      procurement = await world.person('pr4-procurement', [VIEW, CANCEL], 'organization');
-      branchCanceller = await world.person('pr4-branch-cancel', [], 'own', {
+      procurement = await world.person('pr4-procurement', [VIEW, RFQ_CREATE], 'organization');
+      // Held through a second role as well: still told once.
+      await grant(procurement, [RFQ_CREATE], 'organization');
+      canceller = await world.person('pr4-cancel', [VIEW, CANCEL], 'organization');
+      branchBuyer = await world.person('pr4-branch-buyer', [], 'own', {
         branchId: world.branchAId,
       });
-      branchCanceller.token = await grant(branchCanceller, [VIEW, CANCEL], 'branch');
+      branchBuyer.token = await grant(branchBuyer, [VIEW, RFQ_CREATE], 'branch');
       focalTwo = await requester('two-focal', 'department', {
         branchId: world.branchAId,
         departmentId: at.copyId,
@@ -2526,17 +2531,16 @@ describe('decisions and returns (P2.4; P2 plan §8.3–§8.6)', () => {
       ]);
       expect(await engineRows()).toBe(0);
 
-      // The requester is told, and procurement: every holder of `.cancel` at organization scope
-      // (PRQ-2 (a)) — the key P2.5 declared, which the super-admin holds too — each once.
-      const cancelHolders = await rbacService.listUserIdsWithPermission(CANCEL, 'organization');
-      expect(cancelHolders).toEqual(expect.arrayContaining([procurement.id, world.adminId]));
-      expect(await told(AdministrationTemplates.PurchaseRequestApproved, sent.id)).toEqual(
-        [...new Set([focalTwo.id, ...cancelHolders])].sort(),
-      );
-      // A holder of the approve key, or of `.cancel` over a branch alone, is no part of it.
+      // The requester is told, and procurement: every holder of the RFQ's create key at organization
+      // scope (PRQ-2 (a); P3 plan §11), which the super-admin holds too — each once.
+      const buyers = await rbacService.listUserIdsWithPermission(RFQ_CREATE, 'organization');
+      expect(buyers).toEqual(expect.arrayContaining([procurement.id, world.adminId]));
       const toldApproved = await told(AdministrationTemplates.PurchaseRequestApproved, sent.id);
-      expect(toldApproved).not.toContain(companyApprover.id);
-      expect(toldApproved).not.toContain(branchCanceller.id);
+      expect(toldApproved).toEqual([...new Set([focalTwo.id, ...buyers])].sort());
+      // A holder of the approve key, of `.cancel` alone, or of the create key over a branch is no part.
+      for (const other of [companyApprover, canceller, branchBuyer]) {
+        expect(toldApproved).not.toContain(other.id);
+      }
       const event = heard.find(
         (e) => (e.payload as { purchaseRequestId?: string }).purchaseRequestId === sent.id,
       );

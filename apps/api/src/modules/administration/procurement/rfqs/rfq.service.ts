@@ -17,7 +17,8 @@
 // THE ORDER OF A WRITE'S CHECKS (P3 plan §4.2): loaded under the act's key (404), whose reach must
 // cover the RFQ's branch (403); its status (422); its version (409); a reason where the act needs
 // one (422); then the act's rules (422). A write that matched nothing is answered from the RFQ as it
-// stands, in the same order. After the write: its audit row and the branch signal, then its event.
+// stands, in the same order. After the write: its audit row and the branch signal, then its event or
+// its notice.
 //
 // THE NUMBER (OD-57 A, OD-58 A; P3 plan §6.5). The issue takes it, as the first write of its one
 // transaction, so an issue that fails gives it back and the year's series has no gap. The year is
@@ -112,6 +113,7 @@ import {
   quotationToChange,
   rfqTakingQuotations,
 } from './rfq-files';
+import { notifyAwaitingAward } from './rfq-notices';
 import { awardSheetPaper, papersOf, requestPaper } from './rfq-papers';
 import {
   biddingDue,
@@ -388,7 +390,10 @@ class AdministrationRfqService {
     return after;
   }
 
-  /** The close of bidding (RF3), from the response time on: no offer comes in after it. */
+  /**
+   * The close of bidding (RF3), from the response time on: no offer comes in after it, and whoever may
+   * award them is told that they wait (P3 plan §11, P3.8).
+   */
   async closeBidding(
     id: string,
     input: CloseAdministrationRfqBidding,
@@ -413,6 +418,7 @@ class AdministrationRfqService {
     );
     if (after === null) throw await this.moveMiss(id, RFQ_TAKES_QUOTATIONS, scope);
     await auditRfqStatusChanged(before, after);
+    await notifyAwaitingAward(after);
     return after;
   }
 

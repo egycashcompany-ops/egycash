@@ -8,29 +8,24 @@
 // `template:` where it is written. Each carries the request's `entityRef` and its number, and
 // nothing personal. The approvers' notice ships with the submission (P2.3); the requester's three,
 // procurement's and the stuck notice with the decision and the return (P2.4); the cancel's with
-// its act (P2.5); the daily reminder with the sweep (P2.7).
+// its act (P2.5); the daily reminder with the sweep (P2.7). Procurement is whoever may draft a request
+// for quotation since P3.8.
 import { AdministrationTemplates } from '@ecms/contracts';
 import { notificationsService } from '../../../../platform/notifications';
 import { rbacService } from '../../../../platform/rbac';
+import { aboutDocument, numbered } from '../../shared/notices';
 import { purchaseRequestEntityRef } from './purchase-request-audit';
 import { inPairA1, type StuckAudience } from './purchase-request-rules';
 import type { AdministrationPurchaseRequestDoc } from './purchase-request.model';
 
 const VIEW = 'administrationPurchaseRequest.view';
 const APPROVE = 'administrationPurchaseRequest.approve';
-const CANCEL = 'administrationPurchaseRequest.cancel';
+const RFQ_CREATE = 'administrationRfq.create';
 const OVERRIDE = 'approval.override';
 
 /** What every notice says of its request: the number, and the request it opens. */
-const about = (doc: AdministrationPurchaseRequestDoc & { number: string }) => ({
-  data: { number: doc.number },
-  entityRef: purchaseRequestEntityRef(String(doc._id)),
-});
-
-/** A request numbered, as every notice names one: a draft that never left draft tells nobody. */
-const numbered = (
-  doc: AdministrationPurchaseRequestDoc,
-): doc is AdministrationPurchaseRequestDoc & { number: string } => doc.number !== null;
+const about = (doc: AdministrationPurchaseRequestDoc & { number: string }) =>
+  aboutDocument(doc, purchaseRequestEntityRef);
 
 /**
  * The live rung's eligible approvers are told the request awaits their decision — by name, as the
@@ -84,14 +79,15 @@ export const sendReminder = async (
 
 /**
  * The chain approved the request (design §5.4 row 3): the requester, and procurement — the holders
- * of `.cancel` at organization scope, the procurement manager's key (PRQ-2 (a), the owner's answer
- * of 2026-11-25), so whoever is later given that key there hears too; P3 replaces that audience
- * with the RFQ creators'. One list of users, so a requester who also holds the key is told once.
+ * of `administrationRfq.create` at organization scope, who draft the requests for quotation that its
+ * lines now wait for (PRQ-2 (a); P3 plan §11, P3.8; the `.cancel` holders until then), so whoever is
+ * later given that key there hears too. A branch's holder is not told, nor a delegate, whose grant is
+ * a branch's. One list of users, so a requester who also holds the key is told once.
  */
 export const notifyApproved = async (doc: AdministrationPurchaseRequestDoc): Promise<void> => {
   if (!numbered(doc)) return;
   await (async () => {
-    const procurement = await rbacService.listUserIdsWithPermission(CANCEL, 'organization');
+    const procurement = await rbacService.listUserIdsWithPermission(RFQ_CREATE, 'organization');
     await notificationsService.notify({
       template: AdministrationTemplates.PurchaseRequestApproved,
       to: { userIds: [String(doc.requesterUserId), ...procurement] },

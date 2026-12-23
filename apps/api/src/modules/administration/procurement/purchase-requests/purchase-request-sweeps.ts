@@ -16,15 +16,12 @@
 // answers both who to remind and whether nobody is left — none on an `unstaffed` chain, and the
 // A1 set among the holders of a live rung `statusFor` would read as `pending`.
 //
-// IT ACTS FOR NOBODY. The read is unscoped and pages by `_id`, so a decision that moves a request
-// out of the set mid-run neither skips nor repeats another. One request the sweep cannot read the
-// approvers of, or notify, is logged and passed over, so it never silences the requests after it;
-// the run then fails once it has swept the rest, so the scheduler records it and retries (`retry`
-// keeps its default), and the keys skip what the failed run already sent. So it sends through the
-// notices that throw, never the swallowing ones an act's notice goes through: a send that failed
-// fails the run too. A run ends with one line of what it did, as the scheduler keeps only whether
-// it failed.
-import { type Types } from 'mongoose';
+// IT ACTS FOR NOBODY. The read is unscoped and pages by `_id`, in the loop the module's sweeps share
+// (`shared/daily-sweep.ts`, P3.8). One request the sweep cannot read the approvers of, or notify, is
+// passed over, and the run fails once it has swept the rest, so the scheduler records it and
+// retries (`retry` keeps its default), and the keys skip what the failed run already sent. So it
+// sends through the notices that throw, never the swallowing ones an act's notice goes through: a
+// send that failed fails the run too.
 import { logger } from '../../../../infrastructure/logging/logger';
 import {
   PURCHASE_REQUEST_APPROVAL_TYPE,
@@ -34,6 +31,7 @@ import {
   firstUnsettledRung,
 } from '../../shared/approvals';
 import { cairoYmd } from '../../shared/cairo-day';
+import { runDailySweep } from '../../shared/daily-sweep';
 import { sendReminder, sendStuck } from './purchase-request-notices';
 import { pairA1Of, stuckAudienceOf } from './purchase-request-rules';
 import type { AdministrationPurchaseRequestDoc } from './purchase-request.model';
@@ -75,39 +73,15 @@ class PurchaseRequestSweeps {
    */
   async run(now: Date = new Date()): Promise<void> {
     const today = cairoYmd(now);
-    const done: Record<Swept | 'failed', number> = {
-      reminded: 0,
-      stuck: 0,
-      notDue: 0,
-      copyMoved: 0,
-      failed: 0,
-    };
-    let swept = 0;
-    let lastId: Types.ObjectId | null = null;
-    let more = true;
-    while (more) {
-      const page = await repository.pendingApprovalAfter(lastId);
-      for (const doc of page) {
-        swept += 1;
-        try {
-          done[await this.sweep(doc, today)] += 1;
-        } catch (err) {
-          done.failed += 1;
-          logger.warn(
-            { module: 'administration', purchaseRequestId: String(doc._id), err },
-            'the purchase-request sweep could not read the approvers of a request, or notify them',
-          );
-        }
-      }
-      more = page.length === PENDING_APPROVAL_PAGE;
-      lastId = page.at(-1)?._id ?? lastId;
-    }
-    logger.info({ module: 'administration', swept, ...done }, 'the purchase-request sweep is done');
-    if (done.failed > 0) {
-      throw new Error(
-        `the purchase-request sweep could not sweep ${String(done.failed)} request(s)`,
-      );
-    }
+    await runDailySweep<AdministrationPurchaseRequestDoc, Swept>({
+      name: 'the purchase-request sweep',
+      noun: 'request',
+      idField: 'purchaseRequestId',
+      counts: { reminded: 0, stuck: 0, notDue: 0, copyMoved: 0 },
+      pageSize: PENDING_APPROVAL_PAGE,
+      pageAfter: (lastId) => repository.pendingApprovalAfter(lastId),
+      sweep: (doc) => this.sweep(doc, today),
+    });
   }
 
   /** One request: its approvers reminded, or, with none, the stuck notice — or nothing. */

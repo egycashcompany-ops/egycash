@@ -228,7 +228,8 @@ All lists use the standard paginated envelope; all mutations carry `version`.
 ## 8. Permissions & security
 
 `leave.view` · `leave.request` · `leave.requestForOthers` · `leave.approve` · `leave.cancelApproved`
-· `leave.manageTypes` · `leave.adjustBalances` · `leave.viewLedger` · `workCalendar.manage` (C2).
+· `leave.manageTypes` · `leave.manageSubstitutes` (§17.1) · `leave.adjustBalances` ·
+`leave.viewLedger` · `workCalendar.manage` (C2).
 All scope-aware (own/section/department/branch/organization).
 
 - **ESS role** (L7): seeded "Employee Self-Service" role = `leave.view` + `leave.request` @ `own`;
@@ -1178,8 +1179,8 @@ gives the colleague no permission and moves no work.
   screen and names nobody any more.
 - A department with no choice, or a job not chosen, names nobody: the form asks for no substitute and
   the request carries `substitute: null`. That is every department on the first day.
-- The key is `leave.manageTypes`, the one that sets the leave types. It has no row of its own in the
-  page registry: a key belongs to one page there, and this one is on «الإجازات».
+- The tab has its own key, `leave.manageSubstitutes`, and its own page in the role matrix. The deploy
+  gives the key to the super admin alone, who grants it from the roles screen.
 - Only `REGULAR` and `CASUAL` ask for one (`SUBSTITUTE_LEAVE_CODES`). A leave a status officer
   records names nobody: it is for a day already gone.
 - A change reaches new requests only. A request keeps what it was filed with.

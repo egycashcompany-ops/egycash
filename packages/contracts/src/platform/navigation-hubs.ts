@@ -65,8 +65,8 @@ export const HR_SETTINGS_HUB = {
     // «فعايز بقى فى الـ HR يبقى فى صفحة Configuration للصفحة دى .. هنسميها مثلاً مسئولين المواقف»).
     { key: 'status-officers', permission: 'attendance.manageStatusOfficers', group: 'attendance' },
     // «الإجازات» — «البديل في الإجازات»: whose regular and casual leave names a substitute (the owner,
-    // 23 Dec: «خلينى أختار أنا الإدارات والمسميات الوظيفية»). On the key that sets the leave types.
-    { key: 'leave-substitutes', permission: 'leave.manageTypes', group: 'leave' },
+    // 23 Dec: «خلينى أختار أنا الإدارات والمسميات الوظيفية»). On its own key.
+    { key: 'leave-substitutes', permission: 'leave.manageSubstitutes', group: 'leave' },
   ],
 } as const satisfies NavigationHub;
 

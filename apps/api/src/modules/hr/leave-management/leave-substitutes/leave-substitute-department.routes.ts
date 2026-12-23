@@ -20,13 +20,13 @@ export const buildLeaveSubstituteDepartmentsRouter = (): Router => {
   router.get(
     '/',
     authenticate,
-    authorize('leave.manageTypes'),
+    authorize('leave.manageSubstitutes'),
     asyncHandler(listLeaveSubstituteDepartments),
   );
   router.put(
     '/:departmentCatalogId',
     authenticate,
-    authorize('leave.manageTypes'),
+    authorize('leave.manageSubstitutes'),
     validate({
       body: UpdateLeaveSubstituteDepartmentSchema,
       params: LeaveSubstituteDepartmentParamSchema,

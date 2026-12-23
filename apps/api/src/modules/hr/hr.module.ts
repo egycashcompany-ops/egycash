@@ -868,6 +868,24 @@ const leavePermissions = declarePermissions(
   'hr.leave',
 );
 
+// «البديل في الإجازات» (docs/12-planning/leave-management-design.md §17.1) — the settings key: whose
+// regular and casual leave names a substitute. Its own key, as every settings tab has, and not the
+// leave types' («خلينى أختار أنا الإدارات والمسميات الوظيفية»). HELD BY NOBODY ELSE at first: the
+// deploy gives it to the super admin alone, who grants it from the roles screen.
+const leaveSubstitutePermissions = declarePermissions(
+  'hr',
+  'leave',
+  { en: 'leave', ar: 'الإجازات' },
+  [],
+  [
+    {
+      action: 'manageSubstitutes',
+      name: { en: 'Manage leave substitutes', ar: 'إدارة البديل في الإجازات' },
+    },
+  ],
+  'hr.leave-substitutes',
+);
+
 const workCalendarPermissions = declarePermissions(
   'hr',
   'workCalendar',
@@ -1622,6 +1640,7 @@ export const hrPermissions: PermissionDef[] = [
   ...hiringDocumentTypePermissions,
   ...employeeFilePermissions,
   ...leavePermissions,
+  ...leaveSubstitutePermissions,
   ...workCalendarPermissions,
   ...attendancePermissions,
   ...payItemPermissions,
@@ -1823,6 +1842,13 @@ export const hrPages: PageDef[] = [
     name: { en: 'Leave', ar: 'الإجازات' },
     route: '/leave',
     sortOrder: 150,
+  },
+  {
+    id: 'hr.leave-substitutes',
+    moduleId: 'hr',
+    name: { en: 'Leave substitutes', ar: 'البديل في الإجازات' },
+    route: '/hr-settings/leave-substitutes',
+    sortOrder: 155,
   },
   {
     id: 'hr.holidays',

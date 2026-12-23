@@ -55,9 +55,9 @@ const render = (rows: LeaveSubstituteDepartmentDto[], locale: Locale = 'ar', url
 };
 
 describe('«البديل في الإجازات»', () => {
-  it('is a tab of «الإعدادات», on the key that sets the leave types', () => {
+  it('is a tab of «الإعدادات», on its own key', () => {
     const tab = HR_SETTINGS_HUB.tabs.find((t) => t.key === 'leave-substitutes');
-    expect(tab?.permission).toBe('leave.manageTypes');
+    expect(tab?.permission).toBe('leave.manageSubstitutes');
     expect(SETTINGS_SCREENS['leave-substitutes']).toBe(LeaveSubstitutesPage);
   });
 

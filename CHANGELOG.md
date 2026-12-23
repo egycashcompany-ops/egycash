@@ -16,7 +16,8 @@ its entry here in the same PR.
   [leave design §17](docs/12-planning/leave-management-design.md)).
   - A new tab of HR's «الإعدادات», «البديل في الإجازات», says for each department who names a substitute:
     nobody, the whole department, or particular jobs. It starts with nobody, so no request changes until
-    HR chooses. Whoever may set the leave types may change it.
+    HR chooses. It opens with its own permission, `leave.manageSubstitutes`, which the super admin alone
+    holds at first and grants from the roles screen.
   - Whoever is chosen picks a colleague of the same department and branch in the request form. A
     colleague with a leave on those days is not offered, nor is an external person. With nobody free,
     the request goes on and the manager names one.
